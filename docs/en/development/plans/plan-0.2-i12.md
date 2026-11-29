@@ -434,11 +434,14 @@ so VT counted it as not set up and W2 was not run (L22): it gets its own, at VT'
 script now waits for Home Assistant to go down after the restart it asks, then to come back (it
 printed "back in 0 s").
 
-#### I12.30 Q6's precondition
+#### I12.30 Q6's precondition ✅
 
 The simulator's rooms stayed 1–1.5 K short at 86–100 % duty, so the trim's precondition was never
 met (L23): Q6 checks it — every room under 70 % open, none short — and reads NOT RUN otherwise, and
 its setup lowers the setpoints so that VT heats a little.
+Done 2026-11-29: Q6 sets each zone's setpoint 0.2 K above its room, so VT's TPI heats it a little,
+waits up to an hour for every zone under 70 % duty and none 0.3 K short (VT's climates' `on_percent`,
+temperature and setpoint), and reads NOT RUN with the reason where that never holds.
 
 #### I12.31 VT's safety path on the bench
 
