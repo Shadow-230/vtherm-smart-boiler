@@ -6,10 +6,10 @@ added.
 ## Where this comes from
 
 On 2026-11-29 the owner set up 0.2.3-beta.1 on their own installation for the first time, live,
-and wrote 30 notes. The notes as written, what was checked in the code and the owner's answers
+and wrote 31 notes. The notes as written, what was checked in the code and the owner's answers
 are in `research/2026-11-29-owner-config-notes-triage.md` (git-ignored). That installation's
 details stay there: this plan is written for any installation. Control was not switched on during
-the setup. N1 … N30 below are the notes' numbers.
+the setup. N1 … N31 below are the notes' numbers.
 
 ## The owner's decisions (2026-11-29)
 
@@ -251,9 +251,14 @@ tests also run in °F.
   the boiler, beside the current count, read only through `vtherm_api`. If the API lacks them,
   VT's author is asked (the I12 rule). That request is published only with the owner's consent.
 
-#### I14.16 The page (N22, N23, N24, N29, decision 10)
+#### I14.16 The page (N22, N23, N24, N29, N31, decision 10)
 
-- **The schematic:** the circuit's radiator is animated while it takes water, as the pipes are.
+- **The schematic:**
+  - A circuit with both radiators and underfloor rooms is drawn with both, a radiator and a floor
+    side by side on the same circuit. Today `emitterOf` (`frontend/src/schematic.ts`) draws only
+    a floor once one room has underfloor heating (N31).
+  - The circuit's emitters are animated while it takes water, as the pipes are. The step checks
+    whether N22's still radiator comes from the same cause.
 - **The Rooms tile** says that VT needs a reload while it has handed no rooms over (with I14.4).
 - **The curve chart:** its axis and its limit lines come from the real limits — the lowest water,
   and the lower of the circuit's and the boiler's maximum — not 20–90 °C.
