@@ -80,7 +80,7 @@ class RoomSensor(SimEntity, SensorEntity):
 
     @property
     def native_value(self) -> float:
-        return round(self.hub.sim.room(self.zone), 2)
+        return round(self.hub.sim.room_shown(self.zone), 2)
 
 
 class OpeningSensor(SimEntity, SensorEntity):

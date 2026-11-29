@@ -173,6 +173,8 @@ class Simulation:
         self.modes = {z.zone_id: ZoneMode.HEAT for z in self.zones}
         self.tpi = {z.zone_id: TpiZone(config.tpi) for z in self.zones}
         self.failed: set[str] = set()
+        # I12.31: rooms whose thermometer shows a frozen value — available, no longer updated.
+        self.frozen_rooms: dict[str, float] = {}
         self.forced: float | None = None  # another controller keeps writing this setpoint
         self.ignore_writes = False  # every write dropped before the boiler, unacknowledged
         self.refuses_id1 = False  # the boiler answers ID 1 with Data-Invalid: the PIC drops CS
@@ -535,6 +537,19 @@ class Simulation:
 
     def room(self, zone_id: str) -> float:
         return self.plant.room[self._index[zone_id]]
+
+    def freeze_room(self, zone_id: str, frozen: bool) -> None:
+        """A room's thermometer frozen at what it shows now, or thawed (I12.31): it stays
+        available and stops changing, as a sensor stuck on its last value does, so VT's own
+        safety delay — not the plugin's thermometer rule — notices it."""
+        if frozen:
+            self.frozen_rooms.setdefault(zone_id, round(self.room(zone_id), 2))
+        else:
+            self.frozen_rooms.pop(zone_id, None)
+
+    def room_shown(self, zone_id: str) -> float:
+        """What the room's thermometer shows: its frozen value, else the room's."""
+        return self.frozen_rooms.get(zone_id, self.room(zone_id))
 
     def set_window(self, zone_id: str, open_: bool) -> None:
         """A room's window opened or closed (I12.26): its sensor shows it, and the room loses

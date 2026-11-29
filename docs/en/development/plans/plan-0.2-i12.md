@@ -443,9 +443,15 @@ Done 2026-11-29: Q6 sets each zone's setpoint 0.2 K above its room, so VT's TPI 
 waits up to an hour for every zone under 70 % duty and none 0.3 K short (VT's climates' `on_percent`,
 temperature and setpoint), and reads NOT RUN with the reason where that never holds.
 
-#### I12.31 VT's safety path on the bench
+#### I12.31 VT's safety path on the bench ✅
 
 A failed thermometer is unavailable, which the plugin's thermometer rule takes first, so VT's
 safety event could not be brought about (L25): a simulator service freezes a room's sensor — still
 available, no longer updated — and a scenario sets a short safety delay for that zone through VT's
 form, sees VT's safety mode and the room untrusted, then puts everything back.
+Done 2026-11-29: `boiler_sim.freeze_room_sensor`; T3 (`devenv/j4/rooms.py`) gives the bedroom its
+own safety delay of 10 min (`walk.py`'s `set_vt_fields` now answers the form VT shows after the
+first), keeps the outdoor sensor moving by 0.1 K a minute — VT's safety rule takes a steady one
+for dead too —, freezes the bedroom's thermometer, sees VT's safety mode and the bedroom alone
+untrusted with its thermometer available, thaws and moves it, and sees both end; the zone's central
+settings back.

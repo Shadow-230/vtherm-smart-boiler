@@ -180,6 +180,27 @@ fail_room_sensor:
       default: true
       selector:
         boolean:
+freeze_room_sensor:
+  name: Freeze a room's thermometer
+  description: >-
+    A simulated room's temperature sensor keeps showing its present value and stays available, as
+    a sensor stuck on its last reading does; VT's own safety delay then notices it. Call again with
+    "frozen" off to thaw it.
+  fields:
+    zone:
+      name: Zone
+      description: The zone's ID in the simulator's layout.
+      required: true
+      example: bedroom
+      selector:
+        text:
+    frozen:
+      name: Frozen
+      description: Off thaws the sensor.
+      required: false
+      default: true
+      selector:
+        boolean:
 set_window:
   name: Open or close a room's window
   description: >-

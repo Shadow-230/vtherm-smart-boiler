@@ -299,6 +299,10 @@ def _register_scenario_services(hass: HomeAssistant, hub: SimHub) -> None:
             sim.failed.discard(key)
         hub.refresh()
 
+    async def freeze_room_sensor(call: ServiceCall) -> None:
+        sim.freeze_room(call.data["zone"], bool(call.data.get("frozen", True)))
+        hub.refresh()
+
     async def set_window(call: ServiceCall) -> None:
         sim.set_window(call.data["zone"], bool(call.data.get("open", True)))
         hub.refresh()
@@ -423,6 +427,10 @@ def _register_scenario_services(hass: HomeAssistant, hub: SimHub) -> None:
         "fail_room_sensor": (
             fail_room_sensor,
             {vol.Required("zone"): vol.In(zone_ids), vol.Optional("failed"): cv.boolean},
+        ),
+        "freeze_room_sensor": (
+            freeze_room_sensor,
+            {vol.Required("zone"): vol.In(zone_ids), vol.Optional("frozen"): cv.boolean},
         ),
         "set_window": (
             set_window,

@@ -250,7 +250,8 @@ są gubione — utrata łączności; `relay`: stan przekaźnika nieznany;
 `refuse_id1` (potwierdzone, potem porzucone), `clip_setpoint`, `drop_override` (pojedynczy powrót awaryjny),
 `start_dhw`, `set_topology`, `set_zone_mode` (strefa wyłączona przez VT zamyka swój zawór),
 `set_room_temperature` (jeden pokój ustawiany od razu, na przykład na 4 °C jak przy ochronie przed mrozem), `fail_room_sensor`
-(termometr pokoju niedostępny), `set_window` (czujnik okna pokoju `binary_sensor.boiler_sim_<zone>_window`
+(termometr pokoju niedostępny), `freeze_room_sensor` (termometr pokoju zatrzymany na swojej
+wartości, nadal dostępny — T3 wywołuje nim tryb bezpieczeństwa VT), `set_window` (czujnik okna pokoju `binary_sensor.boiler_sim_<zone>_window`
 otwarty lub zamknięty; przy otwartym oknie pokój traci ciepło pięć razy szybciej), `reset_gateway` i
 `restart_device` (utracone polecenie ze śladem), `relay_restart` (zauważony albo, z `reported: false`,
 niezauważony), `relay_wifi_loss`, `relay_switch` (automatyka albo jego przycisk), `set_wall_setpoint`,
