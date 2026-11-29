@@ -55,8 +55,6 @@ from .core.alarms import (
     ADD_WATER_RANGE_BAR,
     CIRCUIT_ALARM_MIN,
     CIRCUIT_ALARM_RISE_K,
-    DEFAULT_FREQUENT_STARTS_PER_HOUR,
-    DEFAULT_UNSTABLE_BURNS_PER_DAY,
     FLUE_GAS_CONDENSING_BAND,
     Band,
     add_water_band,
@@ -75,7 +73,7 @@ from .core.installation import (
     Installation,
     Zone,
 )
-from .core.metrics import DEFAULT_CONDENSING_RETURN, ModulationScale
+from .core.metrics import DEFAULT_SHORT_BURN_S, ModulationScale, condensing_return_for
 from .core.monitor import MonitorOptions
 from .core.parameters import Estimate, ParameterKey, ParameterSet, Source
 from .core.signals import SIGNAL_PRECEDENCE, Signal
@@ -111,20 +109,29 @@ CIRCUIT_BOUNDS: Mapping[str, tuple[float, float]] = MappingProxyType(
         "needed_temperature": (20.0, 90.0),  # I8 (F3): a circuit run by other automation's
     }
 )
-# Shorter would let control start before the monitoring period (X5); the integration tests lift
-# it in their one place to start control at once.
-MONITORING_DAYS_BOUNDS = (7.0, 60.0)
+# I14.14: the monitor's judgements have no fields (the owner's decision of 2026-11-29); their
+# values live in the code. The days of data the verdict needs: 7, the shortest a week of weather
+# gives (the integration tests lower it in their one place, to judge at once). The days the
+# verdict covers: the latest 28 with data — four weeks, longer than the three a heat-loss
+# signature needs (Annex 71); no standard sets one (provisional, K4;
+# research/2026-11-29-i14-curves-and-thresholds.md). Stored values from before go at minor
+# version 27.
+MONITORING_DAYS = 7.0
+VERDICT_WINDOW_DAYS = 28
+MONITOR_REMOVED = (
+    "condensing_return",
+    "short_burn_min",
+    "monitoring_days",
+    "verdict_window_days",
+    "starts_per_hour_limit",
+    "unstable_burns_limit",
+)
 MONITOR_BOUNDS: Mapping[str, tuple[float, float]] = MappingProxyType(
     {
-        "condensing_return": (40.0, 65.0),
-        "short_burn_min": (1.0, 60.0),
-        "verdict_window_days": (7.0, 365.0),
         "pressure_high_warning": (1.5, 4.0),
         "pressure_high_alarm": (1.5, 4.0),
         "flue_gas_warning": (40.0, 200.0),
         "flue_gas_alarm": (40.0, 200.0),
-        "starts_per_hour_limit": (2.0, 60.0),
-        "unstable_burns_limit": (1.0, 100.0),
     }
 )
 FRESHNESS_BOUNDS_MIN = (1.0, 1440.0)
@@ -203,8 +210,6 @@ class AlarmThresholds:
     pressure_low: Band | None = None
     pressure_high: Band | None = None  # decision 13: none without the user's limits
     flue_gas: Band = FLUE_GAS_CONDENSING_BAND
-    starts_per_hour: int = DEFAULT_FREQUENT_STARTS_PER_HOUR
-    unstable_burns_per_day: int = DEFAULT_UNSTABLE_BURNS_PER_DAY
 
     @property
     def add_water_below(self) -> float | None:
@@ -215,7 +220,7 @@ class AlarmThresholds:
 @dataclass(frozen=True, slots=True)
 class MonitorConfig:
     monitor: MonitorOptions = field(default_factory=MonitorOptions)
-    monitoring_days: float = 7.0
+    monitoring_days: float = MONITORING_DAYS
     alarms: AlarmThresholds = field(default_factory=AlarmThresholds)
 
 
@@ -885,8 +890,7 @@ def _parameters(data: Mapping[str, Any], building: Mapping[str, Any]) -> Paramet
 
 def _monitor_value(data: Mapping[str, Any], key: str, default: float | None) -> float:
     """A stored monitor number within the form's bounds; none stored, ``default``."""
-    bounds = MONITORING_DAYS_BOUNDS if key == "monitoring_days" else MONITOR_BOUNDS[key]
-    value = _bounded("invalid_monitor", data, key, bounds)
+    value = _bounded("invalid_monitor", data, key, MONITOR_BOUNDS[key])
     if value is None:
         value = default
     if value is None:  # a band without a default limit: nothing to fall back on
@@ -907,15 +911,14 @@ def control_sets_water(boiler: Boiler, control: Any) -> bool:
 def _monitor(
     data: Mapping[str, Any], boiler: Mapping[str, Any], sets_water: bool = False
 ) -> MonitorConfig:
-    monitoring_days = _monitor_value(data, "monitoring_days", 7.0)
-    window_days = _bounded(
-        "invalid_monitor", data, "verdict_window_days", MONITOR_BOUNDS["verdict_window_days"]
-    )
-    window = None if window_days is None else int(window_days)
+    """The monitor's settings: the flue-gas and pressure limits the user enters; the rest in the
+    code (I14.14) — the condensing return from the heat source, the short burn, the days of
+    data and the verdict's window. A value from before stored for them is not read."""
+    monitoring_days = MONITORING_DAYS
     return MonitorConfig(
         monitor=MonitorOptions(
-            condensing_return=_monitor_value(data, "condensing_return", DEFAULT_CONDENSING_RETURN),
-            short_burn_s=_monitor_value(data, "short_burn_min", 10.0) * 60.0,
+            condensing_return=condensing_return_for(boiler.get("heat_source")),
+            short_burn_s=DEFAULT_SHORT_BURN_S,
             modulation_scale=_enum(
                 ModulationScale, boiler, "modulation_scale", ModulationScale.RANGE, "invalid_boiler"
             ),
@@ -927,9 +930,7 @@ def _monitor(
                 control_sets_water=sets_water,
             ),
             # Never shorter than the monitoring period: the verdict could not be reached.
-            verdict_window_days=(
-                None if window is None else max(window, math.ceil(monitoring_days))
-            ),
+            verdict_window_days=max(VERDICT_WINDOW_DAYS, math.ceil(monitoring_days)),
         ),
         monitoring_days=monitoring_days,
         alarms=_alarm_thresholds(data),
@@ -1018,13 +1019,10 @@ def _add_water(data: Mapping[str, Any]) -> Band | None:
 
 
 def _alarm_thresholds(data: Mapping[str, Any]) -> AlarmThresholds:
-    starts, burns = "starts_per_hour_limit", "unstable_burns_limit"
     return AlarmThresholds(
         pressure_low=_add_water(data),
         pressure_high=_pressure_high(data),
         flue_gas=_band(data, "flue_gas", FLUE_GAS_CONDENSING_BAND),
-        starts_per_hour=int(_monitor_value(data, starts, DEFAULT_FREQUENT_STARTS_PER_HOUR)),
-        unstable_burns_per_day=int(_monitor_value(data, burns, DEFAULT_UNSTABLE_BURNS_PER_DAY)),
     )
 
 

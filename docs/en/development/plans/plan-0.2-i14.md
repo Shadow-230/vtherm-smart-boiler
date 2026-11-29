@@ -253,7 +253,7 @@ tests also run in °F.
 
 ### Part D — The monitor and the page
 
-#### I14.14 The monitor's judgements without settings (decision 5, N9)
+#### I14.14 The monitor's judgements without settings (decision 5, N9) ✅
 
 - **No fields for** the condensing return threshold, the short burn, the days of data before a
   verdict, frequent starts, unstable ignition and the verdict window.
@@ -268,6 +268,16 @@ tests also run in °F.
   raise it falsely.
 - **The flue-gas limits** stay fields.
 - **Existing entries:** the stored values go at the migration.
+
+Built: no field for the short burn, the days of data (7, then the latest 28 as the verdict's
+window), frequent starts and unstable ignition; the monitor's item only at the advanced level with a
+flue-gas sensor, asking the flue-gas limits. The condensing return: 55 °C for gas or a fuel not said
+(the value always used; 55.6 °C is with no excess air), 47 °C for oil; an electric boiler is not
+condensing; the boiler's mixed return is judged, so underfloor changes nothing. The counters (IDs
+113, 114) judge more than 2 rises a day (K4), a reset counting nothing; suggested over the firmware's
+MQTT only (`opentherm_gw` has no entities for them). A combi's short hot-water burns no longer count
+as unstable ignition. Frequent starts keep the convention values: no formula from the boiler's
+minimum power was found. Minor version 27 drops the stored values.
 
 #### I14.15 The boiler stops once the rooms are warm (N27, N30) ✅
 

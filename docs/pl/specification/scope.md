@@ -70,7 +70,7 @@ sterownikiem pompy ciepła (wykluczona) ani niczym, co wysyła dane na zewnątrz
     różnią się od domyślnych.
 11. **Użytkownik decyduje, mając informacje** — wybory dotyczące sterowania należą do użytkownika: droga zapisu,
     sposób oddania sterowania, tryb sterowania (nastawa zasilania, włącz/wyłącz, a od 0.3 tryb podobny do termostatu),
-    limity, krzywa, liczba dni danych, których potrzebuje werdykt; kiedy grzać, decyduje VT
+    limity, krzywa, granice spalin; kiedy grzać, decyduje VT
     (zasada 12).
     Każdy wybór ma ostrożną wartość domyślną i opis tego, co robi i czym grozi — w config flow i w dokumentacji.
     Stałe zabezpieczenia, nie opcje, przy każdym zapisie (nastawa zasilania, włączanie i wyłączanie c.o.,
@@ -596,8 +596,8 @@ wersja podrzędna 14), co właśnie robił.
   zużycie gazu na godzinę przy minimalnej i maksymalnej mocy (m³/h, kg/h dla LPG, z danych
   technicznych w instrukcji) — z nim i bez licznika gazu; granice ciśnienia — z czujnikiem
   ciśnienia; obejście — z pompą albo sygnałem aktywnego grzania; najwyższa nastawa grzania — poza
-  przekaźnikiem; powrót dla kondensacji — dla kotła kondensacyjnego z sygnałem powrotu; progi
-  palenia i startów — z sygnałem płomienia. Zapisana wartość, której opcje nie przyjmują, jest
+  przekaźnikiem; granice spalin — dla kotła kondensacyjnego z czujnikiem spalin, a pozostałe oceny
+  monitora mają wartości w kodzie (I14.14). Zapisana wartość, której opcje nie przyjmują, jest
   pokazywana, żeby ją poprawić.
 - Zwykli użytkownicy odpowiadają na to, czego potrzebuje ich instalacja; zaawansowani mogą wypełnić
   każde pole (§4). Wpis ręczny zawsze wygrywa; dane kotła odczytane z integracji tylko
@@ -1307,8 +1307,6 @@ Wartości domyślne opcji bezpieczeństwa i dlaczego (użytkownik przegląda je 
 | Próg „dolej wody” | brak | wartość pochodzi z instrukcji kotła; zła wartość domyślna niczego nie zatrzyma, ale wprowadzi w błąd |
 | Ostrzeżenie / alarm wysokiego ciśnienia | brak — wpisywane poniżej wartości znamionowej zaworu bezpieczeństwa, odczytanej z zaworu | wartości się różnią (często 3 bar w Europie, około 2.1 bar w Ameryce Północnej): domyślne 2.8 bar nigdy nie zadziałałoby poniżej zaworu 2.1 bar (decyzja 13 z `docs/en/development/plans/plan-0.2.3.md`) |
 | Ostrzeżenie / alarm spalin | 85 / 100 °C przy kotle kondensacyjnym; brak przy niekondensacyjnym | cieplejsze spaliny znaczą, że kocioł nie kondensuje; zbyt wysoka wartość ostrzega za późno dla plastikowych rur spalinowych; kocioł niekondensacyjny ma znacznie gorętsze spaliny (powód do potwierdzenia w K4) |
-| Częste starty | alarm: więcej niż 12 startów na godzinę; ostrzeżenie: ponad 6 na godzinę przez 3 h | alarm: jeden start na 5-minutowy cykl, domyślny w VT; ostrzeżenie (K4, decyzja użytkownika z 2026-11-17): wartość projektowa TPI dla kotłów gazowych, 6 na godzinę (Bennett 2019: u 70 % kotłów średni start grzania krótszy niż 10 min); umowna wartość, a nie próg szkodliwości podany w literaturze (I13.9); zbyt wysoka wartość ukrywa krótkie cykle |
-| Niestabilny zapłon | więcej niż 10 paleń krótszych niż minuta w ciągu doby | kilka może pochodzić z krótkich poborów c.w.u.; zbyt wiele ukryje problem z zapłonem (powód do potwierdzenia w K4) |
 | Sygnały usterki kotła | brak | użytkownik mapuje własną usterkę kotła tam, gdzie pokazuje ją integracja |
 | Zaciski termostatu (bramka) | brak — wymagane; „nie wiem” blokuje sterowanie | styk włącz/wyłącz nie mógłby ogrzać domu po awarii, gdy jest w stanie „wyłączone” (decyzja 1) |
 | „Kocioł ma własny regulator pokojowy” | nie zaznaczone | bez tego brak odpowiedzi od VT oznacza brak grzania i alarm, nigdy domysł (odpowiedzi F, M) |
@@ -1319,7 +1317,6 @@ Wartości domyślne opcji bezpieczeństwa i dlaczego (użytkownik przegląda je 
 | Samoczynny powrót po innym sterowniku | wyłączony | inny sterownik może nadal działać; użytkownik najpierw sprawdza |
 | Samoczynny powrót po oddaniu sterowania przez włącznik sterowania zewnętrznego | wyłączony — własna opcja | włącznik pokazuje „wyłączony” także wtedy, gdy człowiek celowo wyłączył sterowanie zewnętrzne (decyzja 10 z `docs/en/development/plans/plan-0.2.3.md`) |
 | Limit wieku świeżości | automatyczny: brak, dopóki źródło cztery razy nie powtórzy niezmienionej wartości, potem 5 × jego rytm i co najmniej 2 × jego drugi największy odstęp (I13.2), 10–30 min (pogoda 3–12 h) (tymczasowe, K4) | wiele źródeł raportuje tylko przy zmianie; założony limit na takim źródle zatrzymałby sterowanie przy niezmiennej pogodzie |
-| Krótkie palenie (monitor, 1–60 min) | poniżej 10 min (tymczasowe, K4) | liczba krótkich paleń w monitorze i jego sugestie z niej korzystają; zbyt krótki limit ukrywa krótkie cykle, zbyt długi liczy normalne palenia jako krótkie |
 
 Stałe wartości (S-37) — nie są opcjami. Każdy wiersz jest albo postanowiony (podana jest jego
 decyzja lub data), albo tymczasowy, K4; wiersz, który nie podaje żadnej decyzji — „istniejące”,
@@ -1337,6 +1334,11 @@ powierzchni podłogi; po stronie wody to około 1,0 (Olesen 2007): różnica jes
 
 | Wartość | Gdzie | Dlaczego |
 |---|---|---|
+| Częste starty: alarm powyżej 12 startów w godzinie; ostrzeżenie powyżej 6 na godzinę przez 3 h | `core/alarms.py` | wartości umowne, nie próg szkodliwości z literatury: jeden start na 5-minutowy cykl (domyślny w VT) i projektowe 6 na godzinę kotłów gazowych (Bennett 2019); nie znaleziono reguły z mocy minimalnej kotła wobec obciążenia (badanie z 2026-11-29). Bez pola od I14.14 (decyzja właściciela z 2026-11-29) |
+| Niestabilny zapłon: więcej niż 10 paleń krótszych niż minuta w ciągu doby, bez paleń na ciepłą wodę; gdy wskazano liczniki kotła nieudanych startów (OpenTherm ID 113) albo za słabego sygnału płomienia (ID 114) — ponad 2 na którymkolwiek w ciągu doby | `core/alarms.py` | krótki pobór z kranu w kotle dwufunkcyjnym nie gasi płomienia; liczniki kotła są jego własnym dowodem, oceniane po przyroście, a wyzerowanie nic nie liczy; 2 na dobę tymczasowo, K4 (nie znaleziono progu szkodliwości). Bez pola od I14.14 |
+| Krótkie palenie: poniżej 10 minut | `core/metrics.py` | wartość umowna (I13.9). Bez pola od I14.14 |
+| Powrót dla kondensacji: 55 °C dla gazu albo nieznanego paliwa, 47 °C dla oleju opałowego | `core/metrics.py` | punkt rosy wody w spalinach (55,6 °C dla gazu ziemnego bez nadmiaru powietrza, w praktyce około 55 °C; 47,0 °C dla oleju: Bosch; Viessmann UK); 51,4 °C dla LPG mieści się pod gazem, którego opcje nie rozróżniają; kocioł elektryczny niczego nie spala i jest zapisany jako niekondensacyjny, więc nic nie jest oceniane; pętle podłogówki niczego tu nie zmieniają — punkt rosy dotyczy spalin, a oceniany powrót jest powrotem kotła, ze wszystkich obiegów razem. Bez pola od I14.14 |
+| Werdykt: najpierw 7 dni danych, potem ostatnie 28 dni z danymi | `config.py` | tydzień pogody; cztery tygodnie, dłużej niż trzy, których potrzebuje sygnatura strat ciepła (Annex 71), tymczasowo, K4. Bez pola od I14.14 |
 | Krok sterowania 10 s | `const.py` | grzanie od razu podąża za decyzją VT |
 | Podtrzymanie 30 s | `control_config.py` | OTGW potrzebuje `CS` co najmniej raz na minutę |
 | Najniższe `CS` OTGW 8 °C | `transport/writers.py` | poniżej 8 °C nadpisanie nigdy nie wygasa |
@@ -1536,8 +1538,8 @@ włączeniu nic nie rusza samo poza twardymi granicami: woda idzie za krzywą u�
 najniższej i najwyższej temperatury wody, a jedyna nauka przy sterowaniu, korekta komfortu, jest
 domyślnie wyłączona, a włączona dodaje najwyżej swój limit (domyślnie 3 K), rosnąc najwyżej o
 3 K na dobę (zasady 8 i 13; pasmo dostrajania przyjdzie później). Dlatego tydzień czekania niczego
-nie chroni. Werdykt potrzebuje określonej liczby dni danych: domyślnie 7, co najmniej 7, najwyżej
-60, liczonych w dniach kalendarzowych od utworzenia wpisu, więc utrata magazynu danych nie zaczyna
+nie chroni. Werdykt potrzebuje 7 dni danych — wartości w kodzie od I14.14 — liczonych w dniach
+kalendarzowych od utworzenia wpisu, więc utrata magazynu danych nie zaczyna
 ich liczenia od nowa (odpowiedź K). Do tego czasu, a poza sezonem także wtedy, gdy dni mijają bez
 dość danych, stan „Sterowanie” pokazuje „za mało danych” i mówi, że sterowanie zacznie się bez
 werdyktu (S-43). Werdykt jest radą; decyduje użytkownik.

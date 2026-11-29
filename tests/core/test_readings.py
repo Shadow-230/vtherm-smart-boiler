@@ -34,7 +34,8 @@ def test_every_signal_has_a_spec_and_flame_and_flow_form_the_boiler_link() -> No
 def test_a_gateway_zero_is_unknown_for_pressure_and_every_measured_temperature() -> None:
     """PB-21: an OpenTherm Gateway shows 0 after a PIC reset (and for good where the boiler
     never answers an ID) — for pressure and every measured temperature it is unknown; a
-    setpoint's 0 is a value (a hand-back, no request); binary and counter signals are apart."""
+    setpoint's 0 is a value (a hand-back, no request); binary and counter signals are apart —
+    but the boiler's own ignition counts (I14.14), which a reset's 0 would make look reset."""
     measured = {
         Signal.PRESSURE,
         Signal.FLOW,
@@ -42,6 +43,8 @@ def test_a_gateway_zero_is_unknown_for_pressure_and_every_measured_temperature()
         Signal.FLUE_GAS,
         Signal.OUTDOOR,
         Signal.ROOM_TEMPERATURE,
+        Signal.FAILED_IGNITIONS,
+        Signal.FLAME_LOSSES,
     }
     assert {s for s, spec in SIGNAL_SPECS.items() if spec.gateway_zero_unknown} == measured
     assert not SIGNAL_SPECS[Signal.CH_SETPOINT].gateway_zero_unknown

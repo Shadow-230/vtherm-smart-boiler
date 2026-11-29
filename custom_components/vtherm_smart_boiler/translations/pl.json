@@ -114,7 +114,9 @@
           "boiler_power": "Moc elektryczna kotła",
           "low_pressure_fault": "Usterka niskiego ciśnienia wody (z kotła)",
           "boiler_lockout": "Blokada kotła (usterka, która go zatrzymuje)",
-          "fault_indication": "Sygnalizacja usterki kotła"
+          "fault_indication": "Sygnalizacja usterki kotła",
+          "failed_ignitions": "Nieudane starty palnika (licznik)",
+          "flame_losses": "Za słaby sygnał płomienia (licznik)"
         },
         "data_description": {
           "relay_reads_boiler": "Nie (domyślnie): pytamy tylko o to, co czyta układ z przekaźnikiem — płomień, zasilanie, powrót, moc kotła, gaz, temperaturę zewnętrzną, pogodę; inne sygnały znikają przy zapisie. Tak: każdy sygnał kotła, pokazany po wysłaniu.",
@@ -136,7 +138,9 @@
           "boiler_power": "Opcjonalnie: moc elektryczna kotła, np. z gniazdka z pomiarem; służy tylko jako dowód, że kocioł sterowany przekaźnikiem grzeje.",
           "low_pressure_fault": "Opcjonalnie: własna usterka niskiego ciśnienia kotła. Włączona przez 5 minut: sterowanie wyłącza grzanie, bez oddawania kotła, aż minie. Zły wybór zatrzymuje grzanie bez potrzeby.",
           "boiler_lockout": "Opcjonalnie: usterka, która według instrukcji kotła go zatrzymuje (blokada), nie znacznik serwisowy. Włączona przez 5 minut: sterowanie wyłącza grzanie, bez oddawania kotła, aż minie.",
-          "fault_indication": "Opcjonalnie: ogólna sygnalizacja usterki kotła. Sama niczego nie zatrzymuje."
+          "fault_indication": "Opcjonalnie: ogólna sygnalizacja usterki kotła. Sama niczego nie zatrzymuje.",
+          "failed_ignitions": "Opcjonalnie: licznik nieudanych startów palnika podawany przez kocioł (OpenTherm ID 113; w firmware OTGW „BurnerUnsuccessfulStarts”), jeśli kocioł go podaje. Z nim albo z następnym niestabilny zapłon jest oceniany z liczników kotła — ponad 2 na dobę na którymkolwiek daje ostrzeżenie — zamiast z paleń krótszych niż minuta.",
+          "flame_losses": "Opcjonalnie: licznik za słabego sygnału płomienia podawany przez kocioł (OpenTherm ID 114; w firmware OTGW „FlameSignalTooLow”), jeśli kocioł go podaje. Wyzerowanie albo przekręcenie licznika nic nie liczy."
         }
       },
       "boiler": {
@@ -231,26 +235,14 @@
       },
       "monitor": {
         "title": "Monitor",
-        "description": "Progi analizy; każdy jest pokazany tylko przy wskazanym sygnale. Wartość już podana zostaje, ukryta.",
+        "description": "Progi spalin, dla kotła kondensacyjnego z czujnikiem spalin. Każda inna ocena monitora ma wartość ustaloną we wtyczce: próg powrotu dla kondensacji z paliwa, krótkie palenie, dni danych i okno oceny kotła, progi startów i zapłonu.",
         "data": {
-          "condensing_return": "Próg powrotu dla kondensacji",
-          "short_burn_min": "Krótkie palenie",
-          "monitoring_days": "Dni danych do werdyktu",
           "flue_gas_warning": "Ostrzeżenie: spaliny",
-          "flue_gas_alarm": "Alarm: spaliny",
-          "starts_per_hour_limit": "Częste starty",
-          "unstable_burns_limit": "Niestabilny zapłon",
-          "verdict_window_days": "Okno werdyktu"
+          "flue_gas_alarm": "Alarm: spaliny"
         },
         "data_description": {
-          "condensing_return": "Powrót poniżej tej wartości liczy się jako kondensacja, w °C. Domyślnie 55 °C. Za wysoka zawyża udział kondensacji.",
-          "short_burn_min": "Palenia krótsze niż ta wartość liczą się jako krótkie, w minutach. Domyślnie 10. Dłuższa czyni więcej paleń krótkimi, a werdykt surowszym.",
-          "monitoring_days": "Ile dni danych potrzebuje werdykt monitora, od dodania integracji. Domyślnie 7, najmniej. Niczego nie wstrzymuje: sterowanie można włączyć w każdej chwili, także bez werdyktu; do tego czasu stan „Sterowanie” pokazuje „za mało danych”.",
           "flue_gas_warning": "Spaliny powyżej tej wartości dają ostrzeżenie w kotle kondensacyjnym, w °C. Domyślnie 85 °C. Za wysoka ostrzega za późno.",
-          "flue_gas_alarm": "Spaliny powyżej tej wartości dają alarm, w °C. Domyślnie 100 °C. Zbyt wysoki próg ostrzega za późno dla plastikowych przewodów spalinowych.",
-          "starts_per_hour_limit": "Więcej startów palnika w ciągu jednej godziny niż ta wartość daje alarm. Domyślnie 12. Poniżej tego ponad 6 startów na godzinę przez 3 godziny daje ostrzeżenie: kotły gazowe są projektowane na około 6 cykli na godzinę. Za wysoka ukrywa taktowanie.",
-          "unstable_burns_limit": "Więcej paleń krótszych niż minuta w ciągu doby niż ta wartość daje ostrzeżenie. Domyślnie 10. Za wysoka ukrywa problem z zapłonem.",
-          "verdict_window_days": "Werdykt obejmuje tyle ostatnich dni z danymi. Puste (domyślnie): każdy zachowany dzień, do roku, uzupełniony z rejestratora przy starcie. Nigdy krótsze niż okres monitorowania."
+          "flue_gas_alarm": "Spaliny powyżej tej wartości dają alarm, w °C. Domyślnie 100 °C. Zbyt wysoki próg ostrzega za późno dla plastikowych przewodów spalinowych."
         }
       },
       "control": {
@@ -608,7 +600,9 @@
           "boiler_power": "Moc elektryczna kotła",
           "low_pressure_fault": "Usterka niskiego ciśnienia wody (z kotła)",
           "boiler_lockout": "Blokada kotła (usterka, która go zatrzymuje)",
-          "fault_indication": "Sygnalizacja usterki kotła"
+          "fault_indication": "Sygnalizacja usterki kotła",
+          "failed_ignitions": "Nieudane starty palnika (licznik)",
+          "flame_losses": "Za słaby sygnał płomienia (licznik)"
         },
         "data_description": {
           "relay_reads_boiler": "Nie (domyślnie): pytamy tylko o to, co czyta układ z przekaźnikiem — płomień, zasilanie, powrót, moc kotła, gaz, temperaturę zewnętrzną, pogodę; inne sygnały znikają przy zapisie. Tak: każdy sygnał kotła, pokazany po wysłaniu.",
@@ -630,7 +624,9 @@
           "boiler_power": "Opcjonalnie: moc elektryczna kotła, np. z gniazdka z pomiarem; służy tylko jako dowód, że kocioł sterowany przekaźnikiem grzeje.",
           "low_pressure_fault": "Opcjonalnie: własna usterka niskiego ciśnienia kotła. Włączona przez 5 minut: sterowanie wyłącza grzanie, bez oddawania kotła, aż minie. Zły wybór zatrzymuje grzanie bez potrzeby.",
           "boiler_lockout": "Opcjonalnie: usterka, która według instrukcji kotła go zatrzymuje (blokada), nie znacznik serwisowy. Włączona przez 5 minut: sterowanie wyłącza grzanie, bez oddawania kotła, aż minie.",
-          "fault_indication": "Opcjonalnie: ogólna sygnalizacja usterki kotła. Sama niczego nie zatrzymuje."
+          "fault_indication": "Opcjonalnie: ogólna sygnalizacja usterki kotła. Sama niczego nie zatrzymuje.",
+          "failed_ignitions": "Opcjonalnie: licznik nieudanych startów palnika podawany przez kocioł (OpenTherm ID 113; w firmware OTGW „BurnerUnsuccessfulStarts”), jeśli kocioł go podaje. Z nim albo z następnym niestabilny zapłon jest oceniany z liczników kotła — ponad 2 na dobę na którymkolwiek daje ostrzeżenie — zamiast z paleń krótszych niż minuta.",
+          "flame_losses": "Opcjonalnie: licznik za słabego sygnału płomienia podawany przez kocioł (OpenTherm ID 114; w firmware OTGW „FlameSignalTooLow”), jeśli kocioł go podaje. Wyzerowanie albo przekręcenie licznika nic nie liczy."
         }
       },
       "freshness": {
@@ -655,7 +651,9 @@
           "boiler_power": "Moc elektryczna kotła",
           "low_pressure_fault": "Usterka niskiego ciśnienia wody (z kotła)",
           "boiler_lockout": "Blokada kotła",
-          "fault_indication": "Sygnalizacja usterki kotła"
+          "fault_indication": "Sygnalizacja usterki kotła",
+          "failed_ignitions": "Nieudane starty palnika (licznik)",
+          "flame_losses": "Za słaby sygnał płomienia (licznik)"
         },
         "data_description": {
           "flame": "Jej limit wieku w minutach. Puste (domyślnie): automatyczny; 0: liczy się tylko dostępność. Krótszy niż odstęp zgłoszeń źródła sprawia, że stała wartość jest nieświeża. Sterowanie: nieświeża przez 5 minut w ciągu 10 — kocioł jest oddawany.",
@@ -676,7 +674,9 @@
           "boiler_power": "Jej limit wieku w minutach. Puste (domyślnie): automatyczny; 0: liczy się tylko dostępność. Krótszy niż odstęp zgłoszeń źródła sprawia, że stała wartość jest nieświeża.",
           "low_pressure_fault": "Jej limit wieku w minutach. Puste (domyślnie): automatyczny; 0: liczy się tylko dostępność. Krótszy niż odstęp zgłoszeń źródła sprawia, że stała wartość jest nieświeża.",
           "boiler_lockout": "Jej limit wieku w minutach. Puste (domyślnie): automatyczny; 0: liczy się tylko dostępność. Krótszy niż odstęp zgłoszeń źródła sprawia, że stała wartość jest nieświeża.",
-          "fault_indication": "Jej limit wieku w minutach. Puste (domyślnie): automatyczny; 0: liczy się tylko dostępność. Krótszy niż odstęp zgłoszeń źródła sprawia, że stała wartość jest nieświeża."
+          "fault_indication": "Jej limit wieku w minutach. Puste (domyślnie): automatyczny; 0: liczy się tylko dostępność. Krótszy niż odstęp zgłoszeń źródła sprawia, że stała wartość jest nieświeża.",
+          "failed_ignitions": "Jej limit wieku w minutach. Puste (domyślnie): automatyczny; 0: liczy się tylko dostępność. Krótszy niż odstęp zgłoszeń źródła sprawia, że stała wartość jest nieświeża.",
+          "flame_losses": "Jej limit wieku w minutach. Puste (domyślnie): automatyczny; 0: liczy się tylko dostępność. Krótszy niż odstęp zgłoszeń źródła sprawia, że stała wartość jest nieświeża."
         }
       },
       "boiler": {
@@ -771,26 +771,14 @@
       },
       "monitor": {
         "title": "Monitor",
-        "description": "Progi analizy; każdy jest pokazany tylko przy wskazanym sygnale. Wartość już podana zostaje, ukryta.",
+        "description": "Progi spalin, dla kotła kondensacyjnego z czujnikiem spalin. Każda inna ocena monitora ma wartość ustaloną we wtyczce: próg powrotu dla kondensacji z paliwa, krótkie palenie, dni danych i okno oceny kotła, progi startów i zapłonu.",
         "data": {
-          "condensing_return": "Próg powrotu dla kondensacji",
-          "short_burn_min": "Krótkie palenie",
-          "monitoring_days": "Dni danych do werdyktu",
           "flue_gas_warning": "Ostrzeżenie: spaliny",
-          "flue_gas_alarm": "Alarm: spaliny",
-          "starts_per_hour_limit": "Częste starty",
-          "unstable_burns_limit": "Niestabilny zapłon",
-          "verdict_window_days": "Okno werdyktu"
+          "flue_gas_alarm": "Alarm: spaliny"
         },
         "data_description": {
-          "condensing_return": "Powrót poniżej tej wartości liczy się jako kondensacja, w °C. Domyślnie 55 °C. Za wysoka zawyża udział kondensacji.",
-          "short_burn_min": "Palenia krótsze niż ta wartość liczą się jako krótkie, w minutach. Domyślnie 10. Dłuższa czyni więcej paleń krótkimi, a werdykt surowszym.",
-          "monitoring_days": "Ile dni danych potrzebuje werdykt monitora, od dodania integracji. Domyślnie 7, najmniej. Niczego nie wstrzymuje: sterowanie można włączyć w każdej chwili, także bez werdyktu; do tego czasu stan „Sterowanie” pokazuje „za mało danych”.",
           "flue_gas_warning": "Spaliny powyżej tej wartości dają ostrzeżenie w kotle kondensacyjnym, w °C. Domyślnie 85 °C. Za wysoka ostrzega za późno.",
-          "flue_gas_alarm": "Spaliny powyżej tej wartości dają alarm, w °C. Domyślnie 100 °C. Zbyt wysoki próg ostrzega za późno dla plastikowych przewodów spalinowych.",
-          "starts_per_hour_limit": "Więcej startów palnika w ciągu jednej godziny niż ta wartość daje alarm. Domyślnie 12. Poniżej tego ponad 6 startów na godzinę przez 3 godziny daje ostrzeżenie: kotły gazowe są projektowane na około 6 cykli na godzinę. Za wysoka ukrywa taktowanie.",
-          "unstable_burns_limit": "Więcej paleń krótszych niż minuta w ciągu doby niż ta wartość daje ostrzeżenie. Domyślnie 10. Za wysoka ukrywa problem z zapłonem.",
-          "verdict_window_days": "Werdykt obejmuje tyle ostatnich dni z danymi. Puste (domyślnie): każdy zachowany dzień, do roku, uzupełniony z rejestratora przy starcie. Nigdy krótsze niż okres monitorowania."
+          "flue_gas_alarm": "Spaliny powyżej tej wartości dają alarm, w °C. Domyślnie 100 °C. Zbyt wysoki próg ostrzega za późno dla plastikowych przewodów spalinowych."
         }
       },
       "control": {
@@ -2486,7 +2474,7 @@
             }
           },
           "limit": {
-            "name": "Próg (krótkich cykli pracy palnika na dobę)"
+            "name": "Próg (krótkie palenia albo wzrost licznika na dobę)"
           }
         }
       },

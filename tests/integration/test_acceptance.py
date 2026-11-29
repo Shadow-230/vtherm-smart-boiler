@@ -270,7 +270,7 @@ async def start(
         "boiler": {"class": "flow_setpoint", "dhw": "combi"},
         "parameters": {"boiler_min_power": 2.5, "boiler_max_power": 15.0},
         "zones": [{"entity_id": e} | zone for e in rig.zones.entities.values()],
-        "monitor": {"monitoring_days": 0} | (monitor or {}),
+        "monitor": monitor or {},
         # I14.1: the circuit straight from the boiler feeds no underfloor without a mixer.
         "circuits": [{"id": "main", "control": "unmixed_shared", "unmixed_underfloor": "no"}],
         "control": control_options,

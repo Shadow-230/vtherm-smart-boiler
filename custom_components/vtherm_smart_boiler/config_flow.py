@@ -58,7 +58,6 @@ from .config import (
     GAS_METER_KEY,
     GAS_USE,
     MONITOR_BOUNDS,
-    MONITORING_DAYS_BOUNDS,
     NEEDED_ENTITY,
     NEEDED_TEMPERATURE,
     OUTSIDE_BOILER,
@@ -152,8 +151,6 @@ from .core.alarms import (
     ADD_WATER_RANGE_BAR,
     CIRCUIT_ALARM_MIN,
     CIRCUIT_ALARM_RISE_K,
-    DEFAULT_FREQUENT_STARTS_PER_HOUR,
-    DEFAULT_UNSTABLE_BURNS_PER_DAY,
     FLUE_GAS_CONDENSING_BAND,
 )
 from .core.guards import WriteType
@@ -227,6 +224,10 @@ SIGNAL_FIELDS: dict[str, tuple[dict[str, Any], bool]] = {
     "low_pressure_fault": (_BINARY, True),
     "boiler_lockout": (_BINARY, False),
     "fault_indication": (_BINARY, True),
+    # I14.14: the boiler's own counts of unsuccessful burner starts (OpenTherm ID 113) and of a
+    # flame signal too low (ID 114), at the advanced level: unstable ignition judged by them.
+    "failed_ignitions": ({"domain": "sensor"}, False),
+    "flame_losses": ({"domain": "sensor"}, False),
 }
 
 
@@ -799,6 +800,9 @@ OTGW_MQTT_SIGNALS: Mapping[str, str] = {
     "ch_active": "centralheating",
     "outdoor": "Toutside",
     "ch_setpoint": "TSet",
+    # I14.14: the boiler's own counts (OpenTherm IDs 113 and 114, OTGW-Core.h).
+    "failed_ignitions": "BurnerUnsuccessfulStarts",
+    "flame_losses": "FlameSignalTooLow",
 }
 
 
@@ -1529,76 +1533,28 @@ def design_outdoor_of(options: Mapping[str, Any]) -> float:
 
 
 def monitor_schema(options: dict[str, Any]) -> vol.Schema:
-    """The analysis's thresholds where they can work (I8, decision E4): the condensing return
-    for a condensing boiler with a return signal, the burn and start thresholds with a flame
-    signal, the flue-gas limits as I7 has them; the monitoring days and the verdict window
-    always. A hidden value is kept (A3)."""
+    """The analysis's thresholds where they can work: the flue-gas limits as I7 has them — a
+    condensing boiler's, with a flue-gas signal. Every other judgement has its value in the code
+    (I14.14, the owner's decision of 2026-11-29). A hidden value is kept (A3)."""
     monitor = options.get(MONITOR, {})
-    signals = _stored_signals(options)
-    flame = "flame" in signals
-    condensing = _stored_boiler(options).get("condensing") is not False
+    if not flue_gas_limits_shown(options):
+        return vol.Schema({})
+    # I6 (decision 7): a condensing boiler's only — the alarm is off for any other.
     return vol.Schema(
-        {
-            **(
-                {
-                    vol.Required(
-                        "condensing_return", default=monitor.get("condensing_return", 55.0)
-                    ): _number(*MONITOR_BOUNDS["condensing_return"], 0.5, "°C")
-                }
-                if condensing and "return" in signals
-                else {}
-            ),
-            **(
-                {
-                    vol.Required(
-                        "short_burn_min", default=monitor.get("short_burn_min", 10.0)
-                    ): _number(*MONITOR_BOUNDS["short_burn_min"], 1, "min")
-                }
-                if flame
-                else {}
-            ),
-            vol.Required("monitoring_days", default=monitor.get("monitoring_days", 7.0)): _number(
-                *MONITORING_DAYS_BOUNDS, 1, "d"
-            ),
-            _optional("verdict_window_days", monitor): _number(
-                *MONITOR_BOUNDS["verdict_window_days"], 1, "d"
-            ),
-            # I6 (decision 7): a condensing boiler's only — the alarm is off for any other.
-            **(
-                _limit(
-                    monitor,
-                    "flue_gas_warning",
-                    FLUE_GAS_CONDENSING_BAND.warning,
-                    *MONITOR_BOUNDS["flue_gas_warning"],
-                    "°C",
-                )
-                | _limit(
-                    monitor,
-                    "flue_gas_alarm",
-                    FLUE_GAS_CONDENSING_BAND.alarm,
-                    *MONITOR_BOUNDS["flue_gas_alarm"],
-                    "°C",
-                )
-                if flue_gas_limits_shown(options)
-                else {}
-            ),
-            **(
-                {
-                    vol.Required(
-                        "starts_per_hour_limit",
-                        default=monitor.get(
-                            "starts_per_hour_limit", DEFAULT_FREQUENT_STARTS_PER_HOUR
-                        ),
-                    ): _number(*MONITOR_BOUNDS["starts_per_hour_limit"], 1),
-                    vol.Required(
-                        "unstable_burns_limit",
-                        default=monitor.get("unstable_burns_limit", DEFAULT_UNSTABLE_BURNS_PER_DAY),
-                    ): _number(*MONITOR_BOUNDS["unstable_burns_limit"], 1),
-                }
-                if flame
-                else {}
-            ),
-        }
+        _limit(
+            monitor,
+            "flue_gas_warning",
+            FLUE_GAS_CONDENSING_BAND.warning,
+            *MONITOR_BOUNDS["flue_gas_warning"],
+            "°C",
+        )
+        | _limit(
+            monitor,
+            "flue_gas_alarm",
+            FLUE_GAS_CONDENSING_BAND.alarm,
+            *MONITOR_BOUNDS["flue_gas_alarm"],
+            "°C",
+        )
     )
 
 
@@ -2919,10 +2875,9 @@ def apply_monitor(options: dict[str, Any], user_input: dict[str, Any]) -> None:
     options[MONITOR] = {**kept, **user_input}
 
 
-# The monitor's periods: how long the plugin has been watching, and over what the verdict is
-# judged — "restore defaults" keeps them, as it keeps the facts (P-65); and the pressure limits,
-# facts about the boiler (I6).
-MONITOR_KEPT = ("monitoring_days", "verdict_window_days", *PRESSURE_KEYS)
+# The pressure limits, facts about the boiler (I6): "restore defaults" keeps them, as it keeps the
+# facts (P-65).
+MONITOR_KEPT = PRESSURE_KEYS
 
 
 def restore_advanced_defaults(options: dict[str, Any]) -> None:
@@ -3169,7 +3124,9 @@ def section_shown(options: Mapping[str, Any], section: str) -> bool:
     """A section that does not apply is not on the menu (decision 2): the monitor's thresholds
     and the building (I8, decision E2) at the simple level, the interface where it asks
     nothing, control as above."""
-    if section in ("monitor", "building"):
+    if section == "monitor":  # I14.14: only the flue-gas limits are asked
+        return options.get(LEVEL) == LEVEL_ADVANCED and flue_gas_limits_shown(options)
+    if section == "building":
         return options.get(LEVEL) == LEVEL_ADVANCED
     if section == INTERFACE:
         return bool(interface_fields(options))  # where there is something to ask (I8, D2)
@@ -4147,8 +4104,9 @@ class SmartBoilerConfigFlow(_ControlSteps, ConfigFlow, domain=DOMAIN):
     # topics are stored once, with the connection; 16: a gateway's "monitor mode" topology is
     # the control mode monitoring only (see async_migrate_entry); 24: the frost settings go
     # (I12.10: frost protection is VT's); 25: the zones' section goes, the only circuit takes
-    # every room (I12.11: the rooms are VT's); 26: the modulation cap's tick and value go (I14.3).
-    MINOR_VERSION = 26
+    # every room (I12.11: the rooms are VT's); 26: the modulation cap's tick and value go (I14.3);
+    # 27: the monitor's values that lost their fields go (I14.14).
+    MINOR_VERSION = 27
 
     def __init__(self) -> None:
         self.options: dict[str, Any] = {}
