@@ -120,6 +120,43 @@ describe("liveView", () => {
     expect(liveView(inputs(states, noCount)).tiles.map((t) => t.key)).not.toContain("rooms");
   });
 
+  it("names each room calling once, a parent's thermostats by the parent (I14.8)", () => {
+    const named: Installation = {
+      ...INSTALLATION,
+      room_names: { "climate.a": "Kitchen", "climate.b": "Kitchen", "climate.c": "Bedroom" },
+    };
+    const calling = entity("sensor.calling", "3", {
+      calling_zones: ["climate.a", "climate.b", "climate.c"],
+    });
+    const rooms = liveView(inputs([calling], named)).tiles.find((t) => t.key === "rooms");
+    expect(rooms).toMatchObject({ value: "2", detail: "calling for heat: Kitchen, Bedroom" });
+    // None calling: the count, and the tile's usual words.
+    const none = entity("sensor.calling", "0", { calling_zones: [] });
+    expect(liveView(inputs([none], named)).tiles.find((t) => t.key === "rooms")).toMatchObject({
+      value: "0", detail: "calling for heat",
+    });
+    // Not known: a gap, whatever the list says.
+    const unknown = entity("sensor.calling", "unknown", { calling_zones: [] });
+    expect(liveView(inputs([unknown], named)).tiles.find((t) => t.key === "rooms")?.value).toBe("—");
+  });
+
+  it("says VT needs a reload while it has handed no room over (I14.4, N23)", () => {
+    const reload: Installation = { ...INSTALLATION, vt_reload_needed: true };
+    const rooms = liveView(inputs([entity("sensor.calling", "unknown")], reload)).tiles.find(
+      (t) => t.key === "rooms",
+    );
+    expect(rooms).toMatchObject({
+      value: "—",
+      detail: "Versatile Thermostat has handed no room over yet: reload it once",
+      link: { text: "Rooms in Versatile Thermostat" },
+    });
+    // Shown even before the plugin's count exists.
+    const noCount = { ...reload, entities: {} };
+    expect(liveView(inputs([], noCount)).tiles.map((t) => t.key)).toContain("rooms");
+    const pl = liveView(inputs([], noCount, "pl")).tiles.find((t) => t.key === "rooms");
+    expect(pl?.detail).toBe("Versatile Thermostat nie przekazał jeszcze pokoi: przeładuj go raz");
+  });
+
   it("writes the numbers in the user's language", () => {
     const tiles = liveView(inputs(HEATING, INSTALLATION, "pl")).tiles;
     expect(tiles.find((t) => t.key === "flow")?.value).toBe("40,6 °C");

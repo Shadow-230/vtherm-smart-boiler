@@ -133,6 +133,9 @@ def installation_view(hass: HomeAssistant, coordinator: SmartBoilerCoordinator) 
         # I14.4: VT has handed no room over and needs reloading once, as its repair says — the
         # Rooms tile says so.
         "vt_reload_needed": reload_needed(hass, coordinator),
+        # I14.8: each room's name as the plugin gives it — a thermostat a parent drives by the
+        # parent's — so the Rooms tile names each room once.
+        "room_names": {room: coordinator.link.zone_name(room) for room in coordinator.link.rooms()},
     }
 
 
