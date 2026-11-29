@@ -77,4 +77,9 @@ export interface Installation {
   curve: CurveSettings | null;
   /** The monitor's short-burn length, minutes. */
   short_burn_min: number;
+  /** VT has handed no room over and needs reloading once (I14.4). Missing from an older plugin. */
+  vt_reload_needed?: boolean;
+  /** Each room's name as the plugin gives it, by its thermostat — one a parent drives by the
+   * parent's (I14.8). Missing from an older plugin. */
+  room_names?: Record<string, string>;
 }

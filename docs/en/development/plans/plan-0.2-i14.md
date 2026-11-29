@@ -304,7 +304,7 @@ last day some room was active as VT shows it (its action), and VT calling where 
 VT's own thresholds and count are not in `vtherm_api` 0.9.0: a request to VT's author is drafted in
 `research/2026-11-29-i14-vt-request-draft.md`, for the owner to approve — not published.
 
-#### I14.16 The page (N22, N23, N24, N29, N31, decision 10)
+#### I14.16 The page (N22, N23, N24, N29, N31, decision 10) ✅
 
 - **The schematic:**
   - A circuit with both radiators and underfloor rooms is drawn with both, a radiator and a floor

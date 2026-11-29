@@ -229,6 +229,27 @@ async def test_the_curves_default_exponent_follows_the_rooms(rig: Rig, hass_ws_c
     assert view["heat_demand"] == rig.zones.helper
 
 
+async def test_the_view_names_each_room_as_the_plugin_does(rig: Rig, hass_ws_client: Any) -> None:
+    """I14.8: the rooms' names for the Rooms tile — a thermostat a parent drives by the parent's
+    name, so two thermostats of one room name it once; the parent itself is no room."""
+    rig.zones.stand_in.entry_infos |= {"used_by_controls_central_boiler": True}
+    living = rig.zones.entities["living"]
+    bedroom = rig.zones.add("bedroom", hvac_action="idle")
+    kitchen = rig.zones.add("kitchen")
+    rig.zones.configure(
+        "kitchen",
+        used_by_controls_central_boiler=False,
+        thermostat_type="thermostat_over_climate",
+        underlying_entity_ids=[living],
+    )
+    await set_up(rig, add_entry(rig, options(rig.zones)))
+    await rig.advance(60)
+    client = await connect(rig.hass, hass_ws_client)
+    names = (await client.ask("installation"))["result"]["room_names"]
+    assert (names[living], names[bedroom]) == ("fake kitchen", "fake bedroom")
+    assert kitchen not in names
+
+
 async def test_a_draft_is_checked_as_the_settings_check_it(rig: Rig, hass_ws_client: Any) -> None:
     """A preview: draft values give their points and the settings' own problems, by their
     translation keys; nothing is saved."""

@@ -77,6 +77,9 @@ are GitHub pre-releases.
 - Unstable ignition can judge the boiler's own counters: two optional signals, failed burner
   starts (OpenTherm ID 113) and flame losses (ID 114) — more than 2 rises a day; a counter reset
   counts nothing. A combi's short hot-water burns no longer count as unstable ignition.
+- The Boiler page's Rooms tile says when Versatile Thermostat needs a reload once (it has handed
+  no room over) instead of showing "—", and names each room once — by its parent thermostat where
+  one drives other VT thermostats.
 
 ### Removed
 

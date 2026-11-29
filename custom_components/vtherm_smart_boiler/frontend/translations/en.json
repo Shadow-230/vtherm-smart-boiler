@@ -47,6 +47,8 @@
     "flame_modulation": "modulation {value} %",
     "rooms": "Rooms",
     "rooms_detail": "calling for heat",
+    "rooms_named": "calling for heat: {names}",
+    "rooms_reload": "Versatile Thermostat has handed no room over yet: reload it once",
     "rooms_link": "Rooms in Versatile Thermostat"
   },
   "schematic": {
