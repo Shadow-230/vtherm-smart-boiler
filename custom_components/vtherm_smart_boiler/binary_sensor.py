@@ -256,7 +256,7 @@ class LongBurnSensor(SmartBoilerEntity, BinarySensorEntity):
         burning = run.burning_s
         return {
             "reason": None if run.found is None else run.found.value,
-            "rooms": [self.coordinator.link.zone_name(zone) for zone in named],
+            "rooms": self.coordinator.link.zone_names(named),
             "zones": list(named),
             "burning_hours": None if burning is None else round(burning / 3600.0, 1),
             "kept": {
