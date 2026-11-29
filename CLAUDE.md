@@ -18,7 +18,9 @@ history; step I11, control switched only in the plugin's settings (the user's de
 2026-11-22, after J4), in [`plan-0.2-i11.md`][plan-0.2-i11], listed there too; step I12, data
 through `vtherm_api` and VT deciding whether to heat (the user's decisions of 2026-11-24/25), in [`plan-0.2-i12.md`][plan-0.2-i12],
 listed there too; step I13, the corrections from the literature (the user's decision of
-2026-11-26), in [`plan-0.2-i13.md`][plan-0.2-i13], before the test environment's move and J4; the device
+2026-11-26), in [`plan-0.2-i13.md`][plan-0.2-i13], before the test environment's move and J4; step
+I14, the corrections after the owner's first configuration of the beta (the owner's decisions of
+2026-11-29), in [`plan-0.2-i14.md`][plan-0.2-i14], before 0.2.3-beta.2, listed there too; the device
 templates, after the first release and before 0.3, in
 [`plan-device-templates.md`][plan-device-templates]; phases run in order. A 🔒 step whose plan says it holds nothing
 up is noted in the report and passed; work goes on with the next step. 0.1 and 0.2 are built in one
@@ -37,6 +39,7 @@ go; the first published version is a beta, 0.2.3-beta.1, a GitHub pre-release; l
 [plan-0.2-i11]: docs/en/development/plans/plan-0.2-i11.md
 [plan-0.2-i12]: docs/en/development/plans/plan-0.2-i12.md
 [plan-0.2-i13]: docs/en/development/plans/plan-0.2-i13.md
+[plan-0.2-i14]: docs/en/development/plans/plan-0.2-i14.md
 [plan-device-templates]: docs/en/development/plans/plan-device-templates.md
 [plan-0.2.1]: docs/en/development/plans/plan-0.2.1.md
 [plan-0.2.2]: docs/en/development/plans/plan-0.2.2.md
