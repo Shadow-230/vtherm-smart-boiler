@@ -94,7 +94,8 @@ named the Marketplace. A repository that is not on its list can still be added f
   `0.2.3`. A pre-release is hidden until the user switches pre-releases on for this repository,
   and while there is no regular release, the Marketplace may install the default branch instead.
   The test report stays `unreleased.md` through the betas and release candidates; the regular
-  release renames it.
+  release renames it. The owner's tag drafts the release (the workflow **Release**, the user's
+  go-ahead of 2026-11-29; `CONTRIBUTING.md`).
 - After installing, Home Assistant is restarted or VT reloaded: VT finds the plugin only when its
   thermostats start.
 - The user guide (§2) and the README describe both ways to install: HACS up to Home Assistant
