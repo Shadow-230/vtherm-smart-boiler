@@ -400,6 +400,40 @@ async def test_installation_warnings_raise_an_issue(
     assert registry.async_get_issue(DOMAIN, f"installation_empty_circuit_{entry.entry_id}") is None
 
 
+async def test_a_straight_circuit_not_saying_whether_it_feeds_unmixed_underfloor_is_an_issue(
+    hass: HomeAssistant, zones: FakeZones, freezer
+) -> None:
+    """I14.1: an entry from before the question — its circuit straight from the boiler does not
+    say whether it feeds underfloor loops without a mixer — raises a warning repair issue naming
+    it, as control blocks on it; answered, the issue goes. A circuit of another type is not
+    asked."""
+    freezer.move_to(NOW)
+    boiler = FakeBoiler(hass, (Signal.FLAME, Signal.FLOW))
+    boiler.set_many({Signal.FLAME: False, Signal.FLOW: 30.0})
+    room = zones.add("room")
+    fixed_valve = {"id": "valve", "control": "passive_fixed", "fixed_temperature": 40.0}
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Boiler",
+        data={},
+        options={
+            "signals": {s.value: boiler.entity(s) for s in boiler.signals},
+            "circuits": [{"id": "main", "name": "Radiators", "zones": [room]}, fixed_valve],
+        },
+    )
+    await setup(hass, entry)
+    registry = ir.async_get(hass)
+    issue_id = f"installation_underfloor_not_answered_{entry.entry_id}"
+    found = registry.async_get_issue(DOMAIN, issue_id)
+    assert found is not None
+    assert found.severity is ir.IssueSeverity.WARNING
+    assert found.translation_placeholders == {"circuits": "Radiators"}  # not the fixed valve
+    answered = [entry.options["circuits"][0] | {"unmixed_underfloor": "no"}, fixed_valve]
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "circuits": answered})
+    await hass.async_block_till_done()
+    assert registry.async_get_issue(DOMAIN, issue_id) is None
+
+
 async def test_the_switch_says_control_starts_without_a_verdict(rig: Rig) -> None:
     """S-43, as changed by the user's decision of 2026-10-08: no monitoring period holds control
     back. The entry is created now, its verdict needing 7 days of data; control may be switched

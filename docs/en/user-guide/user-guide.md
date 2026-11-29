@@ -141,7 +141,8 @@ Only one entry of the integration can exist: it runs one boiler.
      the boiler received (required) and the heating on/off read-back.
    - **Boiler** — what you know about it; leave unknown values empty.
    - **Circuit: <name>** — one item per heating circuit (up to four at the advanced level): its
-     type, its highest water temperature, and which rooms have underfloor heating or
+     type; for a circuit straight from the boiler, whether it feeds underfloor loops without
+     their own mixer; its highest water temperature; and which rooms have underfloor heating or
      convectors. With one circuit every room is on it. With several, each lists its rooms; a
      room in no circuit still counts for how many rooms call, but for no circuit's water.
    - **Building** and **Monitor thresholds** — at the advanced level, for the monitor only;
@@ -369,8 +370,8 @@ While heating is on, the plugin sets the boiler's water (flow) temperature:
 4. **Highest water temperature** — the circuit's, in its form (**Circuit: <name>**): never
    above it, whatever the curve, the comfort correction or another circuit asks; 70 °C where it
    is empty. Only the circuits fed straight from the boiler cap the water; one behind a mixer or
-   a fixed valve is guarded by them, and its own too-hot alarm tells. Needed for underfloor
-   heating on an unmixed loop. Above the curve only the comfort correction raises
+   a fixed valve is guarded by them, and its own too-hot alarm tells. Needed when the circuit
+   feeds underfloor loops without their own mixer (section 4.10). Above the curve only the comfort correction raises
    the water, up to its own limit (default 3 K). The boiler itself may overshoot it a little; an
    alarm tells you when the measured flow stays too high — on a circuit fed straight from the
    boiler, not while hot water is heated: the circuit gets none of that water. (Before, the curve had a highest water
@@ -514,7 +515,13 @@ open window out of its critical zone ([Entities](#9-entities)).
 
 A circuit is the part of the heating fed one way, picked as its **Circuit type**:
 
-- **Straight from the boiler** — the curve's circuit; at most one is controlled.
+- **Straight from the boiler** — the curve's circuit; at most one is controlled. Its form asks
+  right after the type: **Underfloor loops without their own mixer** — Yes, No or I don't know.
+  The answer does not wait for VT's rooms, so it can be given at the first setup. "Yes" needs
+  the circuit's highest water temperature, the floor's limit from its installer or manual: too
+  hot water can damage a floor. Until the answer is "Yes" or "No", control stays off, and a
+  repair names the circuit. A room marked with underfloor heating on this circuit counts as
+  "Yes".
 - **Thermostatic mixing valve (fixed)** — its setting is asked: it tells the zones what water
   they get. The boiler follows its curve; the valve stands open while the water is at or below
   its setting.

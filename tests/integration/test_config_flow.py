@@ -258,6 +258,34 @@ async def test_simple_flow_creates_an_entry(hass: HomeAssistant, entities: dict[
     await hass.async_block_till_done()
 
 
+async def test_a_straight_circuit_says_whether_it_feeds_underfloor_without_a_mixer(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    """I14.1: the circuit form asks a circuit straight from the boiler whether it feeds
+    underfloor loops without their own mixer, right after its type and before the rooms — VT
+    may not have handed any over yet — with the highest water temperature beside it (N11).
+    "Yes" without the maximum is refused; another circuit type is not asked."""
+    result = await start_setup(hass, "other_entity", "monitor", kind="combi")
+    result = await step(hass, result, {"name": "Boiler", "level": "advanced"})
+    result = await step(hass, result, {"flame": entities["flame"], "flow": entities["flow"]})
+    result = await step(hass, result, {})
+    assert result["step_id"] == "circuit"
+    fields = [str(key) for key in result["data_schema"].schema]
+    at = fields.index("control")
+    assert fields[at + 1 : at + 3] == ["unmixed_underfloor", "max_flow"]
+    answer = {"control": "unmixed_shared", "unmixed_underfloor": "yes"}
+    result = await step(hass, result, answer)
+    if result["errors"] == {}:  # the boiler's flow revealed the too-hot alarm: shown again
+        result = await step(hass, result, answer)
+    assert result["errors"] == {"max_flow": "max_flow_needed_for_underfloor"}
+    result = await step(hass, result, {"control": "passive_fixed"})
+    assert "unmixed_underfloor" not in result["data_schema"].schema
+    result = await step(hass, result, {"control": "unmixed_shared"})  # asked again
+    assert "unmixed_underfloor" in result["data_schema"].schema
+    result = await step(hass, result, answer | {"max_flow": 45})
+    assert result["step_id"] != "circuit"
+
+
 async def test_advanced_flow_with_two_circuits(
     hass: HomeAssistant, entities: dict[str, str]
 ) -> None:
@@ -3031,7 +3059,7 @@ def controlled_options(entities: dict[str, str]) -> dict[str, Any]:
         "level": "simple",
         "signals": {"flame": entities["flame"], "flow": entities["flow"]},
         "boiler": {"class": "flow_setpoint", "dhw": "none", "condensing": True},
-        "circuits": [{"id": "main", "control": "unmixed_shared"}],
+        "circuits": [{"id": "main", "control": "unmixed_shared", "unmixed_underfloor": "no"}],
         "control": {
             "write_path": "opentherm_gw",
             "gateway_id": "living_room_gw",
@@ -4040,6 +4068,7 @@ def test_stored_fault_signals_on_one_entity_block_control() -> None:
         },
         "zones": [{"entity_id": "climate.living"}],
         "boiler": {"class": "flow_setpoint"},
+        "circuits": [{"id": "main", "unmixed_underfloor": "no"}],  # I14.1
         "control": {
             "write_path": "opentherm_gw",
             "gateway_id": "gw",

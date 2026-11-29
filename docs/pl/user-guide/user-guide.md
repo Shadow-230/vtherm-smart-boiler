@@ -155,8 +155,9 @@ Może istnieć tylko jeden wpis integracji: obsługuje jeden kocioł.
      przez kocioł (wymagana) i odczyt zwrotny włączenia ogrzewania.
    - **Kocioł** — co o nim wiesz; nieznane wartości zostaw puste.
    - **Obieg: <nazwa>** — jedna pozycja na obieg grzewczy (do czterech na poziomie
-     zaawansowanym): jego typ, jego najwyższa temperatura wody i które pokoje mają podłogówkę
-     albo konwektory. Przy jednym obiegu wszystkie pokoje są w nim. Przy kilku każdy wymienia
+     zaawansowanym): jego typ; dla obiegu prosto z kotła — czy zasila pętle podłogówki bez
+     własnego mieszacza; jego najwyższa temperatura wody i które pokoje mają podłogówkę albo
+     konwektory. Przy jednym obiegu wszystkie pokoje są w nim. Przy kilku każdy wymienia
      swoje pokoje; pokój poza obiegami liczy się do tego, ile pokoi woła o ciepło, ale nie do
      wody żadnego obiegu.
    - **Budynek** i **Progi monitora** — na poziomie zaawansowanym, tylko dla monitora; tam jest
@@ -395,7 +396,8 @@ Gdy grzanie jest włączone, wtyczka ustawia temperaturę wody w kotle (temperat
    nigdy powyżej niej, cokolwiek wyliczy krzywa, korekta komfortu albo inny obieg; 70 °C, gdy
    pole jest puste. Wodę ograniczają tylko obiegi zasilane prosto z kotła; obieg za mieszaczem
    albo stałym zaworem chroni jego mieszacz lub zawór, a własny alarm za gorącej wody o tym
-   informuje. Wymagana dla podłogówki bez mieszacza. Ponad krzywą wodę podnosi tylko korekta
+   informuje. Wymagana, gdy obieg zasila pętle podłogówki bez własnego mieszacza (sekcja 4.10).
+   Ponad krzywą wodę podnosi tylko korekta
    komfortu, do własnego limitu (domyślnie 3 K, czyli kelwiny — różnica temperatur). Sam kocioł
    może ją nieco przekroczyć; alarm informuje, gdy zmierzone zasilanie długo jest za wysokie —
    w obiegu zasilanym prosto z kotła nie wtedy, gdy grzeje się ciepła woda: ta woda do obiegu
@@ -548,7 +550,13 @@ oknem za strefę krytyczną ([Encje](#9-encje)).
 
 Obieg to część instalacji zasilana w jeden sposób, wybrany jako jego **Typ obiegu**:
 
-- **Prosto z kotła** — obieg krzywej; sterowany jest najwyżej jeden.
+- **Prosto z kotła** — obieg krzywej; sterowany jest najwyżej jeden. Jego formularz pyta zaraz
+  po typie: **Pętle podłogówki bez własnego mieszacza** — Tak, Nie albo Nie wiem. Odpowiedź nie
+  czeka na pokoje z VT, więc da się ją dać już przy pierwszej konfiguracji. „Tak” wymaga
+  najwyższej temperatury wody obiegu — granicy podłogi od instalatora albo z instrukcji: za
+  gorąca woda może uszkodzić podłogę. Dopóki odpowiedź nie brzmi „Tak” albo „Nie”, sterowanie
+  jest wyłączone, a naprawa wskazuje obieg. Pokój tego obiegu oznaczony jako podłogówka liczy się
+  jak „Tak”.
 - **Termostatyczny zawór mieszający (stały)** — pytamy o jego nastawę: mówi strefom, jaką wodę
   dostają. Kocioł idzie po krzywej; zawór stoi otwarty, gdy woda jest na poziomie nastawy lub
   niżej.

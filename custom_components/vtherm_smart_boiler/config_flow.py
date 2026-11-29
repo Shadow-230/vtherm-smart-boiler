@@ -61,6 +61,8 @@ from .config import (
     NEEDED_TEMPERATURE,
     REQUEST_ENTITY,
     SECTION_CODES,
+    UNMIXED_UNDERFLOOR,
+    UNMIXED_UNDERFLOOR_ANSWERS,
     ConfigError,
     EntryConfig,
     circuit_label,
@@ -979,7 +981,9 @@ def circuit_schema(
     every_room: bool = False,
 ) -> vol.Schema:
     """One circuit's form (I8, decisions F1 and F2): its name — ``names`` suggested, any text
-    taken; the internal ID is never shown —, its type and highest water temperature; a field
+    taken; the internal ID is never shown —, its type, for one fed straight from the boiler
+    whether it feeds underfloor loops without their own mixer (I14.1), and its highest water
+    temperature beside them (N11); a field
     shows where it can work: the fixed temperature for a fixed valve; at the advanced level the
     circuit's own flow sensor for a mixed or fixed-valve circuit, and the maximum's too-hot
     alarm (decision 10) — its temperature and time, offered as stored, pre-filled once the
@@ -1009,6 +1013,11 @@ def circuit_schema(
             ),
         ): _select("circuit_control", [c.value for c in CircuitControl]),
     }
+    if UNMIXED_UNDERFLOOR in shown:  # I14.1: asked whatever VT has handed over
+        fields[_optional(UNMIXED_UNDERFLOOR, given)] = _select(
+            UNMIXED_UNDERFLOOR, list(UNMIXED_UNDERFLOOR_ANSWERS)
+        )
+    fields[_optional("max_flow", given)] = _number(*CIRCUIT_BOUNDS["max_flow"], 1, "°C")
     if not every_room:
         fields[vol.Optional(CIRCUIT_ZONES, default=_listed(given.get(CIRCUIT_ZONES)))] = (
             selector.EntitySelector(
@@ -1034,7 +1043,6 @@ def circuit_schema(
         fields[vol.Optional(key, default=picked)] = selector.EntitySelector(
             selector.EntitySelectorConfig(include_entities=zones, multiple=True)
         )
-    fields[_optional("max_flow", given)] = _number(*CIRCUIT_BOUNDS["max_flow"], 1, "°C")
     if "fixed_temperature" in shown:
         fields[_optional("fixed_temperature", given)] = _number(
             *CIRCUIT_BOUNDS["fixed_temperature"], 1, "°C"
@@ -1113,14 +1121,18 @@ def circuit_fields(
     options: Mapping[str, Any], circuit: Mapping[str, Any], *, every_room: bool = False
 ) -> set[str]:
     """The circuit form's fields that can work for ``circuit`` as answered so far (I8, decision
-    F2): its type and highest water temperature always; its rooms and the area shortcut where
-    there are several circuits — the only one takes every room (I12.11) —, and of its rooms
+    F2): its type and highest water temperature always; for one fed straight from the boiler,
+    whether it feeds underfloor loops without their own mixer (I14.1); its rooms and the area
+    shortcut where there are several circuits — the only one takes every room (I12.11) —, and
+    of its rooms
     those with underfloor and convectors; the fixed temperature for a fixed valve; at the
     advanced level the own flow sensor for a mixed or fixed-valve circuit, and the too-hot alarm
     with a flow reading — the own sensor, or the boiler's flow for a circuit fed straight from
     it."""
     kind = _known(CircuitControl, circuit.get("control")) or CircuitControl.UNMIXED_SHARED
     shown = {"control", "max_flow"}
+    if kind is CircuitControl.UNMIXED_SHARED:  # I14.1: whether it feeds unmixed underfloor
+        shown.add(UNMIXED_UNDERFLOOR)
     if every_room:
         shown |= set(EMITTER_LISTS)  # of every room, those with underfloor and convectors
     else:
@@ -1215,6 +1227,19 @@ def circuit_need_warning(circuit: Mapping[str, Any]) -> dict[str, str]:
     if not _listed(circuit.get(EMITTER_LISTS[0])):  # its zones with underfloor heating
         return {}
     return {"base": "need_on_underfloor"}
+
+
+def circuit_underfloor_error(circuit: Mapping[str, Any]) -> dict[str, str]:
+    """I14.1: a circuit fed straight from the boiler that feeds underfloor loops without their
+    own mixer needs its highest water temperature — too hot water can damage a floor."""
+    if (
+        circuit.get("control") != CircuitControl.UNMIXED_SHARED
+        or circuit.get("max_flow") is not None
+    ):
+        return {}
+    if circuit.get(UNMIXED_UNDERFLOOR) != "yes":
+        return {}
+    return {"max_flow": "max_flow_needed_for_underfloor"}
 
 
 def circuit_alarm_error(circuit: Mapping[str, Any], advanced: bool) -> dict[str, str]:
@@ -2612,7 +2637,7 @@ def circuit_from_input(
     circuit: dict[str, Any] = {"id": circuit_id, "control": user_input["control"]}
     for key in (
         "name", "max_flow", "fixed_temperature", "flow_entity",
-        REQUEST_ENTITY, NEEDED_TEMPERATURE, NEEDED_ENTITY,
+        REQUEST_ENTITY, NEEDED_TEMPERATURE, NEEDED_ENTITY, UNMIXED_UNDERFLOOR,
     ):  # fmt: skip
         given = user_input if shown is None or key in shown else current
         if given.get(key) not in (None, ""):
@@ -3301,6 +3326,8 @@ class _Steps:
                 and "fixed_temperature" not in circuit
             ):
                 errors["fixed_temperature"] = "fixed_temperature_missing"
+            elif underfloor_error := circuit_underfloor_error(circuit):
+                errors = underfloor_error
             elif alarm_error := circuit_alarm_error(circuit, advanced):
                 errors = alarm_error
             elif (warning := circuit_need_warning(circuit)) and self._circuit_warned != circuit:

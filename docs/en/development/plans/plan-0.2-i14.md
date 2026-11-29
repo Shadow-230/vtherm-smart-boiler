@@ -55,7 +55,7 @@ changes the user guide and the scope in English and Polish together.
 
 ### Part A — Safety first
 
-#### I14.1 Underfloor heating without a mixer, asked directly
+#### I14.1 Underfloor heating without a mixer, asked directly ✅
 
 Today the lists "of them: underfloor" and "of them: convectors" appear only once the circuit has
 rooms (`config_flow.circuit_schema`). At a first installation with VT already running, VT has

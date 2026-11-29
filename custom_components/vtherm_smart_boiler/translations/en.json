@@ -175,6 +175,7 @@
         "data": {
           "name": "Name",
           "control": "Circuit type",
+          "unmixed_underfloor": "Underfloor loops without their own mixer",
           "zones": "Rooms it feeds",
           "area": "Add an area's rooms",
           "devices": "Single devices of a room",
@@ -193,12 +194,13 @@
         "data_description": {
           "name": "Shown in the menu. Pick a Home Assistant area or a room's name, or type any name; the plugin's own ID stays hidden. Empty: the circuit's number.",
           "control": "Straight from the boiler (unmixed); mixed by the boiler (a second circuit); controlled by other automation (a mixer or pump the plugin never drives); or a thermostatic mixing valve (fixed). Control runs with at most one straight circuit and none the boiler mixes.",
+          "unmixed_underfloor": "Only for a circuit straight from the boiler: does it feed underfloor heating loops that have no mixing valve of their own? \"Yes\" needs the highest water temperature (the floor's limit from its installer or manual). Until you answer \"Yes\" or \"No\", control stays off — too hot water can damage a floor.",
           "zones": "With several circuits: the rooms this circuit heats, among the thermostats Versatile Thermostat hands to the plugin and counts for its central boiler. A room in no circuit still counts for how many rooms call, but for no circuit's water. A room is in one circuit unless split by its devices. One built on the boiler's own thermostat is refused: it would ask whenever the flame burns.",
           "area": "A shortcut: the rooms in this Home Assistant area are added to the list at the save.",
           "devices": "Optional: for a room this circuit feeds only in part — a radiator here, a floor loop on another circuit — its own devices instead of the whole room. In a circuit run by other automation it then asks only while one of them is on.",
           "underfloor": "The rooms on this circuit with underfloor heating — with one circuit, of every room: their curve exponent and the circuit's highest water temperature apply; on the circuit the curve serves, the curve also reads a 12-hour outdoor mean instead of 3 hours: a floor warms and cools slowly, so the water drops later in a mild spell. The rest are radiators unless convectors.",
           "convectors": "The rooms on this circuit with convectors (fan coils) — with one circuit, of every room. The rest are radiators unless listed as underfloor.",
-          "max_flow": "The most this circuit may receive, in °C (70 where empty); with control no setpoint goes above it. Needed for unmixed underfloor. Too high overheats emitters or a floor; too low: rooms stay cold in frost. After a hand-back the boiler's or thermostat's own maximum is the only one.",
+          "max_flow": "The most this circuit may receive, in °C (70 where empty); with control no setpoint goes above it. Needed when the circuit feeds underfloor loops without their own mixer. Too high overheats emitters or a floor; too low: rooms stay cold in frost. After a hand-back the boiler's or thermostat's own maximum is the only one.",
           "fixed_temperature": "A thermostatic mixing valve's setting, in °C; required for that type. It tells the zones what water they get (the lower of the boiler's flow and this setting); the boiler follows its curve, and the valve stands open while the water is at or below its setting.",
           "request_entity": "Optional: an entity on while the circuit's own controller (a mixer, a pump) wants heat; the boiler heats for it as for a zone. Unreadable, it asks nothing and the control state says so.",
           "needed_temperature": "Optional, only for a circuit that needs water hotter than the curve gives whatever the weather — a fan heater, a ventilation coil, a tank. While it asks, the boiler's water stays at or above this; nothing is added. Leave it empty for underfloor heating behind a mixer: the curve is enough. Empty, the curve gives the water.",
@@ -397,6 +399,7 @@
     "error": {
       "min_power_not_below_max": "The minimum power must be below the maximum power.",
       "fixed_temperature_missing": "A thermostatic mixing valve (fixed) needs its temperature setting.",
+      "max_flow_needed_for_underfloor": "Underfloor loops without their own mixer need the highest water temperature: the floor's limit from its installer or manual.",
       "need_on_underfloor": "Underfloor heating with a water need: at every call of its zones the boiler goes to this temperature. A floor behind a mixer needs none — leave it empty and the curve gives the water. Submit again to keep it.",
       "missing_signal": "A required signal is missing.",
       "implausible_parameter": "A parameter is outside its plausible range.",
@@ -710,6 +713,7 @@
         "data": {
           "name": "Name",
           "control": "Circuit type",
+          "unmixed_underfloor": "Underfloor loops without their own mixer",
           "zones": "Rooms it feeds",
           "area": "Add an area's rooms",
           "devices": "Single devices of a room",
@@ -728,12 +732,13 @@
         "data_description": {
           "name": "Shown in the menu. Pick a Home Assistant area or a room's name, or type any name; the plugin's own ID stays hidden. Empty: the circuit's number.",
           "control": "Straight from the boiler (unmixed); mixed by the boiler (a second circuit); controlled by other automation (a mixer or pump the plugin never drives); or a thermostatic mixing valve (fixed). Control runs with at most one straight circuit and none the boiler mixes.",
+          "unmixed_underfloor": "Only for a circuit straight from the boiler: does it feed underfloor heating loops that have no mixing valve of their own? \"Yes\" needs the highest water temperature (the floor's limit from its installer or manual). Until you answer \"Yes\" or \"No\", control stays off — too hot water can damage a floor.",
           "zones": "With several circuits: the rooms this circuit heats, among the thermostats Versatile Thermostat hands to the plugin and counts for its central boiler. A room in no circuit still counts for how many rooms call, but for no circuit's water. A room is in one circuit unless split by its devices. One built on the boiler's own thermostat is refused: it would ask whenever the flame burns.",
           "area": "A shortcut: the rooms in this Home Assistant area are added to the list at the save.",
           "devices": "Optional: for a room this circuit feeds only in part — a radiator here, a floor loop on another circuit — its own devices instead of the whole room. In a circuit run by other automation it then asks only while one of them is on.",
           "underfloor": "The rooms on this circuit with underfloor heating — with one circuit, of every room: their curve exponent and the circuit's highest water temperature apply; on the circuit the curve serves, the curve also reads a 12-hour outdoor mean instead of 3 hours: a floor warms and cools slowly, so the water drops later in a mild spell. The rest are radiators unless convectors.",
           "convectors": "The rooms on this circuit with convectors (fan coils) — with one circuit, of every room. The rest are radiators unless listed as underfloor.",
-          "max_flow": "The most this circuit may receive, in °C (70 where empty); with control no setpoint goes above it. Needed for unmixed underfloor. Too high overheats emitters or a floor; too low: rooms stay cold in frost. After a hand-back the boiler's or thermostat's own maximum is the only one.",
+          "max_flow": "The most this circuit may receive, in °C (70 where empty); with control no setpoint goes above it. Needed when the circuit feeds underfloor loops without their own mixer. Too high overheats emitters or a floor; too low: rooms stay cold in frost. After a hand-back the boiler's or thermostat's own maximum is the only one.",
           "fixed_temperature": "A thermostatic mixing valve's setting, in °C; required for that type. It tells the zones what water they get (the lower of the boiler's flow and this setting); the boiler follows its curve, and the valve stands open while the water is at or below its setting.",
           "request_entity": "Optional: an entity on while the circuit's own controller (a mixer, a pump) wants heat; the boiler heats for it as for a zone. Unreadable, it asks nothing and the control state says so.",
           "needed_temperature": "Optional, only for a circuit that needs water hotter than the curve gives whatever the weather — a fan heater, a ventilation coil, a tank. While it asks, the boiler's water stays at or above this; nothing is added. Leave it empty for underfloor heating behind a mixer: the curve is enough. Empty, the curve gives the water.",
@@ -946,6 +951,7 @@
     "error": {
       "min_power_not_below_max": "The minimum power must be below the maximum power.",
       "fixed_temperature_missing": "A thermostatic mixing valve (fixed) needs its temperature setting.",
+      "max_flow_needed_for_underfloor": "Underfloor loops without their own mixer need the highest water temperature: the floor's limit from its installer or manual.",
       "need_on_underfloor": "Underfloor heating with a water need: at every call of its zones the boiler goes to this temperature. A floor behind a mixer needs none — leave it empty and the curve gives the water. Submit again to keep it.",
       "hand_back_value_missing": "The value method needs a hand-back value.",
       "hand_back_entity_missing": "The switch method needs the external control switch.",
@@ -1053,6 +1059,13 @@
         "through_boiler": "Mixed through the boiler",
         "separate": "Controlled by other automation (mixer, pump)",
         "passive_fixed": "Thermostatic mixing valve (fixed)"
+      }
+    },
+    "unmixed_underfloor": {
+      "options": {
+        "yes": "Yes",
+        "no": "No",
+        "dont_know": "I don't know"
       }
     },
     "write_path": {
@@ -1603,6 +1616,7 @@
               "curve_not_entered": "The heating curve is not entered",
               "one_direct_circuit_only": "At most one circuit fed straight from the boiler and none the boiler mixes can be controlled",
               "underfloor_without_max_flow": "Underfloor heating on an unmixed circuit without its maximum",
+              "underfloor_not_answered": "Not said whether the straight circuit feeds underfloor loops without a mixer",
               "no_vt_boiler_helper": "No helper picked for VT's central boiler",
               "off_setpoint_not_below_hard_min": "\"Off\" is not below the lowest water temperature",
               "hand_back_switch_not_writable": "The external control switch's write type cannot be used",
@@ -2263,6 +2277,7 @@
               "curve_not_entered": "The heating curve is not entered",
               "one_direct_circuit_only": "At most one circuit fed straight from the boiler and none the boiler mixes can be controlled",
               "underfloor_without_max_flow": "Underfloor heating on an unmixed circuit without its maximum",
+              "underfloor_not_answered": "Not said whether the straight circuit feeds underfloor loops without a mixer",
               "no_vt_boiler_helper": "No helper picked for VT's central boiler",
               "off_setpoint_not_below_hard_min": "\"Off\" is not below the lowest water temperature",
               "hand_back_switch_not_writable": "The external control switch's write type cannot be used",
@@ -2798,6 +2813,9 @@
     "blocked_underfloor_without_max_flow": {
       "message": "Underfloor heating on an unmixed circuit needs a maximum flow temperature for that circuit. Other reasons: {count} (all are listed on the control state)."
     },
+    "blocked_underfloor_not_answered": {
+      "message": "Say in the circuit's settings whether this circuit feeds underfloor loops without their own mixer; until then control stays off, as too hot water can damage a floor. Other reasons: {count} (all are listed on the control state)."
+    },
     "blocked_ha_starting": {
       "message": "Home Assistant is still starting. Other reasons: {count} (all are listed on the control state)."
     },
@@ -3238,6 +3256,10 @@
     "installation_underfloor_without_max_flow": {
       "title": "Underfloor heating without a water limit",
       "description": "These circuits feed underfloor heating straight from the boiler, without a mixing valve, and have no maximum flow temperature: {circuits}. Water that is too hot can damage a floor. Enter each circuit's maximum flow temperature — the floor's limit from its installer or manual — in the integration's options; until then control stays blocked."
+    },
+    "installation_underfloor_not_answered": {
+      "title": "Underfloor heating without a mixer: not answered",
+      "description": "These circuits get their water straight from the boiler, and their settings do not say whether they feed underfloor loops without their own mixer: {circuits}. Answer \"Yes\" or \"No\" in each circuit's settings, and with \"Yes\" enter its highest water temperature. Until then control stays off."
     },
     "esphome_no_repeats": {
       "title": "ESPHome sensors do not repeat unchanged values",

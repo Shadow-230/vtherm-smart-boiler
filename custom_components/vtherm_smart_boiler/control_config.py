@@ -349,6 +349,8 @@ CONFIG_BLOCKERS = (
     "curve_not_entered",
     "one_direct_circuit_only",
     "underfloor_without_max_flow",
+    # I14.1: whether the straight circuit feeds underfloor loops without a mixer, not answered.
+    "underfloor_not_answered",
     # I12: no helper for VT's central boiler picked, or one that is no input_boolean.
     "no_vt_boiler_helper",
     "off_setpoint_not_below_hard_min",
@@ -1955,7 +1957,8 @@ def _curve_blockers(control: ControlOptions) -> list[str]:
 def _circuit_blockers(installation: Installation) -> list[str]:
     """I8 (decision F6): at most one circuit fed straight from the boiler — the curve's — with
     any behind a fixed valve or run by other automation; not one the boiler mixes (CH2, later).
-    Underfloor on the straight one needs its highest water temperature."""
+    Underfloor on the straight one needs its highest water temperature, and the straight one
+    must say whether it feeds underfloor loops without their own mixer (I14.1)."""
     circuits = installation.circuits
     direct = [c for c in circuits if c.control is CircuitControl.UNMIXED_SHARED]
     if (
@@ -1964,11 +1967,10 @@ def _circuit_blockers(installation: Installation) -> list[str]:
         or any(c.control is CircuitControl.THROUGH_BOILER for c in circuits)
     ):
         return ["one_direct_circuit_only"]
-    if (
-        direct
-        and EmitterType.UNDERFLOOR in installation.emitters_in(direct[0].circuit_id)
-        and direct[0].max_flow is None
-    ):
+    underfloor = installation.unmixed_underfloor(direct[0]) if direct else False
+    if underfloor is None:
+        return ["underfloor_not_answered"]
+    if underfloor and direct[0].max_flow is None:
         return ["underfloor_without_max_flow"]
     return []
 

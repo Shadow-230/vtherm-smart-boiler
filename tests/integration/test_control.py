@@ -318,6 +318,12 @@ class Rig:
 FITTING_KIND = {"gateway_with_thermostat": "opentherm", "gateway_standalone": "none"}
 
 
+# The circuit straight from the boiler, answered "no underfloor without a mixer" (I14.1).
+STRAIGHT_CIRCUIT = {"id": "main", "control": "unmixed_shared", "unmixed_underfloor": "no"}
+# The same circuit as its form is answered.
+STRAIGHT_CIRCUIT_ANSWER = {"control": "unmixed_shared", "unmixed_underfloor": "no"}
+
+
 def options(zones: FakeZones, **control: Any) -> dict[str, Any]:
     """An entry's options with control through the gateway; a gateway topology gets the kind
     that fits it unless one is given — ``thermostat_kind=None``: no answer, as an entry from
@@ -343,6 +349,7 @@ def options(zones: FakeZones, **control: Any) -> dict[str, Any]:
         "signals": {s.value: BOILER_ENTITIES[s] for s in SIGNALS},
         "boiler": {"class": "flow_setpoint", "dhw": "combi"},
         "monitor": {"monitoring_days": 0},
+        "circuits": [STRAIGHT_CIRCUIT],
         "control": control_options,
     }
 
@@ -7241,7 +7248,7 @@ async def test_a_hand_back_value_above_the_maximum_is_refused(rig: Rig) -> None:
         flow = await configure(flow["flow_id"], {})
     # A later step lowers the maximum: the circuit's highest water temperature (I8, F2).
     flow = await configure(flow["flow_id"], {"next_step_id": "circuit_1"})
-    flow = await configure(flow["flow_id"], {"control": "unmixed_shared", "max_flow": 55})
+    flow = await configure(flow["flow_id"], STRAIGHT_CIRCUIT_ANSWER | {"max_flow": 55})
     flow = await _saved(rig, flow)
     assert flow["step_id"] == "control_entity"  # the save found the lowered maximum
     assert flow["errors"] == {"base": "hand_back_value_above_max"}
@@ -10671,7 +10678,7 @@ async def test_a_press_with_control_off_changes_nothing(rig: Rig) -> None:
 
 
 def with_circuit(rig: Rig, circuit: dict[str, Any]) -> dict[str, Any]:
-    main = {"id": "main", "control": "unmixed_shared"} | circuit
+    main = STRAIGHT_CIRCUIT | circuit
     return options(rig.zones) | {"circuits": [main]}
 
 
