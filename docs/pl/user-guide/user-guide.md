@@ -118,10 +118,10 @@ wydania jako aktualizację.
 **Po instalacji uruchom Home Assistant ponownie**, nawet gdy o to nie prosi: VT znajduje wtyczkę
 dopiero, gdy uruchamia swoje termostaty.
 
-**Instalacja ręczna:** pobierz kod źródłowy wydania `v0.2.3-beta.1` ze
-[strony wydań](https://github.com/Shadow-230/vtherm-smart-boiler/releases), skopiuj jego folder
-`custom_components/vtherm_smart_boiler/` do folderu `custom_components/` w konfiguracji Home
-Assistant, a potem uruchom ponownie Home Assistant. Aktualizacje są wtedy po twojej stronie.
+**Instalacja ręczna:** pobierz `vtherm_smart_boiler.zip` z wydania `v0.2.3-beta.1` na
+[stronie wydań](https://github.com/Shadow-230/vtherm-smart-boiler/releases) i rozpakuj go do nowego
+folderu `custom_components/vtherm_smart_boiler/` w konfiguracji Home Assistant, a potem uruchom
+ponownie Home Assistant. Aktualizacje są wtedy po twojej stronie.
 
 Może istnieć tylko jeden wpis integracji: obsługuje jeden kocioł.
 

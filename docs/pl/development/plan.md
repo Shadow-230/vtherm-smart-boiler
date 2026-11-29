@@ -94,7 +94,8 @@ i nazywa się Marketplace. Repozytorium spoza jego listy nadal można dodać z l
   wydania (RC) `-rc.N`, potem wydanie `0.2.3`. Wydanie wstępne jest ukryte, dopóki użytkownik nie
   włączy wydań wstępnych dla tego repozytorium, a dopóki nie ma zwykłego wydania, Marketplace może
   zamiast niego instalować gałąź domyślną. Raport z testów zostaje `unreleased.md` przez bety i
-  kandydatów do wydania; zwykłe wydanie zmienia mu nazwę.
+  kandydatów do wydania; zwykłe wydanie zmienia mu nazwę. Tag właściciela przygotowuje szkic
+  wydania (akcja **Release**, zgoda użytkownika z 2026-11-29; `CONTRIBUTING.md`).
 - Po instalacji trzeba zrestartować Home Assistanta albo przeładować VT: VT znajduje wtyczkę
   dopiero, gdy uruchamia swoje termostaty.
 - Instrukcja (§2) i README opisują obie drogi instalacji: HACS do Home Assistanta 2026.10,
