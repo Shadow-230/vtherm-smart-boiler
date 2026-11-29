@@ -123,6 +123,10 @@ class Circuit:
     # I14.1: whether a circuit fed straight from the boiler feeds underfloor loops without their
     # own mixer, as the user answered; ``None``: not answered, or "I don't know".
     unmixed_underfloor: bool | None = None
+    # I14.8 (N28): the VT thermostats on this circuit that VT's central boiler leaves out on
+    # purpose, by the user's choice — a radiator left open as a bypass, say: no rooms, they get
+    # the circuit's water and never ask for heat.
+    outside_zones: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True, slots=True)
@@ -201,6 +205,11 @@ class Installation:
     def zone_ids(self) -> tuple[str, ...]:
         """Each zone once, in the order listed — a zone split between circuits is one zone."""
         return tuple(dict.fromkeys(z.zone_id for z in self.zones))
+
+    @property
+    def outside_zones(self) -> frozenset[str]:
+        """I14.8: the VT thermostats outside the boiler on purpose, of every circuit."""
+        return frozenset(zone for c in self.circuits for zone in c.outside_zones)
 
     def zones_in(self, circuit_id: str) -> tuple[Zone, ...]:
         return tuple(z for z in self.zones if z.circuit_id == circuit_id)

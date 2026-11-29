@@ -592,6 +592,25 @@ pętla podłogówki z drugiego — trafia do każdego przez swoje urządzenia (*
 pokoju**, poziom zaawansowany); pozostaje jednym pokojem, liczonym raz. Pokój poza obiegami
 liczy się do tego, ile pokoi woła o ciepło, ale nie do wody żadnego obiegu.
 
+Termostaty VT, których jego kocioł centralny nie liczy, wymienia naprawa: zaznacz je w VT, gdy
+kocioł grzeje ich pokój i mają prosić o ciepło. Dwa rodzaje są pominięte celowo i wtyczka je
+rozróżnia:
+
+- **Termostat nadrzędny nad innymi termostatami VT.** Pokój z dwoma rodzajami urządzeń — pętlą
+  podłogówki na przekaźniku i głowicą grzejnika — ma po jednym termostacie VT na rodzaj, a nad
+  nimi „termostat na klimacie”, którego urządzeniami są te termostaty: jedna nastawa, presety
+  i harmonogram dla pokoju. Kocioł centralny VT liczy dwa termostaty pod nim, nie nadrzędny,
+  inaczej pokój liczyłby się dwa razy. Wtyczka rozpoznaje taki termostat z ustawień VT (wśród
+  jego urządzeń jest termostat VT) i nigdy go nie wymienia; pokój nosi nazwę nadrzędnego,
+  a wołanie o ciepło, obieg i odbiorniki pochodzą z termostatów pod nim.
+- **Strefa celowo poza kotłem** — na przykład grzejnik zostawiony otwarty, bez harmonogramu,
+  jako obejście obiegu. Z ustawień VT nie da się jej odróżnić od pominiętego zaznaczenia, więc
+  naprawa pyta: **Napraw** oznacza wybrane jako celowo poza kotłem, w ich obiegu. Taka strefa
+  dostaje wodę obiegu i nigdy nie prosi o ciepło; nie jest pokojem, więc nie bierze udziału
+  w „Nie daje ciepła”, korekcie komfortu ani sprawdzeniach pokoi; jej zawór, gdy VT go podaje,
+  liczy się jako droga dla wody w ostrzeżeniu o małym przepływie. Formularz obiegu (**Celowo
+  poza kotłem**) pokazuje ten wybór i pozwala go cofnąć.
+
 ### 4.11 Obok algorytmów stref VT
 
 Wtyczka czyta strefy VT i nigdy nie zmienia ich ustawień ani algorytmów, ani nie wstrzymuje ich
@@ -1296,7 +1315,7 @@ niepasujące do połączenia kotła, a przy ESPHome niepotwierdzony bezpieczny s
 | Krótkie cykle w VT: więcej startów kotła | ustaw w VT cykl tych pokoi na 10–15 minut |
 | Versatile Thermostat jest za stary dla wtyczki | zaktualizuj VT; do tego czasu sterowanie jest zablokowane |
 | Przeładuj raz Versatile Thermostat | przy pierwszej instalacji, gdy VT działa: uruchom ponownie Home Assistant albo przeładuj wpisy VT; do tego czasu wtyczka nie zna żadnego pokoju. Jego „Zatwierdź” sprawdza ponownie |
-| Kocioł centralny Versatile Thermostat nie liczy części termostatów | zaznacz w VT „Używane przez kocioł centralny” dla każdego, którego pokój grzeje ten kocioł; do tego czasu nie jest pokojem |
+| Kocioł centralny Versatile Thermostat nie liczy części termostatów | zaznacz w VT „Używane przez kocioł centralny” dla każdego, którego pokój grzeje ten kocioł; pominięty celowo (obejście) oznacz przez **Napraw** albo w formularzu jego obiegu (§4.10); termostat nadrzędny nad innymi termostatami VT nigdy nie jest wymieniany |
 
 „3 warianty”: kocioł nie grzeje albo wrócił do swojego termostatu, albo wtyczka tylko
 monitoruje.

@@ -59,6 +59,7 @@ from .config import (
     MONITORING_DAYS_BOUNDS,
     NEEDED_ENTITY,
     NEEDED_TEMPERATURE,
+    OUTSIDE_BOILER,
     REQUEST_ENTITY,
     SECTION_CODES,
     UNMIXED_UNDERFLOOR,
@@ -168,6 +169,7 @@ from .transport.entities import (
 )
 from .vtherm_link import (
     any_handed_over,
+    not_counted,
     relay_of_boiler_interface,
     relay_used_by_zone,
     room_devices,
@@ -1042,6 +1044,7 @@ def circuit_schema(
     devices: Mapping[str, str] | None = None,
     rooms: Sequence[str] = (),
     every_room: bool = False,
+    outside: Sequence[str] = (),
 ) -> vol.Schema:
     """One circuit's form (I8, decisions F1 and F2): its name — ``names`` suggested, any text
     taken; the internal ID is never shown —, its type, for one fed straight from the boiler
@@ -1057,7 +1060,9 @@ def circuit_schema(
     emitter lists offer every room; else the room field offers the rooms and those it lists
     already (one VT has not handed over yet is kept, not dropped by a save). ``devices``: the
     rooms' own devices offered, each with its room (I8.8c) — at the advanced level, where there
-    are any; the emitter lists offer their rooms too."""
+    are any; the emitter lists offer their rooms too. ``outside``: VT's thermostats its central
+    boiler leaves out that may be marked as outside the boiler on purpose here (I14.8,
+    ``outside_offered``) — the field only where there are any."""
     given = {**current, **(answers or {})}
     shown = circuit_fields(options, given, every_room=every_room)
     listed = [str(z) for z in _listed(current.get(CIRCUIT_ZONES))]
@@ -1105,6 +1110,11 @@ def circuit_schema(
         picked = [str(z) for z in _listed(given.get(key)) if z in zones]
         fields[vol.Optional(key, default=picked)] = selector.EntitySelector(
             selector.EntitySelectorConfig(include_entities=zones, multiple=True)
+        )
+    if outside:  # I14.8: left out of VT's boiler on purpose — a bypass, say
+        picked = [str(z) for z in _listed(given.get(OUTSIDE_BOILER)) if z in outside]
+        fields[vol.Optional(OUTSIDE_BOILER, default=picked)] = selector.EntitySelector(
+            selector.EntitySelectorConfig(include_entities=list(outside), multiple=True)
         )
     if "fixed_temperature" in shown:
         fields[_optional("fixed_temperature", given)] = _number(
@@ -1178,6 +1188,22 @@ def _new_circuit_id(circuits: Sequence[Any]) -> str:
 def menu_items(options: Mapping[str, Any], section: str) -> list[str]:
     """A menu section's items: the circuits' for theirs (I8, decision F1), else itself."""
     return circuit_items(options) if section == "circuit" else [section]
+
+
+def outside_offered(
+    hass: HomeAssistant, circuits: Sequence[Any], index: int, current: Mapping[str, Any]
+) -> list[str]:
+    """I14.8: what a circuit's form offers as outside the boiler on purpose — VT's thermostats
+    its central boiler does not count, but parents (``vtherm_link.not_counted``) and those
+    another circuit marks — and those this circuit marks already, sorted."""
+    others = {
+        str(zone)
+        for position, circuit in enumerate(circuits)
+        if position != index and isinstance(circuit, Mapping)
+        for zone in _listed(circuit.get(OUTSIDE_BOILER))
+    }
+    stored = {str(zone) for zone in _listed(current.get(OUTSIDE_BOILER))}
+    return sorted((set(not_counted(hass)) - others) | stored)
 
 
 def circuit_fields(
@@ -2669,10 +2695,10 @@ def circuit_from_input(
     circuit: dict[str, Any] = {"id": circuit_id, "control": user_input["control"]}
     for key in (
         "name", "max_flow", "fixed_temperature", "flow_entity",
-        REQUEST_ENTITY, NEEDED_TEMPERATURE, NEEDED_ENTITY, UNMIXED_UNDERFLOOR,
+        REQUEST_ENTITY, NEEDED_TEMPERATURE, NEEDED_ENTITY, UNMIXED_UNDERFLOOR, OUTSIDE_BOILER,
     ):  # fmt: skip
         given = user_input if shown is None or key in shown else current
-        if given.get(key) not in (None, ""):
+        if given.get(key) not in (None, "", []):  # I14.8: none outside, none stored
             circuit[key] = given[key]
     maximum = circuit.get("max_flow")
     if maximum is None:
@@ -3299,6 +3325,7 @@ class _Steps:
         placeholders = {"name": circuit_label(current, index), "zone": "-"}
         hass: HomeAssistant = self.hass  # type: ignore[attr-defined]
         found_rooms = rooms(hass)
+        outside = outside_offered(hass, circuits, index, current)  # I14.8
         # I8.8c: the rooms' own devices offered at the advanced level, each with its room from
         # VT — and this circuit's stored ones VT no longer drives, to be refused at the save;
         # without the field, those stored are kept, their rooms as stored. None for the only
@@ -3359,12 +3386,13 @@ class _Steps:
                         devices=offered,
                         rooms=found_rooms,
                         every_room=every_room,
+                        outside=outside,
                     ),
                     description_placeholders=placeholders,
                 )
             shown = circuit_fields(
                 self.options, {**current, **user_input}, every_room=every_room
-            ) | {CIRCUIT_NAME}
+            ) | {CIRCUIT_NAME, *([OUTSIDE_BOILER] if outside else [])}
             circuit_id = current.get("id") or _new_circuit_id(circuits)
             circuit = circuit_from_input(user_input, str(circuit_id), current, shown)
             circuit |= zones
@@ -3407,6 +3435,7 @@ class _Steps:
                 devices=offered,
                 rooms=found_rooms,
                 every_room=every_room,
+                outside=outside,
             ),
             errors=errors,
             description_placeholders=placeholders,

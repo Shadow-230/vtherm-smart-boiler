@@ -10189,6 +10189,57 @@ async def test_no_room_vt_counts_raises_the_information_issue_and_heats_nothing(
     assert "demand" in rig.state("sensor", "control_state").attributes["reasons"]
 
 
+async def test_a_thermostat_left_out_on_purpose_is_marked_through_the_repair(rig: Rig) -> None:
+    """I14.8 (N28): the uncounted thermostats' repair is fixable. A parent over other VT
+    thermostats is never named; a zone left out of VT's boiler on purpose (a bypass) is marked
+    in the repair, kept on the circuit and named no more — the circuit's form undoes it — while
+    one the user does not pick stays named, to be ticked in VT. Picking none says so."""
+    from custom_components.vtherm_smart_boiler.repairs import (
+        OutsideBoilerFlow,
+        async_create_fix_flow,
+    )
+
+    rig.zones.stand_in.entry_infos |= {"used_by_controls_central_boiler": True}
+    living = rig.zones.entities["living"]
+    stairs = rig.zones.add("stairs", hvac_action="heating", valve_open_percent=60)
+    rig.zones.add("garage")
+    kitchen = rig.zones.add("kitchen")
+    for zone_id in ("stairs", "garage"):
+        rig.zones.configure(zone_id, used_by_controls_central_boiler=False)
+    rig.zones.configure(
+        "kitchen",
+        used_by_controls_central_boiler=False,
+        thermostat_type="thermostat_over_climate",
+        underlying_entity_ids=[living],
+    )
+    await start(rig)
+    await rig.advance(60)
+    found = issue(rig, "vt_thermostats_not_counted")
+    assert found is not None
+    assert found.is_fixable
+    assert found.data == {"entry_id": rig.entry.entry_id}
+    named = found.translation_placeholders["zones"]
+    assert "fake stairs" in named
+    assert "fake garage" in named
+    assert "fake kitchen" not in named  # a parent
+    flow = await async_create_fix_flow(rig.hass, found.issue_id, found.data)
+    assert isinstance(flow, OutsideBoilerFlow)
+    flow.hass = rig.hass
+    shown = await flow.async_step_init()
+    assert shown["step_id"] == "choose"
+    refused = await flow.async_step_choose({"outside_boiler": []})
+    assert refused["errors"] == {"base": "nothing_picked"}
+    done = await flow.async_step_choose({"outside_boiler": [stairs]})
+    assert done["type"] == "create_entry"
+    await rig.hass.async_block_till_done()
+    await rig.advance(60)
+    assert rig.entry.options["circuits"][0]["outside_boiler"] == [stairs]
+    left = issue(rig, "vt_thermostats_not_counted")
+    assert left is not None
+    assert left.translation_placeholders["zones"] == "fake garage"
+    assert kitchen not in rig.entry.runtime_data.link.rooms()
+
+
 async def test_a_transient_loss_of_every_zone_does_not_start_the_boiler(rig: Rig) -> None:
     """T-28 (S-03): summer, the only zone off; VT reloads it — unavailable for three steps,
     then its placeholder, then off again: heating never goes on, nothing is handed back."""

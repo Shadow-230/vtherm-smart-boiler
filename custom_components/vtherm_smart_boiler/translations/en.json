@@ -181,6 +181,7 @@
           "devices": "Single devices of a room",
           "underfloor": "Of them, underfloor",
           "convectors": "Of them, convectors",
+          "outside_boiler": "Outside the boiler on purpose",
           "max_flow": "Highest water temperature",
           "fixed_temperature": "Fixed temperature",
           "request_entity": "Circuit asks for heat",
@@ -200,6 +201,7 @@
           "devices": "Optional: for a room this circuit feeds only in part — a radiator here, a floor loop on another circuit — its own devices instead of the whole room. In a circuit run by other automation it then asks only while one of them is on.",
           "underfloor": "The rooms on this circuit with underfloor heating — with one circuit, of every room: their curve exponent and the circuit's highest water temperature apply; on the circuit the curve serves, the curve also reads a 12-hour outdoor mean instead of 3 hours: a floor warms and cools slowly, so the water drops later in a mild spell. The rest are radiators unless convectors.",
           "convectors": "The rooms on this circuit with convectors (fan coils) — with one circuit, of every room. The rest are radiators unless listed as underfloor.",
+          "outside_boiler": "Versatile Thermostat's thermostats its central boiler leaves out on purpose — a radiator left open as this circuit's bypass, say: they get the circuit's water and never ask for heat, and the plugin does not name them as a forgotten tick. Take one off to have it named again; a room that should make the boiler heat is ticked “Used by central boiler” in VT instead.",
           "max_flow": "The most this circuit may receive, in °C (70 where empty); with control no setpoint goes above it. Needed when the circuit feeds underfloor loops without their own mixer. Too high overheats emitters or a floor; too low: rooms stay cold in frost. After a hand-back the boiler's or thermostat's own maximum is the only one.",
           "fixed_temperature": "A thermostatic mixing valve's setting, in °C; required for that type. It tells the zones what water they get (the lower of the boiler's flow and this setting); the boiler follows its curve, and the valve stands open while the water is at or below its setting.",
           "request_entity": "Optional: an entity on while the circuit's own controller (a mixer, a pump) wants heat; the boiler heats for it as for a zone. Unreadable, it asks nothing and the control state says so.",
@@ -715,6 +717,7 @@
           "devices": "Single devices of a room",
           "underfloor": "Of them, underfloor",
           "convectors": "Of them, convectors",
+          "outside_boiler": "Outside the boiler on purpose",
           "max_flow": "Highest water temperature",
           "fixed_temperature": "Fixed temperature",
           "request_entity": "Circuit asks for heat",
@@ -734,6 +737,7 @@
           "devices": "Optional: for a room this circuit feeds only in part — a radiator here, a floor loop on another circuit — its own devices instead of the whole room. In a circuit run by other automation it then asks only while one of them is on.",
           "underfloor": "The rooms on this circuit with underfloor heating — with one circuit, of every room: their curve exponent and the circuit's highest water temperature apply; on the circuit the curve serves, the curve also reads a 12-hour outdoor mean instead of 3 hours: a floor warms and cools slowly, so the water drops later in a mild spell. The rest are radiators unless convectors.",
           "convectors": "The rooms on this circuit with convectors (fan coils) — with one circuit, of every room. The rest are radiators unless listed as underfloor.",
+          "outside_boiler": "Versatile Thermostat's thermostats its central boiler leaves out on purpose — a radiator left open as this circuit's bypass, say: they get the circuit's water and never ask for heat, and the plugin does not name them as a forgotten tick. Take one off to have it named again; a room that should make the boiler heat is ticked “Used by central boiler” in VT instead.",
           "max_flow": "The most this circuit may receive, in °C (70 where empty); with control no setpoint goes above it. Needed when the circuit feeds underfloor loops without their own mixer. Too high overheats emitters or a floor; too low: rooms stay cold in frost. After a hand-back the boiler's or thermostat's own maximum is the only one.",
           "fixed_temperature": "A thermostatic mixing valve's setting, in °C; required for that type. It tells the zones what water they get (the lower of the boiler's flow and this setting); the boiler follows its curve, and the valve stands open while the water is at or below its setting.",
           "request_entity": "Optional: an entity on while the circuit's own controller (a mixer, a pump) wants heat; the boiler heats for it as for a zone. Unreadable, it asks nothing and the control state says so.",
@@ -3031,7 +3035,28 @@
     },
     "vt_thermostats_not_counted": {
       "title": "Versatile Thermostat's central boiler does not count some thermostats",
-      "description": "{zones}: Versatile Thermostat hands these thermostats to the plugin, but its central boiler does not count them, so they are no rooms of the plugin's and never make the boiler heat. If the boiler heats their rooms, tick “Used by central boiler” in each one's settings in VT. A circuit that lists one of them gets nothing from it until then."
+      "fix_flow": {
+        "step": {
+          "choose": {
+            "title": "Left out of the central boiler on purpose?",
+            "description": "{zones}: Versatile Thermostat hands these thermostats to the plugin, but its central boiler does not count them, so they are no rooms of the plugin's and never make the boiler heat.\n\n- A forgotten tick: if the boiler heats their room and they should ask for heat, tick “Used by central boiler” in each one's settings in VT. This notice goes once VT counts them.\n- Left out on purpose — a radiator left open as the circuit's bypass, say: pick them here. They get the circuit's water and never ask for heat; the plugin names them no more, and the circuit's settings undo it.\n\nA thermostat over other VT thermostats (one setpoint over a floor loop and a radiator) is never named here: VT's central boiler counts the thermostats below it.",
+            "data": {
+              "outside_boiler": "Outside the boiler on purpose",
+              "circuit": "Their circuit"
+            },
+            "data_description": {
+              "outside_boiler": "Only those VT's central boiler should not count. A room that needs the boiler to heat is not one of them: tick it in VT.",
+              "circuit": "The circuit whose water they get."
+            }
+          }
+        },
+        "error": {
+          "nothing_picked": "Pick at least one, or close this window and tick the others in VT: this notice goes by itself once VT counts them."
+        },
+        "abort": {
+          "not_running": "The integration is not running now: try again once it runs."
+        }
+      }
     },
     "dhw_split_suspect": {
       "title": "Hot water and heating may be told apart wrongly",

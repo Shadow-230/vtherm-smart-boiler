@@ -231,9 +231,13 @@ def test_every_control_entity_blocker_and_issue_is_translated() -> None:
     assert reload["fix_flow"]["step"]["done"]["description"]
     assert reload["fix_flow"]["error"]["no_thermostats_yet"]
     assert "vt_reload_needed" not in SOURCE["issues"]
+    # I14.8: fixable — its text is the repair's form's, the thermostats named by the flow.
     counted = SOURCE["issues"]["vt_thermostats_not_counted"]
-    assert set(PLACEHOLDER.findall(counted["description"])) == {"zones"}
-    assert "Used by central boiler" in counted["description"]  # VT's own label
+    assert counted["title"]
+    choose = counted["fix_flow"]["step"]["choose"]
+    assert set(PLACEHOLDER.findall(choose["description"])) == {"zones"}
+    assert "Used by central boiler" in choose["description"]  # VT's own label
+    assert counted["fix_flow"]["error"]["nothing_picked"]
     assert "reload" in SOURCE["config"]["create_entry"]["reload_vt"]  # I14.4: after "Create"
     assert SOURCE["issues"]["setup_unfinished"]["title"]  # I14.4
     for kind in ("off", "handed_back", "monitor"):  # decision 3's repair issue (X3)
@@ -791,6 +795,9 @@ def _flow_fields() -> tuple[dict[str, set[str]], dict[str, set[str]]]:
     # I8.8c: the zones' own devices, where VT's lists offer any.
     offered = flow.circuit_schema(advanced, {}, other, devices={"switch.x": "climate.a"})
     fields["circuit"] |= {str(m) for m in offered.schema}
+    # I14.8: VT's thermostats left out of its boiler, where there are any to offer.
+    outside = flow.circuit_schema(advanced, {}, other, outside=["climate.stairs"])
+    fields["circuit"] |= {str(m) for m in outside.schema}
     # I8 (decision E1): the gas rates, asked with the modulation and no gas meter.
     no_meter = {k: v for k, v in signals["signals"].items() if k != "gas_meter"}
     rates = {"level": "advanced", "signals": no_meter}
