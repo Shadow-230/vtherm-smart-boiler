@@ -13145,7 +13145,7 @@ async def test_days_under_control_are_read_back_from_the_control_state_sensor(
     assert rig.entry is not None
     coordinator = rig.entry.runtime_data
     sensor = rig.entity("sensor", "control_state")
-    assert sensor in asked[0]
+    assert [sensor] in asked  # I14.19: one entity a query
     series = coordinator.history.control_state
     moment = (now - timedelta(hours=29)).timestamp()
     assert series.value_at(moment) == "heating"
@@ -13194,7 +13194,10 @@ async def test_vts_helper_is_read_back_and_followed_as_vts_call(
     await start(rig)
     assert rig.entry is not None
     assert {rolling for rolling, _ids in asked} == {True, False}
-    assert all(helper in ids and living not in ids for _rolling, ids in asked)
+    # I14.19: one entity a query — the helper's among them, never VT's climates; the older days
+    # are asked the flame first, and stop there where the recorder has none.
+    assert all(len(ids) == 1 and living not in ids for _rolling, ids in asked)
+    assert [helper] in [ids for rolling, ids in asked if rolling]
     called = rig.entry.runtime_data.history.vt_called
     begin = (now - timedelta(days=8)).timestamp()
     assert [called.value_at(begin + hours * 3600.0) for hours in (0.5, 1.5, 2.5)] == [
