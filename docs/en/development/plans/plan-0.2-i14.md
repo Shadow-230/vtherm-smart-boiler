@@ -306,7 +306,7 @@ tests also run in °F.
 
 ### Part E — The hot-water setpoint
 
-#### I14.17 Facts (research)
+#### I14.17 Facts (research) ✅
 
 How each path writes a hot-water setpoint and reads it back:
 - the OTGW's `SW=` (ID 56), kept in the gateway's EEPROM
@@ -317,7 +317,7 @@ How each path writes a hot-water setpoint and reads it back:
 Also: the boiler's hot-water bounds (ID 48), and whether boilers keep ID 56 in their own memory.
 The result goes in `research/`.
 
-#### I14.18 The hot-water setpoint (decision 7, N26)
+#### I14.18 The hot-water setpoint (decision 7, N26) ✅
 
 The owner's exception to "nothing written to the boiler's persistent memory":
 - **An entity** for the hot-water setpoint; whether a `water_heater` or a `number` is decided in
@@ -329,5 +329,11 @@ The owner's exception to "nothing written to the boiler's persistent memory":
   fast charging; those stay "Later".
 - **Documents:** the scope's principle and this exception are written down, in English and
   Polish.
+
+Built: a `number` entity (one value, no mode, easy to automate), under the options' item "Hot
+water" at the advanced level, off by default; 10 writes in 24 hours, counted through restarts, a
+failed write counted too; within ID 48's bounds where their sensors are picked, else the entity's
+own range, else 35–65 °C; the read-back (ID 56) shown as not confirmed after 2 minutes. The facts:
+`research/2026-11-29-i14-dhw-and-otgw-facts.md`.
 
 **Stop E:** the test report. The owner decides on 0.2.3-beta.2.
