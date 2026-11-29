@@ -25,7 +25,7 @@ from custom_components.vtherm_smart_boiler.core.controller import (
     ControlConfig,
     ControlInputs,
 )
-from custom_components.vtherm_smart_boiler.core.curve import HeatingCurve
+from custom_components.vtherm_smart_boiler.core.curve import CURVE_BEND, HeatingCurve
 from custom_components.vtherm_smart_boiler.core.cycles import find_burns
 from custom_components.vtherm_smart_boiler.core.demand import zone_wants_heat
 from custom_components.vtherm_smart_boiler.core.guards import GuardConfig, WriteType
@@ -365,9 +365,9 @@ def own_curve_loop(
     boiler: BoilerProfile, comfort_correction: bool | None, flow_shift: float = 0.0
 ) -> LoopConfig:
     """The control the plugin runs on an OpenTherm Gateway (``parse_control``), its curve set to
-    the boiler's own — linear (exponent 1) through the same points, shifted by the boiler's
-    offset — and its lowest water temperature the boiler's own minimum, so that the comparison
-    is of the control, not of two curves (research/2026-10-02-z3-starts-ratio.md).
+    the boiler's own — its slope, shifted by the boiler's offset — and its lowest water
+    temperature the boiler's own minimum, so that the comparison is of the control, not of two
+    curves (research/2026-10-02-z3-starts-ratio.md).
     ``comfort_correction``: ``None`` leaves the option out — the parser's default.
     ``flow_shift``: K added to the curve's design flow, for a curve that is not the boiler's."""
     room = 20.0
@@ -382,14 +382,10 @@ def own_curve_loop(
         "confirmed_entity": "sensor.gateway_control_setpoint",
         "topology": "gateway_with_thermostat",
         "thermostat_kind": "opentherm",
+        # I14.11: the slope and shift from the 20 °C reference, as the boiler's own curve.
         "curve": {
-            "design_outdoor": -15.0,
-            "design_flow": room + boiler.curve_slope * (room + 15.0) + flow_shift,
-            "exponent": 1.0,
-            "offset": boiler.curve_offset - room,
-            # Through 20 °C, as the boiler's own curve: Auto would follow the rooms' setpoints
-            # and make it another curve (G11 D).
-            "room_mode": "manual",
+            "slope": boiler.curve_slope + flow_shift / (room + 15.0),
+            "shift": boiler.curve_offset - room,
         },
         "hard_min": boiler.min_setpoint,
         "hard_max": boiler.max_setpoint,
@@ -659,7 +655,7 @@ def underfloor_loop() -> LoopConfig:
         "confirmed_entity": "sensor.gateway_control_setpoint",
         "topology": "gateway_standalone",
         "thermostat_kind": "none",
-        "curve": {"design_outdoor": -15.0, "design_flow": 38.0, "room_mode": "manual"},
+        "curve": {"slope": 18.0 / 35.0},  # 38 °C at −15 °C, straight (I14.11)
         "hard_min": 20.0,
     }
     return parse_control(control, installation, None).loop
@@ -675,7 +671,7 @@ def test_an_underfloor_house_on_the_slower_outdoor_mean_is_no_colder() -> None:
     2017) — the reason for the slower mean."""
     slow = underfloor_loop()
     assert slow.control.outdoor_time_constant_s == 12 * HOUR
-    assert slow.control.curve.exponent == 1.1
+    assert slow.control.curve.exponent == CURVE_BEND  # I14.11: the rooms no longer bend it
     fast = replace(slow, control=replace(slow.control, outdoor_time_constant_s=3 * HOUR))
     runs = {}
     for loop in (fast, slow):

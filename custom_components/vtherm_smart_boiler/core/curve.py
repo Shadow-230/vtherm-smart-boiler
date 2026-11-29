@@ -2,9 +2,15 @@
 
 The curve gives the flow temperature an emitter needs at an outdoor temperature. It passes
 through the room temperature (no heat needed) and the design point (design outdoor temperature,
-design flow), bent by the emitter exponent: the heat an emitter gives grows with the water's
-excess over the room to the power ``n``, and the house's need grows linearly with
-``room − outdoor``, so the excess needed grows with that difference to the power ``1/n``.
+design flow), bent by an exponent: the heat an emitter gives grows with the water's excess over
+the room to the power ``n``, and the house's need grows linearly with ``room − outdoor``, so the
+excess needed grows with that difference to the power ``1/n``.
+
+The user sets it as boiler makers do (I14.11, the owner's decisions of 2026-11-29): a slope and a
+shift from a fixed room reference of 20 °C — the water at 20 °C outdoors is 20 °C plus the shift,
+and it rises by the slope for each degree the outdoor temperature falls below 20 °C (``curve_of``).
+No maker lets the user bend the curve, and the emitters do not decide it: the bend is one constant
+here (``CURVE_BEND``), a straight line until the owner decides otherwise.
 
 The effective outdoor temperature is the lower of the current value and a moving average: a
 sudden cold snap is followed at once, a quick warm-up only slowly — the cautious side. The
@@ -14,19 +20,23 @@ average is slower where the curve serves underfloor heating (I13.8, ``outdoor_ti
 from __future__ import annotations
 
 import math
-from collections.abc import Collection, Iterable
+from collections.abc import Collection
 from dataclasses import dataclass
 from enum import StrEnum
 
 from .installation import EmitterType
 
 HOUR = 3600.0
-# The curve step's own checks (X5.8, P-68; provisional, K4): the design flow at least this far
-# above the curve's room temperature, the design outdoor temperature at least this far below it.
-DESIGN_FLOW_OVER_ROOM_K = 5.0
-DESIGN_OUTDOOR_UNDER_ROOM_K = 10.0
-ROOM_BOUNDS = (15.0, 25.0)  # the curve's room temperature as the form takes it
-AUTO_ROOM_MAX = 23.0  # Auto follows the warmest room no higher than this (G11 D; provisional, K4)
+# I14.11: the curve's fixed room reference, and the outdoor temperature the slope is held at
+# inside (the curve's design point; never asked). The makers' ranges bound the slope; the shift
+# moves the whole curve up or down (research/2026-11-29-i14-curves-and-thresholds.md).
+CURVE_ROOM_C = 20.0
+CURVE_REFERENCE_OUTDOOR_C = -15.0
+SLOPE_BOUNDS = (0.2, 4.0)
+SHIFT_BOUNDS = (-15.0, 15.0)
+# The curve's bend, as an emitter exponent: 1.0 is a straight line (the owner's decision on a
+# built-in mild bend pending, I14.10).
+CURVE_BEND = 1.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,18 +65,69 @@ class HeatingCurve:
         return self.room + excess + self.offset
 
 
-def auto_room(targets: Iterable[float], curve: HeatingCurve, previous: float | None) -> float:
-    """The curve's room temperature in Auto (G11 D): the highest of ``targets`` — the setpoints
-    of the zones that heat, as the caller picks them — at most ``AUTO_ROOM_MAX``; with none, the
-    last Auto value (``previous``), else the curve's own, the manual value. Always where the
-    curve step's checks hold — at least the design outdoor temperature + 10 K and the room
-    bounds, at most the design flow − 5 K — so the curve it builds is valid."""
-    found = list(targets)
-    held = curve.room if previous is None else previous
-    room = min(max(found), AUTO_ROOM_MAX) if found else held
-    low = max(ROOM_BOUNDS[0], curve.design_outdoor + DESIGN_OUTDOOR_UNDER_ROOM_K)
-    high = min(ROOM_BOUNDS[1], curve.design_flow - DESIGN_FLOW_OVER_ROOM_K)
-    return min(max(room, low), high)
+def curve_of(slope: float, shift: float) -> HeatingCurve:
+    """I14.11: the curve a slope and a shift set — the water at ``CURVE_ROOM_C`` + ``shift`` at
+    20 °C outdoors and above, rising by ``slope`` per degree below it (with ``CURVE_BEND`` 1.0
+    exactly; with a bend, by ``slope`` on average down to ``CURVE_REFERENCE_OUTDOOR_C``)."""
+    span = CURVE_ROOM_C - CURVE_REFERENCE_OUTDOOR_C
+    return HeatingCurve(
+        design_outdoor=CURVE_REFERENCE_OUTDOOR_C,
+        design_flow=CURVE_ROOM_C + slope * span,
+        room=CURVE_ROOM_C,
+        exponent=CURVE_BEND,
+        offset=shift,
+    )
+
+
+def slope_of(curve: HeatingCurve) -> float:
+    """The slope of a curve ``curve_of`` built (its mean slope where it is bent)."""
+    return (curve.design_flow - curve.room) / (curve.room - curve.design_outdoor)
+
+
+# I14.11: an earlier version's curve is fitted over its heating range — its design outdoor
+# temperature up to this — at this spacing.
+FIT_WARMEST_C = 15.0
+FIT_STEP_K = 0.5
+
+
+def _load_term(outdoor: float) -> float:
+    """What the slope multiplies at ``outdoor`` in ``curve_of``'s curve: the degrees below the
+    room reference, bent by ``CURVE_BEND`` (exactly those degrees for a straight curve)."""
+    span = CURVE_ROOM_C - CURVE_REFERENCE_OUTDOOR_C
+    load = max(0.0, (CURVE_ROOM_C - outdoor) / span)
+    return span * math.pow(load, 1.0 / CURVE_BEND)
+
+
+def _fit_outdoors(old: HeatingCurve) -> list[float]:
+    """The outdoor temperatures an earlier curve is fitted over: its heating range, from its
+    design outdoor temperature up to ``FIT_WARMEST_C``, every ``FIT_STEP_K``."""
+    low = min(old.design_outdoor, FIT_WARMEST_C - FIT_STEP_K)
+    count = round((FIT_WARMEST_C - low) / FIT_STEP_K) + 1
+    return [low + i * FIT_STEP_K for i in range(count)]
+
+
+def fit_slope_shift(old: HeatingCurve) -> tuple[float, float]:
+    """I14.11: the slope and shift whose curve (``curve_of``, bent by ``CURVE_BEND``) gives the
+    water ``old`` gave — least squares over its heating range (``_fit_outdoors``); the curve is
+    linear in both, so the fit is exact where ``old`` has the same shape — within the makers'
+    bounds, the slope to 0.01 and the shift to 0.1 K."""
+    outdoors = _fit_outdoors(old)
+    xs = [_load_term(t) for t in outdoors]
+    ys = [old.flow(t) - CURVE_ROOM_C for t in outdoors]
+    count = len(xs)
+    mean_x, mean_y = sum(xs) / count, sum(ys) / count
+    spread = sum((x - mean_x) ** 2 for x in xs)
+    slope = sum((x - mean_x) * (y - mean_y) for x, y in zip(xs, ys, strict=True)) / spread
+    slope = min(max(slope, SLOPE_BOUNDS[0]), SLOPE_BOUNDS[1])
+    shift = min(max(mean_y - slope * mean_x, SHIFT_BOUNDS[0]), SHIFT_BOUNDS[1])
+    return round(slope, 2), round(shift, 1)
+
+
+def fit_error(old: HeatingCurve, slope: float, shift: float) -> float:
+    """The largest difference, in K, between ``old`` and the curve ``slope`` and ``shift`` set,
+    over ``old``'s heating range as ``fit_slope_shift`` reads it."""
+    new = curve_of(slope, shift)
+    return max(abs(new.flow(t) - old.flow(t)) for t in _fit_outdoors(old))
 
 
 class OutdoorSource(StrEnum):

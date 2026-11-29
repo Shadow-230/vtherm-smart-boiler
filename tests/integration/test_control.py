@@ -52,7 +52,7 @@ from custom_components.vtherm_smart_boiler.control_config import (
 from custom_components.vtherm_smart_boiler.core.alarms import AlarmKind
 from custom_components.vtherm_smart_boiler.core.boiler_call import NoHeat, NoHeatReason
 from custom_components.vtherm_smart_boiler.core.controller import ControlMode
-from custom_components.vtherm_smart_boiler.core.curve import HeatingCurve
+from custom_components.vtherm_smart_boiler.core.curve import curve_of
 from custom_components.vtherm_smart_boiler.core.signal_check import Feature, FeatureStatus
 from custom_components.vtherm_smart_boiler.core.signals import Signal
 from custom_components.vtherm_smart_boiler.vtherm_link import (
@@ -81,7 +81,8 @@ SIGNALS = (Signal.FLAME, Signal.FLOW, Signal.OUTDOOR, Signal.DHW_ACTIVE)
 CONFIRMED = "sensor.fake_gateway_control_setpoint"
 CH_ECHO = "binary_sensor.fake_gateway_central_heating"
 OUTDOOR = 5.0
-EXPECTED = round(HeatingCurve().flow(OUTDOOR), 1)  # the curve's setpoint at 5 °C outside
+# The curve's setpoint at 5 °C outside: the rig's slope of 1, a straight curve (I14.11).
+EXPECTED = round(curve_of(1.0, 0.0).flow(OUTDOOR), 1)
 # The lowest water temperature set: a test's entry is stored as minor version 1, so the entry
 # migration keeps 0.2.1's 25 °C in its control section (X6; the new default is 20 °C).
 LOWEST = MIGRATED_HARD_MIN
@@ -333,9 +334,8 @@ def options(zones: FakeZones, **control: Any) -> dict[str, Any]:
         "gateway_id": "gw",
         "confirmed_entity": CONFIRMED,
         "topology": "gateway_with_thermostat",
-        # Manual, as an entry from before G11 D runs: the curve through 20 °C (Auto's own tests
-        # give the mode).
-        "curve": {"design_outdoor": -15, "design_flow": 55, "room_mode": "manual"},
+        # I14.11: the curve as boiler makers set it — 55 °C at −15 °C from the 20 °C reference.
+        "curve": {"slope": 1.0},
         # I12: the helper VT's central boiler switches (the harness's stand-in).
         "vt_boiler_helper": zones.helper,
     } | control
@@ -2463,7 +2463,7 @@ async def test_a_broken_control_section_keeps_monitoring_and_handing_back(
     left out with a repair issue, and a hand-back still owed goes out."""
     number = FakeNumber(rig.hass)
     number.register()
-    taken_with = held_entity(number) | {"curve": {"design_outdoor": -15, "design_flow": 55}}
+    taken_with = held_entity(number) | {"curve": {"slope": 1.0}}
     entry = MockConfigEntry(
         domain=DOMAIN,
         title="Boiler",
@@ -2844,7 +2844,7 @@ async def test_the_lowest_above_the_circuits_maximum_is_refused(
     await set_up(rig, add_entry(rig, with_circuit(rig, {"max_flow": 40})))
     flow = await _first_control_step(rig, GATEWAY_ANSWER | {"confirmed_entity": CONFIRMED})
     configure = control_chain.chained(rig.hass.config_entries.options)
-    curve = CURVE_ANSWER | {"design_flow": 40, "hard_min": hard_min}
+    curve = CURVE_ANSWER | {"slope": 0.57, "hard_min": hard_min}  # 40 °C at −15 °C
     flow = await configure(flow["flow_id"], curve)
     if refused:
         assert flow["errors"] == {"hard_min": "hard_min_not_below_design_flow"}
@@ -4576,7 +4576,7 @@ async def test_a_lost_control_store_without_control_hands_back_what_the_copy_owe
     the entry store's copy still owes it, and the options that took the boiler make it."""
     number = FakeNumber(rig.hass)
     number.register()
-    taken_with = held_entity(number) | {"curve": {"design_outdoor": -15, "design_flow": 55}}
+    taken_with = held_entity(number) | {"curve": {"slope": 1.0}}
     entry = MockConfigEntry(
         domain=DOMAIN, title="Boiler", data={}, options=without_control(options(rig.zones))
     )
@@ -5658,7 +5658,7 @@ async def test_control_added_back_after_removal_starts_off(
 
 # --- V4: the hand-back's bookkeeping (P-12, P-42, P-49, P-50, P-51, P-52; Open after R6 #8) -----
 
-CURVE_ANSWER = {"design_outdoor": -15, "design_flow": 55, "hard_min": 25}
+CURVE_ANSWER = {"slope": 1.0, "hard_min": 25}  # I14.11
 
 
 async def _through_alarms(rig: Rig, flow: Any) -> Any:
@@ -9168,9 +9168,8 @@ async def test_setpoint_step_over_1k_is_refused_or_compared_after_rounding(rig: 
     number.register()
     rig.outdoor = -30.0
     rig.live()
-    # At −30 °C the curve asks for more than its 70 °C design flow: the hard maximum cuts it
-    # (a design flow above the maximum itself is refused, P-68).
-    control = held_entity(number, curve={"design_outdoor": -15, "design_flow": 70})
+    # At −30 °C the curve asks for more than 70 °C: the hard maximum cuts it.
+    control = held_entity(number, curve={"slope": 1.43})
     await start(rig, **control)
     await rig.switch(True)
     assert number.writes == [69.75]
@@ -9691,12 +9690,10 @@ async def test_a_renamed_entity_carries_what_control_stored_for_it(
     assert rig.entry.options["circuits"][0]["convectors"] == ["climate.lounge"]
     control = rig.entry.options["control"]
     kept = stored_control(hass_storage, rig)
-    # The curve as control runs it: with the building's design outdoor temperature (I6).
-    design_outdoor = rig.entry.options["parameters"]["design_outdoor"]
-    curve = control["curve"] | {"design_outdoor": design_outdoor}
-    # And the read-back, a boiler signal now (I8.5b).
+    # The curve as control runs it holds all it runs on (I14.11); the read-back is a boiler
+    # signal now (I8.5b).
     read_back = rig.entry.options["signals"]["ch_setpoint"]
-    assert kept["taken_with"] == control | {"curve": curve, "confirmed_entity": read_back}
+    assert kept["taken_with"] == control | {"confirmed_entity": read_back}
 
 
 async def test_control_renamed_while_controlling_keeps_control(rig: Rig) -> None:
@@ -9857,7 +9854,7 @@ OWED = "hand_back_owed"
         "latch",
         "internal_error",
         "options_differ",
-        "design_outdoor_differs",
+        "curve_differs",
         "blocker",
         "thermostat_kind_missing",
         "store_lost",
@@ -9884,10 +9881,8 @@ async def test_a_restore_whose_conditions_fail_hands_back_first(
         "latch": {"latched": True, "latched_by": ["pressure_low"]},
         "internal_error": {"failed": True},
         "options_differ": {"taken_with": options(rig.zones, topology="gateway_standalone")},
-        # I6: the design outdoor temperature, now the building's, still counts as the curve's.
-        "design_outdoor_differs": {
-            "taken_with": taken_with(rig, curve={"design_outdoor": -20, "design_flow": 55})
-        },
+        # I14.11: a curve of another slope is another curve.
+        "curve_differs": {"taken_with": taken_with(rig, curve={"slope": 1.2})},
         # Taken with these very options, stored before the question existed.
         "thermostat_kind_missing": {"taken_with": taken_with(rig, thermostat_kind=None)},
     }.get(case, {})
@@ -10656,9 +10651,6 @@ async def test_a_curve_too_low_for_a_room_is_named_at_the_correction_limit(rig: 
     assert issue(rig, "curve_too_low") is None
 
 
-AUTO_CURVE = {"design_outdoor": -15, "design_flow": 55, "room_mode": "auto"}
-
-
 def heated(rig: Rig, zone_id: str, target: float) -> None:
     """A room heating towards ``target``, half a kelvin short, its valve half open."""
     rig.zones.set(
@@ -10671,36 +10663,12 @@ def heated(rig: Rig, zone_id: str, target: float) -> None:
     )
 
 
-def curve_room(rig: Rig) -> float | None:
-    return rig.state("sensor", "control_state").attributes["curve_room"]
-
-
-async def test_the_auto_curve_room_follows_the_warmest_room(rig: Rig) -> None:
-    """G11 D: in Auto the curve passes through the warmest setpoint among the zones that heat,
-    shown on the control state: a preset lowering it (eco at night) moves it at the next water
-    decision, and one set above 23 °C is capped there."""
-    rig.zones.add("bedroom")
-    heated(rig, "living", 21.5)
-    heated(rig, "bedroom", 19.0)
-    await start(rig, curve=AUTO_CURVE)
-    await rig.advance(60)
-    await rig.switch(True)
-    await rig.advance(60)
-    assert curve_room(rig) == 21.5
-    heated(rig, "living", 18.0)  # eco
-    await rig.advance(6 * 60, step=60)  # the next water decision
-    assert curve_room(rig) == 19.0
-    heated(rig, "bedroom", 25.0)
-    await rig.advance(6 * 60, step=60)
-    assert curve_room(rig) == 23.0
-
-
 async def test_the_control_state_shows_the_outdoor_temperature_of_the_curve(rig: Rig) -> None:
-    """I10.3c: beside the curve's room temperature, the outdoor temperature the water was decided
-    with — the lower of the current and the averaged, as the curve reads it — so the Boiler page
-    puts "where we are" on the curve itself; none before a water decision."""
+    """I10.3c: the outdoor temperature the water was decided with — the lower of the current and
+    the averaged, as the curve reads it — so the Boiler page puts "where we are" on the curve
+    itself; none before a water decision."""
     heated(rig, "living", 21.0)
-    await start(rig, curve=AUTO_CURVE)
+    await start(rig)
     await rig.advance(60)
     assert rig.state("sensor", "control_state").attributes["curve_outdoor"] is None
     await rig.switch(True)
@@ -10711,30 +10679,6 @@ async def test_the_control_state_shows_the_outdoor_temperature_of_the_curve(rig:
     assert rig.state("sensor", "control_state").attributes["curve_outdoor"] == round(
         OUTDOOR - 6.0, 1
     )
-
-
-@pytest.mark.parametrize(
-    ("curve", "room"),
-    [
-        (AUTO_CURVE, 23.0),
-        (AUTO_CURVE | {"room_excluded": ["climate.fake_bedroom"]}, 21.5),
-        ({"design_outdoor": -15, "design_flow": 55, "room_mode": "manual", "room": 20.5}, 20.5),
-    ],
-    ids=["auto", "left_out", "manual"],
-)
-async def test_a_room_left_out_of_auto_or_manual_does_not_move_the_curve(
-    rig: Rig, curve: dict[str, Any], room: float
-) -> None:
-    """G11 D: a zone the user left out — a bathroom kept warmer — is not followed; Manual keeps
-    the value entered whatever the rooms ask."""
-    rig.zones.add("bedroom")
-    heated(rig, "living", 21.5)
-    heated(rig, "bedroom", 24.0)
-    await start(rig, curve=curve)
-    await rig.advance(60)
-    await rig.switch(True)
-    await rig.advance(60)
-    assert curve_room(rig) == room
 
 
 async def test_the_reset_button_exists_only_with_control_configured(rig: Rig) -> None:
@@ -12216,6 +12160,7 @@ async def test_no_sign_the_boiler_heats_on_a_water_path(rig: Rig) -> None:
     """Decision 2 of 0.2.3 (SB-01), the review's test: the gateway path, a calling zone, heating
     on and the flame off — nothing at 29 minutes; at 31 the information alarm and a warning
     repair issue, control still writing, no hand-back; the flame on clears both."""
+    rig.flow = 30.0  # below the curve's 35 °C at 5 °C outdoors (I14.11: a straight curve)
     await start(rig)
     await rig.switch(True)
     assert rig.flow is not None
@@ -12252,6 +12197,7 @@ async def test_no_sign_the_boiler_heats_waits_for_water_below_the_setpoint(rig: 
 async def test_no_sign_the_boiler_heats_counts_again_after_a_pause(rig: Rig, pause: str) -> None:
     """The zone that stops calling, or a hot-water draw (and two minutes after it), starts the
     count again."""
+    rig.flow = 30.0  # below the curve's 35 °C at 5 °C outdoors (I14.11: a straight curve)
     await start(rig)
     await rig.switch(True)
     await rig.advance(20 * 60)
@@ -12274,6 +12220,7 @@ async def test_no_sign_the_boiler_heats_needs_heating_commanded_and_a_sign_known
     """Control switched off — the boiler handed back — clears the alarm and its issue, and
     counts nothing; neither the flame nor the flow known judges nothing (the boiler link is
     lost, and control hands back)."""
+    rig.flow = 30.0  # below the curve's 35 °C at 5 °C outdoors (I14.11: a straight curve)
     await start(rig)
     await rig.switch(True)
     await rig.advance(31 * 60)

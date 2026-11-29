@@ -227,8 +227,8 @@ def _report_attributes(data: MonitorData) -> dict[str, Any]:
 
 
 def _parameter_value(key: ParameterKey, digits: int) -> Callable[[MonitorData], Value]:
-    """The building value in use: the user's entry, else the measured one with the confidence
-    the plugin counts, else the class default — its source shown beside it."""
+    """The building value in use: the measured one with the confidence the plugin counts, else
+    the class default — its source shown beside it."""
 
     def value(data: MonitorData) -> Value:
         effective = data.parameters.get(key).effective()
@@ -240,24 +240,20 @@ def _parameter_value(key: ParameterKey, digits: int) -> Callable[[MonitorData], 
 def _parameter_attributes(
     key: ParameterKey, digits: int
 ) -> Callable[[MonitorData], dict[str, Any]]:
-    """Where the value comes from; and the value entered beside the one measured, with whether
-    they disagree beyond the tolerance (P77, P-90). An entered value always wins (P-92): the
-    measured one never replaces it, it shows a mismatch."""
+    """Where the value comes from, and the value measured (P-90). Nothing here is entered since
+    I14.11: the building's values are measured only (the owner's note 8)."""
 
     def attributes(data: MonitorData) -> dict[str, Any]:
         parameter = data.parameters.get(key)
         effective = parameter.effective()
         if effective is None:
             return {}
-        entered = parameter.estimate(Source.ENTERED)
         measured = parameter.estimate(Source.MEASURED)
         result: dict[str, Any] = {
             "source": effective.source.value,
             "confidence": round(effective.confidence, 2),
-            "entered": None if entered is None else round(entered.value, digits),
             "measured": None if measured is None else round(measured.value, digits),
             "measured_confidence": None if measured is None else round(measured.confidence, 2),
-            "mismatch": parameter.mismatch() is not None,
         }
         if key is ParameterKey.LOSS_COEFFICIENT:  # I13.4: a measured loss with its likely range
             found = None if measured is None else measured_range(measured)
@@ -738,9 +734,6 @@ class ControlStateSensor(ControlEntity, SensorEntity):
             "monitor_failed_since": _time(status.monitor_failed_since),
             # The comfort correction the session learned, K (P-38); the button resets it.
             "comfort_correction": _round(status.correction, 2),
-            # The curve's room temperature the water was decided with — Auto's warmest room, or
-            # the value entered (G11 D).
-            "curve_room": _round(status.curve_room, 1),
             # And the outdoor temperature it was decided with, as the curve reads it — the lower
             # of the current and the averaged: the Boiler page puts "where we are" on the curve.
             "curve_outdoor": _round(status.curve_outdoor, 1),

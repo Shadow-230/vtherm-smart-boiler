@@ -1554,7 +1554,7 @@ async def test_options_flow_configures_control_on_the_simulator(rig: Rig) -> Non
     assert "control" not in result["menu_options"]
     result = await options_step(rig, result, {"next_step_id": "control_curve"})
     assert result["step_id"] == "control_curve"
-    curve = {"design_outdoor": -15, "design_flow": 55, "hard_min": 25}  # the highest: the circuit's
+    curve = {"slope": 1.0, "hard_min": 25}  # the highest: the circuit's
     result = await options_step(rig, result, curve)
     assert result["type"] == "menu"  # I7: back at the menu, nothing saved yet
     # I12: the helper VT's central boiler switches, in the control behaviour's item.

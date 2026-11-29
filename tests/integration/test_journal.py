@@ -161,12 +161,12 @@ async def test_a_journal_failing_at_a_settings_save_does_not_stop_the_save(
 
     monkeypatch.setattr(old.journal, "settings_saved", fail)
     control = dict(entry.options["control"])
-    control["curve"] = {**control["curve"], "design_flow": 57}
+    control["curve"] = {**control["curve"], "slope": 1.05}
     rig.hass.config_entries.async_update_entry(entry, options={**entry.options, "control": control})
     await rig.hass.async_block_till_done(wait_background_tasks=True)
     assert entry.state is ConfigEntryState.LOADED
     assert entry.runtime_data is not old  # reloaded
-    assert entry.runtime_data.options["control"]["curve"]["design_flow"] == 57
+    assert entry.runtime_data.options["control"]["curve"]["slope"] == 1.05
 
 
 async def test_an_alarm_raised_is_journaled(rig: Rig, hass_ws_client: Any) -> None:
@@ -186,7 +186,7 @@ async def test_the_settings_saved_from_the_page_then_from_the_settings(
     entry = rig.entry
     assert entry is not None
 
-    reply = await client.ask("curve/save", design_outdoor=-12, design_flow=58)
+    reply = await client.ask("curve/save", slope=1.1, shift=1.5)
     assert reply["result"]["saved"] is True
     await rig.hass.async_block_till_done(wait_background_tasks=True)  # the settings' reload
     entries = await journal(client)
@@ -195,10 +195,10 @@ async def test_the_settings_saved_from_the_page_then_from_the_settings(
     assert (entries[1]["subject"], entries[1]["reasons"]) == ("page", ["curve"])
 
     # A save the page refuses leaves nothing behind for the next save.
-    reply = await client.ask("curve/save", design_flow=25)
+    reply = await client.ask("curve/save", slope=0.2, shift=-5)
     assert reply["result"]["saved"] is False
     control = dict(entry.options["control"])
-    control["curve"] = {**control["curve"], "design_flow": 57}
+    control["curve"] = {**control["curve"], "slope": 1.05}
     rig.hass.config_entries.async_update_entry(entry, options={**entry.options, "control": control})
     await rig.hass.async_block_till_done(wait_background_tasks=True)
     entries = await journal(client)

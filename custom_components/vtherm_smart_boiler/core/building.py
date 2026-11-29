@@ -3,10 +3,10 @@
 The load at an outdoor temperature is ``H · max(0, threshold − outdoor)``: ``H`` is the loss
 coefficient (kW/K) and ``threshold`` the outdoor temperature above which the house needs no
 heating (internal and solar gains are folded into it). Recorded days of heating give the
-values; a year of energy use may give a first one. A value the user entered — the design load,
-the threshold — always wins: data never replace it; they show a mismatch (P-92, review question
-12). Floor area, insulation and thermal mass gave only rules of thumb no function needed, and
-went in I8 (decision B5).
+values; a year of energy use may give a first one. Nothing is entered since I14.11 (the owner's
+note 8): the design load, the design outdoor temperature and the threshold left the options with
+the Building section. Floor area, insulation and thermal mass gave only rules of thumb no
+function needed, and went in I8 (decision B5).
 
 The building model feeds the monitor only — the verdict's load criterion, degree-days, the
 lowest water temperature's "about" estimate; control never reads it (review question 11). The
@@ -36,14 +36,6 @@ DAY_S = 86400.0
 
 
 ANNUAL_ENERGY_CONFIDENCE = 0.4
-
-
-def loss_from_design_load(design_load_kw: float, design_outdoor: float, indoor: float) -> Estimate:
-    """The user's own heat-load calculation: ``H = P / (indoor − design outdoor)``."""
-    span = indoor - design_outdoor
-    if design_load_kw <= 0 or span <= 0:
-        raise ValueError("design load and indoor-minus-design-outdoor must be positive")
-    return Estimate(design_load_kw / span, Source.ENTERED)
 
 
 def loss_from_annual_energy(heating_energy_kwh: float, degree_days: float) -> Estimate:

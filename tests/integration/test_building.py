@@ -1,5 +1,5 @@
 """Y3 through Home Assistant: the building model's measured values shown and resettable (P-90),
-an entered design load always winning (P-92), the installation's warnings as repair issues
+measured only since I14.11 (no design load entered), the installation's warnings as repair issues
 (P-94), and the control switch saying that control starts without a verdict (S-43).
 
 The rig — the gateway, VT's zones and the boiler signals as fakes — is the control tests'.
@@ -81,9 +81,9 @@ async def test_the_measured_threshold_is_shown(
     hass: HomeAssistant, hass_storage: dict[str, Any], freezer
 ) -> None:
     """P-90: the heating threshold — the degree-days' base — has a sensor, hidden by default like
-    the loss coefficient: the value in use with its source and confidence, and the measured one
-    beside the entered one, with whether they disagree. A measured value without the confidence
-    the plugin counts is shown, never used."""
+    the loss coefficient: the value in use with its source and confidence, and the measured one.
+    A measured value without the confidence the plugin counts is shown, never used. I14.11: it
+    is measured only — one stored in the options by hand is not read."""
     freezer.move_to(NOW)
     now = NOW.timestamp()
     boiler = FakeBoiler(hass, (Signal.FLAME, Signal.FLOW))
@@ -102,9 +102,10 @@ async def test_the_measured_threshold_is_shown(
     assert float(state.state) == 17.5
     assert state.attributes["source"] == "measured"
     assert state.attributes["confidence"] == 0.6
-    assert (state.attributes["entered"], state.attributes["measured"]) == (None, 17.5)
-    assert state.attributes["mismatch"] is False
-    # The user enters 15 °C: it wins; the measured value is shown beside it, 2.5 K apart.
+    assert state.attributes["measured"] == 17.5
+    assert "entered" not in state.attributes
+    assert "mismatch" not in state.attributes
+    # 15 °C written into the options by hand: not read; the measured value stays in use.
     parameters = {**entry.options["parameters"], "heating_threshold": 15.0}
     hass.config_entries.async_update_entry(
         entry, options={**entry.options, "parameters": parameters}
@@ -112,10 +113,8 @@ async def test_the_measured_threshold_is_shown(
     await hass.async_block_till_done()
     state = hass.states.get(sensor)
     assert state is not None
-    assert float(state.state) == 15.0
-    assert state.attributes["source"] == "entered"
-    assert (state.attributes["entered"], state.attributes["measured"]) == (15.0, 17.5)
-    assert state.attributes["mismatch"] is True
+    assert float(state.state) == 17.5
+    assert state.attributes["source"] == "measured"
 
 
 async def test_a_measured_threshold_without_confidence_is_shown_never_used(
@@ -306,15 +305,15 @@ async def test_an_unreadable_stored_reset_counts_from_the_start(
         await hass.async_block_till_done()
 
 
-async def test_an_entered_design_load_always_wins(
+async def test_the_heat_loss_is_measured_only(
     hass: HomeAssistant, hass_storage: dict[str, Any], freezer
 ) -> None:
-    """P-92 (question 12): the user's design load gives the heat loss, and recorded days that
-    measure another one never replace it — they show a mismatch; the texts say so."""
+    """I14.11 (the owner's note 8): no design load is entered — a building section left in the
+    options by hand is not read, and no form asks for one; the loss in use is the one recorded
+    days measure, with its range (I13.4)."""
     freezer.move_to(NOW)
     boiler = FakeBoiler(hass, (Signal.FLAME, Signal.FLOW))
     boiler.set_many({Signal.FLAME: False, Signal.FLOW: 30.0})
-    # 7 kW at −15 °C with 20 °C inside: 0.2 kW/K entered.
     entry = entry_for(boiler, building={"design_load_kw": 7.0})
     await setup(hass, entry)
     await hass.async_block_till_done(wait_background_tasks=True)
@@ -326,20 +325,14 @@ async def test_an_entered_design_load_always_wins(
     assert measured_value(entry, ParameterKey.LOSS_COEFFICIENT) == pytest.approx(0.35)
     state = hass.states.get(entity_id(hass, entry, "sensor", "loss_coefficient"))
     assert state is not None
-    assert float(state.state) == 0.2  # the entry, not the measurement
-    assert state.attributes["source"] == "entered"
-    assert (state.attributes["entered"], state.attributes["measured"]) == (0.2, 0.35)
-    assert state.attributes["mismatch"] is True
+    assert float(state.state) == pytest.approx(0.35, abs=1e-3)
+    assert state.attributes["source"] == "measured"
+    assert "entered" not in state.attributes
     # I13.4: the range from the fit — days on a clean line: the ±15 % floor.
     assert state.attributes["measured_range"] == pytest.approx([0.2975, 0.4025], abs=1e-3)
     for source in (SOURCE_EN, SOURCE_PL):
         for flow in ("config", "options"):
-            texts = source[flow]["step"]["building"]
-            assert texts["description"]
-            assert texts["data_description"]["design_load_kw"]
-    building = SOURCE_EN["config"]["step"]["building"]
-    assert "data never replace it" in building["description"]
-    assert "never replace it" in building["data_description"]["design_load_kw"]
+            assert "building" not in source[flow]["step"]
 
 
 async def test_installation_warnings_raise_an_issue(

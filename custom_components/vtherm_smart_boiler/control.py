@@ -170,6 +170,7 @@ from .control_config import (
     Topology,
     WritePath,
     config_blockers,
+    exponent_before,
     frost_protection_by,
     hand_back_stops_heating,
     highest_water_temperature,
@@ -756,7 +757,6 @@ class ControlStatus:
     ignored_targets: tuple[str, ...] = ()  # targets ignored from the start ("write ignored")
     unconfirmed_targets: tuple[str, ...] = ()  # targets whose confirmation is missing
     correction: float = 0.0  # the comfort correction now, K (P-38)
-    curve_room: float | None = None  # the curve's room temperature now, °C (G11 D)
     # The outdoor temperature the water was decided with, as the curve reads it (I10.3c), °C.
     curve_outdoor: float | None = None
     # I12.22: the outdoor mean behind it, the last reading, where that came from, and the mean's
@@ -1292,8 +1292,11 @@ class ControlUnit:
         self._last_command = field("last_command", parse_last_command, None)
         self._command_stored = self._last_command
         # Stored before this version's entry migration, it is read as the migration leaves a
-        # section: compared with the options as they are now (G11 B).
-        self._taken_with = section_as_migrated(data.get("taken_with"))
+        # section: compared with the options as they are now (G11 B), the curve's exponent from
+        # the stored circuits as the migration took it (I14.11).
+        installation = self._coordinator.config.installation
+        exponent = exponent_before(installation.circuits, installation.zones)
+        self._taken_with = section_as_migrated(data.get("taken_with"), exponent)
         # Read cautiously too: the issue follows only while a blocker holds (S-10).
         self._stopped_by_blocker = _flag(data.get("stopped_heating")) and not self.hand_back_only
         # Read cautiously too: raised at the start only while the wish is on, and gone once
@@ -2090,7 +2093,6 @@ class ControlUnit:
             ignored_targets=ignored,
             unconfirmed_targets=out.unconfirmed,
             correction=out.decision.correction,
-            curve_room=out.decision.curve_room,
             curve_outdoor=out.decision.effective_outdoor,
             outdoor_mean=session.loop.control.outdoor.average,
             outdoor_now=session.loop.control.outdoor.current,
@@ -2183,8 +2185,7 @@ class ControlUnit:
         before = session.loop
         setpoint_context, heating_context = self._contexts(now, dhw)
         installation = self._coordinator.config.installation.with_rooms([z.zone_id for z in zones])
-        # The curve's default exponent (I12.17) and its outdoor mean (I13.8) from the rooms VT
-        # hands over.
+        # The curve's outdoor mean (I13.8) from the rooms VT hands over.
         loop_config = with_rooms_curve(self.options, installation).loop
         self._outdoor_hours = loop_config.control.outdoor_time_constant_s / 3600.0
         session.loop, out = loop_step(

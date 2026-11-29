@@ -8,16 +8,22 @@ from itertools import pairwise
 import pytest
 
 from custom_components.vtherm_smart_boiler.core.curve import (
-    AUTO_ROOM_MAX,
+    CURVE_BEND,
+    CURVE_ROOM_C,
     DEFAULT_HOLD_S,
     DEFAULT_TIME_CONSTANT_S,
     HOUR,
+    SHIFT_BOUNDS,
+    SLOPE_BOUNDS,
     UNDERFLOOR_TIME_CONSTANT_S,
     HeatingCurve,
     OutdoorSource,
     OutdoorState,
-    auto_room,
+    curve_of,
+    fit_error,
+    fit_slope_shift,
     outdoor_time_constant,
+    slope_of,
     update_outdoor,
 )
 from custom_components.vtherm_smart_boiler.core.installation import EmitterType
@@ -123,41 +129,56 @@ def test_missing_readings_hold_the_last_value_then_give_up() -> None:
     assert update_outdoor(OutdoorState(), None, None, 0.0).source is OutdoorSource.NONE
 
 
-AUTO_CURVE = HeatingCurve(design_outdoor=-15.0, design_flow=55.0, room=20.0, exponent=1.3)
+def test_a_slope_and_a_shift_set_the_curve_from_the_20_degree_reference() -> None:
+    """I14.11: as boiler makers set it — the water at 20 °C + the shift at 20 °C outdoors and
+    above, rising by the slope per degree below; a straight line while ``CURVE_BEND`` is 1."""
+    assert (CURVE_ROOM_C, CURVE_BEND) == (20.0, 1.0)
+    assert (SLOPE_BOUNDS, SHIFT_BOUNDS) == ((0.2, 4.0), (-15.0, 15.0))
+    curve = curve_of(1.2, 3.0)
+    assert curve.flow(20.0) == pytest.approx(23.0)
+    assert curve.flow(25.0) == pytest.approx(23.0)
+    assert curve.flow(0.0) == pytest.approx(20.0 + 3.0 + 1.2 * 20.0)
+    assert curve.flow(-15.0) == pytest.approx(20.0 + 3.0 + 1.2 * 35.0)
+    assert slope_of(curve) == pytest.approx(1.2)
+    assert curve.offset == 3.0
 
 
 @pytest.mark.parametrize(
-    ("targets", "previous", "expected"),
+    ("old", "worst_k"),
     [
-        ((21.5, 19.0), None, 21.5),  # the warmest room's setpoint
-        ((25.0, 19.0), None, AUTO_ROOM_MAX),  # at most 23 °C
-        ((), 21.0, 21.0),  # no zone that heats: the last Auto value holds
-        ((), None, 20.0),  # none yet: the curve's own, the manual value
-        ((12.0,), None, 15.0),  # never below the room temperature's bounds
+        # A straight curve, any room and offset: met exactly.
+        (HeatingCurve(design_outdoor=-15.0, design_flow=55.0, room=20.0, exponent=1.0), 0.15),
+        (
+            HeatingCurve(
+                design_outdoor=-20.0, design_flow=50.0, room=21.0, exponent=1.0, offset=2.0
+            ),
+            0.15,
+        ),
+        # Bent ones: radiators (1.3), convectors (1.4), underfloor (1.1).
+        (HeatingCurve(design_outdoor=-15.0, design_flow=55.0, room=20.0, exponent=1.3), 1.5),
+        (HeatingCurve(design_outdoor=-20.0, design_flow=70.0, room=21.0, exponent=1.4), 2.0),
+        (HeatingCurve(design_outdoor=-15.0, design_flow=35.0, room=20.0, exponent=1.1), 0.3),
     ],
 )
-def test_the_auto_room_is_the_warmest_setpoint_within_bounds(
-    targets: tuple[float, ...], previous: float | None, expected: float
+def test_an_earlier_curve_is_fitted_by_a_slope_and_a_shift(
+    old: HeatingCurve, worst_k: float
 ) -> None:
-    """G11 D: Auto takes the highest setpoint among the zones that heat, at most 23 °C, within
-    the room temperature's bounds; with none, the last Auto value, else the manual one."""
-    assert AUTO_ROOM_MAX == 23.0
-    assert auto_room(targets, AUTO_CURVE, previous) == pytest.approx(expected)
+    """I14.11: the migration's fit — the least-squares straight line over the old curve's
+    heating range, its design outdoor temperature to 15 °C — meets a straight curve but for its
+    rounding (0.01 on the slope, 0.1 K on the shift) and a bent one within 2 K."""
+    slope, shift = fit_slope_shift(old)
+    assert SLOPE_BOUNDS[0] <= slope <= SLOPE_BOUNDS[1]
+    assert SHIFT_BOUNDS[0] <= shift <= SHIFT_BOUNDS[1]
+    assert fit_error(old, slope, shift) <= worst_k
+    assert abs(curve_of(slope, shift).flow(0.0) - old.flow(0.0)) <= worst_k
 
 
-@pytest.mark.parametrize(
-    ("curve", "expected"),
-    [
-        (HeatingCurve(design_outdoor=-15.0, design_flow=26.0, room=20.0), 21.0),  # flow − 5 K
-        (HeatingCurve(design_outdoor=9.0, design_flow=55.0, room=20.0), 19.0),  # outdoor + 10 K
-    ],
-)
-def test_the_auto_room_keeps_the_curves_own_checks(curve: HeatingCurve, expected: float) -> None:
-    """G11 D: Auto stays where the curve step's checks hold — at most the design flow − 5 K,
-    at least the design outdoor temperature + 10 K — so the curve it builds is always valid."""
-    room = auto_room((22.0,) if expected > 20 else (17.0,), curve, None)
-    assert room == pytest.approx(expected)
-    assert curve.design_outdoor < room < curve.design_flow
+def test_a_fit_beyond_the_makers_bounds_is_held_at_them() -> None:
+    """A curve steeper than 4 K/K, or one shifted far down, is held at the bounds."""
+    steep = HeatingCurve(design_outdoor=5.0, design_flow=80.0, room=20.0, exponent=1.0)
+    assert fit_slope_shift(steep)[0] == SLOPE_BOUNDS[1]
+    low = HeatingCurve(design_outdoor=-15.0, design_flow=40.0, room=20.0, exponent=1.0, offset=-20)
+    assert fit_slope_shift(low)[1] == SHIFT_BOUNDS[0]
 
 
 # --- Mutation testing (2026-10-12): the curve's own bounds and the outdoor state's memory ---

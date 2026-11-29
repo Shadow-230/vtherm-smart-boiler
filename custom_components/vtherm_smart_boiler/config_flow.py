@@ -75,7 +75,6 @@ from .config import (
 from .config import gas_use as stored_gas_use
 from .const import (
     BOILER,
-    BUILDING,
     CH_ENABLED,
     CIRCUITS,
     CONTROL,
@@ -114,8 +113,6 @@ from .control_config import (
     RELAY_DEFAULTS,
     RELAY_DOMAINS,
     RELAY_KEYS,
-    ROOM_EXCLUDED,
-    ROOM_MODE,
     TARGET_KEYS,
     VIRTUAL_CONNECTIONS,
     VT_HELPER,
@@ -125,7 +122,6 @@ from .control_config import (
     ControlMode,
     ControlOptions,
     HandBack,
-    RoomMode,
     ThermostatKind,
     Topology,
     ValueEffect,
@@ -153,6 +149,7 @@ from .core.alarms import (
     CIRCUIT_ALARM_RISE_K,
     FLUE_GAS_CONDENSING_BAND,
 )
+from .core.curve import curve_of
 from .core.guards import WriteType
 from .core.installation import BoilerClass, BoilerType, CircuitControl, HeatSource
 from .core.metrics import ModulationScale
@@ -1480,58 +1477,6 @@ AREA = "area"
 EMITTER_LISTS = tuple(CIRCUIT_EMITTERS)
 
 
-def has_curve(options: Mapping[str, Any]) -> bool:
-    """Whether control runs on a heating curve, which holds the design outdoor temperature (I8,
-    decision E3): full control chosen on the second panel; for an entry from before the control
-    mode, a control section that writes the water temperature."""
-    mode = _known(ControlMode, _stored_boiler(options).get(CONTROL_MODE))
-    if mode is not None:
-        return mode is ControlMode.FULL
-    control = options.get(CONTROL)
-    return isinstance(control, Mapping) and control.get("write_path") not in (
-        None,
-        "",
-        NO_CONTROL,
-        WritePath.RELAY.value,
-    )
-
-
-def building_parameter_keys(options: Mapping[str, Any]) -> tuple[str, ...]:
-    """The parameters the building step asks: the heating threshold; the design outdoor
-    temperature only where no curve holds it (I8, decision E2)."""
-    return ("heating_threshold",) if has_curve(options) else ("heating_threshold", "design_outdoor")
-
-
-def building_schema(options: dict[str, Any]) -> vol.Schema:
-    """The building (I8, decision E2): the design load and the heating threshold, at the
-    advanced level only; the design outdoor temperature where no curve holds it — then never
-    empty, so the design load is never read against a default unseen."""
-    building = options.get(BUILDING, {})
-    params = options.get(PARAMETERS, {})
-    fields: dict[Any, Any] = {
-        _optional("design_load_kw", building): _number(0.5, 200, 0.1, "kW"),
-        _optional("heating_threshold", params): _number(5, 22, 0.5, "°C"),
-    }
-    if "design_outdoor" in building_parameter_keys(options):
-        fields[vol.Required("design_outdoor", default=design_outdoor_of(options))] = _number(
-            *CURVE_BOUNDS["design_outdoor"], 0.5, "°C"
-        )
-    return vol.Schema(fields)
-
-
-def design_outdoor_of(options: Mapping[str, Any]) -> float:
-    """The design outdoor temperature, one value for the building and the curve (I6), as control
-    reads it: the curve's own where its section still holds one (a hand edit), else the
-    building's, else the default."""
-    control = options.get(CONTROL)
-    curve = control.get("curve") if isinstance(control, Mapping) else None
-    params = options.get(PARAMETERS)
-    for source in (curve, params):
-        if isinstance(source, Mapping) and source.get("design_outdoor") not in (None, ""):
-            return float(source["design_outdoor"])
-    return CURVE_DEFAULTS["design_outdoor"]
-
-
 def monitor_schema(options: dict[str, Any]) -> vol.Schema:
     """The analysis's thresholds where they can work: the flue-gas limits as I7 has them — a
     condensing boiler's, with a flue-gas signal. Every other judgement has its value in the code
@@ -1581,10 +1526,6 @@ _RESTART_ENTITY = {"domain": "sensor"}
 REACTION_ALARMS = ("write_ignored",)
 # Control fields only the advanced level shows; at the simple level they keep their defaults.
 CONTROL_ADVANCED_KEYS = (
-    "room",
-    "exponent",
-    "offset",
-    "fallback_setpoint",
     "ramp_k_per_min",
     "decision_interval_min",
     "off_setpoint",
@@ -1592,9 +1533,8 @@ CONTROL_ADVANCED_KEYS = (
     "return_after_outside_change",
     "return_after_switch_hand_back",
 )
-# The design outdoor temperature is the building's (I6); the room's mode and the zones Auto leaves
-# out are the curve's (G11 D).
-CURVE_KEYS = ("design_flow", ROOM_MODE, "room", ROOM_EXCLUDED, "exponent", "offset")
+# I14.11: the curve as boiler makers set it, at both levels.
+CURVE_KEYS = ("slope", "shift")
 OWN_ROOM_CONTROLLER = "own_room_controller"
 HAND_BACK_TIMEOUT = "hand_back_timeout_min"
 # What an absent hand-back answer means: the form fills in this default (an entry saved before
@@ -1989,25 +1929,24 @@ def vt_helper_error(hass: HomeAssistant, entity: object) -> str | None:
     return None
 
 
-def control_curve_schema(options: dict[str, Any], rooms: Sequence[str] = ()) -> vol.Schema:
-    """The "Heating curve" item (I8, decision H2): the curve's point and the lowest water
-    temperature; the comfort correction and its limit together, at both levels; at the advanced
-    level the curve's room, the rooms Auto leaves out — of VT's rooms now (I12.11) and those
-    left out already —, the exponent, the offset and the fallback setpoint."""
+def control_curve_schema(options: dict[str, Any]) -> vol.Schema:
+    """The "Heating curve" item (I8, decision H2; I14.11): the curve as boiler makers set it —
+    its slope and shift from the 20 °C reference — and the lowest water temperature; the comfort
+    correction and its limit together; all at both levels. No room temperature, bend or
+    fallback setpoint is asked (the owner's notes 14, 16, 17)."""
     control = options.get(CONTROL, {})
     curve = control.get("curve", {})
-    excluded = [str(z) for z in _listed(curve.get(ROOM_EXCLUDED))]
 
     def default(key: str) -> Any:
         return control.get(key, CONTROL_DEFAULTS[key])
 
     fields: dict[Any, Any] = {
-        vol.Required("design_outdoor", default=design_outdoor_of(options)): _number(
-            *CURVE_BOUNDS["design_outdoor"], 0.5, "°C"
+        # The curve is the user's to enter: no silent default for the slope.
+        vol.Required("slope", default=curve.get("slope", vol.UNDEFINED)): _number(
+            *CURVE_BOUNDS["slope"], 0.05
         ),
-        # The curve is the user's to enter: no silent default for the design flow.
-        vol.Required("design_flow", default=curve.get("design_flow", vol.UNDEFINED)): _number(
-            *CURVE_BOUNDS["design_flow"], 0.5, "°C"
+        vol.Required("shift", default=curve.get("shift", CURVE_DEFAULTS["shift"])): _number(
+            *CURVE_BOUNDS["shift"], 0.5, "°C"
         ),
         vol.Required("hard_min", default=default("hard_min")): _number(
             *CONTROL_BOUNDS["hard_min"], 0.5, "°C"
@@ -2021,30 +1960,6 @@ def control_curve_schema(options: dict[str, Any], rooms: Sequence[str] = ()) -> 
             _number(*CONTROL_BOUNDS["comfort_correction_max_k"], 0.5, "K")
         ),
     }
-    if _advanced(options):
-        fields |= {
-            # G11 D: Auto follows the warmest room; Manual keeps the value below.
-            vol.Required(ROOM_MODE, default=curve.get(ROOM_MODE, RoomMode.AUTO.value)): _select(
-                ROOM_MODE, [mode.value for mode in RoomMode]
-            ),
-            vol.Required("room", default=curve.get("room", CURVE_DEFAULTS["room"])): _number(
-                *CURVE_BOUNDS["room"], 0.5, "°C"
-            ),
-            vol.Optional(ROOM_EXCLUDED, default=excluded): (
-                selector.EntitySelector(
-                    selector.EntitySelectorConfig(
-                        include_entities=list(dict.fromkeys([*rooms, *excluded])), multiple=True
-                    )
-                )
-            ),
-            _optional("exponent", curve): _number(*CURVE_BOUNDS["exponent"], 0.05),
-            vol.Required("offset", default=curve.get("offset", CURVE_DEFAULTS["offset"])): (
-                _number(*CURVE_BOUNDS["offset"], 0.5, "K")
-            ),
-            _optional("fallback_setpoint", control): _number(
-                *CONTROL_BOUNDS["fallback_setpoint"], 0.5, "°C"
-            ),
-        }
     return vol.Schema(fields)
 
 
@@ -2372,26 +2287,13 @@ def _degrees(value: object) -> str:
 
 
 def apply_control_curve(options: dict[str, Any], user_input: dict[str, Any]) -> None:
+    """The curve's answers (I14.11): its slope and shift — the curve's section holds nothing
+    else now —, the lowest water temperature and the comfort correction."""
     control = dict(options.get(CONTROL, {}))
-    curve = dict(control.get("curve", {}))
-    # I6: the design outdoor temperature is the building's, one value with the curve's.
-    curve.pop("design_outdoor", None)
-    options[PARAMETERS] = {
-        **options.get(PARAMETERS, {}),
-        "design_outdoor": user_input["design_outdoor"],
-    }
-    shown = CURVE_KEYS if _advanced(options) else ("design_flow",)
-    for key in shown:
-        value = user_input.get(key)
-        if value in (None, "") or value == []:
-            curve.pop(key, None)
-        else:
-            curve[key] = value
+    curve = {key: user_input[key] for key in CURVE_KEYS if user_input.get(key) not in (None, "")}
     control["curve"] = curve
-    keys = ["hard_min", "comfort_correction", "comfort_correction_max_k"]
-    if _advanced(options):
-        keys.append("fallback_setpoint")
-    _set_or_drop(control, user_input, tuple(keys))
+    keys = ("hard_min", "comfort_correction", "comfort_correction_max_k")
+    _set_or_drop(control, user_input, keys)
     options[CONTROL] = control
 
 
@@ -2671,8 +2573,6 @@ BOILER_PARAMETER_KEYS = (
     "gas_at_min_power",
     "gas_at_max_power",
 )
-BUILDING_KEYS = ("design_load_kw",)
-ADVANCED_BUILDING_PARAMETERS = ("heating_threshold",)
 
 
 def apply_signals(options: dict[str, Any], user_input: dict[str, Any]) -> None:
@@ -2785,17 +2685,6 @@ def apply_boiler(options: dict[str, Any], user_input: dict[str, Any]) -> None:
         options.pop(MONITOR, None)  # no section where nothing is set: the defaults apply
 
 
-def apply_building(options: dict[str, Any], user_input: dict[str, Any]) -> None:
-    """The building step's answers: each field it shows set, or dropped where left empty; the
-    design outdoor temperature kept where the curve holds it."""
-    building = dict(options.get(BUILDING, {}))
-    _set_or_drop(building, user_input, BUILDING_KEYS)
-    options[BUILDING] = building
-    params = dict(options.get(PARAMETERS, {}))
-    _set_or_drop(params, user_input, building_parameter_keys(options))
-    options[PARAMETERS] = params
-
-
 def circuit_from_input(
     user_input: dict[str, Any],
     circuit_id: str,
@@ -2894,8 +2783,6 @@ def restore_advanced_defaults(options: dict[str, Any]) -> None:
     control = options.get(CONTROL, {})
     for key in CONTROL_ADVANCED_KEYS:
         control.pop(key, None)
-    for key in (ROOM_MODE, "room", ROOM_EXCLUDED, "exponent", "offset"):
-        control.get("curve", {}).pop(key, None)
 
 
 ADVANCED_SIGNALS = tuple(key for key, (_f, simple) in SIGNAL_FIELDS.items() if not simple)
@@ -2953,10 +2840,8 @@ def has_hidden_advanced(options: dict[str, Any]) -> bool:
                 "max_ch_setpoint",
                 "gas_at_min_power",
                 "gas_at_max_power",
-                *ADVANCED_BUILDING_PARAMETERS,
             )
         )
-        or "design_load_kw" in options.get(BUILDING, {})
         or len(circuits) > 1
         or any("flow_entity" in c for c in circuits)
         or any(_circuit_alarm_hidden(c) for c in circuits)
@@ -2970,11 +2855,6 @@ def has_hidden_advanced(options: dict[str, Any]) -> bool:
         )
         # The ignored write's reaction is shown at both levels, and a stored one it does not
         # offer only informs (decision 7, Y1): none is hidden.
-        or _differ(
-            control.get("curve", {}),
-            curve_defaults,
-            (ROOM_MODE, "room", ROOM_EXCLUDED, "exponent", "offset"),
-        )
         # PB-71: a fact about the boiler the user gave at the advanced level; "restore
         # defaults" keeps it, as it keeps the other facts.
         or HEATS_ABOVE in control
@@ -3007,10 +2887,9 @@ _PROBLEM_STEPS = {
     "invalid_boiler": "boiler",
     "invalid_circuit": "circuit",
     "invalid_monitor": "monitor",
-    "invalid_building": "building",
     "invalid_freshness": "freshness",
     "invalid_signals": "signals",
-    "invalid_parameters": "building",
+    "invalid_parameters": "boiler",
     "unreadable_options": "signals",
     "invalid_control": "control",
     # I6 (decision 12): an answer of the first panels this version cannot read.
@@ -3044,7 +2923,7 @@ def _hand_back_answer(data: Mapping[str, Any], key: str) -> Any:
 def problem_step(code: str, subject: str | None) -> str:
     """The step where the user can fix a problem the last check found."""
     if code == "implausible_parameter":
-        return "boiler" if subject in BOILER_PARAMETER_KEYS else "building"
+        return "boiler"  # the boiler's are the only parameters entered (I14.11)
     if subject in MODE_STEP_SUBJECTS and code in ("invalid_boiler", "invalid_connection"):
         return "mode"  # I8 (decision D1): the mode panel is a menu item of its own
     if code == "invalid_boiler" and subject in PANEL_BOILER_KEYS:
@@ -3122,12 +3001,10 @@ def control_offered(options: Mapping[str, Any]) -> bool:
 
 def section_shown(options: Mapping[str, Any], section: str) -> bool:
     """A section that does not apply is not on the menu (decision 2): the monitor's thresholds
-    and the building (I8, decision E2) at the simple level, the interface where it asks
-    nothing, control as above."""
+    at the simple level (I8, decision E2) and where no flue-gas limit is asked (I14.14), the
+    interface where it asks nothing, control as above."""
     if section == "monitor":  # I14.14: only the flue-gas limits are asked
         return options.get(LEVEL) == LEVEL_ADVANCED and flue_gas_limits_shown(options)
-    if section == "building":
-        return options.get(LEVEL) == LEVEL_ADVANCED
     if section == INTERFACE:
         return bool(interface_fields(options))  # where there is something to ask (I8, D2)
     if section in CONTROL_ITEMS:
@@ -3665,17 +3542,6 @@ class _Steps:
         areas = [area.name for area in ar.async_get(hass).async_list_areas()]
         return [*areas, *(room_name(hass, room) for room in rooms(hass))]
 
-    async def async_step_building(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        errors: dict[str, str] = {}
-        if user_input is not None:
-            apply_building(self.options, user_input)
-            return await self._after("building")
-        return self._form(
-            step_id="building", data_schema=building_schema(self.options), errors=errors
-        )
-
     async def async_step_monitor(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
@@ -3972,7 +3838,7 @@ class _ControlSteps(_Steps):
                 return await self._after("control_curve")
         return self._form(
             step_id="control_curve",
-            data_schema=control_curve_schema(self.options, rooms(self.hass)),
+            data_schema=control_curve_schema(self.options),
             errors=errors,
             description_placeholders=water_limits(self.options),
         )
@@ -4014,17 +3880,10 @@ class _ControlSteps(_Steps):
         )
 
     def _curve_problems(self, user_input: dict[str, Any]) -> list[tuple[str, str]]:
-        """X5.8 (P-68) at both levels: the curve's room as entered, else as stored, else its
-        default."""
-        stored = self.options.get(CONTROL, {}).get("curve", {})
-        room = user_input.get("room", stored.get("room", CURVE_DEFAULTS["room"]))
-        return curve_problems(
-            user_input.get("design_flow"),
-            float(user_input["design_outdoor"]),
-            float(room),
-            float(user_input["hard_min"]),
-            highest_water_of(self.options),
-        )
+        """X5.8 (P-68) at both levels, on the curve the answers' slope and shift set (I14.11)."""
+        slope = user_input.get("slope")
+        curve = None if slope is None else curve_of(float(slope), float(user_input["shift"]))
+        return curve_problems(curve, float(user_input["hard_min"]))
 
     def _lowest_above_max(self, user_input: dict[str, Any]) -> bool:
         """PB-26: the lowest water temperature as entered above a circuit's or the boiler's
@@ -4106,7 +3965,8 @@ class SmartBoilerConfigFlow(_ControlSteps, ConfigFlow, domain=DOMAIN):
     # (I12.10: frost protection is VT's); 25: the zones' section goes, the only circuit takes
     # every room (I12.11: the rooms are VT's); 26: the modulation cap's tick and value go (I14.3);
     # 27: the monitor's values that lost their fields go (I14.14).
-    MINOR_VERSION = 27
+    # 28: the curve is its slope and shift, the building and the fallback setpoint go (I14.11).
+    MINOR_VERSION = 28
 
     def __init__(self) -> None:
         self.options: dict[str, Any] = {}
@@ -4124,7 +3984,7 @@ class SmartBoilerConfigFlow(_ControlSteps, ConfigFlow, domain=DOMAIN):
     # the menu, in this order, each section shown where it applies.
     SECTIONS = (
         "connection", "mode", "name", INTERFACE, "signals", "boiler", "circuit",
-        "building", "monitor", *CONTROL_ITEMS,
+        "monitor", *CONTROL_ITEMS,
     )  # fmt: skip
 
     def _next_after(self, step: str) -> str:
@@ -4351,7 +4211,7 @@ class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
             item
             for section in (
                 "connection", "mode", INTERFACE, "signals", "freshness", "boiler", "circuit",
-                "building", *CONTROL_ITEMS, "monitor", HOT_WATER,
+                *CONTROL_ITEMS, "monitor", HOT_WATER,
             )
             if section_shown(self.options, section)
             for item in menu_items(self.options, section)

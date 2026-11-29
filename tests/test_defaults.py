@@ -123,13 +123,12 @@ ROWS: list[tuple[str, Callable[[], Any], Any]] = [
     # test_control_is_not_held_back_on_the_first_day).
     ("control: not configured, nothing to switch on", lambda: ControlOptions().configured, False),
     ("verdict: 7 days of data (parser)", lambda: CONFIG.monitor.monitoring_days, 7.0),
-    # Heating curve | none — the design flow is entered
-    ("heating curve: no design flow offered", lambda: CURVE_FORM["design_flow"], vol.UNDEFINED),
+    # Heating curve | none — the slope is entered (I14.11)
+    ("heating curve: no slope offered", lambda: CURVE_FORM["slope"], vol.UNDEFINED),
     ("heating curve: none stored, none entered", lambda: BARE.curve_entered, False),
     ("heating curve: none stored blocks control", lambda: "curve_not_entered" in _bare(), True),
-    ("heating curve: the form's design outdoor", lambda: CURVE_DEFAULTS["design_outdoor"], -15.0),
-    ("heating curve: the form's room", lambda: CURVE_DEFAULTS["room"], 20.0),
-    ("heating curve: the form's offset", lambda: CURVE_DEFAULTS["offset"], 0.0),
+    ("heating curve: the form's shift", lambda: CURVE_DEFAULTS["shift"], 0.0),
+    ("heating curve: the shift's form", lambda: CURVE_FORM["shift"], 0.0),
     # Emitter type | radiator, unless the circuit lists the zone as underfloor or convectors
     ("emitter type: none listed (form)", lambda: CIRCUIT_FORM["underfloor"], []),
     # Lowest / highest water temperature | 20 °C (provisional, K4) / 70 °C
@@ -178,12 +177,11 @@ ROWS: list[tuple[str, Callable[[], Any], Any]] = [
         (None, None),
     ),
     ("hand-back: none blocks control", lambda: "no_hand_back" in _bare(WritePath.ENTITY), True),
-    # Fallback setpoint | the last effective outdoor temperature for 3 h, then the design flow,
-    # or the user's fixed value (decision 9)
+    # Fallback setpoint | the last effective outdoor temperature for 3 h, then the curve at its
+    # design point (decision 9; no field since I14.11)
     ("fallback: the last outdoor temperature's hold", lambda: DEFAULT_HOLD_S, 3 * HOUR),
     ("fallback: the hold (parser)", lambda: BARE.loop.control.outdoor_hold_s, 3 * HOUR),
-    ("fallback: no fixed value (parser)", lambda: BARE.loop.control.fallback_setpoint, None),
-    ("fallback: no fixed value (form)", lambda: CURVE_FORM["fallback_setpoint"], vol.UNDEFINED),
+    ("fallback: no field (form)", lambda: "fallback_setpoint" in CURVE_FORM, False),
     (
         "fallback: then the design flow",
         lambda: fallback_setpoint(BARE.loop.control),

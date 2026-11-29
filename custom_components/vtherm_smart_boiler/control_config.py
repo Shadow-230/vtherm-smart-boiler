@@ -40,7 +40,7 @@ from __future__ import annotations
 
 import logging
 import math
-from collections.abc import Callable, Collection, Mapping
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from types import MappingProxyType
@@ -50,9 +50,11 @@ from .const import CONTROL, READ_BACK_SIGNALS, has_control_section
 from .core.circuit_requests import OtherAutomation
 from .core.controller import OUTAGE_LOST_S, ControlConfig
 from .core.curve import (
-    DESIGN_FLOW_OVER_ROOM_K,
-    DESIGN_OUTDOOR_UNDER_ROOM_K,
+    SHIFT_BOUNDS,
+    SLOPE_BOUNDS,
     HeatingCurve,
+    curve_of,
+    fit_slope_shift,
     outdoor_time_constant,
 )
 from .core.guards import HELD_REFRESH_S, GuardConfig, WriteType
@@ -64,6 +66,7 @@ from .core.installation import (
     CircuitControl,
     EmitterType,
     Installation,
+    Zone,
 )
 from .core.limits import FlowLimits
 from .core.loop import DEFAULT_OFF_SETPOINT, LoopConfig
@@ -114,9 +117,9 @@ CONTROL_DEFAULTS: Mapping[str, Any] = MappingProxyType(
         "own_room_controller": False,
     }
 )
-CURVE_DEFAULTS: Mapping[str, float] = MappingProxyType(
-    {"design_outdoor": -15.0, "design_flow": 55.0, "room": 20.0, "offset": 0.0}
-)
+# I14.11: the curve as boiler makers set it — a slope, the user's to enter (no default), and a
+# shift, none by default.
+CURVE_DEFAULTS: Mapping[str, float] = MappingProxyType({"shift": 0.0})
 # The options form's bounds of every control number it takes, in the unit the options store; the
 # form reads them here. A stored one not finite or outside them — a hand edit, an import — is
 # refused, so control is left out: never run on a value the form would not take (PB-24).
@@ -125,7 +128,6 @@ CONTROL_BOUNDS: Mapping[str, tuple[float, float]] = MappingProxyType(
         "hard_min": (10.0, 50.0),
         "hard_max": (30.0, 90.0),
         "comfort_correction_max_k": (0.5, 10.0),
-        "fallback_setpoint": (25.0, 80.0),
         "ramp_k_per_min": (0.1, 10.0),
         "decision_interval_min": (1.0, 30.0),
         "off_setpoint": (0.0, 30.0),
@@ -133,15 +135,11 @@ CONTROL_BOUNDS: Mapping[str, tuple[float, float]] = MappingProxyType(
     }
 )
 CURVE_BOUNDS: Mapping[str, tuple[float, float]] = MappingProxyType(
-    {
-        # One value with the building's parameter, and its bounds (I6).
-        "design_outdoor": (-45.0, 10.0),
-        "design_flow": (25.0, 80.0),
-        "room": (15.0, 25.0),
-        "exponent": (1.0, 2.0),
-        "offset": (-10.0, 10.0),
-    }
+    {"slope": SLOPE_BOUNDS, "shift": SHIFT_BOUNDS}
 )
+# The design outdoor temperature's bounds an earlier version's entry migration read (minor
+# version 6); nothing asks it since I14.11.
+DESIGN_OUTDOOR_BOUNDS = (-45.0, 10.0)
 # The lowest water temperature written by the entry migration (minor version 3) into a control
 # section stored without one: 0.2.1's default, so no installation's floor drops silently
 # (provisional, K4).
@@ -355,9 +353,6 @@ CONFIG_BLOCKERS = (
     "hand_back_switch_is_heating_switch",
     "entity_for_two_signals",
     "topology_not_for_path",
-    "design_flow_too_low",
-    "design_flow_above_hard_max",
-    "design_outdoor_too_warm",
     "hard_min_not_below_design_flow",
     # PB-26: the lowest water temperature above a maximum — the hand-back's first part.
     "hard_min_above_max",
@@ -487,9 +482,6 @@ _MONITOR_ONLY_CLASSES = frozenset({BoilerClass.CURVE_ONLY, BoilerClass.READ_ONLY
 # would be a low setpoint, and whether that stops the boiler and its pump is not known. Such
 # installations get the monitor. The one place that lifts the block.
 OFF_AS_LOW_SETPOINT_ALLOWED = False
-# The curve's values must fit together (P-68; provisional, K4): ``DESIGN_FLOW_OVER_ROOM_K`` and
-# ``DESIGN_OUTDOOR_UNDER_ROOM_K``, held in ``core.curve`` with the Auto room that keeps them
-# (G11 D).
 # Decision 7's allow-list (S-30, S-62), the one place that says which alarms may hand back.
 # Always, with no reaction to choose: an internal error and the plugin's own monitor failing for
 # five minutes (runtime blockers: control hands back, and resumes once they are gone — answer I);
@@ -523,11 +515,15 @@ _NOT_FOR_RELAY = frozenset({"boiler_link_lost"})
 # "Off" sent as a low setpoint at least this far below the lowest water temperature (P-43,
 # decided): the boiler sees a change, and the guard's 0.5 K tolerance tells the two apart.
 OFF_BELOW_LOWEST_K = 1.0
+# The exponent an earlier version's curve took where the user entered none, by its rooms'
+# emitters (I12.17), 1.3 with none: the I14.11 migration fits a slope to that curve
+# (``exponent_before``). Nothing else reads them.
 EXPONENT_BY_EMITTER = {
     EmitterType.RADIATOR: 1.3,
     EmitterType.CONVECTOR: 1.4,
     EmitterType.UNDERFLOOR: 1.1,
 }
+EXPONENT_BEFORE_DEFAULT = 1.3
 # "Off" sent as a low setpoint this close to a hand-back value that returns the boiler to its own
 # control would hand the boiler back instead of stopping heating (S-49).
 OFF_NEAR_HAND_BACK_K = 0.5
@@ -588,9 +584,6 @@ class ControlOptions:
     # stored, or one this version cannot read. Only a gateway topology reads it.
     thermostat_kind: ThermostatKind | None = None
     curve_entered: bool = False
-    # The curve's exponent entered by the user; else its default follows the emitters of the rooms
-    # VT hands over (I12.17, ``with_rooms_curve``).
-    exponent_entered: bool = False
     loop: LoopConfig = field(default_factory=lambda: LoopConfig(ControlConfig(HeatingCurve())))
     alarm_reactions: Mapping[str, AlarmReaction] = field(default_factory=dict)
     # After stepping aside from another controller, take the boiler back by itself once nothing
@@ -905,18 +898,96 @@ def with_boiler_inputs(section: Any, boiler: Any, signals: Any) -> Any:
     return with_read_backs(with_interface_topics(section, boiler), signals)
 
 
-def section_as_migrated(section: Any) -> Any:
+def section_as_migrated(section: Any, exponent: float = EXPONENT_BEFORE_DEFAULT) -> Any:
     """A control section as this version's entry migrations leave one (G11 B and D, I8 B6, F2,
-    I12's demand settings, learning pauses and frost settings gone).
+    I12's demand settings, learning pauses and frost settings gone, I14.3's modulation cap gone,
+    I14.11's curve as its slope and shift, ``exponent`` the one ``exponent_before`` gives).
     The entry migration writes each into the options; the options a stored session took the
     boiler with (``taken_with``), which no migration reaches, are read through them, so a
     restart after the update compares like with like. The highest water temperature left the
     section for the circuit's, which the restore's limits apply as they are now (PB-11)."""
     section = without_correction_range(with_room_mode(with_correction_answer(section)))
     section = without_frost(without_learning_pauses(without_vt_settings(section)))
+    section = with_slope_curve(without_modulation_cap(section), exponent=exponent)
     if isinstance(section, Mapping) and HARD_MAX_FROM_BEFORE in section:
         return {key: value for key, value in section.items() if key != HARD_MAX_FROM_BEFORE}
     return section
+
+
+def without_modulation_cap(section: Any) -> Any:
+    """I14.3 (minor version 26): a control section without the cap's tick and value."""
+    if not isinstance(section, Mapping):
+        return section
+    return {key: value for key, value in section.items() if key not in MODULATION_CAP_REMOVED}
+
+
+def exponent_before(circuits: Sequence[Circuit], zones: Sequence[Zone]) -> float:
+    """The exponent an earlier version's curve ran with where the user entered none (I12.17),
+    from the stored circuits and the rooms their emitter lists name: the lowest of the emitters
+    on the circuit the curve served (``curve_circuit``) — underfloor 1.1, radiators 1.3,
+    convectors 1.4. With one circuit every room VT hands over is its, and a room no list names
+    is a radiator; with several, only the rooms the circuit lists. 1.3 with none."""
+    circuit = _curve_circuit_of(circuits)
+    if circuit is None:
+        return EXPONENT_BEFORE_DEFAULT
+    emitters = {z.emitter for z in zones if z.circuit_id == circuit.circuit_id}
+    if len(circuits) == 1:
+        emitters.add(EmitterType.RADIATOR)
+    return min((EXPONENT_BY_EMITTER[e] for e in emitters), default=EXPONENT_BEFORE_DEFAULT)
+
+
+def curve_as_slope(
+    curve: Any, params: Mapping[str, Any], exponent: float = EXPONENT_BEFORE_DEFAULT
+) -> dict[str, float]:
+    """I14.11: an earlier version's curve section as its slope and shift — fitted over its
+    heating range (``core.curve.fit_slope_shift``), so the water stays as it was at the upgrade
+    but for that fit. Its design outdoor temperature the curve's own, else the building's
+    (``params``), else −15 °C; its room temperature as stored, else 20 °C (Auto followed the
+    rooms' setpoints at run time: the stored value is the nearest the migration knows); its
+    exponent as entered, else ``exponent`` — the one its rooms gave it (``exponent_before``);
+    its offset, else none. A curve with no design flow, or one that cannot be read, gives nothing:
+    the curve is not entered, and control waits for a slope. One already a slope and shift
+    stays as it is."""
+    if not isinstance(curve, Mapping):
+        return {}
+    if curve.get("slope") is not None:
+        return {key: curve[key] for key in ("slope", "shift") if key in curve}
+    design_flow = curve.get("design_flow")
+    if isinstance(design_flow, bool) or not isinstance(design_flow, int | float):
+        return {}
+
+    def number(raw: Any, default: float) -> float:
+        if isinstance(raw, bool) or not isinstance(raw, int | float):
+            return default
+        return float(raw)
+
+    try:
+        old = HeatingCurve(
+            design_outdoor=number(curve.get("design_outdoor", params.get("design_outdoor")), -15.0),
+            design_flow=float(design_flow),
+            room=number(curve.get("room"), 20.0),
+            exponent=number(curve.get("exponent"), exponent),
+            offset=number(curve.get("offset"), 0.0),
+        )
+    except ValueError:
+        return {}
+    slope, shift = fit_slope_shift(old)
+    return {"slope": slope, "shift": shift}
+
+
+def with_slope_curve(
+    section: Any,
+    params: Mapping[str, Any] | None = None,
+    exponent: float = EXPONENT_BEFORE_DEFAULT,
+) -> Any:
+    """I14.11 (minor version 27): a control section with its curve as its slope and shift
+    (``curve_as_slope``), and without the fallback setpoint, which has no field now."""
+    if not isinstance(section, Mapping):
+        return section
+    found = {key: value for key, value in section.items() if key != "fallback_setpoint"}
+    if "curve" in section:
+        found["curve"] = curve_as_slope(section["curve"], params or {}, exponent)
+    return found
 
 
 # I8 (decision F2): the curve's highest water temperature, merged into the circuit's — stored in
@@ -935,7 +1006,8 @@ def _curve_cap(data: Mapping[str, Any]) -> float:
 
 
 class RoomMode(StrEnum):
-    """The curve's room temperature (G11 D)."""
+    """The curve's room temperature (G11 D) as an earlier version stored it; gone since I14.11
+    (the curve has a fixed 20 °C reference) — read only by the entry migrations."""
 
     AUTO = "auto"  # the warmest setpoint among the zones that heat, at most 23 °C
     MANUAL = "manual"  # the value entered
@@ -943,16 +1015,6 @@ class RoomMode(StrEnum):
 
 ROOM_MODE = "room_mode"
 ROOM_EXCLUDED = "room_excluded"  # the zones Auto leaves out
-
-
-def _room_excluded(curve_data: Mapping[str, Any]) -> frozenset[str]:
-    """The rooms Auto leaves out, as stored: the rooms are VT's, known at run time (I12.11), so
-    one that is no room now simply leaves nothing out. A stored value of another shape raises
-    ``ValueError`` naming it (PB-24)."""
-    raw = curve_data.get(ROOM_EXCLUDED) or []
-    if not isinstance(raw, list) or not all(isinstance(zone, str) for zone in raw):
-        raise ValueError(f"{ROOM_EXCLUDED}: {raw!r} is not a list of zones")
-    return frozenset(raw)
 
 
 def parse_relay(data: Mapping[str, Any]) -> RelayOptions:
@@ -1002,8 +1064,12 @@ def parse_thermostat_kind(raw: object) -> ThermostatKind | None:
 def curve_circuit(installation: Installation) -> Circuit | None:
     """The circuit the curve serves (I8, decision F6): the one fed straight from the boiler —
     else, with none, the first, as before."""
-    direct = [c for c in installation.circuits if c.control is CircuitControl.UNMIXED_SHARED]
-    return direct[0] if direct else (installation.circuits[0] if installation.circuits else None)
+    return _curve_circuit_of(installation.circuits)
+
+
+def _curve_circuit_of(circuits: Sequence[Circuit]) -> Circuit | None:
+    direct = [c for c in circuits if c.control is CircuitControl.UNMIXED_SHARED]
+    return direct[0] if direct else (circuits[0] if circuits else None)
 
 
 def _curve_emitters(installation: Installation) -> frozenset[EmitterType]:
@@ -1012,34 +1078,22 @@ def _curve_emitters(installation: Installation) -> frozenset[EmitterType]:
     return installation.emitters_in(circuit.circuit_id) if circuit is not None else frozenset()
 
 
-def default_exponent(installation: Installation) -> float:
-    """The curve's exponent where the user entered none: the lowest of the emitters in the
-    circuit it serves — underfloor 1.1, radiators 1.3, convectors 1.4; 1.3 with none."""
-    return min((EXPONENT_BY_EMITTER[e] for e in _curve_emitters(installation)), default=1.3)
-
-
 def with_rooms_curve(control: ControlOptions, installation: Installation) -> ControlOptions:
     """The control options with what the curve reads from the rooms VT hands over now —
     ``installation`` as ``Installation.with_rooms`` gives it, where with one circuit a room on no
-    emitter list is a radiator. The stored options know only the listed rooms (one circuit stores
-    no room list since I12.11), so only convectors listed gave 1.4 though the other rooms have
-    radiators. I12.17: the default exponent, unless the user entered one. I13.8: the outdoor
-    mean's time constant, 12 hours with an underfloor room, whatever the exponent. Unchanged where
-    the curve's circuit has no room now: both then stay as configured rather than jump."""
+    emitter list is a radiator. I13.8: the outdoor mean's time constant, 12 hours with an
+    underfloor room. Unchanged where the curve's circuit has no room now: it then stays as
+    configured rather than jump. The rooms no longer bend the curve (I14.11)."""
     if not control.configured:
         return control
     circuit = curve_circuit(installation)
     if circuit is None or not installation.zones_in(circuit.circuit_id):
         return control
     config = control.loop.control
-    curve = config.curve
-    exponent = curve.exponent if control.exponent_entered else default_exponent(installation)
     time_constant = outdoor_time_constant(_curve_emitters(installation))
-    if curve.exponent == exponent and config.outdoor_time_constant_s == time_constant:
+    if config.outdoor_time_constant_s == time_constant:
         return control
-    now = replace(
-        config, curve=replace(curve, exponent=exponent), outdoor_time_constant_s=time_constant
-    )
+    now = replace(config, outdoor_time_constant_s=time_constant)
     return replace(control, loop=replace(control.loop, control=now))
 
 
@@ -1050,30 +1104,22 @@ def parse_control(
     *,
     connection: Connection | None = None,
     control_mode: ControlMode | None = None,
-    design_outdoor: float | None = None,
     requests: Collection[str] = (),
 ) -> ControlOptions:
     """The control options; an empty section means control is not configured. ``connection``,
     ``control_mode``: the setup's first answers (I6), ``None`` for an entry made before them.
-    ``design_outdoor``: the building's design outdoor temperature as the user entered it — one
-    value with the curve's (I6); a value the curve's own section still holds (a hand edit, or
-    one the entry migration could not move) is taken first, as it was before."""
+    The curve is its slope and shift (I14.11); without a slope it is not entered, and a curve
+    stands in that control never runs on ("curve_not_entered")."""
     data = data or {}
     if not data.get("write_path"):
         return ControlOptions(connection=connection, control_mode=control_mode)
     path = WritePath(data["write_path"])
     curve_data = _mapping(data, "curve")
     direct = [c for c in installation.circuits if c.control is CircuitControl.UNMIXED_SHARED]
-    entered = {} if design_outdoor is None else {"design_outdoor": design_outdoor}
-    curve_value = {**CURVE_DEFAULTS, **entered, **curve_data}
-    exponent = _checked(curve_value, "exponent", CURVE_BOUNDS)
-    curve = HeatingCurve(
-        design_outdoor=_required(curve_value, "design_outdoor", CURVE_BOUNDS),
-        design_flow=_required(curve_value, "design_flow", CURVE_BOUNDS),
-        room=_required(curve_value, "room", CURVE_BOUNDS),
-        exponent=default_exponent(installation) if exponent is None else exponent,
-        offset=_required(curve_value, "offset", CURVE_BOUNDS),
-    )
+    curve_value = {**CURVE_DEFAULTS, **curve_data}
+    slope = _checked(curve_value, "slope", CURVE_BOUNDS)
+    shift = _required(curve_value, "shift", CURVE_BOUNDS)
+    curve = HeatingCurve() if slope is None else curve_of(slope, shift)
     value = {**CONTROL_DEFAULTS, **{k: v for k, v in data.items() if v is not None}}
     relay = parse_relay(data) if path is WritePath.RELAY else RelayOptions()
     on_off = path is WritePath.RELAY
@@ -1127,15 +1173,11 @@ def parse_control(
         boiler_max=boiler_max,
         other_automation=other,
         curve_zones=curve_zones,
-        fallback_setpoint=_checked(data, "fallback_setpoint"),
         ramp_k_per_min=None if on_off else ramp,
         decision_interval_s=_required(value, "decision_interval_min") * MINUTE,
         # The relay sets no water temperature: nothing to correct (R5).
         comfort_correction=_yes_no(value, "comfort_correction") and not on_off,
         correction_max_k=_required(value, "comfort_correction_max_k"),
-        # G11 D: Auto by default for a curve entered now; an entry from before runs Manual.
-        room_auto=RoomMode(curve_data.get(ROOM_MODE, RoomMode.AUTO)) is RoomMode.AUTO,
-        room_excluded=_room_excluded(curve_data),
         # The relay path (R5, R6): heating on and off only, and its link is the relay itself —
         # never a hand-back for the boiler's signals, which never gate it.
         on_off=on_off,
@@ -1197,8 +1239,7 @@ def parse_control(
         ch_confirmed_entity=data.get("ch_confirmed_entity") or None,
         topology=Topology(data["topology"]) if data.get("topology") else None,
         thermostat_kind=parse_thermostat_kind(data.get("thermostat_kind")),
-        curve_entered=bool(curve_data.get("design_flow")),
-        exponent_entered=exponent is not None,
+        curve_entered=slope is not None,
         loop=loop,
         alarm_reactions=reactions,
         # Decision 6: the return by itself is not offered for relays.
@@ -1646,31 +1687,18 @@ def one_entity_in_two_roles(control: ControlOptions) -> bool:
     return len(roles) != len(set(roles))
 
 
-def curve_problems(
-    design_flow: float | None,
-    design_outdoor: float,
-    room: float,
-    hard_min: float,
-    hard_max: float,
-) -> list[tuple[str, str]]:
-    """X5.8 (P-68; provisional, K4): what does not fit together in the curve and its limits, as
-    (field, translation key) in the form's order. The design flow at least
-    ``DESIGN_FLOW_OVER_ROOM_K`` above the curve's room temperature, and not above the highest
-    water temperature — the curve would be cut off in frost; the design outdoor temperature at
-    least ``DESIGN_OUTDOOR_UNDER_ROOM_K`` below the room; the lowest water temperature below the
-    design flow. Nothing is checked before a design flow is entered ("curve_not_entered")."""
-    if design_flow is None:
+def curve_problems(curve: HeatingCurve | None, hard_min: float) -> list[tuple[str, str]]:
+    """X5.8 (P-68; provisional, K4), for the curve a slope and shift set (I14.11): what does not
+    fit together in it and its limits, as (field, translation key) — the lowest water
+    temperature at or above the curve even at its design point, where the curve would never
+    count. A curve steeper than the highest water temperature is no problem: the limits hold it,
+    as a boiler's own limit holds its curve. Nothing is checked before a slope is entered
+    ("curve_not_entered")."""
+    if curve is None:
         return []
-    found: list[tuple[str, str]] = []
-    if design_flow < room + DESIGN_FLOW_OVER_ROOM_K:
-        found.append(("design_flow", "design_flow_too_low"))
-    if design_flow > hard_max:
-        found.append(("design_flow", "design_flow_above_hard_max"))
-    if design_outdoor > room - DESIGN_OUTDOOR_UNDER_ROOM_K:
-        found.append(("design_outdoor", "design_outdoor_too_warm"))
-    if hard_min >= design_flow:
-        found.append(("hard_min", "hard_min_not_below_design_flow"))
-    return found
+    if hard_min >= curve.flow(curve.design_outdoor):
+        return [("hard_min", "hard_min_not_below_design_flow")]
+    return []
 
 
 def relay_in_another_role(
@@ -1915,10 +1943,7 @@ def _curve_blockers(control: ControlOptions) -> list[str]:
     if not control.curve_entered:
         return ["curve_not_entered"]
     curve, limits = control.loop.control.curve, control.loop.control.limits
-    problems = curve_problems(
-        curve.design_flow, curve.design_outdoor, curve.room, limits.hard_min, limits.hard_max
-    )
-    found = [key for _field, key in problems]
+    found = [key for _field, key in curve_problems(curve, limits.hard_min)]
     if lowest_above_max(control.loop.control):
         found.append("hard_min_above_max")
     return found

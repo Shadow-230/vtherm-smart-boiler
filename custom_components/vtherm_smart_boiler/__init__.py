@@ -350,6 +350,8 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         _migrate_modulation_cap(hass, entry)
     if entry.minor_version < 27:
         _migrate_monitor_values(hass, entry)
+    if entry.minor_version < 28:
+        _migrate_curve_slope(hass, entry)
     return True
 
 
@@ -365,6 +367,34 @@ def _migrate_monitor_values(hass: HomeAssistant, entry: ConfigEntry) -> None:
     if isinstance(monitor, Mapping):
         options["monitor"] = {k: v for k, v in monitor.items() if k not in MONITOR_REMOVED}
     hass.config_entries.async_update_entry(entry, options=options, minor_version=27)
+
+
+
+
+def _migrate_curve_slope(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """I14.11 (minor version 28): the curve is its slope and shift from the 20 °C reference
+    (``control_config.curve_as_slope``, the exponent its rooms gave it where none was entered);
+    its room temperature, Auto or Manual, the rooms Auto left out, its exponent and the fallback
+    setpoint go. The building goes: its design load and design outdoor temperature, and the
+    heating threshold entered — they are measured, or not asked (the owner's note 8)."""
+    from .config import curve_exponent_before
+    from .const import BUILDING, PARAMETERS
+    from .control_config import with_slope_curve
+
+    options = dict(entry.options)
+    raw = options.get(PARAMETERS)
+    params: Mapping[str, Any] = raw if isinstance(raw, Mapping) else {}
+    if CONTROL in options:  # a section not set up yet too: its curve is read once it is
+        exponent = curve_exponent_before(options)
+        options[CONTROL] = with_slope_curve(options[CONTROL], params, exponent)
+    if isinstance(raw, Mapping):
+        options[PARAMETERS] = {
+            key: value
+            for key, value in raw.items()
+            if key not in ("design_outdoor", "heating_threshold")
+        }
+    options.pop(BUILDING, None)
+    hass.config_entries.async_update_entry(entry, options=options, minor_version=28)
 
 
 def _migrate_modulation_cap(hass: HomeAssistant, entry: ConfigEntry) -> None:
@@ -823,22 +853,14 @@ def _stored_float(raw: Any, default: float) -> float:
 
 def control_as_run(options: Mapping[str, Any]) -> Any:
     """The control section as control runs it, kept with what took the boiler and compared with
-    it at a restart: the building's design outdoor temperature in its curve, where the curve has
-    none of its own (I6), the connection's MQTT topics where it writes over MQTT (I8.4b) and the
+    it at a restart: the connection's MQTT topics where it writes over MQTT (I8.4b) and the
     signals' read-backs where it writes water temperatures (I8.5b) — so the section compares as
-    before the values moved, and a change to them is a change to control's options."""
-    from .const import BOILER, PARAMETERS, SIGNALS
+    before the values moved, and a change to them is a change to control's options. The curve
+    holds all it runs on since I14.11."""
+    from .const import BOILER, SIGNALS
     from .control_config import with_boiler_inputs
 
-    section = with_boiler_inputs(options.get(CONTROL), options.get(BOILER), options.get(SIGNALS))
-    params = options.get(PARAMETERS)
-    if not isinstance(section, Mapping) or not isinstance(params, Mapping):
-        return section
-    curve = section.get("curve")
-    value = params.get("design_outdoor")
-    if not isinstance(curve, Mapping) or "design_outdoor" in curve or value in (None, ""):
-        return section
-    return {**section, "curve": {**curve, "design_outdoor": value}}
+    return with_boiler_inputs(options.get(CONTROL), options.get(BOILER), options.get(SIGNALS))
 
 
 def _migrate_design_outdoor(hass: HomeAssistant, entry: ConfigEntry) -> None:
@@ -850,9 +872,9 @@ def _migrate_design_outdoor(hass: HomeAssistant, entry: ConfigEntry) -> None:
     import math
 
     from .const import PARAMETERS
-    from .control_config import CURVE_BOUNDS
+    from .control_config import DESIGN_OUTDOOR_BOUNDS
 
-    low, high = CURVE_BOUNDS["design_outdoor"]
+    low, high = DESIGN_OUTDOOR_BOUNDS
     options = dict(entry.options)
     control = options.get(CONTROL)
     curve = control.get("curve") if isinstance(control, Mapping) else None

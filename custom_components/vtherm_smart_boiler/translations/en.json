@@ -81,7 +81,6 @@
           "circuit_3": "Circuit: {circuit_3}",
           "circuit_4": "Circuit: {circuit_4}",
           "add_circuit": "Add circuit",
-          "building": "Building",
           "monitor": "Monitor thresholds",
           "control": "Control device (experimental)",
           "control_curve": "Heating curve",
@@ -219,20 +218,6 @@
           "remove_circuit": "Removes the circuit at the save, and its list of rooms with it. One circuit left takes every room. Not offered for the only one."
         }
       },
-      "building": {
-        "title": "Building",
-        "description": "What the monitor knows of the house's heat loss, for its statistics. Recorded days measure it; a value you enter always wins — the data never replace it, they only show a mismatch. Nothing here switches heating.",
-        "data": {
-          "design_load_kw": "Design heat load",
-          "heating_threshold": "Heating threshold (for statistics)",
-          "design_outdoor": "Outdoor temperature at the hardest frost"
-        },
-        "data_description": {
-          "design_load_kw": "Your own heat-loss calculation, in kW at the hardest frost. Always wins: recorded days never replace it, they only show a mismatch. A value no house has is refused.",
-          "heating_threshold": "Outdoor temperature above which the house needs no heating, in °C: the base of degree-days. It switches no heating. Default 15 °C until recorded days measure it; entered, it wins.",
-          "design_outdoor": "The outdoor temperature your design load is given for, in °C: the frost of a few days a year. Default −15 °C. Wrong, the heat loss read from the design load is skewed."
-        }
-      },
       "monitor": {
         "title": "Monitor",
         "description": "The flue-gas limits, for a condensing boiler with a flue-gas sensor. Every other judgement of the monitor has its value in the plugin: the condensing return from the fuel, the short burn, the days of data and the verdict's window, the start and ignition limits.",
@@ -317,31 +302,19 @@
       },
       "control_curve": {
         "title": "Heating curve",
-        "description": "The flow temperature the house needs at each outdoor temperature, the lowest water temperature and the comfort correction. The water is capped by the highest water temperature of the circuits fed straight from the boiler ({circuit_max}, the circuits' forms; 70 °C where none) and the boiler's maximum heating setpoint ({boiler_max}, boiler step): the lower applies.",
+        "description": "The curve as boiler makers set it: its slope and its shift, from a fixed room reference of 20 °C. Then the lowest water temperature and the comfort correction. The water is capped by the highest water temperature of the circuits fed straight from the boiler ({circuit_max}, the circuits' forms; 70 °C where none) and the boiler's maximum heating setpoint ({boiler_max}, boiler step): the lower applies.",
         "data": {
-          "design_outdoor": "Outdoor temperature at the hardest frost (curve point)",
-          "design_flow": "Design flow temperature",
+          "slope": "Curve slope",
+          "shift": "Curve shift",
           "hard_min": "Lowest water temperature",
-          "room": "Room temperature of the curve (Manual)",
-          "exponent": "Curve exponent",
-          "offset": "Curve offset",
-          "fallback_setpoint": "Fallback setpoint",
           "comfort_correction": "Comfort correction",
-          "room_mode": "Curve's room temperature",
-          "room_excluded": "Rooms Auto leaves out",
           "comfort_correction_max_k": "Highest comfort correction"
         },
         "data_description": {
-          "design_outdoor": "The curve's design point, in °C: at this outdoor temperature the water is at the design flow temperature. Default −15 °C. Too cold a value gives too little water in frost.",
-          "design_flow": "The flow temperature the heating needs at the hardest frost, in °C (e.g. from the boiler's own curve). Required, no default. Too high wastes gas and makes the burner cycle; too low leaves rooms cold. Set it to what the house needs, no higher: the rooms' own controllers do the rest.",
+          "slope": "How much the water rises for each degree it gets colder outdoors, from 0.2 to 4.0 — the \"slope\" or \"steepness\" in your boiler's manual. Required, no default: 1.0 gives 55 °C at −15 °C outdoors. Radiators usually need 1.0 to 1.6, underfloor heating 0.3 to 0.7. Too steep wastes gas and makes the burner cycle; too flat leaves rooms cold in frost. The Boiler page shows the curve before you save it.",
+          "shift": "Moves the whole curve up or down, in °C — the \"level\" or \"parallel shift\" in your boiler's manual. Default 0: at 20 °C outdoors the water is 20 °C plus the shift. Raise it when rooms are short in mild weather; lower it when they overheat. Up wastes gas; down leaves rooms cold.",
           "hard_min": "The lowest water temperature the plugin sets, in °C. Default 20 °C. Too low: in mild weather the boiler stops again and again, and a non-condensing boiler condenses in its flue — take it from the manual. The plugin may suggest a value; it never changes this itself.",
-          "room": "With Manual: the setpoint of the warmest room you keep, in °C. Default 20 °C. Too low leaves rooms cold in mild weather; too high raises the whole curve. With Auto, the start value until a zone is known.",
-          "exponent": "How the curve bends. Empty picks it from the emitters: radiators 1.3, convectors 1.4, underfloor 1.1 (the floor surface's; the water side is nearly linear, about 1.0). The wrong bend under-heats in frost or overheats in mild weather.",
-          "offset": "Shifts the whole curve up or down, in K. Default 0. Up wastes gas; down leaves rooms cold.",
-          "fallback_setpoint": "Used when no outdoor temperature has been known for three hours (sensor and weather lost or suspect), in °C. Empty (default): the curve at its design point, the most heat it gives; the valves keep rooms from overheating. Other controllers assume 0 °C outdoors instead.",
           "comfort_correction": "Off by default. On: once a room has stayed short of its setpoint with its valve fully open for an hour (and two of its VT cycles), the water rises above the curve — at most 1 K per four cycles of the slowest room, never faster than 1 K per 30 min, 3 K a day, up to its limit — and falls twice as fast; not while another zone is too warm, a room still warms up after its setpoint was raised, or the starts rise. While every room is under 70 % open, it lowers the water below the curve, slowly (1 K per 2 h at most) and by 3 K at most, never under the lowest water temperature. What it costs: above the curve more gas, and more starts; below it a room may warm up more slowly. With VT's TPI zones it can sit at its limit: in the simulation up to about 1.3 times the starts for under 0.15 K of comfort. Where a room stays cold, raise the curve first.",
-          "room_mode": "Auto (default): the curve passes through the highest setpoint among the zones that heat now — at most 23 °C, following VT's presets. Manual: the value below. With Auto the warmest room sets the water for all; a room kept warm only now and then raises it too, unless left out below.",
-          "room_excluded": "Zones whose setpoint Auto does not follow, e.g. a bathroom kept warmer. Such a room may stay short in mild weather; the comfort correction then raises the water for it.",
           "comfort_correction_max_k": "How far above the curve the correction may raise the water, in K. Default 3 K, 0.5 to 10; it rises at most 3 K a day. It is the only bound above the curve. Below the curve it lowers the water by 3 K at most, and never by more than this limit. Higher: more gas and warmer water for rooms that do not need it; a correction stuck at its limit means the curve is too low."
         }
       },
@@ -411,7 +384,6 @@
       "invalid_boiler": "A value saved here cannot be used: this version does not know it, it lies outside the form's range, or the section has another shape. Enter it again.",
       "invalid_circuit": "A value saved here cannot be used: this version does not know it, it lies outside the form's range, or the section has another shape. Enter it again.",
       "invalid_monitor": "A value saved here cannot be used: this version does not know it, it lies outside the form's range, or the section has another shape. Enter it again.",
-      "invalid_building": "A value saved here cannot be used: this version does not know it, it lies outside the form's range, or the section has another shape. Enter it again.",
       "invalid_freshness": "A value saved here cannot be used: this version does not know it, it lies outside the form's range, or the section has another shape. Enter it again.",
       "invalid_signals": "A value saved here cannot be used: this version does not know it, it lies outside the form's range, or the section has another shape. Enter it again.",
       "invalid_parameters": "A value saved here cannot be used: this version does not know it, it lies outside the form's range, or the section has another shape. Enter it again.",
@@ -446,9 +418,6 @@
       "gateway_not_set_up": "This gateway's OpenTherm Gateway integration is not set up, not running or disabled.",
       "mqtt_not_set_up": "The MQTT integration is not set up: the commands would go nowhere.",
       "write_through_cloud": "This entity works through a cloud service. Control needs a local connection: without internet the plugin could not hand the boiler back, and cloud services limit how often it may write. Use it for monitoring.",
-      "design_flow_too_low": "The design flow temperature must be at least 5 K above the curve's room temperature.",
-      "design_flow_above_hard_max": "The design flow temperature is above the highest water temperature, so the curve would be cut off in frost. Raise the highest water temperature or lower the design flow.",
-      "design_outdoor_too_warm": "The outdoor temperature at the hardest frost must be at least 10 K below the curve's room temperature.",
       "hard_min_not_below_design_flow": "The lowest water temperature must be below the design flow temperature.",
       "hard_min_above_max": "The lowest water temperature is above the circuit's or the boiler's maximum: the hand-back would first send the boiler hotter water than they allow. Lower it to the smallest maximum or below.",
       "thermostat_kind_missing": "Say what is wired to the gateway's thermostat terminals.",
@@ -499,7 +468,6 @@
           "circuit_3": "Circuit: {circuit_3}",
           "circuit_4": "Circuit: {circuit_4}",
           "add_circuit": "Add circuit",
-          "building": "Building",
           "monitor": "Monitor thresholds",
           "hot_water": "Hot water",
           "level": "Level of detail",
@@ -755,20 +723,6 @@
           "remove_circuit": "Removes the circuit at the save, and its list of rooms with it. One circuit left takes every room. Not offered for the only one."
         }
       },
-      "building": {
-        "title": "Building",
-        "description": "What the monitor knows of the house's heat loss, for its statistics. Recorded days measure it; a value you enter always wins — the data never replace it, they only show a mismatch. Nothing here switches heating.",
-        "data": {
-          "design_load_kw": "Design heat load",
-          "heating_threshold": "Heating threshold (for statistics)",
-          "design_outdoor": "Outdoor temperature at the hardest frost"
-        },
-        "data_description": {
-          "design_load_kw": "Your own heat-loss calculation, in kW at the hardest frost. Always wins: recorded days never replace it, they only show a mismatch. A value no house has is refused.",
-          "heating_threshold": "Outdoor temperature above which the house needs no heating, in °C: the base of degree-days. It switches no heating. Default 15 °C until recorded days measure it; entered, it wins.",
-          "design_outdoor": "The outdoor temperature your design load is given for, in °C: the frost of a few days a year. Default −15 °C. Wrong, the heat loss read from the design load is skewed."
-        }
-      },
       "monitor": {
         "title": "Monitor",
         "description": "The flue-gas limits, for a condensing boiler with a flue-gas sensor. Every other judgement of the monitor has its value in the plugin: the condensing return from the fuel, the short burn, the days of data and the verdict's window, the start and ignition limits.",
@@ -825,31 +779,19 @@
       },
       "control_curve": {
         "title": "Heating curve",
-        "description": "The flow temperature the house needs at each outdoor temperature, the lowest water temperature and the comfort correction. The water is capped by the highest water temperature of the circuits fed straight from the boiler ({circuit_max}, the circuits' forms; 70 °C where none) and the boiler's maximum heating setpoint ({boiler_max}, boiler step): the lower applies.",
+        "description": "The curve as boiler makers set it: its slope and its shift, from a fixed room reference of 20 °C. Then the lowest water temperature and the comfort correction. The water is capped by the highest water temperature of the circuits fed straight from the boiler ({circuit_max}, the circuits' forms; 70 °C where none) and the boiler's maximum heating setpoint ({boiler_max}, boiler step): the lower applies.",
         "data": {
-          "design_outdoor": "Outdoor temperature at the hardest frost (curve point)",
-          "design_flow": "Design flow temperature",
+          "slope": "Curve slope",
+          "shift": "Curve shift",
           "hard_min": "Lowest water temperature",
-          "room": "Room temperature of the curve (Manual)",
-          "exponent": "Curve exponent",
-          "offset": "Curve offset",
-          "fallback_setpoint": "Fallback setpoint",
           "comfort_correction": "Comfort correction",
-          "room_mode": "Curve's room temperature",
-          "room_excluded": "Rooms Auto leaves out",
           "comfort_correction_max_k": "Highest comfort correction"
         },
         "data_description": {
-          "design_outdoor": "The curve's design point, in °C: at this outdoor temperature the water is at the design flow temperature. Default −15 °C. Too cold a value gives too little water in frost.",
-          "design_flow": "The flow temperature the heating needs at the hardest frost, in °C (e.g. from the boiler's own curve). Required, no default. Too high wastes gas and makes the burner cycle; too low leaves rooms cold. Set it to what the house needs, no higher: the rooms' own controllers do the rest.",
+          "slope": "How much the water rises for each degree it gets colder outdoors, from 0.2 to 4.0 — the \"slope\" or \"steepness\" in your boiler's manual. Required, no default: 1.0 gives 55 °C at −15 °C outdoors. Radiators usually need 1.0 to 1.6, underfloor heating 0.3 to 0.7. Too steep wastes gas and makes the burner cycle; too flat leaves rooms cold in frost. The Boiler page shows the curve before you save it.",
+          "shift": "Moves the whole curve up or down, in °C — the \"level\" or \"parallel shift\" in your boiler's manual. Default 0: at 20 °C outdoors the water is 20 °C plus the shift. Raise it when rooms are short in mild weather; lower it when they overheat. Up wastes gas; down leaves rooms cold.",
           "hard_min": "The lowest water temperature the plugin sets, in °C. Default 20 °C. Too low: in mild weather the boiler stops again and again, and a non-condensing boiler condenses in its flue — take it from the manual. The plugin may suggest a value; it never changes this itself.",
-          "room": "With Manual: the setpoint of the warmest room you keep, in °C. Default 20 °C. Too low leaves rooms cold in mild weather; too high raises the whole curve. With Auto, the start value until a zone is known.",
-          "exponent": "How the curve bends. Empty picks it from the emitters: radiators 1.3, convectors 1.4, underfloor 1.1 (the floor surface's; the water side is nearly linear, about 1.0). The wrong bend under-heats in frost or overheats in mild weather.",
-          "offset": "Shifts the whole curve up or down, in K. Default 0. Up wastes gas; down leaves rooms cold.",
-          "fallback_setpoint": "Used when no outdoor temperature has been known for three hours (sensor and weather lost or suspect), in °C. Empty (default): the curve at its design point, the most heat it gives; the valves keep rooms from overheating. Other controllers assume 0 °C outdoors instead.",
           "comfort_correction": "Off by default. On: once a room has stayed short of its setpoint with its valve fully open for an hour (and two of its VT cycles), the water rises above the curve — at most 1 K per four cycles of the slowest room, never faster than 1 K per 30 min, 3 K a day, up to its limit — and falls twice as fast; not while another zone is too warm, a room still warms up after its setpoint was raised, or the starts rise. While every room is under 70 % open, it lowers the water below the curve, slowly (1 K per 2 h at most) and by 3 K at most, never under the lowest water temperature. What it costs: above the curve more gas, and more starts; below it a room may warm up more slowly. With VT's TPI zones it can sit at its limit: in the simulation up to about 1.3 times the starts for under 0.15 K of comfort. Where a room stays cold, raise the curve first.",
-          "room_mode": "Auto (default): the curve passes through the highest setpoint among the zones that heat now — at most 23 °C, following VT's presets. Manual: the value below. With Auto the warmest room sets the water for all; a room kept warm only now and then raises it too, unless left out below.",
-          "room_excluded": "Zones whose setpoint Auto does not follow, e.g. a bathroom kept warmer. Such a room may stay short in mild weather; the comfort correction then raises the water for it.",
           "comfort_correction_max_k": "How far above the curve the correction may raise the water, in K. Default 3 K, 0.5 to 10; it rises at most 3 K a day. It is the only bound above the curve. Below the curve it lowers the water by 3 K at most, and never by more than this limit. Higher: more gas and warmer water for rooms that do not need it; a correction stuck at its limit means the curve is too low."
         }
       },
@@ -1006,7 +948,6 @@
       "invalid_boiler": "A value saved here cannot be used: this version does not know it, it lies outside the form's range, or the section has another shape. Enter it again.",
       "invalid_circuit": "A value saved here cannot be used: this version does not know it, it lies outside the form's range, or the section has another shape. Enter it again.",
       "invalid_monitor": "A value saved here cannot be used: this version does not know it, it lies outside the form's range, or the section has another shape. Enter it again.",
-      "invalid_building": "A value saved here cannot be used: this version does not know it, it lies outside the form's range, or the section has another shape. Enter it again.",
       "invalid_freshness": "A value saved here cannot be used: this version does not know it, it lies outside the form's range, or the section has another shape. Enter it again.",
       "invalid_signals": "A value saved here cannot be used: this version does not know it, it lies outside the form's range, or the section has another shape. Enter it again.",
       "invalid_parameters": "A value saved here cannot be used: this version does not know it, it lies outside the form's range, or the section has another shape. Enter it again.",
@@ -1015,9 +956,6 @@
       "gateway_not_set_up": "This gateway's OpenTherm Gateway integration is not set up, not running or disabled.",
       "mqtt_not_set_up": "The MQTT integration is not set up: the commands would go nowhere.",
       "write_through_cloud": "This entity works through a cloud service. Control needs a local connection: without internet the plugin could not hand the boiler back, and cloud services limit how often it may write. Use it for monitoring.",
-      "design_flow_too_low": "The design flow temperature must be at least 5 K above the curve's room temperature.",
-      "design_flow_above_hard_max": "The design flow temperature is above the highest water temperature, so the curve would be cut off in frost. Raise the highest water temperature or lower the design flow.",
-      "design_outdoor_too_warm": "The outdoor temperature at the hardest frost must be at least 10 K below the curve's room temperature.",
       "hard_min_not_below_design_flow": "The lowest water temperature must be below the design flow temperature.",
       "hard_min_above_max": "The lowest water temperature is above the circuit's or the boiler's maximum: the hand-back would first send the boiler hotter water than they allow. Lower it to the smallest maximum or below.",
       "thermostat_kind_missing": "Say what is wired to the gateway's thermostat terminals.",
@@ -1210,12 +1148,6 @@
         "oil": "Oil boiler: there is no gas meter, and the gas figures do not apply."
       }
     },
-    "room_mode": {
-      "options": {
-        "auto": "Auto (the warmest room)",
-        "manual": "Manual (the value entered)"
-      }
-    },
     "menu_state": {
       "options": {
         "left": "Still to confirm:",
@@ -1367,17 +1299,11 @@
           "confidence": {
             "name": "Confidence"
           },
-          "entered": {
-            "name": "Entered"
-          },
           "measured": {
             "name": "Measured"
           },
           "measured_confidence": {
             "name": "Measured confidence"
-          },
-          "mismatch": {
-            "name": "Entered and measured disagree"
           },
           "measured_range": {
             "name": "Measured, likely range (±20 %)"
@@ -1400,17 +1326,11 @@
           "confidence": {
             "name": "Confidence"
           },
-          "entered": {
-            "name": "Entered"
-          },
           "measured": {
             "name": "Measured"
           },
           "measured_confidence": {
             "name": "Measured confidence"
-          },
-          "mismatch": {
-            "name": "Entered and measured disagree"
           }
         }
       },
@@ -1636,9 +1556,6 @@
               "hand_back_switch_is_heating_switch": "The external control switch also serves another role",
               "entity_for_two_signals": "One entity feeds two signals",
               "topology_not_for_path": "The gateway's connection does not suit the write path",
-              "design_flow_too_low": "The design flow temperature is too low",
-              "design_flow_above_hard_max": "The design flow temperature is above the highest water temperature",
-              "design_outdoor_too_warm": "The outdoor temperature at the hardest frost is too warm",
               "hard_min_not_below_design_flow": "The lowest water temperature is not below the design flow temperature",
               "hard_min_above_max": "The lowest water temperature is above a maximum",
               "no_heating_switch": "No heating switch the plugin may use",
@@ -1717,9 +1634,6 @@
           },
           "monitor_failed_since": {
             "name": "Monitor failing since"
-          },
-          "curve_room": {
-            "name": "Curve's room temperature"
           },
           "curve_outdoor": {
             "name": "Curve's outdoor temperature"
@@ -2306,9 +2220,6 @@
               "hand_back_switch_is_heating_switch": "The external control switch also serves another role",
               "entity_for_two_signals": "One entity feeds two signals",
               "topology_not_for_path": "The gateway's connection does not suit the write path",
-              "design_flow_too_low": "The design flow temperature is too low",
-              "design_flow_above_hard_max": "The design flow temperature is above the highest water temperature",
-              "design_outdoor_too_warm": "The outdoor temperature at the hardest frost is too warm",
               "hard_min_not_below_design_flow": "The lowest water temperature is not below the design flow temperature",
               "hard_min_above_max": "The lowest water temperature is above a maximum",
               "no_heating_switch": "No heating switch the plugin may use",
@@ -2945,15 +2856,6 @@
     },
     "blocked_zone_on_boiler_thermostat": {
       "message": "A Versatile Thermostat zone is built on the boiler's or gateway's own thermostat entity: it would ask for heat whenever the flame burns. Build the zone on a room sensor and its valves or radiator thermostats instead. Other reasons: {count} (all are listed on the control state)."
-    },
-    "blocked_design_flow_too_low": {
-      "message": "The design flow temperature must be at least 5 K above the curve's room temperature. Correct it in the options. Other reasons: {count} (all are listed on the control state)."
-    },
-    "blocked_design_flow_above_hard_max": {
-      "message": "The design flow temperature is above the highest water temperature, so the curve would be cut off in frost. Raise the highest water temperature or lower the design flow in the options. Other reasons: {count} (all are listed on the control state)."
-    },
-    "blocked_design_outdoor_too_warm": {
-      "message": "The outdoor temperature at the hardest frost must be at least 10 K below the curve's room temperature. Correct it in the options. Other reasons: {count} (all are listed on the control state)."
     },
     "blocked_hard_min_not_below_design_flow": {
       "message": "The lowest water temperature must be below the design flow temperature. Correct it in the options. Other reasons: {count} (all are listed on the control state)."

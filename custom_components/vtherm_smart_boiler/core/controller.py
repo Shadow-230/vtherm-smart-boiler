@@ -135,7 +135,6 @@ from .curve import (
     HeatingCurve,
     OutdoorSource,
     OutdoorState,
-    auto_room,
     update_outdoor,
 )
 from .demand import Demand, boiler_demand, zone_wants_heat
@@ -267,7 +266,6 @@ class ControlConfig:
     # rooms read — ``None``: every zone.
     other_automation: tuple[OtherAutomation, ...] = ()
     curve_zones: frozenset[str] | None = None
-    fallback_setpoint: float | None = None  # None: the curve at its design point
     ramp_k_per_min: float | None = 1.0  # None: no ramp
     decision_interval_s: float = 300.0
     # One freshness rule (O1): a steady reading is not a stale one. VT reports when its room
@@ -278,10 +276,6 @@ class ControlConfig:
     # default lives in the options, the core's own serves tests and the bare config.
     comfort_correction: bool = False
     correction_max_k: float = CORRECTION_MAX_K  # its limit, the user's (G11 B)
-    # The curve's room temperature (G11 D): Auto follows the warmest setpoint among the zones
-    # that heat, but those left out; Manual (``False``) keeps ``curve.room``, the value entered.
-    room_auto: bool = False
-    room_excluded: frozenset[str] = frozenset()
     # The boiler link is lost once its stale steps cover this long within the last
     # ``OUTAGE_WINDOW_S`` (X2): control then hands back. ``None``: never lost (tests, simulator).
     stale_hand_back_s: float | None = OUTAGE_LOST_S
@@ -373,7 +367,6 @@ class ControlState:
     # K added to the curve: above 0 for a room that cannot reach its setpoint, below 0 — the trim
     # (I13.3) — while every room is clearly satisfied.
     correction: float = 0.0
-    curve_room: float | None = None  # the curve's room temperature at the last water decision
     heat_s: float = 0.0  # seconds heat has flowed since the last water decision
     water_s: float = 0.0  # seconds counted since the last water decision (P-46)
     last_step_at: float | None = None
@@ -428,7 +421,6 @@ class ControlDecision:
     # More than half of the rooms judged are short: the curve first among the warning's causes;
     # fewer, the room's radiator and its heat loss first (G11, addition 3).
     most_short: bool = False
-    curve_room: float | None = None  # the curve's room temperature the water was decided with
     link_lost: bool = False  # the boiler link is lost (X2): stale for five minutes within ten
     # Decision 3: every configured zone unknown after the recognition period and the graces;
     # the zones known but VT's decision unknown (PB-03, I12) — both outside the recognition
@@ -511,10 +503,10 @@ def follow_outage(
 
 
 def fallback_setpoint(config: ControlConfig) -> float:
-    """Without any outdoor temperature (the last one held for a while): the user's value, else
-    the curve's design point — never too little heat; the valves keep rooms from overheating."""
-    if config.fallback_setpoint is not None:
-        return config.fallback_setpoint
+    """Without any outdoor temperature (the last one held for a while, the weather entity's as
+    well): the curve at its design point — never too little heat; the valves keep rooms from
+    overheating, and the limits cap it, the circuit's maximum among them. No field since I14.11
+    (the owner's note 17): the value is the curve's own."""
     return config.curve.flow(config.curve.design_outdoor)
 
 
@@ -855,10 +847,8 @@ def _heating_decision(
     lowest_now = nobody_asks and outdoor.effective is None
     if need_changed or _water_due(state, now, config, lowest_now):
         water: list[Reason] = [_OUTDOOR_REASON[outdoor.source]]
-        room = _curve_room(state, inputs, config)
-        state = replace(state, curve_room=room)
         if outdoor.effective is not None:
-            curve_value = replace(config.curve, room=room).flow(outdoor.effective)
+            curve_value = config.curve.flow(outdoor.effective)
         elif nobody_asks:
             curve_value = config.limits.hard_min  # the fallback serves only with zones known
         else:
@@ -938,7 +928,6 @@ def _heating_decision(
         correction_at_limit=new_state.correction_limit_s >= CORRECTION_LIMIT_S,
         short_zones=_short_zones(inputs, config),
         most_short=_most_short(inputs, config),
-        curve_room=new_state.curve_room,
     )
 
 
@@ -1086,21 +1075,6 @@ def is_short(zone: ZoneState) -> bool:
     """Fully open and short of VT's setpoint by at least ``SHORT_K``."""
     deficit = zone.deficit
     return _saturated(zone) and deficit is not None and deficit >= SHORT_K
-
-
-def _curve_room(state: ControlState, inputs: ControlInputs, config: ControlConfig) -> float:
-    """The curve's room temperature for this water decision (G11 D): in Manual the value
-    entered; in Auto the warmest setpoint among the zones that heat — heating enabled, known,
-    not left out by the user — within ``auto_room``'s bounds, the last one holding without
-    any."""
-    if not config.room_auto:
-        return config.curve.room
-    targets = [
-        z.target
-        for z in _counted(inputs, config)
-        if z.target is not None and z.zone_id not in config.room_excluded
-    ]
-    return auto_room(targets, config.curve, state.curve_room)
 
 
 def _short_zones(inputs: ControlInputs, config: ControlConfig) -> tuple[str, ...]:

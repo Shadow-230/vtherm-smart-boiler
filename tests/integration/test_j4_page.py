@@ -102,7 +102,7 @@ INSTALLATION: dict[str, Any] = {
     "circuits": [{"zones": [{"entity_id": "climate.a"}]}],
     "signals": {"flame": "binary_sensor.flame", "flow": "sensor.flow"},
     "entities": {"control": "binary_sensor.control", "control_state": "sensor.control_state"},
-    "curve": {"design_flow": 55.0},
+    "curve": {"slope": 1.0, "shift": 0.0, "design_flow": 55.0},
 }
 
 
