@@ -34,6 +34,11 @@ are GitHub pre-releases.
   weather entity's own value — a template falling back to the forecast — is named on the outdoor
   sensor problem.
 - No text names another plugin: the design flow's description no longer speaks of SmartPI.
+- Thermostats Versatile Thermostat's central boiler leaves out on purpose: a parent thermostat over
+  other VT thermostats is recognised and no longer warned of — the room is named by the parent, its
+  calling and circuit taken from the children; a zone kept outside the boiler on purpose (e.g. a
+  radiator left open as a bypass) can be marked so in the repair, undone in the circuit's form,
+  and counts as a path for the water in the low-flow warning.
 - Where Versatile Thermostat already runs at a first installation, the dialog after **Create**
   says to reload it once, and its repair comes after a minute instead of 15. The Boiler page is
   told too.

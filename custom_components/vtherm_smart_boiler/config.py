@@ -584,6 +584,9 @@ NEEDED_TEMPERATURE = "needed_temperature"
 # mixer — "yes", "no" or "dont_know", asked beside its type.
 UNMIXED_UNDERFLOOR = "unmixed_underfloor"
 UNMIXED_UNDERFLOOR_ANSWERS = {"yes": True, "no": False, "dont_know": None}
+# I14.8 (N28): the VT thermostats on a circuit that VT's central boiler leaves out on purpose —
+# by the user's choice in the repair or the circuit's form: no rooms, never asking for heat.
+OUTSIDE_BOILER = "outside_boiler"
 
 
 @dataclass(frozen=True, slots=True)
@@ -620,6 +623,8 @@ def _circuits(data: Any) -> tuple[tuple[Circuit, ...], CircuitEntities]:
         # I14.1: an answer this version does not know, or one edited by hand, is no answer.
         answer = item.get(UNMIXED_UNDERFLOOR)
         underfloor = UNMIXED_UNDERFLOOR_ANSWERS.get(answer) if isinstance(answer, str) else None
+        # I14.8: the thermostats outside the boiler on purpose; anything but entity IDs passed.
+        outside = item.get(OUTSIDE_BOILER)
         circuits.append(
             Circuit(
                 circuit_id,
@@ -630,6 +635,11 @@ def _circuits(data: Any) -> tuple[tuple[Circuit, ...], CircuitEntities]:
                 alarm_s,
                 _circuit_number(item, NEEDED_TEMPERATURE) if other else None,
                 unmixed_underfloor=underfloor,
+                outside_zones=frozenset(
+                    zone
+                    for zone in (outside if isinstance(outside, list) else [])
+                    if isinstance(zone, str) and zone
+                ),
             )
         )
         if item.get("flow_entity"):

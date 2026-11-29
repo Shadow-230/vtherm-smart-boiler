@@ -1149,3 +1149,22 @@ def test_the_unmixed_underfloor_answer_is_read_cautiously(
         circuit["unmixed_underfloor"] = answer
     config = EntryConfig.from_options({"circuits": [circuit]})
     assert config.installation.circuits[0].unmixed_underfloor is parsed
+
+
+def test_a_circuit_keeps_the_zones_outside_the_boiler_on_purpose() -> None:
+    """I14.8 (N28): a circuit lists the VT thermostats the user marked as outside the boiler on
+    purpose (a bypass, say) — no rooms: they get the circuit's water and never ask for heat.
+    Anything but entity IDs is passed over; the installation gathers them from every circuit."""
+    config = EntryConfig.from_options(
+        {
+            "circuits": [
+                {"id": "main", "outside_boiler": ["climate.stairs", "", 3]},
+                {"id": "floor", "control": "separate", "outside_boiler": "climate.wrong"},
+            ]
+        }
+    )
+    circuits = config.installation.circuits
+    assert circuits[0].outside_zones == frozenset({"climate.stairs"})
+    assert circuits[1].outside_zones == frozenset()
+    assert config.installation.outside_zones == frozenset({"climate.stairs"})
+    assert "climate.stairs" not in config.installation.zone_ids

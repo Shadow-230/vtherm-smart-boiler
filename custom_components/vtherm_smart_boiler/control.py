@@ -2709,7 +2709,7 @@ class ControlUnit:
         if not rooms:
             ir.async_delete_issue(self._hass, DOMAIN, issue_id)
             return
-        names = ", ".join(self._coordinator.link.zone_name(zone) for zone in rooms)
+        names = ", ".join(self._coordinator.link.zone_names(rooms))
         limit = self.options.loop.control.correction_max_k
         _LOGGER.warning(
             "The comfort correction has been at its limit of %g K for three hours and %s is "
@@ -4622,7 +4622,7 @@ class ControlUnit:
             self._rests_off_issue,
             rests_off,
             ir.IssueSeverity.WARNING,
-            {"zones": ", ".join(self._coordinator.link.zone_name(zone) for zone in asking)},
+            {"zones": ", ".join(self._coordinator.link.zone_names(asking))},
         )
 
     def _rest_off_zones(self, now: float, zones: Sequence[ZoneState], out: LoopOutput) -> list[str]:

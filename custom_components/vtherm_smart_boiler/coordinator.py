@@ -1329,7 +1329,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 _LOGGER.info(
                     "A long burn without warming: %s (%s)",
                     found.value,
-                    ", ".join(self.link.zone_name(zone) for zone in self.long_run.rooms_named),
+                    ", ".join(self.link.zone_names(self.long_run.rooms_named)),
                 )
             self._show_power_limit(found is LongRunClass.POWER_LIMIT)
 
@@ -1387,7 +1387,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             severity=ir.IssueSeverity.WARNING,
             translation_key=POWER_LIMIT_ISSUE,
             translation_placeholders={
-                "zones": ", ".join(self.link.zone_name(zone) for zone in named),
+                "zones": ", ".join(self.link.zone_names(named)),
                 "entities": ", ".join(named),
             },
         )
@@ -1793,8 +1793,15 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             pump = snapshot.flag(Signal.PUMP_RUNNING, self._max_age(Signal.PUMP_RUNNING))
             if pump is None:
                 pump = snapshot.flag(Signal.CH_ACTIVE, self._max_age(Signal.CH_ACTIVE))
+            # I14.8: a zone outside the boiler on purpose — a radiator left open as the
+            # circuit's bypass, say — is a path for the water: its valve, where VT tells it,
+            # counts as a room's does; one VT tells no valve of leaves the warning unjudged, as a
+            # room on a relay does.
+            outside = [
+                self.link.zone(zone) for zone in sorted(self.config.installation.outside_zones)
+            ]
             alarms[AlarmKind.LOW_FLOW] = low_flow(
-                zones,
+                [*zones, *outside],
                 pump,
                 now,
                 ZONE_MAX_AGE_S,
@@ -2162,7 +2169,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 "No Versatile Thermostat zone has answered for ten minutes (%s)",
                 effects.get(kind, "the monitor cannot judge them"),
             )
-            zones = ", ".join(self.link.zone_name(zone) for zone in self.link.rooms())
+            zones = ", ".join(self.link.zone_names(self.link.rooms()))
             key, placeholders = f"{NO_ZONE_KNOWN_ISSUE}_{kind}", {"zones": zones or "-"}
         ir.async_create_issue(
             self.hass,
@@ -2185,23 +2192,28 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         not raised anew."""
         if not holds_thermostats(self.hass):
             return
-        found = tuple(self.link.not_counted())
+        found = tuple(self.link.not_counted(self.config.installation.outside_zones))
         if found == self._not_counted:
             return
         self._not_counted = found
-        self._issue(NOT_COUNTED_ISSUE, [self.link.zone_name(entity) for entity in found])
+        self._issue(
+            NOT_COUNTED_ISSUE, [self.link.zone_name(entity) for entity in found], fixable=True
+        )
 
-    def _issue(self, key: str, zones: list[str]) -> None:
+    def _issue(self, key: str, zones: list[str], *, fixable: bool = False) -> None:
+        """A warning issue naming ``zones``, gone without any; ``fixable``: with a repair flow,
+        which reads the entry's ID from the issue's data (I14.8)."""
         issue_id = f"{key}_{self.config_entry.entry_id}"
         if zones:
             ir.async_create_issue(
                 self.hass,
                 DOMAIN,
                 issue_id,
-                is_fixable=False,
+                is_fixable=fixable,
                 severity=ir.IssueSeverity.WARNING,
                 translation_key=key,
                 translation_placeholders={"zones": ", ".join(zones)},
+                data={"entry_id": self.config_entry.entry_id} if fixable else None,
             )
         else:
             ir.async_delete_issue(self.hass, DOMAIN, issue_id)

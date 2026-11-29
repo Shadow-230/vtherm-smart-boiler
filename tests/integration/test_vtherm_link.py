@@ -22,6 +22,7 @@ from custom_components.vtherm_smart_boiler.vtherm_link import (
     any_handed_over,
     holds_thermostats,
     not_counted,
+    parents,
     register_thermostat,
     room_name,
     rooms,
@@ -917,3 +918,72 @@ async def test_vts_refresh_and_power_hook_tell_started_duty_and_valve(
     unregister_thermostat(hass, thermostat)
     register_thermostat(hass, thermostat)  # handed over again: starts unknown
     assert (link.zone(living).started, link.zone(living).on_percent) == (False, None)
+
+
+# --- I14.8: thermostats VT's central boiler leaves out on purpose -----------------------------
+
+
+async def test_a_parent_over_other_vt_thermostats_is_no_uncounted_room(
+    hass: HomeAssistant, zones: FakeZones
+) -> None:
+    """I14.8 (N28, case A): a room with two kinds of devices has a VT thermostat per kind and a
+    parent over_climate above them, which VT's central boiler must not count — it would count
+    the room twice. Recognised from what VT hands over and Home Assistant's registry alone: an
+    over_climate whose climates (``underlying_entity_ids``) include a VT climate — one handed
+    over, or one the registry lists as VT's though VT has not handed it over yet. One child or
+    several. It is no uncounted thermostat, and its children are named by it; a plain
+    over_climate on a radiator head, and a parent of another type, stay uncounted."""
+    floor = zones.add("kitchen_floor")
+    radiator = zones.add("kitchen_radiator", handed_over=False)  # VT has not handed it over
+    kitchen = zones.add("kitchen")
+    zones.thermostats["kitchen"].name = "Kitchen"
+    zones.configure(
+        "kitchen",
+        used_by_controls_central_boiler=False,
+        thermostat_type="thermostat_over_climate",
+        underlying_entity_ids=[floor, radiator],
+    )
+    hall_floor = zones.add("hall_floor")
+    hall = zones.add("hall")
+    zones.configure(
+        "hall",
+        used_by_controls_central_boiler=False,
+        thermostat_type="thermostat_over_climate",
+        underlying_entity_ids=[hall_floor],  # one child only
+    )
+    head = zones.add("head")
+    zones.configure(
+        "head",
+        used_by_controls_central_boiler=False,
+        thermostat_type="thermostat_over_climate",
+        underlying_entity_ids=["climate.radiator_trv"],  # a radiator head: no VT thermostat
+    )
+    valve = zones.add("valve")
+    zones.configure(
+        "valve",
+        used_by_controls_central_boiler=False,
+        thermostat_type="thermostat_over_valve",
+        underlying_entity_ids=[floor],
+    )
+    assert parents(hass) == {kitchen: (floor, radiator), hall: (hall_floor,)}
+    assert not_counted(hass) == sorted([head, valve, zones.stand_in.entity_id])
+    link = VThermLink(hass)
+    assert kitchen not in link.not_counted()
+    assert room_name(hass, floor) == link.zone_name(floor) == "Kitchen"
+    assert room_name(hass, kitchen) == "Kitchen"
+    assert floor in link.rooms()  # calling and circuits keep coming from the children
+    assert link.zone_names([floor, kitchen, hall_floor, floor]) == ["Kitchen", "fake hall"]
+
+
+async def test_a_zone_outside_the_boiler_on_purpose_is_not_listed_as_uncounted(
+    hass: HomeAssistant, zones: FakeZones
+) -> None:
+    """I14.8 (N28, case B): a thermostat the user marked as outside the boiler on purpose (a
+    bypass, say) is no longer listed as uncounted; the others still are."""
+    stairs = zones.add("stairs")
+    zones.configure("stairs", used_by_controls_central_boiler=False)
+    garage = zones.add("garage")
+    zones.configure("garage", used_by_controls_central_boiler=False)
+    assert not_counted(hass, outside=[stairs]) == sorted([garage, zones.stand_in.entity_id])
+    assert VThermLink(hass).not_counted([stairs]) == not_counted(hass, outside=[stairs])
+    assert stairs not in rooms(hass)

@@ -171,7 +171,7 @@ with I14.14, which reads them: nothing is kept that nothing uses.
 One switch, "Gas use estimates", off for a new entry. Off: no gas questions. On: the gas rates and
 the gas meter in one place. An existing entry with gas rates or a meter keeps it on.
 
-#### I14.8 Thermostats VT's central boiler does not count (N28, decision 9)
+#### I14.8 Thermostats VT's central boiler does not count (N28, decision 9) ✅
 
 Today a room is a thermostat whose `entry_infos` say VT's central boiler counts it
 (`vtherm_link.rooms`). Each other thermostat raises `vt_thermostats_not_counted`, with one
@@ -194,6 +194,14 @@ advice: tick it in VT. In two cases that advice breaks the heat call.
     The step settles what each part does with it: "gives no heat", the boiler's verdict and
     degree-days, and the low-flow warning (as a bypass).
 - **The repair's text** names both cases, and advises a change in VT only where neither applies.
+
+Built: a parent is an over_climate whose climates include a VT thermostat — one VT handed over,
+or one Home Assistant's registry lists as VT's climate (so a child not handed over yet does not
+make its parent look like a forgotten tick); the room is named by the parent. The repair is
+fixable: its form marks the zones picked as outside the boiler on their circuit (`outside_boiler`,
+undone in the circuit's form). Such a zone is no room: "gives no heat", the comfort correction, the
+verdict and degree-days do not count it; the low-flow warning counts its valve as a path for the
+water. The Boiler page still names rooms by their thermostats (a later page change).
 
 #### I14.9 Texts (N15) ✅
 

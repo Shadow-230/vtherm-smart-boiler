@@ -558,6 +558,25 @@ other — goes into each by its own devices (**Single devices of a room**, advan
 stays one room, counted once. A room in no circuit still counts for how many rooms call, but
 for no circuit's water.
 
+VT's thermostats its central boiler does not count are named in a repair: tick them in VT
+where the boiler heats their room and they should ask for heat. Two kinds are left out on
+purpose, and the plugin tells them apart:
+
+- **A parent over other VT thermostats.** A room with two kinds of devices — a floor loop on a
+  relay and a radiator head — has one VT thermostat per kind, and above them a "thermostat over
+  climate" whose devices are those thermostats: one setpoint, presets and schedule for the room.
+  VT's central boiler counts the two below it, not the parent, or the room would count twice.
+  The plugin recognises such a parent from VT's settings (its devices include a VT thermostat)
+  and never names it; the room is named by the parent, while its call for heat, its circuit and
+  its emitters come from the thermostats below.
+- **A zone outside the boiler on purpose** — a radiator left open, unscheduled, as the circuit's
+  bypass, say. VT's settings cannot tell it from a forgotten tick, so the repair asks: **Fix**
+  marks the ones you pick as outside the boiler on purpose, on their circuit. Such a zone gets
+  the circuit's water and never asks for heat; it is no room, so it plays no part in "Gives no
+  heat", the comfort correction or the rooms' checks; its valve, where VT tells it, counts as a
+  path for the water in the low-flow warning. The circuit's form (**Outside the boiler on
+  purpose**) shows and undoes the choice.
+
 ### 4.11 Beside VT's zone algorithms
 
 The plugin reads VT's zones and never changes their settings or algorithms, nor pauses their
@@ -1236,7 +1255,7 @@ not confirmed.
 | Short cycles in VT: more boiler starts | set those rooms' cycle in VT to 10–15 minutes |
 | Versatile Thermostat is too old for the plugin | update VT; control is blocked meanwhile |
 | Reload Versatile Thermostat once | at a first installation while VT runs: restart Home Assistant or reload VT's entries; until then the plugin knows no room. Its "Submit" checks again |
-| Versatile Thermostat's central boiler does not count some thermostats | tick "Used by central boiler" in VT for each one whose room this boiler heats; until then it is no room |
+| Versatile Thermostat's central boiler does not count some thermostats | tick "Used by central boiler" in VT for each one whose room this boiler heats; one left out on purpose (a bypass) is marked with **Fix**, or in its circuit's form (§4.10); a parent over other VT thermostats is never named |
 
 "3 variants": the boiler is not heating, or it is back on its thermostat, or the plugin only
 monitors.

@@ -347,6 +347,59 @@ async def test_in_fahrenheit_a_temperature_signal_without_a_unit_is_refused(
     assert result["step_id"] != "signals"
 
 
+async def test_a_circuits_form_marks_and_undoes_the_thermostats_outside_the_boiler(
+    hass: HomeAssistant, entities: dict[str, str], zones: FakeZones
+) -> None:
+    """I14.8 (N28): a circuit's form offers VT's thermostats its central boiler leaves out —
+    not a parent over other VT thermostats, nor one another circuit marks — as outside the
+    boiler on purpose, with those it marks already; taking one off undoes it. Without any to
+    offer, there is no field and the stored ones are kept."""
+    from custom_components.vtherm_smart_boiler.config_flow import (
+        circuit_schema,
+        outside_offered,
+    )
+
+    stairs = zones.add("stairs")
+    garage = zones.add("garage")
+    for zone_id in ("stairs", "garage"):
+        zones.configure(zone_id, used_by_controls_central_boiler=False)
+    kitchen = zones.add("kitchen")
+    zones.configure(
+        "kitchen",
+        used_by_controls_central_boiler=False,
+        thermostat_type="thermostat_over_climate",
+        underlying_entity_ids=[entities["living"]],
+    )
+    circuits = [
+        {"id": "main", "outside_boiler": [stairs]},
+        {"id": "loft", "control": "separate", "outside_boiler": [garage]},
+    ]
+    offered = outside_offered(hass, circuits, 0, circuits[0])
+    assert stairs in offered
+    assert kitchen not in offered  # a parent
+    assert garage not in offered  # another circuit's
+    schema = circuit_schema({}, circuits[0], outside=offered)
+    assert "outside_boiler" in schema.schema
+    assert "outside_boiler" not in circuit_schema({}, circuits[0]).schema
+    signals = {"flame": entities["flame"], "flow": entities["flow"]}
+    one = {"id": "main", "unmixed_underfloor": "no", "outside_boiler": [stairs]}
+    entry = MockConfigEntry(
+        domain=DOMAIN, title="Boiler", data={}, options={"signals": signals, "circuits": [one]}
+    )
+    entry.add_to_hass(hass)
+    flow = hass.config_entries.options
+    menu = await flow.async_init(entry.entry_id)
+    result = await flow.async_configure(menu["flow_id"], {"next_step_id": "circuit_1"})
+    assert form_default(result, "outside_boiler") == [stairs]
+    answer = {"control": "unmixed_shared", "unmixed_underfloor": "no", "outside_boiler": []}
+    result = await flow.async_configure(result["flow_id"], answer)
+    if result["type"] is not FlowResultType.MENU:  # a revealed field: shown again
+        result = await flow.async_configure(result["flow_id"], answer)
+    result = await flow.async_configure(result["flow_id"], {"next_step_id": "save"})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert "outside_boiler" not in entry.options["circuits"][0]  # undone
+
+
 async def test_a_straight_circuit_says_whether_it_feeds_underfloor_without_a_mixer(
     hass: HomeAssistant, entities: dict[str, str]
 ) -> None:
