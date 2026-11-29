@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chartFor, dragTo, pastDecisions, pathOf, place, ticks, waterAt, whereNow } from "./curve";
+import { chartFor, dragTo, pastDecisions, pathOf, place, ticks, waterAt, waterBounds, whereNow } from "./curve";
 import type { CurveSettings, HassEntity } from "./types";
 
 const SETTINGS: CurveSettings = {
@@ -18,6 +18,21 @@ describe("the chart", () => {
     expect(chartFor({ ...SETTINGS, design_outdoor: -22, hard_max: 80 })).toMatchObject({
       outdoorFrom: -30, waterTo: 85,
     });
+  });
+
+  // N24: the axis ran 20–90 °C with a "highest 90 °C" line while the curve flattened at the
+  // boiler's 65 °C; the circuit had no maximum of its own (70 °C applies).
+  it("bounds the water by what control applies: the lowest, and the lowest of the caps", () => {
+    const owner = { ...SETTINGS, hard_max: 90, circuit_max: 70, boiler_max: 65 };
+    expect(waterBounds(owner)).toEqual({ lowest: 20, highest: 65 });
+    expect(chartFor(owner)).toMatchObject({ waterFrom: 15, waterTo: 70 });
+    const floor = { ...SETTINGS, hard_max: 90, circuit_max: 40, boiler_max: 80, design_flow: 38 };
+    expect(waterBounds(floor).highest).toBe(40);
+    expect(chartFor(floor)).toMatchObject({ waterTo: 45 });
+    expect(waterBounds({ ...SETTINGS, hard_max: 90 }).highest).toBe(90); // no other cap sent
+    expect(chartFor({ ...SETTINGS, hard_min: 30 }).waterFrom).toBe(25);
+    // A design point above the highest stays on the chart, where it can be dragged back.
+    expect(chartFor({ ...owner, design_flow: 72 }).waterTo).toBe(80);
   });
 
   it("places points warmer to the left and colder to the right, as boiler manuals draw it", () => {
