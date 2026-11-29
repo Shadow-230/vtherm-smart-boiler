@@ -155,6 +155,7 @@ ROWS: list[tuple[str, Any, Any]] = [
     ("the oldest VT 10.6.5, whose manifest says 10.6.4", vtherm_link.VT_OLDEST, "10.6.4"),
     ("the oldest VT as the user is told", vtherm_link.VT_OLDEST_SHOWN, "10.6.5"),
     ("the reload-VT issue after 15 min", feature_manager.RELOAD_GRACE_S, 900),
+    ("after 1 min where Home Assistant already ran", feature_manager.RELOAD_GRACE_RUNNING_S, 60),
     ("a day counts when 90 % of it is known", daily.FIT_COVERAGE, 0.9),
     ("the read-back waiting issue after 5 min", control.READ_BACK_WAIT_S, 300.0),
     # I14.3: the release of a modulation cap an earlier version left.

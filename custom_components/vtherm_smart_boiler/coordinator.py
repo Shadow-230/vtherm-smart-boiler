@@ -91,6 +91,7 @@ from .const import (
     HISTORY_DAYS,
     REFRESH_COOLDOWN_SECONDS,
     ROOMS_STORE_VERSION,
+    SETUP_LEFT,
     STORAGE_VERSION,
     SUMMARY_SECONDS,
     TICK_SECONDS,
@@ -293,6 +294,8 @@ SAVE_DELAY_S = 120
 # P-94: the installation's warnings, each a warning repair issue ``installation_<code>_<entry>``
 # naming the circuits concerned, raised at every setup while the options hold it.
 INSTALLATION_ISSUE = "installation"
+# I14.4: a warning repair issue while the setup's sections left for later are not confirmed.
+SETUP_LEFT_ISSUE = "setup_unfinished"
 INSTALLATION_WARNINGS = (
     IssueCode.EMPTY_CIRCUIT,
     IssueCode.UNDERFLOOR_WITHOUT_MAX_FLOW,
@@ -2250,6 +2253,24 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 translation_key=f"{INSTALLATION_ISSUE}_{code.value}",
                 translation_placeholders={"circuits": ", ".join(circuits)},
             )
+        self._report_setup_left()
+
+    def _report_setup_left(self) -> None:
+        """I14.4: the setup made the entry with sections left for later — a warning repair issue
+        while any is left; the options' menu names them, and confirming them there ends it."""
+        issue_id = f"{SETUP_LEFT_ISSUE}_{self.config_entry.entry_id}"
+        if not self.config_entry.options.get(SETUP_LEFT):
+            ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+            return
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            issue_id,
+            is_fixable=False,
+            is_persistent=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key=SETUP_LEFT_ISSUE,
+        )
 
     async def async_run_analysis(self) -> None:
         """The periodic analysis, on a copy of the history in an executor thread."""

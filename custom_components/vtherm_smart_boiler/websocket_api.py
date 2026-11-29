@@ -39,6 +39,7 @@ from .core.parameters import ParameterKey
 from .core.signals import Signal
 from .core.signature import Signature, SignatureFit, energy_signature
 from .core.weekly import weekly_use
+from .feature_manager import reload_needed
 
 if TYPE_CHECKING:
     from .coordinator import SmartBoilerCoordinator
@@ -129,6 +130,9 @@ def installation_view(hass: HomeAssistant, coordinator: SmartBoilerCoordinator) 
         "curve": _curve_settings(coordinator),
         # The monitor's own short-burn length, so the page marks short burns as the monitor does.
         "short_burn_min": config.monitor.monitor.short_burn_s / 60.0,
+        # I14.4: VT has handed no room over and needs reloading once, as its repair says — the
+        # Rooms tile says so.
+        "vt_reload_needed": reload_needed(hass, coordinator),
     }
 
 

@@ -234,7 +234,8 @@ def test_every_control_entity_blocker_and_issue_is_translated() -> None:
     counted = SOURCE["issues"]["vt_thermostats_not_counted"]
     assert set(PLACEHOLDER.findall(counted["description"])) == {"zones"}
     assert "Used by central boiler" in counted["description"]  # VT's own label
-    assert "reload" in SOURCE["selector"]["menu_state"]["options"]["reload_vt"]
+    assert "reload" in SOURCE["config"]["create_entry"]["reload_vt"]  # I14.4: after "Create"
+    assert SOURCE["issues"]["setup_unfinished"]["title"]  # I14.4
     for kind in ("off", "handed_back", "monitor"):  # decision 3's repair issue (X3)
         no_zone = SOURCE["issues"][f"no_zone_known_{kind}"]
         assert no_zone["title"], kind
@@ -799,9 +800,9 @@ def _flow_fields() -> tuple[dict[str, set[str]], dict[str, set[str]]]:
     # I6.3: and the heat source's, where it changes what to pick.
     selectors.setdefault(flow.SOURCE_HINT, set()).update(("electric", "oil"))
     # I7: the menus read what is left, what to fix and what changed into their descriptions;
-    # I12.11: the setup's last step, VT's reload where it applies.
+    # I14.4: what may wait at the setup, and what the setup left for later.
     selectors.setdefault(flow.MENU_STATE, set()).update(
-        ("left", "fix", "ready", "changed", "unchanged", "reload_vt")
+        ("left", "fix", "ready", "ready_later", "changed", "unchanged", "left_since_setup")
     )
     return fields, selectors
 

@@ -145,9 +145,13 @@ Może istnieć tylko jeden wpis integracji: obsługuje jeden kocioł.
    zmienia tylko to, co widzisz.
 3. **Przejdź przez menu.** Każda sekcja to jeden formularz; po zatwierdzeniu wracasz do menu, a
    nic jeszcze nie jest tworzone. Sekcja, która nie ma zastosowania, nie jest pokazana.
-   **Konfiguracja niepełna** otwiera następną sekcję do zatwierdzenia albo tę z problemem;
-   **Utwórz** pojawia się, gdy każda pokazana sekcja jest zatwierdzona. Zamknięcie okna porzuca
-   konfigurację.
+   **Konfiguracja niepełna** otwiera następną sekcję do zatwierdzenia albo tę z problemem.
+   **Utwórz** pojawia się, gdy interfejs kotła, jego sygnały i kocioł są zatwierdzone; pozostałe
+   sekcje możesz zatwierdzić teraz albo później w opcjach integracji — przypomina o tym naprawa
+   „Konfiguracja Smart Boiler nie jest dokończona”, a menu opcji je wymienia. Zamknięcie okna
+   porzuca konfigurację. Gdy Versatile Thermostat już działa, okno po **Utwórz** prosi, by raz go
+   przeładować: przekazuje wtyczce termostaty dopiero, gdy je uruchamia (jego naprawa przychodzi
+   też po minucie).
    - **Interfejs kotła** — tylko tam, gdzie twoje połączenie go potrzebuje: tematy MQTT, bramka,
      jak bramka stoi między termostatem a kotłem, wskaźnik restartu.
    - **Sygnały kotła** — encja dla każdego sygnału, który masz; do sterowania co najmniej płomień

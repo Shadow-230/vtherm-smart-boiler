@@ -20,6 +20,13 @@ are GitHub pre-releases.
 - With Home Assistant set to °F, a temperature entity that states no unit is no longer read as
   °C: its value could be a device's own °C or a template's °F, so it reads as unknown, and the
   signals form refuses it until the entity has its unit. In °C nothing changes.
+- The setup comes in two parts: **Create** appears once the boiler interface, its signals and the
+  boiler are confirmed. The other sections can be confirmed then, or later in the options; a
+  repair says the setup is not finished, and the options' menu names what is left. Closing the
+  setup no longer loses as much, since a restart of Home Assistant ends a setup in progress.
+- Where Versatile Thermostat already runs at a first installation, the dialog after **Create**
+  says to reload it once, and its repair comes after a minute instead of 15. The Boiler page is
+  told too.
 
 ### Removed
 

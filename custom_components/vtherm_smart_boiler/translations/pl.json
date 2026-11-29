@@ -479,6 +479,9 @@
       "emitter_twice": "Strefa to podłogówka albo konwektory, nie jedno i drugie.",
       "vt_helper_not_input_boolean": "Wybierz pomocnika wł./wył. (input_boolean).",
       "vt_helper_missing": "Ten pomocnik nie istnieje w Home Assistant."
+    },
+    "create_entry": {
+      "reload_vt": "Wpis jest utworzony. Versatile Thermostat już działa, więc przekaże wtyczce swoje termostaty dopiero po ponownym uruchomieniu: uruchom ponownie Home Assistant albo przeładuj wpisy Versatile Thermostat w Ustawienia → Urządzenia oraz usługi. Do tego czasu wtyczka nie zna żadnego pokoju, a listy pokoi w obiegach są puste."
     }
   },
   "options": {
@@ -1197,9 +1200,10 @@
         "left": "Do zatwierdzenia:",
         "fix": "Do poprawienia przed utworzeniem:",
         "ready": "Wszystkie sekcje są zatwierdzone: wybierz „Utwórz”.",
+        "ready_later": "Możesz już wybrać „Utwórz”. Te sekcje mogą poczekać i dokończysz je później w opcjach integracji (przypomni o tym naprawa):",
         "changed": "Niezapisane zmiany:",
         "unchanged": "Brak niezapisanych zmian.",
-        "reload_vt": "Versatile Thermostat już działa, więc przekaże wtyczce swoje termostaty dopiero po ponownym uruchomieniu: po „Utwórz” uruchom ponownie Home Assistant albo przeładuj wpisy Versatile Thermostat w Ustawienia → Urządzenia oraz usługi. Do tego czasu wtyczka nie zna żadnego pokoju."
+        "left_since_setup": "Zostawione na później przy konfiguracji, jeszcze niezatwierdzone:"
       }
     },
     "freshness_note": {
@@ -3276,6 +3280,10 @@
     "modulation_cap_not_released": {
       "title": "Ograniczenie modulacji może nadal ograniczać kocioł",
       "description": "Wcześniejsza wersja wtyczki mogła zostawić ograniczenie maksymalnej modulacji kotła i nie udało się go zdjąć: zapis się nie udaje albo encja kotła tego nie pokazuje. Wtyczka próbuje co minutę. Wtyczka nie ma już tej funkcji; sprawdź maksymalną modulację kotła w jego bramce albo urządzeniu i, jeśli wciąż jest niższa, przywróć wartość kotła (zwykle 100 %)."
+    },
+    "setup_unfinished": {
+      "title": "Konfiguracja Smart Boiler nie jest dokończona",
+      "description": "Przy tworzeniu wpisu część sekcji została na później. Otwórz Ustawienia → Urządzenia oraz usługi → Smart Boiler → Konfiguruj: menu je wymienia; zatwierdź każdą i wybierz „Zapisz i zakończ”. Do tego czasu działają z wartościami domyślnymi, a sterowanie jest wyłączone tam, gdzie są potrzebne. Pokoje obiegu wybierzesz, gdy Versatile Thermostat je przekaże."
     }
   },
   "services": {
