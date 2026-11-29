@@ -70,6 +70,10 @@ async def test_the_setup_script_sets_up_a_role_through_the_real_flows(
         hass, "input_boolean", {"input_boolean": config["input_boolean"]}
     )
     assert await async_setup_component(hass, "boiler_sim", {"boiler_sim": config["boiler_sim"]})
+    # VT and the plugin register their web resources when they load: before the test client
+    # starts Home Assistant's web server, which freezes its routes (Home Assistant 2026.10).
+    for domain in ("versatile_thermostat", "vtherm_smart_boiler"):
+        assert await async_setup_component(hass, domain, {})
     await hass.async_block_till_done()
     rest = await _rest(hass, hass_client)
 
