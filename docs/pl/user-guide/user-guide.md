@@ -854,15 +854,21 @@ ESPHome i EMS-ESP są wirtualne bez pytania.
 | Bramka bez termostatu (samodzielna) | sterować; oddanie sterowania zatrzymuje grzanie |
 | Wirtualnie: sterownik po stronie Home Assistant | sterować przez encje tego sterownika |
 
-Przy podłączeniu bramki pozycja pokazuje się ponownie i pyta, **co jest podłączone do zacisków
-termostatu bramki**:
+Obok podłączenia ten sam formularz pyta, **co jest podłączone do zacisków termostatu bramki**,
+tylko gdy jest na nich termostat; bramka samodzielna nie wymaga odpowiedzi — na jej zaciskach nic
+nie ma:
 
 | Odpowiedź | Sterowanie |
 |---|---|
-| Termostat OpenTherm | dozwolone (z „Bramka z termostatem”) |
-| Nic | dozwolone (z bramką samodzielną) |
+| Termostat OpenTherm | dozwolone |
 | Styk wł./wył. (dwa przewody) | **zablokowane**: tylko monitorowanie |
 | Nie wiem | **zablokowane**, dopóki nie sprawdzisz |
+
+**Główny temat** i **węzeł** firmware OTGW są na stronie WWW samej bramki, w jej ustawieniach
+MQTT: główny temat to domyślnie `OTGW`, węzeł `otgw-` i identyfikator układu (np.
+`otgw-AABBCCDDEEFF`). Każda encja MQTT bramki pokazuje oba w swoim temacie, np.
+`OTGW/value/otgw-AABBCCDDEEFF/Tboiler`. Jako **wskaźnik restartu** najlepiej wybrać jej licznik
+restartów (`…/otgw-firmware/reboot_count`), który rośnie przy każdym restarcie bramki.
 
 Dlaczego styk wł./wył. blokuje sterowanie: bramka zachowuje „wyłącz grzanie” wtyczki nawet po
 końcu nadpisania. Gdyby Home Assistant się zawiesił, gdy grzanie było wyłączone, termostat wł./wył.

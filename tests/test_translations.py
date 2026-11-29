@@ -333,7 +333,9 @@ def test_x6_texts_are_translated() -> None:
     )
 
     assert set(SOURCE["selector"]["thermostat_kind"]["options"]) == {
-        k.value for k in ThermostatKind
+        k.value
+        for k in ThermostatKind
+        if k is not ThermostatKind.NONE  # stand-alone's (I14.5)
     }
     for key in ("thermostat_kind_missing", "thermostat_kind_contradicts_topology"):
         assert SOURCE["options"]["error"][key], key

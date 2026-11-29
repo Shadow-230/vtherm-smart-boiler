@@ -24,6 +24,9 @@ are GitHub pre-releases.
   boiler are confirmed. The other sections can be confirmed then, or later in the options; a
   repair says the setup is not finished, and the options' menu names what is left. Closing the
   setup no longer loses as much, since a restart of Home Assistant ends a setup in progress.
+- **Boiler interface**: what is wired to a gateway's thermostat terminals is asked beside the
+  connection at once, and only with a thermostat — stand-alone needs no answer. The OTGW topic,
+  node and restart indicator say where to find them, with an example.
 - Where Versatile Thermostat already runs at a first installation, the dialog after **Create**
   says to reload it once, and its repair comes after a minute instead of 15. The Boiler page is
   told too.

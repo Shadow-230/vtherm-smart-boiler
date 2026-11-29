@@ -583,9 +583,12 @@ def interface_fields(
         fields.append("gateway_id")
     if connection is not Connection.RELAY and connection not in VIRTUAL_CONNECTIONS:
         fields.append("topology")
-        if _gateway_topology(control.get("topology")):
+        # I14.5 (N3): the terminals asked beside the topology at once, and only where a
+        # thermostat is on them — stand-alone says the terminals hold nothing.
+        topology = control.get("topology")
+        if topology in (None, "", Topology.GATEWAY_WITH_THERMOSTAT.value):
             fields.append(THERMOSTAT_KIND)
-        if control.get("topology") == Topology.GATEWAY_WITH_THERMOSTAT.value:
+        if topology == Topology.GATEWAY_WITH_THERMOSTAT.value:
             fields.append("thermostat_setpoint_entity")
     fields.append("restart_entity")
     return fields
@@ -643,9 +646,9 @@ def interface_schema(
             chosen = current.get(key)
             default = chosen if chosen in topologies else vol.UNDEFINED
             fields[vol.Required(key, default=default)] = _select("topology", topologies)
-        elif key == THERMOSTAT_KIND:
+        elif key == THERMOSTAT_KIND:  # with a thermostat: "nothing" is stand-alone's (I14.5)
             fields[_thermostat_kind_field(current)] = _select(
-                THERMOSTAT_KIND, [kind.value for kind in ThermostatKind]
+                THERMOSTAT_KIND, [k.value for k in ThermostatKind if k is not ThermostatKind.NONE]
             )
         elif key == "thermostat_setpoint_entity":
             fields[_optional(key, dict(current))] = _entity(_THERMOSTAT_SETPOINT_ENTITY)
@@ -681,12 +684,13 @@ def interface_error(
     ):
         return {"base": "gateway_not_set_up"}
     topology = user_input.get("topology")
-    if THERMOSTAT_KIND in fields and topology:
-        kind = parse_thermostat_kind(user_input.get(THERMOSTAT_KIND))
-        if kind is None:
-            return {THERMOSTAT_KIND: "thermostat_kind_missing"}
-        if kind_contradicts_topology(Topology(topology), kind):
-            return {THERMOSTAT_KIND: "thermostat_kind_contradicts_topology"}
+    kind = parse_thermostat_kind(user_input.get(THERMOSTAT_KIND))
+    with_thermostat = topology == Topology.GATEWAY_WITH_THERMOSTAT.value
+    if THERMOSTAT_KIND in fields and with_thermostat and kind is None:
+        return {THERMOSTAT_KIND: "thermostat_kind_missing"}  # "nothing" is not offered there
+    if topology == Topology.GATEWAY_STANDALONE.value and kind not in (None, ThermostatKind.NONE):
+        # I14.5: stand-alone needs no answer, but one naming a thermostat contradicts it.
+        return {THERMOSTAT_KIND: "thermostat_kind_contradicts_topology"}
     thermostat = user_input.get("thermostat_setpoint_entity")
     if thermostat and thermostat == setpoint_read_back(options):
         return {"thermostat_setpoint_entity": "thermostat_setpoint_same_as_read_back"}
@@ -719,7 +723,9 @@ def apply_interface(
         control["gateway_id"] = gateways[0]
     if connection in VIRTUAL_CONNECTIONS:
         control["topology"] = Topology.VIRTUAL.value
-    if not _gateway_topology(control.get("topology")):
+    if control.get("topology") == Topology.GATEWAY_STANDALONE.value:
+        control[THERMOSTAT_KIND] = ThermostatKind.NONE.value  # I14.5: nothing on the terminals
+    elif not _gateway_topology(control.get("topology")):
         control.pop(THERMOSTAT_KIND, None)
     if control.get("topology") != Topology.GATEWAY_WITH_THERMOSTAT.value:
         control.pop("thermostat_setpoint_entity", None)
