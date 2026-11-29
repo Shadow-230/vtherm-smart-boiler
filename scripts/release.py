@@ -14,20 +14,24 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import subprocess
 import sys
 import zipfile
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DOMAIN = "vtherm_smart_boiler"
 PACKAGE = f"{DOMAIN}.zip"
-TAG = re.compile(r"v(?P<version>\d+\.\d+\.\d+(?:-(?P<kind>beta|rc)\.\d+)?)")
-KINDS = {"beta": "beta", "rc": "release candidate"}
-GUIDE = (
-    "https://github.com/Shadow-230/vtherm-smart-boiler/blob/{tag}/"
-    "docs/en/user-guide/user-guide.md#2-installation"
+TAG = re.compile(
+    r"v(?P<version>(?P<major>\d+)\.(?P<minor>\d+)\.(?P<patch>\d+)"
+    r"(?:-(?P<kind>beta|rc)\.(?P<number>\d+))?)"
 )
+REPOSITORY = "https://github.com/Shadow-230/vtherm-smart-boiler"
+GUIDE = REPOSITORY + "/blob/{tag}/docs/en/user-guide/user-guide.md#2-installation"
+# A line that starts a block of its own in Markdown, rather than going on with the one above.
+BLOCK = re.compile(r"(#|\||>|```|[-*+] |\d+\. )")
 
 
 class ReleaseError(Exception):
@@ -56,6 +60,57 @@ def version_of(tag: str) -> tuple[str, str | None]:
     return match["version"], match["kind"]
 
 
+def _order(tag: str) -> tuple[int, int, int, int, int] | None:
+    """Where a tag stands among the versions: a beta, then a release candidate, then the
+    release; None for a tag that is no version."""
+    match = TAG.fullmatch(tag)
+    if match is None:
+        return None
+    stage = {"beta": 0, "rc": 1, None: 2}[match["kind"]]
+    return (
+        int(match["major"]),
+        int(match["minor"]),
+        int(match["patch"]),
+        stage,
+        int(match["number"] or 0),
+    )
+
+
+def previous_tag(tag: str, tags: Iterable[str]) -> str | None:
+    """The newest version tag before this one, of any kind; None for the first."""
+    current = _order(tag)
+    earlier: list[tuple[tuple[int, int, int, int, int], str]] = []
+    for other in tags:
+        order = _order(other)
+        if order is not None and current is not None and order < current:
+            earlier.append((order, other))
+    return max(earlier)[1] if earlier else None
+
+
+def unwrap(text: str) -> str:
+    """Join the lines the changelog wraps at 100 characters: GitHub shows every line break of
+    a release's notes. Headings, list items, tables, quotes and code keep their own lines."""
+    lines: list[str] = []
+    code = False
+    for line in text.splitlines():
+        stripped = line.strip()
+        joins = (
+            not code
+            and bool(stripped)
+            and bool(lines)
+            and bool(lines[-1].strip())
+            and BLOCK.match(stripped) is None
+            and not lines[-1].lstrip().startswith(("#", "|", "```"))
+        )
+        if stripped.startswith("```"):
+            code = not code
+        if joins:
+            lines[-1] = f"{lines[-1].rstrip()} {stripped}"
+        else:
+            lines.append(line)
+    return "\n".join(lines)
+
+
 def changelog_section(changelog: str, version: str) -> str:
     """The text of the changelog's section for this version, its heading left out."""
     lines = changelog.splitlines()
@@ -70,8 +125,9 @@ def changelog_section(changelog: str, version: str) -> str:
     return section
 
 
-def prepare(tag: str, root: Path = ROOT) -> Release:
-    """Check the tag against the manifest and the changelog; the title and the notes."""
+def prepare(tag: str, root: Path = ROOT, tags: Iterable[str] = ()) -> Release:
+    """Check the tag against the manifest and the changelog; the title and the notes, with a
+    link comparing it with the version before it among ``tags``."""
     version, kind = version_of(tag)
     manifest_path = root / "custom_components" / DOMAIN / "manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -80,16 +136,35 @@ def prepare(tag: str, root: Path = ROOT) -> Release:
             f"{tag}: manifest.json says {manifest.get('version')!r}, the tag {version!r}"
         )
     section = changelog_section((root / "CHANGELOG.md").read_text(encoding="utf-8"), version)
-    title = f"{version} ({KINDS[kind]})" if kind else version
-    notes = [f"## {title}", ""]
+    notes = [f"## {version}", ""]
     if kind:
         notes += [
             "A pre-release, for testing. Home Assistant offers it only once the repository's "
             f"pre-release switch is on: [installation]({GUIDE.format(tag=tag)}).",
             "",
         ]
-    notes += [section, ""]
-    return Release(tag, version, kind is not None, title, "\n".join(notes))
+    notes += [unwrap(section), ""]
+    if (previous := previous_tag(tag, tags)) is not None:
+        notes += [f"**Full Changelog**: {REPOSITORY}/compare/{previous}...{tag}", ""]
+    return Release(tag, version, kind is not None, version, "\n".join(notes))
+
+
+def git_tags(root: Path = ROOT) -> list[str]:
+    """The repository's version tags; none where git cannot list them."""
+    try:
+        listed = subprocess.run(
+            ["git", "tag", "--list", "v*"],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=True,
+        )
+    except OSError:
+        return []
+    except subprocess.SubprocessError:
+        return []
+    return listed.stdout.split()
 
 
 def package(root: Path, target: Path) -> list[str]:
@@ -115,7 +190,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--output", type=Path, help="the step's $GITHUB_OUTPUT")
     args = parser.parse_args(argv)
     try:
-        release = prepare(args.tag)
+        release = prepare(args.tag, tags=git_tags())
     except ReleaseError as error:
         print(f"::error::{error}")
         return 1

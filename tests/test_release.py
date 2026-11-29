@@ -411,23 +411,20 @@ The release.
 def test_a_release_tag_is_checked_against_the_manifest_and_the_changelog(tmp_path: Path) -> None:
     """The release workflow drafts only a tag v<version> the project uses (-beta.N, -rc.N), the
     manifest's version, with its own section of the changelog as the notes; a beta or a release
-    candidate is a pre-release whose notes say how to get it (the user, 2026-11-29)."""
+    candidate is a pre-release whose notes say how to get it (the user, 2026-11-29). The title is
+    the version alone, no kind in brackets (the user, 2026-11-29)."""
     release = _release_script()
     root = _release_root(tmp_path, "0.2.3-beta.1", _CHANGELOG)
     beta = release.prepare("v0.2.3-beta.1", root)
-    assert (beta.version, beta.prerelease, beta.title) == (
-        "0.2.3-beta.1",
-        True,
-        "0.2.3-beta.1 (beta)",
-    )
-    assert beta.notes.startswith("## 0.2.3-beta.1 (beta)\n")
+    assert (beta.version, beta.prerelease, beta.title) == ("0.2.3-beta.1", True, "0.2.3-beta.1")
+    assert beta.notes.startswith("## 0.2.3-beta.1\n")
     assert "pre-release switch" in beta.notes
     assert "The first beta." in beta.notes
     assert "The release." not in beta.notes
     assert "Nothing yet." not in beta.notes
     root = _release_root(tmp_path / "rc", "0.2.3-rc.2", _CHANGELOG + "\n## [0.2.3-rc.2]\n\nRC.\n")
     rc = release.prepare("v0.2.3-rc.2", root)
-    assert (rc.prerelease, rc.title) == (True, "0.2.3-rc.2 (release candidate)")
+    assert (rc.prerelease, rc.title) == (True, "0.2.3-rc.2")
     root = _release_root(tmp_path / "final", "0.2.3", _CHANGELOG)
     final = release.prepare("v0.2.3", root)
     assert (final.prerelease, final.title) == (False, "0.2.3")
@@ -444,6 +441,77 @@ def test_a_release_tag_is_checked_against_the_manifest_and_the_changelog(tmp_pat
     empty = "## [0.2.4]\n\n## [0.2.3]\n\nThe release.\n"
     with pytest.raises(release.ReleaseError, match="empty"):
         release.prepare("v0.2.4", _release_root(tmp_path / "e", "0.2.4", empty))
+
+
+def test_release_notes_join_the_changelogs_wrapped_lines() -> None:
+    """GitHub shows every line break of a release's notes, so the lines the changelog wraps at
+    100 characters are joined; headings, list items, tables and code keep their own lines (the
+    user, 2026-11-29)."""
+    release = _release_script()
+    text = "\n".join(
+        [
+            "A first paragraph",
+            "wrapped here.",
+            "",
+            "**Monitor**",
+            "",
+            "- An item",
+            "  wrapped, with a 2026.",
+            "  - a nested item",
+            "1. A numbered one",
+            "   wrapped.",
+            "### A heading",
+            "| a | b |",
+            "|---|---|",
+            "```",
+            "code line one",
+            "code line two",
+            "```",
+            "After the code",
+            "joined.",
+        ]
+    )
+    assert release.unwrap(text).splitlines() == [
+        "A first paragraph wrapped here.",
+        "",
+        "**Monitor**",
+        "",
+        "- An item wrapped, with a 2026.",
+        "  - a nested item",
+        "1. A numbered one wrapped.",
+        "### A heading",
+        "| a | b |",
+        "|---|---|",
+        "```",
+        "code line one",
+        "code line two",
+        "```",
+        "After the code joined.",
+    ]
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    notes = release.unwrap(release.changelog_section(changelog, RELEASE))
+    assert "\n  " not in notes  # no continuation line left
+
+
+def test_release_notes_compare_with_the_version_before() -> None:
+    """The notes end with a link comparing the release with the newest version tag before it, of
+    any kind — a beta, then a release candidate, then the release; the first release has none."""
+    release = _release_script()
+    tags = ["v0.2.3-beta.1", "v0.2.3-beta.2", "v0.2.3-rc.1", "v0.2.3", "v0.2.4-beta.1", "other"]
+    assert release.previous_tag("v0.2.3-beta.1", tags) is None
+    assert release.previous_tag("v0.2.3-beta.2", tags) == "v0.2.3-beta.1"
+    assert release.previous_tag("v0.2.3-beta.10", tags) == "v0.2.3-beta.2"
+    assert release.previous_tag("v0.2.3-rc.1", tags) == "v0.2.3-beta.2"
+    assert release.previous_tag("v0.2.3", tags) == "v0.2.3-rc.1"
+    assert release.previous_tag("v0.2.4-beta.1", tags) == "v0.2.3"
+    assert release.previous_tag("v0.2.4", tags) == "v0.2.4-beta.1"
+    assert release.previous_tag("v1.0.0", ["v0.10.0", "v0.9.9"]) == "v0.10.0"
+    first = release.prepare(f"v{RELEASE}")
+    assert "Full Changelog" not in first.notes
+    later = release.prepare(f"v{RELEASE}", tags=["v0.0.1"])
+    assert later.notes.rstrip().endswith(
+        f"**Full Changelog**: {release.REPOSITORY}/compare/v0.0.1...v{RELEASE}"
+    )
 
 
 def test_this_release_can_be_tagged() -> None:
