@@ -141,7 +141,7 @@ filled in from an MQTT entity: Home Assistant keeps an entity's topics only in i
 integration's internal debug data, no public interface
 (`research/2026-11-29-i14-dhw-and-otgw-facts.md`).
 
-#### I14.6 The boiler's signals (N4, N5, N20, N21, N9)
+#### I14.6 The boiler's signals (N4, N5, N20, N21, N9) ✅
 
 - **Suggestions for the firmware over MQTT:** from the topic and node already known, the
   entities whose topic matches, as for `opentherm_gw`.
@@ -158,6 +158,13 @@ integration's internal debug data, no public interface
 - **The boiler's counters (optional, advanced level):** failed ignitions and flame losses
   (OpenTherm IDs 113 and 114). They are suggested where the gateway names them; I14.14 reads
   them.
+
+Built: the OTGW firmware's entities suggested from the MQTT integration's debug data (guarded: any
+other shape suggests nothing), by the firmware's own labels; the wired thermostat's fields hidden
+where the terminals hold nothing, the electric power shown for a relay only; the connection's own
+details moved from the fields' descriptions into its hint; the outdoor check's new finding
+"follows the weather"; the duplicate's text names the other field. The ignition counters come
+with I14.14, which reads them: nothing is kept that nothing uses.
 
 #### I14.7 Gas use as a feature (N6)
 

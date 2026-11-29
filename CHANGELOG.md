@@ -27,6 +27,12 @@ are GitHub pre-releases.
 - **Boiler interface**: what is wired to a gateway's thermostat terminals is asked beside the
   connection at once, and only with a thermostat — stand-alone needs no answer. The OTGW topic,
   node and restart indicator say where to find them, with an example.
+- **Boiler signals**: over the OTGW firmware's MQTT the entities its value topics feed are filled
+  in; the wired thermostat's fields are not asked where the gateway's terminals hold nothing, the
+  boiler's electric power only for a relay; descriptions name only the chosen connection's
+  details; "one entity for two signals" names the other field. An outdoor sensor that shows the
+  weather entity's own value — a template falling back to the forecast — is named on the outdoor
+  sensor problem.
 - Where Versatile Thermostat already runs at a first installation, the dialog after **Create**
   says to reload it once, and its repair comes after a minute instead of 15. The Boiler page is
   told too.

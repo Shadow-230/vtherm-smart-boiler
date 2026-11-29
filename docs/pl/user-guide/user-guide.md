@@ -160,6 +160,11 @@ Może istnieć tylko jeden wpis integracji: obsługuje jeden kocioł.
      w jednostce każdej encji. Encja bez jednostki liczy się jako °C; gdy Home Assistant
      działa w °F, jest odrzucana — jej wartość może być w °C urządzenia albo w °F — więc
      najpierw nadaj jej jednostkę.
+     Czujnik zewnętrzny wskaż surowy, nie szablon przechodzący na prognozę: prognoza idzie
+     do encji pogody, a czujnik pokazujący samą wartość pogody jest wskazywany. Przez MQTT
+     firmware OTGW wpisane są encje, które zasilają jego tematy wartości. Pola nie pojawiają
+     się tam, gdzie nie mogą działać: termostatu przewodowego, gdy na zaciskach bramki nic nie
+     ma, a moc elektryczna kotła tylko przy przekaźniku.
    - **Kocioł** — co o nim wiesz; nieznane wartości zostaw puste.
    - **Obieg: <nazwa>** — jedna pozycja na obieg grzewczy (do czterech na poziomie
      zaawansowanym): jego typ; dla obiegu prosto z kotła — czy zasila pętle podłogówki bez
