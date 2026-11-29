@@ -63,9 +63,10 @@ class FakeHA:
 def test_the_new_scenarios_are_registered_for_the_gateway(j4) -> None:
     run, vt_boiler = j4
     assert run.SCENARIOS["V2"] is vt_boiler.V2
-    for sid in ("C7", "M2", "V2", "V3", "V4", "V5"):
+    for sid in ("C7", "V2", "V3", "V4", "V5"):
         assert sid in run.SCENARIOS
         assert run.scenario_roles(sid) == {"gateway"}
+    assert "M2" not in run.SCENARIOS  # I14.3: the modulation cap is gone
 
 
 @pytest.mark.parametrize(

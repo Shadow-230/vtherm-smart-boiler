@@ -89,7 +89,7 @@ Built: every read and write already took the entity's own unit (an acceptance te
 The gap was an entity stating no unit, always taken as °C. Now it is °C only where Home Assistant
 runs in °C; in °F it reads as unknown, and the signals form refuses it until it has a unit.
 
-#### I14.3 The modulation cap goes
+#### I14.3 The modulation cap goes ✅
 
 I13.7's option, its writes, its entity and its texts are removed. The scope and the 0.3 row of
 the development plan lose it. An entry that had the cap on releases it once, at its first start

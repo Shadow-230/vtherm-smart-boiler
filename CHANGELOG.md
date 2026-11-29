@@ -21,6 +21,13 @@ are GitHub pre-releases.
   °C: its value could be a device's own °C or a template's °F, so it reads as unknown, and the
   signals form refuses it until the entity has its unit. In °C nothing changes.
 
+### Removed
+
+- The modulation cap (an opt-in limit on the boiler's maximum modulation) is gone: a boiler's power
+  is the boiler's, matched by an installer in the boiler, and a cap set from Home Assistant showed
+  no gain. If it was on, the plugin releases the cap once at its first start after the upgrade and
+  checks the release where it can; a release not done within 2 minutes raises a repair issue.
+
 ## [0.2.3-beta.1] — 2026-11-29 — beta
 
 The first public version, a beta for testing: the monitor (0.1) and the control base (0.2). It has

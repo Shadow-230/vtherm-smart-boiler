@@ -346,7 +346,24 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         _migrate_frost(hass, entry)
     if entry.minor_version < 25:
         _migrate_rooms_from_vt(hass, entry)
+    if entry.minor_version < 26:
+        _migrate_modulation_cap(hass, entry)
     return True
+
+
+def _migrate_modulation_cap(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """I14.3 (minor version 26): the modulation cap is gone for good. Its tick and value go; on
+    the entity path its number entity stays, so a cap an earlier version left in the boiler is
+    released at the next start (its state is in the control store)."""
+    from .control_config import MODULATION_CAP_REMOVED
+
+    options = dict(entry.options)
+    if has_control_section(options):
+        control = dict(options[CONTROL])
+        for key in MODULATION_CAP_REMOVED:
+            control.pop(key, None)
+        options[CONTROL] = control
+    hass.config_entries.async_update_entry(entry, options=options, minor_version=26)
 
 
 def _migrate_comfort_correction(hass: HomeAssistant, entry: ConfigEntry) -> None:

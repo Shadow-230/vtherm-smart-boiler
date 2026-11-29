@@ -254,7 +254,6 @@ from .core.loop import (
     parse_last_command,
     remember_command,
 )
-from .core.parameters import ParameterKey
 from .core.readings import BoilerSnapshot, ZoneState
 from .core.relay import (
     PROOF_WINDOW_S,
@@ -790,9 +789,8 @@ class ControlStatus:
     calling_circuits: tuple[str, ...] = ()
     # I12.9: whether the boiler gives the rooms no heat now, and why (``core.boiler_call``).
     no_heat: NoHeat = NO_HEAT_UNKNOWN
-    # I13.7: the modulation cap in force now, in % (``None``: none), and why it is applied or
-    # released (``None``: switched off, none left).
-    modulation_cap: float | None = None
+    # I14.3: a modulation cap an earlier version left, while its release is not done (``None``:
+    # none owed, or one going as it should).
     modulation_cap_state: str | None = None
 
     @property
@@ -859,11 +857,9 @@ class ControlUnit:
         self._hass = hass
         self._coordinator = coordinator
         self.options = options
-        # I13.7: the modulation cap, with its own writer; whether the boiler may hold a cap of
-        # ours is stored with the rest.
-        self._cap = CapUnit(
-            hass, options, lambda: self._coordinator.async_save_control_now(), cap_writer_factory
-        )
+        # I14.3: the release of a modulation cap an earlier version may have left, with its own
+        # writer; whether the boiler may hold one is stored with the rest.
+        self._cap = CapUnit(hass, options, coordinator.config_entry.entry_id, cap_writer_factory)
         self._raw = dict(raw or {})
         self.hand_back_only = hand_back_only
         self._writer_factory = writer_factory
@@ -1194,7 +1190,8 @@ class ControlUnit:
             # The lost link's hand-back issue is up: the next run raises it again at once while
             # the wish is on — Home Assistant brings it back inactive after a restart (PB-14).
             "link_lost_issue": HAND_BACK_LINK in self._hand_back_issues and not self.hand_back_only,
-            # I13.7: the boiler may hold a modulation cap of ours: released at the next start.
+            # I14.3: the boiler may hold a modulation cap an earlier version left: released at
+            # the next start.
             **({"modulation_cap_in_force": True} if self._cap.in_force else {}),
             # I12.22: the curve's outdoor mean, kept through a reload and a restart.
             **_stored_outdoor(session.loop.control.outdoor),
@@ -2043,7 +2040,7 @@ class ControlUnit:
             await self._async_hand_back_writes(now)
         else:
             await self._async_writes(out, now)
-        await self._async_follow_cap(now, out, snapshot, dhw)
+        await self._async_follow_cap(now, out)
         await self._follow_restore(now, blockers, out.hand_back)
         if self._relay_path:
             await self._async_follow_relay(now, out)
@@ -2117,30 +2114,16 @@ class ControlUnit:
                 starting=bool(blockers) and set(blockers) <= KEPT_IN_RECOGNITION,
                 rooms_calling=_rooms_calling(out.decision),
             ),
-            modulation_cap=self._cap.status.level,
             modulation_cap_state=self._cap.status.state,
         )
 
-    async def _async_follow_cap(
-        self, now: float, out: LoopOutput, snapshot: BoilerSnapshot, dhw: bool | None
-    ) -> None:
-        """I13.7: the modulation cap, where the user switched it on — applied while this session
-        holds the boiler, released otherwise. Nothing is written while another controller has
-        the boiler; its step aside hands back, the cap with it."""
+    async def _async_follow_cap(self, now: float, out: LoopOutput) -> None:
+        """I14.3: a modulation cap an earlier version may have left, released. Nothing is
+        written while another controller has the boiler; its step aside hands back, the cap with
+        it."""
         if out.blocked and not out.hand_back:
             return
-        coordinator = self._coordinator
-        parameters = coordinator.parameters
-        await self._cap.async_follow(
-            now,
-            holding=self._session.loop.control.controlling and not out.hand_back,
-            hot_water=dhw,
-            flame=snapshot.flag(Signal.FLAME, coordinator.max_age(Signal.FLAME)),
-            flow=snapshot.number(Signal.FLOW, coordinator.max_age(Signal.FLOW)),
-            setpoint=self._session.loop.setpoint.written,
-            min_power_kw=parameters.value(ParameterKey.BOILER_MIN_POWER),
-            max_power_kw=parameters.value(ParameterKey.BOILER_MAX_POWER),
-        )
+        await self._cap.async_follow(now)
 
     async def _async_ready_to_decide(self, now: float) -> bool:
         """Before any decision: a hand-back the last run left owed is followed first — unless
