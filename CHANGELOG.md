@@ -53,6 +53,13 @@ are GitHub pre-releases.
   where it can be. Through the OpenTherm Gateway, the OTGW firmware over MQTT, or a number entity
   (EMS-ESP, ESPHome); never a relay. The hot-water enable is never sent.
 
+- The boiler stopping once the rooms are warm, shown: the time since the boiler last stopped; a
+  warning when the same rooms stay below their setpoints, or at full demand, for 6 hours while the
+  boiler never stops (rooms taking turns do not count); and the share of the last day some room was
+  active as VT shows it, and VT called the boiler. The principle is in the scope: the rooms reach
+  their setpoints and the boiler stops — neither burning at the minimum around the clock nor short
+  cycling. Only figures: whether to heat stays Versatile Thermostat's.
+
 ### Removed
 
 - The modulation cap (an opt-in limit on the boiler's maximum modulation) is gone: a boiler's power

@@ -1198,6 +1198,7 @@ Alarms from the monitor. They inform; the plugin keeps heating.
 | Low flow: all valves closed while the pump runs | no path for the water | check valves or bypass |
 | Circuit water too hot | flow above the circuit's alarm temperature for its time (a circuit fed straight from the boiler: not while hot water is heated) | check its maximum |
 | Long burn without warming | the burner on for 3 h — gaps of up to 30 min included, so a boiler that keeps stopping and starting counts too — and the rooms not warming: its reason says the water too cool for the rooms short (the flow reached its setpoint at least once in the last half hour, or stays above it with the boiler at its minimum), the boiler at its power limit (the flame on throughout, below its setpoint at high modulation), or the water too hot | water too cool: raise the curve (the correction, where on, raises it); too hot: lower it — the curve, or on an on/off boiler its own water setting |
+| Rooms keep calling | the boiler without a stop (a pause of 30 min or more) for 6 h, and the same rooms below their setpoints by 0.2 K or more, or fully open, all that time — rooms taking turns do not count; its attributes name the rooms | the water too cool for them, or their own controllers; see the long burn's reason |
 
 Repair issues:
 
@@ -1411,6 +1412,9 @@ disabled by default.
 | Signals | on while flame and flow (and a relay) are known and fresh |
 | Outdoor sensor problem | the boiler's outdoor sensor is stuck or disagrees with the weather entity |
 | Long burn without warming | the burner on for 3 h (short gaps included) without the rooms warming, with the likely reason |
+| Since the boiler last stopped | hours since the boiler last stopped — a pause of 30 min or more; 0 while stopped, "at least" where the history kept holds no stop |
+| Rooms active (24 h) | how much of the last day at least one room was active as VT shows it (its heater or valve active), and how much VT called the boiler: VT counts a valve held part open as active, so this shows why the boiler may hardly stop |
+| Rooms keep calling | the same rooms short for 6 h while the boiler never stopped |
 | Alarms (binary sensors, on = problem) | one per check: water pressure, flue gas, starts, ignition, low flow, a circuit's water too hot and the others — the [alarm table](#7-alarms-and-repair-issues) |
 
 **Control**

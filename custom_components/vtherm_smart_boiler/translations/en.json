@@ -2193,6 +2193,25 @@
             "name": "Long burn without warming: what is missing"
           }
         }
+      },
+      "since_boiler_stopped": {
+        "name": "Since the boiler last stopped",
+        "state_attributes": {
+          "stopped_now": {
+            "name": "Stopped now"
+          },
+          "at_least": {
+            "name": "No stop in the history kept (at least)"
+          }
+        }
+      },
+      "room_active_share": {
+        "name": "Rooms active (24 h)",
+        "state_attributes": {
+          "vt_call_share": {
+            "name": "VT calling the boiler (24 h)"
+          }
+        }
       }
     },
     "binary_sensor": {
@@ -2754,6 +2773,20 @@
           },
           "kept": {
             "name": "Kept for tuning"
+          }
+        }
+      },
+      "rooms_keep_calling": {
+        "name": "Rooms keep calling",
+        "state_attributes": {
+          "rooms": {
+            "name": "Rooms"
+          },
+          "zones": {
+            "name": "Zones"
+          },
+          "burning_hours": {
+            "name": "Hours without a stop"
           }
         }
       }

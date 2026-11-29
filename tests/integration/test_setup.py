@@ -3744,7 +3744,12 @@ def test_percent_sensors_use_unit_of_ratio() -> None:
     percents = [
         d for d in sensor.BOILER_SENSORS if d.native_unit_of_measurement == UnitOfRatio.PERCENTAGE
     ]
-    assert {d.key for d in percents} == {"short_burn_share", "condensing_share", "change_report"}
+    assert {d.key for d in percents} == {
+        "short_burn_share",
+        "condensing_share",
+        "change_report",
+        "room_active_share",  # I14.15
+    }
     assert all(type(d.native_unit_of_measurement) is UnitOfRatio for d in percents)
     source = (Path(sensor.__file__)).read_text(encoding="utf-8")
     assert "PERCENTAGE," not in source.replace("UnitOfRatio.PERCENTAGE,", "")

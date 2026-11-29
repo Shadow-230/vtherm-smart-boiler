@@ -151,6 +151,20 @@ a heat pump controller (excluded), or anything that sends data outside.
     entry, measured, learned; the user's entry always wins over measured and learned values, and
     "apply" (0.3) moves only within the band around it (S-58).
 
+14. **The rooms get warm and the boiler stops** — the aim is rooms at their setpoints and a boiler
+    that then stops until the next call. Both extremes are wrong: burning at the minimum around
+    the clock because the rooms never get warm, and short cycling — some 30 starts an hour; a few
+    starts an hour are fine (the owner's decision, 2026-11-29). A boiler that runs long while rooms
+    take turns is fine; the same rooms calling for hours without a break is not, and the plugin
+    says so ("Rooms keep calling": the boiler without a stop for 6 h, the same rooms below their
+    setpoints by 0.2 K or more, or fully open, all that time; provisional, K4). "Calling" here is
+    never "a valve open": a room a PI controller holds at its setpoint opens part of the time.
+    Whether the boiler stops once the rooms are warm is VT's central boiler's decision (principle
+    12): VT counts a valve held part open as an active device, so with a threshold of one device
+    the boiler hardly stops — the plugin shows how long since the boiler last stopped (a pause of
+    30 min or more), and how much of the last day some room was active and VT called. VT's own
+    thresholds and count are not in `vtherm_api`; they are asked of VT's author (I14.15).
+
 ## 4. User levels
 
 | Area | Regular user | Power user |
@@ -585,7 +599,7 @@ entry that chose "room temperature only" before reads as monitoring only (I8.4a,
 | **Monitor** | starts per hour, burn time, condensing share, gas per degree-day, connection state; alarms — information, with a hand-back reaction only where decision 7 allows one (§7); **early warning** (flue gas, ignitions, pressure, hysteresis); **a long burn without warming** — the flame on for 3 h with the rooms not rising: the water too cool for the rooms short, the boiler at its power limit (a warning), the water too hot (`docs/en/development/plans/plan-0.2-g11.md` E); **report explaining changes** (weather / DHW / settings); outdoor sensor check; DHW detection; **forecast recording** (FC0); **signal check** — which optional signals are present and fresh | no |
 | **Advisor** | curve and anti-cycling suggestions with rationale and an "apply" button | no |
 | **Curve (strategy A)** | the water temperature beside VT's on/off, in place of user automations; curve per circuit; effective outdoor temperature; ramp; keep-alive; the "gives no heat" sensor for zone algorithms (under control only) | yes |
-| **Anti-cycling** (to be decided against principle 12, decision 13) | duty cycling at low load, starts-per-hour budget; **planning from the forecast** — mild hours ahead → long cycles from the start (FC2) | yes |
+| **Anti-cycling** (to be decided against principles 12 and 14, decision 13) | duty cycling at low load, starts-per-hour budget; **planning from the forecast** — mild hours ahead → long cycles from the start (FC2) | yes |
 | **Curve tuning (strategy B)** | tuning band Low / Medium / High / Custom (3 / 8 / 15 % defaults); manual / semi-automatic / automatic; **seasonal tune-up** — a little lower each day while rooms hold comfort; per circuit | yes |
 | **Forecast** | **anticipation for slow emitters** — raise water earlier before frost, lower it earlier before a warm or sunny day (FC3); lead time learned per circuit | yes |
 | **DHW** (optional, storage tank only) | fast charging, schedule aligned with learning windows | yes |

@@ -201,6 +201,7 @@ from .core.signal_check import (
     link_connected,
 )
 from .core.signals import GatewayOutdoor, Signal
+from .core.stops import StopsLook, look_at_stops
 from .core.supply import circuit_return, circuit_supply
 from .core.zone_watch import every_zone_unknown_since, issue_due
 from .forecasts import ForecastRecorder
@@ -386,6 +387,9 @@ class MonitorData:
     # Y4: ``features`` by what the configuration gives (the entities follow it); these by
     # what is known now — the "Features" sensor shows them.
     features_now: dict[Feature, FeatureState] = field(default_factory=dict)
+    # I14.15: since the boiler last stopped, the rooms that keep calling while it never stops,
+    # and how much of the day some room was active and VT called (``core.stops``).
+    stops: StopsLook = field(default_factory=StopsLook)
 
 
 class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
@@ -1520,6 +1524,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             lowest_water=self.lowest_water,
             wall_thermostat=wall,
             features_now=features_now,
+            stops=look_at_stops(self.history, now, now - HISTORY_DAYS * DAY),
         )
 
     def configured_features(self) -> dict[Feature, FeatureState]:

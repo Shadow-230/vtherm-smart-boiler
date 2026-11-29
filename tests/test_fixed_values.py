@@ -34,6 +34,7 @@ from custom_components.vtherm_smart_boiler.core import (
     readings,
     relay,
     signal_check,
+    stops,
     zone_watch,
 )
 from custom_components.vtherm_smart_boiler.core import modulation_cap as core_cap
@@ -161,6 +162,12 @@ ROWS: list[tuple[str, Any, Any]] = [
     # I14.3: the release of a modulation cap an earlier version left.
     ("a failed release sent again after 60 s", modulation_cap.CAP_RETRY_S, 60.0),
     ("the release's read-back judged after 120 s", core_cap.READ_BACK_WAIT_S, 120.0),
+    # I14.15: the boiler stops once the rooms are warm.
+    ("a stop is the flame off for 30 min", stops.STOP_S, 30 * 60.0),
+    ("rooms keep calling after 6 h without a stop", stops.KEEP_CALLING_S, 6 * H),
+    ("a room short by 0.2 K or more", stops.BELOW_K, 0.2),
+    ("the shares over the last day", stops.SHARE_S, 24 * H),
+    ("a share rests on 1 h known at least", stops.MIN_KNOWN_S, H),
 ]
 
 
