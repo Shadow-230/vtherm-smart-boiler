@@ -97,6 +97,7 @@ async def test_the_installation_of_a_monitor_only_entry(
     assert view["entities"]["sidebar_page"] == entity_id(hass, entry, "switch", "sidebar_page")
     assert set(view["boiler"]) == {"type", "dhw", "condensing"}
     assert view["curve"] is None  # monitoring only: control sets no water
+    assert view["heat_demand"] is None  # no helper picked without control (I14.16)
     assert view["short_burn_min"] == 10.0  # the monitor's default
     for circuit in view["circuits"]:
         assert set(circuit) == {
@@ -221,7 +222,10 @@ async def test_the_curves_default_exponent_follows_the_rooms(rig: Rig, hass_ws_c
     assert coordinator.config.control.loop.control.curve.exponent == 1.4  # the stored rooms only
     assert coordinator.control_now().loop.control.curve.exponent == 1.3
     client = await connect(rig.hass, hass_ws_client)
-    assert (await client.ask("installation"))["result"]["curve"]["exponent"] == 1.3
+    view = (await client.ask("installation"))["result"]
+    assert view["curve"]["exponent"] == 1.3
+    # I14.16: the helper VT's central boiler switches, for the page's heat-demand lane.
+    assert view["heat_demand"] == rig.zones.helper
 
 
 async def test_a_draft_is_checked_as_the_settings_check_it(rig: Rig, hass_ws_client: Any) -> None:

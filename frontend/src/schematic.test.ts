@@ -4,7 +4,7 @@ import { localize } from "./localize";
 import {
   circuitKind,
   drawSchematic,
-  emitterOf,
+  emittersOf,
   hotWaterOf,
   modeOf,
   schematicView,
@@ -76,9 +76,13 @@ describe("what the settings say", () => {
     expect(circuitKind(circuit("x", "through_boiler", []))).toBe("boiler_mixed");
   });
 
-  it("draws underfloor heating where any of a circuit's zones has it", () => {
-    expect(emitterOf(circuit("x", "unmixed_shared", [["a", "radiator"], ["b", "underfloor"]]))).toBe("floor");
-    expect(emitterOf(circuit("x", "unmixed_shared", [["a", "radiator"]]))).toBe("radiator");
+  it("draws what a circuit's rooms are heated by, both where it feeds both (N31)", () => {
+    const both = circuit("x", "unmixed_shared", [["a", "radiator"], ["b", "underfloor"]]);
+    expect(emittersOf(both)).toEqual(["radiator", "floor"]);
+    expect(emittersOf(circuit("x", "unmixed_shared", [["a", "underfloor"]]))).toEqual(["floor"]);
+    expect(emittersOf(circuit("x", "unmixed_shared", [["a", "radiator"]]))).toEqual(["radiator"]);
+    expect(emittersOf(circuit("x", "unmixed_shared", [["a", "convector"]]))).toEqual(["radiator"]);
+    expect(emittersOf(circuit("x", "unmixed_shared", []))).toEqual(["radiator"]); // rooms not known yet
   });
 });
 
@@ -137,6 +141,48 @@ describe("the drawing", () => {
     expect(xs).toEqual([530, 710, 890]);
   });
 
+  it("draws a radiator and a floor side by side on a circuit that feeds both, moving together (N31)", () => {
+    const both = {
+      ...INSTALLATION,
+      circuits: [circuit("main", "unmixed_shared", [["a", "radiator"], ["b", "underfloor"]])],
+    };
+    const on = drawSchematic(both, "heat", new Set(["main"]));
+    expect(on.circuits[0].emitters).toEqual(["radiator", "floor"]);
+    expect(on.paths.radOn).not.toBe("");
+    expect(on.paths.floorOn).not.toBe("");
+    expect(on.paths.flow).toContain(on.paths.floorOn);
+    const off = drawSchematic(both, "heat", new Set());
+    expect(off.paths.radOff).not.toBe("");
+    expect(off.paths.floorOff).not.toBe("");
+    expect(off.paths.radOn + off.paths.floorOn).toBe("");
+    // Side by side: the radiator's bars all left of the circuit's centre, the floor right of it.
+    const cx = on.circuits[0].cx;
+    const barsAt = [...on.paths.radOn.matchAll(/M([\d.]+) 296/g)].map((m) => Number(m[1]));
+    expect(Math.max(...barsAt) + 10).toBeLessThanOrEqual(cx);
+    const floorAt = [...on.paths.floorOn.matchAll(/H([\d.]+)/g)].map((m) => Number(m[1]));
+    expect(Math.min(...floorAt)).toBeGreaterThanOrEqual(cx);
+  });
+
+  it("keeps two emitters clear of a mixer's bypass and of the next circuit", () => {
+    const both = (id: string) => circuit(id, "separate", [["a", "radiator"], ["b", "underfloor"]]);
+    const four = { ...INSTALLATION, circuits: [both("a"), both("b"), both("c"), both("d")] };
+    const { paths, circuits } = drawSchematic(four, "idle", new Set());
+    const width = 540 / 4;
+    const xs = [...(paths.radOff + paths.floorOff).matchAll(/[MH]([\d.]+)/g)].map((m) => Number(m[1]));
+    for (const c of circuits) {
+      const mine = xs.filter((x) => Math.abs(x - c.cx) < width / 2);
+      expect(Math.min(...mine)).toBeGreaterThan(c.cx - 68); // the bypass runs at x − 68
+      expect(Math.max(...mine)).toBeLessThan(c.cx + width / 2);
+    }
+  });
+
+  it("moves a radiator's water down its bars while it takes it (N22)", () => {
+    const { paths } = drawSchematic(INSTALLATION, "heat", new Set(["radiators"]));
+    expect(paths.flow).toMatch(/M[\d.]+ 300V380/);
+    const still = drawSchematic(INSTALLATION, "heat", new Set());
+    expect(still.paths.flow).not.toMatch(/M[\d.]+ 300V380/);
+  });
+
   it("draws a boiler with no circuits", () => {
     const none = { ...INSTALLATION, circuits: [] };
     const { paths, circuits } = drawSchematic(none, "idle", new Set());
@@ -161,6 +207,18 @@ describe("the circuits taking water", () => {
     const view = schematicView(inputs([called("on"), entity("sensor.calling", "2"), ...vt]));
     expect(view.circuits.every((c) => !c.active)).toBe(true);
     expect(view.mode).toBe("heat");
+  });
+
+  it("include the only circuit whenever the boiler heats, even with no room named (N22)", () => {
+    const one = { ...INSTALLATION, circuits: [INSTALLATION.circuits[0]] };
+    const unknown = entity("sensor.calling", "unknown"); // VT has handed no rooms over
+    const heating = schematicView(inputs([called("on"), unknown], one));
+    expect(heating.circuits[0].active).toBe(true);
+    expect(heating.paths.radOn).not.toBe("");
+    const idle = schematicView(inputs([called("off"), unknown], one));
+    expect(idle.circuits[0].active).toBe(false);
+    const hotWater = schematicView(inputs([entity("binary_sensor.dhw", "on"), unknown], one));
+    expect(hotWater.circuits[0].active).toBe(false);
   });
 });
 

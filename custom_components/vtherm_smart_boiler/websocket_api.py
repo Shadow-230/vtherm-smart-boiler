@@ -122,6 +122,9 @@ def installation_view(hass: HomeAssistant, coordinator: SmartBoilerCoordinator) 
         ],
         "signals": {signal.value: entity_id for signal, entity_id in config.signals.items()},
         "weather": config.weather,
+        # I14.16: the helper VT's central boiler switches — when VT asked for heat, for the
+        # page's lane; the user's own entity, none of VT's data (I12). None without control.
+        "heat_demand": config.vt_boiler_helper,
         "entities": dict(sorted(entities.items())),
         "curve": _curve_settings(coordinator),
         # The monitor's own short-burn length, so the page marks short burns as the monitor does.

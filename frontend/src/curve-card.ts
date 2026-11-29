@@ -12,6 +12,7 @@ import {
   place,
   ticks,
   waterAt,
+  waterBounds,
   whereNow,
   type Chart,
   type Draft,
@@ -308,7 +309,9 @@ export class SmartBoilerCurve extends LitElement {
       .map((v) => `M0 ${(place(chart, 0, v).y * H).toFixed(1)}H${W}`)
       .join("");
     const zero = place(chart, 0, chart.waterFrom).x * W;
-    const limits = [settings.hard_min, settings.hard_max]
+    // The lines at the bounds control applies, not its own cap alone (N24).
+    const bounds = waterBounds(settings);
+    const limits = [bounds.lowest, bounds.highest]
       .map((v) => `M0 ${(place(chart, 0, v).y * H).toFixed(1)}H${W}`)
       .join("");
     const now = where ? pct(where.outdoor, where.water) : null;
@@ -346,11 +349,11 @@ export class SmartBoilerCurve extends LitElement {
               const at = pct(p[0], p[1]);
               return html`<span class="past" style="left: ${at.left}; top: ${at.top}"></span>`;
             })}
-            <span class="limit-label" style="top: ${pct(0, settings.hard_max).top}"
-              >${this.t("curve.highest", { value: t(settings.hard_max) })}</span
+            <span class="limit-label" style="top: ${pct(0, bounds.highest).top}"
+              >${this.t("curve.highest", { value: t(bounds.highest) })}</span
             >
-            <span class="limit-label" style="top: ${pct(0, settings.hard_min).top}"
-              >${this.t("curve.lowest", { value: t(settings.hard_min) })}</span
+            <span class="limit-label" style="top: ${pct(0, bounds.lowest).top}"
+              >${this.t("curve.lowest", { value: t(bounds.lowest) })}</span
             >
             ${now ? html`<span class="now" style="left: ${now.left}; top: ${now.top}"></span>` : nothing}
             ${handle && draft
@@ -449,7 +452,7 @@ export class SmartBoilerCurve extends LitElement {
             <dt>${this.t("curve.exponent")}</dt>
             <dd>${formatNumber(settings.exponent, lang, 2)}</dd>
             <dt>${this.t("curve.limits")}</dt>
-            <dd>${t(settings.hard_min)} / ${t(settings.hard_max)}</dd>
+            <dd>${t(bounds.lowest)} / ${t(bounds.highest)}</dd>
             <dt>${this.t("curve.correction")}</dt>
             <dd>
               ${settings.comfort_correction

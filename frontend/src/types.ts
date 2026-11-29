@@ -70,6 +70,9 @@ export interface Installation {
   circuits: CircuitInfo[];
   signals: Record<string, string>;
   weather: string | null;
+  /** The helper VT's central boiler switches, where control picked one: when VT asked for heat
+   * (I14.16). Missing from an older plugin. */
+  heat_demand?: string | null;
   entities: Record<string, string>;
   curve: CurveSettings | null;
   /** The monitor's short-burn length, minutes. */

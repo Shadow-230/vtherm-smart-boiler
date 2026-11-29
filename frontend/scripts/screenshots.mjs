@@ -48,6 +48,7 @@ const VIEWS = [
   { name: "column-340-pl-pause", width: 900, height: 900, query: "?flame=0&cards=1&column=340", scale: 2, cards: true, column: true },
   { name: "column-420-pl-combi-hot-water", width: 900, height: 900, query: "?combi=1&dhw=1&cards=1&column=420", scale: 2, cards: true, column: true },
   { name: "column-420-en", width: 900, height: 900, query: "?lang=en&cards=1&column=420", scale: 2, cards: true, column: true },
+  { name: "desktop-pl-one-circuit", width: 1280, height: 900, query: "?one=1", scale: 1 },
 ];
 
 // The boiler's body and the tank in the drawing's units (schematic.ts, `drawSchematic`; the view box

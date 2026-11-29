@@ -1,5 +1,6 @@
 // The last 24 h card (docs/en/development/plans/plan-0.2-i10.md, I10.3d): the water the plugin
-// asked, flow and return, the burns, and a scrubber with play that picks the moment the whole
+// asked, flow and return, the boiler's states one lane each — heat demand, flame, heating, hot
+// water (plan-0.2-i14.md, I14.16) —, and a scrubber with play that picks the moment the whole
 // overview shows. It tells the overview the moment with an `at-change` event: a time, or `null`
 // for now.
 import { LitElement, css, html, nothing, svg } from "lit";
@@ -11,9 +12,9 @@ import {
   hourTicks,
   numbers,
   rangeOf,
+  stateLanes,
   stepPath,
   known,
-  stretches,
   valueAt,
   type History,
   type Series,
@@ -187,21 +188,17 @@ export class SmartBoilerTimeline extends LitElement {
     const path = (series: Series) => stepPath(series, from, to, low, high, W, H);
     const share = (t: number) => `${(((t - from) / (to - from)) * 100).toFixed(3)}%`;
     const width = (a: number, b: number) => `${Math.max(0.25, ((b - a) / (to - from)) * 100).toFixed(3)}%`;
-    const hotWater = signal("dhw_active");
-    const heat = stretches(signal("flame"), from, to, (s) => s === "on");
-    const water = stretches(hotWater, from, to, (s) => s === "on");
     const grid: string[] = [];
     for (let v = low; v <= high; v += 10) grid.push(`M0 ${(((high - v) / (high - low)) * H).toFixed(1)}H${W}`);
     const cursor = share(this.at ?? to);
     const moment = this.at ?? to;
     const last = (series: Series) => valueAt(series, moment);
+    const lanes = stateLanes(installation, history, from, to, moment);
     return html`
       <div class="legend">
         ${known(requested) ? html`<span><i class="line dash"></i>${this.t("timeline.legend_requested")} ${formatTemperature(last(requested), lang)}</span>` : nothing}
         ${known(flow) ? html`<span><i class="line flow"></i>${this.t("timeline.legend_flow")} ${formatTemperature(last(flow), lang)}</span>` : nothing}
         ${known(ret) ? html`<span><i class="line ret"></i>${this.t("timeline.legend_return")} ${formatTemperature(last(ret), lang)}</span>` : nothing}
-        ${heat.length ? html`<span><i class="box heat"></i>${this.t("timeline.legend_heat")}</span>` : nothing}
-        ${water.length ? html`<span><i class="box hot"></i>${this.t("timeline.legend_hot_water")}</span>` : nothing}
       </div>
       <div class="chart">
         <div class="yaxis" aria-hidden="true">
@@ -221,11 +218,21 @@ export class SmartBoilerTimeline extends LitElement {
             </svg>
             <span class="cursor" style="left: ${cursor}"></span>
           </div>
-          <div class="strip">
-            ${heat.map(([a, b]) => html`<span class="burn heat" style="left: ${share(a)}; width: ${width(a, b)}"></span>`)}
-            ${water.map(([a, b]) => html`<span class="burn hot" style="left: ${share(a)}; width: ${width(a, b)}"></span>`)}
-            <span class="cursor" style="left: ${cursor}"></span>
-          </div>
+          ${lanes.map((lane) => {
+            const name = this.t(`timeline.lane_${lane.key}`);
+            const state = lane.on == null ? "—" : this.t(lane.on ? "timeline.lane_on" : "timeline.lane_off");
+            return html`<div class="lane ${lane.key}">
+              <div class="lane-name" aria-hidden="true">
+                <span>${name}</span><span class="lane-now ${lane.on ? "on" : ""}">${state}</span>
+              </div>
+              <div class="strip" role="img" aria-label=${`${name}: ${state}`}>
+                ${lane.stretches.map(
+                  ([a, b]) => html`<span class="burn" style="left: ${share(a)}; width: ${width(a, b)}"></span>`,
+                )}
+                <span class="cursor" style="left: ${cursor}"></span>
+              </div>
+            </div>`;
+          })}
           <input
             class="scrub"
             type="range"
@@ -256,6 +263,8 @@ export class SmartBoilerTimeline extends LitElement {
       --sb-requested: #2a78d6;
       --sb-flow: #eb6834;
       --sb-return: #1baf7a;
+      --sb-demand: #7f56d9;
+      --sb-flame: #e34948;
     }
     .card {
       background: var(--card-background-color, #fff);
@@ -365,19 +374,17 @@ export class SmartBoilerTimeline extends LitElement {
     .line.ret {
       border-color: var(--sb-return);
     }
-    .box {
-      display: inline-block;
-      width: 10px;
-      height: 10px;
-      border-radius: 3px;
+    .lane.demand {
+      --sb-lane: var(--sb-demand);
     }
-    .box.heat,
-    .burn.heat {
-      background: var(--sb-requested);
+    .lane.flame {
+      --sb-lane: var(--sb-flame);
     }
-    .box.hot,
-    .burn.hot {
-      background: var(--sb-flow);
+    .lane.ch {
+      --sb-lane: var(--sb-requested);
+    }
+    .lane.dhw {
+      --sb-lane: var(--sb-flow);
     }
     .chart {
       display: flex;
@@ -435,19 +442,34 @@ export class SmartBoilerTimeline extends LitElement {
       stroke: var(--sb-return);
       stroke-width: 2px;
     }
+    .lane {
+      margin-top: 6px;
+    }
+    .lane-name {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11px;
+      line-height: 14px;
+      color: var(--secondary-text-color);
+    }
+    .lane-now.on {
+      color: var(--primary-text-color);
+      font-weight: 600;
+    }
     .strip {
       position: relative;
-      height: 26px;
-      margin-top: 8px;
-      border-radius: 6px;
+      height: 14px;
+      border-radius: 4px;
       background: var(--secondary-background-color, rgba(0, 0, 0, 0.06));
     }
     .burn {
       position: absolute;
-      top: 5px;
-      bottom: 5px;
-      border-radius: 3px;
+      top: 2px;
+      bottom: 2px;
+      border-radius: 2px;
       min-width: 2px;
+      background: var(--sb-lane);
     }
     .cursor {
       position: absolute;
