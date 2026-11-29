@@ -320,6 +320,21 @@ def test_every_icon_belongs_to_an_entity() -> None:
         assert set(keys) <= set(SOURCE["entity"][domain]), domain
 
 
+def test_no_text_names_another_plugin() -> None:
+    """I14.9 (N15): the plugin's texts name no other plugin — SmartPI, Auto-TPI — in any
+    language: what another plugin does is its own documentation's."""
+    for language, texts in (("en", SOURCE), ("pl", _texts("pl.json"))):
+        found = [path for path, text in _strings(texts) if "SmartPI" in text or "Auto-TPI" in text]
+        assert found == [], language
+
+
+def _strings(texts: object, path: str = "") -> list[tuple[str, str]]:
+    """Every text in a translation file, with its path."""
+    if isinstance(texts, dict):
+        return [found for key, value in texts.items() for found in _strings(value, f"{path}/{key}")]
+    return [(path, texts)] if isinstance(texts, str) else []
+
+
 def test_x6_texts_are_translated() -> None:
     """X6: the thermostat-terminals question's errors and notice, the wall thermostat's
     attributes and issues, and the lowest water temperature's sensor and issues — every coded
@@ -1272,7 +1287,7 @@ def test_sb10_texts_are_translated() -> None:
 # Step 3.1's specification points that are texts: each option description named here says it,
 # wherever the option is asked (``data_description``), and the issue is worded as settled.
 SAID: list[tuple[str, str, str]] = [
-    ("SB-12", "design_flow", "SmartPI (0.4.0) learns its own outdoor term"),
+    ("SB-12", "design_flow", "Set it to what the house needs, no higher"),  # I14.9
     ("SB-35", "max_flow", "own maximum is the only one"),
     ("SB-35", "topology", "own maximum, not the plugin's"),
     ("SB-35", "hand_back", "own maximum is the only one"),

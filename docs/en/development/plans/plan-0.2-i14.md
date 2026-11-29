@@ -195,7 +195,7 @@ advice: tick it in VT. In two cases that advice breaks the heat call.
     degree-days, and the low-flow warning (as a bypass).
 - **The repair's text** names both cases, and advises a change in VT only where neither applies.
 
-#### I14.9 Texts (N15)
+#### I14.9 Texts (N15) ✅
 
 No description names SmartPI or another plugin. The design flow's description is the first to
 change; every language is checked.

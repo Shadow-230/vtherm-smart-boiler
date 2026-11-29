@@ -33,6 +33,7 @@ are GitHub pre-releases.
   details; "one entity for two signals" names the other field. An outdoor sensor that shows the
   weather entity's own value — a template falling back to the forecast — is named on the outdoor
   sensor problem.
+- No text names another plugin: the design flow's description no longer speaks of SmartPI.
 - Where Versatile Thermostat already runs at a first installation, the dialog after **Create**
   says to reload it once, and its repair comes after a minute instead of 15. The Boiler page is
   told too.
