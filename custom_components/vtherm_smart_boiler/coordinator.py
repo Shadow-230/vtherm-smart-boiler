@@ -208,6 +208,7 @@ from .transport.entities import (
     gateway_signals,
     read_temperature,
     reading_from_state,
+    unitless,
     weather_from_state,
 )
 from .transport.mqtt_reports import MqttReports, ems_esp_topics, mqtt_signals, otgw_topics
@@ -1156,7 +1157,9 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             _append(history.weather, t, weather_from_state(state).value)
         if entity_id == self.config.setpoint_read_back:
             # Read as the CH setpoint signal would be: the evidence's setpoint under control.
-            value = reading_from_state(Signal.CH_SETPOINT, state).value
+            value = reading_from_state(
+                Signal.CH_SETPOINT, state, unitless=unitless(self.hass)
+            ).value
             _append(history.setpoint_read_back, t, value)
         if entity_id == self._control_entity:
             # P-96: the control state as its sensor showed it; unavailable is unknown.

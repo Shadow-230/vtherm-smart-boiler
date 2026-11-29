@@ -285,6 +285,7 @@ from .transport.entities import (
     temperature_from_state,
     temperature_unit_of,
     through_cloud,
+    unitless,
 )
 from .transport.writers import (
     HandBackCheck,
@@ -3746,7 +3747,7 @@ class ControlUnit:
                 now - target.sent_at, self.options.hand_back_timeout_s
             ):
                 state = self._hass.states.get(check.entity_id)
-                value = temperature_from_state(state).value
+                value = temperature_from_state(state, unitless(self._hass)).value
                 rule = replace(check.rule, own=own)
                 # The plugin's last value unknown: a report after the command, as ever.
                 carried = not self._wrote_setpoint and rule.release_from is not None

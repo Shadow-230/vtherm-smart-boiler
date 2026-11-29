@@ -73,7 +73,7 @@ from ..core.limits import GRID_EPSILON, Grid, is_on_grid
 from ..core.modulation_cap import RELEASED_PCT
 from ..core.relay import CONTEXTS_KEPT
 from ..units import celsius_to, parse_number
-from .entities import grid_from_state, reported_at, shown_step, step_scale
+from .entities import grid_from_state, reported_at, shown_step, step_scale, unitless
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant, State
@@ -209,17 +209,20 @@ def _finite(value: float) -> float:
     return value
 
 
-def _as_entity_takes_it(state: State, value: float, scale: float = 1.0) -> float:
+def _as_entity_takes_it(
+    state: State, value: float, scale: float = 1.0, no_unit: str | None = "°C"
+) -> float:
     """A °C value in a number entity's own unit (a °F entity gets °F). It must already lie on
     the entity's grid (``min`` + n * ``step``) and inside its ``min`` and ``max`` — the loop and
     the hand-back put it there, inside the limits (P-15, P-98); anything else is refused, never
     rounded here, so the guard compares the value the device gets. ``scale``: the step's
-    factor into the shown unit (PB-42)."""
+    factor into the shown unit (PB-42); ``no_unit``: the unit of an entity without one (I14.2) —
+    unknown, so refused, where Home Assistant runs in °F."""
     unit = state.attributes.get("unit_of_measurement")
     step = shown_step(state, scale)
     if step is None:
         value = round(value, 1)  # no grid: a tenth of a kelvin, as always
-    converted = celsius_to(value, unit if isinstance(unit, str) else None)
+    converted = celsius_to(value, unit if isinstance(unit, str) else None, no_unit)
     if converted is None:
         raise WriteError(f"{state.entity_id}: unit {unit!r} is not a temperature unit")
     low = parse_number(state.attributes.get("min"))
@@ -441,7 +444,9 @@ class EntityWriter(_ServiceWriter):
 
     async def write_setpoint(self, value: float) -> None:
         target = self._check_target(self._setpoint)
-        checked = _as_entity_takes_it(target, _finite(value), step_scale(self._hass, target))
+        checked = _as_entity_takes_it(
+            target, _finite(value), step_scale(self._hass, target), unitless(self._hass)
+        )
         await self._take()
         await self._call_entity("set_value", self._setpoint, value=checked)
 
@@ -454,7 +459,9 @@ class EntityWriter(_ServiceWriter):
 
     async def _set_value(self, celsius: float, timeout_s: float | None) -> None:
         target = self._check_target(self._setpoint)
-        value = _as_entity_takes_it(target, celsius, step_scale(self._hass, target))
+        value = _as_entity_takes_it(
+            target, celsius, step_scale(self._hass, target), unitless(self._hass)
+        )
         await self._call_entity("set_value", self._setpoint, timeout_s=timeout_s, value=value)
 
     async def hand_back(
@@ -480,7 +487,7 @@ class EntityWriter(_ServiceWriter):
         # The values on the setpoint entity's grid, inside the limits (P-15): the lowest never
         # below itself, the hand-back value never above the highest water temperature.
         setpoint = self._hass.states.get(self._setpoint)
-        grid = grid_from_state(setpoint, step_scale(self._hass, setpoint))
+        grid = grid_from_state(setpoint, step_scale(self._hass, setpoint), unitless(self._hass))
         lowest = self._lowest_to_write(grid)
         # 1. The lowest water temperature, with the release target only; one the entity cannot
         # take fails in its own part (PB-27).

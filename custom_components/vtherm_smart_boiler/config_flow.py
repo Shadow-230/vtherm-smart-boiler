@@ -161,13 +161,14 @@ from .core.installation import BoilerClass, BoilerType, CircuitControl, HeatSour
 from .core.metrics import ModulationScale
 from .core.parameters import Estimate, ParameterKey, ParameterSet, Source
 from .core.relay import TIMER_MIN_S, RelayPowerOn, RelayReports, RelayRest, RelayTimer
-from .core.signals import Signal
+from .core.signals import SIGNAL_SPECS, Signal, SignalKind
 from .transport.entities import (
     read_bounds,
     read_grid,
     relay_hvac_modes,
     temperature_unit_of,
     through_cloud,
+    unitless,
 )
 from .vtherm_link import (
     any_handed_over,
@@ -303,6 +304,25 @@ def entity_suitable(hass: HomeAssistant, entity_id: object, filters: EntityFilte
             continue
         return True
     return False
+
+
+def unitless_temperature_errors(
+    hass: HomeAssistant, user_input: Mapping[str, Any]
+) -> dict[str, str]:
+    """I14.2: with Home Assistant in °F, a temperature signal whose entity states no unit is
+    refused — its value could be a device's own °C or a template's °F, and it would read as
+    unknown; a unit given to the entity settles it. In °C no unit is °C, as ever."""
+    if unitless(hass) is not None:
+        return {}
+    errors: dict[str, str] = {}
+    for key, entity in user_input.items():
+        signal = _known(Signal, key)
+        if signal is None or SIGNAL_SPECS[signal].kind is not SignalKind.TEMPERATURE:
+            continue
+        state = hass.states.get(entity) if isinstance(entity, str) and entity else None
+        if state is not None and state.attributes.get("unit_of_measurement") in (None, ""):
+            errors[key] = "temperature_without_unit"
+    return errors
 
 
 def entity_errors(
@@ -3136,6 +3156,8 @@ class _Steps:
             unit = None if state is None else state.attributes.get("unit_of_measurement")
             if not errors and unit not in (None, "%"):
                 errors = {"modulation": "modulation_not_percent"}  # e.g. a power sensor
+            if not errors:
+                errors = unitless_temperature_errors(self.hass, user_input)  # type: ignore[attr-defined]
             if not errors:
                 errors = shared_signal_error(self.options, user_input) or read_back_error(
                     self.options, user_input

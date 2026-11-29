@@ -74,7 +74,7 @@ loops without their own mixer? Yes / No / I don't know."
 Existing entries: the question is unanswered, so control stays off (handed back where it was on),
 and a repair asks it.
 
-#### I14.2 Temperatures in °F read safely
+#### I14.2 Temperatures in °F read safely ✅
 
 Before any unit is shown (I14.13), check every temperature the plugin reads — the signals, VT's
 rooms, the weather — with Home Assistant set to °F, where sensors report °F. What is known now:
@@ -84,6 +84,10 @@ as °C whatever its unit was not checked.
 Change: `core/` keeps °C. Each read converts from the entity's own unit, and each write to a
 number entity converts to it. What an entity without a unit means is decided in the step. The
 tests also run with Home Assistant set to °F. If a read is found unsafe, this step fixes it.
+
+Built: every read and write already took the entity's own unit (an acceptance test ran in °F).
+The gap was an entity stating no unit, always taken as °C. Now it is °C only where Home Assistant
+runs in °C; in °F it reads as unknown, and the signals form refuses it until it has a unit.
 
 #### I14.3 The modulation cap goes
 

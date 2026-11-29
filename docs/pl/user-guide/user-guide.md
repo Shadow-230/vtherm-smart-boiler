@@ -152,7 +152,10 @@ Może istnieć tylko jeden wpis integracji: obsługuje jeden kocioł.
      jak bramka stoi między termostatem a kotłem, wskaźnik restartu.
    - **Sygnały kotła** — encja dla każdego sygnału, który masz; do sterowania co najmniej płomień
      i zasilanie. Przy sterowaniu temperaturą wody także odczyty zwrotne: nastawa c.o. odebrana
-     przez kocioł (wymagana) i odczyt zwrotny włączenia ogrzewania.
+     przez kocioł (wymagana) i odczyt zwrotny włączenia ogrzewania. Temperatury są czytane
+     w jednostce każdej encji. Encja bez jednostki liczy się jako °C; gdy Home Assistant
+     działa w °F, jest odrzucana — jej wartość może być w °C urządzenia albo w °F — więc
+     najpierw nadaj jej jednostkę.
    - **Kocioł** — co o nim wiesz; nieznane wartości zostaw puste.
    - **Obieg: <nazwa>** — jedna pozycja na obieg grzewczy (do czterech na poziomie
      zaawansowanym): jego typ; dla obiegu prosto z kotła — czy zasila pętle podłogówki bez

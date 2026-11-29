@@ -139,6 +139,9 @@ Only one entry of the integration can exist: it runs one boiler.
    - **Boiler signals** — the entity for each signal you have; at least flame and flow for
      control. With control of the water temperature, also the read-backs: the heating setpoint
      the boiler received (required) and the heating on/off read-back.
+     Temperatures are read in each entity's own unit. An entity that states no unit counts as
+     °C; with Home Assistant set to °F it is refused — its value could be the device's own °C
+     or °F — so give it its unit first.
    - **Boiler** — what you know about it; leave unknown values empty.
    - **Circuit: <name>** — one item per heating circuit (up to four at the advanced level): its
      type; for a circuit straight from the boiler, whether it feeds underfloor loops without
