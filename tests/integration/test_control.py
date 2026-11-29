@@ -13655,7 +13655,7 @@ class FakeCap:
     writes and shows them, unless ``stuck`` (a device that keeps its own value)."""
 
     hass: HomeAssistant
-    entity_id: str = "number.fake_max_modulation"
+    entity_id: str = "input_number.fake_max_modulation"  # the number domain is the plugin's too
     writes: list[float] = field(default_factory=list)
     stuck: bool = False
     value: float = 50.0
@@ -13667,7 +13667,7 @@ class FakeCap:
                 self.value = float(call.data["value"])
             self.publish()
 
-        self.hass.services.async_register("number", "set_value", set_value)
+        self.hass.services.async_register("input_number", "set_value", set_value)
         self.publish()
 
     def publish(self) -> None:

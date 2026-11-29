@@ -815,6 +815,12 @@ def _flow_fields() -> tuple[dict[str, set[str]], dict[str, set[str]]]:
     powered = options | {"signals": {"boiler_power": "sensor.x"}}
     relay = flow.control_relay_schema(powered, {"relay_off_timer": "minutes"})
     fields["control_relay"] |= {str(m) for m in relay.schema}
+    # I14.18: the hot-water setpoint's form at its fullest — a gateway among two set up, and a
+    # writable entity.
+    for connection, gateways in (("opentherm_gw", ["gw1", "gw2"]), ("other_entity", [])):
+        hot_water = {"level": "advanced", "boiler": {"connection": connection, "dhw": "combi"}}
+        schema = flow.hot_water_schema(hot_water, gateways)
+        fields.setdefault("hot_water", set()).update(str(m) for m in schema.schema)
     # I6.2: the signals step reads its hint for the connection into its description.
     from custom_components.vtherm_smart_boiler.control_config import Connection
 

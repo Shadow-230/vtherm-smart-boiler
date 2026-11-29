@@ -43,6 +43,16 @@ are GitHub pre-releases.
   says to reload it once, and its repair comes after a minute instead of 15. The Boiler page is
   told too.
 
+### Added
+
+- The hot-water setpoint, the owner's one exception to "nothing written to the boiler's persistent
+  memory": off by default, switched on under **Hot water** (advanced level) where the boiler heats
+  hot water. A number entity writes the boiler's hot-water setpoint only when a person or an
+  automation changes it — never from a loop, never at a start — at most 10 times in 24 hours,
+  within the boiler's own bounds where they are read (35–65 °C where nothing is known), read back
+  where it can be. Through the OpenTherm Gateway, the OTGW firmware over MQTT, or a number entity
+  (EMS-ESP, ESPHome); never a relay. The hot-water enable is never sent.
+
 ### Removed
 
 - The modulation cap (an opt-in limit on the boiler's maximum modulation) is gone: a boiler's power

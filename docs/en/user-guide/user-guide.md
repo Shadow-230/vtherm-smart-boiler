@@ -716,6 +716,27 @@ entity shows it. While a release is not done, **Control state** says so
 asks you to check the boiler's maximum modulation and set it back to the boiler's own (usually
 100 %).
 
+### 4.14 The hot-water setpoint (opt-in)
+
+Off by default. At the advanced level, the options' **Hot water** item switches it on where the
+boiler heats hot water and its connection can write the setpoint: Home Assistant's OpenTherm
+Gateway, the OTGW firmware over MQTT, or a number entity you pick (EMS-ESP's selected hot-water
+temperature, ESPHome's hot-water setpoint) — never a relay. The plugin then gives you a **Hot-water
+setpoint** number:
+
+- It writes only when you or an automation set it — never by itself, never again on its own,
+  never at a start or a reload. At most 10 writes in 24 hours, counted through restarts; one more
+  is refused with a message. The boiler or its gateway may keep this value in memory that wears
+  with writes — the OTGW stores every new value in its EEPROM — so this is the one exception to
+  [5.6](#56-nothing-goes-to-the-boilers-permanent-memory), made on purpose.
+- Its range is the boiler's own (OpenTherm ID 48) where you pick the two sensors that report it,
+  a picked number's own minimum and maximum, else 35–65 °C.
+- Where you pick the boiler's own hot-water setpoint (ID 56; `TdhwSet` on the OTGW firmware), the
+  number shows it, and its attribute **Taken by the boiler** turns "No" when it does not follow a
+  value within two minutes.
+- Hot water is never switched on or off, nothing is scheduled, and nothing is handed back: the
+  value is yours, kept by the boiler as a setting made on its panel would be.
+
 ## 5. Connecting the boiler
 
 The plugin reads the boiler through entities you pick in its forms. To control the boiler it
@@ -918,7 +939,9 @@ issue tell you why.
 The plugin writes only values that expire or that the device holds in working memory. A target
 declared persistent, or of unknown type, is never written: control stays off and says why. Curve
 parameters stored in the boiler are never written. The plugin also leaves the boiler's hot-water
-enable as it was.
+enable as it was. One exception, the owner's, switched on by you: the hot-water setpoint
+([4.14](#414-the-hot-water-setpoint-opt-in)), written only when you set it, at most 10 times a
+day.
 
 ### 5.7 ESPHome OpenTherm
 
@@ -1450,6 +1473,7 @@ risks. The main ones — described, not advised:
 | Write type of a picked target | unknown — not written | expiring or held must be declared; a wrong declaration wears the boiler's memory or lets a value lapse |
 | Hand-back value | none — entered with its effect | the same number means "own control" on one device and "no heat" on another |
 | Alarm reactions | information — a few alarms always hand back | an alarm set to hand back stops control until you switch it off and on |
+| Hot-water setpoint (advanced) | off | a number that writes the boiler's hot-water setpoint when set, at most 10 times a day; the boiler may keep it in memory that wears with writes; too high scalds at the tap ([4.14](#414-the-hot-water-setpoint-opt-in)) |
 | Return by itself after another controller | off | on, control returns 60 minutes after the last foreign value, while the other controller may still be there |
 
 Every default and the reason for it: the defaults table in [`docs/en/specification/scope.md`, §7](../specification/scope.md#7-features-by-stage). Values marked
