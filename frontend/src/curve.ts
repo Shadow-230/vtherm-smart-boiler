@@ -1,7 +1,7 @@
 // The curve card's arithmetic (docs/en/development/plans/plan-0.2-i10.md, I10.3c): where things
 // fall on the chart, "where we are" from the control state, and the last days' decisions from the
 // recorder. The curve's points themselves come from the plugin (vtherm_smart_boiler/curve): the
-// page never computes a curve of its own.
+// page never computes a curve of its own — only where a draft's handle sits at the design point.
 import type { CurveSettings, HassEntity } from "./types";
 
 export type Point = [outdoor: number, water: number];
@@ -70,7 +70,6 @@ function num(value: unknown): number | null {
 export interface Where {
   outdoor: number;
   water: number;
-  room: number | null;
 }
 
 /** "Where we are": the outdoor temperature the water was decided with and the water decided,
@@ -80,7 +79,7 @@ export function whereNow(controlState: HassEntity | undefined): Where | null {
   const outdoor = num(a.curve_outdoor);
   const water = num(a.target);
   if (outdoor == null || water == null) return null;
-  return { outdoor, water, room: num(a.curve_room) };
+  return { outdoor, water };
 }
 
 /** One recorded state of the control state sensor, as Home Assistant's history answers it. */
@@ -109,22 +108,34 @@ export function pastDecisions(states: Recorded[]): Point[] {
   return out;
 }
 
+/** A draft of the curve: its slope and shift (I14.11). */
 export interface Draft {
-  design_outdoor: number;
-  design_flow: number;
-  offset: number;
+  slope: number;
+  shift: number;
 }
 
-/** A dragged design point, kept where a curve can stand: the frost between −30 and −5 °C, the
- * water between 25 and 80 °C, on half degrees. The plugin's checks still judge it. */
-export function dragTo(chart: Chart, x: number, y: number): Pick<Draft, "design_outdoor" | "design_flow"> {
-  const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
-  const outdoor = chart.outdoorTo - clamp(x, 0, 1) * (chart.outdoorTo - chart.outdoorFrom);
+/** The settings' own bounds and steps (the plugin's `core/curve.py`, the curve's form). */
+export const SLOPE = { min: 0.2, max: 4, step: 0.05 };
+export const SHIFT = { min: -15, max: 15, step: 0.5 };
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+/** A slope on the form's steps, within its bounds. */
+export function steppedSlope(slope: number): number {
+  return clamp(Number((Math.round(slope / SLOPE.step) * SLOPE.step).toFixed(2)), SLOPE.min, SLOPE.max);
+}
+
+/** The water a draft gives at the design point: where the handle sits. */
+export function designWater(settings: CurveSettings, draft: Draft): number {
+  return settings.room + draft.slope * (settings.room - settings.design_outdoor) + draft.shift;
+}
+
+/** The handle dragged up or down at the design point: the slope that puts the curve's water
+ * there, on the form's steps and within its bounds; the shift stays. The plugin's checks still
+ * judge it. */
+export function dragTo(chart: Chart, y: number, settings: CurveSettings, draft: Draft): Pick<Draft, "slope"> {
   const water = chart.waterTo - clamp(y, 0, 1) * (chart.waterTo - chart.waterFrom);
-  return {
-    design_outdoor: clamp(Math.round(outdoor * 2) / 2, -30, -5),
-    design_flow: clamp(Math.round(water * 2) / 2, 25, 80),
-  };
+  return { slope: steppedSlope((water - draft.shift - settings.room) / (settings.room - settings.design_outdoor)) };
 }
 
 /** The draft's water at one outdoor temperature, read off the points the plugin gave. */
