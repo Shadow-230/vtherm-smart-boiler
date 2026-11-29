@@ -980,7 +980,7 @@ def with_slope_curve(
     params: Mapping[str, Any] | None = None,
     exponent: float = EXPONENT_BEFORE_DEFAULT,
 ) -> Any:
-    """I14.11 (minor version 27): a control section with its curve as its slope and shift
+    """I14.11 (minor version 28): a control section with its curve as its slope and shift
     (``curve_as_slope``), and without the fallback setpoint, which has no field now."""
     if not isinstance(section, Mapping):
         return section

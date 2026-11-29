@@ -823,7 +823,7 @@ async def H1(r: Run):
 async def E1(r: Run):
     """the circuit's highest water temperature (the curve's hard maximum before I8) in hard
     frost"""
-    d = await r.options(curve={"max_flow": 48.0, "slope": 0.8})  # 52.5 °C at −15 °C, capped
+    d = await r.options(curve={"max_flow": 48.0, "slope": 0.8})  # 49.5 °C at −15 °C, capped
     r.note(f"options {d.get('type')} {d.get('errors')}")
     await r.sim("set_outdoor", temperature=-25)
     t = time.time()
@@ -1033,11 +1033,11 @@ BASE_EXPECT: dict[str, dict[str, object]] = {
     "opentherm_gw": {
         # The starts criterion's instances store the boiler's own curve (shift 5 K): a gateway
         # scenario on one of them is not run (J4 of 2026-11-18).
-        "curve.shift": 4.5,
+        "curve.shift": 1.5,
         "circuit.max_flow": None,
         "vt_boiler_helper": "input_boolean.j4_vt_central_boiler",  # I12.8
         "comfort_correction": False,
-        "curve.slope": 0.89,
+        "curve.slope": 0.96,
     },
     "entity": {
         "write_type": "held",

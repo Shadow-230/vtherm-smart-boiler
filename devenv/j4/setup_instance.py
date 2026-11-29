@@ -71,7 +71,7 @@ GATEWAY_READ_BACKS = {
     "ch_enabled": "binary_sensor.otgw_sim_boiler_master_ch_enabled",
 }
 # Instance 1's base as the flow first asks it (options.py BASE_GATEWAY); base.py walks the rest.
-CURVE = {"slope": 0.89, "shift": 4.5, "hard_min": 20.0, "comfort_correction": False}
+CURVE = {"slope": 0.96, "shift": 1.5, "hard_min": 20.0, "comfort_correction": False}
 BEHAVIOUR = {"vt_boiler_helper": VT_HELPER, "ramp_k_per_min": 1.0, "decision_interval_min": 5.0}
 
 

@@ -131,13 +131,16 @@ def test_missing_readings_hold_the_last_value_then_give_up() -> None:
 
 def test_a_slope_and_a_shift_set_the_curve_from_the_20_degree_reference() -> None:
     """I14.11: as boiler makers set it — the water at 20 °C + the shift at 20 °C outdoors and
-    above, rising by the slope per degree below; a straight line while ``CURVE_BEND`` is 1."""
-    assert (CURVE_ROOM_C, CURVE_BEND) == (20.0, 1.0)
+    above, rising by the slope per degree on average down to −15 °C — bent by the fixed mild
+    ``CURVE_BEND`` (1.2, the owner's answer 1b): a little steeper in mild weather."""
+    assert (CURVE_ROOM_C, CURVE_BEND) == (20.0, 1.2)
     assert (SLOPE_BOUNDS, SHIFT_BOUNDS) == ((0.2, 4.0), (-15.0, 15.0))
     curve = curve_of(1.2, 3.0)
     assert curve.flow(20.0) == pytest.approx(23.0)
     assert curve.flow(25.0) == pytest.approx(23.0)
-    assert curve.flow(0.0) == pytest.approx(20.0 + 3.0 + 1.2 * 20.0)
+    bent = 20.0 + 3.0 + 1.2 * 35.0 * (20.0 / 35.0) ** (1 / 1.2)
+    assert curve.flow(0.0) == pytest.approx(bent)
+    assert curve.flow(0.0) > 20.0 + 3.0 + 1.2 * 20.0  # above the straight line in mild weather
     assert curve.flow(-15.0) == pytest.approx(20.0 + 3.0 + 1.2 * 35.0)
     assert slope_of(curve) == pytest.approx(1.2)
     assert curve.offset == 3.0
@@ -146,26 +149,28 @@ def test_a_slope_and_a_shift_set_the_curve_from_the_20_degree_reference() -> Non
 @pytest.mark.parametrize(
     ("old", "worst_k"),
     [
-        # A straight curve, any room and offset: met exactly.
-        (HeatingCurve(design_outdoor=-15.0, design_flow=55.0, room=20.0, exponent=1.0), 0.15),
+        # Straight ones (1.0), any room and offset: 0.83 K and 0.75 K at most.
+        (HeatingCurve(design_outdoor=-15.0, design_flow=55.0, room=20.0, exponent=1.0), 0.9),
         (
             HeatingCurve(
                 design_outdoor=-20.0, design_flow=50.0, room=21.0, exponent=1.0, offset=2.0
             ),
-            0.15,
+            0.8,
         ),
-        # Bent ones: radiators (1.3), convectors (1.4), underfloor (1.1).
-        (HeatingCurve(design_outdoor=-15.0, design_flow=55.0, room=20.0, exponent=1.3), 1.5),
-        (HeatingCurve(design_outdoor=-20.0, design_flow=70.0, room=21.0, exponent=1.4), 2.0),
-        (HeatingCurve(design_outdoor=-15.0, design_flow=35.0, room=20.0, exponent=1.1), 0.3),
+        # Underfloor (1.1): 0.30 K; radiators (1.3): 0.30 K and, steeper, 0.51 K; convectors
+        # (1.4): 0.70 K.
+        (HeatingCurve(design_outdoor=-15.0, design_flow=35.0, room=20.0, exponent=1.1), 0.35),
+        (HeatingCurve(design_outdoor=-15.0, design_flow=55.0, room=20.0, exponent=1.3), 0.35),
+        (HeatingCurve(design_outdoor=-20.0, design_flow=70.0, room=20.0, exponent=1.3), 0.55),
+        (HeatingCurve(design_outdoor=-20.0, design_flow=70.0, room=21.0, exponent=1.4), 0.75),
     ],
 )
 def test_an_earlier_curve_is_fitted_by_a_slope_and_a_shift(
     old: HeatingCurve, worst_k: float
 ) -> None:
-    """I14.11: the migration's fit — the least-squares straight line over the old curve's
-    heating range, its design outdoor temperature to 15 °C — meets a straight curve but for its
-    rounding (0.01 on the slope, 0.1 K on the shift) and a bent one within 2 K."""
+    """I14.11: the migration's fit — least squares over the old curve's heating range, its
+    design outdoor temperature to 15 °C, onto the curve ``CURVE_BEND`` bends — meets every old
+    curve within 1 K: a straight one within 0.9 K, a bent one within 0.75 K."""
     slope, shift = fit_slope_shift(old)
     assert SLOPE_BOUNDS[0] <= slope <= SLOPE_BOUNDS[1]
     assert SHIFT_BOUNDS[0] <= shift <= SHIFT_BOUNDS[1]
@@ -175,7 +180,7 @@ def test_an_earlier_curve_is_fitted_by_a_slope_and_a_shift(
 
 def test_a_fit_beyond_the_makers_bounds_is_held_at_them() -> None:
     """A curve steeper than 4 K/K, or one shifted far down, is held at the bounds."""
-    steep = HeatingCurve(design_outdoor=5.0, design_flow=80.0, room=20.0, exponent=1.0)
+    steep = HeatingCurve(design_outdoor=10.0, design_flow=80.0, room=20.0, exponent=1.0)
     assert fit_slope_shift(steep)[0] == SLOPE_BOUNDS[1]
     low = HeatingCurve(design_outdoor=-15.0, design_flow=40.0, room=20.0, exponent=1.0, offset=-20)
     assert fit_slope_shift(low)[1] == SHIFT_BOUNDS[0]

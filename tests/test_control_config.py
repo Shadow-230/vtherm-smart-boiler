@@ -77,7 +77,7 @@ def test_otgw_defaults_are_cautious() -> None:
     assert options.loop.ch_writes
     control = options.loop.control
     assert control.curve.design_flow == 55.0
-    assert control.curve.exponent == 1.0  # I14.11: a straight curve
+    assert control.curve.exponent == 1.2  # I14.11: the fixed mild bend, whatever the rooms
     assert control.boiler_max == 65.0
     assert control.limits.hard_min == 20.0  # the lowest water temperature (decision 2)
     assert options.reaction("outside_change") is AlarmReaction.HAND_BACK
@@ -130,7 +130,7 @@ def test_underfloor_exponent_and_circuit_cap() -> None:
         (Zone("climate.a", "main", EmitterType.UNDERFLOOR),),
     )
     options = parse_control(OTGW, installation, None)
-    assert options.loop.control.curve.exponent == 1.0  # I14.11: the rooms no longer bend it
+    assert options.loop.control.curve.exponent == 1.2  # I14.11: the rooms no longer bend it
     assert options.loop.control.circuit_max == 40.0
     assert options.loop.control.outdoor_time_constant_s == 12 * HOUR  # I13.8
 

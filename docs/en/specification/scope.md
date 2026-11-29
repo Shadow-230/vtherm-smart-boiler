@@ -834,15 +834,17 @@ How control decides (principle 12):
   70 % open while heat flows (−0.7 K at most, with thermostatic heads and a curve 10 K too high).
 - **The heating curve by slope and shift** (I14.11; the owner's notes 14, 16, 17, after I14.10's
   look at boiler makers' curves). From a fixed room reference of 20 °C: water = 20 °C + shift +
-  slope × (20 °C − outdoor) below 20 °C outdoors, 20 °C + shift above. The slope 0.2–4.0 (no
-  default), the shift −15 to +15 K (0). The curve is straight: its bend is one constant in the
-  core (1.0), with no field. No room temperature is asked — Auto, Manual and the rooms Auto left
+  35 K × slope × ((20 °C − outdoor) / 35 K)^(1/1.2) below 20 °C outdoors, 20 °C + shift above —
+  the slope is the mean rise per degree down to −15 °C. The slope 0.2–4.0 (no default), the
+  shift −15 to +15 K (0). The bend is one constant in the core, 1.2 — a fixed mild bend between
+  underfloor 1.1 and radiators 1.3, so the emitters do not decide it (the owner's answer 1b,
+  decision 2, 2026-11-29) — with no field. No room temperature is asked — Auto, Manual and the rooms Auto left
   out (G11 D) went — and the rooms no longer bend it. A curve above the highest water temperature
   is cut there, as a boiler's own limit cuts its curve; the lowest water temperature must stay
   below the curve at −15 °C. An upgraded entry gets the slope and shift fitted to its old curve
   by least squares over its heating range (its design point to 15 °C outdoors), the exponent as
-  entered, else as its rooms gave it: straight curves exact to rounding, radiators (1.3) within
-  1.5 K, convectors (1.4) within 2.0 K, underfloor (1.1) within 0.3 K.
+  entered, else as its rooms gave it: straight curves (1.0) within 0.83 K, underfloor (1.1)
+  within 0.38 K, radiators (1.3) within 0.51 K, convectors (1.4) within 0.70 K.
 - **"Off"** goes through the heating switch (built-in OTGW: `CH=0`, held, with `CS` of at least
   8 °C; a relay: the relay off). Control without a usable heating switch is blocked, and such
   installations get the monitor, as is decision 1's alternative (a low `CS` with `CH` left alone).

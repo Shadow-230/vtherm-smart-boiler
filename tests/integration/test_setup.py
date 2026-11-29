@@ -1238,7 +1238,7 @@ STORED_BY_MINOR[27] = BEFORE_28  # I14.14: the monitor's judgements without fiel
 # I14.11 (28): the curve as its slope and shift, fitted to the old one — −18 °C / 55 °C, the
 # radiators' exponent 1.3 (one circuit, no room listed); the design outdoor temperature measured.
 CURRENT_OPTIONS = BEFORE_28 | {
-    "control": {**BEFORE_28["control"], "curve": {"slope": 0.82, "shift": 4.4}},
+    "control": {**BEFORE_28["control"], "curve": {"slope": 0.9, "shift": 1.5}},
     "parameters": {"boiler_min_power": 4.0, "boiler_max_power": 25.0},
 }
 STORED_BY_MINOR[28] = CURRENT_OPTIONS
@@ -1292,9 +1292,9 @@ async def test_an_entry_from_before_keeps_the_high_pressure_limits_it_ran_with(
 @pytest.mark.parametrize(
     ("options", "expected", "replaced"),
     [
-        (  # I14.11 (27): fitted with the building's −18 °C, which then goes
+        (  # I14.11 (28): fitted with the building's −18 °C, which then goes
             {"control": {"curve": {"design_outdoor": -18.0, "design_flow": 55.0}}},
-            {"control": {"curve": {"slope": 0.82, "shift": 4.4}}, "parameters": {}},
+            {"control": {"curve": {"slope": 0.9, "shift": 1.5}}, "parameters": {}},
             False,
         ),
         (  # no design flow: no curve; the building, and with it the design load, gone at 27
@@ -1317,7 +1317,7 @@ async def test_an_entry_from_before_keeps_the_high_pressure_limits_it_ran_with(
         ),
         (  # the building's −20 °C fits the curve
             {"control": {"curve": {"design_flow": 55.0}}, "parameters": {"design_outdoor": -20.0}},
-            {"control": {"curve": {"slope": 0.79, "shift": 4.4}}, "parameters": {}},
+            {"control": {"curve": {"slope": 0.86, "shift": 1.4}}, "parameters": {}},
             False,
         ),
         (
@@ -1338,7 +1338,7 @@ async def test_the_curves_design_outdoor_temperature_becomes_the_buildings(
     """I6 (minor version 6): one design outdoor temperature, the building's. A curve's own value
     moves there and replaces the building's, logged, so control's curve stays as it ran; a value
     the building could not take stays in the curve, which control reads first; an entry without
-    one is left as it is. I14.11 (27) then fits the curve's slope and shift with it, and the
+    one is left as it is. I14.11 (28) then fits the curve's slope and shift with it, and the
     design outdoor temperature goes."""
     from custom_components.vtherm_smart_boiler import async_migrate_entry
 
@@ -1526,7 +1526,7 @@ async def test_an_upgraded_entry_keeps_the_heat_loss_it_entered(
 ) -> None:
     """I8.3b (minor version 13, decision B5): the floor area, the insulation and the thermal mass
     go; an entered loss coefficient becomes the design load it gives, so the heat loss stays as
-    entered. I14.11 (27): the building goes, with its design load, design outdoor temperature
+    entered. I14.11 (28): the building goes, with its design load, design outdoor temperature
     and heating threshold — the plugin measures them (the owner's note 8)."""
     from custom_components.vtherm_smart_boiler import async_migrate_entry
 
@@ -2054,13 +2054,13 @@ async def test_an_upgraded_entry_drops_the_reference_room(hass: HomeAssistant) -
 @pytest.mark.parametrize(
     ("control", "expected"),
     [
-        (  # I14.11 (27): Manual at 21 °C, fitted from the 20 °C reference
+        (  # I14.11 (28): Manual at 21 °C, fitted from the 20 °C reference
             {"write_path": "opentherm_gw", "curve": {"design_flow": 55.0, "room": 21.0}},
-            {"write_path": "opentherm_gw", "curve": {"slope": 0.84, "shift": 6.3}},
+            {"write_path": "opentherm_gw", "curve": {"slope": 0.9, "shift": 3.5}},
         ),
         (  # Manual at 20 °C
             {"write_path": "opentherm_gw", "curve": {"design_flow": 55.0}},
-            {"write_path": "opentherm_gw", "curve": {"slope": 0.89, "shift": 4.5}},
+            {"write_path": "opentherm_gw", "curve": {"slope": 0.96, "shift": 1.5}},
         ),
         (  # no design flow: not entered
             {"write_path": "opentherm_gw", "curve": {"room_mode": "auto"}},
@@ -2077,7 +2077,7 @@ async def test_an_upgraded_entry_keeps_the_curves_room_it_ran_with(
     """G11 D (minor version 8): the curve's room temperature is Auto by default now. A curve
     that stored no mode ran on the value entered, and keeps that — "Manual", its room as stored
     (none: 20 °C, as it ran); a stored mode stays; a section without a curve gets Auto once one
-    is entered. Through I14.11 (27) each ends as its slope and shift from the 20 °C reference."""
+    is entered. Through I14.11 (28) each ends as its slope and shift from the 20 °C reference."""
     from custom_components.vtherm_smart_boiler import async_migrate_entry
 
     entry = MockConfigEntry(
@@ -2261,9 +2261,9 @@ async def test_an_entry_of_any_earlier_minor_version_migrates_to_this_ones_optio
     ("circuits", "curve", "expected"),
     [
         # One circuit, a room on it listed as underfloor: the curve ran with 1.1.
-        ([{"id": "main", "underfloor": ["climate.a"]}], {"design_flow": 35.0}, (0.41, 0.7)),
+        ([{"id": "main", "underfloor": ["climate.a"]}], {"design_flow": 35.0}, (0.44, -0.7)),
         # An exponent entered wins over the rooms'.
-        ([{"id": "main"}], {"design_flow": 55.0, "exponent": 1.4}, (0.86, 5.8)),
+        ([{"id": "main"}], {"design_flow": 55.0, "exponent": 1.4}, (0.93, 2.9)),
         # Several circuits: the straight one's rooms, convectors only — 1.4; offset kept as shift.
         (
             [
@@ -2276,10 +2276,10 @@ async def test_an_entry_of_any_earlier_minor_version_migrates_to_this_ones_optio
                 {"id": "b", "zones": ["climate.c"], "convectors": ["climate.c"]},
             ],
             {"design_flow": 60.0, "design_outdoor": -20.0, "offset": 2.0},
-            (0.87, 8.4),
+            (0.95, 5.2),
         ),
         # The circuits unreadable: the radiators' 1.3.
-        ("not a list", {"design_flow": 55.0}, (0.89, 4.5)),
+        ("not a list", {"design_flow": 55.0}, (0.96, 1.5)),
         # Already a slope: left as it is.
         ([{"id": "main"}], {"slope": 1.2, "shift": -1.0}, (1.2, -1.0)),
     ],
@@ -2288,7 +2288,7 @@ async def test_an_entry_of_any_earlier_minor_version_migrates_to_this_ones_optio
 async def test_the_curve_becomes_its_slope_and_shift(
     hass: HomeAssistant, circuits: Any, curve: dict[str, Any], expected: tuple[float, float]
 ) -> None:
-    """I14.11 (minor version 27): the curve as its slope and shift from the 20 °C reference,
+    """I14.11 (minor version 28): the curve as its slope and shift from the 20 °C reference,
     fitted to the one it ran with — its exponent as entered, else as its rooms gave it (I12.17):
     the lowest emitter on the circuit it served. The fallback setpoint goes, and the building
     with the heating threshold entered; other parameters stay."""
@@ -2301,7 +2301,7 @@ async def test_the_curve_becomes_its_slope_and_shift(
         "parameters": {"heating_threshold": 16.0, "boiler_min_power": 4.0},
     }
     entry = MockConfigEntry(
-        domain=DOMAIN, title="Boiler", data={}, options=options, version=1, minor_version=26
+        domain=DOMAIN, title="Boiler", data={}, options=options, version=1, minor_version=27
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)

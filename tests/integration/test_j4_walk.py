@@ -107,7 +107,7 @@ async def test_instance_1_base_is_asked_and_saved(
     control = _control(rig)
     assert control["topology"] == "gateway_with_thermostat"
     assert control["thermostat_kind"] == "opentherm"
-    assert control["curve"] == {"slope": 0.89, "shift": 4.5}  # I14.11
+    assert control["curve"] == {"slope": 0.96, "shift": 1.5}  # I14.11
     assert control["hard_min"] == 20.0
     assert control["comfort_correction"] is False
     assert control["vt_boiler_helper"] == j4_options.VT_HELPER
@@ -174,7 +174,7 @@ async def test_a_refused_answer_comes_back_with_its_errors(rig: Rig, hass_client
     runner sees which."""
     await start(rig, entry_options=ONE_CIRCUIT)
     rest = await _rest(rig, hass_client)
-    change = j4_options.BASE_GATEWAY | {"hard_min": 50.0, "slope": 0.6}  # 45.5 °C at −15 °C
+    change = j4_options.BASE_GATEWAY | {"hard_min": 50.0, "slope": 0.6}  # 42.5 °C at −15 °C
     result = await walk.save_options(
         rest, _entry_id(rig), change, j4_options.GATEWAY_ITEMS, strict=False
     )

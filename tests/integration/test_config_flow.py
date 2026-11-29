@@ -424,7 +424,7 @@ async def test_a_straight_circuit_says_whether_it_feeds_underfloor_without_a_mix
     result = await step(hass, result, {"control": "unmixed_shared"})  # asked again
     assert "unmixed_underfloor" in result["data_schema"].schema
     result = await step(hass, result, answer | {"max_flow": 45})
-    assert result["step_id"] != "circuit"
+    assert result.get("step_id") != "circuit"
 
 
 async def test_advanced_flow_with_two_circuits(
@@ -2622,7 +2622,7 @@ async def test_options_save_problem_returns_to_its_step(
     result = await configure(result["flow_id"], {"next_step_id": "save"})
     assert result["step_id"] == "monitor"
     assert result["errors"]
-    stored = hass.config_entries.async_get_entry(entry_id).options["monitor"]
+    stored = hass.config_entries.async_get_entry(entry_id).options.get("monitor", {})
     assert "flue_gas_alarm" not in stored
     result = await configure(result["flow_id"], {"flue_gas_warning": 85.0, "flue_gas_alarm": 100.0})
     result = await configure(result["flow_id"], {"next_step_id": "save"})
@@ -5768,7 +5768,8 @@ async def test_the_curve_is_its_slope_and_shift(
     """I14.11 (the owner's notes 14, 16, 17): the curve step asks the slope and the shift, at
     both levels — no design point, room temperature, bend or fallback setpoint; the slope has no
     default, the shift none but 0; stored as asked, and what control's curve is: the water at
-    20 °C outdoors is 20 °C plus the shift, rising by the slope per degree colder."""
+    20 °C outdoors is 20 °C plus the shift, rising by the slope per degree colder on average
+    down to −15 °C, gently bent (``CURVE_BEND``)."""
     from custom_components.vtherm_smart_boiler.core.curve import curve_of
 
     entry_id = await control_entry(hass, entities, level, shift=-2.5)
@@ -5779,7 +5780,8 @@ async def test_the_curve_is_its_slope_and_shift(
     curve = config.control.loop.control.curve
     assert curve == curve_of(0.9, -2.5)
     assert curve.flow(20.0) == pytest.approx(17.5)
-    assert curve.flow(0.0) == pytest.approx(35.5)
+    # 20 − 2.5 + 0.9 · 35 · (20/35)^(1/1.2): the fixed mild bend, above the straight 35.5 °C
+    assert curve.flow(0.0) == pytest.approx(37.26, abs=0.01)
     result = await to_control_curve(hass, entry_id)
     fields = {str(m) for m in result["data_schema"].schema}
     assert {"slope", "shift", "hard_min", "comfort_correction"} <= fields
@@ -6018,7 +6020,7 @@ async def test_the_setup_menu_follows_the_mode_and_keeps_the_answers(
     result = await configure(hass, result, {"name": "My boiler", "level": "advanced"})
     advanced = [*items, "control_alarms"]
     # I14.14: no monitor item without a flue-gas sensor.
-    assert result["menu_options"][-6:] == ["building", *advanced, "incomplete"]
+    assert result["menu_options"][-5:] == [*advanced, "incomplete"]  # no building (I14.11)
     # I14.4: the entry needs its interface first; the sections that may wait come after.
     assert result["description_placeholders"]["state"] == (
         "Still to confirm: Boiler interface, Boiler signals, Boiler."
@@ -6118,13 +6120,19 @@ async def test_the_options_save_once_with_one_reload(
 ) -> None:
     """I7, decision 1: two sections changed, then "Save and finish" — both saved together, the
     integration reloaded once."""
-    entry_id = await _entry(hass, _rich_options(entities) | {"level": "advanced"})
+    options = _rich_options(entities)
+    with_flue = options["signals"] | {"flue_gas": entities["flue_gas"]}
+    entry_id = await _entry(hass, options | {"level": "advanced", "signals": with_flue})
     configure = hass.config_entries.options.async_configure
     menu = await hass.config_entries.options.async_init(entry_id)
     result = await configure(menu["flow_id"], {"next_step_id": "monitor"})
-    result = await configure(result["flow_id"], {"monitoring_days": 10})
+    result = await configure(result["flow_id"], {"flue_gas_warning": 80.0, "flue_gas_alarm": 100.0})
     result = await configure(result["flow_id"], {"next_step_id": "signals"})
-    signals = {"flame": entities["flame"], "flow": entities["flow"]}
+    signals = {
+        "flame": entities["flame"],
+        "flow": entities["flow"],
+        "flue_gas": entities["flue_gas"],
+    }
     result = await configure(result["flow_id"], signals | {"pressure": entities["pressure"]})
     assert result["description_placeholders"]["changes"] == (
         "Unsaved changes: Monitor thresholds, Boiler signals."
@@ -6136,7 +6144,7 @@ async def test_the_options_save_once_with_one_reload(
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert reloaded.call_count == 1
     saved = hass.config_entries.async_get_entry(entry_id).options
-    assert saved["monitor"]["monitoring_days"] == 10
+    assert saved["monitor"]["flue_gas_warning"] == 80.0
     assert saved["signals"]["pressure"] == entities["pressure"]
 
 

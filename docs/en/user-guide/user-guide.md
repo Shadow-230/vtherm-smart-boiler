@@ -371,24 +371,25 @@ While heating is on, the plugin sets the boiler's water (flow) temperature:
 
 1. **The heating curve** — you enter it as boiler makers do: its **slope** (required, no
    default) and its **shift** (0 by default). The water is 20 °C plus the shift when it is
-   20 °C outside, and it gets warmer by the slope for every degree colder:
+   20 °C outside, and it gets warmer as it gets colder. The slope is the average rise per degree
+   down to −15 °C, so the water at −15 °C is
+   20 °C + shift + 35 × slope. The curve bends gently, by a fixed amount between what underfloor
+   heating and radiators need: a little steeper in mild weather, flatter in frost. Above 20 °C
+   outside the water stays at 20 °C + shift.
 
-   water = 20 °C + shift + slope × (20 °C − outdoor temperature), never below 20 °C + shift.
-
-   A slope of 1.0 with no shift gives 35 °C at 5 °C outside and 55 °C at −15 °C. Radiators
+   A slope of 1.0 with no shift gives about 37 °C at 5 °C outside and 55 °C at −15 °C. Radiators
    usually need a slope of about 1.0 to 1.5, underfloor heating about 0.3 to 0.6. If your boiler
    has its own curve, its slope and shift are a good start. The slope goes from 0.2 to 4.0, the
    shift from −15 to +15 °C. Too steep, or shifted too high, wastes gas and makes the burner start
-   and stop; too low leaves rooms cold. The curve is a straight line, and it no longer depends on
-   a room temperature or on your rooms. The **Heating curve** item also shows the highest water
+   and stop; too low leaves rooms cold. The bend is fixed, with no setting, and the curve no
+   longer depends on a room temperature or on your rooms. The **Heating curve** item also shows the highest water
    temperature of the circuits fed straight from the boiler and the boiler's maximum heating
    setpoint — the lower applies: a curve above it is cut there. With several circuits, the curve
    serves the one fed straight from the boiler, and the comfort correction reads that circuit's
    zones.
 
    **After an upgrade** the plugin turns the curve you had into a slope and shift that give
-   nearly the same water: within about 1.5 °C for radiators and 0.3 °C for underfloor heating,
-   over the heating season's outdoor temperatures. Check the new values once on the Boiler page.
+   nearly the same water: within about 1 °C, over the heating season's outdoor temperatures. Check the new values once on the Boiler page.
 2. **Lowest water temperature** — the curve never goes below it. Default 20 °C (provisional).
    Too low, and the boiler may stop by itself again and again in mild weather; a boiler that does
    not condense may condense in its flue. Take the value from the boiler's manual. The monitor

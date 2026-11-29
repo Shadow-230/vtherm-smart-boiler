@@ -24,8 +24,8 @@ from run import SCENARIOS, ZONES, NotRun, Run, check_written_exactly, main
 
 FLAME = "binary_sensor.boiler_sim_flame"
 SMARTPI_ZONE = "climate.zone_bedroom"
-LOW_CURVE = {"slope": 0.4}  # 38.5 °C at −15 °C: well below what the simulated house needs
-HIGH_CURVE = {"slope": 1.2}  # 66.5 °C: above it, the rooms ease off, their valves well under 70 %
+LOW_CURVE = {"slope": 0.4}  # 35.5 °C at −15 °C: well below what the simulated house needs
+HIGH_CURVE = {"slope": 1.2}  # 63.5 °C: above it, the rooms ease off, their valves well under 70 %
 
 
 async def correction_on(r: Run) -> bool:

@@ -395,25 +395,27 @@ Gdy grzanie jest włączone, wtyczka ustawia temperaturę wody w kotle (temperat
 
 1. **Krzywa grzewcza** — wpisujesz ją tak jak producenci kotłów: jej **nachylenie** (wymagane,
    bez wartości domyślnej) i **przesunięcie** (domyślnie 0). Przy 20 °C na zewnątrz woda ma
-   20 °C plus przesunięcie, a na każdy stopień zimniej robi się cieplejsza o nachylenie:
-
-   woda = 20 °C + przesunięcie + nachylenie × (20 °C − temperatura zewnętrzna), nigdy poniżej
+   20 °C plus przesunięcie, a im zimniej, tym jest cieplejsza. Nachylenie to średni przyrost na
+   stopień aż do −15 °C, więc przy −15 °C woda ma
+   20 °C + przesunięcie + 35 × nachylenie. Krzywa lekko się wygina, o stałą wartość pomiędzy tym,
+   czego potrzebuje podłogówka, a tym, czego potrzebują grzejniki: przy łagodnej pogodzie jest
+   nieco bardziej stroma, w mrozy bardziej płaska. Powyżej 20 °C na zewnątrz woda zostaje na
    20 °C + przesunięcie.
 
-   Nachylenie 1,0 bez przesunięcia daje 35 °C przy 5 °C na zewnątrz i 55 °C przy −15 °C.
+   Nachylenie 1,0 bez przesunięcia daje około 37 °C przy 5 °C na zewnątrz i 55 °C przy −15 °C.
    Grzejniki zwykle potrzebują nachylenia około 1,0–1,5, ogrzewanie podłogowe około 0,3–0,6.
    Jeśli kocioł ma własną krzywą, jej nachylenie i przesunięcie są dobrym początkiem. Nachylenie
    wynosi od 0,2 do 4,0, przesunięcie od −15 do +15 °C. Za strome albo za wysoko przesunięte
-   marnuje gaz i każe palnikowi często startować; za niskie zostawia pokoje zimne. Krzywa jest
-   prostą linią i nie zależy już od temperatury pokojowej ani od pokoi. Pozycja **Krzywa
+   marnuje gaz i każe palnikowi często startować; za niskie zostawia pokoje zimne. Wygięcie jest
+   stałe, bez ustawienia, a krzywa nie zależy już od temperatury pokojowej ani od pokoi. Pozycja **Krzywa
    grzewcza** pokazuje też najwyższą temperaturę wody obiegów zasilanych prosto z kotła i
    maksymalną nastawę c.o. kotła — obowiązuje niższa: krzywa powyżej niej jest na niej ucinana.
    Przy kilku obiegach krzywa służy obiegowi zasilanemu prosto z kotła, a korekta komfortu bierze
    pod uwagę strefy tego obiegu.
 
    **Po aktualizacji** wtyczka zamienia dotychczasową krzywą na nachylenie i przesunięcie, które
-   dają prawie tę samą wodę: z dokładnością do około 1,5 °C dla grzejników i 0,3 °C dla
-   ogrzewania podłogowego, w temperaturach zewnętrznych sezonu grzewczego. Sprawdź raz nowe
+   dają prawie tę samą wodę: z dokładnością do około 1 °C, w temperaturach zewnętrznych sezonu
+   grzewczego. Sprawdź raz nowe
    wartości na stronie Kocioł.
 2. **Najniższa temperatura wody** — krzywa nigdy nie schodzi poniżej niej. Domyślnie 20 °C
    (wartość tymczasowa). Przy zbyt niskiej kocioł może w łagodną pogodę raz po raz sam się

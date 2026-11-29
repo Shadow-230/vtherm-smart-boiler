@@ -141,7 +141,7 @@ ROWS: list[tuple[str, Any, Any]] = [
     ("the slope held at -15 °C inside", curve.CURVE_REFERENCE_OUTDOOR_C, -15.0),
     ("the slope's bounds", curve.SLOPE_BOUNDS, (0.2, 4.0)),
     ("the shift's bounds", curve.SHIFT_BOUNDS, (-15.0, 15.0)),
-    ("a straight curve until the owner decides a bend", curve.CURVE_BEND, 1.0),
+    ("a fixed mild bend of 1.2 (the owner's answer 1b)", curve.CURVE_BEND, 1.2),
     ("the 25 C migration floor", control_config.MIGRATED_HARD_MIN, 25.0),
     ("a flow rise of 5 K as proof of heat", relay.PROOF_FLOW_RISE_K, 5.0),
     ("20 remembered contexts", relay.CONTEXTS_KEPT, 20),

@@ -392,7 +392,11 @@ def own_curve_loop(
     }
     if comfort_correction is not None:
         control["comfort_correction"] = comfort_correction
-    return parse_control(control, installation, None).loop
+    loop = parse_control(control, installation, None).loop
+    # The plugin's curve bends (``CURVE_BEND``, I14.11); the boiler's own is straight. The
+    # comparison is of the control, not of two curves: the boiler's straight line takes its place.
+    straight = replace(loop.control.curve, exponent=1.0)
+    return replace(loop, control=replace(loop.control, curve=straight))
 
 
 def starts(result: SimResult, start: float, end: float) -> int:

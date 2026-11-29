@@ -873,17 +873,19 @@ Jak sterowanie podejmuje decyzje (zasada 12):
   gdy płynie ciepło (najwyżej −0,7 K, przy głowicach termostatycznych i krzywej o 10 K za wysokiej).
 - **Krzywa grzewcza przez nachylenie i przesunięcie** (I14.11; uwagi 14, 16, 17 właściciela, po
   przeglądzie krzywych producentów kotłów w I14.10). Od stałej temperatury odniesienia 20 °C:
-  woda = 20 °C + przesunięcie + nachylenie × (20 °C − temperatura zewnętrzna) poniżej 20 °C na
-  zewnątrz, 20 °C + przesunięcie powyżej. Nachylenie 0,2–4,0 (bez wartości domyślnej),
-  przesunięcie od −15 do +15 K (0). Krzywa jest prosta: jej wygięcie to jedna stała w rdzeniu
-  (1,0), bez pola. Nie pyta się o temperaturę pokojową — Auto, Ręczna i pokoje pomijane przez Auto
+  woda = 20 °C + przesunięcie + 35 K × nachylenie × ((20 °C − temperatura zewnętrzna) / 35 K)^(1/1,2)
+  poniżej 20 °C na zewnątrz, 20 °C + przesunięcie powyżej — nachylenie to średni przyrost na
+  stopień aż do −15 °C. Nachylenie 0,2–4,0 (bez wartości domyślnej), przesunięcie od −15 do
+  +15 K (0). Wygięcie to jedna stała w rdzeniu, 1,2 — stałe, łagodne wygięcie pomiędzy
+  podłogówką 1,1 a grzejnikami 1,3, więc nie decydują o nim odbiorniki (odpowiedź 1b
+  właściciela, decyzja 2, 2026-11-29) — bez pola. Nie pyta się o temperaturę pokojową — Auto, Ręczna i pokoje pomijane przez Auto
   (G11 D) zniknęły — a pokoje już nie wyginają krzywej. Krzywa powyżej najwyższej temperatury
   wody jest na niej ucinana, jak krzywą kotła ucina jego własny limit; najniższa temperatura wody
   musi zostać poniżej krzywej przy −15 °C. Wpis po aktualizacji dostaje nachylenie i
   przesunięcie dopasowane do starej krzywej metodą najmniejszych kwadratów w jej zakresie
   grzania (od punktu projektowego do 15 °C na zewnątrz), z wykładnikiem wpisanym albo takim, jaki
-  dawały pokoje: proste krzywe dokładnie co do zaokrąglenia, grzejniki (1,3) w granicach 1,5 K,
-  konwektory (1,4) 2,0 K, podłogówka (1,1) 0,3 K.
+  dawały pokoje: proste krzywe (1,0) w granicach 0,83 K, podłogówka (1,1) 0,38 K, grzejniki
+  (1,3) 0,51 K, konwektory (1,4) 0,70 K.
 - **„Wyłączone”** idzie przez włącznik grzania (wbudowana obsługa OTGW: `CH=0`, trzymane, z `CS`
   co najmniej 8 °C; przekaźnik: przekaźnik wyłączony). Sterowanie bez działającego włącznika grzania
   jest zablokowane, a takie instalacje dostają monitor, tak jak w alternatywie decyzji 1 (niskie `CS`

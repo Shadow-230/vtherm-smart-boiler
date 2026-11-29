@@ -10,7 +10,8 @@ The user sets it as boiler makers do (I14.11, the owner's decisions of 2026-11-2
 shift from a fixed room reference of 20 °C — the water at 20 °C outdoors is 20 °C plus the shift,
 and it rises by the slope for each degree the outdoor temperature falls below 20 °C (``curve_of``).
 No maker lets the user bend the curve, and the emitters do not decide it: the bend is one constant
-here (``CURVE_BEND``), a straight line until the owner decides otherwise.
+here (``CURVE_BEND``), a fixed mild bend between underfloor heating's 1.1 and radiators' 1.3 (the
+owner's answer 1b, decision 2, 2026-11-29). The slope stays the mean slope down to −15 °C.
 
 The effective outdoor temperature is the lower of the current value and a moving average: a
 sudden cold snap is followed at once, a quick warm-up only slowly — the cautious side. The
@@ -34,9 +35,10 @@ CURVE_ROOM_C = 20.0
 CURVE_REFERENCE_OUTDOOR_C = -15.0
 SLOPE_BOUNDS = (0.2, 4.0)
 SHIFT_BOUNDS = (-15.0, 15.0)
-# The curve's bend, as an emitter exponent: 1.0 is a straight line (the owner's decision on a
-# built-in mild bend pending, I14.10).
-CURVE_BEND = 1.0
+# The curve's bend, as an emitter exponent: 1.0 would be a straight line. A fixed mild bend with
+# no field (the owner's answer 1b, decision 2, 2026-11-29): between underfloor 1.1 and radiators
+# 1.3, so the emitters do not decide it.
+CURVE_BEND = 1.2
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,8 +69,9 @@ class HeatingCurve:
 
 def curve_of(slope: float, shift: float) -> HeatingCurve:
     """I14.11: the curve a slope and a shift set — the water at ``CURVE_ROOM_C`` + ``shift`` at
-    20 °C outdoors and above, rising by ``slope`` per degree below it (with ``CURVE_BEND`` 1.0
-    exactly; with a bend, by ``slope`` on average down to ``CURVE_REFERENCE_OUTDOOR_C``)."""
+    20 °C outdoors and above, rising below it by ``slope`` per degree on average down to
+    ``CURVE_REFERENCE_OUTDOOR_C`` — bent by ``CURVE_BEND``, a little steeper in mild weather
+    and flatter in frost."""
     span = CURVE_ROOM_C - CURVE_REFERENCE_OUTDOOR_C
     return HeatingCurve(
         design_outdoor=CURVE_REFERENCE_OUTDOOR_C,
@@ -92,7 +95,7 @@ FIT_STEP_K = 0.5
 
 def _load_term(outdoor: float) -> float:
     """What the slope multiplies at ``outdoor`` in ``curve_of``'s curve: the degrees below the
-    room reference, bent by ``CURVE_BEND`` (exactly those degrees for a straight curve)."""
+    room reference, bent by ``CURVE_BEND`` (exactly those degrees were the curve straight)."""
     span = CURVE_ROOM_C - CURVE_REFERENCE_OUTDOOR_C
     load = max(0.0, (CURVE_ROOM_C - outdoor) / span)
     return span * math.pow(load, 1.0 / CURVE_BEND)

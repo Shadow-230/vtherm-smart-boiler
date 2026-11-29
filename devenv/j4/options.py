@@ -39,9 +39,9 @@ BASE_GATEWAY: dict[str, object] = {
     "max_flow_alarm": None,
     "max_flow_alarm_min": None,
     # Heating curve (I14.11): the slope and shift the migration fits to the earlier base — 55 °C
-    # at −15 °C on the radiators' exponent 1.3, 40.1 °C at +3 °C — within 1.2 K (39.6 °C there).
-    "slope": 0.89,
-    "shift": 4.5,
+    # at −15 °C on the radiators' exponent 1.3, 40.1 °C at +3 °C — within 0.3 K.
+    "slope": 0.96,
+    "shift": 1.5,
     "hard_min": 20.0,
     "comfort_correction": False,
     # Control behaviour; "off" is asked only at the simple level, where S-49 refuses it. VT's
