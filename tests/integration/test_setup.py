@@ -306,7 +306,13 @@ async def test_the_recorder_backfill_runs_after_setup_and_goes_before_live_sampl
     def significant_states(hass, start_time, *, end_time=None, entity_ids=None, filters=None,
                            include_start_time_state=True, significant_changes_only=True,
                            minimal_response=False, no_attributes=False):  # fmt: skip
-        asked.append({"entity_ids": entity_ids, "significant": significant_changes_only})
+        asked.append(
+            {
+                "entity_ids": entity_ids,
+                "significant": significant_changes_only,
+                "attributes": not no_attributes,
+            }
+        )
         flow = boiler.entity(Signal.FLOW)
         unit = {"unit_of_measurement": "°C"}
         return {
@@ -335,10 +341,11 @@ async def test_the_recorder_backfill_runs_after_setup_and_goes_before_live_sampl
     await hass.async_block_till_done(wait_background_tasks=True)
     assert [s.value for s in history] == [30.0, 40.0, 45.0]
     watched = list(entry.runtime_data.config.watched_entities)
-    # The rolling history first; then older days, as far as the recorder reaches (no flame
-    # there: it stops at once).
-    assert asked[0] == {"entity_ids": watched, "significant": False}
-    assert len(asked) == 2
+    # The rolling history first, one entity a query without attributes (I14.19); then older
+    # days, the flame first, as far as the recorder reaches (no flame there: it stops at once).
+    rolling = [{"entity_ids": [e], "significant": False, "attributes": False} for e in watched]
+    assert asked[: len(watched)] == rolling
+    assert asked[len(watched) :] == [rolling[watched.index(boiler.entity(Signal.FLAME))]]
 
 
 async def test_no_recorder_query_asks_for_vts_climates(

@@ -48,13 +48,16 @@ def reading_from_state(
     *,
     from_gateway: bool = False,
     unitless: str | None = "°C",
+    unit: object = None,
 ) -> Reading:
     """A signal's reading from its entity's state; a missing entity is unknown.
     ``from_gateway``: the entity is the OpenTherm Gateway's — its 0 is unknown for pressure and
-    measured temperatures (P-17, PB-21). ``unitless``: the unit of a temperature without one."""
+    measured temperatures (P-17, PB-21). ``unitless``: the unit of a temperature without one.
+    ``unit``: the unit of a recorded state read without its attributes (I14.19) — the entity's
+    unit now; a state's own unit comes first."""
     if state is None:
         return Reading(None, None)
-    unit = state.attributes.get("unit_of_measurement")
+    unit = state.attributes.get("unit_of_measurement", unit)
     value = signal_value(signal, state.state, unit, zero_is_unknown=from_gateway, unitless=unitless)
     return Reading(value, reported_at(state), changed_at(state))
 
@@ -169,19 +172,24 @@ class EntityTransport:
         return Reading(found.value, heard, found.changed_at)
 
     def reading_of(
-        self, signal: Signal, state: State | None, outdoor: GatewayOutdoor | None = None
+        self,
+        signal: Signal,
+        state: State | None,
+        outdoor: GatewayOutdoor | None = None,
+        unit: object = None,
     ) -> Reading:
         """A state of the signal's entity as a reading — the live one, or a recorded one. The
         gateway's outdoor temperature goes through its zero rule (PB-21, M1), with ``outdoor``
         as the memory — recorded states in time order bring their own; the live one by
-        default."""
+        default. ``unit``: a recorded state's unit where it was read without its attributes
+        (I14.19)."""
         no_unit = unitless(self._hass)
         if signal is Signal.OUTDOOR and signal in self.gateway:
             memory = self.outdoor if outdoor is None else outdoor
-            reading = reading_from_state(signal, state, unitless=no_unit)
+            reading = reading_from_state(signal, state, unitless=no_unit, unit=unit)
             return Reading(memory.read(reading.value), reading.reported_at, reading.changed_at)
         return reading_from_state(
-            signal, state, from_gateway=signal in self.gateway, unitless=no_unit
+            signal, state, from_gateway=signal in self.gateway, unitless=no_unit, unit=unit
         )
 
     def snapshot(self, now: float) -> BoilerSnapshot:

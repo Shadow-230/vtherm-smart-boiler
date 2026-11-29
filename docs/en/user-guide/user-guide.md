@@ -216,7 +216,10 @@ The verdict needs **7 days of data** by default. You may ask for more (up to 60 
 fewer. They count calendar days from the day you created the entry.
 
 **Where the past comes from.** The boiler's signals are read back from Home Assistant's recorder:
-the last 8 days, and older days as far back as the recorder reaches, up to a year. Whether the boiler was called for heat — which tells a heating burn from a hot
+the last 8 days, and older days as far back as the recorder reaches, up to a year. A number is kept
+only once it moves past a small band (0.1 K, 0.02 bar, 1 point), so a gateway's tiny jitter does not
+fill the memory; a day already summarised is not read again, but for the last four weeks after a
+change of settings. Whether the boiler was called for heat — which tells a heating burn from a hot
 water draw — comes from the helper VT's central boiler switches: on means VT called for heat. Its
 recorder history counts too, so this works for the days before you installed the plugin. The
 rooms' details — temperatures, targets, which rooms call, valve openings — are the plugin's own:

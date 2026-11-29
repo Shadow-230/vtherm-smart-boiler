@@ -151,7 +151,9 @@ from .core.critical_zone import (
 from .core.daily import (
     DAY_MARGIN_S,
     KEEP_DAYS,
+    RESUMMARISE_DAYS,
     DaySummary,
+    days_to_summarise,
     keep_known_control,
     settings_key,
     summarize_day,
@@ -200,7 +202,7 @@ from .core.signal_check import (
     features,
     link_connected,
 )
-from .core.signals import GatewayOutdoor, Signal
+from .core.signals import GatewayOutdoor, Signal, history_band
 from .core.stops import StopsLook, look_at_stops
 from .core.supply import circuit_return, circuit_supply
 from .core.zone_watch import every_zone_unknown_since, issue_due
@@ -912,34 +914,27 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         fill_end = rolling[0][0] if rolling else now - HISTORY_DAYS * DAY
         windows = local_days(now - KEEP_DAYS * DAY, fill_end)
         entity_ids = self._recorded_entities()
+        units = self._units(entity_ids)
         down = list(self.down)
         flame = self.config.signals.get(Signal.FLAME)
+        # I14.19: a day summarised under other settings is summarised again only within the
+        # verdict's reach; an older one keeps the summary it has — a settings change no longer
+        # reads a year back.
+        again_from = now - RESUMMARISE_DAYS * DAY
         while windows and flame is not None and not self._stopped:
             chunk, windows = windows[-7:], windows[:-7]
-            missing = [
-                window
-                for window in chunk
-                if (kept := self.daily.get(window[0])) is None or kept.settings != self.settings_key
-            ]
+            missing = days_to_summarise(chunk, self.daily, self.settings_key, again_from)
             if not missing:
                 continue
             # Twelve hours on each side: a burn across a midnight of the chunk is whole (P-83).
             start, end = chunk[0][0] - DAY_MARGIN_S, chunk[-1][1] + DAY_MARGIN_S
 
             def read(start: float = start, end: float = end, days: Any = missing) -> Any:
-                states = significant_states(
-                    self.hass,
-                    dt_util.utc_from_timestamp(start),
-                    end_time=dt_util.utc_from_timestamp(end),
-                    entity_ids=entity_ids,
-                    include_start_time_state=True,
-                    significant_changes_only=False,
-                    minimal_response=False,
-                    no_attributes=False,  # the signals' units, the weather's temperature
+                history = self._read_recorder(
+                    significant_states, entity_ids, units, start, end, down, until=end, first=flame
                 )
-                if not states.get(flame):
+                if history is None:
                     return None  # the recorder reaches no further back
-                history = self._rebuild(states, start, end, down)
                 return [
                     summarize_day(
                         history,
@@ -972,23 +967,17 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             recorder, significant_states = _recorder(self.hass), _significant_states()
         except ImportError:
             return
-        start = dt_util.utc_from_timestamp(now - HISTORY_DAYS * DAY)
+        start = now - HISTORY_DAYS * DAY
         entity_ids = self._recorded_entities()
+        units = self._units(entity_ids)
         down = list(self.down)
 
         def read() -> History:
-            states = significant_states(
-                self.hass,
-                start,
-                end_time=None,
-                entity_ids=entity_ids,
-                include_start_time_state=True,
-                significant_changes_only=False,  # every change, as the live history keeps
-                minimal_response=False,
-                no_attributes=False,  # the signals' units, the weather's temperature
-            )
             # The downtime is marked up to now: the samples recorded live since setup follow.
-            return self._rebuild(states, start.timestamp(), math.inf, down)
+            history = self._read_recorder(
+                significant_states, entity_ids, units, start, math.inf, down, until=None
+            )
+            return history if history is not None else self._empty_history()
 
         try:
             older = await recorder.async_add_executor_job(read)
@@ -1019,23 +1008,69 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             entity_ids.append(self._control_entity)
         return entity_ids
 
-    def _rebuild(
+    def _units(self, entity_ids: Sequence[str]) -> dict[str, object]:
+        """I14.19: each entity's unit as it states it now — what a recorded state read without
+        its attributes is taken in. Called in the event loop."""
+        units: dict[str, object] = {}
+        for entity_id in entity_ids:
+            state = self.hass.states.get(entity_id)
+            if state is not None:
+                units[entity_id] = state.attributes.get("unit_of_measurement")
+        return units
+
+    def _read_recorder(
         self,
-        states: dict[str, list[Any]],
+        significant_states: Any,
+        entity_ids: Sequence[str],
+        units: Mapping[str, object],
         start: float,
         end: float,
         down: Sequence[tuple[float, float]],
-    ) -> History:
-        """Recorded states as a history, off the event loop (nothing here writes to Home
-        Assistant): each entity's rows in time order, the plugin's downtime within
-        ``[start, end)`` unknown (P-95)."""
+        *,
+        until: float | None,
+        first: str | None = None,
+    ) -> History | None:
+        """I14.19: the recorder's states over ``[start, until)`` as a history, off the event loop
+        — one entity at a time, so only one entity's rows are ever held, and without their
+        attributes but where they carry the value (the weather's temperature): a signal's unit
+        is its entity's now (``units``). Rebuilt as ``_rebuild`` does, with the plugin's
+        downtime unknown up to ``end``. ``first``: read first; ``None`` where the recorder has
+        nothing of it — it reaches no further back."""
         history = self._empty_history()
-        for entity_id, rows in states.items():
-            timed = [(row.last_updated.timestamp(), row) for row in rows if isinstance(row, State)]
-            outdoor = GatewayOutdoor()  # the zero rule's memory of the recorded states (M1)
-            for t, state in with_downtime(timed, down, start, end):
-                self._record(entity_id, state, t, history, outdoor)
+        ordered = [first, *(e for e in entity_ids if e != first)] if first else list(entity_ids)
+        for entity_id in ordered:
+            rows = significant_states(
+                self.hass,
+                dt_util.utc_from_timestamp(start),
+                end_time=None if until is None else dt_util.utc_from_timestamp(until),
+                entity_ids=[entity_id],
+                include_start_time_state=True,
+                significant_changes_only=False,  # every change, as the live history keeps
+                minimal_response=False,
+                no_attributes=entity_id != self.config.weather,
+            ).get(entity_id, [])
+            if entity_id == first and not rows:
+                return None
+            self._rebuild_entity(history, entity_id, rows, start, end, down, units.get(entity_id))
+            del rows  # this entity's rows go before the next is read
         return history
+
+    def _rebuild_entity(
+        self,
+        history: History,
+        entity_id: str,
+        rows: Sequence[Any],
+        start: float,
+        end: float,
+        down: Sequence[tuple[float, float]],
+        unit: object,
+    ) -> None:
+        """One entity's recorded rows into ``history``, in time order, the plugin's downtime
+        within ``[start, end)`` unknown (P-95); ``unit``: its unit where the rows lack it."""
+        timed = [(row.last_updated.timestamp(), row) for row in rows if isinstance(row, State)]
+        outdoor = GatewayOutdoor()  # the zero rule's memory of the recorded states (M1)
+        for t, state in with_downtime(timed, down, start, end):
+            self._record(entity_id, state, t, history, outdoor, unit)
 
     @callback
     def _record_control_state(self) -> None:
@@ -1144,15 +1179,17 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         t: float,
         history: History | None = None,
         outdoor: GatewayOutdoor | None = None,
+        unit: object = None,
     ) -> None:
         """A state into the history (the live one, or one being rebuilt off the event loop with
         its own ``outdoor`` memory: nothing here writes to Home Assistant or changes the live
-        readings)."""
+        readings). ``unit``: the unit of a recorded state read without its attributes (I14.19),
+        as the entity states it now."""
         history = self.history if history is None else history
         signal = self.transport.signal_of(entity_id)
         if signal is not None:
-            reading = self.transport.reading_of(signal, state, outdoor)
-            _append(history.signals[signal], t, reading.value)
+            reading = self.transport.reading_of(signal, state, outdoor, unit)
+            _append(history.signals[signal], t, reading.value, history_band(signal))
         if entity_id == self.config.vt_boiler_helper:
             # I12.7b: VT's call, as the helper its central boiler switches shows it.
             _append(history.vt_called, t, _vt_call(state))
@@ -1165,7 +1202,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         if entity_id == self.config.setpoint_read_back:
             # Read as the CH setpoint signal would be: the evidence's setpoint under control.
             value = reading_from_state(
-                Signal.CH_SETPOINT, state, unitless=unitless(self.hass)
+                Signal.CH_SETPOINT, state, unitless=unitless(self.hass), unit=unit
             ).value
             _append(history.setpoint_read_back, t, value)
         if entity_id == self._control_entity:
@@ -2656,9 +2693,10 @@ def _vt_call(state: State | None) -> bool | None:
     return None if state is None else {"on": True, "off": False}.get(state.state)
 
 
-def _append(series: Series[Any], t: float, value: object) -> None:
+def _append(series: Series[Any], t: float, value: object, band: float = 0.0) -> None:
+    """A sample, never before the last; a number kept only past ``band`` (I14.19)."""
     last = series.last
-    series.append(max(t, last.t) if last is not None else t, value)
+    series.append_beyond(max(t, last.t) if last is not None else t, value, band)
 
 
 def _run_token(hass: HomeAssistant) -> str:

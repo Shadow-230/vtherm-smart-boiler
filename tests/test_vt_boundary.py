@@ -137,12 +137,12 @@ READS: dict[tuple[str, str], str] = {
     ("coordinator.py", "SmartBoilerCoordinator.async_start"): (
         "the watched entities and the helper: their states now and their changes"
     ),
-    ("coordinator.py", "SmartBoilerCoordinator._async_fill_days.read"): (
-        "the recorder's states of _recorded_entities: the watched entities, the helper, the "
-        "plugin's own control-state sensor"
+    ("coordinator.py", "SmartBoilerCoordinator._read_recorder"): (
+        "the recorder's states of _recorded_entities, one at a time: the watched entities, the "
+        "helper, the plugin's own control-state sensor (I14.19)"
     ),
-    ("coordinator.py", "SmartBoilerCoordinator._async_backfill.read"): (
-        "the recorder's states of _recorded_entities, as above"
+    ("coordinator.py", "SmartBoilerCoordinator._units"): (
+        "the units of _recorded_entities as they state them now (I14.19), as above"
     ),
     ("coordinator.py", "_significant_states"): "the recorder's history query, as above",
     ("coordinator.py", "SmartBoilerCoordinator._relay_reachable"): _RELAY,

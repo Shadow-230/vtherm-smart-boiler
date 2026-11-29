@@ -343,4 +343,28 @@ failed write counted too; within ID 48's bounds where their sensors are picked, 
 own range, else 35–65 °C; the read-back (ID 56) shown as not confirmed after 2 minutes. The facts:
 `research/2026-11-29-i14-dhw-and-otgw-facts.md`.
 
-**Stop E:** the test report. The owner decides on 0.2.3-beta.2.
+**Stop E.**
+
+### Part F — The plugin's memory
+
+#### I14.19 The plugin's memory (N32) ✅
+
+The owner's note 32 (2026-11-29, from the owner's Home Assistant): with the plugin, Core used
+21.5 % of the machine's memory instead of 9.4–9.6 %. Checked
+(`research/2026-11-29-memory-check.md`): at a start the plugin read 8 days of every watched
+entity from the recorder at once, every change as a full state with its attributes — about
+800 MB at once for 12 signals reporting every 10 s — and then up to a year back, a week at a
+time, again after any change of settings; the live history kept every change, the 0.01 °C
+jitter most of it. The owner's decision (2026-11-29), before 0.2.3-beta.2:
+1. the recorder read one entity at a time, without attributes (a signal's unit its entity's now;
+   the weather's with its attributes, its temperature being one);
+2. the history thinned: a number kept only past its band — temperature 0.1 K, pressure 0.02 bar,
+   percentages 1 point, power 10 W; flags and the gas meter whole;
+3. read again only days with no summary; a settings change summarises again only the verdict's
+   reach (28 days), not a year;
+4. the history's size in the diagnostics, and tests that pin the thinning.
+
+Built as above (`core/series.append_beyond`, `core/signals.HISTORY_BAND`,
+`coordinator._read_recorder`, `core/daily.days_to_summarise`, `core/history.history_size`).
+
+**Stop F:** the test report. The owner decides on 0.2.3-beta.2.

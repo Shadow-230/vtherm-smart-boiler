@@ -33,6 +33,10 @@ class Segment[T]:
         return self.end - self.start
 
 
+def _number(value: object) -> bool:
+    return isinstance(value, int | float) and not isinstance(value, bool)
+
+
 class Series[T]:
     """Samples of one signal in time order; each value holds until the next sample.
 
@@ -64,6 +68,16 @@ class Series[T]:
                 return
         self._times.append(t)
         self._values.append(value)
+
+    def append_beyond(self, t: float, value: T | None, band: float) -> None:
+        """I14.19: a number kept only once it moves ``band`` or more from the last value kept —
+        a gateway's 0.01 °C jitter is most of its reports, and eight days of it cost memory.
+        A change to or from unknown, and anything not a number, is kept as ``append`` keeps it."""
+        if band > 0 and self._values and _number(value):
+            last = self._values[-1]
+            if _number(last) and abs(value - last) < band:  # type: ignore[operator]
+                return
+        self.append(t, value)
 
     def prepend(self, older: Series[T]) -> None:
         """Put the samples of ``older`` that come before this series' first sample in front of
