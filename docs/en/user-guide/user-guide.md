@@ -152,7 +152,10 @@ Only one entry of the integration can exist: it runs one boiler.
      Temperatures are read in each entity's own unit. An entity that states no unit counts as
      °C; with Home Assistant set to °F it is refused — its value could be the device's own °C
      or °F — so give it its unit first.
-   - **Boiler** — what you know about it; leave unknown values empty.
+   - **Boiler** — what you know about it; leave unknown values empty. At the advanced level
+     **Gas use estimates** (off by default; not for an oil boiler): off, nothing about gas is
+     asked and no gas figure is shown; on, the gas meter and — without one, for a gas boiler
+     with a modulation signal — the boiler's gas rates are asked right there, in one place.
    - **Circuit: <name>** — one item per heating circuit (up to four at the advanced level): its
      type; for a circuit straight from the boiler, whether it feeds underfloor loops without
      their own mixer; its highest water temperature; and which rooms have underfloor heating or
@@ -205,7 +208,8 @@ example:
 
 - burns and how long they last, and how often the boiler starts;
 - how much of the time the boiler condenses (if you map the signals it needs);
-- hot-water draws, and gas per degree-day (measured with a gas meter you map, else estimated);
+- hot-water draws, and, with **Gas use estimates** on, gas per degree-day (measured with a gas
+  meter you map, else estimated);
 - problems with the signals it reads.
 
 The verdict needs **7 days of data** by default. You may ask for more (up to 60 days), but not
@@ -1467,6 +1471,7 @@ risks. The main ones — described, not advised:
 
 | Option | Default | What it does, and what it risks |
 |---|---|---|
+| Gas use estimates (advanced, **Boiler**) | off; on for an entry from before that has a gas meter or gas rates | on: gas per degree-day, measured with the gas meter or estimated from the gas rates, and the change in use; off: no gas question and no gas figure — nothing else changes |
 | Control on (in **Control mode**) | off | on, the plugin writes to the boiler; off, the boiler runs as before |
 | Heating curve | the design flow has no default — you enter it | too high wastes gas and makes the burner cycle; too low leaves rooms cold |
 | Lowest water temperature | 20 °C (provisional) | too low: in mild weather the boiler stops by itself again and again, and a non-condensing boiler condenses in its flue (its manual gives the value) |
