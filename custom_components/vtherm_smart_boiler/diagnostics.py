@@ -17,6 +17,7 @@ from homeassistant.helpers import entity_registry as er
 
 from . import feature_manager
 from .coordinator import SmartBoilerCoordinator, async_read_control_state
+from .core.history import history_size
 from .core.parameters import ParameterKey, Source
 
 _LOGGER = logging.getLogger(__name__)
@@ -153,7 +154,16 @@ async def async_get_config_entry_diagnostics(
             "history_samples": {
                 signal.value: len(series) for signal, series in coordinator.history.signals.items()
             }
-            | {"weather": len(coordinator.history.weather)},
+            | {
+                "weather": len(coordinator.history.weather),
+                # I14.19: what the history holds in all, the rooms with it.
+                "rooms": sum(
+                    len(series)
+                    for zone in coordinator.history.zones.values()
+                    for series in zone.series()
+                ),
+                "total": history_size(coordinator.history),
+            },
             "signals": {s.value: asdict(h) for s, h in data.health.items()},
             # Y4: by what the configuration gives (the entities follow it), and by what is
             # known now (the "Features" sensor).

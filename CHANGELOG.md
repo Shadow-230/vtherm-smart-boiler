@@ -10,6 +10,12 @@ are GitHub pre-releases.
 
 ### Changed
 
+- The plugin uses far less memory: at a start the recorder is read one entity at a time and without
+  attributes (once about 800 MB at once for a gateway reporting every 10 s), and the history keeps
+  a number only once it moves past a small band (0.1 K, 0.02 bar, 1 point) — a gateway's 0.01 °C
+  jitter was most of eight days' samples. A change of settings no longer reads the recorder a
+  year back: only the last four weeks are summarised again. The diagnostics show the history's
+  size.
 - A circuit straight from the boiler now says whether it feeds underfloor loops without their own
   mixer: **Yes**, **No** or **I don't know**, asked right after its type, with its highest water
   temperature beside it. The answer does not wait for VT's rooms, so it can be given at the first

@@ -230,7 +230,10 @@ Werdykt potrzebuje domyślnie **7 dni danych**. Możesz zażądać więcej (do 6
 Liczą się dni kalendarzowe od dnia utworzenia wpisu.
 
 **Skąd bierze się przeszłość.** Sygnały kotła są odczytywane z rejestratora Home Assistant:
-ostatnie 8 dni i starsze dni tak daleko, jak sięga rejestrator, do roku wstecz. To, czy kocioł był wezwany do grzania — co odróżnia palenie na grzanie od poboru
+ostatnie 8 dni i starsze dni tak daleko, jak sięga rejestrator, do roku wstecz. Liczba jest
+zapisywana dopiero, gdy zmieni się o więcej niż mały próg (0,1 K, 0,02 bar, 1 punkt), więc drobne
+drgania bramki nie zapełniają pamięci; dzień już podsumowany nie jest czytany ponownie, poza
+ostatnimi czterema tygodniami po zmianie ustawień. To, czy kocioł był wezwany do grzania — co odróżnia palenie na grzanie od poboru
 ciepłej wody — pochodzi z pomocnika przełączanego przez kocioł centralny VT: włączony oznacza, że
 VT wezwał ciepło. Liczy się też jego historia w rejestratorze, więc działa to także dla dni sprzed
 instalacji wtyczki. Szczegóły pokoi — temperatury, nastawy, które pokoje wzywają ciepła, otwarcia

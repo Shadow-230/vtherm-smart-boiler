@@ -822,3 +822,21 @@ def test_a_day_keeps_the_metered_gas_of_its_hot_water() -> None:
     assert day.dhw_gas == pytest.approx(0.1)
     assert day.gas == pytest.approx(4.7)
     assert DaySummary.from_dict(day.to_dict()) == day
+
+
+def test_only_days_without_a_summary_or_recent_ones_are_read_again() -> None:
+    """I14.19: a day with no summary is read; one summarised under other settings only within the
+    verdict's reach (``again_from``); one under these settings never — a settings change does
+    not read a year back."""
+    from types import SimpleNamespace
+
+    from custom_components.vtherm_smart_boiler.core.daily import days_to_summarise
+
+    day = 86400.0
+    windows = [(i * day, (i + 1) * day) for i in range(4)]
+    kept = {
+        0.0: SimpleNamespace(settings="old"),  # old settings, before the reach: kept
+        day: SimpleNamespace(settings="now"),  # these settings: kept
+        2 * day: SimpleNamespace(settings="old"),  # old settings, within the reach: read
+    }  # day 3: no summary: read
+    assert days_to_summarise(windows, kept, "now", 2 * day) == [windows[2], windows[3]]
