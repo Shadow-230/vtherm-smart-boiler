@@ -20,6 +20,10 @@ every minute. Changes are therefore small, tested and reviewed before they reach
 - Releases (tags `v*` and GitHub releases) are made by the repository owner only, from `main`.
   Each release carries the report of the tests its version passed, `docs/en/testing/reports/<version>.md`
   (`docs/en/testing/reports/README.md`).
+- Versions are `MAJOR.MINOR.PATCH`, with `-beta.N` for a beta and `-rc.N` for a release candidate
+  (RC): `0.2.3-beta.1`, `0.2.3-rc.1`, `0.2.3`. The tag is the version with a `v` in front
+  (`v0.2.3-beta.1`) and matches `version` in `manifest.json`. Betas and release candidates are
+  GitHub pre-releases.
 - History is never rewritten on `dev`, `qas` or `main` (no force pushes, no deletions).
 
 ## Checks
