@@ -12,6 +12,7 @@ import {
   valueAt,
   stepPath,
   stretches,
+  stateLanes,
   watchedEntities,
 } from "./timeline";
 import type { HassEntity, Installation } from "./types";
@@ -35,6 +36,56 @@ describe("the entities followed", () => {
       "binary_sensor.flame", "sensor.flow", "sensor.state", "switch.control", "weather.home",
     ]);
     expect(watchedEntities({ ...INSTALLATION, weather: null })).not.toContain("weather.home");
+  });
+
+  it("include the helper VT's central boiler switches, for the heat-demand lane (I14.16)", () => {
+    const helped = { ...INSTALLATION, heat_demand: "input_boolean.vt_boiler" };
+    expect(watchedEntities(helped)).toContain("input_boolean.vt_boiler");
+  });
+});
+
+describe("the boiler's states, lane by lane (I14.16, N29)", () => {
+  const from = 0;
+  const to = 10 * HOUR_MS;
+  const samples = (...points: [hour: number, state: string][]) =>
+    points.map(([hour, state]) => ({ t: hour * HOUR_MS, state, attributes: {} }));
+  const full: Installation = {
+    ...INSTALLATION,
+    heat_demand: "input_boolean.vt_boiler",
+    signals: {
+      ...INSTALLATION.signals, ch_active: "binary_sensor.ch", dhw_active: "binary_sensor.dhw",
+    },
+    entities: { ...INSTALLATION.entities, boiler_called: "binary_sensor.called" },
+  };
+  const history = {
+    "input_boolean.vt_boiler": samples([0, "on"], [6, "off"]),
+    "binary_sensor.flame": samples([1, "on"], [2, "off"], [3, "on"], [4, "off"]),
+    "binary_sensor.ch": samples([1, "on"], [2, "off"]),
+    "binary_sensor.dhw": samples([3, "on"], [4, "off"]),
+    "binary_sensor.called": samples([0, "off"]),
+  };
+
+  it("are demand, flame, heating and hot water in that order, with when each was on", () => {
+    const lanes = stateLanes(full, history, from, to, 3.5 * HOUR_MS);
+    expect(lanes.map((l) => l.key)).toEqual(["demand", "flame", "ch", "dhw"]);
+    expect(lanes[0].stretches).toEqual([[0, 6 * HOUR_MS]]); // the helper, not the plugin's call
+    expect(lanes[1].stretches).toEqual([[HOUR_MS, 2 * HOUR_MS], [3 * HOUR_MS, 4 * HOUR_MS]]);
+    expect(lanes.map((l) => l.on)).toEqual([true, true, false, true]);
+  });
+
+  it("show only what is picked, the plugin's heat call where no helper is", () => {
+    const bare = { ...full, heat_demand: null, signals: { flame: "binary_sensor.flame" } };
+    const lanes = stateLanes(bare, history, from, to, to);
+    expect(lanes.map((l) => l.key)).toEqual(["demand", "flame"]);
+    expect(lanes[0].stretches).toEqual([]); // the plugin's call: off all day
+    const none = { ...bare, entities: {}, signals: {} };
+    expect(stateLanes(none, history, from, to, to)).toEqual([]);
+  });
+
+  it("know nothing before the first record or while unknown", () => {
+    const lanes = stateLanes(full, { "binary_sensor.flame": samples([5, "unavailable"]) }, from, to, 2 * HOUR_MS);
+    expect(lanes.find((l) => l.key === "flame")?.on).toBeNull();
+    expect(lanes.find((l) => l.key === "demand")?.stretches).toEqual([]);
   });
 });
 

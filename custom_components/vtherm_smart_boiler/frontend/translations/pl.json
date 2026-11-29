@@ -130,7 +130,7 @@
   "timeline": {
     "title": "Ostatnie 24 h",
     "hint": "Przewiń albo odtwórz dobę: kafelki, schemat i krzywa pokażą tamtą chwilę.",
-    "hint_alone": "Przewiń albo odtwórz dobę: wykres, palenia i legenda pokażą tamtą chwilę.",
+    "hint_alone": "Przewiń albo odtwórz dobę: wykres, stany kotła i legenda pokażą tamtą chwilę.",
     "play": "Odtwórz dobę",
     "pause": "Zatrzymaj",
     "now": "Teraz",
@@ -138,8 +138,12 @@
     "legend_requested": "prośba wtyczki",
     "legend_flow": "zasilanie",
     "legend_return": "powrót",
-    "legend_heat": "palenie: ogrzewanie",
-    "legend_hot_water": "palenie: ciepła woda",
+    "lane_demand": "VT woła o ciepło",
+    "lane_flame": "płomień",
+    "lane_ch": "ogrzewanie",
+    "lane_dhw": "ciepła woda",
+    "lane_on": "wł.",
+    "lane_off": "wył.",
     "loading": "Wczytywanie historii…",
     "no_history": "Brak historii: recorder nie zapisuje tych encji.",
     "error": "Nie udało się odczytać historii: {message}"
