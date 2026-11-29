@@ -17,6 +17,9 @@ are GitHub pre-releases.
   stays off and a repair names the circuit; an entry from before is asked too. Before, a floor
   could only be marked once VT had handed its rooms over, so control could run an unmixed
   underfloor circuit at up to 70 °C.
+- With Home Assistant set to °F, a temperature entity that states no unit is no longer read as
+  °C: its value could be a device's own °C or a template's °F, so it reads as unknown, and the
+  signals form refuses it until the entity has its unit. In °C nothing changes.
 
 ## [0.2.3-beta.1] — 2026-11-29 — beta
 

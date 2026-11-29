@@ -13,6 +13,8 @@ from custom_components.vtherm_smart_boiler.units import (
     pressure_to_bar,
     signal_value,
     temperature_to_celsius,
+    temperature_unit_known,
+    unitless_temperature,
 )
 
 
@@ -159,3 +161,23 @@ def test_a_number_too_large_for_a_float_is_unknown() -> None:
     assert parse_number(10**400) is None
     assert parse_number(-(10**400)) is None
     assert parse_number("1e400") is None
+
+
+def test_no_unit_is_celsius_only_where_home_assistant_runs_in_celsius() -> None:
+    """I14.2: a temperature entity without a unit is °C in a Home Assistant in °C; in one in °F
+    it is unknown — a device's own °C and a template's °F cannot be told apart — for reading,
+    writing and the unit check alike. A stated unit is converted either way."""
+    assert unitless_temperature("°C") == "°C"
+    assert unitless_temperature("°F") is None
+    assert unitless_temperature(None) is None
+    fahrenheit = unitless_temperature("°F")
+    assert temperature_to_celsius(50.0, None, fahrenheit) is None
+    assert temperature_to_celsius(50.0, "", fahrenheit) is None
+    assert temperature_to_celsius(122.0, "°F", fahrenheit) == pytest.approx(50.0)
+    assert temperature_to_celsius(50.0, None, unitless_temperature("°C")) == 50.0
+    assert celsius_to(50.0, None, fahrenheit) is None
+    assert not temperature_unit_known(None, fahrenheit)
+    assert temperature_unit_known(None)
+    assert signal_value(Signal.FLOW, "50", None, unitless=fahrenheit) is None
+    assert signal_value(Signal.FLOW, "50", None) == 50.0
+    assert signal_value(Signal.FLAME, "on", None, unitless=fahrenheit) is True

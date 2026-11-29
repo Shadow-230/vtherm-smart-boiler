@@ -99,6 +99,9 @@ READS: dict[tuple[str, str], str] = {
     ("config_flow.py", "vt_helper_error"): _HELPER + ", whether it exists",
     ("config_flow.py", "mqtt_set_up"): "the MQTT integration's entries",
     ("config_flow.py", "_Steps.async_step_signals"): "the modulation entity the user picks",
+    ("config_flow.py", "unitless_temperature_errors"): (
+        "the temperature entities the user picks as signals, whether they state a unit (I14.2)"
+    ),
     # control.py
     ("control.py", "ControlUnit._vt_boiler_blockers"): _HELPER + ", whether it exists",
     ("control.py", "ControlUnit._vt_heat"): _HELPER,

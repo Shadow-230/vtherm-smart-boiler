@@ -258,6 +258,29 @@ async def test_simple_flow_creates_an_entry(hass: HomeAssistant, entities: dict[
     await hass.async_block_till_done()
 
 
+async def test_in_fahrenheit_a_temperature_signal_without_a_unit_is_refused(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    """I14.2: with Home Assistant in °F, a temperature entity that states no unit could hold a
+    device's own °C or a template's °F: the signals step refuses it, naming the field; with
+    its unit it is taken. In °C no unit is °C, as before (the other tests)."""
+    from homeassistant.util.unit_system import US_CUSTOMARY_SYSTEM
+
+    hass.config.units = US_CUSTOMARY_SYSTEM
+    hass.states.async_set("sensor.flow_no_unit", "50", {"device_class": "temperature"})
+    result = await start_setup(hass, "other_entity", "monitor", kind="combi")
+    result = await step(hass, result, {"name": "Boiler", "level": "advanced"})
+    answer = {"flame": entities["flame"], "flow": "sensor.flow_no_unit"}
+    result = await step(hass, result, answer)
+    assert result["step_id"] == "signals"
+    assert result["errors"] == {"flow": "temperature_without_unit"}
+    hass.states.async_set(
+        "sensor.flow_no_unit", "122", {"device_class": "temperature", "unit_of_measurement": "°F"}
+    )
+    result = await step(hass, result, answer)
+    assert result["step_id"] != "signals"
+
+
 async def test_a_straight_circuit_says_whether_it_feeds_underfloor_without_a_mixer(
     hass: HomeAssistant, entities: dict[str, str]
 ) -> None:
