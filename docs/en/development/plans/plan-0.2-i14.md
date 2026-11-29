@@ -269,7 +269,7 @@ tests also run in °F.
 - **The flue-gas limits** stay fields.
 - **Existing entries:** the stored values go at the migration.
 
-#### I14.15 The boiler stops once the rooms are warm (N27, N30)
+#### I14.15 The boiler stops once the rooms are warm (N27, N30) ✅
 
 - **The principle** is written into the scope (§3).
 - **Review** what assumes long burns: G11's long burn without warming, the short-burn threshold,
@@ -286,6 +286,13 @@ tests also run in °F.
 - **VT's thresholds on the page (N30):** the number of active devices and the power that start
   the boiler, beside the current count, read only through `vtherm_api`. If the API lacks them,
   VT's author is asked (the I12 rule). That request is published only with the owner's consent.
+
+Built: `core/stops.py` looks only, never decides (principle 12): a stop is the flame off for the
+burner's cycling gap or more; a room "calling" is heating and 0.2 K or more below its setpoint, or
+fully open; named after 6 hours with the boiler never stopping (provisional, K4); the share of the
+last day some room was active as VT shows it (its action), and VT calling where its helper is kept.
+VT's own thresholds and count are not in `vtherm_api` 0.9.0: a request to VT's author is drafted in
+`research/2026-11-29-i14-vt-request-draft.md`, for the owner to approve — not published.
 
 #### I14.16 The page (N22, N23, N24, N29, N31, decision 10)
 
