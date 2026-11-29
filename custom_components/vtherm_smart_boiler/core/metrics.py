@@ -25,7 +25,23 @@ DEFAULT_SHORT_BURN_S = 10 * 60.0
 # cycling sits under 3 minutes (Bennett et al. 2019, from Orr et al. 2009). Fixed: a measure,
 # not a setting.
 VERY_SHORT_BURN_S = 3 * 60.0
+# I14.14: the return below which the flue gas condenses, from the fuel's water dew point — no
+# field: natural gas 55 °C (55.6 °C with no excess air, Bosch's "condensing" whitepaper; about
+# 55 °C in practice, Viessmann UK — the value this plugin always used, also where the fuel is
+# not said), fuel oil 47.0 °C (Bosch). LPG's 51.4 °C is under "gas", which does not tell it
+# apart: its share reads a little high. An electric boiler burns nothing: it is stored as not
+# condensing, so no value is judged. Underfloor loops change nothing here: the dew point is the
+# flue gas's, and the return judged is the boiler's, all circuits mixed.
 DEFAULT_CONDENSING_RETURN = 55.0
+OIL_CONDENSING_RETURN = 47.0
+
+
+def condensing_return_for(heat_source: object) -> float:
+    """I14.14: the condensing return threshold for the boiler's heat source (its value, as the
+    options store it): fuel oil's dew point, else natural gas's."""
+    return OIL_CONDENSING_RETURN if heat_source == "oil" else DEFAULT_CONDENSING_RETURN
+
+
 MIN_DEGREE_DAYS = 0.5  # below this, gas per degree-day means nothing
 
 

@@ -161,8 +161,9 @@ Only one entry of the integration can exist: it runs one boiler.
      their own mixer; its highest water temperature; and which rooms have underfloor heating or
      convectors. With one circuit every room is on it. With several, each lists its rooms; a
      room in no circuit still counts for how many rooms call, but for no circuit's water.
-   - **Building** and **Monitor thresholds** — at the advanced level, for the monitor only;
-     **Days of data for the verdict** is there (7 by default).
+   - **Building** and **Monitor** — at the advanced level, for the monitor only. **Monitor**
+     asks only the flue-gas limits, for a condensing boiler with a flue-gas sensor: the
+     monitor's other judgements have their values in the plugin, with no field (section 4.1).
    - **Control items** — with full control or on/off: the control device, the heating curve, the
      control behaviour and the alarm reactions (see
      [Control is opt-in](#42-control-is-opt-in)).
@@ -212,8 +213,11 @@ example:
   meter you map, else estimated);
 - problems with the signals it reads.
 
-The verdict needs **7 days of data** by default. You may ask for more (up to 60 days), but not
-fewer. They count calendar days from the day you created the entry.
+The verdict needs **7 days of data**, and then covers the latest 28 days with data. They count
+calendar days from the day you created the entry. These, like the monitor's other judgements —
+the short burn, the condensing return (from the fuel: 55 °C for gas, 47 °C for oil), frequent
+starts and unstable ignition — have their values in the plugin, with no field; only the flue-gas
+limits are yours, as they depend on the boiler.
 
 **Where the past comes from.** The boiler's signals are read back from Home Assistant's recorder:
 the last 8 days, and older days as far back as the recorder reaches, up to a year. A number is kept
@@ -258,7 +262,7 @@ What the verdict and the building values mean:
   heating threshold, the threshold is found from the days themselves. A measured loss below the
   design load is common: it means the boiler is oversized, not that the measurement is
   wrong.
-- **Short burns** are counted twice: under the short-burn length (10 minutes by default), and
+- **Short burns** are counted twice: under the short-burn length (10 minutes), and
   under 3 minutes, where most of the efficiency lost to starting and stopping goes. Both shares
   are shown side by side.
 - **Gas per degree-day over a week** is shown only from 14 degree-days in the week (on average,
@@ -1200,7 +1204,7 @@ Alarms from the monitor. They inform; the plugin keeps heating.
 | Flue gas too hot | above the limit you set | book a boiler service |
 | Flue gas rising above return | flue gas hotter above the return than before | book a service |
 | Frequent starts | the alarm: more starts in the last hour than the limit (12); a warning: more than 6 an hour over the last 3 hours | check VT's cycle (10–15 min), the curve and the limits |
-| Unstable ignition | many burns lost soon after ignition in a day | have it checked |
+| Unstable ignition | more than 10 burns lost within a minute of ignition in a day, hot-water draws not counted; where you map the boiler's own counts of failed starts or of a flame signal too low (advanced, Boiler signals), more than 2 on either in a day | have it checked |
 | Heating hysteresis drifting | the boiler's on/off band drifts over time: by more than 3 K from the last day to days 4–8 before (a fault), or over weeks — the last week's daily medians against those of the 3 weeks ending 3 weeks before, by more than 3 K or twice the usual day-to-day scatter (a slow drift, about 1 K a week shows). Its attribute says which | have it checked |
 | Low flow: all valves closed while the pump runs | no path for the water | check valves or bypass |
 | Circuit water too hot | flow above the circuit's alarm temperature for its time (a circuit fed straight from the boiler: not while hot water is heated) | check its maximum |

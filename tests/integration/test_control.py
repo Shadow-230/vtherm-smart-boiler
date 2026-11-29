@@ -348,7 +348,7 @@ def options(zones: FakeZones, **control: Any) -> dict[str, Any]:
     return {
         "signals": {s.value: BOILER_ENTITIES[s] for s in SIGNALS},
         "boiler": {"class": "flow_setpoint", "dhw": "combi"},
-        "monitor": {"monitoring_days": 0},
+        "monitor": {},
         "circuits": [STRAIGHT_CIRCUIT],
         "control": control_options,
     }
@@ -604,12 +604,13 @@ async def test_control_is_off_by_default(rig: Rig) -> None:
     assert rig.gateway.calls == []
 
 
+@pytest.mark.usefixtures("seven_days_of_data")
 async def test_control_is_not_held_back_on_the_first_day(rig: Rig) -> None:
     """The user's decision of 2026-10-08: no monitoring period holds control back. The entry is
-    created now with 7 days of data for the verdict; switching on works at once, control heats
+    created now, its verdict needing 7 days of data; switching on works at once, control heats
     and writes, and the switch shows that there is no verdict yet. One entry per test of this
     single-entry integration (P-125, T11)."""
-    await set_up(rig, add_entry(rig, options(rig.zones) | {"monitor": {"monitoring_days": 7}}))
+    await set_up(rig, add_entry(rig, options(rig.zones)))
     await rig.switch(True)
     await rig.advance(30)
     switch = rig.state("binary_sensor", "control")
@@ -4766,13 +4767,12 @@ async def test_setup_failing_before_the_store_is_read_leaves_it_intact(
 async def start_created(
     rig: Rig, hass_storage: dict[str, Any], created_at: Any, **main: Any
 ) -> MockConfigEntry:
-    """An entry created at ``created_at`` that ran before, its verdict needing 7 days of data;
-    ``main``: the entry store's fields."""
+    """An entry created at ``created_at`` that ran before; ``main``: the entry store's fields."""
     entry = MockConfigEntry(
         domain=DOMAIN,
         title="Boiler",
         data={},
-        options=options(rig.zones) | {"monitor": {"monitoring_days": 7}},
+        options=options(rig.zones),
     )
     entry.created_at = created_at
     entry.add_to_hass(rig.hass)
@@ -11756,7 +11756,7 @@ def relay_options(
     return {
         "signals": {s.value: BOILER_ENTITIES[s] for s in signals},
         "boiler": {"class": "on_off", "dhw": "combi"},
-        "monitor": {"monitoring_days": 0},
+        "monitor": {},
         "control": {
             "write_path": "relay",
             "relay_entity": RELAY,

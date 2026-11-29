@@ -50,6 +50,11 @@ class Signal(StrEnum):
     LOW_PRESSURE_FAULT = "low_pressure_fault"
     BOILER_LOCKOUT = "boiler_lockout"
     FAULT_INDICATION = "fault_indication"
+    # I14.14: the boiler's own counts of unsuccessful burner starts (OpenTherm ID 113) and of a
+    # flame signal too low (ID 114) — cumulative, optional; unstable ignition is judged by their
+    # rises where either is mapped.
+    FAILED_IGNITIONS = "failed_ignitions"
+    FLAME_LOSSES = "flame_losses"
 
 
 # I14.19: how far a number must move before the history keeps it — a gateway reports its 0.01 °C
@@ -128,6 +133,13 @@ SIGNAL_SPECS: dict[Signal, SignalSpec] = {
     Signal.LOW_PRESSURE_FAULT: SignalSpec(SignalKind.BINARY),
     Signal.BOILER_LOCKOUT: SignalSpec(SignalKind.BINARY),
     Signal.FAULT_INDICATION: SignalSpec(SignalKind.BINARY),
+    # u16 counters (OpenTherm IDs 113/114); a gateway shows 0 after its reset until a reading.
+    Signal.FAILED_IGNITIONS: SignalSpec(
+        SignalKind.COUNTER, low=0.0, high=65535.0, gateway_zero_unknown=True
+    ),
+    Signal.FLAME_LOSSES: SignalSpec(
+        SignalKind.COUNTER, low=0.0, high=65535.0, gateway_zero_unknown=True
+    ),
 }
 
 # The boiler link's signals: water-temperature control needs them mapped (``no_flame_signal``,
@@ -161,6 +173,8 @@ SIGNAL_PRECEDENCE: tuple[Signal, ...] = (
     Signal.LOW_PRESSURE_FAULT,
     Signal.BOILER_LOCKOUT,
     Signal.FAULT_INDICATION,
+    Signal.FAILED_IGNITIONS,  # I14.14
+    Signal.FLAME_LOSSES,
 )
 
 # How near 0 °C the gateway's last outdoor reading must be for its next 0.0 to be a reading

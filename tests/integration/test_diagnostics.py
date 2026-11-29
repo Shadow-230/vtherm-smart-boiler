@@ -120,7 +120,6 @@ async def test_the_control_section_keeps_what_is_not_personal(
             "signals": boiler.mapping(),
             "boiler": {"class": "flow_setpoint", "dhw": "combi"},
             "zones": [{"entity_id": living}],
-            "monitor": {"monitoring_days": 0},
             "control": {
                 "write_path": "opentherm_gw",
                 "gateway_id": "gw-in-the-cellar",

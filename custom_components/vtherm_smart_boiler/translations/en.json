@@ -114,7 +114,9 @@
           "boiler_power": "Boiler electric power",
           "low_pressure_fault": "Boiler's low-water-pressure fault",
           "boiler_lockout": "Boiler lockout (a fault that stops the boiler)",
-          "fault_indication": "Boiler fault indication"
+          "fault_indication": "Boiler fault indication",
+          "failed_ignitions": "Unsuccessful burner starts (count)",
+          "flame_losses": "Flame signal too low (count)"
         },
         "data_description": {
           "relay_reads_boiler": "No (default): only what a relay setup reads is asked — flame, flow, return, the boiler's power, gas, outdoor, weather; other signals go at the save. Yes: every boiler signal, shown once you submit.",
@@ -136,7 +138,9 @@
           "boiler_power": "Optional: the boiler's electric power, e.g. from a plug that measures it; used only as proof that a relay-driven boiler heats.",
           "low_pressure_fault": "Optional: the boiler's own low-water-pressure fault. On for 5 minutes: control switches heating off, without a hand-back, until it clears. A wrong pick stops heating needlessly.",
           "boiler_lockout": "Optional: a fault your boiler's manual says stops it (a lockout), not a service flag. On for 5 minutes: control switches heating off, without a hand-back, until it clears.",
-          "fault_indication": "Optional: the boiler's general fault indication. It stops nothing itself."
+          "fault_indication": "Optional: the boiler's general fault indication. It stops nothing itself.",
+          "failed_ignitions": "Optional: the boiler's own count of unsuccessful burner starts (OpenTherm ID 113; on the OTGW firmware \"BurnerUnsuccessfulStarts\"), where your boiler reports it. With it, or the next one, unstable ignition is judged by the boiler's counts — more than 2 a day on either warns — instead of burns under a minute.",
+          "flame_losses": "Optional: the boiler's own count of a flame signal too low (OpenTherm ID 114; on the OTGW firmware \"FlameSignalTooLow\"), where your boiler reports it. A reset or a restart of the count counts nothing."
         }
       },
       "boiler": {
@@ -231,26 +235,14 @@
       },
       "monitor": {
         "title": "Monitor",
-        "description": "Thresholds of the analysis; each shows only where its signal is mapped. A value already set stays, hidden.",
+        "description": "The flue-gas limits, for a condensing boiler with a flue-gas sensor. Every other judgement of the monitor has its value in the plugin: the condensing return from the fuel, the short burn, the days of data and the verdict's window, the start and ignition limits.",
         "data": {
-          "condensing_return": "Condensing return threshold",
-          "short_burn_min": "Short burn",
-          "monitoring_days": "Days of data for the verdict",
           "flue_gas_warning": "Flue gas warning",
-          "flue_gas_alarm": "Flue gas alarm",
-          "starts_per_hour_limit": "Frequent starts",
-          "unstable_burns_limit": "Unstable ignition",
-          "verdict_window_days": "Verdict window"
+          "flue_gas_alarm": "Flue gas alarm"
         },
         "data_description": {
-          "condensing_return": "A return below this counts as condensing, in °C. Default 55 °C. Too high overstates the condensing share.",
-          "short_burn_min": "Burns shorter than this count as short, in minutes. Default 10. Longer makes more burns short, and the verdict harsher.",
-          "monitoring_days": "Days of data the monitor's verdict needs, from when the integration was added. Default 7, the shortest. It holds nothing back: control can be switched on any time, even without a verdict; until then the Control state shows \"not enough data\".",
           "flue_gas_warning": "Flue gas above this raises a warning on a condensing boiler, in °C. Default 85 °C. Too high warns too late.",
-          "flue_gas_alarm": "Flue gas above this raises an alarm, in °C. Default 100 °C. A limit set too high warns too late for plastic flue pipes.",
-          "starts_per_hour_limit": "More burner starts than this in one hour raise the alarm. Default 12. Below it, more than 6 an hour over 3 hours raises a warning: gas boilers are designed for about 6 cycles an hour. Too high hides short-cycling.",
-          "unstable_burns_limit": "More than this many burns under a minute in a day raise a warning. Default 10. Too high hides an ignition problem.",
-          "verdict_window_days": "The verdict covers this many most recent days with data. Empty (default): every day kept, up to a year, filled from the recorder at start. Never shorter than the monitoring period."
+          "flue_gas_alarm": "Flue gas above this raises an alarm, in °C. Default 100 °C. A limit set too high warns too late for plastic flue pipes."
         }
       },
       "control": {
@@ -608,7 +600,9 @@
           "boiler_power": "Boiler electric power",
           "low_pressure_fault": "Boiler's low-water-pressure fault",
           "boiler_lockout": "Boiler lockout (a fault that stops the boiler)",
-          "fault_indication": "Boiler fault indication"
+          "fault_indication": "Boiler fault indication",
+          "failed_ignitions": "Unsuccessful burner starts (count)",
+          "flame_losses": "Flame signal too low (count)"
         },
         "data_description": {
           "relay_reads_boiler": "No (default): only what a relay setup reads is asked — flame, flow, return, the boiler's power, gas, outdoor, weather; other signals go at the save. Yes: every boiler signal, shown once you submit.",
@@ -630,7 +624,9 @@
           "boiler_power": "Optional: the boiler's electric power, e.g. from a plug that measures it; used only as proof that a relay-driven boiler heats.",
           "low_pressure_fault": "Optional: the boiler's own low-water-pressure fault. On for 5 minutes: control switches heating off, without a hand-back, until it clears. A wrong pick stops heating needlessly.",
           "boiler_lockout": "Optional: a fault your boiler's manual says stops it (a lockout), not a service flag. On for 5 minutes: control switches heating off, without a hand-back, until it clears.",
-          "fault_indication": "Optional: the boiler's general fault indication. It stops nothing itself."
+          "fault_indication": "Optional: the boiler's general fault indication. It stops nothing itself.",
+          "failed_ignitions": "Optional: the boiler's own count of unsuccessful burner starts (OpenTherm ID 113; on the OTGW firmware \"BurnerUnsuccessfulStarts\"), where your boiler reports it. With it, or the next one, unstable ignition is judged by the boiler's counts — more than 2 a day on either warns — instead of burns under a minute.",
+          "flame_losses": "Optional: the boiler's own count of a flame signal too low (OpenTherm ID 114; on the OTGW firmware \"FlameSignalTooLow\"), where your boiler reports it. A reset or a restart of the count counts nothing."
         }
       },
       "freshness": {
@@ -655,7 +651,9 @@
           "boiler_power": "Boiler electric power",
           "low_pressure_fault": "Boiler's low-water-pressure fault",
           "boiler_lockout": "Boiler lockout",
-          "fault_indication": "Boiler fault indication"
+          "fault_indication": "Boiler fault indication",
+          "failed_ignitions": "Unsuccessful burner starts (count)",
+          "flame_losses": "Flame signal too low (count)"
         },
         "data_description": {
           "flame": "Its age limit in minutes. Empty (default): automatic; 0: only availability counts. Shorter than the source's reporting interval, a steady value counts as stale. Control: stale for 5 minutes within 10, the boiler is handed back.",
@@ -676,7 +674,9 @@
           "boiler_power": "Its age limit in minutes. Empty (default): automatic; 0: only availability counts. Shorter than the source's reporting interval, a steady value counts as stale.",
           "low_pressure_fault": "Its age limit in minutes. Empty (default): automatic; 0: only availability counts. Shorter than the source's reporting interval, a steady value counts as stale.",
           "boiler_lockout": "Its age limit in minutes. Empty (default): automatic; 0: only availability counts. Shorter than the source's reporting interval, a steady value counts as stale.",
-          "fault_indication": "Its age limit in minutes. Empty (default): automatic; 0: only availability counts. Shorter than the source's reporting interval, a steady value counts as stale."
+          "fault_indication": "Its age limit in minutes. Empty (default): automatic; 0: only availability counts. Shorter than the source's reporting interval, a steady value counts as stale.",
+          "failed_ignitions": "Its age limit in minutes. Empty (default): automatic; 0: only availability counts. Shorter than the source's reporting interval, a steady value counts as stale.",
+          "flame_losses": "Its age limit in minutes. Empty (default): automatic; 0: only availability counts. Shorter than the source's reporting interval, a steady value counts as stale."
         }
       },
       "boiler": {
@@ -771,26 +771,14 @@
       },
       "monitor": {
         "title": "Monitor",
-        "description": "Thresholds of the analysis; each shows only where its signal is mapped. A value already set stays, hidden.",
+        "description": "The flue-gas limits, for a condensing boiler with a flue-gas sensor. Every other judgement of the monitor has its value in the plugin: the condensing return from the fuel, the short burn, the days of data and the verdict's window, the start and ignition limits.",
         "data": {
-          "condensing_return": "Condensing return threshold",
-          "short_burn_min": "Short burn",
-          "monitoring_days": "Days of data for the verdict",
           "flue_gas_warning": "Flue gas warning",
-          "flue_gas_alarm": "Flue gas alarm",
-          "starts_per_hour_limit": "Frequent starts",
-          "unstable_burns_limit": "Unstable ignition",
-          "verdict_window_days": "Verdict window"
+          "flue_gas_alarm": "Flue gas alarm"
         },
         "data_description": {
-          "condensing_return": "A return below this counts as condensing, in °C. Default 55 °C. Too high overstates the condensing share.",
-          "short_burn_min": "Burns shorter than this count as short, in minutes. Default 10. Longer makes more burns short, and the verdict harsher.",
-          "monitoring_days": "Days of data the monitor's verdict needs, from when the integration was added. Default 7, the shortest. It holds nothing back: control can be switched on any time, even without a verdict; until then the Control state shows \"not enough data\".",
           "flue_gas_warning": "Flue gas above this raises a warning on a condensing boiler, in °C. Default 85 °C. Too high warns too late.",
-          "flue_gas_alarm": "Flue gas above this raises an alarm, in °C. Default 100 °C. A limit set too high warns too late for plastic flue pipes.",
-          "starts_per_hour_limit": "More burner starts than this in one hour raise the alarm. Default 12. Below it, more than 6 an hour over 3 hours raises a warning: gas boilers are designed for about 6 cycles an hour. Too high hides short-cycling.",
-          "unstable_burns_limit": "More than this many burns under a minute in a day raise a warning. Default 10. Too high hides an ignition problem.",
-          "verdict_window_days": "The verdict covers this many most recent days with data. Empty (default): every day kept, up to a year, filled from the recorder at start. Never shorter than the monitoring period."
+          "flue_gas_alarm": "Flue gas above this raises an alarm, in °C. Default 100 °C. A limit set too high warns too late for plastic flue pipes."
         }
       },
       "control": {
@@ -2486,7 +2474,7 @@
             }
           },
           "limit": {
-            "name": "Limit (short burns per day)"
+            "name": "Limit (short burns, or the count's rise, per day)"
           }
         }
       },

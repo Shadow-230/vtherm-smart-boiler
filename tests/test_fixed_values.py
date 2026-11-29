@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 
 from custom_components.vtherm_smart_boiler import (
+    config,
     const,
     control,
     control_config,
@@ -31,6 +32,7 @@ from custom_components.vtherm_smart_boiler.core import (
     hand_back,
     heat,
     limits,
+    metrics,
     readings,
     relay,
     signal_check,
@@ -168,6 +170,18 @@ ROWS: list[tuple[str, Any, Any]] = [
     ("a room short by 0.2 K or more", stops.BELOW_K, 0.2),
     ("the shares over the last day", stops.SHARE_S, 24 * H),
     ("a share rests on 1 h known at least", stops.MIN_KNOWN_S, H),
+    # I14.14: the monitor's judgements, with no field.
+    ("frequent starts: the alarm above 12 in an hour", alarms.DEFAULT_FREQUENT_STARTS_PER_HOUR, 12),
+    ("frequent starts: a warning above 6 an hour", alarms.SUSTAINED_STARTS_PER_HOUR, 6),
+    ("frequent starts: the warning over 3 h", alarms.SUSTAINED_S, 3 * H),
+    ("unstable ignition: a burn under a minute", alarms.DEFAULT_UNSTABLE_BURN_S, 60.0),
+    ("unstable ignition: more than 10 a day", alarms.DEFAULT_UNSTABLE_BURNS_PER_DAY, 10),
+    ("unstable ignition: a count's rise above 2 a day", alarms.COUNTER_RISES_PER_DAY, 2),
+    ("the short burn: under 10 minutes", metrics.DEFAULT_SHORT_BURN_S, 600.0),
+    ("the condensing return: 55 C for gas", metrics.DEFAULT_CONDENSING_RETURN, 55.0),
+    ("the condensing return: 47 C for fuel oil", metrics.OIL_CONDENSING_RETURN, 47.0),
+    ("the verdict: 7 days of data first", config.MONITORING_DAYS, 7.0),
+    ("the verdict: then the latest 28 days", config.VERDICT_WINDOW_DAYS, 28),
 ]
 
 

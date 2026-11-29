@@ -122,7 +122,6 @@ ROWS: list[tuple[str, Callable[[], Any], Any]] = [
     # test_control.py pins it (test_control_is_off_by_default,
     # test_control_is_not_held_back_on_the_first_day).
     ("control: not configured, nothing to switch on", lambda: ControlOptions().configured, False),
-    ("verdict: 7 days of data (form)", lambda: MONITOR_FORM["monitoring_days"], 7.0),
     ("verdict: 7 days of data (parser)", lambda: CONFIG.monitor.monitoring_days, 7.0),
     # Heating curve | none — the design flow is entered
     ("heating curve: no design flow offered", lambda: CURVE_FORM["design_flow"], vol.UNDEFINED),

@@ -493,8 +493,9 @@ async def test_advanced_flow_with_two_circuits(
         hass,
         result,
         {
-            "short_burn_min": 8,  # no condensing return: no return signal (I8, E4)
-            "monitoring_days": 10,
+            # I14.14: the flue-gas limits are all the monitor's step asks.
+            "flue_gas_warning": 80,
+            "flue_gas_alarm": 95,
         },
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY  # monitoring only: no control steps
@@ -505,7 +506,7 @@ async def test_advanced_flow_with_two_circuits(
     assert options["circuits"][1]["flow_entity"] == entities["return"]
     assert options["circuits"][1]["zones"] == [entities["bedroom"]]
     assert options["circuits"][1]["underfloor"] == [entities["bedroom"]]
-    assert options["monitor"]["monitoring_days"] == 10
+    assert options["monitor"] == {"flue_gas_warning": 80, "flue_gas_alarm": 95}
     await hass.async_block_till_done()
 
 
@@ -548,10 +549,8 @@ async def create_entry(
         *(({},) if level == "advanced" else ()),  # the building: advanced only (I8, E2)
     ):
         result = await step(hass, result, shown_only(result, data))
-    if level == "advanced":
-        # I8 (decision E4): the condensing return with a return signal, which is not mapped.
-        monitor = {"condensing_return": 55, "short_burn_min": 10, "monitoring_days": 7}
-        result = await step(hass, result, shown_only(result, monitor))
+    # I14.14: the monitor's step asks only the flue-gas limits, with a flue-gas sensor — none here,
+    # so the advanced setup has no monitor step either.
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
     entry = result["result"]
@@ -622,8 +621,9 @@ async def test_switching_to_simple_can_restore_advanced_defaults(
     await switch(restore=True)
     entry = hass.config_entries.async_get_entry(entry_id)
     assert entry.options["boiler"]["modulation_scale"] == "capacity"  # a fact: kept
-    # Tuning back to its defaults; the monitoring period stays (P-65).
-    assert entry.options["monitor"] == {"monitoring_days": 7}
+    # Tuning back to its defaults; the monitor keeps only facts about the boiler, none here
+    # (I14.14: the monitoring period has no field).
+    assert "monitor" not in entry.options
     menu = await hass.config_entries.options.async_init(entry_id)
     assert "level_hidden" in menu["menu_options"]  # the fact is still active, and hidden
 
@@ -1686,7 +1686,6 @@ def _rich_options(entities: dict[str, str]) -> dict[str, Any]:
             {"entity_id": entities["living"], "emitter": "radiator", "circuit": "main"},
             {"entity_id": entities["bedroom"], "emitter": "radiator", "circuit": "circuit_2"},
         ],
-        "monitor": {"monitoring_days": 14.0, "short_burn_min": 12.0},
     }  # fmt: skip
 
 
@@ -1737,7 +1736,7 @@ async def test_restoring_defaults_keeps_the_installation(
     assert [c["id"] for c in options["circuits"]] == ["main", "circuit_2"]
     assert options["circuits"][0]["flow_entity"] == entities["return"]
     assert options["circuits"][0]["zones"] == [entities["living"]]  # the circuits' (I8, F4)
-    assert options["monitor"] == {"monitoring_days": 14.0}  # the period stays (P-65)
+    assert "monitor" not in options  # I14.14: the period has no field; no pressure limits here
 
 
 async def test_hidden_settings_are_those_that_differ_from_defaults(
@@ -1748,7 +1747,6 @@ async def test_hidden_settings_are_those_that_differ_from_defaults(
     options["circuits"] = [{"id": "main", "control": "unmixed_shared"}]
     options["zones"] = [{"entity_id": entities["living"], "emitter": "radiator", "circuit": "main"}]
     options["boiler"]["modulation_scale"] = "range"
-    options["monitor"] = {"monitoring_days": 7.0, "short_burn_min": 10.0}
     entry_id = await _entry(hass, options)
     menu = await hass.config_entries.options.async_init(entry_id)
     assert "level" in menu["menu_options"]
@@ -3181,18 +3179,19 @@ async def test_the_only_circuit_has_no_tick_to_remove_it(
     assert "remove_circuit" not in result["data_schema"].schema
 
 
-async def test_restoring_defaults_keeps_the_monitoring_days(
+async def test_restoring_defaults_keeps_the_pressure_limits(
     hass: HomeAssistant, entities: dict[str, str]
 ) -> None:
-    """P-65: "restore defaults" resets the monitor's thresholds but keeps its periods."""
-    monitor = {"monitoring_days": 14.0, "verdict_window_days": 30, "short_burn_min": 12.0}
+    """P-65, I14.14: "restore defaults" resets the monitor's thresholds — the flue-gas limits —
+    but keeps the pressure limits, facts about the boiler; the periods have no field."""
+    monitor = {"pressure_high_warning": 2.5, "pressure_high_alarm": 2.8, "flue_gas_warning": 70}
     options = _rich_options(entities) | {"level": "advanced", "monitor": monitor}
     entry_id = await _entry(hass, options)
     options = await _section(hass, entry_id, "level", {"level": "simple", "restore_defaults": True})
-    assert options["monitor"] == {"monitoring_days": 14.0, "verdict_window_days": 30}
+    assert options["monitor"] == {"pressure_high_warning": 2.5, "pressure_high_alarm": 2.8}
     config = EntryConfig.from_options(options).monitor
-    assert (config.monitoring_days, config.monitor.verdict_window_days) == (14.0, 30)
-    assert config.monitor.short_burn_s == 600.0  # a threshold: back to its default
+    assert (config.monitoring_days, config.monitor.verdict_window_days) == (0.0, 28)
+    assert config.monitor.short_burn_s == 600.0
 
 
 def controlled_options(entities: dict[str, str]) -> dict[str, Any]:
@@ -3443,7 +3442,7 @@ def test_the_form_helpers_read_missing_parts_as_nothing() -> None:
     kept = flow._first_takes_the_rest(first, {"id": "floor", "zones": ["c.b"]}, ["c.a", "c.d"])
     assert kept == {"id": "main", "zones": ["c.a", "c.d"], "underfloor": ["c.a"]}
     assert flow.control_of({"circuits": "unreadable"}) is None
-    options: dict[str, Any] = {"monitor": {"short_burn_min": 12.0}}
+    options: dict[str, Any] = {"monitor": {"flue_gas_warning": 70.0}}
     flow.restore_advanced_defaults(options)
     assert "monitor" not in options
     options = {}
@@ -4009,7 +4008,6 @@ async def test_the_relay_cannot_change_while_control_holds_it(
         "signals": {"flame": entities["flame"], "flow": entities["flow"]},
         "boiler": {"class": "on_off", "dhw": "none"},
         "zones": [{"entity_id": entities["living"]}],
-        "monitor": {"monitoring_days": 0},
         "control": {"write_path": "relay", "vt_boiler_helper": VT_HELPER} | RELAY_ANSWERS,
     }
     entry = MockConfigEntry(domain=DOMAIN, title="Boiler", data={}, options=options)
@@ -4118,9 +4116,9 @@ async def test_the_pressure_limits_stay_as_facts_about_the_boiler(
     await options_step(hass, result, limits)
     await hass.async_block_till_done()
     menu = await hass.config_entries.options.async_init(entry_id)
-    result = await options_step(hass, menu, {"next_step_id": "monitor"})
-    await options_step(hass, result, {})
-    await hass.async_block_till_done()
+    # I14.14: without a flue-gas sensor the monitor's step is not on the menu.
+    assert "monitor" not in menu["menu_options"]
+    hass.config_entries.options.async_abort(menu["flow_id"])
     assert (
         limits.items() <= hass.config_entries.async_get_entry(entry_id).options["monitor"].items()
     )
@@ -4137,7 +4135,7 @@ async def test_the_pressure_limits_stay_as_facts_about_the_boiler(
     result = await options_step(hass, menu, {"next_step_id": "boiler"})
     await options_step(hass, result, {})
     await hass.async_block_till_done()
-    monitor = hass.config_entries.async_get_entry(entry_id).options["monitor"]
+    monitor = hass.config_entries.async_get_entry(entry_id).options.get("monitor", {})
     assert not set(limits) & set(monitor)
 
 
@@ -4148,7 +4146,7 @@ async def test_the_pressure_limits_stay_as_facts_about_the_boiler(
         ("invalid_monitor", "add_water_below", "boiler"),
         ("invalid_monitor", "pressure_high_alarm", "boiler"),
         ("alarm_limits_out_of_order", "flue_gas", "monitor"),
-        ("invalid_monitor", "short_burn_min", "monitor"),
+        ("invalid_monitor", "flue_gas_warning", "monitor"),
     ],
 )
 def test_a_pressure_problem_is_fixed_in_the_boiler_step(code: str, subject: str, step: str) -> None:
@@ -5537,30 +5535,25 @@ def test_a_hidden_boiler_value_is_kept_and_an_unreadable_one_shown() -> None:
 @pytest.mark.parametrize(
     ("options", "shown"),
     [
-        ({}, {"monitoring_days", "verdict_window_days"}),
-        (
-            {"signals": {"flame": "b.f"}},
-            {"short_burn_min", "starts_per_hour_limit", "unstable_burns_limit"},
-        ),
-        ({"signals": {"return": "s.r"}}, {"condensing_return"}),
-        ({"signals": {"return": "s.r"}, "boiler": {"condensing": False}}, set()),
+        ({}, set()),
+        ({"signals": {"flame": "b.f", "return": "s.r"}}, set()),
+        ({"signals": {"flue_gas": "s.fg"}}, {"flue_gas_warning", "flue_gas_alarm"}),
+        ({"signals": {"flue_gas": "s.fg"}, "boiler": {"condensing": False}}, set()),
     ],
-    ids=["nothing", "flame", "return", "not_condensing"],
+    ids=["nothing", "flame_and_return", "flue_gas", "not_condensing"],
 )
-def test_the_monitor_step_shows_a_threshold_where_it_can_work(
+def test_the_monitor_step_asks_only_the_flue_gas_limits(
     options: dict[str, Any], shown: set[str]
 ) -> None:
-    """Decision E4: the condensing return for a condensing boiler with a return signal, the
-    burn and start thresholds with a flame signal; the monitoring days and the verdict window
-    always. A hidden threshold is kept at the save."""
-    from custom_components.vtherm_smart_boiler.config_flow import apply_monitor, monitor_schema
+    """I14.14 (the owner's decision of 2026-11-29): the monitor's judgements have their values in
+    the code — the condensing return, the short burn, the days of data, the verdict's window, the
+    start and ignition limits; its step asks only the flue-gas limits, which depend on the boiler,
+    for a condensing boiler with a flue-gas sensor — and is on the menu only then."""
+    from custom_components.vtherm_smart_boiler.config_flow import monitor_schema, section_shown
 
     fields = {str(m) for m in monitor_schema(options).schema}
-    assert fields == {"monitoring_days", "verdict_window_days"} | shown
-    stored = options | {"monitor": {"short_burn_min": 8.0, "condensing_return": 50.0}}
-    apply_monitor(stored, {"monitoring_days": 7.0})
-    for key, value in (("short_burn_min", 8.0), ("condensing_return", 50.0)):
-        assert (stored["monitor"].get(key) == value) is (key not in fields)
+    assert fields == shown
+    assert section_shown(options | {"level": "advanced"}, "monitor") is bool(shown)
 
 
 def test_the_flue_gas_limits_are_asked_for_a_condensing_boiler_only() -> None:
@@ -5579,8 +5572,8 @@ def test_the_flue_gas_limits_are_asked_for_a_condensing_boiler_only() -> None:
     assert not {"flue_gas_warning", "flue_gas_alarm"} & {
         str(m) for m in monitor_schema(other).schema
     }
-    apply_monitor(other, {"short_burn_min": 8})
-    assert other["monitor"] == {"flue_gas_warning": 70, "short_burn_min": 8}
+    apply_monitor(other, {})
+    assert other["monitor"] == {"flue_gas_warning": 70}
 
 
 async def test_the_signals_hint_adds_the_heat_sources(
@@ -6094,7 +6087,8 @@ async def test_the_setup_menu_follows_the_mode_and_keeps_the_answers(
     assert form_default(result, "level") == "simple"
     result = await configure(hass, result, {"name": "My boiler", "level": "advanced"})
     advanced = [*items, "control_alarms"]
-    assert result["menu_options"][-6:] == ["monitor", *advanced, "incomplete"]
+    # I14.14: no monitor item without a flue-gas sensor.
+    assert result["menu_options"][-6:] == ["building", *advanced, "incomplete"]
     # I14.4: the entry needs its interface first; the sections that may wait come after.
     assert result["description_placeholders"]["state"] == (
         "Still to confirm: Boiler interface, Boiler signals, Boiler."
@@ -6113,7 +6107,6 @@ async def test_the_setup_menu_names_a_problem_to_fix(
         ("boiler", {}),  # no modulation: nothing it asks (I8, E1)
         ("circuit_1", {"control": "unmixed_shared"}),  # no zone: no zones' question (I8, F5)
         ("building", {"design_load_kw": 200.0, "design_outdoor": -15.0}),  # 5.7 kW/K
-        ("monitor", {}),
     ):
         result = await configure(hass, result, {"next_step_id": section})
         result = await configure(hass, result, answer)
@@ -6163,7 +6156,8 @@ async def test_the_options_menu_shows_what_applies_and_closing_keeps_nothing(
     assert "control" not in result["menu_options"]
     result = await configure(result["flow_id"], {"next_step_id": "level_hidden"})
     result = await configure(result["flow_id"], {"level": "advanced"})
-    assert result["menu_options"][-4:] == ["building", "monitor", "level", "save"]
+    # I14.14: no monitor item without a flue-gas sensor.
+    assert result["menu_options"][-4:] == ["add_circuit", "building", "level", "save"]
     assert result["description_placeholders"]["changes"] == (
         "Unsaved changes: Connection and boiler type, Control mode, Level of detail."
     )
@@ -6226,9 +6220,7 @@ async def test_the_limits_come_with_their_sensor_in_the_same_session(
     result = await configure(menu["flow_id"], {"next_step_id": "boiler"})
     assert "add_water_below" not in result["data_schema"].schema
     result = await configure(result["flow_id"], {"modulation_scale": "range"})
-    result = await configure(result["flow_id"], {"next_step_id": "monitor"})
-    assert "flue_gas_warning" not in result["data_schema"].schema
-    result = await configure(result["flow_id"], {})
+    assert "monitor" not in result["menu_options"]  # I14.14: nothing to ask without the sensor
     signals = {k: entities[k] for k in ("flame", "flow", "modulation")}
     result = await configure(result["flow_id"], {"next_step_id": "signals"})
     sensors = {"pressure": entities["pressure"], "flue_gas": entities["flue_gas"]}
@@ -6254,9 +6246,8 @@ async def test_the_limits_come_with_their_sensor_in_the_same_session(
     assert "add_water_below" not in result["data_schema"].schema
     await options_step(hass, result, {"modulation_scale": "range"})
     menu = await hass.config_entries.options.async_init(entry_id)
-    result = await options_step(hass, menu, {"next_step_id": "monitor"})
-    assert "flue_gas_warning" not in result["data_schema"].schema
-    await options_step(hass, result, {})
+    assert "monitor" not in menu["menu_options"]  # I14.14: nothing to ask without the sensor
+    hass.config_entries.options.async_abort(menu["flow_id"])
     await hass.async_block_till_done()
     monitor = hass.config_entries.async_get_entry(entry_id).options["monitor"]
     assert (monitor["add_water_below"], monitor["flue_gas_warning"]) == (0.8, 80)

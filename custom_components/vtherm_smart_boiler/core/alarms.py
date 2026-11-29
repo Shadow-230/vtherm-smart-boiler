@@ -220,6 +220,11 @@ SUSTAINED_STARTS_PER_HOUR = 6
 SUSTAINED_S = 3 * HOUR
 DEFAULT_UNSTABLE_BURN_S = 60.0
 DEFAULT_UNSTABLE_BURNS_PER_DAY = 10
+# I14.14: with the boiler's own counters (OpenTherm IDs 113 unsuccessful burner starts, 114 flame
+# signal too low) mapped, unstable ignition is judged by their rises over a day instead: more
+# than this on either is a warning (provisional, K4: no harm level found in the literature,
+# research/2026-11-29-i14-curves-and-thresholds.md). A fall — a reset, a wrap — counts nothing.
+COUNTER_RISES_PER_DAY = 2
 # P-82: a count alarm clears only at its limit minus this (provisional, K4).
 COUNT_CLEAR_MARGIN = 2
 # Y1: a count is judged only with the flame known for this share of its window (provisional,
@@ -299,31 +304,60 @@ def unstable_ignition(
     setpoint: Series[float] | None = None,
     previous: Alarm | None = None,
     known_s: float | None = None,
+    counters: Sequence[Series[float]] = (),
 ) -> Alarm:
     """Complete burns shorter than ``shortest_s`` in the last day — flame lost soon after
-    ignition — above ``limit``. A burn that ended with the demand (a TPI zone's short on-time,
-    followed at once) lost no flame: with ``demand`` — whether heat was called at each moment,
-    VT's call where its helper's state is known, else the rooms (I12.7b) — only one during
-    which, its end included, no moment is known without demand counts; the boiler was told to
-    stop at such a moment. Nor did one that ended on the
+    ignition — above ``limit``; a hot-water burn (a combi's short draw at a tap) never counts
+    (I14.14), one of unknown kind does. A burn that ended with the demand (a TPI zone's short
+    on-time, followed at once) lost no flame: with ``demand`` — whether heat was called at
+    each moment, VT's call where its helper's state is known, else the rooms (I12.7b) — only
+    one during which, its end included, no moment is known without demand counts; the boiler
+    was told to stop at such a moment. Nor did one that ended on the
     boiler's own hysteresis (P-81): with ``flow`` and ``setpoint`` mapped (given), only a burn
     that ended with the flow known and more than ``SETPOINT_REACHED_K`` below the CH setpoint
     then in force counts — either unknown at its end, it does not; with either not mapped every
     such burn counts, as before (the feature is degraded). ``known_s``: the seconds of the day
-    the flame was known — under half, it cannot be judged."""
+    the flame was known — under half, it cannot be judged. ``counters`` (I14.14): the boiler's
+    own counts of unsuccessful starts and of flame losses, where mapped — with a known value in
+    the day, the larger of their rises is judged against ``COUNTER_RISES_PER_DAY`` instead of
+    the short burns."""
     kind = AlarmKind.UNSTABLE_IGNITION
+    rises = [
+        found for series in counters if (found := counter_rises(series, now - DAY, now)) is not None
+    ]
+    if rises:
+        return _count_alarm(kind, max(rises), COUNTER_RISES_PER_DAY, previous, now)
     if _flame_unknown(known_s, DAY):
         return settle(Alarm(kind, None, limit=float(limit), reason=UNKNOWN_INPUT), previous, now)
     count = sum(
         1
         for b in burns
         if b.burn.complete
+        and not b.is_dhw  # I14.14: a combi's short draw at a tap lost no flame
         and b.burn.duration < shortest_s
         and now - DAY <= b.burn.start < now
         and _asked_throughout(demand, b.burn.start, b.burn.end)
         and _short_of_setpoint(flow, setpoint, b.burn.end)
     )
     return _count_alarm(kind, count, limit, previous, now)
+
+
+def counter_rises(series: Series[float], start: float, end: float) -> int | None:
+    """I14.14: how much a cumulative counter rose over ``[start, end)`` — each step up between
+    known values summed; a step down (a reset, a wrap at 65535) counts nothing, the count going
+    on from the new value — but a value read back up to the highest seen before the fall (a
+    device that showed 0 for a moment, then its count again) counts only what lies above that.
+    ``None`` without any known value in the window."""
+    values = [segment.value for segment in series.segments(start, end) if segment.value is not None]
+    if not values:
+        return None
+    rises = 0.0
+    high = values[0]
+    for earlier, later in pairwise(values):
+        if later > earlier:
+            rises += later - high if earlier < high <= later else later - earlier
+        high = max(high, later)
+    return int(rises)
 
 
 def _short_of_setpoint(

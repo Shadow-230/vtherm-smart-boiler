@@ -176,8 +176,9 @@ Może istnieć tylko jeden wpis integracji: obsługuje jeden kocioł.
      konwektory. Przy jednym obiegu wszystkie pokoje są w nim. Przy kilku każdy wymienia
      swoje pokoje; pokój poza obiegami liczy się do tego, ile pokoi woła o ciepło, ale nie do
      wody żadnego obiegu.
-   - **Budynek** i **Progi monitora** — na poziomie zaawansowanym, tylko dla monitora; tam jest
-     **Dni danych do werdyktu** (domyślnie 7).
+   - **Budynek** i **Monitor** — na poziomie zaawansowanym, tylko dla monitora. **Monitor**
+     pyta tylko o granice spalin, dla kotła kondensacyjnego z czujnikiem spalin: pozostałe
+     oceny monitora mają wartości we wtyczce, bez pól (sekcja 4.1).
    - **Pozycje sterowania** — przy pełnym sterowaniu albo wł./wył.: urządzenie sterujące, krzywa
      grzewcza, zachowanie sterowania i reakcje na alarmy (zobacz
      [Sterowanie włączasz sam](#42-sterowanie-włączasz-sam)).
@@ -226,8 +227,11 @@ dopóki nie włączysz sterowania, co możesz zrobić od pierwszego dnia. Rejest
   stopniodzień (mierzone gazomierzem, który wskażesz, w przeciwnym razie szacowane);
 - problemy z sygnałami, które czyta.
 
-Werdykt potrzebuje domyślnie **7 dni danych**. Możesz zażądać więcej (do 60 dni), ale nie mniej.
-Liczą się dni kalendarzowe od dnia utworzenia wpisu.
+Werdykt potrzebuje **7 dni danych**, a potem obejmuje ostatnie 28 dni z danymi. Liczą się dni
+kalendarzowe od dnia utworzenia wpisu. Te wartości, jak pozostałe oceny monitora — krótkie
+palenie, powrót dla kondensacji (z paliwa: 55 °C dla gazu, 47 °C dla oleju), częste starty
+i niestabilny zapłon — są we wtyczce, bez pól; Twoje są tylko granice spalin, bo zależą od
+kotła.
 
 **Skąd bierze się przeszłość.** Sygnały kotła są odczytywane z rejestratora Home Assistant:
 ostatnie 8 dni i starsze dni tak daleko, jak sięga rejestrator, do roku wstecz. Liczba jest
@@ -273,8 +277,8 @@ Co znaczą werdykt i wartości budynku:
   szerszym niż ±50 % są pokazywane, ale nieużywane. Gdy po obu stronach progu grzania leży co
   najmniej tydzień dni, próg wyznaczają same dni. Zmierzone straty mniejsze od projektowych są
   częste: oznaczają przewymiarowany kocioł, a nie błąd pomiaru.
-- **Krótkie palenia** są liczone dwa razy: krótsze niż długość krótkiego palenia (domyślnie
-  10 minut) i krótsze niż 3 minuty — tam ginie większość sprawności traconej na startach
+- **Krótkie palenia** są liczone dwa razy: krótsze niż długość krótkiego palenia (10 minut)
+  i krótsze niż 3 minuty — tam ginie większość sprawności traconej na startach
   i zatrzymaniach. Oba udziały są pokazywane obok siebie.
 - **Gaz na stopniodzień z tygodnia** jest pokazywany dopiero od 14 stopniodni w tygodniu
   (średnio dni 2 °C poniżej progu grzania). W łagodniejszym tygodniu sama niepewność progu
@@ -1261,7 +1265,7 @@ Alarmy monitora. Informują; wtyczka dalej grzeje.
 | Za gorące spaliny | powyżej ustawionego limitu | umów serwis kotła |
 | Spaliny coraz cieplejsze od powrotu | spaliny cieplejsze od powrotu bardziej niż wcześniej | umów serwis |
 | Częste starty | alarm: więcej startów w ostatniej godzinie niż limit (12); ostrzeżenie: ponad 6 na godzinę przez ostatnie 3 godziny | sprawdź cykl w VT (10–15 min), krzywą i limity |
-| Niestabilny zapłon | w ciągu doby wiele cykli pracy palnika gaśnie wkrótce po zapłonie | zleć sprawdzenie |
+| Niestabilny zapłon | w ciągu doby ponad 10 cykli palnika gaśnie w ciągu minuty od zapłonu, bez poborów ciepłej wody; gdy wskazano liczniki kotła nieudanych startów albo za słabego sygnału płomienia (zaawansowane, Sygnały kotła) — ponad 2 na którymkolwiek w ciągu doby | zleć sprawdzenie |
 | Dryf histerezy c.o. | pasmo wł./wył. kotła z czasem się przesuwa: o więcej niż 3 K od ostatniego dnia do dni 4–8 wcześniej (usterka) albo w ciągu tygodni — mediany dzienne z ostatniego tygodnia wobec tych z 3 tygodni kończących się 3 tygodnie wcześniej, o więcej niż 3 K albo dwa razy zwykły rozrzut z dnia na dzień (powolny dryf, widać już około 1 K na tydzień). Jego atrybut mówi, które | zleć sprawdzenie |
 | Brak przepływu: wszystkie zawory zamknięte przy pracującej pompie | woda nie ma którędy płynąć | sprawdź zawory albo obejście (bypass) |
 | Za gorąca woda w obiegu | zasilanie powyżej temperatury alarmowej obiegu przez jego czas (obieg prosto z kotła: nie podczas grzania ciepłej wody) | sprawdź jego maksimum |

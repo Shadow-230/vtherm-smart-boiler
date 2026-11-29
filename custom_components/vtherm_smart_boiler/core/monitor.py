@@ -45,7 +45,8 @@ class MonitorOptions:
     setpoint_margin: float = 5.0
     has_dhw: bool = True  # False: the boiler heats no hot water, so every burn heats
     verdict: VerdictOptions = field(default_factory=VerdictOptions)
-    verdict_window_days: int | None = None  # the latest days with data; None: every day kept
+    # I14.14: the latest days with data the verdict covers — no field; ``None``: every day kept.
+    verdict_window_days: int | None = None
 
 
 GAS_COVERAGE = 0.99  # the flame known this much of the window: the gas from modulation counts

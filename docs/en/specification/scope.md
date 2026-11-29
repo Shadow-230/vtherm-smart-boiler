@@ -70,7 +70,7 @@ a heat pump controller (excluded), or anything that sends data outside.
     from defaults.
 11. **The user decides, informed** — control choices belong to the user: write path, hand-back
     method, control mode (flow setpoint, on/off, and from 0.3 thermostat-like), limits, curve,
-    the days of data the verdict needs; when to heat is VT's (principle 12). Each has a cautious default and a
+    the flue-gas limits; when to heat is VT's (principle 12). Each has a cautious default and a
     description of what it does and what it risks — in the config flow and in the documentation. Fixed safeguards, not
     options, for every write (flow setpoint, CH on/off, the thermostat-like
     mode's values to the boiler, a relay): no write without fresh input data — water-temperature control needs flame
@@ -567,8 +567,9 @@ entry that chose "room temperature only" before reads as monitoring only (I8.4a,
   its gas per hour at minimum and maximum power (m³/h, kg/h for LPG, from the manual's technical
   data) with it and without a gas meter; the pressure limits with a pressure sensor; the bypass
   with a pump or heating-active signal; the highest heating setpoint but for a relay; the
-  condensing return for a condensing boiler with a return signal; the burn and start thresholds
-  with a flame signal. A stored value the options cannot take is shown, to be fixed.
+  flue-gas limits for a condensing boiler with a flue-gas sensor — the monitor's other judgements
+  have their values in the code (I14.14). A stored value the options cannot take is shown, to be
+  fixed.
 - Regular users answer what their installation needs; power users can fill every field (§4).
   Manual entry always wins; boiler data read from the integration only suggests and waits for
   confirmation.
@@ -1229,8 +1230,6 @@ Defaults of the safety options and why (the user reviews them at K4):
 | "Add water" threshold | none | the value comes from the boiler's manual; a wrong default stops nothing but misleads |
 | High-pressure warning / alarm | none — entered below the safety valve's rating, read on the valve | ratings differ (often 3 bar in Europe, about 2.1 bar in North America): a default of 2.8 bar would never fire below a 2.1-bar valve (decision 13 of `docs/en/development/plans/plan-0.2.3.md`) |
 | Flue gas warning / alarm | 85 / 100 °C on a condensing boiler; none on a non-condensing one | hotter flue gas means the boiler is not condensing; too high warns too late for plastic flue pipes; a non-condensing boiler runs far hotter (reason to confirm at K4) |
-| Frequent starts | the alarm: more than 12 starts in an hour; a warning: more than 6 an hour over 3 h | the alarm: one start per 5-min cycle, VT's default; the warning (K4, the user's decision of 2026-11-17): gas boilers' TPI design value, 6 an hour (Bennett 2019: 70 % of the boilers averaged heating starts under 10 min); a convention, not a harm threshold the literature gives (I13.9); too high hides short-cycling |
-| Unstable ignition | more than 10 burns under a minute in a day | a few can come from short hot-water draws; too many hides an ignition problem (reason to confirm at K4) |
 | Boiler-fault signals | none | the user maps the boiler's own fault where the integration shows it |
 | Thermostat terminals (gateway) | none — required; "I don't know" blocks control | an on/off contact could not heat the house after a crash while "off" (decision 1) |
 | "The boiler has its own room controller" | not ticked | without it, VT giving no answer means no heating and an alarm, never a guess (answers F, M) |
@@ -1241,7 +1240,6 @@ Defaults of the safety options and why (the user reviews them at K4):
 | Return by itself after another controller | off | the other controller may still be there; the user checks first |
 | Return by itself after an external-control switch's hand-back | off — its own option | the switch reads "off" also when a person turned external control off on purpose (decision 10 of `docs/en/development/plans/plan-0.2.3.md`) |
 | Freshness age limit | automatic: none until the source repeats an unchanged value four times, then 5 × its rhythm and at least 2 × its second-largest gap (I13.2), 10–30 min (weather 3–12 h) (provisional, K4) | many sources report only on change; an assumed limit on such a source would stop control in steady weather |
-| A short burn (monitor, 1–60 min) | under 10 min (provisional, K4) | the monitor's short-burn count and its suggestions use it; too short hides short-cycling, too long counts normal burns as short |
 
 Fixed values (S-37) — not options. Each row is either decided (its decision or date named) or
 provisional, K4; a row that names no decision — "existing", "reason to confirm" or a reason alone
@@ -1259,6 +1257,11 @@ harm thresholds the literature gives: the starts per hour (6 for the warning, 12
 
 | Value | Where | Why |
 |---|---|---|
+| Frequent starts: the alarm above 12 starts in an hour; a warning above 6 an hour over 3 h | `core/alarms.py` | conventions, not a harm threshold the literature gives: one start per 5-minute cycle (VT's default), and gas boilers' design value of 6 an hour (Bennett 2019); no rule from the boiler's minimum output against the load was found (research of 2026-11-29). No field since I14.14 (the owner's decision of 2026-11-29) |
+| Unstable ignition: more than 10 burns under a minute in a day, hot-water burns not counted; with the boiler's own counts of unsuccessful starts (OpenTherm ID 113) or of a flame signal too low (ID 114) mapped, more than 2 on either in a day | `core/alarms.py` | a combi's short draw at a tap lost no flame; the boiler's counts are its own evidence, judged by their rise, a reset counting nothing; 2 a day provisional, K4 (no harm level found). No field since I14.14 |
+| The short burn: under 10 minutes | `core/metrics.py` | a convention (I13.9). No field since I14.14 |
+| The condensing return: 55 °C for gas or an unsaid fuel, 47 °C for fuel oil | `core/metrics.py` | the fuel's water dew point (55.6 °C for natural gas with no excess air, about 55 °C in practice; 47.0 °C for fuel oil: Bosch; Viessmann UK); LPG's 51.4 °C falls under gas, which the options do not tell apart; an electric boiler burns nothing and is stored as not condensing, so none is judged; underfloor loops change nothing — the dew point is the flue gas's, and the return judged the boiler's, every circuit mixed. No field since I14.14 |
+| The verdict: 7 days of data first, then the latest 28 days with data | `config.py` | a week of weather; four weeks, longer than the three a heat-loss signature needs (Annex 71), provisional, K4. No field since I14.14 |
 | Control step 10 s | `const.py` | heating follows VT's decision at once |
 | Keep-alive 30 s | `control_config.py` | OTGW needs `CS` at least once a minute |
 | Lowest OTGW `CS` 8 °C | `transport/writers.py` | below 8 °C an override never lapses |
@@ -1458,7 +1461,7 @@ firm bounds — the water follows the user's own curve within the lowest and hig
 temperature, and the only learning under control, the comfort correction, is off by default and,
 switched on, adds at most its limit, 3 K by default, rising at most 3 K a day (principles 8 and 13;
 the tuning band comes later) — so a week's wait protects
-nothing. The verdict needs a number of days of data: default 7, at least 7, up to 60, counted in
+nothing. The verdict needs 7 days of data, a value in the code since I14.14, counted in
 calendar days from the entry's creation, so a lost store does not restart them (answer K). Until
 then, and off-season when the days pass without enough data, the Control state shows "not
 enough data" and says that control starts without a verdict (S-43). The verdict is advice; the

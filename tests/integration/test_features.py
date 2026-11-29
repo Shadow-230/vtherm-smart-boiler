@@ -84,7 +84,7 @@ def water_options(zone: str) -> dict[str, Any]:
         "boiler": {"class": "flow_setpoint", "dhw": "combi", "condensing": True},
         "parameters": {"gas_at_min_power": 0.4, "gas_at_max_power": 2.5},
         "circuits": [{"id": "main", "max_flow": 60}],
-        "monitor": {"monitoring_days": 0, "add_water_below": 1.0},
+        "monitor": {"add_water_below": 1.0},
         "control": {
             "write_path": "opentherm_gw",
             "gateway_id": "gw",

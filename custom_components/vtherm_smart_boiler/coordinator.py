@@ -1809,8 +1809,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         alarms[kind] = frequent_starts(
             burns,
             now,
-            limits.starts_per_hour,
-            previous.get(kind),
+            previous=previous.get(kind),
             known_s=known_duration(flame, now - HOUR, now) if analysed is not None else 0.0,
             sustained_known_s=(
                 known_duration(flame, now - SUSTAINED_S, now) if analysed is not None else 0.0
@@ -1820,13 +1819,18 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         alarms[kind] = unstable_ignition(
             burns,
             now,
-            limit=limits.unstable_burns_per_day,
             demand=self.history.zone_calling(now - DAY, now),
             # P-81: mapped, the burns the boiler's own hysteresis ends are left out.
             flow=self.history.signals.get(Signal.FLOW),
             setpoint=self.history.signals.get(Signal.CH_SETPOINT),
             previous=previous.get(kind),
             known_s=known_duration(flame, now - DAY, now) if analysed is not None else 0.0,
+            # I14.14: the boiler's own counts, where mapped, judge it instead of short burns.
+            counters=[
+                self.history.signals[signal]
+                for signal in (Signal.FAILED_IGNITIONS, Signal.FLAME_LOSSES)
+                if signal in self.history.signals
+            ],
         )
         too_hot = self._circuit_too_hot(snapshot, now)
         if too_hot is not None:

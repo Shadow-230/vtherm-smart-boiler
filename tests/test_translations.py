@@ -85,7 +85,8 @@ def test_every_form_field_and_select_option_is_translated() -> None:
             options, {}, {"control": "passive_fixed", "zones": ["c.a"]}, removable=True
         ),
         "building": flow.building_schema(options),
-        "monitor": flow.monitor_schema(options),
+        # I14.14: only the flue-gas limits are asked — with a flue-gas sensor.
+        "monitor": flow.monitor_schema(options | {"signals": {"flue_gas": "sensor.flue"}}),
     }
     options_only = {
         # I11.1: the tick where control runs, in the options only.
@@ -628,8 +629,10 @@ def test_y3_texts_are_translated() -> None:
             assert gone not in building["data"], gone
         curve = SOURCE[flow]["step"]["control_curve"]["data"]["design_outdoor"]
         assert curve == "Outdoor temperature at the hardest frost (curve point)"
-        monitoring = SOURCE[flow]["step"]["monitor"]["data_description"]["monitoring_days"]
-        assert "even without a verdict" in monitoring
+        # I14.14: the days of data for the verdict have no field; the monitor's step says so.
+        monitor = SOURCE[flow]["step"]["monitor"]
+        assert "monitoring_days" not in monitor["data"]
+        assert "the days of data" in monitor["description"]
     switch = SOURCE["entity"]["binary_sensor"]["control"]["state_attributes"]["verdict"]["state"]
     assert "without a verdict" in switch["not_enough_data"]
 
@@ -1012,9 +1015,15 @@ def test_every_feature_and_missing_input_has_a_text(language: str) -> None:
         if name.isupper() and isinstance(value, str)
     }
     missing = attributes["missing"]["state"]
-    # Every signal a feature can lack: all but the modulation and the wired thermostat's room
-    # temperature, which no feature needs alone.
-    unneeded = {Signal.MODULATION, Signal.ROOM_TEMPERATURE}
+    # Every signal a feature can lack: all but the modulation, the wired thermostat's room
+    # temperature and the boiler's ignition counts (I14.14: they refine unstable ignition, which
+    # runs without them), which no feature needs alone.
+    unneeded = {
+        Signal.MODULATION,
+        Signal.ROOM_TEMPERATURE,
+        Signal.FAILED_IGNITIONS,
+        Signal.FLAME_LOSSES,
+    }
     assert inputs | {s.value for s in Signal if s not in unneeded} <= set(missing)
     # Composed by the plugin with the signals' names: no placeholders (hassfest forbids them in
     # an attribute's states).

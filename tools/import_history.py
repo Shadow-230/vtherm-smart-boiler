@@ -31,7 +31,11 @@ from custom_components.vtherm_smart_boiler.core.daily import (
     summarize_day,
 )
 from custom_components.vtherm_smart_boiler.core.history import History
-from custom_components.vtherm_smart_boiler.core.metrics import HOUR, ModulationScale
+from custom_components.vtherm_smart_boiler.core.metrics import (
+    DEFAULT_CONDENSING_RETURN,
+    HOUR,
+    ModulationScale,
+)
 from custom_components.vtherm_smart_boiler.core.monitor import MonitorOptions, summarize, verdict
 from custom_components.vtherm_smart_boiler.core.parameters import (
     Estimate,
@@ -67,7 +71,9 @@ class MappingError(ValueError):
 # What the mapping may hold: anything else is a misspelling that would be silently ignored.
 SECTIONS = ("boiler", "vt", "parameters", "options", "weather")
 OPTION_KEYS = ("condensing_return", "modulation_scale")
-CONDENSING_RETURN = (40.0, 65.0)  # as the plugin's options allow
+# The plugin takes the condensing return from the boiler's fuel (I14.14: 55 °C for gas, 47 °C for
+# oil), with no field; here it may be set, within the range its options once allowed.
+CONDENSING_RETURN = (40.0, 65.0)
 # I12.7b: what an older mapping may still hold, with why it is no longer read.
 REMOVED = {
     "zones": "VT's climates are no longer read: the rooms' history is the plugin's own; map VT's "
@@ -118,7 +124,9 @@ def parse_mapping(data: Mapping[str, Any]) -> EntityMapping:
     options_data = _table(data, "options", OPTION_KEYS)
     try:
         options = MonitorOptions(
-            condensing_return=float(options_data.get("condensing_return", 55.0)),
+            condensing_return=float(
+                options_data.get("condensing_return", DEFAULT_CONDENSING_RETURN)
+            ),
             modulation_scale=ModulationScale(options_data.get("modulation_scale", "range")),
         )
     except (TypeError, ValueError) as err:

@@ -69,6 +69,15 @@ are GitHub pre-releases.
   their setpoints and the boiler stops — neither burning at the minimum around the clock nor short
   cycling. Only figures: whether to heat stays Versatile Thermostat's.
 
+- The monitor's judgements have no settings any more: the short burn (10 min), the days of data
+  before a verdict (7, then the latest 28), frequent starts (12 in an hour, or 6 an hour for 3
+  hours) and unstable ignition (more than 10 burns under a minute a day) are fixed, with their
+  sources; the condensing return follows the fuel (55 °C gas, 47 °C oil). The monitor's item asks
+  only the flue-gas limits, at the advanced level with a flue-gas sensor.
+- Unstable ignition can judge the boiler's own counters: two optional signals, failed burner
+  starts (OpenTherm ID 113) and flame losses (ID 114) — more than 2 rises a day; a counter reset
+  counts nothing. A combi's short hot-water burns no longer count as unstable ignition.
+
 ### Removed
 
 - The modulation cap (an opt-in limit on the boiler's maximum modulation) is gone: a boiler's power
