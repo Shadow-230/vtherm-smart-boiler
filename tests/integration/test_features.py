@@ -183,10 +183,17 @@ CASES: list[tuple[str, str, Change, str, str]] = [
     (
         "gas",
         "water",
-        both(without(Signal.GAS_METER), setting("parameters", value={})),
+        # I14.7: gas use switched on, neither its meter nor the rates given.
+        both(
+            without(Signal.GAS_METER),
+            setting("parameters", value={}),
+            setting("boiler", "gas_use", value=True),
+        ),
         "inactive",
         "gas_meter",
     ),
+    # I14.7: gas use switched off — the meter given, no gas figure.
+    ("gas", "water", setting("boiler", "gas_use", value=False), "inactive", "turned_off"),
     (
         "degree_days",
         "water",
