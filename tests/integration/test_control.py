@@ -10240,6 +10240,35 @@ async def test_a_thermostat_left_out_on_purpose_is_marked_through_the_repair(rig
     assert kitchen not in rig.entry.runtime_data.link.rooms()
 
 
+async def test_the_outside_boiler_repair_at_its_edges(rig: Rig) -> None:
+    """I14.8: with two circuits the repair asks which one the picked zones are on and marks them
+    there; once nothing is left to name (ticked in VT meanwhile) it closes at once; with the
+    entry not running it aborts."""
+    from custom_components.vtherm_smart_boiler.repairs import OutsideBoilerFlow
+
+    rig.zones.stand_in.entry_infos |= {"used_by_controls_central_boiler": True}
+    stairs = rig.zones.add("stairs", hvac_action="heating", valve_open_percent=60)
+    rig.zones.configure("stairs", used_by_controls_central_boiler=False)
+    two = [STRAIGHT_CIRCUIT, {"id": "attic", "control": "separate", "zones": []}]
+    await set_up(rig, add_entry(rig, options(rig.zones) | {"circuits": two}))
+    await rig.advance(60)
+    flow = OutsideBoilerFlow(rig.entry.entry_id)
+    flow.hass = rig.hass
+    shown = await flow.async_step_init()
+    assert "circuit" in {str(key) for key in shown["data_schema"].schema}
+    done = await flow.async_step_choose({"outside_boiler": [stairs], "circuit": "1"})
+    assert done["type"] == "create_entry"
+    await rig.hass.async_block_till_done()
+    assert rig.entry.options["circuits"][1]["outside_boiler"] == [stairs]
+    await rig.advance(60)
+    again = OutsideBoilerFlow(rig.entry.entry_id)
+    again.hass = rig.hass
+    assert (await again.async_step_init())["type"] == "create_entry"  # nothing left to name
+    gone = OutsideBoilerFlow("no_such_entry")
+    gone.hass = rig.hass
+    assert (await gone.async_step_init())["type"] == "abort"
+
+
 async def test_a_transient_loss_of_every_zone_does_not_start_the_boiler(rig: Rig) -> None:
     """T-28 (S-03): summer, the only zone off; VT reloads it — unavailable for three steps,
     then its placeholder, then off again: heating never goes on, nothing is handed back."""
