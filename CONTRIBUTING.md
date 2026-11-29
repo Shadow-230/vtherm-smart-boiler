@@ -18,6 +18,8 @@ every minute. Changes are therefore small, tested and reviewed before they reach
   `qas` or `main` from other branches are closed. A contributor's pull request into `dev` is
   reviewed and merged by the repository owner; the maintainer's automation merges only its own.
 - Releases (tags `v*` and GitHub releases) are made by the repository owner only, from `main`.
+  Each release carries the report of the tests its version passed, `docs/en/testing/reports/<version>.md`
+  (`docs/en/testing/reports/README.md`).
 - History is never rewritten on `dev`, `qas` or `main` (no force pushes, no deletions).
 
 ## Checks
@@ -33,19 +35,24 @@ Every pull request runs these checks on GitHub Actions:
 | Early warning – newest vtherm_api | weekly, on demand, pull requests into `qas` and `main` | no |
 | Early warning – newest Versatile Thermostat and SmartPI | same | no |
 
-- The two test checks run lint (`ruff`), formatting, types (`mypy`), the core tests without
-  Home Assistant, the other tests, and the coverage floor: every module at least 95 % with
-  branches, the config and options flows 100 %. The Home Assistant version tested is in each
-  run's summary.
-- A pull request that changes documentation only (Markdown files, `documentation/`, `docs/`,
-  `LICENSE`; not `CLAUDE.md`, nothing under `.github/`) passes the two test checks without running
+- The two test checks gather four parts run side by side for their Home Assistant version — lint
+  (`ruff`), formatting, types (`mypy`) and the core tests without Home Assistant;
+  `test_acceptance.py`; `test_control.py`; the other tests — and pass only when all four did.
+  Then they check the coverage floor over the four: every module at least 95 % with branches,
+  the config and options flows 100 %. The Home Assistant version tested is in each part's
+  summary.
+- The Boiler page has its own job, "The Boiler page": its tests, its types, and its built files
+  checked against its source. The two test checks pass only when it did.
+- A pull request that changes documentation only (Markdown files, `docs/`, `LICENSE`; not `CLAUDE.md`, nothing under `.github/`) passes the two test checks without running
   the tests, as no test reads those files; anything else runs them in full.
 - An early warning tests this integration against the newest releases of the projects it works
   with. Its failure is not a fault of the pull request: it says that something upstream changed
   and needs a look.
 - Merging into `dev` needs both test checks green and the branch up to date with `dev`; merging
-  into `qas` or `main` needs the same, plus the repository owner's approval, and only the owner
-  merges.
+  into `qas` or `main` needs both test checks green and the repository owner's approval, and only
+  the owner merges. Neither asks for the branch to be up to date: `qas` takes pull requests from
+  `dev` only and `main` from `qas` only, and each merge leaves an empty merge commit the source
+  branch would otherwise have to take back first (the owner's change, 2026-10-12).
 
 ## Before a pull request
 
@@ -55,7 +62,9 @@ Every pull request runs these checks on GitHub Actions:
 - Run, as CI does: `ruff check .`, `ruff format --check .`, `mypy`, the core tests
   (`python -m pytest -q -p no:homeassistant --disable-socket --allow-unix-socket tests/core`)
   and the others (`python -m pytest -q --ignore=tests/core`); add `-n auto` to run them on every
-  CPU (pytest-xdist), as CI does.
+  CPU (pytest-xdist), as CI does. A change to the Boiler page (`frontend/`): `npm test` and
+  `npm run build` there, and commit the built files under
+  `custom_components/vtherm_smart_boiler/frontend/`.
 - Every user-visible text goes through `translations/en.json`, with the same keys in every other
   language.
 - No installation-specific data (entity IDs, device names, one house's values) in code, defaults,

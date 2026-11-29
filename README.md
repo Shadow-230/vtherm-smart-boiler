@@ -10,7 +10,7 @@
 # Smart Boiler for Versatile Thermostat
 
 <p align="center">
-  <img src="documentation/images/logo.png" alt="Smart Boiler for Versatile Thermostat logo" width="280" />
+  <img src="docs/images/logo.png" alt="Smart Boiler for Versatile Thermostat logo" width="280" />
 </p>
 
 <p align="center"><b>
@@ -28,40 +28,99 @@ back safely.
 of VT and not made by its authors — that runs a central heating boiler — gas, oil, electric or
 another fuel, any boiler Home Assistant can talk to, not a heat pump — from what the rooms actually
 need: fewer and longer burns, more condensing where the boiler condenses, less fuel per degree-day —
-with the same room comfort, and without disturbing the zone algorithms' own room models. It replaces
-VT's on/off central boiler with control of the boiler's water temperature, and always knows how to
-hand the boiler back to its own control.
+with the same room comfort, and without disturbing the zone algorithms' own room models. VT's
+central boiler still decides when the boiler heats; the plugin adds control of the boiler's water
+temperature, and always knows how to hand the boiler back to its own control.
 
 It is **not** a room controller (rooms stay with VT and its algorithms), it does not drive
 valves or heat pumps, and it sends no data outside your Home Assistant.
 
 # What it does
 
-- **Monitor first.** Before any control it watches the boiler for a monitoring period (7 days by
-  default): burns and their length, condensing, hot-water draws, gas per degree-day, signal
-  problems, and a verdict on whether control is worth it.
+- **Monitor, and control when you choose.** It watches the boiler — burns and their length,
+  condensing, hot-water draws, gas per degree-day, signal problems — and after 7 days of data
+  gives a verdict on whether control is worth it. Until you switch control on, the boiler runs as
+  before; you may switch it on from the first day.
 - **Weather-compensated water temperature** on a curve you enter, bounded by the lowest and
-  highest water temperature, a weather ceiling and each circuit's maximum.
-- **Heating on and off follow VT's zones** — by zones calling, total power or valve opening, as
-  VT's central boiler does — and VT's central modes act through the zones.
+  highest water temperature and each circuit's maximum.
+- **Heating on and off as VT decides:** VT's central boiler, with its own thresholds and
+  activation delay, switches an on/off helper, and the plugin follows it. The rooms are VT's
+  thermostats marked "Used by central boiler"; frost protection is VT's too.
 - **Writes through what you have:** an entity you pick, the OpenTherm Gateway (Home Assistant's
   `opentherm_gw` or its firmware over MQTT), or a relay for an on/off boiler.
-- **Safety first:** frost protection, protection against short cycling, read-back of every
-  write, never fighting another controller, nothing written to the boiler's permanent memory,
-  and a safe hand-back to the boiler's own control on every exit — retried until confirmed.
+- **Safety first:** protection against short cycling, read-back of every write, never fighting
+  another controller, nothing written to the boiler's permanent memory, and a safe hand-back to
+  the boiler's own control on every exit — retried until confirmed.
+- **A Boiler page in the sidebar, and cards.** The boiler at a glance — its status, the
+  installation drawn from your settings with the circuits taking water, the heating curve with
+  where it is now, the last 24 h to replay — plus the burner, gas use, analyses, a journal of what
+  the plugin decided and why, and the alarms. Nothing else to install; an administrator can change the
+  curve there, after confirming. Control is switched in the plugin's settings, by an
+  administrator, and by automations.
 - Every option has a cautious default and a text that says what it does and what it risks.
 
-# Integration with Versatile Thermostat
+# Use cases
 
-1. Set up VT's thermostats for the rooms the boiler heats. If VT's central boiler is configured,
-   untick it in VT's central configuration and restart Home Assistant: the plugin takes its place.
-2. Add one **Smart Boiler for Versatile Thermostat** entry and pick the VT zones this boiler heats.
-3. Pick the entity that provides each boiler signal — at least flame and flow temperature for
-   control.
-4. Let it monitor for the monitoring period (7 days by default) and read its verdict.
-5. Then, if you choose, set up control in the options and switch **Control (experimental)** on.
+- **Is my boiler short-cycling?** Map the boiler's signals and leave control off: the monitor
+  counts starts per hour, burn lengths, the condensing share and gas per degree-day, and its
+  verdict says whether control is worth enabling. Nothing is written to the boiler.
+- **An OpenTherm boiler with VT in every room.** The plugin sets the water temperature from the
+  outdoor temperature and switches heating on and off as VT's central boiler decides, through the
+  OpenTherm Gateway, ESPHome OpenTherm or EMS-ESP. With a wall thermostat on the gateway, the boiler goes
+  back to it on every hand-back.
+- **An on/off boiler.** A relay on the boiler's room-thermostat terminals is switched as VT's
+  central boiler decides; the plugin checks the relay or repeats its command, and hands back to
+  the relay's rest state.
+- **Underfloor heating on a loop without a mixer.** The circuit's highest water temperature caps
+  every setpoint, and an alarm tells you when the measured flow stays above it.
 
-Step by step: the [user guide][guide].
+# Requirements
+
+| Requirement | Version |
+|---|---|
+| Home Assistant | 2026.10.4 or later — the newest VT (10.6.5) needs it |
+| Versatile Thermostat | 10.6.5 or later (it shows itself as 10.6.4 in Home Assistant); with an older VT the plugin does not control the boiler. VT 10.6.5 needs Home Assistant 2026.10.4 and `vtherm_api` 0.9.0 |
+| `vtherm_api` | 0.9.0 or later, installed with VT and the plugin |
+| SmartPI, Auto-TPI | optional; any VT zone algorithm works |
+
+Any boiler whose signals Home Assistant shows as entities can be monitored. To control it, the
+plugin writes through the OpenTherm Gateway (Home Assistant's `opentherm_gw` or its firmware over
+MQTT), ESPHome OpenTherm, EMS-ESP, a relay for an on/off boiler, or another writable entity you
+pick. Nothing is written that the boiler would store in its permanent memory. Tested so far
+against a simulated boiler only. What each connection writes and what it does after a hand-back:
+[user guide, section 5][guide-connect].
+
+# Installation
+
+There is **no release yet**. Once there is one, it installs through HACS as a custom repository,
+or by hand: [user guide, section 2][guide-install]. Then the [quick start][guide-start] takes you
+through the setup.
+
+# Documentation
+
+Everything a user needs is in the **user guide** — 🇬🇧 [User guide][guide] ·
+🇵🇱 [Przewodnik użytkownika][guide-pl]:
+
+| What you want to know | Where in the guide |
+|---|---|
+| What you need, how to install, the first setup | [1–3][guide] |
+| How it works: the verdict, heating on and off, the water temperature, frost (VT's), circuits, the zone algorithms | [4][guide-how] |
+| How the boiler is connected, and what a hand-back does on each connection | [5][guide-connect] |
+| Safety: the hand-back, other controllers, a lost link, fresh data | [6][guide-safety] |
+| What each alarm and repair issue means | [7][guide-alarms] |
+| The entities | [9][guide-entities] |
+| How often data updates, and what stays local | [10, 11][guide-updates] |
+| The options and what each one risks | [12][guide-options] |
+| Automation examples | [13][guide-automations] |
+| Troubleshooting | [14][guide-troubleshooting] |
+| Known limitations | [15][guide-limitations] |
+| Removal | [16][guide-removal] |
+
+The specification, the technical documentation, the plans and the test reports are listed in
+the [documentation map][docs-map].
+
+`main` holds these documents; the code under development lives on the [`dev`][dev] branch and
+reaches `main` with the first release.
 
 # Status
 
@@ -69,7 +128,7 @@ Step by step: the [user guide][guide].
 |---|---|
 | 0.1 Monitor (read-only) | built, published together with 0.2 |
 | 0.2 Control base | built; corrected after three full reviews (0.2.1, 0.2.2, 0.2.3) |
-| Tests on a test Home Assistant | next |
+| Tests on a test Home Assistant | running |
 | Review before a real boiler | after those tests |
 | First pre-release (provisionally 0.2.3b1) | after the review |
 
@@ -77,33 +136,14 @@ Step by step: the [user guide][guide].
 
 | Release | Content |
 |---|---|
-| 0.2 Control base | the monitor plus control of the water temperature, the safe hand-back, frost protection |
-| 0.3 Anti-cycling and room values | duty cycling and summer/winter from the forecast, a modulation cap, room-value mode, underfloor behind a mixing valve |
+| 0.2 Control base | the monitor plus control of the water temperature, heating on and off as VT's central boiler decides, the safe hand-back, a modulation cap (opt-in) |
+| 0.3 Anti-cycling and the thermostat-like mode | duty cycling, forecast planning, the thermostat-like mode, underfloor behind a mixing valve |
 | 0.4 Learning and tuning | water-side learning, suggestions, seasonal tune-up |
 | 0.5 Forecast | anticipation for slow emitters from recorded forecasts |
 | Later | hot-water charging, the HACS default list, more devices |
 
 Targets are aims, not commitments; each release collects data for the next. Details:
-[`PLAN.md`][plan].
-
-# Documentation
-
-| Document | What it holds |
-|---|---|
-| [`SCOPE.md`][scope] | the specification: what the plugin does, its principles and every decision |
-| [`PLAN.md`][plan] | the development plan, releases and the test environment |
-| [`docs/`][docs] | the plan of each release and the reviews of the code |
-| 🇬🇧 [User guide][guide] · 🇵🇱 [Przewodnik użytkownika][guide-pl] | prerequisites, installation, quick start, how it works, boiler connections, safety, alarms |
-| 🇬🇧 [Technical documentation][technical] · 🇵🇱 [Dokumentacja techniczna][technical-pl] | the integration's parts, one control step, lifecycle, stored state, tests |
-| [`CONTRIBUTING.md`][contributing] | how to contribute: branches, tests, rules |
-| [`LICENSE`][license] | Apache License 2.0 |
-
-`main` holds these documents; the code under development lives on the [`dev`][dev] branch and
-reaches `main` with the first release.
-
-# Installation
-
-Not yet: there is no release. Once there is, it will install through HACS as a custom repository.
+[`docs/en/development/plan.md`][plan].
 
 # Contributing
 
@@ -128,21 +168,31 @@ If Smart Boiler for Versatile Thermostat is useful to you, you can support its d
 
 [vt]: https://github.com/jmcollin78/versatile_thermostat
 [dev]: https://github.com/Shadow-230/vtherm-smart-boiler/tree/dev
-[scope]: SCOPE.md
-[plan]: PLAN.md
-[docs]: docs/
-[guide]: documentation/en/user-guide.md
-[guide-pl]: documentation/pl/user-guide.md
-[technical]: documentation/en/technical.md
-[technical-pl]: documentation/pl/technical.md
+[plan]: docs/en/development/plan.md
 [contributing]: CONTRIBUTING.md
 [license]: LICENSE
 [releases]: https://github.com/Shadow-230/vtherm-smart-boiler/releases
 [commits]: https://github.com/Shadow-230/vtherm-smart-boiler/commits/dev
+[bmc]: https://buymeacoffee.com/shadow23
+[guide]: docs/en/user-guide/user-guide.md
+[guide-install]: docs/en/user-guide/user-guide.md#2-installation
+[guide-start]: docs/en/user-guide/user-guide.md#3-quick-start
+[guide-how]: docs/en/user-guide/user-guide.md#4-how-it-works
+[guide-connect]: docs/en/user-guide/user-guide.md#5-connecting-the-boiler
+[guide-safety]: docs/en/user-guide/user-guide.md#6-safety-and-hand-back
+[guide-alarms]: docs/en/user-guide/user-guide.md#7-alarms-and-repair-issues
+[guide-entities]: docs/en/user-guide/user-guide.md#9-entities
+[guide-updates]: docs/en/user-guide/user-guide.md#10-how-often-data-updates
+[guide-options]: docs/en/user-guide/user-guide.md#12-options-and-risks
+[guide-automations]: docs/en/user-guide/user-guide.md#13-automation-examples
+[guide-troubleshooting]: docs/en/user-guide/user-guide.md#14-troubleshooting
+[guide-limitations]: docs/en/user-guide/user-guide.md#15-known-limitations
+[guide-removal]: docs/en/user-guide/user-guide.md#16-removal
+[guide-pl]: docs/pl/user-guide/user-guide.md
+[docs-map]: docs/en/README.md
 [status-shield]: https://img.shields.io/badge/status-in%20development-orange.svg?style=for-the-badge
 [release-shield]: https://img.shields.io/badge/release-none%20yet-lightgrey.svg?style=for-the-badge
 [commits-shield]: https://img.shields.io/github/commit-activity/m/Shadow-230/vtherm-smart-boiler/dev.svg?style=for-the-badge
 [license-shield]: https://img.shields.io/badge/license-Apache%202.0-blue.svg?style=for-the-badge
 [hacs-shield]: https://img.shields.io/badge/HACS-not%20yet-lightgrey.svg?style=for-the-badge
-[bmc]: https://buymeacoffee.com/shadow23
 [bmc-shield]: https://img.shields.io/badge/buy%20me%20a%20coffee-shadow23-ffdd00.svg?style=for-the-badge&logo=buymeacoffee&logoColor=black

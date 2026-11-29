@@ -1,0 +1,369 @@
+"""Binary sensors: the signals' connection, the monitor's alarms, a long burn without warming,
+the outdoor sensor's problem, control's own ("boiler gives no heat" among them) and its alarms.
+An alarm exists only where its feature is not inactive (the missing-data rule, Y4)."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from homeassistant.components.binary_sensor import BinarySensorEntity
+
+# Its own module since Home Assistant 2026.10, where the package no longer re-exports it.
+from homeassistant.components.binary_sensor.const import BinarySensorDeviceClass
+from homeassistant.const import EntityCategory
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+
+from .control import ControlAlarm, control_alarms_for
+from .control_config import Topology, WritePath, hand_back_effect, wall_thermostat_applies
+from .coordinator import SmartBoilerConfigEntry, SmartBoilerCoordinator
+from .core.alarms import AlarmKind
+from .core.signal_check import OutdoorStatus, link_problems
+from .core.signals import Signal
+from .entity import (
+    DEMAND_ATTRIBUTES,
+    ControlEntity,
+    SmartBoilerEntity,
+    coded_text,
+    demand_attributes,
+    feature_configured,
+)
+
+# Early warnings are advanced: created but hidden until the user shows them.
+EARLY_WARNINGS = frozenset(
+    {AlarmKind.PRESSURE_FALLING, AlarmKind.FLUE_GAS_RISING, AlarmKind.HYSTERESIS_DRIFT}
+)
+
+
+def _alarm_kinds(coordinator: SmartBoilerCoordinator) -> list[AlarmKind]:
+    """The monitor's alarms whose feature the configuration does not leave inactive (Y4): the
+    burns' need the flame (X8, R4), the "add water" one its threshold (Y1), the pressure trend
+    the flame and flow too, the flue gas ones a condensing boiler, the hysteresis drift the
+    flame, the flow and zones, the low-flow one its inputs (P-99), the circuit's only with a
+    maximum (decision 10). The flue gas trend also needs the return, over which it is computed
+    (P-85)."""
+    trend = Signal.RETURN in coordinator.config.signals
+    return [
+        kind
+        for kind in AlarmKind
+        if feature_configured(coordinator, f"alarm_{kind.value}")
+        and (trend or kind is not AlarmKind.FLUE_GAS_RISING)
+    ]
+
+
+PARALLEL_UPDATES = 0  # read from the coordinator: no update requests to limit
+
+
+async def async_setup_entry(
+    hass: HomeAssistant,
+    entry: SmartBoilerConfigEntry,
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
+    coordinator = entry.runtime_data
+    entities: list[BinarySensorEntity] = [ConnectionSensor(coordinator)]
+    entities += [AlarmSensor(coordinator, kind) for kind in _alarm_kinds(coordinator)]
+    if feature_configured(coordinator, "outdoor_sensor_problem"):
+        entities.append(OutdoorSensorProblem(coordinator))
+    if feature_configured(coordinator, "long_burn"):
+        entities.append(LongBurnSensor(coordinator))
+    if coordinator.control is not None:
+        entities.append(ControlStateSensor(coordinator))  # control removed: its state goes
+        entities.append(BoilerCalledSensor(coordinator))  # whether the boiler is called
+        entities.append(NoHeatSensor(coordinator))  # "boiler gives no heat" (I12.9)
+        # Each path's own alarms (R15): the relay's only on the relay path, the boiler link's
+        # and the missing confirmation not there; each only where its feature is not inactive.
+        kinds = control_alarms_for(coordinator.control.options)
+        entities += [
+            ControlAlarmSensor(coordinator, kind)
+            for kind in kinds
+            if feature_configured(coordinator, f"alarm_{kind.value}")
+        ]
+    coordinator.expect_entities("binary_sensor", entities)
+    async_add_entities(entities)
+
+
+class ControlStateSensor(ControlEntity, BinarySensorEntity):
+    """Whether control is on — the user's wish: control runs only while nothing blocks it
+    (I11.3). It is switched in the plugin's settings ("Control mode", "Control on") by an
+    administrator, and by automations (``vtherm_smart_boiler.set_control``); nothing on a
+    dashboard switches it (the user's decisions of 2026-11-22). After a restart the wish comes
+    back as the control store kept it; control then waits for its blockers (Home Assistant
+    starting, missing data) to clear. No monitoring period holds it back (the user's decision
+    of 2026-10-08): control may start from the first day, and the entity shows the monitor's
+    verdict — "not enough data" until it has one (S-43). Its blockers, and the alarm that keeps
+    it from writing, come with their text (P-39).
+    """
+
+    _unrecorded_attributes = frozenset({"blockers_text", "blocked_by_text"})
+
+    def __init__(self, coordinator: SmartBoilerCoordinator) -> None:
+        super().__init__(coordinator, "control")
+
+    @property
+    def is_on(self) -> bool:
+        return self.control.enabled
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        status = self.control.status
+        options = self.control.options
+        effect = hand_back_effect(options)
+        relay = options.write_path is WritePath.RELAY
+        if relay:
+            off_by = "relay"  # the relay switches the boiler off itself (X8)
+        else:
+            off_by = "heating_switch" if options.loop.ch_writes else "low_setpoint"
+        return {
+            "experimental": True,
+            "blockers": list(status.blockers),
+            "blockers_text": self._text("blockers", status.blockers),
+            # Decision 7 (Y1): an allowed alarm active while control is on keeps it from writing
+            # — the lost boiler link, until it has been fresh for a minute.
+            "blocked_by": list(status.blocked_by),
+            "blocked_by_text": self._text("blocked_by", status.blocked_by),
+            "hand_back_effect": None if effect is None else effect.value,
+            # Who keeps frost protection now: VT, through the plugin, while it controls (I12.10),
+            # else whoever the hand-back leaves the boiler with — after a stand-alone hand-back,
+            # the boiler's own, if it has one (S-57).
+            "frost_protection_by": status.frost_protection_by,
+            # How "off" reaches the boiler: a heating switch or a relay really switches heating
+            # off; a low setpoint may leave the boiler's CH pump running.
+            "off_by": off_by,
+            "allowed_services": sorted(f"{d}.{s}" for d, s in self.control.allowed_services),
+            # The relay path (R15): controlled without confirmation where the relay reports no
+            # state, without confirmation that the boiler heats where no proof is mapped.
+            **({"confirmation": status.confirmation} if relay else {}),
+            # SB-16: a stand-alone gateway drops the plugin's setpoint (CS) within about a
+            # minute without Home Assistant, so an outage stops heating as a hand-back does.
+            **(
+                {"outage_effect": "heating_stops"}
+                if not relay and options.topology is Topology.GATEWAY_STANDALONE
+                else {}
+            ),
+            **self._wall_thermostat(),
+            # S-43: the monitor's verdict; "not enough data" says control starts without one.
+            "verdict": self._verdict(),
+        }
+
+    def _text(self, attribute: str, codes: tuple[str, ...]) -> str:
+        return coded_text(self.coordinator, "binary_sensor", "control", attribute, codes)
+
+    def _verdict(self) -> str | None:
+        """The verdict of the last analysis; ``None`` before the first."""
+        data = self.coordinator.data
+        analysis = None if data is None else data.analysis
+        return None if analysis is None else analysis.verdict.verdict.value
+
+    def _wall_thermostat(self) -> dict[str, Any]:
+        """With an OpenTherm thermostat on the gateway: the temperature it keeps after a
+        hand-back, from the optional signal, and the warning — not mapped, unknown, or below
+        15 °C (X6). Nothing where there is no such thermostat."""
+        if not wall_thermostat_applies(self.control.options):
+            return {}
+        data = self.coordinator.data
+        wall = None if data is None else data.wall_thermostat
+        if wall is None:
+            return {"wall_thermostat_setpoint": None, "wall_thermostat_warning": None}
+        setpoint = None if wall.setpoint is None else round(wall.setpoint, 1)
+        warning = None if wall.warning is None else wall.warning.value
+        return {"wall_thermostat_setpoint": setpoint, "wall_thermostat_warning": warning}
+
+
+class ConnectionSensor(SmartBoilerEntity, BinarySensorEntity):
+    """On while every mapped link signal (flame, flow) is known and fresh and, on the relay
+    path, the relay is within reach; unknown with no link signal mapped and no relay (X8)."""
+
+    _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, coordinator: SmartBoilerCoordinator) -> None:
+        super().__init__(coordinator, "connection")
+
+    @property
+    def is_on(self) -> bool | None:
+        return self.coordinator.data.connected
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        problems = [signal.value for signal in link_problems(self.coordinator.data.health)]
+        control = self.coordinator.config.control
+        relay = control.relay.entity if control.write_path == "relay" else None
+        if relay is not None:
+            state = self.coordinator.hass.states.get(relay)
+            if state is None or state.state in ("unavailable", "unknown"):
+                problems.append("relay")
+        return {
+            "problems": problems,
+            "problems_text": coded_text(
+                self.coordinator, "binary_sensor", "connection", "problems", problems
+            ),
+        }
+
+
+class AlarmSensor(SmartBoilerEntity, BinarySensorEntity):
+    """An alarm or early warning: on while active, unknown while it cannot be judged once its
+    hour's hold is over (S-16) — never "OK" for want of data. Information only: the monitor's
+    alarms never change control. The value it judged, which changes with every reading, is left
+    to the diagnostics (P-72)."""
+
+    _attr_device_class = BinarySensorDeviceClass.PROBLEM
+
+    def __init__(self, coordinator: SmartBoilerCoordinator, kind: AlarmKind) -> None:
+        super().__init__(coordinator, f"alarm_{kind.value}")
+        self.kind = kind
+        if kind in EARLY_WARNINGS:
+            self._attr_entity_registry_visible_default = False
+
+    @property
+    def is_on(self) -> bool | None:
+        alarm = self.coordinator.data.alarms.get(self.kind)
+        return None if alarm is None else alarm.active
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        alarm = self.coordinator.data.alarms.get(self.kind)
+        if alarm is None:
+            return {}
+        shown = {
+            "level": None if alarm.level is None else alarm.level.value,
+            "limit": alarm.limit,
+            "reason": alarm.reason,
+        }
+        if alarm.basis is not None:  # I13.5: the hysteresis drift's last day, or its weeks
+            shown["basis"] = alarm.basis
+        return shown
+
+
+class LongBurnSensor(SmartBoilerEntity, BinarySensorEntity):
+    """G11 E: a long burn without warming — on while the flame has burnt 3 h with the rooms not
+    warming as they should: the water too cool for the rooms short, the boiler at its power
+    limit (a warning issue too), or the water too hot. Information only: control changes
+    nothing for it beyond the comfort correction. The counts kept for 0.4's tuning show here."""
+
+    _attr_device_class = BinarySensorDeviceClass.PROBLEM
+
+    def __init__(self, coordinator: SmartBoilerCoordinator) -> None:
+        super().__init__(coordinator, "long_burn")
+
+    @property
+    def is_on(self) -> bool:
+        return self.coordinator.long_run.found is not None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        run = self.coordinator.long_run
+        named = run.rooms_named
+        burning = run.burning_s
+        return {
+            "reason": None if run.found is None else run.found.value,
+            "rooms": [self.coordinator.link.zone_name(zone) for zone in named],
+            "zones": list(named),
+            "burning_hours": None if burning is None else round(burning / 3600.0, 1),
+            "kept": {
+                key: round(value, 2) for key, value in self.coordinator.long_run_totals.items()
+            },
+        }
+
+
+class OutdoorSensorProblem(SmartBoilerEntity, BinarySensorEntity):
+    """On when the boiler's outdoor sensor disagrees with the weather entity or is stuck."""
+
+    _unrecorded_attributes = frozenset({"mean_difference"})
+    _attr_device_class = BinarySensorDeviceClass.PROBLEM
+    _attr_entity_registry_visible_default = False
+
+    def __init__(self, coordinator: SmartBoilerCoordinator) -> None:
+        super().__init__(coordinator, "outdoor_sensor_problem")
+
+    @property
+    def is_on(self) -> bool | None:
+        check = self.coordinator.outdoor_check(self.coordinator.data.now)
+        if check is None:
+            return None
+        status = check.status
+        if status is OutdoorStatus.UNKNOWN:
+            return None
+        return status is not OutdoorStatus.OK
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        check = self.coordinator.outdoor_check(self.coordinator.data.now)
+        if check is None:
+            return {}
+        return {"status": check.status.value, "mean_difference": check.mean_difference}
+
+
+class BoilerCalledSensor(ControlEntity, BinarySensorEntity):
+    """On while the plugin calls the boiler for space heating — VT's frost protection included,
+    as VT calls for it (the user's decisions of 2026-10-14); off while it controls
+    the boiler and does not call it; unknown while it does not control it, or cannot tell yet.
+    Why not, and the rooms calling, in its attributes."""
+
+    _unrecorded_attributes = DEMAND_ATTRIBUTES
+
+    def __init__(self, coordinator: SmartBoilerCoordinator) -> None:
+        super().__init__(coordinator, "boiler_called")
+
+    @property
+    def is_on(self) -> bool | None:
+        return self.control.status.boiler_called
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        status = self.control.status
+        return {"call_reason": status.call_reason, **demand_attributes(status)}
+
+
+class NoHeatSensor(ControlEntity, BinarySensorEntity):
+    """I12.9 (the user's decision of 2026-11-25): one house-wide "boiler gives no heat" signal —
+    on while the boiler gives the rooms no heat now, off while it does as far as the plugin
+    drives it — with its ``reason``. The user picks it in SmartPI 1.0's "heating unavailable"
+    input, which counts only "on" (``learning_block.py``, ``dev-1.0``), or uses it in an
+    automation. Unavailable while control is switched off, and while it cannot be told yet. No
+    device class: a signal for automations, not a problem."""
+
+    def __init__(self, coordinator: SmartBoilerCoordinator) -> None:
+        super().__init__(coordinator, "no_heat")
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.control.status.no_heat.on is not None
+
+    @property
+    def is_on(self) -> bool | None:
+        return self.control.status.no_heat.on
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        reason = self.control.status.no_heat.reason
+        return {"reason": None if reason is None else reason.value}
+
+
+class ControlAlarmSensor(ControlEntity, BinarySensorEntity):
+    """A control alarm: a write failed or was ignored from the start, commands keep getting lost,
+    the boiler's confirmation is missing, another controller changed a value, a hand-back failed,
+    the boiler link was lost, control stopped on an internal error, a room is near freezing
+    while a hand-back that stops heating holds, no zone answers, or VT's decision is unknown.
+    "Write ignored" and "confirmation missing" name their targets."""
+
+    _attr_device_class = BinarySensorDeviceClass.PROBLEM
+
+    def __init__(self, coordinator: SmartBoilerCoordinator, kind: ControlAlarm) -> None:
+        super().__init__(coordinator, f"alarm_{kind.value}")
+        self.kind = kind
+
+    @property
+    def is_on(self) -> bool | None:
+        status = self.control.status
+        if self.kind in status.unknown_alarms:
+            return None  # it cannot be judged, its hour's hold over (S-16)
+        return self.kind in status.alarms
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        status = self.control.status
+        if self.kind is ControlAlarm.WRITE_IGNORED:
+            return {"targets": list(status.ignored_targets)}
+        if self.kind is ControlAlarm.CONFIRMATION_MISSING:
+            return {"targets": list(status.unconfirmed_targets)}
+        return None

@@ -1,0 +1,346 @@
+[English version](../../en/testing/test-environment.md)
+
+# Testowy Home Assistant
+
+Status: aktualny.
+
+Home Assistant w Dockerze, w dedykowanym kontenerze LXC na Proxmox, z wtyczką, Versatile Thermostat,
+SmartPI i symulatorem kotła tylko do testów (`sim/custom_components/boiler_sim`). Wersje na instancjach
+testowych zmieniają się tylko na polecenie użytkownika (użytkownik, 2026-11-17): Home Assistant przez
+`--ha WERSJA` przy wdrożeniu, VT i SmartPI albo dołączone do projektu, albo własne instancji (`--own-vt`,
+§3); każdy raport z testów zapisuje wersje, które zastał jego przebieg. Wtyczka wymaga Home Assistanta
+2026.10.4 lub nowszego. Scenariusze akceptacyjne działają tu
+(`docs/en/development/plans/plan-0.2.md`, J4), zanim cokolwiek trafi do prawdziwego kotła.
+
+Claude łączy się z tą instancją dopiero po tym, jak powiesz, że zaczynamy, tylko pod adresem z
+`devenv/local.env` i z żadną inną instancją Home Assistant.
+
+## 1. Kontener LXC (ty — J2)
+
+Nowy LXC tylko do testów. SSH Claude'a sięga tego kontenera i niczego więcej. Zapora sieciowa stoi
+na hoście Proxmox, poza kontenerem, więc nic w jego wnętrzu — ani Docker, ani użytkownik wdrożeniowy,
+ani Claude — nie może jej zmienić (decyzja użytkownika z 2026-10-08).
+
+- Nowy, nieuprzywilejowany kontener Debian 13 z `nesting=1` i `keyctl=1`, używany do niczego innego:
+  2 rdzenie, 2 GB pamięci (4 GB jest wygodniejsze), 32 GB dysku.
+- Sieć: stały adres IPv4 (zapora kontenera opisana niżej ma wyłączone DHCP), bez adresu IPv6
+  (IPv6 „Static” z pustym polem) i publiczny serwer DNS w ustawieniach DNS kontenera (na przykład
+  `1.1.1.1`), żeby kontener nie potrzebował niczego w sieci domowej. Jeśli sieć domowa nie wypuszcza
+  DNS do internetu, zezwól zamiast tego na DNS routera, regułą
+  `OUT ACCEPT -dest <router-ip> -p udp -dport 53` i tą samą z `-p tcp`, nad
+  regułami `OUT DROP`.
+- Docker Engine z wtyczką compose, z repozytorium Dockera dla Debiana.
+- Użytkownik wdrożeniowy, który loguje się kluczem SSH i należy do grupy `docker`.
+- Zapora na hoście Proxmox, filtrująca tylko ten kontener:
+  1. Najpierw sprawdź, co już tam jest, w powłoce hosta (węzeł → Shell):
+     `ls /etc/pve/firewall/`. Plik gościa z `enable: 1` zaczyna filtrować tego gościa,
+     gdy zapora Datacenter jest włączona; gość bez pliku zachowuje swój ruch bez zmian.
+     `cluster.fw` i `host.fw` węzła nie powinny zawierać reguł, których nie znasz.
+  2. Kontener → Network → `net0` → zaznaczone Firewall.
+  3. Reguły kontenera: zapisz poniższy plik jako `/etc/pve/firewall/<CT ID>.fw` w powłoce hosta
+     albo wpisz to samo w kontener → Firewall. Sprawdź tam, czy każda reguła pokazuje „On” i czy
+     jego Options mówią: Firewall: Yes, DHCP: No (Proxmox może domyślnie pokazywać Yes),
+     Input policy DROP, Output policy ACCEPT.
+  4. Datacenter → Firewall → Options: najpierw Input Policy ACCEPT, żeby host i inni goście
+     byli osiągalni jak dotąd (domyślnie Proxmox odrzuca cały ruch do hosta, oprócz jego strony
+     WWW i SSH z sieci lokalnej); potem Firewall: Yes. Ustawienie Firewall z powrotem na No
+     albo `pve-firewall stop` w powłoce hosta cofa to od razu.
+
+  ```
+  [OPTIONS]
+  enable: 1
+  dhcp: 0
+  policy_in: DROP
+  policy_out: ACCEPT
+
+  [RULES]
+  IN ACCEPT -p tcp -dport 22
+  IN ACCEPT -p tcp -dport 8123
+  OUT DROP -dest 10.0.0.0/8
+  OUT DROP -dest 172.16.0.0/12
+  OUT DROP -dest 192.168.0.0/16
+  OUT DROP -dest 100.64.0.0/10
+  OUT DROP -dest 169.254.0.0/16
+  OUT DROP -dest fc00::/7
+  OUT DROP -dest 2000::/3
+  ```
+
+  Wchodzące (In): tylko SSH i strona Home Assistanta; odpowiedzi na nie przechodzą. Wychodzące
+  (Out): internet (obraz, repozytorium Dockera, PyPI, DNS), ale żadnych nowych połączeń z czymkolwiek
+  w sieci domowej, bez względu na adres — z produkcyjnym Home Assistantem, jego brokerem i bramką oraz
+  z każdym innym urządzeniem (przekaźniki, ESPHome, moduł Wi-Fi kotła); przy wyłączonym IPv6 w ogóle
+  bez IPv6. Kontener Home Assistanta też wychodzi z LXC przez `net0`, więc reguły go obejmują; ruch
+  między kontenerami wewnątrz LXC (na przykład testowy broker) nigdy go nie opuszcza.
+- Sprawdzenie (T-25), przy włączonej zaporze: każda próba połączenia TCP z każdym portem usługi
+  produkcyjnego Home Assistanta, jego brokera i bramki oraz z jeszcze jednym urządzeniem w domu (na
+  przykład ze stroną WWW routera) musi skończyć się przekroczeniem czasu — z kontenera i z samego LXC.
+  Odmowa to porażka: oznacza, że pakiet dotarł do celu. Przez IPv6 (tam, gdzie sieć domowa go ma)
+  zaliczone jest też „brak trasy”: IPv6 jest wyłączone. Z kontenera z obrazem, na którym
+  działa Home Assistant (polecenie pobiera obraz), dla każdego adresu i portu:
+
+  ```
+  docker run --rm --entrypoint python3 ghcr.io/home-assistant/home-assistant:stable -c "
+  import errno, socket, sys
+  host = sys.argv[1]
+  try:
+      socket.create_connection((host, int(sys.argv[2])), 5); print('REACHABLE')
+  except TimeoutError:
+      print('blocked')
+  except OSError as e:
+      if e.errno == errno.ENETUNREACH and ':' in host:
+          print('blocked (no IPv6 route)')
+      else:
+          print('REACHABLE or rejected:', e)" '<ip>' <port>
+  ```
+
+  Z samego LXC, jako użytkownik wdrożeniowy — kod wyjścia 124 oznacza „blocked”, a dla adresu IPv6
+  także „Network is unreachable”:
+
+  ```
+  timeout 6 bash -c 'exec 3<>/dev/tcp/<ip>/<port>'; echo $?
+  ```
+
+  Zalicza się tylko „blocked”. Najpierw uruchom oba sprawdzenia raz dla adresu i portu, do których muszą
+  się dostać (np. publiczny serwer WWW na porcie 443): muszą wypisać REACHABLE i 0, co pokazuje, że samo
+  sprawdzenie działa. Powtórz całe sprawdzenie po ponownym uruchomieniu LXC. Ty robisz je w J2; Claude
+  powtarza je przez SSH dopiero po tym, jak powiesz, że zaczynamy J4, a wtedy także jako
+  `docker exec ha-test python3 -c "…"` wewnątrz działającego Home Assistanta.
+- Dostęp do internetu, żeby pobrać obraz i wymagania Pythona dla VT (`vtherm_api` z PyPI).
+  Home Assistant instaluje najnowszy `vtherm_api` przy pierwszym uruchomieniu, a nie wersję 0.5.0,
+  do której przypięte są testy; raport z J4 zapisuje zainstalowaną wersję (zadanie CI z najnowszym
+  `vtherm_api` uruchamia to samo zestawienie).
+
+## 2. Dostęp dla Claude'a (ty — J2)
+
+Claude dostaje SSH tylko do tego kontenera, jako użytkownik wdrożeniowy: bez konta, klucza ani tokena do
+hosta Proxmox, więc zapora na nim jest poza jego zasięgiem.
+
+1. Wygeneruj parę kluczy tylko dla tego projektu, wewnątrz projektu (ignorowaną przez git):
+   `ssh-keygen -t ed25519 -N "" -f devenv/ssh/id_ed25519`. Dodaj `devenv/ssh/id_ed25519.pub` do
+   `~/.ssh/authorized_keys` użytkownika wdrożeniowego na LXC.
+2. Skopiuj `devenv/local.env.example` do `devenv/local.env` i wpisz host, użytkownika SSH, katalog na
+   LXC i adres URL.
+   Tego katalogu wdrożenie nie tworzy: utwórz go sam na LXC, a w nim pusty plik znacznika
+   `.vtherm-smart-boiler-test-ha` (`touch .vtherm-smart-boiler-test-ha`), który mówi wdrożeniu, że ten
+   host to testowy LXC — bez niego nic nie jest kopiowane i Home Assistant nie jest restartowany
+   (PB-87).
+3. Po pierwszym uruchomieniu i pierwszej konfiguracji, czyli onboardingu (sekcja 3): utwórz długoterminowy token dostępu
+   (profil → Security → Long-lived access tokens) i wpisz go do `TEST_HA_TOKEN`.
+
+## 3. Wdrożenie
+
+- `scripts/deploy_test.sh --dry-run` pokazuje, co zostałoby skopiowane; nie potrzebuje klucza i nigdzie
+  się nie łączy.
+- `scripts/deploy_test.sh` kopiuje wtyczkę, dołączone VT i SmartPI, symulator (który niesie ze sobą swoją
+  fizykę) i `configuration.yaml` jako pliki — dowiązania do `vendor/` są zamieniane na pliki — jednym
+  strumieniem tar przez SSH, więc po obu stronach potrzeba tylko `tar` i `ssh`; każda integracja
+  zastępuje swoją starą kopię w całości. Potem uruchamia lub restartuje kontener.
+- Wersje zmieniają się tylko na polecenie użytkownika. `--ha WERSJA` ustawia tag obrazu Home
+  Assistanta; bez niego instancja zostaje przy tym, który ma (z jej `.env`, a bez niego z obrazu
+  wskazanego w jej `compose.yaml`; bez obu wdrożenie się zatrzymuje). `--own-vt` nie wysyła ani VT,
+  ani SmartPI i pomija `devenv/compose.vendored.yaml` w `COMPOSE_FILE`, więc instancja używa tych,
+  które ma zainstalowane we własnym `config/custom_components`; jeśli ich tam nie ma, wdrożenie
+  zatrzymuje się, zanim cokolwiek zmieni. Bez `--own-vt` dołączone wersje są jak dotąd montowane nad
+  nimi tylko do odczytu.
+- Pierwsze uruchomienie: otwórz adres URL, utwórz konto właściciela, ustaw lokalizację i jednostki metryczne.
+
+W `configuration.yaml` nie ma `default_config`, więc nic nie skanuje sieci lokalnej. Do `config/`
+kopiowany jest tylko `configuration.yaml`; własne pliki instancji w tym katalogu zostają nietknięte.
+
+## 4. Instalacja testowa
+
+Ustawiana w interfejsie użytkownika — albo przez API w sesji J4, którą uruchamiasz (testy na
+instancjach testowych uruchamiasz Ty), poleceniem `HA_INSTANCE=N scripts/env.sh python
+devenv/j4/setup_instance.py ROLA` (gateway, starts, relay, entity albo standalone): tworzy to, czego
+brakuje z punktów 1 do 5, raz restartuje instancję i ustawia próg urządzeń VT na 1:
+
+1. **Konfiguracja centralna VT**: z listą wyboru trybu centralnego i włączonym kotłem centralnym
+   VT, z jego progiem liczby urządzeń na 1 (progi VT mają domyślnie 0, a 0 wyłącza próg, więc VT
+   nigdy nie przełączyłby pomocnika), progiem mocy i opóźnieniem włączenia na 0 oraz oboma
+   poleceniami na pomocniku
+   `input_boolean.j4_vt_central_boiler`, który ma każda konfiguracja w `devenv/config/`:
+   `input_boolean.j4_vt_central_boiler/input_boolean.turn_on` i `…/input_boolean.turn_off`.
+   O tym, czy kocioł grzeje, decyduje VT; wtyczka idzie za pomocnikiem (I12.8). Nigdy nie kieruj
+   tych poleceń na symulowany kocioł.
+2. **Jeden termostat VT na każdą symulowaną strefę** (`zone_living`, `zone_bedroom`, `zone_bath`):
+   typ „over switch”; przełącznik bazowy `switch.boiler_sim_<zone>_valve`; temperatura pokojowa
+   `sensor.boiler_sim_<zone>_temperature`; temperatura zewnętrzna `sensor.boiler_sim_outdoor`. W
+   sypialni użyj SmartPI, czyli algorytmu strefy, który się uczy. W ustawieniach zaawansowanych każdej strefy
+   ustaw jej własne opóźnienie bezpieczeństwa 1440 min: VT uznaje za martwy czujnik, którego stan nie był
+   zapisany przez czas tego opóźnienia (domyślnie 60 min), i przełącza strefę w tryb bezpieczeństwa,
+   a ustabilizowane pokoje symulatora albo stała temperatura zewnętrzna trzymają jedną wartość dłużej.
+   W łazience wykrywanie okna czujnikiem, `binary_sensor.boiler_sim_zone_bath_window`, z własnymi
+   ustawieniami okna o wartościach domyślnych VT (30 s, 30 s, strefa wyłączana) — konfiguracja
+   centralna ich nie ma, a z nimi VT uznaje okno za nieustawione: W2 otwiera to okno
+   (`devenv/j4/rooms.py`), a bez niego nie jest uruchamiany.
+3. **Smart Boiler for Versatile Thermostat**:
+   - Sygnały: `binary_sensor.boiler_sim_flame`, `sensor.boiler_sim_flow`,
+     `sensor.boiler_sim_return`, `sensor.boiler_sim_modulation`,
+     `binary_sensor.boiler_sim_dhw_active`, `sensor.boiler_sim_pressure` i
+     `sensor.boiler_sim_outdoor`. Na poziomie zaawansowanym także nastawa sterowania
+     `sensor.boiler_sim_ch_setpoint`, `binary_sensor.boiler_sim_ch_active` i
+     `binary_sensor.boiler_sim_pump_running`.
+   - Pogoda: `weather.boiler_sim_weather`.
+   - Kocioł: klasa „Nastawa zasilania”, c.w.u. „combi”; jeden obieg niemieszany, który obejmuje
+     wszystkie pokoje: trzy strefy VT, każda z zaznaczonym w VT „Używane przez kocioł
+     centralny” (I12.11).
+4. **Symulowana bramka**: Settings → Devices & services → Add integration → „OpenTherm Gateway
+   (simulator stub, test only)” → Submit. Jej wpis ma identyfikator bramki `sim`. To zamiennik tylko do
+   testów, na symulatorze, w miejsce własnej integracji OpenTherm Gateway Home Assistanta, którą
+   nadpisuje tylko w tej instancji (`scripts/deploy_test.sh` nigdzie indziej go nie wdraża).
+5. **Sterowanie** (menu opcji, I8): **Interfejs kotła** — połączenie bramki „Bramka z termostatem”,
+   zaciski termostatu „Termostat OpenTherm” (identyfikator bramki `sim` jest pytany tylko tam, gdzie
+   bramek jest kilka); **Sygnały kotła** — odczyty zwrotne
+   `sensor.otgw_sim_boiler_control_setpoint` (nastawa grzania, którą dostał kocioł) i
+   `binary_sensor.otgw_sim_boiler_master_ch_enabled` (grzanie włączone/wyłączone); **Urządzenie sterujące** —
+   ścieżka zapisu „OpenTherm Gateway”, tylko dla wpisu utworzonego przed pytaniem o połączenie;
+   **Krzywa grzewcza** — projektowa temperatura zasilania 55 °C; **Zachowanie sterowania** —
+   pomocnik `input_boolean.j4_vt_central_boiler`. Program uruchamiający przywraca ten stan
+   bazowy po każdym scenariuszu, który go zmienia (`devenv/j4/options.py`, zapisywany pozycja po pozycji
+   w menu przez `devenv/j4/walk.py`; `tests/integration/test_j4_walk.py` przeprowadza ten sam stan
+   bazowy przez prawdziwy przepływ opcji), także gdy scenariusz stanie w połowie, i włącza z
+   powrotem każdy wpis strefy VT, który scenariusz wyłączył. Przed każdym scenariuszem sprawdza
+   stan bazowy i rolę instancji — topologię bramki, której scenariusz potrzebuje, zapisaną krzywą
+   instancji kryterium startów — i czyta jeszcze raz po 10 s, zanim odmówi, bo Home Assistant
+   zapisuje zmianę na dysk kilka sekund później; scenariusz odrzucony albo taki, którego warunek
+   wstępny nie jest spełniony (Q5, gdy SmartPI dopiero się uczy), ma wynik NOT RUN z powodem. B6
+   restartuje katalog własnej instancji (`TEST_HA_DIR_N`). Każda konfiguracja podaje swoją rolę w
+   `input_text.j4_role` (gateway, relay, entity, standalone, starts): scenariusz działa tylko na
+   instancji swojej roli, a `base.py` ustawia tylko stan bazowy własnej roli. Sterowanie
+   przełącza się przez „Tryb sterowania”, „Sterowanie włączone”, ściśle: gdy wpis jeszcze nie
+   działa, zapis jest ponawiany przez 30 s, a odmowa kończy scenariusz porażką, chyba że ją
+   przewiduje (G2, G3, R8, N3, N4, K5). B1, B2, B3 i B6 czytają też dziennik wtyczki
+   (`vtherm_smart_boiler/journal`): oddanie kotła przed „zatrzymano” i ponowne przejęcie po
+   „uruchomiono” — po zabiciu bez oddania. E4 i Q1 sprawdzają, że granica korekty komfortu jest
+   zapisana dokładnie (L12).
+   - Na poziomie zaawansowanym sygnał „Nastawa termostatu przewodowego”
+     `sensor.otgw_sim_thermostat_room_setpoint` (własne ustawienie termostatu ściennego, 21 °C w godzinach 06:00–22:00
+     i 17 °C poza tym czasem, UTC).
+
+Żaden okres monitorowania nie wstrzymuje sterowania (decyzja użytkownika z 2026-10-08): sterowanie można
+włączyć, gdy tylko instalacja jest skonfigurowana; werdykt przychodzi po 7 dniach danych.
+
+Inne ścieżki zapisu: ustaw `write_type: held` (lub `persistent`) i `ch_write_type` w
+`configuration.yaml` i użyj ścieżki przez encje z `number.boiler_sim_flow_setpoint` i
+`switch.boiler_sim_ch_enable`; oddanie sterowania przełącznikiem używa `switch.boiler_sim_external_control`. Przekaźnik
+(kocioł typu włącz/wyłącz): odkomentuj blok przekaźnika w `configuration.yaml` (i usuń
+`wall_thermostat`), wdróż ponownie, ustaw klasę kotła „Włącz/wyłącz” i użyj ścieżki przekaźnika z
+`switch.boiler_sim_relay`, podając jego ustawienia tak, jak daje je blok, i zaznaczając „to jest osobny
+styk przekaźnika”. Ścieżka MQTT przez firmware bramki wymaga brokera w LXC i `mqtt_topic` w
+`configuration.yaml` — tylko jeśli droga przez atrapę zawiedzie.
+
+Symulowany dom, `average` we wszystkich konfiguracjach, reaguje na zmianę ze stałą czasową 22 h:
+pokój o temperaturze 20 °C przy +3 °C na zewnątrz i wyłączonym grzaniu stygnie o około 0.65 K w
+godzinę (L16; 40 h przed 2026-11-22). W `configuration.yaml` sypialnia, strefa ze SmartPI, jest
+lekka i ma grzejnik 2.5 raza większy od jej obliczeniowego zapotrzebowania (`zones:
+radiators_light_bedroom`). Nauka SmartPI od zera kończy się w niej po około 11 h w modelu
+symulatora. Sypialnia w tempie reszty domu zatrzymuje się na około 20.0 °C, na górnej granicy
+pasma nauki SmartPI, i nie kończy żadnej fazy (L15). Q5 ma wynik NOT RUN, dopóki ta nauka trwa.
+
+## 5. Co działa w J4
+
+Program uruchamiający to `devenv/j4/`, a jego wyniki tworzą raport z testów danej wersji
+(`docs/pl/testing/reports/README.md`).
+
+Scenariusze akceptacyjne z `docs/en/development/plans/plan-0.2.md` (J4) działają najpierw w jednym procesie
+(`tests/integration/test_acceptance.py`), a potem tutaj, przez API. Scenariusze używają usług symulatora
+— `boiler_sim.set_outdoor`, `fail_signal` (sygnał kotła; `gateway`: bramka poza zasięgiem, jej polecenia
+są gubione — utrata łączności; `relay`: stan przekaźnika nieznany;
+`thermostat_setpoint`; sygnał usterki), `force_setpoint` (inny sterownik), `ignore_writes`,
+`refuse_id1` (potwierdzone, potem porzucone), `clip_setpoint`, `drop_override` (pojedynczy powrót awaryjny),
+`start_dhw`, `set_topology`, `set_zone_mode` (strefa wyłączona przez VT zamyka swój zawór),
+`set_room_temperature` (jeden pokój ustawiany od razu, na przykład na 4 °C jak przy ochronie przed mrozem), `fail_room_sensor`
+(termometr pokoju niedostępny), `freeze_room_sensor` (termometr pokoju zatrzymany na swojej
+wartości, nadal dostępny — T3 wywołuje nim tryb bezpieczeństwa VT), `set_window` (czujnik okna pokoju `binary_sensor.boiler_sim_<zone>_window`
+otwarty lub zamknięty; przy otwartym oknie pokój traci ciepło pięć razy szybciej), `reset_gateway` i
+`restart_device` (utracone polecenie ze śladem), `relay_restart` (zauważony albo, z `reported: false`,
+niezauważony), `relay_wifi_loss`, `relay_switch` (automatyka albo jego przycisk), `set_wall_setpoint`,
+`set_fault` — oraz własnej usługi atrapy `opentherm_gw.reset_gateway` i opcji (przez nie przełącza się sterowanie: „Tryb sterowania”, „Sterowanie włączone”, I11), a także
+testowego wstrzykiwacza usterek `j4_faults` (w instancji 1, przez `configuration.yaml`): `monitor` (własny
+monitor wtyczki zawodzi albo znów działa), `restart_with_stores` (wpis zatrzymany, jego magazyny danych
+podmienione lub usunięte tak, jak zostawia je awaria, utrata pliku albo inna wersja, i wpis uruchomiony ponownie) oraz
+`remove_options` (odpowiedzi zabrane z jego opcji, tak jak brakuje ich we wpisie utworzonym przed 0.2.2). Trafia
+tylko do testowego Home Assistanta i nigdy nie jest częścią wydania wtyczki. `configuration.yaml`
+instancji 1 zawiera też `input_boolean.j4_circuit_asks`, przełącznik, przez który obieg sterowany przez
+inną automatykę z E7 woła o ciepło; E7 dodaje ten obieg przez „Dodaj obieg” i usuwa go na końcu.
+Jej `input_boolean.j4_set_control` steruje automatyzacją „J4 set control”, która wywołuje
+`vtherm_smart_boiler.set_control`: I2 przełącza przez nią sterowanie i sprawdza, że ta sama akcja
+wywołana tokenem runnera — osoby — jest odrzucana; I1 zaznacza „Sterowanie włączone” razem z
+inną zmianą w „Trybie sterowania” (I11).
+P2 czyta to, co czyta strona kotła: instalację, krzywą ze szkicem, który niczego nie zapisuje, dni
+i palenia (`devenv/j4/page_checks.py`). Ich wyniki biorą się
+ze stanów encji i liczników poleceń symulatora (atrybuty
+`sensor.boiler_sim_persistent_writes`: polecenia na ścieżkę, `ch_writes`, `relay_commands`,
+`dhw_enable_writes`; jego stan liczy tylko zapisy typu „zapisywany na stałe” (`persistent`)). Kryterium startów
+(decyzja 8 z `docs/en/development/plans/plan-0.2.3.md`; `docs/pl/specification/scope.md`, wartości stałe) odczytuje starty na godzinę z monitora
+w ciągu 24 h przy +8 °C i przy −5 °C, każdy z dobowym wahaniem temperatury zewnętrznej ±3 K, i porównuje je ze startami
+przy własnej regulacji kotła, przy czym pokoje są tak samo ciepłe jak przy niej (równy komfort): co najwyżej 1.10 razy tyle startów
+albo co najwyżej 6 startów na godzinę przy medianie palenia co najmniej 10 min (postanowione w K4, 2026-11-17).
+Test z wahaniem, uruchamiany w jednym procesie, zostaje ścisłym xfail przy domyślnym 5-minutowym cyklu TPI w VT
+i przechodzi przy cyklu 15-minutowym, który zaleca wtyczka. W Z3
+zmierzono, że kryterium jest spełnione tylko przy wyłączonej korekcie komfortu
+(`research/2026-10-02-z3-starts-ratio.md`). Jedyne kontaktowane adresy to `TEST_HA_URL` i
+`TEST_HA_URL_N` instancji.
+
+### Kryterium startów na czterech instancjach
+
+Cztery przebiegi kryterium idą obok siebie na instancjach od 2 do 5, każda wdrożona poleceniem
+`scripts/deploy_test.sh --instance N --config starts`: `devenv/config/starts.yaml` to dom z porównania
+w `tests/sim/test_control_loop.py` — duży kocioł kondensacyjny, trzy strefy z grzejnikami, bez
+termostatu ściennego, tak że bez wtyczki kocioł działa według własnej regulacji (własna krzywa, grzeje
+zawsze, gdy zawór którejś strefy jest otwarty) — z dobowym wahaniem ±3 K wokół średniej z
+`input_number.j4_outdoor_mean`. Instancja 1 zachowuje `configuration.yaml` dla pozostałych scenariuszy.
+
+| Instancja | Port | Przebieg |
+|---|---|---|
+| 1 | 8123 | pozostałe scenariusze, jeden po drugim |
+| 2 | 8124 | pod sterowaniem, +8 °C ±3 K |
+| 3 | 8125 | własna regulacja kotła (sterowanie wyłączone), +8 °C ±3 K |
+| 4 | 8126 | pod sterowaniem, −5 °C ±3 K |
+| 5 | 8127 | własna regulacja kotła (sterowanie wyłączone), −5 °C ±3 K |
+
+Na każdej: trzy strefy VT na TPI, ogrzewające do 20.5, 19.5 i 22 °C (cele symulatora);
+krzywa wtyczki taka jak własna krzywa kotła (projektowa temperatura zasilania 55 °C przy −15 °C, wykładnik 1, przesunięcie 5 K, najniższa
+temperatura wody 25 °C, najwyższa 70 °C), każda inna opcja z wartością domyślną — korekta komfortu wyłączona; średnia
+ustawiona w `input_number.j4_outdoor_mean`; sterowanie włączone tylko na 2 i 4. Po dobie na ustabilizowanie się
+porównuje się kolejne 24 h: starty palnika na godzinę (`binary_sensor.boiler_sim_flame` wyłączony → włączony),
+przełączenia grzania i średnią temperaturę każdego pokoju (równy komfort: co najwyżej 0.3 K poniżej wartości
+przy własnej regulacji kotła); kryterium to co najwyżej 1.10 razy starty na godzinę przy tej regulacji
+albo co najwyżej 6 startów na godzinę przy medianie palenia co najmniej 10 min (K4, 2026-11-17). Przebiegi
+robi się z domyślnym 5-minutowym cyklem VT i z cyklem 15-minutowym; każdy termostat VT instancji dostaje
+swój cykl przez opcje samego VT: `HA_INSTANCE=N scripts/env.sh python devenv/j4/vt_cycle.py 15` (albo `5`),
+które na koniec odczytuje cykl publikowany przez każdy klimat.
+
+Instancję, która w międzyczasie obsługiwała inne scenariusze (`--config configuration`), przywraca się
+jej wdrożeniem, a potem jej opcje przeprowadza się do bazy dla startów — najpierw sterowanie wyłączone
+i jego oddanie zakończone: `HA_INSTANCE=N scripts/env.sh python devenv/j4/base.py starts`
+(`--correction` dla przebiegu porównującego korektę komfortu, K4: F8); `base.py gateway` przeprowadza
+instancję do bazy instancji 1 (`devenv/j4/options.py`).
+
+## 6. Więcej instancji (opcjonalnie)
+
+W tym samym LXC może działać do ośmiu instancji Home Assistant, więc długie scenariusze idą obok siebie —
+cztery 24-godzinne przebiegi kryterium startów (pod sterowaniem i przy własnej regulacji kotła, przy +8 °C i
+przy −5 °C) w jeden dzień zamiast czterech, a w tym czasie piąta instancja na krótkie scenariusze, albo
+ścieżka bramki na jednej, a ścieżka przekaźnika na drugiej. Instancja N = 2 do 8 dzieli obraz, ma własny
+katalog, konfigurację, plik znacznika i kontener (`ha-test-N`) i nasłuchuje na porcie 8122 + N (8124 do
+8130). Każda kosztuje około 0.2–0.3 GB pamięci (zmierzone) i 1 GB dysku, plus przyrost danych recordera
+w ciągu dnia pracy: osiem mieści się w 8 GB, 4 rdzeniach i około 24 GB dysku.
+
+1. Na hoście Proxmox zezwól na jej port do kontenera: dodaj `IN ACCEPT -p tcp -dport 8124`
+   (8125 do 8130) do reguł kontenera (`/etc/pve/firewall/<CT ID>.fw` albo kontener →
+   Firewall). Reguły wychodzące (Out) zostają bez zmian.
+2. W LXC, jako root: `mkdir -p /opt/ha-test-2 && touch
+   /opt/ha-test-2/.vtherm-smart-boiler-test-ha && chown -R deploy:deploy /opt/ha-test-2`
+   (`-3` do `-8` tak samo).
+3. W `devenv/local.env`: `TEST_HA_DIR_N` i `TEST_HA_URL_N` z jej portem.
+4. `scripts/deploy_test.sh --instance N` (najpierw próbny przebieg z `--dry-run --instance N`).
+   Potem albo otwórz adres URL, utwórz konto właściciela i wpisz długoterminowy token dostępu do
+   `TEST_HA_TOKEN_N`; albo — prościej, i tak robi testowy LXC — daj jej dane logowania pierwszej instancji:
+   zatrzymaj ją (`docker compose stop homeassistant` w jej katalogu), skopiuj cztery pliki
+   za pomocą `docker cp ha-test:/config/.storage/<file> - | docker cp - ha-test-N:/config/.storage/`
+   dla `auth`, `auth_provider.homeassistant`, `onboarding` i `core.config`, i uruchom ją
+   ponownie. Wtedy nie potrzebuje własnego konta właściciela, `TEST_HA_TOKEN` działa tam, a
+   `TEST_HA_TOKEN_N` zostaje pusty.
+5. Ustaw tam instalację testową tak jak w sekcji 4. Claude powtarza w niej też T-25
+   (`docker exec ha-test-N …`).

@@ -1,0 +1,1989 @@
+"""Control options (flow-setpoint mode) as core objects, and what keeps control from starting.
+
+No Home Assistant imports. Every value has a cautious default; a blocker is a translation key
+naming what the user must provide or fix before control may be switched on. Nothing goes to the
+boiler's persistent memory: a picked setpoint entity and an external-control switch must be
+declared expiring or held, and a heating switch declared otherwise is left alone ("off" is then a
+low setpoint). The hand-back value is bound by the highest water temperature, never clamped, and
+"off" must not read as it (S-21, S-49); "off" sent as a low setpoint stays at least 1 K below the
+lowest water temperature, or the boiler would not see a change (P-43). Provisional
+decisions of phase F (to be confirmed at the review, `docs/en/development/plans/plan-0.2.md` K4):
+control only for an installation with one circuit fed by the boiler flow (unmixed, or passive
+fixed); the curve must be entered, never silently defaulted. VT's central boiler decides whether
+the boiler heats (I12): its command switches a helper (an ``input_boolean``) the user picks here,
+never the boiler; without the helper control does not start.
+
+What the form refuses is a blocker too, for options that reach the plugin without it (a hand
+edit, an older version's options — X5): one entity in two roles (P-03), one entity for two
+signals (P-16), a topology that does not suit the path (P-44), a curve whose values do not fit
+together (P-68), and — decision 11, until the user lifts it at K4 — control without a heating
+switch the boiler does not store, where "off" would be a low setpoint (S-39).
+
+Both gateway topologies ask what is wired to the gateway's thermostat terminals (decision 1,
+S-01): an OpenTherm thermostat, an on/off contact, nothing, or "I don't know". The gateway keeps
+a ``CH=0`` through ``CS=0`` and the override's lapse, so after a crash while "off" an on/off
+contact could not heat the house: control is blocked for it, for "I don't know", and for no
+answer — a gateway entry made before 0.2.2 keeps control stopped until the user answers, with a
+notice asking for it (answer K). An answer that contradicts the topology blocks too.
+
+An on/off boiler (class 3, X8) is switched through a relay: a switch, or a boiler thermostat
+entity set to heat or off — never a helper, which confirms nothing. The relay's own settings are
+the user's declaration, each unanswered one read cautiously (``core.relay``); without the tick
+"this is a separate relay contact, not a setting stored in the boiler's memory" control does not
+start (answer G). The water-temperature parts — curve, limits, ramp, comfort correction, the
+circuit rules, the topology and the read-back — do not apply there; VT's decision does, and the
+hand-back's effect is the relay's rest state. Water-temperature control needs flame and
+flow mapped, which the entry itself no longer requires.
+"""
+
+from __future__ import annotations
+
+import logging
+import math
+from collections.abc import Callable, Collection, Mapping
+from dataclasses import dataclass, field, replace
+from enum import StrEnum
+from types import MappingProxyType
+from typing import Any
+
+from .const import CONTROL, READ_BACK_SIGNALS, has_control_section
+from .core.circuit_requests import OtherAutomation
+from .core.controller import OUTAGE_LOST_S, ControlConfig
+from .core.curve import (
+    DESIGN_FLOW_OVER_ROOM_K,
+    DESIGN_OUTDOOR_UNDER_ROOM_K,
+    HeatingCurve,
+    outdoor_time_constant,
+)
+from .core.guards import HELD_REFRESH_S, GuardConfig, WriteType
+from .core.hand_back import DEVICE_TIMEOUT_BOUNDS_S, DEVICE_TIMEOUT_DEFAULT_S
+from .core.installation import (
+    Boiler,
+    BoilerClass,
+    Circuit,
+    CircuitControl,
+    EmitterType,
+    Installation,
+)
+from .core.limits import FlowLimits
+from .core.loop import DEFAULT_OFF_SETPOINT, LoopConfig
+from .core.modulation_cap import CAP_BOUNDS_PCT, CAP_DEFAULT_PCT
+from .core.relay import (
+    REPEAT_DEFAULT_S,
+    REPEAT_MAX_S,
+    REPEAT_MIN_S,
+    TIMER_MAX_S,
+    TIMER_MIN_S,
+    RelayConfig,
+    RelayPowerOn,
+    RelayReports,
+    RelayRest,
+    RelayTimer,
+)
+from .core.signals import Signal
+
+_LOGGER = logging.getLogger(__name__)
+
+MINUTE = 60.0
+KEEPALIVE_S = 30.0
+# The OTGW's heating override CH= is held — the PIC keeps it in its RAM until CH=1 or a reset —
+# yet it goes out again with every CS keep-alive: no memory wears, and a PIC reset nothing traces
+# then loses "heating off" for one keep-alive at most, not X1's 5-minute held refresh
+# (provisional, K4). Entity paths keep the 5-minute refresh.
+OTGW_CH_REFRESH_S = KEEPALIVE_S
+
+# Every control option's default, in the unit the options store: the parser and the options
+# forms both read them here.
+CONTROL_DEFAULTS: Mapping[str, Any] = MappingProxyType(
+    {
+        # The lowest water temperature (decision 2): 20 °C, provisional until K4. An entry whose
+        # control section had none keeps 25 °C, written by the entry migration.
+        "hard_min": 20.0,
+        "hard_max": 70.0,
+        "ramp_k_per_min": 1.0,
+        "decision_interval_min": 5.0,
+        "off_setpoint": DEFAULT_OFF_SETPOINT,
+        # Off (K4, the user's decision of 2026-11-17, reversing G11 B): with VT's TPI zones it
+        # sat at its limit for little comfort and multiplied the starts (J4's F8), and the
+        # literature's room influence is a proportional shift from a reference room without a
+        # radiator valve. An entry keeps what it stored.
+        "comfort_correction": False,
+        # The correction's limit, the user's (G11 B): the only bound above the curve since the
+        # "correction range" went (I8, decision B6).
+        "comfort_correction_max_k": 3.0,
+        # Without the tick, VT giving no answer at all means no heating and an alarm (answer F).
+        "own_room_controller": False,
+        # I13.7: the modulation cap, off (the evidence for its gain is weak); its value where the
+        # user ticks it, on the cautious side (provisional, K4).
+        "modulation_cap": False,
+        "modulation_cap_pct": CAP_DEFAULT_PCT,
+    }
+)
+CURVE_DEFAULTS: Mapping[str, float] = MappingProxyType(
+    {"design_outdoor": -15.0, "design_flow": 55.0, "room": 20.0, "offset": 0.0}
+)
+# The options form's bounds of every control number it takes, in the unit the options store; the
+# form reads them here. A stored one not finite or outside them — a hand edit, an import — is
+# refused, so control is left out: never run on a value the form would not take (PB-24).
+CONTROL_BOUNDS: Mapping[str, tuple[float, float]] = MappingProxyType(
+    {
+        "hard_min": (10.0, 50.0),
+        "hard_max": (30.0, 90.0),
+        "comfort_correction_max_k": (0.5, 10.0),
+        "fallback_setpoint": (25.0, 80.0),
+        "ramp_k_per_min": (0.1, 10.0),
+        "decision_interval_min": (1.0, 30.0),
+        "off_setpoint": (0.0, 30.0),
+        "hand_back_value": (0.0, 90.0),
+        "modulation_cap_pct": CAP_BOUNDS_PCT,
+    }
+)
+CURVE_BOUNDS: Mapping[str, tuple[float, float]] = MappingProxyType(
+    {
+        # One value with the building's parameter, and its bounds (I6).
+        "design_outdoor": (-45.0, 10.0),
+        "design_flow": (25.0, 80.0),
+        "room": (15.0, 25.0),
+        "exponent": (1.0, 2.0),
+        "offset": (-10.0, 10.0),
+    }
+)
+# The lowest water temperature written by the entry migration (minor version 3) into a control
+# section stored without one: 0.2.1's default, so no installation's floor drops silently
+# (provisional, K4).
+MIGRATED_HARD_MIN = 25.0
+# I12 (the user's decision of 2026-11-25): the helper VT's central boiler switches — VT's decision
+# whether the boiler heats. An ``input_boolean`` the user creates; none by default.
+VT_HELPER = "vt_boiler_helper"
+VT_HELPER_DOMAIN = "input_boolean"
+# The plugin's own demand settings, gone with I12 (minor version 22): VT's central boiler has its
+# own thresholds and activation delay.
+VT_SETTINGS_MOVED = (
+    "count_threshold",
+    "count_by",
+    "power_threshold_kw",
+    "opening_threshold",
+    "activation_delay_s",
+)
+# I12.9 (minor version 23, the user's decision of 2026-11-25): the plugin pauses no zone's
+# learning any more; the setting goes from the control section.
+LEARNING_PAUSES_REMOVED = "learning_pauses"
+# I12.10 (minor version 24, the user's decision of 2026-11-25): the plugin's own frost protection
+# goes — VT's frost preset and central mode do it — and its settings with it.
+FROST_REMOVED = ("frost_limit", "frost_release", "frost_zone")
+# I13.7: the modulation cap — the tick, its value in %, and on the entity path the number entity
+# that takes it (EMS-ESP's ``selburnpow``, ESPHome's maximum relative modulation).
+MODULATION_CAP = "modulation_cap"
+MODULATION_CAP_PCT = "modulation_cap_pct"
+MODULATION_CAP_ENTITY = "modulation_cap_entity"
+
+
+class WritePath(StrEnum):
+    ENTITY = "entity"  # a writable entity the user picked
+    OPENTHERM_GW = "opentherm_gw"  # built-in OTGW through Home Assistant's opentherm_gw
+    OTGW_MQTT = "otgw_mqtt"  # built-in OTGW through its firmware's MQTT commands
+    RELAY = "relay"  # an on/off boiler's relay: heating on and off only (class 3, X8)
+
+
+class Connection(StrEnum):
+    """How the boiler is connected — the setup's first question (I6, decision 1)."""
+
+    OPENTHERM_GW = "opentherm_gw"  # Home Assistant's OpenTherm Gateway integration
+    OTGW_MQTT = "otgw_mqtt"  # the OTGW firmware over MQTT
+    ESPHOME = "esphome"  # ESPHome OpenTherm
+    EMS_ESP = "ems_esp"
+    RELAY = "relay"  # an on/off boiler's relay
+    BOILER_MODULE = "boiler_module"  # the boiler's own Wi-Fi module or the maker's integration
+    OTHER_ENTITY = "other_entity"  # another writable entity (advanced)
+    READ_ONLY = "read_only"  # another integration, read only
+
+
+class ControlMode(StrEnum):
+    """What the user wants the plugin to do (I6, decision 6); chosen on purpose, no default."""
+
+    FULL = "full"  # the curve: the plugin sets the water temperature
+    ON_OFF = "on_off"  # the relay: heating on and off
+    MONITOR = "monitor"  # monitoring only
+    # "Room temperature only" left the panel until it works (I8, decision C2): the 0.3
+    # thermostat-like mode; an entry with it reads as monitoring only (minor version 14).
+
+
+ROOM_VALUES_FROM_BEFORE = "room_values"
+_WATER_MODES = (ControlMode.FULL, ControlMode.MONITOR)
+# The modes each connection can do (decision 6): monitoring always.
+CONNECTION_MODES: Mapping[Connection, tuple[ControlMode, ...]] = MappingProxyType(
+    {
+        Connection.OPENTHERM_GW: _WATER_MODES,
+        Connection.OTGW_MQTT: _WATER_MODES,
+        Connection.ESPHOME: _WATER_MODES,
+        Connection.EMS_ESP: _WATER_MODES,
+        Connection.RELAY: (ControlMode.ON_OFF, ControlMode.MONITOR),
+        Connection.BOILER_MODULE: _WATER_MODES,
+        Connection.OTHER_ENTITY: _WATER_MODES,
+        Connection.READ_ONLY: (ControlMode.MONITOR,),
+    }
+)
+# The modes that keep control off, each its own reason (decision 6).
+NO_CONTROL_MODES = frozenset({ControlMode.MONITOR})
+
+
+def boiler_class_for(connection: Connection, mode: ControlMode) -> BoilerClass:
+    """The boiler class, no longer asked (decision 2): what the connection can do, not what the
+    user wants now — the verdict can say "worth enabling" only for a flow-setpoint boiler. The
+    boiler's own module monitors by default and counts as able to set the water only where full
+    control is chosen on purpose (decision 5)."""
+    if connection is Connection.RELAY:
+        return BoilerClass.ON_OFF
+    if connection is Connection.READ_ONLY:
+        return BoilerClass.READ_ONLY
+    if connection is Connection.BOILER_MODULE and mode is not ControlMode.FULL:
+        return BoilerClass.READ_ONLY
+    return BoilerClass.FLOW_SETPOINT
+
+
+def connection_suggested_by(path: object) -> Connection | None:
+    """The connection a stored write path names, for an entry made before the question
+    (decision 12); an entity may be ESPHome, EMS-ESP or another device, so none is guessed."""
+    return {
+        WritePath.OPENTHERM_GW.value: Connection.OPENTHERM_GW,
+        WritePath.OTGW_MQTT.value: Connection.OTGW_MQTT,
+        WritePath.RELAY.value: Connection.RELAY,
+    }.get(path if isinstance(path, str) else "")
+
+
+class Topology(StrEnum):
+    GATEWAY_STANDALONE = "gateway_standalone"  # the gateway is master: hand-back stops heating
+    GATEWAY_WITH_THERMOSTAT = "gateway_with_thermostat"  # hand-back: the thermostat takes over
+    VIRTUAL = "virtual"  # a controller on the HA side (e.g. an ESPHome OpenTherm master)
+
+
+# A gateway that only listens is monitoring only, a control mode (I8, decision B7): the stored
+# topology reads so (minor version 16).
+MONITOR_MODE_FROM_BEFORE = "monitor_mode"
+
+
+# The write path each connection writes through (I6, decision 2).
+CONNECTION_PATH: Mapping[Connection, WritePath | None] = MappingProxyType(
+    {
+        Connection.OPENTHERM_GW: WritePath.OPENTHERM_GW,
+        Connection.OTGW_MQTT: WritePath.OTGW_MQTT,
+        Connection.ESPHOME: WritePath.ENTITY,
+        Connection.EMS_ESP: WritePath.ENTITY,
+        Connection.RELAY: WritePath.RELAY,
+        Connection.BOILER_MODULE: WritePath.ENTITY,
+        Connection.OTHER_ENTITY: WritePath.ENTITY,
+        Connection.READ_ONLY: None,
+    }
+)
+# Controllers on the Home Assistant side: the virtual topology only (decision 2).
+VIRTUAL_CONNECTIONS = frozenset({Connection.ESPHOME, Connection.EMS_ESP})
+# EMS-ESP's "off" (decision 4): the setpoint 0, its own documented "Force Heating Off".
+EMS_ESP_OFF_SETPOINT = 0.0
+ESPHOME_SAFE_START = "esphome_safe_start"
+
+
+class ThermostatKind(StrEnum):
+    """What is wired to a gateway's thermostat terminals (decision 1)."""
+
+    OPENTHERM = "opentherm"  # an OpenTherm thermostat: it talks to the boiler
+    ON_OFF = "on_off"  # an on/off contact: the gateway turns it into a heating request
+    NONE = "none"  # nothing: the gateway is the master
+    UNKNOWN = "unknown"  # "I don't know"
+
+
+class HandBack(StrEnum):
+    VALUE = "value"  # write a hand-back value to the setpoint entity
+    TIMEOUT = "timeout"  # stop writing: the device's own timeout hands back
+    SWITCH = "switch"  # turn off an entity that enables external control
+
+
+class ValueEffect(StrEnum):
+    """What the hand-back value does on the device, as the user declares it."""
+
+    OWN_CONTROL = "own_control"  # the device's own control resumes
+    HEATING_STOPS = "heating_stops"
+
+
+class HandBackEffect(StrEnum):
+    """What handing control back leads to, shown to the user."""
+
+    THERMOSTAT_TAKES_OVER = "thermostat_takes_over"
+    HEATING_STOPS = "heating_stops"  # a gateway without a thermostat: no heat until control
+    DEVICE_DECIDES = "device_decides"  # a controller on the HA side: its own fallback applies
+    # The user ticked "the boiler has its own room controller" (answer F): it takes over.
+    OWN_CONTROL_RESUMES = "own_control_resumes"
+    # A relay goes to its rest state (X8, R9): "off" — heat only from a thermostat in parallel;
+    # "on" — the boiler heats by its own setting.
+    RELAY_RESTS_OFF = "relay_rests_off"
+    RELAY_RESTS_ON = "relay_rests_on"
+
+
+class AlarmReaction(StrEnum):
+    INFO = "info"
+    HAND_BACK = "hand_back"
+
+
+# Everything ``config_blockers`` may report (translation keys).
+CONFIG_BLOCKERS = (
+    # I6 (decision 6): monitoring only — chosen on purpose.
+    "control_mode_monitor",
+    "no_write_path",
+    # I6 (decisions 2, 3): the control section suits the connection; ESPHome's safe start.
+    "connection_not_for_path",
+    "topology_not_for_connection",
+    "esphome_start_not_confirmed",
+    # X8: the write path suits the boiler class — a setpoint path a flow-setpoint boiler, the
+    # relay an on/off boiler; the other classes are monitored only.
+    "boiler_class_no_control",
+    "path_not_for_boiler_class",
+    "no_setpoint_entity",
+    "write_type_not_supported",
+    "no_hand_back",
+    "timeout_needs_expiring_writes",
+    "no_gateway",
+    "no_mqtt_topic",
+    "mqtt_topic_invalid",  # a wildcard or a space in a topic level (PB-70)
+    "no_confirmed_setpoint",
+    "thermostat_setpoint_same_as_read_back",  # PB-70
+    "no_topology",
+    "curve_not_entered",
+    "one_direct_circuit_only",
+    "underfloor_without_max_flow",
+    # I12: no helper for VT's central boiler picked, or one that is no input_boolean.
+    "no_vt_boiler_helper",
+    "off_setpoint_not_below_hard_min",
+    "hand_back_switch_not_writable",
+    "hand_back_value_above_max",
+    "off_setpoint_near_hand_back_value",
+    # X5: what the form refuses, for options that reach the plugin without it.
+    "hand_back_switch_is_heating_switch",
+    "entity_for_two_signals",
+    "topology_not_for_path",
+    "design_flow_too_low",
+    "design_flow_above_hard_max",
+    "design_outdoor_too_warm",
+    "hard_min_not_below_design_flow",
+    # PB-26: the lowest water temperature above a maximum — the hand-back's first part.
+    "hard_min_above_max",
+    "no_heating_switch",
+    # X6: what is wired to the gateway's thermostat terminals (decision 1).
+    "thermostat_on_off",
+    "thermostat_kind_unknown",
+    "thermostat_kind_dont_know",  # "I don't know" answered, not the missing answer (PB-73)
+    "thermostat_kind_contradicts_topology",
+    # X8: water-temperature control needs the boiler link mapped; the relay path its relay, as a
+    # switch or a boiler thermostat entity used in no other role, and the separate-contact tick.
+    "no_flame_signal",
+    "no_flow_signal",
+    "no_relay_entity",
+    "relay_domain_not_supported",
+    "relay_in_another_role",
+    "relay_contact_not_confirmed",
+)
+OTGW_PATHS = frozenset({WritePath.OPENTHERM_GW, WritePath.OTGW_MQTT})
+# Write types control may use: nothing the boiler stores in its memory.
+WRITABLE_TYPES = frozenset({WriteType.EXPIRING, WriteType.HELD})
+CONTROLLABLE_TOPOLOGIES = frozenset(Topology)
+# The topologies with thermostat terminals: each asks what is wired to them (decision 1).
+GATEWAY_TOPOLOGIES = frozenset({Topology.GATEWAY_STANDALONE, Topology.GATEWAY_WITH_THERMOSTAT})
+# The kind each gateway topology cannot have: an OpenTherm thermostat means "with a thermostat",
+# nothing means stand-alone.
+_CONTRADICTING_KIND = MappingProxyType(
+    {
+        Topology.GATEWAY_STANDALONE: ThermostatKind.OPENTHERM,
+        Topology.GATEWAY_WITH_THERMOSTAT: ThermostatKind.NONE,
+    }
+)
+# The topologies each write path can control with (P-44): the paths through a built-in OTGW need
+# a gateway topology; "virtual" is a controller on the Home Assistant side, reached through an
+# entity. The relay path has no topology (X8).
+PATH_TOPOLOGIES: Mapping[WritePath, frozenset[Topology]] = MappingProxyType(
+    {
+        WritePath.RELAY: frozenset(),
+        WritePath.OPENTHERM_GW: frozenset(
+            {Topology.GATEWAY_STANDALONE, Topology.GATEWAY_WITH_THERMOSTAT}
+        ),
+        WritePath.OTGW_MQTT: frozenset(
+            {Topology.GATEWAY_STANDALONE, Topology.GATEWAY_WITH_THERMOSTAT}
+        ),
+        WritePath.ENTITY: frozenset(CONTROLLABLE_TOPOLOGIES),
+    }
+)
+# The relay step's answers (X8): the relay, its own settings as the user declares them, and the
+# power above which the boiler counts as heating.
+RELAY_KEYS = (
+    "relay_entity", "relay_is_separate_contact", "relay_reports_state", "relay_power_on_state",
+    "relay_off_timer", "relay_off_timer_min", "relay_repeat_s", "relay_rest_state",
+    "boiler_heats_above_w",
+)  # fmt: skip
+# The answers of the writable-entity step — what control writes to, and how it hands back —
+# dropped when the write path changes (P-71: one list; X6 and X8 add their keys here).
+TARGET_KEYS = (
+    "setpoint_entity", "write_type", "ch_entity", "ch_write_type", "hand_back",
+    "hand_back_value", "hand_back_value_effect", "hand_back_entity", "hand_back_entity_write_type",
+    "hand_back_timeout_min", "own_room_controller", ESPHOME_SAFE_START, *RELAY_KEYS,
+)  # fmt: skip
+# The "Boiler interface" item's answers kept in the control section, where they were stored
+# before the item (I8, decision D2; Claude's call: the storage stays): the gateway, how it sits
+# between thermostat and boiler, what is on its thermostat terminals, the thermostat's own
+# request, the restart indicator. The firmware's MQTT topics are the connection's (one copy).
+INTERFACE_CONTROL_KEYS = (
+    "gateway_id", "topology", "thermostat_kind", "thermostat_setpoint_entity", "restart_entity",
+)  # fmt: skip
+MQTT_TOPIC_KEYS = ("mqtt_top", "mqtt_node")
+# The control section's keys that name an entity (P-19: a rename is followed there, a removal
+# told).
+ENTITY_KEYS = (
+    "setpoint_entity", "ch_entity", "hand_back_entity", "confirmed_entity", "ch_confirmed_entity",
+    "thermostat_setpoint_entity", "restart_entity", "relay_entity", VT_HELPER,
+    MODULATION_CAP_ENTITY,
+)  # fmt: skip
+# What a hand-back goes through: fixed while one is owed — for a relay, the relay and its rest
+# state.
+HAND_BACK_KEYS = (
+    "setpoint_entity", "ch_entity", "hand_back", "hand_back_value", "hand_back_value_effect",
+    "hand_back_entity", "hand_back_entity_write_type", "gateway_id", "mqtt_top", "mqtt_node",
+    "relay_entity", "relay_rest_state",
+)  # fmt: skip
+# What judges a hand-back's release on each write path, or shapes what it writes first (PB-09):
+# fixed as ``HAND_BACK_KEYS`` are — the read-backs, the write types, the device's timeout, and
+# on the gateways their read-back and the thermostat's request, which confirms a gateway's
+# hand-back (PB-10). The lowest water temperature and the thermostat's request only while a
+# hand-back is owed: one made after a change writes the new lowest first and is judged by it,
+# and the request judges nothing while control holds the boiler.
+RELEASE_JUDGED_BY: Mapping[WritePath, tuple[str, ...]] = MappingProxyType(
+    {
+        WritePath.ENTITY: (
+            "confirmed_entity", "ch_confirmed_entity", "write_type", "ch_write_type",
+            "hand_back_timeout_min", "hard_min",
+        ),
+        WritePath.OPENTHERM_GW: ("confirmed_entity", "hard_min", "thermostat_setpoint_entity"),
+        WritePath.OTGW_MQTT: ("confirmed_entity", "hard_min", "thermostat_setpoint_entity"),
+    }
+)  # fmt: skip
+FIXED_WHILE_OWED_ONLY = frozenset({"hard_min", "thermostat_setpoint_entity"})
+# The relay's own settings unanswered: each its cautious reading (R3; provisional, K4) — its
+# state report "I don't know" (blind repeats), its state after a power cut "I don't know" (maybe
+# on), a timer "I don't know" (it may have one), the rest state "off", the tick not given. The
+# repeat interval empty means 300 s; no power threshold means the power proves nothing.
+RELAY_DEFAULTS: Mapping[str, Any] = MappingProxyType(
+    {
+        "relay_reports_state": RelayReports.UNKNOWN.value,
+        "relay_power_on_state": RelayPowerOn.UNKNOWN.value,
+        "relay_off_timer": RelayTimer.UNKNOWN.value,
+        "relay_rest_state": RelayRest.OFF.value,
+        "relay_is_separate_contact": False,
+    }
+)
+RELAY_DOMAINS = ("switch", "climate")  # a switch, or a boiler thermostat entity (never a helper)
+# A declared switch-off timer, in minutes: 10 to 120 — the shortest the plugin takes for the
+# relay's own (decided by the user 2026-10-03, K4.2).
+RELAY_TIMER_MIN = (TIMER_MIN_S / MINUTE, TIMER_MAX_S / MINUTE)
+# The device's own timeout of the timeout hand-back, in minutes (decision 5 of 0.2.3): 1 to 60,
+# and the shortest where none is stored (provisional, K4).
+HAND_BACK_TIMEOUT_MIN = (DEVICE_TIMEOUT_BOUNDS_S[0] / MINUTE, DEVICE_TIMEOUT_BOUNDS_S[1] / MINUTE)
+HAND_BACK_TIMEOUT_DEFAULT_MIN = DEVICE_TIMEOUT_DEFAULT_S / MINUTE
+RELAY_HEATS_ABOVE_W = (10.0, 10000.0)  # the power above which the boiler counts as heating
+# Boiler classes the plugin monitors only: nothing it can write controls them.
+_MONITOR_ONLY_CLASSES = frozenset({BoilerClass.CURVE_ONLY, BoilerClass.READ_ONLY})
+# Decision 11 (S-39; provisional until the user lifts it at K4, even where the research is
+# favourable): control without a heating switch the boiler does not store is blocked — "off"
+# would be a low setpoint, and whether that stops the boiler and its pump is not known. Such
+# installations get the monitor. The one place that lifts the block.
+OFF_AS_LOW_SETPOINT_ALLOWED = False
+# The curve's values must fit together (P-68; provisional, K4): ``DESIGN_FLOW_OVER_ROOM_K`` and
+# ``DESIGN_OUTDOOR_UNDER_ROOM_K``, held in ``core.curve`` with the Auto room that keeps them
+# (G11 D).
+# Decision 7's allow-list (S-30, S-62), the one place that says which alarms may hand back.
+# Always, with no reaction to choose: an internal error and the plugin's own monitor failing for
+# five minutes (runtime blockers: control hands back, and resumes once they are gone — answer I);
+# the lost boiler link (X2's stale-link rule, resuming by itself; not for a relay, whose own
+# alarm only informs, X8); another controller writing to the boiler, which makes the plugin step
+# aside — the whole safe hand-back, then a latch (decision 6, answer H); and heating off ignored
+# from the start of the session, blocked and handed back like an installation without a working
+# heating switch (answer O), and so heating on ignored from the start (decision 4 of 0.2.3) and a
+# relay that stops taking "off" in the session (decision 6 of 0.2.3). A stored reaction for them
+# is neutralised (S-11).
+ALWAYS_HAND_BACK_ALARMS = frozenset(
+    {
+        "control_error",
+        "boiler_link_lost",
+        "outside_change",
+        "monitor_failed",
+        "heating_off_ignored",
+        "heating_on_ignored",
+        "relay_off_not_taken",
+    }
+)
+# Optional, information by default: the boiler ignoring any other write — offered only where a
+# thermostat or the boiler's own control takes over (``write_ignored_offered``), never on the
+# relay path.
+OPTIONAL_HAND_BACK_ALARMS = frozenset({"write_ignored"})
+# Every other alarm informs — every monitor alarm, a failed write, and each alarm added later
+# (a new alarm informs by default): nothing the plugin counts, times or measures holds heating
+# against VT (principle 12). Stopping heating for a boiler fault follows the boiler's own logic
+# (boiler protection), not an alarm.
+_NOT_FOR_RELAY = frozenset({"boiler_link_lost"})
+# "Off" sent as a low setpoint at least this far below the lowest water temperature (P-43,
+# decided): the boiler sees a change, and the guard's 0.5 K tolerance tells the two apart.
+OFF_BELOW_LOWEST_K = 1.0
+EXPONENT_BY_EMITTER = {
+    EmitterType.RADIATOR: 1.3,
+    EmitterType.CONVECTOR: 1.4,
+    EmitterType.UNDERFLOOR: 1.1,
+}
+# "Off" sent as a low setpoint this close to a hand-back value that returns the boiler to its own
+# control would hand the boiler back instead of stopping heating (S-49).
+OFF_NEAR_HAND_BACK_K = 0.5
+# Hand-back effects where the heating part leaves heating as it is: the hand-back stops heating —
+# a relay resting "off" included (its writer goes to the rest state, never "on" otherwise).
+_HEATING_LEFT_AS_IT_IS = frozenset({HandBackEffect.HEATING_STOPS, HandBackEffect.RELAY_RESTS_OFF})
+
+
+@dataclass(frozen=True, slots=True)
+class RelayOptions:
+    """The relay path's answers (X8, R3): the relay, and its own settings as the user declared
+    them — the plugin cannot read them."""
+
+    entity: str | None = None
+    reports: RelayReports = RelayReports.UNKNOWN
+    power_on: RelayPowerOn = RelayPowerOn.UNKNOWN
+    timer: RelayTimer = RelayTimer.UNKNOWN
+    timer_min: float | None = None  # a declared length, 10–120 min
+    repeat_s: float = REPEAT_DEFAULT_S
+    rest: RelayRest = RelayRest.OFF
+    heats_above_w: float | None = None  # None: the boiler's power proves nothing
+    separate_contact: bool = False  # answer G: control does not start without it
+
+    @property
+    def config(self) -> RelayConfig:
+        """The relay rule's settings."""
+        timer_s = None if self.timer_min is None else self.timer_min * MINUTE
+        return RelayConfig(self.reports, self.power_on, self.timer, timer_s, self.repeat_s)
+
+    @property
+    def rests_on(self) -> bool:
+        return self.rest is RelayRest.ON
+
+
+@dataclass(frozen=True, slots=True)
+class ControlOptions:
+    write_path: WritePath | None = None
+    setpoint_entity: str | None = None
+    ch_entity: str | None = None
+    write_type: WriteType = WriteType.UNKNOWN
+    ch_write_type: WriteType = WriteType.UNKNOWN
+    hand_back: HandBack | None = None
+    hand_back_value: float | None = None  # never assumed: 0 means different things on devices
+    hand_back_value_effect: ValueEffect | None = None
+    hand_back_entity: str | None = None
+    # What the device does with the external-control switch (P-40): never assumed.
+    hand_back_entity_write_type: WriteType = WriteType.UNKNOWN
+    # The timeout method: the device's own timeout, after which it lets go of the last value it
+    # was given — the release is judged from it, and the alarm comes three minutes after it.
+    hand_back_timeout_s: float = DEVICE_TIMEOUT_DEFAULT_S
+    gateway_id: str | None = None
+    mqtt_top: str | None = None
+    mqtt_node: str | None = None
+    confirmed_entity: str | None = None
+    ch_confirmed_entity: str | None = None  # echoes heating on/off as the boiler gets it
+    topology: Topology | None = None
+    # What is wired to the gateway's thermostat terminals (decision 1); ``None``: no answer
+    # stored, or one this version cannot read. Only a gateway topology reads it.
+    thermostat_kind: ThermostatKind | None = None
+    curve_entered: bool = False
+    # The curve's exponent entered by the user; else its default follows the emitters of the rooms
+    # VT hands over (I12.17, ``with_rooms_curve``).
+    exponent_entered: bool = False
+    loop: LoopConfig = field(default_factory=lambda: LoopConfig(ControlConfig(HeatingCurve())))
+    alarm_reactions: Mapping[str, AlarmReaction] = field(default_factory=dict)
+    # After stepping aside from another controller, take the boiler back by itself once nothing
+    # else wrote for an hour (decision 6; off by default, confirmed twice; not for relays).
+    return_after_outside_change: bool = False
+    # After a hand-back through the external-control switch, the return by itself needs this
+    # option too: the switch also reads "off" when a person turned external control off on
+    # purpose (SB-36, decision 10 of 0.2.3; off by default, an entry without it included).
+    return_after_switch_hand_back: bool = False
+    # With an OpenTherm thermostat on a gateway: the thermostat's own requested water setpoint,
+    # which a fall-back after an outage shows (a lost command, not another controller).
+    thermostat_setpoint_entity: str | None = None
+    # A sensor that shows the gateway's or device's restarts — an uptime starting again, a restart
+    # counter going up, a boot time moving — a trace of an outage (Q3.7; none by default).
+    restart_entity: str | None = None
+    # "The boiler has its own room controller" (answers F, M): with every zone unknown, the
+    # boiler is handed back to it; not ticked by default. It counts only where it is offered.
+    own_room_controller: bool = False
+    relay: RelayOptions = field(default_factory=RelayOptions)  # the relay path (X8)
+    # The setup's first answers (I6, decisions 1 and 6), carried even where control is not set
+    # up; ``None``: an entry made before the question.
+    connection: Connection | None = None
+    control_mode: ControlMode | None = None
+    # Decision 3: the user's tick that the ESP's start values are safe and its API
+    # reboot_timeout short; control on ESPHome does not start without it.
+    esphome_safe_start: bool = False
+    # I12: the helper VT's central boiler switches — its state is VT's decision.
+    vt_boiler_helper: str | None = None
+    # I13.7: the modulation cap the user asked for, in % (``None``: off, or not offered on this
+    # path), and on the entity path the number entity that takes it.
+    modulation_cap_pct: float | None = None
+    modulation_cap_entity: str | None = None
+
+    @property
+    def configured(self) -> bool:
+        return self.write_path is not None
+
+    def reaction(self, alarm: str) -> AlarmReaction:
+        """What an active alarm does (decision 7): the allow-list's fixed hand-backs; the user's
+        choice for an ignored write, where it is offered; information for anything else,
+        whatever is stored — this is how stored reactions no longer allowed are neutralised."""
+        relay = self.write_path is WritePath.RELAY
+        if alarm in ALWAYS_HAND_BACK_ALARMS and not (relay and alarm in _NOT_FOR_RELAY):
+            return AlarmReaction.HAND_BACK
+        if alarm in OPTIONAL_HAND_BACK_ALARMS and _write_ignored_offered(self):
+            return self.alarm_reactions.get(alarm, AlarmReaction.INFO)
+        return AlarmReaction.INFO
+
+    @property
+    def entities(self) -> tuple[str, ...]:
+        """Entities the control part reads (read-back) or writes."""
+        found = (
+            self.setpoint_entity,
+            self.ch_entity,
+            self.hand_back_entity,
+            self.confirmed_entity,
+            self.ch_confirmed_entity,
+            self.thermostat_setpoint_entity,
+            self.restart_entity,
+            self.relay.entity,
+            self.modulation_cap_entity,
+        )
+        return tuple(e for e in found if e)
+
+
+def map_control_entities(
+    section: Mapping[str, Any], visit: Callable[[str, str], str]
+) -> dict[str, Any]:
+    """A control section — the options' own, or one stored with the control state ("taken
+    with") — rebuilt with ``visit(key, entity)`` for every entity it names (``ENTITY_KEYS``);
+    everything else as it is."""
+    result = dict(section)
+    for key in ENTITY_KEYS:
+        entity = section.get(key)
+        if isinstance(entity, str) and entity:
+            result[key] = visit(key, entity)
+    return result
+
+
+def rename_in_control(section: Mapping[str, Any], old: str, new: str) -> dict[str, Any]:
+    """A control section with the entity ``old`` renamed ``new`` wherever it names it (P-19)."""
+    return map_control_entities(section, lambda _key, entity: new if entity == old else entity)
+
+
+def _checked(
+    data: Mapping[str, Any], key: str, bounds: Mapping[str, tuple[float, float]] = CONTROL_BOUNDS
+) -> float | None:
+    """A stored control number the form bounds; none stored, ``None``. One that is not a finite
+    number within its bounds — nan, inf, out of range, a flag, text — raises ``ValueError``
+    naming it (PB-24)."""
+    raw = data.get(key)
+    if raw is None or raw == "":
+        return None
+    value = _number(raw)
+    low, high = bounds[key]
+    if value is None or not low <= value <= high:
+        raise ValueError(f"{key}: {raw!r} is not a number from {low:g} to {high:g}")
+    return value
+
+
+def _required(
+    data: Mapping[str, Any], key: str, bounds: Mapping[str, tuple[float, float]] = CONTROL_BOUNDS
+) -> float:
+    value = _checked(data, key, bounds)
+    if value is None:
+        raise ValueError(f"{key}: no value")
+    return value
+
+
+def _yes_no(data: Mapping[str, Any], key: str) -> bool:
+    """A stored yes or no; anything else — "false" as text, a number — raises ``ValueError``
+    naming it, never read as true (PB-24)."""
+    value = data[key]
+    if not isinstance(value, bool):
+        raise ValueError(f"{key}: {value!r} is not a yes or no")
+    return value
+
+
+def _number(raw: object) -> float | None:
+    """A stored number, finite; anything else — text, a flag, nothing — ``None``."""
+    if isinstance(raw, bool) or not isinstance(raw, int | float | str):
+        return None
+    try:
+        value = float(raw)
+    except ValueError:
+        return None
+    return value if math.isfinite(value) else None
+
+
+def _within(raw: object, bounds: tuple[float, float]) -> float | None:
+    value = _number(raw)
+    low, high = bounds
+    return value if value is not None and low <= value <= high else None
+
+
+def _hand_back_timeout_s(data: Mapping[str, Any]) -> float:
+    """The device's own timeout of the timeout hand-back, in seconds. None stored — an entry
+    from before the field — or one outside 1 to 60 min (a hand edit): the shortest, 1 min, so
+    "hand-back failed" comes rather too early than too late (decision 5 of 0.2.3; provisional,
+    K4). One outside the bounds is logged."""
+    raw = data.get("hand_back_timeout_min")
+    minutes = _within(raw, HAND_BACK_TIMEOUT_MIN)
+    if minutes is None:
+        if raw not in (None, "") and data.get("hand_back") == HandBack.TIMEOUT:
+            _LOGGER.warning(
+                "The device's timeout of %r min is outside 1 to 60 min: read as 1 min", raw
+            )
+        return DEVICE_TIMEOUT_DEFAULT_S
+    return minutes * MINUTE
+
+
+def _mapping(data: Mapping[str, Any], key: str) -> Mapping[str, Any]:
+    """A stored part of the control section that is a mapping (the curve, the reactions); none
+    stored, an empty one; another shape raises ``ValueError`` naming it (PB-06)."""
+    value = data.get(key) or {}
+    if not isinstance(value, Mapping):
+        raise ValueError(f"{key}: {value!r} is not a section")
+    return value
+
+
+def with_correction_answer(section: Any) -> Any:
+    """G11 B (minor version 7): the comfort correction "off" where a section stored no answer —
+    what it ran with, its default since K4.1."""
+    if (
+        isinstance(section, Mapping)
+        and section.get("write_path")
+        and "comfort_correction" not in section
+    ):
+        return {**section, "comfort_correction": False}
+    return section
+
+
+def without_vt_settings(section: Any) -> Any:
+    """I12 (minor version 22): the plugin's own demand settings are gone — VT's central boiler
+    has its own thresholds and activation delay."""
+    if isinstance(section, Mapping) and any(key in section for key in VT_SETTINGS_MOVED):
+        return {key: value for key, value in section.items() if key not in VT_SETTINGS_MOVED}
+    return section
+
+
+def without_learning_pauses(section: Any) -> Any:
+    """I12.9 (minor version 23): the learning pauses are gone — pausing a zone's learning is the
+    user's (SmartPI 1.0's "heating unavailable" input, or an automation)."""
+    if isinstance(section, Mapping) and LEARNING_PAUSES_REMOVED in section:
+        return {key: value for key, value in section.items() if key != LEARNING_PAUSES_REMOVED}
+    return section
+
+
+def without_frost(section: Any) -> Any:
+    """I12.10 (minor version 24): the frost settings are gone — frost protection is VT's."""
+    if isinstance(section, Mapping) and any(key in section for key in FROST_REMOVED):
+        return {key: value for key, value in section.items() if key not in FROST_REMOVED}
+    return section
+
+
+def vt_settings_set(section: Any) -> dict[str, str]:
+    """I12: the demand settings a section held that VT's central boiler must now be given — a
+    power or opening threshold, a count above 1, an activation delay above 0 — each as stored,
+    for the repair issue that says so; the others "-". Empty where none was set."""
+    if not isinstance(section, Mapping):
+        return {}
+    count = _number(section.get("count_threshold"))
+    power = _number(section.get("power_threshold_kw"))
+    opening = _number(section.get("opening_threshold"))
+    delay = _number(section.get("activation_delay_s"))
+    found = {
+        "count": count if count is not None and count > 1 else None,
+        "power": power if power is not None and power > 0 else None,
+        "opening": opening if opening is not None and opening > 0 else None,
+        "delay": delay if delay is not None and delay > 0 else None,
+    }
+    if all(value is None for value in found.values()):
+        return {}
+    return {key: "-" if value is None else f"{value:g}" for key, value in found.items()}
+
+
+def vt_helper_valid(entity: object) -> bool:
+    """I12: a helper for VT's central boiler is picked and is an ``input_boolean``."""
+    if not isinstance(entity, str):
+        return False
+    domain, _, name = entity.partition(".")
+    return domain == VT_HELPER_DOMAIN and bool(name)
+
+
+def with_room_mode(section: Any) -> Any:
+    """G11 D (minor version 8): the curve's room temperature "Manual" where a section's curve
+    stored no mode — the value entered, as it ran; a section without a curve gets Auto once
+    one is entered."""
+    if not isinstance(section, Mapping) or not section.get("write_path"):
+        return section
+    curve = section.get("curve")
+    if not isinstance(curve, Mapping) or ROOM_MODE in curve:
+        return section
+    return {**section, "curve": {**curve, ROOM_MODE: RoomMode.MANUAL.value}}
+
+
+def without_correction_range(section: Any) -> Any:
+    """I8 (decision B6, minor version 12): the curve's "correction range" is gone; the comfort
+    correction's own limit is the only bound above the curve. A stored range narrower than that
+    limit bound the correction before, so it becomes the limit — of two values, the cautious
+    one; a range below the limit's smallest value let no correction through, so the correction
+    is switched off. A range that is no number is dropped; a limit that is none stays for the
+    parser to refuse."""
+    if not isinstance(section, Mapping) or "ceiling_band" not in section:
+        return section
+    result = {key: value for key, value in section.items() if key != "ceiling_band"}
+    band = _plain_number(section["ceiling_band"])
+    if band is None:
+        return result
+    stored = section.get("comfort_correction_max_k")
+    limit = (
+        CONTROL_DEFAULTS["comfort_correction_max_k"]
+        if stored in (None, "")
+        else _plain_number(stored)
+    )
+    if limit is None:
+        return result
+    if band < CONTROL_BOUNDS["comfort_correction_max_k"][0]:
+        result["comfort_correction"] = False
+    elif band < limit:
+        result["comfort_correction_max_k"] = band
+    return result
+
+
+def _plain_number(value: Any) -> float | None:
+    """A finite number as stored by a form; anything else ``None``."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    return float(value) if math.isfinite(value) else None
+
+
+def with_interface_topics(section: Any, boiler: Any) -> Any:
+    """I8.4b: the OTGW firmware's topics are stored once, with the connection (the boiler
+    section), for the repeats and the writes alike; a control section writing over MQTT reads
+    them from there — topics of its own (a hand edit) are taken first."""
+    if (
+        not isinstance(section, Mapping)
+        or section.get("write_path") != WritePath.OTGW_MQTT.value
+        or not isinstance(boiler, Mapping)
+    ):
+        return section
+    found = {k: boiler[k] for k in MQTT_TOPIC_KEYS if boiler.get(k) and not section.get(k)}
+    return {**section, **found} if found else section
+
+
+# The write paths that read their writes back from the boiler (the relay is its own read-back).
+READ_BACK_PATHS = frozenset(
+    {WritePath.ENTITY.value, WritePath.OPENTHERM_GW.value, WritePath.OTGW_MQTT.value}
+)
+
+
+def with_read_backs(section: Any, signals: Any) -> Any:
+    """I8.5b: the read-backs are boiler signals (``READ_BACK_SIGNALS``, decision D3); a control
+    section writing water temperatures reads them from there — read-backs of its own (a hand
+    edit) are taken first."""
+    if (
+        not isinstance(section, Mapping)
+        or section.get("write_path") not in READ_BACK_PATHS
+        or not isinstance(signals, Mapping)
+    ):
+        return section
+    found = {
+        key: signals[signal]
+        for signal, key in READ_BACK_SIGNALS.items()
+        if signals.get(signal) and not section.get(key)
+    }
+    return {**section, **found} if found else section
+
+
+def with_boiler_inputs(section: Any, boiler: Any, signals: Any) -> Any:
+    """A control section as control runs it: the connection's MQTT topics (I8.4b) and the
+    signals' read-backs (I8.5b) in it, each where the section has none of its own."""
+    return with_read_backs(with_interface_topics(section, boiler), signals)
+
+
+def section_as_migrated(section: Any) -> Any:
+    """A control section as this version's entry migrations leave one (G11 B and D, I8 B6, F2,
+    I12's demand settings, learning pauses and frost settings gone).
+    The entry migration writes each into the options; the options a stored session took the
+    boiler with (``taken_with``), which no migration reaches, are read through them, so a
+    restart after the update compares like with like. The highest water temperature left the
+    section for the circuit's, which the restore's limits apply as they are now (PB-11)."""
+    section = without_correction_range(with_room_mode(with_correction_answer(section)))
+    section = without_frost(without_learning_pauses(without_vt_settings(section)))
+    if isinstance(section, Mapping) and HARD_MAX_FROM_BEFORE in section:
+        return {key: value for key, value in section.items() if key != HARD_MAX_FROM_BEFORE}
+    return section
+
+
+# I8 (decision F2): the curve's highest water temperature, merged into the circuit's — stored in
+# the control section before minor version 19.
+HARD_MAX_FROM_BEFORE = "hard_max"
+
+
+def _curve_cap(data: Mapping[str, Any]) -> float:
+    """The cap of the control section's own (I8, decision F2): none since the highest water
+    temperature became the circuit's — the circuit's cap, its default where it gives none,
+    applies — so the bounds' top; one the section still holds (a hand edit) is taken, within
+    its bounds, as it was."""
+    if data.get(HARD_MAX_FROM_BEFORE) is not None:
+        return _required(data, HARD_MAX_FROM_BEFORE)
+    return CONTROL_BOUNDS[HARD_MAX_FROM_BEFORE][1]
+
+
+class RoomMode(StrEnum):
+    """The curve's room temperature (G11 D)."""
+
+    AUTO = "auto"  # the warmest setpoint among the zones that heat, at most 23 °C
+    MANUAL = "manual"  # the value entered
+
+
+ROOM_MODE = "room_mode"
+ROOM_EXCLUDED = "room_excluded"  # the zones Auto leaves out
+
+
+def _room_excluded(curve_data: Mapping[str, Any]) -> frozenset[str]:
+    """The rooms Auto leaves out, as stored: the rooms are VT's, known at run time (I12.11), so
+    one that is no room now simply leaves nothing out. A stored value of another shape raises
+    ``ValueError`` naming it (PB-24)."""
+    raw = curve_data.get(ROOM_EXCLUDED) or []
+    if not isinstance(raw, list) or not all(isinstance(zone, str) for zone in raw):
+        raise ValueError(f"{ROOM_EXCLUDED}: {raw!r} is not a list of zones")
+    return frozenset(raw)
+
+
+def parse_relay(data: Mapping[str, Any]) -> RelayOptions:
+    """The relay's answers, each unanswered one with its cautious default (R3). A choice this
+    version does not know raises ``ValueError`` (P-70); hand-edited numbers outside their range
+    are read cautiously: a declared timer without a valid length as "I don't know" — one given
+    outside 10–120 min (below 10, K4.2) logged — a repeat interval outside 10–300 s as 300 s, a
+    power threshold outside 10–10000 W as none."""
+    value = {**RELAY_DEFAULTS, **{k: v for k, v in data.items() if v not in (None, "")}}
+    timer = RelayTimer(value["relay_off_timer"])
+    raw_min = data.get("relay_off_timer_min")
+    timer_min = _within(raw_min, RELAY_TIMER_MIN)
+    if timer is RelayTimer.MINUTES and timer_min is None and raw_min not in (None, ""):
+        _LOGGER.warning(
+            "The declared relay switch-off timer of %r min is outside 10 to 120 min: read as "
+            "unknown — 'on' repeated, and its switch-offs counted toward stepping aside",
+            raw_min,
+        )
+    if timer is not RelayTimer.MINUTES or timer_min is None:
+        timer = RelayTimer.UNKNOWN if timer is RelayTimer.MINUTES else timer
+        timer_min = None
+    repeat = _within(data.get("relay_repeat_s"), (REPEAT_MIN_S, REPEAT_MAX_S))
+    return RelayOptions(
+        entity=data.get("relay_entity") or None,
+        reports=RelayReports(value["relay_reports_state"]),
+        power_on=RelayPowerOn(value["relay_power_on_state"]),
+        timer=timer,
+        timer_min=timer_min,
+        repeat_s=REPEAT_DEFAULT_S if repeat is None else repeat,
+        rest=RelayRest(value["relay_rest_state"]),
+        heats_above_w=_within(data.get("boiler_heats_above_w"), RELAY_HEATS_ABOVE_W),
+        separate_contact=data.get("relay_is_separate_contact") is True,
+    )
+
+
+def parse_thermostat_kind(raw: object) -> ThermostatKind | None:
+    """A stored answer to the thermostat-terminals question; ``None`` for no answer or one this
+    version cannot read — never an exception: such an entry is blocked and asked again."""
+    if not isinstance(raw, str):
+        return None
+    try:
+        return ThermostatKind(raw)
+    except ValueError:
+        return None
+
+
+def curve_circuit(installation: Installation) -> Circuit | None:
+    """The circuit the curve serves (I8, decision F6): the one fed straight from the boiler —
+    else, with none, the first, as before."""
+    direct = [c for c in installation.circuits if c.control is CircuitControl.UNMIXED_SHARED]
+    return direct[0] if direct else (installation.circuits[0] if installation.circuits else None)
+
+
+def _curve_emitters(installation: Installation) -> frozenset[EmitterType]:
+    """The emitters of the rooms on the circuit the curve serves; none without a circuit."""
+    circuit = curve_circuit(installation)
+    return installation.emitters_in(circuit.circuit_id) if circuit is not None else frozenset()
+
+
+def default_exponent(installation: Installation) -> float:
+    """The curve's exponent where the user entered none: the lowest of the emitters in the
+    circuit it serves — underfloor 1.1, radiators 1.3, convectors 1.4; 1.3 with none."""
+    return min((EXPONENT_BY_EMITTER[e] for e in _curve_emitters(installation)), default=1.3)
+
+
+def with_rooms_curve(control: ControlOptions, installation: Installation) -> ControlOptions:
+    """The control options with what the curve reads from the rooms VT hands over now —
+    ``installation`` as ``Installation.with_rooms`` gives it, where with one circuit a room on no
+    emitter list is a radiator. The stored options know only the listed rooms (one circuit stores
+    no room list since I12.11), so only convectors listed gave 1.4 though the other rooms have
+    radiators. I12.17: the default exponent, unless the user entered one. I13.8: the outdoor
+    mean's time constant, 12 hours with an underfloor room, whatever the exponent. Unchanged where
+    the curve's circuit has no room now: both then stay as configured rather than jump."""
+    if not control.configured:
+        return control
+    circuit = curve_circuit(installation)
+    if circuit is None or not installation.zones_in(circuit.circuit_id):
+        return control
+    config = control.loop.control
+    curve = config.curve
+    exponent = curve.exponent if control.exponent_entered else default_exponent(installation)
+    time_constant = outdoor_time_constant(_curve_emitters(installation))
+    if curve.exponent == exponent and config.outdoor_time_constant_s == time_constant:
+        return control
+    now = replace(
+        config, curve=replace(curve, exponent=exponent), outdoor_time_constant_s=time_constant
+    )
+    return replace(control, loop=replace(control.loop, control=now))
+
+
+def parse_control(
+    data: Mapping[str, Any] | None,
+    installation: Installation,
+    boiler_max: float | None,
+    *,
+    connection: Connection | None = None,
+    control_mode: ControlMode | None = None,
+    design_outdoor: float | None = None,
+    requests: Collection[str] = (),
+) -> ControlOptions:
+    """The control options; an empty section means control is not configured. ``connection``,
+    ``control_mode``: the setup's first answers (I6), ``None`` for an entry made before them.
+    ``design_outdoor``: the building's design outdoor temperature as the user entered it — one
+    value with the curve's (I6); a value the curve's own section still holds (a hand edit, or
+    one the entry migration could not move) is taken first, as it was before."""
+    data = data or {}
+    if not data.get("write_path"):
+        return ControlOptions(connection=connection, control_mode=control_mode)
+    path = WritePath(data["write_path"])
+    curve_data = _mapping(data, "curve")
+    direct = [c for c in installation.circuits if c.control is CircuitControl.UNMIXED_SHARED]
+    entered = {} if design_outdoor is None else {"design_outdoor": design_outdoor}
+    curve_value = {**CURVE_DEFAULTS, **entered, **curve_data}
+    exponent = _checked(curve_value, "exponent", CURVE_BOUNDS)
+    curve = HeatingCurve(
+        design_outdoor=_required(curve_value, "design_outdoor", CURVE_BOUNDS),
+        design_flow=_required(curve_value, "design_flow", CURVE_BOUNDS),
+        room=_required(curve_value, "room", CURVE_BOUNDS),
+        exponent=default_exponent(installation) if exponent is None else exponent,
+        offset=_required(curve_value, "offset", CURVE_BOUNDS),
+    )
+    value = {**CONTROL_DEFAULTS, **{k: v for k, v in data.items() if v is not None}}
+    relay = parse_relay(data) if path is WritePath.RELAY else RelayOptions()
+    on_off = path is WritePath.RELAY
+    if on_off:
+        # Nothing is written but the relay: no write type to declare.
+        write_type = ch_write_type = WriteType.UNKNOWN
+    elif path in OTGW_PATHS:
+        # CS lapses unless repeated within a minute; the PIC keeps CH= until CH=1 or a reset —
+        # held, not stored, so the heating switch stays in use (X6).
+        write_type = WriteType.EXPIRING
+        ch_write_type = WriteType.HELD
+    else:
+        write_type = WriteType(data.get("write_type", WriteType.UNKNOWN))
+        ch_write_type = WriteType(data.get("ch_write_type", WriteType.UNKNOWN))
+    # The user's answer of 2026-10-12: the circuits fed straight from the boiler cap its water —
+    # each its highest water temperature, the default where empty, the default where there is
+    # none; one behind a mixer or a fixed valve is guarded by it. A fixed valve sets no lower
+    # bound: the boiler follows its curve, the valve standing open while the water is at or below
+    # its setting (the user's decision of 2026-10-14, replacing S-42's setting plus 5 K).
+    default_max = float(CONTROL_DEFAULTS["hard_max"])
+    circuit_max = min(
+        (c.max_flow if c.max_flow is not None else default_max for c in direct),
+        default=default_max,
+    )
+    # I12.11: the only circuit takes every room VT hands over; with several, each its own.
+    other = tuple(
+        OtherAutomation(
+            c.circuit_id,
+            frozenset(z.zone_id for z in installation.zones_in(c.circuit_id)),
+            c.circuit_id in requests,
+            c.needed,
+            every_room=installation.every_room,
+        )
+        for c in installation.circuits
+        if c.control is CircuitControl.SEPARATE
+    )
+    curve_zones = (
+        frozenset(z.zone_id for z in installation.zones_in(direct[0].circuit_id))
+        if direct and len(installation.circuits) > 1
+        else None
+    )
+    ramp = _checked(value, "ramp_k_per_min")
+    control = ControlConfig(
+        curve=curve,
+        limits=FlowLimits(
+            hard_min=_required(value, "hard_min"),
+            hard_max=_curve_cap(data),
+        ),
+        # I8 (decision F2): the circuit's highest water temperature, else the default.
+        circuit_max=circuit_max,
+        boiler_max=boiler_max,
+        other_automation=other,
+        curve_zones=curve_zones,
+        fallback_setpoint=_checked(data, "fallback_setpoint"),
+        ramp_k_per_min=None if on_off else ramp,
+        decision_interval_s=_required(value, "decision_interval_min") * MINUTE,
+        # The relay sets no water temperature: nothing to correct (R5).
+        comfort_correction=_yes_no(value, "comfort_correction") and not on_off,
+        correction_max_k=_required(value, "comfort_correction_max_k"),
+        # G11 D: Auto by default for a curve entered now; an entry from before runs Manual.
+        room_auto=RoomMode(curve_data.get(ROOM_MODE, RoomMode.AUTO)) is RoomMode.AUTO,
+        room_excluded=_room_excluded(curve_data),
+        # The relay path (R5, R6): heating on and off only, and its link is the relay itself —
+        # never a hand-back for the boiler's signals, which never gate it.
+        on_off=on_off,
+        stale_hand_back_s=None if on_off else OUTAGE_LOST_S,
+        # I13.8: a slower outdoor mean where the curve's circuit has underfloor heating.
+        outdoor_time_constant_s=outdoor_time_constant(_curve_emitters(installation)),
+    )
+    loop = LoopConfig(
+        control=control,
+        setpoint_guard=GuardConfig(write_type=write_type, keepalive_s=KEEPALIVE_S),
+        switch_guard=GuardConfig(
+            # An expiring heating switch is repeated with the setpoint's keep-alive; a held one is
+            # sent on a change, when it returns and every 5 minutes — the OTGW's CH= with every
+            # keep-alive instead. Without an echo, heating on/off is never judged, only shown
+            # unverified.
+            write_type=ch_write_type,
+            keepalive_s=KEEPALIVE_S,
+            read_back=bool(data.get("ch_confirmed_entity")),
+            two_valued=True,
+            refresh_s=OTGW_CH_REFRESH_S if path in OTGW_PATHS else HELD_REFRESH_S,
+        ),
+        # A heating switch the boiler may store is left alone: "off" is then a low setpoint.
+        ch_writes=not on_off
+        and (
+            path in OTGW_PATHS or (bool(data.get("ch_entity")) and ch_write_type in WRITABLE_TYPES)
+        ),
+        off_setpoint=_off_setpoint(value, connection, data, path, ch_write_type),
+        relay=relay.config if on_off else None,
+    )
+    reactions = {
+        str(alarm): AlarmReaction(reaction)
+        for alarm, reaction in _mapping(data, "alarm_reactions").items()
+        # Only the optional reaction is kept; a fixed one leaves nothing to choose, and any other
+        # is no longer offered — a stored one is neutralised, whatever it holds (S-11, S-30).
+        if str(alarm) in OPTIONAL_HAND_BACK_ALARMS and not on_off
+    }
+    options = ControlOptions(
+        write_path=path,
+        setpoint_entity=data.get("setpoint_entity") or None,
+        ch_entity=data.get("ch_entity") or None,
+        write_type=write_type,
+        ch_write_type=ch_write_type,
+        hand_back=HandBack(data["hand_back"]) if data.get("hand_back") else None,
+        hand_back_value=_checked(data, "hand_back_value"),
+        hand_back_value_effect=(
+            ValueEffect(data["hand_back_value_effect"])
+            if data.get("hand_back_value_effect")
+            else None
+        ),
+        hand_back_entity=data.get("hand_back_entity") or None,
+        hand_back_entity_write_type=WriteType(
+            data.get("hand_back_entity_write_type") or WriteType.UNKNOWN
+        ),
+        hand_back_timeout_s=_hand_back_timeout_s(data),
+        gateway_id=data.get("gateway_id") or None,
+        mqtt_top=data.get("mqtt_top") or None,
+        mqtt_node=data.get("mqtt_node") or None,
+        confirmed_entity=data.get("confirmed_entity") or None,
+        ch_confirmed_entity=data.get("ch_confirmed_entity") or None,
+        topology=Topology(data["topology"]) if data.get("topology") else None,
+        thermostat_kind=parse_thermostat_kind(data.get("thermostat_kind")),
+        curve_entered=bool(curve_data.get("design_flow")),
+        exponent_entered=exponent is not None,
+        loop=loop,
+        alarm_reactions=reactions,
+        # Decision 6: the return by itself is not offered for relays.
+        return_after_outside_change=data.get("return_after_outside_change") is True and not on_off,
+        return_after_switch_hand_back=data.get("return_after_switch_hand_back") is True,
+        thermostat_setpoint_entity=data.get("thermostat_setpoint_entity") or None,
+        restart_entity=data.get("restart_entity") or None,
+        own_room_controller=data.get("own_room_controller") is True,
+        relay=relay,
+        connection=connection,
+        control_mode=control_mode,
+        esphome_safe_start=data.get(ESPHOME_SAFE_START) is True,
+        vt_boiler_helper=data.get(VT_HELPER) or None,
+        # I13.7: only where the path can set the boiler's maximum modulation — never a relay.
+        modulation_cap_pct=(
+            _required(value, MODULATION_CAP_PCT)
+            if _yes_no(value, MODULATION_CAP) and cap_offered(path)
+            else None
+        ),
+        modulation_cap_entity=(
+            data.get(MODULATION_CAP_ENTITY) or None if path is WritePath.ENTITY else None
+        ),
+    )
+    working = replace(loop.control, working_thermostat=working_thermostat(options))
+    return replace(options, loop=replace(loop, control=working))
+
+
+def cap_offered(path: object) -> bool:
+    """I13.7: whether a write path can set the boiler's maximum modulation — the OpenTherm
+    Gateway (``MM=``) through either path, and a number entity the user picks on the entity
+    path (EMS-ESP's ``selburnpow``, ESPHome's maximum relative modulation); never a relay."""
+    return path in (WritePath.OPENTHERM_GW, WritePath.OTGW_MQTT, WritePath.ENTITY)
+
+
+def cap_repeat_s(control: ControlOptions) -> float:
+    """How often the cap is written again while it applies: a gateway keeps ``MM=`` in its
+    memory until a reset, so every 5 minutes, as a held value; on the entity path as the
+    setpoint entity is declared — every keep-alive where its values lapse (EMS-ESP's
+    ``selburnpow`` lapses within about a minute and EMS-ESP never sends it again), else every 5
+    minutes."""
+    if control.write_path is WritePath.ENTITY and control.write_type is WriteType.EXPIRING:
+        return KEEPALIVE_S
+    return HELD_REFRESH_S
+
+
+def cap_target(control: ControlOptions) -> bool:
+    """Whether the cap has somewhere to go: a gateway with its ID, or the firmware's topics; on
+    the entity path its number entity, in no other role."""
+    if control.write_path is WritePath.OPENTHERM_GW:
+        return bool(control.gateway_id)
+    if control.write_path is WritePath.OTGW_MQTT:
+        return bool(control.mqtt_top and control.mqtt_node)
+    entity = control.modulation_cap_entity
+    return (
+        control.write_path is WritePath.ENTITY
+        and entity is not None
+        and entity not in _roles(control)
+    )
+
+
+def _off_setpoint(
+    value: Mapping[str, Any],
+    connection: Connection | None,
+    data: Mapping[str, Any],
+    path: WritePath,
+    ch_write_type: WriteType,
+) -> float:
+    """What "off" writes where it is a setpoint: on EMS-ESP without a heating switch its own
+    "Force Heating Off" value, 0 (decision 4); elsewhere the option."""
+    switch = path in OTGW_PATHS or (bool(data.get("ch_entity")) and ch_write_type in WRITABLE_TYPES)
+    if connection is Connection.EMS_ESP and path is WritePath.ENTITY and not switch:
+        return EMS_ESP_OFF_SETPOINT
+    return _required(value, "off_setpoint")
+
+
+def off_as_low_setpoint_allowed(control: ControlOptions) -> bool:
+    """Decision 11 of 0.2.2, and its one exception (decision 4 of I6): "off" as a low setpoint
+    is blocked, except on EMS-ESP with the setpoint declared expiring — a stopped Home Assistant
+    then leaves the boiler on its own control within about a minute."""
+    return OFF_AS_LOW_SETPOINT_ALLOWED or (
+        control.connection is Connection.EMS_ESP and control.write_type is WriteType.EXPIRING
+    )
+
+
+def own_room_controller_offered(path: WritePath | None, topology: Topology | None) -> bool:
+    """Where the tick "the boiler has its own room controller" is offered (answers F, M): the
+    entity path with the virtual topology — with a gateway the thermostat on its terminals
+    already counts, and with nothing on them a hand-back stops heating anyway — and the relay
+    path, where the tick counts only with the rest state "on" (``relay_working_thermostat``)."""
+    if path is WritePath.RELAY:
+        return True
+    return path is WritePath.ENTITY and topology is Topology.VIRTUAL
+
+
+def own_room_controller_counts(control: ControlOptions) -> bool:
+    """The tick counts: stored where it is offered, and with a hand-back that leaves the boiler
+    heating — with a hand-back value declared "heating stops" (refused in the form) there is
+    nothing for the controller to take over; on the relay path only with the rest state "on"
+    (answer M). A tick stored anywhere else is ignored."""
+    if not control.own_room_controller:
+        return False
+    if control.write_path is WritePath.RELAY:
+        return relay_working_thermostat(ticked=True, rests_on=control.relay.rests_on)
+    if not own_room_controller_offered(control.write_path, control.topology):
+        return False
+    return not (
+        control.hand_back is HandBack.VALUE
+        and control.hand_back_value_effect is ValueEffect.HEATING_STOPS
+    )
+
+
+def relay_working_thermostat(*, ticked: bool, rests_on: bool) -> bool:
+    """Answer M, for the relay path (X8): the tick counts as a working thermostat only where
+    the relay rests "on" — the relay is the boiler's heat-demand contact, so the boiler's own
+    room controller then heats; with the rest state "off" nothing would. A relay resting "on"
+    without the tick is no working thermostat either."""
+    return ticked and rests_on
+
+
+def working_thermostat(control: ControlOptions) -> bool:
+    """Decision 3 (answers F, M): with every zone unknown, is there something to hand the boiler
+    to that heats by the rooms? A gateway with an OpenTherm thermostat declared on its
+    terminals, or the boiler's own room controller where the tick counts. Not a hand-back value
+    declared "own control" without the tick — its effect is "own control resumes" (Y1), but
+    nothing says a room controller heats by the rooms then — nor "device decides", nor a
+    stand-alone gateway, nor a gateway whose terminals hold something else or were not answered
+    for. On the relay path the tick itself is read, with the rest state (answer M): its hand-back
+    effect is the rest state either way."""
+    if control.write_path is WritePath.RELAY:
+        return own_room_controller_counts(control)
+    if hand_back_effect(control) is HandBackEffect.THERMOSTAT_TAKES_OVER:
+        return control.thermostat_kind is ThermostatKind.OPENTHERM
+    return own_room_controller_counts(control)
+
+
+def _write_ignored_offered(control: ControlOptions) -> bool:
+    """Decision 7: the reaction to an ignored write is offered where a hand-back returns the
+    boiler to a thermostat — an OpenTherm thermostat declared on the gateway's terminals — or to
+    the boiler's own control; never stand-alone, with an undeclared effect ("device decides"),
+    or on the relay path, whatever its rest state (X8: an ignored relay command informs)."""
+    if control.write_path is WritePath.RELAY:
+        return False
+    effect = hand_back_effect(control)
+    if effect is HandBackEffect.THERMOSTAT_TAKES_OVER:
+        return control.thermostat_kind is ThermostatKind.OPENTHERM
+    return effect is HandBackEffect.OWN_CONTROL_RESUMES
+
+
+def migrated_reactions(control: Mapping[str, Any]) -> tuple[dict[str, Any], list[str]]:
+    """Y1's entry migration of the stored alarm reactions: only the one decision 7 still
+    offers stays — an ignored write's, kept even where it is not offered now (a gateway entry
+    whose thermostat question is not answered yet: answered, it is offered again; until then
+    ``ControlOptions.reaction`` makes it inform, PB-72); and the names of those that were set
+    to hand back and now only inform (the fixed hand-backs are not among them)."""
+    stored = control.get("alarm_reactions")
+    if not isinstance(stored, Mapping):
+        return {}, []
+    kept: dict[str, Any] = {}
+    removed: list[str] = []
+    for alarm, reaction in stored.items():
+        name = str(alarm)
+        if name in OPTIONAL_HAND_BACK_ALARMS:
+            kept[name] = reaction
+        elif reaction == AlarmReaction.HAND_BACK.value and name not in ALWAYS_HAND_BACK_ALARMS:
+            removed.append(name)
+    return kept, sorted(removed)
+
+
+def write_ignored_offered(data: Mapping[str, Any] | None) -> bool:
+    """The form's question, from a stored control section: is the reaction to an ignored write
+    offered? A section that cannot be read offers nothing."""
+    if not isinstance(data, Mapping):
+        return False
+    try:
+        path = WritePath(str(data["write_path"]))
+        control = ControlOptions(
+            write_path=path,
+            hand_back=HandBack(data["hand_back"]) if data.get("hand_back") else None,
+            hand_back_value_effect=(
+                ValueEffect(data["hand_back_value_effect"])
+                if data.get("hand_back_value_effect")
+                else None
+            ),
+            topology=Topology(data["topology"]) if data.get("topology") else None,
+            thermostat_kind=parse_thermostat_kind(data.get("thermostat_kind")),
+            own_room_controller=data.get("own_room_controller") is True,
+        )
+    except KeyError, TypeError, ValueError:
+        return False
+    return _write_ignored_offered(control)
+
+
+def thermostat_kind_blocker(control: ControlOptions) -> str | None:
+    """Decision 1 (S-01): what the answer about the gateway's thermostat terminals blocks, on a
+    gateway topology — an on/off contact (the gateway's ``CH=0`` would mask it after a crash),
+    "I don't know" or no answer (answer K), or an answer the topology contradicts. ``None``
+    where it allows control, or without a gateway topology."""
+    topology = control.topology
+    if topology is None or topology not in GATEWAY_TOPOLOGIES:
+        return None
+    kind = control.thermostat_kind
+    if kind is None:
+        return "thermostat_kind_unknown"
+    if kind is ThermostatKind.UNKNOWN:
+        return "thermostat_kind_dont_know"  # its own text (PB-73)
+    if kind is ThermostatKind.ON_OFF:
+        return "thermostat_on_off"
+    if kind_contradicts_topology(topology, kind):
+        return "thermostat_kind_contradicts_topology"
+    return None
+
+
+def kind_contradicts_topology(topology: Topology, kind: ThermostatKind) -> bool:
+    """An OpenTherm thermostat with stand-alone, nothing with a thermostat (the form's check)."""
+    return _CONTRADICTING_KIND.get(topology) is kind
+
+
+def thermostat_kind_missing(control: ControlOptions) -> bool:
+    """A gateway entry without an answer to the thermostat-terminals question — made before
+    0.2.2, or holding one this version cannot read: control stays stopped, and a notice asks for
+    the answer (answer K). An explicit "I don't know" is an answer."""
+    return (
+        control.configured
+        and control.topology in GATEWAY_TOPOLOGIES
+        and control.thermostat_kind is None
+    )
+
+
+def wall_thermostat_applies(control: ControlOptions) -> bool:
+    """Whether the wall thermostat's fallback is shown: a gateway with an OpenTherm thermostat
+    declared on its terminals — after a hand-back it heats by its own setting."""
+    return (
+        control.configured
+        and control.topology is Topology.GATEWAY_WITH_THERMOSTAT
+        and control.thermostat_kind is ThermostatKind.OPENTHERM
+    )
+
+
+def hand_back_effect(control: ControlOptions) -> HandBackEffect | None:
+    """The effect of a hand-back: a relay's rest state (X8, R9); the boiler's own room controller
+    where the user ticked it (and it counts); for a hand-back value, what the user declared it
+    does — "own control" is its own effect (Y1); else what the declared topology leads to.
+    ``None`` where control cannot run."""
+    if control.write_path is WritePath.RELAY:
+        if control.relay.rests_on:
+            return HandBackEffect.RELAY_RESTS_ON
+        return HandBackEffect.RELAY_RESTS_OFF
+    if own_room_controller_counts(control):
+        return HandBackEffect.OWN_CONTROL_RESUMES
+    if control.hand_back is HandBack.VALUE and control.hand_back_value_effect is not None:
+        if control.hand_back_value_effect is ValueEffect.HEATING_STOPS:
+            return HandBackEffect.HEATING_STOPS
+        return HandBackEffect.OWN_CONTROL_RESUMES
+    return (
+        {
+            Topology.GATEWAY_WITH_THERMOSTAT: HandBackEffect.THERMOSTAT_TAKES_OVER,
+            Topology.GATEWAY_STANDALONE: HandBackEffect.HEATING_STOPS,
+            Topology.VIRTUAL: HandBackEffect.DEVICE_DECIDES,
+        }.get(control.topology)
+        if control.topology is not None
+        else None
+    )
+
+
+# Where nothing heats the house once control lets go.
+_STOPS_HEATING = frozenset({HandBackEffect.HEATING_STOPS, HandBackEffect.RELAY_RESTS_OFF})
+
+
+def hand_back_stops_heating(control: ControlOptions) -> bool | None:
+    """A hand-back stops heating: nothing heats the house once control lets go — a relay resting
+    "off" included, unless a thermostat in parallel heats (X8). ``None`` where control cannot
+    run, so no effect is known."""
+    effect = hand_back_effect(control)
+    return None if effect is None else effect in _STOPS_HEATING
+
+
+def _stored_section(data: object) -> ControlOptions | None:
+    """A stored control section as options; ``None`` where it cannot be read. The effect of a
+    hand-back needs the section alone, so a bare installation stands in for one that may not be
+    readable."""
+    if not isinstance(data, Mapping):
+        return None
+    try:
+        return parse_control(data, Installation(Boiler(BoilerClass.READ_ONLY), ()), None)
+    except Exception:  # whatever cannot be read tells nothing
+        return None
+
+
+def section_stops_heating(data: object) -> bool | None:
+    """Whether a hand-back through a stored control section — the options', or those the control
+    was taken with — stops heating; ``None`` where it holds no control or cannot be read."""
+    control = _stored_section(data)
+    if control is None or not control.configured:
+        return None
+    return hand_back_stops_heating(control)
+
+
+def _monitoring_only(options: Mapping[str, Any]) -> bool:
+    boiler = options.get("boiler")
+    return isinstance(boiler, Mapping) and boiler.get("control_mode") == ControlMode.MONITOR.value
+
+
+class FailedSetupReport(StrEnum):
+    """What a setup that fails tells of the house (SB-10): its repair issue's translation key."""
+
+    NOT_HEATED = "setup_failed_not_heated"
+    MAY_NOT_BE_HEATED = "setup_failed_may_not_be_heated"
+
+
+def failed_setup_report(
+    options: object, state: Mapping[str, Any] | None
+) -> FailedSetupReport | None:
+    """SB-10 (decision 12): a setup that failed, where a hand-back stops heating — by the
+    options' control section where it can be read, else by the options the control was taken
+    with (``taken_with`` in the stored control state ``state``; ``None`` where it could not be
+    read) — and the stored wish is not a clear "off": the plugin did not start and the house is
+    not heated. A wish never stored or unreadable counts as "on" (the cautious side). Where
+    neither section tells what a hand-back does, the house may not be heated. Nothing where the
+    options hold no control section — a setup that worked would not heat either — or the
+    hand-back leaves heating to a thermostat or the boiler's own control; nor where monitoring
+    only is chosen and the stored state shows no session holding the boiler: the plugin never
+    takes it there (finding 6 of the part-1 check D; I8 B7: the gateway's "monitor mode" is
+    monitoring only)."""
+    if not isinstance(options, Mapping) or not has_control_section(options):
+        return None
+    if state is not None and state.get("enabled") is False:
+        return None
+    section = options[CONTROL]
+    stops = section_stops_heating(section)
+    if stops is None and state is not None:
+        taken_with = state.get("taken_with")
+        stops = section_stops_heating(taken_with)
+        if stops is None and taken_with is None and _monitoring_only(options):
+            return None
+    if stops is False:
+        return None
+    return FailedSetupReport.NOT_HEATED if stops else FailedSetupReport.MAY_NOT_BE_HEATED
+
+
+class FrostProtection(StrEnum):
+    """Who keeps frost protection now (S-57), as the control switch shows it."""
+
+    VT = "vt"  # the session controls: VT's frost preset and central mode, through the plugin
+    THERMOSTAT = "thermostat"  # handed back to the thermostat
+    BOILER = "boiler"  # a hand-back stops heating: the boiler's own, if it has one
+    DEVICE = "device"  # the boiler's or the device's own control
+
+
+_FROST_PROTECTION_AFTER = {
+    HandBackEffect.THERMOSTAT_TAKES_OVER: FrostProtection.THERMOSTAT,
+    HandBackEffect.HEATING_STOPS: FrostProtection.BOILER,
+    HandBackEffect.DEVICE_DECIDES: FrostProtection.DEVICE,
+    HandBackEffect.OWN_CONTROL_RESUMES: FrostProtection.DEVICE,
+    # A relay resting "off": the boiler's own, if it has one (or a thermostat in parallel); one
+    # resting "on": the boiler's own control.
+    HandBackEffect.RELAY_RESTS_OFF: FrostProtection.BOILER,
+    HandBackEffect.RELAY_RESTS_ON: FrostProtection.DEVICE,
+}
+
+
+def frost_protection_by(control: ControlOptions, controlling: bool) -> FrostProtection | None:
+    """S-57: VT, through the plugin, while its session controls (I12.10: frost protection is
+    VT's); otherwise whoever the hand-back's effect leaves the boiler with. ``None`` where the
+    effect is not known (control cannot run)."""
+    if controlling:
+        return FrostProtection.VT
+    effect = hand_back_effect(control)
+    return None if effect is None else _FROST_PROTECTION_AFTER[effect]
+
+
+def hand_back_heating_on(control: ControlOptions) -> bool:
+    """The safe hand-back's heating part (S-27): a heating switch goes back on where the boiler
+    returns to a thermostat or its own control ("thermostat takes over", "device decides", and
+    "own control resumes", the user's tick), and is left as it is where the hand-back stops
+    heating. An effect not known turns it on: missing data never switches heating off by
+    itself. A relay goes to its rest state: on only where the user chose "on"."""
+    return hand_back_effect(control) not in _HEATING_LEFT_AS_IT_IS
+
+
+def highest_water_temperature(control: ControlConfig) -> float:
+    """The highest water temperature control may write: the hard maximum, and the circuit's and
+    the boiler's where they are set."""
+    return min(
+        value
+        for value in (control.limits.hard_max, control.circuit_max, control.boiler_max)
+        if value is not None
+    )
+
+
+def fixed_keys(path: object, *, owed: bool) -> tuple[str, ...]:
+    """What cannot change while control holds the boiler through ``path`` (a stored write
+    path) — and, ``owed``, while a hand-back is owed: what the hand-back goes through, and what
+    judges its release there (PB-09)."""
+    try:
+        judged = RELEASE_JUDGED_BY.get(WritePath(str(path)), ())
+    except ValueError:
+        judged = ()
+    return (*HAND_BACK_KEYS, *(key for key in judged if owed or key not in FIXED_WHILE_OWED_ONLY))
+
+
+def lowest_above_max(control: ControlConfig) -> bool:
+    """PB-26: the lowest water temperature above the highest — a circuit's or the boiler's
+    maximum below it. The hand-back writes the lowest first, and control could never give it."""
+    return control.limits.hard_min > highest_water_temperature(control)
+
+
+def hand_back_value_above_max(value: float | None, highest: float) -> bool:
+    """S-21: the hand-back value is exempt only from the lowest water temperature."""
+    return value is not None and value > highest
+
+
+def off_near_hand_back_value(off_setpoint: float, hand_back_value: float | None) -> bool:
+    """S-49: "off" this close to the hand-back value would read as the hand-back."""
+    return hand_back_value is not None and abs(off_setpoint - hand_back_value) <= (
+        OFF_NEAR_HAND_BACK_K
+    )
+
+
+def hand_back_value_problems(control: ControlOptions) -> list[str]:
+    """What makes a hand-back value unsafe (translation keys), the form's check and a blocker
+    alike: above the highest water temperature (S-21) — it is never clamped, as a clamped value
+    would mean something else to the device; and "off" sent as a low setpoint within half a
+    kelvin of a value that returns the boiler to its own control (S-49)."""
+    if control.hand_back is not HandBack.VALUE or control.hand_back_value is None:
+        return []
+    found: list[str] = []
+    highest = highest_water_temperature(control.loop.control)
+    if hand_back_value_above_max(control.hand_back_value, highest):
+        found.append("hand_back_value_above_max")
+    if (
+        not control.loop.ch_writes
+        and control.hand_back_value_effect is ValueEffect.OWN_CONTROL
+        and off_near_hand_back_value(control.loop.off_setpoint, control.hand_back_value)
+    ):
+        found.append("off_setpoint_near_hand_back_value")
+    return found
+
+
+def heating_writes(data: Mapping[str, Any]) -> bool:
+    """Whether stored control options switch heating with a heating switch — the gateway paths
+    always, with CH; the entity path with a heating switch declared expiring or held — rather
+    than sending "off" as a low setpoint. A write type this version does not know counts as
+    none. The relay switches heating itself (X8)."""
+    if data.get("write_path") in (*OTGW_PATHS, WritePath.RELAY):
+        return True
+    try:
+        ch_write_type = WriteType(data.get("ch_write_type") or WriteType.UNKNOWN)
+    except ValueError:
+        return False
+    return bool(data.get("ch_entity")) and ch_write_type in WRITABLE_TYPES
+
+
+def _roles(control: ControlOptions) -> list[str]:
+    """The entities control writes to, one per role in use: the setpoint entity, the heating
+    switch (whatever its write type: declared as the heating switch, it is that), and the
+    external-control switch where the hand-back uses it."""
+    found = [control.setpoint_entity, control.ch_entity]
+    if control.hand_back is HandBack.SWITCH:
+        found.append(control.hand_back_entity)
+    return [entity for entity in found if entity]
+
+
+def one_entity_in_two_roles(control: ControlOptions) -> bool:
+    """X5.1 (P-03): one entity picked for two roles — the heating switch as the external-control
+    switch, say — would be switched on and off by every hand-back for ever. A role left empty is
+    no duplicate."""
+    roles = _roles(control)
+    return len(roles) != len(set(roles))
+
+
+def curve_problems(
+    design_flow: float | None,
+    design_outdoor: float,
+    room: float,
+    hard_min: float,
+    hard_max: float,
+) -> list[tuple[str, str]]:
+    """X5.8 (P-68; provisional, K4): what does not fit together in the curve and its limits, as
+    (field, translation key) in the form's order. The design flow at least
+    ``DESIGN_FLOW_OVER_ROOM_K`` above the curve's room temperature, and not above the highest
+    water temperature — the curve would be cut off in frost; the design outdoor temperature at
+    least ``DESIGN_OUTDOOR_UNDER_ROOM_K`` below the room; the lowest water temperature below the
+    design flow. Nothing is checked before a design flow is entered ("curve_not_entered")."""
+    if design_flow is None:
+        return []
+    found: list[tuple[str, str]] = []
+    if design_flow < room + DESIGN_FLOW_OVER_ROOM_K:
+        found.append(("design_flow", "design_flow_too_low"))
+    if design_flow > hard_max:
+        found.append(("design_flow", "design_flow_above_hard_max"))
+    if design_outdoor > room - DESIGN_OUTDOOR_UNDER_ROOM_K:
+        found.append(("design_outdoor", "design_outdoor_too_warm"))
+    if hard_min >= design_flow:
+        found.append(("hard_min", "hard_min_not_below_design_flow"))
+    return found
+
+
+def relay_in_another_role(
+    control: ControlOptions,
+    signals: Collection[Signal] | Mapping[Signal, str] | None = None,
+    others: Collection[str] = (),
+) -> bool:
+    """R2: the relay is an entity the options already use in another role — one control reads
+    or writes, a mapped signal (``signals``, where given as their entities), or any other the
+    options name (``others``: zones, their foreign-heat sources, circuits, weather — PB-70: a
+    stove's switch would be switched as the boiler and read back as foreign heat)."""
+    entity = control.relay.entity
+    if not entity:
+        return False
+    roles = [
+        e
+        for e in (
+            control.setpoint_entity,
+            control.ch_entity,
+            control.hand_back_entity,
+            control.confirmed_entity,
+            control.ch_confirmed_entity,
+            control.thermostat_setpoint_entity,
+            control.restart_entity,
+        )
+        if e
+    ]
+    if isinstance(signals, Mapping):
+        roles += [str(e) for e in signals.values()]
+    return entity in roles or entity in others
+
+
+def relay_blockers(
+    control: ControlOptions,
+    signals: Collection[Signal] | Mapping[Signal, str] | None = None,
+    others: Collection[str] = (),
+) -> list[str]:
+    """What the relay path lacks (R1–R3): the relay, a switch or a boiler thermostat entity used
+    in no other role, and the separate-contact tick (answer G)."""
+    found: list[str] = []
+    entity = control.relay.entity
+    if not entity:
+        found.append("no_relay_entity")
+    elif entity.split(".", 1)[0] not in RELAY_DOMAINS:
+        found.append("relay_domain_not_supported")
+    elif relay_in_another_role(control, signals, others):
+        found.append("relay_in_another_role")
+    if not control.relay.separate_contact:
+        found.append("relay_contact_not_confirmed")
+    return found
+
+
+def _vt_blockers(control: ControlOptions) -> list[str]:
+    """No helper for VT's central boiler, which decides whether the boiler heats (I12) — or one
+    that is no ``input_boolean``. No room is asked for: the rooms are VT's, known at run time,
+    and VT's decision needs none of the plugin's (I12.11)."""
+    return [] if vt_helper_valid(control.vt_boiler_helper) else ["no_vt_boiler_helper"]
+
+
+def config_blockers(
+    control: ControlOptions,
+    installation: Installation,
+    shared_signals: Mapping[Signal, Signal] | None = None,
+    *,
+    signals: Collection[Signal] | Mapping[Signal, str] | None = None,
+    others: Collection[str] = (),
+) -> list[str]:
+    """What the configuration still lacks for control (translation keys). ``shared_signals``:
+    signals dropped because their entity feeds an earlier one (``EntryConfig.shared_signals``,
+    X5.2). ``signals``: the mapped signals (``EntryConfig.signals``) — water-temperature control
+    needs flame and flow among them (X8); ``None``: not given here, not checked. ``others``:
+    every other entity the options name (``EntryConfig.watched_entities``), none of which may
+    be the relay (PB-70). The order is the one the table in ``tests/test_control_config.py``
+    pins (P-115)."""
+    if control.control_mode in NO_CONTROL_MODES:
+        # Chosen on purpose (decision 6): the one reason, whatever a stored section lacks.
+        return [f"control_mode_{control.control_mode.value}"]
+    if not control.configured:
+        return ["no_write_path"]
+    found = [
+        *_connection_blockers(control),
+        *_class_blockers(control, installation, shared_signals),
+    ]
+    if control.write_path is WritePath.RELAY:
+        # The relay sets no water temperature: the setpoint, topology, read-back, curve and
+        # circuit rules do not apply; VT's decision does (R1, I12).
+        return [
+            *found,
+            *relay_blockers(control, signals, others),
+            *_vt_blockers(control),
+        ]
+    return [
+        *found,
+        *_signal_blockers(signals),
+        *_target_blockers(control),
+        *_topology_blockers(control),
+        *_curve_blockers(control),
+        *_circuit_blockers(installation),
+        *_vt_blockers(control),
+        *_off_blockers(control),
+    ]
+
+
+def _connection_blockers(control: ControlOptions) -> list[str]:
+    """What the connection asks of the control section (I6): its write path — a section left
+    from another connection is not run until set up again; the virtual topology for the
+    controllers on Home Assistant's side; ESPHome's safe-start tick (decision 3). An entry made
+    before the question has none of them."""
+    connection = control.connection
+    if connection is None:
+        return []
+    if CONNECTION_PATH[connection] is not control.write_path:
+        return ["connection_not_for_path"]
+    found: list[str] = []
+    if (
+        connection in VIRTUAL_CONNECTIONS
+        and control.topology is not None
+        and control.topology is not Topology.VIRTUAL
+    ):
+        found.append("topology_not_for_connection")
+    if connection is Connection.ESPHOME and not control.esphome_safe_start:
+        found.append("esphome_start_not_confirmed")
+    return found
+
+
+def _class_blockers(
+    control: ControlOptions,
+    installation: Installation,
+    shared_signals: Mapping[Signal, Signal] | None,
+) -> list[str]:
+    """A boiler class the path cannot control, and one entity feeding two signals."""
+    found: list[str] = []
+    boiler_class = installation.boiler.boiler_class
+    if boiler_class in _MONITOR_ONLY_CLASSES:
+        found.append("boiler_class_no_control")
+    elif (control.write_path is WritePath.RELAY) != (boiler_class is BoilerClass.ON_OFF):
+        found.append("path_not_for_boiler_class")
+    if shared_signals:
+        found.append("entity_for_two_signals")
+    return found
+
+
+def _signal_blockers(signals: Collection[Signal] | Mapping[Signal, str] | None) -> list[str]:
+    """Water-temperature control needs flame and flow mapped (X8); not checked without them."""
+    if signals is None:
+        return []
+    found: list[str] = []
+    if Signal.FLAME not in signals:
+        found.append("no_flame_signal")
+    if Signal.FLOW not in signals:
+        found.append("no_flow_signal")
+    return found
+
+
+def _target_blockers(control: ControlOptions) -> list[str]:
+    """What the writes go to and what reads them back: one entity in two roles, the path's own
+    target — the entity path's setpoint entity, heating switch and hand-back, the gateway, the
+    firmware's topics — and the confirmed setpoint."""
+    found: list[str] = []
+    if one_entity_in_two_roles(control):
+        found.append("hand_back_switch_is_heating_switch")
+    path = control.write_path
+    if path is WritePath.ENTITY:
+        found += _entity_path_blockers(control)
+    elif path is WritePath.OPENTHERM_GW and not control.gateway_id:
+        found.append("no_gateway")
+    elif path is WritePath.OTGW_MQTT and not (control.mqtt_top and control.mqtt_node):
+        found.append("no_mqtt_topic")
+    elif path is WritePath.OTGW_MQTT and not (
+        _stored_topic_valid(control.mqtt_top) and _stored_topic_valid(control.mqtt_node)
+    ):
+        found.append("mqtt_topic_invalid")
+    if not control.confirmed_entity:
+        found.append("no_confirmed_setpoint")
+    elif control.thermostat_setpoint_entity == control.confirmed_entity:
+        # The boiler's read-back shows the plugin's value, not the thermostat's request (PB-70).
+        found.append("thermostat_setpoint_same_as_read_back")
+    return found
+
+
+def mqtt_topic_valid(value: object) -> bool:
+    """A topic level the plugin can publish under: no wildcards, spaces or empty text — spaces
+    around it aside, which the form drops."""
+    if not isinstance(value, str):
+        return False
+    level = value.strip().strip("/")
+    return bool(level) and not any(c in "+#" or c.isspace() for c in level)
+
+
+def _stored_topic_valid(value: object) -> bool:
+    """A stored topic level: valid, and without the spaces around it the form would drop."""
+    return mqtt_topic_valid(value) and isinstance(value, str) and value == value.strip()
+
+
+def _entity_path_blockers(control: ControlOptions) -> list[str]:
+    """The entity path: its setpoint entity and write type, a heating switch (decision 11) and
+    a hand-back that is known and does not wear the boiler's memory."""
+    found: list[str] = []
+    if not control.setpoint_entity:
+        found.append("no_setpoint_entity")
+    if control.write_type not in WRITABLE_TYPES:
+        found.append("write_type_not_supported")
+    if not control.loop.ch_writes and not off_as_low_setpoint_allowed(control):
+        found.append("no_heating_switch")  # decision 11: the monitor only, until K4
+    if (
+        control.hand_back is None
+        or (control.hand_back is HandBack.SWITCH and not control.hand_back_entity)
+        or (
+            control.hand_back is HandBack.VALUE
+            and (control.hand_back_value is None or control.hand_back_value_effect is None)
+        )
+    ):
+        found.append("no_hand_back")
+    elif control.hand_back is HandBack.TIMEOUT and control.write_type is not WriteType.EXPIRING:
+        # Only a lapsing value goes back on its own; any other would stay for good.
+        found.append("timeout_needs_expiring_writes")
+    elif (
+        control.hand_back is HandBack.SWITCH
+        and control.hand_back_entity_write_type not in WRITABLE_TYPES
+    ):
+        # A switch the boiler may store would be worn by every take and hand-back (P-40).
+        found.append("hand_back_switch_not_writable")
+    return found + hand_back_value_problems(control)
+
+
+def _topology_blockers(control: ControlOptions) -> list[str]:
+    """A topology that allows control and suits the path, and — on a gateway topology — the
+    answer about the thermostat terminals (decision 1, on every path that takes one)."""
+    found: list[str] = []
+    path = control.write_path
+    if control.topology is None:
+        found.append("no_topology")
+    elif path is not None and control.topology not in PATH_TOPOLOGIES[path]:
+        found.append("topology_not_for_path")
+    if (kind := thermostat_kind_blocker(control)) is not None:
+        found.append(kind)
+    return found
+
+
+def _curve_blockers(control: ControlOptions) -> list[str]:
+    """The curve entered, never silently defaulted, and its values fitting together (P-68)."""
+    if not control.curve_entered:
+        return ["curve_not_entered"]
+    curve, limits = control.loop.control.curve, control.loop.control.limits
+    problems = curve_problems(
+        curve.design_flow, curve.design_outdoor, curve.room, limits.hard_min, limits.hard_max
+    )
+    found = [key for _field, key in problems]
+    if lowest_above_max(control.loop.control):
+        found.append("hard_min_above_max")
+    return found
+
+
+def _circuit_blockers(installation: Installation) -> list[str]:
+    """I8 (decision F6): at most one circuit fed straight from the boiler — the curve's — with
+    any behind a fixed valve or run by other automation; not one the boiler mixes (CH2, later).
+    Underfloor on the straight one needs its highest water temperature."""
+    circuits = installation.circuits
+    direct = [c for c in circuits if c.control is CircuitControl.UNMIXED_SHARED]
+    if (
+        not circuits
+        or len(direct) > 1
+        or any(c.control is CircuitControl.THROUGH_BOILER for c in circuits)
+    ):
+        return ["one_direct_circuit_only"]
+    if (
+        direct
+        and EmitterType.UNDERFLOOR in installation.emitters_in(direct[0].circuit_id)
+        and direct[0].max_flow is None
+    ):
+        return ["underfloor_without_max_flow"]
+    return []
+
+
+def _off_blockers(control: ControlOptions) -> list[str]:
+    """Without heating writes, "off" is a low setpoint: it must stay clear of the lowest water
+    temperature, or it would heat, or not show (P-43)."""
+    if not control.loop.ch_writes and off_too_close_to_lowest(
+        control.loop.off_setpoint, control.loop.control.limits.hard_min
+    ):
+        return ["off_setpoint_not_below_hard_min"]
+    return []
+
+
+def off_too_close_to_lowest(off_setpoint: float, lowest: float) -> bool:
+    """P-43: "off" as a low setpoint must be at least ``OFF_BELOW_LOWEST_K`` below the lowest
+    water temperature."""
+    return off_setpoint > lowest - OFF_BELOW_LOWEST_K

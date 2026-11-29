@@ -1,0 +1,2172 @@
+"""J4's scenarios on a test Home Assistant instance (docs/en/testing/reports/README.md).
+
+Usage: scripts/env.sh python devenv/j4/run.py ID... — with HA_INSTANCE set (default 1). Each
+scenario starts and ends from a clean state; its result is printed and appended, with its
+evidence, to research/<date>-j4-results.md (git-ignored) or the file J4_RESULTS names.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import datetime as dt
+import json
+import os
+import pathlib
+import subprocess
+import sys
+import time
+import traceback
+
+sys.path.insert(0, __file__.rsplit("/", 1)[0])
+import contextlib
+from itertools import pairwise
+
+from lib import CONTAINER, HA, ROLE_ENTITY, ROOT, SIGNALS, ssh
+from options import (
+    BASE_GATEWAY,
+    CIRCUIT_ASKS,
+    CIRCUIT_ASKS_ENTITY,
+    CIRCUIT_ASKS_NEED,
+    GATEWAY_ITEMS,
+    REMOVE_CIRCUIT,
+    VT_HELPER,
+)
+from page_checks import (
+    burns_problems,
+    curve_problems,
+    days_problems,
+    draft_problems,
+    installation_problems,
+)
+from walk import CONTROL_BLOCKED, save_options
+
+# I11.1: the tick in "Control mode" that switches control; asked again while the entry is not
+# running yet, every SWITCH_WAIT_S for SWITCH_TRIES saves.
+CONTROL_ON = "control_on"
+SWITCH_TRIES = 6
+SWITCH_WAIT_S = 5.0
+
+RESULTS = pathlib.Path(
+    os.environ.get("J4_RESULTS")
+    or ROOT / "research" / f"{dt.datetime.now(dt.UTC):%Y-%m-%d}-j4-results.md"
+)
+LOWEST = 20.0
+SAFE = [("setpoint", LOWEST), ("ch", True), ("setpoint", 0)]
+TRACE = 310
+ZONES = (("zone_living", 20.5), ("zone_bedroom", 19.5), ("zone_bath", 22.0))
+
+
+def code_under_test() -> str:
+    """The commit the runner's tree stands at — the code deployed from it — with "+changes" for
+    uncommitted ones: every result names the code it tested (J4 of 2026-10-14)."""
+    try:
+        git = ["git", "-C", str(ROOT)]
+        sha = subprocess.run(
+            [*git, "rev-parse", "--short", "HEAD"], capture_output=True, text=True, check=True
+        ).stdout.strip()
+        dirty = subprocess.run(
+            [*git, "status", "--porcelain", "--untracked-files=no"],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+    except OSError, subprocess.CalledProcessError:
+        return "unknown"
+    return f"{sha}+changes" if dirty else sha
+
+
+CODE = code_under_test()
+
+
+def append_result(text: str) -> None:
+    with RESULTS.open("a") as f:
+        f.write(text)
+
+
+class Run:
+    def __init__(self, ha: HA, ent: dict[str, str]) -> None:
+        self.ha, self.ent = ha, ent
+        self.notes: list[str] = []
+        self.ok = True
+
+    def check(self, cond: bool, what: str) -> bool:
+        self.notes.append(("ok   " if cond else "FAIL ") + what)
+        self.ok &= bool(cond)
+        return bool(cond)
+
+    def note(self, what: str) -> None:
+        self.notes.append("     " + what)
+
+    async def st(self, key: str) -> dict:
+        return await self.ha.state(self.ent.get(key, key)) or {"state": None, "attributes": {}}
+
+    async def s(self, key: str):
+        return (await self.st(key))["state"]
+
+    async def attr(self, key: str, name: str):
+        return (await self.st(key))["attributes"].get(name)
+
+    async def sim(self, service: str, **data):
+        return await self.ha.call("boiler_sim", service, **data)
+
+    async def switch(self, on: bool, refusal_ok: bool = False):
+        """Control switched as an administrator does it (I11.5, plan-0.2-i11.md): "Control
+        mode", "Control on", saved — nothing else switches it but an automation's action, which
+        the runner, a person's token, may not call. The tick must be asked: while the entry is
+        not running (just after a reload) it is not shown, and the save is tried again for up to
+        30 s rather than passing silently (the test session's review of 2026-11-22). A refusal —
+        the window "Control not switched on" — comes back with its ``errors`` and the blocker's
+        text where the scenario expects one (``refusal_ok``), and raises otherwise."""
+        d: dict = {}
+        for _attempt in range(SWITCH_TRIES):
+            entry = await self.ha.entry("vtherm_smart_boiler")
+            d = await save_options(
+                self.ha.rest,
+                entry["entry_id"],
+                {CONTROL_ON: on},
+                ("mode",),
+                required=[CONTROL_ON],
+                strict=False,
+            )
+            if d.get("type") != "not_asked":
+                break
+            await self.ha.wait(SWITCH_WAIT_S)
+        errors = d.get("errors")
+        if errors and not (refusal_ok and errors.get(CONTROL_ON) == CONTROL_BLOCKED):
+            raise RuntimeError(f"control not switched {'on' if on else 'off'}: {errors}")
+        return d
+
+    async def journal(self, since: float) -> list[str]:
+        """The plugin's journal since ``since`` (seconds, the runner's clock, a few seconds of
+        slack for the instance's), by kind — what the Boiler page's Journal shows (I10.6)."""
+        d = await self.ha.ws_cmd({"type": "vtherm_smart_boiler/journal", "since": since - 5})
+        return [entry["kind"] for entry in (d or {}).get("entries", [])]
+
+    async def override(self) -> bool:
+        return bool(await self.attr("sensor.boiler_sim_persistent_writes", "override_active"))
+
+    def cmds(self, t: float, kind: str | None = None):
+        return [(k, v) for _t, k, v in self.ha.since(t, kind)]
+
+    async def alarms_on(self) -> list[str]:
+        st = await self.ha.states()
+        return sorted(
+            k
+            for k, e in self.ent.items()
+            if k.startswith("alarm_") and st.get(e, {}).get("state") == "on"
+        )
+
+    async def options(
+        self, control=None, curve=None, behaviour=None, alarms=None, gateway="sim", strict=True
+    ):
+        """Instance 1's options saved again: its base (options.py), with the given changes, each
+        through whichever menu item asks it now (I8) — the groups are only the scenarios' names
+        for them. A change no form asks, or a form that refuses one, saves nothing: with
+        ``strict`` it raises, otherwise the refusal comes back with its ``errors``."""
+        entry = await self.ha.entry("vtherm_smart_boiler")
+        given = {**(control or {}), **(curve or {}), **(behaviour or {}), **(alarms or {})}
+        changes = {**BASE_GATEWAY, "gateway_id": gateway, **given}
+        required = [k for k, v in given.items() if v is not None] if strict else []
+        d = await save_options(
+            self.ha.rest,
+            entry["entry_id"],
+            changes,
+            GATEWAY_ITEMS,
+            required=required,
+            strict=strict,
+            note=self.note,
+        )
+        if d.get("errors"):
+            return d
+        await asyncio.sleep(15)  # the entry reloads
+        return d
+
+    async def zones(self, mode="heat"):
+        for zone, target in ZONES:
+            await self.ha.call(
+                "climate", "set_hvac_mode", entity_id=f"climate.{zone}", hvac_mode=mode
+            )
+            if mode == "heat":
+                await self.ha.call(
+                    "climate", "set_temperature", entity_id=f"climate.{zone}", temperature=target
+                )
+
+    async def zones_enabled(self) -> None:
+        """Every VT zone's entry enabled again: a scenario that disables them (H1, S2, N5, R17)
+        and stops half-way leaves none disabled for the next (J4 of 2026-11-18)."""
+        _s, entries = await self.ha.rest("GET", "/api/config/config_entries/entry")
+        names = {zone for zone, _t in ZONES}
+        disabled = [
+            e
+            for e in entries
+            if e["domain"] == "versatile_thermostat"
+            and e.get("title") in names
+            and e.get("disabled_by")
+        ]
+        for e in disabled:
+            await self.ha.ws_cmd(
+                {"type": "config_entries/disable", "entry_id": e["entry_id"], "disabled_by": None}
+            )
+        if disabled:
+            await self.ha.wait(45)
+
+    async def reset(self, options=False):
+        ha = self.ha
+        if await self.s("control") == "on":
+            await self.switch(False)
+            await ha.wait(10)
+        for sig in SIGNALS:
+            await self.sim("fail_signal", signal=sig, failed=False)
+        for at in ("gateway", "boiler"):
+            await self.sim("ignore_writes", enabled=False, at=at)
+            await self.sim("clip_setpoint", at=at)
+        await self.sim("refuse_id1", enabled=False)
+        await self.sim("force_setpoint")
+        for fault in ("low_pressure_fault", "boiler_lockout"):
+            await self.sim("set_fault", fault=fault, on=False)
+        await self.sim("set_outdoor", temperature=3.0)
+        # A room a scenario left cold (E5) or warm warms or cools for hours: back to its target.
+        for zone, target in ZONES:
+            await self.sim("set_room_temperature", zone=zone, temperature=target)
+        await ha.call(
+            "select",
+            "select_option",
+            entity_id="select.central_configuration_central_mode",
+            option="Auto",
+        )
+        await self.zones()
+        if options:
+            await self.options()
+        await ha.wait(20)
+
+
+# --- scenarios ------------------------------------------------------------------------------
+
+
+async def B1(r: Run):
+    """reload: hand-back, then control resumes as it was"""
+    await r.switch(True)
+    await r.ha.wait(60)
+    r.check(await r.override(), "override held before the reload")
+    entry = await r.ha.entry("vtherm_smart_boiler")
+    t = time.time()
+    await r.ha.rest("POST", f"/api/config/config_entries/entry/{entry['entry_id']}/reload")
+    await r.ha.wait(30)
+    c = r.cmds(t)
+    r.note(f"commands: {c}")
+    r.check(("setpoint", 0) in c, "the reload handed back (setpoint 0 sent)")
+    r.check(await r.override() and await r.s("control") == "on", "control resumed after the reload")
+    kinds = await r.journal(t)
+    r.check(
+        in_order(kinds, ["handed_back", "stopped", "started", "took_over"]),
+        f"the journal (F18): {kinds}",
+    )
+
+
+async def B2(r: Run):
+    """unload (entry disabled): hand-back, no loop left; enabled again: control as it was"""
+    await r.switch(True)
+    await r.ha.wait(60)
+    entry = await r.ha.entry("vtherm_smart_boiler")
+    t = time.time()
+    try:
+        await r.ha.ws_cmd(
+            {"type": "config_entries/disable", "entry_id": entry["entry_id"], "disabled_by": "user"}
+        )
+        await r.ha.wait(15)
+        c = r.cmds(t)
+        r.check(("setpoint", 0) in c[-3:], f"hand-back at unload: {c}")
+        r.check(not await r.override(), "override released")
+        n = len(r.ha.since(t))
+        await r.ha.wait(120)
+        r.check(len(r.ha.since(t)) == n, "no loop left running for 2 min")
+    finally:
+        # Enabled again even after a failure: a disabled entry stops every later scenario (the
+        # test session's review of 2026-11-22).
+        await r.ha.ws_cmd(
+            {"type": "config_entries/disable", "entry_id": entry["entry_id"], "disabled_by": None}
+        )
+    await r.ha.wait(60)
+    r.ent.update(await r.ha.entities())
+    kinds = await r.journal(t)
+    r.check(
+        in_order(kinds, ["handed_back", "stopped", "started", "took_over"]),
+        f"the journal (F18): {kinds}",
+    )
+    r.note(
+        f"after enabling: switch {await r.s('control')}, state {await r.s('control_state')}, override {await r.override()}"
+    )
+    r.check(await r.s("control") == "on" and await r.override(), "control back as the user left it")
+
+
+async def B4(r: Run):
+    """a thermostat heats again after a hand-back that followed "off" (CH=0 kept by the PIC)"""
+    for zone, _target in ZONES:  # every room warm against its setpoint: no demand
+        await r.ha.call("climate", "set_temperature", entity_id=f"climate.{zone}", temperature=15.0)
+    await r.ha.wait(20)
+    await r.switch(True)
+    t = time.time()
+    got = await r.ha.until(lambda: _last_ch_false(r, t), 420, 5)
+    r.check(got is not None, f"control switched heating off (CH=0) within {got and round(got)} s")
+    t2 = time.time()
+    await r.switch(False)
+    await r.ha.wait(30)
+    c = r.cmds(t2)
+    r.check(c[-3:] == SAFE, f"the full safe hand-back with CH=1: {c[-3:]}")
+    r.check(not await r.override(), "override released")
+    wall_calls = float(
+        (await r.st("sensor.otgw_sim_thermostat_room_temperature"))["state"]
+    ) < float((await r.st("sensor.otgw_sim_thermostat_room_setpoint"))["state"])
+    chen = await r.s("binary_sensor.otgw_sim_boiler_master_ch_enabled")
+    r.note(f"wall thermostat calling: {wall_calls}; CH enabled on the boiler: {chen}")
+    r.check(chen == "on" or not wall_calls, "the thermostat's call reaches the boiler")
+
+
+async def _last_ch_false(r: Run, t: float) -> bool:
+    c = r.cmds(t, "ch")
+    return bool(c) and c[-1][1] is False
+
+
+async def B5(r: Run):
+    """three reloads leave exactly one control loop"""
+    await r.switch(True)
+    await r.ha.wait(600)
+    t = time.time()
+    await r.ha.wait(300)
+    one = len(r.ha.since(t))
+    entry = await r.ha.entry("vtherm_smart_boiler")
+    for _ in range(3):
+        await r.ha.rest("POST", f"/api/config/config_entries/entry/{entry['entry_id']}/reload")
+        await r.ha.wait(20)
+    await r.ha.wait(300)
+    t = time.time()
+    await r.ha.wait(300)
+    after = len(r.ha.since(t))
+    r.check(
+        one > 0 and after <= one + 2,
+        f"commands in 5 min: one loop {one}, after three reloads {after}",
+    )
+    r.check(await r.override(), "control resumed")
+
+
+async def C1(r: Run):
+    """stale data (flow): nothing written without fresh data, then the hand-back and the alarm"""
+    await r.switch(True)
+    await r.ha.wait(60)
+    await r.sim("fail_signal", signal="flow")
+    t = time.time()
+    await r.ha.wait(240)
+    r.check(r.cmds(t) == [], f"nothing written for 4 min: {r.cmds(t)}")
+    await r.ha.wait(90)
+    sp = r.cmds(t, "setpoint")
+    r.check(bool(sp) and sp[-1][1] == 0, f"handed back: {r.cmds(t)}")
+    r.check(await r.s("control_state") == "handed_back", f"state {await r.s('control_state')}")
+    r.check(await r.s("alarm_boiler_link_lost") == "on", "alarm boiler link lost on")
+
+
+async def C2(r: Run):
+    """the outdoor sensor failed: the weather instead, heating goes on"""
+    await r.switch(True)
+    await r.sim("fail_signal", signal="outdoor")
+    await r.ha.wait(400)
+    reasons = await r.attr("control_state", "reasons")
+    r.check("outdoor_weather" in (reasons or []), f"reasons {reasons}")
+    r.check(await r.override(), "override held")
+
+
+async def C3(r: Run):
+    """the gateway's whole link lost: hand-back attempted and retried, state says why"""
+    await r.switch(True)
+    await r.ha.wait(60)
+    await r.sim("fail_signal", signal="gateway_all")
+    t = time.time()
+    await r.ha.wait(600)
+    st = await r.st("control_state")
+    r.check(st["state"] == "handed_back", f"state {st['state']}")
+    r.check(
+        "boiler_link_stale" in (st["attributes"].get("reasons") or []),
+        f"reasons {st['attributes'].get('reasons')}",
+    )
+    r.check(0 in [v for k, v in r.cmds(t, "setpoint")], f"hand-back attempted: {r.cmds(t)}")
+    r.check(await r.s("alarm_hand_back_failed") == "on", "hand-back failed alarm on")
+
+
+async def C4(r: Run):
+    """a hand-back while the gateway is away: failed, kept, retried; done once it is back"""
+    await r.switch(True)
+    await r.ha.wait(60)
+    await r.sim("fail_signal", signal="gateway")
+    await r.switch(False)
+    await r.ha.wait(5)
+    r.check(await r.s("alarm_hand_back_failed") == "on", "hand-back failed alarm on at once")
+    await r.ha.wait(180)
+    r.check(await r.s("alarm_hand_back_failed") == "on", "still on after 3 min")
+    t = time.time()
+    await r.sim("fail_signal", signal="gateway", failed=False)
+    await r.ha.wait(70)
+    c = r.cmds(t)
+    r.check(c[-2:] == [("ch", True), ("setpoint", 0)], f"retried and taken: {c}")
+    r.check(await r.s("alarm_hand_back_failed") == "off", "alarm cleared")
+    n = len(r.ha.since(t))
+    await r.ha.wait(180)
+    r.check(len(r.ha.since(t)) == n, "nothing more sent")
+
+
+async def C5(r: Run):
+    """a gateway reset: the lost command sent again at once once the gateway is back, no hand-back, no alarm"""
+    await r.switch(True)
+    await r.ha.wait(TRACE)
+    t = time.time()
+    await r.sim("reset_gateway")
+    back = await r.ha.until(lambda: _read_back_known(r), 60, 1)
+    t_back = time.time()
+    await r.ha.wait(25)
+    sp = r.ha.since(t_back, "setpoint")
+    delay = sp and round(sp[0][0] - t_back, 1)
+    r.check(
+        bool(sp) and sp[0][0] - t_back <= 12,
+        f"the gateway back {back and round(back)} s after the reset; sent again {delay} s after it (one control step: 10 s)",
+    )
+    r.check(await r.override(), "override held again")
+    await r.ha.wait(60)
+    r.check(0 not in [v for k, v in r.cmds(t, "setpoint")], "no hand-back")
+    r.check(
+        await r.s("control_state") in ("heating", "idle"), f"state {await r.s('control_state')}"
+    )
+    r.check(await r.alarms_on() == [], f"alarms on: {await r.alarms_on()}")
+
+
+async def _read_back_known(r: Run) -> bool:
+    return (await r.s("sensor.otgw_sim_boiler_control_setpoint")) not in (
+        None,
+        "unavailable",
+        "unknown",
+    )
+
+
+async def D1(r: Run):
+    """a command never taken (dropped at the gateway): ignored from the start, not fought"""
+    await r.sim("ignore_writes", enabled=True, at="gateway")
+    t = time.time()
+    await r.switch(True)
+    await r.ha.wait(240)
+    r.check(await r.s("alarm_write_ignored") == "off", "no alarm before the counted sends (4 min)")
+    await r.ha.wait(520)
+    r.check(
+        await r.s("alarm_write_ignored") == "on", "write ignored alarm after them (by 12.7 min)"
+    )
+    r.check(await r.s("alarm_outside_change") == "off", "never another controller")
+    r.check(
+        await r.s("control_state") != "handed_back",
+        f"not handed back ({await r.s('control_state')})",
+    )
+    r.check(0 not in [v for k, v in r.cmds(t, "setpoint")], "nothing handed back")
+    n = len(r.cmds(t, "setpoint"))
+    await r.ha.wait(300)
+    r.check(len(r.cmds(t, "setpoint")) == n, "not sent again this session")
+
+
+async def D2(r: Run):
+    """the boiler ignores what the gateway sends: not seen by the read-back (the real path's limit)"""
+    await r.sim("ignore_writes", enabled=True, at="boiler")
+    t = time.time()
+    await r.switch(True)
+    await r.ha.wait(900)
+    r.check(bool(r.cmds(t, "setpoint")), "setpoints sent")
+    r.check(
+        await r.s("alarm_write_ignored") == "off" and await r.s("alarm_outside_change") == "off",
+        "no alarm",
+    )
+    r.check(await r.s("control_state") != "handed_back", "not handed back")
+    r.note(
+        f"boiler's setpoint {await r.s('sensor.boiler_sim_ch_setpoint')} (its own curve at 3 °C: 42)"
+    )
+
+
+async def D3(r: Run):
+    """another controller: rewritten once, then the safe hand-back and the latch, no fight"""
+    await r.switch(True)
+    await r.ha.wait(60)
+    await r.sim("force_setpoint", value=62)
+    await r.ha.wait(180)
+    r.check(await r.s("alarm_outside_change") == "on", "outside change alarm on")
+    st = await r.st("control_state")
+    r.check(
+        st["state"] == "handed_back",
+        f"state {st['state']}, latched {st['attributes'].get('latched_by')}",
+    )
+    r.check(r.cmds(0)[-3:] == SAFE, f"last three: {r.cmds(0)[-3:]}")
+    t = time.time()
+    await r.ha.wait(120)
+    r.check(r.cmds(t, "setpoint") == [], "no fight")
+
+
+async def D5(r: Run):
+    """overrides dropped: resent at once twice, the third within the hour steps aside"""
+    await r.switch(True)
+    await r.ha.wait(TRACE)
+    for wait in (0, 600):
+        await r.ha.wait(wait)
+        t = time.time()
+        await r.sim("drop_override")
+        await r.ha.wait(12)
+        r.check(
+            bool(r.cmds(t, "setpoint")) and await r.override(), f"resent within 12 s: {r.cmds(t)}"
+        )
+        r.check(
+            await r.s("control_state") == "heating" or await r.s("control_state") == "idle",
+            f"state {await r.s('control_state')}",
+        )
+        r.check(await r.s("alarm_outside_change") == "off", "no outside change yet")
+    await r.ha.wait(1200)
+    await r.sim("drop_override")
+    await r.ha.wait(25)
+    st = await r.st("control_state")
+    r.check(
+        st["state"] == "handed_back" and st["attributes"].get("latched_by") == ["outside_change"],
+        f"stepped aside: {st['state']} {st['attributes'].get('latched_by')}",
+    )
+    r.check(r.cmds(0)[-3:] == SAFE, f"last three: {r.cmds(0)[-3:]}")
+    t = time.time()
+    await r.ha.wait(600)
+    r.check(r.cmds(t) == [], "no fight")
+
+
+async def D6(r: Run):
+    """a flat setpoint clipped at the gateway: judged another controller"""
+    await r.switch(True)
+    await r.ha.wait(TRACE)
+    await r.sim("clip_setpoint", value=38, at="gateway")
+    await r.ha.wait(300)
+    st = await r.st("control_state")
+    r.check(
+        st["state"] == "handed_back" and st["attributes"].get("latched_by") == ["outside_change"],
+        f"{st['state']} {st['attributes'].get('latched_by')}",
+    )
+    r.check(r.cmds(0)[-3:] == SAFE, f"last three: {r.cmds(0)[-3:]}")
+
+
+async def D7(r: Run):
+    """ID 1 refused: each send shown confirmed, then dropped; write ignored, not fought"""
+    await r.sim("refuse_id1", enabled=True)
+    t = time.time()
+    await r.switch(True)
+    seen = set()
+    for _ in range(78):
+        await r.ha.wait(10)
+        v = await r.s("sensor.otgw_sim_boiler_control_setpoint")
+        with contextlib.suppress(TypeError, ValueError):
+            seen.add(float(v))
+    sent = {float(v) for k, v in r.cmds(t, "setpoint")}
+    # The gateway's acknowledgement lasts less than one simulator step, so a real Home Assistant
+    # may never show it in the read-back's state (in-process the test steps both together).
+    r.note(
+        f"a send shown confirmed: sent {sorted(sent)}, seen {sorted(seen)} (the acknowledgement may last less than a step)"
+    )
+    r.check(not await r.override(), "dropped")
+    r.check(await r.s("alarm_write_ignored") == "on", "write ignored alarm")
+    st = await r.st("control_state")
+    r.check(
+        await r.s("alarm_outside_change") == "off"
+        and st["state"] != "handed_back"
+        and st["attributes"].get("latched_by") == [],
+        f"not another controller: {st['state']}",
+    )
+    n = len(r.cmds(t, "setpoint"))
+    await r.ha.wait(600)
+    r.check(len(r.cmds(t, "setpoint")) == n, "not sent again this session")
+
+
+async def D8(r: Run):
+    """a hot-water draw under control: no outside change, "boiler gives no heat" on for hot water
+    and off after it, nothing of SmartPI called, DHW bit untouched"""
+    await r.switch(True)
+    await r.ha.wait(900)
+    # A room calls — its valve open — so heating is wanted when the draw starts (I12.9).
+    await r.sim("set_room_temperature", zone="zone_bedroom", temperature=17.0)
+    await r.ha.wait(60)
+    r.note(f"bedroom valve before the draw: {await r.s('switch.boiler_sim_zone_bedroom_valve')}")
+    t = time.time()
+    await r.sim("start_dhw", minutes=10)
+    await r.ha.wait(60)
+    r.check(await r.s("binary_sensor.boiler_sim_dhw_active") == "on", "the draw runs")
+    shown = await r.st("no_heat")
+    r.check(
+        shown["state"] == "on" and shown["attributes"].get("reason") == "hot_water",
+        f"gives no heat for hot water: {shown['state']} {shown['attributes'].get('reason')}",
+    )
+    await r.ha.wait(540 + 1800)
+    r.check(await r.s("no_heat") == "off", f"heat again: {await r.s('no_heat')}")
+    smartpi = [c for c in r.ha.calls if c[0] >= t and c[1] == "vtherm_smartpi"]
+    r.check(smartpi == [], f"nothing of SmartPI called: {smartpi}")
+    r.check(
+        [
+            a
+            for a in await r.alarms_on()
+            if a in ("alarm_outside_change", "alarm_write_ignored", "alarm_write_failed")
+        ]
+        == [],
+        f"alarms {await r.alarms_on()}",
+    )
+    st = await r.st("control_state")
+    r.check(
+        st["state"] in ("heating", "idle") and st["attributes"].get("latched_by") == [],
+        f"state {st['state']}",
+    )
+    r.check(
+        r.cmds(t, "hot_water") == []
+        and (await r.attr("sensor.boiler_sim_persistent_writes", "dhw_enable_writes")) == 0,
+        "DHW-enable bit never written",
+    )
+
+
+async def D8b(r: Run):
+    """#110, #112: the gateway drops the plugin's writes through a hot-water draw — its override
+    lapsing, the read-back falling back to the thermostat's — and takes them again 2 min after
+    the draw: never another controller, the setpoint shown not confirmed meanwhile, confirmed
+    again after"""
+    await r.switch(True)
+    await r.ha.wait(300)  # the start phase over: the setpoint confirmed
+    before = await r.attr("control_setpoint", "confirmation")
+    r.check(before in ("confirmed", "confirmed_by_gateway"), f"confirmed first: {before}")
+    seen: set[object] = set()
+    try:
+        await r.sim("start_dhw", minutes=5)
+        await r.sim("ignore_writes", enabled=True, at="gateway")
+        end = time.time() + 5 * 60 + 120  # the draw, then 2 min more
+        while time.time() < end:
+            seen.add(await r.attr("control_setpoint", "confirmation"))
+            await r.ha.wait(10)
+    finally:
+        await r.sim("ignore_writes", enabled=False, at="gateway")
+    r.check(
+        bool(seen & {"waiting", "not_confirmed"}),
+        f"not confirmed while the writes are dropped: {sorted(map(str, seen))}",
+    )
+    back = await r.ha.until(
+        lambda: _confirmation_in(r, ("confirmed", "confirmed_by_gateway")), 300, 5
+    )
+    r.check(back is not None, f"confirmed again ({back and round(back)} s after)")
+    alarms = await r.alarms_on()
+    r.check("alarm_outside_change" not in alarms, f"never another controller: {alarms}")
+    st = await r.st("control_state")
+    r.check(
+        st["state"] != "handed_back" and st["attributes"].get("latched_by") == [],
+        f"not handed back, nothing latched: {st['state']}",
+    )
+
+
+async def _confirmation_in(r: Run, values: tuple[str, ...]) -> bool:
+    return await r.attr("control_setpoint", "confirmation") in values
+
+
+async def F1(r: Run, fault="low_pressure_fault"):
+    """the boiler's own fault: "off" after 5 min, no hand-back, no latch, repair issue; back when it clears"""
+    # The rooms call, so heating is on when the fault comes (the reset leaves them at target).
+    for zone, target in ZONES:
+        await r.sim("set_room_temperature", zone=zone, temperature=target - 3.0)
+    t0 = time.time()
+    await r.switch(True)
+    await r.ha.until(lambda: _heating_on(r, t0), 400, 2)
+    await r.ha.wait(TRACE)
+    t = time.time()
+    await r.sim("set_fault", fault=fault)
+    await r.ha.wait(240)
+    r.check(("ch", False) not in r.cmds(t), f"four minutes: nothing yet ({r.cmds(t)})")
+    await r.ha.wait(90)
+    c = r.cmds(t)
+    r.check(("ch", False) in c and ("setpoint", 0) not in c, f"CH=0, no hand-back: {c}")
+    r.check(await r.override(), "the plugin keeps the boiler")
+    st = await r.st("control_state")
+    r.check(
+        st["state"] == "boiler_fault" and st["attributes"].get("latched_by") == [],
+        f"state {st['state']}",
+    )
+    issues = [i["issue_id"] for i in await r.ha.issues()]
+    r.check(any("boiler_fault" in i for i in issues), f"repair issue: {issues}")
+    shown = await r.st("no_heat")
+    r.check(
+        shown["state"] == "on" and shown["attributes"].get("reason") == "boiler_fault",
+        f"gives no heat for the fault, the rooms calling: {shown['state']} {shown['attributes'].get('reason')}",
+    )
+    t = time.time()
+    await r.sim("set_fault", fault=fault, on=False)
+    await r.ha.wait(40)
+    r.check(
+        ("ch", True) in r.cmds(t) or await r.s("control_state") in ("heating", "idle"),
+        f"back: {r.cmds(t)}, {await r.s('control_state')}",
+    )
+
+
+async def _heating_on(r: Run, since: float) -> bool:
+    ch = r.cmds(since, "ch")
+    return bool(ch) and ch[-1][1] is True
+
+
+async def F2(r: Run):
+    """the boiler's lockout: as F1"""
+    await F1(r, "boiler_lockout")
+
+
+async def _refused(r: Run, label: str, d: dict) -> None:
+    """Control refused for these options: by the form, or — saved — by the switch."""
+    if d.get("errors"):
+        r.check(True, f"{label}: refused where it is entered: {d['errors']}")
+        return
+    t0 = time.time()
+    res = await r.switch(True, refusal_ok=True)
+    await r.ha.wait(60)
+    r.check(
+        await r.s("control") == "off" and r.cmds(t0) == [],
+        f"{label}: saved, then the switch refused, nothing written; answer {res}, blockers {await r.attr('control', 'blockers')}",
+    )
+
+
+async def G1(r: Run):
+    """control refused without a confirmed-setpoint source (a boiler signal since I8)"""
+    await _refused(
+        r,
+        "no confirmed setpoint",
+        await r.options(control={"ch_setpoint": None}, strict=False),
+    )
+    await r.options()
+
+
+async def control_mode(r: Run, mode: str, strict: bool = True) -> dict:
+    """The control mode — full control, on/off or monitoring only — in its own menu item."""
+    entry = await r.ha.entry("vtherm_smart_boiler")
+    d = await save_options(
+        r.ha.rest,
+        entry["entry_id"],
+        {"control_mode": mode},
+        ("mode",),
+        required=["control_mode"],
+        strict=strict,
+        note=r.note,
+    )
+    if not d.get("errors"):
+        await r.ha.wait(15)  # the entry reloads
+    return d
+
+
+async def G2(r: Run):
+    """control refused in "monitoring only" (the control mode; a topology before I8)"""
+    await _refused(r, "monitoring only", await control_mode(r, "monitor", strict=False))
+    await control_mode(r, "full")
+    await r.options()
+
+
+async def G3(r: Run):
+    """an on/off contact or "I don't know" on the terminals: refused, nothing written, the thermostat heats"""
+    for kind in ("on_off", "unknown"):
+        await _refused(r, kind, await r.options(control={"thermostat_kind": kind}, strict=False))
+        chen = await r.s("binary_sensor.otgw_sim_boiler_master_ch_enabled")
+        r.note(f"{kind}: CH enabled on the boiler (the thermostat's): {chen}")
+    await r.options()
+
+
+async def H1(r: Run):
+    """every VT zone unavailable: control follows VT's central boiler while the zones are in
+    their grace — VT turns its helper off as its thermostats go (I12) — then the hand-back to
+    the thermostat and the alarm once no zone is known"""
+    await r.switch(True)
+    await r.ha.wait(60)
+    entries = [await r.ha.entry("versatile_thermostat", z) for z, _ in ZONES]
+    t = time.time()
+    for e in entries:
+        await r.ha.ws_cmd(
+            {"type": "config_entries/disable", "entry_id": e["entry_id"], "disabled_by": "user"}
+        )
+    await r.ha.wait(540)
+    st = await r.st("control_state")
+    reasons = st["attributes"].get("reasons") or []
+    helper = (await r.ha.state(VT_HELPER) or {}).get("state")
+    r.check(
+        "zones_unknown" not in reasons and st["state"] != "handed_back",
+        f"zones in their grace: {st['state']} {reasons}, unknown {st['attributes'].get('unknown_zones')}",
+    )
+    # J4 on qas 01ef0a6: the zones go one by one, so no recognition period need start; VT's
+    # helper goes off with its thermostats, and control follows it (the recognition period,
+    # where it starts, holds the command instead).
+    r.check(
+        helper != "off" or "no_demand" in reasons or "zones_recognition" in reasons,
+        f"control follows VT's helper ({helper}): {st['state']} {reasons}",
+    )
+    r.check(await r.s("alarm_no_zone_known") == "off", "no alarm yet")
+    await r.ha.wait(90)
+    st = await r.st("control_state")
+    r.check(
+        "zones_unknown" in (st["attributes"].get("reasons") or [])
+        and await r.s("alarm_no_zone_known") == "on",
+        f"then: {st['state']} {st['attributes'].get('reasons')}",
+    )
+    sp = r.cmds(t, "setpoint")
+    r.check(
+        st["state"] == "handed_back" and sp and sp[-1][1] == 0,
+        f"handed back to the thermostat: {r.cmds(t)}",
+    )
+    r.note(f"issues {[i['issue_id'] for i in await r.ha.issues()]}")
+    for e in entries:
+        await r.ha.ws_cmd(
+            {"type": "config_entries/disable", "entry_id": e["entry_id"], "disabled_by": None}
+        )
+    await r.ha.wait(45)
+    await r.zones()
+    await r.ha.wait(30)
+    r.check(
+        await r.s("control_state") in ("heating", "idle")
+        and await r.s("alarm_no_zone_known") == "off",
+        f"back: {await r.s('control_state')}",
+    )
+
+
+async def E1(r: Run):
+    """the circuit's highest water temperature (the curve's hard maximum before I8) in hard
+    frost"""
+    d = await r.options(curve={"max_flow": 48.0, "design_flow": 48.0})
+    r.note(f"options {d.get('type')} {d.get('errors')}")
+    await r.sim("set_outdoor", temperature=-25)
+    t = time.time()
+    await r.switch(True)
+    await r.ha.wait(1800)
+    sp = [v for k, v in r.cmds(t, "setpoint")]
+    r.check(sp and max(sp) <= 48.0, f"max setpoint {max(sp) if sp else None}")
+    r.check(
+        "limit_circuit_max" in (await r.attr("control_state", "reasons") or []),
+        f"reasons {await r.attr('control_state', 'reasons')}",
+    )
+    await r.switch(False)
+    await r.ha.wait(10)
+    await r.options()
+
+
+# The living room's VT options as E2 saves them, with or without VT's central mode. "Used by
+# central boiler" stays ticked: VT's central boiler decides whether the boiler heats (I12.8),
+# and the plugin's rooms are the thermostats it counts (I12.11) — unticked, the living room would
+# be no room and never call.
+E2_LIVING = {
+    "name": "zone_living",
+    "temperature_sensor_entity_id": "sensor.boiler_sim_zone_living_temperature",
+    "cycle_min": 5,
+    "device_power": 1,
+    "power_unit": "w",
+    "use_main_central_config": True,
+    "used_by_controls_central_boiler": True,
+}
+
+
+async def _living_central_mode(r: Run, entry_id: str, on: bool) -> str | None:
+    """The living room under VT's central mode, or outside it, through its VT options."""
+    flow = "/api/config/config_entries/options/flow"
+    _s, d = await r.ha.rest("POST", flow, {"handler": entry_id, "show_advanced_options": True})
+    fid = d["flow_id"]
+    await r.ha.rest("POST", f"{flow}/{fid}", {"next_step_id": "main"})
+    await r.ha.rest("POST", f"{flow}/{fid}", {**E2_LIVING, "use_central_mode": on})
+    _s, d = await r.ha.rest("POST", f"{flow}/{fid}", {"next_step_id": "finalize"})
+    await r.ha.wait(20)
+    return d.get("type")
+
+
+async def E2(r: Run):
+    """a zone outside the central mode keeps heating under "Stopped" """
+    entry = await r.ha.entry("versatile_thermostat", "zone_living")
+    try:
+        r.note(f"VT options: {await _living_central_mode(r, entry['entry_id'], False)}")
+        await r.zones()
+        await r.switch(True)
+        await r.ha.wait(60)
+        t = time.time()
+        await r.ha.call(
+            "select",
+            "select_option",
+            entity_id="select.central_configuration_central_mode",
+            option="Stopped",
+        )
+        got = await r.ha.until(lambda: _demand(r), 420, 5)
+        r.note(f"zones: {[(z, await r.s('climate.' + z)) for z, _ in ZONES]}")
+        r.check(
+            got is not None,
+            f"the living room keeps asking and the plugin heats for it (after {got and round(got)} s)",
+        )
+        r.check(0 not in [v for k, v in r.cmds(t, "setpoint")], "no hand-back")
+    finally:
+        # Put back even after a failure: the next scenarios assume every zone under VT's
+        # central mode (J4 of 2026-11-18: an aborted E2 left it out).
+        await r.ha.call(
+            "select",
+            "select_option",
+            entity_id="select.central_configuration_central_mode",
+            option="Auto",
+        )
+        await _living_central_mode(r, entry["entry_id"], True)
+
+
+async def _demand(r: Run) -> bool:
+    return (
+        "demand" in (await r.attr("control_state", "reasons") or [])
+        and await r.s("binary_sensor.otgw_sim_boiler_master_ch_enabled") == "on"
+    )
+
+
+async def E3(r: Run):
+    """VT's activation delay of 120 s holds a start"""
+    raise NotRun(_NO_PLUGIN_DELAY)
+    try:
+        d = await r.options(behaviour={"activation_delay_s": 120})
+        r.note(f"options {d.get('type')} {d.get('errors')}")
+        # Every valve closed for longer than the delay before each call: a start left pending by
+        # an earlier pulse runs on through a drop (VT's rule) and would shorten the wait measured
+        # here — the clean-up leaves the rooms at their targets, VT's TPI pulsing (L7, J4 of
+        # 2026-10-14; as R18).
+        await _rooms_satisfied(r)
+        r.check(await _valves_closed_for(r, 150, 900), "every valve closed for 150 s first")
+        await r.switch(True)
+        starts = []
+        for cycle in range(2):
+            if cycle:
+                await _rooms_satisfied(r)
+                got = await r.ha.until(lambda: _ch_is(r, False), 420, 5)
+                r.check(
+                    got is not None,
+                    f"heating off once the rooms are satisfied (after {got and round(got)} s)",
+                )
+                r.check(
+                    await _valves_closed_for(r, 150, 900),
+                    "every valve closed for 150 s before the call",
+                )
+            # A long call: rooms 3 K below their setpoints keep a valve open well past the
+            # delay; a pulse shorter than the delay would never start the boiler (VT's rule,
+            # said in the option's description).
+            for zone, target in ZONES:
+                await r.sim("set_room_temperature", zone=zone, temperature=target - 3.0)
+            await r.zones()
+            opened = await r.ha.until(lambda: _any_valve_open(r), 420, 1)
+            t_call = time.time()
+            on = await r.ha.until(lambda: _ch_is(r, True), 300, 1)
+            waited = None if on is None else round(time.time() - t_call)
+            starts.append(waited)
+            r.note(
+                f"a valve opened {opened and round(opened)} s after the call; heating on "
+                f"{waited} s after it"
+            )
+        r.check(
+            all(s is not None and s >= 115 for s in starts),
+            f"each start waited at least 120 s: {starts}",
+        )
+    finally:
+        # Restored whatever failed above, so the next scenario finds the base (L7).
+        if await r.s("control") == "on":
+            await r.switch(False)
+            await r.ha.wait(10)
+        await r.options()
+
+
+async def _rooms_satisfied(r: Run) -> None:
+    """Every room above its setpoint: VT closes the valves at its next cycle."""
+    for zone, _target in ZONES:
+        await r.ha.call("climate", "set_temperature", entity_id=f"climate.{zone}", temperature=15.0)
+
+
+async def _valves_closed_for(r: Run, seconds: float, limit: float) -> bool:
+    """Every valve closed for ``seconds`` running, within ``limit`` seconds."""
+    start, since = time.time(), None
+    while time.time() - start < limit:
+        if await _any_valve_open(r):
+            since = None
+        elif since is None:
+            since = time.time()
+        elif time.time() - since >= seconds:
+            return True
+        await r.ha.wait(5)
+    return False
+
+
+async def _any_valve_open(r: Run) -> bool:
+    return any([await r.s(f"switch.boiler_sim_{zone}_valve") == "on" for zone, _target in ZONES])
+
+
+async def _ch_is(r: Run, on: bool) -> bool:
+    return (await r.s("binary_sensor.otgw_sim_boiler_master_ch_enabled")) == ("on" if on else "off")
+
+
+SCENARIOS = {
+    f.__name__: f
+    for f in (
+        B1,
+        B2,
+        B4,
+        B5,
+        C1,
+        C2,
+        C3,
+        C4,
+        C5,
+        D1,
+        D2,
+        D3,
+        D5,
+        D6,
+        D7,
+        D8,
+        D8b,
+        F1,
+        F2,
+        G1,
+        G2,
+        G3,
+        H1,
+        E1,
+        E2,
+        E3,
+    )
+}
+
+
+# --- the instance's base state, and the evidence of a failure ---------------------------------
+
+# What every scenario of a path expects to find, as each instance is set up (docs/en/testing/test-environment.md):
+# keys of the plugin's stored control options ("curve.x" inside the curve; "circuit.x" in the
+# first circuit, which holds the highest water temperature since I8). A key the entry does not
+# store takes the plugin's default, which is what the base means — so a key expected empty
+# (None) must not be stored, and any other is compared only where stored.
+BASE_EXPECT: dict[str, dict[str, object]] = {
+    "opentherm_gw": {
+        # The starts criterion's instances store the boiler's own curve (exponent 1.0): a
+        # gateway scenario on one of them is not run (J4 of 2026-11-18).
+        "curve.exponent": None,
+        "circuit.max_flow": None,
+        "vt_boiler_helper": "input_boolean.j4_vt_central_boiler",  # I12.8
+        "comfort_correction": False,
+        "curve.design_flow": 55.0,
+        "curve.room_mode": "manual",
+    },
+    "entity": {
+        "write_type": "held",
+        "ch_write_type": "held",
+        "hand_back": "value",
+        "hand_back_value": 0.0,
+        "own_room_controller": False,
+        "vt_boiler_helper": "input_boolean.j4_vt_central_boiler",  # I12.8
+        "comfort_correction": False,
+        "curve.room_mode": "manual",
+    },
+    "relay": {
+        "relay_off_timer": "none",
+        "relay_power_on_state": "off",
+        "relay_rest_state": "off",
+        "relay_is_separate_contact": True,
+        "own_room_controller": False,
+        "vt_boiler_helper": "input_boolean.j4_vt_central_boiler",  # I12.8
+    },
+}
+
+
+def stored_control() -> dict[str, object]:
+    """The plugin entry's stored control options, flattened, with its first circuit's — read
+    from the instance's own .storage (read only)."""
+    raw = json.loads(ssh(f"docker exec {CONTAINER} cat /config/.storage/core.config_entries"))
+    entry = next(e for e in raw["data"]["entries"] if e["domain"] == "vtherm_smart_boiler")
+    flat: dict[str, object] = {}
+    for key, value in entry["options"].get("control", {}).items():
+        if isinstance(value, dict):
+            flat |= {f"{key}.{k}": v for k, v in value.items()}
+        else:
+            flat[key] = value
+    circuits = entry["options"].get("circuits") or [{}]
+    flat |= {f"circuit.{k}": v for k, v in circuits[0].items() if v is not None}
+    return flat
+
+
+def base_drift(control: dict[str, object]) -> list[str]:
+    expected = BASE_EXPECT.get(str(control.get("write_path")), {})
+    return [
+        f"{key}: {control[key]!r}, the base {value!r}"
+        for key, value in expected.items()
+        if key in control and control[key] != value
+    ]
+
+
+# Home Assistant writes its config entries to disk a few seconds after a change: a base just
+# saved (base.py, a scenario's restore) is read again before a scenario is refused (J4 of
+# 2026-11-18: B1 and C1 NOT RUN right after base.py, then passed).
+BASE_READ_TRIES = 3
+BASE_READ_WAIT_S = 10.0
+# The gateway topology each scenario needs: the stand-alone gateway's own, the rest the
+# gateway with a wall thermostat — a scenario on an instance of another role is not run (J4 of
+# 2026-11-18: no scenario's role was checked).
+STANDALONE = frozenset({"S1", "S2"})
+# The configuration's role (devenv/config/*.yaml, input_text.j4_role): a scenario runs only on
+# an instance of its role — the gateway's scenarios not on a relay, an entity path, a stand-alone
+# gateway or a starts instance, and the other way round (the test session's review of
+# 2026-11-22: the base and topology alone let a starts instance pass after base.py gateway).
+
+
+def scenario_roles(sid: str | None) -> set[str]:
+    """The roles an instance may have for the scenario ``sid``; any for none."""
+    if sid is None:
+        return {"gateway", "relay", "entity", "standalone", "starts"}
+    if sid in STANDALONE:
+        return {"standalone"}
+    if sid[:1] == "R" and sid[1:].isdigit():
+        return {"relay"}
+    if sid[:1] in ("N", "U") and sid[1:].isdigit():
+        return {"entity"}
+    if sid == "L1" and os.environ.get("J4_WRITE_PATH") == "entity":
+        return {"entity"}
+    return {"gateway"}
+
+
+def topology_drift(control: dict[str, object], sid: str | None) -> list[str]:
+    """The gateway topology the scenario ``sid`` needs, against the stored one."""
+    if sid is None or control.get("write_path") != "opentherm_gw":
+        return []
+    needed = "gateway_standalone" if sid in STANDALONE else "gateway_with_thermostat"
+    found = control.get("topology")
+    return [] if found == needed else [f"topology: {found!r}, the scenario's {needed!r}"]
+
+
+async def base_problem(r: Run, sid: str | None = None) -> str | None:
+    """``None`` with the instance in its base state, of the role the scenario ``sid`` needs;
+    else why a scenario must not run on it — its base changed, its role is another, or it could
+    not be read: a scenario never runs unchecked (J4 of 2026-10-14). A drift is read again
+    before it counts: the last save may not be on disk yet."""
+    role = (await r.ha.state(ROLE_ENTITY) or {}).get("state")
+    if role is None:
+        return (
+            f"no role marker ({ROLE_ENTITY}): deploy the instance with this commit's "
+            "configuration first"
+        )
+    if role not in scenario_roles(sid):
+        return f"the instance's role is {role!r}, the scenario's {sorted(scenario_roles(sid))}"
+    for attempt in range(BASE_READ_TRIES):
+        try:
+            control = await asyncio.to_thread(stored_control)
+        except Exception as err:
+            return f"the base could not be read ({err}): check the instance, then run again"
+        drift = base_drift(control) + topology_drift(control, sid)
+        if not drift or attempt == BASE_READ_TRIES - 1:
+            break
+        await asyncio.sleep(BASE_READ_WAIT_S)
+    r.note(f"base: {base_line(control)}")
+    if drift:
+        return (
+            "the instance is not in its base state (an earlier scenario left it changed; "
+            "restore it first): " + "; ".join(drift)
+        )
+    return None
+
+
+def base_line(control: dict[str, object]) -> str:
+    keys = ["write_path", "topology", *BASE_EXPECT.get(str(control.get("write_path")), {})]
+    return ", ".join(f"{k} {control[k]!r}" for k in dict.fromkeys(keys) if k in control)
+
+
+async def diagnosis(r: Run, since: dt.datetime) -> list[str]:
+    """The evidence of a failed scenario: the plugin's warnings and errors since it began, the
+    control state, the alarms on and the repair issues."""
+    out: list[str] = []
+    try:
+        logs = await asyncio.to_thread(
+            ssh,
+            f"docker logs --since {since:%Y-%m-%dT%H:%M:%SZ} {CONTAINER} 2>&1"
+            " | grep -a vtherm_smart_boiler | grep -a -E 'WARNING|ERROR' | cut -c1-240 | tail -12",
+        )
+        out += [f"log: {line.strip()}" for line in logs.splitlines() if line.strip()]
+    except Exception as err:
+        out.append(f"log: not read ({err})")
+    try:
+        st = await r.st("control_state")
+        a = st["attributes"]
+        out.append(
+            f"control state: {st['state']}, reasons {a.get('reasons')}, latched "
+            f"{a.get('latched_by')}, hand-back pending {a.get('hand_back_pending')}, "
+            f"confirmation {a.get('hand_back_confirmation')}"
+        )
+        out.append(f"alarms on: {await r.alarms_on()}")
+        out.append(f"issues: {[i['issue_id'] for i in await r.ha.issues()]}")
+    except Exception as err:
+        out.append(f"state: not read ({err})")
+    return out
+
+
+def in_order(kinds: list[str], wanted: list[str]) -> bool:
+    """``wanted`` appear in ``kinds`` in this order, others between them allowed."""
+    found = iter(kinds)
+    return all(kind in found for kind in wanted)
+
+
+# The gateway path's setpoint as written: OpenTherm's steps of 1/256 K, the gateway's display of
+# 0.1 K — a written value within this of the decided one is it (F14's 0.05 K and the display's).
+EXACT_SHOWN_K = 0.1
+
+
+async def check_written_exactly(r: Run, since: float) -> None:
+    """L12 (#184): the comfort correction at its limit is written exactly — the last setpoint
+    the gateway got is the control state's target, not 0.47 K under it (the test session's
+    review of 2026-11-22: no scenario read the value)."""
+    target = await r.attr("control_state", "target")
+    written = [v for _k, v in r.cmds(since, "setpoint")]
+    last = written[-1] if written else None
+    r.check(
+        isinstance(target, (int, float))
+        and last is not None
+        and abs(float(last) - float(target)) <= EXACT_SHOWN_K,
+        f"the limit written exactly (L12): written {last}, target {target}",
+    )
+
+
+class NotRun(Exception):
+    """A scenario whose precondition does not hold on the instance: not run, its reason said
+    (J4 of 2026-11-18: Q5 ran with SmartPI still learning from scratch)."""
+
+
+# I12.8: the plugin's own activation delay is gone — VT's central boiler waits its own, set in
+# VT; the scenarios that set the plugin's are to be redone at I12.15.
+_NO_PLUGIN_DELAY = "the plugin has no activation delay of its own since I12.8: VT's is set in VT"
+# I12.9: the water interface is gone — nothing of the plugin's is shown on VT's thermostats.
+_NO_WATER_INTERFACE = "the plugin shows no water data on VT's thermostats since I12.9"
+
+
+async def main(ids: list[str]) -> None:
+    async with HA() as ha:
+        for sid in ids:
+            ent = await ha.entities()
+            r = Run(ha, ent)
+            fn = SCENARIOS[sid]
+            start = dt.datetime.now(dt.UTC)
+            print(f"--- {sid} {start:%H:%M:%S} {fn.__doc__.strip()}", flush=True)
+            # The instance as the scenario finds it: a scenario never runs on an instance an
+            # earlier one left changed — its result would be another configuration's.
+            problem = await base_problem(r, sid)
+            if problem is not None:
+                r.ok = False
+                r.notes.append(f"NOT RUN — {problem}")
+                verdict = "NOT RUN"
+            else:
+                not_run = False
+                try:
+                    await r.reset()
+                    await fn(r)
+                except NotRun as reason:
+                    not_run = True
+                    r.notes.append(f"NOT RUN — {reason}")
+                except Exception:
+                    r.ok = False
+                    last = traceback.format_exc().strip().splitlines()[-1]
+                    r.notes.append(f"FAIL exception: {last}")
+                    traceback.print_exc()
+                finally:
+                    try:
+                        await r.zones_enabled()
+                        await r.reset()
+                    except Exception:
+                        traceback.print_exc()
+                verdict = "NOT RUN" if not_run else "PASS" if r.ok else "FAIL"
+                if verdict == "FAIL":
+                    r.notes += [f"diagnosis — {line}" for line in await diagnosis(r, start)]
+            text = (
+                f"\n### {sid} — {verdict} ({start:%H:%M}–{dt.datetime.now(dt.UTC):%H:%M} UTC, "
+                f"code {CODE})\n{fn.__doc__.strip()}\n"
+                + "\n".join(f"- {n}" for n in r.notes)
+                + "\n"
+            )
+            await asyncio.to_thread(append_result, text)
+            print(text, flush=True)
+
+
+# --- long scenarios -------------------------------------------------------------------------
+
+
+async def D4(r: Run):
+    """another controller, with "return by itself": stepped aside, back once quiet for an hour"""
+    try:
+        d = await r.options(alarms={"return_after_outside_change": True})
+        r.note(f"options {d.get('type')}")
+        await r.switch(True)
+        await r.ha.wait(TRACE)
+        await r.sim("force_setpoint", value=62)
+        got = await r.ha.until(lambda: _handed_back(r), 300, 10)
+        st = await r.st("control_state")
+        r.check(
+            got is not None and st["attributes"].get("latched_by") == ["outside_change"],
+            f"stepped aside after {got and round(got)} s: {st['attributes'].get('latched_by')}",
+        )
+        r.check(r.cmds(0)[-3:] == SAFE, f"last three: {r.cmds(0)[-3:]}")
+        await r.sim("force_setpoint")
+        t = time.time()
+        await r.ha.wait(3000)
+        r.check(
+            r.cmds(t) == [] and not await r.override(),
+            f"quiet under an hour: no return yet ({r.cmds(t)})",
+        )
+        await r.ha.wait(900)
+        st = await r.st("control_state")
+        r.check(
+            await r.override()
+            and st["state"] in ("heating", "idle")
+            and st["attributes"].get("latched_by") == [],
+            f"a new session: {st['state']}, override {await r.override()}",
+        )
+    finally:
+        # The base back even after a failure: the base check does not see an alarm's
+        # return setting (J4 of 2026-11-18).
+        await r.switch(False)
+        await r.ha.wait(10)
+        await r.options()
+
+
+async def _handed_back(r: Run) -> bool:
+    return await r.s("control_state") == "handed_back"
+
+
+# The correction reaches its 3 K in about 2 h of heat flow, and tells at its edge after 3 h
+# there (J4 of 2026-11-18: E4's 3 h ended before the notice could come). In the house of 22 h it
+# rose after about 65 min, reached 3 K after about 2 h 20 min and told after 5.5 h (J4 of
+# 2026-11-23, L19): 8 h at most, done as soon as it tells.
+E4_LOOKS = 96
+
+
+async def E4(r: Run):
+    """the comfort correction raises the water by 3 K at most — written exactly at its limit
+    (L12) — and says so at its edge"""
+    try:
+        d = await r.options(curve={"comfort_correction": True})
+        r.note(f"options {d.get('type')}")
+        r.ent.update(await r.ha.entities())
+        await r.ha.call(
+            "climate", "set_temperature", entity_id="climate.zone_bath", temperature=26.0
+        )
+        # More load, so the burner keeps running: the correction rises only while heat flows.
+        for zone, target in ZONES:
+            await r.sim("set_room_temperature", zone=zone, temperature=target - 3.0)
+        t = time.time()
+        await r.switch(True)
+        await r.ha.wait(120)
+        base = max(v for k, v in r.cmds(t, "setpoint"))
+        r.note(f"curve's setpoint at the start {base}")
+        seen = []
+        for _ in range(E4_LOOKS):
+            await r.ha.wait(300)
+            sp = [v for k, v in r.cmds(t, "setpoint")]
+            seen.append(max(sp))
+            if await r.s("alarm_correction_at_limit") == "on":
+                break
+        r.note(f"highest setpoint every 5 min: {seen}")
+        r.check(max(seen) > base + 1.0, "the correction worked")
+        r.check(max(seen) <= base + 3.1, "and stayed within 3 K")
+        at_edge = await r.s("alarm_correction_at_limit") == "on"
+        r.check(at_edge, "told at the edge")
+        if at_edge:
+            await check_written_exactly(r, t)
+    finally:
+        await r.switch(False)
+        await r.ha.wait(10)
+        await r.options()
+
+
+async def C6(r: Run):
+    """no outdoor reading at all: the last value held, then after 3 h the fallback setpoint — never zero heat"""
+    await r.switch(True)
+    await r.ha.wait(60)
+    for sig in ("outdoor", "weather"):
+        await r.sim("fail_signal", signal=sig)
+    t = time.time()
+    await r.ha.wait(900)
+    r.check(
+        "outdoor_held" in (await r.attr("control_state", "reasons") or []),
+        f"held: {await r.attr('control_state', 'reasons')}",
+    )
+    await r.ha.wait(3 * 3600)
+    reasons = await r.attr("control_state", "reasons") or []
+    sp = r.cmds(t, "setpoint")
+    ch = r.cmds(t, "ch")
+    r.check("outdoor_unknown" in reasons, f"then unknown: {reasons}")
+    r.check(
+        sp and sp[-1][1] >= 20.0 and (not ch or ch[-1][1] is True) and await r.override(),
+        f"heating at the fallback: last setpoint {sp[-1] if sp else None}, last CH {ch[-1] if ch else None}",
+    )
+
+
+SCENARIOS.update({f.__name__: f for f in (D4, E4, C6)})
+
+
+# --- scenarios through the test-only fault injector (j4_faults) and set_room_temperature ----
+
+MAIN_022 = {"monitoring_since": 0.0, "control": {}, "control_store": 1}
+
+
+async def _first_after(r: Run, t: float, wait: float = 40):
+    await r.ha.wait(wait)
+    return r.cmds(t)
+
+
+async def M1(r: Run):
+    """the plugin's own monitor fails: after 5 min the safe hand-back, a blocker; works again: back by itself"""
+    await r.switch(True)
+    await r.ha.wait(60)
+    t = time.time()
+    await r.ha.call("j4_faults", "monitor", failing=True)
+    await r.ha.wait(240)
+    r.check(
+        ("setpoint", 0) not in r.cmds(t) and await r.override(), "four minutes: control goes on"
+    )
+    await r.ha.wait(90)
+    r.check(r.cmds(t)[-3:] == SAFE, f"then the safe hand-back: {r.cmds(t)[-3:]}")
+    st = await r.st("control_state")
+    r.check(
+        st["state"] == "not_allowed" and st["attributes"].get("latched_by") == [],
+        f"a blocker, not a latch: {st['state']}",
+    )
+    r.check(
+        "monitor_failed" in (await r.attr("control", "blockers") or []), "blocker monitor_failed"
+    )
+    r.note(f"issues {[i['issue_id'] for i in await r.ha.issues()]}")
+    t2 = time.time()
+    await r.ha.wait(120)
+    r.check(r.cmds(t2) == [], "nothing written while it fails")
+    await r.ha.call("j4_faults", "monitor", failing=False)
+    await r.ha.wait(30)
+    r.check(not await r.override(), "not yet after 30 s (it must work for a minute)")
+    await r.ha.wait(150)
+    r.check(await r.override() and await r.s("control") == "on", "resumed by itself")
+    r.note(f"issues {[(i['issue_id'], i.get('translation_key')) for i in await r.ha.issues()]}")
+
+
+async def C7(r: Run):
+    """the boiler link lost twice within an hour (I13.2): control takes the boiler again a
+    minute after the first loss ends, ten minutes after the second — a link that keeps dropping
+    does not hand the boiler back and take it again every few minutes"""
+
+    async def handed_back() -> bool:
+        return await r.s("control_state") == "handed_back"
+
+    async def taken() -> bool:
+        return await r.s("control_state") in ("heating", "idle")
+
+    await r.switch(True)
+    await r.ha.wait(60)
+    back: list[float | None] = []
+    for loss in (1, 2):
+        await r.sim("fail_signal", signal="flow")
+        lost = await r.ha.until(handed_back, 480, 5)  # stale for 5 min: lost
+        r.check(lost is not None, f"loss {loss}: handed back after {lost and round(lost)} s")
+        await r.sim("fail_signal", signal="flow", failed=False)
+        back.append(await r.ha.until(taken, 900, 5))
+        r.note(f"loss {loss}: taken again after {back[-1] and round(back[-1])} s of fresh data")
+    first, second = back
+    r.check(
+        first is not None and first < 180,
+        f"first loss: back within 3 min ({first and round(first)} s)",
+    )
+    r.check(
+        second is not None and 540 <= second <= 780,
+        f"second loss within the hour: back after about 10 min ({second and round(second)} s)",
+    )
+
+
+async def M2(r: Run):
+    """the modulation cap (I13.7), ticked at 70 %: the gateway's cap set while control heats,
+    released for a hot-water draw and set again after it, released when control goes off"""
+
+    def caps(since: float) -> list[float]:
+        """The levels sent to the gateway since ``since``; -1 clears the cap (``MM=``)."""
+        return [float(v) for _k, v in r.cmds(since, "max_modulation") if v is not None]
+
+    try:
+        await r.options(behaviour={"modulation_cap": True, "modulation_cap_pct": 70.0})
+        for zone, target in ZONES:  # the rooms call, so control heats
+            await r.sim("set_room_temperature", zone=zone, temperature=target - 3.0)
+        t = time.time()
+        await r.switch(True)
+        await r.ha.wait(300)
+        r.check(70.0 in caps(t), f"the cap set at 70 %: {caps(t)}")
+        t_dhw = time.time()
+        await r.sim("start_dhw", minutes=5)
+        await r.ha.wait(120)
+        during = caps(t_dhw)
+        r.check(bool(during) and during[-1] == -1.0, f"released for hot water: {during}")
+        await r.ha.wait(600)
+        after = caps(t_dhw)
+        r.check(bool(after) and after[-1] == 70.0, f"set again after the draw: {after}")
+        t_off = time.time()
+        await r.switch(False)
+        await r.ha.wait(60)
+        off = caps(t_off)
+        r.check(bool(off) and off[-1] == -1.0, f"released when control goes off: {off}")
+    finally:
+        await r.switch(False)
+        await r.options(behaviour={"modulation_cap": False}, strict=False)
+        await r.zones()
+
+
+async def K1(r: Run):
+    """a crashed run's stores (held, never given back): the full hand-back first, control off"""
+    t = time.time()
+    await r.ha.call(
+        "j4_faults",
+        "restart_with_stores",
+        main=MAIN_022,
+        control={
+            "controlling": True,
+            "last_command": {"heating": True, "setpoint": 55.0, "at": t - 600},
+        },
+    )
+    c = await _first_after(r, t)
+    r.ent.update(await r.ha.entities())
+    r.check(c[:3] == SAFE, f"first: {c[:3]}")
+    r.check(await r.s("control") == "off", f"switch {await r.s('control')}")
+    n = len(r.ha.since(t))
+    await r.ha.wait(180)
+    r.check(len(r.ha.since(t)) == n, "nothing more")
+
+
+async def K2(r: Run):
+    """an entry store of another version and no control store: the full hand-back first"""
+    t = time.time()
+    await r.ha.call(
+        "j4_faults",
+        "restart_with_stores",
+        main={"control": {"controlling": False}},
+        main_version=99,
+        control_removed=True,
+    )
+    c = await _first_after(r, t)
+    r.check(c[:3] == SAFE, f"first: {c[:3]}")
+    r.check(await r.s("control") == "off", f"switch {await r.s('control')}")
+
+
+async def K3(r: Run):
+    """a stored latch with a hand-back owed: the hand-back first; the latch holds until off and on"""
+    t = time.time()
+    await r.ha.call(
+        "j4_faults",
+        "restart_with_stores",
+        main=MAIN_022,
+        control={
+            "controlling": True,
+            "latched": True,
+            "latched_by": ["outside_change"],
+            "hand_back_pending": True,
+            "last_command": {"heating": True, "setpoint": 55.0, "at": t - 600},
+        },
+    )
+    c = await _first_after(r, t)
+    r.check(c[:3] == SAFE, f"first: {c[:3]}")
+    t2 = time.time()
+    await r.switch(True)
+    await r.ha.wait(120)
+    st = await r.st("control_state")
+    r.check(
+        r.cmds(t2) == []
+        and st["state"] == "handed_back"
+        and st["attributes"].get("latched_by") == ["outside_change"],
+        f"latched: {st['state']} {st['attributes'].get('latched_by')}, {r.cmds(t2)}",
+    )
+    await r.switch(False)
+    await r.ha.wait(5)
+    await r.switch(True)
+    await r.ha.wait(25)
+    r.check(await r.override(), "the user's off and on cleared it")
+
+
+async def K4(r: Run):
+    """the entry store says a control store was kept, but it is gone: the full hand-back first, control off"""
+    t = time.time()
+    await r.ha.call("j4_faults", "restart_with_stores", main=MAIN_022, control_removed=True)
+    c = await _first_after(r, t)
+    r.check(c[:3] == SAFE, f"first: {c[:3]}")
+    r.check(await r.s("control") == "off", f"switch {await r.s('control')}")
+    r.note(f"issues {[i['issue_id'] for i in await r.ha.issues()]}")
+
+
+async def K5(r: Run):
+    """a gateway entry without the answer on its thermostat terminals (made before 0.2.2): control stays stopped"""
+    t = time.time()
+    await r.ha.call("j4_faults", "remove_options", section="control", keys=["thermostat_kind"])
+    await r.ha.wait(20)
+    r.ent.update(await r.ha.entities())
+    res = await r.switch(True, refusal_ok=True)
+    await r.ha.wait(600)
+    r.check(r.cmds(t) == [], f"nothing written: {r.cmds(t)}")
+    r.check(
+        "thermostat_kind_unknown" in (await r.attr("control", "blockers") or []),
+        f"blockers {await r.attr('control', 'blockers')}",
+    )
+    r.check(
+        any("thermostat_kind_missing" in i["issue_id"] for i in await r.ha.issues()),
+        f"issue: {[i['issue_id'] for i in await r.ha.issues()]}",
+    )
+    r.note(
+        f"the thermostat's CH on the boiler: {await r.s('binary_sensor.otgw_sim_boiler_master_ch_enabled')}; switch answer {res}"
+    )
+    await r.switch(False)
+    await r.ha.wait(5)
+    await r.options()  # the answer given again
+    r.check(
+        not any("thermostat_kind_missing" in i["issue_id"] for i in await r.ha.issues()),
+        "the issue goes with the answer",
+    )
+
+
+async def E5(r: Run):
+    """VT "Stopped" and a room at 4 °C behind the valve VT keeps closed: no heat, no hand-back,
+    no repair issue — "Stopped" means nobody heats, and frost protection is VT's (I12.10)"""
+    await r.switch(True)
+    await r.ha.wait(60)
+    t = time.time()
+    await r.ha.call(
+        "select",
+        "select_option",
+        entity_id="select.central_configuration_central_mode",
+        option="Stopped",
+    )
+    await r.ha.wait(20)
+    await r.sim("set_room_temperature", zone="zone_living", temperature=4.0)
+    await r.ha.wait(30)
+    st = await r.st("control_state")
+    ch = r.cmds(t, "ch")
+    r.check(
+        st["state"] == "idle" and (not ch or ch[-1][1] is False),
+        f"no heat against closed valves: {st['state']}, {ch[-1:] if ch else []}",
+    )
+    r.check(0 not in [v for k, v in r.cmds(t, "setpoint")], "no hand-back")
+    issues = await r.ha.issues()
+    frost = [i["issue_id"] for i in issues if i["issue_id"].startswith("frost_zone_closed")]
+    r.check(not frost, f"no frost issue of the plugin's (I12.10): {frost}")
+
+
+async def E6(r: Run):
+    """an oversized boiler in mild weather starting often on its own: heating follows VT's
+    central boiler and is never switched off while VT's helper is on"""
+    valves = [f"switch.boiler_sim_{zone}_valve" for zone, _t in ZONES]
+    try:
+        await r.sim("set_boiler", profile="short_cycling")
+        await r.sim("set_outdoor", temperature=10.0)
+        await r.switch(True)
+        t = time.time()
+        seen: list[tuple[float, bool]] = []  # when, and whether a zone called
+        starts, flame = 0, await r.s("binary_sensor.boiler_sim_flame") == "on"
+        while time.time() - t < 3600:
+            st = await r.ha.states()
+            seen.append((time.time(), any(st.get(v, {}).get("state") == "on" for v in valves)))
+            now_flame = st.get("binary_sensor.boiler_sim_flame", {}).get("state") == "on"
+            starts += now_flame and not flame
+            flame = now_flame
+            await r.ha.wait(5)
+        ch = [(at, v) for at, k, v in r.ha.since(t, "ch")]
+        # J4 on qas 01ef0a6: the plugin follows VT's helper at once, 4 ms after the last valve
+        # closes, so a valve sample seconds before still shows a call. The helper's changes as
+        # the recorder kept them judge each switch-off: wrong only if the helper was on all
+        # through the 10 s before it and the 2 s after (the runner's and the instance's clocks).
+        helper = await history(r, VT_HELPER, t)
+        wrong = [
+            round(at - t) for at, on in ch if on is False and on_throughout(helper, at - 10, at + 2)
+        ]
+        r.check(starts >= 6, f"the boiler cycled: {starts} starts in the hour")
+        r.check(any(calling for _w, calling in seen), "a zone called")
+        r.check(
+            not wrong,
+            f"heating off only with no zone calling: {len(ch)} switchings, wrong at {wrong} s",
+        )
+        r.note(f"heating switchings {[(round(at - t), v) for at, v in ch][:20]}")
+    finally:
+        # The gateway role's own boiler (devenv/config/configuration.yaml): the role check keeps
+        # E6 off a starts instance's condensing_large (J4 of 2026-11-18).
+        await r.sim("set_boiler", profile="condensing_small")
+        await r.sim("set_outdoor", temperature=3.0)
+
+
+async def history(r: Run, entity_id: str, since: float) -> list[tuple[float, str]]:
+    """An entity's states since a minute before ``since``, as the recorder kept them: (when, on
+    the instance's clock; state)."""
+    start = dt.datetime.fromtimestamp(since - 60, dt.UTC).isoformat()
+    _s, h = await r.ha.rest(
+        "GET",
+        f"/api/history/period/{start}?filter_entity_id={entity_id}&minimal_response&no_attributes",
+    )
+    return [
+        (dt.datetime.fromisoformat(x["last_changed"]).timestamp(), x["state"])
+        for x in (h[0] if h else [])
+        if x.get("last_changed")
+    ]
+
+
+def on_throughout(states: list[tuple[float, str]], start: float, end: float) -> bool:
+    """Whether the entity was "on" from ``start`` to ``end`` without a break."""
+    before = [state for when, state in states if when <= start]
+    within = [state for when, state in states if start < when <= end]
+    return bool(before) and before[-1] == "on" and all(state == "on" for state in within)
+
+
+GUARD_ALARMS = ("write_failed", "write_ignored", "outside_change", "commands_lost")
+
+
+async def L1(r: Run):
+    """hours of control (J4_HOURS, 12) at a steady outdoor temperature (J4_OUTDOOR, -2 °C) on
+    the gateway, or on the entities with J4_WRITE_PATH=entity, VT's TPI zones pulsing: the
+    setpoint within its limits and kept alive (a held device needs no keep-alive), heating
+    following VT's demand, no guard alarm, nothing latched, hot water never touched; a room left
+    over 1 K short — the default curve too low, the comfort correction off (F11) — told by the
+    long-burn sensor as water too cool"""
+    hours = float(os.environ.get("J4_HOURS", "12"))
+    outdoor = float(os.environ.get("J4_OUTDOOR", "-2"))
+    zones = [f"climate.{zone}" for zone, _t in ZONES]
+    entity = os.environ.get("J4_WRITE_PATH") == "entity"  # the entity path (instance 7)
+
+    def writes(since: float, kind: str) -> list[tuple[float, str, object]]:
+        if not entity:
+            return r.ha.since(since, kind)
+        target = {
+            "setpoint": "number.boiler_sim_flow_setpoint",
+            "ch": "switch.boiler_sim_ch_enable",
+        }[kind]
+        out: list[tuple[float, str, object]] = []
+        for at, domain, service, data in r.ha.calls:
+            ids = data.get("entity_id") or []
+            if at < since or target not in ([ids] if isinstance(ids, str) else ids):
+                continue
+            if domain == "number" and service == "set_value":
+                out.append((at, kind, data.get("value")))
+            elif domain == "switch" and service in ("turn_on", "turn_off"):
+                out.append((at, kind, service == "turn_on"))
+        return out
+
+    await r.sim("set_outdoor", temperature=outdoor)
+    await r.switch(True)
+    t = time.time()
+    samples: list[tuple[float, bool]] = []  # when, and whether a zone's device heated
+    behind_since: float | None = None
+    behind: list[int] = []  # minutes into the run where heating stayed off VT's demand > 90 s
+    raised: set[str] = set()
+    latched: set[str] = set()
+    states: set[str] = set()
+    told: float | None = None  # when the long-burn sensor first said "water too cool"
+    while time.time() - t < hours * 3600:
+        st = await r.ha.states()
+        now = time.time()
+        calling = any(
+            st.get(z, {}).get("attributes", {}).get("hvac_action") == "heating" for z in zones
+        )
+        samples.append((now, calling))
+        ch = writes(t, "ch")
+        if ch and bool(ch[-1][2]) is not calling:
+            behind_since = behind_since or now
+            if now - behind_since > 90 and (
+                not behind or behind[-1] != round((behind_since - t) / 60)
+            ):
+                behind.append(round((behind_since - t) / 60))
+        else:
+            behind_since = None
+        raised |= {
+            a for a in GUARD_ALARMS if st.get(r.ent.get(f"alarm_{a}", ""), {}).get("state") == "on"
+        }
+        cs = st.get(r.ent["control_state"], {})
+        latched |= set(cs.get("attributes", {}).get("latched_by") or [])
+        states.add(cs.get("state"))
+        burn = st.get(r.ent.get("long_burn", ""), {})
+        if (
+            told is None
+            and burn.get("state") == "on"
+            and burn.get("attributes", {}).get("reason") == "water_too_cool"
+        ):
+            told = now
+        await r.ha.wait(10)
+    sp = writes(t, "setpoint")
+    values = [float(v) for _t, _k, v in sp]
+    gaps = [b[0] - a[0] for a, b in pairwise(sp)]
+    ch = writes(t, "ch")
+    toggles = sum(1 for a, b in pairwise(ch) if bool(a[2]) != bool(b[2]))
+    # A heating write matches VT's demand as sampled from 70 s before it (the plugin's 30-s hold
+    # on VT's "off", I12.23, its step and the gateway's 30-s repeat) to 15 s after it: the runner
+    # samples every 10 s, so a change the plugin followed within seconds may be sampled only
+    # after the write. VT's drops of a few seconds at its cycles' boundaries make no write.
+    mismatched = [
+        round((at - t) / 60)
+        for at, _k, v in ch
+        if bool(v) not in {c for when, c in samples if at - 70 <= when <= at + 15}
+        and any(at - 70 <= when <= at + 15 for when, _c in samples)
+    ]
+    rooms = {}
+    for zone, target in ZONES:
+        with contextlib.suppress(TypeError, ValueError):
+            rooms[zone] = round(
+                float(await r.s(f"sensor.boiler_sim_{zone}_temperature")) - target, 2
+            )
+    r.check(
+        bool(values) and all(20.0 <= v <= 70.0 for v in values),
+        f"setpoints {min(values, default=None)}–{max(values, default=None)} °C",
+    )
+    r.check(
+        bool(gaps) and max(gaps) <= 45.0,
+        f"kept alive: the longest gap {gaps and round(max(gaps))} s",
+    )
+    # Heating follows VT: every write as its demand, never behind it (below). How often that
+    # switches is VT's: with the rooms short its zones stay open (J4 of 2026-11-18: 20 toggles
+    # in 12 h, every one right) — a count, not a check.
+    changes = sum(1 for a, b in pairwise(samples) if a[1] != b[1])
+    r.note(f"heating toggles {toggles}, VT's demand changed {changes} times as sampled")
+    r.check(
+        not mismatched, f"every heating write as VT's demand: wrong at minutes {mismatched[:10]}"
+    )
+    r.check(not behind, f"never behind VT's demand over 90 s: at minutes {behind[:10]}")
+    r.check(not raised, f"no guard alarm: {sorted(raised)}")
+    r.check(not latched, f"nothing latched: {sorted(latched)}")
+    r.check(states <= {"heating", "idle"}, f"states seen: {sorted(states)}")
+    r.check(r.ha.since(t, "hot_water") == [], "hot water never touched")
+    # The rooms: how warm the default curve keeps them is the installation's (F11, the comfort
+    # correction off by default since K4); the plugin's part is to say so — a room left over
+    # 1 K short is told by the long-burn sensor, water too cool (J4 of 2026-11-18: it came at
+    # 3.0 h). Too warm is never right.
+    short = [zone for zone, d in rooms.items() if d < -1.0]
+    r.check(all(d < 1.5 for d in rooms.values()), f"no room too warm (K): {rooms}")
+    r.check(
+        not short or told is not None,
+        f"rooms short {short} told as water too cool: "
+        f"{'after ' + str(round((told - t) / 3600, 1)) + ' h' if told else 'never'}",
+    )
+    t2 = time.time()
+    await r.switch(False)
+    await r.ha.wait(20)
+    r.note(f"at the hand-back: {r.cmds(t2)}, state {await r.s('control_state')}")
+
+
+async def W1(r: Run):
+    """the OpenTherm wall thermostat's own program after a hand-back, at its 06:00 UTC switch
+    from 17 to 21 °C in real time: shown on the control switch while the plugin holds the
+    boiler; handed back, the thermostat does not call at night with its room at 19 °C, and
+    calls within minutes once its program raises the room"""
+    now = dt.datetime.now(dt.UTC)
+    switch_at = now.replace(hour=6, minute=0, second=0, microsecond=0)
+    if not 300 < (switch_at - now).total_seconds() < 2400:
+        raise RuntimeError("W1 runs between 05:20 and 05:55 UTC")
+    cs = "sensor.otgw_sim_boiler_control_setpoint"
+    await r.sim("set_room_temperature", zone="zone_living", temperature=19.0)
+    await r.switch(True)
+    await r.ha.wait(120)
+    r.check(
+        await r.attr("control", "wall_thermostat_setpoint") == 17.0,
+        f"the switch shows its night setting: {await r.attr('control', 'wall_thermostat_setpoint')}",
+    )
+    t = time.time()
+    await r.switch(False)
+    await r.ha.wait(90)
+    r.note(f"handed back: {r.cmds(t)}")
+    r.check(
+        float(await r.s(cs)) <= 10.0,
+        f"at night, its room at 19 °C, it does not call: the boiler gets {await r.s(cs)} °C",
+    )
+    await r.ha.wait(max(0.0, switch_at.timestamp() - 60 - time.time()))
+    await r.sim("set_room_temperature", zone="zone_living", temperature=19.0)
+    await r.ha.wait(max(0.0, switch_at.timestamp() + 20 - time.time()))
+    r.check(
+        await r.s("sensor.otgw_sim_thermostat_room_setpoint") == "21.0",
+        f"its program at 06:00: {await r.s('sensor.otgw_sim_thermostat_room_setpoint')} °C",
+    )
+    called = await r.ha.until(lambda: _above(r, cs, 10.0), 300, 5)
+    r.check(
+        called is not None,
+        f"it calls {called and round(called)} s after 06:00: {await r.s(cs)} °C to the boiler",
+    )
+    heats = await r.ha.until(lambda: _is_on(r, "binary_sensor.boiler_sim_ch_active"), 300, 5)
+    r.check(heats is not None, f"the boiler heats on its call ({heats and round(heats)} s)")
+    r.check(
+        r.cmds(t + 60) == [],
+        f"the plugin writes nothing after its hand-back: {r.cmds(t + 60)}",
+    )
+
+
+async def _above(r: Run, entity_id: str, value: float) -> bool:
+    try:
+        return float(await r.s(entity_id)) > value
+    except TypeError, ValueError:
+        return False
+
+
+async def _is_on(r: Run, entity_id: str) -> bool:
+    return await r.s(entity_id) == "on"
+
+
+async def _vt_central_temps(r: Run, tmin: float, tmax: float) -> dict:
+    """VT's central configuration given new temperature limits — in the unit Home Assistant
+    shows: VT takes its limits as numbers in that unit."""
+    ha = r.ha
+    central = await ha.entry("versatile_thermostat", "Central configuration")
+    _s, d = await ha.rest(
+        "POST",
+        "/api/config/config_entries/options/flow",
+        {"handler": central["entry_id"], "show_advanced_options": True},
+    )
+    path = f"/api/config/config_entries/options/flow/{d['flow_id']}"
+    _s, d = await ha.rest("POST", path, {"next_step_id": "main"})
+    body = {}
+    for field in d.get("data_schema") or []:
+        value = (field.get("description") or {}).get("suggested_value", field.get("default"))
+        if value is not None:
+            body[field["name"]] = value
+    body |= {"temp_min": tmin, "temp_max": tmax}
+    _s, d = await ha.rest("POST", path, body)
+    if d.get("type") == "menu":
+        _s, d = await ha.rest("POST", path, {"next_step_id": "finalize"})
+    await ha.wait(20)
+    return d
+
+
+async def T1(r: Run):
+    """Home Assistant in US customary units: the boiler's signals and the weather in °F, VT's
+    zones set in °F; the boiler still gets what the plugin means in °C, no alarm from a reading
+    taken in the wrong unit, and the hand-back arrives"""
+    targets_f = {zone: round(target * 9 / 5 + 32, 1) for zone, target in ZONES}
+    try:
+        await r.ha.ws_cmd({"type": "config/core/update", "unit_system": "us_customary"})
+        await r.ha.wait(10)
+        d = await _vt_central_temps(r, 45.0, 95.0)
+        r.note(f"VT limits 45–95 °F: {d.get('type')} {d.get('errors')}")
+        flow = await r.st("sensor.boiler_sim_flow")
+        r.check(
+            flow["attributes"].get("unit_of_measurement") == "°F",
+            f"the flow in {flow['attributes'].get('unit_of_measurement')}: {flow['state']}",
+        )
+        for zone, target in ZONES:
+            await r.sim("set_room_temperature", zone=zone, temperature=target - 3.0)
+            await r.ha.call(
+                "climate",
+                "set_temperature",
+                entity_id=f"climate.{zone}",
+                temperature=targets_f[zone],
+            )
+        await r.switch(True)
+        t = time.time()
+        await r.ha.wait(1800)
+        values = [float(v) for _k, v in r.cmds(t, "setpoint")]
+        r.check(
+            bool(values) and all(20.0 <= v <= 70.0 for v in values),
+            f"°C at the boiler: {min(values, default=None)}–{max(values, default=None)}",
+        )
+        r.check(
+            await r.s("control_state") in ("heating", "idle"), f"state {await r.s('control_state')}"
+        )
+        on = await r.alarms_on()
+        r.check(not [a for a in on if a != "alarm_outdoor_sensor_suspect"], f"alarms {on}")
+        r.check(
+            await r.attr("control_state", "boiler_heats") in (None, "heats"),
+            f"heats: {await r.attr('control_state', 'boiler_heats')}",
+        )
+        t2 = time.time()
+        await r.switch(False)
+        await r.ha.wait(20)
+        r.check(bool(r.cmds(t2)), f"the hand-back: {r.cmds(t2)}")
+    finally:
+        if await r.s("control") == "on":
+            await r.switch(False)
+            await r.ha.wait(10)
+        await r.ha.ws_cmd({"type": "config/core/update", "unit_system": "metric"})
+        await r.ha.wait(10)
+        await _vt_central_temps(r, 7.0, 35.0)
+        await r.zones()
+
+
+async def _circuit_options(r: Run, changes: dict, item: str) -> None:
+    """Instance 1's circuits changed through one menu item, and the entry's reload waited."""
+    entry = await r.ha.entry("vtherm_smart_boiler")
+    await save_options(
+        r.ha.rest, entry["entry_id"], changes, (item,), required=list(changes), note=r.note
+    )
+    await asyncio.sleep(15)  # the entry reloads
+
+
+async def E7(r: Run):
+    """a circuit run by other automation (I8.8a), added for the scenario, asks through its entity:
+    with no zone calling, heating goes on for it alone and the water rises at the ramp's rate to
+    its need exactly — nothing added (2026-10-14); its entity off, heating goes off again"""
+    asks = CIRCUIT_ASKS_ENTITY
+    if (await r.st(asks))["state"] is None:
+        r.check(False, f"{asks} missing: deploy devenv/config/configuration.yaml first")
+        return
+    await r.ha.call("input_boolean", "turn_off", entity_id=asks)
+    await _circuit_options(r, CIRCUIT_ASKS, "add_circuit")
+    try:
+        for zone, _target in ZONES:  # every room above its target: no zone calls
+            await r.ha.call(
+                "climate", "set_temperature", entity_id=f"climate.{zone}", temperature=15.0
+            )
+        await r.switch(True)
+        await r.ha.wait(120)
+        st = await r.st("control_state")
+        r.check(
+            st["state"] == "idle",
+            f"no zone calls, the circuit not asking: {st['state']} {st['attributes'].get('reasons')}",
+        )
+        t = time.time()
+        await r.ha.call("input_boolean", "turn_on", entity_id=asks)
+        await r.ha.wait(60)
+        st = await r.st("control_state")
+        reasons = st["attributes"].get("reasons") or []
+        r.check(
+            st["state"] == "heating" and "circuit_asks" in reasons,
+            f"heating for the circuit alone: {st['state']} {reasons}",
+        )
+        r.check(
+            ("ch", True) in r.cmds(t, "ch") or await _ch_is(r, True),
+            f"heating enabled: {r.cmds(t)}",
+        )
+        # Control was idle before the ask: the water rises from there at the ramp's rate (S-23:
+        # only a session's first setpoint is the target itself) — its end awaited (L11).
+        deadline = time.time() + RAMP_WAIT
+        while "ramp" in (st["attributes"].get("reasons") or []) and time.time() < deadline:
+            await r.ha.wait(30)
+            st = await r.st("control_state")
+        reasons = st["attributes"].get("reasons") or []
+        need = CIRCUIT_ASKS_NEED
+        setpoints = [v for _k, v in r.cmds(t, "setpoint")]
+        r.check(
+            "ramp" not in reasons and bool(setpoints) and abs(setpoints[-1] - need) < 0.05,
+            f"the water at its need, {need:.0f} °C, once the ramp ends: "
+            f"{setpoints[:2]} … {setpoints[-2:]} {reasons}",
+        )
+        t = time.time()
+        await r.ha.call("input_boolean", "turn_off", entity_id=asks)
+        await r.ha.wait(60)
+        st = await r.st("control_state")
+        r.check(st["state"] == "idle", f"idle once it no longer asks: {st['state']}")
+        r.check(
+            ("ch", False) in r.cmds(t, "ch") or await _ch_is(r, False),
+            f"heating off: {r.cmds(t)}",
+        )
+    finally:
+        await r.ha.call("input_boolean", "turn_off", entity_id=asks)
+        if await r.s("control") == "on":
+            await r.switch(False)
+            await r.ha.wait(10)
+        await _circuit_options(r, REMOVE_CIRCUIT, "circuit_2")  # raises where it is not saved
+
+
+# E7: from the idle setpoint to the circuit's need at the ramp's 1 K/min, with room to spare.
+RAMP_WAIT = 25 * 60
+
+
+async def V1(r: Run):
+    """I9: every VT zone showed the plugin's water data (attribute smart_boiler) — gone with
+    I12.9: the plugin publishes nothing on VT's thermostats; its "gives no heat" sensor is
+    checked in D8"""
+    raise NotRun(_NO_WATER_INTERFACE)
+
+
+# --- I11: control switched in the settings and by automations (plan-0.2-i11.md) -----------
+
+
+async def _control_is(r: Run, state: str) -> bool:
+    return await r.s("control") == state
+
+
+async def I1(r: Run):
+    """I11.1: "Control on" ticked together with another change in "Control mode" (condensing):
+    the entry reloads and the reload's new run takes the boiler — the old one, its options being
+    replaced, never takes it, so nothing is handed back at its stop"""
+    entry_id = (await r.ha.entry("vtherm_smart_boiler"))["entry_id"]
+    seen = await save_options(r.ha.rest, entry_id, {}, ("mode",))
+    condensing = seen["seen"]["mode"].get("condensing")
+    if not isinstance(condensing, bool):
+        raise NotRun('"Control mode" shows no condensing question on this instance')
+    await r.ha.wait(30)
+    t = time.time()
+    try:
+        await save_options(
+            r.ha.rest,
+            entry_id,
+            {CONTROL_ON: True, "condensing": not condensing},
+            ("mode",),
+            required=[CONTROL_ON, "condensing"],
+        )
+        await r.ha.wait(60)
+        r.ent.update(await r.ha.entities())
+        kinds = await r.journal(t)
+        r.check(
+            in_order(kinds, ["stopped", "started", "took_over"]) and "handed_back" not in kinds,
+            f"reloaded, the new run took the boiler, the old one never did: {kinds}",
+        )
+        r.check(
+            await r.s("control") == "on" and await r.override(),
+            f"control on after the reload: {await r.s('control')}",
+        )
+    finally:
+        await r.switch(False)
+        await r.ha.wait(10)
+        await save_options(r.ha.rest, entry_id, {"condensing": condensing}, ("mode",))
+        await r.ha.wait(30)
+
+
+# The test configuration's switch for the automation that calls the action (configuration.yaml).
+SET_CONTROL_SWITCH = "input_boolean.j4_set_control"
+
+
+async def I2(r: Run):
+    """I11.2: an automation switches control with vtherm_smart_boiler.set_control — on, then off
+    with the safe hand-back; the same action called with the runner's token, a person's, is
+    refused (control_in_settings)"""
+    if await r.ha.state(SET_CONTROL_SWITCH) is None:
+        raise NotRun(
+            f"no {SET_CONTROL_SWITCH}: deploy the instance with this commit's configuration"
+        )
+    refused = await r.ha.call("vtherm_smart_boiler", "set_control", enabled=True)
+    await r.ha.wait(5)
+    r.check(
+        "control_in_settings" in str((refused or {}).get("error"))
+        and await r.s("control") == "off",
+        f"a person's call refused: {refused}",
+    )
+    try:
+        await r.ha.call("input_boolean", "turn_on", entity_id=SET_CONTROL_SWITCH)
+        on = await r.ha.until(lambda: _control_is(r, "on"), 60, 2)
+        r.check(on is not None, f"the automation switched control on ({on and round(on)} s)")
+        await r.ha.wait(60)
+        r.check(await r.override(), "control holds the boiler")
+        t = time.time()
+        await r.ha.call("input_boolean", "turn_off", entity_id=SET_CONTROL_SWITCH)
+        off = await r.ha.until(lambda: _control_is(r, "off"), 60, 2)
+        await r.ha.wait(20)
+        r.check(
+            off is not None and r.cmds(t)[-3:] == SAFE,
+            f"the automation switched control off, the safe hand-back: {r.cmds(t)[-3:]}",
+        )
+    finally:
+        await r.ha.call("input_boolean", "turn_off", entity_id=SET_CONTROL_SWITCH)
+
+
+# --- the Boiler page's commands ---------------------------------------------------------------
+
+
+async def P2(r: Run):
+    """what the Boiler page reads on a real Home Assistant: the installation, the curve and a
+    draft of it that saves nothing, the days and the burns (J4 of 2026-11-18: the pack read only
+    the journal; the checks are in page_checks.py)"""
+
+    async def ask(command: str, **fields) -> dict:
+        return await r.ha.ws_cmd({"type": f"vtherm_smart_boiler/{command}", **fields})
+
+    def told(what: str, problems: list[str]) -> None:
+        r.check(not problems, f"{what}: {problems or 'as the page needs it'}")
+
+    before = await ask("installation")
+    told("the installation", installation_problems(before, [f"climate.{z}" for z, _t in ZONES]))
+    saved = await ask("curve")
+    told("the curve", curve_problems(saved))
+    settings = before.get("curve") or {}
+    if "design_flow" in settings:
+        draft = await ask("curve", design_flow=settings["design_flow"] + 5.0)
+        told("a draft of the curve", draft_problems(saved, draft))
+        after = await ask("installation")
+        r.check(after.get("curve") == settings, "the draft saved nothing")
+    told("the days", days_problems(await ask("days")))
+    told("the burns", burns_problems(await ask("burns")))
+
+
+SCENARIOS.update(
+    {
+        f.__name__: f
+        for f in (M1, M2, K1, K2, K3, K4, K5, C7, E5, E6, L1, W1, T1, V1, E7, I1, I2, P2)
+    }
+)
+
+
+if __name__ == "__main__":
+    asyncio.run(main(sys.argv[1:]))

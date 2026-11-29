@@ -10,7 +10,7 @@
 # Smart Boiler for Versatile Thermostat
 
 <p align="center">
-  <img src="documentation/images/logo.png" alt="Smart Boiler for Versatile Thermostat logo" width="280" />
+  <img src="docs/images/logo.png" alt="Smart Boiler for Versatile Thermostat logo" width="280" />
 </p>
 
 <p align="center"><b>
@@ -30,44 +30,99 @@ olejowy, elektryczny lub na inne paliwo, każdy, z którym Home Assistant się k
 pompę ciepła — według tego, czego pomieszczenia naprawdę potrzebują: mniej i dłuższych cykli pracy
 palnika, więcej kondensacji tam, gdzie kocioł kondensuje, mniej paliwa na stopniodzień — przy tym
 samym komforcie w pomieszczeniach i bez zaburzania własnych modeli pomieszczeń w algorytmach stref.
-Zastępuje kocioł centralny VT działający w trybie wł./wył. sterowaniem temperaturą wody w kotle i
-zawsze wie, jak oddać kocioł jego własnemu sterowaniu.
+O tym, kiedy kocioł grzeje, nadal decyduje kocioł centralny VT; wtyczka dokłada sterowanie
+temperaturą wody w kotle i zawsze wie, jak oddać kocioł jego własnemu sterowaniu.
 
 To **nie** jest regulator pomieszczeń (pomieszczenia zostają przy VT i jego algorytmach), nie
 steruje zaworami ani pompami ciepła i nie wysyła żadnych danych poza twój Home Assistant.
 
 # Co robi
 
-- **Najpierw monitorowanie.** Zanim zacznie sterować, obserwuje kocioł przez okres
-  monitorowania (domyślnie 7 dni): cykle pracy palnika i ich długość, kondensację, pobory
-  ciepłej wody, gaz na stopniodzień, problemy z sygnałami oraz werdykt, czy sterowanie się
-  opłaca.
+- **Monitorowanie, a sterowanie, kiedy zechcesz.** Obserwuje kocioł — cykle pracy palnika i ich
+  długość, kondensację, pobory ciepłej wody, gaz na stopniodzień, problemy z sygnałami — a po
+  7 dniach danych daje werdykt, czy sterowanie się opłaca. Dopóki nie włączysz sterowania, kocioł
+  pracuje jak dotąd; włączyć je możesz od pierwszego dnia.
 - **Temperatura wody zależna od pogody** według krzywej, którą wpisujesz, ograniczona najniższą
-  i najwyższą temperaturą wody, pułapem pogodowym i maksimum każdego obiegu.
-- **Włączanie i wyłączanie grzania idzie za strefami VT** — według liczby stref potrzebujących
-  ciepła, łącznej mocy albo otwarcia zaworów, tak jak w kotle centralnym VT — a tryby centralne
-  VT działają przez strefy.
+  i najwyższą temperaturą wody oraz maksimum każdego obiegu.
+- **Grzanie włącza się i wyłącza tak, jak decyduje VT:** kocioł centralny VT, z własnymi progami
+  i opóźnieniem włączenia, przełącza pomocnika wł./wył., a wtyczka idzie za nim. Pomieszczenia to
+  termostaty VT z zaznaczonym „Używane przez kocioł centralny”; ochrona przed mrozem też należy
+  do VT.
 - **Zapisuje przez to, co masz:** wybraną encję, OpenTherm Gateway (`opentherm_gw` z Home
   Assistant albo jego firmware przez MQTT) albo przekaźnik dla kotła wł./wył.
-- **Najpierw bezpieczeństwo:** ochrona przed mrozem, ochrona przed częstym taktowaniem, odczyt
-  zwrotny każdego zapisu, nigdy walka z innym sterownikiem, nic zapisywanego do trwałej pamięci
-  kotła i bezpieczne oddanie kotła jego własnemu sterowaniu przy każdym wyjściu — ponawiane aż
-  do potwierdzenia.
+- **Najpierw bezpieczeństwo:** ochrona przed częstym taktowaniem, odczyt zwrotny każdego
+  zapisu, nigdy walka z innym sterownikiem, nic zapisywanego do trwałej pamięci kotła
+  i bezpieczne oddanie kotła jego własnemu sterowaniu przy każdym wyjściu — ponawiane aż do
+  potwierdzenia.
+- **Strona „Kocioł” w menu bocznym i karty.** Kocioł w jednym miejscu — jego stan, instalacja
+  narysowana z twoich ustawień z obiegami, które biorą wodę, krzywa grzewcza z tym, gdzie jest
+  teraz, ostatnie 24 h do odtworzenia — oraz palnik, zużycie gazu, analizy, dziennik tego, co
+  wtyczka zdecydowała i dlaczego, i alarmy. Nic więcej do instalowania; administrator może tam zmienić krzywą, po
+  potwierdzeniu. Sterowanie przełącza administrator w ustawieniach wtyczki, a także automatyzacje.
 - Każda opcja ma ostrożną wartość domyślną i opis, który mówi, co robi i czym ryzykuje.
 
-# Współpraca z Versatile Thermostat
+# Do czego się przydaje
 
-1. Ustaw termostaty VT dla pomieszczeń ogrzewanych przez kocioł. Jeśli w VT jest skonfigurowany
-   kocioł centralny, odznacz go w centralnej konfiguracji VT i uruchom ponownie Home Assistant:
-   jego miejsce zajmuje wtyczka.
-2. Dodaj jeden wpis **Smart Boiler for Versatile Thermostat** i wybierz strefy VT, które ogrzewa ten
-   kocioł.
-3. Wybierz encję, która dostarcza każdy sygnał kotła — do sterowania co najmniej płomień i
-   temperaturę zasilania.
-4. Pozwól jej monitorować przez okres monitorowania (domyślnie 7 dni) i przeczytaj werdykt.
-5. Potem, jeśli chcesz, ustaw sterowanie w opcjach i włącz **Sterowanie (eksperymentalne)**.
+- **Czy mój kocioł taktuje?** Wskaż sygnały kotła i zostaw sterowanie wyłączone: monitor liczy
+  starty na godzinę, długość cykli pracy palnika, udział kondensacji i gaz na stopniodzień, a jego
+  werdykt mówi, czy warto włączyć sterowanie. Nic nie trafia do kotła.
+- **Kocioł OpenTherm i VT w każdym pomieszczeniu.** Wtyczka ustawia temperaturę wody według
+  temperatury na zewnątrz i włącza oraz wyłącza grzanie tak, jak decyduje kocioł centralny VT —
+  przez OpenTherm Gateway, ESPHome OpenTherm albo EMS-ESP. Z termostatem ściennym na bramce kocioł
+  wraca do niego przy każdym oddaniu sterowania.
+- **Kocioł wł./wył.** Przekaźnik na zaciskach termostatu pokojowego przełącza się tak, jak
+  decyduje kocioł centralny VT; wtyczka sprawdza przekaźnik albo powtarza polecenie i oddaje
+  sterowanie do stanu przekaźnika po oddaniu.
+- **Podłogówka bez mieszacza.** Najwyższa temperatura wody obiegu ogranicza każdą nastawę, a alarm
+  mówi, gdy zmierzone zasilanie długo jest wyższe.
 
-Krok po kroku: [przewodnik użytkownika][guide-pl].
+# Wymagania
+
+| Wymaganie | Wersja |
+|---|---|
+| Home Assistant | 2026.10.4 lub nowszy — wymaga go najnowszy VT (10.6.5) |
+| Versatile Thermostat | 10.6.5 lub nowszy (w Home Assistancie przedstawia się jako 10.6.4); ze starszym VT wtyczka nie steruje kotłem. VT 10.6.5 wymaga Home Assistanta 2026.10.4 i `vtherm_api` 0.9.0 |
+| `vtherm_api` | 0.9.0 lub nowsza, instalowana z VT i wtyczką |
+| SmartPI, Auto-TPI | opcjonalne; działa każdy algorytm stref VT |
+
+Monitorować można każdy kocioł, którego sygnały Home Assistant pokazuje jako encje. Do
+sterowania wtyczka zapisuje przez OpenTherm Gateway (integrację `opentherm_gw` z Home Assistant
+albo jej firmware przez MQTT), ESPHome OpenTherm, EMS-ESP, przekaźnik dla kotła wł./wył. albo inną
+wybraną encję do zapisu. Nie jest zapisywane nic, co kocioł zachowałby w trwałej pamięci. Do tej
+pory testowane tylko z symulowanym kotłem. Co zapisuje każde połączenie i co robi po oddaniu
+sterowania: [przewodnik, część 5][guide-connect].
+
+# Instalacja
+
+**Nie ma jeszcze wydania.** Gdy się pojawi, instaluje się przez HACS jako własne repozytorium
+albo ręcznie: [przewodnik, część 2][guide-install]. Potem [szybki start][guide-start] prowadzi
+przez ustawienia.
+
+# Dokumentacja
+
+Wszystko, czego potrzebuje użytkownik, jest w **przewodniku** — 🇵🇱 [Przewodnik
+użytkownika][guide] · 🇬🇧 [User guide][guide-en]:
+
+| Co chcesz wiedzieć | Gdzie w przewodniku |
+|---|---|
+| Co jest potrzebne, jak zainstalować, pierwsze ustawienia | [1–3][guide] |
+| Jak to działa: werdykt, włączanie i wyłączanie grzania, temperatura wody, mróz (po stronie VT), obiegi, algorytmy stref | [4][guide-how] |
+| Jak podłączyć kocioł i co robi oddanie sterowania przy każdym połączeniu | [5][guide-connect] |
+| Bezpieczeństwo: oddanie sterowania, inne sterowniki, utrata łączności, świeżość danych | [6][guide-safety] |
+| Co znaczy każdy alarm i zgłoszenie w Naprawach | [7][guide-alarms] |
+| Encje | [9][guide-entities] |
+| Jak często odświeżają się dane i co zostaje lokalnie | [10, 11][guide-updates] |
+| Opcje i czym każda ryzykuje | [12][guide-options] |
+| Przykłady automatyzacji | [13][guide-automations] |
+| Rozwiązywanie problemów | [14][guide-troubleshooting] |
+| Znane ograniczenia | [15][guide-limitations] |
+| Usuwanie | [16][guide-removal] |
+
+Specyfikacja, dokumentacja techniczna, plany i raporty z testów są wymienione na
+[mapie dokumentacji][docs-map].
+
+Gałąź `main` zawiera te dokumenty; rozwijany kod jest na gałęzi [`dev`][dev] i trafi do `main`
+z pierwszym wydaniem.
 
 # Stan
 
@@ -75,7 +130,7 @@ Krok po kroku: [przewodnik użytkownika][guide-pl].
 |---|---|
 | 0.1 Monitor (tylko odczyt) | zbudowany, wydany razem z 0.2 |
 | 0.2 Podstawa sterowania | zbudowana; poprawiona po trzech pełnych przeglądach (0.2.1, 0.2.2, 0.2.3) |
-| Testy na testowym Home Assistant | następne |
+| Testy na testowym Home Assistant | trwają |
 | Przegląd przed prawdziwym kotłem | po tych testach |
 | Pierwsze wydanie wstępne (tymczasowo 0.2.3b1) | po przeglądzie |
 
@@ -83,34 +138,14 @@ Krok po kroku: [przewodnik użytkownika][guide-pl].
 
 | Wydanie | Zawartość |
 |---|---|
-| 0.2 Podstawa sterowania | monitor plus sterowanie temperaturą wody, bezpieczne oddanie kotła, ochrona przed mrozem |
-| 0.3 Ochrona przed taktowaniem i wartości pomieszczeń | praca cykliczna i lato/zima z prognozy, limit modulacji, tryb wartości pomieszczeń, podłogówka za zaworem mieszającym |
+| 0.2 Podstawa sterowania | monitor plus sterowanie temperaturą wody, grzanie włączane i wyłączane tak, jak decyduje kocioł centralny VT, bezpieczne oddanie kotła, limit modulacji (na życzenie) |
+| 0.3 Ochrona przed taktowaniem i tryb jak termostat | praca cykliczna, planowanie z prognozy, tryb jak termostat, podłogówka za zaworem mieszającym |
 | 0.4 Uczenie i strojenie | uczenie po stronie wody, propozycje, sezonowe dostrojenie |
 | 0.5 Prognoza | wyprzedzanie dla wolnych grzejników na podstawie zapisanych prognoz |
 | Później | ładowanie ciepłej wody, domyślna lista HACS, więcej urządzeń |
 
 Cele są zamierzeniami, nie zobowiązaniami; każde wydanie zbiera dane dla następnego. Szczegóły:
-[`PLAN.md`][plan] (po angielsku).
-
-# Dokumentacja
-
-| Dokument | Co zawiera |
-|---|---|
-| [`SCOPE.md`][scope] | specyfikacja: co wtyczka robi, jej zasady i wszystkie decyzje (po angielsku) |
-| [`PLAN.md`][plan] | plan rozwoju, wydania i środowisko testowe (po angielsku) |
-| [`docs/`][docs] | plan każdego wydania i przeglądy kodu (po angielsku) |
-| 🇬🇧 [User guide][guide] · 🇵🇱 [Przewodnik użytkownika][guide-pl] | wymagania, instalacja, szybki start, jak to działa, podłączenie kotła, bezpieczeństwo, alarmy |
-| 🇬🇧 [Technical documentation][technical] · 🇵🇱 [Dokumentacja techniczna][technical-pl] | części integracji, jeden krok sterowania, cykl życia, stan trwały, testy |
-| [`CONTRIBUTING.md`][contributing] | jak współtworzyć: gałęzie, testy, zasady (po angielsku) |
-| [`LICENSE`][license] | Apache License 2.0 |
-
-Gałąź `main` zawiera te dokumenty; rozwijany kod jest na gałęzi [`dev`][dev] i trafi do `main`
-z pierwszym wydaniem.
-
-# Instalacja
-
-Jeszcze nie: nie ma wydania. Gdy się pojawi, będzie się instalować przez HACS jako niestandardowe
-repozytorium.
+[plan rozwoju][plan].
 
 # Współtworzenie
 
@@ -135,21 +170,31 @@ Jeśli Smart Boiler for Versatile Thermostat Ci się przydaje, możesz wesprzeć
 
 [vt]: https://github.com/jmcollin78/versatile_thermostat
 [dev]: https://github.com/Shadow-230/vtherm-smart-boiler/tree/dev
-[scope]: SCOPE.md
-[plan]: PLAN.md
-[docs]: docs/
-[guide]: documentation/en/user-guide.md
-[guide-pl]: documentation/pl/user-guide.md
-[technical]: documentation/en/technical.md
-[technical-pl]: documentation/pl/technical.md
+[plan]: docs/pl/development/plan.md
 [contributing]: CONTRIBUTING.md
 [license]: LICENSE
 [releases]: https://github.com/Shadow-230/vtherm-smart-boiler/releases
 [commits]: https://github.com/Shadow-230/vtherm-smart-boiler/commits/dev
+[bmc]: https://buymeacoffee.com/shadow23
+[guide]: docs/pl/user-guide/user-guide.md
+[guide-install]: docs/pl/user-guide/user-guide.md#2-instalacja
+[guide-start]: docs/pl/user-guide/user-guide.md#3-szybki-start
+[guide-how]: docs/pl/user-guide/user-guide.md#4-jak-to-działa
+[guide-connect]: docs/pl/user-guide/user-guide.md#5-podłączenie-kotła
+[guide-safety]: docs/pl/user-guide/user-guide.md#6-bezpieczeństwo-i-oddanie-sterowania
+[guide-alarms]: docs/pl/user-guide/user-guide.md#7-alarmy-i-zgłoszenia-w-naprawach
+[guide-entities]: docs/pl/user-guide/user-guide.md#9-encje
+[guide-updates]: docs/pl/user-guide/user-guide.md#10-jak-często-odświeżają-się-dane
+[guide-options]: docs/pl/user-guide/user-guide.md#12-opcje-i-ryzyko
+[guide-automations]: docs/pl/user-guide/user-guide.md#13-przykłady-automatyzacji
+[guide-troubleshooting]: docs/pl/user-guide/user-guide.md#14-rozwiązywanie-problemów
+[guide-limitations]: docs/pl/user-guide/user-guide.md#15-znane-ograniczenia
+[guide-removal]: docs/pl/user-guide/user-guide.md#16-usuwanie
+[guide-en]: docs/en/user-guide/user-guide.md
+[docs-map]: docs/pl/README.md
 [status-shield]: https://img.shields.io/badge/status-in%20development-orange.svg?style=for-the-badge
 [release-shield]: https://img.shields.io/badge/release-none%20yet-lightgrey.svg?style=for-the-badge
 [commits-shield]: https://img.shields.io/github/commit-activity/m/Shadow-230/vtherm-smart-boiler/dev.svg?style=for-the-badge
 [license-shield]: https://img.shields.io/badge/license-Apache%202.0-blue.svg?style=for-the-badge
 [hacs-shield]: https://img.shields.io/badge/HACS-not%20yet-lightgrey.svg?style=for-the-badge
-[bmc]: https://buymeacoffee.com/shadow23
 [bmc-shield]: https://img.shields.io/badge/buy%20me%20a%20coffee-shadow23-ffdd00.svg?style=for-the-badge&logo=buymeacoffee&logoColor=black

@@ -1,0 +1,1453 @@
+"""Smart Boiler for Versatile Thermostat — a Versatile Thermostat plugin that runs a heating boiler.
+
+Home Assistant is imported inside functions only, so the pure logic in ``core`` can be
+imported and tested on its own.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Callable, Mapping
+from typing import TYPE_CHECKING, Any
+
+from .const import CONTROL, DOMAIN, UNREADABLE_ISSUE, has_control_section, owes_hand_back
+
+if TYPE_CHECKING:
+    from homeassistant.config_entries import ConfigEntry
+    from homeassistant.core import HomeAssistant
+
+    from .config import EntryConfig
+    from .control import ControlUnit
+    from .coordinator import SmartBoilerConfigEntry, SmartBoilerCoordinator
+
+PLATFORMS = ("sensor", "binary_sensor", "switch", "button")
+# I11.2: the action an automation switches control with (the user's decisions of 2026-11-22).
+SET_CONTROL = "set_control"
+# The notice asking what is wired to the gateway's thermostat terminals (answer K, X6).
+KIND_ISSUE = "thermostat_kind_missing"
+# An entity the options name that Home Assistant removed: one repair issue per entity (P-19).
+REMOVED_ISSUE = "entity_removed"
+# Y1's migration: stored alarm reactions decision 7 no longer offers were removed (a warning).
+REACTIONS_REMOVED_ISSUE = "reactions_removed"
+# I12's migration: demand settings VT's central boiler must be given now were set (a warning).
+VT_SETTINGS_ISSUE = "vt_settings_moved"
+# I12.10: the plugin's frost protection gone at migration 24, told once where control was set up.
+FROST_ISSUE = "frost_moved_to_vt"
+# The issues a control unit raises for a hand-back without a latch (decision 7, Y1).
+HAND_BACK_ISSUES = ("hand_back_boiler_link_lost", "hand_back_control_error")
+# SB-10 (decision 12): a setup that failed where the house goes unheated — one issue per entry,
+# its translation key saying whether that is known or only possible.
+NOT_HEATED_ISSUE = "setup_failed_not_heated"
+
+
+# Loaded through Home Assistant's import executor before first use: importing them in the event
+# loop would read them from disk there.
+_RUNTIME_MODULES = (
+    "config",
+    "coordinator",
+    "control",
+    "feature_manager",
+    "entity",
+    "journal",
+    "panel",
+    "websocket_api",
+)
+
+
+async def async_setup_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry) -> bool:
+    from homeassistant.exceptions import ConfigEntryError
+    from homeassistant.helpers.importlib import async_import_module
+
+    for module in _RUNTIME_MODULES:
+        await async_import_module(hass, f"{__package__}.{module}")
+
+    from homeassistant.util import dt as dt_util
+
+    from . import feature_manager
+    from .config import ConfigError, EntryConfig
+    from .control import ControlUnit
+    from .coordinator import SmartBoilerCoordinator
+    from .journal import Journal
+    from .panel import async_add_cards, async_remove_cards
+    from .websocket_api import async_setup_websocket
+
+    try:
+        async_setup_websocket(hass)  # the Boiler page's commands (I10.2), once per run
+    except Exception:  # the page's matter: the monitor, control and a hand-back owed go on
+        logging.getLogger(__name__).exception("The Boiler page's commands could not be registered")
+    try:
+        # A control section that cannot be used leaves control out, not the whole entry: the
+        # monitor keeps running, and a hand-back still owed goes out.
+        config = EntryConfig.from_options(entry.options, strict_control=False)
+    except (AttributeError, ConfigError, KeyError, TypeError, ValueError) as err:
+        # Options this version cannot read — an option a later check refuses, a hand edit, a
+        # section of another shape (PB-06) — stop the entry with a reason, and a boiler the last
+        # run held is not forgotten.
+        await _async_report_owed_from_store(hass, entry)
+        if isinstance(err, ConfigError):
+            code, subject = err.code, err.subject or "-"
+        else:
+            logging.getLogger(__name__).error("The options cannot be read: %s", err)
+            code, subject = "unreadable_options", "-"
+        raise ConfigEntryError(
+            translation_domain=DOMAIN,
+            translation_key="invalid_options",
+            # P-74: the reason in the user's language, as the options form shows it.
+            translation_placeholders={
+                "reason": await _async_options_error_text(hass, code),
+                "subject": subject,
+            },
+        ) from err
+    # PB-55: the registry entry of every entity the options name, as setup starts — the follower
+    # is registered last, so a rename or removal during setup is found by these at its end.
+    registered = _registry_ids(hass, entry)
+    coordinator = SmartBoilerCoordinator(hass, entry, config)
+    forwarded = False
+    try:
+        # What the last run left, first: a hand-back it owed is made before anything else can
+        # fail, and the unit that makes it is the one that runs (P-05, C14).
+        await coordinator.async_load()
+        coordinator.journal = Journal(hass, entry.entry_id)
+        await coordinator.journal.async_load()
+        if config.control.configured:
+            raw = control_as_run(entry.options)
+            control = ControlUnit(hass, coordinator, config.control, raw=raw)
+            control.restore(coordinator.stored_control)
+            coordinator.control = control
+        else:
+            coordinator.hand_back_unit = _hand_back_unit(
+                hass, coordinator, config, coordinator.stored_control
+            )
+            await _async_forget_control_session(coordinator)
+            _forget_latch_issue(hass, entry)
+        for unit in _units(coordinator):
+            await unit.async_hand_back_owed(dt_util.utcnow().timestamp())
+        _report_control_problem(hass, entry, config)
+        _report_thermostat_kind(hass, entry, config)
+        await coordinator.async_start()
+        await coordinator.async_config_entry_first_refresh()
+        for unit in _units(coordinator):
+            await unit.async_start()
+        entry.runtime_data = coordinator
+        await coordinator.async_load_texts()  # the coded lists' texts (P-39)
+        forwarded = True  # before: a forward that fails part-way leaves platforms set up
+        await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+        if coordinator.control is not None:
+            # I11.3: the wish the control store kept comes back at once, where the control
+            # switch gave it back when added (P-11); with none stored, control is off.
+            await coordinator.control.async_restore_enabled(coordinator.control.stored_wish is True)
+        feature_manager.async_attach(hass, coordinator)
+        entry.async_on_unload(entry.add_update_listener(_async_options_updated))
+        # The journal (I10.6) follows from here: the start, then each change.
+        entry.async_on_unload(coordinator.journal.async_follow(coordinator))
+        _register_set_control(hass, entry)
+        coordinator.async_start_background()
+        # Renames and removals are followed only for an entry that runs (P-19).
+        entry.async_on_unload(_follow_entities(hass, entry, coordinator, registered))
+        _forget_not_heated(hass, entry)  # the plugin runs: a failed setup's issue goes (SB-10)
+        # Last, once nothing can fail: a failed setup removes nothing from the registry (PB-07).
+        _remove_stale_entities(hass, entry, coordinator)
+        # The Boiler page's cards in the card picker while the entry runs (I10.8) — a display's
+        # matter: failing, they leave the entry running.
+        try:
+            cards = await async_add_cards(hass)
+        except Exception:
+            logging.getLogger(__name__).exception("The Boiler page's cards could not be loaded")
+        else:
+            if cards:
+                entry.async_on_unload(lambda: async_remove_cards(hass))
+    except Exception:
+        await _async_setup_failed(hass, entry, coordinator, forwarded=forwarded)
+        raise
+    return True
+
+
+def _register_set_control(hass: HomeAssistant, entry: SmartBoilerConfigEntry) -> None:
+    """I11.2: the action an automation switches control with, while the entry runs — with the
+    checks the settings make (on refused while a blocker that needs the user remains, off with
+    the safe hand-back). A person calling it — from a dashboard, a script they start, the
+    developer tools — is sent to the settings, where an administrator switches control (the
+    user's decisions of 2026-11-22): only an automation's call carries no user. An automation
+    started by hand ("Run", ``automation.trigger``) carries none either — Home Assistant gives
+    its run a context of its own — so anyone who may run it switches control: the
+    administrator's choice in writing it, said in the user guide (the user's decision of
+    2026-11-22, after the test session's review)."""
+    import probatio as vol
+    from homeassistant.core import ServiceCall
+    from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+    from homeassistant.helpers import config_validation as cv
+    from homeassistant.util import dt as dt_util
+
+    async def set_control(call: ServiceCall) -> None:
+        if call.context.user_id is not None:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="control_in_settings"
+            )
+        coordinator = getattr(entry, "runtime_data", None)
+        unit = None if coordinator is None else coordinator.control
+        if unit is None or unit.hand_back_only:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="control_not_running"
+            )
+        if call.data["enabled"]:
+            refused = unit.blockers_for_on(dt_util.utcnow().timestamp())
+            if refused:
+                raise ServiceValidationError(
+                    translation_domain=DOMAIN,
+                    translation_key=f"blocked_{refused[0]}",
+                    translation_placeholders={"count": str(len(refused) - 1)},
+                )
+            await unit.async_set_enabled(True)
+        elif not await unit.async_set_enabled(False):
+            # PB-39: control is off, but the boiler did not take the hand-back.
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="hand_back_failed")
+
+    hass.services.async_register(
+        DOMAIN, SET_CONTROL, set_control, schema=vol.Schema({vol.Required("enabled"): cv.boolean})
+    )
+    entry.async_on_unload(lambda: hass.services.async_remove(DOMAIN, SET_CONTROL))
+
+
+async def _async_options_error_text(hass: HomeAssistant, code: str) -> str:
+    """P-74: an options error's text in Home Assistant's language — English where it has none,
+    the code itself where no text exists."""
+    from homeassistant.helpers.translation import async_get_translations
+
+    try:
+        texts = await async_get_translations(hass, hass.config.language, "options", {DOMAIN})
+    except Exception:  # the entry stops with its reason all the same
+        return code
+    return texts.get(f"component.{DOMAIN}.options.error.{code}", code)
+
+
+async def _async_setup_failed(
+    hass: HomeAssistant,
+    entry: SmartBoilerConfigEntry,
+    coordinator: SmartBoilerCoordinator,
+    *,
+    forwarded: bool = False,
+) -> None:
+    """Nothing of a failed setup keeps running: the units hand back again if still owed (a
+    persistent issue tells of one that did not get through), the platforms forwarded are
+    unloaded — their entities go, their registry entries stay — so the next setup sets them up
+    again (PB-07), then every clock, listener and task stops. Home Assistant retries a setup
+    that is not ready, which hands back first again; after an error, the issue stays until a
+    reload or an options change. Last, where the house is left unheated, SB-10's issue says so
+    (``_report_not_heated``)."""
+    from . import feature_manager
+    from .control import report_owed_hand_back
+
+    logger = logging.getLogger(__name__)
+    try:
+        feature_manager.async_detach(hass, coordinator)
+    except Exception:
+        logger.exception("Could not let go of VT after a failed setup")
+    for unit in _units(coordinator):
+        await unit.async_stop()  # hands back again if still owed; never raises
+    if forwarded:
+        try:
+            await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+        except Exception:
+            logger.exception("Could not unload the platforms after a failed setup")
+    try:
+        await coordinator.async_stop()
+    except Exception:
+        logger.exception("Could not stop cleanly after a failed setup")
+    if not coordinator.loaded:
+        # The stores could not even be read: what they owe is reported from them, cautiously.
+        await _async_report_owed_from_store(hass, entry)
+    else:
+        if not _units(coordinator) and owes_hand_back(coordinator.stored_control):
+            # Owed with nothing to make it (the options that took the boiler are gone).
+            report_owed_hand_back(hass, entry.entry_id, persistent=True)
+        _report_not_heated(hass, entry, coordinator.stored_control)
+    if hasattr(entry, "runtime_data"):
+        # Not left for the options flow or a listener to take for a running entry.
+        object.__delattr__(entry, "runtime_data")
+
+
+def _units(coordinator: SmartBoilerCoordinator) -> list[ControlUnit]:
+    return [unit for unit in (coordinator.control, coordinator.hand_back_unit) if unit is not None]
+
+
+async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Bring an entry stored by an earlier version to this one's options."""
+    from .const import REMOVED_CONTROL_OPTIONS
+    from .control_config import MIGRATED_HARD_MIN
+
+    if entry.version > 1:
+        return False  # from a newer version: nothing here can read it
+    if entry.minor_version < 2:
+        options = dict(entry.options)
+        boiler = options.get("boiler")
+        if isinstance(boiler, dict) and "shared_return" in boiler:
+            options["boiler"] = {k: v for k, v in boiler.items() if k != "shared_return"}
+        control = options.get(CONTROL)
+        if isinstance(control, dict):
+            options[CONTROL] = {
+                key: value for key, value in control.items() if key not in REMOVED_CONTROL_OPTIONS
+            }
+        hass.config_entries.async_update_entry(entry, options=options, minor_version=2)
+    if entry.minor_version < 3:
+        # X6 (decision 2): the lowest water temperature's default became 20 °C; a control
+        # section stored without one keeps 0.2.1's 25 °C, so no floor drops silently
+        # (provisional, K4).
+        options = dict(entry.options)
+        control = options.get(CONTROL)
+        if (
+            has_control_section(options)
+            and isinstance(control, Mapping)
+            and control.get("hard_min") in (None, "")
+        ):
+            options[CONTROL] = {**control, "hard_min": MIGRATED_HARD_MIN}
+        hass.config_entries.async_update_entry(entry, options=options, minor_version=3)
+    if entry.minor_version < 4:
+        _migrate_alarms(hass, entry)
+    if entry.minor_version < 5:
+        _migrate_pressure_high(hass, entry)
+    if entry.minor_version < 6:
+        _migrate_design_outdoor(hass, entry)
+    if entry.minor_version < 7:
+        _migrate_comfort_correction(hass, entry)
+    if entry.minor_version < 8:
+        _migrate_room_mode(hass, entry)
+    if entry.minor_version < 9:
+        _migrate_reference_room(hass, entry)
+    if entry.minor_version < 10:
+        _migrate_foreign_heat(hass, entry)
+    if entry.minor_version < 11:
+        _migrate_zone_values(hass, entry)
+    if entry.minor_version < 12:
+        _migrate_correction_range(hass, entry)
+    if entry.minor_version < 13:
+        _migrate_building(hass, entry)
+    if entry.minor_version < 14:
+        _migrate_room_values(hass, entry)
+    if entry.minor_version < 15:
+        _migrate_topics(hass, entry)
+    if entry.minor_version < 16:
+        _migrate_monitor_mode(hass, entry)
+    if entry.minor_version < 17:
+        _migrate_relay_reads(hass, entry)
+    if entry.minor_version < 18:
+        _migrate_read_backs(hass, entry)
+    if entry.minor_version < 19:
+        _migrate_highest_water(hass, entry)
+    if entry.minor_version < 20:
+        _migrate_circuit_zones(hass, entry)
+    if entry.minor_version < 21:
+        # The count by zones written here once went with I12's demand settings (22).
+        hass.config_entries.async_update_entry(entry, minor_version=21)
+    if entry.minor_version < 22:
+        _migrate_vt_decides(hass, entry)
+    if entry.minor_version < 23:
+        _migrate_learning_pauses(hass, entry)
+    if entry.minor_version < 24:
+        _migrate_frost(hass, entry)
+    if entry.minor_version < 25:
+        _migrate_rooms_from_vt(hass, entry)
+    return True
+
+
+def _migrate_comfort_correction(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """G11 B (minor version 7): the comfort correction was on by default in full control (until
+    K4, 2026-11-17, where it is off again). A
+    control section that never stored an answer ran with it off (its default since K4.1), and
+    keeps that: "off" is written into it. A stored answer stays; an entry without control gets
+    the new default once control is set up."""
+    from .control_config import with_correction_answer
+
+    options = dict(entry.options)
+    if has_control_section(options):
+        options[CONTROL] = with_correction_answer(options[CONTROL])
+    hass.config_entries.async_update_entry(entry, options=options, minor_version=7)
+
+
+def _migrate_room_mode(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """G11 D (minor version 8): the curve's room temperature is Auto by default now. A control
+    section's curve that stored no mode ran on the value entered, and keeps that: "Manual" is
+    written into it, its stored room temperature kept (none stored: 20 °C, as it ran)."""
+    from .control_config import with_room_mode
+
+    options = dict(entry.options)
+    if has_control_section(options):
+        options[CONTROL] = with_room_mode(options[CONTROL])
+    hass.config_entries.async_update_entry(entry, options=options, minor_version=8)
+
+
+def _migrate_reference_room(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """I8.1 (minor version 9): the reference room is gone
+    (`docs/en/development/plans/plan-0.2-i8.md` B1) — the plugin is for the boiler; its stored
+    settings go with it. Its three sensors leave the registry at the next setup, as entities the
+    options no longer create."""
+    from .const import REFERENCE_ROOM
+
+    options = {key: value for key, value in entry.options.items() if key != REFERENCE_ROOM}
+    hass.config_entries.async_update_entry(entry, options=options, minor_version=9)
+
+
+def _migrate_foreign_heat(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """I8.1c (minor version 10): foreign heat is gone (`docs/en/development/plans/plan-0.2-i8.md`
+    B3) — a room warmed by something else is VT's and SmartPI's to handle; the zones' sources and
+    the monitor's hold time go. Their binary sensors leave the registry at the next setup."""
+    from .const import MONITOR, ZONES
+
+    options = dict(entry.options)
+    zones = options.get(ZONES)
+    if isinstance(zones, list):
+        options[ZONES] = [
+            {key: value for key, value in zone.items() if key != "foreign_heat"}
+            if isinstance(zone, Mapping)
+            else zone
+            for zone in zones
+        ]
+    monitor = options.get(MONITOR)
+    if isinstance(monitor, Mapping) and "foreign_heat_hold_min" in monitor:
+        options[MONITOR] = {k: v for k, v in monitor.items() if k != "foreign_heat_hold_min"}
+    hass.config_entries.async_update_entry(entry, options=options, minor_version=10)
+
+
+def _migrate_zone_values(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """I8.1d (minor version 11): the per-zone values are gone
+    (`docs/en/development/plans/plan-0.2-i8.md` B4) — the zones' emitter output and exponent, which
+    only a per-zone sensor used, and the monitor's "near room temperature". Their entities leave the
+    registry at the next setup."""
+    from .const import MONITOR, ZONES
+
+    options = dict(entry.options)
+    zones = options.get(ZONES)
+    if isinstance(zones, list):
+        options[ZONES] = [
+            {k: v for k, v in zone.items() if k not in ("reference_output_w", "exponent")}
+            if isinstance(zone, Mapping)
+            else zone
+            for zone in zones
+        ]
+    monitor = options.get(MONITOR)
+    if isinstance(monitor, Mapping) and "near_room_k" in monitor:
+        options[MONITOR] = {k: v for k, v in monitor.items() if k != "near_room_k"}
+    hass.config_entries.async_update_entry(entry, options=options, minor_version=11)
+
+
+def _migrate_correction_range(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """I8.3 (minor version 12): the curve's "correction range" is gone
+    (`docs/en/development/plans/plan-0.2-i8.md` B6); the comfort correction's own limit is the only
+    bound above the curve. A narrower stored range becomes that limit, and one too small to let any
+    correction through switches the correction off — control runs as it did."""
+    from .control_config import without_correction_range
+
+    options = dict(entry.options)
+    if CONTROL in options:  # any section, set up or not: the key goes everywhere
+        options[CONTROL] = without_correction_range(options[CONTROL])
+    hass.config_entries.async_update_entry(entry, options=options, minor_version=12)
+
+
+# The design load the form takes, in kW (I8.3b): a converted loss coefficient is kept within it.
+DESIGN_LOAD_BOUNDS = (0.5, 200.0)
+
+
+def _migrate_building(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """I8.3b (minor version 13): the floor area, the insulation and the thermal mass are gone
+    (`docs/en/development/plans/plan-0.2-i8.md` B5) — they gave only rules of thumb no function
+    needed. An entered loss coefficient becomes the design load it gives at the stored design
+    outdoor temperature and the indoor reference (20 °C unless stored), to 0.1 kW, so the heat loss
+    stays as entered; it replaced a stored design load before, and does so now (logged). A value
+    outside the form's range is brought into it (logged); one that is no positive number is
+    dropped."""
+    import math
+
+    from .const import BUILDING, PARAMETERS
+
+    log = logging.getLogger(__name__)
+    options = dict(entry.options)
+    building = options.get(BUILDING)
+    if isinstance(building, Mapping):
+        gone = ("floor_area", "insulation", "thermal_mass")
+        building = {k: v for k, v in building.items() if k not in gone}
+        options[BUILDING] = building
+    params = options.get(PARAMETERS)
+    if isinstance(params, Mapping) and "loss_coefficient" in params:
+        raw = params["loss_coefficient"]
+        options[PARAMETERS] = {k: v for k, v in params.items() if k != "loss_coefficient"}
+        loss = raw if isinstance(raw, int | float) and not isinstance(raw, bool) else None
+        if loss is not None and math.isfinite(loss) and loss > 0:
+            design_outdoor = _stored_float(params.get("design_outdoor"), -15.0)
+            indoor = _stored_float(params.get("indoor_reference"), 20.0)
+            exact = loss * (indoor - design_outdoor)
+            low, high = DESIGN_LOAD_BOUNDS
+            load = round(min(max(exact, low), high), 1)
+            if not low <= exact <= high:
+                log.warning(
+                    "The entered loss coefficient %s kW/K gives a design load of %.1f kW, outside "
+                    "the form's %s to %s kW: %s kW is kept",
+                    raw, exact, low, high, load,
+                )  # fmt: skip
+            target = dict(building) if isinstance(building, Mapping) else {}
+            before = target.get("design_load_kw")
+            if before not in (None, "") and before != load:
+                log.info(
+                    "The entered loss coefficient replaces the design load %s kW: %s kW",
+                    before,
+                    load,
+                )
+            target["design_load_kw"] = load
+            options[BUILDING] = target
+    hass.config_entries.async_update_entry(entry, options=options, minor_version=13)
+
+
+def _migrate_room_values(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """I8.4 (minor version 14): "room temperature only" left the mode panel until it works
+    (`docs/en/development/plans/plan-0.2-i8.md` C2); an entry with it reads as monitoring only —
+    what it did. The boiler class stays: both keep control off, and the class follows the connection
+    alike."""
+    from .const import BOILER
+    from .control_config import ROOM_VALUES_FROM_BEFORE, ControlMode
+
+    options = dict(entry.options)
+    boiler = options.get(BOILER)
+    if isinstance(boiler, Mapping) and boiler.get("control_mode") == ROOM_VALUES_FROM_BEFORE:
+        options[BOILER] = {**boiler, "control_mode": ControlMode.MONITOR.value}
+    hass.config_entries.async_update_entry(entry, options=options, minor_version=14)
+
+
+def _migrate_topics(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """I8.4b (minor version 15): the OTGW firmware's MQTT topics were stored twice — with the
+    connection, for the repeats, and in the control section, for the writes; they are stored
+    once now, with the connection (`docs/en/development/plans/plan-0.2-i8.md` D2). Where the two
+    differ, the control section's go there — what the writes used (Claude's call), logged."""
+    from .const import BOILER
+    from .control_config import MQTT_TOPIC_KEYS
+
+    options = dict(entry.options)
+    control = options.get(CONTROL)
+    if isinstance(control, Mapping) and any(key in control for key in MQTT_TOPIC_KEYS):
+        boiler = dict(options.get(BOILER) or {}) if isinstance(options.get(BOILER), Mapping) else {}
+        for key in MQTT_TOPIC_KEYS:
+            value = control.get(key)
+            if value in (None, ""):
+                continue
+            if boiler.get(key) not in (None, "", value):
+                logging.getLogger(__name__).info(
+                    "The connection's MQTT %s %r is replaced by the control's %r, which the "
+                    "writes used",
+                    key,
+                    boiler[key],
+                    value,
+                )
+            boiler[key] = value
+        options[BOILER] = boiler
+        options[CONTROL] = {k: v for k, v in control.items() if k not in MQTT_TOPIC_KEYS}
+    hass.config_entries.async_update_entry(entry, options=options, minor_version=15)
+
+
+def _migrate_monitor_mode(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """I8.4c (minor version 16): a gateway that only listens ("monitor mode") was a topology;
+    it is the control mode "monitoring only" now (`docs/en/development/plans/plan-0.2-i8.md` B7,
+    Claude's call). The control section is kept, without the topology, which allowed no control; the
+    class follows the connection where one is stored."""
+    from .const import BOILER
+    from .control_config import (
+        MONITOR_MODE_FROM_BEFORE,
+        Connection,
+        ControlMode,
+        boiler_class_for,
+    )
+
+    options = dict(entry.options)
+    control = options.get(CONTROL)
+    if isinstance(control, Mapping) and control.get("topology") == MONITOR_MODE_FROM_BEFORE:
+        options[CONTROL] = {k: v for k, v in control.items() if k != "topology"}
+        stored = options.get(BOILER)
+        boiler = dict(stored) if isinstance(stored, Mapping) else {}
+        boiler["control_mode"] = ControlMode.MONITOR.value
+        try:
+            connection = Connection(str(boiler.get("connection")))
+        except ValueError:
+            connection = None  # made before the question: its class stays
+        if connection is not None:
+            boiler["class"] = boiler_class_for(connection, ControlMode.MONITOR).value
+        options[BOILER] = boiler
+    hass.config_entries.async_update_entry(entry, options=options, minor_version=16)
+
+
+def _migrate_relay_reads(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """I8.5a (minor version 17): a relay asks whether the boiler is read through another
+    integration too (`docs/en/development/plans/plan-0.2-i8.md` D4); an entry with a boiler signal
+    mapped beyond what a relay reads answers Yes, so none of them goes at the next save. An age
+    limit stored for a signal not mapped (or for a weather entity not set) judged nothing and goes
+    (D7)."""
+    from .const import BOILER, FRESHNESS, RELAY_READS, RELAY_SIGNALS, SIGNALS, WEATHER
+    from .control_config import Connection
+
+    options = dict(entry.options)
+    stored = options.get(SIGNALS)
+    signals = stored if isinstance(stored, Mapping) else {}
+    stored = options.get(BOILER)
+    boiler = dict(stored) if isinstance(stored, Mapping) else {}
+    if (
+        boiler.get("connection") == Connection.RELAY.value
+        and not isinstance(boiler.get(RELAY_READS), bool)
+        and any(key not in RELAY_SIGNALS for key in signals)
+    ):
+        options[BOILER] = {**boiler, RELAY_READS: True}
+    freshness = options.get(FRESHNESS)
+    if isinstance(freshness, Mapping):
+        mapped = set(signals) | ({WEATHER} if options.get(WEATHER) else set())
+        options[FRESHNESS] = {k: v for k, v in freshness.items() if k in mapped}
+    hass.config_entries.async_update_entry(entry, options=options, minor_version=17)
+
+
+def _migrate_read_backs(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """I8.5b (minor version 18): control's read-backs are boiler signals
+    (`docs/en/development/plans/plan-0.2-i8.md` D3) — the setpoint read-back the "CH setpoint"
+    signal, the heating on/off read-back a signal field of its own; the control section keeps
+    neither. Where the setpoint read-back and the signal were set and differ, the read-back's
+    entity, which control was judged with, replaces the signal's — logged. Signals of another shape
+    are left as stored, with the read-backs where they were, for the options' check to report."""
+    from .const import READ_BACK_SIGNALS, SIGNALS
+
+    options = dict(entry.options)
+    control = options.get(CONTROL)
+    stored = options.get(SIGNALS)
+    if (
+        isinstance(control, Mapping)
+        and any(key in control for key in READ_BACK_SIGNALS.values())
+        and (stored is None or isinstance(stored, Mapping))  # another shape: left for the check
+    ):
+        signals = dict(stored or {})
+        for signal, key in READ_BACK_SIGNALS.items():
+            value = control.get(key)
+            if value in (None, ""):
+                continue
+            if signals.get(signal) not in (None, "", value):
+                logging.getLogger(__name__).info(
+                    "The signal %s %r is replaced by the control's read-back %r, which control "
+                    "was judged with",
+                    signal,
+                    signals[signal],
+                    value,
+                )
+            signals[signal] = value
+        options[SIGNALS] = signals
+        kept = READ_BACK_SIGNALS.values()
+        options[CONTROL] = {k: v for k, v in control.items() if k not in kept}
+    hass.config_entries.async_update_entry(entry, options=options, minor_version=18)
+
+
+def _migrate_highest_water(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """I8.7a (minor version 19): the curve's highest water temperature is merged into the
+    circuits' (`docs/en/development/plans/plan-0.2-i8.md` F2). Each circuit's maximum becomes the
+    lower of its own and the control section's — the boiler's water never went above that — and the
+    section keeps none. A section that writes and stores none ran with the default, which counts as
+    its; one that is no number in the circuits' range is the default too. The default is what a
+    circuit without a maximum gets now, so only another value is written there (no too-hot alarm the
+    user never set); where no circuit is stored, the one the options imply (``main``, fed straight)
+    gets it. Circuits of another shape are left as stored, and the section's value with them, as is
+    a circuit maximum that is no number in the circuits' range, for the options' check to report."""
+    from .config import CIRCUIT_BOUNDS
+    from .const import CIRCUITS
+    from .control_config import CONTROL_DEFAULTS, HARD_MAX_FROM_BEFORE
+
+    options = dict(entry.options)
+    control = options.get(CONTROL)
+    circuits = options.get(CIRCUITS)
+    writes = isinstance(control, Mapping) and control.get("write_path") not in (None, "", "none")
+    if (
+        isinstance(control, Mapping)
+        and (HARD_MAX_FROM_BEFORE in control or writes)
+        and (circuits is None or isinstance(circuits, list))
+    ):
+        default = float(CONTROL_DEFAULTS["hard_max"])
+        low, high = CIRCUIT_BOUNDS["max_flow"]
+        highest = _stored_float(control.get(HARD_MAX_FROM_BEFORE), default)
+        if not low <= highest <= high:
+            highest = default
+        # The default is what a circuit without a maximum gets now: only another is written,
+        # so no circuit gains a too-hot alarm its user never set.
+        stored = circuits or (
+            [{"id": "main", "control": "unmixed_shared"}] if highest != default else []
+        )
+        merged: list[Any] = []
+        for item in stored:
+            raw = item.get("max_flow") if isinstance(item, Mapping) else None
+            # One that is no number in the circuits' range is left for the check to report.
+            readable = raw is None or low <= _stored_float(raw, high + 1.0) <= high
+            if isinstance(item, Mapping) and readable and (raw is not None or highest != default):
+                own = _stored_float(raw, highest)
+                item = {**item, "max_flow": min(own, highest)}
+            merged.append(item)
+        if merged or circuits is not None:
+            options[CIRCUITS] = merged
+        options[CONTROL] = {k: v for k, v in control.items() if k != HARD_MAX_FROM_BEFORE}
+    hass.config_entries.async_update_entry(entry, options=options, minor_version=19)
+
+
+def _migrate_circuit_zones(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """I8.7c (minor version 20): the zones are the circuits'
+    (`docs/en/development/plans/plan-0.2-i8.md` F4) — each circuit lists the zones it feeds, and of
+    them those with underfloor heating and those with convectors (F2); the zones' section keeps
+    whether a zone's valves close when it is off (``zones_on_circuits``). What cannot move safely is
+    left as stored, for the options' check to report."""
+    from .config import zones_on_circuits
+
+    options = dict(entry.options)
+    moved = zones_on_circuits(options)
+    if moved is not None:
+        options.update(moved)
+    hass.config_entries.async_update_entry(entry, options=options, minor_version=20)
+
+
+def _migrate_vt_decides(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """I12 (minor version 22, the user's decision of 2026-11-25): VT's central boiler decides
+    whether the boiler heats, with its own thresholds and activation delay; the plugin's demand
+    settings go from the control section. Where one was set that VT's central boiler must now be
+    given — a power or opening threshold, a count above 1, an activation delay above 0 — one
+    warning issue says so, with the values."""
+    from homeassistant.helpers import issue_registry as ir
+
+    from .control_config import vt_settings_set, without_vt_settings
+
+    options = dict(entry.options)
+    control = options.get(CONTROL)
+    moved = vt_settings_set(control) if has_control_section(options) else {}
+    if isinstance(control, Mapping):
+        options[CONTROL] = without_vt_settings(control)
+    hass.config_entries.async_update_entry(entry, options=options, minor_version=22)
+    if moved:
+        ir.async_create_issue(
+            hass,
+            DOMAIN,
+            f"{VT_SETTINGS_ISSUE}_{entry.entry_id}",
+            is_fixable=False,
+            is_persistent=True,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key=VT_SETTINGS_ISSUE,
+            translation_placeholders=moved,
+        )
+
+
+def _migrate_learning_pauses(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """I12.9 (minor version 23, the user's decision of 2026-11-25): the plugin pauses no zone's
+    learning any more — that is the user's, through SmartPI 1.0's "heating unavailable" input or
+    an automation on the "boiler gives no heat" sensor — so the setting goes from the control
+    section."""
+    from .control_config import without_learning_pauses
+
+    options = dict(entry.options)
+    control = options.get(CONTROL)
+    if isinstance(control, Mapping):
+        options[CONTROL] = without_learning_pauses(control)
+    hass.config_entries.async_update_entry(entry, options=options, minor_version=23)
+
+
+def _migrate_frost(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """I12.10 (minor version 24, the user's decision of 2026-11-25): the plugin's own frost
+    protection goes — VT's frost preset and central mode make the rooms call — so its settings go
+    from the control section. Where control was set up, one warning issue says that frost
+    protection is VT's alone now: a house that relied on the plugin's is otherwise unprotected."""
+    from homeassistant.helpers import issue_registry as ir
+
+    from .control_config import without_frost
+
+    options = dict(entry.options)
+    control = options.get(CONTROL)
+    tell = has_control_section(options)
+    if isinstance(control, Mapping):
+        options[CONTROL] = without_frost(control)
+    hass.config_entries.async_update_entry(entry, options=options, minor_version=24)
+    if tell:
+        ir.async_create_issue(
+            hass,
+            DOMAIN,
+            f"{FROST_ISSUE}_{entry.entry_id}",
+            is_fixable=False,
+            is_persistent=True,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key=FROST_ISSUE,
+        )
+
+
+def _migrate_rooms_from_vt(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """I12.11 (minor version 25, the user's decision of 2026-11-25): the rooms are VT's — the
+    thermostats VT hands over and counts for its central boiler — so the zones' section goes,
+    "valves close when off" with it; the only circuit takes every room, its list of rooms (and
+    the devices it fed of them) going; several circuits keep theirs, the mapping of rooms to
+    circuits (``config.rooms_from_vt``)."""
+    from .config import rooms_from_vt
+
+    options = rooms_from_vt(entry.options)
+    hass.config_entries.async_update_entry(entry, options=options, minor_version=25)
+
+
+def _stored_float(raw: Any, default: float) -> float:
+    """A stored number, or ``default`` where none (or no finite number) is stored."""
+    import math
+
+    if isinstance(raw, bool) or not isinstance(raw, int | float) or not math.isfinite(raw):
+        return default
+    return float(raw)
+
+
+def control_as_run(options: Mapping[str, Any]) -> Any:
+    """The control section as control runs it, kept with what took the boiler and compared with
+    it at a restart: the building's design outdoor temperature in its curve, where the curve has
+    none of its own (I6), the connection's MQTT topics where it writes over MQTT (I8.4b) and the
+    signals' read-backs where it writes water temperatures (I8.5b) — so the section compares as
+    before the values moved, and a change to them is a change to control's options."""
+    from .const import BOILER, PARAMETERS, SIGNALS
+    from .control_config import with_boiler_inputs
+
+    section = with_boiler_inputs(options.get(CONTROL), options.get(BOILER), options.get(SIGNALS))
+    params = options.get(PARAMETERS)
+    if not isinstance(section, Mapping) or not isinstance(params, Mapping):
+        return section
+    curve = section.get("curve")
+    value = params.get("design_outdoor")
+    if not isinstance(curve, Mapping) or "design_outdoor" in curve or value in (None, ""):
+        return section
+    return {**section, "curve": {**curve, "design_outdoor": value}}
+
+
+def _migrate_design_outdoor(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """I6 (minor version 6): the design outdoor temperature is one value, the building's, which
+    the curve uses and edits. A curve's own value moves there and replaces the building's, so
+    control's curve stays as it ran; the heat-loss estimate from the design load then uses it
+    too, and a value it replaces is logged. A value the building could not take (not a number,
+    or outside −45 to 10 °C: a hand edit) stays in the curve, which control reads first."""
+    import math
+
+    from .const import PARAMETERS
+    from .control_config import CURVE_BOUNDS
+
+    low, high = CURVE_BOUNDS["design_outdoor"]
+    options = dict(entry.options)
+    control = options.get(CONTROL)
+    curve = control.get("curve") if isinstance(control, Mapping) else None
+    params = options.get(PARAMETERS, {})
+    value = curve.get("design_outdoor") if isinstance(curve, Mapping) else None
+    if (
+        isinstance(control, Mapping)
+        and isinstance(curve, Mapping)
+        and isinstance(params, Mapping)
+        and isinstance(value, int | float)
+        and not isinstance(value, bool)
+        and math.isfinite(value)
+        and low <= value <= high
+    ):
+        replaced = params.get("design_outdoor")
+        if replaced not in (None, "", value):
+            logging.getLogger(__name__).warning(
+                "The design outdoor temperature is now one value: the heating curve's %s °C "
+                "replaces the building's %s °C",
+                value,
+                replaced,
+            )
+        options[PARAMETERS] = {**params, "design_outdoor": value}
+        options[CONTROL] = {
+            **control,
+            "curve": {k: v for k, v in curve.items() if k != "design_outdoor"},
+        }
+    hass.config_entries.async_update_entry(entry, options=options, minor_version=6)
+
+
+def _migrate_pressure_high(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Decision 13 of 0.2.3 (SB-18, minor version 5): the high-pressure limits have no default
+    any more; an entry from before with the water pressure mapped keeps the 2.5 / 2.8 bar it ran
+    with — written into its options, shown and editable in the form — so no alarm drops
+    silently; a stored limit stays as stored."""
+    from .config import migrated_pressure_high
+    from .const import MONITOR
+
+    options = dict(entry.options)
+    monitor = migrated_pressure_high(options)
+    if monitor is not None:
+        options[MONITOR] = monitor
+    hass.config_entries.async_update_entry(entry, options=options, minor_version=5)
+
+
+def _migrate_alarms(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Y1 (minor version 4): 0.2.1's two low-pressure limits give way to the one "add water"
+    threshold — none by default; a stored value other than the old default carries over — and
+    the stored alarm reactions decision 7 no longer offers go; one warning issue names those
+    that were set to hand back and now only inform. No version with stored options was ever
+    released: this serves development entries and hand-edited options."""
+    from homeassistant.helpers import issue_registry as ir
+
+    from .config import migrated_monitor
+    from .const import MONITOR
+    from .control_config import migrated_reactions
+
+    options = dict(entry.options)
+    monitor = options.get(MONITOR)
+    if isinstance(monitor, Mapping):
+        options[MONITOR] = migrated_monitor(monitor)
+    removed: list[str] = []
+    control = options.get(CONTROL)
+    if isinstance(control, Mapping) and "alarm_reactions" in control:
+        kept, removed = migrated_reactions(control)
+        options[CONTROL] = {**control, "alarm_reactions": kept}
+    hass.config_entries.async_update_entry(entry, options=options, minor_version=4)
+    if removed:
+        ir.async_create_issue(
+            hass,
+            DOMAIN,
+            f"{REACTIONS_REMOVED_ISSUE}_{entry.entry_id}",
+            is_fixable=False,
+            is_persistent=True,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key=REACTIONS_REMOVED_ISSUE,
+            translation_placeholders={"alarms": ", ".join(removed)},
+        )
+
+
+async def async_unload_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry) -> bool:
+    from . import feature_manager
+
+    coordinator = entry.runtime_data
+    for unit in _units(coordinator):
+        await unit.async_stop()  # hand back before anything else goes
+    if coordinator.journal is not None:
+        try:
+            await coordinator.journal.async_stop()  # after the hand-back, which it journals
+        except Exception:  # the unload goes on: the platforms, the timers, the listeners
+            logging.getLogger(__name__).exception("The journal could not be written at the unload")
+    feature_manager.async_detach(hass, coordinator)
+    try:
+        unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    finally:
+        # PB-59: the units have handed back; a platform that failed to unload must not leave
+        # the timers, listeners, store writes and notices running until a restart.
+        await coordinator.async_stop()
+    return unloaded
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """The entry is gone: a hand-back it still owed can no longer be retried, so the user is
+    told, with a repair issue that outlives the entry. A control state that cannot be read
+    counts as owed wherever control was configured."""
+    from pathlib import Path
+
+    from homeassistant.helpers import issue_registry as ir
+    from homeassistant.helpers.importlib import async_import_module
+
+    await async_import_module(hass, f"{__package__}.coordinator")
+    await async_import_module(hass, f"{__package__}.journal")
+    from .coordinator import (
+        INSTALLATION_ISSUE,
+        INSTALLATION_WARNINGS,
+        alive_store,
+        async_read_control_state,
+        control_store,
+        main_store,
+        rooms_store,
+    )
+    from .forecasts import remove_partition_files
+    from .journal import journal_store
+    from .panel import async_hide_panel
+
+    async_hide_panel(hass)  # the page goes with the entry (a reload keeps it: F17)
+    _delete_removed_issues(hass, entry.entry_id)
+    for key in (
+        "hand_back_owed",
+        "hand_back_taken_by_other",
+        "monitor_failed",  # the monitor's issue, or its note (V6)
+        "control_stopped_heating",  # a blocker stopped heating (V7)
+        "control_state_not_saved",  # the control store cannot be written (PB-16)
+        "control_latched",  # the entry's one latch issue (V7)
+        "no_zone_known",  # every zone unknown (decision 3, X3)
+        KIND_ISSUE,  # the thermostat-terminals question not answered (X6)
+        "wall_thermostat_fallback",  # the wall thermostat on a gateway set low (X6)
+        "lowest_water_suggestion",  # the lowest water temperature's suggestion (X6)
+        "control_options_invalid",
+        "zone_cycle_short",  # VT zones cycling under 10 min while controlling (K4)
+        "vt_command_not_helper",  # VT's central boiler commands switch anything else (I12)
+        UNREADABLE_ISSUE,
+        NOT_HEATED_ISSUE,  # a failed setup left the house unheated (SB-10)
+        # Y1: the notifications (a reload keeps them), the hand-back issues, the migration's.
+        "add_water",
+        "pressure_high",
+        "flue_gas_high",
+        "pressure_falling",
+        "boiler_fault",
+        *HAND_BACK_ISSUES,
+        REACTIONS_REMOVED_ISSUE,
+        VT_SETTINGS_ISSUE,
+        FROST_ISSUE,
+        # P-94: the installation's warnings (Y3).
+        *(f"{INSTALLATION_ISSUE}_{code.value}" for code in INSTALLATION_WARNINGS),
+    ):
+        ir.async_delete_issue(hass, DOMAIN, f"{key}_{entry.entry_id}")
+    # The one entry (P-125) is gone: VT's feature-manager issue goes with it (PB-50).
+    await async_import_module(hass, f"{__package__}.feature_manager")
+    from .feature_manager import async_remove_issue
+
+    async_remove_issue(hass)
+    store = main_store(hass, entry.entry_id)
+    control = control_store(hass, entry.entry_id)
+    read = await async_read_control_state(
+        hass, entry.entry_id, entry.options, main=store, control=control
+    )
+    if read.owed:
+        ir.async_create_issue(
+            hass,
+            DOMAIN,
+            f"hand_back_owed_after_removal_{entry.entry_id}",
+            is_fixable=False,
+            is_persistent=True,
+            severity=ir.IssueSeverity.ERROR,
+            translation_key="hand_back_owed_after_removal",
+        )
+    # Nothing of the entry stays behind: its stores — the last-run record and the rooms'
+    # history too — and its forecast weeks.
+    await control.async_remove()
+    await alive_store(hass, entry.entry_id).async_remove()
+    await journal_store(hass, entry.entry_id).async_remove()
+    await rooms_store(hass, entry.entry_id).async_remove()
+    await store.async_remove()
+    await hass.async_add_executor_job(
+        remove_partition_files, Path(hass.config.path(".storage")), entry.entry_id
+    )
+
+
+def _report_control_problem(hass: HomeAssistant, entry: ConfigEntry, config: EntryConfig) -> None:
+    from homeassistant.helpers import issue_registry as ir
+
+    issue_id = f"control_options_invalid_{entry.entry_id}"
+    if config.control_problem is None:
+        ir.async_delete_issue(hass, DOMAIN, issue_id)
+        return
+    # The raw reason goes to the log, not into a translated text (U9).
+    logging.getLogger(__name__).warning(
+        "The control options cannot be used, so control is off: %s", config.control_problem
+    )
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        issue_id,
+        is_fixable=False,
+        severity=ir.IssueSeverity.ERROR,
+        translation_key="control_options_invalid",
+    )
+
+
+def _report_thermostat_kind(hass: HomeAssistant, entry: ConfigEntry, config: EntryConfig) -> None:
+    """Answer K: a gateway entry without an answer to the thermostat-terminals question keeps
+    control stopped (its blocker), and this repair issue asks for the answer; it goes at the
+    setup after the answer is stored (every options save sets the entry up again)."""
+    from homeassistant.helpers import issue_registry as ir
+
+    from .control_config import thermostat_kind_missing
+
+    issue_id = f"{KIND_ISSUE}_{entry.entry_id}"
+    if not thermostat_kind_missing(config.control):
+        ir.async_delete_issue(hass, DOMAIN, issue_id)
+        return
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        issue_id,
+        is_fixable=False,
+        severity=ir.IssueSeverity.ERROR,
+        translation_key=KIND_ISSUE,
+    )
+
+
+async def _async_report_owed_from_store(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """The options cannot be read, so no unit can hand back: if the last run left the boiler
+    held — or its control state cannot be read while the options hold a control section — the
+    user is told, for good, and can settle it by hand. Then SB-10's issue, from the same read."""
+    from .control import report_owed_hand_back
+    from .coordinator import async_read_control_state
+
+    state: Mapping[str, Any] | None = None
+    try:
+        read = await async_read_control_state(hass, entry.entry_id, entry.options)
+    except Exception:  # an unexpected failure: the cautious answer
+        logging.getLogger(__name__).exception("Could not read the stored control state")
+        owed = has_control_section(entry.options)
+    else:
+        owed, state = read.owed, read.state
+    if owed:
+        report_owed_hand_back(hass, entry.entry_id, persistent=True)
+    _report_not_heated(hass, entry, state)
+
+
+def _report_not_heated(
+    hass: HomeAssistant, entry: ConfigEntry, state: Mapping[str, Any] | None
+) -> None:
+    """SB-10 (decision 12): a setup that failed — after its owed hand-back — where a hand-back
+    stops heating and the stored wish (``state``, the control state as read; ``None`` where it
+    could not be read) is not a clear "off" raises at once a persistent error-level issue: the
+    plugin did not start and the house is not heated, or may not be where no options tell what a
+    hand-back does (``failed_setup_report``). The alarms that would tell of it live in the
+    control unit, which does not run. Otherwise an earlier one goes; a setup that works, or the
+    entry's removal, removes it."""
+    from homeassistant.helpers import issue_registry as ir
+
+    from .control_config import failed_setup_report
+
+    report = failed_setup_report(entry.options, state)
+    if report is None:
+        _forget_not_heated(hass, entry)
+        return
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        f"{NOT_HEATED_ISSUE}_{entry.entry_id}",
+        is_fixable=False,
+        is_persistent=True,
+        severity=ir.IssueSeverity.ERROR,
+        translation_key=report.value,
+    )
+
+
+def _forget_not_heated(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    from homeassistant.helpers import issue_registry as ir
+
+    ir.async_delete_issue(hass, DOMAIN, f"{NOT_HEATED_ISSUE}_{entry.entry_id}")
+
+
+def _hand_back_unit(
+    hass: HomeAssistant,
+    coordinator: SmartBoilerCoordinator,
+    config: EntryConfig,
+    stored: Mapping[str, Any],
+) -> ControlUnit | None:
+    """Control is not in the options, but the last run left a hand-back owed (``stored``, the
+    control state read at setup): a unit built from the options that took the boiler makes it,
+    and does nothing else."""
+    from homeassistant.helpers import issue_registry as ir
+
+    from .control import ControlUnit
+    from .control_config import parse_control
+
+    if not owes_hand_back(stored):
+        return None
+    taken_with = stored.get("taken_with")
+    options = None
+    if isinstance(taken_with, Mapping):
+        try:
+            options = parse_control(taken_with, config.installation, None)
+        except Exception:  # whatever cannot be read: the user is asked to hand back by hand
+            options = None
+    if options is None or not options.configured:
+        logging.getLogger(__name__).error(
+            "A hand-back is owed, but the options that took the boiler are gone: return the "
+            "boiler to its own control by hand"
+        )
+        entry_id = coordinator.config_entry.entry_id
+        ir.async_create_issue(
+            hass,
+            DOMAIN,
+            f"hand_back_owed_{entry_id}",
+            is_fixable=True,
+            severity=ir.IssueSeverity.ERROR,
+            translation_key="hand_back_owed",
+            data={"entry_id": entry_id},
+        )
+        return None
+    unit = ControlUnit(hass, coordinator, options, raw=taken_with, hand_back_only=True)
+    unit.restore(stored)
+    return unit
+
+
+async def _async_forget_control_session(coordinator: SmartBoilerCoordinator) -> None:
+    """Control is not in the options: the wish and the last command the last run stored go at
+    once, so control added back later starts off, with nothing to give again. A unit that only
+    hands back stores them so itself."""
+    stored = coordinator.stored_control
+    if not stored.get("enabled") and stored.get("last_command") is None:
+        return
+    coordinator.stored_control = {**stored, "enabled": False, "last_command": None}
+    await coordinator.async_save_control_now()
+
+
+def _forget_latch_issue(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Control is not in the options: no control switch is left to clear the latch its issue
+    tells of (V7), nor a hand-back without a latch to resume (Y1), so their issues go."""
+    from homeassistant.helpers import issue_registry as ir
+
+    for key in ("control_latched", *HAND_BACK_ISSUES):
+        ir.async_delete_issue(hass, DOMAIN, f"{key}_{entry.entry_id}")
+
+
+async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Reload for a change of the options only: a reload hands control back and starts a new
+    session, which a new title or preference — the options' level of detail too, which changes
+    only what they show — must not cause."""
+    from .const import LEVEL
+
+    def meaningful(options: Mapping[str, Any]) -> dict[str, Any]:
+        return {key: value for key, value in options.items() if key != LEVEL}
+
+    coordinator = getattr(entry, "runtime_data", None)
+    if coordinator is None or meaningful(entry.options) != meaningful(coordinator.options):
+        if coordinator is not None and coordinator.journal is not None:
+            # The journal names the sections saved changed (I10.6), before the reload.
+            old, new = meaningful(coordinator.options), meaningful(entry.options)
+            changed = sorted(key for key in old.keys() | new.keys() if old.get(key) != new.get(key))
+            try:
+                coordinator.journal.settings_saved(changed)
+            except Exception:  # the save is made all the same
+                logging.getLogger(__name__).exception(
+                    "The journal could not note the settings save"
+                )
+        # Not running (its setup failed): whatever changed, it is set up again.
+        await hass.config_entries.async_reload(entry.entry_id)
+
+
+def _remove_stale_entities(
+    hass: HomeAssistant, entry: ConfigEntry, coordinator: SmartBoilerCoordinator
+) -> None:
+    """Entities the options no longer create — a circuit taken out, a signal unmapped,
+    control removed — go from the registry. Disabled ones the platforms still create stay. Only
+    a platform that set itself up in this setup says what is stale: one that failed or did not
+    run keeps its registry entries — names, areas, disabled flags (PB-07)."""
+    from homeassistant.helpers import entity_registry as er
+
+    registry = er.async_get(hass)
+    expected = coordinator.expected_entities
+    for registered in er.async_entries_for_config_entry(registry, entry.entry_id):
+        if registered.domain in coordinator.platforms_set_up and (
+            (registered.domain, registered.unique_id) not in expected
+        ):
+            registry.async_remove(registered.entity_id)
+
+
+def _registry_ids(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, str]:
+    """Each entity the options name that is in the entity registry, with its registry entry."""
+    from homeassistant.helpers import entity_registry as er
+
+    from .config import named_entities
+
+    registry = er.async_get(hass)
+    return {
+        entity: found.id
+        for entity in named_entities(entry.options)
+        if (found := registry.async_get(entity)) is not None
+    }
+
+
+def _follow_entities(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    coordinator: SmartBoilerCoordinator,
+    registered: Mapping[str, str] | None = None,
+) -> Callable[[], None]:
+    """P-19 (follow, provisional, K4): every entity the options name — and, for a unit that
+    only hands back, the options the boiler was taken with — is followed in the entity registry.
+    A rename is carried into the options, one reload as any options save (X5.13), and into what
+    control keeps for it; a removal raises a repair issue naming the fields, and the plugin goes
+    on without the entity (the missing-data rules) until it is back or the options no longer
+    name it. Any other change of the registry is not the plugin's."""
+    from homeassistant.core import Event, callback
+    from homeassistant.helpers import entity_registry as er
+    from homeassistant.helpers import issue_registry as ir
+    from homeassistant.helpers.event import async_track_entity_registry_updated_event
+
+    named = _named_entities(entry, coordinator)
+    _clear_removed_issues(hass, entry, named)
+    # Renames of one batch — a device renamed renames its entities one after the other — are
+    # applied together at the next turn of the event loop: the options' save starts the reload
+    # at once, and its unload would stop following before the rest of the batch.
+    pending: list[tuple[str, str]] = []
+
+    @callback
+    def follow_pending() -> None:
+        renames = list(pending)
+        pending.clear()
+        _follow_renames(hass, entry, coordinator, renames)
+
+    @callback
+    def changed(event: Event[er.EventEntityRegistryUpdatedData]) -> None:
+        data = event.data
+        entity = data["entity_id"]
+        if data["action"] == "update":
+            old = data.get("old_entity_id")
+            if isinstance(old, str) and old != entity:
+                if not pending:
+                    hass.loop.call_soon(follow_pending)
+                pending.append((old, entity))
+        elif data["action"] == "remove":
+            fields = _named_entities(entry, coordinator).get(entity, ())
+            _report_removed(hass, entry, entity, fields)
+        else:  # registered again: back in Home Assistant
+            ir.async_delete_issue(hass, DOMAIN, _removed_issue_id(entry.entry_id, entity))
+
+    # PB-55: what changed while the entry was set up, before this listener — found through the
+    # registry entries noted as setup began (``registered``): followed or reported as above.
+    registry = er.async_get(hass)
+    missed: list[tuple[str, str]] = []
+    for entity, registry_id in (registered or {}).items():
+        found = registry.entities.get_entry(registry_id)
+        if found is None:
+            _report_removed(hass, entry, entity, named.get(entity, ()))
+        elif found.entity_id != entity:
+            missed.append((entity, found.entity_id))
+    if missed:
+        _follow_once_set_up(hass, entry, coordinator, missed)
+    return async_track_entity_registry_updated_event(hass, list(named), changed)
+
+
+def _follow_once_set_up(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    coordinator: SmartBoilerCoordinator,
+    renames: list[tuple[str, str]],
+) -> None:
+    """PB-55: renames found at the end of setup are followed — an options save, so a reload —
+    only once the setup has returned to whoever started it: a reload begun earlier would unload
+    the entry before that caller reads its state, and the setup would read as failed. The last
+    step of a setup is the entry's state set to loaded or, while the integration itself is set
+    up, the integration's loaded event (Home Assistant 2026.9.3, ``setup.py`` and
+    ``config_entries.py``); the caller resumes in the same turn of the event loop, so the
+    follow runs at the next turn. An entry unloaded or set up again meanwhile follows nothing:
+    its own setup looks again."""
+    from homeassistant.config_entries import ConfigEntryState
+    from homeassistant.const import EVENT_COMPONENT_LOADED
+    from homeassistant.core import Event, callback
+
+    done = False
+
+    @callback
+    def follow() -> None:
+        if entry.state is ConfigEntryState.LOADED and entry.runtime_data is coordinator:
+            _follow_renames(hass, entry, coordinator, renames)
+
+    @callback
+    def last_step() -> None:
+        nonlocal done
+        if done:
+            return
+        done = True
+        # Not removed while Home Assistant goes through the listeners: at the next turn, as the
+        # follow itself, which so starts after the caller of the setup has resumed.
+        hass.loop.call_soon(unsubscribe)
+        hass.loop.call_soon(follow)
+
+    if _integration_setting_up(hass):
+
+        @callback
+        def component_loaded(event: Event[Any]) -> None:
+            if event.data.get("component") == DOMAIN:
+                last_step()
+
+        unsubscribe = hass.bus.async_listen(EVENT_COMPONENT_LOADED, component_loaded)
+    else:
+
+        @callback
+        def state_changed() -> None:
+            if entry.state is ConfigEntryState.LOADED:
+                last_step()
+
+        unsubscribe = entry.async_on_state_change(state_changed)
+
+
+def _integration_setting_up(hass: HomeAssistant) -> bool:
+    """Whether Home Assistant is still setting the integration itself up — its entries are set
+    up within that and its loaded event comes last. Read from the setup's own record (Home
+    Assistant 2026.9.3, ``setup.py``: the integration's future is kept under ``setup_tasks``
+    until its entries are set up); where that record is not found, false: the follow then
+    waits for the entry's own state only."""
+    try:
+        from homeassistant.setup import _DATA_SETUP
+    except ImportError:  # pragma: no cover - an older or newer Home Assistant
+        return False
+    setting_up = hass.data.get(_DATA_SETUP)
+    return isinstance(setting_up, dict) and DOMAIN in setting_up
+
+
+def _named_entities(
+    entry: ConfigEntry, coordinator: SmartBoilerCoordinator
+) -> dict[str, tuple[str, ...]]:
+    from .config import named_entities
+
+    found = dict(named_entities(entry.options))
+    for unit in _units(coordinator):
+        for entity, fields in unit.named_entities().items():
+            found.setdefault(entity, fields)
+    return found
+
+
+def _follow_renames(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    coordinator: SmartBoilerCoordinator,
+    renames: list[tuple[str, str]],
+) -> None:
+    """Entities the plugin uses got other IDs: what control keeps for them follows — stored at
+    once — and so do the options, whose save reloads the entry as any options save does: one
+    reload for the batch. Where only what a unit that hands back keeps named one, the entry is
+    reloaded to hand back through the new ID. An entry removed meanwhile is left alone."""
+    from .config import rename_entity
+
+    if hass.config_entries.async_get_entry(entry.entry_id) is None:
+        return
+    options: dict[str, Any] = dict(entry.options)
+    kept = False
+    for old, new in renames:
+        logging.getLogger(__name__).info("%s is now %s: the plugin follows it", old, new)
+        for unit in _units(coordinator):
+            kept = unit.rename_entity(old, new) or kept
+        options = rename_entity(options, old, new)
+    if kept:
+        coordinator.schedule_control_save()
+    if options != dict(entry.options):
+        hass.config_entries.async_update_entry(entry, options=options)
+    elif kept:
+        hass.config_entries.async_schedule_reload(entry.entry_id)
+
+
+def _removed_issue_id(entry_id: str, entity: str) -> str:
+    return f"{REMOVED_ISSUE}_{entry_id}_{entity}"
+
+
+def _report_removed(
+    hass: HomeAssistant, entry: ConfigEntry, entity: str, fields: tuple[str, ...]
+) -> None:
+    """The repair issue of an entity the options name that Home Assistant removed: a warning,
+    not fixable, kept across restarts (nothing would raise it again)."""
+    from homeassistant.helpers import issue_registry as ir
+
+    shown = ", ".join(fields) or "-"
+    logging.getLogger(__name__).warning(
+        "%s is no longer in Home Assistant (%s): the plugin goes on without it", entity, shown
+    )
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        _removed_issue_id(entry.entry_id, entity),
+        is_fixable=False,
+        is_persistent=True,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key=REMOVED_ISSUE,
+        translation_placeholders={"field": shown, "entity": entity},
+    )
+
+
+def _clear_removed_issues(
+    hass: HomeAssistant, entry: ConfigEntry, named: Mapping[str, tuple[str, ...]]
+) -> None:
+    """At setup: an entity's removal issue goes once the options no longer name it or it is
+    back in the registry."""
+    from homeassistant.helpers import entity_registry as er
+    from homeassistant.helpers import issue_registry as ir
+
+    prefix = _removed_issue_id(entry.entry_id, "")
+    registry = er.async_get(hass)
+    for domain, issue_id in list(ir.async_get(hass).issues):
+        if domain != DOMAIN or not issue_id.startswith(prefix):
+            continue
+        entity = issue_id.removeprefix(prefix)
+        if entity not in named or registry.async_get(entity) is not None:
+            ir.async_delete_issue(hass, DOMAIN, issue_id)
+
+
+def _delete_removed_issues(hass: HomeAssistant, entry_id: str) -> None:
+    """The entry is gone: so are its removal issues."""
+    from homeassistant.helpers import issue_registry as ir
+
+    prefix = _removed_issue_id(entry_id, "")
+    for domain, issue_id in list(ir.async_get(hass).issues):
+        if domain == DOMAIN and issue_id.startswith(prefix):
+            ir.async_delete_issue(hass, DOMAIN, issue_id)

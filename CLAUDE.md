@@ -1,24 +1,56 @@
 # Smart Boiler for Versatile Thermostat
 
-Working rules, code conventions and verified facts for Claude. **Where to continue:** the first
-step without ✅ (optional ones aside) in [`docs/plan-0.1.md`](docs/plan-0.1.md), then in
-[`docs/plan-0.2.1.md`](docs/plan-0.2.1.md) (corrections that come before the rest of 0.2), then
-in [`docs/plan-0.2.2.md`](docs/plan-0.2.2.md) (corrections after the review of 2026-09-26; the
-details of each step are in [`docs/plan-0.2.2-details.md`](docs/plan-0.2.2-details.md), which opens
-with "Start here"), then in [`docs/plan-0.2.3.md`](docs/plan-0.2.3.md) (corrections after the
-review of 2026-10-04, in four parts, each ending with a stop where the user decides whether the
-next starts), then in [`docs/plan-0.2.md`](docs/plan-0.2.md), whose status line says where the
-build stands; phases run in order. A 🔒 step whose plan says it holds nothing up is noted in the
-report and passed; work goes on with the next step. 0.1 and 0.2 are built in one go; the first
-published version is decided at K4 and K5 (`docs/plan-0.2.2.md`, decision 16; provisionally
+Working rules, code conventions and verified facts for Claude. The documentation lives in
+`docs/<language>/` (English the default, Polish beside it for every current document); the plans are
+in [`docs/en/development/plans/`][plans]. **Where to continue:** the first step without ✅ (optional
+ones aside) in [`plan-0.1.md`][plan-0.1], then in [`plan-0.2.1.md`][plan-0.2.1] (corrections that
+come before the rest of 0.2), then in [`plan-0.2.2.md`][plan-0.2.2] (corrections after the review of
+2026-09-26; the details of each step are in [`plan-0.2.2-details.md`][plan-0.2.2-details], which
+opens with "Start here"), then in [`plan-0.2.3.md`][plan-0.2.3] (corrections after the review of
+2026-10-04, in four parts, each ending with a stop where the user decides whether the next starts),
+then in [`plan-0.2.md`][plan-0.2], whose status line says where the build stands — its steps I6,
+G11, I7, I8 and I9 are planned step by step in [`plan-0.2-i6.md`][plan-0.2-i6],
+[`plan-0.2-g11.md`][plan-0.2-g11], [`plan-0.2-i7.md`][plan-0.2-i7], [`plan-0.2-i8.md`][plan-0.2-i8]
+and [`plan-0.2-i9.md`][plan-0.2-i9]; step I10, the Boiler page in the sidebar and its cards (the
+user's decisions of 2026-11-18, before the first release), is planned in
+[`plan-0.2-i10.md`][plan-0.2-i10] and listed in the development plan, since `plan-0.2.md` is
+history; step I11, control switched only in the plugin's settings (the user's decisions of
+2026-11-22, after J4), in [`plan-0.2-i11.md`][plan-0.2-i11], listed there too; step I12, data
+through `vtherm_api` and VT deciding whether to heat (the user's decisions of 2026-11-24/25), in [`plan-0.2-i12.md`][plan-0.2-i12],
+listed there too; step I13, the corrections from the literature (the user's decision of
+2026-11-26), in [`plan-0.2-i13.md`][plan-0.2-i13], before the test environment's move and J4; the device
+templates, after the first release and before 0.3, in
+[`plan-device-templates.md`][plan-device-templates]; phases run in order. A 🔒 step whose plan says it holds nothing
+up is noted in the report and passed; work goes on with the next step. 0.1 and 0.2 are built in one
+go; the first published version is decided at K4 and K5 (`plan-0.2.2.md`, decision 16; provisionally
 0.2.3b1).
 
-- **Scope** (general, any installation): [`SCOPE.md`](SCOPE.md)
-- **Development plan:** [`PLAN.md`](PLAN.md); plans per release:
-  [`docs/plan-0.1.md`](docs/plan-0.1.md), [`docs/plan-0.2.md`](docs/plan-0.2.md),
-  [`docs/plan-0.2.1.md`](docs/plan-0.2.1.md), [`docs/plan-0.2.2.md`](docs/plan-0.2.2.md) with
-  [`docs/plan-0.2.2-details.md`](docs/plan-0.2.2-details.md),
-  [`docs/plan-0.2.3.md`](docs/plan-0.2.3.md)
+[plans]: docs/en/development/plans/
+[plan-0.1]: docs/en/development/plans/plan-0.1.md
+[plan-0.2]: docs/en/development/plans/plan-0.2.md
+[plan-0.2-g11]: docs/en/development/plans/plan-0.2-g11.md
+[plan-0.2-i6]: docs/en/development/plans/plan-0.2-i6.md
+[plan-0.2-i7]: docs/en/development/plans/plan-0.2-i7.md
+[plan-0.2-i8]: docs/en/development/plans/plan-0.2-i8.md
+[plan-0.2-i9]: docs/en/development/plans/plan-0.2-i9.md
+[plan-0.2-i10]: docs/en/development/plans/plan-0.2-i10.md
+[plan-0.2-i11]: docs/en/development/plans/plan-0.2-i11.md
+[plan-0.2-i12]: docs/en/development/plans/plan-0.2-i12.md
+[plan-0.2-i13]: docs/en/development/plans/plan-0.2-i13.md
+[plan-device-templates]: docs/en/development/plans/plan-device-templates.md
+[plan-0.2.1]: docs/en/development/plans/plan-0.2.1.md
+[plan-0.2.2]: docs/en/development/plans/plan-0.2.2.md
+[plan-0.2.2-details]: docs/en/development/plans/plan-0.2.2-details.md
+[plan-0.2.3]: docs/en/development/plans/plan-0.2.3.md
+
+- **Documentation map** (every document, current or history):
+  [`docs/en/README.md`](docs/en/README.md); what each reference code (`P-12`, `PB-25`, `Z4R-01` …)
+  points to: [`docs/en/specification/references.md`](docs/en/specification/references.md)
+- **Scope** (general, any installation):
+  [`docs/en/specification/scope.md`](docs/en/specification/scope.md)
+- **Development plan:** [`docs/en/development/plan.md`](docs/en/development/plan.md); the plans
+  per release in [`docs/en/development/plans/`](docs/en/development/plans/), the reviews in
+  [`docs/en/development/reviews/`](docs/en/development/reviews/)
 - **Research** (network reads, and the notes and raw results of every analysis and check, dated):
   `research/`
 - **Author's own assessment**, private — never a source of values for code, defaults, tests or
@@ -29,9 +61,16 @@ Each topic lives only in its file; do not copy it here.
 ## Working rules
 
 - The user converses in Polish; everything written into the repository is in English, except
-  translation files for other languages (e.g. `translations/pl.json`). Replies to the user are in
-  plain, less technical Polish: what was done, what it means for the house and the boiler, and
-  what needs the user's answer (the user's rule, 2026-09-26/27).
+  translation files for other languages (e.g. `translations/pl.json`) and the Polish versions of
+  the documentation (`README.pl.md`, `docs/pl/`). The documentation lives in `docs/<language>/`,
+  English the default, every folder and file named in English. Every current document has its
+  Polish twin at the same place under `docs/pl/`, with the same headings, and a change to one is
+  made in the other in the same pull request; history — the plans, the reviews, a dated test
+  report — stays in English only, frozen (the user's rules, 2026-10-14).
+  Replies to the user are in plain, less technical Polish: what was done, what it means for the
+  house and the boiler, and what needs the user's answer (the user's rule, 2026-09-26/27).
+- Documentation is written in plain, accessible language: short sentences and common words, no
+  needlessly sophisticated ones (the user's rule, 2026-10-14).
 - **We build a universal plugin, not a custom project for the author's HA.** Never write
   installation-specific data — entity IDs, device names, the author's boiler, house or zone
   values — into code, defaults, tests or docs. Every input comes from a config-flow field where
@@ -47,20 +86,33 @@ Each topic lives only in its file; do not copy it here.
   for that specific access.
 - External sources (VT, `vtherm_api`, SmartPI, HA, anything else) are read over the network
   only: no clones, downloads or copies on disk, temporary directories included. Exceptions,
-  consented 2026-09-24: `uv` from PyPI into `.tools/bootstrap/` (`docs/plan-0.1.md` A1); Python
+  consented 2026-09-24: `uv` from PyPI into `.tools/bootstrap/` (`docs/en/development/plans/plan-0.1.md` A1); Python
   3.14 through `uv` into `.tools/python/` (A2); packages from PyPI into `.venv/` (A3); VT 10.4.0
-  and SmartPI 0.4.0 sources in `vendor/` (A5). Sources and documents of typical DIY boiler
+  and SmartPI 0.4.0 sources in `vendor/` (A5; VT 10.5.1 there since 2026-10-13, put in by the
+  user; VT 10.6.5 fetched by Claude, the user's consent of 2026-11-25, `plan-0.2-i12.md` I12.6).
+  Consented 2026-11-18 for the Boiler page (`plan-0.2-i10.md`): Node.js (LTS) from
+  nodejs.org into `.tools/node/`, checked against its published SHA-256, and the npm packages
+  `lit`, `typescript`, `vite`, `vitest` with what they depend on into `frontend/node_modules/`;
+  for the page's screenshots, `playwright` likewise, its Chromium into `.tools/ms-playwright/`,
+  and the system libraries Chromium needs as Debian packages fetched with `apt-get download`
+  (no root) and unpacked into `.tools/chromium-libs/` (`scripts/bootstrap_browser.sh`); any
+  other package needs the user's consent first. Consented 2026-11-26: useful literature is kept
+  only in the git-ignored `research/literature/`, each file listed with its source and licence in
+  its `INDEX.md` — never in the repository, whatever its licence; the repository holds only the
+  references, in `docs/en/specification/literature.md` (the user, 2026-11-26); the SmartPI
+  project's documents at `/home/ai/projects/vtherm_smartpi/` may be read. Sources and documents of typical DIY boiler
   interfaces (OTGW, ESPHome, EMS-ESP, DIYLess and the like) are downloaded on purpose into the
   git-ignored `research/diy/` — one folder per solution, every file listed with its source, date
   and license in `research/diy/INDEX.md` — rather than left by a tool outside the project; read
   for interface facts only (the user's decision, 2026-09-24). The official license text only
-  with the user's consent at that step (`docs/plan-0.2.md` K1). CI on GitHub's servers fetches VT
-  10.4.0 and SmartPI 0.4.0 from their tags for the real-VT tests; nothing is downloaded locally
-  (`docs/plan-0.2.2.md`, decision 14).
+  with the user's consent at that step (`docs/en/development/plans/plan-0.2.md` K1). CI on GitHub's servers fetches VT
+  10.6.5 (10.5.1 until 2026-11-25, 10.4.0 until 2026-10-13) for the real-VT tests and SmartPI 0.4.0
+  only for the test bench's deploy, both by their release commits; nothing is downloaded locally
+  (`docs/en/development/plans/plan-0.2.2.md`, decision 14; `plan-0.2-i12.md` I12.6, I12.9).
 - Nothing is created without the user's consent: no files or directories (temporary ones
   included), repositories, installs, environments, issues or pull requests.
   Exceptions: files and directories in the agreed layout (the "Layout" sections of
-  `docs/plan-0.1.md` and `docs/plan-0.2.md`) are created without asking; results of network
+  `docs/en/development/plans/plan-0.1.md` and `docs/en/development/plans/plan-0.2.md`) are created without asking; results of network
   reads, and every finding and result of an analysis or check, are kept in `research/` in the
   working directory (git-ignored) — the user's rule, 2026-09-27: all findings and results are
   saved there.
@@ -74,32 +126,60 @@ Each topic lives only in its file; do not copy it here.
   GitHub, `Shadow-230/vtherm-smart-boiler` (since 2026-10-07); Claude works there as the
   collaborator account `Shadow-230-bot`. Flow: a working branch → `dev` → `qas` → `main` (release).
   Claude pushes only to its own working branches (`claude/<topic>`, from `dev`), opens a pull
-  request from it to `dev` and merges it itself once the checks pass; it never pushes to `dev`,
+  request from it to `dev` and merges it itself once the checks pass, deleting the working branch
+  on GitHub and locally as it merges (`gh pr merge --delete-branch`; the user's rule,
+  2026-10-08). One pull request open at a time: the next is opened only once the one before is
+  merged — `dev` must be current to merge, so one opened beside another runs its checks again
+  after that one's merge (the user's rule, 2026-11-22); meanwhile the next change waits on its
+  branch, locally. Auto-merge is off in the repository: Claude merges by hand once the checks
+  pass. It never pushes to `dev`,
   `qas` or `main` directly (the one exception: their first creation on 2026-10-07, before the
   rulesets), never force-pushes or deletes them, never makes a tag or a GitHub release, and never
   merges anyone else's pull request. A pull request from `dev` to `qas`, or from `qas` to `main`, is
   opened only when the user says so; the user approves and merges both and makes releases
   (`CONTRIBUTING.md`; `.github/CODEOWNERS`; the rulesets in `.github/rulesets/`). An issue or a
   comment on GitHub is published only with the user's consent.
+  Every pull request's description ends with a section "J4 impact": the J4 scenarios to repeat
+  once the change is deployed, or "none" (the user's rule, 2026-10-13). A scenario is named only
+  once its code (`devenv/j4/*.py`) shows it can bring the changed situation about in the
+  simulator; where none can, the section says so and names what covers the change instead (the
+  user's rule, 2026-10-14, after J4 found seven sections naming scenarios that could not).
   The bot's token has no `workflow` scope: a push that changes `.github/workflows/` waits until
   the user grants it for that one push (`gh auth refresh -h github.com -s workflow`) and takes it
   back at once (`gh auth refresh -h github.com --remove-scopes workflow`); Claude checks
   `gh auth status` after, and never keeps or asks for the scope otherwise.
+  The early warnings (the newest VT, SmartPI and `vtherm_api`) do not run on their weekly
+  schedule — GitHub runs a schedule only from `main` — so Claude starts them by hand on `dev`
+  (`gh workflow run tests.yml --ref dev`): at a session's start when the last such run on `dev` is
+  over 7 days old, and before every pull request from `dev` to `qas`; their result goes into the
+  report (the user's decision, 2026-10-13).
 - Autonomous work: phases run in order without waiting; work stops at every 🔒 step; the user
-  reviews before anything reaches a real boiler (`docs/plan-0.2.md`, K4); each finished step
+  reviews before anything reaches a real boiler (`docs/en/development/plans/plan-0.2.md`, K4); each finished step
   is marked ✅ in its plan and committed, so the next session knows where to continue; a step
   found unnecessary is marked ✅ with the reason.
   Subagents may be used and are bound by these rules; a multi-agent workflow only when the user
   asks for one.
+- Tokens (the user's rule, 2026-10-05/06): work is cut into small pieces — a subagent gets a few
+  problems at a time, told to read only what it needs and to keep its report short — and every
+  stop reports the tokens the subagents used.
+- Consent (the user's rule, 2026-10-07): a message that asks a question or reports a state is not
+  consent to change anything. Before acting, say what will change; act only on the user's
+  explicit go-ahead.
 - **Never touch the production Home Assistant instance** (location in Claude's memory): no
   deploys, no writes. The plugin reaches it only as a HACS release.
 - **Neither Claude nor subagents connect to any Home Assistant instance** — by any means (REST,
   WebSocket, MQTT, SSH, UI, add-ons). Sole exception: the dedicated test HA in its own Proxmox
   LXC. Its address and access data live only in the git-ignored `devenv/local.env`; never
   connect to an address that is not listed there, and connect only after the user has said to
-  start (`docs/plan-0.2.md`, J4). J4 may provoke an unclean restart (`docker kill` over SSH) and a
-  lost link in the test HA's own container only, after that start (`docs/plan-0.2.2.md`,
+  start (`docs/en/development/plans/plan-0.2.md`, J4). J4 may provoke an unclean restart (`docker kill` over SSH) and a
+  lost link in the test HA's own container only, after that start (`docs/en/development/plans/plan-0.2.2.md`,
   decision 15).
+- **Tests on the test Home Assistant instances are started by the user** (the user's rule,
+  2026-11-27): a J4 run, or any other test there, begins only when the user starts it, in the
+  session the user picks for it. No session starts one on its own, as part of other work or as
+  a step of a plan. Asked what to check, Claude lists the checks and why — from the pull
+  requests' "J4 impact" sections, checked against the runner's code (`devenv/j4/*.py`) — and
+  does not connect. The automated tests on GitHub are Claude's to start without asking.
 - Use the Explore subagent for repository searches.
 - Read large files in parts (offset and limit, `sed -n`): the harness saves oversized tool
   output outside the project.
@@ -124,20 +204,36 @@ Each topic lives only in its file; do not copy it here.
   imports; control and learning laws are pure functions with unit tests.
 - Zone data only through one module (`vtherm_link.py`); no `hass.states.get(...)` by entity name
   elsewhere.
+- VT integration goes only through `vtherm_api`, with no fallback for what the API has (the
+  user's rule, 2026-11-24/25). Read from Home Assistant, as none of VT's data: VT's version and
+  whether it is loaded, the user's own devices VT names through `entry_infos` (the room
+  thermometer, the window sensor), the helper VT's central boiler commands, and Home Assistant's
+  registries (an entity's area, a relay's platform). What the API lacks is asked of VT's author,
+  not worked round (`docs/en/development/plans/plan-0.2-i12.md`, second part). Nothing is kept
+  that nothing uses.
 - Detect capabilities (`hasattr`, import in `try`); VT, `vtherm_api` and SmartPI change fast and
   older versions must work.
 - `translations/en.json` is the source; every user-visible string via translation keys; a test
   checks key parity across languages. The language is the Home Assistant instance's: the plugin
   has no language setting of its own (the user's rule, 2026-09-24).
 - Every user option has a cautious default and a translated description of what it does and what
-  it risks (`SCOPE.md` §3, principle 11).
-- Test layers: `PLAN.md`, section "Test environment".
+  it risks (`docs/en/specification/scope.md` §3, principle 11).
+- Test layers: `docs/en/development/plan.md`, section "Test environment".
 
 ## Verified facts
 
 - **`vtherm_api`**: class `VThermAPI`, `VThermAPI.get_vtherm_api(hass)`; `register_feature_manager`,
   `get_feature_manager_factories`, `list_feature_managers`, `register_prop_algorithm`,
-  `PluginClimate`. No central hook — hence the plugin replaces VT's central boiler itself.
+  `PluginClimate`. No central hook: the plugin follows VT's central boiler through a helper it
+  commands (I12, the user's decision of 2026-11-25). 0.12.0 and 0.13.1 were released on
+  2026-11-23. The thermostat VT hands a feature manager declares `entity_id`, `name`, `unique_id`
+  and `entry_infos` (its settings merged over VT's central entry's); VT calls the manager's
+  `refresh_state` first once the thermostat is ready, `add_custom_attributes` before each state
+  write, and the power hook at each cycle; VT 10.6.5 keeps its API while a plugin is registered;
+  its `on_percent` getter calls the algorithm's `update_realized_power` when safety or the duty
+  cap clamps it; built-in managers are named after the thermostat, so
+  `get_feature_manager("safety")` finds nothing (`docs/en/development/plans/plan-0.2-i12.md`,
+  second part, Facts).
   A feature manager can add attributes to the VT climate (`add_custom_attributes`); its
   `refresh_state()` runs after the algorithm (one-cycle lag). The thermostat method
   `get_feature_manager(name)` exists from VT 10.5.0.beta1, not in 10.4.0. `get_vtherm_api`
@@ -150,7 +246,12 @@ Each topic lives only in its file; do not copy it here.
   protection); VT applies it only to thermostats that follow the central mode
   (`is_controlled_by_central_mode`, VT 10.4.0 `base_thermostat.py`), so the plugin sees it
   through the zones' demand. Central boiler: binary sensor on device count or total power
-  thresholds, calls on/off actions — the plugin replaces it. VT starts its thermostats at
+  thresholds, calls on/off actions; it counts as configured only with a command (VT's flow sets
+  `use_central_boiler_feature` from both commands in every entry, so a zone stores `False` and
+  its `entry_infos` carry that over the central `True`: the plugin reads the two commands, J4
+  2026-11-27), and
+  `CENTRAL_BOILER_EVENT` follows each change its command made — the plugin follows it through a
+  helper (I12). VT starts its thermostats at
   `EVENT_HOMEASSISTANT_STARTED` (at the end of an entry's setup once Home Assistant runs), while
   `hass.is_running` is already true during start-up; each VT climate has `is_ready`. Reloading the
   central entry makes the central-boiler binary sensor unavailable, then `off` until VT's boiler
@@ -162,7 +263,11 @@ Each topic lives only in its file; do not copy it here.
   commands are free-form actions; its power criterion uses each zone's `mean_cycle_power`
   (`sensor.py`); it counts heating devices, not zones. Unticking it deletes its two commands
   (`config_flow.py`); that its keep-alive keeps resending the old command until Home Assistant
-  restarts is inferred from the code, not seen.
+  restarts is inferred from the code, not seen. VT 10.4.0's window detection, per zone: a sensor,
+  or automatic by the temperature's slope (the author's office values 3 °C/h to detect, 0 °C/h to
+  end); its action turns the zone off, fan only, frost or eco; the climate shows `window_manager`
+  (`window_state`, `window_auto_state`: "on" or "off") and, when turned off, `hvac_off_reason`
+  `hvac_off_window_detection` (`feature_window_manager.py`; `docs/en/development/plans/plan-0.2-g11.md`, Facts).
 - **VT** uses current outdoor temperature only; forecast is on its "future improvements" list.
   Auto-TPI learns in sessions (≥ 50 cycles). `set_auto_tpi_mode` is not a pure pause: the
   `reinitialise` default is true (wipes the learning), the allow-flags are overwritten on every
@@ -180,7 +285,13 @@ Each topic lives only in its file; do not copy it here.
   `u_ff2`, `u_ff_final`, `bootstrap_state`, drift states, `deadtime_heat_s`. `u_ff1` contains
   outdoor temperature. Reads no external input (no entity option, no plugin lookup, no boiler
   concept); power shedding freezes its learning. `set_smartpi_learning` pauses without losing
-  the model.
+  the model. SmartPI 0.4.0's learning phase ("Hysteresis") runs on/off: off at setpoint + 0.5 °C,
+  on at setpoint − 0.3 °C (`smartpi/const.py` `HYST_UPPER_C`, `HYST_LOWER_C`); its diagnostic
+  sensor's state is "bootstrap_hysteresis" then, and the VT climate names that sensor in
+  `specific_states.regulation_diagnostics` (`docs/en/development/plans/plan-0.2-g11.md`, Facts).
+  SmartPI 1.0 (`dev-1.0`, 2026-11-24, unreleased) takes two entities the user picks per
+  thermostat, "heating unavailable" and "disturbance" (SmartPI #29); the plugin no longer pauses
+  SmartPI nor reads it (I12).
 - **HA forecasts**: only through `weather.get_forecasts`, not in entity state — the recorder
   does not keep them. HACS inclusion has no license requirement.
 - **Home Assistant 2026.9.3**: shutdown jobs (`hass.async_add_shutdown_job`) run before
@@ -191,6 +302,11 @@ Each topic lives only in its file; do not copy it here.
   process ends (Q3.3, `research/2026-09-27-q3-3-hand-back-vs-ha-stop.md`). MQTT
   entities write their state only when a value changes (unless `force_update`), so a steady MQTT
   source keeps an old `last_reported`; `opentherm_gw` rewrites every entity on each report.
+  ESPHome entities likewise drop an unchanged state, except a sensor with ESPHome's
+  `force_update` (none found for binary sensors); the OTGW firmware 1.7.5 publishes on change
+  with a 60 s heartbeat its discovery does not force; EMS-ESP publishes its boiler data every
+  10 s by default (0: on change), under the base topic `ems-esp` by default
+  (`research/2026-10-08-i6-reporting-behaviour.md`, `research/2026-10-09-i6-7-ems-esp-facts.md`).
 - **Related plugins (no overlap)**: `vtherm_heating_failure_detection` (rooms),
   `vtherm_heating_optimizer` (chooses pellet/AC/electric source), `vtherm_adaptive_tpi`.
   `vtherm_pellet_stove` (MIT) drives a central heat source — a reference. No license, ideas
@@ -203,7 +319,8 @@ Each topic lives only in its file; do not copy it here.
   `RT=` (ID 24) and `BS=` (ID 16) set room temperature and setpoint; without a thermostat they
   also need `AA=24` / `AA=16`. Its author: boilers do not need room temperature and setpoint.
   No writable entity for the flow setpoint or the modulation cap: `opentherm_gw` (HA 2026.9.3)
-  has no `number` — services `set_control_setpoint`, `set_max_modulation`,
+  has no `number` (2026.11 added `control_setpoint_override`; the plugin keeps to the services) —
+  services `set_control_setpoint`, `set_max_modulation`,
   `send_transparent_command`; firmware 1.7.4 over MQTT neither — commands on
   `<top>/set/<node>/<command>` (`ctrlsetpt`, `maxmodulation`, `chenable`, `command`). Reported
   from the author's installation, to confirm: `SW` does not expire; values outside the gateway's
@@ -229,7 +346,12 @@ Each topic lives only in its file; do not copy it here.
   and its docs require the switch to turn heating off; the ESP resends its values itself (held)
   and by default reboots after 15 min without a Home Assistant API client, coming back with
   `t_set` at its initial value. DIYLess stock firmware idles at 10 °C with CH enabled; users
-  report the pump running. EMS-ESP `selflowtemp` and `selburnpow` expire within about a minute
+  report the pump running. EMS-ESP's documented "Force Heating Off": `selflowtemp` 0 repeated
+  every minute keeps heating off (`forceheatingoff` repeats it itself), and the boiler takes a bus
+  setpoint only below its own panel setting (`research/2026-10-09-i6-7-ems-esp-facts.md`).
+  ESPHome's API `reboot_timeout` defaults to 15 min, `0s` disables it; its OpenTherm number takes
+  `initial_value` and `restore_value` (`research/2026-10-08-i6-esphome-docs-check.md`).
+  EMS-ESP `selflowtemp` and `selburnpow` expire within about a minute
   and EMS-ESP never resends them; it holds `heatingoff` itself; `heatingactivated`, `heatingtemp`
   and the other parameter telegrams stay in the boiler — whether in EEPROM is not documented. No
   report found of a boiler showing CH off with the flame on, or of flame flicker.
@@ -237,12 +359,13 @@ Each topic lives only in its file; do not copy it here.
   top complaint in both; boilers silently ignore some commands; a gateway acting as master lost
   the DHW-enable bit (Immergas); a reload left old loops toggling the boiler; a failed outdoor
   sensor stopped all heating. SAT never sends ID 24 / 16. VT users feed external OpenTherm
-  controllers a reference room (spec: VT discussion #2068). VT's author adds no more to the
-  central boiler and sends new features to plugins.
+  controllers a reference room (spec: VT discussion #2068). VT's author sends new features to
+  plugins (VT's `CONTRIBUTING.md`); VT's central boiler is still maintained (command templates in
+  10.6.1).
 - **SAT** sources consulted for ideas: `pwm.py`, `minimum_setpoint.py`, `heating_curve.py`,
   `overshoot_protection.py`, `mqtt/opentherm.py`; SAT sends the setpoint only when its loop runs
-  (no watchdog). What we take: `SCOPE.md` §8.
+  (no watchdog). What we take: `docs/en/specification/scope.md` §8.
 - **Nest** sources: Google Nest Help pages on OpenTherm, True Radiant and Seasonal Savings. What we
-  take: `SCOPE.md` §8.
+  take: `docs/en/specification/scope.md` §8.
 - **Licenses**: VT, `vtherm_api` MIT; `vtherm_hysteresis`, SmartPI Apache-2.0; SAT GPL-3.0.
   This plugin: Apache-2.0.

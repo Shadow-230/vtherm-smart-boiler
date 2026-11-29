@@ -1,0 +1,97 @@
+# Tooling for the Smart Boiler for Versatile Thermostat plugin. The plugin itself ships as
+# custom_components/vtherm_smart_boiler (HACS); this file is not a package build.
+
+[dependency-groups]
+# Test environment, pinned deliberately (docs/en/development/plans/plan-0.1.md, A3). Install with
+#   scripts/env.sh uv pip install --group test --group ha -c <homeassistant>/package_constraints.txt
+# so shared packages (numpy, SQLAlchemy, ...) match a real Home Assistant.
+test = [
+    # VT 10.6.5's own floor (its manifest: vtherm_api>=0.9.0), the oldest the plugin supports.
+    "vtherm-api==0.9.0",
+    "ruff==0.16.8",
+    # Home Assistant 2026.9.3's own test pins (requirements_test.txt).
+    "mypy==2.3.1",
+    "pytest-cov==7.1.0",
+    "pytest-xdist==3.8.0",
+    # Requirements of the vendored VT 10.6.5 manifest (vtherm_api>=0.9.0, numpy, scipy).
+    "numpy==2.3.2",
+    "scipy==1.18.1",
+]
+# Home Assistant with its test harness: the version tested, and the declared minimum
+# (hacs.json), on which CI runs the tests too. The minimum follows the newest VT (10.6.5 needs
+# 2026.10.4; the user, 2026-11-17). 0.13.375 is the last of the old harness; from Home Assistant
+# 2026.11 its successor, pytest-homeassistant, versioned as Home Assistant is (the test
+# environment's move: the user, 2026-11-16 and 2026-11-26).
+# MQTT's config flow imports the Supervisor integration, whose library the new harness installs
+# only with its bluetooth extra: pinned as that extra pins it.
+ha = ["pytest-homeassistant==2026.11.3", "aiohasupervisor==0.8.1"]  # homeassistant==2026.11.3
+ha-minimum = ["pytest-homeassistant-custom-component==0.13.375"]  # pins homeassistant==2026.10.4
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# vendor/ holds VT 10.6.5 and SmartPI 0.4.0; vendor/custom_components links their integrations.
+# The tests load no SmartPI: it is there for the test bench's deploy (scripts/deploy_test.sh).
+pythonpath = [".", "vendor", "sim"]
+# Work stealing: with -n, an idle worker takes tests from a busy one, so a few long tests do not
+# hold the run at its end (on 4 workers, as GitHub's runner: 268 s → 212 s, 2026-11-17).
+# -p no:respx: Home Assistant 2026.11 installs its httpx alias when it is imported; respx's pytest
+# plugin imports httpx first (pytest-homeassistant's own instructions; respx itself still works).
+addopts = "--basetemp=.tmp/pytest --dist worksteal -p no:respx"
+timeout = 300  # a test that hangs fails instead of holding up the run (pytest-timeout)
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.ruff]
+target-version = "py314"
+line-length = 100
+extend-exclude = ["vendor", ".tools", ".venv", ".tmp", "research", "data"]
+
+[tool.ruff.lint]
+select = [
+    "E",      # pycodestyle errors
+    "W",      # pycodestyle warnings
+    "F",      # pyflakes
+    "I",      # isort
+    "B",      # bugbear
+    "UP",     # pyupgrade
+    "SIM",    # simplify
+    "C4",     # comprehensions
+    "RUF",    # ruff-specific
+    "ASYNC",  # async pitfalls
+    "PT",     # pytest style
+]
+# Comparisons with UPPER_CASE module constants on the left read naturally in tests.
+ignore = ["SIM300"]
+# Formulas in docstrings use the typographic minus and en dash on purpose.
+allowed-confusables = ["−", "–"]
+
+[tool.ruff.lint.per-file-ignores]
+# J4's scenario runner (a test tool): its checks carry their evidence in long messages.
+"devenv/j4/*" = ["E501"]
+
+[tool.ruff.lint.isort]
+required-imports = ["from __future__ import annotations"]
+known-first-party = ["custom_components.vtherm_smart_boiler", "sim", "tools", "tests"]
+
+[tool.mypy]
+python_version = "3.14"
+packages = ["custom_components.vtherm_smart_boiler"]
+strict = true
+warn_unreachable = true
+cache_dir = ".tmp/mypy"
+untyped_calls_exclude = ["vtherm_api"]
+
+# vtherm_api ships no type marker; its sources are read for the names the plugin uses.
+[[tool.mypy.overrides]]
+module = ["vtherm_api", "vtherm_api.*"]
+follow_untyped_imports = true
+
+[tool.coverage.run]
+source = ["custom_components.vtherm_smart_boiler"]
+branch = true  # P-35: CI and the local run count branches alike
+data_file = ".tmp/coverage"
+
+[tool.coverage.report]
+skip_covered = true
+show_missing = true
+fail_under = 95  # 97 % when set (R3); a floor for regressions, not a goal
