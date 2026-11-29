@@ -41,7 +41,7 @@ def installation_problems(answer: Mapping[str, Any], zones: Iterable[str]) -> li
     if not str(entities.get("control_state", "")).startswith("sensor."):
         problems.append(f"control state is {entities.get('control_state')!r}")
     curve = answer.get("curve")
-    if not isinstance(curve, Mapping) or not _number(curve.get("design_flow")):
+    if not isinstance(curve, Mapping) or not _number(curve.get("slope")):
         problems.append(f"no curve: {curve!r}")
     return problems
 

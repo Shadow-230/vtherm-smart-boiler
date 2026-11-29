@@ -823,7 +823,7 @@ async def H1(r: Run):
 async def E1(r: Run):
     """the circuit's highest water temperature (the curve's hard maximum before I8) in hard
     frost"""
-    d = await r.options(curve={"max_flow": 48.0, "design_flow": 48.0})
+    d = await r.options(curve={"max_flow": 48.0, "slope": 0.8})  # 52.5 °C at −15 °C, capped
     r.note(f"options {d.get('type')} {d.get('errors')}")
     await r.sim("set_outdoor", temperature=-25)
     t = time.time()
@@ -1031,14 +1031,13 @@ SCENARIOS = {
 # (None) must not be stored, and any other is compared only where stored.
 BASE_EXPECT: dict[str, dict[str, object]] = {
     "opentherm_gw": {
-        # The starts criterion's instances store the boiler's own curve (exponent 1.0): a
-        # gateway scenario on one of them is not run (J4 of 2026-11-18).
-        "curve.exponent": None,
+        # The starts criterion's instances store the boiler's own curve (shift 5 K): a gateway
+        # scenario on one of them is not run (J4 of 2026-11-18).
+        "curve.shift": 4.5,
         "circuit.max_flow": None,
         "vt_boiler_helper": "input_boolean.j4_vt_central_boiler",  # I12.8
         "comfort_correction": False,
-        "curve.design_flow": 55.0,
-        "curve.room_mode": "manual",
+        "curve.slope": 0.89,
     },
     "entity": {
         "write_type": "held",
@@ -1048,7 +1047,6 @@ BASE_EXPECT: dict[str, dict[str, object]] = {
         "own_room_controller": False,
         "vt_boiler_helper": "input_boolean.j4_vt_central_boiler",  # I12.8
         "comfort_correction": False,
-        "curve.room_mode": "manual",
     },
     "relay": {
         "relay_off_timer": "none",
@@ -2116,8 +2114,8 @@ async def P2(r: Run):
     saved = await ask("curve")
     told("the curve", curve_problems(saved))
     settings = before.get("curve") or {}
-    if "design_flow" in settings:
-        draft = await ask("curve", design_flow=settings["design_flow"] + 5.0)
+    if "slope" in settings:
+        draft = await ask("curve", slope=settings["slope"] + 0.1)
         told("a draft of the curve", draft_problems(saved, draft))
         after = await ask("installation")
         r.check(after.get("curve") == settings, "the draft saved nothing")

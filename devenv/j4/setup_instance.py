@@ -71,16 +71,7 @@ GATEWAY_READ_BACKS = {
     "ch_enabled": "binary_sensor.otgw_sim_boiler_master_ch_enabled",
 }
 # Instance 1's base as the flow first asks it (options.py BASE_GATEWAY); base.py walks the rest.
-CURVE = {
-    "design_outdoor": -15.0,
-    "design_flow": 55.0,
-    "hard_min": 20.0,
-    "comfort_correction": False,
-    "room_mode": "manual",
-    "room": 20.0,
-    "room_excluded": [],
-    "offset": 0.0,
-}
+CURVE = {"slope": 0.89, "shift": 4.5, "hard_min": 20.0, "comfort_correction": False}
 BEHAVIOUR = {"vt_boiler_helper": VT_HELPER, "ramp_k_per_min": 1.0, "decision_interval_min": 5.0}
 
 
@@ -213,8 +204,6 @@ def _sb_circuit() -> list[Step]:
         # I14.1: the simulator's circuit feeds no underfloor loops without a mixer.
         ("form", "circuit", {"control": "unmixed_shared", "unmixed_underfloor": "no"}),
         ("form?", "circuit", {}),
-        ("menu", "building"),
-        ("form", "building", {}),
     ]
 
 
