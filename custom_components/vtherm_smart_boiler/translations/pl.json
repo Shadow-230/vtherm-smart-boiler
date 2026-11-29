@@ -2193,6 +2193,25 @@
             "name": "Długie palenie bez nagrzewania: czego brakuje"
           }
         }
+      },
+      "since_boiler_stopped": {
+        "name": "Od ostatniego zatrzymania kotła",
+        "state_attributes": {
+          "stopped_now": {
+            "name": "Zatrzymany teraz"
+          },
+          "at_least": {
+            "name": "Brak zatrzymania w zachowanej historii (co najmniej)"
+          }
+        }
+      },
+      "room_active_share": {
+        "name": "Pokoje aktywne (24 h)",
+        "state_attributes": {
+          "vt_call_share": {
+            "name": "VT woła kocioł (24 h)"
+          }
+        }
       }
     },
     "binary_sensor": {
@@ -2754,6 +2773,20 @@
           },
           "kept": {
             "name": "Zapisane do strojenia"
+          }
+        }
+      },
+      "rooms_keep_calling": {
+        "name": "Pokoje wciąż wołają",
+        "state_attributes": {
+          "rooms": {
+            "name": "Pokoje"
+          },
+          "zones": {
+            "name": "Strefy"
+          },
+          "burning_hours": {
+            "name": "Godziny bez zatrzymania"
           }
         }
       }

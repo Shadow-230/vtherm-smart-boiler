@@ -1259,6 +1259,7 @@ Alarmy monitora. Informują; wtyczka dalej grzeje.
 | Brak przepływu: wszystkie zawory zamknięte przy pracującej pompie | woda nie ma którędy płynąć | sprawdź zawory albo obejście (bypass) |
 | Za gorąca woda w obiegu | zasilanie powyżej temperatury alarmowej obiegu przez jego czas (obieg prosto z kotła: nie podczas grzania ciepłej wody) | sprawdź jego maksimum |
 | Długie palenie bez nagrzewania | palnik pracuje 3 h — razem z przerwami do 30 min, więc liczy się też kocioł, który ciągle gaśnie i startuje — a pomieszczenia się nie nagrzewają: przyczyna mówi, czy woda jest za chłodna dla niedogrzanych pomieszczeń (woda choć raz w ostatnich 30 minutach doszła do nastawy albo jest ponad nią, bo kocioł pracuje na minimum), kocioł na granicy mocy (płomień cały czas, poniżej nastawy przy wysokiej modulacji), czy woda za ciepła | woda za chłodna: podnieś krzywą (korekta, gdy jest włączona, ją podnosi); za ciepła: obniż ją — krzywą, a w kotle wł./wył. jego własną nastawę wody |
+| Pokoje wciąż wołają | kocioł bez zatrzymania (przerwy 30 min lub dłuższej) przez 6 h, a te same pokoje przez cały ten czas poniżej nastaw o 0,2 K lub więcej albo otwarte na całość — pokoje wołające na zmianę się nie liczą; atrybuty wymieniają pokoje | woda dla nich za chłodna albo ich własne regulatory; zobacz przyczynę długiego palenia |
 
 Zgłoszenia w Naprawach:
 
@@ -1474,6 +1475,9 @@ domyślnie wyłączone.
 | Sygnały | włączony, gdy płomień i zasilanie (oraz przekaźnik) są znane i świeże |
 | Problem z czujnikiem zewnętrznym | czujnik zewnętrzny kotła stoi albo nie zgadza się z encją pogody |
 | Długie palenie bez nagrzewania | palnik pracuje 3 h (z krótkimi przerwami) bez nagrzewania pomieszczeń, z prawdopodobną przyczyną |
+| Od ostatniego zatrzymania kotła | godziny od ostatniego zatrzymania kotła — przerwy 30 min lub dłuższej; 0, gdy stoi, „co najmniej”, gdy w zachowanej historii nie ma zatrzymania |
+| Pokoje aktywne (24 h) | jaką część ostatniej doby co najmniej jeden pokój był aktywny tak, jak pokazuje VT (jego grzałka albo zawór aktywne), i jaką część VT wołał kocioł: VT liczy zawór trzymany częściowo otwarty jako aktywny, więc to pokazuje, czemu kocioł może prawie nie stawać |
+| Pokoje wciąż wołają | te same pokoje niedogrzane przez 6 h, a kocioł nie stanął |
 | Alarmy (czujniki binarne, włączony = problem) | po jednym na sprawdzenie: ciśnienie wody, spaliny, starty, zapłon, brak przepływu, za gorąca woda w obiegu i pozostałe — [tabela alarmów](#7-alarmy-i-zgłoszenia-w-naprawach) |
 
 **Sterowanie**

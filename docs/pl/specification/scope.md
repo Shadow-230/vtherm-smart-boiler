@@ -152,6 +152,21 @@ sterownikiem pompy ciepła (wykluczona) ani niczym, co wysyła dane na zewnątrz
     a „zastosuj” (0.3) porusza się tylko w paśmie
     wokół niego (S-58).
 
+14. **Pokoje się nagrzewają, a kocioł staje** — celem są pokoje w nastawach i kocioł, który wtedy
+    staje do następnego wezwania. Obie skrajności są złe: palenie na minimum przez całą dobę, bo
+    pokoje nigdy się nie nagrzewają, i częste starty — około 30 na godzinę; kilka startów na godzinę
+    jest w porządku (decyzja właściciela, 2026-11-29). Kocioł, który długo pracuje, gdy pokoje
+    wołają na zmianę, jest w porządku; te same pokoje wołające godzinami bez przerwy — nie, i
+    wtyczka to mówi („Pokoje wciąż wołają”: kocioł bez zatrzymania przez 6 h, te same pokoje przez
+    cały ten czas poniżej nastaw o 0,2 K lub więcej albo otwarte na całość; tymczasowo, K4).
+    „Wołanie” nie oznacza tu nigdy „otwartego zaworu”: pokój, który regulator PI trzyma w nastawie,
+    otwiera zawór przez część czasu. Czy kocioł staje, gdy pokoje są ciepłe, decyduje kocioł
+    centralny VT (zasada 12): VT liczy zawór trzymany częściowo otwarty jako aktywne urządzenie,
+    więc przy progu jednego urządzenia kocioł prawie nie staje — wtyczka pokazuje, ile czasu minęło
+    od ostatniego zatrzymania kotła (przerwa 30 min lub dłuższa) oraz jaką część ostatniej doby
+    któryś pokój był aktywny, a VT wołał kocioł. Progów i licznika VT nie ma w `vtherm_api`; zostaną
+    o nie poproszeni autorzy VT (I14.15).
+
 ## 4. Poziomy użytkowników
 
 | Obszar | Zwykły użytkownik | Zaawansowany użytkownik |
@@ -615,7 +630,7 @@ wersja podrzędna 14), co właśnie robił.
 | **Monitor** | starty na godzinę, czas palenia, udział kondensacji, gaz na stopniodzień, stan łączności; alarmy — informacyjne, z reakcją w postaci oddania sterowania tylko tam, gdzie pozwala na nią decyzja 7 (§7); **wczesne ostrzeżenie** (spaliny, zapłony, ciśnienie, histereza); **długie palenie bez ocieplania** — płomień pali się 3 h, a temperatura w pokojach nie rośnie: woda za chłodna dla pokoi, którym brakuje ciepła, kocioł na granicy swojej mocy (ostrzeżenie), woda za gorąca (`docs/en/development/plans/plan-0.2-g11.md` E); **raport wyjaśniający zmiany** (pogoda / c.w.u. / ustawienia); kontrola czujnika zewnętrznego; wykrywanie c.w.u.; **zapis prognozy** (FC0); **kontrola sygnałów** — które opcjonalne sygnały są obecne i świeże | nie |
 | **Doradca** | podpowiedzi dotyczące krzywej i ochrony przed częstymi startami, z uzasadnieniem i przyciskiem „zastosuj” | nie |
 | **Krzywa (strategia A)** | temperatura wody obok włącz/wyłącz VT, zamiast automatyzacji użytkownika; krzywa dla każdego obiegu; efektywna temperatura zewnętrzna; rampa; podtrzymanie; czujnik „nie daje ciepła” dla algorytmów stref (tylko pod sterowaniem) | tak |
-| **Ochrona przed częstymi startami** (do rozstrzygnięcia wobec zasady 12, decyzja 13) | praca cyklami przy małym obciążeniu, limit startów na godzinę; **planowanie według prognozy** — przed nami łagodne godziny → długie cykle od początku (FC2) | tak |
+| **Ochrona przed częstymi startami** (do rozstrzygnięcia wobec zasad 12 i 14, decyzja 13) | praca cyklami przy małym obciążeniu, limit startów na godzinę; **planowanie według prognozy** — przed nami łagodne godziny → długie cykle od początku (FC2) | tak |
 | **Strojenie krzywej (strategia B)** | pasmo strojenia Niskie / Średnie / Wysokie / Własne (domyślnie 3 / 8 / 15 %); ręczne / półautomatyczne / automatyczne; **sezonowe dostrajanie** — każdego dnia trochę niżej, dopóki pokoje trzymają komfort; dla każdego obiegu | tak |
 | **Prognoza** | **wyprzedzanie dla wolnych odbiorników ciepła** — podnieść wodę wcześniej przed mrozem, obniżyć ją wcześniej przed ciepłym lub słonecznym dniem (FC3); czas wyprzedzenia uczony dla każdego obiegu | tak |
 | **C.w.u.** (opcjonalnie, tylko z zasobnikiem) | szybkie ładowanie, harmonogram dopasowany do okien nauki | tak |
