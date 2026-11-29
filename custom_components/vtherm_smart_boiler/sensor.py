@@ -728,14 +728,10 @@ class ControlStateSensor(ControlEntity, SensorEntity):
 
 
 def _cap(status: Any) -> dict[str, Any]:
-    """I13.7: the modulation cap in force, in %, and why it is applied or released — only where
-    the user switched it on, or one is left to release."""
+    """I14.3: a modulation cap an earlier version left, while its release is not done."""
     if status.modulation_cap_state is None:
         return {}
-    return {
-        "modulation_cap": status.modulation_cap,
-        "modulation_cap_state": status.modulation_cap_state,
-    }
+    return {"modulation_cap_state": status.modulation_cap_state}
 
 
 class DemandCountSensor(ControlEntity, SensorEntity):
