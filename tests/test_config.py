@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
 from custom_components.vtherm_smart_boiler.config import (
@@ -1168,3 +1170,33 @@ def test_a_circuit_keeps_the_zones_outside_the_boiler_on_purpose() -> None:
     assert circuits[1].outside_zones == frozenset()
     assert config.installation.outside_zones == frozenset({"climate.stairs"})
     assert "climate.stairs" not in config.installation.zone_ids
+
+
+@pytest.mark.parametrize(
+    ("boiler", "signals", "parameters", "on"),
+    [
+        ({}, {}, {}, False),  # a new entry: off
+        ({"gas_use": True}, {}, {}, True),
+        ({"gas_use": False}, {"gas_meter": "sensor.gas"}, {"gas_at_min_power": 0.4}, False),
+        ({}, {"gas_meter": "sensor.gas"}, {}, True),  # an entry from before: its meter keeps it on
+        ({}, {}, {"gas_at_min_power": 0.4, "gas_at_max_power": 2.5}, True),  # its rates too
+        ({"gas_use": "yes"}, {}, {}, False),  # an answer this version cannot read: as never given
+    ],
+)
+def test_gas_use_is_a_feature_switched_on(
+    boiler: dict[str, Any], signals: dict[str, Any], parameters: dict[str, Any], on: bool
+) -> None:
+    """I14.7 (N6): gas use is estimated only where it is switched on — off for a new entry; an
+    entry from before the switch keeps it on where it has a gas meter or gas rates. Off, no gas
+    input reaches the monitor: neither the meter nor the rates (kept in the options)."""
+    from custom_components.vtherm_smart_boiler.config import gas_use
+
+    options = {"boiler": boiler, "signals": {"flame": "binary_sensor.f"} | signals}
+    options["parameters"] = parameters
+    assert gas_use(options) is on
+    config = EntryConfig.from_options(options)
+    assert config.gas_use is on
+    meter = signals.get("gas_meter")
+    assert config.signals.get(Signal.GAS_METER) == (meter if on else None)
+    rate = parameters.get("gas_at_min_power")
+    assert config.parameters.value(ParameterKey.GAS_AT_MIN_POWER) == (rate if on else None)

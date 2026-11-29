@@ -542,6 +542,16 @@ def test_an_electric_boiler_has_no_ignition_to_judge() -> None:
         )
 
 
+def test_gas_use_switched_off_is_inactive_whatever_is_mapped() -> None:
+    """I14.7: gas use estimates switched off — no gas figure, whatever is mapped; it says why."""
+    mapped = frozenset({Signal.FLAME, Signal.GAS_METER, Signal.MODULATION})
+    gas = features(mapped, has_weather=True, has_gas_rates=True, gas_use=False)[Feature.GAS]
+    assert gas.status is FeatureStatus.INACTIVE
+    assert gas.missing == ("turned_off",)
+    on = features(mapped, has_weather=True, has_gas_rates=True)[Feature.GAS]
+    assert on.status is FeatureStatus.AVAILABLE
+
+
 def test_degree_days_from_weather_only_is_degraded() -> None:
     result = features(frozenset({Signal.FLAME, Signal.FLOW}), has_weather=True, has_gas_rates=False)
     assert result[Feature.DEGREE_DAYS].status is FeatureStatus.DEGRADED

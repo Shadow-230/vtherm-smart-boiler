@@ -1577,6 +1577,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             condensing=config.installation.boiler.condensing,
             # I6 (decision 7): an electric boiler has no ignition to judge.
             burner=config.panel.heat_source is None or config.panel.heat_source.burns_fuel,
+            gas_use=config.gas_use,  # I14.7
             control=kind,
             # The option as the user left it: a relay's correction is off for want of water
             # control, not by the option.

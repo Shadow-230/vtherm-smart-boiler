@@ -34,6 +34,9 @@ are GitHub pre-releases.
   weather entity's own value — a template falling back to the forecast — is named on the outdoor
   sensor problem.
 - No text names another plugin: the design flow's description no longer speaks of SmartPI.
+- **Gas use estimates** is a feature switched on in the boiler's section, off for a new entry: off,
+  nothing about gas is asked and no gas figure is computed; on, the gas meter and the gas rates are
+  asked together there. An entry with a gas meter or gas rates keeps it on.
 - Thermostats Versatile Thermostat's central boiler leaves out on purpose: a parent thermostat over
   other VT thermostats is recognised and no longer warned of — the room is named by the parent, its
   calling and circuit taken from the children; a zone kept outside the boiler on purpose (e.g. a

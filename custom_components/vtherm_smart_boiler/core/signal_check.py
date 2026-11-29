@@ -195,6 +195,7 @@ def features(
     power_threshold: bool = False,
     shared: Mapping[Signal, Signal] | None = None,
     burner: bool = True,
+    gas_use: bool = True,
 ) -> dict[Feature, FeatureState]:
     """What the inputs enable (the missing-data rule): each feature available, degraded or
     inactive, naming what it lacks. Configured, ``mapped`` holds the mapped signals and each
@@ -216,7 +217,8 @@ def features(
     ``read_back`` — control's read-back stands in for the CH setpoint signal (X6);
     ``power_threshold`` — the relay's proof has a power threshold (X8); ``shared`` — signals
     dropped because their entity feeds an earlier one, each with the signal that kept it;
-    ``burner`` — the boiler burns fuel (I6): an electric one's elements have no ignition."""
+    ``burner`` — the boiler burns fuel (I6): an electric one's elements have no ignition;
+    ``gas_use`` — gas use estimates switched on (I14.7): off, no gas figure whatever is mapped."""
 
     def lacking(*signals: Signal) -> list[str]:
         return [s.value for s in signals if s not in mapped]
@@ -242,7 +244,9 @@ def features(
         result[Feature.DHW_DETECTION] = _state([], [Signal.DHW_ACTIVE.value])
     else:
         result[Feature.DHW_DETECTION] = _state([Signal.DHW_ACTIVE.value])
-    if Signal.GAS_METER in mapped:
+    if not gas_use:
+        result[Feature.GAS] = _state([TURNED_OFF])
+    elif Signal.GAS_METER in mapped:
         result[Feature.GAS] = _state([])
     elif Signal.MODULATION in mapped and has_gas_rates:
         result[Feature.GAS] = _state([], [Signal.GAS_METER.value])

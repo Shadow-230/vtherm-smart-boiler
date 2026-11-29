@@ -165,7 +165,11 @@ Może istnieć tylko jeden wpis integracji: obsługuje jeden kocioł.
      firmware OTGW wpisane są encje, które zasilają jego tematy wartości. Pola nie pojawiają
      się tam, gdzie nie mogą działać: termostatu przewodowego, gdy na zaciskach bramki nic nie
      ma, a moc elektryczna kotła tylko przy przekaźniku.
-   - **Kocioł** — co o nim wiesz; nieznane wartości zostaw puste.
+   - **Kocioł** — co o nim wiesz; nieznane wartości zostaw puste. Na poziomie zaawansowanym
+     **Szacowanie zużycia gazu** (domyślnie wyłączone; nie dla kotła olejowego): wyłączone — nie
+     ma żadnych pytań o gaz ani wskaźników gazu; włączone — licznik gazu, a bez niego, dla kotła
+     gazowego z sygnałem modulacji, zużycie gazu kotła przy mocy minimalnej i maksymalnej są
+     pytane właśnie tutaj, w jednym miejscu.
    - **Obieg: <nazwa>** — jedna pozycja na obieg grzewczy (do czterech na poziomie
      zaawansowanym): jego typ; dla obiegu prosto z kotła — czy zasila pętle podłogówki bez
      własnego mieszacza; jego najwyższa temperatura wody i które pokoje mają podłogówkę albo
@@ -218,8 +222,8 @@ dopóki nie włączysz sterowania, co możesz zrobić od pierwszego dnia. Rejest
 
 - cykle pracy palnika i ich długość oraz to, jak często kocioł startuje;
 - przez jaką część czasu kocioł kondensuje (jeśli wskażesz potrzebne do tego sygnały);
-- pobory ciepłej wody i zużycie gazu na stopniodzień (mierzone gazomierzem, który wskażesz,
-  w przeciwnym razie szacowane);
+- pobory ciepłej wody oraz, przy włączonym **Szacowaniu zużycia gazu**, zużycie gazu na
+  stopniodzień (mierzone gazomierzem, który wskażesz, w przeciwnym razie szacowane);
 - problemy z sygnałami, które czyta.
 
 Werdykt potrzebuje domyślnie **7 dni danych**. Możesz zażądać więcej (do 60 dni), ale nie mniej.
@@ -1530,6 +1534,7 @@ Najważniejsze — opisane, nie doradzane:
 
 | Opcja | Domyślnie | Co robi i czym ryzykuje |
 |---|---|---|
+| Szacowanie zużycia gazu (zaawansowane, **Kocioł**) | wyłączone; włączone dla wpisu sprzed tej opcji, który ma licznik gazu albo zużycie gazu kotła | włączone: gaz na stopniodzień, mierzony licznikiem gazu albo szacowany z zużycia gazu kotła, oraz zmiana zużycia; wyłączone: żadnych pytań o gaz i żadnych wskaźników gazu — nic innego się nie zmienia |
 | Sterowanie włączone (w **Trybie sterowania**) | wyłączone | włączone: wtyczka zapisuje do kotła; wyłączone: kocioł pracuje jak dotąd |
 | Krzywa grzewcza | temperatura projektowa zasilania bez wartości domyślnej — wpisujesz ją | za wysoka marnuje gaz i każe palnikowi taktować; za niska zostawia pomieszczenia zimne |
 | Najniższa temperatura wody | 20 °C (tymczasowo) | za niska: przy łagodnej pogodzie kocioł raz po raz sam staje, a kocioł niekondensacyjny skrapla się w kominie (wartość podaje jego instrukcja) |
