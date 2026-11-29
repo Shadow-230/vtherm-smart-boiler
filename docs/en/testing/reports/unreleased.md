@@ -10,9 +10,33 @@ Plain-language versions of this report: [`2026-10-11-test-report.md`](2026-10-11
 (J4 on `qas` b96016c and the Boiler page on `dev` 98d135e, 2026-11-18 to 2026-11-21), and
 [`2026-11-22-i11-test-report.md`](2026-11-22-i11-test-report.md) (`qas` fcae678, 2026-11-22), and
 [`2026-11-24-test-report.md`](2026-11-24-test-report.md) (`qas` 7b34657 and 76559e7, 2026-11-22 to
-2026-11-24).
+2026-11-24), and [`2026-11-29-test-report.md`](2026-11-29-test-report.md) (`qas` 01ef0a6 and bc1c71f,
+2026-11-27 to 2026-11-29).
 
-**Status: `qas` 7b34657 (code h) and `qas` 76559e7 (code i) were checked from 2026-11-22 to
+**Status: `qas` 01ef0a6 (code j, 2026-11-27 to 2026-11-29) and `qas` bc1c71f (code k,
+2026-11-28/29), steps I12 and I13, were checked, narrowed by the user to what changed (sections
+4.11 and 4.12).**
+- Code j's first build, `qas` 434f767, never took the boiler on a real VT: control stayed blocked
+  as if VT's central boiler were not set up (F22, fixed in 01ef0a6 by I12.20 and shown fixed on
+  every instance).
+- Code j: 51 scenario runs, 48 passed. H1 and E6 failed on the runner (L21, both fixed for code k);
+  L1 failed one check, on the plugin's behaviour (F24). Of the 12 checks by hand 10 passed, the
+  "reload VT once" repair could not be shown (L26) and the 12-h mean failed on a reload (F23).
+  Two plugin faults — F23 (the curve's outdoor mean restarts at every reload or restart) and F25
+  (a reason shown wrongly, low) — and one behaviour by design with a cost, changed at the user's
+  decision: F24 (VT's momentary "off" reaches the boiler and stops the burner).
+- The starts criterion with VT's 15-min cycle at −5 °C is met on the absolute rule (×1.33, 2.17
+  starts an hour, a median burn of 11.8 min; section 5); 23 of its 52 burner stops came from VT's
+  helper going off for 9–27 s (F24).
+- Code k fixes F23, F24 and F25 and adds the pack's setup script and scenarios: 15 scenarios,
+  14 passed — W2 after a setup fix by hand (L22) — and Q6 failed on its own precondition (L23). F23 and F24
+  are shown fixed: the 3-h mean holds through a settings change, a control switch and a restart
+  (the 12-h mean shares the code, not run); VT's one drop under 30 s in 6 h at VT's 5-min cycle
+  (1.8 s) no longer stopped the burner.
+- VT's thresholds at their defaults (0) switch VT's central boiler off for good (L20, documents
+  fixed by I12.24).
+
+**Earlier status: `qas` 7b34657 (code h) and `qas` 76559e7 (code i) were checked from 2026-11-22 to
 2026-11-24 (section 4.10), narrowed by the user to what changed.**
 - Code h, the recalibrated house and the page's display fixes: every scenario passed — R9, N1, S1,
   Q1, Q2, Q3, P2, E4, D8, L1 and Q5. Q5 passed for the first time: on the light bedroom SmartPI
@@ -75,18 +99,18 @@ the code since `qas` c488e90 is not tested here yet. How reports are made:
 | | |
 |---|---|
 | Version | 0.2.3b1 in the manifest (provisional, decided at K4 and K5) |
-| Plugin code tested | (a) `dev` at 9df2f06 — instance 1's first run, 2026-10-08/09; (b) `dev` through I6 (737b2db … b832a0e) — instances 6 to 8 and instance 1's second run, 2026-10-09/10; (c) `dev` through G11 (4378e02, with #51's F7 fix) — instances 1, 2–5, 7 and 8 from 2026-10-10 16:45 UTC; instance 6 runs `dev` through I7 (663983d) for the user to look at live, untested; (d) `qas` at c488e90 (#133, the same files as `dev` a614299: I8, I9, the mutation tests' fixes #110–#120, VT 10.5.1, #127–#132) — instances 1, 2–4, 6 and 7 on 2026-10-14 (section 4.6), deployed from a detached checkout of that commit; (e) `qas` at b96016c (#162: K4 from the research, Home Assistant 2026.10.4, ready for 2026.11 and VT 10.6, and the J4 tools of #158–#161) — all eight instances, 2026-11-18 to 2026-11-21 (section 4.7), deployed from a detached checkout of that commit by the test bench's own deploy tool; (f) `dev` at 98d135e (#163–#177, step I10: the Boiler page and its cards) — instances 3, 4 and 5, 2026-11-20/21 (section 4.8); (g) `qas` at fcae678 (#199: #178–#198 — I10's fixes, I11, the pre-J4 fixes) — all eight instances, 2026-11-22 (section 4.9), instances 2, 3 and 5 updated in place; (h) `qas` at 7b34657 (#206: #200–#205 — the recalibrated house and the light bedroom, the comfort correction's text, F6, F20 and P2) — all eight instances, 2026-11-22 to 2026-11-24 (section 4.10); (i) `qas` at 76559e7 (#210: #207–#209 — the OTGW firmware's entities without a device, control blocked through an integration that declares a cloud, docs) — instances 5, 6 and 8, 2026-11-23, from a checkout of its own |
-| Test tools | branch `claude/j4-results`: the runner (`devenv/j4/run.py`, `paths.py`, `restart.py`, `corrections.py`), the simulator's services for the relay, the write types, the boiler and its lockout, and the configurations in `devenv/config/`. On 2026-10-12, after this run, the runner was brought to `dev` (#93) and its saving of the options adapted to I8's menu (`devenv/j4/walk.py`, `options.py`): each change goes through the item that asks it now — the read-backs among the boiler signals, the gateway's questions in the boiler interface, the hard maximum as the circuit's (E1), monitoring only as the control mode (G2), the underfloor zones in the circuit (U1, U2). Checked in-process against the real options flow over its REST API (`tests/integration/test_j4_walk.py`); first run in a test Home Assistant on 2026-10-14 (code d): every save and restore went through — E3, G1, G2, G3, R17 and the base of instances 2–4. Codes e and f: the runner of the tested commit, run from the test bench, which also set up each installation through the API (the test pack has no setup script yet), computed the starts criterion from the recorders, and drove the Boiler page in headless Chromium (Playwright 1.64.1) logged in with the instance's token |
-| J4 started | 2026-10-08, by the user; code e: 2026-11-18, code f: 2026-11-20, code g: 2026-11-22, code h: 2026-11-22, code i: 2026-11-23, by the user |
+| Plugin code tested | (a) `dev` at 9df2f06 — instance 1's first run, 2026-10-08/09; (b) `dev` through I6 (737b2db … b832a0e) — instances 6 to 8 and instance 1's second run, 2026-10-09/10; (c) `dev` through G11 (4378e02, with #51's F7 fix) — instances 1, 2–5, 7 and 8 from 2026-10-10 16:45 UTC; instance 6 runs `dev` through I7 (663983d) for the user to look at live, untested; (d) `qas` at c488e90 (#133, the same files as `dev` a614299: I8, I9, the mutation tests' fixes #110–#120, VT 10.5.1, #127–#132) — instances 1, 2–4, 6 and 7 on 2026-10-14 (section 4.6), deployed from a detached checkout of that commit; (e) `qas` at b96016c (#162: K4 from the research, Home Assistant 2026.10.4, ready for 2026.11 and VT 10.6, and the J4 tools of #158–#161) — all eight instances, 2026-11-18 to 2026-11-21 (section 4.7), deployed from a detached checkout of that commit by the test bench's own deploy tool; (f) `dev` at 98d135e (#163–#177, step I10: the Boiler page and its cards) — instances 3, 4 and 5, 2026-11-20/21 (section 4.8); (g) `qas` at fcae678 (#199: #178–#198 — I10's fixes, I11, the pre-J4 fixes) — all eight instances, 2026-11-22 (section 4.9), instances 2, 3 and 5 updated in place; (h) `qas` at 7b34657 (#206: #200–#205 — the recalibrated house and the light bedroom, the comfort correction's text, F6, F20 and P2) — all eight instances, 2026-11-22 to 2026-11-24 (section 4.10); (i) `qas` at 76559e7 (#210: #207–#209 — the OTGW firmware's entities without a device, control blocked through an integration that declares a cloud, docs) — instances 5, 6 and 8, 2026-11-23, from a checkout of its own; (j) `qas` at 01ef0a6 (2545fd9 #212–#244: I12, I12.16–I12.19, I13, the tests on Home Assistant 2026.11; 434f767 #245/#246; #247/#248: I12.20) — all eight instances, 2026-11-27 to 2026-11-29 (section 4.11), after `qas` 434f767 failed at its setup (F22); (k) `qas` at bc1c71f (#250–#263: I12.21–I12.28) — instances 1, 2, 3, 7 and 8, 2026-11-28/29 (section 4.12), from a checkout of its own |
+| Test tools | branch `claude/j4-results`: the runner (`devenv/j4/run.py`, `paths.py`, `restart.py`, `corrections.py`), the simulator's services for the relay, the write types, the boiler and its lockout, and the configurations in `devenv/config/`. On 2026-10-12, after this run, the runner was brought to `dev` (#93) and its saving of the options adapted to I8's menu (`devenv/j4/walk.py`, `options.py`): each change goes through the item that asks it now — the read-backs among the boiler signals, the gateway's questions in the boiler interface, the hard maximum as the circuit's (E1), monitoring only as the control mode (G2), the underfloor zones in the circuit (U1, U2). Checked in-process against the real options flow over its REST API (`tests/integration/test_j4_walk.py`); first run in a test Home Assistant on 2026-10-14 (code d): every save and restore went through — E3, G1, G2, G3, R17 and the base of instances 2–4. Codes e and f: the runner of the tested commit, run from the test bench, which also set up each installation through the API (the test pack has no setup script yet), computed the starts criterion from the recorders, and drove the Boiler page in headless Chromium (Playwright 1.64.1) logged in with the instance's token. Code j: the bench's setup script brought to I12 (VT's central boiler on its helper, the zones counted, VT's threshold 1); code k: the pack's own `devenv/j4/setup_instance.py` (I12.28) |
+| J4 started | 2026-10-08, by the user; code e: 2026-11-18, code f: 2026-11-20, code g: 2026-11-22, code h: 2026-11-22, code i: 2026-11-23, code j: 2026-11-27, code k: 2026-11-28, by the user |
 
 ## 2. Environment
 
 | | |
 |---|---|
-| Home Assistant | 2026.9.3 (the test Home Assistants and CI); 2026.9.0 in CI, the oldest supported; 2026.11.2 in the test Home Assistants for codes e to i (2026.10.4 the oldest supported since #155) |
-| Versatile Thermostat | 10.4.0 (codes a to c); 10.5.1 (code d, 2026-10-14); 10.6.5 (codes e to i) |
-| SmartPI | 0.4.0 (codes a to d); 0.6.7, the author's release (codes e to i) |
-| `vtherm_api` | 0.5.0, as Home Assistant installed it in the test Home Assistant; still 0.5.0 under VT 10.5.1 on 2026-10-14 (VT asks `>=0.5.0`, which the installed version meets); 0.6.0 only in CI's early warning; 0.9.0 for codes e to i (VT 10.6.5 asks for it) |
+| Home Assistant | 2026.9.3 (the test Home Assistants and CI); 2026.9.0 in CI, the oldest supported; 2026.11.2 in the test Home Assistants for codes e to i, 2026.11.3 for codes j and k (2026.10.4 the oldest supported since #155) |
+| Versatile Thermostat | 10.4.0 (codes a to c); 10.5.1 (code d, 2026-10-14); 10.6.5 (codes e to k) |
+| SmartPI | 0.4.0 (codes a to d); 0.6.7, the author's release (codes e to k) |
+| `vtherm_api` | 0.5.0, as Home Assistant installed it in the test Home Assistant; still 0.5.0 under VT 10.5.1 on 2026-10-14 (VT asks `>=0.5.0`, which the installed version meets); 0.6.0 only in CI's early warning; 0.9.0 for codes e to i (VT 10.6.5 asks for it); 0.13.1 for codes j and k (the plugin's diagnostics) |
 | Python | 3.14 |
 | Test Home Assistant | the dedicated test LXC (Debian 13, Docker, the firewall on the Proxmox host blocking the home network: T-25 passed), eight instances: 1 the gateway with an OpenTherm wall thermostat; 2–5 the starts criterion; 6 the relay; 7 the entity path (a held device); 8 a stand-alone gateway. On 2026-10-14 instances 2–4 were set as instance 1 (`configuration`, the base walked; the starts criterion's house is to be set again for its next run); the LXC had run since 2026-10-08 14:34 UTC, and a partial check passed: the home router out of reach from the LXC and from a Home Assistant container, a public address in reach. Codes e and f: each instance cleared first (its earlier state kept on it) — except instance 4 for code f, updated in place with its history — set up afresh through the API, and restarted once — control waits for a restart after VT's central configuration is made (F5). Roles moved during the run: 1 the gateway, then the starts criterion (5-min cycle); 2–5 the starts criterion (15-min cycle), then 2 the gateway for Q1's second run; 6 the relay, then the gateway, then the starts criterion (5 min); 7 the entity path, then the gateway, then the starts criterion (5 min); 8 a stand-alone gateway, then the gateway, then the starts criterion (5 min). For I10.10: 3 a fresh full gateway, 4 a gateway updated in place with two days of history, 5 the relay. Code h: 2, 3, 4 and 7 the starts criterion (15-min cycle); 1 the gateway for Q5 alone; 5 the relay, then the gateway; 6 the entity path, then the gateway; 8 a stand-alone gateway, then the gateway. Code i: 6 the gateway, 5 the relay, 8 the entity path, then a stand-alone gateway |
 
@@ -109,7 +133,8 @@ in the test Home Assistants), with hassfest and HACS (the early warnings skipped
 recorded on the merge commit `dev` 98d135e. Code g: CI on `qas` fcae678 passed (14 jobs, 2 early
 warnings skipped); on `dev` d739d11 all 30 jobs passed. Code h: "Tests" and "Validate" passed on
 `qas` 7b34657. Code i: "Tests" and "Validate" passed on `qas` 76559e7 (the early warnings ran on
-`dev` a8f4181, the same content).
+`dev` a8f4181, the same content). Codes j and k: "Tests" and "Validate" passed on `qas` 434f767,
+01ef0a6 and bc1c71f.
 
 ## 4. J4 in the test Home Assistants
 
@@ -594,6 +619,124 @@ The user therefore narrowed code i (2026-11-23) to the absence of regressions:
 | R9 | 5 | pass (12:00–12:47); the blockers still empty after it |
 | N1, S1 | 8 | pass |
 
+### 4.11 `qas` 01ef0a6: Versatile Thermostat through `vtherm_api`, VT deciding whether to heat, and the corrections from the literature (code j, 2026-11-27 to 2026-11-29, steps I12 and I13)
+
+**Code j** (`qas` 01ef0a6) holds 2545fd9 (#212–#244: I12 — VT's central boiler decides through a
+helper, the rooms come from VT, no learning pauses, no water interface, no frost protection of the
+plugin's, "Gives no heat"; I12.16–I12.19; I13.1–I13.9, I13.6 studied and not built; the tests on Home Assistant 2026.11.3),
+434f767 (#245/#246: the helper in every role's configuration) and #247/#248 (I12.20, below).
+
+The user's scope (2026-11-26/27): what the changes can affect, 51 runner scenarios and 12 checks
+by hand; the scenarios whose code did not change and passed on code e or h were not run
+(section 6). The coding session's condition: in every role at least one scenario where a room
+calls and the boiler heats through VT's central boiler.
+
+How it was run:
+- Home Assistant 2026.11.3, VT 10.6.5, SmartPI 0.6.7. Every instance cleared (its state kept on
+  it) and set up afresh through the API by the bench's own script, with VT's central boiler on and
+  its two commands on `input_boolean.j4_vt_central_boiler`; instance 6 updated in place from code i
+  for the migration (its database and `.storage` backed up first).
+- **The first build failed at its setup (F22).** On `qas` 434f767 control stayed blocked with
+  `vt_central_boiler_not_set` on all seven fresh instances, though VT's central boiler was set up.
+  With the zones' stored flag removed by hand on one instance the blocker went. The coding
+  session's I12.20 (01ef0a6) reads VT's central boiler as set up by its two commands: instances 1–5
+  and 7 updated in place and 8 set up afresh showed no blocker (6, migrated from code i, showed its
+  migration blockers until VT's central boiler was set, by design).
+- **VT never called at first (L20).** With VT's thresholds at their defaults (0) VT's central
+  boiler never switched the helper. The bench set VT's device-count threshold to 1 on every
+  instance (the old base: devices, 1); the runs started before were voided and run again.
+- Logs clean on every start but the warnings and errors the scenarios ask for.
+
+| Scenario | Instance (role) | UTC | Result |
+|---|---|---|---|
+| G1 G2 G3 I1 I2 E2 E5 K1–K5 B1 B2 B5 D3 D8b F1 E7 P2 T1 B3 B6 | 2 (gateway) | 11-27 13:19–16:15 | pass |
+| H1 | 2 | 14:36–14:50 | FAIL on the runner (L21): see below |
+| C1, C3 within the hour; C2 M1 Q3 Q2 C4 C5 | 2 | 16:21–21:40 | pass; Q2: `water_too_cool` after 3.0 h, no correction, no power-limit warning |
+| Q1 | 3 (gateway) | 13:22–18:54 | pass: first rise 76 min after control on, then 0.5 K every 15 min to 3 K at 15:53; the warning at the limit after 3 h named the three rooms |
+| N1 N2 N5 U1 U2 | 7 (entity path) | 13:19–17:21 | pass |
+| S1 S2 | 7 (stand-alone) | 18:28–18:43 | pass |
+| D8 | 7 (gateway) | 19:07–20:04 | pass: "Gives no heat" on with `hot_water` during the draw, a room calling, off after it; nothing of SmartPI called |
+| E6 | 7 | 20:04–21:05 | FAIL on the runner (L21) |
+| R1 R9 R2 R3 R5 R17 | 8 (relay) | 13:59–16:15 | pass |
+| E4 | 8 (gateway) | 16:29–22:03 | pass: first rise after about 70 min, 0.5 K every 15 min to 3 K (43.1 °C, written exactly), told at its edge |
+| L1 | 6 (gateway, updated in place) | 11-27 13:19 – 11-28 01:20 | FAIL on one check, the plugin's (F24); the rest passed |
+| Q5 | 1 (gateway) | 11-27 20:59 – 11-28 02:36 | pass: SmartPI learned in 7 h 40 min (its learning reset 13:19:49); the correction rose for one room after 66 min; after 4.5 h `room_short_at_limit` named the living room alone |
+
+- **H1.** "Held through recognition: reasons `zones_recognition`" at 540 s failed with
+  `outdoor_sensor`, `no_demand`. With VT's zones disabled at 14:37:57, VT's own central boiler counted no device and
+  switched the helper off at once; the plugin followed it (I12.8). After the recognition period it
+  handed the boiler back (14:48:06, `no_zone_known`), and took it again when the zones came back.
+- **E6.** "Heating off only with no zone calling" flagged 10 switch-offs, mostly about 303 s apart (VT's
+  TPI cycle). The recorder shows heating stopped 4 ms after the last valve closed (20:17:40.391 the
+  valve, .393 the helper, .395 CH off); the runner compares with the valves sampled every 5 s, at
+  least 2 s before the switch-off.
+- **L1** (12 h at −2 °C, VT's 5-min cycle): the setpoint 44.5 °C, kept alive (30 s at most), no
+  alarm, no latch, hot water untouched; living −1.23 K and bath −1.92 K told as `water_too_cool`
+  after 2.8 h (F11). "Every heating write as VT's demand" failed at minute 129: VT's helper went
+  off for 119 ms at 15:29:17.983 and the plugin wrote CH off (F24).
+- **The role condition:** on every role VT switched the helper on before the plugin heated:
+  gateway (E2: helper on 13:31:19, heating when switched on; off 13:32:19.498, idle .502), relay
+  (R1: relay on with the helper; idle 2 ms after the helper went off, the relay off 8 s later), entity (N1), stand-alone (S1: helper
+  on 18:28:55, CH on with control at 18:29:15).
+- **After a restart** every room is untrusted until VT measures it again (I12.10); the simulator's
+  steady rooms can keep that for a while (by design).
+
+Checks by hand (instance 8 unless named):
+
+| Check | Result |
+|---|---|
+| "Reload VT once" at a first installation | not shown on any fresh setup: VT handed the thermostats over at once (L26) |
+| Blockers: VT's deactivation command on another entity; VT's central boiler unticked; the helper's state removed | pass: `vt_command_not_helper` with its repair naming the entity; `vt_central_boiler_not_set`; `vt_boiler_helper_missing`; each gone when put back |
+| A thermostat VT hands over but does not count | pass: `vt_thermostats_not_counted` naming the bath; gone once ticked |
+| An entry from code i updated in place (instance 6) | pass: `frost_moved_to_vt`, `vt_thermostats_not_counted` naming the three zones, the blockers `no_vt_boiler_helper` and `vt_central_boiler_not_set`; after VT's central boiler was set through VT's own forms and the helper picked, no blocker. No `vt_settings_moved`: nothing beyond the defaults to move |
+| VT's own activation delay of 120 s, gateway and relay | pass: "Gives no heat" on with `activation_delay` at once, then heating when VT switched the helper on (gateway 120 s; relay about 6 min, L24) |
+| "Gives no heat" | pass: off with no room calling (I13.1); `vt_not_calling` with VT's threshold above the rooms calling; never on across B3's and B6's restarts (unavailable for 22 and 16 ms at the starts, then off) |
+| VT's decision unknown (the helper written "unknown") | pass: gateway handed back at once, stand-alone heating off at once with no hand-back; the alarm, and the repair after 10 min 03 s (gateway) and 10 min 08 s (stand-alone); back at once when the helper answers. The control state's reason read `zones_unknown` (F25) |
+| The boiler link lost twice within an hour (instance 2) | pass: the first take-back 62 s after fresh data, the second 10 min 01.7 s after |
+| The modulation cap at 70 % | pass: `set_max_modulation` 70 while heating, −1 for hot water, 70 after it, −1 when control went off |
+| The 12-h outdoor mean with underfloor heating (instance 7) | pass without a reload: the curve's outdoor followed the 12-h mean to 0.1 K (−4.6 after 30 min at +5 °C; a 3-h mean −3.46). FAIL with one (F23) |
+| The curve's exponent, one circuit of three radiator rooms | pass: 1.3 |
+| The Boiler page, an administrator and a user (test users removed after) | pass: the tile "3 rooms calling for heat", the link to VT for the administrator only, no room names, the schematic's circuit taking heat, a 400-px column fine, the console clean |
+| The day after the restarts (instance 2) | pass: the day stored; every burn classed across B3's and B6's restarts; E7's burn with VT's helper off and the other automation's circuit asking classed heating (I12.18) |
+
+### 4.12 `qas` bc1c71f: the corrections after J4 on code j (code k, 2026-11-28/29, I12.21–I12.28)
+
+**Code k** (`qas` bc1c71f, #250–#263) changes the plugin in three places and the test pack:
+- I12.21: a reason of its own, `vt_decision_unknown`, and "Gives no heat" with it (F25);
+- I12.22: the curve's outdoor mean kept across reloads and restarts, and the sensor "Curve
+  outdoor temperature" with `mean`, `now`, `source`, `mean_hours` (F23);
+- I12.23: VT's "off" followed once it has held 30 s; "on" at once (F24, the user's decision);
+- I12.24: VT's thresholds in the documents (L20); I12.25: H1 and E6 (L21); I12.26: the
+  simulator's room thermometer failure and window, T2, W2; I12.27: C7, M2, V2–V5, Q6, new checks
+  in F1 and B3; I12.28: the pack's setup script `devenv/j4/setup_instance.py`.
+
+The user's scope (2026-11-28): what the three plugin changes can affect, the new scenarios once,
+no starts runs. Instances 1, 2, 3, 7 and 8 were cleared and set up by the pack's script (it sets
+VT's threshold to 1 and restarts once); every setup passed, but for the bath's window (L22).
+
+| Scenario | Instance (role) | UTC | Result |
+|---|---|---|---|
+| R1 | 7 (relay) | 11-28 19:52–19:54 | pass: the relay off 31 s after the valves closed — the hold |
+| H1 | 1 (gateway) | 19:55–20:09 | pass: this time a recognition period began, and the plugin held its heating command through it (`zones_recognition`) with VT's helper off, then handed the boiler back and raised the alarm; the runner accepts either branch |
+| E6 | 1 | 20:09–21:09 | pass: 7 starts in the hour, heating off only with VT's helper off |
+| F1 | 1 | 21:09–21:22 | pass: and "Gives no heat" on with `boiler_fault` while the rooms call |
+| M2 | 1 | 21:22–21:41 | pass: the cap 70, −1 for hot water, 70 after it, −1 when control goes off |
+| C7 | 1 | 21:41–22:04 | pass: control took the boiler 70 s after fresh data returned from the first loss, 611 s after the second within the hour |
+| B3 | 1 | 22:04–22:07 | pass |
+| T2 | 2 (gateway) | 19:55–19:57 | pass: the bedroom alone added to the untrusted rooms, control on, no alarm, trusted again 10 s after its sensor came back |
+| V2 V3 V4 V5 | 2 | 19:58–20:08 | pass; V5: handed back at once with `vt_decision_unknown` (F25 fixed) |
+| W2 | 2 | 19:57–19:58 | NOT RUN: VT read no window for the bath (L22) |
+| W2 | 2 | 20:10–20:47 | pass, after the bath's own window settings were made through VT's form: not the critical zone 5 s after the window opened, critical again 31 min after it closed |
+| L1, 6 h | 8 (gateway) | 19:55–01:56 | pass: every heating write as VT's demand; VT's helper went off once under 30 s (1.77 s, 21:10:29): CH stayed on, no burner stop followed (F24 fixed); `water_too_cool` after 3.0 h (F11) |
+| Q6 | 3 (gateway) | 19:55–01:56 | FAIL on its precondition (L23) |
+
+Checks by hand on instance 2:
+
+| Check | Result |
+|---|---|
+| The hold: VT's helper turned off for 5 s, then for 40 s | pass: 5 s — CH stayed on; 40 s — CH off 36 s after the helper; back on — CH on 5.5 s after it |
+| The 3-h outdoor mean through a control switch, a restart and a settings change | pass: −15 °C for 60 min, then +5 °C: the curve's outdoor −1.7 (the mean); −1.6 after control off and on (the entry reloaded); −1.6 after the restart with the simulator's outdoor back at 3 °C. A first settings save had no change and reloaded nothing; redone with one (the ramp 1.0 → 1.5 → 1.0, 2026-11-29 02:15–02:18, the outdoor at +10 °C): the entry reloaded, the curve's outdoor 1.9 before, 2.0 after each save. The new sensor equal to it, `mean_hours` 3.0. The 12-h underfloor mean shares the code; not run |
+
 ## 5. The starts criterion
 
 Four runs side by side (instances 2 to 5, `devenv/config/starts.yaml`): the plugin's control
@@ -700,8 +843,49 @@ difference comes from the hour or from the house still settling. The criterion i
 whole day. The windows come from the bench's analyser, and its output is kept with the run's
 evidence.
 
+Fifth run — code (j), VT deciding whether to heat (I12). One pair, instances 5 (control) and 4
+(the boiler's own), VT's 15-min cycle, at −5 °C with the daily swing; the correction off, the
+plugin's curve the boiler's own. Both set up at 08:15 UTC on 434f767 and updated in place to
+01ef0a6 at 13:06; control on on 5 at 13:15:47; VT's threshold set to 1 at 13:19 (L20), so heat is
+counted from then: 12 h to settle, then the whole next day. The user left
+out a +8 °C pair and the 5-min runs (code k's change, F24, is measured by L1 instead).
+
+| 15-min cycle, 2026-11-28 01:20 → 11-29 01:20 UTC | −5 °C control (5) | −5 °C own (4) |
+|---|---|---|
+| burner starts (per hour) | 52 (2.17) | 39 (1.62) |
+| median burn (min) | 11.8 | 12.0 |
+| flame on | 88 % | 92 % |
+| heating switchings | 104 | 78 |
+| mean setpoint / flow | 50.6 / 50.1 | 50.0 / 49.6 |
+| rooms (living / bedroom / bath) | 19.48 / 18.57 / 20.81 | 19.45 / 18.54 / 20.79 |
+
+×1.33, but 2.17 starts an hour with a median burn of 11.8 min: met on the absolute rule, as for
+codes e (×1.23) and h (×1.42). The rooms 0.02–0.03 K warmer under control. Read at 7.9 h (×1.31) and
+11.7 h (×1.24) on the way. The frequent-starts sensor was off at every check.
+
+In the window VT's helper went off 52 times on the control instance; 23 of those lasted only
+9–27 s (median 18 s). Each time the plugin wrote CH off — at once, or within 8 s for two of them — and the burner stopped: 23 of the
+52 burner stops came from such gaps (F24). Code k holds VT's "off" for 30 s; its starts were not
+measured (the user left the starts runs out), so how far the hold lowers the ratio is not known.
+
 ## 6. Not run, and why
 
+- Code j:
+  - Narrowed by the user to what the changes can affect (section 4.11). Not run, because they
+    passed on code e or h and their own code did not change; heating starts in them go through
+    VT's helper, which every role's sample covers: B4, C6, D1, D2, D4–D7, E1, F2, N3, N4, N6–N8,
+    R4, R7, R8, R10–R16, W1.
+  - E3, R6, R18 (the plugin's own activation delay, gone with I12.8) and V1 (the water interface,
+    gone with I12.9): not run by the runner. VT's own delay was checked by hand.
+  - The starts criterion at +8 °C and with VT's 5-min cycle: left out by the user.
+  - VT's safety path and the rooms' trust: the simulator's thermometer failure came only with
+    code k (T2); VT's safety event itself needs a sensor that stays available but goes stale (L25).
+- Code k:
+  - Narrowed by the user to its three plugin changes and its new scenarios once (section 4.12).
+    Not run, unchanged since code j: U1, U2 (the 3-h mean is covered by hand; the 12-h mean shares
+    its code), D8, the migration, the blockers by hand, R13 and the other relay timers, everything
+    else; no starts runs (the user).
+  - VT's safety event by hand, in the plan: not run, for L25's reason.
 - Code h:
   - Narrowed by the user to the changes: the scenarios whose outcome the new house can change, one
     sample per other role, P2 and the page by hand. Every other scenario passed on code e or g, and
@@ -811,6 +995,17 @@ Status on the morning of 2026-10-11: N2 passed again (code c); N8 running again 
 | L17 | code i, #207: the OTGW firmware's entities over MQTT, written by hand without a device, cannot be shown on the bench — no MQTT broker; the `opentherm_gw` stub's entities count as before (the new branch runs only with OTGW over MQTT) | the test environment | in-process tests (`tests/integration/test_transport.py`, `test_alarms.py`); the user decided against a broker on the bench (2026-11-23) |
 | L18 | code i, #208: a cloud integration cannot be shown on the bench — the simulator's integrations declare `iot_class: calculated`, so `write_through_cloud` cannot appear | the test environment | in-process tests (`tests/integration/test_control.py`, `test_config_flow.py`, `test_writers.py`) |
 | L19 | code h, the test pack: no in-process test runs the comfort correction against the light bedroom, which swings through SmartPI's band. J4's Q1, E4, Q5 and L1 were the first test of it, and passed. E4 used 5.5 h of its 6-h window on the new house | the test pack | an in-process test of the correction on the light bedroom; E4's window checked against the new house; done (#213): the simulator runs a zone on SmartPI's learning from scratch; two closed-loop tests — the ten phases end with the correction on and no room 1 K over, and the correction raised for the learning bedroom is back at 0 within 3 h of its last phase; E4 waits up to 8 h. Found: with only the learning bedroom short, the at-limit warning names it — to decide |
+| F22 | code j's first build, `qas` 434f767: control never started with a real VT. VT's flow stores "use a central boiler" in every zone, `False` there, and lays a zone's settings over the central entry's, so every thermostat handed over `False`; the plugin read that flag and blocked control with `vt_central_boiler_not_set` on all seven fresh instances. The plugin's tests built the settings by hand | high | fixed (I12.20, #248): VT's central boiler set up by its two commands; a real-VT test through VT's own flow; shown fixed on every instance of code j |
+| F23 | code j: the curve's outdoor mean (3 h, 12 h with underfloor heating, I13.8) lived only in memory and started again at every entry reload — a settings save, control switched in the settings, a restart. U2: 5.0 °C, the current value, after 100 min at −5 °C (a continuous 12-h mean ≈ +2.2); control off and on: 5.0 a minute after −4.6. After a restart in a mild spell the underfloor curve would fall at once (from the code; not observed) | medium | fixed (I12.22): kept across reloads and restarts, and shown by a sensor; code k: the 3-h mean held through a control switch, a restart and a settings change |
+| F24 | code j: VT's central boiler drops for 0.1–27 s at a TPI cycle's boundary (one valve closes just before another opens); the plugin followed at once and wrote CH off, the burner stopped and restarted after its lockout. L1 at VT's 5-min cycle: 5 such drops, 5 of the 16 burner stops in 12 h, every gap under 5 s. At VT's 15-min cycle (the starts pair, section 5) the gaps were longer: 23 of 9–27 s in the day, each a burner stop — 23 of the 52 | medium; by design (I12.8), with a cost | the user's decision 2026-11-28: hold VT's "off" (I12.23, 30 s); code k: the one drop under 30 s in 6 h (1.8 s) left CH on and stopped no burner; by hand 5 s held, 40 s followed after 36 s; R1's relay off 31 s after the valves |
+| F25 | code j: with VT's decision unknown (the helper neither on nor off) and the zones known, the control state's reason read `zones_unknown` | low | fixed (I12.21): `vt_decision_unknown` (V5) |
+| L20 | VT 10.6.5's central boiler thresholds default to 0, and 0 turns a threshold off: with both at 0 VT never switches the helper and nothing heats. The test environment said "thresholds at VT's defaults" | setup, documents | the bench set the device threshold to 1; the documents and the user guide say so (I12.24), the pack's setup script sets it (I12.28) |
+| L21 | code j, the runner: H1 expected the plugin to hold its command through the zones' recognition; on code j no recognition period began, VT itself switched the helper off as its zones went, and the plugin followed it (I12.8). Both happen — on code k the plugin held its command through recognition — and the runner now accepts either; E6 compared a switch-off with the valves sampled 2–5 s before it, while the plugin now follows within milliseconds | the runner | fixed (I12.25); both pass on code k |
+| L22 | code k, the pack's setup script gives the bath its window sensor but leaves "use the central window settings" ticked; the central configuration has no window delay, so VT's window manager is not configured and W2 is not run | the test pack | open: the bath's own window settings (delay 30 s), made by hand on instance 2, let W2 pass |
+| L23 | code k, Q6: with the curve raised (design 65 °C, the water 42–46 °C at +3 °C) the living room and the bath fell 1.1–1.5 K under their setpoints (the bedroom within 0.45 K) and VT's duty read 86–100 % at the end (L5), so the trim's precondition — every room under 70 % open, none short — was never met and the plugin rightly did not trim; Q6 does not check its precondition | the test pack | open: the trim below the curve is still not shown on the bench |
+| L24 | VT re-checks its activation delay's condition at its end and restarts it when the count of active devices drops between TPI pulses: 120 s became about 6 min on the relay (by hand). VT's own behaviour; "Gives no heat" showed `activation_delay` throughout | VT | none here |
+| L25 | VT's safety event cannot be shown on the bench: the simulator's thermometer failure makes the sensor unavailable, which the plugin's thermometer rule covers first (T2); the safety path needs a sensor that stays available but stops reporting | the test environment | in-process tests |
+| L26 | "Reload VT once" did not appear on any fresh setup (codes j and k): VT 10.6.5 handed its thermostats over at once when the plugin registered | none | none |
 
 The runner's own faults found and fixed during J4, none the plugin's: timings inside the relay
 rule's confirmation window; preconditions not met (rooms at target before a fault, a VT cycle that
