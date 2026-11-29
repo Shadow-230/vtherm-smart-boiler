@@ -292,7 +292,11 @@ SAVE_DELAY_S = 120
 # P-94: the installation's warnings, each a warning repair issue ``installation_<code>_<entry>``
 # naming the circuits concerned, raised at every setup while the options hold it.
 INSTALLATION_ISSUE = "installation"
-INSTALLATION_WARNINGS = (IssueCode.EMPTY_CIRCUIT, IssueCode.UNDERFLOOR_WITHOUT_MAX_FLOW)
+INSTALLATION_WARNINGS = (
+    IssueCode.EMPTY_CIRCUIT,
+    IssueCode.UNDERFLOOR_WITHOUT_MAX_FLOW,
+    IssueCode.UNDERFLOOR_NOT_ANSWERED,
+)
 # P-90: the measured values the user can reset, each fitted again from later days only.
 RESETTABLE = (ParameterKey.LOSS_COEFFICIENT, ParameterKey.HEATING_THRESHOLD)
 # P-80: the starts and ignition alarms count the burns the analysis classified; an analysis

@@ -210,7 +210,8 @@ def _sb_circuit() -> list[Step]:
         ("menu", "boiler"),
         ("form", "boiler", {}),
         ("menu", "circuit_1"),
-        ("form", "circuit", {"control": "unmixed_shared"}),
+        # I14.1: the simulator's circuit feeds no underfloor loops without a mixer.
+        ("form", "circuit", {"control": "unmixed_shared", "unmixed_underfloor": "no"}),
         ("form?", "circuit", {}),
         ("menu", "building"),
         ("form", "building", {}),

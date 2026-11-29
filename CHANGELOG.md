@@ -8,7 +8,15 @@ are GitHub pre-releases.
 
 ## [Unreleased]
 
-Nothing yet.
+### Changed
+
+- A circuit straight from the boiler now says whether it feeds underfloor loops without their own
+  mixer: **Yes**, **No** or **I don't know**, asked right after its type, with its highest water
+  temperature beside it. The answer does not wait for VT's rooms, so it can be given at the first
+  setup. "Yes" needs the highest water temperature. Until the answer is "Yes" or "No", control
+  stays off and a repair names the circuit; an entry from before is asked too. Before, a floor
+  could only be marked once VT had handed its rooms over, so control could run an unmixed
+  underfloor circuit at up to 70 °C.
 
 ## [0.2.3-beta.1] — 2026-11-29 — beta
 

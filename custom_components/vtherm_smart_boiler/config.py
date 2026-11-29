@@ -580,6 +580,10 @@ def _circuit_number(item: Mapping[str, Any], key: str) -> float | None:
 REQUEST_ENTITY = "request_entity"
 NEEDED_ENTITY = "needed_entity"
 NEEDED_TEMPERATURE = "needed_temperature"
+# I14.1: whether a circuit fed straight from the boiler feeds underfloor loops without their own
+# mixer — "yes", "no" or "dont_know", asked beside its type.
+UNMIXED_UNDERFLOOR = "unmixed_underfloor"
+UNMIXED_UNDERFLOOR_ANSWERS = {"yes": True, "no": False, "dont_know": None}
 
 
 @dataclass(frozen=True, slots=True)
@@ -613,6 +617,9 @@ def _circuits(data: Any) -> tuple[tuple[Circuit, ...], CircuitEntities]:
             CircuitControl, item, "control", CircuitControl.UNMIXED_SHARED, "invalid_circuit"
         )
         other = control is CircuitControl.SEPARATE  # its request and need, kept otherwise
+        # I14.1: an answer this version does not know, or one edited by hand, is no answer.
+        answer = item.get(UNMIXED_UNDERFLOOR)
+        underfloor = UNMIXED_UNDERFLOOR_ANSWERS.get(answer) if isinstance(answer, str) else None
         circuits.append(
             Circuit(
                 circuit_id,
@@ -622,6 +629,7 @@ def _circuits(data: Any) -> tuple[tuple[Circuit, ...], CircuitEntities]:
                 alarm_at,
                 alarm_s,
                 _circuit_number(item, NEEDED_TEMPERATURE) if other else None,
+                unmixed_underfloor=underfloor,
             )
         )
         if item.get("flow_entity"):

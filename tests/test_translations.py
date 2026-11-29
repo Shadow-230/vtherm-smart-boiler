@@ -140,7 +140,8 @@ def test_every_config_error_code_can_be_shown() -> None:
     } | {
         code.value
         for code in IssueCode
-        if code.value not in ("empty_circuit", "underfloor_without_max_flow")
+        if code.value
+        not in ("empty_circuit", "underfloor_without_max_flow", "underfloor_not_answered")
     }
     codes |= {"invalid_control", "alarm_limits_out_of_order"}
     # X5: a stored value this version does not know, shown on its section's step (P-70); what
@@ -573,7 +574,11 @@ def test_y3_texts_are_translated() -> None:
         assert _values(switch, "verdict") == {v.value for v in Verdict}, language
         for key in ("reset_heating_threshold", "reset_loss_coefficient"):
             assert texts["entity"]["button"][key]["name"], (language, key)
-        for key in ("installation_empty_circuit", "installation_underfloor_without_max_flow"):
+        for key in (
+            "installation_empty_circuit",
+            "installation_underfloor_without_max_flow",
+            "installation_underfloor_not_answered",
+        ):
             issue = texts["issues"][key]
             assert issue["title"], (language, key)
             assert set(PLACEHOLDER.findall(issue["description"])) == {"circuits"}, key

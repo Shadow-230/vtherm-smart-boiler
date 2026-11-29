@@ -513,6 +513,7 @@ def test_one_entity_for_two_signals_drops_the_later_one(stored: dict) -> None:
     options = {
         "signals": stored,
         "boiler": {"class": "flow_setpoint"},
+        "circuits": [{"id": "main", "unmixed_underfloor": "no"}],  # I14.1
         "control": {
             "write_path": "opentherm_gw",
             "gateway_id": "gw",
@@ -1132,3 +1133,19 @@ def test_a_stored_zero_switches_a_freshness_limit_off() -> None:
     assert config.freshness == {Signal.FLOW: FRESHNESS_OFF}
     assert config.weather_max_age_s == FRESHNESS_OFF
     assert EntryConfig.from_options(MINIMAL).weather_max_age_s is None
+
+
+@pytest.mark.parametrize(
+    ("answer", "parsed"),
+    [("yes", True), ("no", False), ("dont_know", None), (None, None), ("maybe", None), ([1], None)],
+)
+def test_the_unmixed_underfloor_answer_is_read_cautiously(
+    answer: object, parsed: bool | None
+) -> None:
+    """I14.1: "yes" and "no" are answers; "I don't know", nothing, or a value this version does
+    not know — one edited by hand — is none, so control stays blocked."""
+    circuit: dict[str, object] = {"id": "main"}
+    if answer is not None:
+        circuit["unmixed_underfloor"] = answer
+    config = EntryConfig.from_options({"circuits": [circuit]})
+    assert config.installation.circuits[0].unmixed_underfloor is parsed

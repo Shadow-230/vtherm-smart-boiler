@@ -24,6 +24,7 @@ from custom_components.vtherm_smart_boiler.websocket_api import async_setup_webs
 
 from .harness import FakeBoiler
 from .test_control import (  # the rig fixture comes with them
+    STRAIGHT_CIRCUIT,
     Rig,
     add_entry,
     options,
@@ -214,7 +215,7 @@ async def test_the_curves_default_exponent_follows_the_rooms(rig: Rig, hass_ws_c
     of the listed room alone (one circuit stores no room list since I12.11)."""
     rig.zones.add("bedroom", hvac_action="idle")
     living = rig.zones.entities["living"]
-    entry_options = options(rig.zones) | {"circuits": [{"id": "main", "convectors": [living]}]}
+    entry_options = options(rig.zones) | {"circuits": [STRAIGHT_CIRCUIT | {"convectors": [living]}]}
     await set_up(rig, add_entry(rig, entry_options))
     coordinator = rig.entry.runtime_data
     assert coordinator.config.control.loop.control.curve.exponent == 1.4  # the stored rooms only
