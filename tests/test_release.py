@@ -347,7 +347,7 @@ def test_ci_fetches_upstream_by_full_commit_and_pins_actions() -> None:
         assert all((s.get("with") or {}).get("vendor", "pinned") == "pinned" for s in local), job
     steps = [
         step
-        for name in ("tests.yml", "validate.yml")
+        for name in ("tests.yml", "validate.yml", "release.yml")
         for job in _workflow(name)["jobs"].values()
         for step in job["steps"]
     ]
@@ -363,6 +363,170 @@ def test_hacs_checks_the_brand() -> None:
     which the HACS action checks — no longer ignored (the icon itself is R2)."""
     workflow = (ROOT / ".github/workflows/validate.yml").read_text(encoding="utf-8")
     assert "ignore:" not in workflow
+
+
+def _release_script() -> Any:
+    import importlib.util
+    import sys
+
+    name = "vtherm_smart_boiler_release_script"
+    if name in sys.modules:
+        return sys.modules[name]
+    spec = importlib.util.spec_from_file_location(name, ROOT / "scripts/release.py")
+    assert spec is not None
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module  # dataclasses look their module up there
+    spec.loader.exec_module(module)
+    return module
+
+
+def _release_root(tmp_path: Path, version: str, changelog: str) -> Path:
+    component = tmp_path / "custom_components/vtherm_smart_boiler"
+    (component / "brand").mkdir(parents=True)
+    (component / "manifest.json").write_text(json.dumps({"version": version}), encoding="utf-8")
+    (component / "brand/icon.png").write_bytes(b"png")
+    (component / "__pycache__").mkdir()
+    (component / "__pycache__/x.cpython-314.pyc").write_bytes(b"pyc")
+    (tmp_path / "CHANGELOG.md").write_text(changelog, encoding="utf-8")
+    return tmp_path
+
+
+_CHANGELOG = """# Changelog
+
+## [Unreleased]
+
+Nothing yet.
+
+## [0.2.3-beta.1] — 2026-11-29 — beta
+
+The first beta.
+
+## [0.2.3] — later
+
+The release.
+"""
+
+
+def test_a_release_tag_is_checked_against_the_manifest_and_the_changelog(tmp_path: Path) -> None:
+    """The release workflow drafts only a tag v<version> the project uses (-beta.N, -rc.N), the
+    manifest's version, with its own section of the changelog as the notes; a beta or a release
+    candidate is a pre-release whose notes say how to get it (the user, 2026-11-29)."""
+    release = _release_script()
+    root = _release_root(tmp_path, "0.2.3-beta.1", _CHANGELOG)
+    beta = release.prepare("v0.2.3-beta.1", root)
+    assert (beta.version, beta.prerelease, beta.title) == (
+        "0.2.3-beta.1",
+        True,
+        "0.2.3-beta.1 (beta)",
+    )
+    assert beta.notes.startswith("## 0.2.3-beta.1 (beta)\n")
+    assert "pre-release switch" in beta.notes
+    assert "The first beta." in beta.notes
+    assert "The release." not in beta.notes
+    assert "Nothing yet." not in beta.notes
+    root = _release_root(tmp_path / "rc", "0.2.3-rc.2", _CHANGELOG + "\n## [0.2.3-rc.2]\n\nRC.\n")
+    rc = release.prepare("v0.2.3-rc.2", root)
+    assert (rc.prerelease, rc.title) == (True, "0.2.3-rc.2 (release candidate)")
+    root = _release_root(tmp_path / "final", "0.2.3", _CHANGELOG)
+    final = release.prepare("v0.2.3", root)
+    assert (final.prerelease, final.title) == (False, "0.2.3")
+    assert "pre-release switch" not in final.notes
+    assert "The release." in final.notes
+    assert "The first beta." not in final.notes
+    for tag in ("0.2.3-beta.1", "v0.2.3b1", "v0.2.3-alpha.1", "v0.2.3-beta", "v0.2.3-beta.1x"):
+        with pytest.raises(release.ReleaseError):
+            release.version_of(tag)
+    with pytest.raises(release.ReleaseError, match=r"manifest\.json"):
+        release.prepare("v0.2.3-beta.2", _release_root(tmp_path / "m", "0.2.3-beta.1", _CHANGELOG))
+    with pytest.raises(release.ReleaseError, match="no section"):
+        release.prepare("v0.2.4", _release_root(tmp_path / "c", "0.2.4", _CHANGELOG))
+    empty = "## [0.2.4]\n\n## [0.2.3]\n\nThe release.\n"
+    with pytest.raises(release.ReleaseError, match="empty"):
+        release.prepare("v0.2.4", _release_root(tmp_path / "e", "0.2.4", empty))
+
+
+def test_this_release_can_be_tagged() -> None:
+    """The tag of the version in the manifest passes the release workflow's check: the changelog
+    holds its section."""
+    release = _release_script()
+    prepared = release.prepare(f"v{RELEASE}")
+    assert prepared.version == RELEASE
+    assert prepared.prerelease == ("-" in RELEASE)
+
+
+def test_the_release_package_holds_the_integration_folder(tmp_path: Path) -> None:
+    """The zip on a release is the integration's folder, its files at the top, for a manual
+    installation into custom_components/vtherm_smart_boiler/; no compiled Python."""
+    import zipfile
+
+    release = _release_script()
+    names = release.package(_release_root(tmp_path, "0.2.3-beta.1", _CHANGELOG), tmp_path / "a.zip")
+    assert names == ["brand/icon.png", "manifest.json"]
+    with zipfile.ZipFile(tmp_path / "a.zip") as archive:
+        assert archive.namelist() == names
+    names = release.package(ROOT, tmp_path / "b.zip")
+    for name in ("manifest.json", "__init__.py", "frontend/vtherm-smart-boiler-panel.js"):
+        assert name in names
+    assert not [n for n in names if "__pycache__" in n or n.startswith("custom_components/")]
+
+
+def test_release_script_writes_the_outputs(tmp_path: Path) -> None:
+    """The workflow reads the title and whether it is a pre-release from the step's outputs; a
+    tag that fails the check stops it with an error and writes nothing."""
+    release = _release_script()
+    output = tmp_path / "output"
+    args = ["--notes", str(tmp_path / "notes.md"), "--package", str(tmp_path / "p.zip")]
+    assert release.main([f"v{RELEASE}", *args, "--output", str(output)]) == 0
+    assert output.read_text(encoding="utf-8").splitlines() == [
+        f"title={release.prepare(f'v{RELEASE}').title}",
+        f"prerelease={str('-' in RELEASE).lower()}",
+    ]
+    assert (tmp_path / "notes.md").is_file()
+    assert (tmp_path / "p.zip").is_file()
+    assert release.main(["v9.9.9", "--notes", str(tmp_path / "n2"), "--package", "x"]) == 1
+    assert not (tmp_path / "n2").exists()
+
+
+def test_the_release_workflow_drafts_from_a_tag_on_main() -> None:
+    """The release workflow runs only on a pushed version tag, writes only with its own job's
+    token, refuses a tag that is not on main, checks it with scripts/release.py and makes a
+    draft — the owner publishes; a release already made with GitHub's form gets the zip only."""
+    workflow = _workflow("release.yml")
+    triggers = workflow[True]  # YAML 1.1 reads the key ``on`` as true
+    assert list(triggers) == ["push"]
+    assert triggers["push"] == {
+        "tags": [
+            "v[0-9]+.[0-9]+.[0-9]+",
+            "v[0-9]+.[0-9]+.[0-9]+-beta.[0-9]+",
+            "v[0-9]+.[0-9]+.[0-9]+-rc.[0-9]+",
+        ]
+    }
+    assert workflow["permissions"] == {}
+    (job,) = workflow["jobs"].values()
+    assert job["permissions"] == {"contents": "write"}
+    runs = "\n".join(step.get("run", "") for step in job["steps"])
+    assert 'git merge-base --is-ancestor "$GITHUB_SHA" origin/main' in runs
+    assert job["steps"][0]["with"]["fetch-depth"] == 0
+    assert "python3 scripts/release.py" in runs
+    assert "flags=(--draft --verify-tag)" in runs
+    assert "flags+=(--prerelease)" in runs
+    assert "gh release upload" in runs
+    assert "gh release edit" not in runs
+    assert "--draft=false" not in runs
+    # The runner's own Python runs the script: 3.12 on ubuntu-latest.
+    script = (ROOT / "scripts/release.py").read_text(encoding="utf-8")
+    ast.parse(script, feature_version=(3, 12))
+
+
+def test_hacs_installs_the_tag_not_a_zip() -> None:
+    """HACS and the Marketplace install a release's own files: with zip_release, a repository
+    with only a pre-release could not be installed at all — its first install takes main, which
+    has no zip, and the pre-release switch comes only after an install (Home Assistant 2026.11.3,
+    ``marketplace/repositories/base.py``, ``switch.py``; read 2026-11-29)."""
+    hacs = _load(ROOT / "hacs.json")
+    assert "zip_release" not in hacs
+    assert "filename" not in hacs
 
 
 def _png_size(path: Path) -> tuple[int, int]:

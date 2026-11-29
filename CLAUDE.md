@@ -134,7 +134,8 @@ Each topic lives only in its file; do not copy it here.
   branch, locally. Auto-merge is off in the repository: Claude merges by hand once the checks
   pass. It never pushes to `dev`,
   `qas` or `main` directly (the one exception: their first creation on 2026-10-07, before the
-  rulesets), never force-pushes or deletes them, never makes a tag or a GitHub release, and never
+  rulesets), never force-pushes or deletes them, never makes a tag or a GitHub release (the
+  workflow Release drafts one from the owner's tag; the owner publishes it), and never
   merges anyone else's pull request. A pull request from `dev` to `qas`, or from `qas` to `main`, is
   opened only when the user says so; the user approves and merges both and makes releases
   (`CONTRIBUTING.md`; `.github/CODEOWNERS`; the rulesets in `.github/rulesets/`). An issue or a

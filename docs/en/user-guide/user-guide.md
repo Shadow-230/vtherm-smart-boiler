@@ -105,10 +105,10 @@ as an update.
 **Restart after installing**, even where Home Assistant does not ask for it: VT finds the plugin
 only when its thermostats start.
 
-**Manual installation:** download the source code of the release `v0.2.3-beta.1` from the
-[releases page](https://github.com/Shadow-230/vtherm-smart-boiler/releases), copy its folder
-`custom_components/vtherm_smart_boiler/` into the `custom_components/` folder of your Home
-Assistant configuration, then restart Home Assistant. Updates are then up to you.
+**Manual installation:** download `vtherm_smart_boiler.zip` from the release `v0.2.3-beta.1` on
+the [releases page](https://github.com/Shadow-230/vtherm-smart-boiler/releases) and unpack it into
+a new folder `custom_components/vtherm_smart_boiler/` in your Home Assistant configuration, then
+restart Home Assistant. Updates are then up to you.
 
 Only one entry of the integration can exist: it runs one boiler.
 
