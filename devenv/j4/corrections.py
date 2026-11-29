@@ -238,23 +238,67 @@ async def Q5(r: Run):
         await r.zones()
 
 
+TRIM_OPEN = 0.7  # the trim acts only while every room is under 70 % open (I13.3)
+SHORT_K = 0.3  # a room this far under its setpoint is short: no trim
+ABOVE_ROOM_K = 0.2  # Q6's setpoints: just above each room, so VT heats it a little (L23)
+
+
+async def zone_view(r: Run, zone: str) -> tuple[float | None, float | None, float | None]:
+    """A VT zone's duty (0–1), temperature and setpoint, as its climate shows them."""
+    attributes = (await r.ha.state(f"climate.{zone}") or {}).get("attributes") or {}
+
+    def number(key: str) -> float | None:
+        value = attributes.get(key)
+        return float(value) if isinstance(value, (int, float)) else None
+
+    return number("on_percent"), number("current_temperature"), number("temperature")
+
+
+async def trim_blocked(r: Run) -> str | None:
+    """Why the trim cannot act now — a room 70 % open or more, short, or not shown — or None."""
+    for zone, _target in ZONES:
+        duty, temperature, setpoint = await zone_view(r, zone)
+        if duty is None or temperature is None or setpoint is None:
+            return f"{zone} not shown (duty {duty}, {temperature} °C, setpoint {setpoint})"
+        if duty >= TRIM_OPEN:
+            return f"{zone} {round(duty * 100)} % open"
+        if temperature < setpoint - SHORT_K:
+            return f"{zone} short: {temperature} °C against {setpoint}"
+    return None
+
+
 async def Q6(r: Run):
     """a curve too high with the correction on and every room satisfied, its valve well under
     70 % open (I13.3): the correction trims the water below the curve — at most 1 K per 2 h of
     heat flow, never more than 3 K; a room made short stops the trim, and it goes back towards 0.
-    The trim also waits while the boiler starts more often than before it: a run may need its
-    whole 5 h"""
+    The setpoints are set just above the rooms, so VT heats them a little (J4 on qas bc1c71f, L23:
+    on their usual setpoints the simulator's rooms stay 1–1.5 K short at full duty, and the trim's
+    precondition never holds); not run where it still does not hold after an hour. The trim also
+    waits while the boiler starts more often than before it: a run may need its whole 5 h"""
 
     async def trimmed() -> bool:
         value = await correction(r)
         return value is not None and value <= -0.5
+
+    async def may_trim() -> bool:
+        return await trim_blocked(r) is None
 
     try:
         await r.options(curve=HIGH_CURVE | CORRECTION_ON)
         r.ent.update(await r.ha.entities())
         await r.sim("set_outdoor", temperature=3.0)
         await r.zones()
+        for zone, _target in ZONES:
+            _duty, temperature, _setpoint = await zone_view(r, zone)
+            if temperature is not None:
+                setpoint = round(temperature + ABOVE_ROOM_K, 1)
+                await r.ha.call(
+                    "climate", "set_temperature", entity_id=f"climate.{zone}", temperature=setpoint
+                )
         await r.switch(True)
+        if await r.ha.until(may_trim, 3600, 60) is None:
+            raise NotRun(f"the trim's precondition never held in an hour: {await trim_blocked(r)}")
+        r.note("every room under 70 % open and none short")
         got = await r.ha.until(trimmed, 5 * 3600, 60)
         value = await correction(r)
         r.check(
@@ -262,8 +306,11 @@ async def Q6(r: Run):
         )
         r.check(value is None or value >= -3.0, f"never more than 3 K: {value} K")
         r.check(await correction_on(r), "the reason comfort_correction shown")
-        living, target_c = ZONES[0]
-        await r.sim("set_room_temperature", zone=living, temperature=target_c - 1.5)
+        r.note(f"precondition now: {await trim_blocked(r) or 'holds'}")
+        living, _target = ZONES[0]
+        _duty, _temperature, living_setpoint = await zone_view(r, living)
+        short = (living_setpoint if living_setpoint is not None else _target) - 1.5
+        await r.sim("set_room_temperature", zone=living, temperature=short)
 
         async def going_back() -> bool:
             later = await correction(r)
