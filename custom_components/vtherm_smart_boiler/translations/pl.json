@@ -43,14 +43,14 @@
           "restart_entity": "Wskaźnik restartu"
         },
         "data_description": {
-          "mqtt_top": "Główny temat MQTT firmware (domyślnie OTGW): jego wartości są pod top/value/node/, polecenia wtyczki idą do top/set/node/. Bramka trzyma włączenie grzania; wtyczka wysyła je ponownie z nastawą, co 30 s.",
-          "mqtt_node": "Węzeł albo unikalny identyfikator firmware z jego ustawień MQTT. Zły: wtyczka nic nie słyszy, a jej polecenia nigdzie nie trafiają.",
+          "mqtt_top": "Główny temat MQTT firmware: na stronie WWW samej bramki, w jej ustawieniach MQTT (domyślnie OTGW; może zawierać ukośnik, np. dom/OTGW). Jego wartości są pod top/value/node/ — np. OTGW/value/otgw-AABBCCDDEEFF/Tboiler — a polecenia wtyczki idą do top/set/node/. Bramka trzyma włączenie grzania; wtyczka wysyła je ponownie z nastawą, co 30 s.",
+          "mqtt_node": "Unikalny identyfikator firmware, czyli węzeł w jego tematach: w tych samych ustawieniach MQTT na stronie WWW bramki (domyślnie otgw- i identyfikator układu, np. otgw-AABBCCDDEEFF). Każda encja MQTT bramki pokazuje go w swoim temacie, między value/ a nazwą wartości. Zły: wtyczka nic nie słyszy, a jej polecenia nigdzie nie trafiają.",
           "ems_esp_base": "Baza MQTT EMS-ESP (domyślnie ems-esp); dane kotła są pod base/boiler_data. Gdy publikuje tylko zmiany, jego wartości są oceniane wyłącznie po raportach Home Assistant.",
           "gateway_id": "Bramka przy tym kotle, ustawiona w integracji OpenTherm Gateway; pokazane są tylko włączone — inna dostałaby polecenia wtyczki, a ten kocioł żadnych. Bramka trzyma włączenie grzania; wtyczka wysyła je ponownie z nastawą, co 30 s.",
           "topology": "Jak bramka stoi między termostatem a kotłem, zgodnie ze stanem. Z termostatem: po oddaniu przejmuje on sterowanie; gdy steruje wtyczka, jego nastawa grzania nic nie robi. Samodzielna: po oddaniu, albo gdy Home Assistant stoi ponad minutę, grzanie staje. Wirtualna: sterownik po stronie Home Assistant (ESPHome, EMS-ESP). Po oddaniu obowiązuje maksimum wody kotła albo termostatu, nie wtyczki.",
-          "thermostat_kind": "Co jest na zaciskach termostatu bramki: termostat OpenTherm albo nic (samodzielna). Styk wł./wył. albo „Nie wiem”: sterowanie nie jest proponowane — po awarii Home Assistant „wyłącz grzanie” wtyczki zablokowałoby ten termostat.",
+          "thermostat_kind": "Tylko dla bramki z termostatem: co jest na jej zaciskach termostatu. Termostat OpenTherm rozmawia z kotłem; styk wł./wył. (dwa przewody) albo „Nie wiem”: sterowanie nie jest proponowane — po awarii Home Assistant „wyłącz grzanie” wtyczki zablokowałoby ten termostat. Samodzielna nie wymaga odpowiedzi: na jej zaciskach nic nie ma.",
           "thermostat_setpoint_entity": "Opcjonalnie, z termostatem OpenTherm: temperatura wody, o którą prosi termostat („Control setpoint 1” jego urządzenia). Odróżnia prośbę termostatu od innego sterownika i potwierdza oddanie do niego — przez MQTT bez niej żadne nie jest potwierdzone.",
-          "restart_entity": "Opcjonalnie: czujnik pokazujący restarty urządzenia — czas pracy, licznik restartów albo czas startu. Po restarcie powrót kotła do własnej wartości jest wysyłany ponownie, a nie brany za inny sterownik."
+          "restart_entity": "Opcjonalnie: czujnik pokazujący restarty urządzenia. W firmware OTGW: jego licznik restartów (temat top/value/node/otgw-firmware/reboot_count), który rośnie przy każdym restarcie ESP bramki; czas pracy też działa, ale jest wysyłany tylko co 5 minut. Gdzie indziej czas pracy, licznik restartów albo czas startu. Po restarcie powrót kotła do własnej wartości jest wysyłany ponownie, a nie brany za inny sterownik."
         }
       },
       "name": {
@@ -557,14 +557,14 @@
           "restart_entity": "Wskaźnik restartu"
         },
         "data_description": {
-          "mqtt_top": "Główny temat MQTT firmware (domyślnie OTGW): jego wartości są pod top/value/node/, polecenia wtyczki idą do top/set/node/. Bramka trzyma włączenie grzania; wtyczka wysyła je ponownie z nastawą, co 30 s.",
-          "mqtt_node": "Węzeł albo unikalny identyfikator firmware z jego ustawień MQTT. Zły: wtyczka nic nie słyszy, a jej polecenia nigdzie nie trafiają.",
+          "mqtt_top": "Główny temat MQTT firmware: na stronie WWW samej bramki, w jej ustawieniach MQTT (domyślnie OTGW; może zawierać ukośnik, np. dom/OTGW). Jego wartości są pod top/value/node/ — np. OTGW/value/otgw-AABBCCDDEEFF/Tboiler — a polecenia wtyczki idą do top/set/node/. Bramka trzyma włączenie grzania; wtyczka wysyła je ponownie z nastawą, co 30 s.",
+          "mqtt_node": "Unikalny identyfikator firmware, czyli węzeł w jego tematach: w tych samych ustawieniach MQTT na stronie WWW bramki (domyślnie otgw- i identyfikator układu, np. otgw-AABBCCDDEEFF). Każda encja MQTT bramki pokazuje go w swoim temacie, między value/ a nazwą wartości. Zły: wtyczka nic nie słyszy, a jej polecenia nigdzie nie trafiają.",
           "ems_esp_base": "Baza MQTT EMS-ESP (domyślnie ems-esp); dane kotła są pod base/boiler_data. Gdy publikuje tylko zmiany, jego wartości są oceniane wyłącznie po raportach Home Assistant.",
           "gateway_id": "Bramka przy tym kotle, ustawiona w integracji OpenTherm Gateway; pokazane są tylko włączone — inna dostałaby polecenia wtyczki, a ten kocioł żadnych. Bramka trzyma włączenie grzania; wtyczka wysyła je ponownie z nastawą, co 30 s.",
           "topology": "Jak bramka stoi między termostatem a kotłem, zgodnie ze stanem. Z termostatem: po oddaniu przejmuje on sterowanie; gdy steruje wtyczka, jego nastawa grzania nic nie robi. Samodzielna: po oddaniu, albo gdy Home Assistant stoi ponad minutę, grzanie staje. Wirtualna: sterownik po stronie Home Assistant (ESPHome, EMS-ESP). Po oddaniu obowiązuje maksimum wody kotła albo termostatu, nie wtyczki.",
-          "thermostat_kind": "Co jest na zaciskach termostatu bramki: termostat OpenTherm albo nic (samodzielna). Styk wł./wył. albo „Nie wiem”: sterowanie nie jest proponowane — po awarii Home Assistant „wyłącz grzanie” wtyczki zablokowałoby ten termostat.",
+          "thermostat_kind": "Tylko dla bramki z termostatem: co jest na jej zaciskach termostatu. Termostat OpenTherm rozmawia z kotłem; styk wł./wył. (dwa przewody) albo „Nie wiem”: sterowanie nie jest proponowane — po awarii Home Assistant „wyłącz grzanie” wtyczki zablokowałoby ten termostat. Samodzielna nie wymaga odpowiedzi: na jej zaciskach nic nie ma.",
           "thermostat_setpoint_entity": "Opcjonalnie, z termostatem OpenTherm: temperatura wody, o którą prosi termostat („Control setpoint 1” jego urządzenia). Odróżnia prośbę termostatu od innego sterownika i potwierdza oddanie do niego — przez MQTT bez niej żadne nie jest potwierdzone.",
-          "restart_entity": "Opcjonalnie: czujnik pokazujący restarty urządzenia — czas pracy, licznik restartów albo czas startu. Po restarcie powrót kotła do własnej wartości jest wysyłany ponownie, a nie brany za inny sterownik."
+          "restart_entity": "Opcjonalnie: czujnik pokazujący restarty urządzenia. W firmware OTGW: jego licznik restartów (temat top/value/node/otgw-firmware/reboot_count), który rośnie przy każdym restarcie ESP bramki; czas pracy też działa, ale jest wysyłany tylko co 5 minut. Gdzie indziej czas pracy, licznik restartów albo czas startu. Po restarcie powrót kotła do własnej wartości jest wysyłany ponownie, a nie brany za inny sterownik."
         }
       },
       "level": {
@@ -1077,7 +1077,6 @@
       "options": {
         "opentherm": "Termostat OpenTherm",
         "on_off": "Styk wł./wył. (dwa przewody)",
-        "none": "Nic",
         "unknown": "Nie wiem"
       }
     },

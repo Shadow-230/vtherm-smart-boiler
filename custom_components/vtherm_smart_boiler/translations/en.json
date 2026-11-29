@@ -43,14 +43,14 @@
           "restart_entity": "Restart indicator"
         },
         "data_description": {
-          "mqtt_top": "The firmware's MQTT top topic (OTGW by default): its values come under top/value/node/, the plugin's commands go to top/set/node/. The gateway keeps heating on/off; the plugin sends it again with the control setpoint, every 30 s.",
-          "mqtt_node": "The firmware's node or unique ID from its MQTT settings. A wrong one: the plugin hears nothing, and its commands go nowhere.",
+          "mqtt_top": "The firmware's MQTT top topic: on the gateway's own web page, in its MQTT settings (OTGW by default; it may hold a slash, e.g. home/OTGW). Its values come under top/value/node/ — e.g. OTGW/value/otgw-AABBCCDDEEFF/Tboiler — and the plugin's commands go to top/set/node/. The gateway keeps heating on/off; the plugin sends it again with the control setpoint, every 30 s.",
+          "mqtt_node": "The firmware's unique ID, the node in its topics: on the same MQTT settings of the gateway's web page (otgw- and the chip's ID by default, e.g. otgw-AABBCCDDEEFF). Any MQTT entity of the gateway shows it in its topic, between value/ and the value's name. A wrong one: the plugin hears nothing, and its commands go nowhere.",
           "ems_esp_base": "EMS-ESP's MQTT base (ems-esp by default); its boiler data come under base/boiler_data. Published on change only, its values are judged by Home Assistant's reports alone.",
           "gateway_id": "The gateway on this boiler, as set up in the OpenTherm Gateway integration; only enabled ones are offered — another one would get the plugin's commands, and this boiler none. The gateway keeps heating on/off; the plugin sends it again with the control setpoint, every 30 s.",
           "topology": "How the gateway sits between thermostat and boiler, as it is. With a thermostat: on hand-back it takes over; while the plugin controls, its heating setting does nothing. Stand-alone: on hand-back, or when Home Assistant stops for over a minute, heating stops. Virtual: a controller on Home Assistant's side (ESPHome, EMS-ESP). After a hand-back the water follows the boiler's or thermostat's own maximum, not the plugin's.",
-          "thermostat_kind": "What is on the gateway's thermostat terminals: an OpenTherm thermostat, or nothing (stand-alone). An on/off contact or \"I don't know\": control is not offered — after a Home Assistant crash the plugin's \"heating off\" would block that thermostat.",
+          "thermostat_kind": "Only for a gateway with a thermostat: what is on its thermostat terminals. An OpenTherm thermostat talks to the boiler; an on/off contact (two wires) or \"I don't know\": control is not offered — after a Home Assistant crash the plugin's \"heating off\" would block that thermostat. Stand-alone needs no answer: its terminals hold nothing.",
           "thermostat_setpoint_entity": "Optional, with an OpenTherm thermostat: the water temperature the thermostat asks for (its device's \"Control setpoint 1\"). It tells the thermostat's request from another controller, and confirms a hand-back to it — over MQTT none is confirmed without it.",
-          "restart_entity": "Optional: a sensor that shows the device's restarts — an uptime, a restart counter or a boot time. After a restart the boiler falling back to its own value is sent again, not taken for another controller."
+          "restart_entity": "Optional: a sensor that shows the device's restarts. On the OTGW firmware: its reboot count (topic top/value/node/otgw-firmware/reboot_count), which rises at each restart of the gateway's ESP; its uptime works too, but reports only every 5 minutes. Elsewhere an uptime, a restart counter or a boot time. After a restart the boiler falling back to its own value is sent again, not taken for another controller."
         }
       },
       "name": {
@@ -557,14 +557,14 @@
           "restart_entity": "Restart indicator"
         },
         "data_description": {
-          "mqtt_top": "The firmware's MQTT top topic (OTGW by default): its values come under top/value/node/, the plugin's commands go to top/set/node/. The gateway keeps heating on/off; the plugin sends it again with the control setpoint, every 30 s.",
-          "mqtt_node": "The firmware's node or unique ID from its MQTT settings. A wrong one: the plugin hears nothing, and its commands go nowhere.",
+          "mqtt_top": "The firmware's MQTT top topic: on the gateway's own web page, in its MQTT settings (OTGW by default; it may hold a slash, e.g. home/OTGW). Its values come under top/value/node/ — e.g. OTGW/value/otgw-AABBCCDDEEFF/Tboiler — and the plugin's commands go to top/set/node/. The gateway keeps heating on/off; the plugin sends it again with the control setpoint, every 30 s.",
+          "mqtt_node": "The firmware's unique ID, the node in its topics: on the same MQTT settings of the gateway's web page (otgw- and the chip's ID by default, e.g. otgw-AABBCCDDEEFF). Any MQTT entity of the gateway shows it in its topic, between value/ and the value's name. A wrong one: the plugin hears nothing, and its commands go nowhere.",
           "ems_esp_base": "EMS-ESP's MQTT base (ems-esp by default); its boiler data come under base/boiler_data. Published on change only, its values are judged by Home Assistant's reports alone.",
           "gateway_id": "The gateway on this boiler, as set up in the OpenTherm Gateway integration; only enabled ones are offered — another one would get the plugin's commands, and this boiler none. The gateway keeps heating on/off; the plugin sends it again with the control setpoint, every 30 s.",
           "topology": "How the gateway sits between thermostat and boiler, as it is. With a thermostat: on hand-back it takes over; while the plugin controls, its heating setting does nothing. Stand-alone: on hand-back, or when Home Assistant stops for over a minute, heating stops. Virtual: a controller on Home Assistant's side (ESPHome, EMS-ESP). After a hand-back the water follows the boiler's or thermostat's own maximum, not the plugin's.",
-          "thermostat_kind": "What is on the gateway's thermostat terminals: an OpenTherm thermostat, or nothing (stand-alone). An on/off contact or \"I don't know\": control is not offered — after a Home Assistant crash the plugin's \"heating off\" would block that thermostat.",
+          "thermostat_kind": "Only for a gateway with a thermostat: what is on its thermostat terminals. An OpenTherm thermostat talks to the boiler; an on/off contact (two wires) or \"I don't know\": control is not offered — after a Home Assistant crash the plugin's \"heating off\" would block that thermostat. Stand-alone needs no answer: its terminals hold nothing.",
           "thermostat_setpoint_entity": "Optional, with an OpenTherm thermostat: the water temperature the thermostat asks for (its device's \"Control setpoint 1\"). It tells the thermostat's request from another controller, and confirms a hand-back to it — over MQTT none is confirmed without it.",
-          "restart_entity": "Optional: a sensor that shows the device's restarts — an uptime, a restart counter or a boot time. After a restart the boiler falling back to its own value is sent again, not taken for another controller."
+          "restart_entity": "Optional: a sensor that shows the device's restarts. On the OTGW firmware: its reboot count (topic top/value/node/otgw-firmware/reboot_count), which rises at each restart of the gateway's ESP; its uptime works too, but reports only every 5 minutes. Elsewhere an uptime, a restart counter or a boot time. After a restart the boiler falling back to its own value is sent again, not taken for another controller."
         }
       },
       "level": {
@@ -1077,7 +1077,6 @@
       "options": {
         "opentherm": "OpenTherm thermostat",
         "on_off": "On/off contact (two wires)",
-        "none": "Nothing",
         "unknown": "I don't know"
       }
     },

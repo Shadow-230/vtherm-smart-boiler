@@ -221,8 +221,12 @@ def _sb_circuit() -> list[Step]:
 def sb_gateway(role: str, wall_setpoint: bool) -> list[Step]:
     """The gateway roles: a stand-alone gateway, or one with an OpenTherm thermostat."""
     standalone = role == "standalone"
-    interface = {"topology": "gateway_standalone" if standalone else "gateway_with_thermostat"}
-    kind = {"thermostat_kind": "none" if standalone else "opentherm"}
+    # I14.5: the terminals are asked beside the topology, and stand-alone needs no answer.
+    interface = (
+        {"topology": "gateway_standalone"}
+        if standalone
+        else {"topology": "gateway_with_thermostat", "thermostat_kind": "opentherm"}
+    )
     signals = (
         SIGNALS | GATEWAY_READ_BACKS | ({"room_setpoint": WALL_SETPOINT} if wall_setpoint else {})
     )
@@ -230,7 +234,7 @@ def sb_gateway(role: str, wall_setpoint: bool) -> list[Step]:
         *_sb_common("opentherm_gw", "full"),
         ("menu", "interface"),
         ("form", "interface", interface),
-        ("form", "interface", interface | kind),  # the topology reveals the rest, shown again
+        ("form?", "interface", interface),  # with a thermostat its own setpoint, shown again
         ("menu", "signals"),
         ("form", "signals", signals),
         *_sb_circuit(),

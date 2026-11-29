@@ -640,6 +640,8 @@ async def interface_first(
         form = await configure(menu["flow_id"], {"next_step_id": "interface"})
         answers = {k: data[k] for k in INTERFACE_ANSWER_KEYS if k in data}
         answers |= {"mqtt_top": "OTGW", "mqtt_node": "otgw-1"}
+        if answers.get("topology") == "gateway_standalone":
+            answers.pop("thermostat_kind", None)  # I14.5: stand-alone's terminals hold nothing
         for _ in range(3):  # shown again with the fields an answer reveals (A2)
             if form["type"] is not FlowResultType.FORM or form.get("errors"):
                 break
@@ -1721,10 +1723,7 @@ async def test_the_gateway_and_the_mqtt_topics_are_checked(
         )
     await answer_panels(hass, entry_id, "otgw_mqtt")
     result = await open_interface(hass, entry_id)
-    standalone = {"topology": "gateway_standalone"}
-    result = await options_step(hass, result, {"mqtt_top": "OTGW", "mqtt_node": "x"} | standalone)
-    assert result["step_id"] == "interface"  # shown again with the terminals' question (A2)
-    standalone["thermostat_kind"] = "none"
+    standalone = {"topology": "gateway_standalone"}  # I14.5: its terminals need no answer
     for answer, error in (
         ({"mqtt_top": "OTGW/#", "mqtt_node": "otgw-1"}, {"mqtt_top": "mqtt_topic_invalid"}),
         ({"mqtt_top": "OTGW", "mqtt_node": "otgw 1"}, {"mqtt_node": "mqtt_topic_invalid"}),
@@ -2853,12 +2852,13 @@ async def test_curve_cross_field_checks(
         ({"connection": "otgw_mqtt", "control_mode": "monitor"}, {}, ["mqtt_top", "mqtt_node"]),
         ({"connection": "opentherm_gw", "control_mode": "monitor"}, {}, []),
         ({"connection": "read_only", "control_mode": "monitor"}, {}, []),
-        # Control wanted: the topology where the connection does not decide it, and what a
-        # gateway topology reveals; the restart indicator.
+        # Control wanted: the topology where the connection does not decide it, the terminals
+        # beside it until it says stand-alone (I14.5), what a thermostat reveals; the restart
+        # indicator.
         (
             {"connection": "opentherm_gw", "control_mode": "full"},
             {},
-            ["topology", "restart_entity"],
+            ["topology", "thermostat_kind", "restart_entity"],
         ),
         (
             {"connection": "otgw_mqtt", "control_mode": "full"},
@@ -2869,13 +2869,13 @@ async def test_curve_cross_field_checks(
         (
             {"connection": "other_entity", "control_mode": "full"},
             {"topology": "gateway_standalone"},
-            ["topology", "thermostat_kind", "restart_entity"],
+            ["topology", "restart_entity"],
         ),
         ({"connection": "esphome", "control_mode": "full"}, {}, ["restart_entity"]),
         ({"connection": "ems_esp", "control_mode": "full"}, {}, ["ems_esp_base", "restart_entity"]),
         ({"connection": "relay", "control_mode": "on_off"}, {}, ["restart_entity"]),
         # An entry made before the question: its write path stands for the connection.
-        ({}, {"write_path": "entity"}, ["topology", "restart_entity"]),
+        ({}, {"write_path": "entity"}, ["topology", "thermostat_kind", "restart_entity"]),
         ({}, {}, []),
     ],
 )  # fmt: skip
@@ -3400,43 +3400,53 @@ async def test_a_circuits_flow_sensor_is_checked_on_the_server(
 async def test_the_thermostat_kind_is_asked_for_a_gateway(
     hass: HomeAssistant, entities: dict[str, str], connection: str
 ) -> None:
-    """Decision 1, in the "Boiler interface" item (I8, decision D2): both gateway topologies ask
-    what is wired to the gateway's thermostat terminals, on every connection that takes them —
-    the form shows itself again with the question (A2); no answer is a form error, an answer
-    that contradicts the topology is refused with the hint to pick the other connection. An
-    on/off contact and "I don't know" are taken: control is then blocked, the monitor runs."""
+    """Decision 1, in the "Boiler interface" item (I8, decision D2), I14.5 (N3): what is wired
+    to the gateway's thermostat terminals is asked beside the topology at once, and only where a
+    thermostat is on them — stand-alone needs no answer, and is stored with nothing on the
+    terminals. With a thermostat no answer is a form error; stand-alone with a thermostat named
+    is refused as a contradiction. An on/off contact and "I don't know" are taken: control is
+    then blocked, the monitor runs."""
     loaded_gateway(hass, "gw")  # the one gateway: taken without asking
     entry_id = await create_entry(hass, entities, "simple", ("living",))
     await answer_panels(hass, entry_id, connection)
     topics = {"mqtt_top": "OTGW", "mqtt_node": "otgw-1"} if connection == "otgw_mqtt" else {}
-    missing = {"thermostat_kind": "thermostat_kind_missing"}
-    contradicts = {"thermostat_kind": "thermostat_kind_contradicts_topology"}
+    result = await open_interface(hass, entry_id)
+    shown = [str(key) for key in result["data_schema"].schema]
+    assert shown.index("thermostat_kind") == shown.index("topology") + 1  # at once, beside it
+    offered = result["data_schema"].schema
+    kind_field = next(v for k, v in offered.items() if str(k) == "thermostat_kind")
+    assert "none" not in kind_field.config["options"]
     for answer, error in (
-        ({"topology": "gateway_with_thermostat"}, missing),
-        ({"topology": "gateway_standalone"}, missing),
-        ({"topology": "gateway_standalone", "thermostat_kind": "opentherm"}, contradicts),
-        ({"topology": "gateway_with_thermostat", "thermostat_kind": "none"}, contradicts),
+        (
+            {"topology": "gateway_with_thermostat"},
+            {"thermostat_kind": "thermostat_kind_missing"},
+        ),
+        (
+            {"topology": "gateway_standalone", "thermostat_kind": "opentherm"},
+            {"thermostat_kind": "thermostat_kind_contradicts_topology"},
+        ),
     ):
         result = await open_interface(hass, entry_id)
-        result = await options_step(hass, result, topics | {"topology": answer["topology"]})
-        assert result["step_id"] == "interface", answer  # the question revealed
-        result = await options_step(hass, result, topics | answer)
+        configure = hass.config_entries.options.async_configure
+        result = await configure(result["flow_id"], topics | answer)
+        if not result.get("errors"):  # a thermostat's own setpoint revealed: shown again
+            result = await configure(result["flow_id"], topics | answer)
         assert result["errors"] == error, answer
-    for topology, kind in (
-        ("gateway_with_thermostat", "opentherm"),
-        ("gateway_standalone", "none"),
-        ("gateway_with_thermostat", "on_off"),
-        ("gateway_standalone", "unknown"),
+        hass.config_entries.options.async_abort(result["flow_id"])
+    for answer, kind in (
+        ({"topology": "gateway_with_thermostat", "thermostat_kind": "opentherm"}, "opentherm"),
+        ({"topology": "gateway_standalone"}, "none"),
+        ({"topology": "gateway_with_thermostat", "thermostat_kind": "on_off"}, "on_off"),
+        ({"topology": "gateway_with_thermostat", "thermostat_kind": "unknown"}, "unknown"),
     ):
         result = await open_interface(hass, entry_id)
-        answer = topics | {"topology": topology}
-        result = await options_step(hass, result, answer)
-        if result.get("step_id") == "interface":  # not stored yet: revealed
-            result = await options_step(hass, result, answer | {"thermostat_kind": kind})
-        else:
-            assert result["type"] is FlowResultType.CREATE_ENTRY
-            result = await open_interface(hass, entry_id)
-            result = await options_step(hass, result, answer | {"thermostat_kind": kind})
+        shown = {str(key) for key in result["data_schema"].schema}
+        # From stand-alone the terminals' question is hidden: the topology reveals it.
+        result = await options_step(
+            hass, result, {k: v for k, v in (topics | answer).items() if k in shown}
+        )
+        if result.get("step_id") == "interface":  # revealed fields: shown again
+            result = await options_step(hass, result, topics | answer)
         assert result["type"] is FlowResultType.CREATE_ENTRY, answer
         await hass.async_block_till_done()
         stored = hass.config_entries.async_get_entry(entry_id).options["control"]

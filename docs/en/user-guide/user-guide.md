@@ -813,15 +813,21 @@ EMS-ESP are virtual without asking.
 | Gateway without a thermostat (stand-alone) | control; hand-back stops heating |
 | Virtual: a controller on the Home Assistant side | control through that controller's entities |
 
-With a gateway connection the item shows itself again and asks **what is wired to the gateway's
-thermostat terminals**:
+Beside the connection the same form asks **what is wired to the gateway's thermostat
+terminals**, only where a thermostat is on them; stand-alone needs no answer — its terminals hold
+nothing:
 
 | Answer | Control |
 |---|---|
-| OpenTherm thermostat | allowed (with "Gateway with a thermostat") |
-| Nothing | allowed (with stand-alone) |
+| OpenTherm thermostat | allowed |
 | On/off contact (two wires) | **blocked**: monitor only |
 | I don't know | **blocked** until you check |
+
+The OTGW firmware's **top topic** and **node** are on the gateway's own web page, in its MQTT
+settings: the top topic is `OTGW` by default, the node `otgw-` and the chip's ID (e.g.
+`otgw-AABBCCDDEEFF`). Any MQTT entity of the gateway shows both in its topic, e.g.
+`OTGW/value/otgw-AABBCCDDEEFF/Tboiler`. Its **restart indicator** is best its reboot count
+(`…/otgw-firmware/reboot_count`), which rises at each restart of the gateway.
 
 Why an on/off contact blocks control: the gateway keeps the plugin's "heating off" even after the
 override ends. If Home Assistant crashed while heating was off, an on/off thermostat on the

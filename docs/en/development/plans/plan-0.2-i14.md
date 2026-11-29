@@ -123,7 +123,7 @@ the plugin registered while Home Assistant ran, and the page's installation view
 keeps a setup's progress in memory only (its flow manager), so a restart ends it — what the
 shorter first part answers.
 
-#### I14.5 The boiler interface (N1–N3)
+#### I14.5 The boiler interface (N1–N3) ✅
 
 - **The OTGW topic and node:** what they are, where the gateway's web page shows them, and an
   example of a full topic. Where Home Assistant gives a picked MQTT entity's topic, they are
@@ -132,6 +132,14 @@ shorter first part answers.
   its uptime. The names are checked in the firmware's sources (`research/diy/`).
 - **The gateway's connection and what is wired to its thermostat terminals** are asked in one
   form. "Stand-alone" answers the terminals question.
+
+Built: the texts say where the gateway's web page shows the top topic and the node, with an
+example topic; the restart indicator names the firmware's reboot count. The terminals are asked
+beside the topology at once, only with a thermostat ("nothing" is no longer offered); stand-alone
+stores nothing on the terminals, and stand-alone with a thermostat named is refused. Nothing is
+filled in from an MQTT entity: Home Assistant keeps an entity's topics only in its MQTT
+integration's internal debug data, no public interface
+(`research/2026-11-29-i14-dhw-and-otgw-facts.md`).
 
 #### I14.6 The boiler's signals (N4, N5, N20, N21, N9)
 
