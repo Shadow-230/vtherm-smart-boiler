@@ -4,9 +4,10 @@
 
 Status: aktualny.
 
-> **W trakcie budowy, bez wydania.** Integracja nie pracowała jeszcze z prawdziwym kotłem. Nie ma
-> wydania ani wpisu w Home Assistant Community Store (HACS). Nie instaluj jej w ogrzewaniu, na
-> którym polegasz.
+> **Beta, do testów.** 0.2.3-beta.1 to pierwsza publiczna wersja. Integracja pracowała tylko z
+> symulowanym kotłem, jeszcze nie z prawdziwym. Sterowanie jest eksperymentalne i pozostaje
+> wyłączone, dopóki go nie włączysz. Używaj jej tylko w ogrzewaniu, które możesz obserwować, i
+> zgłaszaj, co widzisz.
 
 Smart Boiler for Versatile Thermostat to wtyczka (nie jest częścią VT ani dziełem jego autorów) do
 Versatile Thermostat (VT), integracji Home Assistant, która steruje pomieszczeniami w domu. VT
@@ -75,18 +76,52 @@ nie daje ciepła, wtyczka ma jeden czujnik, **Nie daje ciepła** (zobacz
 
 ## 2. Instalacja
 
-**Nie ma jeszcze wydania**, więc dziś nie da się zainstalować integracji przez HACS.
+Pierwsza wersja, 0.2.3-beta.1, to **beta**: wydanie wstępne (pre-release) na GitHubie. Home
+Assistant proponuje wydanie wstępne dopiero, gdy włączysz wydania wstępne dla tego repozytorium.
+Kolejne bety to `-beta.2`, `-beta.3` i tak dalej, potem kandydaci do wydania (RC) `-rc.1` i tak
+dalej, potem wydanie `0.2.3`.
 
-Gdy wydanie się pojawi, będzie się instalować przez HACS jako niestandardowe repozytorium:
+Nazwy menu i przycisków podano po angielsku, jak w dokumentacji Home Assistanta; w polskim
+interfejsie mogą brzmieć inaczej.
 
-1. W HACS otwórz menu → **Niestandardowe repozytoria**, dodaj
-   `https://github.com/Shadow-230/vtherm-smart-boiler` z typem **Integracja**.
-2. Znajdź **Smart Boiler for Versatile Thermostat** w HACS i pobierz.
-3. Uruchom ponownie Home Assistant.
+**Home Assistant 2026.11 i nowszy (Marketplace)**
 
-**Instalacja ręczna** (gdy pojawi się wydanie): skopiuj folder
-`custom_components/vtherm_smart_boiler/` z wydania do folderu `custom_components/` w konfiguracji
-Home Assistant, a potem uruchom ponownie Home Assistant.
+1. Settings → **Marketplace** → **Add from link** (w prawym górnym rogu), wpisz
+   `Shadow-230/vtherm-smart-boiler` i wybierz **Add**. Repozytorium dodane z linku wymaga
+   połączenia z GitHubem; Home Assistant poprosi o nie za pierwszym razem.
+2. Otwórz **Smart Boiler for Versatile Thermostat** i zainstaluj.
+3. Włącz wydania wstępne: Settings → Devices & services → **Marketplace** → urządzenie tego
+   repozytorium → **Pre-release**. Encja jest na początku wyłączona: włącz ją, potem włącz
+   przełącznik.
+4. Na stronie repozytorium otwórz menu (trzy kropki, prawy górny róg) → **Install another
+   version** i wybierz `v0.2.3-beta.1`.
+5. Uruchom ponownie Home Assistant.
+
+**Home Assistant 2026.10 i starszy (HACS)**
+
+1. W HACS otwórz menu (trzy kropki) → **Custom repositories** („Niestandardowe repozytoria”),
+   dodaj `https://github.com/Shadow-230/vtherm-smart-boiler` z typem **Integration**
+   („Integracja”).
+2. Otwórz **Smart Boiler for Versatile Thermostat** i wybierz **Download**.
+3. Włącz wydania wstępne: Settings → Devices & services → **HACS** → urządzenie tego repozytorium
+   → jego przełącznik wydań wstępnych. Encja jest na początku wyłączona: włącz ją, potem włącz
+   przełącznik.
+4. Otwórz repozytorium jeszcze raz, wybierz **Redownload** i w **Need a different version?**
+   wybierz `v0.2.3-beta.1`.
+5. Uruchom ponownie Home Assistant.
+
+Dlaczego najpierw instalacja, a wersja potem: dopóki nie ma zwykłego wydania, pierwsza instalacja
+może pobrać najnowszy kod gałęzi `main` zamiast bety. Wybranie bety trzyma cię na numerowanej
+wersji. Z włączonymi wydaniami wstępnymi Home Assistant proponuje kolejną betę albo kandydata do
+wydania jako aktualizację.
+
+**Po instalacji uruchom Home Assistant ponownie**, nawet gdy o to nie prosi: VT znajduje wtyczkę
+dopiero, gdy uruchamia swoje termostaty.
+
+**Instalacja ręczna:** pobierz kod źródłowy wydania `v0.2.3-beta.1` ze
+[strony wydań](https://github.com/Shadow-230/vtherm-smart-boiler/releases), skopiuj jego folder
+`custom_components/vtherm_smart_boiler/` do folderu `custom_components/` w konfiguracji Home
+Assistant, a potem uruchom ponownie Home Assistant. Aktualizacje są wtedy po twojej stronie.
 
 Może istnieć tylko jeden wpis integracji: obsługuje jeden kocioł.
 
@@ -1573,8 +1608,8 @@ automation:
 
 ## 15. Znane ograniczenia
 
-- Bez wydania i jeszcze bez pracy z prawdziwym kotłem: testowane z symulowanym kotłem i na
-  testowym Home Assistant.
+- Beta, jeszcze bez pracy z prawdziwym kotłem: testowana z symulowanym kotłem i na testowych
+  instancjach Home Assistant.
 - **Zmiany, których nie widać w odczycie zwrotnym:** grzanie wyłączone albo tryb letni na panelu
   kotła, blokada kotła, aplikacja producenta, limit modulacji innego sterownika, zezwolenie na
   ciepłą wodę, kocioł obcinający nastawę za bramką — bramka wciąż pokazuje wartość wtyczki. Widać
@@ -1601,6 +1636,6 @@ automation:
 2. Usuń wpis: Ustawienia → Urządzenia oraz usługi → Smart Boiler for Versatile Thermostat → Usuń.
    Wtyczka oddaje kocioł i usuwa swój zapisany stan, dziennik, historię pokoi i prognozy. Jeśli oddania nie dało się potwierdzić, po usunięciu zostaje zgłoszenie w
    Naprawach: oddaj kocioł ręcznie.
-3. Usuń ją w HACS (albo usuń jej folder) i uruchom ponownie Home Assistant.
+3. Usuń ją w Marketplace albo w HACS (albo usuń jej folder) i uruchom ponownie Home Assistant.
 4. Aby kocioł centralny VT znów sterował kotłem, skieruj jego polecenia z powrotem na kocioł w
    centralnej konfiguracji VT.

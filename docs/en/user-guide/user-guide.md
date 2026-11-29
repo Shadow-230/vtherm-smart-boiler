@@ -4,9 +4,9 @@
 
 Status: current.
 
-> **In development, not released.** The integration has not yet run on a real boiler. There is
-> no release and no entry in the Home Assistant Community Store (HACS). Do not install it on a
-> heating system you rely on.
+> **Beta, for testing.** 0.2.3-beta.1 is the first public version. The integration has run only
+> against a simulated boiler, not yet on a real one. Control is experimental and stays off until
+> you switch it on. Use it only on a heating system you can watch, and report what you see.
 
 Smart Boiler for Versatile Thermostat is a plugin (not part of VT and not made by its authors) for
 Versatile Thermostat (VT), a Home Assistant integration that runs the rooms of a house. VT decides
@@ -70,18 +70,45 @@ while the boiler gives no heat, the plugin has one sensor, **Gives no heat** (se
 
 ## 2. Installation
 
-There is **no release yet**, so the integration cannot be installed through HACS today.
+The first version, 0.2.3-beta.1, is a **beta**: a pre-release on GitHub. Home Assistant offers a
+pre-release only once you switch pre-releases on for this repository. Later betas are `-beta.2`,
+`-beta.3` and so on, then the release candidates `-rc.1` and so on, then the release `0.2.3`.
 
-Once there is a release, it will install through HACS as a custom repository:
+**Home Assistant 2026.11 and later (the Marketplace)**
 
-1. In HACS, open the menu → **Custom repositories**, add
+1. Settings → **Marketplace** → **Add from link** (upper right), enter
+   `Shadow-230/vtherm-smart-boiler` and select **Add**. A repository added from its link needs the
+   GitHub connection; Home Assistant asks for it the first time.
+2. Open **Smart Boiler for Versatile Thermostat** and install it.
+3. Switch pre-releases on: Settings → Devices & services → **Marketplace** → this repository's
+   device → **Pre-release**. The entity is disabled at first: enable it, then turn the switch on.
+4. On the repository's page, open the menu (three dots, upper right) → **Install another
+   version** and pick `v0.2.3-beta.1`.
+5. Restart Home Assistant.
+
+**Home Assistant 2026.10 and earlier (HACS)**
+
+1. In HACS, open the menu (three dots) → **Custom repositories**, add
    `https://github.com/Shadow-230/vtherm-smart-boiler` with the type **Integration**.
-2. Find **Smart Boiler for Versatile Thermostat** in HACS and download it.
-3. Restart Home Assistant.
+2. Open **Smart Boiler for Versatile Thermostat** and select **Download**.
+3. Switch pre-releases on: Settings → Devices & services → **HACS** → this repository's device →
+   its pre-release switch. The entity is disabled at first: enable it, then turn the switch on.
+4. Open the repository again, select **Redownload**, and under **Need a different version?** pick
+   `v0.2.3-beta.1`.
+5. Restart Home Assistant.
 
-**Manual installation** (once there is a release): copy the folder
-`custom_components/vtherm_smart_boiler/` from the release into the `custom_components/` folder
-of your Home Assistant configuration, then restart Home Assistant.
+Why install first and pick the version after: until there is a regular release, the first install
+may take the newest code of the `main` branch instead of the beta. Picking the beta keeps you on a
+numbered version. With pre-releases on, Home Assistant offers the next beta or release candidate
+as an update.
+
+**Restart after installing**, even where Home Assistant does not ask for it: VT finds the plugin
+only when its thermostats start.
+
+**Manual installation:** download the source code of the release `v0.2.3-beta.1` from the
+[releases page](https://github.com/Shadow-230/vtherm-smart-boiler/releases), copy its folder
+`custom_components/vtherm_smart_boiler/` into the `custom_components/` folder of your Home
+Assistant configuration, then restart Home Assistant. Updates are then up to you.
 
 Only one entry of the integration can exist: it runs one boiler.
 
@@ -1515,8 +1542,8 @@ automation:
 
 ## 15. Known limitations
 
-- Not released, and not yet run on a real boiler: tested against a simulated boiler and on a
-  test Home Assistant.
+- A beta, not yet run on a real boiler: tested against a simulated boiler and on test Home
+  Assistant instances.
 - **Changes no read-back can see:** heating switched off or summer mode on the boiler's panel, a
   lockout, the maker's app, another controller's modulation limit, the hot-water enable, a boiler
   that clamps the setpoint behind a gateway — the gateway still shows the plugin's value. They
@@ -1543,6 +1570,6 @@ automation:
 2. Delete the entry: Settings → Devices & services → Smart Boiler for Versatile Thermostat →
    Delete. The plugin hands the boiler back and deletes its stored state, its journal, the rooms' history and its forecasts. If the hand-back could not be confirmed, a repair issue stays
    after removal: hand the boiler back by hand.
-3. Remove it in HACS (or delete its folder) and restart Home Assistant.
+3. Remove it in the Marketplace or HACS (or delete its folder) and restart Home Assistant.
 4. To let VT's central boiler drive the boiler again, point its commands back at the boiler in VT's
    central configuration.
