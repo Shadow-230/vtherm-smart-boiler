@@ -101,7 +101,7 @@ so. After that nothing of the cap is kept.
 
 ### Part B — The setup and its texts
 
-#### I14.4 The setup in two parts (N7, N10, N25)
+#### I14.4 The setup in two parts (N7, N10, N25) ✅
 
 - The first part asks the boiler interface, its signals and the boiler. "Create" makes the entry
   with control off.
@@ -113,6 +113,15 @@ so. After that nothing of the cap is kept.
   - the message comes right after "Create";
   - the repair `vt_reload_once` comes at once, not after `RELOAD_GRACE_S`;
   - the page's Rooms tile says that VT needs a reload (N23).
+
+Built: "Create" once the interface, the signals and the boiler are confirmed, beside
+"Configuration incomplete", which goes on to the rest; the sections left are kept in the options
+(`setup_left`) until confirmed there, with the repair `setup_unfinished` and the options' menu
+naming them. The reload: the dialog after "Create" (`reload_vt`), the repair after a minute where
+the plugin registered while Home Assistant ran, and the page's installation view says so
+(`vt_reload_needed`); the Rooms tile's text comes with the page's next change. Home Assistant
+keeps a setup's progress in memory only (its flow manager), so a restart ends it — what the
+shorter first part answers.
 
 #### I14.5 The boiler interface (N1–N3)
 

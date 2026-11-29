@@ -132,8 +132,13 @@ Only one entry of the integration can exist: it runs one boiler.
    only what you see.
 3. **Go through the menu.** Each section is one form; confirming it brings you back to the menu,
    and nothing is created yet. A section that does not apply is not shown. **Configuration
-   incomplete** opens the next section to confirm, or one with a problem; **Create** appears once
-   every section shown is confirmed. Closing the window discards the setup.
+   incomplete** opens the next section to confirm, or one with a problem. **Create** appears once
+   the boiler interface, its signals and the boiler are confirmed; the other sections can be
+   confirmed now, or later in the integration's options — a repair, "Smart Boiler's setup is not
+   finished", reminds you, and the options' menu names them. Closing the window discards the
+   setup. Where Versatile Thermostat already runs, the dialog after **Create** says to reload it
+   once: it hands its thermostats to the plugin only when it starts them (its repair comes a
+   minute later too).
    - **Boiler interface** — only where your connection needs it: the MQTT topics, the gateway,
      how the gateway sits between thermostat and boiler, the restart indicator.
    - **Boiler signals** — the entity for each signal you have; at least flame and flow for

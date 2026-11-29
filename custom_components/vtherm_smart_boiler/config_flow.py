@@ -88,6 +88,7 @@ from .const import (
     READ_BACK_SIGNALS,
     RELAY_READS,
     RELAY_SIGNALS,
+    SETUP_LEFT,
     SIGNALS,
     WEATHER,
 )
@@ -2836,6 +2837,9 @@ def problem_step(code: str, subject: str | None) -> str:
 
 # The texts the menu reads into its description: what is left, what to fix, what changed.
 MENU_STATE = "menu_state"
+# I14.4: the setup in two parts — these sections, where shown, make the entry; the others may
+# wait, and the options' sections left since the setup are kept here until confirmed there.
+SETUP_FIRST = ("connection", "mode", "name", INTERFACE, "signals", "boiler")
 _SECTION_OF_STEP = {
     "level_hidden": "level",
 }
@@ -3862,11 +3866,24 @@ class SmartBoilerConfigFlow(_ControlSteps, ConfigFlow, domain=DOMAIN):
         return "menu"
 
     def _missing(self) -> list[str]:
-        """The sections shown and not confirmed yet."""
+        """The sections the entry needs (I14.4: ``SETUP_FIRST``), shown and not confirmed yet."""
         return [
             section
             for section in self.SECTIONS
-            if section_shown(self.options, section) and section not in self._confirmed
+            if section in SETUP_FIRST
+            and section_shown(self.options, section)
+            and section not in self._confirmed
+        ]
+
+    def _later(self) -> list[str]:
+        """I14.4: the other sections shown and not confirmed yet — they may be finished later,
+        in the options."""
+        return [
+            section
+            for section in self.SECTIONS
+            if section not in SETUP_FIRST
+            and section_shown(self.options, section)
+            and section not in self._confirmed
         ]
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
@@ -3886,47 +3903,64 @@ class SmartBoilerConfigFlow(_ControlSteps, ConfigFlow, domain=DOMAIN):
         return self.async_show_form(step_id="name", data_schema=user_schema(current, name))
 
     async def async_step_menu(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """The setup's menu (I7): every section that applies, then "Create" once each has been
-        confirmed and the whole passes the check — else "Configuration incomplete", the
-        description naming what is left or what to fix."""
+        """The setup's menu (I7): every section that applies, then "Create" once those the entry
+        needs have been confirmed (I14.4) and the whole passes the check — else "Configuration
+        incomplete", the description naming what is left or what to fix; the sections that may
+        wait are named too."""
         missing = self._missing()
         problem = None if missing else validate_problem(self.options)
         if missing:
             state = await self._async_menu_text("left", missing)
         elif problem is not None:
             state = await self._async_menu_text("fix", [section_of(self._problem_step(*problem))])
+        elif later := self._later():
+            state = await self._async_menu_text("ready_later", later)
         else:
             state = await self._async_menu_text("ready")
-            if reload_hint_due(self.hass):
-                state = f"{state}\n\n{await self._async_menu_text('reload_vt')}"
         shown = [
             item
             for section in self.SECTIONS
             if section_shown(self.options, section)
             for item in menu_items(self.options, section)
         ]
-        last = "incomplete" if missing or problem is not None else "finish"
+        if missing or problem is not None:
+            last = ["incomplete"]
+        else:  # I14.4: "Create" now, or on to the sections that may wait
+            last = ["incomplete", "finish"] if self._later() else ["finish"]
         return self.async_show_menu(
             step_id="menu",
-            menu_options=[*shown, last],
+            menu_options=[*shown, *last],
             description_placeholders={"state": state, **circuit_placeholders(self.options)},
         )
 
     async def async_step_incomplete(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """The first section not confirmed yet; with none, the step with the problem the check
-        found."""
+        """The first section the entry needs not confirmed yet; with none, the step with the
+        problem the check found; then the first that may wait (I14.4)."""
         missing = self._missing()
         if missing:
             return await self._goto(missing[0])
+        if validate_problem(self.options) is None and (later := self._later()):
+            return await self._goto(later[0])
         return await self.async_step_finish()
 
     async def async_step_finish(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """The entry, made (I14.4): the sections left for later kept, so a repair leads to them;
+        where VT runs already, the dialog says to reload it (VT hands its thermostats over only
+        when it starts them)."""
         problem = validate_problem(self.options)
         if problem is not None:
             return await self._back_to_problem(*problem)
-        return self.async_create_entry(title=self._title, data={}, options=self.options)
+        options = dict(self.options)
+        if later := self._later():
+            options[SETUP_LEFT] = later
+        return self.async_create_entry(
+            title=self._title,
+            data={},
+            options=options,
+            description="reload_vt" if reload_hint_due(self.hass) else None,
+        )
 
 
 class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
@@ -4060,6 +4094,8 @@ class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
             changes = await self._async_menu_text("changed", self._changed)
         else:
             changes = await self._async_menu_text("unchanged")
+        if left := self._left():  # I14.4: what the setup left for later
+            changes = f"{changes}\n\n{await self._async_menu_text('left_since_setup', left)}"
         self._menu_shown()
         return self.async_show_menu(
             step_id="init",
@@ -4153,9 +4189,25 @@ class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
         if entry.state in (ConfigEntryState.SETUP_ERROR, ConfigEntryState.SETUP_RETRY):
             # The failed setup left no update listener to reload it (H9): the new options are
             # put in place first, then the entry is set up again with them.
-            self.hass.config_entries.async_update_entry(entry, options=self.options)
+            self.hass.config_entries.async_update_entry(entry, options=self._with_left())
             self.hass.config_entries.async_schedule_reload(entry.entry_id)
-        return self.async_create_entry(data=self.options)
+        return self.async_create_entry(data=self._with_left())
+
+    def _left(self) -> list[str]:
+        """I14.4: the sections left since the setup, shown and not confirmed in this flow."""
+        left = self.options.get(SETUP_LEFT)
+        return [
+            str(section)
+            for section in (left if isinstance(left, list) else [])
+            if section_shown(self.options, str(section)) and section not in self._confirmed
+        ]
+
+    def _with_left(self) -> dict[str, Any]:
+        """The options saved: the sections left since the setup that are still left."""
+        options = {key: value for key, value in self.options.items() if key != SETUP_LEFT}
+        if left := self._left():
+            options[SETUP_LEFT] = left
+        return options
 
     def _control_unit(self) -> Any:
         """The running entry's control unit, where control runs; ``None`` otherwise."""

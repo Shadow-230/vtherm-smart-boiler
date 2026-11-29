@@ -101,12 +101,14 @@ async def through_menu(hass: HomeAssistant, result: dict[str, Any]) -> dict[str,
     the steps before it did not have, answered on the way (``answer_interface``)."""
     flow = hass.config_entries.flow
     while result["type"] is FlowResultType.MENU:
-        if "finish" in result["menu_options"]:
+        # I14.4: "Create" may come before every section is confirmed; the walk goes on through
+        # them all, as the wizard went, while "Configuration incomplete" is offered.
+        if "finish" in result["menu_options"] and "incomplete" not in result["menu_options"]:
             result = await control_chain.leftovers(flow, result)  # I8 (H): moved answers
             if result["type"] is not FlowResultType.MENU:
                 break
         menu = list(result["menu_options"])
-        choice = "finish" if "finish" in menu else "incomplete"
+        choice = "incomplete" if "incomplete" in menu else "finish"
         result = await flow.async_configure(result["flow_id"], {"next_step_id": choice})
         if control_chain.is_control_form(result) and control_chain.no_step_of_its_own(result, menu):
             # I8 (H): a control item the chain had no step for, answered as the chain did.
@@ -5725,9 +5727,11 @@ async def test_the_setup_menu_shows_what_applies_and_creates_once_all_is_confirm
     hass: HomeAssistant, entities: dict[str, str]
 ) -> None:
     """I7, decisions 1 and 2: after the first panels, the name and the level, the menu — the
-    sections that apply, in the wizard's order, then "Configuration incomplete" naming what is
-    left, which opens the first of it; "Create" once every section shown has been confirmed, in
-    any order."""
+    sections that apply, in the wizard's order, then "Configuration incomplete" naming what the
+    entry needs, which opens the first of it; I14.4: "Create" once those are confirmed — the
+    boiler interface, its signals, the boiler — beside "Configuration incomplete", which goes on
+    to the sections that may wait; once every section shown has been confirmed, "Create"
+    alone."""
     result = await start_setup(hass)  # read only, monitoring only: no control section
     result = await configure(hass, result, {"name": "My boiler", "level": "simple"})
     assert result["type"] is FlowResultType.MENU
@@ -5737,7 +5741,7 @@ async def test_the_setup_menu_shows_what_applies_and_creates_once_all_is_confirm
         "connection", "mode", "name", "signals", "boiler", "circuit_1", "incomplete",
     ]  # fmt: skip
     assert result["description_placeholders"]["state"] == (
-        "Still to confirm: Boiler signals, Boiler, Heating circuits."
+        "Still to confirm: Boiler signals, Boiler."
     )
     result = await configure(hass, result, {"next_step_id": "circuit_1"})  # in any order
     result = await configure(hass, result, {"control": "unmixed_shared"})
@@ -5762,38 +5766,80 @@ async def test_the_setup_menu_shows_what_applies_and_creates_once_all_is_confirm
 async def test_the_setup_says_to_reload_vt_once_where_it_has_handed_nothing_over(
     hass: HomeAssistant, entities: dict[str, str], zones: FakeZones
 ) -> None:
-    """I12.11 (gap 18): VT hands its thermostats over only when it starts them — at a first
-    installation while VT runs, none has come. The setup's last step says to reload VT once
-    then, and only then: Home Assistant's registry lists VT climates and none was handed over in
-    this run."""
+    """I12.11 (gap 18), I14.4: VT hands its thermostats over only when it starts them — at a
+    first installation while VT runs, none has come. The dialog after "Create" says to reload
+    VT once then, and only then: Home Assistant's registry lists VT climates and none was
+    handed over in this run."""
     from homeassistant.helpers import entity_registry as er
 
     from custom_components.vtherm_smart_boiler.vtherm_link import HANDED_OVER_KEY
 
-    async def ready() -> str:
+    async def created() -> dict[str, Any]:
         result = await start_setup(hass)
         result = await configure(hass, result, {"name": "Boiler", "level": "simple"})
         for section, answer in (
             ("signals", {"flame": entities["flame"], "flow": entities["flow"]}),
             ("boiler", {}),
-            ("circuit_1", {"control": "unmixed_shared"}),
         ):
             result = await configure(hass, result, {"next_step_id": section})
             result = await configure(hass, result, answer)
         assert result["menu_options"][-1] == "finish"
-        hass.config_entries.flow.async_abort(result["flow_id"])
-        return str(result["description_placeholders"]["state"])
+        result = await configure(hass, result, {"next_step_id": "finish"})
+        assert result["type"] is FlowResultType.CREATE_ENTRY
+        await hass.config_entries.async_remove(result["result"].entry_id)
+        await hass.async_block_till_done()
+        return result
 
-    ready_text = "Every section is confirmed: choose “Create”."
-    assert await ready() == ready_text  # VT handed its thermostats over
+    assert (await created())["description"] is None  # VT handed its thermostats over
     zones.withdraw()
     hass.data.pop(HANDED_OVER_KEY)
-    state = await ready()
-    assert state.startswith(ready_text)
-    assert "reload Versatile Thermostat's entries" in state
+    assert (await created())["description"] == "reload_vt"
     for entity_id in zones.entities.values():  # VT without thermostats: nothing to reload
         er.async_get(hass).async_remove(entity_id)
-    assert await ready() == ready_text
+    assert (await created())["description"] is None
+
+
+async def test_the_setup_may_leave_sections_for_later_and_a_repair_leads_to_them(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    """I14.4: "Create" once the interface, the signals and the boiler are confirmed; the
+    sections left — here the circuit — are kept in the options, a repair says the setup is not
+    finished, and the options' menu names them. Confirmed there and saved, they are no longer
+    left, and the repair goes."""
+    from homeassistant.helpers import issue_registry as ir
+
+    result = await start_setup(hass)
+    result = await configure(hass, result, {"name": "Boiler", "level": "simple"})
+    for section, answer in (
+        ("signals", {"flame": entities["flame"], "flow": entities["flow"]}),
+        ("boiler", {}),
+    ):
+        result = await configure(hass, result, {"next_step_id": section})
+        result = await configure(hass, result, answer)
+    assert result["menu_options"][-2:] == ["incomplete", "finish"]
+    assert result["description_placeholders"]["state"].endswith("Heating circuits.")
+    result = await configure(hass, result, {"next_step_id": "finish"})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    entry = result["result"]
+    assert entry.options["setup_left"] == ["circuit"]
+    await hass.async_block_till_done()
+    registry = ir.async_get(hass)
+    issue_id = f"setup_unfinished_{entry.entry_id}"
+    assert registry.async_get_issue(DOMAIN, issue_id) is not None
+    menu = await hass.config_entries.options.async_init(entry.entry_id)
+    assert "Heating circuits" in menu["description_placeholders"]["changes"]
+    flow = hass.config_entries.options
+    result = await flow.async_configure(menu["flow_id"], {"next_step_id": "circuit_1"})
+    answer = {"control": "unmixed_shared", "unmixed_underfloor": "no"}
+    result = await flow.async_configure(result["flow_id"], answer)
+    if result["type"] is not FlowResultType.MENU:  # a revealed field: shown again
+        result = await flow.async_configure(result["flow_id"], answer)
+    assert result["type"] is FlowResultType.MENU
+    result = await flow.async_configure(result["flow_id"], {"next_step_id": "save"})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    assert "setup_left" not in entry.options
+    assert registry.async_get_issue(DOMAIN, issue_id) is None
 
 
 async def test_the_setup_menu_follows_the_mode_and_keeps_the_answers(
@@ -5824,9 +5870,9 @@ async def test_the_setup_menu_follows_the_mode_and_keeps_the_answers(
     result = await configure(hass, result, {"name": "My boiler", "level": "advanced"})
     advanced = [*items, "control_alarms"]
     assert result["menu_options"][-6:] == ["monitor", *advanced, "incomplete"]
-    assert result["description_placeholders"]["state"].endswith(
-        "Monitor thresholds, Control device (experimental), Heating curve, Control behaviour,"
-        " Alarm reactions."
+    # I14.4: the entry needs its interface first; the sections that may wait come after.
+    assert result["description_placeholders"]["state"] == (
+        "Still to confirm: Boiler interface, Boiler signals, Boiler."
     )
 
 
@@ -5864,7 +5910,7 @@ async def test_the_menu_speaks_home_assistants_language(hass: HomeAssistant) -> 
     result = await start_setup(hass)
     result = await configure(hass, result, {"name": "Kocioł", "level": "simple"})
     assert result["description_placeholders"]["state"] == (
-        "Do zatwierdzenia: Sygnały kotła, Kocioł, Obiegi grzewcze."
+        "Do zatwierdzenia: Sygnały kotła, Kocioł."
     )
 
 

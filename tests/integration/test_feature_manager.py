@@ -274,6 +274,31 @@ async def test_the_first_installation_asks_to_reload_vt_once(
     assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None
 
 
+@pytest.mark.parametrize(("starting", "after_s"), [(False, 90), (True, 20 * 60)])
+async def test_the_reload_repair_waits_a_minute_only_where_home_assistant_already_ran(
+    hass: HomeAssistant, zones: FakeZones, freezer, starting: bool, after_s: float
+) -> None:
+    """I14.4: registered while Home Assistant already ran — a first installation, VT's
+    thermostats started before — the repair comes after a minute; registered while it starts,
+    VT still starts its thermostats, so it waits the 15 minutes as before."""
+    from homeassistant.core import CoreState
+
+    first_installation(hass, zones)
+    zones.add("living", handed_over=False)
+    if starting:
+        hass.set_state(CoreState.starting)
+    entry = await setup(hass, zones)
+    hass.set_state(CoreState.running)
+    issue_id = f"vt_reload_once_{entry.entry_id}"
+    freezer.tick(90)
+    await entry.runtime_data.async_refresh()
+    raised = ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is not None
+    assert raised is (not starting)
+    freezer.tick(after_s)
+    await entry.runtime_data.async_refresh()
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is not None
+
+
 @pytest.mark.parametrize("missing", ["vt_entry", "vt_climates", "running"])
 async def test_the_reload_repair_needs_vt_loaded_with_climates_while_home_assistant_runs(
     hass: HomeAssistant, zones: FakeZones, freezer, missing: str

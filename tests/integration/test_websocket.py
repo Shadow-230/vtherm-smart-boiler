@@ -99,6 +99,7 @@ async def test_the_installation_of_a_monitor_only_entry(
     assert view["curve"] is None  # monitoring only: control sets no water
     assert view["heat_demand"] is None  # no helper picked without control (I14.16)
     assert view["short_burn_min"] == 10.0  # the monitor's default
+    assert view["vt_reload_needed"] is False  # I14.4: VT handed its rooms over
     for circuit in view["circuits"]:
         assert set(circuit) == {
             "id", "name", "control", "fixed_temperature", "max_flow", "needed", "zones",

@@ -479,6 +479,9 @@
       "emitter_twice": "A zone is underfloor or convectors, not both.",
       "vt_helper_not_input_boolean": "Pick an on/off helper (input_boolean).",
       "vt_helper_missing": "This helper does not exist in Home Assistant."
+    },
+    "create_entry": {
+      "reload_vt": "The entry is made. Versatile Thermostat runs now, so it hands its thermostats to the plugin only once restarted: restart Home Assistant, or reload Versatile Thermostat's entries in Settings → Devices & services. Until then the plugin knows no room, and the circuits' room lists stay empty."
     }
   },
   "options": {
@@ -1197,9 +1200,10 @@
         "left": "Still to confirm:",
         "fix": "To fix before creating:",
         "ready": "Every section is confirmed: choose “Create”.",
+        "ready_later": "You can choose “Create” now. These sections can wait and be finished later in the integration's options (a repair reminds you):",
         "changed": "Unsaved changes:",
         "unchanged": "No unsaved changes.",
-        "reload_vt": "Versatile Thermostat runs now, so it hands its thermostats to the plugin only once restarted: after “Create”, restart Home Assistant, or reload Versatile Thermostat's entries in Settings → Devices & services. Until then the plugin knows no room."
+        "left_since_setup": "Left for later at the setup, not confirmed yet:"
       }
     },
     "freshness_note": {
@@ -3276,6 +3280,10 @@
     "modulation_cap_not_released": {
       "title": "A modulation cap may still limit the boiler",
       "description": "An earlier version of the plugin may have left a cap on the boiler's maximum modulation, and it could not be released: its write fails, or the boiler's entity does not show it. The plugin keeps trying every minute. The cap is gone from the plugin; check the boiler's maximum modulation in its gateway or device, and set it back to the boiler's own (usually 100 %) if it is still lower."
+    },
+    "setup_unfinished": {
+      "title": "Smart Boiler's setup is not finished",
+      "description": "Some sections were left for later when the entry was made. Open Settings → Devices & services → Smart Boiler → Configure: the menu names them; confirm each and choose “Save and finish”. Until then they run with their defaults, and control stays off where they are needed. A circuit's rooms can be picked once Versatile Thermostat has handed them over."
     }
   },
   "services": {
