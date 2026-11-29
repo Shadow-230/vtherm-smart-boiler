@@ -5254,12 +5254,13 @@ def test_the_signals_step_shows_what_the_heat_source_has(
     source: str | None, hidden: set[str]
 ) -> None:
     """Decision 7: an electric boiler has no flue gas, an oil boiler no gas meter; every other
-    signal is offered as before, at its level."""
+    signal is offered as before, at its level — but the gas meter, asked with gas use (I14.7)."""
     from custom_components.vtherm_smart_boiler.config_flow import SIGNAL_FIELDS, signals_schema
 
     boiler = {} if source is None else {"heat_source": source}
     shown = {str(m) for m in signals_schema({"level": "advanced", "boiler": boiler}).schema}
-    assert set(SIGNAL_FIELDS) - shown == hidden | {"ch_enabled"}  # without control (I8.5b)
+    # Without control no read-back (I8.5b); the gas meter is the boiler step's (I14.7).
+    assert set(SIGNAL_FIELDS) - shown == hidden | {"ch_enabled", "gas_meter"}
 
 
 # --- I8.5a: the relay's question, the limits with their signals (decisions D4, D7) ------------
@@ -5369,7 +5370,7 @@ def test_the_gas_rates_are_asked_for_a_gas_boiler_only(
     m³/h."""
     from custom_components.vtherm_smart_boiler.config_flow import boiler_schema
 
-    boiler = {} if source is None else {"heat_source": source}
+    boiler = {"gas_use": True} | ({} if source is None else {"heat_source": source})
     options = {"level": "advanced", "boiler": boiler, "signals": dict.fromkeys(signals, "x")}
     schema = boiler_schema(options).schema
     shown = {str(m) for m in schema}
@@ -5378,6 +5379,98 @@ def test_the_gas_rates_are_asked_for_a_gas_boiler_only(
     if rates:
         rate = next(v for m, v in schema.items() if str(m) == "gas_at_min_power")
         assert rate.config["unit_of_measurement"] == "m³/h"
+
+
+@pytest.mark.parametrize(
+    ("source", "level", "offered", "rates"),
+    [
+        ("gas", "advanced", True, True),
+        ("other", "advanced", True, True),
+        (None, "advanced", True, True),  # an entry from before the panels: as a gas boiler
+        ("electric", "advanced", True, False),  # its meter an energy meter, no gas rates
+        ("oil", "advanced", False, False),
+        ("gas", "simple", False, False),
+    ],
+)
+def test_gas_use_is_switched_on_in_the_boiler_step(
+    source: str | None, level: str, offered: bool, rates: bool
+) -> None:
+    """I14.7 (N6): one switch, "Gas use estimates", at the advanced level where its meter can
+    apply — off for a new entry. Off: no gas question; on: the gas meter and, for a gas boiler
+    with the modulation and no meter, the gas rates, all in the boiler step — the signals step
+    asks no gas meter."""
+    from custom_components.vtherm_smart_boiler.config_flow import boiler_schema
+
+    boiler = {} if source is None else {"heat_source": source}
+    options = {"level": level, "boiler": boiler, "signals": {"modulation": "sensor.m"}}
+    schema = boiler_schema(options).schema
+    fields = {str(m) for m in schema}
+    assert ("gas_use" in fields) is offered
+    assert not {"gas_meter", "gas_at_min_power", "gas_at_max_power"} & fields
+    if not offered:
+        return
+    switch = next(m for m in schema if str(m) == "gas_use")
+    assert switch.default() is False
+    on = {str(m) for m in boiler_schema(options, {"gas_use": True}).schema}
+    assert "gas_meter" in on
+    assert ({"gas_at_min_power", "gas_at_max_power"} <= on) is rates
+    metered = {str(m) for m in boiler_schema(options, {"gas_use": True, "gas_meter": "s.g"}).schema}
+    assert "gas_meter" in metered
+    assert not {"gas_at_min_power", "gas_at_max_power"} & metered  # the meter measures the gas
+
+
+def test_gas_use_answers_are_stored_and_kept_hidden_when_off() -> None:
+    """I14.7: on, the meter is stored as the gas meter signal and the rates as parameters; off,
+    their fields go and what was stored is kept (I8 A3), so switching on again brings it back.
+    A meter that already feeds another signal is refused."""
+    from custom_components.vtherm_smart_boiler.config_flow import apply_boiler, gas_error
+
+    options: dict[str, Any] = {
+        "level": "advanced",
+        "boiler": {"heat_source": "gas"},
+        "signals": {"flame": "binary_sensor.f", "modulation": "sensor.m"},
+    }
+    answer = {"gas_use": True, "gas_meter": "sensor.gas"}
+    assert gas_error(options, answer | {"gas_meter": "sensor.m"}) == {
+        "gas_meter": "gas_meter_in_another_role"
+    }
+    assert gas_error(options, answer) == {}
+    assert gas_error(options, {"gas_use": False, "gas_meter": "sensor.m"}) == {}
+    apply_boiler(options, answer | {"gas_at_min_power": 0.4, "gas_at_max_power": 2.5})
+    assert options["boiler"]["gas_use"] is True
+    assert options["signals"]["gas_meter"] == "sensor.gas"
+    assert "gas_at_min_power" not in options.get("parameters", {})  # hidden with a meter
+    apply_boiler(options, {"gas_use": False})
+    assert options["boiler"]["gas_use"] is False
+    assert options["signals"]["gas_meter"] == "sensor.gas"  # kept, hidden
+    apply_boiler(options, {"gas_use": True})  # on again, the meter field emptied
+    assert "gas_meter" not in options["signals"]
+
+
+async def test_the_gas_switch_reveals_its_fields_in_the_form(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    """I14.7: in the options, ticking "Gas use estimates" shows the boiler step again with the
+    gas meter; saved, the meter is the gas meter signal."""
+    entry_id = await create_entry(hass, entities, "advanced")
+    gas = {"device_class": "gas", "unit_of_measurement": "m³"}
+    hass.states.async_set("sensor.gas", "1000", gas)
+    flow = hass.config_entries.options
+    menu = await flow.async_init(entry_id)
+    result = await flow.async_configure(menu["flow_id"], {"next_step_id": "boiler"})
+    assert "gas_meter" not in {str(m) for m in result["data_schema"].schema}
+    result = await flow.async_configure(result["flow_id"], {"gas_use": True})
+    assert result["step_id"] == "boiler"  # shown again with its fields
+    assert "gas_meter" in {str(m) for m in result["data_schema"].schema}
+    result = await flow.async_configure(
+        result["flow_id"], {"gas_use": True, "gas_meter": "sensor.gas"}
+    )
+    assert result["type"] is FlowResultType.MENU
+    result = await flow.async_configure(result["flow_id"], {"next_step_id": "save"})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    options = hass.config_entries.async_get_entry(entry_id).options
+    assert options["signals"]["gas_meter"] == "sensor.gas"
+    assert options["boiler"]["gas_use"] is True
 
 
 # --- I8.6: the boiler's and the monitor's fields where they can work (decisions E1, E4) -------

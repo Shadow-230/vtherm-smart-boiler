@@ -55,6 +55,8 @@ from .config import (
     CIRCUIT_EMITTERS,
     CIRCUIT_ZONES,
     FRESHNESS_BOUNDS_MIN,
+    GAS_METER_KEY,
+    GAS_USE,
     MONITOR_BOUNDS,
     MONITORING_DAYS_BOUNDS,
     NEEDED_ENTITY,
@@ -71,6 +73,7 @@ from .config import (
     section_fits,
     zones_on_circuits,
 )
+from .config import gas_use as stored_gas_use
 from .const import (
     BOILER,
     BUILDING,
@@ -1024,14 +1027,17 @@ def apply_hot_water(
     options[HOT_WATER] = section
 
 
-def boiler_schema(options: dict[str, Any]) -> vol.Schema:
+def boiler_schema(options: dict[str, Any], answers: Mapping[str, Any] | None = None) -> vol.Schema:
+    """The boiler step's form; ``answers``: its answers so far, which may reveal fields (A2) —
+    the gas switch its meter and rates (I14.7)."""
     boiler = options.get(BOILER, {})
     params = options.get(PARAMETERS, {})
-    current = {**boiler, **params}
+    meter = {GAS_METER_KEY: _stored_signals(options).get(GAS_METER_KEY)}
+    current = {**boiler, **params, **meter, **(answers or {})}
     # The class, the hot water and condensing are the first panels' (I6). I8 (decision E1): a
     # field shows only where it can work, and a hidden value is kept (A3) — unless it is one the
     # options cannot read, shown so it can be fixed.
-    shown = boiler_parameters_shown(options)
+    shown = boiler_parameters_shown(options, answers)
     fields: dict[Any, Any] = {
         _optional("boiler_min_power", current): _number(0.3, 200, 0.1, "kW"),
     }
@@ -1039,6 +1045,10 @@ def boiler_schema(options: dict[str, Any]) -> vol.Schema:
         fields[_optional("boiler_max_power", current)] = _number(1, 500, 0.1, "kW")
     if "max_ch_setpoint" in shown:
         fields[_optional("max_ch_setpoint", current)] = _number(20, 95, 1, "°C")
+    if gas_offered(options):  # I14.7: gas use, its meter and its rates in one place
+        fields[vol.Required(GAS_USE, default=gas_use_on(options))] = selector.BooleanSelector()
+        if gas_use_on(options, answers):
+            fields[_optional(GAS_METER_KEY, current)] = _entity(SIGNAL_FIELDS[GAS_METER_KEY][0])
     if "gas_at_min_power" in shown:
         fields[_optional("gas_at_min_power", current)] = _number(0, 200, 0.01, "m³/h")
         fields[_optional("gas_at_max_power", current)] = _number(0, 500, 0.01, "m³/h")
@@ -1058,12 +1068,15 @@ def boiler_schema(options: dict[str, Any]) -> vol.Schema:
     return vol.Schema(fields)
 
 
-def boiler_parameters_shown(options: Mapping[str, Any]) -> set[str]:
+def boiler_parameters_shown(
+    options: Mapping[str, Any], answers: Mapping[str, Any] | None = None
+) -> set[str]:
     """The boiler step's parameters where they can work (I8, decision E1): the minimum power
     always; the maximum with a modulation signal, which it scales; at the advanced level the
-    highest heating setpoint but for a relay, and the gas rates with the modulation and no gas
-    meter — a gas boiler's, or one whose fuel is not said (I6). A stored value the options
-    cannot read is shown wherever it is, to be fixed."""
+    highest heating setpoint but for a relay, and the gas rates with gas use switched on, the
+    modulation and no gas meter — a gas boiler's, or one whose fuel is not said (I6, I14.7). A
+    stored value the options cannot read is shown wherever it is, to be fixed. ``answers``: the
+    form's so far."""
     modulation = _modulation_mapped(options)
     advanced = _advanced(options)
     shown = {"boiler_min_power"}
@@ -1071,7 +1084,7 @@ def boiler_parameters_shown(options: Mapping[str, Any]) -> set[str]:
         shown.add("boiler_max_power")
     if advanced and interface_connection(options) is not Connection.RELAY:
         shown.add("max_ch_setpoint")
-    if advanced and gas_rates_shown(options):
+    if advanced and gas_rates_shown(options, answers):
         shown |= set(_GAS_RATES)
     broken = {key for key in BOILER_PARAMETER_KEYS if _parameter_unreadable(options, key)}
     if broken & set(_GAS_RATES):
@@ -1746,6 +1759,8 @@ def signal_shown(
         return True  # control checks its writes against them, at any level (I8.5b)
     if key == CH_ENABLED:
         return False  # control's read-back only: a value kept where it is not asked (A3)
+    if key == GAS_METER_KEY:
+        return False  # I14.7: asked with gas use, in the boiler step; a stored one is kept
     return simple or options.get(LEVEL) == LEVEL_ADVANCED
 
 
@@ -1783,15 +1798,47 @@ def setpoint_read_back(options: Mapping[str, Any]) -> str | None:
     return None if found is None else str(found)
 
 
-def gas_rates_shown(options: Mapping[str, Any]) -> bool:
-    """A gas boiler's, or one whose fuel is not said (I6); with the modulation they scale, and
-    without a gas meter, which measures the gas then (I8, decision E1)."""
-    signals = _stored_signals(options)
+def gas_rates_shown(options: Mapping[str, Any], answers: Mapping[str, Any] | None = None) -> bool:
+    """A gas boiler's, or one whose fuel is not said (I6), with gas use switched on (I14.7); with
+    the modulation they scale, and without a gas meter, which measures the gas then (I8,
+    decision E1). ``answers``: the boiler step's so far — its switch and meter."""
+    given = answers or {}
+    meter = (
+        given[GAS_METER_KEY]
+        if GAS_METER_KEY in given
+        else _stored_signals(options).get(GAS_METER_KEY)
+    )
     return (
         stored_heat_source(options) not in (HeatSource.ELECTRIC, HeatSource.OIL)
-        and "modulation" in signals
-        and "gas_meter" not in signals
+        and gas_use_on(options, answers)
+        and "modulation" in _stored_signals(options)
+        and not meter
     )
+
+
+def gas_offered(options: Mapping[str, Any]) -> bool:
+    """I14.7 (N6): "Gas use estimates" is asked at the advanced level where its meter can apply
+    — every boiler but an oil one, as the gas meter was offered before (an electric boiler's is
+    an energy meter); the gas rates stay a gas boiler's (``gas_rates_shown``)."""
+    return _advanced(options) and stored_heat_source(options) is not HeatSource.OIL
+
+
+def gas_use_on(options: Mapping[str, Any], answers: Mapping[str, Any] | None = None) -> bool:
+    """I14.7: gas use switched on — as the boiler step answers it, else as stored (an entry from
+    before the switch: on with a gas meter or a gas rate)."""
+    if answers is not None and GAS_USE in answers:
+        return answers[GAS_USE] is True
+    return stored_gas_use(options)
+
+
+def gas_error(options: Mapping[str, Any], user_input: Mapping[str, Any]) -> dict[str, str]:
+    """I14.7: the gas meter, asked with gas use, must not be an entity another signal reads —
+    one entity feeds one signal (X5.2)."""
+    meter = user_input.get(GAS_METER_KEY)
+    if user_input.get(GAS_USE) is not True or not meter:
+        return {}
+    others = {v for k, v in _stored_signals(options).items() if k != GAS_METER_KEY}
+    return {GAS_METER_KEY: "gas_meter_in_another_role"} if meter in others else {}
 
 
 def flue_gas_limits_shown(options: Mapping[str, Any]) -> bool:
@@ -2757,9 +2804,18 @@ def shared_with(options: dict[str, Any], user_input: dict[str, Any]) -> str | No
 def apply_boiler(options: dict[str, Any], user_input: dict[str, Any]) -> None:
     """The boiler step's answers: each parameter it shows set, or dropped where left empty; a
     hidden one kept (I8, decision A3)."""
-    shown = boiler_parameters_shown(options)
+    shown = boiler_parameters_shown(options, user_input)
     boiler = dict(options.get(BOILER, {}))
     boiler.update({k: user_input[k] for k in BOILER_KEYS if k in user_input})
+    if GAS_USE in user_input and gas_offered(options):  # I14.7: off keeps what is stored (A3)
+        boiler[GAS_USE] = user_input[GAS_USE] is True
+        if boiler[GAS_USE]:
+            signals = _stored_signals(options)
+            if user_input.get(GAS_METER_KEY):
+                signals[GAS_METER_KEY] = user_input[GAS_METER_KEY]
+            else:
+                signals.pop(GAS_METER_KEY, None)
+            options[SIGNALS] = signals
     options[BOILER] = boiler
     params = dict(options.get(PARAMETERS, {}))
     _set_or_drop(params, user_input, tuple(k for k in BOILER_PARAMETER_KEYS if k in shown))
@@ -3148,6 +3204,7 @@ class _Steps:
     _mode_due = False  # the mode must be answered again after the connection (I8, D1)
     _interface_draft: dict[str, Any] | None = None  # the interface form's answers so far (A2)
     _signals_draft: dict[str, Any] | None = None  # the signals form's answers so far (A2)
+    _boiler_draft: dict[str, Any] | None = None  # the boiler form's answers so far (I14.7)
     _shared_with: str | None = None  # I14.6: the other field of a pair sharing an entity
     _circuit_draft: dict[str, Any] | None = None  # the circuit form's answers so far (A2)
     _circuit_warned: dict[str, Any] | None = None  # the circuit last warned of, as answered
@@ -3371,15 +3428,32 @@ class _Steps:
     async def async_step_boiler(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         errors: dict[str, str] = {}
         if user_input is not None:
+            draft, self._boiler_draft = self._boiler_draft, dict(user_input)
+            before = set(boiler_schema(self.options, draft).schema)
+            if set(boiler_schema(self.options, user_input).schema) - before:
+                # I14.7: the gas switch revealed its fields: shown again with them (A2).
+                return self._form(
+                    step_id="boiler", data_schema=boiler_schema(self.options, user_input)
+                )
             low, high = user_input.get("boiler_min_power"), user_input.get("boiler_max_power")
+            gas_meter = {GAS_METER_KEY: SIGNAL_FIELDS[GAS_METER_KEY][0]}
             if low is not None and high is not None and low >= high:
                 errors["base"] = "min_power_not_below_max"
-            elif found := pressure_error(user_input):
+            elif found := (
+                pressure_error(user_input)
+                or entity_errors(self.hass, user_input, gas_meter)  # type: ignore[attr-defined]
+                or gas_error(self.options, user_input)
+            ):
                 errors = found
             else:
                 apply_boiler(self.options, user_input)
+                self._boiler_draft = None
                 return await self._after("boiler")
-        return self._form(step_id="boiler", data_schema=boiler_schema(self.options), errors=errors)
+        return self._form(
+            step_id="boiler",
+            data_schema=boiler_schema(self.options, user_input or self._boiler_draft),
+            errors=errors,
+        )
 
     async def async_step_circuit_1(
         self, user_input: dict[str, Any] | None = None

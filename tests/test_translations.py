@@ -549,7 +549,7 @@ def test_y2_texts_are_translated() -> None:
     gas used while it runs counts as heating (S-31); the attributes that show it and the days
     the verdict leaves out under control (P-96) have their names, in every language."""
     for flow in ("config", "options"):
-        text = SOURCE[flow]["step"]["signals"]["data_description"]["gas_meter"]
+        text = SOURCE[flow]["step"]["boiler"]["data_description"]["gas_meter"]  # I14.7
         assert "while the burner is off" in text
         assert "is shown apart" in text
         assert "counts as heating" in text
@@ -798,10 +798,11 @@ def _flow_fields() -> tuple[dict[str, set[str]], dict[str, set[str]]]:
     # I14.8: VT's thermostats left out of its boiler, where there are any to offer.
     outside = flow.circuit_schema(advanced, {}, other, outside=["climate.stairs"])
     fields["circuit"] |= {str(m) for m in outside.schema}
-    # I8 (decision E1): the gas rates, asked with the modulation and no gas meter.
+    # I8 (decision E1): the gas rates, asked with the modulation and no gas meter; I14.7: with
+    # gas use switched on, beside the gas meter.
     no_meter = {k: v for k, v in signals["signals"].items() if k != "gas_meter"}
     rates = {"level": "advanced", "signals": no_meter}
-    fields["boiler"] |= {str(m) for m in flow.boiler_schema(rates).schema}
+    fields["boiler"] |= {str(m) for m in flow.boiler_schema(rates, {"gas_use": True}).schema}
     # I6.2: ESPHome's safe-start tick, asked on the writable-entity step for ESPHome only.
     esphome = {"boiler": {"connection": "esphome"}, "control": {"write_path": "entity"}}
     fields["control_entity"] |= {str(m) for m in flow.control_entity_schema(esphome).schema}

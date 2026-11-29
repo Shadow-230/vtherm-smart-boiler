@@ -158,6 +158,30 @@ def section_fits(key: str, value: object) -> bool:
     return isinstance(value, Mapping)
 
 
+# I14.7 (N6): gas use estimates, a feature switched on in the boiler's section — the gas meter
+# and the gas rates are its inputs.
+GAS_USE = "gas_use"
+GAS_METER_KEY = "gas_meter"
+GAS_RATE_KEYS = ("gas_at_min_power", "gas_at_max_power")
+
+
+def gas_use(options: Mapping[str, Any]) -> bool:
+    """I14.7: whether gas use is estimated — as switched in the boiler's section; an entry from
+    before the switch (or with an answer this version cannot read) keeps it on where it has a
+    gas meter or a gas rate, off otherwise: a new entry starts off."""
+    boiler = options.get(BOILER)
+    stored = boiler.get(GAS_USE) if isinstance(boiler, Mapping) else None
+    if isinstance(stored, bool):
+        return stored
+    signals = options.get(SIGNALS)
+    parameters = options.get(PARAMETERS)
+    metered = isinstance(signals, Mapping) and bool(signals.get(GAS_METER_KEY))
+    rated = isinstance(parameters, Mapping) and any(
+        parameters.get(key) not in (None, "") for key in GAS_RATE_KEYS
+    )
+    return metered or rated
+
+
 def _section(options: Mapping[str, Any], key: str) -> Any:
     """A stored section; none stored, an empty one. One of another shape — a list where a mapping
     belongs, text where a section belongs — raises ``ConfigError(invalid_<section>, key)``
@@ -292,6 +316,8 @@ class EntryConfig:
     # kept it (X5.2): inactive and named; control is blocked.
     shared_signals: Mapping[Signal, Signal] = field(default_factory=dict)
     panel: BoilerPanel = field(default_factory=BoilerPanel)  # the setup's first answers (I6)
+    # I14.7: gas use estimated; off, neither the gas meter nor the gas rates reach the monitor.
+    gas_use: bool = True
     # I8 (decision F3): circuits run by other automation's request and need entities.
     circuit_request_entities: dict[str, str] = field(default_factory=dict)
     # Each circuit as the user knows it — its name, else its number (I8, decision F2) — by ID.
@@ -336,6 +362,9 @@ class EntryConfig:
         cannot be used leaves control out with ``control_problem`` set instead of failing, so
         the monitor keeps running and a hand-back still owed can go out."""
         signals, shared = _signals(_section(options, SIGNALS))
+        gas = gas_use(options)
+        if not gas:  # I14.7: the gas inputs stay in the options, unused
+            signals.pop(Signal.GAS_METER, None)
         stored_boiler = _section(options, BOILER)
         panel_problem: str | None = None
         try:
@@ -358,7 +387,12 @@ class EntryConfig:
         errors = [i for i in installation.issues() if i.severity.value == "error"]
         if errors:
             raise ConfigError(errors[0].code.value, errors[0].subject)
-        parameters = _parameters(_section(options, PARAMETERS), _section(options, BUILDING))
+        stored_parameters = _section(options, PARAMETERS)
+        if not gas:
+            stored_parameters = {
+                k: v for k, v in stored_parameters.items() if k not in GAS_RATE_KEYS
+            }
+        parameters = _parameters(stored_parameters, _section(options, BUILDING))
         freshness, weather_max_age = _freshness(_section(options, FRESHNESS))
         monitor = _monitor(
             _section(options, MONITOR),
@@ -398,6 +432,7 @@ class EntryConfig:
             weather_max_age_s=weather_max_age,
             shared_signals=shared,
             panel=panel,
+            gas_use=gas,
         )
 
 
