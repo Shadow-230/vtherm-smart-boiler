@@ -341,6 +341,27 @@ async def test_a_room_thermometer_fails_and_a_window_opens(hass: HomeAssistant, 
     assert value(hass, window) == "off"
 
 
+async def test_a_frozen_room_thermometer_stays_available_and_unchanged(
+    hass: HomeAssistant, freezer
+) -> None:
+    """I12.31: a room's thermometer frozen keeps its value and stays available while the room
+    changes, and Home Assistant records no new state for it — VT's safety delay notices that;
+    thawed, it shows the room again."""
+    await setup_sim(hass, freezer)
+    sensor = "sensor.boiler_sim_zone_bedroom_temperature"
+    shown = value(hass, sensor)
+    await scenario(hass, "freeze_room_sensor", zone="zone_bedroom")
+    stamp = hass.states.get(sensor).last_updated
+    await scenario(hass, "set_room_temperature", zone="zone_bedroom", temperature=15)
+    await advance(hass, freezer, 600)
+    assert value(hass, sensor) == shown
+    assert hass.states.get(sensor).last_updated == stamp  # nothing new for VT to read
+    await scenario(hass, "freeze_room_sensor", zone="zone_bedroom", frozen=False)
+    assert float(value(hass, sensor)) < float(shown)
+    with pytest.raises(vol.Invalid):
+        await scenario(hass, "freeze_room_sensor", zone="zone_garage")
+
+
 async def test_decision_6s_classes_are_reachable_through_services(
     hass: HomeAssistant, freezer
 ) -> None:

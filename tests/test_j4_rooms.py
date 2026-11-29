@@ -103,5 +103,7 @@ async def test_w2_starts_with_the_bath_window_in_vt(j4) -> None:
 def test_the_room_scenarios_are_registered(j4) -> None:
     run, rooms = j4
     assert run.SCENARIOS["T2"] is rooms.T2
+    assert run.SCENARIOS["T3"] is rooms.T3
     assert run.SCENARIOS["W2"] is rooms.W2
-    assert run.scenario_roles("T2") == run.scenario_roles("W2") == {"gateway"}
+    for sid in ("T2", "T3", "W2"):
+        assert run.scenario_roles(sid) == {"gateway"}
