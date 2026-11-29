@@ -142,3 +142,50 @@ def test_the_trim_scenario_is_registered(j4) -> None:
     corrections = importlib.import_module("corrections")
     assert run.SCENARIOS["Q6"] is corrections.Q6
     assert run.scenario_roles("Q6") == {"gateway"}
+
+
+class FakeZonesHA:
+    """VT's zones as their climates show them: duty (0–1), temperature, setpoint."""
+
+    def __init__(self, zones: dict[str, tuple[Any, Any, Any]]) -> None:
+        self.zones = zones
+
+    async def state(self, entity_id: str) -> dict[str, Any] | None:
+        shown = self.zones.get(entity_id.removeprefix("climate."))
+        if shown is None:
+            return None
+        duty, temperature, setpoint = shown
+        return {
+            "state": "heat",
+            "attributes": {
+                "on_percent": duty,
+                "current_temperature": temperature,
+                "temperature": setpoint,
+            },
+        }
+
+
+SATISFIED = {"zone_living": (0.3, 20.6, 20.7), "zone_bedroom": (0.2, 19.5, 19.6)}
+
+
+@pytest.mark.parametrize(
+    ("bath", "blocked"),
+    [
+        pytest.param((0.4, 21.0, 21.2), None, id="holds"),
+        pytest.param((0.7, 21.0, 21.2), "zone_bath 70 % open", id="open"),
+        pytest.param((0.4, 20.8, 21.2), "zone_bath short", id="short"),
+        pytest.param((None, 21.0, 21.2), "zone_bath not shown", id="no_duty"),
+    ],
+)
+async def test_q6s_precondition_is_the_trims(j4, bath: tuple, blocked: str | None) -> None:
+    """I12.30 (L23): the trim acts only while every room is under 70 % open and none is 0.3 K
+    or more under its setpoint; Q6 checks that before it waits for a trim."""
+    run, _vt_boiler = j4
+    corrections = importlib.import_module("corrections")
+    r = run.Run(FakeZonesHA({**SATISFIED, "zone_bath": bath}), {})
+    found = await corrections.trim_blocked(r)
+    if blocked is None:
+        assert found is None
+    else:
+        assert found is not None
+        assert found.startswith(blocked)

@@ -70,6 +70,10 @@ async def test_the_setup_script_sets_up_a_role_through_the_real_flows(
         hass, "input_boolean", {"input_boolean": config["input_boolean"]}
     )
     assert await async_setup_component(hass, "boiler_sim", {"boiler_sim": config["boiler_sim"]})
+    # VT and the plugin register their web resources when they load: before the test client
+    # starts Home Assistant's web server, which freezes its routes (Home Assistant 2026.10).
+    for domain in ("versatile_thermostat", "vtherm_smart_boiler"):
+        assert await async_setup_component(hass, domain, {})
     await hass.async_block_till_done()
     rest = await _rest(hass, hass_client)
 
@@ -90,7 +94,13 @@ async def test_the_setup_script_sets_up_a_role_through_the_real_flows(
     assert central.data["central_boiler_deactivation_service"] == f"{helper}/input_boolean.turn_off"
     for zone in setup_script.ZONES:
         assert vt[zone].data["used_by_controls_central_boiler"] is True, zone
-    assert vt["zone_bath"].data["window_sensor_entity_id"] == setup_script.BATH_WINDOW
+    bath = vt["zone_bath"].data
+    assert bath["window_sensor_entity_id"] == setup_script.BATH_WINDOW
+    assert bath["use_window_central_config"] is False  # its own settings, at VT's defaults
+    assert (bath["window_delay"], bath["window_off_delay"]) == (30, 30)
+    shown = hass.states.get("climate.zone_bath")
+    assert shown is not None
+    assert shown.attributes["is_window_configured"] is True  # W2 can run (J4, L22)
     (plugin,) = hass.config_entries.async_entries("vtherm_smart_boiler")
     assert helper in json.dumps({**plugin.data, **plugin.options})
     assert await setup_script.set_up(rest, state, role) == []  # everything there: nothing made

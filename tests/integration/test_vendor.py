@@ -1081,6 +1081,53 @@ async def test_j4_sets_vts_delay_and_a_zones_count_through_vts_own_options(
     assert not await walk.set_vt_fields(rest, zone.entry_id, "central_boiler", delay)
 
 
+async def test_j4_sets_a_zones_own_safety_delay_through_vts_own_options(
+    hass: HomeAssistant, hass_client: Any
+) -> None:
+    """J4's tool for VT's safety path (I12.31, ``set_vt_fields``): a thermostat's own safety delay
+    — its central advanced settings unticked in the "advanced" form, the delay asked in the form
+    VT shows after it — saved through VT's own options flow, then the central settings back; a
+    change no form asks saves nothing."""
+    from custom_components.versatile_thermostat import const as vt
+
+    helpers = {"vt_boiler": {}, "living_valve": {}}
+    assert await async_setup_component(hass, "input_boolean", {"input_boolean": helpers})
+    await room_and_boiler(hass)
+    central = MockConfigEntry(
+        version=vt.CONFIG_VERSION,
+        minor_version=vt.CONFIG_MINOR_VERSION,
+        domain=vt.DOMAIN,
+        title="Central",
+        unique_id="central",
+        data={
+            **vt_central_with_boiler().data,
+            vt.CONF_USE_POWER_CENTRAL_CONFIG: False,
+            vt.CONF_USE_PRESENCE_CENTRAL_CONFIG: False,
+            vt.CONF_SAFETY_DELAY_MIN: 1440,
+        },
+    )
+    zone = vt_thermostat(
+        current=True,
+        **{vt.CONF_USED_BY_CENTRAL_BOILER: True, vt.CONF_USE_ADVANCED_CENTRAL_CONFIG: True},
+    )
+    await setup(hass, central)
+    await setup(hass, zone)
+    walk = _j4_walk()
+    rest = await _vt_rest(hass, hass_client)
+    own = {vt.CONF_USE_ADVANCED_CENTRAL_CONFIG: False, vt.CONF_SAFETY_DELAY_MIN: 10}
+    assert await walk.set_vt_fields(rest, zone.entry_id, "advanced", own)
+    await hass.async_block_till_done()
+    saved = {**zone.data, **zone.options}
+    assert saved[vt.CONF_USE_ADVANCED_CENTRAL_CONFIG] is False
+    assert saved[vt.CONF_SAFETY_DELAY_MIN] == 10
+    back = {vt.CONF_USE_ADVANCED_CENTRAL_CONFIG: True}
+    assert await walk.set_vt_fields(rest, zone.entry_id, "advanced", back)
+    await hass.async_block_till_done()
+    assert {**zone.data, **zone.options}[vt.CONF_USE_ADVANCED_CENTRAL_CONFIG] is True
+    nowhere = {vt.CONF_USE_ADVANCED_CENTRAL_CONFIG: True, "no_such_field": 1}
+    assert not await walk.set_vt_fields(rest, zone.entry_id, "advanced", nowhere)
+
+
 async def test_j4_leaves_a_vt_entry_whose_main_form_asks_no_cycle() -> None:
     """Negative: an entry whose "main" form asks no cycle (VT's central configuration) is left
     — its flow closed, nothing saved, ``False``."""

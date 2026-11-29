@@ -421,3 +421,37 @@ central boiler, the bath reading its window sensor, the simulated gateway, the p
 the role — restarts the instance once and sets VT's device threshold at 1. An in-process test walks
 it through VT 10.6.5's and the plugin's real flows for four roles; the gateway role only adds
 SmartPI, whose vendored 0.4.0 does not register with VT 10.6.5.
+
+### Fifth part: the test pack after J4 on qas bc1c71f (the user's go-ahead of 2026-11-29)
+
+J4 on `qas` bc1c71f (2026-11-28/29) showed the three plugin changes fixed (I12.21–I12.23); what is
+left is the pack's (the test session's tasks of 2026-11-29). One pull request each.
+
+#### I12.29 The setup script's bath window and restart ✅
+
+The bath's window used VT's central window settings, which the central configuration has none of,
+so VT counted it as not set up and W2 was not run (L22): it gets its own, at VT's defaults. The
+script now waits for Home Assistant to go down after the restart it asks, then to come back (it
+printed "back in 0 s").
+
+#### I12.30 Q6's precondition ✅
+
+The simulator's rooms stayed 1–1.5 K short at 86–100 % duty, so the trim's precondition was never
+met (L23): Q6 checks it — every room under 70 % open, none short — and reads NOT RUN otherwise, and
+its setup lowers the setpoints so that VT heats a little.
+Done 2026-11-29: Q6 sets each zone's setpoint 0.2 K above its room, so VT's TPI heats it a little,
+waits up to an hour for every zone under 70 % duty and none 0.3 K short (VT's climates' `on_percent`,
+temperature and setpoint), and reads NOT RUN with the reason where that never holds.
+
+#### I12.31 VT's safety path on the bench ✅
+
+A failed thermometer is unavailable, which the plugin's thermometer rule takes first, so VT's
+safety event could not be brought about (L25): a simulator service freezes a room's sensor — still
+available, no longer updated — and a scenario sets a short safety delay for that zone through VT's
+form, sees VT's safety mode and the room untrusted, then puts everything back.
+Done 2026-11-29: `boiler_sim.freeze_room_sensor`; T3 (`devenv/j4/rooms.py`) gives the bedroom its
+own safety delay of 10 min (`walk.py`'s `set_vt_fields` now answers the form VT shows after the
+first), keeps the outdoor sensor moving by 0.1 K a minute — VT's safety rule takes a steady one
+for dead too —, freezes the bedroom's thermometer, sees VT's safety mode and the bedroom alone
+untrusted with its thermometer available, thaws and moves it, and sees both end; the zone's central
+settings back.

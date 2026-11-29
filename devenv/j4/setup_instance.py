@@ -10,8 +10,9 @@ boiler; the bath reads its window sensor (W2). The simulated gateway. Smart Boil
 role — the gateway roles with the base the flow asks first (``base.py`` walks the rest), the relay
 and entity paths in full. Each part is skipped where its entry exists.
 
-Home Assistant then restarts once: VT's central configuration made while it runs blocks control
-until it has (``vt_central_boiler_active``).
+Home Assistant then restarts once — VT's central configuration made while it runs blocks control
+until it has (``vt_central_boiler_active``) — and the script waits for it to go down, then to come
+back.
 
 Usage: HA_INSTANCE=N scripts/env.sh python devenv/j4/setup_instance.py ROLE
 ROLE: gateway | starts | relay | entity | standalone
@@ -21,6 +22,7 @@ from __future__ import annotations
 
 import asyncio
 import sys
+import time
 from collections.abc import Awaitable, Callable, Sequence
 from typing import Any
 
@@ -186,7 +188,12 @@ def vt_zone(zone: str, function: str, window: str | None = None) -> list[Step]:
         ),
     ]
     if window:
-        steps += [("menu", "window"), ("form", "window", {"window_sensor_entity_id": window})]
+        # Its own window settings, at VT's defaults (30 s, 30 s, the zone turned off): with the
+        # central configuration's, which has none, VT counts the window as not set up (VT 10.6.5
+        # ``feature_window_manager.py``; J4 on qas bc1c71f, L22).
+        own = {"window_sensor_entity_id": window, "use_window_central_config": False}
+        # VT then shows the window form again, with its delays and action.
+        steps += [("menu", "window"), ("form", "window", own), ("form", "window", {})]
     return [*steps, ("menu", "finalize")]
 
 
@@ -361,6 +368,24 @@ async def vt_threshold(ws_cmd: Callable[[dict[str, Any]], Awaitable[Any]]) -> st
     )
 
 
+async def wait_down(limit: float = 120.0) -> float | None:
+    """Seconds until the instance stops answering as running after the restart was asked; it
+    answers a while longer before it stops (J4 on qas bc1c71f: "back in 0 s")."""
+    from lib import HA
+
+    start = time.time()
+    while time.time() - start < limit:
+        try:
+            async with HA() as ha:
+                _s, config = await ha.rest("GET", "/api/config")
+                if not isinstance(config, dict) or config.get("state") != "RUNNING":
+                    return time.time() - start
+        except Exception:  # gone, as it should be
+            return time.time() - start
+        await asyncio.sleep(2)
+    return None
+
+
 async def main(argv: Sequence[str]) -> None:
     from lib import HA
     from restart import wait_running
@@ -372,7 +397,8 @@ async def main(argv: Sequence[str]) -> None:
         made = await set_up(ha.rest, ha.state, role)
         print("\n".join(made) or "everything was there")
         await ha.call("homeassistant", "restart")
-    await asyncio.sleep(20)  # it answers a moment longer before it stops
+    if await wait_down() is None:
+        raise SystemExit("Home Assistant did not go down for its restart")
     up = await wait_running()
     if up is None:
         raise SystemExit("Home Assistant did not come back")
