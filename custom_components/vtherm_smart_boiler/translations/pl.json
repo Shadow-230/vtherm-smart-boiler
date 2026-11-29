@@ -125,20 +125,20 @@
           "modulation": "Modulacja palnika w procentach. Razem z zakresem mocy kotła szacuje moc cieplną i zużycie gazu. Czujnik w innej jednostce jest odrzucany.",
           "dhw_active": "Włączone, gdy kocioł grzeje ciepłą wodę. Bez niego podgrzewanie wody jest zgadywane i część może liczyć się jako ogrzewanie.",
           "pressure": "Włącza powiadomienia o wysokim ciśnieniu i „dolej wody” oraz ostrzeżenie o spadku. Z OpenTherm Gateway 0 bar liczy się jako nieznane: bramka pokazuje 0 po restarcie.",
-          "outdoor": "Dowolny czujnik temperatury zewnętrznej, do stopniodni i krzywej. Sprawdzany z encją pogody: zawieszony albo odbiegający jest pomijany w krzywej.",
+          "outdoor": "Prawdziwy czujnik temperatury zewnętrznej, surowy: nie szablon, który przechodzi na prognozę — to ukrywa awarię czujnika, a sprawdzenie porównuje wtedy prognozę z prognozą. Prognozę wskaż niżej w encji pogody. Do stopniodni i krzywej; sprawdzany z encją pogody: zawieszony, odbiegający albo pokazujący samą prognozę jest wskazywany, a zawieszony lub odbiegający jest pomijany w krzywej.",
           "ch_setpoint": "Nastawa zasilania odebrana przez kocioł, np. „Control setpoint 1” bramki na urządzeniu kotła. Wymagana do sterowania temperaturą wody: każdy zapis jest z nią sprawdzany. Encja, do której wtyczka pisze, albo selflowtemp EMS-ESP pokazuje nastawę jako niepotwierdzoną.",
           "ch_enabled": "Opcjonalnie: czy kocioł odbiera włączone grzanie, np. „Central heating 1” bramki pokazujące Wł./Wył. — nie „Pracuje”. Z nią włączanie grzania jest sprawdzane jak nastawa; bez niej — niepotwierdzone. Wybierz taką, która zgłasza zmianę w ciągu około minuty: wolniejsza opóźnia zauważenie zmiany, a wolniejsza niż 5 min może sprawić, że wtyczka niesłusznie ustąpi.",
           "ch_active": "Włączone, gdy kocioł grzeje pomieszczenia. Pomaga odróżnić c.w.u. od c.o., gdy nie ma sygnału c.w.u.",
-          "pump_running": "Włączony, gdy pracuje pompa c.o. Umożliwia ostrzeżenie o małym przepływie: wszystkie zawory zamknięte przy pracującej pompie.",
+          "pump_running": "Opcjonalnie, jeśli kocioł albo interfejs to podaje: włączony, gdy pracuje pompa c.o. (OpenTherm nie ma standardowego bitu pompy, więc wiele kotłów go nie podaje). Umożliwia ostrzeżenie o małym przepływie: wszystkie zawory zamknięte przy pracującej pompie.",
           "flue_gas": "Włącza alarm spalin i wczesne ostrzeżenie o zabrudzonym wymienniku.",
           "gas_meter": "Licznik gazu albo energii (narastający): zmierzony gaz na stopniodzień zamiast szacunku. Gaz zużyty przy wyłączonym palniku jest pokazywany osobno; inne urządzenia pracujące razem z nim liczą się jako ogrzewanie.",
-          "room_setpoint": "Nastawa termostatu podłączonego do kotła albo jego interfejsu, od strony termostatu (np. „Room setpoint 1” na urządzeniu termostatu bramki). Pokazywana jako to, co trzyma on po oddaniu.",
+          "room_setpoint": "Nastawa termostatu podłączonego do kotła albo jego interfejsu, od strony termostatu. Pokazywana jako to, co trzyma on po oddaniu. Nie pytamy o nią, gdy na zaciskach bramki nic nie ma.",
           "room_temperature": "Temperatura pokojowa, którą termostat podłączony do kotła albo jego interfejsu wysyła do kotła, jeśli jest. Zapisywana do oceny.",
           "weather": "Jej prognozy są zapisywane na przyszłe funkcje; jej temperatura zastępuje brakujący albo podejrzany czujnik zewnętrzny. Żadne dane nie opuszczają Home Assistant.",
           "boiler_power": "Opcjonalnie: moc elektryczna kotła, np. z gniazdka z pomiarem; służy tylko jako dowód, że kocioł sterowany przekaźnikiem grzeje.",
-          "low_pressure_fault": "Opcjonalnie: własna usterka niskiego ciśnienia kotła (np. „Low water pressure” bramki). Włączona przez 5 minut: sterowanie wyłącza grzanie, bez oddawania kotła, aż minie. Zły wybór zatrzymuje grzanie bez potrzeby. Na bramce liczy się tylko przy włączonej sygnalizacji usterki.",
-          "boiler_lockout": "Opcjonalnie: usterka, która według instrukcji kotła go zatrzymuje (blokada), nie znacznik serwisowy. Włączona przez 5 minut: sterowanie wyłącza grzanie, bez oddawania kotła, aż minie. EMS-ESP wymaga czujnika szablonowego z jego kodów serwisowych. Na bramce szczegół liczy się tylko przy włączonej sygnalizacji usterki.",
-          "fault_indication": "Opcjonalnie: ogólna sygnalizacja usterki kotła (np. „Fault indication” bramki). Sama niczego nie zatrzymuje. Na OpenTherm Gateway dwie usterki powyżej liczą się tylko, gdy jest włączona: bramka nigdy nie czyści ich szczegółów."
+          "low_pressure_fault": "Opcjonalnie: własna usterka niskiego ciśnienia kotła. Włączona przez 5 minut: sterowanie wyłącza grzanie, bez oddawania kotła, aż minie. Zły wybór zatrzymuje grzanie bez potrzeby.",
+          "boiler_lockout": "Opcjonalnie: usterka, która według instrukcji kotła go zatrzymuje (blokada), nie znacznik serwisowy. Włączona przez 5 minut: sterowanie wyłącza grzanie, bez oddawania kotła, aż minie.",
+          "fault_indication": "Opcjonalnie: ogólna sygnalizacja usterki kotła. Sama niczego nie zatrzymuje."
         }
       },
       "boiler": {
@@ -409,7 +409,7 @@
       "max_flow_alarm_not_above_max": "Temperatura alarmu musi być wyższa niż maksimum obiegu.",
       "entity_not_suitable": "Ta encja nie jest rodzaju, który przyjmuje to pole.",
       "zone_not_room": "{zone}: to nie jest pokój. Pokoje to termostaty, które Versatile Thermostat przekazuje wtyczce i liczy dla kotła centralnego (w VT zaznaczone „Używane przez kocioł centralny”).",
-      "entity_for_two_signals": "Jedna encja może zasilać tylko jeden sygnał: wybierz inną encję albo zostaw to pole puste.",
+      "entity_for_two_signals": "Ta encja zasila już „{other_signal}”: jedna encja może zasilać tylko jeden sygnał. Wybierz tu inną encję albo wyczyść „{other_signal}”.",
       "zone_on_boiler_thermostat": "Strefa Versatile Thermostat {zone} jest zbudowana na encji termostatu samego kotła lub bramki: prosiłaby o ciepło zawsze, gdy pali się płomień. Zbuduj strefę na czujniku pokojowym i jej zaworach albo głowicach.",
       "invalid_boiler": "Zapisanej tu wartości nie można użyć: ta wersja jej nie zna, leży poza zakresem formularza albo sekcja ma inny kształt. Wprowadź ją ponownie.",
       "invalid_circuit": "Zapisanej tu wartości nie można użyć: ta wersja jej nie zna, leży poza zakresem formularza albo sekcja ma inny kształt. Wprowadź ją ponownie.",
@@ -613,20 +613,20 @@
           "modulation": "Modulacja palnika w procentach. Razem z zakresem mocy kotła szacuje moc cieplną i zużycie gazu. Czujnik w innej jednostce jest odrzucany.",
           "dhw_active": "Włączone, gdy kocioł grzeje ciepłą wodę. Bez niego podgrzewanie wody jest zgadywane i część może liczyć się jako ogrzewanie.",
           "pressure": "Włącza powiadomienia o wysokim ciśnieniu i „dolej wody” oraz ostrzeżenie o spadku. Z OpenTherm Gateway 0 bar liczy się jako nieznane: bramka pokazuje 0 po restarcie.",
-          "outdoor": "Dowolny czujnik temperatury zewnętrznej, do stopniodni i krzywej. Sprawdzany z encją pogody: zawieszony albo odbiegający jest pomijany w krzywej.",
+          "outdoor": "Prawdziwy czujnik temperatury zewnętrznej, surowy: nie szablon, który przechodzi na prognozę — to ukrywa awarię czujnika, a sprawdzenie porównuje wtedy prognozę z prognozą. Prognozę wskaż niżej w encji pogody. Do stopniodni i krzywej; sprawdzany z encją pogody: zawieszony, odbiegający albo pokazujący samą prognozę jest wskazywany, a zawieszony lub odbiegający jest pomijany w krzywej.",
           "ch_setpoint": "Nastawa zasilania odebrana przez kocioł, np. „Control setpoint 1” bramki na urządzeniu kotła. Wymagana do sterowania temperaturą wody: każdy zapis jest z nią sprawdzany. Encja, do której wtyczka pisze, albo selflowtemp EMS-ESP pokazuje nastawę jako niepotwierdzoną.",
           "ch_enabled": "Opcjonalnie: czy kocioł odbiera włączone grzanie, np. „Central heating 1” bramki pokazujące Wł./Wył. — nie „Pracuje”. Z nią włączanie grzania jest sprawdzane jak nastawa; bez niej — niepotwierdzone. Wybierz taką, która zgłasza zmianę w ciągu około minuty: wolniejsza opóźnia zauważenie zmiany, a wolniejsza niż 5 min może sprawić, że wtyczka niesłusznie ustąpi.",
           "ch_active": "Włączone, gdy kocioł grzeje pomieszczenia. Pomaga odróżnić c.w.u. od c.o., gdy nie ma sygnału c.w.u.",
-          "pump_running": "Włączony, gdy pracuje pompa c.o. Umożliwia ostrzeżenie o małym przepływie: wszystkie zawory zamknięte przy pracującej pompie.",
+          "pump_running": "Opcjonalnie, jeśli kocioł albo interfejs to podaje: włączony, gdy pracuje pompa c.o. (OpenTherm nie ma standardowego bitu pompy, więc wiele kotłów go nie podaje). Umożliwia ostrzeżenie o małym przepływie: wszystkie zawory zamknięte przy pracującej pompie.",
           "flue_gas": "Włącza alarm spalin i wczesne ostrzeżenie o zabrudzonym wymienniku.",
           "gas_meter": "Licznik gazu albo energii (narastający): zmierzony gaz na stopniodzień zamiast szacunku. Gaz zużyty przy wyłączonym palniku jest pokazywany osobno; inne urządzenia pracujące razem z nim liczą się jako ogrzewanie.",
-          "room_setpoint": "Nastawa termostatu podłączonego do kotła albo jego interfejsu, od strony termostatu (np. „Room setpoint 1” na urządzeniu termostatu bramki). Pokazywana jako to, co trzyma on po oddaniu.",
+          "room_setpoint": "Nastawa termostatu podłączonego do kotła albo jego interfejsu, od strony termostatu. Pokazywana jako to, co trzyma on po oddaniu. Nie pytamy o nią, gdy na zaciskach bramki nic nie ma.",
           "room_temperature": "Temperatura pokojowa, którą termostat podłączony do kotła albo jego interfejsu wysyła do kotła, jeśli jest. Zapisywana do oceny.",
           "weather": "Jej prognozy są zapisywane na przyszłe funkcje; jej temperatura zastępuje brakujący albo podejrzany czujnik zewnętrzny. Żadne dane nie opuszczają Home Assistant.",
           "boiler_power": "Opcjonalnie: moc elektryczna kotła, np. z gniazdka z pomiarem; służy tylko jako dowód, że kocioł sterowany przekaźnikiem grzeje.",
-          "low_pressure_fault": "Opcjonalnie: własna usterka niskiego ciśnienia kotła (np. „Low water pressure” bramki). Włączona przez 5 minut: sterowanie wyłącza grzanie, bez oddawania kotła, aż minie. Zły wybór zatrzymuje grzanie bez potrzeby. Na bramce liczy się tylko przy włączonej sygnalizacji usterki.",
-          "boiler_lockout": "Opcjonalnie: usterka, która według instrukcji kotła go zatrzymuje (blokada), nie znacznik serwisowy. Włączona przez 5 minut: sterowanie wyłącza grzanie, bez oddawania kotła, aż minie. EMS-ESP wymaga czujnika szablonowego z jego kodów serwisowych. Na bramce szczegół liczy się tylko przy włączonej sygnalizacji usterki.",
-          "fault_indication": "Opcjonalnie: ogólna sygnalizacja usterki kotła (np. „Fault indication” bramki). Sama niczego nie zatrzymuje. Na OpenTherm Gateway dwie usterki powyżej liczą się tylko, gdy jest włączona: bramka nigdy nie czyści ich szczegółów."
+          "low_pressure_fault": "Opcjonalnie: własna usterka niskiego ciśnienia kotła. Włączona przez 5 minut: sterowanie wyłącza grzanie, bez oddawania kotła, aż minie. Zły wybór zatrzymuje grzanie bez potrzeby.",
+          "boiler_lockout": "Opcjonalnie: usterka, która według instrukcji kotła go zatrzymuje (blokada), nie znacznik serwisowy. Włączona przez 5 minut: sterowanie wyłącza grzanie, bez oddawania kotła, aż minie.",
+          "fault_indication": "Opcjonalnie: ogólna sygnalizacja usterki kotła. Sama niczego nie zatrzymuje."
         }
       },
       "freshness": {
@@ -982,7 +982,7 @@
       "max_flow_alarm_not_above_max": "Temperatura alarmu musi być wyższa niż maksimum obiegu.",
       "entity_not_suitable": "Ta encja nie jest rodzaju, który przyjmuje to pole.",
       "zone_not_room": "{zone}: to nie jest pokój. Pokoje to termostaty, które Versatile Thermostat przekazuje wtyczce i liczy dla kotła centralnego (w VT zaznaczone „Używane przez kocioł centralny”).",
-      "entity_for_two_signals": "Jedna encja może zasilać tylko jeden sygnał: wybierz inną encję albo zostaw to pole puste.",
+      "entity_for_two_signals": "Ta encja zasila już „{other_signal}”: jedna encja może zasilać tylko jeden sygnał. Wybierz tu inną encję albo wyczyść „{other_signal}”.",
       "zone_on_boiler_thermostat": "Strefa Versatile Thermostat {zone} jest zbudowana na encji termostatu samego kotła lub bramki: prosiłaby o ciepło zawsze, gdy pali się płomień. Zbuduj strefę na czujniku pokojowym i jej zaworach albo głowicach.",
       "invalid_boiler": "Zapisanej tu wartości nie można użyć: ta wersja jej nie zna, leży poza zakresem formularza albo sekcja ma inny kształt. Wprowadź ją ponownie.",
       "invalid_circuit": "Zapisanej tu wartości nie można użyć: ta wersja jej nie zna, leży poza zakresem formularza albo sekcja ma inny kształt. Wprowadź ją ponownie.",
@@ -1172,10 +1172,10 @@
     },
     "signal_hint": {
       "options": {
-        "opentherm_gw": "OpenTherm Gateway: gdy skonfigurowana jest jedna bramka, poniżej są już wpisane encje jej urządzenia kotła — sprawdź je. Urządzenie termostatu bramki ma encje o tych samych nazwach, pokazujące to, co widzi termostat: nie te.",
-        "otgw_mqtt": "Firmware OTGW przez MQTT: wybierz encje kotła utworzone przez jego wykrywanie MQTT — płomień, temperaturę wody kotła (zasilanie), temperaturę powrotu, modulację względną, ciśnienie wody CO, aktywną ciepłą wodę i sygnalizację błędu.",
+        "opentherm_gw": "OpenTherm Gateway: gdy skonfigurowana jest jedna bramka, poniżej są już wpisane encje jej urządzenia kotła — sprawdź je. Urządzenie termostatu bramki ma encje o tych samych nazwach, pokazujące to, co widzi termostat: nie te, poza nastawą termostatu przewodowego (jego „Room setpoint 1”). Dwie usterki liczą się tylko przy włączonej sygnalizacji usterki: bramka nigdy nie czyści ich szczegółów.",
+        "otgw_mqtt": "Firmware OTGW przez MQTT: gdy tematy wartości bramki zasilają po jednej encji, poniżej są już wpisane — sprawdź je; inaczej wybierz encje kotła — płomień, temperaturę wody kotła (zasilanie), temperaturę powrotu, modulację względną, ciśnienie wody CO, aktywną ciepłą wodę i sygnalizację błędu. Dwie usterki liczą się tylko przy włączonej sygnalizacji usterki.",
         "esphome": "ESPHome OpenTherm: wybierz własne czujniki ESP tak, jak nazywa je jego konfiguracja — flame_on (płomień), t_boiler (zasilanie), t_ret (powrót), rel_mod_level (modulacja), ch_pressure, dhw_active, fault_indication i low_water_pressure.",
-        "ems_esp": "EMS-ESP: wybierz jego encje kotła — burngas (płomień), curflowtemp (zasilanie), rettemp (powrót), curburnpow (modulacja), syspress (ciśnienie) oraz encję aktywnej ciepłej wody.",
+        "ems_esp": "EMS-ESP: wybierz jego encje kotła — burngas (płomień), curflowtemp (zasilanie), rettemp (powrót), curburnpow (modulacja), syspress (ciśnienie) oraz encję aktywnej ciepłej wody. Blokada kotła wymaga czujnika szablonowego z jego kodów serwisowych.",
         "relay": "Przekaźnik: żaden sygnał nie jest wymagany. Płomień albo temperaturę zasilania przypisz tylko wtedy, gdy pokazuje je jakiś czujnik.",
         "boiler_module": "Moduł kotła albo integracja producenta: wybierz to, co pokazuje dla płomienia, zasilania i temperatury powrotu; resztę zostaw pustą.",
         "other_entity": "Wybierz to, co urządzenie pokazuje dla płomienia, zasilania i temperatury powrotu; resztę zostaw pustą.",
@@ -2586,6 +2586,7 @@
               "ok": "Zgodny z pogodą",
               "deviates": "Długo niezgodny z pogodą",
               "stuck": "Nie zmienia się, choć pogoda się zmienia",
+              "follows_weather": "Pokazuje wartość samej encji pogody (szablon przechodzący na prognozę?)",
               "unknown": "Za mało danych, by ocenić"
             }
           },

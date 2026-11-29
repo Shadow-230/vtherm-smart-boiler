@@ -260,6 +260,70 @@ async def test_simple_flow_creates_an_entry(hass: HomeAssistant, entities: dict[
     await hass.async_block_till_done()
 
 
+def test_signals_that_cannot_work_are_not_asked() -> None:
+    """I14.6 (N5): the wired thermostat's setpoint and room temperature are not asked where the
+    gateway's terminals hold nothing (stand-alone, or nothing on them); the boiler's electric
+    power only for a relay — it proves a relay-driven boiler heats."""
+    from custom_components.vtherm_smart_boiler.config_flow import signal_fields
+
+    def asked(boiler: dict[str, Any], control: dict[str, Any]) -> set[str]:
+        options = {"level": "advanced", "boiler": boiler, "control": control}
+        return set(signal_fields(options))
+
+    otgw = {"connection": "otgw_mqtt", "control_mode": "full"}
+    with_thermostat = {"topology": "gateway_with_thermostat", "thermostat_kind": "opentherm"}
+    assert {"room_setpoint", "room_temperature"} <= asked(otgw, with_thermostat)
+    for control in ({"topology": "gateway_standalone"}, {"thermostat_kind": "none"}):
+        assert not {"room_setpoint", "room_temperature"} & asked(otgw, control)
+    assert "boiler_power" not in asked(otgw, with_thermostat)
+    relay = {"connection": "relay", "control_mode": "on_off", "relay_reads_boiler": False}
+    assert "boiler_power" in asked(relay, {})
+
+
+async def test_the_firmwares_entities_are_suggested_from_its_topics(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    """I14.6 (N4): over the OTGW firmware's MQTT, the entities its value topics feed — under the
+    topic and node already answered — are filled in, one per field; a topic two entities share
+    suggests nothing. Read from MQTT's debug data: where it is not there, nothing is suggested,
+    and the form opens as ever."""
+    from types import SimpleNamespace
+
+    from custom_components.vtherm_smart_boiler.config_flow import mqtt_entities
+
+    base = "OTGW/value/otgw-1/"
+    debug = {
+        "sensor.boiler_water": {"subscriptions": {f"{base}Tboiler": 1}},
+        "binary_sensor.flame": {"subscriptions": {f"{base}flame": 1}},
+        "sensor.a": {"subscriptions": {f"{base}Tret": 1}},
+        "sensor.b": {"subscriptions": {f"{base}Tret": 1}},
+        "sensor.elsewhere": {"subscriptions": {"other/value/x/Toutside": 1}},
+    }
+    hass.data["mqtt"] = SimpleNamespace(debug_info_entities=debug)
+    assert mqtt_entities(hass, "OTGW/", "otgw-1") == {
+        "flow": "sensor.boiler_water",
+        "flame": "binary_sensor.flame",
+    }
+    assert mqtt_entities(hass, "OTGW", None) == {}  # no node answered yet
+    hass.data["mqtt"] = SimpleNamespace()  # another version's shape
+    assert mqtt_entities(hass, "OTGW", "otgw-1") == {}
+    del hass.data["mqtt"]
+    assert mqtt_entities(hass, "OTGW", "otgw-1") == {}
+
+
+async def test_an_entity_feeding_two_signals_names_the_other_field(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    """I14.6 (N21): the error stands on the later field and names the other one, by its label,
+    so it is not taken for a mistake in the field above it."""
+    result = await start_setup(hass, "other_entity", "monitor", kind="combi")
+    result = await step(hass, result, {"name": "Boiler", "level": "advanced"})
+    answer = {"flame": entities["flame"], "flow": entities["flow"], "return": entities["flow"]}
+    result = await step(hass, result, answer)
+    assert result["errors"] == {"return": "entity_for_two_signals"}
+    assert result["description_placeholders"]["other_signal"] == "Flow temperature"
+
+
 async def test_in_fahrenheit_a_temperature_signal_without_a_unit_is_refused(
     hass: HomeAssistant, entities: dict[str, str]
 ) -> None:
@@ -5117,7 +5181,7 @@ async def test_an_entry_from_before_the_panels_has_no_signal_hint(
     entry_id = await create_entry(hass, entities, "simple")
     menu = await hass.config_entries.options.async_init(entry_id)
     result = await options_step(hass, menu, {"next_step_id": "signals"})
-    assert result["description_placeholders"] == {"hint": ""}
+    assert result["description_placeholders"] == {"hint": "", "other_signal": ""}
 
 
 # --- I6.3: the heat source decides which fields apply (decision 7) -----------------------------

@@ -771,6 +771,47 @@ GATEWAY_SIGNALS: Mapping[str, tuple[str, str]] = {
     "ch_setpoint": ("sensor", "control_setpoint"),
     CH_ENABLED: ("binary_sensor", "master_ch_enabled"),
 }
+# I14.6 (N4): the OTGW firmware's value labels for each field, under <top>/value/<node>/ (its
+# sources, research/diy/otgw-firmware/v1.7.5/OTGW-Core.ino: the status bits and the IDs' names).
+OTGW_MQTT_SIGNALS: Mapping[str, str] = {
+    "flame": "flame",
+    "flow": "Tboiler",
+    "return": "Tret",
+    "modulation": "RelModLevel",
+    "dhw_active": "domestichotwater",
+    "pressure": "CHPressure",
+    "fault_indication": "fault",
+    "ch_active": "centralheating",
+    "outdoor": "Toutside",
+    "ch_setpoint": "TSet",
+}
+
+
+def mqtt_entities(hass: HomeAssistant, top: object, node: object) -> dict[str, str]:
+    """I14.6 (N4): the entities the OTGW firmware's value topics feed, for each field — read from
+    the MQTT integration's debug data, the only place Home Assistant keeps an entity's topics.
+    It is not a public interface: anything unexpected there gives no suggestion, never an
+    error; the user picks the entities either way. None without the topic and node."""
+    if not (isinstance(top, str) and isinstance(node, str) and top and node):
+        return {}
+    base = f"{top.strip('/')}/value/{node.strip('/')}/"
+    try:
+        entities = hass.data["mqtt"].debug_info_entities
+        topics = {
+            entity_id: set(info["subscriptions"])
+            for entity_id, info in entities.items()
+            if isinstance(entity_id, str)
+        }
+    except Exception:  # an internal shape of another version: no suggestion
+        return {}
+    found: dict[str, str] = {}
+    for field_name, label in OTGW_MQTT_SIGNALS.items():
+        feeding = sorted(e for e, subscribed in topics.items() if f"{base}{label}" in subscribed)
+        if len(feeding) == 1:  # more than one: nothing to suggest
+            found[field_name] = feeding[0]
+    return found
+
+
 # The texts the signals step reads into its description, one per connection (I6, decision 2).
 SIGNAL_HINT = "signal_hint"
 FRESHNESS_NOTE = "freshness_note"  # what the age limits judge, by the connection (I8, D7)
@@ -1567,11 +1608,30 @@ def signal_shown(
         and key not in RELAY_SIGNALS
     ):
         return False
+    if key in WIRED_THERMOSTAT_SIGNALS and not thermostat_possible(options):
+        return False  # I14.6 (N5): the gateway's terminals hold nothing
+    if key == BOILER_POWER and stored_connection(options) not in (None, Connection.RELAY):
+        return False  # I14.6 (N5): proof of heat for a relay-driven boiler only
     if key in READ_BACK_SIGNALS and read_backs_asked(options):
         return True  # control checks its writes against them, at any level (I8.5b)
     if key == CH_ENABLED:
         return False  # control's read-back only: a value kept where it is not asked (A3)
     return simple or options.get(LEVEL) == LEVEL_ADVANCED
+
+
+# I14.6: a thermostat wired to the boiler or its interface — its setpoint and room temperature.
+WIRED_THERMOSTAT_SIGNALS = ("room_setpoint", "room_temperature")
+BOILER_POWER = "boiler_power"
+
+
+def thermostat_possible(options: Mapping[str, Any]) -> bool:
+    """I14.6 (N5): whether a thermostat may be wired to the boiler or its interface — not where
+    the gateway's answers say its terminals hold nothing: stand-alone, or nothing on them."""
+    control = _mapping(options.get(CONTROL))
+    return (
+        control.get("topology") != Topology.GATEWAY_STANDALONE.value
+        and control.get(THERMOSTAT_KIND) != ThermostatKind.NONE.value
+    )
 
 
 def read_backs_asked(options: Mapping[str, Any]) -> bool:
@@ -2533,7 +2593,7 @@ def shared_signal_error(options: dict[str, Any], user_input: dict[str, Any]) -> 
     """X5.2 (P-16, T-32): one entity feeds one signal — no pair may share one in 0.2.2
     (provisional, K4). Refused on the later field in the form's order; where that field is not
     shown at this level (a stored advanced signal), on the earlier one, which is. A field left
-    empty is never a duplicate."""
+    empty is never a duplicate. The other field of the pair is ``shared_with``'s."""
     candidate = copy.deepcopy(options)
     apply_signals(candidate, user_input)
     shown = set(signal_fields(options, user_input))
@@ -2547,6 +2607,21 @@ def shared_signal_error(options: dict[str, Any], user_input: dict[str, Any]) -> 
             field = key if key in shown else first if first in shown else "base"
             return {field: "entity_for_two_signals"}
     return {}
+
+
+def shared_with(options: dict[str, Any], user_input: dict[str, Any]) -> str | None:
+    """I14.6 (N21): of the pair ``shared_signal_error`` refuses, the field the error does not
+    stand on — the one its text names; ``None`` without a pair."""
+    candidate = copy.deepcopy(options)
+    apply_signals(candidate, user_input)
+    errors = shared_signal_error(options, user_input)
+    if not errors:
+        return None
+    on = next(iter(errors))
+    entity = candidate[SIGNALS].get(on) if on != "base" else None
+    pair = [key for key in SIGNAL_FIELDS if entity and candidate[SIGNALS].get(key) == entity]
+    others = [key for key in pair if key != on]
+    return others[0] if others else None
 
 
 def apply_boiler(options: dict[str, Any], user_input: dict[str, Any]) -> None:
@@ -2939,6 +3014,7 @@ class _Steps:
     _mode_due = False  # the mode must be answered again after the connection (I8, D1)
     _interface_draft: dict[str, Any] | None = None  # the interface form's answers so far (A2)
     _signals_draft: dict[str, Any] | None = None  # the signals form's answers so far (A2)
+    _shared_with: str | None = None  # I14.6: the other field of a pair sharing an entity
     _circuit_draft: dict[str, Any] | None = None  # the circuit form's answers so far (A2)
     _circuit_warned: dict[str, Any] | None = None  # the circuit last warned of, as answered
     _entity_draft: dict[str, Any] | None = None  # the writable entity's answers so far (A2)
@@ -3084,7 +3160,7 @@ class _Steps:
                 return self._form(
                     step_id="signals",
                     data_schema=signals_schema(self.options, None, user_input),
-                    description_placeholders={"hint": await self._async_signal_hint()},
+                    description_placeholders=await self._async_signal_placeholders(),
                 )
             modulation = user_input.get("modulation")
             state = self.hass.states.get(modulation) if modulation else None  # type: ignore[attr-defined]
@@ -3098,6 +3174,7 @@ class _Steps:
                 errors = shared_signal_error(self.options, user_input) or read_back_error(
                     self.options, user_input
                 )
+                self._shared_with = shared_with(self.options, user_input)
             if not errors and (blocker := await self._async_hand_back_blocker()):
                 # What judges a hand-back's release cannot change now (PB-09, I8.5b).
                 candidate = copy.deepcopy(self.options)
@@ -3110,15 +3187,32 @@ class _Steps:
                 return await self._after("signals")
         connection = stored_connection(self.options)
         suggested: dict[str, str] = {}
+        boiler = _stored_boiler(self.options)
+        # Only where nothing is mapped yet: a signal the user cleared is not offered again.
         if connection is Connection.OPENTHERM_GW and not _stored_signals(self.options):
-            # Only where nothing is mapped yet: a signal the user cleared is not offered again.
             suggested = gateway_entities(self.hass, GATEWAY_SIGNALS)  # type: ignore[attr-defined]
+        elif connection is Connection.OTGW_MQTT and not _stored_signals(self.options):
+            top, node = boiler.get("mqtt_top"), boiler.get("mqtt_node")
+            suggested = mqtt_entities(self.hass, top, node)  # type: ignore[attr-defined]
         return self._form(
             step_id="signals",
             data_schema=signals_schema(self.options, suggested, user_input or draft),
             errors=errors,
-            description_placeholders={"hint": await self._async_signal_hint()},
+            description_placeholders=await self._async_signal_placeholders(),
         )
+
+    async def _async_signal_placeholders(self) -> dict[str, str]:
+        """The signals form's description and its errors' words: the hint, and the other field
+        of a pair sharing an entity, by its label (I14.6, N21)."""
+        other = ""
+        if self._shared_with is not None:
+            hass: HomeAssistant = self.hass  # type: ignore[attr-defined]
+            labels = await async_get_translations(
+                hass, hass.config.language, self._CATEGORY, [DOMAIN]
+            )
+            key = f"component.{DOMAIN}.{self._CATEGORY}.step.signals.data.{self._shared_with}"
+            other = labels.get(key, self._shared_with)
+        return {"hint": await self._async_signal_hint(), "other_signal": other}
 
     async def _async_signal_hint(self) -> str:
         """What to pick for the connection, then for the heat source, in Home Assistant's

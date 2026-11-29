@@ -125,20 +125,20 @@
           "modulation": "Burner modulation in percent. With the boiler's power range it estimates heat output and gas use. A sensor in another unit is refused.",
           "dhw_active": "On while the boiler heats hot water. Without it hot-water runs are guessed, and some may count as heating.",
           "pressure": "Enables the high-pressure and \"add water\" alerts and the falling-pressure warning. From an OpenTherm Gateway, 0 bar counts as unknown: it shows 0 after a restart.",
-          "outdoor": "Any outdoor temperature sensor, for degree-days and the curve. Checked against the weather entity: one stuck or far off is left out of the curve.",
+          "outdoor": "A real outdoor temperature sensor, raw: not a template that falls back to a forecast — that hides the sensor's failure, and the check then compares forecast with forecast. The forecast goes in the weather entity below. For degree-days and the curve; checked against the weather entity: one stuck, far off or showing the forecast itself is named, and a stuck or far-off one is left out of the curve.",
           "ch_setpoint": "The flow setpoint the boiler received, e.g. the gateway's \"Control setpoint 1\" on its boiler device. Required for water-temperature control: each write is checked against it. The entity you write, or EMS-ESP's selflowtemp, shows the setpoint as unverified.",
           "ch_enabled": "Optional: whether the boiler receives heating on, e.g. the gateway's \"Central heating 1\" reading On/Off — not Running. With it, heating on/off is checked like the setpoint; without it, unverified. Pick one that reports a change within about a minute: a slower one delays noticing a change, and one slower than 5 min can make the plugin wrongly step aside.",
           "ch_active": "On while the boiler heats the rooms. Helps tell DHW from heating when there is no DHW signal.",
-          "pump_running": "On while the heating pump runs. Enables the low-flow warning: every valve closed while the pump runs.",
+          "pump_running": "Optional, where your boiler or interface reports it: on while the heating pump runs (OpenTherm has no standard pump bit, so many boilers do not). Enables the low-flow warning: every valve closed while the pump runs.",
           "flue_gas": "Enables the flue gas alarm and the early warning of a fouling heat exchanger.",
           "gas_meter": "A cumulative gas or energy meter: measured gas per degree-day instead of an estimate. Gas used while the burner is off is shown apart; what other appliances use while it runs counts as heating.",
-          "room_setpoint": "The setpoint of a thermostat wired to the boiler or its interface, from the thermostat's side (e.g. \"Room setpoint 1\" on the gateway's thermostat device). Shown as what it keeps after a hand-back.",
+          "room_setpoint": "The setpoint of a thermostat wired to the boiler or its interface, from the thermostat's side. Shown as what it keeps after a hand-back. Not asked where the gateway's terminals hold nothing.",
           "room_temperature": "The room temperature a thermostat connected to the boiler or its interface sends to the boiler, if there is one. Recorded for the assessment.",
           "weather": "Its forecasts are recorded for later features; its temperature stands in for a missing or suspect outdoor sensor. No data leaves Home Assistant.",
           "boiler_power": "Optional: the boiler's electric power, e.g. from a plug that measures it; used only as proof that a relay-driven boiler heats.",
-          "low_pressure_fault": "Optional: the boiler's own low-water-pressure fault (e.g. the gateway's \"Low water pressure\"). On for 5 minutes: control switches heating off, without a hand-back, until it clears. A wrong pick stops heating needlessly. On a gateway it counts only with the fault indication on.",
-          "boiler_lockout": "Optional: a fault your boiler's manual says stops it (a lockout), not a service flag. On for 5 minutes: control switches heating off, without a hand-back, until it clears. EMS-ESP needs a template sensor from its service codes. On a gateway a detail counts only with the fault indication on.",
-          "fault_indication": "Optional: the boiler's general fault indication (e.g. the gateway's \"Fault indication\"). It stops nothing itself. On an OpenTherm Gateway the two faults above count only while it is on: the gateway never clears their details."
+          "low_pressure_fault": "Optional: the boiler's own low-water-pressure fault. On for 5 minutes: control switches heating off, without a hand-back, until it clears. A wrong pick stops heating needlessly.",
+          "boiler_lockout": "Optional: a fault your boiler's manual says stops it (a lockout), not a service flag. On for 5 minutes: control switches heating off, without a hand-back, until it clears.",
+          "fault_indication": "Optional: the boiler's general fault indication. It stops nothing itself."
         }
       },
       "boiler": {
@@ -409,7 +409,7 @@
       "max_flow_alarm_not_above_max": "The alarm temperature must be above the circuit's maximum.",
       "entity_not_suitable": "This entity is not of a kind this field takes.",
       "zone_not_room": "{zone}: not a room. The rooms are the thermostats Versatile Thermostat hands to the plugin and counts for its central boiler (“Used by central boiler” ticked in VT).",
-      "entity_for_two_signals": "One entity can feed only one signal: pick another entity, or leave this field empty.",
+      "entity_for_two_signals": "This entity already feeds “{other_signal}”: one entity can feed only one signal. Pick another entity here, or clear “{other_signal}”.",
       "zone_on_boiler_thermostat": "The Versatile Thermostat zone {zone} is built on the boiler's or gateway's own thermostat entity: it would ask for heat whenever the flame burns. Build the zone on a room sensor and its valves or radiator thermostats instead.",
       "invalid_boiler": "A value saved here cannot be used: this version does not know it, it lies outside the form's range, or the section has another shape. Enter it again.",
       "invalid_circuit": "A value saved here cannot be used: this version does not know it, it lies outside the form's range, or the section has another shape. Enter it again.",
@@ -613,20 +613,20 @@
           "modulation": "Burner modulation in percent. With the boiler's power range it estimates heat output and gas use. A sensor in another unit is refused.",
           "dhw_active": "On while the boiler heats hot water. Without it hot-water runs are guessed, and some may count as heating.",
           "pressure": "Enables the high-pressure and \"add water\" alerts and the falling-pressure warning. From an OpenTherm Gateway, 0 bar counts as unknown: it shows 0 after a restart.",
-          "outdoor": "Any outdoor temperature sensor, for degree-days and the curve. Checked against the weather entity: one stuck or far off is left out of the curve.",
+          "outdoor": "A real outdoor temperature sensor, raw: not a template that falls back to a forecast — that hides the sensor's failure, and the check then compares forecast with forecast. The forecast goes in the weather entity below. For degree-days and the curve; checked against the weather entity: one stuck, far off or showing the forecast itself is named, and a stuck or far-off one is left out of the curve.",
           "ch_setpoint": "The flow setpoint the boiler received, e.g. the gateway's \"Control setpoint 1\" on its boiler device. Required for water-temperature control: each write is checked against it. The entity you write, or EMS-ESP's selflowtemp, shows the setpoint as unverified.",
           "ch_enabled": "Optional: whether the boiler receives heating on, e.g. the gateway's \"Central heating 1\" reading On/Off — not Running. With it, heating on/off is checked like the setpoint; without it, unverified. Pick one that reports a change within about a minute: a slower one delays noticing a change, and one slower than 5 min can make the plugin wrongly step aside.",
           "ch_active": "On while the boiler heats the rooms. Helps tell DHW from heating when there is no DHW signal.",
-          "pump_running": "On while the heating pump runs. Enables the low-flow warning: every valve closed while the pump runs.",
+          "pump_running": "Optional, where your boiler or interface reports it: on while the heating pump runs (OpenTherm has no standard pump bit, so many boilers do not). Enables the low-flow warning: every valve closed while the pump runs.",
           "flue_gas": "Enables the flue gas alarm and the early warning of a fouling heat exchanger.",
           "gas_meter": "A cumulative gas or energy meter: measured gas per degree-day instead of an estimate. Gas used while the burner is off is shown apart; what other appliances use while it runs counts as heating.",
-          "room_setpoint": "The setpoint of a thermostat wired to the boiler or its interface, from the thermostat's side (e.g. \"Room setpoint 1\" on the gateway's thermostat device). Shown as what it keeps after a hand-back.",
+          "room_setpoint": "The setpoint of a thermostat wired to the boiler or its interface, from the thermostat's side. Shown as what it keeps after a hand-back. Not asked where the gateway's terminals hold nothing.",
           "room_temperature": "The room temperature a thermostat connected to the boiler or its interface sends to the boiler, if there is one. Recorded for the assessment.",
           "weather": "Its forecasts are recorded for later features; its temperature stands in for a missing or suspect outdoor sensor. No data leaves Home Assistant.",
           "boiler_power": "Optional: the boiler's electric power, e.g. from a plug that measures it; used only as proof that a relay-driven boiler heats.",
-          "low_pressure_fault": "Optional: the boiler's own low-water-pressure fault (e.g. the gateway's \"Low water pressure\"). On for 5 minutes: control switches heating off, without a hand-back, until it clears. A wrong pick stops heating needlessly. On a gateway it counts only with the fault indication on.",
-          "boiler_lockout": "Optional: a fault your boiler's manual says stops it (a lockout), not a service flag. On for 5 minutes: control switches heating off, without a hand-back, until it clears. EMS-ESP needs a template sensor from its service codes. On a gateway a detail counts only with the fault indication on.",
-          "fault_indication": "Optional: the boiler's general fault indication (e.g. the gateway's \"Fault indication\"). It stops nothing itself. On an OpenTherm Gateway the two faults above count only while it is on: the gateway never clears their details."
+          "low_pressure_fault": "Optional: the boiler's own low-water-pressure fault. On for 5 minutes: control switches heating off, without a hand-back, until it clears. A wrong pick stops heating needlessly.",
+          "boiler_lockout": "Optional: a fault your boiler's manual says stops it (a lockout), not a service flag. On for 5 minutes: control switches heating off, without a hand-back, until it clears.",
+          "fault_indication": "Optional: the boiler's general fault indication. It stops nothing itself."
         }
       },
       "freshness": {
@@ -982,7 +982,7 @@
       "max_flow_alarm_not_above_max": "The alarm temperature must be above the circuit's maximum.",
       "entity_not_suitable": "This entity is not of a kind this field takes.",
       "zone_not_room": "{zone}: not a room. The rooms are the thermostats Versatile Thermostat hands to the plugin and counts for its central boiler (“Used by central boiler” ticked in VT).",
-      "entity_for_two_signals": "One entity can feed only one signal: pick another entity, or leave this field empty.",
+      "entity_for_two_signals": "This entity already feeds “{other_signal}”: one entity can feed only one signal. Pick another entity here, or clear “{other_signal}”.",
       "zone_on_boiler_thermostat": "The Versatile Thermostat zone {zone} is built on the boiler's or gateway's own thermostat entity: it would ask for heat whenever the flame burns. Build the zone on a room sensor and its valves or radiator thermostats instead.",
       "invalid_boiler": "A value saved here cannot be used: this version does not know it, it lies outside the form's range, or the section has another shape. Enter it again.",
       "invalid_circuit": "A value saved here cannot be used: this version does not know it, it lies outside the form's range, or the section has another shape. Enter it again.",
@@ -1172,10 +1172,10 @@
     },
     "signal_hint": {
       "options": {
-        "opentherm_gw": "OpenTherm Gateway: where one gateway is set up, its boiler device's own entities are filled in below — check them. Its thermostat device has entities of the same names that show what the thermostat sees: not those.",
-        "otgw_mqtt": "OTGW firmware over MQTT: pick the boiler's entities its MQTT discovery made — flame, boiler water temperature (flow), return water temperature, relative modulation, CH water pressure, hot water active and the fault indication.",
+        "opentherm_gw": "OpenTherm Gateway: where one gateway is set up, its boiler device's own entities are filled in below — check them. Its thermostat device has entities of the same names that show what the thermostat sees: not those, except the wired thermostat's setpoint (its \"Room setpoint 1\"). The two faults count only while the fault indication is on: the gateway never clears their details.",
+        "otgw_mqtt": "OTGW firmware over MQTT: where the gateway's value topics feed one entity each, they are filled in below — check them; else pick the boiler's entities — flame, boiler water temperature (flow), return water temperature, relative modulation, CH water pressure, hot water active and the fault indication. The two faults count only while the fault indication is on.",
         "esphome": "ESPHome OpenTherm: pick the ESP's own sensors as its configuration names them — flame_on (flame), t_boiler (flow), t_ret (return), rel_mod_level (modulation), ch_pressure, dhw_active, fault_indication and low_water_pressure.",
-        "ems_esp": "EMS-ESP: pick its boiler entities — burngas (flame), curflowtemp (flow), rettemp (return), curburnpow (modulation), syspress (pressure) and its hot-water active entity.",
+        "ems_esp": "EMS-ESP: pick its boiler entities — burngas (flame), curflowtemp (flow), rettemp (return), curburnpow (modulation), syspress (pressure) and its hot-water active entity. A boiler lockout needs a template sensor from its service codes.",
         "relay": "Relay: no signal is required. Map the flame or the flow temperature only if a sensor shows them.",
         "boiler_module": "The boiler's module or the manufacturer's integration: pick what it shows for the flame, the flow and the return temperature; leave the rest empty.",
         "other_entity": "Pick what the device shows for the flame, the flow and the return temperature; leave the rest empty.",
@@ -2586,6 +2586,7 @@
               "ok": "Agrees with the weather",
               "deviates": "Disagrees with the weather for long",
               "stuck": "Does not move while the weather does",
+              "follows_weather": "Shows the weather entity's own value (a template falling back to the forecast?)",
               "unknown": "Not enough data to tell"
             }
           },

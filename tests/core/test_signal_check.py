@@ -568,6 +568,22 @@ def test_outdoor_deviates() -> None:
     assert result.mean_difference == pytest.approx(10.0)
 
 
+def test_an_outdoor_sensor_showing_the_weathers_own_value_is_named() -> None:
+    """I14.6 (N20): a template that falls back to the forecast shows the weather entity's value
+    itself — for 6 hours while the weather moved 1 K or more it is named, and the curve may
+    still take it (it is the weather). Shorter, or the weather flat, or a real sensor close but
+    not equal: no such finding."""
+    weather = hourly([float(v) for v in range(8)])
+    follows = check_outdoor(weather, weather, 0, 8 * HOUR)
+    assert follows.status is OutdoorStatus.FOLLOWS_WEATHER
+    assert curve_sensor(follows, 4.0, 4.0) == 4.0
+    assert check_outdoor(weather, weather, 0, 5 * HOUR).status is OutdoorStatus.OK  # too short
+    flat = hourly([5.0] * 8)
+    assert check_outdoor(flat, flat, 0, 8 * HOUR).status is not OutdoorStatus.FOLLOWS_WEATHER
+    near = hourly([v + 0.3 for v in range(8)])
+    assert check_outdoor(near, weather, 0, 8 * HOUR).status is OutdoorStatus.OK
+
+
 def test_outdoor_stuck() -> None:
     sensor = Series([(0, 3.0)])
     weather = hourly([float(v) for v in range(13)])

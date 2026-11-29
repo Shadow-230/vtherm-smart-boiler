@@ -144,6 +144,11 @@ Only one entry of the integration can exist: it runs one boiler.
    - **Boiler signals** — the entity for each signal you have; at least flame and flow for
      control. With control of the water temperature, also the read-backs: the heating setpoint
      the boiler received (required) and the heating on/off read-back.
+     Pick the outdoor sensor raw, not a template that falls back to a forecast: the forecast
+     goes in the weather entity, and a sensor that shows the weather's own value is named. Over
+     the OTGW firmware's MQTT the entities its value topics feed are filled in. A field asked
+     nowhere it cannot work: the wired thermostat's where the gateway's terminals hold nothing,
+     the boiler's electric power only for a relay.
      Temperatures are read in each entity's own unit. An entity that states no unit counts as
      °C; with Home Assistant set to °F it is refused — its value could be the device's own °C
      or °F — so give it its unit first.
