@@ -166,7 +166,7 @@ details moved from the fields' descriptions into its hint; the outdoor check's n
 "follows the weather"; the duplicate's text names the other field. The ignition counters come
 with I14.14, which reads them: nothing is kept that nothing uses.
 
-#### I14.7 Gas use as a feature (N6)
+#### I14.7 Gas use as a feature (N6) ✅
 
 One switch, "Gas use estimates", off for a new entry. Off: no gas questions. On: the gas rates and
 the gas meter in one place. An existing entry with gas rates or a meter keeps it on.
