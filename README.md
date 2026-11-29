@@ -18,10 +18,11 @@ Runs a central heating boiler from what Versatile Thermostat's rooms need, and a
 back safely.
 </b></p>
 
-> **Not released yet — do not install it on a heating system you rely on.**
-> The integration is being built and has not run on a real boiler. There is no release and no
-> entry in the Home Assistant Community Store (HACS); the first pre-release follows the tests on a
-> test Home Assistant and a review.
+> **Beta — for testing, not yet for a heating system you rely on.**
+> 0.2.3-beta.1 is the first public version. It has run only against a simulated boiler on test
+> Home Assistant instances, not yet on a real one. Monitoring only reads; control is experimental
+> and stays off until you switch it on in the plugin's settings. Please report what you see:
+> [issues][issues].
 > Where it stands: [Status](#status) · what comes next: [Roadmap](#roadmap).
 
 **Smart Boiler for Versatile Thermostat** is a plugin for [Versatile Thermostat][vt] (VT) — not part
@@ -92,9 +93,17 @@ against a simulated boiler only. What each connection writes and what it does af
 
 # Installation
 
-There is **no release yet**. Once there is one, it installs through HACS as a custom repository,
-or by hand: [user guide, section 2][guide-install]. Then the [quick start][guide-start] takes you
-through the setup.
+The first version is a **beta**, a pre-release on GitHub: Home Assistant offers it only once you
+switch pre-releases on for this repository. In short:
+
+1. Add `Shadow-230/vtherm-smart-boiler` from its link: in the Marketplace (Home Assistant 2026.11
+   and later) or as a custom repository in HACS (2026.10 and earlier).
+2. Install it, switch on the repository's pre-release switch, then pick the version
+   `v0.2.3-beta.1`.
+3. Restart Home Assistant.
+
+Step by step, and by hand: [user guide, section 2][guide-install]. Then the
+[quick start][guide-start] takes you through the setup.
 
 # Documentation
 
@@ -128,9 +137,9 @@ reaches `main` with the first release.
 |---|---|
 | 0.1 Monitor (read-only) | built, published together with 0.2 |
 | 0.2 Control base | built; corrected after three full reviews (0.2.1, 0.2.2, 0.2.3) |
-| Tests on a test Home Assistant | running |
-| Review before a real boiler | after those tests |
-| First pre-release (provisionally 0.2.3b1) | after the review |
+| Tests on a test Home Assistant | done for the beta; nothing open in the plugin |
+| First pre-release: 0.2.3-beta.1, a beta | published as a GitHub pre-release |
+| On a real boiler | next, with the beta: the author's installation, then the testers' |
 
 # Roadmap
 
@@ -140,7 +149,7 @@ reaches `main` with the first release.
 | 0.3 Anti-cycling and the thermostat-like mode | duty cycling, forecast planning, the thermostat-like mode, underfloor behind a mixing valve |
 | 0.4 Learning and tuning | water-side learning, suggestions, seasonal tune-up |
 | 0.5 Forecast | anticipation for slow emitters from recorded forecasts |
-| Later | hot-water charging, the HACS default list, more devices |
+| Later | hot-water charging, the Marketplace's default list, more devices |
 
 Targets are aims, not commitments; each release collects data for the next. Details:
 [`docs/en/development/plan.md`][plan].
@@ -172,6 +181,7 @@ If Smart Boiler for Versatile Thermostat is useful to you, you can support its d
 [contributing]: CONTRIBUTING.md
 [license]: LICENSE
 [releases]: https://github.com/Shadow-230/vtherm-smart-boiler/releases
+[issues]: https://github.com/Shadow-230/vtherm-smart-boiler/issues
 [commits]: https://github.com/Shadow-230/vtherm-smart-boiler/commits/dev
 [bmc]: https://buymeacoffee.com/shadow23
 [guide]: docs/en/user-guide/user-guide.md
@@ -190,9 +200,9 @@ If Smart Boiler for Versatile Thermostat is useful to you, you can support its d
 [guide-removal]: docs/en/user-guide/user-guide.md#16-removal
 [guide-pl]: docs/pl/user-guide/user-guide.md
 [docs-map]: docs/en/README.md
-[status-shield]: https://img.shields.io/badge/status-in%20development-orange.svg?style=for-the-badge
-[release-shield]: https://img.shields.io/badge/release-none%20yet-lightgrey.svg?style=for-the-badge
+[status-shield]: https://img.shields.io/badge/status-beta-orange.svg?style=for-the-badge
+[release-shield]: https://img.shields.io/github/v/release/Shadow-230/vtherm-smart-boiler?include_prereleases&style=for-the-badge
 [commits-shield]: https://img.shields.io/github/commit-activity/m/Shadow-230/vtherm-smart-boiler/dev.svg?style=for-the-badge
 [license-shield]: https://img.shields.io/badge/license-Apache%202.0-blue.svg?style=for-the-badge
-[hacs-shield]: https://img.shields.io/badge/HACS-not%20yet-lightgrey.svg?style=for-the-badge
+[hacs-shield]: https://img.shields.io/badge/HACS-custom%20repository-orange.svg?style=for-the-badge
 [bmc-shield]: https://img.shields.io/badge/buy%20me%20a%20coffee-shadow23-ffdd00.svg?style=for-the-badge&logo=buymeacoffee&logoColor=black
