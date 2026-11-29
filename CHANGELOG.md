@@ -2,13 +2,20 @@
 
 Every change that reaches a release is listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are `MAJOR.MINOR.PATCH`, with
-`bN` for a pre-release (as `0.2.3b1`).
+`-beta.N` for a beta and `-rc.N` for a release candidate (RC), as `0.2.3-beta.1` and `0.2.3-rc.1`.
+A release's tag is its version with a `v` in front (`v0.2.3-beta.1`); betas and release candidates
+are GitHub pre-releases.
 
-## [Unreleased] — the first pre-release, provisionally 0.2.3b1
+## [Unreleased]
 
-Nothing has been released yet. The first pre-release holds the monitor (0.1) and the control base
-(0.2), once the tests on a test Home Assistant and the review before a real boiler are done. Its
-version is decided then.
+Nothing yet.
+
+## [0.2.3-beta.1] — 2026-11-29 — beta
+
+The first public version, a beta for testing: the monitor (0.1) and the control base (0.2). It has
+run only against a simulated boiler on test Home Assistant instances, not yet on a real one.
+Control is experimental and stays off until an administrator switches it on in the plugin's
+settings.
 
 ### Added
 
@@ -120,7 +127,7 @@ version is decided then.
 - Removing the integration hands the boiler back, and a repair issue stays if it cannot confirm
   it.
 
-**The Boiler page (being built)**
+**The Boiler page**
 
 - A page "Boiler" in Home Assistant's sidebar, for every user, in Home Assistant's language; the
   switch **Page in the sidebar** (on by default) takes it away and puts it back (the user guide,

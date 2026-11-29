@@ -1,6 +1,6 @@
 [English version](../../../en/testing/reports/unreleased.md)
 
-# Raport z testów — wersja niewydana (tymczasowo 0.2.3b1)
+# Raport z testów — wersja niewydana (0.2.3-beta.1, beta, w drodze do 0.2.3)
 
 Status: aktualny.
 
@@ -26,7 +26,7 @@ przetestowany. Jak powstają raporty: `docs/pl/testing/reports/README.md`.
 
 | | |
 |---|---|
-| Wersja | 0.2.3b1 w manifeście (tymczasowa; o wersji decydują K4 i K5) |
+| Wersja | 0.2.3-beta.1 w manifeście, beta (użytkownik, 2026-11-29) |
 | Przetestowany kod wtyczki | (a) `dev` przy 9df2f06 — pierwszy przebieg instancji 1, 2026-10-08/09; (b) `dev` do I6 włącznie (737b2db … b832a0e) — instancje od 6 do 8 i drugi przebieg instancji 1, 2026-10-09/10; (c) `dev` do G11 włącznie (4378e02, z poprawką F7 z #51) — instancje 1, 2–5, 7 i 8 od 2026-10-10 16:45 UTC; instancja 6 działa na `dev` do I7 włącznie (663983d), do oglądania na żywo przez użytkownika, nietestowana; (d) `qas` przy c488e90 (#133, te same pliki co `dev` a614299: I8, I9, poprawki z testów mutacyjnych #110–#120, VT 10.5.1, #127–#132) — instancje 1, 2–4, 6 i 7 w dniu 2026-10-14 (sekcja 4.6), wgrane z odłączonej kopii tej wersji |
 | Narzędzia testowe | gałąź `claude/j4-results`: runner (`devenv/j4/run.py`, `paths.py`, `restart.py`, `corrections.py`), usługi symulatora dla przekaźnika, typów zapisu, kotła i jego blokady awaryjnej, oraz konfiguracje w `devenv/config/`. 2026-10-12, po tym przebiegu, runner został przeniesiony na `dev` (#93), a jego zapisywanie opcji dostosowano do menu z I8 (`devenv/j4/walk.py`, `options.py`): każda zmiana idzie teraz przez pozycję, która o nią pyta — odczyty zwrotne wśród sygnałów kotła, pytania bramki w interfejsie kotła, twarde maksimum jako maksimum obiegu (E1), tylko monitorowanie jako tryb sterowania (G2), strefy podłogowe w obiegu (U1, U2). Sprawdzone testem w procesie na prawdziwym przepływie opcji przez jego REST API (`tests/integration/test_j4_walk.py`); jeszcze nie uruchomione w testowym Home Assistancie; pierwszy przebieg w testowym Home Assistancie 2026-10-14 (kod d): każdy zapis i każde przywrócenie przeszło — E3, G1, G2, G3, R17 i stan bazowy instancji 2–4 |
 | Start J4 | 2026-10-08, przez użytkownika |

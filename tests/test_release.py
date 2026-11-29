@@ -14,6 +14,7 @@ import shutil
 import string
 import subprocess
 from collections.abc import Iterator
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
@@ -26,7 +27,7 @@ from homeassistant.helpers import config_validation as cv
 ROOT = Path(__file__).resolve().parents[1]
 COMPONENT = ROOT / "custom_components/vtherm_smart_boiler"
 TRANSLATIONS = sorted((COMPONENT / "translations").glob("*.json"))
-RELEASE = "0.2.3b1"  # decision 16's provisional first version (Z2); K5, K7 move it
+RELEASE = "0.2.3-beta.1"  # the first pre-release, a beta (the user, 2026-11-29); K7 moves it
 # The newest VT (10.6.5) needs Home Assistant 2026.10.4 (its hacs.json): the plugin's minimum
 # follows it (the user, 2026-11-17; 2026.9.0 from 2026-09-25).
 MIN_HOME_ASSISTANT = "2026.10.4"
@@ -77,7 +78,7 @@ def test_manifest_holds_what_a_custom_integration_needs() -> None:
 
 
 # What Home Assistant's loader accepts for a custom integration's version (a pre-release such
-# as 0.2.1b1 is PEP 440).
+# as 0.2.3-beta.1 is SemVer).
 VERSION_STRATEGIES = [
     AwesomeVersionStrategy.CALVER,
     AwesomeVersionStrategy.SEMVER,
@@ -94,10 +95,13 @@ def test_manifest_version_is_this_release() -> None:
 
 
 def test_a_pre_release_version_is_one_home_assistant_accepts() -> None:
-    """T12: the planned pre-release, 0.2.3b1, and the release after it, 0.2.3, are PEP 440,
-    not SemVer (decision 16, provisional)."""
-    for version in ("0.2.3b1", "0.2.3"):
-        AwesomeVersion(version, ensure_strategy=VERSION_STRATEGIES)
+    """T12: a beta (-beta.N), a release candidate (-rc.N) and the release are SemVer, in that
+    order, the tag's leading v aside (the user, 2026-11-29)."""
+    versions = [AwesomeVersion(v) for v in ("0.2.3-beta.1", "0.2.3-beta.2", "0.2.3-rc.1", "0.2.3")]
+    for version in versions:
+        AwesomeVersion(version, ensure_strategy=[AwesomeVersionStrategy.SEMVER])
+    assert all(a < b for a, b in pairwise(versions))
+    assert AwesomeVersion(f"v{RELEASE}") == AwesomeVersion(RELEASE)
 
 
 @pytest.mark.skipif(shutil.which("git") is None, reason="git is not installed")

@@ -22,8 +22,8 @@ listed there too; step I13, the corrections from the literature (the user's deci
 templates, after the first release and before 0.3, in
 [`plan-device-templates.md`][plan-device-templates]; phases run in order. A 🔒 step whose plan says it holds nothing
 up is noted in the report and passed; work goes on with the next step. 0.1 and 0.2 are built in one
-go; the first published version is decided at K4 and K5 (`plan-0.2.2.md`, decision 16; provisionally
-0.2.3b1).
+go; the first published version is a beta, 0.2.3-beta.1, a GitHub pre-release; later betas
+`-beta.N`, release candidates `-rc.N` (the user, 2026-11-29; `plan-0.2.2.md`, decision 16).
 
 [plans]: docs/en/development/plans/
 [plan-0.1]: docs/en/development/plans/plan-0.1.md
