@@ -5826,9 +5826,14 @@ async def test_the_setup_may_leave_sections_for_later_and_a_repair_leads_to_them
     registry = ir.async_get(hass)
     issue_id = f"setup_unfinished_{entry.entry_id}"
     assert registry.async_get_issue(DOMAIN, issue_id) is not None
-    menu = await hass.config_entries.options.async_init(entry.entry_id)
-    assert "Heating circuits" in menu["description_placeholders"]["changes"]
     flow = hass.config_entries.options
+    menu = await flow.async_init(entry.entry_id)
+    assert "Heating circuits" in menu["description_placeholders"]["changes"]
+    result = await flow.async_configure(menu["flow_id"], {"next_step_id": "save"})
+    await hass.async_block_till_done()
+    assert entry.options["setup_left"] == ["circuit"]  # saved, not confirmed: still left
+    assert registry.async_get_issue(DOMAIN, issue_id) is not None
+    menu = await flow.async_init(entry.entry_id)
     result = await flow.async_configure(menu["flow_id"], {"next_step_id": "circuit_1"})
     answer = {"control": "unmixed_shared", "unmixed_underfloor": "no"}
     result = await flow.async_configure(result["flow_id"], answer)
