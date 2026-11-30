@@ -30,6 +30,14 @@ are GitHub pre-releases.
 - The Boiler page's last 24 h stay current from the states the browser already receives: the
   recorder is read once, when the page or a card opens, not again while it stays open.
 
+- **A lighter start.** The plugin keeps its own copy of the last 8 days' history (about 1 MB,
+  written every hour and at a stop), so a start or a settings save reads only the gap from the
+  recorder, not 8 days of every signal from a database that can be gigabytes; a copy in any doubt
+  is dropped and the recorder read as before, gently — after Home Assistant has started, the newest
+  day first, in small pieces, control never waiting. The week where the recorder's data ends is not
+  read again at every start, and the circuits' entities are no longer read from it. One log line
+  per start, and the diagnostics, say what was read and how long it took.
+
 ### Added
 
 - **"Heat now" for a hot-water tank**, built in: where the user picked an entity that changes the

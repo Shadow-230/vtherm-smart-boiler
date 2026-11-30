@@ -532,12 +532,26 @@ these settings or the level reloads nothing (`NOT_RELOADED`), the page registere
 "Off" still removes the page. Overrides set through `frontend/update_panel` win per key, as Home
 Assistant stores them; the user guide says so.
 
-#### I14.23 The start-up's reading of the recorder (the owner, 2026-11-30)
+#### I14.23 The start-up's reading of the recorder (the owner, 2026-11-30) ✅
 
 From `research/2026-11-30-startup-history-load.md`, the owner's "yes to all four": the week where
 the recorder's data ends is not read again, nor the circuits' entities; the plugin's own store of
 the 8-day history, a pure cache saved every 30–60 minutes, so that a start or a reload reads only
 the gap; a gentler read of what is left, after Home Assistant has started, the newest day first,
 in pieces, control never waiting; the 8-day window kept.
+
+Built: the entry's store keeps how far back the recorder reaches (`reach`), so the edge week is
+not asked again under the same settings; the circuits' flow and need entities are no longer read
+from the recorder. The copy: store `vtherm_smart_boiler.<entry>.history` (`core/history_store.py`),
+a cut and a fingerprint (the plugin's version, the units, each series' source, kind, band,
+gateway); at a start the copy, then the recorder from its cut, live states replayed — the same as
+one continuous read, sample for sample (`test_recorder.py`). Discarded on any doubt: format,
+version (every upgrade reads once in full), mapping, units, a cut outside the window, the
+recorder's purge past the cut, a series that does not parse. Written once the history is whole,
+every 60 minutes, at an unload and at Home Assistant's stop (cut off at 5 s beside control's
+hand-back and heat now's return), not above 400,000 samples; deleted with the entry. The full read,
+where the copy is not used, starts after Home Assistant has started: the newest 24 h first, then
+one entity-day at a time with 0.25 s pauses; the trends unknown until it is done. One log line per
+start, and `history_start` in the diagnostics.
 
 **Stop H.** The owner decides on 0.2.3-beta.3.

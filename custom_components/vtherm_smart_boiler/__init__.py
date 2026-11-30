@@ -1066,6 +1066,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
         alive_store,
         async_read_control_state,
         control_store,
+        history_store,
         main_store,
         rooms_store,
     )
@@ -1126,14 +1127,15 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
             severity=ir.IssueSeverity.ERROR,
             translation_key="hand_back_owed_after_removal",
         )
-    # Nothing of the entry stays behind: its stores — the last-run record and the rooms'
-    # history too — and its forecast weeks.
+    # Nothing of the entry stays behind: its stores — the last-run record, the rooms' history
+    # and the history's copy too — and its forecast weeks.
     # I14.21: a hot-water setpoint the unload could not put back is tried once more.
     await async_return_at_removal(hass, entry.entry_id)
     await control.async_remove()
     await alive_store(hass, entry.entry_id).async_remove()
     await journal_store(hass, entry.entry_id).async_remove()
     await rooms_store(hass, entry.entry_id).async_remove()
+    await history_store(hass, entry.entry_id).async_remove()
     await store.async_remove()
     await hass.async_add_executor_job(
         remove_partition_files, Path(hass.config.path(".storage")), entry.entry_id
