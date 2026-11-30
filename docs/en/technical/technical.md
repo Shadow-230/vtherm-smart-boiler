@@ -124,7 +124,13 @@ docs/                                     the documentation, one folder per lang
   files and puts the page in the sidebar through Home Assistant's `panel_custom`; the switch
   "Page in the sidebar" takes it away and puts it back. The page stays through a reload — taken
   away, it would throw a user on it off with an error; the start registers it again in one step
-  — and goes with the entry disabled or removed, or that switch disabled (J4's F17). While the
+  — and goes with the entry disabled or removed, or that switch disabled (J4's F17). Its title,
+  icon and "administrators only" are the options' section `sidebar`, stored only where they
+  differ from the defaults, and go to `panel_custom`'s own `sidebar_title`, `sidebar_icon` and
+  `require_admin` (I14.22). A save of them, or of the level, does not reload the entry: the
+  options' listener registers the page again with them, in the same one step, where it is in
+  the sidebar. Overrides stored through Home Assistant's `frontend/update_panel` win over them,
+  key by key. While the
   entry runs, `panel.py` also
   has Home Assistant load the same module on every page (`frontend.add_extra_js_url`, taken
   back at unload, an older address replaced after an update), so the overview's parts are in the
