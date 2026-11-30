@@ -326,3 +326,13 @@ def test_burns_under_three_minutes_are_counted_beside_the_short_ones() -> None:
     assert replace(stats, very_short_basis=8).very_short_burn_share == pytest.approx(0.25)
     assert replace(stats, very_short_basis=0).very_short_burn_share is None
     assert cycle_stats([], 0.0).very_short_burn_share is None
+
+
+def test_the_condensing_return_follows_the_fuel() -> None:
+    """I14.14: no field — fuel oil condenses below 47 °C (its dew point 47.0 °C); natural gas,
+    and a boiler whose fuel is not said, below 55 °C (55.6 °C)."""
+    from custom_components.vtherm_smart_boiler.core.metrics import condensing_return_for
+
+    assert condensing_return_for("oil") == 47.0
+    for source in ("gas", "other", None, "electric"):
+        assert condensing_return_for(source) == 55.0

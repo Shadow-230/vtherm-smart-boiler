@@ -12,6 +12,7 @@ from typing import Any
 import pytest
 
 from custom_components.vtherm_smart_boiler import (
+    config,
     const,
     control,
     control_config,
@@ -22,7 +23,6 @@ from custom_components.vtherm_smart_boiler import (
 from custom_components.vtherm_smart_boiler import forecasts as forecasts_module
 from custom_components.vtherm_smart_boiler.core import (
     alarms,
-    cap_suggestion,
     comfort_rules,
     controller,
     critical_zone,
@@ -32,9 +32,11 @@ from custom_components.vtherm_smart_boiler.core import (
     hand_back,
     heat,
     limits,
+    metrics,
     readings,
     relay,
     signal_check,
+    stops,
     zone_watch,
 )
 from custom_components.vtherm_smart_boiler.core import modulation_cap as core_cap
@@ -156,19 +158,30 @@ ROWS: list[tuple[str, Any, Any]] = [
     ("the oldest VT 10.6.5, whose manifest says 10.6.4", vtherm_link.VT_OLDEST, "10.6.4"),
     ("the oldest VT as the user is told", vtherm_link.VT_OLDEST_SHOWN, "10.6.5"),
     ("the reload-VT issue after 15 min", feature_manager.RELOAD_GRACE_S, 900),
+    ("after 1 min where Home Assistant already ran", feature_manager.RELOAD_GRACE_RUNNING_S, 60),
     ("a day counts when 90 % of it is known", daily.FIT_COVERAGE, 0.9),
     ("the read-back waiting issue after 5 min", control.READ_BACK_WAIT_S, 300.0),
-    # I13.7: the modulation cap.
-    ("modulation cap never below 30 %", core_cap.SAFE_FLOOR_PCT, 30.0),
-    ("nor within 10 points of the boiler's minimum", core_cap.ABOVE_MINIMUM_PCT, 10.0),
-    ("lifted when the flow is 5 K below the setpoint", core_cap.SHORT_K, 5.0),
-    ("for 10 min", core_cap.SHORT_S, 600.0),
-    ("lifted for 3 h", core_cap.LIFTED_S, 3 * H),
-    ("a failed cap write sent again after 60 s", modulation_cap.CAP_RETRY_S, 60.0),
-    ("the cap's read-back judged after 120 s", core_cap.READ_BACK_WAIT_S, 120.0),
-    ("the suggestion: the design load x 1.2", cap_suggestion.DESIGN_MARGIN, 1.2),
-    ("the suggestion: up to 5 %", cap_suggestion.SUGGESTION_STEP_PCT, 5.0),
-    ("the suggestion: none at 90 % or more", cap_suggestion.NO_GAIN_PCT, 90.0),
+    # I14.3: the release of a modulation cap an earlier version left.
+    ("a failed release sent again after 60 s", modulation_cap.CAP_RETRY_S, 60.0),
+    ("the release's read-back judged after 120 s", core_cap.READ_BACK_WAIT_S, 120.0),
+    # I14.15: the boiler stops once the rooms are warm.
+    ("a stop is the flame off for 30 min", stops.STOP_S, 30 * 60.0),
+    ("rooms keep calling after 6 h without a stop", stops.KEEP_CALLING_S, 6 * H),
+    ("a room short by 0.2 K or more", stops.BELOW_K, 0.2),
+    ("the shares over the last day", stops.SHARE_S, 24 * H),
+    ("a share rests on 1 h known at least", stops.MIN_KNOWN_S, H),
+    # I14.14: the monitor's judgements, with no field.
+    ("frequent starts: the alarm above 12 in an hour", alarms.DEFAULT_FREQUENT_STARTS_PER_HOUR, 12),
+    ("frequent starts: a warning above 6 an hour", alarms.SUSTAINED_STARTS_PER_HOUR, 6),
+    ("frequent starts: the warning over 3 h", alarms.SUSTAINED_S, 3 * H),
+    ("unstable ignition: a burn under a minute", alarms.DEFAULT_UNSTABLE_BURN_S, 60.0),
+    ("unstable ignition: more than 10 a day", alarms.DEFAULT_UNSTABLE_BURNS_PER_DAY, 10),
+    ("unstable ignition: a count's rise above 2 a day", alarms.COUNTER_RISES_PER_DAY, 2),
+    ("the short burn: under 10 minutes", metrics.DEFAULT_SHORT_BURN_S, 600.0),
+    ("the condensing return: 55 C for gas", metrics.DEFAULT_CONDENSING_RETURN, 55.0),
+    ("the condensing return: 47 C for fuel oil", metrics.OIL_CONDENSING_RETURN, 47.0),
+    ("the verdict: 7 days of data first", config.MONITORING_DAYS, 7.0),
+    ("the verdict: then the latest 28 days", config.VERDICT_WINDOW_DAYS, 28),
 ]
 
 

@@ -70,8 +70,16 @@ export interface Installation {
   circuits: CircuitInfo[];
   signals: Record<string, string>;
   weather: string | null;
+  /** The helper VT's central boiler switches, where control picked one: when VT asked for heat
+   * (I14.16). Missing from an older plugin. */
+  heat_demand?: string | null;
   entities: Record<string, string>;
   curve: CurveSettings | null;
   /** The monitor's short-burn length, minutes. */
   short_burn_min: number;
+  /** VT has handed no room over and needs reloading once (I14.4). Missing from an older plugin. */
+  vt_reload_needed?: boolean;
+  /** Each room's name as the plugin gives it, by its thermostat — one a parent drives by the
+   * parent's (I14.8). Missing from an older plugin. */
+  room_names?: Record<string, string>;
 }

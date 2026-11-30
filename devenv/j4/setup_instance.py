@@ -210,7 +210,8 @@ def _sb_circuit() -> list[Step]:
         ("menu", "boiler"),
         ("form", "boiler", {}),
         ("menu", "circuit_1"),
-        ("form", "circuit", {"control": "unmixed_shared"}),
+        # I14.1: the simulator's circuit feeds no underfloor loops without a mixer.
+        ("form", "circuit", {"control": "unmixed_shared", "unmixed_underfloor": "no"}),
         ("form?", "circuit", {}),
         ("menu", "building"),
         ("form", "building", {}),
@@ -220,8 +221,12 @@ def _sb_circuit() -> list[Step]:
 def sb_gateway(role: str, wall_setpoint: bool) -> list[Step]:
     """The gateway roles: a stand-alone gateway, or one with an OpenTherm thermostat."""
     standalone = role == "standalone"
-    interface = {"topology": "gateway_standalone" if standalone else "gateway_with_thermostat"}
-    kind = {"thermostat_kind": "none" if standalone else "opentherm"}
+    # I14.5: the terminals are asked beside the topology, and stand-alone needs no answer.
+    interface = (
+        {"topology": "gateway_standalone"}
+        if standalone
+        else {"topology": "gateway_with_thermostat", "thermostat_kind": "opentherm"}
+    )
     signals = (
         SIGNALS | GATEWAY_READ_BACKS | ({"room_setpoint": WALL_SETPOINT} if wall_setpoint else {})
     )
@@ -229,12 +234,10 @@ def sb_gateway(role: str, wall_setpoint: bool) -> list[Step]:
         *_sb_common("opentherm_gw", "full"),
         ("menu", "interface"),
         ("form", "interface", interface),
-        ("form", "interface", interface | kind),  # the topology reveals the rest, shown again
+        ("form?", "interface", interface),  # with a thermostat its own setpoint, shown again
         ("menu", "signals"),
         ("form", "signals", signals),
         *_sb_circuit(),
-        ("menu", "monitor"),
-        ("form", "monitor", {}),
         ("menu", "control_curve"),
         ("form", "control_curve", CURVE),
         ("menu", "control_behaviour"),
@@ -269,8 +272,6 @@ def sb_relay() -> list[Step]:
                 "own_room_controller": False,
             },
         ),
-        ("menu", "monitor"),
-        ("form", "monitor", {}),
         ("menu", "control_behaviour"),
         ("form", "control_behaviour", {"vt_boiler_helper": VT_HELPER}),
         ("menu", "finish"),
@@ -298,8 +299,6 @@ def sb_entity() -> list[Step]:
         ("menu", "signals"),
         ("form", "signals", SIGNALS | {"ch_setpoint": "sensor.boiler_sim_ch_setpoint"}),
         *_sb_circuit(),
-        ("menu", "monitor"),
-        ("form", "monitor", {}),
         ("menu", "control"),
         ("form", "control_entity", control),
         ("form", "control_entity", revealed),  # the write types reveal the rest, shown again

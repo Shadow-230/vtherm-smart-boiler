@@ -24,6 +24,7 @@ from custom_components.vtherm_smart_boiler.websocket_api import async_setup_webs
 
 from .harness import FakeBoiler
 from .test_control import (  # the rig fixture comes with them
+    STRAIGHT_CIRCUIT,
     Rig,
     add_entry,
     options,
@@ -96,7 +97,9 @@ async def test_the_installation_of_a_monitor_only_entry(
     assert view["entities"]["sidebar_page"] == entity_id(hass, entry, "switch", "sidebar_page")
     assert set(view["boiler"]) == {"type", "dhw", "condensing"}
     assert view["curve"] is None  # monitoring only: control sets no water
+    assert view["heat_demand"] is None  # no helper picked without control (I14.16)
     assert view["short_burn_min"] == 10.0  # the monitor's default
+    assert view["vt_reload_needed"] is False  # I14.4: VT handed its rooms over
     for circuit in view["circuits"]:
         assert set(circuit) == {
             "id", "name", "control", "fixed_temperature", "max_flow", "needed", "zones",
@@ -214,13 +217,37 @@ async def test_the_curves_default_exponent_follows_the_rooms(rig: Rig, hass_ws_c
     of the listed room alone (one circuit stores no room list since I12.11)."""
     rig.zones.add("bedroom", hvac_action="idle")
     living = rig.zones.entities["living"]
-    entry_options = options(rig.zones) | {"circuits": [{"id": "main", "convectors": [living]}]}
+    entry_options = options(rig.zones) | {"circuits": [STRAIGHT_CIRCUIT | {"convectors": [living]}]}
     await set_up(rig, add_entry(rig, entry_options))
     coordinator = rig.entry.runtime_data
     assert coordinator.config.control.loop.control.curve.exponent == 1.4  # the stored rooms only
     assert coordinator.control_now().loop.control.curve.exponent == 1.3
     client = await connect(rig.hass, hass_ws_client)
-    assert (await client.ask("installation"))["result"]["curve"]["exponent"] == 1.3
+    view = (await client.ask("installation"))["result"]
+    assert view["curve"]["exponent"] == 1.3
+    # I14.16: the helper VT's central boiler switches, for the page's heat-demand lane.
+    assert view["heat_demand"] == rig.zones.helper
+
+
+async def test_the_view_names_each_room_as_the_plugin_does(rig: Rig, hass_ws_client: Any) -> None:
+    """I14.8: the rooms' names for the Rooms tile — a thermostat a parent drives by the parent's
+    name, so two thermostats of one room name it once; the parent itself is no room."""
+    rig.zones.stand_in.entry_infos |= {"used_by_controls_central_boiler": True}
+    living = rig.zones.entities["living"]
+    bedroom = rig.zones.add("bedroom", hvac_action="idle")
+    kitchen = rig.zones.add("kitchen")
+    rig.zones.configure(
+        "kitchen",
+        used_by_controls_central_boiler=False,
+        thermostat_type="thermostat_over_climate",
+        underlying_entity_ids=[living],
+    )
+    await set_up(rig, add_entry(rig, options(rig.zones)))
+    await rig.advance(60)
+    client = await connect(rig.hass, hass_ws_client)
+    names = (await client.ask("installation"))["result"]["room_names"]
+    assert (names[living], names[bedroom]) == ("fake kitchen", "fake bedroom")
+    assert kitchen not in names
 
 
 async def test_a_draft_is_checked_as_the_settings_check_it(rig: Rig, hass_ws_client: Any) -> None:

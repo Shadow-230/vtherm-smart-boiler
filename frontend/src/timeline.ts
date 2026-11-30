@@ -26,8 +26,8 @@ export interface Sample {
 
 export type History = Record<string, Sample[]>;
 
-/** The entities the overview reads: the boiler's signals, the plugin's own entities and the
- * weather. */
+/** The entities the overview reads: the boiler's signals, the plugin's own entities, the
+ * weather, and the helper VT's central boiler switches (I14.16). */
 export function watchedEntities(installation: Installation): string[] {
   const own = ["control_state", "control_setpoint", "demand_count", "boiler_called", "control"]
     .map((key) => installation.entities[key])
@@ -37,8 +37,50 @@ export function watchedEntities(installation: Installation): string[] {
       ...Object.values(installation.signals),
       ...own,
       ...(installation.weather ? [installation.weather] : []),
+      ...(installation.heat_demand ? [installation.heat_demand] : []),
     ]),
   ];
+}
+
+export type LaneKey = "demand" | "flame" | "ch" | "dhw";
+
+/** One of the boiler's states over the day (I14.16, N29): when it was on, and whether it is on
+ * at the moment shown (`null` where unknown then). */
+export interface Lane {
+  key: LaneKey;
+  stretches: [start: number, end: number][];
+  on: boolean | null;
+}
+
+/** The boiler's states, one lane each, in this order: heat demand — when VT asked for heat, by
+ * the helper its central boiler switches, else the plugin's "Heat call" —, the flame, central
+ * heating and hot water. Only those whose entity is picked; a lane with nothing recorded shows
+ * empty. */
+export function stateLanes(
+  installation: Installation,
+  history: History,
+  from: number,
+  to: number,
+  at: number,
+): Lane[] {
+  const sources: [LaneKey, string | undefined][] = [
+    ["demand", installation.heat_demand ?? installation.entities.boiler_called],
+    ["flame", installation.signals.flame],
+    ["ch", installation.signals.ch_active],
+    ["dhw", installation.signals.dhw_active],
+  ];
+  const out: Lane[] = [];
+  for (const [key, entity] of sources) {
+    if (!entity) continue;
+    const samples = history[entity];
+    const now = sampleAt(samples, at)?.state;
+    out.push({
+      key,
+      stretches: stretches(samples, from, to, (s) => s === "on"),
+      on: now === "on" ? true : now === "off" ? false : null,
+    });
+  }
+  return out;
 }
 
 /** The history in time order, each sample carrying the attributes in force then. */

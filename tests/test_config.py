@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
 from custom_components.vtherm_smart_boiler.config import (
@@ -205,6 +207,7 @@ def test_full_options() -> None:
             },
         ],
         "building": {"design_load_kw": 8.0},
+        # I14.14: values from before for judgements that lost their fields are not read.
         "monitor": {"condensing_return": 52, "short_burn_min": 8, "monitoring_days": 10},
         "freshness": {"flow": 600, "pressure": None},
     }
@@ -219,9 +222,9 @@ def test_full_options() -> None:
     assert loss is not None
     assert loss.value == pytest.approx(0.4)
     assert loss.source is Source.ENTERED
-    assert config.monitor.monitor.condensing_return == 52.0
-    assert config.monitor.monitor.short_burn_s == 480.0
-    assert config.monitor.monitor.verdict.min_days == 10.0
+    assert config.monitor.monitor.condensing_return == 55.0  # a gas boiler's dew point (I14.14)
+    assert config.monitor.monitor.short_burn_s == 600.0
+    assert config.monitor.monitor.verdict.min_days == 7.0
     assert config.freshness == {Signal.FLOW: 600.0, Signal.PRESSURE: None}
     assert "sensor.mixed_flow" in config.watched_entities
     assert "weather.home" in config.watched_entities
@@ -311,16 +314,12 @@ def test_unknown_keys_from_a_later_version_are_ignored_and_logged(
 
 
 def test_alarm_thresholds_default_and_options() -> None:
-    from custom_components.vtherm_smart_boiler.core.alarms import (
-        DEFAULT_FREQUENT_STARTS_PER_HOUR,
-        add_water_band,
-    )
+    from custom_components.vtherm_smart_boiler.core.alarms import add_water_band
 
     defaults = EntryConfig.from_options(MINIMAL).monitor.alarms
     assert defaults.pressure_low is None  # Y1: no "add water" threshold by default
     assert defaults.add_water_below is None
     assert defaults.pressure_high is None  # decision 13: no high-pressure limits by default
-    assert defaults.starts_per_hour == DEFAULT_FREQUENT_STARTS_PER_HOUR
     options = MINIMAL | {
         "monitor": {
             "add_water_below": 0.8,
@@ -328,6 +327,7 @@ def test_alarm_thresholds_default_and_options() -> None:
             "pressure_high_alarm": 2.6,
             "flue_gas_warning": 70,
             "flue_gas_alarm": 90,
+            # I14.14: no fields any more; values from before are not read.
             "starts_per_hour_limit": 8,
             "unstable_burns_limit": 5,
         }
@@ -337,7 +337,7 @@ def test_alarm_thresholds_default_and_options() -> None:
     assert alarms.add_water_below == 0.8
     assert (alarms.pressure_high.warning, alarms.pressure_high.alarm) == (2.2, 2.6)
     assert (alarms.flue_gas.warning, alarms.flue_gas.alarm) == (70.0, 90.0)
-    assert (alarms.starts_per_hour, alarms.unstable_burns_per_day) == (8, 5)
+    assert not hasattr(alarms, "starts_per_hour")
 
 
 def test_the_old_low_pressure_limits_are_no_longer_read() -> None:
@@ -380,14 +380,21 @@ def test_a_broken_control_section_keeps_the_monitor_at_setup() -> None:
     assert EntryConfig.from_options(MINIMAL, strict_control=False).control_problem is None
 
 
-def test_the_verdict_window_is_never_shorter_than_the_monitoring_period() -> None:
+def test_the_monitors_judgements_have_their_values_in_the_code() -> None:
+    """I14.14: the verdict covers the latest 28 days with data and needs 7; the short burn is
+    10 minutes; the condensing return is the fuel's dew point — fuel oil's 47.0 °C, else natural
+    gas's 55 °C (a boiler whose fuel is not said, or LPG, which "gas" does not tell apart).
+    Values stored for them from before change nothing."""
     options = {
         "signals": {"flame": "binary_sensor.flame", "flow": "sensor.flow"},
-        "monitor": {"monitoring_days": 14, "verdict_window_days": 7},
+        "monitor": {"monitoring_days": 14, "verdict_window_days": 7, "condensing_return": 40},
     }
-    assert EntryConfig.from_options(options).monitor.monitor.verdict_window_days == 14
-    options["monitor"] = {"monitoring_days": 7}
-    assert EntryConfig.from_options(options).monitor.monitor.verdict_window_days is None
+    monitor = EntryConfig.from_options(options).monitor
+    assert (monitor.monitoring_days, monitor.monitor.verdict_window_days) == (7.0, 28)
+    assert monitor.monitor.short_burn_s == 600.0
+    assert monitor.monitor.condensing_return == 55.0
+    oil = EntryConfig.from_options(options | {"boiler": {"heat_source": "oil"}})
+    assert oil.monitor.monitor.condensing_return == 47.0
 
 
 def test_the_verdict_knows_whether_the_boiler_condenses() -> None:
@@ -513,6 +520,7 @@ def test_one_entity_for_two_signals_drops_the_later_one(stored: dict) -> None:
     options = {
         "signals": stored,
         "boiler": {"class": "flow_setpoint"},
+        "circuits": [{"id": "main", "unmixed_underfloor": "no"}],  # I14.1
         "control": {
             "write_path": "opentherm_gw",
             "gateway_id": "gw",
@@ -587,9 +595,9 @@ def test_the_form_lists_the_signals_in_their_precedence() -> None:
             "main",
         ),
         (
-            MINIMAL | {"monitor": {"monitoring_days": "a week"}},
+            MINIMAL | {"monitor": {"flue_gas_warning": "warm"}},
             "invalid_monitor",
-            "monitoring_days",
+            "flue_gas_warning",
         ),
         (
             MINIMAL | {"building": {"design_load_kw": "large"}},
@@ -641,19 +649,10 @@ def _floor_circuit(**values: object) -> dict:
         (_floor_circuit(max_flow_alarm_min=0), "invalid_circuit", "max_flow_alarm_min"),
         (_floor_circuit(fixed_temperature="-inf"), "invalid_circuit", "fixed_temperature"),
         *(
-            (MINIMAL | {"monitor": {"monitoring_days": v}}, "invalid_monitor", "monitoring_days")
-            for v in ("nan", INF, 0, 6, 61, -7)
-        ),
-        *(
             (MINIMAL | {"monitor": {key: value}}, "invalid_monitor", key)
             for key, value in (
-                ("verdict_window_days", INF),
-                ("starts_per_hour_limit", INF),
-                ("unstable_burns_limit", 0),
                 ("pressure_high_alarm", "nan"),
                 ("flue_gas_warning", 500),
-                ("condensing_return", NAN),
-                ("short_burn_min", 0),
             )
         ),
         (MINIMAL | {"freshness": {"flow": "nan"}}, "invalid_freshness", "flow"),
@@ -670,8 +669,8 @@ def test_stored_numbers_outside_the_form_are_refused(
 ) -> None:
     """PB-24 (TB-25): a number the form bounds, read back not finite or outside the form's
     bounds — a hand edit, an import — is refused naming its section, never used or widened: a
-    circuit maximum of nan would drop an underfloor circuit's cap, a monitoring period of 0 days
-    would let control start at once; a flag is a yes or a no, never text read as true."""
+    circuit maximum of nan would drop an underfloor circuit's cap; a flag is a yes or a no,
+    never text read as true."""
     with pytest.raises(ConfigError) as err:
         EntryConfig.from_options(options)
     assert (err.value.code, err.value.subject) == (code, subject)
@@ -681,15 +680,18 @@ def test_stored_numbers_at_the_form_bounds_are_kept() -> None:
     """The bounds themselves, and nothing stored, are read as before (the negative of PB-24)."""
     config = EntryConfig.from_options(
         _floor_circuit(max_flow=20, max_flow_alarm=100, max_flow_alarm_min=120)
-        | {"monitor": {"monitoring_days": 60, "verdict_window_days": 365}}
+        | {"monitor": {"flue_gas_warning": 40, "flue_gas_alarm": 200}}
         | {"freshness": {"flow": 60, "weather": 86400, "return": None}}
     )
     circuit = config.installation.circuits[0]
     assert (circuit.max_flow, circuit.max_flow_alarm) == (20.0, 100.0)
-    assert config.monitor.monitoring_days == 60.0
+    assert (config.monitor.alarms.flue_gas.warning, config.monitor.alarms.flue_gas.alarm) == (
+        40.0,
+        200.0,
+    )
     assert config.freshness[Signal.FLOW] == 60.0
     assert config.weather_max_age_s == 86400.0
-    floor = EntryConfig.from_options(UNDERFLOOR | {"monitor": {"monitoring_days": None}})
+    floor = EntryConfig.from_options(UNDERFLOOR | {"monitor": {"flue_gas_warning": None}})
     assert floor.installation.circuits[0].max_flow == 40.0
     assert floor.monitor.monitoring_days == 7.0
 
@@ -1132,3 +1134,68 @@ def test_a_stored_zero_switches_a_freshness_limit_off() -> None:
     assert config.freshness == {Signal.FLOW: FRESHNESS_OFF}
     assert config.weather_max_age_s == FRESHNESS_OFF
     assert EntryConfig.from_options(MINIMAL).weather_max_age_s is None
+
+
+@pytest.mark.parametrize(
+    ("answer", "parsed"),
+    [("yes", True), ("no", False), ("dont_know", None), (None, None), ("maybe", None), ([1], None)],
+)
+def test_the_unmixed_underfloor_answer_is_read_cautiously(
+    answer: object, parsed: bool | None
+) -> None:
+    """I14.1: "yes" and "no" are answers; "I don't know", nothing, or a value this version does
+    not know — one edited by hand — is none, so control stays blocked."""
+    circuit: dict[str, object] = {"id": "main"}
+    if answer is not None:
+        circuit["unmixed_underfloor"] = answer
+    config = EntryConfig.from_options({"circuits": [circuit]})
+    assert config.installation.circuits[0].unmixed_underfloor is parsed
+
+
+def test_a_circuit_keeps_the_zones_outside_the_boiler_on_purpose() -> None:
+    """I14.8 (N28): a circuit lists the VT thermostats the user marked as outside the boiler on
+    purpose (a bypass, say) — no rooms: they get the circuit's water and never ask for heat.
+    Anything but entity IDs is passed over; the installation gathers them from every circuit."""
+    config = EntryConfig.from_options(
+        {
+            "circuits": [
+                {"id": "main", "outside_boiler": ["climate.stairs", "", 3]},
+                {"id": "floor", "control": "separate", "outside_boiler": "climate.wrong"},
+            ]
+        }
+    )
+    circuits = config.installation.circuits
+    assert circuits[0].outside_zones == frozenset({"climate.stairs"})
+    assert circuits[1].outside_zones == frozenset()
+    assert config.installation.outside_zones == frozenset({"climate.stairs"})
+    assert "climate.stairs" not in config.installation.zone_ids
+
+
+@pytest.mark.parametrize(
+    ("boiler", "signals", "parameters", "on"),
+    [
+        ({}, {}, {}, False),  # a new entry: off
+        ({"gas_use": True}, {}, {}, True),
+        ({"gas_use": False}, {"gas_meter": "sensor.gas"}, {"gas_at_min_power": 0.4}, False),
+        ({}, {"gas_meter": "sensor.gas"}, {}, True),  # an entry from before: its meter keeps it on
+        ({}, {}, {"gas_at_min_power": 0.4, "gas_at_max_power": 2.5}, True),  # its rates too
+        ({"gas_use": "yes"}, {}, {}, False),  # an answer this version cannot read: as never given
+    ],
+)
+def test_gas_use_is_a_feature_switched_on(
+    boiler: dict[str, Any], signals: dict[str, Any], parameters: dict[str, Any], on: bool
+) -> None:
+    """I14.7 (N6): gas use is estimated only where it is switched on — off for a new entry; an
+    entry from before the switch keeps it on where it has a gas meter or gas rates. Off, no gas
+    input reaches the monitor: neither the meter nor the rates (kept in the options)."""
+    from custom_components.vtherm_smart_boiler.config import gas_use
+
+    options = {"boiler": boiler, "signals": {"flame": "binary_sensor.f"} | signals}
+    options["parameters"] = parameters
+    assert gas_use(options) is on
+    config = EntryConfig.from_options(options)
+    assert config.gas_use is on
+    meter = signals.get("gas_meter")
+    assert config.signals.get(Signal.GAS_METER) == (meter if on else None)
+    rate = parameters.get("gas_at_min_power")
+    assert config.parameters.value(ParameterKey.GAS_AT_MIN_POWER) == (rate if on else None)

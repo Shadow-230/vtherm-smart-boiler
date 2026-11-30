@@ -195,7 +195,10 @@ also owns the stores (see [Persistent state](#6-persistent-state)).
 The history (`core/history.py`, `History`) has three sources. The boiler's signals, the weather,
 the plugin's control state and the helper VT's central boiler switches come live from their
 states and, after a start, from the recorder: the last 8 days (`HISTORY_DAYS`), and older days,
-up to a year, only to build day summaries. The rooms come from the plugin's own reads through
+up to a year, only to build day summaries. The recorder is read one entity at a time, without
+attributes but the weather's (a signal's unit is its entity's now), and a signal's number is kept
+only past its band (`core.signals.HISTORY_BAND`, I14.19); a day is read again only without a
+summary, or within `RESUMMARISE_DAYS` after a change of settings. The rooms come from the plugin's own reads through
 `vtherm_api`, at every refresh (30 s) and every control step (10 s), changes only
 (`ZoneSeries.record`), and from the rooms' store after a start — never from the recorder's
 records of VT's climates (I12.7b). "Was the boiler called for heat" (`History.zone_demand`,

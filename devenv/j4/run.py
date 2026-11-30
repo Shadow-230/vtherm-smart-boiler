@@ -1464,41 +1464,6 @@ async def C7(r: Run):
     )
 
 
-async def M2(r: Run):
-    """the modulation cap (I13.7), ticked at 70 %: the gateway's cap set while control heats,
-    released for a hot-water draw and set again after it, released when control goes off"""
-
-    def caps(since: float) -> list[float]:
-        """The levels sent to the gateway since ``since``; -1 clears the cap (``MM=``)."""
-        return [float(v) for _k, v in r.cmds(since, "max_modulation") if v is not None]
-
-    try:
-        await r.options(behaviour={"modulation_cap": True, "modulation_cap_pct": 70.0})
-        for zone, target in ZONES:  # the rooms call, so control heats
-            await r.sim("set_room_temperature", zone=zone, temperature=target - 3.0)
-        t = time.time()
-        await r.switch(True)
-        await r.ha.wait(300)
-        r.check(70.0 in caps(t), f"the cap set at 70 %: {caps(t)}")
-        t_dhw = time.time()
-        await r.sim("start_dhw", minutes=5)
-        await r.ha.wait(120)
-        during = caps(t_dhw)
-        r.check(bool(during) and during[-1] == -1.0, f"released for hot water: {during}")
-        await r.ha.wait(600)
-        after = caps(t_dhw)
-        r.check(bool(after) and after[-1] == 70.0, f"set again after the draw: {after}")
-        t_off = time.time()
-        await r.switch(False)
-        await r.ha.wait(60)
-        off = caps(t_off)
-        r.check(bool(off) and off[-1] == -1.0, f"released when control goes off: {off}")
-    finally:
-        await r.switch(False)
-        await r.options(behaviour={"modulation_cap": False}, strict=False)
-        await r.zones()
-
-
 async def K1(r: Run):
     """a crashed run's stores (held, never given back): the full hand-back first, control off"""
     t = time.time()
@@ -2161,10 +2126,7 @@ async def P2(r: Run):
 
 
 SCENARIOS.update(
-    {
-        f.__name__: f
-        for f in (M1, M2, K1, K2, K3, K4, K5, C7, E5, E6, L1, W1, T1, V1, E7, I1, I2, P2)
-    }
+    {f.__name__: f for f in (M1, K1, K2, K3, K4, K5, C7, E5, E6, L1, W1, T1, V1, E7, I1, I2, P2)}
 )
 
 

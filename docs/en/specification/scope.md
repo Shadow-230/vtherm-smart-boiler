@@ -70,15 +70,17 @@ a heat pump controller (excluded), or anything that sends data outside.
     from defaults.
 11. **The user decides, informed** — control choices belong to the user: write path, hand-back
     method, control mode (flow setpoint, on/off, and from 0.3 thermostat-like), limits, curve,
-    the days of data the verdict needs; when to heat is VT's (principle 12). Each has a cautious default and a
+    the flue-gas limits; when to heat is VT's (principle 12). Each has a cautious default and a
     description of what it does and what it risks — in the config flow and in the documentation. Fixed safeguards, not
-    options, for every write (flow setpoint, CH on/off, modulation cap, the thermostat-like
+    options, for every write (flow setpoint, CH on/off, the thermostat-like
     mode's values to the boiler, a relay): no write without fresh input data — water-temperature control needs flame
     and flow known, and a relay's link is the relay itself; values within hard limits, except
     "off" and the hand-back value, which have checks of their own (§7) — the hand-back value
     still within the circuit maximum and the highest water temperature (S-21); nothing written
     to the boiler's persistent memory — control writes only to targets whose values expire or
-    that the device holds (§7); a write-rate guard against a runaway loop (a repeated write waits
+    that the device holds (§7), with one exception the owner granted on 2026-11-29: the
+    hot-water setpoint the user switches on, written only when set, at most 10 times a day (§7);
+    a write-rate guard against a runaway loop (a repeated write waits
     at most one control step); read-back of every write, or the value marked unconfirmed when
     nothing independent of the plugin reports it — a relay's own reported state confirms the
     relay, though not that the boiler heats; a value changed from outside judged by four classes
@@ -149,6 +151,20 @@ a heat pump controller (excluded), or anything that sends data outside.
     entry, measured, learned; the user's entry always wins over measured and learned values, and
     "apply" (0.3) moves only within the band around it (S-58).
 
+14. **The rooms get warm and the boiler stops** — the aim is rooms at their setpoints and a boiler
+    that then stops until the next call. Both extremes are wrong: burning at the minimum around
+    the clock because the rooms never get warm, and short cycling — some 30 starts an hour; a few
+    starts an hour are fine (the owner's decision, 2026-11-29). A boiler that runs long while rooms
+    take turns is fine; the same rooms calling for hours without a break is not, and the plugin
+    says so ("Rooms keep calling": the boiler without a stop for 6 h, the same rooms below their
+    setpoints by 0.2 K or more, or fully open, all that time; provisional, K4). "Calling" here is
+    never "a valve open": a room a PI controller holds at its setpoint opens part of the time.
+    Whether the boiler stops once the rooms are warm is VT's central boiler's decision (principle
+    12): VT counts a valve held part open as an active device, so with a threshold of one device
+    the boiler hardly stops — the plugin shows how long since the boiler last stopped (a pause of
+    30 min or more), and how much of the last day some room was active and VT called. VT's own
+    thresholds and count are not in `vtherm_api`; they are asked of VT's author (I14.15).
+
 ## 4. User levels
 
 | Area | Regular user | Power user |
@@ -176,7 +192,7 @@ What the plugin can do depends on what the integration can write:
 
 | Class | Examples | Scope | From release |
 |---|---|---|---|
-| 1. Flow setpoint (+ modulation cap) | OpenTherm (OTGW, DIYLess, ESPHome), EMS-ESP, some ebusd | full | 0.2 |
+| 1. Flow setpoint | OpenTherm (OTGW, DIYLess, ESPHome), EMS-ESP, some ebusd | full | 0.2 |
 | 2. Curve parameters only | BSB-LAN, ViCare | suggestions only (S-56) | later |
 | 3. On/off | a relay on the boiler's room-thermostat terminals, or a boiler thermostat entity switched between heat and off | heating on and off as VT's central boiler decides, with the plugin's safeguards | 0.2.2 |
 | 4. Read-only | any | monitor | 0.2 (built as 0.1) |
@@ -476,7 +492,7 @@ takes the emitter types of its zones (S-33); the burner is shared.
   each by its own devices (I8.8b, I8.8c): watched and counted once, its heat available through
   either; in a circuit run by other automation it asks whenever it wants heat — `vtherm_api` does
   not tell which of its devices VT has on (I12.7), so the warmer side stands.
-- Anti-cycling, DHW and the modulation cap act on the boiler (shared burner); curve tuning, the
+- Anti-cycling and DHW act on the boiler (shared burner); curve tuning, the
   comfort correction and the seasonal tune-up act per circuit.
 - Condensing depends on the combined return of all circuits.
 
@@ -551,8 +567,9 @@ entry that chose "room temperature only" before reads as monitoring only (I8.4a,
   its gas per hour at minimum and maximum power (m³/h, kg/h for LPG, from the manual's technical
   data) with it and without a gas meter; the pressure limits with a pressure sensor; the bypass
   with a pump or heating-active signal; the highest heating setpoint but for a relay; the
-  condensing return for a condensing boiler with a return signal; the burn and start thresholds
-  with a flame signal. A stored value the options cannot take is shown, to be fixed.
+  flue-gas limits for a condensing boiler with a flue-gas sensor — the monitor's other judgements
+  have their values in the code (I14.14). A stored value the options cannot take is shown, to be
+  fixed.
 - Regular users answer what their installation needs; power users can fill every field (§4).
   Manual entry always wins; boiler data read from the integration only suggests and waits for
   confirmation.
@@ -583,7 +600,7 @@ entry that chose "room temperature only" before reads as monitoring only (I8.4a,
 | **Monitor** | starts per hour, burn time, condensing share, gas per degree-day, connection state; alarms — information, with a hand-back reaction only where decision 7 allows one (§7); **early warning** (flue gas, ignitions, pressure, hysteresis); **a long burn without warming** — the flame on for 3 h with the rooms not rising: the water too cool for the rooms short, the boiler at its power limit (a warning), the water too hot (`docs/en/development/plans/plan-0.2-g11.md` E); **report explaining changes** (weather / DHW / settings); outdoor sensor check; DHW detection; **forecast recording** (FC0); **signal check** — which optional signals are present and fresh | no |
 | **Advisor** | curve and anti-cycling suggestions with rationale and an "apply" button | no |
 | **Curve (strategy A)** | the water temperature beside VT's on/off, in place of user automations; curve per circuit; effective outdoor temperature; ramp; keep-alive; the "gives no heat" sensor for zone algorithms (under control only) | yes |
-| **Anti-cycling** (to be decided against principle 12, decision 13) | duty cycling at low load, starts-per-hour budget, modulation cap (built earlier, in I13.7, as an opt-in, off by default: §7); **planning from the forecast** — mild hours ahead → long cycles from the start (FC2) | yes |
+| **Anti-cycling** (to be decided against principles 12 and 14, decision 13) | duty cycling at low load, starts-per-hour budget; **planning from the forecast** — mild hours ahead → long cycles from the start (FC2) | yes |
 | **Curve tuning (strategy B)** | tuning band Low / Medium / High / Custom (3 / 8 / 15 % defaults); manual / semi-automatic / automatic; **seasonal tune-up** — a little lower each day while rooms hold comfort; per circuit | yes |
 | **Forecast** | **anticipation for slow emitters** — raise water earlier before frost, lower it earlier before a warm or sunny day (FC3); lead time learned per circuit | yes |
 | **DHW** (optional, storage tank only) | fast charging, schedule aligned with learning windows | yes |
@@ -836,32 +853,11 @@ How control decides (principle 12):
   with the flame unknown, the flow at the plugin's setpoint — or until control is switched off.
   The count starts again whenever a condition ends and after a hot-water draw; with neither the
   flame nor the flow known, nothing is judged. The relay path has its own proof of heat (§5).
-- **The modulation cap** (I13.7; off by default, the advanced level; not for a relay): while
-  control holds the boiler, the boiler's maximum modulation is capped at the user's value, 30–100 %
-  (70 % where ticked; provisional, K4), to lengthen burns at low load. The evidence is weak —
-  HEM-VAL-05 (DESNZ 2023): a boiler range-rated to its lowest output "is driven towards on/off";
-  Bennett et al. 2019: the minimum, 20–30 % of the maximum, gives more heat than a low load needs,
-  and a cap on the maximum cannot go under it — so it is offered, never imposed. Never below 30 %,
-  nor within 10 points of the boiler's minimum as a share of its maximum where both powers are
-  entered: the capacity reading of OpenTherm's percent, the one that gives less heat, so the cap
-  stays above the minimum on either reading. Released while hot water runs, and never applied on a
-  boiler that heats hot water while hot water cannot be told: OpenTherm's ID 14 is not limited to
-  heating by its specification, and a combi's tap would be starved (EMS-ESP's `selburnpow` sits in
-  the heating setpoints' telegram 0x1A, but whether a boiler applies it to hot water is not
-  documented: released all the same). Lifted for 3 h where the flow stays more than 5 K below the
-  setpoint for 10 min with the flame on — less heat in cold weather is its risk. Written through
-  the gateway's `MM=` (`set_max_modulation`, `-1` clears; the firmware's `maxmodulation`, `-`
-  clears) every 5 min, as a held value lost at a PIC reset; on the entity path to a number entity
-  the user picks (EMS-ESP's `selburnpow`, ESPHome's maximum relative modulation), every 30 s where
-  the setpoint entity is declared expiring, else every 5 min, released at 100 % (or the entity's
-  maximum) — read back on a held entity until it shows it, one write on a lapsing one.
-  Released at every hand-back, at a stop, when switched off,
-  and at the next start where the store says a cap may be in force (recorded before the first
-  write; a store that cannot be written keeps it from being written). A write that fails is shown
-  and sent again a minute later; it never holds heating back. Where the verdict finds mostly short
-  burns and the boiler's powers and the house's design load (a trusted heat loss) are known, the
-  option's text names a suggested value — the design load × 1.2 as a share of the maximum,
-  rounded up to 5 %, none at 90 % or more — never applied by itself.
+- **The modulation cap** (I13.7) is gone (I14.3, the owner's decision of 2026-11-29): a boiler's
+  power is the boiler's, matched by an installer in the boiler, and a cap moved from Home
+  Assistant showed no gain. A cap an earlier version left is released once, at the first start
+  after the upgrade, through the gateway's `MM=` or the cap's number entity, read back where it
+  can be; a release not done within 2 minutes raises a repair issue.
 - **Boiler protection** follows the boiler's own logic. Two optional signals take binary sensors the
   user maps: "the boiler's own low-water-pressure fault" (simple level) and "another fault the
   boiler reports as stopping it" (advanced) — on `opentherm_gw` the boiler's "Low water pressure"
@@ -884,7 +880,7 @@ How control decides (principle 12):
   leak" — judged with the water temperature taken into account, since heating the water changes
   the pressure.
 
-Fixed safeguards (principle 11), for every write — flow setpoint, CH on/off, modulation cap,
+Fixed safeguards (principle 11), for every write — flow setpoint, CH on/off,
 the thermostat-like mode's values (0.3) and a relay:
 
 - No write without fresh input data — the data the decision uses: for water-temperature control,
@@ -924,6 +920,18 @@ the thermostat-like mode's values (0.3) and a relay:
   within 0.5 K of a hand-back value declared "the device's own control resumes" (S-49). The
   thermostat-like mode's
   values (0.3) stay within plausible room bounds.
+- **The one exception, the hot-water setpoint** (I14.18; the owner's decision of
+  2026-11-29): off by default; at the advanced level, where the boiler heats hot water and its
+  connection can write it (the OpenTherm Gateway's `SW=` through Home Assistant's integration or
+  the firmware's `maxdhwsetpt`, or a number entity the user picks; never a relay), a number entity
+  writes the boiler's hot-water setpoint (ID 56). The boiler or its gateway may keep it in memory
+  that wears with writes — the OTGW stores every new `SW=` in its EEPROM — so it is written only
+  when a person or an automation sets it: never from a loop, never again on its own, never at a
+  start or a reload, at most 10 times in 24 hours counted through restarts (provisional, K4); one
+  more is refused. Within the boiler's bounds (ID 48) where their sensors are picked, a picked
+  number's own range, else 35–65 °C; read back where the boiler's own setpoint is picked. The
+  hot-water enable (`HW=`) is never sent; no schedule, no charging; nothing is handed back — the
+  value is the user's own, kept by the boiler.
 - Nothing is written to the boiler's persistent memory: control writes only to targets declared
   expiring (repeated every 30 s) or held (the device keeps the value; the plugin sends it on a
   change, after the device returns and every 5 min, with no echo required — provisional, K4 — which
@@ -1222,8 +1230,6 @@ Defaults of the safety options and why (the user reviews them at K4):
 | "Add water" threshold | none | the value comes from the boiler's manual; a wrong default stops nothing but misleads |
 | High-pressure warning / alarm | none — entered below the safety valve's rating, read on the valve | ratings differ (often 3 bar in Europe, about 2.1 bar in North America): a default of 2.8 bar would never fire below a 2.1-bar valve (decision 13 of `docs/en/development/plans/plan-0.2.3.md`) |
 | Flue gas warning / alarm | 85 / 100 °C on a condensing boiler; none on a non-condensing one | hotter flue gas means the boiler is not condensing; too high warns too late for plastic flue pipes; a non-condensing boiler runs far hotter (reason to confirm at K4) |
-| Frequent starts | the alarm: more than 12 starts in an hour; a warning: more than 6 an hour over 3 h | the alarm: one start per 5-min cycle, VT's default; the warning (K4, the user's decision of 2026-11-17): gas boilers' TPI design value, 6 an hour (Bennett 2019: 70 % of the boilers averaged heating starts under 10 min); a convention, not a harm threshold the literature gives (I13.9); too high hides short-cycling |
-| Unstable ignition | more than 10 burns under a minute in a day | a few can come from short hot-water draws; too many hides an ignition problem (reason to confirm at K4) |
 | Boiler-fault signals | none | the user maps the boiler's own fault where the integration shows it |
 | Thermostat terminals (gateway) | none — required; "I don't know" blocks control | an on/off contact could not heat the house after a crash while "off" (decision 1) |
 | "The boiler has its own room controller" | not ticked | without it, VT giving no answer means no heating and an alarm, never a guess (answers F, M) |
@@ -1234,8 +1240,6 @@ Defaults of the safety options and why (the user reviews them at K4):
 | Return by itself after another controller | off | the other controller may still be there; the user checks first |
 | Return by itself after an external-control switch's hand-back | off — its own option | the switch reads "off" also when a person turned external control off on purpose (decision 10 of `docs/en/development/plans/plan-0.2.3.md`) |
 | Freshness age limit | automatic: none until the source repeats an unchanged value four times, then 5 × its rhythm and at least 2 × its second-largest gap (I13.2), 10–30 min (weather 3–12 h) (provisional, K4) | many sources report only on change; an assumed limit on such a source would stop control in steady weather |
-| Modulation cap (I13.7) | off; ticked, 70 % (30–100 %) (provisional, K4) | the evidence for its gain is weak (HEM-VAL-05; Bennett et al. 2019), and its risk is less heat in cold weather; 70 % is the cautious side of the range |
-| A short burn (monitor, 1–60 min) | under 10 min (provisional, K4) | the monitor's short-burn count and its suggestions use it; too short hides short-cycling, too long counts normal burns as short |
 
 Fixed values (S-37) — not options. Each row is either decided (its decision or date named) or
 provisional, K4; a row that names no decision — "existing", "reason to confirm" or a reason alone
@@ -1253,6 +1257,11 @@ harm thresholds the literature gives: the starts per hour (6 for the warning, 12
 
 | Value | Where | Why |
 |---|---|---|
+| Frequent starts: the alarm above 12 starts in an hour; a warning above 6 an hour over 3 h | `core/alarms.py` | conventions, not a harm threshold the literature gives: one start per 5-minute cycle (VT's default), and gas boilers' design value of 6 an hour (Bennett 2019); no rule from the boiler's minimum output against the load was found (research of 2026-11-29). No field since I14.14 (the owner's decision of 2026-11-29) |
+| Unstable ignition: more than 10 burns under a minute in a day, hot-water burns not counted; with the boiler's own counts of unsuccessful starts (OpenTherm ID 113) or of a flame signal too low (ID 114) mapped, more than 2 on either in a day | `core/alarms.py` | a combi's short draw at a tap lost no flame; the boiler's counts are its own evidence, judged by their rise, a reset counting nothing; 2 a day provisional, K4 (no harm level found). No field since I14.14 |
+| The short burn: under 10 minutes | `core/metrics.py` | a convention (I13.9). No field since I14.14 |
+| The condensing return: 55 °C for gas or an unsaid fuel, 47 °C for fuel oil | `core/metrics.py` | the fuel's water dew point (55.6 °C for natural gas with no excess air, about 55 °C in practice; 47.0 °C for fuel oil: Bosch; Viessmann UK); LPG's 51.4 °C falls under gas, which the options do not tell apart; an electric boiler burns nothing and is stored as not condensing, so none is judged; underfloor loops change nothing — the dew point is the flue gas's, and the return judged the boiler's, every circuit mixed. No field since I14.14 |
+| The verdict: 7 days of data first, then the latest 28 days with data | `config.py` | a week of weather; four weeks, longer than the three a heat-loss signature needs (Annex 71), provisional, K4. No field since I14.14 |
 | Control step 10 s | `const.py` | heating follows VT's decision at once |
 | Keep-alive 30 s | `control_config.py` | OTGW needs `CS` at least once a minute |
 | Lowest OTGW `CS` 8 °C | `transport/writers.py` | below 8 °C an override never lapses |
@@ -1265,7 +1274,6 @@ harm thresholds the literature gives: the starts per hour (6 for the warning, 12
 | VT's "off" followed once it has lasted 30 s; "on" at once (I12.23) | `core/controller.py` | provisional, K4 (the user's decision of 2026-11-28, from the literature) |
 | Outdoor hold 3 h; outdoor time constant 3 h, 12 h where the curve's circuit has a room with underfloor heating (I13.8) | `core/curve.py` | the hold: decision 9; the time constants: provisional, K4 (3 h: reason to confirm, Open after 0.2.2, #27; 12 h: rooms with underfloor heating answer over 20–70 h, Kull et al. 2017, and a weather compensator's manual filters over 10–20 h for most buildings, Siemens LMS14 — 12 h in the lower part, as a longer mean keeps the water up longer through a mild spell) |
 | Stuck sensor: one value held 12 h while the weather moves 3 K or more; deviation 6 K over at least 2 h of overlap | `core/signal_check.py` | provisional, K4 (reason to confirm) |
-| Modulation cap (I13.7): never below 30 %, nor within 10 points of the boiler's minimum as a share of its maximum; lifted 3 h after the flow stays more than 5 K below the setpoint for 10 min with the flame on; repeated every 30 s (an expiring entity) or every 5 min (a gateway, a held entity); a failed write, or a release its entity does not show, sent again after 60 s; the read-back judged after 120 s; the suggestion the design load × 1.2, up to 5 %, none at 90 % or more | `core/modulation_cap.py`, `core/cap_suggestion.py`, `modulation_cap.py` | provisional, K4 (the floor: boilers' minimum is 20–30 % of the maximum, Bennett 2018, and a cap at the minimum drives on/off, HEM-VAL-05; the repeats: EMS-ESP's `selburnpow` lapses within about a minute, a gateway's `MM=` is held until a reset) |
 | Comfort correction +3 K (the default of its limit, an option from 0.5 to 10 K since G11), 30 min per K at the fastest, 3 h at the edge, 1 K over stops the rise; satisfied below 70 %, short by 0.3 K | `core/controller.py` | decided 2026-09-25 |
 | The comfort correction's pace and trim (I13.3): a room counts as short after 2 of its VT cycles and 60 min without a break; the rise 1 K per 4 cycles of the slowest room it reads, never faster than 30 min per K; a cycle not known counts as 15 min; no rise while a room warms back after a raised setpoint (the window rule's 0.2 K in 30 min, back within 0.3 K); the trim below the curve at most 3 K, 1 K per 2 h of heat at the fastest and never faster than half the rise, 3 K a day, while every room is under 70 % open; back at 1 K per 15 min | `core/comfort_rules.py`, `core/controller.py` | provisional, K4: the slow loop at least 4 times slower than the rooms' own (Skogestad 2023; Hägglund 2021); the trim from valve-driven reset (Boegli et al. 2022; ASHRAE Guideline 36) |
 | Long burn without warming: a run of 3 h, the flame's gaps up to 30 min kept; a room rising under 0.2 K is not warming; the water has reached its setpoint when the flow, at some moment of the last 30 min, is under it by at most 1 K or above it, the burner stopping or not (J4's F15: a boiler at its minimum above a setpoint too low; the user's note of 2026-11-22: the boiler's own hysteresis and delays); 90 % is high modulation, with the flame on throughout for the power limit; every room 0.3 K over for 1 h is too hot; 30-min averages | `core/long_run.py` | the gaps decided at K4 (the user, 2026-11-17, J4's F10: a boiler cycling at its minimum with the rooms short is the same case); the rest provisional (G11 E) |
@@ -1453,7 +1461,7 @@ firm bounds — the water follows the user's own curve within the lowest and hig
 temperature, and the only learning under control, the comfort correction, is off by default and,
 switched on, adds at most its limit, 3 K by default, rising at most 3 K a day (principles 8 and 13;
 the tuning band comes later) — so a week's wait protects
-nothing. The verdict needs a number of days of data: default 7, at least 7, up to 60, counted in
+nothing. The verdict needs 7 days of data, a value in the code since I14.14, counted in
 calendar days from the entry's creation, so a lost store does not restart them (answer K). Until
 then, and off-season when the days pass without enough data, the Control state shows "not
 enough data" and says that control starts without a verdict (S-43). The verdict is advice; the

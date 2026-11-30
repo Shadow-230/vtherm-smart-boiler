@@ -1,6 +1,6 @@
-"""The modulation cap's unit on the Home Assistant side (I13.7): what it writes and when, with a
-writer of the test's own — the failures, the store, a clock set back, a release with nothing to
-release it through."""
+"""The release of a modulation cap an earlier version may have left (I13.7, removed in I14.3),
+with a writer of the test's own: the release at the next start, a failing write, a read-back,
+a value that lapses, a release with nothing to release it through, the repair issue."""
 
 from __future__ import annotations
 
@@ -10,7 +10,9 @@ from typing import Any
 
 import pytest
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import issue_registry as ir
 
+from custom_components.vtherm_smart_boiler.const import DOMAIN
 from custom_components.vtherm_smart_boiler.control_config import ControlOptions, parse_control
 from custom_components.vtherm_smart_boiler.core.installation import (
     Boiler,
@@ -18,23 +20,33 @@ from custom_components.vtherm_smart_boiler.core.installation import (
     Circuit,
     Installation,
 )
+from custom_components.vtherm_smart_boiler.core.modulation_cap import READ_BACK_WAIT_S
 from custom_components.vtherm_smart_boiler.modulation_cap import (
-    CAP_NO_TARGET,
+    CAP_NOT_SHOWN,
     CAP_RETRY_S,
     CAP_WRITE_FAILED,
+    NOT_RELEASED_ISSUE,
     CapStatus,
     CapUnit,
 )
 from custom_components.vtherm_smart_boiler.transport.writers import CapWriter, WriteError
 
 INSTALLATION = Installation(Boiler(BoilerClass.FLOW_SETPOINT), (Circuit("main"),))
-GATEWAY = {"write_path": "opentherm_gw", "gateway_id": "gw", "modulation_cap": True}
+GATEWAY = {"write_path": "opentherm_gw", "gateway_id": "gw"}
+# EMS-ESP's ``selburnpow``: its values lapse, as the setpoint entity is declared.
+LAPSING = {
+    "write_path": "entity",
+    "setpoint_entity": "number.flow",
+    "write_type": "expiring",
+    "modulation_cap_entity": "number.cap",
+}
+ENTRY = "entry"
 T = 1_000_000.0
 
 
 @dataclass
 class Writer:
-    """A cap writer that records its writes; ``fail`` makes the next ones fail with it."""
+    """A release writer that records its releases; ``fail`` makes the next ones fail with it."""
 
     read_back: str | None = None
     fail: BaseException | None = None
@@ -44,12 +56,6 @@ class Writer:
     def services(self) -> frozenset[tuple[str, str]]:
         return frozenset()
 
-    async def write_cap(self, level: int, timeout_s: float | None = None) -> float:
-        self.calls.append(level)
-        if self.fail is not None:
-            raise self.fail
-        return float(level)
-
     async def release(self, timeout_s: float | None = None) -> float | None:
         self.calls.append("release")
         if self.fail is not None:
@@ -58,156 +64,125 @@ class Writer:
 
 
 def unit(
-    hass: HomeAssistant,
-    writer: Writer | None,
-    section: dict[str, Any] = GATEWAY,
-    saved: bool | None = True,
+    hass: HomeAssistant, writer: Writer | None, section: dict[str, Any] | None = None
 ) -> CapUnit:
-    options: ControlOptions = parse_control(section, INSTALLATION, None)
-
-    async def save() -> bool | None:
-        return saved
+    """A unit whose store says the boiler may hold a cap of ours."""
+    options = parse_control(section or GATEWAY, INSTALLATION, None)
+    assert isinstance(options, ControlOptions)
 
     def factory(_hass: HomeAssistant, _options: ControlOptions) -> CapWriter | None:
         return writer
 
-    return CapUnit(hass, options, save, factory)
+    found = CapUnit(hass, options, ENTRY, factory)
+    found.in_force = True
+    return found
 
 
-async def follow(cap: CapUnit, now: float, **changes: Any) -> None:
-    inputs: dict[str, Any] = {
-        "holding": True,
-        "hot_water": False,
-        "flame": False,
-        "flow": 40.0,
-        "setpoint": 40.0,
-        "min_power_kw": None,
-        "max_power_kw": None,
-    }
-    await cap.async_follow(now, **(inputs | changes))
+def issue(hass: HomeAssistant) -> ir.IssueEntry | None:
+    return ir.async_get(hass).async_get_issue(DOMAIN, f"{NOT_RELEASED_ISSUE}_{ENTRY}")
 
 
-async def test_a_failing_write_waits_a_minute_and_is_logged_once(
+async def test_a_cap_left_is_released_at_the_first_step(hass: HomeAssistant) -> None:
+    """I14.3: the store says a cap may be in force: released at once; a gateway reads nothing
+    back, so the release is done with its write, and nothing more is written."""
+    writer = Writer()
+    cap = unit(hass, writer)
+    await cap.async_follow(T)
+    assert writer.calls == ["release"]
+    assert not cap.in_force
+    assert cap.status == CapStatus()
+    await cap.async_follow(T + 600)
+    assert writer.calls == ["release"]
+    assert issue(hass) is None
+
+
+async def test_nothing_is_written_without_a_cap_left(hass: HomeAssistant) -> None:
+    writer = Writer()
+    cap = unit(hass, writer)
+    cap.in_force = False
+    await cap.async_follow(T)
+    assert writer.calls == []
+    assert cap.status == CapStatus()
+
+
+async def test_a_failing_release_is_sent_again_a_minute_later_then_raises_an_issue(
     hass: HomeAssistant, caplog: pytest.LogCaptureFixture
 ) -> None:
-    writer = Writer(fail=WriteError("gone"))
+    """A release that fails is shown, logged once, sent again a minute later, and after
+    ``READ_BACK_WAIT_S`` a repair issue says so; once it goes through, the issue goes."""
+    writer = Writer(fail=WriteError("gateway away"))
     cap = unit(hass, writer)
-    with caplog.at_level(logging.DEBUG):
-        await follow(cap, T)
-        await follow(cap, T + CAP_RETRY_S - 1)
-        await follow(cap, T + CAP_RETRY_S)
-    assert writer.calls == [70, 70]
-    assert cap.status == CapStatus(None, CAP_WRITE_FAILED)
-    warned = [r for r in caplog.records if r.levelno == logging.WARNING]
-    assert len(warned) == 1
+    with caplog.at_level(logging.WARNING):
+        await cap.async_follow(T)
+        await cap.async_follow(T + 30)
+        await cap.async_follow(T + CAP_RETRY_S)
+    assert writer.calls == ["release", "release"]
+    assert cap.status == CapStatus(CAP_WRITE_FAILED)
+    assert caplog.text.count("release failed") == 1
+    assert issue(hass) is None
+    await cap.async_follow(T + READ_BACK_WAIT_S)
+    found = issue(hass)
+    assert found is not None
+    assert found.severity is ir.IssueSeverity.WARNING
     writer.fail = None
-    await follow(cap, T + 2 * CAP_RETRY_S)
-    assert cap.status == CapStatus(70.0, "applied")
-    assert "work again" in caplog.text
-
-
-async def test_no_cap_without_the_store(hass: HomeAssistant) -> None:
-    """PB-16: the store cannot record that the boiler may hold a cap: none is written."""
-    writer = Writer()
-    cap = unit(hass, writer, saved=False)
-    await follow(cap, T)
-    assert writer.calls == []
+    await cap.async_follow(T + READ_BACK_WAIT_S + CAP_RETRY_S)
     assert not cap.in_force
-    assert cap.status.state == CAP_WRITE_FAILED
+    assert issue(hass) is None
+
+
+async def test_a_release_the_entity_does_not_show_is_sent_again_and_named(
+    hass: HomeAssistant,
+) -> None:
+    """A held number entity (ESPHome) must show the release: until it does, the release goes
+    again every minute, is named after ``READ_BACK_WAIT_S`` and raises the issue; once the
+    entity shows it, the release is done without writing again."""
+    hass.states.async_set("number.cap", "70")
+    writer = Writer(read_back="number.cap")
+    cap = unit(hass, writer)
+    await cap.async_follow(T)
+    await cap.async_follow(T + CAP_RETRY_S)
+    assert writer.calls == ["release", "release"]
+    await cap.async_follow(T + READ_BACK_WAIT_S)
+    assert cap.status == CapStatus(CAP_NOT_SHOWN)
+    assert issue(hass) is not None
+    hass.states.async_set("number.cap", "100")
+    await cap.async_follow(T + READ_BACK_WAIT_S + 1)
+    assert len(writer.calls) == 3
+    assert not cap.in_force
+    assert issue(hass) is None
+
+
+async def test_a_lapsing_cap_is_released_by_one_write_whatever_comes_of_it(
+    hass: HomeAssistant,
+) -> None:
+    """EMS-ESP's ``selburnpow`` lapses within about a minute: one release, failed or not, and
+    nothing written again."""
+    writer = Writer(fail=WriteError("away"))
+    cap = unit(hass, writer, LAPSING)
+    await cap.async_follow(T)
+    await cap.async_follow(T + 10 * CAP_RETRY_S)
+    assert writer.calls == ["release"]
+    assert not cap.in_force
 
 
 async def test_a_release_with_nothing_to_release_it_through(
     hass: HomeAssistant, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """The store says a cap may be in force, and the options give it no target: told, and
-    forgotten — there is nothing to write it to."""
-    section = {"write_path": "entity", "setpoint_entity": "number.flow", "modulation_cap": True}
-    cap = unit(hass, None, section)
-    cap.in_force = True
-    await follow(cap, T)
+    """No target left (on the entity path no number entity): told in the log, then forgotten —
+    nothing can be done from here."""
+    cap = unit(hass, None)
+    with caplog.at_level(logging.WARNING):
+        await cap.async_follow(T)
     assert not cap.in_force
-    assert cap.status == CapStatus(state=CAP_NO_TARGET)
-    assert "nothing is set up to release it" in caplog.text
+    assert "check the boiler's maximum modulation" in caplog.text
 
 
-async def test_a_bug_in_a_release_never_stops_a_hand_back(
-    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
-) -> None:
-    writer = Writer(fail=RuntimeError("boom"))
+async def test_a_bug_in_a_release_never_stops_a_hand_back(hass: HomeAssistant) -> None:
+    """Not a write error, a bug: logged, never raised, sent again a minute later."""
+    writer = Writer(fail=RuntimeError("bug"))
     cap = unit(hass, writer)
-    cap.in_force = True
     await cap.async_release(T)
-    assert cap.in_force  # kept: tried again a minute later
-    assert "Releasing the modulation cap failed" in caplog.text
-    writer.fail = None
-    await cap.async_release(T + 1)
-    assert writer.calls == ["release"]
+    assert cap.in_force
+    await cap.async_release(T + 30)
     await cap.async_release(T + CAP_RETRY_S)
-    assert not cap.in_force
-
-
-async def test_a_lapsing_cap_whose_release_fails_is_not_written_again(hass: HomeAssistant) -> None:
-    """On an entity whose values lapse, a release that fails is not sent again: the cap goes
-    by itself within a minute."""
-    section = {
-        "write_path": "entity",
-        "setpoint_entity": "number.flow",
-        "write_type": "expiring",
-        "modulation_cap": True,
-        "modulation_cap_entity": "number.cap",
-    }
-    writer = Writer(read_back="number.cap", fail=WriteError("gone"))
-    cap = unit(hass, writer, section)
-    cap.in_force = True
-    await cap.async_release(T)
-    assert writer.calls == ["release"]
-    assert not cap.in_force
-
-
-async def test_switched_off_with_a_cap_still_to_release_says_so(hass: HomeAssistant) -> None:
-    writer = Writer(fail=WriteError("gone"))
-    section = {"write_path": "opentherm_gw", "gateway_id": "gw"}
-    cap = unit(hass, writer, section)
-    cap.in_force = True
-    await follow(cap, T)
-    assert cap.status == CapStatus(state=CAP_WRITE_FAILED)
-    writer.fail = None
-    await follow(cap, T + CAP_RETRY_S)
-    assert cap.status == CapStatus()
-    assert not cap.in_force
-
-
-async def test_a_clock_set_back_writes_at_once(hass: HomeAssistant) -> None:
-    writer = Writer()
-    cap = unit(hass, writer)
-    await follow(cap, T)
-    await follow(cap, T - 100)  # the clock set back: the repeat is due
-    assert writer.calls == [70, 70]
-    writer.fail = WriteError("gone")
-    await follow(cap, T + 400)
-    await follow(cap, T + 300)  # set back past the failure: written again at once
-    assert writer.calls == [70, 70, 70, 70]
-
-
-async def test_a_release_the_entity_shows_later_is_done_without_writing_again(
-    hass: HomeAssistant,
-) -> None:
-    """A held entity that shows the release only at a later step: done then, not written
-    again."""
-    section = {
-        "write_path": "entity",
-        "setpoint_entity": "number.flow",
-        "write_type": "held",
-        "modulation_cap": True,
-        "modulation_cap_entity": "number.cap",
-    }
-    hass.states.async_set("number.cap", "50")
-    writer = Writer(read_back="number.cap")
-    cap = unit(hass, writer, section)
-    cap.in_force = True
-    await cap.async_release(T)
-    assert cap.in_force  # not shown yet
-    hass.states.async_set("number.cap", "100")
-    await cap.async_release(T + 10)
-    assert not cap.in_force
-    assert writer.calls == ["release"]
+    assert writer.calls == ["release", "release"]

@@ -66,6 +66,8 @@ async def async_setup_entry(
         entities.append(OutdoorSensorProblem(coordinator))
     if feature_configured(coordinator, "long_burn"):
         entities.append(LongBurnSensor(coordinator))
+    if feature_configured(coordinator, "rooms_keep_calling"):
+        entities.append(RoomsKeepCallingSensor(coordinator))
     if coordinator.control is not None:
         entities.append(ControlStateSensor(coordinator))  # control removed: its state goes
         entities.append(BoilerCalledSensor(coordinator))  # whether the boiler is called
@@ -256,12 +258,42 @@ class LongBurnSensor(SmartBoilerEntity, BinarySensorEntity):
         burning = run.burning_s
         return {
             "reason": None if run.found is None else run.found.value,
-            "rooms": [self.coordinator.link.zone_name(zone) for zone in named],
+            "rooms": self.coordinator.link.zone_names(named),
             "zones": list(named),
             "burning_hours": None if burning is None else round(burning / 3600.0, 1),
             "kept": {
                 key: round(value, 2) for key, value in self.coordinator.long_run_totals.items()
             },
+        }
+
+
+class RoomsKeepCallingSensor(SmartBoilerEntity, BinarySensorEntity):
+    """I14.15: on while the boiler has not stopped for 6 h and the same rooms stayed short all
+    that time — below their setpoints, or at full demand (``core.stops``). Information only: the
+    rooms do not get warm, so the boiler never stops; rooms taking turns name nothing. Unknown
+    with the flame unknown."""
+
+    _attr_device_class = BinarySensorDeviceClass.PROBLEM
+
+    def __init__(self, coordinator: SmartBoilerCoordinator) -> None:
+        super().__init__(coordinator, "rooms_keep_calling")
+
+    @property
+    def is_on(self) -> bool | None:
+        stops = self.coordinator.data.stops
+        if stops.stop.since_s is None:
+            return None
+        return bool(stops.rooms_keep_calling)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        stops = self.coordinator.data.stops
+        since = stops.stop.since_s
+        named = stops.rooms_keep_calling
+        return {
+            "rooms": [self.coordinator.link.zone_name(zone) for zone in named],
+            "zones": list(named),
+            "burning_hours": None if since is None else round(since / 3600.0, 1),
         }
 
 

@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     from .control import ControlUnit
     from .coordinator import SmartBoilerConfigEntry, SmartBoilerCoordinator
 
-PLATFORMS = ("sensor", "binary_sensor", "switch", "button")
+PLATFORMS = ("sensor", "binary_sensor", "switch", "button", "number")
 # I11.2: the action an automation switches control with (the user's decisions of 2026-11-22).
 SET_CONTROL = "set_control"
 # The notice asking what is wired to the gateway's thermostat terminals (answer K, X6).
@@ -346,7 +346,40 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         _migrate_frost(hass, entry)
     if entry.minor_version < 25:
         _migrate_rooms_from_vt(hass, entry)
+    if entry.minor_version < 26:
+        _migrate_modulation_cap(hass, entry)
+    if entry.minor_version < 27:
+        _migrate_monitor_values(hass, entry)
     return True
+
+
+def _migrate_monitor_values(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """I14.14 (minor version 27): the monitor's judgements have no fields now — the condensing
+    return, the short burn, the days of data, the verdict's window, the start and ignition
+    limits go from the monitor section; the flue-gas and pressure limits stay. A section of
+    another shape is left for the reader, which names it."""
+    from .config import MONITOR_REMOVED
+
+    options = dict(entry.options)
+    monitor = options.get("monitor")
+    if isinstance(monitor, Mapping):
+        options["monitor"] = {k: v for k, v in monitor.items() if k not in MONITOR_REMOVED}
+    hass.config_entries.async_update_entry(entry, options=options, minor_version=27)
+
+
+def _migrate_modulation_cap(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """I14.3 (minor version 26): the modulation cap is gone for good. Its tick and value go; on
+    the entity path its number entity stays, so a cap an earlier version left in the boiler is
+    released at the next start (its state is in the control store)."""
+    from .control_config import MODULATION_CAP_REMOVED
+
+    options = dict(entry.options)
+    if has_control_section(options):
+        control = dict(options[CONTROL])
+        for key in MODULATION_CAP_REMOVED:
+            control.pop(key, None)
+        options[CONTROL] = control
+    hass.config_entries.async_update_entry(entry, options=options, minor_version=26)
 
 
 def _migrate_comfort_correction(hass: HomeAssistant, entry: ConfigEntry) -> None:

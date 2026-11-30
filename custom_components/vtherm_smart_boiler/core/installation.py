@@ -120,6 +120,13 @@ class Circuit:
     # I8 (decision F3): a circuit run by other automation — the water it needs while it asks,
     # entered (an entity's reading comes first; the control options hold which).
     needed: float | None = None
+    # I14.1: whether a circuit fed straight from the boiler feeds underfloor loops without their
+    # own mixer, as the user answered; ``None``: not answered, or "I don't know".
+    unmixed_underfloor: bool | None = None
+    # I14.8 (N28): the VT thermostats on this circuit that VT's central boiler leaves out on
+    # purpose, by the user's choice — a radiator left open as a bypass, say: no rooms, they get
+    # the circuit's water and never ask for heat.
+    outside_zones: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True, slots=True)
@@ -143,6 +150,7 @@ class IssueCode(StrEnum):
     FIXED_TEMPERATURE_MISSING = "fixed_temperature_missing"
     EMPTY_CIRCUIT = "empty_circuit"
     UNDERFLOOR_WITHOUT_MAX_FLOW = "underfloor_without_max_flow"
+    UNDERFLOOR_NOT_ANSWERED = "underfloor_not_answered"
 
 
 class Severity(StrEnum):
@@ -198,11 +206,29 @@ class Installation:
         """Each zone once, in the order listed — a zone split between circuits is one zone."""
         return tuple(dict.fromkeys(z.zone_id for z in self.zones))
 
+    @property
+    def outside_zones(self) -> frozenset[str]:
+        """I14.8: the VT thermostats outside the boiler on purpose, of every circuit."""
+        return frozenset(zone for c in self.circuits for zone in c.outside_zones)
+
     def zones_in(self, circuit_id: str) -> tuple[Zone, ...]:
         return tuple(z for z in self.zones if z.circuit_id == circuit_id)
 
     def emitters_in(self, circuit_id: str) -> frozenset[EmitterType]:
         return frozenset(z.emitter for z in self.zones_in(circuit_id))
+
+    def unmixed_underfloor(self, circuit: Circuit) -> bool | None:
+        """I14.1: whether a circuit fed straight from the boiler feeds underfloor loops without
+        their own mixer — yes where the user said so or a room on it is marked underfloor (the
+        more cautious reading wins), no where the user said no, ``None`` where not answered. A
+        circuit of another type: no — a valve or other automation sets its water."""
+        if circuit.control is not CircuitControl.UNMIXED_SHARED:
+            return False
+        if circuit.unmixed_underfloor or EmitterType.UNDERFLOOR in self.emitters_in(
+            circuit.circuit_id
+        ):
+            return True
+        return circuit.unmixed_underfloor
 
     def issues(self) -> list[Issue]:
         """Problems with the configuration; any ``ERROR`` makes it unusable."""
@@ -239,11 +265,10 @@ class Installation:
             emitters = self.emitters_in(cid)
             if not emitters and not self.every_room:  # one circuit takes every room (I12.11)
                 found.append(Issue(IssueCode.EMPTY_CIRCUIT, Severity.WARNING, cid))
-            if (
-                circuit.control is CircuitControl.UNMIXED_SHARED
-                and EmitterType.UNDERFLOOR in emitters
-                and circuit.max_flow is None
-            ):
+            underfloor = self.unmixed_underfloor(circuit)
+            if underfloor is None:
+                found.append(Issue(IssueCode.UNDERFLOOR_NOT_ANSWERED, Severity.WARNING, cid))
+            elif underfloor and circuit.max_flow is None:
                 found.append(Issue(IssueCode.UNDERFLOOR_WITHOUT_MAX_FLOW, Severity.WARNING, cid))
         return found
 

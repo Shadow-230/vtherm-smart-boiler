@@ -32,7 +32,9 @@ BASE_GATEWAY: dict[str, object] = {
     # Boiler signals: the read-backs (I8.5b).
     "ch_setpoint": "sensor.otgw_sim_boiler_control_setpoint",
     "ch_enabled": "binary_sensor.otgw_sim_boiler_master_ch_enabled",
-    # Circuit 1: its highest water temperature (the curve's former hard maximum, I8 F2).
+    # Circuit 1: whether it feeds underfloor loops without a mixer (I14.1), its highest water
+    # temperature (the curve's former hard maximum, I8 F2).
+    "unmixed_underfloor": "no",
     "max_flow": None,
     "max_flow_alarm": None,
     "max_flow_alarm_min": None,

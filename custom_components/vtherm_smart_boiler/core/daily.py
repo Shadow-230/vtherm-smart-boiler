@@ -49,6 +49,10 @@ from .verdict import (
 HOUR = 3600.0
 DAY = 86400.0
 KEEP_DAYS = 365
+# I14.19: a day summarised under other settings is summarised again only this far back — the
+# verdict's reach (four weeks: research/2026-11-29-i14-curves-and-thresholds.md); an older day
+# keeps its summary, so a settings change does not read the recorder a year back.
+RESUMMARISE_DAYS = 28
 FIT_COVERAGE = 0.9  # a day the fit uses is known for this much of it
 # P-83: burns are found this far on each side of a day, so one across midnight is whole; and a
 # day is summarised once no burn that started in it still runs, or this long after its end
@@ -472,3 +476,20 @@ __all__ = [
     "summarize_day",
     "verdict_over_days",
 ]
+
+
+def days_to_summarise(
+    windows: Sequence[tuple[float, float]],
+    kept: Mapping[float, Any],
+    settings: str,
+    again_from: float,
+) -> list[tuple[float, float]]:
+    """I14.19: of ``windows`` (each day's start and end), those to read from the recorder — a day
+    with no summary, or with one made under other settings that starts at ``again_from`` or
+    later; an older day keeps the summary it has."""
+    found = []
+    for window in windows:
+        day = kept.get(window[0])
+        if day is None or (day.settings != settings and window[0] >= again_from):
+            found.append(window)
+    return found

@@ -67,7 +67,6 @@ from .core.installation import (
 )
 from .core.limits import FlowLimits
 from .core.loop import DEFAULT_OFF_SETPOINT, LoopConfig
-from .core.modulation_cap import CAP_BOUNDS_PCT, CAP_DEFAULT_PCT
 from .core.relay import (
     REPEAT_DEFAULT_S,
     REPEAT_MAX_S,
@@ -113,10 +112,6 @@ CONTROL_DEFAULTS: Mapping[str, Any] = MappingProxyType(
         "comfort_correction_max_k": 3.0,
         # Without the tick, VT giving no answer at all means no heating and an alarm (answer F).
         "own_room_controller": False,
-        # I13.7: the modulation cap, off (the evidence for its gain is weak); its value where the
-        # user ticks it, on the cautious side (provisional, K4).
-        "modulation_cap": False,
-        "modulation_cap_pct": CAP_DEFAULT_PCT,
     }
 )
 CURVE_DEFAULTS: Mapping[str, float] = MappingProxyType(
@@ -135,7 +130,6 @@ CONTROL_BOUNDS: Mapping[str, tuple[float, float]] = MappingProxyType(
         "decision_interval_min": (1.0, 30.0),
         "off_setpoint": (0.0, 30.0),
         "hand_back_value": (0.0, 90.0),
-        "modulation_cap_pct": CAP_BOUNDS_PCT,
     }
 )
 CURVE_BOUNDS: Mapping[str, tuple[float, float]] = MappingProxyType(
@@ -171,11 +165,11 @@ LEARNING_PAUSES_REMOVED = "learning_pauses"
 # I12.10 (minor version 24, the user's decision of 2026-11-25): the plugin's own frost protection
 # goes — VT's frost preset and central mode do it — and its settings with it.
 FROST_REMOVED = ("frost_limit", "frost_release", "frost_zone")
-# I13.7: the modulation cap — the tick, its value in %, and on the entity path the number entity
-# that takes it (EMS-ESP's ``selburnpow``, ESPHome's maximum relative modulation).
-MODULATION_CAP = "modulation_cap"
-MODULATION_CAP_PCT = "modulation_cap_pct"
+# I13.7, removed in I14.3: on the entity path the number entity that took the modulation cap
+# (EMS-ESP's ``selburnpow``, ESPHome's maximum relative modulation), kept only to release a cap an
+# earlier version may have left; the tick and its value went (minor version 26).
 MODULATION_CAP_ENTITY = "modulation_cap_entity"
+MODULATION_CAP_REMOVED = ("modulation_cap", "modulation_cap_pct")
 
 
 class WritePath(StrEnum):
@@ -349,6 +343,8 @@ CONFIG_BLOCKERS = (
     "curve_not_entered",
     "one_direct_circuit_only",
     "underfloor_without_max_flow",
+    # I14.1: whether the straight circuit feeds underfloor loops without a mixer, not answered.
+    "underfloor_not_answered",
     # I12: no helper for VT's central boiler picked, or one that is no input_boolean.
     "no_vt_boiler_helper",
     "off_setpoint_not_below_hard_min",
@@ -623,9 +619,8 @@ class ControlOptions:
     esphome_safe_start: bool = False
     # I12: the helper VT's central boiler switches — its state is VT's decision.
     vt_boiler_helper: str | None = None
-    # I13.7: the modulation cap the user asked for, in % (``None``: off, or not offered on this
-    # path), and on the entity path the number entity that takes it.
-    modulation_cap_pct: float | None = None
+    # I14.3: on the entity path the number entity a cap an earlier version applied went to — kept
+    # only to release it (I13.7's cap is gone).
     modulation_cap_entity: str | None = None
 
     @property
@@ -1217,12 +1212,6 @@ def parse_control(
         control_mode=control_mode,
         esphome_safe_start=data.get(ESPHOME_SAFE_START) is True,
         vt_boiler_helper=data.get(VT_HELPER) or None,
-        # I13.7: only where the path can set the boiler's maximum modulation — never a relay.
-        modulation_cap_pct=(
-            _required(value, MODULATION_CAP_PCT)
-            if _yes_no(value, MODULATION_CAP) and cap_offered(path)
-            else None
-        ),
         modulation_cap_entity=(
             data.get(MODULATION_CAP_ENTITY) or None if path is WritePath.ENTITY else None
         ),
@@ -1231,27 +1220,10 @@ def parse_control(
     return replace(options, loop=replace(loop, control=working))
 
 
-def cap_offered(path: object) -> bool:
-    """I13.7: whether a write path can set the boiler's maximum modulation — the OpenTherm
-    Gateway (``MM=``) through either path, and a number entity the user picks on the entity
-    path (EMS-ESP's ``selburnpow``, ESPHome's maximum relative modulation); never a relay."""
-    return path in (WritePath.OPENTHERM_GW, WritePath.OTGW_MQTT, WritePath.ENTITY)
-
-
-def cap_repeat_s(control: ControlOptions) -> float:
-    """How often the cap is written again while it applies: a gateway keeps ``MM=`` in its
-    memory until a reset, so every 5 minutes, as a held value; on the entity path as the
-    setpoint entity is declared — every keep-alive where its values lapse (EMS-ESP's
-    ``selburnpow`` lapses within about a minute and EMS-ESP never sends it again), else every 5
-    minutes."""
-    if control.write_path is WritePath.ENTITY and control.write_type is WriteType.EXPIRING:
-        return KEEPALIVE_S
-    return HELD_REFRESH_S
-
-
 def cap_target(control: ControlOptions) -> bool:
-    """Whether the cap has somewhere to go: a gateway with its ID, or the firmware's topics; on
-    the entity path its number entity, in no other role."""
+    """Whether a cap an earlier version may have left can be released (I14.3): a gateway with its
+    ID, or the firmware's topics; on the entity path the cap's number entity, in no other
+    role."""
     if control.write_path is WritePath.OPENTHERM_GW:
         return bool(control.gateway_id)
     if control.write_path is WritePath.OTGW_MQTT:
@@ -1955,7 +1927,8 @@ def _curve_blockers(control: ControlOptions) -> list[str]:
 def _circuit_blockers(installation: Installation) -> list[str]:
     """I8 (decision F6): at most one circuit fed straight from the boiler — the curve's — with
     any behind a fixed valve or run by other automation; not one the boiler mixes (CH2, later).
-    Underfloor on the straight one needs its highest water temperature."""
+    Underfloor on the straight one needs its highest water temperature, and the straight one
+    must say whether it feeds underfloor loops without their own mixer (I14.1)."""
     circuits = installation.circuits
     direct = [c for c in circuits if c.control is CircuitControl.UNMIXED_SHARED]
     if (
@@ -1964,11 +1937,10 @@ def _circuit_blockers(installation: Installation) -> list[str]:
         or any(c.control is CircuitControl.THROUGH_BOILER for c in circuits)
     ):
         return ["one_direct_circuit_only"]
-    if (
-        direct
-        and EmitterType.UNDERFLOOR in installation.emitters_in(direct[0].circuit_id)
-        and direct[0].max_flow is None
-    ):
+    underfloor = installation.unmixed_underfloor(direct[0]) if direct else False
+    if underfloor is None:
+        return ["underfloor_not_answered"]
+    if underfloor and direct[0].max_flow is None:
         return ["underfloor_without_max_flow"]
     return []
 

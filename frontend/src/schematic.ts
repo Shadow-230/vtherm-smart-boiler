@@ -45,7 +45,8 @@ export interface CircuitDraw {
   id: string;
   name: string;
   kind: CircuitKind;
-  emitter: Emitter;
+  /** What the circuit feeds: one kind, or a radiator and a floor side by side (I14.16, N31). */
+  emitters: Emitter[];
   active: boolean;
   cx: number;
   setting: number | null;
@@ -104,8 +105,13 @@ export function circuitKind(circuit: CircuitInfo): CircuitKind {
   }
 }
 
-export function emitterOf(circuit: CircuitInfo): Emitter {
-  return circuit.zones.some((zone) => zone.emitter === "underfloor") ? "floor" : "radiator";
+/** What a circuit's rooms are heated by: underfloor rooms draw a floor, the others (radiators,
+ * convectors) a radiator; a circuit with both draws both (I14.16, N31). A circuit whose rooms
+ * are not known yet draws a radiator. */
+export function emittersOf(circuit: CircuitInfo): Emitter[] {
+  const floor = circuit.zones.some((zone) => zone.emitter === "underfloor");
+  const other = circuit.zones.some((zone) => zone.emitter !== "underfloor");
+  return floor && other ? ["radiator", "floor"] : floor ? ["floor"] : ["radiator"];
 }
 
 /** What the water does now: hot water while the boiler reports it; heating while the plugin
@@ -148,6 +154,32 @@ function emptyPaths(): Paths {
   };
 }
 
+/** A radiator centred on `x`, `half` wide each side, between its supply (y 290) and return
+ * (y 390) headers: its bars, and while it takes water a mark running down each, as the pipes
+ * have (N22: before, only its headers moved). */
+function drawRadiator(p: Paths, x: number, half: number, on: boolean): void {
+  const width = 2 * half;
+  const bars = Math.max(3, Math.round((width - 10) / 14.6) + 1);
+  const spacing = (width - 10) / (bars - 1);
+  for (let bar = 0; bar < bars; bar++) {
+    const left = x - half + bar * spacing;
+    p[on ? "radOn" : "radOff"] += `M${left.toFixed(1)} 296h10v88h-10Z`;
+    if (on) p.flow += `M${(left + 5).toFixed(1)} 300V380`;
+  }
+}
+
+/** An underfloor loop centred on `x`, `half` wide each side, from `from` on the supply header to
+ * `to` on the return header; it moves while it takes water. */
+function drawFloor(p: Paths, x: number, half: number, from: number, to: number, on: boolean): void {
+  const loop = `M${from} 290V300H${x + half}V318H${x - half}V336H${x + half}V354H${x - half}V372H${to}V390`;
+  if (on) {
+    p.floorOn += loop;
+    p.flow += loop;
+  } else {
+    p.floorOff += loop;
+  }
+}
+
 /** The pipes, the boiler, the tank, the valves, the pumps and the emitters for `mode`, with the
  * circuits in `active` drawn as taking heat. */
 export function drawSchematic(installation: Installation, mode: Mode, active: Set<string>): {
@@ -170,7 +202,7 @@ export function drawSchematic(installation: Installation, mode: Mode, active: Se
     id: circuit.id,
     name: circuit.name,
     kind: circuitKind(circuit),
-    emitter: emitterOf(circuit),
+    emitters: emittersOf(circuit),
     active: heat && active.has(circuit.id),
     cx: CIRCUITS_FROM + width * (k + 0.5),
     setting: circuit.fixed_temperature,
@@ -228,21 +260,24 @@ export function drawSchematic(installation: Installation, mode: Mode, active: Se
     }
     p.pumps += circle(sx, 252, 13);
     p[on ? "pumpOn" : "pumpOff"] += `M${sx - 7} 246L${sx + 7} 246L${sx} 260Z`;
-    if (c.emitter === "radiator") {
-      add(`M${sx} 290H${c.cx + 38}`, on ? (mixing ? "mix" : "red") : "gray", on);
-      for (let bar = 0; bar < 6; bar++) {
-        const x = (c.cx - 41 + bar * 14.6).toFixed(1);
-        p[on ? "radOn" : "radOff"] += `M${x} 296h10v88h-10Z`;
-      }
+    const supply = on ? (mixing ? "mix" : "red") : "gray";
+    if (c.emitters.length > 1) {
+      // A radiator and a floor side by side (N31), right of a mixer's bypass (x − 68) and inside
+      // the circuit's share of the width.
+      const extent = Math.min(60, width / 2 - 8);
+      const half = (extent - 4) / 2;
+      const left = c.cx - extent + half;
+      const right = c.cx + extent - half;
+      add(`M${c.cx - extent + 3} 290H${c.cx + extent - 3}`, supply, on);
+      drawRadiator(p, left, half, on);
+      drawFloor(p, right, half, right - half, right + half, on);
+      add(`M${c.cx - extent + 3} 390H${Math.max(rx, c.cx + extent - 3)}`, on ? "blue" : "gray", on);
+    } else if (c.emitters[0] === "radiator") {
+      add(`M${sx} 290H${c.cx + 38}`, supply, on);
+      drawRadiator(p, c.cx + 0.5, 41.5, on);
       add(`M${c.cx - 38} 390H${rx}`, on ? "blue" : "gray", on);
     } else {
-      const loop = `M${sx} 290V300H${c.cx + 42}V318H${c.cx - 42}V336H${c.cx + 42}V354H${c.cx - 42}V372H${rx}V390`;
-      if (on) {
-        p.floorOn += loop;
-        p.flow += loop;
-      } else {
-        p.floorOff += loop;
-      }
+      drawFloor(p, c.cx, 42, sx, rx, on);
     }
     add(`M${rx} 390V${RETURN_Y}`, on ? "blue" : "gray", on);
   }
@@ -252,11 +287,14 @@ export function drawSchematic(installation: Installation, mode: Mode, active: Se
 /** The whole schematic now: the drawing, and its labels — the boiler's state, the measured
  * temperatures where their entities are picked, each circuit's name and how it is fed. The
  * circuits taking water are those the plugin names with the rooms calling ("Calling for heat",
- * recorded, so the last 24 h show them too). */
+ * recorded, so the last 24 h show them too), and the only circuit whenever the boiler heats. */
 export function schematicView(inputs: LiveInputs): Schematic {
   const { installation, states, language, t } = inputs;
   const mode = modeOf(inputs);
-  const active = new Set(callingCircuits(inputs));
+  // The only circuit takes the boiler's heating water whatever the rooms say: there is nowhere
+  // else for it to go — also while VT has handed no rooms over and none is named (N22).
+  const only = installation.circuits.length === 1 ? [installation.circuits[0].id] : [];
+  const active = new Set([...callingCircuits(inputs), ...only]);
   const { paths, circuits, hotWater } = drawSchematic(installation, mode, active);
   const signal = (name: string) => states[installation.signals[name] ?? ""];
   const flame = signal("flame")?.state === "on";

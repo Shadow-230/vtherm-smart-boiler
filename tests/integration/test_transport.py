@@ -330,3 +330,28 @@ def test_a_malformed_restart_indicator_or_unit_is_unknown() -> None:
     assert weather_from_state(weather).value is None
     weather = State("weather.home", "sunny", {"temperature": 10.0, "temperature_unit": ["°C"]})
     assert weather_from_state(weather).value is None
+
+
+async def test_in_fahrenheit_a_temperature_without_a_unit_reads_unknown(
+    hass: HomeAssistant,
+) -> None:
+    """I14.2: with Home Assistant in °F a temperature entity stating no unit reads unknown — a
+    device's own °C and a template's °F cannot be told apart — while one in °F is converted; in
+    °C no unit is °C. The flame, not a temperature, reads as ever."""
+    from homeassistant.util.unit_system import METRIC_SYSTEM, US_CUSTOMARY_SYSTEM
+
+    hass.states.async_set("sensor.flow", "50")
+    hass.states.async_set("sensor.ret", "104", {"unit_of_measurement": "°F"})
+    hass.states.async_set("binary_sensor.flame", "on")
+    mapping = {
+        Signal.FLOW: "sensor.flow",
+        Signal.RETURN: "sensor.ret",
+        Signal.FLAME: "binary_sensor.flame",
+    }
+    link = EntityTransport(hass, mapping)
+    hass.config.units = US_CUSTOMARY_SYSTEM
+    assert link.reading(Signal.FLOW).value is None
+    assert link.reading(Signal.RETURN).value == pytest.approx(40.0)
+    assert link.reading(Signal.FLAME).value is True
+    hass.config.units = METRIC_SYSTEM
+    assert link.reading(Signal.FLOW).value == 50.0

@@ -121,6 +121,9 @@ ROOM_THERMOMETER = "temperature_sensor_entity_id"
 WINDOW_SENSOR = "window_sensor_entity_id"
 THERMOSTAT_TYPE = "thermostat_type"
 OVER_SWITCH = "thermostat_over_switch"
+# A thermostat over climates (VT 10.6.5 ``const.py:114``): a radiator head's, or — I14.8 — a
+# parent over other VT thermostats, which only its climates tell apart.
+OVER_CLIMATE = "thermostat_over_climate"
 CYCLE_MIN = "cycle_min"
 USED_BY_CENTRAL_BOILER = "used_by_controls_central_boiler"
 # The kinds of device VT's power hook names (``vtherm_api`` 0.9.0 ``underlying_hooks.py``
@@ -427,16 +430,58 @@ def rooms(hass: HomeAssistant) -> list[str]:
     return sorted(entity_id for entity_id, marked in _marked(hass).items() if marked)
 
 
-def not_counted(hass: HomeAssistant) -> list[str]:
+def not_counted(hass: HomeAssistant, outside: Iterable[str] = ()) -> list[str]:
     """The thermostats VT holds now that VT's central boiler does not count — no rooms of the
-    plugin's (I12.11), sorted."""
-    return sorted(entity_id for entity_id, marked in _marked(hass).items() if not marked)
+    plugin's (I12.11), sorted — but a parent over other VT thermostats (``parents``) and those
+    ``outside`` the boiler on purpose by the user's choice (I14.8): neither is a forgotten
+    tick."""
+    left_out = set(parents(hass)) | set(outside)
+    return sorted(
+        entity_id
+        for entity_id, marked in _marked(hass).items()
+        if not marked and entity_id not in left_out
+    )
+
+
+def parents(hass: HomeAssistant) -> dict[str, tuple[str, ...]]:
+    """I14.8 (N28): the thermostats VT holds now that drive other VT thermostats, each with
+    them — a room with two kinds of devices has a VT thermostat per kind and a parent over
+    them, which VT's central boiler must not count, or it would count the room twice. A
+    parent is an over_climate whose climates (its ``entry_infos``) include a VT thermostat: one
+    VT handed over, or one Home Assistant's registry lists as VT's climate — a child VT has not
+    handed over yet would otherwise leave its parent looking like a forgotten tick. One child or
+    several; the newest thermostat where two declare one entity, as ``_kept`` picks."""
+    registry = er.async_get(hass)
+    vt_climates = {
+        entry.entity_id
+        for entry in registry.entities.values()
+        if entry.platform == VT_DOMAIN and entry.domain == "climate"
+    } | set(_marked(hass))
+    found: dict[str, tuple[str, ...]] = {}
+    seen: set[str] = set()
+    for kept in reversed(_handed_over(hass)):
+        entity_id = _declared(kept)
+        if entity_id is None or entity_id in seen:
+            continue
+        seen.add(entity_id)
+        if _entry_infos(kept.thermostat).get(THERMOSTAT_TYPE) != OVER_CLIMATE:
+            continue
+        children = tuple(
+            child
+            for child in _underlying(kept.thermostat) or ()
+            if child in vt_climates and child != entity_id
+        )
+        if children:
+            found[entity_id] = children
+    return found
 
 
 def room_name(hass: HomeAssistant, entity_id: str) -> str:
-    """A room's name: its thermostat's declared ``name``; its entity ID while VT holds no
+    """A room's name: its thermostat's declared ``name`` — the parent's for a thermostat a
+    parent drives (I14.8: the room is the parent's) —; its entity ID while VT holds no
     thermostat for it, or the name cannot be read."""
-    thermostat = vt_thermostat(hass, entity_id)
+    parent = next((p for p, children in parents(hass).items() if entity_id in children), None)
+    thermostat = vt_thermostat(hass, entity_id if parent is None else parent)
     if thermostat is None:
         return entity_id
     try:
@@ -756,9 +801,10 @@ class VThermLink:
                 del self._known[entity_id]
         return sorted(self._known)
 
-    def not_counted(self) -> list[str]:
-        """The thermostats VT holds now that its central boiler does not count."""
-        return not_counted(self._hass)
+    def not_counted(self, outside: Iterable[str] = ()) -> list[str]:
+        """The thermostats VT holds now that its central boiler does not count, but parents
+        and those ``outside`` the boiler on purpose (I14.8)."""
+        return not_counted(self._hass, outside)
 
     def zones(self) -> list[ZoneState]:
         """Each room as its thermostat gives it now."""
@@ -767,6 +813,11 @@ class VThermLink:
     def zone_name(self, entity_id: str) -> str:
         """A room's name: its thermostat's declared ``name`` (``room_name``)."""
         return room_name(self._hass, entity_id)
+
+    def zone_names(self, entity_ids: Iterable[str]) -> list[str]:
+        """The rooms' names in order, each once: two thermostats under one parent are one room
+        (I14.8)."""
+        return list(dict.fromkeys(self.zone_name(entity_id) for entity_id in entity_ids))
 
     def vt_too_old(self) -> bool:
         """VT is loaded and older than the oldest the plugin supports (I12.6); not while its

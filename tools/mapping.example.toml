@@ -22,6 +22,8 @@ flow = "sensor.boiler_flow_temperature"
 # low_pressure_fault = "binary_sensor.boiler_low_water_pressure"  # the boiler's own fault
 # boiler_lockout = "binary_sensor.boiler_lockout"            # a fault that stops the boiler
 # fault_indication = "binary_sensor.boiler_fault_indication"  # the boiler's general fault bit
+# failed_ignitions = "sensor.boiler_unsuccessful_burner_starts"  # the boiler's own count
+# flame_losses = "sensor.boiler_flame_signal_too_low"       # of starts failed, of flames lost
 
 [weather]
 # entity = "weather.home"
@@ -43,4 +45,4 @@ flow = "sensor.boiler_flow_temperature"
 
 [options]
 # modulation_scale = "range"    # "range": 0 % is minimum power; "capacity": % of maximum power
-# condensing_return = 55.0      # °C
+# condensing_return = 55.0      # °C; the plugin's own: 55 for gas, 47 for oil (no field)

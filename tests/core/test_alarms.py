@@ -9,6 +9,7 @@ import pytest
 from custom_components.vtherm_smart_boiler.core.alarms import (
     ALARM_HOLD_S,
     CIRCUIT_NOT_MEASURED,
+    COUNTER_RISES_PER_DAY,
     FLUE_GAS_CONDENSING_BAND,
     HELD,
     HOT_WATER_UNKNOWN,
@@ -33,6 +34,7 @@ from custom_components.vtherm_smart_boiler.core.alarms import (
     circuit_flow,
     circuit_too_hot,
     compare_windows,
+    counter_rises,
     day_median,
     either_drift,
     flue_excess_samples,
@@ -298,6 +300,58 @@ def test_unstable_ignition_counts_very_short_complete_burns() -> None:
     assert alarm.active
     assert alarm.value == 12
     assert not unstable_ignition(burns[:5], now=DAY).active
+
+
+def test_a_counter_rises_by_its_steps_up_and_a_reset_counts_nothing() -> None:
+    """I14.14: a cumulative counter's rise over a window — its value at the window's start
+    included — summed step by step; a fall (a reset, a wrap at 65535) counts nothing and the
+    count goes on from the new value; unknown readings are skipped; no known value: unknown."""
+    series = Series([(0.0, 100.0), (HOUR, 101.0), (2 * HOUR, None), (3 * HOUR, 103.0)])
+    assert counter_rises(series, HOUR / 2, DAY) == 3
+    reset = Series([(0.0, 65534.0), (HOUR, 65535.0), (2 * HOUR, 0.0), (3 * HOUR, 2.0)])
+    assert counter_rises(reset, 0.0, DAY) == 3
+    # A count shown as 0 for a moment, then back: only what lies above its earlier value.
+    blip = Series([(0.0, 120.0), (HOUR, 0.0), (2 * HOUR, 120.0), (3 * HOUR, 121.0)])
+    assert counter_rises(blip, 0.0, DAY) == 1
+    assert counter_rises(Series([(0.0, 7.0)]), HOUR, DAY) == 0
+    assert counter_rises(Series(), 0.0, DAY) is None
+    assert counter_rises(Series([(0.0, None)]), 0.0, DAY) is None
+
+
+def test_with_the_boilers_counters_unstable_ignition_judges_their_rises() -> None:
+    """I14.14: with the boiler's own counts of unsuccessful starts or flame losses mapped, the
+    larger rise of the day is judged — more than ``COUNTER_RISES_PER_DAY`` warns — whatever the
+    short burns; a counter with no known value in the day leaves the short burns to judge."""
+    assert COUNTER_RISES_PER_DAY == 2
+    steady = Series([(0.0, 10.0)])
+    rising = Series([(0.0, 10.0), (HOUR, 13.0)])
+    burns = short_burns(12)
+    quiet = unstable_ignition(burns, now=DAY, counters=[steady])
+    assert quiet.active is False  # 12 short burns, yet the boiler counted no failed start
+    assert quiet.value == 0
+    alarm = unstable_ignition([], now=DAY, counters=[steady, rising])
+    assert alarm.active is True
+    assert (alarm.value, alarm.limit) == (3.0, 2.0)
+    assert alarm.level is Level.WARNING
+    blank = unstable_ignition(burns, now=DAY, counters=[Series()])
+    assert blank.active is True  # judged by the short burns, as without counters
+    assert blank.value == 12
+
+
+def test_a_short_hot_water_burn_is_no_unstable_ignition() -> None:
+    """I14.14: a combi's short burn for a tap opened a moment — classified as hot water — lost
+    no flame: it does not count, though heat was called and the heating flow stood short of its
+    setpoint; an unknown kind still counts, as before."""
+    tap = [
+        ClassifiedBurn(Burn(i * 600.0, i * 600.0 + 40.0, True, True), BurnKind.DHW, 1.0)
+        for i in range(12)
+    ]
+    assert unstable_ignition(tap, now=DAY).value == 0
+    unknown = [
+        ClassifiedBurn(Burn(i * 600.0, i * 600.0 + 40.0, True, True), BurnKind.UNKNOWN, 0.5)
+        for i in range(12)
+    ]
+    assert unstable_ignition(unknown, now=DAY).value == 12
 
 
 def test_unstable_ignition_clears_two_below_its_limit() -> None:

@@ -39,6 +39,7 @@ from .core.parameters import ParameterKey
 from .core.signals import Signal
 from .core.signature import Signature, SignatureFit, energy_signature
 from .core.weekly import weekly_use
+from .feature_manager import reload_needed
 
 if TYPE_CHECKING:
     from .coordinator import SmartBoilerCoordinator
@@ -122,10 +123,19 @@ def installation_view(hass: HomeAssistant, coordinator: SmartBoilerCoordinator) 
         ],
         "signals": {signal.value: entity_id for signal, entity_id in config.signals.items()},
         "weather": config.weather,
+        # I14.16: the helper VT's central boiler switches — when VT asked for heat, for the
+        # page's lane; the user's own entity, none of VT's data (I12). None without control.
+        "heat_demand": config.vt_boiler_helper,
         "entities": dict(sorted(entities.items())),
         "curve": _curve_settings(coordinator),
         # The monitor's own short-burn length, so the page marks short burns as the monitor does.
         "short_burn_min": config.monitor.monitor.short_burn_s / 60.0,
+        # I14.4: VT has handed no room over and needs reloading once, as its repair says — the
+        # Rooms tile says so.
+        "vt_reload_needed": reload_needed(hass, coordinator),
+        # I14.8: each room's name as the plugin gives it — a thermostat a parent drives by the
+        # parent's — so the Rooms tile names each room once.
+        "room_names": {room: coordinator.link.zone_name(room) for room in coordinator.link.rooms()},
     }
 
 

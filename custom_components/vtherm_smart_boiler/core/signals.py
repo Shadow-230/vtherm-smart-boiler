@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
+from types import MappingProxyType
 
 MINUTE = 60.0
 HOUR = 3600.0
@@ -48,6 +50,25 @@ class Signal(StrEnum):
     LOW_PRESSURE_FAULT = "low_pressure_fault"
     BOILER_LOCKOUT = "boiler_lockout"
     FAULT_INDICATION = "fault_indication"
+    # I14.14: the boiler's own counts of unsuccessful burner starts (OpenTherm ID 113) and of a
+    # flame signal too low (ID 114) — cumulative, optional; unstable ignition is judged by their
+    # rises where either is mapped.
+    FAILED_IGNITIONS = "failed_ignitions"
+    FLAME_LOSSES = "flame_losses"
+
+
+# I14.19: how far a number must move before the history keeps it — a gateway reports its 0.01 °C
+# jitter every few seconds, most of eight days' samples. Each well under what any judgement reads:
+# the condensing threshold, the flow's rise, a falling pressure, the modulation's share. Flags and
+# the gas meter (each step is gas) are kept whole.
+HISTORY_BAND: Mapping[SignalKind, float] = MappingProxyType(
+    {
+        SignalKind.TEMPERATURE: 0.1,  # K
+        SignalKind.PRESSURE: 0.02,  # bar
+        SignalKind.PERCENT: 1.0,  # points
+        SignalKind.POWER: 10.0,  # W
+    }
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -112,6 +133,13 @@ SIGNAL_SPECS: dict[Signal, SignalSpec] = {
     Signal.LOW_PRESSURE_FAULT: SignalSpec(SignalKind.BINARY),
     Signal.BOILER_LOCKOUT: SignalSpec(SignalKind.BINARY),
     Signal.FAULT_INDICATION: SignalSpec(SignalKind.BINARY),
+    # u16 counters (OpenTherm IDs 113/114); a gateway shows 0 after its reset until a reading.
+    Signal.FAILED_IGNITIONS: SignalSpec(
+        SignalKind.COUNTER, low=0.0, high=65535.0, gateway_zero_unknown=True
+    ),
+    Signal.FLAME_LOSSES: SignalSpec(
+        SignalKind.COUNTER, low=0.0, high=65535.0, gateway_zero_unknown=True
+    ),
 }
 
 # The boiler link's signals: water-temperature control needs them mapped (``no_flame_signal``,
@@ -145,6 +173,8 @@ SIGNAL_PRECEDENCE: tuple[Signal, ...] = (
     Signal.LOW_PRESSURE_FAULT,
     Signal.BOILER_LOCKOUT,
     Signal.FAULT_INDICATION,
+    Signal.FAILED_IGNITIONS,  # I14.14
+    Signal.FLAME_LOSSES,
 )
 
 # How near 0 °C the gateway's last outdoor reading must be for its next 0.0 to be a reading
@@ -171,3 +201,8 @@ class GatewayOutdoor:
             value = None
         self.last = value
         return value
+
+
+def history_band(signal: Signal) -> float:
+    """I14.19: the band a signal's history keeps a change past (0: every change)."""
+    return HISTORY_BAND.get(SIGNAL_SPECS[signal].kind, 0.0)

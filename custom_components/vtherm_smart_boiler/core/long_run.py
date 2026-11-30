@@ -22,7 +22,8 @@ rooms the caller counts — heating, known, not warmed by foreign heat — and, 
    the rooms (J4's F15, Q2: 34 °C for 31.7 °C);
 3. every room over its setpoint by at least ``TOO_HOT_K`` for ``TOO_HOT_S`` → the water too hot,
    lower the curve (information);
-4. otherwise nothing — rooms at their setpoints is the ideal state: few starts, condensing.
+4. otherwise nothing — rooms at their setpoints is the aim (scope §3, principle 14); whether the
+   boiler then stops is VT's central boiler's decision, which ``core.stops`` shows (I14.15).
 
 "Not warming": a room whose temperature rose less than ``NOT_RISING_K`` over the run's last
 ``LONG_RUN_S``. The flow, setpoint and modulation are averaged over the last ``AVERAGE_S`` so the

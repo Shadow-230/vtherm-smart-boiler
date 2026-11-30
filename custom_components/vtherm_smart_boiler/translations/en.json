@@ -43,14 +43,14 @@
           "restart_entity": "Restart indicator"
         },
         "data_description": {
-          "mqtt_top": "The firmware's MQTT top topic (OTGW by default): its values come under top/value/node/, the plugin's commands go to top/set/node/. The gateway keeps heating on/off; the plugin sends it again with the control setpoint, every 30 s.",
-          "mqtt_node": "The firmware's node or unique ID from its MQTT settings. A wrong one: the plugin hears nothing, and its commands go nowhere.",
+          "mqtt_top": "The firmware's MQTT top topic: on the gateway's own web page, in its MQTT settings (OTGW by default; it may hold a slash, e.g. home/OTGW). Its values come under top/value/node/ — e.g. OTGW/value/otgw-AABBCCDDEEFF/Tboiler — and the plugin's commands go to top/set/node/. The gateway keeps heating on/off; the plugin sends it again with the control setpoint, every 30 s.",
+          "mqtt_node": "The firmware's unique ID, the node in its topics: on the same MQTT settings of the gateway's web page (otgw- and the chip's ID by default, e.g. otgw-AABBCCDDEEFF). Any MQTT entity of the gateway shows it in its topic, between value/ and the value's name. A wrong one: the plugin hears nothing, and its commands go nowhere.",
           "ems_esp_base": "EMS-ESP's MQTT base (ems-esp by default); its boiler data come under base/boiler_data. Published on change only, its values are judged by Home Assistant's reports alone.",
           "gateway_id": "The gateway on this boiler, as set up in the OpenTherm Gateway integration; only enabled ones are offered — another one would get the plugin's commands, and this boiler none. The gateway keeps heating on/off; the plugin sends it again with the control setpoint, every 30 s.",
           "topology": "How the gateway sits between thermostat and boiler, as it is. With a thermostat: on hand-back it takes over; while the plugin controls, its heating setting does nothing. Stand-alone: on hand-back, or when Home Assistant stops for over a minute, heating stops. Virtual: a controller on Home Assistant's side (ESPHome, EMS-ESP). After a hand-back the water follows the boiler's or thermostat's own maximum, not the plugin's.",
-          "thermostat_kind": "What is on the gateway's thermostat terminals: an OpenTherm thermostat, or nothing (stand-alone). An on/off contact or \"I don't know\": control is not offered — after a Home Assistant crash the plugin's \"heating off\" would block that thermostat.",
+          "thermostat_kind": "Only for a gateway with a thermostat: what is on its thermostat terminals. An OpenTherm thermostat talks to the boiler; an on/off contact (two wires) or \"I don't know\": control is not offered — after a Home Assistant crash the plugin's \"heating off\" would block that thermostat. Stand-alone needs no answer: its terminals hold nothing.",
           "thermostat_setpoint_entity": "Optional, with an OpenTherm thermostat: the water temperature the thermostat asks for (its device's \"Control setpoint 1\"). It tells the thermostat's request from another controller, and confirms a hand-back to it — over MQTT none is confirmed without it.",
-          "restart_entity": "Optional: a sensor that shows the device's restarts — an uptime, a restart counter or a boot time. After a restart the boiler falling back to its own value is sent again, not taken for another controller."
+          "restart_entity": "Optional: a sensor that shows the device's restarts. On the OTGW firmware: its reboot count (topic top/value/node/otgw-firmware/reboot_count), which rises at each restart of the gateway's ESP; its uptime works too, but reports only every 5 minutes. Elsewhere an uptime, a restart counter or a boot time. After a restart the boiler falling back to its own value is sent again, not taken for another controller."
         }
       },
       "name": {
@@ -108,14 +108,15 @@
           "ch_active": "Heating active",
           "pump_running": "Pump running",
           "flue_gas": "Flue gas temperature",
-          "gas_meter": "Gas meter",
           "room_setpoint": "Wired thermostat setpoint",
           "room_temperature": "Wired thermostat room temperature",
           "weather": "Weather entity",
           "boiler_power": "Boiler electric power",
           "low_pressure_fault": "Boiler's low-water-pressure fault",
           "boiler_lockout": "Boiler lockout (a fault that stops the boiler)",
-          "fault_indication": "Boiler fault indication"
+          "fault_indication": "Boiler fault indication",
+          "failed_ignitions": "Unsuccessful burner starts (count)",
+          "flame_losses": "Flame signal too low (count)"
         },
         "data_description": {
           "relay_reads_boiler": "No (default): only what a relay setup reads is asked — flame, flow, return, the boiler's power, gas, outdoor, weather; other signals go at the save. Yes: every boiler signal, shown once you submit.",
@@ -125,20 +126,21 @@
           "modulation": "Burner modulation in percent. With the boiler's power range it estimates heat output and gas use. A sensor in another unit is refused.",
           "dhw_active": "On while the boiler heats hot water. Without it hot-water runs are guessed, and some may count as heating.",
           "pressure": "Enables the high-pressure and \"add water\" alerts and the falling-pressure warning. From an OpenTherm Gateway, 0 bar counts as unknown: it shows 0 after a restart.",
-          "outdoor": "Any outdoor temperature sensor, for degree-days and the curve. Checked against the weather entity: one stuck or far off is left out of the curve.",
+          "outdoor": "A real outdoor temperature sensor, raw: not a template that falls back to a forecast — that hides the sensor's failure, and the check then compares forecast with forecast. The forecast goes in the weather entity below. For degree-days and the curve; checked against the weather entity: one stuck, far off or showing the forecast itself is named, and a stuck or far-off one is left out of the curve.",
           "ch_setpoint": "The flow setpoint the boiler received, e.g. the gateway's \"Control setpoint 1\" on its boiler device. Required for water-temperature control: each write is checked against it. The entity you write, or EMS-ESP's selflowtemp, shows the setpoint as unverified.",
           "ch_enabled": "Optional: whether the boiler receives heating on, e.g. the gateway's \"Central heating 1\" reading On/Off — not Running. With it, heating on/off is checked like the setpoint; without it, unverified. Pick one that reports a change within about a minute: a slower one delays noticing a change, and one slower than 5 min can make the plugin wrongly step aside.",
           "ch_active": "On while the boiler heats the rooms. Helps tell DHW from heating when there is no DHW signal.",
-          "pump_running": "On while the heating pump runs. Enables the low-flow warning: every valve closed while the pump runs.",
+          "pump_running": "Optional, where your boiler or interface reports it: on while the heating pump runs (OpenTherm has no standard pump bit, so many boilers do not). Enables the low-flow warning: every valve closed while the pump runs.",
           "flue_gas": "Enables the flue gas alarm and the early warning of a fouling heat exchanger.",
-          "gas_meter": "A cumulative gas or energy meter: measured gas per degree-day instead of an estimate. Gas used while the burner is off is shown apart; what other appliances use while it runs counts as heating.",
-          "room_setpoint": "The setpoint of a thermostat wired to the boiler or its interface, from the thermostat's side (e.g. \"Room setpoint 1\" on the gateway's thermostat device). Shown as what it keeps after a hand-back.",
+          "room_setpoint": "The setpoint of a thermostat wired to the boiler or its interface, from the thermostat's side. Shown as what it keeps after a hand-back. Not asked where the gateway's terminals hold nothing.",
           "room_temperature": "The room temperature a thermostat connected to the boiler or its interface sends to the boiler, if there is one. Recorded for the assessment.",
           "weather": "Its forecasts are recorded for later features; its temperature stands in for a missing or suspect outdoor sensor. No data leaves Home Assistant.",
           "boiler_power": "Optional: the boiler's electric power, e.g. from a plug that measures it; used only as proof that a relay-driven boiler heats.",
-          "low_pressure_fault": "Optional: the boiler's own low-water-pressure fault (e.g. the gateway's \"Low water pressure\"). On for 5 minutes: control switches heating off, without a hand-back, until it clears. A wrong pick stops heating needlessly. On a gateway it counts only with the fault indication on.",
-          "boiler_lockout": "Optional: a fault your boiler's manual says stops it (a lockout), not a service flag. On for 5 minutes: control switches heating off, without a hand-back, until it clears. EMS-ESP needs a template sensor from its service codes. On a gateway a detail counts only with the fault indication on.",
-          "fault_indication": "Optional: the boiler's general fault indication (e.g. the gateway's \"Fault indication\"). It stops nothing itself. On an OpenTherm Gateway the two faults above count only while it is on: the gateway never clears their details."
+          "low_pressure_fault": "Optional: the boiler's own low-water-pressure fault. On for 5 minutes: control switches heating off, without a hand-back, until it clears. A wrong pick stops heating needlessly.",
+          "boiler_lockout": "Optional: a fault your boiler's manual says stops it (a lockout), not a service flag. On for 5 minutes: control switches heating off, without a hand-back, until it clears.",
+          "fault_indication": "Optional: the boiler's general fault indication. It stops nothing itself.",
+          "failed_ignitions": "Optional: the boiler's own count of unsuccessful burner starts (OpenTherm ID 113; on the OTGW firmware \"BurnerUnsuccessfulStarts\"), where your boiler reports it. With it, or the next one, unstable ignition is judged by the boiler's counts — more than 2 a day on either warns — instead of burns under a minute.",
+          "flame_losses": "Optional: the boiler's own count of a flame signal too low (OpenTherm ID 114; on the OTGW firmware \"FlameSignalTooLow\"), where your boiler reports it. A reset or a restart of the count counts nothing."
         }
       },
       "boiler": {
@@ -148,6 +150,8 @@
           "boiler_min_power": "Minimum power",
           "boiler_max_power": "Maximum power",
           "max_ch_setpoint": "Maximum heating setpoint",
+          "gas_use": "Gas use estimates",
+          "gas_meter": "Gas meter",
           "gas_at_min_power": "Gas at minimum power",
           "gas_at_max_power": "Gas at maximum power",
           "modulation_scale": "Modulation means",
@@ -160,6 +164,8 @@
           "boiler_min_power": "Lowest heating power from the manual, in kW. A building load often below it means the boiler must cycle; a wrong value skews the verdict.",
           "boiler_max_power": "Highest heating power in kW. With the minimum and the modulation it estimates heat output; a wrong value skews heat and gas estimates.",
           "max_ch_setpoint": "Highest flow temperature in heating, in °C. Flow above it points to hot water, and control never writes above it. Too low: heating counts as hot water, and rooms stay cold in hard frost.",
+          "gas_use": "Off by default: no question about gas, and no gas figure. On: the gas meter below or, without one, the boiler's gas rates — gas per degree-day, measured or estimated, and the change in use. For a relay, a gas meter also proves the boiler heats. Switched off, what you entered stays, hidden, for when you switch it on again.",
+          "gas_meter": "A cumulative gas or energy meter: measured gas per degree-day instead of an estimate. Gas used while the burner is off is shown apart; what other appliances use while it runs counts as heating.",
           "gas_at_min_power": "Gas per hour at minimum power, from the manual's technical data: m³/h (kg/h for LPG). With the modulation it estimates gas use without a gas meter.",
           "gas_at_max_power": "Gas per hour at maximum power, from the same technical data and in the same unit; a wrong value skews the gas estimates.",
           "modulation_scale": "Whether 0 % is the minimum power (the OpenTherm definition) or the value is a percentage of maximum power. The wrong choice skews heat and gas estimates.",
@@ -175,11 +181,13 @@
         "data": {
           "name": "Name",
           "control": "Circuit type",
+          "unmixed_underfloor": "Underfloor loops without their own mixer",
           "zones": "Rooms it feeds",
           "area": "Add an area's rooms",
           "devices": "Single devices of a room",
           "underfloor": "Of them, underfloor",
           "convectors": "Of them, convectors",
+          "outside_boiler": "Outside the boiler on purpose",
           "max_flow": "Highest water temperature",
           "fixed_temperature": "Fixed temperature",
           "request_entity": "Circuit asks for heat",
@@ -193,12 +201,14 @@
         "data_description": {
           "name": "Shown in the menu. Pick a Home Assistant area or a room's name, or type any name; the plugin's own ID stays hidden. Empty: the circuit's number.",
           "control": "Straight from the boiler (unmixed); mixed by the boiler (a second circuit); controlled by other automation (a mixer or pump the plugin never drives); or a thermostatic mixing valve (fixed). Control runs with at most one straight circuit and none the boiler mixes.",
+          "unmixed_underfloor": "Only for a circuit straight from the boiler: does it feed underfloor heating loops that have no mixing valve of their own? \"Yes\" needs the highest water temperature (the floor's limit from its installer or manual). Until you answer \"Yes\" or \"No\", control stays off — too hot water can damage a floor.",
           "zones": "With several circuits: the rooms this circuit heats, among the thermostats Versatile Thermostat hands to the plugin and counts for its central boiler. A room in no circuit still counts for how many rooms call, but for no circuit's water. A room is in one circuit unless split by its devices. One built on the boiler's own thermostat is refused: it would ask whenever the flame burns.",
           "area": "A shortcut: the rooms in this Home Assistant area are added to the list at the save.",
           "devices": "Optional: for a room this circuit feeds only in part — a radiator here, a floor loop on another circuit — its own devices instead of the whole room. In a circuit run by other automation it then asks only while one of them is on.",
           "underfloor": "The rooms on this circuit with underfloor heating — with one circuit, of every room: their curve exponent and the circuit's highest water temperature apply; on the circuit the curve serves, the curve also reads a 12-hour outdoor mean instead of 3 hours: a floor warms and cools slowly, so the water drops later in a mild spell. The rest are radiators unless convectors.",
           "convectors": "The rooms on this circuit with convectors (fan coils) — with one circuit, of every room. The rest are radiators unless listed as underfloor.",
-          "max_flow": "The most this circuit may receive, in °C (70 where empty); with control no setpoint goes above it. Needed for unmixed underfloor. Too high overheats emitters or a floor; too low: rooms stay cold in frost. After a hand-back the boiler's or thermostat's own maximum is the only one.",
+          "outside_boiler": "Versatile Thermostat's thermostats its central boiler leaves out on purpose — a radiator left open as this circuit's bypass, say: they get the circuit's water and never ask for heat, and the plugin does not name them as a forgotten tick. Take one off to have it named again; a room that should make the boiler heat is ticked “Used by central boiler” in VT instead.",
+          "max_flow": "The most this circuit may receive, in °C (70 where empty); with control no setpoint goes above it. Needed when the circuit feeds underfloor loops without their own mixer. Too high overheats emitters or a floor; too low: rooms stay cold in frost. After a hand-back the boiler's or thermostat's own maximum is the only one.",
           "fixed_temperature": "A thermostatic mixing valve's setting, in °C; required for that type. It tells the zones what water they get (the lower of the boiler's flow and this setting); the boiler follows its curve, and the valve stands open while the water is at or below its setting.",
           "request_entity": "Optional: an entity on while the circuit's own controller (a mixer, a pump) wants heat; the boiler heats for it as for a zone. Unreadable, it asks nothing and the control state says so.",
           "needed_temperature": "Optional, only for a circuit that needs water hotter than the curve gives whatever the weather — a fan heater, a ventilation coil, a tank. While it asks, the boiler's water stays at or above this; nothing is added. Leave it empty for underfloor heating behind a mixer: the curve is enough. Empty, the curve gives the water.",
@@ -225,26 +235,14 @@
       },
       "monitor": {
         "title": "Monitor",
-        "description": "Thresholds of the analysis; each shows only where its signal is mapped. A value already set stays, hidden.",
+        "description": "The flue-gas limits, for a condensing boiler with a flue-gas sensor. Every other judgement of the monitor has its value in the plugin: the condensing return from the fuel, the short burn, the days of data and the verdict's window, the start and ignition limits.",
         "data": {
-          "condensing_return": "Condensing return threshold",
-          "short_burn_min": "Short burn",
-          "monitoring_days": "Days of data for the verdict",
           "flue_gas_warning": "Flue gas warning",
-          "flue_gas_alarm": "Flue gas alarm",
-          "starts_per_hour_limit": "Frequent starts",
-          "unstable_burns_limit": "Unstable ignition",
-          "verdict_window_days": "Verdict window"
+          "flue_gas_alarm": "Flue gas alarm"
         },
         "data_description": {
-          "condensing_return": "A return below this counts as condensing, in °C. Default 55 °C. Too high overstates the condensing share.",
-          "short_burn_min": "Burns shorter than this count as short, in minutes. Default 10. Longer makes more burns short, and the verdict harsher.",
-          "monitoring_days": "Days of data the monitor's verdict needs, from when the integration was added. Default 7, the shortest. It holds nothing back: control can be switched on any time, even without a verdict; until then the Control state shows \"not enough data\".",
           "flue_gas_warning": "Flue gas above this raises a warning on a condensing boiler, in °C. Default 85 °C. Too high warns too late.",
-          "flue_gas_alarm": "Flue gas above this raises an alarm, in °C. Default 100 °C. A limit set too high warns too late for plastic flue pipes.",
-          "starts_per_hour_limit": "More burner starts than this in one hour raise the alarm. Default 12. Below it, more than 6 an hour over 3 hours raises a warning: gas boilers are designed for about 6 cycles an hour. Too high hides short-cycling.",
-          "unstable_burns_limit": "More than this many burns under a minute in a day raise a warning. Default 10. Too high hides an ignition problem.",
-          "verdict_window_days": "The verdict covers this many most recent days with data. Empty (default): every day kept, up to a year, filled from the recorder at start. Never shorter than the monitoring period."
+          "flue_gas_alarm": "Flue gas above this raises an alarm, in °C. Default 100 °C. A limit set too high warns too late for plastic flue pipes."
         }
       },
       "control": {
@@ -335,7 +333,7 @@
         },
         "data_description": {
           "design_outdoor": "The curve's design point, in °C: at this outdoor temperature the water is at the design flow temperature. Default −15 °C. Too cold a value gives too little water in frost.",
-          "design_flow": "The flow temperature the heating needs at the hardest frost, in °C (e.g. from the boiler's own curve). Required, no default. Too high wastes gas and makes the burner cycle; too low leaves rooms cold. SmartPI (0.4.0) learns its own outdoor term in each zone: set the curve to what the house needs, no higher.",
+          "design_flow": "The flow temperature the heating needs at the hardest frost, in °C (e.g. from the boiler's own curve). Required, no default. Too high wastes gas and makes the burner cycle; too low leaves rooms cold. Set it to what the house needs, no higher: the rooms' own controllers do the rest.",
           "hard_min": "The lowest water temperature the plugin sets, in °C. Default 20 °C. Too low: in mild weather the boiler stops again and again, and a non-condensing boiler condenses in its flue — take it from the manual. The plugin may suggest a value; it never changes this itself.",
           "room": "With Manual: the setpoint of the warmest room you keep, in °C. Default 20 °C. Too low leaves rooms cold in mild weather; too high raises the whole curve. With Auto, the start value until a zone is known.",
           "exponent": "How the curve bends. Empty picks it from the emitters: radiators 1.3, convectors 1.4, underfloor 1.1 (the floor surface's; the water side is nearly linear, about 1.0). The wrong bend under-heats in frost or overheats in mild weather.",
@@ -349,24 +347,18 @@
       },
       "control_behaviour": {
         "title": "Control behaviour",
-        "description": "Versatile Thermostat's central boiler decides whether the boiler heats, with its own thresholds and activation delay: pick the helper it switches. At the advanced level with full control: the ramp, the decision interval, without a heating switch the \"off\" setpoint, and the boiler's modulation cap where the connection can set it (off by default).",
+        "description": "Versatile Thermostat's central boiler decides whether the boiler heats, with its own thresholds and activation delay: pick the helper it switches. At the advanced level with full control: the ramp, the decision interval, and without a heating switch the \"off\" setpoint.",
         "data": {
           "vt_boiler_helper": "Helper switched by VT's central boiler",
           "ramp_k_per_min": "Setpoint ramp",
           "decision_interval_min": "Decision interval",
-          "off_setpoint": "Off setpoint",
-          "modulation_cap": "Cap the boiler's maximum modulation",
-          "modulation_cap_pct": "Maximum modulation",
-          "modulation_cap_entity": "Maximum modulation entity"
+          "off_setpoint": "Off setpoint"
         },
         "data_description": {
           "vt_boiler_helper": "The on/off helper (input_boolean) that Versatile Thermostat's central boiler turns on and off. VT decides whether the boiler heats, with its own thresholds and activation delay; the plugin follows this helper and sets the water temperature. Create the helper, give VT's central boiler the commands input_boolean.turn_on and input_boolean.turn_off on it, and pick it here. Never point VT's commands at the boiler itself: two controllers would fight. No default: control waits until it is picked.",
           "ramp_k_per_min": "The fastest setpoint change, in K per minute. Default 1. Faster changes stress the boiler and make zones overshoot.",
           "decision_interval_min": "How often the water temperature is decided anew, in minutes; default 5. Heating on and off follows VT's central boiler at once regardless. Shorter follows the weather sooner but moves the water more often under the zones' algorithms.",
-          "off_setpoint": "The setpoint written for \"off\" without a heating switch, in °C. Default 10, below the lowest water temperature. A low setpoint may not switch the boiler's heating off — the pump may keep running. Control without a heating switch is blocked in this version, so it is not written yet.",
-          "modulation_cap": "Off by default. On: while the plugin controls the boiler, it limits the boiler's highest power (its maximum modulation), so a burn may last longer when little heat is needed. It cannot lower the boiler's lowest power: where the house needs less than that, the boiler still starts and stops. The gain is not well proven (a laboratory test and installers' advice). The risk: less heat in cold weather — never use it to save gas on the coldest days. The plugin lifts the cap for 3 hours when the water stays 5 K below its setpoint for 10 minutes, releases it while hot water runs or cannot be told, and at every hand-back. Not offered for a relay.",
-          "modulation_cap_pct": "The highest modulation while capped, in %, 30 to 100; default 70. Never written below 30 %, nor within 10 points of the boiler's lowest power (its powers in the Boiler item). Suggested from this house's data: {cap_suggestion} — the house's design heat load with a 20 % margin, shown only where burns are mostly short and the boiler's powers and the heat load are known; never set by itself.",
-          "modulation_cap_entity": "With a writable entity: the number entity that sets the boiler's maximum modulation — on EMS-ESP its selected burner power (selburnpow), never its burner maximum power (burnmaxpower), which the boiler keeps in its memory; on ESPHome OpenTherm its maximum relative modulation. It is written as the water temperature entity is declared: every 30 s where values lapse, every 5 minutes where they are held. Pick nothing the boiler stores in its memory. Required with the cap."
+          "off_setpoint": "The setpoint written for \"off\" without a heating switch, in °C. Default 10, below the lowest water temperature. A low setpoint may not switch the boiler's heating off — the pump may keep running. Control without a heating switch is blocked in this version, so it is not written yet."
         }
       },
       "control_alarms": {
@@ -396,7 +388,9 @@
     },
     "error": {
       "min_power_not_below_max": "The minimum power must be below the maximum power.",
+      "gas_meter_in_another_role": "This entity already feeds another of the boiler's signals: pick the gas meter itself.",
       "fixed_temperature_missing": "A thermostatic mixing valve (fixed) needs its temperature setting.",
+      "max_flow_needed_for_underfloor": "Underfloor loops without their own mixer need the highest water temperature: the floor's limit from its installer or manual.",
       "need_on_underfloor": "Underfloor heating with a water need: at every call of its zones the boiler goes to this temperature. A floor behind a mixer needs none — leave it empty and the curve gives the water. Submit again to keep it.",
       "missing_signal": "A required signal is missing.",
       "implausible_parameter": "A parameter is outside its plausible range.",
@@ -408,10 +402,11 @@
       "invalid_control": "The control settings cannot be used.",
       "alarm_limits_out_of_order": "An alarm limit must lie beyond its warning limit.",
       "modulation_not_percent": "Modulation is a percentage of the boiler's range: pick a sensor in %.",
+      "temperature_without_unit": "Home Assistant runs in °F and this sensor states no unit: its value could be the device's own °C or °F. Give the entity its unit (e.g. in its settings, or unit_of_measurement in YAML), or pick one that has it.",
       "max_flow_alarm_not_above_max": "The alarm temperature must be above the circuit's maximum.",
       "entity_not_suitable": "This entity is not of a kind this field takes.",
       "zone_not_room": "{zone}: not a room. The rooms are the thermostats Versatile Thermostat hands to the plugin and counts for its central boiler (“Used by central boiler” ticked in VT).",
-      "entity_for_two_signals": "One entity can feed only one signal: pick another entity, or leave this field empty.",
+      "entity_for_two_signals": "This entity already feeds “{other_signal}”: one entity can feed only one signal. Pick another entity here, or clear “{other_signal}”.",
       "zone_on_boiler_thermostat": "The Versatile Thermostat zone {zone} is built on the boiler's or gateway's own thermostat entity: it would ask for heat whenever the flame burns. Build the zone on a room sensor and its valves or radiator thermostats instead.",
       "invalid_boiler": "A value saved here cannot be used: this version does not know it, it lies outside the form's range, or the section has another shape. Enter it again.",
       "invalid_circuit": "A value saved here cannot be used: this version does not know it, it lies outside the form's range, or the section has another shape. Enter it again.",
@@ -480,9 +475,10 @@
       "device_in_another_circuit": "{zone} is already in another circuit's list: a device belongs to one circuit.",
       "emitter_twice": "A zone is underfloor or convectors, not both.",
       "vt_helper_not_input_boolean": "Pick an on/off helper (input_boolean).",
-      "vt_helper_missing": "This helper does not exist in Home Assistant.",
-      "modulation_cap_entity_missing": "Pick the number entity that sets the boiler's maximum modulation, or switch the cap off.",
-      "modulation_cap_entity_in_another_role": "This entity already has another role in control: pick the one for the maximum modulation."
+      "vt_helper_missing": "This helper does not exist in Home Assistant."
+    },
+    "create_entry": {
+      "reload_vt": "The entry is made. Versatile Thermostat runs now, so it hands its thermostats to the plugin only once restarted: restart Home Assistant, or reload Versatile Thermostat's entries in Settings → Devices & services. Until then the plugin knows no room, and the circuits' room lists stay empty."
     }
   },
   "options": {
@@ -505,6 +501,7 @@
           "add_circuit": "Add circuit",
           "building": "Building",
           "monitor": "Monitor thresholds",
+          "hot_water": "Hot water",
           "level": "Level of detail",
           "level_hidden": "Level of detail (some hidden advanced settings are active)",
           "control": "Control device (experimental)",
@@ -558,14 +555,14 @@
           "restart_entity": "Restart indicator"
         },
         "data_description": {
-          "mqtt_top": "The firmware's MQTT top topic (OTGW by default): its values come under top/value/node/, the plugin's commands go to top/set/node/. The gateway keeps heating on/off; the plugin sends it again with the control setpoint, every 30 s.",
-          "mqtt_node": "The firmware's node or unique ID from its MQTT settings. A wrong one: the plugin hears nothing, and its commands go nowhere.",
+          "mqtt_top": "The firmware's MQTT top topic: on the gateway's own web page, in its MQTT settings (OTGW by default; it may hold a slash, e.g. home/OTGW). Its values come under top/value/node/ — e.g. OTGW/value/otgw-AABBCCDDEEFF/Tboiler — and the plugin's commands go to top/set/node/. The gateway keeps heating on/off; the plugin sends it again with the control setpoint, every 30 s.",
+          "mqtt_node": "The firmware's unique ID, the node in its topics: on the same MQTT settings of the gateway's web page (otgw- and the chip's ID by default, e.g. otgw-AABBCCDDEEFF). Any MQTT entity of the gateway shows it in its topic, between value/ and the value's name. A wrong one: the plugin hears nothing, and its commands go nowhere.",
           "ems_esp_base": "EMS-ESP's MQTT base (ems-esp by default); its boiler data come under base/boiler_data. Published on change only, its values are judged by Home Assistant's reports alone.",
           "gateway_id": "The gateway on this boiler, as set up in the OpenTherm Gateway integration; only enabled ones are offered — another one would get the plugin's commands, and this boiler none. The gateway keeps heating on/off; the plugin sends it again with the control setpoint, every 30 s.",
           "topology": "How the gateway sits between thermostat and boiler, as it is. With a thermostat: on hand-back it takes over; while the plugin controls, its heating setting does nothing. Stand-alone: on hand-back, or when Home Assistant stops for over a minute, heating stops. Virtual: a controller on Home Assistant's side (ESPHome, EMS-ESP). After a hand-back the water follows the boiler's or thermostat's own maximum, not the plugin's.",
-          "thermostat_kind": "What is on the gateway's thermostat terminals: an OpenTherm thermostat, or nothing (stand-alone). An on/off contact or \"I don't know\": control is not offered — after a Home Assistant crash the plugin's \"heating off\" would block that thermostat.",
+          "thermostat_kind": "Only for a gateway with a thermostat: what is on its thermostat terminals. An OpenTherm thermostat talks to the boiler; an on/off contact (two wires) or \"I don't know\": control is not offered — after a Home Assistant crash the plugin's \"heating off\" would block that thermostat. Stand-alone needs no answer: its terminals hold nothing.",
           "thermostat_setpoint_entity": "Optional, with an OpenTherm thermostat: the water temperature the thermostat asks for (its device's \"Control setpoint 1\"). It tells the thermostat's request from another controller, and confirms a hand-back to it — over MQTT none is confirmed without it.",
-          "restart_entity": "Optional: a sensor that shows the device's restarts — an uptime, a restart counter or a boot time. After a restart the boiler falling back to its own value is sent again, not taken for another controller."
+          "restart_entity": "Optional: a sensor that shows the device's restarts. On the OTGW firmware: its reboot count (topic top/value/node/otgw-firmware/reboot_count), which rises at each restart of the gateway's ESP; its uptime works too, but reports only every 5 minutes. Elsewhere an uptime, a restart counter or a boot time. After a restart the boiler falling back to its own value is sent again, not taken for another controller."
         }
       },
       "level": {
@@ -597,14 +594,15 @@
           "ch_active": "Heating active",
           "pump_running": "Pump running",
           "flue_gas": "Flue gas temperature",
-          "gas_meter": "Gas meter",
           "room_setpoint": "Wired thermostat setpoint",
           "room_temperature": "Wired thermostat room temperature",
           "weather": "Weather entity",
           "boiler_power": "Boiler electric power",
           "low_pressure_fault": "Boiler's low-water-pressure fault",
           "boiler_lockout": "Boiler lockout (a fault that stops the boiler)",
-          "fault_indication": "Boiler fault indication"
+          "fault_indication": "Boiler fault indication",
+          "failed_ignitions": "Unsuccessful burner starts (count)",
+          "flame_losses": "Flame signal too low (count)"
         },
         "data_description": {
           "relay_reads_boiler": "No (default): only what a relay setup reads is asked — flame, flow, return, the boiler's power, gas, outdoor, weather; other signals go at the save. Yes: every boiler signal, shown once you submit.",
@@ -614,20 +612,21 @@
           "modulation": "Burner modulation in percent. With the boiler's power range it estimates heat output and gas use. A sensor in another unit is refused.",
           "dhw_active": "On while the boiler heats hot water. Without it hot-water runs are guessed, and some may count as heating.",
           "pressure": "Enables the high-pressure and \"add water\" alerts and the falling-pressure warning. From an OpenTherm Gateway, 0 bar counts as unknown: it shows 0 after a restart.",
-          "outdoor": "Any outdoor temperature sensor, for degree-days and the curve. Checked against the weather entity: one stuck or far off is left out of the curve.",
+          "outdoor": "A real outdoor temperature sensor, raw: not a template that falls back to a forecast — that hides the sensor's failure, and the check then compares forecast with forecast. The forecast goes in the weather entity below. For degree-days and the curve; checked against the weather entity: one stuck, far off or showing the forecast itself is named, and a stuck or far-off one is left out of the curve.",
           "ch_setpoint": "The flow setpoint the boiler received, e.g. the gateway's \"Control setpoint 1\" on its boiler device. Required for water-temperature control: each write is checked against it. The entity you write, or EMS-ESP's selflowtemp, shows the setpoint as unverified.",
           "ch_enabled": "Optional: whether the boiler receives heating on, e.g. the gateway's \"Central heating 1\" reading On/Off — not Running. With it, heating on/off is checked like the setpoint; without it, unverified. Pick one that reports a change within about a minute: a slower one delays noticing a change, and one slower than 5 min can make the plugin wrongly step aside.",
           "ch_active": "On while the boiler heats the rooms. Helps tell DHW from heating when there is no DHW signal.",
-          "pump_running": "On while the heating pump runs. Enables the low-flow warning: every valve closed while the pump runs.",
+          "pump_running": "Optional, where your boiler or interface reports it: on while the heating pump runs (OpenTherm has no standard pump bit, so many boilers do not). Enables the low-flow warning: every valve closed while the pump runs.",
           "flue_gas": "Enables the flue gas alarm and the early warning of a fouling heat exchanger.",
-          "gas_meter": "A cumulative gas or energy meter: measured gas per degree-day instead of an estimate. Gas used while the burner is off is shown apart; what other appliances use while it runs counts as heating.",
-          "room_setpoint": "The setpoint of a thermostat wired to the boiler or its interface, from the thermostat's side (e.g. \"Room setpoint 1\" on the gateway's thermostat device). Shown as what it keeps after a hand-back.",
+          "room_setpoint": "The setpoint of a thermostat wired to the boiler or its interface, from the thermostat's side. Shown as what it keeps after a hand-back. Not asked where the gateway's terminals hold nothing.",
           "room_temperature": "The room temperature a thermostat connected to the boiler or its interface sends to the boiler, if there is one. Recorded for the assessment.",
           "weather": "Its forecasts are recorded for later features; its temperature stands in for a missing or suspect outdoor sensor. No data leaves Home Assistant.",
           "boiler_power": "Optional: the boiler's electric power, e.g. from a plug that measures it; used only as proof that a relay-driven boiler heats.",
-          "low_pressure_fault": "Optional: the boiler's own low-water-pressure fault (e.g. the gateway's \"Low water pressure\"). On for 5 minutes: control switches heating off, without a hand-back, until it clears. A wrong pick stops heating needlessly. On a gateway it counts only with the fault indication on.",
-          "boiler_lockout": "Optional: a fault your boiler's manual says stops it (a lockout), not a service flag. On for 5 minutes: control switches heating off, without a hand-back, until it clears. EMS-ESP needs a template sensor from its service codes. On a gateway a detail counts only with the fault indication on.",
-          "fault_indication": "Optional: the boiler's general fault indication (e.g. the gateway's \"Fault indication\"). It stops nothing itself. On an OpenTherm Gateway the two faults above count only while it is on: the gateway never clears their details."
+          "low_pressure_fault": "Optional: the boiler's own low-water-pressure fault. On for 5 minutes: control switches heating off, without a hand-back, until it clears. A wrong pick stops heating needlessly.",
+          "boiler_lockout": "Optional: a fault your boiler's manual says stops it (a lockout), not a service flag. On for 5 minutes: control switches heating off, without a hand-back, until it clears.",
+          "fault_indication": "Optional: the boiler's general fault indication. It stops nothing itself.",
+          "failed_ignitions": "Optional: the boiler's own count of unsuccessful burner starts (OpenTherm ID 113; on the OTGW firmware \"BurnerUnsuccessfulStarts\"), where your boiler reports it. With it, or the next one, unstable ignition is judged by the boiler's counts — more than 2 a day on either warns — instead of burns under a minute.",
+          "flame_losses": "Optional: the boiler's own count of a flame signal too low (OpenTherm ID 114; on the OTGW firmware \"FlameSignalTooLow\"), where your boiler reports it. A reset or a restart of the count counts nothing."
         }
       },
       "freshness": {
@@ -652,7 +651,9 @@
           "boiler_power": "Boiler electric power",
           "low_pressure_fault": "Boiler's low-water-pressure fault",
           "boiler_lockout": "Boiler lockout",
-          "fault_indication": "Boiler fault indication"
+          "fault_indication": "Boiler fault indication",
+          "failed_ignitions": "Unsuccessful burner starts (count)",
+          "flame_losses": "Flame signal too low (count)"
         },
         "data_description": {
           "flame": "Its age limit in minutes. Empty (default): automatic; 0: only availability counts. Shorter than the source's reporting interval, a steady value counts as stale. Control: stale for 5 minutes within 10, the boiler is handed back.",
@@ -673,7 +674,9 @@
           "boiler_power": "Its age limit in minutes. Empty (default): automatic; 0: only availability counts. Shorter than the source's reporting interval, a steady value counts as stale.",
           "low_pressure_fault": "Its age limit in minutes. Empty (default): automatic; 0: only availability counts. Shorter than the source's reporting interval, a steady value counts as stale.",
           "boiler_lockout": "Its age limit in minutes. Empty (default): automatic; 0: only availability counts. Shorter than the source's reporting interval, a steady value counts as stale.",
-          "fault_indication": "Its age limit in minutes. Empty (default): automatic; 0: only availability counts. Shorter than the source's reporting interval, a steady value counts as stale."
+          "fault_indication": "Its age limit in minutes. Empty (default): automatic; 0: only availability counts. Shorter than the source's reporting interval, a steady value counts as stale.",
+          "failed_ignitions": "Its age limit in minutes. Empty (default): automatic; 0: only availability counts. Shorter than the source's reporting interval, a steady value counts as stale.",
+          "flame_losses": "Its age limit in minutes. Empty (default): automatic; 0: only availability counts. Shorter than the source's reporting interval, a steady value counts as stale."
         }
       },
       "boiler": {
@@ -683,6 +686,8 @@
           "boiler_min_power": "Minimum power",
           "boiler_max_power": "Maximum power",
           "max_ch_setpoint": "Maximum heating setpoint",
+          "gas_use": "Gas use estimates",
+          "gas_meter": "Gas meter",
           "gas_at_min_power": "Gas at minimum power",
           "gas_at_max_power": "Gas at maximum power",
           "modulation_scale": "Modulation means",
@@ -695,6 +700,8 @@
           "boiler_min_power": "Lowest heating power from the manual, in kW. A building load often below it means the boiler must cycle; a wrong value skews the verdict.",
           "boiler_max_power": "Highest heating power in kW. With the minimum and the modulation it estimates heat output; a wrong value skews heat and gas estimates.",
           "max_ch_setpoint": "Highest flow temperature in heating, in °C. Flow above it points to hot water, and control never writes above it. Too low: heating counts as hot water, and rooms stay cold in hard frost.",
+          "gas_use": "Off by default: no question about gas, and no gas figure. On: the gas meter below or, without one, the boiler's gas rates — gas per degree-day, measured or estimated, and the change in use. For a relay, a gas meter also proves the boiler heats. Switched off, what you entered stays, hidden, for when you switch it on again.",
+          "gas_meter": "A cumulative gas or energy meter: measured gas per degree-day instead of an estimate. Gas used while the burner is off is shown apart; what other appliances use while it runs counts as heating.",
           "gas_at_min_power": "Gas per hour at minimum power, from the manual's technical data: m³/h (kg/h for LPG). With the modulation it estimates gas use without a gas meter.",
           "gas_at_max_power": "Gas per hour at maximum power, from the same technical data and in the same unit; a wrong value skews the gas estimates.",
           "modulation_scale": "Whether 0 % is the minimum power (the OpenTherm definition) or the value is a percentage of maximum power. The wrong choice skews heat and gas estimates.",
@@ -710,11 +717,13 @@
         "data": {
           "name": "Name",
           "control": "Circuit type",
+          "unmixed_underfloor": "Underfloor loops without their own mixer",
           "zones": "Rooms it feeds",
           "area": "Add an area's rooms",
           "devices": "Single devices of a room",
           "underfloor": "Of them, underfloor",
           "convectors": "Of them, convectors",
+          "outside_boiler": "Outside the boiler on purpose",
           "max_flow": "Highest water temperature",
           "fixed_temperature": "Fixed temperature",
           "request_entity": "Circuit asks for heat",
@@ -728,12 +737,14 @@
         "data_description": {
           "name": "Shown in the menu. Pick a Home Assistant area or a room's name, or type any name; the plugin's own ID stays hidden. Empty: the circuit's number.",
           "control": "Straight from the boiler (unmixed); mixed by the boiler (a second circuit); controlled by other automation (a mixer or pump the plugin never drives); or a thermostatic mixing valve (fixed). Control runs with at most one straight circuit and none the boiler mixes.",
+          "unmixed_underfloor": "Only for a circuit straight from the boiler: does it feed underfloor heating loops that have no mixing valve of their own? \"Yes\" needs the highest water temperature (the floor's limit from its installer or manual). Until you answer \"Yes\" or \"No\", control stays off — too hot water can damage a floor.",
           "zones": "With several circuits: the rooms this circuit heats, among the thermostats Versatile Thermostat hands to the plugin and counts for its central boiler. A room in no circuit still counts for how many rooms call, but for no circuit's water. A room is in one circuit unless split by its devices. One built on the boiler's own thermostat is refused: it would ask whenever the flame burns.",
           "area": "A shortcut: the rooms in this Home Assistant area are added to the list at the save.",
           "devices": "Optional: for a room this circuit feeds only in part — a radiator here, a floor loop on another circuit — its own devices instead of the whole room. In a circuit run by other automation it then asks only while one of them is on.",
           "underfloor": "The rooms on this circuit with underfloor heating — with one circuit, of every room: their curve exponent and the circuit's highest water temperature apply; on the circuit the curve serves, the curve also reads a 12-hour outdoor mean instead of 3 hours: a floor warms and cools slowly, so the water drops later in a mild spell. The rest are radiators unless convectors.",
           "convectors": "The rooms on this circuit with convectors (fan coils) — with one circuit, of every room. The rest are radiators unless listed as underfloor.",
-          "max_flow": "The most this circuit may receive, in °C (70 where empty); with control no setpoint goes above it. Needed for unmixed underfloor. Too high overheats emitters or a floor; too low: rooms stay cold in frost. After a hand-back the boiler's or thermostat's own maximum is the only one.",
+          "outside_boiler": "Versatile Thermostat's thermostats its central boiler leaves out on purpose — a radiator left open as this circuit's bypass, say: they get the circuit's water and never ask for heat, and the plugin does not name them as a forgotten tick. Take one off to have it named again; a room that should make the boiler heat is ticked “Used by central boiler” in VT instead.",
+          "max_flow": "The most this circuit may receive, in °C (70 where empty); with control no setpoint goes above it. Needed when the circuit feeds underfloor loops without their own mixer. Too high overheats emitters or a floor; too low: rooms stay cold in frost. After a hand-back the boiler's or thermostat's own maximum is the only one.",
           "fixed_temperature": "A thermostatic mixing valve's setting, in °C; required for that type. It tells the zones what water they get (the lower of the boiler's flow and this setting); the boiler follows its curve, and the valve stands open while the water is at or below its setting.",
           "request_entity": "Optional: an entity on while the circuit's own controller (a mixer, a pump) wants heat; the boiler heats for it as for a zone. Unreadable, it asks nothing and the control state says so.",
           "needed_temperature": "Optional, only for a circuit that needs water hotter than the curve gives whatever the weather — a fan heater, a ventilation coil, a tank. While it asks, the boiler's water stays at or above this; nothing is added. Leave it empty for underfloor heating behind a mixer: the curve is enough. Empty, the curve gives the water.",
@@ -760,26 +771,14 @@
       },
       "monitor": {
         "title": "Monitor",
-        "description": "Thresholds of the analysis; each shows only where its signal is mapped. A value already set stays, hidden.",
+        "description": "The flue-gas limits, for a condensing boiler with a flue-gas sensor. Every other judgement of the monitor has its value in the plugin: the condensing return from the fuel, the short burn, the days of data and the verdict's window, the start and ignition limits.",
         "data": {
-          "condensing_return": "Condensing return threshold",
-          "short_burn_min": "Short burn",
-          "monitoring_days": "Days of data for the verdict",
           "flue_gas_warning": "Flue gas warning",
-          "flue_gas_alarm": "Flue gas alarm",
-          "starts_per_hour_limit": "Frequent starts",
-          "unstable_burns_limit": "Unstable ignition",
-          "verdict_window_days": "Verdict window"
+          "flue_gas_alarm": "Flue gas alarm"
         },
         "data_description": {
-          "condensing_return": "A return below this counts as condensing, in °C. Default 55 °C. Too high overstates the condensing share.",
-          "short_burn_min": "Burns shorter than this count as short, in minutes. Default 10. Longer makes more burns short, and the verdict harsher.",
-          "monitoring_days": "Days of data the monitor's verdict needs, from when the integration was added. Default 7, the shortest. It holds nothing back: control can be switched on any time, even without a verdict; until then the Control state shows \"not enough data\".",
           "flue_gas_warning": "Flue gas above this raises a warning on a condensing boiler, in °C. Default 85 °C. Too high warns too late.",
-          "flue_gas_alarm": "Flue gas above this raises an alarm, in °C. Default 100 °C. A limit set too high warns too late for plastic flue pipes.",
-          "starts_per_hour_limit": "More burner starts than this in one hour raise the alarm. Default 12. Below it, more than 6 an hour over 3 hours raises a warning: gas boilers are designed for about 6 cycles an hour. Too high hides short-cycling.",
-          "unstable_burns_limit": "More than this many burns under a minute in a day raise a warning. Default 10. Too high hides an ignition problem.",
-          "verdict_window_days": "The verdict covers this many most recent days with data. Empty (default): every day kept, up to a year, filled from the recorder at start. Never shorter than the monitoring period."
+          "flue_gas_alarm": "Flue gas above this raises an alarm, in °C. Default 100 °C. A limit set too high warns too late for plastic flue pipes."
         }
       },
       "control": {
@@ -842,7 +841,7 @@
         },
         "data_description": {
           "design_outdoor": "The curve's design point, in °C: at this outdoor temperature the water is at the design flow temperature. Default −15 °C. Too cold a value gives too little water in frost.",
-          "design_flow": "The flow temperature the heating needs at the hardest frost, in °C (e.g. from the boiler's own curve). Required, no default. Too high wastes gas and makes the burner cycle; too low leaves rooms cold. SmartPI (0.4.0) learns its own outdoor term in each zone: set the curve to what the house needs, no higher.",
+          "design_flow": "The flow temperature the heating needs at the hardest frost, in °C (e.g. from the boiler's own curve). Required, no default. Too high wastes gas and makes the burner cycle; too low leaves rooms cold. Set it to what the house needs, no higher: the rooms' own controllers do the rest.",
           "hard_min": "The lowest water temperature the plugin sets, in °C. Default 20 °C. Too low: in mild weather the boiler stops again and again, and a non-condensing boiler condenses in its flue — take it from the manual. The plugin may suggest a value; it never changes this itself.",
           "room": "With Manual: the setpoint of the warmest room you keep, in °C. Default 20 °C. Too low leaves rooms cold in mild weather; too high raises the whole curve. With Auto, the start value until a zone is known.",
           "exponent": "How the curve bends. Empty picks it from the emitters: radiators 1.3, convectors 1.4, underfloor 1.1 (the floor surface's; the water side is nearly linear, about 1.0). The wrong bend under-heats in frost or overheats in mild weather.",
@@ -856,24 +855,18 @@
       },
       "control_behaviour": {
         "title": "Control behaviour",
-        "description": "Versatile Thermostat's central boiler decides whether the boiler heats, with its own thresholds and activation delay: pick the helper it switches. At the advanced level with full control: the ramp, the decision interval, without a heating switch the \"off\" setpoint, and the boiler's modulation cap where the connection can set it (off by default).",
+        "description": "Versatile Thermostat's central boiler decides whether the boiler heats, with its own thresholds and activation delay: pick the helper it switches. At the advanced level with full control: the ramp, the decision interval, and without a heating switch the \"off\" setpoint.",
         "data": {
           "vt_boiler_helper": "Helper switched by VT's central boiler",
           "ramp_k_per_min": "Setpoint ramp",
           "decision_interval_min": "Decision interval",
-          "off_setpoint": "Off setpoint",
-          "modulation_cap": "Cap the boiler's maximum modulation",
-          "modulation_cap_pct": "Maximum modulation",
-          "modulation_cap_entity": "Maximum modulation entity"
+          "off_setpoint": "Off setpoint"
         },
         "data_description": {
           "vt_boiler_helper": "The on/off helper (input_boolean) that Versatile Thermostat's central boiler turns on and off. VT decides whether the boiler heats, with its own thresholds and activation delay; the plugin follows this helper and sets the water temperature. Create the helper, give VT's central boiler the commands input_boolean.turn_on and input_boolean.turn_off on it, and pick it here. Never point VT's commands at the boiler itself: two controllers would fight. No default: control waits until it is picked.",
           "ramp_k_per_min": "The fastest setpoint change, in K per minute. Default 1. Faster changes stress the boiler and make zones overshoot.",
           "decision_interval_min": "How often the water temperature is decided anew, in minutes; default 5. Heating on and off follows VT's central boiler at once regardless. Shorter follows the weather sooner but moves the water more often under the zones' algorithms.",
-          "off_setpoint": "The setpoint written for \"off\" without a heating switch, in °C. Default 10, below the lowest water temperature. A low setpoint may not switch the boiler's heating off — the pump may keep running. Control without a heating switch is blocked in this version, so it is not written yet.",
-          "modulation_cap": "Off by default. On: while the plugin controls the boiler, it limits the boiler's highest power (its maximum modulation), so a burn may last longer when little heat is needed. It cannot lower the boiler's lowest power: where the house needs less than that, the boiler still starts and stops. The gain is not well proven (a laboratory test and installers' advice). The risk: less heat in cold weather — never use it to save gas on the coldest days. The plugin lifts the cap for 3 hours when the water stays 5 K below its setpoint for 10 minutes, releases it while hot water runs or cannot be told, and at every hand-back. Not offered for a relay.",
-          "modulation_cap_pct": "The highest modulation while capped, in %, 30 to 100; default 70. Never written below 30 %, nor within 10 points of the boiler's lowest power (its powers in the Boiler item). Suggested from this house's data: {cap_suggestion} — the house's design heat load with a 20 % margin, shown only where burns are mostly short and the boiler's powers and the heat load are known; never set by itself.",
-          "modulation_cap_entity": "With a writable entity: the number entity that sets the boiler's maximum modulation — on EMS-ESP its selected burner power (selburnpow), never its burner maximum power (burnmaxpower), which the boiler keeps in its memory; on ESPHome OpenTherm its maximum relative modulation. It is written as the water temperature entity is declared: every 30 s where values lapse, every 5 minutes where they are held. Pick nothing the boiler stores in its memory. Required with the cap."
+          "off_setpoint": "The setpoint written for \"off\" without a heating switch, in °C. Default 10, below the lowest water temperature. A low setpoint may not switch the boiler's heating off — the pump may keep running. Control without a heating switch is blocked in this version, so it is not written yet."
         }
       },
       "control_alarms": {
@@ -941,11 +934,33 @@
           "own_room_controller": "Tick only if the boiler has its own room controller and the relay after hand-back is \"on\": when VT gives no answer, the relay goes on and that controller heats. With \"off\" the tick changes nothing. Off by default.",
           "boiler_heats_above_w": "The boiler's electric power, in W, above which it counts as heating. Empty (default): power is not used as proof. Too low: standby counts as heating; too high: real heating is missed."
         }
+      },
+      "hot_water": {
+        "title": "Hot water",
+        "description": "Off by default. On: the plugin gives Home Assistant a \"Hot-water setpoint\" number that writes the boiler's hot-water setpoint — only when you or an automation change it, at most 10 times in 24 hours, never by itself. This setting may be kept in the boiler's or gateway's permanent memory, which wears with writes: the one exception to the plugin's rule of never writing there, made on purpose. Hot water is never switched on or off, and nothing is scheduled.",
+        "data": {
+          "hot_water_setpoint": "Set the hot-water setpoint from Home Assistant",
+          "hot_water_gateway": "Gateway",
+          "hot_water_entity": "Hot-water setpoint entity",
+          "hot_water_read_back": "Boiler's hot-water setpoint (read-back)",
+          "hot_water_bound_low": "Boiler's lowest hot-water setpoint",
+          "hot_water_bound_high": "Boiler's highest hot-water setpoint"
+        },
+        "data_description": {
+          "hot_water_setpoint": "Off by default. On: a number entity writes the boiler's hot-water setpoint when it is set — by you or an automation — never by itself, at most 10 times in 24 hours. Too high scalds at the tap; too low may starve it or let bacteria grow in a tank.",
+          "hot_water_gateway": "The gateway on this boiler, where control names none and several are set up.",
+          "hot_water_entity": "The number that sets the boiler's hot-water setpoint: on EMS-ESP its selected hot-water temperature (dhw seltemp), on ESPHome its hot-water setpoint. Its own minimum and maximum bound the value.",
+          "hot_water_read_back": "Optional: the boiler's own hot-water setpoint as it reports it (OpenTherm ID 56; on the OTGW firmware TdhwSet). The entity then shows it, and says when a value written is not taken.",
+          "hot_water_bound_low": "Optional: the lowest hot-water setpoint the boiler accepts (OpenTherm ID 48, its lower byte). With both bounds the value stays within them; without, within 35–65 °C.",
+          "hot_water_bound_high": "Optional: the highest hot-water setpoint the boiler accepts (OpenTherm ID 48, its upper byte)."
+        }
       }
     },
     "error": {
       "min_power_not_below_max": "The minimum power must be below the maximum power.",
+      "gas_meter_in_another_role": "This entity already feeds another of the boiler's signals: pick the gas meter itself.",
       "fixed_temperature_missing": "A thermostatic mixing valve (fixed) needs its temperature setting.",
+      "max_flow_needed_for_underfloor": "Underfloor loops without their own mixer need the highest water temperature: the floor's limit from its installer or manual.",
       "need_on_underfloor": "Underfloor heating with a water need: at every call of its zones the boiler goes to this temperature. A floor behind a mixer needs none — leave it empty and the curve gives the water. Submit again to keep it.",
       "hand_back_value_missing": "The value method needs a hand-back value.",
       "hand_back_entity_missing": "The switch method needs the external control switch.",
@@ -976,6 +991,7 @@
       "gateway_unknown": "No OpenTherm Gateway set up in Home Assistant has this ID: every write would fail.",
       "mqtt_topic_invalid": "Enter the topic level as the gateway's firmware uses it, without spaces or the wildcards + and #.",
       "modulation_not_percent": "Modulation is a percentage of the boiler's range: pick a sensor in %.",
+      "temperature_without_unit": "Home Assistant runs in °F and this sensor states no unit: its value could be the device's own °C or °F. Give the entity its unit (e.g. in its settings, or unit_of_measurement in YAML), or pick one that has it.",
       "hand_back_entity_write_type_not_supported": "Declare the external control switch expiring or held: the plugin never writes to the boiler's persistent memory.",
       "hand_back_value_above_max": "The hand-back value is above the highest water temperature or the circuit's maximum: the boiler would get hotter water than the circuit allows.",
       "off_setpoint_near_hand_back_value": "\"Off\" is within 0.5 K of the hand-back value, which returns the boiler to its own control: \"off\" would hand the boiler back instead of stopping heating. Pick another value.",
@@ -985,7 +1001,7 @@
       "max_flow_alarm_not_above_max": "The alarm temperature must be above the circuit's maximum.",
       "entity_not_suitable": "This entity is not of a kind this field takes.",
       "zone_not_room": "{zone}: not a room. The rooms are the thermostats Versatile Thermostat hands to the plugin and counts for its central boiler (“Used by central boiler” ticked in VT).",
-      "entity_for_two_signals": "One entity can feed only one signal: pick another entity, or leave this field empty.",
+      "entity_for_two_signals": "This entity already feeds “{other_signal}”: one entity can feed only one signal. Pick another entity here, or clear “{other_signal}”.",
       "zone_on_boiler_thermostat": "The Versatile Thermostat zone {zone} is built on the boiler's or gateway's own thermostat entity: it would ask for heat whenever the flame burns. Build the zone on a room sensor and its valves or radiator thermostats instead.",
       "invalid_boiler": "A value saved here cannot be used: this version does not know it, it lies outside the form's range, or the section has another shape. Enter it again.",
       "invalid_circuit": "A value saved here cannot be used: this version does not know it, it lies outside the form's range, or the section has another shape. Enter it again.",
@@ -1030,8 +1046,9 @@
       "emitter_twice": "A zone is underfloor or convectors, not both.",
       "vt_helper_not_input_boolean": "Pick an on/off helper (input_boolean).",
       "vt_helper_missing": "This helper does not exist in Home Assistant.",
-      "modulation_cap_entity_missing": "Pick the number entity that sets the boiler's maximum modulation, or switch the cap off.",
-      "modulation_cap_entity_in_another_role": "This entity already has another role in control: pick the one for the maximum modulation."
+      "hot_water_no_gateway": "Several or no OpenTherm Gateways are set up: answer the gateway under Boiler interface first.",
+      "hot_water_entity_missing": "Pick the number entity that sets the boiler's hot-water setpoint, or switch it off.",
+      "hot_water_entity_in_another_role": "This entity already has another role: pick the one for the hot-water setpoint."
     }
   },
   "selector": {
@@ -1055,6 +1072,13 @@
         "passive_fixed": "Thermostatic mixing valve (fixed)"
       }
     },
+    "unmixed_underfloor": {
+      "options": {
+        "yes": "Yes",
+        "no": "No",
+        "dont_know": "I don't know"
+      }
+    },
     "write_path": {
       "options": {
         "none": "No control",
@@ -1075,7 +1099,6 @@
       "options": {
         "opentherm": "OpenTherm thermostat",
         "on_off": "On/off contact (two wires)",
-        "none": "Nothing",
         "unknown": "I don't know"
       }
     },
@@ -1171,10 +1194,10 @@
     },
     "signal_hint": {
       "options": {
-        "opentherm_gw": "OpenTherm Gateway: where one gateway is set up, its boiler device's own entities are filled in below — check them. Its thermostat device has entities of the same names that show what the thermostat sees: not those.",
-        "otgw_mqtt": "OTGW firmware over MQTT: pick the boiler's entities its MQTT discovery made — flame, boiler water temperature (flow), return water temperature, relative modulation, CH water pressure, hot water active and the fault indication.",
+        "opentherm_gw": "OpenTherm Gateway: where one gateway is set up, its boiler device's own entities are filled in below — check them. Its thermostat device has entities of the same names that show what the thermostat sees: not those, except the wired thermostat's setpoint (its \"Room setpoint 1\"). The two faults count only while the fault indication is on: the gateway never clears their details.",
+        "otgw_mqtt": "OTGW firmware over MQTT: where the gateway's value topics feed one entity each, they are filled in below — check them; else pick the boiler's entities — flame, boiler water temperature (flow), return water temperature, relative modulation, CH water pressure, hot water active and the fault indication. The two faults count only while the fault indication is on.",
         "esphome": "ESPHome OpenTherm: pick the ESP's own sensors as its configuration names them — flame_on (flame), t_boiler (flow), t_ret (return), rel_mod_level (modulation), ch_pressure, dhw_active, fault_indication and low_water_pressure.",
-        "ems_esp": "EMS-ESP: pick its boiler entities — burngas (flame), curflowtemp (flow), rettemp (return), curburnpow (modulation), syspress (pressure) and its hot-water active entity.",
+        "ems_esp": "EMS-ESP: pick its boiler entities — burngas (flame), curflowtemp (flow), rettemp (return), curburnpow (modulation), syspress (pressure) and its hot-water active entity. A boiler lockout needs a template sensor from its service codes.",
         "relay": "Relay: no signal is required. Map the flame or the flow temperature only if a sensor shows them.",
         "boiler_module": "The boiler's module or the manufacturer's integration: pick what it shows for the flame, the flow and the return temperature; leave the rest empty.",
         "other_entity": "Pick what the device shows for the flame, the flow and the return temperature; leave the rest empty.",
@@ -1198,9 +1221,10 @@
         "left": "Still to confirm:",
         "fix": "To fix before creating:",
         "ready": "Every section is confirmed: choose “Create”.",
+        "ready_later": "You can choose “Create” now. These sections can wait and be finished later in the integration's options (a repair reminds you):",
         "changed": "Unsaved changes:",
         "unchanged": "No unsaved changes.",
-        "reload_vt": "Versatile Thermostat runs now, so it hands its thermostats to the plugin only once restarted: after “Create”, restart Home Assistant, or reload Versatile Thermostat's entries in Settings → Devices & services. Until then the plugin knows no room."
+        "left_since_setup": "Left for later at the setup, not confirmed yet:"
       }
     },
     "freshness_note": {
@@ -1603,6 +1627,7 @@
               "curve_not_entered": "The heating curve is not entered",
               "one_direct_circuit_only": "At most one circuit fed straight from the boiler and none the boiler mixes can be controlled",
               "underfloor_without_max_flow": "Underfloor heating on an unmixed circuit without its maximum",
+              "underfloor_not_answered": "Not said whether the straight circuit feeds underfloor loops without a mixer",
               "no_vt_boiler_helper": "No helper picked for VT's central boiler",
               "off_setpoint_not_below_hard_min": "\"Off\" is not below the lowest water temperature",
               "hand_back_switch_not_writable": "The external control switch's write type cannot be used",
@@ -1716,21 +1741,11 @@
           "demand_count": {
             "name": "Calling for heat"
           },
-          "modulation_cap": {
-            "name": "Modulation cap"
-          },
           "modulation_cap_state": {
-            "name": "Modulation cap state",
+            "name": "Modulation cap release",
             "state": {
-              "applied": "Applied",
-              "not_holding": "Released: the plugin does not control the boiler now",
-              "hot_water": "Released while hot water runs",
-              "hot_water_unknown": "Released: hot water cannot be told",
-              "lifted": "Lifted for 3 hours: the boiler could not reach its water temperature",
-              "full_range": "Nothing to cap: the cap allowed is 100 %",
-              "no_target": "Not applied: no entity picked for it",
-              "write_failed": "Its write failed; sent again in a minute",
-              "not_shown": "The device does not show the cap"
+              "write_failed": "Release failing: sent again every minute",
+              "not_shown": "Release not shown by the boiler's entity"
             }
           }
         }
@@ -2172,6 +2187,25 @@
             "name": "Long burn without warming: what is missing"
           }
         }
+      },
+      "since_boiler_stopped": {
+        "name": "Since the boiler last stopped",
+        "state_attributes": {
+          "stopped_now": {
+            "name": "Stopped now"
+          },
+          "at_least": {
+            "name": "No stop in the history kept (at least)"
+          }
+        }
+      },
+      "room_active_share": {
+        "name": "Rooms active (24 h)",
+        "state_attributes": {
+          "vt_call_share": {
+            "name": "VT calling the boiler (24 h)"
+          }
+        }
       }
     },
     "binary_sensor": {
@@ -2263,6 +2297,7 @@
               "curve_not_entered": "The heating curve is not entered",
               "one_direct_circuit_only": "At most one circuit fed straight from the boiler and none the boiler mixes can be controlled",
               "underfloor_without_max_flow": "Underfloor heating on an unmixed circuit without its maximum",
+              "underfloor_not_answered": "Not said whether the straight circuit feeds underfloor loops without a mixer",
               "no_vt_boiler_helper": "No helper picked for VT's central boiler",
               "off_setpoint_not_below_hard_min": "\"Off\" is not below the lowest water temperature",
               "hand_back_switch_not_writable": "The external control switch's write type cannot be used",
@@ -2439,7 +2474,7 @@
             }
           },
           "limit": {
-            "name": "Limit (short burns per day)"
+            "name": "Limit (short burns, or the count's rise, per day)"
           }
         }
       },
@@ -2592,6 +2627,7 @@
               "ok": "Agrees with the weather",
               "deviates": "Disagrees with the weather for long",
               "stuck": "Does not move while the weather does",
+              "follows_weather": "Shows the weather entity's own value (a template falling back to the forecast?)",
               "unknown": "Not enough data to tell"
             }
           },
@@ -2733,6 +2769,20 @@
             "name": "Kept for tuning"
           }
         }
+      },
+      "rooms_keep_calling": {
+        "name": "Rooms keep calling",
+        "state_attributes": {
+          "rooms": {
+            "name": "Rooms"
+          },
+          "zones": {
+            "name": "Zones"
+          },
+          "burning_hours": {
+            "name": "Hours without a stop"
+          }
+        }
       }
     },
     "switch": {
@@ -2749,6 +2799,23 @@
       },
       "reset_heating_threshold": {
         "name": "Reset measured heating threshold"
+      }
+    },
+    "number": {
+      "hot_water_setpoint": {
+        "name": "Hot-water setpoint",
+        "state_attributes": {
+          "confirmed": {
+            "name": "Taken by the boiler",
+            "state": {
+              "true": "Yes",
+              "false": "No"
+            }
+          },
+          "writes_left": {
+            "name": "Writes left in 24 h"
+          }
+        }
       }
     }
   },
@@ -2797,6 +2864,9 @@
     },
     "blocked_underfloor_without_max_flow": {
       "message": "Underfloor heating on an unmixed circuit needs a maximum flow temperature for that circuit. Other reasons: {count} (all are listed on the control state)."
+    },
+    "blocked_underfloor_not_answered": {
+      "message": "Say in the circuit's settings whether this circuit feeds underfloor loops without their own mixer; until then control stays off, as too hot water can damage a floor. Other reasons: {count} (all are listed on the control state)."
     },
     "blocked_ha_starting": {
       "message": "Home Assistant is still starting. Other reasons: {count} (all are listed on the control state)."
@@ -2968,6 +3038,15 @@
     },
     "blocked_vt_command_not_helper": {
       "message": "Versatile Thermostat's central boiler commands switch something other than the helper picked here, so two controllers would drive the boiler. Point both commands at the helper — a repair issue names what they switch now. Other reasons: {count} (all are listed on the control state)."
+    },
+    "hot_water_rate_limited": {
+      "message": "The hot-water setpoint was written {limit} times in the last 24 hours: no more until the oldest write is a day old. The boiler may keep this value in memory that wears with writes."
+    },
+    "hot_water_outside_bounds": {
+      "message": "The hot-water setpoint must lie between {low} and {high} °C."
+    },
+    "hot_water_write_failed": {
+      "message": "The hot-water setpoint could not be written: {error}"
     }
   },
   "issues": {
@@ -3033,7 +3112,28 @@
     },
     "vt_thermostats_not_counted": {
       "title": "Versatile Thermostat's central boiler does not count some thermostats",
-      "description": "{zones}: Versatile Thermostat hands these thermostats to the plugin, but its central boiler does not count them, so they are no rooms of the plugin's and never make the boiler heat. If the boiler heats their rooms, tick “Used by central boiler” in each one's settings in VT. A circuit that lists one of them gets nothing from it until then."
+      "fix_flow": {
+        "step": {
+          "choose": {
+            "title": "Left out of the central boiler on purpose?",
+            "description": "{zones}: Versatile Thermostat hands these thermostats to the plugin, but its central boiler does not count them, so they are no rooms of the plugin's and never make the boiler heat.\n\n- A forgotten tick: if the boiler heats their room and they should ask for heat, tick “Used by central boiler” in each one's settings in VT. This notice goes once VT counts them.\n- Left out on purpose — a radiator left open as the circuit's bypass, say: pick them here. They get the circuit's water and never ask for heat; the plugin names them no more, and the circuit's settings undo it.\n\nA thermostat over other VT thermostats (one setpoint over a floor loop and a radiator) is never named here: VT's central boiler counts the thermostats below it.",
+            "data": {
+              "outside_boiler": "Outside the boiler on purpose",
+              "circuit": "Their circuit"
+            },
+            "data_description": {
+              "outside_boiler": "Only those VT's central boiler should not count. A room that needs the boiler to heat is not one of them: tick it in VT.",
+              "circuit": "The circuit whose water they get."
+            }
+          }
+        },
+        "error": {
+          "nothing_picked": "Pick at least one, or close this window and tick the others in VT: this notice goes by itself once VT counts them."
+        },
+        "abort": {
+          "not_running": "The integration is not running now: try again once it runs."
+        }
+      }
     },
     "dhw_split_suspect": {
       "title": "Hot water and heating may be told apart wrongly",
@@ -3239,6 +3339,10 @@
       "title": "Underfloor heating without a water limit",
       "description": "These circuits feed underfloor heating straight from the boiler, without a mixing valve, and have no maximum flow temperature: {circuits}. Water that is too hot can damage a floor. Enter each circuit's maximum flow temperature — the floor's limit from its installer or manual — in the integration's options; until then control stays blocked."
     },
+    "installation_underfloor_not_answered": {
+      "title": "Underfloor heating without a mixer: not answered",
+      "description": "These circuits get their water straight from the boiler, and their settings do not say whether they feed underfloor loops without their own mixer: {circuits}. Answer \"Yes\" or \"No\" in each circuit's settings, and with \"Yes\" enter its highest water temperature. Until then control stays off."
+    },
     "esphome_no_repeats": {
       "title": "ESPHome sensors do not repeat unchanged values",
       "description": "{entity} did not report an unchanged value again in six hours: Home Assistant writes an ESPHome sensor only on a change, unless the ESP sends it with force_update: true. Without it a steady value cannot be told from a frozen one, and these sensors are judged by availability alone. Add force_update: true to them in the ESP's configuration."
@@ -3274,6 +3378,14 @@
     "frost_moved_to_vt": {
       "title": "Frost protection is now Versatile Thermostat's alone",
       "description": "The plugin no longer heats on its own against frost. Versatile Thermostat does it: give every thermostat a frost preset, or set VT's central mode to \"Frost protection\", and keep VT's central boiler's two commands on the helper picked in the plugin. In VT, \"Stopped\" means nothing heats, not even against frost."
+    },
+    "modulation_cap_not_released": {
+      "title": "A modulation cap may still limit the boiler",
+      "description": "An earlier version of the plugin may have left a cap on the boiler's maximum modulation, and it could not be released: its write fails, or the boiler's entity does not show it. The plugin keeps trying every minute. The cap is gone from the plugin; check the boiler's maximum modulation in its gateway or device, and set it back to the boiler's own (usually 100 %) if it is still lower."
+    },
+    "setup_unfinished": {
+      "title": "Smart Boiler's setup is not finished",
+      "description": "Some sections were left for later when the entry was made. Open Settings → Devices & services → Smart Boiler → Configure: the menu names them; confirm each and choose “Save and finish”. Until then they run with their defaults, and control stays off where they are needed. A circuit's rooms can be picked once Versatile Thermostat has handed them over."
     }
   },
   "services": {

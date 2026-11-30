@@ -811,7 +811,8 @@ async def controlling_with_the_plugin(
             "signals": boiler.mapping(),
             "boiler": {"class": "flow_setpoint", "dhw": "combi"},
             "parameters": {"boiler_min_power": 4.0, "boiler_max_power": 25.0},
-            "monitor": {"monitoring_days": 0},
+            # I14.1: the circuit straight from the boiler feeds no underfloor without a mixer.
+            "circuits": [{"id": "main", "control": "unmixed_shared", "unmixed_underfloor": "no"}],
             "control": {
                 "write_path": "entity",
                 "setpoint_entity": FLOW_NUMBER,

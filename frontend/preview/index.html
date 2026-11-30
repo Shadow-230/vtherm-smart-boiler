@@ -3,7 +3,9 @@
   The Boiler page on sample data, for screenshots (frontend/scripts/screenshots.mjs): a stand-in
   for Home Assistant's `hass` object and theme. Sample values only — no real installation.
   ?lang=en|pl, ?dark=1, ?user=1 (a user who is not an administrator), ?dhw=1 (hot water),
-  ?combi=1 (a combi boiler), ?flame=0 (called for heat, the burner between burns),
+  ?combi=1 (a combi boiler), ?flame=0 (called for heat, the burner between burns), ?one=1 (one
+  circuit straight from the boiler feeding radiators and underfloor, the boiler's own maximum
+  65 °C below the circuit's 70 °C),
   ?cards=1&column=340 (the cards in one dashboard column of that width, in px).
 -->
 <html lang="en">
@@ -112,6 +114,7 @@
     entity("button.reset_threshold", "unknown"),
   ]);
   const combi = query.get("combi");
+  const one = query.get("one");
   const installation = {
     entry_id: "sample", title: "Boiler",
     boiler: combi ? { type: "combi", dhw: "combi", condensing: true } : { type: "single_tank", dhw: "storage", condensing: true },
@@ -119,19 +122,24 @@
       {
         id: "radiators", name: lang === "pl" ? "Grzejniki" : "Radiators", control: "unmixed_shared",
         fixed_temperature: null, max_flow: null, needed: null,
-        zones: [zones[1], zones[2], zones[4]].map((z) => ({ entity_id: z, emitter: "radiator" })),
+        zones: [
+          ...[zones[1], zones[2], zones[4]].map((z) => ({ entity_id: z, emitter: "radiator" })),
+          ...(one ? [zones[0], zones[3]] : []).map((z) => ({ entity_id: z, emitter: "underfloor" })),
+        ],
       },
       {
         id: "floor", name: lang === "pl" ? "Podłogówka" : "Underfloor", control: "passive_fixed",
         fixed_temperature: 35, max_flow: 45, needed: null,
         zones: [zones[0], zones[3]].map((z) => ({ entity_id: z, emitter: "underfloor" })),
       },
-    ],
+    ].slice(0, one ? 1 : 2),
     signals: {
       flame: "binary_sensor.flame", flow: "sensor.flow", return: "sensor.return", outdoor: "sensor.outdoor",
       modulation: "sensor.modulation", dhw_active: "binary_sensor.dhw", pressure: "sensor.pressure",
+      ch_active: "binary_sensor.ch",
     },
     weather: null,
+    heat_demand: "input_boolean.vt_boiler",
     entities: {
       control: "switch.control", control_state: "sensor.control_state",
       control_setpoint: "sensor.control_setpoint", demand_count: "sensor.calling",
@@ -153,7 +161,7 @@
     short_burn_min: 10,
     curve: {
       entered: true, design_outdoor: -15, design_flow: 55, room: 20, exponent: 1.3, offset: 0,
-      hard_min: 20, hard_max: 70, circuit_max: null, boiler_max: null, room_auto: true,
+      hard_min: 20, hard_max: one ? 90 : 70, circuit_max: one ? 70 : null, boiler_max: one ? 65 : null, room_auto: true,
       comfort_correction: false, correction_max_k: 3, advanced: true,
     },
   };
@@ -204,6 +212,8 @@
       push("binary_sensor.dhw", dhw ? "on" : "off", null, lu);
       push("sensor.modulation", on ? "34" : "0", null, lu);
       push("binary_sensor.boiler_called", calls.length ? "on" : "off", null, lu);
+      push("input_boolean.vt_boiler", calls.length ? "on" : "off", null, lu);
+      push("binary_sensor.ch", on && !dhw ? "on" : "off", null, lu);
       // The rooms calling are not recorded; the circuits they are on are.
       push("sensor.calling", String(calls.length), { calling_circuits: circuitsOf(calls) }, lu);
       push("sensor.control_setpoint", calls.length ? sp.toFixed(1) : "unknown", { requested: calls.length ? sp : null, read_back: calls.length ? sp : null }, lu);

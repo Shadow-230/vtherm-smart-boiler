@@ -308,6 +308,27 @@ def _forecast_snapshots(data: MonitorData) -> Value:
     return data.forecast_snapshots
 
 
+def _since_stopped(data: MonitorData) -> Value:
+    """I14.15: hours since the boiler last stopped (0 while it is stopped); unknown with the
+    flame unknown."""
+    since = data.stops.stop.since_s
+    return None if since is None else round(since / 3600.0, 1)
+
+
+def _since_stopped_attributes(data: MonitorData) -> dict[str, Any]:
+    stop = data.stops.stop
+    return {"stopped_now": stop.stopped_now, "at_least": stop.at_least}
+
+
+def _room_active_share(data: MonitorData) -> Value:
+    """I14.15: how much of the last day some room was active, as VT shows it."""
+    return _percent(data.stops.room_active_share)
+
+
+def _room_active_attributes(data: MonitorData) -> dict[str, Any]:
+    return {"vt_call_share": _percent(data.stops.vt_call_share)}
+
+
 def _round(value: float | None, digits: int) -> float | None:
     return None if value is None else round(value, digits)
 
@@ -317,6 +338,23 @@ def _percent(value: float | None) -> float | None:
 
 
 BOILER_SENSORS: tuple[BoilerSensorDescription, ...] = (
+    # I14.15: the boiler stops once the rooms are warm — how long since it last did, and how
+    # much of the day some room kept it going.
+    BoilerSensorDescription(
+        key="since_boiler_stopped",
+        device_class=SensorDeviceClass.DURATION,
+        native_unit_of_measurement=UnitOfTime.HOURS,
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=_since_stopped,
+        attributes_fn=_since_stopped_attributes,
+    ),
+    BoilerSensorDescription(
+        key="room_active_share",
+        native_unit_of_measurement=UnitOfRatio.PERCENTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=_room_active_share,
+        attributes_fn=_room_active_attributes,
+    ),
     BoilerSensorDescription(
         key="starts_per_hour",
         native_unit_of_measurement="/h",
@@ -728,14 +766,10 @@ class ControlStateSensor(ControlEntity, SensorEntity):
 
 
 def _cap(status: Any) -> dict[str, Any]:
-    """I13.7: the modulation cap in force, in %, and why it is applied or released — only where
-    the user switched it on, or one is left to release."""
+    """I14.3: a modulation cap an earlier version left, while its release is not done."""
     if status.modulation_cap_state is None:
         return {}
-    return {
-        "modulation_cap": status.modulation_cap,
-        "modulation_cap_state": status.modulation_cap_state,
-    }
+    return {"modulation_cap_state": status.modulation_cap_state}
 
 
 class DemandCountSensor(ControlEntity, SensorEntity):

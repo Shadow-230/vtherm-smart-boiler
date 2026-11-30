@@ -55,8 +55,6 @@ from .core.alarms import (
     ADD_WATER_RANGE_BAR,
     CIRCUIT_ALARM_MIN,
     CIRCUIT_ALARM_RISE_K,
-    DEFAULT_FREQUENT_STARTS_PER_HOUR,
-    DEFAULT_UNSTABLE_BURNS_PER_DAY,
     FLUE_GAS_CONDENSING_BAND,
     Band,
     add_water_band,
@@ -75,7 +73,7 @@ from .core.installation import (
     Installation,
     Zone,
 )
-from .core.metrics import DEFAULT_CONDENSING_RETURN, ModulationScale
+from .core.metrics import DEFAULT_SHORT_BURN_S, ModulationScale, condensing_return_for
 from .core.monitor import MonitorOptions
 from .core.parameters import Estimate, ParameterKey, ParameterSet, Source
 from .core.signals import SIGNAL_PRECEDENCE, Signal
@@ -111,20 +109,29 @@ CIRCUIT_BOUNDS: Mapping[str, tuple[float, float]] = MappingProxyType(
         "needed_temperature": (20.0, 90.0),  # I8 (F3): a circuit run by other automation's
     }
 )
-# Shorter would let control start before the monitoring period (X5); the integration tests lift
-# it in their one place to start control at once.
-MONITORING_DAYS_BOUNDS = (7.0, 60.0)
+# I14.14: the monitor's judgements have no fields (the owner's decision of 2026-11-29); their
+# values live in the code. The days of data the verdict needs: 7, the shortest a week of weather
+# gives (the integration tests lower it in their one place, to judge at once). The days the
+# verdict covers: the latest 28 with data — four weeks, longer than the three a heat-loss
+# signature needs (Annex 71); no standard sets one (provisional, K4;
+# research/2026-11-29-i14-curves-and-thresholds.md). Stored values from before go at minor
+# version 27.
+MONITORING_DAYS = 7.0
+VERDICT_WINDOW_DAYS = 28
+MONITOR_REMOVED = (
+    "condensing_return",
+    "short_burn_min",
+    "monitoring_days",
+    "verdict_window_days",
+    "starts_per_hour_limit",
+    "unstable_burns_limit",
+)
 MONITOR_BOUNDS: Mapping[str, tuple[float, float]] = MappingProxyType(
     {
-        "condensing_return": (40.0, 65.0),
-        "short_burn_min": (1.0, 60.0),
-        "verdict_window_days": (7.0, 365.0),
         "pressure_high_warning": (1.5, 4.0),
         "pressure_high_alarm": (1.5, 4.0),
         "flue_gas_warning": (40.0, 200.0),
         "flue_gas_alarm": (40.0, 200.0),
-        "starts_per_hour_limit": (2.0, 60.0),
-        "unstable_burns_limit": (1.0, 100.0),
     }
 )
 FRESHNESS_BOUNDS_MIN = (1.0, 1440.0)
@@ -158,6 +165,30 @@ def section_fits(key: str, value: object) -> bool:
     return isinstance(value, Mapping)
 
 
+# I14.7 (N6): gas use estimates, a feature switched on in the boiler's section — the gas meter
+# and the gas rates are its inputs.
+GAS_USE = "gas_use"
+GAS_METER_KEY = "gas_meter"
+GAS_RATE_KEYS = ("gas_at_min_power", "gas_at_max_power")
+
+
+def gas_use(options: Mapping[str, Any]) -> bool:
+    """I14.7: whether gas use is estimated — as switched in the boiler's section; an entry from
+    before the switch (or with an answer this version cannot read) keeps it on where it has a
+    gas meter or a gas rate, off otherwise: a new entry starts off."""
+    boiler = options.get(BOILER)
+    stored = boiler.get(GAS_USE) if isinstance(boiler, Mapping) else None
+    if isinstance(stored, bool):
+        return stored
+    signals = options.get(SIGNALS)
+    parameters = options.get(PARAMETERS)
+    metered = isinstance(signals, Mapping) and bool(signals.get(GAS_METER_KEY))
+    rated = isinstance(parameters, Mapping) and any(
+        parameters.get(key) not in (None, "") for key in GAS_RATE_KEYS
+    )
+    return metered or rated
+
+
 def _section(options: Mapping[str, Any], key: str) -> Any:
     """A stored section; none stored, an empty one. One of another shape — a list where a mapping
     belongs, text where a section belongs — raises ``ConfigError(invalid_<section>, key)``
@@ -179,8 +210,6 @@ class AlarmThresholds:
     pressure_low: Band | None = None
     pressure_high: Band | None = None  # decision 13: none without the user's limits
     flue_gas: Band = FLUE_GAS_CONDENSING_BAND
-    starts_per_hour: int = DEFAULT_FREQUENT_STARTS_PER_HOUR
-    unstable_burns_per_day: int = DEFAULT_UNSTABLE_BURNS_PER_DAY
 
     @property
     def add_water_below(self) -> float | None:
@@ -191,7 +220,7 @@ class AlarmThresholds:
 @dataclass(frozen=True, slots=True)
 class MonitorConfig:
     monitor: MonitorOptions = field(default_factory=MonitorOptions)
-    monitoring_days: float = 7.0
+    monitoring_days: float = MONITORING_DAYS
     alarms: AlarmThresholds = field(default_factory=AlarmThresholds)
 
 
@@ -292,6 +321,8 @@ class EntryConfig:
     # kept it (X5.2): inactive and named; control is blocked.
     shared_signals: Mapping[Signal, Signal] = field(default_factory=dict)
     panel: BoilerPanel = field(default_factory=BoilerPanel)  # the setup's first answers (I6)
+    # I14.7: gas use estimated; off, neither the gas meter nor the gas rates reach the monitor.
+    gas_use: bool = True
     # I8 (decision F3): circuits run by other automation's request and need entities.
     circuit_request_entities: dict[str, str] = field(default_factory=dict)
     # Each circuit as the user knows it — its name, else its number (I8, decision F2) — by ID.
@@ -336,6 +367,9 @@ class EntryConfig:
         cannot be used leaves control out with ``control_problem`` set instead of failing, so
         the monitor keeps running and a hand-back still owed can go out."""
         signals, shared = _signals(_section(options, SIGNALS))
+        gas = gas_use(options)
+        if not gas:  # I14.7: the gas inputs stay in the options, unused
+            signals.pop(Signal.GAS_METER, None)
         stored_boiler = _section(options, BOILER)
         panel_problem: str | None = None
         try:
@@ -358,7 +392,12 @@ class EntryConfig:
         errors = [i for i in installation.issues() if i.severity.value == "error"]
         if errors:
             raise ConfigError(errors[0].code.value, errors[0].subject)
-        parameters = _parameters(_section(options, PARAMETERS), _section(options, BUILDING))
+        stored_parameters = _section(options, PARAMETERS)
+        if not gas:
+            stored_parameters = {
+                k: v for k, v in stored_parameters.items() if k not in GAS_RATE_KEYS
+            }
+        parameters = _parameters(stored_parameters, _section(options, BUILDING))
         freshness, weather_max_age = _freshness(_section(options, FRESHNESS))
         monitor = _monitor(
             _section(options, MONITOR),
@@ -398,6 +437,7 @@ class EntryConfig:
             weather_max_age_s=weather_max_age,
             shared_signals=shared,
             panel=panel,
+            gas_use=gas,
         )
 
 
@@ -580,6 +620,13 @@ def _circuit_number(item: Mapping[str, Any], key: str) -> float | None:
 REQUEST_ENTITY = "request_entity"
 NEEDED_ENTITY = "needed_entity"
 NEEDED_TEMPERATURE = "needed_temperature"
+# I14.1: whether a circuit fed straight from the boiler feeds underfloor loops without their own
+# mixer — "yes", "no" or "dont_know", asked beside its type.
+UNMIXED_UNDERFLOOR = "unmixed_underfloor"
+UNMIXED_UNDERFLOOR_ANSWERS = {"yes": True, "no": False, "dont_know": None}
+# I14.8 (N28): the VT thermostats on a circuit that VT's central boiler leaves out on purpose —
+# by the user's choice in the repair or the circuit's form: no rooms, never asking for heat.
+OUTSIDE_BOILER = "outside_boiler"
 
 
 @dataclass(frozen=True, slots=True)
@@ -613,6 +660,11 @@ def _circuits(data: Any) -> tuple[tuple[Circuit, ...], CircuitEntities]:
             CircuitControl, item, "control", CircuitControl.UNMIXED_SHARED, "invalid_circuit"
         )
         other = control is CircuitControl.SEPARATE  # its request and need, kept otherwise
+        # I14.1: an answer this version does not know, or one edited by hand, is no answer.
+        answer = item.get(UNMIXED_UNDERFLOOR)
+        underfloor = UNMIXED_UNDERFLOOR_ANSWERS.get(answer) if isinstance(answer, str) else None
+        # I14.8: the thermostats outside the boiler on purpose; anything but entity IDs passed.
+        outside = item.get(OUTSIDE_BOILER)
         circuits.append(
             Circuit(
                 circuit_id,
@@ -622,6 +674,12 @@ def _circuits(data: Any) -> tuple[tuple[Circuit, ...], CircuitEntities]:
                 alarm_at,
                 alarm_s,
                 _circuit_number(item, NEEDED_TEMPERATURE) if other else None,
+                unmixed_underfloor=underfloor,
+                outside_zones=frozenset(
+                    zone
+                    for zone in (outside if isinstance(outside, list) else [])
+                    if isinstance(zone, str) and zone
+                ),
             )
         )
         if item.get("flow_entity"):
@@ -832,8 +890,7 @@ def _parameters(data: Mapping[str, Any], building: Mapping[str, Any]) -> Paramet
 
 def _monitor_value(data: Mapping[str, Any], key: str, default: float | None) -> float:
     """A stored monitor number within the form's bounds; none stored, ``default``."""
-    bounds = MONITORING_DAYS_BOUNDS if key == "monitoring_days" else MONITOR_BOUNDS[key]
-    value = _bounded("invalid_monitor", data, key, bounds)
+    value = _bounded("invalid_monitor", data, key, MONITOR_BOUNDS[key])
     if value is None:
         value = default
     if value is None:  # a band without a default limit: nothing to fall back on
@@ -854,15 +911,14 @@ def control_sets_water(boiler: Boiler, control: Any) -> bool:
 def _monitor(
     data: Mapping[str, Any], boiler: Mapping[str, Any], sets_water: bool = False
 ) -> MonitorConfig:
-    monitoring_days = _monitor_value(data, "monitoring_days", 7.0)
-    window_days = _bounded(
-        "invalid_monitor", data, "verdict_window_days", MONITOR_BOUNDS["verdict_window_days"]
-    )
-    window = None if window_days is None else int(window_days)
+    """The monitor's settings: the flue-gas and pressure limits the user enters; the rest in the
+    code (I14.14) — the condensing return from the heat source, the short burn, the days of
+    data and the verdict's window. A value from before stored for them is not read."""
+    monitoring_days = MONITORING_DAYS
     return MonitorConfig(
         monitor=MonitorOptions(
-            condensing_return=_monitor_value(data, "condensing_return", DEFAULT_CONDENSING_RETURN),
-            short_burn_s=_monitor_value(data, "short_burn_min", 10.0) * 60.0,
+            condensing_return=condensing_return_for(boiler.get("heat_source")),
+            short_burn_s=DEFAULT_SHORT_BURN_S,
             modulation_scale=_enum(
                 ModulationScale, boiler, "modulation_scale", ModulationScale.RANGE, "invalid_boiler"
             ),
@@ -874,9 +930,7 @@ def _monitor(
                 control_sets_water=sets_water,
             ),
             # Never shorter than the monitoring period: the verdict could not be reached.
-            verdict_window_days=(
-                None if window is None else max(window, math.ceil(monitoring_days))
-            ),
+            verdict_window_days=max(VERDICT_WINDOW_DAYS, math.ceil(monitoring_days)),
         ),
         monitoring_days=monitoring_days,
         alarms=_alarm_thresholds(data),
@@ -965,13 +1019,10 @@ def _add_water(data: Mapping[str, Any]) -> Band | None:
 
 
 def _alarm_thresholds(data: Mapping[str, Any]) -> AlarmThresholds:
-    starts, burns = "starts_per_hour_limit", "unstable_burns_limit"
     return AlarmThresholds(
         pressure_low=_add_water(data),
         pressure_high=_pressure_high(data),
         flue_gas=_band(data, "flue_gas", FLUE_GAS_CONDENSING_BAND),
-        starts_per_hour=int(_monitor_value(data, starts, DEFAULT_FREQUENT_STARTS_PER_HOUR)),
-        unstable_burns_per_day=int(_monitor_value(data, burns, DEFAULT_UNSTABLE_BURNS_PER_DAY)),
     )
 
 
