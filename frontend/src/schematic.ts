@@ -26,12 +26,21 @@ const TANK_WALL = 345;
 const TAP_END = 416;
 const HOT_Y = 216;
 const COLD_Y = 396;
+// Each circuit's pump on its supply, and a mixer's three-way valve above it.
+const PUMP_Y = 252;
+const VALVE_Y = 205;
 // A circuit that feeds both radiators and underfloor rooms (I14.16, N31; the owner, 2026-11-30):
 // below its pump its supply splits at a tee into two parallel branches, a radiator on the left and
 // a floor loop on the right with a clear gap between them; each returns on its own, and the two
 // returns join the circuit's return above a mixer's bypass (y 432). The two are shorter than a
-// single emitter, so each one's name fits under it, above the returns.
-const TEE_Y = 277;
+// single emitter, so each one's name fits under it, above the returns. The tee sits well above the
+// two, 37 over where they take their water and 43 over the radiator's bars, so the water clearly
+// comes down into them (the owner's "variant B", 2026-11-30). Its pump and a mixer's valve sit
+// higher to make room, in the free space below the supply pipe; a circuit feeding one kind keeps
+// them where they were.
+const TEE_Y = 255;
+const BRANCH_PUMP_Y = 230; // 25 above the tee, as before
+const BRANCH_VALVE_Y = 185; // halfway between the supply pipe and the pump: about 20 clear of each
 const BRANCH_TOP = 292; // where the two take their water
 const BRANCH_BOTTOM = 368; // where they give it back
 const COLLECTOR_Y = 414; // where their returns join
@@ -370,20 +379,23 @@ export function drawSchematic(installation: Installation, mode: Mode, active: Se
     const rx = returnOf(c);
     const on = c.active;
     const mixing = c.kind !== "direct";
-    // A circuit feeding both splits below its pump; the others feed their emitter at y 290.
+    // A circuit feeding both splits at a tee below its pump, its pump and valve higher than on the
+    // others, which feed their emitter at y 290.
     const fed = c.branches ? TEE_Y : 290;
+    const pumpY = c.branches ? BRANCH_PUMP_Y : PUMP_Y;
+    const valveY = c.branches ? BRANCH_VALVE_Y : VALVE_Y;
     if (mixing) {
-      add(`M${sx} ${SUPPLY_Y}V194`, on ? "red" : "gray", on);
-      add(`M${sx} 216V${fed}`, on ? "mix" : "gray", on);
+      add(`M${sx} ${SUPPLY_Y}V${valveY - 11}`, on ? "red" : "gray", on);
+      add(`M${sx} ${valveY + 11}V${fed}`, on ? "mix" : "gray", on);
       for (const port of ["top", "bottom", "left"] as const) {
-        p[on ? "valveOn" : "valveOff"] += valvePort(sx, 205, port);
+        p[on ? "valveOn" : "valveOff"] += valvePort(sx, valveY, port);
       }
-      add(`M${rx} 432H${c.cx - 68}V205H${sx - 11}`, on ? "blue" : "gray", on);
+      add(`M${rx} 432H${c.cx - 68}V${valveY}H${sx - 11}`, on ? "blue" : "gray", on);
     } else {
       add(`M${sx} ${SUPPLY_Y}V${fed}`, on ? "red" : "gray", on);
     }
-    p.pumps += circle(sx, 252, 13);
-    p[on ? "pumpOn" : "pumpOff"] += `M${sx - 7} 246L${sx + 7} 246L${sx} 260Z`;
+    p.pumps += circle(sx, pumpY, 13);
+    p[on ? "pumpOn" : "pumpOff"] += `M${sx - 7} ${pumpY - 6}L${sx + 7} ${pumpY - 6}L${sx} ${pumpY + 8}Z`;
     const supply = on ? (mixing ? "mix" : "red") : "gray";
     const back = on ? "blue" : "gray";
     if (c.branches) {
