@@ -57,6 +57,11 @@ const VIEWS = [
   { name: "desktop-pl-four-circuits", width: 1280, height: 900, query: "?circuits=4", scale: 2 },
   { name: "wide-pl-five-circuits-dark", width: 1280, height: 1100, query: "?circuits=5&dark=1&cards=1&column=1200", scale: 1, cards: true, column: true },
   { name: "phone-en-five-circuits", width: 390, height: 844, query: "?lang=en&circuits=5", scale: 2 },
+  // The owner, 2026-11-30: five circuits' names and how each is fed, on the page at 1280 px, where
+  // they ran into each other, and in a card a little wider than one that lists them instead.
+  { name: "desktop-pl-five-circuits", width: 1280, height: 900, query: "?circuits=5", scale: 2 },
+  { name: "desktop-en-five-circuits-dark", width: 1280, height: 900, query: "?lang=en&circuits=5&dark=1", scale: 1 },
+  { name: "column-520-pl-five-circuits", width: 900, height: 900, query: "?circuits=5&cards=1&column=520", scale: 2, cards: true, column: true },
   // The burner's modulation without its signal mapped: the card says where to map it.
   { name: "desktop-en-no-modulation", width: 1280, height: 900, query: "?lang=en&nomod=1", scale: 1 },
   // I14.12: the page's numbers changed on the curve card, the VT thresholds tile; a fresh entry
@@ -88,8 +93,9 @@ const TANK = { x1: 255, y1: 195, x2: 345, y2: 415 };
 
 // Every schematic on the page: no two labels overlap, the boiler's state stays inside its body and
 // clear of the flame, the words beside the drawing stay off the boiler and the tank, and none leaves
-// the card. A word is measured by its text, a value by its badge; the badges sit on the pipes, so
-// they may touch the boiler's edge.
+// the card or runs below the drawing. A word is measured by its text, a value by its badge, a
+// circuit's name and how it is fed by their block, which cuts what does not fit; the badges sit on
+// the pipes, so they may touch the boiler's edge.
 function schematicProblems({ BOILER, TANK }) {
   const all = (root, tag, found = []) => {
     for (const element of root.querySelectorAll("*")) {
@@ -113,7 +119,8 @@ function schematicProblems({ BOILER, TANK }) {
     const flame = root.querySelector("svg.flame").getBoundingClientRect();
     const host = schematic.getBoundingClientRect();
     const extent = (span) => {
-      if (!span.classList.contains("text") && !span.classList.contains("inside")) return span.getBoundingClientRect();
+      const words = span.classList.contains("text") || span.classList.contains("inside");
+      if (!words || span.classList.contains("named")) return span.getBoundingClientRect();
       const range = document.createRange();
       range.selectNodeContents(span);
       return range.getBoundingClientRect();
@@ -129,6 +136,7 @@ function schematicProblems({ BOILER, TANK }) {
     labels.forEach((a, i) => {
       for (const b of labels.slice(i + 1)) if (meets(a.rect, b.rect)) problems.push(`"${a.text}" overlaps "${b.text}"`);
       if (a.rect.left < host.left || a.rect.right > host.right) problems.push(`"${a.text}" leaves the card`);
+      if (a.rect.bottom > d.bottom + 0.5) problems.push(`"${a.text}" runs below the drawing`);
       if (a.inside) {
         const r = a.rect;
         if (r.left < boiler.left || r.right > boiler.right || r.top < boiler.top || r.bottom > boiler.bottom)

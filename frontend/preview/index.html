@@ -143,12 +143,14 @@
   const combi = query.get("combi");
   const one = query.get("one");
   // ?circuits=4|5: that many circuits sharing the width: one feeding radiators and underfloor
-  // straight from the boiler, taking heat, next to one behind other automation's mixer; another
-  // feeding both behind its own mixer; at five, an underfloor one straight from the boiler.
+  // straight from the boiler, taking heat, next to one behind other automation's mixer, which
+  // needs 55 °C; another feeding both behind its own mixer; at five, an underfloor one behind a
+  // thermostatic valve — the longest words under the circuits.
   const many = Math.min(5, Math.max(0, Number(query.get("circuits")) || 0));
-  const sampleCircuit = (id, pl, en, control, emitters) => ({
+  const sampleCircuit = (id, pl, en, control, emitters, extra = {}) => ({
     id, name: lang === "pl" ? pl : en, control, fixed_temperature: null, max_flow: null, needed: null,
     zones: emitters.map((emitter, k) => ({ entity_id: `climate.${id}_${k}`, emitter })),
+    ...extra,
   });
   const fresh = query.get("fresh");
   const heatnow = query.get("heatnow");
@@ -171,9 +173,9 @@
       },
     ].slice(0, one || many ? 1 : 2).concat(many ? [
       sampleCircuit("ground", "Parter", "Ground floor", "unmixed_shared", ["radiator", "underfloor"]),
-      sampleCircuit("garage", "Garaż", "Garage", "separate", ["radiator"]),
+      sampleCircuit("garage", "Garaż", "Garage", "separate", ["radiator"], { needed: 55 }),
       sampleCircuit("annex", "Oficyna", "Annex", "separate", ["radiator", "underfloor"]),
-      sampleCircuit("workshop", "Warsztat", "Workshop", "unmixed_shared", ["underfloor"]),
+      sampleCircuit("workshop", "Warsztat", "Workshop", "passive_fixed", ["underfloor"], { fixed_temperature: 35 }),
     ].slice(0, many - 1) : []),
     signals: {
       flame: "binary_sensor.flame", flow: "sensor.flow", return: "sensor.return", outdoor: "sensor.outdoor",

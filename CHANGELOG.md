@@ -15,6 +15,10 @@ are GitHub pre-releases.
   ("radiators", "underfloor") — before, the two touched and read as one; the pump and the tee sit
   higher, leaving more room above the two (the owner's variant B). Circuits with one kind of
   emitter are drawn as before.
+- The Boiler page's schematic with 4–5 circuits: a mixer's bypass stays inside its own circuit's
+  share instead of merging with its neighbour's return, and each circuit's name and how it is fed
+  wrap to its share (smaller at 4–5 circuits, shortened only as a last resort, the full text as a
+  tooltip) instead of running into the next circuit's.
 
 ## [0.2.3-beta.3] — 2026-11-30 — beta
 
