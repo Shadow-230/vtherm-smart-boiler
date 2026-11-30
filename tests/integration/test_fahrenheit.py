@@ -180,7 +180,7 @@ async def test_the_curve_item_asks_in_fahrenheit_and_stores_celsius(
     result = await to_control_curve(hass, entry_id)
     assert number(result, "hard_min") == {
         "min": 50.0,
-        "max": 122.0,
+        "max": 167.0,  # 75 °C since 2026-11-30: a standard boiler's manual may ask more
         "step": 1.0,
         "unit_of_measurement": "°F",
     }
