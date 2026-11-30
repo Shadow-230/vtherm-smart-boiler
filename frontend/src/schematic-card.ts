@@ -130,7 +130,7 @@ export class SmartBoilerSchematic extends LitElement {
                   ><span class="text">${label.caption}</span><span class="${label.kind}">${label.text}</span></span
                 >`
               : html`<span
-                  class="${label.kind}${label.minor ? " minor" : ""}${label.end ? " end" : ""}${label.start ? " start" : ""}${label.small ? " small" : ""}${label.wrap ? " wrap" : ""}${label.pipe ? ` pipe ${label.pipe}` : ""}"
+                  class="${label.kind}${label.minor ? " minor" : ""}${label.end ? " end" : ""}${label.start ? " start" : ""}${label.above ? " above" : ""}${label.small ? " small" : ""}${label.wrap ? " wrap" : ""}${label.pipe ? ` pipe ${label.pipe}` : ""}"
                   style=${style}
                   >${label.text}</span
                 >`;
@@ -344,6 +344,10 @@ export class SmartBoilerSchematic extends LitElement {
     }
     .text.start {
       transform: translate(0, -50%);
+    }
+    /* A value standing on its point: the flow's badge over the boiler's pump (I15). */
+    .value.above {
+      transform: translate(-50%, -100%);
     }
     /* An emitter's name under it, in a circuit feeding both. */
     .text.small {
