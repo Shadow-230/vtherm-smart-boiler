@@ -39,6 +39,7 @@ the same place under `docs/pl/`.
 | [Test report of 2026-11-22, I11](testing/reports/2026-11-22-i11-test-report.md) | history | no |
 | [Test report of 2026-11-24](testing/reports/2026-11-24-test-report.md) | history | no |
 | [Test report of 2026-11-29](testing/reports/2026-11-29-test-report.md) | history | no |
+| [Test report of 2026-11-30](testing/reports/2026-11-30-test-report.md) | history | no |
 
 **Current** documents change together with the code, in both languages in the same pull
 request. **History** is the record of how the plugin was built. It stays in English only and is
