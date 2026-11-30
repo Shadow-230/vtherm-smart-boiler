@@ -110,6 +110,9 @@ CONTROL_TICK_SECONDS = 10
 SUMMARY_SECONDS = 300
 FORECAST_SECONDS = 30 * 60
 HISTORY_DAYS = 8
+# The full read of the recorder pauses this long after each piece it reads, so Home Assistant's
+# database executor and start-up stay free meanwhile (provisional, K4).
+HISTORY_READ_PAUSE_S = 0.25
 REFRESH_COOLDOWN_SECONDS = 10
 
 

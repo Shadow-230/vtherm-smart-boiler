@@ -36,6 +36,18 @@ def pytest_runtest_teardown(item: pytest.Item, nextitem: pytest.Item | None) -> 
 
 
 @pytest.fixture(autouse=True)
+def _no_pause_between_recorder_reads(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The full read pauses a quarter of a second after each read of the recorder, so Home
+    Assistant's database stays free; the stand-ins answer at once, and a real pause costs seconds
+    each: none here (a yield to the event loop still). Set in the constants, which import
+    nothing: importing the coordinator this early would load Home Assistant's helpers before a
+    test's frozen clock, and change how its timers follow it."""
+    from custom_components.vtherm_smart_boiler import const
+
+    monkeypatch.setattr(const, "HISTORY_READ_PAUSE_S", 0.0)
+
+
+@pytest.fixture(autouse=True)
 def _one_entry_at_a_time(monkeypatch: pytest.MonkeyPatch) -> None:
     """P-125, T11: the integration allows one entry (``single_config_entry``), so a test never
     sets one up beside another that runs — Home Assistant's own flow would refuse it, and what

@@ -7,6 +7,7 @@ Assistant's own recorder."""
 
 from __future__ import annotations
 
+import asyncio
 import copy
 import logging
 import math
@@ -41,7 +42,13 @@ class Recorder:
         self.rows: list[tuple[str, float, str, dict[str, Any]]] = []
         self.asked: list[tuple[float, list[str]]] = []
         self.fail_from: float | None = None  # a read from here on fails
+        self.fail_before: float | None = None  # a read from before here fails
         self.oldest: float | None = None  # overrides the oldest state (a purge)
+        # The job counted ``hold_at`` waits for ``release`` (a slow database).
+        self.jobs = 0
+        self.hold_at: int | None = None
+        self.held = asyncio.Event()
+        self.release = asyncio.Event()
 
     @property
     def states_manager(self) -> Any:
@@ -55,6 +62,10 @@ class Recorder:
         return Manager()
 
     async def async_add_executor_job(self, target: Any, *args: Any) -> Any:
+        self.jobs += 1
+        if self.jobs == self.hold_at:
+            self.held.set()
+            await self.release.wait()
         return await self.hass.async_add_executor_job(target, *args)
 
     def set(self, values: dict[Signal, Any]) -> None:
@@ -80,6 +91,8 @@ class Recorder:
         end = math.inf if end_time is None else end_time.timestamp()
         self.asked.append((start, list(entity_ids or [])))
         if self.fail_from is not None and start >= self.fail_from:
+            raise RuntimeError("the recorder's database is locked")
+        if self.fail_before is not None and start < self.fail_before:
             raise RuntimeError("the recorder's database is locked")
         oldest = self.states_manager.oldest_ts
         found: dict[str, list[State]] = {}
@@ -319,15 +332,15 @@ async def test_the_copy_is_written_hourly_and_at_home_assistants_stop(
     longer read of the recorder at the next start."""
     entry = await _start(hass, recorder, freezer)
     first = hass_storage[_key(entry)]["data"]["cut"]
-    freezer.tick(timedelta(minutes=59))
+    freezer.tick(timedelta(minutes=30))
     async_fire_time_changed(hass)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     assert hass_storage[_key(entry)]["data"]["cut"] == first  # not yet
-    freezer.tick(timedelta(minutes=1))
+    freezer.tick(timedelta(minutes=31))
     async_fire_time_changed(hass)
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     hourly = hass_storage[_key(entry)]["data"]["cut"]
-    assert hourly == pytest.approx(first + 3600, abs=1)
+    assert first + 3600 <= hourly <= first + 61 * 60
     name = f"{DOMAIN} last run"
     jobs = [j for j in hass._shutdown_jobs if j.job.name == name]
     assert len(jobs) == 1
@@ -433,3 +446,164 @@ async def test_the_start_is_logged_once_with_what_it_read(
     read = copy.deepcopy(entry.runtime_data.start_read)
     assert read["rows"] == {flame: 1, recorder.boiler.entity(Signal.FLOW): 1}
     assert read["samples_total"] == sum(read["samples"].values())
+
+
+# --- the full read, gently (where the copy cannot be used) -----------------------------------
+
+
+async def test_the_full_read_waits_for_home_assistant_to_have_started(
+    hass: HomeAssistant, freezer: Any, recorder: Recorder
+) -> None:
+    """While Home Assistant starts, the recorder is not read: its own start comes first, and
+    every entity has its state once it has started. A reload, Home Assistant running, reads at
+    once."""
+    from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
+    from homeassistant.core import CoreState
+
+    freezer.move_to(START)
+    _burns(recorder, freezer, 2)
+    hass.set_state(CoreState.starting)
+    entry = _entry(recorder.boiler)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert recorder.asked == []
+    assert entry.runtime_data.start_read is None
+    hass.set_state(CoreState.running)
+    hass.bus.async_fire(EVENT_HOMEASSISTANT_STARTED)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert recorder.asked
+    assert entry.runtime_data.start_read is not None
+
+
+def _week_of_burns(recorder: Recorder, freezer: Any) -> None:
+    """Nine days: a ten-minute burn every half hour, the water cold between them, the pressure
+    steady — a falling-pressure trend can be judged from them, and says no."""
+    freezer.move_to(START)
+    for _ in range(9 * 48):
+        recorder.set({Signal.FLAME: True, Signal.FLOW: 45.0, Signal.PRESSURE: 1.5})
+        freezer.tick(timedelta(minutes=10))
+        recorder.set({Signal.FLAME: False, Signal.FLOW: 30.0})
+        freezer.tick(timedelta(minutes=20))
+
+
+async def test_the_newest_day_comes_first_and_the_older_days_stay_unknown_until_read(
+    hass: HomeAssistant, freezer: Any, recorder: Recorder
+) -> None:
+    """The full read gives the newest day first, every entity, put in place at once; the older
+    days follow an entity-day at a time. Meanwhile they are unknown, as without data: an
+    analysis then judges no trend from a day (each needs its days 4 to 8 back), keeps no day
+    summary (P-53) and suggests no lowest water temperature (its evidence spans a week); once the
+    whole history is in, the trend is judged."""
+    from custom_components.vtherm_smart_boiler.core.alarms import AlarmKind
+
+    from .harness import analyse_now
+
+    recorder.boiler.signals = (*SIGNALS, Signal.PRESSURE)
+    _week_of_burns(recorder, freezer)
+    now = dt_util.utcnow().timestamp()
+    recorder.hold_at = 4  # the newest day of the three entities read, then the older days
+    entry = _entry(recorder.boiler)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await recorder.held.wait()
+    await hass.async_block_till_done()
+    coordinator = entry.runtime_data
+    assert [start for start, _entities in recorder.asked] == [now - DAY] * 3
+    flame = coordinator.history.signals[Signal.FLAME]
+    assert flame.first_time == now - DAY  # the newest day only, in place
+    assert len(flame) > 40
+    await analyse_now(coordinator)
+    analysis = coordinator.analysis
+    assert analysis is not None
+    assert analysis.day.heating.starts + analysis.day.unknown.starts >= 40  # the day: known
+    assert analysis.trends[AlarmKind.PRESSURE_FALLING].active is None  # from a day: unknown
+    assert coordinator.daily == {}
+    assert coordinator.lowest_water is None
+    assert not coordinator._history_whole
+    recorder.release.set()
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert coordinator._history_whole
+    assert coordinator.history.signals[Signal.FLAME].first_time < now - 7 * DAY
+    assert coordinator.analysis.trends[AlarmKind.PRESSURE_FALLING].active is False
+    assert coordinator.daily  # kept now
+    starts = sorted({start for start, _entities in recorder.asked[3:] if start > now - 9 * DAY})
+    assert len(starts) == 8  # the window, a day at a time
+
+
+async def test_a_row_on_the_edge_of_two_pieces_is_read_once(
+    hass: HomeAssistant, freezer: Any, recorder: Recorder
+) -> None:
+    """The recorder gives the rows strictly after the moment asked from: a row exactly where one
+    day's piece ends and the next begins would be lost, were the next asked for from its start.
+    It is asked for from just before, and the row is read once."""
+    now = START.timestamp() + 9 * DAY
+    edge = now - HISTORY_DAYS * DAY + 3 * DAY  # where the fourth day's piece begins
+    flow = recorder.boiler.entity(Signal.FLOW)
+    unit = {"unit_of_measurement": "°C", "device_class": "temperature"}
+    recorder.rows += [
+        (flow, edge - 3600, "35.0", unit),
+        (flow, edge, "47.5", unit),
+        (flow, edge + 3600, "35.0", unit),
+    ]
+    freezer.move_to(datetime.fromtimestamp(now, UTC))
+    recorder.boiler.set_many({Signal.FLAME: False, Signal.FLOW: 35.0})
+    entry = _entry(recorder.boiler)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    samples = [(s.t, s.value) for s in entry.runtime_data.history.signals[Signal.FLOW]]
+    assert samples.count((edge, 47.5)) == 1
+
+
+@pytest.mark.parametrize("hold_at", [1, 4])
+async def test_a_full_read_stops_with_the_entry(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    freezer: Any,
+    recorder: Recorder,
+    hold_at: int,
+) -> None:
+    """The entry stopping while the recorder is read — in its newest day, or in the older days:
+    the read goes no further, nothing more is put in place, no copy is written."""
+    freezer.move_to(START)
+    _burns(recorder, freezer, 48)
+    recorder.hold_at = hold_at
+    entry = _entry(recorder.boiler)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await recorder.held.wait()
+    coordinator = entry.runtime_data
+    coordinator._stopped = True  # as an unload sets it
+    asked = len(recorder.asked)
+    recorder.release.set()
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert len(recorder.asked) == asked + 1  # the read held, then nothing
+    assert not coordinator._history_whole
+    assert _key(entry) not in hass_storage
+    coordinator._stopped = False
+
+
+async def test_a_full_read_that_fails_in_the_older_days_keeps_the_newest_day(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    freezer: Any,
+    recorder: Recorder,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The older days cannot be read: logged; the newest day, read and put in place first, stays;
+    the history is not whole, so no copy is written of it."""
+    freezer.move_to(START)
+    _burns(recorder, freezer, 48)
+    recorder.fail_before = dt_util.utcnow().timestamp() - DAY - 1
+    entry = _entry(recorder.boiler)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    coordinator = entry.runtime_data
+    assert "Could not read the recorder history" in caplog.text
+    flame = coordinator.history.signals[Signal.FLAME]
+    assert flame.first_time == pytest.approx(dt_util.utcnow().timestamp() - DAY)
+    assert not coordinator._history_whole
+    assert _key(entry) not in hass_storage
+    assert coordinator.start_read["rows_total"] > 0

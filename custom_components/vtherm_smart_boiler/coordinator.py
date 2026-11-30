@@ -52,6 +52,7 @@ control does not take the boiler until the store has written for a while without
 
 from __future__ import annotations
 
+import asyncio
 import copy
 import logging
 import math
@@ -77,11 +78,12 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.debounce import Debouncer
 from homeassistant.helpers.event import async_track_state_change_event, async_track_time_interval
+from homeassistant.helpers.start import async_at_started
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
-from . import feature_manager
+from . import const, feature_manager
 from .config import FRESHNESS_OFF, EntryConfig
 from .const import (
     ALIVE_STORE_VERSION,
@@ -346,6 +348,13 @@ ROOMS_MAX_POINTS = 10_000
 # an entity flapping on every report must not grow it without end (the recorder is read instead).
 HISTORY_SAVE_S = 60 * 60
 HISTORY_STORE_MAX_SAMPLES = 400_000
+# The full read of the recorder, where the copy cannot be used (the first start, other entities,
+# more than eight days down): the newest day first, then an entity-day at a time, with
+# ``const.HISTORY_READ_PAUSE_S`` after each read.
+RECENT_S = 24 * HOUR
+# A later piece is asked for from this much before its start: the recorder gives the rows strictly
+# after the moment asked from, and a row at the piece's edge must not be lost.
+EDGE_S = 0.001
 # PB-65: the record names the Home Assistant run that wrote it (a token made once per run, kept
 # in ``hass.data``); a setup in the same run — a reload, the entry enabled again — follows no
 # stop of Home Assistant: the recorder ran through it, so no downtime is recorded.
@@ -949,6 +958,9 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
     # --- history --------------------------------------------------------------------------
 
     async def _async_backfill_then_analyse(self) -> None:
+        # Once Home Assistant has started (at once on a reload): its own start comes first, and
+        # every entity has its state by then — a unit the history's copy is checked against.
+        await self._async_until_started()
         now = dt_util.utcnow().timestamp()
         began = monotonic_clock.monotonic()
         reason: str | None = None
@@ -968,6 +980,23 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         await self._async_fill_days(now)
         self._log_start_read(reason, monotonic_clock.monotonic() - began)
         await self.async_run_analysis()
+
+    async def _async_until_started(self) -> None:
+        """Until Home Assistant has started; at once where it has (a reload, a later setup)."""
+        if self.hass.state is CoreState.running:
+            return
+        started: asyncio.Future[None] = self.hass.loop.create_future()
+
+        @callback
+        def go(_hass: HomeAssistant) -> None:
+            if not started.done():
+                started.set_result(None)
+
+        cancel = async_at_started(self.hass, go)
+        try:
+            await started
+        finally:
+            cancel()
 
     async def _async_restore_history(self, now: float) -> str | None:
         """The rolling history from its copy, then the recorder only since the copy's end — the
@@ -1156,9 +1185,15 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             self._keep_days(found, now)
 
     async def _async_backfill(self, now: float) -> None:
-        """Rebuild the rolling history from the recorder, when it is loaded: read and turned
-        into samples in the recorder's executor, then put before the samples recorded live
-        since setup."""
+        """The rolling history read in full from the recorder, when it is loaded — gently, so
+        Home Assistant and its database stay free: the newest day first, an entity at a time,
+        put in place at once (control's outdoor mean, the alarms and the day's figures have it
+        within seconds); then the whole window again, an entity-day at a time, a short pause
+        after each, put in place exactly as one read of the recorder gives it — the newest day
+        read twice, its pages in the database's cache by then. Every read and its turning into
+        samples runs in the recorder's executor; control and the live samples never wait for
+        it. Until it is done the older days are unknown, as without data: a judgement needing
+        them stays unknown (``_history_back``)."""
         if "recorder" not in self.hass.config.components:
             return
         try:
@@ -1169,24 +1204,82 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         entity_ids = self._recorded_entities()
         units = self._units(entity_ids)
         down = list(self.down)
-
         rows: dict[str, int] = {}
-
-        def read() -> History:
-            # The downtime is marked up to now: the samples recorded live since setup follow.
-            history = self._read_recorder(
-                significant_states, entity_ids, units, start, math.inf, down, until=None, rows=rows
-            )
-            return history if history is not None else self._empty_history()
-
+        newest = self._empty_history()
         try:
-            older = await recorder.async_add_executor_job(read)
+            for entity_id in entity_ids:
+
+                def recent(entity_id: str = entity_id) -> None:
+                    self._read_recorder(
+                        significant_states,
+                        [entity_id],
+                        units,
+                        max(start, now - RECENT_S),
+                        math.inf,
+                        down,
+                        until=None,
+                        into=newest,
+                        rows=rows,
+                    )
+
+                await recorder.async_add_executor_job(recent)
+                await asyncio.sleep(const.HISTORY_READ_PAUSE_S)
+                if self._stopped:
+                    return
+            self._merge_older(newest, final=False)
+            older = self._empty_history()
+            for entity_id in entity_ids:
+                found: list[Any] = []
+                for a, b in _pieces(start, now):
+
+                    def piece(entity_id: str = entity_id, a: float = a, b: float = b) -> list[Any]:
+                        return self._fetch(significant_states, entity_id, a, b, first=a == start)
+
+                    found.extend(await recorder.async_add_executor_job(piece))
+                    await asyncio.sleep(const.HISTORY_READ_PAUSE_S)
+                    if self._stopped:
+                        return
+                rows[entity_id] = rows.get(entity_id, 0) + len(found)
+
+                def rebuild(entity_id: str = entity_id, found: list[Any] = found) -> None:
+                    # The downtime is marked up to now: the samples recorded live follow.
+                    self._rebuild_entity(
+                        older, entity_id, found, start, math.inf, down, units.get(entity_id)
+                    )
+
+                await recorder.async_add_executor_job(rebuild)
+                del found  # this entity's rows go before the next is read
         except Exception:  # the history is a convenience; never fail over it
             _LOGGER.warning("Could not read the recorder history", exc_info=True)
+            self._read_rows = rows
             return
         self._merge_older(older)
         self._read_rows = rows
         self._history_whole = True
+
+    def _fetch(
+        self, significant_states: Any, entity_id: str, start: float, end: float, *, first: bool
+    ) -> list[Any]:
+        """One entity's recorded rows within ``[start, end)``, off the event loop — with its
+        state at ``start`` where ``first`` (the window's first piece). The recorder gives the
+        rows strictly after the moment asked from: a later piece asks from just before its
+        start, and keeps the rows from its start on — a row at a piece's edge is read once."""
+        found = significant_states(
+            self.hass,
+            dt_util.utc_from_timestamp(start if first else start - EDGE_S),
+            end_time=None if math.isinf(end) else dt_util.utc_from_timestamp(end),
+            entity_ids=[entity_id],
+            include_start_time_state=first,
+            significant_changes_only=False,  # every change, as the live history keeps
+            minimal_response=False,
+            no_attributes=entity_id != self.config.weather,
+        ).get(entity_id, [])
+        low = -math.inf if first else start
+        return [
+            row
+            for row in found
+            if isinstance(row, State) and low <= row.last_updated.timestamp() < end
+        ]
 
     def _history_entities(self) -> list[str]:
         """The entities whose states the history keeps: the signals', the circuits' requests
@@ -2763,7 +2856,11 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 if moved:  # a fit that has not moved is not written again every five minutes
                     self.schedule_save()
             self._check_dhw_split()
-            await self._async_suggest_lowest_water(copy, now)
+            if back:
+                # Its evidence spans a week: a history still being read — a day of it, the
+                # older days unknown — would suggest from a part (the trends' own minimums keep
+                # them unknown then; the days are not kept, P-53).
+                await self._async_suggest_lowest_water(copy, now)
             # Published as of now, not as of the analysis' start: the quick path may have
             # moved on meanwhile (a reading gone stale), and must not be set back. Through the
             # refresh itself, so a failure of it is counted and logged there, once (V6).
@@ -3336,6 +3433,14 @@ def local_days(start: float, end: float) -> list[tuple[float, float]]:
         if begin >= start and finish <= end:
             days.append((begin, finish))
         day += timedelta(days=1)
+
+
+def _pieces(start: float, now: float) -> list[tuple[float, float]]:
+    """The full read's pieces: a day each from ``start``, the last open to now and beyond (rows
+    keep coming while it runs)."""
+    edges = [start + day * DAY for day in range(math.ceil((now - start) / DAY))]
+    ends = [*edges[1:], math.inf]
+    return list(zip(edges, ends, strict=True))
 
 
 def _oldest_state(recorder: Any) -> float | None:

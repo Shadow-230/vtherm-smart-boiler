@@ -311,6 +311,8 @@ async def test_the_recorder_backfill_runs_after_setup_and_goes_before_live_sampl
                 "entity_ids": entity_ids,
                 "significant": significant_changes_only,
                 "attributes": not no_attributes,
+                "start": start_time.timestamp(),
+                "state_at_start": include_start_time_state,
             }
         )
         flow = boiler.entity(Signal.FLOW)
@@ -341,11 +343,31 @@ async def test_the_recorder_backfill_runs_after_setup_and_goes_before_live_sampl
     await hass.async_block_till_done(wait_background_tasks=True)
     assert [s.value for s in history] == [30.0, 40.0, 45.0]
     watched = list(entry.runtime_data.config.watched_entities)
-    # The rolling history first, one entity a query without attributes (I14.19); then older
-    # days, the flame first, as far as the recorder reaches (no flame there: it stops at once).
-    rolling = [{"entity_ids": [e], "significant": False, "attributes": False} for e in watched]
-    assert asked[: len(watched)] == rolling
-    assert asked[len(watched) :] == [rolling[watched.index(boiler.entity(Signal.FLAME))]]
+    t = now.timestamp()
+    plain = {"significant": False, "attributes": False}  # every change, no attributes (I14.19)
+    # The newest day first, one entity a query, each from its state at the day's start.
+    recent = [
+        {"entity_ids": [e], **plain, "start": t - DAY, "state_at_start": True} for e in watched
+    ]
+    assert asked[: len(watched)] == recent
+    # Then the whole window, an entity-day at a time: the first day from each entity's state
+    # at the window's start, every later day from just before its start (a row on the edge is
+    # read once).
+    window = [
+        {
+            "entity_ids": [e],
+            **plain,
+            "start": pytest.approx(t - 8 * DAY + day * DAY - (0 if day == 0 else 0.001)),
+            "state_at_start": day == 0,
+        }
+        for e in watched
+        for day in range(8)
+    ]
+    assert asked[len(watched) : 9 * len(watched)] == window
+    # Then older days, the flame first, as far as the recorder reaches (no flame there: it
+    # stops at once).
+    older = asked[9 * len(watched) :]
+    assert [query["entity_ids"] for query in older] == [[boiler.entity(Signal.FLAME)]]
 
 
 async def test_no_recorder_query_asks_for_vts_climates(
