@@ -1380,10 +1380,10 @@ async def E4(r: Run):
 
 
 async def C6(r: Run):
-    """no outdoor reading at all: the last value held 3 h (decision 9), with a repair issue
-    after 15 min naming it; then the last day's mean of the recorded readings — the cold-day
-    value where under 6 h were recorded (I14.11, the owner's answer) — never zero heat; a
-    reading back ends both"""
+    """no outdoor reading at all: the last value held 1 h (the owner's decision of 2026-11-30;
+    3 h before), with a repair issue after 15 min naming it; then the last day's mean of the
+    recorded readings — the cold-day value where under 6 h were recorded (I14.11, the owner's
+    answer) — never zero heat; a reading back ends both"""
     await r.switch(True)
     await r.ha.wait(60)
     for sig in ("outdoor", "weather"):
@@ -1400,7 +1400,8 @@ async def C6(r: Run):
     r.check(
         any(i.startswith("outdoor_lost_") for i in issues), f"repair issue after 15 min: {issues}"
     )
-    await r.ha.wait(3 * 3600)
+    # Past the hour's hold, counted from the last reading before the failure: 20 + 50 min.
+    await r.ha.wait(3000)
     st = await r.st("control_state")
     reasons = st["attributes"].get("reasons") or []
     source = st["attributes"].get("outdoor_source")

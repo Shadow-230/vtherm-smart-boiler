@@ -849,8 +849,9 @@ Jak sterowanie podejmuje decyzje (zasada 12):
   LMS14). Druga strona: po krótkim ochłodzeniu wśród łagodnych dni średnia z 12 h wciąż pamięta
   łagodne dni, więc woda szybciej wraca do tej dla bieżącej temperatury — nigdy poniżej niej.
   Wtyczka nie zapisuje masy budynku (usunięta w I8, decyzja B5), więc ciężki dom z grzejnikami
-  zostaje przy 3 h. Utrzymanie ostatniej wartości po utracie odczytów jest osobne, 3 h
-  (decyzja 9).
+  zostaje przy 3 h. Utrzymanie ostatniej wartości po utracie odczytów jest osobne, 1 h (decyzja
+  właściciela z 2026-11-30; wcześniej 3 h, decyzja 9): żaden producent nie trzyma odczytu przez
+  godziny ([literatura](literature.md), Bezpieczeństwo).
 - **Najniższa temperatura wody** (decyzja 2; klucz `hard_min`) ogranicza krzywą od dołu, 10–50 °C,
   domyślnie 20 °C (tymczasowo, K4), ustawiana przez użytkownika jak ustawienie krzywej. Jej tekst
   wymienia oba ryzyka: za niska — kocioł w łagodną pogodę raz po raz sam się wyłącza, a w kotle
@@ -878,12 +879,16 @@ Jak sterowanie podejmuje decyzje (zasada 12):
   encji pogody ustępuje jej tylko wtedy, gdy encja pogody pokazuje zimniej — zimniejsza wartość
   prosi o więcej ciepła, które zawory ograniczają — oraz, bez odczytu pogody, tam, gdzie kontrola
   widziała, że czujnik pokazuje cieplej (decyzja 12). Gdy nie ma żadnego z nich, ostatnia
-  efektywna temperatura zewnętrzna obowiązuje przez 3 h (decyzja 9); potem (odpowiedź
+  efektywna temperatura zewnętrzna obowiązuje przez 1 h (decyzja właściciela z 2026-11-30, z
+  instrukcji producentów: uszkodzenie czujnika przewodowego przełącza od razu, wartość z magistrali
+  jest uznawana za utraconą po 5–60 min); potem (jak w EAC 5 firmy Stiebel Eltron; odpowiedź
   właściciela z I14.11) zastępuje ją średnia ważona czasem z odczytów temperatury zewnętrznej
   zapisanych przez wtyczkę w ciągu 24 h kończących się na ostatnim dobrym odczycie, trzymana,
   dopóki odczytów nie ma; gdy te odczyty pokrywają mniej niż 6 h doby — woda z krzywej przy
-  −15 °C, z przesunięciem (bez pola). Zawsze w granicach limitów, w tym maksimum obiegu. Gdy
-  obu brakuje od 15 min, a sterowanie działa, zgłoszenie naprawy (ostrzeżenie) mówi, za czym
+  −15 °C, z przesunięciem (bez pola) — punkt projektowy, tak jak przyjmują go Buderus i Remeha;
+  większość producentów przyjmuje 0 °C, co w dzień z −15 °C zostawia nieznany dom w okolicy 10 °C.
+  Zawsze w granicach limitów, w tym maksimum obiegu. Gdy obu brakuje od 15 min (w ramach 5–60 min
+  urządzeń na magistrali), a sterowanie działa, zgłoszenie naprawy (ostrzeżenie) mówi, za czym
   idzie woda — za ostatnim odczytem i do kiedy, za średnią albo za wartością na mroźny dzień —
   z tekstem zmieniającym się ze źródłem, i znika, gdy odczyt wróci; atrybut `outdoor_source`
   stanu sterowania podaje źródło — `sensor`, `weather`, `held`, `average_24h` albo
@@ -1397,7 +1402,7 @@ Wartości domyślne opcji bezpieczeństwa i dlaczego (użytkownik przegląda je 
 | Nastawa „wyłączone” | 10 °C — używana tylko bez włącznika grzania, co decyzja 11 blokuje; z włącznikiem „wyłączone” to wyłączony włącznik, a nastawa zostaje przy wartości z krzywej (OTGW: `CH=0`, `CS` z krzywej, nigdy poniżej 8 °C) (Z4-07) | daleko poniżej każdej wartości grzania; sama niska nastawa to nie „wyłączone” (decyzja 11) |
 | Wartość oddania sterowania (encja) | brak — wpisywana razem ze swoim skutkiem | 0 może oznaczać „brak ciepła” w jednym urządzeniu, a „własne sterowanie” w innym |
 | Limit czasu urządzenia przy oddaniu sterowania przez limit czasu | 1 min (1–60), własny limit urządzenia wpisuje użytkownik | zwolnienie jest oceniane dopiero po jego wykonaniu, a „oddanie sterowania nie powiodło się” po 3 min od niego; dłuższy rzeczywisty limit czasu daje fałszywy alarm, który znika, gdy zwolnienie się pokaże (decyzja 5 z `docs/en/development/plans/plan-0.2.3.md`; tymczasowe, K4) |
-| Nastawa awaryjna | bez żadnego odczytu ostatnia efektywna temperatura zewnętrzna przez 3 h, potem średnia z zapisanych odczytów ostatniej doby, trzymana; przy mniej niż 6 h zapisu woda z krzywej przy −15 °C (decyzja 9, I14.11; bez pola) | nigdy zero ciepła; zawory chronią pokoje przed przegrzaniem |
+| Nastawa awaryjna | bez żadnego odczytu ostatnia efektywna temperatura zewnętrzna przez 1 h, potem średnia z zapisanych odczytów ostatniej doby, trzymana; przy mniej niż 6 h zapisu woda z krzywej przy −15 °C (decyzja właściciela z 2026-11-30, I14.11; bez pola) | nigdy zero ciepła; zawory chronią pokoje przed przegrzaniem. Godzina: żaden producent nie trzyma odczytu przez godziny — uszkodzenie przewodowe przełącza od razu (Viessmann, Danfoss ECL, tekmar, Siemens RVL470), wartość z magistrali jest tracona po 5–60 min (Theben EU 1 KNX); średnia z doby: Stiebel Eltron EAC 5; −15 °C: punkt projektowy, jak przyjmują go Buderus Logamatic 4321 i Remeha Tzerra, gdy większość producentów przyjmuje 0 °C ([literatura](literature.md)) |
 | Pomocnik VT | żaden — użytkownik wybiera pomocnika przełączanego przez kocioł centralny VT; sterowanie na niego czeka | wtyczka idzie za decyzją VT i nigdy jej nie zgaduje (I12.8) |
 | Korekta komfortu | wyłączona (K4, decyzja użytkownika z 2026-11-17, odwracająca tę z 2026-10-10 po F8 z J4 i przeglądzie literatury; wpis zostaje przy tym, co zapisał); po włączeniu do swojego limitu, domyślnie 3 K (najwyżej 10 K), rośnie najwyżej 3 K dziennie, gdy pokój nie dochodzi do nastawy od godziny; do 3 K pod krzywą, gdy każdy pokój jest otwarty poniżej 70 % (I13.3) | przy strefach TPI z VT może utrzymać wodę na jej krawędzi +3 K, podczas gdy strefa przy pełnym cyklu pracy nie dochodzi do celu o własne przesunięcie TPI, i wtedy cykl każdej strefy zatrzymuje palnik: do około 1,3 razy więcej startów w symulacji od przytrzymania „wyłącz” VT w I12.23 (x1.04 przy stałym −5 °C, x1.27 z dobowym wahaniem temperatury zewnętrznej; x0.39 i x0.60 przy +8 °C; wobec x0.31 do x0.64 bez niej; wcześniej około 3,5 razy, a przed I13.3 około 2 do 6 razy), za mniej niż 0.15 K komfortu; pod krzywą pokój może wolniej się nagrzewać; włączona, pomaga pokojowi, którego odbiornik ciepła nie może ogrzać na krzywej, z ograniczeniem, aby inne się nie przegrzały |
 | Reakcja alarmu | informacja; oddania sterowania z decyzji 7 zawsze | inny sterownik zapisuje wartości — nigdy z nim nie walczymy; wtyczka zatrzymuje grzanie tylko tam, gdzie sam kocioł się zatrzymuje |
@@ -1466,7 +1471,7 @@ zewnętrznej do sezonu odniesienia.
 | Ponowienie oddania sterowania co 60 s | `control.py` | istniejące |
 | Utrata łączności: 5 min nieświeże w ciągu 10 min; powrót po 60 s świeżych, po 10 min po drugiej utracie w ciągu godziny (I13.2) | `core/controller.py` | 5 min postanowione 2026-09-25; okno i powrót tymczasowe, K4 |
 | „Wyłącz” VT wykonywane, gdy trwa 30 s; „włącz” od razu (I12.23) | `core/controller.py` | tymczasowo, K4 (decyzja użytkownika z 2026-11-28, według literatury) |
-| Utrzymanie temperatury zewnętrznej 3 h; potem średnia z ostatnich 24 h zapisu, od 6 h zapisu; stała czasowa temperatury zewnętrznej 3 h, 12 h, gdy w obiegu krzywej jest pokój z ogrzewaniem podłogowym (I13.8) | `core/curve.py` | utrzymanie: decyzja 9; średnia: odpowiedź właściciela z I14.11; stałe czasowe: tymczasowe, K4 (3 h: powód do potwierdzenia, Open after 0.2.2, #27; 12 h: pokoje z ogrzewaniem podłogowym reagują w ciągu 20–70 h, Kull i in. 2017, a instrukcja regulatora pogodowego filtruje przez 10–20 h dla większości budynków, Siemens LMS14 — 12 h w dolnej części, bo dłuższa średnia dłużej trzyma wodę wyżej podczas ocieplenia) |
+| Utrzymanie temperatury zewnętrznej 1 h; potem średnia z ostatnich 24 h zapisu, od 6 h zapisu; stała czasowa temperatury zewnętrznej 3 h, 12 h, gdy w obiegu krzywej jest pokój z ogrzewaniem podłogowym (I13.8) | `core/curve.py` | utrzymanie: decyzja właściciela z 2026-11-30 — żaden producent nie trzyma odczytu przez godziny (Viessmann, Danfoss ECL, tekmar, Siemens RVL470 przełączają od razu; Theben EU 1 KNX uznaje wartość z magistrali za utraconą po 5–60 min); średnia: odpowiedź właściciela z I14.11, jak w EAC 5 firmy Stiebel Eltron, który zapisuje wartość dobową; stałe czasowe: tymczasowe, K4 (3 h: powód do potwierdzenia, Open after 0.2.2, #27; 12 h: pokoje z ogrzewaniem podłogowym reagują w ciągu 20–70 h, Kull i in. 2017, a instrukcja regulatora pogodowego filtruje przez 10–20 h dla większości budynków, Siemens LMS14 — 12 h w dolnej części, bo dłuższa średnia dłużej trzyma wodę wyżej podczas ocieplenia) |
 | Zawieszony czujnik: jedna wartość trzymana 12 h, gdy pogoda zmienia się o 3 K lub więcej; odchylenie 6 K na przestrzeni co najmniej 2 h nakładających się danych | `core/signal_check.py` | tymczasowe, K4 (powód do potwierdzenia) |
 | Korekta komfortu +3 K (domyślna wartość jej limitu, opcja od 0.5 do 10 K od G11), najszybciej 30 min na K, 3 h na krawędzi, 1 K powyżej zatrzymuje wzrost; zaspokojona poniżej 70 %, brakuje 0.3 K | `core/controller.py` | postanowione 2026-09-25 |
 | Tempo i obniżenie korekty komfortu (I13.3): pokój liczy się jako niedogrzany po 2 swoich cyklach VT i 60 min bez przerwy; wzrost 1 K na 4 cykle najwolniejszego odczytywanego pokoju, nigdy szybciej niż 30 min na K; nieznany cykl liczy się jako 15 min; bez wzrostu, gdy pokój nagrzewa się po podniesieniu nastawy (0.2 K w 30 min i powrót w granice 0.3 K z reguły okna); obniżenie pod krzywą najwyżej 3 K, najszybciej 1 K na 2 h ciepła i nigdy szybciej niż połowa wzrostu, 3 K na dobę, gdy każdy pokój jest otwarty poniżej 70 %; powrót 1 K na 15 min | `core/comfort_rules.py`, `core/controller.py` | tymczasowe, K4: wolna pętla co najmniej 4 razy wolniejsza niż pętle pokoi (Skogestad 2023; Hägglund 2021); obniżenie z resetu według zaworów (Boegli i in. 2022; ASHRAE Guideline 36) |

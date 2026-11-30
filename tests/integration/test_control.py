@@ -3716,6 +3716,10 @@ async def test_a_failed_outdoor_sensor_is_not_a_lost_link(rig: Rig) -> None:
     issue = outdoor_lost_issue(rig)
     assert issue is not None
     assert issue.translation_key == "outdoor_lost_cold_day"
+    # Most makers' stand-in named beside the plugin's colder one (the owner's decision of
+    # 2026-11-30): 0 °C in Home Assistant's unit.
+    assert issue.translation_placeholders is not None
+    assert issue.translation_placeholders["makers_outdoor"] == "0 °C"
     rig.outdoor = 5.0
     await rig.advance(30)
     assert outdoor_lost_issue(rig) is None
@@ -3724,7 +3728,7 @@ async def test_a_failed_outdoor_sensor_is_not_a_lost_link(rig: Rig) -> None:
 
 async def test_without_an_outdoor_reading_the_last_days_mean_sets_the_water(rig: Rig) -> None:
     """The owner's answer (I14.11): the readings lost after hours of them, the last value held
-    three hours, then the curve takes the time-weighted mean of the plugin's recorded readings
+    an hour, then the curve takes the time-weighted mean of the plugin's recorded readings
     over the day up to the last good one — held while they stay lost, never the cold-day value
     meanwhile; the repair issue says the water follows that mean, and goes with control switched
     off. Negative: the mean is not the last reading (5 °C) but the day's, mostly the 2 °C

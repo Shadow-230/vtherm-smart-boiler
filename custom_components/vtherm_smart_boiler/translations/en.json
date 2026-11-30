@@ -3419,7 +3419,7 @@
     },
     "outdoor_lost_cold_day": {
       "title": "No outdoor temperature: the water follows the cold-day value",
-      "description": "Neither the boiler's outdoor sensor nor the weather entity has given a temperature for some time, and the plugin has recorded too little of the last day for an average. Until a reading comes back, the water follows the heating curve at {cold_day_outdoor} outdoors, never above the circuit's highest water temperature; the room valves keep the rooms from overheating. Check the outdoor sensor and the weather entity. This message goes once a reading returns."
+      "description": "Neither the boiler's outdoor sensor nor the weather entity has given a temperature for some time, and the plugin has recorded too little of the last day for an average. Until a reading comes back, the water follows the heating curve at {cold_day_outdoor} outdoors, never above the circuit's highest water temperature; the room valves keep the rooms from overheating. Many boiler makers assume {makers_outdoor} outdoors instead, which leaves the rooms cold on a frosty day; the plugin takes the cold side. Check the outdoor sensor and the weather entity. This message goes once a reading returns."
     },
     "heat_now_not_returned": {
       "title": "The hot-water setpoint has not been put back yet",

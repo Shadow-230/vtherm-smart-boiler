@@ -236,6 +236,22 @@ the publications"). Works listed above are named by author and year.
   interval.
 - EEMUA 191, *Alarm systems – a guide to design, management and procurement*, 4th ed. (2024).
   Alarm hysteresis.
+- Theben (2022). *KNX Handbuch EU 1 KNX*, pp. 14, 32. An outdoor value sent over the bus is
+  monitored for 5 to 60 minutes, at least twice its sending cycle, then declared lost and the
+  emergency programme runs: the outdoor hold of 1 hour, the repair issue after 15 minutes.
+- Viessmann. *Fehlercodes für Vitodens 200-W und 300-W* (fault-code page), codes 10, 18, 19: on an
+  outdoor sensor's fault, or a radio sensor's lost link, the boiler controls on 0 °C outside at
+  once. Danfoss (2021). *ECL Comfort 210/296/310, application A231/A331*, AQ000086469805en, p. 25:
+  0 °C on a missing or shorted sensor. tekmar. *Mixing Control 360*, D 360, p. 19: 0 °C. Siemens.
+  *RVL470, basic documentation*, p. 11: a fixed 0 °C and a fault signal. No maker holds a reading
+  for hours: the outdoor hold; most take 0 °C, which this plugin does not (the cold day).
+- Buderus (2012). *Logamatic 4321/4322 Serviceanleitung*, 6 720 803 705, §23 p. 54 and §8.1 p. 18:
+  on a sensor fault the minimum outdoor temperature (default −10 °C) is assumed. Remeha (2021).
+  *Servicehandleiding Tzerra Ace*, 7680249 v.05, pp. 15, 19: without sensors, the curve's top
+  point (CP010). The design point on a lost outdoor temperature: the cold-day value at −15 °C.
+- Stiebel Eltron (2020). *EAC 5 charge controller, operation and installation*, pp. 10, 60: with the
+  sensor and the forecast lost, the effective outdoor value it stores every 24 hours. The last
+  day's mean after the hold.
 
 ## The boiler and the rooms' controllers
 

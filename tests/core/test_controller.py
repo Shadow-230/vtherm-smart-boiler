@@ -309,15 +309,15 @@ def test_summer_and_winter_come_from_vt() -> None:
 
 
 def test_missing_outdoor_temperature_uses_the_fallback_setpoint() -> None:
-    """The last effective outdoor temperature holds for three hours (decision 9); then the last
-    day's mean of the recorded readings (the owner's answer, I14.11); with too little recorded,
-    the curve's design point — never too little heat, the valves keep the rooms from
-    overheating."""
+    """The last effective outdoor temperature holds for an hour (the owner's decision of
+    2026-11-30, from the makers' manuals); then the last day's mean of the recorded readings (the
+    owner's answer, I14.11); with too little recorded, the curve's design point — never too
+    little heat, the valves keep the rooms from overheating."""
     config = replace(CONFIG, decision_interval_s=60.0)
-    late = 3 * 3600.0 + 60.0
+    late = 3600.0 + 60.0
     steps = [
         inputs(0.0),
-        inputs(2 * 3600.0, outdoor_sensor=None, outdoor_day_mean=2.0),
+        inputs(1800.0, outdoor_sensor=None, outdoor_day_mean=2.0),
         inputs(late, outdoor_sensor=None, outdoor_day_mean=2.0),
     ]
     _state, decisions = run(steps, config)
@@ -1850,7 +1850,7 @@ def test_a_command_restored_after_a_restart_is_kept_in_the_recognition_period() 
 
 # --- X4: fallback shown only while heating (P-47), the fixed fallback (S-26) -------------------
 
-LOST = 3 * 3600.0 + 60.0  # past the three hours the last outdoor temperature holds
+LOST = 3600.0 + 60.0  # past the hour the last outdoor temperature holds
 
 
 def test_fallback_is_shown_only_while_heating() -> None:
@@ -1869,12 +1869,12 @@ def test_fallback_is_shown_only_while_heating() -> None:
 
 
 def test_the_hold_then_the_days_mean_while_the_readings_stay_lost() -> None:
-    """S-26, decision 9, I14.11: the outdoor temperature lost — the curve's last value until
-    three hours have passed, then the last day's mean taken then, for as long as the readings
-    stay lost, whatever mean comes later; a reading back ends it."""
+    """S-26, I14.11: the outdoor temperature lost — the curve's last value until an hour has
+    passed (the owner's decision of 2026-11-30), then the last day's mean taken then, for as long
+    as the readings stay lost, whatever mean comes later; a reading back ends it."""
     config = replace(CONFIG, decision_interval_s=60.0)
     steps = [inputs(0.0)]
-    steps += [inputs(t, outdoor_sensor=None, outdoor_day_mean=1.0) for t in (3600.0, 3 * 3600.0)]
+    steps += [inputs(t, outdoor_sensor=None, outdoor_day_mean=1.0) for t in (1800.0, 3600.0)]
     steps += [inputs(t, outdoor_sensor=None, outdoor_day_mean=1.0) for t in (LOST, LOST + 60.0)]
     steps += [inputs(LOST + 3600.0, outdoor_sensor=None, outdoor_day_mean=9.0)]
     steps += [inputs(LOST + 3660.0)]

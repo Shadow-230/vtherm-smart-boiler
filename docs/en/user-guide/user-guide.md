@@ -489,12 +489,17 @@ uses, with the mean, the last reading, where it came from and the hours the mean
 control state shows it too (`curve_outdoor`).
 
 If the outdoor sensor is lost, the plugin uses the weather entity. If both are lost, the curve
-keeps the last outdoor temperature for 3 hours. After that it uses the **average outdoor
-temperature of the last 24 hours** the plugin recorded, up to the last good reading, and keeps it
-until a reading returns. If less than 6 hours of that day were recorded (a fresh install, or the
-history lost), it uses the curve's water at −15 °C outside (the shift included). The water always
-stays within the lowest and highest water temperatures. Once both have been missing for 15
-minutes, a repair issue says what the water follows — the last reading and until when, the
+keeps the last outdoor temperature for 1 hour. Boiler controllers do not hold a reading for
+longer: a broken wired sensor is replaced at once, and a device that gets the value over a bus
+counts it as lost after 5 to 60 minutes (Theben's KNX controller). After that it uses the **average
+outdoor temperature of the last 24 hours** the plugin recorded, up to the last good reading, and
+keeps it until a reading returns; Stiebel Eltron's EAC 5 does the same. If less than 6 hours of
+that day were recorded (a fresh install, or the history lost), it uses the curve's water at
+−15 °C outside (the shift included), as Buderus and Remeha controllers take their coldest design
+point. Many boiler makers assume 0 °C outside instead; on a −15 °C day that leaves rooms near
+10 °C, so the plugin takes the cold side, and the room valves stop any overheating. The water
+always stays within the lowest and highest water temperatures. Once both have been missing for 15
+minutes (inside the 5 to 60 minutes above), a repair issue says what the water follows — the last reading and until when, the
 average, or the cold-day value — and goes once an outdoor temperature comes back. The control
 state's `outdoor_source` shows where the outdoor temperature comes from: `sensor`, `weather`,
 `held`, `average_24h` or `cold_day`. A failed outdoor sensor never means zero heat.

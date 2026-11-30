@@ -521,12 +521,18 @@ krzywa, ze średnią, ostatnim odczytem, jego źródłem i liczbą godzin średn
 stan sterowania (`curve_outdoor`).
 
 Gdy brakuje czujnika zewnętrznego, wtyczka używa encji pogody. Gdy brakuje obu, krzywa przez
-3 godziny trzyma ostatnią temperaturę zewnętrzną. Potem używa **średniej temperatury zewnętrznej
-z ostatnich 24 godzin** zapisanych przez wtyczkę, aż do ostatniego dobrego odczytu, i trzyma ją,
-dopóki odczyt nie wróci. Jeśli z tej doby zapisano mniej niż 6 godzin (świeża instalacja albo
-utracona historia), używa wody z krzywej przy −15 °C na zewnątrz (z przesunięciem). Woda zawsze
-zostaje w granicach najniższej i najwyższej temperatury wody. Gdy obu brakuje od 15 minut,
-zgłoszenie naprawy mówi, za czym idzie woda — za ostatnim odczytem i do kiedy, za średnią albo za
+1 godzinę trzyma ostatnią temperaturę zewnętrzną. Regulatory kotłów nie trzymają odczytu dłużej:
+uszkodzony czujnik przewodowy zastępują od razu, a urządzenie, które dostaje wartość po magistrali,
+uznaje ją za utraconą po 5 do 60 minutach (regulator KNX firmy Theben). Potem używa **średniej
+temperatury zewnętrznej z ostatnich 24 godzin** zapisanych przez wtyczkę, aż do ostatniego dobrego
+odczytu, i trzyma ją, dopóki odczyt nie wróci; tak samo robi EAC 5 firmy Stiebel Eltron. Jeśli z
+tej doby zapisano mniej niż 6 godzin (świeża instalacja albo utracona historia), używa wody z
+krzywej przy −15 °C na zewnątrz (z przesunięciem), tak jak regulatory Buderusa i Remehy biorą
+swój najzimniejszy punkt projektowy. Wielu producentów kotłów przyjmuje zamiast tego 0 °C na
+zewnątrz; w dzień z −15 °C zostawia to pokoje w okolicy 10 °C, więc wtyczka wybiera stronę
+zimniejszą, a zawory pokojowe nie dopuszczają do przegrzania. Woda zawsze zostaje w granicach
+najniższej i najwyższej temperatury wody. Gdy obu brakuje od 15 minut (w ramach 5 do 60 minut
+wyżej), zgłoszenie naprawy mówi, za czym idzie woda — za ostatnim odczytem i do kiedy, za średnią albo za
 wartością na mroźny dzień — i znika, gdy temperatura zewnętrzna wróci. Atrybut `outdoor_source`
 stanu sterowania pokazuje, skąd jest temperatura zewnętrzna: `sensor`, `weather`, `held`,
 `average_24h` albo `cold_day`. Awaria czujnika zewnętrznego nigdy nie oznacza zerowego grzania.

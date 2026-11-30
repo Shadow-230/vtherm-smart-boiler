@@ -243,6 +243,25 @@ publikacjami”). Prace wymienione wyżej są podane z autorem i rokiem.
   wiadomościami mastera.
 - EEMUA 191, *Alarm systems – a guide to design, management and procurement*, wyd. 4 (2024).
   Histereza alarmów.
+- Theben (2022). *KNX Handbuch EU 1 KNX*, s. 14, 32. Temperatura zewnętrzna wysyłana po magistrali
+  jest nadzorowana przez 5 do 60 minut, co najmniej dwa razy dłużej niż jej cykl wysyłania, potem
+  uznana za utraconą i rusza program awaryjny: utrzymanie temperatury zewnętrznej przez 1 godzinę,
+  zgłoszenie naprawy po 15 minutach.
+- Viessmann. *Fehlercodes für Vitodens 200-W und 300-W* (strona kodów błędów), kody 10, 18, 19: przy
+  uszkodzeniu czujnika zewnętrznego albo utracie łączności czujnika radiowego kocioł od razu
+  reguluje według 0 °C na zewnątrz. Danfoss (2021). *ECL Comfort 210/296/310, aplikacja
+  A231/A331*, AQ000086469805en, s. 25: 0 °C przy braku lub zwarciu czujnika. tekmar. *Mixing
+  Control 360*, D 360, s. 19: 0 °C. Siemens. *RVL470, dokumentacja podstawowa*, s. 11: stałe 0 °C i
+  sygnał błędu. Żaden producent nie trzyma odczytu przez godziny: utrzymanie temperatury
+  zewnętrznej; większość przyjmuje 0 °C, czego ta wtyczka nie robi (mroźny dzień).
+- Buderus (2012). *Logamatic 4321/4322 Serviceanleitung*, 6 720 803 705, §23 s. 54 i §8.1 s. 18:
+  przy uszkodzeniu czujnika przyjmowana jest minimalna temperatura zewnętrzna (domyślnie −10 °C).
+  Remeha (2021). *Servicehandleiding Tzerra Ace*, 7680249 v.05, s. 15, 19: bez czujników górny
+  punkt krzywej (CP010). Punkt projektowy przy utracie temperatury zewnętrznej: wartość na mroźny
+  dzień przy −15 °C.
+- Stiebel Eltron (2020). *EAC 5 charge controller, operation and installation*, s. 10, 60: po utracie
+  czujnika i prognozy efektywna temperatura zewnętrzna zapisywana co 24 godziny. Średnia z
+  ostatniej doby po utrzymaniu.
 
 ## Kocioł i regulatory pokoi
 
