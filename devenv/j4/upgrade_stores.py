@@ -221,16 +221,22 @@ MONITOR_REMOVED = (
     "unstable_burns_limit",
 )
 CAP_REMOVED = ("modulation_cap", "modulation_cap_pct")
-CURRENT_MINOR = 30  # the plugin's ``SmartBoilerConfigFlow.MINOR_VERSION``, held there too
+CURRENT_MINOR = 31  # the plugin's ``SmartBoilerConfigFlow.MINOR_VERSION``, held there too
+# I15.4 (31): the sections the options no longer have — the freshness limits, the Boiler page's
+# sidebar settings.
+SECTIONS_REMOVED = ("freshness", "sidebar")
 
 
 def migrated_problems(options: Mapping[str, Any], *, beta: int) -> list[str]:
     """The options as the migrations must leave a beta's: the curve its slope and shift (28), no
     design outdoor temperature nor building (28), the monitor without the values that lost their
     fields (27), no modulation cap (26); beta.1's flue-gas warning at the old default dropped for
-    the new one (30), its alarm kept, nothing to review; beta.2's hot-water section left as it
-    was — ignored, not migrated."""
+    the new one (30), its alarm kept, nothing to review; no freshness limits nor sidebar
+    settings (31); beta.2's hot-water section left as it was — ignored, not migrated."""
     problems: list[str] = []
+    found = sorted(set(options) & set(SECTIONS_REMOVED))
+    if found:
+        problems.append(f"the options keep {found}")
     control = options.get("control") or {}
     curve = control.get("curve") or {}
     if set(curve) != {"slope", "shift"}:

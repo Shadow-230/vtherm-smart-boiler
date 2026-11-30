@@ -5,8 +5,9 @@ changes it asks for, back to the menu, then "Save and finish".
 The changes are one flat set of field names: each goes to whichever form asks it, so a field
 that moved between forms (I8: the read-backs to the boiler signals, the gateway's questions to
 the boiler interface, the comfort correction to the curve, VT's activation delay to the
-behaviour) needs no other change here. A ``None`` value
-empties the field. Pure: the caller passes its ``rest`` — the runner's client, or a test's.
+behaviour; I15.4: the signals and the boiler's facts to the boiler's panels, the "off" setpoint
+to the control mode) needs no other change here than the items walked. A ``None`` value empties
+the field. Pure: the caller passes its ``rest`` — the runner's client, or a test's.
 
 I14.12: the curve's slope and shift, the ramp and the decision interval are in no settings form
 any more — the Boiler page saves them, through the plugin's own command (``save_page``). Given
