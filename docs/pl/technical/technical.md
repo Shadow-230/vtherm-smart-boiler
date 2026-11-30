@@ -171,12 +171,14 @@ docs/                                     dokumentacja, osobny katalog na każdy
   jak je sklasyfikował (ogrzewanie, ciepła woda, nieznane), więc strona rysuje palenia samego
   monitora; `vtherm_smart_boiler/journal` — dziennik (zob. [Stan trwały](#6-stan-trwały)), od
   podanej chwili, jeśli ją podano; oraz jeden zapis, tylko dla administratora:
-  `vtherm_smart_boiler/curve/save` zapisuje punkt krzywej przy największym mrozie i, na poziomie
-  zaawansowanym, jej przesunięcie **przez własne ustawienia wtyczki** — ich formularz „Krzywa
-  grzewcza” wypełniony zapisanymi wartościami i zmianami, potem „Zapisz i zakończ” — więc każde
-  sprawdzenie i sam zapis z przeładowaniem są tych ustawień; odmowa wraca z polem i kluczem
-  tłumaczenia, a zapisu, przy którym ustawienia by się zatrzymały (potwierdzenie, inna sekcja),
-  się nie robi. Ich schematy używają `probatio`, jak własne polecenia Home Assistanta od 2026.10.
+  `vtherm_smart_boiler/curve/save` zapisuje nachylenie i przesunięcie krzywej oraz, na poziomie
+  zaawansowanym, rampę i odstęp decyzji (I14.12) **przez własne ustawienia wtyczki** — uruchomione
+  z danymi strony otwierają własny formularz strony, którego nie pokazuje żadne menu, wypełniony
+  zapisanymi wartościami i zmianami, potem „Zapisz i zakończ” — więc każde sprawdzenie i sam zapis
+  z przeładowaniem są tych ustawień; wartość, której formularz teraz nie przyjmuje, daje
+  `not_available`, odmowa wraca z polem i kluczem tłumaczenia, a zapisu, przy którym ustawienia
+  by się zatrzymały (potwierdzenie, inna sekcja), się nie robi. Widok instalacji podaje, co strona
+  może zmienić, z granicami formularza, oraz dwie encje progów VT dla kafelka strony. Ich schematy używają `probatio`, jak własne polecenia Home Assistanta od 2026.10.
   Zakładka „Stan i alarmy” zapomina zmierzoną wartość budynku własnymi przyciskami wtyczki
   (`button.press`), dostępnymi tylko dla administratora, po potwierdzeniu.
 

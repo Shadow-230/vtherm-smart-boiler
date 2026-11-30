@@ -168,9 +168,10 @@ Only one entry of the integration can exist: it runs one boiler.
    - **Monitor** — at the advanced level, for the monitor only. **Monitor**
      asks only the flue-gas limits, for a condensing boiler with a flue-gas sensor: the
      monitor's other judgements have their values in the plugin, with no field (section 4.1).
-   - **Control items** — with full control or on/off: the control device, the heating curve, the
-     control behaviour and the alarm reactions (see
-     [Control is opt-in](#42-control-is-opt-in)).
+   - **Control items** — with full control or on/off: the control device, the lowest water and
+     comfort correction, the control behaviour and the alarm reactions (see
+     [Control is opt-in](#42-control-is-opt-in)). The heating curve itself is not in the settings:
+     an administrator enters it on the Boiler page ([4.4](#44-the-water-temperature)).
    - **Reload VT once.** VT hands its thermostats to the plugin only when it starts them. If VT
      already runs when you set up the plugin, restart Home Assistant, or reload Versatile
      Thermostat's entries in Settings → Devices & services, once after **Create**. The setup's
@@ -294,7 +295,7 @@ example:
   **Control (experimental)** says so);
 - a way to write to the boiler and a way to hand it back (see
   [Connecting the boiler](#5-connecting-the-boiler)), fitting the boiler's connection;
-- the heating curve's slope (it has no default);
+- the heating curve's slope (it has no default): an administrator enters it on the Boiler page;
 - at most one heating circuit fed straight from the boiler; beside it, circuits behind a fixed
   thermostatic mixing valve or controlled by other automation. A circuit the boiler mixes itself
   (a second heating circuit of the boiler) is not controlled yet;
@@ -311,7 +312,10 @@ configuration, as VT's documentation describes: its thresholds (how many devices
 power), its activation delay, and its two commands on an on/off helper (`input_boolean`) you
 create — never on the boiler itself. At least one threshold must be above 0: both are 0 by
 default, and a threshold at 0 is off, so VT never switches the helper and nothing heats. Then pick
-that helper in the plugin's **Control behaviour**.
+that helper in the plugin's **Control behaviour**. In the same item you may pick VT's two thresholds:
+the plugin suggests VT's own entities, and you keep them or pick others. The Boiler page then shows
+them in its **VT thresholds** tile, where an administrator can change them. The plugin never reads
+them to decide anything.
 The plugin follows the helper: on, the boiler heats; off, it does not. It adds the water
 temperature and its safety rules. VT's activation delay is the heat call's on-delay: a room
 calling for a moment does not start the boiler. The plugin adds no pause of its own (a pause before
@@ -369,9 +373,13 @@ burner for nothing (provisional).
 
 While heating is on, the plugin sets the boiler's water (flow) temperature:
 
-1. **The heating curve** — you enter it as boiler makers do: its **slope** (required, no
-   default) and its **shift** (0 by default). The water is 20 °C plus the shift when it is
-   20 °C outside, and it gets warmer as it gets colder. The slope is the average rise per degree
+1. **The heating curve** — an administrator enters it on the Boiler page, as boiler makers
+   set it: its **slope** (required, no default) and its **shift** (0 by default). No settings
+   form asks them. The water is 20 °C plus the shift when it is
+   20 °C outside, and it gets warmer as it gets colder. The shift moves the whole curve up or
+   down by the same amount at every outdoor temperature; the slope turns it around its point at
+   20 °C outside, so it changes the water most in frost. The page draws the curve before and
+   after a change, and says what each value does, before you save. The slope is the average rise per degree
    down to −15 °C, so the water at −15 °C is
    20 °C + shift + 35 × slope. The curve bends gently, by a fixed amount between what underfloor
    heating and radiators need: a little steeper in mild weather, flatter in frost. Above 20 °C
@@ -382,7 +390,8 @@ While heating is on, the plugin sets the boiler's water (flow) temperature:
    has its own curve, its slope and shift are a good start. The slope goes from 0.2 to 4.0, the
    shift from −15 to +15 °C. Too steep, or shifted too high, wastes gas and makes the burner start
    and stop; too low leaves rooms cold. The bend is fixed, with no setting, and the curve no
-   longer depends on a room temperature or on your rooms. The **Heating curve** item also shows the highest water
+   longer depends on a room temperature or on your rooms. The settings' **Lowest water and
+   comfort correction** item shows the highest water
    temperature of the circuits fed straight from the boiler and the boiler's maximum heating
    setpoint — the lower applies: a curve above it is cut there. With several circuits, the curve
    serves the one fed straight from the boiler, and the comfort correction reads that circuit's
@@ -410,7 +419,8 @@ While heating is on, the plugin sets the boiler's water (flow) temperature:
    temperature of its own; an update keeps the lower of it and the circuit's.)
 
 The water temperature changes slowly (the ramp, default 1 K per minute). It is re-decided every
-5 minutes by default (the decision interval).
+5 minutes by default (the decision interval). At the advanced level an administrator changes both
+on the Boiler page; at the simple level they keep their defaults.
 
 The outdoor temperature the curve reads is the lower of the current one and its mean over the
 last hours: a cold morning raises the water at once, a mild afternoon lowers it only slowly. The
@@ -438,7 +448,7 @@ state's `outdoor_source` shows where the outdoor temperature comes from: `sensor
 **Comfort correction** — **off by default** (an entry keeps what it stored). Switched on: when a
 room stays short of its setpoint with its valve fully
 open, the water rises slowly above the curve, up to its limit: 3 K by default, up to 10 K, set
-in **Heating curve** beside the correction; never more than 3 K a day. "Short" means 0.3 K or
+in **Lowest water and comfort correction** beside the correction; never more than 3 K a day. "Short" means 0.3 K or
 more below VT's setpoint, whatever the zone's algorithm. It waits until a room has been short
 for an hour without a break — and for two of the room's VT cycles, where they are longer than half
 an hour. Then it rises by 1 K per four cycles of the slowest room (VT's cycle setting; 15 minutes
@@ -694,7 +704,7 @@ Only an administrator can change anything on it, and every change asks for confi
 
 | Tab | What it shows |
 |---|---|
-| Overview | The status with its reasons and whether **Control** is on — an administrator gets **Change in settings**, which opens the plugin's page in Home Assistant's settings, where control is switched; its flame is filled while the burner burns, and outlined in the heating colour while the boiler is called for heat between burns. Tiles for the water the plugin asks, flow, return, outdoor, flame and how many rooms call, as the plugin counts them — each room once, named as the plugin names it: two thermostats a parent thermostat drives are one room, under the parent's name. While Versatile Thermostat has handed no room over, the tile says to reload it once. An administrator also gets a link to Versatile Thermostat's page, where the rooms are. The installation drawn from the settings, with the circuits taking water now: those with a room calling, while the plugin calls the boiler or the burner burns for heating — the only circuit whenever it does. A circuit that feeds both radiators and underfloor rooms is drawn with both, side by side. In a narrow card the circuits are listed by name below the drawing. The burner's modulation: its value now — **Burner off** while the flame signal says the burner is off, not 0 % —, the day's highest and the mean while burning, weighted by time and counting only the time the flame was on; below them the last 24 h on a 0–100 % chart, its highest point marked. The line breaks while the burner is off, so a boiler that reports 0 % when off shows no dive to 0. Without a flame signal the line shows the values as reported, and the mean is not known. Without the modulation signal the card says where to map it: the plugin's settings, **Boiler signals**, **Modulation**. The heating curve with "where we are", the last 7 days' decisions and a preview of changes to its slope and shift, drawn as boiler manuals draw it: warmer on the left, colder on the right; its lines mark the lowest water and the highest the installation lets through — the lowest of the circuit's maximum (70 °C where it has none), the boiler's own and control's. The last 24 h from the recorder: the water and, one lane each, when VT asked for heat (the helper its central boiler switches), the flame, central heating and hot water — those whose entities are picked; pick or play any moment, and the tiles, the schematic, the curve and the modulation show it — the modulation with a mark at that time and the value then |
+| Overview | The status with its reasons and whether **Control** is on — an administrator gets **Change in settings**, which opens the plugin's page in Home Assistant's settings, where control is switched; its flame is filled while the burner burns, and outlined in the heating colour while the boiler is called for heat between burns. Tiles for the water the plugin asks, flow, return, outdoor, flame and how many rooms call, as the plugin counts them — each room once, named as the plugin names it: two thermostats a parent thermostat drives are one room, under the parent's name. While Versatile Thermostat has handed no room over, the tile says to reload it once. An administrator also gets a link to Versatile Thermostat's page, where the rooms are. The installation drawn from the settings, with the circuits taking water now: those with a room calling, while the plugin calls the boiler or the burner burns for heating — the only circuit whenever it does. A circuit that feeds both radiators and underfloor rooms is drawn with both, side by side. In a narrow card the circuits are listed by name below the drawing. The burner's modulation: its value now — **Burner off** while the flame signal says the burner is off, not 0 % —, the day's highest and the mean while burning, weighted by time and counting only the time the flame was on; below them the last 24 h on a 0–100 % chart, its highest point marked. The line breaks while the burner is off, so a boiler that reports 0 % when off shows no dive to 0. Without a flame signal the line shows the values as reported, and the mean is not known. Without the modulation signal the card says where to map it: the plugin's settings, **Boiler signals**, **Modulation**. The heating curve with "where we are", the last 7 days' decisions and a preview of changes to its slope and shift, drawn as boiler manuals draw it: warmer on the left, colder on the right; its lines mark the lowest water and the highest the installation lets through — the lowest of the circuit's maximum (70 °C where it has none), the boiler's own and control's. Below the chart, a panel changes what the page may change — the slope and the shift, and at the advanced level the ramp and the decision interval — one control each, with a short text on what it does and what it risks; the slope and the shift are drawn on the chart, before and after, until you save. A curve not entered yet is entered there. The **VT thresholds** tile shows VT's two thresholds, if you picked them in **Control behaviour**, with their units; an administrator changes them there, through Home Assistant's own `number.set_value`. With a device threshold of 1, a single valve held slightly open at its setpoint keeps the boiler running. The last 24 h from the recorder: the water and, one lane each, when VT asked for heat (the helper its central boiler switches), the flame, central heating and hot water — those whose entities are picked; pick or play any moment, and the tiles, the schematic, the curve and the modulation show it — the modulation with a mark at that time and the value then |
 | Burner | The burner's metrics, the short burns with the share under 3 minutes beside them; the monitor's burns of the last 24 h (heating, hot water, unknown); how long the heating burns lasted, the short ones marked |
 | Use | Gas per degree-day and the degree-days; the last 12 weeks' gas per degree-day, each week from 14 degree-days and with its likely band from the house's own day-to-day scatter; the change against yesterday, cause by cause. A value not known says why |
 | Analyses | The energy signature: each day's heating gas against its mean outdoor temperature, the days the plugin only watched and the days under control apart, each with its fitted line, and the two compared at the same temperature, each with its likely range; where the two ranges overlap, it says that no difference is shown. The burner's heating starts by hour over the last 4 weeks |
@@ -703,9 +713,13 @@ Only an administrator can change anything on it, and every change asks for confi
 
 **Changes from the page.** An administrator, after confirming:
 
-- saves the heating curve's slope and shift **through the plugin's own settings**: every check they make applies, the plugin
+- saves the heating curve's slope and shift, and at the advanced level the ramp and the decision
+  interval, **through the plugin's own settings**: every check they make applies, a refusal shows
+  their own error text, the plugin
   reloads as after any settings save, and the journal notes it. A save the settings would stop
   for (a confirmation, another section) is not made from the page: finish it in the settings;
+- changes VT's two thresholds with Home Assistant's own `number.set_value`, as a dashboard card
+  would; the plugin writes nothing there;
 - forgets a measured building value with the plugin's own reset buttons.
 
 Control is not switched from the page: it is switched in the plugin's settings (**Control mode**,
@@ -1495,7 +1509,10 @@ risks. The main ones — described, not advised:
 |---|---|---|
 | Gas use estimates (advanced, **Boiler**) | off; on for an entry from before that has a gas meter or gas rates | on: gas per degree-day, measured with the gas meter or estimated from the gas rates, and the change in use; off: no gas question and no gas figure — nothing else changes |
 | Control on (in **Control mode**) | off | on, the plugin writes to the boiler; off, the boiler runs as before |
-| Heating curve | the slope has no default — you enter it; the shift is 0 | too steep or shifted too high wastes gas and makes the burner cycle; too low leaves rooms cold |
+| Heating curve (Boiler page) | the slope has no default — you enter it; the shift is 0 | too steep or shifted too high wastes gas and makes the burner cycle; too low leaves rooms cold |
+| Setpoint ramp (advanced, Boiler page) | 1 K per minute | faster stresses the boiler and makes rooms overshoot; slower warms rooms up late |
+| Decision interval (advanced, Boiler page) | 5 min | shorter follows the weather sooner but moves the water more often; heating on and off follows VT at once anyway |
+| VT's two thresholds (**Control behaviour**) | VT's own entities suggested; optional | only for the Boiler page's tile; the plugin never reads them. With a device threshold of 1, one valve held slightly open keeps the boiler running |
 | Lowest water temperature | 20 °C (provisional) | too low: in mild weather the boiler stops by itself again and again, and a non-condensing boiler condenses in its flue (its manual gives the value) |
 | A circuit's highest water temperature | 70 °C where empty | caps every setpoint on circuits fed straight from the boiler; the boiler may overshoot it by its own hysteresis |
 | Its too-hot alarm | the maximum + 5 K, for 10 min | information only; too high lets a real overshoot pass unreported |
