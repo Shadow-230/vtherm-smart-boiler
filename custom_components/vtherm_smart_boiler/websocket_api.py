@@ -3,11 +3,12 @@
 
 Read-only, for any signed-in user: the installation as the settings describe it, the curve's
 points with the settings' own checks, the daily summaries, the monitor's burns, the journal and
-the boiler's hot-water charges (I14.20).
-One write, for an administrator
+the boiler's hot-water charges (I14.20) and the built-in "heat now" (I14.21).
+Two writes, for an administrator
 only: the numbers that tune control saved — the curve's slope and shift, and at the advanced
 level the ramp and the decision interval (I14.12) — through the plugin's own settings, so every
-check and the save itself are theirs (I10.4). Each answers from the running entry; with none
+check and the save itself are theirs (I10.4); and a "heat now" run started, its rules
+``core.heat_now``'s (I14.21). Each answers from the running entry; with none
 running, the error ``not_running``. The page computes no law of its own: the curve comes from
 ``core.curve_view``, the checks from ``control_config`` and the settings. The commands are
 registered once per run of Home Assistant — one cannot be taken back.
@@ -89,6 +90,8 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_burns,
         ws_journal,
         ws_hot_water,
+        ws_heat_now,
+        ws_heat_now_start,
         ws_curve_save,
     ):
         async_register_command(hass, handler)
@@ -467,6 +470,42 @@ def ws_hot_water(hass: HomeAssistant, connection: ActiveConnection, msg: dict[st
         return
     connection.send_result(
         msg["id"], hot_water_view(coordinator, msg.get("since"), dt_util.utcnow().timestamp())
+    )
+
+
+@websocket_command({vol.Required("type"): f"{DOMAIN}/heat_now"})
+@callback
+def ws_heat_now(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """I14.21: the built-in "heat now" as the tile shows it — whether a run may start and why
+    not, the raise it would make, the run under way, the last one's end and the runs left."""
+    coordinator = _coordinator(hass)
+    runner = None if coordinator is None else coordinator.heat_now
+    if runner is None:
+        _not_running(connection, msg)
+        return
+    connection.send_result(msg["id"], runner.view(dt_util.utcnow().timestamp()))
+
+
+@websocket_command({vol.Required("type"): f"{DOMAIN}/heat_now/start"})
+@require_admin
+@async_response
+async def ws_heat_now_start(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """I14.21: start a "heat now" run — an administrator only. ``refused``: why it did not
+    start, ``None`` once it has; with the tile's view after it."""
+    coordinator = _coordinator(hass)
+    runner = None if coordinator is None else coordinator.heat_now
+    if runner is None:
+        _not_running(connection, msg)
+        return
+    refused = await runner.async_request()
+    connection.send_result(
+        msg["id"],
+        {
+            "refused": None if refused is None else refused.value,
+            **runner.view(dt_util.utcnow().timestamp()),
+        },
     )
 
 

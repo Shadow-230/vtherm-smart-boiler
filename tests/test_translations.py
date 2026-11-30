@@ -1387,3 +1387,21 @@ def test_joined_list_texts_have_no_comma(language: str) -> None:
         if "," in text
     ]
     assert found == [], language
+
+
+def test_i14_21_heat_now_texts_are_translated() -> None:
+    """I14.21: every reason a "heat now" run is refused, the two issues naming the entity and
+    the value to set by hand, and the action targeting the entry."""
+    from custom_components.vtherm_smart_boiler.core.heat_now import Refusal
+
+    exceptions = SOURCE["exceptions"]
+    for refusal in Refusal:
+        assert exceptions[f"heat_now_{refusal.value}"]["message"], refusal
+    assert exceptions["heat_now_not_running"]["message"]
+    assert PLACEHOLDER.findall(exceptions["heat_now_limit"]["message"]) == ["limit"]
+    for key in ("heat_now_not_returned", "heat_now_not_returned_after_removal"):
+        assert set(PLACEHOLDER.findall(SOURCE["issues"][key]["description"])) == {
+            "entity",
+            "value",
+        }
+    assert set(SOURCE["services"]["heat_hot_water_now"]["fields"]) == {"config_entry_id"}

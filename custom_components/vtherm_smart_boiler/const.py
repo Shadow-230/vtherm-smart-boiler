@@ -25,6 +25,9 @@ JOURNAL_STORE_VERSION = 1
 # The rooms' history, ``<DOMAIN>.<entry_id>.rooms``: what the plugin read of each room through
 # ``vtherm_api`` over the last ``HISTORY_DAYS`` (I12.7b), kept apart from the entry's store.
 ROOMS_STORE_VERSION = 1
+# The built-in "heat now" (I14.21), ``<DOMAIN>.<entry_id>.heat_now``: the runs of the last 24 hours
+# and the hot-water setpoint a run must put back, written before its raise.
+HEAT_NOW_STORE_VERSION = 1
 # In the entry's store: the control state lives in its own store (0.2.2 on). Without it, the
 # entry's store is 0.2.1's, whose "control" copy is the state.
 CONTROL_STORE_MARKER = "control_store"
@@ -84,10 +87,11 @@ READ_BACK_SIGNALS: Mapping[str, str] = {
     "ch_setpoint": "confirmed_entity",
     CH_ENABLED: "ch_confirmed_entity",
 }
-# I14.20: the user's own hot-water controls, picked with the signals and read by nothing of the
-# plugin's: the Boiler page shows them and lets an administrator use them through Home
-# Assistant's own actions — the hot-water setpoint's writable entity, hot water's on/off, and a
-# "heat now" script or button. The plugin writes nothing for hot water.
+# I14.20: the user's own hot-water controls, picked with the signals: the Boiler page shows them
+# and lets an administrator use them through Home Assistant's own actions — the hot-water
+# setpoint's writable entity, hot water's on/off, and a "heat now" script or button. The plugin
+# writes to hot water only in its built-in "heat now" (I14.21), through the setpoint's entity,
+# and puts the value back; hot water's on/off it never writes.
 DHW_SETPOINT_CONTROL = "dhw_setpoint_control"
 DHW_ENABLE_CONTROL = "dhw_enable_control"
 DHW_HEAT_NOW = "dhw_heat_now"
@@ -124,6 +128,10 @@ def journal_store_key(entry_id: str) -> str:
 
 def rooms_store_key(entry_id: str) -> str:
     return f"{DOMAIN}.{entry_id}.rooms"
+
+
+def heat_now_store_key(entry_id: str) -> str:
+    return f"{DOMAIN}.{entry_id}.heat_now"
 
 
 def stored_flag(raw: object) -> bool:
