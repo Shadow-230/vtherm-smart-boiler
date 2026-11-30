@@ -1,10 +1,11 @@
 // The overview (docs/en/development/plans/plan-0.2-i10.md, I10.3): the status with its reasons
 // and whether control is on, the tiles, the schematic and the burner's modulation beside the
-// curve, and the last 24 h, whose scrubber shows any moment of the day in every part above. Control is switched in the plugin's
-// settings, by an administrator (plan-0.2-i11.md, the user's decisions of 2026-11-22): the page
-// shows its state and leads an administrator there. The rooms are VT's: the page counts them and
-// leads an administrator to VT's page (plan-0.2-i12.md, decision 6).
-import { LitElement, css, html, nothing } from "lit";
+// curve, and the last 24 h, whose scrubber shows any moment of the day in every part above.
+// Control is switched in the plugin's settings, by an administrator (plan-0.2-i11.md, the user's
+// decisions of 2026-11-22): the page shows its state and leads an administrator there. The rooms
+// are VT's: the page counts them and leads an administrator to VT's page (plan-0.2-i12.md,
+// decision 6).
+import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 import { liveView, type LiveView } from "./live";
 import { localize } from "./localize";
 import { DOMAIN, entityText, type Localize } from "./status";
@@ -15,6 +16,7 @@ import "./schematic-card";
 import "./timeline-card";
 import {
   WINDOW_MS,
+  advanceHistory,
   clock,
   parseHistory,
   statesAt,
@@ -35,8 +37,6 @@ export type Part = (typeof PARTS)[number];
 
 /** The parts drawn from the last 24 h of the recorder. */
 const HISTORY_PARTS: readonly Part[] = ["timeline", "modulation"];
-/** How old the last 24 h may get before they are read again, while now is shown. */
-const REFRESH_MS = 5 * 60000;
 
 const FLAME_PATH =
   "M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2.2 1-3.6 2.2-4.8.3 1.6 1 2.6 2 3.1C11 9 11.3 6 12 3z";
@@ -65,7 +65,6 @@ export class SmartBoilerOverview extends LitElement {
   private textsFor = "";
   private window: [number, number] = [0, 0];
   private historyAsked = false;
-  private asking = false;
 
   constructor() {
     super();
@@ -76,7 +75,7 @@ export class SmartBoilerOverview extends LitElement {
     this.texts = null;
   }
 
-  protected willUpdate(): void {
+  protected willUpdate(changed: PropertyValues<this>): void {
     const hass = this.hass;
     if (hass?.loadBackendTranslation && this.textsFor !== hass.language) {
       this.textsFor = hass.language;
@@ -85,16 +84,17 @@ export class SmartBoilerOverview extends LitElement {
         () => (this.texts = null),
       );
     }
-    // The last 24 h are read only where they are shown: a card of another part does not ask.
-    // Showing now, they are read again once they are 5 minutes old, so a card left open — the
-    // modulation's on a dashboard — goes on with the day; a moment picked keeps its day.
-    if (this.hass && this.installation && HISTORY_PARTS.some((name) => this.parts.includes(name))) {
-      if (!this.historyAsked) {
-        this.historyAsked = true;
-        void this.askHistory();
-      } else if (this.at == null && !this.asking && Date.now() - this.window[1] > REFRESH_MS) {
-        void this.askHistory();
-      }
+    // The last 24 h are read from the recorder once, where they are shown: a card of another part
+    // does not ask. From then on the states Home Assistant sends the browser keep them current —
+    // no further query —, so a card left open goes on with the day.
+    const shown = HISTORY_PARTS.some((name) => this.parts.includes(name));
+    if (this.hass && this.installation && shown && !this.historyAsked) {
+      this.historyAsked = true;
+      void this.askHistory();
+    } else if (changed.has("hass") && this.hass && this.installation && this.history) {
+      const now = Date.now();
+      this.window = [now - WINDOW_MS, now];
+      this.history = advanceHistory(this.history, this.hass.states, watchedEntities(this.installation), this.window[0]);
     }
   }
 
@@ -104,7 +104,6 @@ export class SmartBoilerOverview extends LitElement {
     const end = Date.now();
     const start = end - WINDOW_MS;
     this.window = [start, end];
-    this.asking = true;
     try {
       const answer = await hass.callWS<Record<string, RecordedState[]>>({
         type: "history/history_during_period",
@@ -121,8 +120,6 @@ export class SmartBoilerOverview extends LitElement {
     } catch (err) {
       const message = (err as { message?: unknown })?.message;
       this.historyStatus = typeof message === "string" ? message : String(err);
-    } finally {
-      this.asking = false;
     }
   }
 
@@ -135,7 +132,9 @@ export class SmartBoilerOverview extends LitElement {
 
   private moveTo(at: number | null): void {
     this.at = at;
-    if (at == null && !this.asking && Date.now() - this.window[1] > REFRESH_MS) void this.askHistory();
+    // Back to now after the browser heard nothing for 5 minutes (a sleeping tab, a lost link):
+    // the states it missed are read once more, as before.
+    if (at == null && Date.now() - this.window[1] > 5 * 60000) void this.askHistory();
   }
 
   private t(key: string, values?: Record<string, string>): string {
