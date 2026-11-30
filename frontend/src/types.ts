@@ -134,3 +134,31 @@ export interface HotWaterCharges {
   start_difference: { kelvin: number; charges: number } | null;
   min_charges: number;
 }
+
+/** The plugin's built-in "heat now" (I14.21) as its `heat_now` command answers it: whether a run
+ * may start (`refusal` its reason where not), the raise it would make, the run under way, how the
+ * last one ended, and the runs left in 24 hours. Values in the entity's own `unit`; times in Unix
+ * seconds. `refused`: only in the answer to a start — why it did not start. */
+export interface HeatNowView {
+  available: boolean;
+  refusal: string | null;
+  phase: "idle" | "raising" | "waiting" | "started" | "returning" | "retrying" | "done";
+  runs_left: number;
+  runs_max: number;
+  wait_s: number;
+  pause_s: number;
+  difference: { kelvin: number; source: "entity" | "observed" | "default" };
+  plan: { original: number; raised: number; unit: string | null } | null;
+  run: { original: number; raised: number; unit: string | null; started_at: number } | null;
+  failed_since: number | null;
+  outcome: {
+    at: number;
+    started: boolean | null;
+    raise_confirmed: boolean | null;
+    left: boolean;
+    recovered: boolean;
+    original: number;
+    unit: string | null;
+  } | null;
+  refused?: string | null;
+}

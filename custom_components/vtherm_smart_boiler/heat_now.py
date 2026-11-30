@@ -275,13 +275,15 @@ class Outcome:
     """How the last run ended. ``started``: the charge started (``None`` for a run found at a
     start); ``raise_confirmed``: the boiler confirmed the raise; ``left``: the user changed the
     setpoint meanwhile, left as they set it; ``recovered``: a run cut short, finished at this
-    start."""
+    start; ``original``: the value put back, in the entity's ``unit``."""
 
     at: float
     started: bool | None
     raise_confirmed: bool | None
     left: bool
     recovered: bool
+    original: float
+    unit: str | None
 
     def view(self) -> dict[str, Any]:
         return {
@@ -290,6 +292,8 @@ class Outcome:
             "raise_confirmed": self.raise_confirmed,
             "left": self.left,
             "recovered": self.recovered,
+            "original": self.original,
+            "unit": self.unit,
         }
 
 
@@ -664,6 +668,8 @@ class HeatNow:
                 None if recovered else self._raise_confirmed,
                 attempt is Attempt.LEFT,
                 recovered,
+                pending.original,
+                pending.unit,
             )
             try:
                 await self._async_save()

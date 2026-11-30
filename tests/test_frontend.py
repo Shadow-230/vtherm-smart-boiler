@@ -123,3 +123,14 @@ def test_a_missing_page_gets_a_version_anyway(tmp_path: Path, monkeypatch) -> No
 
     monkeypatch.setattr(panel, "FRONTEND_DIR", tmp_path)
     assert panel.module_version() == "missing"
+
+
+@pytest.mark.parametrize("language", ["en", "pl"])
+def test_every_reason_heat_now_is_refused_is_told_on_the_page(language: str) -> None:
+    """I14.21: the tile says why the built-in "heat now" cannot run, for every reason the plugin
+    gives."""
+    from custom_components.vtherm_smart_boiler.core.heat_now import Refusal
+
+    found = texts(language)
+    for refusal in Refusal:
+        assert found[f"hot_water.heat_now_refusal.{refusal.value}"].strip(), refusal

@@ -211,7 +211,17 @@ async def test_a_run_raises_waits_for_the_charge_and_puts_the_setpoint_back(
     assert (runner.outcome.started, runner.outcome.raise_confirmed) == (True, True)
     assert runner.outcome.left is False
     assert stored(hass_storage, entry)["pending"] is None
-    assert runner.view(START.timestamp() + 60)["runs_left"] == 4
+    view = runner.view(START.timestamp() + 60)
+    assert view["runs_left"] == 4
+    assert view["outcome"] == {
+        "at": pytest.approx(START.timestamp() + 50, abs=10),
+        "started": True,
+        "raise_confirmed": True,
+        "left": False,
+        "recovered": False,
+        "original": 55.0,
+        "unit": "°C",
+    }
     assert set(calls) <= {"number", DOMAIN}  # nothing else written: not hot water's on/off
 
 

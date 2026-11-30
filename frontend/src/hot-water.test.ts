@@ -7,6 +7,9 @@ import {
   enableNotTaken,
   enableSays,
   heatNowAction,
+  heatNowBusy,
+  heatNowKind,
+  heatNowStatus,
   hotWaterShown,
   minutes,
   roomsWait,
@@ -16,7 +19,8 @@ import {
   shownSetpoint,
   startOfToday,
 } from "./hot-water";
-import type { HassEntity, Installation } from "./types";
+import { LANGUAGES, localize } from "./localize";
+import type { HassEntity, HeatNowView, Installation } from "./types";
 
 function entity(
   entity_id: string,
@@ -188,6 +192,78 @@ describe("heat now", () => {
     expect(heatNowAction("script.heat")).toEqual({ domain: "script", service: "turn_on", data: { entity_id: "script.heat" } });
     expect(heatNowAction("button.heat")?.service).toBe("press");
     expect(heatNowAction("switch.heat")).toBeNull();
+  });
+});
+
+// I14.21: the built-in "heat now" as the plugin answers it — sample values.
+const VIEW: HeatNowView = {
+  available: true,
+  refusal: null,
+  phase: "idle",
+  runs_left: 5,
+  runs_max: 5,
+  wait_s: 180,
+  pause_s: 15,
+  difference: { kelvin: 5, source: "default" },
+  plan: { original: 55, raised: 61, unit: "°C" },
+  run: null,
+  failed_since: null,
+  outcome: null,
+};
+const RUN = { original: 55, raised: 61, unit: "°C", started_at: 1000 };
+const OUTCOME: NonNullable<HeatNowView["outcome"]> = {
+  at: 1200, started: true, raise_confirmed: true, left: false, recovered: false, original: 55, unit: "°C",
+};
+
+describe("the built-in heat now", () => {
+  it("is the button's where no script or button of the user's is picked, for a tank with the setpoint's entity", () => {
+    expect(heatNowKind(INSTALLATION)).toBe("builtin");
+    const script = { ...INSTALLATION, hot_water_controls: { ...INSTALLATION.hot_water_controls, dhw_heat_now: "script.x" } };
+    expect(heatNowKind(script)).toBe("script");
+    expect(heatNowKind({ ...INSTALLATION, boiler: { ...INSTALLATION.boiler, dhw: "combi" } })).toBeNull();
+    expect(heatNowKind({ ...INSTALLATION, hot_water_controls: {} })).toBeNull();
+  });
+
+  it("is under way until the setpoint is back", () => {
+    expect(heatNowBusy(null)).toBe(false);
+    for (const phase of ["raising", "waiting", "started", "returning", "retrying"] as const) {
+      expect(heatNowBusy({ ...VIEW, phase, run: RUN })).toBe(true);
+    }
+    expect(heatNowBusy(VIEW)).toBe(false);
+    expect(heatNowBusy({ ...VIEW, phase: "done", outcome: OUTCOME })).toBe(false);
+  });
+
+  it("says where a run stands and how the last one ended", () => {
+    expect(heatNowStatus(null)).toBeNull();
+    expect(heatNowStatus(VIEW)).toBeNull();
+    expect(heatNowStatus({ ...VIEW, phase: "waiting", run: RUN })).toEqual({
+      key: "waiting", value: 55, unit: "°C", at: null, alert: false,
+    });
+    expect(heatNowStatus({ ...VIEW, phase: "retrying", run: RUN })?.alert).toBe(true);
+    expect(heatNowStatus({ ...VIEW, phase: "returning", run: null })?.value).toBeNull();
+    const done = (changes: Partial<typeof OUTCOME>) =>
+      heatNowStatus({ ...VIEW, phase: "done", outcome: { ...OUTCOME, ...changes } })?.key;
+    expect(done({})).toBe("done_started");
+    expect(done({ started: false })).toBe("done_no_charge");
+    expect(done({ started: false, raise_confirmed: false })).toBe("done_not_taken");
+    expect(done({ left: true, recovered: true })).toBe("done_left");
+    expect(done({ recovered: true, started: null })).toBe("done_recovered");
+    expect(heatNowStatus({ ...VIEW, phase: "done", outcome: OUTCOME })).toMatchObject({ value: 55, at: 1200 });
+    expect(heatNowStatus({ ...VIEW, phase: "done" })).toBeNull();
+  });
+
+  it("has every text it names, in every language", () => {
+    const keys = [
+      "raising", "waiting", "started", "returning", "retrying",
+      "done_started", "done_no_charge", "done_not_taken", "done_left", "done_recovered",
+    ];
+    for (const language of Object.keys(LANGUAGES)) {
+      for (const key of keys) {
+        const text = localize(language, `hot_water.heat_now_state.${key}`, { value: "55 °C", time: "10:00" });
+        expect(text).not.toContain("hot_water.");
+        expect(text).not.toContain("{");
+      }
+    }
   });
 });
 

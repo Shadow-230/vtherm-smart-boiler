@@ -2,7 +2,8 @@
 // water by its own setpoint and switch-on difference, and the plugin writes nothing for it. The
 // tile shows the temperature, the setpoint the boiler confirms, its band, whether it heats hot
 // water now and its charges; an administrator can use the user's own entities — the setpoint's,
-// the on/off, "heat now" — through Home Assistant's own actions, as a dashboard card would.
+// the on/off, "heat now" — through Home Assistant's own actions, as a dashboard card would, or
+// start the plugin's built-in "heat now" (I14.21), whose run the plugin makes and the tile follows.
 import { LitElement, css, html, nothing } from "lit";
 import { formatNumber, formatTemperature, numberOf } from "./format";
 import {
@@ -11,6 +12,9 @@ import {
   enableAction,
   enableNotTaken,
   heatNowAction,
+  heatNowBusy,
+  heatNowKind,
+  heatNowStatus,
   hotWaterShown,
   minutes,
   roomsWait,
@@ -24,12 +28,22 @@ import { localize } from "./localize";
 import { DOMAIN } from "./status";
 import { profileZone } from "./time";
 import { clock } from "./timeline";
-import type { HassEntity, HomeAssistant, HotWaterCharge, HotWaterCharges, Installation } from "./types";
+import type {
+  HassEntity,
+  HeatNowView,
+  HomeAssistant,
+  HotWaterCharge,
+  HotWaterCharges,
+  Installation,
+} from "./types";
 
 export const HOT_WATER_TAG = "vtherm-smart-boiler-hot-water";
 
 const REFRESH_MS = 5 * 60000;
 const TICK_MS = 5000;
+/** The built-in "heat now" asked again this often while no run is under way (the runs left move
+ * with the clock); every tick while one is. */
+const HEAT_NOW_IDLE_MS = 60000;
 
 type Action = { domain: string; service: string; data: Record<string, unknown> } | null;
 
@@ -44,6 +58,8 @@ export class SmartBoilerHotWater extends LitElement {
     draft: { state: true },
     error: { state: true },
     tick: { state: true },
+    heatNow: { state: true },
+    starting: { state: true },
   };
 
   /** Home Assistant now: its actions, the user, the language. */
@@ -59,8 +75,13 @@ export class SmartBoilerHotWater extends LitElement {
   declare draft: string;
   declare error: string;
   declare tick: number;
+  /** The built-in "heat now" as the plugin tells it (I14.21); `null` before the first answer. */
+  declare heatNow: HeatNowView | null;
+  /** A start asked from this page, not answered yet. */
+  declare starting: boolean;
   private timer: number | undefined;
   private activeSeen = "";
+  private heatNowSeen = "";
 
   constructor() {
     super();
@@ -70,6 +91,8 @@ export class SmartBoilerHotWater extends LitElement {
     this.draft = "";
     this.error = "";
     this.tick = 0;
+    this.heatNow = null;
+    this.starting = false;
   }
 
   connectedCallback(): void {
@@ -77,6 +100,7 @@ export class SmartBoilerHotWater extends LitElement {
     this.timer = window.setInterval(() => {
       this.tick += 1;
       if ((this.tick * TICK_MS) % REFRESH_MS === 0) void this.askCharges();
+      if (heatNowBusy(this.heatNow) || (this.tick * TICK_MS) % HEAT_NOW_IDLE_MS === 0) void this.askHeatNow();
     }, TICK_MS);
   }
 
@@ -94,6 +118,12 @@ export class SmartBoilerHotWater extends LitElement {
     if (this.hass && this.installation && seen !== this.activeSeen) {
       this.activeSeen = seen;
       void this.askCharges();
+    }
+    // The built-in "heat now" again whenever what it is judged by changes now.
+    const seenNow = this.heatNowSignature();
+    if (this.hass && seenNow !== this.heatNowSeen) {
+      this.heatNowSeen = seenNow;
+      void this.askHeatNow();
     }
     // A change the boiler's setpoint now matches: nothing more to say about it.
     if (this.asked && this.installation && this.hass && this.wait() == null) this.asked = null;
@@ -117,6 +147,65 @@ export class SmartBoilerHotWater extends LitElement {
     } catch {
       this.charges = null; // an older plugin, or none running: the charges show "—"
     }
+  }
+
+  /** The states the built-in "heat now" is judged by, as one text; empty where it does not
+   * apply. */
+  private heatNowSignature(): string {
+    const installation = this.installation;
+    if (!installation || !this.hass || heatNowKind(installation) !== "builtin") return "";
+    const signals = installation.signals;
+    const watched = [
+      signals.dhw_active,
+      signals.dhw_temperature,
+      signals.dhw_setpoint,
+      signals.dhw_enabled,
+      signals.dhw_hysteresis,
+      installation.hot_water_controls?.dhw_setpoint_control,
+    ];
+    return watched
+      .map((id) => {
+        const entity = id ? this.hass?.states[id] : undefined;
+        return entity ? `${entity.state}:${String(entity.attributes.temperature ?? "")}` : "-";
+      })
+      .join("|");
+  }
+
+  private async askHeatNow(): Promise<void> {
+    const hass = this.hass;
+    if (!hass || !this.installation || heatNowKind(this.installation) !== "builtin") return;
+    try {
+      this.heatNow = await hass.callWS<HeatNowView>({ type: `${DOMAIN}/heat_now` });
+    } catch {
+      this.heatNow = null; // an older plugin, or none running: the button is not offered
+    }
+  }
+
+  private async startHeatNow(): Promise<void> {
+    const hass = this.hass;
+    if (!hass || this.starting) return;
+    this.starting = true;
+    this.error = "";
+    try {
+      const answer = await hass.callWS<HeatNowView>({ type: `${DOMAIN}/heat_now/start` });
+      this.heatNow = answer;
+      if (answer.refused) this.error = this.refusalText(answer.refused, answer);
+    } catch (err) {
+      const message = (err as { message?: unknown })?.message;
+      this.error = this.t("failed", { message: typeof message === "string" ? message : String(err) });
+    } finally {
+      this.starting = false;
+    }
+  }
+
+  private refusalText(code: string, view: HeatNowView): string {
+    return this.t(`heat_now_refusal.${code}`, { max: String(view.runs_max) });
+  }
+
+  /** A setpoint in the entity's own unit: whole where it is whole. */
+  private setpointText(value: number | null, unit: string | null): string {
+    if (value == null) return "—";
+    return `${formatNumber(value, this.language, Number.isInteger(value) ? 0 : 1)} ${unit ?? "°C"}`;
   }
 
   private t(key: string, values?: Record<string, string>): string {
@@ -208,6 +297,7 @@ export class SmartBoilerHotWater extends LitElement {
           </p>`
         : nothing}
       ${this.actions(installation, controls)}
+      ${this.replay ? nothing : this.heatNowLine()}
       ${this.error ? html`<p class="warning" role="alert">${this.error}</p>` : nothing}
     </section>`;
   }
@@ -283,8 +373,9 @@ export class SmartBoilerHotWater extends LitElement {
     const control = setpointEntity ? setpointControl(hass.states[setpointEntity]) : null;
     const enable = controls.dhw_enable_control;
     const heatNow = controls.dhw_heat_now;
+    const builtin = heatNowKind(installation) === "builtin" && this.heatNow?.available === true;
     const readOnly = Boolean(installation.signals.dhw_setpoint) && !setpointEntity;
-    if (!control && !enable && !heatNow) {
+    if (!control && !enable && !heatNow && !builtin) {
       return readOnly ? html`<p class="muted small">${this.t("change_elsewhere")}</p>` : nothing;
     }
     if (!this.isAdmin || this.replay) {
@@ -299,7 +390,43 @@ export class SmartBoilerHotWater extends LitElement {
             <span class="muted small">${this.t("heat_now_hint", { name: this.name(heatNow) })}</span>
           </div>`
         : nothing}
+      ${builtin && this.heatNow ? this.builtinHeatNow(this.heatNow) : nothing}
     </div>`;
+  }
+
+  /** The built-in "heat now" (I14.21): its button — an administrator's — with the raise it makes
+   * and the runs left, or why it cannot run now. */
+  private builtinHeatNow(view: HeatNowView) {
+    const busy = heatNowBusy(view);
+    const refused = !busy && view.refusal ? this.refusalText(view.refusal, view) : "";
+    const plan = view.plan;
+    const hint = plan
+      ? this.t("heat_now_builtin_hint", {
+          raised: this.setpointText(plan.raised, plan.unit),
+          original: this.setpointText(plan.original, plan.unit),
+        })
+      : "";
+    return html`<div class="action">
+      <button class="filled" ?disabled=${busy || this.starting || view.refusal != null} @click=${() => this.startHeatNow()}>
+        ${this.t("heat_now")}
+      </button>
+      ${refused ? html`<span class="muted small">${refused}</span>` : hint ? html`<span class="muted small">${hint}</span>` : nothing}
+      <span class="muted small">
+        ${this.t("heat_now_runs_left", { left: String(view.runs_left), max: String(view.runs_max) })}
+      </span>
+    </div>`;
+  }
+
+  /** Where the built-in run stands, for anyone who sees the tile. */
+  private heatNowLine() {
+    if (!this.installation || heatNowKind(this.installation) !== "builtin") return nothing;
+    const status = heatNowStatus(this.heatNow);
+    if (!status) return nothing;
+    const text = this.t(`heat_now_state.${status.key}`, {
+      value: this.setpointText(status.value, status.unit),
+      time: status.at == null ? "" : this.time(status.at),
+    });
+    return html`<p class="${status.alert ? "warning" : "muted small"}" role="status">${text}</p>`;
   }
 
   private setpointForm(control: NonNullable<ReturnType<typeof setpointControl>>) {
@@ -331,7 +458,9 @@ export class SmartBoilerHotWater extends LitElement {
             @input=${(e: Event) => (this.draft = (e.target as HTMLInputElement).value)}
           />
           <span class="unit">${control.unit}</span>
-          <button class="filled" type="submit" ?disabled=${this.draft === ""}>${this.t("set")}</button>
+          <button class="filled" type="submit" ?disabled=${this.draft === "" || heatNowBusy(this.heatNow)}>
+            ${this.t("set")}
+          </button>
         </span>
       </label>
       <span class="muted small">
