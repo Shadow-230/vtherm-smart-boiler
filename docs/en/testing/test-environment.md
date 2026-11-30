@@ -310,7 +310,9 @@ checks the same action called with the runner's token — a person's — is refu
 `input_boolean.j4_living_heater` is a second device in the living room: T4 makes a VT thermostat
 for it and a VT parent over it and the room's valve thermostat through VT's own flow, and removes
 both at its end; T5 leaves the bath outside the boiler through the plugin's repair, and undoes it
-(I14.8, `devenv/j4/rooms.py`). P2 reads what the Boiler page
+(I14.8, `devenv/j4/rooms.py`). Both read the rooms by their real entity IDs from the Boiler page's
+installation command, and the circuit's mark from its own form — the diagnostics redact entity
+IDs (L28) — and compare the diagnostics' counts with them. P2 reads what the Boiler page
 reads: the installation, the curve with a draft that saves nothing, the days and the burns
 (`devenv/j4/page_checks.py`); P3 saves the page's sidebar settings with control on and reads them
 back from Home Assistant's list of panels (I14.22, `devenv/j4/sidebar.py`). Their results come

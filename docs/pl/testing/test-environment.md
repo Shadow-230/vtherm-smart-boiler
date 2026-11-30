@@ -314,7 +314,10 @@ wywołana tokenem runnera — osoby — jest odrzucana; I1 zaznacza „Sterowani
 inną zmianą w „Trybie sterowania” (I11). Jej `input_boolean.j4_living_heater` to drugie urządzenie
 w salonie: T4 robi dla niego termostat VT i termostat nadrzędny VT nad nim i nad termostatem zaworu
 pokoju, przez własny kreator VT, i usuwa oba na końcu; T5 zostawia łazienkę poza kotłem przez
-naprawę wtyczki i to cofa (I14.8, `devenv/j4/rooms.py`).
+naprawę wtyczki i to cofa (I14.8, `devenv/j4/rooms.py`). Oba czytają pokoje po ich prawdziwych
+identyfikatorach encji z polecenia instalacji strony kotła, a oznaczenie obiegu z jego własnego
+formularza — diagnostyka ukrywa identyfikatory encji (L28) — i porównują z nimi liczby z
+diagnostyki.
 P2 czyta to, co czyta strona kotła: instalację, krzywą ze szkicem, który niczego nie zapisuje, dni
 i palenia (`devenv/j4/page_checks.py`); P3 zapisuje ustawienia strony na pasku bocznym przy
 włączonym sterowaniu i odczytuje je z listy paneli Home Assistanta (I14.22,
