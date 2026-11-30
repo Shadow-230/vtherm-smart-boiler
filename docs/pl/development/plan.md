@@ -235,6 +235,11 @@ kotły używają identyfikatorów OpenTherm 16 i 24 (tryb „jak termostat”).
   stający, gdy pokoje są ciepłe, stany kotła na stronie; ciepła woda tak, jak robi to kocioł;
   pamięć wtyczki (decyzje właściciela z 2026-11-29/30; pierwsza część wydana jako 0.2.3-beta.2,
   reszta jako 0.2.3-beta.3, przed szablonami urządzeń)
+- 0.2, krok I15 — `docs/en/development/plans/plan-0.2-i15.md`: ustawienia i strona Kocioł po
+  przeglądzie bety przez właściciela — sygnały kotła w panelach, bez sekcji Kocioł i bez limitów
+  świeżości, poziom szczegółowości na początku, każdy ekran najpierw ze stanem, krótkie teksty,
+  ekran diagnostyczny zamiast werdyktu, pompy na schemacie, krzywa przy wyłączonym sterowaniu,
+  poprawki pakietu testów (decyzje właściciela z 2026-11-30, przed szablonami urządzeń)
 - Szablony urządzeń, pierwszy plan — `docs/en/development/plans/plan-device-templates.md`: jeden
   plik parametrów na urządzenie kotła, po pierwszym wydaniu (decyzje użytkownika z 2026-11-22);
   zastąpiony planem poniżej
