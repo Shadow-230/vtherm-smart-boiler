@@ -10,6 +10,27 @@ are GitHub pre-releases.
 
 ### Changed
 
+- **Control's defaults and advice rest on published evidence**, each source named in the
+  documentation:
+  - losing the outdoor temperature: the last reading is held for 1 hour, not 3 (makers switch to a
+    stand-in at once; bus devices declare a value lost after 5–60 minutes), then the last day's
+    mean, then the cold-day value (the curve at −15 °C; many makers assume 0 °C, which leaves rooms
+    cold on a frosty day);
+  - the lowest water by the boiler's type (EU Directive 92/42): condensing 20 °C, low-temperature
+    40 °C, a standard boiler the value from its manual, with no default. An entry stored as "not
+    condensing" is asked its type and that value in a repair, and water-temperature control waits
+    for the answer (a standard boiler run too cold condenses and corrodes); the Boiler page shows
+    "—" until it is given;
+  - the zone short-cycle warning by fuel: under 10 minutes for gas, 20 for oil (Honeywell, BRE, the
+    boilers' own restart locks); the user guide suggests VT's minimal activation of 60 or 240 s;
+  - underfloor heating without a mixer: the texts name EN 1264's floor-surface limits (29 °C, 33 °C
+    in bathrooms, 35 °C at the edges — about 54 °C supply for a typical floor), say the plugin's limit
+    only hands the boiler back, and advise a separate temperature limiter;
+  - the ramp: its help names what makers give it for (fewer noises in the pipes, no load peaks);
+    makers limit only the rise, the plugin limits the fall too — its own choice, since the simulator
+    counts fewer starts that way;
+  - "short burns waste gas, and many starts may wear the burner's parts" — no study measures wear
+    per start.
 - **The control verdict rests on published evidence**, each source named in the documentation:
   - the building's load below the boiler's lowest output is information, shown with the ratio of
     that output to the house's design load; it is a problem only where the ratio is 0.5 or more
