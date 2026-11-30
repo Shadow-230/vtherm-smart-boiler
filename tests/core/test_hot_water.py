@@ -115,23 +115,23 @@ def _tank_charges(differences: list[float], setpoint: float = 55.0) -> tuple[lis
 
 
 def test_the_start_difference_is_the_median_of_the_last_charges() -> None:
-    found, setpoint = _tank_charges([5.0, 4.0, 6.0, 5.5])
+    found, setpoint = _tank_charges([5.0, 3.0, 6.0, 5.5])
     difference = start_difference(found, setpoint)
     assert difference is not None
     assert (difference.kelvin, difference.charges) == (pytest.approx(5.25), 4)
 
 
 def test_the_start_difference_needs_three_charges() -> None:
-    found, setpoint = _tank_charges([5.0, 4.0])
+    found, setpoint = _tank_charges([5.0, 3.0])
     assert start_difference(found, setpoint) is None
     assert start_difference(found, None) is None
 
 
 def test_the_start_difference_reads_only_the_last_ten_charges() -> None:
-    found, setpoint = _tank_charges([20.0] * 5 + [4.0] * CHARGES_COUNTED)
+    found, setpoint = _tank_charges([20.0] * 5 + [7.0] * CHARGES_COUNTED)
     difference = start_difference(found, setpoint)
     assert difference is not None
-    assert (difference.kelvin, difference.charges) == (4.0, CHARGES_COUNTED)
+    assert (difference.kelvin, difference.charges) == (7.0, CHARGES_COUNTED)
 
 
 def test_the_start_difference_leaves_out_what_cannot_show_it() -> None:
@@ -158,5 +158,5 @@ def test_the_boilers_switch_on_difference_reads_as_a_size() -> None:
     """EMS-ESP gives the switch-on difference below the setpoint as a negative number, other
     sources as a positive one: either way a size; unknown stays unknown."""
     assert switch_on_difference(-5.0) == 5.0
-    assert switch_on_difference(4.0) == 4.0
+    assert switch_on_difference(6.0) == 6.0
     assert switch_on_difference(None) is None

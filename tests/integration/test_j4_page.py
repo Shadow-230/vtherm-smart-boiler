@@ -215,7 +215,7 @@ HOT_WATER = {
     "ongoing": CHARGE | {"end": None},
     "count": 2,
     "seconds": 60.0,
-    "start_difference": {"kelvin": 4.5, "charges": 3},
+    "start_difference": {"kelvin": 5.5, "charges": 3},
 }
 
 

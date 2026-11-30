@@ -77,16 +77,16 @@ describe("the setpoint", () => {
   });
 
   it("is changed within the entity's own bounds, through its domain's own action", () => {
-    const number = setpointControl(entity("number.dhw", "50", { min: 40, max: 60, step: 1, unit_of_measurement: "°C" }));
-    expect(number).toMatchObject({ domain: "number", min: 40, max: 60, step: 1, value: 50, unit: "°C" });
+    const number = setpointControl(entity("number.dhw", "50", { min: 40, max: 65, step: 1, unit_of_measurement: "°C" }));
+    expect(number).toMatchObject({ domain: "number", min: 40, max: 65, step: 1, value: 50, unit: "°C" });
     expect(setpointAction(number!, 70)).toEqual({
       domain: "number",
       service: "set_value",
-      data: { entity_id: "number.dhw", value: 60 },
+      data: { entity_id: "number.dhw", value: 65 },
     });
-    const helper = setpointControl(entity("input_number.dhw", "45", { min: "35", max: "65" }));
+    const helper = setpointControl(entity("input_number.dhw", "45", { min: "30", max: "65" }));
     expect(helper).toMatchObject({ domain: "input_number", step: 1, value: 45, unit: "°C" });
-    expect(setpointAction(helper!, 20).data).toEqual({ entity_id: "input_number.dhw", value: 35 });
+    expect(setpointAction(helper!, 20).data).toEqual({ entity_id: "input_number.dhw", value: 30 });
     const heater = setpointControl(
       entity("water_heater.boiler", "eco", { supported_features: 1, min_temp: 30, max_temp: 70, temperature: 55 }),
     );
@@ -100,11 +100,11 @@ describe("the setpoint", () => {
 
   it("is not offered where the entity cannot be changed", () => {
     expect(setpointControl(undefined)).toBeNull();
-    expect(setpointControl(entity("number.dhw", "unavailable", { min: 40, max: 60 }))).toBeNull();
+    expect(setpointControl(entity("number.dhw", "unavailable", { min: 40, max: 65 }))).toBeNull();
     expect(setpointControl(entity("number.dhw", "50", { min: 60, max: 40 }))).toBeNull();
     expect(setpointControl(entity("number.dhw", "50", {}))).toBeNull();
     expect(setpointControl(entity("water_heater.b", "eco", { supported_features: 0, min_temp: 30, max_temp: 70 }))).toBeNull();
-    expect(setpointControl(entity("sensor.dhw", "50", { min: 40, max: 60 }))).toBeNull();
+    expect(setpointControl(entity("sensor.dhw", "50", { min: 40, max: 65 }))).toBeNull();
   });
 
   it("waits for the boiler after a change, and says when it does not follow", () => {
@@ -117,7 +117,7 @@ describe("the setpoint", () => {
 
   it("draws the boiler's band below the setpoint, whatever the sign of its difference", () => {
     expect(band(55, -5)).toEqual([50, 55]);
-    expect(band(55, 4)).toEqual([51, 55]);
+    expect(band(55, 6)).toEqual([49, 55]);
     expect(band(null, 4)).toBeNull();
     expect(band(55, null)).toBeNull();
   });

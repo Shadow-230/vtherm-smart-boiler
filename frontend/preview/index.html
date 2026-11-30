@@ -69,7 +69,7 @@
     // Hot water (I14.20): the boiler's own readings and the user's own controls, sample values.
     entity("sensor.dhw_temperature", query.get("dhw") ? "50.8" : "52.4", { unit_of_measurement: "°C" }),
     entity("sensor.dhw_setpoint", "55", { unit_of_measurement: "°C" }),
-    entity("number.dhw_setpoint", "55", { min: 40, max: 60, step: 1, unit_of_measurement: "°C", friendly_name: lang === "pl" ? "Zadana c.w.u." : "Hot-water setpoint" }),
+    entity("number.dhw_setpoint", "55", { min: 40, max: 65, step: 1, unit_of_measurement: "°C", friendly_name: lang === "pl" ? "Zadana c.w.u." : "Hot-water setpoint" }),
     entity("binary_sensor.dhw_enabled", "on"),
     entity("switch.dhw_enable", "on", { friendly_name: lang === "pl" ? "C.w.u. włącz" : "Hot water on" }),
     entity("script.heat_now", "off", { friendly_name: lang === "pl" ? "skrypt „Grzej wodę”" : "“Heat water” script" }),
@@ -387,7 +387,7 @@
       last: charge(now - 4.2 * 3600, 14, combi ? 38.0 : 49.5, combi ? 52.0 : 55.4),
       ongoing: query.get("dhw") ? charge(now - 12 * 60, null, combi ? 39.0 : 49.8, null) : null,
       count: combi ? 6 : 2, seconds: combi ? 21 * 60 : 31 * 60,
-      start_difference: combi ? null : { kelvin: 4.6, charges: 9 },
+      start_difference: combi ? null : { kelvin: 5.4, charges: 9 },
     };
   };
   const stateText = { heating: { pl: "Grzanie", en: "Heating" }, idle: { pl: "Postój", en: "Idle" } };
