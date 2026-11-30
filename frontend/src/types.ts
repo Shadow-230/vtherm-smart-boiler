@@ -10,8 +10,16 @@ export interface HassEntity {
   last_updated: string;
 }
 
+/** The part of Home Assistant's WebSocket connection (home-assistant-js-websocket's
+ * `Connection`) the page listens to: "ready" when it is back after a drop. */
+export interface ConnectionEvents {
+  addEventListener(event: "ready", listener: () => void): void;
+  removeEventListener?(event: "ready", listener: () => void): void;
+}
+
 export interface HomeAssistant {
   language: string;
+  connection?: ConnectionEvents;
   /** `time_zone`: the profile's choice, the browser's ("local") or Home Assistant's ("server"). */
   locale?: { language: string; time_zone?: "local" | "server" };
   /** `unit_system.temperature`: Home Assistant's unit, °C or °F (I14.13). */

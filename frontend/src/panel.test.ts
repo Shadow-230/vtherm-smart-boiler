@@ -1,0 +1,144 @@
+// The page itself, without a browser: Lit's server build stands in for the DOM, so the page is
+// built and its fetches run, and what it would draw is read from its templates.
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import type { HomeAssistant, Installation } from "./types";
+
+const LOST = { type: "result", success: false, error: { code: 3, message: "Connection lost" } };
+const INSTALLATION = { entry_id: "abc", entities: {}, signals: {} } as unknown as Installation;
+
+interface Template {
+  strings: readonly string[];
+  values: readonly unknown[];
+}
+
+/** The text and markup a template would draw: its parts and the texts and templates in it. */
+function drawn(value: unknown): string {
+  if (Array.isArray(value)) return value.map(drawn).join("");
+  if (typeof value === "string" || typeof value === "number") return String(value);
+  const template = value as Template | null;
+  if (template && Array.isArray(template.strings) && Array.isArray(template.values)) {
+    return template.strings.map((part, i) => part + (i < template.values.length ? drawn(template.values[i]) : "")).join("");
+  }
+  return "";
+}
+
+function link() {
+  const listeners: Array<() => void> = [];
+  return {
+    listeners,
+    addEventListener: (_event: "ready", listener: () => void) => void listeners.push(listener),
+    removeEventListener: (_event: "ready", listener: () => void) => {
+      const at = listeners.indexOf(listener);
+      if (at >= 0) listeners.splice(at, 1);
+    },
+    ready: () => listeners.slice().forEach((listener) => listener()),
+  };
+}
+
+function hassWith(answers: unknown[], connection = link()) {
+  const asked: string[] = [];
+  const hass = {
+    language: "pl",
+    states: {},
+    connection,
+    callWS: async (message: Record<string, unknown>) => {
+      asked.push(String(message.type));
+      const answer = answers.shift();
+      if (answer instanceof Rejection) throw answer.error;
+      return answer;
+    },
+    callService: async () => undefined,
+  } as unknown as HomeAssistant;
+  return { hass, asked, connection };
+}
+
+class Rejection {
+  constructor(readonly error: unknown) {}
+}
+
+async function flush(): Promise<void> {
+  for (let i = 0; i < 20; i += 1) await Promise.resolve();
+}
+
+type PanelUnderTest = {
+  hass?: HomeAssistant;
+  load: { kind: string };
+  render(): unknown;
+  fetchInstallation(showLoading?: boolean): Promise<void>;
+};
+
+let Panel: new () => PanelUnderTest;
+
+beforeAll(async () => {
+  // The page reads the browser's address and lists its cards on `window`; Lit's server build
+  // needs `document` left undefined.
+  vi.stubGlobal("location", { hash: "#status", pathname: "/smart-boiler" });
+  vi.stubGlobal("window", globalThis);
+  Panel = (await import("./panel")).SmartBoilerPanel as unknown as new () => PanelUnderTest;
+});
+
+afterAll(() => void vi.unstubAllGlobals());
+
+describe("the page when the connection drops", () => {
+  it("waits for the connection instead of showing an error, then shows the installation", async () => {
+    const { hass, asked, connection } = hassWith([new Rejection(LOST), INSTALLATION]);
+    const panel = new Panel();
+    panel.hass = hass;
+    await panel.fetchInstallation(); // what the page does as Home Assistant hands it `hass`
+    expect(panel.load.kind).toBe("loading");
+    const waiting = drawn(panel.render());
+    expect(waiting).not.toContain('role="alert"');
+    expect(waiting).not.toContain("[object Object]");
+    expect(waiting).toContain("Ponowne łączenie z Home Assistant…");
+    connection.ready();
+    await flush();
+    expect(asked).toEqual(["vtherm_smart_boiler/installation", "vtherm_smart_boiler/installation"]);
+    expect(panel.load).toEqual({ kind: "ready", installation: INSTALLATION });
+    const ready = drawn(panel.render());
+    expect(ready).toContain("<vtherm-smart-boiler-status");
+    expect(ready).not.toContain("Ponowne łączenie");
+    expect(ready).not.toContain('role="alert"');
+  });
+
+  it("takes the older library's bare code for a dropped connection too", async () => {
+    const { hass, connection } = hassWith([new Rejection(3), INSTALLATION]);
+    const panel = new Panel();
+    panel.hass = hass;
+    await panel.fetchInstallation();
+    expect(drawn(panel.render())).not.toContain('role="alert"');
+    connection.ready();
+    await flush();
+    expect(panel.load.kind).toBe("ready");
+  });
+
+  it("still shows a real error, with its message", async () => {
+    const { hass, asked, connection } = hassWith([new Rejection({ code: "unknown_error", message: "Boom" })]);
+    const panel = new Panel();
+    panel.hass = hass;
+    await panel.fetchInstallation();
+    expect(panel.load).toEqual({ kind: "error", message: "Boom" });
+    const shown = drawn(panel.render());
+    expect(shown).toContain('role="alert"');
+    expect(shown).toContain("Strona nie mogła odczytać danych Smart Boiler: Boom");
+    expect(shown).not.toContain("Ponowne łączenie");
+    connection.ready();
+    await flush();
+    expect(asked).toHaveLength(1); // nothing is asked again
+  });
+
+  it("names an error without a message in its own words", async () => {
+    const { hass } = hassWith([new Rejection({ type: "result", success: false })]);
+    const panel = new Panel();
+    panel.hass = hass;
+    await panel.fetchInstallation();
+    expect(drawn(panel.render())).toContain("Strona nie mogła odczytać danych Smart Boiler: brak szczegółów");
+  });
+
+  it("still tells that the plugin does not run", async () => {
+    const { hass } = hassWith([new Rejection({ code: "not_running", message: "Smart Boiler is not running" })]);
+    const panel = new Panel();
+    panel.hass = hass;
+    await panel.fetchInstallation();
+    expect(panel.load.kind).toBe("not_running");
+  });
+});
