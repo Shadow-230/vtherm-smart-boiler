@@ -46,6 +46,10 @@ def setup_script(monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
 
 
 async def _rest(hass: HomeAssistant, hass_client: Any) -> Any:
+    """The runner's ``rest``. The WebSocket API is set up first, for the page's command: the test
+    client starts the web server, whose routes then freeze (Home Assistant 2026.10 refuses a view
+    registered after)."""
+    assert await async_setup_component(hass, "websocket_api", {})
     assert await async_setup_component(hass, "config", {})
     client = await hass_client()
 

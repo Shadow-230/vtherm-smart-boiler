@@ -53,7 +53,10 @@ j4_options = _module("options")
 
 async def _rest(rig: Rig, hass_client: Any) -> Any:
     """The runner's ``rest``, on Home Assistant's own HTTP API; the instances' helper of VT's
-    central boiler there (I12.8)."""
+    central boiler there (I12.8). The WebSocket API is set up first, for the page's command
+    (``_page``): the test client starts the web server, whose routes then freeze (Home Assistant
+    2026.10 refuses a view registered after)."""
+    assert await async_setup_component(rig.hass, "websocket_api", {})
     assert await async_setup_component(rig.hass, "config", {})
     rig.hass.states.async_set(j4_options.VT_HELPER, "off")
     client = await hass_client()
