@@ -46,9 +46,14 @@ const BRANCH_BOTTOM = 368; // where they give it back
 const COLLECTOR_Y = 414; // where their returns join
 const BRANCH_GAP = 32; // the least room between the two
 const BRANCH_SPAN = 180; // the most the two and their gap take, in a wide share of the width
-const BRANCH_MARGIN = 4; // inside the circuit's share of the width
-const BYPASS_CLEAR = 6; // clear of a mixer's bypass at x − 68, its own or the next circuit's
 const BRANCH_INSET = 11; // each name's outer end, in from its branch's outer side
+// Each circuit keeps all it draws inside its share of the width (the owner, 2026-11-30: with five,
+// a mixer's bypass ran into the return of the circuit on its left): its emitters 4 in from either
+// side, a mixer's bypass 2 in from the left, so two circuits side by side stay 6 apart at least.
+const SLOT_MARGIN = 4;
+const BYPASS_MARGIN = 2;
+const BYPASS = 68; // a mixer's bypass, left of its circuit's centre, where its share has the room
+const BYPASS_CLEAR = 6; // a mixer's emitters, clear of its bypass
 
 export interface Paths {
   body: string;
@@ -269,34 +274,50 @@ function drawBranchFloor(p: Paths, left: number, right: number, on: boolean): vo
   }
 }
 
+/** Where a mixer's bypass rises: 68 left of its circuit's centre, or, where its share of the width
+ * is narrower (four or five circuits), at the left of its share — no longer in the next one's,
+ * where it ran into that circuit's return. Its pump, 25 left of the centre, stays clear of it. */
+function bypassOf(cx: number, width: number): number {
+  return cx - Math.min(BYPASS, width / 2 - BYPASS_MARGIN - 3.5);
+}
+
+/** Where a circuit feeding one kind draws its emitter: its centre and its half width, strokes left
+ * out. Where it has always been while it fits between its mixer's bypass and the side of its share
+ * of the width; else (five circuits behind a mixer) moved right and, a floor, a little narrower. */
+function emitterOf(emitter: Emitter, kind: CircuitKind, cx: number, width: number): { x: number; half: number } {
+  const [x, half, stroke] = emitter === "radiator" ? [cx + 0.5, 41.5, 0.5] : [cx, 42, 3];
+  const from = kind === "direct" ? cx - width / 2 + SLOT_MARGIN : bypassOf(cx, width) + 3.5 + BYPASS_CLEAR;
+  const to = cx + width / 2 - SLOT_MARGIN;
+  if (x - half - stroke >= from && x + half + stroke <= to) return { x, half };
+  const fits = Math.min(half, (to - from) / 2 - stroke);
+  return { x: Math.min(Math.max(x, from + fits + stroke), to - fits - stroke), half: fits };
+}
+
 /** Where a circuit feeding both draws its radiator and its floor: inside its share of the width,
- * clear of its own mixer's bypass and of the next circuit's, at least BRANCH_GAP apart — in a
- * narrow share both smaller. */
-function branchesOf(kind: CircuitKind, cx: number, width: number, next?: CircuitKind): Branches {
-  const clear = 3.5 + BYPASS_CLEAR; // how near a bypass's centre line, at its circuit's x − 68
-  let left = Math.max(cx - width / 2 + BRANCH_MARGIN, cx - BRANCH_SPAN / 2);
-  if (kind !== "direct") left = Math.max(left, cx - 68 + clear);
-  let right = Math.min(cx + width / 2 - BRANCH_MARGIN, left + BRANCH_SPAN);
-  if (next != null && next !== "direct") right = Math.min(right, cx + width - 68 - clear);
+ * clear of its own mixer's bypass, at least BRANCH_GAP apart — in a narrow share both smaller. */
+function branchesOf(kind: CircuitKind, cx: number, width: number): Branches {
+  let left = Math.max(cx - width / 2 + SLOT_MARGIN, cx - BRANCH_SPAN / 2);
+  if (kind !== "direct") left = Math.max(left, bypassOf(cx, width) + 3.5 + BYPASS_CLEAR);
+  const right = Math.min(cx + width / 2 - SLOT_MARGIN, left + BRANCH_SPAN);
   const gap = Math.min(44, Math.max(BRANCH_GAP, (right - left) / 4)); // a quarter, 32–44
   const each = (right - left - gap) / 2;
   return { radiator: [left, left + each], floor: [right - each, right] };
 }
 
 /** Where a circuit's return goes down to the boiler's: at x + 35 — for a circuit feeding both, at
- * its floor's outer pipe if that comes first. With five circuits, a mixer next to it has its
- * bypass at x + 40, which a joint at x + 35 would touch. */
+ * its floor's outer pipe if that comes first. */
 function returnOf(c: CircuitDraw): number {
   return c.branches ? Math.min(c.cx + 35, c.branches.floor[1] - 3.5) : c.cx + 35;
 }
 
 /** The leftmost x a circuit's drawing reaches, its strokes included: a mixer's bypass, else its
  * emitters or its pump. */
-function leftOf(kind: CircuitKind, emitters: Emitter[], cx: number, branches?: Branches): number {
+function leftOf(kind: CircuitKind, emitters: Emitter[], cx: number, width: number, branches?: Branches): number {
   const pump = cx - 25 - 13.75;
-  if (kind !== "direct") return cx - 68 - 3.5;
+  if (kind !== "direct") return bypassOf(cx, width) - 3.5;
   if (branches) return Math.min(pump, branches.radiator[0]);
-  return Math.min(pump, emitters[0] === "radiator" ? cx - 41.5 : cx - 42 - 3);
+  const { x, half } = emitterOf(emitters[0], kind, cx, width);
+  return Math.min(pump, emitters[0] === "radiator" ? x - half - 0.5 : x - half - 3);
 }
 
 /** The pipes, the boiler, the tank, the valves, the pumps and the emitters for `mode`, with the
@@ -321,9 +342,7 @@ export function drawSchematic(installation: Installation, mode: Mode, active: Se
     const kind = circuitKind(circuit);
     const emitters = emittersOf(circuit);
     const cx = CIRCUITS_FROM + width * (k + 0.5);
-    const next = installation.circuits[k + 1];
-    const branches =
-      emitters.length > 1 ? branchesOf(kind, cx, width, next && circuitKind(next)) : undefined;
+    const branches = emitters.length > 1 ? branchesOf(kind, cx, width) : undefined;
     return {
       id: circuit.id,
       name: circuit.name,
@@ -332,7 +351,7 @@ export function drawSchematic(installation: Installation, mode: Mode, active: Se
       ...(branches ? { branches } : {}),
       active: heat && active.has(circuit.id),
       cx,
-      left: leftOf(kind, emitters, cx, branches),
+      left: leftOf(kind, emitters, cx, width, branches),
       setting: circuit.fixed_temperature,
       need: circuit.needed,
     };
@@ -377,6 +396,7 @@ export function drawSchematic(installation: Installation, mode: Mode, active: Se
   for (const c of circuits) {
     const sx = c.cx - 25;
     const rx = returnOf(c);
+    const bx = bypassOf(c.cx, width);
     const on = c.active;
     const mixing = c.kind !== "direct";
     // A circuit feeding both splits at a tee below its pump, its pump and valve higher than on the
@@ -390,7 +410,7 @@ export function drawSchematic(installation: Installation, mode: Mode, active: Se
       for (const port of ["top", "bottom", "left"] as const) {
         p[on ? "valveOn" : "valveOff"] += valvePort(sx, valveY, port);
       }
-      add(`M${rx} 432H${c.cx - 68}V${valveY}H${sx - 11}`, on ? "blue" : "gray", on);
+      add(`M${rx} 432H${bx}V${valveY}H${sx - 11}`, on ? "blue" : "gray", on);
     } else {
       add(`M${sx} ${SUPPLY_Y}V${fed}`, on ? "red" : "gray", on);
     }
@@ -423,11 +443,14 @@ export function drawSchematic(installation: Installation, mode: Mode, active: Se
       add(`M${outerRight} ${BRANCH_BOTTOM}V${COLLECTOR_Y}H${rx}`, back, on);
       if (rx < outerRight - 6) p[back] += circle(rx, COLLECTOR_Y, 3);
     } else if (c.emitters[0] === "radiator") {
-      add(`M${sx} 290H${c.cx + 38}`, supply, on);
-      drawRadiator(p, c.cx + 0.5, 41.5, on);
-      add(`M${c.cx - 38} 390H${rx}`, back, on);
+      // Its supply header ends 4 short of its right side, its return header starts 3 in from its left.
+      const { x, half } = emitterOf("radiator", c.kind, c.cx, width);
+      add(`M${sx} 290H${x + half - 4}`, supply, on);
+      drawRadiator(p, x, half, on);
+      add(`M${x - half + 3} 390H${rx}`, back, on);
     } else {
-      drawFloor(p, c.cx, 42, sx, rx, on);
+      const { x, half } = emitterOf("floor", c.kind, c.cx, width);
+      drawFloor(p, x, half, sx, rx, on);
     }
     add(`M${rx} ${c.branches ? COLLECTOR_Y : 390}V${RETURN_Y}`, back, on);
   }
