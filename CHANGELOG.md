@@ -24,6 +24,19 @@ are GitHub pre-releases.
   reading returns; with under 6 hours recorded, the curve's value at −15 °C. Never above the
   circuit's maximum. After 15 minutes a repair issue says which one the water follows, and goes
   once a reading returns; the control state names it (`outdoor_source`).
+- The Boiler page's tank: its coil runs red where the boiler's water enters, through purple, to
+  blue where it leaves, as the underfloor loop is drawn; the tank's own hot and cold water are
+  thinner pipes joined to its wall, labelled, and kept clear of the heating pipes.
+- The Boiler page's last 24 h stay current from the states the browser already receives: the
+  recorder is read once, when the page or a card opens, not again while it stays open.
+
+### Added
+
+- **Burner modulation**, a card on the Boiler page and in the dashboard's card picker: the
+  modulation now — **Burner off** while the flame signal says so, not 0 % —, the day's highest and
+  the mean while burning, and the last 24 h on a 0–100 % chart, its highest point marked and the
+  line broken while the burner is off. It follows the 24 h card's moment. No limit line: the
+  modulation cap is gone.
 
 ## [0.2.3-beta.2] — 2026-11-30 — beta
 
