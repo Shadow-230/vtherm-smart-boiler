@@ -571,7 +571,8 @@ def test_every_stored_field_round_trips_through_json() -> None:
         0.0, DAY, DAY, 10, 9, 1, HOUR, 10 * HOUR, 0.5 * HOUR, HOUR, 7.0, 12.5,
         outdoor_mean=8.0, heat_kwh=40.0, settings="abc", other_gas=0.3, controlled_s=0.0,
         outdoor_s=((7, 0.5 * DAY), (9, 0.5 * DAY)), hourly_starts=(0,) * 23 + (10,),
-        very_short_burns=2, dhw_gas=1.5, hysteresis_median=9.5,
+        very_short_burns=2, dhw_gas=1.5, hysteresis_median=9.5, full_rate_s=0.6 * HOUR,
+        return_degree_s=45.0 * HOUR,
     )  # fmt: skip
     stored = day.to_dict()
     assert set(stored) == {field.name for field in fields(DaySummary)}
@@ -802,7 +803,9 @@ def test_the_verdict_counts_burns_under_three_minutes_over_the_days_that_kept_th
     old = replace(new, start=DAY, end=2 * DAY, very_short_burns=None)
     result = verdict_over_days([new, old], VerdictOptions(min_days=2.0))
     burns = next(
-        r for r in result.reasons if r.code in (ReasonCode.SHORT_BURNS, ReasonCode.LONG_BURNS)
+        r
+        for r in result.reasons
+        if r.code in (ReasonCode.START_LOSS_HIGH, ReasonCode.START_LOSS_LOW)
     )
     assert burns.very_short_share == pytest.approx(12 / new.complete_burns)
 
@@ -840,3 +843,96 @@ def test_only_days_without_a_summary_or_recent_ones_are_read_again() -> None:
         2 * day: SimpleNamespace(settings="old"),  # old settings, within the reach: read
     }  # day 3: no summary: read
     assert days_to_summarise(windows, kept, "now", 2 * day) == [windows[2], windows[3]]
+
+
+# --- 2026-11-30: the verdict on the published evidence ------------------------------------------
+
+
+def test_a_day_keeps_its_burn_time_at_full_rate_and_its_return_integral() -> None:
+    """A day keeps the heating burn time at the boiler's full rate — 10-minute burns at 50 %
+    modulation between 4 and 24 kW: 350 s each — and the return's integral over the condensing
+    share's basis (45 °C over 8 hours). Without the modulation or the outputs, no full-rate time;
+    without a return, no integral. A day stored before reads neither."""
+    history = cycling(1)
+    history.signals[Signal.MODULATION] = Series([(0, 50.0)])
+    powers = PARAMETERS.with_estimate(
+        ParameterKey.BOILER_MIN_POWER, Estimate(4.0, Source.ENTERED)
+    ).with_estimate(ParameterKey.BOILER_MAX_POWER, Estimate(24.0, Source.ENTERED))
+    day = summarize_day(history, powers, 0, DAY)
+    assert day.full_rate_s == pytest.approx(48 * 350.0)
+    assert day.return_degree_s == pytest.approx(45.0 * 8 * HOUR)
+    assert DaySummary.from_dict(day.to_dict()) == day
+    [plain] = days_of(cycling(1), 1)
+    assert plain.full_rate_s is None
+    del history.signals[Signal.RETURN]
+    assert summarize_day(history, powers, 0, DAY).return_degree_s is None
+    legacy = {k: v for k, v in day.to_dict().items() if k not in ("full_rate_s", "return_degree_s")}
+    assert (
+        DaySummary.from_dict(legacy).full_rate_s,
+        DaySummary.from_dict(legacy).return_degree_s,
+    ) == (
+        None,
+        None,
+    )
+
+
+def test_the_start_loss_and_the_mean_return_add_up_over_the_days_that_kept_them() -> None:
+    """The start loss rests on each day's burn time at full rate where it was kept, else on its
+    burn time, as at full rate; the mean return on the days that kept its integral."""
+    days = days_of(cycling(7), 7)  # 48 burns of 10 minutes a day, the return at 45 °C
+    scaled = [replace(day, full_rate_s=day.burn_s / 3) for day in days[:3]] + days[3:]
+    warmer = [replace(day, return_degree_s=55.0 * day.condensing_basis_s) for day in days[:2]]
+    mixed = [*warmer, *(replace(day, return_degree_s=None) for day in days[2:])]
+
+    def found(kept: list[DaySummary], code: ReasonCode):
+        return next(r for r in verdict_over_days(kept, WEEK).reasons if r.code is code)
+
+    plain = found(days, ReasonCode.START_LOSS_LOW)
+    assert plain.value == pytest.approx(3.2 / (600.0 + 17.0))
+    burnt = 3 * 48 * 200.0 + 4 * 48 * 600.0  # three days at a third of full rate
+    loss = found(scaled, ReasonCode.START_LOSS_LOW).value
+    assert loss == pytest.approx(3.2 * 7 * 48 / (burnt + 17.0 * 7 * 48))
+    assert found(days, ReasonCode.GOOD_CONDENSING).mean_return == pytest.approx(45.0)
+    assert found(mixed, ReasonCode.GOOD_CONDENSING).mean_return == pytest.approx(55.0)
+    none = [replace(day, return_degree_s=None) for day in days]
+    assert found(none, ReasonCode.GOOD_CONDENSING).mean_return is None
+
+
+def test_the_load_share_is_judged_over_the_stored_season() -> None:
+    """One month's share of time below the minimum can differ from the season's by a factor of
+    2 (the Ecodesign reference seasons): the load is judged over every kept day's outdoor
+    temperatures — days under control and days before the window too, as control does not
+    change the weather — while the other criteria keep to the window."""
+    from custom_components.vtherm_smart_boiler.core.building import LoadModel
+
+    basis = LoadBasis(LoadModel(0.2, 15.0), 2.5)  # the load at the 2.5 kW minimum at 2.5 °C
+    mild = [replace(day, outdoor_s=((10, DAY),)) for day in days_of(cycling(21), 21)]
+    cold = [
+        replace(day, start=day.start + 21 * DAY, end=day.end + 21 * DAY, outdoor_s=((0, DAY),))
+        for day in days_of(cycling(7), 7)
+    ]
+    controlled = replace(cold[-1], start=28 * DAY, end=29 * DAY, controlled_s=2 * HOUR)
+    result = verdict_over_days([*mild, *cold, controlled], WEEK, window_days=7, load=basis)
+    load = next(r for r in result.reasons if r.code is ReasonCode.LOAD_OFTEN_BELOW_MIN_POWER)
+    assert load.value == pytest.approx(21 / 29)
+    today = replace(cold[0], start=29 * DAY, end=29 * DAY + HOUR, outdoor_s=((10, HOUR),))
+    with_today = verdict_over_days([*mild, *cold], WEEK, window_days=7, current=today, load=basis)
+    share = next(r for r in with_today.reasons if r.code is ReasonCode.LOAD_OFTEN_BELOW_MIN_POWER)
+    assert share.value == pytest.approx((21 * DAY + HOUR) / (28 * DAY + HOUR))  # today in it
+
+
+def test_the_verdict_is_provisional_until_21_days_with_heating_in_its_window() -> None:
+    """The TEST trial (2022): 21 days of data, not 7, for a firm figure. A day without heating
+    burns does not count."""
+    days = days_of(cycling(28), 28)
+    firm = verdict_over_days(days, WEEK, window_days=28)
+    assert (firm.verdict, firm.provisional, firm.heating_days) == (
+        Verdict.NOT_WORTH_IT,
+        False,
+        28,
+    )
+    week = verdict_over_days(days, WEEK, window_days=7)
+    assert (week.provisional, week.heating_days) == (True, 7)
+    idle = [replace(day, burn_s=0.0) for day in days[:8]] + days[8:]
+    assert verdict_over_days(idle, WEEK, window_days=28).heating_days == 20
+    assert verdict_over_days(idle, WEEK, window_days=28).provisional is True

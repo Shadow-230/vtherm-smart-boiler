@@ -14,10 +14,11 @@ least ``OPEN_ENOUGH`` open throughout it (zones that report no opening exclude n
 reference: where the plugin sets the water, the lowest water temperature set; where the boiler's
 own curve, a thermostat or another device sets it, the lowest setpoint the source showed at the
 start of the burns that count otherwise. With at least the verdict's number of counted burns
-(20) and more than the verdict's share (0.5) of them shorter than the monitor's short burn
-(10 min), the suggestion is the reference + ``RAISE_K``, rounded up to 0.5 °C, never above the
-lowest of the caps − ``UNDER_CAPS_K`` nor above ``SUGGESTION_CEILING``. Nothing heats while a
-stand-alone gateway is handed back: no suggestion then.
+(20) and more than ``SHORT_SHARE`` (0.5, the verdict's share until it judged the fuel the starts
+cost instead) of them shorter than the monitor's short burn (10 min), the suggestion is the
+reference + ``RAISE_K``, rounded up to 0.5 °C, never above the lowest of the caps −
+``UNDER_CAPS_K`` nor above ``SUGGESTION_CEILING``. Nothing heats while a stand-alone gateway is
+handed back: no suggestion then.
 
 Beside it, as information only, an "about" estimate from the boiler's minimum power (Q3.4): the
 curve's flow where the emitters give off that power, ``room + (design flow − room) ·
@@ -55,6 +56,7 @@ DAY = 86400.0
 # Provisional, K4 (S-37) — the suggestion's evidence:
 WINDOW_DAYS = 7  # the history the evidence is taken from
 BAND_K = 1.0  # a burn's setpoint at its start this close to the reference
+SHORT_SHARE = 0.5  # more than this share of the counted burns short: a suggestion
 ENDED_ON_TEMPERATURE_K = 1.0  # the flow at a burn's end at least its setpoint minus this
 OPEN_ENOUGH = 0.5  # a calling zone that reports its opening: at least this open throughout
 RAISE_K = 2.0  # the suggestion: the reference plus this
@@ -262,7 +264,7 @@ def suggest_lowest_water(
     verdict = options.verdict
     if reference is None or len(counted) < verdict.min_heating_burns:
         return _with(found, state=SuggestionState.NO_DATA)
-    if short / len(counted) <= verdict.short_burn_share:
+    if short / len(counted) <= SHORT_SHARE:
         return _with(found, state=SuggestionState.GOOD_ENOUGH)
     value = _suggested(reference, context.caps)
     if value is None:

@@ -1,17 +1,25 @@
 """Verdict: is boiler control worth enabling here? Always with reasons.
 
-Too little data gives "not enough data". Every problem found — frequent starts, mostly short
+Too little data gives "not enough data". Every finding — frequent starts, fuel lost to short
 burns, little condensing, a building load often below the boiler's minimum power — is a reason,
-and says whether 0.2.2's control changes it (S-22): only low condensing, and only where control
-sets the water temperature, not through a relay. "Worth it" comes only from a problem control
-changes (the user's answer K, 2026-09-27); the others are shown as "not changed yet".
+and a problem says whether 0.2.2's control changes it (S-22). Control changes mainly condensing,
+and only where it sets the water temperature, not through a relay; it can also add starts where
+the house needs less than the boiler's lowest output (BRE 2017 p. 10; the Salford test; Beizaee
+et al. 2015), so it improves none of the other problems. "Worth it" comes only from a problem
+control changes (the user's answer K, 2026-09-27); the others are shown as "not changed".
 "Not worth it" needs enough criteria judged — 3 of 4, 2 of 3 for a boiler not built to condense
 (S-32) — otherwise it is "not enough data" too. The load criterion counts only with a trusted
 building model (S-17), and without a burner signal there is no verdict (S-43). Every reason
 carries its value and limit so the user sees why. Beside the reasons, the boiler's lowest and
-highest output and the house's design load (``Sizing``, I13.4): short burns are named as
-frequent, never put down to an oversized boiler as their main cause — measured in UK houses
-without room zoning (Bennett and Elwell 2020), not in a house whose rooms VT switches.
+highest output and the house's design load (``Sizing``, I13.4).
+
+The owner's decision of 2026-11-30 ("we update according to the publications",
+``research/2026-11-30-verdict-literature.md`` and ``research/2026-11-30-deep-monitor-values.md``):
+short burns are judged by the fuel their starts cost (the EST/GASTEC trial's model), not by their
+share; a load often below the boiler's minimum is information, a problem only where the minimum
+is half the design load or more (Bennett and Elwell 2020) or the boiler cycles fast (HEM-VAL-05);
+"good condensing" is set by the fuel (Butcher 2004), the mean return shown beside it (SAP 10.2);
+a verdict on fewer than 21 heating days is provisional (the TEST trial of heat-loss meters).
 """
 
 from __future__ import annotations
@@ -33,14 +41,32 @@ MIN_COVERAGE = 0.9
 MIN_CONDENSING_BASIS_S = 10 * 3600.0  # heating burn time with the return known
 MIN_LOAD_BASIS_S = 86400.0  # heating-season time with the load known
 # S-32: the criteria judged — starts, burn length, condensing, load — "not worth it" needs: all
-# but one (provisional, K4).
+# but one. The plugin's own choice (provisional, K4): no publication sets a rule for how many
+# criteria a verdict needs (searched: ASHRAE Guideline 14, IPMVP, the TEST trial, the SMETER
+# guide, CEE 2016, IEA EBC Annex 71; research/2026-11-30-deep-monitor-values.md §8).
 CRITERIA_JUDGED_CONDENSING = 3  # of 4
 CRITERIA_JUDGED_NON_CONDENSING = 2  # of 3: condensing is no criterion
+# The verdict is firm from this many heating days in its window, provisional before: in the
+# government's blind trial of heat-loss meters the 7-day method scattered ±33 % (CVRMSE 24 %),
+# the 21-day ones 15–28 % (TEST, 2022, p. 92); IEA EBC Annex 71 asks about 3 weeks.
+FIRM_HEATING_DAYS = 21
 # S-17: the load was not judged because the building model is only an estimate.
 ESTIMATE_ONLY = "estimate_only"
 # Y4: low condensing is not changed because control does not set the water temperature here —
-# a relay, or no water-temperature control — not because anti-cycling comes later.
+# a relay, or no water-temperature control — not because of anything planned later.
 WATER_NOT_CONTROLLED = "water_not_controlled"
+# "Good condensing" by fuel: the share of heating burn time below the fuel's condensing line,
+# about 6 points under what outdoor-reset control reached in Butcher's study (BNL 2004: 96 % of
+# the season's load condensing on gas, 90 % on propane, 80 % on oil; SWA 2012: over 96 % when
+# optimised). A fuel not said is judged as gas.
+GOOD_CONDENSING_GAS = 0.9
+_GOOD_CONDENSING = {"lpg": 0.85, "oil": 0.75}
+
+
+def good_condensing_for(heat_source: object) -> float:
+    """The "good condensing" share for the boiler's heat source (its value, as the options store
+    it): LPG's or fuel oil's, else natural gas's — also where the fuel is not said."""
+    return _GOOD_CONDENSING.get(str(heat_source), GOOD_CONDENSING_GAS)
 
 
 class Verdict(StrEnum):
@@ -56,18 +82,22 @@ class ReasonCode(StrEnum):
     CRITERIA_JUDGED = "criteria_judged"  # S-32: too few criteria judged for "not worth it"
     FREQUENT_STARTS = "frequent_starts"
     FEW_STARTS = "few_starts"
-    SHORT_BURNS = "short_burns"
-    LONG_BURNS = "long_burns"
+    START_LOSS_HIGH = "start_loss_high"  # the fuel lost to starting and stopping
+    START_LOSS_LOW = "start_loss_low"
     LOW_CONDENSING = "low_condensing"
+    SOME_CONDENSING = "some_condensing"  # between "low" and the fuel's "good"
     GOOD_CONDENSING = "good_condensing"
     CONDENSING_UNKNOWN = "condensing_unknown"
-    LOAD_OFTEN_BELOW_MIN_POWER = "load_often_below_min_power"
+    LOAD_OFTEN_BELOW_MIN_POWER = "load_often_below_min_power"  # information
+    LOAD_BELOW_MIN_FAST_CYCLES = "load_below_min_fast_cycles"  # ... and the boiler cycles fast
+    LOAD_BELOW_MIN_LARGE_BOILER = "load_below_min_large_boiler"  # ... its minimum half the load
     LOAD_RARELY_BELOW_MIN_POWER = "load_rarely_below_min_power"
     LOAD_UNKNOWN = "load_unknown"
 
 
 class ReasonKind(StrEnum):
     PROBLEM = "problem"  # a problem found; ``changed_by_control`` says whether control changes it
+    INFO = "info"  # a finding to know, not a problem
     FINE = "fine"  # nothing to improve here
     MISSING = "missing"  # could not be judged
     DATA = "data"  # why there is not enough data yet
@@ -84,21 +114,41 @@ class Reason:
     # Where a code says more: why a criterion was not judged (``ESTIMATE_ONLY``), or why a
     # problem is not changed (``WATER_NOT_CONTROLLED``).
     detail: str | None = None
-    # I13.5: beside the short burns' share, the share under 3 minutes, where known.
+    # I13.5: beside the start loss, the share of burns under 3 minutes, where known.
     very_short_share: float | None = None
+    # Beside the start loss, the share of burns under the short burn (10 minutes).
+    short_share: float | None = None
+    # Beside the condensing share, the mean return during heating burns (°C).
+    mean_return: float | None = None
+    # Beside the load, the boiler's lowest output against the house's design load.
+    min_to_design: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
 class VerdictOptions:
     min_days: float = 7.0
     min_heating_burns: int = 20
+    # Starts per heating hour (ASHRAE 103: a thermostat-cycled boiler starts 1.3–1.4 times an
+    # hour over a season, at most 2 — DOE 1997, NISTIR 6913): few up to 1.5, frequent above
+    # 3, 1.5 times the test's maximum and about the UK field's median (Bennett et al. 2019).
     frequent_starts_per_hour: float = 3.0
     few_starts_per_hour: float = 1.5
-    short_burn_share: float = 0.5
+    # The fuel lost to starts that is a problem: 1 %, about what a controls upgrade gains (CEE
+    # 2018 p. 8: 1.9 %; the ErP control classes 1–4 %, BRE 2017 p. 26) — the plugin's choice
+    # from them; a mean burn of about 5 min at full rate reaches it.
+    start_loss_limit: float = 0.01
+    # Low condensing below half the burn time: the return should be below the dew point "for the
+    # majority of the year" (BEIS 2022 p. 15).
     low_condensing_share: float = 0.5
-    good_condensing_share: float = 0.8
+    good_condensing_share: float = GOOD_CONDENSING_GAS
+    # The load below the minimum from 30 % of heating time: over a reference season, a minimum
+    # of about 0.3 times the design load, where the sources put the onset of a problem (Ecodesign
+    # Reg. 811/2013 and 813/2013, derived). Information unless the boiler cycles fast or its
+    # minimum is ``large_min_power`` of the design load or more: 0.5, a plant size ratio above 3
+    # at a 1:6 turndown, where oversizing costs 6–9 % (Bennett and Elwell 2020).
     below_min_power_share: float = 0.3
     rarely_below_min_power_share: float = 0.1
+    large_min_power: float = 0.5
     # A boiler not built to condense runs its return hot on purpose: condensing is no reason.
     condensing_boiler: bool = True
     # S-22: 0.2.2's control sets the water temperature here (a flow-setpoint boiler), so low
@@ -117,6 +167,13 @@ class Sizing:
     max_power_kw: float | None
     design_load_kw: float | None
     design_outdoor: float | None  # °C, where the design load is reckoned
+
+    @property
+    def min_to_design(self) -> float | None:
+        """The boiler's lowest output as a share of the design load, where both are known."""
+        if self.min_power_kw is None or self.design_load_kw is None or self.design_load_kw <= 0:
+            return None
+        return self.min_power_kw / self.design_load_kw
 
     @classmethod
     def from_parameters(cls, parameters: ParameterSet) -> Sizing | None:
@@ -151,6 +208,9 @@ class VerdictResult:
     days_left_out: int = 0
     # I13.4: the boiler's outputs against the house's design load, shown beside the reasons.
     sizing: Sizing | None = None
+    # A verdict on fewer than ``FIRM_HEATING_DAYS`` heating days, or on days not counted.
+    provisional: bool = False
+    heating_days: int | None = None  # the days with heating in the verdict's window
 
 
 def load_below_min_share(
@@ -192,11 +252,13 @@ class LoadBasis:
     """What the load criterion rests on (S-17): the building model when it is trusted — both
     values entered, or measured or learned with confidence — and the boiler's minimum power.
     ``estimate_only``: with a minimum power, a model exists but only from rule-of-thumb
-    defaults or uncertain values; it decides nothing, and the verdict says so."""
+    defaults or uncertain values; it decides nothing, and the verdict says so. ``min_to_design``:
+    the boiler's lowest output against the house's design load, where both are known."""
 
     model: LoadModel | None = None
     min_power_kw: float | None = None
     estimate_only: bool = False
+    min_to_design: float | None = None
 
     @classmethod
     def from_parameters(cls, parameters: ParameterSet) -> LoadBasis:
@@ -207,7 +269,8 @@ class LoadBasis:
             and min_power is not None
             and LoadModel.from_parameters(parameters) is not None
         )
-        return cls(model, min_power, estimate)
+        sizing = Sizing.from_parameters(parameters)
+        return cls(model, min_power, estimate, None if sizing is None else sizing.min_to_design)
 
 
 def assess(
@@ -219,13 +282,20 @@ def assess(
     *,
     load_estimate_only: bool = False,
     burner_signal: bool = True,
+    mean_return: float | None = None,
+    min_to_design: float | None = None,
+    heating_days: int | None = None,
 ) -> VerdictResult:
     """The verdict from the monitoring period's metrics.
 
     ``heating`` holds the heating-burn statistics of the period; ``condensing`` is ``None`` when
-    the return is not mapped; ``load_below_min`` is ``None`` without a trusted load model, a
-    minimum power or outdoor data — ``load_estimate_only`` when only the model's trust was
-    lacking (S-17). ``burner_signal``: whether a flame signal is mapped at all (S-43).
+    the return is not mapped, ``mean_return`` the return's mean over the same burn time;
+    ``load_below_min`` is ``None`` without a trusted load model, a minimum power or outdoor
+    data — ``load_estimate_only`` when only the model's trust was lacking (S-17) — and
+    ``min_to_design`` the boiler's lowest output against the design load, where known.
+    ``burner_signal``: whether a flame signal is mapped at all (S-43). ``heating_days``: the days
+    with heating the period holds; a verdict is provisional on fewer than ``FIRM_HEATING_DAYS``,
+    or where they are not counted.
     """
     opts = options or VerdictOptions()
     if not burner_signal:
@@ -245,6 +315,7 @@ def assess(
                     opts.min_heating_burns,
                 ),
             ),
+            heating_days=heating_days,
         )
 
     if condensing is not None and condensing.basis_s < MIN_CONDENSING_BASIS_S:
@@ -252,31 +323,42 @@ def assess(
     if load_below_min is not None and load_below_min.basis_s < MIN_LOAD_BASIS_S:
         load_below_min = None
 
-    reasons: list[Reason] = []
-    judged = 0  # S-32: criteria whose input was known, found fine, a problem or in between
+    starts_judged, starts = _starts_criterion(heating.starts_per_hour, opts)
+    burns_judged, burns = _burns_criterion(heating, opts)
+    # HEM-VAL-05: below the minimum the cost is large only where the boiler cycles fast — the
+    # verdict's own start and burn figures say whether it does.
+    fast = any(r.kind is ReasonKind.PROBLEM for r in (*starts, *burns))
+    reasons: list[Reason] = [*starts, *burns]
+    judged = starts_judged + burns_judged  # S-32: criteria with a known input, whatever found
     for counted, found in (
-        _starts_criterion(heating.starts_per_hour, opts),
-        _burns_criterion(heating.short_burn_share, opts, heating.very_short_burn_share),
-        _condensing_criterion(condensing, opts),
-        _load_criterion(load_below_min, opts, load_estimate_only),
+        _condensing_criterion(condensing, opts, mean_return),
+        _load_criterion(load_below_min, opts, load_estimate_only, min_to_design, fast),
     ):
         judged += counted
         reasons += found
+    provisional = heating_days is None or heating_days < FIRM_HEATING_DAYS
     # Answer K: "worth it" only from a problem control changes; the others stay as reasons.
     if any(r.kind is ReasonKind.PROBLEM and r.changed_by_control for r in reasons):
-        return VerdictResult(Verdict.WORTH_IT, tuple(reasons))
+        return VerdictResult(
+            Verdict.WORTH_IT, tuple(reasons), provisional=provisional, heating_days=heating_days
+        )
     needed = (
         CRITERIA_JUDGED_CONDENSING if opts.condensing_boiler else CRITERIA_JUDGED_NON_CONDENSING
     )
     if judged < needed:
         counted_reason = Reason(ReasonCode.CRITERIA_JUDGED, ReasonKind.DATA, judged, needed)
-        return VerdictResult(Verdict.NOT_ENOUGH_DATA, (counted_reason, *reasons))
-    return VerdictResult(Verdict.NOT_WORTH_IT, tuple(reasons))
+        return VerdictResult(
+            Verdict.NOT_ENOUGH_DATA, (counted_reason, *reasons), heating_days=heating_days
+        )
+    return VerdictResult(
+        Verdict.NOT_WORTH_IT, tuple(reasons), provisional=provisional, heating_days=heating_days
+    )
 
 
 def _starts_criterion(starts: float | None, opts: VerdictOptions) -> tuple[int, list[Reason]]:
     """Heating starts per hour: judged when known; frequent is a problem control does not
-    change (anti-cycling: 0.3 at the earliest, decision 13), few is fine, in between neither."""
+    improve — it can add starts, never remove them (anti-cycling: 0.3 at the earliest, decision
+    13) —, few is fine, in between neither."""
     if starts is None:
         return 0, []
     if starts > opts.frequent_starts_per_hour:
@@ -293,38 +375,32 @@ def _starts_criterion(starts: float | None, opts: VerdictOptions) -> tuple[int, 
     return 1, []
 
 
-def _burns_criterion(
-    short: float | None, opts: VerdictOptions, very_short: float | None = None
-) -> tuple[int, list[Reason]]:
-    """The share of short heating burns: judged when known; above its limit a problem control
-    does not change, else fine — the share under 3 minutes shown beside it (I13.5)."""
-    if short is None:
+def _burns_criterion(heating: CycleStats, opts: VerdictOptions) -> tuple[int, list[Reason]]:
+    """The fuel lost to starting and stopping (``CycleStats.start_loss``): judged when known;
+    from its limit on a problem control does not improve, else fine — the shares under 10 and
+    under 3 minutes shown beside it (I13.5)."""
+    loss = heating.start_loss
+    if loss is None:
         return 0, []
-    if short > opts.short_burn_share:
-        problem = Reason(
-            ReasonCode.SHORT_BURNS,
-            ReasonKind.PROBLEM,
-            short,
-            opts.short_burn_share,
-            changed_by_control=False,
-            very_short_share=very_short,
-        )
-        return 1, [problem]
-    fine = Reason(
-        ReasonCode.LONG_BURNS,
-        ReasonKind.FINE,
-        short,
-        opts.short_burn_share,
-        very_short_share=very_short,
+    high = loss >= opts.start_loss_limit
+    found = Reason(
+        ReasonCode.START_LOSS_HIGH if high else ReasonCode.START_LOSS_LOW,
+        ReasonKind.PROBLEM if high else ReasonKind.FINE,
+        loss,
+        opts.start_loss_limit,
+        changed_by_control=False if high else None,
+        very_short_share=heating.very_short_burn_share,
+        short_share=heating.short_burn_share,
     )
-    return 1, [fine]
+    return 1, [found]
 
 
 def _condensing_criterion(
-    condensing: Share | None, opts: VerdictOptions
+    condensing: Share | None, opts: VerdictOptions, mean_return: float | None = None
 ) -> tuple[int, list[Reason]]:
     """The condensing share, for a boiler built to condense only: unknown is named; low is a
-    problem control changes only where it sets the water; good is fine."""
+    problem control changes only where it sets the water; from the fuel's "good" share on it
+    is fine, in between information — the mean return beside each."""
     if not opts.condensing_boiler:  # a boiler not built to condense is not judged on it
         return 0, []
     if condensing is None or condensing.value is None:
@@ -338,26 +414,32 @@ def _condensing_criterion(
             # Lower water from the curve: only where control sets the water.
             changed_by_control=opts.control_sets_water,
             detail=None if opts.control_sets_water else WATER_NOT_CONTROLLED,
+            mean_return=mean_return,
         )
         return 1, [problem]
-    if condensing.value >= opts.good_condensing_share:
-        fine = Reason(
-            ReasonCode.GOOD_CONDENSING,
-            ReasonKind.FINE,
-            condensing.value,
-            opts.good_condensing_share,
-        )
-        return 1, [fine]
-    return 1, []
+    good = condensing.value >= opts.good_condensing_share
+    found = Reason(
+        ReasonCode.GOOD_CONDENSING if good else ReasonCode.SOME_CONDENSING,
+        ReasonKind.FINE if good else ReasonKind.INFO,
+        condensing.value,
+        opts.good_condensing_share,
+        mean_return=mean_return,
+    )
+    return 1, [found]
 
 
 def _load_criterion(
-    load_below_min: Share | None, opts: VerdictOptions, estimate_only: bool
+    load_below_min: Share | None,
+    opts: VerdictOptions,
+    estimate_only: bool,
+    min_to_design: float | None = None,
+    fast_cycles: bool = False,
 ) -> tuple[int, list[Reason]]:
     """The share of heating time with the load below the boiler's minimum power: unknown is
-    named (a rule-of-thumb model saying so, S-17); often below is a problem control does not
-    change — the boiler's minimum power is not control's, and a common cause of short burns,
-    not named the main one (I13.4); rarely is fine."""
+    named (a rule-of-thumb model saying so, S-17); often below is information — the boiler must
+    then switch on and off — and a problem control does not improve where the boiler's minimum
+    is ``large_min_power`` of the design load or more, or the boiler cycles fast; rarely is
+    fine. The boiler's minimum against the design load beside each."""
     if load_below_min is None or load_below_min.value is None:
         missing = Reason(
             ReasonCode.LOAD_UNKNOWN,
@@ -367,20 +449,37 @@ def _load_criterion(
         return 0, [missing]
     value = load_below_min.value
     if value >= opts.below_min_power_share:
-        problem = Reason(
+        large = min_to_design is not None and min_to_design >= opts.large_min_power
+        if large or fast_cycles:
+            code = (
+                ReasonCode.LOAD_BELOW_MIN_LARGE_BOILER
+                if large
+                else ReasonCode.LOAD_BELOW_MIN_FAST_CYCLES
+            )
+            problem = Reason(
+                code,
+                ReasonKind.PROBLEM,
+                value,
+                opts.below_min_power_share,
+                changed_by_control=False,
+                min_to_design=min_to_design,
+            )
+            return 1, [problem]
+        info = Reason(
             ReasonCode.LOAD_OFTEN_BELOW_MIN_POWER,
-            ReasonKind.PROBLEM,
+            ReasonKind.INFO,
             value,
             opts.below_min_power_share,
-            changed_by_control=False,
+            min_to_design=min_to_design,
         )
-        return 1, [problem]
+        return 1, [info]
     if value < opts.rarely_below_min_power_share:
         fine = Reason(
             ReasonCode.LOAD_RARELY_BELOW_MIN_POWER,
             ReasonKind.FINE,
             value,
             opts.rarely_below_min_power_share,
+            min_to_design=min_to_design,
         )
         return 1, [fine]
     return 1, []
