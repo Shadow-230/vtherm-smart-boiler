@@ -10,6 +10,21 @@ are GitHub pre-releases.
 
 ### Changed
 
+- **The control verdict rests on published evidence**, each source named in the documentation:
+  - the building's load below the boiler's lowest output is information, shown with the ratio of
+    that output to the house's design load; it is a problem only where the ratio is 0.5 or more
+    (Bennett & Elwell 2020) or the boiler cycles fast;
+  - what control changes: "mainly condensing; it can also add starts where the house needs less
+    than the boiler's lowest output" — no longer "only condensing";
+  - condensing judged by fuel: 55 °C for natural gas, 51 °C for LPG (now its own heat source),
+    47 °C for oil; good from 90, 85 and 75 % of heating burn time; the mean return during heating
+    burns shown beside it;
+  - the fuel lost to starts (about 3.2 s of full input per start, from the Energy Saving Trust's
+    field trial) replaces the share of burns under 10 minutes; a problem from 1 %;
+  - a verdict on fewer than 21 days with heating is shown as provisional;
+  - few starts up to 1.5 an hour, frequent above 3, the 10-minute short burn and "not worth
+    enabling" for a boiler that already condenses well now cite their sources; the 28-day window
+    and the 3-of-4 rule are marked as the plugin's own choice.
 - **The monitor's alarms rest on published evidence**, each source named in the documentation:
   - frequent starts follow the boiler's own anti-cycling time where it is given (a new optional
     field): 60 ÷ (that time + 2 min), at most 12 an hour as before;
