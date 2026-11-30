@@ -4,7 +4,7 @@
 
 Status: aktualny.
 
-> **Beta, do testów.** 0.2.3-beta.1 to pierwsza publiczna wersja. Integracja pracowała tylko z
+> **Beta, do testów.** 0.2.3-beta.2 to druga publiczna beta. Jej sterowanie pracowało tylko z
 > symulowanym kotłem, jeszcze nie z prawdziwym. Sterowanie jest eksperymentalne i pozostaje
 > wyłączone, dopóki go nie włączysz. Używaj jej tylko w ogrzewaniu, które możesz obserwować, i
 > zgłaszaj, co widzisz.
@@ -76,7 +76,8 @@ nie daje ciepła, wtyczka ma jeden czujnik, **Nie daje ciepła** (zobacz
 
 ## 2. Instalacja
 
-Pierwsza wersja, 0.2.3-beta.1, to **beta**: wydanie wstępne (pre-release) na GitHubie. Home
+Dotychczasowe wersje to **bety**, wydania wstępne (pre-release) na GitHubie; najnowsza to
+0.2.3-beta.2. Home
 Assistant proponuje wydanie wstępne dopiero, gdy włączysz wydania wstępne dla tego repozytorium.
 Kolejne bety to `-beta.2`, `-beta.3` i tak dalej, potem kandydaci do wydania (RC) `-rc.1` i tak
 dalej, potem wydanie `0.2.3`.
@@ -94,7 +95,7 @@ interfejsie mogą brzmieć inaczej.
    repozytorium → **Pre-release**. Encja jest na początku wyłączona: włącz ją, potem włącz
    przełącznik.
 4. Na stronie repozytorium otwórz menu (trzy kropki, prawy górny róg) → **Install another
-   version** i wybierz `v0.2.3-beta.1`.
+   version** i wybierz `v0.2.3-beta.2`.
 5. Uruchom ponownie Home Assistant.
 
 **Home Assistant 2026.10 i starszy (HACS)**
@@ -107,7 +108,7 @@ interfejsie mogą brzmieć inaczej.
    → jego przełącznik wydań wstępnych. Encja jest na początku wyłączona: włącz ją, potem włącz
    przełącznik.
 4. Otwórz repozytorium jeszcze raz, wybierz **Redownload** i w **Need a different version?**
-   wybierz `v0.2.3-beta.1`.
+   wybierz `v0.2.3-beta.2`.
 5. Uruchom ponownie Home Assistant.
 
 Dlaczego najpierw instalacja, a wersja potem: dopóki nie ma zwykłego wydania, pierwsza instalacja
@@ -115,10 +116,14 @@ może pobrać najnowszy kod gałęzi `main` zamiast bety. Wybranie bety trzyma c
 wersji. Z włączonymi wydaniami wstępnymi Home Assistant proponuje kolejną betę albo kandydata do
 wydania jako aktualizację.
 
+**Aktualizacja z 0.2.3-beta.1:** każdy obieg zasilany prosto z kotła dostaje pytanie, czy zasila
+pętle podłogówki bez własnego mieszacza. Dopóki nie ma odpowiedzi, sterowanie pozostaje wyłączone,
+a naprawa wskazuje obieg. Resztę zmian wymieniają informacje o wydaniu.
+
 **Po instalacji uruchom Home Assistant ponownie**, nawet gdy o to nie prosi: VT znajduje wtyczkę
 dopiero, gdy uruchamia swoje termostaty.
 
-**Instalacja ręczna:** pobierz `vtherm_smart_boiler.zip` z wydania `v0.2.3-beta.1` na
+**Instalacja ręczna:** pobierz `vtherm_smart_boiler.zip` z wydania `v0.2.3-beta.2` na
 [stronie wydań](https://github.com/Shadow-230/vtherm-smart-boiler/releases) i rozpakuj go do nowego
 folderu `custom_components/vtherm_smart_boiler/` w konfiguracji Home Assistant, a potem uruchom
 ponownie Home Assistant. Aktualizacje są wtedy po twojej stronie.
