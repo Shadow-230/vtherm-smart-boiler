@@ -566,7 +566,7 @@ def test_y2_texts_are_translated() -> None:
 
 def test_y3_texts_are_translated() -> None:
     """Y3: the heating threshold's sensor with its attributes and the source of each value
-    (P-90); the verdict's new reasons, "changed by control" with its "not changed yet" text and
+    (P-90); the verdict's new reasons, "changed by control" with its "not changed" text and
     the "estimate only" detail (S-22, S-32, S-17, S-43); the switch's verdict (S-43); the two
     reset buttons; the installation's issues with the circuits they name (P-94); the building
     texts saying an entered value always wins (P-92) — in every language."""
@@ -608,8 +608,12 @@ def test_y3_texts_are_translated() -> None:
             assert set(PLACEHOLDER.findall(issue["description"])) == {"circuits"}, key
     verdict = SOURCE["entity"]["sensor"]["verdict"]["state_attributes"]
     not_changed = verdict["changed_by_control"]["state"]["false"]
-    assert not_changed.startswith("Not changed yet")
-    assert "anti-cycling is planned" in not_changed
+    # The owner's decision of 2026-11-30: control changes mainly condensing, and can add starts
+    # (BRE 2017; the Salford test) — nothing promised for later.
+    assert not_changed.startswith("Not changed by control")
+    assert "mainly changes condensing" in not_changed
+    assert "can add starts" in not_changed
+    assert "planned" not in not_changed
     # PB-75: no version or file the user does not have, no nested parentheses (the text is
     # shown inside parentheses after the reason).
     for language in ALL_LANGUAGES:

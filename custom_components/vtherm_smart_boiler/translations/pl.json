@@ -11,7 +11,7 @@
         },
         "data_description": {
           "connection": "Jak Home Assistant łączy się z kotłem; wymagane. Wyznacza ścieżkę zapisu i to, co kocioł robi, gdy Home Assistant przestanie działać. Zła odpowiedź proponuje ścieżkę, której kocioł nie przyjmie.",
-          "heat_source": "Gaz, olej, prąd albo inne; wymagane. Decyduje, które pola i alarmy mają sens: kocioł elektryczny nie ma płomienia, spalin ani kondensacji.",
+          "heat_source": "Gaz ziemny, LPG, olej, prąd albo inne; wymagane. Decyduje, które pola i alarmy mają sens i poniżej jakiego powrotu kondensują spaliny: kocioł elektryczny nie ma płomienia, spalin ani kondensacji.",
           "type": "Tylko ogrzewanie albo dwufunkcyjny, każdy z zasobnikiem lub bez; wymagane. Odróżnia podgrzewanie wody od ogrzewania: zły rodzaj liczy jedno jako drugie."
         }
       },
@@ -505,7 +505,7 @@
         },
         "data_description": {
           "connection": "Jak Home Assistant łączy się z kotłem; wymagane. Wyznacza ścieżkę zapisu i to, co kocioł robi, gdy Home Assistant przestanie działać. Zła odpowiedź proponuje ścieżkę, której kocioł nie przyjmie.",
-          "heat_source": "Gaz, olej, prąd albo inne; wymagane. Decyduje, które pola i alarmy mają sens: kocioł elektryczny nie ma płomienia, spalin ani kondensacji.",
+          "heat_source": "Gaz ziemny, LPG, olej, prąd albo inne; wymagane. Decyduje, które pola i alarmy mają sens i poniżej jakiego powrotu kondensują spaliny: kocioł elektryczny nie ma płomienia, spalin ani kondensacji.",
           "type": "Tylko ogrzewanie albo dwufunkcyjny, każdy z zasobnikiem lub bez; wymagane. Odróżnia podgrzewanie wody od ogrzewania: zły rodzaj liczy jedno jako drugie."
         }
       },
@@ -1150,7 +1150,8 @@
     },
     "heat_source": {
       "options": {
-        "gas": "Gaz (ziemny lub LPG)",
+        "gas": "Gaz ziemny",
+        "lpg": "LPG (propan)",
         "oil": "Olej",
         "electric": "Prąd",
         "other": "Inne"
@@ -1257,6 +1258,12 @@
           "days_left_out": {
             "name": "Dni pominięte (pod sterowaniem)"
           },
+          "provisional": {
+            "name": "Wstępny"
+          },
+          "heating_days": {
+            "name": "Dni z ogrzewaniem"
+          },
           "sizing": {
             "name": "Moc kotła wobec obciążenia projektowego domu"
           },
@@ -1267,12 +1274,15 @@
               "heating_burns": "Policzone palenia c.o.",
               "frequent_starts": "Częste starty",
               "few_starts": "Mało startów",
-              "short_burns": "Krótkie palenia są częste",
-              "long_burns": "Palenia dość długie",
+              "start_loss_high": "Starty marnują paliwo: dużo traci się na rozruchach i wyłączeniach (badanie terenowe EST/GASTEC)",
+              "start_loss_low": "Palenia dość długie: mało paliwa traci się na rozruchach i wyłączeniach",
               "low_condensing": "Mało kondensacji",
+              "some_condensing": "Kondensacja przez część czasu: poniżej celu dla tego paliwa (Butcher 2004)",
               "good_condensing": "Dobra kondensacja",
               "condensing_unknown": "Kondensacja nieznana: brak temperatury powrotu albo za mało jej danych",
-              "load_often_below_min_power": "Obciążenie budynku często poniżej najniższej mocy kotła — częsta przyczyna krótkich paleń",
+              "load_often_below_min_power": "Dom często potrzebuje mniej niż najniższa moc kotła i kocioł wtedy włącza się i wyłącza; tylko informacja: nie taktuje szybko (HEM-VAL-05)",
+              "load_below_min_fast_cycles": "Dom często potrzebuje mniej niż najniższa moc kotła i kocioł szybko taktuje: to prawdopodobna przyczyna startów (HEM-VAL-05)",
+              "load_below_min_large_boiler": "Dom często potrzebuje mniej niż najniższa moc kotła i ta moc to połowa obciążenia projektowego lub więcej: kocioł jest za duży na łagodne dni (Bennett i Elwell 2020)",
               "load_rarely_below_min_power": "Obciążenie budynku rzadko poniżej mocy minimalnej kotła",
               "load_unknown": "Obciążenie budynku nieznane",
               "criteria_judged": "Za mało ocenionych kryteriów do uznania sterowania za niewarte włączenia",
@@ -1283,7 +1293,7 @@
             "name": "Zmienia to sterowanie",
             "state": {
               "true": "Zmienia to sterowanie",
-              "false": "Jeszcze bez zmian: sterowanie w tej wersji tego nie zmienia; ochrona przed częstym taktowaniem jest planowana"
+              "false": "Sterowanie tego nie poprawia: zmienia głównie kondensację i może dodać starty przy obciążeniu domu poniżej najniższej mocy kotła"
             }
           },
           "detail": {

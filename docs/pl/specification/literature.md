@@ -150,6 +150,84 @@ Przeczytane do decyzji właściciela z 2026-11-30: „aktualizujemy według publ
   dla starszych i chorych. *Czytane w sieci (wyciąg z wyszukiwania).* Ostrzeżenie o termostacie
   ściennym poniżej 18 °C.
 
+## Werdykt sterowania
+
+Źródła wartości werdyktu (decyzja właściciela z 2026-11-30: „aktualizujemy zgodnie z
+publikacjami”). Prace wymienione wyżej są podane z autorem i rokiem.
+
+- GASTEC at CRE dla Energy Saving Trust (2009). *In-situ monitoring of efficiencies of
+  condensing boilers and use of secondary heating*, raport końcowy GaC3563. Tabela 3 (s. 18) i jej
+  model w załączniku B (s. 89): każdy start traci około 3,2 s pełnej mocy wejściowej kotła
+  (przedmuch i rozpalanie), wobec palenia i jego 17 s rozpalania — 1,5 % przy 3 minutach, 4,1 %
+  przy 1 minucie. Paliwo tracone na startach i palenia krótsze niż 3 minuty pokazane osobno.
+- GASTEC at CRE, AECOM, EA Technology dla Energy Saving Trust (2010). *In-situ monitoring
+  of efficiencies of condensing boilers – TPI control project extension*, GaC3700. TPI potrzebuje
+  palenia co najmniej 10 minut (s. 63): 10-minutowe krótkie palenie.
+- Liu, S. T. (2002). *Proposed revisions of part of the test procedures for furnaces and boilers
+  in ASHRAE Standard 103-1993*, NISTIR 6913. National Institute of Standards and Technology.
+  Amerykański test zakłada kocioł z najwyżej 2 cyklami na godzinę, 1,4 przy średnim obciążeniu
+  sezonu, 9,7 minuty pracy (s. 4, 7): „mało startów” do 1,5 na godzinę, „częste” powyżej 3,
+  10-minutowe krótkie palenie.
+- U.S. Department of Energy (1997). Test procedures for furnaces and boilers, final rule.
+  *Federal Register* 62(91), s. 26150. Kotły mają średnio 1,3 cyklu pracy na godzinę: „mało
+  startów”.
+- Bennett, Elwell, Oreszczyn (2019), wyżej. Około 4 startów na godzinę z grzaniem, mediana z
+  brytyjskich domów, którą badanie uznaje za powód do niepokoju: „częste starty” powyżej 3.
+- Bennett i Elwell (2020), wyżej. Stosunek mocy kotła do obciążenia projektowego powyżej 3
+  kosztuje 6–9 %; przy zakresie modulacji 1:6 to najniższa moc równa połowie obciążenia
+  projektowego: obciążenie poniżej mocy minimalnej staje się problemem.
+- HEM-VAL-05 (2023), wyżej. Poniżej mocy minimalnej kocioł taktuje; duże straty przyszły z
+  szybkim taktowaniem (73–83 % wobec 95 % przy modulacji, s. 12–13): obciążenie poniżej mocy
+  minimalnej to problem tylko przy szybkim taktowaniu, w innym razie informacja.
+- BRE (2017), wyżej. Oszczędności z kompensacji pogodowej „wynikają z niższej temperatury
+  powrotu” (s. 10); mniejsze zużycie przez rzadsze taktowanie (s. 25); klasy regulacji dają
+  1–4 % (s. 26): sterowanie zmienia głównie kondensację, a 1 % tracony na startach to problem.
+- Nesta, University of Salford (2022). *Salford Energy House boiler flow temperature testing:
+  initial report*.
+  [nesta.org.uk](https://www.nesta.org.uk/report/salford-energy-house-boiler-flow-temperature-testing-initial-report-october-2022).
+  Szybkie włączanie i wyłączanie przy zasilaniu 50 °C: niższa woda może dodać starty, gdy
+  obciążenie jest poniżej mocy minimalnej kotła.
+- Beizaee, A., Allinson, D., Lomas, K. J., Foda, E., Loveday, D. L. (2015). Measuring the
+  potential of zonal space heating controls to reduce energy use in UK homes. *Energy and
+  Buildings* 92, 29–44. Strefy oszczędziły gaz, a dzienna sprawność kotła spadła o 2,4 punktu:
+  regulacja pokoi obniża obciążenie kotła.
+- Olson, R., Schoenbauer, B. (2018). *Quality installation and retrocommissioning of
+  high-efficiency condensing boilers*. Center for Energy and Environment, dla Minnesota
+  Department of Commerce. Strojenie kotłów, które już kondensowały, dało 1,9 % (s. 8), „nie
+  uzasadnione”: „nie warto włączać” przy dobrej kondensacji; w pobliżu granicy 1 %.
+- Arena, L. (2012). *In-field performance of condensing boilers*. Steven Winter Associates,
+  spotkanie US DOE Building America. Kondensacja przez 59–69 % czasu z kompensacją pogodową,
+  ponad 96 % po optymalizacji, zysk około 3 %: kotłowi, który kondensuje, zostaje niewiele.
+- Arena, L. (2013). *Measure guideline: condensing boilers — control strategies …*. NREL, US DOE
+  Building America. Punkty rosy według paliwa, 130 / 125 / 115 °F (54,4 / 51,7 / 46,1 °C): progi
+  kondensacji gazu ziemnego, LPG i oleju.
+- Butcher, T. A. (2004). *Hydronic baseboard thermal distribution system with outdoor reset
+  control to enable the use of a condensing boiler*. Brookhaven National Laboratory. Z
+  kompensacją pogodową kondensowało 96 / 90 / 80 % sezonowego obciążenia na gazie / propanie /
+  oleju: „dobra kondensacja” od 90 / 85 / 75 %, około 6 punktów niżej.
+- Department for Business, Energy and Industrial Strategy (2022). *Improving boiler standards and
+  efficiency* (konsultacje).
+  [GOV.UK](https://www.gov.uk/government/consultations/improving-boiler-standards-and-efficiency).
+  Powrót poniżej punktu rosy, około 55 °C, „przez większą część roku” (s. 15): próg gazu i „mało
+  kondensacji” poniżej połowy czasu.
+- BRE dla Department for Business, Energy and Industrial Strategy (2023). *The Government's
+  Standard Assessment Procedure for Energy Rating of Dwellings*, SAP 10.2, tabele D1–D3
+  (s. 58–60). Sprawność kotła według projektowej temperatury powrotu i paliwa: średni powrót
+  pokazany obok udziału kondensacji.
+- Loughborough University i inni dla Department for Business, Energy and Industrial Strategy
+  (2022). *Technical Evaluation of SMETER Technologies (TEST)*. W ślepej próbie mierników strat
+  ciepła metoda 7-dniowa rozrzucała się o ±33 %, 21-dniowe o 15–28 % (s. 92): werdykt z mniej niż
+  21 dni z ogrzewaniem jest wstępny.
+- Landry, R., Sui, D., Quinnell, J., Lutz, A. (2016). *Commercial condensing boiler
+  optimization*. Center for Energy and Environment, dla Minnesota Department of Commerce. Wyniki
+  w pasmach temperatury zewnętrznej co 5 °F, ważone godzinami typowego roku (s. 21): ocena
+  werdyktu w pasmach, jeszcze nie zbudowana.
+- Rozporządzenie delegowane Komisji (UE) nr 811/2013, załącznik VII, tabela 12, i rozporządzenie
+  Komisji (UE) nr 813/2013, załącznik I. Referencyjne sezony grzewcze i obciążenie częściowe: w
+  sezonie 30 % czasu grzania poniżej mocy minimalnej odpowiada mocy minimalnej około 0,3
+  obciążenia projektowego (wyliczone); udział z jednego miesiąca może różnić się od sezonowego
+  dwukrotnie, więc obciążenie ocenia się ze wszystkich zachowanych dni.
+
 ## Bezpieczeństwo i jakość danych
 
 - Adnan, N. A. (2013). *Performance assessment and systematic design of industrial alarm systems*.

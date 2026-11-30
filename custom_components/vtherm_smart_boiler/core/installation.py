@@ -67,7 +67,8 @@ class HeatSource(StrEnum):
     """What the boiler burns or uses (I6, decision 7): it decides which fields, signals and
     alarms apply. "Other", like an entry without an answer, keeps them all."""
 
-    GAS = "gas"  # natural gas or LPG
+    GAS = "gas"  # natural gas; an entry made before LPG was its own answer may be LPG too
+    LPG = "lpg"  # liquefied petroleum gas (propane): its flue gas condenses lower
     OIL = "oil"
     ELECTRIC = "electric"
     OTHER = "other"

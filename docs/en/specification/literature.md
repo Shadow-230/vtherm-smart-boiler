@@ -145,6 +145,82 @@ Read for the owner's decision of 2026-11-30, "we update according to the publica
   NBK535294). Indoors at least 18 °C in the cold season, a strong recommendation; warmer for the
   old and the ill. *Read online (search extract).* The wall-thermostat warning below 18 °C.
 
+## The control verdict
+
+The sources of the verdict's values (the owner's decision of 2026-11-30, "we update according to
+the publications"). Works listed above are named by author and year.
+
+- GASTEC at CRE for the Energy Saving Trust (2009). *In-situ monitoring of efficiencies of
+  condensing boilers and use of secondary heating*, final report GaC3563. Table 3 (p. 18) and its
+  model in Appendix B (p. 89): each start loses about 3.2 s of the boiler's full input (purge and
+  light-up), against the burn and its 17 s of light-up — 1.5 % at 3 minutes, 4.1 % at 1 minute.
+  The fuel lost to starts, and burns under 3 minutes shown apart.
+- GASTEC at CRE, AECOM, EA Technology for the Energy Saving Trust (2010). *In-situ monitoring
+  of efficiencies of condensing boilers – TPI control project extension*, GaC3700. TPI needs a
+  burn of at least 10 minutes (p. 63): the 10-minute short burn.
+- Liu, S. T. (2002). *Proposed revisions of part of the test procedures for furnaces and boilers
+  in ASHRAE Standard 103-1993*, NISTIR 6913. National Institute of Standards and Technology. The
+  US test models a boiler at 2 cycles an hour at most, 1.4 at the season's mean load, 9.7 minutes
+  on (pp. 4, 7): "few starts" up to 1.5 an hour, "frequent" above 3, the 10-minute short burn.
+- U.S. Department of Energy (1997). Test procedures for furnaces and boilers, final rule.
+  *Federal Register* 62(91), p. 26150. Boilers average 1.3 on-cycles an hour: "few starts".
+- Bennett, Elwell, Oreszczyn (2019), above. About 4 starts an hour with heating, the UK field's
+  median, which the study calls a concern: "frequent starts" above 3.
+- Bennett and Elwell (2020), above. A plant size ratio above 3 at the design day costs 6–9 %;
+  at a 1:6 turndown that is a lowest output of half the design load: the load below the
+  boiler's minimum becomes a problem.
+- HEM-VAL-05 (2023), above. Below its minimum the boiler cycles; the large losses came with fast
+  cycles (73–83 % against 95 % modulating, pp. 12–13): below the minimum is a problem only where
+  the boiler cycles fast, else information.
+- BRE (2017), above. The savings of compensation "arise from having a lower water return
+  temperature" (p. 10); less wear from reduced cycling (p. 25); control classes gain 1–4 %
+  (p. 26): control changes mainly condensing, and 1 % lost to starts is a problem.
+- Nesta, University of Salford (2022). *Salford Energy House boiler flow temperature testing:
+  initial report*.
+  [nesta.org.uk](https://www.nesta.org.uk/report/salford-energy-house-boiler-flow-temperature-testing-initial-report-october-2022).
+  Rapid on/off cycling at 50 °C flow: lower water can add starts where the load is below the
+  boiler's minimum.
+- Beizaee, A., Allinson, D., Lomas, K. J., Foda, E., Loveday, D. L. (2015). Measuring the
+  potential of zonal space heating controls to reduce energy use in UK homes. *Energy and
+  Buildings* 92, 29–44. Zoning saved gas while the boiler's daily efficiency fell 2.4 points:
+  room control lowers the boiler's load.
+- Olson, R., Schoenbauer, B. (2018). *Quality installation and retrocommissioning of
+  high-efficiency condensing boilers*. Center for Energy and Environment, for the Minnesota
+  Department of Commerce. Tuning boilers that already condensed gained 1.9 % (p. 8), "not
+  justified": "not worth enabling" for a boiler that condenses well; about the 1 % line.
+- Arena, L. (2012). *In-field performance of condensing boilers*. Steven Winter Associates, US
+  DOE Building America meeting. Condensing 59–69 % of the time with outdoor reset, over 96 % when
+  optimised, about 3 % gained: little left to gain for a boiler that condenses.
+- Arena, L. (2013). *Measure guideline: condensing boilers — control strategies …*. NREL, US DOE
+  Building America. Dew points by fuel, 130 / 125 / 115 °F (54.4 / 51.7 / 46.1 °C): the
+  condensing lines of natural gas, LPG and oil.
+- Butcher, T. A. (2004). *Hydronic baseboard thermal distribution system with outdoor reset
+  control to enable the use of a condensing boiler*. Brookhaven National Laboratory. With outdoor
+  reset, 96 / 90 / 80 % of the season's load condensing on gas / propane / oil: "good
+  condensing" from 90 / 85 / 75 %, about 6 points under them.
+- Department for Business, Energy and Industrial Strategy (2022). *Improving boiler standards and
+  efficiency* (consultation).
+  [GOV.UK](https://www.gov.uk/government/consultations/improving-boiler-standards-and-efficiency).
+  The return below the dew point, about 55 °C, "for the majority of the year" (p. 15): the gas
+  line, and "little condensing" below half the time.
+- BRE for the Department for Business, Energy and Industrial Strategy (2023). *The Government's
+  Standard Assessment Procedure for Energy Rating of Dwellings*, SAP 10.2, Tables D1–D3
+  (pp. 58–60). A boiler's efficiency by its design return and fuel: the mean return shown beside
+  the condensing share.
+- Loughborough University et al. for the Department for Business, Energy and Industrial Strategy
+  (2022). *Technical Evaluation of SMETER Technologies (TEST)*. In a blind trial of heat-loss
+  meters, the 7-day method scattered ±33 %, the 21-day ones 15–28 % (p. 92): a verdict on fewer
+  than 21 days with heating is provisional.
+- Landry, R., Sui, D., Quinnell, J., Lutz, A. (2016). *Commercial condensing boiler
+  optimization*. Center for Energy and Environment, for the Minnesota Department of Commerce.
+  Results by 5 °F outdoor bins, weighted by a typical year's hours (p. 21): judging the verdict
+  by outdoor band, not built yet.
+- Commission Delegated Regulation (EU) No 811/2013, Annex VII, Table 12, and Commission
+  Regulation (EU) No 813/2013, Annex I. The reference heating seasons and the part-load ratio:
+  over a season, 30 % of heating time below the boiler's minimum matches a minimum of about 0.3
+  times the design load (derived); one month's share can differ from the season's by a factor
+  of 2, so the load is judged over every kept day.
+
 ## Safety and data quality
 
 - Adnan, N. A. (2013). *Performance assessment and systematic design of industrial alarm systems*.

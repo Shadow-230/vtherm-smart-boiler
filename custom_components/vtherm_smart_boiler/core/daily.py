@@ -14,7 +14,9 @@ the day it started in, its time split at midnight, and a day waits for such a bu
 before it is summarised (P-83). A day checks the boiler's outdoor sensor against the weather
 over that day and leaves a stuck one out (P-86). I13.5 adds three figures each day keeps: its
 burns under 3 minutes, the gas counted as hot water (the hot-water self-check) and the median of
-its hysteresis samples (the drift over weeks).
+its hysteresis samples (the drift over weeks). The verdict's evidence of 2026-11-30 adds two: the
+heating burn time at full rate (the fuel each start costs) and the return's time integral over
+the condensing share's basis (the mean return).
 """
 
 from __future__ import annotations
@@ -121,6 +123,11 @@ class DaySummary:
     very_short_burns: int | None = None
     dhw_gas: float | None = None
     hysteresis_median: float | None = None
+    # The heating burn time at the boiler's full rate (``CycleStats.full_rate_s``) and the
+    # return's time integral over ``condensing_basis_s`` (°C·s). ``None``: not known, or stored
+    # before they were kept.
+    full_rate_s: float | None = None
+    return_degree_s: float | None = None
 
     @classmethod
     def empty(cls, start: float, end: float) -> DaySummary:
@@ -203,6 +210,8 @@ class DaySummary:
             very_short_burns=count("very_short_burns"),
             dhw_gas=optional("dhw_gas"),
             hysteresis_median=optional("hysteresis_median"),
+            full_rate_s=optional("full_rate_s"),
+            return_degree_s=optional("return_degree_s"),
         )
 
 
@@ -270,6 +279,10 @@ def summarize_day(
         very_short_burns=heating.very_short_burns,
         dhw_gas=summary.dhw_gas,
         hysteresis_median=_hysteresis_median(history, summary.burns, start - DAY_MARGIN_S, until),
+        full_rate_s=heating.full_rate_s,
+        return_degree_s=(
+            None if condensing is None else (summary.mean_return or 0.0) * condensing.basis_s
+        ),
     )
 
 
@@ -411,20 +424,27 @@ def verdict_over_days(
     default), and ``current``, the day under way, on top: its first hours must not take one of
     the window's days, which left the verdict short every night. Days under control — an hour
     or more of it, today's too — are left out before the window is taken, and counted (P-96):
-    the verdict is the installation's own, without control. The load share comes from the
-    chosen days' outdoor temperatures with ``load`` — the model and minimum power of now
-    (P-91); days kept before the temperatures were leave the load criterion. ``burner_signal``:
-    whether a flame signal is mapped (S-43)."""
+    the verdict is the installation's own, without control. The load share comes from every
+    day's outdoor temperatures — the stored season, not the window: one month's share can
+    differ from the season's by a factor of 2 (the Ecodesign reference seasons), and control
+    does not change the weather — with ``load``, the model and minimum power of now (P-91);
+    days kept before the temperatures were leave the load criterion. The start loss uses each
+    day's burn time at full rate where it was kept, else its burn time; the mean return the days
+    that kept its integral. The verdict is provisional on fewer than 21 days with heating in the
+    window. ``burner_signal``: whether a flame signal is mapped (S-43)."""
     with_data = sorted((d for d in days if d.has_data), key=lambda d: d.start)
     uncontrolled = [d for d in with_data if not d.under_control]
     left_out = len(with_data) - len(uncontrolled)
     chosen = uncontrolled if window_days is None else uncontrolled[-window_days:]
+    season = with_data
     if current is not None and current.has_data:
+        season = [*with_data, current]
         if current.under_control:
             left_out += 1
         else:
             chosen = [*chosen, current]
     observed = sum(d.observed_s for d in chosen)
+    scaled = any(d.full_rate_s is not None for d in chosen)
     heating = CycleStats(
         observed_s=observed,
         starts=sum(d.starts for d in chosen),
@@ -438,6 +458,12 @@ def verdict_over_days(
         # I13.5: over the days that counted them — those kept before did not.
         very_short_burns=sum(d.very_short_burns or 0 for d in chosen),
         very_short_basis=sum(d.complete_burns for d in chosen if d.very_short_burns is not None),
+        # A day without its time at full rate counts its burn time, as at full rate.
+        full_rate_s=(
+            sum(d.burn_s if d.full_rate_s is None else d.full_rate_s for d in chosen)
+            if scaled
+            else None
+        ),
     )
     basis = sum(d.condensing_basis_s for d in chosen)
     condensing = (
@@ -445,8 +471,13 @@ def verdict_over_days(
         if basis > 0
         else None
     )
+    returned = [d for d in chosen if d.return_degree_s is not None]
+    return_basis = sum(d.condensing_basis_s for d in returned)
+    mean_return = (
+        sum(d.return_degree_s or 0.0 for d in returned) / return_basis if return_basis > 0 else None
+    )
     rests_on = load or LoadBasis()
-    distributions = [d.outdoor_s for d in chosen if d.outdoor_s is not None]
+    distributions = [d.outdoor_s for d in season if d.outdoor_s is not None]
     load_share = (
         load_below_min_from_distribution(
             chain.from_iterable(distributions), rests_on.model, rests_on.min_power_kw
@@ -463,6 +494,9 @@ def verdict_over_days(
         # "Estimate only" where the model alone was lacking: outdoor temperatures were known.
         load_estimate_only=rests_on.estimate_only and any(distributions),
         burner_signal=burner_signal,
+        mean_return=mean_return,
+        min_to_design=rests_on.min_to_design,
+        heating_days=sum(1 for d in chosen if d.burn_s > 0),
     )
     return replace(result, days_left_out=left_out)
 

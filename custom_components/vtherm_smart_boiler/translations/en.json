@@ -11,7 +11,7 @@
         },
         "data_description": {
           "connection": "How Home Assistant reaches the boiler; required. It decides the write path and what the boiler does when Home Assistant stops. A wrong answer offers a path the boiler cannot take.",
-          "heat_source": "Gas, oil, electric or other; required. It decides which fields and alarms apply: an electric boiler has no flame, flue gas or condensing.",
+          "heat_source": "Natural gas, LPG, oil, electric or other; required. It decides which fields and alarms apply, and below which return the flue gas condenses: an electric boiler has no flame, flue gas or condensing.",
           "type": "Heating only or combi, each with or without a tank; required. It tells hot-water runs from heating: a wrong type counts one as the other."
         }
       },
@@ -505,7 +505,7 @@
         },
         "data_description": {
           "connection": "How Home Assistant reaches the boiler; required. It decides the write path and what the boiler does when Home Assistant stops. A wrong answer offers a path the boiler cannot take.",
-          "heat_source": "Gas, oil, electric or other; required. It decides which fields and alarms apply: an electric boiler has no flame, flue gas or condensing.",
+          "heat_source": "Natural gas, LPG, oil, electric or other; required. It decides which fields and alarms apply, and below which return the flue gas condenses: an electric boiler has no flame, flue gas or condensing.",
           "type": "Heating only or combi, each with or without a tank; required. It tells hot-water runs from heating: a wrong type counts one as the other."
         }
       },
@@ -1150,7 +1150,8 @@
     },
     "heat_source": {
       "options": {
-        "gas": "Gas (natural gas or LPG)",
+        "gas": "Natural gas",
+        "lpg": "LPG (propane)",
         "oil": "Oil",
         "electric": "Electric",
         "other": "Other"
@@ -1257,6 +1258,12 @@
           "days_left_out": {
             "name": "Days left out (under control)"
           },
+          "provisional": {
+            "name": "Provisional"
+          },
+          "heating_days": {
+            "name": "Days with heating"
+          },
           "sizing": {
             "name": "Boiler output against the house's design load"
           },
@@ -1267,12 +1274,15 @@
               "heating_burns": "Heating burns counted",
               "frequent_starts": "Frequent starts",
               "few_starts": "Few starts",
-              "short_burns": "Short burns are frequent",
-              "long_burns": "Burns long enough",
+              "start_loss_high": "Starts waste fuel: much is lost to starting and stopping (the EST/GASTEC field trial)",
+              "start_loss_low": "Burns long enough: little fuel lost to starting and stopping",
               "low_condensing": "Little condensing",
+              "some_condensing": "Condensing part of the time: below the goal for this fuel (Butcher 2004)",
               "good_condensing": "Good condensing",
               "condensing_unknown": "Condensing not known: no return temperature or too little of it",
-              "load_often_below_min_power": "The building's load is often below the boiler's lowest output — a common cause of short burns",
+              "load_often_below_min_power": "The house often needs less than the boiler's lowest output and the boiler then switches on and off; information only as it does not cycle fast (HEM-VAL-05)",
+              "load_below_min_fast_cycles": "The house often needs less than the boiler's lowest output and the boiler cycles fast: a likely cause of its starts (HEM-VAL-05)",
+              "load_below_min_large_boiler": "The house often needs less than the boiler's lowest output and that output is half its design load or more: the boiler is too large for mild days (Bennett and Elwell 2020)",
               "load_rarely_below_min_power": "The building's load rarely below the boiler's minimum power",
               "load_unknown": "The building's load not known",
               "criteria_judged": "Too few criteria could be judged to say control is not worth enabling",
@@ -1283,7 +1293,7 @@
             "name": "Changed by control",
             "state": {
               "true": "Changed by control",
-              "false": "Not changed yet: control in this version does not change it; anti-cycling is planned"
+              "false": "Not changed by control: control mainly changes condensing and can add starts when the house needs less than the boiler's lowest output"
             }
           },
           "detail": {

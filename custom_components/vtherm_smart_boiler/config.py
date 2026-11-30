@@ -94,7 +94,7 @@ from .core.metrics import DEFAULT_SHORT_BURN_S, ModulationScale, condensing_retu
 from .core.monitor import MonitorOptions
 from .core.parameters import Estimate, ParameterKey, ParameterSet, Source
 from .core.signals import SIGNAL_PRECEDENCE, Signal
-from .core.verdict import VerdictOptions
+from .core.verdict import VerdictOptions, good_condensing_for
 from .units import format_difference, format_temperature
 
 _LOGGER = logging.getLogger(__name__)
@@ -1034,8 +1034,9 @@ def _monitor(
     data: Mapping[str, Any], boiler: Mapping[str, Any], sets_water: bool = False
 ) -> MonitorConfig:
     """The monitor's settings: the flue-gas and pressure limits the user enters; the rest in the
-    code (I14.14) — the condensing return from the heat source, the short burn, the days of
-    data and the verdict's window. A value from before stored for them is not read."""
+    code (I14.14) — the condensing return and the "good condensing" share from the heat source
+    (a fuel not said is judged as natural gas), the short burn, the days of data and the
+    verdict's window. A value from before stored for them is not read."""
     monitoring_days = MONITORING_DAYS
     return MonitorConfig(
         monitor=MonitorOptions(
@@ -1049,6 +1050,7 @@ def _monitor(
             verdict=VerdictOptions(
                 min_days=monitoring_days,
                 condensing_boiler=_flag("invalid_boiler", boiler, "condensing", True),
+                good_condensing_share=good_condensing_for(boiler.get("heat_source")),
                 control_sets_water=sets_water,
             ),
             # Never shorter than the monitoring period: the verdict could not be reached.

@@ -455,6 +455,10 @@ async def test_the_monitors_figures_are_in_fahrenheit(
             day,
             dhw_gas=1.0 + 0.1 * (10.0 - (day.outdoor_mean or 0.0)) + 0.05 * (i % 2),
             hysteresis_median=10.0 if start < now - 21 * DAY else 5.0,
+            # An hour of heating burns a day with the return at 40 °C throughout.
+            condensing_s=3600.0,
+            condensing_basis_s=3600.0,
+            return_degree_s=40.0 * 3600.0,
         )
         for i, (start, day) in enumerate(sorted(days.items()))
     }
@@ -465,6 +469,11 @@ async def test_the_monitors_figures_are_in_fahrenheit(
     verdict = hass.states.get(entity_id(hass, entry, "sensor", "verdict"))
     assert verdict is not None
     assert verdict.attributes["sizing"]["design_outdoor"] == 5.0  # −15 °C
+    # The mean return beside the condensing share, in °F like every temperature it shows; the
+    # verdict firm on the window's 28 days with heating.
+    [good] = [r for r in verdict.attributes["reasons"] if r["code"] == "good_condensing"]
+    assert good["mean_return"] == 104.0  # 40 °C
+    assert (verdict.attributes["provisional"], verdict.attributes["heating_days"]) == (False, 28)
     check = check_dhw_split(coordinator.daily.values())
     assert check is not None
     found = ir.async_get(hass).async_get_issue(DOMAIN, f"dhw_split_suspect_{entry.entry_id}")

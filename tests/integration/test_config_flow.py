@@ -4666,7 +4666,7 @@ async def test_the_setup_opens_with_the_connection_and_asks_it_on_purpose(
         "opentherm_gw", "otgw_mqtt", "esphome", "ems_esp", "relay", "boiler_module",
         "other_entity", "read_only",
     ]  # fmt: skip
-    assert select_options(result, "heat_source") == ["gas", "oil", "electric", "other"]
+    assert select_options(result, "heat_source") == ["gas", "lpg", "oil", "electric", "other"]
     assert select_options(result, "type") == ["single", "single_tank", "combi", "combi_tank"]
     for key in ("connection", "heat_source", "type"):
         assert form_default(result, key) is None, key
@@ -5316,6 +5316,7 @@ async def test_an_entry_from_before_the_panels_has_no_signal_hint(
         ("electric", {"flue_gas"}),
         ("oil", {"gas_meter"}),
         ("gas", set()),
+        ("lpg", set()),  # LPG has a meter and gas rates as natural gas has
         ("other", set()),
         (None, set()),  # an entry from before the panels: every field, as before
     ],
@@ -5425,6 +5426,7 @@ def test_a_signal_the_heat_source_hides_keeps_what_is_stored() -> None:
     ("source", "signals", "rates"),
     [
         ("gas", ("modulation",), True),
+        ("lpg", ("modulation",), True),
         ("other", ("modulation",), True),
         (None, ("modulation",), True),
         ("oil", ("modulation",), False),
@@ -5456,6 +5458,7 @@ def test_the_gas_rates_are_asked_for_a_gas_boiler_only(
     ("source", "level", "offered", "rates"),
     [
         ("gas", "advanced", True, True),
+        ("lpg", "advanced", True, True),
         ("other", "advanced", True, True),
         (None, "advanced", True, True),  # an entry from before the panels: as a gas boiler
         ("electric", "advanced", True, False),  # its meter an energy meter, no gas rates

@@ -135,10 +135,10 @@ Only one entry of the integration can exist: it runs one boiler.
    boiler itself: two controllers must never drive the same boiler.
    Monitoring works without this; control waits for it.
 2. **Create the entry.** Settings → Devices & services → Add integration → **Smart Boiler for
-   Versatile Thermostat**. The first panels ask how the boiler is connected, its heat source and
-   type, and the control mode — full control, on/off or monitoring only. Nothing is chosen for
-   you and nothing is switched on. Then pick a name and the level of detail; the level changes
-   only what you see.
+   Versatile Thermostat**. The first panels ask how the boiler is connected, its heat source
+   (natural gas, LPG, oil, electric or other) and type, and the control mode — full control,
+   on/off or monitoring only. Nothing is chosen for you and nothing is switched on. Then pick a
+   name and the level of detail; the level changes only what you see.
 3. **Go through the menu.** Each section is one form; confirming it brings you back to the menu,
    and nothing is created yet. A section that does not apply is not shown. **Configuration
    incomplete** opens the next section to confirm, or one with a problem. **Create** appears once
@@ -225,9 +225,10 @@ example:
 
 The verdict needs **7 days of data**, and then covers the latest 28 days with data. They count
 calendar days from the day you created the entry. These, like the monitor's other judgements —
-the short burn, the condensing return (from the fuel: 55 °C for gas, 47 °C for oil), frequent
-starts and unstable ignition — have their values in the plugin, with no field; only the flue-gas
-limits are yours, as they depend on the boiler.
+the short burn, the condensing return (from the fuel: 55 °C for natural gas, 51 °C for LPG,
+47 °C for oil; 55 °C where the fuel is not said), frequent starts and unstable ignition — have
+their values in the plugin, with no field; only the flue-gas limits are yours, as they depend on
+the boiler. Each value's source is in the specification's table of fixed values.
 
 Two facts about your boiler, both optional, at the advanced level in **Boiler**, make two of those
 judgements follow it. Its **anti-cycling time** — how long it waits after a heating burn before it
@@ -261,22 +262,51 @@ Then the sensor **Control verdict** shows one of:
 
 | Verdict | Meaning |
 |---|---|
-| Worth enabling | the plugin saw problems that its control changes, for example short burns |
+| Worth enabling | the plugin saw a problem that its control changes: little condensing, where control sets the water temperature |
 | Not worth enabling | enough was measured, and control would change little |
 | Not enough data yet | too little was measured to judge |
 
 The verdict is advice. You decide. Before it comes, and outside the heating season when the days
 pass without enough data, **Control (experimental)** says that control starts without a verdict.
+A verdict on fewer than **21 days with heating** is shown as **provisional**: in a government
+trial of heat-loss meters, a week of data scattered about ±33 %, three weeks about 15 % (TEST,
+2022).
+
+Control changes mainly how much the boiler condenses: a lower water temperature brings the
+return down (BRE 2017). Where the house needs less than the boiler's lowest output, a lower water
+temperature can also add starts (the Salford test). So only little condensing makes control worth
+enabling; the other problems are marked "not changed by control". A boiler that already
+condenses most of the time has about 2–3 % left to gain (Olson and Schoenbauer 2018; Arena 2012):
+"not worth enabling".
 
 What the verdict and the building values mean:
 
-- **Short burns** are named when they are frequent. A boiler whose lowest output is more than
-  the house needs starts and stops: a common cause, and the verdict says so when the building's
-  load is often below the boiler's lowest output. It is not the only one: in a house whose rooms
-  VT switches, how long VT's cycles are counts too. Beside the reasons, the verdict shows the
-  boiler's lowest and highest output and what the house needs on the coldest day it is designed
-  for (the heat loss at the design outdoor temperature), each where it is known, so you can
-  compare them yourself.
+- **Starts.** "Few" means up to 1.5 starts an hour with heating, "frequent" more than 3. The US
+  test standard for boilers counts about 1.3–1.4 starts an hour over a season and 2 at most
+  (ASHRAE 103); in UK homes the median is about 4 (Bennett et al. 2019).
+- **Fuel lost to starts.** Each start loses fuel to purging and lighting the burner: about 3.2
+  seconds of the boiler's full input, from a field trial's model (EST/GASTEC 2009). The verdict
+  adds it up over the starts and the fuel burnt, and names a problem from **1 %** — about what a
+  better control saves. At full power that is a mean burn of about 5 minutes. Where the plugin
+  knows the modulation and the boiler's lowest and highest output, it counts how hard the burner
+  fired: at a third of full power, a 15-minute burn costs as much as a 5-minute one. Without them
+  it counts as if at full power, which gives the lower figure. Beside it, the shares of burns
+  under 10 minutes and under 3 minutes; the 3-minute ones lose most (1.5 % each and more).
+- **Load below the boiler's lowest output.** When the house needs less than the boiler's lowest
+  output, the boiler must switch on and off. The verdict judges this over every day the plugin
+  kept, the whole season so far, not only the last four weeks: one month can differ from the
+  season twice over. From 30 % of heating time it is **information**. It becomes a **problem**
+  only where the boiler's lowest output is half the house's design load or more (a boiler too big
+  for mild days: Bennett and Elwell 2020), or where the boiler also starts often or loses 1 % to
+  its starts (HEM-VAL-05). Below 10 % it is fine. Beside the reasons, the verdict shows the
+  boiler's lowest and highest output, what the house needs on the coldest day it is designed for
+  (the heat loss at the design outdoor temperature), and the lowest output as a share of it, each
+  where it is known, so you can compare them yourself.
+- **Condensing** counts the heating burn time with the return below the fuel's line. Below half
+  the time it is little (BEIS 2022). It is good from 90 % for natural gas, 85 % for LPG and 75 %
+  for oil — a little under what outdoor-reset control reached in a study (Butcher 2004); in
+  between it is information. Beside it, the mean return during heating burns: the lower it is,
+  the more the boiler gains (SAP 10.2 rates a boiler by it).
 - **The building's heat loss**, measured from the boiler's use and the weather, counts only after
   about **3 weeks of heating** (21 heating days); before that it is shown, never used. It is
   shown with its likely range, from how closely the days follow the line. Days that follow each
@@ -286,9 +316,6 @@ What the verdict and the building values mean:
   heating threshold, the threshold is found from the days themselves. Nothing about the building
   is entered: the heat loss and the heating threshold are measured, and until they count the
   verdict says the house's load is not known yet.
-- **Short burns** are counted twice: under the short-burn length (10 minutes), and
-  under 3 minutes, where most of the efficiency lost to starting and stopping goes. Both shares
-  are shown side by side.
 - **Gas per degree-day over a week** is shown only from 14 degree-days in the week (on average,
   days 2 °C below the heating threshold). In a milder week the heating threshold's own
   uncertainty, about 2 °C, could change the degree-days as much as they are, so the figure would
@@ -1583,11 +1610,11 @@ disabled by default.
 | Median heating burn | the typical length of a heating burn |
 | Heating burner hours (24 h) *hidden* | burner hours for heating in the last 24 h |
 | Short heating burns *hidden* | the share of heating burns shorter than the short-burn length (10 min by default); the share under 3 minutes in its attributes |
-| Condensing share | the share of heating burn time with the return below 55 °C |
+| Condensing share | the share of heating burn time with the return below the fuel's line (55 °C natural gas, 51 °C LPG, 47 °C oil) |
 | Degree-days (7 days) *hidden* | the week's degree-days, from the heating threshold |
 | Gas per degree-day | gas per degree-day over the last 7 days, measured with a gas meter you map, else estimated; none in a week under 14 degree-days |
 | Use against yesterday *hidden* | the change in use against the day before, split into weather, hot water, settings and the rest — the rest marked when it is normal day-to-day variation |
-| Control verdict | worth enabling, not worth enabling, or not enough data yet — with its reasons |
+| Control verdict | worth enabling, not worth enabling, or not enough data yet — with its reasons, the figures beside them, and whether it is still provisional |
 | Signal problems | how many mapped signals have a problem; each one's health in the attributes |
 | Features | how many features are inactive now, and why |
 | Building loss coefficient, Building heating threshold *hidden* | the building values in use — measured, or the default — with their source; a measured loss with its likely range |

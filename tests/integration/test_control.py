@@ -13347,18 +13347,33 @@ async def test_the_verdict_reasons_come_with_their_text(
             0.5,
             changed_by_control=False,
             detail=WATER_NOT_CONTROLLED,
+            mean_return=58.04,
+        ),
+        Reason(
+            ReasonCode.LOAD_OFTEN_BELOW_MIN_POWER,
+            ReasonKind.INFO,
+            0.35,
+            0.3,
+            min_to_design=0.2617,
         ),
     )
     coordinator.analysis = replace(analysis, verdict=VerdictResult(Verdict.NOT_WORTH_IT, reasons))
     await coordinator.async_refresh()
     await rig.hass.async_block_till_done()
-    text = rig.state("sensor", "verdict").attributes["reasons_text"]
+    attributes = rig.state("sensor", "verdict").attributes
+    text = attributes["reasons_text"]
     starts = _attribute_text("sensor", "verdict", "reasons", "frequent_starts")
     not_yet = _attribute_text("sensor", "verdict", "changed_by_control", "false")
     low = _attribute_text("sensor", "verdict", "reasons", "low_condensing")
     water = _attribute_text("sensor", "verdict", "detail", WATER_NOT_CONTROLLED)
-    assert text == f"{starts} ({not_yet}), {low} ({water})"
+    load = _attribute_text("sensor", "verdict", "reasons", "load_often_below_min_power")
+    assert text == f"{starts} ({not_yet}), {low} ({water}), {load}"
     assert "anti-cycling" not in text.split(", ", 1)[1]
+    # The figures beside: the mean return and the minimum against the design load, rounded;
+    # a verdict without its days counted is not provisional by default.
+    assert attributes["reasons"][1]["mean_return"] == 58.0
+    assert attributes["reasons"][2]["min_to_design"] == 0.26
+    assert (attributes["provisional"], attributes["heating_days"]) == (False, None)
 
 
 # --- P-115: the precedence of a control step, as a table -----------------------------------------

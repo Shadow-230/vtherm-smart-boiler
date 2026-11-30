@@ -2389,15 +2389,15 @@ async def test_a_newer_entry_is_refused(
 
 
 def _stored_days(start: float, count: int, settings: str) -> dict[str, dict[str, Any]]:
-    """Days of a boiler cycling twice an hour, as the plugin stores them."""
+    """Days of a boiler cycling twice an hour with 2-minute burns, as the plugin stores them."""
     from custom_components.vtherm_smart_boiler.core.daily import DaySummary
 
     days = {}
     for d in range(count):
         begin = start + d * DAY
         day = DaySummary(
-            begin, begin + DAY, DAY, 48, 48, 48, 8 * 3600.0, DAY,
-            8 * 3600.0, 8 * 3600.0, 7.0, None, settings=settings,
+            begin, begin + DAY, DAY, 48, 48, 48, 48 * 120.0, DAY,
+            48 * 120.0, 48 * 120.0, 7.0, None, settings=settings,
         )  # fmt: skip
         days[str(int(begin))] = day.to_dict()
     return days
@@ -2436,9 +2436,10 @@ async def test_the_verdict_comes_from_the_days_kept_across_a_restart(
     assert len(coordinator.daily) == 20
     assert coordinator.analysis is not None
     verdict = coordinator.analysis.verdict
-    # All short burns: found from the stored days, and shown as "not changed yet" (answer K).
+    # All short burns: their starts' cost found from the stored days, and shown as "not
+    # changed" (answer K).
     assert verdict.verdict.value == "not_worth_it"
-    [short] = [r for r in verdict.reasons if r.code.value == "short_burns"]
+    [short] = [r for r in verdict.reasons if r.code.value == "start_loss_high"]
     assert short.changed_by_control is False
     stored = hass_storage[f"{DOMAIN}.{entry.entry_id}"]["data"]
     assert len(stored["daily"]) >= 20
@@ -3671,7 +3672,7 @@ async def test_an_unrelated_option_keeps_the_stored_days(
     }
     await setup(hass, entry)
     await hass.async_block_till_done(wait_background_tasks=True)
-    # The stored days decide (short burns found, "not changed yet" — answer K).
+    # The stored days decide (costly starts found, "not changed" — answer K).
     assert entry.runtime_data.analysis.verdict.verdict.value == "not_worth_it"
     if change.get("signals") == "add pressure":
         signals = dict(entry.options["signals"]) | {"pressure": boiler.entity(Signal.PRESSURE)}
