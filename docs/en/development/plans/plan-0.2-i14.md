@@ -263,7 +263,7 @@ the old curve over its heating range — the largest difference 0.83 K for a str
 underfloor, 0.51 K radiators, 0.70 K convectors. J4: C6 checks the hold, the issue, the stand-in
 and both going; Q3 (the Auto room temperature) removed.
 
-#### I14.12 The settings' numbers on the Boiler page (decisions 1 and 8; N12, N18)
+#### I14.12 The settings' numbers on the Boiler page (decisions 1 and 8; N12, N18) ✅
 
 The curve's parameters, the ramp, the decision interval and the other thresholds leave the
 settings and are changed on the page. An administrator saves them, with the settings' checks, as
@@ -277,6 +277,18 @@ suggested from Home Assistant's entity registry (platform `versatile_thermostat`
 10.6.5), confirmed by the user. A "VT thresholds" tile on the page shows them and lets an
 administrator change them through Home Assistant's own `number.set_value`, as a dashboard card
 would.
+
+Built: moved to the page — the slope and shift, and at the advanced level the ramp and the decision
+interval; kept in the settings — every limit that guards the equipment, the freshness limits, the
+boiler's figures and the comfort correction's limit (a cap paired with its switch). The settings'
+item "Heating curve" became "Lowest water and comfort correction". `curve/save` opens the options
+flow with the page's start data on a form `page` no menu offers, fills in the stored values with
+the changes and runs "Save and finish" — the settings' own checks; a value the form does not offer
+is refused (`not_available`). No migration. The slope keeps no default: a new entry's control waits
+(`curve_not_entered`) until the curve is entered on the page. VT's thresholds:
+`vt_device_threshold_entity`, `vt_power_threshold_entity` in "Control behaviour", limited to VT's
+`number` entities, suggested from the registry; the tile spans a row, the view sends
+`vt_thresholds: null` without control.
 
 #### I14.13 Home Assistant's units (decision 3, N13)
 
