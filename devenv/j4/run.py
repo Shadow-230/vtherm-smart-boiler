@@ -21,6 +21,7 @@ sys.path.insert(0, __file__.rsplit("/", 1)[0])
 import contextlib
 from itertools import pairwise
 
+import history_copy
 from lib import CONTAINER, HA, ROLE_ENTITY, ROOT, SIGNALS, ssh
 from options import (
     BASE_GATEWAY,
@@ -246,12 +247,21 @@ class Run:
 # --- scenarios ------------------------------------------------------------------------------
 
 
+async def start_log(t: float) -> str:
+    """The plugin's start lines in the instance's log since ``t`` (the runner's clock, a few
+    seconds of slack for the instance's) — I14.23's "The history at the start"."""
+    since = dt.datetime.fromtimestamp(t - 5, dt.UTC).strftime("%Y-%m-%dT%H:%M:%S")
+    return await asyncio.to_thread(ssh, history_copy.log_command(since, CONTAINER))
+
+
 async def B1(r: Run):
-    """reload: hand-back, then control resumes as it was"""
+    """reload: hand-back, then control resumes as it was; the history read from its copy, the
+    page's days and burns as before (I14.23)"""
     await r.switch(True)
     await r.ha.wait(60)
     r.check(await r.override(), "override held before the reload")
     entry = await r.ha.entry("vtherm_smart_boiler")
+    before = await history_copy.page_record(r.ha.ws_cmd)
     t = time.time()
     await r.ha.rest("POST", f"/api/config/config_entries/entry/{entry['entry_id']}/reload")
     await r.ha.wait(30)
@@ -264,6 +274,7 @@ async def B1(r: Run):
         in_order(kinds, ["handed_back", "stopped", "started", "took_over"]),
         f"the journal (F18): {kinds}",
     )
+    await history_copy.check_kept(r, entry["entry_id"], before, t, log=lambda: start_log(t))
 
 
 async def B2(r: Run):
@@ -331,13 +342,16 @@ async def _last_ch_false(r: Run, t: float) -> bool:
 
 
 async def B5(r: Run):
-    """three reloads leave exactly one control loop"""
+    """three reloads leave exactly one control loop; each start reads the history from its
+    copy, the page's days and burns as before (I14.23)"""
     await r.switch(True)
     await r.ha.wait(600)
     t = time.time()
     await r.ha.wait(300)
     one = len(r.ha.since(t))
     entry = await r.ha.entry("vtherm_smart_boiler")
+    before = await history_copy.page_record(r.ha.ws_cmd)
+    reloaded = time.time()
     for _ in range(3):
         await r.ha.rest("POST", f"/api/config/config_entries/entry/{entry['entry_id']}/reload")
         await r.ha.wait(20)
@@ -350,6 +364,9 @@ async def B5(r: Run):
         f"commands in 5 min: one loop {one}, after three reloads {after}",
     )
     r.check(await r.override(), "control resumed")
+    await history_copy.check_kept(
+        r, entry["entry_id"], before, reloaded, starts=3, log=lambda: start_log(reloaded)
+    )
 
 
 async def C1(r: Run):
