@@ -275,6 +275,13 @@ def relay_of_boiler_interface(hass: HomeAssistant, entity_id: str) -> bool:
     return registered is not None and registered.platform in (OPENTHERM_GW_DOMAIN, VT_DOMAIN)
 
 
+def vt_entity(hass: HomeAssistant, entity_id: str) -> bool:
+    """I14.20: the entity is one of VT's own — by Home Assistant's registry, none of VT's data:
+    a room's thermostat is never the hot-water setpoint's control."""
+    registered = er.async_get(hass).async_get(entity_id)
+    return registered is not None and registered.platform == VT_DOMAIN
+
+
 def parse_vt_command(raw: object) -> VtCommand | None:
     """One of VT's central boiler commands in VT's documented format
     ``entity_id/domain.service[/attribute:value]`` (the plugin's own reading of the format; the

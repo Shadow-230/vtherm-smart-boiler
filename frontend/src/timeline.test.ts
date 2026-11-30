@@ -3,6 +3,7 @@ import {
   HOUR_MS,
   advanceHistory,
   clock,
+  hotWaterSeries,
   hourTicks,
   known,
   numbers,
@@ -42,6 +43,41 @@ describe("the entities followed", () => {
   it("include the helper VT's central boiler switches, for the heat-demand lane (I14.16)", () => {
     const helped = { ...INSTALLATION, heat_demand: "input_boolean.vt_boiler" };
     expect(watchedEntities(helped)).toContain("input_boolean.vt_boiler");
+  });
+
+  it("include the user's hot-water setpoint entity and on/off, never the heat-now (I14.20)", () => {
+    const controls = {
+      dhw_setpoint_control: "number.dhw", dhw_enable_control: "switch.dhw", dhw_heat_now: "script.heat",
+    };
+    const watched = watchedEntities({ ...INSTALLATION, hot_water_controls: controls });
+    expect(watched).toEqual(expect.arrayContaining(["number.dhw", "switch.dhw"]));
+    expect(watched).not.toContain("script.heat");
+  });
+});
+
+describe("the hot water over the day (I14.20)", () => {
+  const history = {
+    "sensor.tank": [{ t: 0, state: "50.5", attributes: {} }],
+    "sensor.tank_setpoint": [{ t: 0, state: "55", attributes: {} }],
+    "water_heater.boiler": [{ t: 0, state: "eco", attributes: { temperature: 52 } }],
+  };
+
+  it("is the temperature and the boiler's confirmed setpoint", () => {
+    const signals = { ...INSTALLATION.signals, dhw_temperature: "sensor.tank", dhw_setpoint: "sensor.tank_setpoint" };
+    expect(hotWaterSeries({ ...INSTALLATION, signals }, history)).toEqual({
+      temperature: [[0, 50.5]],
+      setpoint: [[0, 55]],
+    });
+  });
+
+  it("takes a water heater's own target where no setpoint is picked, and nothing without either", () => {
+    const heater = { ...INSTALLATION, hot_water_controls: { dhw_setpoint_control: "water_heater.boiler" } };
+    expect(hotWaterSeries(heater, history)).toEqual({ temperature: [], setpoint: [[0, 52]] });
+    const climate = { ...INSTALLATION, hot_water_controls: { dhw_setpoint_control: "climate.dhw" } };
+    const climates = { "climate.dhw": [{ t: 0, state: "auto", attributes: { temperature: 54 } }] };
+    expect(hotWaterSeries(climate, climates)).toEqual({ temperature: [], setpoint: [[0, 54]] });
+    const number = { ...INSTALLATION, hot_water_controls: { dhw_setpoint_control: "number.dhw" } };
+    expect(hotWaterSeries(number, history)).toEqual({ temperature: [], setpoint: [] });
   });
 });
 

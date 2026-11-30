@@ -100,6 +100,13 @@
           "return": "Temperatura powrotu",
           "modulation": "Modulacja",
           "dhw_active": "Ciepła woda użytkowa (c.w.u.) aktywna",
+          "dhw_temperature": "Temperatura ciepłej wody",
+          "dhw_setpoint": "Zadana ciepłej wody, potwierdzona przez kocioł",
+          "dhw_setpoint_control": "Twoja encja, która zmienia zadaną ciepłej wody",
+          "dhw_enabled": "Ciepła woda włączona",
+          "dhw_enable_control": "Twoje włączanie ciepłej wody",
+          "dhw_heat_now": "Twój skrypt lub przycisk „grzej wodę teraz”",
+          "dhw_hysteresis": "Histereza załączania ciepłej wody w kotle",
           "pressure": "Ciśnienie wody",
           "outdoor": "Czujnik temperatury zewnętrznej",
           "ch_setpoint": "Nastawa c.o. odebrana przez kocioł",
@@ -124,6 +131,13 @@
           "return": "Woda wracająca do kotła. Daje udział kondensacji i mówi, w porównaniu z zasilaniem, czy ciepło dociera do stref.",
           "modulation": "Modulacja palnika w procentach. Razem z zakresem mocy kotła szacuje moc cieplną i zużycie gazu. Czujnik w innej jednostce jest odrzucany.",
           "dhw_active": "Włączone, gdy kocioł grzeje ciepłą wodę. Bez niego podgrzewanie wody jest zgadywane i część może liczyć się jako ogrzewanie.",
+          "dhw_temperature": "Opcjonalnie: temperatura ciepłej wody — w zasobniku albo na wyjściu kotła dwufunkcyjnego (OpenTherm ID 26; w firmware OTGW „Tdhw”). Pokazywana na stronie Kocioł; wtyczka tylko ją czyta.",
+          "dhw_setpoint": "Opcjonalnie: zadana temperatura ciepłej wody, tak jak potwierdza ją kocioł (OpenTherm ID 56; w firmware OTGW „TdhwSet”). Pokazywana na stronie Kocioł; wtyczka nigdy jej nie zmienia.",
+          "dhw_setpoint_control": "Opcjonalnie: Twoja własna encja, która zmienia zadaną ciepłej wody w kotle — liczba, pole liczbowe, podgrzewacz wody albo termostat (climate), np. wybrana temperatura c.w.u. w EMS-ESP albo „DHW Control” z firmware OTGW; nigdy encja Versatile Thermostat. Administrator może ją zmienić na stronie Kocioł, w jej własnych granicach, akcją samego Home Assistanta; wtyczka niczego nie zapisuje. Wybrana sama, jej wartość jest pokazywana jako zadana. Za wysoka parzy w kranie; kocioł może trzymać tę wartość w pamięci, która zużywa się przy wielu zapisach.",
+          "dhw_enabled": "Opcjonalnie: włączone, gdy termostat lub bramka pozwala kotłowi grzać ciepłą wodę (bit mastera; w firmware OTGW „dhw_enable”). Strona Kocioł mówi wprost, gdy ciepła woda jest wyłączona.",
+          "dhw_enable_control": "Opcjonalnie: Twój własny przełącznik, lista wyboru lub pomocnik włącz/wyłącz, który włącza lub wyłącza ciepłą wodę w kotle. Administrator może go użyć na stronie Kocioł akcją Home Assistanta. Zostawiony wyłączony: nie ma ciepłej wody, aż ktoś to zauważy.",
+          "dhw_heat_now": "Opcjonalnie: Twój własny skrypt lub przycisk, który każe kotłowi grzać ciepłą wodę teraz — OpenTherm nie ma takiego polecenia, więc taki skrypt zwykle podnosi na chwilę zadaną. Administrator może go uruchomić na stronie Kocioł; wtyczka nie dodaje nic od siebie.",
+          "dhw_hysteresis": "Opcjonalnie: o ile poniżej zadanej kocioł zaczyna grzać ciepłą wodę — ustawienie kotła, którego OpenTherm nie przenosi (w EMS-ESP „histereza załączania”). Bez niej strona Kocioł pokazuje różnicę widzianą przy ostatnich ładowaniach.",
           "pressure": "Włącza powiadomienia o wysokim ciśnieniu i „dolej wody” oraz ostrzeżenie o spadku. Z OpenTherm Gateway 0 bar liczy się jako nieznane: bramka pokazuje 0 po restarcie.",
           "outdoor": "Prawdziwy czujnik temperatury zewnętrznej, surowy: nie szablon, który przechodzi na prognozę — to ukrywa awarię czujnika, a sprawdzenie porównuje wtedy prognozę z prognozą. Prognozę wskaż niżej w encji pogody. Do stopniodni i krzywej; sprawdzany z encją pogody: zawieszony, odbiegający albo pokazujący samą prognozę jest wskazywany, a zawieszony lub odbiegający jest pomijany w krzywej.",
           "ch_setpoint": "Nastawa zasilania odebrana przez kocioł, np. „Control setpoint 1” bramki na urządzeniu kotła. Wymagana do sterowania temperaturą wody: każdy zapis jest z nią sprawdzany. Encja, do której wtyczka pisze, albo selflowtemp EMS-ESP pokazuje nastawę jako niepotwierdzoną.",
@@ -440,7 +454,9 @@
       "device_in_another_circuit": "{zone} jest już na liście innego obiegu: urządzenie należy do jednego obiegu.",
       "emitter_twice": "Strefa to podłogówka albo konwektory, nie jedno i drugie.",
       "vt_helper_not_input_boolean": "Wybierz pomocnika wł./wył. (input_boolean).",
-      "vt_helper_missing": "Ten pomocnik nie istnieje w Home Assistant."
+      "vt_helper_missing": "Ten pomocnik nie istnieje w Home Assistant.",
+      "dhw_control_used_by_control": "Sterowanie zapisuje lub czyta tę encję: wybierz własną encję ciepłej wody, której wtyczka nie ustawia.",
+      "dhw_control_of_vt": "Ta encja należy do Versatile Thermostat: wybierz encję ciepłej wody swojego kotła lub bramki, nigdy termostat pokoju."
     },
     "create_entry": {
       "reload_vt": "Wpis jest utworzony. Versatile Thermostat już działa, więc przekaże wtyczce swoje termostaty dopiero po ponownym uruchomieniu: uruchom ponownie Home Assistant albo przeładuj wpisy Versatile Thermostat w Ustawienia → Urządzenia oraz usługi. Do tego czasu wtyczka nie zna żadnego pokoju, a listy pokoi w obiegach są puste."
@@ -465,7 +481,6 @@
           "circuit_4": "Obieg: {circuit_4}",
           "add_circuit": "Dodaj obieg",
           "monitor": "Progi monitora",
-          "hot_water": "Ciepła woda",
           "level": "Poziom szczegółowości",
           "level_hidden": "Poziom szczegółowości (aktywne są ukryte ustawienia zaawansowane)",
           "control": "Urządzenie sterujące (eksperymentalne)",
@@ -551,6 +566,13 @@
           "return": "Temperatura powrotu",
           "modulation": "Modulacja",
           "dhw_active": "Ciepła woda użytkowa (c.w.u.) aktywna",
+          "dhw_temperature": "Temperatura ciepłej wody",
+          "dhw_setpoint": "Zadana ciepłej wody, potwierdzona przez kocioł",
+          "dhw_setpoint_control": "Twoja encja, która zmienia zadaną ciepłej wody",
+          "dhw_enabled": "Ciepła woda włączona",
+          "dhw_enable_control": "Twoje włączanie ciepłej wody",
+          "dhw_heat_now": "Twój skrypt lub przycisk „grzej wodę teraz”",
+          "dhw_hysteresis": "Histereza załączania ciepłej wody w kotle",
           "pressure": "Ciśnienie wody",
           "outdoor": "Czujnik temperatury zewnętrznej",
           "ch_setpoint": "Nastawa c.o. odebrana przez kocioł",
@@ -575,6 +597,13 @@
           "return": "Woda wracająca do kotła. Daje udział kondensacji i mówi, w porównaniu z zasilaniem, czy ciepło dociera do stref.",
           "modulation": "Modulacja palnika w procentach. Razem z zakresem mocy kotła szacuje moc cieplną i zużycie gazu. Czujnik w innej jednostce jest odrzucany.",
           "dhw_active": "Włączone, gdy kocioł grzeje ciepłą wodę. Bez niego podgrzewanie wody jest zgadywane i część może liczyć się jako ogrzewanie.",
+          "dhw_temperature": "Opcjonalnie: temperatura ciepłej wody — w zasobniku albo na wyjściu kotła dwufunkcyjnego (OpenTherm ID 26; w firmware OTGW „Tdhw”). Pokazywana na stronie Kocioł; wtyczka tylko ją czyta.",
+          "dhw_setpoint": "Opcjonalnie: zadana temperatura ciepłej wody, tak jak potwierdza ją kocioł (OpenTherm ID 56; w firmware OTGW „TdhwSet”). Pokazywana na stronie Kocioł; wtyczka nigdy jej nie zmienia.",
+          "dhw_setpoint_control": "Opcjonalnie: Twoja własna encja, która zmienia zadaną ciepłej wody w kotle — liczba, pole liczbowe, podgrzewacz wody albo termostat (climate), np. wybrana temperatura c.w.u. w EMS-ESP albo „DHW Control” z firmware OTGW; nigdy encja Versatile Thermostat. Administrator może ją zmienić na stronie Kocioł, w jej własnych granicach, akcją samego Home Assistanta; wtyczka niczego nie zapisuje. Wybrana sama, jej wartość jest pokazywana jako zadana. Za wysoka parzy w kranie; kocioł może trzymać tę wartość w pamięci, która zużywa się przy wielu zapisach.",
+          "dhw_enabled": "Opcjonalnie: włączone, gdy termostat lub bramka pozwala kotłowi grzać ciepłą wodę (bit mastera; w firmware OTGW „dhw_enable”). Strona Kocioł mówi wprost, gdy ciepła woda jest wyłączona.",
+          "dhw_enable_control": "Opcjonalnie: Twój własny przełącznik, lista wyboru lub pomocnik włącz/wyłącz, który włącza lub wyłącza ciepłą wodę w kotle. Administrator może go użyć na stronie Kocioł akcją Home Assistanta. Zostawiony wyłączony: nie ma ciepłej wody, aż ktoś to zauważy.",
+          "dhw_heat_now": "Opcjonalnie: Twój własny skrypt lub przycisk, który każe kotłowi grzać ciepłą wodę teraz — OpenTherm nie ma takiego polecenia, więc taki skrypt zwykle podnosi na chwilę zadaną. Administrator może go uruchomić na stronie Kocioł; wtyczka nie dodaje nic od siebie.",
+          "dhw_hysteresis": "Opcjonalnie: o ile poniżej zadanej kocioł zaczyna grzać ciepłą wodę — ustawienie kotła, którego OpenTherm nie przenosi (w EMS-ESP „histereza załączania”). Bez niej strona Kocioł pokazuje różnicę widzianą przy ostatnich ładowaniach.",
           "pressure": "Włącza powiadomienia o wysokim ciśnieniu i „dolej wody” oraz ostrzeżenie o spadku. Z OpenTherm Gateway 0 bar liczy się jako nieznane: bramka pokazuje 0 po restarcie.",
           "outdoor": "Prawdziwy czujnik temperatury zewnętrznej, surowy: nie szablon, który przechodzi na prognozę — to ukrywa awarię czujnika, a sprawdzenie porównuje wtedy prognozę z prognozą. Prognozę wskaż niżej w encji pogody. Do stopniodni i krzywej; sprawdzany z encją pogody: zawieszony, odbiegający albo pokazujący samą prognozę jest wskazywany, a zawieszony lub odbiegający jest pomijany w krzywej.",
           "ch_setpoint": "Nastawa zasilania odebrana przez kocioł, np. „Control setpoint 1” bramki na urządzeniu kotła. Wymagana do sterowania temperaturą wody: każdy zapis jest z nią sprawdzany. Encja, do której wtyczka pisze, albo selflowtemp EMS-ESP pokazuje nastawę jako niepotwierdzoną.",
@@ -602,6 +631,10 @@
           "return": "Temperatura powrotu",
           "modulation": "Modulacja",
           "dhw_active": "Ciepła woda użytkowa (c.w.u.) aktywna",
+          "dhw_temperature": "Temperatura ciepłej wody",
+          "dhw_setpoint": "Zadana ciepłej wody, potwierdzona przez kocioł",
+          "dhw_enabled": "Ciepła woda włączona",
+          "dhw_hysteresis": "Histereza załączania ciepłej wody w kotle",
           "pressure": "Ciśnienie wody",
           "outdoor": "Temperatura zewnętrzna (czujnik kotła)",
           "ch_setpoint": "Nastawa c.o.",
@@ -625,6 +658,10 @@
           "return": "Jej limit wieku w minutach. Puste (domyślnie): automatyczny; 0: liczy się tylko dostępność. Krótszy niż odstęp zgłoszeń źródła sprawia, że stała wartość jest nieświeża.",
           "modulation": "Jej limit wieku w minutach. Puste (domyślnie): automatyczny; 0: liczy się tylko dostępność. Krótszy niż odstęp zgłoszeń źródła sprawia, że stała wartość jest nieświeża.",
           "dhw_active": "Jej limit wieku w minutach. Puste (domyślnie): automatyczny; 0: liczy się tylko dostępność. Krótszy niż odstęp zgłoszeń źródła sprawia, że stała wartość jest nieświeża.",
+          "dhw_temperature": "Jej limit wieku w minutach. Puste (domyślnie): automatyczny; 0: liczy się tylko dostępność. Krótszy niż odstęp zgłoszeń źródła sprawia, że stała wartość jest nieświeża.",
+          "dhw_setpoint": "Jej limit wieku w minutach. Puste (domyślnie): automatyczny; 0: liczy się tylko dostępność. Krótszy niż odstęp zgłoszeń źródła sprawia, że stała wartość jest nieświeża.",
+          "dhw_enabled": "Jej limit wieku w minutach. Puste (domyślnie): automatyczny; 0: liczy się tylko dostępność. Krótszy niż odstęp zgłoszeń źródła sprawia, że stała wartość jest nieświeża.",
+          "dhw_hysteresis": "Jej limit wieku w minutach. Puste (domyślnie): automatyczny; 0: liczy się tylko dostępność. Krótszy niż odstęp zgłoszeń źródła sprawia, że stała wartość jest nieświeża.",
           "pressure": "Jej limit wieku w minutach. Puste (domyślnie): automatyczny; 0: liczy się tylko dostępność. Krótszy niż odstęp zgłoszeń źródła sprawia, że stała wartość jest nieświeża.",
           "outdoor": "Jej limit wieku w minutach. Puste (domyślnie): automatyczny; 0: liczy się tylko dostępność. Krótszy niż odstęp zgłoszeń źródła sprawia, że stała wartość jest nieświeża.",
           "ch_setpoint": "Jej limit wieku w minutach. Puste (domyślnie): automatyczny; 0: liczy się tylko dostępność. Krótszy niż odstęp zgłoszeń źródła sprawia, że stała wartość jest nieświeża.",
@@ -868,26 +905,6 @@
           "own_room_controller": "Zaznacz tylko, jeśli kocioł ma własny regulator pokojowy, a przekaźnik po oddaniu to „wł.”: gdy VT nie odpowiada, przekaźnik się włącza i grzeje ten regulator. Przy „wył.” zaznaczenie nic nie zmienia. Domyślnie wyłączone.",
           "boiler_heats_above_w": "Moc elektryczna kotła, w W, powyżej której liczy się on jako grzejący. Puste (domyślnie): moc nie jest dowodem. Za niska: czuwanie liczy się jako grzanie; za wysoka: prawdziwe grzanie zostaje przeoczone."
         }
-      },
-      "hot_water": {
-        "title": "Ciepła woda",
-        "description": "Domyślnie wyłączone. Włączone: wtyczka daje Home Assistantowi liczbę „Nastawa ciepłej wody”, która zapisuje nastawę c.w.u. w kotle — tylko gdy zmienisz ją ty albo automatyzacja, najwyżej 10 razy na dobę, nigdy sama. Kocioł albo bramka mogą trzymać tę wartość w pamięci trwałej, która zużywa się od zapisów: to jedyny, celowy wyjątek od zasady wtyczki, że nigdy tam nie pisze. Ciepła woda nigdy nie jest włączana ani wyłączana, a nic nie jest planowane.",
-        "data": {
-          "hot_water_setpoint": "Ustawiaj nastawę ciepłej wody z Home Assistanta",
-          "hot_water_gateway": "Bramka",
-          "hot_water_entity": "Encja nastawy ciepłej wody",
-          "hot_water_read_back": "Nastawa ciepłej wody kotła (odczyt zwrotny)",
-          "hot_water_bound_low": "Najniższa nastawa ciepłej wody kotła",
-          "hot_water_bound_high": "Najwyższa nastawa ciepłej wody kotła"
-        },
-        "data_description": {
-          "hot_water_setpoint": "Domyślnie wyłączone. Włączone: encja liczbowa zapisuje nastawę c.w.u. w kotle, gdy zostanie ustawiona — przez ciebie albo automatyzację — nigdy sama, najwyżej 10 razy na dobę. Za wysoka parzy w kranie; za niska może nie wystarczyć albo pozwolić bakteriom rosnąć w zasobniku.",
-          "hot_water_gateway": "Bramka przy tym kotle, gdy sterowanie żadnej nie wskazuje, a ustawionych jest kilka.",
-          "hot_water_entity": "Liczba ustawiająca nastawę c.w.u. w kotle: w EMS-ESP wybrana temperatura c.w.u. (dhw seltemp), w ESPHome nastawa ciepłej wody. Jej własne minimum i maksimum ograniczają wartość.",
-          "hot_water_read_back": "Opcjonalnie: nastawa c.w.u. kotła, tak jak ją podaje (OpenTherm ID 56; w firmware OTGW TdhwSet). Encja ją wtedy pokazuje i mówi, gdy zapisana wartość nie zostanie przyjęta.",
-          "hot_water_bound_low": "Opcjonalnie: najniższa nastawa c.w.u., jaką kocioł przyjmuje (OpenTherm ID 48, młodszy bajt). Z obiema granicami wartość mieści się między nimi; bez nich w 35–65 °C.",
-          "hot_water_bound_high": "Opcjonalnie: najwyższa nastawa c.w.u., jaką kocioł przyjmuje (OpenTherm ID 48, starszy bajt)."
-        }
       }
     },
     "error": {
@@ -976,9 +993,8 @@
       "emitter_twice": "Strefa to podłogówka albo konwektory, nie jedno i drugie.",
       "vt_helper_not_input_boolean": "Wybierz pomocnika wł./wył. (input_boolean).",
       "vt_helper_missing": "Ten pomocnik nie istnieje w Home Assistant.",
-      "hot_water_no_gateway": "Ustawionych jest kilka bramek OpenTherm albo żadna: najpierw wskaż bramkę w Interfejsie kotła.",
-      "hot_water_entity_missing": "Wybierz encję liczbową ustawiającą nastawę c.w.u. w kotle albo wyłącz tę funkcję.",
-      "hot_water_entity_in_another_role": "Ta encja ma już inną rolę: wybierz tę do nastawy ciepłej wody."
+      "dhw_control_used_by_control": "Sterowanie zapisuje lub czyta tę encję: wybierz własną encję ciepłej wody, której wtyczka nie ustawia.",
+      "dhw_control_of_vt": "Ta encja należy do Versatile Thermostat: wybierz encję ciepłej wody swojego kotła lub bramki, nigdy termostat pokoju."
     }
   },
   "selector": {
@@ -2327,6 +2343,10 @@
               "modulation": "Modulacja",
               "ch_setpoint": "Nastawa c.o.",
               "dhw_active": "Ciepła woda użytkowa (c.w.u.) aktywna",
+              "dhw_temperature": "Temperatura ciepłej wody",
+              "dhw_setpoint": "Zadana ciepłej wody",
+              "dhw_enabled": "Ciepła woda włączona",
+              "dhw_hysteresis": "Histereza ciepłej wody",
               "pressure": "Ciśnienie wody",
               "flue_gas": "Temperatura spalin",
               "outdoor": "Temperatura zewnętrzna (czujnik kotła)",
@@ -2713,23 +2733,6 @@
       "reset_heating_threshold": {
         "name": "Wyzeruj zmierzony próg grzania"
       }
-    },
-    "number": {
-      "hot_water_setpoint": {
-        "name": "Nastawa ciepłej wody",
-        "state_attributes": {
-          "confirmed": {
-            "name": "Przyjęta przez kocioł",
-            "state": {
-              "true": "Tak",
-              "false": "Nie"
-            }
-          },
-          "writes_left": {
-            "name": "Pozostałe zapisy w 24 h"
-          }
-        }
-      }
     }
   },
   "exceptions": {
@@ -2939,15 +2942,6 @@
     },
     "blocked_vt_command_not_helper": {
       "message": "Polecenia kotła centralnego Versatile Thermostat przełączają coś innego niż pomocnika wybranego tutaj, więc kotłem sterowałyby dwa sterowniki. Skieruj oba polecenia na pomocnika — zgłoszenie naprawy podaje, co przełączają teraz. Inne powody: {count} (wszystkie są wymienione w stanie sterowania)."
-    },
-    "hot_water_rate_limited": {
-      "message": "Nastawa ciepłej wody była zapisana {limit} razy w ciągu ostatnich 24 godzin: więcej dopiero, gdy najstarszy zapis będzie miał dobę. Kocioł może trzymać tę wartość w pamięci, która zużywa się od zapisów."
-    },
-    "hot_water_outside_bounds": {
-      "message": "Nastawa ciepłej wody musi być między {low} a {high} °C."
-    },
-    "hot_water_write_failed": {
-      "message": "Nie udało się zapisać nastawy ciepłej wody: {error}"
     }
   },
   "issues": {

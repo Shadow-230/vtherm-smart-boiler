@@ -140,11 +140,12 @@ docs/                                     the documentation, one folder per lang
   rooms themselves (`calling_zones`), so the last 24 h replay them. The last 24 h read the
   recorder's history of the boiler's signals, the plugin's own entities and the weather only.
   Node.js comes from `scripts/bootstrap_node.sh` into `.tools/node/`.
-  `websocket_api.py` holds what the page reads, five read-only WebSocket commands for any
+  `websocket_api.py` holds what the page reads, six read-only WebSocket commands for any
   signed-in user, each answering from the running entry (else the error `not_running`):
   `vtherm_smart_boiler/installation` — the boiler, the circuits with their rooms and emitters
   (the page draws the emitters; the rooms' IDs serve J4's check),
-  the picked entity of every signal, the plugin's entities by key and the curve's settings;
+  the picked entity of every signal, the user's own hot-water controls (I14.20), the plugin's
+  entities by key and the curve's settings;
   `vtherm_smart_boiler/curve` — the curve's points for the settings in use or for draft values,
   nothing saved, from `core/curve_view.py` (the curve at the room temperature in use, then the
   limits, as control decides it before the comfort correction, a circuit's need and the ramp),
@@ -168,8 +169,12 @@ docs/                                     the documentation, one folder per lang
   `vtherm_smart_boiler/burns` — the burns of the monitor's
   last analysis as it classified them (heating, hot water, unknown), so the page draws the
   monitor's own; `vtherm_smart_boiler/journal` — the journal (see
-  [Persistent state](#6-persistent-state)), from a moment on where one is given; and one write,
-  for an administrator only:
+  [Persistent state](#6-persistent-state)), from a moment on where one is given;
+  `vtherm_smart_boiler/hot_water` (I14.20) — the boiler's hot-water charges as
+  `core/hot_water.py` reads them from the history of "hot water active" and the hot-water
+  temperature: the last one ended, the one running, those since the page's midnight with their
+  time, and for a tank the start difference of the last 10 charges seen to start (their median,
+  from 3 on); and one write, for an administrator only:
   `vtherm_smart_boiler/curve/save` saves the curve's slope and shift and, at the advanced level,
   the ramp and the decision interval (I14.12) **through the plugin's own options flow** — started
   with the page's data, it opens the page's own form, which no menu shows, filled with the stored
@@ -186,7 +191,12 @@ docs/                                     the documentation, one folder per lang
   schemas use
   `probatio`, as Home Assistant's own commands do since 2026.10. The tab "Status and alarms"
   forgets a measured building value with the plugin's own buttons (`button.press`), offered to an
-  administrator only, after confirming.
+  administrator only, after confirming. The hot-water tile (I14.20) calls Home Assistant's own
+  actions on the user's own entities, for an administrator only: `number.set_value`,
+  `input_number.set_value`, `water_heater.set_temperature` or `climate.set_temperature` within
+  the entity's bounds (never an entity of VT's: the settings refuse it by the registry);
+  `switch`/`input_boolean.turn_on`/`turn_off` or `select.select_option`; `script.turn_on` or
+  `button.press`. The plugin's backend writes nothing for hot water.
 
 ## 3. Component responsibilities
 

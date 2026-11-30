@@ -2,7 +2,8 @@
 (``docs/en/development/plans/plan-0.2-i10.md``, I10.2, I10.4 and I10.6).
 
 Read-only, for any signed-in user: the installation as the settings describe it, the curve's
-points with the settings' own checks, the daily summaries, the monitor's burns and the journal.
+points with the settings' own checks, the daily summaries, the monitor's burns, the journal and
+the boiler's hot-water charges (I14.20).
 One write, for an administrator
 only: the numbers that tune control saved — the curve's slope and shift, and at the advanced
 level the ramp and the decision interval (I14.12) — through the plugin's own settings, so every
@@ -30,6 +31,7 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.data_entry_flow import FlowResultType, InvalidData, UnknownFlow
 from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
 
 from .config_flow import (
     PAGE_KEYS,
@@ -39,11 +41,22 @@ from .config_flow import (
     page_schema,
     section_shown,
 )
-from .const import CONTROL, DOMAIN, LEVEL, LEVEL_ADVANCED
+from .const import CONTROL, DOMAIN, HISTORY_DAYS, LEVEL, LEVEL_ADVANCED
 from .control_config import curve_problems, lowest_above_max
 from .core.building import MIN_FIT_DAYS, MIN_OUTDOOR_SPREAD_K
 from .core.curve import curve_of, slope_of
 from .core.curve_view import curve_points
+from .core.daily import DAY
+from .core.hot_water import (
+    MIN_CHARGES,
+    Charge,
+    charge_totals,
+    charges,
+    last_finished,
+    ongoing,
+    start_difference,
+)
+from .core.installation import DhwType
 from .core.journal import JOURNAL_DAYS, JOURNAL_MAX, entry_to_stored
 from .core.parameters import ParameterKey
 from .core.signals import Signal
@@ -69,7 +82,15 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
     """Register the page's commands, once per run of Home Assistant."""
     if hass.data.get(_DATA):
         return
-    for handler in (ws_installation, ws_curve, ws_days, ws_burns, ws_journal, ws_curve_save):
+    for handler in (
+        ws_installation,
+        ws_curve,
+        ws_days,
+        ws_burns,
+        ws_journal,
+        ws_hot_water,
+        ws_curve_save,
+    ):
         async_register_command(hass, handler)
     hass.data[_DATA] = True
 
@@ -114,6 +135,8 @@ def installation_view(hass: HomeAssistant, coordinator: SmartBoilerCoordinator) 
             "type": None if config.panel.boiler_type is None else config.panel.boiler_type.value,
             "dhw": boiler.dhw.value,
             "condensing": boiler.condensing,
+            # I14.20: hot water takes the rooms' heat while it runs (the setup's answer).
+            "dhw_priority": config.panel.dhw_priority,
         },
         "circuits": [
             {
@@ -132,6 +155,9 @@ def installation_view(hass: HomeAssistant, coordinator: SmartBoilerCoordinator) 
             for circuit in installation.circuits
         ],
         "signals": {signal.value: entity_id for signal, entity_id in config.signals.items()},
+        # I14.20: the user's own hot-water controls, used from the page through Home Assistant's
+        # own actions — the plugin writes nothing for hot water.
+        "hot_water_controls": dict(config.hot_water_controls),
         "weather": config.weather,
         # I14.16: the helper VT's central boiler switches — when VT asked for heat, for the
         # page's lane; the user's own entity, none of VT's data (I12). None without control.
@@ -372,6 +398,75 @@ def ws_burns(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, A
                 for classified in analysed.day.burns
             ],
         },
+    )
+
+
+def _charge(charge: Charge | None, now: float) -> dict[str, Any] | None:
+    if charge is None:
+        return None
+    return {
+        "start": charge.start,
+        "end": charge.end,
+        "seconds": charge.seconds(now),
+        "start_seen": charge.start_seen,
+        "end_seen": charge.end_seen,
+        "temperature_start": charge.temperature_start,
+        "temperature_end": charge.temperature_end,
+    }
+
+
+def hot_water_view(
+    coordinator: SmartBoilerCoordinator, since: float | None, now: float
+) -> dict[str, Any]:
+    """I14.20: the boiler's hot-water charges as ``core.hot_water`` reads them from the history —
+    the last one ended, the one running, those since ``since`` (the page's midnight; Home
+    Assistant's without it) and, for a tank, the start difference they show. Nothing without
+    "hot water active"."""
+    history = coordinator.history
+    tank = coordinator.config.installation.boiler.dhw is DhwType.STORAGE
+    found: list[Charge] = []
+    if history.is_mapped(Signal.DHW_ACTIVE):
+        temperature = (
+            history.signal(Signal.DHW_TEMPERATURE)
+            if history.is_mapped(Signal.DHW_TEMPERATURE)
+            else None
+        )
+        found = charges(
+            history.signal(Signal.DHW_ACTIVE), temperature, now - HISTORY_DAYS * DAY, now
+        )
+    start = dt_util.start_of_local_day().timestamp() if since is None else since
+    totals = charge_totals(found, start, now)
+    setpoint = (
+        history.signal(Signal.DHW_SETPOINT) if history.is_mapped(Signal.DHW_SETPOINT) else None
+    )
+    difference = start_difference(found, setpoint) if tank else None
+    return {
+        "mapped": history.is_mapped(Signal.DHW_ACTIVE),
+        "last": _charge(last_finished(found), now),
+        "ongoing": _charge(ongoing(found), now),
+        "since": start,
+        "count": totals.count,
+        "seconds": totals.seconds,
+        "start_difference": None
+        if difference is None
+        else {"kelvin": difference.kelvin, "charges": difference.charges},
+        "min_charges": MIN_CHARGES,
+    }
+
+
+@websocket_command(
+    {vol.Required("type"): f"{DOMAIN}/hot_water", vol.Optional("since"): vol.Coerce(float)}
+)
+@callback
+def ws_hot_water(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+    """I14.20: the boiler's hot-water charges (``hot_water_view``); ``since``: the start of the
+    page's today, a Unix time."""
+    coordinator = _coordinator(hass)
+    if coordinator is None:
+        _not_running(connection, msg)
+        return
+    connection.send_result(
+        msg["id"], hot_water_view(coordinator, msg.get("since"), dt_util.utcnow().timestamp())
     )
 
 

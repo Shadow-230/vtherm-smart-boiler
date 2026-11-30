@@ -79,13 +79,18 @@ from .const import (
     CH_ENABLED,
     CIRCUITS,
     CONTROL,
+    DHW_ENABLE_CONTROL,
+    DHW_HEAT_NOW,
+    DHW_SETPOINT_CONTROL,
     DOMAIN,
     FRESHNESS,
+    HOT_WATER_CONTROLS,
     LEVEL,
     LEVEL_ADVANCED,
     LEVEL_SIMPLE,
     MONITOR,
     MQTT_DOMAIN,
+    NOT_SIGNALS,
     OPENTHERM_GW_DOMAIN,
     PARAMETERS,
     READ_BACK_SIGNALS,
@@ -158,16 +163,6 @@ from .core.metrics import ModulationScale
 from .core.parameters import Estimate, ParameterKey, ParameterSet, Source
 from .core.relay import TIMER_MIN_S, RelayPowerOn, RelayReports, RelayRest, RelayTimer
 from .core.signals import SIGNAL_SPECS, Signal, SignalKind
-from .hot_water import (
-    BOUND_HIGH,
-    BOUND_LOW,
-    GATEWAY_ID,
-    HOT_WATER,
-    HOT_WATER_PATHS,
-    READ_BACK,
-    SETPOINT,
-    SETPOINT_ENTITY,
-)
 from .transport.entities import (
     read_bounds,
     read_grid,
@@ -186,6 +181,7 @@ from .vtherm_link import (
     rooms,
     rooms_in_area,
     vt_climates_registered,
+    vt_entity,
     vt_threshold_entities,
     zones_on_boiler_thermostat,
 )
@@ -203,6 +199,23 @@ SIGNAL_FIELDS: dict[str, tuple[dict[str, Any], bool]] = {
     "return": (_TEMPERATURE, True),
     "modulation": ({"domain": "sensor"}, True),  # in %: no device class, checked on submit
     "dhw_active": (_BINARY, True),
+    # I14.20: hot water as the boiler runs it, only shown — its temperature (ID 26), the setpoint
+    # the boiler confirms (ID 56) and the user's own entity that changes it, hot water enabled by
+    # the master; at the advanced level the user's hot-water on/off, a "heat now" script or
+    # button, and the boiler's own switch-on difference (EMS-ESP's "hysteresis on"). Each only
+    # where the boiler heats hot water.
+    "dhw_temperature": (_TEMPERATURE, True),
+    "dhw_setpoint": (_TEMPERATURE, True),
+    # The setpoint's own entity may be a climate too (the owner, 2026-11-30: hot water has no VT
+    # thermostat) — never one of VT's, refused on submit (``hot_water_control_error``).
+    DHW_SETPOINT_CONTROL: (
+        {"domain": ["number", "input_number", "water_heater", "climate"]},
+        True,
+    ),
+    "dhw_enabled": (_BINARY, True),
+    DHW_ENABLE_CONTROL: ({"domain": ["switch", "select", "input_boolean"]}, False),
+    DHW_HEAT_NOW: ({"domain": ["script", "button"]}, False),
+    "dhw_hysteresis": ({"domain": ["sensor", "number", "input_number"]}, False),
     "pressure": ({"domain": "sensor", "device_class": "pressure"}, True),
     "outdoor": (_TEMPERATURE, True),
     # I8.5b (decision D3): the setpoint the boiler received — control's setpoint read-back,
@@ -329,7 +342,10 @@ def unitless_temperature_errors(
     errors: dict[str, str] = {}
     for key, entity in user_input.items():
         signal = _known(Signal, key)
-        if signal is None or SIGNAL_SPECS[signal].kind is not SignalKind.TEMPERATURE:
+        if signal is None or SIGNAL_SPECS[signal].kind not in (
+            SignalKind.TEMPERATURE,
+            SignalKind.TEMPERATURE_DIFFERENCE,  # I14.20: the boiler's switch-on difference
+        ):
             continue
         state = hass.states.get(entity) if isinstance(entity, str) and entity else None
         if state is not None and state.attributes.get("unit_of_measurement") in (None, ""):
@@ -783,6 +799,11 @@ GATEWAY_SIGNALS: Mapping[str, tuple[str, str]] = {
     "low_pressure_fault": ("binary_sensor", "slave_low_water_pressure"),
     "fault_indication": ("binary_sensor", "slave_fault_indication"),
     "ch_active": ("binary_sensor", "slave_ch_active"),
+    # I14.20: hot water — its temperature and setpoint as the boiler reports them, and hot water
+    # enabled as the gateway passes it to the boiler (pyotgw 2.2.3's keys).
+    "dhw_temperature": ("sensor", "dhw_temp"),
+    "dhw_setpoint": ("sensor", "dhw_setpoint"),
+    "dhw_enabled": ("binary_sensor", "master_dhw_enabled"),
     # The read-backs (I8.5b): what the gateway sends the boiler, on its boiler device.
     "ch_setpoint": ("sensor", "control_setpoint"),
     CH_ENABLED: ("binary_sensor", "master_ch_enabled"),
@@ -803,7 +824,18 @@ OTGW_MQTT_SIGNALS: Mapping[str, str] = {
     # I14.14: the boiler's own counts (OpenTherm IDs 113 and 114, OTGW-Core.h).
     "failed_ignitions": "BurnerUnsuccessfulStarts",
     "flame_losses": "FlameSignalTooLow",
+    # I14.20: hot water (IDs 26 and 56, and the master's status bit; OTGW-Core.ino); a writable
+    # entity that reads the boiler's setpoint — the user's own, else the firmware's own "DHW
+    # Control" climate (its discovery, mqtt_configuratie.cpp: TdhwSet its target, SW= its
+    # command).
+    "dhw_temperature": "Tdhw",
+    "dhw_setpoint": "TdhwSet",
+    DHW_SETPOINT_CONTROL: "TdhwSet",
+    "dhw_enabled": "dhw_enable",
 }
+# I14.20: domains suggested only where no entity of the field's other domains reads the topic —
+# the firmware's climate, where the user has no writable entity of their own.
+_SUGGESTED_LAST: Mapping[str, tuple[str, ...]] = {DHW_SETPOINT_CONTROL: ("climate",)}
 
 
 def mqtt_entities(hass: HomeAssistant, top: object, node: object) -> dict[str, str]:
@@ -825,7 +857,16 @@ def mqtt_entities(hass: HomeAssistant, top: object, node: object) -> dict[str, s
         return {}
     found: dict[str, str] = {}
     for field_name, label in OTGW_MQTT_SIGNALS.items():
-        feeding = sorted(e for e, subscribed in topics.items() if f"{base}{label}" in subscribed)
+        # Only the entities the field takes: the firmware's climates read the same topics.
+        domains = _listed(SIGNAL_FIELDS[field_name][0]["domain"])
+        feeding = sorted(
+            e
+            for e, subscribed in topics.items()
+            if f"{base}{label}" in subscribed and e.split(".", 1)[0] in domains
+        )
+        last = _SUGGESTED_LAST.get(field_name, ())
+        first = [e for e in feeding if e.split(".", 1)[0] not in last]
+        feeding = first or feeding
         if len(feeding) == 1:  # more than one: nothing to suggest
             found[field_name] = feeding[0]
     return found
@@ -910,7 +951,8 @@ def signals_schema(
 def _freshness_keys(options: dict[str, Any]) -> list[str]:
     """What may have an age limit: each mapped signal, and the weather entity when one is set —
     its own limit, never the outdoor sensor's (X2)."""
-    keys = [key for key in options.get(SIGNALS, {}) if key != CH_ENABLED]  # control's own (I8.5b)
+    # Control's own read-back (I8.5b) and the user's hot-water controls (I14.20) are no signal.
+    keys = [key for key in options.get(SIGNALS, {}) if key not in NOT_SIGNALS]
     if options.get(WEATHER):
         keys.append(WEATHER)
     return keys
@@ -935,100 +977,6 @@ def apply_freshness(options: dict[str, Any], user_input: dict[str, Any]) -> None
         for key, value in user_input.items()
         if key in keys and value not in (None, "")
     }
-
-
-# --- I14.18: the hot-water setpoint, the owner's exception to "nothing in persistent memory" ---
-
-_NUMBER = {"domain": ["number", "input_number"]}
-
-
-def hot_water_offered(options: Mapping[str, Any]) -> bool:
-    """The options' "Hot water" item, at the advanced level: the boiler heats hot water and its
-    connection can write the setpoint — a gateway, or a writable entity; never a relay."""
-    path = control_path(options)
-    return (
-        _advanced(options)
-        and _stored_boiler(options).get("dhw") in ("storage", "combi")
-        and path in {p.value for p in HOT_WATER_PATHS}
-    )
-
-
-def hot_water_fields(options: Mapping[str, Any], gateways: Sequence[str]) -> list[str]:
-    """What the item asks: the switch; on the gateway's path the gateway where control names none
-    and several are set up, and the boiler's bounds (ID 48); on a writable entity's, the number
-    it writes; the boiler's own setpoint as read back (ID 56) everywhere."""
-    path = control_path(options)
-    fields = [SETPOINT]
-    no_gateway = not _mapping(options.get(CONTROL)).get("gateway_id")
-    if path == WritePath.OPENTHERM_GW and no_gateway and len(gateways) > 1:
-        fields.append(GATEWAY_ID)
-    if path == WritePath.ENTITY:
-        return [*fields, SETPOINT_ENTITY, READ_BACK]
-    return [*fields, READ_BACK, BOUND_LOW, BOUND_HIGH]
-
-
-def hot_water_schema(options: Mapping[str, Any], gateways: Sequence[str]) -> vol.Schema:
-    current = dict(_mapping(options.get(HOT_WATER)))
-    fields: dict[Any, Any] = {}
-    for key in hot_water_fields(options, gateways):
-        if key == SETPOINT:
-            fields[vol.Required(key, default=current.get(key) is True)] = selector.BooleanSelector()
-        elif key == GATEWAY_ID:
-            fields[_optional(key, current)] = selector.SelectSelector(
-                selector.SelectSelectorConfig(
-                    options=list(gateways), mode=selector.SelectSelectorMode.DROPDOWN
-                )
-            )
-        elif key == SETPOINT_ENTITY:
-            fields[_optional(key, current)] = _entity(_NUMBER)
-        else:
-            fields[_optional(key, current)] = _entity(_TEMPERATURE)
-    return vol.Schema(fields)
-
-
-def hot_water_error(
-    hass: HomeAssistant,
-    options: Mapping[str, Any],
-    user_input: Mapping[str, Any],
-    gateways: Sequence[str],
-) -> dict[str, str]:
-    """Switched on, the setpoint needs somewhere to go: a gateway; on a writable entity's path its
-    number, in no other role, never through a cloud service."""
-    if user_input.get(SETPOINT) is not True:
-        return {}
-    path = control_path(options)
-    if path == WritePath.OPENTHERM_GW:
-        named = _mapping(options.get(CONTROL)).get("gateway_id") or user_input.get(GATEWAY_ID)
-        if not named and len(gateways) != 1:
-            return {"base": "hot_water_no_gateway"}
-    if path != WritePath.ENTITY:
-        return {}
-    entity = user_input.get(SETPOINT_ENTITY)
-    if not entity:
-        return {SETPOINT_ENTITY: "hot_water_entity_missing"}
-    if entity in boiler_side_entities(options):
-        return {SETPOINT_ENTITY: "hot_water_entity_in_another_role"}
-    if through_cloud(hass, str(entity)):
-        return {SETPOINT_ENTITY: "write_through_cloud"}
-    return {}
-
-
-def apply_hot_water(
-    options: dict[str, Any], user_input: Mapping[str, Any], gateways: Sequence[str]
-) -> None:
-    """Switched off, the section goes; on, each field shown as answered, the one gateway set up
-    taken where control names none."""
-    if user_input.get(SETPOINT) is not True:
-        options.pop(HOT_WATER, None)
-        return
-    section: dict[str, Any] = {SETPOINT: True}
-    for key in hot_water_fields(options, gateways)[1:]:
-        if user_input.get(key) not in (None, ""):
-            section[key] = user_input[key]
-    no_gateway = not _mapping(options.get(CONTROL)).get("gateway_id")
-    if control_path(options) == WritePath.OPENTHERM_GW and no_gateway and len(gateways) == 1:
-        section[GATEWAY_ID] = gateways[0]
-    options[HOT_WATER] = section
 
 
 def boiler_schema(options: dict[str, Any], answers: Mapping[str, Any] | None = None) -> vol.Schema:
@@ -1662,6 +1610,8 @@ def signal_shown(
         and key not in RELAY_SIGNALS
     ):
         return False
+    if key in HOT_WATER_FIELDS and not heats_hot_water(options):
+        return False  # I14.20: a boiler known to heat no hot water
     if key in WIRED_THERMOSTAT_SIGNALS and not thermostat_possible(options):
         return False  # I14.6 (N5): the gateway's terminals hold nothing
     if key == BOILER_POWER and stored_connection(options) not in (None, Connection.RELAY):
@@ -1673,6 +1623,42 @@ def signal_shown(
     if key == GAS_METER_KEY:
         return False  # I14.7: asked with gas use, in the boiler step; a stored one is kept
     return simple or options.get(LEVEL) == LEVEL_ADVANCED
+
+
+# I14.20: the hot-water fields, asked where the boiler may heat hot water.
+HOT_WATER_FIELDS = (
+    "dhw_temperature",
+    "dhw_setpoint",
+    "dhw_enabled",
+    "dhw_hysteresis",
+    *HOT_WATER_CONTROLS,
+)
+
+
+def heats_hot_water(options: Mapping[str, Any]) -> bool:
+    """I14.20: whether the boiler may heat hot water — unless its type says it does not; an entry
+    whose type is not known keeps the hot-water fields."""
+    kind = _known(BoilerType, _stored_boiler(options).get(BOILER_TYPE))
+    return kind is None or kind.heats_hot_water
+
+
+def hot_water_control_error(
+    hass: HomeAssistant, options: Mapping[str, Any], user_input: Mapping[str, Any]
+) -> dict[str, str]:
+    """I14.20: a hot-water control must not be an entity control writes or reads — the page
+    would change a value the plugin sets —, nor one of VT's: hot water has no VT thermostat,
+    and a room's climate would be set to the hot water's temperature (the owner, 2026-11-30)."""
+    control = _mapping(options.get(CONTROL))
+    targets = {str(control[key]) for key in CONTROL_ENTITY_KEYS if control.get(key)}
+    for key in HOT_WATER_CONTROLS:
+        picked = user_input.get(key)
+        if not picked:
+            continue
+        if str(picked) in targets:
+            return {key: "dhw_control_used_by_control"}
+        if vt_entity(hass, str(picked)):
+            return {key: "dhw_control_of_vt"}
+    return {}
 
 
 # I14.6: a thermostat wired to the boiler or its interface — its setpoint and room temperature.
@@ -2921,8 +2907,6 @@ def has_hidden_advanced(options: dict[str, Any]) -> bool:
     )
     return bool(
         any(key in options.get(SIGNALS, {}) for key in ADVANCED_SIGNALS)
-        # I14.18: the hot-water setpoint, switched on at the advanced level.
-        or _mapping(options.get(HOT_WATER)).get(SETPOINT) is True
         or _differ(
             options.get(BOILER, {}),
             # Every field's default: with the signals that show them (I8, decision E1).
@@ -3104,8 +3088,6 @@ def section_shown(options: Mapping[str, Any], section: str) -> bool:
         return bool(interface_fields(options))  # where there is something to ask (I8, D2)
     if section in CONTROL_ITEMS:
         return control_offered(options) and control_item_shown(options, section)
-    if section == HOT_WATER:
-        return hot_water_offered(options)
     return True
 
 
@@ -3291,8 +3273,10 @@ class _Steps:
             if not errors:
                 errors = unitless_temperature_errors(self.hass, user_input)  # type: ignore[attr-defined]
             if not errors:
-                errors = shared_signal_error(self.options, user_input) or read_back_error(
-                    self.options, user_input
+                errors = (
+                    shared_signal_error(self.options, user_input)
+                    or read_back_error(self.options, user_input)
+                    or hot_water_control_error(self.hass, self.options, user_input)  # type: ignore[attr-defined]
                 )
                 self._shared_with = shared_with(self.options, user_input)
             if not errors and (blocker := await self._async_hand_back_blocker()):
@@ -4315,7 +4299,7 @@ class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
             item
             for section in (
                 "connection", "mode", INTERFACE, "signals", "freshness", "boiler", "circuit",
-                *CONTROL_ITEMS, "monitor", HOT_WATER,
+                *CONTROL_ITEMS, "monitor",
             )
             if section_shown(self.options, section)
             for item in menu_items(self.options, section)
@@ -4399,23 +4383,6 @@ class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
             step_id="freshness",
             data_schema=freshness_schema(self.options),
             description_placeholders={"judged": note},
-        )
-
-    async def async_step_hot_water(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        """I14.18: the hot-water setpoint, off by default."""
-        gateways, _loaded = gateways_set_up(self.hass)
-        errors: dict[str, str] = {}
-        if user_input is not None:
-            errors = hot_water_error(self.hass, self.options, user_input, gateways)
-            if not errors:
-                apply_hot_water(self.options, user_input, gateways)
-                return await self._after(HOT_WATER)
-        return self._form(
-            step_id=HOT_WATER,
-            data_schema=hot_water_schema(self.options, gateways),
-            errors=errors,
         )
 
     async def async_step_save(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:

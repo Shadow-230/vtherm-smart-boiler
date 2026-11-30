@@ -9,11 +9,13 @@ values, nothing saved — and the daily summaries; each from the running entry o
 from __future__ import annotations
 
 from dataclasses import replace
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.vtherm_smart_boiler.const import DOMAIN
 from custom_components.vtherm_smart_boiler.core.curve import HeatingCurve, curve_of
@@ -73,7 +75,7 @@ async def test_nothing_running_answers_not_running(
     async_setup_websocket(hass)
     async_setup_websocket(hass)  # once per run: a second call changes nothing
     client = await connect(hass, hass_ws_client)
-    for command in ("installation", "curve", "days", "burns", "journal", "curve/save"):
+    for command in ("installation", "curve", "days", "burns", "journal", "hot_water", "curve/save"):
         reply = await client.ask(command)
         assert reply["success"] is False, command
         assert reply["error"]["code"] == "not_running"
@@ -95,7 +97,8 @@ async def test_the_installation_of_a_monitor_only_entry(
         Signal.FLOW.value: boiler.entity(Signal.FLOW),
     }
     assert view["entities"]["sidebar_page"] == entity_id(hass, entry, "switch", "sidebar_page")
-    assert set(view["boiler"]) == {"type", "dhw", "condensing"}
+    assert set(view["boiler"]) == {"type", "dhw", "condensing", "dhw_priority"}
+    assert view["hot_water_controls"] == {}  # I14.20: none picked
     assert view["curve"] is None  # monitoring only: control sets no water
     assert view["heat_demand"] is None  # no helper picked without control (I14.16)
     assert view["short_burn_min"] == 10.0  # the monitor's default
@@ -580,6 +583,137 @@ async def test_the_burns_are_the_monitors_own(hass: HomeAssistant, hass_ws_clien
             {"start": 2000.0, "end": 2300.0, "kind": "dhw", "start_seen": True, "end_seen": False},
         ],
     }
+
+
+async def hot_water_entry(hass: HomeAssistant, dhw: str, **signals: str):
+    """A monitored boiler with hot water of the kind ``dhw``, its ``signals`` mapped too."""
+    boiler = FakeBoiler(hass, (Signal.FLAME, Signal.FLOW, Signal.DHW_ACTIVE))
+    boiler.set_many({Signal.FLAME: False, Signal.FLOW: 30.0, Signal.DHW_ACTIVE: False})
+    entry = entry_for(boiler)
+    options = {
+        **entry.options,
+        "boiler": {"dhw": dhw},
+        "signals": {**entry.options["signals"], **signals},
+    }
+    entry = MockConfigEntry(domain=DOMAIN, title="Boiler", data={}, options=options)
+    await setup(hass, entry)
+    return entry
+
+
+async def test_the_hot_water_charges_as_the_history_shows_them(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    """I14.20: the boiler's charges from its own "hot water active" and the tank's temperature —
+    the last one ended, the one running, today's, and for a tank the start difference they show;
+    the user's hot-water controls named in the installation."""
+    from custom_components.vtherm_smart_boiler.core.series import Series
+
+    now = datetime.now(UTC).timestamp()  # the command reads the clock a moment later
+    entry = await hot_water_entry(
+        hass,
+        "storage",
+        dhw_temperature="sensor.tank",
+        dhw_setpoint="sensor.tank_setpoint",
+        dhw_heat_now="script.heat_now",
+    )
+    client = await connect(hass, hass_ws_client)
+    view = (await client.ask("installation"))["result"]
+    assert view["hot_water_controls"] == {"dhw_heat_now": "script.heat_now"}
+    assert view["boiler"]["dhw_priority"] is True
+    history = entry.runtime_data.history
+    hour = 3600.0
+    active: list[tuple[float, bool | None]] = []
+    tank: list[tuple[float, float | None]] = []
+    for k in range(4):  # a charge every 6 hours, 20 minutes long, the last one running
+        start = now - (3 - k) * 6 * hour - 600.0
+        active += [(start - 60.0, False), (start, True)]
+        tank += [(start - 120.0, 50.0 - k), (start + 1260.0, 55.0)]
+        if k < 3:
+            active.append((start + 1200.0, False))
+    history.signals[Signal.DHW_ACTIVE] = Series(active)
+    history.signals[Signal.DHW_TEMPERATURE] = Series(tank)
+    history.signals[Signal.DHW_SETPOINT] = Series([(now - 2 * DAY, 55.0)])
+
+    result = (await client.ask("hot_water", since=now - 7 * hour))["result"]
+    assert result["mapped"] is True
+    last = result["last"]
+    assert (last["start"], last["end"], last["seconds"]) == (
+        now - 6 * hour - 600.0,
+        now - 6 * hour + 600.0,
+        1200.0,
+    )
+    assert (last["temperature_start"], last["temperature_end"]) == (48.0, 55.0)
+    assert result["ongoing"]["start"] == now - 600.0
+    assert result["ongoing"]["end"] is None
+    assert result["count"] == 2
+    assert result["seconds"] == pytest.approx(1800.0, abs=30.0)
+    assert result["start_difference"] == {"kelvin": 6.5, "charges": 4}
+    assert result["min_charges"] == 3
+    # Without ``since``: from Home Assistant's own midnight.
+    assert (await client.ask("hot_water"))["result"]["since"] <= now
+
+
+async def test_no_hot_water_charges_without_hot_water_active_or_on_a_combi(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    """I14.20: nothing without "hot water active"; a combi's runs show no start difference —
+    there is no tank to fall below its setpoint."""
+    from custom_components.vtherm_smart_boiler.core.series import Series
+
+    _boiler, entry = await monitoring(hass)
+    client = await connect(hass, hass_ws_client)
+    result = (await client.ask("hot_water"))["result"]
+    assert result["mapped"] is False
+    assert (result["last"], result["ongoing"], result["count"]) == (None, None, 0)
+    assert result["start_difference"] is None
+    await hass.config_entries.async_unload(entry.entry_id)
+
+    entry = await hot_water_entry(hass, "combi", dhw_setpoint="sensor.tank_setpoint")
+    history = entry.runtime_data.history
+    history.signals[Signal.DHW_ACTIVE] = Series(
+        [(1000.0 + 3600.0 * k + d, v) for k in range(4) for d, v in ((0.0, True), (300.0, False))]
+    )
+    history.signals[Signal.DHW_SETPOINT] = Series([(0.0, 55.0)])
+    result = (await client.ask("hot_water", since=0.0))["result"]
+    assert result["mapped"] is True
+    assert result["start_difference"] is None
+
+
+async def test_a_number_picked_alone_for_the_hot_water_setpoint_serves_both(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    """I14.20: one writable number picked for the setpoint (EMS-ESP's) is read as the setpoint
+    too; a water heater alone is not — its state is its mode."""
+    entry = await hot_water_entry(hass, "storage", dhw_setpoint_control="number.dhw_seltemp")
+    client = await connect(hass, hass_ws_client)
+    view = (await client.ask("installation"))["result"]
+    assert view["signals"]["dhw_setpoint"] == "number.dhw_seltemp"
+    assert view["hot_water_controls"] == {"dhw_setpoint_control": "number.dhw_seltemp"}
+    await hass.config_entries.async_unload(entry.entry_id)
+    await hot_water_entry(hass, "storage", dhw_setpoint_control="water_heater.boiler")
+    view = (await client.ask("installation"))["result"]
+    assert "dhw_setpoint" not in view["signals"]
+
+
+async def test_a_hot_water_section_left_by_a_dev_build_is_read_by_nothing(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    """I14.20: I14.18's options section, never released, on a dev or test instance: the entry
+    runs, and the plugin has no number entity any more."""
+    from homeassistant.config_entries import ConfigEntryState
+    from homeassistant.helpers import entity_registry as er
+
+    boiler = FakeBoiler(hass, (Signal.FLAME, Signal.FLOW))
+    boiler.set_many({Signal.FLAME: False, Signal.FLOW: 30.0})
+    left = {"hot_water_setpoint": True, "hot_water_entity": "number.x", "hot_water_gateway": "gw"}
+    entry = entry_for(boiler, hot_water=left)
+    await setup(hass, entry)
+    assert entry.state is ConfigEntryState.LOADED
+    registry = er.async_get(hass)
+    own = er.async_entries_for_config_entry(registry, entry.entry_id)
+    assert [e for e in own if e.domain == "number"] == []
+    client = await connect(hass, hass_ws_client)
+    assert (await client.ask("installation"))["result"]["hot_water_controls"] == {}
 
 
 async def test_the_pages_commands_failing_to_register_stop_nothing(

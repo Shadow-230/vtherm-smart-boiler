@@ -11,6 +11,8 @@ import { localize } from "./localize";
 import { DOMAIN, entityText, type Localize } from "./status";
 import { profileZone } from "./time";
 import "./curve-card";
+import "./hot-water-card";
+import { hotWaterShown } from "./hot-water";
 import "./modulation-card";
 import "./schematic-card";
 import "./thresholds-tile";
@@ -314,6 +316,14 @@ export class SmartBoilerOverview extends LitElement {
               .installation=${this.installation}
             ></vtherm-smart-boiler-vt-thresholds>
           </section>`
+        : nothing}
+      ${this.installation && hotWaterShown(this.installation)
+        ? html`<vtherm-smart-boiler-hot-water
+            .hass=${this.hass}
+            .states=${this.shown()?.states}
+            .installation=${this.installation}
+            .replay=${replay}
+          ></vtherm-smart-boiler-hot-water>`
         : nothing}
     `;
   }

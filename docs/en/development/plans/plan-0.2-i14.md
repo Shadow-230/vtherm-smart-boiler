@@ -453,7 +453,7 @@ released what `dev` held (see "Releases"); the test report's header names the co
 
 ### Part G — Hot water from the boiler's own entities
 
-#### I14.20 Hot water as the boiler does it (the owner, 2026-11-30)
+#### I14.20 Hot water as the boiler does it (the owner, 2026-11-30) ✅
 
 The owner: the plugin creates nothing for hot water — any OpenTherm integration already exposes
 its entities; what matters is how the boiler itself behaves. The boiler charges its tank by its
@@ -474,4 +474,47 @@ user's own entity.
   charges, shown as approximate.
 - **The 24 h card:** the hot-water temperature and its setpoint beside the hot-water lane.
 
+Built: `number.py`, `hot_water.py` and I14.18's `core/hot_water.py` gone, with the "Hot water" item
+— no migration (no release but 0.2.3-beta.2 had it, off by default; a leftover section is
+ignored, a leftover entity is deleted by hand). Signals, only where the boiler heats hot water:
+`dhw_temperature`, `dhw_setpoint`, `dhw_setpoint_control` (number, input number, water heater or
+climate — the owner, 2026-11-30 — never VT's: `dhw_control_of_vt`), `dhw_enabled`; at the advanced
+level `dhw_enable_control`, `dhw_heat_now`, `dhw_hysteresis` (one field, the switch-on difference;
+EMS-ESP's `hyston` is signed). Suggestions: `opentherm_gw`'s `dhw_temp`, `dhw_setpoint`,
+`master_dhw_enabled`; the OTGW firmware's `Tdhw`, `TdhwSet`, `dhw_enable`, and its "DHW Control"
+climate where nothing else writable reads `TdhwSet`. The observed start difference: the median of
+the last 10 charges whose start was seen, from 3, between 0 and 30 K. A command `hot_water` gives
+the page the charges. The tile's actions are Home Assistant's own, administrators only, never in
+a replay. Facts: `research/2026-11-30-i14-20-dhw-facts.md`.
+
 **Stop G.** The owner decides on 0.2.3-beta.3.
+
+### Part H — After the owner's notes of 2026-11-30, for 0.2.3-beta.3
+
+#### I14.21 A built-in "heat now" (the owner, 2026-11-30)
+
+OpenTherm has no "charge now". Where the user picked a writable setpoint control and the boiler
+has a tank: raise the setpoint by the switch-on difference (the entity's, else the observed one,
+else a cautious step) plus 1 K, within the entity's bounds; wait for the charge to start, at most
+3 minutes; put the setpoint back. The value put back is kept through a restart, and a run cut
+short puts it back at the next start. A few runs a day at most: a gateway stores the setpoint in
+its EEPROM at each write. Never while hot water is off, a charge runs, the tank is at its setpoint
+or the link is lost. The tile's button runs it; the user's own script stays an option.
+
+#### I14.22 The Boiler page's sidebar settings (the owner, 2026-11-30)
+
+Home Assistant's Dashboards page lists only its own built-in panels (the frontend's
+`PANEL_DASHBOARDS`) and the dashboards users made, so no integration's page can appear there.
+Its panel overrides (`frontend/update_panel`, Home Assistant 2026.10.4 and later) work for any
+panel: the page's title, icon, "administrators only" and "show in the sidebar" are set in the
+plugin's settings through them, as for Home Assistant's own panels.
+
+#### I14.23 The start-up's reading of the recorder (the owner, 2026-11-30)
+
+From `research/2026-11-30-startup-history-load.md`, the owner's "yes to all four": the week where
+the recorder's data ends is not read again, nor the circuits' entities; the plugin's own store of
+the 8-day history, a pure cache saved every 30–60 minutes, so that a start or a reload reads only
+the gap; a gentler read of what is left, after Home Assistant has started, the newest day first,
+in pieces, control never waiting; the 8-day window kept.
+
+**Stop H.** The owner decides on 0.2.3-beta.3.

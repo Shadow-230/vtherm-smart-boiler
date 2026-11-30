@@ -191,3 +191,18 @@ def test_no_unit_is_celsius_only_where_home_assistant_runs_in_celsius() -> None:
     assert signal_value(Signal.FLOW, "50", None, unitless=fahrenheit) is None
     assert signal_value(Signal.FLOW, "50", None) == 50.0
     assert signal_value(Signal.FLAME, "on", None, unitless=fahrenheit) is True
+
+
+def test_a_difference_of_temperatures_is_converted_by_its_scale_alone() -> None:
+    """I14.20: the boiler's hot-water switch-on difference — 9 °F apart is 5 K, never a
+    temperature of −12.8 °C; no unit is read as a temperature's is; EMS-ESP's negative value
+    kept, a value beyond 30 K implausible."""
+    from custom_components.vtherm_smart_boiler.units import difference_to_kelvin
+
+    assert difference_to_kelvin(9.0, "°F") == pytest.approx(5.0)
+    assert difference_to_kelvin(5.0, "K") == 5.0
+    assert difference_to_kelvin(5.0, None) == 5.0
+    assert difference_to_kelvin(5.0, None, unitless_temperature("°F")) is None
+    assert difference_to_kelvin(5.0, "furlong") is None
+    assert signal_value(Signal.DHW_HYSTERESIS, "-5", "°C") == -5.0
+    assert signal_value(Signal.DHW_HYSTERESIS, "40", "°C") is None

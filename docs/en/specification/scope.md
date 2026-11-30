@@ -78,9 +78,7 @@ a heat pump controller (excluded), or anything that sends data outside.
     "off" and the hand-back value, which have checks of their own (§7) — the hand-back value
     still within the circuit maximum and the highest water temperature (S-21); nothing written
     to the boiler's persistent memory — control writes only to targets whose values expire or
-    that the device holds (§7), with one exception the owner granted on 2026-11-29: the
-    hot-water setpoint the user switches on, written only when set, at most 10 times a day (§7);
-    a write-rate guard against a runaway loop (a repeated write waits
+    that the device holds (§7); a write-rate guard against a runaway loop (a repeated write waits
     at most one control step); read-back of every write, or the value marked unconfirmed when
     nothing independent of the plugin reports it — a relay's own reported state confirms the
     relay, though not that the boiler heats; a value changed from outside judged by four classes
@@ -607,7 +605,7 @@ entry that chose "room temperature only" before reads as monitoring only (I8.4a,
 | **Anti-cycling** (to be decided against principles 12 and 14, decision 13) | duty cycling at low load, starts-per-hour budget; **planning from the forecast** — mild hours ahead → long cycles from the start (FC2) | yes |
 | **Curve tuning (strategy B)** | tuning band Low / Medium / High / Custom (3 / 8 / 15 % defaults); manual / semi-automatic / automatic; **seasonal tune-up** — a little lower each day while rooms hold comfort; per circuit | yes |
 | **Forecast** | **anticipation for slow emitters** — raise water earlier before frost, lower it earlier before a warm or sunny day (FC3); lead time learned per circuit | yes |
-| **DHW** (optional, storage tank only) | fast charging, schedule aligned with learning windows | yes |
+| **DHW** (optional) | shown as the boiler does it; a built-in "heat now" for a tank, its setpoint surely put back (0.2.3-beta.3); no schedule | yes |
 
 **Across all stages**
 
@@ -633,6 +631,24 @@ entry that chose "room temperature only" before reads as monitoring only (I8.4a,
   limits that protect it. VT's two thresholds, picked in the settings, are shown on a tile and
   changed there through Home Assistant's own `number.set_value`; the plugin never reads them.
   Control is switched in the settings, where the page leads an administrator (I11).
+- **Hot water** is the boiler's own (I14.20, the owner's decision of 2026-11-30): the boiler
+  heats it by its own setpoint and switch-on difference, and the plugin writes nothing for it —
+  no setpoint, no on/off, no "heat now", no schedule (a built-in "heat now" follows in
+  0.2.3-beta.3, the owner's decision of 2026-11-30). Where the boiler heats hot water, the user
+  may pick, each optional, the hot-water temperature (OpenTherm ID 26), the setpoint as the boiler
+  confirms it (ID 56), hot water enabled by the master, and the boiler's switch-on difference,
+  which no OpenTherm ID carries (EMS-ESP's "hysteresis on"); and the user's own controls: the
+  entity that changes the setpoint (a number, an input number, a water heater or a climate, never
+  one of VT's), hot water's
+  on/off (a switch, a select or an input boolean) and a "heat now" script or button. The page's
+  hot-water tile shows the temperature, the confirmed setpoint, the boiler's band, whether it
+  heats hot water now, the last charge and today's — for a tank with priority, the time the
+  rooms stood still —, and without the switch-on difference the one the last charges show (their
+  median, about, from three charges on, a tank only). It says plainly when hot water is off at
+  the boiler or gateway, without a repair issue: people switch it off on purpose. An
+  administrator uses the user's own controls from the page through Home Assistant's own actions,
+  within the entity's own bounds, as a dashboard card would; after a change the tile waits for
+  the boiler's confirmed setpoint, and says "not confirmed by the boiler" after two minutes.
 
 **Control base — from the first control release**
 
@@ -949,18 +965,6 @@ the thermostat-like mode's values (0.3) and a relay:
   within 0.5 K of a hand-back value declared "the device's own control resumes" (S-49). The
   thermostat-like mode's
   values (0.3) stay within plausible room bounds.
-- **The one exception, the hot-water setpoint** (I14.18; the owner's decision of
-  2026-11-29): off by default; at the advanced level, where the boiler heats hot water and its
-  connection can write it (the OpenTherm Gateway's `SW=` through Home Assistant's integration or
-  the firmware's `maxdhwsetpt`, or a number entity the user picks; never a relay), a number entity
-  writes the boiler's hot-water setpoint (ID 56). The boiler or its gateway may keep it in memory
-  that wears with writes — the OTGW stores every new `SW=` in its EEPROM — so it is written only
-  when a person or an automation sets it: never from a loop, never again on its own, never at a
-  start or a reload, at most 10 times in 24 hours counted through restarts (provisional, K4); one
-  more is refused. Within the boiler's bounds (ID 48) where their sensors are picked, a picked
-  number's own range, else 35–65 °C; read back where the boiler's own setpoint is picked. The
-  hot-water enable (`HW=`) is never sent; no schedule, no charging; nothing is handed back — the
-  value is the user's own, kept by the boiler.
 - Nothing is written to the boiler's persistent memory: control writes only to targets declared
   expiring (repeated every 30 s) or held (the device keeps the value; the plugin sends it on a
   change, after the device returns and every 5 min, with no echo required — provisional, K4 — which
@@ -973,6 +977,9 @@ the thermostat-like mode's values (0.3) and a relay:
   read-back is mapped. The risks of "held" (S-12): a parameter the boiler keeps in its memory (for
   example EMS-ESP's `heatingtemp`) but declared held is written at every change and every 5 min —
   about 288 writes a day; the last held command, "off" included, stays while Home Assistant is down.
+  There is no exception: the hot-water setpoint, the one exception granted on 2026-11-29 (I14.18,
+  never released), is no longer written by the plugin (I14.20, 2026-11-30) — the boiler keeps its
+  own, and a change made from the Boiler page is the user's own action on the user's own entity.
 - Temperatures are in °C and differences in K; the form shows the unit (S-44). A value goes to an
   entity in the entity's own unit (°C, °F or K), rounded to its step inside the limits and
   compared after rounding; its range is checked in the same unit; an entity in any other unit, or
@@ -1437,7 +1444,7 @@ explicit keep-alive — SAT sends the setpoint only when its loop runs.
 | Leaf | condensing indicator | Later (§9, S-60) |
 | Current weather and a forecast of the next hours | effective outdoor temperature, then the forecast roadmap | Curve, Forecast |
 | True Radiant early switch-off for slow systems | earlier water reduction for underfloor | Forecast |
-| DHW control over OpenTherm | fast charging, schedule | DHW |
+| DHW control over OpenTherm | a "heat now" with its setpoint surely put back; no schedule | DHW |
 
 **Not taken:** Auto-Schedule, Home/Away, Early-On, Sunblock, time-to-temperature (room and
 occupancy layer — VT's job); Rush Hour Rewards (not relevant to gas).

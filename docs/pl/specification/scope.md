@@ -79,9 +79,7 @@ sterownikiem pompy ciepła (wykluczona) ani niczym, co wysyła dane na zewnątrz
     a łącznością przekaźnika jest sam przekaźnik; wartości w twardych granicach, z wyjątkiem „wyłączone”
     i wartości oddania, które mają własne kontrole (§7) — wartość oddania nadal mieści się w maksimum obiegu
     i w najwyższej temperaturze wody (S-21); nic nie jest zapisywane do pamięci trwałej kotła — sterowanie zapisuje
-    tylko do celów, których wartości wygasają albo które urządzenie trzyma (§7), z jednym wyjątkiem,
-    na który właściciel zgodził się 2026-11-29: nastawą ciepłej wody włączaną przez użytkownika,
-    zapisywaną tylko przy ustawieniu, najwyżej 10 razy na dobę (§7); strażnik tempa zapisu przed pętlą
+    tylko do celów, których wartości wygasają albo które urządzenie trzyma (§7); strażnik tempa zapisu przed pętlą
     wymykającą się spod kontroli (powtórzony zapis czeka najwyżej jeden krok sterowania); odczyt zwrotny każdego
     zapisu albo wartość oznaczona jako niepotwierdzona, gdy nic niezależnego od wtyczki jej nie zgłasza — własny
     zgłaszany stan przekaźnika potwierdza przekaźnik, ale nie to, że kocioł grzeje; wartość zmienioną z zewnątrz
@@ -636,7 +634,7 @@ wersja podrzędna 14), co właśnie robił.
 | **Ochrona przed częstymi startami** (do rozstrzygnięcia wobec zasad 12 i 14, decyzja 13) | praca cyklami przy małym obciążeniu, limit startów na godzinę; **planowanie według prognozy** — przed nami łagodne godziny → długie cykle od początku (FC2) | tak |
 | **Strojenie krzywej (strategia B)** | pasmo strojenia Niskie / Średnie / Wysokie / Własne (domyślnie 3 / 8 / 15 %); ręczne / półautomatyczne / automatyczne; **sezonowe dostrajanie** — każdego dnia trochę niżej, dopóki pokoje trzymają komfort; dla każdego obiegu | tak |
 | **Prognoza** | **wyprzedzanie dla wolnych odbiorników ciepła** — podnieść wodę wcześniej przed mrozem, obniżyć ją wcześniej przed ciepłym lub słonecznym dniem (FC3); czas wyprzedzenia uczony dla każdego obiegu | tak |
-| **C.w.u.** (opcjonalnie, tylko z zasobnikiem) | szybkie ładowanie, harmonogram dopasowany do okien nauki | tak |
+| **C.w.u.** (opcjonalnie) | pokazana tak, jak robi to kocioł; wbudowane „grzej teraz” dla zasobnika, z pewnym powrotem zadanej (0.2.3-beta.3); bez harmonogramu | tak |
 
 **We wszystkich etapach**
 
@@ -663,6 +661,24 @@ wersja podrzędna 14), co właśnie robił.
   o instalacji i granice, które ją chronią. Dwa progi VT, wybrane w ustawieniach, są pokazane na
   kafelku i zmieniane tam przez własne `number.set_value` Home Assistanta; wtyczka nigdy ich nie
   czyta. Sterowanie przełącza się w ustawieniach, dokąd strona prowadzi administratora (I11).
+- **Ciepła woda** należy do kotła (I14.20, decyzja właściciela z 2026-11-30): kocioł grzeje ją
+  według własnej zadanej i własnej histerezy załączania, a wtyczka niczego dla niej nie zapisuje —
+  ani zadanej, ani włączania, ani „grzej teraz”, ani harmonogramu (wbudowane „grzej teraz”
+  przyjdzie w 0.2.3-beta.3, decyzja właściciela z 2026-11-30). Tam, gdzie kocioł grzeje ciepłą
+  wodę, użytkownik może wskazać, każde opcjonalnie: temperaturę ciepłej wody (OpenTherm ID 26),
+  zadaną potwierdzoną przez kocioł (ID 56), ciepłą wodę włączoną przez mastera oraz histerezę
+  załączania kotła, której nie przenosi żaden ID OpenTherm („histereza załączania” w EMS-ESP); a
+  także własne elementy sterujące: encję, która zmienia zadaną (liczba, pole liczbowe,
+  podgrzewacz wody albo klimat, nigdy encja VT), włączanie ciepłej wody (przełącznik, lista wyboru albo pomocnik włącz/wyłącz)
+  oraz skrypt lub przycisk „grzej teraz”. Kafelek ciepłej wody na stronie pokazuje temperaturę,
+  potwierdzoną zadaną, zakres kotła, to, czy kocioł grzeje teraz wodę, ostatnie ładowanie i
+  dzisiejsze — przy zasobniku z priorytetem czas, w którym pokoje stały —, a bez histerezy kotła tę,
+  którą pokazują ostatnie ładowania (ich mediana, w przybliżeniu, od trzech ładowań, tylko przy
+  zasobniku). Mówi wprost, gdy ciepła woda jest wyłączona w kotle lub w bramce, bez zgłoszenia do
+  naprawy: ludzie wyłączają ją celowo. Administrator używa własnych elementów sterujących
+  użytkownika ze strony akcjami samego Home Assistanta, w granicach samej encji, tak jak zrobiłaby
+  to karta pulpitu; po zmianie kafelek czeka na potwierdzoną zadaną kotła, a po dwóch minutach mówi
+  „kocioł nie potwierdził”.
 
 **Podstawa sterowania — od pierwszego wydania ze sterowaniem**
 
@@ -1000,18 +1016,6 @@ c.o., wartości trybu działającego jak termostat (0.3) i przekaźnik:
   „Wyłączone” jest odrzucane w granicach 0.5 K od wartości oddania sterowania zadeklarowanej jako
   „urządzenie wraca do własnego sterowania” (S-49). Wartości trybu działającego jak termostat (0.3)
   pozostają w rozsądnych granicach temperatury pokojowej.
-- **Jedyny wyjątek, nastawa ciepłej wody** (I14.18; decyzja właściciela z 2026-11-29): domyślnie
-  wyłączona; na poziomie zaawansowanym, gdy kocioł grzeje ciepłą wodę, a jego połączenie potrafi ją
-  zapisać (`SW=` bramki OpenTherm przez integrację Home Assistant albo `maxdhwsetpt` firmware, albo
-  encja liczbowa wybrana przez użytkownika; nigdy przekaźnik), encja liczbowa zapisuje nastawę
-  c.w.u. kotła (ID 56). Kocioł albo jego bramka mogą trzymać ją w pamięci, która zużywa się od
-  zapisów — OTGW zapisuje każde nowe `SW=` w swoim EEPROM — więc jest zapisywana tylko wtedy, gdy
-  ustawi ją człowiek albo automatyzacja: nigdy z pętli, nigdy ponownie z własnej woli, nigdy przy
-  starcie ani przeładowaniu, najwyżej 10 razy na dobę, liczone także przez restarty (tymczasowo,
-  K4); kolejny zapis jest odrzucany. W granicach kotła (ID 48), gdy wskazano ich czujniki, w
-  zakresie wybranej encji liczbowej, a w innym razie w 35–65 °C; z odczytem zwrotnym, gdy wskazano
-  własną nastawę kotła. Zezwolenie na c.w.u. (`HW=`) nigdy nie jest wysyłane; bez harmonogramu i
-  ładowania; nic nie jest oddawane — wartość jest użytkownika, a kocioł ją trzyma.
 - Nic nie jest zapisywane w pamięci trwałej kotła: sterowanie zapisuje tylko do celów zadeklarowanych
   jako wygasające (powtarzane co 30 s) lub trzymane (urządzenie zachowuje wartość; wtyczka wysyła ją
   przy zmianie, po powrocie urządzenia i co 5 min, bez wymagania echa — tymczasowo, K4 — co zastępuje
@@ -1025,6 +1029,9 @@ c.o., wartości trybu działającego jak termostat (0.3) i przekaźnik:
   parametr, który kocioł zachowuje w swojej pamięci (na przykład `heatingtemp` w EMS-ESP), ale
   zadeklarowany jako trzymany, jest zapisywany przy każdej zmianie i co 5 min — około 288 zapisów na
   dobę; ostatnie trzymane polecenie, także „wyłączone”, zostaje, gdy Home Assistant nie działa.
+  Nie ma wyjątku: zadana ciepłej wody, jedyny wyjątek przyznany 2026-11-29 (I14.18, nigdy nie
+  wydany), nie jest już zapisywana przez wtyczkę (I14.20, 2026-11-30) — kocioł trzyma własną, a
+  zmiana zrobiona ze strony Kocioł jest własną akcją użytkownika na jego własnej encji.
 - Temperatury są w °C, a różnice w K; formularz pokazuje jednostkę (S-44). Wartość trafia do encji w
   jej własnej jednostce (°C, °F lub K), zaokrąglona do kroku encji w granicach limitów i
   porównywana po zaokrągleniu; jej zakres jest sprawdzany w tej samej jednostce; encja w jakiejkolwiek
@@ -1514,7 +1521,7 @@ zapisem, jawne podtrzymanie — SAT wysyła nastawę tylko wtedy, gdy działa je
 | Leaf | wskaźnik kondensacji | Później (§9, S-60) |
 | Aktualna pogoda i prognoza na najbliższe godziny | efektywna temperatura zewnętrzna, potem plan prac nad prognozą | Krzywa, Prognoza |
 | Wczesne wyłączenie True Radiant dla wolnych układów | wcześniejsze obniżenie temperatury wody dla podłogówki | Prognoza |
-| Sterowanie c.w.u. przez OpenTherm | szybkie ładowanie, harmonogram | C.w.u. |
+| Sterowanie c.w.u. przez OpenTherm | „grzej teraz” z pewnym powrotem zadanej; bez harmonogramu | C.w.u. |
 
 **Nie bierzemy:** Auto-Schedule, Home/Away, Early-On, Sunblock, czasu do osiągnięcia temperatury
 (warstwa pokoju i obecności — zadanie VT); Rush Hour Rewards (nie dotyczy gazu).

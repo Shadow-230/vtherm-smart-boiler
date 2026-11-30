@@ -24,13 +24,15 @@ from typing import Any, SupportsFloat
 
 from .const import (
     BOILER,
-    CH_ENABLED,
     CIRCUITS,
     CONTROL,
+    DHW_SETPOINT_CONTROL,
     FRESHNESS,
+    HOT_WATER_CONTROLS,
     LEVEL,
     LEVEL_SIMPLE,
     MONITOR,
+    NOT_SIGNALS,
     PARAMETERS,
     SIGNALS,
     WEATHER,
@@ -328,6 +330,9 @@ class EntryConfig:
     # Each circuit as the user knows it — its name, else its number (I8, decision F2) — by ID.
     circuit_names: dict[str, str] = field(default_factory=dict)
     circuit_need_entities: dict[str, str] = field(default_factory=dict)
+    # I14.20: the user's own hot-water controls by their field (``const.HOT_WATER_CONTROLS``):
+    # the Boiler page's, which nothing of the plugin's reads or writes.
+    hot_water_controls: Mapping[str, str] = field(default_factory=dict)
 
     @property
     def setpoint_read_back(self) -> str | None:
@@ -438,6 +443,7 @@ class EntryConfig:
             shared_signals=shared,
             panel=panel,
             gas_use=gas,
+            hot_water_controls=_hot_water_controls(_section(options, SIGNALS)),
         )
 
 
@@ -541,7 +547,8 @@ def _signals(data: Mapping[str, Any]) -> tuple[dict[Signal, str], dict[Signal, S
     left empty maps nothing."""
     given: dict[Signal, str] = {}
     for key, entity in data.items():
-        if not entity or key == CH_ENABLED:  # control's read-back only (I8.5b)
+        # Control's read-back only (I8.5b), the user's hot-water controls (I14.20).
+        if not entity or key in NOT_SIGNALS:
             continue
         try:
             signal = Signal(key)
@@ -549,6 +556,16 @@ def _signals(data: Mapping[str, Any]) -> tuple[dict[Signal, str], dict[Signal, S
             _ignore_unknown("signals", key)
             continue
         given[signal] = str(entity)
+    # I14.20: one entity picked for the hot-water setpoint serves both — a writable number whose
+    # value is the boiler's own (EMS-ESP's) is read as the setpoint where none other is picked.
+    control = _hot_water_controls(data).get(DHW_SETPOINT_CONTROL)
+    if (
+        Signal.DHW_SETPOINT not in given
+        and control is not None
+        and control.split(".", 1)[0] in ("number", "input_number")
+        and control not in given.values()
+    ):
+        given[Signal.DHW_SETPOINT] = control
     signals: dict[Signal, str] = {}
     shared: dict[Signal, Signal] = {}
     owner: dict[str, Signal] = {}
@@ -564,6 +581,13 @@ def _signals(data: Mapping[str, Any]) -> tuple[dict[Signal, str], dict[Signal, S
     # No signal is required for the entry (X8): a home with only a relay is monitored too, and
     # water-temperature control gets a blocker where flame or flow is missing.
     return signals, shared
+
+
+def _hot_water_controls(data: Mapping[str, Any]) -> dict[str, str]:
+    """I14.20: the user's hot-water controls the signals section names; another shape names none."""
+    return {
+        key: data[key] for key in HOT_WATER_CONTROLS if isinstance(data.get(key), str) and data[key]
+    }
 
 
 def _read[T](code: str, key: str, read: Callable[[], T]) -> T:

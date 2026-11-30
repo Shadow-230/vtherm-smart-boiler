@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     from .control import ControlUnit
     from .coordinator import SmartBoilerConfigEntry, SmartBoilerCoordinator
 
-PLATFORMS = ("sensor", "binary_sensor", "switch", "button", "number")
+PLATFORMS = ("sensor", "binary_sensor", "switch", "button")
 # I11.2: the action an automation switches control with (the user's decisions of 2026-11-22).
 SET_CONTROL = "set_control"
 # The notice asking what is wired to the gateway's thermostat terminals (answer K, X6).

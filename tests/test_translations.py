@@ -816,12 +816,6 @@ def _flow_fields() -> tuple[dict[str, set[str]], dict[str, set[str]]]:
     powered = options | {"signals": {"boiler_power": "sensor.x"}}
     relay = flow.control_relay_schema(powered, {"relay_off_timer": "minutes"})
     fields["control_relay"] |= {str(m) for m in relay.schema}
-    # I14.18: the hot-water setpoint's form at its fullest — a gateway among two set up, and a
-    # writable entity.
-    for connection, gateways in (("opentherm_gw", ["gw1", "gw2"]), ("other_entity", [])):
-        hot_water = {"level": "advanced", "boiler": {"connection": connection, "dhw": "combi"}}
-        schema = flow.hot_water_schema(hot_water, gateways)
-        fields.setdefault("hot_water", set()).update(str(m) for m in schema.schema)
     # I6.2: the signals step reads its hint for the connection into its description.
     from custom_components.vtherm_smart_boiler.control_config import Connection
 
@@ -1013,13 +1007,17 @@ def test_every_feature_and_missing_input_has_a_text(language: str) -> None:
     }
     missing = attributes["missing"]["state"]
     # Every signal a feature can lack: all but the modulation, the wired thermostat's room
-    # temperature and the boiler's ignition counts (I14.14: they refine unstable ignition, which
-    # runs without them), which no feature needs alone.
+    # temperature, the boiler's ignition counts (I14.14: they refine unstable ignition, which
+    # runs without them) and hot water's own (I14.20: only shown), which no feature needs alone.
     unneeded = {
         Signal.MODULATION,
         Signal.ROOM_TEMPERATURE,
         Signal.FAILED_IGNITIONS,
         Signal.FLAME_LOSSES,
+        Signal.DHW_TEMPERATURE,
+        Signal.DHW_SETPOINT,
+        Signal.DHW_ENABLED,
+        Signal.DHW_HYSTERESIS,
     }
     assert inputs | {s.value for s in Signal if s not in unneeded} <= set(missing)
     # Composed by the plugin with the signals' names: no placeholders (hassfest forbids them in

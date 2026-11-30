@@ -100,6 +100,13 @@
           "return": "Return temperature",
           "modulation": "Modulation",
           "dhw_active": "Hot water (DHW) active",
+          "dhw_temperature": "Hot-water temperature",
+          "dhw_setpoint": "Hot-water setpoint, as the boiler confirms it",
+          "dhw_setpoint_control": "Your entity that changes the hot-water setpoint",
+          "dhw_enabled": "Hot water enabled",
+          "dhw_enable_control": "Your hot-water on/off",
+          "dhw_heat_now": "Your “heat hot water now” script or button",
+          "dhw_hysteresis": "Boiler's hot-water switch-on difference",
           "pressure": "Water pressure",
           "outdoor": "Outdoor temperature sensor",
           "ch_setpoint": "Heating setpoint the boiler received",
@@ -124,6 +131,13 @@
           "return": "Water coming back to the boiler. It gives the condensing share and tells, against the flow, whether heat reaches the zones.",
           "modulation": "Burner modulation in percent. With the boiler's power range it estimates heat output and gas use. A sensor in another unit is refused.",
           "dhw_active": "On while the boiler heats hot water. Without it hot-water runs are guessed, and some may count as heating.",
+          "dhw_temperature": "Optional: the hot-water temperature — a tank's, or a combi's outlet (OpenTherm ID 26; on the OTGW firmware “Tdhw”). Shown on the Boiler page; the plugin only reads it.",
+          "dhw_setpoint": "Optional: the hot-water setpoint as the boiler confirms it (OpenTherm ID 56; on the OTGW firmware “TdhwSet”). Shown on the Boiler page; the plugin never changes it.",
+          "dhw_setpoint_control": "Optional: your own entity that changes the boiler's hot-water setpoint — a number, an input number, a water heater or a climate, such as EMS-ESP's selected hot-water temperature or the OTGW firmware's “DHW Control”; never one of Versatile Thermostat's. An administrator can change it on the Boiler page, within its own minimum and maximum, through Home Assistant's own action; the plugin writes nothing. Picked alone, its value is shown as the setpoint. Too high scalds at the tap; the boiler may keep the value in memory that wears with many writes.",
+          "dhw_enabled": "Optional: on while the thermostat or the gateway lets the boiler heat hot water (the master's bit; on the OTGW firmware “dhw_enable”). The Boiler page says plainly when hot water is switched off.",
+          "dhw_enable_control": "Optional: your own switch, select or input boolean that switches the boiler's hot water on or off. An administrator can use it on the Boiler page through Home Assistant's own action. Left off, there is no hot water until someone notices.",
+          "dhw_heat_now": "Optional: your own script or button that makes the boiler heat hot water now — OpenTherm has no such command, so such a script usually raises the setpoint for a while. An administrator can run it on the Boiler page; the plugin adds nothing of its own.",
+          "dhw_hysteresis": "Optional: how far below the setpoint the boiler starts heating hot water — a boiler setting OpenTherm does not carry (on EMS-ESP “hysteresis on temperature”). Without it the Boiler page shows the difference seen at the last charges.",
           "pressure": "Enables the high-pressure and \"add water\" alerts and the falling-pressure warning. From an OpenTherm Gateway, 0 bar counts as unknown: it shows 0 after a restart.",
           "outdoor": "A real outdoor temperature sensor, raw: not a template that falls back to a forecast — that hides the sensor's failure, and the check then compares forecast with forecast. The forecast goes in the weather entity below. For degree-days and the curve; checked against the weather entity: one stuck, far off or showing the forecast itself is named, and a stuck or far-off one is left out of the curve.",
           "ch_setpoint": "The flow setpoint the boiler received, e.g. the gateway's \"Control setpoint 1\" on its boiler device. Required for water-temperature control: each write is checked against it. The entity you write, or EMS-ESP's selflowtemp, shows the setpoint as unverified.",
@@ -440,7 +454,9 @@
       "device_in_another_circuit": "{zone} is already in another circuit's list: a device belongs to one circuit.",
       "emitter_twice": "A zone is underfloor or convectors, not both.",
       "vt_helper_not_input_boolean": "Pick an on/off helper (input_boolean).",
-      "vt_helper_missing": "This helper does not exist in Home Assistant."
+      "vt_helper_missing": "This helper does not exist in Home Assistant.",
+      "dhw_control_used_by_control": "Control writes or reads this entity: pick your own hot-water entity, one the plugin does not set.",
+      "dhw_control_of_vt": "This entity belongs to Versatile Thermostat: pick the hot-water entity of your boiler or gateway, never a room's thermostat."
     },
     "create_entry": {
       "reload_vt": "The entry is made. Versatile Thermostat runs now, so it hands its thermostats to the plugin only once restarted: restart Home Assistant, or reload Versatile Thermostat's entries in Settings → Devices & services. Until then the plugin knows no room, and the circuits' room lists stay empty."
@@ -465,7 +481,6 @@
           "circuit_4": "Circuit: {circuit_4}",
           "add_circuit": "Add circuit",
           "monitor": "Monitor thresholds",
-          "hot_water": "Hot water",
           "level": "Level of detail",
           "level_hidden": "Level of detail (some hidden advanced settings are active)",
           "control": "Control device (experimental)",
@@ -551,6 +566,13 @@
           "return": "Return temperature",
           "modulation": "Modulation",
           "dhw_active": "Hot water (DHW) active",
+          "dhw_temperature": "Hot-water temperature",
+          "dhw_setpoint": "Hot-water setpoint, as the boiler confirms it",
+          "dhw_setpoint_control": "Your entity that changes the hot-water setpoint",
+          "dhw_enabled": "Hot water enabled",
+          "dhw_enable_control": "Your hot-water on/off",
+          "dhw_heat_now": "Your “heat hot water now” script or button",
+          "dhw_hysteresis": "Boiler's hot-water switch-on difference",
           "pressure": "Water pressure",
           "outdoor": "Outdoor temperature sensor",
           "ch_setpoint": "Heating setpoint the boiler received",
@@ -575,6 +597,13 @@
           "return": "Water coming back to the boiler. It gives the condensing share and tells, against the flow, whether heat reaches the zones.",
           "modulation": "Burner modulation in percent. With the boiler's power range it estimates heat output and gas use. A sensor in another unit is refused.",
           "dhw_active": "On while the boiler heats hot water. Without it hot-water runs are guessed, and some may count as heating.",
+          "dhw_temperature": "Optional: the hot-water temperature — a tank's, or a combi's outlet (OpenTherm ID 26; on the OTGW firmware “Tdhw”). Shown on the Boiler page; the plugin only reads it.",
+          "dhw_setpoint": "Optional: the hot-water setpoint as the boiler confirms it (OpenTherm ID 56; on the OTGW firmware “TdhwSet”). Shown on the Boiler page; the plugin never changes it.",
+          "dhw_setpoint_control": "Optional: your own entity that changes the boiler's hot-water setpoint — a number, an input number, a water heater or a climate, such as EMS-ESP's selected hot-water temperature or the OTGW firmware's “DHW Control”; never one of Versatile Thermostat's. An administrator can change it on the Boiler page, within its own minimum and maximum, through Home Assistant's own action; the plugin writes nothing. Picked alone, its value is shown as the setpoint. Too high scalds at the tap; the boiler may keep the value in memory that wears with many writes.",
+          "dhw_enabled": "Optional: on while the thermostat or the gateway lets the boiler heat hot water (the master's bit; on the OTGW firmware “dhw_enable”). The Boiler page says plainly when hot water is switched off.",
+          "dhw_enable_control": "Optional: your own switch, select or input boolean that switches the boiler's hot water on or off. An administrator can use it on the Boiler page through Home Assistant's own action. Left off, there is no hot water until someone notices.",
+          "dhw_heat_now": "Optional: your own script or button that makes the boiler heat hot water now — OpenTherm has no such command, so such a script usually raises the setpoint for a while. An administrator can run it on the Boiler page; the plugin adds nothing of its own.",
+          "dhw_hysteresis": "Optional: how far below the setpoint the boiler starts heating hot water — a boiler setting OpenTherm does not carry (on EMS-ESP “hysteresis on temperature”). Without it the Boiler page shows the difference seen at the last charges.",
           "pressure": "Enables the high-pressure and \"add water\" alerts and the falling-pressure warning. From an OpenTherm Gateway, 0 bar counts as unknown: it shows 0 after a restart.",
           "outdoor": "A real outdoor temperature sensor, raw: not a template that falls back to a forecast — that hides the sensor's failure, and the check then compares forecast with forecast. The forecast goes in the weather entity below. For degree-days and the curve; checked against the weather entity: one stuck, far off or showing the forecast itself is named, and a stuck or far-off one is left out of the curve.",
           "ch_setpoint": "The flow setpoint the boiler received, e.g. the gateway's \"Control setpoint 1\" on its boiler device. Required for water-temperature control: each write is checked against it. The entity you write, or EMS-ESP's selflowtemp, shows the setpoint as unverified.",
@@ -602,6 +631,10 @@
           "return": "Return temperature",
           "modulation": "Modulation",
           "dhw_active": "Hot water (DHW) active",
+          "dhw_temperature": "Hot-water temperature",
+          "dhw_setpoint": "Hot-water setpoint, as the boiler confirms it",
+          "dhw_enabled": "Hot water enabled",
+          "dhw_hysteresis": "Boiler's hot-water switch-on difference",
           "pressure": "Water pressure",
           "outdoor": "Outdoor temperature (boiler sensor)",
           "ch_setpoint": "Heating setpoint",
@@ -625,6 +658,10 @@
           "return": "Its age limit in minutes. Empty (default): automatic; 0: only availability counts. Shorter than the source's reporting interval, a steady value counts as stale.",
           "modulation": "Its age limit in minutes. Empty (default): automatic; 0: only availability counts. Shorter than the source's reporting interval, a steady value counts as stale.",
           "dhw_active": "Its age limit in minutes. Empty (default): automatic; 0: only availability counts. Shorter than the source's reporting interval, a steady value counts as stale.",
+          "dhw_temperature": "Its age limit in minutes. Empty (default): automatic; 0: only availability counts. Shorter than the source's reporting interval, a steady value counts as stale.",
+          "dhw_setpoint": "Its age limit in minutes. Empty (default): automatic; 0: only availability counts. Shorter than the source's reporting interval, a steady value counts as stale.",
+          "dhw_enabled": "Its age limit in minutes. Empty (default): automatic; 0: only availability counts. Shorter than the source's reporting interval, a steady value counts as stale.",
+          "dhw_hysteresis": "Its age limit in minutes. Empty (default): automatic; 0: only availability counts. Shorter than the source's reporting interval, a steady value counts as stale.",
           "pressure": "Its age limit in minutes. Empty (default): automatic; 0: only availability counts. Shorter than the source's reporting interval, a steady value counts as stale.",
           "outdoor": "Its age limit in minutes. Empty (default): automatic; 0: only availability counts. Shorter than the source's reporting interval, a steady value counts as stale.",
           "ch_setpoint": "Its age limit in minutes. Empty (default): automatic; 0: only availability counts. Shorter than the source's reporting interval, a steady value counts as stale.",
@@ -868,26 +905,6 @@
           "own_room_controller": "Tick only if the boiler has its own room controller and the relay after hand-back is \"on\": when VT gives no answer, the relay goes on and that controller heats. With \"off\" the tick changes nothing. Off by default.",
           "boiler_heats_above_w": "The boiler's electric power, in W, above which it counts as heating. Empty (default): power is not used as proof. Too low: standby counts as heating; too high: real heating is missed."
         }
-      },
-      "hot_water": {
-        "title": "Hot water",
-        "description": "Off by default. On: the plugin gives Home Assistant a \"Hot-water setpoint\" number that writes the boiler's hot-water setpoint — only when you or an automation change it, at most 10 times in 24 hours, never by itself. This setting may be kept in the boiler's or gateway's permanent memory, which wears with writes: the one exception to the plugin's rule of never writing there, made on purpose. Hot water is never switched on or off, and nothing is scheduled.",
-        "data": {
-          "hot_water_setpoint": "Set the hot-water setpoint from Home Assistant",
-          "hot_water_gateway": "Gateway",
-          "hot_water_entity": "Hot-water setpoint entity",
-          "hot_water_read_back": "Boiler's hot-water setpoint (read-back)",
-          "hot_water_bound_low": "Boiler's lowest hot-water setpoint",
-          "hot_water_bound_high": "Boiler's highest hot-water setpoint"
-        },
-        "data_description": {
-          "hot_water_setpoint": "Off by default. On: a number entity writes the boiler's hot-water setpoint when it is set — by you or an automation — never by itself, at most 10 times in 24 hours. Too high scalds at the tap; too low may starve it or let bacteria grow in a tank.",
-          "hot_water_gateway": "The gateway on this boiler, where control names none and several are set up.",
-          "hot_water_entity": "The number that sets the boiler's hot-water setpoint: on EMS-ESP its selected hot-water temperature (dhw seltemp), on ESPHome its hot-water setpoint. Its own minimum and maximum bound the value.",
-          "hot_water_read_back": "Optional: the boiler's own hot-water setpoint as it reports it (OpenTherm ID 56; on the OTGW firmware TdhwSet). The entity then shows it, and says when a value written is not taken.",
-          "hot_water_bound_low": "Optional: the lowest hot-water setpoint the boiler accepts (OpenTherm ID 48, its lower byte). With both bounds the value stays within them; without, within 35–65 °C.",
-          "hot_water_bound_high": "Optional: the highest hot-water setpoint the boiler accepts (OpenTherm ID 48, its upper byte)."
-        }
       }
     },
     "error": {
@@ -976,9 +993,8 @@
       "emitter_twice": "A zone is underfloor or convectors, not both.",
       "vt_helper_not_input_boolean": "Pick an on/off helper (input_boolean).",
       "vt_helper_missing": "This helper does not exist in Home Assistant.",
-      "hot_water_no_gateway": "Several or no OpenTherm Gateways are set up: answer the gateway under Boiler interface first.",
-      "hot_water_entity_missing": "Pick the number entity that sets the boiler's hot-water setpoint, or switch it off.",
-      "hot_water_entity_in_another_role": "This entity already has another role: pick the one for the hot-water setpoint."
+      "dhw_control_used_by_control": "Control writes or reads this entity: pick your own hot-water entity, one the plugin does not set.",
+      "dhw_control_of_vt": "This entity belongs to Versatile Thermostat: pick the hot-water entity of your boiler or gateway, never a room's thermostat."
     }
   },
   "selector": {
@@ -2327,6 +2343,10 @@
               "modulation": "Modulation",
               "ch_setpoint": "Heating setpoint",
               "dhw_active": "Hot water (DHW) active",
+              "dhw_temperature": "Hot-water temperature",
+              "dhw_setpoint": "Hot-water setpoint",
+              "dhw_enabled": "Hot water enabled",
+              "dhw_hysteresis": "Hot-water switch-on difference",
               "pressure": "Water pressure",
               "flue_gas": "Flue gas temperature",
               "outdoor": "Outdoor temperature (boiler sensor)",
@@ -2713,23 +2733,6 @@
       "reset_heating_threshold": {
         "name": "Reset measured heating threshold"
       }
-    },
-    "number": {
-      "hot_water_setpoint": {
-        "name": "Hot-water setpoint",
-        "state_attributes": {
-          "confirmed": {
-            "name": "Taken by the boiler",
-            "state": {
-              "true": "Yes",
-              "false": "No"
-            }
-          },
-          "writes_left": {
-            "name": "Writes left in 24 h"
-          }
-        }
-      }
     }
   },
   "exceptions": {
@@ -2939,15 +2942,6 @@
     },
     "blocked_vt_command_not_helper": {
       "message": "Versatile Thermostat's central boiler commands switch something other than the helper picked here, so two controllers would drive the boiler. Point both commands at the helper — a repair issue names what they switch now. Other reasons: {count} (all are listed on the control state)."
-    },
-    "hot_water_rate_limited": {
-      "message": "The hot-water setpoint was written {limit} times in the last 24 hours: no more until the oldest write is a day old. The boiler may keep this value in memory that wears with writes."
-    },
-    "hot_water_outside_bounds": {
-      "message": "The hot-water setpoint must lie between {low} and {high} °C."
-    },
-    "hot_water_write_failed": {
-      "message": "The hot-water setpoint could not be written: {error}"
     }
   },
   "issues": {

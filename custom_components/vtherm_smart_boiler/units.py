@@ -21,6 +21,14 @@ _FROM_CELSIUS: dict[str, Callable[[float], float]] = {
     "F": lambda v: v * 9.0 / 5.0 + 32.0,
     "K": lambda v: v + 273.15,
 }
+# I14.20: a difference of temperatures by its scale alone — 5 °F apart is 2.8 K, never −15 °C.
+_DIFFERENCE: dict[str, float] = {
+    "K": 1.0,
+    "°C": 1.0,
+    "C": 1.0,
+    "°F": 5.0 / 9.0,
+    "F": 5.0 / 9.0,
+}
 # Every pressure unit Home Assistant knows (2026.9), in bar.
 _PRESSURE: dict[str, float] = {
     "bar": 1.0,
@@ -81,6 +89,13 @@ def temperature_unit_known(unit: object, unitless: str | None = "°C") -> bool:
     return (_unit(unit, unitless) or "") in _FROM_CELSIUS
 
 
+def difference_to_kelvin(value: float, unit: object, unitless: str | None = "°C") -> float | None:
+    """I14.20: a difference of temperatures in kelvin; ``None`` for an unknown unit; no unit is
+    taken as ``unitless``, as a temperature is."""
+    factor = _DIFFERENCE.get(_unit(unit, unitless) or "")
+    return None if factor is None else value * factor
+
+
 def pressure_to_bar(value: float, unit: object) -> float | None:
     factor = _PRESSURE.get(_unit(unit, "bar") or "")
     return None if factor is None else value * factor
@@ -138,6 +153,8 @@ def signal_value(
         return None
     if spec.kind is SignalKind.TEMPERATURE:
         converted = temperature_to_celsius(number, unit, unitless)
+    elif spec.kind is SignalKind.TEMPERATURE_DIFFERENCE:
+        converted = difference_to_kelvin(number, unit, unitless)
     elif spec.kind is SignalKind.PRESSURE:
         converted = pressure_to_bar(number, unit)
     elif spec.kind is SignalKind.POWER:

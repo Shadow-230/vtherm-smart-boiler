@@ -36,6 +36,7 @@ from page_checks import (
     curve_problems,
     days_problems,
     draft_problems,
+    hot_water_problems,
     installation_problems,
 )
 from walk import CONTROL_BLOCKED, save_options
@@ -580,7 +581,8 @@ async def D7(r: Run):
 
 async def D8(r: Run):
     """a hot-water draw under control: no outside change, "boiler gives no heat" on for hot water
-    and off after it, nothing of SmartPI called, DHW bit untouched"""
+    and off after it, nothing of SmartPI called, DHW bit untouched; the Boiler page sees the
+    draw running, then ended (I14.20)"""
     await r.switch(True)
     await r.ha.wait(900)
     # A room calls — its valve open — so heating is wanted when the draw starts (I12.9).
@@ -596,8 +598,21 @@ async def D8(r: Run):
         shown["state"] == "on" and shown["attributes"].get("reason") == "hot_water",
         f"gives no heat for hot water: {shown['state']} {shown['attributes'].get('reason')}",
     )
+    # I14.20: the page's hot-water charges, from "hot water active" — the draw running.
+    charges = await r.ha.ws_cmd({"type": "vtherm_smart_boiler/hot_water"})
+    running = charges.get("ongoing") or {}  # its time is Home Assistant's clock: only its shape
+    r.check(
+        isinstance(running.get("start"), (int, float)) and running.get("end") is None,
+        f"the page sees the draw running: {charges.get('ongoing')}",
+    )
     await r.ha.wait(540 + 1800)
     r.check(await r.s("no_heat") == "off", f"heat again: {await r.s('no_heat')}")
+    charges = await r.ha.ws_cmd({"type": "vtherm_smart_boiler/hot_water"})
+    last = charges.get("last") or {}
+    r.check(
+        charges.get("ongoing") is None and abs(float(last.get("seconds") or 0) - 600) < 120,
+        f"the page sees the draw ended, about 10 min: {last}",
+    )
     smartpi = [c for c in r.ha.calls if c[0] >= t and c[1] == "vtherm_smartpi"]
     r.check(smartpi == [], f"nothing of SmartPI called: {smartpi}")
     r.check(
@@ -2125,8 +2140,8 @@ async def I2(r: Run):
 
 async def P2(r: Run):
     """what the Boiler page reads on a real Home Assistant: the installation, the curve and a
-    draft of it that saves nothing, the days and the burns (J4 of 2026-11-18: the pack read only
-    the journal; the checks are in page_checks.py)"""
+    draft of it that saves nothing, the days, the burns and the hot-water charges (J4 of
+    2026-11-18: the pack read only the journal; the checks are in page_checks.py)"""
 
     async def ask(command: str, **fields) -> dict:
         return await r.ha.ws_cmd({"type": f"vtherm_smart_boiler/{command}", **fields})
@@ -2146,6 +2161,7 @@ async def P2(r: Run):
         r.check(after.get("curve") == settings, "the draft saved nothing")
     told("the days", days_problems(await ask("days")))
     told("the burns", burns_problems(await ask("burns")))
+    told("the hot-water charges", hot_water_problems(await ask("hot_water")))  # I14.20
 
 
 SCENARIOS.update(

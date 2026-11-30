@@ -312,6 +312,76 @@ async def test_the_firmwares_entities_are_suggested_from_its_topics(
     assert mqtt_entities(hass, "OTGW", "otgw-1") == {}
 
 
+async def test_the_firmwares_hot_water_entities_are_suggested_past_its_climates(
+    hass: HomeAssistant,
+) -> None:
+    """I14.20: the firmware's hot water — Tdhw, TdhwSet, dhw_enable — suggested by the field's
+    own domains: the firmware's "DHW Control" climate reads the same topics and is no candidate,
+    so "hot water active" is suggested beside it too; a number of the user's whose state is
+    TdhwSet is the setpoint's control."""
+    from types import SimpleNamespace
+
+    from custom_components.vtherm_smart_boiler.config_flow import mqtt_entities
+
+    base = "OTGW/value/otgw-1/"
+    climate = {f"{base}{label}": 1 for label in ("Tdhw", "TdhwSet", "domestichotwater")}
+    debug = {
+        "climate.dhw_control": {"subscriptions": climate | {f"{base}dhw_enable": 1}},
+        "sensor.tdhw": {"subscriptions": {f"{base}Tdhw": 1}},
+        "sensor.tdhwset": {"subscriptions": {f"{base}TdhwSet": 1}},
+        "number.dhw_setpoint": {"subscriptions": {f"{base}TdhwSet": 1}},
+        "binary_sensor.dhw_enable": {"subscriptions": {f"{base}dhw_enable": 1}},
+        "binary_sensor.dhw": {"subscriptions": {f"{base}domestichotwater": 1}},
+    }
+    hass.data["mqtt"] = SimpleNamespace(debug_info_entities=debug)
+    assert mqtt_entities(hass, "OTGW", "otgw-1") == {
+        "dhw_active": "binary_sensor.dhw",
+        "dhw_temperature": "sensor.tdhw",
+        "dhw_setpoint": "sensor.tdhwset",
+        "dhw_setpoint_control": "number.dhw_setpoint",
+        "dhw_enabled": "binary_sensor.dhw_enable",
+    }
+    # Without a writable entity of the user's that reads TdhwSet: the firmware's own climate.
+    del debug["number.dhw_setpoint"]
+    assert mqtt_entities(hass, "OTGW", "otgw-1")["dhw_setpoint_control"] == "climate.dhw_control"
+
+
+async def test_a_hot_water_control_is_never_an_entity_control_sets_nor_vts(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    """I14.20: the page would change a value the plugin sets — refused; so is any of VT's
+    entities, its thermostats first: hot water has no VT thermostat (the owner, 2026-11-30). The
+    user's own entity is taken — a climate of another integration too —, and nothing of the
+    plugin's reads it as a signal or gives it an age limit."""
+    from homeassistant.helpers import entity_registry as er
+
+    from custom_components.vtherm_smart_boiler.config_flow import (
+        SIGNAL_FIELDS,
+        freshness_schema,
+        hot_water_control_error,
+    )
+
+    registry = er.async_get(hass)
+    room = registry.async_get_or_create("climate", "versatile_thermostat", "room").entity_id
+    tank = registry.async_get_or_create("climate", "mqtt", "otgw-1-dhw_control").entity_id
+    options = {"control": {"setpoint_entity": "number.ch_setpoint"}}
+    used = {"dhw_setpoint_control": "number.ch_setpoint"}
+    assert hot_water_control_error(hass, options, used) == {
+        "dhw_setpoint_control": "dhw_control_used_by_control"
+    }
+    assert hot_water_control_error(hass, options, {"dhw_setpoint_control": room}) == {
+        "dhw_setpoint_control": "dhw_control_of_vt"
+    }
+    assert hot_water_control_error(hass, options, {"dhw_enable_control": room}) == {
+        "dhw_enable_control": "dhw_control_of_vt"
+    }
+    assert hot_water_control_error(hass, options, {"dhw_setpoint_control": tank}) == {}
+    assert hot_water_control_error(hass, options, {"dhw_setpoint_control": "number.dhw"}) == {}
+    assert "climate" in SIGNAL_FIELDS["dhw_setpoint_control"][0]["domain"]
+    stored = {"signals": {"dhw_temperature": "sensor.tank", "dhw_heat_now": "script.heat"}}
+    assert {str(m) for m in freshness_schema(stored).schema} == {"dhw_temperature"}
+
+
 async def test_an_entity_feeding_two_signals_names_the_other_field(
     hass: HomeAssistant, entities: dict[str, str]
 ) -> None:
@@ -5269,14 +5339,15 @@ async def test_a_relay_asks_whether_the_boiler_is_read_through_another_integrati
     too — No by default: only what a relay reads is offered. Yes shows the form again with every
     boiler signal (A2). No again removes the other signals at the save, and their age limits
     with them (D7); the freshness step says its limits judge the monitor only."""
-    from custom_components.vtherm_smart_boiler.config_flow import SIGNAL_FIELDS
+    from custom_components.vtherm_smart_boiler.config_flow import HOT_WATER_FIELDS, SIGNAL_FIELDS
     from custom_components.vtherm_smart_boiler.const import RELAY_SIGNALS
 
     entry_id = await create_entry(hass, entities, "simple", boiler_class="on_off", panels=True)
     entry = hass.config_entries.async_get_entry(entry_id)
     assert entry is not None
     assert entry.options["boiler"]["relay_reads_boiler"] is False  # the default, saved
-    simple = {key for key, (_f, shown) in SIGNAL_FIELDS.items() if shown}
+    # A single-function boiler: no hot-water field (I14.20).
+    simple = {key for key, (_f, shown) in SIGNAL_FIELDS.items() if shown} - set(HOT_WATER_FIELDS)
     signals = {"flame": entities["flame"], "flow": entities["flow"]}
 
     menu = await hass.config_entries.options.async_init(entry_id)

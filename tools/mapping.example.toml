@@ -24,6 +24,10 @@ flow = "sensor.boiler_flow_temperature"
 # fault_indication = "binary_sensor.boiler_fault_indication"  # the boiler's general fault bit
 # failed_ignitions = "sensor.boiler_unsuccessful_burner_starts"  # the boiler's own count
 # flame_losses = "sensor.boiler_flame_signal_too_low"       # of starts failed, of flames lost
+# dhw_temperature = "sensor.boiler_dhw_temperature"          # hot water: its temperature (ID 26),
+# dhw_setpoint = "sensor.boiler_dhw_setpoint"                # the setpoint the boiler confirms,
+# dhw_enabled = "binary_sensor.boiler_dhw_enabled"           # hot water enabled by the master,
+# dhw_hysteresis = "sensor.boiler_dhw_switch_on_difference"  # the boiler's switch-on difference
 
 [weather]
 # entity = "weather.home"
