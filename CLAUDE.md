@@ -149,6 +149,9 @@ Each topic lives only in its file; do not copy it here.
   once its code (`devenv/j4/*.py`) shows it can bring the changed situation about in the
   simulator; where none can, the section says so and names what covers the change instead (the
   user's rule, 2026-10-14, after J4 found seven sections naming scenarios that could not).
+  A pull request names no release — no "beta", no version in its title or description: the
+  release decides what goes into which version. A change's changelog entry goes under
+  `[Unreleased]`; only the release's preparation gives entries a version (the owner, 2026-11-30).
   The bot's token has no `workflow` scope: a push that changes `.github/workflows/` waits until
   the user grants it for that one push (`gh auth refresh -h github.com -s workflow`) and takes it
   back at once (`gh auth refresh -h github.com --remove-scopes workflow`); Claude checks
