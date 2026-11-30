@@ -2838,16 +2838,15 @@ async def test_the_lowest_above_the_circuits_maximum_is_refused(
 ) -> None:
     """PB-26 with I8 (decision F2): the circuit's maximum, 40 °C, is the highest water
     temperature: a lowest of 45 °C cannot pass the curve step — the hand-back would send 45
-    first, and control could never give it; the design flow between the two is refused. A
-    lowest below the maximum, with the design flow at it, passes."""
+    first, and control could never give it. A lowest below the maximum passes. (I14.12: the
+    stored curve, 55 °C at −15 °C, is above both; the page changes it.)"""
     integrations_running(rig)
     await set_up(rig, add_entry(rig, with_circuit(rig, {"max_flow": 40})))
     flow = await _first_control_step(rig, GATEWAY_ANSWER | {"confirmed_entity": CONFIRMED})
     configure = control_chain.chained(rig.hass.config_entries.options)
-    curve = CURVE_ANSWER | {"slope": 0.57, "hard_min": hard_min}  # 40 °C at −15 °C
-    flow = await configure(flow["flow_id"], curve)
+    flow = await configure(flow["flow_id"], CURVE_ANSWER | {"hard_min": hard_min})
     if refused:
-        assert flow["errors"] == {"hard_min": "hard_min_not_below_design_flow"}
+        assert flow["errors"] == {"hard_min": "hard_min_above_max"}
     else:
         assert not flow.get("errors")
 
@@ -5724,7 +5723,9 @@ async def test_control_added_back_after_removal_starts_off(
 
 # --- V4: the hand-back's bookkeeping (P-12, P-42, P-49, P-50, P-51, P-52; Open after R6 #8) -----
 
-CURVE_ANSWER = {"slope": 1.0, "hard_min": 25}  # I14.11
+# I14.12: the "Heating curve" item asks the lowest water; the slope and shift are the Boiler
+# page's — the rig's stored curve (slope 1.0) stays.
+CURVE_ANSWER = {"hard_min": 25}
 
 
 async def _through_alarms(rig: Rig, flow: Any) -> Any:

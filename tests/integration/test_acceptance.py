@@ -1518,7 +1518,8 @@ async def test_options_flow_configures_control_on_the_simulator(rig: Rig) -> Non
     up through the stub's config flow, as at J4 — options → the connection (an entry made before
     the question answers it first, then the mode) → "Boiler interface" (I8, decision D2: the one
     gateway ``sim`` taken without asking, the topology and the thermostat terminals) → the
-    heating curve's item → "Save and finish" (I7): the flow completes; the plugin then controls
+    heating curve's item → "Save and finish" (I7): the flow completes; the curve entered as the
+    Boiler page enters it (I14.12); the plugin then controls
     the simulated boiler through it, its setpoint confirmed by the gateway's read-back and its
     heating switch by the boiler's "Central heating 1"."""
     await start(rig, with_control=False)
@@ -1559,7 +1560,7 @@ async def test_options_flow_configures_control_on_the_simulator(rig: Rig) -> Non
     assert "control" not in result["menu_options"]
     result = await options_step(rig, result, {"next_step_id": "control_curve"})
     assert result["step_id"] == "control_curve"
-    curve = {"slope": 1.0, "hard_min": 25}  # the highest: the circuit's
+    curve = {"hard_min": 25}  # the highest: the circuit's; the slope: the Boiler page's
     result = await options_step(rig, result, curve)
     assert result["type"] == "menu"  # I7: back at the menu, nothing saved yet
     # I12: the helper VT's central boiler switches, in the control behaviour's item.
@@ -1574,6 +1575,15 @@ async def test_options_flow_configures_control_on_the_simulator(rig: Rig) -> Non
     control = rig.entry.options["control"]
     assert (control["write_path"], control["gateway_id"]) == ("opentherm_gw", "sim")
     assert control["vt_boiler_helper"] == VT_HELPER
+    assert "curve" not in control  # I14.12: control waits for the curve, entered on the page
+    from custom_components.vtherm_smart_boiler.config_flow import PAGE_START
+
+    page = await hass.config_entries.options.async_init(rig.entry.entry_id, data=PAGE_START)
+    result = await options_step(rig, page, {"slope": 1.0, "shift": 0.0})
+    result = await options_step(rig, result, {"next_step_id": "save"})
+    assert result["type"] == "create_entry"
+    await hass.async_block_till_done()
+    assert rig.entry.options["control"]["curve"] == {"slope": 1.0, "shift": 0.0}
     await rig.switch(True)
     await rig.advance(600, step=30.0)
     assert rig.setpoints()
