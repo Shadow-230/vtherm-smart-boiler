@@ -39,10 +39,11 @@ BASE_GATEWAY: dict[str, object] = {
     "max_flow_alarm": None,
     "max_flow_alarm_min": None,
     # Heating curve (I14.11): the slope and shift the migration fits to the earlier base — 55 °C
-    # at −15 °C on the radiators' exponent 1.3, 40.1 °C at +3 °C — within 0.3 K. I14.12: saved
-    # on the Boiler page (``walk.save_page``), as are the ramp and the decision interval below.
-    "slope": 0.96,
-    "shift": 1.5,
+    # at −15 °C on the radiators' exponent 1.3, 40.1 °C at +3 °C — within 0.25 K, never colder on
+    # the coldest days (J4 F26). I14.12: saved on the Boiler page (``walk.save_page``), as are the
+    # ramp and the decision interval below.
+    "slope": 0.97,
+    "shift": 1.3,
     "hard_min": 20.0,
     "comfort_correction": False,
     # Control behaviour; "off" is asked only at the simple level, where S-49 refuses it. VT's
