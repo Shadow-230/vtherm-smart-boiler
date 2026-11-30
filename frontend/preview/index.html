@@ -101,14 +101,20 @@
       contributions: { weather: 0.41, dhw: -0.08, settings: 0.09, other: 0.04 },
       not_judged: [], other_within_normal: true,
     }),
-    entity("sensor.verdict", "worth_it", {
-      monitoring_since: "2026-10-02T06:00:00+00:00", days_left_out: 3,
+    entity("sensor.verdict", "not_worth_it", {
+      monitoring_since: "2026-10-02T06:00:00+00:00", days_left_out: 3, provisional: true, heating_days: 12,
       reasons: [
-        { code: "good_condensing", kind: "fine", value: 0.96, limit: 0.5 },
-        { code: "frequent_starts", kind: "problem", value: 3.4, limit: 3, changed_by_control: true },
-        { code: "short_burns", kind: "problem", value: 0.46, limit: 0.3, changed_by_control: false },
-        { code: "load_unknown", kind: "missing", value: null, limit: null, detail: "estimate_only" },
+        {
+          code: "start_loss_high", kind: "problem", value: 0.012, limit: 0.01, changed_by_control: false,
+          short_share: 0.46, very_short_share: 0.18,
+        },
+        { code: "load_often_below_min_power", kind: "info", value: 0.34, limit: 0.3, min_to_design: 0.35 },
+        { code: "few_starts", kind: "fine", value: 1.2, limit: 1.5 },
+        { code: "good_condensing", kind: "fine", value: 0.96, limit: 0.9, mean_return: f ? 106 : 41 },
       ],
+      sizing: {
+        min_power_kw: 3.5, max_power_kw: 28, design_load_kw: 10, design_outdoor: f ? 5 : -15, min_to_design: 0.35,
+      },
     }),
     entity("sensor.signal_problems", "1", {
       signals: {

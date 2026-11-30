@@ -13,6 +13,7 @@ import {
   buildingValue,
   entityText,
   signalList,
+  verdictProvisional,
   verdictReasons,
   verdictSizing,
   type AlarmInfo,
@@ -43,6 +44,7 @@ const ICONS: Record<Severity | SignalStatus | ReasonInfo["kind"], string> = {
   unavailable: "!",
   not_mapped: "–",
   problem: "!",
+  info: "i",
   missing: "?",
   data: "…",
   fine: "✓",
@@ -124,17 +126,36 @@ export class SmartBoilerStatus extends LitElement {
     const shown = (v: number) =>
       unit === "share"
         ? `${this.number(v * 100, 0)} %`
-        : unit === "per_hour"
-          ? `${this.number(v, 1)} /h`
-          : unit === "days"
-            ? this.t("checks.days", { value: this.number(v, 1) })
-            : this.number(v, 0);
+        : unit === "loss"
+          ? `${this.number(v * 100, 1)} %`
+          : unit === "per_hour"
+            ? `${this.number(v, 1)} /h`
+            : unit === "days"
+              ? this.t("checks.days", { value: this.number(v, 1) })
+              : this.number(v, 0);
     const value = shown(reason.value);
     const against = reason.limit == null ? value : this.t("checks.against", { value, limit: shown(reason.limit) });
-    // I13.5: beside the short burns' share, the share under 3 minutes.
-    return reason.very_short_share == null
-      ? against
-      : `${against} · ${this.t("checks.under_3_min", { value: `${this.number(reason.very_short_share * 100, 0)} %` })}`;
+    return [against, ...this.reasonFigures(reason)].join(" · ");
+  }
+
+  /** The figures beside a reason: the shares under 10 and 3 minutes beside the start loss
+   * (I13.5), the mean return beside the condensing share, the boiler's lowest output against
+   * the design load beside the load. */
+  private reasonFigures(reason: ReasonInfo): string[] {
+    const percent = (v: number) => `${this.number(v * 100, 0)} %`;
+    const figures: string[] = [];
+    if (reason.short_share != null) figures.push(this.t("checks.under_10_min", { value: percent(reason.short_share) }));
+    if (reason.very_short_share != null)
+      figures.push(this.t("checks.under_3_min", { value: percent(reason.very_short_share) }));
+    if (reason.mean_return != null)
+      figures.push(
+        this.t("checks.mean_return", {
+          value: formatTemperature(attributeCelsius(reason.mean_return), this.language, 0),
+        }),
+      );
+    if (reason.min_to_design != null)
+      figures.push(this.t("checks.min_to_design", { value: percent(reason.min_to_design) }));
+    return figures;
   }
 
   private reasonNote(reason: ReasonInfo): string {
@@ -153,6 +174,7 @@ export class SmartBoilerStatus extends LitElement {
       ? entityText(this.texts, "sensor", "verdict", `state.${state}`, this.hass?.formatEntityState?.(sensor) ?? state)
       : this.t("checks.not_known");
     const reasons = verdictReasons(sensor);
+    const provisional = known && state !== "not_enough_data" ? verdictProvisional(sensor) : null;
     const since = sensor.attributes.monitoring_since;
     const leftOut = sensor.attributes.days_left_out;
     const date = typeof since === "string" ? new Date(since) : null;
@@ -162,6 +184,13 @@ export class SmartBoilerStatus extends LitElement {
         <button class="link" @click=${() => this.moreInfo(sensor.entity_id)}>${this.t("checks.history")}</button>
       </div>
       <div class="verdict ${known ? state : "none"}">${stateText}</div>
+      ${provisional
+        ? html`<p class="muted small">
+            ${provisional.heatingDays == null
+              ? this.t("checks.provisional")
+              : this.t("checks.provisional_days", { count: String(provisional.heatingDays) })}
+          </p>`
+        : nothing}
       <p class="muted small">
         ${date && !Number.isNaN(date.getTime())
           ? this.t("checks.since", { date: date.toLocaleDateString(this.language, { day: "numeric", month: "long", year: "numeric", timeZone: profileZone(this.hass) }) })
@@ -204,6 +233,8 @@ export class SmartBoilerStatus extends LitElement {
           outdoor: formatTemperature(attributeCelsius(sizing.designOutdoor), this.language, 0),
         }),
       );
+    if (sizing.minToDesign != null)
+      parts.push(this.t("checks.sizing_ratio", { value: `${this.number(sizing.minToDesign * 100, 0)} %` }));
     return html`<p class="muted small"><b>${this.t("checks.sizing")}:</b> ${parts.join(" · ")}</p>`;
   }
 
@@ -583,6 +614,9 @@ export class SmartBoilerStatus extends LitElement {
     .mark.ok,
     .mark.fine {
       background: var(--sb-good);
+    }
+    .mark.info {
+      background: var(--info-color, var(--primary-color));
     }
     .chip {
       flex: none;

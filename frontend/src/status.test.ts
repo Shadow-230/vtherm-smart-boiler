@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { alarmList, buildingValue, entityText, signalList, verdictReasons, verdictSizing } from "./status";
+import {
+  alarmList,
+  buildingValue,
+  entityText,
+  signalList,
+  verdictProvisional,
+  verdictReasons,
+  verdictSizing,
+} from "./status";
 import type { HassEntity } from "./types";
 
 const entity = (entity_id: string, state: string, attributes: Record<string, unknown> = {}): HassEntity => ({
@@ -23,11 +31,12 @@ describe("the plugin's own texts", () => {
 });
 
 describe("the verdict's reasons", () => {
-  it("puts problems first, then what is missing, the data and what is fine", () => {
+  it("puts problems first, then information, what is missing, the data and what is fine", () => {
     const verdict = entity("sensor.verdict", "not_worth_it", {
       reasons: [
-        { code: "long_burns", kind: "fine", value: 0.1, limit: 0.3 },
+        { code: "start_loss_low", kind: "fine", value: 0.004, limit: 0.01 },
         { code: "load_unknown", kind: "missing", value: null, limit: null, detail: "estimate_only" },
+        { code: "some_condensing", kind: "info", value: 0.7, limit: 0.9 },
         { code: "frequent_starts", kind: "problem", value: 4.2, limit: 3, changed_by_control: false },
         { code: "odd", kind: "something else" },
         "not a reason",
@@ -35,18 +44,36 @@ describe("the verdict's reasons", () => {
     });
     expect(verdictReasons(verdict)).toEqual([
       { code: "frequent_starts", kind: "problem", value: 4.2, limit: 3, changed_by_control: false },
+      { code: "some_condensing", kind: "info", value: 0.7, limit: 0.9 },
       { code: "load_unknown", kind: "missing", value: null, limit: null, detail: "estimate_only" },
-      { code: "long_burns", kind: "fine", value: 0.1, limit: 0.3 },
+      { code: "start_loss_low", kind: "fine", value: 0.004, limit: 0.01 },
     ]);
   });
 
-  it("keeps the share under 3 minutes beside the short burns' (I13.5)", () => {
+  it("keeps the figures beside a reason: the shares under 10 and 3 minutes, the mean return, the ratio", () => {
     const verdict = entity("sensor.verdict", "worth_it", {
-      reasons: [{ code: "short_burns", kind: "problem", value: 0.6, limit: 0.5, very_short_share: 0.2 }],
+      reasons: [
+        { code: "start_loss_high", kind: "problem", value: 0.012, limit: 0.01, short_share: 0.6, very_short_share: 0.2 },
+        { code: "good_condensing", kind: "fine", value: 0.95, limit: 0.9, mean_return: 41.5 },
+        { code: "load_often_below_min_power", kind: "info", value: 0.35, limit: 0.3, min_to_design: "x" },
+      ],
     });
     expect(verdictReasons(verdict)).toEqual([
-      { code: "short_burns", kind: "problem", value: 0.6, limit: 0.5, very_short_share: 0.2 },
+      { code: "start_loss_high", kind: "problem", value: 0.012, limit: 0.01, short_share: 0.6, very_short_share: 0.2 },
+      { code: "load_often_below_min_power", kind: "info", value: 0.35, limit: 0.3 },
+      { code: "good_condensing", kind: "fine", value: 0.95, limit: 0.9, mean_return: 41.5 },
     ]);
+  });
+
+  it("says when a verdict is provisional, with its days with heating where known", () => {
+    expect(verdictProvisional(entity("sensor.verdict", "worth_it", { provisional: true, heating_days: 9 }))).toEqual({
+      heatingDays: 9,
+    });
+    expect(verdictProvisional(entity("sensor.verdict", "worth_it", { provisional: true }))).toEqual({
+      heatingDays: null,
+    });
+    expect(verdictProvisional(entity("sensor.verdict", "worth_it", { provisional: false, heating_days: 25 }))).toBeNull();
+    expect(verdictProvisional(undefined)).toBeNull();
   });
 
   it("has none without the sensor or its reasons", () => {
@@ -58,11 +85,23 @@ describe("the verdict's reasons", () => {
 describe("the boiler against the house (I13.4)", () => {
   it("reads the outputs and the design load where known", () => {
     const verdict = entity("sensor.verdict", "not_worth_it", {
-      sizing: { min_power_kw: 4, max_power_kw: 25, design_load_kw: 8.8, design_outdoor: -15 },
+      sizing: { min_power_kw: 4, max_power_kw: 25, design_load_kw: 8.8, design_outdoor: -15, min_to_design: 0.45 },
     });
-    expect(verdictSizing(verdict)).toEqual({ minPower: 4, maxPower: 25, designLoad: 8.8, designOutdoor: -15 });
+    expect(verdictSizing(verdict)).toEqual({
+      minPower: 4,
+      maxPower: 25,
+      designLoad: 8.8,
+      designOutdoor: -15,
+      minToDesign: 0.45,
+    });
     const partial = entity("sensor.verdict", "not_worth_it", { sizing: { min_power_kw: 4, max_power_kw: "x" } });
-    expect(verdictSizing(partial)).toEqual({ minPower: 4, maxPower: null, designLoad: null, designOutdoor: null });
+    expect(verdictSizing(partial)).toEqual({
+      minPower: 4,
+      maxPower: null,
+      designLoad: null,
+      designOutdoor: null,
+      minToDesign: null,
+    });
   });
 
   it("has none without any of them", () => {
