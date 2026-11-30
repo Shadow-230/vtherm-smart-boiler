@@ -342,7 +342,8 @@
       // The rooms calling are not recorded; the circuits they are on are.
       push("sensor.calling", String(calls.length), { calling_circuits: circuitsOf(calls) }, lu);
       const decides = calls.length && !off; // ?off=1: control decides nothing
-      push("sensor.control_setpoint", decides ? String(T(sp)) : "unknown", { unit_of_measurement: U, requested: decides ? T(sp) : null, read_back: decides ? T(sp) : null }, lu);
+      // As the recorder keeps it: the confirmed setpoint, without `requested` and `read_back`.
+      push("sensor.control_setpoint", decides ? String(T(sp)) : "unknown", { unit_of_measurement: U }, lu);
       push("sensor.control_state", off ? "disabled" : calls.length ? "heating" : "idle", {
         reasons_text: calls.length ? (lang === "pl" ? "pokoje wołają o ciepło" : "rooms call for heat") : (lang === "pl" ? "żaden pokój nie woła" : "no room calls"),
         target: decides ? sp : null, curve_outdoor: off ? null : o, curve_room: room,
