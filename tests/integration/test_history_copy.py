@@ -351,6 +351,49 @@ async def test_the_copy_is_written_hourly_and_at_home_assistants_stop(
     assert len([j for j in hass._shutdown_jobs if j.job.name == name]) == 1
 
 
+async def test_a_slow_copy_at_the_stop_is_cut_off_and_the_job_stays(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    freezer: Any,
+    recorder: Recorder,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Home Assistant gives its shutdown jobs 20 s together, control's hand-back and heat now's
+    return among them: a copy that does not get written in time at the stop is cut off and said;
+    the last-run record is written first all the same, the copy left stays as it was, and the
+    job does not remove itself while the jobs run."""
+    from custom_components.vtherm_smart_boiler import coordinator as coordinator_module
+
+    entry = await _start(hass, recorder, freezer)
+    coordinator = entry.runtime_data
+    cut = hass_storage[_key(entry)]["data"]["cut"]
+    monkeypatch.setattr(coordinator_module, "STOP_COPY_TIMEOUT_S", 0.01)
+
+    entered = asyncio.Event()
+
+    async def stuck(**_kwargs: Any) -> None:
+        if not entered.is_set():  # the stop here; the test's own teardown stops quickly
+            entered.set()
+            await asyncio.sleep(10)
+
+    monkeypatch.setattr(coordinator, "_async_save_history", stuck)
+    name = f"{DOMAIN} last run"
+    [job] = [j for j in hass._shutdown_jobs if j.job.name == name]
+    freezer.tick(timedelta(minutes=5))
+    running = hass.async_create_task(job.job.target())
+    await entered.wait()
+    freezer.tick(1)  # the clock is frozen: moved past the cap, and the timers told
+    async_fire_time_changed(hass)
+    await running
+    await hass.async_block_till_done()
+    assert "The history's copy was not written within 0 s" in caplog.text
+    alive = hass_storage[f"{DOMAIN}.{entry.entry_id}.alive"]["data"]["alive_at"]
+    assert alive == pytest.approx(dt_util.utcnow().timestamp())
+    assert hass_storage[_key(entry)]["data"]["cut"] == cut
+    assert len([j for j in hass._shutdown_jobs if j.job.name == name]) == 1
+
+
 async def test_without_the_whole_history_no_copy_is_written(
     hass: HomeAssistant, hass_storage: dict[str, Any], freezer: Any
 ) -> None:

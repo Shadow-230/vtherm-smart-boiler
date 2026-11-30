@@ -348,6 +348,10 @@ ROOMS_MAX_POINTS = 10_000
 # an entity flapping on every report must not grow it without end (the recorder is read instead).
 HISTORY_SAVE_S = 60 * 60
 HISTORY_STORE_MAX_SAMPLES = 400_000
+# Home Assistant gives all shutdown jobs 20 s together (Q3.3): control's hand-back 15 s of them,
+# heat now's return 5 s, side by side; the copy written at the stop — about a second — is cut off
+# at 5 s.
+STOP_COPY_TIMEOUT_S = 5.0
 # The full read of the recorder, where the copy cannot be used (the first start, other entities,
 # more than eight days down): the newest day first, then an entity-day at a time, with
 # ``const.HISTORY_READ_PAUSE_S`` after each read.
@@ -2604,9 +2608,19 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         if not self._stopped:
             await self._async_save_alive()
             await self._async_save_rooms()  # Home Assistant's stop unloads no entry (PB-57)
-            # The history's copy: built off the event loop, well inside the shutdown jobs' shared
-            # 20 s, beside control's hand-back, which it does not hold up.
-            await self._async_save_history()
+            # The history's copy: built and written off the event loop, beside control's
+            # hand-back and heat now's return, each a job of its own; capped, so it never
+            # reaches the 20 s Home Assistant gives the jobs together. Cut off, the copy left is
+            # still a valid one: the next start reads the recorder from its end.
+            try:
+                async with asyncio.timeout(STOP_COPY_TIMEOUT_S):
+                    await self._async_save_history()
+            except TimeoutError:
+                _LOGGER.warning(
+                    "The history's copy was not written within %.0f s of Home Assistant's stop; "
+                    "the next start reads the recorder since the copy before",
+                    STOP_COPY_TIMEOUT_S,
+                )
 
     async def _async_alive_tick(self, _now: datetime) -> None:
         if not self._stopped:

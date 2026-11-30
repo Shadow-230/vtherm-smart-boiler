@@ -428,8 +428,10 @@ return not confirmed within 2 minutes, or failed, is tried again every minute
 before its stop event. All shutdown jobs share one 20-second limit, after which HA cancels those
 still running; the hand-back is built to end within it. A hand-back not confirmed by then stays
 owed in the control store and is retried at the next start. The coordinator's own shutdown job
-writes the last-run record, the rooms' history and the history's copy, side by side with it; the
-copy's text and JSON are built off the event loop, well inside the limit.
+writes the last-run record, the rooms' history and the history's copy, side by side with it and
+with heat now's return; the copy's text and JSON are built off the event loop, and its write is
+cut off at 5 s (`STOP_COPY_TIMEOUT_S`), so it never reaches the limit — cut off, the copy left is
+still valid and the next start reads the recorder from its end.
 
 **Unload.** `async_unload_entry` stops the control unit first (it hands back), detaches the
 feature manager, unloads the platforms and stops the coordinator last.

@@ -444,8 +444,10 @@ które HA uruchamia przed swoim zdarzeniem zatrzymania. Wszystkie zadania zamkni
 limit 20 sekund, po którym HA anuluje te, które wciąż trwają; oddanie kotła jest zbudowane tak,
 żeby się w nim zmieścić. Oddanie niepotwierdzone do tego czasu zostaje zaległe w magazynie
 sterowania i jest ponawiane przy następnym starcie. Własne zadanie zamknięcia koordynatora
-zapisuje obok niego zapis ostatniego działania, historię pokoi i kopię historii; tekst i JSON
-kopii powstają poza pętlą zdarzeń, z dużym zapasem w tym limicie.
+zapisuje obok niego i obok powrotu „grzej teraz” zapis ostatniego działania, historię pokoi i
+kopię historii; tekst i JSON kopii powstają poza pętlą zdarzeń, a jej zapis jest przerywany po
+5 s (`STOP_COPY_TIMEOUT_S`), więc nigdy nie sięga limitu — po przerwaniu zostaje poprzednia kopia,
+nadal ważna, a następny start czyta rejestrator od jej końca.
 
 **Wyładowanie.** `async_unload_entry` najpierw zatrzymuje jednostkę sterowania (oddaje ona
 kocioł), odłącza moduł funkcji, wyładowuje platformy, a na końcu zatrzymuje koordynator.
