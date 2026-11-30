@@ -13,7 +13,10 @@
   ready, a run waiting for the charge, the last run done 25 minutes ago and the next waiting the
   30 minutes between runs, the runs of the day used, a failed return waiting for its next try, the
   return's three tries spent), ?f=1 (Home Assistant in °F: its
-  converted states and the plugin's attributes in °F, the boiler's own sensors in their °C).
+  converted states and the plugin's attributes in °F, the boiler's own sensors in their °C),
+  ?separate=1 (radiators and underfloor on two circuits straight from the boiler), ?mixed=1 (the
+  same two each behind a mixer the boiler drives), ?off=1 (control switched off: the boiler sets
+  its own water, a little above the curve, and the week's dots are its own setpoints).
 -->
 <html lang="en">
 <head>
@@ -59,16 +62,27 @@
   const zones = ["climate.living_room", "climate.bedroom", "climate.kids_room", "climate.kitchen", "climate.bathroom"];
   const circuitOf = { [zones[0]]: "floor", [zones[3]]: "floor" };
   const circuitsOf = (calls) => ["radiators", "floor"].filter((c) => calls.some((z) => (circuitOf[z] ?? "radiators") === c));
+  // ?off=1: control switched off — no water decided; the outdoor temperature the curve would use
+  // now (I15.2), and the boiler's own setpoint, which it reports and control reads back.
+  const off = query.get("off");
   const states = Object.fromEntries([
-    entity("sensor.control_state", "heating", {
-      reasons_text: lang === "pl" ? "pokoje wołają o ciepło, woda według krzywej" : "rooms call for heat, water from the curve",
-      target: T(41.1), curve_outdoor: T(3.8), curve_room: 21,
-    }),
-    entity("switch.control", "on"),
+    off
+      ? entity("sensor.control_state", "disabled", {
+          reasons_text: lang === "pl" ? "sterowanie wyłączone" : "control is off",
+          target: null, curve_outdoor: null, curve_outdoor_now: T(3.4),
+        })
+      : entity("sensor.control_state", "heating", {
+          reasons_text: lang === "pl" ? "pokoje wołają o ciepło, woda według krzywej" : "rooms call for heat, water from the curve",
+          target: T(41.1), curve_outdoor: T(3.8), curve_outdoor_now: T(3.8), curve_room: 21,
+        }),
+    entity("switch.control", off ? "off" : "on"),
+    entity("sensor.ch_setpoint", "42.0", { unit_of_measurement: "°C" }),
     // VT's central boiler's two thresholds (I14.12): VT's own number entities.
     entity("number.vt_devices", "1", { min: 0, max: 9, step: 1, mode: "box" }),
     entity("number.vt_power", "4.0", { min: 0, max: 10000, step: 0.1, unit_of_measurement: "kW" }),
-    entity("sensor.control_setpoint", String(T(41.0)), { unit_of_measurement: U, requested: T(41.0), read_back: T(41.0) }),
+    off
+      ? entity("sensor.control_setpoint", "unknown", { unit_of_measurement: U, requested: null, read_back: T(42.0) })
+      : entity("sensor.control_setpoint", String(T(41.0)), { unit_of_measurement: U, requested: T(41.0), read_back: T(41.0) }),
     entity("binary_sensor.boiler_called", "on"),
     entity("sensor.flow", "40.6", { unit_of_measurement: "°C" }),
     entity("sensor.return", "34.2", { unit_of_measurement: "°C" }),
@@ -161,12 +175,16 @@
   });
   const fresh = query.get("fresh");
   const heatnow = query.get("heatnow");
+  // I15 (the pumps): ?separate=1, radiators and underfloor on two circuits straight from the
+  // boiler; ?mixed=1, the same two each behind a mixer the boiler drives.
+  const separate = query.get("separate");
+  const mixed = query.get("mixed");
   const installation = {
     entry_id: "sample", title: "Boiler",
     boiler: combi ? { type: "combi", dhw: "combi", condensing: true, dhw_priority: true } : { type: "single_tank", dhw: "storage", condensing: true, dhw_priority: true },
     circuits: [
       {
-        id: "radiators", name: lang === "pl" ? "Grzejniki" : "Radiators", control: "unmixed_shared",
+        id: "radiators", name: lang === "pl" ? "Grzejniki" : "Radiators", control: mixed ? "through_boiler" : "unmixed_shared",
         fixed_temperature: null, max_flow: null, needed: null,
         zones: [
           ...[zones[1], zones[2], zones[4]].map((z) => ({ entity_id: z, emitter: "radiator" })),
@@ -174,8 +192,9 @@
         ],
       },
       {
-        id: "floor", name: lang === "pl" ? "Podłogówka" : "Underfloor", control: "passive_fixed",
-        fixed_temperature: 35, max_flow: 45, needed: null,
+        id: "floor", name: lang === "pl" ? "Podłogówka" : "Underfloor",
+        control: separate ? "unmixed_shared" : mixed ? "through_boiler" : "passive_fixed",
+        fixed_temperature: separate || mixed ? null : 35, max_flow: 45, needed: null,
         zones: [zones[0], zones[3]].map((z) => ({ entity_id: z, emitter: "underfloor" })),
       },
     ].slice(0, one || many ? 1 : 2).concat(many ? [
@@ -190,6 +209,7 @@
       ch_active: "binary_sensor.ch",
       dhw_temperature: "sensor.dhw_temperature", dhw_setpoint: "sensor.dhw_setpoint",
       dhw_enabled: "binary_sensor.dhw_enabled",
+      ...(off ? { ch_setpoint: "sensor.ch_setpoint" } : {}),
     },
     hot_water_controls: {
       dhw_setpoint_control: "number.dhw_setpoint", dhw_enable_control: "switch.dhw_enable",
@@ -252,15 +272,35 @@
     const problems = 20 + shift + slope * 35 <= settings.hard_min ? ["hard_min_not_below_design_flow"] : [];
     return { points, problems };
   };
-  const sampleHistory = () => {
-    const out = [];
+  // The last 7 days for the curve's dots, every 2 hours, a 20-minute heating burn each time: under
+  // control, its decisions — the outdoor temperature on the control state and the setpoint the
+  // boiler confirmed, as the recorder keeps them; with ?off=1, the boiler's own setpoint, a little
+  // above the curve, and the outdoor sensor (I15.2).
+  const sampleWeek = (m) => {
+    const out = Object.fromEntries(m.entity_ids.map((id) => [id, []]));
+    const push = (id, s, a, lu) => out[id] && out[id].push(a ? { s, a, lu } : { s, lu });
     const now = Date.now() / 1000;
     for (let h = 168; h > 0; h -= 2) {
+      const lu = now - h * 3600;
+      const first = h === 168;
       const outdoor = 1.5 + 3.5 * Math.cos((2 * Math.PI * ((h % 24) - 9)) / 24) - 2 * Math.sin(h / 30);
       const room = h % 24 < 7 ? 19 : 21;
-      out.push({ s: "heating", lu: now - h * 3600, a: { curve_outdoor: T(outdoor), target: T(sampleCurve({ room, outdoor_from: outdoor, outdoor_to: outdoor, step: 1 }).points[0][1] + (Math.sin(h) - 0.5)) } });
+      const curve = sampleCurve({ room, outdoor_from: outdoor, outdoor_to: outdoor, step: 1 }).points[0][1];
+      if (off) {
+        push("sensor.control_state", "disabled", { curve_outdoor: null }, lu);
+        push("sensor.ch_setpoint", (curve + 2.5 + 0.8 * Math.sin(h)).toFixed(1), first ? { unit_of_measurement: "°C" } : null, lu);
+      } else {
+        push("sensor.control_state", "heating", { curve_outdoor: T(outdoor) }, lu);
+        push("sensor.control_setpoint", String(T(Math.round((curve + Math.sin(h) - 0.5) * 10) / 10)), first ? { unit_of_measurement: U } : null, lu);
+      }
+      push("sensor.outdoor", outdoor.toFixed(1), first ? { unit_of_measurement: "°C" } : null, lu);
+      for (const id of ["binary_sensor.flame", "binary_sensor.ch"]) {
+        push(id, "on", null, lu);
+        push(id, "off", null, lu + 1200);
+      }
+      push("binary_sensor.dhw", "off", null, lu);
     }
-    return { "sensor.control_state": out };
+    return out;
   };
   // A sample day for the last 24 h, every 10 minutes — stand-in arithmetic, not a real house.
   const sampleDay = (m) => {
@@ -301,10 +341,11 @@
       push("binary_sensor.ch", on && !dhw ? "on" : "off", null, lu);
       // The rooms calling are not recorded; the circuits they are on are.
       push("sensor.calling", String(calls.length), { calling_circuits: circuitsOf(calls) }, lu);
-      push("sensor.control_setpoint", calls.length ? String(T(sp)) : "unknown", { unit_of_measurement: U, requested: calls.length ? T(sp) : null, read_back: calls.length ? T(sp) : null }, lu);
-      push("sensor.control_state", calls.length ? "heating" : "idle", {
+      const decides = calls.length && !off; // ?off=1: control decides nothing
+      push("sensor.control_setpoint", decides ? String(T(sp)) : "unknown", { unit_of_measurement: U, requested: decides ? T(sp) : null, read_back: decides ? T(sp) : null }, lu);
+      push("sensor.control_state", off ? "disabled" : calls.length ? "heating" : "idle", {
         reasons_text: calls.length ? (lang === "pl" ? "pokoje wołają o ciepło" : "rooms call for heat") : (lang === "pl" ? "żaden pokój nie woła" : "no room calls"),
-        target: calls.length ? sp : null, curve_outdoor: o, curve_room: room,
+        target: decides ? sp : null, curve_outdoor: off ? null : o, curve_room: room,
       }, lu);
     }
     return out;
@@ -478,7 +519,8 @@
       : m.type === "vtherm_smart_boiler/heat_now/start"
         ? ((window.lastStart = m), { ...sampleHeatNow("waiting"), refused: null })
       : m.type === "history/history_during_period"
-        ? (m.entity_ids.length > 1 ? sampleDay(m) : sampleHistory())
+        // The curve's week, or the overview's day.
+        ? (Date.parse(m.end_time) - Date.parse(m.start_time) > 2 * 86400000 ? sampleWeek(m) : sampleDay(m))
       : installation,
     callService: async (domain, service, data) => { window.lastCall = [domain, service, data]; },
     formatEntityState: (e) => stateText[e.state]?.[lang] ?? e.state,
