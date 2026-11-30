@@ -872,8 +872,14 @@ Jak sterowanie podejmuje decyzje (zasada 12):
   bez kondensacji); kocioł, który niczego nie spala, 20 °C. Jest zapisywana z technologią, dla
   której ją wpisano (`hard_min_for`): kocioł niskotemperaturowy albo standardowy pracuje tylko na
   wartości wpisanej dla niego, inaczej sterowanie jest zablokowane (`lowest_water_from_manual`) —
-  zapisana wartość nigdy nie jest obniżana ani usuwana, a wpis sprzed tego pytania zachowuje swoją
-  (jego technologia jest nieznana, gdy nie kondensował; bez migracji). Jej tekst
+  zapisana wartość nigdy nie jest obniżana ani usuwana. Wpis zapisany jako „nie kondensuje”
+  przed tym pytaniem nie ma technologii: jego sterowanie temperaturą wody czeka
+  (`boiler_technology_not_answered`), a naprawa z formularzem (`boiler_technology_missing`) pyta
+  o rodzaj — niskotemperaturowy albo standardowy — i najniższą wodę z instrukcji, bez wartości
+  domyślnej; monitorowanie działa dalej, przekaźnik nie jest wstrzymywany, a wpis kotła
+  kondensacyjnego zostaje bez zmian (decyzja właściciela z 2026-11-30; bez migracji —
+  `changed_defaults.py` nie zna „braku nowej wartości domyślnej”, więc osobna blokada i
+  naprawa). Jej tekst
   wymienia oba ryzyka: za niska — kocioł w łagodną pogodę raz po raz sam się wyłącza, a w kotle
   niekondensacyjnym spaliny skraplają się w przewodzie spalinowym (wartość weź z jego instrukcji);
   za wysoka — woda cieplejsza, niż potrzebują pokoje. Wersja 0.2.2 tylko podpowiada: monitor

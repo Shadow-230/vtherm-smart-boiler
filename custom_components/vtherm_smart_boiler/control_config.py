@@ -355,8 +355,10 @@ CONFIG_BLOCKERS = (
     # I12: no helper for VT's central boiler picked, or one that is no input_boolean.
     "no_vt_boiler_helper",
     # The owner's decision of 2026-11-30: a low-temperature or standard boiler without a lowest
-    # water temperature entered for it — its manual's value.
+    # water temperature entered for it — its manual's value; an entry stored as "not condensing"
+    # before the technology was asked — which one, and that value.
     "lowest_water_from_manual",
+    "boiler_technology_not_answered",
     "off_setpoint_not_below_hard_min",
     "hand_back_switch_not_writable",
     "hand_back_value_above_max",
@@ -624,8 +626,10 @@ class ControlOptions:
     # I12: the helper VT's central boiler switches — its state is VT's decision.
     vt_boiler_helper: str | None = None
     # The owner's decision of 2026-11-30: a low-temperature or standard boiler has no lowest
-    # water temperature entered for it — control waits for its manual's value.
+    # water temperature entered for it — control waits for its manual's value; an entry stored
+    # as "not condensing" before the technology was asked — control waits for both answers.
     lowest_water_from_manual: bool = False
+    boiler_technology_not_answered: bool = False
     # I14.3: on the entity path the number entity a cap an earlier version applied went to — kept
     # only to release it (I13.7's cap is gone).
     modulation_cap_entity: str | None = None
@@ -1311,6 +1315,7 @@ def parse_control(
             data.get(MODULATION_CAP_ENTITY) or None if path is WritePath.ENTITY else None
         ),
         lowest_water_from_manual=from_manual,
+        boiler_technology_not_answered=not on_off and not lowest_water.answered,
     )
     working = replace(loop.control, working_thermostat=working_thermostat(options))
     return replace(options, loop=replace(loop, control=working))
@@ -1497,6 +1502,18 @@ def thermostat_kind_missing(control: ControlOptions) -> bool:
         control.configured
         and control.topology in GATEWAY_TOPOLOGIES
         and control.thermostat_kind is None
+    )
+
+
+def technology_missing(control: ControlOptions) -> bool:
+    """The owner's decision of 2026-11-30: water-temperature control set up for an entry stored
+    as "not condensing" before the technology was asked — control waits, and a repair asks
+    whether the boiler is low-temperature or standard, with its manual's lowest water. Monitoring
+    only, the relay and an entry without control are not held."""
+    return (
+        control.configured
+        and control.boiler_technology_not_answered
+        and control.control_mode not in NO_CONTROL_MODES
     )
 
 
@@ -1996,6 +2013,8 @@ def _curve_blockers(control: ControlOptions) -> list[str]:
     """The curve's values fitting together (P-68); it always has a slope (I14.12). A boiler that
     does not condense without its lowest water temperature entered: that alone — the value in
     the limits only stands in (the owner's decision of 2026-11-30)."""
+    if control.boiler_technology_not_answered:
+        return ["boiler_technology_not_answered"]
     if control.lowest_water_from_manual:
         return ["lowest_water_from_manual"]
     curve, limits = control.loop.control.curve, control.loop.control.limits

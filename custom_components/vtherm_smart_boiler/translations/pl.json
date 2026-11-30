@@ -1611,6 +1611,7 @@
               "underfloor_not_answered": "Brak odpowiedzi o podłogówce bez mieszacza na obiegu prosto z kotła",
               "no_vt_boiler_helper": "Nie wybrano pomocnika kotła centralnego VT",
               "lowest_water_from_manual": "Brak najniższej temperatury wody wpisanej dla kotła bez kondensacji",
+              "boiler_technology_not_answered": "Nie podano technologii kotła: niskotemperaturowy albo standardowy",
               "off_setpoint_not_below_hard_min": "„Wyłączone” nie jest poniżej najniższej temperatury wody",
               "hand_back_switch_not_writable": "Typu zapisu przełącznika sterowania zewnętrznego nie można użyć",
               "hand_back_value_above_max": "Wartość oddania przekracza maksimum",
@@ -2286,6 +2287,7 @@
               "underfloor_not_answered": "Brak odpowiedzi o podłogówce bez mieszacza na obiegu prosto z kotła",
               "no_vt_boiler_helper": "Nie wybrano pomocnika kotła centralnego VT",
               "lowest_water_from_manual": "Brak najniższej temperatury wody wpisanej dla kotła bez kondensacji",
+              "boiler_technology_not_answered": "Nie podano technologii kotła: niskotemperaturowy albo standardowy",
               "off_setpoint_not_below_hard_min": "„Wyłączone” nie jest poniżej najniższej temperatury wody",
               "hand_back_switch_not_writable": "Typu zapisu przełącznika sterowania zewnętrznego nie można użyć",
               "hand_back_value_above_max": "Wartość oddania przekracza maksimum",
@@ -2997,6 +2999,9 @@
     "blocked_lowest_water_from_manual": {
       "message": "Kocioł jest niskotemperaturowy albo standardowy: wpisz jego najniższą temperaturę wody z instrukcji w opcjach sterowania (Najniższa woda i korekta komfortu). Wartość zostawiona z innej odpowiedzi nie jest używana. Inne powody: {count} (wszystkie są wymienione w stanie sterowania)."
     },
+    "blocked_boiler_technology_not_answered": {
+      "message": "Kocioł zapisano jako niekondensacyjny, zanim wtyczka pytała o jego technologię: podaj, czy jest niskotemperaturowy, czy standardowy, i wpisz jego najniższą temperaturę wody z instrukcji (naprawa „Czy kocioł jest niskotemperaturowy, czy standardowy?”). Monitorowanie działa w tym czasie dalej. Inne powody: {count} (wszystkie są wymienione w stanie sterowania)."
+    },
     "blocked_no_vt_boiler_helper": {
       "message": "Kocioł centralny Versatile Thermostat decyduje, czy kocioł grzeje, przez pomocnika wł./wył. (input_boolean), którego przełącza: utwórz go, skieruj na niego polecenia kotła centralnego VT i wybierz go w opcjach sterowania (Zachowanie sterowania). Inne powody: {count} (wszystkie są wymienione w stanie sterowania)."
     },
@@ -3221,6 +3226,32 @@
     "thermostat_kind_missing": {
       "title": "Podaj, co jest podłączone do zacisków termostatu bramki",
       "description": "Sterowanie kotłem czeka na odpowiedź na pytanie w „Interfejs kotła”: co jest podłączone do zacisków termostatu bramki. Bez termostatu (praca samodzielna) kocioł do tego czasu nie grzeje."
+    },
+    "boiler_technology_missing": {
+      "title": "Sterowanie czeka: czy kocioł jest niskotemperaturowy, czy standardowy?",
+      "fix_flow": {
+        "step": {
+          "answer": {
+            "title": "Czy kocioł jest niskotemperaturowy, czy standardowy?",
+            "description": "Twoje ustawienia mówią, że kocioł nie kondensuje, ale nie mówią, jaki to rodzaj. Wtyczka ustala teraz najniższą temperaturę wody według technologii kotła, więc sterowanie czeka na dwie odpowiedzi z tabliczki znamionowej albo instrukcji. Monitorowanie działa w tym czasie dalej.\n\n- Niskotemperaturowy: dyrektywa UE 92/42 określa go jako kocioł pracujący stale przy {low_temperature_from}–{hard_min_low_temperature}.\n- Standardowy: każdy inny kocioł, który nie kondensuje; często potrzebuje dużo cieplejszej wody (ASHRAE Guideline 36: {standard_supply_g36}).\n\nWartość zapisana wcześniej nie jest używana, dopóki jej tu nie potwierdzisz.",
+            "data": {
+              "technology": "Technologia kotła",
+              "hard_min": "Najniższa temperatura wody"
+            },
+            "data_description": {
+              "technology": "Z tabliczki znamionowej albo instrukcji. Kocioł kondensacyjny ustawia się w opcjach integracji (Tryb sterowania).",
+              "hard_min": "Najniższa temperatura zasilania z instrukcji kotła; bez wartości domyślnej. Za niska: kocioł kondensuje w kominie i może raz po raz się wyłączać w łagodną pogodę. Za wysoka: woda cieplejsza, niż potrzebują pokoje."
+            }
+          }
+        },
+        "error": {
+          "hard_min_not_below_design_flow": "Najniższa temperatura wody musi zostać poniżej wody z krzywej przy najzimniejszej temperaturze zewnętrznej. Obniż ją albo najpierw podnieś krzywą na stronie Kocioł.",
+          "hard_min_above_max": "Najniższa temperatura wody jest powyżej maksimum obiegu albo kotła. Obniż ją albo najpierw podnieś maksimum w opcjach integracji."
+        },
+        "abort": {
+          "not_running": "Wpis integracji zniknął, więc nic nie zostało zmienione."
+        }
+      }
     },
     "wall_thermostat_fallback": {
       "title": "Termostat ścienny utrzymałby w domu chłód po oddaniu sterowania",

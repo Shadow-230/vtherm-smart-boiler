@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from typing import Any
 
 # Home Assistant validates with probatio, voluptuous's successor, and types its flows with it
@@ -186,6 +187,102 @@ class ChangedDefaultFlow(RepairsFlow):
         return self.async_create_entry(data={})
 
 
+# The owner's decision of 2026-11-30: an entry stored as "not condensing" before the boiler's
+# technology was asked — its repair asks which (low-temperature or standard) and the manual's
+# lowest water temperature; control waits until then (``control_config.technology_missing``).
+TECHNOLOGY_ISSUE = "boiler_technology_missing"
+NOT_CONDENSING = ("low_temperature", "standard")
+# What the answer may not leave: the lowest water at or above the curve, or above a maximum.
+_LOWEST_WATER_PROBLEMS = ("hard_min_not_below_design_flow", "hard_min_above_max")
+
+
+class BoilerTechnologyFlow(RepairsFlow):
+    """The boiler's technology and its lowest water temperature, for an entry stored as "not
+    condensing" before the question — one form: low-temperature or standard, and the lowest
+    water from the boiler's manual, with no default. Shown in Home Assistant's unit, stored in
+    °C with the technology it was entered for; the options' save sets the entry up again, which
+    lets control go on. A value the curve or a maximum cannot take is refused here, as the
+    "Heating curve" item refuses it."""
+
+    def __init__(self, entry_id: str) -> None:
+        self._entry_id = entry_id
+
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> RepairsFlowResult:
+        return await self.async_step_answer()
+
+    async def async_step_answer(
+        self, user_input: dict[str, Any] | None = None
+    ) -> RepairsFlowResult:
+        from .config import text_placeholders
+        from .config_flow import answers_in_own_units, in_system_unit
+        from .units import system_unit
+
+        entry = self.hass.config_entries.async_get_entry(self._entry_id)
+        if entry is None:
+            return self.async_abort(reason="not_running")
+        system = system_unit(self.hass.config.units.temperature_unit)
+        schema, shown = in_system_unit(technology_schema(), system)
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            answers = answers_in_own_units(user_input, shown, system)
+            options = with_technology(entry.options, answers)
+            errors = technology_errors(options)
+            if not errors:
+                self.hass.config_entries.async_update_entry(entry, options=options)
+                return self.async_create_entry(data={})
+        return self.async_show_form(
+            step_id="answer",
+            data_schema=schema,
+            errors=errors,
+            description_placeholders=text_placeholders(system),
+        )
+
+
+def technology_schema() -> vol.Schema:
+    """The repair's form: the technology — low-temperature or standard, the stored answer was
+    "not condensing" — and the lowest water temperature, neither with a default."""
+    from .config import TECHNOLOGY
+    from .config_flow import _number, _select
+    from .control_config import CONTROL_BOUNDS
+
+    return vol.Schema(
+        {
+            vol.Required(TECHNOLOGY): _select(TECHNOLOGY, list(NOT_CONDENSING)),
+            vol.Required("hard_min"): _number(*CONTROL_BOUNDS["hard_min"], 0.5, "°C"),
+        }
+    )
+
+
+def with_technology(options: Mapping[str, Any], answers: Mapping[str, Any]) -> dict[str, Any]:
+    """The options with the answers stored: the technology in the boiler section, "condensing"
+    beside it as before; the lowest water in the control section, with the technology it was
+    entered for."""
+    from .config import TECHNOLOGY
+    from .const import BOILER, CONTROL
+    from .control_config import HARD_MIN_FOR
+
+    def section(key: str) -> dict[str, Any]:
+        value = options.get(key)
+        return dict(value) if isinstance(value, Mapping) else {}
+
+    technology = answers[TECHNOLOGY]
+    boiler = {**section(BOILER), TECHNOLOGY: technology, "condensing": False}
+    control = {**section(CONTROL), "hard_min": answers["hard_min"], HARD_MIN_FOR: technology}
+    return {**options, BOILER: boiler, CONTROL: control}
+
+
+def technology_errors(options: Mapping[str, Any]) -> dict[str, str]:
+    """The lowest water the answer leaves at or above the curve, or above a maximum: refused on
+    its field, with the curve item's own reason."""
+    from .config import EntryConfig
+    from .control_config import config_blockers
+
+    config = EntryConfig.from_options(options, strict_control=False)
+    blockers = config_blockers(config.control, config.installation)
+    found = next((key for key in _LOWEST_WATER_PROBLEMS if key in blockers), None)
+    return {} if found is None else {"hard_min": found}
+
+
 def entry_busy(hass: HomeAssistant, entry_id: str) -> bool:
     """The entry is being set up, unloaded or reloaded — Home Assistant holds its setup lock
     for all of these — so its stores are about to be written by the entry itself."""
@@ -256,6 +353,8 @@ async def async_create_fix_flow(
         return ReloadVtFlow()
     if issue_id.startswith("vt_thermostats_not_counted_") and isinstance(entry_id, str):
         return OutsideBoilerFlow(entry_id)
+    if issue_id.startswith(f"{TECHNOLOGY_ISSUE}_") and isinstance(entry_id, str):
+        return BoilerTechnologyFlow(entry_id)
     review = (data or {}).get("review")
     if issue_id.startswith("changed_default_") and isinstance(entry_id, str) and review:
         return ChangedDefaultFlow(entry_id, str(review))

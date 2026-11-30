@@ -402,3 +402,26 @@ def test_a_stored_lowest_water_stands_for_a_boiler_that_does_not_condense_once_c
     rule = LowestWaterRule(None if technology is None else BoilerTechnology(technology))
     assert rule.confirmed(set_for) is confirmed
     assert LowestWaterRule(BoilerTechnology.STANDARD, burns_fuel=False).confirmed(None)
+
+
+@pytest.mark.parametrize(
+    ("technology", "burns_fuel", "answered"),
+    [
+        ("condensing", True, True),
+        ("low_temperature", True, True),
+        ("standard", True, True),
+        (None, True, False),  # stored as "not condensing" before the question: not known which
+        (None, False, True),  # a boiler that burns nothing is not asked
+    ],
+)
+def test_a_boiler_that_does_not_condense_must_say_which(
+    technology: str | None, burns_fuel: bool, answered: bool
+) -> None:
+    """The owner's decision of 2026-11-30: an entry stored as "not condensing" before the
+    technology was asked has none — control waits until it is answered, low-temperature or
+    standard, with the manual's lowest water."""
+    from custom_components.vtherm_smart_boiler.core.installation import BoilerTechnology
+    from custom_components.vtherm_smart_boiler.core.limits import LowestWaterRule
+
+    rule = LowestWaterRule(None if technology is None else BoilerTechnology(technology), burns_fuel)
+    assert rule.answered is answered

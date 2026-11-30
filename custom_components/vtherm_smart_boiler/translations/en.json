@@ -1611,6 +1611,7 @@
               "underfloor_not_answered": "Not said whether the straight circuit feeds underfloor loops without a mixer",
               "no_vt_boiler_helper": "No helper picked for VT's central boiler",
               "lowest_water_from_manual": "No lowest water temperature entered for a boiler that does not condense",
+              "boiler_technology_not_answered": "The boiler's technology not answered: low-temperature or standard",
               "off_setpoint_not_below_hard_min": "\"Off\" is not below the lowest water temperature",
               "hand_back_switch_not_writable": "The external control switch's write type cannot be used",
               "hand_back_value_above_max": "The hand-back value is above a maximum",
@@ -2286,6 +2287,7 @@
               "underfloor_not_answered": "Not said whether the straight circuit feeds underfloor loops without a mixer",
               "no_vt_boiler_helper": "No helper picked for VT's central boiler",
               "lowest_water_from_manual": "No lowest water temperature entered for a boiler that does not condense",
+              "boiler_technology_not_answered": "The boiler's technology not answered: low-temperature or standard",
               "off_setpoint_not_below_hard_min": "\"Off\" is not below the lowest water temperature",
               "hand_back_switch_not_writable": "The external control switch's write type cannot be used",
               "hand_back_value_above_max": "The hand-back value is above a maximum",
@@ -2997,6 +2999,9 @@
     "blocked_lowest_water_from_manual": {
       "message": "The boiler is low-temperature or standard: enter its lowest water temperature from its manual in the control options (Lowest water and comfort correction). A value kept from another answer is not used. Other reasons: {count} (all are listed on the control state)."
     },
+    "blocked_boiler_technology_not_answered": {
+      "message": "The boiler was stored as not condensing before the plugin asked its technology: say whether it is low-temperature or standard, and enter its lowest water temperature from its manual (the repair \"Is the boiler low-temperature or standard?\"). Monitoring goes on meanwhile. Other reasons: {count} (all are listed on the control state)."
+    },
     "blocked_no_vt_boiler_helper": {
       "message": "Versatile Thermostat's central boiler decides whether the boiler heats, through an on/off helper (input_boolean) it switches: create one, point VT's central boiler commands at it, and pick it in the control options (Control behaviour). Other reasons: {count} (all are listed on the control state)."
     },
@@ -3221,6 +3226,32 @@
     "thermostat_kind_missing": {
       "title": "Say what is wired to the gateway's thermostat terminals",
       "description": "Control of the boiler waits for the answer to a question under \"Boiler interface\": what is wired to the gateway's thermostat terminals. Without a thermostat (stand-alone) the boiler does not heat meanwhile."
+    },
+    "boiler_technology_missing": {
+      "title": "Control waits: is the boiler low-temperature or standard?",
+      "fix_flow": {
+        "step": {
+          "answer": {
+            "title": "Is the boiler low-temperature or standard?",
+            "description": "Your settings say the boiler does not condense, but not which kind it is. The plugin now sets the lowest water temperature by the boiler's technology, so control waits for two answers from the data plate or the manual. Monitoring goes on meanwhile.\n\n- Low-temperature: EU Directive 92/42 defines it as a boiler that runs continuously at {low_temperature_from}–{hard_min_low_temperature}.\n- Standard: any other boiler that does not condense; it often needs far warmer water (ASHRAE Guideline 36: {standard_supply_g36}).\n\nThe value you stored before is not used until you confirm it here.",
+            "data": {
+              "technology": "Boiler technology",
+              "hard_min": "Lowest water temperature"
+            },
+            "data_description": {
+              "technology": "From the data plate or the manual. A condensing boiler is set in the integration's options (Control mode).",
+              "hard_min": "The lowest flow temperature from the boiler's manual; no default. Too low: the boiler condenses in its flue and may stop again and again in mild weather. Too high: warmer water than the rooms need."
+            }
+          }
+        },
+        "error": {
+          "hard_min_not_below_design_flow": "The lowest water temperature must stay below the curve's water at the coldest outdoor temperature. Lower it, or raise the curve on the Boiler page first.",
+          "hard_min_above_max": "The lowest water temperature is above the circuit's or the boiler's maximum. Lower it, or raise the maximum in the integration's options first."
+        },
+        "abort": {
+          "not_running": "The integration's entry is gone, so nothing was changed."
+        }
+      }
     },
     "wall_thermostat_fallback": {
       "title": "The wall thermostat would keep the house cool after a hand-back",

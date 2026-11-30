@@ -82,6 +82,13 @@ class LowestWaterRule:
         return cls(answered, burns_fuel)
 
     @property
+    def answered(self) -> bool:
+        """Whether the technology is known where it matters: a boiler that burns fuel and was
+        stored as "not condensing" before the question has none — control waits for the answer
+        and the manual's lowest water (the owner's decision of 2026-11-30)."""
+        return not self.burns_fuel or self.technology is not None
+
+    @property
     def default(self) -> float | None:
         """The default where none is stored; ``None``: none — the manual's value is asked."""
         if not self.burns_fuel or self.technology is BoilerTechnology.CONDENSING:

@@ -1317,3 +1317,32 @@ def test_the_forms_read_the_technology_leniently() -> None:
     assert lowest_water_rule(odd).burns_fuel
     electric = {"boiler": {"heat_source": "electric", "condensing": False}}
     assert lowest_water_rule(electric).default == 20.0
+
+
+@pytest.mark.parametrize(
+    ("boiler", "waits"),
+    [
+        ({"condensing": False}, True),  # stored as "not condensing" before the question
+        ({"condensing": False, "heat_source": "oil"}, True),
+        ({"condensing": False, "technology": "standard"}, False),  # answered
+        ({"condensing": True}, False),  # condensing entries untouched
+        ({}, False),
+        ({"condensing": False, "heat_source": "electric"}, False),  # burns nothing: not asked
+    ],
+)
+def test_an_entry_stored_as_not_condensing_waits_for_its_technology(
+    boiler: dict, waits: bool
+) -> None:
+    """The owner's decision of 2026-11-30: control waits for an entry stored as "not condensing"
+    before the technology was asked, until a repair answers it; monitoring goes on."""
+    from custom_components.vtherm_smart_boiler.control_config import (
+        config_blockers,
+        technology_missing,
+    )
+
+    options = MINIMAL | {"boiler": boiler, "control": OTGW_CONTROL | {"hard_min": 25}}
+    config = EntryConfig.from_options(options)
+    assert technology_missing(config.control) is waits
+    blockers = config_blockers(config.control, config.installation)
+    assert ("boiler_technology_not_answered" in blockers) is waits
+    assert config.signals  # the monitor runs

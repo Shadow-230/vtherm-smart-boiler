@@ -474,7 +474,10 @@ While heating is on, the plugin sets the boiler's water (flow) temperature:
    It goes from 10 to 75 °C. A value you stored earlier is never lowered: after an update it
    stays as it was. If you then say the boiler is low-temperature or standard, the plugin asks
    for the value again (**Lowest water and comfort correction**) and control waits until you
-   save it. Too low, and the boiler may stop by itself again and again in mild weather; a boiler
+   save it. **After an update**, an entry that said the boiler does not condense, before this
+   question existed, gets a repair, "Control waits: is the boiler low-temperature or standard?".
+   Its form asks which, and the lowest water from the boiler's manual, with no default. Control
+   waits until you answer; monitoring goes on. A condensing boiler's entry is not asked. Too low, and the boiler may stop by itself again and again in mild weather; a boiler
    that does not condense may condense in its flue and corrode. Too high: warmer water than the
    rooms need. The monitor may suggest a higher value if it sees many short burns; nothing
    changes by itself.
@@ -1514,6 +1517,7 @@ Repair issues about control:
 | No sign the boiler heats | check for a lockout, summer mode or gas |
 | Control waits for the gateway's confirmation | the setpoint read-back has no value |
 | The control options cannot be used | open the options and set control up again |
+| Control waits: is the boiler low-temperature or standard? | answer in its form, with the lowest water from the boiler's manual |
 | Alarm reactions no longer offered | those alarms now only inform |
 | The heating curve looks too low for … | the correction as high as it may go for 3 h, most rooms short: raise the curve first, then check radiators and heat loss |
 | … stays short of its setpoint | the correction as high as it may go for 3 h, one room short: check its radiator, valve and window first, then the curve |

@@ -833,8 +833,13 @@ How control decides (principle 12):
   Guideline 36: 68 °C for non-condensing plants); a boiler that burns nothing 20 °C. It is stored
   with the technology it was entered for (`hard_min_for`): a low-temperature or standard boiler
   runs only on a value entered for it, else control is blocked (`lowest_water_from_manual`) — a
-  stored value is never lowered nor dropped, and an entry from before the question keeps its own
-  (its technology unknown where it did not condense; no migration). Its text names
+  stored value is never lowered nor dropped. An entry stored as "not condensing" before the
+  question has no technology: its water-temperature control waits (`boiler_technology_not_answered`)
+  and a fixable repair (`boiler_technology_missing`) asks low-temperature or standard and the
+  manual's lowest water, with no default; monitoring goes on, the relay is not held, and a
+  condensing entry is untouched (the owner's decision of 2026-11-30; no migration —
+  `changed_defaults.py` has no "no new default", so a blocker and a repair of their own). Its
+  text names
   both risks: too low — the boiler stops by itself again and again in mild weather, and a
   non-condensing boiler condenses in its flue (take the value from its manual); too high — warmer
   water than the rooms need. 0.2.2 only suggests: the monitor shows its evidence of short burns

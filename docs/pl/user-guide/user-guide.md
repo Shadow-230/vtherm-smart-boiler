@@ -503,7 +503,11 @@ Gdy grzanie jest włączone, wtyczka ustawia temperaturę wody w kotle (temperat
    Zakres to 10 do 75 °C. Zapisana wcześniej wartość nigdy nie jest obniżana: po aktualizacji
    zostaje taka, jaka była. Jeśli potem podasz, że kocioł jest niskotemperaturowy albo
    standardowy, wtyczka pyta o wartość od nowa (**Najniższa woda i korekta komfortu**), a
-   sterowanie czeka, aż ją zapiszesz. Przy zbyt niskiej kocioł może w łagodną pogodę raz po raz
+   sterowanie czeka, aż ją zapiszesz. **Po aktualizacji** wpis, który mówił, że kocioł nie
+   kondensuje, zanim to pytanie istniało, dostaje naprawę „Sterowanie czeka: czy kocioł jest
+   niskotemperaturowy, czy standardowy?”. Jej formularz pyta o rodzaj i o najniższą temperaturę
+   wody z instrukcji kotła, bez wartości domyślnej. Sterowanie czeka, aż odpowiesz;
+   monitorowanie działa dalej. Wpis kotła kondensacyjnego nie jest pytany. Przy zbyt niskiej kocioł może w łagodną pogodę raz po raz
    sam się wyłączać, a w kotle, który nie kondensuje, może dojść do kondensacji i korozji w
    przewodzie spalinowym. Za wysoka: woda cieplejsza, niż potrzebują pokoje. Monitor może
    zaproponować wyższą wartość, jeśli widzi wiele krótkich cykli pracy palnika; nic nie zmienia
@@ -1591,6 +1595,7 @@ Zgłoszenia w Naprawach dotyczące sterowania:
 | Brak oznak grzania kotła | sprawdź blokadę kotła, tryb letni albo gaz |
 | Sterowanie czeka na potwierdzenie z bramki | odczyt zwrotny nastawy nie ma wartości |
 | Opcji sterowania nie da się użyć | otwórz opcje i ustaw sterowanie ponownie |
+| Sterowanie czeka: czy kocioł jest niskotemperaturowy, czy standardowy? | odpowiedz w jej formularzu, z najniższą temperaturą wody z instrukcji kotła |
 | Reakcje na alarmy nie są już dostępne | te alarmy teraz tylko informują |
 | Krzywa grzewcza wygląda na za niską dla: … | korekta 3 h tak wysoko, jak może, większość pomieszczeń niedogrzana: najpierw podnieś krzywą, potem sprawdź grzejniki i ucieczkę ciepła |
 | … nie dochodzi do nastawy | korekta 3 h tak wysoko, jak może, jedno pomieszczenie niedogrzane: najpierw sprawdź jego grzejnik, zawór i okno, potem krzywą |
