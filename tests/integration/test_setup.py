@@ -968,7 +968,7 @@ async def test_an_entry_from_before_drops_the_options_that_are_gone(
     )
     await left_control_store(hass, entry)
     await setup(hass, entry)
-    assert entry.minor_version == 27
+    assert entry.minor_version == 28
     # Minor version 3 (X6): the lowest water temperature 0.2.1 used, kept.
     assert entry.options["control"] == {
         "write_path": "entity",
@@ -1022,7 +1022,7 @@ async def test_the_alarm_migration_moves_to_the_add_water_threshold(
     await left_control_store(hass, entry)
     await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
-    assert entry.minor_version == 27
+    assert entry.minor_version == 28
     stored = entry.options["monitor"]
     assert "pressure_low_warning" not in stored
     assert "pressure_low_alarm" not in stored
@@ -1062,7 +1062,7 @@ async def test_the_alarm_migration_keeps_an_offered_reaction_and_raises_no_issue
     await left_control_store(hass, entry)
     await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
-    assert entry.minor_version == 27
+    assert entry.minor_version == 28
     assert entry.options["control"]["alarm_reactions"] == {"write_ignored": "hand_back"}
     assert ir.async_get(hass).async_get_issue(DOMAIN, f"reactions_removed_{entry.entry_id}") is None
 
@@ -1098,7 +1098,7 @@ async def test_migration_keeps_the_floor_of_a_control_section_without_it(
     await left_control_store(hass, entry)
     await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
-    assert entry.minor_version == 27
+    assert entry.minor_version == 28
     stored = entry.options.get("control")
     if hard_min is None:
         assert stored == control
@@ -1187,7 +1187,7 @@ BEFORE_21 = {  # G11 D: the curve's room temperature it ran with, Manual, now st
 # 21 (2026-10-14) stored the count by zones it ran with; 22 (I12) drops the demand settings; 23
 # (I12.9) the learning pauses; 24 (I12.10) the frost settings.
 # I14.14 (27): the monitor's values that lost their fields go — the days of data among them.
-CURRENT_OPTIONS = BEFORE_21 | {"monitor": {"add_water_below": 0.8}}
+BEFORE_28 = BEFORE_21 | {"monitor": {"add_water_below": 0.8}}
 STORED_BY_MINOR[8] = BEFORE_21 | {"reference_room": {"strategy": "average"}}
 STORED_BY_MINOR[9] = BEFORE_21 | {"monitor": {**BEFORE_21["monitor"], "foreign_heat_hold_min": 30}}
 STORED_BY_MINOR[10] = BEFORE_21 | {  # I8.1a, I8.1c: reference room, foreign heat gone
@@ -1208,22 +1208,22 @@ STORED_BY_MINOR[20] = BEFORE_21  # I8.7c: the zones are the circuits'; none here
 STORED_BY_MINOR[21] = BEFORE_21 | {  # the count by zones it ran with, the default count of 1
     "control": {**BEFORE_21["control"], "count_by": "zones", "count_threshold": 1}
 }
-STORED_BY_MINOR[22] = CURRENT_OPTIONS | {  # I12: VT's central boiler decides; no demand settings
-    "control": {**CURRENT_OPTIONS["control"], "learning_pauses": False}
+STORED_BY_MINOR[22] = BEFORE_28 | {  # I12: VT's central boiler decides; no demand settings
+    "control": {**BEFORE_28["control"], "learning_pauses": False}
 }
-STORED_BY_MINOR[23] = CURRENT_OPTIONS | {  # I12.9: no learning pauses; frost settings stored
+STORED_BY_MINOR[23] = BEFORE_28 | {  # I12.9: no learning pauses; frost settings stored
     "control": {
-        **CURRENT_OPTIONS["control"],
+        **BEFORE_28["control"],
         "frost_limit": 4.0,
         "frost_release": 6.0,
         "frost_zone": "climate.bedroom",
     }
 }
-STORED_BY_MINOR[24] = CURRENT_OPTIONS  # I12.10: frost protection is VT's
-STORED_BY_MINOR[25] = CURRENT_OPTIONS | {  # I12.11: no zones here; the cap's tick and value
-    "control": {**CURRENT_OPTIONS["control"], "modulation_cap": True, "modulation_cap_pct": 70}
+STORED_BY_MINOR[24] = BEFORE_28  # I12.10: frost protection is VT's
+STORED_BY_MINOR[25] = BEFORE_28 | {  # I12.11: no zones here; the cap's tick and value
+    "control": {**BEFORE_28["control"], "modulation_cap": True, "modulation_cap_pct": 70}
 }
-STORED_BY_MINOR[26] = CURRENT_OPTIONS | {  # I14.3: the cap gone; the monitor's values stored
+STORED_BY_MINOR[26] = BEFORE_28 | {  # I14.3: the cap gone; the monitor's values stored
     "monitor": {
         "add_water_below": 0.8,
         "monitoring_days": 10,
@@ -1234,7 +1234,14 @@ STORED_BY_MINOR[26] = CURRENT_OPTIONS | {  # I14.3: the cap gone; the monitor's 
         "unstable_burns_limit": 4,
     }
 }
-STORED_BY_MINOR[27] = CURRENT_OPTIONS  # I14.14: the monitor's judgements without fields
+STORED_BY_MINOR[27] = BEFORE_28  # I14.14: the monitor's judgements without fields
+# I14.11 (28): the curve as its slope and shift, fitted to the old one — −18 °C / 55 °C, the
+# radiators' exponent 1.3 (one circuit, no room listed); the design outdoor temperature measured.
+CURRENT_OPTIONS = BEFORE_28 | {
+    "control": {**BEFORE_28["control"], "curve": {"slope": 0.9, "shift": 1.5}},
+    "parameters": {"boiler_min_power": 4.0, "boiler_max_power": 25.0},
+}
+STORED_BY_MINOR[28] = CURRENT_OPTIONS
 
 
 def through_21(section: dict[str, Any]) -> dict[str, Any]:
@@ -1273,7 +1280,7 @@ async def test_an_entry_from_before_keeps_the_high_pressure_limits_it_ran_with(
         domain=DOMAIN, title="Boiler", data={}, options=options, version=1, minor_version=minor
     )
     await setup(hass, entry)
-    assert entry.minor_version == 27
+    assert entry.minor_version == 28
     assert entry.options["monitor"] == expected  # I14.14: the days of data have no field
     key = f"{entry.entry_id}_alarm_pressure_high"
     found = er.async_get(hass).async_get_entity_id("binary_sensor", DOMAIN, key)
@@ -1285,45 +1292,37 @@ async def test_an_entry_from_before_keeps_the_high_pressure_limits_it_ran_with(
 @pytest.mark.parametrize(
     ("options", "expected", "replaced"),
     [
-        (
+        (  # I14.11 (28): fitted with the building's −18 °C, which then goes
             {"control": {"curve": {"design_outdoor": -18.0, "design_flow": 55.0}}},
-            {
-                "control": {"curve": {"design_flow": 55.0}},
-                "parameters": {"design_outdoor": -18.0},
-            },
+            {"control": {"curve": {"slope": 0.9, "shift": 1.5}}, "parameters": {}},
             False,
         ),
-        (
+        (  # no design flow: no curve; the building, and with it the design load, gone at 27
             {
                 "control": {"curve": {"design_outdoor": -18.0}},
                 "parameters": {"design_outdoor": -20.0, "loss_coefficient": 0.2},
             },
-            {
-                "control": {"curve": {}},
-                "parameters": {"design_outdoor": -18.0},
-                # I8.3b (13): the entered loss as the design load it gives, 0.2 kW/K over 38 K
-                "building": {"design_load_kw": 7.6},
-            },
+            {"control": {"curve": {}}, "parameters": {}},
             True,
         ),
         (
             {"control": {"curve": {"design_outdoor": "cold"}}, "parameters": {}},
-            {"control": {"curve": {"design_outdoor": "cold"}}, "parameters": {}},
+            {"control": {"curve": {}}, "parameters": {}},
             False,
         ),
         (
             {"control": {"curve": {"design_outdoor": -50.0}}},
-            {"control": {"curve": {"design_outdoor": -50.0}}},
+            {"control": {"curve": {}}},
             False,
         ),
-        (
+        (  # the building's −20 °C fits the curve
             {"control": {"curve": {"design_flow": 55.0}}, "parameters": {"design_outdoor": -20.0}},
-            {"control": {"curve": {"design_flow": 55.0}}, "parameters": {"design_outdoor": -20.0}},
+            {"control": {"curve": {"slope": 0.86, "shift": 1.4}}, "parameters": {}},
             False,
         ),
         (
             {"parameters": {"design_outdoor": -20.0}},
-            {"parameters": {"design_outdoor": -20.0}},
+            {"parameters": {}},
             False,
         ),
     ],
@@ -1339,7 +1338,8 @@ async def test_the_curves_design_outdoor_temperature_becomes_the_buildings(
     """I6 (minor version 6): one design outdoor temperature, the building's. A curve's own value
     moves there and replaces the building's, logged, so control's curve stays as it ran; a value
     the building could not take stays in the curve, which control reads first; an entry without
-    one is left as it is."""
+    one is left as it is. I14.11 (28) then fits the curve's slope and shift with it, and the
+    design outdoor temperature goes."""
     from custom_components.vtherm_smart_boiler import async_migrate_entry
 
     entry = MockConfigEntry(
@@ -1347,7 +1347,7 @@ async def test_the_curves_design_outdoor_temperature_becomes_the_buildings(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 27
+    assert entry.minor_version == 28
     assert dict(entry.options) == expected
     assert ("replaces the building's -20.0 °C" in caplog.text) is replaced
 
@@ -1384,7 +1384,7 @@ async def test_an_upgraded_entry_keeps_the_comfort_correction_it_ran_with(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 27  # through the later steps too
+    assert entry.minor_version == 28  # through the later steps too
     assert entry.options.get("control") == (None if expected is None else through_21(expected))
 
 
@@ -1407,7 +1407,7 @@ async def test_an_upgraded_entry_drops_foreign_heat(hass: HomeAssistant) -> None
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 27
+    assert entry.minor_version == 28
     # I8.7c (minor version 20): the zone moved to the circuit the options implied; 25
     # (I12.11): the only circuit takes every room, its list and the zones' section gone.
     implied = {"id": "main", "control": "unmixed_shared"}
@@ -1468,7 +1468,7 @@ async def test_an_upgraded_entry_drops_the_correction_range(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 27
+    assert entry.minor_version == 28
     assert entry.options["control"] == through_21(expected)
 
 
@@ -1488,31 +1488,31 @@ def test_a_session_taken_with_a_correction_range_compares_as_migrated() -> None:
 @pytest.mark.parametrize(
     ("stored", "expected"),
     [
-        (  # the coarse answers go; nothing else changes
+        (  # the coarse answers go; the threshold entered too, at 27
             {
                 "building": {"floor_area": 120, "insulation": "good", "thermal_mass": "heavy"},
                 "parameters": {"heating_threshold": 16.0},
             },
-            {"building": {}, "parameters": {"heating_threshold": 16.0}},
+            {"parameters": {}},
         ),
-        (  # an entered loss becomes the design load it gives: 0.2 kW/K over 20 − (−15) K
+        (  # an entered loss becomes the design load it gives, which goes with the building
             {"parameters": {"loss_coefficient": 0.2, "design_outdoor": -15.0}},
-            {"building": {"design_load_kw": 7.0}, "parameters": {"design_outdoor": -15.0}},
+            {"parameters": {}},
         ),
-        (  # it won over a stored design load, and does so now
+        (  # it won over a stored design load
             {
                 "building": {"design_load_kw": 9.0, "floor_area": 100},
                 "parameters": {"loss_coefficient": 0.25, "design_outdoor": -20.0},
             },
-            {"building": {"design_load_kw": 10.0}, "parameters": {"design_outdoor": -20.0}},
+            {"parameters": {}},
         ),
-        (  # the default design outdoor temperature (−15 °C) and a stored indoor reference
+        (  # a stored indoor reference stays
             {"parameters": {"loss_coefficient": 0.1, "indoor_reference": 21.0}},
-            {"building": {"design_load_kw": 3.6}, "parameters": {"indoor_reference": 21.0}},
+            {"parameters": {"indoor_reference": 21.0}},
         ),
-        (  # brought into the form's range
+        (  # brought into the form's range, then gone
             {"parameters": {"loss_coefficient": 0.001}},
-            {"building": {"design_load_kw": 0.5}, "parameters": {}},
+            {"parameters": {}},
         ),
         (  # no positive number: dropped
             {"parameters": {"loss_coefficient": "big"}},
@@ -1526,7 +1526,8 @@ async def test_an_upgraded_entry_keeps_the_heat_loss_it_entered(
 ) -> None:
     """I8.3b (minor version 13, decision B5): the floor area, the insulation and the thermal mass
     go; an entered loss coefficient becomes the design load it gives, so the heat loss stays as
-    entered."""
+    entered. I14.11 (28): the building goes, with its design load, design outdoor temperature
+    and heating threshold — the plugin measures them (the owner's note 8)."""
     from custom_components.vtherm_smart_boiler import async_migrate_entry
 
     entry = MockConfigEntry(
@@ -1534,7 +1535,7 @@ async def test_an_upgraded_entry_keeps_the_heat_loss_it_entered(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 27
+    assert entry.minor_version == 28
     assert dict(entry.options) == expected
 
 
@@ -1561,7 +1562,7 @@ async def test_room_temperature_only_reads_as_monitoring_only(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 27
+    assert entry.minor_version == 28
     assert entry.options["boiler"] == boiler | {"control_mode": expected}
 
 
@@ -1612,7 +1613,7 @@ async def test_the_mqtt_topics_are_stored_once(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 27
+    assert entry.minor_version == 28
     assert entry.options["boiler"] == expected_boiler
     assert entry.options["control"] == through_21(expected_control)
     assert ("is replaced by the control's" in caplog.text) is (boiler.get("mqtt_node") == "old")
@@ -1665,7 +1666,7 @@ async def test_a_gateways_monitor_mode_is_monitoring_only(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 27
+    assert entry.minor_version == 28
     assert entry.options["boiler"] == expected_boiler
     assert entry.options["control"] == through_21(expected_control)
 
@@ -1734,7 +1735,7 @@ async def test_a_relay_answers_and_limits_follow_the_signals(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 27
+    assert entry.minor_version == 28
     assert dict(entry.options) == expected
 
 
@@ -1783,7 +1784,7 @@ async def test_the_read_backs_become_boiler_signals(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 27
+    assert entry.minor_version == 28
     assert entry.options["signals"] == expected_signals
     assert entry.options["control"] == through_21({"write_path": "opentherm_gw", "hard_min": 25.0})
     assert ("is replaced by the control's read-back" in caplog.text) is (
@@ -1866,7 +1867,7 @@ async def test_the_highest_water_temperature_becomes_the_circuits(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 27
+    assert entry.minor_version == 28
     # Minor version 20 gave each circuit its list of zones (none here); 25 drops the only
     # circuit's (I12.11: it takes every room) — one circuit in each case here.
     if isinstance(expected.get("control"), dict):
@@ -1931,7 +1932,7 @@ async def test_the_zones_become_the_circuits(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 27
+    assert entry.minor_version == 28
     if expected is None:  # left at 20; 25 drops the zones' section, and an only circuit's list
         expected = {k: v for k, v in options.items() if k != "zones"}
     assert dict(entry.options) == expected
@@ -1970,7 +1971,7 @@ async def test_the_rooms_come_from_vt_after_the_migration(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 27
+    assert entry.minor_version == 28
     assert dict(entry.options) == {"circuits": expected, "monitor": {}}  # I14.14 (27)
 
 
@@ -2025,7 +2026,7 @@ async def test_an_upgraded_entry_drops_the_zone_values(hass: HomeAssistant) -> N
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 27
+    assert entry.minor_version == 28
     # 20 left the zone that is no mapping for the check; 25 (I12.11) drops the zones' section.
     assert dict(entry.options) == {"monitor": {}}  # I14.14 (27): the days of data, no field
 
@@ -2046,27 +2047,24 @@ async def test_an_upgraded_entry_drops_the_reference_room(hass: HomeAssistant) -
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 27
+    assert entry.minor_version == 28
     assert dict(entry.options) == kept
 
 
 @pytest.mark.parametrize(
     ("control", "expected"),
     [
-        (
+        (  # I14.11 (28): Manual at 21 °C, fitted from the 20 °C reference
             {"write_path": "opentherm_gw", "curve": {"design_flow": 55.0, "room": 21.0}},
-            {
-                "write_path": "opentherm_gw",
-                "curve": {"design_flow": 55.0, "room": 21.0, "room_mode": "manual"},
-            },
+            {"write_path": "opentherm_gw", "curve": {"slope": 0.9, "shift": 3.5}},
         ),
-        (
+        (  # Manual at 20 °C
             {"write_path": "opentherm_gw", "curve": {"design_flow": 55.0}},
-            {"write_path": "opentherm_gw", "curve": {"design_flow": 55.0, "room_mode": "manual"}},
+            {"write_path": "opentherm_gw", "curve": {"slope": 0.96, "shift": 1.5}},
         ),
-        (
+        (  # no design flow: not entered
             {"write_path": "opentherm_gw", "curve": {"room_mode": "auto"}},
-            {"write_path": "opentherm_gw", "curve": {"room_mode": "auto"}},
+            {"write_path": "opentherm_gw", "curve": {}},
         ),
         ({"write_path": "relay"}, {"write_path": "relay"}),  # no curve: nothing to keep
         ({}, {}),
@@ -2079,7 +2077,7 @@ async def test_an_upgraded_entry_keeps_the_curves_room_it_ran_with(
     """G11 D (minor version 8): the curve's room temperature is Auto by default now. A curve
     that stored no mode ran on the value entered, and keeps that — "Manual", its room as stored
     (none: 20 °C, as it ran); a stored mode stays; a section without a curve gets Auto once one
-    is entered."""
+    is entered. Through I14.11 (28) each ends as its slope and shift from the 20 °C reference."""
     from custom_components.vtherm_smart_boiler import async_migrate_entry
 
     entry = MockConfigEntry(
@@ -2092,7 +2090,7 @@ async def test_an_upgraded_entry_keeps_the_curves_room_it_ran_with(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 27
+    assert entry.minor_version == 28
     assert entry.options["control"] == through_21(expected)
 
 
@@ -2147,7 +2145,7 @@ async def test_vts_central_boiler_takes_over_the_demand_settings(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 27
+    assert entry.minor_version == 28
     assert entry.options["control"] == expected
     found = ir.async_get(hass).async_get_issue(DOMAIN, f"vt_settings_moved_{entry.entry_id}")
     if told is None:
@@ -2191,7 +2189,7 @@ async def test_frost_protection_moving_to_vt_is_told_once(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 27
+    assert entry.minor_version == 28
     assert not {"frost_limit", "frost_release"} & set(entry.options["control"])
     issue_id = f"frost_moved_to_vt_{entry.entry_id}"
     found = ir.async_get(hass).async_get_issue(DOMAIN, issue_id)
@@ -2210,8 +2208,8 @@ async def test_frost_protection_moving_to_vt_is_told_once(
 async def test_an_entry_of_any_earlier_minor_version_migrates_to_this_ones_options(
     hass: HomeAssistant, minor: int
 ) -> None:
-    """P-124: from minor version 1 through 2 to 22 to this one (23), each step applied once and in
-    order from where the entry stands — ``boiler.shared_return`` and 0.2.1's removed control
+    """P-124: from minor version 1 through each later one to this one, each step applied once and
+    in order from where the entry stands — ``boiler.shared_return`` and 0.2.1's removed control
     options go (2), the lowest water temperature 0.2.1 used is kept (3, X6), the low-pressure
     limits become the "add water" threshold and the reactions decision 7 no longer offers go,
     with their warning (4, Y1), the curve's design outdoor temperature becomes the building's
@@ -2225,8 +2223,9 @@ async def test_an_entry_of_any_earlier_minor_version_migrates_to_this_ones_optio
     count by zones it ran with (21, 2026-10-14), the demand settings gone (22, I12): VT's
     central boiler decides, the learning pauses gone (23, I12.9), the frost settings gone (24,
     I12.10): frost protection is VT's, the zones' section with the only circuit's list (25,
-    I12.11): the rooms are VT's, the modulation cap's tick and value (26, I14.3), and the
-    monitor's values that lost their fields (27, I14.14). Every
+    I12.11): the rooms are VT's, the modulation cap's tick and value (26, I14.3), the monitor's
+    values that lost their fields (27, I14.14), and the curve as its slope and shift, the
+    building's design outdoor temperature gone (28, I14.11). Every
     starting point ends with the same options;
     an entry already current is left as it is, and warns of nothing."""
     from homeassistant.helpers import issue_registry as ir
@@ -2256,6 +2255,63 @@ async def test_an_entry_of_any_earlier_minor_version_migrates_to_this_ones_optio
         assert found.translation_placeholders == {"alarms": "pressure_low"}
     else:
         assert found is None
+
+
+@pytest.mark.parametrize(
+    ("circuits", "curve", "expected"),
+    [
+        # One circuit, a room on it listed as underfloor: the curve ran with 1.1.
+        ([{"id": "main", "underfloor": ["climate.a"]}], {"design_flow": 35.0}, (0.44, -0.7)),
+        # An exponent entered wins over the rooms'.
+        ([{"id": "main"}], {"design_flow": 55.0, "exponent": 1.4}, (0.93, 2.9)),
+        # Several circuits: the straight one's rooms, convectors only — 1.4; offset kept as shift.
+        (
+            [
+                {
+                    "id": "a",
+                    "control": "separate",
+                    "zones": ["climate.b"],
+                    "underfloor": ["climate.b"],
+                },
+                {"id": "b", "zones": ["climate.c"], "convectors": ["climate.c"]},
+            ],
+            {"design_flow": 60.0, "design_outdoor": -20.0, "offset": 2.0},
+            (0.95, 5.2),
+        ),
+        # The circuits unreadable: the radiators' 1.3.
+        ("not a list", {"design_flow": 55.0}, (0.96, 1.5)),
+        # Already a slope: left as it is.
+        ([{"id": "main"}], {"slope": 1.2, "shift": -1.0}, (1.2, -1.0)),
+    ],
+    ids=["underfloor", "exponent_entered", "convectors", "circuits_unreadable", "slope"],
+)
+async def test_the_curve_becomes_its_slope_and_shift(
+    hass: HomeAssistant, circuits: Any, curve: dict[str, Any], expected: tuple[float, float]
+) -> None:
+    """I14.11 (minor version 28): the curve as its slope and shift from the 20 °C reference,
+    fitted to the one it ran with — its exponent as entered, else as its rooms gave it (I12.17):
+    the lowest emitter on the circuit it served. The fallback setpoint goes, and the building
+    with the heating threshold entered; other parameters stay."""
+    from custom_components.vtherm_smart_boiler import async_migrate_entry
+
+    options = {
+        "circuits": circuits,
+        "control": {"write_path": "opentherm_gw", "curve": curve, "fallback_setpoint": 50.0},
+        "building": {"design_load_kw": 8.0},
+        "parameters": {"heating_threshold": 16.0, "boiler_min_power": 4.0},
+    }
+    entry = MockConfigEntry(
+        domain=DOMAIN, title="Boiler", data={}, options=options, version=1, minor_version=27
+    )
+    entry.add_to_hass(hass)
+    assert await async_migrate_entry(hass, entry)
+    assert entry.minor_version == 28
+    slope, shift = expected
+    assert dict(entry.options) == {
+        "circuits": circuits,
+        "control": {"write_path": "opentherm_gw", "curve": {"slope": slope, "shift": shift}},
+        "parameters": {"boiler_min_power": 4.0},
+    }
 
 
 @pytest.mark.parametrize(
@@ -2581,35 +2637,6 @@ async def test_a_tpi_zones_short_pulses_are_no_ignition_problem(
     assert ignition.state == alarm
 
 
-async def test_an_entered_loss_that_the_measurement_disagrees_with_is_shown(
-    hass: HomeAssistant,
-) -> None:
-    """P77: the mismatch between the value entered and the one measured is shown."""
-    from custom_components.vtherm_smart_boiler.core.parameters import (
-        Estimate,
-        ParameterKey,
-        Source,
-    )
-
-    boiler = FakeBoiler(hass, (Signal.FLAME, Signal.FLOW))
-    boiler.set_many({Signal.FLAME: False, Signal.FLOW: 30.0})
-    entry = entry_for(boiler)
-    # 0.2 kW/K entered as the design load it gives (I8.3b): 7 kW over 35 K
-    options = {**entry.options, "building": {"design_load_kw": 7.0}}
-    entry = MockConfigEntry(domain=DOMAIN, title="Boiler", data={}, options=options)
-    await setup(hass, entry)
-    coordinator = entry.runtime_data
-    coordinator.parameters = coordinator.parameters.with_estimate(
-        ParameterKey.LOSS_COEFFICIENT, Estimate(0.4, Source.MEASURED, 0.8)
-    )
-    await coordinator.async_refresh()
-    await hass.async_block_till_done()
-    state = hass.states.get(entity_id(hass, entry, "sensor", "loss_coefficient"))
-    assert state.attributes["entered"] == 0.2
-    assert state.attributes["measured"] == 0.4
-    assert state.attributes["mismatch"] is True
-
-
 async def test_the_gas_unit_follows_the_meter(hass: HomeAssistant) -> None:
     """P70: a meter whose unit is not known at setup does not leave "gas" in the unit."""
     boiler = FakeBoiler(hass, (Signal.FLAME, Signal.FLOW, Signal.GAS_METER))
@@ -2680,6 +2707,12 @@ async def test_a_steady_flow_is_stale_only_past_a_user_limit(
 async def test_replayed_history_reaches_the_verdict(
     hass: HomeAssistant, freezer, forecasts: FakeForecasts
 ) -> None:
+    from custom_components.vtherm_smart_boiler.core.parameters import (
+        Estimate,
+        ParameterKey,
+        Source,
+    )
+
     start = datetime(2026, 1, 1, tzinfo=UTC).timestamp()
     scenario = Scenario(
         BOILERS["condensing_large"],
@@ -2704,12 +2737,7 @@ async def test_replayed_history_reaches_the_verdict(
         boiler,
         zones,
         weather=WEATHER_ENTITY,
-        parameters={
-            "boiler_min_power": 4.0,
-            "boiler_max_power": 25.0,
-            "heating_threshold": 18.0,
-        },
-        building={"design_load_kw": 8.75},  # 0.25 kW/K over 35 K (I8.3b)
+        parameters={"boiler_min_power": 4.0, "boiler_max_power": 25.0},
     )
     await setup(hass, entry)
     for t, changes in events[1:]:
@@ -2720,11 +2748,19 @@ async def test_replayed_history_reaches_the_verdict(
     # once — so wait for it before running one over the whole history.
     await hass.async_block_till_done(wait_background_tasks=True)
     coordinator = entry.runtime_data
+    # The building as earlier weeks measured it (I14.11: nothing is entered): 0.25 kW/K, 18 °C.
+    for key, value in (
+        (ParameterKey.LOSS_COEFFICIENT, 0.25),
+        (ParameterKey.HEATING_THRESHOLD, 18.0),
+    ):
+        coordinator.parameters = coordinator.parameters.with_estimate(
+            key, Estimate(value, Source.MEASURED, 0.8)
+        )
     await analyse_now(coordinator)
     await hass.async_block_till_done()
     verdict = hass.states.get(entity_id(hass, entry, "sensor", "verdict"))
     assert verdict is not None
-    # Every criterion judged — the load too, with the model entered (S-17); what is found is
+    # Every criterion judged — the load too, with the model measured (S-17); what is found is
     # not changed by 0.2.2's control for a boiler not declared flow-setpoint (answer K).
     assert verdict.state == "not_worth_it"
     reasons = {r["code"]: r for r in verdict.attributes["reasons"]}

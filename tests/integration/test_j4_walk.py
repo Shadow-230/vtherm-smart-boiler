@@ -107,9 +107,7 @@ async def test_instance_1_base_is_asked_and_saved(
     control = _control(rig)
     assert control["topology"] == "gateway_with_thermostat"
     assert control["thermostat_kind"] == "opentherm"
-    assert control["curve"]["design_flow"] == 55.0
-    assert control["curve"]["room_mode"] == "manual"
-    assert "exponent" not in control["curve"]  # emptied: the emitters' default
+    assert control["curve"] == {"slope": 0.96, "shift": 1.5}  # I14.11
     assert control["hard_min"] == 20.0
     assert control["comfort_correction"] is False
     assert control["vt_boiler_helper"] == j4_options.VT_HELPER
@@ -124,19 +122,19 @@ async def test_instance_1_base_is_asked_and_saved(
 async def test_a_circuit_maximum_is_set_then_the_base_puts_it_back(
     rig: Rig, hass_client: Any
 ) -> None:
-    """E1: the curve's former hard maximum is the circuit's now — 48 °C set with a design flow
-    of 48 °C, and the base takes the maximum away again, with its too-hot alarm."""
+    """E1: the curve's former hard maximum is the circuit's now — 48 °C set with a curve above
+    it, and the base takes the maximum away again, with its too-hot alarm."""
     await start(rig, entry_options=ONE_CIRCUIT)
     rest = await _rest(rig, hass_client)
     base = j4_options.BASE_GATEWAY
-    change = {"max_flow": 48.0, "design_flow": 48.0}
+    change = {"max_flow": 48.0, "slope": 0.8}
     await walk.save_options(
         rest, _entry_id(rig), base | change, j4_options.GATEWAY_ITEMS, required=change
     )
     await rig.hass.async_block_till_done()
     assert rig.entry is not None
     assert rig.entry.options["circuits"][0]["max_flow"] == 48.0
-    assert _control(rig)["curve"]["design_flow"] == 48.0
+    assert _control(rig)["curve"]["slope"] == 0.8
     await walk.save_options(rest, _entry_id(rig), base, j4_options.GATEWAY_ITEMS)
     await rig.hass.async_block_till_done()
     circuit = rig.entry.options["circuits"][0]
@@ -151,7 +149,7 @@ async def test_a_field_no_form_asks_saves_nothing(rig: Rig, hass_client: Any) ->
     await start(rig, entry_options=ONE_CIRCUIT)
     rest = await _rest(rig, hass_client)
     before = _control(rig)
-    change = j4_options.BASE_GATEWAY | {"ceiling_band": 10.0, "design_flow": 50.0}
+    change = j4_options.BASE_GATEWAY | {"ceiling_band": 10.0, "slope": 0.85}
     with pytest.raises(walk.OptionsNotSaved, match="ceiling_band"):
         await walk.save_options(
             rest, _entry_id(rig), change, j4_options.GATEWAY_ITEMS, required=["ceiling_band"]
@@ -176,7 +174,7 @@ async def test_a_refused_answer_comes_back_with_its_errors(rig: Rig, hass_client
     runner sees which."""
     await start(rig, entry_options=ONE_CIRCUIT)
     rest = await _rest(rig, hass_client)
-    change = j4_options.BASE_GATEWAY | {"hard_min": 50.0, "design_flow": 45.0}
+    change = j4_options.BASE_GATEWAY | {"hard_min": 50.0, "slope": 0.6}  # 42.5 °C at −15 °C
     result = await walk.save_options(
         rest, _entry_id(rig), change, j4_options.GATEWAY_ITEMS, strict=False
     )

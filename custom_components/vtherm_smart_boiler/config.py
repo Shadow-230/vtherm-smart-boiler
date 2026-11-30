@@ -24,7 +24,6 @@ from typing import Any, SupportsFloat
 
 from .const import (
     BOILER,
-    BUILDING,
     CH_ENABLED,
     CIRCUITS,
     CONTROL,
@@ -45,6 +44,7 @@ from .control_config import (
     ControlOptions,
     WritePath,
     boiler_class_for,
+    exponent_before,
     map_control_entities,
     mqtt_topic_valid,
     parse_control,
@@ -60,7 +60,6 @@ from .core.alarms import (
     add_water_band,
     pressure_high_band,
 )
-from .core.building import loss_from_design_load
 from .core.installation import (
     Boiler,
     BoilerClass,
@@ -146,7 +145,6 @@ SECTION_CODES: Mapping[str, str] = MappingProxyType(
         BOILER: "invalid_boiler",
         CIRCUITS: "invalid_circuit",
         PARAMETERS: "invalid_parameters",
-        BUILDING: "invalid_building",
         MONITOR: "invalid_monitor",
         FRESHNESS: "invalid_freshness",
         CONTROL: "invalid_control",
@@ -397,7 +395,7 @@ class EntryConfig:
             stored_parameters = {
                 k: v for k, v in stored_parameters.items() if k not in GAS_RATE_KEYS
             }
-        parameters = _parameters(stored_parameters, _section(options, BUILDING))
+        parameters = _parameters(stored_parameters)
         freshness, weather_max_age = _freshness(_section(options, FRESHNESS))
         monitor = _monitor(
             _section(options, MONITOR),
@@ -825,6 +823,18 @@ def _zones(circuits: Sequence[Any]) -> tuple[Zone, ...]:
     return tuple(zones)
 
 
+def curve_exponent_before(options: Mapping[str, Any]) -> float:
+    """I14.11: the exponent the curve ran with before, where the user entered none
+    (``control_config.exponent_before``), from the circuits as stored; the radiators' where they
+    cannot be read."""
+    try:
+        circuits, _ = _circuits(_section(options, CIRCUITS))
+        zones = _zones(_section(options, CIRCUITS) or ())
+    except ConfigError:
+        circuits, zones = (), ()
+    return exponent_before(circuits, zones)
+
+
 def _device_lists(
     circuit: Mapping[str, Any], circuit_id: str, listed: Sequence[str]
 ) -> dict[str, frozenset[str]]:
@@ -853,12 +863,16 @@ def _zone_list(circuit: Mapping[str, Any], key: str, circuit_id: str) -> list[st
     return list(raw)
 
 
-# I8 (decision B5): the heat loss is entered as the design load only; a stored loss coefficient
-# (a hand edit — the migration turned the form's into the design load it gives) is left out.
-NOT_ENTERED = frozenset({ParameterKey.LOSS_COEFFICIENT})
+# I14.11 (the owner's note 8): the building's values are measured only — the heat loss, the
+# heating threshold — and its design outdoor temperature is no longer asked: the design load is
+# reckoned at the parameter's own default. One still stored (a hand edit; the migration drops
+# them) is left out.
+NOT_ENTERED = frozenset(
+    {ParameterKey.LOSS_COEFFICIENT, ParameterKey.HEATING_THRESHOLD, ParameterKey.DESIGN_OUTDOOR}
+)
 
 
-def _parameters(data: Mapping[str, Any], building: Mapping[str, Any]) -> ParameterSet:
+def _parameters(data: Mapping[str, Any]) -> ParameterSet:
     parameters = ParameterSet()
     for key, value in data.items():
         if value is None or value == "":
@@ -869,22 +883,12 @@ def _parameters(data: Mapping[str, Any], building: Mapping[str, Any]) -> Paramet
             _ignore_unknown("parameters", key)
             continue
         if parameter in NOT_ENTERED:
-            _LOGGER.warning(
-                "Ignoring the %s in the options: the heat loss is entered as the design load", key
-            )
+            _LOGGER.warning("Ignoring the %s in the options: it is measured, not entered", key)
             continue
         try:
             parameters = parameters.with_estimate(parameter, Estimate(float(value), Source.ENTERED))
         except ValueError as err:
             raise ConfigError("implausible_parameter", key) from err
-    design_outdoor = _value_or(parameters.value(ParameterKey.DESIGN_OUTDOOR), -15.0)
-    indoor = _value_or(parameters.value(ParameterKey.INDOOR_REFERENCE), 20.0)
-    if building.get("design_load_kw"):
-        try:
-            loss = loss_from_design_load(float(building["design_load_kw"]), design_outdoor, indoor)
-            parameters = parameters.with_estimate(ParameterKey.LOSS_COEFFICIENT, loss)
-        except (TypeError, ValueError) as err:  # a heat loss no house has: they do not fit
-            raise ConfigError("implausible_parameter", "design_load_kw") from err
     return parameters
 
 
@@ -1061,7 +1065,6 @@ def _control(
     requests: frozenset[str] = frozenset(),
 ) -> ControlOptions:
     panel = BoilerPanel() if panel is None else panel
-    entered = parameters.get(ParameterKey.DESIGN_OUTDOOR).estimate(Source.ENTERED)
     # I8.4b: the firmware's topics are the connection's, stored once; I8.5b: the read-backs are
     # boiler signals.
     topics = {"mqtt_top": panel.mqtt_top, "mqtt_node": panel.mqtt_node}
@@ -1072,7 +1075,6 @@ def _control(
             parameters.value(ParameterKey.MAX_CH_SETPOINT),
             connection=panel.connection,
             control_mode=panel.control_mode,
-            design_outdoor=None if entered is None else entered.value,
             requests=requests,
         )
     except (AttributeError, KeyError, TypeError, ValueError) as err:

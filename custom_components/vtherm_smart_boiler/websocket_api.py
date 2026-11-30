@@ -33,6 +33,7 @@ from homeassistant.helpers import entity_registry as er
 from .const import DOMAIN, LEVEL, LEVEL_ADVANCED
 from .control_config import curve_problems, lowest_above_max
 from .core.building import MIN_FIT_DAYS, MIN_OUTDOOR_SPREAD_K
+from .core.curve import curve_of, slope_of
 from .core.curve_view import curve_points
 from .core.journal import JOURNAL_DAYS, JOURNAL_MAX, entry_to_stored
 from .core.parameters import ParameterKey
@@ -49,7 +50,7 @@ WEEKS_SHOWN = 12
 NO_CURVE = "no_curve"
 INVALID_RANGE = "invalid_range"
 INVALID_CURVE = "invalid_curve"  # the values cannot make a curve at all
-CURVE_KEYS = ("design_outdoor", "design_flow", "room", "exponent", "offset")
+CURVE_KEYS = ("slope", "shift")  # I14.11: the curve as boiler makers set it
 LIMIT_KEYS = ("hard_min", "hard_max")
 _DATA = f"{DOMAIN}_websocket"
 
@@ -142,26 +143,27 @@ def installation_view(hass: HomeAssistant, coordinator: SmartBoilerCoordinator) 
 def _curve_settings(coordinator: SmartBoilerCoordinator) -> dict[str, Any] | None:
     """The curve's settings where control sets the water; ``None`` otherwise (monitoring only,
     or a relay that switches heating on and off)."""
-    control = coordinator.control_now()  # the exponent from the rooms VT hands over (I12.17)
+    control = coordinator.control_now()  # the outdoor mean from the rooms VT hands over (I13.8)
     loop = control.loop.control
     if not control.configured or loop.on_off:
         return None
     curve, limits = loop.curve, loop.limits
     return {
         "entered": control.curve_entered,
-        "design_outdoor": curve.design_outdoor,
-        "design_flow": curve.design_flow,
+        # I14.11: the slope and shift from the 20 °C reference; the curve's own room temperature
+        # and design point follow from them.
+        "slope": round(slope_of(curve), 2),
+        "shift": curve.offset,
         "room": curve.room,
-        "exponent": curve.exponent,
-        "offset": curve.offset,
+        "design_outdoor": curve.design_outdoor,
+        # The water at the curve's design point, the shift in it: where the page's handle sits.
+        "design_flow": curve.flow(curve.design_outdoor),
         "hard_min": limits.hard_min,
         "hard_max": limits.hard_max,
         "circuit_max": loop.circuit_max,
         "boiler_max": loop.boiler_max,
-        "room_auto": loop.room_auto,
         "comfort_correction": loop.comfort_correction,
         "correction_max_k": loop.correction_max_k,
-        # The settings' advanced level shows the offset: only then can the page save it.
         "advanced": coordinator.config_entry.options.get(LEVEL) == LEVEL_ADVANCED,
     }
 
@@ -197,23 +199,19 @@ def ws_curve(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, A
     if coordinator is None:
         _not_running(connection, msg)
         return
-    control = coordinator.control_now()  # the exponent from the rooms VT hands over (I12.17)
+    control = coordinator.control_now()  # the outdoor mean from the rooms VT hands over (I13.8)
     loop = control.loop.control
     if not control.configured or loop.on_off:
         connection.send_error(msg["id"], NO_CURVE, "control does not set the water")
         return
     try:
-        curve = replace(loop.curve, **{key: msg[key] for key in CURVE_KEYS if key in msg})
+        slope = msg.get("slope", slope_of(loop.curve))
+        curve = curve_of(slope, msg.get("shift", loop.curve.offset))
         limits = replace(loop.limits, **{key: msg[key] for key in LIMIT_KEYS if key in msg})
     except ValueError:
         connection.send_result(msg["id"], {"points": [], "problems": [INVALID_CURVE]})
         return
-    problems = [
-        key
-        for _field, key in curve_problems(
-            curve.design_flow, curve.design_outdoor, curve.room, limits.hard_min, limits.hard_max
-        )
-    ]
+    problems = [key for _field, key in curve_problems(curve, limits.hard_min)]
     if lowest_above_max(replace(loop, curve=curve, limits=limits)):
         problems.append("hard_min_above_max")
     try:
@@ -361,17 +359,17 @@ def ws_journal(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str,
     )
 
 
-# What the page may change of the curve, as the settings' "Heating curve" form names it; the
-# offset only where the entry's level shows it.
-SAVE_KEYS = ("design_outdoor", "design_flow", "offset")
+# What the page may change of the curve, as the settings' "Heating curve" form names it (I14.11:
+# its slope and shift, at both levels).
+SAVE_KEYS = ("slope", "shift")
 CURVE_STEP = "control_curve"
 NOT_AVAILABLE = "not_available"
 
 
 def _form_values(schema: Any) -> dict[str, Any]:
     """The values a settings form shows, filled from the stored options: each field's default,
-    or, where it has none, its suggested value — the exponent and the fallback setpoint are shown
-    so, and a save without them would drop what is stored (J4 I10.10, F16)."""
+    or, where it has none, its suggested value — a save without one would drop what is stored
+    (J4 I10.10, F16)."""
     values: dict[str, Any] = {}
     for marker in schema.schema:
         value: Any = None
@@ -388,9 +386,8 @@ def _form_values(schema: Any) -> dict[str, Any]:
 @websocket_command(
     {
         vol.Required("type"): f"{DOMAIN}/curve/save",
-        vol.Optional("design_outdoor"): vol.Coerce(float),
-        vol.Optional("design_flow"): vol.Coerce(float),
-        vol.Optional("offset"): vol.Coerce(float),
+        vol.Optional("slope"): vol.Coerce(float),
+        vol.Optional("shift"): vol.Coerce(float),
     }
 )
 @require_admin
@@ -420,10 +417,6 @@ async def ws_curve_save(
         schema = form.get("data_schema") if form else None
         if schema is None or form is None or form.get("step_id") != CURVE_STEP:
             connection.send_error(msg["id"], NOT_AVAILABLE, "the curve cannot be changed now")
-            return
-        if "offset" in changes and "offset" not in {str(m) for m in schema.schema}:
-            refused = {"saved": False, "errors": {"offset": "offset_advanced"}}
-            connection.send_result(msg["id"], refused)
             return
         try:
             answer = await options.async_configure(flow_id, {**_form_values(schema), **changes})

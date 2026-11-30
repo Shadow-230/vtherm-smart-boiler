@@ -228,7 +228,7 @@ the fixed reference.
 Done: `research/2026-11-29-i14-curves-and-thresholds.md`. The owner's answer (2026-11-30): a fixed,
 mild bend inside the code, no field — the emitters do not decide it; the reference a fixed 20 °C.
 
-#### I14.11 The curve by slope and shift (N8, N14, N16, N17)
+#### I14.11 The curve by slope and shift (N8, N14, N16, N17) ✅
 
 - **The curve** is set by its slope and shift, plus its bend if kept, from a fixed
   room-temperature reference (from I14.10). The curve's room temperature, Auto or Manual, its
@@ -249,6 +249,19 @@ With no outdoor temperature — neither the sensor nor the weather entity's — 
 mean of the plugin's recorded outdoor readings over the 24 h that end at the last good one, held
 while the reading stays missing, and a repair issue says so until a reading returns; with under
 6 h of readings in that window, the curve's value at −15 °C. Never above the circuit's maximum.
+
+Built: `core/curve.curve_of` (water = 20 °C + shift + slope × the degrees below 20 °C, bent by
+`CURVE_BEND` 1.2, the slope its mean down to −15 °C; slope 0.2–4.0 with no default, shift −15 to
++15 K, default 0). The building section went item by item: its design point is no longer asked,
+the degree-days base is the measured or default heating threshold, the verdict judges the house
+once its values are measured, the design load and `loss_from_design_load` went, and the building
+sensors lost their "entered" and "mismatch" attributes. Without an outdoor reading: the last value
+held 3 h (decision 9, kept), then `core.curve.day_mean`, then the cold-day value; the repair issue
+`outdoor_lost_<entry>` after 15 min, its text following the source; `outdoor_source` sensor,
+weather, held, average_24h or cold_day. Migration, options minor 28: the slope and shift fitted to
+the old curve over its heating range — the largest difference 0.83 K for a straight curve, 0.38 K
+underfloor, 0.51 K radiators, 0.70 K convectors. J4: C6 checks the hold, the issue, the stand-in
+and both going; Q3 (the Auto room temperature) removed.
 
 #### I14.12 The settings' numbers on the Boiler page (decisions 1 and 8; N12, N18)
 

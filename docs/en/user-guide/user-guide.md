@@ -165,7 +165,7 @@ Only one entry of the integration can exist: it runs one boiler.
      their own mixer; its highest water temperature; and which rooms have underfloor heating or
      convectors. With one circuit every room is on it. With several, each lists its rooms; a
      room in no circuit still counts for how many rooms call, but for no circuit's water.
-   - **Building** and **Monitor** — at the advanced level, for the monitor only. **Monitor**
+   - **Monitor** — at the advanced level, for the monitor only. **Monitor**
      asks only the flue-gas limits, for a condensing boiler with a flue-gas sensor: the
      monitor's other judgements have their values in the plugin, with no field (section 4.1).
    - **Control items** — with full control or on/off: the control device, the heating curve, the
@@ -263,9 +263,9 @@ What the verdict and the building values mean:
   other are alike (a cold spell, the building's mass), so they count for less, and the range is
   wider. It is never narrower than ±15 %, the best published methods reach. A loss whose range
   is wider than ±50 % is shown, never used. Once at least a week of days lies on each side of the
-  heating threshold, the threshold is found from the days themselves. A measured loss below the
-  design load is common: it means the boiler is oversized, not that the measurement is
-  wrong.
+  heating threshold, the threshold is found from the days themselves. Nothing about the building
+  is entered: the heat loss and the heating threshold are measured, and until they count the
+  verdict says the house's load is not known yet.
 - **Short burns** are counted twice: under the short-burn length (10 minutes), and
   under 3 minutes, where most of the efficiency lost to starting and stopping goes. Both shares
   are shown side by side.
@@ -294,7 +294,7 @@ example:
   **Control (experimental)** says so);
 - a way to write to the boiler and a way to hand it back (see
   [Connecting the boiler](#5-connecting-the-boiler)), fitting the boiler's connection;
-- the heating curve's design flow temperature (it has no default);
+- the heating curve's slope (it has no default);
 - at most one heating circuit fed straight from the boiler; beside it, circuits behind a fixed
   thermostatic mixing valve or controlled by other automation. A circuit the boiler mixes itself
   (a second heating circuit of the boiler) is not controlled yet;
@@ -369,23 +369,27 @@ burner for nothing (provisional).
 
 While heating is on, the plugin sets the boiler's water (flow) temperature:
 
-1. **The heating curve** — you enter it: its point at the hardest frost — the outdoor
-   temperature (default −15 °C) and the flow temperature needed there (required, no default) —
-   and an optional offset. The curve gives a water temperature for each outdoor temperature.
-   The outdoor temperature at the hardest frost is the one your heating was designed for: it is
-   in the heating design, if there is one; otherwise the design outdoor temperature the national
-   heating standard gives for your place, or the frost of the few coldest days of a year there.
-   **The curve's room temperature** (advanced level): **Auto** (default) follows the highest
-   setpoint among the zones that heat now — the warmest room you keep — at most 23 °C, and with
-   VT's presets (eco at night lowers it); you can leave rooms out (a bathroom kept warmer).
-   **Manual** keeps the value you enter: the setpoint of your warmest room. Too low leaves rooms
-   cold in mild weather. An entry set up before this version runs Manual with its value. The
-   control state shows the room temperature in use (`curve_room`).
-   With a curve, the building's design load is read at this same temperature. The **Heating
-   curve** item also shows the highest water temperature of the circuits fed straight from the
-   boiler and the boiler's maximum heating setpoint — the lower applies. With several circuits,
-   the curve serves the one fed straight from the boiler, and its room temperature (Auto) and
-   the comfort correction read that circuit's zones.
+1. **The heating curve** — you enter it as boiler makers do: its **slope** (required, no
+   default) and its **shift** (0 by default). The water is 20 °C plus the shift when it is
+   20 °C outside, and it gets warmer as it gets colder. The slope is the average rise per degree
+   down to −15 °C, so the water at −15 °C is
+   20 °C + shift + 35 × slope. The curve bends gently, by a fixed amount between what underfloor
+   heating and radiators need: a little steeper in mild weather, flatter in frost. Above 20 °C
+   outside the water stays at 20 °C + shift.
+
+   A slope of 1.0 with no shift gives about 37 °C at 5 °C outside and 55 °C at −15 °C. Radiators
+   usually need a slope of about 1.0 to 1.5, underfloor heating about 0.3 to 0.6. If your boiler
+   has its own curve, its slope and shift are a good start. The slope goes from 0.2 to 4.0, the
+   shift from −15 to +15 °C. Too steep, or shifted too high, wastes gas and makes the burner start
+   and stop; too low leaves rooms cold. The bend is fixed, with no setting, and the curve no
+   longer depends on a room temperature or on your rooms. The **Heating curve** item also shows the highest water
+   temperature of the circuits fed straight from the boiler and the boiler's maximum heating
+   setpoint — the lower applies: a curve above it is cut there. With several circuits, the curve
+   serves the one fed straight from the boiler, and the comfort correction reads that circuit's
+   zones.
+
+   **After an upgrade** the plugin turns the curve you had into a slope and shift that give
+   nearly the same water: within about 1 °C, over the heating season's outdoor temperatures. Check the new values once on the Boiler page.
 2. **Lowest water temperature** — the curve never goes below it. Default 20 °C (provisional).
    Too low, and the boiler may stop by itself again and again in mild weather; a boiler that does
    not condense may condense in its flue. Take the value from the boiler's manual. The monitor
@@ -420,9 +424,16 @@ starting again at the current temperature. **Curve outdoor temperature** shows t
 uses, with the mean, the last reading, where it came from and the hours the mean covers; the
 control state shows it too (`curve_outdoor`).
 
-If the outdoor temperature is lost, the plugin uses the weather entity, then keeps the last
-known value for 3 hours, then uses your fallback setpoint or the curve's design point. A failed
-outdoor sensor never means zero heat.
+If the outdoor sensor is lost, the plugin uses the weather entity. If both are lost, the curve
+keeps the last outdoor temperature for 3 hours. After that it uses the **average outdoor
+temperature of the last 24 hours** the plugin recorded, up to the last good reading, and keeps it
+until a reading returns. If less than 6 hours of that day were recorded (a fresh install, or the
+history lost), it uses the curve's water at −15 °C outside (the shift included). The water always
+stays within the lowest and highest water temperatures. Once both have been missing for 15
+minutes, a repair issue says what the water follows — the last reading and until when, the
+average, or the cold-day value — and goes once an outdoor temperature comes back. The control
+state's `outdoor_source` shows where the outdoor temperature comes from: `sensor`, `weather`,
+`held`, `average_24h` or `cold_day`. A failed outdoor sensor never means zero heat.
 
 **Comfort correction** — **off by default** (an entry keeps what it stored). Switched on: when a
 room stays short of its setpoint with its valve fully
@@ -683,7 +694,7 @@ Only an administrator can change anything on it, and every change asks for confi
 
 | Tab | What it shows |
 |---|---|
-| Overview | The status with its reasons and whether **Control** is on — an administrator gets **Change in settings**, which opens the plugin's page in Home Assistant's settings, where control is switched; its flame is filled while the burner burns, and outlined in the heating colour while the boiler is called for heat between burns. Tiles for the water the plugin asks, flow, return, outdoor, flame and how many rooms call, as the plugin counts them — each room once, named as the plugin names it: two thermostats a parent thermostat drives are one room, under the parent's name. While Versatile Thermostat has handed no room over, the tile says to reload it once. An administrator also gets a link to Versatile Thermostat's page, where the rooms are. The installation drawn from the settings, with the circuits taking water now: those with a room calling, while the plugin calls the boiler or the burner burns for heating — the only circuit whenever it does. A circuit that feeds both radiators and underfloor rooms is drawn with both, side by side. In a narrow card the circuits are listed by name below the drawing. The heating curve with "where we are", the last 7 days' decisions and a preview of changes, drawn as boiler manuals draw it: warmer on the left, colder on the right; its lines mark the lowest water and the highest the installation lets through — the lowest of the circuit's maximum (70 °C where it has none), the boiler's own and control's. The last 24 h from the recorder: the water and, one lane each, when VT asked for heat (the helper its central boiler switches), the flame, central heating and hot water — those whose entities are picked; pick or play any moment, and the tiles, the schematic and the curve show it |
+| Overview | The status with its reasons and whether **Control** is on — an administrator gets **Change in settings**, which opens the plugin's page in Home Assistant's settings, where control is switched; its flame is filled while the burner burns, and outlined in the heating colour while the boiler is called for heat between burns. Tiles for the water the plugin asks, flow, return, outdoor, flame and how many rooms call, as the plugin counts them — each room once, named as the plugin names it: two thermostats a parent thermostat drives are one room, under the parent's name. While Versatile Thermostat has handed no room over, the tile says to reload it once. An administrator also gets a link to Versatile Thermostat's page, where the rooms are. The installation drawn from the settings, with the circuits taking water now: those with a room calling, while the plugin calls the boiler or the burner burns for heating — the only circuit whenever it does. A circuit that feeds both radiators and underfloor rooms is drawn with both, side by side. In a narrow card the circuits are listed by name below the drawing. The heating curve with "where we are", the last 7 days' decisions and a preview of changes to its slope and shift, drawn as boiler manuals draw it: warmer on the left, colder on the right; its lines mark the lowest water and the highest the installation lets through — the lowest of the circuit's maximum (70 °C where it has none), the boiler's own and control's. The last 24 h from the recorder: the water and, one lane each, when VT asked for heat (the helper its central boiler switches), the flame, central heating and hot water — those whose entities are picked; pick or play any moment, and the tiles, the schematic and the curve show it |
 | Burner | The burner's metrics, the short burns with the share under 3 minutes beside them; the monitor's burns of the last 24 h (heating, hot water, unknown); how long the heating burns lasted, the short ones marked |
 | Use | Gas per degree-day and the degree-days; the last 12 weeks' gas per degree-day, each week from 14 degree-days and with its likely band from the house's own day-to-day scatter; the change against yesterday, cause by cause. A value not known says why |
 | Analyses | The energy signature: each day's heating gas against its mean outdoor temperature, the days the plugin only watched and the days under control apart, each with its fitted line, and the two compared at the same temperature, each with its likely range; where the two ranges overlap, it says that no difference is shown. The burner's heating starts by hour over the last 4 weeks |
@@ -692,8 +703,7 @@ Only an administrator can change anything on it, and every change asks for confi
 
 **Changes from the page.** An administrator, after confirming:
 
-- saves the heating curve's point at the hardest frost (and its offset, at the advanced level of
-  the settings) **through the plugin's own settings**: every check they make applies, the plugin
+- saves the heating curve's slope and shift **through the plugin's own settings**: every check they make applies, the plugin
   reloads as after any settings save, and the journal notes it. A save the settings would stop
   for (a confirmation, another section) is not made from the page: finish it in the settings;
 - forgets a measured building value with the plugin's own reset buttons.
@@ -1244,6 +1254,7 @@ Control alarms are named "Control: …".
 | Control: comfort correction at its limit | at its limit (3 K by default), or at the 3 K it may rise in a day, for 3 hours: see its repair issue |
 | Control: the boiler's confirmation is missing | a setpoint not shown back for 5 minutes |
 | Control: commands often lost | 3 lost commands within 24 hours (information) |
+| No outdoor temperature: the water follows the last reading until a given time, the last day's average, or the cold-day value (repair issue) | neither the outdoor sensor nor the weather entity has given a temperature for 15 minutes while control runs; check both — it goes once a reading returns |
 | Control: no sign the boiler heats | heating on for 30 minutes with no flame or rise |
 | Control: the monitor keeps failing | the plugin's monitor failed for 5 minutes; handed back |
 
@@ -1420,7 +1431,7 @@ disabled by default.
 | Control verdict | worth enabling, not worth enabling, or not enough data yet — with its reasons |
 | Signal problems | how many mapped signals have a problem; each one's health in the attributes |
 | Features | how many features are inactive now, and why |
-| Building loss coefficient, Building heating threshold *hidden* | the building values in use — yours, measured or the default — with their source; a measured loss with its likely range |
+| Building loss coefficient, Building heating threshold *hidden* | the building values in use — measured, or the default — with their source; a measured loss with its likely range |
 | Suggested lowest water temperature | a suggestion only, never applied |
 | Forecast snapshots *disabled* | how many recorded forecasts are kept, for later releases |
 | Critical zone, circuit … | per circuit, the zone whose own controller works hardest now; never a room whose temperature is not trusted, nor one with its window open — by its sensor, VT's automatic detection or VT holding it off — nor one still warming back after the window closes, until it is within 0.3 K of its target or has risen less than 0.2 K in 30 minutes |
@@ -1437,7 +1448,7 @@ disabled by default.
 | Entity | What it shows or does |
 |---|---|
 | Control (experimental) | whether control is on; it switches nothing (control is switched in the options). Its attributes say what blocks it and what a hand-back does in your installation |
-| Control state | off, not allowed, handed back, waiting for data, heating, idle, fallback setpoint or boiler fault — with its reasons; the curve's room and outdoor temperatures the water was decided with; a modulation cap an earlier version left, while its release is not done ([4.13](#413-the-modulation-cap-removed)) |
+| Control state | off, not allowed, handed back, waiting for data, heating, idle, fallback setpoint or boiler fault — with its reasons; the outdoor temperature the water was decided with; a modulation cap an earlier version left, while its release is not done ([4.13](#413-the-modulation-cap-removed)) |
 | Control flow setpoint | the setpoint as the boiler confirms it; unknown otherwise, never the value asked for |
 | Curve outdoor temperature | the outdoor temperature the curve uses — the lower of now and the mean — with the mean, the last reading, its source and the hours the mean covers ([4.4](#44-the-water-temperature)); not with a relay |
 | Heat call | on while the plugin calls the boiler for heat, off with the reason while it does not; an event fires when it changes |
@@ -1484,7 +1495,7 @@ risks. The main ones — described, not advised:
 |---|---|---|
 | Gas use estimates (advanced, **Boiler**) | off; on for an entry from before that has a gas meter or gas rates | on: gas per degree-day, measured with the gas meter or estimated from the gas rates, and the change in use; off: no gas question and no gas figure — nothing else changes |
 | Control on (in **Control mode**) | off | on, the plugin writes to the boiler; off, the boiler runs as before |
-| Heating curve | the design flow has no default — you enter it | too high wastes gas and makes the burner cycle; too low leaves rooms cold |
+| Heating curve | the slope has no default — you enter it; the shift is 0 | too steep or shifted too high wastes gas and makes the burner cycle; too low leaves rooms cold |
 | Lowest water temperature | 20 °C (provisional) | too low: in mild weather the boiler stops by itself again and again, and a non-condensing boiler condenses in its flue (its manual gives the value) |
 | A circuit's highest water temperature | 70 °C where empty | caps every setpoint on circuits fed straight from the boiler; the boiler may overshoot it by its own hysteresis |
 | Its too-hot alarm | the maximum + 5 K, for 10 min | information only; too high lets a real overshoot pass unreported |

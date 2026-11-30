@@ -8,19 +8,30 @@ from itertools import pairwise
 import pytest
 
 from custom_components.vtherm_smart_boiler.core.curve import (
-    AUTO_ROOM_MAX,
+    CURVE_BEND,
+    CURVE_ROOM_C,
+    DAY_MEAN_MIN_S,
+    DAY_MEAN_WINDOW_S,
     DEFAULT_HOLD_S,
     DEFAULT_TIME_CONSTANT_S,
     HOUR,
+    SHIFT_BOUNDS,
+    SLOPE_BOUNDS,
     UNDERFLOOR_TIME_CONSTANT_S,
     HeatingCurve,
     OutdoorSource,
     OutdoorState,
-    auto_room,
+    curve_of,
+    day_mean,
+    fit_error,
+    fit_slope_shift,
+    last_known_at,
     outdoor_time_constant,
+    slope_of,
     update_outdoor,
 )
 from custom_components.vtherm_smart_boiler.core.installation import EmitterType
+from custom_components.vtherm_smart_boiler.core.series import Series
 
 
 def test_curve_passes_through_room_and_design_point() -> None:
@@ -99,6 +110,36 @@ def test_average_follows_the_time_constant() -> None:
     assert later.average == pytest.approx(10.0 * (1 - math.exp(-1)), rel=1e-6)
 
 
+def test_missing_readings_hold_the_last_value_then_the_last_days_mean() -> None:
+    """Decision 9, then the owner's answer (I14.11): the sensor and the weather entity both
+    lost, the last effective value holds for three hours; then the mean of the last day's
+    recorded readings, held while the readings stay lost — a later, other mean does not move it;
+    a reading back ends it."""
+    state = update_outdoor(OutdoorState(), 2.0, None, 0.0)
+    held = update_outdoor(state, None, None, 3 * HOUR, day_mean=6.5)
+    assert (held.source, held.effective) == (OutdoorSource.HELD, 2.0)
+    lost = update_outdoor(held, None, None, 3 * HOUR + 1.0, day_mean=6.5)
+    assert (lost.source, lost.effective) == (OutdoorSource.AVERAGE, 6.5)
+    assert lost.updated_at == 0.0  # still when the last reading came
+    kept = update_outdoor(lost, None, None, 30 * HOUR, day_mean=1.0)
+    assert (kept.source, kept.effective) == (OutdoorSource.AVERAGE, 6.5)
+    back = update_outdoor(kept, 4.0, None, 31 * HOUR)
+    assert back.source is OutdoorSource.SENSOR
+
+
+def test_after_the_hold_without_a_days_mean_the_cold_day_value_applies() -> None:
+    """Too little recorded (no mean) once the hold is over: the curve's value at −15 °C — the
+    state says so, with no effective value; a mean that comes later (the recorder's backfill)
+    takes over. With no reading ever, the cold day at once."""
+    state = update_outdoor(OutdoorState(), 2.0, None, 0.0)
+    cold = update_outdoor(state, None, None, 3 * HOUR + 1.0)
+    assert (cold.source, cold.effective) == (OutdoorSource.COLD_DAY, None)
+    assert cold.average == 2.0  # the moving mean is kept for the reading's return
+    later = update_outdoor(cold, None, None, 4 * HOUR, day_mean=3.0)
+    assert (later.source, later.effective) == (OutdoorSource.AVERAGE, 3.0)
+    assert update_outdoor(OutdoorState(), None, None, 0.0).source is OutdoorSource.COLD_DAY
+
+
 def test_a_clock_set_back_holds_the_outdoor_value_its_own_time_only() -> None:
     """PB-28: the wall clock set back a day — a reading "later than now" counts from now, so the
     hold lasts its three hours, not 27."""
@@ -109,55 +150,102 @@ def test_a_clock_set_back_holds_the_outdoor_value_its_own_time_only() -> None:
     later = update_outdoor(held, None, None, 3 * HOUR - 1.0, hold_s=3 * HOUR)
     assert later.source is OutdoorSource.HELD
     gone = update_outdoor(later, None, None, 3 * HOUR + 1.0, hold_s=3 * HOUR)
-    assert gone.source is OutdoorSource.NONE
+    assert gone.source is OutdoorSource.COLD_DAY
 
 
-def test_missing_readings_hold_the_last_value_then_give_up() -> None:
-    state = update_outdoor(OutdoorState(), 2.0, None, 0.0)
-    held = update_outdoor(state, None, None, 1800.0, hold_s=HOUR)
-    assert held.source is OutdoorSource.HELD
-    assert held.effective == 2.0
-    gone = update_outdoor(held, None, None, HOUR + 1.0, hold_s=HOUR)
-    assert gone.source is OutdoorSource.NONE
-    assert gone.effective is None
-    assert update_outdoor(OutdoorState(), None, None, 0.0).source is OutdoorSource.NONE
+def test_the_days_mean_is_time_weighted_over_the_24_hours_before_its_end() -> None:
+    """Each reading counts for as long as it held, within the 24 hours that end at the last good
+    reading; unknown stretches count for nothing, and what came after the end neither."""
+    assert (DAY_MEAN_WINDOW_S, DAY_MEAN_MIN_S) == (24 * HOUR, 6 * HOUR)
+    end = 30 * HOUR
+    readings = Series(
+        [
+            (0.0, 50.0),  # before the window: only its part after 6 h would count — none here
+            (6 * HOUR, 0.0),  # 18 h at 0 °C
+            (24 * HOUR, None),  # 2 h unknown
+            (26 * HOUR, 12.0),  # 4 h at 12 °C
+            (end, 99.0),  # after the end: not counted
+        ]
+    )
+    assert day_mean(readings, end) == pytest.approx(12.0 * 4 / 22)
 
 
-AUTO_CURVE = HeatingCurve(design_outdoor=-15.0, design_flow=55.0, room=20.0, exponent=1.3)
+def test_less_than_six_hours_recorded_gives_no_days_mean() -> None:
+    """Negative: under 6 h of known readings in the window (a fresh install, history lost) — no
+    mean; 6 h exactly is enough."""
+    end = 24 * HOUR
+    short = Series([(end - 6 * HOUR + 1.0, 5.0)])
+    assert day_mean(short, end) is None
+    enough = Series([(end - 6 * HOUR, 5.0)])
+    assert day_mean(enough, end) == pytest.approx(5.0)
+    assert day_mean(Series(), end) is None
+
+
+def test_the_last_good_reading_is_where_the_readings_stopped_being_known() -> None:
+    """Without a reading this run (a restart), the window ends where the recorded readings went
+    unknown; known up to now, now; never known, none."""
+    readings = Series([(0.0, 3.0), (5 * HOUR, None)])
+    assert last_known_at(readings, 8 * HOUR) == 5 * HOUR
+    assert last_known_at(Series([(0.0, 3.0)]), 8 * HOUR) == 8 * HOUR
+    assert last_known_at(Series([(0.0, None)]), 8 * HOUR) is None
+    assert last_known_at(Series(), 8 * HOUR) is None
+
+
+def test_a_slope_and_a_shift_set_the_curve_from_the_20_degree_reference() -> None:
+    """I14.11: as boiler makers set it — the water at 20 °C + the shift at 20 °C outdoors and
+    above, rising by the slope per degree on average down to −15 °C — bent by the fixed mild
+    ``CURVE_BEND`` (1.2, the owner's answer 1b): a little steeper in mild weather."""
+    assert (CURVE_ROOM_C, CURVE_BEND) == (20.0, 1.2)
+    assert (SLOPE_BOUNDS, SHIFT_BOUNDS) == ((0.2, 4.0), (-15.0, 15.0))
+    curve = curve_of(1.2, 3.0)
+    assert curve.flow(20.0) == pytest.approx(23.0)
+    assert curve.flow(25.0) == pytest.approx(23.0)
+    bent = 20.0 + 3.0 + 1.2 * 35.0 * (20.0 / 35.0) ** (1 / 1.2)
+    assert curve.flow(0.0) == pytest.approx(bent)
+    assert curve.flow(0.0) > 20.0 + 3.0 + 1.2 * 20.0  # above the straight line in mild weather
+    assert curve.flow(-15.0) == pytest.approx(20.0 + 3.0 + 1.2 * 35.0)
+    assert slope_of(curve) == pytest.approx(1.2)
+    assert curve.offset == 3.0
 
 
 @pytest.mark.parametrize(
-    ("targets", "previous", "expected"),
+    ("old", "worst_k"),
     [
-        ((21.5, 19.0), None, 21.5),  # the warmest room's setpoint
-        ((25.0, 19.0), None, AUTO_ROOM_MAX),  # at most 23 °C
-        ((), 21.0, 21.0),  # no zone that heats: the last Auto value holds
-        ((), None, 20.0),  # none yet: the curve's own, the manual value
-        ((12.0,), None, 15.0),  # never below the room temperature's bounds
+        # Straight ones (1.0), any room and offset: 0.83 K and 0.75 K at most.
+        (HeatingCurve(design_outdoor=-15.0, design_flow=55.0, room=20.0, exponent=1.0), 0.9),
+        (
+            HeatingCurve(
+                design_outdoor=-20.0, design_flow=50.0, room=21.0, exponent=1.0, offset=2.0
+            ),
+            0.8,
+        ),
+        # Underfloor (1.1): 0.30 K; radiators (1.3): 0.30 K and, steeper, 0.51 K; convectors
+        # (1.4): 0.70 K.
+        (HeatingCurve(design_outdoor=-15.0, design_flow=35.0, room=20.0, exponent=1.1), 0.35),
+        (HeatingCurve(design_outdoor=-15.0, design_flow=55.0, room=20.0, exponent=1.3), 0.35),
+        (HeatingCurve(design_outdoor=-20.0, design_flow=70.0, room=20.0, exponent=1.3), 0.55),
+        (HeatingCurve(design_outdoor=-20.0, design_flow=70.0, room=21.0, exponent=1.4), 0.75),
     ],
 )
-def test_the_auto_room_is_the_warmest_setpoint_within_bounds(
-    targets: tuple[float, ...], previous: float | None, expected: float
+def test_an_earlier_curve_is_fitted_by_a_slope_and_a_shift(
+    old: HeatingCurve, worst_k: float
 ) -> None:
-    """G11 D: Auto takes the highest setpoint among the zones that heat, at most 23 °C, within
-    the room temperature's bounds; with none, the last Auto value, else the manual one."""
-    assert AUTO_ROOM_MAX == 23.0
-    assert auto_room(targets, AUTO_CURVE, previous) == pytest.approx(expected)
+    """I14.11: the migration's fit — least squares over the old curve's heating range, its
+    design outdoor temperature to 15 °C, onto the curve ``CURVE_BEND`` bends — meets every old
+    curve within 1 K: a straight one within 0.9 K, a bent one within 0.75 K."""
+    slope, shift = fit_slope_shift(old)
+    assert SLOPE_BOUNDS[0] <= slope <= SLOPE_BOUNDS[1]
+    assert SHIFT_BOUNDS[0] <= shift <= SHIFT_BOUNDS[1]
+    assert fit_error(old, slope, shift) <= worst_k
+    assert abs(curve_of(slope, shift).flow(0.0) - old.flow(0.0)) <= worst_k
 
 
-@pytest.mark.parametrize(
-    ("curve", "expected"),
-    [
-        (HeatingCurve(design_outdoor=-15.0, design_flow=26.0, room=20.0), 21.0),  # flow − 5 K
-        (HeatingCurve(design_outdoor=9.0, design_flow=55.0, room=20.0), 19.0),  # outdoor + 10 K
-    ],
-)
-def test_the_auto_room_keeps_the_curves_own_checks(curve: HeatingCurve, expected: float) -> None:
-    """G11 D: Auto stays where the curve step's checks hold — at most the design flow − 5 K,
-    at least the design outdoor temperature + 10 K — so the curve it builds is always valid."""
-    room = auto_room((22.0,) if expected > 20 else (17.0,), curve, None)
-    assert room == pytest.approx(expected)
-    assert curve.design_outdoor < room < curve.design_flow
+def test_a_fit_beyond_the_makers_bounds_is_held_at_them() -> None:
+    """A curve steeper than 4 K/K, or one shifted far down, is held at the bounds."""
+    steep = HeatingCurve(design_outdoor=10.0, design_flow=80.0, room=20.0, exponent=1.0)
+    assert fit_slope_shift(steep)[0] == SLOPE_BOUNDS[1]
+    low = HeatingCurve(design_outdoor=-15.0, design_flow=40.0, room=20.0, exponent=1.0, offset=-20)
+    assert fit_slope_shift(low)[1] == SHIFT_BOUNDS[0]
 
 
 # --- Mutation testing (2026-10-12): the curve's own bounds and the outdoor state's memory ---
@@ -181,14 +269,16 @@ def test_a_curve_at_its_own_bounds_is_rejected(kwargs: dict[str, float]) -> None
 
 def test_missing_readings_keep_the_average_and_when_the_last_reading_came() -> None:
     """At wall-clock times: without readings the last effective value holds for the hold time,
-    then nothing is usable — both keep the moving average and when the last reading came, so a
-    reading back continues the average instead of starting it again."""
+    then the day's mean or the cold-day value — all keep the moving average and when the last
+    reading came, so a reading back continues the average instead of starting it again."""
     state = update_outdoor(OutdoorState(), 2.0, None, EPOCH)
     held = update_outdoor(state, None, None, EPOCH + 1800.0, hold_s=HOUR)
     assert held == OutdoorState(2.0, 2.0, OutdoorSource.HELD, EPOCH, current=2.0)
-    gone = update_outdoor(held, None, None, EPOCH + HOUR + 1.0, hold_s=HOUR)
-    assert gone == OutdoorState(2.0, None, OutdoorSource.NONE, EPOCH, current=2.0)
-    back = update_outdoor(gone, 8.0, None, EPOCH + 2 * HOUR, time_constant_s=3 * HOUR)
+    mean = update_outdoor(held, None, None, EPOCH + HOUR + 1.0, hold_s=HOUR, day_mean=4.0)
+    assert mean == OutdoorState(2.0, 4.0, OutdoorSource.AVERAGE, EPOCH, current=2.0)
+    cold = update_outdoor(held, None, None, EPOCH + HOUR + 1.0, hold_s=HOUR)
+    assert cold == OutdoorState(2.0, None, OutdoorSource.COLD_DAY, EPOCH, current=2.0)
+    back = update_outdoor(mean, 8.0, None, EPOCH + 2 * HOUR, time_constant_s=3 * HOUR)
     assert back.average == pytest.approx(2.0 + 6.0 * (1 - math.exp(-2 / 3)))
     assert back.effective == back.average
 
@@ -287,7 +377,7 @@ def test_the_slower_mean_leaves_the_three_hour_hold_as_it_is() -> None:
     held = update_outdoor(state, None, None, EPOCH + 3 * HOUR - 1.0, time_constant_s=slow)
     assert held.source is OutdoorSource.HELD
     gone = update_outdoor(held, None, None, EPOCH + 3 * HOUR + 1.0, time_constant_s=slow)
-    assert gone.source is OutdoorSource.NONE
+    assert gone.source is OutdoorSource.COLD_DAY
 
 
 def test_a_changed_time_constant_carries_the_mean_on() -> None:

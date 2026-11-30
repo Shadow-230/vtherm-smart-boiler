@@ -1,12 +1,16 @@
 // The heating curve card (docs/en/development/plans/plan-0.2-i10.md, I10.3c and I10.4): the curve
 // as the plugin decides the water, "where we are" on it, the last 7 days' decisions, the curve's
-// settings, and a preview of changes — drag the design point, shift the curve — that asks the
+// settings, and a preview of changes — its slope and shift (I14.11) — that asks the
 // plugin for the points and its checks. An administrator can save it, after confirming: the
 // plugin's own settings save it, with their checks; the page writes nothing itself.
 import { LitElement, css, html, nothing, svg } from "lit";
 import {
+  SHIFT,
+  SLOPE,
   chartFor,
+  designWater,
   dragTo,
+  steppedSlope,
   pastDecisions,
   pathOf,
   place,
@@ -59,7 +63,7 @@ export class SmartBoilerCurve extends LitElement {
   declare saving: boolean;
   /** What the last save said: saved, or why not. */
   declare saveNote: string;
-  private savedRoom: number | null | undefined = undefined;
+  private savedKey: string | undefined = undefined;
   private historyAsked = false;
   private asking = false;
   private askAgain = false;
@@ -93,19 +97,13 @@ export class SmartBoilerCurve extends LitElement {
     return id ? this.hass?.states[id] : undefined;
   }
 
-  /** The room temperature the curve is drawn for: the one control decides with now (Auto
-   * follows the warmest room), else the one entered. */
-  private room(): number | null {
-    return whereNow(this.controlState())?.room ?? this.settings?.room ?? null;
-  }
-
   protected willUpdate(): void {
     const settings = this.settings;
     if (!this.hass || !settings?.entered) return;
-    const room = this.room();
-    if (room !== this.savedRoom) {
-      this.savedRoom = room;
-      void this.askSaved(room);
+    const key = `${settings.slope}:${settings.shift}:${settings.hard_min}:${settings.hard_max}`;
+    if (key !== this.savedKey) {
+      this.savedKey = key;
+      void this.askSaved();
     }
     if (!this.historyAsked) {
       this.historyAsked = true;
@@ -124,9 +122,9 @@ export class SmartBoilerCurve extends LitElement {
     });
   }
 
-  private async askSaved(room: number | null): Promise<void> {
+  private async askSaved(): Promise<void> {
     try {
-      const answer = await this.curve(room == null ? {} : { room });
+      const answer = await this.curve({});
       this.saved = answer.points;
       this.error = "";
     } catch (err) {
@@ -164,8 +162,7 @@ export class SmartBoilerCurve extends LitElement {
     if (!draft) return;
     this.asking = true;
     try {
-      const room = this.room();
-      this.draftAnswer = await this.curve({ ...draft, ...(room == null ? {} : { room }) });
+      this.draftAnswer = await this.curve({ slope: draft.slope, shift: draft.shift });
     } catch (err) {
       this.error = this.t("curve.loading_error", { message: messageOf(err) });
     } finally {
@@ -190,11 +187,7 @@ export class SmartBoilerCurve extends LitElement {
       this.draftAnswer = null;
       return;
     }
-    this.draft = {
-      design_outdoor: settings.design_outdoor,
-      design_flow: settings.design_flow,
-      offset: settings.offset,
-    };
+    this.draft = { slope: settings.slope, shift: settings.shift };
     void this.askDraft();
   }
 
@@ -207,28 +200,20 @@ export class SmartBoilerCurve extends LitElement {
       return;
     }
     const box = (handle.parentElement as HTMLElement).getBoundingClientRect();
-    this.setDraft(
-      dragTo(chart, (event.clientX - box.left) / box.width, (event.clientY - box.top) / box.height),
-    );
+    const settings = this.settings;
+    if (!settings || !this.draft) return;
+    this.setDraft(dragTo(chart, (event.clientY - box.top) / box.height, settings, this.draft));
   }
 
   private onKey(event: KeyboardEvent): void {
     const draft = this.draft;
     if (!draft) return;
-    const step: Record<string, [number, number]> = {
-      // Colder to the right on the chart.
-      ArrowLeft: [0.5, 0],
-      ArrowRight: [-0.5, 0],
-      ArrowUp: [0, 0.5],
-      ArrowDown: [0, -0.5],
-    };
+    // Up and down: the slope, a step of the form's at a time.
+    const step: Record<string, number> = { ArrowUp: SLOPE.step, ArrowDown: -SLOPE.step };
     const move = step[event.key];
     if (!move) return;
     event.preventDefault();
-    this.setDraft({
-      design_outdoor: Math.min(-5, Math.max(-30, draft.design_outdoor + move[0])),
-      design_flow: Math.min(80, Math.max(25, draft.design_flow + move[1])),
-    });
+    this.setDraft({ slope: steppedSlope(draft.slope + move) });
   }
 
   private get isAdmin(): boolean {
@@ -241,11 +226,7 @@ export class SmartBoilerCurve extends LitElement {
     const draft = this.draft;
     if (!draft || !this.isAdmin || this.saving || this.asking) return false;
     if (this.draftAnswer == null || this.draftAnswer.problems.length) return false;
-    return (
-      draft.design_outdoor !== settings.design_outdoor ||
-      draft.design_flow !== settings.design_flow ||
-      (settings.advanced && draft.offset !== settings.offset)
-    );
+    return draft.slope !== settings.slope || draft.shift !== settings.shift;
   }
 
   private reason(errors: Record<string, string>): string {
@@ -264,9 +245,8 @@ export class SmartBoilerCurve extends LitElement {
     try {
       const answer = await this.hass.callWS<{ saved: boolean; errors: Record<string, string> }>({
         type: "vtherm_smart_boiler/curve/save",
-        design_outdoor: draft.design_outdoor,
-        design_flow: draft.design_flow,
-        ...(settings.advanced ? { offset: draft.offset } : {}),
+        slope: draft.slope,
+        shift: draft.shift,
       });
       if (answer.saved) {
         this.saveNote = this.t("curve.saved");
@@ -315,7 +295,7 @@ export class SmartBoilerCurve extends LitElement {
       .map((v) => `M0 ${(place(chart, 0, v).y * H).toFixed(1)}H${W}`)
       .join("");
     const now = where ? pct(where.outdoor, where.water) : null;
-    const handle = draft ? pct(draft.design_outdoor, draft.design_flow) : null;
+    const handle = draft ? pct(settings.design_outdoor, designWater(settings, draft)) : null;
     const effectAt = where?.outdoor ?? 0;
     const savedAt = this.saved ? waterAt(this.saved, effectAt) : null;
     const draftAt = draftPoints ? waterAt(draftPoints, effectAt) : null;
@@ -324,9 +304,7 @@ export class SmartBoilerCurve extends LitElement {
         <div class="muted small">${this.t("curve.where")}</div>
         ${where
           ? html`<div class="big">${t(where.outdoor)} → ${t(where.water)}</div>
-              <div class="muted small">
-                ${this.t("curve.where_detail", { room: t(where.room ?? settings.room) })}
-              </div>`
+              <div class="muted small">${this.t("curve.where_detail")}</div>`
           : html`<div class="muted">${this.t("curve.where_none")}</div>`}
       </div>
       <div class="chart">
@@ -361,8 +339,8 @@ export class SmartBoilerCurve extends LitElement {
                   class="handle"
                   style="left: ${handle.left}; top: ${handle.top}"
                   aria-label=${this.t("curve.handle", {
-                    outdoor: t(draft.design_outdoor),
-                    water: t(draft.design_flow),
+                    outdoor: t(settings.design_outdoor),
+                    water: t(designWater(settings, draft)),
                   })}
                   @pointerdown=${(e: PointerEvent) => this.onPointer(e, chart)}
                   @pointermove=${(e: PointerEvent) => this.onPointer(e, chart)}
@@ -391,17 +369,28 @@ export class SmartBoilerCurve extends LitElement {
       ${draft
         ? html`<div class="preview">
             <p class="muted small">${this.t("curve.preview_hint")}</p>
-            ${settings.advanced ? html`<label class="field">
-              <span>${this.t("curve.offset")} <b>${formatNumber(draft.offset, lang, 1)} K</b></span>
+            <label class="field">
+              <span>${this.t("curve.slope")} <b>${formatNumber(draft.slope, lang, 2)}</b></span>
               <input
                 type="range"
-                min="-5"
-                max="5"
-                step="0.5"
-                .value=${String(draft.offset)}
-                @input=${(e: Event) => this.setDraft({ offset: Number((e.target as HTMLInputElement).value) })}
+                min=${SLOPE.min}
+                max=${SLOPE.max}
+                step=${SLOPE.step}
+                .value=${String(draft.slope)}
+                @input=${(e: Event) => this.setDraft({ slope: steppedSlope(Number((e.target as HTMLInputElement).value)) })}
               />
-            </label>` : nothing}
+            </label>
+            <label class="field">
+              <span>${this.t("curve.shift")} <b>${formatNumber(draft.shift, lang, 1)} K</b></span>
+              <input
+                type="range"
+                min=${SHIFT.min}
+                max=${SHIFT.max}
+                step=${SHIFT.step}
+                .value=${String(draft.shift)}
+                @input=${(e: Event) => this.setDraft({ shift: Number((e.target as HTMLInputElement).value) })}
+              />
+            </label>
             ${savedAt != null && draftAt != null
               ? html`<p>${this.t("curve.preview_effect", { outdoor: t(effectAt), saved: t(savedAt), draft: t(draftAt) })}</p>`
               : nothing}
@@ -419,7 +408,7 @@ export class SmartBoilerCurve extends LitElement {
               >
                 ${this.saving ? this.t("curve.saving") : this.t("curve.save")}
               </button>
-              <button class="text" @click=${() => this.setDraft({ design_outdoor: settings.design_outdoor, design_flow: settings.design_flow, offset: settings.offset })}>
+              <button class="text" @click=${() => this.setDraft({ slope: settings.slope, shift: settings.shift })}>
                 ${this.t("curve.reset")}
               </button>
             </div>
@@ -428,12 +417,12 @@ export class SmartBoilerCurve extends LitElement {
             <dialog aria-labelledby="save-title" @cancel=${() => (this.confirmSave = false)}>
               <h2 id="save-title">${this.t("curve.save_title")}</h2>
               <dl>
+                <dt>${this.t("curve.slope")}</dt>
+                <dd>${formatNumber(settings.slope, lang, 2)} → ${formatNumber(draft.slope, lang, 2)}</dd>
+                <dt>${this.t("curve.shift")}</dt>
+                <dd>${formatNumber(settings.shift, lang, 1)} K → ${formatNumber(draft.shift, lang, 1)} K</dd>
                 <dt>${this.t("curve.save_point")}</dt>
-                <dd>${t(settings.design_outdoor)} → ${t(settings.design_flow)}<br />${t(draft.design_outdoor)} → ${t(draft.design_flow)}</dd>
-                ${settings.advanced
-                  ? html`<dt>${this.t("curve.offset")}</dt>
-                      <dd>${formatNumber(settings.offset, lang, 1)} K → ${formatNumber(draft.offset, lang, 1)} K</dd>`
-                  : nothing}
+                <dd>${t(settings.design_flow)} → ${t(designWater(settings, draft))}</dd>
               </dl>
               <p class="muted">${this.t("curve.save_body")}</p>
               <div class="actions end">
@@ -443,14 +432,12 @@ export class SmartBoilerCurve extends LitElement {
             </dialog>
           </div>`
         : html`<dl>
+            <dt>${this.t("curve.slope")}</dt>
+            <dd>${formatNumber(settings.slope, lang, 2)}</dd>
+            <dt>${this.t("curve.shift")}</dt>
+            <dd>${formatNumber(settings.shift, lang, 1)} K</dd>
             <dt>${this.t("curve.design_point")}</dt>
             <dd>${t(settings.design_outdoor)} → ${t(settings.design_flow)}</dd>
-            <dt>${this.t("curve.room")}</dt>
-            <dd>${settings.room_auto ? this.t("curve.room_auto", { value: t(this.room()) }) : t(settings.room)}</dd>
-            <dt>${this.t("curve.offset")}</dt>
-            <dd>${formatNumber(settings.offset, lang, 1)} K</dd>
-            <dt>${this.t("curve.exponent")}</dt>
-            <dd>${formatNumber(settings.exponent, lang, 2)}</dd>
             <dt>${this.t("curve.limits")}</dt>
             <dd>${t(bounds.lowest)} / ${t(bounds.highest)}</dd>
             <dt>${this.t("curve.correction")}</dt>

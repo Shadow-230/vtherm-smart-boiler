@@ -39,7 +39,11 @@ from custom_components.vtherm_smart_boiler.core.controller import (
     CORRECTION_MAX_K,
     fallback_setpoint,
 )
-from custom_components.vtherm_smart_boiler.core.curve import DEFAULT_HOLD_S
+from custom_components.vtherm_smart_boiler.core.curve import (
+    DAY_MEAN_MIN_S,
+    DAY_MEAN_WINDOW_S,
+    DEFAULT_HOLD_S,
+)
 from custom_components.vtherm_smart_boiler.core.guards import WriteType
 from custom_components.vtherm_smart_boiler.core.installation import (
     Boiler,
@@ -123,13 +127,12 @@ ROWS: list[tuple[str, Callable[[], Any], Any]] = [
     # test_control_is_not_held_back_on_the_first_day).
     ("control: not configured, nothing to switch on", lambda: ControlOptions().configured, False),
     ("verdict: 7 days of data (parser)", lambda: CONFIG.monitor.monitoring_days, 7.0),
-    # Heating curve | none — the design flow is entered
-    ("heating curve: no design flow offered", lambda: CURVE_FORM["design_flow"], vol.UNDEFINED),
+    # Heating curve | none — the slope is entered (I14.11)
+    ("heating curve: no slope offered", lambda: CURVE_FORM["slope"], vol.UNDEFINED),
     ("heating curve: none stored, none entered", lambda: BARE.curve_entered, False),
     ("heating curve: none stored blocks control", lambda: "curve_not_entered" in _bare(), True),
-    ("heating curve: the form's design outdoor", lambda: CURVE_DEFAULTS["design_outdoor"], -15.0),
-    ("heating curve: the form's room", lambda: CURVE_DEFAULTS["room"], 20.0),
-    ("heating curve: the form's offset", lambda: CURVE_DEFAULTS["offset"], 0.0),
+    ("heating curve: the form's shift", lambda: CURVE_DEFAULTS["shift"], 0.0),
+    ("heating curve: the shift's form", lambda: CURVE_FORM["shift"], 0.0),
     # Emitter type | radiator, unless the circuit lists the zone as underfloor or convectors
     ("emitter type: none listed (form)", lambda: CIRCUIT_FORM["underfloor"], []),
     # Lowest / highest water temperature | 20 °C (provisional, K4) / 70 °C
@@ -178,12 +181,14 @@ ROWS: list[tuple[str, Callable[[], Any], Any]] = [
         (None, None),
     ),
     ("hand-back: none blocks control", lambda: "no_hand_back" in _bare(WritePath.ENTITY), True),
-    # Fallback setpoint | the last effective outdoor temperature for 3 h, then the design flow,
-    # or the user's fixed value (decision 9)
+    # Fallback setpoint | without any reading the last value for 3 h, then the last day's mean,
+    # with under 6 h of it recorded the curve at its design point (decision 9, the owner's answer
+    # of I14.11; no field)
     ("fallback: the last outdoor temperature's hold", lambda: DEFAULT_HOLD_S, 3 * HOUR),
     ("fallback: the hold (parser)", lambda: BARE.loop.control.outdoor_hold_s, 3 * HOUR),
-    ("fallback: no fixed value (parser)", lambda: BARE.loop.control.fallback_setpoint, None),
-    ("fallback: no fixed value (form)", lambda: CURVE_FORM["fallback_setpoint"], vol.UNDEFINED),
+    ("fallback: the last day's mean", lambda: DAY_MEAN_WINDOW_S, 24 * HOUR),
+    ("fallback: the mean needs 6 h recorded", lambda: DAY_MEAN_MIN_S, 6 * HOUR),
+    ("fallback: no field (form)", lambda: "fallback_setpoint" in CURVE_FORM, False),
     (
         "fallback: then the design flow",
         lambda: fallback_setpoint(BARE.loop.control),

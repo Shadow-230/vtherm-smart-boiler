@@ -225,8 +225,7 @@ async def test_simple_flow_creates_an_entry(hass: HomeAssistant, entities: dict[
     result = await step(hass, result, both)
     assert result["errors"] == {"underfloor": "emitter_twice"}
     result = await step(hass, result, both | {"convectors": []})
-    # I8 (decision E2): no building at the simple level — nothing it asks works without the
-    # advanced level's design load.
+    # No building section at any level (I14.11): it is measured.
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "My boiler"
     options = result["options"]
@@ -238,7 +237,7 @@ async def test_simple_flow_creates_an_entry(hass: HomeAssistant, entities: dict[
         "modulation": entities["modulation"],
     }
     assert options["weather"] == WEATHER_ENTITY
-    # I8 (decision E3): without a curve and a design load, no design outdoor temperature.
+    # I14.11: no design outdoor temperature — the building is measured only.
     assert options["parameters"] == {"boiler_min_power": 4.0, "boiler_max_power": 24.0}
     assert options["circuits"] == [
         {"id": "main", "control": "unmixed_shared", "underfloor": [entities["living"]]}
@@ -425,7 +424,7 @@ async def test_a_straight_circuit_says_whether_it_feeds_underfloor_without_a_mix
     result = await step(hass, result, {"control": "unmixed_shared"})  # asked again
     assert "unmixed_underfloor" in result["data_schema"].schema
     result = await step(hass, result, answer | {"max_flow": 45})
-    assert result["step_id"] != "circuit"
+    assert result.get("step_id") != "circuit"
 
 
 async def test_advanced_flow_with_two_circuits(
@@ -486,9 +485,7 @@ async def test_advanced_flow_with_two_circuits(
     result = await step(hass, result, mixed)  # read: its too-hot alarm and emitters revealed
     assert "max_flow_alarm" in result["data_schema"].schema
     result = await step(hass, result, mixed | {"underfloor": [entities["bedroom"]]})
-    assert result["step_id"] == "building"
-    result = await step(hass, result, {"design_load_kw": 8.0, "heating_threshold": 16})
-    assert result["step_id"] == "monitor"
+    assert result["step_id"] == "monitor"  # no building section (I14.11): it is measured
     result = await step(
         hass,
         result,
@@ -546,7 +543,6 @@ async def create_entry(
         # I12.11: the only circuit takes every room VT hands over — no room field; ``zones``
         # are the rooms the test expects VT to hand over (the harness's, all of them).
         {"control": "unmixed_shared"},
-        *(({},) if level == "advanced" else ()),  # the building: advanced only (I8, E2)
     ):
         result = await step(hass, result, shown_only(result, data))
     # I14.14: the monitor's step asks only the flue-gas limits, with a flue-gas sensor — none here,
@@ -836,17 +832,12 @@ async def test_control_through_the_gateway_at_the_simple_level(
     assert result["step_id"] == "control_curve"  # the gateway is the interface's (I8, D2)
     result = await options_step(hass, result, {"gateway_id": "living_room_gw"})
     assert result["step_id"] == "control_curve"
-    assert "exponent" not in result["data_schema"].schema  # advanced only
-    result = await options_step(
-        hass,
-        result,
-        {
-            "design_outdoor": -18,
-            "design_flow": 52,
-            "hard_min": 25,
-            "hard_max": 65,
-        },
-    )
+    # I14.11: the slope and shift at both levels — no room, bend or design point asked.
+    assert {"slope", "shift"} <= {str(marker) for marker in result["data_schema"].schema}
+    assert not {"exponent", "room", "design_flow", "design_outdoor"} & {
+        str(marker) for marker in result["data_schema"].schema
+    }
+    result = await options_step(hass, result, {"slope": 0.9, "hard_min": 25, "hard_max": 65})
     # Y1 (decision 7): with a thermostat to take over, the reaction to an ignored write is
     # offered at the simple level too — alone: the return by itself is advanced.
     assert result["step_id"] == "control_alarms"
@@ -861,7 +852,7 @@ async def test_control_through_the_gateway_at_the_simple_level(
         "topology": "gateway_with_thermostat",
         "thermostat_kind": "opentherm",
         "gateway_id": "living_room_gw",
-        "curve": {"design_flow": 52},
+        "curve": {"slope": 0.9, "shift": 0.0},
         "hard_min": 25,  # I8 (F2): the highest water temperature is the circuit's
         "vt_boiler_helper": VT_HELPER,  # I12: the helper VT's central boiler switches
         # Off by default (K4, 2026-11-17), shown in the simple level's curve step and stored —
@@ -874,9 +865,9 @@ async def test_control_through_the_gateway_at_the_simple_level(
     signals = hass.config_entries.async_get_entry(entry_id).options["signals"]
     assert signals["ch_setpoint"] == "sensor.gw_control_setpoint"
     assert signals["ch_enabled"] == "binary_sensor.gw_central_heating"
-    # I6: the design outdoor temperature is the building's, one value with the curve's.
-    parameters = hass.config_entries.async_get_entry(entry_id).options["parameters"]
-    assert parameters["design_outdoor"] == -18
+    # I14.11: no design outdoor temperature stored — the curve needs none.
+    parameters = hass.config_entries.async_get_entry(entry_id).options.get("parameters", {})
+    assert "design_outdoor" not in parameters
     switch = control_switch(hass, entry_id)
     assert switch is not None
     assert hass.states.get(switch).state == "off"  # off by default
@@ -928,8 +919,7 @@ async def test_control_with_an_entity_checks_the_hand_back(
         | {"hand_back": "value", "hand_back_value": 0, "hand_back_value_effect": "own_control"},
     )
     assert result["step_id"] == "control_curve"
-    curve = {"design_outdoor": -15, "design_flow": 50}
-    result = await options_step(hass, result, curve | {"hard_min": 25})
+    result = await options_step(hass, result, {"slope": 0.85, "hard_min": 25})
     assert result["step_id"] == "control_alarms"  # a value declared "own control" (Y1)
     result = await options_step(hass, result, {"write_ignored": "info"})
     assert result["type"] is FlowResultType.CREATE_ENTRY
@@ -962,15 +952,7 @@ async def test_control_at_the_advanced_level_and_back(
     result = await options_step(
         hass,
         result,
-        {
-            "design_outdoor": -15,
-            "design_flow": 55,
-            "hard_min": 25,
-            "hard_max": 70,
-            "room": 21,
-            "exponent": 1.25,
-            "offset": 1,
-        },
+        {"slope": 1.0, "shift": 1.0, "hard_min": 25, "hard_max": 70},
     )
     assert result["step_id"] == "control_behaviour"
     shown = {str(marker) for marker in result["data_schema"].schema}
@@ -987,14 +969,7 @@ async def test_control_at_the_advanced_level_and_back(
     await hass.async_block_till_done()
     entry = hass.config_entries.async_get_entry(entry_id)
     control = entry.options["control"]
-    assert control["curve"] == {
-        "design_flow": 55,
-        "room_mode": "auto",  # G11 D: Auto by default, the room the start value
-        "room": 21,
-        "exponent": 1.25,
-        "offset": 1,
-    }
-    assert entry.options["parameters"]["design_outdoor"] == -15
+    assert control["curve"] == {"slope": 1.0, "shift": 1.0}  # I14.11: no room, bend or point
     assert control["ramp_k_per_min"] == 0.5
     # The gateway switches heating off: "off" is never a setpoint, and not asked (I8, H3).
     assert "off_setpoint" not in control
@@ -1010,7 +985,7 @@ async def test_control_at_the_advanced_level_and_back(
     control = hass.config_entries.async_get_entry(entry_id).options["control"]
     assert "min_burn_min" not in control
     assert "alarm_reactions" not in control
-    assert control["curve"] == {"design_flow": 55}
+    assert control["curve"] == {"slope": 1.0, "shift": 1.0}  # both asked at both levels
 
     # Monitoring only is "no control" (I8, decision B7): the control item goes from the menu,
     # its section kept, unused — the control switch says why.
@@ -1097,15 +1072,7 @@ MQTT_CONTROL = {
     "thermostat_kind": "none",
     "confirmed_entity": "sensor.fake_boiler_ch_setpoint",
 }
-ADVANCED_CURVE = {
-    "design_outdoor": -15,
-    "design_flow": 55,
-    "hard_min": 25,
-    "hard_max": 70,
-    "room": 20,
-    "exponent": 1.3,
-    "offset": 0,
-}
+ADVANCED_CURVE = {"slope": 1.0, "shift": 0, "hard_min": 25, "hard_max": 70}
 
 
 async def to_control_behaviour(hass: HomeAssistant, entry_id: str) -> dict[str, Any]:
@@ -1269,9 +1236,7 @@ async def test_the_thermostats_own_setpoint_is_not_the_read_back(
     result = await open_control(hass, entry_id)
     control = MQTT_CONTROL | {"topology": "gateway_with_thermostat", "thermostat_kind": "opentherm"}
     result = await options_step(hass, result, control)  # the interface answered first
-    result = await options_step(
-        hass, result, {"design_outdoor": -15, "design_flow": 55, "hard_min": 25, "hard_max": 70}
-    )
+    result = await options_step(hass, result, {"slope": 1.0, "hard_min": 25, "hard_max": 70})
     if result.get("step_id") == "control_alarms":
         result = await options_step(hass, result, {"write_ignored": "info"})
     assert result["type"] is FlowResultType.CREATE_ENTRY
@@ -1379,12 +1344,7 @@ async def test_control_limits_must_suit_the_setpoint_entity(
     result = await options_step(hass, result, details | {"hand_back_value": 5})
     assert result["errors"] == {"hand_back_value": "hand_back_value_out_of_range"}
     result = await options_step(hass, result, details | {"hand_back_value": 30})
-    curve = {
-        "design_outdoor": -15,
-        "design_flow": 50,
-        "room": 20,
-        "offset": 0,
-    }
+    curve = {"slope": 0.85, "shift": 0}
     result = await options_step(hass, result, curve | {"hard_min": 25})
     assert result["step_id"] == "control_behaviour"
     result = await options_step(hass, result, {"off_setpoint": 10})
@@ -1396,11 +1356,11 @@ async def test_control_limits_must_suit_the_setpoint_entity(
 @pytest.mark.parametrize(
     ("maximum", "lowest", "errors"),
     [
-        (30, 25, {"design_flow": "design_flow_above_hard_max"}),  # 35 °C would be cut off
+        (30, 25, {}),  # 35 °C at −15 °C: the circuit's 30 °C holds it (I14.11)
         (None, 25, {"base": "highest_outside_entity_range"}),  # the default, 70 °C, above 60
         (60, 25, {}),
     ],
-    ids=["lowest_above_highest", "highest_outside_entity", "fits"],
+    ids=["cut_off_by_the_highest", "highest_outside_entity", "fits"],
 )
 async def test_the_curve_checks_the_circuits_highest_water_temperature(
     hass: HomeAssistant,
@@ -1410,8 +1370,8 @@ async def test_the_curve_checks_the_circuits_highest_water_temperature(
     errors: dict[str, str],
 ) -> None:
     """I8 (decision F2): the highest water temperature is the circuit's — the curve step checks
-    the design flow not above it (the curve would be cut off), and it within what the setpoint
-    entity takes, saying where to change it."""
+    it within what the setpoint entity takes, saying where to change it. I14.11: a curve above
+    it is no problem — the limit holds the water, as a boiler's own limit holds its curve."""
     hass.states.async_set(
         "number.boiler_flow", "45", {"unit_of_measurement": "°C", "min": 20, "max": 60}
     )
@@ -1434,7 +1394,7 @@ async def test_the_curve_checks_the_circuits_highest_water_temperature(
     result = await options_step(hass, result, details)
     assert result["step_id"] == "control_curve"
     assert "hard_max" not in {str(m) for m in result["data_schema"].schema}
-    curve = {"design_outdoor": -15, "design_flow": 35, "hard_min": lowest}
+    curve = {"slope": 0.43, "hard_min": lowest}
     result = await options_step(hass, result, curve)
     if errors:
         assert result["errors"] == errors
@@ -1471,9 +1431,7 @@ async def test_the_lowest_above_the_boilers_maximum_is_refused_at_the_curve(
         "hand_back_value_effect": "own_control",
     }
     result = await options_step(hass, result, details)
-    result = await options_step(
-        hass, result, {"design_outdoor": -15, "design_flow": 55, "hard_min": 45}
-    )
+    result = await options_step(hass, result, {"slope": 1.0, "hard_min": 45})
     assert result["errors"] == {"hard_min": "hard_min_above_max"}
 
 
@@ -1529,12 +1487,7 @@ async def test_off_is_not_checked_as_a_setpoint_with_a_heating_switch(
         "hand_back_value": 30,
     }
     result = await options_step(hass, result, details)
-    curve = {
-        "design_outdoor": -15,
-        "design_flow": 50,
-        "room": 20,
-        "offset": 0,
-    }
+    curve = {"slope": 0.85, "shift": 0}
     result = await options_step(hass, result, curve | {"hard_min": 20, "hard_max": 60})
     assert result["step_id"] == "control_behaviour"
     result = await options_step(hass, result, {"off_setpoint": 20})
@@ -1647,14 +1600,16 @@ async def test_a_problem_found_at_the_end_is_shown_on_its_step(
     hass: HomeAssistant, entities: dict[str, str]
 ) -> None:
     """P37: a problem the last check finds keeps the wizard's answers: its step is shown again
-    with the error, instead of an abort (or an unhandled error for an implausible building)."""
+    with the error, instead of an abort — here flue-gas limits out of order, which the monitor
+    step leaves to that check (the Building section, which gave the case before, went in
+    I14.11)."""
     result = await start_setup(hass)
     for data in (
         {"name": "Boiler", "level": "advanced"},
-        {k: entities[k] for k in ("flame", "flow", "modulation")},
+        {k: entities[k] for k in ("flame", "flow", "modulation", "flue_gas")},
         {"modulation_scale": "range"},
         {"control": "unmixed_shared", "add_another": False},  # no zone: no zones' question
-        {"design_load_kw": 200.0, "design_outdoor": -15.0},  # 5.7 kW/K: implausible
+        {"flue_gas_warning": 90.0, "flue_gas_alarm": 80.0},  # the alarm below the warning
         {},
         {},
     ):  # fmt: skip
@@ -1662,9 +1617,9 @@ async def test_a_problem_found_at_the_end_is_shown_on_its_step(
         if result["type"] is not FlowResultType.FORM or result.get("errors"):
             break
     assert result["type"] is FlowResultType.FORM
-    assert result["step_id"] == "building"
-    assert result["errors"] == {"base": "implausible_parameter"}
-    result = await step(hass, result, {"design_load_kw": 12.0, "design_outdoor": -15.0})
+    assert result["step_id"] == "monitor"
+    assert result["errors"]
+    result = await step(hass, result, {"flue_gas_warning": 85.0, "flue_gas_alarm": 100.0})
     while result["type"] is FlowResultType.FORM:
         result = await step(hass, result, {})  # the rest as it was
     assert result["type"] is FlowResultType.CREATE_ENTRY
@@ -2212,9 +2167,7 @@ async def test_the_tick_is_refused_with_a_hand_back_value_that_stops_heating(
     own = stops | {"hand_back_value_effect": "own_control"}
     result = await options_step(hass, result, details | own | {"own_room_controller": True})
     assert result["step_id"] == "control_curve"
-    result = await options_step(
-        hass, result, {"design_outdoor": -15, "design_flow": 50, "hard_min": 25, "hard_max": 60}
-    )
+    result = await options_step(hass, result, {"slope": 0.85, "hard_min": 25, "hard_max": 60})
     assert result["step_id"] == "control_alarms"  # the boiler's own control takes over (Y1)
     result = await options_step(hass, result, {"write_ignored": "info"})
     assert result["type"] is FlowResultType.CREATE_ENTRY
@@ -2235,9 +2188,7 @@ async def test_the_tick_is_refused_with_a_hand_back_value_that_stops_heating(
     )
     result = await options_step(hass, result, details | own)
     assert result["step_id"] == "control_curve"
-    result = await options_step(
-        hass, result, {"design_outdoor": -15, "design_flow": 50, "hard_min": 25, "hard_max": 60}
-    )
+    result = await options_step(hass, result, {"slope": 0.85, "hard_min": 25, "hard_max": 60})
     assert result["step_id"] == "control_alarms"  # a value declared "own control" (Y1)
     result = await options_step(hass, result, {"write_ignored": "info"})
     await hass.async_block_till_done()
@@ -2309,7 +2260,7 @@ def gateway(hass: HomeAssistant) -> None:
     hass.states.async_set("sensor.gw_control_setpoint", "40", {"unit_of_measurement": "°C"})
 
 
-CURVE_ANSWERS = {"design_outdoor": -15, "design_flow": 55, "hard_min": 25, "hard_max": 70}
+CURVE_ANSWERS = {"slope": 1.0, "hard_min": 25, "hard_max": 70}
 
 
 @pytest.mark.usefixtures("gateway")
@@ -2658,26 +2609,27 @@ async def test_one_entity_for_two_signals_is_refused(
 async def test_options_save_problem_returns_to_its_step(
     hass: HomeAssistant, entities: dict[str, str]
 ) -> None:
-    """T-12: a problem only the whole check finds — a design load no house has — is found at
+    """T-12: a problem only the whole check finds — flue-gas limits out of order — is found at
     "Save and finish" (I7): its step shows again with it, nothing saved; corrected, it saves."""
-    entry_id = await _entry(hass, _rich_options(entities) | {"level": "advanced"})
+    options = _rich_options(entities)
+    signals = options["signals"] | {"flue_gas": entities["flue_gas"]}
+    entry_id = await _entry(hass, options | {"level": "advanced", "signals": signals})
     configure = hass.config_entries.options.async_configure
     menu = await hass.config_entries.options.async_init(entry_id)
-    result = await configure(menu["flow_id"], {"next_step_id": "building"})
-    result = await configure(result["flow_id"], {"design_load_kw": 200.0})  # 5.7 kW/K
+    result = await configure(menu["flow_id"], {"next_step_id": "monitor"})
+    result = await configure(result["flow_id"], {"flue_gas_warning": 90.0, "flue_gas_alarm": 80.0})
     assert result["type"] is FlowResultType.MENU
     result = await configure(result["flow_id"], {"next_step_id": "save"})
-    assert result["step_id"] == "building"
-    assert result["errors"] == {"base": "implausible_parameter"}
-    assert "design_load_kw" not in hass.config_entries.async_get_entry(entry_id).options.get(
-        "building", {}
-    )
-    result = await configure(result["flow_id"], {"design_load_kw": 12.0})
+    assert result["step_id"] == "monitor"
+    assert result["errors"]
+    stored = hass.config_entries.async_get_entry(entry_id).options.get("monitor", {})
+    assert "flue_gas_alarm" not in stored
+    result = await configure(result["flow_id"], {"flue_gas_warning": 85.0, "flue_gas_alarm": 100.0})
     result = await configure(result["flow_id"], {"next_step_id": "save"})
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
     saved = hass.config_entries.async_get_entry(entry_id).options
-    assert saved["building"]["design_load_kw"] == 12.0
+    assert saved["monitor"]["flue_gas_alarm"] == 100.0
 
 
 async def test_off_must_stay_below_the_lowest_water_temperature_at_every_level(
@@ -2695,7 +2647,7 @@ async def test_off_must_stay_below_the_lowest_water_temperature_at_every_level(
         "hand_back_value": 30,
         "hand_back_value_effect": "own_control",
     }
-    curve = {"design_outdoor": -15, "design_flow": 50, "hard_max": 60}
+    curve = {"slope": 0.85, "hard_max": 60}
     result = await to_control_entity(hass, entry_id)
     result = await options_step(hass, result, details)
     result = await options_step(hass, result, curve | {"hard_min": 10.5})  # "off": 10 °C
@@ -2890,7 +2842,7 @@ async def test_a_value_of_another_shape_inside_a_section_is_a_form_error(
     """P-70: a value of another shape inside a section that no section check names — a list as
     a parameter — is ``unreadable_options`` on the signals step, never an exception at a save."""
     signals = {"flame": entities["flame"], "flow": entities["flow"]}
-    options = {"level": "simple", "signals": signals, "parameters": {"heating_threshold": [1]}}
+    options = {"level": "simple", "signals": signals, "parameters": {"water_volume": [1]}}
     entry = MockConfigEntry(domain=DOMAIN, title="Boiler", data={}, options=options)
     entry.add_to_hass(hass)
     menu = await hass.config_entries.options.async_init(entry.entry_id)
@@ -2933,14 +2885,17 @@ async def test_entities_are_checked_on_the_server(
 @pytest.mark.parametrize(
     ("answers", "errors"),
     [
-        ({"room": 22, "design_flow": 26}, {"design_flow": "design_flow_too_low"}),
-        ({"design_flow": 75}, {"design_flow": "design_flow_above_hard_max"}),
-        ({"room": 18, "design_outdoor": 9}, {"design_outdoor": "design_outdoor_too_warm"}),
-        ({"hard_min": 50, "design_flow": 50}, {"hard_min": "hard_min_not_below_design_flow"}),
-        ({}, None),  # the defaults with a design flow of 55 °C pass
+        # 20 + 0.4 · 35 = 34 °C at −15 °C, the shift −5: 29 °C — the lowest 30 never counts.
+        (
+            {"slope": 0.4, "shift": -5, "hard_min": 30},
+            {"hard_min": "hard_min_not_below_design_flow"},
+        ),
+        ({"slope": 0.4, "shift": -3.5, "hard_min": 30}, None),  # 30.5 °C: above it, passes
+        ({"slope": 3.0}, None),  # 125 °C at −15 °C: the circuit's 70 °C holds it
+        ({}, None),  # the defaults with a slope of 1 pass
     ],
-    ids=["flow_over_room", "flow_over_max", "outdoor_under_room", "min_under_flow", "defaults"],
-)
+    ids=["min_at_curve", "min_below_curve", "steep", "defaults"],
+)  # fmt: skip
 @pytest.mark.usefixtures("gateway")
 async def test_curve_cross_field_checks(
     hass: HomeAssistant,
@@ -2948,9 +2903,9 @@ async def test_curve_cross_field_checks(
     answers: dict[str, Any],
     errors: dict[str, str] | None,
 ) -> None:
-    """P-68 (provisional, K4): the design flow at least 5 K above the curve's room and not
-    above the highest water temperature, the design outdoor temperature at least 10 K below the
-    room, the lowest water temperature below the design flow."""
+    """P-68 (provisional, K4), for the curve by slope and shift (I14.11): the lowest water
+    temperature below the curve at its design point, or the curve would never count; a curve
+    above the highest water temperature is held by it, no problem."""
     entry_id = await create_entry(hass, entities, "advanced", ("living",))
     result = await to_control_curve(hass, entry_id)
     result = await options_step(hass, result, ADVANCED_CURVE | answers)
@@ -3207,7 +3162,7 @@ def controlled_options(entities: dict[str, str]) -> dict[str, Any]:
             "confirmed_entity": "sensor.gw_control_setpoint",
             "topology": "gateway_with_thermostat",
             "thermostat_kind": "opentherm",
-            "curve": {"design_outdoor": -15, "design_flow": 55},
+            "curve": {"slope": 1.0},
             "vt_boiler_helper": VT_HELPER,  # I12
         },
     }
@@ -4128,8 +4083,8 @@ async def test_the_pressure_limits_stay_as_facts_about_the_boiler(
     await hass.async_block_till_done()
     options = dict(hass.config_entries.async_get_entry(entry_id).options)
     assert limits.items() <= options["monitor"].items()
-    # Neither the pressure limits nor the design outdoor temperature are advanced (I6).
-    simple = {"level": "simple", "monitor": limits, "parameters": {"design_outdoor": -20.0}}
+    # The pressure limits are not advanced (I6).
+    simple = {"level": "simple", "monitor": limits}
     assert not flow.has_hidden_advanced(simple)
     menu = await hass.config_entries.options.async_init(entry_id)
     result = await options_step(hass, menu, {"next_step_id": "boiler"})
@@ -4225,7 +4180,7 @@ def test_stored_fault_signals_on_one_entity_block_control() -> None:
             "confirmed_entity": "sensor.gw_control_setpoint",
             "topology": "gateway_standalone",
             "thermostat_kind": "none",
-            "curve": {"design_outdoor": -15, "design_flow": 55},
+            "curve": {"slope": 1.0},
             "vt_boiler_helper": VT_HELPER,  # I12
         },
     }
@@ -4539,7 +4494,7 @@ async def test_the_lowest_water_temperature_must_suit_the_setpoint_entity(
             "hand_back_value_effect": "own_control",
         },
     )
-    curve = {"design_outdoor": -15, "design_flow": 55, "hard_max": 70}
+    curve = {"slope": 1.0, "hard_max": 70}
     result = await options_step(hass, result, curve | {"hard_min": 25})
     assert (result["step_id"], result["errors"]) == (
         "control_curve",
@@ -5137,8 +5092,7 @@ async def test_the_behaviour_step_does_not_check_a_fixed_off(
             "hand_back": "timeout",
             "hand_back_entity_write_type": "unknown",
         },
-        {"design_outdoor": -15, "design_flow": 55, "hard_min": 10, "hard_max": 70,
-         "room": 20, "offset": 0},
+        {"slope": 1.0, "hard_min": 10, "hard_max": 70, "shift": 0},
     ):  # fmt: skip
         result = await options_step(hass, result, answer)
     assert result["step_id"] == "control_behaviour", result.get("errors")
@@ -5187,7 +5141,7 @@ async def test_the_gateways_own_entities_are_suggested(
         result = await step(hass, result, data)
     # I6.6: full control is set up in the setup; its first step asks nothing now (I8.5b).
     assert result["step_id"] == "control_curve"
-    curve = {"design_outdoor": -15, "design_flow": 55, "hard_min": 25, "hard_max": 70}
+    curve = {"slope": 1.0, "hard_min": 25, "hard_max": 70}
     result = await step(hass, result, curve)
     if result.get("step_id") == "control_alarms":
         result = await step(hass, result, {"write_ignored": "info"})
@@ -5752,7 +5706,7 @@ async def test_full_control_is_set_up_in_the_setup_and_starts_off(
     signals = {"flame": entities["flame"], "flow": entities["flow"]}
     for data in (
         signals | {"ch_setpoint": "sensor.gw_control_setpoint"},
-        {"design_outdoor": -18, "design_flow": 52, "hard_min": 25, "hard_max": 65},
+        {"slope": 0.9, "hard_min": 25, "hard_max": 65},
         {"write_ignored": "info"},
     ):
         result = await step(hass, result, data)
@@ -5762,8 +5716,8 @@ async def test_full_control_is_set_up_in_the_setup_and_starts_off(
     assert entry.options["control"]["write_path"] == "opentherm_gw"
     assert entry.options["control"]["gateway_id"] == "living_room_gw"
     assert entry.options["control"]["topology"] == "gateway_with_thermostat"
-    assert entry.options["control"]["curve"] == {"design_flow": 52}
-    assert entry.options["parameters"]["design_outdoor"] == -18  # the building's (I6)
+    assert entry.options["control"]["curve"] == {"slope": 0.9, "shift": 0.0}
+    assert "design_outdoor" not in entry.options.get("parameters", {})  # I14.11: none asked
     switch = control_switch(hass, entry.entry_id)
     assert switch is not None
     assert hass.states.get(switch).state == "off"
@@ -5788,7 +5742,7 @@ async def test_monitoring_only_skips_the_control_steps(hass: HomeAssistant) -> N
     await hass.async_block_till_done()
 
 
-# --- I6.6b: one design outdoor temperature; the curve step names the other water limits -------
+# --- I14.11: the curve by slope and shift; the curve step names the other water limits ---------
 
 
 async def control_entry(
@@ -5799,7 +5753,7 @@ async def control_entry(
     hass.states.async_set("sensor.gw_control_setpoint", "40", {"unit_of_measurement": "°C"})
     entry_id = await create_entry(hass, entities, level, ("living",))
     result = await to_control_curve(hass, entry_id)
-    answers = {"design_outdoor": -18, "design_flow": 52, "hard_min": 25, "hard_max": 65}
+    answers = {"slope": 0.9, "hard_min": 25, "hard_max": 65}
     result = await options_step(hass, result, answers | curve)
     while result["type"] is not FlowResultType.CREATE_ENTRY:  # the advanced level's steps
         result = await options_step(hass, result, {})
@@ -5808,67 +5762,53 @@ async def control_entry(
 
 
 @pytest.mark.parametrize("level", ["simple", "advanced"])
-async def test_the_design_outdoor_temperature_is_the_curves_point(
+async def test_the_curve_is_its_slope_and_shift(
     hass: HomeAssistant, entities: dict[str, str], level: str
 ) -> None:
-    """I8 (decision E3): with a curve, the outdoor temperature at the hardest frost is the
-    curve's point — asked in the curve step only, at both levels; stored where it was (the
-    parameters), and what control's curve uses. The building step does not ask it."""
-    entry_id = await control_entry(hass, entities, level)
+    """I14.11 (the owner's notes 14, 16, 17): the curve step asks the slope and the shift, at
+    both levels — no design point, room temperature, bend or fallback setpoint; the slope has no
+    default, the shift none but 0; stored as asked, and what control's curve is: the water at
+    20 °C outdoors is 20 °C plus the shift, rising by the slope per degree colder on average
+    down to −15 °C, gently bent (``CURVE_BEND``)."""
+    from custom_components.vtherm_smart_boiler.core.curve import curve_of
+
+    entry_id = await control_entry(hass, entities, level, shift=-2.5)
     entry = hass.config_entries.async_get_entry(entry_id)
-    assert entry.options["parameters"]["design_outdoor"] == -18
-    assert "design_outdoor" not in entry.options["control"]["curve"]
-    if level == "advanced":
-        menu = await hass.config_entries.options.async_init(entry_id)
-        result = await options_step(hass, menu, {"next_step_id": "building"})
-        assert {str(m) for m in result["data_schema"].schema} == {
-            "design_load_kw",
-            "heating_threshold",
-        }
-        await options_step(hass, result, {"design_load_kw": 9.0})
-        await hass.async_block_till_done()
-        entry = hass.config_entries.async_get_entry(entry_id)
-        assert entry.options["parameters"]["design_outdoor"] == -18  # kept: not asked there
-    result = await to_control_curve(hass, entry_id)
-    assert form_default(result, "design_outdoor") == -18
-    result = await options_step(
-        hass, result, {"design_outdoor": -22, "design_flow": 52, "hard_min": 25, "hard_max": 65}
-    )
-    while result["type"] is not FlowResultType.CREATE_ENTRY:  # the advanced level's steps
-        result = await options_step(hass, result, {})
-    await hass.async_block_till_done()
-    entry = hass.config_entries.async_get_entry(entry_id)
-    assert entry.options["parameters"]["design_outdoor"] == -22
+    assert entry.options["control"]["curve"] == {"slope": 0.9, "shift": -2.5}
+    assert "design_outdoor" not in entry.options.get("parameters", {})
     config = EntryConfig.from_options(entry.options)
-    assert config.control.loop.control.curve.design_outdoor == -22
+    curve = config.control.loop.control.curve
+    assert curve == curve_of(0.9, -2.5)
+    assert curve.flow(20.0) == pytest.approx(17.5)
+    # 20 − 2.5 + 0.9 · 35 · (20/35)^(1/1.2): the fixed mild bend, above the straight 35.5 °C
+    assert curve.flow(0.0) == pytest.approx(37.26, abs=0.01)
+    result = await to_control_curve(hass, entry_id)
+    fields = {str(m) for m in result["data_schema"].schema}
+    assert {"slope", "shift", "hard_min", "comfort_correction"} <= fields
+    gone = {"design_outdoor", "design_flow", "room", "room_mode", "room_excluded", "exponent"}
+    assert not (gone | {"offset", "fallback_setpoint"}) & fields
+    assert form_default(result, "slope") == 0.9  # as stored
+    assert form_default(result, "shift") == -2.5
+    hass.config_entries.options.async_abort(result["flow_id"])
+    from custom_components.vtherm_smart_boiler import config_flow as flow
+
+    empty = flow.control_curve_schema({})
+    assert flow._schema_defaults(empty).get("slope") is None  # entered, never assumed
+    assert flow._schema_defaults(empty)["shift"] == 0
 
 
-async def test_the_building_asks_the_hardest_frost_only_without_a_curve(
-    hass: HomeAssistant, entities: dict[str, str]
-) -> None:
-    """I8 (decision E2): without a curve — monitoring only, on/off — the building asks the
-    outdoor temperature its design load is given for, never empty; the building is the
-    advanced level's only."""
+async def test_there_is_no_building_section(hass: HomeAssistant, entities: dict[str, str]) -> None:
+    """I14.11 (the owner's note 8): the Building section is gone at both levels — its design
+    load, design outdoor temperature and heating threshold are measured, or not asked."""
     from custom_components.vtherm_smart_boiler import config_flow as flow
 
     entry_id = await create_entry(hass, entities, "advanced", ("living",), "read_only")
     menu = await hass.config_entries.options.async_init(entry_id)
-    result = await options_step(hass, menu, {"next_step_id": "building"})
-    assert form_default(result, "design_outdoor") == -15
-    await options_step(hass, result, {"design_outdoor": -20, "design_load_kw": 8.0})
-    await hass.async_block_till_done()
-    entry = hass.config_entries.async_get_entry(entry_id)
-    assert entry.options["parameters"]["design_outdoor"] == -20
-    assert entry.options["building"] == {"design_load_kw": 8.0}
-    full = {"boiler": {"control_mode": "full"}}
-    assert flow.has_curve(full)
-    assert not flow.has_curve({"boiler": {"control_mode": "on_off"}})
-    assert not flow.has_curve({"control": {"write_path": "relay"}})  # from before the mode
-    assert flow.has_curve({"control": {"write_path": "entity"}})
-    assert not flow.has_curve({})
-    assert flow.building_parameter_keys(full) == ("heating_threshold",)
-    assert not flow.section_shown({"level": "simple"}, "building")
-    assert flow.section_shown({"level": "advanced"}, "building")
+    assert "building" not in menu["menu_options"]
+    hass.config_entries.options.async_abort(menu["flow_id"])
+    assert "building" not in flow.SmartBoilerConfigFlow.SECTIONS
+    assert not hasattr(flow, "building_parameter_keys")
+    assert not hasattr(flow, "has_curve")
 
 
 @pytest.mark.parametrize(
@@ -5903,29 +5843,21 @@ async def test_the_curve_step_names_the_other_water_limits(
     assert result["description_placeholders"] == {"boiler_max": "—", "circuit_max": "—"}
 
 
-def test_the_curves_room_is_auto_or_manual_at_the_advanced_level() -> None:
-    """G11 D: the curve step offers Auto (the default) or Manual, and the rooms Auto leaves
-    out, at the advanced level only; at the simple level a stored Manual is a hidden advanced
-    setting, and "restore defaults" brings Auto back. No room left out stores nothing."""
+def test_the_curve_section_holds_its_slope_and_shift_only() -> None:
+    """I14.11: the curve's answers store its slope and shift, nothing else — no room, Auto or
+    Manual, nor the rooms Auto left out (G11 D, gone); none of them is a hidden advanced
+    setting, the same at both levels."""
     from custom_components.vtherm_smart_boiler import config_flow as flow
 
-    advanced = {"level": "advanced"}
-    assert flow._schema_defaults(flow.control_curve_schema(advanced))["room_mode"] == "auto"
-    simple_fields = {str(marker) for marker in flow.control_curve_schema({}).schema}
-    assert not {"room_mode", "room_excluded"} & simple_fields
-    stored = {
-        "level": "simple",
-        "control": {"write_path": "opentherm_gw", "curve": {"room_mode": "manual"}},
-    }
-    assert flow.has_hidden_advanced(stored)
-    flow.restore_advanced_defaults(stored)
-    assert stored["control"]["curve"] == {}
-    options: dict[str, Any] = {"level": "advanced", "control": {"curve": {}}}
-    answers = {"design_outdoor": -15, "design_flow": 55, "room_mode": "manual", "room": 21}
-    flow.apply_control_curve(options, answers | {"room_excluded": []})
-    assert options["control"]["curve"] == {"design_flow": 55, "room_mode": "manual", "room": 21}
-    flow.apply_control_curve(options, answers | {"room_excluded": ["climate.bath"]})
-    assert options["control"]["curve"]["room_excluded"] == ["climate.bath"]
+    options: dict[str, Any] = {"level": "advanced", "control": {"curve": {"room_mode": "auto"}}}
+    flow.apply_control_curve(options, {"slope": 1.2, "shift": 0.5, "hard_min": 25, "room": 21})
+    assert options["control"]["curve"] == {"slope": 1.2, "shift": 0.5}
+    assert options["control"]["hard_min"] == 25
+    stored = {"level": "simple", "control": {"write_path": "opentherm_gw", **options["control"]}}
+    assert not flow.has_hidden_advanced(stored)
+    simple = {str(m) for m in flow.control_curve_schema({}).schema}
+    advanced = {str(m) for m in flow.control_curve_schema({"level": "advanced"}).schema}
+    assert simple == advanced
 
 
 # --- I7: a menu of sections, saved once, as in Versatile Thermostat ---------------------------
@@ -6088,7 +6020,7 @@ async def test_the_setup_menu_follows_the_mode_and_keeps_the_answers(
     result = await configure(hass, result, {"name": "My boiler", "level": "advanced"})
     advanced = [*items, "control_alarms"]
     # I14.14: no monitor item without a flue-gas sensor.
-    assert result["menu_options"][-6:] == ["building", *advanced, "incomplete"]
+    assert result["menu_options"][-5:] == [*advanced, "incomplete"]  # no building (I14.11)
     # I14.4: the entry needs its interface first; the sections that may wait come after.
     assert result["description_placeholders"]["state"] == (
         "Still to confirm: Boiler interface, Boiler signals, Boiler."
@@ -6103,19 +6035,21 @@ async def test_the_setup_menu_names_a_problem_to_fix(
     result = await start_setup(hass)
     result = await configure(hass, result, {"name": "Boiler", "level": "advanced"})
     for section, answer in (
-        ("signals", {}),
+        ("signals", {"flame": entities["flame"], "flue_gas": entities["flue_gas"]}),
         ("boiler", {}),  # no modulation: nothing it asks (I8, E1)
         ("circuit_1", {"control": "unmixed_shared"}),  # no zone: no zones' question (I8, F5)
-        ("building", {"design_load_kw": 200.0, "design_outdoor": -15.0}),  # 5.7 kW/K
+        ("monitor", {"flue_gas_warning": 90.0, "flue_gas_alarm": 80.0}),  # out of order
     ):
         result = await configure(hass, result, {"next_step_id": section})
         result = await configure(hass, result, answer)
     assert result["menu_options"][-1] == "incomplete"
-    assert result["description_placeholders"]["state"] == "To fix before creating: Building."
+    assert result["description_placeholders"]["state"] == (
+        "To fix before creating: Monitor thresholds."
+    )
     result = await configure(hass, result, {"next_step_id": "incomplete"})
-    assert result["step_id"] == "building"
-    assert result["errors"] == {"base": "implausible_parameter"}
-    result = await configure(hass, result, {"design_load_kw": 12.0, "design_outdoor": -15.0})
+    assert result["step_id"] == "monitor"
+    assert result["errors"]
+    result = await configure(hass, result, {"flue_gas_warning": 85.0, "flue_gas_alarm": 100.0})
     assert result["menu_options"][-1] == "finish"
     result = await configure(hass, result, {"next_step_id": "finish"})
     assert result["type"] is FlowResultType.CREATE_ENTRY
@@ -6137,10 +6071,10 @@ async def test_the_options_menu_shows_what_applies_and_closing_keeps_nothing(
 ) -> None:
     """I7, decisions 2 and 3: an entry from before the control mode offers control as before;
     monitoring only chosen, no control set up — no control;
-    the advanced level, the building and the monitor's thresholds (I8, E2); the level and "Save
-    and finish" last. The connection and the mode are items of their own; a connection whose
-    entry stored no mode asks it at once (I8, D1). The menu names what changed; closing the
-    window saves nothing."""
+    the advanced level, the monitor's thresholds (I8, E2; no building since I14.11); the level
+    and "Save and finish" last. The connection and the mode are items of their own; a
+    connection whose entry stored no mode asks it at once (I8, D1). The menu names what
+    changed; closing the window saves nothing."""
     entry_id = await _entry(hass, _rich_options(entities))
     before = copy.deepcopy(dict(hass.config_entries.async_get_entry(entry_id).options))
     menu = await hass.config_entries.options.async_init(entry_id)
@@ -6156,8 +6090,9 @@ async def test_the_options_menu_shows_what_applies_and_closing_keeps_nothing(
     assert "control" not in result["menu_options"]
     result = await configure(result["flow_id"], {"next_step_id": "level_hidden"})
     result = await configure(result["flow_id"], {"level": "advanced"})
-    # I14.14: no monitor item without a flue-gas sensor.
-    assert result["menu_options"][-4:] == ["add_circuit", "building", "level", "save"]
+    # I14.14: no monitor item without a flue-gas sensor; I14.11: no building.
+    assert result["menu_options"][-3:] == ["add_circuit", "level", "save"]
+    assert "building" not in result["menu_options"]
     assert result["description_placeholders"]["changes"] == (
         "Unsaved changes: Connection and boiler type, Control mode, Level of detail."
     )
@@ -6185,16 +6120,22 @@ async def test_the_options_save_once_with_one_reload(
 ) -> None:
     """I7, decision 1: two sections changed, then "Save and finish" — both saved together, the
     integration reloaded once."""
-    entry_id = await _entry(hass, _rich_options(entities) | {"level": "advanced"})
+    options = _rich_options(entities)
+    with_flue = options["signals"] | {"flue_gas": entities["flue_gas"]}
+    entry_id = await _entry(hass, options | {"level": "advanced", "signals": with_flue})
     configure = hass.config_entries.options.async_configure
     menu = await hass.config_entries.options.async_init(entry_id)
-    result = await configure(menu["flow_id"], {"next_step_id": "building"})
-    result = await configure(result["flow_id"], {"design_load_kw": 9.5})
+    result = await configure(menu["flow_id"], {"next_step_id": "monitor"})
+    result = await configure(result["flow_id"], {"flue_gas_warning": 80.0, "flue_gas_alarm": 100.0})
     result = await configure(result["flow_id"], {"next_step_id": "signals"})
-    signals = {"flame": entities["flame"], "flow": entities["flow"]}
+    signals = {
+        "flame": entities["flame"],
+        "flow": entities["flow"],
+        "flue_gas": entities["flue_gas"],
+    }
     result = await configure(result["flow_id"], signals | {"pressure": entities["pressure"]})
     assert result["description_placeholders"]["changes"] == (
-        "Unsaved changes: Building, Boiler signals."
+        "Unsaved changes: Monitor thresholds, Boiler signals."
     )
     reload = hass.config_entries.async_reload
     with patch.object(hass.config_entries, "async_reload", wraps=reload) as reloaded:
@@ -6203,7 +6144,7 @@ async def test_the_options_save_once_with_one_reload(
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert reloaded.call_count == 1
     saved = hass.config_entries.async_get_entry(entry_id).options
-    assert saved["building"]["design_load_kw"] == 9.5
+    assert saved["monitor"]["flue_gas_warning"] == 80.0
     assert saved["signals"]["pressure"] == entities["pressure"]
 
 
@@ -6275,3 +6216,12 @@ def test_hidden_cap_answers_stay_as_stored() -> None:
     options = {"level": "simple", "control": dict(stored)}
     apply_control_behaviour(options, {"vt_boiler_helper": "input_boolean.vt"})
     assert options["control"] == stored | {"vt_boiler_helper": "input_boolean.vt"}
+
+
+def test_an_implausible_stored_parameter_is_fixed_on_the_boiler_step() -> None:
+    """I14.11: the boiler's are the only parameters entered — a stored one the last check finds
+    implausible (a hand edit) is shown on the boiler step, whatever its subject."""
+    from custom_components.vtherm_smart_boiler.config_flow import problem_step
+
+    for subject in ("boiler_min_power", "gas_at_max_power", None):
+        assert problem_step("implausible_parameter", subject) == "boiler"

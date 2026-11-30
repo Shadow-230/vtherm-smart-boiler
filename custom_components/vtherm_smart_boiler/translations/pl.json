@@ -81,7 +81,6 @@
           "circuit_3": "Obieg: {circuit_3}",
           "circuit_4": "Obieg: {circuit_4}",
           "add_circuit": "Dodaj obieg",
-          "building": "Budynek",
           "monitor": "Progi monitora",
           "control": "Urządzenie sterujące (eksperymentalne)",
           "control_curve": "Krzywa grzewcza",
@@ -219,20 +218,6 @@
           "remove_circuit": "Usuwa obieg przy zapisie, a z nim jego listę pokoi. Jeden pozostały obieg obejmuje wszystkie pokoje. Niedostępne dla jedynego obiegu."
         }
       },
-      "building": {
-        "title": "Budynek",
-        "description": "Co monitor wie o stratach ciepła domu, do statystyk. Zapisane dni grzania je mierzą; wartość, którą wpiszesz, zawsze wygrywa — dane nigdy jej nie zastępują, tylko pokazują rozbieżność. Nic tutaj nie włącza grzania.",
-        "data": {
-          "design_load_kw": "Projektowe obciążenie cieplne",
-          "heating_threshold": "Próg grzania (do statystyk)",
-          "design_outdoor": "Temperatura zewnętrzna przy najsilniejszym mrozie"
-        },
-        "data_description": {
-          "design_load_kw": "Twoje własne obliczenie strat ciepła, w kW przy najsilniejszym mrozie. Zawsze wygrywa: zapisane dni nigdy go nie zastępują, pokazują tylko rozbieżność. Wartość, jakiej nie ma żaden dom, jest odrzucana.",
-          "heating_threshold": "Temperatura zewnętrzna, powyżej której dom nie potrzebuje grzania, w °C: podstawa stopniodni. Nie włącza grzania. Domyślnie 15 °C, dopóki zapisane dni jej nie zmierzą; wpisana — wygrywa.",
-          "design_outdoor": "Temperatura zewnętrzna, dla której podajesz obciążenie projektowe, w °C: mróz kilku dni w roku. Domyślnie −15 °C. Zła wypacza straty ciepła liczone z obciążenia projektowego."
-        }
-      },
       "monitor": {
         "title": "Monitor",
         "description": "Progi spalin, dla kotła kondensacyjnego z czujnikiem spalin. Każda inna ocena monitora ma wartość ustaloną we wtyczce: próg powrotu dla kondensacji z paliwa, krótkie palenie, dni danych i okno oceny kotła, progi startów i zapłonu.",
@@ -317,31 +302,19 @@
       },
       "control_curve": {
         "title": "Krzywa grzewcza",
-        "description": "Temperatura zasilania potrzebna domowi przy każdej temperaturze zewnętrznej, najniższa temperatura wody i korekta komfortu. Wodę ograniczają najwyższa temperatura wody obiegów zasilanych prosto z kotła ({circuit_max}, formularze obiegów; 70 °C, gdy jej nie podano) i maksymalna nastawa c.o. kotła ({boiler_max}, krok kotła): obowiązuje niższa.",
+        "description": "Krzywa tak, jak ustawiają ją producenci kotłów: jej nachylenie i przesunięcie, od stałego punktu odniesienia 20 °C w pokoju. Dalej najniższa temperatura wody i korekta komfortu. Wodę ogranicza najwyższa temperatura wody obiegów zasilanych prosto z kotła ({circuit_max}, formularze obiegów; 70 °C, gdy brak) i maksymalna nastawa c.o. kotła ({boiler_max}, krok kotła): obowiązuje niższa.",
         "data": {
-          "design_outdoor": "Temperatura przy najsilniejszym mrozie (punkt krzywej)",
-          "design_flow": "Projektowa temperatura zasilania",
+          "slope": "Nachylenie krzywej",
+          "shift": "Przesunięcie krzywej",
           "hard_min": "Najniższa temperatura wody",
-          "room": "Temperatura pokojowa krzywej (ręcznie)",
-          "exponent": "Wykładnik krzywej",
-          "offset": "Przesunięcie krzywej",
-          "fallback_setpoint": "Nastawa awaryjna",
           "comfort_correction": "Korekta komfortu",
-          "room_mode": "Temperatura pokojowa krzywej",
-          "room_excluded": "Pokoje pomijane przez Auto",
           "comfort_correction_max_k": "Największa korekta komfortu"
         },
         "data_description": {
-          "design_outdoor": "Punkt projektowy krzywej, w °C: przy tej temperaturze zewnętrznej woda ma projektową temperaturę zasilania. Domyślnie −15 °C. Zbyt zimna wartość daje za mało wody w mrozy.",
-          "design_flow": "Temperatura zasilania potrzebna przy najsilniejszym mrozie, w °C (np. z krzywej samego kotła). Wymagana, bez wartości domyślnej. Za wysoka marnuje gaz i każe palnikowi taktować; za niska zostawia pokoje zimne. Ustaw ją na tyle, ile potrzebuje dom, nie wyżej: resztę robią regulatory pokoi.",
+          "slope": "O ile średnio rośnie woda na każdy stopień chłodniej na zewnątrz, aż do −15 °C, od 0,2 do 4,0 (krzywa lekko się wygina: przy łagodnej pogodzie jest nieco bardziej stroma) — „nachylenie” albo „stromość” w instrukcji kotła. Wymagane, bez wartości domyślnej: 1,0 daje 55 °C przy −15 °C na zewnątrz. Grzejniki zwykle potrzebują 1,0 do 1,6, podłogówka 0,3 do 0,7. Za strome marnuje gaz i każe palnikowi taktować; za płaskie zostawia pokoje zimne w mrozy. Strona Kocioł pokazuje krzywą przed zapisem.",
+          "shift": "Przesuwa całą krzywą w górę albo w dół, w °C — „poziom” albo „przesunięcie równoległe” w instrukcji kotła. Domyślnie 0: przy 20 °C na zewnątrz woda ma 20 °C plus przesunięcie. Podnieś, gdy pokojom brakuje ciepła w łagodne dni; obniż, gdy się przegrzewają. W górę marnuje gaz; w dół zostawia pokoje zimne.",
           "hard_min": "Najniższa temperatura wody, jaką ustawia wtyczka, w °C. Domyślnie 20 °C. Za niska: przy łagodnej pogodzie kocioł raz po raz się wyłącza, a kocioł niekondensacyjny kondensuje w kominie — weź ją z instrukcji. Wtyczka może zaproponować wartość; sama nigdy jej nie zmienia.",
-          "room": "Przy Ręcznie: nastawa najcieplejszego pokoju, w °C. Domyślnie 20 °C. Za niska zostawia pokoje zimne przy łagodnej pogodzie; za wysoka podnosi całą krzywą. Przy Auto: wartość startowa, dopóki żadna strefa nie jest znana.",
-          "exponent": "Jak wygina się krzywa. Puste pole bierze go z grzejników: grzejniki 1,3, konwektory 1,4, podłogówka 1,1 (dla powierzchni podłogi; po stronie wody prawie liniowo, około 1,0). Złe wygięcie niedogrzewa w mrozy albo przegrzewa przy łagodnej pogodzie.",
-          "offset": "Przesuwa całą krzywą w górę albo w dół, w K. Domyślnie 0. W górę marnuje gaz; w dół zostawia zimne pokoje.",
-          "fallback_setpoint": "Używana, gdy od trzech godzin nie jest znana temperatura zewnętrzna (czujnik i pogoda utracone albo podejrzane), w °C. Puste (domyślnie): krzywa w punkcie projektowym, najwięcej ciepła, jakie daje; zawory chronią pokoje przed przegrzaniem. Inne sterowniki przyjmują wtedy 0 °C na zewnątrz.",
           "comfort_correction": "Domyślnie wyłączona. Włączona: gdy pokój przez godzinę (i dwa swoje cykle VT) nie dochodzi do nastawy przy całkiem otwartym zaworze, woda rośnie ponad krzywą — najwyżej 1 K na cztery cykle najwolniejszego pokoju, nigdy szybciej niż 1 K na 30 min, 3 K na dobę, do limitu — i spada dwa razy szybciej; nie, gdy inna strefa jest za ciepła, pokój jeszcze się nagrzewa po podniesieniu nastawy albo rosną starty. Gdy każdy pokój jest otwarty poniżej 70 %, obniża wodę pod krzywą, powoli (najwyżej 1 K na 2 h) i najwyżej o 3 K, nigdy poniżej najniższej temperatury wody. Koszt: ponad krzywą więcej gazu i więcej startów; pod nią pokój może wolniej się nagrzewać. Przy strefach TPI w VT może stać na limicie: w symulacji do około 1,3 razy więcej startów za mniej niż 0,15 K komfortu. Gdy pokój zostaje zimny, najpierw podnieś krzywą.",
-          "room_mode": "Auto (domyślnie): krzywa przechodzi przez najwyższą nastawę spośród stref, które teraz grzeją — najwyżej 23 °C, za presetami VT. Ręcznie: wartość poniżej. Przy Auto najcieplejszy pokój ustala wodę dla wszystkich; pokój ogrzewany tylko czasem też ją podnosi, chyba że go pominiesz poniżej.",
-          "room_excluded": "Strefy, których nastawy Auto nie bierze, np. łazienka trzymana cieplej. Taki pokój może nie dochodzić do nastawy przy łagodnej pogodzie; korekta komfortu podnosi wtedy dla niego wodę.",
           "comfort_correction_max_k": "O ile ponad krzywą korekta może podnieść wodę, w K. Domyślnie 3 K, od 0,5 do 10; rośnie najwyżej 3 K na dobę. To jedyne ograniczenie ponad krzywą. Pod krzywą obniża wodę najwyżej o 3 K i nigdy o więcej niż ten limit. Wyżej: więcej gazu i cieplejsza woda dla pokoi, które jej nie potrzebują; korekta stojąca na limicie znaczy, że krzywa jest za niska."
         }
       },
@@ -411,7 +384,6 @@
       "invalid_boiler": "Zapisanej tu wartości nie można użyć: ta wersja jej nie zna, leży poza zakresem formularza albo sekcja ma inny kształt. Wprowadź ją ponownie.",
       "invalid_circuit": "Zapisanej tu wartości nie można użyć: ta wersja jej nie zna, leży poza zakresem formularza albo sekcja ma inny kształt. Wprowadź ją ponownie.",
       "invalid_monitor": "Zapisanej tu wartości nie można użyć: ta wersja jej nie zna, leży poza zakresem formularza albo sekcja ma inny kształt. Wprowadź ją ponownie.",
-      "invalid_building": "Zapisanej tu wartości nie można użyć: ta wersja jej nie zna, leży poza zakresem formularza albo sekcja ma inny kształt. Wprowadź ją ponownie.",
       "invalid_freshness": "Zapisanej tu wartości nie można użyć: ta wersja jej nie zna, leży poza zakresem formularza albo sekcja ma inny kształt. Wprowadź ją ponownie.",
       "invalid_signals": "Zapisanej tu wartości nie można użyć: ta wersja jej nie zna, leży poza zakresem formularza albo sekcja ma inny kształt. Wprowadź ją ponownie.",
       "invalid_parameters": "Zapisanej tu wartości nie można użyć: ta wersja jej nie zna, leży poza zakresem formularza albo sekcja ma inny kształt. Wprowadź ją ponownie.",
@@ -446,9 +418,6 @@
       "gateway_not_set_up": "Integracja OpenTherm Gateway tej bramki nie jest skonfigurowana, nie działa albo jest wyłączona.",
       "mqtt_not_set_up": "Integracja MQTT nie jest skonfigurowana: polecenia nie trafiłyby nigdzie.",
       "write_through_cloud": "Ta encja działa przez usługę w chmurze. Sterowanie wymaga połączenia lokalnego: bez internetu wtyczka nie mogłaby oddać kotła, a usługi w chmurze ograniczają liczbę zapisów. Użyj jej do monitorowania.",
-      "design_flow_too_low": "Projektowa temperatura zasilania musi być co najmniej 5 K wyższa od temperatury pokojowej krzywej.",
-      "design_flow_above_hard_max": "Projektowa temperatura zasilania jest wyższa od najwyższej temperatury wody, więc w mróz krzywa zostałaby obcięta. Podnieś najwyższą temperaturę wody albo obniż temperaturę projektową.",
-      "design_outdoor_too_warm": "Temperatura przy najsilniejszym mrozie musi być co najmniej 10 K niższa od temperatury pokojowej krzywej.",
       "hard_min_not_below_design_flow": "Najniższa temperatura wody musi być niższa od projektowej temperatury zasilania.",
       "hard_min_above_max": "Najniższa temperatura wody jest wyższa od maksimum obiegu albo kotła: oddanie sterowania najpierw wysłałoby kotłu gorętszą wodę, niż one dopuszczają. Obniż ją do najmniejszego maksimum albo niżej.",
       "thermostat_kind_missing": "Podaj, co jest podłączone do zacisków termostatu bramki.",
@@ -499,7 +468,6 @@
           "circuit_3": "Obieg: {circuit_3}",
           "circuit_4": "Obieg: {circuit_4}",
           "add_circuit": "Dodaj obieg",
-          "building": "Budynek",
           "monitor": "Progi monitora",
           "hot_water": "Ciepła woda",
           "level": "Poziom szczegółowości",
@@ -755,20 +723,6 @@
           "remove_circuit": "Usuwa obieg przy zapisie, a z nim jego listę pokoi. Jeden pozostały obieg obejmuje wszystkie pokoje. Niedostępne dla jedynego obiegu."
         }
       },
-      "building": {
-        "title": "Budynek",
-        "description": "Co monitor wie o stratach ciepła domu, do statystyk. Zapisane dni grzania je mierzą; wartość, którą wpiszesz, zawsze wygrywa — dane nigdy jej nie zastępują, tylko pokazują rozbieżność. Nic tutaj nie włącza grzania.",
-        "data": {
-          "design_load_kw": "Projektowe obciążenie cieplne",
-          "heating_threshold": "Próg grzania (do statystyk)",
-          "design_outdoor": "Temperatura zewnętrzna przy najsilniejszym mrozie"
-        },
-        "data_description": {
-          "design_load_kw": "Twoje własne obliczenie strat ciepła, w kW przy najsilniejszym mrozie. Zawsze wygrywa: zapisane dni nigdy go nie zastępują, pokazują tylko rozbieżność. Wartość, jakiej nie ma żaden dom, jest odrzucana.",
-          "heating_threshold": "Temperatura zewnętrzna, powyżej której dom nie potrzebuje grzania, w °C: podstawa stopniodni. Nie włącza grzania. Domyślnie 15 °C, dopóki zapisane dni jej nie zmierzą; wpisana — wygrywa.",
-          "design_outdoor": "Temperatura zewnętrzna, dla której podajesz obciążenie projektowe, w °C: mróz kilku dni w roku. Domyślnie −15 °C. Zła wypacza straty ciepła liczone z obciążenia projektowego."
-        }
-      },
       "monitor": {
         "title": "Monitor",
         "description": "Progi spalin, dla kotła kondensacyjnego z czujnikiem spalin. Każda inna ocena monitora ma wartość ustaloną we wtyczce: próg powrotu dla kondensacji z paliwa, krótkie palenie, dni danych i okno oceny kotła, progi startów i zapłonu.",
@@ -825,31 +779,19 @@
       },
       "control_curve": {
         "title": "Krzywa grzewcza",
-        "description": "Temperatura zasilania potrzebna domowi przy każdej temperaturze zewnętrznej, najniższa temperatura wody i korekta komfortu. Wodę ograniczają najwyższa temperatura wody obiegów zasilanych prosto z kotła ({circuit_max}, formularze obiegów; 70 °C, gdy jej nie podano) i maksymalna nastawa c.o. kotła ({boiler_max}, krok kotła): obowiązuje niższa.",
+        "description": "Krzywa tak, jak ustawiają ją producenci kotłów: jej nachylenie i przesunięcie, od stałego punktu odniesienia 20 °C w pokoju. Dalej najniższa temperatura wody i korekta komfortu. Wodę ogranicza najwyższa temperatura wody obiegów zasilanych prosto z kotła ({circuit_max}, formularze obiegów; 70 °C, gdy brak) i maksymalna nastawa c.o. kotła ({boiler_max}, krok kotła): obowiązuje niższa.",
         "data": {
-          "design_outdoor": "Temperatura przy najsilniejszym mrozie (punkt krzywej)",
-          "design_flow": "Projektowa temperatura zasilania",
+          "slope": "Nachylenie krzywej",
+          "shift": "Przesunięcie krzywej",
           "hard_min": "Najniższa temperatura wody",
-          "room": "Temperatura pokojowa krzywej (ręcznie)",
-          "exponent": "Wykładnik krzywej",
-          "offset": "Przesunięcie krzywej",
-          "fallback_setpoint": "Nastawa awaryjna",
           "comfort_correction": "Korekta komfortu",
-          "room_mode": "Temperatura pokojowa krzywej",
-          "room_excluded": "Pokoje pomijane przez Auto",
           "comfort_correction_max_k": "Największa korekta komfortu"
         },
         "data_description": {
-          "design_outdoor": "Punkt projektowy krzywej, w °C: przy tej temperaturze zewnętrznej woda ma projektową temperaturę zasilania. Domyślnie −15 °C. Zbyt zimna wartość daje za mało wody w mrozy.",
-          "design_flow": "Temperatura zasilania potrzebna przy najsilniejszym mrozie, w °C (np. z krzywej samego kotła). Wymagana, bez wartości domyślnej. Za wysoka marnuje gaz i każe palnikowi taktować; za niska zostawia pokoje zimne. Ustaw ją na tyle, ile potrzebuje dom, nie wyżej: resztę robią regulatory pokoi.",
+          "slope": "O ile średnio rośnie woda na każdy stopień chłodniej na zewnątrz, aż do −15 °C, od 0,2 do 4,0 (krzywa lekko się wygina: przy łagodnej pogodzie jest nieco bardziej stroma) — „nachylenie” albo „stromość” w instrukcji kotła. Wymagane, bez wartości domyślnej: 1,0 daje 55 °C przy −15 °C na zewnątrz. Grzejniki zwykle potrzebują 1,0 do 1,6, podłogówka 0,3 do 0,7. Za strome marnuje gaz i każe palnikowi taktować; za płaskie zostawia pokoje zimne w mrozy. Strona Kocioł pokazuje krzywą przed zapisem.",
+          "shift": "Przesuwa całą krzywą w górę albo w dół, w °C — „poziom” albo „przesunięcie równoległe” w instrukcji kotła. Domyślnie 0: przy 20 °C na zewnątrz woda ma 20 °C plus przesunięcie. Podnieś, gdy pokojom brakuje ciepła w łagodne dni; obniż, gdy się przegrzewają. W górę marnuje gaz; w dół zostawia pokoje zimne.",
           "hard_min": "Najniższa temperatura wody, jaką ustawia wtyczka, w °C. Domyślnie 20 °C. Za niska: przy łagodnej pogodzie kocioł raz po raz się wyłącza, a kocioł niekondensacyjny kondensuje w kominie — weź ją z instrukcji. Wtyczka może zaproponować wartość; sama nigdy jej nie zmienia.",
-          "room": "Przy Ręcznie: nastawa najcieplejszego pokoju, w °C. Domyślnie 20 °C. Za niska zostawia pokoje zimne przy łagodnej pogodzie; za wysoka podnosi całą krzywą. Przy Auto: wartość startowa, dopóki żadna strefa nie jest znana.",
-          "exponent": "Jak wygina się krzywa. Puste pole bierze go z grzejników: grzejniki 1,3, konwektory 1,4, podłogówka 1,1 (dla powierzchni podłogi; po stronie wody prawie liniowo, około 1,0). Złe wygięcie niedogrzewa w mrozy albo przegrzewa przy łagodnej pogodzie.",
-          "offset": "Przesuwa całą krzywą w górę albo w dół, w K. Domyślnie 0. W górę marnuje gaz; w dół zostawia zimne pokoje.",
-          "fallback_setpoint": "Używana, gdy od trzech godzin nie jest znana temperatura zewnętrzna (czujnik i pogoda utracone albo podejrzane), w °C. Puste (domyślnie): krzywa w punkcie projektowym, najwięcej ciepła, jakie daje; zawory chronią pokoje przed przegrzaniem. Inne sterowniki przyjmują wtedy 0 °C na zewnątrz.",
           "comfort_correction": "Domyślnie wyłączona. Włączona: gdy pokój przez godzinę (i dwa swoje cykle VT) nie dochodzi do nastawy przy całkiem otwartym zaworze, woda rośnie ponad krzywą — najwyżej 1 K na cztery cykle najwolniejszego pokoju, nigdy szybciej niż 1 K na 30 min, 3 K na dobę, do limitu — i spada dwa razy szybciej; nie, gdy inna strefa jest za ciepła, pokój jeszcze się nagrzewa po podniesieniu nastawy albo rosną starty. Gdy każdy pokój jest otwarty poniżej 70 %, obniża wodę pod krzywą, powoli (najwyżej 1 K na 2 h) i najwyżej o 3 K, nigdy poniżej najniższej temperatury wody. Koszt: ponad krzywą więcej gazu i więcej startów; pod nią pokój może wolniej się nagrzewać. Przy strefach TPI w VT może stać na limicie: w symulacji do około 1,3 razy więcej startów za mniej niż 0,15 K komfortu. Gdy pokój zostaje zimny, najpierw podnieś krzywą.",
-          "room_mode": "Auto (domyślnie): krzywa przechodzi przez najwyższą nastawę spośród stref, które teraz grzeją — najwyżej 23 °C, za presetami VT. Ręcznie: wartość poniżej. Przy Auto najcieplejszy pokój ustala wodę dla wszystkich; pokój ogrzewany tylko czasem też ją podnosi, chyba że go pominiesz poniżej.",
-          "room_excluded": "Strefy, których nastawy Auto nie bierze, np. łazienka trzymana cieplej. Taki pokój może nie dochodzić do nastawy przy łagodnej pogodzie; korekta komfortu podnosi wtedy dla niego wodę.",
           "comfort_correction_max_k": "O ile ponad krzywą korekta może podnieść wodę, w K. Domyślnie 3 K, od 0,5 do 10; rośnie najwyżej 3 K na dobę. To jedyne ograniczenie ponad krzywą. Pod krzywą obniża wodę najwyżej o 3 K i nigdy o więcej niż ten limit. Wyżej: więcej gazu i cieplejsza woda dla pokoi, które jej nie potrzebują; korekta stojąca na limicie znaczy, że krzywa jest za niska."
         }
       },
@@ -1006,7 +948,6 @@
       "invalid_boiler": "Zapisanej tu wartości nie można użyć: ta wersja jej nie zna, leży poza zakresem formularza albo sekcja ma inny kształt. Wprowadź ją ponownie.",
       "invalid_circuit": "Zapisanej tu wartości nie można użyć: ta wersja jej nie zna, leży poza zakresem formularza albo sekcja ma inny kształt. Wprowadź ją ponownie.",
       "invalid_monitor": "Zapisanej tu wartości nie można użyć: ta wersja jej nie zna, leży poza zakresem formularza albo sekcja ma inny kształt. Wprowadź ją ponownie.",
-      "invalid_building": "Zapisanej tu wartości nie można użyć: ta wersja jej nie zna, leży poza zakresem formularza albo sekcja ma inny kształt. Wprowadź ją ponownie.",
       "invalid_freshness": "Zapisanej tu wartości nie można użyć: ta wersja jej nie zna, leży poza zakresem formularza albo sekcja ma inny kształt. Wprowadź ją ponownie.",
       "invalid_signals": "Zapisanej tu wartości nie można użyć: ta wersja jej nie zna, leży poza zakresem formularza albo sekcja ma inny kształt. Wprowadź ją ponownie.",
       "invalid_parameters": "Zapisanej tu wartości nie można użyć: ta wersja jej nie zna, leży poza zakresem formularza albo sekcja ma inny kształt. Wprowadź ją ponownie.",
@@ -1015,9 +956,6 @@
       "gateway_not_set_up": "Integracja OpenTherm Gateway tej bramki nie jest skonfigurowana, nie działa albo jest wyłączona.",
       "mqtt_not_set_up": "Integracja MQTT nie jest skonfigurowana: polecenia nie trafiłyby nigdzie.",
       "write_through_cloud": "Ta encja działa przez usługę w chmurze. Sterowanie wymaga połączenia lokalnego: bez internetu wtyczka nie mogłaby oddać kotła, a usługi w chmurze ograniczają liczbę zapisów. Użyj jej do monitorowania.",
-      "design_flow_too_low": "Projektowa temperatura zasilania musi być co najmniej 5 K wyższa od temperatury pokojowej krzywej.",
-      "design_flow_above_hard_max": "Projektowa temperatura zasilania jest wyższa od najwyższej temperatury wody, więc w mróz krzywa zostałaby obcięta. Podnieś najwyższą temperaturę wody albo obniż temperaturę projektową.",
-      "design_outdoor_too_warm": "Temperatura przy najsilniejszym mrozie musi być co najmniej 10 K niższa od temperatury pokojowej krzywej.",
       "hard_min_not_below_design_flow": "Najniższa temperatura wody musi być niższa od projektowej temperatury zasilania.",
       "hard_min_above_max": "Najniższa temperatura wody jest wyższa od maksimum obiegu albo kotła: oddanie sterowania najpierw wysłałoby kotłu gorętszą wodę, niż one dopuszczają. Obniż ją do najmniejszego maksimum albo niżej.",
       "thermostat_kind_missing": "Podaj, co jest podłączone do zacisków termostatu bramki.",
@@ -1210,12 +1148,6 @@
         "oil": "Kocioł olejowy: nie ma licznika gazu, a wartości gazu nie dotyczą."
       }
     },
-    "room_mode": {
-      "options": {
-        "auto": "Auto (najcieplejszy pokój)",
-        "manual": "Ręcznie (wpisana wartość)"
-      }
-    },
     "menu_state": {
       "options": {
         "left": "Do zatwierdzenia:",
@@ -1367,17 +1299,11 @@
           "confidence": {
             "name": "Pewność"
           },
-          "entered": {
-            "name": "Wpisana"
-          },
           "measured": {
             "name": "Zmierzona"
           },
           "measured_confidence": {
             "name": "Pewność pomiaru"
-          },
-          "mismatch": {
-            "name": "Wpisana i zmierzona się różnią"
           },
           "measured_range": {
             "name": "Zmierzona, prawdopodobny zakres (±20 %)"
@@ -1400,17 +1326,11 @@
           "confidence": {
             "name": "Pewność"
           },
-          "entered": {
-            "name": "Wpisany"
-          },
           "measured": {
             "name": "Zmierzony"
           },
           "measured_confidence": {
             "name": "Pewność pomiaru"
-          },
-          "mismatch": {
-            "name": "Wpisany i zmierzony się różnią"
           }
         }
       },
@@ -1585,8 +1505,9 @@
               "read_back_unknown": "Czeka na odczyt zwrotny: oddania nie dałoby się jeszcze zobaczyć",
               "outdoor_sensor": "Temperatura zewnętrzna z czujnika kotła",
               "outdoor_weather": "Temperatura zewnętrzna z encji pogody",
-              "outdoor_held": "Temperatura zewnętrzna zachowana sprzed chwili",
-              "outdoor_unknown": "Temperatura zewnętrzna nieznana",
+              "outdoor_held": "Temperatura zewnętrzna trzymana z wcześniej",
+              "outdoor_average": "Temperatura zewnętrzna: średnia z ostatniej doby",
+              "outdoor_unknown": "Temperatura zewnętrzna nieznana: wartość na mroźny dzień",
               "demand": "Kocioł centralny VT prosi o ciepło",
               "no_demand": "Kocioł centralny VT nie prosi o ciepło",
               "zones_unknown": "Nic nie może poprosić o ciepło: nie jest znany stan żadnego pokoju",
@@ -1636,9 +1557,6 @@
               "hand_back_switch_is_heating_switch": "Przełącznik sterowania zewnętrznego pełni też inną rolę",
               "entity_for_two_signals": "Jedna encja zasila dwa sygnały",
               "topology_not_for_path": "Podłączenie bramki nie pasuje do ścieżki zapisu",
-              "design_flow_too_low": "Projektowa temperatura zasilania jest za niska",
-              "design_flow_above_hard_max": "Projektowa temperatura zasilania przekracza najwyższą temperaturę wody",
-              "design_outdoor_too_warm": "Temperatura przy najsilniejszym mrozie jest za wysoka",
               "hard_min_not_below_design_flow": "Najniższa temperatura wody nie jest poniżej projektowej temperatury zasilania",
               "hard_min_above_max": "Najniższa temperatura wody jest wyższa od maksimum",
               "no_heating_switch": "Brak przełącznika ogrzewania do użycia przez wtyczkę",
@@ -1718,11 +1636,18 @@
           "monitor_failed_since": {
             "name": "Monitor nie działa od"
           },
-          "curve_room": {
-            "name": "Temperatura pokojowa krzywej"
-          },
           "curve_outdoor": {
             "name": "Temperatura zewnętrzna krzywej"
+          },
+          "outdoor_source": {
+            "name": "Temperatura zewnętrzna z",
+            "state": {
+              "sensor": "Czujnik zewnętrzny kotła",
+              "weather": "Pogoda",
+              "held": "Ostatni odczyt trzymany (brak odczytu)",
+              "average_24h": "Średnia z ostatniej doby (brak odczytu)",
+              "cold_day": "Wartość na mroźny dzień (brak odczytu)"
+            }
           },
           "boiler_called": {
             "name": "Wezwanie do grzania"
@@ -1801,8 +1726,9 @@
             "state": {
               "sensor": "Czujnik zewnętrzny kotła",
               "weather": "Pogoda",
-              "held": "Utrzymana ostatnia wartość",
-              "none": "Brak"
+              "held": "Ostatni odczyt trzymany (brak odczytu)",
+              "average_24h": "Średnia z ostatniej doby (brak odczytu)",
+              "cold_day": "Wartość na mroźny dzień (brak odczytu)"
             }
           },
           "mean_hours": {
@@ -2306,9 +2232,6 @@
               "hand_back_switch_is_heating_switch": "Przełącznik sterowania zewnętrznego pełni też inną rolę",
               "entity_for_two_signals": "Jedna encja zasila dwa sygnały",
               "topology_not_for_path": "Podłączenie bramki nie pasuje do ścieżki zapisu",
-              "design_flow_too_low": "Projektowa temperatura zasilania jest za niska",
-              "design_flow_above_hard_max": "Projektowa temperatura zasilania przekracza najwyższą temperaturę wody",
-              "design_outdoor_too_warm": "Temperatura przy najsilniejszym mrozie jest za wysoka",
               "hard_min_not_below_design_flow": "Najniższa temperatura wody nie jest poniżej projektowej temperatury zasilania",
               "hard_min_above_max": "Najniższa temperatura wody jest wyższa od maksimum",
               "no_heating_switch": "Brak przełącznika ogrzewania do użycia przez wtyczkę",
@@ -2946,15 +2869,6 @@
     "blocked_zone_on_boiler_thermostat": {
       "message": "Strefa Versatile Thermostat jest zbudowana na encji termostatu samego kotła lub bramki: prosiłaby o ciepło zawsze, gdy pali się płomień. Zbuduj strefę na czujniku pokojowym i jej zaworach albo głowicach. Inne powody: {count} (wszystkie są wymienione w stanie sterowania)."
     },
-    "blocked_design_flow_too_low": {
-      "message": "Projektowa temperatura zasilania musi być co najmniej 5 K wyższa od temperatury pokojowej krzywej. Popraw to w opcjach. Inne powody: {count} (wszystkie są wymienione w stanie sterowania)."
-    },
-    "blocked_design_flow_above_hard_max": {
-      "message": "Projektowa temperatura zasilania jest wyższa od najwyższej temperatury wody, więc w mróz krzywa zostałaby obcięta. Podnieś w opcjach najwyższą temperaturę wody albo obniż temperaturę projektową. Inne powody: {count} (wszystkie są wymienione w stanie sterowania)."
-    },
-    "blocked_design_outdoor_too_warm": {
-      "message": "Temperatura przy najsilniejszym mrozie musi być co najmniej 10 K niższa od temperatury pokojowej krzywej. Popraw to w opcjach. Inne powody: {count} (wszystkie są wymienione w stanie sterowania)."
-    },
     "blocked_hard_min_not_below_design_flow": {
       "message": "Najniższa temperatura wody musi być niższa od projektowej temperatury zasilania. Popraw to w opcjach. Inne powody: {count} (wszystkie są wymienione w stanie sterowania)."
     },
@@ -3386,6 +3300,18 @@
     "setup_unfinished": {
       "title": "Konfiguracja Smart Boiler nie jest dokończona",
       "description": "Przy tworzeniu wpisu część sekcji została na później. Otwórz Ustawienia → Urządzenia oraz usługi → Smart Boiler → Konfiguruj: menu je wymienia; zatwierdź każdą i wybierz „Zapisz i zakończ”. Do tego czasu działają z wartościami domyślnymi, a sterowanie jest wyłączone tam, gdzie są potrzebne. Pokoje obiegu wybierzesz, gdy Versatile Thermostat je przekaże."
+    },
+    "outdoor_lost_held": {
+      "title": "Brak temperatury zewnętrznej: woda idzie za ostatnim odczytem do {until}",
+      "description": "Ani czujnik zewnętrzny kotła, ani encja pogody nie podają temperatury od 15 minut. Krzywa grzewcza trzyma ostatnią temperaturę zewnętrzną do {until}; potem używa średniej temperatury zewnętrznej z ostatnich 24 godzin zapisanych przez wtyczkę, a przy zbyt krótkim zapisie — wartości na mroźny dzień. Sprawdź czujnik zewnętrzny i encję pogody. Ten komunikat zniknie, gdy odczyt wróci."
+    },
+    "outdoor_lost_average_24h": {
+      "title": "Brak temperatury zewnętrznej: woda idzie za średnią z ostatniej doby",
+      "description": "Ani czujnik zewnętrzny kotła, ani encja pogody od dłuższego czasu nie podają temperatury. Dopóki któraś nie wróci, krzywa grzewcza używa średniej temperatury zewnętrznej z ostatnich 24 godzin zapisanych przez wtyczkę. Sprawdź czujnik zewnętrzny i encję pogody. Ten komunikat zniknie, gdy odczyt wróci."
+    },
+    "outdoor_lost_cold_day": {
+      "title": "Brak temperatury zewnętrznej: woda idzie za wartością na mroźny dzień",
+      "description": "Ani czujnik zewnętrzny kotła, ani encja pogody od dłuższego czasu nie podają temperatury, a wtyczka zapisała za mało z ostatniej doby, by policzyć średnią. Dopóki odczyt nie wróci, woda idzie za krzywą grzewczą przy −15 °C na zewnątrz, nigdy powyżej najwyższej temperatury wody obiegu; zawory w pokojach chronią je przed przegrzaniem. Sprawdź czujnik zewnętrzny i encję pogody. Ten komunikat zniknie, gdy odczyt wróci."
     }
   },
   "services": {

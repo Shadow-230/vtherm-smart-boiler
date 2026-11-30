@@ -205,7 +205,8 @@ def test_a_gateway_outdoor_zero_far_from_the_last_reading_or_first_is_unknown() 
     assert memory.read(0.0) is None
     states = _outdoor_run([8.0] + [0.0] * 8)
     assert states[1].source is OutdoorSource.HELD
-    assert states[-1].source is OutdoorSource.NONE  # unknown, as before: the hold then ends
+    # Unknown, as before: the hold then ends — without a day's mean, the cold day (I14.11).
+    assert states[-1].source is OutdoorSource.COLD_DAY
 
 
 def test_a_gateway_outdoor_zero_after_an_unknown_state_is_unknown() -> None:

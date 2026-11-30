@@ -47,19 +47,21 @@ export interface CircuitInfo {
 
 export interface CurveSettings {
   entered: boolean;
-  design_outdoor: number;
-  design_flow: number;
+  /** I14.11: the curve as boiler makers set it — water at `room` + `shift` at 20 °C outdoors,
+   * rising by `slope` per degree colder. */
+  slope: number;
+  shift: number;
+  /** The fixed reference (20 °C) and the design point the slope is read at (−15 °C). */
   room: number;
-  exponent: number;
-  offset: number;
+  design_outdoor: number;
+  /** The water at the design point, the shift in it. */
+  design_flow: number;
   hard_min: number;
   hard_max: number;
   circuit_max: number | null;
   boiler_max: number | null;
-  room_auto: boolean;
   comfort_correction: boolean;
   correction_max_k: number;
-  /** The settings' advanced level: the offset can be saved. */
   advanced: boolean;
 }
 

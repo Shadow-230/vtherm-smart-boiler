@@ -422,7 +422,7 @@ To, co wtyczka może zrobić, zależy od tego, co integracja potrafi zapisać:
   zaworem albo sterowane przez inną automatykę (w sumie do czterech; I8, decyzja F6): obieg, który
   miesza kocioł, albo drugi zasilany prosto z kotła, zostawia działający monitor, a blokada mówi,
   dlaczego. Jedna krzywa, w opcjach sterowania, obsługuje obieg zasilany prosto z kotła — a gdy go
-  nie ma, pierwszy obieg; korekta komfortu i temperatura pokojowa krzywej (Auto) odczytują strefy
+  nie ma, pierwszy obieg; korekta komfortu odczytuje strefy
   tego obiegu, a wszystkie strefy tam, gdzie jest to jedyny obieg albo nie ma żadnego. Woda to
   krzywa, nigdy poniżej potrzeby obiegu sterowanego przez inną automatykę, dopóki ten prosi o ciepło
   — nic nie jest dodawane; stały zawór nie ustala dolnej granicy, stoi otwarty, dopóki woda jest
@@ -584,7 +584,7 @@ wersja podrzędna 14), co właśnie robił.
 | Specyfikacja kotła | połączenie, źródło ciepła, typ (jednofunkcyjny z zasobnikiem c.w.u. lub bez, combi, combi z zasobnikiem), priorytet c.w.u., moc min/maks, zakres modulacji, maksymalna nastawa c.o., kondensacja, granice ciśnienia wody, zużycie gazu min/maks |
 | Ustawienia kotła (menu instalatora; później, §9 — S-60) | histereza c.o., czas ochrony przed krótkimi cyklami, wybieg pompy, próg letni, wbudowana krzywa |
 | Instalacja | obiegi, typ obiegu (I8 F2: „sterowany przez inną automatykę” nazywał się wcześniej „mieszany przez osobny sterownik”), krzywa dla każdego obiegu, typy odbiorników ciepła, najwyższa temperatura wody każdego obiegu (dawne maksimum krzywej zostało w niej połączone), zawór mieszający, obejście |
-| Budynek (cały dom, w kW; poziom zaawansowany, do statystyk — I8 E2) | projektowe obciążenie cieplne, próg grzania (do statystyk: nie włącza żadnego grzania) |
+| Budynek (cały dom, w kW; do statystyk — I8 E2) | straty ciepła i próg grzania, od I14.11 tylko mierzone: niczego się nie wpisuje (do statystyk: nie włącza żadnego grzania) |
 
 - Każdy parametr ma źródło i pewność, a jego źródło jest pokazane: domyślne dla klasy → wpisane
   przez użytkownika → zmierzone → nauczone. Wpis użytkownika zawsze wygrywa ze zmierzonymi i
@@ -602,11 +602,12 @@ wersja podrzędna 14), co właśnie robił.
 - Zwykli użytkownicy odpowiadają na to, czego potrzebuje ich instalacja; zaawansowani mogą wypełnić
   każde pole (§4). Wpis ręczny zawsze wygrywa; dane kotła odczytane z integracji tylko
   podpowiadają i czekają na potwierdzenie.
-- Własny bilans cieplny użytkownika — obciążenie projektowe — daje straty ciepła budynku, jedyną
-  wpisywaną ich wartość (wpisywany współczynnik strat stał się obciążeniem projektowym, które to
-  daje; powierzchnia podłogi, izolacja i masa cieplna zniknęły, bo dawały tylko przybliżone reguły,
-  których żadna funkcja nie potrzebowała — I8 B5); zapisane dni grzewcze je mierzą; szacunek z
-  rachunków za gaz przyjdzie później.
+- Straty ciepła budynku i próg grzania są tylko mierzone (I14.11, uwaga 8 właściciela): mierzą je
+  zapisane dni grzewcze; dopóki się nie liczą, kryterium obciążenia w werdykcie mówi, że
+  obciążenie jest nieznane, a stopniodni liczą się od domyślnego progu (15 °C). Obciążenie
+  projektowe, projektowa temperatura zewnętrzna i wpisywany próg zniknęły razem z sekcją Budynek w
+  I14.11; powierzchnia podłogi, izolacja i masa cieplna w I8 B5. Szacunek z rachunków za gaz
+  przyjdzie później.
 - Model budynku to cały dom w kW — obciążenie kotła. Nie powiela modeli pokoju z algorytmów stref.
 - Sygnały kotła wybiera się w jednym kroku (I8 D3–D7), w tym odczyty zwrotne sterowania: nastawa,
   którą otrzymał kocioł, to sygnał „nastawa c.o.”, wymagany do sterowania temperaturą wody, a
@@ -778,7 +779,7 @@ Jak sterowanie podejmuje decyzje (zasada 12):
 - **Efektywna temperatura zewnętrzna** to niższa z bieżącej i jej średniej ruchomej, więc za
   nagłym mrozem idzie od razu, a za ociepleniem tylko powoli. Stała czasowa średniej to 3 h;
   12 h, gdy w obiegu, któremu służy krzywa, jest pokój z ogrzewaniem podłogowym, odczytany z
-  pokoi przekazanych przez VT tak, jak czyta je domyślny wykładnik krzywej (I13.8; tymczasowo,
+  pokoi przekazanych przez VT (I13.8; tymczasowo,
   K4): takie pokoje reagują w ciągu 20–70 h (Kull i in. 2017), a instrukcja regulatora
   pogodowego filtruje temperaturę zewnętrzną przez 10–20 h dla większości budynków (Siemens
   LMS14). Druga strona: po krótkim ochłodzeniu wśród łagodnych dni średnia z 12 h wciąż pamięta
@@ -813,8 +814,16 @@ Jak sterowanie podejmuje decyzje (zasada 12):
   encji pogody ustępuje jej tylko wtedy, gdy encja pogody pokazuje zimniej — zimniejsza wartość
   prosi o więcej ciepła, które zawory ograniczają — oraz, bez odczytu pogody, tam, gdzie kontrola
   widziała, że czujnik pokazuje cieplej (decyzja 12). Gdy nie ma żadnego z nich, ostatnia
-  efektywna temperatura zewnętrzna obowiązuje przez 3 h, potem zastępuje ją stała wartość awaryjna
-  użytkownika albo projektowa temperatura zasilania (decyzja 9).
+  efektywna temperatura zewnętrzna obowiązuje przez 3 h (decyzja 9); potem (odpowiedź
+  właściciela z I14.11) zastępuje ją średnia ważona czasem z odczytów temperatury zewnętrznej
+  zapisanych przez wtyczkę w ciągu 24 h kończących się na ostatnim dobrym odczycie, trzymana,
+  dopóki odczytów nie ma; gdy te odczyty pokrywają mniej niż 6 h doby — woda z krzywej przy
+  −15 °C, z przesunięciem (bez pola). Zawsze w granicach limitów, w tym maksimum obiegu. Gdy
+  obu brakuje od 15 min, a sterowanie działa, zgłoszenie naprawy (ostrzeżenie) mówi, za czym
+  idzie woda — za ostatnim odczytem i do kiedy, za średnią albo za wartością na mroźny dzień —
+  z tekstem zmieniającym się ze źródłem, i znika, gdy odczyt wróci; atrybut `outdoor_source`
+  stanu sterowania podaje źródło — `sensor`, `weather`, `held`, `average_24h` albo
+  `cold_day`.
 - **Korekta komfortu** (zasada 13; domyślnie wyłączona — K4, decyzja użytkownika z 2026-11-17,
   odwracająca decyzję z 2026-10-10 po F8 z J4 i przeglądzie literatury,
   `docs/pl/development/plan.md`; wpis zachowuje to, co zapisał, „wyłączona” tam, gdzie nigdy nie
@@ -870,12 +879,21 @@ Jak sterowanie podejmuje decyzje (zasada 12):
   Pokazywana ze znakiem w stanie sterowania (`comfort_correction`); bez ostrzeżenia na jej
   krawędzi. W symulacji działa rzadko: symulowane pokoje rzadko są wszystkie otwarte poniżej 70 %,
   gdy płynie ciepło (najwyżej −0,7 K, przy głowicach termostatycznych i krzywej o 10 K za wysokiej).
-- **Temperatura pokojowa krzywej: Auto albo Ręczna** (`docs/en/development/plans/plan-0.2-g11.md` D).
-  Auto, domyślnie dla nowych wpisów: najwyższa nastawa VT wśród stref w trybie grzania, znanych
-  i niepominiętych przez użytkownika, nie więcej niż 23 °C i w ramach własnych kontroli krzywej; idzie
-  za presetami VT przez rampę, a gdy nie ma takiej strefy, obowiązuje ostatnia wartość. Ręczna:
-  wpisana wartość, nastawa najcieplejszego pokoju. Wpis po aktualizacji działa w trybie Ręcznym
-  z zapisaną wartością.
+- **Krzywa grzewcza przez nachylenie i przesunięcie** (I14.11; uwagi 14, 16, 17 właściciela, po
+  przeglądzie krzywych producentów kotłów w I14.10). Od stałej temperatury odniesienia 20 °C:
+  woda = 20 °C + przesunięcie + 35 K × nachylenie × ((20 °C − temperatura zewnętrzna) / 35 K)^(1/1,2)
+  poniżej 20 °C na zewnątrz, 20 °C + przesunięcie powyżej — nachylenie to średni przyrost na
+  stopień aż do −15 °C. Nachylenie 0,2–4,0 (bez wartości domyślnej), przesunięcie od −15 do
+  +15 K (0). Wygięcie to jedna stała w rdzeniu, 1,2 — stałe, łagodne wygięcie pomiędzy
+  podłogówką 1,1 a grzejnikami 1,3, więc nie decydują o nim odbiorniki (odpowiedź 1b
+  właściciela, decyzja 2, 2026-11-29) — bez pola. Nie pyta się o temperaturę pokojową — Auto, Ręczna i pokoje pomijane przez Auto
+  (G11 D) zniknęły — a pokoje już nie wyginają krzywej. Krzywa powyżej najwyższej temperatury
+  wody jest na niej ucinana, jak krzywą kotła ucina jego własny limit; najniższa temperatura wody
+  musi zostać poniżej krzywej przy −15 °C. Wpis po aktualizacji dostaje nachylenie i
+  przesunięcie dopasowane do starej krzywej metodą najmniejszych kwadratów w jej zakresie
+  grzania (od punktu projektowego do 15 °C na zewnątrz), z wykładnikiem wpisanym albo takim, jaki
+  dawały pokoje: proste krzywe (1,0) w granicach 0,83 K, podłogówka (1,1) 0,38 K, grzejniki
+  (1,3) 0,51 K, konwektory (1,4) 0,70 K.
 - **„Wyłączone”** idzie przez włącznik grzania (wbudowana obsługa OTGW: `CH=0`, trzymane, z `CS`
   co najmniej 8 °C; przekaźnik: przekaźnik wyłączony). Sterowanie bez działającego włącznika grzania
   jest zablokowane, a takie instalacje dostają monitor, tak jak w alternatywie decyzji 1 (niskie `CS`
@@ -1239,7 +1257,6 @@ Opcje, każda z ostrożną wartością domyślną i opisem ryzyka (temperatury w
 - Rampa: jak szybko może zmieniać się temperatura wody, w K na minutę, aby kocioł nie
   przekroczył nastawy po jej skoku, a algorytmy stref nadążały.
 - Odstęp decyzji dla temperatury wody.
-- Stała nastawa awaryjna, zastępująca nastawę z krzywej przy awarii czujnika zewnętrznego.
 - Najniższa temperatura wody (decyzja 2), najwyższa temperatura wody, maksimum obiegu oraz jego
   temperatura i czas alarmu (decyzja 10) i, od 0.3, granice trybu na wzór termostatu. Limity
   wtyczki obowiązują tylko wtedy, gdy ona steruje; po oddaniu sterowania lub po awarii Home
@@ -1267,7 +1284,7 @@ Opcje, każda z ostrożną wartością domyślną i opisem ryzyka (temperatury w
   raportowania źródła sterowanie zatrzymuje się przy niezmiennej pogodzie).
 - Korekta komfortu włączona lub wyłączona (domyślnie wyłączona, K4); jej limit (domyślnie
   3 K, do 10 K); wzrost najwyżej 3 K dziennie, stały (zasada 13).
-- Temperatura pokojowa krzywej: Auto (domyślnie) lub Ręcznie, oraz strefy, które Auto pomija.
+- Nachylenie krzywej grzewczej (bez wartości domyślnej) i przesunięcie (0), na obu poziomach.
 - Reakcje, na które pozwala decyzja 7.
 - Dwa sygnały usterki kotła, „Fault indication” bramki, próg „dolej wody” oraz ostrzeżenie i alarm
   wysokiego ciśnienia (domyślnie brak).
@@ -1290,7 +1307,7 @@ Wartości domyślne opcji bezpieczeństwa i dlaczego (użytkownik przegląda je 
 | Opcja | Domyślnie | Dlaczego |
 |---|---|---|
 | Sterowanie | wyłączone; można włączyć od pierwszego dnia; werdykt po 7 dniach danych | sterowanie jest eksperymentalne i dobrowolne; nie rusza niczego poza twardymi granicami, więc czekanie niczego nie chroni — dopóki nie jest włączone, kocioł działa jak dotąd (decyzja użytkownika z 2026-10-08) |
-| Krzywa grzewcza | brak — wpisuje się projektową temperaturę zasilania | zła krzywa niedogrzewa lub marnuje gaz; żadnej cichej wartości domyślnej |
+| Krzywa grzewcza | brak — wpisuje się nachylenie; przesunięcie 0 | zła krzywa niedogrzewa lub marnuje gaz; żadnej cichej wartości domyślnej |
 | Typ odbiornika ciepła | grzejnik — chyba że obieg wymienia strefę jako podłogową lub z konwektorami (I8 F2) | podłogówka potrzebuje własnej najwyższej temperatury wody; strefa, której nie ma na liście, jest traktowana jak grzejnik |
 | Najniższa / najwyższa temperatura wody | 20 °C (tymczasowe, K4) / 70 °C tam, gdzie obieg żadnej nie podaje (jego najwyższa temperatura wody, z włączonym dawnym maksimum krzywej — I8 F2) | najniższa ogranicza krzywą od dołu — gdy jest za niska, kocioł co chwilę sam się zatrzymuje w łagodną pogodę, a kocioł niekondensacyjny ma skropliny w kominie (wartość weź z jego instrukcji); gdy jest za wysoka, woda jest cieplejsza, niż potrzebują pokoje (decyzja 2); 70 °C obejmuje typowe punkty projektowe grzejników i mieści się poniżej maksimum kotłów |
 | Rampa | 1 K na minutę | skok nastawy na tyle mały, że kocioł go nie przekracza; algorytmy stref nadążają (S-47) |
@@ -1299,7 +1316,7 @@ Wartości domyślne opcji bezpieczeństwa i dlaczego (użytkownik przegląda je 
 | Nastawa „wyłączone” | 10 °C — używana tylko bez włącznika grzania, co decyzja 11 blokuje; z włącznikiem „wyłączone” to wyłączony włącznik, a nastawa zostaje przy wartości z krzywej (OTGW: `CH=0`, `CS` z krzywej, nigdy poniżej 8 °C) (Z4-07) | daleko poniżej każdej wartości grzania; sama niska nastawa to nie „wyłączone” (decyzja 11) |
 | Wartość oddania sterowania (encja) | brak — wpisywana razem ze swoim skutkiem | 0 może oznaczać „brak ciepła” w jednym urządzeniu, a „własne sterowanie” w innym |
 | Limit czasu urządzenia przy oddaniu sterowania przez limit czasu | 1 min (1–60), własny limit urządzenia wpisuje użytkownik | zwolnienie jest oceniane dopiero po jego wykonaniu, a „oddanie sterowania nie powiodło się” po 3 min od niego; dłuższy rzeczywisty limit czasu daje fałszywy alarm, który znika, gdy zwolnienie się pokaże (decyzja 5 z `docs/en/development/plans/plan-0.2.3.md`; tymczasowe, K4) |
-| Nastawa awaryjna | ostatnia efektywna temperatura zewnętrzna przez 3 h, potem projektowa temperatura zasilania, albo stała wartość użytkownika (decyzja 9) | nigdy zero ciepła; zawory chronią pokoje przed przegrzaniem |
+| Nastawa awaryjna | bez żadnego odczytu ostatnia efektywna temperatura zewnętrzna przez 3 h, potem średnia z zapisanych odczytów ostatniej doby, trzymana; przy mniej niż 6 h zapisu woda z krzywej przy −15 °C (decyzja 9, I14.11; bez pola) | nigdy zero ciepła; zawory chronią pokoje przed przegrzaniem |
 | Pomocnik VT | żaden — użytkownik wybiera pomocnika przełączanego przez kocioł centralny VT; sterowanie na niego czeka | wtyczka idzie za decyzją VT i nigdy jej nie zgaduje (I12.8) |
 | Korekta komfortu | wyłączona (K4, decyzja użytkownika z 2026-11-17, odwracająca tę z 2026-10-10 po F8 z J4 i przeglądzie literatury; wpis zostaje przy tym, co zapisał); po włączeniu do swojego limitu, domyślnie 3 K (najwyżej 10 K), rośnie najwyżej 3 K dziennie, gdy pokój nie dochodzi do nastawy od godziny; do 3 K pod krzywą, gdy każdy pokój jest otwarty poniżej 70 % (I13.3) | przy strefach TPI z VT może utrzymać wodę na jej krawędzi +3 K, podczas gdy strefa przy pełnym cyklu pracy nie dochodzi do celu o własne przesunięcie TPI, i wtedy cykl każdej strefy zatrzymuje palnik: do około 1,3 razy więcej startów w symulacji od przytrzymania „wyłącz” VT w I12.23 (x1.04 przy stałym −5 °C, x1.27 z dobowym wahaniem temperatury zewnętrznej; x0.39 i x0.60 przy +8 °C; wobec x0.31 do x0.64 bez niej; wcześniej około 3,5 razy, a przed I13.3 około 2 do 6 razy), za mniej niż 0.15 K komfortu; pod krzywą pokój może wolniej się nagrzewać; włączona, pomaga pokojowi, którego odbiornik ciepła nie może ogrzać na krzywej, z ograniczeniem, aby inne się nie przegrzały |
 | Reakcja alarmu | informacja; oddania sterowania z decyzji 7 zawsze | inny sterownik zapisuje wartości — nigdy z nim nie walczymy; wtyczka zatrzymuje grzanie tylko tam, gdzie sam kocioł się zatrzymuje |
@@ -1349,7 +1366,7 @@ powierzchni podłogi; po stronie wody to około 1,0 (Olesen 2007): różnica jes
 | Ponowienie oddania sterowania co 60 s | `control.py` | istniejące |
 | Utrata łączności: 5 min nieświeże w ciągu 10 min; powrót po 60 s świeżych, po 10 min po drugiej utracie w ciągu godziny (I13.2) | `core/controller.py` | 5 min postanowione 2026-09-25; okno i powrót tymczasowe, K4 |
 | „Wyłącz” VT wykonywane, gdy trwa 30 s; „włącz” od razu (I12.23) | `core/controller.py` | tymczasowo, K4 (decyzja użytkownika z 2026-11-28, według literatury) |
-| Utrzymanie temperatury zewnętrznej 3 h; stała czasowa temperatury zewnętrznej 3 h, 12 h, gdy w obiegu krzywej jest pokój z ogrzewaniem podłogowym (I13.8) | `core/curve.py` | utrzymanie: decyzja 9; stałe czasowe: tymczasowe, K4 (3 h: powód do potwierdzenia, Open after 0.2.2, #27; 12 h: pokoje z ogrzewaniem podłogowym reagują w ciągu 20–70 h, Kull i in. 2017, a instrukcja regulatora pogodowego filtruje przez 10–20 h dla większości budynków, Siemens LMS14 — 12 h w dolnej części, bo dłuższa średnia dłużej trzyma wodę wyżej podczas ocieplenia) |
+| Utrzymanie temperatury zewnętrznej 3 h; potem średnia z ostatnich 24 h zapisu, od 6 h zapisu; stała czasowa temperatury zewnętrznej 3 h, 12 h, gdy w obiegu krzywej jest pokój z ogrzewaniem podłogowym (I13.8) | `core/curve.py` | utrzymanie: decyzja 9; średnia: odpowiedź właściciela z I14.11; stałe czasowe: tymczasowe, K4 (3 h: powód do potwierdzenia, Open after 0.2.2, #27; 12 h: pokoje z ogrzewaniem podłogowym reagują w ciągu 20–70 h, Kull i in. 2017, a instrukcja regulatora pogodowego filtruje przez 10–20 h dla większości budynków, Siemens LMS14 — 12 h w dolnej części, bo dłuższa średnia dłużej trzyma wodę wyżej podczas ocieplenia) |
 | Zawieszony czujnik: jedna wartość trzymana 12 h, gdy pogoda zmienia się o 3 K lub więcej; odchylenie 6 K na przestrzeni co najmniej 2 h nakładających się danych | `core/signal_check.py` | tymczasowe, K4 (powód do potwierdzenia) |
 | Korekta komfortu +3 K (domyślna wartość jej limitu, opcja od 0.5 do 10 K od G11), najszybciej 30 min na K, 3 h na krawędzi, 1 K powyżej zatrzymuje wzrost; zaspokojona poniżej 70 %, brakuje 0.3 K | `core/controller.py` | postanowione 2026-09-25 |
 | Tempo i obniżenie korekty komfortu (I13.3): pokój liczy się jako niedogrzany po 2 swoich cyklach VT i 60 min bez przerwy; wzrost 1 K na 4 cykle najwolniejszego odczytywanego pokoju, nigdy szybciej niż 30 min na K; nieznany cykl liczy się jako 15 min; bez wzrostu, gdy pokój nagrzewa się po podniesieniu nastawy (0.2 K w 30 min i powrót w granice 0.3 K z reguły okna); obniżenie pod krzywą najwyżej 3 K, najszybciej 1 K na 2 h ciepła i nigdy szybciej niż połowa wzrostu, 3 K na dobę, gdy każdy pokój jest otwarty poniżej 70 %; powrót 1 K na 15 min | `core/comfort_rules.py`, `core/controller.py` | tymczasowe, K4: wolna pętla co najmniej 4 razy wolniejsza niż pętle pokoi (Skogestad 2023; Hägglund 2021); obniżenie z resetu według zaworów (Boegli i in. 2022; ASHRAE Guideline 36) |
@@ -1683,8 +1700,8 @@ liczone po godzinach, w których było ogrzewanie.
   7. Tylko błąd wewnętrzny, utrata łączności, inny sterownik, awaria monitora i „grzanie
      wyłączone” zignorowane od początku oddają sterowanie; wszystko inne tylko informuje.
   8. Włączone do decyzji 6.
-  9. Ostatnia wartość temperatury zewnętrznej obowiązuje 3 h, potem stała wartość awaryjna albo
-     projektowa temperatura zasilania.
+  9. Ostatnia wartość temperatury zewnętrznej obowiązuje 3 h; potem średnia z zapisanych
+     odczytów ostatniej doby, trzymana; przy mniej niż 6 h zapisu woda z krzywej przy −15 °C.
   10. Maksimum obiegu ogranicza nastawę; alarm informacyjny powyżej temperatury alarmowej.
   11. Sterowanie bez włącznika grzania jest zablokowane, dopóki użytkownik nie zdejmie blokady przy
       K4.
@@ -1714,8 +1731,8 @@ liczone po godzinach, w których było ogrzewanie.
 - Tymczasowe decyzje o sterowaniu (K4): sterowanie dla co najwyżej jednego obiegu zasilanego prosto
   z kotła, z obiegami za stałym zaworem albo sterowanymi przez inną automatykę obok niego (przy tych
   drugich woda jest trzymana na poziomie ich potrzeby, gdy o nią proszą), i kocioł klasy „nastawa
-  zasilania” albo „włącz/wyłącz” (przekaźnik); projektowa temperatura zasilania krzywej jest
-  wpisywana, nigdy domyślna; sterowanie jest odrzucane, gdy skonfigurowano własny centralny kocioł VT
+  zasilania” albo „włącz/wyłącz” (przekaźnik); nachylenie krzywej jest
+  wpisywane, nigdy domyślne; sterowanie jest odrzucane, gdy skonfigurowano własny centralny kocioł VT
   (odwrócone w I12.8: kocioł centralny VT, z poleceniami na pomocniku, jest wymagany); żaden okres
   monitorowania nie wstrzymuje sterowania (2026-10-08); pierwsza nastawa sesji to wartość krzywej,
   a nie rampa od bieżącego zasilania; reakcje na alarmy jak w decyzji 7; ochrona przed mrozem

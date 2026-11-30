@@ -84,7 +84,6 @@ def test_every_form_field_and_select_option_is_translated() -> None:
         "circuit": flow.circuit_schema(
             options, {}, {"control": "passive_fixed", "zones": ["c.a"]}, removable=True
         ),
-        "building": flow.building_schema(options),
         # I14.14: only the flue-gas limits are asked — with a flue-gas sensor.
         "monitor": flow.monitor_schema(options | {"signals": {"flue_gas": "sensor.flue"}}),
     }
@@ -151,7 +150,6 @@ def test_every_config_error_code_can_be_shown() -> None:
         "invalid_boiler",
         "invalid_circuit",
         "invalid_monitor",
-        "invalid_building",
         "invalid_freshness",
         "unreadable_options",
         "entity_not_suitable",
@@ -171,9 +169,6 @@ def test_every_config_error_code_can_be_shown() -> None:
         "hand_back_switch_is_heating_switch",
         "gateway_not_set_up",
         "mqtt_not_set_up",
-        "design_flow_too_low",
-        "design_flow_above_hard_max",
-        "design_outdoor_too_warm",
         "hard_min_not_below_design_flow",
         "off_setpoint_not_below_hard_min",
     }
@@ -583,7 +578,8 @@ def test_y3_texts_are_translated() -> None:
         sensors = texts["entity"]["sensor"]
         threshold = sensors["heating_threshold"]
         assert threshold["name"], language
-        for attribute in ("source", "confidence", "entered", "measured", "mismatch"):
+        # I14.11: measured only — no value entered beside it, no mismatch.
+        for attribute in ("source", "confidence", "measured", "measured_confidence"):
             assert threshold["state_attributes"][attribute]["name"], (language, attribute)
         sources = {s.value for s in Source}
         assert _values(threshold, "source") == sources, language
@@ -619,16 +615,12 @@ def test_y3_texts_are_translated() -> None:
     assert buttons["reset_heating_threshold"]["name"] == "Reset measured heating threshold"
     assert buttons["reset_loss_coefficient"]["name"] == "Reset measured heat loss"
     for flow in ("config", "options"):
-        building = SOURCE[flow]["step"]["building"]
-        assert "the data never replace it, they only show a mismatch" in building["description"]
-        assert "never replace it" in building["data_description"]["design_load_kw"]
-        # I8 (decision E2): the threshold is for statistics and switches no heating.
-        assert building["data"]["heating_threshold"].endswith("(for statistics)")
-        assert "It switches no heating" in building["data_description"]["heating_threshold"]
-        for gone in ("floor_area", "insulation", "thermal_mass", "loss_coefficient"):
-            assert gone not in building["data"], gone
-        curve = SOURCE[flow]["step"]["control_curve"]["data"]["design_outdoor"]
-        assert curve == "Outdoor temperature at the hardest frost (curve point)"
+        # I14.11 (the owner's note 8): no Building section; the curve as boiler makers set it.
+        assert "building" not in SOURCE[flow]["step"]
+        curve = SOURCE[flow]["step"]["control_curve"]["data"]
+        assert set(curve) >= {"slope", "shift"}
+        assert not set(curve) & {"design_outdoor", "design_flow", "room", "exponent", "offset"}
+        assert "fallback_setpoint" not in curve
         # I14.14: the days of data for the verdict have no field; the monitor's step says so.
         monitor = SOURCE[flow]["step"]["monitor"]
         assert "monitoring_days" not in monitor["data"]
@@ -757,7 +749,6 @@ def _flow_fields() -> tuple[dict[str, set[str]], dict[str, set[str]]]:
                 "freshness": flow.freshness_schema(options),
                 "boiler": flow.boiler_schema(options),
                 "circuit": flow.circuit_schema(options, {}, removable=True),
-                "building": flow.building_schema(options),
                 "monitor": flow.monitor_schema(options),
                 "control": flow.control_schema(options),
                 "control_entity": flow.control_entity_schema(options),
@@ -1310,7 +1301,7 @@ def test_sb10_texts_are_translated() -> None:
 # Step 3.1's specification points that are texts: each option description named here says it,
 # wherever the option is asked (``data_description``), and the issue is worded as settled.
 SAID: list[tuple[str, str, str]] = [
-    ("SB-12", "design_flow", "Set it to what the house needs, no higher"),  # I14.9
+    ("SB-12", "slope", "Too steep wastes gas"),  # I14.9, I14.11: what the house needs, no more
     ("SB-35", "max_flow", "own maximum is the only one"),
     ("SB-35", "topology", "own maximum, not the plugin's"),
     ("SB-35", "hand_back", "own maximum is the only one"),

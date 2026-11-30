@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { chartFor, dragTo, pastDecisions, pathOf, place, ticks, waterAt, waterBounds, whereNow } from "./curve";
+import {
+  chartFor, designWater, dragTo, pastDecisions, pathOf, place, steppedSlope, ticks, waterAt, waterBounds, whereNow,
+} from "./curve";
 import type { CurveSettings, HassEntity } from "./types";
 
 const SETTINGS: CurveSettings = {
-  entered: true, design_outdoor: -15, design_flow: 55, room: 21, exponent: 1.3, offset: 0,
-  hard_min: 20, hard_max: 70, circuit_max: null, boiler_max: null, room_auto: true,
+  entered: true, slope: 1, shift: 0, room: 20, design_outdoor: -15, design_flow: 55,
+  hard_min: 20, hard_max: 70, circuit_max: null, boiler_max: null,
   comfort_correction: false, correction_max_k: 3, advanced: false,
 };
 
@@ -51,15 +53,14 @@ describe("the chart", () => {
 
 describe("where we are", () => {
   it("is the decided water at the curve's outdoor temperature", () => {
-    expect(whereNow(state({ curve_outdoor: 3.8, target: 41.1, curve_room: 21 }))).toEqual({
-      outdoor: 3.8, water: 41.1, room: 21,
+    expect(whereNow(state({ curve_outdoor: 3.8, target: 41.1 }))).toEqual({
+      outdoor: 3.8, water: 41.1,
     });
   });
   it("is nowhere before a decision", () => {
     expect(whereNow(state({ curve_outdoor: null, target: 41 }))).toBeNull();
     expect(whereNow(state({ curve_outdoor: 3, target: null }))).toBeNull();
     expect(whereNow(undefined)).toBeNull();
-    expect(whereNow(state({ curve_outdoor: 3, target: 40 }))).toMatchObject({ room: null });
   });
 });
 
@@ -78,15 +79,20 @@ describe("the last days' decisions", () => {
   });
 });
 
-describe("dragging the design point", () => {
+describe("dragging the point at the hardest frost (I14.11)", () => {
   const chart = chartFor(SETTINGS);
-  it("lands on half degrees", () => {
-    const at = place(chart, -12.3, 57.8);
-    expect(dragTo(chart, at.x, at.y)).toEqual({ design_outdoor: -12.5, design_flow: 58 });
+  it("sits at the water the slope and shift give there", () => {
+    expect(designWater(SETTINGS, { slope: 1, shift: 0 })).toBe(55);
+    expect(designWater(SETTINGS, { slope: 0.6, shift: 2.5 })).toBeCloseTo(43.5);
   });
-  it("stays where a curve can stand", () => {
-    expect(dragTo(chart, 1, 0)).toEqual({ design_outdoor: -20, design_flow: 75 });
-    expect(dragTo(chart, -1, 2)).toEqual({ design_outdoor: -5, design_flow: 25 });
+  it("changes the slope on the form's steps, the shift kept", () => {
+    const at = place(chart, -15, 47.3);
+    expect(dragTo(chart, at.y, SETTINGS, { slope: 1, shift: 2 })).toEqual({ slope: 0.7 });
+  });
+  it("stays within the form's bounds", () => {
+    expect(dragTo(chart, 2, SETTINGS, { slope: 1, shift: 0 })).toEqual({ slope: 0.2 });
+    expect(steppedSlope(9)).toBe(4);
+    expect(steppedSlope(1.234)).toBe(1.25);
   });
 });
 

@@ -1213,16 +1213,21 @@ async def test_a_lost_gateway_link_is_judged_a_lost_boiler_link(rig: Rig) -> Non
 
 async def test_without_any_outdoor_reading_the_fallback_setpoint_heats(rig: Rig) -> None:
     """The boiler's outdoor sensor and the weather entity both gone: the last value stands in
-    for three hours, then the fallback setpoint — never zero heat."""
+    for three hours, then — too little recorded for the last day's mean, the simulator having
+    run a minute — the fallback setpoint, the curve at −15 °C: never zero heat (I14.11)."""
     await start(rig)
     await rig.switch(True)
     await rig.advance(60)
     for signal in ("outdoor", "weather"):
         await rig.scenario("fail_signal", signal=signal)
     await rig.advance(900, step=30.0)
-    assert "outdoor_held" in rig.state("sensor", "control_state").attributes["reasons"]
+    attributes = rig.state("sensor", "control_state").attributes
+    assert "outdoor_held" in attributes["reasons"]
+    assert attributes["outdoor_source"] == "held"
     await rig.advance(3 * 3600, step=60.0)
-    assert "outdoor_unknown" in rig.state("sensor", "control_state").attributes["reasons"]
+    attributes = rig.state("sensor", "control_state").attributes
+    assert "outdoor_unknown" in attributes["reasons"]
+    assert attributes["outdoor_source"] == "cold_day"
     assert rig.setpoints()[-1] >= LOWEST
     assert rig.gateway("ch")[-1][2] is True
     assert rig.sim.plant.override_active(rig.now())
@@ -1554,7 +1559,7 @@ async def test_options_flow_configures_control_on_the_simulator(rig: Rig) -> Non
     assert "control" not in result["menu_options"]
     result = await options_step(rig, result, {"next_step_id": "control_curve"})
     assert result["step_id"] == "control_curve"
-    curve = {"design_outdoor": -15, "design_flow": 55, "hard_min": 25}  # the highest: the circuit's
+    curve = {"slope": 1.0, "hard_min": 25}  # the highest: the circuit's
     result = await options_step(rig, result, curve)
     assert result["type"] == "menu"  # I7: back at the menu, nothing saved yet
     # I12: the helper VT's central boiler switches, in the control behaviour's item.
