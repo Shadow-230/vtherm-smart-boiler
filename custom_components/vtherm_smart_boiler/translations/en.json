@@ -133,11 +133,11 @@
           "dhw_active": "On while the boiler heats hot water. Without it hot-water runs are guessed, and some may count as heating.",
           "dhw_temperature": "Optional: the hot-water temperature — a tank's, or a combi's outlet (OpenTherm ID 26; on the OTGW firmware “Tdhw”). Shown on the Boiler page; the plugin only reads it.",
           "dhw_setpoint": "Optional: the hot-water setpoint as the boiler confirms it (OpenTherm ID 56; on the OTGW firmware “TdhwSet”). Shown on the Boiler page; the plugin never changes it.",
-          "dhw_setpoint_control": "Optional: your own entity that changes the boiler's hot-water setpoint — a number, an input number, a water heater or a climate, such as EMS-ESP's selected hot-water temperature or the OTGW firmware's “DHW Control”; never one of Versatile Thermostat's. An administrator can change it on the Boiler page, within its own minimum and maximum, through Home Assistant's own action; the plugin writes nothing. Picked alone, its value is shown as the setpoint. Too high scalds at the tap; the boiler may keep the value in memory that wears with many writes.",
+          "dhw_setpoint_control": "Optional: your own entity that changes the boiler's hot-water setpoint — a number, an input number, a water heater or a climate, such as EMS-ESP's selected hot-water temperature or the OTGW firmware's “DHW Control”; never one of Versatile Thermostat's. An administrator can change it on the Boiler page, within its own minimum and maximum, through Home Assistant's own action. The plugin writes to it only in its built-in “heat now” for a tank, and puts the value back. Picked alone, its value is shown as the setpoint. Too high scalds at the tap; the boiler may keep the value in memory that wears with many writes.",
           "dhw_enabled": "Optional: on while the thermostat or the gateway lets the boiler heat hot water (the master's bit; on the OTGW firmware “dhw_enable”). The Boiler page says plainly when hot water is switched off.",
           "dhw_enable_control": "Optional: your own switch, select or input boolean that switches the boiler's hot water on or off. An administrator can use it on the Boiler page through Home Assistant's own action. Left off, there is no hot water until someone notices.",
-          "dhw_heat_now": "Optional: your own script or button that makes the boiler heat hot water now — OpenTherm has no such command, so such a script usually raises the setpoint for a while. An administrator can run it on the Boiler page; the plugin adds nothing of its own.",
-          "dhw_hysteresis": "Optional: how far below the setpoint the boiler starts heating hot water — a boiler setting OpenTherm does not carry (on EMS-ESP “hysteresis on temperature”). Without it the Boiler page shows the difference seen at the last charges.",
+          "dhw_heat_now": "Optional: your own script or button that makes the boiler heat hot water now — OpenTherm has no such command, so such a script usually raises the setpoint for a while. An administrator can run it on the Boiler page. Without it, with a tank and your setpoint entity, the page runs the plugin's own “heat now”: it raises the setpoint for a moment and puts it back.",
+          "dhw_hysteresis": "Optional: how far below the setpoint the boiler starts heating hot water — a boiler setting OpenTherm does not carry (on EMS-ESP “hysteresis on temperature”). Without it the Boiler page shows the difference seen at the last charges. The built-in “heat now” raises the setpoint by it + 1 K (5 K + 1 K while none is known).",
           "pressure": "Enables the high-pressure and \"add water\" alerts and the falling-pressure warning. From an OpenTherm Gateway, 0 bar counts as unknown: it shows 0 after a restart.",
           "outdoor": "A real outdoor temperature sensor, raw: not a template that falls back to a forecast — that hides the sensor's failure, and the check then compares forecast with forecast. The forecast goes in the weather entity below. For degree-days and the curve; checked against the weather entity: one stuck, far off or showing the forecast itself is named, and a stuck or far-off one is left out of the curve.",
           "ch_setpoint": "The flow setpoint the boiler received, e.g. the gateway's \"Control setpoint 1\" on its boiler device. Required for water-temperature control: each write is checked against it. The entity you write, or EMS-ESP's selflowtemp, shows the setpoint as unverified.",
@@ -616,11 +616,11 @@
           "dhw_active": "On while the boiler heats hot water. Without it hot-water runs are guessed, and some may count as heating.",
           "dhw_temperature": "Optional: the hot-water temperature — a tank's, or a combi's outlet (OpenTherm ID 26; on the OTGW firmware “Tdhw”). Shown on the Boiler page; the plugin only reads it.",
           "dhw_setpoint": "Optional: the hot-water setpoint as the boiler confirms it (OpenTherm ID 56; on the OTGW firmware “TdhwSet”). Shown on the Boiler page; the plugin never changes it.",
-          "dhw_setpoint_control": "Optional: your own entity that changes the boiler's hot-water setpoint — a number, an input number, a water heater or a climate, such as EMS-ESP's selected hot-water temperature or the OTGW firmware's “DHW Control”; never one of Versatile Thermostat's. An administrator can change it on the Boiler page, within its own minimum and maximum, through Home Assistant's own action; the plugin writes nothing. Picked alone, its value is shown as the setpoint. Too high scalds at the tap; the boiler may keep the value in memory that wears with many writes.",
+          "dhw_setpoint_control": "Optional: your own entity that changes the boiler's hot-water setpoint — a number, an input number, a water heater or a climate, such as EMS-ESP's selected hot-water temperature or the OTGW firmware's “DHW Control”; never one of Versatile Thermostat's. An administrator can change it on the Boiler page, within its own minimum and maximum, through Home Assistant's own action. The plugin writes to it only in its built-in “heat now” for a tank, and puts the value back. Picked alone, its value is shown as the setpoint. Too high scalds at the tap; the boiler may keep the value in memory that wears with many writes.",
           "dhw_enabled": "Optional: on while the thermostat or the gateway lets the boiler heat hot water (the master's bit; on the OTGW firmware “dhw_enable”). The Boiler page says plainly when hot water is switched off.",
           "dhw_enable_control": "Optional: your own switch, select or input boolean that switches the boiler's hot water on or off. An administrator can use it on the Boiler page through Home Assistant's own action. Left off, there is no hot water until someone notices.",
-          "dhw_heat_now": "Optional: your own script or button that makes the boiler heat hot water now — OpenTherm has no such command, so such a script usually raises the setpoint for a while. An administrator can run it on the Boiler page; the plugin adds nothing of its own.",
-          "dhw_hysteresis": "Optional: how far below the setpoint the boiler starts heating hot water — a boiler setting OpenTherm does not carry (on EMS-ESP “hysteresis on temperature”). Without it the Boiler page shows the difference seen at the last charges.",
+          "dhw_heat_now": "Optional: your own script or button that makes the boiler heat hot water now — OpenTherm has no such command, so such a script usually raises the setpoint for a while. An administrator can run it on the Boiler page. Without it, with a tank and your setpoint entity, the page runs the plugin's own “heat now”: it raises the setpoint for a moment and puts it back.",
+          "dhw_hysteresis": "Optional: how far below the setpoint the boiler starts heating hot water — a boiler setting OpenTherm does not carry (on EMS-ESP “hysteresis on temperature”). Without it the Boiler page shows the difference seen at the last charges. The built-in “heat now” raises the setpoint by it + 1 K (5 K + 1 K while none is known).",
           "pressure": "Enables the high-pressure and \"add water\" alerts and the falling-pressure warning. From an OpenTherm Gateway, 0 bar counts as unknown: it shows 0 after a restart.",
           "outdoor": "A real outdoor temperature sensor, raw: not a template that falls back to a forecast — that hides the sensor's failure, and the check then compares forecast with forecast. The forecast goes in the weather entity below. For degree-days and the curve; checked against the weather entity: one stuck, far off or showing the forecast itself is named, and a stuck or far-off one is left out of the curve.",
           "ch_setpoint": "The flow setpoint the boiler received, e.g. the gateway's \"Control setpoint 1\" on its boiler device. Required for water-temperature control: each write is checked against it. The entity you write, or EMS-ESP's selflowtemp, shows the setpoint as unverified.",
@@ -2960,6 +2960,54 @@
     },
     "blocked_vt_command_not_helper": {
       "message": "Versatile Thermostat's central boiler commands switch something other than the helper picked here, so two controllers would drive the boiler. Point both commands at the helper — a repair issue names what they switch now. Other reasons: {count} (all are listed on the control state)."
+    },
+    "heat_now_not_running": {
+      "message": "Smart Boiler is not running, so it cannot heat hot water now."
+    },
+    "heat_now_no_tank": {
+      "message": "“Heat now” works only for a boiler with a hot-water tank."
+    },
+    "heat_now_no_control": {
+      "message": "“Heat now” needs your entity that changes the hot-water setpoint. Pick it in the settings, with the boiler's signals."
+    },
+    "heat_now_busy": {
+      "message": "“Heat now” is already running, or the last run is still putting the setpoint back."
+    },
+    "heat_now_limit": {
+      "message": "“Heat now” ran {limit} times in the last 24 hours. A gateway stores the setpoint in its memory at each write, so no more runs for now."
+    },
+    "heat_now_control_unavailable": {
+      "message": "Your entity that changes the hot-water setpoint is unavailable, or its value, range or unit is not known."
+    },
+    "heat_now_setpoint_unknown": {
+      "message": "The hot-water setpoint the boiler confirms is not known now: the link to the boiler may be lost."
+    },
+    "heat_now_temperature_unknown": {
+      "message": "The tank's temperature is not known now: the link to the boiler may be lost."
+    },
+    "heat_now_charge_unknown": {
+      "message": "It is not known whether the boiler heats hot water now: the link to the boiler may be lost."
+    },
+    "heat_now_enabled_unknown": {
+      "message": "It is not known whether hot water is switched on at the boiler: the link to the boiler may be lost."
+    },
+    "heat_now_hot_water_off": {
+      "message": "Hot water is switched off at the boiler or the gateway."
+    },
+    "heat_now_not_confirmed": {
+      "message": "The boiler has not confirmed the last change of the hot-water setpoint yet. Wait a moment, or check the setpoint."
+    },
+    "heat_now_charging": {
+      "message": "The boiler is already heating hot water."
+    },
+    "heat_now_tank_warm": {
+      "message": "The tank is already at its setpoint."
+    },
+    "heat_now_no_room": {
+      "message": "Your setpoint entity's maximum leaves no room to raise the setpoint far enough to start the boiler."
+    },
+    "heat_now_not_saved": {
+      "message": "The plugin could not store the setpoint to put back, so it did not raise it."
     }
   },
   "issues": {
@@ -3311,6 +3359,14 @@
     "outdoor_lost_cold_day": {
       "title": "No outdoor temperature: the water follows the cold-day value",
       "description": "Neither the boiler's outdoor sensor nor the weather entity has given a temperature for some time, and the plugin has recorded too little of the last day for an average. Until a reading comes back, the water follows the heating curve at −15 °C outdoors, never above the circuit's highest water temperature; the room valves keep the rooms from overheating. Check the outdoor sensor and the weather entity. This message goes once a reading returns."
+    },
+    "heat_now_not_returned": {
+      "title": "The hot-water setpoint has not been put back yet",
+      "description": "“Heat now” raised the hot-water setpoint through {entity} and could not put it back to {value} yet. The plugin tries again every minute. If this stays, set {entity} back to {value} yourself, or set the setpoint at the boiler. The issue goes once it is back."
+    },
+    "heat_now_not_returned_after_removal": {
+      "title": "The hot-water setpoint may still be raised",
+      "description": "The integration was removed while “heat now” still had to put the hot-water setpoint back. Set {entity} back to {value} yourself, or set the setpoint at the boiler, and then ignore this issue."
     }
   },
   "services": {
@@ -3321,6 +3377,16 @@
         "enabled": {
           "name": "On",
           "description": "On: control on, refused while something that needs you blocks it. Off: the boiler is handed back at once."
+        }
+      }
+    },
+    "heat_hot_water_now": {
+      "name": "Heat hot water now",
+      "description": "Makes the boiler charge its hot-water tank now: raises the setpoint through your entity for a moment, waits for the charge to start (at most 3 minutes), and puts the setpoint back. At most 5 runs in 24 hours. Refused, with the reason, when a run cannot start. An administrator's action when called by a person.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Smart Boiler",
+          "description": "The Smart Boiler entry whose boiler heats the water."
         }
       }
     }

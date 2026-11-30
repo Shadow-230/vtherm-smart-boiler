@@ -7,7 +7,9 @@
   circuit straight from the boiler feeding radiators and underfloor, the boiler's own maximum
   65 °C below the circuit's 70 °C), ?nomod=1 (no modulation signal mapped),
   ?cards=1&column=340 (the cards in one dashboard column of that width, in px), ?fresh=1 (a
-  fresh entry: the default curve, slope 1.2, and VT's thresholds not picked).
+  fresh entry: the default curve, slope 1.2, and VT's thresholds not picked), ?heatnow=1|waiting|
+  done|limit (the plugin's built-in "heat now" in place of the user's script: ready, a run waiting
+  for the charge, the last run done, the runs of the day used).
 -->
 <html lang="en">
 <head>
@@ -127,6 +129,7 @@
   const combi = query.get("combi");
   const one = query.get("one");
   const fresh = query.get("fresh");
+  const heatnow = query.get("heatnow");
   const installation = {
     entry_id: "sample", title: "Boiler",
     boiler: combi ? { type: "combi", dhw: "combi", condensing: true, dhw_priority: true } : { type: "single_tank", dhw: "storage", condensing: true, dhw_priority: true },
@@ -154,7 +157,7 @@
     },
     hot_water_controls: {
       dhw_setpoint_control: "number.dhw_setpoint", dhw_enable_control: "switch.dhw_enable",
-      dhw_heat_now: "script.heat_now",
+      ...(heatnow ? {} : { dhw_heat_now: "script.heat_now" }),
     },
     weather: null,
     heat_demand: "input_boolean.vt_boiler",
@@ -390,6 +393,22 @@
       start_difference: combi ? null : { kelvin: 5.4, charges: 9 },
     };
   };
+  // The plugin's built-in "heat now" as its command answers it (I14.21) — sample values.
+  const sampleHeatNow = (phase = heatnow) => {
+    const now = Date.now() / 1000;
+    return {
+      available: true, runs_max: 5, wait_s: 180, pause_s: 15, failed_since: null,
+      difference: { kelvin: 5.4, source: "observed" },
+      phase: phase === "waiting" ? "waiting" : phase === "done" ? "done" : "idle",
+      refusal: phase === "waiting" ? "busy" : phase === "limit" ? "limit" : null,
+      runs_left: phase === "limit" ? 0 : phase === "waiting" || phase === "done" ? 3 : 4,
+      plan: { original: 55, raised: 62, unit: "°C" },
+      run: phase === "waiting" ? { original: 55, raised: 62, unit: "°C", started_at: now - 40 } : null,
+      outcome: phase === "done"
+        ? { at: now - 25 * 60, started: true, raise_confirmed: true, left: false, recovered: false, original: 55, unit: "°C" }
+        : null,
+    };
+  };
   const stateText = { heating: { pl: "Grzanie", en: "Heating" }, idle: { pl: "Postój", en: "Idle" } };
   const hass = {
     language: lang, locale: { language: lang }, user: { is_admin: query.get("user") !== "1" }, states,
@@ -401,6 +420,9 @@
       : m.type === "vtherm_smart_boiler/curve/save" ? ((window.lastSave = m), { saved: true, errors: {} })
       : m.type === "vtherm_smart_boiler/curve" ? sampleCurve(m)
       : m.type === "vtherm_smart_boiler/hot_water" ? sampleHotWater(m)
+      : m.type === "vtherm_smart_boiler/heat_now" ? sampleHeatNow()
+      : m.type === "vtherm_smart_boiler/heat_now/start"
+        ? ((window.lastStart = m), { ...sampleHeatNow("waiting"), refused: null })
       : m.type === "history/history_during_period"
         ? (m.entity_ids.length > 1 ? sampleDay(m) : sampleHistory())
       : installation,

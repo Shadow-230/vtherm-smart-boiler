@@ -44,7 +44,9 @@ These rules stay in the code and apply whatever a file says:
 - "off" as a low setpoint only where the device falls back by itself;
 - the water temperature limits and the write guards are not parameters;
 - **nothing is written through a cloud service** ([section 6](#6-wi-fi-and-the-cloud));
-- the plugin never writes hot water (`dhw.write` is always `none`).
+- the plugin never writes hot water through a connection (`dhw.write` is always `none`): its
+  built-in "heat now" writes only the user's own setpoint entity, and puts the value back
+  (I14.21).
 
 A file that fails its check leaves that connection at monitoring only.
 
@@ -67,7 +69,7 @@ Top level: `schema_version`, `id`, `name`, `protocol`, `behaviour`, `access`. Un
 | `hand_back.confirmed_by` | `read_back`, `none` | what shows the boiler was given back |
 | `on_ha_stop.effect` | `setpoint_lapses`, `held_until_restart`, `stays`, `unknown` | what happens when Home Assistant stops |
 | `on_ha_stop.within_s` | number | how soon, by default |
-| `dhw.write` | `none` | the plugin never writes hot water |
+| `dhw.write` | `none` | the plugin never writes hot water through a connection |
 | `dhw.active_source` | `status_bit`, `entity`, `inferred`, `none` | how a hot-water run is seen |
 | `dhw.enable_kept_by` | `thermostat`, `device`, `not_kept`, `unknown`, or one per topology | who keeps hot water allowed |
 | `dhw.flow_during_draw` | `dhw_water`, `ch_water`, `unknown` | what the flow reading shows during a run; it depends on the boiler, so a template leaves it `unknown` |

@@ -32,6 +32,16 @@ are GitHub pre-releases.
 
 ### Added
 
+- **"Heat now" for a hot-water tank**, built in: where the user picked an entity that changes the
+  hot-water setpoint, the Hot water tile's button (administrators only) raises the setpoint by the
+  boiler's switch-on difference and 1 K, waits for the charge to start — at most 3 minutes —, then
+  puts the setpoint back; the boiler charges on to it. The value put back is kept through a
+  restart, a crash or a stop, and goes back at the next start where nobody has changed it since; a
+  return that fails is tried again every minute, and a repair issue says so after 5 minutes. At
+  most 5 runs a day (a gateway stores the setpoint at each write). Refused, with the reason, while
+  hot water is off, a charge runs, the tank is warm or the data is not fresh. Also as an action for
+  automations, `vtherm_smart_boiler.heat_hot_water_now`. A "heat now" script of the user's still
+  takes the button's place where it is picked.
 - **The Boiler page's sidebar settings**, a new item in the plugin's settings: show it in the
   sidebar (the same as the device's switch), its title, its icon, and administrators only. Applied
   at once, without a reload, so control is not handed back. Home Assistant's Dashboards page lists

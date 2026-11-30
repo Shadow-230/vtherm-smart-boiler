@@ -76,7 +76,7 @@ async def test_p2_passes_on_the_plugins_real_answers(
     r = run.Run(ha, {})
     await run.SCENARIOS["P2"](r)
     assert r.ok, r.notes
-    assert set(ha.asked) == {"installation", "curve", "days", "burns", "hot_water"}
+    assert set(ha.asked) == {"installation", "curve", "days", "burns", "hot_water", "heat_now"}
     assert dict(rig.entry.options) == stored
 
 
@@ -236,3 +236,37 @@ def test_the_hot_water_check_finds(change: dict[str, Any], found: str) -> None:
     nothing = {"mapped": False, "last": None, "ongoing": None, "count": 0, "seconds": 0.0}
     assert checks.hot_water_problems(nothing | {"start_difference": None}) == []
     assert any(found in problem for problem in checks.hot_water_problems(HOT_WATER | change))
+
+
+HEAT_NOW = {
+    "available": True,
+    "refusal": None,
+    "phase": "waiting",
+    "runs_left": 4,
+    "runs_max": 5,
+    "difference": {"kelvin": 5.0, "source": "default"},
+    "plan": {"original": 55.0, "raised": 61.0, "unit": "°C"},
+    "run": {"original": 55.0, "raised": 61.0, "unit": "°C", "started_at": 1.0},
+}
+
+
+@pytest.mark.parametrize(
+    ("change", "found"),
+    [
+        ({"available": None}, "available"),
+        ({"available": False}, "no reason"),
+        ({"refusal": 3}, "refusal"),
+        ({"phase": "charging"}, "phase"),
+        ({"runs_left": 6}, "runs left"),
+        ({"difference": {"kelvin": 5.0, "source": "guess"}}, "difference"),
+        ({"plan": {"original": 55.0}}, "plan"),
+        ({"run": {"raised": "61"}}, "run"),
+    ],
+)
+def test_the_heat_now_check_finds(change: dict[str, Any], found: str) -> None:
+    """I14.21: the built-in "heat now" as the tile reads it; one that does not apply, with its
+    reason, is well too."""
+    assert checks.heat_now_problems(HEAT_NOW) == []
+    none = {"available": False, "refusal": "no_control", "phase": "idle", "plan": None, "run": None}
+    assert checks.heat_now_problems(HEAT_NOW | none) == []
+    assert any(found in problem for problem in checks.heat_now_problems(HEAT_NOW | change))

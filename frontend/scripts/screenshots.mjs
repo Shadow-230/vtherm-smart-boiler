@@ -55,6 +55,11 @@ const VIEWS = [
   // on the default curve.
   { name: "phone-en-dark-settings", width: 390, height: 844, query: "?lang=en&dark=1", scale: 2, preview: true, pace: true, thresholds: true },
   { name: "desktop-en-fresh", width: 1280, height: 900, query: "?lang=en&fresh=1", scale: 1, fresh: true, thresholds: true },
+  // I14.21: the plugin's built-in "heat now" on the hot-water tile — ready (pressed, it shows a
+  // run waiting for the charge), and a run waiting on a phone in the dark.
+  { name: "desktop-pl-heat-now", width: 1280, height: 900, query: "?heatnow=1", scale: 1, heatNow: true },
+  { name: "phone-en-heat-now-dark", width: 390, height: 844, query: "?lang=en&dark=1&heatnow=waiting", scale: 1, heatNow: true },
+  { name: "desktop-en-heat-now-done", width: 1280, height: 900, query: "?lang=en&heatnow=done", scale: 1, heatNow: true },
 ];
 
 // The boiler's body and the tank in the drawing's units (schematic.ts, `drawSchematic`; the view box
@@ -234,6 +239,16 @@ for (const view of VIEWS) {
     await page.locator("vtherm-smart-boiler-curve dialog button.primary").click();
     await page.waitForTimeout(200);
     console.log(`${view.name}: the curve was saved with`, JSON.stringify(await page.evaluate(() => window.lastSave)));
+  }
+  if (view.heatNow) {
+    const tile = page.locator("vtherm-smart-boiler-hot-water section.card");
+    await tile.screenshot({ path: join(out, `${view.name}-tile.png`) });
+    if (view.query.includes("heatnow=1")) {
+      await tile.getByRole("button", { name: /teraz|now/i }).last().click();
+      await page.waitForTimeout(200);
+      await tile.screenshot({ path: join(out, `${view.name}-started.png`) });
+      console.log(`${view.name}: heat now started with`, JSON.stringify(await page.evaluate(() => window.lastStart)));
+    }
   }
   if (view.fresh) {
     // I14.12: a fresh entry's curve is the default, shown as the curve in use.

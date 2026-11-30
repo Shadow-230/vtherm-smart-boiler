@@ -180,7 +180,10 @@ docs/                                     the documentation, one folder per lang
   `core/hot_water.py` reads them from the history of "hot water active" and the hot-water
   temperature: the last one ended, the one running, those since the page's midnight with their
   time, and for a tank the start difference of the last 10 charges seen to start (their median,
-  from 3 on); and one write, for an administrator only:
+  from 3 on); `vtherm_smart_boiler/heat_now` (I14.21) — the built-in "heat now" as
+  `heat_now.py` tells it: whether a run may start and why not, the raise it would make, the run
+  under way, how the last one ended and the runs left; and two writes, for an administrator
+  only: `vtherm_smart_boiler/heat_now/start` starts a run ([Lifecycle](#5-lifecycle)), and
   `vtherm_smart_boiler/curve/save` saves the curve's slope and shift and, at the advanced level,
   the ramp and the decision interval (I14.12) **through the plugin's own options flow** — started
   with the page's data, it opens the page's own form, which no menu shows, filled with the stored
@@ -202,7 +205,7 @@ docs/                                     the documentation, one folder per lang
   `input_number.set_value`, `water_heater.set_temperature` or `climate.set_temperature` within
   the entity's bounds (never an entity of VT's: the settings refuse it by the registry);
   `switch`/`input_boolean.turn_on`/`turn_off` or `select.select_option`; `script.turn_on` or
-  `button.press`. The plugin's backend writes nothing for hot water.
+  `button.press`. The plugin's backend writes to hot water only in its built-in "heat now".
 
 ## 3. Component responsibilities
 
@@ -383,6 +386,23 @@ read as "no demand".
 **Reload.** Saving the options reloads the integration: while control holds the boiler, it is
 handed back and taken again (a relay goes to its rest state and back).
 
+**Heat now** (I14.21, `heat_now.py`, its rules in `core/heat_now.py`). Where the boiler has a
+tank and the user picked the hot-water setpoint's writable entity, a run — started by the page's
+`heat_now/start` or by the admin action `vtherm_smart_boiler.heat_hot_water_now`, which targets
+the entry and raises a translated `ServiceValidationError` when refused — writes the setpoint
+through Home Assistant's own action for the entity's domain (`set_value`,
+`water_heater.set_temperature`, `climate.set_temperature`) in a background task of the entry:
+the raise (the confirmed setpoint + the switch-on difference + 1 K, up the entity's grid within
+its maximum), a wait for "hot water now" (`coordinator.dhw_now`) of at most 3 minutes, 15 s more,
+then the original. Each wait follows the watched entities' changes with a timeout. The record —
+the entity, the original and the raise in its unit and in °C — is saved in its own store before
+the raise; the start puts back a record it finds (`core.heat_now.return_step`: only a value still
+raised, on the entity or the boiler; a value set since is left), the shutdown job
+"`vtherm_smart_boiler heat-now return`" and the unload write it back once (5 s at the stop, its
+confirmation left to the next start), a removal tries once more (`async_return_at_removal`). A
+return not confirmed within 2 minutes, or failed, is tried again every minute
+(`async_call_later`), with the repair issue `heat_now_not_returned` after 5 minutes.
+
 **HA stop.** The hand-back runs in a shutdown job (`hass.async_add_shutdown_job`), which HA runs
 before its stop event. All shutdown jobs share one 20-second limit, after which HA cancels those
 still running; the hand-back is built to end within it. A hand-back not confirmed by then stays
@@ -426,6 +446,12 @@ already raised are the start's baseline; an alarm that cannot be judged stays as
 first (provisional, K4); written a minute after a change, at once when the entry unloads, and by
 Home Assistant at its stop; a store that cannot be read starts an empty journal. It goes with
 the entry's other stores when the entry is removed.
+
+**The "heat now" store** (`heat_now_store` in `heat_now.py`), `<domain>.<entry_id>.heat_now`,
+holds the start times of the runs of the last 24 hours — the limit of 5 counts through restarts —
+and the hot-water setpoint a run must put back, written before the raise and cleared once the
+boiler confirms the value back. What cannot be read is nothing stored. It goes with the entry's
+other stores when the entry is removed, after one more try at a return still owed.
 
 **The rooms' history** (`rooms_store` in `coordinator.py`, its format in `core/history.py`) has
 a store of its own too, `<domain>.<entry_id>.rooms`: each room's temperature, target, mode,

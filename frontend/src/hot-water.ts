@@ -1,11 +1,12 @@
 // Hot water as the boiler runs it (docs/en/development/plans/plan-0.2-i14.md, I14.20; the owner's
 // decision of 2026-11-30): the boiler heats hot water by its own setpoint and switch-on
-// difference; the plugin writes nothing for it. The page shows how the boiler behaves and lets an
-// administrator use the user's own entities through Home Assistant's own actions — as a
-// dashboard card would. Pure: what the tile shows, and which action a change calls.
+// difference. The page shows how the boiler behaves and lets an administrator use the user's own
+// entities through Home Assistant's own actions — as a dashboard card would — or start the
+// plugin's built-in "heat now" (I14.21), which the plugin runs itself. Pure: what the tile shows,
+// and which action a change calls.
 import { numberOf } from "./format";
 import { nextMidnight } from "./time";
-import type { HassEntity, Installation } from "./types";
+import type { HassEntity, HeatNowView, Installation } from "./types";
 
 /** A change not matched by the boiler's confirmed setpoint within this long is "not
  * confirmed"; one within this many kelvin is matched (a boiler may round to whole degrees). */
@@ -175,6 +176,49 @@ export function enableAction(
     return { domain, service: choice.on ? "turn_on" : "turn_off", data: { entity_id: entityId } };
   }
   return null;
+}
+
+/** Which "heat now" the tile's button runs (I14.21): the user's own script or button where one
+ * is picked; else, for a tank with the setpoint's writable entity, the plugin's built-in one;
+ * `null`: none. */
+export function heatNowKind(installation: Installation): "script" | "builtin" | null {
+  const controls = installation.hot_water_controls ?? {};
+  if (controls.dhw_heat_now) return "script";
+  if (installation.boiler.dhw === "storage" && controls.dhw_setpoint_control) return "builtin";
+  return null;
+}
+
+const BUSY = new Set(["raising", "waiting", "started", "returning", "retrying"]);
+
+/** Whether a built-in run is under way — its setpoint not back yet: the tile asks again every
+ * few seconds, and the setpoint's own form waits. */
+export function heatNowBusy(view: HeatNowView | null): boolean {
+  return view != null && BUSY.has(view.phase);
+}
+
+/** What the tile says of the built-in run: a key under `hot_water.heat_now_state`, the value it
+ * names (the original setpoint, in the entity's unit) and when the last run ended; `alert` where
+ * the setpoint is not back yet after a failed return. `null`: nothing to say (no run yet). */
+export function heatNowStatus(
+  view: HeatNowView | null,
+): { key: string; value: number | null; unit: string | null; at: number | null; alert: boolean } | null {
+  if (!view) return null;
+  const run = view.run;
+  if (BUSY.has(view.phase)) {
+    return { key: view.phase, value: run?.original ?? null, unit: run?.unit ?? null, at: null, alert: view.phase === "retrying" };
+  }
+  const outcome = view.outcome;
+  if (view.phase !== "done" || !outcome) return null;
+  const key = outcome.left
+    ? "done_left"
+    : outcome.recovered
+      ? "done_recovered"
+      : outcome.started
+        ? "done_started"
+        : outcome.raise_confirmed === false
+          ? "done_not_taken"
+          : "done_no_charge";
+  return { key, value: outcome.original, unit: outcome.unit, at: outcome.at, alert: false };
 }
 
 /** Home Assistant's own action that runs the user's "heat now" script or presses its button. */

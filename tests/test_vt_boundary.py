@@ -40,10 +40,13 @@ HA_ATTRIBUTES = frozenset(
         "device_class",
         "hvac_modes",
         "max",
+        "max_temp",  # a water heater's or a climate's: the hot-water setpoint entity (I14.21)
         "min",
+        "min_temp",  # likewise
         "step",
         "supported_features",
-        "temperature",  # a weather entity's
+        "target_temp_step",  # likewise
+        "temperature",  # a weather entity's; the hot-water setpoint entity's target (I14.21)
         "temperature_unit",  # a weather entity's
         "unit_of_measurement",
     }
@@ -64,6 +67,7 @@ _RELAY = "the relay the user picks; the form refuses one of VT's (R2)"
 _HELPER = "the helper VT's central boiler switches: the user's input_boolean (I12.8)"
 _WRITE = "a write target or its read-back the user picks"
 _OWN_ENTRY = "the plugin's own config entry, by its ID"
+_DHW = "the hot-water setpoint entity the user picks, never one of VT's (I14.20, I14.21)"
 
 # (module, function) -> whose entity or entry the function reads.
 READS: dict[tuple[str, str], str] = {
@@ -176,6 +180,15 @@ READS: dict[tuple[str, str], str] = {
     ("transport/writers.py", "_GatewayWriter._read_back_now"): "the gateway's read-back entity",
     ("transport/writers.py", "RelayWriter.hand_back"): _RELAY,
     ("websocket_api.py", "_coordinator"): "the plugin's own config entries",
+    # I14.21: the built-in "heat now" — the hot-water setpoint entity the user picks, which the
+    # settings refuse where it is one of VT's (I14.20), and the hot-water signals.
+    ("__init__.py", "_register_heat_now.heat_now"): _OWN_ENTRY,
+    ("heat_now.py", "read_control"): _DHW,
+    ("heat_now.py", "async_write"): _DHW,
+    ("heat_now.py", "_placeholders"): _DHW + ": its name, in the repair issue",
+    ("heat_now.py", "HeatNow._until"): (
+        "the hot-water signals the user picks and the setpoint entity: their changes"
+    ),
     ("websocket_api.py", "_meter_unit"): "the gas meter the user picks",
 }
 

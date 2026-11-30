@@ -139,6 +139,48 @@ def hot_water_problems(answer: Mapping[str, Any]) -> list[str]:
     return problems
 
 
+HEAT_NOW_PHASES = frozenset(
+    {"idle", "raising", "waiting", "started", "returning", "retrying", "done"}
+)
+HEAT_NOW_SOURCES = frozenset({"entity", "observed", "default"})
+
+
+def heat_now_problems(answer: Mapping[str, Any]) -> list[str]:
+    """I14.21: the built-in "heat now" as the tile reads it — whether it applies, why a run
+    cannot start (a reason wherever it does not apply), where a run stands, the runs left within
+    the day's limit, the switch-on difference with its source, and the raise or the run, each
+    with its two values. Read only: a run is never started here."""
+    problems: list[str] = []
+    available, refusal = answer.get("available"), answer.get("refusal")
+    if not isinstance(available, bool):
+        problems.append(f"available: {available!r}")
+    if refusal is not None and not isinstance(refusal, str):
+        problems.append(f"refusal: {refusal!r}")
+    if available is False and not refusal:
+        problems.append("not available, and no reason given")
+    if answer.get("phase") not in HEAT_NOW_PHASES:
+        problems.append(f"phase: {answer.get('phase')!r}")
+    left, limit = answer.get("runs_left"), answer.get("runs_max")
+    if not (isinstance(left, int) and isinstance(limit, int) and 0 <= left <= limit):
+        problems.append(f"runs left: {left!r} of {limit!r}")
+    difference = answer.get("difference")
+    if not (
+        isinstance(difference, Mapping)
+        and _number(difference.get("kelvin"))
+        and difference.get("source") in HEAT_NOW_SOURCES
+    ):
+        problems.append(f"difference: {difference!r}")
+    for key in ("plan", "run"):
+        part = answer.get(key)
+        if part is not None and not (
+            isinstance(part, Mapping)
+            and _number(part.get("original"))
+            and _number(part.get("raised"))
+        ):
+            problems.append(f"{key}: {part!r}")
+    return problems
+
+
 def burns_problems(answer: Mapping[str, Any]) -> list[str]:
     """The monitor's burns: none before its first analysis, each with its times and kind."""
     burns = answer.get("burns")

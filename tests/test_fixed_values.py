@@ -17,6 +17,7 @@ from custom_components.vtherm_smart_boiler import (
     control,
     control_config,
     feature_manager,
+    heat_now,
     modulation_cap,
     vtherm_link,
 )
@@ -39,6 +40,7 @@ from custom_components.vtherm_smart_boiler.core import (
     stops,
     zone_watch,
 )
+from custom_components.vtherm_smart_boiler.core import heat_now as core_heat_now
 from custom_components.vtherm_smart_boiler.core import modulation_cap as core_cap
 from custom_components.vtherm_smart_boiler.transport import writers
 
@@ -188,6 +190,17 @@ ROWS: list[tuple[str, Any, Any]] = [
     ("the condensing return: 47 C for fuel oil", metrics.OIL_CONDENSING_RETURN, 47.0),
     ("the verdict: 7 days of data first", config.MONITORING_DAYS, 7.0),
     ("the verdict: then the latest 28 days", config.VERDICT_WINDOW_DAYS, 28),
+    # I14.21: the built-in "heat now" (the owner's script of 2026-11-30).
+    ("heat now: the switch-on difference + 1 K", core_heat_now.STEP_K, 1.0),
+    ("heat now: 5 K where no difference is known", core_heat_now.DEFAULT_DIFFERENCE_K, 5.0),
+    ("heat now: at most 3 min for the charge", core_heat_now.WAIT_FOR_CHARGE_S, 180.0),
+    ("heat now: 15 s more", core_heat_now.PAUSE_S, 15.0),
+    ("heat now: 5 runs in 24 h", core_heat_now.RUNS_PER_DAY, 5),
+    ("heat now: confirmed within 0.5 K", core_heat_now.TOLERANCE_K, 0.5),
+    ("heat now: confirmed within 2 min", core_heat_now.CONFIRM_WAIT_S, 120.0),
+    ("heat now: a return retried every 60 s", core_heat_now.RETRY_S, 60.0),
+    ("heat now: its issue after 5 min", core_heat_now.ISSUE_AFTER_S, 300.0),
+    ("heat now: the stop's write capped at 5 s", heat_now.STOP_WRITE_TIMEOUT_S, 5.0),
 ]
 
 

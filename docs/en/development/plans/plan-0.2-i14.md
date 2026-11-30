@@ -491,7 +491,7 @@ a replay. Facts: `research/2026-11-30-i14-20-dhw-facts.md`.
 
 ### Part H — After the owner's notes of 2026-11-30, for 0.2.3-beta.3
 
-#### I14.21 A built-in "heat now" (the owner, 2026-11-30)
+#### I14.21 A built-in "heat now" (the owner, 2026-11-30) ✅
 
 OpenTherm has no "charge now". Where the user picked a writable setpoint control and the boiler
 has a tank: raise the setpoint by the switch-on difference (the entity's, else the observed one,
@@ -500,6 +500,19 @@ else a cautious step) plus 1 K, within the entity's bounds; wait for the charge 
 short puts it back at the next start. A few runs a day at most: a gateway stores the setpoint in
 its EEPROM at each write. Never while hot water is off, a charge runs, the tank is at its setpoint
 or the link is lost. The tile's button runs it; the user's own script stays an option.
+
+Built: `core/heat_now.py` (the offer's reasons in order, the raise, the timing), `heat_now.py`.
+The raise is the confirmed setpoint + the switch-on difference (the entity's, else the observed
+one, else 5 K — EMS-ESP's default `hyston`) + 1 K, rounded up to the entity's step, never past its
+maximum; refused where it would not start the boiler (`no_room`) or where the entity and the
+confirmed setpoint differ by more than 0.5 K (`not_confirmed`). The wait: `dhw_active`, at most
+180 s, then 15 s, then the original back; each write checked against ID 56 (0.5 K, 2 min). 5 runs
+in 24 h, counted through restarts, before the raise. The record — entity, original, raise —
+saved in its own store before the raise (a failed save refuses the run); at the next start the
+original goes back only where the entity or ID 56 still shows the raise; a shutdown job (one
+write, 5 s) and the unload put it back; a failed or unconfirmed return is tried again every
+minute, a repair issue `heat_now_not_returned` after 5 minutes. The admin action
+`vtherm_smart_boiler.heat_hot_water_now`; the page's commands `heat_now`, `heat_now/start`.
 
 #### I14.22 The Boiler page's sidebar settings (the owner, 2026-11-30) ✅
 
