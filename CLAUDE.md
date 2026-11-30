@@ -22,8 +22,11 @@ listed there too; step I13, the corrections from the literature (the user's deci
 I14, the corrections after the owner's first configuration of the beta (the owner's decisions of
 2026-11-29/30), in [`plan-0.2-i14.md`][plan-0.2-i14] — its first part released as 0.2.3-beta.2,
 the rest as 0.2.3-beta.3 (its "Releases" note) — listed there too; the device
-templates, after the first release and before 0.3, in
-[`plan-device-templates.md`][plan-device-templates]; phases run in order. A 🔒 step whose plan says it holds nothing
+templates (the owner's decisions of 2026-11-22 and 2026-11-30), after the current changes that rest
+the plugin's values on published evidence and before 0.3, in
+[`plan-device-templates-2.md`][plan-device-templates-2] — it replaces
+[`plan-device-templates.md`][plan-device-templates], kept as history, and its T1 waits until there
+are testers; phases run in order. A 🔒 step whose plan says it holds nothing
 up is noted in the report and passed; work goes on with the next step. 0.1 and 0.2 are built in one
 go; the first published version is a beta, 0.2.3-beta.1, a GitHub pre-release; later betas
 `-beta.N`, release candidates `-rc.N` (the user, 2026-11-29; `plan-0.2.2.md`, decision 16).
@@ -42,6 +45,7 @@ go; the first published version is a beta, 0.2.3-beta.1, a GitHub pre-release; l
 [plan-0.2-i13]: docs/en/development/plans/plan-0.2-i13.md
 [plan-0.2-i14]: docs/en/development/plans/plan-0.2-i14.md
 [plan-device-templates]: docs/en/development/plans/plan-device-templates.md
+[plan-device-templates-2]: docs/en/development/plans/plan-device-templates-2.md
 [plan-0.2.1]: docs/en/development/plans/plan-0.2.1.md
 [plan-0.2.2]: docs/en/development/plans/plan-0.2.2.md
 [plan-0.2.2-details]: docs/en/development/plans/plan-0.2.2-details.md
