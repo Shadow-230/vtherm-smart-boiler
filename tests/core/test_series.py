@@ -91,6 +91,29 @@ def test_window_starts_with_the_value_holding_at_start() -> None:
     assert [(s.t, s.value) for s in window] == [(5, 1.0), (10, 2.0)]
 
 
+def test_tail_keeps_the_sample_holding_at_start_with_its_own_time() -> None:
+    """What the history holds of ``[start, end)``, as ``drop_before`` leaves it: the sample
+    holding at the start with its own time, none at or after the end; a copy."""
+    series = Series([(0, 1.0), (10, 2.0), (20, 3.0)])
+    tail = series.tail(5, 20)
+    assert [(s.t, s.value) for s in tail] == [(0, 1.0), (10, 2.0)]
+    assert [(s.t, s.value) for s in series.tail(-1, 10)] == [(0, 1.0)]
+    assert [(s.t, s.value) for s in series.tail(25, 30)] == [(20, 3.0)]
+    assert len(series.tail(5, 0)) == 0
+    assert len(Series[float]().tail(0, 10)) == 0
+    tail.append(30, 4.0)
+    assert len(series) == 3  # the original untouched
+
+
+def test_assign_takes_the_samples_and_keeps_the_object() -> None:
+    series = Series([(0, 1.0)])
+    other = Series([(5, 2.0), (10, 3.0)])
+    series.assign(other)
+    assert [(s.t, s.value) for s in series] == [(5, 2.0), (10, 3.0)]
+    other.append(20, 4.0)
+    assert len(series) == 2  # a copy of the samples, not the other's lists
+
+
 def test_drop_before_keeps_the_value_holding_at_the_cut() -> None:
     series = Series([(0, 1.0), (10, 2.0), (20, 3.0)])
     series.drop_before(15)

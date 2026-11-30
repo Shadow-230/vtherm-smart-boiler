@@ -28,6 +28,9 @@ ROOMS_STORE_VERSION = 1
 # The built-in "heat now" (I14.21), ``<DOMAIN>.<entry_id>.heat_now``: the runs of the last 24 hours
 # and the hot-water setpoint a run must put back, written before its raise.
 HEAT_NOW_STORE_VERSION = 1
+# The history's copy, ``<DOMAIN>.<entry_id>.history``: the rolling history's recorded series as
+# the plugin last held them — a cache, so a start reads the recorder only since it was written.
+HISTORY_STORE_VERSION = 1
 # In the entry's store: the control state lives in its own store (0.2.2 on). Without it, the
 # entry's store is 0.2.1's, whose "control" copy is the state.
 CONTROL_STORE_MARKER = "control_store"
@@ -132,6 +135,10 @@ def rooms_store_key(entry_id: str) -> str:
 
 def heat_now_store_key(entry_id: str) -> str:
     return f"{DOMAIN}.{entry_id}.heat_now"
+
+
+def history_store_key(entry_id: str) -> str:
+    return f"{DOMAIN}.{entry_id}.history"
 
 
 def stored_flag(raw: object) -> bool:

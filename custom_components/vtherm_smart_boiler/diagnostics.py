@@ -164,6 +164,9 @@ async def async_get_config_entry_diagnostics(
                 ),
                 "total": history_size(coordinator.history),
             },
+            # What the start-up read: the history's copy used or why not, the recorder's rows per
+            # entity, the samples kept and how long it took (``None`` until it is done).
+            "history_start": coordinator.start_read,
             "signals": {s.value: asdict(h) for s, h in data.health.items()},
             # Y4: by what the configuration gives (the entities follow it), and by what is
             # known now (the "Features" sensor).

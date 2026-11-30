@@ -1,0 +1,435 @@
+"""The history's copy: a cache of what the recorder holds, so a start or a reload reads the
+recorder only since the copy was written — and reads it in full, as before, on any doubt.
+
+The recorder here is a small stand-in that answers as Home Assistant's does (each entity's state
+at the start, then its rows strictly after it); ``test_recorder`` checks the copy against Home
+Assistant's own recorder."""
+
+from __future__ import annotations
+
+import copy
+import logging
+import math
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+import pytest
+from homeassistant.core import HomeAssistant, State
+from homeassistant.util import dt as dt_util
+from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
+
+from custom_components.vtherm_smart_boiler.const import DOMAIN, HISTORY_DAYS
+from custom_components.vtherm_smart_boiler.core.signals import Signal
+
+from .harness import FakeBoiler
+
+pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
+
+DAY = 86400.0
+START = datetime(2026, 1, 10, 12, tzinfo=UTC)
+SIGNALS = (Signal.FLAME, Signal.FLOW)
+
+
+class Recorder:
+    """Home Assistant's recorder as the plugin uses it: rows by entity, each read answered from
+    them — the state at the start (where the recorder holds an older state at all), then the rows
+    strictly after it and before the end — with its oldest state known."""
+
+    def __init__(self, hass: HomeAssistant, boiler: FakeBoiler) -> None:
+        self.hass = hass
+        self.boiler = boiler
+        self.rows: list[tuple[str, float, str, dict[str, Any]]] = []
+        self.asked: list[tuple[float, list[str]]] = []
+        self.fail_from: float | None = None  # a read from here on fails
+        self.oldest: float | None = None  # overrides the oldest state (a purge)
+
+    @property
+    def states_manager(self) -> Any:
+        oldest = self.oldest
+        if oldest is None and self.rows:
+            oldest = min(t for _entity, t, _state, _attributes in self.rows)
+
+        class Manager:
+            oldest_ts = oldest
+
+        return Manager()
+
+    async def async_add_executor_job(self, target: Any, *args: Any) -> Any:
+        return await self.hass.async_add_executor_job(target, *args)
+
+    def set(self, values: dict[Signal, Any]) -> None:
+        """The boiler's states set now, and recorded."""
+        self.boiler.set_many(values)
+        now = dt_util.utcnow().timestamp()
+        for signal in values:
+            state = self.hass.states.get(self.boiler.entity(signal))
+            assert state is not None
+            self.rows.append((state.entity_id, now, state.state, dict(state.attributes)))
+
+    def significant_states(
+        self,
+        hass: HomeAssistant,
+        start_time: datetime,
+        *,
+        end_time: datetime | None = None,
+        entity_ids: list[str] | None = None,
+        include_start_time_state: bool = True,
+        **_kwargs: Any,
+    ) -> dict[str, list[State]]:
+        start = start_time.timestamp()
+        end = math.inf if end_time is None else end_time.timestamp()
+        self.asked.append((start, list(entity_ids or [])))
+        if self.fail_from is not None and start >= self.fail_from:
+            raise RuntimeError("the recorder's database is locked")
+        oldest = self.states_manager.oldest_ts
+        found: dict[str, list[State]] = {}
+        for entity in entity_ids or []:
+            mine = sorted(row[1:] for row in self.rows if row[0] == entity)
+            rows: list[State] = []
+            before = [row for row in mine if row[0] < start]
+            if include_start_time_state and oldest is not None and oldest < start and before:
+                _t, state, attributes = before[-1]
+                rows.append(State(entity, state, attributes, last_updated=start_time))
+            for t, state, attributes in mine:
+                if start < t < end:
+                    moment = datetime.fromtimestamp(t, UTC)
+                    rows.append(State(entity, state, attributes, last_updated=moment))
+            if rows:
+                found[entity] = rows
+        return found
+
+
+@pytest.fixture
+def recorder(hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch) -> Recorder:
+    from custom_components.vtherm_smart_boiler import coordinator as coordinator_module
+
+    fake = Recorder(hass, FakeBoiler(hass, SIGNALS))
+    monkeypatch.setattr(coordinator_module, "_recorder", lambda hass: fake)
+    monkeypatch.setattr(coordinator_module, "_significant_states", lambda: fake.significant_states)
+    hass.config.components.add("recorder")
+    return fake
+
+
+def _key(entry: MockConfigEntry) -> str:
+    return f"{DOMAIN}.{entry.entry_id}.history"
+
+
+def _entry(boiler: FakeBoiler, **options: Any) -> MockConfigEntry:
+    base = {
+        "signals": boiler.mapping(),
+        "parameters": {"boiler_min_power": 4.0, "boiler_max_power": 25.0},
+    }
+    return MockConfigEntry(domain=DOMAIN, title="Boiler", data={}, options=base | options)
+
+
+def _burns(recorder: Recorder, freezer: Any, hours: int) -> None:
+    """A ten-minute burn every half hour, the flow rising and falling with it."""
+    for _ in range(hours * 2):
+        recorder.set({Signal.FLAME: True, Signal.FLOW: 45.0})
+        freezer.tick(timedelta(minutes=10))
+        recorder.set({Signal.FLAME: False, Signal.FLOW: 35.0})
+        freezer.tick(timedelta(minutes=20))
+
+
+async def _start(hass: HomeAssistant, recorder: Recorder, freezer: Any) -> MockConfigEntry:
+    """Two days recorded, then the entry set up: read in full, the copy written after."""
+    freezer.move_to(START)
+    _burns(recorder, freezer, 48)
+    entry = _entry(recorder.boiler)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    return entry
+
+
+async def _reload(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+
+def _read_from(recorder: Recorder) -> float:
+    """Where the earliest read of the rolling history began."""
+    window = dt_util.utcnow().timestamp() - HISTORY_DAYS * DAY - 1
+    return min(start for start, _entities in recorder.asked if start >= window)
+
+
+async def test_a_reload_reads_the_recorder_only_since_the_copy(
+    hass: HomeAssistant, hass_storage: dict[str, Any], freezer: Any, recorder: Recorder
+) -> None:
+    """Every options save reloads the entry, a curve saved from the page too: each read eight
+    days of the recorder again. The unload writes the copy; the setup that follows reads the
+    copy, then the recorder from its end only — the burns the history holds stay the same."""
+    entry = await _start(hass, recorder, freezer)
+    now = dt_util.utcnow().timestamp()
+    assert _read_from(recorder) == pytest.approx(now - HISTORY_DAYS * DAY)  # in full, once
+    assert entry.runtime_data.start_read["copy_used"] is False
+    flame = [(s.t, s.value) for s in entry.runtime_data.history.signals[Signal.FLAME]]
+    assert len(flame) > 150
+    _burns(recorder, freezer, 1)
+    recorder.asked.clear()
+    await _reload(hass, entry)
+    cut = hass_storage[_key(entry)]["data"]["cut"]
+    assert cut == math.floor(dt_util.utcnow().timestamp()) - 0.5
+    assert min(start for start, _entities in recorder.asked) == cut  # the gap only
+    read = entry.runtime_data.start_read
+    assert read["copy_used"] is True
+    assert read["recorder_read_from"] == cut
+    assert read["rows_total"] == 2  # each entity's state at the copy's end
+    again = [(s.t, s.value) for s in entry.runtime_data.history.signals[Signal.FLAME]]
+    assert again[: len(flame)] == flame
+    assert len(again) == len(flame) + 4  # the hour since: two burns
+    # An options save that keeps every source: the copy again, the recorder from its end.
+    freezer.tick(60)
+    recorder.asked.clear()
+    parameters = {"boiler_min_power": 5.0, "boiler_max_power": 25.0}
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, "parameters": parameters}
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert entry.runtime_data.start_read["copy_used"] is True
+    assert _read_from(recorder) > now  # older days apart: other settings summarise them again
+
+
+def _unit(hass: HomeAssistant, recorder: Recorder) -> None:
+    entity = recorder.boiler.entity(Signal.FLOW)
+    state = hass.states.get(entity)
+    assert state is not None
+    hass.states.async_set(entity, "95.0", {**state.attributes, "unit_of_measurement": "°F"})
+
+
+def _version(hass_storage: dict[str, Any], key: str) -> None:
+    hass_storage[key]["data"]["fingerprint"]["plugin"] = "0.1.0"
+
+
+def _garbled(hass_storage: dict[str, Any], key: str) -> None:
+    hass_storage[key]["data"]["series"]["signal.flame"] = "100:1,x"
+
+
+def _newer_store(hass_storage: dict[str, Any], key: str) -> None:
+    hass_storage[key]["version"] = 99
+
+
+@pytest.mark.parametrize(
+    ("case", "reason"),
+    [
+        ("entities", "series are not the same"),
+        ("unit", "unit of signal.flow"),
+        ("version", "plugin"),
+        ("garbled", "signal.flame cannot be read"),
+        ("newer_store", "the copy cannot be read"),
+        ("too_old", "before the window"),
+        ("purged", "no longer reaches"),
+        ("gap_fails", "could not be read since"),
+    ],
+)
+async def test_a_copy_in_doubt_is_not_used(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    freezer: Any,
+    recorder: Recorder,
+    case: str,
+    reason: str,
+) -> None:
+    """Another set of entities, another unit, a copy of another version or of another format,
+    one that does not parse, one older than the window, a gap the recorder's purge has passed,
+    a gap that cannot be read: the copy is not used — the log and the diagnostics say why — and
+    the recorder is read in full, as before."""
+    entry = await _start(hass, recorder, freezer)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    key = _key(entry)
+    assert key in hass_storage
+    cut = hass_storage[key]["data"]["cut"]
+    freezer.tick(60)
+    if case == "entities":
+        recorder.boiler.set(Signal.PRESSURE, 1.5)
+        signals = {**entry.options["signals"], "pressure": recorder.boiler.entity(Signal.PRESSURE)}
+        hass.config_entries.async_update_entry(entry, options={**entry.options, "signals": signals})
+    elif case == "unit":
+        _unit(hass, recorder)
+    elif case in ("version", "garbled", "newer_store"):
+        {"version": _version, "garbled": _garbled, "newer_store": _newer_store}[case](
+            hass_storage, key
+        )
+    elif case == "too_old":
+        freezer.tick(timedelta(days=HISTORY_DAYS + 1))
+    elif case == "purged":
+        recorder.oldest = cut + 30
+    else:
+        recorder.fail_from = cut
+    recorder.asked.clear()
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    read = entry.runtime_data.start_read
+    assert read["copy_used"] is False
+    assert reason in read["copy_not_used_because"]
+    now = dt_util.utcnow().timestamp()
+    assert _read_from(recorder) == pytest.approx(now - HISTORY_DAYS * DAY)
+    assert entry.runtime_data._history_whole
+
+
+async def test_without_the_recorders_history_module_nothing_is_read(
+    hass: HomeAssistant, freezer: Any, recorder: Recorder, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The recorder loaded but its history not importable (a Home Assistant that moved it):
+    neither the copy nor the recorder is read; the history is what comes live."""
+    from custom_components.vtherm_smart_boiler import coordinator as coordinator_module
+
+    def missing(hass: HomeAssistant) -> Any:
+        raise ImportError("no recorder history")
+
+    monkeypatch.setattr(coordinator_module, "_recorder", missing)
+    entry = await _start(hass, recorder, freezer)
+    assert entry.runtime_data.start_read["copy_not_used_because"] == "no recorder"
+    assert recorder.asked == []
+    assert not entry.runtime_data._history_whole
+
+
+async def test_a_copy_built_while_the_entry_unloads_is_not_written_over_the_newer_one(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    freezer: Any,
+    recorder: Recorder,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The hourly copy is built off the event loop; an unload that comes meanwhile writes its
+    own, newer one — the hourly one is then not written after it."""
+    from custom_components.vtherm_smart_boiler import coordinator as coordinator_module
+
+    entry = await _start(hass, recorder, freezer)
+    coordinator = entry.runtime_data
+    cut = hass_storage[_key(entry)]["data"]["cut"]
+    real = coordinator_module.history_to_stored
+
+    def unloaded_meanwhile(*args: Any) -> Any:
+        coordinator._stopped = True
+        return real(*args)
+
+    monkeypatch.setattr(coordinator_module, "history_to_stored", unloaded_meanwhile)
+    freezer.tick(timedelta(hours=1))
+    await coordinator._async_history_tick(dt_util.utcnow())
+    assert hass_storage[_key(entry)]["data"]["cut"] == cut  # not written
+    coordinator._stopped = False
+
+
+async def test_the_copy_is_written_hourly_and_at_home_assistants_stop(
+    hass: HomeAssistant, hass_storage: dict[str, Any], freezer: Any, recorder: Recorder
+) -> None:
+    """Once the history is whole: every hour, and from Home Assistant's shutdown job — its stop
+    unloads no entry (PB-57) —, which stays in the list while the jobs run. A crash costs only a
+    longer read of the recorder at the next start."""
+    entry = await _start(hass, recorder, freezer)
+    first = hass_storage[_key(entry)]["data"]["cut"]
+    freezer.tick(timedelta(minutes=59))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert hass_storage[_key(entry)]["data"]["cut"] == first  # not yet
+    freezer.tick(timedelta(minutes=1))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    hourly = hass_storage[_key(entry)]["data"]["cut"]
+    assert hourly == pytest.approx(first + 3600, abs=1)
+    name = f"{DOMAIN} last run"
+    jobs = [j for j in hass._shutdown_jobs if j.job.name == name]
+    assert len(jobs) == 1
+    freezer.tick(timedelta(minutes=5))
+    await jobs[0].job.target()
+    await hass.async_block_till_done()
+    assert hass_storage[_key(entry)]["data"]["cut"] == pytest.approx(hourly + 300, abs=1)
+    assert len([j for j in hass._shutdown_jobs if j.job.name == name]) == 1
+
+
+async def test_without_the_whole_history_no_copy_is_written(
+    hass: HomeAssistant, hass_storage: dict[str, Any], freezer: Any
+) -> None:
+    """Without a recorder the history holds only what came since setup: a copy of it would pass
+    for eight days at the next start. Nothing is written, at the stop either."""
+    freezer.move_to(START)
+    boiler = FakeBoiler(hass, SIGNALS)
+    boiler.set_many({Signal.FLAME: False, Signal.FLOW: 30.0})
+    entry = _entry(boiler)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert entry.runtime_data.start_read["copy_not_used_because"] == "no recorder"
+    freezer.tick(timedelta(hours=1))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert _key(entry) not in hass_storage
+
+
+async def test_a_copy_too_big_or_that_cannot_be_written_is_left_and_said(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    freezer: Any,
+    recorder: Recorder,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """More samples than the cap in all (a value flapping on every report): not written, told
+    once — the copy left is still a valid one, read with a longer gap. A write that fails is
+    logged and changes nothing else."""
+    from homeassistant.helpers.storage import Store
+
+    from custom_components.vtherm_smart_boiler import coordinator as coordinator_module
+
+    entry = await _start(hass, recorder, freezer)
+    cut = hass_storage[_key(entry)]["data"]["cut"]
+    monkeypatch.setattr(coordinator_module, "HISTORY_STORE_MAX_SAMPLES", 10)
+    caplog.set_level(logging.INFO)
+    for _ in range(2):
+        freezer.tick(timedelta(hours=1))
+        async_fire_time_changed(hass)
+        await hass.async_block_till_done()
+    assert hass_storage[_key(entry)]["data"]["cut"] == cut  # the copy left as it was
+    assert caplog.text.count("The history's copy is not written") == 1
+    monkeypatch.setattr(coordinator_module, "HISTORY_STORE_MAX_SAMPLES", 400_000)
+
+    async def fail(self: Store[Any], data: Any) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(Store, "async_save", fail)
+    freezer.tick(timedelta(hours=1))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    assert "Could not write the history's copy" in caplog.text
+    assert hass_storage[_key(entry)]["data"]["cut"] == cut
+
+
+async def test_the_copy_goes_with_the_entry(
+    hass: HomeAssistant, hass_storage: dict[str, Any], freezer: Any, recorder: Recorder
+) -> None:
+    entry = await _start(hass, recorder, freezer)
+    assert _key(entry) in hass_storage
+    assert await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    assert _key(entry) not in hass_storage
+
+
+async def test_the_start_is_logged_once_with_what_it_read(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    freezer: Any,
+    recorder: Recorder,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """For the owner to confirm the gain on a test instance: one line at information level per
+    start — the copy used or why not, the recorder's rows per entity and in all, the samples kept
+    per series and in all, how long it took."""
+    caplog.set_level(logging.INFO)
+    entry = await _start(hass, recorder, freezer)
+    lines = [r.getMessage() for r in caplog.records if "The history at the start" in r.message]
+    assert len(lines) == 1
+    flame = recorder.boiler.entity(Signal.FLAME)
+    assert "from the recorder (copy not used: no copy yet)" in lines[0]
+    assert f"{flame} " in lines[0]
+    assert "signal.flame " in lines[0]
+    caplog.clear()
+    await _reload(hass, entry)
+    lines = [r.getMessage() for r in caplog.records if "The history at the start" in r.message]
+    assert len(lines) == 1
+    assert "from its copy, then the recorder since" in lines[0]
+    assert "2 recorder rows" in lines[0]
+    read = copy.deepcopy(entry.runtime_data.start_read)
+    assert read["rows"] == {flame: 1, recorder.boiler.entity(Signal.FLOW): 1}
+    assert read["samples_total"] == sum(read["samples"].values())

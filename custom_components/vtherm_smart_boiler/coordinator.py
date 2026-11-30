@@ -55,6 +55,7 @@ from __future__ import annotations
 import copy
 import logging
 import math
+import time as monotonic_clock
 import uuid
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -89,6 +90,7 @@ from .const import (
     DOMAIN,
     FORECAST_SECONDS,
     HISTORY_DAYS,
+    HISTORY_STORE_VERSION,
     REFRESH_COOLDOWN_SECONDS,
     ROOMS_STORE_VERSION,
     SETUP_LEFT,
@@ -101,6 +103,7 @@ from .const import (
     control_state_owed,
     control_store_key,
     has_control_section,
+    history_store_key,
     main_store_key,
     owes_hand_back,
     rooms_store_key,
@@ -168,6 +171,18 @@ from .core.history import (
     rooms_to_stored,
     with_downtime,
 )
+from .core.history_store import FORMAT as HISTORY_FORMAT
+from .core.history_store import (
+    Kind,
+    gap_start,
+    history_from_named,
+    history_from_stored,
+    history_to_stored,
+    known_again_from,
+    named_series,
+    recorder_covers,
+    seeded_history,
+)
 from .core.installation import CircuitControl, IssueCode, Severity
 from .core.long_run import LongRun, LongRunClass, RoomLook, follow_long_run, tally
 from .core.lowest_water import (
@@ -202,7 +217,7 @@ from .core.signal_check import (
     features,
     link_connected,
 )
-from .core.signals import GatewayOutdoor, Signal, history_band
+from .core.signals import SIGNAL_SPECS, GatewayOutdoor, Signal, SignalKind, history_band
 from .core.stops import StopsLook, look_at_stops
 from .core.supply import circuit_return, circuit_supply
 from .core.zone_watch import every_zone_unknown_since, issue_due
@@ -324,10 +339,19 @@ ALIVE_SAVE_S = 10 * 60
 # is 2,300) — so a value flapping every refresh cannot grow the file without end.
 ROOMS_SAVE_DELAY_S = 30 * 60
 ROOMS_MAX_POINTS = 10_000
+# The history's copy (a cache of what the recorder holds): written every hour once the history is
+# whole — about 1 MB for 90,000 samples, so some 24 MB a day (SD cards, eMMC) — and at a clean
+# stop, an unload and Home Assistant's; a crash costs a longer read of the recorder at the next
+# start, nothing else. A copy with more samples than this in all — some 3.6 MB — is not written:
+# an entity flapping on every report must not grow it without end (the recorder is read instead).
+HISTORY_SAVE_S = 60 * 60
+HISTORY_STORE_MAX_SAMPLES = 400_000
 # PB-65: the record names the Home Assistant run that wrote it (a token made once per run, kept
 # in ``hass.data``); a setup in the same run — a reload, the entry enabled again — follows no
 # stop of Home Assistant: the recorder ran through it, so no downtime is recorded.
 RUN_KEY = f"{DOMAIN}_run"
+# In the states recorded live since setup: the control unit's own state (P-96), not an entity's.
+CONTROL_KEY = ""
 UNAVAILABLE_STATES = ("unavailable", "unknown")
 
 
@@ -435,6 +459,19 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         self._rooms_store = rooms_store(hass, entry.entry_id)
         self._rooms_read = False
         self._rooms_save_pending = False
+        # The history's copy: written only once the history is whole — rebuilt from the copy and
+        # the recorder, or read from the recorder in full — never a part of it (a cache).
+        self._history_store = history_store(hass, entry.entry_id)
+        self._history_whole = False
+        self._history_too_big = False  # told once: a copy too big is not written
+        self._gap_from: float | None = None  # where the recorder was read from after the copy
+        # What was recorded live since setup, kept until the recorder's history is merged in
+        # (``_merge_older``): each followed state — and the control unit's state — as it came.
+        self._live: list[tuple[str, Any, float]] | None = None
+        # What the start-up read, for the log and the diagnostics.
+        self.start_read: dict[str, Any] | None = None
+        self._read_rows: dict[str, int] = {}
+        self._older_rows: dict[str, int] = {}
         self.parameters = config.parameters
         # Days summarised with other settings no longer count (A4): the key of the current ones.
         self.settings_key = settings_key(summary_settings(config, self._registry_source))
@@ -583,11 +620,16 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         await self._async_restore_rooms(now)
         # Current states seed the history too: without the recorder they are all there is, and
         # an entity that does not change would otherwise never enter it. Not VT's climates: the
-        # rooms enter it from the plugin's own reads, at the first refresh (I12.7b).
+        # rooms enter it from the plugin's own reads, at the first refresh (I12.7b). A state
+        # written within the downtime that ends now — Home Assistant writes every state at its
+        # start — counts from now, as the recorder's read-back has it (PB-65): the history kept
+        # then, the copy of it too, is what a full read gives.
+        self._live = []
         for entity_id in self._history_entities():
             state = self.hass.states.get(entity_id)
             if state is not None:
-                self._record(entity_id, state, state.last_updated.timestamp())
+                at = known_again_from(state.last_updated.timestamp(), self.down)
+                self._record(entity_id, state, at)
         if self.control is not None:
             # P-96: the time under control, as the unit shows it on its control-state sensor —
             # from the unit itself, so a first setup (the sensor not yet in the registry) or a
@@ -607,6 +649,11 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         self._unsubs.append(
             async_track_time_interval(
                 self.hass, self._async_alive_tick, timedelta(seconds=ALIVE_SAVE_S)
+            )
+        )
+        self._unsubs.append(
+            async_track_time_interval(
+                self.hass, self._async_history_tick, timedelta(seconds=HISTORY_SAVE_S)
             )
         )
         self._unsubs.append(
@@ -672,6 +719,9 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             await self._async_save_alive()
             await self._store.async_save(self._stored_data())
         await self._async_save_rooms()
+        # The history's copy, so the setup that follows — a reload: every options save — reads
+        # the recorder only since now.
+        await self._async_save_history(at_stop=True)
         if self.forecasts is not None:
             await self.forecasts.async_stop()
 
@@ -900,14 +950,123 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
 
     async def _async_backfill_then_analyse(self) -> None:
         now = dt_util.utcnow().timestamp()
+        began = monotonic_clock.monotonic()
+        reason: str | None = None
         try:
-            await self._async_backfill(now)
+            reason = await self._async_restore_history(now)
+            if reason is not None:
+                await self._async_backfill(now)
+                if self._history_whole:
+                    # Read in full: a copy now, so a crash before the next hourly one does not
+                    # read it all again.
+                    await self._async_save_history()
         finally:
             # From now on the rolling history holds whatever the recorder could give: days
             # summarised from it are worth keeping; before, a few hours would pass for a day.
             self._history_back = True
+            self._live = None  # merged, or the recorder could not give more
         await self._async_fill_days(now)
+        self._log_start_read(reason, monotonic_clock.monotonic() - began)
         await self.async_run_analysis()
+
+    async def _async_restore_history(self, now: float) -> str | None:
+        """The rolling history from its copy, then the recorder only since the copy's end — the
+        gap — read as a full read reads it, into the copy's series. ``None`` when done; else why
+        the copy was not used, and nothing was changed: a copy in doubt is never used
+        (``history_from_stored``), nor where the recorder's purge has passed the gap's start or
+        the recorder cannot be read."""
+        if "recorder" not in self.hass.config.components:
+            return "no recorder"
+        try:
+            recorder, significant_states = _recorder(self.hass), _significant_states()
+        except ImportError:
+            return "no recorder"
+        try:
+            raw = await self._history_store.async_load()
+        except Exception:  # another version, a read error: the recorder is read instead
+            _LOGGER.debug("The history's copy cannot be read", exc_info=True)
+            return "the copy cannot be read"
+        if raw is None:
+            return "no copy yet"
+        entity_ids = self._recorded_entities()
+        fingerprint = self._store_fingerprint()
+        window = now - HISTORY_DAYS * DAY
+        read = await self.hass.async_add_executor_job(
+            history_from_stored, raw, fingerprint, now, window
+        )
+        if read.series is None or read.cut is None:
+            return read.reason
+        start = gap_start(read.cut, self.down)
+        if not recorder_covers(_oldest_state(recorder), start):
+            return "the recorder no longer reaches back to the copy's end"
+        units = self._units(entity_ids)
+        down = list(self.down)
+        seeded = seeded_history(read, self.config.signals, start, window)
+        rows: dict[str, int] = {}
+
+        def gap() -> History:
+            self._read_recorder(
+                significant_states,
+                entity_ids,
+                units,
+                start,
+                math.inf,
+                down,
+                until=None,
+                into=seeded,
+                rows=rows,
+            )
+            return seeded
+
+        try:
+            older = await recorder.async_add_executor_job(gap)
+        except Exception:  # the history is a convenience; never fail over it
+            _LOGGER.warning("Could not read the recorder since the history's copy", exc_info=True)
+            return "the recorder could not be read since the copy's end"
+        self._merge_older(older)
+        self._read_rows = rows
+        self._history_whole = True
+        self._gap_from = start
+        return None
+
+    def _log_start_read(self, reason: str | None, seconds: float) -> None:
+        """What the start-up read, once, at information level and for the diagnostics: whether
+        the history's copy was used (and if not, why), the recorder's rows per entity — the
+        rolling history's and the older days' —, the samples the history holds per series, and
+        how long it took."""
+        rows, older = dict(self._read_rows), dict(self._older_rows)
+        samples = {
+            name: len(series) for name, series in named_series(self.history).items() if len(series)
+        }
+        gap_from = None if reason is not None else self._gap_from
+        self.start_read = {
+            "copy_used": reason is None,
+            "copy_not_used_because": reason,
+            "recorder_read_from": gap_from,
+            "rows": rows,
+            "rows_total": sum(rows.values()),
+            "older_days_rows": sum(older.values()),
+            "samples": samples,
+            "samples_total": sum(samples.values()),
+            "seconds": round(seconds, 1),
+        }
+        how = (
+            "from its copy, then the recorder since "
+            f"{dt_util.utc_from_timestamp(gap_from).isoformat()}"
+            if gap_from is not None
+            else f"from the recorder (copy not used: {reason})"
+        )
+        _LOGGER.info(
+            "The history at the start, %s, in %.1f s: %d recorder rows (%s), %d more for older "
+            "days; %d samples kept (%s)",
+            how,
+            seconds,
+            self.start_read["rows_total"],
+            ", ".join(f"{entity} {count}" for entity, count in rows.items()) or "none",
+            self.start_read["older_days_rows"],
+            self.start_read["samples_total"],
+            ", ".join(f"{name} {count}" for name, count in samples.items()) or "none",
+        )
 
     async def _async_fill_days(self, now: float) -> None:
         """Day summaries from the recorder for the days before the rolling history, as far back
@@ -955,7 +1114,15 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
 
             def read(start: float = start, end: float = end, days: Any = missing) -> Any:
                 history = self._read_recorder(
-                    significant_states, entity_ids, units, start, end, down, until=end, first=flame
+                    significant_states,
+                    entity_ids,
+                    units,
+                    start,
+                    end,
+                    down,
+                    until=end,
+                    first=flame,
+                    rows=self._older_rows,
                 )
                 if history is None:
                     return None  # the recorder reaches no further back
@@ -1003,10 +1170,12 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         units = self._units(entity_ids)
         down = list(self.down)
 
+        rows: dict[str, int] = {}
+
         def read() -> History:
             # The downtime is marked up to now: the samples recorded live since setup follow.
             history = self._read_recorder(
-                significant_states, entity_ids, units, start, math.inf, down, until=None
+                significant_states, entity_ids, units, start, math.inf, down, until=None, rows=rows
             )
             return history if history is not None else self._empty_history()
 
@@ -1015,7 +1184,9 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         except Exception:  # the history is a convenience; never fail over it
             _LOGGER.warning("Could not read the recorder history", exc_info=True)
             return
-        self.history.prepend(older)
+        self._merge_older(older)
+        self._read_rows = rows
+        self._history_whole = True
 
     def _history_entities(self) -> list[str]:
         """The entities whose states the history keeps: the signals', the circuits' requests
@@ -1068,17 +1239,20 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         *,
         until: float | None,
         first: str | None = None,
+        into: History | None = None,
+        rows: dict[str, int] | None = None,
     ) -> History | None:
         """I14.19: the recorder's states over ``[start, until)`` as a history, off the event loop
         — one entity at a time, so only one entity's rows are ever held, and without their
         attributes but where they carry the value (the weather's temperature): a signal's unit
         is its entity's now (``units``). Rebuilt as ``_rebuild`` does, with the plugin's
         downtime unknown up to ``end``. ``first``: read first; ``None`` where the recorder has
-        nothing of it — it reaches no further back."""
-        history = self._empty_history()
+        nothing of it — it reaches no further back. ``into``: appended to that history (the
+        history's copy, its bands carrying on); ``rows``: each entity's rows counted there."""
+        history = self._empty_history() if into is None else into
         ordered = [first, *(e for e in entity_ids if e != first)] if first else list(entity_ids)
         for entity_id in ordered:
-            rows = significant_states(
+            found = significant_states(
                 self.hass,
                 dt_util.utc_from_timestamp(start),
                 end_time=None if until is None else dt_util.utc_from_timestamp(until),
@@ -1088,10 +1262,12 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 minimal_response=False,
                 no_attributes=entity_id != self.config.weather,
             ).get(entity_id, [])
-            if entity_id == first and not rows:
+            if rows is not None:
+                rows[entity_id] = rows.get(entity_id, 0) + len(found)
+            if entity_id == first and not found:
                 return None
-            self._rebuild_entity(history, entity_id, rows, start, end, down, units.get(entity_id))
-            del rows  # this entity's rows go before the next is read
+            self._rebuild_entity(history, entity_id, found, start, end, down, units.get(entity_id))
+            del found  # this entity's rows go before the next is read
         return history
 
     def _rebuild_entity(
@@ -1107,16 +1283,181 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         """One entity's recorded rows into ``history``, in time order, the plugin's downtime
         within ``[start, end)`` unknown (P-95); ``unit``: its unit where the rows lack it."""
         timed = [(row.last_updated.timestamp(), row) for row in rows if isinstance(row, State)]
-        outdoor = GatewayOutdoor()  # the zero rule's memory of the recorded states (M1)
+        # The zero rule's memory of the recorded states (M1): the last value the history holds
+        # of the outdoor signal — none for a full read; the copy's for the gap after it.
+        outdoor = GatewayOutdoor(self._outdoor_memory(history, entity_id))
         for t, state in with_downtime(timed, down, start, end):
             self._record(entity_id, state, t, history, outdoor, unit)
+
+    def _merge_older(self, older: History, *, final: bool = True) -> None:
+        """``older`` — read from the recorder, or the history's copy and the gap — put before
+        what was recorded live since setup, as one read of the recorder gives it: each series of
+        ``older`` up to the first live sample of what feeds it, then every state recorded live
+        since setup once more, in order, through the same rules into it — its band carrying on
+        from ``older``'s (I14.19), as the recorder's own rows of those states would. A live
+        series begins with its entity's current state, which its band would keep whatever the
+        last kept value; merged so, the history — and the copy written from it — is what a full
+        read gives. ``final``: nothing more to merge, the live states are not kept further."""
+        live = self._live or []
+        first: dict[str, float] = {}
+        for key, _value, t in live:
+            first.setdefault(key, t)
+        keys = self._series_keys()
+        named = {}
+        for name, series in named_series(older).items():
+            at = first.get(keys.get(name, ""))
+            named[name] = series if at is None else series.tail(-math.inf, at)
+        merged = history_from_named(named, self.config.signals)
+        outdoor = self.config.signals.get(Signal.OUTDOOR)
+        memory = GatewayOutdoor(None if outdoor is None else self._outdoor_memory(merged, outdoor))
+        for key, value, t in live:
+            if key == CONTROL_KEY:
+                _append(merged.control_state, t, value)
+            else:
+                self._record(key, value, t, merged, memory)
+        # Put in place series by series, the history's own objects kept.
+        history = self.history
+        for name, series in named_series(merged).items():
+            if name.startswith("circuit."):
+                entity = name.removeprefix("circuit.")
+                history.circuits_asking.setdefault(entity, Series()).assign(series)
+            elif (kept := named_series(history).get(name)) is not None:
+                kept.assign(series)
+        if final:
+            self._live = None
+
+    def _series_keys(self) -> dict[str, str]:
+        """What feeds each recorded series, by its name: its entity, or the control unit."""
+        config = self.config
+        keys = {f"signal.{signal.value}": entity for signal, entity in config.signals.items()}
+        for name, entity in (
+            ("weather", config.weather),
+            ("vt_called", config.vt_boiler_helper),
+            ("setpoint_read_back", config.setpoint_read_back),
+        ):
+            if entity:
+                keys[name] = entity
+        for entity in config.circuit_request_entities.values():
+            keys[f"circuit.{entity}"] = entity
+        keys["control_state"] = CONTROL_KEY
+        return keys
+
+    def _outdoor_memory(self, history: History, entity_id: str) -> float | None:
+        """The outdoor signal's last value in ``history`` where ``entity_id`` feeds it."""
+        if self.transport.signal_of(entity_id) is not Signal.OUTDOOR:
+            return None
+        last = history.signal(Signal.OUTDOOR).last
+        return None if last is None or not isinstance(last.value, int | float) else last.value
+
+    # --- the history's copy ---------------------------------------------------------------
+
+    def _store_fingerprint(self) -> dict[str, Any]:
+        """What each recorded series is read from and how, and the rules it was read under —
+        a copy is used only under the same (``history_from_stored``): the plugin's version, the
+        unit taken for a unitless temperature, and per series its source (PB-17: the registry
+        entry, which a rename keeps), its entity's unit now, what it holds, the band it keeps a
+        change past (I14.19) and whether it is the OpenTherm Gateway's (its zero rule). Call
+        ``_recorded_entities`` first: it finds the control-state sensor."""
+        config = self.config
+        series: dict[str, dict[str, Any]] = {}
+        for signal, entity in config.signals.items():
+            binary = SIGNAL_SPECS[signal].kind is SignalKind.BINARY
+            gateway = signal in self.transport.gateway
+            series[f"signal.{signal.value}"] = self._source(
+                entity,
+                Kind.FLAG if binary else Kind.NUMBER,
+                band=history_band(signal),
+                read="gateway" if gateway else "entity",
+            )
+        if config.weather:
+            series["weather"] = self._source(
+                config.weather, Kind.NUMBER, unit_key="temperature_unit"
+            )
+        if config.vt_boiler_helper is not None:
+            series["vt_called"] = self._source(config.vt_boiler_helper, Kind.FLAG)
+        for entity in config.circuit_request_entities.values():
+            series[f"circuit.{entity}"] = self._source(entity, Kind.FLAG)
+        if config.setpoint_read_back:
+            series["setpoint_read_back"] = self._source(config.setpoint_read_back, Kind.NUMBER)
+        if self._control_entity is not None:
+            series["control_state"] = self._source(self._control_entity, Kind.TEXT)
+        return {
+            "format": HISTORY_FORMAT,
+            "plugin": _plugin_version(self.hass),
+            "unitless": unitless(self.hass),
+            "series": series,
+        }
+
+    def _source(
+        self,
+        entity_id: str,
+        kind: Kind,
+        *,
+        band: float = 0.0,
+        read: str = "entity",
+        unit_key: str = "unit_of_measurement",
+    ) -> dict[str, Any]:
+        state = self.hass.states.get(entity_id)
+        unit = None if state is None else state.attributes.get(unit_key)
+        return {
+            "source": self._registry_source(entity_id),
+            "unit": None if unit is None else str(unit),
+            "kind": kind.value,
+            "band": band,
+            "read": read,
+        }
+
+    async def _async_history_tick(self, _now: datetime) -> None:
+        await self._async_save_history()
+
+    async def _async_save_history(self, *, at_stop: bool = False) -> None:
+        """The history's copy written — once the history is whole, never a part of it: hourly,
+        after a full read, at an unload (``at_stop``: after the stop began) and at Home
+        Assistant's stop. Cut at the last whole second, copied on the event loop (lists sliced),
+        turned into text off it and written as JSON off it too. Too many samples, or a value that
+        does not fit, write nothing: the copy left is still a valid one, read with a longer gap.
+        A write that fails is logged; it costs a longer read at the next start."""
+        if not self._history_whole or (self._stopped and not at_stop):
+            return
+        try:
+            self._recorded_entities()
+            fingerprint = self._store_fingerprint()
+            # Half a second off the whole seconds the samples are kept in: a row exactly at the
+            # gap's start is one the recorder's read gives neither before nor after it.
+            cut = math.floor(dt_util.utcnow().timestamp()) - 0.5
+            since = cut - HISTORY_DAYS * DAY
+            named = {
+                name: series.tail(since, cut)
+                for name, series in named_series(self.history).items()
+                if name in fingerprint["series"]
+            }
+            data = await self.hass.async_add_executor_job(
+                history_to_stored, named, fingerprint, cut, HISTORY_STORE_MAX_SAMPLES
+            )
+            if data is None:
+                if not self._history_too_big:
+                    self._history_too_big = True
+                    _LOGGER.info(
+                        "The history's copy is not written: more than %d samples, or a value it "
+                        "cannot keep; the recorder is read at the next start instead",
+                        HISTORY_STORE_MAX_SAMPLES,
+                    )
+                return
+            if self._stopped and not at_stop:
+                return  # an unload came meanwhile and writes the newer copy
+            await self._history_store.async_save(data)
+        except Exception:  # a full disk, say: the copy is a convenience
+            _LOGGER.warning("Could not write the history's copy", exc_info=True)
 
     @callback
     def _record_control_state(self) -> None:
         """P-96: the control unit's state now, into the live history."""
         if self.control is not None:
             mode = self.control.status.mode.value
-            _append(self.history.control_state, dt_util.utcnow().timestamp(), mode)
+            now = dt_util.utcnow().timestamp()
+            if self._live is not None:
+                self._live.append((CONTROL_KEY, mode, now))
+            _append(self.history.control_state, now, mode)
 
     @callback
     def _handle_state_event(self, event: Event[EventStateChangedData]) -> None:
@@ -1224,7 +1565,10 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         its own ``outdoor`` memory: nothing here writes to Home Assistant or changes the live
         readings). ``unit``: the unit of a recorded state read without its attributes (I14.19),
         as the entity states it now."""
-        history = self.history if history is None else history
+        if history is None:
+            history = self.history
+            if self._live is not None:
+                self._live.append((entity_id, state, t))
         signal = self.transport.signal_of(entity_id)
         if signal is not None:
             reading = self.transport.reading_of(signal, state, outdoor, unit)
@@ -2174,6 +2518,9 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         if not self._stopped:
             await self._async_save_alive()
             await self._async_save_rooms()  # Home Assistant's stop unloads no entry (PB-57)
+            # The history's copy: built off the event loop, well inside the shutdown jobs' shared
+            # 20 s, beside control's hand-back, which it does not hold up.
+            await self._async_save_history()
 
     async def _async_alive_tick(self, _now: datetime) -> None:
         if not self._stopped:
@@ -2628,6 +2975,19 @@ def rooms_store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
     return Store(hass, ROOMS_STORE_VERSION, rooms_store_key(entry_id), atomic_writes=True)
 
 
+def history_store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
+    """The history's copy: the rolling history's recorded series as the plugin last held them
+    (``core.history_store``) — written hourly and at a clean stop, atomically, its JSON built
+    off the event loop (about 1 MB for 90,000 samples)."""
+    return Store(
+        hass,
+        HISTORY_STORE_VERSION,
+        history_store_key(entry_id),
+        atomic_writes=True,
+        serialize_in_event_loop=False,
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class ControlRead:
     """The control state as read, with the cautious answer to whether a hand-back is owed."""
@@ -2976,6 +3336,26 @@ def local_days(start: float, end: float) -> list[tuple[float, float]]:
         if begin >= start and finish <= end:
             days.append((begin, finish))
         day += timedelta(days=1)
+
+
+def _oldest_state(recorder: Any) -> float | None:
+    """The recorder's oldest state (Home Assistant's own history reads it to know whether it
+    has a state at a moment); ``None`` where it does not say."""
+    oldest = getattr(getattr(recorder, "states_manager", None), "oldest_ts", None)
+    if isinstance(oldest, bool) or not isinstance(oldest, int | float):
+        return None
+    return float(oldest)
+
+
+def _plugin_version(hass: HomeAssistant) -> str | None:
+    """The plugin's version, as its manifest gives it."""
+    from homeassistant.loader import async_get_loaded_integration
+
+    try:
+        version = async_get_loaded_integration(hass, DOMAIN).version
+    except Exception:  # not loaded as an integration: no version to tell
+        return None
+    return None if version is None else str(version)
 
 
 def _recorder(hass: HomeAssistant) -> Any:

@@ -79,6 +79,11 @@ class Series[T]:
                 return
         self.append(t, value)
 
+    def assign(self, other: Series[T]) -> None:
+        """Hold ``other``'s samples from now on — this object kept, so whatever refers to it
+        sees them (a history rebuilt off the event loop put in place)."""
+        self._times, self._values = list(other._times), list(other._values)
+
     def prepend(self, older: Series[T]) -> None:
         """Put the samples of ``older`` that come before this series' first sample in front of
         it (a backfill arriving after live samples)."""
@@ -152,6 +157,17 @@ class Series[T]:
             times, values = times[1:], values[1:]
         copy._times = [start, *times]
         copy._values = [value, *values]
+        return copy
+
+    def tail(self, start: float, end: float) -> Series[T]:
+        """A copy of the samples before ``end`` from the one holding at ``start`` on — that one
+        with its own time, as ``drop_before`` keeps it: what the history holds of ``[start,
+        end)``, cut out of the sample lists (it runs on Home Assistant's event loop)."""
+        copy: Series[T] = Series()
+        first = max(0, bisect_right(self._times, start) - 1)
+        last = bisect_left(self._times, end)
+        copy._times = self._times[first:last]
+        copy._values = self._values[first:last]
         return copy
 
     def times_between(self, start: float, end: float) -> list[float]:
