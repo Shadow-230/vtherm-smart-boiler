@@ -41,6 +41,13 @@ are GitHub pre-releases.
     10 K step where the modulation is not known;
   - the wall thermostat's low-setting warning comes below 18 °C (WHO 2018), not 15 °C.
 
+### Fixed
+
+- The OTGW firmware over MQTT: its value topics are one table, so the signals form suggests the
+  flue-gas sensor too, and the hot-water temperature, setpoint and enable and the two ignition
+  counters are heard on their topics like the other signals — a value the firmware stops sending
+  now goes stale instead of looking current.
+
 ## [0.2.3-beta.3] — 2026-11-30 — beta
 
 The third beta: the rest of the corrections after the owner's first configuration — the heating
