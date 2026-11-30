@@ -634,7 +634,7 @@ wersja podrzędna 14), co właśnie robił.
 | **Ochrona przed częstymi startami** (do rozstrzygnięcia wobec zasad 12 i 14, decyzja 13) | praca cyklami przy małym obciążeniu, limit startów na godzinę; **planowanie według prognozy** — przed nami łagodne godziny → długie cykle od początku (FC2) | tak |
 | **Strojenie krzywej (strategia B)** | pasmo strojenia Niskie / Średnie / Wysokie / Własne (domyślnie 3 / 8 / 15 %); ręczne / półautomatyczne / automatyczne; **sezonowe dostrajanie** — każdego dnia trochę niżej, dopóki pokoje trzymają komfort; dla każdego obiegu | tak |
 | **Prognoza** | **wyprzedzanie dla wolnych odbiorników ciepła** — podnieść wodę wcześniej przed mrozem, obniżyć ją wcześniej przed ciepłym lub słonecznym dniem (FC3); czas wyprzedzenia uczony dla każdego obiegu | tak |
-| **C.w.u.** (opcjonalnie, tylko z zasobnikiem) | szybkie ładowanie, harmonogram dopasowany do okien nauki | tak |
+| **C.w.u.** (opcjonalnie) | pokazana tak, jak robi to kocioł; wbudowane „grzej teraz” dla zasobnika, z pewnym powrotem zadanej (0.2.3-beta.3); bez harmonogramu | tak |
 
 **We wszystkich etapach**
 
@@ -663,12 +663,13 @@ wersja podrzędna 14), co właśnie robił.
   czyta. Sterowanie przełącza się w ustawieniach, dokąd strona prowadzi administratora (I11).
 - **Ciepła woda** należy do kotła (I14.20, decyzja właściciela z 2026-11-30): kocioł grzeje ją
   według własnej zadanej i własnej histerezy załączania, a wtyczka niczego dla niej nie zapisuje —
-  ani zadanej, ani włączania, ani „grzej teraz”, ani harmonogramu. Tam, gdzie kocioł grzeje ciepłą
+  ani zadanej, ani włączania, ani „grzej teraz”, ani harmonogramu (wbudowane „grzej teraz”
+  przyjdzie w 0.2.3-beta.3, decyzja właściciela z 2026-11-30). Tam, gdzie kocioł grzeje ciepłą
   wodę, użytkownik może wskazać, każde opcjonalnie: temperaturę ciepłej wody (OpenTherm ID 26),
   zadaną potwierdzoną przez kocioł (ID 56), ciepłą wodę włączoną przez mastera oraz histerezę
   załączania kotła, której nie przenosi żaden ID OpenTherm („histereza załączania” w EMS-ESP); a
-  także własne elementy sterujące: encję, która zmienia zadaną (liczba, pole liczbowe albo
-  podgrzewacz wody), włączanie ciepłej wody (przełącznik, lista wyboru albo pomocnik włącz/wyłącz)
+  także własne elementy sterujące: encję, która zmienia zadaną (liczba, pole liczbowe,
+  podgrzewacz wody albo klimat, nigdy encja VT), włączanie ciepłej wody (przełącznik, lista wyboru albo pomocnik włącz/wyłącz)
   oraz skrypt lub przycisk „grzej teraz”. Kafelek ciepłej wody na stronie pokazuje temperaturę,
   potwierdzoną zadaną, zakres kotła, to, czy kocioł grzeje teraz wodę, ostatnie ładowanie i
   dzisiejsze — przy zasobniku z priorytetem czas, w którym pokoje stały —, a bez histerezy kotła tę,
@@ -1520,7 +1521,7 @@ zapisem, jawne podtrzymanie — SAT wysyła nastawę tylko wtedy, gdy działa je
 | Leaf | wskaźnik kondensacji | Później (§9, S-60) |
 | Aktualna pogoda i prognoza na najbliższe godziny | efektywna temperatura zewnętrzna, potem plan prac nad prognozą | Krzywa, Prognoza |
 | Wczesne wyłączenie True Radiant dla wolnych układów | wcześniejsze obniżenie temperatury wody dla podłogówki | Prognoza |
-| Sterowanie c.w.u. przez OpenTherm | szybkie ładowanie, harmonogram | C.w.u. |
+| Sterowanie c.w.u. przez OpenTherm | „grzej teraz” z pewnym powrotem zadanej; bez harmonogramu | C.w.u. |
 
 **Nie bierzemy:** Auto-Schedule, Home/Away, Early-On, Sunblock, czasu do osiągnięcia temperatury
 (warstwa pokoju i obecności — zadanie VT); Rush Hour Rewards (nie dotyczy gazu).

@@ -605,7 +605,7 @@ entry that chose "room temperature only" before reads as monitoring only (I8.4a,
 | **Anti-cycling** (to be decided against principles 12 and 14, decision 13) | duty cycling at low load, starts-per-hour budget; **planning from the forecast** — mild hours ahead → long cycles from the start (FC2) | yes |
 | **Curve tuning (strategy B)** | tuning band Low / Medium / High / Custom (3 / 8 / 15 % defaults); manual / semi-automatic / automatic; **seasonal tune-up** — a little lower each day while rooms hold comfort; per circuit | yes |
 | **Forecast** | **anticipation for slow emitters** — raise water earlier before frost, lower it earlier before a warm or sunny day (FC3); lead time learned per circuit | yes |
-| **DHW** (optional, storage tank only) | fast charging, schedule aligned with learning windows | yes |
+| **DHW** (optional) | shown as the boiler does it; a built-in "heat now" for a tank, its setpoint surely put back (0.2.3-beta.3); no schedule | yes |
 
 **Across all stages**
 
@@ -633,11 +633,13 @@ entry that chose "room temperature only" before reads as monitoring only (I8.4a,
   Control is switched in the settings, where the page leads an administrator (I11).
 - **Hot water** is the boiler's own (I14.20, the owner's decision of 2026-11-30): the boiler
   heats it by its own setpoint and switch-on difference, and the plugin writes nothing for it —
-  no setpoint, no on/off, no "heat now", no schedule. Where the boiler heats hot water, the user
+  no setpoint, no on/off, no "heat now", no schedule (a built-in "heat now" follows in
+  0.2.3-beta.3, the owner's decision of 2026-11-30). Where the boiler heats hot water, the user
   may pick, each optional, the hot-water temperature (OpenTherm ID 26), the setpoint as the boiler
   confirms it (ID 56), hot water enabled by the master, and the boiler's switch-on difference,
   which no OpenTherm ID carries (EMS-ESP's "hysteresis on"); and the user's own controls: the
-  entity that changes the setpoint (a number, an input number or a water heater), hot water's
+  entity that changes the setpoint (a number, an input number, a water heater or a climate, never
+  one of VT's), hot water's
   on/off (a switch, a select or an input boolean) and a "heat now" script or button. The page's
   hot-water tile shows the temperature, the confirmed setpoint, the boiler's band, whether it
   heats hot water now, the last charge and today's — for a tank with priority, the time the
@@ -1442,7 +1444,7 @@ explicit keep-alive — SAT sends the setpoint only when its loop runs.
 | Leaf | condensing indicator | Later (§9, S-60) |
 | Current weather and a forecast of the next hours | effective outdoor temperature, then the forecast roadmap | Curve, Forecast |
 | True Radiant early switch-off for slow systems | earlier water reduction for underfloor | Forecast |
-| DHW control over OpenTherm | fast charging, schedule | DHW |
+| DHW control over OpenTherm | a "heat now" with its setpoint surely put back; no schedule | DHW |
 
 **Not taken:** Auto-Schedule, Home/Away, Early-On, Sunblock, time-to-temperature (room and
 occupancy layer — VT's job); Rush Hour Rewards (not relevant to gas).
