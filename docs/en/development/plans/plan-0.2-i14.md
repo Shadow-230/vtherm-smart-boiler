@@ -284,8 +284,11 @@ boiler's figures and the comfort correction's limit (a cap paired with its switc
 item "Heating curve" became "Lowest water and comfort correction". `curve/save` opens the options
 flow with the page's start data on a form `page` no menu offers, fills in the stored values with
 the changes and runs "Save and finish" — the settings' own checks; a value the form does not offer
-is refused (`not_available`). No migration. The slope keeps no default: a new entry's control waits
-(`curve_not_entered`) until the curve is entered on the page. VT's thresholds:
+is refused (`not_available`). The curve has a default (the owner, 2026-11-30: "the curve must have
+a default", "slope 1.2 is ok"): `core/curve.default_slope` — 1.2, or 0.5 where every room the curve
+serves is underfloor — and a shift of 0, stored once by `config.with_default_curve` at "Create" and
+"Save and finish", and by the migration to options minor 29 for entries with no curve entered;
+`curve_not_entered` went. VT's thresholds:
 `vt_device_threshold_entity`, `vt_power_threshold_entity` in "Control behaviour", limited to VT's
 `number` entities, suggested from the registry; the tile spans a row, the view sends
 `vt_thresholds: null` without control.

@@ -35,9 +35,11 @@ are GitHub pre-releases.
 - **The curve and control's pace on the Boiler page.** The curve's slope and shift, and at the
   advanced level the ramp and the decision interval, leave the settings and are changed on the
   page — each with a short text on what it does and what it risks, and the curve drawn before and
-  after the change. An administrator saves them through the settings' own checks. A new entry's
-  control waits until the curve is entered there ("Enter the curve"): the slope has no default,
-  as before. The settings' item that held the curve now holds the lowest water and the comfort
+  after the change. An administrator saves them through the settings' own checks. The curve has a
+  default, stored once when the settings are first saved (or at the update, where no curve was
+  entered): a slope of 1.2, or 0.5 where every room the curve serves is underfloor heating, and a
+  shift of 0 — the boiler makers' usual starting values; control no longer waits for the curve to
+  be entered. The settings' item that held the curve now holds the lowest water and the comfort
   correction.
 - **VT's thresholds on the Boiler page:** two optional fields in "Control behaviour" — VT's device
   threshold and power threshold, suggested from Versatile Thermostat's own entities — and a tile
