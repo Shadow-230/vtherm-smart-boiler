@@ -52,7 +52,10 @@ pliki nie są trzymane w repozytorium. Przy każdej pozycji: co wtyczka z niej b
   minutę, tylko przy wzroście — żaden z nich nie rozkłada w czasie spadku i żaden nie ma domyślnej
   wartości dla domów.
 - ASHRAE Guideline 36, Addendum y (2021), §5.21.4.1: przestawianie temperatury zasilania co
-  5 minut, najwyżej +7 °F (3,9 K) na krok w górę. Rampa 1 K na minutę jest blisko tego.
+  5 minut, najwyżej +7 °F (3,9 K) na krok w górę — rampa 1 K na minutę jest blisko tego;
+  najniższe zasilanie 90 °F (32 °C) dla instalacji kondensacyjnych i 155 °F (68 °C) dla
+  pozostałych — dlaczego kocioł standardowy nie ma domyślnej najniższej wody (pytamy o wartość z
+  instrukcji), a ustawienie sięga 75 °C.
 - Danfoss. *Underfloor heating handbook*, AG000086464394en. Granice powierzchni podłogi z EN 1264:
   29 °C, 35 °C przy krawędziach, 33 °C w łazienkach. Uponor. *Technical information Siccus 14*
   (1118340) i *Sport facilities* (1066458): projektowe zasilanie podłogi, 29 °C na powierzchni
@@ -67,9 +70,6 @@ pliki nie są trzymane w repozytorium. Przy każdej pozycji: co wtyczka z niej b
 - Vaillant. *VRC 470, instrukcja instalacji*: krzywa grzewcza 0,2–4,0, fabrycznie 1,2; minimalne
   zasilanie 15–90 °C, domyślnie 15 °C. Najniższa woda kotła kondensacyjnego, 20 °C, trochę
   cieplej. *Czytane online (wyciąg z wyszukiwania).*
-- ASHRAE Guideline 36, Addendum y (2021), §5.21.4.1: najniższe zasilanie 90 °F (32 °C) dla
-  instalacji kondensacyjnych i 155 °F (68 °C) dla pozostałych. Dlaczego kocioł standardowy nie ma
-  domyślnej najniższej wody — pytamy o wartość z instrukcji — i ustawienie sięga 75 °C.
 
 ## Taktowanie palnika
 

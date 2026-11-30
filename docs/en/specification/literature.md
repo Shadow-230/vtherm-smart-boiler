@@ -51,7 +51,9 @@ repository. Each line says what the plugin takes from the source.
   0.1–2 °F/s, against the burner's firing rate overreacting. The ramp: 1 K a minute, on a rise
   only — none of them ramps a fall, and none sets a domestic default.
 - ASHRAE Guideline 36, Addendum y (2021), §5.21.4.1: the supply reset in 5-minute steps, at most
-  +7 °F (3.9 K) a step up. The ramp's 1 K a minute lies near it.
+  +7 °F (3.9 K) a step up — the ramp's 1 K a minute lies near it; the lowest supply 90 °F (32 °C)
+  for condensing plants and 155 °F (68 °C) for non-condensing ones — why a standard boiler gets
+  no default lowest water (its manual's value is asked) and the setting reaches 75 °C.
 - Danfoss. *Underfloor heating handbook*, AG000086464394en. EN 1264's floor surface limits: 29 °C,
   35 °C at the edges, 33 °C in bathrooms. Uponor. *Technical information Siccus 14* (1118340) and
   *Sport facilities* (1066458): a floor's design supply, the 29 °C surface passed above a supply
@@ -65,9 +67,6 @@ repository. Each line says what the plugin takes from the source.
 - Vaillant. *VRC 470 installation instructions*: heating curve 0.2–4.0, factory 1.2; minimum flow
   15–90 °C, default 15 °C. A condensing boiler's lowest water, 20 °C, a little warmer. *Read
   online (search extract).*
-- ASHRAE Guideline 36, Addendum y (2021), §5.21.4.1: the lowest supply 90 °F (32 °C) for
-  condensing plants and 155 °F (68 °C) for non-condensing ones. Why a standard boiler gets no
-  default lowest water — its manual's value is asked — and the setting reaches 75 °C.
 
 ## Burner cycling
 
