@@ -3312,6 +3312,25 @@
       "title": "Za gorące spaliny",
       "description": "Spaliny mają {value}, powyżej twojego progu alarmu {limit}. Umów serwis kotła: wymiennik, przewód spalinowy i odprowadzenie kondensatu, przepływ wody. Własne zabezpieczenie spalinowe kotła może zmniejszyć jego moc albo go zablokować. Grzanie trwa dalej."
     },
+    "changed_default_flue_gas_warning": {
+      "title": "Sprawdź ostrzeżenie spalin: zmieniła się wartość domyślna",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Sprawdź ostrzeżenie spalin",
+            "description": "Domyślne ostrzeżenie spalin to teraz {new}, a nie {old}: spaliny sprawnego kotła kondensacyjnego dochodzą przy pełnej mocy do wartości od {healthy_low} do {healthy_high}, więc {old} ostrzegało przy sprawnym kotle. Twoje to {value} — wartość wybrana przez Ciebie, więc została zachowana.\n\nSprawdź ją z danymi technicznymi kotła: temperatura spalin przy pełnej mocy i wodzie {datasheet_flow} na zasilaniu i {datasheet_return} na powrocie, plus {margin}. Potem zostaw swoją wartość albo użyj {new}. Możesz ją też zmienić później w opcjach integracji (Monitor).",
+            "menu_options": {
+              "keep": "Zostaw moją wartość",
+              "use_default": "Użyj nowej wartości domyślnej"
+            }
+          }
+        },
+        "abort": {
+          "not_running": "Wpisu integracji już nie ma, więc nic nie zmieniono.",
+          "default_does_not_fit": "Twój próg alarmu spalin nie jest wyższy od nowej wartości domyślnej, więc ostrzeżenie nie może jej użyć. Zmień oba w opcjach integracji (Monitor)."
+        }
+      }
+    },
     "pressure_falling": {
       "title": "Ciśnienie wody w instalacji ciągle spada",
       "description": "Ciśnienie ciągle spada — istnieje ryzyko wycieku. W ostatnich dniach spadło o {change} bar, z uwzględnieniem temperatury wody. Poszukaj kapiącej wody przy grzejnikach, zaworach i kotle oraz przy wylocie zaworu bezpieczeństwa; jeśli nic nie znajdziesz, zleć sprawdzenie instalacji."

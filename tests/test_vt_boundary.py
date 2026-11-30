@@ -171,6 +171,9 @@ READS: dict[tuple[str, str], str] = {
     ("repairs.py", "_async_release_stored"): _OWN_ENTRY,
     # I14.8: the repair's choice is written to the circuits of its own entry.
     ("repairs.py", "OutsideBoilerFlow.async_step_choose"): _OWN_ENTRY,
+    # 2026-11-30: a changed default's review is written to the options of its own entry.
+    ("repairs.py", "ChangedDefaultFlow.async_step_init"): _OWN_ENTRY,
+    ("repairs.py", "ChangedDefaultFlow._store"): _OWN_ENTRY,
     ("sensor.py", "_gas_unit"): "the gas meter the user picks",
     ("transport/entities.py", "EntityTransport.reading"): "a boiler signal the user picks",
     ("transport/entities.py", "read_temperature"): "a water temperature the user picks",

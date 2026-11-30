@@ -131,6 +131,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry) 
             await unit.async_hand_back_owed(dt_util.utcnow().timestamp())
         _report_control_problem(hass, entry, config)
         _report_thermostat_kind(hass, entry, config)
+        _report_changed_defaults(hass, entry)
         await coordinator.async_start()
         await coordinator.async_config_entry_first_refresh()
         for unit in _units(coordinator):
@@ -416,7 +417,20 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         _migrate_curve_slope(hass, entry)
     if entry.minor_version < 29:
         _migrate_default_slope(hass, entry)
+    if entry.minor_version < 30:
+        _migrate_changed_defaults(hass, entry)
     return True
+
+
+def _migrate_changed_defaults(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Minor version 30 (the owner's decision of 2026-11-30): each default the evidence
+    changed — the flue-gas warning, 85 °C to 90 °C — moves where the entry kept the old one; a
+    value the user chose stays and is marked for review (``changed_defaults.migrate``), which a
+    repair issue asks for at setup."""
+    from .changed_defaults import migrate
+
+    options = migrate(entry.options)
+    hass.config_entries.async_update_entry(entry, options=options, minor_version=30)
 
 
 def _migrate_default_slope(hass: HomeAssistant, entry: ConfigEntry) -> None:
@@ -1064,6 +1078,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
     await async_import_module(hass, f"{__package__}.coordinator")
     await async_import_module(hass, f"{__package__}.journal")
     await async_import_module(hass, f"{__package__}.heat_now")
+    from .changed_defaults import CHANGED_DEFAULTS
     from .coordinator import (
         INSTALLATION_ISSUE,
         INSTALLATION_WARNINGS,
@@ -1109,6 +1124,8 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
         FROST_ISSUE,
         # P-94: the installation's warnings (Y3).
         *(f"{INSTALLATION_ISSUE}_{code.value}" for code in INSTALLATION_WARNINGS),
+        # The reviews of a changed default (2026-11-30).
+        *(change.translation_key for change in CHANGED_DEFAULTS),
     ):
         ir.async_delete_issue(hass, DOMAIN, f"{key}_{entry.entry_id}")
     # The one entry (P-125) is gone: VT's feature-manager issue goes with it (PB-50).
@@ -1187,6 +1204,43 @@ def _report_thermostat_kind(hass: HomeAssistant, entry: ConfigEntry, config: Ent
         severity=ir.IssueSeverity.ERROR,
         translation_key=KIND_ISSUE,
     )
+
+
+def _report_changed_defaults(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """The owner's decision of 2026-11-30: a value the user chose for an option whose default
+    the evidence changed is reviewed — a repair issue for each review still waiting
+    (``changed_defaults.pending``), its fix flow "keep my value" or "use the new default". It
+    goes at the setup after an answer or a change in the options (every options save sets the
+    entry up again)."""
+    from homeassistant.helpers import issue_registry as ir
+
+    from .changed_defaults import CHANGED_DEFAULTS, pending, placeholders
+    from .units import format_difference, format_temperature, system_unit
+
+    system = system_unit(hass.config.units.temperature_unit)
+
+    def shown(unit: str, value: float) -> str:
+        if unit == "K":
+            return format_difference(value, system)
+        return format_temperature(value, system)
+
+    waiting = {change.key: value for change, value in pending(entry.options)}
+    for change in CHANGED_DEFAULTS:
+        issue_id = change.issue_id(entry.entry_id)
+        value = waiting.get(change.key)
+        if value is None:
+            ir.async_delete_issue(hass, DOMAIN, issue_id)
+            continue
+        ir.async_create_issue(
+            hass,
+            DOMAIN,
+            issue_id,
+            is_fixable=True,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key=change.translation_key,
+            translation_placeholders=placeholders(change, value, shown),
+            data={"entry_id": entry.entry_id, "review": change.key},
+        )
 
 
 async def _async_report_owed_from_store(hass: HomeAssistant, entry: ConfigEntry) -> None:

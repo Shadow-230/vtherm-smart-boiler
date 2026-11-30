@@ -1473,3 +1473,23 @@ def test_the_ignition_alarms_basis_is_translated(language: str) -> None:
         for key in ("anti_cycling_min", "ignition_tries"):
             assert boiler["data"][key], (flow, key)
             assert boiler["data_description"][key], (flow, key)
+
+
+@pytest.mark.parametrize("language", ["en.json", *LANGUAGES])
+def test_each_changed_defaults_review_is_translated(language: str) -> None:
+    """The owner's decision of 2026-11-30: each review of a changed default has its issue —
+    the values the code fills in, the two choices and the two refusals."""
+    from custom_components.vtherm_smart_boiler.changed_defaults import (
+        CHANGED_DEFAULTS,
+        placeholders,
+    )
+
+    texts = json.loads((TRANSLATIONS / language).read_text(encoding="utf-8"))
+    for change in CHANGED_DEFAULTS:
+        issue = texts["issues"][change.translation_key]
+        assert issue["title"]
+        step = issue["fix_flow"]["step"]["init"]
+        filled = set(placeholders(change, 1.0, lambda _unit, _value: ""))
+        assert set(PLACEHOLDER.findall(step["description"])) == filled
+        assert set(step["menu_options"]) == {"keep", "use_default"}
+        assert set(issue["fix_flow"]["abort"]) == {"not_running", "default_does_not_fit"}

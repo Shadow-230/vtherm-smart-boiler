@@ -3312,6 +3312,25 @@
       "title": "Flue gas too hot",
       "description": "The flue gas is {value}, above your alarm limit of {limit}. Book a boiler service: heat exchanger, flue and condensate pipe, water circulation. The boiler's own flue protection may turn it down or lock it out. Heating carries on."
     },
+    "changed_default_flue_gas_warning": {
+      "title": "Check your flue-gas warning: its default changed",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Check your flue-gas warning",
+            "description": "The default flue-gas warning is now {new}, not {old}: a healthy condensing boiler's flue gas reaches {healthy_low} to {healthy_high} at full power, so {old} warned on a sound boiler. Yours is {value}, a value you chose, so it was kept.\n\nCheck it against the boiler's technical data: the flue-gas temperature at full power with water at {datasheet_flow} flow and {datasheet_return} return, plus {margin}. Then keep your value, or use {new}. You can also change it later in the integration's options (Monitor).",
+            "menu_options": {
+              "keep": "Keep my value",
+              "use_default": "Use the new default"
+            }
+          }
+        },
+        "abort": {
+          "not_running": "The integration's entry is gone, so nothing was changed.",
+          "default_does_not_fit": "Your flue-gas alarm limit is not above the new default, so the warning cannot use it. Change both in the integration's options (Monitor)."
+        }
+      }
+    },
     "pressure_falling": {
       "title": "Heating water pressure keeps falling",
       "description": "Your pressure keeps falling — there is a risk of a leak. Over the last days it fell by {change} bar, with the water temperature taken into account. Look for drips at radiators, valves and the boiler, and at the safety valve's outlet; if you find none, have the system checked."

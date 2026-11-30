@@ -36,7 +36,9 @@ are GitHub pre-releases.
   - "the boiler never stops while rooms keep calling": a room counts from 0.5 K below its setpoint
     (thermostat dead bands, EN 215, EN 15316-2) or at VT's full demand, instead of 0.2 K;
   - the flue-gas warning defaults to 90 °C (a healthy boiler reaches 77–86 °C at full power), or the
-    boiler's datasheet value + 5 K; the 100 °C alarm stays;
+    boiler's datasheet value + 5 K; the 100 °C alarm stays. At the update a stored 85 °C, the old
+    default, moves to the new one; a value the user chose stays, and a repair asks once to check
+    it against the boiler's datasheet — keep it, or use the new default;
   - a fouled heat exchanger is judged within one band of the burner's modulation (5 K), or with a
     10 K step where the modulation is not known;
   - the wall thermostat's low-setting warning comes below 18 °C (WHO 2018), not 15 °C.

@@ -1416,12 +1416,19 @@ Repair issues:
 | Heating water pressure is high | check the filling tap is closed; let water out only when cold |
 | Heating water pressure keeps falling | risk of a leak: look for drips, or have it checked |
 | Flue gas too hot | book a service: heat exchanger, flue, condensate pipe |
+| Check your flue-gas warning: its default changed | after the update, where you had set your own flue-gas warning: the default is now 90 °C, as a healthy condensing boiler's flue gas reaches 77–86 °C at full power. Check your value against the boiler's technical data — the flue-gas temperature at full power with 80/60 °C water, plus 5 °C — then pick **Keep my value** (it is not asked again) or **Use the new default**. It also goes once you change the value in the options |
 | The boiler reports a fault that stops it | heating is kept off until it clears; see the manual |
 | The boiler keeps stopping at the lowest water temperature | names a higher value for that limit; nothing changes by itself |
 | The boiler keeps stopping at its lowest water temperature | the same, on the device's own curve |
 | The boiler is at its power limit | 3 h at high modulation below its setpoint with rooms short: check its heating power setting |
 
 For pressure, your alarm limit must be below the safety valve's rating, printed on the valve.
+
+**At the update to this version.** A flue-gas warning still at the old default, 85 °C, moves to the
+new default, 90 °C, by itself, with no notice. A value you set yourself stays as it is; where it
+judges your boiler — a condensing one with a flue-gas sensor — the repair issue above asks you once
+to check it. With your alarm limit not above 90 °C, the old default stays too and the issue asks you
+to change both in the options.
 
 ### 7.2 Control
 
