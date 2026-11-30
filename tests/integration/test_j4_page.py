@@ -102,7 +102,17 @@ INSTALLATION: dict[str, Any] = {
     "circuits": [{"zones": [{"entity_id": "climate.a"}]}],
     "signals": {"flame": "binary_sensor.flame", "flow": "sensor.flow"},
     "entities": {"control": "binary_sensor.control", "control_state": "sensor.control_state"},
-    "curve": {"slope": 1.0, "shift": 0.0, "design_flow": 55.0},
+    "curve": {
+        "slope": 1.0,
+        "shift": 0.0,
+        "design_flow": 55.0,
+        # I14.12: what the page may change, with the settings' bounds.
+        "page": {
+            "slope": {"min": 0.2, "max": 4.0, "step": 0.05, "unit": None},
+            "shift": {"min": -15.0, "max": 15.0, "step": 0.5, "unit": "°C"},
+        },
+    },
+    "vt_thresholds": {"devices": None, "power": None},
 }
 
 
@@ -115,6 +125,8 @@ INSTALLATION: dict[str, Any] = {
         ({"entities": {"control": "switch.control", "control_state": "sensor.s"}}, "control is"),
         ({"entities": {"control": "binary_sensor.c"}}, "control state is"),
         ({"curve": None}, "no curve"),
+        ({"curve": {"slope": 1.0, "page": {"slope": {"min": 0.2}}}}, "cannot change slope"),
+        ({"vt_thresholds": None}, "VT's thresholds"),
     ],
 )
 def test_the_installation_check_finds(change: dict[str, Any], found: str) -> None:

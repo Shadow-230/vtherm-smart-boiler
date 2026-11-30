@@ -175,6 +175,7 @@ class Run:
             required=required,
             strict=strict,
             note=self.note,
+            page=self.ha.ws_cmd,  # I14.12: the curve's and the pace's numbers, the page's
         )
         if d.get("errors"):
             return d

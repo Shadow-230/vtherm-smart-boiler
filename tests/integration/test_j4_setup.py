@@ -20,6 +20,9 @@ import yaml
 from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
 
+from .test_j4_page import OverWebSocket
+from .test_websocket import connect
+
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
 
 DEVENV = Path(__file__).resolve().parents[2] / "devenv"
@@ -58,7 +61,7 @@ async def _rest(hass: HomeAssistant, hass_client: Any) -> Any:
 
 @pytest.mark.parametrize("role", ["starts", "relay", "entity", "standalone"])
 async def test_the_setup_script_sets_up_a_role_through_the_real_flows(
-    hass: HomeAssistant, hass_client: Any, setup_script: Any, role: str
+    hass: HomeAssistant, hass_client: Any, hass_ws_client: Any, setup_script: Any, role: str
 ) -> None:
     from custom_components.versatile_thermostat.vtherm_central_api import VersatileThermostatAPI
 
@@ -103,7 +106,19 @@ async def test_the_setup_script_sets_up_a_role_through_the_real_flows(
     assert shown.attributes["is_window_configured"] is True  # W2 can run (J4, L22)
     (plugin,) = hass.config_entries.async_entries("vtherm_smart_boiler")
     assert helper in json.dumps({**plugin.data, **plugin.options})
+    # I14.12: VT's two thresholds as the plugin suggests them, from the entity registry.
+    control = plugin.options["control"]
+    assert control["vt_device_threshold_entity"].startswith("number.")
+    assert control["vt_power_threshold_entity"].startswith("number.")
     assert await setup_script.set_up(rest, state, role) == []  # everything there: nothing made
+    # I14.12: the curve entered as the Boiler page enters it, once; the relay has none.
+    page = OverWebSocket(await connect(hass, hass_ws_client)).ws_cmd
+    assert await setup_script.enter_curve(page, role) is (role != "relay")
+    await hass.async_block_till_done()
+    (plugin,) = hass.config_entries.async_entries("vtherm_smart_boiler")
+    if role != "relay":
+        assert plugin.options["control"]["curve"] == setup_script.PAGE_CURVE
+    assert await setup_script.enter_curve(page, role) is False  # there already
 
 
 async def test_an_unknown_role_is_refused(setup_script: Any) -> None:

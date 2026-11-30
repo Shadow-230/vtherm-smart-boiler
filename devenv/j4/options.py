@@ -39,13 +39,15 @@ BASE_GATEWAY: dict[str, object] = {
     "max_flow_alarm": None,
     "max_flow_alarm_min": None,
     # Heating curve (I14.11): the slope and shift the migration fits to the earlier base — 55 °C
-    # at −15 °C on the radiators' exponent 1.3, 40.1 °C at +3 °C — within 0.3 K.
+    # at −15 °C on the radiators' exponent 1.3, 40.1 °C at +3 °C — within 0.3 K. I14.12: saved
+    # on the Boiler page (``walk.save_page``), as are the ramp and the decision interval below.
     "slope": 0.96,
     "shift": 1.5,
     "hard_min": 20.0,
     "comfort_correction": False,
     # Control behaviour; "off" is asked only at the simple level, where S-49 refuses it. VT's
-    # central boiler decides whether the boiler heats, through its helper (I12.8).
+    # central boiler decides whether the boiler heats, through its helper (I12.8). The ramp and
+    # the decision interval: the Boiler page's (I14.12).
     "vt_boiler_helper": VT_HELPER,
     "ramp_k_per_min": 1.0,
     "decision_interval_min": 5.0,

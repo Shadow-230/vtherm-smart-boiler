@@ -24,8 +24,9 @@ def _number(value: Any) -> bool:
 
 def installation_problems(answer: Mapping[str, Any], zones: Iterable[str]) -> list[str]:
     """The entry as the page draws it: its circuits with these zones, the flame and flow it
-    reads, its own entities — control the state shown, a binary sensor since I11.3 — and the
-    curve's settings."""
+    reads, its own entities — control the state shown, a binary sensor since I11.3 — the
+    curve's settings with what the page may change of them, and VT's two thresholds for its
+    tile (I14.12)."""
     problems: list[str] = []
     circuits = answer.get("circuits") or []
     if not circuits:
@@ -43,6 +44,17 @@ def installation_problems(answer: Mapping[str, Any], zones: Iterable[str]) -> li
     curve = answer.get("curve")
     if not isinstance(curve, Mapping) or not _number(curve.get("slope")):
         problems.append(f"no curve: {curve!r}")
+    else:
+        # I14.12: what the page may change, each with the settings' bounds and step.
+        page = curve.get("page") or {}
+        for key in ("slope", "shift"):
+            bounds = page.get(key) or {}
+            if not all(_number(bounds.get(name)) for name in ("min", "max", "step")):
+                problems.append(f"the page cannot change {key}: {bounds!r}")
+    # I14.12 (N30): VT's two thresholds as picked, for the page's tile — names or none.
+    thresholds = answer.get("vt_thresholds")
+    if not isinstance(thresholds, Mapping) or set(thresholds) != {"devices", "power"}:
+        problems.append(f"VT's thresholds are {thresholds!r}")
     return problems
 
 
