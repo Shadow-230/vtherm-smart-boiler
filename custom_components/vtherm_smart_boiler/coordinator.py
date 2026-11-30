@@ -497,6 +497,9 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         # Day summaries for the verdict, kept for up to a year (docs/en/specification/scope.md §10).
         self.daily: dict[float, DaySummary] = {}
         self._history_back = False  # the recorder's history has been read (or cannot be)
+        # How far back the recorder reaches — the first day it had the flame's data — with the
+        # settings key it was found under (stored): older days are not asked for again.
+        self._reach: tuple[float, str] | None = None
         # P-95 (A11): the ``[from, to)`` intervals the plugin was not running, kept as long as the
         # rolling history: unknown time in what is read back from the recorder. The last-run
         # record keeps them, with the moment the plugin last ran; the entry's store a copy.
@@ -739,6 +742,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 _LOGGER.warning("Ignoring an unreadable stored value for %s", key)
         self.fit_since = _fit_since(stored.get("fit_since"), now)
         self.long_run_totals = _totals(stored.get("long_runs"))
+        self._reach = _reach(stored.get("reach"))
         self._loaded = True
         if read.rewrite:
             # Moved from a 0.2.1 store, or taken cautiously after a loss: written at once, so
@@ -788,6 +792,10 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             "daily": {str(int(start)): day.to_dict() for start, day in sorted(self.daily.items())},
             # G11 E: long runs without warming and the correction at its limit, for 0.4's tuning.
             "long_runs": dict(self.long_run_totals),
+            # How far back the recorder reaches, with the settings it was found under.
+            "reach": None
+            if self._reach is None
+            else {"since": self._reach[0], "settings": self._reach[1]},
             # A copy of the control state: the fallback, and what 0.2.1 reads after a downgrade.
             "control": control,
             CONTROL_STORE_MARKER: CONTROL_STORE_VERSION,
@@ -904,7 +912,10 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
     async def _async_fill_days(self, now: float) -> None:
         """Day summaries from the recorder for the days before the rolling history, as far back
         as the recorder reaches — a week at a time, and at most a year: the verdict does not
-        then depend on how long the recorder keeps its data."""
+        then depend on how long the recorder keeps its data. Where it reaches no further is
+        kept: the days before it are not asked for again — a day without data is never kept, so
+        the week where the recorder's data ends would be read at every start. A change of the
+        settings key asks again: another flame entity may reach elsewhere."""
         if "recorder" not in self.hass.config.components:
             return
         try:
@@ -915,18 +926,28 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         # from the newest back.
         rolling = local_days(now - HISTORY_DAYS * DAY, now)
         fill_end = rolling[0][0] if rolling else now - HISTORY_DAYS * DAY
-        windows = local_days(now - KEEP_DAYS * DAY, fill_end)
+        reach = self._reach[0] if self._reach and self._reach[1] == self.settings_key else None
+        windows = [
+            window
+            for window in local_days(now - KEEP_DAYS * DAY, fill_end)
+            if reach is None or window[0] >= reach
+        ]
         entity_ids = self._recorded_entities()
         units = self._units(entity_ids)
         down = list(self.down)
         flame = self.config.signals.get(Signal.FLAME)
         # I14.19: a day summarised under other settings is summarised again only within the
-        # verdict's reach; an older one keeps the summary it has — a settings change no longer
+        # verdict's reach; an older day keeps the summary it has — a settings change no longer
         # reads a year back.
         again_from = now - RESUMMARISE_DAYS * DAY
+        oldest: float | None = None  # the oldest day with data among the weeks walked
         while windows and flame is not None and not self._stopped:
             chunk, windows = windows[-7:], windows[:-7]
             missing = days_to_summarise(chunk, self.daily, self.settings_key, again_from)
+            # A day kept, and not to be read again, is a day with data (``_keep_days``).
+            kept = [day[0] for day in chunk if day not in missing and day[0] in self.daily]
+            if kept:
+                oldest = min(kept) if oldest is None else min(oldest, *kept)
             if not missing:
                 continue
             # Twelve hours on each side: a burn across a midnight of the chunk is whole (P-83).
@@ -957,8 +978,15 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 _LOGGER.warning("Could not read older days from the recorder", exc_info=True)
                 return
             if summaries is None:
+                # Nothing of the flame before the newer weeks' first day with data: kept.
+                self._reach = (fill_end if oldest is None else oldest, self.settings_key)
+                self.schedule_save(SLOW_SAVE_DELAY_S)
                 return
-            self._keep_days([day for day in summaries if day.has_data], now)
+            found = [day for day in summaries if day.has_data]
+            if found:
+                first = min(day.start for day in found)
+                oldest = first if oldest is None else min(oldest, first)
+            self._keep_days(found, now)
 
     async def _async_backfill(self, now: float) -> None:
         """Rebuild the rolling history from the recorder, when it is loaded: read and turned
@@ -990,11 +1018,19 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         self.history.prepend(older)
 
     def _history_entities(self) -> list[str]:
-        """The entities whose states the history keeps: the watched ones — never VT's climates:
-        the rooms are the plugin's own reads (I12.7b) — and the helper VT's central boiler
-        switches, where one is set."""
-        entity_ids = list(self.config.watched_entities)
-        helper = self.config.vt_boiler_helper
+        """The entities whose states the history keeps: the signals', the circuits' requests
+        (I12.18), the weather and the setpoint read-back — never VT's climates: the rooms are
+        the plugin's own reads (I12.7b) — and the helper VT's central boiler switches, where
+        one is set. Not the circuits' flow and need entities, which control and the alarms read
+        live: the history keeps nothing of them, so the recorder is not asked for them."""
+        config = self.config
+        kept = {
+            *config.signals.values(),
+            *config.circuit_request_entities.values(),
+            *filter(None, [config.weather, config.setpoint_read_back]),
+        }
+        entity_ids = [entity for entity in config.watched_entities if entity in kept]
+        helper = config.vt_boiler_helper
         if helper is not None and helper not in entity_ids:
             entity_ids.append(helper)
         return entity_ids
@@ -2808,6 +2844,15 @@ def _totals(stored: object) -> dict[str, float]:
         for key, value in stored.items()
         if isinstance(value, int | float) and not isinstance(value, bool) and value >= 0
     }
+
+
+def _reach(raw: object) -> tuple[float, str] | None:
+    """How far back the recorder reaches, as stored: its first day and the settings key it was
+    found under; ``None`` for anything else — the recorder is then asked again."""
+    if not isinstance(raw, dict):
+        return None
+    since, key = _timestamp(raw.get("since")), raw.get("settings")
+    return None if since is None or not isinstance(key, str) else (since, key)
 
 
 def _created_at(entry: ConfigEntry) -> float | None:

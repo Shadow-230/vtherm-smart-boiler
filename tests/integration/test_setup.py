@@ -2538,6 +2538,127 @@ async def test_days_before_the_history_are_filled_as_far_as_the_recorder_reaches
     assert min(asked) > now - 60 * DAY  # it stopped where the recorder had no more
 
 
+async def test_the_week_where_the_recorder_ends_is_not_read_again(
+    hass: HomeAssistant, hass_storage: dict[str, Any], freezer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A day without data is never kept, so the week in which the recorder's data ends was read
+    again at every start, and the week before it once more, to find nothing. Where it ends is
+    kept now: set up again under the same settings, no day before the rolling history is asked
+    for. Under other settings it is asked again, once (another flame entity may reach
+    elsewhere); the days found are the same."""
+    from homeassistant.core import State
+
+    from custom_components.vtherm_smart_boiler import coordinator as coordinator_module
+    from custom_components.vtherm_smart_boiler.const import HISTORY_DAYS
+
+    freezer.move_to(datetime(2026, 2, 1, tzinfo=UTC))
+    now = datetime(2026, 2, 1, tzinfo=UTC).timestamp()
+    reach = now - 12.5 * DAY  # the recorder's first data, in the middle of a day
+    asked: list[float] = []
+
+    def significant_states(hass, start_time, *, end_time=None, entity_ids=None, **_kwargs):
+        asked.append(start_time.timestamp())
+        end = dt_now() if end_time is None else end_time.timestamp()
+        begin = max(start_time.timestamp(), reach)
+        if begin >= end:
+            return {}
+        flame = boiler.entity(Signal.FLAME)
+        rows, t = [], begin
+        while t < end:  # a ten-minute burn every half hour
+            moment = datetime.fromtimestamp(t, UTC)
+            rows.append(State(flame, "off", {}, last_updated=moment))
+            rows.append(State(flame, "on", {}, last_updated=moment + timedelta(minutes=5)))
+            rows.append(State(flame, "off", {}, last_updated=moment + timedelta(minutes=15)))
+            t += 1800.0
+        return {flame: [row for row in rows if row.last_updated.timestamp() < end]}
+
+    def dt_now() -> float:
+        from homeassistant.util import dt as dt_util
+
+        return dt_util.utcnow().timestamp()
+
+    class Recorder:
+        async def async_add_executor_job(self, target, *args):
+            return await hass.async_add_executor_job(target, *args)
+
+    def older_reads() -> set[float]:
+        # The weeks read before the rolling history, each by where it begins.
+        return {t for t in asked if t < dt_now() - HISTORY_DAYS * DAY - 1}
+
+    monkeypatch.setattr(coordinator_module, "_recorder", lambda hass: Recorder())
+    monkeypatch.setattr(coordinator_module, "_significant_states", lambda: significant_states)
+    hass.config.components.add("recorder")
+    boiler = FakeBoiler(hass, (Signal.FLAME, Signal.FLOW))
+    boiler.set_many({Signal.FLAME: False, Signal.FLOW: 30.0})
+    entry = entry_for(boiler)
+    await setup(hass, entry)
+    days = sorted(entry.runtime_data.daily)
+    assert days[0] <= reach < days[0] + DAY  # its first local day, partly seen
+    assert len(older_reads()) == 2  # the week where it ends, and the empty one before
+    key = entry.runtime_data.settings_key
+    assert entry.runtime_data._reach == (days[0], key)
+    asked.clear()
+    freezer.tick(60)
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    stored = hass_storage[f"{DOMAIN}.{entry.entry_id}"]["data"]  # written at the unload
+    assert stored["reach"] == {"since": days[0], "settings": key}
+    assert older_reads() == set()  # nothing before the rolling history asked for again
+    assert sorted(entry.runtime_data.daily) == days
+    # Other settings: asked again, once — the same days found.
+    asked.clear()
+    parameters = {"boiler_min_power": 5.0, "boiler_max_power": 25.0}
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, "parameters": parameters}
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert len(older_reads()) == 2
+    assert sorted(entry.runtime_data.daily) == days
+    assert entry.runtime_data._reach == (days[0], entry.runtime_data.settings_key)
+
+
+async def test_the_circuits_flow_and_need_entities_are_not_read_from_the_recorder(
+    hass: HomeAssistant, freezer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A circuit's flow and need entities were read from the recorder for eight days at each
+    start, and for every older week, then dropped: the history keeps nothing of them — control
+    and the alarms read them live. They are followed still (each change refreshes); the
+    recorder is asked only for what the history keeps, a circuit's request entity with it."""
+    freezer.move_to(datetime(2026, 1, 10, 12, tzinfo=UTC))
+    asked = _fake_recorder(hass, monkeypatch, lambda start, end, entity_ids: {})
+    boiler = FakeBoiler(hass, (Signal.FLAME, Signal.FLOW))
+    boiler.set_many({Signal.FLAME: False, Signal.FLOW: 30.0})
+    for entity, value in (
+        ("sensor.floor_flow", "31.0"),
+        ("binary_sensor.floor_asks", "off"),
+        ("sensor.floor_needs", "30.0"),
+    ):
+        hass.states.async_set(entity, value)
+    circuits = [
+        {"id": "main", "control": "unmixed_shared"},
+        {
+            "id": "floor",
+            "control": "separate",
+            "flow_entity": "sensor.floor_flow",
+            "request_entity": "binary_sensor.floor_asks",
+            "needed_entity": "sensor.floor_needs",
+        },
+    ]
+    entry = entry_for(boiler, circuits=circuits)
+    await setup(hass, entry)
+    config = entry.runtime_data.config
+    assert config.circuit_flow_entities == {"floor": "sensor.floor_flow"}
+    assert config.circuit_need_entities == {"floor": "sensor.floor_needs"}
+    assert "sensor.floor_flow" in config.watched_entities  # followed still
+    read = {entity for query in asked for entity in query["entity_ids"]}
+    assert "binary_sensor.floor_asks" in read
+    assert read == {
+        boiler.entity(Signal.FLAME),
+        boiler.entity(Signal.FLOW),
+        "binary_sensor.floor_asks",
+    }
+
+
 @pytest.mark.parametrize(("hot_water", "alarm"), [(True, "off"), (False, "on")])
 async def test_short_hot_water_draws_are_no_ignition_problem(
     hass: HomeAssistant, freezer, hot_water: bool, alarm: str
