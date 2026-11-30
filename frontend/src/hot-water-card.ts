@@ -1,6 +1,6 @@
 // The hot-water tile (docs/en/development/plans/plan-0.2-i14.md, I14.20): the boiler heats hot
-// water by its own setpoint and switch-on difference, and the plugin writes nothing for it. The
-// tile shows the temperature, the setpoint the boiler confirms, its band, whether it heats hot
+// water by its own setpoint and switch-on difference; the plugin writes to it only in its built-in
+// "heat now" (I14.21). The tile shows the temperature, the setpoint the boiler confirms, its band, whether it heats hot
 // water now and its charges; an administrator can use the user's own entities — the setpoint's,
 // the on/off, "heat now" — through Home Assistant's own actions, as a dashboard card would, or
 // start the plugin's built-in "heat now" (I14.21), whose run the plugin makes and the tile follows.
