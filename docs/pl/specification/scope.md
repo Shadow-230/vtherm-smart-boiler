@@ -70,16 +70,18 @@ sterownikiem pompy ciepła (wykluczona) ani niczym, co wysyła dane na zewnątrz
     różnią się od domyślnych.
 11. **Użytkownik decyduje, mając informacje** — wybory dotyczące sterowania należą do użytkownika: droga zapisu,
     sposób oddania sterowania, tryb sterowania (nastawa zasilania, włącz/wyłącz, a od 0.3 tryb podobny do termostatu),
-    limity, krzywa, liczba dni danych, których potrzebuje werdykt; kiedy grzać, decyduje VT
+    limity, krzywa, granice spalin; kiedy grzać, decyduje VT
     (zasada 12).
     Każdy wybór ma ostrożną wartość domyślną i opis tego, co robi i czym grozi — w config flow i w dokumentacji.
     Stałe zabezpieczenia, nie opcje, przy każdym zapisie (nastawa zasilania, włączanie i wyłączanie c.o.,
-    ograniczenie modulacji, wartości trybu podobnego do termostatu wysyłane do kotła, przekaźnik): żadnego zapisu bez
+    wartości trybu podobnego do termostatu wysyłane do kotła, przekaźnik): żadnego zapisu bez
     świeżych danych wejściowych — sterowanie temperaturą wody wymaga znanych sygnałów płomienia i zasilania,
     a łącznością przekaźnika jest sam przekaźnik; wartości w twardych granicach, z wyjątkiem „wyłączone”
     i wartości oddania, które mają własne kontrole (§7) — wartość oddania nadal mieści się w maksimum obiegu
     i w najwyższej temperaturze wody (S-21); nic nie jest zapisywane do pamięci trwałej kotła — sterowanie zapisuje
-    tylko do celów, których wartości wygasają albo które urządzenie trzyma (§7); strażnik tempa zapisu przed pętlą
+    tylko do celów, których wartości wygasają albo które urządzenie trzyma (§7), z jednym wyjątkiem,
+    na który właściciel zgodził się 2026-11-29: nastawą ciepłej wody włączaną przez użytkownika,
+    zapisywaną tylko przy ustawieniu, najwyżej 10 razy na dobę (§7); strażnik tempa zapisu przed pętlą
     wymykającą się spod kontroli (powtórzony zapis czeka najwyżej jeden krok sterowania); odczyt zwrotny każdego
     zapisu albo wartość oznaczona jako niepotwierdzona, gdy nic niezależnego od wtyczki jej nie zgłasza — własny
     zgłaszany stan przekaźnika potwierdza przekaźnik, ale nie to, że kocioł grzeje; wartość zmienioną z zewnątrz
@@ -150,6 +152,21 @@ sterownikiem pompy ciepła (wykluczona) ani niczym, co wysyła dane na zewnątrz
     a „zastosuj” (0.3) porusza się tylko w paśmie
     wokół niego (S-58).
 
+14. **Pokoje się nagrzewają, a kocioł staje** — celem są pokoje w nastawach i kocioł, który wtedy
+    staje do następnego wezwania. Obie skrajności są złe: palenie na minimum przez całą dobę, bo
+    pokoje nigdy się nie nagrzewają, i częste starty — około 30 na godzinę; kilka startów na godzinę
+    jest w porządku (decyzja właściciela, 2026-11-29). Kocioł, który długo pracuje, gdy pokoje
+    wołają na zmianę, jest w porządku; te same pokoje wołające godzinami bez przerwy — nie, i
+    wtyczka to mówi („Pokoje wciąż wołają”: kocioł bez zatrzymania przez 6 h, te same pokoje przez
+    cały ten czas poniżej nastaw o 0,2 K lub więcej albo otwarte na całość; tymczasowo, K4).
+    „Wołanie” nie oznacza tu nigdy „otwartego zaworu”: pokój, który regulator PI trzyma w nastawie,
+    otwiera zawór przez część czasu. Czy kocioł staje, gdy pokoje są ciepłe, decyduje kocioł
+    centralny VT (zasada 12): VT liczy zawór trzymany częściowo otwarty jako aktywne urządzenie,
+    więc przy progu jednego urządzenia kocioł prawie nie staje — wtyczka pokazuje, ile czasu minęło
+    od ostatniego zatrzymania kotła (przerwa 30 min lub dłuższa) oraz jaką część ostatniej doby
+    któryś pokój był aktywny, a VT wołał kocioł. Progów i licznika VT nie ma w `vtherm_api`; zostaną
+    o nie poproszeni autorzy VT (I14.15).
+
 ## 4. Poziomy użytkowników
 
 | Obszar | Zwykły użytkownik | Zaawansowany użytkownik |
@@ -177,7 +194,7 @@ To, co wtyczka może zrobić, zależy od tego, co integracja potrafi zapisać:
 
 | Klasa | Przykłady | Zakres | Od wydania |
 |---|---|---|---|
-| 1. Nastawa zasilania (+ limit modulacji) | OpenTherm (OTGW, DIYLess, ESPHome), EMS-ESP, część rozwiązań z ebusd | pełny | 0.2 |
+| 1. Nastawa zasilania | OpenTherm (OTGW, DIYLess, ESPHome), EMS-ESP, część rozwiązań z ebusd | pełny | 0.2 |
 | 2. Tylko parametry krzywej | BSB-LAN, ViCare | tylko podpowiedzi (S-56) | później |
 | 3. Włącz/wyłącz | przekaźnik na zaciskach termostatu pokojowego kotła albo encja termostatu kotła przełączana między grzaniem a wyłączeniem | włączanie i wyłączanie grzania tak, jak decyduje kocioł centralny VT, z zabezpieczeniami wtyczki | 0.2.2 |
 | 4. Tylko odczyt | dowolny | monitor | 0.2 (zbudowany jako 0.1) |
@@ -501,7 +518,7 @@ oraz przyjmuje typy odbiorników ciepła swoich stref (S-33); palnik jest wspól
   jej ciepło dostępne przez któryś z nich; w obiegu sterowanym przez inną automatykę prosi o ciepło
   zawsze, gdy chce grzać — `vtherm_api` nie mówi, które z jej urządzeń VT ma włączone (I12.7), więc
   przyjmuje się stronę cieplejszą.
-- Ochrona przed krótkimi cyklami, c.w.u. i limit modulacji działają na kocioł (wspólny palnik);
+- Ochrona przed krótkimi cyklami i c.w.u. działają na kocioł (wspólny palnik);
   strojenie krzywej, korekta komfortu i sezonowe dostrojenie działają dla każdego obiegu osobno.
 - Kondensacja zależy od łącznego powrotu wszystkich obiegów.
 
@@ -579,8 +596,8 @@ wersja podrzędna 14), co właśnie robił.
   zużycie gazu na godzinę przy minimalnej i maksymalnej mocy (m³/h, kg/h dla LPG, z danych
   technicznych w instrukcji) — z nim i bez licznika gazu; granice ciśnienia — z czujnikiem
   ciśnienia; obejście — z pompą albo sygnałem aktywnego grzania; najwyższa nastawa grzania — poza
-  przekaźnikiem; powrót dla kondensacji — dla kotła kondensacyjnego z sygnałem powrotu; progi
-  palenia i startów — z sygnałem płomienia. Zapisana wartość, której opcje nie przyjmują, jest
+  przekaźnikiem; granice spalin — dla kotła kondensacyjnego z czujnikiem spalin, a pozostałe oceny
+  monitora mają wartości w kodzie (I14.14). Zapisana wartość, której opcje nie przyjmują, jest
   pokazywana, żeby ją poprawić.
 - Zwykli użytkownicy odpowiadają na to, czego potrzebuje ich instalacja; zaawansowani mogą wypełnić
   każde pole (§4). Wpis ręczny zawsze wygrywa; dane kotła odczytane z integracji tylko
@@ -613,7 +630,7 @@ wersja podrzędna 14), co właśnie robił.
 | **Monitor** | starty na godzinę, czas palenia, udział kondensacji, gaz na stopniodzień, stan łączności; alarmy — informacyjne, z reakcją w postaci oddania sterowania tylko tam, gdzie pozwala na nią decyzja 7 (§7); **wczesne ostrzeżenie** (spaliny, zapłony, ciśnienie, histereza); **długie palenie bez ocieplania** — płomień pali się 3 h, a temperatura w pokojach nie rośnie: woda za chłodna dla pokoi, którym brakuje ciepła, kocioł na granicy swojej mocy (ostrzeżenie), woda za gorąca (`docs/en/development/plans/plan-0.2-g11.md` E); **raport wyjaśniający zmiany** (pogoda / c.w.u. / ustawienia); kontrola czujnika zewnętrznego; wykrywanie c.w.u.; **zapis prognozy** (FC0); **kontrola sygnałów** — które opcjonalne sygnały są obecne i świeże | nie |
 | **Doradca** | podpowiedzi dotyczące krzywej i ochrony przed częstymi startami, z uzasadnieniem i przyciskiem „zastosuj” | nie |
 | **Krzywa (strategia A)** | temperatura wody obok włącz/wyłącz VT, zamiast automatyzacji użytkownika; krzywa dla każdego obiegu; efektywna temperatura zewnętrzna; rampa; podtrzymanie; czujnik „nie daje ciepła” dla algorytmów stref (tylko pod sterowaniem) | tak |
-| **Ochrona przed częstymi startami** (do rozstrzygnięcia wobec zasady 12, decyzja 13) | praca cyklami przy małym obciążeniu, limit startów na godzinę, ograniczenie modulacji (zbudowane wcześniej, w I13.7, jako opcja domyślnie wyłączona: §7); **planowanie według prognozy** — przed nami łagodne godziny → długie cykle od początku (FC2) | tak |
+| **Ochrona przed częstymi startami** (do rozstrzygnięcia wobec zasad 12 i 14, decyzja 13) | praca cyklami przy małym obciążeniu, limit startów na godzinę; **planowanie według prognozy** — przed nami łagodne godziny → długie cykle od początku (FC2) | tak |
 | **Strojenie krzywej (strategia B)** | pasmo strojenia Niskie / Średnie / Wysokie / Własne (domyślnie 3 / 8 / 15 %); ręczne / półautomatyczne / automatyczne; **sezonowe dostrajanie** — każdego dnia trochę niżej, dopóki pokoje trzymają komfort; dla każdego obiegu | tak |
 | **Prognoza** | **wyprzedzanie dla wolnych odbiorników ciepła** — podnieść wodę wcześniej przed mrozem, obniżyć ją wcześniej przed ciepłym lub słonecznym dniem (FC3); czas wyprzedzenia uczony dla każdego obiegu | tak |
 | **C.w.u.** (opcjonalnie, tylko z zasobnikiem) | szybkie ładowanie, harmonogram dopasowany do okien nauki | tak |
@@ -881,34 +898,11 @@ Jak sterowanie podejmuje decyzje (zasada 12):
   sterowanie nie zostanie wyłączone. Odliczanie zaczyna się od nowa, gdy tylko któryś warunek
   przestaje być spełniony, i po poborze c.w.u.; gdy nie jest znany ani płomień, ani temperatura
   zasilania, nic nie jest oceniane. Ścieżka z przekaźnikiem ma własny dowód ciepła (§5).
-- **Ograniczenie modulacji** (I13.7; domyślnie wyłączone, poziom zaawansowany; nie dla
-  przekaźnika): gdy sterowanie trzyma kocioł, maksymalna modulacja kotła jest ograniczona do
-  wartości użytkownika, 30–100 % (70 %, gdy zaznaczone; tymczasowe, K4), aby wydłużyć pracę
-  palnika przy małym obciążeniu. Dowody są słabe — HEM-VAL-05 (DESNZ 2023): kocioł ustawiony na
-  najmniejszą moc „pracuje prawie jak włącz-wyłącz”; Bennett i in. 2019: minimum, 20–30 %
-  maksimum, daje więcej ciepła, niż potrzeba przy małym obciążeniu, a ograniczenie maksimum nie
-  zejdzie poniżej niego — więc jest proponowane, nigdy narzucane. Nigdy poniżej 30 % ani bliżej
-  niż 10 punktów od udziału minimum kotła w jego maksimum, gdy obie moce są wpisane: odczyt
-  procentu OpenTherm jako udziału mocy maksymalnej, ten, który daje mniej ciepła, więc
-  ograniczenie zostaje powyżej minimum przy każdym odczycie. Zwalniane, gdy grzeje się ciepła
-  woda, i nigdy niewłączane w kotle grzejącym c.w.u., gdy nie da się jej stwierdzić: ID 14
-  OpenTherm nie jest w specyfikacji ograniczony do grzania, a kran kotła dwufunkcyjnego zostałby
-  bez mocy (`selburnpow` EMS-ESP jest w telegramie nastaw grzania 0x1A, ale czy kocioł stosuje go
-  do c.w.u., nie jest opisane: zwalniane mimo to). Zdejmowane na 3 h, gdy zasilanie przez 10 min
-  jest ponad 5 K poniżej nastawy przy płomieniu — mniej ciepła w mróz to jego ryzyko. Zapisywane
-  przez `MM=` bramki (`set_max_modulation`, `-1` kasuje; `maxmodulation` oprogramowania, `-`
-  kasuje) co 5 min, jako wartość trzymana, tracona przy resecie PIC; na ścieżce encji do encji
-  liczbowej wybranej przez użytkownika (`selburnpow` EMS-ESP, maksymalna względna modulacja
-  ESPHome), co 30 s, gdy encja nastawy jest zadeklarowana jako wygasająca, inaczej co 5 min,
-  zwalniane na 100 % (albo maksimum encji) — na encji trzymanej aż ją pokaże, jednym zapisem
-  na wygasającej. Zwalniane przy każdym oddaniu
-  sterowania, przy zatrzymaniu, po wyłączeniu i przy następnym starcie, gdy magazyn mówi, że
-  ograniczenie może obowiązywać (zapisane przed pierwszym zapisem; magazyn, którego nie da się
-  zapisać, wstrzymuje zapis ograniczenia). Nieudany zapis jest pokazywany i ponawiany po minucie;
-  nigdy nie wstrzymuje grzania. Gdy werdykt widzi głównie krótkie palenia, a moce kotła i
-  projektowe zapotrzebowanie domu (zaufane straty ciepła) są znane, opis opcji podaje proponowaną
-  wartość — zapotrzebowanie × 1,2 jako udział maksimum, w górę do 5 %, brak przy 90 % lub więcej
-  — nigdy nie ustawianą samą.
+- **Ograniczenie modulacji** (I13.7) zostało usunięte (I14.3, decyzja właściciela z 2026-11-29):
+  moc kotła należy do kotła — dopasowuje ją instalator w kotle — a ograniczenie ustawiane z Home
+  Assistanta nie dało zysku. Ograniczenie zostawione przez wcześniejszą wersję jest raz zdejmowane
+  przy pierwszym starcie po aktualizacji, przez `MM=` bramki albo encję liczbową ograniczenia,
+  z odczytem zwrotnym, gdzie się da; zdjęcie niepotwierdzone w ciągu 2 minut daje naprawę.
 - **Ochrona kotła** opiera się na własnej logice kotła. Dwa opcjonalne sygnały przyjmują czujniki
   binarne, które wskazuje użytkownik: „własna usterka kotła: niskie ciśnienie wody” (poziom prosty)
   i „inna usterka, o której kocioł mówi, że go zatrzymuje” (poziom zaawansowany) — w `opentherm_gw`
@@ -934,7 +928,7 @@ Jak sterowanie podejmuje decyzje (zasada 12):
   oceniane z uwzględnieniem temperatury wody, bo ogrzewanie wody zmienia ciśnienie.
 
 Stałe zabezpieczenia (zasada 11) przy każdym zapisie — nastawa zasilania, włączanie i wyłączanie
-c.o., ograniczenie modulacji, wartości trybu działającego jak termostat (0.3) i przekaźnik:
+c.o., wartości trybu działającego jak termostat (0.3) i przekaźnik:
 
 - Żadnego zapisu bez świeżych danych wejściowych — danych, których używa decyzja: przy sterowaniu
   temperaturą wody musi być znany płomień i temperatura zasilania; przy przekaźniku sam przekaźnik
@@ -977,6 +971,18 @@ c.o., ograniczenie modulacji, wartości trybu działającego jak termostat (0.3)
   „Wyłączone” jest odrzucane w granicach 0.5 K od wartości oddania sterowania zadeklarowanej jako
   „urządzenie wraca do własnego sterowania” (S-49). Wartości trybu działającego jak termostat (0.3)
   pozostają w rozsądnych granicach temperatury pokojowej.
+- **Jedyny wyjątek, nastawa ciepłej wody** (I14.18; decyzja właściciela z 2026-11-29): domyślnie
+  wyłączona; na poziomie zaawansowanym, gdy kocioł grzeje ciepłą wodę, a jego połączenie potrafi ją
+  zapisać (`SW=` bramki OpenTherm przez integrację Home Assistant albo `maxdhwsetpt` firmware, albo
+  encja liczbowa wybrana przez użytkownika; nigdy przekaźnik), encja liczbowa zapisuje nastawę
+  c.w.u. kotła (ID 56). Kocioł albo jego bramka mogą trzymać ją w pamięci, która zużywa się od
+  zapisów — OTGW zapisuje każde nowe `SW=` w swoim EEPROM — więc jest zapisywana tylko wtedy, gdy
+  ustawi ją człowiek albo automatyzacja: nigdy z pętli, nigdy ponownie z własnej woli, nigdy przy
+  starcie ani przeładowaniu, najwyżej 10 razy na dobę, liczone także przez restarty (tymczasowo,
+  K4); kolejny zapis jest odrzucany. W granicach kotła (ID 48), gdy wskazano ich czujniki, w
+  zakresie wybranej encji liczbowej, a w innym razie w 35–65 °C; z odczytem zwrotnym, gdy wskazano
+  własną nastawę kotła. Zezwolenie na c.w.u. (`HW=`) nigdy nie jest wysyłane; bez harmonogramu i
+  ładowania; nic nie jest oddawane — wartość jest użytkownika, a kocioł ją trzyma.
 - Nic nie jest zapisywane w pamięci trwałej kotła: sterowanie zapisuje tylko do celów zadeklarowanych
   jako wygasające (powtarzane co 30 s) lub trzymane (urządzenie zachowuje wartość; wtyczka wysyła ją
   przy zmianie, po powrocie urządzenia i co 5 min, bez wymagania echa — tymczasowo, K4 — co zastępuje
@@ -1301,8 +1307,6 @@ Wartości domyślne opcji bezpieczeństwa i dlaczego (użytkownik przegląda je 
 | Próg „dolej wody” | brak | wartość pochodzi z instrukcji kotła; zła wartość domyślna niczego nie zatrzyma, ale wprowadzi w błąd |
 | Ostrzeżenie / alarm wysokiego ciśnienia | brak — wpisywane poniżej wartości znamionowej zaworu bezpieczeństwa, odczytanej z zaworu | wartości się różnią (często 3 bar w Europie, około 2.1 bar w Ameryce Północnej): domyślne 2.8 bar nigdy nie zadziałałoby poniżej zaworu 2.1 bar (decyzja 13 z `docs/en/development/plans/plan-0.2.3.md`) |
 | Ostrzeżenie / alarm spalin | 85 / 100 °C przy kotle kondensacyjnym; brak przy niekondensacyjnym | cieplejsze spaliny znaczą, że kocioł nie kondensuje; zbyt wysoka wartość ostrzega za późno dla plastikowych rur spalinowych; kocioł niekondensacyjny ma znacznie gorętsze spaliny (powód do potwierdzenia w K4) |
-| Częste starty | alarm: więcej niż 12 startów na godzinę; ostrzeżenie: ponad 6 na godzinę przez 3 h | alarm: jeden start na 5-minutowy cykl, domyślny w VT; ostrzeżenie (K4, decyzja użytkownika z 2026-11-17): wartość projektowa TPI dla kotłów gazowych, 6 na godzinę (Bennett 2019: u 70 % kotłów średni start grzania krótszy niż 10 min); umowna wartość, a nie próg szkodliwości podany w literaturze (I13.9); zbyt wysoka wartość ukrywa krótkie cykle |
-| Niestabilny zapłon | więcej niż 10 paleń krótszych niż minuta w ciągu doby | kilka może pochodzić z krótkich poborów c.w.u.; zbyt wiele ukryje problem z zapłonem (powód do potwierdzenia w K4) |
 | Sygnały usterki kotła | brak | użytkownik mapuje własną usterkę kotła tam, gdzie pokazuje ją integracja |
 | Zaciski termostatu (bramka) | brak — wymagane; „nie wiem” blokuje sterowanie | styk włącz/wyłącz nie mógłby ogrzać domu po awarii, gdy jest w stanie „wyłączone” (decyzja 1) |
 | „Kocioł ma własny regulator pokojowy” | nie zaznaczone | bez tego brak odpowiedzi od VT oznacza brak grzania i alarm, nigdy domysł (odpowiedzi F, M) |
@@ -1313,8 +1317,6 @@ Wartości domyślne opcji bezpieczeństwa i dlaczego (użytkownik przegląda je 
 | Samoczynny powrót po innym sterowniku | wyłączony | inny sterownik może nadal działać; użytkownik najpierw sprawdza |
 | Samoczynny powrót po oddaniu sterowania przez włącznik sterowania zewnętrznego | wyłączony — własna opcja | włącznik pokazuje „wyłączony” także wtedy, gdy człowiek celowo wyłączył sterowanie zewnętrzne (decyzja 10 z `docs/en/development/plans/plan-0.2.3.md`) |
 | Limit wieku świeżości | automatyczny: brak, dopóki źródło cztery razy nie powtórzy niezmienionej wartości, potem 5 × jego rytm i co najmniej 2 × jego drugi największy odstęp (I13.2), 10–30 min (pogoda 3–12 h) (tymczasowe, K4) | wiele źródeł raportuje tylko przy zmianie; założony limit na takim źródle zatrzymałby sterowanie przy niezmiennej pogodzie |
-| Ograniczenie modulacji (I13.7) | wyłączone; zaznaczone, 70 % (30–100 %) (tymczasowe, K4) | dowody na zysk są słabe (HEM-VAL-05; Bennett i in. 2019), a ryzyko to mniej ciepła w mróz; 70 % to ostrożna strona zakresu |
-| Krótkie palenie (monitor, 1–60 min) | poniżej 10 min (tymczasowe, K4) | liczba krótkich paleń w monitorze i jego sugestie z niej korzystają; zbyt krótki limit ukrywa krótkie cykle, zbyt długi liczy normalne palenia jako krótkie |
 
 Stałe wartości (S-37) — nie są opcjami. Każdy wiersz jest albo postanowiony (podana jest jego
 decyzja lub data), albo tymczasowy, K4; wiersz, który nie podaje żadnej decyzji — „istniejące”,
@@ -1332,6 +1334,11 @@ powierzchni podłogi; po stronie wody to około 1,0 (Olesen 2007): różnica jes
 
 | Wartość | Gdzie | Dlaczego |
 |---|---|---|
+| Częste starty: alarm powyżej 12 startów w godzinie; ostrzeżenie powyżej 6 na godzinę przez 3 h | `core/alarms.py` | wartości umowne, nie próg szkodliwości z literatury: jeden start na 5-minutowy cykl (domyślny w VT) i projektowe 6 na godzinę kotłów gazowych (Bennett 2019); nie znaleziono reguły z mocy minimalnej kotła wobec obciążenia (badanie z 2026-11-29). Bez pola od I14.14 (decyzja właściciela z 2026-11-29) |
+| Niestabilny zapłon: więcej niż 10 paleń krótszych niż minuta w ciągu doby, bez paleń na ciepłą wodę; gdy wskazano liczniki kotła nieudanych startów (OpenTherm ID 113) albo za słabego sygnału płomienia (ID 114) — ponad 2 na którymkolwiek w ciągu doby | `core/alarms.py` | krótki pobór z kranu w kotle dwufunkcyjnym nie gasi płomienia; liczniki kotła są jego własnym dowodem, oceniane po przyroście, a wyzerowanie nic nie liczy; 2 na dobę tymczasowo, K4 (nie znaleziono progu szkodliwości). Bez pola od I14.14 |
+| Krótkie palenie: poniżej 10 minut | `core/metrics.py` | wartość umowna (I13.9). Bez pola od I14.14 |
+| Powrót dla kondensacji: 55 °C dla gazu albo nieznanego paliwa, 47 °C dla oleju opałowego | `core/metrics.py` | punkt rosy wody w spalinach (55,6 °C dla gazu ziemnego bez nadmiaru powietrza, w praktyce około 55 °C; 47,0 °C dla oleju: Bosch; Viessmann UK); 51,4 °C dla LPG mieści się pod gazem, którego opcje nie rozróżniają; kocioł elektryczny niczego nie spala i jest zapisany jako niekondensacyjny, więc nic nie jest oceniane; pętle podłogówki niczego tu nie zmieniają — punkt rosy dotyczy spalin, a oceniany powrót jest powrotem kotła, ze wszystkich obiegów razem. Bez pola od I14.14 |
+| Werdykt: najpierw 7 dni danych, potem ostatnie 28 dni z danymi | `config.py` | tydzień pogody; cztery tygodnie, dłużej niż trzy, których potrzebuje sygnatura strat ciepła (Annex 71), tymczasowo, K4. Bez pola od I14.14 |
 | Krok sterowania 10 s | `const.py` | grzanie od razu podąża za decyzją VT |
 | Podtrzymanie 30 s | `control_config.py` | OTGW potrzebuje `CS` co najmniej raz na minutę |
 | Najniższe `CS` OTGW 8 °C | `transport/writers.py` | poniżej 8 °C nadpisanie nigdy nie wygasa |
@@ -1344,7 +1351,6 @@ powierzchni podłogi; po stronie wody to około 1,0 (Olesen 2007): różnica jes
 | „Wyłącz” VT wykonywane, gdy trwa 30 s; „włącz” od razu (I12.23) | `core/controller.py` | tymczasowo, K4 (decyzja użytkownika z 2026-11-28, według literatury) |
 | Utrzymanie temperatury zewnętrznej 3 h; stała czasowa temperatury zewnętrznej 3 h, 12 h, gdy w obiegu krzywej jest pokój z ogrzewaniem podłogowym (I13.8) | `core/curve.py` | utrzymanie: decyzja 9; stałe czasowe: tymczasowe, K4 (3 h: powód do potwierdzenia, Open after 0.2.2, #27; 12 h: pokoje z ogrzewaniem podłogowym reagują w ciągu 20–70 h, Kull i in. 2017, a instrukcja regulatora pogodowego filtruje przez 10–20 h dla większości budynków, Siemens LMS14 — 12 h w dolnej części, bo dłuższa średnia dłużej trzyma wodę wyżej podczas ocieplenia) |
 | Zawieszony czujnik: jedna wartość trzymana 12 h, gdy pogoda zmienia się o 3 K lub więcej; odchylenie 6 K na przestrzeni co najmniej 2 h nakładających się danych | `core/signal_check.py` | tymczasowe, K4 (powód do potwierdzenia) |
-| Ograniczenie modulacji (I13.7): nigdy poniżej 30 % ani bliżej niż 10 punktów od udziału minimum kotła w jego maksimum; zdejmowane na 3 h, gdy zasilanie przez 10 min jest ponad 5 K poniżej nastawy przy płomieniu; powtarzane co 30 s (encja wygasająca) albo co 5 min (bramka, encja trzymana); nieudany zapis albo zwolnienie, którego encja nie pokazuje, ponawiane po 60 s; odczyt oceniany po 120 s; propozycja: zapotrzebowanie × 1,2, w górę do 5 %, brak przy 90 % lub więcej | `core/modulation_cap.py`, `core/cap_suggestion.py`, `modulation_cap.py` | tymczasowe, K4 (dolna granica: minimum kotłów to 20–30 % maksimum, Bennett 2018, a ograniczenie na minimum daje pracę włącz-wyłącz, HEM-VAL-05; powtórzenia: `selburnpow` EMS-ESP wygasa w ciągu około minuty, `MM=` bramki trwa do resetu) |
 | Korekta komfortu +3 K (domyślna wartość jej limitu, opcja od 0.5 do 10 K od G11), najszybciej 30 min na K, 3 h na krawędzi, 1 K powyżej zatrzymuje wzrost; zaspokojona poniżej 70 %, brakuje 0.3 K | `core/controller.py` | postanowione 2026-09-25 |
 | Tempo i obniżenie korekty komfortu (I13.3): pokój liczy się jako niedogrzany po 2 swoich cyklach VT i 60 min bez przerwy; wzrost 1 K na 4 cykle najwolniejszego odczytywanego pokoju, nigdy szybciej niż 30 min na K; nieznany cykl liczy się jako 15 min; bez wzrostu, gdy pokój nagrzewa się po podniesieniu nastawy (0.2 K w 30 min i powrót w granice 0.3 K z reguły okna); obniżenie pod krzywą najwyżej 3 K, najszybciej 1 K na 2 h ciepła i nigdy szybciej niż połowa wzrostu, 3 K na dobę, gdy każdy pokój jest otwarty poniżej 70 %; powrót 1 K na 15 min | `core/comfort_rules.py`, `core/controller.py` | tymczasowe, K4: wolna pętla co najmniej 4 razy wolniejsza niż pętle pokoi (Skogestad 2023; Hägglund 2021); obniżenie z resetu według zaworów (Boegli i in. 2022; ASHRAE Guideline 36) |
 | Długie palenie bez nagrzewania: przebieg 3 h, przerwy płomienia do 30 min zachowane; pokój, który rośnie o mniej niż 0.2 K, się nie nagrzewa; woda doszła do nastawy, gdy zasilanie choć raz w ostatnich 30 min jest najwyżej 1 K poniżej niej albo powyżej, czy palnik gaśnie, czy nie (F15 z J4: kocioł na minimum ponad zbyt niską nastawą; uwaga użytkownika z 2026-11-22: własna histereza i opóźnienia kotła); 90 % to wysoka modulacja, przy granicy mocy z płomieniem przez cały czas; każdy pokój o 0.3 K ponad nastawą przez 1 h to woda za ciepła; średnie z 30 min | `core/long_run.py` | przerwy postanowione w K4 (użytkownik, 2026-11-17, F10 z J4: kocioł taktujący na minimum przy niedogrzanych pokojach to ten sam przypadek); reszta tymczasowa (G11 E) |
@@ -1532,8 +1538,8 @@ włączeniu nic nie rusza samo poza twardymi granicami: woda idzie za krzywą u�
 najniższej i najwyższej temperatury wody, a jedyna nauka przy sterowaniu, korekta komfortu, jest
 domyślnie wyłączona, a włączona dodaje najwyżej swój limit (domyślnie 3 K), rosnąc najwyżej o
 3 K na dobę (zasady 8 i 13; pasmo dostrajania przyjdzie później). Dlatego tydzień czekania niczego
-nie chroni. Werdykt potrzebuje określonej liczby dni danych: domyślnie 7, co najmniej 7, najwyżej
-60, liczonych w dniach kalendarzowych od utworzenia wpisu, więc utrata magazynu danych nie zaczyna
+nie chroni. Werdykt potrzebuje 7 dni danych — wartości w kodzie od I14.14 — liczonych w dniach
+kalendarzowych od utworzenia wpisu, więc utrata magazynu danych nie zaczyna
 ich liczenia od nowa (odpowiedź K). Do tego czasu, a poza sezonem także wtedy, gdy dni mijają bez
 dość danych, stan „Sterowanie” pokazuje „za mało danych” i mówi, że sterowanie zacznie się bez
 werdyktu (S-43). Werdykt jest radą; decyduje użytkownik.

@@ -84,7 +84,7 @@ def water_options(zone: str) -> dict[str, Any]:
         "boiler": {"class": "flow_setpoint", "dhw": "combi", "condensing": True},
         "parameters": {"gas_at_min_power": 0.4, "gas_at_max_power": 2.5},
         "circuits": [{"id": "main", "max_flow": 60}],
-        "monitor": {"monitoring_days": 0, "add_water_below": 1.0},
+        "monitor": {"add_water_below": 1.0},
         "control": {
             "write_path": "opentherm_gw",
             "gateway_id": "gw",
@@ -183,10 +183,17 @@ CASES: list[tuple[str, str, Change, str, str]] = [
     (
         "gas",
         "water",
-        both(without(Signal.GAS_METER), setting("parameters", value={})),
+        # I14.7: gas use switched on, neither its meter nor the rates given.
+        both(
+            without(Signal.GAS_METER),
+            setting("parameters", value={}),
+            setting("boiler", "gas_use", value=True),
+        ),
         "inactive",
         "gas_meter",
     ),
+    # I14.7: gas use switched off — the meter given, no gas figure.
+    ("gas", "water", setting("boiler", "gas_use", value=False), "inactive", "turned_off"),
     (
         "degree_days",
         "water",
@@ -555,6 +562,36 @@ async def test_a_zone_without_its_valve_makes_the_low_flow_alarm_unavailable(
     state = hass.states.get(alarm)
     assert state is not None
     assert state.state != "unavailable"
+
+
+@pytest.mark.parametrize(("marked", "widest"), [(True, 0.6), (False, 0.0)])
+async def test_a_zone_outside_the_boiler_on_purpose_is_a_path_for_the_water(
+    hass: HomeAssistant,
+    zones: FakeZones,
+    forecasts: FakeForecasts,
+    marked: bool,
+    widest: float,
+) -> None:
+    """I14.8 (N28): a zone VT's central boiler leaves out on purpose — a radiator left open as
+    the circuit's bypass, its thermostat not ticked in VT — is marked on its circuit; its open
+    valve then counts as a path for the water in the low-flow warning, as a room's does. Not
+    marked, it is no room and is not read: only the closed room counts."""
+    from custom_components.vtherm_smart_boiler.core.alarms import AlarmKind
+
+    stairs = zones.add("stairs", hvac_action="heating", valve_open_percent=60, on_percent=0.6)
+    zones.configure("stairs", used_by_controls_central_boiler=False)
+
+    def outside(options: dict[str, Any]) -> None:
+        if marked:
+            options["circuits"][0]["outside_boiler"] = [stairs]
+
+    entry = await _setup(hass, zones, "water", outside)
+    zones.set("living", hvac_action="idle", valve_open_percent=0, on_percent=0.0)
+    hass.states.async_set(ENTITIES[Signal.PUMP_RUNNING], "on")
+    await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    alarm = entry.runtime_data.data.alarms[AlarmKind.LOW_FLOW]
+    assert alarm.value == pytest.approx(widest)
 
 
 async def test_a_zone_reporting_late_does_not_keep_an_entity_from_being_created(

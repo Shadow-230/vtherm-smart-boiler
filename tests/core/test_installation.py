@@ -21,10 +21,14 @@ from custom_components.vtherm_smart_boiler.core.installation import (
 BOILER = Boiler(BoilerClass.READ_ONLY)
 
 
+# A straight circuit that feeds no underfloor loops without a mixer (I14.1).
+MAIN = Circuit("main", unmixed_underfloor=False)
+
+
 def test_lookups() -> None:
     installation = Installation(
         BOILER,
-        circuits=(Circuit("main"), Circuit("floor", CircuitControl.SEPARATE)),
+        circuits=(MAIN, Circuit("floor", CircuitControl.SEPARATE)),
         zones=(
             Zone("a", "main"),
             Zone("b", "floor", EmitterType.UNDERFLOOR),
@@ -66,7 +70,7 @@ def test_no_circuit_is_an_error() -> None:
 def test_warnings_keep_it_valid() -> None:
     installation = Installation(
         BOILER,
-        circuits=(Circuit("shared"), Circuit("spare")),
+        circuits=(Circuit("shared"), Circuit("spare", unmixed_underfloor=False)),
         zones=(Zone("a", "shared", EmitterType.UNDERFLOOR), Zone("b", "shared")),
     )
     assert set(installation.issues()) == {
@@ -91,6 +95,38 @@ def test_underfloor_cap_given_or_circuit_mixed_is_fine() -> None:
     assert installation.issues() == []
 
 
+def test_an_unmixed_circuit_must_say_whether_it_feeds_underfloor() -> None:
+    """I14.1: a circuit fed straight from the boiler says whether it feeds underfloor loops
+    without their own mixer — VT may not have handed its rooms over, so none is marked yet.
+    Unanswered or "I don't know": a warning (control blocks on it); "yes" needs the maximum, as a
+    marked underfloor room does; a marked room wins over "no"; other circuit types are not
+    asked."""
+    rooms = (Zone("r", "unanswered"), Zone("s", "yes"), Zone("t", "no"), Zone("u", "capped"))
+    installation = Installation(
+        BOILER,
+        circuits=(
+            Circuit("unanswered"),
+            Circuit("yes", unmixed_underfloor=True),
+            Circuit("no", unmixed_underfloor=False),
+            Circuit("capped", max_flow=45.0, unmixed_underfloor=True),
+            Circuit("valve", CircuitControl.PASSIVE_FIXED, fixed_temperature=40.0),
+            Circuit("marked", unmixed_underfloor=False),
+        ),
+        zones=(*rooms, Zone("v", "valve"), Zone("w", "marked", EmitterType.UNDERFLOOR)),
+    )
+    assert set(installation.issues()) == {
+        Issue(IssueCode.UNDERFLOOR_NOT_ANSWERED, Severity.WARNING, "unanswered"),
+        Issue(IssueCode.UNDERFLOOR_WITHOUT_MAX_FLOW, Severity.WARNING, "yes"),
+        Issue(IssueCode.UNDERFLOOR_WITHOUT_MAX_FLOW, Severity.WARNING, "marked"),
+    }
+    by_id = {c.circuit_id: c for c in installation.circuits}
+    assert [installation.unmixed_underfloor(by_id[c]) for c in ("unanswered", "no", "valve")] == [
+        None,
+        False,
+        False,
+    ]
+
+
 def test_a_circuit_carries_its_alarm_temperature_and_time() -> None:
     """Decision 10: a circuit with a maximum carries the too-hot alarm's temperature and time;
     none by default."""
@@ -111,7 +147,8 @@ def test_one_circuit_takes_every_room_vt_hands_over() -> None:
     )
     assert installation.every_room
     assert installation.issues() == []
-    assert Installation(BOILER, circuits=(Circuit("main"),)).issues() == []
+    alone = Installation(BOILER, circuits=(Circuit("main", unmixed_underfloor=False),))
+    assert alone.issues() == []
     resolved = installation.with_rooms(["a", "b", "a"])
     assert resolved.zones == (
         Zone("a", "main"),
@@ -185,7 +222,7 @@ def test_a_zone_split_by_its_devices_is_in_each_of_its_circuits() -> None:
     the zone itself is one, its devices are each circuit's."""
     installation = Installation(
         BOILER,
-        circuits=(Circuit("main"), Circuit("floor", CircuitControl.SEPARATE)),
+        circuits=(MAIN, Circuit("floor", CircuitControl.SEPARATE)),
         zones=(
             Zone("living", "main", devices=frozenset({"switch.radiator"})),
             Zone("living", "floor", EmitterType.UNDERFLOOR, devices=frozenset({"switch.loop"})),
@@ -204,13 +241,13 @@ def test_a_zone_listed_whole_twice_or_a_device_in_two_circuits_is_an_error() -> 
     device is one circuit's too."""
     whole = Installation(
         BOILER,
-        circuits=(Circuit("main"), Circuit("floor", CircuitControl.SEPARATE)),
+        circuits=(MAIN, Circuit("floor", CircuitControl.SEPARATE)),
         zones=(Zone("a", "main"), Zone("a", "floor", devices=frozenset({"switch.loop"}))),
     )
     assert whole.issues() == [Issue(IssueCode.DUPLICATE_ZONE, Severity.ERROR, "a")]
     shared = Installation(
         BOILER,
-        circuits=(Circuit("main"), Circuit("floor", CircuitControl.SEPARATE)),
+        circuits=(MAIN, Circuit("floor", CircuitControl.SEPARATE)),
         zones=(
             Zone("a", "main", devices=frozenset({"switch.one", "switch.two"})),
             Zone("a", "floor", devices=frozenset({"switch.two"})),
@@ -219,7 +256,7 @@ def test_a_zone_listed_whole_twice_or_a_device_in_two_circuits_is_an_error() -> 
     assert shared.issues() == [Issue(IssueCode.DUPLICATE_DEVICE, Severity.ERROR, "switch.two")]
     twice = Installation(
         BOILER,
-        circuits=(Circuit("main"),),
+        circuits=(Circuit("main", unmixed_underfloor=False),),
         zones=(
             Zone("a", "main", devices=frozenset({"switch.one"})),
             Zone("a", "main", devices=frozenset({"switch.two"})),

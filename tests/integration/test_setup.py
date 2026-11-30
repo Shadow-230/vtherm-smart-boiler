@@ -306,7 +306,13 @@ async def test_the_recorder_backfill_runs_after_setup_and_goes_before_live_sampl
     def significant_states(hass, start_time, *, end_time=None, entity_ids=None, filters=None,
                            include_start_time_state=True, significant_changes_only=True,
                            minimal_response=False, no_attributes=False):  # fmt: skip
-        asked.append({"entity_ids": entity_ids, "significant": significant_changes_only})
+        asked.append(
+            {
+                "entity_ids": entity_ids,
+                "significant": significant_changes_only,
+                "attributes": not no_attributes,
+            }
+        )
         flow = boiler.entity(Signal.FLOW)
         unit = {"unit_of_measurement": "°C"}
         return {
@@ -335,10 +341,11 @@ async def test_the_recorder_backfill_runs_after_setup_and_goes_before_live_sampl
     await hass.async_block_till_done(wait_background_tasks=True)
     assert [s.value for s in history] == [30.0, 40.0, 45.0]
     watched = list(entry.runtime_data.config.watched_entities)
-    # The rolling history first; then older days, as far as the recorder reaches (no flame
-    # there: it stops at once).
-    assert asked[0] == {"entity_ids": watched, "significant": False}
-    assert len(asked) == 2
+    # The rolling history first, one entity a query without attributes (I14.19); then older
+    # days, the flame first, as far as the recorder reaches (no flame there: it stops at once).
+    rolling = [{"entity_ids": [e], "significant": False, "attributes": False} for e in watched]
+    assert asked[: len(watched)] == rolling
+    assert asked[len(watched) :] == [rolling[watched.index(boiler.entity(Signal.FLAME))]]
 
 
 async def test_no_recorder_query_asks_for_vts_climates(
@@ -961,7 +968,7 @@ async def test_an_entry_from_before_drops_the_options_that_are_gone(
     )
     await left_control_store(hass, entry)
     await setup(hass, entry)
-    assert entry.minor_version == 25
+    assert entry.minor_version == 27
     # Minor version 3 (X6): the lowest water temperature 0.2.1 used, kept.
     assert entry.options["control"] == {
         "write_path": "entity",
@@ -1015,12 +1022,12 @@ async def test_the_alarm_migration_moves_to_the_add_water_threshold(
     await left_control_store(hass, entry)
     await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
-    assert entry.minor_version == 25
+    assert entry.minor_version == 27
     stored = entry.options["monitor"]
     assert "pressure_low_warning" not in stored
     assert "pressure_low_alarm" not in stored
     assert stored.get("add_water_below") == threshold
-    assert stored["monitoring_days"] == 7
+    assert "monitoring_days" not in stored  # I14.14: no field (minor version 27)
     # PB-72: stand-alone the ignored write's reaction is not offered, but kept: it informs.
     assert entry.options["control"]["alarm_reactions"] == {"write_ignored": "hand_back"}
     assert entry.runtime_data.config.control.reaction("write_ignored").value == "info"
@@ -1055,7 +1062,7 @@ async def test_the_alarm_migration_keeps_an_offered_reaction_and_raises_no_issue
     await left_control_store(hass, entry)
     await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
-    assert entry.minor_version == 25
+    assert entry.minor_version == 27
     assert entry.options["control"]["alarm_reactions"] == {"write_ignored": "hand_back"}
     assert ir.async_get(hass).async_get_issue(DOMAIN, f"reactions_removed_{entry.entry_id}") is None
 
@@ -1091,7 +1098,7 @@ async def test_migration_keeps_the_floor_of_a_control_section_without_it(
     await left_control_store(hass, entry)
     await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
-    assert entry.minor_version == 25
+    assert entry.minor_version == 27
     stored = entry.options.get("control")
     if hard_min is None:
         assert stored == control
@@ -1179,7 +1186,8 @@ BEFORE_21 = {  # G11 D: the curve's room temperature it ran with, Manual, now st
 }
 # 21 (2026-10-14) stored the count by zones it ran with; 22 (I12) drops the demand settings; 23
 # (I12.9) the learning pauses; 24 (I12.10) the frost settings.
-CURRENT_OPTIONS = BEFORE_21
+# I14.14 (27): the monitor's values that lost their fields go — the days of data among them.
+CURRENT_OPTIONS = BEFORE_21 | {"monitor": {"add_water_below": 0.8}}
 STORED_BY_MINOR[8] = BEFORE_21 | {"reference_room": {"strategy": "average"}}
 STORED_BY_MINOR[9] = BEFORE_21 | {"monitor": {**BEFORE_21["monitor"], "foreign_heat_hold_min": 30}}
 STORED_BY_MINOR[10] = BEFORE_21 | {  # I8.1a, I8.1c: reference room, foreign heat gone
@@ -1212,7 +1220,21 @@ STORED_BY_MINOR[23] = CURRENT_OPTIONS | {  # I12.9: no learning pauses; frost se
     }
 }
 STORED_BY_MINOR[24] = CURRENT_OPTIONS  # I12.10: frost protection is VT's
-STORED_BY_MINOR[25] = CURRENT_OPTIONS  # I12.11: the rooms are VT's; no zones here
+STORED_BY_MINOR[25] = CURRENT_OPTIONS | {  # I12.11: no zones here; the cap's tick and value
+    "control": {**CURRENT_OPTIONS["control"], "modulation_cap": True, "modulation_cap_pct": 70}
+}
+STORED_BY_MINOR[26] = CURRENT_OPTIONS | {  # I14.3: the cap gone; the monitor's values stored
+    "monitor": {
+        "add_water_below": 0.8,
+        "monitoring_days": 10,
+        "verdict_window_days": 30,
+        "condensing_return": 52,
+        "short_burn_min": 8,
+        "starts_per_hour_limit": 9,
+        "unstable_burns_limit": 4,
+    }
+}
+STORED_BY_MINOR[27] = CURRENT_OPTIONS  # I14.14: the monitor's judgements without fields
 
 
 def through_21(section: dict[str, Any]) -> dict[str, Any]:
@@ -1251,8 +1273,8 @@ async def test_an_entry_from_before_keeps_the_high_pressure_limits_it_ran_with(
         domain=DOMAIN, title="Boiler", data={}, options=options, version=1, minor_version=minor
     )
     await setup(hass, entry)
-    assert entry.minor_version == 25
-    assert entry.options["monitor"] == {"monitoring_days": 7, **expected}
+    assert entry.minor_version == 27
+    assert entry.options["monitor"] == expected  # I14.14: the days of data have no field
     key = f"{entry.entry_id}_alarm_pressure_high"
     found = er.async_get(hass).async_get_entity_id("binary_sensor", DOMAIN, key)
     assert (found is not None) is bool(expected)
@@ -1325,7 +1347,7 @@ async def test_the_curves_design_outdoor_temperature_becomes_the_buildings(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 25
+    assert entry.minor_version == 27
     assert dict(entry.options) == expected
     assert ("replaces the building's -20.0 °C" in caplog.text) is replaced
 
@@ -1362,7 +1384,7 @@ async def test_an_upgraded_entry_keeps_the_comfort_correction_it_ran_with(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 25  # through the later steps too
+    assert entry.minor_version == 27  # through the later steps too
     assert entry.options.get("control") == (None if expected is None else through_21(expected))
 
 
@@ -1385,11 +1407,12 @@ async def test_an_upgraded_entry_drops_foreign_heat(hass: HomeAssistant) -> None
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 25
+    assert entry.minor_version == 27
     # I8.7c (minor version 20): the zone moved to the circuit the options implied; 25
     # (I12.11): the only circuit takes every room, its list and the zones' section gone.
     implied = {"id": "main", "control": "unmixed_shared"}
-    assert dict(entry.options) == {"circuits": [implied], "monitor": {"monitoring_days": 7}}
+    # I14.14 (27): the days of data have no field.
+    assert dict(entry.options) == {"circuits": [implied], "monitor": {}}
 
 
 @pytest.mark.parametrize(
@@ -1445,7 +1468,7 @@ async def test_an_upgraded_entry_drops_the_correction_range(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 25
+    assert entry.minor_version == 27
     assert entry.options["control"] == through_21(expected)
 
 
@@ -1511,7 +1534,7 @@ async def test_an_upgraded_entry_keeps_the_heat_loss_it_entered(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 25
+    assert entry.minor_version == 27
     assert dict(entry.options) == expected
 
 
@@ -1538,7 +1561,7 @@ async def test_room_temperature_only_reads_as_monitoring_only(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 25
+    assert entry.minor_version == 27
     assert entry.options["boiler"] == boiler | {"control_mode": expected}
 
 
@@ -1589,7 +1612,7 @@ async def test_the_mqtt_topics_are_stored_once(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 25
+    assert entry.minor_version == 27
     assert entry.options["boiler"] == expected_boiler
     assert entry.options["control"] == through_21(expected_control)
     assert ("is replaced by the control's" in caplog.text) is (boiler.get("mqtt_node") == "old")
@@ -1642,7 +1665,7 @@ async def test_a_gateways_monitor_mode_is_monitoring_only(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 25
+    assert entry.minor_version == 27
     assert entry.options["boiler"] == expected_boiler
     assert entry.options["control"] == through_21(expected_control)
 
@@ -1711,7 +1734,7 @@ async def test_a_relay_answers_and_limits_follow_the_signals(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 25
+    assert entry.minor_version == 27
     assert dict(entry.options) == expected
 
 
@@ -1760,7 +1783,7 @@ async def test_the_read_backs_become_boiler_signals(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 25
+    assert entry.minor_version == 27
     assert entry.options["signals"] == expected_signals
     assert entry.options["control"] == through_21({"write_path": "opentherm_gw", "hard_min": 25.0})
     assert ("is replaced by the control's read-back" in caplog.text) is (
@@ -1843,7 +1866,7 @@ async def test_the_highest_water_temperature_becomes_the_circuits(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 25
+    assert entry.minor_version == 27
     # Minor version 20 gave each circuit its list of zones (none here); 25 drops the only
     # circuit's (I12.11: it takes every room) — one circuit in each case here.
     if isinstance(expected.get("control"), dict):
@@ -1908,7 +1931,7 @@ async def test_the_zones_become_the_circuits(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 25
+    assert entry.minor_version == 27
     if expected is None:  # left at 20; 25 drops the zones' section, and an only circuit's list
         expected = {k: v for k, v in options.items() if k != "zones"}
     assert dict(entry.options) == expected
@@ -1947,8 +1970,8 @@ async def test_the_rooms_come_from_vt_after_the_migration(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 25
-    assert dict(entry.options) == {"circuits": expected, "monitor": {"monitoring_days": 7}}
+    assert entry.minor_version == 27
+    assert dict(entry.options) == {"circuits": expected, "monitor": {}}  # I14.14 (27)
 
 
 async def test_signals_of_another_shape_keep_the_read_backs_where_they_were(
@@ -2002,9 +2025,9 @@ async def test_an_upgraded_entry_drops_the_zone_values(hass: HomeAssistant) -> N
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 25
+    assert entry.minor_version == 27
     # 20 left the zone that is no mapping for the check; 25 (I12.11) drops the zones' section.
-    assert dict(entry.options) == {"monitor": {"monitoring_days": 7}}
+    assert dict(entry.options) == {"monitor": {}}  # I14.14 (27): the days of data, no field
 
 
 async def test_an_upgraded_entry_drops_the_reference_room(hass: HomeAssistant) -> None:
@@ -2023,7 +2046,7 @@ async def test_an_upgraded_entry_drops_the_reference_room(hass: HomeAssistant) -
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 25
+    assert entry.minor_version == 27
     assert dict(entry.options) == kept
 
 
@@ -2069,7 +2092,7 @@ async def test_an_upgraded_entry_keeps_the_curves_room_it_ran_with(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 25
+    assert entry.minor_version == 27
     assert entry.options["control"] == through_21(expected)
 
 
@@ -2124,7 +2147,7 @@ async def test_vts_central_boiler_takes_over_the_demand_settings(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 25
+    assert entry.minor_version == 27
     assert entry.options["control"] == expected
     found = ir.async_get(hass).async_get_issue(DOMAIN, f"vt_settings_moved_{entry.entry_id}")
     if told is None:
@@ -2168,7 +2191,7 @@ async def test_frost_protection_moving_to_vt_is_told_once(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 25
+    assert entry.minor_version == 27
     assert not {"frost_limit", "frost_release"} & set(entry.options["control"])
     issue_id = f"frost_moved_to_vt_{entry.entry_id}"
     found = ir.async_get(hass).async_get_issue(DOMAIN, issue_id)
@@ -2201,8 +2224,10 @@ async def test_an_entry_of_any_earlier_minor_version_migrates_to_this_ones_optio
     water temperature as the circuit's (19, I8), the zones as the circuits' (20, I8), the
     count by zones it ran with (21, 2026-10-14), the demand settings gone (22, I12): VT's
     central boiler decides, the learning pauses gone (23, I12.9), the frost settings gone (24,
-    I12.10): frost protection is VT's, and the zones' section with the only circuit's list (25,
-    I12.11): the rooms are VT's. Every starting point ends with the same options;
+    I12.10): frost protection is VT's, the zones' section with the only circuit's list (25,
+    I12.11): the rooms are VT's, the modulation cap's tick and value (26, I14.3), and the
+    monitor's values that lost their fields (27, I14.14). Every
+    starting point ends with the same options;
     an entry already current is left as it is, and warns of nothing."""
     from homeassistant.helpers import issue_registry as ir
 
@@ -2475,6 +2500,37 @@ async def test_short_hot_water_draws_are_no_ignition_problem(
         await hass.async_block_till_done()
     # P-80: the count comes from the analysis' burns, as of its last run.
     await analyse_now(entry.runtime_data)
+    await hass.async_block_till_done()
+    ignition = hass.states.get(entity_id(hass, entry, "binary_sensor", "alarm_unstable_ignition"))
+    assert ignition.state == alarm
+
+
+@pytest.mark.parametrize(("rises", "alarm"), [(2, "off"), (3, "on")])
+async def test_the_boilers_own_failed_start_count_judges_unstable_ignition(
+    hass: HomeAssistant, freezer, rises: int, alarm: str
+) -> None:
+    """I14.14: with the boiler's own count of unsuccessful burner starts mapped (OpenTherm ID
+    113), unstable ignition is judged by its rise over the day — more than 2 warns — and not by
+    short burns, which here there are none of."""
+    freezer.move_to(datetime(2026, 1, 10, 6, tzinfo=UTC))
+    boiler = FakeBoiler(hass, (Signal.FLAME, Signal.FLOW))
+    boiler.set_many({Signal.FLAME: False, Signal.FLOW: 30.0})
+    counter = "sensor.fake_boiler_failed_starts"
+    hass.states.async_set(counter, "40")
+    entry = entry_for(boiler)
+    signals = {**entry.options["signals"], "failed_ignitions": counter}
+    entry = MockConfigEntry(
+        domain=DOMAIN, title="Boiler", data={}, options={**entry.options, "signals": signals}
+    )
+    await setup(hass, entry)
+    freezer.tick(timedelta(hours=13))
+    for count in range(41, 41 + rises):
+        freezer.tick(timedelta(minutes=30))
+        hass.states.async_set(counter, str(count))
+        await hass.async_block_till_done()
+    freezer.tick(timedelta(minutes=1))
+    await analyse_now(entry.runtime_data)
+    await entry.runtime_data.async_refresh()  # the monitor's next run judges the alarms
     await hass.async_block_till_done()
     ignition = hass.states.get(entity_id(hass, entry, "binary_sensor", "alarm_unstable_ignition"))
     assert ignition.state == alarm
@@ -3338,7 +3394,8 @@ async def test_analysis_during_backfill_keeps_no_partial_days(
         ({"parameters": {"boiler_min_power": 4.0, "boiler_max_power": 25.0,
                          "water_volume": 120.0}}, True),
         ({"signals": "add pressure"}, True),
-        ({"monitor": {"short_burn_min": 5}}, False),
+        # I14.14: the condensing return follows the fuel — oil's dew point, not gas's.
+        ({"boiler": {"heat_source": "oil"}}, False),
     ],
 )  # fmt: skip
 async def test_an_unrelated_option_keeps_the_stored_days(
@@ -3346,7 +3403,8 @@ async def test_an_unrelated_option_keeps_the_stored_days(
 ) -> None:
     """P-87: any option change made every stored day stop counting — the verdict shrank to what
     the recorder still held. Only what a day's summary depends on does that now: the water
-    volume or a pressure signal keep the days; the short-burn limit does not."""
+    volume or a pressure signal keep the days; the fuel, which sets the condensing return, does
+    not."""
     freezer.move_to(datetime(2026, 2, 1, tzinfo=UTC))
     now = datetime(2026, 2, 1, tzinfo=UTC).timestamp()
     boiler = FakeBoiler(hass, (Signal.FLAME, Signal.FLOW, Signal.RETURN))
@@ -3740,7 +3798,12 @@ def test_percent_sensors_use_unit_of_ratio() -> None:
     percents = [
         d for d in sensor.BOILER_SENSORS if d.native_unit_of_measurement == UnitOfRatio.PERCENTAGE
     ]
-    assert {d.key for d in percents} == {"short_burn_share", "condensing_share", "change_report"}
+    assert {d.key for d in percents} == {
+        "short_burn_share",
+        "condensing_share",
+        "change_report",
+        "room_active_share",  # I14.15
+    }
     assert all(type(d.native_unit_of_measurement) is UnitOfRatio for d in percents)
     source = (Path(sensor.__file__)).read_text(encoding="utf-8")
     assert "PERCENTAGE," not in source.replace("UnitOfRatio.PERCENTAGE,", "")

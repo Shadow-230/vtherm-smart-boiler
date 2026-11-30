@@ -52,6 +52,9 @@ async def test_diagnostics_are_redacted(
     # I12.11: the rooms, and the thermostats VT hands over that its central boiler does not
     # count; VT's central mode is not read.
     assert result["rooms"] == [zone["state"]["zone_id"]]
+    # I14.19: the history's size, each series and in all.
+    samples = result["history_samples"]
+    assert samples["total"] >= sum(v for k, v in samples.items() if k not in ("total", "rooms"))
     assert result["thermostats_not_counted"] == [zones.stand_in.entity_id]
     assert "central_mode" not in result
     assert "zones_through_vtherm_api" not in result
@@ -117,7 +120,6 @@ async def test_the_control_section_keeps_what_is_not_personal(
             "signals": boiler.mapping(),
             "boiler": {"class": "flow_setpoint", "dhw": "combi"},
             "zones": [{"entity_id": living}],
-            "monitor": {"monitoring_days": 0},
             "control": {
                 "write_path": "opentherm_gw",
                 "gateway_id": "gw-in-the-cellar",

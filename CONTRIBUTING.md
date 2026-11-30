@@ -28,9 +28,11 @@ every minute. Changes are therefore small, tested and reviewed before they reach
   pushes the tag on `main` (`git tag v0.2.3-beta.1 origin/main`, then
   `git push origin v0.2.3-beta.1`). The workflow **Release** (`.github/workflows/release.yml`)
   checks that the tag is on `main`, that it is the manifest's version and that the changelog has
-  its section (`scripts/release.py`), then drafts the GitHub release: a pre-release for a beta or
-  a release candidate, the changelog's section as its notes, and `vtherm_smart_boiler.zip`, the
-  integration's folder for a manual installation. The owner edits the notes and publishes. A
+  its section (`scripts/release.py`), then drafts the GitHub release, titled with the version
+  alone: a pre-release for a beta or a release candidate, the changelog's section as its notes
+  (its wrapped lines joined, as GitHub shows every line break) with a link comparing it with the
+  version before, and `vtherm_smart_boiler.zip`, the integration's folder for a manual
+  installation. The owner edits the notes and publishes. A
   release made with GitHub's form instead only gets the zip added.
 - HACS and the Marketplace install the tag's own files, not the zip: `hacs.json` has no
   `zip_release`. While only pre-releases exist, a first install takes `main`, which has no zip, so

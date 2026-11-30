@@ -17,6 +17,7 @@ from ..units import (
     signal_value,
     temperature_to_celsius,
     temperature_unit_known,
+    unitless_temperature,
 )
 
 if TYPE_CHECKING:
@@ -35,16 +36,29 @@ def changed_at(state: State) -> float:
     return state.last_updated.timestamp()
 
 
+def unitless(hass: HomeAssistant) -> str | None:
+    """The unit taken for a temperature entity that states none, by Home Assistant's own unit
+    (I14.2, ``unitless_temperature``)."""
+    return unitless_temperature(hass.config.units.temperature_unit)
+
+
 def reading_from_state(
-    signal: Signal, state: State | None, *, from_gateway: bool = False
+    signal: Signal,
+    state: State | None,
+    *,
+    from_gateway: bool = False,
+    unitless: str | None = "°C",
+    unit: object = None,
 ) -> Reading:
     """A signal's reading from its entity's state; a missing entity is unknown.
     ``from_gateway``: the entity is the OpenTherm Gateway's — its 0 is unknown for pressure and
-    measured temperatures (P-17, PB-21)."""
+    measured temperatures (P-17, PB-21). ``unitless``: the unit of a temperature without one.
+    ``unit``: the unit of a recorded state read without its attributes (I14.19) — the entity's
+    unit now; a state's own unit comes first."""
     if state is None:
         return Reading(None, None)
-    unit = state.attributes.get("unit_of_measurement")
-    value = signal_value(signal, state.state, unit, zero_is_unknown=from_gateway)
+    unit = state.attributes.get("unit_of_measurement", unit)
+    value = signal_value(signal, state.state, unit, zero_is_unknown=from_gateway, unitless=unitless)
     return Reading(value, reported_at(state), changed_at(state))
 
 
@@ -158,17 +172,25 @@ class EntityTransport:
         return Reading(found.value, heard, found.changed_at)
 
     def reading_of(
-        self, signal: Signal, state: State | None, outdoor: GatewayOutdoor | None = None
+        self,
+        signal: Signal,
+        state: State | None,
+        outdoor: GatewayOutdoor | None = None,
+        unit: object = None,
     ) -> Reading:
         """A state of the signal's entity as a reading — the live one, or a recorded one. The
         gateway's outdoor temperature goes through its zero rule (PB-21, M1), with ``outdoor``
         as the memory — recorded states in time order bring their own; the live one by
-        default."""
+        default. ``unit``: a recorded state's unit where it was read without its attributes
+        (I14.19)."""
+        no_unit = unitless(self._hass)
         if signal is Signal.OUTDOOR and signal in self.gateway:
             memory = self.outdoor if outdoor is None else outdoor
-            reading = reading_from_state(signal, state)
+            reading = reading_from_state(signal, state, unitless=no_unit, unit=unit)
             return Reading(memory.read(reading.value), reading.reported_at, reading.changed_at)
-        return reading_from_state(signal, state, from_gateway=signal in self.gateway)
+        return reading_from_state(
+            signal, state, from_gateway=signal in self.gateway, unitless=no_unit, unit=unit
+        )
 
     def snapshot(self, now: float) -> BoilerSnapshot:
         """Every mapped signal at ``now``; an unmapped signal is absent."""
@@ -180,17 +202,17 @@ FLOW_LOW, FLOW_HIGH = -20.0, 110.0
 
 def read_temperature(hass: HomeAssistant, entity_id: str) -> Reading:
     """A water temperature entity (e.g. a mixed circuit's flow) in °C, plausibility-checked."""
-    return temperature_from_state(hass.states.get(entity_id))
+    return temperature_from_state(hass.states.get(entity_id), unitless(hass))
 
 
-def temperature_from_state(state: State | None) -> Reading:
+def temperature_from_state(state: State | None, unitless: str | None = "°C") -> Reading:
     if state is None:
         return Reading(None, None)
     number = parse_number(state.state)
     value = (
         None
         if number is None
-        else temperature_to_celsius(number, state.attributes.get("unit_of_measurement"))
+        else temperature_to_celsius(number, state.attributes.get("unit_of_measurement"), unitless)
     )
     if value is not None and not FLOW_LOW <= value <= FLOW_HIGH:
         value = None
@@ -236,10 +258,12 @@ def weather_from_state(state: State | None) -> Reading:
 def read_bounds(hass: HomeAssistant, entity_id: str) -> tuple[float | None, float | None]:
     """The ``min`` and ``max`` a number or input_number entity accepts, in °C; ``None`` where
     unknown — also in a unit that is not a temperature."""
-    return bounds_from_state(hass.states.get(entity_id))
+    return bounds_from_state(hass.states.get(entity_id), unitless(hass))
 
 
-def bounds_from_state(state: State | None) -> tuple[float | None, float | None]:
+def bounds_from_state(
+    state: State | None, unitless: str | None = "°C"
+) -> tuple[float | None, float | None]:
     if state is None:
         return None, None
     unit = state.attributes.get("unit_of_measurement")
@@ -247,25 +271,25 @@ def bounds_from_state(state: State | None) -> tuple[float | None, float | None]:
 
     def celsius(key: str) -> float | None:
         number = parse_number(state.attributes.get(key))
-        return None if number is None else temperature_to_celsius(number, unit)
+        return None if number is None else temperature_to_celsius(number, unit, unitless)
 
     return celsius("min"), celsius("max")
 
 
 def temperature_unit_of(hass: HomeAssistant, entity_id: str) -> bool | None:
-    """Whether an entity's unit is a temperature unit (none counts as °C); ``None`` when the
-    entity is missing."""
+    """Whether an entity's unit is a temperature unit (none counts as °C where Home Assistant
+    runs in °C, as unknown where it runs in °F — I14.2); ``None`` when the entity is missing."""
     state = hass.states.get(entity_id)
     if state is None:
         return None
     unit = state.attributes.get("unit_of_measurement")
-    return temperature_unit_known(unit if isinstance(unit, str) else None)
+    return temperature_unit_known(unit if isinstance(unit, str) else None, unitless(hass))
 
 
 def read_grid(hass: HomeAssistant, entity_id: str) -> Grid | None:
     """A setpoint entity's grid in its own unit (P-15)."""
     state = hass.states.get(entity_id)
-    return grid_from_state(state, step_scale(hass, state))
+    return grid_from_state(state, step_scale(hass, state), unitless(hass))
 
 
 def step_scale(hass: HomeAssistant, state: State | None) -> float:
@@ -294,15 +318,18 @@ def _kelvin_size(unit: object) -> float | None:
     return None if zero is None or one is None else one - zero
 
 
-def grid_from_state(state: State | None, step_scale: float = 1.0) -> Grid | None:
+def grid_from_state(
+    state: State | None, step_scale: float = 1.0, unitless: str | None = "°C"
+) -> Grid | None:
     """A number or input_number entity's grid: its ``step``, counted from its ``min`` (else 0),
     within its ``min`` and ``max``, in its own unit, with that unit's conversion from °C.
-    ``step_scale`` turns the ``step`` into the shown unit (PB-42, ``step_scale()``).
-    ``None`` without a step above 0, or in a unit that is not a temperature."""
+    ``step_scale`` turns the ``step`` into the shown unit (PB-42, ``step_scale()``);
+    ``unitless`` is the unit of an entity without one (I14.2). ``None`` without a step above 0,
+    or in a unit that is not a temperature."""
     if state is None:
         return None
     unit = state.attributes.get("unit_of_measurement")
-    zero, one = celsius_to(0.0, unit), celsius_to(1.0, unit)
+    zero, one = celsius_to(0.0, unit, unitless), celsius_to(1.0, unit, unitless)
     step = shown_step(state, step_scale)
     if zero is None or one is None or step is None:
         return None

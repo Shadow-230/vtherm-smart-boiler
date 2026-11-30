@@ -318,6 +318,12 @@ class Rig:
 FITTING_KIND = {"gateway_with_thermostat": "opentherm", "gateway_standalone": "none"}
 
 
+# The circuit straight from the boiler, answered "no underfloor without a mixer" (I14.1).
+STRAIGHT_CIRCUIT = {"id": "main", "control": "unmixed_shared", "unmixed_underfloor": "no"}
+# The same circuit as its form is answered.
+STRAIGHT_CIRCUIT_ANSWER = {"control": "unmixed_shared", "unmixed_underfloor": "no"}
+
+
 def options(zones: FakeZones, **control: Any) -> dict[str, Any]:
     """An entry's options with control through the gateway; a gateway topology gets the kind
     that fits it unless one is given — ``thermostat_kind=None``: no answer, as an entry from
@@ -342,7 +348,8 @@ def options(zones: FakeZones, **control: Any) -> dict[str, Any]:
     return {
         "signals": {s.value: BOILER_ENTITIES[s] for s in SIGNALS},
         "boiler": {"class": "flow_setpoint", "dhw": "combi"},
-        "monitor": {"monitoring_days": 0},
+        "monitor": {},
+        "circuits": [STRAIGHT_CIRCUIT],
         "control": control_options,
     }
 
@@ -597,12 +604,13 @@ async def test_control_is_off_by_default(rig: Rig) -> None:
     assert rig.gateway.calls == []
 
 
+@pytest.mark.usefixtures("seven_days_of_data")
 async def test_control_is_not_held_back_on_the_first_day(rig: Rig) -> None:
     """The user's decision of 2026-10-08: no monitoring period holds control back. The entry is
-    created now with 7 days of data for the verdict; switching on works at once, control heats
+    created now, its verdict needing 7 days of data; switching on works at once, control heats
     and writes, and the switch shows that there is no verdict yet. One entry per test of this
     single-entry integration (P-125, T11)."""
-    await set_up(rig, add_entry(rig, options(rig.zones) | {"monitor": {"monitoring_days": 7}}))
+    await set_up(rig, add_entry(rig, options(rig.zones)))
     await rig.switch(True)
     await rig.advance(30)
     switch = rig.state("binary_sensor", "control")
@@ -1608,7 +1616,10 @@ async def test_only_allowed_services_are_called(rig: Rig) -> None:
     assert unit.allowed_services == {
         ("opentherm_gw", "set_control_setpoint"),
         ("opentherm_gw", "set_central_heating_ovrd"),
+        # I14.3: the release of a modulation cap an earlier version may have left.
+        ("opentherm_gw", "set_max_modulation"),
     }
+    assert ("opentherm_gw", "set_max_modulation") not in rig.plugin_calls()
 
 
 async def test_control_comes_back_after_a_restart(
@@ -4756,13 +4767,12 @@ async def test_setup_failing_before_the_store_is_read_leaves_it_intact(
 async def start_created(
     rig: Rig, hass_storage: dict[str, Any], created_at: Any, **main: Any
 ) -> MockConfigEntry:
-    """An entry created at ``created_at`` that ran before, its verdict needing 7 days of data;
-    ``main``: the entry store's fields."""
+    """An entry created at ``created_at`` that ran before; ``main``: the entry store's fields."""
     entry = MockConfigEntry(
         domain=DOMAIN,
         title="Boiler",
         data={},
-        options=options(rig.zones) | {"monitor": {"monitoring_days": 7}},
+        options=options(rig.zones),
     )
     entry.created_at = created_at
     entry.add_to_hass(rig.hass)
@@ -7241,7 +7251,7 @@ async def test_a_hand_back_value_above_the_maximum_is_refused(rig: Rig) -> None:
         flow = await configure(flow["flow_id"], {})
     # A later step lowers the maximum: the circuit's highest water temperature (I8, F2).
     flow = await configure(flow["flow_id"], {"next_step_id": "circuit_1"})
-    flow = await configure(flow["flow_id"], {"control": "unmixed_shared", "max_flow": 55})
+    flow = await configure(flow["flow_id"], STRAIGHT_CIRCUIT_ANSWER | {"max_flow": 55})
     flow = await _saved(rig, flow)
     assert flow["step_id"] == "control_entity"  # the save found the lowered maximum
     assert flow["errors"] == {"base": "hand_back_value_above_max"}
@@ -10179,6 +10189,86 @@ async def test_no_room_vt_counts_raises_the_information_issue_and_heats_nothing(
     assert "demand" in rig.state("sensor", "control_state").attributes["reasons"]
 
 
+async def test_a_thermostat_left_out_on_purpose_is_marked_through_the_repair(rig: Rig) -> None:
+    """I14.8 (N28): the uncounted thermostats' repair is fixable. A parent over other VT
+    thermostats is never named; a zone left out of VT's boiler on purpose (a bypass) is marked
+    in the repair, kept on the circuit and named no more — the circuit's form undoes it — while
+    one the user does not pick stays named, to be ticked in VT. Picking none says so."""
+    from custom_components.vtherm_smart_boiler.repairs import (
+        OutsideBoilerFlow,
+        async_create_fix_flow,
+    )
+
+    rig.zones.stand_in.entry_infos |= {"used_by_controls_central_boiler": True}
+    living = rig.zones.entities["living"]
+    stairs = rig.zones.add("stairs", hvac_action="heating", valve_open_percent=60)
+    rig.zones.add("garage")
+    kitchen = rig.zones.add("kitchen")
+    for zone_id in ("stairs", "garage"):
+        rig.zones.configure(zone_id, used_by_controls_central_boiler=False)
+    rig.zones.configure(
+        "kitchen",
+        used_by_controls_central_boiler=False,
+        thermostat_type="thermostat_over_climate",
+        underlying_entity_ids=[living],
+    )
+    await start(rig)
+    await rig.advance(60)
+    found = issue(rig, "vt_thermostats_not_counted")
+    assert found is not None
+    assert found.is_fixable
+    assert found.data == {"entry_id": rig.entry.entry_id}
+    named = found.translation_placeholders["zones"]
+    assert "fake stairs" in named
+    assert "fake garage" in named
+    assert "fake kitchen" not in named  # a parent
+    flow = await async_create_fix_flow(rig.hass, found.issue_id, found.data)
+    assert isinstance(flow, OutsideBoilerFlow)
+    flow.hass = rig.hass
+    shown = await flow.async_step_init()
+    assert shown["step_id"] == "choose"
+    refused = await flow.async_step_choose({"outside_boiler": []})
+    assert refused["errors"] == {"base": "nothing_picked"}
+    done = await flow.async_step_choose({"outside_boiler": [stairs]})
+    assert done["type"] == "create_entry"
+    await rig.hass.async_block_till_done()
+    await rig.advance(60)
+    assert rig.entry.options["circuits"][0]["outside_boiler"] == [stairs]
+    left = issue(rig, "vt_thermostats_not_counted")
+    assert left is not None
+    assert left.translation_placeholders["zones"] == "fake garage"
+    assert kitchen not in rig.entry.runtime_data.link.rooms()
+
+
+async def test_the_outside_boiler_repair_at_its_edges(rig: Rig) -> None:
+    """I14.8: with two circuits the repair asks which one the picked zones are on and marks them
+    there; once nothing is left to name (ticked in VT meanwhile) it closes at once; with the
+    entry not running it aborts."""
+    from custom_components.vtherm_smart_boiler.repairs import OutsideBoilerFlow
+
+    rig.zones.stand_in.entry_infos |= {"used_by_controls_central_boiler": True}
+    stairs = rig.zones.add("stairs", hvac_action="heating", valve_open_percent=60)
+    rig.zones.configure("stairs", used_by_controls_central_boiler=False)
+    two = [STRAIGHT_CIRCUIT, {"id": "attic", "control": "separate", "zones": []}]
+    await set_up(rig, add_entry(rig, options(rig.zones) | {"circuits": two}))
+    await rig.advance(60)
+    flow = OutsideBoilerFlow(rig.entry.entry_id)
+    flow.hass = rig.hass
+    shown = await flow.async_step_init()
+    assert "circuit" in {str(key) for key in shown["data_schema"].schema}
+    done = await flow.async_step_choose({"outside_boiler": [stairs], "circuit": "1"})
+    assert done["type"] == "create_entry"
+    await rig.hass.async_block_till_done()
+    assert rig.entry.options["circuits"][1]["outside_boiler"] == [stairs]
+    await rig.advance(60)
+    again = OutsideBoilerFlow(rig.entry.entry_id)
+    again.hass = rig.hass
+    assert (await again.async_step_init())["type"] == "create_entry"  # nothing left to name
+    gone = OutsideBoilerFlow("no_such_entry")
+    gone.hass = rig.hass
+    assert (await gone.async_step_init())["type"] == "abort"
+
+
 async def test_a_transient_loss_of_every_zone_does_not_start_the_boiler(rig: Rig) -> None:
     """T-28 (S-03): summer, the only zone off; VT reloads it — unavailable for three steps,
     then its placeholder, then off again: heating never goes on, nothing is handed back."""
@@ -10671,7 +10761,7 @@ async def test_a_press_with_control_off_changes_nothing(rig: Rig) -> None:
 
 
 def with_circuit(rig: Rig, circuit: dict[str, Any]) -> dict[str, Any]:
-    main = {"id": "main", "control": "unmixed_shared"} | circuit
+    main = STRAIGHT_CIRCUIT | circuit
     return options(rig.zones) | {"circuits": [main]}
 
 
@@ -11666,7 +11756,7 @@ def relay_options(
     return {
         "signals": {s.value: BOILER_ENTITIES[s] for s in signals},
         "boiler": {"class": "on_off", "dhw": "combi"},
-        "monitor": {"monitoring_days": 0},
+        "monitor": {},
         "control": {
             "write_path": "relay",
             "relay_entity": RELAY,
@@ -13055,7 +13145,7 @@ async def test_days_under_control_are_read_back_from_the_control_state_sensor(
     assert rig.entry is not None
     coordinator = rig.entry.runtime_data
     sensor = rig.entity("sensor", "control_state")
-    assert sensor in asked[0]
+    assert [sensor] in asked  # I14.19: one entity a query
     series = coordinator.history.control_state
     moment = (now - timedelta(hours=29)).timestamp()
     assert series.value_at(moment) == "heating"
@@ -13104,7 +13194,10 @@ async def test_vts_helper_is_read_back_and_followed_as_vts_call(
     await start(rig)
     assert rig.entry is not None
     assert {rolling for rolling, _ids in asked} == {True, False}
-    assert all(helper in ids and living not in ids for _rolling, ids in asked)
+    # I14.19: one entity a query — the helper's among them, never VT's climates; the older days
+    # are asked the flame first, and stop there where the recorder has none.
+    assert all(len(ids) == 1 and living not in ids for _rolling, ids in asked)
+    assert [helper] in [ids for rolling, ids in asked if rolling]
     called = rig.entry.runtime_data.history.vt_called
     begin = (now - timedelta(days=8)).timestamp()
     assert [called.value_at(begin + hours * 3600.0) for hours in (0.5, 1.5, 2.5)] == [
@@ -13521,9 +13614,7 @@ async def test_gives_no_heat_exists_only_with_control(rig: Rig) -> None:
     )
 
 
-# --- I13.7: the modulation cap ------------------------------------------------------------------
-
-CAP_ON = {"modulation_cap": True, "modulation_cap_pct": 50}
+# --- I14.3: the release of a modulation cap an earlier version left ------------------------------
 
 
 def record_cap(rig: Rig) -> list[int]:
@@ -13537,137 +13628,40 @@ def record_cap(rig: Rig) -> list[int]:
     return levels
 
 
-def cap_shown(rig: Rig) -> tuple[Any, Any]:
-    attributes = rig.state("sensor", "control_state").attributes
-    return attributes.get("modulation_cap"), attributes.get("modulation_cap_state")
+def cap_state(rig: Rig) -> Any:
+    return rig.state("sensor", "control_state").attributes.get("modulation_cap_state")
 
 
-async def test_the_modulation_cap_holds_while_control_holds_and_goes_with_the_hand_back(
+async def test_a_cap_the_last_run_left_is_released_at_the_start(
     rig: Rig, hass_storage: dict[str, Any]
 ) -> None:
-    """I13.7 through the gateway: the cap goes out once control holds the boiler — stored first,
-    so a crash leaves a release to make — and again every 5 minutes; hot water releases it until
-    the draw ends; switching off releases it with the hand-back, and nothing more is written."""
-    levels = record_cap(rig)
-    await start(rig, **CAP_ON)
-    await rig.advance(20)
-    assert levels == []  # control off: nothing capped
-    assert cap_shown(rig) == (None, "not_holding")
-    await rig.switch(True)
-    await rig.advance(10)
-    assert levels == [50]
-    assert cap_shown(rig) == (50.0, "applied")
-    assert stored_control(hass_storage, rig)["modulation_cap_in_force"] is True
-    await rig.advance(290)
-    assert levels == [50, 50]  # MM= is held by the gateway: every 5 minutes
-    rig.dhw = True
-    await rig.advance(10)
-    assert levels == [50, 50, -1]
-    assert cap_shown(rig) == (None, "hot_water")
-    rig.dhw = False
-    await rig.advance(10)
-    assert levels[-1] == 50
-    await rig.switch(False)
-    assert levels[-1] == -1
-    assert rig.gateway.calls[-1] == ("setpoint", 0.0)
-    assert "modulation_cap_in_force" not in stored_control(hass_storage, rig)
-    count = len(levels)
-    await rig.advance(120)
-    assert len(levels) == count
-    unit = unit_of(rig)
-    assert ("opentherm_gw", "set_max_modulation") in unit.allowed_services
-
-
-async def test_hot_water_not_known_leaves_the_cap_off(rig: Rig) -> None:
-    """A combi's hot water that cannot be told: the cap would starve the tap, so none."""
-    levels = record_cap(rig)
-    await start(rig, **CAP_ON)
-    rig.dhw = None  # type: ignore[assignment]
-    rig.live()
-    await rig.switch(True)
-    await rig.advance(30)
-    assert levels == []
-    assert cap_shown(rig) == (None, "hot_water_unknown")
-
-
-async def test_the_cap_is_lifted_when_the_boiler_cannot_reach_its_water(rig: Rig) -> None:
-    """The flame on and the flow more than 5 K under the setpoint for 10 minutes: the cap goes
-    for 3 hours, whatever the flow does meanwhile."""
-    levels = record_cap(rig)
-    await start(rig, **CAP_ON)
-    await rig.switch(True)
-    await rig.advance(10)
-    assert levels == [50]
-    rig.flame, rig.flow = True, EXPECTED - 8.0
-    await rig.advance(620)
-    assert levels[-1] == -1
-    assert cap_shown(rig) == (None, "lifted")
-    rig.flow = EXPECTED
-    await rig.advance(3600)
-    assert levels[-1] == -1
-    await rig.advance(2 * 3600 + 600)
-    assert levels[-1] == 50
-    assert cap_shown(rig) == (50.0, "applied")
-
-
-async def test_the_cap_is_never_below_the_boilers_minimum(rig: Rig) -> None:
-    """The boiler's powers entered, 8 to 24 kW: a cap of 30 % becomes the minimum's share plus
-    10 points, 44 %."""
-    levels = record_cap(rig)
-    entry_options = options(rig.zones, modulation_cap=True, modulation_cap_pct=30)
-    entry_options["parameters"] = {"boiler_min_power": 8.0, "boiler_max_power": 24.0}
-    await set_up(rig, add_entry(rig, entry_options))
-    await rig.switch(True)
-    await rig.advance(10)
-    assert levels == [44]
-
-
-async def test_a_cap_the_last_run_left_is_released_at_the_start(rig: Rig) -> None:
-    """The store says the boiler may hold a cap of ours, the cap switched off since: released at
-    the first step, once."""
+    """I14.3: the store says the boiler may hold a cap an earlier version applied: released at
+    the first step, once, through the gateway; nothing more is written, and the store forgets
+    it."""
     levels = record_cap(rig)
     entry = add_entry(rig, options(rig.zones))
     ran_before(rig, entry, {"modulation_cap_in_force": True})
     await set_up(rig, entry)
     await rig.advance(30)
     assert levels == [-1]
-
-
-async def test_the_cap_is_released_when_home_assistant_stops(rig: Rig) -> None:
-    levels = record_cap(rig)
-    await start(rig, **CAP_ON)
     await rig.switch(True)
-    await rig.advance(10)
-    await rig.hass.async_stop()
-    assert levels == [50, -1]
-
-
-async def test_a_failing_cap_write_is_shown_and_sent_again_a_minute_later(rig: Rig) -> None:
-    """No ``set_max_modulation`` (the gateway's integration without it): shown, sent again a
-    minute later, heating untouched; once it works, applied."""
-    await start(rig, **CAP_ON)
-    await rig.switch(True)
-    await rig.advance(10)
-    assert cap_shown(rig) == (None, "write_failed")
-    assert rig.state("sensor", "control_state").state == "heating"
-    levels = record_cap(rig)
-    await rig.advance(30)
-    assert levels == []  # not before a minute
-    await rig.advance(30)
-    assert levels == [50]
-    assert cap_shown(rig) == (50.0, "applied")
+    await rig.advance(600)
+    assert levels == [-1]
+    assert cap_state(rig) is None
+    await rig.switch(False)
+    assert "modulation_cap_in_force" not in stored_control(hass_storage, rig)
 
 
 @dataclass
 class FakeCap:
-    """A number entity that takes the cap (EMS-ESP's ``selburnpow``, say): records its writes and
-    shows them, unless ``stuck`` (a device that keeps its own value)."""
+    """A number entity that took the cap (ESPHome's maximum relative modulation, say): records its
+    writes and shows them, unless ``stuck`` (a device that keeps its own value)."""
 
     hass: HomeAssistant
-    entity_id: str = "number.fake_selburnpow"
+    entity_id: str = "input_number.fake_max_modulation"  # the number domain is the plugin's too
     writes: list[float] = field(default_factory=list)
     stuck: bool = False
-    value: float = 100.0
+    value: float = 50.0
 
     def register(self) -> None:
         async def set_value(call: ServiceCall) -> None:
@@ -13676,89 +13670,39 @@ class FakeCap:
                 self.value = float(call.data["value"])
             self.publish()
 
-        self.hass.services.async_register("number", "set_value", set_value)
+        self.hass.services.async_register("input_number", "set_value", set_value)
         self.publish()
 
     def publish(self) -> None:
-        attributes = {"unit_of_measurement": "%", "min": 0, "max": 254, "step": 1}
+        attributes = {"unit_of_measurement": "%", "min": 0, "max": 100, "step": 1}
         self.hass.states.async_set(self.entity_id, str(self.value), attributes)
 
 
-def cap_entity_path(rig: Rig, cap: FakeCap, **extra: Any) -> dict[str, Any]:
-    """Control through a writable entity with a heating switch, the cap on its number entity."""
+async def test_a_held_cap_left_is_released_until_its_entity_shows_it(rig: Rig) -> None:
+    """I14.3 on the entity path, the cap's number entity holding its value: released to 100 % at
+    the start and read back — a release the entity does not show is sent again every minute,
+    named, and raises a repair issue; once it shows, done, and the issue goes."""
     flow = FakeNumber(rig.hass)
     flow.register()
     switch = FakeSwitch(rig.hass)
     switch.register()
-    cap.register()
-    section = held_entity(flow, ch_entity=switch.entity_id, ch_write_type="held", **extra)
-    return section | {"modulation_cap_entity": cap.entity_id, **CAP_ON}
-
-
-async def test_a_lapsing_cap_entity_is_repeated_and_released_by_one_write(
-    rig: Rig, hass_storage: dict[str, Any]
-) -> None:
-    """I13.7 on the entity path with values that lapse (EMS-ESP's ``selburnpow``): the cap
-    repeated every keep-alive, as the expiring setpoint; switched off, released by one write of
-    100 % whatever the entity shows — written again it would keep writing to the boiler after
-    the hand-back, and the value lapses within a minute anyway."""
     cap = FakeCap(rig.hass, stuck=True)
-    await start(rig, **cap_entity_path(rig, cap, write_type="expiring"))
-    await rig.switch(True)
-    await rig.advance(60)
-    assert cap.writes[:3] == [50.0, 50.0, 50.0]  # at once, then every 30 s
-    await rig.switch(False)
-    assert cap.writes[-1] == 100.0
-    count = len(cap.writes)
-    await rig.advance(180)
-    assert len(cap.writes) == count
-    assert "modulation_cap_in_force" not in stored_control(hass_storage, rig)
-
-
-async def test_a_held_cap_entity_is_released_until_it_shows_it(rig: Rig) -> None:
-    """I13.7 on the entity path with values held (ESPHome's maximum relative modulation): the
-    cap written at once and every 5 minutes; switched off, released to 100 % and read back — a
-    release the entity does not show is sent again every minute until it does."""
-    cap = FakeCap(rig.hass)
-    await start(rig, **cap_entity_path(rig, cap))
-    await rig.switch(True)
-    await rig.advance(290)
-    assert cap.writes == [50.0]
+    cap.register()
+    section = held_entity(flow, ch_entity=switch.entity_id, ch_write_type="held")
+    entry = add_entry(rig, options(rig.zones, **section, modulation_cap_entity=cap.entity_id))
+    ran_before(rig, entry, {"modulation_cap_in_force": True})
+    await set_up(rig, entry)
     await rig.advance(10)
-    assert cap.writes == [50.0, 50.0]
-    assert cap_shown(rig) == (50.0, "applied")
-    cap.stuck = True
-    await rig.switch(False)
-    assert cap.writes[-1] == 100.0
-    count = len(cap.writes)
-    await rig.advance(30)
-    assert len(cap.writes) == count
-    await rig.advance(40)
-    assert len(cap.writes) == count + 1  # not shown: sent again a minute later
+    assert cap.writes == [100.0]
+    await rig.advance(60)
+    assert cap.writes == [100.0, 100.0]  # not shown: sent again a minute later
+    await rig.advance(70)
+    assert cap_state(rig) == "not_shown"
+    assert issue(rig, "modulation_cap_not_released") is not None
     cap.stuck = False
     await rig.advance(60)
-    assert cap.value == 100.0
     count = len(cap.writes)
-    await rig.advance(120)
+    await rig.advance(180)
     assert len(cap.writes) == count  # shown: done
-
-
-async def test_a_cap_the_device_does_not_show_is_named(rig: Rig) -> None:
-    cap = FakeCap(rig.hass, stuck=True)
-    await start(rig, **cap_entity_path(rig, cap))
-    await rig.switch(True)
-    await rig.advance(60)
-    assert cap_shown(rig) == (50.0, "applied")  # its read-back gets two minutes
-    await rig.advance(90)
-    assert cap_shown(rig) == (50.0, "not_shown")
-
-
-async def test_a_cap_without_its_entity_is_named_and_blocks_nothing(rig: Rig) -> None:
-    cap = FakeCap(rig.hass)
-    section = cap_entity_path(rig, cap)
-    section["modulation_cap_entity"] = None
-    await start(rig, **section)
-    await rig.switch(True)
-    await rig.advance(20)
-    assert cap_shown(rig) == (None, "no_target")
-    assert rig.state("sensor", "control_state").state == "heating"
+    assert cap_state(rig) is None
+    assert issue(rig, "modulation_cap_not_released") is None

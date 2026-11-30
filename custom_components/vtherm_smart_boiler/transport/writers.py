@@ -73,7 +73,7 @@ from ..core.limits import GRID_EPSILON, Grid, is_on_grid
 from ..core.modulation_cap import RELEASED_PCT
 from ..core.relay import CONTEXTS_KEPT
 from ..units import celsius_to, parse_number
-from .entities import grid_from_state, reported_at, shown_step, step_scale
+from .entities import grid_from_state, reported_at, shown_step, step_scale, unitless
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant, State
@@ -209,17 +209,20 @@ def _finite(value: float) -> float:
     return value
 
 
-def _as_entity_takes_it(state: State, value: float, scale: float = 1.0) -> float:
+def _as_entity_takes_it(
+    state: State, value: float, scale: float = 1.0, no_unit: str | None = "°C"
+) -> float:
     """A °C value in a number entity's own unit (a °F entity gets °F). It must already lie on
     the entity's grid (``min`` + n * ``step``) and inside its ``min`` and ``max`` — the loop and
     the hand-back put it there, inside the limits (P-15, P-98); anything else is refused, never
     rounded here, so the guard compares the value the device gets. ``scale``: the step's
-    factor into the shown unit (PB-42)."""
+    factor into the shown unit (PB-42); ``no_unit``: the unit of an entity without one (I14.2) —
+    unknown, so refused, where Home Assistant runs in °F."""
     unit = state.attributes.get("unit_of_measurement")
     step = shown_step(state, scale)
     if step is None:
         value = round(value, 1)  # no grid: a tenth of a kelvin, as always
-    converted = celsius_to(value, unit if isinstance(unit, str) else None)
+    converted = celsius_to(value, unit if isinstance(unit, str) else None, no_unit)
     if converted is None:
         raise WriteError(f"{state.entity_id}: unit {unit!r} is not a temperature unit")
     low = parse_number(state.attributes.get("min"))
@@ -301,14 +304,14 @@ def _domain(entity_id: str) -> str:
 
 
 def writer_services(options: ControlOptions) -> frozenset[tuple[str, str]]:
-    """Every service a writer for these options may call — the modulation cap's among them where
-    it is switched on; empty when control is not set up."""
+    """Every service a writer for these options may call — the release of a modulation cap an
+    earlier version may have left among them (I14.3); empty when control is not set up."""
     return _writer_services(options) | cap_services(options)
 
 
 def cap_services(options: ControlOptions) -> frozenset[tuple[str, str]]:
-    """The services the modulation cap calls, where it is switched on and has a target."""
-    if options.modulation_cap_pct is None or not cap_target(options):
+    """The services the release of a modulation cap calls, where there is a target (I14.3)."""
+    if not cap_target(options):
         return frozenset()
     if options.write_path is WritePath.OPENTHERM_GW:
         return OTGW_CAP_SERVICES
@@ -358,8 +361,8 @@ def writer_entities(options: ControlOptions) -> tuple[str, ...]:
         found.append(options.ch_entity)
     if options.hand_back_entity and options.hand_back is HandBack.SWITCH:
         found.append(options.hand_back_entity)
-    if options.modulation_cap_pct is not None and cap_target(options):
-        found.append(options.modulation_cap_entity or "")  # I13.7: the cap's number entity
+    if cap_target(options):
+        found.append(options.modulation_cap_entity or "")  # I14.3: a cap's release goes there
     return tuple(found)
 
 
@@ -441,7 +444,9 @@ class EntityWriter(_ServiceWriter):
 
     async def write_setpoint(self, value: float) -> None:
         target = self._check_target(self._setpoint)
-        checked = _as_entity_takes_it(target, _finite(value), step_scale(self._hass, target))
+        checked = _as_entity_takes_it(
+            target, _finite(value), step_scale(self._hass, target), unitless(self._hass)
+        )
         await self._take()
         await self._call_entity("set_value", self._setpoint, value=checked)
 
@@ -454,7 +459,9 @@ class EntityWriter(_ServiceWriter):
 
     async def _set_value(self, celsius: float, timeout_s: float | None) -> None:
         target = self._check_target(self._setpoint)
-        value = _as_entity_takes_it(target, celsius, step_scale(self._hass, target))
+        value = _as_entity_takes_it(
+            target, celsius, step_scale(self._hass, target), unitless(self._hass)
+        )
         await self._call_entity("set_value", self._setpoint, timeout_s=timeout_s, value=value)
 
     async def hand_back(
@@ -480,7 +487,7 @@ class EntityWriter(_ServiceWriter):
         # The values on the setpoint entity's grid, inside the limits (P-15): the lowest never
         # below itself, the hand-back value never above the highest water temperature.
         setpoint = self._hass.states.get(self._setpoint)
-        grid = grid_from_state(setpoint, step_scale(self._hass, setpoint))
+        grid = grid_from_state(setpoint, step_scale(self._hass, setpoint), unitless(self._hass))
         lowest = self._lowest_to_write(grid)
         # 1. The lowest water temperature, with the release target only; one the entity cannot
         # take fails in its own part (PB-27).
@@ -973,11 +980,11 @@ async def _all_of(*steps: Callable[[], Awaitable[None]]) -> None:
         raise WriteError("; ".join(str(err) for err in errors))
 
 
-# --- the modulation cap (I13.7) ----------------------------------------------------------------
+# --- the release of a modulation cap an earlier version may have left (I13.7, I14.3) -----------
 
 
 class CapWriter(Protocol):
-    """Writes the boiler's maximum modulation, and releases it."""
+    """Releases a cap on the boiler's maximum modulation."""
 
     @property
     def services(self) -> frozenset[tuple[str, str]]: ...
@@ -987,20 +994,10 @@ class CapWriter(Protocol):
         """The entity that shows the cap the device holds; ``None``: none here."""
         ...
 
-    async def write_cap(self, level: int, timeout_s: float | None = None) -> float:
-        """The cap, in %; returns the value the read-back must show."""
-        ...
-
     async def release(self, timeout_s: float | None = None) -> float | None:
         """The device's own maximum again; returns the value the read-back must show
         (``None``: none to judge)."""
         ...
-
-
-def _cap_checked(level: int) -> int:
-    if not 0 < level <= RELEASED_PCT:
-        raise WriteError(f"modulation cap {level} outside 1 to {RELEASED_PCT:g}")
-    return int(level)
 
 
 class OpenthermGwCapWriter(_GatewayWriter):
@@ -1028,10 +1025,6 @@ class OpenthermGwCapWriter(_GatewayWriter):
             timeout_s=timeout_s,
         )
         self._require_connected()
-
-    async def write_cap(self, level: int, timeout_s: float | None = None) -> float:
-        await self._level(_cap_checked(level), timeout_s)
-        return float(level)
 
     async def release(self, timeout_s: float | None = None) -> float | None:
         await self._level(OTGW_CAP_CLEAR, timeout_s)
@@ -1062,19 +1055,15 @@ class OtgwMqttCapWriter(_GatewayWriter):
         )
         self._require_connected()
 
-    async def write_cap(self, level: int, timeout_s: float | None = None) -> float:
-        await self._publish(str(_cap_checked(level)), timeout_s)
-        return float(level)
-
     async def release(self, timeout_s: float | None = None) -> float | None:
         await self._publish(MQTT_CAP_CLEAR, timeout_s)
         return None
 
 
 class EntityCapWriter(_ServiceWriter):
-    """A number entity the user picked for the cap (EMS-ESP's ``selburnpow``, ESPHome's maximum
-    relative modulation): set to the cap, and to 100 % — its own maximum where lower — to
-    release. Its own state is the read-back."""
+    """The number entity the user picked for the cap (EMS-ESP's ``selburnpow``, ESPHome's maximum
+    relative modulation): set to 100 % — its own maximum where lower — to release. Its own state
+    is the read-back."""
 
     def __init__(self, hass: HomeAssistant, entity: str) -> None:
         super().__init__(hass)
@@ -1088,11 +1077,9 @@ class EntityCapWriter(_ServiceWriter):
     def read_back(self) -> str | None:
         return self._entity
 
-    def _value(self, state: State, level: float, release: bool) -> float:
+    def _value(self, state: State, level: float) -> float:
         """``level`` as the entity takes it: a percentage within its range, on its step from
-        its minimum — rounded up, the cautious side. A cap the entity cannot take at or above
-        the level within its range is refused (it would cap lower than asked); a release above
-        its maximum takes its maximum."""
+        its minimum — rounded up; above its maximum, its maximum."""
         unit = state.attributes.get("unit_of_measurement")
         if unit not in (None, "", "%"):
             raise WriteError(f"{self._entity}: unit {unit!r} is not a percentage")
@@ -1106,27 +1093,19 @@ class EntityCapWriter(_ServiceWriter):
             base = 0.0 if low is None else low
             value = base + math.ceil((value - base) / step - GRID_EPSILON) * step
         if high is not None and value > high + GRID_EPSILON:
-            if not release:
-                raise WriteError(f"{self._entity}: {level:g} is above what it takes ({high:g})")
             value = high
         return round(value, 6)
 
-    async def _set(self, level: float, release: bool, timeout_s: float | None) -> float:
+    async def release(self, timeout_s: float | None = None) -> float | None:
         state = self._check_target(self._entity)
-        value = self._value(state, level, release)
+        value = self._value(state, RELEASED_PCT)
         await self._call_entity("set_value", self._entity, timeout_s=timeout_s, value=value)
         return value
 
-    async def write_cap(self, level: int, timeout_s: float | None = None) -> float:
-        return await self._set(_cap_checked(level), False, timeout_s)
-
-    async def release(self, timeout_s: float | None = None) -> float | None:
-        return await self._set(RELEASED_PCT, True, timeout_s)
-
 
 def make_cap_writer(hass: HomeAssistant, options: ControlOptions) -> CapWriter | None:
-    """The cap's writer for these options, the cap switched on or not — a cap the last run left
-    is released through it; ``None`` where the path has no target for it."""
+    """The writer that releases a cap an earlier version may have left (I14.3); ``None`` where the
+    path has no target for it."""
     if not cap_target(options):
         return None
     if options.write_path is WritePath.OPENTHERM_GW:

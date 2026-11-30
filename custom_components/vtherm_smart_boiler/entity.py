@@ -28,6 +28,9 @@ FEATURE_ENTITIES: Mapping[Feature, tuple[str, ...]] = MappingProxyType(
             "burner_hours",
             "short_burn_share",
             "alarm_frequent_starts",
+            # I14.15: since the boiler last stopped, and the rooms that keep calling meanwhile.
+            "since_boiler_stopped",
+            "rooms_keep_calling",
         ),
         Feature.CONDENSING: ("condensing_share",),
         Feature.GAS: ("gas_per_degree_day",),

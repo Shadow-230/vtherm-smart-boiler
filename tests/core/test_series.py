@@ -30,6 +30,26 @@ def test_same_time_back_to_previous_value_drops_the_sample() -> None:
     assert [(s.t, s.value) for s in series] == [(0, 1.0)]
 
 
+def test_a_number_is_kept_only_once_it_moves_past_its_band() -> None:
+    """I14.19: within the band of the last value kept, a number is dropped — a slow drift is
+    kept at each band's step, a jump at once; unknown, back from unknown and a flag always."""
+    series: Series[float] = Series()
+    for t, value in enumerate([40.0, 40.03, 40.07, 39.95, 40.1, 40.18, 40.21, 45.0]):
+        series.append_beyond(float(t), value, 0.1)
+    assert [(s.t, s.value) for s in series] == [(0.0, 40.0), (4.0, 40.1), (6.0, 40.21), (7.0, 45.0)]
+    series.append_beyond(8.0, None, 0.1)
+    series.append_beyond(9.0, 45.01, 0.1)
+    assert [s.value for s in series][-2:] == [None, 45.01]
+    flags: Series[bool] = Series()
+    for t, flag in enumerate([True, False, True]):
+        flags.append_beyond(float(t), flag, 0.1)
+    assert [s.value for s in flags] == [True, False, True]
+    whole: Series[float] = Series()
+    for t, value in enumerate([1.0, 1.01]):
+        whole.append_beyond(float(t), value, 0.0)
+    assert len(whole) == 2
+
+
 def test_rejects_samples_going_back_in_time() -> None:
     series = Series([(10, 1.0)])
     with pytest.raises(ValueError, match="older"):

@@ -464,3 +464,12 @@ def _from_text(raw: str, flag: bool) -> object:
     except ValueError:
         return _DAMAGED
     return number if math.isfinite(number) else _DAMAGED
+
+
+def history_size(history: History) -> int:
+    """I14.19: how many samples the history holds in all — what its memory follows."""
+    found = sum(len(series) for series in history.signals.values())
+    found += sum(len(series) for zone in history.zones.values() for series in zone.series())
+    found += len(history.weather) + len(history.vt_called) + len(history.control_state)
+    found += len(history.setpoint_read_back)
+    return found + sum(len(series) for series in history.circuits_asking.values())

@@ -55,6 +55,10 @@ DATA_KEY = f"{DOMAIN}_feature_manager"
 UNSUPPORTED_ISSUE = "vt_feature_manager_unsupported"
 RELOAD_ISSUE = "vt_reload_once"  # I12.11: a first installation while VT runs
 RELOAD_GRACE_S = 15 * 60  # VT hands its thermostats over within this, else it needs a reload
+# I14.4: registered while Home Assistant already ran — a first installation, VT's thermostats
+# started before the plugin: VT hands nothing over until it is reloaded, so the repair comes at
+# once, after only the time a VT entry being set up just now takes to start its thermostats.
+RELOAD_GRACE_RUNNING_S = 60
 
 
 class RegistrationState(StrEnum):
@@ -207,6 +211,7 @@ class FeatureRegistration:
         self._unsub_entries: CALLBACK_TYPE | None = None
         self.state = RegistrationState.WAITING
         self.registered_at: float | None = None  # when the current API got the factory
+        self.registered_running = False  # I14.4: whether Home Assistant ran by then
 
     def start(self) -> None:
         # VT 10.6.5 keeps its API while a plugin is registered; a real 10.6.4, which the floor
@@ -262,6 +267,7 @@ class FeatureRegistration:
             else:
                 self._api = api
                 self.registered_at = dt_util.utcnow().timestamp()
+                self.registered_running = self._hass.state is CoreState.running
         elif api is None:
             self._api = None
             self.registered_at = None
@@ -331,8 +337,10 @@ def reload_needed(hass: HomeAssistant, coordinator: SmartBoilerCoordinator) -> b
     """I12.11 (gap 18): VT has thermostats and has handed none over in this Home Assistant run,
     though the plugin has been registered with it for ``RELOAD_GRACE_S`` while Home Assistant
     runs — a first installation while VT runs: VT hands its thermostats over only when it starts
-    them. Home Assistant's information only — VT loaded, its climate entities in the registry —
-    and what VT handed over; no state of VT's."""
+    them. Registered while Home Assistant already ran (I14.4), the wait is
+    ``RELOAD_GRACE_RUNNING_S``: VT started its thermostats before. Home Assistant's information
+    only — VT loaded, its climate entities in the registry — and what VT handed over; no state
+    of VT's."""
     if vtherm_link.any_handed_over(hass):
         return False
     current = registration(hass)
@@ -340,7 +348,8 @@ def reload_needed(hass: HomeAssistant, coordinator: SmartBoilerCoordinator) -> b
         current is None
         or current.registered_at is None
         or hass.state is not CoreState.running
-        or dt_util.utcnow().timestamp() - current.registered_at < RELOAD_GRACE_S
+        or dt_util.utcnow().timestamp() - current.registered_at
+        < (RELOAD_GRACE_RUNNING_S if current.registered_running else RELOAD_GRACE_S)
     ):
         return False
     return coordinator.link.capabilities().vt_loaded and vtherm_link.vt_climates_registered(hass)

@@ -270,7 +270,9 @@ async def start(
         "boiler": {"class": "flow_setpoint", "dhw": "combi"},
         "parameters": {"boiler_min_power": 2.5, "boiler_max_power": 15.0},
         "zones": [{"entity_id": e} | zone for e in rig.zones.entities.values()],
-        "monitor": {"monitoring_days": 0} | (monitor or {}),
+        "monitor": monitor or {},
+        # I14.1: the circuit straight from the boiler feeds no underfloor without a mixer.
+        "circuits": [{"id": "main", "control": "unmixed_shared", "unmixed_underfloor": "no"}],
         "control": control_options,
     } | (entry_options or {})
     if not with_control:
@@ -1726,7 +1728,12 @@ async def test_underfloor_flow_stays_within_the_circuit_maximum(
     holds one back; the boiler's own regulation lets the measured flow overshoot only by its stop
     hysteresis — 5 K, the documented margin — so the circuit's too-hot alarm, pre-filled at
     45 °C for 10 minutes, stays off, and judged."""
-    circuit = {"id": "main", "control": "unmixed_shared", "max_flow": 40}
+    circuit = {
+        "id": "main",
+        "control": "unmixed_shared",
+        "max_flow": 40,
+        "unmixed_underfloor": "yes",
+    }
     emitters = dict.fromkeys(("zone_ground", "zone_upstairs", "zone_living"), "underfloor")
     await start(
         rig,

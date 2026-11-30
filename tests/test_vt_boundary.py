@@ -99,6 +99,15 @@ READS: dict[tuple[str, str], str] = {
     ("config_flow.py", "vt_helper_error"): _HELPER + ", whether it exists",
     ("config_flow.py", "mqtt_set_up"): "the MQTT integration's entries",
     ("config_flow.py", "_Steps.async_step_signals"): "the modulation entity the user picks",
+    # I14.18: the hot-water setpoint's own entities, the user's picks — never VT's.
+    ("hot_water.py", "read_celsius"): "the hot-water read-back and bounds sensors the user picks",
+    ("hot_water.py", "async_write"): "the hot-water setpoint's number the user picks",
+    ("number.py", "HotWaterSetpoint.async_added_to_hass"): (
+        "the hot-water setpoint's number, read-back and bounds the user picks: their changes"
+    ),
+    ("config_flow.py", "unitless_temperature_errors"): (
+        "the temperature entities the user picks as signals, whether they state a unit (I14.2)"
+    ),
     # control.py
     ("control.py", "ControlUnit._vt_boiler_blockers"): _HELPER + ", whether it exists",
     ("control.py", "ControlUnit._vt_heat"): _HELPER,
@@ -128,12 +137,12 @@ READS: dict[tuple[str, str], str] = {
     ("coordinator.py", "SmartBoilerCoordinator.async_start"): (
         "the watched entities and the helper: their states now and their changes"
     ),
-    ("coordinator.py", "SmartBoilerCoordinator._async_fill_days.read"): (
-        "the recorder's states of _recorded_entities: the watched entities, the helper, the "
-        "plugin's own control-state sensor"
+    ("coordinator.py", "SmartBoilerCoordinator._read_recorder"): (
+        "the recorder's states of _recorded_entities, one at a time: the watched entities, the "
+        "helper, the plugin's own control-state sensor (I14.19)"
     ),
-    ("coordinator.py", "SmartBoilerCoordinator._async_backfill.read"): (
-        "the recorder's states of _recorded_entities, as above"
+    ("coordinator.py", "SmartBoilerCoordinator._units"): (
+        "the units of _recorded_entities as they state them now (I14.19), as above"
     ),
     ("coordinator.py", "_significant_states"): "the recorder's history query, as above",
     ("coordinator.py", "SmartBoilerCoordinator._relay_reachable"): _RELAY,
@@ -152,6 +161,8 @@ READS: dict[tuple[str, str], str] = {
     ("repairs.py", "entry_busy"): _OWN_ENTRY,
     ("repairs.py", "async_release"): _OWN_ENTRY,
     ("repairs.py", "_async_release_stored"): _OWN_ENTRY,
+    # I14.8: the repair's choice is written to the circuits of its own entry.
+    ("repairs.py", "OutsideBoilerFlow.async_step_choose"): _OWN_ENTRY,
     ("sensor.py", "_gas_unit"): "the gas meter the user picks",
     ("transport/entities.py", "EntityTransport.reading"): "a boiler signal the user picks",
     ("transport/entities.py", "read_temperature"): "a water temperature the user picks",

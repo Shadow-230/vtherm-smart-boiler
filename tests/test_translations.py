@@ -85,7 +85,8 @@ def test_every_form_field_and_select_option_is_translated() -> None:
             options, {}, {"control": "passive_fixed", "zones": ["c.a"]}, removable=True
         ),
         "building": flow.building_schema(options),
-        "monitor": flow.monitor_schema(options),
+        # I14.14: only the flue-gas limits are asked — with a flue-gas sensor.
+        "monitor": flow.monitor_schema(options | {"signals": {"flue_gas": "sensor.flue"}}),
     }
     options_only = {
         # I11.1: the tick where control runs, in the options only.
@@ -140,7 +141,8 @@ def test_every_config_error_code_can_be_shown() -> None:
     } | {
         code.value
         for code in IssueCode
-        if code.value not in ("empty_circuit", "underfloor_without_max_flow")
+        if code.value
+        not in ("empty_circuit", "underfloor_without_max_flow", "underfloor_not_answered")
     }
     codes |= {"invalid_control", "alarm_limits_out_of_order"}
     # X5: a stored value this version does not know, shown on its section's step (P-70); what
@@ -230,10 +232,15 @@ def test_every_control_entity_blocker_and_issue_is_translated() -> None:
     assert reload["fix_flow"]["step"]["done"]["description"]
     assert reload["fix_flow"]["error"]["no_thermostats_yet"]
     assert "vt_reload_needed" not in SOURCE["issues"]
+    # I14.8: fixable — its text is the repair's form's, the thermostats named by the flow.
     counted = SOURCE["issues"]["vt_thermostats_not_counted"]
-    assert set(PLACEHOLDER.findall(counted["description"])) == {"zones"}
-    assert "Used by central boiler" in counted["description"]  # VT's own label
-    assert "reload" in SOURCE["selector"]["menu_state"]["options"]["reload_vt"]
+    assert counted["title"]
+    choose = counted["fix_flow"]["step"]["choose"]
+    assert set(PLACEHOLDER.findall(choose["description"])) == {"zones"}
+    assert "Used by central boiler" in choose["description"]  # VT's own label
+    assert counted["fix_flow"]["error"]["nothing_picked"]
+    assert "reload" in SOURCE["config"]["create_entry"]["reload_vt"]  # I14.4: after "Create"
+    assert SOURCE["issues"]["setup_unfinished"]["title"]  # I14.4
     for kind in ("off", "handed_back", "monitor"):  # decision 3's repair issue (X3)
         no_zone = SOURCE["issues"][f"no_zone_known_{kind}"]
         assert no_zone["title"], kind
@@ -318,6 +325,21 @@ def test_every_icon_belongs_to_an_entity() -> None:
         assert set(keys) <= set(SOURCE["entity"][domain]), domain
 
 
+def test_no_text_names_another_plugin() -> None:
+    """I14.9 (N15): the plugin's texts name no other plugin — SmartPI, Auto-TPI — in any
+    language: what another plugin does is its own documentation's."""
+    for language, texts in (("en", SOURCE), ("pl", _texts("pl.json"))):
+        found = [path for path, text in _strings(texts) if "SmartPI" in text or "Auto-TPI" in text]
+        assert found == [], language
+
+
+def _strings(texts: object, path: str = "") -> list[tuple[str, str]]:
+    """Every text in a translation file, with its path."""
+    if isinstance(texts, dict):
+        return [found for key, value in texts.items() for found in _strings(value, f"{path}/{key}")]
+    return [(path, texts)] if isinstance(texts, str) else []
+
+
 def test_x6_texts_are_translated() -> None:
     """X6: the thermostat-terminals question's errors and notice, the wall thermostat's
     attributes and issues, and the lowest water temperature's sensor and issues — every coded
@@ -331,7 +353,9 @@ def test_x6_texts_are_translated() -> None:
     )
 
     assert set(SOURCE["selector"]["thermostat_kind"]["options"]) == {
-        k.value for k in ThermostatKind
+        k.value
+        for k in ThermostatKind
+        if k is not ThermostatKind.NONE  # stand-alone's (I14.5)
     }
     for key in ("thermostat_kind_missing", "thermostat_kind_contradicts_topology"):
         assert SOURCE["options"]["error"][key], key
@@ -526,7 +550,7 @@ def test_y2_texts_are_translated() -> None:
     gas used while it runs counts as heating (S-31); the attributes that show it and the days
     the verdict leaves out under control (P-96) have their names, in every language."""
     for flow in ("config", "options"):
-        text = SOURCE[flow]["step"]["signals"]["data_description"]["gas_meter"]
+        text = SOURCE[flow]["step"]["boiler"]["data_description"]["gas_meter"]  # I14.7
         assert "while the burner is off" in text
         assert "is shown apart" in text
         assert "counts as heating" in text
@@ -573,7 +597,11 @@ def test_y3_texts_are_translated() -> None:
         assert _values(switch, "verdict") == {v.value for v in Verdict}, language
         for key in ("reset_heating_threshold", "reset_loss_coefficient"):
             assert texts["entity"]["button"][key]["name"], (language, key)
-        for key in ("installation_empty_circuit", "installation_underfloor_without_max_flow"):
+        for key in (
+            "installation_empty_circuit",
+            "installation_underfloor_without_max_flow",
+            "installation_underfloor_not_answered",
+        ):
             issue = texts["issues"][key]
             assert issue["title"], (language, key)
             assert set(PLACEHOLDER.findall(issue["description"])) == {"circuits"}, key
@@ -601,8 +629,10 @@ def test_y3_texts_are_translated() -> None:
             assert gone not in building["data"], gone
         curve = SOURCE[flow]["step"]["control_curve"]["data"]["design_outdoor"]
         assert curve == "Outdoor temperature at the hardest frost (curve point)"
-        monitoring = SOURCE[flow]["step"]["monitor"]["data_description"]["monitoring_days"]
-        assert "even without a verdict" in monitoring
+        # I14.14: the days of data for the verdict have no field; the monitor's step says so.
+        monitor = SOURCE[flow]["step"]["monitor"]
+        assert "monitoring_days" not in monitor["data"]
+        assert "the days of data" in monitor["description"]
     switch = SOURCE["entity"]["binary_sensor"]["control"]["state_attributes"]["verdict"]["state"]
     assert "without a verdict" in switch["not_enough_data"]
 
@@ -768,10 +798,14 @@ def _flow_fields() -> tuple[dict[str, set[str]], dict[str, set[str]]]:
     # I8.8c: the zones' own devices, where VT's lists offer any.
     offered = flow.circuit_schema(advanced, {}, other, devices={"switch.x": "climate.a"})
     fields["circuit"] |= {str(m) for m in offered.schema}
-    # I8 (decision E1): the gas rates, asked with the modulation and no gas meter.
+    # I14.8: VT's thermostats left out of its boiler, where there are any to offer.
+    outside = flow.circuit_schema(advanced, {}, other, outside=["climate.stairs"])
+    fields["circuit"] |= {str(m) for m in outside.schema}
+    # I8 (decision E1): the gas rates, asked with the modulation and no gas meter; I14.7: with
+    # gas use switched on, beside the gas meter.
     no_meter = {k: v for k, v in signals["signals"].items() if k != "gas_meter"}
     rates = {"level": "advanced", "signals": no_meter}
-    fields["boiler"] |= {str(m) for m in flow.boiler_schema(rates).schema}
+    fields["boiler"] |= {str(m) for m in flow.boiler_schema(rates, {"gas_use": True}).schema}
     # I6.2: ESPHome's safe-start tick, asked on the writable-entity step for ESPHome only.
     esphome = {"boiler": {"connection": "esphome"}, "control": {"write_path": "entity"}}
     fields["control_entity"] |= {str(m) for m in flow.control_entity_schema(esphome).schema}
@@ -785,6 +819,12 @@ def _flow_fields() -> tuple[dict[str, set[str]], dict[str, set[str]]]:
     powered = options | {"signals": {"boiler_power": "sensor.x"}}
     relay = flow.control_relay_schema(powered, {"relay_off_timer": "minutes"})
     fields["control_relay"] |= {str(m) for m in relay.schema}
+    # I14.18: the hot-water setpoint's form at its fullest — a gateway among two set up, and a
+    # writable entity.
+    for connection, gateways in (("opentherm_gw", ["gw1", "gw2"]), ("other_entity", [])):
+        hot_water = {"level": "advanced", "boiler": {"connection": connection, "dhw": "combi"}}
+        schema = flow.hot_water_schema(hot_water, gateways)
+        fields.setdefault("hot_water", set()).update(str(m) for m in schema.schema)
     # I6.2: the signals step reads its hint for the connection into its description.
     from custom_components.vtherm_smart_boiler.control_config import Connection
 
@@ -794,9 +834,9 @@ def _flow_fields() -> tuple[dict[str, set[str]], dict[str, set[str]]]:
     # I6.3: and the heat source's, where it changes what to pick.
     selectors.setdefault(flow.SOURCE_HINT, set()).update(("electric", "oil"))
     # I7: the menus read what is left, what to fix and what changed into their descriptions;
-    # I12.11: the setup's last step, VT's reload where it applies.
+    # I14.4: what may wait at the setup, and what the setup left for later.
     selectors.setdefault(flow.MENU_STATE, set()).update(
-        ("left", "fix", "ready", "changed", "unchanged", "reload_vt")
+        ("left", "fix", "ready", "ready_later", "changed", "unchanged", "left_since_setup")
     )
     return fields, selectors
 
@@ -975,9 +1015,15 @@ def test_every_feature_and_missing_input_has_a_text(language: str) -> None:
         if name.isupper() and isinstance(value, str)
     }
     missing = attributes["missing"]["state"]
-    # Every signal a feature can lack: all but the modulation and the wired thermostat's room
-    # temperature, which no feature needs alone.
-    unneeded = {Signal.MODULATION, Signal.ROOM_TEMPERATURE}
+    # Every signal a feature can lack: all but the modulation, the wired thermostat's room
+    # temperature and the boiler's ignition counts (I14.14: they refine unstable ignition, which
+    # runs without them), which no feature needs alone.
+    unneeded = {
+        Signal.MODULATION,
+        Signal.ROOM_TEMPERATURE,
+        Signal.FAILED_IGNITIONS,
+        Signal.FLAME_LOSSES,
+    }
     assert inputs | {s.value for s in Signal if s not in unneeded} <= set(missing)
     # Composed by the plugin with the signals' names: no placeholders (hassfest forbids them in
     # an attribute's states).
@@ -1264,7 +1310,7 @@ def test_sb10_texts_are_translated() -> None:
 # Step 3.1's specification points that are texts: each option description named here says it,
 # wherever the option is asked (``data_description``), and the issue is worded as settled.
 SAID: list[tuple[str, str, str]] = [
-    ("SB-12", "design_flow", "SmartPI (0.4.0) learns its own outdoor term"),
+    ("SB-12", "design_flow", "Set it to what the house needs, no higher"),  # I14.9
     ("SB-35", "max_flow", "own maximum is the only one"),
     ("SB-35", "topology", "own maximum, not the plugin's"),
     ("SB-35", "hand_back", "own maximum is the only one"),

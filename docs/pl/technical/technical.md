@@ -196,7 +196,10 @@ zarządza też magazynami (zobacz [Stan trwały](#6-stan-trwały)).
 Historia (`core/history.py`, `History`) ma trzy źródła. Sygnały kotła, pogoda, stan sterowania
 wtyczki i pomocnik przełączany przez kocioł centralny VT przychodzą na żywo z ich stanów, a po
 starcie z rejestratora: ostatnie 8 dni (`HISTORY_DAYS`) i starsze dni, do roku wstecz, tylko do
-budowy podsumowań dni. Pokoje pochodzą z własnych odczytów wtyczki przez `vtherm_api`, przy każdym
+budowy podsumowań dni. Rejestrator jest czytany po jednej encji, bez atrybutów poza pogodą (jednostka sygnału to
+obecna jednostka jego encji), a liczba sygnału jest zapisywana dopiero powyżej progu
+(`core.signals.HISTORY_BAND`, I14.19); dzień jest czytany ponownie tylko bez podsumowania albo w
+ciągu `RESUMMARISE_DAYS` po zmianie ustawień. Pokoje pochodzą z własnych odczytów wtyczki przez `vtherm_api`, przy każdym
 odświeżeniu (30 s) i każdym kroku sterowania (10 s), tylko zmiany (`ZoneSeries.record`), a po
 starcie z magazynu pokoi — nigdy z zapisów encji klimatu VT w rejestratorze (I12.7b). „Czy kocioł
 był wezwany do grzania” (`History.zone_demand`, `zone_calling`) to stan pomocnika wszędzie, gdzie

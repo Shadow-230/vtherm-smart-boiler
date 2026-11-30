@@ -47,6 +47,8 @@
     "flame_modulation": "modulation {value} %",
     "rooms": "Rooms",
     "rooms_detail": "calling for heat",
+    "rooms_named": "calling for heat: {names}",
+    "rooms_reload": "Versatile Thermostat has handed no room over yet: reload it once",
     "rooms_link": "Rooms in Versatile Thermostat"
   },
   "schematic": {
@@ -130,7 +132,7 @@
   "timeline": {
     "title": "The last 24 h",
     "hint": "Scroll or play the day back: the tiles, the schematic and the curve show that moment.",
-    "hint_alone": "Scroll or play the day back: the chart, the burns and the legend show that moment.",
+    "hint_alone": "Scroll or play the day back: the chart, the boiler's states and the legend show that moment.",
     "play": "Play the day",
     "pause": "Stop",
     "now": "Now",
@@ -138,8 +140,12 @@
     "legend_requested": "the plugin asks",
     "legend_flow": "flow",
     "legend_return": "return",
-    "legend_heat": "burning: heating",
-    "legend_hot_water": "burning: hot water",
+    "lane_demand": "VT asks for heat",
+    "lane_flame": "flame",
+    "lane_ch": "heating",
+    "lane_dhw": "hot water",
+    "lane_on": "on",
+    "lane_off": "off",
     "loading": "Loading the history…",
     "no_history": "No history: the recorder keeps none for these entities.",
     "error": "The history could not be read: {message}"

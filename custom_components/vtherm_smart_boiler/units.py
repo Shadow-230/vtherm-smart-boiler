@@ -47,7 +47,7 @@ _POWER: dict[str, float] = {
 }
 
 
-def _unit(unit: object, default: str) -> str | None:
+def _unit(unit: object, default: str | None) -> str | None:
     """An entity's unit as a lookup key: none (or empty) is ``default``; a unit that is not text
     (a malformed attribute) is unknown (PB-41)."""
     if unit is None or unit == "":
@@ -55,21 +55,30 @@ def _unit(unit: object, default: str) -> str | None:
     return unit if isinstance(unit, str) else None
 
 
-def temperature_to_celsius(value: float, unit: object) -> float | None:
-    """``None`` for an unknown unit; no unit is taken as °C."""
-    convert = _TEMPERATURE.get(_unit(unit, "°C") or "")
+def unitless_temperature(system_unit: object) -> str | None:
+    """I14.2: the unit taken for a temperature entity that states none — °C where Home
+    Assistant runs in °C, where devices and templates alike give °C; none (the value unknown)
+    where it runs in °F: a device's own °C (an OTGW, EMS-ESP) and a template's °F cannot be told
+    apart, and a wrong guess moves the water by tens of degrees."""
+    return "°C" if system_unit in ("°C", "C") else None
+
+
+def temperature_to_celsius(value: float, unit: object, unitless: str | None = "°C") -> float | None:
+    """``None`` for an unknown unit; no unit is taken as ``unitless`` (``unitless_temperature``),
+    unknown where that is ``None``."""
+    convert = _TEMPERATURE.get(_unit(unit, unitless) or "")
     return None if convert is None else convert(value)
 
 
-def celsius_to(value: float, unit: object) -> float | None:
+def celsius_to(value: float, unit: object, unitless: str | None = "°C") -> float | None:
     """A °C value in an entity's unit, for writing; ``None`` for an unknown unit; no unit is
-    taken as °C, as on reading."""
-    convert = _FROM_CELSIUS.get(_unit(unit, "°C") or "")
+    taken as ``unitless``, as on reading."""
+    convert = _FROM_CELSIUS.get(_unit(unit, unitless) or "")
     return None if convert is None else convert(value)
 
 
-def temperature_unit_known(unit: object) -> bool:
-    return (_unit(unit, "°C") or "") in _FROM_CELSIUS
+def temperature_unit_known(unit: object, unitless: str | None = "°C") -> bool:
+    return (_unit(unit, unitless) or "") in _FROM_CELSIUS
 
 
 def pressure_to_bar(value: float, unit: object) -> float | None:
@@ -108,13 +117,19 @@ def parse_binary(state: object) -> bool | None:
 
 
 def signal_value(
-    signal: Signal, state: object, unit: object, *, zero_is_unknown: bool = False
+    signal: Signal,
+    state: object,
+    unit: object,
+    *,
+    zero_is_unknown: bool = False,
+    unitless: str | None = "°C",
 ) -> float | bool | None:
     """A boiler signal's value from an entity state, in core units and within the plausible
     range; ``None`` when unknown, unavailable, in an unknown unit or implausible.
     ``zero_is_unknown``: the entity is the OpenTherm Gateway's, whose pressure and measured
     temperatures read 0 after a reset until a real reading (P-17, PB-21) — decided from the
-    registries at setup; from any other source 0 is a reading."""
+    registries at setup; from any other source 0 is a reading. ``unitless``: the unit of a
+    temperature without one (``unitless_temperature``, I14.2)."""
     spec = SIGNAL_SPECS[signal]
     if spec.kind is SignalKind.BINARY:
         return parse_binary(state)
@@ -122,7 +137,7 @@ def signal_value(
     if number is None:
         return None
     if spec.kind is SignalKind.TEMPERATURE:
-        converted = temperature_to_celsius(number, unit)
+        converted = temperature_to_celsius(number, unit, unitless)
     elif spec.kind is SignalKind.PRESSURE:
         converted = pressure_to_bar(number, unit)
     elif spec.kind is SignalKind.POWER:

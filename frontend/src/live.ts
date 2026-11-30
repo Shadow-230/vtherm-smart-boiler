@@ -211,18 +211,40 @@ function tiles(inputs: LiveInputs): Tile[] {
     });
   }
 
-  // How many rooms call, as the plugin counts them; the rooms themselves are VT's, on its page.
+  // How many rooms call, as the plugin counts them — each room once, two thermostats a parent
+  // drives being one room named by it (I14.8); the rooms themselves are VT's, on its page. While
+  // VT has handed no room over, the tile says to reload VT once (I14.4, N23).
   const calling = plugin(inputs, "demand_count");
-  if (calling) {
+  const reload = installation.vt_reload_needed === true;
+  if (calling || reload) {
+    const rooms = callingRooms(installation, calling);
+    const count = reload ? null : numberOf(calling?.state);
     out.push({
       key: "rooms",
       label: t("tiles.rooms"),
-      value: formatNumber(numberOf(calling.state), language, 0),
-      detail: t("tiles.rooms_detail"),
+      value: formatNumber(count == null ? null : (rooms?.length ?? count), language, 0),
+      detail: reload
+        ? t("tiles.rooms_reload")
+        : rooms?.length
+          ? t("tiles.rooms_named", { names: rooms.join(", ") })
+          : t("tiles.rooms_detail"),
       link: { path: VT_PATH, text: t("tiles.rooms_link") },
     });
   }
   return out;
+}
+
+/** The rooms calling, by their names, each once (I14.8) — `null` where the plugin gives no
+ * names (an older plugin) or no list of the thermostats calling. */
+export function callingRooms(
+  installation: Installation,
+  calling: HassEntity | undefined,
+): string[] | null {
+  const names = installation.room_names;
+  const zones = calling?.attributes.calling_zones;
+  if (!names || !Array.isArray(zones)) return null;
+  const named = zones.filter((z): z is string => typeof z === "string").map((z) => names[z] ?? z);
+  return [...new Set(named)];
 }
 
 /** The overview's live part: what the boiler and control do now. */

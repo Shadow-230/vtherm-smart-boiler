@@ -91,6 +91,7 @@ from .const import (
     HISTORY_DAYS,
     REFRESH_COOLDOWN_SECONDS,
     ROOMS_STORE_VERSION,
+    SETUP_LEFT,
     STORAGE_VERSION,
     SUMMARY_SECONDS,
     TICK_SECONDS,
@@ -150,7 +151,9 @@ from .core.critical_zone import (
 from .core.daily import (
     DAY_MARGIN_S,
     KEEP_DAYS,
+    RESUMMARISE_DAYS,
     DaySummary,
+    days_to_summarise,
     keep_known_control,
     settings_key,
     summarize_day,
@@ -199,7 +202,8 @@ from .core.signal_check import (
     features,
     link_connected,
 )
-from .core.signals import GatewayOutdoor, Signal
+from .core.signals import GatewayOutdoor, Signal, history_band
+from .core.stops import StopsLook, look_at_stops
 from .core.supply import circuit_return, circuit_supply
 from .core.zone_watch import every_zone_unknown_since, issue_due
 from .forecasts import ForecastRecorder
@@ -208,6 +212,7 @@ from .transport.entities import (
     gateway_signals,
     read_temperature,
     reading_from_state,
+    unitless,
     weather_from_state,
 )
 from .transport.mqtt_reports import MqttReports, ems_esp_topics, mqtt_signals, otgw_topics
@@ -292,7 +297,13 @@ SAVE_DELAY_S = 120
 # P-94: the installation's warnings, each a warning repair issue ``installation_<code>_<entry>``
 # naming the circuits concerned, raised at every setup while the options hold it.
 INSTALLATION_ISSUE = "installation"
-INSTALLATION_WARNINGS = (IssueCode.EMPTY_CIRCUIT, IssueCode.UNDERFLOOR_WITHOUT_MAX_FLOW)
+# I14.4: a warning repair issue while the setup's sections left for later are not confirmed.
+SETUP_LEFT_ISSUE = "setup_unfinished"
+INSTALLATION_WARNINGS = (
+    IssueCode.EMPTY_CIRCUIT,
+    IssueCode.UNDERFLOOR_WITHOUT_MAX_FLOW,
+    IssueCode.UNDERFLOOR_NOT_ANSWERED,
+)
 # P-90: the measured values the user can reset, each fitted again from later days only.
 RESETTABLE = (ParameterKey.LOSS_COEFFICIENT, ParameterKey.HEATING_THRESHOLD)
 # P-80: the starts and ignition alarms count the burns the analysis classified; an analysis
@@ -378,6 +389,9 @@ class MonitorData:
     # Y4: ``features`` by what the configuration gives (the entities follow it); these by
     # what is known now — the "Features" sensor shows them.
     features_now: dict[Feature, FeatureState] = field(default_factory=dict)
+    # I14.15: since the boiler last stopped, the rooms that keep calling while it never stops,
+    # and how much of the day some room was active and VT called (``core.stops``).
+    stops: StopsLook = field(default_factory=StopsLook)
 
 
 class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
@@ -900,34 +914,27 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         fill_end = rolling[0][0] if rolling else now - HISTORY_DAYS * DAY
         windows = local_days(now - KEEP_DAYS * DAY, fill_end)
         entity_ids = self._recorded_entities()
+        units = self._units(entity_ids)
         down = list(self.down)
         flame = self.config.signals.get(Signal.FLAME)
+        # I14.19: a day summarised under other settings is summarised again only within the
+        # verdict's reach; an older one keeps the summary it has — a settings change no longer
+        # reads a year back.
+        again_from = now - RESUMMARISE_DAYS * DAY
         while windows and flame is not None and not self._stopped:
             chunk, windows = windows[-7:], windows[:-7]
-            missing = [
-                window
-                for window in chunk
-                if (kept := self.daily.get(window[0])) is None or kept.settings != self.settings_key
-            ]
+            missing = days_to_summarise(chunk, self.daily, self.settings_key, again_from)
             if not missing:
                 continue
             # Twelve hours on each side: a burn across a midnight of the chunk is whole (P-83).
             start, end = chunk[0][0] - DAY_MARGIN_S, chunk[-1][1] + DAY_MARGIN_S
 
             def read(start: float = start, end: float = end, days: Any = missing) -> Any:
-                states = significant_states(
-                    self.hass,
-                    dt_util.utc_from_timestamp(start),
-                    end_time=dt_util.utc_from_timestamp(end),
-                    entity_ids=entity_ids,
-                    include_start_time_state=True,
-                    significant_changes_only=False,
-                    minimal_response=False,
-                    no_attributes=False,  # the signals' units, the weather's temperature
+                history = self._read_recorder(
+                    significant_states, entity_ids, units, start, end, down, until=end, first=flame
                 )
-                if not states.get(flame):
+                if history is None:
                     return None  # the recorder reaches no further back
-                history = self._rebuild(states, start, end, down)
                 return [
                     summarize_day(
                         history,
@@ -960,23 +967,17 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             recorder, significant_states = _recorder(self.hass), _significant_states()
         except ImportError:
             return
-        start = dt_util.utc_from_timestamp(now - HISTORY_DAYS * DAY)
+        start = now - HISTORY_DAYS * DAY
         entity_ids = self._recorded_entities()
+        units = self._units(entity_ids)
         down = list(self.down)
 
         def read() -> History:
-            states = significant_states(
-                self.hass,
-                start,
-                end_time=None,
-                entity_ids=entity_ids,
-                include_start_time_state=True,
-                significant_changes_only=False,  # every change, as the live history keeps
-                minimal_response=False,
-                no_attributes=False,  # the signals' units, the weather's temperature
-            )
             # The downtime is marked up to now: the samples recorded live since setup follow.
-            return self._rebuild(states, start.timestamp(), math.inf, down)
+            history = self._read_recorder(
+                significant_states, entity_ids, units, start, math.inf, down, until=None
+            )
+            return history if history is not None else self._empty_history()
 
         try:
             older = await recorder.async_add_executor_job(read)
@@ -1007,23 +1008,69 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             entity_ids.append(self._control_entity)
         return entity_ids
 
-    def _rebuild(
+    def _units(self, entity_ids: Sequence[str]) -> dict[str, object]:
+        """I14.19: each entity's unit as it states it now — what a recorded state read without
+        its attributes is taken in. Called in the event loop."""
+        units: dict[str, object] = {}
+        for entity_id in entity_ids:
+            state = self.hass.states.get(entity_id)
+            if state is not None:
+                units[entity_id] = state.attributes.get("unit_of_measurement")
+        return units
+
+    def _read_recorder(
         self,
-        states: dict[str, list[Any]],
+        significant_states: Any,
+        entity_ids: Sequence[str],
+        units: Mapping[str, object],
         start: float,
         end: float,
         down: Sequence[tuple[float, float]],
-    ) -> History:
-        """Recorded states as a history, off the event loop (nothing here writes to Home
-        Assistant): each entity's rows in time order, the plugin's downtime within
-        ``[start, end)`` unknown (P-95)."""
+        *,
+        until: float | None,
+        first: str | None = None,
+    ) -> History | None:
+        """I14.19: the recorder's states over ``[start, until)`` as a history, off the event loop
+        — one entity at a time, so only one entity's rows are ever held, and without their
+        attributes but where they carry the value (the weather's temperature): a signal's unit
+        is its entity's now (``units``). Rebuilt as ``_rebuild`` does, with the plugin's
+        downtime unknown up to ``end``. ``first``: read first; ``None`` where the recorder has
+        nothing of it — it reaches no further back."""
         history = self._empty_history()
-        for entity_id, rows in states.items():
-            timed = [(row.last_updated.timestamp(), row) for row in rows if isinstance(row, State)]
-            outdoor = GatewayOutdoor()  # the zero rule's memory of the recorded states (M1)
-            for t, state in with_downtime(timed, down, start, end):
-                self._record(entity_id, state, t, history, outdoor)
+        ordered = [first, *(e for e in entity_ids if e != first)] if first else list(entity_ids)
+        for entity_id in ordered:
+            rows = significant_states(
+                self.hass,
+                dt_util.utc_from_timestamp(start),
+                end_time=None if until is None else dt_util.utc_from_timestamp(until),
+                entity_ids=[entity_id],
+                include_start_time_state=True,
+                significant_changes_only=False,  # every change, as the live history keeps
+                minimal_response=False,
+                no_attributes=entity_id != self.config.weather,
+            ).get(entity_id, [])
+            if entity_id == first and not rows:
+                return None
+            self._rebuild_entity(history, entity_id, rows, start, end, down, units.get(entity_id))
+            del rows  # this entity's rows go before the next is read
         return history
+
+    def _rebuild_entity(
+        self,
+        history: History,
+        entity_id: str,
+        rows: Sequence[Any],
+        start: float,
+        end: float,
+        down: Sequence[tuple[float, float]],
+        unit: object,
+    ) -> None:
+        """One entity's recorded rows into ``history``, in time order, the plugin's downtime
+        within ``[start, end)`` unknown (P-95); ``unit``: its unit where the rows lack it."""
+        timed = [(row.last_updated.timestamp(), row) for row in rows if isinstance(row, State)]
+        outdoor = GatewayOutdoor()  # the zero rule's memory of the recorded states (M1)
+        for t, state in with_downtime(timed, down, start, end):
+            self._record(entity_id, state, t, history, outdoor, unit)
 
     @callback
     def _record_control_state(self) -> None:
@@ -1132,15 +1179,17 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         t: float,
         history: History | None = None,
         outdoor: GatewayOutdoor | None = None,
+        unit: object = None,
     ) -> None:
         """A state into the history (the live one, or one being rebuilt off the event loop with
         its own ``outdoor`` memory: nothing here writes to Home Assistant or changes the live
-        readings)."""
+        readings). ``unit``: the unit of a recorded state read without its attributes (I14.19),
+        as the entity states it now."""
         history = self.history if history is None else history
         signal = self.transport.signal_of(entity_id)
         if signal is not None:
-            reading = self.transport.reading_of(signal, state, outdoor)
-            _append(history.signals[signal], t, reading.value)
+            reading = self.transport.reading_of(signal, state, outdoor, unit)
+            _append(history.signals[signal], t, reading.value, history_band(signal))
         if entity_id == self.config.vt_boiler_helper:
             # I12.7b: VT's call, as the helper its central boiler switches shows it.
             _append(history.vt_called, t, _vt_call(state))
@@ -1152,7 +1201,9 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             _append(history.weather, t, weather_from_state(state).value)
         if entity_id == self.config.setpoint_read_back:
             # Read as the CH setpoint signal would be: the evidence's setpoint under control.
-            value = reading_from_state(Signal.CH_SETPOINT, state).value
+            value = reading_from_state(
+                Signal.CH_SETPOINT, state, unitless=unitless(self.hass), unit=unit
+            ).value
             _append(history.setpoint_read_back, t, value)
         if entity_id == self._control_entity:
             # P-96: the control state as its sensor showed it; unavailable is unknown.
@@ -1319,7 +1370,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 _LOGGER.info(
                     "A long burn without warming: %s (%s)",
                     found.value,
-                    ", ".join(self.link.zone_name(zone) for zone in self.long_run.rooms_named),
+                    ", ".join(self.link.zone_names(self.long_run.rooms_named)),
                 )
             self._show_power_limit(found is LongRunClass.POWER_LIMIT)
 
@@ -1377,7 +1428,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             severity=ir.IssueSeverity.WARNING,
             translation_key=POWER_LIMIT_ISSUE,
             translation_placeholders={
-                "zones": ", ".join(self.link.zone_name(zone) for zone in named),
+                "zones": ", ".join(self.link.zone_names(named)),
                 "entities": ", ".join(named),
             },
         )
@@ -1510,6 +1561,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             lowest_water=self.lowest_water,
             wall_thermostat=wall,
             features_now=features_now,
+            stops=look_at_stops(self.history, now, now - HISTORY_DAYS * DAY),
         )
 
     def configured_features(self) -> dict[Feature, FeatureState]:
@@ -1562,6 +1614,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             condensing=config.installation.boiler.condensing,
             # I6 (decision 7): an electric boiler has no ignition to judge.
             burner=config.panel.heat_source is None or config.panel.heat_source.burns_fuel,
+            gas_use=config.gas_use,  # I14.7
             control=kind,
             # The option as the user left it: a relay's correction is off for want of water
             # control, not by the option.
@@ -1756,8 +1809,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         alarms[kind] = frequent_starts(
             burns,
             now,
-            limits.starts_per_hour,
-            previous.get(kind),
+            previous=previous.get(kind),
             known_s=known_duration(flame, now - HOUR, now) if analysed is not None else 0.0,
             sustained_known_s=(
                 known_duration(flame, now - SUSTAINED_S, now) if analysed is not None else 0.0
@@ -1767,13 +1819,18 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         alarms[kind] = unstable_ignition(
             burns,
             now,
-            limit=limits.unstable_burns_per_day,
             demand=self.history.zone_calling(now - DAY, now),
             # P-81: mapped, the burns the boiler's own hysteresis ends are left out.
             flow=self.history.signals.get(Signal.FLOW),
             setpoint=self.history.signals.get(Signal.CH_SETPOINT),
             previous=previous.get(kind),
             known_s=known_duration(flame, now - DAY, now) if analysed is not None else 0.0,
+            # I14.14: the boiler's own counts, where mapped, judge it instead of short burns.
+            counters=[
+                self.history.signals[signal]
+                for signal in (Signal.FAILED_IGNITIONS, Signal.FLAME_LOSSES)
+                if signal in self.history.signals
+            ],
         )
         too_hot = self._circuit_too_hot(snapshot, now)
         if too_hot is not None:
@@ -1783,8 +1840,15 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             pump = snapshot.flag(Signal.PUMP_RUNNING, self._max_age(Signal.PUMP_RUNNING))
             if pump is None:
                 pump = snapshot.flag(Signal.CH_ACTIVE, self._max_age(Signal.CH_ACTIVE))
+            # I14.8: a zone outside the boiler on purpose — a radiator left open as the
+            # circuit's bypass, say — is a path for the water: its valve, where VT tells it,
+            # counts as a room's does; one VT tells no valve of leaves the warning unjudged, as a
+            # room on a relay does.
+            outside = [
+                self.link.zone(zone) for zone in sorted(self.config.installation.outside_zones)
+            ]
             alarms[AlarmKind.LOW_FLOW] = low_flow(
-                zones,
+                [*zones, *outside],
                 pump,
                 now,
                 ZONE_MAX_AGE_S,
@@ -2152,7 +2216,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 "No Versatile Thermostat zone has answered for ten minutes (%s)",
                 effects.get(kind, "the monitor cannot judge them"),
             )
-            zones = ", ".join(self.link.zone_name(zone) for zone in self.link.rooms())
+            zones = ", ".join(self.link.zone_names(self.link.rooms()))
             key, placeholders = f"{NO_ZONE_KNOWN_ISSUE}_{kind}", {"zones": zones or "-"}
         ir.async_create_issue(
             self.hass,
@@ -2175,23 +2239,28 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         not raised anew."""
         if not holds_thermostats(self.hass):
             return
-        found = tuple(self.link.not_counted())
+        found = tuple(self.link.not_counted(self.config.installation.outside_zones))
         if found == self._not_counted:
             return
         self._not_counted = found
-        self._issue(NOT_COUNTED_ISSUE, [self.link.zone_name(entity) for entity in found])
+        self._issue(
+            NOT_COUNTED_ISSUE, [self.link.zone_name(entity) for entity in found], fixable=True
+        )
 
-    def _issue(self, key: str, zones: list[str]) -> None:
+    def _issue(self, key: str, zones: list[str], *, fixable: bool = False) -> None:
+        """A warning issue naming ``zones``, gone without any; ``fixable``: with a repair flow,
+        which reads the entry's ID from the issue's data (I14.8)."""
         issue_id = f"{key}_{self.config_entry.entry_id}"
         if zones:
             ir.async_create_issue(
                 self.hass,
                 DOMAIN,
                 issue_id,
-                is_fixable=False,
+                is_fixable=fixable,
                 severity=ir.IssueSeverity.WARNING,
                 translation_key=key,
                 translation_placeholders={"zones": ", ".join(zones)},
+                data={"entry_id": self.config_entry.entry_id} if fixable else None,
             )
         else:
             ir.async_delete_issue(self.hass, DOMAIN, issue_id)
@@ -2243,6 +2312,24 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 translation_key=f"{INSTALLATION_ISSUE}_{code.value}",
                 translation_placeholders={"circuits": ", ".join(circuits)},
             )
+        self._report_setup_left()
+
+    def _report_setup_left(self) -> None:
+        """I14.4: the setup made the entry with sections left for later — a warning repair issue
+        while any is left; the options' menu names them, and confirming them there ends it."""
+        issue_id = f"{SETUP_LEFT_ISSUE}_{self.config_entry.entry_id}"
+        if not self.config_entry.options.get(SETUP_LEFT):
+            ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+            return
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            issue_id,
+            is_fixable=False,
+            is_persistent=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key=SETUP_LEFT_ISSUE,
+        )
 
     async def async_run_analysis(self) -> None:
         """The periodic analysis, on a copy of the history in an executor thread."""
@@ -2610,9 +2697,10 @@ def _vt_call(state: State | None) -> bool | None:
     return None if state is None else {"on": True, "off": False}.get(state.state)
 
 
-def _append(series: Series[Any], t: float, value: object) -> None:
+def _append(series: Series[Any], t: float, value: object, band: float = 0.0) -> None:
+    """A sample, never before the last; a number kept only past ``band`` (I14.19)."""
     last = series.last
-    series.append(max(t, last.t) if last is not None else t, value)
+    series.append_beyond(max(t, last.t) if last is not None else t, value, band)
 
 
 def _run_token(hass: HomeAssistant) -> str:

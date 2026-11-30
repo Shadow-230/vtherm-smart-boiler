@@ -195,6 +195,7 @@ def features(
     power_threshold: bool = False,
     shared: Mapping[Signal, Signal] | None = None,
     burner: bool = True,
+    gas_use: bool = True,
 ) -> dict[Feature, FeatureState]:
     """What the inputs enable (the missing-data rule): each feature available, degraded or
     inactive, naming what it lacks. Configured, ``mapped`` holds the mapped signals and each
@@ -216,7 +217,8 @@ def features(
     ``read_back`` — control's read-back stands in for the CH setpoint signal (X6);
     ``power_threshold`` — the relay's proof has a power threshold (X8); ``shared`` — signals
     dropped because their entity feeds an earlier one, each with the signal that kept it;
-    ``burner`` — the boiler burns fuel (I6): an electric one's elements have no ignition."""
+    ``burner`` — the boiler burns fuel (I6): an electric one's elements have no ignition;
+    ``gas_use`` — gas use estimates switched on (I14.7): off, no gas figure whatever is mapped."""
 
     def lacking(*signals: Signal) -> list[str]:
         return [s.value for s in signals if s not in mapped]
@@ -242,7 +244,9 @@ def features(
         result[Feature.DHW_DETECTION] = _state([], [Signal.DHW_ACTIVE.value])
     else:
         result[Feature.DHW_DETECTION] = _state([Signal.DHW_ACTIVE.value])
-    if Signal.GAS_METER in mapped:
+    if not gas_use:
+        result[Feature.GAS] = _state([TURNED_OFF])
+    elif Signal.GAS_METER in mapped:
         result[Feature.GAS] = _state([])
     elif Signal.MODULATION in mapped and has_gas_rates:
         result[Feature.GAS] = _state([], [Signal.GAS_METER.value])
@@ -409,6 +413,10 @@ class OutdoorStatus(StrEnum):
     OK = "ok"
     DEVIATES = "deviates"  # disagrees with the weather entity for a long time
     STUCK = "stuck"  # does not move while the weather does
+    # I14.6 (N20): shows the weather entity's own value — a template that falls back to the
+    # forecast, which hides the sensor's failure and leaves the check comparing forecast with
+    # forecast.
+    FOLLOWS_WEATHER = "follows_weather"
     UNKNOWN = "unknown"  # not enough overlapping data
 
 
@@ -423,6 +431,12 @@ DEFAULT_MAX_DEVIATION_K = 6.0
 MIN_OVERLAP_S = 2 * HOUR
 STUCK_WINDOW_S = 12 * HOUR
 STUCK_WEATHER_RANGE_K = 3.0
+# I14.6: the sensor within this of the weather for this share of an overlap at least this long,
+# while the weather moved this much — no real sensor tracks a forecast that closely.
+FOLLOWS_WITHIN_K = 0.05
+FOLLOWS_SHARE = 0.95
+FOLLOWS_MIN_S = 6 * HOUR
+FOLLOWS_WEATHER_RANGE_K = 1.0
 
 
 def check_outdoor(
@@ -438,9 +452,15 @@ def check_outdoor(
     value neither ends that tail nor counts toward it — for at least ``STUCK_WINDOW_S``, while
     the weather moved at least ``STUCK_WEATHER_RANGE_K`` over that same tail. Judged on the tail,
     a sensor that changed earlier in the window and then froze is caught twelve hours after it
-    froze, not only once the whole window is flat."""
+    froze, not only once the whole window is flat. Following the weather (I14.6): the sensor
+    shows the weather entity's own value — within ``FOLLOWS_WITHIN_K`` for ``FOLLOWS_SHARE`` of
+    an overlap of ``FOLLOWS_MIN_S`` at least, while the weather moved ``FOLLOWS_WEATHER_RANGE_K``
+    — a template falling back to the forecast; the curve may take it (it is the weather), the
+    user is told."""
     overlap = 0.0
     total_difference = 0.0
+    same = 0.0  # how long the sensor showed the weather's own value (I14.6)
+    seen: list[float] = []
     for segment in sensor.segments(start, end):
         if segment.value is None:
             continue
@@ -449,11 +469,20 @@ def check_outdoor(
                 continue
             overlap += part.duration
             total_difference += (segment.value - part.value) * part.duration
+            if abs(segment.value - part.value) <= FOLLOWS_WITHIN_K:
+                same += part.duration
+            seen.append(part.value)
     if overlap < MIN_OVERLAP_S:
         return OutdoorCheck(OutdoorStatus.UNKNOWN, None, overlap)
     mean_difference = total_difference / overlap
     if _stuck(sensor, weather, start, end):
         return OutdoorCheck(OutdoorStatus.STUCK, mean_difference, overlap)
+    if (
+        overlap >= FOLLOWS_MIN_S
+        and same >= FOLLOWS_SHARE * overlap
+        and max(seen) - min(seen) >= FOLLOWS_WEATHER_RANGE_K
+    ):
+        return OutdoorCheck(OutdoorStatus.FOLLOWS_WEATHER, mean_difference, overlap)
     if abs(mean_difference) > max_deviation:
         return OutdoorCheck(OutdoorStatus.DEVIATES, mean_difference, overlap)
     return OutdoorCheck(OutdoorStatus.OK, mean_difference, overlap)

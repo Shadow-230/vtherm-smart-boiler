@@ -8,7 +8,119 @@ are GitHub pre-releases.
 
 ## [Unreleased]
 
-Nothing yet.
+## [0.2.3-beta.2] — 2026-11-30 — beta
+
+The second beta: the corrections after the owner's first configuration of 0.2.3-beta.1 — safety,
+the setup, the plugin's memory, the monitor and the Boiler page. Control is still experimental: it
+has run only against a simulated boiler on test Home Assistant instances, and it stays off until
+an administrator switches it on in the plugin's settings.
+
+### Upgrading from 0.2.3-beta.1
+
+- **Answer the underfloor question.** Each circuit fed straight from the boiler is now asked
+  whether it feeds underfloor loops without their own mixer. Until it is answered, control stays
+  off and a repair names the circuit. A circuit with a room already marked as underfloor counts as
+  "Yes"; a circuit with its own mixing valve is not asked.
+- **The modulation cap is gone.** Where it was on, the plugin releases it once at its first start.
+- **Leave "Hot water" off** where an automation of your own sets the boiler's hot-water setpoint:
+  with it on, the plugin would write the same setpoint. The next beta replaces it with the
+  boiler's own hot-water entities, picked like its other signals; the plugin will then write
+  nothing for hot water.
+- Nothing else needs doing: the settings are carried over.
+
+### Changed
+
+- The plugin uses far less memory: at a start the recorder is read one entity at a time and without
+  attributes (once about 800 MB at once for a gateway reporting every 10 s), and the history keeps
+  a number only once it moves past a small band (0.1 K, 0.02 bar, 1 point) — a gateway's 0.01 °C
+  jitter was most of eight days' samples. A change of settings no longer reads the recorder a
+  year back: only the last four weeks are summarised again. The diagnostics show the history's
+  size.
+- A circuit straight from the boiler now says whether it feeds underfloor loops without their own
+  mixer: **Yes**, **No** or **I don't know**, asked right after its type, with its highest water
+  temperature beside it. The answer does not wait for VT's rooms, so it can be given at the first
+  setup. "Yes" needs the highest water temperature. Until the answer is "Yes" or "No", control
+  stays off and a repair names the circuit; an entry from before is asked too. Before, a floor
+  could only be marked once VT had handed its rooms over, so control could run an unmixed
+  underfloor circuit at up to 70 °C.
+- With Home Assistant set to °F, a temperature entity that states no unit is no longer read as
+  °C: its value could be a device's own °C or a template's °F, so it reads as unknown, and the
+  signals form refuses it until the entity has its unit. In °C nothing changes.
+- The setup comes in two parts: **Create** appears once the boiler interface, its signals and the
+  boiler are confirmed. The other sections can be confirmed then, or later in the options; a
+  repair says the setup is not finished, and the options' menu names what is left. Closing the
+  setup no longer loses as much, since a restart of Home Assistant ends a setup in progress.
+- **Boiler interface**: what is wired to a gateway's thermostat terminals is asked beside the
+  connection at once, and only with a thermostat — stand-alone needs no answer. The OTGW topic,
+  node and restart indicator say where to find them, with an example.
+- **Boiler signals**: over the OTGW firmware's MQTT the entities its value topics feed are filled
+  in; the wired thermostat's fields are not asked where the gateway's terminals hold nothing, the
+  boiler's electric power only for a relay; descriptions name only the chosen connection's
+  details; "one entity for two signals" names the other field. An outdoor sensor that shows the
+  weather entity's own value — a template falling back to the forecast — is named on the outdoor
+  sensor problem.
+- No text names another plugin: the design flow's description no longer speaks of SmartPI.
+- **Gas use estimates** is a feature switched on in the boiler's section, off for a new entry: off,
+  nothing about gas is asked and no gas figure is computed; on, the gas meter and the gas rates are
+  asked together there. An entry with a gas meter or gas rates keeps it on.
+- Thermostats Versatile Thermostat's central boiler leaves out on purpose: a parent thermostat over
+  other VT thermostats is recognised and no longer warned of — the room is named by the parent, its
+  calling and circuit taken from the children; a zone kept outside the boiler on purpose (e.g. a
+  radiator left open as a bypass) can be marked so in the repair, undone in the circuit's form,
+  and counts as a path for the water in the low-flow warning.
+- Where Versatile Thermostat already runs at a first installation, the dialog after **Create**
+  says to reload it once, and its repair comes after a minute instead of 15. The Boiler page is
+  told too.
+
+- The Boiler page: a circuit with both radiators and underfloor rooms is drawn with both; the
+  curve chart is bounded by what control applies — the lowest water and the lower of the circuit's
+  and the boiler's maximum — not 20–90 °C; the last 24 h card shows the boiler's states one lane
+  each under the temperatures: heat demand (VT's), flame, central heating and hot water, only those
+  whose signals are picked.
+
+### Added
+
+- The hot-water setpoint, the owner's one exception to "nothing written to the boiler's persistent
+  memory": off by default, switched on under **Hot water** (advanced level) where the boiler heats
+  hot water. A number entity writes the boiler's hot-water setpoint only when a person or an
+  automation changes it — never from a loop, never at a start — at most 10 times in 24 hours,
+  within the boiler's own bounds where they are read (35–65 °C where nothing is known), read back
+  where it can be. Through the OpenTherm Gateway, the OTGW firmware over MQTT, or a number entity
+  (EMS-ESP, ESPHome); never a relay. The hot-water enable is never sent.
+  Replaced in the next beta by the boiler's own hot-water entities (see "Upgrading").
+
+- The boiler stopping once the rooms are warm, shown: the time since the boiler last stopped; a
+  warning when the same rooms stay below their setpoints, or at full demand, for 6 hours while the
+  boiler never stops (rooms taking turns do not count); and the share of the last day some room was
+  active as VT shows it, and VT called the boiler. The principle is in the scope: the rooms reach
+  their setpoints and the boiler stops — neither burning at the minimum around the clock nor short
+  cycling. Only figures: whether to heat stays Versatile Thermostat's.
+
+- The monitor's judgements have no settings any more: the short burn (10 min), the days of data
+  before a verdict (7, then the latest 28), frequent starts (12 in an hour, or 6 an hour for 3
+  hours) and unstable ignition (more than 10 burns under a minute a day) are fixed, with their
+  sources; the condensing return follows the fuel (55 °C gas, 47 °C oil). The monitor's item asks
+  only the flue-gas limits, at the advanced level with a flue-gas sensor.
+- Unstable ignition can judge the boiler's own counters: two optional signals, failed burner
+  starts (OpenTherm ID 113) and flame losses (ID 114) — more than 2 rises a day; a counter reset
+  counts nothing. A combi's short hot-water burns no longer count as unstable ignition.
+- The Boiler page's Rooms tile says when Versatile Thermostat needs a reload once (it has handed
+  no room over) instead of showing "—", and names each room once — by its parent thermostat where
+  one drives other VT thermostats.
+
+### Removed
+
+- The modulation cap (an opt-in limit on the boiler's maximum modulation) is gone: a boiler's power
+  is the boiler's, matched by an installer in the boiler, and a cap set from Home Assistant showed
+  no gain. If it was on, the plugin releases the cap once at its first start after the upgrade and
+  checks the release where it can; a release not done within 2 minutes raises a repair issue.
+
+### Requirements
+
+- Home Assistant 2026.10.4 or later, tested on 2026.10.4 and 2026.11.3; Versatile Thermostat
+  10.6.5 or later (it shows itself as 10.6.4 in Home Assistant); `vtherm_api` 0.9.0 or later.
+  Also checked against the newest Versatile Thermostat, SmartPI and `vtherm_api` on 2026-11-30.
+- Translations: English and Polish.
 
 ## [0.2.3-beta.1] — 2026-11-29 — beta
 

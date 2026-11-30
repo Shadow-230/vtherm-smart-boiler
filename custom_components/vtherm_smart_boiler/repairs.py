@@ -63,6 +63,78 @@ class ReloadVtFlow(RepairsFlow):
         return self.async_show_form(step_id="done", data_schema=vol.Schema({}), errors=errors)
 
 
+class OutsideBoilerFlow(RepairsFlow):
+    """I14.8 (N28): the thermostats VT hands over that its central boiler does not count. A
+    forgotten tick is fixed in VT; a zone left out on purpose — a radiator left open as the
+    circuit's bypass, say — is marked here, per thermostat, and kept in its circuit's options
+    (``outside_boiler``), where its form undoes it. Saving reloads the entry, which names the
+    thermostats still left, if any. Picking none says how the others are fixed."""
+
+    def __init__(self, entry_id: str) -> None:
+        self._entry_id = entry_id
+
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> RepairsFlowResult:
+        return await self.async_step_choose()
+
+    async def async_step_choose(
+        self, user_input: dict[str, Any] | None = None
+    ) -> RepairsFlowResult:
+        from homeassistant.helpers import selector
+
+        from .config import OUTSIDE_BOILER, circuit_label
+
+        entry = self.hass.config_entries.async_get_entry(self._entry_id)
+        coordinator = getattr(entry, "runtime_data", None)
+        if entry is None or coordinator is None:
+            return self.async_abort(reason="not_running")
+        link = coordinator.link
+        offered = link.not_counted(coordinator.config.installation.outside_zones)
+        if not offered:
+            return self.async_create_entry(data={})  # ticked in VT meanwhile: nothing left
+        circuits = [dict(c) for c in entry.options.get("circuits") or [{"id": "main"}]]
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            picked = [e for e in user_input.get(OUTSIDE_BOILER, []) if e in offered]
+            if not picked:
+                errors["base"] = "nothing_picked"
+            else:
+                index = int(user_input.get("circuit", 0)) if len(circuits) > 1 else 0
+                circuit = circuits[min(max(index, 0), len(circuits) - 1)]
+                stored = [str(z) for z in circuit.get(OUTSIDE_BOILER) or []]
+                circuit[OUTSIDE_BOILER] = sorted({*stored, *picked})
+                self.hass.config_entries.async_update_entry(
+                    entry, options={**entry.options, "circuits": circuits}
+                )
+                return self.async_create_entry(data={})
+        fields: dict[Any, Any] = {
+            vol.Required(OUTSIDE_BOILER, default=[]): selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=[
+                        selector.SelectOptionDict(value=e, label=link.zone_name(e)) for e in offered
+                    ],
+                    multiple=True,
+                    mode=selector.SelectSelectorMode.LIST,
+                )
+            )
+        }
+        if len(circuits) > 1:  # which circuit they belong to
+            fields[vol.Required("circuit", default="0")] = selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=[
+                        selector.SelectOptionDict(value=str(i), label=circuit_label(c, i))
+                        for i, c in enumerate(circuits)
+                    ],
+                    mode=selector.SelectSelectorMode.DROPDOWN,
+                )
+            )
+        return self.async_show_form(
+            step_id="choose",
+            data_schema=vol.Schema(fields),
+            errors=errors,
+            description_placeholders={"zones": ", ".join(link.zone_names(offered))},
+        )
+
+
 def entry_busy(hass: HomeAssistant, entry_id: str) -> bool:
     """The entry is being set up, unloaded or reloaded — Home Assistant holds its setup lock
     for all of these — so its stores are about to be written by the entry itself."""
@@ -131,4 +203,6 @@ async def async_create_fix_flow(
         return ReturnedByHandFlow(entry_id)
     if issue_id.startswith("vt_reload_once_"):
         return ReloadVtFlow()
+    if issue_id.startswith("vt_thermostats_not_counted_") and isinstance(entry_id, str):
+        return OutsideBoilerFlow(entry_id)
     return ConfirmRepairFlow()

@@ -57,6 +57,8 @@ PARAMETERS = "parameters"
 CIRCUITS = "circuits"
 ZONES = "zones"
 BUILDING = "building"
+# I14.4: the sections the setup left for later, kept in the options until confirmed there.
+SETUP_LEFT = "setup_left"
 REFERENCE_ROOM = "reference_room"  # removed in I8.1; the migration drops what is stored
 MONITOR = "monitor"
 FRESHNESS = "freshness"
