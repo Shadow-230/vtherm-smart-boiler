@@ -436,7 +436,7 @@ async def test_a_copy_too_big_or_that_cannot_be_written_is_left_and_said(
     for _ in range(2):
         freezer.tick(timedelta(hours=1))
         async_fire_time_changed(hass)
-        await hass.async_block_till_done()
+        await hass.async_block_till_done(wait_background_tasks=True)
     assert hass_storage[_key(entry)]["data"]["cut"] == cut  # the copy left as it was
     assert caplog.text.count("The history's copy is not written") == 1
     monkeypatch.setattr(coordinator_module, "HISTORY_STORE_MAX_SAMPLES", 400_000)
@@ -447,7 +447,9 @@ async def test_a_copy_too_big_or_that_cannot_be_written_is_left_and_said(
     monkeypatch.setattr(Store, "async_save", fail)
     freezer.tick(timedelta(hours=1))
     async_fire_time_changed(hass)
-    await hass.async_block_till_done()
+    # The copy is written from a background task: wait for it, or the warning may come after
+    # the check (seen once on Home Assistant 2026.10.4, 2026-11-30).
+    await hass.async_block_till_done(wait_background_tasks=True)
     assert "Could not write the history's copy" in caplog.text
     assert hass_storage[_key(entry)]["data"]["cut"] == cut
 
