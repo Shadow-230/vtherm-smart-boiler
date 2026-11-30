@@ -222,11 +222,16 @@ also owns the stores (see [Persistent state](#6-persistent-state)).
 
 The history (`core/history.py`, `History`) has three sources. The boiler's signals, the weather,
 the plugin's control state and the helper VT's central boiler switches come live from their
-states and, after a start, from the recorder: the last 8 days (`HISTORY_DAYS`), and older days,
-up to a year, only to build day summaries. The recorder is read one entity at a time, without
-attributes but the weather's (a signal's unit is its entity's now), and a signal's number is kept
-only past its band (`core.signals.HISTORY_BAND`, I14.19); a day is read again only without a
-summary, or within `RESUMMARISE_DAYS` after a change of settings. The rooms come from the plugin's own reads through
+states and, after a start, from the history's copy and the recorder: the last 8 days
+(`HISTORY_DAYS`) — the copy, then the recorder only since it was written, or the recorder in full
+where the copy cannot be used (see [Lifecycle](#5-lifecycle)) — and older days, up to a year, only
+to build day summaries. The recorder is read one entity at a time, without attributes but the
+weather's (a signal's unit is its entity's now), and a signal's number is kept only past its band
+(`core.signals.HISTORY_BAND`, I14.19); a day is read again only without a summary, or within
+`RESUMMARISE_DAYS` after a change of settings. Where the recorder's data ends is kept with the
+settings key it was found under, so the days before it are not asked for again. The circuits'
+flow and need entities are followed but not read from the recorder: control and the alarms read
+them live, and the history keeps nothing of them. The rooms come from the plugin's own reads through
 `vtherm_api`, at every refresh (30 s) and every control step (10 s), changes only
 (`ZoneSeries.record`), and from the rooms' store after a start — never from the recorder's
 records of VT's climates (I12.7b). "Was the boiler called for heat" (`History.zone_demand`,
@@ -377,6 +382,19 @@ owed (a failure stays owed and is retried by the clock). Then the coordinator an
 unit start, the control unit registers its shutdown job, and the coordinator is attached to the
 feature manager.
 
+**History at a start.** Once HA has started (at once on a reload), the coordinator reads the
+history's copy and then the recorder only since the copy's end (`_async_restore_history`). Where
+the copy cannot be used, it reads the recorder in full, gently (`_async_backfill`): the newest day
+first, every entity, put in place at once; then the whole 8 days again, an entity-day at a time,
+with a pause of 0.25 s after each read (`const.HISTORY_READ_PAUSE_S`). Every read runs in the
+recorder's executor; control and the live samples never wait. Either way the result is merged
+with what was recorded live since setup exactly as one read gives it (`_merge_older`: the live
+states are replayed after the read). Until the full read is done the older days are unknown, as
+without data: the trends need their days 4 to 8 back, no day summary is kept, and no lowest
+water temperature is suggested. One information line in the log, and `history_start` in the
+diagnostics, tell what the start read: the copy used or why not, the recorder's rows per entity,
+the samples kept per series, and the time it took.
+
 **Recognition period.** After HA starts or VT reloads, the zones report one by one. The
 controller takes no new decision until every zone has reported, for at most 10 minutes. A
 command held before the restart is kept or restored at once if nothing forbids it; otherwise the
@@ -384,7 +402,8 @@ boiler is handed back first. VT may show a thermostat it has not started as "off
 read as "no demand".
 
 **Reload.** Saving the options reloads the integration: while control holds the boiler, it is
-handed back and taken again (a relay goes to its rest state and back).
+handed back and taken again (a relay goes to its rest state and back). The unload writes the
+history's copy, so the setup that follows reads the recorder only for the seconds between.
 
 **Heat now** (I14.21, `heat_now.py`, its rules in `core/heat_now.py`). Where the boiler has a
 tank and the user picked the hot-water setpoint's writable entity, a run — started by the page's
@@ -406,7 +425,9 @@ return not confirmed within 2 minutes, or failed, is tried again every minute
 **HA stop.** The hand-back runs in a shutdown job (`hass.async_add_shutdown_job`), which HA runs
 before its stop event. All shutdown jobs share one 20-second limit, after which HA cancels those
 still running; the hand-back is built to end within it. A hand-back not confirmed by then stays
-owed in the control store and is retried at the next start.
+owed in the control store and is retried at the next start. The coordinator's own shutdown job
+writes the last-run record, the rooms' history and the history's copy, side by side with it; the
+copy's text and JSON are built off the event loop, well inside the limit.
 
 **Unload.** `async_unload_entry` stops the control unit first (it hands back), detaches the
 feature manager, unloads the platforms and stops the coordinator last.
@@ -465,6 +486,24 @@ rooms are read again — a crash loses what came since. The rooms it kept are th
 expects until VT hands their thermostats over (I12.11, decision 3). A series that cannot be read is
 left out; a store without the moment of its write is ignored. Nothing is written to it before
 it was read. It goes with the entry's other stores when the entry is removed.
+
+**The history's copy** (`history_store` in `coordinator.py`, its format and checks in
+`core/history_store.py`) is a cache of what the recorder holds: the rolling history's recorded
+series — the signals, the weather, VT's helper, the circuits' requests, the setpoint read-back
+and the control state — as the plugin held them, in `<domain>.<entry_id>.history` (version 1,
+format 1). Each series is one line of text: moments in whole seconds, numbers exactly as kept, a
+text by its code. Every sample is before the copy's cut, half a second off the whole seconds, so
+no row sits on the gap's start (the recorder's read skips a row there). A fingerprint says what
+each series is read from (its registry entry, unit, kind, band and gateway reading), with the
+plugin's version and the unit taken for a unitless temperature. The copy is not used, and the
+recorder is read in full, on any doubt: another format, store or plugin version, other entities,
+another unit or reading rule, a cut before the window or after now, a series that does not parse,
+a gap the recorder's purge has passed (its oldest state is after the gap's start), or a gap that
+cannot be read. A downtime across the cut moves the gap's start to the downtime's beginning; the
+gap's rows carry each series' band and the gateway's zero rule on from the copy. Written only
+once the history is whole: after a full read, every hour (about 1 MB for 90,000 samples), at an
+unload and at HA's stop; never over 400,000 samples (told once in the log). It goes with the
+entry's other stores when the entry is removed.
 
 ## 7. Testing
 

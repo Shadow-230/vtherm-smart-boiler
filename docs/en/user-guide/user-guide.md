@@ -228,7 +228,13 @@ limits are yours, as they depend on the boiler.
 the last 8 days, and older days as far back as the recorder reaches, up to a year. A number is kept
 only once it moves past a small band (0.1 K, 0.02 bar, 1 point), so a gateway's tiny jitter does not
 fill the memory; a day already summarised is not read again, but for the last four weeks after a
-change of settings. Whether the boiler was called for heat — which tells a heating burn from a hot
+change of settings. The plugin also keeps its own copy of these 8 days. After a restart or a
+settings save it reads the copy, then only what the recorder got since — seconds or minutes, not
+8 days. The copy is written every hour and when Home Assistant stops. If anything about it is in
+doubt — the first start, other entities, another unit, a new plugin version, more than 8 days
+down — the plugin reads the 8 days from the recorder as before. It does so only once Home
+Assistant has started, the last day first, then the rest in small steps. Until then the figures
+that need the older days show unknown. Whether the boiler was called for heat — which tells a heating burn from a hot
 water draw — comes from the helper VT's central boiler switches: on means VT called for heat. Its
 recorder history counts too, so this works for the days before you installed the plugin. The
 rooms' details — temperatures, targets, which rooms call, valve openings — are the plugin's own:
@@ -510,6 +516,11 @@ hands its thermostats over only as it starts them. It takes no new decision mean
 controlling the boiler before the restart, and nothing has changed that forbids it, it keeps or
 restores its last command at once. If something has changed, it hands
 the boiler back first.
+
+**The history after a start.** Once Home Assistant has started, the plugin reads its own copy
+of the last 8 days and then only the time since the copy was written (see
+"Where the past comes from" in [4.1](#41-monitoring-and-the-verdict)). The log has one line per
+start that says what it read and how long it took.
 
 **Grace period.** If a zone becomes unknown while VT runs, its last answer is kept for 10
 minutes. After that it drops out and the other zones decide. **Control state** lists the zones
@@ -1585,8 +1596,9 @@ Problems that need you also show as repair issues under Settings → Repairs.
 ## 11. What stays local
 
 Everything. The plugin talks to no cloud service and sends nothing outside Home Assistant. It
-reads entities, writes only to the targets you pick, keeps its state, the rooms' last 8 days and
-recorded forecasts in Home Assistant's own storage (`.storage`), and its sensors go to Home
+reads entities, writes only to the targets you pick, keeps its state, the rooms' last 8 days, a
+copy of the boiler's last 8 days and recorded forecasts in Home Assistant's own storage
+(`.storage`), and its sensors go to Home
 Assistant's recorder like any other. A diagnostics download (the integration's device → Download diagnostics) replaces
 entity IDs and the gateway's identifiers before you share it.
 

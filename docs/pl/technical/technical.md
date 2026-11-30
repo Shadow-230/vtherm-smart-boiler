@@ -223,11 +223,16 @@ zarządza też magazynami (zobacz [Stan trwały](#6-stan-trwały)).
 
 Historia (`core/history.py`, `History`) ma trzy źródła. Sygnały kotła, pogoda, stan sterowania
 wtyczki i pomocnik przełączany przez kocioł centralny VT przychodzą na żywo z ich stanów, a po
-starcie z rejestratora: ostatnie 8 dni (`HISTORY_DAYS`) i starsze dni, do roku wstecz, tylko do
-budowy podsumowań dni. Rejestrator jest czytany po jednej encji, bez atrybutów poza pogodą (jednostka sygnału to
-obecna jednostka jego encji), a liczba sygnału jest zapisywana dopiero powyżej progu
+starcie z kopii historii i z rejestratora: ostatnie 8 dni (`HISTORY_DAYS`) — kopia, potem
+rejestrator tylko od jej zapisu, albo cały rejestrator, gdy kopii nie da się użyć (zobacz
+[Cykl życia](#5-cykl-życia)) — i starsze dni, do roku wstecz, tylko do budowy podsumowań dni.
+Rejestrator jest czytany po jednej encji, bez atrybutów poza pogodą (jednostka sygnału to obecna
+jednostka jego encji), a liczba sygnału jest zapisywana dopiero powyżej progu
 (`core.signals.HISTORY_BAND`, I14.19); dzień jest czytany ponownie tylko bez podsumowania albo w
-ciągu `RESUMMARISE_DAYS` po zmianie ustawień. Pokoje pochodzą z własnych odczytów wtyczki przez `vtherm_api`, przy każdym
+ciągu `RESUMMARISE_DAYS` po zmianie ustawień. Miejsce, gdzie kończą się dane rejestratora, jest
+zapamiętane razem z kluczem ustawień, przy którym je znaleziono, więc o dni sprzed niego wtyczka
+już nie pyta. Encje przepływu i potrzeby obiegów są śledzone, ale nie czytane z rejestratora:
+sterowanie i alarmy czytają je na żywo, a historia nic z nich nie trzyma. Pokoje pochodzą z własnych odczytów wtyczki przez `vtherm_api`, przy każdym
 odświeżeniu (30 s) i każdym kroku sterowania (10 s), tylko zmiany (`ZoneSeries.record`), a po
 starcie z magazynu pokoi — nigdy z zapisów encji klimatu VT w rejestratorze (I12.7b). „Czy kocioł
 był wezwany do grzania” (`History.zone_demand`, `zone_calling`) to stan pomocnika wszędzie, gdzie
@@ -391,6 +396,19 @@ jest ponawiane przez zegar). Potem startują koordynator i jednostka sterowania,
 sterowania rejestruje swoje zadanie zamknięcia, a koordynator zostaje dołączony do modułu
 funkcji.
 
+**Historia przy starcie.** Gdy HA już wystartował (przy przeładowaniu od razu), koordynator
+czyta kopię historii, a potem rejestrator tylko od końca kopii (`_async_restore_history`). Gdy
+kopii nie da się użyć, czyta cały rejestrator, łagodnie (`_async_backfill`): najpierw najnowszą
+dobę, każdą encję, i od razu ją wstawia; potem znowu całe 8 dni, po jednej encji i jednej dobie,
+z przerwą 0,25 s po każdym odczycie (`const.HISTORY_READ_PAUSE_S`). Każdy odczyt działa w
+wykonawcy rejestratora; sterowanie i próbki na żywo nigdy na niego nie czekają. W obu przypadkach
+wynik jest łączony z tym, co zapisano na żywo od konfiguracji, dokładnie tak, jak daje go jeden
+odczyt (`_merge_older`: stany na żywo są odtwarzane po odczycie). Dopóki pełny odczyt trwa,
+starsze dni są nieznane, jak bez danych: trendy potrzebują dni od 4 do 8 wstecz, żaden dzień nie
+jest zapisywany jako podsumowanie i nie ma podpowiedzi najniższej temperatury wody. Jeden wiersz
+informacyjny w logu i `history_start` w diagnostyce mówią, co start przeczytał: czy użyto kopii,
+a jeśli nie, to dlaczego, wiersze rejestratora na encję, próbki na serię i ile to trwało.
+
 **Okres rozpoznania.** Po starcie HA albo przeładowaniu VT strefy zgłaszają się jedna po
 drugiej. Sterownik nie podejmuje nowych decyzji, dopóki każda strefa się nie zgłosi, najwyżej
 przez 10 minut. Polecenie trzymane przed ponownym uruchomieniem jest zachowywane albo od razu
@@ -400,6 +418,8 @@ jako „brak zapotrzebowania”.
 
 **Przeładowanie.** Zapisanie opcji przeładowuje integrację: jeśli sterowanie trzyma kocioł, jest
 on oddawany i przejmowany ponownie (przekaźnik przechodzi w stan spoczynkowy i z powrotem).
+Wyładowanie zapisuje kopię historii, więc następna konfiguracja czyta z rejestratora tylko sekundy
+pomiędzy.
 
 **Grzej teraz** (I14.21, `heat_now.py`, jego zasady w `core/heat_now.py`). Tam, gdzie kocioł ma
 zasobnik, a użytkownik wskazał zapisywalną encję zadanej ciepłej wody, uruchomienie — przez
@@ -422,7 +442,9 @@ ponawiane co minutę (`async_call_later`), ze zgłoszeniem `heat_now_not_returne
 które HA uruchamia przed swoim zdarzeniem zatrzymania. Wszystkie zadania zamknięcia mają wspólny
 limit 20 sekund, po którym HA anuluje te, które wciąż trwają; oddanie kotła jest zbudowane tak,
 żeby się w nim zmieścić. Oddanie niepotwierdzone do tego czasu zostaje zaległe w magazynie
-sterowania i jest ponawiane przy następnym starcie.
+sterowania i jest ponawiane przy następnym starcie. Własne zadanie zamknięcia koordynatora
+zapisuje obok niego zapis ostatniego działania, historię pokoi i kopię historii; tekst i JSON
+kopii powstają poza pętlą zdarzeń, z dużym zapasem w tym limicie.
 
 **Wyładowanie.** `async_unload_entry` najpierw zatrzymuje jednostkę sterowania (oddaje ona
 kocioł), odłącza moduł funkcji, wyładowuje platformy, a na końcu zatrzymuje koordynator.
@@ -485,6 +507,25 @@ ostatniego zapisu do następnego odczytu pokoi — awaria gubi to, co przyszło 
 pokoje to pokoje, których wtyczka oczekuje, aż VT przekaże ich termostaty (I12.11, decyzja 3). Serii,
 której nie da się odczytać, nie bierze; magazyn bez chwili zapisu pomija. Nic do niego nie jest
 zapisywane, zanim go odczytano. Znika razem z innymi magazynami wpisu, gdy wpis jest usuwany.
+
+**Kopia historii** (`history_store` w `coordinator.py`, jej format i sprawdzenia w
+`core/history_store.py`) to pamięć podręczna tego, co trzyma rejestrator: zapisane serie historii
+kroczącej — sygnały, pogoda, pomocnik VT, żądania obiegów, odczyt zwrotny nastawy i stan
+sterowania — tak, jak trzymała je wtyczka, w `<domain>.<entry_id>.history` (wersja 1, format 1).
+Każda seria to jeden wiersz tekstu: chwile w pełnych sekundach, liczby dokładnie tak, jak
+zapisane, tekst przez swój kod. Każda próbka jest przed cięciem kopii, pół sekundy od pełnych
+sekund, więc żaden wiersz nie wypada na początku luki (odczyt rejestratora pomija wiersz w tym
+miejscu). Odcisk mówi, z czego czytana jest każda seria (jej wpis w rejestrze, jednostka, rodzaj,
+próg i odczyt bramki), z wersją wtyczki i jednostką przyjmowaną dla temperatury bez jednostki.
+Kopia nie jest używana, a rejestrator jest czytany w całości, przy każdej wątpliwości: inny
+format, wersja magazynu albo wtyczki, inne encje, inna jednostka albo reguła odczytu, cięcie przed
+oknem albo po teraz, seria, której nie da się odczytać, luka, którą minęło czyszczenie
+rejestratora (jego najstarszy stan jest po początku luki), albo luka, której nie da się
+przeczytać. Przestój przez cięcie przesuwa początek luki na początek przestoju; wiersze luki
+przejmują od kopii próg każdej serii i regułę zera bramki. Zapisywana tylko wtedy, gdy historia
+jest pełna: po pełnym odczycie, co godzinę (około 1 MB na 90 000 próbek), przy wyładowaniu i przy
+zatrzymaniu HA; nigdy ponad 400 000 próbek (raz w logu). Znika razem z innymi magazynami wpisu, gdy
+wpis jest usuwany.
 
 ## 7. Testowanie
 

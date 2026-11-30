@@ -243,7 +243,14 @@ kotła.
 ostatnie 8 dni i starsze dni tak daleko, jak sięga rejestrator, do roku wstecz. Liczba jest
 zapisywana dopiero, gdy zmieni się o więcej niż mały próg (0,1 K, 0,02 bar, 1 punkt), więc drobne
 drgania bramki nie zapełniają pamięci; dzień już podsumowany nie jest czytany ponownie, poza
-ostatnimi czterema tygodniami po zmianie ustawień. To, czy kocioł był wezwany do grzania — co odróżnia palenie na grzanie od poboru
+ostatnimi czterema tygodniami po zmianie ustawień. Wtyczka trzyma też własną kopię tych 8 dni. Po
+ponownym uruchomieniu albo zapisie ustawień czyta kopię, a potem tylko to, co rejestrator dostał
+od tego czasu — sekundy albo minuty, a nie 8 dni. Kopia jest zapisywana co godzinę i przy
+zatrzymaniu Home Assistant. Gdy coś w niej budzi wątpliwość — pierwszy start, inne encje, inna
+jednostka, nowa wersja wtyczki, przestój dłuższy niż 8 dni — wtyczka czyta 8 dni z rejestratora
+jak dawniej. Robi to dopiero, gdy Home Assistant już wystartował: najpierw ostatnią dobę, potem
+resztę małymi krokami. Do tego czasu wartości, które potrzebują starszych dni, są nieznane. To,
+czy kocioł był wezwany do grzania — co odróżnia palenie na grzanie od poboru
 ciepłej wody — pochodzi z pomocnika przełączanego przez kocioł centralny VT: włączony oznacza, że
 VT wezwał ciepło. Liczy się też jego historia w rejestratorze, więc działa to także dla dni sprzed
 instalacji wtyczki. Szczegóły pokoi — temperatury, nastawy, które pokoje wzywają ciepła, otwarcia
@@ -536,6 +543,11 @@ przed startem kotła i jego pompy. Wtyczka nie ma własnego opóźnienia.
   opóźnienie się kończy. Kocioł startuje, gdy VT włączy pomocnika.
 
 ### 4.7 Po ponownym uruchomieniu
+
+**Historia po starcie.** Gdy Home Assistant już wystartował, wtyczka czyta własną kopię
+ostatnich 8 dni, a potem tylko czas od zapisu kopii (zobacz
+„Skąd bierze się przeszłość” w [4.1](#41-monitorowanie-i-werdykt)). W logu jest jeden wiersz na
+start, który mówi, co przeczytała i ile to trwało.
 
 **Okres rozpoznania.** Po starcie Home Assistant albo przeładowaniu VT wtyczka czeka, aż każda
 strefa poda swój stan, najwyżej 10 minut. Strefy to pokoje, które wtyczka znała wcześniej — VT
@@ -1656,8 +1668,9 @@ Problemy, które wymagają twojej uwagi, pojawiają się też jako zgłoszenia w
 ## 11. Co zostaje lokalnie
 
 Wszystko. Wtyczka nie łączy się z żadną usługą w chmurze i nic nie wysyła poza Home Assistant.
-Czyta encje, zapisuje tylko do wybranych przez ciebie celów, swój stan, ostatnie 8 dni pokoi i
-zapisane prognozy trzyma we własnym magazynie Home Assistant (`.storage`), a jej czujniki trafiają
+Czyta encje, zapisuje tylko do wybranych przez ciebie celów, swój stan, ostatnie 8 dni pokoi,
+kopię ostatnich 8 dni kotła i zapisane prognozy trzyma we własnym magazynie Home Assistant
+(`.storage`), a jej czujniki trafiają
 do rejestratora Home Assistant jak każde inne. Pobrana diagnostyka (urządzenie integracji → Pobierz diagnostykę)
 zastępuje identyfikatory encji i bramki, zanim ją komuś przekażesz.
 
