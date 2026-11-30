@@ -152,7 +152,7 @@ z pierwszym wydaniem.
 | 0.3 Ochrona przed taktowaniem i tryb jak termostat | praca cykliczna, planowanie z prognozy, tryb jak termostat, podłogówka za zaworem mieszającym |
 | 0.4 Uczenie i strojenie | uczenie po stronie wody, propozycje, sezonowe dostrojenie |
 | 0.5 Prognoza | wyprzedzanie dla wolnych grzejników na podstawie zapisanych prognoz |
-| Później | ładowanie ciepłej wody, domyślna lista Marketplace, więcej urządzeń |
+| Później | domyślna lista Marketplace, więcej urządzeń |
 
 Cele są zamierzeniami, nie zobowiązaniami; każde wydanie zbiera dane dla następnego. Szczegóły:
 [plan rozwoju][plan].

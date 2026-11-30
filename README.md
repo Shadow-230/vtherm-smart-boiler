@@ -150,7 +150,7 @@ reaches `main` with the first release.
 | 0.3 Anti-cycling and the thermostat-like mode | duty cycling, forecast planning, the thermostat-like mode, underfloor behind a mixing valve |
 | 0.4 Learning and tuning | water-side learning, suggestions, seasonal tune-up |
 | 0.5 Forecast | anticipation for slow emitters from recorded forecasts |
-| Later | hot-water charging, the Marketplace's default list, more devices |
+| Later | the Marketplace's default list, more devices |
 
 Targets are aims, not commitments; each release collects data for the next. Details:
 [`docs/en/development/plan.md`][plan].
