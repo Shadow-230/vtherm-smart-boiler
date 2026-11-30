@@ -8,6 +8,26 @@ are GitHub pre-releases.
 
 ## [Unreleased]
 
+## [0.2.3-beta.2] — 2026-11-30 — beta
+
+The second beta: the corrections after the owner's first configuration of 0.2.3-beta.1 — safety,
+the setup, the plugin's memory, the monitor and the Boiler page. Control is still experimental: it
+has run only against a simulated boiler on test Home Assistant instances, and it stays off until
+an administrator switches it on in the plugin's settings.
+
+### Upgrading from 0.2.3-beta.1
+
+- **Answer the underfloor question.** Each circuit fed straight from the boiler is now asked
+  whether it feeds underfloor loops without their own mixer. Until it is answered, control stays
+  off and a repair names the circuit. A circuit with a room already marked as underfloor counts as
+  "Yes"; a circuit with its own mixing valve is not asked.
+- **The modulation cap is gone.** Where it was on, the plugin releases it once at its first start.
+- **Leave "Hot water" off** where an automation of your own sets the boiler's hot-water setpoint:
+  with it on, the plugin would write the same setpoint. The next beta replaces it with the
+  boiler's own hot-water entities, picked like its other signals; the plugin will then write
+  nothing for hot water.
+- Nothing else needs doing: the settings are carried over.
+
 ### Changed
 
 - The plugin uses far less memory: at a start the recorder is read one entity at a time and without
@@ -52,6 +72,12 @@ are GitHub pre-releases.
   says to reload it once, and its repair comes after a minute instead of 15. The Boiler page is
   told too.
 
+- The Boiler page: a circuit with both radiators and underfloor rooms is drawn with both; the
+  curve chart is bounded by what control applies — the lowest water and the lower of the circuit's
+  and the boiler's maximum — not 20–90 °C; the last 24 h card shows the boiler's states one lane
+  each under the temperatures: heat demand (VT's), flame, central heating and hot water, only those
+  whose signals are picked.
+
 ### Added
 
 - The hot-water setpoint, the owner's one exception to "nothing written to the boiler's persistent
@@ -61,6 +87,7 @@ are GitHub pre-releases.
   within the boiler's own bounds where they are read (35–65 °C where nothing is known), read back
   where it can be. Through the OpenTherm Gateway, the OTGW firmware over MQTT, or a number entity
   (EMS-ESP, ESPHome); never a relay. The hot-water enable is never sent.
+  Replaced in the next beta by the boiler's own hot-water entities (see "Upgrading").
 
 - The boiler stopping once the rooms are warm, shown: the time since the boiler last stopped; a
   warning when the same rooms stay below their setpoints, or at full demand, for 6 hours while the
@@ -87,6 +114,13 @@ are GitHub pre-releases.
   is the boiler's, matched by an installer in the boiler, and a cap set from Home Assistant showed
   no gain. If it was on, the plugin releases the cap once at its first start after the upgrade and
   checks the release where it can; a release not done within 2 minutes raises a repair issue.
+
+### Requirements
+
+- Home Assistant 2026.10.4 or later, tested on 2026.10.4 and 2026.11.3; Versatile Thermostat
+  10.6.5 or later (it shows itself as 10.6.4 in Home Assistant); `vtherm_api` 0.9.0 or later.
+  Also checked against the newest Versatile Thermostat, SmartPI and `vtherm_api` on 2026-11-30.
+- Translations: English and Polish.
 
 ## [0.2.3-beta.1] — 2026-11-29 — beta
 

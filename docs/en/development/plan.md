@@ -229,8 +229,8 @@ boilers use OpenTherm IDs 16 and 24 (the thermostat-like mode).
   safely, the modulation cap gone for good; the setup in two parts and plainer forms; thermostats
   VT's central boiler leaves out on purpose; the curve by slope and shift, its numbers on the
   Boiler page, Home Assistant's units; the monitor's judgements without settings, the boiler
-  stopping once the rooms are warm, the boiler's states on the page; the hot-water setpoint; the
-  plugin's memory (the owner's decisions of 2026-11-29; before 0.2.3-beta.2 and the device
-  templates)
+  stopping once the rooms are warm, the boiler's states on the page; hot water as the boiler does
+  it; the plugin's memory (the owner's decisions of 2026-11-29/30; its first part released as
+  0.2.3-beta.2, the rest in 0.2.3-beta.3, before the device templates)
 - Device templates — `docs/en/development/plans/plan-device-templates.md`: one parameter file per
   boiler device, after the first release (the user's decisions of 2026-11-22)

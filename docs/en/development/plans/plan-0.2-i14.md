@@ -3,6 +3,11 @@
 Status: planned 2026-11-29; nothing built yet. History once built: only the ✅ of a finished step is
 added.
 
+**Releases (the owner, 2026-11-30).** 0.2.3-beta.2 holds what was on `dev` at a78d15f: I14.1–I14.9,
+I14.14–I14.19 and the page's first part (I14.16). The curve, its numbers and the units
+(I14.11–I14.13), the page's later items (I14.16) and hot water (I14.20) go into 0.2.3-beta.3; none
+of them merges into `dev` before `dev` reaches `qas` for beta.2.
+
 ## Where this comes from
 
 On 2026-11-29 the owner set up 0.2.3-beta.1 on their own installation for the first time, live,
@@ -50,7 +55,8 @@ temperature) and the development plan's "Later" (hot water).
 
 ## Steps (one pull request each, in this order)
 
-Five parts. Each ends with a stop where the owner decides whether the next one starts. Every step
+Seven parts (F and G added later). Each ends with a stop where the owner decides whether the next
+one starts. Every step
 changes the user guide and the scope in English and Polish together.
 
 ### Part A — Safety first
@@ -212,12 +218,15 @@ change; every language is checked.
 
 ### Part C — The curve and the settings on the page
 
-#### I14.10 How boiler makers define a heating curve (research) 🔒
+#### I14.10 How boiler makers define a heating curve (research) 🔒 ✅
 
 Read over the network the boiler makers' manuals and other weather compensators: slope, parallel
 shift or foot point, the room-temperature reference, straight or bent. The result goes in
 `research/`. Stop: the owner decides whether a bend stays as a third parameter (decision 2), and
 the fixed reference.
+
+Done: `research/2026-11-29-i14-curves-and-thresholds.md`. The owner's answer (2026-11-30): a fixed,
+mild bend inside the code, no field — the emitters do not decide it; the reference a fixed 20 °C.
 
 #### I14.11 The curve by slope and shift (N8, N14, N16, N17)
 
@@ -235,12 +244,26 @@ the fixed reference.
   the new parameters are fitted to the old curve, and the pull request shows the difference. No
   jump in the water temperature after an upgrade.
 
+The owner's answers (2026-11-30): the bend is 1.2, between underfloor (1.1) and radiators (1.3).
+With no outdoor temperature — neither the sensor nor the weather entity's — the curve takes the
+mean of the plugin's recorded outdoor readings over the 24 h that end at the last good one, held
+while the reading stays missing, and a repair issue says so until a reading returns; with under
+6 h of readings in that window, the curve's value at −15 °C. Never above the circuit's maximum.
+
 #### I14.12 The settings' numbers on the Boiler page (decisions 1 and 8; N12, N18)
 
 The curve's parameters, the ramp, the decision interval and the other thresholds leave the
 settings and are changed on the page. An administrator saves them, with the settings' checks, as
 with I10's curve. Each parameter has a short text and a preview of the curve before and after the
 change. The shift says what it moves and where.
+
+**VT's thresholds (N30; the owner, 2026-11-29/30).** The plugin does not read them for its own
+logic. Two optional entity fields in the settings — VT's device threshold and power threshold —
+suggested from Home Assistant's entity registry (platform `versatile_thermostat`, unique IDs
+`boiler_activation_threshold` and `boiler_power_activation_threshold`, the same in VT 10.4.0 to
+10.6.5), confirmed by the user. A "VT thresholds" tile on the page shows them and lets an
+administrator change them through Home Assistant's own `number.set_value`, as a dashboard card
+would.
 
 #### I14.13 Home Assistant's units (decision 3, N13)
 
@@ -301,8 +324,9 @@ Built: `core/stops.py` looks only, never decides (principle 12): a stop is the f
 burner's cycling gap or more; a room "calling" is heating and 0.2 K or more below its setpoint, or
 fully open; named after 6 hours with the boiler never stopping (provisional, K4); the share of the
 last day some room was active as VT shows it (its action), and VT calling where its helper is kept.
-VT's own thresholds and count are not in `vtherm_api` 0.9.0: a request to VT's author is drafted in
-`research/2026-11-29-i14-vt-request-draft.md`, for the owner to approve — not published.
+VT's own thresholds and count are not in `vtherm_api` (0.13.1 checked on 2026-11-30). The owner
+chose a tile that changes VT's own threshold entities instead (I14.12); the drafted request to VT's
+author was deleted, never published.
 
 #### I14.16 The page (N22, N23, N24, N29, N31, decision 10) ✅
 
@@ -318,6 +342,14 @@ VT's own thresholds and count are not in `vtherm_api` 0.9.0: a request to VT's a
 - **The last 24 h card:** the boiler's states, one lane each, under the temperatures: heat demand
   (VT's), flame, central heating and hot water. They share the card's time axis and scrubber.
   Only picked signals are shown.
+
+Added by the owner (2026-11-30), for 0.2.3-beta.3:
+- **The tank:** its coil red where the boiler's water enters, through purple, to blue where it
+  leaves, as the underfloor loop is drawn; the domestic hot- and cold-water pipes joined to the
+  tank, labelled, and kept apart from the heating pipes.
+- **A burner-modulation card** on the page and in the card picker: the current modulation (the
+  burner off shown as off, not 0 %), the day's highest and the mean while burning, and the last
+  24 h — the line broken while the flame is off; no limit line (the cap is gone).
 
 **Stop D.**
 
@@ -353,6 +385,9 @@ failed write counted too; within ID 48's bounds where their sensors are picked, 
 own range, else 35–65 °C; the read-back (ID 56) shown as not confirmed after 2 minutes. The facts:
 `research/2026-11-29-i14-dhw-and-otgw-facts.md`.
 
+Released off by default in 0.2.3-beta.2; replaced by I14.20 in 0.2.3-beta.3 (the owner,
+2026-11-30).
+
 **Stop E.**
 
 ### Part F — The plugin's memory
@@ -377,4 +412,30 @@ jitter most of it. The owner's decision (2026-11-29), before 0.2.3-beta.2:
 Built as above (`core/series.append_beyond`, `core/signals.HISTORY_BAND`,
 `coordinator._read_recorder`, `core/daily.days_to_summarise`, `core/history.history_size`).
 
-**Stop F:** the test report. The owner decides on 0.2.3-beta.2.
+**Stop F:** the test report. The owner decides on 0.2.3-beta.2. Reached 2026-11-30: the owner
+released what `dev` held (see "Releases"); the test report's header names the code and its tests.
+
+### Part G — Hot water from the boiler's own entities
+
+#### I14.20 Hot water as the boiler does it (the owner, 2026-11-30)
+
+The owner: the plugin creates nothing for hot water — any OpenTherm integration already exposes
+its entities; what matters is how the boiler itself behaves. The boiler charges its tank by its
+own setpoint and hysteresis; the plugin shows that, and changes the setpoint only through the
+user's own entity.
+- **Gone:** I14.18's entity and every write of the plugin's for hot water. The scope's exception
+  for hot water goes with it.
+- **Signals,** picked like the boiler's others, all optional, suggested over the OTGW firmware's
+  MQTT: the hot-water temperature (ID 26), the setpoint the boiler confirmed (ID 56), a writable
+  setpoint control, "hot water enabled" (the master's bit), a hot-water enable control, a
+  hysteresis entity, and a "heat now" script or button of the user's.
+- **A "Hot water" tile** on the page: the temperature, the setpoint and its band; whether the
+  boiler charges now; the last charge (start, length, temperature at its start and end); today's
+  charges and the time central heating stood for them; the setpoint changed through the user's
+  control (administrators only), "waiting for the boiler" until ID 56 matches, "not confirmed"
+  after 2 minutes; hot water switched off shown plainly, without an alarm; the user's "heat now"
+  run from a button. Without a hysteresis entity, the start difference observed over the last
+  charges, shown as approximate.
+- **The 24 h card:** the hot-water temperature and its setpoint beside the hot-water lane.
+
+**Stop G.** The owner decides on 0.2.3-beta.3.
