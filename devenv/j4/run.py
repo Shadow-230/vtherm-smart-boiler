@@ -1384,8 +1384,8 @@ async def C6(r: Run):
     3 h before), with a repair issue after 15 min naming it; then the last day's mean of the
     recorded readings — the cold-day value where under 6 h were recorded (I14.11, the owner's
     answer) — never zero heat; a reading back ends both. After the cold day the water falls back
-    to the curve's at its next decision, at once: the ramp holds a rise only (the owner's
-    decision of 2026-11-30)"""
+    to the curve's at the ramp's rate, 1 K a minute, not at once: the ramp works both ways (the
+    owner's decision of 2026-11-30)"""
     await r.switch(True)
     await r.ha.wait(60)
     for sig in ("outdoor", "weather"):
@@ -1430,22 +1430,23 @@ async def C6(r: Run):
     if source != "cold_day":
         r.note("no fall to see: the day's mean stood in, the water near the curve's already")
         return
-    # The cold day's water (the curve at −15 °C) falls to the curve's at the next decision (5 min
-    # at most) — written at once, not 1 K a minute: the ramp holds a rise only.
+    # The cold day's water (the curve at −15 °C) falls to the curve's from the next decision (5 min
+    # at most) at the ramp's 1 K a minute: a minute after the target fell by more than 5 K, the
+    # water written is still over 2 K above it, the ramp named (S-23, kept on 2026-11-30).
     high = sp[-1][1] if sp else None
-    t_back = time.time()
     fell = await r.ha.until(lambda: _target_below(r, None if high is None else high - 5.0), 420, 15)
-    await r.ha.wait(40)  # one keep-alive past the decision
+    t_fell = time.time()
+    await r.ha.wait(60)
     st = await r.st("control_state")
     target = st["attributes"].get("target")
-    written = [v for _k, v in r.cmds(t_back, "setpoint")]
+    written = [v for _k, v in r.cmds(t_fell, "setpoint")]
     r.check(
         fell is not None
         and isinstance(target, (int, float))
         and bool(written)
-        and abs(written[-1] - target) <= 0.5
-        and "ramp" not in (st["attributes"].get("reasons") or []),
-        f"the fall from the cold day written at once: from {high} to target {target}, "
+        and written[-1] > target + 2.0
+        and "ramp" in (st["attributes"].get("reasons") or []),
+        f"the fall from the cold day ramped: from {high} to target {target}, "
         f"written {written[-3:]}, reasons {st['attributes'].get('reasons')}",
     )
 

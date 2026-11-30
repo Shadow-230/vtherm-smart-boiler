@@ -48,8 +48,11 @@ repository. Each line says what the plugin takes from the source.
   *ECL Comfort 210/296/310, application A231/A331*, AQ000086469805en, p. 72: the reference ramped
   up after a setback, against load peaks, off by default. Weil-McLain (2023). *NURO boiler
   controller, advanced manual*, SVF-725-3000, p. 26: the setpoint change limit, off or
-  0.1–2 °F/s, against the burner's firing rate overreacting. The ramp: 1 K a minute, on a rise
-  only — none of them ramps a fall, and none sets a domestic default.
+  0.1–2 °F/s, against the burner's firing rate overreacting. The ramp's reasons and its 1 K a
+  minute; none of them sets a domestic default. They limit only the rise and give no reason a
+  fall must be immediate: the plugin slows the fall too, its own choice from its simulation
+  (1.27 times the boiler's own starts with the ramp both ways against 1.46 upward only, the
+  comfort correction on, a daily swing at −5 °C; `tests/sim/test_control_loop.py`).
 - ASHRAE Guideline 36, Addendum y (2021), §5.21.4.1: the supply reset in 5-minute steps, at most
   +7 °F (3.9 K) a step up — the ramp's 1 K a minute lies near it; the lowest supply 90 °F (32 °C)
   for condensing plants and 155 °F (68 °C) for non-condensing ones — why a standard boiler gets

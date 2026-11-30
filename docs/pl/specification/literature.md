@@ -48,9 +48,12 @@ pliki nie są trzymane w repozytorium. Przy każdej pozycji: co wtyczka z niej b
   Comfort 210/296/310, aplikacja A231/A331*, AQ000086469805en, s. 72: wartość zadana podnoszona
   stopniowo po obniżeniu nocnym, przeciw szczytom obciążenia, domyślnie wyłączone. Weil-McLain
   (2023). *NURO boiler controller, advanced manual*, SVF-725-3000, s. 26: ograniczenie zmiany
-  nastawy, wyłączone albo 0,1–2 °F/s, przeciw nadmiernej reakcji mocy palnika. Rampa: 1 K na
-  minutę, tylko przy wzroście — żaden z nich nie rozkłada w czasie spadku i żaden nie ma domyślnej
-  wartości dla domów.
+  nastawy, wyłączone albo 0,1–2 °F/s, przeciw nadmiernej reakcji mocy palnika. Powody rampy i
+  jej 1 K na minutę; żaden z nich nie ma domyślnej wartości dla domów. Ograniczają tylko wzrost i
+  nie podają powodu, by spadek był natychmiastowy: wtyczka spowalnia też spadek, to jej własny
+  wybór z symulacji (1,27 razy więcej startów niż własna regulacja kotła z rampą w obie strony
+  wobec 1,46 razy tylko przy wzroście, korekta komfortu włączona, dobowe wahanie przy −5 °C;
+  `tests/sim/test_control_loop.py`).
 - ASHRAE Guideline 36, Addendum y (2021), §5.21.4.1: przestawianie temperatury zasilania co
   5 minut, najwyżej +7 °F (3,9 K) na krok w górę — rampa 1 K na minutę jest blisko tego;
   najniższe zasilanie 90 °F (32 °C) dla instalacji kondensacyjnych i 155 °F (68 °C) dla

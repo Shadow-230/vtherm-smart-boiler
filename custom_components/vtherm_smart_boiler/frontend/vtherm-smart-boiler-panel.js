@@ -728,7 +728,7 @@ var ze = {
 			help: {
 				slope: "How much warmer the water gets for each degree colder outside. It turns the curve around its point at {reference} outdoors, so it changes the water most in frost. Too steep wastes gas and makes the burner cycle; too flat leaves rooms cold in frost.",
 				shift: "Moves the whole curve up or down by the same amount at every outdoor temperature. Raise it when rooms are short in mild weather; lower it when they overheat. Up wastes gas; down leaves rooms cold.",
-				ramp_k_per_min: "How fast the water setpoint may rise, in {unit} per minute; a fall goes at once, as boiler makers do it. Slower avoids sudden jumps in the burner's power, load peaks and cracking noises in the pipes; too slow and rooms warm up late. It does not move the curve.",
+				ramp_k_per_min: "How fast the water setpoint may change, in {unit} per minute, up and down. Boiler makers limit the rise: slower avoids sudden jumps in the burner's power, load peaks and cracking noises in the pipes. The plugin slows the fall too: in its simulation the boiler then started less often. Too slow and rooms warm up late. It does not move the curve.",
 				decision_interval_min: "How often the plugin decides the water temperature again, in minutes. Shorter follows the weather sooner but moves the water more often; longer is steadier. Heating on and off follows VT's central boiler at once anyway. It does not move the curve."
 			}
 		},
@@ -1222,7 +1222,7 @@ var ze = {
 			help: {
 				slope: "O ile cieplejsza jest woda na każdy stopień chłodniej na zewnątrz. Obraca krzywą wokół jej punktu przy {reference} na zewnątrz, więc najbardziej zmienia wodę w mrozy. Za strome marnuje gaz i każe palnikowi taktować; za płaskie zostawia pokoje zimne w mrozy.",
 				shift: "Przesuwa całą krzywą w górę albo w dół o tyle samo przy każdej temperaturze na zewnątrz. Podnieś, gdy pokojom brakuje ciepła w łagodne dni; obniż, gdy się przegrzewają. W górę marnuje gaz; w dół zostawia pokoje zimne.",
-				ramp_k_per_min: "Jak szybko może rosnąć nastawa wody, w {unit} na minutę; spadek idzie od razu, tak jak u producentów kotłów. Wolniej zapobiega nagłym skokom mocy palnika, szczytom obciążenia i trzaskom w rurach; za wolno i pokoje późno się nagrzewają. Nie przesuwa krzywej.",
+				ramp_k_per_min: "Jak szybko może się zmieniać nastawa wody, w {unit} na minutę, w górę i w dół. Producenci kotłów ograniczają wzrost: wolniej zapobiega nagłym skokom mocy palnika, szczytom obciążenia i trzaskom w rurach. Wtyczka spowalnia też spadek: w jej symulacji kocioł startował wtedy rzadziej. Za wolno i pokoje późno się nagrzewają. Nie przesuwa krzywej.",
 				decision_interval_min: "Jak często wtyczka od nowa ustala temperaturę wody, w minutach. Krócej: szybciej za pogodą, ale woda częściej się zmienia; dłużej: spokojniej. Włączanie grzania i tak idzie od razu za kotłem centralnym VT. Nie przesuwa krzywej."
 			}
 		},

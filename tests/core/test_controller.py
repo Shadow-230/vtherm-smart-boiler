@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable, Iterable
 from dataclasses import replace
+from itertools import pairwise
 
 import pytest
 
@@ -1891,11 +1892,9 @@ def test_the_hold_then_the_days_mean_while_the_readings_stay_lost() -> None:
 # --- X4: the ramp skipped only for installation caps (S-23) ------------------------------------
 
 
-def test_a_falling_curve_is_met_at_once() -> None:
-    """The ramp works upward only (the owner's decision of 2026-11-30, "we update according to
-    the publications"): Siemens RVL482, Danfoss ECL and Weil-McLain NURO limit only the rise of
-    the flow setpoint. The outdoor sensor back after hours at the design flow drops the curve by
-    24 K: the setpoint falls at once, unramped — lower water is the cautious side."""
+def test_a_falling_weather_ceiling_ramps_down() -> None:
+    """S-23: the outdoor sensor back after hours at the design flow drops the curve — and its
+    ceiling — by 24 K: the setpoint comes down at the ramp's rate, 1 K a minute, not at once."""
     config = replace(
         CONFIG, ramp_k_per_min=1.0, decision_interval_s=60.0, outdoor_time_constant_s=1.0
     )
@@ -1903,21 +1902,12 @@ def test_a_falling_curve_is_met_at_once() -> None:
     steps += [inputs(t, outdoor_sensor=9.0) for t in stepped(60.0, 180.0)]
     _state, decisions = run(steps, config)
     assert decisions[0].command.setpoint == pytest.approx(55.0)
-    assert decisions[1].target == pytest.approx(31.0)
-    assert all(d.command.setpoint == pytest.approx(31.0) for d in decisions[1:])
-    assert all(Reason.RAMP not in d.reasons for d in decisions[1:])
-
-
-def test_the_ramp_holds_a_rise_and_never_a_fall() -> None:
-    """The ramp upward only: towards a higher target at its rate, held back; a lower target, or
-    one reached, at once and not held back."""
-    from custom_components.vtherm_smart_boiler.core.controller import _ramp
-
-    assert _ramp(40.0, 50.0, 60.0, 1.0) == (41.0, True)
-    assert _ramp(50.0, 40.0, 60.0, 1.0) == (40.0, False)
-    assert _ramp(50.0, 49.5, 10.0, 0.1) == (49.5, False)
-    assert _ramp(None, 40.0, 60.0, 1.0) == (40.0, False)
-    assert _ramp(30.0, 60.0, 60.0, None) == (60.0, False)
+    assert decisions[1].target == pytest.approx(31.0)  # the ceiling now 41: 14 K below 55
+    setpoints = [d.command.setpoint for d in decisions]
+    drops = [a - b for a, b in pairwise(setpoints)]
+    assert drops[0] == pytest.approx(1.0)  # a minute since the first step
+    assert all(drop == pytest.approx(1.0 / 6.0) for drop in drops[1:])
+    assert all(Reason.RAMP in d.reasons for d in decisions[1:])
 
 
 @pytest.mark.parametrize(
@@ -2770,15 +2760,16 @@ def test_the_correction_rises_only_for_a_zone_short_by_short_k(room: float, afte
     assert state.correction == pytest.approx(after)
 
 
-def test_the_ramp_lands_exactly_on_its_target_and_never_passes_it() -> None:
-    """TB-28: 1 K a minute in 10-s steps from 30 °C towards 31 °C: eight steps rise by 1/6 K
-    each, land exactly on 31 °C and stay."""
+@pytest.mark.parametrize("cap", [80.0, 31.0], ids=["below_cap", "target_at_the_cap"])
+def test_the_ramp_lands_exactly_on_its_target_and_never_passes_it(cap: float) -> None:
+    """TB-28: 1 K a minute in 10-s steps from 30 °C towards 31 °C — and towards a target equal
+    to the circuit's maximum: eight steps rise by 1/6 K each, land exactly on 31 °C and stay."""
     from custom_components.vtherm_smart_boiler.core.controller import _ramp
 
     setpoint = 30.0
     seen = []
     for _ in range(8):
-        setpoint, held = _ramp(setpoint, 31.0, 10.0, 1.0)
+        setpoint, held = _ramp(setpoint, 31.0, cap, 10.0, 1.0)
         seen.append((setpoint, held))
     assert [s for s, _h in seen] == pytest.approx(
         [30.0 + k / 6.0 for k in range(1, 6)] + [31.0] * 3
@@ -2788,7 +2779,7 @@ def test_the_ramp_lands_exactly_on_its_target_and_never_passes_it() -> None:
     assert all(held for _s, held in seen[:5])
     # 1.5 K a minute: 0.25 K a step, exact in binary — the fourth step's gap equals the step
     # and lands on the target, no longer held back.
-    exact = [_ramp(30.0 + k * 0.25, 31.0, 10.0, 1.5) for k in range(4)]
+    exact = [_ramp(30.0 + k * 0.25, 31.0, cap, 10.0, 1.5) for k in range(4)]
     assert exact == [(30.25, True), (30.5, True), (30.75, True), (31.0, False)]
 
 
@@ -2949,28 +2940,27 @@ def test_every_heating_decision_carries_the_effective_outdoor_temperature() -> N
 
 @pytest.mark.parametrize("fault", [False, True], ids=["kept", "kept_off_for_a_fault"])
 def test_a_kept_command_counts_its_steps_and_keeps_its_target(fault: bool) -> None:
-    """Decision 3 with a 1 K/min ramp: a command restored at 30 °C is kept in the recognition
+    """Decision 3 with a 1 K/min ramp: a command restored at 45 °C is kept in the recognition
     period — as "off" while the boiler reports its own fault (Y1) — its target the restored
-    setpoint. The zone reports 10 s later: the curve's 35 °C, ramped up from 30 °C by that
+    setpoint. The zone reports 10 s later: the curve's 35 °C, ramped down from 45 °C by that
     step's 10 s. VT then reloads: the command goes on with its target, the curve's, not the
     ramped setpoint; back 10 s later, the water decided at 10 s holds — the outdoor sensor
     gone meanwhile is not decided on before the interval — and the ramp goes on."""
-    low = BoilerCommand(True, 30.0)
     steps = [
-        inputs(0.0, zones=(placeholder("a", 0.0),), restored_command=low, boiler_fault=fault),
+        inputs(0.0, zones=(placeholder("a", 0.0),), restored_command=KEPT, boiler_fault=fault),
         inputs(10.0, zones=(started("a", 10.0),)),
         inputs(20.0, zones=(away("a"),)),
         inputs(30.0, zones=(started("a", 30.0),), outdoor_sensor=None),
     ]
     _state, [kept, reported, reloading, back] = run(steps, RAMPED)
-    assert kept.command == (replace(low, ch_enable=False) if fault else low)
-    assert kept.target == 30.0
+    assert kept.command == (replace(KEPT, ch_enable=False) if fault else KEPT)
+    assert kept.target == 45.0
     assert reported.target == pytest.approx(CURVE.flow(5.0))
-    assert reported.command.setpoint == pytest.approx(30.0 + 1.0 / 6.0)
+    assert reported.command.setpoint == pytest.approx(45.0 - 1.0 / 6.0)
     assert reloading.reasons == (Reason.ZONES_RECOGNITION,)
     assert reloading.command == reported.command
     assert reloading.target == pytest.approx(CURVE.flow(5.0))
-    assert back.command.setpoint == pytest.approx(30.0 + 2.0 / 6.0)
+    assert back.command.setpoint == pytest.approx(45.0 - 2.0 / 6.0)
     assert Reason.OUTDOOR_SENSOR in back.reasons
 
 
@@ -3191,12 +3181,12 @@ def test_the_at_limit_timer_starts_at_the_edge_and_reports_at_three_hours() -> N
     assert decisions[180].correction_at_limit
 
 
-def test_a_setpoint_exactly_at_the_cap_meets_a_lower_target_at_once() -> None:
-    """The ramp upward only (the owner's decision of 2026-11-30): a lower target is met at once,
-    whether a cap or the curve lowered it."""
+def test_a_setpoint_exactly_at_the_cap_follows_a_lower_target_at_the_ramps_rate() -> None:
+    """S-23, negative: only a cap that fell below the last setpoint applies at once — one equal
+    to it is not below it, so a lower target is followed at 1 K a minute."""
     from custom_components.vtherm_smart_boiler.core.controller import _ramp
 
-    assert _ramp(60.0, 30.0, 30.0, 1.0) == (30.0, False)
+    assert _ramp(60.0, 30.0, 60.0, 30.0, 1.0) == (59.5, True)
 
 
 # --- I13.3: the correction's pace and its trim ------------------------------------------------

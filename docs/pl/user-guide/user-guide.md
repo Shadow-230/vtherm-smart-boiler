@@ -526,11 +526,14 @@ Gdy grzanie jest włączone, wtyczka ustawia temperaturę wody w kotle (temperat
    (Wcześniej krzywa miała własną najwyższą temperaturę wody; aktualizacja zachowuje niższą z
    niej i z tej obiegu.)
 
-Temperatura wody rośnie powoli (rampa, domyślnie 1 °C na minutę), a spada od razu, tak jak w
-regulatorach kotłów: Siemens, Danfoss i Weil-McLain rozkładają w czasie tylko wzrost. Ich instrukcje
+Temperatura wody zmienia się powoli, w górę i w dół (rampa, domyślnie 1 °C na minutę).
+Regulatory kotłów Siemensa, Danfossa i Weil-McLain ograniczają tylko wzrost. Ich instrukcje
 podają powody: mniej trzasków w rurach, brak szczytów obciążenia po obniżeniu nocnym i brak
-nadmiernej reakcji mocy palnika. Niższa woda to strona ostrożna, więc spadek nie jest
-wstrzymywany. Domyślnie jest ustalana
+nadmiernej reakcji mocy palnika. Żaden producent nie podaje, dlaczego spadek miałby być
+natychmiastowy. Spowolnienie także spadku to wybór samej wtyczki: w jej symulacji, przy
+włączonej korekcie komfortu i dobowym wahaniu temperatury zewnętrznej przy −5 °C, kocioł
+startował 1,27 razy częściej niż na własnej regulacji z rampą w obie strony i 1,46 razy z rampą
+tylko przy wzroście. Domyślnie jest ustalana
 na nowo co 5 minut (odstęp decyzji). Na poziomie zaawansowanym administrator zmienia oba na
 stronie Kocioł; na poziomie prostym zostają domyślne.
 
@@ -592,7 +595,7 @@ ograniczenie już trzyma wodę. Najniższa temperatura wody zawsze obowiązuje. 
 pokazuje korektę ze znakiem: `comfort_correction` poniżej 0 znaczy pod krzywą.
 
 Koszt: więcej gazu i więcej startów palnika — przy strefach TPI w VT może stać na limicie: w
-symulacji do około 1,5 razy więcej startów w mrozie z dobowymi wahaniami, prawie nie dodając
+symulacji do około 1,3 razy więcej startów w mrozie z dobowymi wahaniami, prawie nie dodając
 ciepła. Pod
 krzywą pomieszczenie może wolniej się nagrzewać. Dlatego jest wyłączona: gdy pokój zostaje zimny,
 najpierw podnieś krzywą. Przycisk „Wyzeruj korektę komfortu” cofa ją do zera.
@@ -1816,7 +1819,7 @@ Najważniejsze — opisane, nie doradzane:
 | Sterowanie włączone (w **Trybie sterowania**) | wyłączone | włączone: wtyczka zapisuje do kotła; wyłączone: kocioł pracuje jak dotąd |
 | Tylko administratorzy (**Strona Kocioł w menu bocznym**) | wyłączone | włączone: użytkownicy, którzy nie są administratorami, przestają widzieć stronę „Kocioł” i nie mogą jej otworzyć, więc tracą szybki podgląd stanu kotła; karty zostają dla wszystkich ([4.12](#412-strona-kocioł-i-karty)) |
 | Krzywa grzewcza (strona Kocioł) | nachylenie 1,2 albo 0,5, gdy każdy pokój krzywej ma podłogówkę; przesunięcie 0 — zapisane raz, przy pierwszym zapisie ustawień sterowania | za strome albo za wysoko przesunięte marnuje gaz i każe palnikowi taktować; za niskie zostawia pomieszczenia zimne |
-| Rampa nastawy (zaawansowane, strona Kocioł) | 1 °C na minutę, tylko przy wzroście (Siemens RVL482, Danfoss ECL, Weil-McLain NURO) | szybciej: nagłe skoki mocy palnika i hałas w rurach; wolniej później nagrzewa pokoje |
+| Rampa nastawy (zaawansowane, strona Kocioł) | 1 °C na minutę, w górę i w dół (producenci ograniczają wzrost: Siemens RVL482, Danfoss ECL, Weil-McLain NURO; także spadek to wybór wtyczki, z jej symulacji) | szybciej: nagłe skoki mocy palnika, hałas w rurach i więcej startów; wolniej później nagrzewa pokoje |
 | Odstęp decyzji (zaawansowane, strona Kocioł) | 5 min | krócej szybciej idzie za pogodą, ale częściej zmienia wodę; włączanie grzania i tak idzie od razu za VT |
 | Dwa progi VT (**Zachowanie sterowania**) | podpowiadane encje VT; opcjonalne | tylko dla kafelka strony Kocioł; wtyczka nigdy ich nie czyta. Przy progu urządzeń 1 jeden lekko uchylony zawór podtrzymuje pracę kotła |
 | Najniższa temperatura wody | według technologii kotła: kondensacyjny 20 °C (Vaillant VRC 470: 15 °C), niskotemperaturowy 40 °C (dyrektywa UE 92/42: 35–40 °C), standardowy bez wartości — z jego instrukcji (ASHRAE Guideline 36: 68 °C) | za niska: przy łagodnej pogodzie kocioł raz po raz sam staje, a kocioł, który nie kondensuje, skrapla się w kominie; za wysoka: woda cieplejsza, niż potrzebują pokoje |

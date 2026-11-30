@@ -614,13 +614,10 @@ def test_the_correction_buys_no_more_comfort_than_its_text_names(mean: float) ->
         (8.0, False, SWING_K, 0.58, 0.7),
         (-5.0, False, SWING_K, 0.25, 0.37),
         (8.0, True, 0.0, 0.34, 0.43),
-        # x1.04 at a steady -5 °C; the "about 1.5 times at most" the option's text names is the
-        # daily swing's below.
+        # x1.04 at a steady -5 °C — the "about 1.3 times at most" the option's text names.
         (-5.0, True, 0.0, 0.95, 1.1),
         (8.0, True, SWING_K, 0.55, 0.66),
-        # x1.46 since the ramp works upward only (the owner's decision of 2026-11-30; x1.27
-        # before): a fall of the setpoint goes at once, and the burner stops more often.
-        (-5.0, True, SWING_K, 1.36, 1.56),
+        (-5.0, True, SWING_K, 1.17, 1.37),
     ],
     ids=[
         "swing_plus_8",
@@ -636,8 +633,7 @@ def test_the_documented_starts_ratios_hold(
 ) -> None:
     """PB-94: the starts ratios against the boiler's own regulation, pinned — since I12.23's hold
     on VT's "off": x0.64 and x0.31 with the daily swing and the correction off, x0.39 and x1.04
-    with the correction on, x0.60 and x1.46 with both (the house of 22 h, L16; x1.27 before the
-    ramp worked upward only) — so a far worse
+    with the correction on, x0.60 and x1.27 with both (the house of 22 h, L16) — so a far worse
     ratio, or a crash, shows. Comfort parity holds in each (within 0.05 K)."""
     own, controlled = starts_both_ways(mean, comfort_correction=correction, swing=swing)
     ratio = starts(controlled, DAY, 2 * DAY) / starts(own, DAY, 2 * DAY)

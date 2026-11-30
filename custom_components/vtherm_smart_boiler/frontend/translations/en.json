@@ -217,7 +217,7 @@
     "help": {
       "slope": "How much warmer the water gets for each degree colder outside. It turns the curve around its point at {reference} outdoors, so it changes the water most in frost. Too steep wastes gas and makes the burner cycle; too flat leaves rooms cold in frost.",
       "shift": "Moves the whole curve up or down by the same amount at every outdoor temperature. Raise it when rooms are short in mild weather; lower it when they overheat. Up wastes gas; down leaves rooms cold.",
-      "ramp_k_per_min": "How fast the water setpoint may rise, in {unit} per minute; a fall goes at once, as boiler makers do it. Slower avoids sudden jumps in the burner's power, load peaks and cracking noises in the pipes; too slow and rooms warm up late. It does not move the curve.",
+      "ramp_k_per_min": "How fast the water setpoint may change, in {unit} per minute, up and down. Boiler makers limit the rise: slower avoids sudden jumps in the burner's power, load peaks and cracking noises in the pipes. The plugin slows the fall too: in its simulation the boiler then started less often. Too slow and rooms warm up late. It does not move the curve.",
       "decision_interval_min": "How often the plugin decides the water temperature again, in minutes. Shorter follows the weather sooner but moves the water more often; longer is steadier. Heating on and off follows VT's central boiler at once anyway. It does not move the curve."
     }
   },

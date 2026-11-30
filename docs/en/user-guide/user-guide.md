@@ -493,10 +493,13 @@ While heating is on, the plugin sets the boiler's water (flow) temperature:
    boiler, not while hot water is heated: the circuit gets none of that water. (Before, the curve had a highest water
    temperature of its own; an update keeps the lower of it and the circuit's.)
 
-The water temperature rises slowly (the ramp, default 1 °C per minute) and falls at once, as boiler
-controllers do: Siemens, Danfoss and Weil-McLain ramp only a rise. Their manuals give the reasons:
-fewer cracking noises in the pipes, no load peaks after a setback, and no overreaction of the
-burner's firing rate. Lower water is the cautious side, so a fall is not held back. It is re-decided every
+The water temperature changes slowly, up and down (the ramp, default 1 °C per minute). Boiler
+controllers from Siemens, Danfoss and Weil-McLain limit only the rise. Their manuals give the
+reasons: fewer cracking noises in the pipes, no load peaks after a setback, and no overreaction
+of the burner's firing rate. No maker says why a fall must be immediate. Slowing the fall too is
+the plugin's own choice: in its simulation, with the comfort correction on and a daily outdoor
+swing at −5 °C, the boiler started 1.27 times as often as on its own regulation with the ramp
+both ways, and 1.46 times with the ramp on a rise only. It is re-decided every
 5 minutes by default (the decision interval). At the advanced level an administrator changes both
 on the Boiler page; at the simple level they keep their defaults.
 
@@ -556,7 +559,7 @@ control state shows the correction with its sign: `comfort_correction` below 0 m
 curve.
 
 What it costs: more gas, and more burner starts — with VT's TPI zones it can sit at its limit:
-in the simulation up to about 1.5 times the starts in frost with the daily swing, for almost no
+in the simulation up to about 1.3 times the starts in frost with the daily swing, for almost no
 warmth. Below the
 curve, a room may warm up more slowly. That is why it is off: where a room
 stays cold, raise the curve first. A "Reset comfort correction" button sets it back to zero.
@@ -1738,7 +1741,7 @@ risks. The main ones — described, not advised:
 | Control on (in **Control mode**) | off | on, the plugin writes to the boiler; off, the boiler runs as before |
 | Administrators only (**Boiler page in the sidebar**) | off | on, users who are not administrators no longer see the Boiler page or open it, and lose the boiler's status at a glance; the cards stay for everyone ([4.12](#412-the-boiler-page-and-cards)) |
 | Heating curve (Boiler page) | slope 1.2, or 0.5 where every room the curve serves is underfloor; shift 0 — stored once, at the first save of the control settings | too steep or shifted too high wastes gas and makes the burner cycle; too low leaves rooms cold |
-| Setpoint ramp (advanced, Boiler page) | 1 °C per minute, on a rise only (Siemens RVL482, Danfoss ECL, Weil-McLain NURO) | faster: sudden jumps of the burner's power and noise in the pipes; slower warms rooms up late |
+| Setpoint ramp (advanced, Boiler page) | 1 °C per minute, up and down (makers limit the rise: Siemens RVL482, Danfoss ECL, Weil-McLain NURO; the fall too is the plugin's choice, from its simulation) | faster: sudden jumps of the burner's power, noise in the pipes and more starts; slower warms rooms up late |
 | Decision interval (advanced, Boiler page) | 5 min | shorter follows the weather sooner but moves the water more often; heating on and off follows VT at once anyway |
 | VT's two thresholds (**Control behaviour**) | VT's own entities suggested; optional | only for the Boiler page's tile; the plugin never reads them. With a device threshold of 1, one valve held slightly open keeps the boiler running |
 | Lowest water temperature | by the boiler's technology: condensing 20 °C (Vaillant VRC 470: 15 °C), low-temperature 40 °C (EU Directive 92/42: 35–40 °C), standard none — its manual's value (ASHRAE Guideline 36: 68 °C) | too low: in mild weather the boiler stops by itself again and again, and a boiler that does not condense condenses in its flue; too high: warmer water than the rooms need |
