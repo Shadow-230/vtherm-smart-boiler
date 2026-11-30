@@ -1363,15 +1363,27 @@ async def E4(r: Run):
 
 
 async def C6(r: Run):
-    """no outdoor reading at all (I14.11, the owner's answer): the last day's mean of the
-    recorded readings sets the water, held, with a repair issue — the cold-day value where under
-    6 h were recorded — never zero heat; a reading back ends both"""
+    """no outdoor reading at all: the last value held 3 h (decision 9), with a repair issue
+    after 15 min naming it; then the last day's mean of the recorded readings — the cold-day
+    value where under 6 h were recorded (I14.11, the owner's answer) — never zero heat; a
+    reading back ends both"""
     await r.switch(True)
     await r.ha.wait(60)
     for sig in ("outdoor", "weather"):
         await r.sim("fail_signal", signal=sig)
     t = time.time()
-    await r.ha.wait(900)
+    await r.ha.wait(1200)
+    st = await r.st("control_state")
+    r.check(
+        "outdoor_held" in (st["attributes"].get("reasons") or [])
+        and st["attributes"].get("outdoor_source") == "held",
+        f"held: {st['attributes'].get('outdoor_source')} {st['attributes'].get('reasons')}",
+    )
+    issues = [i["issue_id"] for i in await r.ha.issues()]
+    r.check(
+        any(i.startswith("outdoor_lost_") for i in issues), f"repair issue after 15 min: {issues}"
+    )
+    await r.ha.wait(3 * 3600)
     st = await r.st("control_state")
     reasons = st["attributes"].get("reasons") or []
     source = st["attributes"].get("outdoor_source")
@@ -1380,10 +1392,8 @@ async def C6(r: Run):
     r.check(
         (source, "outdoor_average" in reasons) == ("average_24h", True)
         or (source, "outdoor_unknown" in reasons) == ("cold_day", True),
-        f"the stand-in named: {source} {reasons}",
+        f"then the stand-in named: {source} {reasons}",
     )
-    issues = [i["issue_id"] for i in await r.ha.issues()]
-    r.check(any(i.startswith("outdoor_lost_") for i in issues), f"repair issue: {issues}")
     sp = r.cmds(t, "setpoint")
     ch = r.cmds(t, "ch")
     r.check(

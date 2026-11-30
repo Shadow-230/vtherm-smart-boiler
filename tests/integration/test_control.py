@@ -3683,10 +3683,11 @@ def outdoor_lost_issue(rig: Rig) -> ir.IssueEntry | None:
 
 
 async def test_a_failed_outdoor_sensor_is_not_a_lost_link(rig: Rig) -> None:
-    """Without the outdoor temperature, and too little recorded for the last day's mean (the rig
-    has run minutes), the fallback setpoint heats — the curve at −15 °C; nothing is handed back.
-    I14.11: a repair issue says so while it lasts, and the control state names the source; a
-    reading back takes both away."""
+    """Without the outdoor temperature the last value holds three hours, then — too little
+    recorded for the last day's mean, the rig having run minutes — the fallback setpoint heats,
+    the curve at −15 °C; nothing is handed back. I14.11: after 15 minutes without a reading a
+    repair issue says what the water follows, its text following the source; the control state
+    names the source; a reading back takes both away."""
     await start(rig)
     await rig.switch(True)
     assert outdoor_lost_issue(rig) is None
@@ -3695,6 +3696,20 @@ async def test_a_failed_outdoor_sensor_is_not_a_lost_link(rig: Rig) -> None:
     assert ("setpoint", 0.0) not in rig.gateway.calls
     assert rig.state("binary_sensor", "alarm_boiler_link_lost").state == "off"
     state = rig.state("sensor", "control_state")
+    assert state.state == "heating"
+    assert "outdoor_held" in state.attributes["reasons"]
+    assert state.attributes["outdoor_source"] == "held"
+    assert outdoor_lost_issue(rig) is None  # a short dropout tells nothing
+    await rig.advance(600)
+    issue = outdoor_lost_issue(rig)
+    assert issue is not None
+    assert issue.translation_key == "outdoor_lost_held"
+    assert issue.translation_placeholders is not None
+    assert issue.translation_placeholders["until"]
+    assert issue.severity is ir.IssueSeverity.WARNING
+    assert not issue.is_persistent
+    await rig.advance(3 * 3600, step=60.0)
+    state = rig.state("sensor", "control_state")
     assert state.state == "fallback"
     assert "outdoor_unknown" in state.attributes["reasons"]
     assert state.attributes["outdoor_source"] == "cold_day"
@@ -3702,8 +3717,6 @@ async def test_a_failed_outdoor_sensor_is_not_a_lost_link(rig: Rig) -> None:
     issue = outdoor_lost_issue(rig)
     assert issue is not None
     assert issue.translation_key == "outdoor_lost_cold_day"
-    assert issue.severity is ir.IssueSeverity.WARNING
-    assert not issue.is_persistent
     rig.outdoor = 5.0
     await rig.advance(30)
     assert outdoor_lost_issue(rig) is None
@@ -3711,11 +3724,12 @@ async def test_a_failed_outdoor_sensor_is_not_a_lost_link(rig: Rig) -> None:
 
 
 async def test_without_an_outdoor_reading_the_last_days_mean_sets_the_water(rig: Rig) -> None:
-    """The owner's answer (I14.11): the readings lost after hours of them, the curve takes the
-    time-weighted mean of the plugin's recorded readings over the day up to the last good one —
-    held while they stay lost, never the cold-day value meanwhile; the repair issue says the
-    water follows that mean, and goes with control switched off. Negative: the mean is not the
-    last reading (5 °C) but the day's, mostly the 2 °C recorded before."""
+    """The owner's answer (I14.11): the readings lost after hours of them, the last value held
+    three hours, then the curve takes the time-weighted mean of the plugin's recorded readings
+    over the day up to the last good one — held while they stay lost, never the cold-day value
+    meanwhile; the repair issue says the water follows that mean, and goes with control switched
+    off. Negative: the mean is not the last reading (5 °C) but the day's, mostly the 2 °C
+    recorded before."""
     from custom_components.vtherm_smart_boiler.core.series import Series
 
     await start(rig)
@@ -3726,7 +3740,7 @@ async def test_without_an_outdoor_reading_the_last_days_mean_sets_the_water(rig:
     await rig.switch(True)
     await rig.advance(60)
     rig.outdoor = None  # type: ignore[assignment]
-    await rig.advance(400)
+    await rig.advance(3 * 3600 + 400, step=60.0)
     state = rig.state("sensor", "control_state")
     assert state.state == "heating"
     assert "outdoor_average" in state.attributes["reasons"]
@@ -3878,7 +3892,7 @@ async def test_a_stuck_outdoor_sensor_leaves_the_curve(
     await rig.advance(300)  # the next water decision
     state = rig.state("sensor", "control_state")
     assert "outdoor_sensor" not in state.attributes["reasons"]
-    assert "outdoor_unknown" in state.attributes["reasons"]  # minutes recorded: the cold day
+    assert "outdoor_held" in state.attributes["reasons"]
     assert rig.state("binary_sensor", "alarm_outdoor_sensor_suspect").state == "on"
     coordinator.analysis = real
     await rig.advance(10)
@@ -3891,9 +3905,9 @@ async def test_a_stuck_outdoor_sensor_leaves_the_curve(
         (12.0, -7.0, "outdoor_sensor"),
         (-2.0, 7.0, "outdoor_weather"),
         # R6, A3: the weather entity is unavailable — the sensor that has been the colder one
-        # carries on, the warmer one gives way to the stand-in (minutes recorded: the cold day).
+        # carries on, the warmer one gives way to the value held from before.
         (None, -7.0, "outdoor_sensor"),
-        (None, 7.0, "outdoor_unknown"),
+        (None, 7.0, "outdoor_held"),
     ],
 )
 async def test_a_deviating_outdoor_sensor_gives_way_only_to_colder_weather(
@@ -9618,8 +9632,8 @@ async def test_a_missing_flame_is_a_lost_link_like_a_missing_flow(rig: Rig) -> N
     ("weather", "limit", "early", "late"),
     [
         ("cloudy", None, "outdoor_weather", "outdoor_weather"),
-        ("cloudy", 1800.0, "outdoor_weather", "outdoor_unknown"),
-        ("unavailable", None, "outdoor_unknown", "outdoor_unknown"),
+        ("cloudy", 1800.0, "outdoor_weather", "outdoor_held"),
+        ("unavailable", None, "outdoor_held", "outdoor_held"),
     ],
     ids=["no_weather_limit", "weather_limit", "weather_unavailable"],
 )
@@ -9629,8 +9643,8 @@ async def test_the_weather_entity_uses_its_own_age_limit(
     """P-41: the outdoor sensor has a limit of ten minutes and stops reporting; the weather entity
     reported once, at the start. Without a limit of its own it still feeds the curve after the
     sensor's limit — the sensor's limit is not its; with its own limit of 30 minutes it is left
-    out after them, and the stand-in applies (minutes recorded: the cold-day value). Missing
-    input: an unavailable weather entity is never used."""
+    out after them, and the curve holds the last value. Missing input: an unavailable weather
+    entity is never used."""
     attributes = {"temperature": 0.0, "temperature_unit": "°C"} if weather == "cloudy" else {}
     rig.hass.states.async_set(WEATHER_ENTITY, weather, attributes)
     freshness = {"outdoor": 600.0} | ({} if limit is None else {"weather": limit})
@@ -13708,17 +13722,18 @@ async def test_a_held_cap_left_is_released_until_its_entity_shows_it(rig: Rig) -
 
 
 def test_an_outdoor_state_stored_before_i14_11_reads_as_the_cold_day() -> None:
-    """I14.11: a store from before holds the last value held, or none — read as the cold-day
-    value with no effective one, its mean kept, so the next step without a reading takes the
-    last day's mean afresh; a stored state of another shape is refused."""
+    """I14.11: a store from before may say "none" — read as the cold-day value with no effective
+    one, its mean kept, until a day's mean comes; "held" is read as it was stored, the hold
+    going on from its last reading; a stored state of another shape is refused."""
     from custom_components.vtherm_smart_boiler.control import _outdoor
     from custom_components.vtherm_smart_boiler.core.curve import OutdoorSource
 
-    for old in ("held", "none"):
-        stored = {"average": 3.0, "effective": 3.0, "source": old, "updated_at": 100.0}
-        state = _outdoor(stored)
-        assert (state.source, state.effective, state.average) == (OutdoorSource.COLD_DAY, None, 3.0)
-        assert state.updated_at == 100.0
+    stored = {"average": 3.0, "effective": None, "source": "none", "updated_at": 100.0}
+    state = _outdoor(stored)
+    assert (state.source, state.effective, state.average) == (OutdoorSource.COLD_DAY, None, 3.0)
+    assert state.updated_at == 100.0
+    held = _outdoor(stored | {"effective": 3.0, "source": "held"})
+    assert (held.source, held.effective) == (OutdoorSource.HELD, 3.0)
     kept = _outdoor({"average": 3.0, "effective": 6.5, "source": "average_24h", "updated_at": 1.0})
     assert (kept.source, kept.effective) == (OutdoorSource.AVERAGE, 6.5)
     with pytest.raises(ValueError, match="not an outdoor mean"):

@@ -58,6 +58,7 @@ ROWS: list[tuple[str, Any, Any]] = [
     ("lost link: 5 min stale", controller.OUTAGE_LOST_S, 300.0),
     ("lost link: within 10 min", controller.OUTAGE_WINDOW_S, 600.0),
     ("lost link: back after 60 s", controller.OUTAGE_BACK_S, 60.0),
+    ("outdoor hold 3 h", curve.DEFAULT_HOLD_S, 3 * H),
     ("no reading: the last day's mean, 24 h", curve.DAY_MEAN_WINDOW_S, 24 * H),
     ("no reading: the mean needs 6 h recorded", curve.DAY_MEAN_MIN_S, 6 * H),
     ("outdoor time constant 3 h", curve.DEFAULT_TIME_CONSTANT_S, 3 * H),

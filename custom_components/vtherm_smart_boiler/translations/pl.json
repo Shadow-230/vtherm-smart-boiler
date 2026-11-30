@@ -1505,6 +1505,7 @@
               "read_back_unknown": "Czeka na odczyt zwrotny: oddania nie dałoby się jeszcze zobaczyć",
               "outdoor_sensor": "Temperatura zewnętrzna z czujnika kotła",
               "outdoor_weather": "Temperatura zewnętrzna z encji pogody",
+              "outdoor_held": "Temperatura zewnętrzna trzymana z wcześniej",
               "outdoor_average": "Temperatura zewnętrzna: średnia z ostatniej doby",
               "outdoor_unknown": "Temperatura zewnętrzna nieznana: wartość na mroźny dzień",
               "demand": "Kocioł centralny VT prosi o ciepło",
@@ -1643,6 +1644,7 @@
             "state": {
               "sensor": "Czujnik zewnętrzny kotła",
               "weather": "Pogoda",
+              "held": "Ostatni odczyt trzymany (brak odczytu)",
               "average_24h": "Średnia z ostatniej doby (brak odczytu)",
               "cold_day": "Wartość na mroźny dzień (brak odczytu)"
             }
@@ -1724,6 +1726,7 @@
             "state": {
               "sensor": "Czujnik zewnętrzny kotła",
               "weather": "Pogoda",
+              "held": "Ostatni odczyt trzymany (brak odczytu)",
               "average_24h": "Średnia z ostatniej doby (brak odczytu)",
               "cold_day": "Wartość na mroźny dzień (brak odczytu)"
             }
@@ -3298,13 +3301,17 @@
       "title": "Konfiguracja Smart Boiler nie jest dokończona",
       "description": "Przy tworzeniu wpisu część sekcji została na później. Otwórz Ustawienia → Urządzenia oraz usługi → Smart Boiler → Konfiguruj: menu je wymienia; zatwierdź każdą i wybierz „Zapisz i zakończ”. Do tego czasu działają z wartościami domyślnymi, a sterowanie jest wyłączone tam, gdzie są potrzebne. Pokoje obiegu wybierzesz, gdy Versatile Thermostat je przekaże."
     },
+    "outdoor_lost_held": {
+      "title": "Brak temperatury zewnętrznej: woda idzie za ostatnim odczytem do {until}",
+      "description": "Ani czujnik zewnętrzny kotła, ani encja pogody nie podają temperatury od 15 minut. Krzywa grzewcza trzyma ostatnią temperaturę zewnętrzną do {until}; potem używa średniej temperatury zewnętrznej z ostatnich 24 godzin zapisanych przez wtyczkę, a przy zbyt krótkim zapisie — wartości na mroźny dzień. Sprawdź czujnik zewnętrzny i encję pogody. Ten komunikat zniknie, gdy odczyt wróci."
+    },
     "outdoor_lost_average_24h": {
       "title": "Brak temperatury zewnętrznej: woda idzie za średnią z ostatniej doby",
-      "description": "Ani czujnik zewnętrzny kotła, ani encja pogody nie podają temperatury. Dopóki któraś nie wróci, krzywa grzewcza używa średniej temperatury zewnętrznej z ostatnich 24 godzin zapisanych przez wtyczkę. Sprawdź czujnik zewnętrzny i encję pogody. Ten komunikat zniknie, gdy odczyt wróci."
+      "description": "Ani czujnik zewnętrzny kotła, ani encja pogody od dłuższego czasu nie podają temperatury. Dopóki któraś nie wróci, krzywa grzewcza używa średniej temperatury zewnętrznej z ostatnich 24 godzin zapisanych przez wtyczkę. Sprawdź czujnik zewnętrzny i encję pogody. Ten komunikat zniknie, gdy odczyt wróci."
     },
     "outdoor_lost_cold_day": {
       "title": "Brak temperatury zewnętrznej: woda idzie za wartością na mroźny dzień",
-      "description": "Ani czujnik zewnętrzny kotła, ani encja pogody nie podają temperatury, a wtyczka zapisała za mało z ostatniej doby, by policzyć średnią. Dopóki odczyt nie wróci, woda idzie za krzywą grzewczą przy −15 °C na zewnątrz, nigdy powyżej najwyższej temperatury wody obiegu; zawory w pokojach chronią je przed przegrzaniem. Sprawdź czujnik zewnętrzny i encję pogody. Ten komunikat zniknie, gdy odczyt wróci."
+      "description": "Ani czujnik zewnętrzny kotła, ani encja pogody od dłuższego czasu nie podają temperatury, a wtyczka zapisała za mało z ostatniej doby, by policzyć średnią. Dopóki odczyt nie wróci, woda idzie za krzywą grzewczą przy −15 °C na zewnątrz, nigdy powyżej najwyższej temperatury wody obiegu; zawory w pokojach chronią je przed przegrzaniem. Sprawdź czujnik zewnętrzny i encję pogody. Ten komunikat zniknie, gdy odczyt wróci."
     }
   },
   "services": {

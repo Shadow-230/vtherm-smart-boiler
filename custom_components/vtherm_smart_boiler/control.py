@@ -408,11 +408,13 @@ VT_DELAY_SLACK_S = 60.0
 # provisional, K4).
 READ_BACK_WAIT_ISSUE = "read_back_waiting"
 READ_BACK_WAIT_S = 300.0
-# The owner's answer (I14.11): while control runs without any outdoor reading — on the last
-# day's mean, or on the curve's value at −15 °C with too little recorded — a repair issue
-# (warning) says so, ``<this>_<source>`` its text; it goes once a reading returns.
+# I14.11: while control runs without any outdoor reading — on the last value held, then the last
+# day's mean, or the curve's value at −15 °C with too little recorded — a repair issue (warning)
+# says what the water follows, ``<this>_<source>`` its text, once both have been missing this
+# long (a short dropout tells nothing); it goes once a reading returns.
 OUTDOOR_LOST_ISSUE = "outdoor_lost"
-_OUTDOOR_STAND_INS = frozenset({OutdoorSource.AVERAGE, OutdoorSource.COLD_DAY})
+OUTDOOR_LOST_ISSUE_S = 900.0
+_OUTDOOR_STAND_INS = frozenset({OutdoorSource.HELD, OutdoorSource.AVERAGE, OutdoorSource.COLD_DAY})
 # Where a hand-back stops heating, the boiler not taking the water temperature from the start of
 # the session leaves the house unheated: decision 6's information alarm, and a repair issue at
 # error level (Z4-11). No hand-back, no block. "Heating on" not taken is a latch of its own
@@ -593,8 +595,7 @@ def _outdoor(raw: Any) -> OutdoorState:
     effective = raw.get("effective")
     source = str(raw.get("source"))
     if source in _OUTDOOR_SOURCES_BEFORE:
-        # Stored before I14.11 (the last value held, or none): the next step without a reading
-        # takes the last day's mean afresh.
+        # Stored before I14.11 (no usable value): the cold-day value until a mean comes.
         source, effective = OutdoorSource.COLD_DAY.value, None
     return OutdoorState(
         average=_setpoint(raw.get("average")),
@@ -605,7 +606,7 @@ def _outdoor(raw: Any) -> OutdoorState:
 
 
 # The outdoor sources a store from before I14.11 may hold.
-_OUTDOOR_SOURCES_BEFORE = frozenset({"held", "none"})
+_OUTDOOR_SOURCES_BEFORE = frozenset({"none"})
 
 
 def _times(raw: Any) -> tuple[float, ...]:
@@ -988,8 +989,10 @@ class ControlUnit:
         # whether its repair issue is up.
         self._read_back_wait_since: float | None = None
         self._read_back_issue = False
-        # I14.11: the stand-in the outdoor-lost repair issue tells of, while it is up.
-        self._outdoor_lost_issue: OutdoorSource | None = None
+        # I14.11: since when both outdoor readings are missing, and the stand-in (with the hold's
+        # end) the outdoor-lost repair issue tells of, while it is up.
+        self._outdoor_missing_since: float | None = None
+        self._outdoor_lost_issue: tuple[OutdoorSource | None, str | None] = (None, None)
         # Z4-11: whether the issue of a command ignored from the start, with nothing else heating
         # the house, is up.
         self._ignored_issue = False
@@ -1525,7 +1528,7 @@ class ControlUnit:
         self._show_vt_command_issue(None)  # the next run tells again at its first step
         self._delete_relay_issues()  # not during a planned stop; the next run tells again
         self._delete_read_back_issue()  # the next run tells again, once its wait has lasted
-        self._show_outdoor_lost(None)  # the next run tells again at its first step without one
+        self._show_outdoor_lost(None)  # the next run tells again, once both have been missing
         self._delete_ignored_issue()  # the next session tries the command again
         self._delete_not_shown_issue()  # the next run tells again, after its 5 minutes
         self._end_heat_sign()  # the next run counts afresh
@@ -2072,7 +2075,7 @@ class ControlUnit:
         unknown = self._unknown_zones(now, zones)
         self._follow_no_zone_known(now, out.decision)
         self._follow_read_back_wait(now, out.decision.reasons)
-        self._follow_outdoor_lost()
+        self._follow_outdoor_lost(now)
         self._follow_decision_alarms(now, out, monitor_failed)
         self._follow_heat_sign(now, snapshot, out, dhw)
         self._follow_link_issue()
@@ -2434,32 +2437,47 @@ class ControlUnit:
     def _read_back_issue_id(self) -> str:
         return f"{READ_BACK_WAIT_ISSUE}_{self._coordinator.config_entry.entry_id}"
 
-    def _follow_outdoor_lost(self) -> None:
-        """The owner's answer (I14.11): while control holds the boiler and the water follows a
-        stand-in for the outdoor temperature — the last day's mean of the recorded readings, or
-        the curve's value at −15 °C with too little recorded — a repair issue (warning) says
-        which, until a reading returns; it goes then, and with control off."""
+    def _follow_outdoor_lost(self, now: float) -> None:
+        """I14.11: while control holds the boiler and both outdoor readings — the sensor's and
+        the weather entity's — have been missing for ``OUTDOOR_LOST_ISSUE_S``, a repair issue
+        (warning) says what the water follows: the last reading, held until a given time; the
+        last day's mean of the recorded readings; or the curve's value at −15 °C with too little
+        recorded — its text following the source. It goes once a reading returns, and with
+        control off."""
         control = self._session.loop.control
-        source = control.outdoor.source
-        lost = self.enabled and control.controlling and source in _OUTDOOR_STAND_INS
-        self._show_outdoor_lost(source if lost else None)
+        outdoor = control.outdoor
+        if outdoor.source not in _OUTDOOR_STAND_INS:
+            self._outdoor_missing_since = None
+            self._show_outdoor_lost(None)
+            return
+        since = clock_start(self._outdoor_missing_since, now)  # a clock set back (C9)
+        self._outdoor_missing_since = since
+        lost = self.enabled and control.controlling and now - since >= OUTDOOR_LOST_ISSUE_S
+        self._show_outdoor_lost(outdoor if lost else None)
 
-    def _show_outdoor_lost(self, source: OutdoorSource | None) -> None:
-        if source is self._outdoor_lost_issue:
+    def _show_outdoor_lost(self, outdoor: OutdoorState | None) -> None:
+        source = None if outdoor is None else outdoor.source
+        until = None
+        if outdoor is not None and source is OutdoorSource.HELD and outdoor.updated_at is not None:
+            hold = self.options.loop.control.outdoor_hold_s
+            until = _local_minute(outdoor.updated_at + hold)
+        if (source, until) == self._outdoor_lost_issue:
             return
         issue_id = f"{OUTDOOR_LOST_ISSUE}_{self._coordinator.config_entry.entry_id}"
         if source is None:
-            self._outdoor_lost_issue = None
-            ir.async_delete_issue(self._hass, DOMAIN, issue_id)
-            _LOGGER.info("An outdoor temperature is read again: the curve follows it")
+            if self._outdoor_lost_issue != (None, None):
+                ir.async_delete_issue(self._hass, DOMAIN, issue_id)
+                _LOGGER.info("An outdoor temperature is read again: the curve follows it")
+            self._outdoor_lost_issue = (None, None)
             return
-        if self._outdoor_lost_issue is None:
-            _LOGGER.warning(
-                "No outdoor temperature from the sensor or the weather entity: the water follows "
-                "%s until one returns",
-                "the last day's mean" if source is OutdoorSource.AVERAGE else "the cold-day value",
-            )
-        self._outdoor_lost_issue = source
+        _LOGGER.warning(
+            "No outdoor temperature from the sensor or the weather entity: the water follows %s",
+            {
+                OutdoorSource.HELD: f"the last reading until {until}",
+                OutdoorSource.AVERAGE: "the last day's mean",
+            }.get(source, "the cold-day value"),
+        )
+        self._outdoor_lost_issue = (source, until)
         ir.async_create_issue(
             self._hass,
             DOMAIN,
@@ -2468,6 +2486,7 @@ class ControlUnit:
             is_persistent=False,
             severity=ir.IssueSeverity.WARNING,
             translation_key=f"{OUTDOOR_LOST_ISSUE}_{source.value}",
+            translation_placeholders={"until": until} if until is not None else None,
         )
 
     def _delete_read_back_issue(self) -> None:
@@ -3238,13 +3257,19 @@ class ControlUnit:
         )
 
     def _outdoor_day_mean(self, now: float) -> float | None:
-        """The owner's answer (I14.11): without any outdoor reading, the last day's mean of the
-        plugin's recorded readings — the sensor's, the weather entity's where it had none — over
-        the 24 hours that end at the last good one; ``None`` with too little recorded, and once
-        taken (the controller holds it while the readings stay lost)."""
+        """The owner's answer (I14.11): without any outdoor reading and the hold over, the last
+        day's mean of the plugin's recorded readings — the sensor's, the weather entity's where
+        it had none — over the 24 hours that end at the last good one; ``None`` with too little
+        recorded, while the last value still holds, and once taken (the controller holds it
+        while the readings stay lost)."""
         outdoor = self._session.loop.control.outdoor
         if outdoor.source is OutdoorSource.AVERAGE:
             return None
+        since = None if outdoor.updated_at is None else min(outdoor.updated_at, now)
+        hold = self.options.loop.control.outdoor_hold_s
+        held = outdoor.source is not OutdoorSource.COLD_DAY and outdoor.effective is not None
+        if held and since is not None and now - since <= hold:
+            return None  # the last value still holds (decision 9)
         readings = self._coordinator.history.outdoor()
         end = outdoor.updated_at if outdoor.updated_at is not None else last_known_at(readings, now)
         return None if end is None else day_mean(readings, min(end, now))
