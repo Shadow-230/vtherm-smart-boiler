@@ -259,10 +259,16 @@ effective sample size, Student's t), held within ±15 % and ±100 %; above ±50 
 shown, never used. The fit is checked on `sim/house_days.py`, a house by the day with a known
 loss and correlated errors (`tests/sim/test_building_range.py`). Each day summary also keeps its
 burns under 3 minutes (`very_short_burns`), the gas of its hot-water burns (`dhw_gas`) and the
-median of its hysteresis samples (`hysteresis_median`, from 5 pauses); days kept before have
-none and still read. `core/dhw_check.py` fits the kept days' hot-water gas against their mean
-outdoor temperature and raises the information issue `dhw_split_suspect` while the slope is
-clear (28 days, an 8 K spread, at least 3 widened standard errors and 3 % of the mean per K).
+median of its hysteresis samples (`hysteresis_median`, from 5 pauses), its heating burn time
+at the boiler's full rate (`full_rate_s`, from the modulation and both outputs) and the return's
+time integral over its condensing basis (`return_degree_s`); days kept before have none and
+still read. The verdict (`verdict_over_days`) judges the fuel lost to starts from them
+(`CycleStats.start_loss`, the EST/GASTEC model), shows the mean return beside the condensing
+share, takes the load share from every kept day's outdoor temperatures, and is provisional on
+fewer than 21 days with heating in its window (`FIRM_HEATING_DAYS`). `core/dhw_check.py` fits
+the kept days' hot-water gas against their mean outdoor temperature and raises the information
+issue `dhw_split_suspect` while the slope is clear (28 days, an 8 K spread, at least 3 widened
+standard errors and 3 % of the mean per K).
 The hysteresis warning is either check's (`either_drift`): the last day against days 4–8
 before, or the last week's daily medians against those of days 21–42 before
 (`slow_hysteresis_drift`); its attribute `basis` says which.

@@ -149,9 +149,10 @@ Może istnieć tylko jeden wpis integracji: obsługuje jeden kocioł.
    kocioł: dwa sterowniki nigdy nie mogą sterować tym samym kotłem.
    Monitorowanie działa i bez tego; sterowanie na to czeka.
 2. **Utwórz wpis.** Ustawienia → Urządzenia i usługi → Dodaj integrację → **Smart Boiler for
-   Versatile Thermostat**. Pierwsze panele pytają, jak kocioł jest podłączony, o źródło ciepła i
-   rodzaj kotła oraz o tryb sterowania — pełne sterowanie, wł./wył. albo tylko monitorowanie. Nic
-   nie jest wybierane za ciebie i nic się nie włącza. Potem nazwa i poziom szczegółowości; poziom
+   Versatile Thermostat**. Pierwsze panele pytają, jak kocioł jest podłączony, o źródło ciepła
+   (gaz ziemny, LPG, olej, prąd albo inne) i rodzaj kotła oraz o tryb sterowania — pełne
+   sterowanie, wł./wył. albo tylko monitorowanie. Nic nie jest wybierane za ciebie i nic się nie
+   włącza. Potem nazwa i poziom szczegółowości; poziom
    zmienia tylko to, co widzisz.
 3. **Przejdź przez menu.** Każda sekcja to jeden formularz; po zatwierdzeniu wracasz do menu, a
    nic jeszcze nie jest tworzone. Sekcja, która nie ma zastosowania, nie jest pokazana.
@@ -240,9 +241,10 @@ dopóki nie włączysz sterowania, co możesz zrobić od pierwszego dnia. Rejest
 
 Werdykt potrzebuje **7 dni danych**, a potem obejmuje ostatnie 28 dni z danymi. Liczą się dni
 kalendarzowe od dnia utworzenia wpisu. Te wartości, jak pozostałe oceny monitora — krótkie
-palenie, powrót dla kondensacji (z paliwa: 55 °C dla gazu, 47 °C dla oleju), częste starty
-i niestabilny zapłon — są we wtyczce, bez pól; Twoje są tylko granice spalin, bo zależą od
-kotła.
+palenie, powrót dla kondensacji (z paliwa: 55 °C dla gazu ziemnego, 51 °C dla LPG, 47 °C dla
+oleju; 55 °C, gdy paliwo nie jest podane), częste starty i niestabilny zapłon — są we wtyczce, bez
+pól; Twoje są tylko granice spalin, bo zależą od kotła. Źródło każdej wartości jest w tabeli
+wartości stałych w specyfikacji.
 
 Dwa fakty o Twoim kotle, oba opcjonalne, na poziomie zaawansowanym w sekcji **Kocioł**, sprawiają,
 że dwie z tych ocen idą za nim. Jego **czas blokady taktowania** — ile czeka po paleniu na
@@ -278,23 +280,51 @@ Potem czujnik **Werdykt sterowania** pokazuje jedną z wartości:
 
 | Werdykt | Znaczenie |
 |---|---|
-| Warto włączyć | wtyczka zobaczyła problemy, które jej sterowanie zmienia, na przykład krótkie cykle pracy palnika |
+| Warto włączyć | wtyczka zobaczyła problem, który jej sterowanie zmienia: mało kondensacji, gdy sterowanie ustawia temperaturę wody |
 | Nie warto włączać | zmierzono dość, a sterowanie niewiele by zmieniło |
 | Jeszcze za mało danych | zmierzono za mało, żeby ocenić |
 
 Werdykt jest radą. Decyzja należy do ciebie. Zanim się pojawi, a poza sezonem grzewczym także
 wtedy, gdy dni miną bez wystarczających danych, **Sterowanie (eksperymentalne)** mówi, że sterowanie ruszy
-bez werdyktu.
+bez werdyktu. Werdykt z mniej niż **21 dni z ogrzewaniem** jest pokazywany jako **wstępny**: w
+rządowej próbie mierników strat ciepła tydzień danych rozrzucał się o około ±33 %, trzy tygodnie
+o około 15 % (TEST, 2022).
+
+Sterowanie zmienia głównie to, ile kocioł kondensuje: niższa temperatura wody obniża powrót
+(BRE 2017). Gdy dom potrzebuje mniej niż najniższa moc kotła, niższa woda może też dodać starty
+(test z Salford). Dlatego tylko mała kondensacja sprawia, że warto włączyć sterowanie; pozostałe
+problemy są oznaczone „sterowanie tego nie poprawia”. Kotłowi, który już kondensuje przez
+większość czasu, zostaje około 2–3 % do zyskania (Olson i Schoenbauer 2018; Arena 2012): „nie
+warto włączać”.
 
 Co znaczą werdykt i wartości budynku:
 
-- **Krótkie palenia** werdykt wymienia, gdy są częste. Kocioł, którego najmniejsza moc jest
-  większa, niż dom potrzebuje, startuje i gaśnie: to częsta przyczyna, a werdykt mówi o niej, gdy
-  obciążenie budynku często jest poniżej najniższej mocy kotła. Nie jedyna: w domu, w którym VT
-  przełącza pokoje, liczy się też długość cykli VT. Obok powodów werdykt pokazuje najniższą
-  i najwyższą moc kotła oraz to, czego dom potrzebuje w najzimniejszy dzień, na który go
-  zaprojektowano (straty ciepła przy projektowej temperaturze zewnętrznej) — każdą, jeśli jest
-  znana — żebyś mógł je sam porównać.
+- **Starty.** „Mało” to do 1,5 startu na godzinę z grzaniem, „częste” to ponad 3. Amerykańska
+  norma badań kotłów liczy około 1,3–1,4 startu na godzinę w sezonie i najwyżej 2 (ASHRAE 103);
+  w brytyjskich domach mediana to około 4 (Bennett i inni 2019).
+- **Paliwo tracone na startach.** Każdy start traci paliwo na przedmuch i rozpalenie palnika:
+  około 3,2 sekundy pełnej mocy wejściowej kotła, według modelu z badania terenowego
+  (EST/GASTEC 2009). Werdykt sumuje to po startach i spalonym paliwie i od **1 %** nazywa to
+  problemem — mniej więcej tyle oszczędza lepsza regulacja. Przy pełnej mocy to średnie palenie
+  około 5 minut. Gdy wtyczka zna modulację oraz najniższą i najwyższą moc kotła, liczy, jak mocno
+  palił palnik: przy jednej trzeciej mocy 15-minutowe palenie kosztuje tyle co 5-minutowe przy
+  pełnej. Bez nich liczy jak przy pełnej mocy, co daje niższą liczbę. Obok udziały paleń krótszych
+  niż 10 minut i niż 3 minuty; te poniżej 3 minut tracą najwięcej (1,5 % każde i więcej).
+- **Obciążenie poniżej najniższej mocy kotła.** Gdy dom potrzebuje mniej niż najniższa moc kotła,
+  kocioł musi się włączać i wyłączać. Werdykt ocenia to ze wszystkich dni, które wtyczka
+  zachowała, z całego dotychczasowego sezonu, nie tylko z ostatnich czterech tygodni: jeden miesiąc
+  może różnić się od sezonu dwukrotnie. Od 30 % czasu grzania to **informacja**. **Problemem**
+  staje się tylko wtedy, gdy najniższa moc kotła to połowa obciążenia projektowego domu lub więcej
+  (kocioł za duży na łagodne dni: Bennett i Elwell 2020) albo gdy kocioł też często startuje lub
+  traci 1 % na startach (HEM-VAL-05). Poniżej 10 % jest w porządku. Obok powodów werdykt pokazuje
+  najniższą i najwyższą moc kotła, to, czego dom potrzebuje w najzimniejszy dzień, na który go
+  zaprojektowano (straty ciepła przy projektowej temperaturze zewnętrznej), i najniższą moc jako
+  część tego obciążenia — każdą, jeśli jest znana — żebyś mógł je sam porównać.
+- **Kondensacja** liczy czas palenia na c.o. z powrotem poniżej progu dla paliwa. Poniżej połowy
+  czasu jest jej mało (BEIS 2022). Dobra jest od 90 % dla gazu ziemnego, 85 % dla LPG i 75 % dla
+  oleju — trochę poniżej tego, co w badaniu osiągnęła kompensacja pogodowa (Butcher 2004);
+  pomiędzy to informacja. Obok średni powrót w czasie paleń na c.o.: im niższy, tym więcej kocioł
+  zyskuje (według niego SAP 10.2 ocenia kocioł).
 - **Straty ciepła budynku**, mierzone ze zużycia kotła i pogody, liczą się dopiero po około
   **3 tygodniach grzania** (21 dni grzewczych); wcześniej są pokazywane, ale nieużywane. Są
   pokazywane z prawdopodobnym zakresem, wziętym z tego, jak blisko linii leżą dni. Dni po sobie
@@ -304,9 +334,6 @@ Co znaczą werdykt i wartości budynku:
   najmniej tydzień dni, próg wyznaczają same dni. O budynku niczego się nie wpisuje: straty
   ciepła i próg grzania są mierzone, a dopóki się nie liczą, werdykt mówi, że obciążenie domu
   nie jest jeszcze znane.
-- **Krótkie palenia** są liczone dwa razy: krótsze niż długość krótkiego palenia (10 minut)
-  i krótsze niż 3 minuty — tam ginie większość sprawności traconej na startach
-  i zatrzymaniach. Oba udziały są pokazywane obok siebie.
 - **Gaz na stopniodzień z tygodnia** jest pokazywany dopiero od 14 stopniodni w tygodniu
   (średnio dni 2 °C poniżej progu grzania). W łagodniejszym tygodniu sama niepewność progu
   grzania, około 2 °C, mogłaby zmienić stopniodni o tyle, ile ich jest, więc wynik mówiłby mało
@@ -1656,11 +1683,11 @@ domyślnie wyłączone.
 | Mediana palenia c.o. | typowa długość cyklu pracy palnika przy ogrzewaniu |
 | Godziny palnika c.o. (24 h) *ukryta* | godziny pracy palnika do ogrzewania z ostatnich 24 h |
 | Krótkie palenia c.o. *ukryta* | udział cykli krótszych niż długość krótkiego palenia (domyślnie 10 min); udział tych poniżej 3 minut w atrybutach |
-| Udział kondensacji | udział czasu palenia c.o. z powrotem poniżej 55 °C |
+| Udział kondensacji | udział czasu palenia c.o. z powrotem poniżej progu dla paliwa (55 °C gaz ziemny, 51 °C LPG, 47 °C olej) |
 | Stopniodni (7 dni) *ukryta* | stopniodni z tygodnia, liczone od progu grzania |
 | Gaz na stopniodzień | gaz na stopniodzień z ostatnich 7 dni, mierzony wskazanym licznikiem gazu, inaczej szacowany; brak w tygodniu poniżej 14 stopniodni |
 | Zużycie wobec wczoraj *ukryta* | zmiana zużycia wobec dnia poprzedniego, rozbita na pogodę, ciepłą wodę, ustawienia i resztę — reszta oznaczona, gdy to normalna zmienność z dnia na dzień |
-| Werdykt sterowania | warto włączyć, nie warto włączać albo jeszcze za mało danych — z uzasadnieniem |
+| Werdykt sterowania | warto włączyć, nie warto włączać albo jeszcze za mało danych — z uzasadnieniem, liczbami obok niego i informacją, czy jest jeszcze wstępny |
 | Problemy z sygnałami | ile wskazanych sygnałów ma problem; stan każdego w atrybutach |
 | Funkcje | ile funkcji jest teraz nieaktywnych i dlaczego |
 | Współczynnik strat budynku, Próg grzania budynku *ukryte* | używane wartości budynku — zmierzone albo domyślne — ze źródłem; zmierzone straty z prawdopodobnym zakresem |
