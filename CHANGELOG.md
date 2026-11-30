@@ -8,14 +8,92 @@ are GitHub pre-releases.
 
 ## [Unreleased]
 
+## [0.2.3-beta.3] — 2026-11-30 — beta
+
+The third beta: the rest of the corrections after the owner's first configuration — the heating
+curve set as boiler makers set it, its numbers on the Boiler page, hot water as the boiler does it
+with a built-in "heat now", Home Assistant's own units, a much lighter start, and the plugin's
+values, alarms and verdict resting on published evidence, each source named in the documentation.
+Control is still experimental and stays off until an administrator switches it on in the plugin's
+settings.
+
+### Upgrading from 0.2.3-beta.2
+
+- **Look at the curve on the Boiler page.** The old curve is converted to a slope and a shift at
+  the update: on the coldest days, from its design point down to −25 °C, the water is never colder
+  than before; from the design point up to +15 °C it stays within about 0.7 °C of what it was
+  (1.6 °C for a straight curve); above +15 °C the difference can be larger, under the lowest
+  water's floor. The curve's numbers, the ramp and the decision interval are now changed on the
+  page, not in the settings; the Building section and the fallback setpoint field are gone.
+- **Hot water:** where the plugin's own hot-water setpoint was switched on, its number entity is
+  left behind and can be deleted in Settings → Entities. Pick the boiler's own hot-water entities
+  in **Boiler signals** instead; the plugin writes nothing for hot water but a "heat now" run.
+- **Statistics:** the degree-days, the loss coefficient and the gas per degree-day change their
+  units (from K·d and kW/K to °C·d and kW/°C, or °F); Home Assistant may ask to fix their long-term
+  statistics in Developer tools → Statistics.
+- **The first start after the update reads the history in full once**, gently, after Home
+  Assistant has started; later starts read only what is missing.
+- **A boiler stored as "not condensing"** is asked its type — low-temperature or standard — and,
+  for a standard one, the lowest water from its manual, in a repair; water-temperature control
+  waits for the answer.
+- **A flue-gas warning you set yourself** is asked once, in a repair, to be checked against the
+  boiler's datasheet (keep it, or use the new default of 90 °C); one still at the old default,
+  85 °C, moves to 90 °C by itself.
+- **The wall thermostat's warning** now comes below 18 °C, not 15 °C: a lower night setting on the
+  wall thermostat now raises it.
+
 ### Changed
+
+- The heating curve is set as boiler makers set it: a **slope** (0.2–4.0) and a **shift** (−15 to
+  +15 K) from a fixed room reference of 20 °C, with a fixed mild bend built in — the emitters no
+  longer decide its shape. The curve's room temperature (Auto or Manual, the rooms Auto left out),
+  its exponent and offset, and the fallback setpoint field are gone, and so is the **Building**
+  section (the design load, the design outdoor temperature, the heating threshold entered): the
+  degree-days use the measured heating threshold or the default, and the verdict of the boiler
+  against the house waits for the house's measured values. Settings from before are converted at
+  the update: the slope and shift are fitted to the old curve, never colder than it on the coldest
+  days, from its design point down to −25 °C, and as close to it as they can be from there up to
+  +15 °C.
+- Without an outdoor temperature — neither the sensor nor the weather entity's — the last reading
+  holds for 1 hour (makers switch to a stand-in at once; bus devices declare a value lost after
+  5–60 minutes), then the mean of the last day's recorded readings stands in, held until a
+  reading returns; with under 6 hours recorded, the curve's value at −15 °C (many makers assume
+  0 °C, which leaves rooms cold on a frosty day). Never above the circuit's maximum. After 15
+  minutes a repair issue says which one the water follows, and goes
+  once a reading returns; the control state names it (`outdoor_source`).
+- The Boiler page's tank: its coil runs red where the boiler's water enters, through purple, to
+  blue where it leaves, as the underfloor loop is drawn; the tank's own hot and cold water are
+  thinner pipes joined to its wall, labelled, and kept clear of the heating pipes.
+- The Boiler page's last 24 h stay current from the states the browser already receives: the
+  recorder is read once, when the page or a card opens, not again while it stays open.
+
+- **A lighter start.** The plugin keeps its own copy of the last 8 days' history (about 1 MB,
+  written every hour and at a stop), so a start or a settings save reads only the gap from the
+  recorder, not 8 days of every signal from a database that can be gigabytes; a copy in any doubt
+  is dropped and the recorder read as before, gently — after Home Assistant has started, the newest
+  day first, in small pieces, control never waiting. The week where the recorder's data ends is not
+  read again at every start, and the circuits' entities are no longer read from it. One log line
+  per start, and the diagnostics, say what was read and how long it took.
+
+- **Home Assistant's unit everywhere**, °C or °F: the forms, their bounds and steps, the Boiler
+  page, the attributes and the messages show temperatures and temperature differences in it, and
+  no "K" is shown beside °C any more (inside, the plugin still works in °C; nothing stored
+  changes). The degree-days, the loss coefficient and the gas per degree-day change their units
+  from K·d and kW/K to °C·d and kW/°C (or °F): Home Assistant may then say their long-term
+  statistics' units changed — fixed in Developer tools → Statistics.
+
+- The Boiler page's schematic: a circuit that feeds both radiators and underfloor rooms splits at a
+  tee into two branches, a radiator and a floor loop apart from each other, each named under it
+  ("radiators", "underfloor") — before, the two touched and read as one; the pump and the tee sit
+  higher, leaving more room above the two (the owner's variant B). Circuits with one kind of
+  emitter are drawn as before.
+- The Boiler page's schematic with 4–5 circuits: a mixer's bypass stays inside its own circuit's
+  share instead of merging with its neighbour's return, and each circuit's name and how it is fed
+  wrap to its share (smaller at 4–5 circuits, shortened only as a last resort, the full text as a
+  tooltip) instead of running into the next circuit's.
 
 - **Control's defaults and advice rest on published evidence**, each source named in the
   documentation:
-  - losing the outdoor temperature: the last reading is held for 1 hour, not 3 (makers switch to a
-    stand-in at once; bus devices declare a value lost after 5–60 minutes), then the last day's
-    mean, then the cold-day value (the curve at −15 °C; many makers assume 0 °C, which leaves rooms
-    cold on a frosty day);
   - the lowest water by the boiler's type (EU Directive 92/42): condensing 20 °C, low-temperature
     40 °C, a standard boiler the value from its manual, with no default. An entry stored as "not
     condensing" is asked its type and that value in a repair, and water-temperature control waits
@@ -69,98 +147,13 @@ are GitHub pre-releases.
     10 K step where the modulation is not known;
   - the wall thermostat's low-setting warning comes below 18 °C (WHO 2018), not 15 °C.
 
-### Fixed
-
-- An old curve converted at the update is never colder than before on the coldest days, from its
-  design point down to −25 °C (a straight curve came out up to 1.7 °C colder there). From the
-  design point up to +15 °C the water stays within about 0.7 °C of before (1.6 °C for a straight
-  curve); above +15 °C the difference can be larger, under the lowest water's floor.
-- Handing the boiler back where its own control resumes (an entity whose hand-back value lets the
-  device take over): the device's own value is now the expected result — no more error, resends
-  and "another controller holds the boiler" repair; a device still at the plugin's value is sent
-  the hand-back again, as before.
-- "Heat now" raises from the setpoint entity's own value where it and the boiler's confirmed
-  setpoint agree within 0.5 K, so a confirmed 50.05 °C no longer rounds the raise up a degree.
-- The OTGW firmware over MQTT: its value topics are one table, so the signals form suggests the
-  flue-gas sensor too, and the hot-water temperature, setpoint and enable and the two ignition
-  counters are heard on their topics like the other signals — a value the firmware stops sending
-  now goes stale instead of looking current.
-
-## [0.2.3-beta.3] — 2026-11-30 — beta
-
-The third beta: the rest of the corrections after the owner's first configuration — the heating
-curve set as boiler makers set it, its numbers on the Boiler page, hot water as the boiler does it
-with a built-in "heat now", Home Assistant's own units, and a much lighter start. Control is still
-experimental and stays off until an administrator switches it on in the plugin's settings.
-
-### Upgrading from 0.2.3-beta.2
-
-- **Look at the curve on the Boiler page.** The old curve is converted to a slope and a shift at
-  the update, so the water stays within about 0.8 °C of what it was. The curve's numbers, the ramp
-  and the decision interval are now changed on the page, not in the settings; the Building section
-  and the fallback setpoint field are gone.
-- **Hot water:** where the plugin's own hot-water setpoint was switched on, its number entity is
-  left behind and can be deleted in Settings → Entities. Pick the boiler's own hot-water entities
-  in **Boiler signals** instead; the plugin writes nothing for hot water but a "heat now" run.
-- **Statistics:** the degree-days, the loss coefficient and the gas per degree-day change their
-  units (from K·d and kW/K to °C·d and kW/°C, or °F); Home Assistant may ask to fix their long-term
-  statistics in Developer tools → Statistics.
-- **The first start after the update reads the history in full once**, gently, after Home
-  Assistant has started; later starts read only what is missing.
-
-### Changed
-
-- The heating curve is set as boiler makers set it: a **slope** (0.2–4.0) and a **shift** (−15 to
-  +15 K) from a fixed room reference of 20 °C, with a fixed mild bend built in — the emitters no
-  longer decide its shape. The curve's room temperature (Auto or Manual, the rooms Auto left out),
-  its exponent and offset, and the fallback setpoint field are gone, and so is the **Building**
-  section (the design load, the design outdoor temperature, the heating threshold entered): the
-  degree-days use the measured heating threshold or the default, and the verdict of the boiler
-  against the house waits for the house's measured values. Settings from before are converted at
-  the update: the slope and shift are fitted to the old curve, so the water stays within about
-  0.8 K of what it was.
-- Without an outdoor temperature — neither the sensor nor the weather entity's — the last reading
-  holds for 3 hours, then the mean of the last day's recorded readings stands in, held until a
-  reading returns; with under 6 hours recorded, the curve's value at −15 °C. Never above the
-  circuit's maximum. After 15 minutes a repair issue says which one the water follows, and goes
-  once a reading returns; the control state names it (`outdoor_source`).
-- The Boiler page's tank: its coil runs red where the boiler's water enters, through purple, to
-  blue where it leaves, as the underfloor loop is drawn; the tank's own hot and cold water are
-  thinner pipes joined to its wall, labelled, and kept clear of the heating pipes.
-- The Boiler page's last 24 h stay current from the states the browser already receives: the
-  recorder is read once, when the page or a card opens, not again while it stays open.
-
-- **A lighter start.** The plugin keeps its own copy of the last 8 days' history (about 1 MB,
-  written every hour and at a stop), so a start or a settings save reads only the gap from the
-  recorder, not 8 days of every signal from a database that can be gigabytes; a copy in any doubt
-  is dropped and the recorder read as before, gently — after Home Assistant has started, the newest
-  day first, in small pieces, control never waiting. The week where the recorder's data ends is not
-  read again at every start, and the circuits' entities are no longer read from it. One log line
-  per start, and the diagnostics, say what was read and how long it took.
-
-- **Home Assistant's unit everywhere**, °C or °F: the forms, their bounds and steps, the Boiler
-  page, the attributes and the messages show temperatures and temperature differences in it, and
-  no "K" is shown beside °C any more (inside, the plugin still works in °C; nothing stored
-  changes). The degree-days, the loss coefficient and the gas per degree-day change their units
-  from K·d and kW/K to °C·d and kW/°C (or °F): Home Assistant may then say their long-term
-  statistics' units changed — fixed in Developer tools → Statistics.
-
-- The Boiler page's schematic: a circuit that feeds both radiators and underfloor rooms splits at a
-  tee into two branches, a radiator and a floor loop apart from each other, each named under it
-  ("radiators", "underfloor") — before, the two touched and read as one; the pump and the tee sit
-  higher, leaving more room above the two (the owner's variant B). Circuits with one kind of
-  emitter are drawn as before.
-- The Boiler page's schematic with 4–5 circuits: a mixer's bypass stays inside its own circuit's
-  share instead of merging with its neighbour's return, and each circuit's name and how it is fed
-  wrap to its share (smaller at 4–5 circuits, shortened only as a last resort, the full text as a
-  tooltip) instead of running into the next circuit's.
-
 ### Added
 
 - **"Heat now" for a hot-water tank**, built in: where the user picked an entity that changes the
   hot-water setpoint, the Hot water tile's button (administrators only) raises the setpoint by the
-  boiler's switch-on difference and 1 K, waits for the charge to start — at most 3 minutes —, then
-  puts the setpoint back; the boiler charges on to it. The value put back is kept through a
+  boiler's switch-on difference and 1 K — from the entity's own value where it and the boiler's
+  confirmed setpoint agree within 0.5 K, otherwise from the confirmed one —, waits for the charge
+  to start — at most 3 minutes —, then puts the setpoint back; the boiler charges on to it. The value put back is kept through a
   restart, a crash or a stop, and goes back at the next start where nobody has changed it since; a
   return is tried at most 3 times, 3 minutes apart, then a repair issue names the value to set by
   hand. At most 5 runs a day, and 30 minutes between runs (a gateway stores the setpoint at each
@@ -220,6 +213,14 @@ experimental and stays off until an administrator switches it on in the plugin's
   again, from an OpenTherm Gateway too: they were read as unknown, which left the signal
   unavailable and one "signal problem" for good (0.2.3-beta.2). A gateway's 0 after its own reset,
   then the count again, still counts no rise.
+- Handing the boiler back where its own control resumes (an entity whose hand-back value lets the
+  device take over): the device's own value is now the expected result — no more error, resends
+  and "another controller holds the boiler" repair; a device still at the plugin's value is sent
+  the hand-back again, as before.
+- The OTGW firmware over MQTT: its value topics are one table, so the signals form suggests the
+  flue-gas sensor too, and the hot-water temperature, setpoint and enable and the two ignition
+  counters are heard on their topics like the other signals — a value the firmware stops sending
+  now goes stale instead of looking current.
 
 ### Requirements
 

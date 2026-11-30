@@ -10,7 +10,9 @@ of them merges into `dev` before `dev` reaches `qas` for beta.2.
 
 0.2.3-beta.3 (the owner, 2026-11-30) holds the rest: I14.11–I14.13, I14.16's later items, I14.20–I14.23,
 the ignition counters' 0 (#301) and heat now's limits (#308) — `dev` at 92c22ea; J4 on `qas` before
-the release, started by the owner.
+the release, started by the owner. After that run (`qas` 478f7da, passed), the owner released it
+with the values on published evidence, the run's fixes and the test pack (#317–#327, `qas`
+65d4f8d), without J4 on them.
 
 ## Where this comes from
 
@@ -580,4 +582,4 @@ one entity-day at a time with 0.25 s pauses; the trends unknown until it is done
 start, and `history_start` in the diagnostics.
 
 **Stop H.** The owner decides on 0.2.3-beta.3. Reached 2026-11-30: the owner sends it to `qas` for a
-J4 run before the release.
+J4 run before the release; after the run, the owner releases it with #317–#327.

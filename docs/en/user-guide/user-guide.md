@@ -112,7 +112,11 @@ was (1.6 °C for a straight curve, exponent 1); on colder days, down to −25 °
 than before. Above +15 °C, where little heat is needed, the difference can be larger. The curve's
 numbers are changed on the Boiler page now. Pick the boiler's own hot-water
 entities in **Boiler signals**; an entity left from the plugin's own hot-water setpoint can be
-deleted. The first start after the update reads the history in full once.
+deleted. The first start after the update reads the history in full once. A boiler stored as "not
+condensing" gets the repair "Control waits: is the boiler low-temperature or standard?", and
+water-temperature control waits for your answer. A flue-gas warning you set yourself gets the
+repair "Check your flue-gas warning: its default changed" once; one still at the old 85 °C moves
+to 90 °C by itself.
 
 **Restart after installing**, even where Home Assistant does not ask for it: VT finds the plugin
 only when its thermostats start.
