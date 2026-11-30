@@ -1,5 +1,6 @@
 // The overview's parts as cards for the user's own dashboards (docs/en/development/plans/
-// plan-0.2-i10.md, I10.8): status and tiles, the schematic, the curve, the last 24 h. Each
+// plan-0.2-i10.md, I10.8): status and tiles, the schematic, the curve, the last 24 h, the
+// burner's modulation (plan-0.2-i14.md). Each
 // finds the plugin's one entry by itself (vtherm_smart_boiler/installation) and needs no settings;
 // each is the page's own part, with the same rules — only an administrator switches control or
 // saves the curve, after confirming. The plugin loads this module on every page of Home
@@ -24,6 +25,7 @@ export const CARDS: CardKind[] = [
   { part: "schematic", tag: "vtherm-smart-boiler-schematic-card", size: 8, columns: 12 },
   { part: "curve", tag: "vtherm-smart-boiler-curve-card", size: 8, columns: 6 },
   { part: "timeline", tag: "vtherm-smart-boiler-day-card", size: 6, columns: 12 },
+  { part: "modulation", tag: "vtherm-smart-boiler-modulation-card", size: 6, columns: 6 },
 ];
 
 type Load =

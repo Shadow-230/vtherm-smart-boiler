@@ -5,7 +5,7 @@
   ?lang=en|pl, ?dark=1, ?user=1 (a user who is not an administrator), ?dhw=1 (hot water),
   ?combi=1 (a combi boiler), ?flame=0 (called for heat, the burner between burns), ?one=1 (one
   circuit straight from the boiler feeding radiators and underfloor, the boiler's own maximum
-  65 °C below the circuit's 70 °C),
+  65 °C below the circuit's 70 °C), ?nomod=1 (no modulation signal mapped),
   ?cards=1&column=340 (the cards in one dashboard column of that width, in px).
 -->
 <html lang="en">
@@ -165,6 +165,7 @@
       comfort_correction: false, correction_max_k: 3, advanced: true,
     },
   };
+  if (query.get("nomod")) delete installation.signals.modulation;
   // Stand-ins for the plugin's curve and the recorder's history — sample arithmetic only.
   const sampleCurve = (m) => {
     const room = m.room ?? 20, dOut = m.design_outdoor ?? -15, dFlow = m.design_flow ?? 55;
@@ -210,7 +211,10 @@
       push("sensor.outdoor", o.toFixed(1), null, lu);
       push("binary_sensor.flame", on ? "on" : "off", null, lu);
       push("binary_sensor.dhw", dhw ? "on" : "off", null, lu);
-      push("sensor.modulation", on ? "34" : "0", null, lu);
+      // Higher at a burn's start and in the cold morning, full for hot water; 0 while off, as
+      // many boilers report it — the modulation card breaks its line there.
+      const modulation = dhw ? 96 : (k % 4 === 1 ? 58 : 31) + 14 * Math.cos((2 * Math.PI * (c - 7)) / 24);
+      push("sensor.modulation", on ? String(Math.round(modulation)) : "0", null, lu);
       push("binary_sensor.boiler_called", calls.length ? "on" : "off", null, lu);
       push("input_boolean.vt_boiler", calls.length ? "on" : "off", null, lu);
       push("binary_sensor.ch", on && !dhw ? "on" : "off", null, lu);
@@ -363,14 +367,14 @@
   };
   const panel = document.querySelector("vtherm-smart-boiler-panel");
   if (query.get("cards")) {
-    // ?cards=1: the four cards on a dashboard-like grid instead of the page.
+    // ?cards=1: the cards on a dashboard-like grid instead of the page.
     panel.remove();
     document.documentElement.lang = lang;
     const grid = document.createElement("div");
     grid.className = "dashboard";
     const column = Number(query.get("column"));
     if (column > 0) grid.style.gridTemplateColumns = `${column}px`;
-    for (const tag of ["status", "schematic", "curve", "day"].map((p) => `vtherm-smart-boiler-${p}-card`)) {
+    for (const tag of ["status", "schematic", "curve", "day", "modulation"].map((p) => `vtherm-smart-boiler-${p}-card`)) {
       const card = document.createElement(tag);
       card.setConfig({});
       card.hass = hass;

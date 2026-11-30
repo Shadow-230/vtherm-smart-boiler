@@ -131,7 +131,7 @@
   },
   "timeline": {
     "title": "Ostatnie 24 h",
-    "hint": "Przewiń albo odtwórz dobę: kafelki, schemat i krzywa pokażą tamtą chwilę.",
+    "hint": "Przewiń albo odtwórz dobę: kafelki, schemat, krzywa i modulacja pokażą tamtą chwilę.",
     "hint_alone": "Przewiń albo odtwórz dobę: wykres, stany kotła i legenda pokażą tamtą chwilę.",
     "play": "Odtwórz dobę",
     "pause": "Zatrzymaj",
@@ -350,6 +350,19 @@
     "mean": "Średnia",
     "error": "Nie udało się odczytać analiz: {message}"
   },
+  "modulation": {
+    "title": "Modulacja palnika",
+    "highest": "Najwyższa",
+    "mean": "Średnia przy paleniu",
+    "off": "Palnik nie pali",
+    "hint": "Ostatnie 24 h. Linia urywa się, gdy palnik nie pali.",
+    "hint_no_flame": "Ostatnie 24 h tak, jak podaje je kocioł. Bez sygnału płomienia nie wiadomo, kiedy palnik nie palił, ani jaka jest średnia.",
+    "not_mapped": "Sygnał modulacji kotła nie jest przypisany. Wybierz go w ustawieniach wtyczki: Sygnały kotła, Modulacja.",
+    "loading": "Wczytuję historię…",
+    "no_history": "Nic nie zapisano w ostatnich 24 h.",
+    "error": "Nie udało się odczytać historii: {message}",
+    "aria": "Modulacja palnika w ostatnich 24 h: najwyższa {highest}, średnia przy paleniu {mean}."
+  },
   "cards": {
     "status": "Kocioł: stan",
     "status_detail": "Stan Smart Boilera z przyczynami, przełącznik sterowania i kafelki.",
@@ -358,6 +371,8 @@
     "curve": "Kocioł: krzywa grzewcza",
     "curve_detail": "Krzywa grzewcza z tym, gdzie Smart Boiler jest teraz, i jego ostatnimi 7 dniami; administrator może podejrzeć i zapisać zmianę.",
     "timeline": "Kocioł: ostatnie 24 h",
-    "timeline_detail": "Ostatnie 24 godziny z recordera — woda, zasilanie, powrót i palenia — z suwakiem i odtwarzaniem."
+    "timeline_detail": "Ostatnie 24 godziny z recordera — woda, zasilanie, powrót i palenia — z suwakiem i odtwarzaniem.",
+    "modulation": "Kocioł: modulacja palnika",
+    "modulation_detail": "Modulacja palnika teraz, najwyższa w dobie i średnia przy paleniu, z ostatnimi 24 godzinami z recordera."
   }
 }
