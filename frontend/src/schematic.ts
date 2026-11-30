@@ -54,6 +54,10 @@ const SLOT_MARGIN = 4;
 const BYPASS_MARGIN = 2;
 const BYPASS = 68; // a mixer's bypass, left of its circuit's centre, where its share has the room
 const BYPASS_CLEAR = 6; // a mixer's emitters, clear of its bypass
+// Each circuit's name and how it is fed: one block hanging under the return pipe (y 470, 7 wide),
+// as wide as the circuit's share of the width less this, so two side by side keep it apart.
+const NAMES_Y = 478;
+const NAMES_GAP = 8;
 
 export interface Paths {
   body: string;
@@ -121,7 +125,8 @@ export interface Label {
   end?: boolean;
   /** Starts at `x` instead of centring on it. */
   start?: boolean;
-  /** Smaller than the other words: an emitter's name under it. */
+  /** Smaller than the other words: an emitter's name under it, and the circuits' names with four
+   * or five circuits. */
   small?: boolean;
   /** A value's name, shown above it as one block, so the two cannot overlap at any width. */
   caption?: string;
@@ -130,7 +135,13 @@ export interface Label {
   /** A pipe's name right of the tank: starts at `x`, hangs below `y` or stands on it, and wraps
    * to `room`, the width free between the tank and the circuits. */
   pipe?: "below" | "above";
+  /** The width it wraps to, in the drawing's units. */
   room?: number;
+  /** How a circuit is fed, under its name (`text`): one block hanging from `y`, centred on `x` and
+   * wrapping to `room`, the circuit's share of the width. A name past two lines, or this past
+   * three (four, `small`), is cut with an ellipsis, as is a word wider than the share; the whole
+   * text is the block's tooltip. */
+  detail?: string;
 }
 
 export interface Schematic {
@@ -514,16 +525,22 @@ export function schematicView(inputs: LiveInputs): Schematic {
     labels.push({ kind: "text", x: 56, y: 282, text: t("schematic.hot_water"), end: true, minor: true });
     labels.push({ kind: "text", x: 56, y: 348, text: t("schematic.cold_water"), end: true, minor: true });
   }
+  // Each circuit's share of the width: its name and how it is fed wrap to it, smaller with four or
+  // five circuits (the owner, 2026-11-30: with four or five they ran into each other).
+  const share = CIRCUITS_WIDTH / Math.max(1, circuits.length);
+  const crowded = circuits.length >= 4;
   for (const c of circuits) {
-    // Below the return pipe, where nothing is drawn: under the circuit, clear of its pipes.
-    labels.push({ kind: "text", x: c.cx, y: 500, text: c.name, minor: true });
     const fed =
       c.kind === "fixed_valve" && c.setting != null
         ? t("schematic.fixed_valve", { value: formatTemperature(c.setting, language, 0) })
         : c.kind === "other" && c.need != null
           ? t("schematic.other_need", { value: formatTemperature(c.need, language, 0) })
           : t(`schematic.${c.kind}`);
-    labels.push({ kind: "text", x: c.cx, y: 520, text: fed, minor: true });
+    // Below the return pipe, where nothing is drawn: under the circuit, clear of its pipes.
+    labels.push({
+      kind: "text", x: c.cx, y: NAMES_Y, text: c.name, detail: fed, room: share - NAMES_GAP, minor: true,
+      ...(crowded ? { small: true } : {}),
+    });
     if (c.branches) {
       // Each emitter's name under it, above the returns, held in from the branches' outer pipes:
       // the radiator's from its left, the floor's to its right — one row while the share of the
