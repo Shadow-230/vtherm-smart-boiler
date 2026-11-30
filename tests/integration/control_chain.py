@@ -10,7 +10,11 @@ from typing import Any
 import voluptuous as vol
 from homeassistant.data_entry_flow import FlowResultType
 
-from custom_components.vtherm_smart_boiler.config_flow import CONTROL_ITEMS, section_of
+from custom_components.vtherm_smart_boiler.config_flow import (
+    CONTROL_ITEMS,
+    VT_THRESHOLD_FIELDS,
+    section_of,
+)
 
 from .harness import VT_HELPER
 
@@ -93,12 +97,17 @@ def _taken(result: dict[str, Any]) -> dict[str, Any]:
     return {k: kept.pop(k) for k in list(kept) if k in asked}
 
 
-def no_step_of_its_own(result: dict[str, Any], menu: list[str]) -> bool:
+def no_step_of_its_own(result: dict[str, Any], menu: list[str], manager: Any) -> bool:
     """A form the chain had no step for, its fields another form's: the behaviour of full
-    control at the simple level (VT's central boiler's helper, I12)."""
+    control at the simple level (VT's central boiler's helper, I12, with VT's two thresholds
+    beside it, I14.12). At the advanced level the chain had its step (the ramp and the
+    interval, the Boiler page's since I14.12)."""
+    flow = manager._progress.get(result["flow_id"])
+    advanced = flow is not None and flow.options.get("level") == "advanced"
     return (
         result["step_id"] == "control_behaviour"
-        and _fields(result) == {"vt_boiler_helper"}
+        and not advanced
+        and _fields(result) - set(VT_THRESHOLD_FIELDS) == {"vt_boiler_helper"}
         and "control_curve" in menu
     )
 
@@ -126,7 +135,7 @@ async def after(manager: Any, result: dict[str, Any], answered: str) -> dict[str
         if item not in menu:
             continue
         result = await manager.async_configure(flow_id, {"next_step_id": item})
-        if result.get("type") is FlowResultType.FORM and no_step_of_its_own(result, menu):
+        if result.get("type") is FlowResultType.FORM and no_step_of_its_own(result, menu, manager):
             result = await answer_shown(manager, result)
             continue
         return result

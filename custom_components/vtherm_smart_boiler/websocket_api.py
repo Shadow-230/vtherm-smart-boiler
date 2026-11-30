@@ -4,11 +4,12 @@
 Read-only, for any signed-in user: the installation as the settings describe it, the curve's
 points with the settings' own checks, the daily summaries, the monitor's burns and the journal.
 One write, for an administrator
-only: the curve saved — through the plugin's own settings, so every check and the save itself
-are theirs (I10.4). Each answers from the running entry; with none running, the error
-``not_running``. The page computes no law of its own: the curve comes from ``core.curve_view``,
-the checks from ``control_config`` and the settings. The commands are registered once per run of
-Home Assistant — one cannot be taken back.
+only: the numbers that tune control saved — the curve's slope and shift, and at the advanced
+level the ramp and the decision interval (I14.12) — through the plugin's own settings, so every
+check and the save itself are theirs (I10.4). Each answers from the running entry; with none
+running, the error ``not_running``. The page computes no law of its own: the curve comes from
+``core.curve_view``, the checks from ``control_config`` and the settings. The commands are
+registered once per run of Home Assistant — one cannot be taken back.
 """
 
 from __future__ import annotations
@@ -27,10 +28,11 @@ from homeassistant.components.websocket_api.decorators import (
 )
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.data_entry_flow import FlowResultType, InvalidData, UnknownFlow, UnknownStep
+from homeassistant.data_entry_flow import FlowResultType, InvalidData, UnknownFlow
 from homeassistant.helpers import entity_registry as er
 
-from .const import DOMAIN, LEVEL, LEVEL_ADVANCED
+from .config_flow import PAGE_KEYS, PAGE_START, PAGE_STEP, VT_THRESHOLD_FIELDS, page_schema
+from .const import CONTROL, DOMAIN, LEVEL, LEVEL_ADVANCED
 from .control_config import curve_problems, lowest_above_max
 from .core.building import MIN_FIT_DAYS, MIN_OUTDOOR_SPREAD_K
 from .core.curve import curve_of, slope_of
@@ -137,7 +139,32 @@ def installation_view(hass: HomeAssistant, coordinator: SmartBoilerCoordinator) 
         # I14.8: each room's name as the plugin gives it — a thermostat a parent drives by the
         # parent's — so the Rooms tile names each room once.
         "room_names": {room: coordinator.link.zone_name(room) for room in coordinator.link.rooms()},
+        # I14.12 (N30): VT's central boiler's two thresholds as the user picked them, for the
+        # page's tile, which reads their states in the browser — the plugin never does.
+        "vt_thresholds": _vt_thresholds(entry.options),
     }
+
+
+def _vt_thresholds(options: Any) -> dict[str, str | None]:
+    """VT's two threshold entities the settings name, by ``VT_THRESHOLD_FIELDS``' names."""
+    control = options.get(CONTROL)
+    stored = control if isinstance(control, dict) else {}
+    return {name: stored.get(key) or None for key, name in VT_THRESHOLD_FIELDS.items()}
+
+
+def _page_bounds(options: Any) -> dict[str, dict[str, Any]]:
+    """I14.12: what the page may change, each with the settings' bounds, step and unit — read
+    from the page's own form, so the page and the settings never differ."""
+    found: dict[str, dict[str, Any]] = {}
+    for marker, field in page_schema(options).schema.items():
+        config = field.config
+        found[str(marker)] = {
+            "min": config["min"],
+            "max": config["max"],
+            "step": config["step"],
+            "unit": config.get("unit_of_measurement"),
+        }
+    return found
 
 
 def _curve_settings(coordinator: SmartBoilerCoordinator) -> dict[str, Any] | None:
@@ -165,6 +192,11 @@ def _curve_settings(coordinator: SmartBoilerCoordinator) -> dict[str, Any] | Non
         "comfort_correction": loop.comfort_correction,
         "correction_max_k": loop.correction_max_k,
         "advanced": coordinator.config_entry.options.get(LEVEL) == LEVEL_ADVANCED,
+        # I14.12: the pace control keeps, and what the page may change, with the settings'
+        # bounds.
+        "ramp_k_per_min": loop.ramp_k_per_min,
+        "decision_interval_min": loop.decision_interval_s / 60.0,
+        "page": _page_bounds(coordinator.config_entry.options),
     }
 
 
@@ -359,10 +391,9 @@ def ws_journal(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str,
     )
 
 
-# What the page may change of the curve, as the settings' "Heating curve" form names it (I14.11:
-# its slope and shift, at both levels).
-SAVE_KEYS = ("slope", "shift")
-CURVE_STEP = "control_curve"
+# What the page may change (I14.12): the curve's slope and shift, the ramp and the decision
+# interval, as the page's own form in the settings names them.
+SAVE_KEYS = PAGE_KEYS
 NOT_AVAILABLE = "not_available"
 
 
@@ -386,8 +417,7 @@ def _form_values(schema: Any) -> dict[str, Any]:
 @websocket_command(
     {
         vol.Required("type"): f"{DOMAIN}/curve/save",
-        vol.Optional("slope"): vol.Coerce(float),
-        vol.Optional("shift"): vol.Coerce(float),
+        **{vol.Optional(key): vol.Coerce(float) for key in SAVE_KEYS},
     }
 )
 @require_admin
@@ -395,28 +425,27 @@ def _form_values(schema: Any) -> dict[str, Any]:
 async def ws_curve_save(
     hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
-    """Save the curve the page previewed — an administrator only — through the plugin's own
-    settings: their "Heating curve" form with the stored values and these changes, then "Save
-    and finish". Every check is the settings' own and the save is theirs, with its one reload.
-    A form that refuses answers its errors by their translation keys; a save the settings would
-    take the user through first (a confirmation, another section) is not made — the answer names
-    the step, for the user to finish in the settings. Nothing is changed then."""
+    """Save what the page changed — an administrator only — through the plugin's own settings:
+    their form for the page (I14.12; no menu shows it) with the stored values and these changes,
+    then "Save and finish". Every check is the settings' own and the save is theirs, with its one
+    reload. A value the form does not take now — the ramp at the simple level, say — cannot be
+    changed; a form that refuses answers its errors by their translation keys; a save the
+    settings would take the user through first (a confirmation, another section) is not made —
+    the answer names the step, for the user to finish in the settings. Nothing is changed
+    then."""
     coordinator = _coordinator(hass)
     if coordinator is None:
         _not_running(connection, msg)
         return
     changes = {key: msg[key] for key in SAVE_KEYS if key in msg}
     options = hass.config_entries.options
-    flow = await options.async_init(coordinator.config_entry.entry_id)
-    flow_id = flow["flow_id"]
+    form = await options.async_init(coordinator.config_entry.entry_id, data=PAGE_START)
+    flow_id = form["flow_id"]
     try:
-        try:
-            form = await options.async_configure(flow_id, {"next_step_id": CURVE_STEP})
-        except InvalidData, UnknownStep:  # the curve's item is not on the menu
-            form = None
-        schema = form.get("data_schema") if form else None
-        if schema is None or form is None or form.get("step_id") != CURVE_STEP:
-            connection.send_error(msg["id"], NOT_AVAILABLE, "the curve cannot be changed now")
+        schema = form.get("data_schema")
+        offered = set() if schema is None else {str(marker) for marker in schema.schema}
+        if form.get("step_id") != PAGE_STEP or schema is None or not set(changes) <= offered:
+            connection.send_error(msg["id"], NOT_AVAILABLE, "this cannot be changed now")
             return
         try:
             answer = await options.async_configure(flow_id, {**_form_values(schema), **changes})
@@ -425,13 +454,13 @@ async def ws_curve_save(
             refused = {"saved": False, "errors": {field: "out_of_range"}}
             connection.send_result(msg["id"], refused)
             return
-        if answer.get("type") is FlowResultType.FORM and answer.get("step_id") == CURVE_STEP:
+        if answer.get("type") is FlowResultType.FORM and answer.get("step_id") == PAGE_STEP:
             errors = dict(answer.get("errors") or {})
             connection.send_result(msg["id"], {"saved": False, "errors": errors})
             return
         journal = coordinator.journal
         if journal is not None:  # the save the settings report next is the page's (I10.6)
-            journal.note_page_save(["curve"])
+            journal.note_page_save(_saved_sections(changes))
         saved = await options.async_configure(flow_id, {"next_step_id": "save"})
         if saved.get("type") is FlowResultType.CREATE_ENTRY:
             connection.send_result(msg["id"], {"saved": True, "errors": {}})
@@ -445,3 +474,12 @@ async def ws_curve_save(
     finally:
         with suppress(UnknownFlow):  # a save finishes the flow itself
             options.async_abort(flow_id)
+
+
+def _saved_sections(changes: dict[str, Any]) -> list[str]:
+    """The journal's sections a page save names: the curve, control's pace, or both — the
+    curve's where nothing is changed."""
+    sections = ["curve"] if {"slope", "shift"} & set(changes) else []
+    if {"ramp_k_per_min", "decision_interval_min"} & set(changes):
+        sections.append("control")
+    return sections or ["curve"]

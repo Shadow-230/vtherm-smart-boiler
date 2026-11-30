@@ -83,7 +83,7 @@
           "add_circuit": "Add circuit",
           "monitor": "Monitor thresholds",
           "control": "Control device (experimental)",
-          "control_curve": "Heating curve",
+          "control_curve": "Lowest water and comfort correction",
           "control_behaviour": "Control behaviour",
           "control_alarms": "Alarm reactions",
           "finish": "Create",
@@ -301,18 +301,14 @@
         }
       },
       "control_curve": {
-        "title": "Heating curve",
-        "description": "The curve as boiler makers set it: its slope and its shift, from a fixed room reference of 20 °C. Then the lowest water temperature and the comfort correction. The water is capped by the highest water temperature of the circuits fed straight from the boiler ({circuit_max}, the circuits' forms; 70 °C where none) and the boiler's maximum heating setpoint ({boiler_max}, boiler step): the lower applies.",
+        "title": "Lowest water and comfort correction",
+        "description": "The lowest water temperature and the comfort correction. The heating curve itself — its slope and shift — is set on the Boiler page, which shows it before you save. The water is capped by the highest water temperature of the circuits fed straight from the boiler ({circuit_max}, the circuits' forms; 70 °C where none) and the boiler's maximum heating setpoint ({boiler_max}, boiler step): the lower applies.",
         "data": {
-          "slope": "Curve slope",
-          "shift": "Curve shift",
           "hard_min": "Lowest water temperature",
           "comfort_correction": "Comfort correction",
           "comfort_correction_max_k": "Highest comfort correction"
         },
         "data_description": {
-          "slope": "How much the water rises, on average, for each degree it gets colder outdoors down to −15 °C, from 0.2 to 4.0 (the curve bends gently: a little steeper in mild weather) — the \"slope\" or \"steepness\" in your boiler's manual. Required, no default: 1.0 gives 55 °C at −15 °C outdoors. Radiators usually need 1.0 to 1.6, underfloor heating 0.3 to 0.7. Too steep wastes gas and makes the burner cycle; too flat leaves rooms cold in frost. The Boiler page shows the curve before you save it.",
-          "shift": "Moves the whole curve up or down, in °C — the \"level\" or \"parallel shift\" in your boiler's manual. Default 0: at 20 °C outdoors the water is 20 °C plus the shift. Raise it when rooms are short in mild weather; lower it when they overheat. Up wastes gas; down leaves rooms cold.",
           "hard_min": "The lowest water temperature the plugin sets, in °C. Default 20 °C. Too low: in mild weather the boiler stops again and again, and a non-condensing boiler condenses in its flue — take it from the manual. The plugin may suggest a value; it never changes this itself.",
           "comfort_correction": "Off by default. On: once a room has stayed short of its setpoint with its valve fully open for an hour (and two of its VT cycles), the water rises above the curve — at most 1 K per four cycles of the slowest room, never faster than 1 K per 30 min, 3 K a day, up to its limit — and falls twice as fast; not while another zone is too warm, a room still warms up after its setpoint was raised, or the starts rise. While every room is under 70 % open, it lowers the water below the curve, slowly (1 K per 2 h at most) and by 3 K at most, never under the lowest water temperature. What it costs: above the curve more gas, and more starts; below it a room may warm up more slowly. With VT's TPI zones it can sit at its limit: in the simulation up to about 1.3 times the starts for under 0.15 K of comfort. Where a room stays cold, raise the curve first.",
           "comfort_correction_max_k": "How far above the curve the correction may raise the water, in K. Default 3 K, 0.5 to 10; it rises at most 3 K a day. It is the only bound above the curve. Below the curve it lowers the water by 3 K at most, and never by more than this limit. Higher: more gas and warmer water for rooms that do not need it; a correction stuck at its limit means the curve is too low."
@@ -320,17 +316,17 @@
       },
       "control_behaviour": {
         "title": "Control behaviour",
-        "description": "Versatile Thermostat's central boiler decides whether the boiler heats, with its own thresholds and activation delay: pick the helper it switches. At the advanced level with full control: the ramp, the decision interval, and without a heating switch the \"off\" setpoint.",
+        "description": "Versatile Thermostat's central boiler decides whether the boiler heats, with its own thresholds and activation delay: pick the helper it switches. You may also pick VT's two thresholds, to see and change them on the Boiler page. At the advanced level with full control and no heating switch: the \"off\" setpoint. The ramp and the decision interval are set on the Boiler page.",
         "data": {
           "vt_boiler_helper": "Helper switched by VT's central boiler",
-          "ramp_k_per_min": "Setpoint ramp",
-          "decision_interval_min": "Decision interval",
+          "vt_device_threshold_entity": "VT's device threshold",
+          "vt_power_threshold_entity": "VT's power threshold",
           "off_setpoint": "Off setpoint"
         },
         "data_description": {
           "vt_boiler_helper": "The on/off helper (input_boolean) that Versatile Thermostat's central boiler turns on and off. VT decides whether the boiler heats, with its own thresholds and activation delay; the plugin follows this helper and sets the water temperature. Create the helper, give VT's central boiler the commands input_boolean.turn_on and input_boolean.turn_off on it, and pick it here. Never point VT's commands at the boiler itself: two controllers would fight. No default: control waits until it is picked.",
-          "ramp_k_per_min": "The fastest setpoint change, in K per minute. Default 1. Faster changes stress the boiler and make zones overshoot.",
-          "decision_interval_min": "How often the water temperature is decided anew, in minutes; default 5. Heating on and off follows VT's central boiler at once regardless. Shorter follows the weather sooner but moves the water more often under the zones' algorithms.",
+          "vt_device_threshold_entity": "Optional. The number entity of VT's central boiler for the count of heating devices that are on: the boiler starts when the count reaches it. The plugin suggests VT's own; keep it or pick another. The Boiler page shows it and lets an administrator change it. The plugin never reads it to decide anything.",
+          "vt_power_threshold_entity": "Optional. The number entity of VT's central boiler for the total power of the heating devices that are on: the boiler starts when the total reaches it. The plugin suggests VT's own; keep it or pick another. The Boiler page shows it and lets an administrator change it. The plugin never reads it to decide anything.",
           "off_setpoint": "The setpoint written for \"off\" without a heating switch, in °C. Default 10, below the lowest water temperature. A low setpoint may not switch the boiler's heating off — the pump may keep running. Control without a heating switch is blocked in this version, so it is not written yet."
         }
       },
@@ -473,7 +469,7 @@
           "level": "Level of detail",
           "level_hidden": "Level of detail (some hidden advanced settings are active)",
           "control": "Control device (experimental)",
-          "control_curve": "Heating curve",
+          "control_curve": "Lowest water and comfort correction",
           "control_behaviour": "Control behaviour",
           "control_alarms": "Alarm reactions",
           "save": "Save and finish"
@@ -778,18 +774,14 @@
         }
       },
       "control_curve": {
-        "title": "Heating curve",
-        "description": "The curve as boiler makers set it: its slope and its shift, from a fixed room reference of 20 °C. Then the lowest water temperature and the comfort correction. The water is capped by the highest water temperature of the circuits fed straight from the boiler ({circuit_max}, the circuits' forms; 70 °C where none) and the boiler's maximum heating setpoint ({boiler_max}, boiler step): the lower applies.",
+        "title": "Lowest water and comfort correction",
+        "description": "The lowest water temperature and the comfort correction. The heating curve itself — its slope and shift — is set on the Boiler page, which shows it before you save. The water is capped by the highest water temperature of the circuits fed straight from the boiler ({circuit_max}, the circuits' forms; 70 °C where none) and the boiler's maximum heating setpoint ({boiler_max}, boiler step): the lower applies.",
         "data": {
-          "slope": "Curve slope",
-          "shift": "Curve shift",
           "hard_min": "Lowest water temperature",
           "comfort_correction": "Comfort correction",
           "comfort_correction_max_k": "Highest comfort correction"
         },
         "data_description": {
-          "slope": "How much the water rises, on average, for each degree it gets colder outdoors down to −15 °C, from 0.2 to 4.0 (the curve bends gently: a little steeper in mild weather) — the \"slope\" or \"steepness\" in your boiler's manual. Required, no default: 1.0 gives 55 °C at −15 °C outdoors. Radiators usually need 1.0 to 1.6, underfloor heating 0.3 to 0.7. Too steep wastes gas and makes the burner cycle; too flat leaves rooms cold in frost. The Boiler page shows the curve before you save it.",
-          "shift": "Moves the whole curve up or down, in °C — the \"level\" or \"parallel shift\" in your boiler's manual. Default 0: at 20 °C outdoors the water is 20 °C plus the shift. Raise it when rooms are short in mild weather; lower it when they overheat. Up wastes gas; down leaves rooms cold.",
           "hard_min": "The lowest water temperature the plugin sets, in °C. Default 20 °C. Too low: in mild weather the boiler stops again and again, and a non-condensing boiler condenses in its flue — take it from the manual. The plugin may suggest a value; it never changes this itself.",
           "comfort_correction": "Off by default. On: once a room has stayed short of its setpoint with its valve fully open for an hour (and two of its VT cycles), the water rises above the curve — at most 1 K per four cycles of the slowest room, never faster than 1 K per 30 min, 3 K a day, up to its limit — and falls twice as fast; not while another zone is too warm, a room still warms up after its setpoint was raised, or the starts rise. While every room is under 70 % open, it lowers the water below the curve, slowly (1 K per 2 h at most) and by 3 K at most, never under the lowest water temperature. What it costs: above the curve more gas, and more starts; below it a room may warm up more slowly. With VT's TPI zones it can sit at its limit: in the simulation up to about 1.3 times the starts for under 0.15 K of comfort. Where a room stays cold, raise the curve first.",
           "comfort_correction_max_k": "How far above the curve the correction may raise the water, in K. Default 3 K, 0.5 to 10; it rises at most 3 K a day. It is the only bound above the curve. Below the curve it lowers the water by 3 K at most, and never by more than this limit. Higher: more gas and warmer water for rooms that do not need it; a correction stuck at its limit means the curve is too low."
@@ -797,17 +789,17 @@
       },
       "control_behaviour": {
         "title": "Control behaviour",
-        "description": "Versatile Thermostat's central boiler decides whether the boiler heats, with its own thresholds and activation delay: pick the helper it switches. At the advanced level with full control: the ramp, the decision interval, and without a heating switch the \"off\" setpoint.",
+        "description": "Versatile Thermostat's central boiler decides whether the boiler heats, with its own thresholds and activation delay: pick the helper it switches. You may also pick VT's two thresholds, to see and change them on the Boiler page. At the advanced level with full control and no heating switch: the \"off\" setpoint. The ramp and the decision interval are set on the Boiler page.",
         "data": {
           "vt_boiler_helper": "Helper switched by VT's central boiler",
-          "ramp_k_per_min": "Setpoint ramp",
-          "decision_interval_min": "Decision interval",
+          "vt_device_threshold_entity": "VT's device threshold",
+          "vt_power_threshold_entity": "VT's power threshold",
           "off_setpoint": "Off setpoint"
         },
         "data_description": {
           "vt_boiler_helper": "The on/off helper (input_boolean) that Versatile Thermostat's central boiler turns on and off. VT decides whether the boiler heats, with its own thresholds and activation delay; the plugin follows this helper and sets the water temperature. Create the helper, give VT's central boiler the commands input_boolean.turn_on and input_boolean.turn_off on it, and pick it here. Never point VT's commands at the boiler itself: two controllers would fight. No default: control waits until it is picked.",
-          "ramp_k_per_min": "The fastest setpoint change, in K per minute. Default 1. Faster changes stress the boiler and make zones overshoot.",
-          "decision_interval_min": "How often the water temperature is decided anew, in minutes; default 5. Heating on and off follows VT's central boiler at once regardless. Shorter follows the weather sooner but moves the water more often under the zones' algorithms.",
+          "vt_device_threshold_entity": "Optional. The number entity of VT's central boiler for the count of heating devices that are on: the boiler starts when the count reaches it. The plugin suggests VT's own; keep it or pick another. The Boiler page shows it and lets an administrator change it. The plugin never reads it to decide anything.",
+          "vt_power_threshold_entity": "Optional. The number entity of VT's central boiler for the total power of the heating devices that are on: the boiler starts when the total reaches it. The plugin suggests VT's own; keep it or pick another. The Boiler page shows it and lets an administrator change it. The plugin never reads it to decide anything.",
           "off_setpoint": "The setpoint written for \"off\" without a heating switch, in °C. Default 10, below the lowest water temperature. A low setpoint may not switch the boiler's heating off — the pump may keep running. Control without a heating switch is blocked in this version, so it is not written yet."
         }
       },
@@ -2780,7 +2772,7 @@
       "message": "Declare how the gateway is connected. Other reasons: {count} (all are listed on the control state)."
     },
     "blocked_curve_not_entered": {
-      "message": "Enter the heating curve, at least the design flow temperature. Other reasons: {count} (all are listed on the control state)."
+      "message": "Enter the heating curve's slope on the Boiler page. Other reasons: {count} (all are listed on the control state)."
     },
     "blocked_one_direct_circuit_only": {
       "message": "This version controls at most one circuit fed straight from the boiler, with circuits behind a fixed thermostatic mixing valve or run by other automation — not a second straight circuit, nor one the boiler mixes (CH2). Other reasons: {count} (all are listed on the control state)."
@@ -3263,7 +3255,7 @@
     },
     "curve_too_low": {
       "title": "The heating curve looks too low for {zones}",
-      "description": "For three hours the comfort correction has been as high as it may go (its limit of {limit} K, or the 3 K it may rise in a day), and most rooms — {zones} — still do not reach their setpoints with valves fully open. Possible causes, the likeliest first: the heating curve is too low (its design flow, in Heating curve); a room's radiator too small for it; a room losing heat (a window, leaks). The correction climbs no further: not past its limit, nor by more than 3 K a day."
+      "description": "For three hours the comfort correction has been as high as it may go (its limit of {limit} K, or the 3 K it may rise in a day), and most rooms — {zones} — still do not reach their setpoints with valves fully open. Possible causes, the likeliest first: the heating curve is too low (its slope or shift, on the Boiler page); a room's radiator too small for it; a room losing heat (a window, leaks). The correction climbs no further: not past its limit, nor by more than 3 K a day."
     },
     "room_short_at_limit": {
       "title": "{zones} stays short of its setpoint",

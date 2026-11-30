@@ -451,6 +451,100 @@ async def test_only_an_administrator_saves_the_curve(
     assert (await client.ask("installation"))["success"] is True  # reading stays open
 
 
+async def _level(rig: Rig, level: str) -> None:
+    entry = rig.entry
+    rig.hass.config_entries.async_update_entry(entry, options={**entry.options, "level": level})
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+
+
+async def test_the_page_offers_what_the_settings_bound(rig: Rig, hass_ws_client: Any) -> None:
+    """I14.12: the view names what the page may change, each with the settings' own bounds,
+    step and unit — the slope and shift at both levels, the ramp and the decision interval at
+    the advanced one — and the pace control keeps; VT's two thresholds as picked, none here."""
+    await start(rig)
+    client = await connect(rig.hass, hass_ws_client)
+    await _level(rig, "simple")
+    view = (await client.ask("installation"))["result"]
+    curve = view["curve"]
+    assert curve["page"] == {
+        "slope": {"min": 0.2, "max": 4.0, "step": 0.05, "unit": None},
+        "shift": {"min": -15.0, "max": 15.0, "step": 0.5, "unit": "°C"},
+    }
+    assert (curve["ramp_k_per_min"], curve["decision_interval_min"]) == (1.0, 5.0)
+    assert view["vt_thresholds"] == {"devices": None, "power": None}
+    await _level(rig, "advanced")
+    page = (await client.ask("installation"))["result"]["curve"]["page"]
+    assert page["ramp_k_per_min"] == {"min": 0.1, "max": 10.0, "step": 0.1, "unit": "K/min"}
+    assert page["decision_interval_min"] == {"min": 1.0, "max": 30.0, "step": 1, "unit": "min"}
+
+
+async def test_the_pace_is_saved_from_the_page_at_the_advanced_level(
+    rig: Rig, hass_ws_client: Any
+) -> None:
+    """I14.12: the ramp and the decision interval saved from the page through the settings, and
+    control runs them; journaled as control's. Outside the form's bounds, refused; at the simple
+    level, not offered — nothing changes either way."""
+    await start(rig)
+    client = await connect(rig.hass, hass_ws_client)
+    await _level(rig, "advanced")
+    reply = await client.ask("curve/save", ramp_k_per_min=0.5, decision_interval_min=10)
+    assert reply["result"] == {"saved": True, "errors": {}}
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    control = rig.entry.options["control"]
+    assert (control["ramp_k_per_min"], control["decision_interval_min"]) == (0.5, 10)
+    loop = rig.entry.runtime_data.config.control.loop.control
+    assert (loop.ramp_k_per_min, loop.decision_interval_s) == (0.5, 600.0)
+    entries = (await client.ask("journal"))["result"]["entries"]
+    saved = [e for e in entries if e["kind"] == "settings"]
+    assert (saved[-1]["subject"], saved[-1]["reasons"]) == ("page", ["control"])
+
+    reply = await client.ask("curve/save", ramp_k_per_min=20)
+    assert reply["result"] == {"saved": False, "errors": {"ramp_k_per_min": "out_of_range"}}
+    assert rig.entry.options["control"]["ramp_k_per_min"] == 0.5
+    await _level(rig, "simple")
+    before = dict(rig.entry.options)
+    reply = await client.ask("curve/save", ramp_k_per_min=0.8)
+    assert reply["error"]["code"] == "not_available"
+    assert dict(rig.entry.options) == before
+    assert rig.hass.config_entries.options.async_progress() == []
+
+
+async def test_a_curve_not_entered_is_entered_from_the_page(rig: Rig, hass_ws_client: Any) -> None:
+    """I14.12: no settings form asks the curve, so the page enters it: before, the view says it
+    is not entered and control waits for it; saved from the page, it is entered and control no
+    longer waits."""
+    await start(rig)
+    entry = rig.entry
+    control = {k: v for k, v in entry.options["control"].items() if k != "curve"}
+    rig.hass.config_entries.async_update_entry(entry, options={**entry.options, "control": control})
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    client = await connect(rig.hass, hass_ws_client)
+    assert (await client.ask("installation"))["result"]["curve"]["entered"] is False
+    assert "curve_not_entered" in entry.runtime_data.control.blockers_for_on(0.0)
+
+    reply = await client.ask("curve/save", slope=1.1)
+    assert reply["result"] == {"saved": True, "errors": {}}
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    assert stored_curve(entry) == (1.1, 0.0)
+    view = (await client.ask("installation"))["result"]
+    assert (view["curve"]["entered"], view["curve"]["slope"]) == (True, 1.1)
+    assert "curve_not_entered" not in entry.runtime_data.control.blockers_for_on(0.0)
+
+
+async def test_the_view_names_vts_thresholds_as_picked(rig: Rig, hass_ws_client: Any) -> None:
+    """I14.12 (N30): the entities the settings name for VT's two thresholds, for the page's
+    tile, which reads their states itself — the plugin reads nothing of them."""
+    await start(rig)
+    entry = rig.entry
+    picked = {"vt_device_threshold_entity": "number.vt_devices"}
+    control = {**entry.options["control"], **picked}
+    rig.hass.config_entries.async_update_entry(entry, options={**entry.options, "control": control})
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    client = await connect(rig.hass, hass_ws_client)
+    view = (await client.ask("installation"))["result"]
+    assert view["vt_thresholds"] == {"devices": "number.vt_devices", "power": None}
+
+
 async def test_no_curve_to_save_without_control(hass: HomeAssistant, hass_ws_client: Any) -> None:
     await monitoring(hass)
     client = await connect(hass, hass_ws_client)
