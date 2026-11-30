@@ -2994,12 +2994,12 @@ function Dn(e) {
 function On(e) {
 	let { t, language: n, installation: r } = e, i = [], a = bn(e, "control_setpoint");
 	if (a) {
-		let e = R(a.attributes.requested), r = R(a.attributes.read_back), o = e != null && r != null && Math.abs(e - r) < .5;
+		let e = !("requested" in a.attributes), r = e ? L(a) : R(a.attributes.requested), o = R(a.attributes.read_back), s = r != null && (e || o != null && Math.abs(r - o) < .5);
 		i.push({
 			key: "water",
 			label: t("tiles.water"),
-			value: V(e, n),
-			detail: t(e == null ? "tiles.water_none" : o ? "tiles.water_confirmed" : "tiles.water_waiting")
+			value: V(r, n),
+			detail: t(r == null ? "tiles.water_none" : s ? "tiles.water_confirmed" : "tiles.water_waiting")
 		});
 	}
 	let o = q(e, "flow");
