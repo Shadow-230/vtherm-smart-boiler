@@ -3,6 +3,7 @@
 // unit; an administrator changes one through Home Assistant's own `number.set_value` — the plugin
 // writes nothing. With none picked, the tile says where to pick them.
 import { LitElement, css, html, nothing } from "lit";
+import { errorText } from "./errors";
 import { formatNumber } from "./format";
 import { localize } from "./localize";
 import { thresholdRows, valueToSet, type ThresholdKey, type ThresholdRow } from "./thresholds";
@@ -63,8 +64,7 @@ export class SmartBoilerThresholds extends LitElement {
       await this.hass.callService("number", "set_value", { entity_id: row.entityId, value });
       this.typed = { ...this.typed, [row.key]: undefined };
     } catch (err) {
-      const message = (err as { message?: unknown })?.message;
-      this.note = this.t("vt_thresholds.failed", { message: typeof message === "string" ? message : String(err) });
+      this.note = this.t("vt_thresholds.failed", { message: errorText(err, this.hass?.language) });
     } finally {
       this.busy = false;
     }

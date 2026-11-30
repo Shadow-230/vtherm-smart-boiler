@@ -67,7 +67,17 @@ type PanelUnderTest = {
   fetchInstallation(showLoading?: boolean): Promise<void>;
 };
 
+type BurnerUnderTest = {
+  hass?: HomeAssistant;
+  installation?: Installation;
+  answer: unknown;
+  error: string;
+  render(): unknown;
+  fetchBurns(): Promise<void>;
+};
+
 let Panel: new () => PanelUnderTest;
+let Burner: new () => BurnerUnderTest;
 
 beforeAll(async () => {
   // The page reads the browser's address and lists its cards on `window`; Lit's server build
@@ -75,6 +85,7 @@ beforeAll(async () => {
   vi.stubGlobal("location", { hash: "#status", pathname: "/smart-boiler" });
   vi.stubGlobal("window", globalThis);
   Panel = (await import("./panel")).SmartBoilerPanel as unknown as new () => PanelUnderTest;
+  Burner = (await import("./burner-view")).SmartBoilerBurner as unknown as new () => BurnerUnderTest;
 });
 
 afterAll(() => void vi.unstubAllGlobals());
@@ -140,5 +151,40 @@ describe("the page when the connection drops", () => {
     panel.hass = hass;
     await panel.fetchInstallation();
     expect(panel.load.kind).toBe("not_running");
+  });
+});
+
+describe("a tab when the connection drops", () => {
+  const ANALYSED = { at: null, burns: [] };
+  const LATER = { at: null, burns: [{ start: 1, end: 2, kind: "ch", start_seen: true, end_seen: true }] };
+  const BURNER_INSTALLATION = { entities: {}, short_burn_min: 10 } as unknown as Installation;
+
+  it("keeps the burns it shows and reads them again once the connection is back", async () => {
+    const { hass, connection } = hassWith([ANALYSED, new Rejection(LOST), LATER]);
+    const burner = new Burner();
+    burner.hass = hass;
+    burner.installation = BURNER_INSTALLATION;
+    await burner.fetchBurns(); // the first read
+    await burner.fetchBurns(); // the refresh 5 minutes later, as the phone switches networks
+    expect(burner.answer).toEqual(ANALYSED);
+    expect(burner.error).toBe("");
+    const waiting = drawn(burner.render());
+    expect(waiting).toContain("Monitor nie przeanalizował jeszcze paleń.");
+    expect(waiting).toContain("Ponowne łączenie z Home Assistant…");
+    expect(waiting).not.toContain('role="alert"');
+    connection.ready();
+    await flush();
+    expect(burner.answer).toEqual(LATER);
+    expect(drawn(burner.render())).not.toContain("Ponowne łączenie");
+  });
+
+  it("still shows a real error, with its message", async () => {
+    const { hass } = hassWith([new Rejection({ code: "unknown_error", message: "Boom" })]);
+    const burner = new Burner();
+    burner.hass = hass;
+    burner.installation = BURNER_INSTALLATION;
+    await burner.fetchBurns();
+    expect(burner.error).toBe("Nie udało się odczytać paleń: Boom");
+    expect(drawn(burner.render())).toContain('role="alert"');
   });
 });

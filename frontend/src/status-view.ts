@@ -4,6 +4,7 @@
 // translations, loaded through Home Assistant). An administrator can forget a measured building
 // value with the plugin's own buttons, after confirming; nothing else changes here.
 import { LitElement, css, html, nothing, type TemplateResult } from "lit";
+import { errorText } from "./errors";
 import { formatNumber, formatTemperature } from "./format";
 import { localize } from "./localize";
 import {
@@ -372,8 +373,7 @@ export class SmartBoilerStatus extends LitElement {
     try {
       await this.hass.callService("button", "press", { entity_id: entityId });
     } catch (err) {
-      const message = (err as { message?: unknown })?.message;
-      this.error = this.t("checks.reset_failed", { message: typeof message === "string" ? message : String(err) });
+      this.error = this.t("checks.reset_failed", { message: errorText(err, this.hass?.language) });
     }
   }
 

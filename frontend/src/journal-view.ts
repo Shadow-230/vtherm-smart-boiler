@@ -24,7 +24,9 @@ import {
   type JournalEntry,
   type Span,
 } from "./journal";
+import { errorText } from "./errors";
 import { localize } from "./localize";
+import { Reconnect } from "./reconnect";
 import { entityText, type Localize } from "./status";
 import { profileZone } from "./time";
 import { clock } from "./timeline";
@@ -69,6 +71,7 @@ export class SmartBoilerJournal extends LitElement {
   /** How many entries the list shows. */
   declare limit: number;
   private timer: number | undefined;
+  private readonly retry = new Reconnect(this, () => this.hass?.connection);
   private now = Date.now();
 
   constructor() {
@@ -108,9 +111,11 @@ export class SmartBoilerJournal extends LitElement {
       this.answer = await this.hass.callWS<JournalAnswer>({ type: "vtherm_smart_boiler/journal" });
       this.now = Date.now();
       this.error = "";
+      this.retry.done("journal");
     } catch (err) {
-      const message = (err as { message?: unknown })?.message;
-      this.error = this.t("journal.error", { message: typeof message === "string" ? message : String(err) });
+      // A dropped connection: the tab keeps what it shows and reads again once it is back.
+      if (this.retry.dropped(err, "journal", () => this.fetchJournal())) return;
+      this.error = this.t("journal.error", { message: errorText(err, this.hass?.language) });
     }
   }
 
@@ -413,6 +418,7 @@ export class SmartBoilerJournal extends LitElement {
             ? html`${zoomText} <button class="link" @click=${() => (this.zoom = null)}>${this.t("journal.unzoom")}</button>`
             : this.t("journal.hint", { days: String(answer?.days ?? 14), max: formatNumber(answer?.max ?? 2000, lang, 0) })}
         </p>
+        ${this.retry.waiting ? html`<p class="muted small">${this.t("panel.reconnecting")}</p>` : nothing}
         ${this.error
           ? html`<p class="error" role="alert">${this.error}</p>`
           : !answer

@@ -4,7 +4,9 @@
 import { LitElement, css, html, nothing } from "lit";
 import { histogram, minutesOf, recentBurns, veryShortShare, type BurnInfo, type BurnsAnswer } from "./burner";
 import { formatNumber, formatTemperature, numberOf } from "./format";
+import { errorText } from "./errors";
 import { localize } from "./localize";
+import { Reconnect } from "./reconnect";
 import { profileZone } from "./time";
 import { clock, hourTicks } from "./timeline";
 import type { HomeAssistant, Installation } from "./types";
@@ -37,6 +39,7 @@ export class SmartBoilerBurner extends LitElement {
   /** The burn or the bucket the pointer is on: its text. */
   declare hovered: string;
   private timer: number | undefined;
+  private readonly retry = new Reconnect(this, () => this.hass?.connection);
 
   constructor() {
     super();
@@ -64,9 +67,11 @@ export class SmartBoilerBurner extends LitElement {
     try {
       this.answer = await this.hass.callWS<BurnsAnswer>({ type: "vtherm_smart_boiler/burns" });
       this.error = "";
+      this.retry.done("burns");
     } catch (err) {
-      const message = (err as { message?: unknown })?.message;
-      this.error = this.t("burner.error", { message: typeof message === "string" ? message : String(err) });
+      // A dropped connection: the tab keeps what it shows and reads again once it is back.
+      if (this.retry.dropped(err, "burns", () => this.fetchBurns())) return;
+      this.error = this.t("burner.error", { message: errorText(err, this.hass?.language) });
     }
   }
 
@@ -142,6 +147,7 @@ export class SmartBoilerBurner extends LitElement {
             <span><i class="box unknown"></i>${this.t("burner.unknown")}</span>
           </div>
         </div>
+        ${this.retry.waiting ? html`<p class="muted small">${this.t("panel.reconnecting")}</p>` : nothing}
         ${this.error
           ? html`<p class="error" role="alert">${this.error}</p>`
           : !answer

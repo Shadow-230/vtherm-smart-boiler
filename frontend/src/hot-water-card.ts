@@ -5,6 +5,7 @@
 // the on/off, "heat now" — through Home Assistant's own actions, as a dashboard card would, or
 // start the plugin's built-in "heat now" (I14.21), whose run the plugin makes and the tile follows.
 import { LitElement, css, html, nothing } from "lit";
+import { errorText } from "./errors";
 import { formatDifference, formatNumber, formatTemperature } from "./format";
 import {
   band,
@@ -26,6 +27,7 @@ import {
   startOfToday,
 } from "./hot-water";
 import { localize } from "./localize";
+import { Reconnect } from "./reconnect";
 import { DOMAIN } from "./status";
 import { homeZone, profileZone } from "./time";
 import { clock } from "./timeline";
@@ -86,6 +88,7 @@ export class SmartBoilerHotWater extends LitElement {
   private timer: number | undefined;
   private activeSeen = "";
   private heatNowSeen = "";
+  private readonly retry = new Reconnect(this, () => this.hass?.connection);
 
   constructor() {
     super();
@@ -150,7 +153,10 @@ export class SmartBoilerHotWater extends LitElement {
         type: `${DOMAIN}/hot_water`,
         since: startOfToday(Date.now(), profileZone(hass)) / 1000,
       });
-    } catch {
+      this.retry.done("charges");
+    } catch (err) {
+      // A dropped connection keeps the charges shown and reads them again once it is back.
+      if (this.retry.dropped(err, "charges", () => this.askCharges())) return;
       this.charges = null; // an older plugin, or none running: the charges show "—"
     }
   }
@@ -182,7 +188,10 @@ export class SmartBoilerHotWater extends LitElement {
     if (!hass || !this.installation || heatNowKind(this.installation) !== "builtin") return;
     try {
       this.heatNow = await hass.callWS<HeatNowView>({ type: `${DOMAIN}/heat_now` });
-    } catch {
+      this.retry.done("heat_now");
+    } catch (err) {
+      // A dropped connection keeps the run shown and reads it again once it is back.
+      if (this.retry.dropped(err, "heat_now", () => this.askHeatNow())) return;
       this.heatNow = null; // an older plugin, or none running: the button is not offered
     }
   }
@@ -197,8 +206,7 @@ export class SmartBoilerHotWater extends LitElement {
       this.heatNow = answer;
       if (answer.refused) this.error = this.refusalText(answer.refused, answer);
     } catch (err) {
-      const message = (err as { message?: unknown })?.message;
-      this.error = this.t("failed", { message: typeof message === "string" ? message : String(err) });
+      this.error = this.t("failed", { message: errorText(err, this.hass?.language) });
     } finally {
       this.starting = false;
     }
@@ -260,8 +268,7 @@ export class SmartBoilerHotWater extends LitElement {
       await this.hass.callService(action.domain, action.service, action.data);
       return true;
     } catch (err) {
-      const message = (err as { message?: unknown })?.message;
-      this.error = this.t("failed", { message: typeof message === "string" ? message : String(err) });
+      this.error = this.t("failed", { message: errorText(err, this.hass?.language) });
       return false;
     }
   }
