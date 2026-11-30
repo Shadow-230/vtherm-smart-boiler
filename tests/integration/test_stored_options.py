@@ -70,7 +70,6 @@ def entry_with(
         ("boiler", "flow_setpoint", "invalid_boiler"),
         ("circuits", {"id": "main"}, "invalid_circuit"),
         ("parameters", [], "invalid_parameters"),
-        ("freshness", [60], "invalid_freshness"),
     ],
 )
 async def test_a_section_of_another_shape_stops_the_entry_and_reports_a_held_boiler(
@@ -104,16 +103,14 @@ async def test_a_section_of_another_shape_stops_the_entry_and_reports_a_held_boi
         ({"circuits": [{"id": "main", "max_flow": "nan"}]}, "max_flow"),
         ({"circuits": [{"id": "main", "max_flow": 500}]}, "max_flow"),
         ({"monitor": {"flue_gas_warning": "inf"}}, "flue_gas_warning"),
-        ({"freshness": {"flow": "nan"}}, "flow"),
         ({"parameters": {"water_volume": [1]}}, "-"),  # unreadable: no section names it
     ],
 )
 async def test_a_number_outside_the_form_stops_the_entry_and_reports_a_held_boiler(
     rig: Rig, hass_storage: dict[str, Any], changes: dict[str, Any], subject: str
 ) -> None:
-    """PB-24: a circuit maximum of nan or 500 °C, a flue-gas warning of inf °C, a freshness
-    limit of nan: the entry stops naming the value — never runs on it — and a held boiler is
-    reported."""
+    """PB-24: a circuit maximum of nan or 500 °C, a flue-gas warning of inf °C: the entry stops
+    naming the value — never runs on it — and a held boiler is reported."""
     entry = entry_with(rig, hass_storage, HELD, options(rig.zones, topology=STANDALONE) | changes)
     assert not await rig.hass.config_entries.async_setup(entry.entry_id)
     assert entry.state is ConfigEntryState.SETUP_ERROR

@@ -2559,17 +2559,18 @@ def control_answer(answer: dict[str, Any]) -> dict[str, Any]:
 
 async def _signals_step(rig: Rig, read_backs: dict[str, Any]) -> Any:
     """I8.5b (decision D3): the read-backs, by the control options' names, answered as boiler
-    signals in the options — an emptied one unmapped, every other signal as stored."""
+    signals in the options — Heating's since I15.4 — an emptied one unmapped, every other field
+    as it shows."""
     from custom_components.vtherm_smart_boiler.const import READ_BACK_SIGNALS
 
     assert rig.entry is not None
     flow = await rig.hass.config_entries.options.async_init(rig.entry.entry_id)
     flow = await control_chain.chained(rig.hass.config_entries.options)(
-        flow["flow_id"], {"next_step_id": "signals"}
+        flow["flow_id"], {"next_step_id": "heating"}
     )
     shown = {str(marker) for marker in flow["data_schema"].schema}
-    stored = {**rig.entry.options["signals"], "weather": rig.entry.options.get("weather")}
-    given = {key: value for key, value in stored.items() if key in shown and value}
+    as_shown = control_chain.form_values(flow).items()
+    given = {key: value for key, value in as_shown if value is not None}
     for signal, key in READ_BACK_SIGNALS.items():
         if key in read_backs:
             assert signal in shown, signal
@@ -2737,11 +2738,11 @@ async def test_with_control_taken_out_the_read_back_may_change(rig: Rig) -> None
     flow = await _first_control_step(rig, {"write_path": "none"})
     assert flow["type"] == "menu"
     flow = await control_chain.chained(rig.hass.config_entries.options)(
-        flow["flow_id"], {"next_step_id": "signals"}
+        flow["flow_id"], {"next_step_id": "heating"}
     )
     assert rig.entry is not None
-    shown = {str(marker) for marker in flow["data_schema"].schema}
-    given = {k: v for k, v in rig.entry.options["signals"].items() if k in shown}
+    as_shown = control_chain.form_values(flow).items()
+    given = {key: value for key, value in as_shown if value is not None}
     flow = await control_chain.chained(rig.hass.config_entries.options)(
         flow["flow_id"], given | {"ch_setpoint": other}
     )
@@ -4115,14 +4116,25 @@ async def test_a_room_with_its_window_open_is_not_the_critical_zone(rig: Rig, so
     assert critical(rig).attributes["zone"] == living  # flat: no longer warming
 
 
-async def test_a_user_freshness_limit_stops_writes_on_a_frozen_source(rig: Rig) -> None:
+def earned(entry: MockConfigEntry, limits: dict[str, float]) -> None:
+    """I15.4 (the owner's decision 4 of 2026-11-30): the age limits the sources are taken to
+    have earned — the user sets none; how a source earns one is ``core.freshness``'s, tested
+    there and in ``test_freshness.py``."""
+    coordinator = entry.runtime_data
+    signals = {Signal(key): value for key, value in limits.items() if key != "weather"}
+    coordinator.max_age = signals.get
+    if "weather" in limits:
+        coordinator.weather_max_age = lambda: limits["weather"]
+
+
+async def test_an_earned_freshness_limit_stops_writes_on_a_frozen_source(rig: Rig) -> None:
     """The flow stops reporting while its entity stays available (MQTT without availability):
-    with a limit of ten minutes set, nothing is written after it, and control hands back."""
-    entry_options = options(rig.zones) | {"freshness": {"flow": 600.0}}
-    entry = add_entry(rig, entry_options)
+    with a limit of ten minutes earned, nothing is written after it, and control hands back."""
+    entry = add_entry(rig, options(rig.zones))
     assert await rig.hass.config_entries.async_setup(entry.entry_id)
     await rig.hass.async_block_till_done()
     rig.entry = entry
+    earned(entry, {"flow": 600.0})
     await rig.switch(True)
     rig.flow_reported = False
     await rig.advance(660)
@@ -5309,15 +5321,16 @@ async def test_options_saved_in_setup_error_reload_the_entry(
     assert not hasattr(entry, "runtime_data")  # nothing of the failed setup is left
     flow = await rig.hass.config_entries.options.async_init(entry.entry_id)
     flow = await control_chain.chained(rig.hass.config_entries.options)(
-        flow["flow_id"], {"next_step_id": "freshness"}
+        flow["flow_id"], {"next_step_id": "gas_power"}
     )
     chained = control_chain.chained(rig.hass.config_entries.options)
-    flow = await chained(flow["flow_id"], {"flow": 30})
+    as_shown = {k: v for k, v in control_chain.form_values(flow).items() if v is not None}
+    flow = await chained(flow["flow_id"], as_shown | {"boiler_min_power": 3.0})
     flow = await _saved(rig, flow)
     assert flow["type"] == "create_entry"
     await rig.hass.async_block_till_done()
     assert entry.state is ConfigEntryState.LOADED
-    assert entry.runtime_data.options["freshness"] == {"flow": 1800.0}
+    assert entry.runtime_data.options["parameters"]["boiler_min_power"] == 3.0
 
 
 async def test_options_changed_without_a_running_entry_reload_it(
@@ -6187,7 +6200,7 @@ async def test_the_gateways_read_back_cannot_change_at_the_save(rig: Rig) -> Non
     rig.live()
     await rig.switch(False)
     flow = await _saved(rig, flow)
-    assert flow["step_id"] == "signals"
+    assert flow["step_id"] == "heating"  # I15.4: the read-backs are Heating's
     assert flow["errors"] == {"base": "hand_back_pending"}
     assert rig.entry.options["signals"]["ch_setpoint"] == CONFIRMED
     rig.hass.config_entries.options.async_abort(flow["flow_id"])
@@ -7479,18 +7492,21 @@ async def test_off_near_an_own_control_hand_back_value_is_refused(
     manager = rig.hass.config_entries.options
     configure = control_chain.chained(manager)
     flow = await configure(flow["flow_id"], answer)
-    # The curve saved to the menu without a look at the behaviour, then the save: back to the
-    # behaviour item, "off" shown there at the simple level while it is refused (I8.9a).
+    # The curve saved to the menu, then the save: back to the control mode — "off" is its
+    # since I15.4 —, shown there at the simple level while it is refused (I8.9a).
     flow = await manager.async_configure(flow["flow_id"], CURVE_ANSWER)
     flow = await _saved(rig, flow)
-    assert flow["step_id"] == "control_behaviour"
+    assert flow["step_id"] == "mode"
     assert flow["errors"] == {"base": "off_setpoint_near_hand_back_value"}
     assert "off_setpoint" in {str(marker) for marker in flow["data_schema"].schema}
-    helper = {"vt_boiler_helper": rig.zones.helper}
-    flow = await configure(flow["flow_id"], helper | {"off_setpoint": 10.5})
+    mode = control_chain.form_values(flow)
+    flow = await configure(flow["flow_id"], mode | {"off_setpoint": 10.5})
     assert flow["errors"] == {"off_setpoint": "off_setpoint_near_hand_back_value"}
-    flow = await configure(flow["flow_id"], helper | {"off_setpoint": 5})
-    assert flow["step_id"] == "control_alarms"
+    flow = await configure(flow["flow_id"], mode | {"off_setpoint": 5})
+    assert flow["type"] == "menu"
+    flow = await _saved(rig, flow)
+    if flow.get("step_id") == "control_behaviour":  # VT's helper, not given yet
+        flow = await configure(flow["flow_id"], {"vt_boiler_helper": rig.zones.helper})
     flow = await _through_alarms(rig, flow)
     assert flow["type"] == "create_entry"
     await rig.hass.async_block_till_done()  # the entry reloads with the options
@@ -9697,8 +9713,9 @@ async def test_a_stale_flame_counts_by_its_own_limit(rig: Rig, limit: float | No
     with the alarm. Negative: without a limit a steady flame is not a stale one — control goes
     on, its keep-alives with it."""
     freshness = {} if limit is None else {"flame": limit}
-    entry = add_entry(rig, options(rig.zones) | {"freshness": freshness})
+    entry = add_entry(rig, options(rig.zones))
     await set_up(rig, entry)
+    earned(entry, freshness)
     await rig.switch(True)
     rig.flame_reported = False  # its last report: now
     await rig.advance(600)  # the limit reached, not passed
@@ -9762,8 +9779,9 @@ async def test_the_weather_entity_uses_its_own_age_limit(
     attributes = {"temperature": 0.0, "temperature_unit": "°C"} if weather == "cloudy" else {}
     rig.hass.states.async_set(WEATHER_ENTITY, weather, attributes)
     freshness = {"outdoor": 600.0} | ({} if limit is None else {"weather": limit})
-    entry = add_entry(rig, options(rig.zones) | {"weather": WEATHER_ENTITY, "freshness": freshness})
+    entry = add_entry(rig, options(rig.zones) | {"weather": WEATHER_ENTITY})
     await set_up(rig, entry)
+    earned(entry, freshness)
     await rig.switch(True)
     rig.outdoor_reported = False
     await rig.advance(20 * 60, step=60.0)  # the sensor stale for ten minutes
@@ -9786,8 +9804,9 @@ async def test_hot_water_flags_count_by_their_own_limits(rig: Rig, limits: bool)
     base = options(rig.zones)
     # I8 (decision D7): a limit belongs to a mapped signal — heating active mapped too.
     signals = base["signals"] | {"ch_active": BOILER_ENTITIES[Signal.CH_ACTIVE]}
-    entry = add_entry(rig, base | {"signals": signals, "freshness": freshness})
+    entry = add_entry(rig, base | {"signals": signals})
     await set_up(rig, entry)
+    earned(entry, freshness)
     coordinator = entry.runtime_data
     now = START.timestamp()
     old, new = now - 700.0, now - 10.0

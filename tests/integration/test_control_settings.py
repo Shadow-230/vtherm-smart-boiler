@@ -138,16 +138,24 @@ async def test_blockers_that_pass_on_their_own_are_waited_for(
 async def test_the_tick_saved_with_other_changes_is_taken_by_the_next_run(rig: Rig) -> None:
     """Saved with another change, which reloads the entry: the wish is kept for the reload's
     run, which takes the boiler with the new options — this run, its options being replaced,
-    never takes it."""
+    never takes it. I15.4: the other change in another item of the same save, the hot-water
+    priority."""
+    from . import control_chain
+
     await started(rig)
     assert rig.entry is not None
     running = rig.entry.runtime_data
-    form = await mode_form(rig.hass, rig.entry.entry_id)
-    other = next(key for key in ("condensing", "dhw_priority") if key in shown(form))
-    rig.hass.config_entries.options.async_abort(form["flow_id"])
     before = len(rig.gateway.calls)
-
-    done = await save_with(rig, control_on=True, **{other: not shown(form)[other]})
+    options = rig.hass.config_entries.options
+    form = await mode_form(rig.hass, rig.entry.entry_id)
+    menu = await options.async_configure(form["flow_id"], {**shown(form), "control_on": True})
+    water = await options.async_configure(menu["flow_id"], {"next_step_id": "hot_water"})
+    answer = {k: v for k, v in control_chain.form_values(water).items() if v is not None}
+    answer["dhw_priority"] = not answer["dhw_priority"]
+    menu = await options.async_configure(water["flow_id"], answer)
+    assert menu["type"] is FlowResultType.MENU
+    done = await options.async_configure(menu["flow_id"], {"next_step_id": "save"})
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
     assert done["type"] is FlowResultType.CREATE_ENTRY
     assert rig.entry.runtime_data is not running  # reloaded
     assert control_on(rig)
