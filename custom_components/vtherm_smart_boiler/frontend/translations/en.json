@@ -323,6 +323,7 @@
     "error": "The use could not be read: {message}"
   },
   "checks": {
+    "diagnosis_title": "Boiler diagnosis",
     "history": "History",
     "not_known": "Not known",
     "since": "Monitoring since {date}",

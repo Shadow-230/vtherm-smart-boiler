@@ -323,13 +323,14 @@
     "error": "Nie udało się odczytać zużycia: {message}"
   },
   "checks": {
+    "diagnosis_title": "Diagnoza kotła",
     "history": "Historia",
     "not_known": "Nieznany",
     "since": "Obserwacja od {date}",
     "under_control": "dni pod sterowaniem: {count}",
     "diagnosis_hint": "Liczby samego kotła, ze sterowaniem i bez: co każda znaczy i czy jest w porządku, czy warto się przyjrzeć. Liczą się tylko palenia na ogrzewanie.",
     "split_guessed": "Nie wskazano sygnału ciepłej wody, więc to, które palenia grzały ciepłą wodę, jest zgadywane.",
-    "provisional": "Wstępny: pewny od 21 dni z ogrzewaniem i 60 % sezonu grzewczego",
+    "provisional": "Wstępna: pewna od 21 dni z ogrzewaniem i 60 % sezonu grzewczego",
     "heating_days": "dni z ogrzewaniem: {count}",
     "season_unseen": "jeszcze niewidziane: {value} sezonu grzewczego ({reference})",
     "reference_average_climate": "przeciętny sezon europejski",

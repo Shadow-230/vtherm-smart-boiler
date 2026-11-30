@@ -115,20 +115,27 @@
       contributions: { weather: 0.41, dhw: -0.08, settings: 0.09, other: 0.04 },
       not_judged: [], other_within_normal: true,
     }),
-    entity("sensor.verdict", "not_worth_it", {
-      monitoring_since: "2026-10-02T06:00:00+00:00", days_left_out: 3, provisional: true, heating_days: 12,
-      season_unseen: 0.48, season_reference: "average_climate",
+    entity("sensor.verdict", "worth_a_look", {
+      monitoring_since: "2026-10-02T06:00:00+00:00", days_under_control: 3, provisional: true, heating_days: 12,
+      season_unseen: 0.48, season_reference: "average_climate", burn_split_guessed: false,
       reasons: [
         {
-          code: "start_loss_high", kind: "problem", value: 0.012, limit: 0.01, changed_by_control: false,
+          code: "start_loss_high", kind: "problem", value: 0.012, limit: 0.01,
           short_share: 0.46, very_short_share: 0.18,
         },
-        { code: "load_often_below_min_power", kind: "info", value: 0.34, limit: 0.3, min_to_design: 0.35 },
+        {
+          code: "load_often_below_min_power", kind: "info", value: 0.54, limit: 0.3, min_to_design: 0.35,
+          crossover: f ? 39 : 4, min_power_kw: 3.5, mean_burn_min: 19.2,
+        },
         { code: "few_starts", kind: "fine", value: 1.2, limit: 1.5 },
-        { code: "good_condensing", kind: "fine", value: 0.96, limit: 0.9, mean_return: f ? 106 : 41 },
+        {
+          code: "good_condensing", kind: "fine", value: 0.96, limit: 0.9, mean_return: f ? 106 : 41,
+          condensing_return: f ? 131 : 55,
+        },
       ],
       sizing: {
         min_power_kw: 3.5, max_power_kw: 28, design_load_kw: 10, design_outdoor: f ? 5 : -15, min_to_design: 0.35,
+        large_from: 0.5, too_large: false,
       },
     }),
     entity("sensor.signal_problems", "1", {
