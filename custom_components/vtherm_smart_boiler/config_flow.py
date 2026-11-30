@@ -184,6 +184,7 @@ from .transport.entities import (
     through_cloud,
     unitless,
 )
+from .transport.mqtt_reports import OTGW_TOPICS
 from .units import (
     FAHRENHEIT,
     format_temperature,
@@ -967,31 +968,15 @@ GATEWAY_SIGNALS: Mapping[str, tuple[str, str]] = {
     "ch_setpoint": ("sensor", "control_setpoint"),
     CH_ENABLED: ("binary_sensor", "master_ch_enabled"),
 }
-# I14.6 (N4): the OTGW firmware's value labels for each field, under <top>/value/<node>/ (its
-# sources, research/diy/otgw-firmware/v1.7.5/OTGW-Core.ino: the status bits and the IDs' names).
-OTGW_MQTT_SIGNALS: Mapping[str, str] = {
-    "flame": "flame",
-    "flow": "Tboiler",
-    "return": "Tret",
-    "modulation": "RelModLevel",
-    "dhw_active": "domestichotwater",
-    "pressure": "CHPressure",
-    "fault_indication": "fault",
-    "ch_active": "centralheating",
-    "outdoor": "Toutside",
-    "ch_setpoint": "TSet",
-    # I14.14: the boiler's own counts (OpenTherm IDs 113 and 114, OTGW-Core.h).
-    "failed_ignitions": "BurnerUnsuccessfulStarts",
-    "flame_losses": "FlameSignalTooLow",
-    # I14.20: hot water (IDs 26 and 56, and the master's status bit; OTGW-Core.ino); a writable
-    # entity that reads the boiler's setpoint — the user's own, else the firmware's own "DHW
-    # Control" climate (its discovery, mqtt_configuratie.cpp: TdhwSet its target, SW= its
-    # command).
-    "dhw_temperature": "Tdhw",
-    "dhw_setpoint": "TdhwSet",
-    DHW_SETPOINT_CONTROL: "TdhwSet",
-    "dhw_enabled": "dhw_enable",
-}
+# I14.6 (N4): the OTGW firmware's value label for each field, under <top>/value/<node>/ — a view
+# of the one table the report times read too (``transport.mqtt_reports.OTGW_TOPICS``), never a
+# copy: each signal's field its signal's label; and, I14.20, a writable entity that reads the
+# boiler's hot-water setpoint — the user's own, else the firmware's own "DHW Control" climate (its
+# discovery, mqtt_configuratie.cpp: TdhwSet its target, SW= its command).
+OTGW_MQTT_SIGNALS: Mapping[str, str] = MappingProxyType(
+    {signal.value: label for signal, label in OTGW_TOPICS.items()}
+    | {DHW_SETPOINT_CONTROL: OTGW_TOPICS[Signal.DHW_SETPOINT]}
+)
 # I14.20: domains suggested only where no entity of the field's other domains reads the topic —
 # the firmware's climate, where the user has no writable entity of their own.
 _SUGGESTED_LAST: Mapping[str, tuple[str, ...]] = {DHW_SETPOINT_CONTROL: ("climate",)}

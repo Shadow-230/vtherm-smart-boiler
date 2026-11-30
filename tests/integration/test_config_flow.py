@@ -346,6 +346,77 @@ async def test_the_firmwares_hot_water_entities_are_suggested_past_its_climates(
     assert mqtt_entities(hass, "OTGW", "otgw-1")["dhw_setpoint_control"] == "climate.dhw_control"
 
 
+async def test_the_firmwares_flue_gas_is_suggested_too(hass: HomeAssistant) -> None:
+    """The flue gas (ID 33, ``Texhaust``), once only in the report times' table, is suggested as
+    every other signal the firmware publishes: the form's labels are the reports' own."""
+    from types import SimpleNamespace
+
+    from custom_components.vtherm_smart_boiler.config_flow import mqtt_entities
+
+    debug = {"sensor.exhaust": {"subscriptions": {"OTGW/value/otgw-1/Texhaust": 1}}}
+    hass.data["mqtt"] = SimpleNamespace(debug_info_entities=debug)
+    assert mqtt_entities(hass, "OTGW", "otgw-1") == {"flue_gas": "sensor.exhaust"}
+
+
+# The OTGW firmware 1.7.5's labels, as its sources spell them (research/diy/otgw-firmware/v1.7.5:
+# OTGW-Core.h the IDs' names, OTGW-Core.ino the status bits).
+FIRMWARE_LABELS = {
+    Signal.FLAME: "flame",
+    Signal.FLOW: "Tboiler",
+    Signal.RETURN: "Tret",
+    Signal.MODULATION: "RelModLevel",
+    Signal.PRESSURE: "CHPressure",
+    Signal.DHW_ACTIVE: "domestichotwater",
+    Signal.CH_ACTIVE: "centralheating",
+    Signal.FAULT_INDICATION: "fault",
+    Signal.OUTDOOR: "Toutside",
+    Signal.FLUE_GAS: "Texhaust",
+    Signal.CH_SETPOINT: "TSet",
+    Signal.FAILED_IGNITIONS: "BurnerUnsuccessfulStarts",
+    Signal.FLAME_LOSSES: "FlameSignalTooLow",
+    Signal.DHW_TEMPERATURE: "Tdhw",
+    Signal.DHW_SETPOINT: "TdhwSet",
+    Signal.DHW_ENABLED: "dhw_enable",
+}
+
+
+async def test_the_firmwares_labels_are_one_table(hass: HomeAssistant) -> None:
+    """The OTGW firmware's value labels are written once (``mqtt_reports.OTGW_TOPICS``), the
+    firmware's own: the report times and the signals form's suggestions read the same label for
+    every signal — the suggestions' table a view of the reports' one, the hot-water setpoint's
+    control taking the setpoint's — and no other module of the plugin spells a label, so a second
+    table cannot come back and drift from the first."""
+    import ast
+    from pathlib import Path
+
+    from custom_components.vtherm_smart_boiler.config_flow import OTGW_MQTT_SIGNALS
+    from custom_components.vtherm_smart_boiler.const import DHW_SETPOINT_CONTROL
+    from custom_components.vtherm_smart_boiler.transport import mqtt_reports
+    from custom_components.vtherm_smart_boiler.transport.mqtt_reports import (
+        OTGW_TOPICS,
+        otgw_topics,
+    )
+
+    assert dict(OTGW_TOPICS) == FIRMWARE_LABELS
+    heard = otgw_topics("OTGW", "otgw-1", list(Signal))
+    assert len(heard) == len(OTGW_TOPICS)  # one topic per signal: no label shared
+    assert set(OTGW_MQTT_SIGNALS) == {s.value for s in OTGW_TOPICS} | {DHW_SETPOINT_CONTROL}
+    for signal, label in OTGW_TOPICS.items():
+        assert heard[f"OTGW/value/otgw-1/{label}"] == {signal}
+        assert OTGW_MQTT_SIGNALS[signal.value] == label
+    assert OTGW_MQTT_SIGNALS[DHW_SETPOINT_CONTROL] == OTGW_TOPICS[Signal.DHW_SETPOINT]
+    # No label spelled anywhere else in the plugin (the flame's is its signal's name as well).
+    package = Path(mqtt_reports.__file__).parents[1]
+    labels = set(OTGW_TOPICS.values()) - {signal.value for signal in Signal}
+    found = [
+        (path.relative_to(package).as_posix(), node.value)
+        for path in sorted(package.rglob("*.py"))
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+        if isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value in labels
+    ]
+    assert sorted(found) == sorted(("transport/mqtt_reports.py", label) for label in labels)
+
+
 async def test_a_hot_water_control_is_never_an_entity_control_sets_nor_vts(
     hass: HomeAssistant, entities: dict[str, str]
 ) -> None:

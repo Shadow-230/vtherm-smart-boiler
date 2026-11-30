@@ -178,6 +178,11 @@ access:
         outdoor: Toutside
         flue_gas: Texhaust
         ch_setpoint: TSet
+        failed_ignitions: BurnerUnsuccessfulStarts
+        flame_losses: FlameSignalTooLow
+        dhw_temperature: Tdhw
+        dhw_setpoint: TdhwSet
+        dhw_enabled: dhw_enable
 ```
 
 `CS` wygasa, jeśli nie jest powtarzane, a `CH=0` trwa do `CH=1` albo resetu bramki. Bez termostatu
