@@ -180,7 +180,7 @@ async def test_the_curve_item_asks_in_fahrenheit_and_stores_celsius(
     result = await to_control_curve(hass, entry_id)
     assert number(result, "hard_min") == {
         "min": 50.0,
-        "max": 122.0,
+        "max": 167.0,  # 75 °C since 2026-11-30: a standard boiler's manual may ask more
         "step": 1.0,
         "unit_of_measurement": "°F",
     }
@@ -455,6 +455,10 @@ async def test_the_monitors_figures_are_in_fahrenheit(
             day,
             dhw_gas=1.0 + 0.1 * (10.0 - (day.outdoor_mean or 0.0)) + 0.05 * (i % 2),
             hysteresis_median=10.0 if start < now - 21 * DAY else 5.0,
+            # An hour of heating burns a day with the return at 40 °C throughout.
+            condensing_s=3600.0,
+            condensing_basis_s=3600.0,
+            return_degree_s=40.0 * 3600.0,
         )
         for i, (start, day) in enumerate(sorted(days.items()))
     }
@@ -465,6 +469,14 @@ async def test_the_monitors_figures_are_in_fahrenheit(
     verdict = hass.states.get(entity_id(hass, entry, "sensor", "verdict"))
     assert verdict is not None
     assert verdict.attributes["sizing"]["design_outdoor"] == 5.0  # −15 °C
+    # The mean return beside the condensing share, in °F like every temperature it shows; 28
+    # days with heating, but days kept without bands: the share of the season seen is not known,
+    # so the verdict stays provisional.
+    [good] = [r for r in verdict.attributes["reasons"] if r["code"] == "good_condensing"]
+    assert good["mean_return"] == 104.0  # 40 °C
+    attributes = verdict.attributes
+    assert (attributes["provisional"], attributes["heating_days"]) == (True, 28)
+    assert (attributes["season_unseen"], attributes["season_reference"]) == (None, None)
     check = check_dhw_split(coordinator.daily.values())
     assert check is not None
     found = ir.async_get(hass).async_get_issue(DOMAIN, f"dhw_split_suspect_{entry.entry_id}")

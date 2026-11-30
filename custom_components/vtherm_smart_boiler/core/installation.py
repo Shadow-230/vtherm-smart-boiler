@@ -63,11 +63,23 @@ class BoilerType(StrEnum):
         }.get(dhw if isinstance(dhw, str) else "")
 
 
+class BoilerTechnology(StrEnum):
+    """How the boiler burns, by EU Directive 92/42/EEC's types (the owner's decision of
+    2026-11-30): it sets the lowest water temperature's default (``core.limits``). Asked for a
+    boiler that burns fuel; a boiler that condenses is condensing, the other two do not."""
+
+    CONDENSING = "condensing"
+    # Runs continuously at a supply of 35–40 °C, possibly condensing at times (Art. 2).
+    LOW_TEMPERATURE = "low_temperature"
+    STANDARD = "standard"  # needs a higher supply: its manual's minimum
+
+
 class HeatSource(StrEnum):
     """What the boiler burns or uses (I6, decision 7): it decides which fields, signals and
     alarms apply. "Other", like an entry without an answer, keeps them all."""
 
-    GAS = "gas"  # natural gas or LPG
+    GAS = "gas"  # natural gas; an entry made before LPG was its own answer may be LPG too
+    LPG = "lpg"  # liquefied petroleum gas (propane): its flue gas condenses lower
     OIL = "oil"
     ELECTRIC = "electric"
     OTHER = "other"

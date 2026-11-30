@@ -25,7 +25,7 @@ export function entityText(
 
 // ---------------------------------------------------------------------------------- the verdict
 
-export type ReasonKind = "problem" | "missing" | "data" | "fine";
+export type ReasonKind = "problem" | "info" | "missing" | "data" | "fine";
 
 export interface ReasonInfo {
   code: string;
@@ -34,30 +34,42 @@ export interface ReasonInfo {
   limit: number | null;
   changed_by_control?: boolean;
   detail?: string;
-  /** I13.5: beside the short burns' share, the share under 3 minutes (0–1). */
+  /** I13.5: beside the start loss, the share of burns under 3 minutes (0–1). */
   very_short_share?: number;
+  /** Beside the start loss, the share of burns under 10 minutes (0–1). */
+  short_share?: number;
+  /** Beside the condensing share, the mean return during heating burns, in the system's unit. */
+  mean_return?: number;
+  /** Beside the load, the boiler's lowest output against the house's design load (0–1). */
+  min_to_design?: number;
 }
 
-const KIND_ORDER: ReasonKind[] = ["problem", "missing", "data", "fine"];
+const KIND_ORDER: ReasonKind[] = ["problem", "info", "missing", "data", "fine"];
+const FIGURES = ["very_short_share", "short_share", "mean_return", "min_to_design"] as const;
 
-/** How a reason's value and limit read: days, a count, starts per hour, or a share (0–1) shown
- * as a percentage — the codes of `core/verdict.py`. */
-export const REASON_UNITS: Record<string, "days" | "count" | "per_hour" | "share"> = {
+/** How a reason's value and limit read: days, a count, starts per hour, a share (0–1) shown as
+ * a percentage, or the fuel lost to starts (0–1) as a percentage with a decimal — the codes of
+ * `core/verdict.py`. */
+export const REASON_UNITS: Record<string, "days" | "count" | "per_hour" | "share" | "loss"> = {
   monitored_days: "days",
   heating_burns: "count",
   criteria_judged: "count",
   frequent_starts: "per_hour",
   few_starts: "per_hour",
-  short_burns: "share",
-  long_burns: "share",
+  start_loss_high: "loss",
+  start_loss_low: "loss",
   low_condensing: "share",
+  some_condensing: "share",
   good_condensing: "share",
   load_often_below_min_power: "share",
+  load_below_min_fast_cycles: "share",
+  load_below_min_large_boiler: "share",
   load_rarely_below_min_power: "share",
 };
 
-/** The verdict's reasons from its sensor's attributes, problems first, then what could not be
- * judged, what data is missing, and what is fine — each kind in the plugin's own order. */
+/** The verdict's reasons from its sensor's attributes, problems first, then information, what
+ * could not be judged, what data is missing, and what is fine — each kind in the plugin's own
+ * order — each with the figures beside it that its sensor gives. */
 export function verdictReasons(entity: HassEntity | undefined): ReasonInfo[] {
   const reasons = entity?.attributes.reasons;
   if (!Array.isArray(reasons)) return [];
@@ -73,11 +85,33 @@ export function verdictReasons(entity: HassEntity | undefined): ReasonInfo[] {
         limit: typeof r.limit === "number" ? r.limit : null,
         ...(typeof r.changed_by_control === "boolean" ? { changed_by_control: r.changed_by_control } : {}),
         ...(typeof r.detail === "string" ? { detail: r.detail } : {}),
-        ...(typeof r.very_short_share === "number" ? { very_short_share: r.very_short_share } : {}),
+        ...Object.fromEntries(FIGURES.flatMap((key) => (typeof r[key] === "number" ? [[key, r[key]]] : []))),
       },
     ];
   });
   return KIND_ORDER.flatMap((kind) => read.filter((r) => r.kind === kind));
+}
+
+/** What the verdict rests on: whether it is provisional — on fewer than 21 days with heating,
+ * or less than 60 % of its reference season seen — its days with heating, the share of the
+ * season not seen yet (0–1) and which season that is; `null` where its sensor says none of it. */
+export interface VerdictSeason {
+  provisional: boolean;
+  heatingDays: number | null;
+  unseen: number | null;
+  reference: string | null;
+}
+
+export function verdictSeason(entity: HassEntity | undefined): VerdictSeason | null {
+  const attributes = entity?.attributes;
+  if (!attributes) return null;
+  const found: VerdictSeason = {
+    provisional: attributes.provisional === true,
+    heatingDays: numberAttribute(attributes.heating_days),
+    unseen: numberAttribute(attributes.season_unseen),
+    reference: typeof attributes.season_reference === "string" ? attributes.season_reference : null,
+  };
+  return found.provisional || found.heatingDays != null || found.unseen != null ? found : null;
 }
 
 /** I13.4: the boiler's lowest and highest output against the house's design load, as the
@@ -87,6 +121,8 @@ export interface Sizing {
   maxPower: number | null;
   designLoad: number | null;
   designOutdoor: number | null;
+  /** The lowest output against the design load (0–1). */
+  minToDesign: number | null;
 }
 
 export function verdictSizing(entity: HassEntity | undefined): Sizing | null {
@@ -98,6 +134,7 @@ export function verdictSizing(entity: HassEntity | undefined): Sizing | null {
     maxPower: numberAttribute(s.max_power_kw),
     designLoad: numberAttribute(s.design_load_kw),
     designOutdoor: numberAttribute(s.design_outdoor),
+    minToDesign: numberAttribute(s.min_to_design),
   };
   return found.minPower == null && found.maxPower == null && found.designLoad == null ? null : found;
 }

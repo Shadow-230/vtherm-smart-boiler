@@ -8,9 +8,13 @@ import pytest
 
 from custom_components.vtherm_smart_boiler.core.alarms import (
     ALARM_HOLD_S,
+    CALL,
     CIRCUIT_NOT_MEASURED,
     COUNTER_RISES_PER_DAY,
+    DEFAULT_FLUE_RISE_K,
+    DEFAULT_FREQUENT_STARTS_PER_HOUR,
     FLUE_GAS_CONDENSING_BAND,
+    FLUE_RISE_UNKNOWN_POWER_K,
     HELD,
     HOT_WATER_UNKNOWN,
     LAST_DAY,
@@ -22,6 +26,8 @@ from custom_components.vtherm_smart_boiler.core.alarms import (
     SUSTAINED_STARTS_PER_HOUR,
     UNKNOWN_HOLD_S,
     UNKNOWN_INPUT,
+    UNSTABLE_BURNS_PER_CALL,
+    WEEK,
     WEEKS,
     Alarm,
     AlarmKind,
@@ -34,13 +40,17 @@ from custom_components.vtherm_smart_boiler.core.alarms import (
     circuit_flow,
     circuit_too_hot,
     compare_windows,
+    counter_limit,
     counter_rises,
     day_median,
+    days_with_rises,
     either_drift,
     flue_excess_samples,
+    flue_gas_rising,
     frequent_starts,
     hysteresis_samples,
     low_flow,
+    modulation_band,
     pressure_alarms,
     pressure_high_band,
     pressure_samples,
@@ -48,6 +58,7 @@ from custom_components.vtherm_smart_boiler.core.alarms import (
     pressure_trend,
     settle,
     slow_hysteresis_drift,
+    starts_limit,
     trend_warning,
     unstable_ignition,
 )
@@ -207,8 +218,9 @@ def starts(count: int) -> list[ClassifiedBurn]:
 
 
 def short_burns(count: int) -> list[ClassifiedBurn]:
-    """``count`` burns of 30 s within the day before ``DAY``."""
-    return [burn(i * 10, 0.5) for i in range(count)]
+    """``count`` burns of 30 s a minute apart within the day before ``DAY`` — one cluster, so
+    their count is the largest in one call."""
+    return [burn(i, 0.5) for i in range(count)]
 
 
 def test_frequent_starts_in_the_last_hour() -> None:
@@ -295,11 +307,14 @@ def test_frequent_starts_clears_two_below_its_limit() -> None:
 
 
 def test_unstable_ignition_counts_very_short_complete_burns() -> None:
+    """The owner's decision of 2026-11-30: 3 or more burns under a minute in one call for heat;
+    2 are not."""
     burns = [*short_burns(12), burn(200, 20)]
     alarm = unstable_ignition(burns, now=DAY)
     assert alarm.active
-    assert alarm.value == 12
-    assert not unstable_ignition(burns[:5], now=DAY).active
+    assert (alarm.value, alarm.limit, alarm.basis) == (12, UNSTABLE_BURNS_PER_CALL, CALL)
+    assert unstable_ignition(burns[:3], now=DAY).active
+    assert not unstable_ignition(burns[:2], now=DAY).active
 
 
 def test_a_counter_rises_by_its_steps_up_and_a_reset_counts_nothing() -> None:
@@ -320,8 +335,9 @@ def test_a_counter_rises_by_its_steps_up_and_a_reset_counts_nothing() -> None:
 
 def test_with_the_boilers_counters_unstable_ignition_judges_their_rises() -> None:
     """I14.14: with the boiler's own counts of unsuccessful starts or flame losses mapped, the
-    larger rise of the day is judged — more than ``COUNTER_RISES_PER_DAY`` warns — whatever the
-    short burns; a counter with no known value in the day leaves the short burns to judge."""
+    larger rise of the day is judged — more than ``COUNTER_RISES_PER_DAY``, 3 or more, is the
+    alarm (the owner's decision of 2026-11-30) — whatever the short burns; a counter with no
+    known value in the day leaves the short burns to judge."""
     assert COUNTER_RISES_PER_DAY == 2
     steady = Series([(0.0, 10.0)])
     rising = Series([(0.0, 10.0), (HOUR, 13.0)])
@@ -331,8 +347,8 @@ def test_with_the_boilers_counters_unstable_ignition_judges_their_rises() -> Non
     assert quiet.value == 0
     alarm = unstable_ignition([], now=DAY, counters=[steady, rising])
     assert alarm.active is True
-    assert (alarm.value, alarm.limit) == (3.0, 2.0)
-    assert alarm.level is Level.WARNING
+    assert (alarm.value, alarm.limit, alarm.basis) == (3.0, 2.0, LAST_DAY)
+    assert alarm.level is Level.ALARM
     blank = unstable_ignition(burns, now=DAY, counters=[Series()])
     assert blank.active is True  # judged by the short burns, as without counters
     assert blank.value == 12
@@ -348,7 +364,7 @@ def test_a_short_hot_water_burn_is_no_unstable_ignition() -> None:
     ]
     assert unstable_ignition(tap, now=DAY).value == 0
     unknown = [
-        ClassifiedBurn(Burn(i * 600.0, i * 600.0 + 40.0, True, True), BurnKind.UNKNOWN, 0.5)
+        ClassifiedBurn(Burn(i * 60.0, i * 60.0 + 40.0, True, True), BurnKind.UNKNOWN, 0.5)
         for i in range(12)
     ]
     assert unstable_ignition(unknown, now=DAY).value == 12
@@ -712,8 +728,9 @@ def test_a_short_burn_ended_by_the_demand_is_no_ignition_problem() -> None:
     asking = Series([(0.0, True)])  # the zones kept asking: the flame was lost
     alarm = unstable_ignition(burns, now=24 * HOUR, demand=asking)
     assert alarm.active
-    assert alarm.value == 12
-    assert unstable_ignition(burns, now=24 * HOUR, demand=None).value == 12
+    assert alarm.value == 12  # one call throughout
+    # Nothing known of the demand: within 15 min of the first, burns 10 min apart are 2.
+    assert unstable_ignition(burns, now=24 * HOUR, demand=None).value == 2
 
 
 def test_a_burn_counts_only_when_heat_was_asked_for_all_through_it() -> None:
@@ -734,7 +751,7 @@ def test_a_burn_counts_only_when_heat_was_asked_for_all_through_it() -> None:
     )
     assert unstable_ignition(burns, now=24 * HOUR, demand=handover).value == 0
     unknown = Series([(-5.0, None)])  # nothing known of the demand: counted, as without it
-    assert unstable_ignition(burns, now=24 * HOUR, demand=unknown).value == 12
+    assert unstable_ignition(burns, now=24 * HOUR, demand=unknown).value == 2
 
 
 # --- X4, decision 10: the circuit too hot ------------------------------------------------------
@@ -1007,7 +1024,7 @@ def test_unstable_ignition_counts_only_complete_short_burns_within_the_day() -> 
         )
         for i, seen in enumerate([True, False] * 6)
     ]
-    inside = [burn(24 * 60 + 200 + i * 10, 0.5) for i in range(3)]
+    inside = [burn(24 * 60 + 200 + i, 0.5) for i in range(3)]
     alarm = unstable_ignition([*old, *incomplete, *inside], now, limit=10)
     assert (alarm.value, alarm.active) == (3, False)
 
@@ -1095,7 +1112,7 @@ def test_every_count_alarm_state_carries_its_kind_count_and_limit() -> None:
     assert unknown == Alarm(starts_kind, None, limit=12.0, reason=UNKNOWN_INPUT)
     ignition = AlarmKind.UNSTABLE_IGNITION
     alarm = unstable_ignition(short_burns(12), DAY, limit=10)
-    assert alarm == Alarm(ignition, True, Level.WARNING, 12.0, 10.0, known_at=DAY)
+    assert alarm == Alarm(ignition, True, Level.WARNING, 12.0, 10.0, known_at=DAY, basis=CALL)
     unjudged = unstable_ignition([], DAY, limit=10, known_s=0.0)
     assert unjudged == Alarm(ignition, None, limit=10.0, reason=UNKNOWN_INPUT)
     held = unstable_ignition([], DAY + MIN, limit=10, previous=alarm, known_s=0.0)
@@ -1470,3 +1487,183 @@ def test_either_check_warns_the_fast_one_first() -> None:
     assert either_drift(fast_unknown, slow_off) is slow_off
     assert either_drift(fast_off, slow_unknown) is fast_off
     assert either_drift(fast_unknown, slow_unknown) is fast_unknown
+
+
+# --- The owner's decision of 2026-11-30: the monitor on the published evidence ------------------
+
+
+def test_the_starts_limit_follows_the_boilers_anti_cycling_time() -> None:
+    """60 ÷ (the boiler's anti-cycling time + 2 min) starts an hour, to a tenth — 12 with the
+    common 3 min, 6.7 with Wolf's 7, 2.7 with Vaillant's 20 — never above the default 12; none
+    given: 12."""
+    assert starts_limit(None) == DEFAULT_FREQUENT_STARTS_PER_HOUR == 12
+    assert starts_limit(3.0) == 12.0
+    assert starts_limit(7.0) == 6.7
+    assert starts_limit(20.0) == 2.7
+    assert starts_limit(0.0) == 12.0  # 30 by the formula: a shorter time makes no more fine
+    assert starts_limit(2.5) == 12.0
+
+
+def test_frequent_starts_alarms_at_the_limit_the_anti_cycling_time_gives() -> None:
+    """With a 7-min anti-cycling time the alarm comes above 6.7 starts in the hour: 7 is the
+    alarm, 6 is not."""
+    limit = starts_limit(7.0)
+    alarm = frequent_starts(starts(7), HOUR, limit)
+    assert (alarm.active, alarm.level, alarm.value, alarm.limit) == (True, Level.ALARM, 7.0, 6.7)
+    assert frequent_starts(starts(6), HOUR, limit).active is False
+
+
+def test_the_counters_limit_follows_the_boilers_tries() -> None:
+    """More than 2 rises a day by default — 3 or more; with the boiler's tries before a lockout
+    given, one lockout's worth: more than tries less one."""
+    assert counter_limit(None) == COUNTER_RISES_PER_DAY == 2
+    assert counter_limit(5) == 4
+    assert counter_limit(1) == 0
+    rising = Series([(0.0, 10.0), (HOUR, 14.0)])  # 4 rises in the day
+    assert unstable_ignition([], DAY, counters=[rising]).level is Level.ALARM
+    five = unstable_ignition([], DAY, counters=[rising], tries=5)
+    assert (five.active, five.limit) == (False, 4.0)
+
+
+def a_counter(*days_back: float) -> Series[float]:
+    """A counter rising by one at each of ``days_back`` days before ``NOW``."""
+    points = [(0.0, 10.0)]
+    for i, back in enumerate(sorted(days_back, reverse=True)):
+        points.append((NOW - back * DAY, 11.0 + i))
+    return Series(points)
+
+
+def test_rises_on_two_days_of_seven_are_a_warning() -> None:
+    """The slow rule: a rise on 2 or more of the last 7 days is a warning, though no day passes
+    the alarm's limit; a rise on one day, or the other more than 7 days back, is none."""
+    assert days_with_rises([a_counter(0.5, 3.5)], NOW) == 2
+    alarm = unstable_ignition([], NOW, counters=[a_counter(0.5, 3.5)])
+    assert (alarm.active, alarm.level, alarm.value, alarm.basis) == (True, Level.WARNING, 2.0, WEEK)
+    assert alarm.limit == 1.0  # more than 1 day
+    quiet = unstable_ignition([], NOW, counters=[a_counter(3.5)])
+    assert (quiet.active, quiet.basis) == (False, LAST_DAY)
+    old = unstable_ignition([], NOW, counters=[a_counter(0.5, 7.5)])
+    assert old.active is False
+    # Either counter's rise makes the day: two counters, one day each.
+    assert days_with_rises([a_counter(1.5), a_counter(5.5)], NOW) == 2
+
+
+def test_the_day_alarm_comes_before_the_weeks_warning_and_clears_by_its_margin() -> None:
+    """Three rises today are the alarm, whatever the week; as the day's count falls to 2, then 1,
+    the alarm holds (P-82: it clears at 0), and the week's warning speaks once it has cleared —
+    a rise three days back, one exactly at a day's edge, counts in its day."""
+    today = Series(
+        [
+            (0.0, 10.0),
+            (NOW - 3 * DAY, 11.0),
+            (NOW - 5 * HOUR, 12.0),
+            (NOW - 4 * HOUR, 13.0),
+            (NOW - HOUR, 14.0),
+        ]
+    )
+    alarm = unstable_ignition([], NOW, counters=[today])
+    assert (alarm.level, alarm.value, alarm.basis) == (Level.ALARM, 3.0, LAST_DAY)
+    shown = []
+    for at in (NOW + DAY - 4.5 * HOUR, NOW + DAY - 1.5 * HOUR):
+        alarm = unstable_ignition([], at, counters=[today], previous=alarm)
+        shown.append((alarm.level, alarm.value))
+    assert shown == [(Level.ALARM, 2.0), (Level.ALARM, 1.0)]
+    cleared = unstable_ignition([], NOW + DAY, counters=[today], previous=alarm)
+    assert (cleared.level, cleared.value, cleared.basis) == (Level.WARNING, 2.0, WEEK)
+
+
+def test_sub_minute_burns_count_in_one_call_for_heat() -> None:
+    """3 or more heating burns under a minute within one call — the demand known asking from the
+    first to the last — warn; the same burns in three calls do not, nor 2 in one call."""
+    burns = [burn(i * 10, 0.5) for i in range(3)]
+    one_call = Series([(0.0, True), (40 * MIN, False)])
+    alarm = unstable_ignition(burns, DAY, demand=one_call)
+    assert (alarm.active, alarm.value, alarm.basis) == (True, 3.0, CALL)
+    three_calls = Series(
+        [
+            (t, on)
+            for i in range(3)
+            for t, on in (((i * 10) * MIN, True), ((i * 10 + 5) * MIN, False))
+        ]
+    )
+    spread = unstable_ignition(burns, DAY, demand=three_calls)
+    assert (spread.active, spread.value) == (False, 1.0)
+    assert unstable_ignition(burns[:2], DAY, demand=one_call).active is False
+
+
+def test_without_the_call_known_the_burns_count_within_fifteen_minutes() -> None:
+    """Without the demand known throughout, a cluster is the burns within 15 min of the first's
+    start: 3 burns 5 min apart warn, 3 burns 10 min apart do not."""
+    close = [burn(i * 5, 0.5) for i in range(3)]
+    assert unstable_ignition(close, DAY).value == 3.0
+    apart = [burn(i * 10, 0.5) for i in range(3)]
+    assert unstable_ignition(apart, DAY).value == 2.0
+    # Demand known for part of the stretch only: the 15 min apply.
+    partly = Series([(0.0, True), (12 * MIN, None)])
+    assert unstable_ignition(apart, DAY, demand=partly).value == 2.0
+
+
+def test_hot_water_burns_make_no_cluster() -> None:
+    """A combi's taps under a minute within one call are left out of the cluster."""
+    burns = [burn(i, 0.5, BurnKind.DHW) for i in range(5)]
+    assert unstable_ignition(burns, DAY).value == 0.0
+
+
+def test_the_flue_warning_default_is_90_and_the_alarm_100() -> None:
+    """The owner's decision of 2026-11-30: a healthy condensing boiler's flue gas reaches 77–86 °C
+    at full power with 80/60 °C water — the warning at 90 °C; the alarm at 100 °C stays."""
+    assert (FLUE_GAS_CONDENSING_BAND.warning, FLUE_GAS_CONDENSING_BAND.alarm) == (90.0, 100.0)
+
+
+def test_a_modulation_falls_in_its_band_of_ten_points() -> None:
+    assert [modulation_band(m) for m in (0.0, 9.9, 10.0, 55.0, 100.0, 120.0, -5.0)] == [
+        0,
+        0,
+        1,
+        5,
+        9,
+        9,
+        0,
+    ]
+
+
+def burns_over(start_min: float, count: int) -> list[ClassifiedBurn]:
+    """``count`` heating burns of 30 min, an hour apart, from ``start_min``."""
+    return [burn(start_min + i * 60, 30) for i in range(count)]
+
+
+def test_fouling_is_judged_at_like_power() -> None:
+    """The recent burns ran at high power, the baseline's at low: flue minus return 8 K higher
+    with no fouling at all. By modulation band — each window's samples in the band best covered
+    in both — no warning; without the modulation the same change stays under the 10 K step."""
+    flue = Series([(0.0, 50.0), (DAY, 58.0)])
+    back = Series([(0.0, 40.0)])
+    baseline, recent = burns_over(0, 4), burns_over(24 * 60, 4)
+    # The baseline at 20 %, the recent burns at 85 %: no band shared — every sample, the 10 K.
+    modulation = Series([(0.0, 20.0), (DAY, 85.0)])
+    by_band = flue_gas_rising(flue, back, baseline, recent, modulation)
+    assert (by_band.active, by_band.value) == (False, 8.0)
+    assert by_band.limit == FLUE_RISE_UNKNOWN_POWER_K
+    shared = Series([(0.0, 20.0), (DAY, 25.0)])  # the same band in both windows
+    alarm = flue_gas_rising(flue, back, baseline, recent, shared)
+    assert (alarm.active, alarm.value, alarm.limit) == (True, 8.0, DEFAULT_FLUE_RISE_K)
+    pooled = flue_gas_rising(flue, back, baseline, recent)
+    assert (pooled.active, pooled.limit) == (False, FLUE_RISE_UNKNOWN_POWER_K)
+
+
+def test_fouling_takes_the_band_best_covered_in_both_windows() -> None:
+    """Two bands shared: the one with more samples in its thinner window judges — 30 %, with two
+    burns in each window, 1 K up; not 70 %, one burn in each, 10 K up. Too few samples in every
+    band and pooled: not judged, against the 10 K."""
+    flue = Series([(0.0, 50.0), (DAY, 51.0), (DAY + 120 * MIN, 60.0)])
+    back = Series([(0.0, 40.0)])
+    baseline, recent = burns_over(0, 3), burns_over(24 * 60, 3)
+    modulation = Series([(0.0, 30.0), (120 * MIN, 70.0), (DAY, 30.0), (DAY + 120 * MIN, 70.0)])
+    alarm = flue_gas_rising(flue, back, baseline, recent, modulation)
+    assert (alarm.active, alarm.value, alarm.limit) == (False, 1.0, DEFAULT_FLUE_RISE_K)
+    thin = flue_gas_rising(flue, back, [burn(0, 10)], [burn(24 * 60, 10)], modulation)
+    assert thin.active is None
+    assert thin.limit == FLUE_RISE_UNKNOWN_POWER_K
+    # The modulation mapped but never known: no band, every sample against the 10 K.
+    blind = flue_gas_rising(flue, back, baseline, recent, Series([(0.0, None)]))
+    assert (blind.value, blind.limit) == (1.0, FLUE_RISE_UNKNOWN_POWER_K)

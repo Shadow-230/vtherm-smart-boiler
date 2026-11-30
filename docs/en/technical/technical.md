@@ -259,10 +259,20 @@ effective sample size, Student's t), held within ±15 % and ±100 %; above ±50 
 shown, never used. The fit is checked on `sim/house_days.py`, a house by the day with a known
 loss and correlated errors (`tests/sim/test_building_range.py`). Each day summary also keeps its
 burns under 3 minutes (`very_short_burns`), the gas of its hot-water burns (`dhw_gas`) and the
-median of its hysteresis samples (`hysteresis_median`, from 5 pauses); days kept before have
-none and still read. `core/dhw_check.py` fits the kept days' hot-water gas against their mean
-outdoor temperature and raises the information issue `dhw_split_suspect` while the slope is
-clear (28 days, an 8 K spread, at least 3 widened standard errors and 3 % of the mean per K).
+median of its hysteresis samples (`hysteresis_median`, from 5 pauses), its heating burn time
+at the boiler's full rate (`full_rate_s`, from the modulation and both outputs) and the return's
+time integral over its condensing basis (`return_degree_s`); days kept before have none and
+still read. The verdict (`verdict_over_days`) judges the fuel lost to starts from them
+(`CycleStats.start_loss`, the EST/GASTEC model), shows the mean return beside the condensing
+share, takes the load share from every kept day's outdoor temperatures, and is provisional on
+fewer than 21 days with heating in its window (`FIRM_HEATING_DAYS`). Each day also keeps its
+heating per 5 K outdoor band (`bands`, `core/season.py`'s `BandFigures`); where every day of the
+window has them, the verdict weighs each band to a reference season (`reference_weights`: the
+Ecodesign average season, or the house's own year once the kept days reach back 52 weeks;
+`weigh`, `banded_load_share`) and is provisional below 60 % of it seen (`FIRM_SEASON_SEEN`).
+`core/dhw_check.py` fits the kept days' hot-water gas against their mean outdoor temperature
+and raises the information issue `dhw_split_suspect` while the slope is clear (28 days, an 8 K
+spread, at least 3 widened standard errors and 3 % of the mean per K).
 The hysteresis warning is either check's (`either_drift`): the last day against days 4–8
 before, or the last week's daily medians against those of days 21–42 before
 (`slow_hysteresis_drift`); its attribute `basis` says which.
@@ -414,8 +424,8 @@ tank and the user picked the hot-water setpoint's writable entity, a run — sta
 the entry and raises a translated `ServiceValidationError` when refused — writes the setpoint
 through Home Assistant's own action for the entity's domain (`set_value`,
 `water_heater.set_temperature`, `climate.set_temperature`) in a background task of the entry:
-the raise (the confirmed setpoint + the switch-on difference + 1 K, up the entity's grid within
-its maximum), a wait for "hot water now" (`coordinator.dhw_now`) of at most 3 minutes, 15 s more,
+the raise (the entity's own setpoint where the boiler confirms it within 0.5 K, else the
+confirmed one, + the switch-on difference + 1 K, up the entity's grid within its maximum), a wait for "hot water now" (`coordinator.dhw_now`) of at most 3 minutes, 15 s more,
 then the original. Each wait follows the watched entities' changes with a timeout. The record —
 the entity, the original and the raise in its unit and in °C — is saved in its own store before
 the raise; the start puts back a record it finds (`core.heat_now.return_step`: only a value still

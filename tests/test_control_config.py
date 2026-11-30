@@ -22,6 +22,7 @@ from custom_components.vtherm_smart_boiler.control_config import (
     connection_suggested_by,
     fixed_keys,
     parse_control,
+    technology_missing,
     with_default_slope,
     with_rooms_curve,
 )
@@ -30,12 +31,14 @@ from custom_components.vtherm_smart_boiler.core.guards import WriteType
 from custom_components.vtherm_smart_boiler.core.installation import (
     Boiler,
     BoilerClass,
+    BoilerTechnology,
     Circuit,
     CircuitControl,
     EmitterType,
     Installation,
     Zone,
 )
+from custom_components.vtherm_smart_boiler.core.limits import LowestWaterRule
 from custom_components.vtherm_smart_boiler.core.signals import Signal
 
 # The circuit straight from the boiler, feeding no underfloor without a mixer (I14.1).
@@ -346,7 +349,92 @@ def test_every_blocker_is_listed() -> None:
     ):
         control = parse_control(data, RADIATORS, None, connection=connection)
         found |= set(config_blockers(control, RADIATORS))
+    # The owner's decision of 2026-11-30: a standard boiler without its manual's lowest water;
+    # one stored as "not condensing" before the technology was asked.
+    for rule in (LowestWaterRule(BoilerTechnology.STANDARD), LowestWaterRule(None)):
+        control = parse_control(OTGW, RADIATORS, None, lowest_water=rule)
+        found |= set(config_blockers(control, RADIATORS))
     assert found == set(CONFIG_BLOCKERS)
+
+
+FROM_MANUAL = "lowest_water_from_manual"
+NOT_ANSWERED = "boiler_technology_not_answered"
+
+
+@pytest.mark.parametrize(
+    ("technology", "stored", "lowest", "blocker"),
+    [
+        # A condensing boiler, as before: 20 °C where none is stored, a stored one as it is.
+        ("condensing", {}, 20.0, None),
+        ("condensing", {"hard_min": 15}, 15.0, None),
+        # A low-temperature boiler: 40 °C where none is stored; a value entered for it stands.
+        ("low_temperature", {}, 40.0, None),
+        ("low_temperature", {"hard_min": 38, "hard_min_for": "low_temperature"}, 38.0, None),
+        # One kept from a condensing answer stands in, never lowered, but control waits.
+        ("low_temperature", {"hard_min": 20, "hard_min_for": "condensing"}, 20.0, FROM_MANUAL),
+        ("low_temperature", {"hard_min": 25}, 25.0, FROM_MANUAL),
+        # A standard boiler: no default — its manual's value, entered for it.
+        ("standard", {}, 20.0, FROM_MANUAL),
+        ("standard", {"hard_min": 60, "hard_min_for": "standard"}, 60.0, None),
+        ("standard", {"hard_min": 60, "hard_min_for": "low_temperature"}, 60.0, FROM_MANUAL),
+        # An entry stored as "not condensing" before the question: control waits for the
+        # technology and the manual's value (the owner's decision of 2026-11-30); what it
+        # stored stands in, never lowered.
+        (None, {"hard_min": 25}, 25.0, NOT_ANSWERED),
+        (None, {}, 20.0, NOT_ANSWERED),
+    ],
+)
+def test_the_lowest_water_follows_the_boilers_technology(
+    technology: str | None, stored: dict[str, Any], lowest: float, blocker: str | None
+) -> None:
+    """The owner's decision of 2026-11-30 ("we update according to the publications"): the
+    lowest water temperature's default by the boiler's technology — condensing 20 °C,
+    low-temperature 40 °C (EU Directive 92/42), standard none (its manual's; ASHRAE G36: 68 °C).
+    A stored value is never lowered nor dropped; a low-temperature or standard boiler runs only
+    on one entered for it. Blocked, the condensing default stands in, unused but by an owed
+    hand-back's first part."""
+    rule = LowestWaterRule(None if technology is None else BoilerTechnology(technology))
+    control = parse_control(OTGW | stored, RADIATORS, None, lowest_water=rule)
+    assert control.loop.control.limits.hard_min == lowest
+    blockers = config_blockers(control, RADIATORS)
+    found = [key for key in (FROM_MANUAL, NOT_ANSWERED) if key in blockers]
+    assert found == ([] if blocker is None else [blocker])
+    if blocker is not None:  # the stand-in judges no curve
+        assert "hard_min_not_below_design_flow" not in blockers
+    assert technology_missing(control) is (blocker == NOT_ANSWERED)
+
+
+def test_an_unanswered_technology_holds_only_water_temperature_control() -> None:
+    """The relay sets no water temperature, and monitoring only is no control: neither waits
+    for the technology."""
+    unanswered = LowestWaterRule(None)
+    relay = parse_control(RELAY, ON_OFF, None, lowest_water=unanswered)
+    assert NOT_ANSWERED not in config_blockers(relay, ON_OFF)
+    assert not technology_missing(relay)
+    monitor = parse_control(
+        OTGW, RADIATORS, None, lowest_water=unanswered, control_mode=ControlMode.MONITOR
+    )
+    assert config_blockers(monitor, RADIATORS) == ["control_mode_monitor"]
+    assert not technology_missing(monitor)
+    assert not technology_missing(parse_control({}, RADIATORS, None, lowest_water=unanswered))
+
+
+def test_the_relay_needs_no_lowest_water() -> None:
+    """The relay sets no water temperature: a standard boiler on it is never blocked for one."""
+    rule = LowestWaterRule(BoilerTechnology.STANDARD)
+    control = parse_control(RELAY, ON_OFF, None, lowest_water=rule)
+    assert "lowest_water_from_manual" not in config_blockers(control, ON_OFF)
+
+
+def test_the_lowest_water_reaches_75_c_for_a_standard_boilers_manual() -> None:
+    """A standard boiler's manual may ask for 55–70 °C (ASHRAE G36: 68 °C): the bound is 75 °C,
+    50 °C before; above it the section is refused."""
+    rule = LowestWaterRule(BoilerTechnology.STANDARD)
+    entered = {"hard_min": 68, "hard_min_for": "standard"}
+    control = parse_control(OTGW | entered, RADIATORS, None, lowest_water=rule)
+    assert control.loop.control.limits.hard_min == 68.0
+    with pytest.raises(ValueError, match="hard_min"):
+        parse_control(OTGW | {"hard_min": 76}, RADIATORS, None)
 
 
 @pytest.mark.parametrize(
@@ -1246,6 +1334,7 @@ def test_a_tick_with_a_hand_back_value_that_stops_heating_is_ignored() -> None:
     ("changes", "key"),
     [
         ({"hard_min": ""}, "hard_min"),  # emptied by hand: no value to run on
+        ({"decision_interval_min": ""}, "decision_interval_min"),
         ({"hard_max": True}, "hard_max"),
         ({"curve": ["slope", 1.0]}, "curve"),
         ({"curve": CURVE | {"shift": "inf"}}, "shift"),

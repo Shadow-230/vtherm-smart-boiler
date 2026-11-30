@@ -35,6 +35,8 @@ from custom_components.vtherm_smart_boiler.control_config import (
 from custom_components.vtherm_smart_boiler.core.alarms import (
     CIRCUIT_ALARM_MIN,
     CIRCUIT_ALARM_RISE_K,
+    counter_limit,
+    starts_limit,
 )
 from custom_components.vtherm_smart_boiler.core.controller import (
     CORRECTION_MAX_K,
@@ -102,6 +104,15 @@ def form_defaults(schema: vol.Schema) -> dict[str, Any]:
 
 ADVANCED = {"level": "advanced"}
 CURVE_FORM = form_defaults(config_flow.control_curve_schema(ADVANCED))
+
+
+def _lowest(technology: str) -> object:
+    """The curve form's lowest water temperature for a boiler of ``technology`` (the owner's
+    decision of 2026-11-30); ``vol.UNDEFINED`` where it offers none."""
+    options = {**ADVANCED, "boiler": {"technology": technology, "condensing": False}}
+    return form_defaults(config_flow.control_curve_schema(options)).get("hard_min")
+
+
 # I14.12: the Boiler page's own form, for full control at the advanced level.
 PAGE_FORM = form_defaults(
     config_flow.page_schema(
@@ -115,6 +126,13 @@ PAGE_FORM = form_defaults(
 # The pressure and flue-gas limits, asked with their sensors (I6, I7).
 MONITOR_FORM = form_defaults(config_flow.monitor_schema({"signals": {"flue_gas": "sensor.flue"}}))
 BOILER_FORM = form_defaults(config_flow.boiler_schema({"signals": {"pressure": "sensor.water"}}))
+# The owner's decision of 2026-11-30: the boiler's two facts the alarms follow, at the advanced
+# level, with the flame and an ignition counter mapped.
+FACTS_FORM = form_defaults(
+    config_flow.boiler_schema(
+        {"level": "advanced", "signals": {"flame": "b.flame", "failed_ignitions": "s.failed"}}
+    )
+)
 ENTITY_FORM = form_defaults(config_flow.control_entity_schema({}))
 # The hand-back value's own fields, shown once its method is picked (I8, decision H1).
 VALUE_FORM = form_defaults(config_flow.control_entity_schema({}, {"hand_back": "value"}))
@@ -152,10 +170,13 @@ ROWS: list[tuple[str, Callable[[], Any], Any]] = [
     ("heating curve: the shift's form (page)", lambda: PAGE_FORM["shift"], 0.0),
     # Emitter type | radiator, unless the circuit lists the zone as underfloor or convectors
     ("emitter type: none listed (form)", lambda: CIRCUIT_FORM["underfloor"], []),
-    # Lowest / highest water temperature | 20 °C (provisional, K4) / 70 °C
+    # Lowest / highest water temperature | by the boiler's technology: condensing 20 °C,
+    # low-temperature 40 °C, standard none (the owner's decision of 2026-11-30) / 70 °C
     ("lowest water temperature", lambda: CONTROL_DEFAULTS["hard_min"], 20.0),
     ("lowest water temperature (form)", lambda: CURVE_FORM["hard_min"], 20.0),
     ("lowest water temperature (parser)", lambda: BARE.loop.control.limits.hard_min, 20.0),
+    ("lowest water temperature: low-temperature (form)", lambda: _lowest("low_temperature"), 40.0),
+    ("lowest water temperature: standard, none (form)", lambda: _lowest("standard"), vol.UNDEFINED),
     ("highest water temperature", lambda: CONTROL_DEFAULTS["hard_max"], 70.0),
     # I8 (decision F2): the circuit's, this where its form gives none.
     ("highest water temperature (form)", lambda: config_flow.highest_water_of({}), 70.0),
@@ -198,11 +219,11 @@ ROWS: list[tuple[str, Callable[[], Any], Any]] = [
         (None, None),
     ),
     ("hand-back: none blocks control", lambda: "no_hand_back" in _bare(WritePath.ENTITY), True),
-    # Fallback setpoint | without any reading the last value for 3 h, then the last day's mean,
+    # Fallback setpoint | without any reading the last value for 1 h, then the last day's mean,
     # with under 6 h of it recorded the curve at its design point (decision 9, the owner's answer
     # of I14.11; no field)
-    ("fallback: the last outdoor temperature's hold", lambda: DEFAULT_HOLD_S, 3 * HOUR),
-    ("fallback: the hold (parser)", lambda: BARE.loop.control.outdoor_hold_s, 3 * HOUR),
+    ("fallback: the last outdoor temperature's hold", lambda: DEFAULT_HOLD_S, HOUR),
+    ("fallback: the hold (parser)", lambda: BARE.loop.control.outdoor_hold_s, HOUR),
     ("fallback: the last day's mean", lambda: DAY_MEAN_WINDOW_S, 24 * HOUR),
     ("fallback: the mean needs 6 h recorded", lambda: DAY_MEAN_MIN_S, 6 * HOUR),
     ("fallback: no field (form)", lambda: "fallback_setpoint" in CURVE_FORM, False),
@@ -258,6 +279,29 @@ ROWS: list[tuple[str, Callable[[], Any], Any]] = [
     # "Add water" threshold | none
     ('"add water" threshold (form)', lambda: BOILER_FORM["add_water_below"], vol.UNDEFINED),
     ('"add water" threshold (parser)', lambda: CONFIG.monitor.alarms.add_water_below, None),
+    # Flue gas warning / alarm | 90 / 100 °C on a condensing boiler (the owner's decision of
+    # 2026-11-30)
+    ("flue gas warning (form)", lambda: MONITOR_FORM["flue_gas_warning"], 90.0),
+    ("flue gas alarm (form)", lambda: MONITOR_FORM["flue_gas_alarm"], 100.0),
+    (
+        "flue gas limits (parser)",
+        lambda: (CONFIG.monitor.alarms.flue_gas.warning, CONFIG.monitor.alarms.flue_gas.alarm),
+        (90.0, 100.0),
+    ),
+    # The boiler's anti-cycling time | none — the starts alarm above 12 in an hour
+    ("anti-cycling time (form)", lambda: FACTS_FORM["anti_cycling_min"], vol.UNDEFINED),
+    (
+        "anti-cycling time (parser): the starts alarm above 12",
+        lambda: (CONFIG.monitor.alarms.anti_cycling_min, starts_limit(None)),
+        (None, 12.0),
+    ),
+    # The boiler's ignition tries | none — the counters' alarm at a rise of 3 in a day
+    ("ignition tries (form)", lambda: FACTS_FORM["ignition_tries"], vol.UNDEFINED),
+    (
+        "ignition tries (parser): the counters' alarm above 2",
+        lambda: (CONFIG.monitor.alarms.ignition_tries, counter_limit(None)),
+        (None, 2),
+    ),
     # Boiler-fault signals | none
     # PB-95: read from the signals form, which offers every signal — not from options that map
     # other signals only.

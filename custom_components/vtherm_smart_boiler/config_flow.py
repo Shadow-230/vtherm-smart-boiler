@@ -52,6 +52,8 @@ from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util import dt as dt_util
 
 from .config import (
+    ANTI_CYCLING,
+    BOILER_FACT_BOUNDS,
     CIRCUIT_BOUNDS,
     CIRCUIT_DEVICES,
     CIRCUIT_EMITTERS,
@@ -59,17 +61,21 @@ from .config import (
     FRESHNESS_BOUNDS_MIN,
     GAS_METER_KEY,
     GAS_USE,
+    IGNITION_TRIES,
     MONITOR_BOUNDS,
     NEEDED_ENTITY,
     NEEDED_TEMPERATURE,
     OUTSIDE_BOILER,
     REQUEST_ENTITY,
     SECTION_CODES,
+    TECHNOLOGY,
     UNMIXED_UNDERFLOOR,
     UNMIXED_UNDERFLOOR_ANSWERS,
     ConfigError,
     EntryConfig,
+    boiler_fact,
     circuit_label,
+    lowest_water_rule,
     rooms_from_vt,
     section_fits,
     text_placeholders,
@@ -120,6 +126,7 @@ from .control_config import (
     GATEWAY_TOPOLOGIES,
     HAND_BACK_TIMEOUT_DEFAULT_MIN,
     HAND_BACK_TIMEOUT_MIN,
+    HARD_MIN_FOR,
     INTERFACE_CONTROL_KEYS,
     MODULATION_CAP_ENTITY,
     MQTT_TOPIC_KEYS,
@@ -166,7 +173,13 @@ from .core.alarms import (
 )
 from .core.curve import HeatingCurve, curve_of
 from .core.guards import WriteType
-from .core.installation import BoilerClass, BoilerType, CircuitControl, HeatSource
+from .core.installation import (
+    BoilerClass,
+    BoilerTechnology,
+    BoilerType,
+    CircuitControl,
+    HeatSource,
+)
 from .core.metrics import ModulationScale
 from .core.parameters import Estimate, ParameterKey, ParameterSet, Source
 from .core.relay import TIMER_MIN_S, RelayPowerOn, RelayReports, RelayRest, RelayTimer
@@ -180,6 +193,7 @@ from .transport.entities import (
     through_cloud,
     unitless,
 )
+from .transport.mqtt_reports import OTGW_TOPICS
 from .units import (
     FAHRENHEIT,
     format_temperature,
@@ -565,9 +579,9 @@ DHW_PRIORITY = "dhw_priority"
 CONNECTION_STEP_KEYS = (CONNECTION, HEAT_SOURCE, BOILER_TYPE)
 # The boiler's keys the panels write: a stored value of them this version cannot read is fixed
 # there (P-70).
-PANEL_BOILER_KEYS = ("class", "dhw", "condensing")
+PANEL_BOILER_KEYS = ("class", "dhw", "condensing", TECHNOLOGY)
 # What the mode panel asks (I8, decision D1): a stored value of it is fixed there.
-MODE_STEP_SUBJECTS = (CONTROL_MODE, "condensing", DHW_PRIORITY)
+MODE_STEP_SUBJECTS = (CONTROL_MODE, "condensing", TECHNOLOGY, DHW_PRIORITY)
 
 
 def _stored_boiler(options: Mapping[str, Any]) -> Mapping[str, Any]:
@@ -660,11 +674,25 @@ def _meaningful(options: Mapping[str, Any]) -> dict[str, Any]:
     return {key: value for key, value in options.items() if key not in NOT_RELOADED}
 
 
+def _suggested_technology(boiler: Mapping[str, Any]) -> Any:
+    """The boiler's technology as the mode panel offers it (the owner's decision of 2026-11-30):
+    the one stored; for an entry made before the question, condensing where it said so or said
+    nothing — the earlier default —, else none: low-temperature or standard, chosen on
+    purpose."""
+    if TECHNOLOGY in boiler:
+        return _choice(boiler[TECHNOLOGY], BoilerTechnology, vol.UNDEFINED)
+    if boiler.get("condensing", True) is False:
+        return vol.UNDEFINED
+    return BoilerTechnology.CONDENSING.value
+
+
 def mode_schema(options: dict[str, Any], control_on: bool | None = None) -> vol.Schema:
     """The second panel (decisions 6, 7, 8): the control mode the connection can do, with no
-    default; condensing for a boiler that burns fuel; the hot-water priority for one that heats
-    hot water — on by default, as the plugin took it before. ``control_on``: the running entry's
-    wish to control, shown first where control runs (I11.1); ``None``: not shown."""
+    default; the technology for a boiler that burns fuel — condensing, low-temperature or
+    standard (the owner's decision of 2026-11-30; it was "condensing", yes or no); the hot-water
+    priority for one that heats hot water — on by default, as the plugin took it before.
+    ``control_on``: the running entry's wish to control, shown first where control runs (I11.1);
+    ``None``: not shown."""
     boiler = _stored_boiler(options)
     modes = modes_offered(options)
     fields: dict[Any, Any] = {}
@@ -675,8 +703,8 @@ def mode_schema(options: dict[str, Any], control_on: bool | None = None) -> vol.
     )
     source = _known(HeatSource, boiler.get(HEAT_SOURCE))
     if source is None or source.burns_fuel:
-        fields[vol.Required("condensing", default=boiler.get("condensing", True))] = (
-            selector.BooleanSelector()
+        fields[vol.Required(TECHNOLOGY, default=_suggested_technology(boiler))] = _select(
+            TECHNOLOGY, [t.value for t in BoilerTechnology]
         )
     kind = _known(BoilerType, boiler.get(BOILER_TYPE))
     if kind is None or kind.heats_hot_water:
@@ -926,10 +954,17 @@ def apply_interface(
 def apply_mode(options: dict[str, Any], user_input: dict[str, Any]) -> None:
     """The second panel's answers; the class follows the connection and the mode (decision 2) —
     an entry made before the connection question keeps the class it has, which no connection
-    decides. An electric boiler does not condense; one without hot water keeps no priority."""
+    decides. The technology is stored with "condensing" beside it, which the monitor and a
+    version without the question read; an electric boiler does not condense and has none. One
+    without hot water keeps no priority."""
     boiler = dict(_stored_boiler(options))
     boiler[CONTROL_MODE] = user_input[CONTROL_MODE]
-    boiler["condensing"] = user_input.get("condensing", False)  # not shown: it burns nothing
+    technology = user_input.get(TECHNOLOGY)
+    boiler["condensing"] = technology == BoilerTechnology.CONDENSING.value
+    if technology is None:
+        boiler.pop(TECHNOLOGY, None)  # not shown: it burns nothing
+    else:
+        boiler[TECHNOLOGY] = technology
     if DHW_PRIORITY in user_input:
         boiler[DHW_PRIORITY] = user_input[DHW_PRIORITY]
     else:
@@ -963,31 +998,15 @@ GATEWAY_SIGNALS: Mapping[str, tuple[str, str]] = {
     "ch_setpoint": ("sensor", "control_setpoint"),
     CH_ENABLED: ("binary_sensor", "master_ch_enabled"),
 }
-# I14.6 (N4): the OTGW firmware's value labels for each field, under <top>/value/<node>/ (its
-# sources, research/diy/otgw-firmware/v1.7.5/OTGW-Core.ino: the status bits and the IDs' names).
-OTGW_MQTT_SIGNALS: Mapping[str, str] = {
-    "flame": "flame",
-    "flow": "Tboiler",
-    "return": "Tret",
-    "modulation": "RelModLevel",
-    "dhw_active": "domestichotwater",
-    "pressure": "CHPressure",
-    "fault_indication": "fault",
-    "ch_active": "centralheating",
-    "outdoor": "Toutside",
-    "ch_setpoint": "TSet",
-    # I14.14: the boiler's own counts (OpenTherm IDs 113 and 114, OTGW-Core.h).
-    "failed_ignitions": "BurnerUnsuccessfulStarts",
-    "flame_losses": "FlameSignalTooLow",
-    # I14.20: hot water (IDs 26 and 56, and the master's status bit; OTGW-Core.ino); a writable
-    # entity that reads the boiler's setpoint — the user's own, else the firmware's own "DHW
-    # Control" climate (its discovery, mqtt_configuratie.cpp: TdhwSet its target, SW= its
-    # command).
-    "dhw_temperature": "Tdhw",
-    "dhw_setpoint": "TdhwSet",
-    DHW_SETPOINT_CONTROL: "TdhwSet",
-    "dhw_enabled": "dhw_enable",
-}
+# I14.6 (N4): the OTGW firmware's value label for each field, under <top>/value/<node>/ — a view
+# of the one table the report times read too (``transport.mqtt_reports.OTGW_TOPICS``), never a
+# copy: each signal's field its signal's label; and, I14.20, a writable entity that reads the
+# boiler's hot-water setpoint — the user's own, else the firmware's own "DHW Control" climate (its
+# discovery, mqtt_configuratie.cpp: TdhwSet its target, SW= its command).
+OTGW_MQTT_SIGNALS: Mapping[str, str] = MappingProxyType(
+    {signal.value: label for signal, label in OTGW_TOPICS.items()}
+    | {DHW_SETPOINT_CONTROL: OTGW_TOPICS[Signal.DHW_SETPOINT]}
+)
 # I14.20: domains suggested only where no entity of the field's other domains reads the topic —
 # the firmware's climate, where the user has no writable entity of their own.
 _SUGGESTED_LAST: Mapping[str, tuple[str, ...]] = {DHW_SETPOINT_CONTROL: ("climate",)}
@@ -1172,7 +1191,35 @@ def boiler_schema(options: dict[str, Any], answers: Mapping[str, Any] | None = N
         fields[vol.Required("bypass", default=boiler.get("bypass", False))] = (
             selector.BooleanSelector()
         )
+    facts = boiler_facts_shown(options)
+    if ANTI_CYCLING in facts:  # the owner's decision of 2026-11-30: the starts alarm follows it
+        fields[_optional(ANTI_CYCLING, boiler)] = _number(
+            *BOILER_FACT_BOUNDS[ANTI_CYCLING], 0.5, "min"
+        )
+    if IGNITION_TRIES in facts:  # the ignition alarm follows it
+        fields[_optional(IGNITION_TRIES, boiler)] = _number(*BOILER_FACT_BOUNDS[IGNITION_TRIES], 1)
     return vol.Schema(fields)
+
+
+def boiler_facts_shown(options: Mapping[str, Any]) -> set[str]:
+    """The owner's decision of 2026-11-30: the boiler's anti-cycling time at the advanced level
+    with the flame mapped on a boiler that burns fuel — the starts alarm counts the flame's
+    starts; its ignition tries with one of its own ignition counters mapped, which the alarm
+    judges by. A stored value the options cannot read is shown wherever it is, to be fixed."""
+    shown: set[str] = set()
+    signals = _stored_signals(options)
+    burns_fuel = stored_heat_source(options) is not HeatSource.ELECTRIC
+    if _advanced(options) and "flame" in signals and burns_fuel:
+        shown.add(ANTI_CYCLING)
+    if _advanced(options) and ("failed_ignitions" in signals or "flame_losses" in signals):
+        shown.add(IGNITION_TRIES)
+    stored = _stored_boiler(options)
+    for key in BOILER_FACT_KEYS:
+        try:
+            boiler_fact(stored, key)
+        except ConfigError:
+            shown.add(key)
+    return shown
 
 
 def boiler_parameters_shown(
@@ -2115,18 +2162,38 @@ def vt_helper_error(hass: HomeAssistant, entity: object) -> str | None:
     return None
 
 
+def lowest_water_default(options: Mapping[str, Any]) -> Any:
+    """The lowest water temperature the "Heating curve" item offers (the owner's decision of
+    2026-11-30): the one stored, where it stands for the boiler's technology; else the
+    technology's default — none for a standard boiler, or one not said to condense: its
+    manual's value is entered on purpose. A stored value is never lowered: a low-temperature
+    boiler's below 40 °C, kept from a condensing answer, is offered as 40 °C."""
+    rule = lowest_water_rule(options)
+    control = _mapping(options.get(CONTROL))
+    stored = control.get("hard_min")
+    if stored not in (None, "") and rule.confirmed(control.get(HARD_MIN_FOR)):
+        return stored
+    default = rule.default
+    if default is None:
+        return vol.UNDEFINED
+    if isinstance(stored, int | float) and not isinstance(stored, bool):
+        return max(float(stored), default)
+    return default
+
+
 def control_curve_schema(options: dict[str, Any]) -> vol.Schema:
-    """The "Heating curve" item (I8, decision H2): the lowest water temperature, and the comfort
-    correction and its limit together; all at both levels. The curve's slope and shift are the
-    Boiler page's (I14.12, ``page_schema``); no room temperature, bend or fallback setpoint is
-    asked (I14.11, the owner's notes 14, 16, 17)."""
+    """The "Heating curve" item (I8, decision H2): the lowest water temperature — its default by
+    the boiler's technology (``lowest_water_default``) —, and the comfort correction and its
+    limit together; all at both levels. The curve's slope and shift are the Boiler page's
+    (I14.12, ``page_schema``); no room temperature, bend or fallback setpoint is asked (I14.11,
+    the owner's notes 14, 16, 17)."""
     control = options.get(CONTROL, {})
 
     def default(key: str) -> Any:
         return control.get(key, CONTROL_DEFAULTS[key])
 
     fields: dict[Any, Any] = {
-        vol.Required("hard_min", default=default("hard_min")): _number(
+        vol.Required("hard_min", default=lowest_water_default(options)): _number(
             *CONTROL_BOUNDS["hard_min"], 0.5, "°C"
         ),
         # I8 (decision F2): the highest water temperature is the circuit's.
@@ -2529,6 +2596,13 @@ def apply_control_curve(options: dict[str, Any], user_input: dict[str, Any]) -> 
     control = dict(options.get(CONTROL, {}))
     keys = ("hard_min", "comfort_correction", "comfort_correction_max_k")
     _set_or_drop(control, user_input, keys)
+    # The owner's decision of 2026-11-30: the technology the lowest was entered for, so a
+    # low-temperature or standard boiler runs only on a value entered for it.
+    technology = lowest_water_rule(options).technology
+    if technology is None or "hard_min" not in control:
+        control.pop(HARD_MIN_FOR, None)
+    else:
+        control[HARD_MIN_FOR] = technology.value
     options[CONTROL] = control
 
 
@@ -2801,6 +2875,8 @@ def _outside(value: Any, bounds: tuple[float | None, float | None]) -> bool:
 # --- applying user input ----------------------------------------------------------------------
 
 BOILER_KEYS = ("class", "dhw", "condensing", "modulation_scale", "bypass")
+# The owner's decision of 2026-11-30: the boiler's facts the monitor's alarms follow, each optional.
+BOILER_FACT_KEYS = (ANTI_CYCLING, IGNITION_TRIES)
 BOILER_PARAMETER_KEYS = (
     "boiler_min_power",
     "boiler_max_power",
@@ -2907,6 +2983,10 @@ def apply_boiler(options: dict[str, Any], user_input: dict[str, Any]) -> None:
             else:
                 signals.pop(GAS_METER_KEY, None)
             options[SIGNALS] = signals
+    # The boiler's facts it shows (the owner's decision of 2026-11-30): set, or dropped where
+    # left empty; a hidden one kept (A3).
+    facts = boiler_facts_shown(options)
+    _set_or_drop(boiler, user_input, tuple(k for k in BOILER_FACT_KEYS if k in facts))
     options[BOILER] = boiler
     params = dict(options.get(PARAMETERS, {}))
     _set_or_drop(params, user_input, tuple(k for k in BOILER_PARAMETER_KEYS if k in shown))
@@ -3093,6 +3173,8 @@ def has_hidden_advanced(options: dict[str, Any]) -> bool:
         # PB-71: a fact about the boiler the user gave at the advanced level; "restore
         # defaults" keeps it, as it keeps the other facts.
         or HEATS_ABOVE in control
+        # So are the boiler's anti-cycling time and ignition tries (2026-11-30).
+        or any(key in options.get(BOILER, {}) for key in BOILER_FACT_KEYS)
     )
 
 
@@ -4237,7 +4319,7 @@ class SmartBoilerConfigFlow(_ControlSteps, ConfigFlow, domain=DOMAIN):
     # 27: the monitor's values that lost their fields go (I14.14).
     # 28: the curve is its slope and shift, the building and the fallback setpoint go (I14.11).
     # 29: a control section that sets the water and holds no slope gets the default (I14.12).
-    MINOR_VERSION = 29
+    MINOR_VERSION = 30
 
     def __init__(self) -> None:
         self.options: dict[str, Any] = {}

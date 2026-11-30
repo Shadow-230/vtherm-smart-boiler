@@ -1,9 +1,9 @@
 """Reports heard on the boiler interface's own MQTT topics (I6, decision 9). Read only.
 
 Home Assistant's MQTT entities write a state only when it changes, so a steady value keeps an old
-``last_reported`` though its device repeats it. The OTGW firmware repeats every value it reads from
-the boiler at least every 60 s, each on its own topic under ``<top>/value/<node>/`` — and only
-while the boiler's data reach it (its ESP's own statistics live deeper, under
+``last_reported`` though its device repeats it. The OTGW firmware repeats every value it reads on
+the boiler's line at least every 60 s, each on its own topic under ``<top>/value/<node>/`` — and
+only while the boiler's data reach it (its ESP's own statistics live deeper, under
 ``otgw-firmware/``, and are not listened to). EMS-ESP publishes the boiler's values together, as
 ``<base>/boiler_data`` (and ``<base>/boiler_data_dhw`` in its single-topic format), every 10 s by
 default — or only on a change, where its publish time is 0. The plugin subscribes to those topics
@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Iterable, Mapping
+from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import callback
@@ -33,21 +34,33 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 
-# The OTGW firmware's topic, under ``<top>/value/<node>/``, for each signal it reads from the
-# boiler: an OpenTherm label, or a status bit.
-OTGW_TOPICS: Mapping[Signal, str] = {
-    Signal.FLAME: "flame",
-    Signal.FLOW: "Tboiler",
-    Signal.RETURN: "Tret",
-    Signal.MODULATION: "RelModLevel",
-    Signal.PRESSURE: "CHPressure",
-    Signal.DHW_ACTIVE: "domestichotwater",
-    Signal.CH_ACTIVE: "centralheating",
-    Signal.FAULT_INDICATION: "fault",
-    Signal.OUTDOOR: "Toutside",
-    Signal.FLUE_GAS: "Texhaust",
-    Signal.CH_SETPOINT: "TSet",
-}
+# The OTGW firmware's topic, under ``<top>/value/<node>/``, for each boiler signal it publishes:
+# an OpenTherm ID's label (``OTGW-Core.h``), or a status bit of ID 0 (``OTGW-Core.ino``). The one
+# copy of the labels: the report times here (``otgw_topics``) and the signals form's suggestions
+# (``config_flow.OTGW_MQTT_SIGNALS``, a view of it) both read it — never a second table.
+OTGW_TOPICS: Mapping[Signal, str] = MappingProxyType(
+    {
+        Signal.FLAME: "flame",  # the boiler's status bit
+        Signal.FLOW: "Tboiler",  # ID 25
+        Signal.RETURN: "Tret",  # ID 28
+        Signal.MODULATION: "RelModLevel",  # ID 17
+        Signal.PRESSURE: "CHPressure",  # ID 18
+        Signal.DHW_ACTIVE: "domestichotwater",  # the boiler's status bit
+        Signal.CH_ACTIVE: "centralheating",  # the boiler's status bit
+        Signal.FAULT_INDICATION: "fault",  # the boiler's status bit
+        Signal.OUTDOOR: "Toutside",  # ID 27
+        Signal.FLUE_GAS: "Texhaust",  # ID 33
+        Signal.CH_SETPOINT: "TSet",  # ID 1: the setpoint the boiler is sent
+        # I14.14: the boiler's own counts (IDs 113 and 114).
+        Signal.FAILED_IGNITIONS: "BurnerUnsuccessfulStarts",
+        Signal.FLAME_LOSSES: "FlameSignalTooLow",
+        # I14.20: hot water — its temperature (ID 26), its setpoint (ID 56), and hot water
+        # enabled as the master (the thermostat or the gateway) sends it: its status bit of ID 0.
+        Signal.DHW_TEMPERATURE: "Tdhw",
+        Signal.DHW_SETPOINT: "TdhwSet",
+        Signal.DHW_ENABLED: "dhw_enable",
+    }
+)
 # EMS-ESP's boiler data, in its nested format and in its single-topic one.
 EMS_ESP_TOPICS = ("boiler_data", "boiler_data_dhw")
 

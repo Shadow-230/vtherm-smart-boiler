@@ -21,6 +21,7 @@ sys.path.insert(0, __file__.rsplit("/", 1)[0])
 import contextlib
 from itertools import pairwise
 
+import history_copy
 from lib import CONTAINER, HA, ROLE_ENTITY, ROOT, SIGNALS, ssh
 from options import (
     BASE_GATEWAY,
@@ -246,12 +247,21 @@ class Run:
 # --- scenarios ------------------------------------------------------------------------------
 
 
+async def start_log(t: float) -> str:
+    """The plugin's start lines in the instance's log since ``t`` (the runner's clock, a few
+    seconds of slack for the instance's) — I14.23's "The history at the start"."""
+    since = dt.datetime.fromtimestamp(t - 5, dt.UTC).strftime("%Y-%m-%dT%H:%M:%S")
+    return await asyncio.to_thread(ssh, history_copy.log_command(since, CONTAINER))
+
+
 async def B1(r: Run):
-    """reload: hand-back, then control resumes as it was"""
+    """reload: hand-back, then control resumes as it was; the history read from its copy, the
+    page's days and burns as before (I14.23)"""
     await r.switch(True)
     await r.ha.wait(60)
     r.check(await r.override(), "override held before the reload")
     entry = await r.ha.entry("vtherm_smart_boiler")
+    before = await history_copy.page_record(r.ha.ws_cmd)
     t = time.time()
     await r.ha.rest("POST", f"/api/config/config_entries/entry/{entry['entry_id']}/reload")
     await r.ha.wait(30)
@@ -264,6 +274,7 @@ async def B1(r: Run):
         in_order(kinds, ["handed_back", "stopped", "started", "took_over"]),
         f"the journal (F18): {kinds}",
     )
+    await history_copy.check_kept(r, entry["entry_id"], before, t, log=lambda: start_log(t))
 
 
 async def B2(r: Run):
@@ -331,13 +342,16 @@ async def _last_ch_false(r: Run, t: float) -> bool:
 
 
 async def B5(r: Run):
-    """three reloads leave exactly one control loop"""
+    """three reloads leave exactly one control loop; each start reads the history from its
+    copy, the page's days and burns as before (I14.23)"""
     await r.switch(True)
     await r.ha.wait(600)
     t = time.time()
     await r.ha.wait(300)
     one = len(r.ha.since(t))
     entry = await r.ha.entry("vtherm_smart_boiler")
+    before = await history_copy.page_record(r.ha.ws_cmd)
+    reloaded = time.time()
     for _ in range(3):
         await r.ha.rest("POST", f"/api/config/config_entries/entry/{entry['entry_id']}/reload")
         await r.ha.wait(20)
@@ -350,6 +364,9 @@ async def B5(r: Run):
         f"commands in 5 min: one loop {one}, after three reloads {after}",
     )
     r.check(await r.override(), "control resumed")
+    await history_copy.check_kept(
+        r, entry["entry_id"], before, reloaded, starts=3, log=lambda: start_log(reloaded)
+    )
 
 
 async def C1(r: Run):
@@ -1050,11 +1067,11 @@ BASE_EXPECT: dict[str, dict[str, object]] = {
     "opentherm_gw": {
         # The starts criterion's instances store the boiler's own curve (shift 5 K): a gateway
         # scenario on one of them is not run (J4 of 2026-11-18).
-        "curve.shift": 1.5,
+        "curve.shift": 1.3,
         "circuit.max_flow": None,
         "vt_boiler_helper": "input_boolean.j4_vt_central_boiler",  # I12.8
         "comfort_correction": False,
-        "curve.slope": 0.96,
+        "curve.slope": 0.97,
     },
     "entity": {
         "write_type": "held",
@@ -1109,7 +1126,9 @@ BASE_READ_WAIT_S = 10.0
 # The gateway topology each scenario needs: the stand-alone gateway's own, the rest the
 # gateway with a wall thermostat — a scenario on an instance of another role is not run (J4 of
 # 2026-11-18: no scenario's role was checked).
-STANDALONE = frozenset({"S1", "S2"})
+# The stand-alone instance's simulator holds the hot-water tank: "heat now" and the ignition
+# counts run there too (tank.py, Z1 to Z8).
+STANDALONE = frozenset({"S1", "S2", "Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8"})
 # The configuration's role (devenv/config/*.yaml, input_text.j4_role): a scenario runs only on
 # an instance of its role — the gateway's scenarios not on a relay, an entity path, a stand-alone
 # gateway or a starts instance, and the other way round (the test session's review of
@@ -1380,10 +1399,12 @@ async def E4(r: Run):
 
 
 async def C6(r: Run):
-    """no outdoor reading at all: the last value held 3 h (decision 9), with a repair issue
-    after 15 min naming it; then the last day's mean of the recorded readings — the cold-day
-    value where under 6 h were recorded (I14.11, the owner's answer) — never zero heat; a
-    reading back ends both"""
+    """no outdoor reading at all: the last value held 1 h (the owner's decision of 2026-11-30;
+    3 h before), with a repair issue after 15 min naming it; then the last day's mean of the
+    recorded readings — the cold-day value where under 6 h were recorded (I14.11, the owner's
+    answer) — never zero heat; a reading back ends both. After the cold day the water falls back
+    to the curve's at the ramp's rate, 1 K a minute, not at once: the ramp works both ways (the
+    owner's decision of 2026-11-30)"""
     await r.switch(True)
     await r.ha.wait(60)
     for sig in ("outdoor", "weather"):
@@ -1400,7 +1421,8 @@ async def C6(r: Run):
     r.check(
         any(i.startswith("outdoor_lost_") for i in issues), f"repair issue after 15 min: {issues}"
     )
-    await r.ha.wait(3 * 3600)
+    # Past the hour's hold, counted from the last reading before the failure: 20 + 50 min.
+    await r.ha.wait(3000)
     st = await r.st("control_state")
     reasons = st["attributes"].get("reasons") or []
     source = st["attributes"].get("outdoor_source")
@@ -1424,6 +1446,33 @@ async def C6(r: Run):
     r.check(not any(i.startswith("outdoor_lost_") for i in issues), f"issue gone: {issues}")
     back = (await r.st("control_state"))["attributes"].get("outdoor_source")
     r.check(back in ("sensor", "weather"), f"a reading back: {back}")
+    if source != "cold_day":
+        r.note("no fall to see: the day's mean stood in, the water near the curve's already")
+        return
+    # The cold day's water (the curve at −15 °C) falls to the curve's from the next decision (5 min
+    # at most) at the ramp's 1 K a minute: a minute after the target fell by more than 5 K, the
+    # water written is still over 2 K above it, the ramp named (S-23, kept on 2026-11-30).
+    high = sp[-1][1] if sp else None
+    fell = await r.ha.until(lambda: _target_below(r, None if high is None else high - 5.0), 420, 15)
+    t_fell = time.time()
+    await r.ha.wait(60)
+    st = await r.st("control_state")
+    target = st["attributes"].get("target")
+    written = [v for _k, v in r.cmds(t_fell, "setpoint")]
+    r.check(
+        fell is not None
+        and isinstance(target, (int, float))
+        and bool(written)
+        and written[-1] > target + 2.0
+        and "ramp" in (st["attributes"].get("reasons") or []),
+        f"the fall from the cold day ramped: from {high} to target {target}, "
+        f"written {written[-3:]}, reasons {st['attributes'].get('reasons')}",
+    )
+
+
+async def _target_below(r: Run, value: float | None) -> bool:
+    target = await r.attr("control_state", "target")
+    return value is not None and isinstance(target, (int, float)) and target < value
 
 
 SCENARIOS.update({f.__name__: f for f in (D4, E4, C6)})
@@ -2063,23 +2112,25 @@ async def _control_is(r: Run, state: str) -> bool:
 
 
 async def I1(r: Run):
-    """I11.1: "Control on" ticked together with another change in "Control mode" (condensing):
-    the entry reloads and the reload's new run takes the boiler — the old one, its options being
-    replaced, never takes it, so nothing is handed back at its stop"""
+    """I11.1: "Control on" ticked together with another change in "Control mode" (the hot-water
+    priority — the technology, "condensing" before, would block control for a lowest water not
+    entered for it since 2026-11-30): the entry reloads and the reload's new run takes the
+    boiler — the old one, its options being replaced, never takes it, so nothing is handed back
+    at its stop"""
     entry_id = (await r.ha.entry("vtherm_smart_boiler"))["entry_id"]
     seen = await save_options(r.ha.rest, entry_id, {}, ("mode",))
-    condensing = seen["seen"]["mode"].get("condensing")
-    if not isinstance(condensing, bool):
-        raise NotRun('"Control mode" shows no condensing question on this instance')
+    priority = seen["seen"]["mode"].get("dhw_priority")
+    if not isinstance(priority, bool):
+        raise NotRun('"Control mode" shows no hot-water priority on this instance')
     await r.ha.wait(30)
     t = time.time()
     try:
         await save_options(
             r.ha.rest,
             entry_id,
-            {CONTROL_ON: True, "condensing": not condensing},
+            {CONTROL_ON: True, "dhw_priority": not priority},
             ("mode",),
-            required=[CONTROL_ON, "condensing"],
+            required=[CONTROL_ON, "dhw_priority"],
         )
         await r.ha.wait(60)
         r.ent.update(await r.ha.entities())
@@ -2095,7 +2146,7 @@ async def I1(r: Run):
     finally:
         await r.switch(False)
         await r.ha.wait(10)
-        await save_options(r.ha.rest, entry_id, {"condensing": condensing}, ("mode",))
+        await save_options(r.ha.rest, entry_id, {"dhw_priority": priority}, ("mode",))
         await r.ha.wait(30)
 
 

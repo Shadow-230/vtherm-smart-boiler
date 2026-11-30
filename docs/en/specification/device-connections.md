@@ -4,7 +4,7 @@
 
 Status: current. **The plugin does not read these files yet.** Today the same facts are in its
 code. This document records them device by device, in the format the plugin will read after the
-first release ([the plan](../development/plans/plan-device-templates.md)). Names and values are
+first release ([the plan](../development/plans/plan-device-templates-2.md)). Names and values are
 in English in every language.
 
 ## 1. Three layers
@@ -178,6 +178,11 @@ access:
         outdoor: Toutside
         flue_gas: Texhaust
         ch_setpoint: TSet
+        failed_ignitions: BurnerUnsuccessfulStarts
+        flame_losses: FlameSignalTooLow
+        dhw_temperature: Tdhw
+        dhw_setpoint: TdhwSet
+        dhw_enabled: dhw_enable
 ```
 
 `CS` lapses unless repeated, and `CH=0` stays until `CH=1` or a gateway reset. Without a thermostat

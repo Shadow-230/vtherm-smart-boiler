@@ -161,8 +161,10 @@ def _verdict(data: MonitorData) -> Value:
 
 def _reason(reason: Reason) -> dict[str, Any]:
     """A verdict reason: its code, kind, value and limit; for a problem whether 0.2.2's control
-    changes it (S-22) — false is "not changed yet"; where one says more, why it was not judged
-    (S-17: the building model an estimate only)."""
+    changes it (S-22) — false is "not changed"; where one says more, why it was not judged
+    (S-17: the building model an estimate only); and the figures beside it, where known — the
+    shares of burns under 10 and 3 minutes beside the start loss, the mean return beside the
+    condensing share, the boiler's lowest output against the design load beside the load."""
     shown: dict[str, Any] = {
         "code": reason.code.value,
         "kind": reason.kind.value,
@@ -173,8 +175,14 @@ def _reason(reason: Reason) -> dict[str, Any]:
         shown["changed_by_control"] = reason.changed_by_control
     if reason.detail is not None:
         shown["detail"] = reason.detail
-    if reason.very_short_share is not None:  # I13.5: beside the short burns' share
+    if reason.very_short_share is not None:  # I13.5: beside the start loss
         shown["very_short_share"] = round(reason.very_short_share, 3)
+    if reason.short_share is not None:
+        shown["short_share"] = round(reason.short_share, 3)
+    if reason.mean_return is not None:
+        shown["mean_return"] = round(reason.mean_return, 1)
+    if reason.min_to_design is not None:
+        shown["min_to_design"] = round(reason.min_to_design, 2)
     return shown
 
 
@@ -187,6 +195,14 @@ def _verdict_attributes(data: MonitorData) -> dict[str, Any]:
         "monitoring_since": _time(data.monitoring_since),
         # P-96: days left out because the plugin controlled the boiler in them.
         "days_left_out": None if verdict is None else verdict.days_left_out,
+        # A verdict on fewer than 21 days with heating is provisional (the TEST trial), or on
+        # less than 60 % of its reference season seen: the share not seen, and which season.
+        "provisional": None if verdict is None else verdict.provisional,
+        "heating_days": None if verdict is None else verdict.heating_days,
+        "season_unseen": None if verdict is None else _round(verdict.season_unseen, 3),
+        "season_reference": None
+        if verdict is None or verdict.season_reference is None
+        else verdict.season_reference.value,
         # I13.4: the boiler's lowest and highest output against the house's design load.
         "sizing": None
         if sizing is None
@@ -195,6 +211,7 @@ def _verdict_attributes(data: MonitorData) -> dict[str, Any]:
             "max_power_kw": _round(sizing.max_power_kw, 1),
             "design_load_kw": _round(sizing.design_load_kw, 1),
             "design_outdoor": _round(sizing.design_outdoor, 1),
+            "min_to_design": _round(sizing.min_to_design, 2),
         },
     }
 
@@ -415,7 +432,8 @@ BOILER_SENSORS: tuple[BoilerSensorDescription, ...] = (
         options=[v.value for v in Verdict],
         value_fn=_verdict,
         attributes_fn=_verdict_attributes,
-        attribute_units={"design_outdoor": ("°C", 1)},  # inside ``sizing``
+        # Inside ``sizing``, and inside each reason.
+        attribute_units={"design_outdoor": ("°C", 1), "mean_return": ("°C", 1)},
     ),
     BoilerSensorDescription(
         key="signal_problems",
@@ -572,6 +590,10 @@ class BoilerSensor(SmartBoilerEntity, SensorEntity):
         units = self.entity_description.attribute_units
         if self.entity_description.key == "verdict":
             attributes["reasons_text"] = _reasons_text(self.coordinator, attributes["reasons"])
+            if units is not None:
+                attributes["reasons"] = [
+                    in_system_units(reason, units, self.system) for reason in attributes["reasons"]
+                ]
             if attributes["sizing"] is not None and units is not None:
                 attributes["sizing"] = in_system_units(attributes["sizing"], units, self.system)
         elif units is not None:

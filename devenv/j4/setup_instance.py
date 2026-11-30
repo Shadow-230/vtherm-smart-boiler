@@ -8,7 +8,9 @@ its device threshold at 1 (VT's thresholds are 0 by default, and 0 turns a thres
 on the gateway role, whose bedroom uses it. The three VT zones, each counted by VT's central
 boiler; the bath reads its window sensor (W2). The simulated gateway. Smart Boiler's entry for the
 role — the gateway roles with the base the flow asks first (``base.py`` walks the rest), the relay
-and entity paths in full; VT's two thresholds as the plugin suggests them (I14.12). Each part is
+and entity paths in full; VT's two thresholds as the plugin suggests them (I14.12); on the
+stand-alone role, a single-function boiler with the simulator's hot-water tank and the boiler's
+ignition counts mapped (``TANK_SIGNALS``, J4's ``tank.py``). Each part is
 skipped where its entry exists. Once Home Assistant is back, the base's curve is set as the
 Boiler page sets it, for every role but the relay's: the entry holds the default (I14.12, 1.2 for
 the radiators), and no settings form asks the curve.
@@ -72,6 +74,22 @@ SIGNALS = {
 GATEWAY_READ_BACKS = {
     "ch_setpoint": "sensor.otgw_sim_boiler_control_setpoint",
     "ch_enabled": "binary_sensor.otgw_sim_boiler_master_ch_enabled",
+}
+# The role that holds the simulator's hot-water tank (devenv/config/standalone.yaml) and maps the
+# boiler's ignition counts — J4's "heat now" and counters scenarios (devenv/j4/tank.py): its
+# boiler a single-function one with a tank; the tank's temperature (ID 26), the setpoint the
+# boiler confirms (ID 56), hot water enabled and the counts (IDs 113, 114) as the gateway shows
+# them, the user's writable setpoint and the boiler's switch-on difference from the simulator.
+TANK_ROLE = "standalone"
+TANK_BOILER = "single_tank"
+TANK_SIGNALS = {
+    "dhw_temperature": "sensor.otgw_sim_boiler_dhw_temp",
+    "dhw_setpoint": "sensor.otgw_sim_boiler_dhw_setpoint",
+    "dhw_setpoint_control": "number.boiler_sim_dhw_setpoint",
+    "dhw_enabled": "binary_sensor.otgw_sim_boiler_master_dhw_enabled",
+    "dhw_hysteresis": "sensor.boiler_sim_dhw_hysteresis",
+    "failed_ignitions": "sensor.otgw_sim_boiler_unsuccessful_burner_starts",
+    "flame_losses": "sensor.otgw_sim_boiler_flame_signal_too_low",
 }
 # Instance 1's base as the flow first asks it (options.py BASE_GATEWAY); base.py walks the rest.
 # I14.12: the curve's slope and shift, the ramp and the decision interval are the Boiler page's —
@@ -195,10 +213,62 @@ def vt_zone(zone: str, function: str, window: str | None = None) -> list[Step]:
     return [*steps, ("menu", "finalize")]
 
 
-def _sb_common(connection: str, mode: str) -> list[Step]:
+def vt_device(name: str, device: str, thermometer: str) -> list[Step]:
+    """I14.8 (T4): a thermostat for one more device in a room — an electric heater beside the
+    radiator's valve, say — on the room's thermometer, on TPI, counted by VT's central boiler."""
     return [
-        ("form", "connection", {"connection": connection, "heat_source": "gas", "type": "combi"}),
-        ("form", "mode", {"control_mode": mode, "condensing": True, "dhw_priority": True}),
+        ("form", "user", {"thermostat_type": "thermostat_over_switch"}),
+        ("menu", "main"),
+        (
+            "form",
+            "main",
+            {
+                "name": name,
+                "temperature_sensor_entity_id": thermometer,
+                "used_by_controls_central_boiler": True,
+            },
+        ),
+        ("menu", "features"),
+        ("form", "features", {}),
+        ("menu", "type"),
+        ("form", "type", {"underlying_entity_ids": [device], "proportional_function": "tpi"}),
+        ("menu", "finalize"),
+    ]
+
+
+def vt_parent(name: str, children: Sequence[str], thermometer: str) -> list[Step]:
+    """I14.8 (T4): a parent with one setpoint over a room's VT thermostats — VT's over_climate on
+    their climates — which VT's central boiler does not count: it counts the children, or it
+    would count the room twice."""
+    return [
+        ("form", "user", {"thermostat_type": "thermostat_over_climate"}),
+        ("menu", "main"),
+        (
+            "form",
+            "main",
+            {
+                "name": name,
+                "temperature_sensor_entity_id": thermometer,
+                "used_by_controls_central_boiler": False,
+            },
+        ),
+        ("menu", "features"),
+        ("form", "features", {}),
+        ("menu", "type"),
+        ("form", "type", {"underlying_entity_ids": list(children)}),
+        ("menu", "finalize"),
+    ]
+
+
+def _sb_common(connection: str, mode: str, boiler_type: str = "combi") -> list[Step]:
+    return [
+        (
+            "form",
+            "connection",
+            {"connection": connection, "heat_source": "gas", "type": boiler_type},
+        ),
+        # The boiler's technology (the owner's decision of 2026-11-30; "condensing" before).
+        ("form", "mode", {"control_mode": mode, "technology": "condensing", "dhw_priority": True}),
         ("form", "name", {"name": "Smart Boiler", "level": "advanced"}),
     ]
 
@@ -226,8 +296,11 @@ def sb_gateway(role: str, wall_setpoint: bool) -> list[Step]:
     signals = (
         SIGNALS | GATEWAY_READ_BACKS | ({"room_setpoint": WALL_SETPOINT} if wall_setpoint else {})
     )
+    tank = role == TANK_ROLE
+    if tank:
+        signals |= TANK_SIGNALS
     return [
-        *_sb_common("opentherm_gw", "full"),
+        *_sb_common("opentherm_gw", "full", TANK_BOILER if tank else "combi"),
         ("menu", "interface"),
         ("form", "interface", interface),
         ("form?", "interface", interface),  # with a thermostat its own setpoint, shown again

@@ -990,7 +990,7 @@ async def test_an_entry_from_before_drops_the_options_that_are_gone(
     )
     await left_control_store(hass, entry)
     await setup(hass, entry)
-    assert entry.minor_version == 29
+    assert entry.minor_version == 30
     # Minor version 3 (X6): the lowest water temperature 0.2.1 used, kept.
     assert entry.options["control"] == {
         "write_path": "entity",
@@ -1045,7 +1045,7 @@ async def test_the_alarm_migration_moves_to_the_add_water_threshold(
     await left_control_store(hass, entry)
     await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
-    assert entry.minor_version == 29
+    assert entry.minor_version == 30
     stored = entry.options["monitor"]
     assert "pressure_low_warning" not in stored
     assert "pressure_low_alarm" not in stored
@@ -1085,7 +1085,7 @@ async def test_the_alarm_migration_keeps_an_offered_reaction_and_raises_no_issue
     await left_control_store(hass, entry)
     await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
-    assert entry.minor_version == 29
+    assert entry.minor_version == 30
     assert entry.options["control"]["alarm_reactions"] == {"write_ignored": "hand_back"}
     assert ir.async_get(hass).async_get_issue(DOMAIN, f"reactions_removed_{entry.entry_id}") is None
 
@@ -1121,7 +1121,7 @@ async def test_migration_keeps_the_floor_of_a_control_section_without_it(
     await left_control_store(hass, entry)
     await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
-    assert entry.minor_version == 29
+    assert entry.minor_version == 30
     stored = entry.options.get("control")
     if hard_min is None:
         assert stored == control
@@ -1261,11 +1261,15 @@ STORED_BY_MINOR[27] = BEFORE_28  # I14.14: the monitor's judgements without fiel
 # I14.11 (28): the curve as its slope and shift, fitted to the old one — −18 °C / 55 °C, the
 # radiators' exponent 1.3 (one circuit, no room listed); the design outdoor temperature measured.
 CURRENT_OPTIONS = BEFORE_28 | {
-    "control": {**BEFORE_28["control"], "curve": {"slope": 0.9, "shift": 1.5}},
+    "control": {**BEFORE_28["control"], "curve": {"slope": 0.9, "shift": 1.4}},
     "parameters": {"boiler_min_power": 4.0, "boiler_max_power": 25.0},
 }
 STORED_BY_MINOR[28] = CURRENT_OPTIONS
-STORED_BY_MINOR[29] = CURRENT_OPTIONS  # I14.12: a slope held stays as it is
+STORED_BY_MINOR[29] = CURRENT_OPTIONS | {  # I14.12: a slope held stays as it is
+    # 2026-11-30 (30): the old flue-gas warning default stored goes, so the new one applies.
+    "monitor": {**CURRENT_OPTIONS["monitor"], "flue_gas_warning": 85.0}
+}
+STORED_BY_MINOR[30] = CURRENT_OPTIONS
 
 
 def through_21(section: dict[str, Any]) -> dict[str, Any]:
@@ -1307,7 +1311,7 @@ async def test_an_entry_from_before_keeps_the_high_pressure_limits_it_ran_with(
         domain=DOMAIN, title="Boiler", data={}, options=options, version=1, minor_version=minor
     )
     await setup(hass, entry)
-    assert entry.minor_version == 29
+    assert entry.minor_version == 30
     assert entry.options["monitor"] == expected  # I14.14: the days of data have no field
     key = f"{entry.entry_id}_alarm_pressure_high"
     found = er.async_get(hass).async_get_entity_id("binary_sensor", DOMAIN, key)
@@ -1321,7 +1325,7 @@ async def test_an_entry_from_before_keeps_the_high_pressure_limits_it_ran_with(
     [
         (  # I14.11 (28): fitted with the building's −18 °C, which then goes
             {"control": {"curve": {"design_outdoor": -18.0, "design_flow": 55.0}}},
-            {"control": {"curve": {"slope": 0.9, "shift": 1.5}}, "parameters": {}},
+            {"control": {"curve": {"slope": 0.9, "shift": 1.4}}, "parameters": {}},
             False,
         ),
         (  # no design flow: no curve; the building, and with it the design load, gone at 27
@@ -1344,7 +1348,7 @@ async def test_an_entry_from_before_keeps_the_high_pressure_limits_it_ran_with(
         ),
         (  # the building's −20 °C fits the curve
             {"control": {"curve": {"design_flow": 55.0}}, "parameters": {"design_outdoor": -20.0}},
-            {"control": {"curve": {"slope": 0.86, "shift": 1.4}}, "parameters": {}},
+            {"control": {"curve": {"slope": 0.87, "shift": 1.2}}, "parameters": {}},
             False,
         ),
         (
@@ -1374,7 +1378,7 @@ async def test_the_curves_design_outdoor_temperature_becomes_the_buildings(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 29
+    assert entry.minor_version == 30
     assert dict(entry.options) == expected
     assert ("replaces the building's -20.0 °C" in caplog.text) is replaced
 
@@ -1411,7 +1415,7 @@ async def test_an_upgraded_entry_keeps_the_comfort_correction_it_ran_with(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 29  # through the later steps too
+    assert entry.minor_version == 30  # through the later steps too
     assert entry.options.get("control") == (None if expected is None else through_21(expected))
 
 
@@ -1434,7 +1438,7 @@ async def test_an_upgraded_entry_drops_foreign_heat(hass: HomeAssistant) -> None
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 29
+    assert entry.minor_version == 30
     # I8.7c (minor version 20): the zone moved to the circuit the options implied; 25
     # (I12.11): the only circuit takes every room, its list and the zones' section gone.
     implied = {"id": "main", "control": "unmixed_shared"}
@@ -1495,7 +1499,7 @@ async def test_an_upgraded_entry_drops_the_correction_range(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 29
+    assert entry.minor_version == 30
     assert entry.options["control"] == through_21(expected)
 
 
@@ -1562,7 +1566,7 @@ async def test_an_upgraded_entry_keeps_the_heat_loss_it_entered(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 29
+    assert entry.minor_version == 30
     assert dict(entry.options) == expected
 
 
@@ -1589,7 +1593,7 @@ async def test_room_temperature_only_reads_as_monitoring_only(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 29
+    assert entry.minor_version == 30
     assert entry.options["boiler"] == boiler | {"control_mode": expected}
 
 
@@ -1640,7 +1644,7 @@ async def test_the_mqtt_topics_are_stored_once(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 29
+    assert entry.minor_version == 30
     assert entry.options["boiler"] == expected_boiler
     assert entry.options["control"] == through_21(expected_control)
     assert ("is replaced by the control's" in caplog.text) is (boiler.get("mqtt_node") == "old")
@@ -1693,7 +1697,7 @@ async def test_a_gateways_monitor_mode_is_monitoring_only(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 29
+    assert entry.minor_version == 30
     assert entry.options["boiler"] == expected_boiler
     assert entry.options["control"] == through_21(expected_control)
 
@@ -1762,7 +1766,7 @@ async def test_a_relay_answers_and_limits_follow_the_signals(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 29
+    assert entry.minor_version == 30
     assert dict(entry.options) == expected
 
 
@@ -1811,7 +1815,7 @@ async def test_the_read_backs_become_boiler_signals(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 29
+    assert entry.minor_version == 30
     assert entry.options["signals"] == expected_signals
     assert entry.options["control"] == through_21({"write_path": "opentherm_gw", "hard_min": 25.0})
     assert ("is replaced by the control's read-back" in caplog.text) is (
@@ -1894,7 +1898,7 @@ async def test_the_highest_water_temperature_becomes_the_circuits(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 29
+    assert entry.minor_version == 30
     # Minor version 20 gave each circuit its list of zones (none here); 25 drops the only
     # circuit's (I12.11: it takes every room) — one circuit in each case here.
     if isinstance(expected.get("control"), dict):
@@ -1959,7 +1963,7 @@ async def test_the_zones_become_the_circuits(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 29
+    assert entry.minor_version == 30
     if expected is None:  # left at 20; 25 drops the zones' section, and an only circuit's list
         expected = {k: v for k, v in options.items() if k != "zones"}
     assert dict(entry.options) == expected
@@ -1998,7 +2002,7 @@ async def test_the_rooms_come_from_vt_after_the_migration(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 29
+    assert entry.minor_version == 30
     assert dict(entry.options) == {"circuits": expected, "monitor": {}}  # I14.14 (27)
 
 
@@ -2053,7 +2057,7 @@ async def test_an_upgraded_entry_drops_the_zone_values(hass: HomeAssistant) -> N
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 29
+    assert entry.minor_version == 30
     # 20 left the zone that is no mapping for the check; 25 (I12.11) drops the zones' section.
     assert dict(entry.options) == {"monitor": {}}  # I14.14 (27): the days of data, no field
 
@@ -2074,7 +2078,7 @@ async def test_an_upgraded_entry_drops_the_reference_room(hass: HomeAssistant) -
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 29
+    assert entry.minor_version == 30
     assert dict(entry.options) == kept
 
 
@@ -2087,7 +2091,7 @@ async def test_an_upgraded_entry_drops_the_reference_room(hass: HomeAssistant) -
         ),
         (  # Manual at 20 °C
             {"write_path": "opentherm_gw", "curve": {"design_flow": 55.0}},
-            {"write_path": "opentherm_gw", "curve": {"slope": 0.96, "shift": 1.5}},
+            {"write_path": "opentherm_gw", "curve": {"slope": 0.97, "shift": 1.3}},
         ),
         (  # no design flow: not entered
             {"write_path": "opentherm_gw", "curve": {"room_mode": "auto"}},
@@ -2117,7 +2121,7 @@ async def test_an_upgraded_entry_keeps_the_curves_room_it_ran_with(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 29
+    assert entry.minor_version == 30
     assert entry.options["control"] == through_21(expected)
 
 
@@ -2172,7 +2176,7 @@ async def test_vts_central_boiler_takes_over_the_demand_settings(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 29
+    assert entry.minor_version == 30
     assert entry.options["control"] == through_21(expected)
     found = ir.async_get(hass).async_get_issue(DOMAIN, f"vt_settings_moved_{entry.entry_id}")
     if told is None:
@@ -2216,7 +2220,7 @@ async def test_frost_protection_moving_to_vt_is_told_once(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 29
+    assert entry.minor_version == 30
     assert not {"frost_limit", "frost_release"} & set(entry.options["control"])
     issue_id = f"frost_moved_to_vt_{entry.entry_id}"
     found = ir.async_get(hass).async_get_issue(DOMAIN, issue_id)
@@ -2252,8 +2256,8 @@ async def test_an_entry_of_any_earlier_minor_version_migrates_to_this_ones_optio
     I12.10): frost protection is VT's, the zones' section with the only circuit's list (25,
     I12.11): the rooms are VT's, the modulation cap's tick and value (26, I14.3), the monitor's
     values that lost their fields (27, I14.14), the curve as its slope and shift, the
-    building's design outdoor temperature gone (28, I14.11), and the default slope where none is
-    held (29, I14.12). Every
+    building's design outdoor temperature gone (28, I14.11), the default slope where none is
+    held (29, I14.12), and the old flue-gas warning default gone (30, 2026-11-30). Every
     starting point ends with the same options;
     an entry already current is left as it is, and warns of nothing."""
     from homeassistant.helpers import issue_registry as ir
@@ -2289,9 +2293,9 @@ async def test_an_entry_of_any_earlier_minor_version_migrates_to_this_ones_optio
     ("circuits", "curve", "expected"),
     [
         # One circuit, a room on it listed as underfloor: the curve ran with 1.1.
-        ([{"id": "main", "underfloor": ["climate.a"]}], {"design_flow": 35.0}, (0.44, -0.7)),
+        ([{"id": "main", "underfloor": ["climate.a"]}], {"design_flow": 35.0}, (0.46, -0.9)),
         # An exponent entered wins over the rooms'.
-        ([{"id": "main"}], {"design_flow": 55.0, "exponent": 1.4}, (0.93, 2.9)),
+        ([{"id": "main"}], {"design_flow": 55.0, "exponent": 1.4}, (0.94, 2.5)),
         # Several circuits: the straight one's rooms, convectors only — 1.4; offset kept as shift.
         (
             [
@@ -2304,10 +2308,10 @@ async def test_an_entry_of_any_earlier_minor_version_migrates_to_this_ones_optio
                 {"id": "b", "zones": ["climate.c"], "convectors": ["climate.c"]},
             ],
             {"design_flow": 60.0, "design_outdoor": -20.0, "offset": 2.0},
-            (0.95, 5.2),
+            (0.96, 4.9),
         ),
         # The circuits unreadable: the radiators' 1.3.
-        ("not a list", {"design_flow": 55.0}, (0.96, 1.5)),
+        ("not a list", {"design_flow": 55.0}, (0.97, 1.3)),
         # Already a slope: left as it is.
         ([{"id": "main"}], {"slope": 1.2, "shift": -1.0}, (1.2, -1.0)),
     ],
@@ -2333,7 +2337,7 @@ async def test_the_curve_becomes_its_slope_and_shift(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 29
+    assert entry.minor_version == 30
     slope, shift = expected
     assert dict(entry.options) == {
         "circuits": circuits,
@@ -2389,15 +2393,15 @@ async def test_a_newer_entry_is_refused(
 
 
 def _stored_days(start: float, count: int, settings: str) -> dict[str, dict[str, Any]]:
-    """Days of a boiler cycling twice an hour, as the plugin stores them."""
+    """Days of a boiler cycling twice an hour with 2-minute burns, as the plugin stores them."""
     from custom_components.vtherm_smart_boiler.core.daily import DaySummary
 
     days = {}
     for d in range(count):
         begin = start + d * DAY
         day = DaySummary(
-            begin, begin + DAY, DAY, 48, 48, 48, 8 * 3600.0, DAY,
-            8 * 3600.0, 8 * 3600.0, 7.0, None, settings=settings,
+            begin, begin + DAY, DAY, 48, 48, 48, 48 * 120.0, DAY,
+            48 * 120.0, 48 * 120.0, 7.0, None, settings=settings,
         )  # fmt: skip
         days[str(int(begin))] = day.to_dict()
     return days
@@ -2436,9 +2440,10 @@ async def test_the_verdict_comes_from_the_days_kept_across_a_restart(
     assert len(coordinator.daily) == 20
     assert coordinator.analysis is not None
     verdict = coordinator.analysis.verdict
-    # All short burns: found from the stored days, and shown as "not changed yet" (answer K).
+    # All short burns: their starts' cost found from the stored days, and shown as "not
+    # changed" (answer K).
     assert verdict.verdict.value == "not_worth_it"
-    [short] = [r for r in verdict.reasons if r.code.value == "short_burns"]
+    [short] = [r for r in verdict.reasons if r.code.value == "start_loss_high"]
     assert short.changed_by_control is False
     stored = hass_storage[f"{DOMAIN}.{entry.entry_id}"]["data"]
     assert len(stored["daily"]) >= 20
@@ -2686,7 +2691,8 @@ async def test_short_hot_water_draws_are_no_ignition_problem(
     hass: HomeAssistant, freezer, hot_water: bool, alarm: str
 ) -> None:
     """P47: a combi boiler's short draws are hot water, not flames lost after ignition; the
-    same short burns for heating are."""
+    same short burns for heating are — 3 or more within 15 min, the call for heat not known (the
+    owner's decision of 2026-11-30)."""
     freezer.move_to(datetime(2026, 1, 10, 6, tzinfo=UTC))
     boiler = FakeBoiler(hass, (Signal.FLAME, Signal.FLOW, Signal.DHW_ACTIVE))
     boiler.set_many({Signal.FLAME: False, Signal.FLOW: 30.0, Signal.DHW_ACTIVE: False})
@@ -2695,9 +2701,9 @@ async def test_short_hot_water_draws_are_no_ignition_problem(
     entry = MockConfigEntry(domain=DOMAIN, title="Boiler", data={}, options=options)
     await setup(hass, entry)
     # Y1: a count is judged with the flame known for half its window at least (12 h a day).
-    freezer.tick(timedelta(hours=7))
-    for _ in range(12):  # twelve 40-second burns
-        freezer.tick(timedelta(minutes=30))
+    freezer.tick(timedelta(hours=12))
+    for _ in range(12):  # twelve 40-second burns, 4 minutes apart
+        freezer.tick(timedelta(minutes=4))
         boiler.set_many({Signal.DHW_ACTIVE: hot_water, Signal.FLAME: True})
         await hass.async_block_till_done()
         freezer.tick(timedelta(seconds=40))
@@ -2741,14 +2747,62 @@ async def test_the_boilers_own_failed_start_count_judges_unstable_ignition(
     assert ignition.state == alarm
 
 
+async def test_the_boilers_anti_cycling_time_and_tries_set_the_alarms_limits(
+    hass: HomeAssistant, freezer
+) -> None:
+    """The owner's decision of 2026-11-30: a boiler whose anti-cycling time is 7 min can start
+    at most 6.7 times an hour — 7 starts are the alarm, below the default 12; with 5 tries before
+    a lockout, 3 failed starts in a day are not."""
+    freezer.move_to(datetime(2026, 1, 10, 6, tzinfo=UTC))
+    boiler = FakeBoiler(hass, (Signal.FLAME, Signal.FLOW))
+    boiler.set_many({Signal.FLAME: False, Signal.FLOW: 30.0})
+    counter = "sensor.fake_boiler_failed_starts"
+    hass.states.async_set(counter, "40")
+    entry = entry_for(boiler)
+    options = {
+        **entry.options,
+        "signals": {**entry.options["signals"], "failed_ignitions": counter},
+        # No hot water: every burn heats.
+        "boiler": {"dhw": "none", "anti_cycling_min": 7.0, "ignition_tries": 5.0},
+    }
+    entry = MockConfigEntry(domain=DOMAIN, title="Boiler", data={}, options=options)
+    await setup(hass, entry)
+    freezer.tick(timedelta(hours=13))
+    for count in range(41, 44):
+        freezer.tick(timedelta(minutes=30))
+        hass.states.async_set(counter, str(count))
+        await hass.async_block_till_done()
+    for _ in range(7):  # seven 2-minute burns within the hour
+        freezer.tick(timedelta(minutes=6))
+        boiler.set(Signal.FLAME, True)
+        await hass.async_block_till_done()
+        freezer.tick(timedelta(minutes=2))
+        boiler.set(Signal.FLAME, False)
+        await hass.async_block_till_done()
+    freezer.tick(timedelta(minutes=1))
+    await analyse_now(entry.runtime_data)
+    await entry.runtime_data.async_refresh()  # the monitor's next run judges the alarms
+    await hass.async_block_till_done()
+    starts = hass.states.get(entity_id(hass, entry, "binary_sensor", "alarm_frequent_starts"))
+    assert (starts.state, starts.attributes["level"], starts.attributes["limit"]) == (
+        "on",
+        "alarm",
+        6.7,
+    )
+    ignition = hass.states.get(entity_id(hass, entry, "binary_sensor", "alarm_unstable_ignition"))
+    assert (ignition.state, ignition.attributes["limit"]) == ("off", 4.0)
+    assert ignition.attributes["basis"] == "last_day"
+
+
 @pytest.mark.parametrize(("lost", "alarm"), [(False, "off"), (True, "on")])
 async def test_a_tpi_zones_short_pulses_are_no_ignition_problem(
     hass: HomeAssistant, freezer, zones: FakeZones, lost: bool, alarm: str
 ) -> None:
     """R6, A2: a TPI zone at 10 % keeps its duty cycle through the cycle while its relay pulses.
-    Burns that follow the relay — lit after it closes, out after it opens — lost no flame; the
-    same short burns going out while the relay is still closed are flames lost. The room enters
-    the history as the refresh that follows its change reads it (I12.7b)."""
+    Burns that follow the relay — lit after it closes, out after it opens — lost no flame; short
+    burns going out while the relay is still closed, three in one call for heat, are flames lost
+    (the owner's decision of 2026-11-30). The room enters the history as the refresh that follows
+    its change reads it (I12.7b)."""
     freezer.move_to(datetime(2026, 1, 10, 6, tzinfo=UTC))
     boiler = FakeBoiler(hass, (Signal.FLAME, Signal.FLOW))
     boiler.set_many({Signal.FLAME: False, Signal.FLOW: 30.0})
@@ -2768,8 +2822,15 @@ async def test_a_tpi_zones_short_pulses_are_no_ignition_problem(
         boiler.set(Signal.FLAME, True)
         await hass.async_block_till_done()
         if lost:
+            for _ in range(2):  # lit again twice in the same call
+                freezer.tick(timedelta(seconds=15))
+                boiler.set(Signal.FLAME, False)  # out while the relay is still closed
+                await hass.async_block_till_done()
+                freezer.tick(timedelta(seconds=10))
+                boiler.set(Signal.FLAME, True)
+                await hass.async_block_till_done()
             freezer.tick(timedelta(seconds=15))
-            boiler.set(Signal.FLAME, False)  # out while the relay is still closed
+            boiler.set(Signal.FLAME, False)
             freezer.tick(timedelta(seconds=5))
             await relay("idle")
         else:
@@ -2778,7 +2839,7 @@ async def test_a_tpi_zones_short_pulses_are_no_ignition_problem(
             freezer.tick(timedelta(seconds=2))
             boiler.set(Signal.FLAME, False)  # out once the relay has opened
         await hass.async_block_till_done()
-        freezer.tick(timedelta(seconds=268))
+        freezer.tick(timedelta(seconds=218 if lost else 268))
     # P-80: the count comes from the analysis' burns, as of its last run.
     await analyse_now(entry.runtime_data)
     await hass.async_block_till_done()
@@ -3615,7 +3676,7 @@ async def test_an_unrelated_option_keeps_the_stored_days(
     }
     await setup(hass, entry)
     await hass.async_block_till_done(wait_background_tasks=True)
-    # The stored days decide (short burns found, "not changed yet" — answer K).
+    # The stored days decide (costly starts found, "not changed" — answer K).
     assert entry.runtime_data.analysis.verdict.verdict.value == "not_worth_it"
     if change.get("signals") == "add pressure":
         signals = dict(entry.options["signals"]) | {"pressure": boiler.entity(Signal.PRESSURE)}
@@ -4208,5 +4269,45 @@ async def test_the_default_slope_is_stored_once_at_the_upgrade(
     )
     entry.add_to_hass(hass)
     assert await async_migrate_entry(hass, entry)
-    assert entry.minor_version == 29
+    assert entry.minor_version == 30
     assert entry.options["control"].get("curve") == expected
+
+
+@pytest.mark.parametrize(
+    ("stored", "kept", "reviewed"),
+    [(85.0, None, False), (87.0, 87.0, True), (None, None, False)],
+    ids=["old_default", "chosen", "nothing_stored"],
+)
+async def test_an_upgraded_entry_moves_the_old_flue_gas_default_and_reviews_a_chosen_one(
+    hass: HomeAssistant, stored: float | None, kept: float | None, reviewed: bool
+) -> None:
+    """The owner's decision of 2026-11-30 (minor version 30): a stored flue-gas warning of 85 °C,
+    the old default, goes so 90 °C applies, with no notice; any other stays, and a fixable
+    warning issue asks the user to review it; nothing stored stays as it is. A value changed in
+    the options afterwards ends the review: the setup that follows has no issue."""
+    from homeassistant.helpers import issue_registry as ir
+
+    boiler = FakeBoiler(hass, (Signal.FLAME, Signal.FLOW, Signal.FLUE_GAS))
+    boiler.set_many({Signal.FLAME: False, Signal.FLOW: 30.0, Signal.FLUE_GAS: 40.0})
+    entry = entry_for(boiler)
+    monitor = {} if stored is None else {"flue_gas_warning": stored, "flue_gas_alarm": 100.0}
+    options = {**entry.options, "monitor": monitor}
+    entry = MockConfigEntry(
+        domain=DOMAIN, title="Boiler", data={}, options=options, version=1, minor_version=29
+    )
+    await setup(hass, entry)
+    assert entry.minor_version == 30
+    assert entry.options.get("monitor", {}).get("flue_gas_warning") == kept
+    warning = entry.runtime_data.config.monitor.alarms.flue_gas.warning
+    assert warning == (kept or 90.0)
+    issue_id = f"changed_default_flue_gas_warning_{entry.entry_id}"
+    issue = ir.async_get(hass).async_get_issue(DOMAIN, issue_id)
+    assert (issue is not None) == reviewed
+    if issue is None:
+        return
+    assert (issue.is_fixable, issue.severity) == (True, ir.IssueSeverity.WARNING)
+    assert issue.translation_placeholders["value"] == "87 °C"
+    changed = {**entry.options, "monitor": {"flue_gas_warning": 88.0, "flue_gas_alarm": 100.0}}
+    hass.config_entries.async_update_entry(entry, options=changed)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert ir.async_get(hass).async_get_issue(DOMAIN, issue_id) is None

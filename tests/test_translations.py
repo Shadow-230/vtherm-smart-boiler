@@ -366,7 +366,7 @@ def test_x6_texts_are_translated() -> None:
     assert switch["state_attributes"]["wall_thermostat_setpoint"]["name"]
     assert _values(switch, "wall_thermostat_warning") == {w.value for w in WallWarning}
     wall = SOURCE["issues"]["wall_thermostat_fallback"]
-    assert set(PLACEHOLDER.findall(wall["description"])) == {"value"}
+    assert set(PLACEHOLDER.findall(wall["description"])) == {"value", "limit"}
     unknown = SOURCE["issues"]["wall_thermostat_fallback_unknown"]
     assert not PLACEHOLDER.findall(unknown["description"])
     sensor = SOURCE["entity"]["sensor"]["lowest_water_suggestion"]
@@ -566,7 +566,7 @@ def test_y2_texts_are_translated() -> None:
 
 def test_y3_texts_are_translated() -> None:
     """Y3: the heating threshold's sensor with its attributes and the source of each value
-    (P-90); the verdict's new reasons, "changed by control" with its "not changed yet" text and
+    (P-90); the verdict's new reasons, "changed by control" with its "not changed" text and
     the "estimate only" detail (S-22, S-32, S-17, S-43); the switch's verdict (S-43); the two
     reset buttons; the installation's issues with the circuits they name (P-94); the building
     texts saying an entered value always wins (P-92) — in every language."""
@@ -608,8 +608,12 @@ def test_y3_texts_are_translated() -> None:
             assert set(PLACEHOLDER.findall(issue["description"])) == {"circuits"}, key
     verdict = SOURCE["entity"]["sensor"]["verdict"]["state_attributes"]
     not_changed = verdict["changed_by_control"]["state"]["false"]
-    assert not_changed.startswith("Not changed yet")
-    assert "anti-cycling is planned" in not_changed
+    # The owner's decision of 2026-11-30: control changes mainly condensing, and can add starts
+    # (BRE 2017; the Salford test) — nothing promised for later.
+    assert not_changed.startswith("Not changed by control")
+    assert "mainly changes condensing" in not_changed
+    assert "can add starts" in not_changed
+    assert "planned" not in not_changed
     # PB-75: no version or file the user does not have, no nested parentheses (the text is
     # shown inside parentheses after the reason).
     for language in ALL_LANGUAGES:
@@ -1451,3 +1455,41 @@ def test_i14_21_heat_now_texts_are_translated() -> None:
             "value",
         }
     assert set(SOURCE["services"]["heat_hot_water_now"]["fields"]) == {"config_entry_id"}
+
+
+@pytest.mark.parametrize("language", ["en.json", *LANGUAGES])
+def test_the_ignition_alarms_basis_is_translated(language: str) -> None:
+    """The owner's decision of 2026-11-30: unstable ignition says what it judged — burns under a
+    minute in one call, the boiler's counts over a day, or the days of the last 7 with a rise —
+    and the boiler's two facts its alarms follow have their texts."""
+    from custom_components.vtherm_smart_boiler.core.alarms import CALL, LAST_DAY, WEEK
+
+    texts = json.loads((TRANSLATIONS / language).read_text(encoding="utf-8"))
+    ignition = texts["entity"]["binary_sensor"]["alarm_unstable_ignition"]["state_attributes"]
+    assert ignition["basis"]["name"]
+    assert set(ignition["basis"]["state"]) == {CALL, LAST_DAY, WEEK}
+    for flow in ("config", "options"):
+        boiler = texts[flow]["step"]["boiler"]
+        for key in ("anti_cycling_min", "ignition_tries"):
+            assert boiler["data"][key], (flow, key)
+            assert boiler["data_description"][key], (flow, key)
+
+
+@pytest.mark.parametrize("language", ["en.json", *LANGUAGES])
+def test_each_changed_defaults_review_is_translated(language: str) -> None:
+    """The owner's decision of 2026-11-30: each review of a changed default has its issue —
+    the values the code fills in, the two choices and the two refusals."""
+    from custom_components.vtherm_smart_boiler.changed_defaults import (
+        CHANGED_DEFAULTS,
+        placeholders,
+    )
+
+    texts = json.loads((TRANSLATIONS / language).read_text(encoding="utf-8"))
+    for change in CHANGED_DEFAULTS:
+        issue = texts["issues"][change.translation_key]
+        assert issue["title"]
+        step = issue["fix_flow"]["step"]["init"]
+        filled = set(placeholders(change, 1.0, lambda _unit, _value: ""))
+        assert set(PLACEHOLDER.findall(step["description"])) == filled
+        assert set(step["menu_options"]) == {"keep", "use_default"}
+        assert set(issue["fix_flow"]["abort"]) == {"not_running", "default_does_not_fit"}

@@ -149,11 +149,18 @@ def test_summary_of_a_cycling_boiler() -> None:
     assert summary.load_below_min is not None
     assert summary.load_below_min.value == pytest.approx(1.0)
     assert set(summary.by_outdoor) == {5.0}
+    # The burns at half modulation: 10 minutes of 4 + 0.5 · 20 kW of 24, 350 s at full rate.
+    assert summary.heating.full_rate_s == pytest.approx(8 * 48 * 350.0)
+    assert summary.mean_return == pytest.approx(45.0)
+    # The 4 kW minimum against a 7 kW design load (0.2 kW/K over 35 K): 0.57, a large boiler.
+    assert summary.min_to_design == pytest.approx(4.0 / 7.0)
     result = verdict(summary)
     # The load below the minimum power is a problem 0.2.2's control does not change (answer K).
     assert result.verdict is Verdict.NOT_WORTH_IT
-    [load] = [r for r in result.reasons if r.code.value == "load_often_below_min_power"]
+    [load] = [r for r in result.reasons if r.code.value == "load_below_min_large_boiler"]
     assert load.changed_by_control is False
+    [loss] = [r for r in result.reasons if r.code.value == "start_loss_low"]
+    assert loss.value == pytest.approx(3.2 / (350.0 + 17.0))
 
 
 def test_summary_with_minimal_mapping() -> None:
@@ -718,3 +725,35 @@ def test_the_outdoor_bins_use_the_short_burn_limit_set() -> None:
     summary = summarize(cycling_history(days=1), ParameterSet(), 0, DAY, options)
     assert summary.heating.short_burns == 48
     assert summary.by_outdoor[5.0].short_burns == 48
+
+
+def test_the_full_rate_time_weighs_heating_burns_by_the_burners_share() -> None:
+    """The start loss counts the fuel burnt as time at the boiler's full rate: 10 minutes at
+    half modulation between 4 and 24 kW are 350 s (range scale) or 300 s (capacity scale, never
+    below the minimum's 4/24); hot-water burns are left out. Unknown — none, not part — without
+    both outputs, the modulation, or the modulation throughout every heating burn."""
+    history = cycling_history(days=1)
+    history.signals[Signal.DHW_ACTIVE] = Series([(0, False), (5 * MIN, True), (15 * MIN, False)])
+    powers = params(boiler_min_power=4.0, boiler_max_power=24.0)
+    assert summarize(history, powers, 0, DAY).heating.full_rate_s == pytest.approx(47 * 350.0)
+    capacity = MonitorOptions(modulation_scale=ModulationScale.CAPACITY)
+    by_capacity = summarize(history, powers, 0, DAY, capacity).heating.full_rate_s
+    assert by_capacity == pytest.approx(47 * 300.0)
+    for missing in (params(boiler_max_power=24.0), params(boiler_min_power=4.0)):
+        assert summarize(history, missing, 0, DAY).heating.full_rate_s is None
+    history.signals[Signal.MODULATION] = Series([(0, 50.0), (12 * HOUR, None)])
+    assert summarize(history, powers, 0, DAY).heating.full_rate_s is None
+    del history.signals[Signal.MODULATION]
+    assert summarize(history, powers, 0, DAY).heating.full_rate_s is None
+
+
+def test_the_summary_gives_the_mean_return_and_the_verdict_takes_it() -> None:
+    """The mean return during heating burns sits beside the condensing share in the summary and
+    in the verdict's condensing reason; without a return mapped there is none."""
+    history = cycling_history()
+    summary = summarize(history, ParameterSet(), 0, 8 * DAY)
+    assert summary.mean_return == pytest.approx(45.0)
+    [good] = [r for r in verdict(summary).reasons if r.code is ReasonCode.GOOD_CONDENSING]
+    assert good.mean_return == pytest.approx(45.0)
+    del history.signals[Signal.RETURN]
+    assert summarize(history, ParameterSet(), 0, 8 * DAY).mean_return is None

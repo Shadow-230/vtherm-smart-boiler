@@ -38,6 +38,14 @@ describe("the chart", () => {
     expect(chartFor({ ...owner, design_flow: 72 }).waterTo).toBe(80);
   });
 
+  // The owner's decision of 2026-11-30: a standard boiler without its manual's lowest water —
+  // the plugin sends none, and the page shows "—" instead of the 20 °C that only stands in.
+  it("has no lowest where none is entered, and the chart starts below the room reference", () => {
+    const none = { ...SETTINGS, hard_min: null };
+    expect(waterBounds(none)).toEqual({ lowest: null, highest: 70 });
+    expect(chartFor(none)).toMatchObject({ waterFrom: 15, waterTo: 75 });
+  });
+
   it("places points warmer to the left and colder to the right, as boiler manuals draw it", () => {
     const chart = chartFor(SETTINGS);
     expect(place(chart, 20, 75)).toEqual({ x: 0, y: 0 });

@@ -1,4 +1,5 @@
-"""Boiler signals, room temperatures and valve openings, and command counters."""
+"""Boiler signals, room temperatures and valve openings, command counters and, with a hot-water
+tank, the boiler's own switch-on difference."""
 
 from __future__ import annotations
 
@@ -46,6 +47,8 @@ async def async_setup_platform(
     for zone in hub.sim.zones:
         entities += [RoomSensor(hub, zone.zone_id), OpeningSensor(hub, zone.zone_id)]
     entities.append(CounterSensor(hub))
+    if hub.sim.tank is not None:
+        entities.append(DhwHysteresis(hub))
     async_add_entities(entities)
 
 
@@ -119,4 +122,38 @@ class CounterSensor(SimEntity, SensorEntity):
             "ch_writes": commands.ch_writes,
             "dhw_enable_writes": commands.dhw_enable_writes,
             "override_active": sim.plant.override_active(self.hub.now()),
+            **self._tank(),
         }
+
+    def _tank(self) -> dict[str, Any]:
+        """With a tank: its setpoint's writes — counted and logged through a restart too — the
+        setpoint the component started again from, and the tank's own state, for J4's checks."""
+        tank = self.hub.sim.tank
+        if tank is None:
+            return {}
+        return {
+            "dhw_setpoint_writes": tank.write_count,
+            "dhw_setpoint_log": [[round(t, 1), v] for t, v in tank.writes],
+            "dhw_setpoint_restored": tank.restored,
+            "dhw_setpoint": tank.setpoint,
+            "dhw_temperature": round(tank.temperature, 2),
+            "dhw_charging": tank.charging,
+            "dhw_charge_held": tank.held,
+            "dhw_setpoint_frozen": tank.frozen_at is not None,
+        }
+
+
+class DhwHysteresis(SimEntity, SensorEntity):
+    """The boiler's own switch-on difference for the tank, as EMS-ESP shows its "hysteresis on":
+    negative, in kelvin."""
+
+    _attr_native_unit_of_measurement = "K"
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    def __init__(self, hub: SimHub) -> None:
+        super().__init__(hub, "dhw_hysteresis", "hot-water hysteresis on")
+
+    @property
+    def native_value(self) -> float | None:
+        tank = self.hub.sim.tank
+        return None if tank is None else -tank.difference_k

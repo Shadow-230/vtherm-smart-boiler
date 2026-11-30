@@ -27,6 +27,7 @@ from custom_components.vtherm_smart_boiler.core.hand_back import (
     third_value_judged,
     timeout_lapsed,
     timeout_late,
+    value_check_kind,
     watch_foreign,
 )
 
@@ -57,6 +58,44 @@ def test_an_expiring_target_is_released_at_the_hand_back_value_or_away_from_ours
     """An expiring value lapses to the device's own: a value away from both the plugin's last
     value and the lowest just written counts."""
     assert released(EXPIRING, read_back, reported_after=True) is shown_released
+
+
+@pytest.mark.parametrize(
+    ("held", "own_control", "kind"),
+    [
+        (True, False, CheckKind.VALUE),
+        (True, True, CheckKind.LEAVES_VALUE),
+        (False, False, CheckKind.LEAVES_VALUE),
+        (False, True, CheckKind.LEAVES_VALUE),
+    ],
+)
+def test_a_held_target_handed_to_its_own_control_is_judged_as_an_expiring_one(
+    held: bool, own_control: bool, kind: CheckKind
+) -> None:
+    """F27 (J4, 2026-11-30): a held target keeps the hand-back value it was given — unless that
+    value hands the device to its own control, whose own value is then the expected result,
+    read back as on an expiring target; never a value only another controller could hold."""
+    assert value_check_kind(held=held, own_control=own_control) is kind
+
+
+@pytest.mark.parametrize(
+    ("read_back", "own_value_counts", "shown_released"),
+    [
+        (50.0, False, True),  # the hand-back value shows it, whatever happened since
+        (38.0, True, True),  # the device's own value
+        (38.0, False, False),  # the same with a trace of an outage since: a start value
+        (25.0, True, False),  # still the lowest written first
+        (45.0, True, False),  # still the plugin's
+    ],
+)
+def test_the_devices_own_value_counts_only_where_it_may_be_judged(
+    read_back: float, own_value_counts: bool, shown_released: bool
+) -> None:
+    """F27 with F7: a held device handed to its own control that lost the command — restarted,
+    back with its own start value — shows a value away from ours too; there the hand-back value
+    alone shows the release, and the target stays owed and is written again."""
+    found = released(EXPIRING, read_back, reported_after=True, own_value_counts=own_value_counts)
+    assert found is shown_released
 
 
 @pytest.mark.parametrize(

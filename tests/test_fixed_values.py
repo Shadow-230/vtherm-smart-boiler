@@ -33,11 +33,14 @@ from custom_components.vtherm_smart_boiler.core import (
     hand_back,
     heat,
     limits,
+    lowest_water,
     metrics,
     readings,
     relay,
+    season,
     signal_check,
     stops,
+    verdict,
     zone_watch,
 )
 from custom_components.vtherm_smart_boiler.core import heat_now as core_heat_now
@@ -60,7 +63,7 @@ ROWS: list[tuple[str, Any, Any]] = [
     ("lost link: 5 min stale", controller.OUTAGE_LOST_S, 300.0),
     ("lost link: within 10 min", controller.OUTAGE_WINDOW_S, 600.0),
     ("lost link: back after 60 s", controller.OUTAGE_BACK_S, 60.0),
-    ("outdoor hold 3 h", curve.DEFAULT_HOLD_S, 3 * H),
+    ("outdoor hold 1 h", curve.DEFAULT_HOLD_S, H),
     ("no reading: the last day's mean, 24 h", curve.DAY_MEAN_WINDOW_S, 24 * H),
     ("no reading: the mean needs 6 h recorded", curve.DAY_MEAN_MIN_S, 6 * H),
     ("outdoor time constant 3 h", curve.DEFAULT_TIME_CONSTANT_S, 3 * H),
@@ -147,6 +150,10 @@ ROWS: list[tuple[str, Any, Any]] = [
     ("the shift's bounds", curve.SHIFT_BOUNDS, (-15.0, 15.0)),
     ("a fixed mild bend of 1.2 (the owner's answer 1b)", curve.CURVE_BEND, 1.2),
     ("the 25 C migration floor", control_config.MIGRATED_HARD_MIN, 25.0),
+    # The owner's decision of 2026-11-30: the lowest water by the boiler's technology.
+    ("the lowest water: 20 C condensing", limits.LOWEST_WATER_CONDENSING, 20.0),
+    ("the lowest water: 40 C low-temperature", limits.LOWEST_WATER_LOW_TEMPERATURE, 40.0),
+    ("the lowest water: 10-75 C", control_config.CONTROL_BOUNDS["hard_min"], (10.0, 75.0)),
     ("a flow rise of 5 K as proof of heat", relay.PROOF_FLOW_RISE_K, 5.0),
     ("20 remembered contexts", relay.CONTEXTS_KEPT, 20),
     ("50 % known flame", alarms.KNOWN_SHARE, 0.5),
@@ -175,21 +182,89 @@ ROWS: list[tuple[str, Any, Any]] = [
     # I14.15: the boiler stops once the rooms are warm.
     ("a stop is the flame off for 30 min", stops.STOP_S, 30 * 60.0),
     ("rooms keep calling after 6 h without a stop", stops.KEEP_CALLING_S, 6 * H),
-    ("a room short by 0.2 K or more", stops.BELOW_K, 0.2),
+    ("a room short by 0.5 K or more", stops.BELOW_K, 0.5),
     ("the shares over the last day", stops.SHARE_S, 24 * H),
     ("a share rests on 1 h known at least", stops.MIN_KNOWN_S, H),
     # I14.14: the monitor's judgements, with no field.
     ("frequent starts: the alarm above 12 in an hour", alarms.DEFAULT_FREQUENT_STARTS_PER_HOUR, 12),
+    # The owner's decision of 2026-11-30: the monitor on the published evidence.
+    ("frequent starts: 2-min burns after the anti-cycling time", alarms.ANTI_CYCLING_BURN_MIN, 2.0),
+    ("the anti-cycling time 0-60 min", alarms.ANTI_CYCLING_RANGE_MIN, (0.0, 60.0)),
     ("frequent starts: a warning above 6 an hour", alarms.SUSTAINED_STARTS_PER_HOUR, 6),
     ("frequent starts: the warning over 3 h", alarms.SUSTAINED_S, 3 * H),
     ("unstable ignition: a burn under a minute", alarms.DEFAULT_UNSTABLE_BURN_S, 60.0),
-    ("unstable ignition: more than 10 a day", alarms.DEFAULT_UNSTABLE_BURNS_PER_DAY, 10),
+    ("unstable ignition: more than 2 in one call", alarms.UNSTABLE_BURNS_PER_CALL, 2),
+    ("unstable ignition: within 15 min, the call unknown", alarms.UNSTABLE_CLUSTER_S, 900.0),
     ("unstable ignition: a count's rise above 2 a day", alarms.COUNTER_RISES_PER_DAY, 2),
+    ("unstable ignition: a rise on 2 days", alarms.COUNTER_RISE_DAYS, 2),
+    ("unstable ignition: of the last 7", alarms.COUNTER_WEEK_DAYS, 7),
+    ("the boiler's tries 1-10", alarms.IGNITION_TRIES_RANGE, (1, 10)),
+    ("the flue-gas warning: the datasheet's + 5 K", alarms.FLUE_GAS_DATASHEET_MARGIN_K, 5.0),
+    ("fouling: a rise above 5 K at like power", alarms.DEFAULT_FLUE_RISE_K, 5.0),
+    ("fouling: 10 K with the power unknown", alarms.FLUE_RISE_UNKNOWN_POWER_K, 10.0),
+    ("fouling: bands of 10 points", alarms.MODULATION_BAND, 10.0),
+    ("the wall-thermostat warning below 18 C", lowest_water.WALL_THERMOSTAT_LOW, 18.0),
+    # The short burn: ASHRAE 103's boiler on-time, 9.7 min (NISTIR 6913); TPI's 10 min (EST 2010).
     ("the short burn: under 10 minutes", metrics.DEFAULT_SHORT_BURN_S, 600.0),
+    # The fuel's dew point (Bosch; Arena 2013; BEIS 2022); a fuel not said takes gas's.
     ("the condensing return: 55 C for gas", metrics.DEFAULT_CONDENSING_RETURN, 55.0),
+    ("the condensing return: 51 C for LPG", metrics.LPG_CONDENSING_RETURN, 51.0),
     ("the condensing return: 47 C for fuel oil", metrics.OIL_CONDENSING_RETURN, 47.0),
+    # The owner's decision of 2026-11-30: the VT cycle warned about, by the fuel (Honeywell DT90).
+    ("a VT cycle under 10 min warned for gas", metrics.GAS_CYCLE_ADVICE.shortest_cycle_min, 10.0),
+    ("VT's minimal activation 60 s for gas", metrics.GAS_CYCLE_ADVICE.min_on_s, 60.0),
+    ("a VT cycle under 20 min warned for oil", metrics.OIL_CYCLE_ADVICE.shortest_cycle_min, 20.0),
+    ("VT's minimal activation 240 s for oil", metrics.OIL_CYCLE_ADVICE.min_on_s, 240.0),
     ("the verdict: 7 days of data first", config.MONITORING_DAYS, 7.0),
     ("the verdict: then the latest 28 days", config.VERDICT_WINDOW_DAYS, 28),
+    # 2026-11-30, the verdict on the published evidence (scope.md's rows; literature.md).
+    # The TEST trial of heat-loss meters: 7 days ±33 %, 21 days 15-28 %; Annex 71's 3 weeks.
+    ("the verdict: firm from 21 days with heating", verdict.FIRM_HEATING_DAYS, 21),
+    # The owner's decision of 2026-11-30: by outdoor band to a reference season (Landry et al.
+    # 2016's bins); the average season of Reg. 811/2013, Annex VII, Table 12, until 52 weeks of
+    # days are kept, then the house's own year up to 15 C; 60 % seen the plugin's choice.
+    ("the verdict's outdoor bands: 5 K", season.BAND_K, 5),
+    ("the average season: 4,910 hours", sum(season.AVERAGE_SEASON.values()), 4910),
+    ("the house's own year from 52 weeks kept", season.FULL_YEAR_S, 364 * DAY),
+    ("the house's own year up to 15 C", season.SEASON_TOP, 15),
+    ("the verdict: firm from 60 % of the season seen", season.FIRM_SEASON_SEEN, 0.6),
+    # The plugin's own (searched, nothing found): the 3-of-4 rule.
+    ("not worth it: 3 of 4 criteria judged", verdict.CRITERIA_JUDGED_CONDENSING, 3),
+    ("not worth it: 2 of 3 without condensing", verdict.CRITERIA_JUDGED_NON_CONDENSING, 2),
+    # ASHRAE 103: 1.3-1.4 starts an hour over a season, 2 at most (NISTIR 6913; DOE 1997).
+    (
+        "the verdict: few starts up to 1.5 an hour",
+        verdict.VerdictOptions().few_starts_per_hour,
+        1.5,
+    ),
+    (
+        "the verdict: frequent starts above 3",
+        verdict.VerdictOptions().frequent_starts_per_hour,
+        3.0,
+    ),
+    # EST/GASTEC 2009, Appendix B: 322 %·s per start, the 17 s of cross-light and stabilising.
+    ("the start loss: 3.2 s of full input a start", metrics.START_LOSS_S, 3.2),
+    ("the start loss: and 17 s of light-up", metrics.START_LIGHT_UP_S, 17.0),
+    # About what a controls upgrade gains (CEE 2018: 1.9 %; control classes 1-4 %, BRE 2017).
+    ("the start loss: a problem from 1 %", verdict.VerdictOptions().start_loss_limit, 0.01),
+    # The EST/GASTEC trial's Table 3: 1.5 % lost at 3 minutes (Bennett et al. 2019).
+    ("burns under 3 minutes shown apart", metrics.VERY_SHORT_BURN_S, 180.0),
+    # Below the dew point "for the majority of the year" (BEIS 2022).
+    ("little condensing: under half", verdict.VerdictOptions().low_condensing_share, 0.5),
+    # About 6 points under outdoor reset's 96 / 90 / 80 % (Butcher 2004).
+    ("good condensing: 90 % for gas", verdict.good_condensing_for("gas"), 0.9),
+    ("good condensing: 85 % for LPG", verdict.good_condensing_for("lpg"), 0.85),
+    ("good condensing: 75 % for oil", verdict.good_condensing_for("oil"), 0.75),
+    ("good condensing: gas's for a fuel not said", verdict.good_condensing_for(None), 0.9),
+    # A minimum of about 0.3 / 0.15 times the design load over a reference season (Ecodesign,
+    # derived); 0.5: a plant size ratio above 3 at a 1:6 turndown (Bennett and Elwell 2020).
+    ("the load: often below from 30 %", verdict.VerdictOptions().below_min_power_share, 0.3),
+    (
+        "the load: rarely below under 10 %",
+        verdict.VerdictOptions().rarely_below_min_power_share,
+        0.1,
+    ),
+    ("the load: a large boiler from half", verdict.VerdictOptions().large_min_power, 0.5),
     # I14.21: the built-in "heat now" (the owner's script of 2026-11-30).
     ("heat now: the switch-on difference + 1 K", core_heat_now.STEP_K, 1.0),
     ("heat now: 5 K where no difference is known", core_heat_now.DEFAULT_DIFFERENCE_K, 5.0),

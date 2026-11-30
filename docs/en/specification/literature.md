@@ -43,6 +43,33 @@ repository. Each line says what the plugin takes from the source.
   system from gas to heat pump. *Sustainability* 16, 4710.
   [doi:10.3390/su16114710](https://doi.org/10.3390/su16114710). Weather compensation beside
   zoned rooms.
+- Siemens. *RVL482 heating controller, installation instructions*, p. 50: the maximum rise of the
+  flow setpoint, 1–600 K/h, off by default, "prevents cracking noise in piping". Danfoss (2021).
+  *ECL Comfort 210/296/310, application A231/A331*, AQ000086469805en, p. 72: the reference ramped
+  up after a setback, against load peaks, off by default. Weil-McLain (2023). *NURO boiler
+  controller, advanced manual*, SVF-725-3000, p. 26: the setpoint change limit, off or
+  0.1–2 °F/s, against the burner's firing rate overreacting. The ramp's reasons and its 1 K a
+  minute; none of them sets a domestic default. They limit only the rise and give no reason a
+  fall must be immediate: the plugin slows the fall too, its own choice from its simulation
+  (1.27 times the boiler's own starts with the ramp both ways against 1.46 upward only, the
+  comfort correction on, a daily swing at −5 °C; `tests/sim/test_control_loop.py`).
+- ASHRAE Guideline 36, Addendum y (2021), §5.21.4.1: the supply reset in 5-minute steps, at most
+  +7 °F (3.9 K) a step up — the ramp's 1 K a minute lies near it; the lowest supply 90 °F (32 °C)
+  for condensing plants and 155 °F (68 °C) for non-condensing ones — why a standard boiler gets
+  no default lowest water (its manual's value is asked) and the setting reaches 75 °C.
+- Danfoss. *Underfloor heating handbook*, AG000086464394en. EN 1264's floor surface limits: 29 °C,
+  35 °C at the edges, 33 °C in bathrooms. Uponor. *Technical information Siccus 14* (1118340) and
+  *Sport facilities* (1066458): a floor's design supply, the 29 °C surface passed above a supply
+  of about 54 °C, and a temperature limiter on the supply "as a rule". The texts of an unmixed
+  floor: its limit, and a limiter the plugin is not. *Read online (search extracts).*
+- Council Directive 92/42/EEC on efficiency requirements for new hot-water boilers fired with liquid
+  or gaseous fuels, Article 2: a low-temperature boiler runs continuously at a supply of 35–40 °C,
+  possibly condensing at times; a standard boiler, a low-temperature boiler and a condensing
+  boiler are its three types. The technology the plugin asks, and the low-temperature boiler's
+  lowest water, 40 °C. *Read online (search extract).*
+- Vaillant. *VRC 470 installation instructions*: heating curve 0.2–4.0, factory 1.2; minimum flow
+  15–90 °C, default 15 °C. A condensing boiler's lowest water, 20 °C, a little warmer. *Read
+  online (search extract).*
 
 ## Burner cycling
 
@@ -67,6 +94,14 @@ repository. Each line says what the plugin takes from the source.
   output*. Doctoral thesis, Czech Technical University in Prague. Bartusek, J. (2014). *Dynamics
   of heating surfaces and radiators including control valves*. Master's thesis, Brno University of
   Technology. How long radiators keep their heat through a short stop: the restart pause.
+- Honeywell (2008). *DT90 digital room thermostat, datasheet*, EN0H-8578, p. 6: gas boilers 6
+  cycles an hour with 1 minute minimum on and off, oil boilers 3 cycles an hour with 4 minutes.
+  The VT cycle warned about — 10 minutes for gas, 20 for oil — and VT's minimal activation the
+  user guide suggests, 60 and 240 seconds.
+- The boilers' own restart locks, by default: Wolf CGB-2, parameter HG09, 7 minutes (1–30; manual,
+  search extract); Bosch and Buderus, code 202 for heat requests less than 10 minutes apart
+  (EMS-ESP's `tips-and-tricks.md`); Vaillant ecoTEC plus, d.02, 20 minutes (2–60; installation
+  manual 0020238195_08, §10.1). Why a gas boiler's VT cycle is not shorter than 10 minutes.
 
 ## Monitoring and the building
 
@@ -99,6 +134,130 @@ repository. Each line says what the plugin takes from the source.
 - Lomas, K. J. et al. (2018). *Renewable and Sustainable Energy Reviews*. The independent evidence
   of savings from heating controls is weak: no difference shown where the ranges overlap.
 
+## The monitor's alarms
+
+Read for the owner's decision of 2026-11-30, "we update according to the publications".
+
+- Makers' installation manuals on the anti-cycling time, the pause a boiler keeps after a heating
+  burn: 3 min by default on Bosch Heatronic, Buderus, Worcester Bosch Greenstar CDi, Baxi,
+  Potterton and Navien NCB boilers; 5 min on Weishaupt WTC-GB; 7 min on Wolf CGB-2. *Read online
+  (search extracts).* With 2-minute burns a boiler starts at most 60 ÷ (that time + 2) times an
+  hour, 12 with 3 minutes: the frequent-starts alarm, and the optional anti-cycling time.
+- Vaillant (2021). *ecoTEC plus VU ..6/6-5 OVZ (H-GB) installation and maintenance instructions*,
+  0020238195_08. The anti-cycling time d.02, 2–60 min, 20 by default, shortened as the flow
+  setpoint rises (§10.1, p. 29); flue gas of 77–86 °C at full power with 80/60 °C water, and flue
+  gas minus return of 2–7 K at the lowest power against 13–30 K at the highest, with 50/30 °C water
+  (technical data): the anti-cycling time, the flue-gas warning at 90 °C, and the fouling warning
+  judged within one modulation band.
+- GASTEC at CRE, AECOM, EA Technology for the Energy Saving Trust (2010). *In-situ monitoring of
+  efficiencies of condensing boilers – TPI control project extension*, GaC3700. The hour in 3 or 6
+  TPI periods (p. 6): the starts warning's 6 an hour; a room thermostat's dead band of 0.5–1 °C
+  (pp. 7–8): a room counts as short from 0.5 K.
+- Seifert, J., Knorr, M., Zirngibl, J. (2015). The new EN 15316-2 – a standard for calculating the
+  additional energy use of emission systems. *REHVA Journal* 05/2015, 45–48, Table 1. Rooms swing
+  0.9–1.8 K under their controllers: a room counts as short from 0.5 K.
+- Resideo and Honeywell radiator-thermostat data sheets: EN 215 lets a thermostatic valve's
+  hysteresis reach 1 K. *Read online (search extracts).* A room counts as short from 0.5 K.
+- GASTEC at CRE for the Energy Saving Trust (2009). *In-situ monitoring of efficiencies of
+  condensing boilers and use of secondary heating*, GaC3563. A 60-second burn loses about 4 % to
+  the purge (Table 3, p. 18); a combination boiler fires for seconds at a short tap (p. 17):
+  hot-water burns are left out of unstable ignition.
+- Makers' manuals and fault lists on ignition tries: a lockout after 5 failed ignitions on Ideal
+  Logic+ and Vogue, Worcester C1, Baxi Heat 616 and Remeha Calenta boilers. *Read online (search
+  extracts).* Remeha (2021). *Servicehandleiding Tzerra Ace*, 7680249 v.05: counters of failed
+  starts and flame losses, a lockout after 5 flame losses. A lockout's tries: the counters' alarm,
+  and the optional ignition tries.
+- Technical Safety BC (2021). *Incident summary II-1271688-2021*. Boilers approved to ANSI Z21.13
+  try 3 times, then lock out for an hour; a boiler logged 4 lockouts for failed ignition in 7
+  weeks before a delayed ignition blew its flue apart: the counters' alarm at 3 rises a day, and
+  the warning for rises on 2 days of 7.
+- U.S. Department of Energy (2012). *Steam Tip Sheet #7: Clean boiler waterside heat transfer
+  surfaces*, DOE/GO-102012-3597. Trend the flue gas at a constant firing rate; deposits raise it,
+  about 1 % of efficiency per 40 °F (22 K): the fouling warning judged at like power.
+- Poujoulat's notice on plastic flues, class T120 (EN 14471), and Wolf's installation manual, whose
+  flue limiter trips at 110 °C. *Read online (search extracts).* The flue-gas alarm at 100 °C.
+- World Health Organization (2018). *WHO Housing and health guidelines*, chapter 4 (NCBI Bookshelf
+  NBK535294). Indoors at least 18 °C in the cold season, a strong recommendation; warmer for the
+  old and the ill. *Read online (search extract).* The wall-thermostat warning below 18 °C.
+
+## The control verdict
+
+The sources of the verdict's values (the owner's decision of 2026-11-30, "we update according to
+the publications"). Works listed above are named by author and year.
+
+- GASTEC at CRE for the Energy Saving Trust (2009). *In-situ monitoring of efficiencies of
+  condensing boilers and use of secondary heating*, final report GaC3563. Table 3 (p. 18) and its
+  model in Appendix B (p. 89): each start loses about 3.2 s of the boiler's full input (purge and
+  light-up), against the burn and its 17 s of light-up — 1.5 % at 3 minutes, 4.1 % at 1 minute.
+  The fuel lost to starts, and burns under 3 minutes shown apart.
+- GASTEC at CRE, AECOM, EA Technology for the Energy Saving Trust (2010). *In-situ monitoring
+  of efficiencies of condensing boilers – TPI control project extension*, GaC3700. TPI needs a
+  burn of at least 10 minutes (p. 63): the 10-minute short burn.
+- Liu, S. T. (2002). *Proposed revisions of part of the test procedures for furnaces and boilers
+  in ASHRAE Standard 103-1993*, NISTIR 6913. National Institute of Standards and Technology. The
+  US test models a boiler at 2 cycles an hour at most, 1.4 at the season's mean load, 9.7 minutes
+  on (pp. 4, 7): "few starts" up to 1.5 an hour, "frequent" above 3, the 10-minute short burn.
+- U.S. Department of Energy (1997). Test procedures for furnaces and boilers, final rule.
+  *Federal Register* 62(91), p. 26150. Boilers average 1.3 on-cycles an hour: "few starts".
+- Bennett, Elwell, Oreszczyn (2019), above. About 4 starts an hour with heating, the UK field's
+  median, which the study calls a concern: "frequent starts" above 3.
+- Bennett and Elwell (2020), above. A plant size ratio above 3 at the design day costs 6–9 %;
+  at a 1:6 turndown that is a lowest output of half the design load: the load below the
+  boiler's minimum becomes a problem.
+- HEM-VAL-05 (2023), above. Below its minimum the boiler cycles; the large losses came with fast
+  cycles (73–83 % against 95 % modulating, pp. 12–13): below the minimum is a problem only where
+  the boiler cycles fast, else information.
+- BRE (2017), above. The savings of compensation "arise from having a lower water return
+  temperature" (p. 10); less wear from reduced cycling (p. 25); control classes gain 1–4 %
+  (p. 26): control changes mainly condensing, and 1 % lost to starts is a problem.
+- Nesta, University of Salford (2022). *Salford Energy House boiler flow temperature testing:
+  initial report*.
+  [nesta.org.uk](https://www.nesta.org.uk/report/salford-energy-house-boiler-flow-temperature-testing-initial-report-october-2022).
+  Rapid on/off cycling at 50 °C flow: lower water can add starts where the load is below the
+  boiler's minimum.
+- Beizaee, A., Allinson, D., Lomas, K. J., Foda, E., Loveday, D. L. (2015). Measuring the
+  potential of zonal space heating controls to reduce energy use in UK homes. *Energy and
+  Buildings* 92, 29–44. Zoning saved gas while the boiler's daily efficiency fell 2.4 points:
+  room control lowers the boiler's load.
+- Olson, R., Schoenbauer, B. (2018). *Quality installation and retrocommissioning of
+  high-efficiency condensing boilers*. Center for Energy and Environment, for the Minnesota
+  Department of Commerce. Tuning boilers that already condensed gained 1.9 % (p. 8), "not
+  justified": "not worth enabling" for a boiler that condenses well; about the 1 % line.
+- Arena, L. (2012). *In-field performance of condensing boilers*. Steven Winter Associates, US
+  DOE Building America meeting. Condensing 59–69 % of the time with outdoor reset, over 96 % when
+  optimised, about 3 % gained: little left to gain for a boiler that condenses.
+- Arena, L. (2013). *Measure guideline: condensing boilers — control strategies …*. NREL, US DOE
+  Building America. Dew points by fuel, 130 / 125 / 115 °F (54.4 / 51.7 / 46.1 °C): the
+  condensing lines of natural gas, LPG and oil.
+- Butcher, T. A. (2004). *Hydronic baseboard thermal distribution system with outdoor reset
+  control to enable the use of a condensing boiler*. Brookhaven National Laboratory. With outdoor
+  reset, 96 / 90 / 80 % of the season's load condensing on gas / propane / oil: "good
+  condensing" from 90 / 85 / 75 %, about 6 points under them.
+- Department for Business, Energy and Industrial Strategy (2022). *Improving boiler standards and
+  efficiency* (consultation).
+  [GOV.UK](https://www.gov.uk/government/consultations/improving-boiler-standards-and-efficiency).
+  The return below the dew point, about 55 °C, "for the majority of the year" (p. 15): the gas
+  line, and "little condensing" below half the time.
+- BRE for the Department for Business, Energy and Industrial Strategy (2023). *The Government's
+  Standard Assessment Procedure for Energy Rating of Dwellings*, SAP 10.2, Tables D1–D3
+  (pp. 58–60). A boiler's efficiency by its design return and fuel: the mean return shown beside
+  the condensing share.
+- Loughborough University et al. for the Department for Business, Energy and Industrial Strategy
+  (2022). *Technical Evaluation of SMETER Technologies (TEST)*. In a blind trial of heat-loss
+  meters, the 7-day method scattered ±33 %, the 21-day ones 15–28 % (p. 92): a verdict on fewer
+  than 21 days with heating is provisional.
+- Landry, R., Sui, D., Quinnell, J., Lutz, A. (2016). *Commercial condensing boiler
+  optimization*. Center for Energy and Environment, for the Minnesota Department of Commerce.
+  Results by 5 °F outdoor bins, weighted by a typical year's hours (p. 21): the verdict's
+  outdoor bands, each weighed to a season's hours.
+- Commission Delegated Regulation (EU) No 811/2013, Annex VII, Table 12, "European reference
+  heating season under average, colder and warmer climate conditions", and Commission Regulation
+  (EU) No 813/2013, Annex I. The average climate's 4,910 hours from −10 to +15 °C: the season the
+  verdict weighs its outdoor bands to until a full year of days is kept. With the part-load
+  ratio: over a season, 30 % of heating time below the boiler's minimum matches a minimum of about
+  0.3 times the design load (derived); one month's share can differ from the season's by a
+  factor of 2, so the load is judged over every kept day.
+
 ## Safety and data quality
 
 - Adnan, N. A. (2013). *Performance assessment and systematic design of industrial alarm systems*.
@@ -112,6 +271,22 @@ repository. Each line says what the plugin takes from the source.
   interval.
 - EEMUA 191, *Alarm systems – a guide to design, management and procurement*, 4th ed. (2024).
   Alarm hysteresis.
+- Theben (2022). *KNX Handbuch EU 1 KNX*, pp. 14, 32. An outdoor value sent over the bus is
+  monitored for 5 to 60 minutes, at least twice its sending cycle, then declared lost and the
+  emergency programme runs: the outdoor hold of 1 hour, the repair issue after 15 minutes.
+- Viessmann. *Fehlercodes für Vitodens 200-W und 300-W* (fault-code page), codes 10, 18, 19: on an
+  outdoor sensor's fault, or a radio sensor's lost link, the boiler controls on 0 °C outside at
+  once. Danfoss (2021). *ECL Comfort 210/296/310, application A231/A331*, AQ000086469805en, p. 25:
+  0 °C on a missing or shorted sensor. tekmar. *Mixing Control 360*, D 360, p. 19: 0 °C. Siemens.
+  *RVL470, basic documentation*, p. 11: a fixed 0 °C and a fault signal. No maker holds a reading
+  for hours: the outdoor hold; most take 0 °C, which this plugin does not (the cold day).
+- Buderus (2012). *Logamatic 4321/4322 Serviceanleitung*, 6 720 803 705, §23 p. 54 and §8.1 p. 18:
+  on a sensor fault the minimum outdoor temperature (default −10 °C) is assumed. Remeha (2021).
+  *Servicehandleiding Tzerra Ace*, 7680249 v.05, pp. 15, 19: without sensors, the curve's top
+  point (CP010). The design point on a lost outdoor temperature: the cold-day value at −15 °C.
+- Stiebel Eltron (2020). *EAC 5 charge controller, operation and installation*, pp. 10, 60: with the
+  sensor and the forecast lost, the effective outdoor value it stores every 24 hours. The last
+  day's mean after the hold.
 
 ## The boiler and the rooms' controllers
 

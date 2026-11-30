@@ -13,6 +13,11 @@ Only the confirmation waits for the read-back, and what counts as a release depe
   the device's own value, back once the override lapsed; on a gateway with an OpenTherm
   thermostat also its own request, where its entity is mapped (PB-10: the OTGW firmware over
   MQTT passes it on after ``CS=0`` and never shows 0);
+- a held value target whose hand-back value hands the device to its own control (F27, J4 of
+  2026-11-30): as an expiring one — the device's own value is the expected result, not another
+  controller's — but its own value counts only once the hand-back write got through in this
+  debt and with no trace of an outage or a restart since (F7: a device that lost the command
+  comes back with its own start value, and is written again);
 - the timeout method, judged only once the device's own timeout has run since the last write
   (before it, by the user's declaration, the device holds the lowest): the read-back back at the
   session's baseline (the value from before the plugin), or away from both the plugin's last
@@ -32,7 +37,9 @@ since that write says the device lost the command (F7: a held master that restar
 hand-back comes back with its own start value), which stays owed and is written again. A
 two-valued target counts as held by another once its hand-back state was read back and then
 changed with no trace of an outage; with a trace, the command was lost and is written again.
-All values provisional (K4).
+A held target handed to its own control is never judged so: its own value is the expected result
+(F27), and such a steady value, never reported again after the command, is its release. All
+values provisional (K4).
 """
 
 from __future__ import annotations
@@ -60,7 +67,8 @@ class CheckKind(StrEnum):
     """How a target shows that the hand-back reached it."""
 
     VALUE = "value"  # a held value target: the hand-back value
-    LEAVES_VALUE = "leaves_value"  # an expiring value target, or a gateway
+    # An expiring value target, a gateway, or a held one handed to its own control (F27).
+    LEAVES_VALUE = "leaves_value"
     BACK_TO_BASELINE = "back_to_baseline"  # the timeout method
     SWITCH = "switch"  # a two-valued target: its hand-back state
 
@@ -119,14 +127,25 @@ def _away_from_ours(
     return not _near(read_back, rule.release_from, tolerance)
 
 
+def value_check_kind(*, held: bool, own_control: bool) -> CheckKind:
+    """How a value hand-back's release shows: a held target keeps the hand-back value it was
+    given; an expiring one lapses to the device's own value. F27 (J4, 2026-11-30): a held target
+    whose hand-back value hands the device to its own control shows that control's value too —
+    judged as an expiring one, so it is never taken for another controller's."""
+    return CheckKind.VALUE if held and not own_control else CheckKind.LEAVES_VALUE
+
+
 def released(
     rule: ReleaseRule,
     read_back: float | None,
     reported_after: bool,
     tolerance: float = RELEASE_TOLERANCE_K,
+    own_value_counts: bool = True,
 ) -> bool:
     """Whether a value target's read-back shows its release. ``reported_after``: the read-back
-    reported something after the hand-back's command."""
+    reported something after the hand-back's command. ``own_value_counts``: whether a value away
+    from ours may be the device's own — not while a held device may have lost the command (F7),
+    where only the hand-back value shows the release."""
     if read_back is None:
         return False
     if rule.kind is CheckKind.VALUE:
@@ -139,7 +158,7 @@ def released(
         return (
             _near(read_back, rule.expected, tolerance)
             or _near(read_back, rule.own, tolerance)
-            or _away_from_ours(rule, read_back, reported_after, tolerance)
+            or (own_value_counts and _away_from_ours(rule, read_back, reported_after, tolerance))
         )
     return False
 

@@ -4,7 +4,7 @@
 
 Status: aktualny. **Wtyczka jeszcze nie czyta tych plików.** Dziś te same fakty są w jej kodzie.
 Ten dokument zapisuje je urządzenie po urządzeniu, w formacie, który wtyczka będzie czytać po
-pierwszym wydaniu ([plan](../../en/development/plans/plan-device-templates.md)). Nazwy i wartości są
+pierwszym wydaniu ([plan](../../en/development/plans/plan-device-templates-2.md)). Nazwy i wartości są
 po angielsku w każdym języku.
 
 ## 1. Trzy warstwy
@@ -178,6 +178,11 @@ access:
         outdoor: Toutside
         flue_gas: Texhaust
         ch_setpoint: TSet
+        failed_ignitions: BurnerUnsuccessfulStarts
+        flame_losses: FlameSignalTooLow
+        dhw_temperature: Tdhw
+        dhw_setpoint: TdhwSet
+        dhw_enabled: dhw_enable
 ```
 
 `CS` wygasa, jeśli nie jest powtarzane, a `CH=0` trwa do `CH=1` albo resetu bramki. Bez termostatu

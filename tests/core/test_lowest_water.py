@@ -495,8 +495,8 @@ def test_the_estimate_is_carried_beside_the_suggestion_and_never_applied() -> No
         (False, 20.0, WallWarning.NOT_MAPPED),
         (True, None, WallWarning.UNKNOWN),
         (True, 12.0, WallWarning.LOW),
-        (True, 14.9, WallWarning.LOW),
-        (True, 15.0, None),
+        (True, 17.9, WallWarning.LOW),
+        (True, 18.0, None),
         (True, 20.0, None),
     ],
 )
@@ -504,7 +504,8 @@ def test_the_wall_thermostat_fallback_is_shown_and_warned(
     mapped: bool, value: float | None, warning: WallWarning | None
 ) -> None:
     """The temperature the wall thermostat keeps after a hand-back: from the optional signal,
-    warned when it is not mapped, unknown or below 15 °C."""
+    warned when it is not mapped, unknown or below 18 °C — the WHO's lowest indoor temperature
+    in the cold season (2018; the owner's decision of 2026-11-30)."""
     fallback = wall_thermostat_fallback(mapped, value)
     assert fallback.warning is warning
     assert fallback.setpoint == (value if mapped else None)

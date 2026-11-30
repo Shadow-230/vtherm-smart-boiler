@@ -25,6 +25,11 @@ from custom_components.vtherm_smart_boiler.core.parameters import (
     ParameterSet,
     Source,
 )
+from custom_components.vtherm_smart_boiler.core.season import (
+    BandFigures,
+    SeasonReference,
+    band_of,
+)
 from custom_components.vtherm_smart_boiler.core.series import Series
 from custom_components.vtherm_smart_boiler.core.signals import Signal
 from custom_components.vtherm_smart_boiler.core.verdict import (
@@ -571,7 +576,9 @@ def test_every_stored_field_round_trips_through_json() -> None:
         0.0, DAY, DAY, 10, 9, 1, HOUR, 10 * HOUR, 0.5 * HOUR, HOUR, 7.0, 12.5,
         outdoor_mean=8.0, heat_kwh=40.0, settings="abc", other_gas=0.3, controlled_s=0.0,
         outdoor_s=((7, 0.5 * DAY), (9, 0.5 * DAY)), hourly_starts=(0,) * 23 + (10,),
-        very_short_burns=2, dhw_gas=1.5, hysteresis_median=9.5,
+        very_short_burns=2, dhw_gas=1.5, hysteresis_median=9.5, full_rate_s=0.6 * HOUR,
+        return_degree_s=45.0 * HOUR,
+        bands=((5, BandFigures(10, 10 * HOUR, HOUR, None, 0.5 * HOUR, HOUR, 45.0 * HOUR)),),
     )  # fmt: skip
     stored = day.to_dict()
     assert set(stored) == {field.name for field in fields(DaySummary)}
@@ -696,13 +703,13 @@ WEEK = VerdictOptions(min_days=7.0)
 def test_the_verdict_counts_starts_per_hour_with_heating_and_the_condensing_share() -> None:
     """Starts per hour count the hours with heating, not every hour seen: a burn every two
     hours is one start per hour with heating. The condensing share is the condensing time over
-    its basis."""
+    its basis — here over days kept before bands, so not weighed by the season."""
     days = days_of(cycling(7, every_min=120.0), 7)
     assert days[0].heating_s == 12 * HOUR
     codes = {r.code.value: r.value for r in verdict_over_days(days, WEEK).reasons}
     assert codes["few_starts"] == pytest.approx(1.0)
     assert codes["good_condensing"] == pytest.approx(1.0)
-    quarter = [replace(day, condensing_s=day.condensing_basis_s / 4) for day in days]
+    quarter = [replace(day, condensing_s=day.condensing_basis_s / 4, bands=None) for day in days]
     low = {r.code.value: r.value for r in verdict_over_days(quarter, WEEK).reasons}
     assert low["low_condensing"] == pytest.approx(0.25)
 
@@ -802,7 +809,9 @@ def test_the_verdict_counts_burns_under_three_minutes_over_the_days_that_kept_th
     old = replace(new, start=DAY, end=2 * DAY, very_short_burns=None)
     result = verdict_over_days([new, old], VerdictOptions(min_days=2.0))
     burns = next(
-        r for r in result.reasons if r.code in (ReasonCode.SHORT_BURNS, ReasonCode.LONG_BURNS)
+        r
+        for r in result.reasons
+        if r.code in (ReasonCode.START_LOSS_HIGH, ReasonCode.START_LOSS_LOW)
     )
     assert burns.very_short_share == pytest.approx(12 / new.complete_burns)
 
@@ -840,3 +849,190 @@ def test_only_days_without_a_summary_or_recent_ones_are_read_again() -> None:
         2 * day: SimpleNamespace(settings="old"),  # old settings, within the reach: read
     }  # day 3: no summary: read
     assert days_to_summarise(windows, kept, "now", 2 * day) == [windows[2], windows[3]]
+
+
+# --- 2026-11-30: the verdict on the published evidence ------------------------------------------
+
+
+def test_a_day_keeps_its_burn_time_at_full_rate_and_its_return_integral() -> None:
+    """A day keeps the heating burn time at the boiler's full rate — 10-minute burns at 50 %
+    modulation between 4 and 24 kW: 350 s each — and the return's integral over the condensing
+    share's basis (45 °C over 8 hours). Without the modulation or the outputs, no full-rate time;
+    without a return, no integral. A day stored before reads neither."""
+    history = cycling(1)
+    history.signals[Signal.MODULATION] = Series([(0, 50.0)])
+    powers = PARAMETERS.with_estimate(
+        ParameterKey.BOILER_MIN_POWER, Estimate(4.0, Source.ENTERED)
+    ).with_estimate(ParameterKey.BOILER_MAX_POWER, Estimate(24.0, Source.ENTERED))
+    day = summarize_day(history, powers, 0, DAY)
+    assert day.full_rate_s == pytest.approx(48 * 350.0)
+    assert day.return_degree_s == pytest.approx(45.0 * 8 * HOUR)
+    assert DaySummary.from_dict(day.to_dict()) == day
+    [plain] = days_of(cycling(1), 1)
+    assert plain.full_rate_s is None
+    del history.signals[Signal.RETURN]
+    assert summarize_day(history, powers, 0, DAY).return_degree_s is None
+    legacy = {k: v for k, v in day.to_dict().items() if k not in ("full_rate_s", "return_degree_s")}
+    assert (
+        DaySummary.from_dict(legacy).full_rate_s,
+        DaySummary.from_dict(legacy).return_degree_s,
+    ) == (
+        None,
+        None,
+    )
+
+
+def test_the_start_loss_and_the_mean_return_add_up_over_the_days_that_kept_them() -> None:
+    """The start loss rests on each day's burn time at full rate where it was kept, else on its
+    burn time, as at full rate; the mean return on the days that kept its integral — over days
+    kept before bands, so not weighed by the season."""
+    # 48 burns of 10 minutes a day, the return at 45 °C
+    days = [replace(day, bands=None) for day in days_of(cycling(7), 7)]
+    scaled = [replace(day, full_rate_s=day.burn_s / 3) for day in days[:3]] + days[3:]
+    warmer = [replace(day, return_degree_s=55.0 * day.condensing_basis_s) for day in days[:2]]
+    mixed = [*warmer, *(replace(day, return_degree_s=None) for day in days[2:])]
+
+    def found(kept: list[DaySummary], code: ReasonCode):
+        return next(r for r in verdict_over_days(kept, WEEK).reasons if r.code is code)
+
+    plain = found(days, ReasonCode.START_LOSS_LOW)
+    assert plain.value == pytest.approx(3.2 / (600.0 + 17.0))
+    burnt = 3 * 48 * 200.0 + 4 * 48 * 600.0  # three days at a third of full rate
+    loss = found(scaled, ReasonCode.START_LOSS_LOW).value
+    assert loss == pytest.approx(3.2 * 7 * 48 / (burnt + 17.0 * 7 * 48))
+    assert found(days, ReasonCode.GOOD_CONDENSING).mean_return == pytest.approx(45.0)
+    assert found(mixed, ReasonCode.GOOD_CONDENSING).mean_return == pytest.approx(55.0)
+    none = [replace(day, return_degree_s=None) for day in days]
+    assert found(none, ReasonCode.GOOD_CONDENSING).mean_return is None
+
+
+def test_the_load_share_is_judged_over_the_stored_season() -> None:
+    """One month's share of time below the minimum can differ from the season's by a factor of
+    2 (the Ecodesign reference seasons): the load is judged over every kept day's outdoor
+    temperatures — days under control and days before the window too, as control does not
+    change the weather — while the other criteria keep to the window; and weighed by band, so
+    however many mild or cold days were kept, the 10 °C band weighs its 955 hours of the
+    average season against the 0 °C band's 1,553. The window alone, the cold band alone: never
+    below."""
+    from custom_components.vtherm_smart_boiler.core.building import LoadModel
+
+    basis = LoadBasis(LoadModel(0.2, 15.0), 2.5)  # the load at the 2.5 kW minimum at 2.5 °C
+    mild = [replace(day, outdoor_s=((10, DAY),)) for day in days_of(cycling(21), 21)]
+    cold = [
+        replace(day, start=day.start + 21 * DAY, end=day.end + 21 * DAY, outdoor_s=((0, DAY),))
+        for day in days_of(cycling(7), 7)
+    ]
+    controlled = replace(cold[-1], start=28 * DAY, end=29 * DAY, controlled_s=2 * HOUR)
+    result = verdict_over_days([*mild, *cold, controlled], WEEK, window_days=7, load=basis)
+    load = next(r for r in result.reasons if r.code is ReasonCode.LOAD_OFTEN_BELOW_MIN_POWER)
+    assert load.value == pytest.approx(955 / (1553 + 955))
+    alone = verdict_over_days(cold, WEEK, window_days=7, load=basis)
+    rarely = next(r for r in alone.reasons if r.code is ReasonCode.LOAD_RARELY_BELOW_MIN_POWER)
+    assert rarely.value == 0.0
+    today = replace(cold[0], start=29 * DAY, end=29 * DAY + HOUR, outdoor_s=((10, HOUR),))
+    with_today = verdict_over_days(cold, WEEK, window_days=7, current=today, load=basis)
+    share = next(r for r in with_today.reasons if r.code is ReasonCode.LOAD_OFTEN_BELOW_MIN_POWER)
+    assert share.value == pytest.approx(955 / (1553 + 955))  # today's hour at 10 °C in it
+
+
+def test_the_verdict_is_provisional_until_21_days_with_heating_in_its_window() -> None:
+    """The TEST trial (2022): 21 days of data, not 7, for a firm figure. A day without heating
+    burns does not count. And 60 % of the season seen: days at 8 °C alone are the 5…9 °C band,
+    a third of the average season — provisional however many; spread over 0 to 14 °C, 84 %."""
+    plain = days_of(cycling(28), 28)
+    one_band = verdict_over_days(plain, WEEK, window_days=28)
+    assert (one_band.provisional, one_band.season_unseen) == (True, pytest.approx(1 - 1642 / 4910))
+    assert one_band.season_reference is SeasonReference.AVERAGE_CLIMATE
+    days = [spread(day) for day in plain]
+    firm = verdict_over_days(days, WEEK, window_days=28)
+    assert firm.season_unseen == pytest.approx(1 - (1553 + 1642 + 955) / 4910)
+    assert (firm.verdict, firm.provisional, firm.heating_days) == (
+        Verdict.NOT_WORTH_IT,
+        False,
+        28,
+    )
+    week = verdict_over_days(days, WEEK, window_days=7)
+    assert (week.provisional, week.heating_days) == (True, 7)
+    idle = [replace(day, burn_s=0.0) for day in days[:8]] + days[8:]
+    assert verdict_over_days(idle, WEEK, window_days=28).heating_days == 20
+    assert verdict_over_days(idle, WEEK, window_days=28).provisional is True
+
+
+# --- 2026-11-30: the verdict by outdoor band, weighed to a reference season ---------------------
+
+
+def spread(day: DaySummary) -> DaySummary:
+    """A day's heating split evenly over 0, 5 and 10 °C, its time likewise."""
+    third = BandFigures(
+        day.starts // 3,
+        day.heating_s / 3,
+        day.burn_s / 3,
+        None,
+        day.condensing_s / 3,
+        day.condensing_basis_s / 3,
+        None,
+    )
+    return replace(
+        day,
+        outdoor_s=((0, DAY / 3), (5, DAY / 3), (10, DAY / 3)),
+        bands=tuple((band, third) for band in (0, 5, 10)),
+    )
+
+
+def band_day(index: int, temperature: int, per_hour: int) -> DaySummary:
+    """A day at one outdoor temperature, heating all day with ``per_hour`` 10-minute burns an
+    hour, the return at 40 °C."""
+    starts = 24 * per_hour
+    burnt = starts * 600.0
+    figures = BandFigures(starts, DAY, burnt, None, burnt, burnt, 40.0 * burnt)
+    return replace(
+        DaySummary.empty(index * DAY, (index + 1) * DAY),
+        observed_s=DAY, starts=starts, complete_burns=starts, burn_s=burnt, heating_s=DAY,
+        condensing_s=burnt, condensing_basis_s=burnt, return_degree_s=40.0 * burnt,
+        outdoor_s=((temperature, DAY),), bands=((band_of(temperature), figures),),
+    )  # fmt: skip
+
+
+def test_a_day_keeps_its_heating_by_outdoor_band() -> None:
+    """Each heating burn in the band of the outdoor temperature at its start — here 8 °C all day:
+    48 starts, 8 hours of burns in every hour of the day, the return at 45 °C throughout. A burn
+    starting while the outdoor temperature is unknown leaves the day without bands: the verdict
+    then judges it as days kept before. A day stored before bands reads none."""
+    [day] = days_of(cycling(1), 1)
+    eight = 8 * HOUR
+    assert day.bands == ((5, BandFigures(48, DAY, eight, None, eight, eight, 45.0 * eight)),)
+    assert DaySummary.from_dict(day.to_dict()) == day
+    legacy = {k: v for k, v in day.to_dict().items() if k != "bands"}
+    assert DaySummary.from_dict(legacy).bands is None
+    history = cycling(1)
+    history.weather = Series([(0, 8.0), (12 * HOUR, None)])
+    assert summarize_day(history, PARAMETERS, 0, DAY).bands is None
+
+
+def test_the_verdict_weighs_each_band_to_the_season() -> None:
+    """Two days at 0 °C with a start an hour and five at 10 °C with four: as measured, 3.1
+    starts an hour — "frequent"; over the average season, where 0…4 °C holds 1,553 hours and
+    10…14 °C 955, 2.1 — neither frequent nor few. The days kept before bands are judged as
+    measured, and the verdict cannot say how much of the season it has seen."""
+    days = [band_day(i, 0, 1) for i in range(2)] + [band_day(i, 10, 4) for i in range(2, 7)]
+    weighed = verdict_over_days(days, WEEK)
+    assert ReasonCode.FREQUENT_STARTS not in {r.code for r in weighed.reasons}
+    assert weighed.season_unseen == pytest.approx(1 - (1553 + 955) / 4910)
+    good = next(r for r in weighed.reasons if r.code is ReasonCode.GOOD_CONDENSING)
+    assert good.mean_return == pytest.approx(40.0)
+    measured = verdict_over_days([replace(day, bands=None) for day in days], WEEK)
+    frequent = next(r for r in measured.reasons if r.code is ReasonCode.FREQUENT_STARTS)
+    assert frequent.value == pytest.approx((2 * 24 + 5 * 96) / (7 * 24))
+    assert (measured.season_unseen, measured.provisional) == (None, True)
+
+
+def test_the_houses_own_year_once_a_year_is_kept() -> None:
+    """Once the kept days reach back 52 weeks, the season is the house's own year."""
+    year = [
+        replace(DaySummary.empty(i * DAY, (i + 1) * DAY), observed_s=DAY, outdoor_s=((5, DAY),))
+        for i in range(-358, 0)
+    ]
+    days = [band_day(i, 5, 1) for i in range(7)]
+    assert verdict_over_days(days, WEEK).season_reference is SeasonReference.AVERAGE_CLIMATE
+    own = verdict_over_days([*year, *days], WEEK, window_days=7)
+    assert (own.season_reference, own.season_unseen) == (SeasonReference.OWN_YEAR, 0.0)

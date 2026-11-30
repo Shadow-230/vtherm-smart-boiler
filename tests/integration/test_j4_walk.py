@@ -127,7 +127,7 @@ async def test_instance_1_base_is_asked_and_saved(
     control = _control(rig)
     assert control["topology"] == "gateway_with_thermostat"
     assert control["thermostat_kind"] == "opentherm"
-    assert control["curve"] == {"slope": 0.96, "shift": 1.5}  # I14.11, saved on the page
+    assert control["curve"] == {"slope": 0.97, "shift": 1.3}  # I14.11, saved on the page
     assert control["hard_min"] == 20.0
     # I14.12: the base's ramp and interval are the defaults the page shows: nothing to save.
     assert (await walk.save_page(page, base)) == {"type": "unchanged"}
@@ -164,7 +164,7 @@ async def test_a_circuit_maximum_is_set_then_the_base_puts_it_back(
     circuit = rig.entry.options["circuits"][0]
     assert circuit.get("max_flow") is None
     assert circuit.get("max_flow_alarm") is None
-    assert _control(rig)["curve"]["slope"] == 0.96
+    assert _control(rig)["curve"]["slope"] == 0.97
 
 
 async def test_a_field_no_form_asks_saves_nothing(rig: Rig, hass_client: Any) -> None:

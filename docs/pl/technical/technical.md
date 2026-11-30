@@ -261,10 +261,21 @@ magazynie), z błędu nachylenia poszerzonego o autokorelację reszt z dnia na d
 `sim/house_days.py`, domu liczonym dzień po dniu ze znanymi stratami i powiązanymi błędami
 (`tests/sim/test_building_range.py`). Każde podsumowanie dnia trzyma też swoje palenia krótsze
 niż 3 minuty (`very_short_burns`), gaz paleń ciepłej wody (`dhw_gas`) i medianę swoich próbek
-histerezy (`hysteresis_median`, od 5 przerw); dni zapisane wcześniej ich nie mają i nadal się
-wczytują. `core/dhw_check.py` dopasowuje gaz ciepłej wody z zapisanych dni do ich średniej
-temperatury zewnętrznej i zgłasza informacyjne `dhw_split_suspect`, gdy nachylenie jest
-wyraźne (28 dni, rozrzut 8 K, co najmniej 3 poszerzone błędy standardowe i 3 % średniej na K).
+histerezy (`hysteresis_median`, od 5 przerw), czas paleń na c.o. przy pełnej mocy kotła
+(`full_rate_s`, z modulacji i obu mocy) i całkę temperatury powrotu po czasie, na którym opiera
+się udział kondensacji (`return_degree_s`); dni zapisane wcześniej ich nie mają i nadal się
+wczytują. Werdykt (`verdict_over_days`) ocenia z nich paliwo tracone na startach
+(`CycleStats.start_loss`, model EST/GASTEC), pokazuje średni powrót obok udziału kondensacji,
+bierze udział obciążenia z temperatur zewnętrznych wszystkich zachowanych dni i jest wstępny przy
+mniej niż 21 dniach z ogrzewaniem w swoim oknie (`FIRM_HEATING_DAYS`). Każdy dzień trzyma też
+swoje grzanie w pasmach temperatury zewnętrznej co 5 K (`bands`, `BandFigures` z
+`core/season.py`); gdy mają je wszystkie dni okna, werdykt waży każde pasmo do sezonu odniesienia
+(`reference_weights`: przeciętny sezon Ecodesign albo własny rok domu, gdy zachowane dni sięgają
+52 tygodni wstecz; `weigh`, `banded_load_share`) i jest wstępny poniżej 60 % widzianego sezonu
+(`FIRM_SEASON_SEEN`). `core/dhw_check.py`
+dopasowuje gaz ciepłej wody z zapisanych dni do ich średniej temperatury zewnętrznej i zgłasza
+informacyjne `dhw_split_suspect`, gdy nachylenie jest wyraźne (28 dni, rozrzut 8 K, co najmniej
+3 poszerzone błędy standardowe i 3 % średniej na K).
 Ostrzeżenie o histerezie daje ta kontrola, która ostrzega (`either_drift`): ostatni dzień wobec
 dni 4–8 wcześniej albo mediany dzienne z ostatniego tygodnia wobec tych z dni 21–42 wcześniej
 (`slow_hysteresis_drift`); jego atrybut `basis` mówi, która.
@@ -428,8 +439,9 @@ zasobnik, a użytkownik wskazał zapisywalną encję zadanej ciepłej wody, uruc
 `heat_now/start` strony albo akcję administratora `vtherm_smart_boiler.heat_hot_water_now`, która
 wskazuje wpis i przy odmowie zgłasza przetłumaczony `ServiceValidationError` — zapisuje zadaną
 akcją samego Home Assistanta dla domeny encji (`set_value`, `water_heater.set_temperature`,
-`climate.set_temperature`) w zadaniu w tle wpisu: podniesienie (potwierdzona zadana + histereza
-załączania + 1 K, w górę po siatce encji, w jej maksimum), czekanie na „ciepła woda teraz”
+`climate.set_temperature`) w zadaniu w tle wpisu: podniesienie (własna zadana encji, gdy kocioł
+potwierdza ją w granicach 0,5 K, inaczej potwierdzona, + histereza załączania + 1 K, w górę po
+siatce encji, w jej maksimum), czekanie na „ciepła woda teraz”
 (`coordinator.dhw_now`) najwyżej 3 minuty, jeszcze 15 s, potem wartość pierwotna. Każde czekanie
 śledzi zmiany obserwowanych encji z limitem czasu. Zapis — encja, wartość pierwotna i
 podniesienie w jej jednostce i w °C — trafia do własnego magazynu przed podniesieniem; start

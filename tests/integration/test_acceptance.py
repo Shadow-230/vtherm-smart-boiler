@@ -1213,7 +1213,7 @@ async def test_a_lost_gateway_link_is_judged_a_lost_boiler_link(rig: Rig) -> Non
 
 async def test_without_any_outdoor_reading_the_fallback_setpoint_heats(rig: Rig) -> None:
     """The boiler's outdoor sensor and the weather entity both gone: the last value stands in
-    for three hours, then — too little recorded for the last day's mean, the simulator having
+    for an hour, then — too little recorded for the last day's mean, the simulator having
     run a minute — the fallback setpoint, the curve at −15 °C: never zero heat (I14.11)."""
     await start(rig)
     await rig.switch(True)
@@ -1224,7 +1224,7 @@ async def test_without_any_outdoor_reading_the_fallback_setpoint_heats(rig: Rig)
     attributes = rig.state("sensor", "control_state").attributes
     assert "outdoor_held" in attributes["reasons"]
     assert attributes["outdoor_source"] == "held"
-    await rig.advance(3 * 3600, step=60.0)
+    await rig.advance(3600, step=60.0)
     attributes = rig.state("sensor", "control_state").attributes
     assert "outdoor_unknown" in attributes["reasons"]
     assert attributes["outdoor_source"] == "cold_day"
@@ -1298,10 +1298,9 @@ async def test_an_entity_hand_back_waits_for_its_target_and_is_stored(rig: Rig) 
     shown as failed, stored for a restart and sent again; once the entity is back, it arrives.
 
     The simulated device is declared held, and its hand-back value hands the boiler to its own
-    curve, which the read-back — the boiler's control setpoint — then shows. A held target is
-    released only at its hand-back value (V5), so that steady other value counts as another
-    controller's at the second retry check: done, with no retry, and a repair issue (a question
-    for K4: an own-control value on a held device read back from the boiler)."""
+    curve, which the read-back — the boiler's control setpoint — then shows. That value is the
+    result the effect declares (F27, J4 of 2026-11-30): once the hand-back write got through it
+    shows the release, as on an expiring target — done, with no retry and no repair issue."""
     await start(rig, sim={"write_type": "held"}, **ENTITY_CONTROL)
     await rig.switch(True)
     await rig.advance(60)
@@ -1322,11 +1321,11 @@ async def test_an_entity_hand_back_waits_for_its_target_and_is_stored(rig: Rig) 
     assert entity_setpoints(rig)[-2:] == [LOWEST, 0.0]  # the lowest, then the hand-back value
     assert not rig.sim.plant.override_active(rig.now())  # the boiler is on its own curve
     count = len(entity_setpoints(rig))
-    await rig.advance(130)
-    assert len(entity_setpoints(rig)) == count  # judged, not sent again
     assert rig.state("binary_sensor", "alarm_hand_back_failed").state == "off"
     confirmation = rig.state("sensor", "control_state").attributes["hand_back_confirmation"]
-    assert confirmation == "taken_by_other"
+    assert confirmation == "unverified"  # handed back; the heating switch shows only itself
+    await rig.advance(130)
+    assert len(entity_setpoints(rig)) == count  # not sent again
     assert not rig.storage[key]["data"]["control"]["hand_back_pending"]
 
 
@@ -1424,11 +1423,11 @@ async def test_j4s_n6_with_the_timeout_hand_back_n8_leaves(
 async def test_a_held_device_restarting_at_the_hand_back_gets_its_hand_back(rig: Rig) -> None:
     """F7 (J4, N2): the held device restarts — out of reach for 90 s, back with what it was
     given lost — and control is switched off meanwhile. The boiler, its override gone, shows its
-    own value on the read-back: a third value, but one the device's restart explains, and the
-    setpoint never had its hand-back. So nothing counts as taken by another controller and the
-    failure stays shown until, once the device is back, the setpoint gets the lowest and the
-    hand-back value; only the retry checks after that write judge it (taken by another at the
-    second, as for a device that kept its value: a question for K4)."""
+    own value on the read-back: a value away from ours, but one the device's restart explains,
+    and the setpoint never had its hand-back. So nothing counts as handed back, nor as taken by
+    another controller, and the failure stays shown until, once the device is back, the setpoint
+    gets the lowest and the hand-back value. That value hands the boiler to its own control: its
+    own value on the read-back after that write is the release (F27)."""
     await start(rig, sim={"write_type": "held"}, **ENTITY_CONTROL)
     await rig.switch(True)
     await rig.advance(60)
@@ -1446,12 +1445,50 @@ async def test_a_held_device_restarting_at_the_hand_back_gets_its_hand_back(rig:
         assert confirmation != "taken_by_other"
         await rig.advance(10)
     assert entity_setpoints(rig)[count:] == [LOWEST, 0.0]  # the lowest, then the hand-back value
-    assert rig.state("binary_sensor", "alarm_hand_back_failed").state == "on"  # not judged yet
-    await rig.advance(130)
-    assert entity_setpoints(rig)[count:] == [LOWEST, 0.0]  # judged, not sent again
+    await rig.advance(10)
     assert rig.state("binary_sensor", "alarm_hand_back_failed").state == "off"
     confirmation = rig.state("sensor", "control_state").attributes["hand_back_confirmation"]
-    assert confirmation == "taken_by_other"
+    # Handed back: the boiler's own value, after the write got through; the heating switch shows
+    # its part only by its own state.
+    assert confirmation == "unverified"
+    await rig.advance(130)
+    assert entity_setpoints(rig)[count:] == [LOWEST, 0.0]  # not sent again
+    assert not rig.entry.runtime_data.control.hand_back_owed
+
+
+async def test_a_held_device_handed_to_its_own_control_is_handed_back_at_once(
+    rig: Rig, caplog: pytest.LogCaptureFixture
+) -> None:
+    """F27 (J4 of 2026-11-30, U1 on the entity path): a held setpoint whose hand-back value hands
+    the boiler to its own control, the boiler's control setpoint its read-back. Control switched
+    off: the lowest, then the hand-back value, and the read-back moves to the boiler's own
+    value — the result the effect declares, not another controller's. Confirmed at once: no
+    error, nothing sent again, no repair, nothing owed."""
+    import logging
+
+    from homeassistant.helpers import issue_registry as ir
+
+    await start(rig, sim={"write_type": "held"}, **ENTITY_CONTROL)
+    await rig.switch(True)
+    await rig.advance(120)
+    assert rig.sim.plant.override_active(rig.now())
+    count = len(entity_setpoints(rig))
+    caplog.clear()
+    await rig.switch(False)
+    await rig.advance(20)
+    assert entity_setpoints(rig)[count:] == [LOWEST, 0.0]
+    assert not rig.sim.plant.override_active(rig.now())  # the boiler on its own control
+    confirmation = rig.state("sensor", "control_state").attributes["hand_back_confirmation"]
+    assert confirmation == "unverified"  # handed back; the heating switch shows only itself
+    assert rig.state("binary_sensor", "alarm_hand_back_failed").state == "off"
+    assert not rig.entry.runtime_data.control.hand_back_owed
+    await rig.advance(300)
+    assert entity_setpoints(rig)[count:] == [LOWEST, 0.0]  # never sent again
+    issues = ir.async_get(rig.hass)
+    for key in ("hand_back_taken_by_other", "hand_back_owed"):
+        assert issues.async_get_issue(DOMAIN, f"{key}_{rig.entry.entry_id}") is None, key
+    loud = [r.getMessage() for r in caplog.records if r.levelno >= logging.WARNING]
+    assert not [m for m in loud if "hand-back" in m or "another controller" in m], loud
 
 
 async def test_a_held_device_that_restarts_gets_its_values_again(rig: Rig) -> None:

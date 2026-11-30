@@ -22,24 +22,64 @@ UNKNOWN_KINDS = frozenset({BurnKind.UNKNOWN})  # counted apart: it may have been
 NOT_DHW_KINDS = CH_KINDS | UNKNOWN_KINDS  # energy and gas not known to be hot water
 DEFAULT_SHORT_BURN_S = 10 * 60.0
 # I13.5: a burn under this long is shown apart beside the short ones — the efficiency cost of
-# cycling sits under 3 minutes (Bennett et al. 2019, from Orr et al. 2009). Fixed: a measure,
-# not a setting.
+# cycling sits under 3 minutes (Bennett et al. 2019, from Orr et al. 2009: the EST/GASTEC field
+# trial, about 1.5 % lost at 3 minutes). Fixed: a measure, not a setting.
 VERY_SHORT_BURN_S = 3 * 60.0
+# The loss to each start (the owner's decision of 2026-11-30: "we update according to the
+# publications"): the EST/GASTEC field trial's model (2009, Appendix B, p. 89) — pre-purge 8 s at
+# 5 %, cross-light 2 s at 35 %, flame stabilising 15 s at 20 %, post-purge 30 s at 5 % of the
+# boiler's full input, 560 %·s, less the 14 % steady flue loss over the 17 s of light-up: 322 %·s,
+# about 3.2 s of full input per start. Its Table 3 (p. 18) is this model against an hour's burn:
+# 1.5 % at 3 min, 2.3 % at 2 min, 4.1 % at 1 min. The model assumes an 80/60 circuit — a lower
+# return loses less, so the estimate is on the high side — and the purge is taken as the same at
+# any firing rate.
+START_LOSS_S = 3.2
+START_LIGHT_UP_S = 17.0
 # I14.14: the return below which the flue gas condenses, from the fuel's water dew point — no
 # field: natural gas 55 °C (55.6 °C with no excess air, Bosch's "condensing" whitepaper; about
-# 55 °C in practice, Viessmann UK — the value this plugin always used, also where the fuel is
-# not said), fuel oil 47.0 °C (Bosch). LPG's 51.4 °C is under "gas", which does not tell it
-# apart: its share reads a little high. An electric boiler burns nothing: it is stored as not
-# condensing, so no value is judged. Underfloor loops change nothing here: the dew point is the
-# flue gas's, and the return judged is the boiler's, all circuits mixed.
+# 55 °C, BEIS 2022 p. 15; 130 °F, 54.4 °C, NREL's rule of thumb, Arena 2013) — the value this
+# plugin always used, also where the fuel is not said or is "other": the cautious line, as it
+# reads an LPG boiler's share high rather than calling it low —, LPG 51 °C (propane 51.4 °C,
+# Bosch; 125 °F, 51.7 °C, Arena 2013), fuel oil 47.0 °C (Bosch; 115 °F, 46.1 °C, Arena 2013). An
+# electric boiler burns nothing: it is stored as not condensing, so no value is judged.
+# Underfloor loops change nothing here: the dew point is the flue gas's, and the return judged
+# is the boiler's, all circuits mixed.
 DEFAULT_CONDENSING_RETURN = 55.0
+LPG_CONDENSING_RETURN = 51.0
 OIL_CONDENSING_RETURN = 47.0
+_CONDENSING_RETURNS = {"lpg": LPG_CONDENSING_RETURN, "oil": OIL_CONDENSING_RETURN}
 
 
 def condensing_return_for(heat_source: object) -> float:
     """I14.14: the condensing return threshold for the boiler's heat source (its value, as the
-    options store it): fuel oil's dew point, else natural gas's."""
-    return OIL_CONDENSING_RETURN if heat_source == "oil" else DEFAULT_CONDENSING_RETURN
+    options store it): LPG's or fuel oil's dew point, else natural gas's — also where the fuel
+    is not said."""
+    return _CONDENSING_RETURNS.get(str(heat_source), DEFAULT_CONDENSING_RETURN)
+
+
+@dataclass(frozen=True, slots=True)
+class CycleAdvice:
+    """What the plugin advises for the rooms VT switches on and off, by the boiler's fuel: the
+    shortest VT cycle it does not warn about (min) and VT's minimal activation it suggests (s).
+    The plugin sets nothing in VT."""
+
+    shortest_cycle_min: float
+    min_on_s: float
+
+
+# The owner's decision of 2026-11-30 ("we update according to the publications"): Honeywell's
+# DT90 room thermostat datasheet (EN0H-8578, p. 6) sets gas boilers to 6 cycles an hour with a
+# 1-min minimum on and off, oil boilers to 3 cycles an hour with 4 min; BRE (2017) takes 6 cycles
+# an hour for gas; the boilers' own restart locks are 7 min (Wolf), 10 (Bosch, Buderus) and 20
+# (Vaillant) by default. A fuel other than oil, or none said, keeps gas's, as before.
+GAS_CYCLE_ADVICE = CycleAdvice(shortest_cycle_min=10.0, min_on_s=60.0)
+OIL_CYCLE_ADVICE = CycleAdvice(shortest_cycle_min=20.0, min_on_s=240.0)
+
+
+def cycle_advice_for(heat_source: object) -> CycleAdvice:
+    """The VT cycle advice for the boiler's heat source (its value, as the options store it):
+    fuel oil's, else gas's."""
+    return OIL_CYCLE_ADVICE if heat_source == "oil" else GAS_CYCLE_ADVICE
 
 
 MIN_DEGREE_DAYS = 0.5  # below this, gas per degree-day means nothing
@@ -69,6 +109,20 @@ class CycleStats:
     # complete burns (``None``: all of them; fewer where days kept before did not count them).
     very_short_burns: int = 0
     very_short_basis: int | None = None
+    # The burn time weighed by the burner's share of the boiler's highest output — the time at
+    # full rate the same heat takes; ``None`` where the modulation or the outputs are not known.
+    full_rate_s: float | None = None
+
+    @property
+    def start_loss(self) -> float | None:
+        """The share of the fuel lost to starting and stopping, estimated from the EST/GASTEC
+        trial's model: ``START_LOSS_S`` of full input per start, against the fuel burnt — the
+        burn time at full rate where known, else the burn time itself, as at full rate, which
+        gives the lower figure — plus each start's light-up. ``None`` without a start."""
+        if self.starts <= 0:
+            return None
+        burnt = self.burn_s if self.full_rate_s is None else self.full_rate_s
+        return START_LOSS_S * self.starts / (burnt + START_LIGHT_UP_S * self.starts)
 
     @property
     def starts_per_hour(self) -> float | None:
@@ -139,6 +193,50 @@ class Share:
     basis_s: float
 
 
+@dataclass(frozen=True, slots=True)
+class ReturnStats:
+    """The return over burn time where it is known (``basis_s``): the time below the condensing
+    line, and the return's time integral (°C·s) — for its mean, as SAP 10.2 rates a boiler's
+    efficiency by its return (Tables D1–D3)."""
+
+    below_s: float
+    basis_s: float
+    degree_s: float
+
+    @property
+    def share(self) -> Share:
+        return Share(self.below_s / self.basis_s if self.basis_s > 0 else None, self.basis_s)
+
+    @property
+    def mean(self) -> float | None:
+        return self.degree_s / self.basis_s if self.basis_s > 0 else None
+
+
+def return_stats(
+    return_temp: Series[float],
+    burns: Iterable[ClassifiedBurn],
+    threshold: float = DEFAULT_CONDENSING_RETURN,
+    kinds: frozenset[BurnKind] = CH_KINDS,
+    window: tuple[float, float] | None = None,
+) -> ReturnStats:
+    """The return over the burn time of ``kinds`` where it is known: the time below
+    ``threshold`` and the integral; with ``window``, only the burn time within it (P-83)."""
+    low, high = window if window is not None else (-math.inf, math.inf)
+    basis = below = degrees = 0.0
+    for classified in burns:
+        if classified.kind not in kinds:
+            continue
+        burn = classified.burn
+        for segment in return_temp.segments(max(burn.start, low), min(burn.end, high)):
+            if segment.value is None:
+                continue
+            basis += segment.duration
+            degrees += segment.value * segment.duration
+            if segment.value < threshold:
+                below += segment.duration
+    return ReturnStats(below, basis, degrees)
+
+
 def condensing_share(
     return_temp: Series[float],
     burns: Iterable[ClassifiedBurn],
@@ -148,20 +246,7 @@ def condensing_share(
 ) -> Share:
     """Share of burn time with the return below ``threshold`` (where the return is known);
     with ``window``, only the burn time within it (P-83)."""
-    low, high = window if window is not None else (-math.inf, math.inf)
-    basis = 0.0
-    below = 0.0
-    for classified in burns:
-        if classified.kind not in kinds:
-            continue
-        burn = classified.burn
-        for segment in return_temp.segments(max(burn.start, low), min(burn.end, high)):
-            if segment.value is None:
-                continue
-            basis += segment.duration
-            if segment.value < threshold:
-                below += segment.duration
-    return Share(below / basis if basis > 0 else None, basis)
+    return return_stats(return_temp, burns, threshold, kinds, window).share
 
 
 @dataclass(frozen=True, slots=True)

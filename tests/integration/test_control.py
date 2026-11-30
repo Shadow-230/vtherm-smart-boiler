@@ -1666,7 +1666,48 @@ async def test_a_short_vt_cycle_is_named_while_controlling(
     assert found is not None
     assert found.translation_key == "zone_cycle_short"
     assert found.severity is ir.IssueSeverity.WARNING
-    assert found.translation_placeholders == {"zones": f"fake living ({cycle:g} min)"}
+    assert found.translation_placeholders == {
+        "zones": f"fake living ({cycle:g} min)",
+        "shortest": "10",
+        "min_on": "60",
+    }
+
+
+@pytest.mark.parametrize(
+    ("source", "cycle", "advice"),
+    [
+        ("oil", 15, ("20", "240")),  # oil: 3 cycles an hour, 4 min on (DT90)
+        ("oil", 20, None),
+        ("gas", 15, None),  # gas: 6 cycles an hour, 1 min on (DT90; BRE)
+        ("gas", 9, ("10", "60")),
+        ("electric", 9, ("10", "60")),  # any other source keeps gas's, as before
+    ],
+)
+async def test_the_short_vt_cycle_follows_the_fuel(
+    rig: Rig, source: str, cycle: float, advice: tuple[str, str] | None
+) -> None:
+    """The owner's decision of 2026-11-30 ("we update according to the publications"): under
+    10 min for a gas boiler, 20 min for an oil boiler — Honeywell DT90 p. 6: gas 6 cycles an hour
+    with 1 min minimum on and off, oil 3 an hour with 4 min. The warning names the shortest cycle
+    and VT's minimal activation to set; the plugin sets nothing in VT."""
+    rig.zones.configure(
+        "living", proportional_function="tpi", thermostat_type="thermostat_over_switch",
+        cycle_min=cycle,
+    )  # fmt: skip
+    entry_options = options(rig.zones)
+    entry_options["boiler"] = {**entry_options["boiler"], "heat_source": source}
+    await set_up(rig, add_entry(rig, entry_options))
+    assert rig.entry is not None
+    found = ir.async_get(rig.hass).async_get_issue(DOMAIN, f"zone_cycle_short_{rig.entry.entry_id}")
+    if advice is None:
+        assert found is None
+        return
+    assert found is not None
+    assert found.translation_placeholders == {
+        "zones": f"fake living ({cycle:g} min)",
+        "shortest": advice[0],
+        "min_on": advice[1],
+    }
 
 
 async def test_a_short_vt_cycle_is_not_named_without_control_and_goes_once_lengthened(
@@ -3716,6 +3757,10 @@ async def test_a_failed_outdoor_sensor_is_not_a_lost_link(rig: Rig) -> None:
     issue = outdoor_lost_issue(rig)
     assert issue is not None
     assert issue.translation_key == "outdoor_lost_cold_day"
+    # Most makers' stand-in named beside the plugin's colder one (the owner's decision of
+    # 2026-11-30): 0 °C in Home Assistant's unit.
+    assert issue.translation_placeholders is not None
+    assert issue.translation_placeholders["makers_outdoor"] == "0 °C"
     rig.outdoor = 5.0
     await rig.advance(30)
     assert outdoor_lost_issue(rig) is None
@@ -3724,7 +3769,7 @@ async def test_a_failed_outdoor_sensor_is_not_a_lost_link(rig: Rig) -> None:
 
 async def test_without_an_outdoor_reading_the_last_days_mean_sets_the_water(rig: Rig) -> None:
     """The owner's answer (I14.11): the readings lost after hours of them, the last value held
-    three hours, then the curve takes the time-weighted mean of the plugin's recorded readings
+    an hour, then the curve takes the time-weighted mean of the plugin's recorded readings
     over the day up to the last good one — held while they stay lost, never the cold-day value
     meanwhile; the repair issue says the water follows that mean, and goes with control switched
     off. Negative: the mean is not the last reading (5 °C) but the day's, mostly the 2 °C
@@ -6959,23 +7004,19 @@ async def test_a_timeout_hand_back_is_released_once_the_devices_own_value_moves(
     assert len(number.writes) == count
 
 
-@pytest.mark.parametrize(
-    ("effect", "severity"),
-    [("own_control", ir.IssueSeverity.WARNING), ("heating_stops", ir.IssueSeverity.ERROR)],
-)
 @pytest.mark.usefixtures("low_setpoint_off")
 async def test_a_target_another_controller_holds_counts_as_handed_back(
-    rig: Rig, caplog: pytest.LogCaptureFixture, effect: str, severity: ir.IssueSeverity
+    rig: Rig, caplog: pytest.LogCaptureFixture
 ) -> None:
     """W3 (Q1 M12): after the hand-back another controller holds a held target at 60 °C —
     neither the plugin's value, nor the lowest, nor the hand-back value — at two retry checks a
     minute apart, with no hot water. The hand-back counts as done there and is not sent again:
-    shown ``taken_by_other``, one WARNING, and the repair issue — an error where the hand-back
-    stops heating, else a warning; not fixable, not persistent. Control taking the boiler
-    again deletes it."""
+    shown ``taken_by_other``, one WARNING, and the repair issue — an error, as the hand-back
+    value is declared to stop heating (a two-valued target's, where heating goes on, is a
+    warning); not fixable, not persistent. Control taking the boiler again deletes it."""
     number = FakeNumber(rig.hass)
     number.register()
-    await start(rig, **held_entity(number, hand_back_value_effect=effect))
+    await start(rig, **held_entity(number, hand_back_value_effect="heating_stops"))
     await rig.switch(True)
     number.forced = 60.0  # another controller writes its value over every other
     caplog.clear()
@@ -6996,7 +7037,7 @@ async def test_a_target_another_controller_holds_counts_as_handed_back(
     assert alarm(rig) == "off"
     found = issue(rig, "hand_back_taken_by_other")
     assert found is not None
-    assert found.severity is severity
+    assert found.severity is ir.IssueSeverity.ERROR
     assert not found.is_fixable
     assert not found.is_persistent
     assert found.translation_placeholders == {"target": number.entity_id}
@@ -7006,15 +7047,75 @@ async def test_a_target_another_controller_holds_counts_as_handed_back(
     assert issue(rig, "hand_back_taken_by_other") is None
 
 
+@pytest.mark.usefixtures("low_setpoint_off")
+async def test_a_value_not_ours_is_the_hand_back_where_own_control_resumes(
+    rig: Rig, caplog: pytest.LogCaptureFixture
+) -> None:
+    """F27 (J4, 2026-11-30): the hand-back value declared to hand the device to its own control —
+    a value other than the one written is then the result the effect declares, whoever holds
+    it, not another controller's. Read back after the write, 60 °C shows the release at once:
+    no alarm, no error or warning, nothing sent again, no repair issue."""
+    number = FakeNumber(rig.hass)
+    number.register()
+    await start(rig, **held_entity(number))  # "own control resumes"
+    await rig.switch(True)
+    number.forced = 60.0  # the device's own control shows its value over the one written
+    caplog.clear()
+    await rig.switch(False)
+    assert number.writes[-2:] == [LOWEST, 50.0]  # the whole safe hand-back
+    unit = unit_of(rig)
+    assert not unit.hand_back_owed
+    assert hand_back_shown(rig) == "unverified"  # only the written entity shows it
+    count = len(number.writes)
+    await rig.advance(300)
+    assert len(number.writes) == count  # never sent again
+    assert alarm(rig) == "off"
+    assert issue(rig, "hand_back_taken_by_other") is None
+    assert issue(rig, "hand_back_owed") is None
+    plugin = "custom_components.vtherm_smart_boiler"
+    loud = [r for r in caplog.records if r.levelno >= logging.WARNING and plugin in r.name]
+    assert not loud
+
+
+@pytest.mark.usefixtures("low_setpoint_off")
+async def test_where_own_control_resumes_the_lowest_or_our_value_is_no_hand_back(
+    rig: Rig,
+) -> None:
+    """F27, the cautious side: a held device that keeps the lowest water temperature — the
+    hand-back value never taken — shows no release, own control or not: owed, the alarm a step
+    later, and the lowest and the hand-back value sent again every minute until it is taken."""
+    number = FakeNumber(rig.hass, lowest=20.0)  # ignores 15 and keeps what it was given before
+    number.register()
+    await start(rig, **held_entity(number, hand_back_value=15))
+    await rig.switch(True)
+    await rig.switch(False)
+    assert number.writes[-2:] == [LOWEST, 15.0]
+    assert number.value == LOWEST
+    unit = unit_of(rig)
+    await rig.advance(10)
+    assert unit.hand_back_owed
+    assert alarm(rig) == "on"
+    sent = number.writes.count(15.0)
+    await rig.advance(60)
+    assert number.writes.count(15.0) == sent + 1  # sent again
+    assert unit.hand_back_owed
+    number.lowest = None  # the device takes it now
+    await rig.advance(60)
+    assert not unit.hand_back_owed
+    assert alarm(rig) == "off"
+
+
 @pytest.mark.parametrize("hot_water", ["draw", "unknown"])
 @pytest.mark.usefixtures("low_setpoint_off")
 async def test_a_third_value_during_hot_water_is_judged_later(rig: Rig, hot_water: str) -> None:
     """W6, negatives: during a hot-water draw, and for 120 s after it, the boiler's read-back
     may show another value — no judgement, and the retry write is held back while it is shown.
-    With hot water unknown it takes three checks over 120 s."""
+    With hot water unknown it takes three checks over 120 s. (A hand-back value that stops
+    heating: one that hands the device to its own control takes a value not ours as its
+    release, F27.)"""
     number = FakeNumber(rig.hass)
     number.register()
-    await start(rig, **held_entity(number))
+    await start(rig, **held_entity(number, hand_back_value_effect="heating_stops"))
     await rig.switch(True)
     number.forced = 60.0
     rig.dhw = True if hot_water == "draw" else None
@@ -7148,7 +7249,9 @@ async def test_no_taken_issue_beside_the_step_aside_issue(rig: Rig) -> None:
     a target judged held by another controller after the step-aside — here the heating switch,
     read back on and then switched off with no trace of an outage — raises no
     ``hand_back_taken_by_other``. (Before V7 the test raised the latch issue by hand; now a
-    switch-off ends the latch and its issue, so the step-aside itself raises it.)"""
+    switch-off ends the latch and its issue, so the step-aside itself raises it.) The device
+    refuses the hand-back value for a while, so the hand-back stays owed while the switch is
+    judged: once taken, the steady value it shows is the release (F27)."""
     number = FakeNumber(rig.hass)
     number.register()
     switch = FakeSwitch(rig.hass)
@@ -7158,6 +7261,7 @@ async def test_no_taken_issue_beside_the_step_aside_issue(rig: Rig) -> None:
     await rig.advance(310)  # past the five minutes the unit's own start counts as a trace
     number.forced = 60.0  # another controller writes its value, and again over every write
     number.value = 60.0
+    number.refuse = 50.0  # the hand-back value is refused for now
     number.publish(60.0)
     for _ in range(20):
         await rig.advance(10)
@@ -7168,7 +7272,10 @@ async def test_no_taken_issue_beside_the_step_aside_issue(rig: Rig) -> None:
     switch.on = False  # the other controller switches heating off, with no outage
     switch.publish()
     await rig.advance(180)
-    assert not unit_of(rig).hand_back_owed  # judged taken all the same
+    assert unit_of(rig).hand_back_owed  # the setpoint's hand-back not through yet
+    number.refuse = None
+    await rig.advance(180)  # through, then 60 °C steady at two retry checks: its own control's
+    assert not unit_of(rig).hand_back_owed  # the switch judged taken all the same
     assert hand_back_shown(rig) == "taken_by_other"
     assert issue(rig, "hand_back_taken_by_other") is None
 
@@ -8400,8 +8507,10 @@ async def test_stepping_aside_makes_the_whole_safe_hand_back(
     """The user's answer H: at the step-aside the held setpoint entity gets the lowest water
     temperature over the other controller's 60 °C, the heating switch goes on where the effect
     allows (left as it is where the hand-back stops heating), then the release. The other
-    controller writes its 60 °C again: V5 judges the target taken by another controller — no
-    retry every minute — and raises no ``hand_back_taken_by_other`` beside the latch issue."""
+    controller writes its 60 °C again, held steady at two retry checks: where the hand-back
+    stops heating, V5 judges the target taken by another controller; where the device's own
+    control resumes, a steady value not ours is its own, and the release (F27). Either way no
+    retry every minute, and no ``hand_back_taken_by_other`` beside the latch issue."""
     number = FakeNumber(rig.hass)
     number.register()
     switch = FakeSwitch(rig.hass)
@@ -8441,11 +8550,14 @@ async def test_stepping_aside_makes_the_whole_safe_hand_back(
     unit = unit_of(rig)
     await rig.advance(60)  # the first retry check: a third value, the write held back
     assert len(number.writes) == writes
-    await rig.advance(60)  # the second, a minute later: another controller holds it
+    assert unit.hand_back_owed  # 60 °C was not reported again after the command
+    await rig.advance(60)  # the second, a minute later: steady
     assert not unit.hand_back_owed
     await rig.advance(180)
     assert len(number.writes) == writes  # never written again
-    assert hand_back_shown(rig) == "taken_by_other"
+    # Where the device's own control resumes, a steady value not ours is its own: released.
+    shown_now = "unverified" if effect == "own_control" else "taken_by_other"
+    assert hand_back_shown(rig) == shown_now
     assert issue(rig, "hand_back_taken_by_other") is None
     found = issue(rig, "control_latched")
     assert found is not None
@@ -11387,8 +11499,9 @@ def wall_setpoint(rig: Rig, value: float | None) -> None:
 async def test_the_switch_shows_the_wall_thermostat_fallback(rig: Rig) -> None:
     """With an OpenTherm thermostat on the gateway, the control switch shows the temperature the
     wall thermostat keeps after a hand-back, from the optional signal, and warns when it is
-    below 15 °C or unknown; a repair issue follows after 30 minutes of either (a warning, not
-    fixable), and goes once the value is fine."""
+    below 18 °C — the WHO's lowest indoors in the cold season (the owner's decision of
+    2026-11-30) — or unknown; a repair issue follows after 30 minutes of either (a warning, not
+    fixable), naming the value and the limit, and goes once the value is fine."""
     wall_setpoint(rig, 20.0)
     entry = add_entry(rig, with_room_setpoint(rig))
     await set_up(rig, entry)
@@ -11396,10 +11509,10 @@ async def test_the_switch_shows_the_wall_thermostat_fallback(rig: Rig) -> None:
     attributes = rig.state("binary_sensor", "control").attributes
     assert attributes["wall_thermostat_setpoint"] == 20.0
     assert attributes["wall_thermostat_warning"] is None
-    wall_setpoint(rig, 12.0)
+    wall_setpoint(rig, 17.0)  # fine under the 15 °C before
     await rig.advance(30)
     attributes = rig.state("binary_sensor", "control").attributes
-    assert attributes["wall_thermostat_setpoint"] == 12.0
+    assert attributes["wall_thermostat_setpoint"] == 17.0
     assert attributes["wall_thermostat_warning"] == "low"
     await rig.advance(29 * 60)
     assert issue(rig, WALL_ISSUE) is None  # not yet 30 minutes
@@ -11407,7 +11520,8 @@ async def test_the_switch_shows_the_wall_thermostat_fallback(rig: Rig) -> None:
     found = issue(rig, WALL_ISSUE)
     assert found is not None
     assert found.translation_key == "wall_thermostat_fallback"
-    assert found.translation_placeholders == {"value": "12 °C"}  # I14.13: with its unit
+    # I14.13: with their unit.
+    assert found.translation_placeholders == {"value": "17 °C", "limit": "18 °C"}
     assert found.severity is ir.IssueSeverity.WARNING
     assert not found.is_fixable
     wall_setpoint(rig, None)  # low, then unknown: one stretch
@@ -13345,18 +13459,33 @@ async def test_the_verdict_reasons_come_with_their_text(
             0.5,
             changed_by_control=False,
             detail=WATER_NOT_CONTROLLED,
+            mean_return=58.04,
+        ),
+        Reason(
+            ReasonCode.LOAD_OFTEN_BELOW_MIN_POWER,
+            ReasonKind.INFO,
+            0.35,
+            0.3,
+            min_to_design=0.2617,
         ),
     )
     coordinator.analysis = replace(analysis, verdict=VerdictResult(Verdict.NOT_WORTH_IT, reasons))
     await coordinator.async_refresh()
     await rig.hass.async_block_till_done()
-    text = rig.state("sensor", "verdict").attributes["reasons_text"]
+    attributes = rig.state("sensor", "verdict").attributes
+    text = attributes["reasons_text"]
     starts = _attribute_text("sensor", "verdict", "reasons", "frequent_starts")
     not_yet = _attribute_text("sensor", "verdict", "changed_by_control", "false")
     low = _attribute_text("sensor", "verdict", "reasons", "low_condensing")
     water = _attribute_text("sensor", "verdict", "detail", WATER_NOT_CONTROLLED)
-    assert text == f"{starts} ({not_yet}), {low} ({water})"
+    load = _attribute_text("sensor", "verdict", "reasons", "load_often_below_min_power")
+    assert text == f"{starts} ({not_yet}), {low} ({water}), {load}"
     assert "anti-cycling" not in text.split(", ", 1)[1]
+    # The figures beside: the mean return and the minimum against the design load, rounded;
+    # a verdict without its days counted is not provisional by default.
+    assert attributes["reasons"][1]["mean_return"] == 58.0
+    assert attributes["reasons"][2]["min_to_design"] == 0.26
+    assert (attributes["provisional"], attributes["heating_days"]) == (False, None)
 
 
 # --- P-115: the precedence of a control step, as a table -----------------------------------------

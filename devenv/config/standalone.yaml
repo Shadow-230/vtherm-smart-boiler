@@ -35,6 +35,15 @@ boiler_sim:
   ch_write_type: held
   outdoor: 3.0
   gateway_id: sim
+  # J4's "heat now" scenarios (devenv/j4/tank.py, Z1 to Z6): a hot-water tank the boiler charges
+  # by its own setpoint, 50 °C, and switch-on difference, 5 K, resting at 48 °C. No standing loss:
+  # the tank changes with draws and charges only, so no charge starts on its own during S1 or S2.
+  # Its setpoint, written through number.boiler_sim_dhw_setpoint, is kept through a restart and a
+  # crash, as a gateway keeps SW= (boiler_sim.memory).
+  tank:
+    setpoint: 50
+    difference: 5
+    temperature: 48
 
 # I12.8: the helper VT's central boiler switches, as in configuration.yaml — VT decides whether the
 # boiler heats; the instance's VT central boiler points its two commands at it. Without it,

@@ -11,7 +11,6 @@ from dataclasses import dataclass, replace
 from enum import StrEnum
 
 from .alarms import (
-    DEFAULT_FLUE_RISE_K,
     DEFAULT_HYSTERESIS_DRIFT_K,
     LAST_DAY,
     NO_ZONE_DATA,
@@ -19,7 +18,7 @@ from .alarms import (
     AlarmKind,
     compare_windows,
     either_drift,
-    flue_excess_samples,
+    flue_gas_rising,
     hysteresis_samples,
     pressure_trend,
     settle,
@@ -158,7 +157,8 @@ def _trends(
     days: Sequence[DaySummary] = (),
 ) -> dict[AlarmKind, Alarm]:
     """Slow drifts: falling pressure — judged with the water temperature taken into account, so
-    a slow leak shows in winter too — a flue gas rising over the return, the burner's
+    a slow leak shows in winter too — a flue gas rising over the return, at like power where
+    the modulation is mapped (``flue_gas_rising``), the burner's
     hysteresis — from pauses the zones' demand filled, so the weather does not move it (P-29):
     the last day against days 4 to 8 before (a fault), and the kept ``days``' medians over weeks
     (a slow drift, I13.5), whichever warns.
@@ -181,13 +181,13 @@ def _trends(
         return [b for b in full.burns if window[0] <= b.burn.start < window[1]]
 
     if condensing and history.is_mapped(Signal.FLUE_GAS) and history.is_mapped(Signal.RETURN):
-        flue, back = history.signal(Signal.FLUE_GAS), history.signal(Signal.RETURN)
-        trend = compare_windows(
-            flue_excess_samples(flue, back, burns_in(baseline)),
-            flue_excess_samples(flue, back, burns_in(recent)),
-        )
-        trends[AlarmKind.FLUE_GAS_RISING] = trend_warning(
-            AlarmKind.FLUE_GAS_RISING, trend, DEFAULT_FLUE_RISE_K, direction=1
+        trends[AlarmKind.FLUE_GAS_RISING] = flue_gas_rising(
+            history.signal(Signal.FLUE_GAS),
+            history.signal(Signal.RETURN),
+            burns_in(baseline),
+            burns_in(recent),
+            # The modulation, where mapped: the fouling is judged at like power (DOE).
+            history.signals.get(Signal.MODULATION),
         )
     if history.is_mapped(Signal.FLOW) and history.is_mapped(Signal.FLAME):
         kind = AlarmKind.HYSTERESIS_DRIFT

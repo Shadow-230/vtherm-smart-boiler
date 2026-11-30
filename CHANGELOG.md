@@ -8,6 +8,84 @@ are GitHub pre-releases.
 
 ## [Unreleased]
 
+### Changed
+
+- **Control's defaults and advice rest on published evidence**, each source named in the
+  documentation:
+  - losing the outdoor temperature: the last reading is held for 1 hour, not 3 (makers switch to a
+    stand-in at once; bus devices declare a value lost after 5–60 minutes), then the last day's
+    mean, then the cold-day value (the curve at −15 °C; many makers assume 0 °C, which leaves rooms
+    cold on a frosty day);
+  - the lowest water by the boiler's type (EU Directive 92/42): condensing 20 °C, low-temperature
+    40 °C, a standard boiler the value from its manual, with no default. An entry stored as "not
+    condensing" is asked its type and that value in a repair, and water-temperature control waits
+    for the answer (a standard boiler run too cold condenses and corrodes); the Boiler page shows
+    "—" until it is given;
+  - the zone short-cycle warning by fuel: under 10 minutes for gas, 20 for oil (Honeywell, BRE, the
+    boilers' own restart locks); the user guide suggests VT's minimal activation of 60 or 240 s;
+  - underfloor heating without a mixer: the texts name EN 1264's floor-surface limits (29 °C, 33 °C
+    in bathrooms, 35 °C at the edges — about 54 °C supply for a typical floor), say the plugin's limit
+    only hands the boiler back, and advise a separate temperature limiter;
+  - the ramp: its help names what makers give it for (fewer noises in the pipes, no load peaks);
+    makers limit only the rise, the plugin limits the fall too — its own choice, since the simulator
+    counts fewer starts that way;
+  - "short burns waste gas, and many starts may wear the burner's parts" — no study measures wear
+    per start.
+- **The control verdict rests on published evidence**, each source named in the documentation:
+  - the building's load below the boiler's lowest output is information, shown with the ratio of
+    that output to the house's design load; it is a problem only where the ratio is 0.5 or more
+    (Bennett & Elwell 2020) or the boiler cycles fast;
+  - what control changes: "mainly condensing; it can also add starts where the house needs less
+    than the boiler's lowest output" — no longer "only condensing";
+  - condensing judged by fuel: 55 °C for natural gas, 51 °C for LPG (now its own heat source),
+    47 °C for oil; good from 90, 85 and 75 % of heating burn time; the mean return during heating
+    burns shown beside it;
+  - the fuel lost to starts (about 3.2 s of full input per start, from the Energy Saving Trust's
+    field trial) replaces the share of burns under 10 minutes; a problem from 1 %;
+  - a verdict on fewer than 21 days with heating is shown as provisional;
+  - each criterion that depends on the weather is weighed by 5 K outdoor bands to a reference
+    season — the European average heating season (Regulation 811/2013, Annex VII, Table 12) until
+    a year of days is kept, then the house's own year; bands with no heating are left out, and the
+    verdict stays provisional until 60 % of the season's weight has been seen (the plugin's
+    choice), saying how much is not seen yet;
+  - few starts up to 1.5 an hour, frequent above 3, the 10-minute short burn and "not worth
+    enabling" for a boiler that already condenses well now cite their sources; the 28-day window
+    and the 3-of-4 rule are marked as the plugin's own choice.
+- **The monitor's alarms rest on published evidence**, each source named in the documentation:
+  - frequent starts follow the boiler's own anti-cycling time where it is given (a new optional
+    field): 60 ÷ (that time + 2 min), at most 12 an hour as before;
+  - the boiler's ignition counters: 3 or more rises a day is an alarm (boilers lock out after 3–5
+    tries; the boiler's own number of tries where it is given, a new optional field), and a rise on
+    2 or more days of the last 7 is a warning;
+  - burns under a minute: 3 or more in one call for heat, hot water left out, instead of more than
+    10 a day (the evidence is weak, and the documentation says so);
+  - "the boiler never stops while rooms keep calling": a room counts from 0.5 K below its setpoint
+    (thermostat dead bands, EN 215, EN 15316-2) or at VT's full demand, instead of 0.2 K;
+  - the flue-gas warning defaults to 90 °C (a healthy boiler reaches 77–86 °C at full power), or the
+    boiler's datasheet value + 5 K; the 100 °C alarm stays. At the update a stored 85 °C, the old
+    default, moves to the new one; a value the user chose stays, and a repair asks once to check
+    it against the boiler's datasheet — keep it, or use the new default;
+  - a fouled heat exchanger is judged within one band of the burner's modulation (5 K), or with a
+    10 K step where the modulation is not known;
+  - the wall thermostat's low-setting warning comes below 18 °C (WHO 2018), not 15 °C.
+
+### Fixed
+
+- An old curve converted at the update is never colder than before on the coldest days, from its
+  design point down to −25 °C (a straight curve came out up to 1.7 °C colder there). From the
+  design point up to +15 °C the water stays within about 0.7 °C of before (1.6 °C for a straight
+  curve); above +15 °C the difference can be larger, under the lowest water's floor.
+- Handing the boiler back where its own control resumes (an entity whose hand-back value lets the
+  device take over): the device's own value is now the expected result — no more error, resends
+  and "another controller holds the boiler" repair; a device still at the plugin's value is sent
+  the hand-back again, as before.
+- "Heat now" raises from the setpoint entity's own value where it and the boiler's confirmed
+  setpoint agree within 0.5 K, so a confirmed 50.05 °C no longer rounds the raise up a degree.
+- The OTGW firmware over MQTT: its value topics are one table, so the signals form suggests the
+  flue-gas sensor too, and the hot-water temperature, setpoint and enable and the two ignition
+  counters are heard on their topics like the other signals — a value the firmware stops sending
+  now goes stale instead of looking current.
+
 ## [0.2.3-beta.3] — 2026-11-30 — beta
 
 The third beta: the rest of the corrections after the owner's first configuration — the heating

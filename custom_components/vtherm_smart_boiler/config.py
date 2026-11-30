@@ -60,9 +60,12 @@ from .control_config import (
 )
 from .core.alarms import (
     ADD_WATER_RANGE_BAR,
+    ANTI_CYCLING_RANGE_MIN,
     CIRCUIT_ALARM_MIN,
     CIRCUIT_ALARM_RISE_K,
     FLUE_GAS_CONDENSING_BAND,
+    FLUE_GAS_DATASHEET_MARGIN_K,
+    IGNITION_TRIES_RANGE,
     Band,
     add_water_band,
     pressure_high_band,
@@ -75,6 +78,7 @@ from .core.heat_now import STEP_K as HEAT_NOW_STEP_K
 from .core.installation import (
     Boiler,
     BoilerClass,
+    BoilerTechnology,
     BoilerType,
     Circuit,
     CircuitControl,
@@ -84,13 +88,19 @@ from .core.installation import (
     Installation,
     Zone,
 )
-from .core.limits import MAX_STEP_K, FlowLimits
+from .core.limits import (
+    LOWEST_WATER_LOW_TEMPERATURE,
+    MAX_STEP_K,
+    FlowLimits,
+    LowestWaterRule,
+)
 from .core.loop import DEFAULT_OFF_SETPOINT
+from .core.lowest_water import WALL_THERMOSTAT_LOW
 from .core.metrics import DEFAULT_SHORT_BURN_S, ModulationScale, condensing_return_for
 from .core.monitor import MonitorOptions
 from .core.parameters import Estimate, ParameterKey, ParameterSet, Source
 from .core.signals import SIGNAL_PRECEDENCE, Signal
-from .core.verdict import VerdictOptions
+from .core.verdict import VerdictOptions, good_condensing_for
 from .units import format_difference, format_temperature
 
 _LOGGER = logging.getLogger(__name__)
@@ -148,6 +158,17 @@ MONITOR_BOUNDS: Mapping[str, tuple[float, float]] = MappingProxyType(
         "flue_gas_alarm": (40.0, 200.0),
     }
 )
+# The owner's decision of 2026-11-30: two facts about the boiler the monitor's alarms follow, each
+# optional, in the boiler section — its anti-cycling time (minutes) and its ignition tries before a
+# lockout. Neither is a limit: the limits follow from them in the code (``core.alarms``).
+ANTI_CYCLING = "anti_cycling_min"
+IGNITION_TRIES = "ignition_tries"
+BOILER_FACT_BOUNDS: Mapping[str, tuple[float, float]] = MappingProxyType(
+    {
+        ANTI_CYCLING: ANTI_CYCLING_RANGE_MIN,
+        IGNITION_TRIES: (float(IGNITION_TRIES_RANGE[0]), float(IGNITION_TRIES_RANGE[1])),
+    }
+)
 FRESHNESS_BOUNDS_MIN = (1.0, 1440.0)
 # A freshness limit the user switched off (a stored 0): availability only (I6, decision 9).
 FRESHNESS_OFF = 0.0
@@ -162,7 +183,18 @@ TEXT_VALUES: Mapping[str, tuple[str, float | None]] = MappingProxyType(
         "alarm_margin": ("K", CIRCUIT_ALARM_RISE_K),
         "flue_gas_warning_default": ("°C", FLUE_GAS_CONDENSING_BAND.warning),
         "flue_gas_alarm_default": ("°C", FLUE_GAS_CONDENSING_BAND.alarm),
+        "flue_gas_datasheet_margin": ("K", FLUE_GAS_DATASHEET_MARGIN_K),  # over the datasheet's
+        # The datasheet's full-power test water, 80/60 °C (EN 15502-1).
+        "datasheet_flow": ("°C", 80.0),
+        "datasheet_return": ("°C", 60.0),
+        "wall_thermostat_low": ("°C", WALL_THERMOSTAT_LOW),  # the WHO's lowest indoors
         "hard_min_default": ("°C", float(CONTROL_DEFAULTS["hard_min"])),
+        # The owner's decision of 2026-11-30: the lowest water's texts by the boiler's
+        # technology — a low-temperature boiler's default and EU Directive 92/42's 35–40 °C, and
+        # ASHRAE Guideline 36's lowest supply for non-condensing plants.
+        "hard_min_low_temperature": ("°C", LOWEST_WATER_LOW_TEMPERATURE),
+        "low_temperature_from": ("°C", 35.0),
+        "standard_supply_g36": ("°C", 68.0),
         "one_degree": ("K", 1.0),  # the comfort correction's steps
         "correction_day": ("K", CORRECTION_DAY_K),
         "correction_default": ("K", CORRECTION_MAX_K),
@@ -173,6 +205,13 @@ TEXT_VALUES: Mapping[str, tuple[str, float | None]] = MappingProxyType(
         "hand_back_gap": ("K", OFF_NEAR_HAND_BACK_K),
         "step_limit": ("K", MAX_STEP_K),
         "cold_day_outdoor": ("°C", CURVE_REFERENCE_OUTDOOR_C),
+        # The owner's decision of 2026-11-30: an unmixed floor's texts name EN 1264's surface
+        # limits (Danfoss's underfloor handbook) and the supply at which a typical floor reaches
+        # them (Uponor: 29 °C passed above about 54 °C) — words only; control is unchanged.
+        "floor_surface_max": ("°C", 29.0),
+        "floor_edge_max": ("°C", 35.0),
+        "floor_bathroom_max": ("°C", 33.0),
+        "floor_supply_typical": ("°C", 54.0),
         # I14.21's raise: the switch-on difference + a step, a cautious difference without one.
         "heat_now_step": ("K", HEAT_NOW_STEP_K),
         "heat_now_default": ("K", DEFAULT_DIFFERENCE_K),
@@ -262,6 +301,10 @@ class AlarmThresholds:
     pressure_low: Band | None = None
     pressure_high: Band | None = None  # decision 13: none without the user's limits
     flue_gas: Band = FLUE_GAS_CONDENSING_BAND
+    # The owner's decision of 2026-11-30: the boiler's anti-cycling time (min) and its ignition
+    # tries before a lockout, where the user gives them — the starts and ignition limits follow.
+    anti_cycling_min: float | None = None
+    ignition_tries: int | None = None
 
     @property
     def add_water_below(self) -> float | None:
@@ -280,6 +323,7 @@ class MonitorConfig:
 # the heat source, the boiler type and its hot-water priority. The boiler class and the hot-water
 # kind follow from them and are stored too, so a version without them reads the entry the same.
 INVALID_CONNECTION = "invalid_connection"
+TECHNOLOGY = "technology"  # the boiler's technology, in the boiler section
 
 
 @dataclass(frozen=True, slots=True)
@@ -291,6 +335,10 @@ class BoilerPanel:
     control_mode: ControlMode | None = None
     heat_source: HeatSource | None = None
     boiler_type: BoilerType | None = None
+    # The owner's decision of 2026-11-30: condensing, low-temperature or standard (EU Directive
+    # 92/42's types), for a boiler that burns fuel; ``None`` for an entry made before the
+    # question — its ``condensing`` answer says the rest (``LowestWaterRule.of``).
+    technology: BoilerTechnology | None = None
     dhw_priority: bool = True  # hot water takes the heat from the rooms while it runs
     # The MQTT topics the boiler interface publishes under (decision 9): the OTGW firmware's top
     # level and node, EMS-ESP's base; ``None`` where not given.
@@ -323,6 +371,7 @@ def _panel(data: Mapping[str, Any]) -> BoilerPanel:
         control_mode=mode,
         heat_source=_answer(HeatSource, data, "heat_source"),
         boiler_type=_answer(BoilerType, data, "type"),
+        technology=_answer(BoilerTechnology, data, TECHNOLOGY),
         dhw_priority=_flag(INVALID_CONNECTION, data, "dhw_priority", True),
         mqtt_top=_topic(data, "mqtt_top"),
         mqtt_node=_topic(data, "mqtt_node"),
@@ -339,6 +388,24 @@ def _topic(data: Mapping[str, Any], key: str) -> str | None:
     if not isinstance(raw, str) or not mqtt_topic_valid(raw) or raw != raw.strip():
         raise ConfigError(INVALID_CONNECTION, key)
     return raw
+
+
+def lowest_water_rule(options: Mapping[str, Any]) -> LowestWaterRule:
+    """What the stored options' lowest water temperature rests on (the owner's decision of
+    2026-11-30): the boiler's technology, and whether it burns fuel — read leniently for the
+    forms, an answer this version cannot read counting as not given; the parser names it."""
+    raw = options.get(BOILER)
+    boiler: Mapping[str, Any] = raw if isinstance(raw, Mapping) else {}
+    try:
+        technology = BoilerTechnology(boiler[TECHNOLOGY]) if TECHNOLOGY in boiler else None
+    except ValueError:
+        technology = None
+    try:
+        source = HeatSource(boiler["heat_source"]) if "heat_source" in boiler else None
+    except ValueError:
+        source = None
+    burns_fuel = source is None or source.burns_fuel
+    return LowestWaterRule.of(technology, boiler.get("condensing", True) is not False, burns_fuel)
 
 
 def _resolved_boiler(data: Mapping[str, Any], panel: BoilerPanel) -> Mapping[str, Any]:
@@ -1010,8 +1077,9 @@ def _monitor(
     data: Mapping[str, Any], boiler: Mapping[str, Any], sets_water: bool = False
 ) -> MonitorConfig:
     """The monitor's settings: the flue-gas and pressure limits the user enters; the rest in the
-    code (I14.14) — the condensing return from the heat source, the short burn, the days of
-    data and the verdict's window. A value from before stored for them is not read."""
+    code (I14.14) — the condensing return and the "good condensing" share from the heat source
+    (a fuel not said is judged as natural gas), the short burn, the days of data and the
+    verdict's window. A value from before stored for them is not read."""
     monitoring_days = MONITORING_DAYS
     return MonitorConfig(
         monitor=MonitorOptions(
@@ -1025,13 +1093,14 @@ def _monitor(
             verdict=VerdictOptions(
                 min_days=monitoring_days,
                 condensing_boiler=_flag("invalid_boiler", boiler, "condensing", True),
+                good_condensing_share=good_condensing_for(boiler.get("heat_source")),
                 control_sets_water=sets_water,
             ),
             # Never shorter than the monitoring period: the verdict could not be reached.
             verdict_window_days=max(VERDICT_WINDOW_DAYS, math.ceil(monitoring_days)),
         ),
         monitoring_days=monitoring_days,
-        alarms=_alarm_thresholds(data),
+        alarms=_alarm_thresholds(data, boiler),
     )
 
 
@@ -1116,11 +1185,24 @@ def _add_water(data: Mapping[str, Any]) -> Band | None:
     return add_water_band(threshold)
 
 
-def _alarm_thresholds(data: Mapping[str, Any]) -> AlarmThresholds:
+def boiler_fact(boiler: Mapping[str, Any], key: str) -> float | None:
+    """A fact about the boiler the alarms follow (``BOILER_FACT_BOUNDS``), as stored; none
+    stored, ``None``. One outside its bounds, not a number, or tries that are not whole raises
+    ``ConfigError(invalid_boiler, key)`` (PB-24)."""
+    value = _bounded("invalid_boiler", boiler, key, BOILER_FACT_BOUNDS[key])
+    if key == IGNITION_TRIES and value is not None and not value.is_integer():
+        raise ConfigError("invalid_boiler", key)
+    return value
+
+
+def _alarm_thresholds(data: Mapping[str, Any], boiler: Mapping[str, Any]) -> AlarmThresholds:
+    tries = boiler_fact(boiler, IGNITION_TRIES)
     return AlarmThresholds(
         pressure_low=_add_water(data),
         pressure_high=_pressure_high(data),
         flue_gas=_band(data, "flue_gas", FLUE_GAS_CONDENSING_BAND),
+        anti_cycling_min=boiler_fact(boiler, ANTI_CYCLING),
+        ignition_tries=None if tries is None else int(tries),
     )
 
 
@@ -1162,6 +1244,8 @@ def _control(
     # I8.4b: the firmware's topics are the connection's, stored once; I8.5b: the read-backs are
     # boiler signals.
     topics = {"mqtt_top": panel.mqtt_top, "mqtt_node": panel.mqtt_node}
+    burns_fuel = panel.heat_source is None or panel.heat_source.burns_fuel
+    lowest_water = LowestWaterRule.of(panel.technology, installation.boiler.condensing, burns_fuel)
     try:
         return parse_control(
             with_boiler_inputs(data, topics, signals),
@@ -1170,6 +1254,7 @@ def _control(
             connection=panel.connection,
             control_mode=panel.control_mode,
             requests=requests,
+            lowest_water=lowest_water,
         )
     except (AttributeError, KeyError, TypeError, ValueError) as err:
         raise ConfigError("invalid_control", str(err)) from err

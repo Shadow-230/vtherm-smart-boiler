@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 from typing import Any
 
@@ -22,13 +22,13 @@ from .metrics import (
     ModulationScale,
     Share,
     binned_cycle_stats,
-    condensing_share,
     cycle_stats,
     degree_days,
     integrate_rate,
     meter_consumption,
     meter_rise,
     per_degree_day,
+    return_stats,
 )
 from .parameters import ParameterKey, ParameterSet
 from .series import Series, known_duration
@@ -49,6 +49,7 @@ class MonitorOptions:
     verdict_window_days: int | None = None
 
 
+HOUR = 3600.0
 GAS_COVERAGE = 0.99  # the flame known this much of the window: the gas from modulation counts
 
 
@@ -87,6 +88,10 @@ class MonitorSummary:
     # I13.5: the gas of the burns known as hot water, in the heating gas's unit — the hot-water
     # self-check's; ``None`` where the heating gas is not known whole.
     dhw_gas: float | None = None
+    # The mean return during heating burns, over the time ``condensing`` rests on.
+    mean_return: float | None = None
+    # The boiler's lowest output against the house's design load, where both are known.
+    min_to_design: float | None = None
 
 
 def dhw_inputs(
@@ -134,6 +139,34 @@ def _heat_output(
         total += part.amount
         complete = complete and part.complete
     return Consumption(total, complete)
+
+
+def full_rate_s(
+    history: History,
+    parameters: ParameterSet,
+    burns: Sequence[ClassifiedBurn],
+    scale: ModulationScale,
+    window: tuple[float, float],
+) -> float | None:
+    """The heating burns' time within ``window`` weighed by the burner's share of the boiler's
+    highest output — the time at full rate the same heat takes — from the modulation and the
+    boiler's lowest and highest output; ``None`` where any of them is not known throughout."""
+    low = parameters.value(ParameterKey.BOILER_MIN_POWER)
+    high = parameters.value(ParameterKey.BOILER_MAX_POWER)
+    if low is None or high is None or not history.is_mapped(Signal.MODULATION):
+        return None
+    flame = history.signal(Signal.FLAME)
+    modulation = history.signal(Signal.MODULATION)
+    total = 0.0
+    for classified in burns:
+        if classified.kind not in CH_KINDS:
+            continue
+        inside = _inside(classified, window)
+        part = integrate_rate(flame, modulation, low / high, 1.0, scale, *inside)
+        if not part.complete:
+            return None
+        total += part.amount * HOUR
+    return total
 
 
 def _inside(classified: ClassifiedBurn, window: tuple[float, float]) -> tuple[float, float]:
@@ -266,10 +299,8 @@ def summarize(
         if threshold is not None and len(outdoor)
         else None
     )
-    condensing = (
-        condensing_share(
-            history.signal(Signal.RETURN), burns, opts.condensing_return, window=window
-        )
+    returns = (
+        return_stats(history.signal(Signal.RETURN), burns, opts.condensing_return, window=window)
         if history.is_mapped(Signal.RETURN)
         else None
     )
@@ -295,10 +326,13 @@ def summarize(
         end=end,
         burns=burns,
         observed_s=observed,
-        heating=cycle_stats(burns, observed, CH_KINDS, opts.short_burn_s, window),
+        heating=replace(
+            cycle_stats(burns, observed, CH_KINDS, opts.short_burn_s, window),
+            full_rate_s=full_rate_s(history, parameters, burns, opts.modulation_scale, window),
+        ),
         dhw=cycle_stats(burns, observed, DHW_KINDS, opts.short_burn_s, window),
         unknown=cycle_stats(burns, observed, UNKNOWN_KINDS, opts.short_burn_s, window),
-        condensing=condensing,
+        condensing=None if returns is None else returns.share,
         degree_days=days,
         gas=gas,
         gas_source=source,
@@ -319,6 +353,8 @@ def summarize(
         load_estimate_only=load.estimate_only and len(outdoor) > 0,
         burner_signal=history.is_mapped(Signal.FLAME),
         dhw_gas=dhw_gas if gas is not None and gas.complete else None,
+        mean_return=None if returns is None else returns.mean,
+        min_to_design=load.min_to_design,
     )
 
 
@@ -332,4 +368,6 @@ def verdict(summary: MonitorSummary, options: MonitorOptions | None = None) -> V
         opts.verdict,
         load_estimate_only=summary.load_estimate_only,
         burner_signal=summary.burner_signal,
+        mean_return=summary.mean_return,
+        min_to_design=summary.min_to_design,
     )

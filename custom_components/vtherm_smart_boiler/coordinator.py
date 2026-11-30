@@ -140,6 +140,7 @@ from .core.alarms import (
     low_flow,
     pressure_alarms,
     settle,
+    starts_limit,
     unstable_ignition,
 )
 from .core.analysis import Analysis, analyse
@@ -195,6 +196,7 @@ from .core.long_run import (
     tally,
 )
 from .core.lowest_water import (
+    WALL_THERMOSTAT_LOW,
     LowestWaterSuggestion,
     SetpointSource,
     SuggestionContext,
@@ -210,7 +212,7 @@ from .core.lowest_water import (
     wall_thermostat_fallback,
     wall_warning_since,
 )
-from .core.metrics import CH_KINDS
+from .core.metrics import CH_KINDS, cycle_advice_for
 from .core.parameters import Estimate, ParameterKey, ParameterSet, Source
 from .core.readings import BoilerSnapshot, ZoneState
 from .core.series import Series, known_duration
@@ -288,15 +290,15 @@ LOWEST_WATER_ISSUE = "lowest_water_suggestion"
 # the outdoor temperature (``core.dhw_check``).
 DHW_SPLIT_ISSUE = "dhw_split_suspect"
 # K4 (the user's decision of 2026-11-17): VT zones that switch their heating on and off — VT's
-# "over_switch" — in cycles shorter than this, while the plugin controls the boiler, are named in
-# a warning: each gap between their pulses stops the burner. Gas boilers' TPI convention is 6
-# cycles an hour (UK room-thermostat manuals); in the simulation 10–15 min cut the plugin's starts
-# by a third to a half in mild weather, the rooms as warm (research, 2026-11-17).
+# "over_switch" — in cycles shorter than the boiler's fuel allows, while the plugin controls the
+# boiler, are named in a warning: each gap between their pulses stops the burner. 10 min for gas,
+# 20 min for oil (the owner's decision of 2026-11-30, ``core.metrics.cycle_advice_for``: Honeywell
+# DT90, BRE 2017); in the simulation 10–15 min cut the plugin's starts by a third to a half in
+# mild weather, the rooms as warm (research, 2026-11-17).
 ZONE_CYCLE_ISSUE = "zone_cycle_short"
 # I12.11: the thermostats VT hands over that its central boiler does not count — no rooms of the
 # plugin's — in one information issue.
 NOT_COUNTED_ISSUE = "vt_thermostats_not_counted"
-SHORT_CYCLE_MIN = 10.0
 ZONE_MAX_AGE_S: float | None = None  # one freshness rule: a steady room is not a stale one
 # Y1's notifications: repair issues the plugin raises itself — warnings, not fixable
 # (provisional, K4) — one per cause per entry, each saying what to do. They stay through a reload;
@@ -2169,7 +2171,13 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             and fallback.warning is WallWarning.LOW
             and fallback.setpoint is not None
         ):
-            wanted = (WALL_ISSUE, {"value": format_temperature(fallback.setpoint, self.system)})
+            wanted = (
+                WALL_ISSUE,
+                {
+                    "value": format_temperature(fallback.setpoint, self.system),
+                    "limit": format_temperature(WALL_THERMOSTAT_LOW, self.system),
+                },
+            )
         self._wall_issue = self._set_issue(WALL_ISSUE, self._wall_issue, wanted)
 
     def _set_issue(
@@ -2306,6 +2314,8 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         alarms[kind] = frequent_starts(
             burns,
             now,
+            # The owner's decision of 2026-11-30: the boiler's anti-cycling time, where given.
+            limit=starts_limit(limits.anti_cycling_min),
             previous=previous.get(kind),
             known_s=known_duration(flame, now - HOUR, now) if analysed is not None else 0.0,
             sustained_known_s=(
@@ -2328,6 +2338,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 for signal in (Signal.FAILED_IGNITIONS, Signal.FLAME_LOSSES)
                 if signal in self.history.signals
             ],
+            tries=limits.ignition_tries,  # the boiler's tries before a lockout, where given
         )
         too_hot = self._circuit_too_hot(snapshot, now)
         if too_hot is not None:
@@ -2672,11 +2683,15 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
 
     def check_zone_cycles(self) -> None:
         """With control configured, warn about the rooms VT switches on and off in cycles under
-        ``SHORT_CYCLE_MIN`` (K4): their gaps stop the burner. A room whose thermostat VT holds
+        the shortest the boiler's fuel allows (K4; ``core.metrics.cycle_advice_for``): their gaps
+        stop the burner. The warning names that cycle and VT's minimal activation to set. A room
+        whose thermostat VT holds
         no longer — VT reloading it — keeps its last answer (PB-47), so an issue the user ignored
         is not deleted and raised anew; one that is no room any more — unticked in VT, or
         removed — goes (I12.11)."""
         control = self.config.control
+        source = self.config.panel.heat_source
+        advice = cycle_advice_for(None if source is None else source.value)
         short_cycles: list[str] = []
         rooms = self.link.rooms()
         for zone_id in [z for z in self._zone_algorithms if z not in rooms]:
@@ -2691,10 +2706,17 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 control.configured
                 and algorithm.switches_on_off
                 and algorithm.cycle_min is not None
-                and algorithm.cycle_min < SHORT_CYCLE_MIN
+                and algorithm.cycle_min < advice.shortest_cycle_min
             ):
                 short_cycles.append(f"{self.link.zone_name(zone_id)} ({algorithm.cycle_min:g} min)")
-        self._issue(ZONE_CYCLE_ISSUE, short_cycles)
+        self._issue(
+            ZONE_CYCLE_ISSUE,
+            short_cycles,
+            placeholders={
+                "shortest": f"{advice.shortest_cycle_min:g}",
+                "min_on": f"{advice.min_on_s:g}",
+            },
+        )
 
     def report_no_zone_known(self, kind: str | None) -> None:
         """Decision 3's repair issue: ``kind`` — "off", "handed_back" or "monitor" — while every
@@ -2757,9 +2779,17 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             NOT_COUNTED_ISSUE, [self.link.zone_name(entity) for entity in found], fixable=True
         )
 
-    def _issue(self, key: str, zones: list[str], *, fixable: bool = False) -> None:
+    def _issue(
+        self,
+        key: str,
+        zones: list[str],
+        *,
+        fixable: bool = False,
+        placeholders: Mapping[str, str] | None = None,
+    ) -> None:
         """A warning issue naming ``zones``, gone without any; ``fixable``: with a repair flow,
-        which reads the entry's ID from the issue's data (I14.8)."""
+        which reads the entry's ID from the issue's data (I14.8); ``placeholders``: its text's
+        others."""
         issue_id = f"{key}_{self.config_entry.entry_id}"
         if zones:
             ir.async_create_issue(
@@ -2769,7 +2799,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 is_fixable=fixable,
                 severity=ir.IssueSeverity.WARNING,
                 translation_key=key,
-                translation_placeholders={"zones": ", ".join(zones)},
+                translation_placeholders={"zones": ", ".join(zones), **(placeholders or {})},
                 data={"entry_id": self.config_entry.entry_id} if fixable else None,
             )
         else:

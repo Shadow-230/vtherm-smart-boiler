@@ -32,6 +32,7 @@ from custom_components.vtherm_smart_boiler.core.heat_now import (
     limit_until,
     next_look_in,
     possible_at,
+    raise_base,
     raise_target,
     recent_runs,
     refusal,
@@ -70,6 +71,32 @@ def test_the_switch_on_difference_the_entitys_else_the_observed_else_5_k() -> No
 def test_the_raise_is_the_setpoint_and_the_difference_and_1_k() -> None:
     assert raise_target(55.0, 5.0) == 61.0
     assert raise_target(48.0, 0.0) == 49.0
+
+
+@pytest.mark.parametrize(
+    ("control", "confirmed", "base"),
+    [
+        (50.0, 50.05, 50.0),  # a confirmed value's jitter: the entity's own
+        (50.0, 50.5, 50.0),  # at the tolerance: still agreeing
+        (49.6, 50.0, 49.6),  # a little below the boiler's: the entity's all the same
+        (50.0, 50.6, 50.6),  # beyond it: the boiler's confirmed setpoint
+        (None, 50.05, 50.05),  # the entity's value not known
+    ],
+)
+def test_the_raise_counts_from_the_entity_where_it_agrees_with_the_boiler(
+    control: float | None, confirmed: float, base: float
+) -> None:
+    """J4 (2026-11-30): a confirmed setpoint can carry a fraction the entity does not — 50.05
+    for 50 gave 57 instead of 56 on a 1 K grid. Where the two agree within ``TOLERANCE_K`` the
+    raise counts from the entity's own value; otherwise from the confirmed setpoint."""
+    assert raise_base(control, confirmed) == base
+
+
+def test_a_confirmed_setpoints_fraction_moves_the_raise_no_step() -> None:
+    """The bench's case: the entity at 50, the boiler confirming 50.05, a 5 K difference, the
+    entity's grid 1 K: 56, the owner's raise, not 57."""
+    assert grid_up(raise_target(raise_base(50.0, 50.05), 5.0), 1.0, 30.0, 70.0) == 56.0
+    assert grid_up(raise_target(50.05, 5.0), 1.0, 30.0, 70.0) == 57.0  # as it was
 
 
 def test_the_raise_on_the_entitys_grid_upwards_within_its_maximum() -> None:

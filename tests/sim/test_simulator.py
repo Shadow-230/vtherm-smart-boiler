@@ -107,11 +107,15 @@ def test_simulated_week_gives_a_verdict_and_counts_dhw() -> None:
     assert summary.load_below_min is not None
     assert summary.load_below_min.value == pytest.approx(1.0)
     result_verdict = verdict(summary)
-    # Answer K: a load below the minimum power is found, and 0.2.2's control does not change
-    # it — "not changed yet", no reason to enable control.
+    # Answer K: a load below the minimum power is found with burns short enough to cost over
+    # 1 % of the fuel — a likely cause (HEM-VAL-05) — and 0.2.2's control does not change it:
+    # "not changed", no reason to enable control.
     assert result_verdict.verdict is Verdict.NOT_WORTH_IT
+    loss = next(r for r in result_verdict.reasons if r.code is ReasonCode.START_LOSS_HIGH)
+    assert loss.value is not None
+    assert loss.value > 0.01
     load = next(
-        r for r in result_verdict.reasons if r.code is ReasonCode.LOAD_OFTEN_BELOW_MIN_POWER
+        r for r in result_verdict.reasons if r.code is ReasonCode.LOAD_BELOW_MIN_FAST_CYCLES
     )
     assert load.changed_by_control is False
 
