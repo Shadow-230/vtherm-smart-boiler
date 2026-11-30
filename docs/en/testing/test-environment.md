@@ -208,8 +208,12 @@ restarts the instance once, and sets VT's device threshold at 1:
    "Control on", strictly: while the entry is not running yet the save is tried again for 30 s,
    and a refusal fails the scenario unless it expects one (G2, G3, R8, N3, N4, K5). B1, B2, B3
    and B6 also read the plugin's journal (`vtherm_smart_boiler/journal`): the hand-back before
-   "stopped" and the boiler taken again after "started" — after a kill, no hand-back. E4 and
-   Q1 check the comfort correction's limit written exactly (L12).
+   "stopped" and the boiler taken again after "started" — after a kill, no hand-back. B1, B3,
+   B5 and B6 also check the history's copy (I14.23): the start read the copy, then the recorder
+   only since its end (the plugin's diagnostics, `history_start`, and its log line), and the
+   Boiler page's days and burns after the start are those before the stop
+   (`devenv/j4/history_copy.py`). E4 and Q1 check the comfort correction's limit written exactly
+   (L12).
    - At the advanced level, the signal "Wired thermostat setpoint"
      `sensor.otgw_sim_thermostat_room_setpoint` (the wall thermostat's own setting, 21 °C 06:00–22:00
      and 17 °C otherwise, UTC).
@@ -255,17 +259,29 @@ unseen), `relay_wifi_loss`, `relay_switch` (an automation or its button), `set_w
 `set_fault` — the stub's own `opentherm_gw.reset_gateway`, the options (control switched through them: "Control mode", "Control on", I11), and
 the test-only fault injector `j4_faults` (on instance 1, by `configuration.yaml`): `monitor` (the
 plugin's own monitor fails, or works again), `restart_with_stores` (the entry stopped, its stores
-replaced or removed as a crash, a lost file or another version leaves them, and started again) and
+replaced or removed as a crash, a lost file or another version leaves them, and started again;
+with `options`, `minor_version` and `leftovers`, the entry as an earlier version stored it and
+the entities it left, so Home Assistant runs the plugin's migrations at the start),
+`restore_entry` (the entry's own options and minor version back, those leftovers removed),
+`stored_entry` (the entry's version, minor version and options, as a response) and
 `remove_options` (answers taken from its options, as an entry made before 0.2.2 lacks them). It is
-sent to the test Home Assistant only and is never part of the plugin's release. Instance 1's
+sent to the test Home Assistant only and is never part of the plugin's release. Y1 and Y2 start
+the entry as the two earlier betas stored it, made by each tag's own setup script and base walk
+(`devenv/j4/upgrade_stores.py`), and put the instance's entry back after
+(`devenv/j4/upgrade.py`). Instance 1's
 `configuration.yaml` also holds `input_boolean.j4_circuit_asks`, the switch through which E7's
 circuit run by other automation asks for heat; E7 adds that circuit through "Add circuit" and
 removes it at its end. Its `input_boolean.j4_set_control` drives the automation "J4 set
 control", which calls `vtherm_smart_boiler.set_control`: I2 switches control through it, and
 checks the same action called with the runner's token — a person's — is refused; I1 ticks
-"Control on" together with another change in "Control mode" (I11). P2 reads what the Boiler page
+"Control on" together with another change in "Control mode" (I11). Its
+`input_boolean.j4_living_heater` is a second device in the living room: T4 makes a VT thermostat
+for it and a VT parent over it and the room's valve thermostat through VT's own flow, and removes
+both at its end; T5 leaves the bath outside the boiler through the plugin's repair, and undoes it
+(I14.8, `devenv/j4/rooms.py`). P2 reads what the Boiler page
 reads: the installation, the curve with a draft that saves nothing, the days and the burns
-(`devenv/j4/page_checks.py`). Their results come
+(`devenv/j4/page_checks.py`); P3 saves the page's sidebar settings with control on and reads them
+back from Home Assistant's list of panels (I14.22, `devenv/j4/sidebar.py`). Their results come
 from entity states and the simulator's command counters (attributes of
 `sensor.boiler_sim_persistent_writes`: commands per path, `ch_writes`, `relay_commands`,
 `dhw_enable_writes`; its state counts only writes of type persistent). The starts criterion

@@ -31,6 +31,21 @@ restart_with_stores:
     control_removed:
       selector:
         boolean:
+    options:
+      example: '{"control": {"write_path": "opentherm_gw"}}'
+      selector:
+        object:
+    minor_version:
+      selector:
+        number:
+          min: 1
+          max: 999
+    leftovers:
+      example: '[{"domain": "number", "key": "hot_water_setpoint"}]'
+      selector:
+        object:
+restore_entry:
+stored_entry:
 remove_options:
   fields:
     section:
