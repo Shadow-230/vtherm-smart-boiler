@@ -150,6 +150,8 @@
     "other": "other automation",
     "other_need": "other automation · needs {value}",
     "boiler_mixed": "mixed by the boiler",
+    "emitter_radiator": "radiators",
+    "emitter_floor": "underfloor",
     "takes_heat": "takes heat",
     "no_heat": "takes no heat",
     "legend_hot": "hot water",

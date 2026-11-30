@@ -90,6 +90,10 @@ export class SmartBoilerSchematic extends LitElement {
               <path class="floor on" d=${paths.floorOn}></path>
               <path class="rad off" d=${paths.radOff}></path>
               <path class="rad on" d=${paths.radOn}></path>
+              <path class="floor off" d=${paths.branchFloorOff}></path>
+              <path class="floor on" d=${paths.branchFloorOn}></path>
+              <path class="rad off" d=${paths.branchRadOff}></path>
+              <path class="rad on" d=${paths.branchRadOn}></path>
               <path class="flow" d=${paths.flow}></path>
               <path class="arrow red" d=${paths.arrRed}></path>
               <path class="arrow blue" d=${paths.arrBlue}></path>
@@ -116,7 +120,7 @@ export class SmartBoilerSchematic extends LitElement {
                   ><span class="text">${label.caption}</span><span class="${label.kind}">${label.text}</span></span
                 >`
               : html`<span
-                  class="${label.kind}${label.minor ? " minor" : ""}${label.end ? " end" : ""}${label.wrap ? " wrap" : ""}${label.pipe ? ` pipe ${label.pipe}` : ""}"
+                  class="${label.kind}${label.minor ? " minor" : ""}${label.end ? " end" : ""}${label.start ? " start" : ""}${label.small ? " small" : ""}${label.wrap ? " wrap" : ""}${label.pipe ? ` pipe ${label.pipe}` : ""}"
                   style=${style}
                   >${label.text}</span
                 >`;
@@ -327,6 +331,13 @@ export class SmartBoilerSchematic extends LitElement {
     }
     .text.end {
       transform: translate(-100%, -50%);
+    }
+    .text.start {
+      transform: translate(0, -50%);
+    }
+    /* An emitter's name under it, in a circuit feeding both. */
+    .text.small {
+      font-size: clamp(7px, 1.3cqw, 10.5px);
     }
     /* The boiler's state wraps inside its body (150 of the drawing's 1000 wide) at any width. */
     .inside.wrap {

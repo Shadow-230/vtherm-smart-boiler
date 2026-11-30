@@ -150,6 +150,8 @@
     "other": "inna automatyka",
     "other_need": "inna automatyka · potrzeba {value}",
     "boiler_mixed": "mieszany przez kocioł",
+    "emitter_radiator": "grzejniki",
+    "emitter_floor": "podłogówka",
     "takes_heat": "bierze ciepło",
     "no_heat": "nie bierze ciepła",
     "legend_hot": "gorąca woda",
