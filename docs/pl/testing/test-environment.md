@@ -303,7 +303,9 @@ przebiegami (Z2), jego limit 5 przebiegów na dobę (Z3), kocioł, który przest
 nastawę — trzy próby co 3 minuty, potem żadnej, i zgłoszenie naprawy (Z4) —, oraz przebieg
 przerwany czystym restartem (Z5) albo awarią (Z6). Każdy zaczyna od magazynu „grzej teraz” wtyczki
 opróżnionego przez `restart_with_stores`, więc przebiegi wcześniejszego scenariusza żadnego nie
-blokują. Z7 sprawdza liczniki zapłonów: prawdziwe 0 czyta się jako 0, więcej niż 2 wzrosty w ciągu
+blokują. Z1, Z4, Z5 i Z6 mierzą czas podniesienia nastawy (L29): runner czeka na nie do 90 s, a
+osobno sprawdza, że zapis przyszedł najpóźniej 10 s po prośbie — tyle, ile wtyczka czeka na
+zapis — i podaje opóźnienie; po porażce diagnoza zachowuje wiersze wtyczki „Heat now:”. Z7 sprawdza liczniki zapłonów: prawdziwe 0 czyta się jako 0, więcej niż 2 wzrosty w ciągu
 doby dają alarm, a zerowanie niczego nie liczy; Z8, uruchomiony dobę po Z7, sprawdza ostrzeżenie
 tygodniowe. `configuration.yaml`
 instancji 1 zawiera też `input_boolean.j4_circuit_asks`, przełącznik, przez który obieg sterowany przez

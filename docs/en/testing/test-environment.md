@@ -298,7 +298,10 @@ the entry as the two earlier betas stored it, made by each tag's own setup scrip
 limit of 5 runs a day (Z3), a boiler that stops confirming the setpoint — three tries 3 minutes
 apart, then none, and the repair issue (Z4) —, and a run cut short by a clean restart (Z5) or a
 crash (Z6). Each starts with the plugin's "heat now" store emptied by `restart_with_stores`, so an
-earlier scenario's runs hold none back. Z7 checks the ignition counts: a true 0 reads as 0, more
+earlier scenario's runs hold none back. Z1, Z4, Z5 and Z6 time the raise (L29): the runner waits
+up to 90 s for it, and checks apart that it was written within 10 s of the ask — the plugin's
+write timeout — naming the delay; a failure's diagnosis keeps the plugin's "Heat now:" lines.
+Z7 checks the ignition counts: a true 0 reads as 0, more
 than 2 rises in a day raise the alarm, and a reset counts nothing; Z8, run a day after Z7, checks
 the week's warning. Instance 1's
 `configuration.yaml` also holds `input_boolean.j4_circuit_asks`, the switch through which E7's
