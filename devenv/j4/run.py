@@ -1126,7 +1126,9 @@ BASE_READ_WAIT_S = 10.0
 # The gateway topology each scenario needs: the stand-alone gateway's own, the rest the
 # gateway with a wall thermostat — a scenario on an instance of another role is not run (J4 of
 # 2026-11-18: no scenario's role was checked).
-STANDALONE = frozenset({"S1", "S2"})
+# The stand-alone instance's simulator holds the hot-water tank: "heat now" and the ignition
+# counts run there too (tank.py, Y1 to Y8).
+STANDALONE = frozenset({"S1", "S2", "Y1", "Y2", "Y3", "Y4", "Y5", "Y6", "Y7", "Y8"})
 # The configuration's role (devenv/config/*.yaml, input_text.j4_role): a scenario runs only on
 # an instance of its role — the gateway's scenarios not on a relay, an entity path, a stand-alone
 # gateway or a starts instance, and the other way round (the test session's review of
