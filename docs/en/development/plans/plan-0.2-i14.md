@@ -8,6 +8,10 @@ I14.14–I14.19 and the page's first part (I14.16). The curve, its numbers and t
 (I14.11–I14.13), the page's later items (I14.16) and hot water (I14.20) go into 0.2.3-beta.3; none
 of them merges into `dev` before `dev` reaches `qas` for beta.2.
 
+0.2.3-beta.3 (the owner, 2026-11-30) holds the rest: I14.11–I14.13, I14.16's later items, I14.20–I14.23,
+the ignition counters' 0 (#301) and heat now's limits (#308) — `dev` at 92c22ea; J4 on `qas` before
+the release, started by the owner.
+
 ## Where this comes from
 
 On 2026-11-29 the owner set up 0.2.3-beta.1 on their own installation for the first time, live,
@@ -572,4 +576,5 @@ where the copy is not used, starts after Home Assistant has started: the newest 
 one entity-day at a time with 0.25 s pauses; the trends unknown until it is done. One log line per
 start, and `history_start` in the diagnostics.
 
-**Stop H.** The owner decides on 0.2.3-beta.3.
+**Stop H.** The owner decides on 0.2.3-beta.3. Reached 2026-11-30: the owner sends it to `qas` for a
+J4 run before the release.

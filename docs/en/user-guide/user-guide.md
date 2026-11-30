@@ -4,7 +4,7 @@
 
 Status: current.
 
-> **Beta, for testing.** 0.2.3-beta.2 is the second public beta. Its control has run only
+> **Beta, for testing.** 0.2.3-beta.3 is the third public beta. Its control has run only
 > against a simulated boiler, not yet on a real one. Control is experimental and stays off until
 > you switch it on. Use it only on a heating system you can watch, and report what you see.
 
@@ -70,7 +70,7 @@ while the boiler gives no heat, the plugin has one sensor, **Gives no heat** (se
 
 ## 2. Installation
 
-The versions so far are **betas**, pre-releases on GitHub; the newest is 0.2.3-beta.2. Home Assistant offers a
+The versions so far are **betas**, pre-releases on GitHub; the newest is 0.2.3-beta.3. Home Assistant offers a
 pre-release only once you switch pre-releases on for this repository. Later betas are `-beta.2`,
 `-beta.3` and so on, then the release candidates `-rc.1` and so on, then the release `0.2.3`.
 
@@ -83,7 +83,7 @@ pre-release only once you switch pre-releases on for this repository. Later beta
 3. Switch pre-releases on: Settings → Devices & services → **Marketplace** → this repository's
    device → **Pre-release**. The entity is disabled at first: enable it, then turn the switch on.
 4. On the repository's page, open the menu (three dots, upper right) → **Install another
-   version** and pick `v0.2.3-beta.2`.
+   version** and pick `v0.2.3-beta.3`.
 5. Restart Home Assistant.
 
 **Home Assistant 2026.10 and earlier (HACS)**
@@ -94,7 +94,7 @@ pre-release only once you switch pre-releases on for this repository. Later beta
 3. Switch pre-releases on: Settings → Devices & services → **HACS** → this repository's device →
    its pre-release switch. The entity is disabled at first: enable it, then turn the switch on.
 4. Open the repository again, select **Redownload**, and under **Need a different version?** pick
-   `v0.2.3-beta.2`.
+   `v0.2.3-beta.3`.
 5. Restart Home Assistant.
 
 Why install first and pick the version after: until there is a regular release, the first install
@@ -106,10 +106,15 @@ as an update.
 it feeds underfloor loops without their own mixer. Until it is answered, control stays off and a
 repair names the circuit. The release's notes list the rest.
 
+**Updating from 0.2.3-beta.2:** the curve is converted to a slope and a shift (the water within
+about 0.8 °C), and its numbers are changed on the Boiler page now. Pick the boiler's own hot-water
+entities in **Boiler signals**; an entity left from the plugin's own hot-water setpoint can be
+deleted. The first start after the update reads the history in full once.
+
 **Restart after installing**, even where Home Assistant does not ask for it: VT finds the plugin
 only when its thermostats start.
 
-**Manual installation:** download `vtherm_smart_boiler.zip` from the release `v0.2.3-beta.2` on
+**Manual installation:** download `vtherm_smart_boiler.zip` from the release `v0.2.3-beta.3` on
 the [releases page](https://github.com/Shadow-230/vtherm-smart-boiler/releases) and unpack it into
 a new folder `custom_components/vtherm_smart_boiler/` in your Home Assistant configuration, then
 restart Home Assistant. Updates are then up to you.

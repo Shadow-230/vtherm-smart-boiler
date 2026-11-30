@@ -8,6 +8,28 @@ are GitHub pre-releases.
 
 ## [Unreleased]
 
+## [0.2.3-beta.3] — 2026-11-30 — beta
+
+The third beta: the rest of the corrections after the owner's first configuration — the heating
+curve set as boiler makers set it, its numbers on the Boiler page, hot water as the boiler does it
+with a built-in "heat now", Home Assistant's own units, and a much lighter start. Control is still
+experimental and stays off until an administrator switches it on in the plugin's settings.
+
+### Upgrading from 0.2.3-beta.2
+
+- **Look at the curve on the Boiler page.** The old curve is converted to a slope and a shift at
+  the update, so the water stays within about 0.8 °C of what it was. The curve's numbers, the ramp
+  and the decision interval are now changed on the page, not in the settings; the Building section
+  and the fallback setpoint field are gone.
+- **Hot water:** where the plugin's own hot-water setpoint was switched on, its number entity is
+  left behind and can be deleted in Settings → Entities. Pick the boiler's own hot-water entities
+  in **Boiler signals** instead; the plugin writes nothing for hot water but a "heat now" run.
+- **Statistics:** the degree-days, the loss coefficient and the gas per degree-day change their
+  units (from K·d and kW/K to °C·d and kW/°C, or °F); Home Assistant may ask to fix their long-term
+  statistics in Developer tools → Statistics.
+- **The first start after the update reads the history in full once**, gently, after Home
+  Assistant has started; later starts read only what is missing.
+
 ### Changed
 
 - The heating curve is set as boiler makers set it: a **slope** (0.2–4.0) and a **shift** (−15 to
@@ -106,6 +128,12 @@ are GitHub pre-releases.
   again, from an OpenTherm Gateway too: they were read as unknown, which left the signal
   unavailable and one "signal problem" for good (0.2.3-beta.2). A gateway's 0 after its own reset,
   then the count again, still counts no rise.
+
+### Requirements
+
+- Home Assistant 2026.10.4 or later, tested on 2026.10.4 and 2026.11.3; Versatile Thermostat
+  10.6.5 or later (it shows itself as 10.6.4 in Home Assistant); `vtherm_api` 0.9.0 or later.
+- Translations: English and Polish.
 
 ## [0.2.3-beta.2] — 2026-11-30 — beta
 
