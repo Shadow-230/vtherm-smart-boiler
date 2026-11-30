@@ -8,6 +8,24 @@ are GitHub pre-releases.
 
 ## [Unreleased]
 
+### Changed
+
+- **The monitor's alarms rest on published evidence**, each source named in the documentation:
+  - frequent starts follow the boiler's own anti-cycling time where it is given (a new optional
+    field): 60 ÷ (that time + 2 min), at most 12 an hour as before;
+  - the boiler's ignition counters: 3 or more rises a day is an alarm (boilers lock out after 3–5
+    tries; the boiler's own number of tries where it is given, a new optional field), and a rise on
+    2 or more days of the last 7 is a warning;
+  - burns under a minute: 3 or more in one call for heat, hot water left out, instead of more than
+    10 a day (the evidence is weak, and the documentation says so);
+  - "the boiler never stops while rooms keep calling": a room counts from 0.5 K below its setpoint
+    (thermostat dead bands, EN 215, EN 15316-2) or at VT's full demand, instead of 0.2 K;
+  - the flue-gas warning defaults to 90 °C (a healthy boiler reaches 77–86 °C at full power), or the
+    boiler's datasheet value + 5 K; the 100 °C alarm stays;
+  - a fouled heat exchanger is judged within one band of the burner's modulation (5 K), or with a
+    10 K step where the modulation is not known;
+  - the wall thermostat's low-setting warning comes below 18 °C (WHO 2018), not 15 °C.
+
 ## [0.2.3-beta.3] — 2026-11-30 — beta
 
 The third beta: the rest of the corrections after the owner's first configuration — the heating
