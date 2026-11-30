@@ -364,6 +364,14 @@ Added by the owner (2026-11-30), for 0.2.3-beta.3:
   burner off shown as off, not 0 %), the day's highest and the mean while burning, and the last
   24 h — the line broken while the flame is off; no limit line (the cap is gone).
 
+Built (2026-11-30): the coil reuses the floor loop's gradient; the domestic pipes 4 wide without
+flow dashes, joined to the tank's right wall, never touching a heating pipe, valve, pump or
+emitter for 1–5 circuits (a test); the labels `tank_hot_water`, `tank_cold_water` (the combi keeps
+its short words). The modulation card in `frontend/src/modulation-card.ts`, from the history the
+overview already reads; the mean shown only with a flame signal. The last 24 h kept current from
+the browser's states (`advanceHistory`), the recorder read once when the page or a card opens —
+the owner's concern for Home Assistant's load.
+
 **Stop D.**
 
 ### Part E — The hot-water setpoint

@@ -98,6 +98,39 @@ export function parseHistory(answer: Record<string, RecordedState[]>): History {
   return out;
 }
 
+/** The history kept current from the states Home Assistant sends the browser, with no further
+ * query to the recorder: each of `entities` gets its state as a new sample once it was updated
+ * after its last one (a state with no readable time is left out), and the samples before `from`
+ * are dropped but the last of them, which tells the state at the window's start. The same history
+ * back when nothing changed. */
+export function advanceHistory(
+  history: History,
+  states: Record<string, HassEntity>,
+  entities: string[],
+  from: number,
+): History {
+  let out: History | null = null;
+  const put = (entityId: string, samples: Sample[]) => {
+    out ??= { ...history };
+    out[entityId] = samples;
+  };
+  for (const entityId of entities) {
+    const entity = states[entityId];
+    if (!entity) continue;
+    const t = Date.parse(entity.last_updated);
+    const samples = history[entityId] ?? [];
+    if (Number.isFinite(t) && (!samples.length || t > samples[samples.length - 1].t)) {
+      put(entityId, [...samples, { t, state: entity.state, attributes: entity.attributes }]);
+    }
+  }
+  for (const [entityId, samples] of Object.entries(out ?? history)) {
+    let old = 0;
+    while (old + 1 < samples.length && samples[old + 1].t <= from) old++;
+    if (old) put(entityId, samples.slice(old));
+  }
+  return out ?? history;
+}
+
 /** The last sample at or before `t`; `undefined` before the first. */
 export function sampleAt(samples: Sample[] | undefined, t: number): Sample | undefined {
   if (!samples?.length || samples[0].t > t) return undefined;

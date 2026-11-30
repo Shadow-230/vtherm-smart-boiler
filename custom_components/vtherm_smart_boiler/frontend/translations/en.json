@@ -61,6 +61,8 @@
     "tank": "Tank",
     "hot_water": "hot water",
     "cold_water": "cold",
+    "tank_hot_water": "Hot water",
+    "tank_cold_water": "Cold water",
     "direct": "straight from the boiler",
     "fixed_valve": "thermostatic valve {value} °C",
     "other": "other automation",
@@ -129,7 +131,7 @@
   },
   "timeline": {
     "title": "The last 24 h",
-    "hint": "Scroll or play the day back: the tiles, the schematic and the curve show that moment.",
+    "hint": "Scroll or play the day back: the tiles, the schematic, the curve and the modulation show that moment.",
     "hint_alone": "Scroll or play the day back: the chart, the boiler's states and the legend show that moment.",
     "play": "Play the day",
     "pause": "Stop",
@@ -348,6 +350,19 @@
     "mean": "Mean",
     "error": "The analyses could not be read: {message}"
   },
+  "modulation": {
+    "title": "Burner modulation",
+    "highest": "Highest",
+    "mean": "Mean while burning",
+    "off": "Burner off",
+    "hint": "The last 24 h. The line breaks while the burner is off.",
+    "hint_no_flame": "The last 24 h as the boiler reports them. Without the flame signal, when the burner was off and the mean are not known.",
+    "not_mapped": "The boiler's modulation signal is not mapped. Pick it in the plugin's settings: Boiler signals, Modulation.",
+    "loading": "Loading the history…",
+    "no_history": "Nothing recorded in the last 24 h.",
+    "error": "The history could not be read: {message}",
+    "aria": "Burner modulation over the last 24 h: highest {highest}, mean while burning {mean}."
+  },
   "cards": {
     "status": "Boiler: status",
     "status_detail": "Smart Boiler's status with its reasons, the Control switch and the tiles.",
@@ -356,6 +371,8 @@
     "curve": "Boiler: heating curve",
     "curve_detail": "The heating curve with where Smart Boiler is now and its last 7 days; an administrator can preview and save a change.",
     "timeline": "Boiler: last 24 h",
-    "timeline_detail": "The last 24 hours from the recorder — the water, flow, return and burns — with a scrubber and play."
+    "timeline_detail": "The last 24 hours from the recorder — the water, flow, return and burns — with a scrubber and play.",
+    "modulation": "Boiler: burner modulation",
+    "modulation_detail": "The burner's modulation now, the day's highest and its mean while burning, with the last 24 hours from the recorder."
   }
 }
