@@ -126,7 +126,11 @@ temperatury projektowej starej krzywej do +15 °C na zewnątrz woda zmienia się
 jest chłodniejsza niż wcześniej. Powyżej +15 °C, gdy ciepła potrzeba mało, różnica może być
 większa. Liczby krzywej zmienia się teraz na stronie Kocioł. Encje ciepłej wody
 kotła wybierz w **Sygnałach kotła**; encję pozostałą po nastawie ciepłej wody wtyczki można
-usunąć. Pierwszy start po aktualizacji raz czyta całą historię.
+usunąć. Pierwszy start po aktualizacji raz czyta całą historię. Kocioł zapisany jako „nie
+kondensacyjny” dostaje naprawę „Sterowanie czeka: czy kocioł jest niskotemperaturowy, czy
+standardowy?”, a sterowanie temperaturą wody czeka na Twoją odpowiedź. Ostrzeżenie spalin
+ustawione przez Ciebie dostaje raz naprawę „Sprawdź ostrzeżenie spalin: zmieniła się wartość
+domyślna”; ostrzeżenie wciąż na starych 85 °C samo przechodzi na 90 °C.
 
 **Po instalacji uruchom Home Assistant ponownie**, nawet gdy o to nie prosi: VT znajduje wtyczkę
 dopiero, gdy uruchamia swoje termostaty.

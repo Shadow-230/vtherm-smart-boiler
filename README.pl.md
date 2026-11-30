@@ -142,7 +142,7 @@ z pierwszym wydaniem.
 | Testy na testowym Home Assistant | zrobione dla bety; nic otwartego we wtyczce |
 | Pierwsze wydanie wstępne: 0.2.3-beta.1, beta | wydane na GitHubie jako pre-release |
 | 0.2.3-beta.2: poprawki po pierwszej konfiguracji u właściciela | wydanie wstępne na GitHubie |
-| 0.2.3-beta.3: krzywa, ciepła woda, jednostki, lżejszy start | wydanie wstępne na GitHubie |
+| 0.2.3-beta.3: krzywa, ciepła woda, jednostki, lżejszy start, wartości oparte na publikacjach | wydanie wstępne na GitHubie |
 | Z prawdziwym kotłem | następny krok, z betą: instalacja autora, potem testujących |
 
 # Plan rozwoju
