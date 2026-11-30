@@ -1,4 +1,4 @@
-"""J4's "heat now" and ignition-count scenarios (``devenv/j4/tank.py``, Y1 to Y8) held against the
+"""J4's "heat now" and ignition-count scenarios (``devenv/j4/tank.py``, Z1 to Z8) held against the
 real plugin, VT and the simulator in-process: the stand-alone role set up by the setup script
 through the real flows (``setup_instance.py``, with the simulator's tank), and the runner's ``HA``
 replaced by one on this Home Assistant — its WebSocket API for the plugin's commands and the
@@ -349,57 +349,57 @@ async def test_the_role_maps_the_tank_and_the_counts(bench: Bench, j4: Any) -> N
     assert view["refusal"] is None
 
 
-async def test_y1_a_normal_run(bench: Bench) -> None:
-    r = await bench.scenario("Y1")
+async def test_z1_a_normal_run(bench: Bench) -> None:
+    r = await bench.scenario("Z1")
     _passed(r)
     raised = [c for c in bench.ha.calls if c[1:3] == ("number", "set_value")]
     assert [c[3]["value"] for c in raised] == [56.0, 50.0]  # the plugin's writes, and only them
 
 
-async def test_y2_the_cooldown(bench: Bench) -> None:
-    _passed(await bench.scenario("Y2"))
+async def test_z2_the_cooldown(bench: Bench) -> None:
+    _passed(await bench.scenario("Z2"))
 
 
-async def test_y3_the_limit(bench: Bench) -> None:
-    _passed(await bench.scenario("Y3"))
+async def test_z3_the_limit(bench: Bench) -> None:
+    _passed(await bench.scenario("Z3"))
 
 
-async def test_y4_the_confirmation_frozen(bench: Bench) -> None:
-    _passed(await bench.scenario("Y4"))
+async def test_z4_the_confirmation_frozen(bench: Bench) -> None:
+    _passed(await bench.scenario("Z4"))
 
 
-async def test_y5_a_clean_restart(bench: Bench, monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_z5_a_clean_restart(bench: Bench, monkeypatch: pytest.MonkeyPatch) -> None:
     async def restart(r: Any) -> None:
         await bench.restart(crash=False)
 
     monkeypatch.setattr(bench.tank, "restart_clean", restart)
-    _passed(await bench.scenario("Y5"))
+    _passed(await bench.scenario("Z5"))
 
 
-async def test_y6_a_crash(bench: Bench, monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_z6_a_crash(bench: Bench, monkeypatch: pytest.MonkeyPatch) -> None:
     async def restart(r: Any) -> None:
         await bench.restart(crash=True)
 
     monkeypatch.setattr(bench.tank, "restart_killed", restart)
-    _passed(await bench.scenario("Y6"))
+    _passed(await bench.scenario("Z6"))
 
 
-async def test_y7_then_y8_a_day_later(bench: Bench) -> None:
-    """The counts' alarm, then a day later the week's warning; Y8 before that is not run, nor
-    Y7 again within the day."""
-    with pytest.raises(bench.run.NotRun, match="run Y7"):
-        await bench.scenario("Y8")
-    _passed(await bench.scenario("Y7"))
+async def test_z7_then_z8_a_day_later(bench: Bench) -> None:
+    """The counts' alarm, then a day later the week's warning; Z8 before that is not run, nor
+    Z7 again within the day."""
+    with pytest.raises(bench.run.NotRun, match="run Z7"):
+        await bench.scenario("Z8")
+    _passed(await bench.scenario("Z7"))
     with pytest.raises(bench.run.NotRun, match="last 24 h"):
-        await bench.scenario("Y7")
+        await bench.scenario("Z7")
     await bench.ha.wait(25 * 3600)
-    _passed(await bench.scenario("Y8"))
+    _passed(await bench.scenario("Z8"))
 
 
 # --- and finding what they are there to find ----------------------------------------------------
 
 
-async def test_y1_fails_when_the_setpoint_is_not_put_back(
+async def test_z1_fails_when_the_setpoint_is_not_put_back(
     bench: Bench, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     from custom_components.vtherm_smart_boiler.heat_now import HeatNow
@@ -408,24 +408,24 @@ async def test_y1_fails_when_the_setpoint_is_not_put_back(
         return None
 
     monkeypatch.setattr(HeatNow, "_async_return", kept)
-    r = await bench.scenario("Y1")
+    r = await bench.scenario("Z1")
     assert not r.ok
     assert any(n.startswith("FAIL the setpoint back") for n in r.notes), r.notes
 
 
-async def test_y4_fails_on_a_fourth_try(bench: Bench, monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_z4_fails_on_a_fourth_try(bench: Bench, monkeypatch: pytest.MonkeyPatch) -> None:
     from custom_components.vtherm_smart_boiler.core import heat_now as law
 
     monkeypatch.setattr(law, "RETURN_TRIES", 4)
-    r = await bench.scenario("Y4")
+    r = await bench.scenario("Z4")
     assert not r.ok
     assert any(n.startswith("FAIL the raise and three returns") for n in r.notes), r.notes
 
 
-async def test_y7_fails_where_a_gateways_true_0_is_unknown(
+async def test_z7_fails_where_a_gateways_true_0_is_unknown(
     bench: Bench, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """#301 undone — the counts' 0 from a gateway read as unknown — and Y7 fails: the signal is
+    """#301 undone — the counts' 0 from a gateway read as unknown — and Z7 fails: the signal is
     not sound at 0, and the first rise from 0 is not counted."""
     from dataclasses import replace
 
@@ -439,7 +439,7 @@ async def test_y7_fails_where_a_gateways_true_0_is_unknown(
     import custom_components.vtherm_smart_boiler.units as units
 
     monkeypatch.setattr(units, "SIGNAL_SPECS", specs)
-    r = await bench.scenario("Y7")
+    r = await bench.scenario("Z7")
     assert not r.ok
     assert any(n.startswith("FAIL a true 0 read as 0") for n in r.notes), r.notes
 
@@ -449,7 +449,7 @@ async def test_y7_fails_where_a_gateways_true_0_is_unknown(
 
 def test_the_scenarios_run_on_the_tanks_instance(j4: Any) -> None:
     run, tank, setup = j4
-    for sid in ("Y1", "Y2", "Y3", "Y4", "Y5", "Y6", "Y7", "Y8"):
+    for sid in ("Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8"):
         assert run.SCENARIOS[sid] is getattr(tank, sid)
         assert run.scenario_roles(sid) == {setup.TANK_ROLE}
         assert (
@@ -506,7 +506,7 @@ def test_the_runners_numbers_are_the_plugins_and_the_simulators(j4: Any) -> None
 def test_the_preconditions_count_rises_as_the_plugin(
     j4: Any, states: list[tuple[float, str]], found: list[tuple[float, float]]
 ) -> None:
-    """Y7 and Y8 read the counts' recorded history for their preconditions: a rise counted as
+    """Z7 and Z8 read the counts' recorded history for their preconditions: a rise counted as
     the plugin counts it (``core.alarms._rises``), so a reset or a gateway's 0 is none."""
     from custom_components.vtherm_smart_boiler.core.alarms import _rises
     from custom_components.vtherm_smart_boiler.core.history import Series

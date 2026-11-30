@@ -35,7 +35,7 @@ boiler_sim:
   ch_write_type: held
   outdoor: 3.0
   gateway_id: sim
-  # J4's "heat now" scenarios (devenv/j4/tank.py, Y1 to Y6): a hot-water tank the boiler charges
+  # J4's "heat now" scenarios (devenv/j4/tank.py, Z1 to Z6): a hot-water tank the boiler charges
   # by its own setpoint, 50 °C, and switch-on difference, 5 K, resting at 48 °C. No standing loss:
   # the tank changes with draws and charges only, so no charge starts on its own during S1 or S2.
   # Its setpoint, written through number.boiler_sim_dhw_setpoint, is kept through a restart and a

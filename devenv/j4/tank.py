@@ -14,11 +14,11 @@ through a restart too.
 
 Each heat-now scenario starts from the tank's base and the plugin's heat-now store holding no run
 (``j4_faults.restart_with_stores``), so the day's limit and the cooldown of an earlier scenario
-hold none back; Y3 starts from four runs already made. Y5 restarts Home Assistant cleanly, Y6
-kills it (decision 15) — both while a run waits for a charge the simulator holds off. Y7 and Y8
+hold none back; Z3 starts from four runs already made. Z5 restarts Home Assistant cleanly, Z6
+kills it (decision 15) — both while a run waits for a charge the simulator holds off. Z7 and Z8
 read the unstable-ignition alarm's count from the plugin's diagnostics, and the counts' recorded
-history for their preconditions: Y8, the week's warning, needs Y7's rises 1 to 7 days old — run
-it a day after Y7.
+history for their preconditions: Z8, the week's warning, needs Z7's rises 1 to 7 days old — run
+it a day after Z7.
 
 Usage: HA_INSTANCE=N scripts/env.sh python devenv/j4/tank.py ID... (N: a stand-alone instance)
 """
@@ -210,7 +210,7 @@ async def one_run(r: Run) -> None:
 # --- heat now ----------------------------------------------------------------------------------
 
 
-async def Y1(r: Run):
+async def Z1(r: Run):
     """heat now, a normal run (I14.21): the setpoint raised by the boiler's switch-on difference +
     1 K through the user's entity, confirmed, the charge started at once; the setpoint put back
     within the 15 s after it and confirmed; the charge on to the original setpoint only; two
@@ -264,7 +264,7 @@ async def Y1(r: Run):
         await tank_after(r)
 
 
-async def Y2(r: Run):
+async def Z2(r: Run):
     """heat now's cooldown: a second run within 30 min of the last one's end is refused — by
     the action and by the Boiler page — naming when it is possible again, the end + 30 min, and
     writing nothing; a minute before that still refused; after it, a run starts"""
@@ -312,7 +312,7 @@ async def Y2(r: Run):
         await tank_after(r)
 
 
-async def Y3(r: Run):
+async def Z3(r: Run):
     """heat now's limit: four runs in the last 24 h and their cooldown over — a fifth runs; the
     sixth is refused by the action and the page, naming the limit and when a run is possible
     again, the oldest run + 24 h, and writing nothing"""
@@ -347,7 +347,7 @@ async def Y3(r: Run):
         await tank_after(r)
 
 
-async def Y4(r: Run):
+async def Z4(r: Run):
     """heat now with the boiler's confirmation frozen after the raise (ID 56 no longer
     following): the return tried 3 times, 3 min apart, then nothing more written — no fourth
     write; the repair issue names the value; the tile "not returned" and a new run refused "not
@@ -431,7 +431,7 @@ async def recovered(r: Run, count: int, expected: list[float]) -> None:
     r.check(not any(i.startswith(ISSUE) for i in await issue_ids(r)), "no repair issue")
 
 
-async def Y5(r: Run):
+async def Z5(r: Run):
     """heat now cut short by a clean restart of Home Assistant while it waits for the charge:
     the stop's job puts the setpoint back before Home Assistant goes, the gateway keeps it, and
     the start finds it back — nothing more written —, the run ended as recovered, no issue"""
@@ -446,7 +446,7 @@ async def Y5(r: Run):
         await tank_after(r)
 
 
-async def Y6(r: Run):
+async def Z6(r: Run):
     """heat now cut short by a crash (docker kill, decision 15) while it waits for the charge:
     no stop, so the gateway keeps the raise through it; the start's write puts the setpoint back
     and the boiler confirms it — one write —, the run ended as recovered, no issue"""
@@ -574,7 +574,7 @@ async def _judged(r: Run, check) -> dict[str, Any] | None:
     return await ignition(r)
 
 
-async def Y7(r: Run):
+async def Z7(r: Run):
     """the boiler's ignition counts (IDs 113, 114): a true 0 read as 0 from the gateway (#301);
     two failed starts and a flame loss in a day raise nothing; a third failed start raises the
     alarm (more than 2 on either count in a day); the gateway's 0 after its own reset and a reset
@@ -635,8 +635,8 @@ async def Y7(r: Run):
     )
 
 
-async def Y8(r: Run):
-    """the ignition counts' week warning, a day after Y7: with the counts risen on one earlier
+async def Z8(r: Run):
+    """the ignition counts' week warning, a day after Z7: with the counts risen on one earlier
     day of the last 7 and not in the last 24 h, nothing is on; one failed start now — rises on 2
     days — raises the warning, not the alarm"""
     await counts_mapped(r)
@@ -645,8 +645,8 @@ async def Y8(r: Run):
     days = {int((now - at) // DAY) for at, _rise in found}
     if len(days) != 1 or 0 in days:
         raise NotRun(
-            f"the counts rose on days {sorted(days)} back of the last 7: Y8 needs one earlier day "
-            "and none in the last 24 h — run Y7, then Y8 a day later"
+            f"the counts rose on days {sorted(days)} back of the last 7: Z8 needs one earlier day "
+            "and none in the last 24 h — run Z7, then Z8 a day later"
         )
     before = await ignition(r)
     r.check(before["state"] == "off", f"nothing on before: {before}")
@@ -662,7 +662,7 @@ async def Y8(r: Run):
     )
 
 
-SCENARIOS.update({f.__name__: f for f in (Y1, Y2, Y3, Y4, Y5, Y6, Y7, Y8)})
+SCENARIOS.update({f.__name__: f for f in (Z1, Z2, Z3, Z4, Z5, Z6, Z7, Z8)})
 
 
 if __name__ == "__main__":
