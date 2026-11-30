@@ -1450,9 +1450,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 read="gateway" if gateway else "entity",
             )
         if config.weather:
-            series["weather"] = self._source(
-                config.weather, Kind.NUMBER, unit_key="temperature_unit"
-            )
+            series["weather"] = self._source(config.weather, Kind.NUMBER, weather=True)
         if config.vt_boiler_helper is not None:
             series["vt_called"] = self._source(config.vt_boiler_helper, Kind.FLAG)
         for entity in config.circuit_request_entities.values():
@@ -1475,10 +1473,17 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         *,
         band: float = 0.0,
         read: str = "entity",
-        unit_key: str = "unit_of_measurement",
+        weather: bool = False,
     ) -> dict[str, Any]:
+        """One series' source: its entity's registry entry and its unit now — a weather
+        entity's temperature unit, any other entity's unit of measurement."""
         state = self.hass.states.get(entity_id)
-        unit = None if state is None else state.attributes.get(unit_key)
+        if state is None:
+            unit = None
+        elif weather:
+            unit = state.attributes.get("temperature_unit")
+        else:
+            unit = state.attributes.get("unit_of_measurement")
         return {
             "source": self._registry_source(entity_id),
             "unit": None if unit is None else str(unit),

@@ -145,6 +145,13 @@ READS: dict[tuple[str, str], str] = {
     ("coordinator.py", "SmartBoilerCoordinator._units"): (
         "the units of _recorded_entities as they state them now (I14.19), as above"
     ),
+    ("coordinator.py", "SmartBoilerCoordinator._fetch"): (
+        "the recorder's states of _recorded_entities, an entity-day at a time (the full read), "
+        "as above"
+    ),
+    ("coordinator.py", "SmartBoilerCoordinator._source"): (
+        "the units of _recorded_entities as they state them now, for the history's copy, as above"
+    ),
     ("coordinator.py", "_significant_states"): "the recorder's history query, as above",
     ("coordinator.py", "SmartBoilerCoordinator._relay_reachable"): _RELAY,
     ("coordinator.py", "SmartBoilerCoordinator._observe_rhythms"): "the weather the user picks",

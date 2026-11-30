@@ -13130,7 +13130,7 @@ async def test_days_under_control_are_read_back_from_the_control_state_sensor(
 
     def significant_states(hass, start_time, *, end_time=None, entity_ids=None, **_kwargs):
         asked.append(list(entity_ids))
-        if end_time is not None:
+        if start_time < now - timedelta(days=8, minutes=1):
             return {}  # older days: the recorder reaches no further back
         flame = BOILER_ENTITIES[Signal.FLAME]
         rows: dict[str, list[State]] = {
