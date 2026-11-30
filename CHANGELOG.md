@@ -32,6 +32,11 @@ are GitHub pre-releases.
 
 ### Added
 
+- **The Boiler page's sidebar settings**, a new item in the plugin's settings: show it in the
+  sidebar (the same as the device's switch), its title, its icon, and administrators only. Applied
+  at once, without a reload, so control is not handed back. Home Assistant's Dashboards page lists
+  only Home Assistant's own panels and the dashboards users made, so the page cannot appear there;
+  these settings take its place.
 - **Hot water as the boiler does it.** Where the boiler heats hot water, optional signals picked
   like its others and suggested where they are recognised: the hot-water temperature, the setpoint
   the boiler confirmed, hot water enabled (the master's bit), the boiler's switch-on difference;

@@ -501,13 +501,23 @@ short puts it back at the next start. A few runs a day at most: a gateway stores
 its EEPROM at each write. Never while hot water is off, a charge runs, the tank is at its setpoint
 or the link is lost. The tile's button runs it; the user's own script stays an option.
 
-#### I14.22 The Boiler page's sidebar settings (the owner, 2026-11-30)
+#### I14.22 The Boiler page's sidebar settings (the owner, 2026-11-30) ✅
 
 Home Assistant's Dashboards page lists only its own built-in panels (the frontend's
 `PANEL_DASHBOARDS`) and the dashboards users made, so no integration's page can appear there.
 Its panel overrides (`frontend/update_panel`, Home Assistant 2026.10.4 and later) work for any
 panel: the page's title, icon, "administrators only" and "show in the sidebar" are set in the
 plugin's settings through them, as for Home Assistant's own panels.
+
+Built: an options item "Boiler page in the sidebar" with show in the sidebar (mirroring the
+device's switch, switched at "Save and finish"), the title (empty: "Boiler" in Home Assistant's
+language), the icon (default `mdi:water-boiler`) and administrators only (off), stored in
+`options["sidebar"]` only where they differ from the defaults — no migration. Applied through
+`panel_custom.async_register_panel`'s own `sidebar_title`, `sidebar_icon` and `require_admin`
+(the same in Home Assistant 2026.10.4 and 2026.11.3), not the override store; a save of only
+these settings or the level reloads nothing (`NOT_RELOADED`), the page registered again in place.
+"Off" still removes the page. Overrides set through `frontend/update_panel` win per key, as Home
+Assistant stores them; the user guide says so.
 
 #### I14.23 The start-up's reading of the recorder (the owner, 2026-11-30)
 
