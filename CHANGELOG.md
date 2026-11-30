@@ -8,6 +8,23 @@ are GitHub pre-releases.
 
 ## [Unreleased]
 
+### Changed
+
+- The heating curve is set as boiler makers set it: a **slope** (0.2–4.0) and a **shift** (−15 to
+  +15 K) from a fixed room reference of 20 °C, with a fixed mild bend built in — the emitters no
+  longer decide its shape. The curve's room temperature (Auto or Manual, the rooms Auto left out),
+  its exponent and offset, and the fallback setpoint field are gone, and so is the **Building**
+  section (the design load, the design outdoor temperature, the heating threshold entered): the
+  degree-days use the measured heating threshold or the default, and the verdict of the boiler
+  against the house waits for the house's measured values. Settings from before are converted at
+  the update: the slope and shift are fitted to the old curve, so the water stays within about
+  0.8 K of what it was.
+- Without an outdoor temperature — neither the sensor nor the weather entity's — the last reading
+  holds for 3 hours, then the mean of the last day's recorded readings stands in, held until a
+  reading returns; with under 6 hours recorded, the curve's value at −15 °C. Never above the
+  circuit's maximum. After 15 minutes a repair issue says which one the water follows, and goes
+  once a reading returns; the control state names it (`outdoor_source`).
+
 ## [0.2.3-beta.2] — 2026-11-30 — beta
 
 The second beta: the corrections after the owner's first configuration of 0.2.3-beta.1 — safety,

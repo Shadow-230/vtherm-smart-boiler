@@ -35,8 +35,7 @@ Order of precedence, checked on every tick:
    temperature the last one holds three hours (decision 9); then the last day's mean of the
    recorded readings stands in, held until a reading returns; with too little recorded, the
    fallback setpoint — the curve at −15 °C — applies (the owner's answer of I14.11), with zones
-   known; FALLBACK is shown only while
-   heating is wanted. Frost protection is VT's
+   known; FALLBACK is shown only while heating is wanted. Frost protection is VT's
    (I12, decision 4): its frost preset and central mode make the rooms call, and its central
    boiler turns the helper on. Decision 3 (``core.zone_watch``) decides what missing zone data
    means:
