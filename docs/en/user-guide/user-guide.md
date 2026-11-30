@@ -195,8 +195,8 @@ Only one entry of the integration can exist: it runs one boiler.
 **Changing settings later.** The integration's options open the same menu, with **Save and
 finish** in place of **Create**. Nothing is saved until you choose it: it checks everything,
 saves, and reloads the integration once — while control holds the boiler, it is handed back and
-taken again. Changing only the level reloads nothing. The menu names the sections you changed;
-closing the window discards them. A problem found at the save opens its section with the reason.
+taken again. Changing only the level, or the Boiler page in the sidebar, reloads nothing. The
+menu names the sections you changed; closing the window discards them. A problem found at the save opens its section with the reason.
 A change that would stop control asks first.
 
 ## 4. How it works
@@ -743,6 +743,25 @@ its temperature, and lists it in the attribute `room_sensor_lost_zones` of **Con
 The plugin adds a page **Boiler** to Home Assistant's sidebar, for every user; the switch **Page
 in the sidebar** on the plugin's device takes it away and puts it back. Everyone sees the page.
 Only an administrator can change anything on it, and every change asks for confirmation first.
+
+**The page in the sidebar.** The plugin's settings have an item **Boiler page in the sidebar**,
+with four settings:
+
+- **Show in the sidebar** — the same as the switch **Page in the sidebar**. Off, the page is
+  gone, and its address no longer opens it; the cards stay.
+- **Title** — empty (default): "Boiler", in Home Assistant's language.
+- **Icon** — default `mdi:water-boiler`.
+- **Administrators only** — off (default): everyone sees the page. On: users who are not
+  administrators no longer see the page or open it; the cards stay for everyone.
+
+**Save and finish** applies them at once. The plugin is not reloaded, so control goes on as
+before. Home Assistant's own **Dashboards** page (Settings → Dashboards) cannot list this page:
+it lists only Home Assistant's own dashboards and the ones you made, never a page an integration
+adds. That is why these settings are in the plugin. Each user can still hide the page from their
+own sidebar, as any other item, in their Home Assistant profile. If a tool has set the page's
+title, icon, audience or place in the sidebar through Home Assistant's own panel settings (the
+`frontend/update_panel` command), what it set wins over the plugin's setting, one by one; to
+come back to the plugin's settings, clear it with the same tool.
 
 | Tab | What it shows |
 |---|---|
@@ -1500,7 +1519,7 @@ disabled by default.
 
 | Entity | What it does |
 |---|---|
-| Page in the sidebar | puts the page "Boiler" in Home Assistant's sidebar, for every user, and takes it away; on by default. What the page and its cards show: [The Boiler page and cards](#412-the-boiler-page-and-cards) |
+| Page in the sidebar | puts the page "Boiler" in Home Assistant's sidebar, for every user, and takes it away; on by default. Its title, icon and who sees it: the settings' **Boiler page in the sidebar**. What the page and its cards show: [The Boiler page and cards](#412-the-boiler-page-and-cards) |
 
 Problems that need you also show as repair issues under Settings → Repairs.
 
@@ -1534,6 +1553,7 @@ risks. The main ones — described, not advised:
 | Gas use estimates (advanced, **Boiler**) | off; on for an entry from before that has a gas meter or gas rates | on: gas per degree-day, measured with the gas meter or estimated from the gas rates, and the change in use; off: no gas question and no gas figure — nothing else changes |
 | Your hot-water entities (**Boiler signals**) | none | an administrator sets the setpoint, switches hot water or runs "heat now" from the page, through your own entities; too high scalds at the tap, hot water left off means none, and the boiler may keep the setpoint in memory that wears with many writes ([4.8](#48-hot-water)) |
 | Control on (in **Control mode**) | off | on, the plugin writes to the boiler; off, the boiler runs as before |
+| Administrators only (**Boiler page in the sidebar**) | off | on, users who are not administrators no longer see the Boiler page or open it, and lose the boiler's status at a glance; the cards stay for everyone ([4.12](#412-the-boiler-page-and-cards)) |
 | Heating curve (Boiler page) | slope 1.2, or 0.5 where every room the curve serves is underfloor; shift 0 — stored once, at the first save of the control settings | too steep or shifted too high wastes gas and makes the burner cycle; too low leaves rooms cold |
 | Setpoint ramp (advanced, Boiler page) | 1 K per minute | faster stresses the boiler and makes rooms overshoot; slower warms rooms up late |
 | Decision interval (advanced, Boiler page) | 5 min | shorter follows the weather sooner but moves the water more often; heating on and off follows VT at once anyway |

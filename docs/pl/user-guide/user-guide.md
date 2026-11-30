@@ -211,8 +211,8 @@ Może istnieć tylko jeden wpis integracji: obsługuje jeden kocioł.
 **Późniejsze zmiany ustawień.** Opcje integracji otwierają to samo menu, z **Zapisz i zakończ**
 zamiast **Utwórz**. Nic nie jest zapisywane, dopóki tego nie wybierzesz: sprawdza wszystko,
 zapisuje i raz przeładowuje integrację — gdy sterowanie trzyma kocioł, oddaje go i przejmuje
-ponownie. Sama zmiana poziomu niczego nie przeładowuje. Menu wymienia zmienione sekcje; zamknięcie
-okna je porzuca. Problem znaleziony przy zapisie otwiera swoją sekcję z powodem. Zmiana, która
+ponownie. Sama zmiana poziomu albo strony Kocioł w menu bocznym niczego nie przeładowuje. Menu
+wymienia zmienione sekcje; zamknięcie okna je porzuca. Problem znaleziony przy zapisie otwiera swoją sekcję z powodem. Zmiana, która
 zatrzymałaby sterowanie, najpierw pyta.
 
 ## 4. Jak to działa
@@ -785,6 +785,27 @@ Wtyczka dodaje stronę **Kocioł** do menu bocznego Home Assistanta, dla każdeg
 przełącznik **Strona w menu bocznym** na urządzeniu wtyczki ją zabiera i przywraca. Stronę widzi
 każdy. Zmienić coś na niej może tylko administrator, a każda zmiana najpierw prosi o
 potwierdzenie.
+
+**Strona w menu bocznym.** Ustawienia wtyczki mają pozycję **Strona Kocioł w menu bocznym**,
+z czterema ustawieniami:
+
+- **Pokaż w menu bocznym** — to samo co przełącznik **Strona w menu bocznym**. Wyłączone: strony
+  nie ma, a jej adres już jej nie otwiera; karty zostają.
+- **Tytuł** — puste (domyślnie): „Kocioł”, w języku Home Assistanta.
+- **Ikona** — domyślnie `mdi:water-boiler`.
+- **Tylko administratorzy** — wyłączone (domyślnie): stronę widzi każdy. Włączone: użytkownicy,
+  którzy nie są administratorami, przestają widzieć stronę i nie mogą jej otworzyć; karty zostają
+  dla wszystkich.
+
+**Zapisz i zakończ** stosuje je od razu. Wtyczka nie jest przeładowywana, więc sterowanie działa
+dalej jak przedtem. Własna strona pulpitów w ustawieniach Home Assistanta nie może
+pokazać tej strony: pokazuje tylko pulpity Home Assistanta i te, które zrobisz, nigdy strony
+dodanej przez integrację. Dlatego te ustawienia są we wtyczce. Każdy użytkownik może też ukryć
+stronę w swoim menu bocznym, jak każdą inną pozycję, w swoim profilu Home Assistanta. Jeśli jakieś
+narzędzie ustawiło tytuł, ikonę, odbiorców albo miejsce strony w menu przez własne ustawienia
+paneli Home Assistanta (polecenie `frontend/update_panel`), to, co ustawiło, wygrywa z
+ustawieniem wtyczki, każde osobno; żeby wrócić do ustawień wtyczki, wyczyść je tym samym
+narzędziem.
 
 | Zakładka | Co pokazuje |
 |---|---|
@@ -1565,7 +1586,7 @@ domyślnie wyłączone.
 
 | Encja | Co robi |
 |---|---|
-| Strona w menu bocznym | dodaje stronę „Kocioł” do menu bocznego Home Assistanta, dla każdego użytkownika, i ją zabiera; domyślnie włączona. Co pokazują strona i jej karty: [Strona „Kocioł” i karty](#412-strona-kocioł-i-karty) |
+| Strona w menu bocznym | dodaje stronę „Kocioł” do menu bocznego Home Assistanta, dla każdego użytkownika, i ją zabiera; domyślnie włączona. Jej tytuł, ikona i kto ją widzi: pozycja ustawień **Strona Kocioł w menu bocznym**. Co pokazują strona i jej karty: [Strona „Kocioł” i karty](#412-strona-kocioł-i-karty) |
 
 Problemy, które wymagają twojej uwagi, pojawiają się też jako zgłoszenia w Ustawienia → Naprawy.
 
@@ -1599,6 +1620,7 @@ Najważniejsze — opisane, nie doradzane:
 | Szacowanie zużycia gazu (zaawansowane, **Kocioł**) | wyłączone; włączone dla wpisu sprzed tej opcji, który ma licznik gazu albo zużycie gazu kotła | włączone: gaz na stopniodzień, mierzony licznikiem gazu albo szacowany z zużycia gazu kotła, oraz zmiana zużycia; wyłączone: żadnych pytań o gaz i żadnych wskaźników gazu — nic innego się nie zmienia |
 | Twoje encje ciepłej wody (**Sygnały kotła**) | brak | administrator ustawia zadaną, włącza ciepłą wodę lub uruchamia „grzej teraz” ze strony, przez Twoje własne encje; za wysoka parzy w kranie, zostawione wyłączenie oznacza brak ciepłej wody, a kocioł może trzymać zadaną w pamięci, która zużywa się przy wielu zapisach ([4.8](#48-ciepła-woda)) |
 | Sterowanie włączone (w **Trybie sterowania**) | wyłączone | włączone: wtyczka zapisuje do kotła; wyłączone: kocioł pracuje jak dotąd |
+| Tylko administratorzy (**Strona Kocioł w menu bocznym**) | wyłączone | włączone: użytkownicy, którzy nie są administratorami, przestają widzieć stronę „Kocioł” i nie mogą jej otworzyć, więc tracą szybki podgląd stanu kotła; karty zostają dla wszystkich ([4.12](#412-strona-kocioł-i-karty)) |
 | Krzywa grzewcza (strona Kocioł) | nachylenie 1,2 albo 0,5, gdy każdy pokój krzywej ma podłogówkę; przesunięcie 0 — zapisane raz, przy pierwszym zapisie ustawień sterowania | za strome albo za wysoko przesunięte marnuje gaz i każe palnikowi taktować; za niskie zostawia pomieszczenia zimne |
 | Rampa nastawy (zaawansowane, strona Kocioł) | 1 K na minutę | szybciej obciąża kocioł i przegrzewa pokoje; wolniej później je nagrzewa |
 | Odstęp decyzji (zaawansowane, strona Kocioł) | 5 min | krócej szybciej idzie za pogodą, ale częściej zmienia wodę; włączanie grzania i tak idzie od razu za VT |

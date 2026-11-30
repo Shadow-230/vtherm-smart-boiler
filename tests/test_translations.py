@@ -91,6 +91,8 @@ def test_every_form_field_and_select_option_is_translated() -> None:
         # I11.1: the tick where control runs, in the options only.
         "mode": flow.mode_schema(options, control_on=False),
         "level": flow.level_schema(options),
+        # I14.22: the page's sidebar settings, with its switch where it runs.
+        "sidebar": flow.sidebar_schema(options, shown=True),
         "freshness": flow.freshness_schema(
             options
             | {"signals": dict.fromkeys(flow.SIGNAL_FIELDS, "sensor.x"), "weather": "weather.x"}
@@ -751,6 +753,7 @@ def _flow_fields() -> tuple[dict[str, set[str]], dict[str, set[str]]]:
                 "mode": flow.mode_schema(options, control_on=False),  # I11.1
                 "name": flow.user_schema({}),
                 "level": flow.level_schema(options),
+                "sidebar": flow.sidebar_schema(options, shown=True),  # I14.22
                 "signals": flow.signals_schema(options),
                 "freshness": flow.freshness_schema(options),
                 "boiler": flow.boiler_schema(options),

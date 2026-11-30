@@ -466,7 +466,7 @@
     "step": {
       "init": {
         "title": "Opcje Smart Boiler for Versatile Thermostat",
-        "description": "{changes}\n\nKażda sekcja po zatwierdzeniu wraca tutaj; nic nie zostaje zapisane, dopóki nie wybierzesz „Zapisz i zakończ”, które sprawdza całość, zapisuje ją i raz przeładowuje integrację: gdy sterowanie trzyma kocioł, zostaje on oddany i przejęty ponownie (przekaźnik przechodzi w stan spoczynkowy i z powrotem). Sama zmiana poziomu niczego nie przeładowuje. Zamknięcie tego okna porzuca niezapisane zmiany.",
+        "description": "{changes}\n\nKażda sekcja po zatwierdzeniu wraca tutaj; nic nie zostaje zapisane, dopóki nie wybierzesz „Zapisz i zakończ”, które sprawdza całość, zapisuje ją i raz przeładowuje integrację: gdy sterowanie trzyma kocioł, zostaje on oddany i przejęty ponownie (przekaźnik przechodzi w stan spoczynkowy i z powrotem). Sama zmiana poziomu lub strony Kocioł w menu bocznym niczego nie przeładowuje. Zamknięcie tego okna porzuca niezapisane zmiany.",
         "menu_options": {
           "connection": "Połączenie i typ kotła",
           "mode": "Tryb sterowania",
@@ -481,6 +481,7 @@
           "circuit_4": "Obieg: {circuit_4}",
           "add_circuit": "Dodaj obieg",
           "monitor": "Progi monitora",
+          "sidebar": "Strona Kocioł w menu bocznym",
           "level": "Poziom szczegółowości",
           "level_hidden": "Poziom szczegółowości (aktywne są ukryte ustawienia zaawansowane)",
           "control": "Urządzenie sterujące (eksperymentalne)",
@@ -554,6 +555,22 @@
         "data_description": {
           "level": "Prosty pokazuje to, co najważniejsze; zaawansowany pokazuje każdy parametr.",
           "restore_defaults": "Przy przejściu na prosty: zaznacz, aby przywrócić domyślne strojenie zaawansowane — kształt krzywej i zachowanie sterowania, reakcje na alarmy, progi monitora. Fakty o instalacji zostają. Bez zaznaczenia strojenie działa dalej, ukryte."
+        }
+      },
+      "sidebar": {
+        "title": "Strona Kocioł w menu bocznym",
+        "description": "Jak strona Kocioł wygląda w menu bocznym Home Assistanta. Zapisywane przez „Zapisz i zakończ” i stosowane od razu, bez przeładowania wtyczki: sterowanie działa dalej jak przedtem. Strona pulpitów w ustawieniach Home Assistanta pokazuje tylko jego własne pulpity i nie może pokazać tej strony, dlatego jej ustawienia są tutaj.",
+        "data": {
+          "shown": "Pokaż w menu bocznym",
+          "title": "Tytuł",
+          "icon": "Ikona",
+          "admins_only": "Tylko administratorzy"
+        },
+        "data_description": {
+          "shown": "Włączone (domyślnie): strona jest w menu bocznym. Wyłączone: strony nie ma, a jej adres już jej nie otwiera; karty na Twoich pulpitach zostają. To samo co przełącznik „Strona w menu bocznym” na urządzeniu wtyczki. Stosowane przy „Zapisz i zakończ”.",
+          "title": "Nazwa strony w menu bocznym. Puste (domyślnie): „Kocioł”, w języku Home Assistanta. Długa nazwa zostaje ucięta w wąskim menu.",
+          "icon": "Ikona strony w menu bocznym, np. mdi:water-boiler (domyślna). Puste przywraca domyślną.",
+          "admins_only": "Wyłączone (domyślnie): stronę widzi każdy użytkownik, a zmieniać coś na niej może tylko administrator. Włączone: użytkownicy, którzy nie są administratorami, przestają widzieć stronę i nie mogą jej otworzyć, więc tracą szybki podgląd stanu kotła. Karty na pulpitach zostają dla wszystkich."
         }
       },
       "signals": {
@@ -994,7 +1011,8 @@
       "vt_helper_not_input_boolean": "Wybierz pomocnika wł./wył. (input_boolean).",
       "vt_helper_missing": "Ten pomocnik nie istnieje w Home Assistant.",
       "dhw_control_used_by_control": "Sterowanie zapisuje lub czyta tę encję: wybierz własną encję ciepłej wody, której wtyczka nie ustawia.",
-      "dhw_control_of_vt": "Ta encja należy do Versatile Thermostat: wybierz encję ciepłej wody swojego kotła lub bramki, nigdy termostat pokoju."
+      "dhw_control_of_vt": "Ta encja należy do Versatile Thermostat: wybierz encję ciepłej wody swojego kotła lub bramki, nigdy termostat pokoju.",
+      "invalid_icon": "Wpisz ikonę z jej zestawem, np. mdi:water-boiler; bez niego Home Assistant nie narysuje ikony."
     }
   },
   "selector": {
