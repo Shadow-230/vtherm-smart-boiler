@@ -142,18 +142,27 @@ export interface HotWaterCharges {
 /** The plugin's built-in "heat now" (I14.21) as its `heat_now` command answers it: whether a run
  * may start (`refusal` its reason where not), the raise it would make, the run under way, how the
  * last one ended, and the runs left in 24 hours. Values in the entity's own `unit`; times in Unix
- * seconds. `refused`: only in the answer to a start — why it did not start. */
+ * seconds. `refused`: only in the answer to a start — why it did not start. The owner's limits of
+ * 2026-11-30: `possible_at`, when a run is possible again as far as the day's limit and the
+ * `cooldown_s` between runs go (`null`: now); a return tried at most `tries_max` times,
+ * `retry_s` apart — `run.tries` made so far, `next_try_at` the next while retrying; the phase
+ * `not_returned` once they are spent, the setpoint not back. */
 export interface HeatNowView {
   available: boolean;
   refusal: string | null;
-  phase: "idle" | "raising" | "waiting" | "started" | "returning" | "retrying" | "done";
+  phase: "idle" | "raising" | "waiting" | "started" | "returning" | "retrying" | "not_returned" | "done";
   runs_left: number;
   runs_max: number;
+  possible_at?: number | null;
+  cooldown_s?: number;
   wait_s: number;
   pause_s: number;
+  tries_max?: number;
+  retry_s?: number;
   difference: { kelvin: number; source: "entity" | "observed" | "default" };
   plan: { original: number; raised: number; unit: string | null } | null;
-  run: { original: number; raised: number; unit: string | null; started_at: number } | null;
+  run: { original: number; raised: number; unit: string | null; started_at: number; tries?: number } | null;
+  next_try_at?: number | null;
   failed_since: number | null;
   outcome: {
     at: number;
@@ -161,6 +170,7 @@ export interface HeatNowView {
     raise_confirmed: boolean | null;
     left: boolean;
     recovered: boolean;
+    seen_back?: boolean;
     original: number;
     unit: string | null;
   } | null;

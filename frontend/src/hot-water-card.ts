@@ -27,7 +27,7 @@ import {
 } from "./hot-water";
 import { localize } from "./localize";
 import { DOMAIN } from "./status";
-import { profileZone } from "./time";
+import { homeZone, profileZone } from "./time";
 import { clock } from "./timeline";
 import type {
   HassEntity,
@@ -46,6 +46,8 @@ const TICK_MS = 5000;
 /** The built-in "heat now" asked again this often while no run is under way (the runs left move
  * with the clock); every tick while one is. */
 const HEAT_NOW_IDLE_MS = 60000;
+/** The time between runs where the plugin's answer does not say (the owner, 2026-11-30). */
+const COOLDOWN_S = 1800;
 
 type Action = { domain: string; service: string; data: Record<string, unknown> } | null;
 
@@ -202,8 +204,15 @@ export class SmartBoilerHotWater extends LitElement {
     }
   }
 
+  /** Why a run cannot start; where it waits for the day's limit or the time between runs, when
+   * it is possible again — on Home Assistant's clock, as the action says it. */
   private refusalText(code: string, view: HeatNowView): string {
-    return this.t(`heat_now_refusal.${code}`, { max: String(view.runs_max) });
+    const at = view.possible_at;
+    return this.t(`heat_now_refusal.${code}`, {
+      max: String(view.runs_max),
+      minutes: String(Math.round((view.cooldown_s ?? COOLDOWN_S) / 60)),
+      time: at == null ? "—" : clock(at * 1000, this.language, homeZone(this.hass)),
+    });
   }
 
   /** A setpoint the built-in "heat now" names — the raise, the original — in the entity's own
@@ -432,7 +441,9 @@ export class SmartBoilerHotWater extends LitElement {
     if (!status) return nothing;
     const text = this.t(`heat_now_state.${status.key}`, {
       value: this.setpointText(status.value, status.unit),
-      time: status.at == null ? "" : this.time(status.at),
+      time: status.at == null ? "—" : this.time(status.at),
+      left: status.left == null ? "—" : String(status.left),
+      max: String(status.max),
     });
     return html`<p class="${status.alert ? "warning" : "muted small"}" role="status">${text}</p>`;
   }

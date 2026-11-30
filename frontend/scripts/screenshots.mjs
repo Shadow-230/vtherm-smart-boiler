@@ -60,6 +60,11 @@ const VIEWS = [
   { name: "desktop-pl-heat-now", width: 1280, height: 900, query: "?heatnow=1", scale: 1, heatNow: true },
   { name: "phone-en-heat-now-dark", width: 390, height: 844, query: "?lang=en&dark=1&heatnow=waiting", scale: 1, heatNow: true },
   { name: "desktop-en-heat-now-done", width: 1280, height: 900, query: "?lang=en&heatnow=done", scale: 1, heatNow: true },
+  // The owner's limits of 2026-11-30: the day's runs used, a failed return waiting for its next
+  // try, and the return's three tries spent.
+  { name: "desktop-en-heat-now-limit", width: 1280, height: 900, query: "?lang=en&heatnow=limit", scale: 1, heatNow: true },
+  { name: "desktop-en-heat-now-retrying", width: 1280, height: 900, query: "?lang=en&heatnow=retrying", scale: 1, heatNow: true },
+  { name: "phone-pl-heat-now-not-returned", width: 390, height: 844, query: "?heatnow=not_returned", scale: 1, heatNow: true },
   // I14.13: Home Assistant in °F — the overview with the curve's numbers changed, the hot water
   // with "heat now", and a phone in the dark.
   { name: "desktop-en-fahrenheit", width: 1280, height: 900, query: "?lang=en&f=1", scale: 1, preview: true, pace: true },
