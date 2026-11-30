@@ -4262,7 +4262,7 @@ class SmartBoilerConfigFlow(_ControlSteps, ConfigFlow, domain=DOMAIN):
     # 27: the monitor's values that lost their fields go (I14.14).
     # 28: the curve is its slope and shift, the building and the fallback setpoint go (I14.11).
     # 29: a control section that sets the water and holds no slope gets the default (I14.12).
-    MINOR_VERSION = 29
+    MINOR_VERSION = 30
 
     def __init__(self) -> None:
         self.options: dict[str, Any] = {}

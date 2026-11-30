@@ -135,6 +135,57 @@ class OutsideBoilerFlow(RepairsFlow):
         )
 
 
+class ChangedDefaultFlow(RepairsFlow):
+    """The owner's decision of 2026-11-30: the evidence changed a default, and the user's own
+    value was kept — two choices. "Keep my value" records it as kept for good; "use the new
+    default" drops it so the default applies. Either is stored in the options, which sets the
+    entry up again; the issue goes with the answer. A new default that does not fit beside the
+    other stored values (a flue-gas alarm limit not above it) is refused: both change in the
+    options."""
+
+    def __init__(self, entry_id: str, key: str) -> None:
+        self._entry_id = entry_id
+        self._key = key
+
+    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> RepairsFlowResult:
+        from .changed_defaults import by_key
+
+        change = by_key(self._key)
+        entry = self.hass.config_entries.async_get_entry(self._entry_id)
+        if change is None or entry is None:
+            return self.async_abort(reason="not_running")
+        issue = ir.async_get(self.hass).async_get_issue(DOMAIN, change.issue_id(self._entry_id))
+        shown = dict(issue.translation_placeholders or {}) if issue is not None else {}
+        return self.async_show_menu(
+            step_id="init", menu_options=["keep", "use_default"], description_placeholders=shown
+        )
+
+    async def async_step_keep(self, user_input: dict[str, Any] | None = None) -> RepairsFlowResult:
+        from .changed_defaults import keep
+
+        return self._store(keep)
+
+    async def async_step_use_default(
+        self, user_input: dict[str, Any] | None = None
+    ) -> RepairsFlowResult:
+        from .changed_defaults import use_default
+
+        return self._store(use_default)
+
+    def _store(self, answer: Any) -> RepairsFlowResult:
+        from .changed_defaults import by_key
+
+        change = by_key(self._key)
+        entry = self.hass.config_entries.async_get_entry(self._entry_id)
+        if change is None or entry is None:
+            return self.async_abort(reason="not_running")
+        options = answer(entry.options, change)
+        if options is None:
+            return self.async_abort(reason="default_does_not_fit")
+        self.hass.config_entries.async_update_entry(entry, options=options)
+        return self.async_create_entry(data={})
+
+
 def entry_busy(hass: HomeAssistant, entry_id: str) -> bool:
     """The entry is being set up, unloaded or reloaded — Home Assistant holds its setup lock
     for all of these — so its stores are about to be written by the entry itself."""
@@ -205,4 +256,7 @@ async def async_create_fix_flow(
         return ReloadVtFlow()
     if issue_id.startswith("vt_thermostats_not_counted_") and isinstance(entry_id, str):
         return OutsideBoilerFlow(entry_id)
+    review = (data or {}).get("review")
+    if issue_id.startswith("changed_default_") and isinstance(entry_id, str) and review:
+        return ChangedDefaultFlow(entry_id, str(review))
     return ConfirmRepairFlow()

@@ -124,3 +124,77 @@ async def test_a_release_confirmed_while_the_entry_is_busy_is_refused(
     else:
         assert result["type"] == "create_entry"
         assert hass_storage[key]["data"]["hand_back_pending"] is False
+
+
+async def test_a_changed_default_is_kept_or_replaced_by_the_new_one(hass: HomeAssistant) -> None:
+    """The owner's decision of 2026-11-30: a flue-gas warning the user chose is reviewed — a
+    fixable warning issue with two choices. "Keep my value" records it as kept for good, and the
+    issue does not come back; "use the new default" drops it so 90 °C applies."""
+    from homeassistant.helpers import issue_registry as ir
+
+    from custom_components.vtherm_smart_boiler import _report_changed_defaults
+    from custom_components.vtherm_smart_boiler.changed_defaults import migrate
+    from custom_components.vtherm_smart_boiler.repairs import ChangedDefaultFlow
+
+    registry = ir.async_get(hass)
+    for answer, expected in (
+        ("keep", {"flue_gas_warning": 95.0, "flue_gas_alarm": 110.0}),
+        ("use_default", {"flue_gas_alarm": 110.0}),
+    ):
+        monitor = {"flue_gas_warning": 95.0, "flue_gas_alarm": 110.0}
+        options = migrate({"signals": {"flue_gas": "sensor.flue"}, "monitor": monitor})
+        entry = MockConfigEntry(domain=DOMAIN, title="Boiler", data={}, options=options)
+        entry.add_to_hass(hass)
+        _report_changed_defaults(hass, entry)
+        issue_id = f"changed_default_flue_gas_warning_{entry.entry_id}"
+        issue = registry.async_get_issue(DOMAIN, issue_id)
+        assert issue is not None
+        assert (issue.is_fixable, issue.severity) == (True, ir.IssueSeverity.WARNING)
+        assert issue.translation_key == "changed_default_flue_gas_warning"
+        assert issue.data == {"entry_id": entry.entry_id, "review": "flue_gas_warning"}
+        flow = await async_create_fix_flow(hass, issue_id, issue.data)
+        assert isinstance(flow, ChangedDefaultFlow)
+        flow.hass = hass
+        menu = await flow.async_step_init()
+        assert (menu["type"], menu["menu_options"]) == ("menu", ["keep", "use_default"])
+        shown = menu["description_placeholders"]
+        assert (shown["value"], shown["old"], shown["new"]) == ("95 °C", "85 °C", "90 °C")
+        step = flow.async_step_keep if answer == "keep" else flow.async_step_use_default
+        assert (await step())["type"] == "create_entry"
+        assert entry.options["monitor"] == expected
+        _report_changed_defaults(hass, entry)  # the setup after the answer
+        assert registry.async_get_issue(DOMAIN, issue_id) is None
+    kept = hass.config_entries.async_entries(DOMAIN)[0]
+    assert kept.options["reviews"] == {"flue_gas_warning": {"value": 95.0, "kept": True}}
+
+
+async def test_a_new_default_that_does_not_fit_or_a_lost_entry_changes_nothing(
+    hass: HomeAssistant,
+) -> None:
+    """A flue-gas alarm limit not above 90 °C: "use the new default" is refused, the options
+    unchanged; an entry that is gone, or a review this version does not know, aborts; an issue
+    without its review gets the plain confirmation."""
+    from custom_components.vtherm_smart_boiler.changed_defaults import migrate
+    from custom_components.vtherm_smart_boiler.repairs import ChangedDefaultFlow
+
+    options = migrate(
+        {
+            "signals": {"flue_gas": "sensor.flue"},
+            "monitor": {"flue_gas_warning": 85.0, "flue_gas_alarm": 88.0},
+        }
+    )
+    entry = MockConfigEntry(domain=DOMAIN, title="Boiler", data={}, options=options)
+    entry.add_to_hass(hass)
+    flow = ChangedDefaultFlow(entry.entry_id, "flue_gas_warning")
+    flow.hass = hass
+    refused = await flow.async_step_use_default()
+    assert (refused["type"], refused["reason"]) == ("abort", "default_does_not_fit")
+    assert entry.options == options
+    for entry_id, key in (("missing", "flue_gas_warning"), (entry.entry_id, "unknown")):
+        lost = ChangedDefaultFlow(entry_id, key)
+        lost.hass = hass
+        for step in (lost.async_step_init, lost.async_step_keep):
+            aborted = await step()
+            assert (aborted["type"], aborted["reason"]) == ("abort", "not_running")
+    plain = await async_create_fix_flow(hass, "changed_default_x_abc", {"entry_id": "abc"})
+    assert isinstance(plain, ConfirmRepairFlow)

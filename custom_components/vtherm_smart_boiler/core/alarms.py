@@ -136,7 +136,10 @@ PRESSURE_HIGH_HYSTERESIS_BAR = 0.1
 # user's own value is the datasheet's flue temperature at full power with 80/60 °C water +
 # ``FLUE_GAS_DATASHEET_MARGIN_K``. The alarm at 100 °C: plastic flues are class T120 (EN 14471),
 # and a maker's flue limiter trips at 110 °C (Wolf). The owner's decision of 2026-11-30.
-FLUE_GAS_CONDENSING_BAND = Band(warning=90.0, alarm=100.0, rising=True, hysteresis=5.0)
+FLUE_GAS_WARNING_C = 90.0
+FLUE_GAS_CONDENSING_BAND = Band(
+    warning=FLUE_GAS_WARNING_C, alarm=100.0, rising=True, hysteresis=5.0
+)
 FLUE_GAS_DATASHEET_MARGIN_K = 5.0
 
 

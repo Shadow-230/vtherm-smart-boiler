@@ -1487,6 +1487,7 @@ Zgłoszenia w Naprawach:
 | Wysokie ciśnienie wody w instalacji | sprawdź, czy zawór napełniający jest zamknięty; spuszczaj wodę tylko na zimno |
 | Ciśnienie wody w instalacji ciągle spada | ryzyko wycieku: szukaj kapiącej wody albo zleć sprawdzenie |
 | Za gorące spaliny | umów serwis: wymiennik ciepła, przewód spalinowy, odprowadzenie kondensatu |
+| Sprawdź ostrzeżenie spalin: zmieniła się wartość domyślna | po aktualizacji, gdy ustawiłeś własne ostrzeżenie spalin: domyślnie jest teraz 90 °C, bo spaliny sprawnego kotła kondensacyjnego dochodzą przy pełnej mocy do 77–86 °C. Sprawdź swoją wartość z danymi technicznymi kotła — temperatura spalin przy pełnej mocy i wodzie 80/60 °C, plus 5 °C — i wybierz **Zostaw moją wartość** (pytanie już nie wróci) albo **Użyj nowej wartości domyślnej**. Znika też, gdy zmienisz tę wartość w opcjach |
 | Kocioł zgłasza usterkę, która go zatrzymuje | grzanie jest wyłączone, dopóki nie zniknie; zobacz instrukcję |
 | Kocioł wciąż się wyłącza przy najniższej temperaturze wody | podaje wyższą wartość tego limitu; nic nie zmienia się samo |
 | Kocioł wciąż się wyłącza przy swojej najniższej temperaturze wody | to samo, na własnej krzywej urządzenia |
@@ -1494,6 +1495,12 @@ Zgłoszenia w Naprawach:
 
 Dla ciśnienia twój limit alarmu musi być niższy niż ciśnienie zadziałania zaworu
 bezpieczeństwa, wydrukowane na zaworze.
+
+**Przy aktualizacji do tej wersji.** Ostrzeżenie spalin ustawione jeszcze na dawną wartość domyślną,
+85 °C, samo przechodzi na nową, 90 °C, bez powiadomienia. Wartość ustawiona przez Ciebie zostaje bez
+zmian; gdy ocenia Twój kocioł — kondensacyjny z czujnikiem spalin — zgłoszenie powyżej raz prosi o
+jej sprawdzenie. Gdy Twój próg alarmu nie jest wyższy niż 90 °C, dawna wartość domyślna też zostaje,
+a zgłoszenie prosi o zmianę obu w opcjach.
 
 ### 7.2 Sterowanie
 
