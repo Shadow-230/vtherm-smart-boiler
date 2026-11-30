@@ -114,6 +114,14 @@ def slope_of(curve: HeatingCurve) -> float:
 # temperature up to this — at this spacing.
 FIT_WARMEST_C = 15.0
 FIT_STEP_K = 0.5
+# F26 (J4, 2026-11-30): the fitted curve is never colder than the earlier one from its design
+# outdoor temperature down to this, or this far below its design point where that is colder —
+# too little water on the coldest days is the harm; a little more is not.
+FIT_COLDEST_C = -25.0
+FIT_COLD_MARGIN_K = 10.0
+# The steps the slope and the shift are stored with (the Boiler page's own).
+SLOPE_STEP = 0.01
+SHIFT_STEP = 0.1
 
 
 def _load_term(outdoor: float) -> float:
@@ -132,21 +140,54 @@ def _fit_outdoors(old: HeatingCurve) -> list[float]:
     return [low + i * FIT_STEP_K for i in range(count)]
 
 
+def _cold_outdoors(old: HeatingCurve) -> list[float]:
+    """F26: the outdoor temperatures the fitted curve must not be colder than ``old`` at — from
+    the bottom of its heating range down to ``FIT_COLDEST_C``, or ``FIT_COLD_MARGIN_K`` below
+    its design point where that is colder — every ``FIT_STEP_K``, both ends in."""
+    high = _fit_outdoors(old)[0]
+    low = min(FIT_COLDEST_C, old.design_outdoor - FIT_COLD_MARGIN_K)
+    count = math.floor((high - low) / FIT_STEP_K + 1e-9)
+    return [high - i * FIT_STEP_K for i in range(count + 1)] + [low]
+
+
+def _shift_choices(middle: float, lowest: float) -> set[float]:
+    """The shifts worth trying with one slope, on the shift's step and within its bounds: the two
+    either side of ``middle`` (the one that halves the largest difference) where they are at
+    least ``lowest`` (the least that keeps the coldest days warm enough), else that least — the
+    bounds' top where even that is above it."""
+    least = math.ceil(lowest / SHIFT_STEP - 1e-6) * SHIFT_STEP
+    near = (
+        math.floor(middle / SHIFT_STEP) * SHIFT_STEP,
+        math.ceil(middle / SHIFT_STEP) * SHIFT_STEP,
+    )
+    return {round(min(max(s, least, SHIFT_BOUNDS[0]), SHIFT_BOUNDS[1]), 1) for s in near}
+
+
 def fit_slope_shift(old: HeatingCurve) -> tuple[float, float]:
     """I14.11: the slope and shift whose curve (``curve_of``, bent by ``CURVE_BEND``) gives the
-    water ``old`` gave — least squares over its heating range (``_fit_outdoors``); the curve is
-    linear in both, so the fit is exact where ``old`` has the same shape — within the makers'
-    bounds, the slope to 0.01 and the shift to 0.1 K."""
-    outdoors = _fit_outdoors(old)
-    xs = [_load_term(t) for t in outdoors]
-    ys = [old.flow(t) - CURVE_ROOM_C for t in outdoors]
-    count = len(xs)
-    mean_x, mean_y = sum(xs) / count, sum(ys) / count
-    spread = sum((x - mean_x) ** 2 for x in xs)
-    slope = sum((x - mean_x) * (y - mean_y) for x, y in zip(xs, ys, strict=True)) / spread
-    slope = min(max(slope, SLOPE_BOUNDS[0]), SLOPE_BOUNDS[1])
-    shift = min(max(mean_y - slope * mean_x, SHIFT_BOUNDS[0]), SHIFT_BOUNDS[1])
-    return round(slope, 2), round(shift, 1)
+    water ``old`` gave, within the makers' bounds, the slope to 0.01 and the shift to 0.1 K.
+
+    F26 (J4, 2026-11-30): the new curve is never colder than ``old`` on the coldest days
+    (``_cold_outdoors``) and, within that, leaves the smallest largest difference over ``old``'s
+    heating range (``_fit_outdoors``) — every slope on its step is tried with the best shift it
+    allows. Where no slope and shift within the bounds keeps the coldest days warm enough, the
+    one that falls least short — the warmest; the highest water temperature caps it as always."""
+    fit = [(_load_term(t), old.flow(t) - CURVE_ROOM_C) for t in _fit_outdoors(old)]
+    cold = [(_load_term(t), old.flow(t) - CURVE_ROOM_C) for t in _cold_outdoors(old)]
+    first, last = (round(bound / SLOPE_STEP) for bound in SLOPE_BOUNDS)
+    # shortfall on the coldest days, largest difference over the heating range, slope, shift
+    best = (math.inf, math.inf, SLOPE_BOUNDS[1], SHIFT_BOUNDS[1])
+    for step in range(first, last + 1):
+        slope = round(step * SLOPE_STEP, 2)
+        residuals = [y - slope * x for x, y in fit]
+        high, low = max(residuals), min(residuals)
+        lowest = max(y - slope * x for x, y in cold)
+        for shift in _shift_choices((high + low) / 2, lowest):
+            shortfall = round(max(0.0, lowest - shift), 3)
+            candidate = (shortfall, max(high - shift, shift - low), slope, shift)
+            if candidate[:2] < best[:2]:
+                best = candidate
+    return best[2], best[3]
 
 
 def fit_error(old: HeatingCurve, slope: float, shift: float) -> float:

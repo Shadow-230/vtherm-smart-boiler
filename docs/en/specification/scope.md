@@ -289,6 +289,15 @@ What the plugin can do depends on what the integration can write:
     aside, provisional, K4) when its hand-back state was read back once and then changed without
     a trace of an outage. Before that it stays owed and is retried. This changes "retried every
     minute until it is confirmed" for that case only.
+  - Where the hand-back value of a held target is declared "the device's own control resumes"
+    (or the boiler's own room controller takes over), a value other than the one written is the
+    expected result, not another controller (J4 finding F27, 2026-11-30): the release is shown
+    as on an expiring target — the hand-back value, or a value more than 0.5 K from both the
+    plugin's last value and the lowest water temperature just written, reported after the
+    command — or by such a value held steady at 2 retries. Either counts only once the hand-back
+    write got through in this debt and with no trace of an outage or restart since (F7). No
+    `hand_back_taken_by_other` is raised for such a target; a device still at the lowest water
+    temperature or the plugin's value is retried as above.
   - A missing or `unavailable` target means the hand-back failed: Home Assistant drops such a
     call without an error. An `unknown` target is written, and counts only once it is read back
     (S-28). An entity with `assumed_state`, or with no report independent of the plugin, is
@@ -669,9 +678,10 @@ entry that chose "room temperature only" before reads as monitoring only (I8.4a,
   OpenTherm has no "charge now". Where the boiler has a tank and the user picked the setpoint's
   writable entity, a run — from the tile's button, an administrator's, where no "heat now" script
   or button of the user's is picked, or from the action `vtherm_smart_boiler.heat_hot_water_now`
-  for automations — raises the setpoint to the confirmed setpoint + the switch-on difference +
-  1 K (the boiler's own, else the one the last charges show, else 5 K), on the entity's grid and
-  within its own maximum; waits for the charge to start, at most 3 minutes; waits 15 s more; and
+  for automations — raises the setpoint to the entity's own setpoint + the switch-on difference
+  + 1 K (the boiler's own, else the one the last charges show, else 5 K), on the entity's grid and
+  within its own maximum — a run starts only once the boiler confirms that setpoint within
+  0.5 K, so a confirmed value's fraction never moves the raise a step up (J4, 2026-11-30); waits for the charge to start, at most 3 minutes; waits 15 s more; and
   puts the setpoint back — the boiler follows its setpoint live and charges on to it. Each write
   goes through Home Assistant's own action for the entity's domain (`set_value`,
   `water_heater.set_temperature`, `climate.set_temperature`), from the plugin itself, and is
@@ -944,10 +954,16 @@ How control decides (principle 12):
   decision 2, 2026-11-29) — with no field. No room temperature is asked — Auto, Manual and the rooms Auto left
   out (G11 D) went — and the rooms no longer bend it. A curve above the highest water temperature
   is cut there, as a boiler's own limit cuts its curve; the lowest water temperature must stay
-  below the curve at −15 °C. An upgraded entry gets the slope and shift fitted to its old curve
-  by least squares over its heating range (its design point to 15 °C outdoors), the exponent as
-  entered, else as its rooms gave it: straight curves (1.0) within 0.83 K, underfloor (1.1)
-  within 0.38 K, radiators (1.3) within 0.51 K, convectors (1.4) within 0.70 K.
+  below the curve at −15 °C. An upgraded entry gets the slope and shift fitted to its old curve,
+  the exponent as entered, else as its rooms gave it. The new curve is never colder than the old
+  one from its design point down to −25 °C, or 10 K below the design point where that is colder
+  — too little water on the coldest days is the harm, a little more is not (J4 finding F26,
+  2026-11-30) — and, within that, the largest difference over the heating range (the design
+  point to 15 °C outdoors) is the smallest the slope's 0.01 and the shift's 0.1 K steps allow.
+  For curves of the usual shape (a design point of −15 or −20 °C; 35–70 °C straight, 30–45 °C
+  underfloor, 45–75 °C radiators, 50–75 °C convectors) that is within 1.6 K for straight curves
+  (1.0), 0.4 K for underfloor (1.1) and radiators (1.3), and 0.65 K for convectors (1.4). Above
+  15 °C outdoors, where little heat is needed, the difference can be larger.
 - **"Off"** goes through the heating switch (built-in OTGW: `CH=0`, held, with `CS` of at least
   8 °C; a relay: the relay off). Control without a usable heating switch is blocked, and such
   installations get the monitor, as is decision 1's alternative (a low `CS` with `CH` left alone).
@@ -1471,7 +1487,7 @@ The criteria that depend on the weather are weighed by outdoor band to a referen
 | A measured loss shown with its 95 % range from the fit, widened for days that follow each other (lag-1 autocorrelation of the residuals, effective sample size), never under ±15 %, held at ±100 %; above ±50 % shown, never used; the heating threshold from the days' change point once a week of days lies on each side of the threshold in use | `core/building.py`, `core/regression.py` | I13.4 (the user, 2026-11-26): ±15 % the best published methods reach (Annex 71); correlated daily residuals give ranges too narrow (IEA EBC Annex 58); change-point models (Meng, Mourshed, Wei 2018). ±50 % and a week on each side: provisional, K4. On `sim/house_days.py` the range held the true loss in 186 of 194 winter months |
 | A week's gas per degree-day shown from 14 K·day, with a 95 % band from the signature line's scatter (the week's spread with the days' lag-1 correlation) | `core/weekly.py` | I13.5 (the user, 2026-11-26): 14 K·day is 7 days 2 K under the threshold, the threshold's own tolerance (2 K); Phillips and Wilson 2024 for the scatter. Provisional, K4 |
 | The hot-water self-check: 28 days, an 8 K outdoor spread, a slope of 3 widened standard errors and 3 % of the mean per K | `core/dhw_check.py` | I13.5: hot water about flat through the year (Phillips and Wilson 2024); colder mains water explains 1–1.5 % per K, 3 % is twice that. Provisional, K4 |
-| The built-in "heat now": the confirmed setpoint + the switch-on difference + 1 K (the boiler's, else the last charges', else 5 K); at most 3 min for the charge, then 15 s more; 5 runs in 24 h, 30 min between runs; each write confirmed within 0.5 K in 2 min; a return tried at most 3 times, 3 min apart, its repair issue after 5 min or at the last try; at Home Assistant's stop one write capped at 5 s | `core/heat_now.py`, `heat_now.py` | the owner's script (2026-11-30); 5 K: EMS-ESP's default "hysteresis on", −5 (I14.20's facts); 5 runs: I14.18's 10 writes a day, as a gateway stores the setpoint in its EEPROM at each write; 30 min, 3 tries, 3 min: the owner's limits (2026-11-30, "the heat-now limit must be there, and with a delay"; "we won't overdo it") — the 3 min longer than the 2-min confirmation, so a slow confirmation is not taken for a failure; 0.5 K and 2 min: the tile's (I14.20); the stop's 5 s within Home Assistant's 20 s for all shutdown jobs, beside the hand-back's 15 s. Provisional, K4 |
+| The built-in "heat now": the entity's setpoint, confirmed within 0.5 K, + the switch-on difference + 1 K (the boiler's, else the last charges', else 5 K); at most 3 min for the charge, then 15 s more; 5 runs in 24 h, 30 min between runs; each write confirmed within 0.5 K in 2 min; a return tried at most 3 times, 3 min apart, its repair issue after 5 min or at the last try; at Home Assistant's stop one write capped at 5 s | `core/heat_now.py`, `heat_now.py` | the owner's script (2026-11-30); 5 K: EMS-ESP's default "hysteresis on", −5 (I14.20's facts); 5 runs: I14.18's 10 writes a day, as a gateway stores the setpoint in its EEPROM at each write; 30 min, 3 tries, 3 min: the owner's limits (2026-11-30, "the heat-now limit must be there, and with a delay"; "we won't overdo it") — the 3 min longer than the 2-min confirmation, so a slow confirmation is not taken for a failure; 0.5 K and 2 min: the tile's (I14.20); the stop's 5 s within Home Assistant's 20 s for all shutdown jobs, beside the hand-back's 15 s. Provisional, K4 |
 | The hysteresis drift over weeks: the last 7 days' daily medians against days 21–42 before; 5 pauses a day, 4 and 10 days; 3 K or twice the base's robust scatter | `core/alarms.py` | I13.5: the windows' middles 28 days apart, so 1 K a week shows as 4 K; no domestic-boiler source gives limits (general control-chart practice). Provisional, K4 |
 | Burns under 3 minutes shown beside the fuel lost to starts | `core/metrics.py` | I13.5: the efficiency cost of cycling sits under 3 minutes (Bennett et al. 2019, from Orr et al. 2009) — 1.5 % lost at 3 minutes in the EST/GASTEC field trial (2009, Table 3) |
 | "The rest" of the day-to-day change within 15 % of the day before shown as normal variation | `core/report.py` | K4 (the user, 2026-11-17): daily figures are mostly noise and thermal lag; the 15 % provisional — no published number, 0.4's regression gives the house's own scatter |

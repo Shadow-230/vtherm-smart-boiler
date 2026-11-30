@@ -298,6 +298,16 @@ To, co wtyczka może zrobić, zależy od tego, co integracja potrafi zapisać:
     tymczasowe, K4) — gdy jego stan z oddania sterowania został raz odczytany, a potem zmienił się
     bez śladu awarii. Wcześniej cel pozostaje zaległy i jest ponawiany. To zmienia „ponawiane co
     minutę, aż zostanie potwierdzone” tylko w tym przypadku.
+  - Tam, gdzie wartość oddania sterowania dla celu trzymanego jest zadeklarowana jako „własne
+    sterowanie urządzenia wraca” (albo przejmuje własny regulator pokojowy kotła), wartość inna
+    niż zapisana jest oczekiwanym wynikiem, a nie innym sterownikiem (ustalenie F27 z J4,
+    2026-11-30): zwolnienie widać jak przy celu wygasającym — wartość oddania sterowania albo
+    wartość odległa o ponad 0,5 K zarówno od ostatniej wartości wtyczki, jak i od właśnie
+    zapisanej najniższej temperatury wody, zgłoszona po poleceniu — albo po takiej wartości
+    utrzymanej bez zmian przez 2 ponowienia. Jedno i drugie liczy się dopiero wtedy, gdy zapis
+    oddania sterowania dotarł w tej zaległości i od tej pory nie było śladu awarii ani restartu
+    (F7). Dla takiego celu nie powstaje `hand_back_taken_by_other`; urządzenie, które wciąż ma
+    najniższą temperaturę wody albo wartość wtyczki, jest ponawiane jak wyżej.
   - Brakujący albo `unavailable` cel oznacza, że oddanie sterowania się nie udało: Home Assistant
     odrzuca takie wywołanie bez błędu. Cel `unknown` jest zapisywany i liczy się dopiero po
     odczycie zwrotnym (S-28). Encja z `assumed_state` albo bez raportu niezależnego od wtyczki jest
@@ -698,9 +708,11 @@ wersja podrzędna 14), co właśnie robił.
   OpenTherm nie ma polecenia „ładuj teraz”. Tam, gdzie kocioł ma zasobnik, a użytkownik wskazał
   zapisywalną encję zadanej, uruchomienie — przyciskiem na kafelku, przez administratora, gdy nie
   wskazano własnego skryptu ani przycisku „grzej teraz”, albo akcją
-  `vtherm_smart_boiler.heat_hot_water_now` dla automatyzacji — podnosi zadaną do zadanej
-  potwierdzonej + histereza załączania + 1 K (z kotła, inaczej ta widziana przy ostatnich
-  ładowaniach, inaczej 5 K), na siatce encji i w jej własnym maksimum; czeka, aż ruszy ładowanie,
+  `vtherm_smart_boiler.heat_hot_water_now` dla automatyzacji — podnosi zadaną do własnej
+  zadanej encji + histereza załączania + 1 K (z kotła, inaczej ta widziana przy ostatnich
+  ładowaniach, inaczej 5 K), na siatce encji i w jej własnym maksimum — uruchomienie rusza
+  dopiero, gdy kocioł potwierdzi tę zadaną w granicach 0,5 K, więc ułamek wartości potwierdzonej
+  nigdy nie przesuwa podniesienia o krok w górę (J4, 2026-11-30); czeka, aż ruszy ładowanie,
   najwyżej 3 minuty; czeka jeszcze 15 s; i przywraca zadaną — kocioł na bieżąco idzie za zadaną i
   ładuje dalej do niej. Każdy zapis idzie akcją samego Home Assistanta dla domeny encji
   (`set_value`, `water_heater.set_temperature`, `climate.set_temperature`), z samej wtyczki, i
@@ -988,10 +1000,16 @@ Jak sterowanie podejmuje decyzje (zasada 12):
   (G11 D) zniknęły — a pokoje już nie wyginają krzywej. Krzywa powyżej najwyższej temperatury
   wody jest na niej ucinana, jak krzywą kotła ucina jego własny limit; najniższa temperatura wody
   musi zostać poniżej krzywej przy −15 °C. Wpis po aktualizacji dostaje nachylenie i
-  przesunięcie dopasowane do starej krzywej metodą najmniejszych kwadratów w jej zakresie
-  grzania (od punktu projektowego do 15 °C na zewnątrz), z wykładnikiem wpisanym albo takim, jaki
-  dawały pokoje: proste krzywe (1,0) w granicach 0,83 K, podłogówka (1,1) 0,38 K, grzejniki
-  (1,3) 0,51 K, konwektory (1,4) 0,70 K.
+  przesunięcie dopasowane do starej krzywej, z wykładnikiem wpisanym albo takim, jaki dawały
+  pokoje. Nowa krzywa nigdy nie jest zimniejsza od starej od jej punktu projektowego w dół do
+  −25 °C albo do 10 K poniżej punktu projektowego, jeśli to zimniej — szkodzi za mało wody
+  w najzimniejsze dni, odrobina więcej nie (ustalenie F26 z J4, 2026-11-30) — a w tych granicach
+  największa różnica w zakresie grzania (od punktu projektowego do 15 °C na zewnątrz) jest
+  najmniejsza, na jaką pozwalają kroki nachylenia 0,01 i przesunięcia 0,1 K. Dla krzywych
+  o zwykłym kształcie (punkt projektowy −15 lub −20 °C; proste 35–70 °C, podłogówka 30–45 °C,
+  grzejniki 45–75 °C, konwektory 50–75 °C) to najwyżej 1,6 K dla prostych krzywych (1,0), 0,4 K
+  dla podłogówki (1,1) i grzejników (1,3) oraz 0,65 K dla konwektorów (1,4). Powyżej 15 °C na
+  zewnątrz, gdy ciepła potrzeba mało, różnica może być większa.
 - **„Wyłączone”** idzie przez włącznik grzania (wbudowana obsługa OTGW: `CH=0`, trzymane, z `CS`
   co najmniej 8 °C; przekaźnik: przekaźnik wyłączony). Sterowanie bez działającego włącznika grzania
   jest zablokowane, a takie instalacje dostają monitor, tak jak w alternatywie decyzji 1 (niskie `CS`
@@ -1553,7 +1571,7 @@ zewnętrznej do sezonu odniesienia.
 | Zmierzone straty używane dopiero od 21 dni grzewczych | `core/building.py` | postanowione w K4 (użytkownik, 2026-11-17): opublikowane metody potrzebują około 3 tygodni danych z sezonu grzewczego (IEA EBC Annex 71; SMETER) |
 | Zmierzone straty pokazywane z zakresem 95 % z dopasowania, poszerzonym na dni następujące po sobie (autokorelacja reszt z dnia na dzień, efektywna liczba dni), nigdy węższym niż ±15 %, trzymanym na ±100 %; powyżej ±50 % pokazywane, ale nieużywane; próg grzania z punktu zmiany, który pokazują dni, gdy po obu stronach progu w użyciu leży co najmniej tydzień dni | `core/building.py`, `core/regression.py` | I13.4 (użytkownik, 2026-11-26): ±15 % to tyle, ile osiągają najlepsze opublikowane metody (Annex 71); powiązane reszty dzienne dają zbyt wąskie zakresy (IEA EBC Annex 58); modele z punktem zmiany (Meng, Mourshed, Wei 2018). ±50 % i tydzień po każdej stronie: tymczasowe, K4. Na `sim/house_days.py` zakres objął prawdziwe straty w 186 ze 194 zimowych miesięcy |
 | Gaz na stopniodzień z tygodnia pokazywany od 14 K·d, z pasmem 95 % z rozrzutu linii sygnatury (rozrzut tygodnia z powiązaniem dni z dnia na dzień) | `core/weekly.py` | I13.5 (użytkownik, 2026-11-26): 14 K·d to 7 dni po 2 K poniżej progu, czyli tolerancja samego progu (2 K); rozrzut za Phillips i Wilson 2024. Tymczasowe, K4 |
-| Wbudowane „grzej teraz”: potwierdzona zadana + histereza załączania + 1 K (z kotła, inaczej z ostatnich ładowań, inaczej 5 K); najwyżej 3 min na start ładowania, potem jeszcze 15 s; 5 uruchomień w ciągu 24 h, 30 min między uruchomieniami; każdy zapis potwierdzony w granicach 0,5 K w ciągu 2 min; przywrócenie próbowane najwyżej 3 razy, co 3 min, jego zgłoszenie po 5 min albo przy ostatniej próbie; przy zatrzymaniu Home Assistanta jeden zapis, najwyżej 5 s | `core/heat_now.py`, `heat_now.py` | skrypt właściciela (2026-11-30); 5 K: domyślna „histereza załączania” EMS-ESP, −5 (fakty I14.20); 5 uruchomień: 10 zapisów na dobę z I14.18, bo bramka zapisuje zadaną w EEPROM przy każdym zapisie; 30 min, 3 próby, 3 min: limity właściciela (2026-11-30: limit musi być, z odstępem między uruchomieniami, a prób przywrócenia niewiele) — 3 min dłużej niż 2 min potwierdzenia, więc wolne potwierdzenie nie jest brane za porażkę; 0,5 K i 2 min: jak kafelek (I14.20); 5 s przy zatrzymaniu w ramach 20 s Home Assistanta na wszystkie zadania przy zamykaniu, obok 15 s oddania sterowania. Tymczasowe, K4 |
+| Wbudowane „grzej teraz”: zadana encji, potwierdzona w granicach 0,5 K, + histereza załączania + 1 K (z kotła, inaczej z ostatnich ładowań, inaczej 5 K); najwyżej 3 min na start ładowania, potem jeszcze 15 s; 5 uruchomień w ciągu 24 h, 30 min między uruchomieniami; każdy zapis potwierdzony w granicach 0,5 K w ciągu 2 min; przywrócenie próbowane najwyżej 3 razy, co 3 min, jego zgłoszenie po 5 min albo przy ostatniej próbie; przy zatrzymaniu Home Assistanta jeden zapis, najwyżej 5 s | `core/heat_now.py`, `heat_now.py` | skrypt właściciela (2026-11-30); 5 K: domyślna „histereza załączania” EMS-ESP, −5 (fakty I14.20); 5 uruchomień: 10 zapisów na dobę z I14.18, bo bramka zapisuje zadaną w EEPROM przy każdym zapisie; 30 min, 3 próby, 3 min: limity właściciela (2026-11-30: limit musi być, z odstępem między uruchomieniami, a prób przywrócenia niewiele) — 3 min dłużej niż 2 min potwierdzenia, więc wolne potwierdzenie nie jest brane za porażkę; 0,5 K i 2 min: jak kafelek (I14.20); 5 s przy zatrzymaniu w ramach 20 s Home Assistanta na wszystkie zadania przy zamykaniu, obok 15 s oddania sterowania. Tymczasowe, K4 |
 | Kontrola ciepłej wody: 28 dni, rozrzut temperatury zewnętrznej 8 K, nachylenie o 3 poszerzone błędy standardowe i 3 % średniej na K | `core/dhw_check.py` | I13.5: ciepła woda mniej więcej stała przez rok (Phillips i Wilson 2024); zimniejsza woda z sieci tłumaczy 1–1,5 % na K, 3 % to dwa razy tyle. Tymczasowe, K4 |
 | Dryf histerezy w ciągu tygodni: mediany dzienne z ostatnich 7 dni wobec dni 21–42 wcześniej; 5 przerw na dzień, 4 i 10 dni; 3 K albo dwa razy odporny rozrzut bazy | `core/alarms.py` | I13.5: środki okien 28 dni od siebie, więc 1 K na tydzień daje 4 K; żadne źródło o kotłach domowych nie podaje granic (ogólna praktyka kart kontrolnych). Tymczasowe, K4 |
 | Palenia krótsze niż 3 minuty pokazywane obok paliwa traconego na startach | `core/metrics.py` | I13.5: koszt sprawności taktowania leży poniżej 3 minut (Bennett i inni 2019, za Orr i inni 2009) — 1,5 % straty przy 3 minutach w badaniu terenowym EST/GASTEC (2009, tabela 3) |

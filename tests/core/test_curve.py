@@ -16,6 +16,8 @@ from custom_components.vtherm_smart_boiler.core.curve import (
     DEFAULT_SLOPE,
     DEFAULT_SLOPE_UNDERFLOOR,
     DEFAULT_TIME_CONSTANT_S,
+    FIT_COLD_MARGIN_K,
+    FIT_COLDEST_C,
     HOUR,
     SHIFT_BOUNDS,
     SLOPE_BOUNDS,
@@ -211,42 +213,110 @@ def test_a_slope_and_a_shift_set_the_curve_from_the_20_degree_reference() -> Non
     assert curve.offset == 3.0
 
 
-@pytest.mark.parametrize(
-    ("old", "worst_k"),
-    [
-        # Straight ones (1.0), any room and offset: 0.83 K and 0.75 K at most.
-        (HeatingCurve(design_outdoor=-15.0, design_flow=55.0, room=20.0, exponent=1.0), 0.9),
-        (
-            HeatingCurve(
-                design_outdoor=-20.0, design_flow=50.0, room=21.0, exponent=1.0, offset=2.0
-            ),
-            0.8,
-        ),
-        # Underfloor (1.1): 0.30 K; radiators (1.3): 0.30 K and, steeper, 0.51 K; convectors
-        # (1.4): 0.70 K.
-        (HeatingCurve(design_outdoor=-15.0, design_flow=35.0, room=20.0, exponent=1.1), 0.35),
-        (HeatingCurve(design_outdoor=-15.0, design_flow=55.0, room=20.0, exponent=1.3), 0.35),
-        (HeatingCurve(design_outdoor=-20.0, design_flow=70.0, room=20.0, exponent=1.3), 0.55),
-        (HeatingCurve(design_outdoor=-20.0, design_flow=70.0, room=21.0, exponent=1.4), 0.75),
-    ],
-)
+# I14.11 and F26 (J4, 2026-11-30): earlier curves, each with the largest difference, in K, its fit
+# may leave over its heating range (its design outdoor temperature to 15 °C).
+EARLIER_CURVES = [
+    # Straight ones (1.0), any room and offset; the second the bench's, 60 °C at −15 °C.
+    (HeatingCurve(design_outdoor=-15.0, design_flow=55.0, room=20.0, exponent=1.0), 1.2),
+    (
+        HeatingCurve(design_outdoor=-15.0, design_flow=55.0, room=20.0, exponent=1.0, offset=5.0),
+        1.2,
+    ),
+    (
+        HeatingCurve(design_outdoor=-20.0, design_flow=50.0, room=21.0, exponent=1.0, offset=2.0),
+        1.0,
+    ),
+    # Underfloor (1.1); radiators (1.3), the first the bench's, and a steeper one; convectors (1.4).
+    (HeatingCurve(design_outdoor=-15.0, design_flow=35.0, room=20.0, exponent=1.1), 0.3),
+    (HeatingCurve(design_outdoor=-15.0, design_flow=55.0, room=20.0, exponent=1.3), 0.3),
+    (HeatingCurve(design_outdoor=-20.0, design_flow=70.0, room=20.0, exponent=1.3), 0.35),
+    (HeatingCurve(design_outdoor=-20.0, design_flow=70.0, room=21.0, exponent=1.4), 0.5),
+]
+
+
+def _outdoors(low: float, high: float, step: float) -> list[float]:
+    """Outdoor temperatures from ``high`` down to ``low``, every ``step``, both ends in."""
+    count = math.floor((high - low) / step + 1e-9)
+    return [high - i * step for i in range(count + 1)] + [low]
+
+
+def _cold_days(old: HeatingCurve) -> list[float]:
+    """F26: where the fit must not leave the water colder than ``old`` — its design outdoor
+    temperature down to −25 °C, or 10 K below it where that is colder — every 0.1 K."""
+    coldest = min(FIT_COLDEST_C, old.design_outdoor - FIT_COLD_MARGIN_K)
+    return _outdoors(coldest, old.design_outdoor, 0.1)
+
+
+def _never_colder(old: HeatingCurve, slope: float, shift: float, days: list[float]) -> bool:
+    new = curve_of(slope, shift)
+    return all(new.flow(t) >= old.flow(t) - 1e-9 for t in days)
+
+
+@pytest.mark.parametrize(("old", "worst_k"), EARLIER_CURVES)
 def test_an_earlier_curve_is_fitted_by_a_slope_and_a_shift(
     old: HeatingCurve, worst_k: float
 ) -> None:
-    """I14.11: the migration's fit — least squares over the old curve's heating range, its
-    design outdoor temperature to 15 °C, onto the curve ``CURVE_BEND`` bends — meets every old
-    curve within 1 K: a straight one within 0.9 K, a bent one within 0.75 K."""
+    """I14.11: the migration's fit, onto the curve ``CURVE_BEND`` bends, meets every old curve
+    over its heating range within ``worst_k`` — a straight one within 1.2 K, a bent one within
+    0.5 K — on the slope's 0.01 and the shift's 0.1 K steps, within the makers' bounds."""
     slope, shift = fit_slope_shift(old)
     assert SLOPE_BOUNDS[0] <= slope <= SLOPE_BOUNDS[1]
     assert SHIFT_BOUNDS[0] <= shift <= SHIFT_BOUNDS[1]
+    assert (slope, shift) == (round(slope, 2), round(shift, 1))
     assert fit_error(old, slope, shift) <= worst_k
     assert abs(curve_of(slope, shift).flow(0.0) - old.flow(0.0)) <= worst_k
 
 
+@pytest.mark.parametrize(("old", "worst_k"), EARLIER_CURVES)
+def test_the_fitted_curve_is_never_colder_on_the_coldest_days(
+    old: HeatingCurve, worst_k: float
+) -> None:
+    """F26 (J4, 2026-11-30): from the old curve's design outdoor temperature down to −25 °C, or
+    10 K below its design point where that is colder, the new curve's water is never below the
+    old curve's — too little water on the coldest days is the harm; a little more is not."""
+    assert (FIT_COLDEST_C, FIT_COLD_MARGIN_K) == (-25.0, 10.0)
+    assert _never_colder(old, *fit_slope_shift(old), _cold_days(old))
+
+
+@pytest.mark.parametrize(("old", "worst_k"), EARLIER_CURVES)
+def test_no_neighbouring_slope_and_shift_keeps_the_rule_and_fits_closer(
+    old: HeatingCurve, worst_k: float
+) -> None:
+    """F26: within that rule, the fit leaves the smallest largest difference the steps allow —
+    no slope 0.01 or shift 0.1 K away that keeps the rule fits the heating range closer."""
+    slope, shift = fit_slope_shift(old)
+    closest = fit_error(old, slope, shift)
+    for d_slope in (-0.01, 0.0, 0.01):
+        for d_shift in (-0.1, 0.0, 0.1):
+            other = (round(slope + d_slope, 2), round(shift + d_shift, 1))
+            if _never_colder(old, *other, _cold_days(old)):
+                assert fit_error(old, *other) >= closest - 1e-9, other
+
+
+def test_the_benchs_curves_are_fitted_warm_on_the_coldest_days() -> None:
+    """F26: the bench's straight curve, 60 °C at −15 °C, had been fitted to 1.08 and 1.7 —
+    1.05 K colder at −20 °C, 1.69 K at −25 °C. It is now 1.14 and 1.0: never colder there,
+    1.15 K at most from it over −15 … 15 °C. The bench's radiator curve, 55 °C at −15 °C bent
+    by 1.3, is 0.97 and 1.3: within 0.25 K."""
+    straight = HeatingCurve(
+        design_outdoor=-15.0, design_flow=55.0, room=20.0, exponent=1.0, offset=5.0
+    )
+    assert fit_slope_shift(straight) == (1.14, 1.0)
+    fitted = curve_of(1.14, 1.0)
+    for outdoor in (-15.0, -20.0, -25.0):
+        assert fitted.flow(outdoor) >= straight.flow(outdoor)
+    assert fit_error(straight, 1.14, 1.0) == pytest.approx(1.15, abs=0.005)
+    radiators = HeatingCurve(design_outdoor=-15.0, design_flow=55.0, room=20.0, exponent=1.3)
+    assert fit_slope_shift(radiators) == (0.97, 1.3)
+    assert fit_error(radiators, 0.97, 1.3) == pytest.approx(0.25, abs=0.005)
+
+
 def test_a_fit_beyond_the_makers_bounds_is_held_at_them() -> None:
-    """A curve steeper than 4 K/K, or one shifted far down, is held at the bounds."""
+    """A curve steeper than 4 K/K cannot be kept up with in frost: it gets the warmest curve the
+    bounds allow (the highest water temperature caps it, as always). One shifted far down is
+    held at the lowest shift."""
     steep = HeatingCurve(design_outdoor=10.0, design_flow=80.0, room=20.0, exponent=1.0)
-    assert fit_slope_shift(steep)[0] == SLOPE_BOUNDS[1]
+    assert fit_slope_shift(steep) == (SLOPE_BOUNDS[1], SHIFT_BOUNDS[1])
     low = HeatingCurve(design_outdoor=-15.0, design_flow=40.0, room=20.0, exponent=1.0, offset=-20)
     assert fit_slope_shift(low)[1] == SHIFT_BOUNDS[0]
 

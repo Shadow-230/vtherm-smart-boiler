@@ -242,6 +242,25 @@ async def test_a_run_raises_waits_for_the_charge_and_puts_the_setpoint_back(
     assert set(calls) <= {"number", DOMAIN}  # nothing else written: not hot water's on/off
 
 
+@pytest.mark.parametrize(
+    ("confirmed", "raised"),
+    [(55.05, 61.0), (55.5, 61.0), (55.6, 62.0)],
+    ids=["jitter", "at_the_tolerance", "beyond_it"],
+)
+async def test_the_raise_counts_from_the_entity_where_the_boiler_agrees(
+    hass: HomeAssistant, tank: Tank, confirmed: float, raised: float
+) -> None:
+    """J4 (2026-11-30): the boiler confirming 55.05 for the entity's 55 — a reading's jitter —
+    the raise counts from the entity's 55: 61, not 62 on its 1 K grid. Beyond the 0.5 K
+    tolerance the confirmed setpoint stays the base (and the run waits for the two to agree)."""
+    tank.set(CONFIRMED, confirmed)
+    entry = tank_entry(tank)
+    await set_up(hass, entry)
+    view = entry.runtime_data.heat_now.view(START.timestamp())
+    assert view["plan"] == {"original": 55.0, "raised": raised, "unit": "°C"}
+    assert view["refusal"] == (None if raised == 61.0 else "not_confirmed")
+
+
 async def test_no_charge_within_3_minutes_puts_the_setpoint_back_all_the_same(
     hass: HomeAssistant, freezer: Any, tank: Tank
 ) -> None:

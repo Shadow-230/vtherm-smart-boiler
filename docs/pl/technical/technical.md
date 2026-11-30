@@ -439,8 +439,9 @@ zasobnik, a użytkownik wskazał zapisywalną encję zadanej ciepłej wody, uruc
 `heat_now/start` strony albo akcję administratora `vtherm_smart_boiler.heat_hot_water_now`, która
 wskazuje wpis i przy odmowie zgłasza przetłumaczony `ServiceValidationError` — zapisuje zadaną
 akcją samego Home Assistanta dla domeny encji (`set_value`, `water_heater.set_temperature`,
-`climate.set_temperature`) w zadaniu w tle wpisu: podniesienie (potwierdzona zadana + histereza
-załączania + 1 K, w górę po siatce encji, w jej maksimum), czekanie na „ciepła woda teraz”
+`climate.set_temperature`) w zadaniu w tle wpisu: podniesienie (własna zadana encji, gdy kocioł
+potwierdza ją w granicach 0,5 K, inaczej potwierdzona, + histereza załączania + 1 K, w górę po
+siatce encji, w jej maksimum), czekanie na „ciepła woda teraz”
 (`coordinator.dhw_now`) najwyżej 3 minuty, jeszcze 15 s, potem wartość pierwotna. Każde czekanie
 śledzi zmiany obserwowanych encji z limitem czasu. Zapis — encja, wartość pierwotna i
 podniesienie w jej jednostce i w °C — trafia do własnego magazynu przed podniesieniem; start

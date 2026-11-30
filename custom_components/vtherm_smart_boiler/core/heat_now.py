@@ -86,6 +86,16 @@ def switch_on_difference(entity: float | None, observed: float | None) -> Differ
     return Difference(DEFAULT_DIFFERENCE_K, DifferenceSource.DEFAULT)
 
 
+def raise_base(control: float | None, confirmed: float) -> float:
+    """The setpoint a raise counts from (J4, 2026-11-30): the user's entity's own value where it
+    agrees with the boiler's confirmed setpoint within ``TOLERANCE_K`` — a confirmed value can
+    carry a fraction the entity does not (50.05 for 50), which the entity's grid would round up
+    a whole step past the owner's raise —, else the confirmed setpoint."""
+    if control is not None and abs(control - confirmed) <= TOLERANCE_K:
+        return control
+    return confirmed
+
+
 def raise_target(setpoint: float, difference: float) -> float:
     """The owner's raise: the setpoint + the switch-on difference + ``STEP_K``."""
     return setpoint + difference + STEP_K

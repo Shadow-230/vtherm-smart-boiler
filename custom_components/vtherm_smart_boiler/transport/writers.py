@@ -61,14 +61,22 @@ from ..control_config import (
     RELAY_DOMAINS,
     ControlOptions,
     HandBack,
+    HandBackEffect,
     WritePath,
     cap_target,
+    hand_back_effect,
     hand_back_heating_on,
     highest_water_temperature,
     one_entity_in_two_roles,
 )
 from ..core.guards import HELD_REFRESH_S, WriteType
-from ..core.hand_back import RELEASE_TOLERANCE_K, CheckKind, CheckSource, ReleaseRule
+from ..core.hand_back import (
+    RELEASE_TOLERANCE_K,
+    CheckKind,
+    CheckSource,
+    ReleaseRule,
+    value_check_kind,
+)
 from ..core.limits import GRID_EPSILON, Grid, is_on_grid
 from ..core.modulation_cap import RELEASED_PCT
 from ..core.relay import CONTEXTS_KEPT
@@ -390,6 +398,8 @@ class EntityWriter(_ServiceWriter):
         self._setpoint = options.setpoint_entity
         self._switch = options.ch_entity if options.loop.ch_writes else None
         self._heating_on = hand_back_heating_on(options)
+        # F27: the hand-back hands the device to its own control — its own value is the result.
+        self._own_control = hand_back_effect(options) is HandBackEffect.OWN_CONTROL_RESUMES
         self._lowest = options.loop.control.limits.hard_min
         self._highest = highest_water_temperature(options.loop.control)
         self._hand_back = options.hand_back
@@ -513,7 +523,7 @@ class EntityWriter(_ServiceWriter):
                 errors, lambda: self._set_hand_back_value(value, wanted, write_timeout_s)
             )
             held = self._options.write_type is WriteType.HELD
-            kind = CheckKind.VALUE if held else CheckKind.LEAVES_VALUE
+            kind = value_check_kind(held=held, own_control=self._own_control)
             # Not written, the check keeps the value the hand-back means (PB-22).
             expected = wanted if value is None else value
             checks.append(

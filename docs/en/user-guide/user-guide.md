@@ -106,8 +106,11 @@ as an update.
 it feeds underfloor loops without their own mixer. Until it is answered, control stays off and a
 repair names the circuit. The release's notes list the rest.
 
-**Updating from 0.2.3-beta.2:** the curve is converted to a slope and a shift (the water within
-about 0.8 °C), and its numbers are changed on the Boiler page now. Pick the boiler's own hot-water
+**Updating from 0.2.3-beta.2:** the curve is converted to a slope and a shift. From the old
+curve's design outdoor temperature up to +15 °C the water stays within about 0.7 °C of what it
+was (1.6 °C for a straight curve, exponent 1); on colder days, down to −25 °C, it is never lower
+than before. Above +15 °C, where little heat is needed, the difference can be larger. The curve's
+numbers are changed on the Boiler page now. Pick the boiler's own hot-water
 entities in **Boiler signals**; an entity left from the plugin's own hot-water setpoint can be
 deleted. The first start after the update reads the history in full once.
 
@@ -698,9 +701,10 @@ that changes the hot-water setpoint, the tile's **Heat hot water now** button ru
 own "heat now". Where you picked your own "heat now" script or button, the button runs yours
 instead. A run:
 
-1. raises the setpoint to the setpoint the boiler confirms + its switch-on difference + 1 °C, up
-   to your entity's own maximum. The difference is the boiler's own where you picked it, else the
-   one the last charges show, else 5 °C;
+1. raises the setpoint to the one your entity shows + the boiler's switch-on difference + 1 °C,
+   up to your entity's own maximum. A run starts only once the boiler confirms your setpoint
+   within 0.5 °C. The difference is the boiler's own where you picked it, else the one the last
+   charges show, else 5 °C;
 2. waits for the boiler to start charging, at most 3 minutes;
 3. waits 15 seconds more;
 4. puts the setpoint back to its value before the run. The boiler follows its setpoint at once,
@@ -1293,6 +1297,9 @@ A steady other value on the setpoint's read-back after the hand-back counts as a
 controller's ("After the hand-back another controller holds the boiler") only once the hand-back
 value reached the setpoint. If the device restarted, or its entities were away, since then, the
 value is its own start value: the hand-back stays owed, shown as failed, and is sent again.
+Where the hand-back value says "Its own control resumes", another value after the hand-back is
+what you asked for: the device's own control. It confirms the hand-back, with no warning — but
+only a value away from the lowest water temperature and from the plugin's last one.
 
 What the boiler does after a hand-back depends on your installation: see
 [What hand-back means](#52-what-hand-back-means).

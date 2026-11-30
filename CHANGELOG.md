@@ -71,6 +71,16 @@ are GitHub pre-releases.
 
 ### Fixed
 
+- An old curve converted at the update is never colder than before on the coldest days, from its
+  design point down to −25 °C (a straight curve came out up to 1.7 °C colder there). From the
+  design point up to +15 °C the water stays within about 0.7 °C of before (1.6 °C for a straight
+  curve); above +15 °C the difference can be larger, under the lowest water's floor.
+- Handing the boiler back where its own control resumes (an entity whose hand-back value lets the
+  device take over): the device's own value is now the expected result — no more error, resends
+  and "another controller holds the boiler" repair; a device still at the plugin's value is sent
+  the hand-back again, as before.
+- "Heat now" raises from the setpoint entity's own value where it and the boiler's confirmed
+  setpoint agree within 0.5 K, so a confirmed 50.05 °C no longer rounds the raise up a degree.
 - The OTGW firmware over MQTT: its value topics are one table, so the signals form suggests the
   flue-gas sensor too, and the hot-water temperature, setpoint and enable and the two ignition
   counters are heard on their topics like the other signals — a value the firmware stops sending

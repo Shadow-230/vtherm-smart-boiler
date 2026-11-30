@@ -7004,23 +7004,19 @@ async def test_a_timeout_hand_back_is_released_once_the_devices_own_value_moves(
     assert len(number.writes) == count
 
 
-@pytest.mark.parametrize(
-    ("effect", "severity"),
-    [("own_control", ir.IssueSeverity.WARNING), ("heating_stops", ir.IssueSeverity.ERROR)],
-)
 @pytest.mark.usefixtures("low_setpoint_off")
 async def test_a_target_another_controller_holds_counts_as_handed_back(
-    rig: Rig, caplog: pytest.LogCaptureFixture, effect: str, severity: ir.IssueSeverity
+    rig: Rig, caplog: pytest.LogCaptureFixture
 ) -> None:
     """W3 (Q1 M12): after the hand-back another controller holds a held target at 60 °C —
     neither the plugin's value, nor the lowest, nor the hand-back value — at two retry checks a
     minute apart, with no hot water. The hand-back counts as done there and is not sent again:
-    shown ``taken_by_other``, one WARNING, and the repair issue — an error where the hand-back
-    stops heating, else a warning; not fixable, not persistent. Control taking the boiler
-    again deletes it."""
+    shown ``taken_by_other``, one WARNING, and the repair issue — an error, as the hand-back
+    value is declared to stop heating (a two-valued target's, where heating goes on, is a
+    warning); not fixable, not persistent. Control taking the boiler again deletes it."""
     number = FakeNumber(rig.hass)
     number.register()
-    await start(rig, **held_entity(number, hand_back_value_effect=effect))
+    await start(rig, **held_entity(number, hand_back_value_effect="heating_stops"))
     await rig.switch(True)
     number.forced = 60.0  # another controller writes its value over every other
     caplog.clear()
@@ -7041,7 +7037,7 @@ async def test_a_target_another_controller_holds_counts_as_handed_back(
     assert alarm(rig) == "off"
     found = issue(rig, "hand_back_taken_by_other")
     assert found is not None
-    assert found.severity is severity
+    assert found.severity is ir.IssueSeverity.ERROR
     assert not found.is_fixable
     assert not found.is_persistent
     assert found.translation_placeholders == {"target": number.entity_id}
@@ -7051,15 +7047,75 @@ async def test_a_target_another_controller_holds_counts_as_handed_back(
     assert issue(rig, "hand_back_taken_by_other") is None
 
 
+@pytest.mark.usefixtures("low_setpoint_off")
+async def test_a_value_not_ours_is_the_hand_back_where_own_control_resumes(
+    rig: Rig, caplog: pytest.LogCaptureFixture
+) -> None:
+    """F27 (J4, 2026-11-30): the hand-back value declared to hand the device to its own control —
+    a value other than the one written is then the result the effect declares, whoever holds
+    it, not another controller's. Read back after the write, 60 °C shows the release at once:
+    no alarm, no error or warning, nothing sent again, no repair issue."""
+    number = FakeNumber(rig.hass)
+    number.register()
+    await start(rig, **held_entity(number))  # "own control resumes"
+    await rig.switch(True)
+    number.forced = 60.0  # the device's own control shows its value over the one written
+    caplog.clear()
+    await rig.switch(False)
+    assert number.writes[-2:] == [LOWEST, 50.0]  # the whole safe hand-back
+    unit = unit_of(rig)
+    assert not unit.hand_back_owed
+    assert hand_back_shown(rig) == "unverified"  # only the written entity shows it
+    count = len(number.writes)
+    await rig.advance(300)
+    assert len(number.writes) == count  # never sent again
+    assert alarm(rig) == "off"
+    assert issue(rig, "hand_back_taken_by_other") is None
+    assert issue(rig, "hand_back_owed") is None
+    plugin = "custom_components.vtherm_smart_boiler"
+    loud = [r for r in caplog.records if r.levelno >= logging.WARNING and plugin in r.name]
+    assert not loud
+
+
+@pytest.mark.usefixtures("low_setpoint_off")
+async def test_where_own_control_resumes_the_lowest_or_our_value_is_no_hand_back(
+    rig: Rig,
+) -> None:
+    """F27, the cautious side: a held device that keeps the lowest water temperature — the
+    hand-back value never taken — shows no release, own control or not: owed, the alarm a step
+    later, and the lowest and the hand-back value sent again every minute until it is taken."""
+    number = FakeNumber(rig.hass, lowest=20.0)  # ignores 15 and keeps what it was given before
+    number.register()
+    await start(rig, **held_entity(number, hand_back_value=15))
+    await rig.switch(True)
+    await rig.switch(False)
+    assert number.writes[-2:] == [LOWEST, 15.0]
+    assert number.value == LOWEST
+    unit = unit_of(rig)
+    await rig.advance(10)
+    assert unit.hand_back_owed
+    assert alarm(rig) == "on"
+    sent = number.writes.count(15.0)
+    await rig.advance(60)
+    assert number.writes.count(15.0) == sent + 1  # sent again
+    assert unit.hand_back_owed
+    number.lowest = None  # the device takes it now
+    await rig.advance(60)
+    assert not unit.hand_back_owed
+    assert alarm(rig) == "off"
+
+
 @pytest.mark.parametrize("hot_water", ["draw", "unknown"])
 @pytest.mark.usefixtures("low_setpoint_off")
 async def test_a_third_value_during_hot_water_is_judged_later(rig: Rig, hot_water: str) -> None:
     """W6, negatives: during a hot-water draw, and for 120 s after it, the boiler's read-back
     may show another value — no judgement, and the retry write is held back while it is shown.
-    With hot water unknown it takes three checks over 120 s."""
+    With hot water unknown it takes three checks over 120 s. (A hand-back value that stops
+    heating: one that hands the device to its own control takes a value not ours as its
+    release, F27.)"""
     number = FakeNumber(rig.hass)
     number.register()
-    await start(rig, **held_entity(number))
+    await start(rig, **held_entity(number, hand_back_value_effect="heating_stops"))
     await rig.switch(True)
     number.forced = 60.0
     rig.dhw = True if hot_water == "draw" else None
@@ -7193,7 +7249,9 @@ async def test_no_taken_issue_beside_the_step_aside_issue(rig: Rig) -> None:
     a target judged held by another controller after the step-aside — here the heating switch,
     read back on and then switched off with no trace of an outage — raises no
     ``hand_back_taken_by_other``. (Before V7 the test raised the latch issue by hand; now a
-    switch-off ends the latch and its issue, so the step-aside itself raises it.)"""
+    switch-off ends the latch and its issue, so the step-aside itself raises it.) The device
+    refuses the hand-back value for a while, so the hand-back stays owed while the switch is
+    judged: once taken, the steady value it shows is the release (F27)."""
     number = FakeNumber(rig.hass)
     number.register()
     switch = FakeSwitch(rig.hass)
@@ -7203,6 +7261,7 @@ async def test_no_taken_issue_beside_the_step_aside_issue(rig: Rig) -> None:
     await rig.advance(310)  # past the five minutes the unit's own start counts as a trace
     number.forced = 60.0  # another controller writes its value, and again over every write
     number.value = 60.0
+    number.refuse = 50.0  # the hand-back value is refused for now
     number.publish(60.0)
     for _ in range(20):
         await rig.advance(10)
@@ -7213,7 +7272,10 @@ async def test_no_taken_issue_beside_the_step_aside_issue(rig: Rig) -> None:
     switch.on = False  # the other controller switches heating off, with no outage
     switch.publish()
     await rig.advance(180)
-    assert not unit_of(rig).hand_back_owed  # judged taken all the same
+    assert unit_of(rig).hand_back_owed  # the setpoint's hand-back not through yet
+    number.refuse = None
+    await rig.advance(180)  # through, then 60 °C steady at two retry checks: its own control's
+    assert not unit_of(rig).hand_back_owed  # the switch judged taken all the same
     assert hand_back_shown(rig) == "taken_by_other"
     assert issue(rig, "hand_back_taken_by_other") is None
 
@@ -8445,8 +8507,10 @@ async def test_stepping_aside_makes_the_whole_safe_hand_back(
     """The user's answer H: at the step-aside the held setpoint entity gets the lowest water
     temperature over the other controller's 60 °C, the heating switch goes on where the effect
     allows (left as it is where the hand-back stops heating), then the release. The other
-    controller writes its 60 °C again: V5 judges the target taken by another controller — no
-    retry every minute — and raises no ``hand_back_taken_by_other`` beside the latch issue."""
+    controller writes its 60 °C again, held steady at two retry checks: where the hand-back
+    stops heating, V5 judges the target taken by another controller; where the device's own
+    control resumes, a steady value not ours is its own, and the release (F27). Either way no
+    retry every minute, and no ``hand_back_taken_by_other`` beside the latch issue."""
     number = FakeNumber(rig.hass)
     number.register()
     switch = FakeSwitch(rig.hass)
@@ -8486,11 +8550,14 @@ async def test_stepping_aside_makes_the_whole_safe_hand_back(
     unit = unit_of(rig)
     await rig.advance(60)  # the first retry check: a third value, the write held back
     assert len(number.writes) == writes
-    await rig.advance(60)  # the second, a minute later: another controller holds it
+    assert unit.hand_back_owed  # 60 °C was not reported again after the command
+    await rig.advance(60)  # the second, a minute later: steady
     assert not unit.hand_back_owed
     await rig.advance(180)
     assert len(number.writes) == writes  # never written again
-    assert hand_back_shown(rig) == "taken_by_other"
+    # Where the device's own control resumes, a steady value not ours is its own: released.
+    shown_now = "unverified" if effect == "own_control" else "taken_by_other"
+    assert hand_back_shown(rig) == shown_now
     assert issue(rig, "hand_back_taken_by_other") is None
     found = issue(rig, "control_latched")
     assert found is not None

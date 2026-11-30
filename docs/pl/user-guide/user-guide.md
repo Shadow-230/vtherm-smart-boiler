@@ -120,8 +120,11 @@ wydania jako aktualizację.
 pętle podłogówki bez własnego mieszacza. Dopóki nie ma odpowiedzi, sterowanie pozostaje wyłączone,
 a naprawa wskazuje obieg. Resztę zmian wymieniają informacje o wydaniu.
 
-**Aktualizacja z 0.2.3-beta.2:** krzywa przelicza się na nachylenie i przesunięcie (woda zmienia
-się najwyżej o około 0,8 °C), a jej liczby zmienia się teraz na stronie Kocioł. Encje ciepłej wody
+**Aktualizacja z 0.2.3-beta.2:** krzywa przelicza się na nachylenie i przesunięcie. Od
+temperatury projektowej starej krzywej do +15 °C na zewnątrz woda zmienia się najwyżej o około
+0,7 °C (o 1,6 °C dla krzywej prostej, z wykładnikiem 1); w zimniejsze dni, do −25 °C, nigdy nie
+jest chłodniejsza niż wcześniej. Powyżej +15 °C, gdy ciepła potrzeba mało, różnica może być
+większa. Liczby krzywej zmienia się teraz na stronie Kocioł. Encje ciepłej wody
 kotła wybierz w **Sygnałach kotła**; encję pozostałą po nastawie ciepłej wody wtyczki można
 usunąć. Pierwszy start po aktualizacji raz czyta całą historię.
 
@@ -742,8 +745,9 @@ encję, która zmienia zadaną ciepłej wody, przycisk **Grzej wodę teraz** na 
 własne „grzej wodę teraz” wtyczki. Gdy wskażesz własny skrypt lub przycisk „grzej wodę teraz”,
 przycisk uruchamia zamiast tego Twój. Jedno uruchomienie:
 
-1. podnosi zadaną do zadanej potwierdzonej przez kocioł + jego histereza załączania + 1 °C, najwyżej
-   do maksimum Twojej encji. Histereza to ta z kotła, gdy ją wskażesz, inaczej ta widziana przy
+1. podnosi zadaną do tej, którą pokazuje Twoja encja, + histereza załączania kotła + 1 °C,
+   najwyżej do maksimum Twojej encji. Uruchomienie rusza dopiero, gdy kocioł potwierdzi Twoją
+   zadaną w granicach 0,5 °C. Histereza to ta z kotła, gdy ją wskażesz, inaczej ta widziana przy
    ostatnich ładowaniach, inaczej 5 °C;
 2. czeka, aż kocioł zacznie ładować zasobnik, najwyżej 3 minuty;
 3. czeka jeszcze 15 sekund;
@@ -1361,6 +1365,9 @@ sterownika („Po oddaniu kotłem steruje inny sterownik”) dopiero wtedy, gdy 
 dotarła do nastawy. Jeśli od tego czasu urządzenie się zrestartowało albo jego encje były
 niedostępne, ta wartość jest jego własną wartością startową: oddanie zostaje zaległe, pokazane
 jako nieudane, i jest wysyłane ponownie.
+Gdy wartość oddania mówi „Wraca jego własne sterowanie”, inna wartość po oddaniu jest tym, o co
+prosisz: własnym sterowaniem urządzenia. Potwierdza oddanie, bez ostrzeżenia — ale tylko
+wartość odległa od najniższej temperatury wody i od ostatniej wartości wtyczki.
 
 Co kocioł robi po oddaniu sterowania, zależy od twojej instalacji: zobacz
 [Co oznacza oddanie sterowania](#52-co-oznacza-oddanie-sterowania).

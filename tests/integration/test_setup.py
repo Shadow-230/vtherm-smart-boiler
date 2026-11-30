@@ -1261,7 +1261,7 @@ STORED_BY_MINOR[27] = BEFORE_28  # I14.14: the monitor's judgements without fiel
 # I14.11 (28): the curve as its slope and shift, fitted to the old one — −18 °C / 55 °C, the
 # radiators' exponent 1.3 (one circuit, no room listed); the design outdoor temperature measured.
 CURRENT_OPTIONS = BEFORE_28 | {
-    "control": {**BEFORE_28["control"], "curve": {"slope": 0.9, "shift": 1.5}},
+    "control": {**BEFORE_28["control"], "curve": {"slope": 0.9, "shift": 1.4}},
     "parameters": {"boiler_min_power": 4.0, "boiler_max_power": 25.0},
 }
 STORED_BY_MINOR[28] = CURRENT_OPTIONS
@@ -1325,7 +1325,7 @@ async def test_an_entry_from_before_keeps_the_high_pressure_limits_it_ran_with(
     [
         (  # I14.11 (28): fitted with the building's −18 °C, which then goes
             {"control": {"curve": {"design_outdoor": -18.0, "design_flow": 55.0}}},
-            {"control": {"curve": {"slope": 0.9, "shift": 1.5}}, "parameters": {}},
+            {"control": {"curve": {"slope": 0.9, "shift": 1.4}}, "parameters": {}},
             False,
         ),
         (  # no design flow: no curve; the building, and with it the design load, gone at 27
@@ -1348,7 +1348,7 @@ async def test_an_entry_from_before_keeps_the_high_pressure_limits_it_ran_with(
         ),
         (  # the building's −20 °C fits the curve
             {"control": {"curve": {"design_flow": 55.0}}, "parameters": {"design_outdoor": -20.0}},
-            {"control": {"curve": {"slope": 0.86, "shift": 1.4}}, "parameters": {}},
+            {"control": {"curve": {"slope": 0.87, "shift": 1.2}}, "parameters": {}},
             False,
         ),
         (
@@ -2091,7 +2091,7 @@ async def test_an_upgraded_entry_drops_the_reference_room(hass: HomeAssistant) -
         ),
         (  # Manual at 20 °C
             {"write_path": "opentherm_gw", "curve": {"design_flow": 55.0}},
-            {"write_path": "opentherm_gw", "curve": {"slope": 0.96, "shift": 1.5}},
+            {"write_path": "opentherm_gw", "curve": {"slope": 0.97, "shift": 1.3}},
         ),
         (  # no design flow: not entered
             {"write_path": "opentherm_gw", "curve": {"room_mode": "auto"}},
@@ -2293,9 +2293,9 @@ async def test_an_entry_of_any_earlier_minor_version_migrates_to_this_ones_optio
     ("circuits", "curve", "expected"),
     [
         # One circuit, a room on it listed as underfloor: the curve ran with 1.1.
-        ([{"id": "main", "underfloor": ["climate.a"]}], {"design_flow": 35.0}, (0.44, -0.7)),
+        ([{"id": "main", "underfloor": ["climate.a"]}], {"design_flow": 35.0}, (0.46, -0.9)),
         # An exponent entered wins over the rooms'.
-        ([{"id": "main"}], {"design_flow": 55.0, "exponent": 1.4}, (0.93, 2.9)),
+        ([{"id": "main"}], {"design_flow": 55.0, "exponent": 1.4}, (0.94, 2.5)),
         # Several circuits: the straight one's rooms, convectors only — 1.4; offset kept as shift.
         (
             [
@@ -2308,10 +2308,10 @@ async def test_an_entry_of_any_earlier_minor_version_migrates_to_this_ones_optio
                 {"id": "b", "zones": ["climate.c"], "convectors": ["climate.c"]},
             ],
             {"design_flow": 60.0, "design_outdoor": -20.0, "offset": 2.0},
-            (0.95, 5.2),
+            (0.96, 4.9),
         ),
         # The circuits unreadable: the radiators' 1.3.
-        ("not a list", {"design_flow": 55.0}, (0.96, 1.5)),
+        ("not a list", {"design_flow": 55.0}, (0.97, 1.3)),
         # Already a slope: left as it is.
         ([{"id": "main"}], {"slope": 1.2, "shift": -1.0}, (1.2, -1.0)),
     ],

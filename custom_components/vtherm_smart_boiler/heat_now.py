@@ -445,7 +445,8 @@ class HeatNow:
         )
         plan = None
         if control is not None and control.raw is not None and setpoint is not None:
-            raised = control.raised(law.raise_target(setpoint, difference.kelvin))
+            base = law.raise_base(control.value, setpoint)  # the entity's own, where they agree
+            raised = control.raised(law.raise_target(base, difference.kelvin))
             original_c, raised_c = control.value, control.celsius(raised)
             if raised is not None and original_c is not None and raised_c is not None:
                 plan = Plan(control, control.raw, raised, original_c, raised_c, difference)

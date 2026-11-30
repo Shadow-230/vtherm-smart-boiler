@@ -1067,11 +1067,11 @@ BASE_EXPECT: dict[str, dict[str, object]] = {
     "opentherm_gw": {
         # The starts criterion's instances store the boiler's own curve (shift 5 K): a gateway
         # scenario on one of them is not run (J4 of 2026-11-18).
-        "curve.shift": 1.5,
+        "curve.shift": 1.3,
         "circuit.max_flow": None,
         "vt_boiler_helper": "input_boolean.j4_vt_central_boiler",  # I12.8
         "comfort_correction": False,
-        "curve.slope": 0.96,
+        "curve.slope": 0.97,
     },
     "entity": {
         "write_type": "held",
