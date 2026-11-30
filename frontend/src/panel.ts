@@ -2,7 +2,9 @@
 // the installation from the plugin once, then follows Home Assistant's states; the overview draws
 // what they say. The schematic, the curve and the last 24 h come in the next steps.
 import { LitElement, css, html, nothing } from "lit";
+import { errorInfo, errorText } from "./errors";
 import { localize } from "./localize";
+import { Reconnect } from "./reconnect";
 import { askUntilRunning } from "./refetch";
 import "./analyses-view";
 import "./burner-view";
@@ -52,6 +54,7 @@ export class SmartBoilerPanel extends LitElement {
   declare texts: Localize | null;
   private requested = false;
   private textsFor = "";
+  private readonly retry = new Reconnect(this, () => this.hass?.connection);
 
   constructor() {
     super();
@@ -93,34 +96,37 @@ export class SmartBoilerPanel extends LitElement {
       const installation = await this.hass.callWS<Installation>({
         type: "vtherm_smart_boiler/installation",
       });
+      this.retry.done("installation");
       this.load = { kind: "ready", installation };
     } catch (err) {
-      const code = (err as { code?: unknown })?.code;
-      const message = (err as { message?: unknown })?.message;
+      // A dropped connection (the app in the background, another network): what the page shows
+      // stays, and it asks again once the connection is back.
+      if (this.retry.dropped(err, "installation", () => this.fetchInstallation(false))) return;
       this.load =
-        code === "not_running"
+        errorInfo(err).code === "not_running"
           ? { kind: "not_running" }
-          : { kind: "error", message: typeof message === "string" ? message : String(err) };
+          : { kind: "error", message: errorText(err, this.hass?.language) };
     }
   }
 
   /** After a save from the page the plugin reloads its settings: read the installation again
    * once it runs again — every 2 s for 30 s at most, as a reload can take longer than a fixed
    * wait — keeping the page as it is meanwhile. */
-  private refetchSoon(): void {
+  private async refetchSoon(): Promise<void> {
     const hass = this.hass;
     if (!hass) return;
-    void askUntilRunning(
+    await askUntilRunning(
       () => hass.callWS<Installation>({ type: "vtherm_smart_boiler/installation" }),
       { everyMs: 2000, withinMs: 30000, wait: (ms) => new Promise((done) => window.setTimeout(done, ms)) },
     ).then((asked) => {
       if (asked.kind === "ready") {
+        this.retry.done("installation");
         this.load = { kind: "ready", installation: asked.value };
       } else if (asked.kind === "not_running") {
+        this.retry.done("installation");
         this.load = { kind: "not_running" };
-      } else {
-        const message = (asked.error as { message?: unknown })?.message;
-        this.load = { kind: "error", message: typeof message === "string" ? message : String(asked.error) };
+      } else if (!this.retry.dropped(asked.error, "installation", () => this.refetchSoon())) {
+        this.load = { kind: "error", message: errorText(asked.error, this.hass?.language) };
       }
     });
   }
@@ -141,7 +147,7 @@ export class SmartBoilerPanel extends LitElement {
             ?hidden=${this.tab !== "overview"}
             .hass=${this.hass}
             .installation=${this.load.installation}
-            @installation-changed=${() => this.refetchSoon()}
+            @installation-changed=${() => void this.refetchSoon()}
           ></vtherm-smart-boiler-overview>
           <vtherm-smart-boiler-burner
             ?hidden=${this.tab !== "burner"}
@@ -192,7 +198,10 @@ export class SmartBoilerPanel extends LitElement {
           </button>`,
         )}
       </nav>
-      <main>${this.body()}</main>
+      <main>
+        ${this.retry.waiting ? html`<p class="note reconnecting">${this.t("panel.reconnecting")}</p>` : nothing}
+        ${this.body()}
+      </main>
     `;
   }
 
@@ -261,6 +270,10 @@ export class SmartBoilerPanel extends LitElement {
     }
     .error {
       color: var(--error-color, #db4437);
+    }
+    .reconnecting {
+      margin: 0 0 8px;
+      font-size: 14px;
     }
   `;
 }

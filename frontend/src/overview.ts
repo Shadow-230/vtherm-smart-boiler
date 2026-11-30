@@ -6,8 +6,10 @@
 // and leads an administrator there. The rooms are VT's: the page counts them and leads an
 // administrator to VT's page (plan-0.2-i12.md, decision 6).
 import { LitElement, css, html, nothing, type PropertyValues } from "lit";
+import { errorText } from "./errors";
 import { liveView, type LiveView } from "./live";
 import { localize } from "./localize";
+import { Reconnect } from "./reconnect";
 import { DOMAIN, entityText, type Localize } from "./status";
 import { profileZone } from "./time";
 import "./curve-card";
@@ -68,6 +70,7 @@ export class SmartBoilerOverview extends LitElement {
   private textsFor = "";
   private window: [number, number] = [0, 0];
   private historyAsked = false;
+  private readonly retry = new Reconnect(this, () => this.hass?.connection);
 
   constructor() {
     super();
@@ -120,9 +123,15 @@ export class SmartBoilerOverview extends LitElement {
       });
       this.history = parseHistory(answer);
       this.historyStatus = "ready";
+      this.retry.done("history");
     } catch (err) {
-      const message = (err as { message?: unknown })?.message;
-      this.historyStatus = typeof message === "string" ? message : String(err);
+      // A dropped connection: the day shown stays, and it is read again once the connection is
+      // back; with none read yet, the parts say they are reconnecting.
+      if (this.retry.dropped(err, "history", () => this.askHistory())) {
+        if (!this.history) this.historyStatus = "reconnecting";
+        return;
+      }
+      this.historyStatus = errorText(err, this.hass?.language);
     }
   }
 

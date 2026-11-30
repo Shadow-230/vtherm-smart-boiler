@@ -36,8 +36,10 @@ import {
   type Point,
   type Recorded,
 } from "./curve";
+import { errorText } from "./errors";
 import { formatDifference, formatNumber, formatTemperature } from "./format";
 import { localize } from "./localize";
+import { Reconnect } from "./reconnect";
 import { DOMAIN } from "./status";
 import type { CurveSettings, HomeAssistant, Installation } from "./types";
 import { temperatureUnit } from "./units";
@@ -88,6 +90,7 @@ export class SmartBoilerCurve extends LitElement {
   private asking = false;
   private askAgain = false;
   private textsFor = "";
+  private readonly retry = new Reconnect(this, () => this.hass?.connection);
 
   constructor() {
     super();
@@ -157,8 +160,11 @@ export class SmartBoilerCurve extends LitElement {
       const answer = await this.curve({});
       this.saved = answer.points;
       this.error = "";
+      this.retry.done("saved");
     } catch (err) {
-      this.error = this.t("curve.loading_error", { message: messageOf(err) });
+      // A dropped connection: the curve shown stays, and it is read again once it is back.
+      if (this.retry.dropped(err, "saved", () => this.askSaved())) return;
+      this.error = this.t("curve.loading_error", { message: errorText(err, this.hass?.language) });
     }
   }
 
@@ -178,7 +184,9 @@ export class SmartBoilerCurve extends LitElement {
         no_attributes: false,
       });
       this.past = pastDecisions(answer[entityId] ?? []);
-    } catch {
+      this.retry.done("past");
+    } catch (err) {
+      if (this.retry.dropped(err, "past", () => this.askHistory())) return; // the dots shown stay
       this.past = []; // the dots are a help, not a must: without the recorder there are none
     }
   }
@@ -193,8 +201,11 @@ export class SmartBoilerCurve extends LitElement {
     this.asking = true;
     try {
       this.draftAnswer = await this.curve({ slope: draft.slope, shift: draft.shift });
+      this.retry.done("draft");
     } catch (err) {
-      this.error = this.t("curve.loading_error", { message: messageOf(err) });
+      if (!this.retry.dropped(err, "draft", () => this.askDraft())) {
+        this.error = this.t("curve.loading_error", { message: errorText(err, this.hass?.language) });
+      }
     } finally {
       this.asking = false;
       if (this.askAgain) {
@@ -295,7 +306,7 @@ export class SmartBoilerCurve extends LitElement {
         this.saveNote = this.t("curve.refused", { reason: this.reason(answer.errors) });
       }
     } catch (err) {
-      this.saveNote = this.t("curve.refused", { reason: messageOf(err) });
+      this.saveNote = this.t("curve.refused", { reason: errorText(err, this.hass?.language) });
     } finally {
       this.saving = false;
     }
@@ -519,6 +530,7 @@ export class SmartBoilerCurve extends LitElement {
             )}
           </dl>`}
       ${this.saveNote ? html`<p class="note" role="status">${this.saveNote}</p>` : nothing}
+      ${this.retry.waiting ? html`<p class="muted small">${this.t("panel.reconnecting")}</p>` : nothing}
       ${this.error ? html`<p class="problem" role="alert">${this.error}</p>` : nothing}
       <a class="settings" href="/config/integrations/integration/vtherm_smart_boiler">${this.t("curve.open_settings")}</a>
     `);
@@ -869,11 +881,6 @@ export class SmartBoilerCurve extends LitElement {
       margin: 12px 0 0;
     }
   `;
-}
-
-function messageOf(err: unknown): string {
-  const message = (err as { message?: unknown })?.message;
-  return typeof message === "string" ? message : String(err);
 }
 
 if (!customElements.get(CURVE_TAG)) {
