@@ -187,6 +187,9 @@ def _register_set_control(hass: HomeAssistant, entry: SmartBoilerConfigEntry) ->
     from homeassistant.helpers import config_validation as cv
     from homeassistant.util import dt as dt_util
 
+    from .config import text_placeholders
+    from .units import system_unit
+
     async def set_control(call: ServiceCall) -> None:
         if call.context.user_id is not None:
             raise ServiceValidationError(
@@ -204,7 +207,11 @@ def _register_set_control(hass: HomeAssistant, entry: SmartBoilerConfigEntry) ->
                 raise ServiceValidationError(
                     translation_domain=DOMAIN,
                     translation_key=f"blocked_{refused[0]}",
-                    translation_placeholders={"count": str(len(refused) - 1)},
+                    # I14.13: each degree the text names in Home Assistant's unit.
+                    translation_placeholders={
+                        **text_placeholders(system_unit(hass.config.units.temperature_unit)),
+                        "count": str(len(refused) - 1),
+                    },
                 )
             await unit.async_set_enabled(True)
         elif not await unit.async_set_enabled(False):

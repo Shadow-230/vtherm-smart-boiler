@@ -184,6 +184,7 @@ from .control_config import (
 from .core.alarms import UNKNOWN_HOLD_S, fault_stops, follow_fault
 from .core.boiler_call import NO_HEAT_UNKNOWN, CallReason, NoHeat, boiler_call, no_heat
 from .core.controller import (
+    CORRECTION_DAY_K,
     KEPT_IN_RECOGNITION,
     VT_SETTINGS_UNKNOWN,
     BoilerCommand,
@@ -196,7 +197,13 @@ from .core.controller import (
     clock_start,
     reset_correction,
 )
-from .core.curve import OutdoorSource, OutdoorState, day_mean, last_known_at
+from .core.curve import (
+    CURVE_REFERENCE_OUTDOOR_C,
+    OutdoorSource,
+    OutdoorState,
+    day_mean,
+    last_known_at,
+)
 from .core.demand import zone_wants_heat
 from .core.guards import (
     PREVIOUS_EXEMPT_S,
@@ -298,7 +305,7 @@ from .transport.writers import (
     writer_entities,
     writer_services,
 )
-from .units import parse_binary
+from .units import format_difference, format_temperature, parse_binary, system_unit
 from .vtherm_link import (
     VtBoilerCheck,
     central_boiler_event,
@@ -1055,6 +1062,11 @@ class ControlUnit:
         self._store_working_since: float | None = None
 
     # --- status, listeners, storage -----------------------------------------------------
+
+    @property
+    def _system(self) -> str:
+        """Home Assistant's temperature unit, °C or °F, for the messages (I14.13)."""
+        return system_unit(self._hass.config.units.temperature_unit)
 
     @property
     def hand_back_owed(self) -> bool:
@@ -2486,7 +2498,11 @@ class ControlUnit:
             is_persistent=False,
             severity=ir.IssueSeverity.WARNING,
             translation_key=f"{OUTDOOR_LOST_ISSUE}_{source.value}",
-            translation_placeholders={"until": until} if until is not None else None,
+            translation_placeholders={
+                **({"until": until} if until is not None else {}),
+                # I14.13: the cold day's outdoor temperature in Home Assistant's unit.
+                "cold_day_outdoor": format_temperature(CURVE_REFERENCE_OUTDOOR_C, self._system),
+            },
         )
 
     def _delete_read_back_issue(self) -> None:
@@ -2802,10 +2818,12 @@ class ControlUnit:
             translation_key=key,
             # ``entities``: the zones' entity IDs, for automations and checks; the text names
             # them by ``zones``.
+            # I14.13: the limit and the day's rise in Home Assistant's unit.
             translation_placeholders={
                 "zones": names,
                 "entities": ", ".join(rooms),
-                "limit": f"{limit:g}",
+                "limit": format_difference(limit, self._system),
+                "correction_day": format_difference(CORRECTION_DAY_K, self._system),
             },
         )
 

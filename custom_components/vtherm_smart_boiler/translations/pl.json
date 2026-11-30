@@ -137,7 +137,7 @@
           "dhw_enabled": "Opcjonalnie: włączone, gdy termostat lub bramka pozwala kotłowi grzać ciepłą wodę (bit mastera; w firmware OTGW „dhw_enable”). Strona Kocioł mówi wprost, gdy ciepła woda jest wyłączona.",
           "dhw_enable_control": "Opcjonalnie: Twój własny przełącznik, lista wyboru lub pomocnik włącz/wyłącz, który włącza lub wyłącza ciepłą wodę w kotle. Administrator może go użyć na stronie Kocioł akcją Home Assistanta. Zostawiony wyłączony: nie ma ciepłej wody, aż ktoś to zauważy.",
           "dhw_heat_now": "Opcjonalnie: Twój własny skrypt lub przycisk, który każe kotłowi grzać ciepłą wodę teraz — OpenTherm nie ma takiego polecenia, więc taki skrypt zwykle podnosi na chwilę zadaną. Administrator może go uruchomić na stronie Kocioł. Bez niego, z zasobnikiem i Twoją encją zadanej, strona uruchamia własne „grzej wodę teraz” wtyczki: na chwilę podnosi zadaną i ją przywraca.",
-          "dhw_hysteresis": "Opcjonalnie: o ile poniżej zadanej kocioł zaczyna grzać ciepłą wodę — ustawienie kotła, którego OpenTherm nie przenosi (w EMS-ESP „histereza załączania”). Bez niej strona Kocioł pokazuje różnicę widzianą przy ostatnich ładowaniach. Własne „grzej wodę teraz” podnosi zadaną o nią + 1 K (5 K + 1 K, póki żadnej nie znać).",
+          "dhw_hysteresis": "Opcjonalnie: o ile poniżej zadanej kocioł zaczyna grzać ciepłą wodę — ustawienie kotła, którego OpenTherm nie przenosi (w EMS-ESP „histereza załączania”). Bez niej strona Kocioł pokazuje różnicę widzianą przy ostatnich ładowaniach. Własne „grzej wodę teraz” podnosi zadaną o nią + {heat_now_step} ({heat_now_default} + {heat_now_step}, póki żadnej nie znać).",
           "pressure": "Włącza powiadomienia o wysokim ciśnieniu i „dolej wody” oraz ostrzeżenie o spadku. Z OpenTherm Gateway 0 bar liczy się jako nieznane: bramka pokazuje 0 po restarcie.",
           "outdoor": "Prawdziwy czujnik temperatury zewnętrznej, surowy: nie szablon, który przechodzi na prognozę — to ukrywa awarię czujnika, a sprawdzenie porównuje wtedy prognozę z prognozą. Prognozę wskaż niżej w encji pogody. Do stopniodni i krzywej; sprawdzany z encją pogody: zawieszony, odbiegający albo pokazujący samą prognozę jest wskazywany, a zawieszony lub odbiegający jest pomijany w krzywej.",
           "ch_setpoint": "Nastawa zasilania odebrana przez kocioł, np. „Control setpoint 1” bramki na urządzeniu kotła. Wymagana do sterowania temperaturą wody: każdy zapis jest z nią sprawdzany. Encja, do której wtyczka pisze, albo selflowtemp EMS-ESP pokazuje nastawę jako niepotwierdzoną.",
@@ -176,7 +176,7 @@
         "data_description": {
           "boiler_min_power": "Najmniejsza moc grzewcza z instrukcji, w kW. Obciążenie budynku często poniżej niej oznacza, że kocioł musi taktować; zła wartość zniekształca werdykt.",
           "boiler_max_power": "Największa moc grzania w kW. Z minimum i modulacją szacuje moc cieplną; zła wartość wypacza szacunki ciepła i gazu.",
-          "max_ch_setpoint": "Najwyższa temperatura zasilania przy ogrzewaniu, w °C. Zasilanie powyżej wskazuje ciepłą wodę, a sterowanie nigdy nie zapisuje więcej. Za niska: ogrzewanie liczy się jako ciepła woda, a pokoje marzną w mrozie.",
+          "max_ch_setpoint": "Najwyższa temperatura zasilania przy ogrzewaniu. Zasilanie powyżej wskazuje ciepłą wodę, a sterowanie nigdy nie zapisuje więcej. Za niska: ogrzewanie liczy się jako ciepła woda, a pokoje marzną w mrozie.",
           "gas_use": "Domyślnie wyłączone: bez pytań o gaz i bez liczb o gazie. Włączone: licznik gazu poniżej albo, bez niego, zużycie gazu kotła — gaz na stopniodzień, zmierzony albo szacowany, i zmiana zużycia. Przy przekaźniku licznik gazu dowodzi też, że kocioł grzeje. Po wyłączeniu podane wartości zostają, ukryte, na wypadek ponownego włączenia.",
           "gas_meter": "Licznik gazu albo energii (narastający): zmierzony gaz na stopniodzień zamiast szacunku. Gaz zużyty przy wyłączonym palniku jest pokazywany osobno; inne urządzenia pracujące razem z nim liczą się jako ogrzewanie.",
           "gas_at_min_power": "Gaz na godzinę przy mocy minimalnej, z danych technicznych w instrukcji: m³/h (kg/h dla LPG). Z modulacją szacuje zużycie gazu bez licznika gazu.",
@@ -221,12 +221,12 @@
           "underfloor": "Pokoje tego obiegu z ogrzewaniem podłogowym — przy jednym obiegu spośród wszystkich pokoi: obowiązuje dla nich wykładnik krzywej i najwyższa temperatura wody obiegu; w obiegu, któremu służy krzywa, krzywa czyta też średnią temperaturę zewnętrzną z 12 godzin zamiast 3: podłoga nagrzewa się i stygnie powoli, więc przy ociepleniu woda spada później. Pozostałe to grzejniki, chyba że konwektory.",
           "convectors": "Pokoje tego obiegu z konwektorami (klimakonwektorami) — przy jednym obiegu spośród wszystkich pokoi. Pozostałe to grzejniki, chyba że wskazano je jako podłogówkę.",
           "outside_boiler": "Termostaty Versatile Thermostat, które jego kocioł centralny pomija celowo — na przykład grzejnik zostawiony otwarty jako obejście tego obiegu: dostają wodę obiegu i nigdy nie proszą o ciepło, a wtyczka nie wymienia ich jako pominiętego zaznaczenia. Usuń któryś, żeby znów był wymieniany; pokój, dla którego kocioł ma grzać, zaznacz zamiast tego w VT jako „Używane przez kocioł centralny”.",
-          "max_flow": "Najwięcej, ile ten obieg może dostać, w °C (70, gdy puste); przy sterowaniu żadna nastawa nie idzie wyżej. Wymagana, gdy obieg zasila pętle podłogówki bez własnego mieszacza. Za wysoka przegrzewa grzejniki albo podłogę; za niska zostawia pokoje zimne w mrozie. Po oddaniu obowiązuje tylko maksimum kotła albo termostatu.",
-          "fixed_temperature": "Nastawa termostatycznego zaworu mieszającego, w °C; wymagana dla tego typu. Mówi strefom, jaką wodę dostają (niższą z wody kotła i tej nastawy); kocioł idzie po krzywej, a zawór stoi otwarty, gdy woda jest na poziomie nastawy lub niżej.",
+          "max_flow": "Najwięcej, ile ten obieg może dostać ({max_flow_default}, gdy puste); przy sterowaniu żadna nastawa nie idzie wyżej. Wymagana, gdy obieg zasila pętle podłogówki bez własnego mieszacza. Za wysoka przegrzewa grzejniki albo podłogę; za niska zostawia pokoje zimne w mrozie. Po oddaniu obowiązuje tylko maksimum kotła albo termostatu.",
+          "fixed_temperature": "Nastawa termostatycznego zaworu mieszającego; wymagana dla tego typu. Mówi strefom, jaką wodę dostają (niższą z wody kotła i tej nastawy); kocioł idzie po krzywej, a zawór stoi otwarty, gdy woda jest na poziomie nastawy lub niżej.",
           "request_entity": "Opcjonalnie: encja włączona, gdy własny sterownik obiegu (mieszacz, pompa) chce ciepła; kocioł grzeje dla niego jak dla strefy. Nieczytelna — o nic nie prosi, a stan sterowania to pokazuje.",
           "needed_temperature": "Opcjonalnie, tylko dla obiegu, który potrzebuje wody cieplejszej, niż daje krzywa, niezależnie od pogody — nagrzewnica, wentylacja, zasobnik. Gdy prosi, woda z kotła ma co najmniej tyle; nic nie jest doliczane. Dla podłogówki za mieszaczem zostaw puste: krzywa wystarcza. Puste: wodę wyznacza krzywa.",
           "needed_entity": "Opcjonalnie: encja podająca, jakiej wody obieg potrzebuje teraz — ma pierwszeństwo przed wartością powyżej; gdy nie da się jej odczytać, użyta jest wartość.",
-          "max_flow_alarm": "Alarm informacyjny, gdy zmierzone zasilanie utrzymuje się powyżej tej wartości, w °C. Wstępnie maksimum + 5 °C. Wymaga odczytu zasilania. Za wysoko przepuszcza prawdziwe przegrzanie bez zgłoszenia.",
+          "max_flow_alarm": "Alarm informacyjny, gdy zmierzone zasilanie utrzymuje się powyżej tej wartości. Wstępnie maksimum + {alarm_margin}. Wymaga odczytu zasilania. Za wysoko przepuszcza prawdziwe przegrzanie bez zgłoszenia.",
           "max_flow_alarm_min": "Po ilu minutach alarm się podnosi. Wstępnie 10. Za krótko zgłasza każde przekroczenie z histerezy kotła.",
           "flow_entity": "Własna temperatura zasilania obiegu mieszanego. Bez niej nie da się stwierdzić, czy ciepło do niego dociera.",
           "remove_circuit": "Usuwa obieg przy zapisie, a z nim jego listę pokoi. Jeden pozostały obieg obejmuje wszystkie pokoje. Niedostępne dla jedynego obiegu."
@@ -240,8 +240,8 @@
           "flue_gas_alarm": "Alarm: spaliny"
         },
         "data_description": {
-          "flue_gas_warning": "Spaliny powyżej tej wartości dają ostrzeżenie w kotle kondensacyjnym, w °C. Domyślnie 85 °C. Za wysoka ostrzega za późno.",
-          "flue_gas_alarm": "Spaliny powyżej tej wartości dają alarm, w °C. Domyślnie 100 °C. Zbyt wysoki próg ostrzega za późno dla plastikowych przewodów spalinowych."
+          "flue_gas_warning": "Spaliny powyżej tej wartości dają ostrzeżenie w kotle kondensacyjnym. Domyślnie {flue_gas_warning_default}. Za wysoka ostrzega za późno.",
+          "flue_gas_alarm": "Spaliny powyżej tej wartości dają alarm. Domyślnie {flue_gas_alarm_default}. Zbyt wysoki próg ostrzega za późno dla plastikowych przewodów spalinowych."
         }
       },
       "control": {
@@ -277,7 +277,7 @@
           "ch_entity": "Przełącznik, który włącza i wyłącza grzanie — w tej wersji potrzebny do sterowania: bez niego „wyłącz” byłoby niską nastawą. Włączany z powrotem przy oddaniu, gdy przejmuje kocioł albo termostat. Nigdy ustawienie zapisywane w pamięci kotła ani flaga, która włączona zatrzymuje grzanie („heating off” EMS-ESP).",
           "ch_write_type": "Co urządzenie robi ze stanem przełącznika. Wygasający: powtarzany co 30 s. Trzymany: zapis przy zmianie, co 5 min i po jego powrocie. Trwały albo nieznany: odrzucony — wtyczka nigdy nie pisze do pamięci kotła.",
           "hand_back": "Jak sterowanie wraca do kotła przy każdym wyjściu, po zapisaniu najniższej temperatury wody i włączeniu przełącznika grzania, gdy przejmuje kocioł: zapis wartości, upływ limitu czasu urządzenia (tylko zapisy wygasające) albo wyłączenie przełącznika sterowania zewnętrznego. Wymagane. Potem obowiązuje tylko maksimum kotła albo termostatu.",
-          "hand_back_value": "Nastawa zapisywana przy oddaniu, w °C. 0 znaczy „własne sterowanie” na jednych urządzeniach, a „bez grzania” na innych. Nigdy powyżej najwyższej temperatury wody i nigdy do niej nie przycinana; gotowe, gdy pokaże ją odczyt zwrotny.",
+          "hand_back_value": "Nastawa zapisywana przy oddaniu. {zero} znaczy „własne sterowanie” na jednych urządzeniach, a „bez grzania” na innych. Nigdy powyżej najwyższej temperatury wody i nigdy do niej nie przycinana; gotowe, gdy pokaże ją odczyt zwrotny.",
           "hand_back_value_effect": "Co urządzenie robi z tą wartością: wraca jego własne sterowanie albo grzanie ustaje. „Własne sterowanie” podane tam, gdzie grzanie ustaje, zostawia dom bez ciepła, a wtyczka mówi, że kocioł pracuje sam.",
           "hand_back_entity": "Przełącznik włączający sterowanie zewnętrzne: włączany na start sterowania, wyłączany przy oddaniu — więc nigdy ustawienie zapisywane w pamięci urządzenia.",
           "hand_back_entity_write_type": "Co urządzenie robi ze stanem przełącznika. Wygasający: włączany ponownie co 30 s, gdy sterowanie trzyma kocioł. Trzymany: włączany przy przejęciu kotła, co 5 min i po jego powrocie. Trwały albo nieznany (domyślnie): niedostępne — każde przełączenie zużywałoby pamięć kotła.",
@@ -316,16 +316,16 @@
       },
       "control_curve": {
         "title": "Najniższa woda i korekta komfortu",
-        "description": "Najniższa temperatura wody i korekta komfortu. Samą krzywą grzewczą — jej nachylenie i przesunięcie — ustawiasz na stronie Kocioł, która pokazuje ją przed zapisem. Wodę ogranicza najwyższa temperatura wody obiegów zasilanych prosto z kotła ({circuit_max}, formularze obiegów; 70 °C, gdy brak) i maksymalna nastawa c.o. kotła ({boiler_max}, krok kotła): obowiązuje niższa.",
+        "description": "Najniższa temperatura wody i korekta komfortu. Samą krzywą grzewczą — jej nachylenie i przesunięcie — ustawiasz na stronie Kocioł, która pokazuje ją przed zapisem. Wodę ogranicza najwyższa temperatura wody obiegów zasilanych prosto z kotła ({circuit_max}, formularze obiegów; {max_flow_default}, gdy brak) i maksymalna nastawa c.o. kotła ({boiler_max}, krok kotła): obowiązuje niższa.",
         "data": {
           "hard_min": "Najniższa temperatura wody",
           "comfort_correction": "Korekta komfortu",
           "comfort_correction_max_k": "Największa korekta komfortu"
         },
         "data_description": {
-          "hard_min": "Najniższa temperatura wody, jaką ustawia wtyczka, w °C. Domyślnie 20 °C. Za niska: przy łagodnej pogodzie kocioł raz po raz się wyłącza, a kocioł niekondensacyjny kondensuje w kominie — weź ją z instrukcji. Wtyczka może zaproponować wartość; sama nigdy jej nie zmienia.",
-          "comfort_correction": "Domyślnie wyłączona. Włączona: gdy pokój przez godzinę (i dwa swoje cykle VT) nie dochodzi do nastawy przy całkiem otwartym zaworze, woda rośnie ponad krzywą — najwyżej 1 K na cztery cykle najwolniejszego pokoju, nigdy szybciej niż 1 K na 30 min, 3 K na dobę, do limitu — i spada dwa razy szybciej; nie, gdy inna strefa jest za ciepła, pokój jeszcze się nagrzewa po podniesieniu nastawy albo rosną starty. Gdy każdy pokój jest otwarty poniżej 70 %, obniża wodę pod krzywą, powoli (najwyżej 1 K na 2 h) i najwyżej o 3 K, nigdy poniżej najniższej temperatury wody. Koszt: ponad krzywą więcej gazu i więcej startów; pod nią pokój może wolniej się nagrzewać. Przy strefach TPI w VT może stać na limicie: w symulacji do około 1,3 razy więcej startów za mniej niż 0,15 K komfortu. Gdy pokój zostaje zimny, najpierw podnieś krzywą.",
-          "comfort_correction_max_k": "O ile ponad krzywą korekta może podnieść wodę, w K. Domyślnie 3 K, od 0,5 do 10; rośnie najwyżej 3 K na dobę. To jedyne ograniczenie ponad krzywą. Pod krzywą obniża wodę najwyżej o 3 K i nigdy o więcej niż ten limit. Wyżej: więcej gazu i cieplejsza woda dla pokoi, które jej nie potrzebują; korekta stojąca na limicie znaczy, że krzywa jest za niska."
+          "hard_min": "Najniższa temperatura wody, jaką ustawia wtyczka. Domyślnie {hard_min_default}. Za niska: przy łagodnej pogodzie kocioł raz po raz się wyłącza, a kocioł niekondensacyjny kondensuje w kominie — weź ją z instrukcji. Wtyczka może zaproponować wartość; sama nigdy jej nie zmienia.",
+          "comfort_correction": "Domyślnie wyłączona. Włączona: gdy pokój przez godzinę (i dwa swoje cykle VT) nie dochodzi do nastawy przy całkiem otwartym zaworze, woda rośnie ponad krzywą — najwyżej {one_degree} na cztery cykle najwolniejszego pokoju, nigdy szybciej niż {one_degree} na 30 min, {correction_day} na dobę, do limitu — i spada dwa razy szybciej; nie, gdy inna strefa jest za ciepła, pokój jeszcze się nagrzewa po podniesieniu nastawy albo rosną starty. Gdy każdy pokój jest otwarty poniżej 70 %, obniża wodę pod krzywą, powoli (najwyżej {one_degree} na 2 h) i najwyżej o {trim_max}, nigdy poniżej najniższej temperatury wody. Koszt: ponad krzywą więcej gazu i więcej startów; pod nią pokój może wolniej się nagrzewać. Przy strefach TPI w VT może stać na limicie: w symulacji do około 1,3 razy więcej startów za mniej niż {comfort_gain} komfortu. Gdy pokój zostaje zimny, najpierw podnieś krzywą.",
+          "comfort_correction_max_k": "O ile ponad krzywą korekta może podnieść wodę. Domyślnie {correction_default}; rośnie najwyżej {correction_day} na dobę. To jedyne ograniczenie ponad krzywą. Pod krzywą obniża wodę najwyżej o {trim_max} i nigdy o więcej niż ten limit. Wyżej: więcej gazu i cieplejsza woda dla pokoi, które jej nie potrzebują; korekta stojąca na limicie znaczy, że krzywa jest za niska."
         }
       },
       "control_behaviour": {
@@ -341,7 +341,7 @@
           "vt_boiler_helper": "Pomocnik wł./wył. (input_boolean), którego kocioł centralny Versatile Thermostat włącza i wyłącza. VT decyduje, czy kocioł grzeje, według własnych progów i opóźnienia włączenia; wtyczka idzie za tym pomocnikiem i ustala temperaturę wody. Utwórz pomocnika, daj kotłowi centralnemu VT polecenia input_boolean.turn_on i input_boolean.turn_off na nim i wybierz go tutaj. Nigdy nie kieruj poleceń VT na sam kocioł: dwa sterowniki by się kłóciły. Brak wartości domyślnej: sterowanie czeka, aż go wybierzesz.",
           "vt_device_threshold_entity": "Opcjonalne. Encja liczbowa kotła centralnego VT dla liczby włączonych urządzeń grzewczych: kocioł startuje, gdy liczba ją osiągnie. Wtyczka podpowiada encję VT; zostaw ją albo wybierz inną. Strona Kocioł ją pokazuje i pozwala administratorowi ją zmienić. Wtyczka nigdy nie czyta jej do swoich decyzji.",
           "vt_power_threshold_entity": "Opcjonalne. Encja liczbowa kotła centralnego VT dla łącznej mocy włączonych urządzeń grzewczych: kocioł startuje, gdy suma ją osiągnie. Wtyczka podpowiada encję VT; zostaw ją albo wybierz inną. Strona Kocioł ją pokazuje i pozwala administratorowi ją zmienić. Wtyczka nigdy nie czyta jej do swoich decyzji.",
-          "off_setpoint": "Nastawa zapisywana dla „wyłączone” bez przełącznika grzania, w °C. Domyślnie 10, poniżej najniższej temperatury wody. Niska nastawa może nie wyłączyć grzania w kotle — pompa może dalej pracować. Sterowanie bez przełącznika grzania jest w tej wersji zablokowane, więc nie jest jeszcze zapisywana."
+          "off_setpoint": "Nastawa zapisywana dla „wyłączone” bez przełącznika grzania. Domyślnie {off_setpoint_default}, poniżej najniższej temperatury wody. Niska nastawa może nie wyłączyć grzania w kotle — pompa może dalej pracować. Sterowanie bez przełącznika grzania jest w tej wersji zablokowane, więc nie jest jeszcze zapisywana."
         }
       },
       "control_alarms": {
@@ -412,18 +412,18 @@
       "own_room_controller_but_heating_stops": "Wartość przy oddaniu, która zatrzymuje grzanie, nie zostawia nic do przejęcia własnemu regulatorowi kotła: odznacz pole albo zmień działanie wartości przy oddaniu.",
       "hand_back_pending": "Oddanie sterowania jeszcze nie dotarło do kotła: ścieżka zapisu, to, do czego sterowanie pisze, odczyty zwrotne i typy zapisu, po których ocenia się oddanie, limit czasu urządzenia oraz najniższa temperatura wody nie mogą się zmienić, dopóki nie dotrze. Przywróć cel albo wybierz „Bez sterowania”: oddanie jest nadal ponawiane.",
       "control_holds_boiler": "Sterowanie ma kocioł: najpierw wyłącz sterowanie (Tryb sterowania, Sterowanie włączone), żeby kocioł został oddany przez urządzenie, które go trzyma; potem zmień, do czego sterowanie pisze, odczyty zwrotne, typy zapisu albo limit czasu urządzenia.",
-      "off_setpoint_not_below_hard_min": "„Wyłączone” musi być co najmniej 1 °C poniżej najniższej temperatury wody, inaczej kocioł nie zauważy zmiany.",
-      "setpoint_unit_not_supported": "Jednostka encji nastawy nie jest jednostką temperatury (°C, °F lub K): zapisana wartość znaczyłaby dla niej coś innego. Wybierz encję nastawy temperatury zasilania kotła.",
+      "off_setpoint_not_below_hard_min": "„Wyłączone” musi być co najmniej {off_gap} poniżej najniższej temperatury wody, inaczej kocioł nie zauważy zmiany.",
+      "setpoint_unit_not_supported": "Jednostka encji nastawy nie jest jednostką temperatury: zapisana wartość znaczyłaby dla niej coś innego. Wybierz encję nastawy temperatury zasilania kotła.",
       "confirmed_entity_missing": "Sterowanie porównuje każdy zapis z nastawą odebraną przez kocioł: wskaż ją jako „Nastawa c.o. odebrana przez kocioł” w Sygnałach kotła.",
       "topology_missing": "Określ, jak bramka jest podłączona między termostatem a kotłem: od tego zależy, co robi oddanie sterowania.",
       "topology_not_for_path": "Ta ścieżka zapisu prowadzi przez wbudowaną bramkę OpenTherm: wybierz jedno z podłączeń bramki.",
       "gateway_unknown": "Żadna bramka OpenTherm skonfigurowana w Home Assistant nie ma tego identyfikatora: każdy zapis by się nie udał.",
       "hand_back_entity_write_type_not_supported": "Zadeklaruj przełącznik sterowania zewnętrznego jako wygasający albo trzymany: wtyczka nigdy nie zapisuje do trwałej pamięci kotła.",
       "hand_back_value_above_max": "Wartość oddania jest wyższa niż najwyższa nastawa zasilania albo maksimum obiegu: kocioł dostałby cieplejszą wodę, niż obieg dopuszcza.",
-      "off_setpoint_near_hand_back_value": "„Wyłączone” różni się od wartości oddania o 0,5 K lub mniej, a ta wartość oddaje kotłowi własne sterowanie: „wyłączone” oddałoby kocioł zamiast wyłączyć grzanie. Wybierz inną wartość.",
+      "off_setpoint_near_hand_back_value": "„Wyłączone” różni się od wartości oddania o {hand_back_gap} lub mniej, a ta wartość oddaje kotłowi własne sterowanie: „wyłączone” oddałoby kocioł zamiast wyłączyć grzanie. Wybierz inną wartość.",
       "thermostat_setpoint_same_as_read_back": "Własna nastawa termostatu i nastawa odebrana przez kocioł to ta sama encja: wybierz encję termostatu w Interfejsie kotła albo encję kotła w Sygnałach kotła.",
       "return_needs_confirmation": "Zaznacz pole, aby to włączyć, albo wróć.",
-      "setpoint_step_too_coarse": "Ta encja przyjmuje wartości co ponad 1 °C: zaokrąglona wartość wyglądałaby na zignorowaną. Wybierz encję o drobniejszym kroku.",
+      "setpoint_step_too_coarse": "Ta encja przyjmuje wartości co ponad {step_limit}: zaokrąglona wartość wyglądałaby na zignorowaną. Wybierz encję o drobniejszym kroku.",
       "hand_back_switch_is_heating_switch": "Przełącznik sterowania zewnętrznego nie może być przełącznikiem ogrzewania ani encją nastawy: oddawanie sterowania przełączałoby go bez końca.",
       "gateway_not_set_up": "Integracja OpenTherm Gateway tej bramki nie jest skonfigurowana, nie działa albo jest wyłączona.",
       "mqtt_not_set_up": "Integracja MQTT nie jest skonfigurowana: polecenia nie trafiłyby nigdzie.",
@@ -620,7 +620,7 @@
           "dhw_enabled": "Opcjonalnie: włączone, gdy termostat lub bramka pozwala kotłowi grzać ciepłą wodę (bit mastera; w firmware OTGW „dhw_enable”). Strona Kocioł mówi wprost, gdy ciepła woda jest wyłączona.",
           "dhw_enable_control": "Opcjonalnie: Twój własny przełącznik, lista wyboru lub pomocnik włącz/wyłącz, który włącza lub wyłącza ciepłą wodę w kotle. Administrator może go użyć na stronie Kocioł akcją Home Assistanta. Zostawiony wyłączony: nie ma ciepłej wody, aż ktoś to zauważy.",
           "dhw_heat_now": "Opcjonalnie: Twój własny skrypt lub przycisk, który każe kotłowi grzać ciepłą wodę teraz — OpenTherm nie ma takiego polecenia, więc taki skrypt zwykle podnosi na chwilę zadaną. Administrator może go uruchomić na stronie Kocioł. Bez niego, z zasobnikiem i Twoją encją zadanej, strona uruchamia własne „grzej wodę teraz” wtyczki: na chwilę podnosi zadaną i ją przywraca.",
-          "dhw_hysteresis": "Opcjonalnie: o ile poniżej zadanej kocioł zaczyna grzać ciepłą wodę — ustawienie kotła, którego OpenTherm nie przenosi (w EMS-ESP „histereza załączania”). Bez niej strona Kocioł pokazuje różnicę widzianą przy ostatnich ładowaniach. Własne „grzej wodę teraz” podnosi zadaną o nią + 1 K (5 K + 1 K, póki żadnej nie znać).",
+          "dhw_hysteresis": "Opcjonalnie: o ile poniżej zadanej kocioł zaczyna grzać ciepłą wodę — ustawienie kotła, którego OpenTherm nie przenosi (w EMS-ESP „histereza załączania”). Bez niej strona Kocioł pokazuje różnicę widzianą przy ostatnich ładowaniach. Własne „grzej wodę teraz” podnosi zadaną o nią + {heat_now_step} ({heat_now_default} + {heat_now_step}, póki żadnej nie znać).",
           "pressure": "Włącza powiadomienia o wysokim ciśnieniu i „dolej wody” oraz ostrzeżenie o spadku. Z OpenTherm Gateway 0 bar liczy się jako nieznane: bramka pokazuje 0 po restarcie.",
           "outdoor": "Prawdziwy czujnik temperatury zewnętrznej, surowy: nie szablon, który przechodzi na prognozę — to ukrywa awarię czujnika, a sprawdzenie porównuje wtedy prognozę z prognozą. Prognozę wskaż niżej w encji pogody. Do stopniodni i krzywej; sprawdzany z encją pogody: zawieszony, odbiegający albo pokazujący samą prognozę jest wskazywany, a zawieszony lub odbiegający jest pomijany w krzywej.",
           "ch_setpoint": "Nastawa zasilania odebrana przez kocioł, np. „Control setpoint 1” bramki na urządzeniu kotła. Wymagana do sterowania temperaturą wody: każdy zapis jest z nią sprawdzany. Encja, do której wtyczka pisze, albo selflowtemp EMS-ESP pokazuje nastawę jako niepotwierdzoną.",
@@ -717,7 +717,7 @@
         "data_description": {
           "boiler_min_power": "Najmniejsza moc grzewcza z instrukcji, w kW. Obciążenie budynku często poniżej niej oznacza, że kocioł musi taktować; zła wartość zniekształca werdykt.",
           "boiler_max_power": "Największa moc grzania w kW. Z minimum i modulacją szacuje moc cieplną; zła wartość wypacza szacunki ciepła i gazu.",
-          "max_ch_setpoint": "Najwyższa temperatura zasilania przy ogrzewaniu, w °C. Zasilanie powyżej wskazuje ciepłą wodę, a sterowanie nigdy nie zapisuje więcej. Za niska: ogrzewanie liczy się jako ciepła woda, a pokoje marzną w mrozie.",
+          "max_ch_setpoint": "Najwyższa temperatura zasilania przy ogrzewaniu. Zasilanie powyżej wskazuje ciepłą wodę, a sterowanie nigdy nie zapisuje więcej. Za niska: ogrzewanie liczy się jako ciepła woda, a pokoje marzną w mrozie.",
           "gas_use": "Domyślnie wyłączone: bez pytań o gaz i bez liczb o gazie. Włączone: licznik gazu poniżej albo, bez niego, zużycie gazu kotła — gaz na stopniodzień, zmierzony albo szacowany, i zmiana zużycia. Przy przekaźniku licznik gazu dowodzi też, że kocioł grzeje. Po wyłączeniu podane wartości zostają, ukryte, na wypadek ponownego włączenia.",
           "gas_meter": "Licznik gazu albo energii (narastający): zmierzony gaz na stopniodzień zamiast szacunku. Gaz zużyty przy wyłączonym palniku jest pokazywany osobno; inne urządzenia pracujące razem z nim liczą się jako ogrzewanie.",
           "gas_at_min_power": "Gaz na godzinę przy mocy minimalnej, z danych technicznych w instrukcji: m³/h (kg/h dla LPG). Z modulacją szacuje zużycie gazu bez licznika gazu.",
@@ -762,12 +762,12 @@
           "underfloor": "Pokoje tego obiegu z ogrzewaniem podłogowym — przy jednym obiegu spośród wszystkich pokoi: obowiązuje dla nich wykładnik krzywej i najwyższa temperatura wody obiegu; w obiegu, któremu służy krzywa, krzywa czyta też średnią temperaturę zewnętrzną z 12 godzin zamiast 3: podłoga nagrzewa się i stygnie powoli, więc przy ociepleniu woda spada później. Pozostałe to grzejniki, chyba że konwektory.",
           "convectors": "Pokoje tego obiegu z konwektorami (klimakonwektorami) — przy jednym obiegu spośród wszystkich pokoi. Pozostałe to grzejniki, chyba że wskazano je jako podłogówkę.",
           "outside_boiler": "Termostaty Versatile Thermostat, które jego kocioł centralny pomija celowo — na przykład grzejnik zostawiony otwarty jako obejście tego obiegu: dostają wodę obiegu i nigdy nie proszą o ciepło, a wtyczka nie wymienia ich jako pominiętego zaznaczenia. Usuń któryś, żeby znów był wymieniany; pokój, dla którego kocioł ma grzać, zaznacz zamiast tego w VT jako „Używane przez kocioł centralny”.",
-          "max_flow": "Najwięcej, ile ten obieg może dostać, w °C (70, gdy puste); przy sterowaniu żadna nastawa nie idzie wyżej. Wymagana, gdy obieg zasila pętle podłogówki bez własnego mieszacza. Za wysoka przegrzewa grzejniki albo podłogę; za niska zostawia pokoje zimne w mrozie. Po oddaniu obowiązuje tylko maksimum kotła albo termostatu.",
-          "fixed_temperature": "Nastawa termostatycznego zaworu mieszającego, w °C; wymagana dla tego typu. Mówi strefom, jaką wodę dostają (niższą z wody kotła i tej nastawy); kocioł idzie po krzywej, a zawór stoi otwarty, gdy woda jest na poziomie nastawy lub niżej.",
+          "max_flow": "Najwięcej, ile ten obieg może dostać ({max_flow_default}, gdy puste); przy sterowaniu żadna nastawa nie idzie wyżej. Wymagana, gdy obieg zasila pętle podłogówki bez własnego mieszacza. Za wysoka przegrzewa grzejniki albo podłogę; za niska zostawia pokoje zimne w mrozie. Po oddaniu obowiązuje tylko maksimum kotła albo termostatu.",
+          "fixed_temperature": "Nastawa termostatycznego zaworu mieszającego; wymagana dla tego typu. Mówi strefom, jaką wodę dostają (niższą z wody kotła i tej nastawy); kocioł idzie po krzywej, a zawór stoi otwarty, gdy woda jest na poziomie nastawy lub niżej.",
           "request_entity": "Opcjonalnie: encja włączona, gdy własny sterownik obiegu (mieszacz, pompa) chce ciepła; kocioł grzeje dla niego jak dla strefy. Nieczytelna — o nic nie prosi, a stan sterowania to pokazuje.",
           "needed_temperature": "Opcjonalnie, tylko dla obiegu, który potrzebuje wody cieplejszej, niż daje krzywa, niezależnie od pogody — nagrzewnica, wentylacja, zasobnik. Gdy prosi, woda z kotła ma co najmniej tyle; nic nie jest doliczane. Dla podłogówki za mieszaczem zostaw puste: krzywa wystarcza. Puste: wodę wyznacza krzywa.",
           "needed_entity": "Opcjonalnie: encja podająca, jakiej wody obieg potrzebuje teraz — ma pierwszeństwo przed wartością powyżej; gdy nie da się jej odczytać, użyta jest wartość.",
-          "max_flow_alarm": "Alarm informacyjny, gdy zmierzone zasilanie utrzymuje się powyżej tej wartości, w °C. Wstępnie maksimum + 5 °C. Wymaga odczytu zasilania. Za wysoko przepuszcza prawdziwe przegrzanie bez zgłoszenia.",
+          "max_flow_alarm": "Alarm informacyjny, gdy zmierzone zasilanie utrzymuje się powyżej tej wartości. Wstępnie maksimum + {alarm_margin}. Wymaga odczytu zasilania. Za wysoko przepuszcza prawdziwe przegrzanie bez zgłoszenia.",
           "max_flow_alarm_min": "Po ilu minutach alarm się podnosi. Wstępnie 10. Za krótko zgłasza każde przekroczenie z histerezy kotła.",
           "flow_entity": "Własna temperatura zasilania obiegu mieszanego. Bez niej nie da się stwierdzić, czy ciepło do niego dociera.",
           "remove_circuit": "Usuwa obieg przy zapisie, a z nim jego listę pokoi. Jeden pozostały obieg obejmuje wszystkie pokoje. Niedostępne dla jedynego obiegu."
@@ -781,8 +781,8 @@
           "flue_gas_alarm": "Alarm: spaliny"
         },
         "data_description": {
-          "flue_gas_warning": "Spaliny powyżej tej wartości dają ostrzeżenie w kotle kondensacyjnym, w °C. Domyślnie 85 °C. Za wysoka ostrzega za późno.",
-          "flue_gas_alarm": "Spaliny powyżej tej wartości dają alarm, w °C. Domyślnie 100 °C. Zbyt wysoki próg ostrzega za późno dla plastikowych przewodów spalinowych."
+          "flue_gas_warning": "Spaliny powyżej tej wartości dają ostrzeżenie w kotle kondensacyjnym. Domyślnie {flue_gas_warning_default}. Za wysoka ostrzega za późno.",
+          "flue_gas_alarm": "Spaliny powyżej tej wartości dają alarm. Domyślnie {flue_gas_alarm_default}. Zbyt wysoki próg ostrzega za późno dla plastikowych przewodów spalinowych."
         }
       },
       "control": {
@@ -818,7 +818,7 @@
           "ch_entity": "Przełącznik, który włącza i wyłącza grzanie — w tej wersji potrzebny do sterowania: bez niego „wyłącz” byłoby niską nastawą. Włączany z powrotem przy oddaniu, gdy przejmuje kocioł albo termostat. Nigdy ustawienie zapisywane w pamięci kotła ani flaga, która włączona zatrzymuje grzanie („heating off” EMS-ESP).",
           "ch_write_type": "Co urządzenie robi ze stanem przełącznika. Wygasający: powtarzany co 30 s. Trzymany: zapis przy zmianie, co 5 min i po jego powrocie. Trwały albo nieznany: odrzucony — wtyczka nigdy nie pisze do pamięci kotła.",
           "hand_back": "Jak sterowanie wraca do kotła przy każdym wyjściu, po zapisaniu najniższej temperatury wody i włączeniu przełącznika grzania, gdy przejmuje kocioł: zapis wartości, upływ limitu czasu urządzenia (tylko zapisy wygasające) albo wyłączenie przełącznika sterowania zewnętrznego. Wymagane. Potem obowiązuje tylko maksimum kotła albo termostatu.",
-          "hand_back_value": "Nastawa zapisywana przy oddaniu, w °C. 0 znaczy „własne sterowanie” na jednych urządzeniach, a „bez grzania” na innych. Nigdy powyżej najwyższej temperatury wody i nigdy do niej nie przycinana; gotowe, gdy pokaże ją odczyt zwrotny.",
+          "hand_back_value": "Nastawa zapisywana przy oddaniu. {zero} znaczy „własne sterowanie” na jednych urządzeniach, a „bez grzania” na innych. Nigdy powyżej najwyższej temperatury wody i nigdy do niej nie przycinana; gotowe, gdy pokaże ją odczyt zwrotny.",
           "hand_back_value_effect": "Co urządzenie robi z tą wartością: wraca jego własne sterowanie albo grzanie ustaje. „Własne sterowanie” podane tam, gdzie grzanie ustaje, zostawia dom bez ciepła, a wtyczka mówi, że kocioł pracuje sam.",
           "hand_back_entity": "Przełącznik włączający sterowanie zewnętrzne: włączany na start sterowania, wyłączany przy oddaniu — więc nigdy ustawienie zapisywane w pamięci urządzenia.",
           "hand_back_entity_write_type": "Co urządzenie robi ze stanem przełącznika. Wygasający: włączany ponownie co 30 s, gdy sterowanie trzyma kocioł. Trzymany: włączany przy przejęciu kotła, co 5 min i po jego powrocie. Trwały albo nieznany (domyślnie): niedostępne — każde przełączenie zużywałoby pamięć kotła.",
@@ -829,16 +829,16 @@
       },
       "control_curve": {
         "title": "Najniższa woda i korekta komfortu",
-        "description": "Najniższa temperatura wody i korekta komfortu. Samą krzywą grzewczą — jej nachylenie i przesunięcie — ustawiasz na stronie Kocioł, która pokazuje ją przed zapisem. Wodę ogranicza najwyższa temperatura wody obiegów zasilanych prosto z kotła ({circuit_max}, formularze obiegów; 70 °C, gdy brak) i maksymalna nastawa c.o. kotła ({boiler_max}, krok kotła): obowiązuje niższa.",
+        "description": "Najniższa temperatura wody i korekta komfortu. Samą krzywą grzewczą — jej nachylenie i przesunięcie — ustawiasz na stronie Kocioł, która pokazuje ją przed zapisem. Wodę ogranicza najwyższa temperatura wody obiegów zasilanych prosto z kotła ({circuit_max}, formularze obiegów; {max_flow_default}, gdy brak) i maksymalna nastawa c.o. kotła ({boiler_max}, krok kotła): obowiązuje niższa.",
         "data": {
           "hard_min": "Najniższa temperatura wody",
           "comfort_correction": "Korekta komfortu",
           "comfort_correction_max_k": "Największa korekta komfortu"
         },
         "data_description": {
-          "hard_min": "Najniższa temperatura wody, jaką ustawia wtyczka, w °C. Domyślnie 20 °C. Za niska: przy łagodnej pogodzie kocioł raz po raz się wyłącza, a kocioł niekondensacyjny kondensuje w kominie — weź ją z instrukcji. Wtyczka może zaproponować wartość; sama nigdy jej nie zmienia.",
-          "comfort_correction": "Domyślnie wyłączona. Włączona: gdy pokój przez godzinę (i dwa swoje cykle VT) nie dochodzi do nastawy przy całkiem otwartym zaworze, woda rośnie ponad krzywą — najwyżej 1 K na cztery cykle najwolniejszego pokoju, nigdy szybciej niż 1 K na 30 min, 3 K na dobę, do limitu — i spada dwa razy szybciej; nie, gdy inna strefa jest za ciepła, pokój jeszcze się nagrzewa po podniesieniu nastawy albo rosną starty. Gdy każdy pokój jest otwarty poniżej 70 %, obniża wodę pod krzywą, powoli (najwyżej 1 K na 2 h) i najwyżej o 3 K, nigdy poniżej najniższej temperatury wody. Koszt: ponad krzywą więcej gazu i więcej startów; pod nią pokój może wolniej się nagrzewać. Przy strefach TPI w VT może stać na limicie: w symulacji do około 1,3 razy więcej startów za mniej niż 0,15 K komfortu. Gdy pokój zostaje zimny, najpierw podnieś krzywą.",
-          "comfort_correction_max_k": "O ile ponad krzywą korekta może podnieść wodę, w K. Domyślnie 3 K, od 0,5 do 10; rośnie najwyżej 3 K na dobę. To jedyne ograniczenie ponad krzywą. Pod krzywą obniża wodę najwyżej o 3 K i nigdy o więcej niż ten limit. Wyżej: więcej gazu i cieplejsza woda dla pokoi, które jej nie potrzebują; korekta stojąca na limicie znaczy, że krzywa jest za niska."
+          "hard_min": "Najniższa temperatura wody, jaką ustawia wtyczka. Domyślnie {hard_min_default}. Za niska: przy łagodnej pogodzie kocioł raz po raz się wyłącza, a kocioł niekondensacyjny kondensuje w kominie — weź ją z instrukcji. Wtyczka może zaproponować wartość; sama nigdy jej nie zmienia.",
+          "comfort_correction": "Domyślnie wyłączona. Włączona: gdy pokój przez godzinę (i dwa swoje cykle VT) nie dochodzi do nastawy przy całkiem otwartym zaworze, woda rośnie ponad krzywą — najwyżej {one_degree} na cztery cykle najwolniejszego pokoju, nigdy szybciej niż {one_degree} na 30 min, {correction_day} na dobę, do limitu — i spada dwa razy szybciej; nie, gdy inna strefa jest za ciepła, pokój jeszcze się nagrzewa po podniesieniu nastawy albo rosną starty. Gdy każdy pokój jest otwarty poniżej 70 %, obniża wodę pod krzywą, powoli (najwyżej {one_degree} na 2 h) i najwyżej o {trim_max}, nigdy poniżej najniższej temperatury wody. Koszt: ponad krzywą więcej gazu i więcej startów; pod nią pokój może wolniej się nagrzewać. Przy strefach TPI w VT może stać na limicie: w symulacji do około 1,3 razy więcej startów za mniej niż {comfort_gain} komfortu. Gdy pokój zostaje zimny, najpierw podnieś krzywą.",
+          "comfort_correction_max_k": "O ile ponad krzywą korekta może podnieść wodę. Domyślnie {correction_default}; rośnie najwyżej {correction_day} na dobę. To jedyne ograniczenie ponad krzywą. Pod krzywą obniża wodę najwyżej o {trim_max} i nigdy o więcej niż ten limit. Wyżej: więcej gazu i cieplejsza woda dla pokoi, które jej nie potrzebują; korekta stojąca na limicie znaczy, że krzywa jest za niska."
         }
       },
       "control_behaviour": {
@@ -854,7 +854,7 @@
           "vt_boiler_helper": "Pomocnik wł./wył. (input_boolean), którego kocioł centralny Versatile Thermostat włącza i wyłącza. VT decyduje, czy kocioł grzeje, według własnych progów i opóźnienia włączenia; wtyczka idzie za tym pomocnikiem i ustala temperaturę wody. Utwórz pomocnika, daj kotłowi centralnemu VT polecenia input_boolean.turn_on i input_boolean.turn_off na nim i wybierz go tutaj. Nigdy nie kieruj poleceń VT na sam kocioł: dwa sterowniki by się kłóciły. Brak wartości domyślnej: sterowanie czeka, aż go wybierzesz.",
           "vt_device_threshold_entity": "Opcjonalne. Encja liczbowa kotła centralnego VT dla liczby włączonych urządzeń grzewczych: kocioł startuje, gdy liczba ją osiągnie. Wtyczka podpowiada encję VT; zostaw ją albo wybierz inną. Strona Kocioł ją pokazuje i pozwala administratorowi ją zmienić. Wtyczka nigdy nie czyta jej do swoich decyzji.",
           "vt_power_threshold_entity": "Opcjonalne. Encja liczbowa kotła centralnego VT dla łącznej mocy włączonych urządzeń grzewczych: kocioł startuje, gdy suma ją osiągnie. Wtyczka podpowiada encję VT; zostaw ją albo wybierz inną. Strona Kocioł ją pokazuje i pozwala administratorowi ją zmienić. Wtyczka nigdy nie czyta jej do swoich decyzji.",
-          "off_setpoint": "Nastawa zapisywana dla „wyłączone” bez przełącznika grzania, w °C. Domyślnie 10, poniżej najniższej temperatury wody. Niska nastawa może nie wyłączyć grzania w kotle — pompa może dalej pracować. Sterowanie bez przełącznika grzania jest w tej wersji zablokowane, więc nie jest jeszcze zapisywana."
+          "off_setpoint": "Nastawa zapisywana dla „wyłączone” bez przełącznika grzania. Domyślnie {off_setpoint_default}, poniżej najniższej temperatury wody. Niska nastawa może nie wyłączyć grzania w kotle — pompa może dalej pracować. Sterowanie bez przełącznika grzania jest w tej wersji zablokowane, więc nie jest jeszcze zapisywana."
         }
       },
       "control_alarms": {
@@ -942,8 +942,8 @@
       "own_room_controller_but_heating_stops": "Wartość przy oddaniu, która zatrzymuje grzanie, nie zostawia nic do przejęcia własnemu regulatorowi kotła: odznacz pole albo zmień działanie wartości przy oddaniu.",
       "hand_back_pending": "Oddanie sterowania jeszcze nie dotarło do kotła: ścieżka zapisu, to, do czego sterowanie pisze, odczyty zwrotne i typy zapisu, po których ocenia się oddanie, limit czasu urządzenia oraz najniższa temperatura wody nie mogą się zmienić, dopóki nie dotrze. Przywróć cel albo wybierz „Bez sterowania”: oddanie jest nadal ponawiane.",
       "control_holds_boiler": "Sterowanie ma kocioł: najpierw wyłącz sterowanie (Tryb sterowania, Sterowanie włączone), żeby kocioł został oddany przez urządzenie, które go trzyma; potem zmień, do czego sterowanie pisze, odczyty zwrotne, typy zapisu albo limit czasu urządzenia.",
-      "off_setpoint_not_below_hard_min": "„Wyłączone” musi być co najmniej 1 °C poniżej najniższej temperatury wody, inaczej kocioł nie zauważy zmiany.",
-      "setpoint_unit_not_supported": "Jednostka encji nastawy nie jest jednostką temperatury (°C, °F lub K): zapisana wartość znaczyłaby dla niej coś innego. Wybierz encję nastawy temperatury zasilania kotła.",
+      "off_setpoint_not_below_hard_min": "„Wyłączone” musi być co najmniej {off_gap} poniżej najniższej temperatury wody, inaczej kocioł nie zauważy zmiany.",
+      "setpoint_unit_not_supported": "Jednostka encji nastawy nie jest jednostką temperatury: zapisana wartość znaczyłaby dla niej coś innego. Wybierz encję nastawy temperatury zasilania kotła.",
       "missing_signal": "Brakuje wymaganego sygnału.",
       "implausible_parameter": "Parametr jest poza wiarygodnym zakresem.",
       "unknown_circuit": "Strefa wskazuje obieg, który nie istnieje.",
@@ -962,10 +962,10 @@
       "temperature_without_unit": "Home Assistant działa w °F, a ten czujnik nie podaje jednostki: jego wartość może być w °C urządzenia albo w °F. Nadaj encji jednostkę (np. w jej ustawieniach albo unit_of_measurement w YAML) albo wybierz encję, która ją ma.",
       "hand_back_entity_write_type_not_supported": "Zadeklaruj przełącznik sterowania zewnętrznego jako wygasający albo trzymany: wtyczka nigdy nie zapisuje do trwałej pamięci kotła.",
       "hand_back_value_above_max": "Wartość oddania jest wyższa niż najwyższa nastawa zasilania albo maksimum obiegu: kocioł dostałby cieplejszą wodę, niż obieg dopuszcza.",
-      "off_setpoint_near_hand_back_value": "„Wyłączone” różni się od wartości oddania o 0,5 K lub mniej, a ta wartość oddaje kotłowi własne sterowanie: „wyłączone” oddałoby kocioł zamiast wyłączyć grzanie. Wybierz inną wartość.",
+      "off_setpoint_near_hand_back_value": "„Wyłączone” różni się od wartości oddania o {hand_back_gap} lub mniej, a ta wartość oddaje kotłowi własne sterowanie: „wyłączone” oddałoby kocioł zamiast wyłączyć grzanie. Wybierz inną wartość.",
       "thermostat_setpoint_same_as_read_back": "Własna nastawa termostatu i nastawa odebrana przez kocioł to ta sama encja: wybierz encję termostatu w Interfejsie kotła albo encję kotła w Sygnałach kotła.",
       "return_needs_confirmation": "Zaznacz pole, aby to włączyć, albo wróć.",
-      "setpoint_step_too_coarse": "Ta encja przyjmuje wartości co ponad 1 °C: zaokrąglona wartość wyglądałaby na zignorowaną. Wybierz encję o drobniejszym kroku.",
+      "setpoint_step_too_coarse": "Ta encja przyjmuje wartości co ponad {step_limit}: zaokrąglona wartość wyglądałaby na zignorowaną. Wybierz encję o drobniejszym kroku.",
       "max_flow_alarm_not_above_max": "Temperatura alarmu musi być wyższa niż maksimum obiegu.",
       "entity_not_suitable": "Ta encja nie jest rodzaju, który przyjmuje to pole.",
       "zone_not_room": "{zone}: to nie jest pokój. Pokoje to termostaty, które Versatile Thermostat przekazuje wtyczce i liczy dla kotła centralnego (w VT zaznaczone „Używane przez kocioł centralny”).",
@@ -1397,7 +1397,7 @@
             "name": "Krótkie cykle pracy palnika (%)"
           },
           "reference": {
-            "name": "Odniesienie (°C)"
+            "name": "Odniesienie"
           },
           "window_days": {
             "name": "Okno (dni)"
@@ -1414,7 +1414,7 @@
             "name": "Brakujące dane (tekst)"
           },
           "estimate_from_power": {
-            "name": "Szacunek z minimalnej mocy (°C)"
+            "name": "Szacunek z minimalnej mocy"
           }
         }
       },
@@ -1439,7 +1439,7 @@
             "name": "Zapotrzebowanie (%)"
           },
           "deficit": {
-            "name": "Poniżej nastawy (K)"
+            "name": "Poniżej nastawy"
           },
           "saturated": {
             "name": "W pełni otwarta"
@@ -1641,7 +1641,7 @@
             "name": "Zablokowane przez (tekst)"
           },
           "target": {
-            "name": "Ustalona nastawa zasilania (°C)"
+            "name": "Ustalona nastawa zasilania"
           },
           "heating_on": {
             "name": "Grzanie włączone (ostatnie polecenie)"
@@ -1727,10 +1727,10 @@
             }
           },
           "requested": {
-            "name": "Zadana (°C)"
+            "name": "Zadana"
           },
           "read_back": {
-            "name": "Odczytana (°C)"
+            "name": "Odczytana"
           },
           "last_change": {
             "name": "Ostatnia zmiana"
@@ -2198,14 +2198,14 @@
             }
           },
           "wall_thermostat_setpoint": {
-            "name": "Termostat ścienny po oddaniu sterowania (°C)"
+            "name": "Termostat ścienny po oddaniu sterowania"
           },
           "wall_thermostat_warning": {
             "name": "Ostrzeżenie o termostacie ściennym",
             "state": {
               "not_mapped": "Nieznana: przypisz nastawę termostatu ściennego",
               "unknown": "Termostat ścienny nie podaje nastawy",
-              "low": "Poniżej 15 °C: po oddaniu sterowania dom się wychłodzi"
+              "low": "Ustawiony za nisko: po oddaniu sterowania dom się wychłodzi"
             }
           },
           "confirmation": {
@@ -2513,7 +2513,7 @@
             }
           },
           "limit": {
-            "name": "Próg (°C)"
+            "name": "Próg"
           }
         }
       },
@@ -2535,7 +2535,7 @@
             }
           },
           "limit": {
-            "name": "Próg: wzrost (K)"
+            "name": "Próg: wzrost"
           }
         }
       },
@@ -2565,7 +2565,7 @@
             }
           },
           "limit": {
-            "name": "Próg: zmiana (K)"
+            "name": "Próg: zmiana"
           }
         }
       },
@@ -2583,7 +2583,7 @@
             }
           },
           "mean_difference": {
-            "name": "Średnia różnica względem encji pogody (K)"
+            "name": "Średnia różnica względem encji pogody"
           }
         }
       },
@@ -2634,7 +2634,7 @@
             }
           },
           "limit": {
-            "name": "Próg (°C)"
+            "name": "Próg"
           }
         }
       },
@@ -2821,10 +2821,10 @@
       "message": "Encja nastawy nie przyjmuje każdej wartości, którą sterowanie może zapisać (limitu, nastawy „wyłączone” albo wartości oddania): dopasuj je w opcjach do jej zakresu. Inne powody: {count} (wszystkie są wymienione w stanie sterowania)."
     },
     "blocked_off_setpoint_not_below_hard_min": {
-      "message": "Nastawa „wyłączone” nie jest co najmniej 1 °C poniżej najniższej temperatury wody: obniż ją w opcjach. Inne powody: {count} (wszystkie są wymienione w stanie sterowania)."
+      "message": "Nastawa „wyłączone” nie jest co najmniej {off_gap} poniżej najniższej temperatury wody: obniż ją w opcjach. Inne powody: {count} (wszystkie są wymienione w stanie sterowania)."
     },
     "blocked_setpoint_unit_not_supported": {
-      "message": "Jednostka encji nastawy nie jest jednostką temperatury (°C, °F lub K), więc zapisana wartość znaczyłaby dla niej coś innego: wybierz w opcjach encję nastawy temperatury zasilania kotła. Inne powody: {count} (wszystkie są wymienione w stanie sterowania)."
+      "message": "Jednostka encji nastawy nie jest jednostką temperatury, więc zapisana wartość znaczyłaby dla niej coś innego: wybierz w opcjach encję nastawy temperatury zasilania kotła. Inne powody: {count} (wszystkie są wymienione w stanie sterowania)."
     },
     "blocked_hand_back_switch_not_writable": {
       "message": "Zadeklaruj przełącznik sterowania zewnętrznego jako wygasający albo trzymany: wtyczka nigdy nie zapisuje do trwałej pamięci kotła. Inne powody: {count} (wszystkie są wymienione w stanie sterowania)."
@@ -2833,13 +2833,13 @@
       "message": "Wartość oddania jest wyższa niż najwyższa nastawa zasilania albo maksimum obiegu: kocioł dostałby cieplejszą wodę, niż obieg dopuszcza. Inne powody: {count} (wszystkie są wymienione w stanie sterowania)."
     },
     "blocked_off_setpoint_near_hand_back_value": {
-      "message": "„Wyłączone” różni się od wartości oddania o 0,5 K lub mniej, a ta wartość oddaje kotłowi własne sterowanie: „wyłączone” oddałoby kocioł zamiast wyłączyć grzanie. Wybierz inną wartość. Inne powody: {count} (wszystkie są wymienione w stanie sterowania)."
+      "message": "„Wyłączone” różni się od wartości oddania o {hand_back_gap} lub mniej, a ta wartość oddaje kotłowi własne sterowanie: „wyłączone” oddałoby kocioł zamiast wyłączyć grzanie. Wybierz inną wartość. Inne powody: {count} (wszystkie są wymienione w stanie sterowania)."
     },
     "monitor_refresh_failed": {
       "message": "Monitor wtyczki nie mógł obliczyć swoich danych; szczegóły są w logu."
     },
     "blocked_setpoint_step_too_coarse": {
-      "message": "Encja nastawy przyjmuje teraz wartości co ponad 1 °C, więc odczyt zwrotny nie potwierdzi wartości: wybierz inną encję w opcjach. Inne powody: {count} (wszystkie są wymienione w stanie sterowania)."
+      "message": "Encja nastawy przyjmuje teraz wartości co ponad {step_limit}, więc odczyt zwrotny nie potwierdzi wartości: wybierz inną encję w opcjach. Inne powody: {count} (wszystkie są wymienione w stanie sterowania)."
     },
     "blocked_heating_off_ignored": {
       "message": "Od początku sesji kocioł nie przyjął „wyłącz grzanie” — albo przekaźnik „wył.” — więc sterowanie stanęło i oddało kocioł. Sprawdź przełącznik grzania albo przekaźnik i ustawienia kotła, potem wyłącz i włącz sterowanie. Inne powody: {count} (wszystkie są wymienione w stanie sterowania)."
@@ -3170,7 +3170,7 @@
     },
     "wall_thermostat_fallback": {
       "title": "Termostat ścienny utrzymałby w domu chłód po oddaniu sterowania",
-      "description": "Termostat ścienny przy bramce ma nastawę {value} °C. Po oddaniu sterowania albo gdy Home Assistant nie działa, grzeje dom według tej nastawy i własnego programu. Ustaw ją tak, jak ma być w domu."
+      "description": "Termostat ścienny przy bramce ma nastawę {value}. Po oddaniu sterowania albo gdy Home Assistant nie działa, grzeje dom według tej nastawy i własnego programu. Ustaw ją tak, jak ma być w domu."
     },
     "wall_thermostat_fallback_unknown": {
       "title": "Termostat ścienny nie podaje nastawy",
@@ -3178,11 +3178,11 @@
     },
     "lowest_water_suggestion": {
       "title": "Kocioł wciąż się wyłącza przy najniższej temperaturze wody",
-      "description": "W ostatnich {days} dniach {short} z {burns} cykli grzania przy około {reference} °C trwało krócej niż {limit} min i skończyło się, bo woda była dość ciepła, choć pokoje wciąż prosiły o ciepło. Rozważ podniesienie najniższej temperatury wody do około {value} °C w opcjach sterowania. Dłuższe cykle są prawdopodobne; mniej uruchomień — nie na pewno. Nic się nie zmieni, dopóki tego nie zrobisz."
+      "description": "W ostatnich {days} dniach {short} z {burns} cykli grzania przy około {reference} trwało krócej niż {limit} min i skończyło się, bo woda była dość ciepła, choć pokoje wciąż prosiły o ciepło. Rozważ podniesienie najniższej temperatury wody do około {value} w opcjach sterowania. Dłuższe cykle są prawdopodobne; mniej uruchomień — nie na pewno. Nic się nie zmieni, dopóki tego nie zrobisz."
     },
     "lowest_water_suggestion_boiler": {
       "title": "Kocioł wciąż się wyłącza przy swojej najniższej temperaturze wody",
-      "description": "W ostatnich {days} dniach {short} z {burns} paleń przy ogrzewaniu w okolicy {reference} °C trwało krócej niż {limit} min i skończyło się, bo woda była dostatecznie ciepła, a pokoje dalej prosiły o ciepło. Podniesienie minimalnej temperatury zasilania (albo punktu startowego krzywej) urządzenia, które ustala wodę, do około {value} °C wydłuży palenia; wtyczka niczego tam nie zmienia."
+      "description": "W ostatnich {days} dniach {short} z {burns} paleń przy ogrzewaniu w okolicy {reference} trwało krócej niż {limit} min i skończyło się, bo woda była dostatecznie ciepła, a pokoje dalej prosiły o ciepło. Podniesienie minimalnej temperatury zasilania (albo punktu startowego krzywej) urządzenia, które ustala wodę, do około {value} wydłuży palenia; wtyczka niczego tam nie zmienia."
     },
     "read_back_waiting": {
       "title": "Sterowanie czeka na potwierdzenie z bramki",
@@ -3278,7 +3278,7 @@
     },
     "flue_gas_high": {
       "title": "Za gorące spaliny",
-      "description": "Spaliny mają {value} °C, powyżej twojego progu alarmu {limit} °C. Umów serwis kotła: wymiennik, przewód spalinowy i odprowadzenie kondensatu, przepływ wody. Własne zabezpieczenie spalinowe kotła może zmniejszyć jego moc albo go zablokować. Grzanie trwa dalej."
+      "description": "Spaliny mają {value}, powyżej twojego progu alarmu {limit}. Umów serwis kotła: wymiennik, przewód spalinowy i odprowadzenie kondensatu, przepływ wody. Własne zabezpieczenie spalinowe kotła może zmniejszyć jego moc albo go zablokować. Grzanie trwa dalej."
     },
     "pressure_falling": {
       "title": "Ciśnienie wody w instalacji ciągle spada",
@@ -3310,15 +3310,15 @@
     },
     "curve_too_low": {
       "title": "Krzywa grzewcza wygląda na za niską dla: {zones}",
-      "description": "Od trzech godzin korekta komfortu jest tak wysoko, jak może (na limicie {limit} K albo po 3 K, o które może wzrosnąć w ciągu doby), a większość pokoi — {zones} — dalej nie dochodzi do nastaw przy całkiem otwartych zaworach. Możliwe przyczyny, od najbardziej prawdopodobnej: za niska krzywa grzewcza (jej nachylenie albo przesunięcie, na stronie Kocioł); za mały grzejnik w pokoju; pokój tracący ciepło (okno, nieszczelności). Korekta dalej nie rośnie: ani ponad limit, ani o więcej niż 3 K na dobę."
+      "description": "Od trzech godzin korekta komfortu jest tak wysoko, jak może (na limicie {limit} albo po {correction_day}, o które może wzrosnąć w ciągu doby), a większość pokoi — {zones} — dalej nie dochodzi do nastaw przy całkiem otwartych zaworach. Możliwe przyczyny, od najbardziej prawdopodobnej: za niska krzywa grzewcza (jej nachylenie albo przesunięcie, na stronie Kocioł); za mały grzejnik w pokoju; pokój tracący ciepło (okno, nieszczelności). Korekta dalej nie rośnie: ani ponad limit, ani o więcej niż {correction_day} na dobę."
     },
     "room_short_at_limit": {
       "title": "{zones} nie dochodzi do nastawy",
-      "description": "Od trzech godzin korekta komfortu jest tak wysoko, jak może (na limicie {limit} K albo po 3 K, o które może wzrosnąć w ciągu doby), a {zones} dalej nie dochodzi do nastawy przy całkiem otwartym zaworze, choć inne pokoje dochodzą. Możliwe przyczyny, od najbardziej prawdopodobnej: za mały grzejnik; pokój traci ciepło (okno, zawór, nieszczelności); za niska dla niego krzywa grzewcza. Korekta dalej nie rośnie: ani ponad limit, ani o więcej niż 3 K na dobę."
+      "description": "Od trzech godzin korekta komfortu jest tak wysoko, jak może (na limicie {limit} albo po {correction_day}, o które może wzrosnąć w ciągu doby), a {zones} dalej nie dochodzi do nastawy przy całkiem otwartym zaworze, choć inne pokoje dochodzą. Możliwe przyczyny, od najbardziej prawdopodobnej: za mały grzejnik; pokój traci ciepło (okno, zawór, nieszczelności); za niska dla niego krzywa grzewcza. Korekta dalej nie rośnie: ani ponad limit, ani o więcej niż {correction_day} na dobę."
     },
     "boiler_power_limit": {
       "title": "Kocioł jest na granicy mocy dla: {zones}",
-      "description": "Od trzech godzin palnik pracuje bez przerwy, {zones} nie dochodzi do nastawy, a woda jest ponad kelwin poniżej nastawy przy modulacji 90 % lub więcej: kocioł nie da więcej. Sprawdź, czy jest ustawiony na pełną moc grzewczą i czy dom nie traci więcej ciepła, niż kocioł przewidziano. Sterowanie niczego nie zmienia."
+      "description": "Od trzech godzin palnik pracuje bez przerwy, {zones} nie dochodzi do nastawy, a woda jest ponad {gap} poniżej nastawy przy modulacji 90 % lub więcej: kocioł nie da więcej. Sprawdź, czy jest ustawiony na pełną moc grzewczą i czy dom nie traci więcej ciepła, niż kocioł przewidziano. Sterowanie niczego nie zmienia."
     },
     "vt_command_not_helper": {
       "title": "Kocioł centralny Versatile Thermostat przełącza coś innego niż pomocnika",
@@ -3358,7 +3358,7 @@
     },
     "outdoor_lost_cold_day": {
       "title": "Brak temperatury zewnętrznej: woda idzie za wartością na mroźny dzień",
-      "description": "Ani czujnik zewnętrzny kotła, ani encja pogody od dłuższego czasu nie podają temperatury, a wtyczka zapisała za mało z ostatniej doby, by policzyć średnią. Dopóki odczyt nie wróci, woda idzie za krzywą grzewczą przy −15 °C na zewnątrz, nigdy powyżej najwyższej temperatury wody obiegu; zawory w pokojach chronią je przed przegrzaniem. Sprawdź czujnik zewnętrzny i encję pogody. Ten komunikat zniknie, gdy odczyt wróci."
+      "description": "Ani czujnik zewnętrzny kotła, ani encja pogody od dłuższego czasu nie podają temperatury, a wtyczka zapisała za mało z ostatniej doby, by policzyć średnią. Dopóki odczyt nie wróci, woda idzie za krzywą grzewczą przy {cold_day_outdoor} na zewnątrz, nigdy powyżej najwyższej temperatury wody obiegu; zawory w pokojach chronią je przed przegrzaniem. Sprawdź czujnik zewnętrzny i encję pogody. Ten komunikat zniknie, gdy odczyt wróci."
     },
     "heat_now_not_returned": {
       "title": "Zadana ciepłej wody nie wróciła jeszcze do swojej wartości",

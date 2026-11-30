@@ -4,7 +4,8 @@
 // the 14 days kept; a drag across them zooms in. The list below tells each entry with its reasons,
 // filtered by group. The reasons and names are the plugin's own texts.
 import { LitElement, css, html, nothing, svg, type TemplateResult } from "lit";
-import { formatNumber } from "./format";
+import { formatNumber, formatTemperature } from "./format";
+import { toShown } from "./units";
 import {
   DAY_MS,
   GROUPS,
@@ -155,7 +156,7 @@ export class SmartBoilerJournal extends LitElement {
   }
 
   private water(value: number | undefined): string {
-    return value == null ? "—" : `${formatNumber(value, this.language, 1)} °C`;
+    return formatTemperature(value, this.language); // I14.13: in Home Assistant's unit
   }
 
   /** What an entry says, and why. */
@@ -301,7 +302,9 @@ export class SmartBoilerJournal extends LitElement {
         <div class="label lane-call">${this.t("journal.lane_call")}</div>
         <div class="label lane-water">
           ${this.t("journal.lane_water")}
-          <span class="muted small">${formatNumber(low, this.language, 0)}–${formatNumber(high, this.language, 0)} °C</span>
+          <span class="muted small"
+            >${formatNumber(toShown(low), this.language, 0)}–${formatTemperature(high, this.language, 0)}</span
+          >
         </div>
         <div class="label lane-alarm" style="height: ${rows * 12 + 12}px">${this.t("journal.lane_alarm")}</div>
         <div class="label lane-settings">${this.t("journal.lane_settings")}</div>

@@ -29,8 +29,10 @@ shows VT's activation delay at every level; no signal is required for the entry.
 from __future__ import annotations
 
 import copy
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
+from dataclasses import dataclass
 from enum import StrEnum
+from types import MappingProxyType
 from typing import Any
 
 import probatio as vol  # voluptuous's successor in Home Assistant (2026.9; typed from 2026.10)
@@ -70,6 +72,7 @@ from .config import (
     circuit_label,
     rooms_from_vt,
     section_fits,
+    text_placeholders,
     with_default_curve,
     zones_on_circuits,
 )
@@ -177,6 +180,17 @@ from .transport.entities import (
     through_cloud,
     unitless,
 )
+from .units import (
+    FAHRENHEIT,
+    format_temperature,
+    shown_bounds,
+    shown_kind,
+    shown_step,
+    shown_unit,
+    shown_value,
+    stored_value,
+    system_unit,
+)
 from .vtherm_link import (
     any_handed_over,
     not_counted,
@@ -276,6 +290,92 @@ def _number(
     if unit is not None:
         config["unit_of_measurement"] = unit
     return selector.NumberSelector(config)
+
+
+# --- I14.13: the forms in Home Assistant's unit ---------------------------------------------
+# A number field's unit names its kind as the plugin stores it: "°C" a temperature, "K" a
+# difference, "K/min" a ramp (``units.shown_kind``). The form shows each in Home Assistant's
+# unit — its bounds and step too — and the answer is stored in the plugin's own.
+
+
+@dataclass(frozen=True, slots=True)
+class ShownField:
+    """A field a form showed in °F: its own unit and bounds, and the value stored before with
+    the value shown for it — an answer left as shown keeps the stored one, so a save never moves
+    it (``answers_in_own_units``)."""
+
+    unit: str
+    bounds: tuple[float, float]
+    stored: float | None
+    shown: float | None
+
+
+def marker_value(marker: Any) -> Any:
+    """A field's value as its form fills it: its default, else its suggested value."""
+    default = getattr(marker, "default", vol.UNDEFINED)
+    value = default() if callable(default) else None
+    if value is None or value is vol.UNDEFINED:
+        value = (getattr(marker, "description", None) or {}).get("suggested_value")
+    return value
+
+
+def _constant(value: float) -> Callable[[], float]:
+    return lambda: value
+
+
+def in_system_unit(schema: vol.Schema, system: str) -> tuple[vol.Schema, dict[str, ShownField]]:
+    """``schema`` with each temperature and difference in Home Assistant's unit ``system`` —
+    bounds, step, unit and the value it is filled with — and what was shown in °F, by key. In
+    °C only the unit of a difference changes: K is shown as °C (the owner's decision 3, I14.13).
+    """
+    fields: dict[Any, Any] = {}
+    shown: dict[str, ShownField] = {}
+    for marker, field in schema.schema.items():
+        config: dict[str, Any] = (
+            dict(field.config) if isinstance(field, selector.NumberSelector) else {}
+        )
+        unit = config.get("unit_of_measurement")
+        if not shown_kind(unit):
+            fields[marker] = field
+            continue
+        config["unit_of_measurement"] = shown_unit(unit, system)
+        if system != FAHRENHEIT:
+            fields[marker] = selector.NumberSelector(config)  # type: ignore[arg-type]
+            continue
+        step = shown_step(config["step"], unit, system)
+        bounds = shown_bounds(config["min"], config["max"], unit, system, step)
+        own = (float(field.config["min"]), float(field.config["max"]))
+        config |= {"min": bounds[0], "max": bounds[1], "step": step}
+        marker = copy.copy(marker)
+        stored = marker_value(marker)
+        value = None
+        if isinstance(stored, int | float) and not isinstance(stored, bool):
+            value = shown_value(float(stored), unit, system, step, bounds)
+            default = getattr(marker, "default", None)
+            if callable(default) and default() is not None:
+                marker.default = _constant(value)
+            else:
+                marker.description = {**(marker.description or {}), "suggested_value": value}
+        fields[marker] = selector.NumberSelector(config)  # type: ignore[arg-type]
+        shown[str(marker)] = ShownField(unit, own, stored if value is not None else None, value)
+    return vol.Schema(fields), shown
+
+
+def answers_in_own_units(
+    user_input: dict[str, Any], shown: Mapping[str, ShownField], system: str
+) -> dict[str, Any]:
+    """A form's answers with each temperature and difference back in the plugin's own unit:
+    one left as shown keeps the value stored, any other converted and kept inside its bounds."""
+    answers = dict(user_input)
+    for key, field in shown.items():
+        value = answers.get(key)
+        if isinstance(value, bool) or not isinstance(value, int | float):
+            continue
+        if field.shown is not None and float(value) == field.shown:
+            answers[key] = field.stored
+        else:
+            answers[key] = stored_value(float(value), field.unit, system, field.bounds)
+    return answers
 
 
 def _optional(key: str, current: dict[str, Any]) -> vol.Optional:
@@ -2063,7 +2163,7 @@ def page_schema(options: Mapping[str, Any]) -> vol.Schema:
     if "slope" in shown:
         fields[_optional("slope", dict(curve))] = _number(*CURVE_BOUNDS["slope"], 0.05)
         fields[vol.Required("shift", default=curve.get("shift", CURVE_DEFAULTS["shift"]))] = (
-            _number(*CURVE_BOUNDS["shift"], 0.5, "°C")
+            _number(*CURVE_BOUNDS["shift"], 0.5, "K")
         )
     if "ramp_k_per_min" in shown:
         for key, step, unit in (
@@ -2403,7 +2503,7 @@ def _plain_number(value: object) -> float | None:
     return None
 
 
-def water_limits(options: Mapping[str, Any]) -> dict[str, str]:
+def water_limits(options: Mapping[str, Any], system: str = "°C") -> dict[str, str]:
     """The curve step's (decision 10 of I6): the boiler's maximum and the circuits', which cap
     the water — the lower applies (I8, decision F2: a circuit's is its highest water
     temperature, its default where none; I8.8: the lowest entered of those fed straight from
@@ -2411,15 +2511,16 @@ def water_limits(options: Mapping[str, Any]) -> dict[str, str]:
     params = options.get(PARAMETERS)
     boiler = params.get("max_ch_setpoint") if isinstance(params, Mapping) else None
     entered = [own for own in _straight_maxima(options) if own is not None]
-    return {"boiler_max": _degrees(boiler), "circuit_max": _degrees(min(entered, default=None))}
+    circuit = min(entered, default=None)
+    return {"boiler_max": _degrees(boiler, system), "circuit_max": _degrees(circuit, system)}
 
 
-def _degrees(value: object) -> str:
-    """A stored temperature as the form shows it; anything but a number (none stored, a hand
-    edit) as "—"."""
+def _degrees(value: object, system: str) -> str:
+    """A stored temperature as the form shows it, in Home Assistant's unit ``system`` (I14.13);
+    anything but a number (none stored, a hand edit) as "—"."""
     if isinstance(value, bool) or not isinstance(value, int | float):
         return "—"
-    return f"{value:g} °C"
+    return format_temperature(float(value), system)
 
 
 def apply_control_curve(options: dict[str, Any], user_input: dict[str, Any]) -> None:
@@ -3176,6 +3277,8 @@ class _Steps:
     _circuit_warned: dict[str, Any] | None = None  # the circuit last warned of, as answered
     _entity_draft: dict[str, Any] | None = None  # the writable entity's answers so far (A2)
     _relay_draft: dict[str, Any] | None = None  # the relay's answers so far (A2)
+    # I14.13: the temperatures and differences the form last shown had in °F, by key.
+    _shown: Mapping[str, ShownField] = MappingProxyType({})
     _changed: list[str]  # the sections whose answers changed the options, in that order
     _at_menu: dict[str, Any] | None  # the options as the menu last showed them
 
@@ -3218,10 +3321,33 @@ class _Steps:
         if not errors and problem is not None and _problem_shown_on(problem[0], step_id):
             errors = problem[1]
             self._problem = None
+        # I14.13: the temperatures and differences in Home Assistant's unit, and every degree a
+        # text names (its description, a field's, an error) as a placeholder in it.
+        system = self._system_unit()
+        data_schema, self._shown = in_system_unit(data_schema, system)
+        placeholders = {**text_placeholders(system), **kwargs.pop("description_placeholders", {})}
         result: ConfigFlowResult = self.async_show_form(  # type: ignore[attr-defined]
-            step_id=step_id, data_schema=data_schema, errors=errors or {}, **kwargs
+            step_id=step_id,
+            data_schema=data_schema,
+            errors=errors or {},
+            description_placeholders=placeholders,
+            **kwargs,
         )
         return result
+
+    def _system_unit(self) -> str:
+        """Home Assistant's temperature unit: °C or °F (I14.13)."""
+        hass: HomeAssistant = self.hass  # type: ignore[attr-defined]
+        return system_unit(hass.config.units.temperature_unit)
+
+    def _own_units(self, user_input: dict[str, Any] | None) -> dict[str, Any] | None:
+        """The answers of the form last shown with its temperatures and differences back in the
+        plugin's own units (I14.13): °C and K, as stored. Called first by each step whose form
+        has one; once per form shown."""
+        if user_input is None:
+            return None
+        shown, self._shown = self._shown, {}
+        return answers_in_own_units(user_input, shown, self._system_unit())
 
     def _problem_step(self, code: str, subject: str | None) -> str:
         step = problem_step(code, subject)
@@ -3394,6 +3520,7 @@ class _Steps:
         return " ".join(text for text in found if text)
 
     async def async_step_boiler(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        user_input = self._own_units(user_input)  # I14.13
         errors: dict[str, str] = {}
         if user_input is not None:
             draft, self._boiler_draft = self._boiler_draft, dict(user_input)
@@ -3463,6 +3590,7 @@ class _Steps:
         (I12.11): the only circuit takes every room and asks for none; with several, each lists
         its own — the first circuit's list starts as every room the new one does not take, as
         the rooms were all its; one left alone again lists none."""
+        user_input = self._own_units(user_input)  # I14.13
         errors: dict[str, str] = {}
         circuits = _circuit_list(self.options)
         index = self._circuit_index or 0
@@ -3679,6 +3807,7 @@ class _Steps:
     async def async_step_monitor(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
+        user_input = self._own_units(user_input)  # I14.13
         if user_input is not None:
             apply_monitor(self.options, user_input)
             return await self._after("monitor")
@@ -3830,6 +3959,7 @@ class _ControlSteps(_Steps):
     ) -> ConfigFlowResult:
         """The writable entity's form; it shows itself again with the fields an answer reveals
         — the hand-back method's own, the heating switch's write type (I8, decisions A2, H1)."""
+        user_input = self._own_units(user_input)  # I14.13
         errors: dict[str, str] = {}
         if user_input is not None:
             shown = entity_form_fields(self.options, self._entity_draft or {})
@@ -3944,6 +4074,7 @@ class _ControlSteps(_Steps):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """The "Heating curve" item (I8, decision H2)."""
+        user_input = self._own_units(user_input)  # I14.13
         if (elsewhere := await self._control_path()) is not None:
             return elsewhere
         errors: dict[str, str] = {}
@@ -3974,13 +4105,14 @@ class _ControlSteps(_Steps):
             step_id="control_curve",
             data_schema=control_curve_schema(self.options),
             errors=errors,
-            description_placeholders=water_limits(self.options),
+            description_placeholders=water_limits(self.options, self._system_unit()),
         )
 
     async def async_step_control_behaviour(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """The "Control behaviour" item (I8, decision H3), one form for both modes."""
+        user_input = self._own_units(user_input)  # I14.13
         if (elsewhere := await self._control_path()) is not None:
             return elsewhere
         errors: dict[str, str] = {}
@@ -4383,6 +4515,7 @@ class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
         save fills it with the stored values and its changes, then saves as "Save and finish"
         does. The checks are the settings' own: the bounds in the form, then the curve against
         the lowest water temperature and the circuits' and the boiler's maxima."""
+        user_input = self._own_units(user_input)  # I14.13
         if (elsewhere := await self._control_path()) is not None:
             return elsewhere
         errors: dict[str, str] = {}
@@ -4668,6 +4801,8 @@ class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
         text = texts.get(f"component.{DOMAIN}.exceptions.blocked_{blocker}.message")
         if not text:
             return blocker
+        for name, value in text_placeholders(self._system_unit()).items():  # I14.13
+            text = text.replace(f"{{{name}}}", value)
         at = text.find("{count}")  # the sentence counting the others (P-74)
         if at < 0:
             return text

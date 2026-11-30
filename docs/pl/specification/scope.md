@@ -1064,7 +1064,17 @@ c.o., wartości trybu działającego jak termostat (0.3) i przekaźnik:
   Nie ma wyjątku: zadana ciepłej wody, jedyny wyjątek przyznany 2026-11-29 (I14.18, nigdy nie
   wydany), nie jest już zapisywana przez wtyczkę (I14.20, 2026-11-30) — kocioł trzyma własną, a
   zmiana zrobiona ze strony Kocioł jest własną akcją użytkownika na jego własnej encji.
-- Temperatury są w °C, a różnice w K; formularz pokazuje jednostkę (S-44). Wartość trafia do encji w
+- W środku temperatury są w °C, a różnice w K. Wszystko, co użytkownik widzi i wpisuje, jest w
+  jednostce Home Assistanta, °C albo °F — także różnice, nigdy K (I14.13, decyzja 3 właściciela):
+  formularze pokazują wartości, granice i kroki w tej jednostce (całe °F tam, gdzie °C ma połówki
+  albo całe stopnie, dziesiąte tam, gdzie ma dziesiąte; granice wewnątrz własnych wtyczki) i
+  zapisują °C, a wartość zostawiona tak, jak pokazana, zostaje dokładnie; strona Kocioł, karty i
+  każdy komunikat (każdy stopień w tekście to symbol zastępczy) jej używają; czujniki temperatury
+  zostają w °C ze swoją klasą urządzenia, więc przelicza je Home Assistant; atrybuty z temperaturą
+  albo różnicą i jednostki na kelwin (stopniodni, straty, gaz na stopniodzień) idą za jednostką
+  Home Assistanta, tak jak jego encje klimatu i pogody; diagnostyka zostaje w °C i to mówi.
+  Przełączenie jednostki Home Assistanta nie zmienia niczego zapisanego ani niczego w sterowaniu.
+  Wartość trafia do encji w
   jej własnej jednostce (°C, °F lub K), zaokrąglona do kroku encji w granicach limitów i
   porównywana po zaokrągleniu; jej zakres jest sprawdzany w tej samej jednostce; encja w jakiejkolwiek
   innej jednostce albo encja nastawy z krokiem większym niż 1 K utrzymuje sterowanie wyłączone.
@@ -1299,7 +1309,8 @@ Które alarmy mogą oddać sterowanie (decyzja 7):
   samo, gdy jego warunek ustąpi. **Alarm** to encja alarmu wtyczki, na poziomach ostrzeżenie i
   alarm; „informacja” to alarm, który nigdy nie zmienia sterowania.
 
-Opcje, każda z ostrożną wartością domyślną i opisem ryzyka (temperatury w °C, różnice w K):
+Opcje, każda z ostrożną wartością domyślną i opisem ryzyka (temperatury w °C, różnice w K, tak
+jak zapisane; pokazywane w jednostce Home Assistanta, I14.13):
 
 - Pomocnik przełączany przez kocioł centralny VT (**Zachowanie sterowania**), wymagany do
   sterowania (I12.8). Kiedy grzać — progi VT i jego opóźnienie włączenia — ustawia się w kotle

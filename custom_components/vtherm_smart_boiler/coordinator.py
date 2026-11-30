@@ -186,7 +186,14 @@ from .core.history_store import (
     seeded_history,
 )
 from .core.installation import CircuitControl, IssueCode, Severity
-from .core.long_run import LongRun, LongRunClass, RoomLook, follow_long_run, tally
+from .core.long_run import (
+    HOLDING_K,
+    LongRun,
+    LongRunClass,
+    RoomLook,
+    follow_long_run,
+    tally,
+)
 from .core.lowest_water import (
     LowestWaterSuggestion,
     SetpointSource,
@@ -233,7 +240,13 @@ from .transport.entities import (
     weather_from_state,
 )
 from .transport.mqtt_reports import MqttReports, ems_esp_topics, mqtt_signals, otgw_topics
-from .units import parse_binary
+from .units import (
+    format_difference,
+    format_temperature,
+    parse_binary,
+    system_unit,
+    to_shown,
+)
 from .vtherm_link import VtCapabilities, VThermLink, ZoneAlgorithm, holds_thermostats
 
 if TYPE_CHECKING:
@@ -376,8 +389,9 @@ def _bar(value: float | None) -> str:
     return "-" if value is None else f"{value:.2f}"
 
 
-def _degrees(value: float | None) -> str:
-    return "-" if value is None else f"{value:.0f}"
+def _degrees(value: float | None, system: str) -> str:
+    """A temperature in °C as a message names it, in Home Assistant's unit (I14.13)."""
+    return "-" if value is None else format_temperature(value, system, 0)
 
 
 # What changes often but matters little — the long-run counts, the day summaries — is saved at
@@ -1732,6 +1746,14 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         """The first refresh of the current run of good ones; ``None`` after a failure."""
         return self._refreshes.good_since
 
+    @property
+    def system(self) -> str:
+        """Home Assistant's temperature unit, °C or °F, for the messages (I14.13)."""
+        return system_unit(self.hass.config.units.temperature_unit)
+
+    def _degrees(self, value: float | None) -> str:
+        return _degrees(value, self.system)
+
     def _relay_reachable(self) -> bool | None:
         """On the relay path: whether the relay shows a state (R4, R6); ``None`` without one."""
         control = self.config.control
@@ -1903,6 +1925,8 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             translation_placeholders={
                 "zones": ", ".join(self.link.zone_names(named)),
                 "entities": ", ".join(named),
+                # I14.13: how far below its setpoint the water stays, in Home Assistant's unit.
+                "gap": format_difference(HOLDING_K, self.system),
             },
         )
 
@@ -2145,7 +2169,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             and fallback.warning is WallWarning.LOW
             and fallback.setpoint is not None
         ):
-            wanted = (WALL_ISSUE, {"value": f"{fallback.setpoint:.1f}"})
+            wanted = (WALL_ISSUE, {"value": format_temperature(fallback.setpoint, self.system)})
         self._wall_issue = self._set_issue(WALL_ISSUE, self._wall_issue, wanted)
 
     def _set_issue(
@@ -2420,11 +2444,11 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             )
         for key, kind, band, value, shown in (
             (PRESSURE_HIGH_ISSUE, AlarmKind.PRESSURE_HIGH, high, pressure, _bar),
-            (FLUE_GAS_HIGH_ISSUE, AlarmKind.FLUE_GAS_HIGH, gas, flue, _degrees),
+            (FLUE_GAS_HIGH_ISSUE, AlarmKind.FLUE_GAS_HIGH, gas, flue, self._degrees),
         ):
             if band is None or band.alarm is None:
                 continue
-            limit = f"{band.alarm:.1f}" if shown is _bar else f"{band.alarm:.0f}"
+            limit = f"{band.alarm:.1f}" if shown is _bar else shown(band.alarm)
             clears = band.alarm if band.warning is None else band.warning
             banded.append(
                 (
@@ -2897,7 +2921,8 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             severity=ir.IssueSeverity.WARNING,
             translation_key=DHW_SPLIT_ISSUE,
             translation_placeholders={
-                "change": f"{check.slope_share * 100:+.1f}",
+                # I14.13: per degree of Home Assistant's unit — per °F, five ninths of per °C.
+                "change": f"{to_shown(check.slope_share, '/K', self.system) * 100:+.1f}",
                 "days": str(check.days),
             },
         )
@@ -2988,9 +3013,9 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                     "days": str(suggestion.window_days),
                     "short": str(suggestion.short),
                     "burns": str(suggestion.counted),
-                    "reference": f"{reference:.1f}",
+                    "reference": format_temperature(reference, self.system),
                     "limit": f"{suggestion.short_burn_s / 60.0:g}",
-                    "value": f"{value:.1f}",
+                    "value": format_temperature(value, self.system),
                 },
             )
         self._lowest_water_issue = self._set_issue(

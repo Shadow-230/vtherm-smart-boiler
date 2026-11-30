@@ -38,6 +38,13 @@ are GitHub pre-releases.
   read again at every start, and the circuits' entities are no longer read from it. One log line
   per start, and the diagnostics, say what was read and how long it took.
 
+- **Home Assistant's unit everywhere**, °C or °F: the forms, their bounds and steps, the Boiler
+  page, the attributes and the messages show temperatures and temperature differences in it, and
+  no "K" is shown beside °C any more (inside, the plugin still works in °C; nothing stored
+  changes). The degree-days, the loss coefficient and the gas per degree-day change their units
+  from K·d and kW/K to °C·d and kW/°C (or °F): Home Assistant may then say their long-term
+  statistics' units changed — fixed in Developer tools → Statistics.
+
 ### Added
 
 - **"Heat now" for a hot-water tank**, built in: where the user picked an entity that changes the

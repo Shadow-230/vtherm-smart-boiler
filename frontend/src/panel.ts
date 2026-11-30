@@ -11,6 +11,7 @@ import "./overview";
 import "./journal-view";
 import { DOMAIN, type Localize } from "./status";
 import "./status-view";
+import { followUnit } from "./units";
 import "./use-view";
 import type { HomeAssistant, Installation, PanelInfo } from "./types";
 
@@ -70,6 +71,7 @@ export class SmartBoilerPanel extends LitElement {
   }
 
   protected willUpdate(): void {
+    followUnit(this.hass); // I14.13: Home Assistant's unit, before anything renders
     if (this.hass && !this.requested) {
       this.requested = true;
       void this.fetchInstallation();

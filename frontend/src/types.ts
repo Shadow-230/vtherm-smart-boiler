@@ -14,7 +14,8 @@ export interface HomeAssistant {
   language: string;
   /** `time_zone`: the profile's choice, the browser's ("local") or Home Assistant's ("server"). */
   locale?: { language: string; time_zone?: "local" | "server" };
-  config?: { time_zone?: string };
+  /** `unit_system.temperature`: Home Assistant's unit, °C or °F (I14.13). */
+  config?: { time_zone?: string; unit_system?: { temperature?: string } };
   user?: { is_admin: boolean; name?: string };
   themes?: { darkMode?: boolean };
   states: Record<string, HassEntity>;
@@ -71,12 +72,15 @@ export interface CurveSettings {
   page?: Record<string, PageBound>;
 }
 
-/** A number the page may change, with the settings' own bounds, step and unit (I14.12). */
+/** A number the page may change, with the settings' own bounds, step and unit (I14.12) — in
+ * Home Assistant's unit, as the settings' form shows them, with the value it shows (I14.13;
+ * `value` missing from an older plugin). */
 export interface PageBound {
   min: number;
   max: number;
   step: number;
   unit: string | null;
+  value?: number | null;
 }
 
 export interface Installation {

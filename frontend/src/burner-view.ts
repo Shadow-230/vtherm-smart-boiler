@@ -3,7 +3,7 @@
 // lasted. The burns are the monitor's own (vtherm_smart_boiler/burns); nothing is judged here.
 import { LitElement, css, html, nothing } from "lit";
 import { histogram, minutesOf, recentBurns, veryShortShare, type BurnInfo, type BurnsAnswer } from "./burner";
-import { formatNumber, numberOf } from "./format";
+import { formatNumber, formatTemperature, numberOf } from "./format";
 import { localize } from "./localize";
 import { profileZone } from "./time";
 import { clock, hourTicks } from "./timeline";
@@ -82,6 +82,8 @@ export class SmartBoilerBurner extends LitElement {
     const hass = this.hass as HomeAssistant;
     const installation = this.installation as Installation;
     const lang = this.language;
+    // I14.13: the return below which a boiler condenses (the user guide's metric), in Home Assistant's unit.
+    const condensingReturn = formatTemperature(55, lang, 0);
     const shortMin = formatNumber(installation.short_burn_min, lang, 0);
     return METRICS.flatMap(([key, digits]) => {
       const entity = hass.states[installation.entities[key] ?? ""];
@@ -95,7 +97,7 @@ export class SmartBoilerBurner extends LitElement {
         html`<div class="card tile">
           <div class="tile-label">${this.t(`burner.${key}`)}</div>
           <div class="tile-value">${shown}</div>
-          <div class="muted small">${this.t(`burner.${key}_detail`, { value: shortMin })}</div>
+          <div class="muted small">${this.t(`burner.${key}_detail`, { value: shortMin, return: condensingReturn })}</div>
           ${under == null
             ? nothing
             : html`<div class="muted small">${this.t("burner.under_3_min", { value: formatNumber(under, lang, 0) })}</div>`}

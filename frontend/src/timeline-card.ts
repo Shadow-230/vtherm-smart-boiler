@@ -11,10 +11,11 @@ import {
   clock,
   hotWaterSeries,
   hourTicks,
-  numbers,
   rangeOf,
+  shownSeries,
   stateLanes,
   stepPath,
+  temperatures,
   known,
   valueAt,
   type History,
@@ -177,18 +178,19 @@ export class SmartBoilerTimeline extends LitElement {
     const { from, to } = this;
     const signal = (name: string) => history[installation.signals[name] ?? ""];
     const own = (key: string) => history[installation.entities[key] ?? ""];
+    // I14.13: each in °C, read in its own unit; drawn in Home Assistant's.
     const requested = own("control_setpoint")
-      ? numbers(own("control_setpoint"), "requested")
-      : numbers(own("control_state"), "target");
-    const flow = numbers(signal("flow"));
-    const ret = numbers(signal("return"));
+      ? temperatures(own("control_setpoint"), "requested")
+      : temperatures(own("control_state"), "target");
+    const flow = temperatures(signal("flow"));
+    const ret = temperatures(signal("return"));
     // I14.20: the hot water beside the heating water, on the same scale.
     const { temperature: dhw, setpoint: dhwSetpoint } = hotWaterSeries(installation, history);
     if (!known(requested) && !known(flow) && !known(ret) && !known(dhw) && !signal("flame")) {
       return html`<p class="muted">${this.t("timeline.no_history")}</p>`;
     }
-    const [low, high] = rangeOf([requested, flow, ret, dhw, dhwSetpoint]);
-    const path = (series: Series) => stepPath(series, from, to, low, high, W, H);
+    const [low, high] = rangeOf([requested, flow, ret, dhw, dhwSetpoint].map(shownSeries));
+    const path = (series: Series) => stepPath(shownSeries(series), from, to, low, high, W, H);
     const share = (t: number) => `${(((t - from) / (to - from)) * 100).toFixed(3)}%`;
     const width = (a: number, b: number) => `${Math.max(0.25, ((b - a) / (to - from)) * 100).toFixed(3)}%`;
     const grid: string[] = [];

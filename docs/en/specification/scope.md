@@ -1010,7 +1010,16 @@ the thermostat-like mode's values (0.3) and a relay:
   There is no exception: the hot-water setpoint, the one exception granted on 2026-11-29 (I14.18,
   never released), is no longer written by the plugin (I14.20, 2026-11-30) — the boiler keeps its
   own, and a change made from the Boiler page is the user's own action on the user's own entity.
-- Temperatures are in °C and differences in K; the form shows the unit (S-44). A value goes to an
+- Inside, temperatures are in °C and differences in K. Everything the user sees and enters is in
+  Home Assistant's own unit, °C or °F — differences too, never K (I14.13, the owner's decision 3):
+  the forms show values, limits and steps in it (whole °F where °C takes halves or wholes, tenths
+  where it takes tenths, the limits inside the plugin's own) and store °C, a value left as shown
+  kept exactly; the Boiler page, the cards and every message (each degree a text names is a
+  placeholder) use it; temperature sensors keep °C with their device class, so Home Assistant
+  converts them; attributes holding a temperature or a difference, and units per kelvin
+  (degree-days, the loss, gas per degree-day), follow Home Assistant's unit, as its climate and
+  weather entities do; the diagnostics keep °C and say so. Switching Home Assistant's unit changes
+  nothing stored and nothing in control. A value goes to an
   entity in the entity's own unit (°C, °F or K), rounded to its step inside the limits and
   compared after rounding; its range is checked in the same unit; an entity in any other unit, or
   a setpoint entity with a step above 1 K, keeps control off.
@@ -1223,7 +1232,7 @@ Which alarms may hand back (decision 7):
   alarm; "information" is an alarm that never changes control.
 
 Options, each with a cautious default and its risks described (temperatures in °C, differences
-in K):
+in K, as stored; shown in Home Assistant's unit, I14.13):
 
 - The helper VT's central boiler switches (**Control behaviour**), required for control
   (I12.8). When to heat — VT's thresholds and its activation delay — is set in VT's central

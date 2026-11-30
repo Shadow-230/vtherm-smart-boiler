@@ -238,7 +238,8 @@ async def test_the_action_refuses_on_as_the_settings_do(
     with pytest.raises(ServiceValidationError) as raised:
         await set_control(rig, True)
     assert raised.value.translation_key == "blocked_thermostat_kind_unknown"
-    assert raised.value.translation_placeholders == {"count": "0"}
+    assert raised.value.translation_placeholders is not None
+    assert raised.value.translation_placeholders["count"] == "0"
     assert not control_on(rig)
 
 

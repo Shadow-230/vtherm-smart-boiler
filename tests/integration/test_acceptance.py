@@ -1269,6 +1269,23 @@ async def test_a_home_assistant_in_fahrenheit(rig: Rig, write_path: str) -> None
     assert values
     assert all(LOWEST <= v <= 70.0 for v in values), values  # °C at the boiler
     assert rig.state("sensor", "control_state").state in ("heating", "idle")
+    # I14.13: the plugin's own temperatures in °F — a state by Home Assistant (its device class),
+    # an attribute by the plugin, as climate and weather entities give theirs; the options in °C.
+    assert rig.entry is not None
+    status = rig.entry.runtime_data.control.status
+
+    def shown(celsius: float | None) -> float | None:
+        return None if celsius is None else round(round(celsius, 1) * 1.8 + 32.0, 1)
+
+    setpoint = rig.state("sensor", "control_setpoint")
+    assert setpoint.attributes["unit_of_measurement"] == "°F"
+    assert setpoint.attributes["requested"] == shown(status.requested)
+    assert setpoint.attributes["requested"] > 70.0  # never a °C value left as it was
+    assert rig.state("sensor", "control_state").attributes["target"] == shown(status.target)
+    outdoor = rig.state("sensor", "curve_outdoor")
+    assert outdoor.attributes["unit_of_measurement"] == "°F"
+    assert outdoor.attributes["mean"] == shown(status.outdoor_mean)
+    assert rig.entry.options["control"]["hard_min"] == LOWEST
     for alarm in ("alarm_write_ignored", "alarm_outside_change", "alarm_write_failed"):
         assert rig.state("binary_sensor", alarm).state == "off", alarm
     assert rig.sim.plant.override_active(rig.now())

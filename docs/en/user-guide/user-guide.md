@@ -226,7 +226,7 @@ limits are yours, as they depend on the boiler.
 
 **Where the past comes from.** The boiler's signals are read back from Home Assistant's recorder:
 the last 8 days, and older days as far back as the recorder reaches, up to a year. A number is kept
-only once it moves past a small band (0.1 K, 0.02 bar, 1 point), so a gateway's tiny jitter does not
+only once it moves past a small band (0.1 °C, 0.02 bar, 1 point), so a gateway's tiny jitter does not
 fill the memory; a day already summarised is not read again, but for the last four weeks after a
 change of settings. The plugin also keeps its own copy of these 8 days. After a restart or a
 settings save that reloads it it reads the copy, then only what the recorder got since — seconds
@@ -418,12 +418,12 @@ While heating is on, the plugin sets the boiler's water (flow) temperature:
    is empty. Only the circuits fed straight from the boiler cap the water; one behind a mixer or
    a fixed valve is guarded by them, and its own too-hot alarm tells. Needed when the circuit
    feeds underfloor loops without their own mixer (section 4.10). Above the curve only the comfort correction raises
-   the water, up to its own limit (default 3 K). The boiler itself may overshoot it a little; an
+   the water, up to its own limit (default 3 °C). The boiler itself may overshoot it a little; an
    alarm tells you when the measured flow stays too high — on a circuit fed straight from the
    boiler, not while hot water is heated: the circuit gets none of that water. (Before, the curve had a highest water
    temperature of its own; an update keeps the lower of it and the circuit's.)
 
-The water temperature changes slowly (the ramp, default 1 K per minute). It is re-decided every
+The water temperature changes slowly (the ramp, default 1 °C per minute). It is re-decided every
 5 minutes by default (the decision interval). At the advanced level an administrator changes both
 on the Boiler page; at the simple level they keep their defaults.
 
@@ -452,25 +452,25 @@ state's `outdoor_source` shows where the outdoor temperature comes from: `sensor
 
 **Comfort correction** — **off by default** (an entry keeps what it stored). Switched on: when a
 room stays short of its setpoint with its valve fully
-open, the water rises slowly above the curve, up to its limit: 3 K by default, up to 10 K, set
-in **Lowest water and comfort correction** beside the correction; never more than 3 K a day. "Short" means 0.3 K or
+open, the water rises slowly above the curve, up to its limit: 3 °C by default, up to 10 °C, set
+in **Lowest water and comfort correction** beside the correction; never more than 3 °C a day. "Short" means 0.3 °C or
 more below VT's setpoint, whatever the zone's algorithm. It waits until a room has been short
 for an hour without a break — and for two of the room's VT cycles, where they are longer than half
-an hour. Then it rises by 1 K per four cycles of the slowest room (VT's cycle setting; 15 minutes
-where it is not known), never faster than 1 K per 30 minutes. This keeps it much slower than the
+an hour. Then it rises by 1 °C per four cycles of the slowest room (VT's cycle setting; 15 minutes
+where it is not known), never faster than 1 °C per 30 minutes. This keeps it much slower than the
 rooms' own control, so the two do not fight. It does not rise while a room still warms up after
-its setpoint was raised — after a night setback, say — until the room is within 0.3 K of its new
-setpoint or has warmed less than 0.2 K in half an hour: the same test as after an open window. It
+its setpoint was raised — after a night setback, say — until the room is within 0.3 °C of its new
+setpoint or has warmed less than 0.2 °C in half an hour: the same test as after an open window. It
 does not rise while the boiler starts more often than before. One room short counts like
 any other — the water never goes higher for one room's sake. After three hours as high as it may
-go — at its limit, or once it has risen 3 K within a day — with a room still short, the correction
+go — at its limit, or once it has risen 3 °C within a day — with a room still short, the correction
 holds there, and a repair issue names the room and the
 possible causes: the curve too low, the room's radiator too small, or the room losing heat.
 
 **Below the curve.** While heat flows and every room the correction reads is open less than 70 %,
-none short, the correction lowers the water below the curve: 1 K per 2 hours of heat at most (and
-always at half its rising speed or slower), by 3 K at most (never more than its limit) and by 3 K
-a day at most. It comes back towards the curve, 1 K per 15 minutes, as soon as a room is short or
+none short, the correction lowers the water below the curve: 1 °C per 2 hours of heat at most (and
+always at half its rising speed or slower), by 3 °C at most (never more than its limit) and by 3 °C
+a day at most. It comes back towards the curve, 1 °C per 15 minutes, as soon as a room is short or
 70 % open, or the boiler starts more often than before. It goes no lower while a room's opening
 or temperature is not known, in extreme weather, while hot water runs, or while the lowest water
 temperature or a cap already holds the water. The lowest water temperature always holds. The
@@ -614,9 +614,9 @@ that changes the hot-water setpoint, the tile's **Heat hot water now** button ru
 own "heat now". Where you picked your own "heat now" script or button, the button runs yours
 instead. A run:
 
-1. raises the setpoint to the setpoint the boiler confirms + its switch-on difference + 1 K, up
+1. raises the setpoint to the setpoint the boiler confirms + its switch-on difference + 1 °C, up
    to your entity's own maximum. The difference is the boiler's own where you picked it, else the
-   one the last charges show, else 5 K;
+   one the last charges show, else 5 °C;
 2. waits for the boiler to start charging, at most 3 minutes;
 3. waits 15 seconds more;
 4. puts the setpoint back to its value before the run. The boiler follows its setpoint at once,
@@ -823,7 +823,7 @@ come back to the plugin's settings, clear it with the same tool.
 | Burner | The burner's metrics, the short burns with the share under 3 minutes beside them; the monitor's burns of the last 24 h (heating, hot water, unknown); how long the heating burns lasted, the short ones marked |
 | Use | Gas per degree-day and the degree-days; the last 12 weeks' gas per degree-day, each week from 14 degree-days and with its likely band from the house's own day-to-day scatter; the change against yesterday, cause by cause. A value not known says why |
 | Analyses | The energy signature: each day's heating gas against its mean outdoor temperature, the days the plugin only watched and the days under control apart, each with its fitted line, and the two compared at the same temperature, each with its likely range; where the two ranges overlap, it says that no difference is shown. The burner's heating starts by hour over the last 4 weeks |
-| Journal | What the plugin decided and why, over the last 14 days. It shows its starts and stops, control taking the boiler and handing it back, the heat call, the water setpoint written (changes of 1 K or more), a circuit's need, the alarms and the settings saved. You see it as lanes that zoom by dragging across them, and as a list you can filter |
+| Journal | What the plugin decided and why, over the last 14 days. It shows its starts and stops, control taking the boiler and handing it back, the heat call, the water setpoint written (changes of 1 °C or more), a circuit's need, the alarms and the settings saved. You see it as lanes that zoom by dragging across them, and as a list you can filter |
 | Status and alarms | The control verdict with its reasons, and the boiler's outputs against what the house needs; every alarm, the active ones first, each opening its history; the signals' health; the building values with where they come from; the suggested lowest water temperature with its evidence |
 
 **Changes from the page.** An administrator, after confirming:
@@ -872,6 +872,30 @@ entity shows it. While a release is not done, **Control state** says so
 (`modulation_cap_state`: the release failing, or not shown), and after 2 minutes a repair issue
 asks you to check the boiler's maximum modulation and set it back to the boiler's own (usually
 100 %).
+
+### 4.14 °C or °F
+
+The plugin uses Home Assistant's own unit, °C or °F (Settings → System → General → Unit
+system). It applies to everything you see and enter:
+
+- **The settings:** each temperature field shows its value, its limits and its step in that
+  unit. In °F the fields take whole degrees. A value you leave as it is stays exactly as saved.
+- **A difference** — the curve's shift, the comfort correction's limit, the ramp, a margin — is
+  shown in the same unit: 1 °C of difference is 1.8 °F. You never see K.
+- **The Boiler page and the cards** show every temperature in that unit, and the curve's chart
+  has its axes in it.
+- **The entities:** Home Assistant converts the temperature sensors itself. The plugin gives its
+  attributes with a temperature (for example the decided flow setpoint) in the same unit, as
+  Home Assistant's climate and weather entities do. Degree-days are °C·d or °F·d; the building's
+  loss is kW per °C or per °F.
+- **Messages** — repair issues, errors in the settings, refusals — name degrees in that unit.
+
+Inside, the plugin always works in °C, and stores its settings in °C. So switching Home
+Assistant between °C and °F changes nothing in the heating. The diagnostics file keeps the
+plugin's own record in °C, and says so. Each sensor you pick is read in its own unit; one
+without a unit is read as °C only where Home Assistant runs in °C (section 3, the boiler's signals).
+
+The examples in this guide are in °C.
 
 ## 5. Connecting the boiler
 
@@ -1238,7 +1262,7 @@ what to do. A broken pressure sensor never stops heating.
 
 A lockout, a panel set to summer or a gas fault may leave every read-back looking right. If
 heating is on while a room calls, and for 30 minutes the flame stays off (or, without a flame
-signal, the flow temperature does not rise by 5 K) while the water stays below the plugin's
+signal, the flow temperature does not rise by 5 °C) while the water stays below the plugin's
 setpoint, the plugin raises the alarm "Control: no sign the boiler heats" and a repair issue.
 This never hands back: control goes on. Both clear at the first sign of heat, or when you switch
 control off.
@@ -1331,11 +1355,11 @@ Alarms from the monitor. They inform; the plugin keeps heating.
 | Flue gas rising above return | flue gas hotter above the return than before | book a service |
 | Frequent starts | the alarm: more starts in the last hour than the limit (12); a warning: more than 6 an hour over the last 3 hours | check VT's cycle (10–15 min), the curve and the limits |
 | Unstable ignition | more than 10 burns lost within a minute of ignition in a day, hot-water draws not counted; where you map the boiler's own counts of failed starts or of a flame signal too low (advanced, Boiler signals), more than 2 on either in a day | have it checked |
-| Heating hysteresis drifting | the boiler's on/off band drifts over time: by more than 3 K from the last day to days 4–8 before (a fault), or over weeks — the last week's daily medians against those of the 3 weeks ending 3 weeks before, by more than 3 K or twice the usual day-to-day scatter (a slow drift, about 1 K a week shows). Its attribute says which | have it checked |
+| Heating hysteresis drifting | the boiler's on/off band drifts over time: by more than 3 °C from the last day to days 4–8 before (a fault), or over weeks — the last week's daily medians against those of the 3 weeks ending 3 weeks before, by more than 3 °C or twice the usual day-to-day scatter (a slow drift, about 1 °C a week shows). Its attribute says which | have it checked |
 | Low flow: all valves closed while the pump runs | no path for the water | check valves or bypass |
 | Circuit water too hot | flow above the circuit's alarm temperature for its time (a circuit fed straight from the boiler: not while hot water is heated) | check its maximum |
 | Long burn without warming | the burner on for 3 h — gaps of up to 30 min included, so a boiler that keeps stopping and starting counts too — and the rooms not warming: its reason says the water too cool for the rooms short (the flow reached its setpoint at least once in the last half hour, or stays above it with the boiler at its minimum), the boiler at its power limit (the flame on throughout, below its setpoint at high modulation), or the water too hot | water too cool: raise the curve (the correction, where on, raises it); too hot: lower it — the curve, or on an on/off boiler its own water setting |
-| Rooms keep calling | the boiler without a stop (a pause of 30 min or more) for 6 h, and the same rooms below their setpoints by 0.2 K or more, or fully open, all that time — rooms taking turns do not count; its attributes name the rooms | the water too cool for them, or their own controllers; see the long burn's reason |
+| Rooms keep calling | the boiler without a stop (a pause of 30 min or more) for 6 h, and the same rooms below their setpoints by 0.2 °C or more, or fully open, all that time — rooms taking turns do not count; its attributes name the rooms | the water too cool for them, or their own controllers; see the long burn's reason |
 
 Repair issues:
 
@@ -1363,7 +1387,7 @@ Control alarms are named "Control: …".
 | Control: changed by another controller | something else wrote to the boiler |
 | Control: hand-back failed | the hand-back has not been confirmed |
 | Control: internal error | an error in the plugin stopped control |
-| Control: comfort correction at its limit | at its limit (3 K by default), or at the 3 K it may rise in a day, for 3 hours: see its repair issue |
+| Control: comfort correction at its limit | at its limit (3 °C by default), or at the 3 °C it may rise in a day, for 3 hours: see its repair issue |
 | Control: the boiler's confirmation is missing | a setpoint not shown back for 5 minutes |
 | Control: commands often lost | 3 lost commands within 24 hours (information) |
 | No outdoor temperature: the water follows the last reading until a given time, the last day's average, or the cold-day value (repair issue) | neither the outdoor sensor nor the weather entity has given a temperature for 15 minutes while control runs; check both — it goes once a reading returns |
@@ -1549,7 +1573,7 @@ disabled by default.
 | Building loss coefficient, Building heating threshold *hidden* | the building values in use — measured, or the default — with their source; a measured loss with its likely range |
 | Suggested lowest water temperature | a suggestion only, never applied |
 | Forecast snapshots *disabled* | how many recorded forecasts are kept, for later releases |
-| Critical zone, circuit … | per circuit, the zone whose own controller works hardest now; never a room whose temperature is not trusted, nor one with its window open — by its sensor, VT's automatic detection or VT holding it off — nor one still warming back after the window closes, until it is within 0.3 K of its target or has risen less than 0.2 K in 30 minutes |
+| Critical zone, circuit … | per circuit, the zone whose own controller works hardest now; never a room whose temperature is not trusted, nor one with its window open — by its sensor, VT's automatic detection or VT holding it off — nor one still warming back after the window closes, until it is within 0.3 °C of its target or has risen less than 0.2 °C in 30 minutes |
 | Signals | on while flame and flow (and a relay) are known and fresh |
 | Outdoor sensor problem | the boiler's outdoor sensor is stuck or disagrees with the weather entity |
 | Long burn without warming | the burner on for 3 h (short gaps included) without the rooms warming, with the likely reason |
@@ -1614,13 +1638,13 @@ risks. The main ones — described, not advised:
 | Control on (in **Control mode**) | off | on, the plugin writes to the boiler; off, the boiler runs as before |
 | Administrators only (**Boiler page in the sidebar**) | off | on, users who are not administrators no longer see the Boiler page or open it, and lose the boiler's status at a glance; the cards stay for everyone ([4.12](#412-the-boiler-page-and-cards)) |
 | Heating curve (Boiler page) | slope 1.2, or 0.5 where every room the curve serves is underfloor; shift 0 — stored once, at the first save of the control settings | too steep or shifted too high wastes gas and makes the burner cycle; too low leaves rooms cold |
-| Setpoint ramp (advanced, Boiler page) | 1 K per minute | faster stresses the boiler and makes rooms overshoot; slower warms rooms up late |
+| Setpoint ramp (advanced, Boiler page) | 1 °C per minute | faster stresses the boiler and makes rooms overshoot; slower warms rooms up late |
 | Decision interval (advanced, Boiler page) | 5 min | shorter follows the weather sooner but moves the water more often; heating on and off follows VT at once anyway |
 | VT's two thresholds (**Control behaviour**) | VT's own entities suggested; optional | only for the Boiler page's tile; the plugin never reads them. With a device threshold of 1, one valve held slightly open keeps the boiler running |
 | Lowest water temperature | 20 °C (provisional) | too low: in mild weather the boiler stops by itself again and again, and a non-condensing boiler condenses in its flue (its manual gives the value) |
 | A circuit's highest water temperature | 70 °C where empty | caps every setpoint on circuits fed straight from the boiler; the boiler may overshoot it by its own hysteresis |
-| Its too-hot alarm | the maximum + 5 K, for 10 min | information only; too high lets a real overshoot pass unreported |
-| Comfort correction | off; switched on, up to 3 K (at most 10 K), rising at most 3 K a day, after a room has been short for an hour; down to 3 K below the curve while every room is well satisfied | raises the water for a room that stays short of its target; with TPI zones it can hold the water higher and multiply the burner's starts; below the curve a room may warm up more slowly |
+| Its too-hot alarm | the maximum + 5 °C, for 10 min | information only; too high lets a real overshoot pass unreported |
+| Comfort correction | off; switched on, up to 3 °C (at most 10 °C), rising at most 3 °C a day, after a room has been short for an hour; down to 3 °C below the curve while every room is well satisfied | raises the water for a room that stays short of its target; with TPI zones it can hold the water higher and multiply the burner's starts; below the curve a room may warm up more slowly |
 | Helper switched by VT's central boiler | none — you pick it | VT's central boiler decides through it; pointed at the boiler instead, two controllers would fight |
 | Write type of a picked target | unknown — not written | expiring or held must be declared; a wrong declaration wears the boiler's memory or lets a value lapse |
 | Hand-back value | none — entered with its effect | the same number means "own control" on one device and "no heat" on another |
@@ -1740,7 +1764,7 @@ automation:
   show only through their effects: no sign the boiler heats while VT calls (after 30 minutes),
   or the comfort correction at its limit (after about 5.5 h, longer with slower VT cycles).
 - **A boiler that clips a steady setpoint** looks like another controller: a lower value is
-  recognised as the boiler's own limit only once the plugin has sent values at least 1 K apart.
+  recognised as the boiler's own limit only once the plugin has sent values at least 1 °C apart.
   With one steady value it is written back once, and a second change within 24 h makes the plugin
   step aside.
 - One boiler per Home Assistant (one entry). No heat pumps, no valves, no hot-water control.

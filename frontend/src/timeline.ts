@@ -5,6 +5,7 @@
 // (plan-0.2-i12.md, decision 6).
 import { numberOf } from "./format";
 import { wallClock } from "./time";
+import { attributeCelsius, celsiusOf, toShown } from "./units";
 import type { HassEntity, Installation } from "./types";
 
 export const HOUR_MS = 3600000;
@@ -58,12 +59,12 @@ export function hotWaterSeries(
   const signals = installation.signals;
   const control = installation.hot_water_controls?.dhw_setpoint_control;
   const setpoint = signals.dhw_setpoint
-    ? numbers(history[signals.dhw_setpoint])
+    ? temperatures(history[signals.dhw_setpoint])
     : control?.startsWith("water_heater.") || control?.startsWith("climate.")
-      ? numbers(history[control], "temperature")
+      ? temperatures(history[control], "temperature")
       : [];
   return {
-    temperature: signals.dhw_temperature ? numbers(history[signals.dhw_temperature]) : [],
+    temperature: signals.dhw_temperature ? temperatures(history[signals.dhw_temperature]) : [],
     setpoint,
   };
 }
@@ -205,6 +206,21 @@ export function numbers(samples: Sample[] | undefined, attribute?: string): Seri
   });
 }
 
+/** I14.13: a temperature over time in °C — the state in the entity's own unit at each moment,
+ * or an attribute in Home Assistant's (the plugin's own, a climate's or a water heater's);
+ * `null` where it is unknown, or in a unit that is no temperature's. */
+export function temperatures(samples: Sample[] | undefined, attribute?: string): Series {
+  return (samples ?? []).map((sample) => {
+    if (attribute) return [sample.t, attributeCelsius(sample.attributes[attribute])];
+    return [sample.t, celsiusOf(numberOf(sample.state), sample.attributes.unit_of_measurement)];
+  });
+}
+
+/** A series in °C as the chart draws it: in Home Assistant's unit. */
+export function shownSeries(series: Series): Series {
+  return series.map(([t, v]) => [t, v == null ? null : toShown(v)]);
+}
+
 /** Whether a series holds any known value. */
 export function known(series: Series): boolean {
   return series.some(([, v]) => v != null);
@@ -274,7 +290,8 @@ export function stepPath(
   return path;
 }
 
-/** A range for the chart's values: whole tens around them, at least 20 °C wide. */
+/** A range for the chart's values, in the unit shown: whole tens around them, at least 20
+ * wide. */
 export function rangeOf(series: Series[]): [low: number, high: number] {
   const values = series.flat().flatMap(([, v]) => (v == null ? [] : [v]));
   if (!values.length) return [20, 60];

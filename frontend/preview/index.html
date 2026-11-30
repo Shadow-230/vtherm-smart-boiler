@@ -9,7 +9,8 @@
   ?cards=1&column=340 (the cards in one dashboard column of that width, in px), ?fresh=1 (a
   fresh entry: the default curve, slope 1.2, and VT's thresholds not picked), ?heatnow=1|waiting|
   done|limit (the plugin's built-in "heat now" in place of the user's script: ready, a run waiting
-  for the charge, the last run done, the runs of the day used).
+  for the charge, the last run done, the runs of the day used), ?f=1 (Home Assistant in °F: its
+  converted states and the plugin's attributes in °F, the boiler's own sensors in their °C).
 -->
 <html lang="en">
 <head>
@@ -43,6 +44,11 @@
   const query = new URLSearchParams(location.search);
   const lang = query.get("lang") || "pl";
   if (query.get("dark")) document.body.classList.add("dark");
+  // I14.13: ?f=1 — Home Assistant in °F. What Home Assistant converts (the plugin's temperature
+  // sensors) and the plugin's attributes are in °F; the boiler's sensors keep their own °C.
+  const f = Boolean(query.get("f"));
+  const T = (c) => (f ? Math.round((c * 1.8 + 32) * 10) / 10 : c);
+  const U = f ? "°F" : "°C";
   const entity = (id, state, attributes = {}) =>
     [id, { entity_id: id, state, attributes, last_changed: "", last_updated: "" }];
   // The rooms VT hands over, as the plugin's installation names them; the page reads none of
@@ -53,17 +59,17 @@
   const states = Object.fromEntries([
     entity("sensor.control_state", "heating", {
       reasons_text: lang === "pl" ? "pokoje wołają o ciepło, woda według krzywej" : "rooms call for heat, water from the curve",
-      target: 41.1, curve_outdoor: 3.8, curve_room: 21,
+      target: T(41.1), curve_outdoor: T(3.8), curve_room: 21,
     }),
     entity("switch.control", "on"),
     // VT's central boiler's two thresholds (I14.12): VT's own number entities.
     entity("number.vt_devices", "1", { min: 0, max: 9, step: 1, mode: "box" }),
     entity("number.vt_power", "4.0", { min: 0, max: 10000, step: 0.1, unit_of_measurement: "kW" }),
-    entity("sensor.control_setpoint", "41.0", { requested: 41.0, read_back: 41.0 }),
+    entity("sensor.control_setpoint", String(T(41.0)), { unit_of_measurement: U, requested: T(41.0), read_back: T(41.0) }),
     entity("binary_sensor.boiler_called", "on"),
-    entity("sensor.flow", "40.6"),
-    entity("sensor.return", "34.2"),
-    entity("sensor.outdoor", "3.8"),
+    entity("sensor.flow", "40.6", { unit_of_measurement: "°C" }),
+    entity("sensor.return", "34.2", { unit_of_measurement: "°C" }),
+    entity("sensor.outdoor", "3.8", { unit_of_measurement: "°C" }),
     entity("sensor.pressure", "1.6"),
     entity("binary_sensor.flame", query.get("flame") === "0" ? "off" : "on"),
     entity("sensor.modulation", "34"),
@@ -81,8 +87,8 @@
     entity("sensor.short_burn_share", "9", { unit_of_measurement: "%" }),
     entity("sensor.burner_hours", "8.7", { unit_of_measurement: "h" }),
     entity("sensor.condensing_share", "96", { unit_of_measurement: "%" }),
-    entity("sensor.gas_per_degree_day", "0.44", { unit_of_measurement: "m³/K·d" }),
-    entity("sensor.degree_days", "96", { unit_of_measurement: "K·d" }),
+    entity("sensor.gas_per_degree_day", String(f ? 0.24 : 0.44), { unit_of_measurement: `m³/${U}·d` }),
+    entity("sensor.degree_days", String(f ? 173 : 96), { unit_of_measurement: `${U}·d` }),
     entity("sensor.change_report", "7", {
       unit_of_measurement: "%", unit: "m³", previous: 6.1, current: 6.56,
       contributions: { weather: 0.41, dhw: -0.08, settings: 0.09, other: 0.04 },
@@ -111,17 +117,18 @@
     entity("binary_sensor.link_lost", "off"),
     entity("binary_sensor.long_burn", "off", { reason: null }),
     entity("binary_sensor.outdoor_problem", "off", { status: "ok" }),
-    entity("sensor.loss", "0.182", {
-      unit_of_measurement: "kW/K", source: "entered", confidence: 1, entered: 0.182, measured: 0.214,
-      measured_confidence: 0.71, measured_range: [0.171, 0.257], mismatch: true,
+    entity("sensor.loss", f ? "0.101" : "0.182", {
+      unit_of_measurement: `kW/${U}`, source: "entered", confidence: 1, entered: f ? 0.101 : 0.182,
+      measured: f ? 0.119 : 0.214, measured_confidence: 0.71,
+      measured_range: f ? [0.095, 0.143] : [0.171, 0.257], mismatch: true,
     }),
-    entity("sensor.threshold", "15.5", {
-      unit_of_measurement: "°C", source: "measured", confidence: 0.82, entered: null, measured: 15.5,
+    entity("sensor.threshold", String(T(15.5)), {
+      unit_of_measurement: U, source: "measured", confidence: 0.82, entered: null, measured: T(15.5),
       measured_confidence: 0.82, mismatch: false,
     }),
-    entity("sensor.lowest_water", "38", {
-      unit_of_measurement: "°C", state: "suggestion", counted_burns: 64, short_share: 46, reference: 41.2,
-      source: "ch_setpoint", window_days: 14, missing: [], estimate_from_power: 36,
+    entity("sensor.lowest_water", String(T(38)), {
+      unit_of_measurement: U, state: "suggestion", counted_burns: 64, short_share: 46, reference: T(41.2),
+      source: "ch_setpoint", window_days: 14, missing: [], estimate_from_power: T(36),
     }),
     entity("button.reset_loss", "unknown"),
     entity("button.reset_threshold", "unknown"),
@@ -186,11 +193,16 @@
       hard_min: 20, hard_max: one ? 90 : 70, circuit_max: one ? 70 : null, boiler_max: one ? 65 : null,
       comfort_correction: false, correction_max_k: 3, advanced: true,
       ramp_k_per_min: 1, decision_interval_min: 5,
+      // I14.13: as the settings' form shows them, in Home Assistant's unit.
       page: {
-        slope: { min: 0.2, max: 4, step: 0.05, unit: null },
-        shift: { min: -15, max: 15, step: 0.5, unit: "°C" },
-        ramp_k_per_min: { min: 0.1, max: 10, step: 0.1, unit: "K/min" },
-        decision_interval_min: { min: 1, max: 30, step: 1, unit: "min" },
+        slope: { min: 0.2, max: 4, step: 0.05, unit: null, value: fresh ? 1.2 : 0.95 },
+        shift: f
+          ? { min: -27, max: 27, step: 1, unit: "°F", value: fresh ? 0 : 3 }
+          : { min: -15, max: 15, step: 0.5, unit: "°C", value: fresh ? 0 : 1.5 },
+        ramp_k_per_min: f
+          ? { min: 0.2, max: 18, step: 0.1, unit: "°F/min", value: 1.8 }
+          : { min: 0.1, max: 10, step: 0.1, unit: "°C/min", value: 1 },
+        decision_interval_min: { min: 1, max: 30, step: 1, unit: "min", value: 5 },
       },
     },
     vt_thresholds: fresh ? { devices: null, power: null } : { devices: "number.vt_devices", power: "number.vt_power" },
@@ -217,7 +229,7 @@
     for (let h = 168; h > 0; h -= 2) {
       const outdoor = 1.5 + 3.5 * Math.cos((2 * Math.PI * ((h % 24) - 9)) / 24) - 2 * Math.sin(h / 30);
       const room = h % 24 < 7 ? 19 : 21;
-      out.push({ s: "heating", lu: now - h * 3600, a: { curve_outdoor: outdoor, target: sampleCurve({ room, outdoor_from: outdoor, outdoor_to: outdoor, step: 1 }).points[0][1] + (Math.sin(h) - 0.5) } });
+      out.push({ s: "heating", lu: now - h * 3600, a: { curve_outdoor: T(outdoor), target: T(sampleCurve({ room, outdoor_from: outdoor, outdoor_to: outdoor, step: 1 }).points[0][1] + (Math.sin(h) - 0.5)) } });
     }
     return { "sensor.control_state": out };
   };
@@ -238,9 +250,11 @@
       const sp = sampleCurve({ room, outdoor_from: o, outdoor_to: o, step: 1 }).points[0][1];
       const flow = dhw ? 60 : on ? sp + 1 : room + 6;
       const ret = flow - (on ? 6.5 : 2);
-      push("sensor.flow", flow.toFixed(1), null, lu);
-      push("sensor.return", ret.toFixed(1), null, lu);
-      push("sensor.outdoor", o.toFixed(1), null, lu);
+      // The first state carries the attributes, as Home Assistant's history gives them.
+      const celsius = k === 144 ? { unit_of_measurement: "°C" } : null;
+      push("sensor.flow", flow.toFixed(1), celsius, lu);
+      push("sensor.return", ret.toFixed(1), celsius, lu);
+      push("sensor.outdoor", o.toFixed(1), celsius, lu);
       push("binary_sensor.flame", on ? "on" : "off", null, lu);
       push("binary_sensor.dhw", dhw ? "on" : "off", null, lu);
       // Higher at a burn's start and in the cold morning, full for hot water; 0 while off, as
@@ -250,15 +264,15 @@
       // The tank cools between its two charges, from the setpoint, and is charged back to it.
       const since = (c - (c >= 19.7 || c < 7.0 ? 19.7 : 7.0) + 24) % 24;
       const tank = dhw ? 49.5 + (c - (c >= 19.5 ? 19.5 : 6.8)) * 27 : Math.max(47, 55 - 0.5 * since);
-      push("sensor.dhw_temperature", tank.toFixed(1), null, lu);
-      push("sensor.dhw_setpoint", "55", null, lu);
+      push("sensor.dhw_temperature", tank.toFixed(1), celsius, lu);
+      push("sensor.dhw_setpoint", "55", celsius, lu);
       push("binary_sensor.dhw_enabled", "on", null, lu);
       push("binary_sensor.boiler_called", calls.length ? "on" : "off", null, lu);
       push("input_boolean.vt_boiler", calls.length ? "on" : "off", null, lu);
       push("binary_sensor.ch", on && !dhw ? "on" : "off", null, lu);
       // The rooms calling are not recorded; the circuits they are on are.
       push("sensor.calling", String(calls.length), { calling_circuits: circuitsOf(calls) }, lu);
-      push("sensor.control_setpoint", calls.length ? sp.toFixed(1) : "unknown", { requested: calls.length ? sp : null, read_back: calls.length ? sp : null }, lu);
+      push("sensor.control_setpoint", calls.length ? String(T(sp)) : "unknown", { unit_of_measurement: U, requested: calls.length ? T(sp) : null, read_back: calls.length ? T(sp) : null }, lu);
       push("sensor.control_state", calls.length ? "heating" : "idle", {
         reasons_text: calls.length ? (lang === "pl" ? "pokoje wołają o ciepło" : "rooms call for heat") : (lang === "pl" ? "żaden pokój nie woła" : "no room calls"),
         target: calls.length ? sp : null, curve_outdoor: o, curve_room: room,
@@ -412,6 +426,7 @@
   const stateText = { heating: { pl: "Grzanie", en: "Heating" }, idle: { pl: "Postój", en: "Idle" } };
   const hass = {
     language: lang, locale: { language: lang }, user: { is_admin: query.get("user") !== "1" }, states,
+    config: { unit_system: { temperature: U } },
     themes: { darkMode: Boolean(query.get("dark")) },
     callWS: async (m) =>
       m.type === "vtherm_smart_boiler/burns" ? sampleBurns()
