@@ -661,6 +661,23 @@ wersja podrzędna 14), co właśnie robił.
   o instalacji i granice, które ją chronią. Dwa progi VT, wybrane w ustawieniach, są pokazane na
   kafelku i zmieniane tam przez własne `number.set_value` Home Assistanta; wtyczka nigdy ich nie
   czyta. Sterowanie przełącza się w ustawieniach, dokąd strona prowadzi administratora (I11).
+- **Ciepła woda** należy do kotła (I14.20, decyzja właściciela z 2026-11-30): kocioł grzeje ją
+  według własnej zadanej i własnej histerezy załączania, a wtyczka niczego dla niej nie zapisuje —
+  ani zadanej, ani włączania, ani „grzej teraz”, ani harmonogramu. Tam, gdzie kocioł grzeje ciepłą
+  wodę, użytkownik może wskazać, każde opcjonalnie: temperaturę ciepłej wody (OpenTherm ID 26),
+  zadaną potwierdzoną przez kocioł (ID 56), ciepłą wodę włączoną przez mastera oraz histerezę
+  załączania kotła, której nie przenosi żaden ID OpenTherm („histereza załączania” w EMS-ESP); a
+  także własne elementy sterujące: encję, która zmienia zadaną (liczba, pole liczbowe albo
+  podgrzewacz wody), włączanie ciepłej wody (przełącznik, lista wyboru albo pomocnik włącz/wyłącz)
+  oraz skrypt lub przycisk „grzej teraz”. Kafelek ciepłej wody na stronie pokazuje temperaturę,
+  potwierdzoną zadaną, zakres kotła, to, czy kocioł grzeje teraz wodę, ostatnie ładowanie i
+  dzisiejsze — przy zasobniku z priorytetem czas, w którym pokoje stały —, a bez histerezy kotła tę,
+  którą pokazują ostatnie ładowania (ich mediana, w przybliżeniu, od trzech ładowań, tylko przy
+  zasobniku). Mówi wprost, gdy ciepła woda jest wyłączona w kotle lub w bramce, bez zgłoszenia do
+  naprawy: ludzie wyłączają ją celowo. Administrator używa własnych elementów sterujących
+  użytkownika ze strony akcjami samego Home Assistanta, w granicach samej encji, tak jak zrobiłaby
+  to karta pulpitu; po zmianie kafelek czeka na potwierdzoną zadaną kotła, a po dwóch minutach mówi
+  „kocioł nie potwierdził”.
 
 **Podstawa sterowania — od pierwszego wydania ze sterowaniem**
 
@@ -1011,6 +1028,9 @@ c.o., wartości trybu działającego jak termostat (0.3) i przekaźnik:
   parametr, który kocioł zachowuje w swojej pamięci (na przykład `heatingtemp` w EMS-ESP), ale
   zadeklarowany jako trzymany, jest zapisywany przy każdej zmianie i co 5 min — około 288 zapisów na
   dobę; ostatnie trzymane polecenie, także „wyłączone”, zostaje, gdy Home Assistant nie działa.
+  Nie ma wyjątku: zadana ciepłej wody, jedyny wyjątek przyznany 2026-11-29 (I14.18, nigdy nie
+  wydany), nie jest już zapisywana przez wtyczkę (I14.20, 2026-11-30) — kocioł trzyma własną, a
+  zmiana zrobiona ze strony Kocioł jest własną akcją użytkownika na jego własnej encji.
 - Temperatury są w °C, a różnice w K; formularz pokazuje jednostkę (S-44). Wartość trafia do encji w
   jej własnej jednostce (°C, °F lub K), zaokrąglona do kroku encji w granicach limitów i
   porównywana po zaokrągleniu; jej zakres jest sprawdzany w tej samej jednostce; encja w jakiejkolwiek

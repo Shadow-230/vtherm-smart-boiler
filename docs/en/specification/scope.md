@@ -631,6 +631,22 @@ entry that chose "room temperature only" before reads as monitoring only (I8.4a,
   limits that protect it. VT's two thresholds, picked in the settings, are shown on a tile and
   changed there through Home Assistant's own `number.set_value`; the plugin never reads them.
   Control is switched in the settings, where the page leads an administrator (I11).
+- **Hot water** is the boiler's own (I14.20, the owner's decision of 2026-11-30): the boiler
+  heats it by its own setpoint and switch-on difference, and the plugin writes nothing for it —
+  no setpoint, no on/off, no "heat now", no schedule. Where the boiler heats hot water, the user
+  may pick, each optional, the hot-water temperature (OpenTherm ID 26), the setpoint as the boiler
+  confirms it (ID 56), hot water enabled by the master, and the boiler's switch-on difference,
+  which no OpenTherm ID carries (EMS-ESP's "hysteresis on"); and the user's own controls: the
+  entity that changes the setpoint (a number, an input number or a water heater), hot water's
+  on/off (a switch, a select or an input boolean) and a "heat now" script or button. The page's
+  hot-water tile shows the temperature, the confirmed setpoint, the boiler's band, whether it
+  heats hot water now, the last charge and today's — for a tank with priority, the time the
+  rooms stood still —, and without the switch-on difference the one the last charges show (their
+  median, about, from three charges on, a tank only). It says plainly when hot water is off at
+  the boiler or gateway, without a repair issue: people switch it off on purpose. An
+  administrator uses the user's own controls from the page through Home Assistant's own actions,
+  within the entity's own bounds, as a dashboard card would; after a change the tile waits for
+  the boiler's confirmed setpoint, and says "not confirmed by the boiler" after two minutes.
 
 **Control base — from the first control release**
 
@@ -959,6 +975,9 @@ the thermostat-like mode's values (0.3) and a relay:
   read-back is mapped. The risks of "held" (S-12): a parameter the boiler keeps in its memory (for
   example EMS-ESP's `heatingtemp`) but declared held is written at every change and every 5 min —
   about 288 writes a day; the last held command, "off" included, stays while Home Assistant is down.
+  There is no exception: the hot-water setpoint, the one exception granted on 2026-11-29 (I14.18,
+  never released), is no longer written by the plugin (I14.20, 2026-11-30) — the boiler keeps its
+  own, and a change made from the Boiler page is the user's own action on the user's own entity.
 - Temperatures are in °C and differences in K; the form shows the unit (S-44). A value goes to an
   entity in the entity's own unit (°C, °F or K), rounded to its step inside the limits and
   compared after rounding; its range is checked in the same unit; an entity in any other unit, or

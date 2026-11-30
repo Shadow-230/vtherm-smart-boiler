@@ -142,11 +142,11 @@ docs/                                     dokumentacja, osobny katalog na każdy
   tego czujnika `calling_circuits` — obiegi wołających pokoi, zapisywane w recorderze, w
   przeciwieństwie do samych pokoi (`calling_zones`), więc ostatnie 24 h je odtwarzają. Ostatnie
   24 h czytają z recordera historię tylko sygnałów kotła, własnych encji wtyczki i pogody.
-  Node.js instaluje `scripts/bootstrap_node.sh` do `.tools/node/`. `websocket_api.py` to to, co strona czyta: pięć poleceń WebSocket tylko do
+  Node.js instaluje `scripts/bootstrap_node.sh` do `.tools/node/`. `websocket_api.py` to to, co strona czyta: sześć poleceń WebSocket tylko do
   odczytu, dla każdego zalogowanego użytkownika, każde odpowiada z działającego wpisu (inaczej
   błąd `not_running`): `vtherm_smart_boiler/installation` — kocioł, obiegi z ich pokojami i
-  grzejnikami (strona rysuje grzejniki; identyfikatory pokoi służą sprawdzeniu J4), encja wybrana dla każdego sygnału, encje wtyczki według klucza i ustawienia
-  krzywej; `vtherm_smart_boiler/curve` — punkty krzywej dla ustawień w użyciu albo dla wartości
+  grzejnikami (strona rysuje grzejniki; identyfikatory pokoi służą sprawdzeniu J4), encja wybrana dla każdego sygnału, własne elementy sterujące ciepłą wodą użytkownika
+  (I14.20), encje wtyczki według klucza i ustawienia krzywej; `vtherm_smart_boiler/curve` — punkty krzywej dla ustawień w użyciu albo dla wartości
   roboczych, bez zapisu, z `core/curve_view.py` (krzywa przy temperaturze pokojowej w użyciu,
   potem limity, tak jak decyduje sterowanie przed korektą komfortu, potrzebą obiegu i rampą), ze
   sprawdzeniami z ustawień według ich kluczy tłumaczeń; `vtherm_smart_boiler/days` — podsumowania
@@ -170,7 +170,11 @@ docs/                                     dokumentacja, osobny katalog na każdy
   `vtherm_smart_boiler/burns` — palenia z ostatniej analizy monitora tak,
   jak je sklasyfikował (ogrzewanie, ciepła woda, nieznane), więc strona rysuje palenia samego
   monitora; `vtherm_smart_boiler/journal` — dziennik (zob. [Stan trwały](#6-stan-trwały)), od
-  podanej chwili, jeśli ją podano; oraz jeden zapis, tylko dla administratora:
+  podanej chwili, jeśli ją podano; `vtherm_smart_boiler/hot_water` (I14.20) — ładowania ciepłej
+  wody kotła tak, jak `core/hot_water.py` czyta je z historii „ciepła woda aktywna” i temperatury
+  ciepłej wody: ostatnie zakończone, trwające teraz, te od północy strony z ich czasem, a przy
+  zasobniku różnica startu z ostatnich 10 ładowań z widzianym początkiem (ich mediana, od 3);
+  oraz jeden zapis, tylko dla administratora:
   `vtherm_smart_boiler/curve/save` zapisuje nachylenie i przesunięcie krzywej oraz, na poziomie
   zaawansowanym, rampę i odstęp decyzji (I14.12) **przez własne ustawienia wtyczki** — uruchomione
   z danymi strony otwierają własny formularz strony, którego nie pokazuje żadne menu, wypełniony
@@ -186,7 +190,12 @@ docs/                                     dokumentacja, osobny katalog na każdy
   pomocniczej 29; nie jest liczona ponownie, więc zmiana pokoi nie przesuwa wody (I14.12, decyzja
   właściciela z 2026-11-30). Ich schematy używają `probatio`, jak własne polecenia Home Assistanta od 2026.10.
   Zakładka „Stan i alarmy” zapomina zmierzoną wartość budynku własnymi przyciskami wtyczki
-  (`button.press`), dostępnymi tylko dla administratora, po potwierdzeniu.
+  (`button.press`), dostępnymi tylko dla administratora, po potwierdzeniu. Kafelek ciepłej wody
+  (I14.20) wywołuje akcje samego Home Assistanta na własnych encjach użytkownika, tylko dla
+  administratora: `number.set_value`, `input_number.set_value` albo
+  `water_heater.set_temperature` w granicach encji; `switch`/`input_boolean.turn_on`/`turn_off`
+  albo `select.select_option`; `script.turn_on` albo `button.press`. Backend wtyczki niczego dla
+  ciepłej wody nie zapisuje.
 
 ## 3. Zadania komponentów
 
