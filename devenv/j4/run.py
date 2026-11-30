@@ -1383,7 +1383,9 @@ async def C6(r: Run):
     """no outdoor reading at all: the last value held 1 h (the owner's decision of 2026-11-30;
     3 h before), with a repair issue after 15 min naming it; then the last day's mean of the
     recorded readings — the cold-day value where under 6 h were recorded (I14.11, the owner's
-    answer) — never zero heat; a reading back ends both"""
+    answer) — never zero heat; a reading back ends both. After the cold day the water falls back
+    to the curve's at its next decision, at once: the ramp holds a rise only (the owner's
+    decision of 2026-11-30)"""
     await r.switch(True)
     await r.ha.wait(60)
     for sig in ("outdoor", "weather"):
@@ -1425,6 +1427,32 @@ async def C6(r: Run):
     r.check(not any(i.startswith("outdoor_lost_") for i in issues), f"issue gone: {issues}")
     back = (await r.st("control_state"))["attributes"].get("outdoor_source")
     r.check(back in ("sensor", "weather"), f"a reading back: {back}")
+    if source != "cold_day":
+        r.note("no fall to see: the day's mean stood in, the water near the curve's already")
+        return
+    # The cold day's water (the curve at −15 °C) falls to the curve's at the next decision (5 min
+    # at most) — written at once, not 1 K a minute: the ramp holds a rise only.
+    high = sp[-1][1] if sp else None
+    t_back = time.time()
+    fell = await r.ha.until(lambda: _target_below(r, None if high is None else high - 5.0), 420, 15)
+    await r.ha.wait(40)  # one keep-alive past the decision
+    st = await r.st("control_state")
+    target = st["attributes"].get("target")
+    written = [v for _k, v in r.cmds(t_back, "setpoint")]
+    r.check(
+        fell is not None
+        and isinstance(target, (int, float))
+        and bool(written)
+        and abs(written[-1] - target) <= 0.5
+        and "ramp" not in (st["attributes"].get("reasons") or []),
+        f"the fall from the cold day written at once: from {high} to target {target}, "
+        f"written {written[-3:]}, reasons {st['attributes'].get('reasons')}",
+    )
+
+
+async def _target_below(r: Run, value: float | None) -> bool:
+    target = await r.attr("control_state", "target")
+    return value is not None and isinstance(target, (int, float)) and target < value
 
 
 SCENARIOS.update({f.__name__: f for f in (D4, E4, C6)})
