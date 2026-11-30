@@ -103,7 +103,7 @@ class Panels:
 async def set_up_api(hass: HomeAssistant) -> None:
     """The APIs the runner uses, before the test client starts the web server, whose routes
     then freeze (Home Assistant 2026.10 refuses a view registered after)."""
-    for component in ("websocket_api", "config", "repairs", "diagnostics"):
+    for component in ("api", "websocket_api", "config", "repairs", "diagnostics"):
         assert await async_setup_component(hass, component, {})
 
 
