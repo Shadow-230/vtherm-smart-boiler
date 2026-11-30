@@ -293,12 +293,22 @@ serves is underfloor — and a shift of 0, stored once by `config.with_default_c
 `number` entities, suggested from the registry; the tile spans a row, the view sends
 `vt_thresholds: null` without control.
 
-#### I14.13 Home Assistant's units (decision 3, N13)
+#### I14.13 Home Assistant's units (decision 3, N13) ✅
 
 Every temperature and temperature difference is shown, asked and published in Home Assistant's
 unit: in the forms, on the page, in the entities and in the messages. No K anywhere. Inside, °C
 (I14.2). Bounds and steps are converted and rounded to sensible steps (decided in the step). The
 tests also run in °F.
+
+Built: 13 number fields in 7 forms (10 temperatures; the shift, the comfort limit and the ramp
+differences), 18 text placeholders (`config.TEXT_VALUES`), 9 issues, the page. A difference is
+converted by scale only (1 K = 1.8 °F); the units per kelvin follow Home Assistant's (°C·d or
+°F·d, kW/°C or kW/°F, m³/°C·d); attributes with a temperature or a difference are in Home
+Assistant's unit, as its climate and weather entities do (PB-82 replaced); diagnostics stay in °C
+with a `units` label. In °F, whole degrees where °C steps by 0.5 or 1, tenths where by tenths,
+bounds rounded inward; a value submitted as shown keeps its stored value exactly. No migration.
+The hot-water setpoint keeps its entity's own unit. Tests: `tests/integration/test_fahrenheit.py`,
+the acceptance test in °F, vitest `units.test.ts`, four °F screenshots.
 
 **Stop C.**
 
