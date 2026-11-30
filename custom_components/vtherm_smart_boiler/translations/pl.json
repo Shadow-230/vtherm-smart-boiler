@@ -20,12 +20,12 @@
         "description": "Co wtyczka robi z kotłem. Pełne sterowanie ustala temperaturę wody i włącza grzanie; wł./wył. tylko włącza grzanie; samo monitorowanie niczego nie zapisuje. Wybór trybu niczego nie włącza: sterowanie zostaje wyłączone, dopóki po jego ustawieniu nie zaznaczysz „Sterowanie włączone” w opcjach integracji.",
         "data": {
           "control_mode": "Tryb sterowania",
-          "condensing": "Kocioł kondensacyjny",
+          "technology": "Technologia kotła",
           "dhw_priority": "Ciepła woda ma priorytet"
         },
         "data_description": {
           "control_mode": "Bez wartości domyślnej: wybierany świadomie. Pokazane są tylko tryby, które umie połączenie.",
-          "condensing": "Kocioł kondensacyjny dostaje progi spalin dla kondensacji i jest oceniany po tym, jak często kondensuje. Zła odpowiedź ostrzega za późno albo na darmo i zniekształca werdykt.",
+          "technology": "Kondensacyjny (domyślnie), niskotemperaturowy albo standardowy — rodzaje z dyrektywy UE 92/42; mówi o tym tabliczka znamionowa albo instrukcja. Kocioł kondensacyjny dostaje progi spalin dla kondensacji i jest oceniany po tym, jak często kondensuje. Odpowiedź ustala też domyślną najniższą temperaturę wody: {hard_min_default} dla kotła kondensacyjnego; {hard_min_low_temperature} dla niskotemperaturowego, który według dyrektywy pracuje stale przy {low_temperature_from}–{hard_min_low_temperature}; żadnej dla standardowego — pytamy o wartość z jego instrukcji. Zła odpowiedź ostrzega za późno albo na darmo, zniekształca werdykt i może pozwolić kotłowi, który nie kondensuje, pracować na za zimnej wodzie.",
           "dhw_priority": "Włączone (domyślnie): podczas ciepłej wody pokoje nie dostają ciepła — kocioł dwufunkcyjny albo zasobnik na zaworze trójdrogowym. Wyłączone: jedno i drugie naraz. Zła odpowiedź sprawia, że czujnik „Kocioł nie daje ciepła” myli się podczas ciepłej wody."
         }
       },
@@ -327,7 +327,7 @@
           "comfort_correction_max_k": "Największa korekta komfortu"
         },
         "data_description": {
-          "hard_min": "Najniższa temperatura wody, jaką ustawia wtyczka. Domyślnie {hard_min_default}. Za niska: przy łagodnej pogodzie kocioł raz po raz się wyłącza, a kocioł niekondensacyjny kondensuje w kominie — weź ją z instrukcji. Wtyczka może zaproponować wartość; sama nigdy jej nie zmienia.",
+          "hard_min": "Najniższa temperatura wody, jaką ustawia wtyczka. Domyślna wartość zależy od technologii kotła: {hard_min_default} dla kotła kondensacyjnego (regulator Vaillanta zaczyna jeszcze niżej); {hard_min_low_temperature} dla kotła niskotemperaturowego (dyrektywa UE 92/42: pracuje stale przy {low_temperature_from}–{hard_min_low_temperature}); żadnej dla kotła standardowego — wpisz wartość z jego instrukcji, często dużo wyższą (ASHRAE Guideline 36: {standard_supply_g36}). Wartość zostawiona z innej technologii jest pytana od nowa. Za niska: przy łagodnej pogodzie kocioł raz po raz się wyłącza, a kocioł, który nie kondensuje, kondensuje w kominie. Za wysoka: woda cieplejsza, niż potrzebują pokoje. Wtyczka może zaproponować wartość; sama nigdy jej nie zmienia.",
           "comfort_correction": "Domyślnie wyłączona. Włączona: gdy pokój przez godzinę (i dwa swoje cykle VT) nie dochodzi do nastawy przy całkiem otwartym zaworze, woda rośnie ponad krzywą — najwyżej {one_degree} na cztery cykle najwolniejszego pokoju, nigdy szybciej niż {one_degree} na 30 min, {correction_day} na dobę, do limitu — i spada dwa razy szybciej; nie, gdy inna strefa jest za ciepła, pokój jeszcze się nagrzewa po podniesieniu nastawy albo rosną starty. Gdy każdy pokój jest otwarty poniżej 70 %, obniża wodę pod krzywą, powoli (najwyżej {one_degree} na 2 h) i najwyżej o {trim_max}, nigdy poniżej najniższej temperatury wody. Koszt: ponad krzywą więcej gazu i więcej startów; pod nią pokój może wolniej się nagrzewać. Przy strefach TPI w VT może stać na limicie: w symulacji do około 1,5 razy więcej startów za mniej niż {comfort_gain} komfortu. Gdy pokój zostaje zimny, najpierw podnieś krzywą.",
           "comfort_correction_max_k": "O ile ponad krzywą korekta może podnieść wodę. Domyślnie {correction_default}; rośnie najwyżej {correction_day} na dobę. To jedyne ograniczenie ponad krzywą. Pod krzywą obniża wodę najwyżej o {trim_max} i nigdy o więcej niż ten limit. Wyżej: więcej gazu i cieplejsza woda dla pokoi, które jej nie potrzebują; korekta stojąca na limicie znaczy, że krzywa jest za niska."
         }
@@ -515,13 +515,13 @@
         "data": {
           "control_on": "Sterowanie włączone",
           "control_mode": "Tryb sterowania",
-          "condensing": "Kocioł kondensacyjny",
+          "technology": "Technologia kotła",
           "dhw_priority": "Ciepła woda ma priorytet"
         },
         "data_description": {
           "control_on": "Włączone: wtyczka steruje kotłem tak, jak ustawiają to pozycje sterowania (eksperymentalne). Wyłączone: od razu oddaje kocioł jego własnemu sterownikowi. Działa po „Zapisz i zakończ”. Gdy coś nie pozwala sterowaniu działać, czeka; stan sterowania mówi dlaczego.",
           "control_mode": "Bez wartości domyślnej: wybierany świadomie. Pokazane są tylko tryby, które umie połączenie.",
-          "condensing": "Kocioł kondensacyjny dostaje progi spalin dla kondensacji i jest oceniany po tym, jak często kondensuje. Zła odpowiedź ostrzega za późno albo na darmo i zniekształca werdykt.",
+          "technology": "Kondensacyjny (domyślnie), niskotemperaturowy albo standardowy — rodzaje z dyrektywy UE 92/42; mówi o tym tabliczka znamionowa albo instrukcja. Kocioł kondensacyjny dostaje progi spalin dla kondensacji i jest oceniany po tym, jak często kondensuje. Odpowiedź ustala też domyślną najniższą temperaturę wody: {hard_min_default} dla kotła kondensacyjnego; {hard_min_low_temperature} dla niskotemperaturowego, który według dyrektywy pracuje stale przy {low_temperature_from}–{hard_min_low_temperature}; żadnej dla standardowego — pytamy o wartość z jego instrukcji. Zła odpowiedź ostrzega za późno albo na darmo, zniekształca werdykt i może pozwolić kotłowi, który nie kondensuje, pracować na za zimnej wodzie.",
           "dhw_priority": "Włączone (domyślnie): podczas ciepłej wody pokoje nie dostają ciepła — kocioł dwufunkcyjny albo zasobnik na zaworze trójdrogowym. Wyłączone: jedno i drugie naraz. Zła odpowiedź sprawia, że czujnik „Kocioł nie daje ciepła” myli się podczas ciepłej wody."
         }
       },
@@ -844,7 +844,7 @@
           "comfort_correction_max_k": "Największa korekta komfortu"
         },
         "data_description": {
-          "hard_min": "Najniższa temperatura wody, jaką ustawia wtyczka. Domyślnie {hard_min_default}. Za niska: przy łagodnej pogodzie kocioł raz po raz się wyłącza, a kocioł niekondensacyjny kondensuje w kominie — weź ją z instrukcji. Wtyczka może zaproponować wartość; sama nigdy jej nie zmienia.",
+          "hard_min": "Najniższa temperatura wody, jaką ustawia wtyczka. Domyślna wartość zależy od technologii kotła: {hard_min_default} dla kotła kondensacyjnego (regulator Vaillanta zaczyna jeszcze niżej); {hard_min_low_temperature} dla kotła niskotemperaturowego (dyrektywa UE 92/42: pracuje stale przy {low_temperature_from}–{hard_min_low_temperature}); żadnej dla kotła standardowego — wpisz wartość z jego instrukcji, często dużo wyższą (ASHRAE Guideline 36: {standard_supply_g36}). Wartość zostawiona z innej technologii jest pytana od nowa. Za niska: przy łagodnej pogodzie kocioł raz po raz się wyłącza, a kocioł, który nie kondensuje, kondensuje w kominie. Za wysoka: woda cieplejsza, niż potrzebują pokoje. Wtyczka może zaproponować wartość; sama nigdy jej nie zmienia.",
           "comfort_correction": "Domyślnie wyłączona. Włączona: gdy pokój przez godzinę (i dwa swoje cykle VT) nie dochodzi do nastawy przy całkiem otwartym zaworze, woda rośnie ponad krzywą — najwyżej {one_degree} na cztery cykle najwolniejszego pokoju, nigdy szybciej niż {one_degree} na 30 min, {correction_day} na dobę, do limitu — i spada dwa razy szybciej; nie, gdy inna strefa jest za ciepła, pokój jeszcze się nagrzewa po podniesieniu nastawy albo rosną starty. Gdy każdy pokój jest otwarty poniżej 70 %, obniża wodę pod krzywą, powoli (najwyżej {one_degree} na 2 h) i najwyżej o {trim_max}, nigdy poniżej najniższej temperatury wody. Koszt: ponad krzywą więcej gazu i więcej startów; pod nią pokój może wolniej się nagrzewać. Przy strefach TPI w VT może stać na limicie: w symulacji do około 1,5 razy więcej startów za mniej niż {comfort_gain} komfortu. Gdy pokój zostaje zimny, najpierw podnieś krzywą.",
           "comfort_correction_max_k": "O ile ponad krzywą korekta może podnieść wodę. Domyślnie {correction_default}; rośnie najwyżej {correction_day} na dobę. To jedyne ograniczenie ponad krzywą. Pod krzywą obniża wodę najwyżej o {trim_max} i nigdy o więcej niż ten limit. Wyżej: więcej gazu i cieplejsza woda dla pokoi, które jej nie potrzebują; korekta stojąca na limicie znaczy, że krzywa jest za niska."
         }
@@ -1042,6 +1042,13 @@
         "through_boiler": "Mieszany przez kocioł",
         "separate": "Sterowany przez inną automatykę (mieszacz, pompa)",
         "passive_fixed": "Termostatyczny zawór mieszający (stały)"
+      }
+    },
+    "technology": {
+      "options": {
+        "condensing": "Kondensacyjny",
+        "low_temperature": "Niskotemperaturowy (nie kondensuje)",
+        "standard": "Standardowy (nie kondensuje)"
       }
     },
     "unmixed_underfloor": {
@@ -1603,6 +1610,7 @@
               "underfloor_without_max_flow": "Ogrzewanie podłogowe na obiegu bez mieszania nie ma ustawionego maksimum",
               "underfloor_not_answered": "Brak odpowiedzi o podłogówce bez mieszacza na obiegu prosto z kotła",
               "no_vt_boiler_helper": "Nie wybrano pomocnika kotła centralnego VT",
+              "lowest_water_from_manual": "Brak najniższej temperatury wody wpisanej dla kotła bez kondensacji",
               "off_setpoint_not_below_hard_min": "„Wyłączone” nie jest poniżej najniższej temperatury wody",
               "hand_back_switch_not_writable": "Typu zapisu przełącznika sterowania zewnętrznego nie można użyć",
               "hand_back_value_above_max": "Wartość oddania przekracza maksimum",
@@ -2277,6 +2285,7 @@
               "underfloor_without_max_flow": "Ogrzewanie podłogowe na obiegu bez mieszania nie ma ustawionego maksimum",
               "underfloor_not_answered": "Brak odpowiedzi o podłogówce bez mieszacza na obiegu prosto z kotła",
               "no_vt_boiler_helper": "Nie wybrano pomocnika kotła centralnego VT",
+              "lowest_water_from_manual": "Brak najniższej temperatury wody wpisanej dla kotła bez kondensacji",
               "off_setpoint_not_below_hard_min": "„Wyłączone” nie jest poniżej najniższej temperatury wody",
               "hand_back_switch_not_writable": "Typu zapisu przełącznika sterowania zewnętrznego nie można użyć",
               "hand_back_value_above_max": "Wartość oddania przekracza maksimum",
@@ -2984,6 +2993,9 @@
     },
     "control_not_running": {
       "message": "Wtyczka nie steruje teraz kotłem: sterowanie nie jest ustawione albo wtyczka nie działa."
+    },
+    "blocked_lowest_water_from_manual": {
+      "message": "Kocioł jest niskotemperaturowy albo standardowy: wpisz jego najniższą temperaturę wody z instrukcji w opcjach sterowania (Najniższa woda i korekta komfortu). Wartość zostawiona z innej odpowiedzi nie jest używana. Inne powody: {count} (wszystkie są wymienione w stanie sterowania)."
     },
     "blocked_no_vt_boiler_helper": {
       "message": "Kocioł centralny Versatile Thermostat decyduje, czy kocioł grzeje, przez pomocnika wł./wył. (input_boolean), którego przełącza: utwórz go, skieruj na niego polecenia kotła centralnego VT i wybierz go w opcjach sterowania (Zachowanie sterowania). Inne powody: {count} (wszystkie są wymienione w stanie sterowania)."

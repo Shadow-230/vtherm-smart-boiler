@@ -68,12 +68,14 @@ from .config import (
     OUTSIDE_BOILER,
     REQUEST_ENTITY,
     SECTION_CODES,
+    TECHNOLOGY,
     UNMIXED_UNDERFLOOR,
     UNMIXED_UNDERFLOOR_ANSWERS,
     ConfigError,
     EntryConfig,
     boiler_fact,
     circuit_label,
+    lowest_water_rule,
     rooms_from_vt,
     section_fits,
     text_placeholders,
@@ -124,6 +126,7 @@ from .control_config import (
     GATEWAY_TOPOLOGIES,
     HAND_BACK_TIMEOUT_DEFAULT_MIN,
     HAND_BACK_TIMEOUT_MIN,
+    HARD_MIN_FOR,
     INTERFACE_CONTROL_KEYS,
     MODULATION_CAP_ENTITY,
     MQTT_TOPIC_KEYS,
@@ -170,7 +173,13 @@ from .core.alarms import (
 )
 from .core.curve import HeatingCurve, curve_of
 from .core.guards import WriteType
-from .core.installation import BoilerClass, BoilerType, CircuitControl, HeatSource
+from .core.installation import (
+    BoilerClass,
+    BoilerTechnology,
+    BoilerType,
+    CircuitControl,
+    HeatSource,
+)
 from .core.metrics import ModulationScale
 from .core.parameters import Estimate, ParameterKey, ParameterSet, Source
 from .core.relay import TIMER_MIN_S, RelayPowerOn, RelayReports, RelayRest, RelayTimer
@@ -570,9 +579,9 @@ DHW_PRIORITY = "dhw_priority"
 CONNECTION_STEP_KEYS = (CONNECTION, HEAT_SOURCE, BOILER_TYPE)
 # The boiler's keys the panels write: a stored value of them this version cannot read is fixed
 # there (P-70).
-PANEL_BOILER_KEYS = ("class", "dhw", "condensing")
+PANEL_BOILER_KEYS = ("class", "dhw", "condensing", TECHNOLOGY)
 # What the mode panel asks (I8, decision D1): a stored value of it is fixed there.
-MODE_STEP_SUBJECTS = (CONTROL_MODE, "condensing", DHW_PRIORITY)
+MODE_STEP_SUBJECTS = (CONTROL_MODE, "condensing", TECHNOLOGY, DHW_PRIORITY)
 
 
 def _stored_boiler(options: Mapping[str, Any]) -> Mapping[str, Any]:
@@ -665,11 +674,25 @@ def _meaningful(options: Mapping[str, Any]) -> dict[str, Any]:
     return {key: value for key, value in options.items() if key not in NOT_RELOADED}
 
 
+def _suggested_technology(boiler: Mapping[str, Any]) -> Any:
+    """The boiler's technology as the mode panel offers it (the owner's decision of 2026-11-30):
+    the one stored; for an entry made before the question, condensing where it said so or said
+    nothing — the earlier default —, else none: low-temperature or standard, chosen on
+    purpose."""
+    if TECHNOLOGY in boiler:
+        return _choice(boiler[TECHNOLOGY], BoilerTechnology, vol.UNDEFINED)
+    if boiler.get("condensing", True) is False:
+        return vol.UNDEFINED
+    return BoilerTechnology.CONDENSING.value
+
+
 def mode_schema(options: dict[str, Any], control_on: bool | None = None) -> vol.Schema:
     """The second panel (decisions 6, 7, 8): the control mode the connection can do, with no
-    default; condensing for a boiler that burns fuel; the hot-water priority for one that heats
-    hot water — on by default, as the plugin took it before. ``control_on``: the running entry's
-    wish to control, shown first where control runs (I11.1); ``None``: not shown."""
+    default; the technology for a boiler that burns fuel — condensing, low-temperature or
+    standard (the owner's decision of 2026-11-30; it was "condensing", yes or no); the hot-water
+    priority for one that heats hot water — on by default, as the plugin took it before.
+    ``control_on``: the running entry's wish to control, shown first where control runs (I11.1);
+    ``None``: not shown."""
     boiler = _stored_boiler(options)
     modes = modes_offered(options)
     fields: dict[Any, Any] = {}
@@ -680,8 +703,8 @@ def mode_schema(options: dict[str, Any], control_on: bool | None = None) -> vol.
     )
     source = _known(HeatSource, boiler.get(HEAT_SOURCE))
     if source is None or source.burns_fuel:
-        fields[vol.Required("condensing", default=boiler.get("condensing", True))] = (
-            selector.BooleanSelector()
+        fields[vol.Required(TECHNOLOGY, default=_suggested_technology(boiler))] = _select(
+            TECHNOLOGY, [t.value for t in BoilerTechnology]
         )
     kind = _known(BoilerType, boiler.get(BOILER_TYPE))
     if kind is None or kind.heats_hot_water:
@@ -931,10 +954,17 @@ def apply_interface(
 def apply_mode(options: dict[str, Any], user_input: dict[str, Any]) -> None:
     """The second panel's answers; the class follows the connection and the mode (decision 2) —
     an entry made before the connection question keeps the class it has, which no connection
-    decides. An electric boiler does not condense; one without hot water keeps no priority."""
+    decides. The technology is stored with "condensing" beside it, which the monitor and a
+    version without the question read; an electric boiler does not condense and has none. One
+    without hot water keeps no priority."""
     boiler = dict(_stored_boiler(options))
     boiler[CONTROL_MODE] = user_input[CONTROL_MODE]
-    boiler["condensing"] = user_input.get("condensing", False)  # not shown: it burns nothing
+    technology = user_input.get(TECHNOLOGY)
+    boiler["condensing"] = technology == BoilerTechnology.CONDENSING.value
+    if technology is None:
+        boiler.pop(TECHNOLOGY, None)  # not shown: it burns nothing
+    else:
+        boiler[TECHNOLOGY] = technology
     if DHW_PRIORITY in user_input:
         boiler[DHW_PRIORITY] = user_input[DHW_PRIORITY]
     else:
@@ -2132,18 +2162,38 @@ def vt_helper_error(hass: HomeAssistant, entity: object) -> str | None:
     return None
 
 
+def lowest_water_default(options: Mapping[str, Any]) -> Any:
+    """The lowest water temperature the "Heating curve" item offers (the owner's decision of
+    2026-11-30): the one stored, where it stands for the boiler's technology; else the
+    technology's default — none for a standard boiler, or one not said to condense: its
+    manual's value is entered on purpose. A stored value is never lowered: a low-temperature
+    boiler's below 40 °C, kept from a condensing answer, is offered as 40 °C."""
+    rule = lowest_water_rule(options)
+    control = _mapping(options.get(CONTROL))
+    stored = control.get("hard_min")
+    if stored not in (None, "") and rule.confirmed(control.get(HARD_MIN_FOR)):
+        return stored
+    default = rule.default
+    if default is None:
+        return vol.UNDEFINED
+    if isinstance(stored, int | float) and not isinstance(stored, bool):
+        return max(float(stored), default)
+    return default
+
+
 def control_curve_schema(options: dict[str, Any]) -> vol.Schema:
-    """The "Heating curve" item (I8, decision H2): the lowest water temperature, and the comfort
-    correction and its limit together; all at both levels. The curve's slope and shift are the
-    Boiler page's (I14.12, ``page_schema``); no room temperature, bend or fallback setpoint is
-    asked (I14.11, the owner's notes 14, 16, 17)."""
+    """The "Heating curve" item (I8, decision H2): the lowest water temperature — its default by
+    the boiler's technology (``lowest_water_default``) —, and the comfort correction and its
+    limit together; all at both levels. The curve's slope and shift are the Boiler page's
+    (I14.12, ``page_schema``); no room temperature, bend or fallback setpoint is asked (I14.11,
+    the owner's notes 14, 16, 17)."""
     control = options.get(CONTROL, {})
 
     def default(key: str) -> Any:
         return control.get(key, CONTROL_DEFAULTS[key])
 
     fields: dict[Any, Any] = {
-        vol.Required("hard_min", default=default("hard_min")): _number(
+        vol.Required("hard_min", default=lowest_water_default(options)): _number(
             *CONTROL_BOUNDS["hard_min"], 0.5, "°C"
         ),
         # I8 (decision F2): the highest water temperature is the circuit's.
@@ -2546,6 +2596,13 @@ def apply_control_curve(options: dict[str, Any], user_input: dict[str, Any]) -> 
     control = dict(options.get(CONTROL, {}))
     keys = ("hard_min", "comfort_correction", "comfort_correction_max_k")
     _set_or_drop(control, user_input, keys)
+    # The owner's decision of 2026-11-30: the technology the lowest was entered for, so a
+    # low-temperature or standard boiler runs only on a value entered for it.
+    technology = lowest_water_rule(options).technology
+    if technology is None or "hard_min" not in control:
+        control.pop(HARD_MIN_FOR, None)
+    else:
+        control[HARD_MIN_FOR] = technology.value
     options[CONTROL] = control
 
 

@@ -150,6 +150,10 @@ ROWS: list[tuple[str, Any, Any]] = [
     ("the shift's bounds", curve.SHIFT_BOUNDS, (-15.0, 15.0)),
     ("a fixed mild bend of 1.2 (the owner's answer 1b)", curve.CURVE_BEND, 1.2),
     ("the 25 C migration floor", control_config.MIGRATED_HARD_MIN, 25.0),
+    # The owner's decision of 2026-11-30: the lowest water by the boiler's technology.
+    ("the lowest water: 20 C condensing", limits.LOWEST_WATER_CONDENSING, 20.0),
+    ("the lowest water: 40 C low-temperature", limits.LOWEST_WATER_LOW_TEMPERATURE, 40.0),
+    ("the lowest water: 10-75 C", control_config.CONTROL_BOUNDS["hard_min"], (10.0, 75.0)),
     ("a flow rise of 5 K as proof of heat", relay.PROOF_FLOW_RISE_K, 5.0),
     ("20 remembered contexts", relay.CONTEXTS_KEPT, 20),
     ("50 % known flame", alarms.KNOWN_SHARE, 0.5),

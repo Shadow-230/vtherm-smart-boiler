@@ -137,8 +137,10 @@ Only one entry of the integration can exist: it runs one boiler.
 2. **Create the entry.** Settings → Devices & services → Add integration → **Smart Boiler for
    Versatile Thermostat**. The first panels ask how the boiler is connected, its heat source
    (natural gas, LPG, oil, electric or other) and type, and the control mode — full control,
-   on/off or monitoring only. Nothing is chosen for you and nothing is switched on. Then pick a
-   name and the level of detail; the level changes only what you see.
+   on/off or monitoring only. A boiler that burns fuel is also asked its **technology**:
+   condensing (the default), low-temperature or standard, as EU Directive 92/42 names them; the
+   data plate or the manual says which. Nothing is chosen for you and nothing is switched on. Then
+   pick a name and the level of detail; the level changes only what you see.
 3. **Go through the menu.** Each section is one form; confirming it brings you back to the menu,
    and nothing is created yet. A section that does not apply is not shown. **Configuration
    incomplete** opens the next section to confirm, or one with a problem. **Create** appears once
@@ -459,10 +461,23 @@ While heating is on, the plugin sets the boiler's water (flow) temperature:
 
    **After an upgrade** the plugin turns the curve you had into a slope and shift that give
    nearly the same water: within about 1 °C, over the heating season's outdoor temperatures. Check the new values once on the Boiler page.
-2. **Lowest water temperature** — the curve never goes below it. Default 20 °C (provisional).
-   Too low, and the boiler may stop by itself again and again in mild weather; a boiler that does
-   not condense may condense in its flue. Take the value from the boiler's manual. The monitor
-   may suggest a higher value if it sees many short burns; nothing changes by itself.
+2. **Lowest water temperature** — the curve never goes below it. Its default follows the
+   boiler's technology:
+   - **condensing:** 20 °C. Such a boiler is meant to run on cool water; Vaillant's VRC 470
+     controller even starts at 15 °C.
+   - **low-temperature:** 40 °C. EU Directive 92/42 defines such a boiler as one that runs
+     continuously at a supply of 35 to 40 °C, so the plugin takes the upper end.
+   - **standard:** no default. Enter the lowest flow temperature from its manual; it is often far
+     higher (ASHRAE Guideline 36 uses 68 °C for boilers that do not condense). Until you enter it,
+     control stays off.
+
+   It goes from 10 to 75 °C. A value you stored earlier is never lowered: after an update it
+   stays as it was. If you then say the boiler is low-temperature or standard, the plugin asks
+   for the value again (**Lowest water and comfort correction**) and control waits until you
+   save it. Too low, and the boiler may stop by itself again and again in mild weather; a boiler
+   that does not condense may condense in its flue and corrode. Too high: warmer water than the
+   rooms need. The monitor may suggest a higher value if it sees many short burns; nothing
+   changes by itself.
 3. **What other circuits need** — while it asks, the water never goes below the need of a
    circuit controlled by other automation; nothing is added to it. A fixed valve sets no lower
    bound: the boiler follows its curve, and the valve stands open while the water is at or below
@@ -1726,7 +1741,7 @@ risks. The main ones — described, not advised:
 | Setpoint ramp (advanced, Boiler page) | 1 °C per minute, on a rise only (Siemens RVL482, Danfoss ECL, Weil-McLain NURO) | faster: sudden jumps of the burner's power and noise in the pipes; slower warms rooms up late |
 | Decision interval (advanced, Boiler page) | 5 min | shorter follows the weather sooner but moves the water more often; heating on and off follows VT at once anyway |
 | VT's two thresholds (**Control behaviour**) | VT's own entities suggested; optional | only for the Boiler page's tile; the plugin never reads them. With a device threshold of 1, one valve held slightly open keeps the boiler running |
-| Lowest water temperature | 20 °C (provisional) | too low: in mild weather the boiler stops by itself again and again, and a non-condensing boiler condenses in its flue (its manual gives the value) |
+| Lowest water temperature | by the boiler's technology: condensing 20 °C (Vaillant VRC 470: 15 °C), low-temperature 40 °C (EU Directive 92/42: 35–40 °C), standard none — its manual's value (ASHRAE Guideline 36: 68 °C) | too low: in mild weather the boiler stops by itself again and again, and a boiler that does not condense condenses in its flue; too high: warmer water than the rooms need |
 | A circuit's highest water temperature | 70 °C where empty | caps every setpoint on circuits fed straight from the boiler; the boiler may overshoot it by its own hysteresis |
 | Its too-hot alarm | the maximum + 5 °C, for 10 min | information only; too high lets a real overshoot pass unreported |
 | Comfort correction | off; switched on, up to 3 °C (at most 10 °C), rising at most 3 °C a day, after a room has been short for an hour; down to 3 °C below the curve while every room is well satisfied | raises the water for a room that stays short of its target; with TPI zones it can hold the water higher and multiply the burner's starts; below the curve a room may warm up more slowly |

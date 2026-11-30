@@ -2064,23 +2064,25 @@ async def _control_is(r: Run, state: str) -> bool:
 
 
 async def I1(r: Run):
-    """I11.1: "Control on" ticked together with another change in "Control mode" (condensing):
-    the entry reloads and the reload's new run takes the boiler — the old one, its options being
-    replaced, never takes it, so nothing is handed back at its stop"""
+    """I11.1: "Control on" ticked together with another change in "Control mode" (the hot-water
+    priority — the technology, "condensing" before, would block control for a lowest water not
+    entered for it since 2026-11-30): the entry reloads and the reload's new run takes the
+    boiler — the old one, its options being replaced, never takes it, so nothing is handed back
+    at its stop"""
     entry_id = (await r.ha.entry("vtherm_smart_boiler"))["entry_id"]
     seen = await save_options(r.ha.rest, entry_id, {}, ("mode",))
-    condensing = seen["seen"]["mode"].get("condensing")
-    if not isinstance(condensing, bool):
-        raise NotRun('"Control mode" shows no condensing question on this instance')
+    priority = seen["seen"]["mode"].get("dhw_priority")
+    if not isinstance(priority, bool):
+        raise NotRun('"Control mode" shows no hot-water priority on this instance')
     await r.ha.wait(30)
     t = time.time()
     try:
         await save_options(
             r.ha.rest,
             entry_id,
-            {CONTROL_ON: True, "condensing": not condensing},
+            {CONTROL_ON: True, "dhw_priority": not priority},
             ("mode",),
-            required=[CONTROL_ON, "condensing"],
+            required=[CONTROL_ON, "dhw_priority"],
         )
         await r.ha.wait(60)
         r.ent.update(await r.ha.entities())
@@ -2096,7 +2098,7 @@ async def I1(r: Run):
     finally:
         await r.switch(False)
         await r.ha.wait(10)
-        await save_options(r.ha.rest, entry_id, {"condensing": condensing}, ("mode",))
+        await save_options(r.ha.rest, entry_id, {"dhw_priority": priority}, ("mode",))
         await r.ha.wait(30)
 
 

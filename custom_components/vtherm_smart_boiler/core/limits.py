@@ -23,6 +23,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 
+from .installation import BoilerTechnology
 from .readings import ZoneState
 
 
@@ -45,6 +46,58 @@ class FlowLimits:
     def __post_init__(self) -> None:
         if not 10.0 <= self.hard_min < self.hard_max <= 95.0:
             raise ValueError("hard limits must satisfy 10 <= minimum < maximum <= 95")
+
+
+# The lowest water temperature's default by the boiler's technology (the owner's decision of
+# 2026-11-30, "we update according to the publications"). A condensing boiler: 20 °C, a little
+# above Vaillant's VRC 470 controller, whose minimum flow defaults to 15 °C. A low-temperature
+# boiler: 40 °C, the upper end of EU Directive 92/42/EEC's definition (Art. 2: it runs
+# continuously at a supply of 35–40 °C). A standard boiler: none — its manual's value; ASHRAE
+# Guideline 36 (Addendum y, §5.21.4.1) puts the lowest supply of non-condensing plants at 155 °F
+# (68 °C) (research/2026-11-30-recommendations-literature.md, B12). A boiler that burns nothing has
+# no flue to condense in: the condensing boiler's.
+LOWEST_WATER_CONDENSING = 20.0
+LOWEST_WATER_LOW_TEMPERATURE = 40.0
+# The technologies whose stored lowest water stands only once entered for them.
+_ASKED_AGAIN = frozenset({BoilerTechnology.LOW_TEMPERATURE, BoilerTechnology.STANDARD})
+
+
+@dataclass(frozen=True, slots=True)
+class LowestWaterRule:
+    """What the lowest water temperature rests on: the boiler's technology (``None``: a boiler
+    not said to condense, its technology not answered — an entry made before the question) and
+    whether it burns fuel."""
+
+    technology: BoilerTechnology | None = BoilerTechnology.CONDENSING
+    burns_fuel: bool = True
+
+    @classmethod
+    def of(
+        cls, answered: BoilerTechnology | None, condensing: bool, burns_fuel: bool
+    ) -> LowestWaterRule:
+        """The rule from the setup's answers: the technology answered; for an entry made before
+        the question, condensing where it says so, else not known."""
+        if answered is None and condensing:
+            answered = BoilerTechnology.CONDENSING
+        return cls(answered, burns_fuel)
+
+    @property
+    def default(self) -> float | None:
+        """The default where none is stored; ``None``: none — the manual's value is asked."""
+        if not self.burns_fuel or self.technology is BoilerTechnology.CONDENSING:
+            return LOWEST_WATER_CONDENSING
+        if self.technology is BoilerTechnology.LOW_TEMPERATURE:
+            return LOWEST_WATER_LOW_TEMPERATURE
+        return None
+
+    def confirmed(self, set_for: object) -> bool:
+        """Whether a stored value stands: always for a boiler that condenses, burns nothing or
+        was not said which (never lowered, never dropped); for a low-temperature or standard
+        boiler only once entered for that technology (``set_for``, as the options store it) —
+        a value kept from a condensing answer would let it run too cool."""
+        if not self.burns_fuel or self.technology not in _ASKED_AGAIN:
+            return True
+        return self.technology is not None and set_for == self.technology.value
 
 
 @dataclass(frozen=True, slots=True)

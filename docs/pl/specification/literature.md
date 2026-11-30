@@ -59,6 +59,17 @@ pliki nie są trzymane w repozytorium. Przy każdej pozycji: co wtyczka z niej b
   przekroczone powyżej zasilania około 54 °C i ogranicznik temperatury na zasilaniu „z reguły”.
   Teksty niemieszanej podłogi: jej granica i ogranicznik, którym wtyczka nie jest. *Czytane
   online (wyciągi z wyszukiwania).*
+- Dyrektywa Rady 92/42/EWG w sprawie wymogów sprawności dla nowych kotłów wodnych opalanych
+  paliwem ciekłym lub gazowym, art. 2: kocioł niskotemperaturowy pracuje stale przy zasilaniu
+  35–40 °C, czasem z kondensacją; kocioł standardowy, niskotemperaturowy i kondensacyjny to jej
+  trzy rodzaje. Technologia, o którą pyta wtyczka, i najniższa woda kotła niskotemperaturowego,
+  40 °C. *Czytane online (wyciąg z wyszukiwania).*
+- Vaillant. *VRC 470, instrukcja instalacji*: krzywa grzewcza 0,2–4,0, fabrycznie 1,2; minimalne
+  zasilanie 15–90 °C, domyślnie 15 °C. Najniższa woda kotła kondensacyjnego, 20 °C, trochę
+  cieplej. *Czytane online (wyciąg z wyszukiwania).*
+- ASHRAE Guideline 36, Addendum y (2021), §5.21.4.1: najniższe zasilanie 90 °F (32 °C) dla
+  instalacji kondensacyjnych i 155 °F (68 °C) dla pozostałych. Dlaczego kocioł standardowy nie ma
+  domyślnej najniższej wody — pytamy o wartość z instrukcji — i ustawienie sięga 75 °C.
 
 ## Taktowanie palnika
 

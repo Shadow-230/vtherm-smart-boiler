@@ -70,7 +70,7 @@ from .core.installation import (
     Installation,
     Zone,
 )
-from .core.limits import FlowLimits
+from .core.limits import LOWEST_WATER_CONDENSING, FlowLimits, LowestWaterRule
 from .core.loop import DEFAULT_OFF_SETPOINT, LoopConfig
 from .core.relay import (
     REPEAT_DEFAULT_S,
@@ -100,9 +100,11 @@ OTGW_CH_REFRESH_S = KEEPALIVE_S
 # forms both read them here.
 CONTROL_DEFAULTS: Mapping[str, Any] = MappingProxyType(
     {
-        # The lowest water temperature (decision 2): 20 °C, provisional until K4. An entry whose
-        # control section had none keeps 25 °C, written by the entry migration.
-        "hard_min": 20.0,
+        # The lowest water temperature (decision 2): a condensing boiler's default, 20 °C — the
+        # default follows the boiler's technology (``core.limits.LowestWaterRule``, the owner's
+        # decision of 2026-11-30): 40 °C low-temperature, none standard. An entry whose control
+        # section had none keeps 25 °C, written by the entry migration.
+        "hard_min": LOWEST_WATER_CONDENSING,
         "hard_max": 70.0,
         "ramp_k_per_min": 1.0,
         "decision_interval_min": 5.0,
@@ -127,7 +129,9 @@ CURVE_DEFAULTS: Mapping[str, float] = MappingProxyType({"shift": 0.0})
 # refused, so control is left out: never run on a value the form would not take (PB-24).
 CONTROL_BOUNDS: Mapping[str, tuple[float, float]] = MappingProxyType(
     {
-        "hard_min": (10.0, 50.0),
+        # Up to 75 °C (50 °C until 2026-11-30): a standard boiler's manual may ask for 55–70 °C
+        # (ASHRAE Guideline 36: 68 °C); Vaillant's maximum flow defaults to 75 °C.
+        "hard_min": (10.0, 75.0),
         "hard_max": (30.0, 90.0),
         "comfort_correction_max_k": (0.5, 10.0),
         "ramp_k_per_min": (0.1, 10.0),
@@ -146,6 +150,10 @@ DESIGN_OUTDOOR_BOUNDS = (-45.0, 10.0)
 # section stored without one: 0.2.1's default, so no installation's floor drops silently
 # (provisional, K4).
 MIGRATED_HARD_MIN = 25.0
+# The owner's decision of 2026-11-30: the technology the lowest water temperature was entered for
+# (``BoilerTechnology``'s value), written with it by the "Heating curve" item. A low-temperature
+# or standard boiler runs only on a value entered for it (``LowestWaterRule.confirmed``).
+HARD_MIN_FOR = "hard_min_for"
 # I12 (the user's decision of 2026-11-25): the helper VT's central boiler switches — VT's decision
 # whether the boiler heats. An ``input_boolean`` the user creates; none by default.
 VT_HELPER = "vt_boiler_helper"
@@ -346,6 +354,9 @@ CONFIG_BLOCKERS = (
     "underfloor_not_answered",
     # I12: no helper for VT's central boiler picked, or one that is no input_boolean.
     "no_vt_boiler_helper",
+    # The owner's decision of 2026-11-30: a low-temperature or standard boiler without a lowest
+    # water temperature entered for it — its manual's value.
+    "lowest_water_from_manual",
     "off_setpoint_not_below_hard_min",
     "hand_back_switch_not_writable",
     "hand_back_value_above_max",
@@ -612,6 +623,9 @@ class ControlOptions:
     esphome_safe_start: bool = False
     # I12: the helper VT's central boiler switches — its state is VT's decision.
     vt_boiler_helper: str | None = None
+    # The owner's decision of 2026-11-30: a low-temperature or standard boiler has no lowest
+    # water temperature entered for it — control waits for its manual's value.
+    lowest_water_from_manual: bool = False
     # I14.3: on the entity path the number entity a cap an earlier version applied went to — kept
     # only to release it (I13.7's cap is gone).
     modulation_cap_entity: str | None = None
@@ -1128,9 +1142,15 @@ def parse_control(
     connection: Connection | None = None,
     control_mode: ControlMode | None = None,
     requests: Collection[str] = (),
+    lowest_water: LowestWaterRule | None = None,
 ) -> ControlOptions:
     """The control options; an empty section means control is not configured. ``connection``,
     ``control_mode``: the setup's first answers (I6), ``None`` for an entry made before them.
+    ``lowest_water``: what the lowest water temperature rests on — the boiler's technology, a
+    condensing boiler's where not given; where none is stored, its default; where it has none,
+    or a stored one was not entered for a low-temperature or standard boiler, control is
+    blocked (``lowest_water_from_manual``) and the condensing default stands in, unused but by
+    an owed hand-back's first part.
     The curve is its slope and shift (I14.11). Every save and the entry migration store a slope
     (I14.12, ``with_default_slope``); a section that reaches the parser without one (a hand
     edit) runs on the default its curve's rooms give, as a save would store it."""
@@ -1188,10 +1208,19 @@ def parse_control(
         else None
     )
     ramp = _checked(value, "ramp_k_per_min")
+    lowest_water = LowestWaterRule() if lowest_water is None else lowest_water
+    if data.get("hard_min") == "":
+        raise ValueError("hard_min: no value")  # emptied by hand: no value to run on (PB-24)
+    stored_min = _checked(data, "hard_min")
+    lowest = stored_min if stored_min is not None else lowest_water.default
+    from_manual = not on_off and (
+        lowest is None
+        or (stored_min is not None and not lowest_water.confirmed(data.get(HARD_MIN_FOR)))
+    )
     control = ControlConfig(
         curve=curve,
         limits=FlowLimits(
-            hard_min=_required(value, "hard_min"),
+            hard_min=LOWEST_WATER_CONDENSING if lowest is None else lowest,
             hard_max=_curve_cap(data),
         ),
         # I8 (decision F2): the circuit's highest water temperature, else the default.
@@ -1281,6 +1310,7 @@ def parse_control(
         modulation_cap_entity=(
             data.get(MODULATION_CAP_ENTITY) or None if path is WritePath.ENTITY else None
         ),
+        lowest_water_from_manual=from_manual,
     )
     working = replace(loop.control, working_thermostat=working_thermostat(options))
     return replace(options, loop=replace(loop, control=working))
@@ -1963,7 +1993,11 @@ def _topology_blockers(control: ControlOptions) -> list[str]:
 
 
 def _curve_blockers(control: ControlOptions) -> list[str]:
-    """The curve's values fitting together (P-68); it always has a slope (I14.12)."""
+    """The curve's values fitting together (P-68); it always has a slope (I14.12). A boiler that
+    does not condense without its lowest water temperature entered: that alone — the value in
+    the limits only stands in (the owner's decision of 2026-11-30)."""
+    if control.lowest_water_from_manual:
+        return ["lowest_water_from_manual"]
     curve, limits = control.loop.control.curve, control.loop.control.limits
     found = [key for _field, key in curve_problems(curve, limits.hard_min)]
     if lowest_above_max(control.loop.control):

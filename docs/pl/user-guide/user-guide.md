@@ -151,8 +151,10 @@ Może istnieć tylko jeden wpis integracji: obsługuje jeden kocioł.
 2. **Utwórz wpis.** Ustawienia → Urządzenia i usługi → Dodaj integrację → **Smart Boiler for
    Versatile Thermostat**. Pierwsze panele pytają, jak kocioł jest podłączony, o źródło ciepła
    (gaz ziemny, LPG, olej, prąd albo inne) i rodzaj kotła oraz o tryb sterowania — pełne
-   sterowanie, wł./wył. albo tylko monitorowanie. Nic nie jest wybierane za ciebie i nic się nie
-   włącza. Potem nazwa i poziom szczegółowości; poziom
+   sterowanie, wł./wył. albo tylko monitorowanie. Kocioł, który spala paliwo, jest też pytany o
+   **technologię**: kondensacyjny (domyślnie), niskotemperaturowy albo standardowy, jak nazywa je
+   dyrektywa UE 92/42; mówi o tym tabliczka znamionowa albo instrukcja. Nic nie jest wybierane za
+   ciebie i nic się nie włącza. Potem nazwa i poziom szczegółowości; poziom
    zmienia tylko to, co widzisz.
 3. **Przejdź przez menu.** Każda sekcja to jeden formularz; po zatwierdzeniu wracasz do menu, a
    nic jeszcze nie jest tworzone. Sekcja, która nie ma zastosowania, nie jest pokazana.
@@ -488,11 +490,24 @@ Gdy grzanie jest włączone, wtyczka ustawia temperaturę wody w kotle (temperat
    dają prawie tę samą wodę: z dokładnością do około 1 °C, w temperaturach zewnętrznych sezonu
    grzewczego. Sprawdź raz nowe
    wartości na stronie Kocioł.
-2. **Najniższa temperatura wody** — krzywa nigdy nie schodzi poniżej niej. Domyślnie 20 °C
-   (wartość tymczasowa). Przy zbyt niskiej kocioł może w łagodną pogodę raz po raz sam się
-   wyłączać; w kotle niekondensacyjnym może dojść do kondensacji w przewodzie spalinowym. Weź tę
-   wartość z instrukcji kotła. Monitor może zaproponować wyższą wartość, jeśli widzi wiele
-   krótkich cykli pracy palnika; nic nie zmienia się samo.
+2. **Najniższa temperatura wody** — krzywa nigdy nie schodzi poniżej niej. Jej wartość
+   domyślna zależy od technologii kotła:
+   - **kondensacyjny:** 20 °C. Taki kocioł ma pracować na chłodnej wodzie; regulator VRC 470
+     Vaillanta zaczyna nawet od 15 °C.
+   - **niskotemperaturowy:** 40 °C. Dyrektywa UE 92/42 określa taki kocioł jako pracujący stale
+     przy zasilaniu 35 do 40 °C, więc wtyczka bierze górną granicę.
+   - **standardowy:** bez wartości domyślnej. Wpisz najniższą temperaturę zasilania z jego
+     instrukcji; często jest dużo wyższa (ASHRAE Guideline 36 przyjmuje 68 °C dla kotłów, które
+     nie kondensują). Dopóki jej nie wpiszesz, sterowanie jest wyłączone.
+
+   Zakres to 10 do 75 °C. Zapisana wcześniej wartość nigdy nie jest obniżana: po aktualizacji
+   zostaje taka, jaka była. Jeśli potem podasz, że kocioł jest niskotemperaturowy albo
+   standardowy, wtyczka pyta o wartość od nowa (**Najniższa woda i korekta komfortu**), a
+   sterowanie czeka, aż ją zapiszesz. Przy zbyt niskiej kocioł może w łagodną pogodę raz po raz
+   sam się wyłączać, a w kotle, który nie kondensuje, może dojść do kondensacji i korozji w
+   przewodzie spalinowym. Za wysoka: woda cieplejsza, niż potrzebują pokoje. Monitor może
+   zaproponować wyższą wartość, jeśli widzi wiele krótkich cykli pracy palnika; nic nie zmienia
+   się samo.
 3. **Czego potrzebują inne obiegi** — gdy prosi, woda nigdy nie spada poniżej potrzeby obiegu
    sterowanego przez inną automatykę; nic nie jest do niej doliczane. Stały zawór żadnej dolnej
    granicy nie wyznacza: kocioł idzie po krzywej, a zawór stoi otwarty, gdy woda jest na poziomie
@@ -1804,7 +1819,7 @@ Najważniejsze — opisane, nie doradzane:
 | Rampa nastawy (zaawansowane, strona Kocioł) | 1 °C na minutę, tylko przy wzroście (Siemens RVL482, Danfoss ECL, Weil-McLain NURO) | szybciej: nagłe skoki mocy palnika i hałas w rurach; wolniej później nagrzewa pokoje |
 | Odstęp decyzji (zaawansowane, strona Kocioł) | 5 min | krócej szybciej idzie za pogodą, ale częściej zmienia wodę; włączanie grzania i tak idzie od razu za VT |
 | Dwa progi VT (**Zachowanie sterowania**) | podpowiadane encje VT; opcjonalne | tylko dla kafelka strony Kocioł; wtyczka nigdy ich nie czyta. Przy progu urządzeń 1 jeden lekko uchylony zawór podtrzymuje pracę kotła |
-| Najniższa temperatura wody | 20 °C (tymczasowo) | za niska: przy łagodnej pogodzie kocioł raz po raz sam staje, a kocioł niekondensacyjny skrapla się w kominie (wartość podaje jego instrukcja) |
+| Najniższa temperatura wody | według technologii kotła: kondensacyjny 20 °C (Vaillant VRC 470: 15 °C), niskotemperaturowy 40 °C (dyrektywa UE 92/42: 35–40 °C), standardowy bez wartości — z jego instrukcji (ASHRAE Guideline 36: 68 °C) | za niska: przy łagodnej pogodzie kocioł raz po raz sam staje, a kocioł, który nie kondensuje, skrapla się w kominie; za wysoka: woda cieplejsza, niż potrzebują pokoje |
 | Najwyższa temperatura wody obiegu | 70 °C, gdy pole puste | ogranicza każdą nastawę w obiegach zasilanych prosto z kotła; kocioł może ją przekroczyć o własną histerezę |
 | Jej alarm za gorącej wody | maksimum + 5 °C przez 10 min | tylko informacja; za wysoki przepuszcza prawdziwe przekroczenie bez słowa |
 | Korekta komfortu | wyłączona; po włączeniu do 3 °C (najwyżej 10 °C), rośnie najwyżej o 3 °C na dobę, gdy pomieszczenie nie dochodzi do nastawy od godziny; do 3 °C pod krzywą, gdy każde pomieszczenie ma ciepła pod dostatkiem | podnosi wodę dla pomieszczenia, które nie dochodzi do nastawy; ze strefami TPI może trzymać wodę wyżej i mnożyć starty palnika; pod krzywą pomieszczenie może wolniej się nagrzewać |

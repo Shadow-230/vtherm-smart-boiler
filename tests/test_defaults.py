@@ -104,6 +104,15 @@ def form_defaults(schema: vol.Schema) -> dict[str, Any]:
 
 ADVANCED = {"level": "advanced"}
 CURVE_FORM = form_defaults(config_flow.control_curve_schema(ADVANCED))
+
+
+def _lowest(technology: str) -> object:
+    """The curve form's lowest water temperature for a boiler of ``technology`` (the owner's
+    decision of 2026-11-30); ``vol.UNDEFINED`` where it offers none."""
+    options = {**ADVANCED, "boiler": {"technology": technology, "condensing": False}}
+    return form_defaults(config_flow.control_curve_schema(options)).get("hard_min")
+
+
 # I14.12: the Boiler page's own form, for full control at the advanced level.
 PAGE_FORM = form_defaults(
     config_flow.page_schema(
@@ -161,10 +170,13 @@ ROWS: list[tuple[str, Callable[[], Any], Any]] = [
     ("heating curve: the shift's form (page)", lambda: PAGE_FORM["shift"], 0.0),
     # Emitter type | radiator, unless the circuit lists the zone as underfloor or convectors
     ("emitter type: none listed (form)", lambda: CIRCUIT_FORM["underfloor"], []),
-    # Lowest / highest water temperature | 20 °C (provisional, K4) / 70 °C
+    # Lowest / highest water temperature | by the boiler's technology: condensing 20 °C,
+    # low-temperature 40 °C, standard none (the owner's decision of 2026-11-30) / 70 °C
     ("lowest water temperature", lambda: CONTROL_DEFAULTS["hard_min"], 20.0),
     ("lowest water temperature (form)", lambda: CURVE_FORM["hard_min"], 20.0),
     ("lowest water temperature (parser)", lambda: BARE.loop.control.limits.hard_min, 20.0),
+    ("lowest water temperature: low-temperature (form)", lambda: _lowest("low_temperature"), 40.0),
+    ("lowest water temperature: standard, none (form)", lambda: _lowest("standard"), vol.UNDEFINED),
     ("highest water temperature", lambda: CONTROL_DEFAULTS["hard_max"], 70.0),
     # I8 (decision F2): the circuit's, this where its form gives none.
     ("highest water temperature (form)", lambda: config_flow.highest_water_of({}), 70.0),

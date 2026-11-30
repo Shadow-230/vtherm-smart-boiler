@@ -57,6 +57,17 @@ repository. Each line says what the plugin takes from the source.
   *Sport facilities* (1066458): a floor's design supply, the 29 °C surface passed above a supply
   of about 54 °C, and a temperature limiter on the supply "as a rule". The texts of an unmixed
   floor: its limit, and a limiter the plugin is not. *Read online (search extracts).*
+- Council Directive 92/42/EEC on efficiency requirements for new hot-water boilers fired with liquid
+  or gaseous fuels, Article 2: a low-temperature boiler runs continuously at a supply of 35–40 °C,
+  possibly condensing at times; a standard boiler, a low-temperature boiler and a condensing
+  boiler are its three types. The technology the plugin asks, and the low-temperature boiler's
+  lowest water, 40 °C. *Read online (search extract).*
+- Vaillant. *VRC 470 installation instructions*: heating curve 0.2–4.0, factory 1.2; minimum flow
+  15–90 °C, default 15 °C. A condensing boiler's lowest water, 20 °C, a little warmer. *Read
+  online (search extract).*
+- ASHRAE Guideline 36, Addendum y (2021), §5.21.4.1: the lowest supply 90 °F (32 °C) for
+  condensing plants and 155 °F (68 °C) for non-condensing ones. Why a standard boiler gets no
+  default lowest water — its manual's value is asked — and the setting reaches 75 °C.
 
 ## Burner cycling
 
