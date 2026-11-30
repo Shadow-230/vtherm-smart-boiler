@@ -44,10 +44,14 @@ def test_a_gateway_zero_is_unknown_for_pressure_and_every_measured_temperature()
         Signal.FLUE_GAS,
         Signal.OUTDOOR,
         Signal.ROOM_TEMPERATURE,
+        Signal.DHW_TEMPERATURE,  # I14.20
     }
     assert {s for s, spec in SIGNAL_SPECS.items() if spec.gateway_zero_unknown} == measured
     assert not SIGNAL_SPECS[Signal.CH_SETPOINT].gateway_zero_unknown
     assert not SIGNAL_SPECS[Signal.ROOM_SETPOINT].gateway_zero_unknown
+    # I14.20: no hot-water setpoint lies below 10 °C — a gateway's 0 is none either.
+    assert not SIGNAL_SPECS[Signal.DHW_SETPOINT].plausible(0.0)
+    assert SIGNAL_SPECS[Signal.DHW_SETPOINT].plausible(55.0)
 
 
 def test_water_below_freezing_is_implausible() -> None:

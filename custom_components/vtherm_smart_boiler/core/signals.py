@@ -20,6 +20,8 @@ class SignalKind(StrEnum):
     PRESSURE = "pressure"
     COUNTER = "counter"
     POWER = "power"  # W
+    # A difference of temperatures, in kelvin: converted by its scale only, never its offset.
+    TEMPERATURE_DIFFERENCE = "temperature_difference"
 
 
 class Signal(StrEnum):
@@ -55,6 +57,15 @@ class Signal(StrEnum):
     # rises where either is mapped.
     FAILED_IGNITIONS = "failed_ignitions"
     FLAME_LOSSES = "flame_losses"
+    # I14.20: hot water as the boiler runs it, each optional and only shown — the hot-water
+    # temperature (OpenTherm ID 26: a tank's, or a combi's outlet), the boiler's hot-water
+    # setpoint as it confirms it (ID 56), hot water enabled by the master (the thermostat or the
+    # gateway: a status bit of ID 0), and the boiler's own switch-on difference, which no
+    # OpenTherm ID carries (EMS-ESP's "hysteresis on").
+    DHW_TEMPERATURE = "dhw_temperature"
+    DHW_SETPOINT = "dhw_setpoint"
+    DHW_ENABLED = "dhw_enabled"
+    DHW_HYSTERESIS = "dhw_hysteresis"
 
 
 # I14.19: how far a number must move before the history keeps it — a gateway reports its 0.01 °C
@@ -64,6 +75,7 @@ class Signal(StrEnum):
 HISTORY_BAND: Mapping[SignalKind, float] = MappingProxyType(
     {
         SignalKind.TEMPERATURE: 0.1,  # K
+        SignalKind.TEMPERATURE_DIFFERENCE: 0.1,  # K
         SignalKind.PRESSURE: 0.02,  # bar
         SignalKind.PERCENT: 1.0,  # points
         SignalKind.POWER: 10.0,  # W
@@ -139,6 +151,15 @@ SIGNAL_SPECS: dict[Signal, SignalSpec] = {
     # (``core.alarms.counter_rises``: only what lies above the count before the fall counts).
     Signal.FAILED_IGNITIONS: SignalSpec(SignalKind.COUNTER, low=0.0, high=65535.0),
     Signal.FLAME_LOSSES: SignalSpec(SignalKind.COUNTER, low=0.0, high=65535.0),
+    # I14.20: measured, so a gateway's 0 is unknown; no hot-water setpoint lies below 10 °C (a
+    # gateway shows 0 where the boiler was never asked). The switch-on difference may be given
+    # below the setpoint as a negative number (EMS-ESP).
+    Signal.DHW_TEMPERATURE: SignalSpec(
+        SignalKind.TEMPERATURE, low=0.0, high=100.0, gateway_zero_unknown=True
+    ),
+    Signal.DHW_SETPOINT: SignalSpec(SignalKind.TEMPERATURE, low=10.0, high=95.0),
+    Signal.DHW_ENABLED: SignalSpec(SignalKind.BINARY),
+    Signal.DHW_HYSTERESIS: SignalSpec(SignalKind.TEMPERATURE_DIFFERENCE, low=-30.0, high=30.0),
 }
 
 # The boiler link's signals: water-temperature control needs them mapped (``no_flame_signal``,
@@ -158,6 +179,11 @@ SIGNAL_PRECEDENCE: tuple[Signal, ...] = (
     Signal.RETURN,
     Signal.MODULATION,
     Signal.DHW_ACTIVE,
+    # I14.20: the boiler's hot water, with its "active" above.
+    Signal.DHW_TEMPERATURE,
+    Signal.DHW_SETPOINT,
+    Signal.DHW_ENABLED,
+    Signal.DHW_HYSTERESIS,
     Signal.PRESSURE,
     Signal.OUTDOOR,
     Signal.CH_SETPOINT,

@@ -549,12 +549,13 @@ def test_different_or_empty_signal_entities_are_kept(extra: dict) -> None:
 
 def test_the_form_lists_the_signals_in_their_precedence() -> None:
     """The form's order and the parser's precedence are one list — but for control's heating
-    on/off read-back, which no monitor feature reads (I8.5b)."""
+    on/off read-back, which no monitor feature reads (I8.5b), and the user's hot-water controls,
+    which nothing of the plugin's reads (I14.20)."""
     from custom_components.vtherm_smart_boiler.config_flow import SIGNAL_FIELDS
-    from custom_components.vtherm_smart_boiler.const import CH_ENABLED
+    from custom_components.vtherm_smart_boiler.const import NOT_SIGNALS
     from custom_components.vtherm_smart_boiler.core.signals import SIGNAL_PRECEDENCE
 
-    fields = tuple(key for key in SIGNAL_FIELDS if key != CH_ENABLED)
+    fields = tuple(key for key in SIGNAL_FIELDS if key not in NOT_SIGNALS)
     assert fields == tuple(signal.value for signal in SIGNAL_PRECEDENCE)
     assert set(SIGNAL_PRECEDENCE) == set(Signal)
 

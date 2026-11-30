@@ -77,6 +77,16 @@ READ_BACK_SIGNALS: Mapping[str, str] = {
     "ch_setpoint": "confirmed_entity",
     CH_ENABLED: "ch_confirmed_entity",
 }
+# I14.20: the user's own hot-water controls, picked with the signals and read by nothing of the
+# plugin's: the Boiler page shows them and lets an administrator use them through Home
+# Assistant's own actions — the hot-water setpoint's writable entity, hot water's on/off, and a
+# "heat now" script or button. The plugin writes nothing for hot water.
+DHW_SETPOINT_CONTROL = "dhw_setpoint_control"
+DHW_ENABLE_CONTROL = "dhw_enable_control"
+DHW_HEAT_NOW = "dhw_heat_now"
+HOT_WATER_CONTROLS = (DHW_SETPOINT_CONTROL, DHW_ENABLE_CONTROL, DHW_HEAT_NOW)
+# The signals section's fields that are no boiler signal: no age limit, nothing the monitor reads.
+NOT_SIGNALS = frozenset({CH_ENABLED, *HOT_WATER_CONTROLS})
 
 # Clocks.
 TICK_SECONDS = 30

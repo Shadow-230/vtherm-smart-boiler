@@ -1007,13 +1007,17 @@ def test_every_feature_and_missing_input_has_a_text(language: str) -> None:
     }
     missing = attributes["missing"]["state"]
     # Every signal a feature can lack: all but the modulation, the wired thermostat's room
-    # temperature and the boiler's ignition counts (I14.14: they refine unstable ignition, which
-    # runs without them), which no feature needs alone.
+    # temperature, the boiler's ignition counts (I14.14: they refine unstable ignition, which
+    # runs without them) and hot water's own (I14.20: only shown), which no feature needs alone.
     unneeded = {
         Signal.MODULATION,
         Signal.ROOM_TEMPERATURE,
         Signal.FAILED_IGNITIONS,
         Signal.FLAME_LOSSES,
+        Signal.DHW_TEMPERATURE,
+        Signal.DHW_SETPOINT,
+        Signal.DHW_ENABLED,
+        Signal.DHW_HYSTERESIS,
     }
     assert inputs | {s.value for s in Signal if s not in unneeded} <= set(missing)
     # Composed by the plugin with the signals' names: no placeholders (hassfest forbids them in
