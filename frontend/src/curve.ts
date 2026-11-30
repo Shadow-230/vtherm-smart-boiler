@@ -65,10 +65,10 @@ export function ticks(from: number, to: number, step: number): number[] {
 }
 
 /** I14.13: an axis' ticks within `from`–`to` (°C), on round numbers of the unit shown — every
- * `step` in °C, every twice as many in °F — each with its place in °C and its label. */
+ * `step` in °C, every two steps in °F — each with its place in °C and its label. */
 export function axisTicks(from: number, to: number, step: number): { at: number; label: number }[] {
-  if (temperatureUnit() === "°C") return ticks(from, to, step).map((v) => ({ at: v, label: v }));
-  return ticks(toShown(from), toShown(to), step * 2).map((v) => ({ at: fromShown(v), label: v }));
+  if (temperatureUnit() === "°C") return ticks(from, to, step).map((v) => ({ at: v, label: v + 0 }));
+  return ticks(toShown(from), toShown(to), step * 2).map((v) => ({ at: fromShown(v), label: v + 0 })); // + 0: never "−0"
 }
 
 function num(value: unknown): number | null {

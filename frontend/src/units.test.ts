@@ -110,6 +110,9 @@ describe("the page's parts in °F", () => {
     followUnit(FAHRENHEIT);
     expect(axisTicks(20, 80, 10).map((t) => t.label)).toEqual([80, 100, 120, 140, 160]);
     expect(axisTicks(20, 80, 10)[0].at).toBeCloseTo(26.67, 2);
+    const outdoor = axisTicks(-20, 20, 10).map((t) => t.label);
+    expect(outdoor).toEqual([0, 20, 40, 60]);
+    expect(outdoor.some((v) => Object.is(v, -0))).toBe(false);
     const settings: CurveSettings = {
       slope: 1, shift: 2.37, room: 20, design_outdoor: -15, design_flow: 57,
       hard_min: 20, hard_max: 70, circuit_max: null, boiler_max: null,

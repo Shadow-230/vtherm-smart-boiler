@@ -60,6 +60,12 @@ const VIEWS = [
   { name: "desktop-pl-heat-now", width: 1280, height: 900, query: "?heatnow=1", scale: 1, heatNow: true },
   { name: "phone-en-heat-now-dark", width: 390, height: 844, query: "?lang=en&dark=1&heatnow=waiting", scale: 1, heatNow: true },
   { name: "desktop-en-heat-now-done", width: 1280, height: 900, query: "?lang=en&heatnow=done", scale: 1, heatNow: true },
+  // I14.13: Home Assistant in °F — the overview with the curve's numbers changed, the hot water
+  // with "heat now", and a phone in the dark.
+  { name: "desktop-en-fahrenheit", width: 1280, height: 900, query: "?lang=en&f=1", scale: 1, preview: true, pace: true },
+  { name: "desktop-en-fahrenheit-heat-now", width: 1280, height: 900, query: "?lang=en&f=1&heatnow=1", scale: 1, heatNow: true },
+  { name: "phone-en-fahrenheit-dark", width: 390, height: 844, query: "?lang=en&f=1&dark=1", scale: 1 },
+  { name: "desktop-en-fahrenheit-status", width: 1280, height: 720, query: "?lang=en&f=1#status", scale: 1 },
 ];
 
 // The boiler's body and the tank in the drawing's units (schematic.ts, `drawSchematic`; the view box

@@ -3085,10 +3085,10 @@ function Bn(e, t, n) {
 function Vn(e, t, n) {
 	return N() === "°C" ? Bn(e, t, n).map((e) => ({
 		at: e,
-		label: e
+		label: e + 0
 	})) : Bn(P(e), P(t), n * 2).map((e) => ({
 		at: dt(e),
-		label: e
+		label: e + 0
 	}));
 }
 function Hn(e) {
