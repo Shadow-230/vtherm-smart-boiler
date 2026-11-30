@@ -98,6 +98,24 @@ describe("the setpoint", () => {
     });
   });
 
+  it("is a climate's target too — the OTGW firmware's own — changed with its set_temperature", () => {
+    const climate = setpointControl(
+      entity("climate.dhw_control", "auto", {
+        supported_features: 1, min_temp: 40, max_temp: 65, target_temp_step: 1, temperature: 55,
+      }),
+    );
+    expect(climate).toMatchObject({ domain: "climate", min: 40, max: 65, step: 1, value: 55 });
+    expect(setpointAction(climate!, 70)).toEqual({
+      domain: "climate",
+      service: "set_temperature",
+      data: { entity_id: "climate.dhw_control", temperature: 65 },
+    });
+    expect(setpointControl(entity("climate.dhw_control", "auto", { supported_features: 0, min_temp: 40, max_temp: 65 }))).toBeNull();
+    const alone = { ...INSTALLATION, signals: {}, hot_water_controls: { dhw_setpoint_control: "climate.dhw_control" } };
+    const states = { "climate.dhw_control": entity("climate.dhw_control", "auto", { temperature: 53 }) };
+    expect(shownSetpoint(alone, states)).toEqual({ value: 53, confirmed: false });
+  });
+
   it("is not offered where the entity cannot be changed", () => {
     expect(setpointControl(undefined)).toBeNull();
     expect(setpointControl(entity("number.dhw", "unavailable", { min: 40, max: 65 }))).toBeNull();

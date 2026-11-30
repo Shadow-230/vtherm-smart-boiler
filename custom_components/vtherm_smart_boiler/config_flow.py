@@ -181,6 +181,7 @@ from .vtherm_link import (
     rooms,
     rooms_in_area,
     vt_climates_registered,
+    vt_entity,
     vt_threshold_entities,
     zones_on_boiler_thermostat,
 )
@@ -205,7 +206,12 @@ SIGNAL_FIELDS: dict[str, tuple[dict[str, Any], bool]] = {
     # where the boiler heats hot water.
     "dhw_temperature": (_TEMPERATURE, True),
     "dhw_setpoint": (_TEMPERATURE, True),
-    DHW_SETPOINT_CONTROL: ({"domain": ["number", "input_number", "water_heater"]}, True),
+    # The setpoint's own entity may be a climate too (the owner, 2026-11-30: hot water has no VT
+    # thermostat) — never one of VT's, refused on submit (``hot_water_control_error``).
+    DHW_SETPOINT_CONTROL: (
+        {"domain": ["number", "input_number", "water_heater", "climate"]},
+        True,
+    ),
     "dhw_enabled": (_BINARY, True),
     DHW_ENABLE_CONTROL: ({"domain": ["switch", "select", "input_boolean"]}, False),
     DHW_HEAT_NOW: ({"domain": ["script", "button"]}, False),
@@ -819,13 +825,17 @@ OTGW_MQTT_SIGNALS: Mapping[str, str] = {
     "failed_ignitions": "BurnerUnsuccessfulStarts",
     "flame_losses": "FlameSignalTooLow",
     # I14.20: hot water (IDs 26 and 56, and the master's status bit; OTGW-Core.ino); a writable
-    # entity of the user's whose state is the boiler's setpoint. The firmware's own discovery
-    # offers the setpoint's change only as a climate entity, which the field does not take.
+    # entity that reads the boiler's setpoint — the user's own, else the firmware's own "DHW
+    # Control" climate (its discovery, mqtt_configuratie.cpp: TdhwSet its target, SW= its
+    # command).
     "dhw_temperature": "Tdhw",
     "dhw_setpoint": "TdhwSet",
     DHW_SETPOINT_CONTROL: "TdhwSet",
     "dhw_enabled": "dhw_enable",
 }
+# I14.20: domains suggested only where no entity of the field's other domains reads the topic —
+# the firmware's climate, where the user has no writable entity of their own.
+_SUGGESTED_LAST: Mapping[str, tuple[str, ...]] = {DHW_SETPOINT_CONTROL: ("climate",)}
 
 
 def mqtt_entities(hass: HomeAssistant, top: object, node: object) -> dict[str, str]:
@@ -854,6 +864,9 @@ def mqtt_entities(hass: HomeAssistant, top: object, node: object) -> dict[str, s
             for e, subscribed in topics.items()
             if f"{base}{label}" in subscribed and e.split(".", 1)[0] in domains
         )
+        last = _SUGGESTED_LAST.get(field_name, ())
+        first = [e for e in feeding if e.split(".", 1)[0] not in last]
+        feeding = first or feeding
         if len(feeding) == 1:  # more than one: nothing to suggest
             found[field_name] = feeding[0]
     return found
@@ -1630,15 +1643,21 @@ def heats_hot_water(options: Mapping[str, Any]) -> bool:
 
 
 def hot_water_control_error(
-    options: Mapping[str, Any], user_input: Mapping[str, Any]
+    hass: HomeAssistant, options: Mapping[str, Any], user_input: Mapping[str, Any]
 ) -> dict[str, str]:
     """I14.20: a hot-water control must not be an entity control writes or reads — the page
-    would change a value the plugin sets."""
+    would change a value the plugin sets —, nor one of VT's: hot water has no VT thermostat,
+    and a room's climate would be set to the hot water's temperature (the owner, 2026-11-30)."""
     control = _mapping(options.get(CONTROL))
     targets = {str(control[key]) for key in CONTROL_ENTITY_KEYS if control.get(key)}
     for key in HOT_WATER_CONTROLS:
-        if user_input.get(key) and str(user_input[key]) in targets:
+        picked = user_input.get(key)
+        if not picked:
+            continue
+        if str(picked) in targets:
             return {key: "dhw_control_used_by_control"}
+        if vt_entity(hass, str(picked)):
+            return {key: "dhw_control_of_vt"}
     return {}
 
 
@@ -3257,7 +3276,7 @@ class _Steps:
                 errors = (
                     shared_signal_error(self.options, user_input)
                     or read_back_error(self.options, user_input)
-                    or hot_water_control_error(self.options, user_input)
+                    or hot_water_control_error(self.hass, self.options, user_input)  # type: ignore[attr-defined]
                 )
                 self._shared_with = shared_with(self.options, user_input)
             if not errors and (blocker := await self._async_hand_back_blocker()):

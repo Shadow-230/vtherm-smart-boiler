@@ -561,9 +561,10 @@ and only where the boiler heats hot water:
 - **Hot-water temperature** — the tank's, or a combi's outlet (OpenTherm ID 26; on the OTGW
   firmware `Tdhw`).
 - **Hot-water setpoint, as the boiler confirms it** (ID 56; `TdhwSet`).
-- **Your entity that changes the hot-water setpoint** — a number, an input number or a water
-  heater, such as EMS-ESP's selected hot-water temperature or your own template number. Picked
-  alone, its value is shown as the setpoint.
+- **Your entity that changes the hot-water setpoint** — a number, an input number, a water
+  heater or a climate, such as EMS-ESP's selected hot-water temperature, your own template number
+  or the OTGW firmware's "DHW Control"; never one of Versatile Thermostat's, as hot water has no
+  VT thermostat. Picked alone, its value is shown as the setpoint.
 - **Hot water enabled** — on while the thermostat or the gateway lets the boiler heat hot water
   (the master's bit; `dhw_enable` on the OTGW firmware).
 - At the advanced level: **your hot-water on/off** (a switch, a select or an input boolean),
@@ -572,10 +573,10 @@ and only where the boiler heats hot water:
   temperature").
 
 With Home Assistant's OpenTherm Gateway the temperature, the setpoint and "enabled" are suggested
-for a new mapping; over the OTGW firmware's MQTT likewise, and a number of yours whose state is
-`TdhwSet`. The gateway's integration has no entity that changes the setpoint: there the page
-shows it and says it is changed in the gateway's own integration. The firmware's own "DHW
-Control" climate is not offered.
+for a new mapping; over the OTGW firmware's MQTT likewise, with a writable entity of yours that
+reads `TdhwSet` as the setpoint's entity, else the firmware's own "DHW Control" climate. The
+gateway's integration has no entity that changes the setpoint: there the page shows it and says
+it is changed in the gateway's own integration.
 
 The **Hot water** tile on the Boiler page ([4.12](#412-the-boiler-page-and-cards)) shows the
 temperature, the confirmed setpoint, the boiler's band where you pick its switch-on difference,

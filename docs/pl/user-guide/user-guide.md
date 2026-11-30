@@ -598,9 +598,10 @@ każde opcjonalnie i tylko tam, gdzie kocioł grzeje ciepłą wodę:
 - **Temperaturę ciepłej wody** — w zasobniku albo na wyjściu kotła dwufunkcyjnego (OpenTherm ID
   26; w firmware OTGW `Tdhw`).
 - **Zadaną ciepłej wody, potwierdzoną przez kocioł** (ID 56; `TdhwSet`).
-- **Twoją encję, która zmienia zadaną ciepłej wody** — liczbę, pole liczbowe albo podgrzewacz
-  wody, np. wybraną temperaturę c.w.u. w EMS-ESP albo własną liczbę z szablonu. Wybrana sama, jej
-  wartość jest pokazywana jako zadana.
+- **Twoją encję, która zmienia zadaną ciepłej wody** — liczbę, pole liczbowe, podgrzewacz wody
+  albo termostat (climate), np. wybraną temperaturę c.w.u. w EMS-ESP, własną liczbę z szablonu
+  albo „DHW Control” z firmware OTGW; nigdy encję Versatile Thermostat, bo ciepła woda nie ma
+  termostatu VT. Wybrana sama, jej wartość jest pokazywana jako zadana.
 - **Ciepłą wodę włączoną** — włączone, gdy termostat lub bramka pozwala kotłowi grzać ciepłą wodę
   (bit mastera; `dhw_enable` w firmware OTGW).
 - Na poziomie zaawansowanym: **Twoje włączanie ciepłej wody** (przełącznik, lista wyboru albo
@@ -609,10 +610,10 @@ każde opcjonalnie i tylko tam, gdzie kocioł grzeje ciepłą wodę:
   „histereza załączania”).
 
 Z bramką OpenTherm w Home Assistancie temperatura, zadana i „włączona” są podpowiadane przy nowym
-wskazywaniu sygnałów; przez MQTT firmware OTGW podobnie, a także Twoja liczba, której stanem jest
-`TdhwSet`. Integracja bramki nie ma encji, która zmienia zadaną: wtedy strona ją pokazuje i mówi,
-że zmienia się ją w integracji samej bramki. Klimat „DHW Control” z samego firmware nie jest
-podpowiadany.
+wskazywaniu sygnałów; przez MQTT firmware OTGW podobnie, a jako encja zadanej — Twoja encja do
+zapisu, która czyta `TdhwSet`, a bez niej termostat „DHW Control” z samego firmware. Integracja
+bramki nie ma encji, która zmienia zadaną: wtedy strona ją pokazuje i mówi, że zmienia się ją w
+integracji samej bramki.
 
 Kafelek **Ciepła woda** na stronie Kocioł ([4.12](#412-strona-kocioł-i-karty)) pokazuje
 temperaturę, potwierdzoną zadaną, zakres kotła, gdy wskażesz jego histerezę, to, czy kocioł grzeje

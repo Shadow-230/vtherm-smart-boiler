@@ -34,7 +34,7 @@ export function hotWaterShown(installation: Installation): boolean {
  * bounds not known). */
 export interface SetpointControl {
   entityId: string;
-  domain: "number" | "input_number" | "water_heater";
+  domain: "number" | "input_number" | "water_heater" | "climate";
   min: number;
   max: number;
   step: number;
@@ -47,7 +47,17 @@ function finite(raw: unknown): number | null {
   return value != null && Number.isFinite(value) ? value : null;
 }
 
-const WATER_HEATER_TARGET = 1; // WaterHeaterEntityFeature.TARGET_TEMPERATURE
+// WaterHeaterEntityFeature.TARGET_TEMPERATURE and ClimateEntityFeature.TARGET_TEMPERATURE.
+const TARGET_TEMPERATURE = 1;
+
+/** The domains whose target is an attribute, `temperature`, set with `set_temperature`: a
+ * water heater, and a climate — the OTGW firmware's "DHW Control" (the owner, 2026-11-30: hot
+ * water has no VT thermostat; the settings refuse VT's). */
+const TARGET_DOMAINS = new Set(["water_heater", "climate"]);
+
+function targetDomain(entityId: string): boolean {
+  return TARGET_DOMAINS.has(entityId.split(".", 1)[0]);
+}
 
 export function setpointControl(entity: HassEntity | undefined): SetpointControl | null {
   if (!entity || entity.state === "unavailable") return null;
@@ -60,11 +70,11 @@ export function setpointControl(entity: HassEntity | undefined): SetpointControl
     const max = finite(a.max);
     if (min == null || max == null || min >= max) return null;
     found = { min, max, step: finite(a.step) ?? 1, value: numberOf(entity.state) };
-  } else if (domain === "water_heater") {
+  } else if (targetDomain(entity.entity_id)) {
     const features = finite(a.supported_features) ?? 0;
     const min = finite(a.min_temp);
     const max = finite(a.max_temp);
-    if (!(features & WATER_HEATER_TARGET) || min == null || max == null || min >= max) return null;
+    if (!(features & TARGET_TEMPERATURE) || min == null || max == null || min >= max) return null;
     found = { min, max, step: finite(a.target_temp_step) ?? 0.5, value: finite(a.temperature) };
   }
   if (!found) return null;
@@ -77,9 +87,9 @@ export function setpointAction(
   value: number,
 ): { domain: string; service: string; data: Record<string, unknown> } {
   const clamped = Math.min(control.max, Math.max(control.min, value));
-  if (control.domain === "water_heater") {
+  if (control.domain === "water_heater" || control.domain === "climate") {
     return {
-      domain: "water_heater",
+      domain: control.domain,
       service: "set_temperature",
       data: { entity_id: control.entityId, temperature: clamped },
     };
@@ -99,7 +109,7 @@ export function shownSetpoint(
   if (!control) return { value: null, confirmed: false };
   const entity = states[control];
   if (!entity) return { value: null, confirmed: false };
-  const value = control.startsWith("water_heater.") ? finite(entity.attributes.temperature) : numberOf(entity.state);
+  const value = targetDomain(control) ? finite(entity.attributes.temperature) : numberOf(entity.state);
   return { value, confirmed: false };
 }
 

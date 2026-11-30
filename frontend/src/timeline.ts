@@ -49,7 +49,8 @@ export function watchedEntities(installation: Installation): string[] {
 }
 
 /** I14.20: the hot-water temperature and its setpoint over the day — the boiler's confirmed one,
- * else a water heater's own target (a number picked alone is the setpoint signal already). */
+ * else a water heater's or a climate's own target (a number picked alone is the setpoint signal
+ * already). */
 export function hotWaterSeries(
   installation: Installation,
   history: History,
@@ -58,7 +59,7 @@ export function hotWaterSeries(
   const control = installation.hot_water_controls?.dhw_setpoint_control;
   const setpoint = signals.dhw_setpoint
     ? numbers(history[signals.dhw_setpoint])
-    : control?.startsWith("water_heater.")
+    : control?.startsWith("water_heater.") || control?.startsWith("climate.")
       ? numbers(history[control], "temperature")
       : [];
   return {

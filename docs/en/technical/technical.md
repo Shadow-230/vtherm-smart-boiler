@@ -193,7 +193,8 @@ docs/                                     the documentation, one folder per lang
   forgets a measured building value with the plugin's own buttons (`button.press`), offered to an
   administrator only, after confirming. The hot-water tile (I14.20) calls Home Assistant's own
   actions on the user's own entities, for an administrator only: `number.set_value`,
-  `input_number.set_value` or `water_heater.set_temperature` within the entity's bounds;
+  `input_number.set_value`, `water_heater.set_temperature` or `climate.set_temperature` within
+  the entity's bounds (never an entity of VT's: the settings refuse it by the registry);
   `switch`/`input_boolean.turn_on`/`turn_off` or `select.select_option`; `script.turn_on` or
   `button.press`. The plugin's backend writes nothing for hot water.
 

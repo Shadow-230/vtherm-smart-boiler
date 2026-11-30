@@ -133,7 +133,7 @@
           "dhw_active": "Włączone, gdy kocioł grzeje ciepłą wodę. Bez niego podgrzewanie wody jest zgadywane i część może liczyć się jako ogrzewanie.",
           "dhw_temperature": "Opcjonalnie: temperatura ciepłej wody — w zasobniku albo na wyjściu kotła dwufunkcyjnego (OpenTherm ID 26; w firmware OTGW „Tdhw”). Pokazywana na stronie Kocioł; wtyczka tylko ją czyta.",
           "dhw_setpoint": "Opcjonalnie: zadana temperatura ciepłej wody, tak jak potwierdza ją kocioł (OpenTherm ID 56; w firmware OTGW „TdhwSet”). Pokazywana na stronie Kocioł; wtyczka nigdy jej nie zmienia.",
-          "dhw_setpoint_control": "Opcjonalnie: Twoja własna encja, która zmienia zadaną ciepłej wody w kotle — liczba, pole liczbowe albo podgrzewacz wody, np. wybrana temperatura c.w.u. w EMS-ESP. Administrator może ją zmienić na stronie Kocioł, w jej własnych granicach, akcją samego Home Assistanta; wtyczka niczego nie zapisuje. Wybrana sama, jej wartość jest pokazywana jako zadana. Za wysoka parzy w kranie; kocioł może trzymać tę wartość w pamięci, która zużywa się przy wielu zapisach.",
+          "dhw_setpoint_control": "Opcjonalnie: Twoja własna encja, która zmienia zadaną ciepłej wody w kotle — liczba, pole liczbowe, podgrzewacz wody albo termostat (climate), np. wybrana temperatura c.w.u. w EMS-ESP albo „DHW Control” z firmware OTGW; nigdy encja Versatile Thermostat. Administrator może ją zmienić na stronie Kocioł, w jej własnych granicach, akcją samego Home Assistanta; wtyczka niczego nie zapisuje. Wybrana sama, jej wartość jest pokazywana jako zadana. Za wysoka parzy w kranie; kocioł może trzymać tę wartość w pamięci, która zużywa się przy wielu zapisach.",
           "dhw_enabled": "Opcjonalnie: włączone, gdy termostat lub bramka pozwala kotłowi grzać ciepłą wodę (bit mastera; w firmware OTGW „dhw_enable”). Strona Kocioł mówi wprost, gdy ciepła woda jest wyłączona.",
           "dhw_enable_control": "Opcjonalnie: Twój własny przełącznik, lista wyboru lub pomocnik włącz/wyłącz, który włącza lub wyłącza ciepłą wodę w kotle. Administrator może go użyć na stronie Kocioł akcją Home Assistanta. Zostawiony wyłączony: nie ma ciepłej wody, aż ktoś to zauważy.",
           "dhw_heat_now": "Opcjonalnie: Twój własny skrypt lub przycisk, który każe kotłowi grzać ciepłą wodę teraz — OpenTherm nie ma takiego polecenia, więc taki skrypt zwykle podnosi na chwilę zadaną. Administrator może go uruchomić na stronie Kocioł; wtyczka nie dodaje nic od siebie.",
@@ -455,7 +455,8 @@
       "emitter_twice": "Strefa to podłogówka albo konwektory, nie jedno i drugie.",
       "vt_helper_not_input_boolean": "Wybierz pomocnika wł./wył. (input_boolean).",
       "vt_helper_missing": "Ten pomocnik nie istnieje w Home Assistant.",
-      "dhw_control_used_by_control": "Sterowanie zapisuje lub czyta tę encję: wybierz własną encję ciepłej wody, której wtyczka nie ustawia."
+      "dhw_control_used_by_control": "Sterowanie zapisuje lub czyta tę encję: wybierz własną encję ciepłej wody, której wtyczka nie ustawia.",
+      "dhw_control_of_vt": "Ta encja należy do Versatile Thermostat: wybierz encję ciepłej wody swojego kotła lub bramki, nigdy termostat pokoju."
     },
     "create_entry": {
       "reload_vt": "Wpis jest utworzony. Versatile Thermostat już działa, więc przekaże wtyczce swoje termostaty dopiero po ponownym uruchomieniu: uruchom ponownie Home Assistant albo przeładuj wpisy Versatile Thermostat w Ustawienia → Urządzenia oraz usługi. Do tego czasu wtyczka nie zna żadnego pokoju, a listy pokoi w obiegach są puste."
@@ -598,7 +599,7 @@
           "dhw_active": "Włączone, gdy kocioł grzeje ciepłą wodę. Bez niego podgrzewanie wody jest zgadywane i część może liczyć się jako ogrzewanie.",
           "dhw_temperature": "Opcjonalnie: temperatura ciepłej wody — w zasobniku albo na wyjściu kotła dwufunkcyjnego (OpenTherm ID 26; w firmware OTGW „Tdhw”). Pokazywana na stronie Kocioł; wtyczka tylko ją czyta.",
           "dhw_setpoint": "Opcjonalnie: zadana temperatura ciepłej wody, tak jak potwierdza ją kocioł (OpenTherm ID 56; w firmware OTGW „TdhwSet”). Pokazywana na stronie Kocioł; wtyczka nigdy jej nie zmienia.",
-          "dhw_setpoint_control": "Opcjonalnie: Twoja własna encja, która zmienia zadaną ciepłej wody w kotle — liczba, pole liczbowe albo podgrzewacz wody, np. wybrana temperatura c.w.u. w EMS-ESP. Administrator może ją zmienić na stronie Kocioł, w jej własnych granicach, akcją samego Home Assistanta; wtyczka niczego nie zapisuje. Wybrana sama, jej wartość jest pokazywana jako zadana. Za wysoka parzy w kranie; kocioł może trzymać tę wartość w pamięci, która zużywa się przy wielu zapisach.",
+          "dhw_setpoint_control": "Opcjonalnie: Twoja własna encja, która zmienia zadaną ciepłej wody w kotle — liczba, pole liczbowe, podgrzewacz wody albo termostat (climate), np. wybrana temperatura c.w.u. w EMS-ESP albo „DHW Control” z firmware OTGW; nigdy encja Versatile Thermostat. Administrator może ją zmienić na stronie Kocioł, w jej własnych granicach, akcją samego Home Assistanta; wtyczka niczego nie zapisuje. Wybrana sama, jej wartość jest pokazywana jako zadana. Za wysoka parzy w kranie; kocioł może trzymać tę wartość w pamięci, która zużywa się przy wielu zapisach.",
           "dhw_enabled": "Opcjonalnie: włączone, gdy termostat lub bramka pozwala kotłowi grzać ciepłą wodę (bit mastera; w firmware OTGW „dhw_enable”). Strona Kocioł mówi wprost, gdy ciepła woda jest wyłączona.",
           "dhw_enable_control": "Opcjonalnie: Twój własny przełącznik, lista wyboru lub pomocnik włącz/wyłącz, który włącza lub wyłącza ciepłą wodę w kotle. Administrator może go użyć na stronie Kocioł akcją Home Assistanta. Zostawiony wyłączony: nie ma ciepłej wody, aż ktoś to zauważy.",
           "dhw_heat_now": "Opcjonalnie: Twój własny skrypt lub przycisk, który każe kotłowi grzać ciepłą wodę teraz — OpenTherm nie ma takiego polecenia, więc taki skrypt zwykle podnosi na chwilę zadaną. Administrator może go uruchomić na stronie Kocioł; wtyczka nie dodaje nic od siebie.",
@@ -992,7 +993,8 @@
       "emitter_twice": "Strefa to podłogówka albo konwektory, nie jedno i drugie.",
       "vt_helper_not_input_boolean": "Wybierz pomocnika wł./wył. (input_boolean).",
       "vt_helper_missing": "Ten pomocnik nie istnieje w Home Assistant.",
-      "dhw_control_used_by_control": "Sterowanie zapisuje lub czyta tę encję: wybierz własną encję ciepłej wody, której wtyczka nie ustawia."
+      "dhw_control_used_by_control": "Sterowanie zapisuje lub czyta tę encję: wybierz własną encję ciepłej wody, której wtyczka nie ustawia.",
+      "dhw_control_of_vt": "Ta encja należy do Versatile Thermostat: wybierz encję ciepłej wody swojego kotła lub bramki, nigdy termostat pokoju."
     }
   },
   "selector": {

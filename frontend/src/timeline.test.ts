@@ -73,6 +73,9 @@ describe("the hot water over the day (I14.20)", () => {
   it("takes a water heater's own target where no setpoint is picked, and nothing without either", () => {
     const heater = { ...INSTALLATION, hot_water_controls: { dhw_setpoint_control: "water_heater.boiler" } };
     expect(hotWaterSeries(heater, history)).toEqual({ temperature: [], setpoint: [[0, 52]] });
+    const climate = { ...INSTALLATION, hot_water_controls: { dhw_setpoint_control: "climate.dhw" } };
+    const climates = { "climate.dhw": [{ t: 0, state: "auto", attributes: { temperature: 54 } }] };
+    expect(hotWaterSeries(climate, climates)).toEqual({ temperature: [], setpoint: [[0, 54]] });
     const number = { ...INSTALLATION, hot_water_controls: { dhw_setpoint_control: "number.dhw" } };
     expect(hotWaterSeries(number, history)).toEqual({ temperature: [], setpoint: [] });
   });

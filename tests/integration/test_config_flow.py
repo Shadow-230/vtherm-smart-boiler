@@ -341,23 +341,43 @@ async def test_the_firmwares_hot_water_entities_are_suggested_past_its_climates(
         "dhw_setpoint_control": "number.dhw_setpoint",
         "dhw_enabled": "binary_sensor.dhw_enable",
     }
+    # Without a writable entity of the user's that reads TdhwSet: the firmware's own climate.
+    del debug["number.dhw_setpoint"]
+    assert mqtt_entities(hass, "OTGW", "otgw-1")["dhw_setpoint_control"] == "climate.dhw_control"
 
 
-async def test_a_hot_water_control_is_never_an_entity_control_sets(
+async def test_a_hot_water_control_is_never_an_entity_control_sets_nor_vts(
     hass: HomeAssistant, entities: dict[str, str]
 ) -> None:
-    """I14.20: the page would change a value the plugin sets — refused; the user's own entity
-    is taken, and nothing of the plugin's reads it as a signal or gives it an age limit."""
+    """I14.20: the page would change a value the plugin sets — refused; so is any of VT's
+    entities, its thermostats first: hot water has no VT thermostat (the owner, 2026-11-30). The
+    user's own entity is taken — a climate of another integration too —, and nothing of the
+    plugin's reads it as a signal or gives it an age limit."""
+    from homeassistant.helpers import entity_registry as er
+
     from custom_components.vtherm_smart_boiler.config_flow import (
+        SIGNAL_FIELDS,
         freshness_schema,
         hot_water_control_error,
     )
 
+    registry = er.async_get(hass)
+    room = registry.async_get_or_create("climate", "versatile_thermostat", "room").entity_id
+    tank = registry.async_get_or_create("climate", "mqtt", "otgw-1-dhw_control").entity_id
     options = {"control": {"setpoint_entity": "number.ch_setpoint"}}
-    assert hot_water_control_error(options, {"dhw_setpoint_control": "number.ch_setpoint"}) == {
+    used = {"dhw_setpoint_control": "number.ch_setpoint"}
+    assert hot_water_control_error(hass, options, used) == {
         "dhw_setpoint_control": "dhw_control_used_by_control"
     }
-    assert hot_water_control_error(options, {"dhw_setpoint_control": "number.dhw"}) == {}
+    assert hot_water_control_error(hass, options, {"dhw_setpoint_control": room}) == {
+        "dhw_setpoint_control": "dhw_control_of_vt"
+    }
+    assert hot_water_control_error(hass, options, {"dhw_enable_control": room}) == {
+        "dhw_enable_control": "dhw_control_of_vt"
+    }
+    assert hot_water_control_error(hass, options, {"dhw_setpoint_control": tank}) == {}
+    assert hot_water_control_error(hass, options, {"dhw_setpoint_control": "number.dhw"}) == {}
+    assert "climate" in SIGNAL_FIELDS["dhw_setpoint_control"][0]["domain"]
     stored = {"signals": {"dhw_temperature": "sensor.tank", "dhw_heat_now": "script.heat"}}
     assert {str(m) for m in freshness_schema(stored).schema} == {"dhw_temperature"}
 

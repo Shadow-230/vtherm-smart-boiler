@@ -192,8 +192,9 @@ docs/                                     dokumentacja, osobny katalog na każdy
   Zakładka „Stan i alarmy” zapomina zmierzoną wartość budynku własnymi przyciskami wtyczki
   (`button.press`), dostępnymi tylko dla administratora, po potwierdzeniu. Kafelek ciepłej wody
   (I14.20) wywołuje akcje samego Home Assistanta na własnych encjach użytkownika, tylko dla
-  administratora: `number.set_value`, `input_number.set_value` albo
-  `water_heater.set_temperature` w granicach encji; `switch`/`input_boolean.turn_on`/`turn_off`
+  administratora: `number.set_value`, `input_number.set_value`, `water_heater.set_temperature`
+  albo `climate.set_temperature` w granicach encji (nigdy encji VT: ustawienia odrzucają ją
+  według rejestru); `switch`/`input_boolean.turn_on`/`turn_off`
   albo `select.select_option`; `script.turn_on` albo `button.press`. Backend wtyczki niczego dla
   ciepłej wody nie zapisuje.
 
