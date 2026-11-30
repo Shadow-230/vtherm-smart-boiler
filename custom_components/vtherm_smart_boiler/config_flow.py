@@ -670,13 +670,14 @@ def off_setpoint_shown(options: Mapping[str, Any]) -> bool:
     where "off" is written as a low setpoint, not with a heating switch nor where "off" is the
     connection's own, as EMS-ESP's 0 (I8, decision H3); at the simple level only where S-49
     refuses it, shown to be fixed."""
-    if not control_offered(options) or control_path(options) in (None, NO_CONTROL):
-        return False
-    if _relay_path(options):
+    path = control_path(options)
+    if not control_offered(options) or path in (None, NO_CONTROL, WritePath.RELAY):
         return False
     if not _advanced(options):
         return hand_back_value_problem(dict(options), "off_setpoint_near_hand_back_value")
-    return not fixed_off(options) and not heating_writes(_mapping(options.get(CONTROL)))
+    # The path as control will run it, where the connection decides it and none is stored yet.
+    control = {**_mapping(options.get(CONTROL)), "write_path": path}
+    return not fixed_off({**options, CONTROL: control}) and not heating_writes(control)
 
 
 def mode_schema(
@@ -1513,8 +1514,8 @@ def apply_panel(options: dict[str, Any], panel: str, user_input: Mapping[str, An
             signals.pop(key, None)
     options[SIGNALS] = signals
     boiler = dict(_stored_boiler(options))
-    if GAS_USE in shown:  # I14.7: off, the gas meter is not asked and stays as stored (A3)
-        boiler[GAS_USE] = user_input.get(GAS_USE) is True
+    if GAS_USE in shown and GAS_USE in user_input:  # I14.7: off, the meter is kept unasked (A3)
+        boiler[GAS_USE] = user_input[GAS_USE] is True
     if WEATHER in shown:
         options[WEATHER] = user_input.get(WEATHER) or None
     if relay and RELAY_READS in shown:
