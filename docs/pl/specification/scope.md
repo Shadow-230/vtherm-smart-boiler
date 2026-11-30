@@ -298,6 +298,16 @@ To, co wtyczka może zrobić, zależy od tego, co integracja potrafi zapisać:
     tymczasowe, K4) — gdy jego stan z oddania sterowania został raz odczytany, a potem zmienił się
     bez śladu awarii. Wcześniej cel pozostaje zaległy i jest ponawiany. To zmienia „ponawiane co
     minutę, aż zostanie potwierdzone” tylko w tym przypadku.
+  - Tam, gdzie wartość oddania sterowania dla celu trzymanego jest zadeklarowana jako „własne
+    sterowanie urządzenia wraca” (albo przejmuje własny regulator pokojowy kotła), wartość inna
+    niż zapisana jest oczekiwanym wynikiem, a nie innym sterownikiem (ustalenie F27 z J4,
+    2026-11-30): zwolnienie widać jak przy celu wygasającym — wartość oddania sterowania albo
+    wartość odległa o ponad 0,5 K zarówno od ostatniej wartości wtyczki, jak i od właśnie
+    zapisanej najniższej temperatury wody, zgłoszona po poleceniu — albo po takiej wartości
+    utrzymanej bez zmian przez 2 ponowienia. Jedno i drugie liczy się dopiero wtedy, gdy zapis
+    oddania sterowania dotarł w tej zaległości i od tej pory nie było śladu awarii ani restartu
+    (F7). Dla takiego celu nie powstaje `hand_back_taken_by_other`; urządzenie, które wciąż ma
+    najniższą temperaturę wody albo wartość wtyczki, jest ponawiane jak wyżej.
   - Brakujący albo `unavailable` cel oznacza, że oddanie sterowania się nie udało: Home Assistant
     odrzuca takie wywołanie bez błędu. Cel `unknown` jest zapisywany i liczy się dopiero po
     odczycie zwrotnym (S-28). Encja z `assumed_state` albo bez raportu niezależnego od wtyczki jest

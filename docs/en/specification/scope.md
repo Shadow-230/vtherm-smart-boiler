@@ -289,6 +289,15 @@ What the plugin can do depends on what the integration can write:
     aside, provisional, K4) when its hand-back state was read back once and then changed without
     a trace of an outage. Before that it stays owed and is retried. This changes "retried every
     minute until it is confirmed" for that case only.
+  - Where the hand-back value of a held target is declared "the device's own control resumes"
+    (or the boiler's own room controller takes over), a value other than the one written is the
+    expected result, not another controller (J4 finding F27, 2026-11-30): the release is shown
+    as on an expiring target — the hand-back value, or a value more than 0.5 K from both the
+    plugin's last value and the lowest water temperature just written, reported after the
+    command — or by such a value held steady at 2 retries. Either counts only once the hand-back
+    write got through in this debt and with no trace of an outage or restart since (F7). No
+    `hand_back_taken_by_other` is raised for such a target; a device still at the lowest water
+    temperature or the plugin's value is retried as above.
   - A missing or `unavailable` target means the hand-back failed: Home Assistant drops such a
     call without an error. An `unknown` target is written, and counts only once it is read back
     (S-28). An entity with `assumed_state`, or with no report independent of the plugin, is

@@ -1296,6 +1296,9 @@ A steady other value on the setpoint's read-back after the hand-back counts as a
 controller's ("After the hand-back another controller holds the boiler") only once the hand-back
 value reached the setpoint. If the device restarted, or its entities were away, since then, the
 value is its own start value: the hand-back stays owed, shown as failed, and is sent again.
+Where the hand-back value says "Its own control resumes", another value after the hand-back is
+what you asked for: the device's own control. It confirms the hand-back, with no warning — but
+only a value away from the lowest water temperature and from the plugin's last one.
 
 What the boiler does after a hand-back depends on your installation: see
 [What hand-back means](#52-what-hand-back-means).

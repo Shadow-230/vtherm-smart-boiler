@@ -1364,6 +1364,9 @@ sterownika („Po oddaniu kotłem steruje inny sterownik”) dopiero wtedy, gdy 
 dotarła do nastawy. Jeśli od tego czasu urządzenie się zrestartowało albo jego encje były
 niedostępne, ta wartość jest jego własną wartością startową: oddanie zostaje zaległe, pokazane
 jako nieudane, i jest wysyłane ponownie.
+Gdy wartość oddania mówi „Wraca jego własne sterowanie”, inna wartość po oddaniu jest tym, o co
+prosisz: własnym sterowaniem urządzenia. Potwierdza oddanie, bez ostrzeżenia — ale tylko
+wartość odległa od najniższej temperatury wody i od ostatniej wartości wtyczki.
 
 Co kocioł robi po oddaniu sterowania, zależy od twojej instalacji: zobacz
 [Co oznacza oddanie sterowania](#52-co-oznacza-oddanie-sterowania).

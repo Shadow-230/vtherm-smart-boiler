@@ -335,6 +335,9 @@ STOP_WRITE_TIMEOUT_S = 3.0
 STOP_REPORT_WAIT_S = 5.0
 OWED_ISSUE = "hand_back_owed"  # a repair issue, fixable by saying the boiler was returned
 TAKEN_ISSUE = "hand_back_taken_by_other"  # after the hand-back another controller holds a target
+# Held value targets whose steady third value is watched at the retry checks: one held at the
+# hand-back value (another controller's), one handed to its own control (its own, F27).
+_WATCHED_KINDS = frozenset({CheckKind.VALUE, CheckKind.LEAVES_VALUE})
 # The entry's one latch issue (V7; decision 7, Y1): every latch, whatever its cause — another
 # controller (naming the target and the value seen), an ignored write set to hand back, heating
 # off ignored from the start — its text naming the cause.
@@ -3763,12 +3766,14 @@ class ControlUnit:
         in this debt, and not while a trace of an outage of the target or its device, or a
         restart, seen since says the device lost it — a held master restarting during the
         hand-back comes back with its own start value; the target stays owed and is written
-        again at the next retry."""
+        again at the next retry. F27: a held target handed to its own control (judged as an
+        expiring one) is watched alike, and a steady value not ours that was never reported
+        again after the command is its own control's: released, not another controller's."""
         dhw = self._note_hot_water(now)
         recent = self._dhw_seen_at is not None and now - self._dhw_seen_at <= DHW_QUIET_S
         for target in self._targets.values():
             check = target.check
-            if target.done or not check.held or check.kind is not CheckKind.VALUE:
+            if target.done or not check.held or check.kind not in _WATCHED_KINDS:
                 continue
             outage_at = self._outage_at({check.entity_id, check.key})
             if not third_value_judged(target.delivered_at, outage_at, now):
@@ -3777,8 +3782,11 @@ class ControlUnit:
                 continue
             value = read_temperature(self._hass, check.entity_id).value
             target.third = third_value(check.rule, value)
-            target.watch, taken = watch_foreign(target.watch, value, target.third, dhw, recent)
-            if taken:
+            target.watch, steady = watch_foreign(target.watch, value, target.third, dhw, recent)
+            if steady and check.kind is CheckKind.LEAVES_VALUE:
+                target.released = True
+                target.third = False
+            elif steady:
                 self._taken_by_other(target)
 
     def _note_hot_water(self, now: float) -> bool | None:
@@ -3854,9 +3862,25 @@ class ControlUnit:
                 # The plugin's last value unknown: a report after the command, as ever.
                 carried = not self._wrote_setpoint and rule.release_from is not None
                 reported = carried or _reported_after(state, check)
-                if released(rule, value, reported_after=reported):
+                if released(
+                    rule,
+                    value,
+                    reported_after=reported,
+                    own_value_counts=self._own_value_counts(target, now),
+                ):
                     target.released = True
         self._hand_back_shown = self._shown_now()
+
+    def _own_value_counts(self, target: _Target, now: float) -> bool:
+        """Whether a value away from ours may be the device's own release. A held target handed
+        to its own control (F27) is judged so only once the hand-back write got through in this
+        debt and with no trace of an outage or a restart since: a device that lost the command
+        comes back with its own start value, stays owed and is written again (F7)."""
+        check = target.check
+        if not check.held:
+            return True
+        outage_at = self._outage_at({check.entity_id, check.key})
+        return third_value_judged(target.delivered_at, outage_at, now)
 
     def _judge_two_valued(self, target: _Target, now: float) -> None:
         check = target.check
