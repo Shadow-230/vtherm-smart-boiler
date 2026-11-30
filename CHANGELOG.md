@@ -32,6 +32,18 @@ are GitHub pre-releases.
 
 ### Added
 
+- **Hot water as the boiler does it.** Where the boiler heats hot water, optional signals picked
+  like its others and suggested where they are recognised: the hot-water temperature, the setpoint
+  the boiler confirmed, hot water enabled (the master's bit), the boiler's switch-on difference;
+  and the user's own controls — the entity that changes the setpoint (a number, an input number, a
+  water heater or a climate, never one of VT's), hot water's on/off, and a "heat now" script or
+  button. The Boiler page's **Hot water** tile shows the temperature, the confirmed setpoint and
+  the boiler's band, whether it charges now, the last charge and today's — for a tank with
+  priority, the time the rooms stood still —, and without the switch-on difference the one the
+  last charges show, as approximate. An administrator changes the setpoint, switches hot water and
+  runs "heat now" through those entities, with Home Assistant's own actions; the tile says when the
+  boiler has not confirmed a new setpoint, and when hot water is off. The last 24 h card shows the
+  hot-water temperature and its setpoint.
 - **The curve and control's pace on the Boiler page.** The curve's slope and shift, and at the
   advanced level the ramp and the decision interval, leave the settings and are changed on the
   page — each with a short text on what it does and what it risks, and the curve drawn before and
@@ -50,6 +62,12 @@ are GitHub pre-releases.
   the mean while burning, and the last 24 h on a 0–100 % chart, its highest point marked and the
   line broken while the burner is off. It follows the 24 h card's moment. No limit line: the
   modulation cap is gone.
+
+### Removed
+
+- The plugin's own hot-water setpoint (0.2.3-beta.2, off by default): the plugin writes nothing
+  for hot water any more. Where it was switched on, its number entity is left in Home Assistant's
+  entity registry and can be deleted there; the user's own setpoint entity takes its place.
 
 ### Fixed
 
