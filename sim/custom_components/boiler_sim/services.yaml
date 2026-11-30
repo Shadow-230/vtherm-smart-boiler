@@ -466,3 +466,125 @@ set_fault:
       default: true
       selector:
         boolean:
+draw_hot_water:
+  name: Draw hot water from the tank
+  description: >-
+    Hot water drawn at a tap: the tank cools as cold water mixes in, and the boiler charges it once
+    it is the switch-on difference below its setpoint. Only with a hot-water tank.
+  fields:
+    minutes:
+      name: Minutes
+      description: How long the tap runs.
+      required: true
+      example: 5
+      selector:
+        number:
+          min: 0
+          max: 120
+          unit_of_measurement: min
+    litres_per_minute:
+      name: Litres per minute
+      description: The draw's rate (default the tank's own, 8 L/min).
+      example: 8
+      selector:
+        number:
+          min: 0
+          max: 30
+          step: 0.5
+          unit_of_measurement: L/min
+set_tank:
+  name: Set the tank
+  description: >-
+    The tank's temperature set at once, or the boiler's own hot-water setpoint or switch-on
+    difference changed at its panel — none of them a write through the setpoint entity. Only with a
+    hot-water tank.
+  fields:
+    temperature:
+      name: Temperature
+      description: The tank's temperature now.
+      example: 47
+      selector:
+        number:
+          min: 5
+          max: 90
+          step: 0.5
+          unit_of_measurement: "°C"
+    setpoint:
+      name: Setpoint
+      description: The boiler's hot-water setpoint, within its bounds.
+      example: 50
+      selector:
+        number:
+          min: 10
+          max: 90
+          unit_of_measurement: "°C"
+    difference:
+      name: Switch-on difference
+      description: How far below its setpoint the tank falls before the boiler charges it.
+      example: 5
+      selector:
+        number:
+          min: 1
+          max: 20
+          step: 0.5
+          unit_of_measurement: K
+hold_dhw_charge:
+  name: Hold the tank's charge
+  description: >-
+    The boiler starts no charge, and stops one running, as its hot-water timer outside its program
+    does. Only with a hot-water tank.
+  fields:
+    held:
+      name: Held
+      description: On (default) holds charges off; off lets the boiler charge again.
+      default: true
+      selector:
+        boolean:
+freeze_dhw_setpoint:
+  name: Freeze the confirmed hot-water setpoint
+  description: >-
+    The hot-water setpoint the boiler confirms (OpenTherm ID 56) stops following the boiler's
+    setpoint, as a boiler that no longer answers leaves the gateway's last value: at once, or once a
+    number of further writes have each been confirmed. Only with a hot-water tank.
+  fields:
+    frozen:
+      name: Frozen
+      description: On (default) freezes it; off lets it follow again.
+      default: true
+      selector:
+        boolean:
+    after_writes:
+      name: After writes
+      description: How many more writes are confirmed before it freezes (0, the default, at once).
+      default: 0
+      selector:
+        number:
+          min: 0
+          max: 10
+reset_ignition_counters:
+  name: Reset the ignition counters
+  description: >-
+    The boiler's counts of unsuccessful burner starts (OpenTherm ID 113) and of flame losses (ID
+    114) reset to 0, as a service technician resets them.
+ignition_faults:
+  name: Failed starts and flame losses
+  description: >-
+    The burner fails to start, or loses its flame, this many times: each raises the boiler's own
+    count (OpenTherm IDs 113 and 114).
+  fields:
+    failed_starts:
+      name: Failed starts
+      description: Unsuccessful burner starts to add.
+      default: 0
+      selector:
+        number:
+          min: 0
+          max: 100
+    flame_losses:
+      name: Flame losses
+      description: Flame losses (flame signal too low) to add.
+      default: 0
+      selector:
+        number:
+          min: 0
+          max: 100

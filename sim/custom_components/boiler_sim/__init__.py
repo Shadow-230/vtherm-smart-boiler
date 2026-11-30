@@ -11,7 +11,11 @@ let another controller write, make the boiler ignore writes, refuse ID 1, clip t
 drop the override once, switch a zone off, restart the gateway or the setpoint's device, restart
 the relay, cut its Wi-Fi or switch it from outside, change the wall thermostat's setting by hand,
 and raise a boiler fault — decision 6's classes and J4's scenarios, reachable in the test Home
-Assistant (P-114). Set up from YAML (``boiler_sim:``).
+Assistant (P-114). With a hot-water tank (``tank:``), its writable setpoint and switch-on
+difference, and services that draw hot water, set the tank, hold its charge and freeze the
+setpoint the boiler confirms; the boiler's ignition counts rise and reset by services too. What a
+boiler and its gateway keep through a restart and a crash — the tank's setpoint, the ignition
+counts — is stored at each change (``boiler_sim.memory``). Set up from YAML (``boiler_sim:``).
 """
 
 from __future__ import annotations
@@ -29,6 +33,7 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.discovery import async_load_platform
 from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.util import dt as dt_util
 
@@ -45,10 +50,14 @@ from .simulation import (
     WriteType,
     ZoneMode,
 )
+from .tank import TankSetup
 from .thermostat import WallKind
 
 _LOGGER = logging.getLogger(__name__)
 DOMAIN = "boiler_sim"
+# What the boiler and its gateway keep through a restart (``Simulation.memory``).
+MEMORY_KEY = f"{DOMAIN}.memory"
+MEMORY_VERSION = 1
 PLATFORMS = ("sensor", "binary_sensor", "number", "switch", "weather")
 # Where a write is ignored or limited (PB-91): before the boiler, unacknowledged, or in the
 # boiler behind a gateway that acknowledges and shows it.
@@ -89,6 +98,21 @@ _RELAY = vol.Schema(
     }
 )
 
+_TANK = vol.Schema(
+    {
+        vol.Optional("setpoint", default=50.0): vol.Coerce(float),
+        vol.Optional("difference", default=5.0): vol.All(
+            vol.Coerce(float), vol.Range(min=1, max=20)
+        ),
+        vol.Optional("temperature", default=48.0): vol.Coerce(float),
+        vol.Optional("volume_l", default=150.0): vol.All(vol.Coerce(float), vol.Range(min=20)),
+        vol.Optional("setpoint_min", default=40.0): vol.Coerce(float),
+        vol.Optional("setpoint_max", default=65.0): vol.Coerce(float),
+        vol.Optional("draw_l_per_min", default=8.0): vol.All(vol.Coerce(float), vol.Range(min=0)),
+        vol.Optional("loss_k_per_h", default=0.0): vol.All(vol.Coerce(float), vol.Range(min=0)),
+    }
+)
+
 CONFIG_SCHEMA = vol.Schema(
     {
         DOMAIN: vol.Schema(
@@ -116,6 +140,7 @@ CONFIG_SCHEMA = vol.Schema(
                 vol.Optional("mqtt_topic"): cv.string,
                 vol.Optional("wall_thermostat"): vol.In([k.value for k in WallKind]),
                 vol.Optional("relay"): _RELAY,
+                vol.Optional("tank"): _TANK,
                 vol.Optional("restart_lockout_s"): vol.All(
                     vol.Coerce(float), vol.Range(min=0, max=3600)
                 ),
@@ -139,6 +164,21 @@ def sim_config(conf: dict[str, Any]) -> SimConfig:
             assumed_state=relay_conf["assumed_state"],
         )
     wall = conf.get("wall_thermostat")
+    tank_conf = conf.get("tank")
+    tank = (
+        None
+        if tank_conf is None
+        else TankSetup(
+            setpoint=tank_conf["setpoint"],
+            difference_k=tank_conf["difference"],
+            temperature=tank_conf["temperature"],
+            volume_l=tank_conf["volume_l"],
+            setpoint_min=tank_conf["setpoint_min"],
+            setpoint_max=tank_conf["setpoint_max"],
+            draw_l_per_min=tank_conf["draw_l_per_min"],
+            loss_k_per_h=tank_conf["loss_k_per_h"],
+        )
+    )
     return SimConfig(
         boiler=conf["boiler"],
         house=conf["house"],
@@ -151,6 +191,7 @@ def sim_config(conf: dict[str, Any]) -> SimConfig:
         wall_thermostat=None if wall is None else WallKind(wall),
         relay=relay,
         restart_lockout_s=conf.get("restart_lockout_s"),
+        tank=tank,
     )
 
 
@@ -162,6 +203,7 @@ class SimHub:
         self.sim = simulation
         self.conf = conf
         self._listeners: list[Callable[[], None]] = []
+        self.memory: Store[dict[str, Any]] = Store(hass, MEMORY_VERSION, MEMORY_KEY)
 
     @property
     def gateway_id(self) -> str:
@@ -180,12 +222,18 @@ class SimHub:
     def now(self) -> float:
         return dt_util.utcnow().timestamp()
 
+    async def async_remember(self) -> None:
+        """What the boiler and its gateway keep, stored at once: a crash right after a write
+        finds it (Home Assistant's own restore states are written only every 15 minutes)."""
+        await self.memory.async_save(self.sim.memory())
+
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     conf = config.get(DOMAIN)
     if conf is None:
         return True
     hub = SimHub(hass, Simulation(sim_config(conf), dt_util.utcnow().timestamp()), conf)
+    hub.sim.restore(await hub.memory.async_load())
     hass.data[DOMAIN] = hub
     stop_clock = async_track_time_interval(
         hass, hub.refresh, timedelta(seconds=conf["step_seconds"])
@@ -389,6 +437,54 @@ def _register_scenario_services(hass: HomeAssistant, hub: SimHub) -> None:
         sim.set_fault(call.data["fault"], bool(call.data.get("on", True)))
         hub.refresh()
 
+    def on_tank(change: Callable[[], None]) -> None:
+        """A change of the tank, refused where there is none (as the relay's services are)."""
+        try:
+            change()
+        except ValueError as err:
+            raise ServiceValidationError(str(err)) from err
+
+    async def draw_hot_water(call: ServiceCall) -> None:
+        minutes = float(call.data["minutes"])
+        rate = call.data.get("litres_per_minute")
+        on_tank(lambda: sim.draw_hot_water(hub.now(), minutes, rate))
+        hub.refresh()
+
+    async def set_tank(call: ServiceCall) -> None:
+        data = call.data
+        on_tank(
+            lambda: sim.set_tank(
+                hub.now(),
+                temperature=data.get("temperature"),
+                setpoint=data.get("setpoint"),
+                difference_k=data.get("difference"),
+            )
+        )
+        hub.refresh()
+        await hub.async_remember()
+
+    async def hold_dhw_charge(call: ServiceCall) -> None:
+        on_tank(lambda: sim.hold_charge(bool(call.data.get("held", True))))
+        hub.refresh()
+
+    async def freeze_dhw_setpoint(call: ServiceCall) -> None:
+        frozen = bool(call.data.get("frozen", True))
+        after = int(call.data.get("after_writes", 0))
+        on_tank(lambda: sim.freeze_dhw_setpoint(frozen, after))
+        hub.refresh()
+
+    async def ignition_faults(call: ServiceCall) -> None:
+        sim.ignition_faults(
+            int(call.data.get("failed_starts", 0)), int(call.data.get("flame_losses", 0))
+        )
+        hub.refresh()
+        await hub.async_remember()
+
+    async def reset_ignition_counters(call: ServiceCall) -> None:
+        sim.reset_counters()
+        hub.refresh()
+        await hub.async_remember()
+
     zone_ids = [zone.zone_id for zone in sim.zones]
     services = {
         "set_outdoor": (set_outdoor, {vol.Required("temperature"): vol.Coerce(float)}),
@@ -486,6 +582,39 @@ def _register_scenario_services(hass: HomeAssistant, hub: SimHub) -> None:
             set_fault,
             {vol.Required("fault"): vol.In(FAULTS), vol.Optional("on"): cv.boolean},
         ),
+        "draw_hot_water": (
+            draw_hot_water,
+            {
+                vol.Required("minutes"): vol.All(vol.Coerce(float), vol.Range(min=0, max=120)),
+                vol.Optional("litres_per_minute"): vol.All(
+                    vol.Coerce(float), vol.Range(min=0, max=30)
+                ),
+            },
+        ),
+        "set_tank": (
+            set_tank,
+            {
+                vol.Optional("temperature"): vol.All(vol.Coerce(float), vol.Range(min=5, max=90)),
+                vol.Optional("setpoint"): vol.All(vol.Coerce(float), vol.Range(min=10, max=90)),
+                vol.Optional("difference"): vol.All(vol.Coerce(float), vol.Range(min=1, max=20)),
+            },
+        ),
+        "hold_dhw_charge": (hold_dhw_charge, {vol.Optional("held"): cv.boolean}),
+        "freeze_dhw_setpoint": (
+            freeze_dhw_setpoint,
+            {
+                vol.Optional("frozen"): cv.boolean,
+                vol.Optional("after_writes"): vol.All(vol.Coerce(int), vol.Range(min=0, max=10)),
+            },
+        ),
+        "ignition_faults": (
+            ignition_faults,
+            {
+                vol.Optional("failed_starts"): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
+                vol.Optional("flame_losses"): vol.All(vol.Coerce(int), vol.Range(min=0, max=100)),
+            },
+        ),
+        "reset_ignition_counters": (reset_ignition_counters, {}),
     }
     for name, (handler, schema) in services.items():
         hass.services.async_register(DOMAIN, name, handler, vol.Schema(schema))

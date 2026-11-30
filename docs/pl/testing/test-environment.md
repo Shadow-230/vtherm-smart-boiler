@@ -232,6 +232,25 @@ Inne ścieżki zapisu: ustaw `write_type: held` (lub `persistent`) i `ch_write_t
 styk przekaźnika”. Ścieżka MQTT przez firmware bramki wymaga brokera w LXC i `mqtt_topic` w
 `configuration.yaml` — tylko jeśli droga przez atrapę zawiedzie.
 
+Zasobnik ciepłej wody: konfiguracja bramki samodzielnej (`standalone.yaml`) ma go także, dla
+„grzej teraz” wtyczki. Kocioł grzeje go według własnej nastawy, 50 °C, i własnej różnicy
+załączenia, 5 K: zaczyna, gdy zasobnik jest więcej niż 5 K poniżej nastawy, i kończy na nastawie, a
+ogrzewanie w tym czasie czeka. Zmieniona nastawa liczy się od razu. Zasobnik stoi na 48 °C i sam
+nie traci ciepła, więc zmienia się tylko przy poborach i ładowaniach. Nastawę zapisuje się w
+`number.boiler_sim_dhw_setpoint` (40–65 °C): symulator zachowuje to, co tam zapisano, przez restart
+i przez awarię, tak jak bramka zachowuje wysłaną jej nastawę. Atrapa bramki pokazuje temperaturę
+zasobnika (`sensor.otgw_sim_boiler_dhw_temp`, OpenTherm ID 26), nastawę potwierdzoną przez kocioł
+(`sensor.otgw_sim_boiler_dhw_setpoint`, ID 56) i włączoną ciepłą wodę
+(`binary_sensor.otgw_sim_boiler_master_dhw_enabled`); symulator pokazuje różnicę załączenia kotła
+tak jak EMS-ESP, jako −5 K (`sensor.boiler_sim_dhw_hysteresis`). Atrapa każdej konfiguracji z bramką
+pokazuje też liczniki zapłonów kotła: nieudane starty palnika
+(`sensor.otgw_sim_boiler_unsuccessful_burner_starts`, ID 113) i zaniki płomienia
+(`sensor.otgw_sim_boiler_flame_signal_too_low`, ID 114). Zaczynają od 0, przetrwają restart, a po
+resecie bramki pokazują 0, dopóki bramka nie odczyta ich znowu. Dla roli bramki samodzielnej
+`setup_instance.py` ustawia kocioł jednofunkcyjny z zasobnikiem i wybiera wszystkie te encje.
+Pomija wpis, który już istnieje, więc instancję skonfigurowaną wcześniej trzeba wyczyścić i
+skonfigurować od nowa.
+
 Symulowany dom, `average` we wszystkich konfiguracjach, reaguje na zmianę ze stałą czasową 22 h:
 pokój o temperaturze 20 °C przy +3 °C na zewnątrz i wyłączonym grzaniu stygnie o około 0.65 K w
 godzinę (L16; 40 h przed 2026-11-22). W `configuration.yaml` sypialnia, strefa ze SmartPI, jest
@@ -258,19 +277,34 @@ wartości, nadal dostępny — T3 wywołuje nim tryb bezpieczeństwa VT), `set_w
 otwarty lub zamknięty; przy otwartym oknie pokój traci ciepło pięć razy szybciej), `reset_gateway` i
 `restart_device` (utracone polecenie ze śladem), `relay_restart` (zauważony albo, z `reported: false`,
 niezauważony), `relay_wifi_loss`, `relay_switch` (automatyka albo jego przycisk), `set_wall_setpoint`,
-`set_fault` — oraz własnej usługi atrapy `opentherm_gw.reset_gateway` i opcji (przez nie przełącza się sterowanie: „Tryb sterowania”, „Sterowanie włączone”, I11), a także
+`set_fault`; przy zasobniku `draw_hot_water` (leci woda z kranu, a zasobnik stygnie), `set_tank`
+(temperatura zasobnika albo własna nastawa lub różnica kotła ustawiane od razu), `hold_dhw_charge`
+(bez ładowania, jak wtedy, gdy zegar ciepłej wody kotła jest poza swoim programem) i
+`freeze_dhw_setpoint` (potwierdzona nastawa przestaje nadążać, od razu albo po kilku kolejnych
+zapisach); a w każdej konfiguracji `ignition_faults` (nieudane starty i zaniki płomienia podnoszą
+liczniki) i `reset_ignition_counters` (oba liczniki z powrotem na 0, tak jak zeruje je serwisant)
+— oraz własnej usługi atrapy `opentherm_gw.reset_gateway` i opcji (przez nie przełącza się sterowanie: „Tryb sterowania”, „Sterowanie włączone”, I11), a także
 testowego wstrzykiwacza usterek `j4_faults` (w instancji 1, przez `configuration.yaml`): `monitor` (własny
 monitor wtyczki zawodzi albo znów działa), `restart_with_stores` (wpis zatrzymany, jego magazyny danych
 podmienione lub usunięte tak, jak zostawia je awaria, utrata pliku albo inna wersja, i wpis uruchomiony ponownie;
 z `options`, `minor_version` i `leftovers` — wpis taki, jak zapisała go wcześniejsza wersja, i encje,
-które zostawiła, więc Home Assistant uruchamia przy starcie migracje wtyczki), `restore_entry` (własne
+które zostawiła, więc Home Assistant uruchamia przy starcie migracje wtyczki; z `heat_now` — także
+magazyn „grzej teraz” wtyczki), `restore_entry` (własne
 opcje i wersja pomocnicza wpisu z powrotem, te pozostałości usunięte), `stored_entry` (wersja, wersja
 pomocnicza i opcje wpisu, jako odpowiedź) oraz
 `remove_options` (odpowiedzi zabrane z jego opcji, tak jak brakuje ich we wpisie utworzonym przed 0.2.2). Trafia
 tylko do testowego Home Assistanta i nigdy nie jest częścią wydania wtyczki. Y1 i Y2 uruchamiają wpis
 taki, jak zapisały go dwie wcześniejsze bety, zrobiony własnym skryptem konfiguracji i przejściem do
 stanu bazowego każdego tagu (`devenv/j4/upgrade_stores.py`), a potem przywracają wpis instancji
-(`devenv/j4/upgrade.py`). `configuration.yaml`
+(`devenv/j4/upgrade.py`). Z1–Z8 działają w instancji bramki samodzielnej, z jej zasobnikiem
+(`devenv/j4/tank.py`): „grzej teraz” w zwykłym przebiegu (Z1), jego 30-minutowa przerwa między
+przebiegami (Z2), jego limit 5 przebiegów na dobę (Z3), kocioł, który przestaje potwierdzać
+nastawę — trzy próby co 3 minuty, potem żadnej, i zgłoszenie naprawy (Z4) —, oraz przebieg
+przerwany czystym restartem (Z5) albo awarią (Z6). Każdy zaczyna od magazynu „grzej teraz” wtyczki
+opróżnionego przez `restart_with_stores`, więc przebiegi wcześniejszego scenariusza żadnego nie
+blokują. Z7 sprawdza liczniki zapłonów: prawdziwe 0 czyta się jako 0, więcej niż 2 wzrosty w ciągu
+doby dają alarm, a zerowanie niczego nie liczy; Z8, uruchomiony dobę po Z7, sprawdza ostrzeżenie
+tygodniowe. `configuration.yaml`
 instancji 1 zawiera też `input_boolean.j4_circuit_asks`, przełącznik, przez który obieg sterowany przez
 inną automatykę z E7 woła o ciepło; E7 dodaje ten obieg przez „Dodaj obieg” i usuwa go na końcu.
 Jej `input_boolean.j4_set_control` steruje automatyzacją „J4 set control”, która wywołuje
@@ -286,7 +320,8 @@ włączonym sterowaniu i odczytuje je z listy paneli Home Assistanta (I14.22,
 `devenv/j4/sidebar.py`). Ich wyniki biorą się
 ze stanów encji i liczników poleceń symulatora (atrybuty
 `sensor.boiler_sim_persistent_writes`: polecenia na ścieżkę, `ch_writes`, `relay_commands`,
-`dhw_enable_writes`; jego stan liczy tylko zapisy typu „zapisywany na stałe” (`persistent`)). Kryterium startów
+`dhw_enable_writes`, a przy zasobniku `dhw_setpoint_writes` i `dhw_setpoint_log` — zapisy jego
+nastawy, także przez restarty; jego stan liczy tylko zapisy typu „zapisywany na stałe” (`persistent`)). Kryterium startów
 (decyzja 8 z `docs/en/development/plans/plan-0.2.3.md`; `docs/pl/specification/scope.md`, wartości stałe) odczytuje starty na godzinę z monitora
 w ciągu 24 h przy +8 °C i przy −5 °C, każdy z dobowym wahaniem temperatury zewnętrznej ±3 K, i porównuje je ze startami
 przy własnej regulacji kotła, przy czym pokoje są tak samo ciepłe jak przy niej (równy komfort): co najwyżej 1.10 razy tyle startów

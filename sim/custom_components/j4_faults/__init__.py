@@ -9,7 +9,9 @@ in a real Home Assistant, so J4 can run those scenarios there too
   crash, a lost or damaged file, or another version leaves — and started again (V1, answer K);
   with ``options`` and ``minor_version``, the entry as an earlier version stored it, so Home
   Assistant runs the plugin's migrations at the start, and with ``leftovers`` the entities such
-  a version left in the entity registry (J4's upgrade scenarios, ``devenv/j4/upgrade.py``);
+  a version left in the entity registry (J4's upgrade scenarios, ``devenv/j4/upgrade.py``); the
+  "heat now" store too, so that J4's heat-now scenarios start from no run of an earlier one,
+  and the limit's from runs already made (``devenv/j4/tank.py``);
 - ``restore_entry``: the options and minor version the entry had before the first such start,
   the leftovers made then removed, and started again;
 - ``stored_entry``: the entry's version, minor version and options, as a response, read only;
@@ -39,8 +41,9 @@ from homeassistant.helpers.typing import ConfigType
 DOMAIN = "j4_faults"
 PLUGIN = "vtherm_smart_boiler"
 CONFIG_SCHEMA = cv.empty_config_schema(DOMAIN)
-# The stores of the plugin's entry, by name: the entry store and the control store.
-STORES = {"main": "", "control": ".control"}
+# The stores of the plugin's entry, by name: the entry store, the control store and the "heat
+# now" store (I14.21).
+STORES = {"main": "", "control": ".control", "heat_now": ".heat_now"}
 _LOGGER = logging.getLogger(__name__)
 
 

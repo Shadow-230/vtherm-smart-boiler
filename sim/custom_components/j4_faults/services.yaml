@@ -31,6 +31,18 @@ restart_with_stores:
     control_removed:
       selector:
         boolean:
+    heat_now:
+      example: '{"runs": [], "pending": null, "ended_at": null}'
+      selector:
+        object:
+    heat_now_version:
+      selector:
+        number:
+          min: 1
+          max: 999
+    heat_now_removed:
+      selector:
+        boolean:
     options:
       example: '{"control": {"write_path": "opentherm_gw"}}'
       selector:
