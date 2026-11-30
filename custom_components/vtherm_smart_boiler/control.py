@@ -3217,7 +3217,7 @@ class ControlUnit:
         one: without a limit only availability counts. The OTGW firmware over MQTT turns every
         entity unavailable within about 90 s of dropping off (its availability topic); a broken
         link between its ESP and its PIC is not seen through Home Assistant at all — its values
-        only freeze (Q3.6), which the freshness option's text says.
+        only freeze (Q3.6).
         """
         if self._relay_path:
             return True

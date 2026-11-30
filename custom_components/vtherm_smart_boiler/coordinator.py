@@ -84,7 +84,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from homeassistant.util import dt as dt_util
 
 from . import const, feature_manager
-from .config import FRESHNESS_OFF, EntryConfig
+from .config import EntryConfig
 from .const import (
     ALIVE_STORE_VERSION,
     CONTROL_STORE_MARKER,
@@ -1771,19 +1771,14 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
 
     def max_age(self, signal: Signal) -> float | None:
         """The age limit a signal is judged by, for the monitor and control alike (one freshness
-        rule, X2): the one the user set — 0, none — else the automatic one its source has earned
-        by repeating an unchanged value (I6, decision 9), else none: availability only."""
-        set_by_user = self.config.freshness.get(signal)
-        if set_by_user is not None:
-            return None if set_by_user == FRESHNESS_OFF else set_by_user
+        rule, X2): the automatic one its source has earned by repeating an unchanged value (I6,
+        decision 9), else none — availability only. The user sets none (I15.4, the owner's
+        decision 4 of 2026-11-30)."""
         rhythm = self._rhythms.get(signal.value, Rhythm())
         return automatic_limit(rhythm, FRESHNESS_FLOOR_S, FRESHNESS_CAP_S)
 
     def weather_max_age(self) -> float | None:
         """The weather entity's own age limit, as ``max_age`` — never the outdoor sensor's."""
-        set_by_user = self.config.weather_max_age_s
-        if set_by_user is not None:
-            return None if set_by_user == FRESHNESS_OFF else set_by_user
         rhythm = self._rhythms.get(WEATHER_RHYTHM, Rhythm())
         return automatic_limit(rhythm, WEATHER_FLOOR_S, WEATHER_CAP_S)
 

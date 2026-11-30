@@ -27,7 +27,6 @@ from .const import (
     CIRCUITS,
     CONTROL,
     DHW_SETPOINT_CONTROL,
-    FRESHNESS,
     HOT_WATER_CONTROLS,
     LEVEL,
     LEVEL_SIMPLE,
@@ -168,9 +167,6 @@ BOILER_FACT_BOUNDS: Mapping[str, tuple[float, float]] = MappingProxyType(
         IGNITION_TRIES: (float(IGNITION_TRIES_RANGE[0]), float(IGNITION_TRIES_RANGE[1])),
     }
 )
-FRESHNESS_BOUNDS_MIN = (1.0, 1440.0)
-# A freshness limit the user switched off (a stored 0): availability only (I6, decision 9).
-FRESHNESS_OFF = 0.0
 
 # I14.13: each temperature (°C) and difference (K) the settings' and messages' texts name, a
 # placeholder shown in Home Assistant's unit (``text_placeholders``) — no text holds a degree of
@@ -238,7 +234,6 @@ SECTION_CODES: Mapping[str, str] = MappingProxyType(
         CIRCUITS: "invalid_circuit",
         PARAMETERS: "invalid_parameters",
         MONITOR: "invalid_monitor",
-        FRESHNESS: "invalid_freshness",
         CONTROL: "invalid_control",
     }
 )
@@ -429,12 +424,8 @@ class EntryConfig:
     parameters: ParameterSet
     circuit_flow_entities: dict[str, str]
     monitor: MonitorConfig
-    freshness: dict[Signal, float | None]
     control: ControlOptions = field(default_factory=ControlOptions)
     control_problem: str | None = None  # why control was left out (non-strict parsing only)
-    # The weather entity's own age limit (X2): none by default — availability only; never the
-    # outdoor sensor's.
-    weather_max_age_s: float | None = None
     # Signals dropped because their entity feeds an earlier signal, each with the signal that
     # kept it (X5.2): inactive and named; control is blocked.
     shared_signals: Mapping[Signal, Signal] = field(default_factory=dict)
@@ -519,7 +510,6 @@ class EntryConfig:
                 k: v for k, v in stored_parameters.items() if k not in GAS_RATE_KEYS
             }
         parameters = _parameters(stored_parameters)
-        freshness, weather_max_age = _freshness(_section(options, FRESHNESS))
         monitor = _monitor(_section(options, MONITOR), boiler_data)
         control_problem: str | None = None
         try:
@@ -548,10 +538,8 @@ class EntryConfig:
             circuit_names=circuit_names(options),
             circuit_need_entities=circuit_entities.needs,
             monitor=monitor,
-            freshness=freshness,
             control=control,
             control_problem=control_problem,
-            weather_max_age_s=weather_max_age,
             shared_signals=shared,
             panel=panel,
             gas_use=gas,
@@ -1186,32 +1174,6 @@ def _alarm_thresholds(data: Mapping[str, Any], boiler: Mapping[str, Any]) -> Ala
         anti_cycling_min=boiler_fact(boiler, ANTI_CYCLING),
         ignition_tries=None if tries is None else int(tries),
     )
-
-
-def _freshness(data: Mapping[str, Any]) -> tuple[dict[Signal, float | None], float | None]:
-    """The age limit the user set for each signal, and the weather entity's own, stored under
-    ``weather`` beside them and taken out first: it is no signal. A signal not stored — and the
-    weather as ``None`` — takes its automatic limit, earned by its source (I6, decision 9);
-    ``FRESHNESS_OFF`` (a stored 0): no limit, availability only, as the user chose."""
-
-    low, high = FRESHNESS_BOUNDS_MIN
-
-    def limit(key: str, value: Any) -> float | None:
-        if value == 0 and not isinstance(value, bool):
-            return FRESHNESS_OFF
-        return _bounded("invalid_freshness", {key: value}, key, (low * 60.0, high * 60.0))
-
-    result: dict[Signal, float | None] = {}
-    for key, value in data.items():
-        if key == WEATHER:
-            continue
-        try:
-            signal = Signal(key)
-        except ValueError:
-            _ignore_unknown("freshness", key)
-            continue
-        result[signal] = limit(key, value)
-    return result, limit(WEATHER, data.get(WEATHER))
 
 
 def _control(

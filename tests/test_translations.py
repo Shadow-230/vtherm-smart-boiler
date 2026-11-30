@@ -82,24 +82,16 @@ def test_every_form_field_and_select_option_is_translated() -> None:
         "connection": flow.connection_schema(options),
         "mode": flow.mode_schema(options),
         "name": flow.user_schema({}),
-        "signals": flow.signals_schema(options),
-        "boiler": flow.boiler_schema(options),
         "circuit": flow.circuit_schema(
             options, {}, {"control": "passive_fixed", "zones": ["c.a"]}, removable=True
         ),
-        # I14.14: only the flue-gas limits are asked — with a flue-gas sensor.
-        "monitor": flow.monitor_schema(options | {"signals": {"flue_gas": "sensor.flue"}}),
+        # I15.4: the boiler's panels, at their fullest.
+        **_panel_schemas(flow),
     }
     options_only = {
         # I11.1: the tick where control runs, in the options only.
         "mode": flow.mode_schema(options, control_on=False),
         "level": flow.level_schema(options),
-        # I14.22: the page's sidebar settings, with its switch where it runs.
-        "sidebar": flow.sidebar_schema(options, shown=True),
-        "freshness": flow.freshness_schema(
-            options
-            | {"signals": dict.fromkeys(flow.SIGNAL_FIELDS, "sensor.x"), "weather": "weather.x"}
-        ),
         # I8 (decision B7): the write path, for an entry made before the connection question.
         "control": flow.control_schema({"boiler": {"class": "flow_setpoint"}}),
         "control_entity": flow.control_entity_schema(
@@ -133,7 +125,7 @@ def test_every_form_field_and_select_option_is_translated() -> None:
                         assert option in SOURCE["selector"][key]["options"], (key, option)
     menu = SOURCE["options"]["step"]["init"]["menu_options"]
     assert "control" in menu
-    assert next(iter(menu)) == "connection"  # I6.1: the options open with the first panels
+    assert next(iter(menu)) == "level"  # I15.4: "General" first, the level of detail
 
 
 def test_every_config_error_code_can_be_shown() -> None:
@@ -155,7 +147,6 @@ def test_every_config_error_code_can_be_shown() -> None:
         "invalid_boiler",
         "invalid_circuit",
         "invalid_monitor",
-        "invalid_freshness",
         "unreadable_options",
         "entity_not_suitable",
         "zone_not_room",  # I12.11: a room is a thermostat VT hands over and counts
@@ -487,9 +478,8 @@ def test_x8_texts_are_translated() -> None:
     assert "control_relay_from_vt" not in step  # I12: no moving over from VT's central boiler
     assert SOURCE["options"]["error"]["relay_off_timer_min_missing"]
     assert "blocked_boiler_not_flow_setpoint" not in SOURCE["exceptions"]
-    for signals in (SOURCE["config"]["step"]["signals"], step["signals"]):
-        assert "None is required" in signals["description"]
-        assert signals["data"]["boiler_power"]
+    for panel in (SOURCE["config"]["step"]["gas_power"], step["gas_power"]):
+        assert panel["data"]["boiler_power"]  # I15.4: with the gas, the power
 
 
 def test_y1_texts_are_translated() -> None:
@@ -524,7 +514,7 @@ def test_y1_texts_are_translated() -> None:
     assert "likely" not in falling
     assert (
         "read on the valve"
-        in SOURCE["config"]["step"]["boiler"]["data_description"]["pressure_high_alarm"]
+        in SOURCE["config"]["step"]["faults"]["data_description"]["pressure_high_alarm"]
     )
     binary = SOURCE["entity"]["binary_sensor"]
     for kind in ("pressure_low", "pressure_high", "flue_gas_high", "frequent_starts"):
@@ -536,13 +526,12 @@ def test_y1_texts_are_translated() -> None:
     assert _values(switch, "blocked_by") == {"boiler_link_lost"}
     for flow in ("config", "options"):
         steps = SOURCE[flow]["step"]
+        faults = steps["faults"]  # I15.4: the faults and the pressure's limits together
         for key in ("low_pressure_fault", "boiler_lockout", "fault_indication"):
-            assert steps["signals"]["data"][key], key
-            assert "Optional" in steps["signals"]["data_description"][key], key
-        boiler = steps["boiler"]  # I6: the boiler step asks it
-        assert "Empty by default" in boiler["data_description"]["add_water_below"]
-        assert "add_water_below" not in steps["monitor"]["data"]
-        assert "pressure_low_warning" not in steps["monitor"]["data"]
+            assert faults["data"][key], key
+            assert "Optional" in faults["data_description"][key], key
+        assert "Empty by default" in faults["data_description"]["add_water_below"]
+        assert "pressure_low_warning" not in faults["data"]
 
 
 def test_y2_texts_are_translated() -> None:
@@ -550,7 +539,7 @@ def test_y2_texts_are_translated() -> None:
     gas used while it runs counts as heating (S-31); the attributes that show it and the days
     under control the diagnosis counts (P-96, I15.3) have their names, in every language."""
     for flow in ("config", "options"):
-        text = SOURCE[flow]["step"]["boiler"]["data_description"]["gas_meter"]  # I14.7
+        text = SOURCE[flow]["step"]["gas_power"]["data_description"]["gas_meter"]  # I15.4
         assert "while the burner is off" in text
         assert "is shown apart" in text
         assert "counts as heating" in text
@@ -624,10 +613,8 @@ def test_y3_texts_are_translated() -> None:
         behaviour = SOURCE[flow]["step"]["control_behaviour"]["data"]
         assert not set(behaviour) & {"ramp_k_per_min", "decision_interval_min"}
         assert {"vt_device_threshold_entity", "vt_power_threshold_entity"} <= set(behaviour)
-        # I14.14: the days of data for the diagnosis have no field; the monitor's step says so.
-        monitor = SOURCE[flow]["step"]["monitor"]
-        assert "monitoring_days" not in monitor["data"]
-        assert "the days of data" in monitor["description"]
+        # I14.14: the days of data for the diagnosis have no field (I15.4: no monitor step).
+        assert "monitoring_days" not in SOURCE[flow]["step"]["faults"]["data"]
 
 
 def test_the_diagnosis_says_nothing_on_control() -> None:
@@ -772,12 +759,8 @@ def _flow_fields() -> tuple[dict[str, set[str]], dict[str, set[str]]]:
                 "mode": flow.mode_schema(options, control_on=False),  # I11.1
                 "name": flow.user_schema({}),
                 "level": flow.level_schema(options),
-                "sidebar": flow.sidebar_schema(options, shown=True),  # I14.22
-                "signals": flow.signals_schema(options),
-                "freshness": flow.freshness_schema(options),
-                "boiler": flow.boiler_schema(options),
+                **{panel: flow.panel_schema(options, panel) for panel in flow.PANELS},
                 "circuit": flow.circuit_schema(options, {}, removable=True),
-                "monitor": flow.monitor_schema(options),
                 "control": flow.control_schema(options),
                 "control_entity": flow.control_entity_schema(options),
                 "interface": _interface_schemas(flow),
@@ -824,7 +807,11 @@ def _flow_fields() -> tuple[dict[str, set[str]], dict[str, set[str]]]:
     # gas use switched on, beside the gas meter.
     no_meter = {k: v for k, v in signals["signals"].items() if k != "gas_meter"}
     rates = {"level": "advanced", "signals": no_meter}
-    fields["boiler"] |= {str(m) for m in flow.boiler_schema(rates, {"gas_use": True}).schema}
+    gas = flow.panel_schema(rates, flow.GAS_POWER, None, {"gas_use": True})
+    fields[flow.GAS_POWER] |= {str(m) for m in gas.schema}
+    # I15.4: each circuit's too-hot alarm in "Faults and safety", the most circuits there are.
+    for panel, schema in _panel_schemas(flow).items():
+        fields[panel] |= {str(m) for m in schema.schema}
     # I6.2: ESPHome's safe-start tick, asked on the writable-entity step for ESPHome only.
     esphome = {"boiler": {"connection": "esphome"}, "control": {"write_path": "entity"}}
     fields["control_entity"] |= {str(m) for m in flow.control_entity_schema(esphome).schema}
@@ -842,8 +829,17 @@ def _flow_fields() -> tuple[dict[str, set[str]], dict[str, set[str]]]:
     from custom_components.vtherm_smart_boiler.control_config import Connection
 
     selectors.setdefault(flow.SIGNAL_HINT, set()).update(c.value for c in Connection)
-    # I8 (decision D7): the freshness step reads what its limits judge, by the connection.
-    selectors.setdefault(flow.FRESHNESS_NOTE, set()).update(("water", "relay"))
+    # I15.4: each screen's line of what the plugin sees now, and its words.
+    from custom_components.vtherm_smart_boiler import settings_state
+
+    selectors.setdefault(settings_state.STATE_NOW, set()).update(
+        ("general", "connection_none", "connection_current", "connection_stale", "heating",
+         "hot_water", "faults", "gas_power", "wired_thermostat", "circuit", "control_none",
+         "control_off", "control_off_blocked", "control_on", "control_waiting")
+    )  # fmt: skip
+    selectors.setdefault(settings_state.STATE_WORD, set()).update(
+        ("on", "off", "unknown", "charging", "not_charging")
+    )
     # I6.3: and the heat source's, where it changes what to pick.
     selectors.setdefault(flow.SOURCE_HINT, set()).update(("electric", "oil"))
     # I7: the menus read what is left, what to fix and what changed into their descriptions;
@@ -852,6 +848,19 @@ def _flow_fields() -> tuple[dict[str, set[str]], dict[str, set[str]]]:
         ("left", "fix", "ready", "ready_later", "changed", "unchanged", "left_since_setup")
     )
     return fields, selectors
+
+
+def _panel_schemas(flow: Any) -> dict[str, Any]:
+    """I15.4: the boiler's panels at their fullest — every signal mapped at the advanced level,
+    a boiler that burns gas, heats hot water and condenses, with a thermostat wired to it, and
+    four circuits that each have a maximum and a flow reading."""
+    options = {
+        "level": "advanced",
+        "signals": dict.fromkeys(flow.SIGNAL_FIELDS, "sensor.x"),
+        "boiler": {"connection": "relay", "heat_source": "gas", "type": "combi", "gas_use": True},
+        "circuits": [{"id": f"c{n}", "max_flow": 45} for n in range(4)],
+    }
+    return {panel: flow.panel_schema(options, panel) for panel in flow.PANELS}
 
 
 def _interface_schemas(flow: Any) -> Any:
@@ -1046,7 +1055,7 @@ def test_every_feature_and_missing_input_has_a_text(language: str) -> None:
     # an attribute's states).
     assert missing[signal_check.ENTITY_FOR_TWO_SIGNALS]
     assert missing["unavailable_now"]
-    fields = texts["options"]["step"]["freshness"]["data"]
+    fields = texts["options"]["step"]["heating"]["data"]
     assert missing["flame"] == fields["flame"]  # a signal is named as its field is
 
 
@@ -1108,10 +1117,6 @@ def test_y4_texts_are_translated() -> None:
     assert "the only bound above the curve" in limit
     assert "ceiling" not in limit
     assert "ceiling_band" not in SOURCE["options"]["step"]["control_curve"]["data"]
-    for language in ALL_LANGUAGES:
-        texts = _texts(language)
-        freshness = texts["options"]["step"]["freshness"]
-        assert set(freshness["data_description"]) == set(freshness["data"]), language
 
 
 def test_the_unknown_relay_timer_says_what_it_costs() -> None:
@@ -1233,10 +1238,10 @@ def test_the_heating_read_back_says_how_soon_it_must_report() -> None:
     one slower than 5 min can make the plugin wrongly step aside — in every language. I8.5b:
     a boiler signal now."""
     for language in ALL_LANGUAGES:
-        step = _texts(language)["options"]["step"]["signals"]
+        step = _texts(language)["options"]["step"]["heating"]
         text = step["data_description"]["ch_enabled"]
         assert "5 min" in text, language
-    text = SOURCE["options"]["step"]["signals"]["data_description"]["ch_enabled"]
+    text = SOURCE["options"]["step"]["heating"]["data_description"]["ch_enabled"]
     assert "reports a change within about a minute" in text
     assert "a slower one delays noticing a change" in text
     assert "one slower than 5 min can make the plugin wrongly step aside" in text
@@ -1476,7 +1481,7 @@ def test_the_ignition_alarms_basis_is_translated(language: str) -> None:
     assert ignition["basis"]["name"]
     assert set(ignition["basis"]["state"]) == {CALL, LAST_DAY, WEEK}
     for flow in ("config", "options"):
-        boiler = texts[flow]["step"]["boiler"]
+        boiler = texts[flow]["step"]["faults"]  # I15.4: with the ignitions
         for key in ("anti_cycling_min", "ignition_tries"):
             assert boiler["data"][key], (flow, key)
             assert boiler["data_description"][key], (flow, key)

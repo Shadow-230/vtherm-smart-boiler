@@ -7,12 +7,14 @@
         "data": {
           "connection": "Połączenie",
           "heat_source": "Źródło ciepła",
-          "type": "Rodzaj kotła"
+          "type": "Rodzaj kotła",
+          "technology": "Technologia kotła"
         },
         "data_description": {
           "connection": "Jak Home Assistant łączy się z kotłem; wymagane. Wyznacza ścieżkę zapisu i to, co kocioł robi, gdy Home Assistant przestanie działać. Zła odpowiedź proponuje ścieżkę, której kocioł nie przyjmie.",
           "heat_source": "Gaz ziemny, LPG, olej, prąd albo inne; wymagane. Decyduje, które pola i alarmy mają sens i poniżej jakiego powrotu kondensują spaliny: kocioł elektryczny nie ma płomienia, spalin ani kondensacji. Ustala też najkrótszy cykl VT, który doradza wtyczka: 10 minut dla gazu albo LPG, 20 dla oleju (Honeywell DT90).",
-          "type": "Tylko ogrzewanie albo dwufunkcyjny, każdy z zasobnikiem lub bez; wymagane. Odróżnia podgrzewanie wody od ogrzewania: zły rodzaj liczy jedno jako drugie."
+          "type": "Tylko ogrzewanie albo dwufunkcyjny, każdy z zasobnikiem lub bez; wymagane. Odróżnia podgrzewanie wody od ogrzewania: zły rodzaj liczy jedno jako drugie.",
+          "technology": "Kondensacyjny (domyślnie), niskotemperaturowy albo standardowy — rodzaje z dyrektywy UE 92/42; mówi o tym tabliczka znamionowa albo instrukcja. Kocioł kondensacyjny dostaje progi spalin dla kondensacji i jest oceniany po tym, jak często kondensuje. Odpowiedź ustala też domyślną najniższą temperaturę wody: {hard_min_default} dla kotła kondensacyjnego; {hard_min_low_temperature} dla niskotemperaturowego, który według dyrektywy pracuje stale przy {low_temperature_from}–{hard_min_low_temperature}; żadnej dla standardowego — pytamy o wartość z jego instrukcji. Zła odpowiedź ostrzega za późno albo na darmo, zniekształca diagnozę kotła i może pozwolić kotłowi, który nie kondensuje, pracować na za zimnej wodzie."
         }
       },
       "mode": {
@@ -20,13 +22,11 @@
         "description": "Co wtyczka robi z kotłem. Pełne sterowanie ustala temperaturę wody i włącza grzanie; wł./wył. tylko włącza grzanie; samo monitorowanie niczego nie zapisuje. Wybór trybu niczego nie włącza: sterowanie zostaje wyłączone, dopóki po jego ustawieniu nie zaznaczysz „Sterowanie włączone” w opcjach integracji.",
         "data": {
           "control_mode": "Tryb sterowania",
-          "technology": "Technologia kotła",
-          "dhw_priority": "Ciepła woda ma priorytet"
+          "off_setpoint": "Nastawa „wyłączone”"
         },
         "data_description": {
           "control_mode": "Bez wartości domyślnej: wybierany świadomie. Pokazane są tylko tryby, które umie połączenie.",
-          "technology": "Kondensacyjny (domyślnie), niskotemperaturowy albo standardowy — rodzaje z dyrektywy UE 92/42; mówi o tym tabliczka znamionowa albo instrukcja. Kocioł kondensacyjny dostaje progi spalin dla kondensacji i jest oceniany po tym, jak często kondensuje. Odpowiedź ustala też domyślną najniższą temperaturę wody: {hard_min_default} dla kotła kondensacyjnego; {hard_min_low_temperature} dla niskotemperaturowego, który według dyrektywy pracuje stale przy {low_temperature_from}–{hard_min_low_temperature}; żadnej dla standardowego — pytamy o wartość z jego instrukcji. Zła odpowiedź ostrzega za późno albo na darmo, zniekształca diagnozę kotła i może pozwolić kotłowi, który nie kondensuje, pracować na za zimnej wodzie.",
-          "dhw_priority": "Włączone (domyślnie): podczas ciepłej wody pokoje nie dostają ciepła — kocioł dwufunkcyjny albo zasobnik na zaworze trójdrogowym. Wyłączone: jedno i drugie naraz. Zła odpowiedź sprawia, że czujnik „Kocioł nie daje ciepła” myli się podczas ciepłej wody."
+          "off_setpoint": "Nastawa zapisywana dla „wyłączone” bez przełącznika grzania. Domyślnie {off_setpoint_default}, poniżej najniższej temperatury wody. Niska nastawa może nie wyłączyć grzania w kotle — pompa może dalej pracować. Sterowanie bez przełącznika grzania jest w tej wersji zablokowane, więc nie jest jeszcze zapisywana."
         }
       },
       "interface": {
@@ -53,6 +53,154 @@
           "restart_entity": "Opcjonalnie: czujnik pokazujący restarty urządzenia. W firmware OTGW: jego licznik restartów (temat top/value/node/otgw-firmware/reboot_count), który rośnie przy każdym restarcie ESP bramki; czas pracy też działa, ale jest wysyłany tylko co 5 minut. Gdzie indziej czas pracy, licznik restartów albo czas startu. Po restarcie powrót kotła do własnej wartości jest wysyłany ponownie, a nie brany za inny sterownik."
         }
       },
+      "heating": {
+        "title": "Ogrzewanie",
+        "description": "Sygnały i dane kotła dotyczące ogrzewania. Wybierz encje, które pokazuje Home Assistant, a nieznane zostaw puste. Wtyczka tylko je odczytuje; jedna encja to jeden sygnał.\n\n{hint}",
+        "data": {
+          "relay_reads_boiler": "Czy odczytujesz kocioł także przez inną integrację?",
+          "flame": "Płomień",
+          "flow": "Temperatura zasilania",
+          "return": "Temperatura powrotu",
+          "modulation": "Modulacja",
+          "modulation_scale": "Znaczenie modulacji",
+          "ch_setpoint": "Nastawa c.o. odebrana przez kocioł",
+          "ch_enabled": "Odczyt zwrotny włączenia ogrzewania",
+          "ch_active": "C.o. aktywne",
+          "pump_running": "Pompa pracuje",
+          "outdoor": "Czujnik temperatury zewnętrznej",
+          "weather": "Encja pogody",
+          "max_ch_setpoint": "Maksymalna nastawa c.o.",
+          "bypass": "Bypass lub sprzęgło hydrauliczne"
+        },
+        "data_description": {
+          "relay_reads_boiler": "Nie (domyślnie): pytamy tylko o to, co czyta układ z przekaźnikiem — płomień, zasilanie, powrót, moc kotła, gaz, temperaturę zewnętrzną, pogodę; inne sygnały znikają przy zapisie. Tak: każdy sygnał kotła, pokazany po wysłaniu.",
+          "flame": "Włączony, gdy palnik pali. Z niego pochodzi każda metryka cykli: zła encja da złe starty i czasy palenia.",
+          "flow": "Woda wychodząca z kotła. Mówi, czy ciepło dociera do stref, i odróżnia ciepłą wodę od ogrzewania; przy sterowaniu część łącza z kotłem.",
+          "return": "Woda wracająca do kotła. Daje udział kondensacji i mówi, w porównaniu z zasilaniem, czy ciepło dociera do stref.",
+          "modulation": "Modulacja palnika w procentach. Razem z zakresem mocy kotła szacuje moc cieplną i zużycie gazu. Czujnik w innej jednostce jest odrzucany.",
+          "modulation_scale": "Czy 0 % to moc minimalna (definicja OpenTherm), czy wartość to procent mocy maksymalnej. Zły wybór zniekształca szacunki ciepła i gazu.",
+          "ch_setpoint": "Nastawa zasilania odebrana przez kocioł, np. „Control setpoint 1” bramki na urządzeniu kotła. Wymagana do sterowania temperaturą wody: każdy zapis jest z nią sprawdzany. Encja, do której wtyczka pisze, albo selflowtemp EMS-ESP pokazuje nastawę jako niepotwierdzoną.",
+          "ch_enabled": "Opcjonalnie: czy kocioł odbiera włączone grzanie, np. „Central heating 1” bramki pokazujące Wł./Wył. — nie „Pracuje”. Z nią włączanie grzania jest sprawdzane jak nastawa; bez niej — niepotwierdzone. Wybierz taką, która zgłasza zmianę w ciągu około minuty: wolniejsza opóźnia zauważenie zmiany, a wolniejsza niż 5 min może sprawić, że wtyczka niesłusznie ustąpi.",
+          "ch_active": "Włączone, gdy kocioł grzeje pomieszczenia. Pomaga odróżnić c.w.u. od c.o., gdy nie ma sygnału c.w.u.",
+          "pump_running": "Opcjonalnie, jeśli kocioł albo interfejs to podaje: włączony, gdy pracuje pompa c.o. (OpenTherm nie ma standardowego bitu pompy, więc wiele kotłów go nie podaje). Umożliwia ostrzeżenie o małym przepływie: wszystkie zawory zamknięte przy pracującej pompie.",
+          "outdoor": "Prawdziwy czujnik temperatury zewnętrznej, surowy: nie szablon, który przechodzi na prognozę — to ukrywa awarię czujnika, a sprawdzenie porównuje wtedy prognozę z prognozą. Prognozę wskaż niżej w encji pogody. Do stopniodni i krzywej; sprawdzany z encją pogody: zawieszony, odbiegający albo pokazujący samą prognozę jest wskazywany, a zawieszony lub odbiegający jest pomijany w krzywej.",
+          "weather": "Jej prognozy są zapisywane na przyszłe funkcje; jej temperatura zastępuje brakujący albo podejrzany czujnik zewnętrzny. Żadne dane nie opuszczają Home Assistant.",
+          "max_ch_setpoint": "Najwyższa temperatura zasilania przy ogrzewaniu. Zasilanie powyżej wskazuje ciepłą wodę, a sterowanie nigdy nie zapisuje więcej. Za niska: ogrzewanie liczy się jako ciepła woda, a pokoje marzną w mrozie.",
+          "bypass": "Zaznacz przy automatycznym zaworze bypassu albo sprzęgle hydraulicznym: zamknięte zawory nie zatrzymają przepływu, więc ostrzeżenie o małym przepływie jest wyłączone. Zły wybór daje fałszywe ostrzeżenia albo przemilcza prawdziwy brak przepływu."
+        }
+      },
+      "hot_water": {
+        "title": "Ciepła woda",
+        "description": "Ciepła woda tak, jak prowadzi ją kocioł: jej sygnały, Twoje własne sterowanie dla strony Kocioł i to, czy ciepła woda zabiera ciepło pokojom.",
+        "data": {
+          "dhw_active": "Ciepła woda użytkowa (c.w.u.) aktywna",
+          "dhw_temperature": "Temperatura ciepłej wody",
+          "dhw_setpoint": "Zadana ciepłej wody, potwierdzona przez kocioł",
+          "dhw_setpoint_control": "Twoja encja, która zmienia zadaną ciepłej wody",
+          "dhw_enabled": "Ciepła woda włączona",
+          "dhw_enable_control": "Twoje włączanie ciepłej wody",
+          "dhw_heat_now": "Twój skrypt lub przycisk „grzej wodę teraz”",
+          "dhw_hysteresis": "Histereza załączania ciepłej wody w kotle",
+          "dhw_priority": "Ciepła woda ma priorytet"
+        },
+        "data_description": {
+          "dhw_active": "Włączone, gdy kocioł grzeje ciepłą wodę. Bez niego podgrzewanie wody jest zgadywane i część może liczyć się jako ogrzewanie.",
+          "dhw_temperature": "Opcjonalnie: temperatura ciepłej wody — w zasobniku albo na wyjściu kotła dwufunkcyjnego (OpenTherm ID 26; w firmware OTGW „Tdhw”). Pokazywana na stronie Kocioł; wtyczka tylko ją czyta.",
+          "dhw_setpoint": "Opcjonalnie: zadana temperatura ciepłej wody, tak jak potwierdza ją kocioł (OpenTherm ID 56; w firmware OTGW „TdhwSet”). Pokazywana na stronie Kocioł; wtyczka nigdy jej nie zmienia.",
+          "dhw_setpoint_control": "Opcjonalnie: Twoja własna encja, która zmienia zadaną ciepłej wody w kotle — liczba, pole liczbowe, podgrzewacz wody albo termostat (climate), np. wybrana temperatura c.w.u. w EMS-ESP albo „DHW Control” z firmware OTGW; nigdy encja Versatile Thermostat. Administrator może ją zmienić na stronie Kocioł, w jej własnych granicach, akcją samego Home Assistanta. Wtyczka zapisuje do niej tylko we własnym „grzej wodę teraz” dla zasobnika i przywraca wartość. Wybrana sama, jej wartość jest pokazywana jako zadana. Za wysoka parzy w kranie; kocioł może trzymać tę wartość w pamięci, która zużywa się przy wielu zapisach.",
+          "dhw_enabled": "Opcjonalnie: włączone, gdy termostat lub bramka pozwala kotłowi grzać ciepłą wodę (bit mastera; w firmware OTGW „dhw_enable”). Strona Kocioł mówi wprost, gdy ciepła woda jest wyłączona.",
+          "dhw_enable_control": "Opcjonalnie: Twój własny przełącznik, lista wyboru lub pomocnik włącz/wyłącz, który włącza lub wyłącza ciepłą wodę w kotle. Administrator może go użyć na stronie Kocioł akcją Home Assistanta. Zostawiony wyłączony: nie ma ciepłej wody, aż ktoś to zauważy.",
+          "dhw_heat_now": "Opcjonalnie: Twój własny skrypt lub przycisk, który każe kotłowi grzać ciepłą wodę teraz — OpenTherm nie ma takiego polecenia, więc taki skrypt zwykle podnosi na chwilę zadaną. Administrator może go uruchomić na stronie Kocioł. Bez niego, z zasobnikiem i Twoją encją zadanej, strona uruchamia własne „grzej wodę teraz” wtyczki: na chwilę podnosi zadaną i ją przywraca.",
+          "dhw_hysteresis": "Opcjonalnie: o ile poniżej zadanej kocioł zaczyna grzać ciepłą wodę — ustawienie kotła, którego OpenTherm nie przenosi (w EMS-ESP „histereza załączania”). Bez niej strona Kocioł pokazuje różnicę widzianą przy ostatnich ładowaniach. Własne „grzej wodę teraz” podnosi zadaną o nią + {heat_now_step} ({heat_now_default} + {heat_now_step}, póki żadnej nie znać).",
+          "dhw_priority": "Włączone (domyślnie): podczas ciepłej wody pokoje nie dostają ciepła — kocioł dwufunkcyjny albo zasobnik na zaworze trójdrogowym. Wyłączone: jedno i drugie naraz. Zła odpowiedź sprawia, że czujnik „Kocioł nie daje ciepła” myli się podczas ciepłej wody."
+        }
+      },
+      "faults": {
+        "title": "Usterki i bezpieczeństwo",
+        "description": "Co ostrzega przed usterką: ciśnienie wody i jego progi, własne usterki kotła, spaliny i ich progi, zapłony oraz alarm zbyt gorącej wody każdego obiegu.",
+        "data": {
+          "pressure": "Ciśnienie wody",
+          "add_water_below": "Uzupełnij wodę poniżej",
+          "pressure_high_warning": "Ostrzeżenie: wysokie ciśnienie",
+          "pressure_high_alarm": "Alarm: wysokie ciśnienie",
+          "low_pressure_fault": "Usterka niskiego ciśnienia wody (z kotła)",
+          "boiler_lockout": "Blokada kotła (usterka, która go zatrzymuje)",
+          "fault_indication": "Sygnalizacja usterki kotła",
+          "flue_gas": "Temperatura spalin",
+          "flue_gas_warning": "Ostrzeżenie: spaliny",
+          "flue_gas_alarm": "Alarm: spaliny",
+          "failed_ignitions": "Nieudane starty palnika (licznik)",
+          "flame_losses": "Za słaby sygnał płomienia (licznik)",
+          "ignition_tries": "Próby zapłonu przed blokadą",
+          "anti_cycling_min": "Czas blokady taktowania",
+          "circuit_1_alarm": "{circuit_1}: za gorąco powyżej",
+          "circuit_1_alarm_min": "{circuit_1}: za gorąco przez",
+          "circuit_2_alarm": "{circuit_2}: za gorąco powyżej",
+          "circuit_2_alarm_min": "{circuit_2}: za gorąco przez",
+          "circuit_3_alarm": "{circuit_3}: za gorąco powyżej",
+          "circuit_3_alarm_min": "{circuit_3}: za gorąco przez",
+          "circuit_4_alarm": "{circuit_4}: za gorąco powyżej",
+          "circuit_4_alarm_min": "{circuit_4}: za gorąco przez"
+        },
+        "data_description": {
+          "pressure": "Włącza powiadomienia o wysokim ciśnieniu i „dolej wody” oraz ostrzeżenie o spadku. Z OpenTherm Gateway 0 bar liczy się jako nieznane: bramka pokazuje 0 po restarcie.",
+          "add_water_below": "Opcjonalnie: poniżej tego ciśnienia, w barach, dostajesz prośbę o dolanie wody — minimalne ciśnienie robocze kotła z instrukcji. Puste (domyślnie): bez powiadomienia. Tylko informuje.",
+          "pressure_high_warning": "Opcjonalnie: ostrzeżenie powyżej tego ciśnienia, w barach; puste (domyślnie): brak. Poniżej ciśnienia zaworu bezpieczeństwa (na zaworze; w Europie często 3 bar) i poniżej alarmu. Tylko informuje.",
+          "pressure_high_alarm": "Opcjonalnie: alarm powyżej tego ciśnienia, w barach, i powiadomienie po 5 minutach; puste (domyślnie): brak. Poniżej ciśnienia zaworu bezpieczeństwa, odczytanego na zaworze (w Europie często 3 bar), powyżej ostrzeżenia. Za wysoki powiadomi dopiero, gdy zawór już spuści wodę.",
+          "low_pressure_fault": "Opcjonalnie: własna usterka niskiego ciśnienia kotła. Włączona przez 5 minut: sterowanie wyłącza grzanie, bez oddawania kotła, aż minie. Zły wybór zatrzymuje grzanie bez potrzeby.",
+          "boiler_lockout": "Opcjonalnie: usterka, która według instrukcji kotła go zatrzymuje (blokada), nie znacznik serwisowy. Włączona przez 5 minut: sterowanie wyłącza grzanie, bez oddawania kotła, aż minie.",
+          "fault_indication": "Opcjonalnie: ogólna sygnalizacja usterki kotła. Sama niczego nie zatrzymuje.",
+          "flue_gas": "Włącza alarm spalin i wczesne ostrzeżenie o zabrudzonym wymienniku.",
+          "flue_gas_warning": "Spaliny powyżej tej wartości dają ostrzeżenie w kotle kondensacyjnym. Najlepiej: temperatura spalin z danych technicznych kotła przy pełnej mocy i wodzie {datasheet_flow} na zasilaniu i {datasheet_return} na powrocie, plus {flue_gas_datasheet_margin}. Domyślnie {flue_gas_warning_default}: sprawny kocioł zostaje poniżej przy pełnej mocy. Za wysoka ostrzega za późno; za niska ostrzega przy sprawnym kotle.",
+          "flue_gas_alarm": "Spaliny powyżej tej wartości dają alarm. Domyślnie {flue_gas_alarm_default}. Zbyt wysoki próg ostrzega za późno dla plastikowych przewodów spalinowych.",
+          "failed_ignitions": "Opcjonalnie: licznik nieudanych startów palnika podawany przez kocioł (OpenTherm ID 113; w firmware OTGW „BurnerUnsuccessfulStarts”), jeśli kocioł go podaje. Z nim albo z następnym niestabilny zapłon jest oceniany z liczników kotła zamiast z paleń krótszych niż minuta: wzrost o 3 lub więcej w ciągu doby na którymkolwiek to alarm — tyle prób, ile przed jedną blokadą (albo tyle, ile kocioł robi według sekcji kotła) — a wzrost w 2 z ostatnich 7 dni to ostrzeżenie.",
+          "flame_losses": "Opcjonalnie: licznik za słabego sygnału płomienia podawany przez kocioł (OpenTherm ID 114; w firmware OTGW „FlameSignalTooLow”), jeśli kocioł go podaje. Wyzerowanie albo przekręcenie licznika nic nie liczy.",
+          "ignition_tries": "Opcjonalnie: ile razy kocioł próbuje zapalić, zanim się zablokuje — z instrukcji (często 3 do 5). Z tą liczbą alarm niestabilnego zapłonu pojawia się, gdy liczniki kotła wzrosną o tyle w ciągu doby — tyle, ile jedna blokada; puste (domyślnie): o 3. Za duża liczba przepuszcza blokadę bez zgłoszenia.",
+          "anti_cycling_min": "Opcjonalnie: ile minut kocioł czeka po paleniu na ogrzewanie, zanim może znów wystartować — ustawiane w menu instalatora (często 3 min; u niektórych producentów 5 do 20). Jeśli kocioł skraca ten czas przy cieplejszej wodzie, wpisz najkrótszy. Z nim alarm częstych startów pojawia się powyżej 60 ÷ (ten czas + 2) startów w godzinie, nigdy powyżej 12; puste (domyślnie): powyżej 12. Czas dłuższy niż w kotle daje fałszywe alarmy.",
+          "circuit_1_alarm": "Alarm za gorącej wody obiegu {circuit_1}. Alarm informacyjny, gdy zmierzone zasilanie utrzymuje się powyżej tej wartości. Wstępnie maksimum + {alarm_margin}. Wymaga odczytu zasilania. Za wysoko przepuszcza prawdziwe przegrzanie bez zgłoszenia.",
+          "circuit_1_alarm_min": "Alarm za gorącej wody obiegu {circuit_1}. Po ilu minutach alarm się podnosi. Wstępnie 10. Za krótko zgłasza każde przekroczenie z histerezy kotła.",
+          "circuit_2_alarm": "Alarm za gorącej wody obiegu {circuit_2}. Alarm informacyjny, gdy zmierzone zasilanie utrzymuje się powyżej tej wartości. Wstępnie maksimum + {alarm_margin}. Wymaga odczytu zasilania. Za wysoko przepuszcza prawdziwe przegrzanie bez zgłoszenia.",
+          "circuit_2_alarm_min": "Alarm za gorącej wody obiegu {circuit_2}. Po ilu minutach alarm się podnosi. Wstępnie 10. Za krótko zgłasza każde przekroczenie z histerezy kotła.",
+          "circuit_3_alarm": "Alarm za gorącej wody obiegu {circuit_3}. Alarm informacyjny, gdy zmierzone zasilanie utrzymuje się powyżej tej wartości. Wstępnie maksimum + {alarm_margin}. Wymaga odczytu zasilania. Za wysoko przepuszcza prawdziwe przegrzanie bez zgłoszenia.",
+          "circuit_3_alarm_min": "Alarm za gorącej wody obiegu {circuit_3}. Po ilu minutach alarm się podnosi. Wstępnie 10. Za krótko zgłasza każde przekroczenie z histerezy kotła.",
+          "circuit_4_alarm": "Alarm za gorącej wody obiegu {circuit_4}. Alarm informacyjny, gdy zmierzone zasilanie utrzymuje się powyżej tej wartości. Wstępnie maksimum + {alarm_margin}. Wymaga odczytu zasilania. Za wysoko przepuszcza prawdziwe przegrzanie bez zgłoszenia.",
+          "circuit_4_alarm_min": "Alarm za gorącej wody obiegu {circuit_4}. Po ilu minutach alarm się podnosi. Wstępnie 10. Za krótko zgłasza każde przekroczenie z histerezy kotła."
+        }
+      },
+      "gas_power": {
+        "title": "Gaz i moc",
+        "description": "Zużycie gazu i moc kotła: z nich powstają wyliczenia ciepła i gazu. Nieznane wartości zostaw puste.",
+        "data": {
+          "gas_use": "Szacowanie zużycia gazu",
+          "gas_meter": "Licznik gazu",
+          "gas_at_min_power": "Gaz przy mocy minimalnej",
+          "gas_at_max_power": "Gaz przy mocy maksymalnej",
+          "boiler_min_power": "Moc minimalna",
+          "boiler_max_power": "Moc maksymalna",
+          "boiler_power": "Moc elektryczna kotła"
+        },
+        "data_description": {
+          "gas_use": "Domyślnie wyłączone: bez pytań o gaz i bez liczb o gazie. Włączone: licznik gazu poniżej albo, bez niego, zużycie gazu kotła — gaz na stopniodzień, zmierzony albo szacowany, i zmiana zużycia. Przy przekaźniku licznik gazu dowodzi też, że kocioł grzeje. Po wyłączeniu podane wartości zostają, ukryte, na wypadek ponownego włączenia.",
+          "gas_meter": "Licznik gazu albo energii (narastający): zmierzony gaz na stopniodzień zamiast szacunku. Gaz zużyty przy wyłączonym palniku jest pokazywany osobno; inne urządzenia pracujące razem z nim liczą się jako ogrzewanie.",
+          "gas_at_min_power": "Gaz na godzinę przy mocy minimalnej, z danych technicznych w instrukcji: m³/h (kg/h dla LPG). Z modulacją szacuje zużycie gazu bez licznika gazu.",
+          "gas_at_max_power": "Zużycie gazu na godzinę przy mocy maksymalnej, z tych samych danych technicznych i w tej samej jednostce; zła wartość wypacza szacunki gazu.",
+          "boiler_min_power": "Najmniejsza moc grzewcza z instrukcji, w kW. Obciążenie budynku często poniżej niej oznacza, że kocioł musi taktować; zła wartość zniekształca diagnozę kotła.",
+          "boiler_max_power": "Największa moc grzania w kW. Z minimum i modulacją szacuje moc cieplną; zła wartość wypacza szacunki ciepła i gazu.",
+          "boiler_power": "Opcjonalnie: moc elektryczna kotła, np. z gniazdka z pomiarem; służy tylko jako dowód, że kocioł sterowany przekaźnikiem grzeje."
+        }
+      },
+      "wired_thermostat": {
+        "title": "Termostat przewodowy",
+        "description": "Termostat podłączony przewodem do kotła lub jego interfejsu: o co prosi i jaką temperaturę pokoju odczytuje.",
+        "data": {
+          "room_setpoint": "Nastawa termostatu przewodowego",
+          "room_temperature": "Temperatura z termostatu przewodowego"
+        },
+        "data_description": {
+          "room_setpoint": "Nastawa termostatu podłączonego do kotła albo jego interfejsu, od strony termostatu. Pokazywana jako to, co trzyma on po oddaniu; poniżej {wall_thermostat_low} — najniższej temperatury, jaką WHO zaleca w domu w sezonie grzewczym — dostaniesz ostrzeżenie. Nie pytamy o nią, gdy na zaciskach bramki nic nie ma.",
+          "room_temperature": "Temperatura pokojowa, którą termostat podłączony do kotła albo jego interfejsu wysyła do kotła, jeśli jest. Zapisywana do oceny."
+        }
+      },
       "name": {
         "title": "Smart Boiler for Versatile Thermostat",
         "description": "Wybierz nazwę i poziom szczegółowości. Wtyczka monitoruje kocioł; niczego do niego nie zapisuje, dopóki nie włączysz sterowania.",
@@ -69,127 +217,27 @@
         "title": "Smart Boiler for Versatile Thermostat",
         "description": "Przejdź przez każdą sekcję: po zatwierdzeniu wraca tutaj, a nic nie zostanie utworzone, dopóki nie wybierzesz „Utwórz”. Zamknięcie tego okna porzuca konfigurację. {state}",
         "menu_options": {
+          "name": "Ogólne",
           "connection": "Połączenie i typ kotła",
-          "mode": "Tryb sterowania",
           "interface": "Interfejs kotła",
-          "name": "Nazwa i poziom szczegółowości",
-          "signals": "Sygnały kotła",
-          "boiler": "Kocioł",
+          "heating": "Ogrzewanie",
+          "hot_water": "Ciepła woda",
+          "faults": "Usterki i bezpieczeństwo",
+          "gas_power": "Gaz i moc",
+          "wired_thermostat": "Termostat przewodowy",
           "circuit": "Obiegi grzewcze",
           "circuit_1": "Obieg: {circuit_1}",
           "circuit_2": "Obieg: {circuit_2}",
           "circuit_3": "Obieg: {circuit_3}",
           "circuit_4": "Obieg: {circuit_4}",
           "add_circuit": "Dodaj obieg",
-          "monitor": "Progi monitora",
           "control": "Urządzenie sterujące (eksperymentalne)",
+          "mode": "Tryb sterowania",
           "control_curve": "Najniższa woda i korekta komfortu",
-          "control_behaviour": "Zachowanie sterowania",
-          "control_alarms": "Reakcje na alarmy",
+          "control_behaviour": "Połączenie z Versatile Thermostat",
+          "control_alarms": "Gdy kocioł nie słucha albo steruje nim inny sterownik",
           "finish": "Utwórz",
           "incomplete": "Konfiguracja niekompletna"
-        }
-      },
-      "signals": {
-        "title": "Sygnały kotła",
-        "description": "Wskaż encję dla każdego sygnału; żaden nie jest wymagany. Płomień i zasilanie włączają miary palnika, łącze z kotłem i sterowanie temperaturą wody; każdy inny sygnał rozszerza monitor. Wtyczka tylko je czyta; jedna encja zasila jeden sygnał.\n\n{hint}",
-        "data": {
-          "relay_reads_boiler": "Czy odczytujesz kocioł także przez inną integrację?",
-          "flame": "Płomień",
-          "flow": "Temperatura zasilania",
-          "return": "Temperatura powrotu",
-          "modulation": "Modulacja",
-          "dhw_active": "Ciepła woda użytkowa (c.w.u.) aktywna",
-          "dhw_temperature": "Temperatura ciepłej wody",
-          "dhw_setpoint": "Zadana ciepłej wody, potwierdzona przez kocioł",
-          "dhw_setpoint_control": "Twoja encja, która zmienia zadaną ciepłej wody",
-          "dhw_enabled": "Ciepła woda włączona",
-          "dhw_enable_control": "Twoje włączanie ciepłej wody",
-          "dhw_heat_now": "Twój skrypt lub przycisk „grzej wodę teraz”",
-          "dhw_hysteresis": "Histereza załączania ciepłej wody w kotle",
-          "pressure": "Ciśnienie wody",
-          "outdoor": "Czujnik temperatury zewnętrznej",
-          "ch_setpoint": "Nastawa c.o. odebrana przez kocioł",
-          "ch_enabled": "Odczyt zwrotny włączenia ogrzewania",
-          "ch_active": "C.o. aktywne",
-          "pump_running": "Pompa pracuje",
-          "flue_gas": "Temperatura spalin",
-          "room_setpoint": "Nastawa termostatu przewodowego",
-          "room_temperature": "Temperatura z termostatu przewodowego",
-          "weather": "Encja pogody",
-          "boiler_power": "Moc elektryczna kotła",
-          "low_pressure_fault": "Usterka niskiego ciśnienia wody (z kotła)",
-          "boiler_lockout": "Blokada kotła (usterka, która go zatrzymuje)",
-          "fault_indication": "Sygnalizacja usterki kotła",
-          "failed_ignitions": "Nieudane starty palnika (licznik)",
-          "flame_losses": "Za słaby sygnał płomienia (licznik)"
-        },
-        "data_description": {
-          "relay_reads_boiler": "Nie (domyślnie): pytamy tylko o to, co czyta układ z przekaźnikiem — płomień, zasilanie, powrót, moc kotła, gaz, temperaturę zewnętrzną, pogodę; inne sygnały znikają przy zapisie. Tak: każdy sygnał kotła, pokazany po wysłaniu.",
-          "flame": "Włączony, gdy palnik pali. Z niego pochodzi każda metryka cykli: zła encja da złe starty i czasy palenia.",
-          "flow": "Woda wychodząca z kotła. Mówi, czy ciepło dociera do stref, i odróżnia ciepłą wodę od ogrzewania; przy sterowaniu część łącza z kotłem.",
-          "return": "Woda wracająca do kotła. Daje udział kondensacji i mówi, w porównaniu z zasilaniem, czy ciepło dociera do stref.",
-          "modulation": "Modulacja palnika w procentach. Razem z zakresem mocy kotła szacuje moc cieplną i zużycie gazu. Czujnik w innej jednostce jest odrzucany.",
-          "dhw_active": "Włączone, gdy kocioł grzeje ciepłą wodę. Bez niego podgrzewanie wody jest zgadywane i część może liczyć się jako ogrzewanie.",
-          "dhw_temperature": "Opcjonalnie: temperatura ciepłej wody — w zasobniku albo na wyjściu kotła dwufunkcyjnego (OpenTherm ID 26; w firmware OTGW „Tdhw”). Pokazywana na stronie Kocioł; wtyczka tylko ją czyta.",
-          "dhw_setpoint": "Opcjonalnie: zadana temperatura ciepłej wody, tak jak potwierdza ją kocioł (OpenTherm ID 56; w firmware OTGW „TdhwSet”). Pokazywana na stronie Kocioł; wtyczka nigdy jej nie zmienia.",
-          "dhw_setpoint_control": "Opcjonalnie: Twoja własna encja, która zmienia zadaną ciepłej wody w kotle — liczba, pole liczbowe, podgrzewacz wody albo termostat (climate), np. wybrana temperatura c.w.u. w EMS-ESP albo „DHW Control” z firmware OTGW; nigdy encja Versatile Thermostat. Administrator może ją zmienić na stronie Kocioł, w jej własnych granicach, akcją samego Home Assistanta. Wtyczka zapisuje do niej tylko we własnym „grzej wodę teraz” dla zasobnika i przywraca wartość. Wybrana sama, jej wartość jest pokazywana jako zadana. Za wysoka parzy w kranie; kocioł może trzymać tę wartość w pamięci, która zużywa się przy wielu zapisach.",
-          "dhw_enabled": "Opcjonalnie: włączone, gdy termostat lub bramka pozwala kotłowi grzać ciepłą wodę (bit mastera; w firmware OTGW „dhw_enable”). Strona Kocioł mówi wprost, gdy ciepła woda jest wyłączona.",
-          "dhw_enable_control": "Opcjonalnie: Twój własny przełącznik, lista wyboru lub pomocnik włącz/wyłącz, który włącza lub wyłącza ciepłą wodę w kotle. Administrator może go użyć na stronie Kocioł akcją Home Assistanta. Zostawiony wyłączony: nie ma ciepłej wody, aż ktoś to zauważy.",
-          "dhw_heat_now": "Opcjonalnie: Twój własny skrypt lub przycisk, który każe kotłowi grzać ciepłą wodę teraz — OpenTherm nie ma takiego polecenia, więc taki skrypt zwykle podnosi na chwilę zadaną. Administrator może go uruchomić na stronie Kocioł. Bez niego, z zasobnikiem i Twoją encją zadanej, strona uruchamia własne „grzej wodę teraz” wtyczki: na chwilę podnosi zadaną i ją przywraca.",
-          "dhw_hysteresis": "Opcjonalnie: o ile poniżej zadanej kocioł zaczyna grzać ciepłą wodę — ustawienie kotła, którego OpenTherm nie przenosi (w EMS-ESP „histereza załączania”). Bez niej strona Kocioł pokazuje różnicę widzianą przy ostatnich ładowaniach. Własne „grzej wodę teraz” podnosi zadaną o nią + {heat_now_step} ({heat_now_default} + {heat_now_step}, póki żadnej nie znać).",
-          "pressure": "Włącza powiadomienia o wysokim ciśnieniu i „dolej wody” oraz ostrzeżenie o spadku. Z OpenTherm Gateway 0 bar liczy się jako nieznane: bramka pokazuje 0 po restarcie.",
-          "outdoor": "Prawdziwy czujnik temperatury zewnętrznej, surowy: nie szablon, który przechodzi na prognozę — to ukrywa awarię czujnika, a sprawdzenie porównuje wtedy prognozę z prognozą. Prognozę wskaż niżej w encji pogody. Do stopniodni i krzywej; sprawdzany z encją pogody: zawieszony, odbiegający albo pokazujący samą prognozę jest wskazywany, a zawieszony lub odbiegający jest pomijany w krzywej.",
-          "ch_setpoint": "Nastawa zasilania odebrana przez kocioł, np. „Control setpoint 1” bramki na urządzeniu kotła. Wymagana do sterowania temperaturą wody: każdy zapis jest z nią sprawdzany. Encja, do której wtyczka pisze, albo selflowtemp EMS-ESP pokazuje nastawę jako niepotwierdzoną.",
-          "ch_enabled": "Opcjonalnie: czy kocioł odbiera włączone grzanie, np. „Central heating 1” bramki pokazujące Wł./Wył. — nie „Pracuje”. Z nią włączanie grzania jest sprawdzane jak nastawa; bez niej — niepotwierdzone. Wybierz taką, która zgłasza zmianę w ciągu około minuty: wolniejsza opóźnia zauważenie zmiany, a wolniejsza niż 5 min może sprawić, że wtyczka niesłusznie ustąpi.",
-          "ch_active": "Włączone, gdy kocioł grzeje pomieszczenia. Pomaga odróżnić c.w.u. od c.o., gdy nie ma sygnału c.w.u.",
-          "pump_running": "Opcjonalnie, jeśli kocioł albo interfejs to podaje: włączony, gdy pracuje pompa c.o. (OpenTherm nie ma standardowego bitu pompy, więc wiele kotłów go nie podaje). Umożliwia ostrzeżenie o małym przepływie: wszystkie zawory zamknięte przy pracującej pompie.",
-          "flue_gas": "Włącza alarm spalin i wczesne ostrzeżenie o zabrudzonym wymienniku.",
-          "room_setpoint": "Nastawa termostatu podłączonego do kotła albo jego interfejsu, od strony termostatu. Pokazywana jako to, co trzyma on po oddaniu; poniżej {wall_thermostat_low} — najniższej temperatury, jaką WHO zaleca w domu w sezonie grzewczym — dostaniesz ostrzeżenie. Nie pytamy o nią, gdy na zaciskach bramki nic nie ma.",
-          "room_temperature": "Temperatura pokojowa, którą termostat podłączony do kotła albo jego interfejsu wysyła do kotła, jeśli jest. Zapisywana do oceny.",
-          "weather": "Jej prognozy są zapisywane na przyszłe funkcje; jej temperatura zastępuje brakujący albo podejrzany czujnik zewnętrzny. Żadne dane nie opuszczają Home Assistant.",
-          "boiler_power": "Opcjonalnie: moc elektryczna kotła, np. z gniazdka z pomiarem; służy tylko jako dowód, że kocioł sterowany przekaźnikiem grzeje.",
-          "low_pressure_fault": "Opcjonalnie: własna usterka niskiego ciśnienia kotła. Włączona przez 5 minut: sterowanie wyłącza grzanie, bez oddawania kotła, aż minie. Zły wybór zatrzymuje grzanie bez potrzeby.",
-          "boiler_lockout": "Opcjonalnie: usterka, która według instrukcji kotła go zatrzymuje (blokada), nie znacznik serwisowy. Włączona przez 5 minut: sterowanie wyłącza grzanie, bez oddawania kotła, aż minie.",
-          "fault_indication": "Opcjonalnie: ogólna sygnalizacja usterki kotła. Sama niczego nie zatrzymuje.",
-          "failed_ignitions": "Opcjonalnie: licznik nieudanych startów palnika podawany przez kocioł (OpenTherm ID 113; w firmware OTGW „BurnerUnsuccessfulStarts”), jeśli kocioł go podaje. Z nim albo z następnym niestabilny zapłon jest oceniany z liczników kotła zamiast z paleń krótszych niż minuta: wzrost o 3 lub więcej w ciągu doby na którymkolwiek to alarm — tyle prób, ile przed jedną blokadą (albo tyle, ile kocioł robi według sekcji kotła) — a wzrost w 2 z ostatnich 7 dni to ostrzeżenie.",
-          "flame_losses": "Opcjonalnie: licznik za słabego sygnału płomienia podawany przez kocioł (OpenTherm ID 114; w firmware OTGW „FlameSignalTooLow”), jeśli kocioł go podaje. Wyzerowanie albo przekręcenie licznika nic nie liczy."
-        }
-      },
-      "boiler": {
-        "title": "Kocioł",
-        "description": "Co wiesz o kotle; nieznane zostaw puste — wtyczka powie wtedy, czego nie może ocenić. Pole jest pokazane tylko przy wskazanym sygnale; wartość już podana zostaje, ukryta.",
-        "data": {
-          "boiler_min_power": "Moc minimalna",
-          "boiler_max_power": "Moc maksymalna",
-          "max_ch_setpoint": "Maksymalna nastawa c.o.",
-          "gas_use": "Szacowanie zużycia gazu",
-          "gas_meter": "Licznik gazu",
-          "gas_at_min_power": "Gaz przy mocy minimalnej",
-          "gas_at_max_power": "Gaz przy mocy maksymalnej",
-          "modulation_scale": "Znaczenie modulacji",
-          "bypass": "Bypass lub sprzęgło hydrauliczne",
-          "anti_cycling_min": "Czas blokady taktowania",
-          "ignition_tries": "Próby zapłonu przed blokadą",
-          "add_water_below": "Uzupełnij wodę poniżej",
-          "pressure_high_warning": "Ostrzeżenie: wysokie ciśnienie",
-          "pressure_high_alarm": "Alarm: wysokie ciśnienie"
-        },
-        "data_description": {
-          "boiler_min_power": "Najmniejsza moc grzewcza z instrukcji, w kW. Obciążenie budynku często poniżej niej oznacza, że kocioł musi taktować; zła wartość zniekształca diagnozę kotła.",
-          "boiler_max_power": "Największa moc grzania w kW. Z minimum i modulacją szacuje moc cieplną; zła wartość wypacza szacunki ciepła i gazu.",
-          "max_ch_setpoint": "Najwyższa temperatura zasilania przy ogrzewaniu. Zasilanie powyżej wskazuje ciepłą wodę, a sterowanie nigdy nie zapisuje więcej. Za niska: ogrzewanie liczy się jako ciepła woda, a pokoje marzną w mrozie.",
-          "gas_use": "Domyślnie wyłączone: bez pytań o gaz i bez liczb o gazie. Włączone: licznik gazu poniżej albo, bez niego, zużycie gazu kotła — gaz na stopniodzień, zmierzony albo szacowany, i zmiana zużycia. Przy przekaźniku licznik gazu dowodzi też, że kocioł grzeje. Po wyłączeniu podane wartości zostają, ukryte, na wypadek ponownego włączenia.",
-          "gas_meter": "Licznik gazu albo energii (narastający): zmierzony gaz na stopniodzień zamiast szacunku. Gaz zużyty przy wyłączonym palniku jest pokazywany osobno; inne urządzenia pracujące razem z nim liczą się jako ogrzewanie.",
-          "gas_at_min_power": "Gaz na godzinę przy mocy minimalnej, z danych technicznych w instrukcji: m³/h (kg/h dla LPG). Z modulacją szacuje zużycie gazu bez licznika gazu.",
-          "gas_at_max_power": "Zużycie gazu na godzinę przy mocy maksymalnej, z tych samych danych technicznych i w tej samej jednostce; zła wartość wypacza szacunki gazu.",
-          "modulation_scale": "Czy 0 % to moc minimalna (definicja OpenTherm), czy wartość to procent mocy maksymalnej. Zły wybór zniekształca szacunki ciepła i gazu.",
-          "bypass": "Zaznacz przy automatycznym zaworze bypassu albo sprzęgle hydraulicznym: zamknięte zawory nie zatrzymają przepływu, więc ostrzeżenie o małym przepływie jest wyłączone. Zły wybór daje fałszywe ostrzeżenia albo przemilcza prawdziwy brak przepływu.",
-          "anti_cycling_min": "Opcjonalnie: ile minut kocioł czeka po paleniu na ogrzewanie, zanim może znów wystartować — ustawiane w menu instalatora (często 3 min; u niektórych producentów 5 do 20). Jeśli kocioł skraca ten czas przy cieplejszej wodzie, wpisz najkrótszy. Z nim alarm częstych startów pojawia się powyżej 60 ÷ (ten czas + 2) startów w godzinie, nigdy powyżej 12; puste (domyślnie): powyżej 12. Czas dłuższy niż w kotle daje fałszywe alarmy.",
-          "ignition_tries": "Opcjonalnie: ile razy kocioł próbuje zapalić, zanim się zablokuje — z instrukcji (często 3 do 5). Z tą liczbą alarm niestabilnego zapłonu pojawia się, gdy liczniki kotła wzrosną o tyle w ciągu doby — tyle, ile jedna blokada; puste (domyślnie): o 3. Za duża liczba przepuszcza blokadę bez zgłoszenia.",
-          "add_water_below": "Opcjonalnie: poniżej tego ciśnienia, w barach, dostajesz prośbę o dolanie wody — minimalne ciśnienie robocze kotła z instrukcji. Puste (domyślnie): bez powiadomienia. Tylko informuje.",
-          "pressure_high_warning": "Opcjonalnie: ostrzeżenie powyżej tego ciśnienia, w barach; puste (domyślnie): brak. Poniżej ciśnienia zaworu bezpieczeństwa (na zaworze; w Europie często 3 bar) i poniżej alarmu. Tylko informuje.",
-          "pressure_high_alarm": "Opcjonalnie: alarm powyżej tego ciśnienia, w barach, i powiadomienie po 5 minutach; puste (domyślnie): brak. Poniżej ciśnienia zaworu bezpieczeństwa, odczytanego na zaworze (w Europie często 3 bar), powyżej ostrzeżenia. Za wysoki powiadomi dopiero, gdy zawór już spuści wodę."
         }
       },
       "circuit": {
@@ -210,8 +258,6 @@
           "request_entity": "Obieg prosi o ciepło",
           "needed_temperature": "Potrzebna temperatura wody",
           "needed_entity": "Potrzebna temperatura wody (encja)",
-          "max_flow_alarm": "Alarm za gorąco od",
-          "max_flow_alarm_min": "Przez co najmniej",
           "flow_entity": "Czujnik zasilania obiegu",
           "remove_circuit": "Usuń ten obieg"
         },
@@ -230,22 +276,8 @@
           "request_entity": "Opcjonalnie: encja włączona, gdy własny sterownik obiegu (mieszacz, pompa) chce ciepła; kocioł grzeje dla niego jak dla strefy. Nieczytelna — o nic nie prosi, a stan sterowania to pokazuje.",
           "needed_temperature": "Opcjonalnie, tylko dla obiegu, który potrzebuje wody cieplejszej, niż daje krzywa, niezależnie od pogody — nagrzewnica, wentylacja, zasobnik. Gdy prosi, woda z kotła ma co najmniej tyle; nic nie jest doliczane. Dla podłogówki za mieszaczem zostaw puste: krzywa wystarcza. Puste: wodę wyznacza krzywa.",
           "needed_entity": "Opcjonalnie: encja podająca, jakiej wody obieg potrzebuje teraz — ma pierwszeństwo przed wartością powyżej; gdy nie da się jej odczytać, użyta jest wartość.",
-          "max_flow_alarm": "Alarm informacyjny, gdy zmierzone zasilanie utrzymuje się powyżej tej wartości. Wstępnie maksimum + {alarm_margin}. Wymaga odczytu zasilania. Za wysoko przepuszcza prawdziwe przegrzanie bez zgłoszenia.",
-          "max_flow_alarm_min": "Po ilu minutach alarm się podnosi. Wstępnie 10. Za krótko zgłasza każde przekroczenie z histerezy kotła.",
           "flow_entity": "Własna temperatura zasilania obiegu mieszanego. Bez niej nie da się stwierdzić, czy ciepło do niego dociera.",
           "remove_circuit": "Usuwa obieg przy zapisie, a z nim jego listę pokoi. Jeden pozostały obieg obejmuje wszystkie pokoje. Niedostępne dla jedynego obiegu."
-        }
-      },
-      "monitor": {
-        "title": "Monitor",
-        "description": "Progi spalin, dla kotła kondensacyjnego z czujnikiem spalin. Każda inna ocena monitora ma wartość ustaloną we wtyczce: próg powrotu dla kondensacji z paliwa, krótkie palenie, dni danych i okno oceny kotła; progi startów i zapłonu idą za czasem blokady taktowania i liczbą prób zapłonu kotła, jeśli podasz je w sekcji kotła.",
-        "data": {
-          "flue_gas_warning": "Ostrzeżenie: spaliny",
-          "flue_gas_alarm": "Alarm: spaliny"
-        },
-        "data_description": {
-          "flue_gas_warning": "Spaliny powyżej tej wartości dają ostrzeżenie w kotle kondensacyjnym. Najlepiej: temperatura spalin z danych technicznych kotła przy pełnej mocy i wodzie {datasheet_flow} na zasilaniu i {datasheet_return} na powrocie, plus {flue_gas_datasheet_margin}. Domyślnie {flue_gas_warning_default}: sprawny kocioł zostaje poniżej przy pełnej mocy. Za wysoka ostrzega za późno; za niska ostrzega przy sprawnym kotle.",
-          "flue_gas_alarm": "Spaliny powyżej tej wartości dają alarm. Domyślnie {flue_gas_alarm_default}. Zbyt wysoki próg ostrzega za późno dla plastikowych przewodów spalinowych."
         }
       },
       "control": {
@@ -333,23 +365,21 @@
         }
       },
       "control_behaviour": {
-        "title": "Zachowanie sterowania",
-        "description": "Kocioł centralny Versatile Thermostat decyduje, czy kocioł grzeje, według własnych progów i opóźnienia włączenia: wybierz pomocnika, którego przełącza. Możesz też wybrać dwa progi VT, by widzieć je i zmieniać na stronie Kocioł. Na poziomie zaawansowanym przy pełnym sterowaniu i bez przełącznika grzania: nastawa „wyłączone”. Rampę i odstęp decyzji ustawiasz na stronie Kocioł.",
+        "title": "Połączenie z Versatile Thermostat",
+        "description": "Kocioł centralny Versatile Thermostat decyduje, czy kocioł grzeje, według własnych progów i opóźnienia włączenia: wybierz pomocnika, którego przełącza. Możesz też wybrać dwa progi VT, by widzieć je i zmieniać na stronie Kocioł. Rampę i odstęp decyzji ustawiasz na stronie Kocioł.",
         "data": {
           "vt_boiler_helper": "Pomocnik przełączany przez kocioł centralny VT",
           "vt_device_threshold_entity": "Próg liczby urządzeń VT",
-          "vt_power_threshold_entity": "Próg mocy VT",
-          "off_setpoint": "Nastawa „wyłączone”"
+          "vt_power_threshold_entity": "Próg mocy VT"
         },
         "data_description": {
           "vt_boiler_helper": "Pomocnik wł./wył. (input_boolean), którego kocioł centralny Versatile Thermostat włącza i wyłącza. VT decyduje, czy kocioł grzeje, według własnych progów i opóźnienia włączenia; wtyczka idzie za tym pomocnikiem i ustala temperaturę wody. Utwórz pomocnika, daj kotłowi centralnemu VT polecenia input_boolean.turn_on i input_boolean.turn_off na nim i wybierz go tutaj. Nigdy nie kieruj poleceń VT na sam kocioł: dwa sterowniki by się kłóciły. Brak wartości domyślnej: sterowanie czeka, aż go wybierzesz.",
           "vt_device_threshold_entity": "Opcjonalne. Encja liczbowa kotła centralnego VT dla liczby włączonych urządzeń grzewczych: kocioł startuje, gdy liczba ją osiągnie. Wtyczka podpowiada encję VT; zostaw ją albo wybierz inną. Strona Kocioł ją pokazuje i pozwala administratorowi ją zmienić. Wtyczka nigdy nie czyta jej do swoich decyzji.",
-          "vt_power_threshold_entity": "Opcjonalne. Encja liczbowa kotła centralnego VT dla łącznej mocy włączonych urządzeń grzewczych: kocioł startuje, gdy suma ją osiągnie. Wtyczka podpowiada encję VT; zostaw ją albo wybierz inną. Strona Kocioł ją pokazuje i pozwala administratorowi ją zmienić. Wtyczka nigdy nie czyta jej do swoich decyzji.",
-          "off_setpoint": "Nastawa zapisywana dla „wyłączone” bez przełącznika grzania. Domyślnie {off_setpoint_default}, poniżej najniższej temperatury wody. Niska nastawa może nie wyłączyć grzania w kotle — pompa może dalej pracować. Sterowanie bez przełącznika grzania jest w tej wersji zablokowane, więc nie jest jeszcze zapisywana."
+          "vt_power_threshold_entity": "Opcjonalne. Encja liczbowa kotła centralnego VT dla łącznej mocy włączonych urządzeń grzewczych: kocioł startuje, gdy suma ją osiągnie. Wtyczka podpowiada encję VT; zostaw ją albo wybierz inną. Strona Kocioł ją pokazuje i pozwala administratorowi ją zmienić. Wtyczka nigdy nie czyta jej do swoich decyzji."
         }
       },
       "control_alarms": {
-        "title": "Reakcje na alarmy",
+        "title": "Gdy kocioł nie słucha albo steruje nim inny sterownik",
         "description": "Co robi sterowanie, gdy kocioł ignoruje wartość zapisywaną przez wtyczkę. Pozostałe alarmy tylko informują; wtyczka wyłącza grzanie wyłącznie wtedy, gdy sam kocioł zgłasza usterkę, która go zatrzymuje. Inny sterownik piszący do kotła zawsze sprawia, że wtyczka ustępuje; nigdy z nim nie walczy.",
         "data": {
           "write_ignored": "Kocioł ignoruje wartość",
@@ -390,7 +420,7 @@
       "alarm_limits_out_of_order": "Próg alarmu musi leżeć za progiem ostrzeżenia.",
       "modulation_not_percent": "Modulacja to procent zakresu kotła: wybierz czujnik w %.",
       "temperature_without_unit": "Home Assistant działa w °F, a ten czujnik nie podaje jednostki: jego wartość może być w °C urządzenia albo w °F. Nadaj encji jednostkę (np. w jej ustawieniach albo unit_of_measurement w YAML) albo wybierz encję, która ją ma.",
-      "max_flow_alarm_not_above_max": "Temperatura alarmu musi być wyższa niż maksimum obiegu.",
+      "max_flow_alarm_not_above_max": "Alarm za gorącej wody obiegu, w „Usterki i bezpieczeństwo”, musi być wyższy niż maksimum obiegu.",
       "entity_not_suitable": "Ta encja nie jest rodzaju, który przyjmuje to pole.",
       "zone_not_room": "{zone}: to nie jest pokój. Pokoje to termostaty, które Versatile Thermostat przekazuje wtyczce i liczy dla kotła centralnego (w VT zaznaczone „Używane przez kocioł centralny”).",
       "entity_for_two_signals": "Ta encja zasila już „{other_signal}”: jedna encja może zasilać tylko jeden sygnał. Wybierz tu inną encję albo wyczyść „{other_signal}”.",
@@ -398,7 +428,6 @@
       "invalid_boiler": "Zapisanej tu wartości nie można użyć: ta wersja jej nie zna, leży poza zakresem formularza albo sekcja ma inny kształt. Wprowadź ją ponownie.",
       "invalid_circuit": "Zapisanej tu wartości nie można użyć: ta wersja jej nie zna, leży poza zakresem formularza albo sekcja ma inny kształt. Wprowadź ją ponownie.",
       "invalid_monitor": "Zapisanej tu wartości nie można użyć: ta wersja jej nie zna, leży poza zakresem formularza albo sekcja ma inny kształt. Wprowadź ją ponownie.",
-      "invalid_freshness": "Zapisanej tu wartości nie można użyć: ta wersja jej nie zna, leży poza zakresem formularza albo sekcja ma inny kształt. Wprowadź ją ponownie.",
       "invalid_signals": "Zapisanej tu wartości nie można użyć: ta wersja jej nie zna, leży poza zakresem formularza albo sekcja ma inny kształt. Wprowadź ją ponownie.",
       "invalid_parameters": "Zapisanej tu wartości nie można użyć: ta wersja jej nie zna, leży poza zakresem formularza albo sekcja ma inny kształt. Wprowadź ją ponownie.",
       "unreadable_options": "Zapisanej tu wartości nie można użyć: ta wersja jej nie zna, leży poza zakresem formularza albo sekcja ma inny kształt. Wprowadź ją ponownie.",
@@ -470,64 +499,64 @@
     "step": {
       "init": {
         "title": "Opcje Smart Boiler for Versatile Thermostat",
-        "description": "{changes}\n\nKażda sekcja po zatwierdzeniu wraca tutaj; nic nie zostaje zapisane, dopóki nie wybierzesz „Zapisz i zakończ”, które sprawdza całość, zapisuje ją i raz przeładowuje integrację: gdy sterowanie trzyma kocioł, zostaje on oddany i przejęty ponownie (przekaźnik przechodzi w stan spoczynkowy i z powrotem). Sama zmiana poziomu lub strony Kocioł w menu bocznym niczego nie przeładowuje. Zamknięcie tego okna porzuca niezapisane zmiany.",
+        "description": "{changes}\n\nKażda sekcja po zatwierdzeniu wraca tutaj; nic nie zostaje zapisane, dopóki nie wybierzesz „Zapisz i zakończ”, które sprawdza całość, zapisuje ją i raz przeładowuje integrację: gdy sterowanie trzyma kocioł, zostaje on oddany i przejęty ponownie (przekaźnik przechodzi w stan spoczynkowy i z powrotem). Sama zmiana poziomu niczego nie przeładowuje. Zamknięcie tego okna porzuca niezapisane zmiany.",
         "menu_options": {
+          "level": "Ogólne",
+          "level_hidden": "Ogólne (aktywne są ukryte ustawienia zaawansowane)",
           "connection": "Połączenie i typ kotła",
-          "mode": "Tryb sterowania",
           "interface": "Interfejs kotła",
-          "signals": "Sygnały kotła",
-          "freshness": "Limity świeżości",
-          "boiler": "Kocioł",
+          "heating": "Ogrzewanie",
+          "hot_water": "Ciepła woda",
+          "faults": "Usterki i bezpieczeństwo",
+          "gas_power": "Gaz i moc",
+          "wired_thermostat": "Termostat przewodowy",
           "circuit": "Obiegi grzewcze",
           "circuit_1": "Obieg: {circuit_1}",
           "circuit_2": "Obieg: {circuit_2}",
           "circuit_3": "Obieg: {circuit_3}",
           "circuit_4": "Obieg: {circuit_4}",
           "add_circuit": "Dodaj obieg",
-          "monitor": "Progi monitora",
-          "sidebar": "Strona Kocioł w menu bocznym",
-          "level": "Poziom szczegółowości",
-          "level_hidden": "Poziom szczegółowości (aktywne są ukryte ustawienia zaawansowane)",
           "control": "Urządzenie sterujące (eksperymentalne)",
+          "mode": "Tryb sterowania",
           "control_curve": "Najniższa woda i korekta komfortu",
-          "control_behaviour": "Zachowanie sterowania",
-          "control_alarms": "Reakcje na alarmy",
+          "control_behaviour": "Połączenie z Versatile Thermostat",
+          "control_alarms": "Gdy kocioł nie słucha albo steruje nim inny sterownik",
           "save": "Zapisz i zakończ"
         }
       },
       "connection": {
         "title": "Jak kocioł jest podłączony?",
-        "description": "Jak Home Assistant łączy się z kotłem. Te odpowiedzi niczego nie włączają. Gdy Home Assistant przestanie działać:\n\n- **OpenTherm Gateway** i **firmware OTGW przez MQTT** — bramka w ciągu minuty porzuca nastawę: przejmuje termostat na bramce, a bez niego grzanie staje.\n- **ESPHome OpenTherm** — trzyma ostatnie wartości do restartu, potem swoje wartości startowe.\n- **EMS-ESP** — nastawa wygasa w ciągu minuty: własne ustawienie kotła.\n- **Przekaźnik** — zostaje, jak był.\n- **Moduł Wi-Fi albo integracja producenta** — domyślnie monitorowanie.\n- **Inna zapisywalna encja** — zależnie od urządzenia.\n- **Tylko odczyt** — wtyczka tylko czyta.",
+        "description": "{now}Jak Home Assistant łączy się z kotłem. Te odpowiedzi niczego nie włączają. Gdy Home Assistant przestanie działać:\n\n- **OpenTherm Gateway** i **firmware OTGW przez MQTT** — bramka w ciągu minuty porzuca nastawę: przejmuje termostat na bramce, a bez niego grzanie staje.\n- **ESPHome OpenTherm** — trzyma ostatnie wartości do restartu, potem swoje wartości startowe.\n- **EMS-ESP** — nastawa wygasa w ciągu minuty: własne ustawienie kotła.\n- **Przekaźnik** — zostaje, jak był.\n- **Moduł Wi-Fi albo integracja producenta** — domyślnie monitorowanie.\n- **Inna zapisywalna encja** — zależnie od urządzenia.\n- **Tylko odczyt** — wtyczka tylko czyta.",
         "data": {
           "connection": "Połączenie",
           "heat_source": "Źródło ciepła",
-          "type": "Rodzaj kotła"
+          "type": "Rodzaj kotła",
+          "technology": "Technologia kotła"
         },
         "data_description": {
           "connection": "Jak Home Assistant łączy się z kotłem; wymagane. Wyznacza ścieżkę zapisu i to, co kocioł robi, gdy Home Assistant przestanie działać. Zła odpowiedź proponuje ścieżkę, której kocioł nie przyjmie.",
           "heat_source": "Gaz ziemny, LPG, olej, prąd albo inne; wymagane. Decyduje, które pola i alarmy mają sens i poniżej jakiego powrotu kondensują spaliny: kocioł elektryczny nie ma płomienia, spalin ani kondensacji. Ustala też najkrótszy cykl VT, który doradza wtyczka: 10 minut dla gazu albo LPG, 20 dla oleju (Honeywell DT90).",
-          "type": "Tylko ogrzewanie albo dwufunkcyjny, każdy z zasobnikiem lub bez; wymagane. Odróżnia podgrzewanie wody od ogrzewania: zły rodzaj liczy jedno jako drugie."
+          "type": "Tylko ogrzewanie albo dwufunkcyjny, każdy z zasobnikiem lub bez; wymagane. Odróżnia podgrzewanie wody od ogrzewania: zły rodzaj liczy jedno jako drugie.",
+          "technology": "Kondensacyjny (domyślnie), niskotemperaturowy albo standardowy — rodzaje z dyrektywy UE 92/42; mówi o tym tabliczka znamionowa albo instrukcja. Kocioł kondensacyjny dostaje progi spalin dla kondensacji i jest oceniany po tym, jak często kondensuje. Odpowiedź ustala też domyślną najniższą temperaturę wody: {hard_min_default} dla kotła kondensacyjnego; {hard_min_low_temperature} dla niskotemperaturowego, który według dyrektywy pracuje stale przy {low_temperature_from}–{hard_min_low_temperature}; żadnej dla standardowego — pytamy o wartość z jego instrukcji. Zła odpowiedź ostrzega za późno albo na darmo, zniekształca diagnozę kotła i może pozwolić kotłowi, który nie kondensuje, pracować na za zimnej wodzie."
         }
       },
       "mode": {
         "title": "Tryb sterowania",
-        "description": "Co wtyczka robi z kotłem. Pełne sterowanie ustala temperaturę wody i włącza grzanie; wł./wył. tylko włącza grzanie; samo monitorowanie niczego nie zapisuje. Wybór trybu niczego nie włącza: sterowanie włącza pole „Sterowanie włączone”, widoczne tu, gdy wtyczka działa z ustawionym sterowaniem.",
+        "description": "{now}Co wtyczka robi z kotłem. Pełne sterowanie ustala temperaturę wody i włącza grzanie; wł./wył. tylko włącza grzanie; samo monitorowanie niczego nie zapisuje. Wybór trybu niczego nie włącza: sterowanie włącza pole „Sterowanie włączone”, widoczne tu, gdy wtyczka działa z ustawionym sterowaniem.",
         "data": {
           "control_on": "Sterowanie włączone",
           "control_mode": "Tryb sterowania",
-          "technology": "Technologia kotła",
-          "dhw_priority": "Ciepła woda ma priorytet"
+          "off_setpoint": "Nastawa „wyłączone”"
         },
         "data_description": {
           "control_on": "Włączone: wtyczka steruje kotłem tak, jak ustawiają to pozycje sterowania (eksperymentalne). Wyłączone: od razu oddaje kocioł jego własnemu sterownikowi. Działa po „Zapisz i zakończ”. Gdy coś nie pozwala sterowaniu działać, czeka; stan sterowania mówi dlaczego.",
           "control_mode": "Bez wartości domyślnej: wybierany świadomie. Pokazane są tylko tryby, które umie połączenie.",
-          "technology": "Kondensacyjny (domyślnie), niskotemperaturowy albo standardowy — rodzaje z dyrektywy UE 92/42; mówi o tym tabliczka znamionowa albo instrukcja. Kocioł kondensacyjny dostaje progi spalin dla kondensacji i jest oceniany po tym, jak często kondensuje. Odpowiedź ustala też domyślną najniższą temperaturę wody: {hard_min_default} dla kotła kondensacyjnego; {hard_min_low_temperature} dla niskotemperaturowego, który według dyrektywy pracuje stale przy {low_temperature_from}–{hard_min_low_temperature}; żadnej dla standardowego — pytamy o wartość z jego instrukcji. Zła odpowiedź ostrzega za późno albo na darmo, zniekształca diagnozę kotła i może pozwolić kotłowi, który nie kondensuje, pracować na za zimnej wodzie.",
-          "dhw_priority": "Włączone (domyślnie): podczas ciepłej wody pokoje nie dostają ciepła — kocioł dwufunkcyjny albo zasobnik na zaworze trójdrogowym. Wyłączone: jedno i drugie naraz. Zła odpowiedź sprawia, że czujnik „Kocioł nie daje ciepła” myli się podczas ciepłej wody."
+          "off_setpoint": "Nastawa zapisywana dla „wyłączone” bez przełącznika grzania. Domyślnie {off_setpoint_default}, poniżej najniższej temperatury wody. Niska nastawa może nie wyłączyć grzania w kotle — pompa może dalej pracować. Sterowanie bez przełącznika grzania jest w tej wersji zablokowane, więc nie jest jeszcze zapisywana."
         }
       },
       "interface": {
         "title": "Interfejs kotła",
-        "description": "Co wtyczka musi wiedzieć o urządzeniu między nią a kotłem: jego tematy MQTT, bramkę, jak stoi między termostatem a kotłem i wskaźnik restartu. Pytamy tylko o to, czego używa Twoje połączenie i tryb sterowania.",
+        "description": "{now}Co wtyczka musi wiedzieć o urządzeniu między nią a kotłem: jego tematy MQTT, bramkę, jak stoi między termostatem a kotłem i wskaźnik restartu. Pytamy tylko o to, czego używa Twoje połączenie i tryb sterowania.",
         "data": {
           "mqtt_top": "Główny temat OTGW",
           "mqtt_node": "Węzeł OTGW",
@@ -549,9 +578,157 @@
           "restart_entity": "Opcjonalnie: czujnik pokazujący restarty urządzenia. W firmware OTGW: jego licznik restartów (temat top/value/node/otgw-firmware/reboot_count), który rośnie przy każdym restarcie ESP bramki; czas pracy też działa, ale jest wysyłany tylko co 5 minut. Gdzie indziej czas pracy, licznik restartów albo czas startu. Po restarcie powrót kotła do własnej wartości jest wysyłany ponownie, a nie brany za inny sterownik."
         }
       },
+      "heating": {
+        "title": "Ogrzewanie",
+        "description": "{now}Sygnały i dane kotła dotyczące ogrzewania. Wybierz encje, które pokazuje Home Assistant, a nieznane zostaw puste. Wtyczka tylko je odczytuje; jedna encja to jeden sygnał.\n\n{hint}",
+        "data": {
+          "relay_reads_boiler": "Czy odczytujesz kocioł także przez inną integrację?",
+          "flame": "Płomień",
+          "flow": "Temperatura zasilania",
+          "return": "Temperatura powrotu",
+          "modulation": "Modulacja",
+          "modulation_scale": "Znaczenie modulacji",
+          "ch_setpoint": "Nastawa c.o. odebrana przez kocioł",
+          "ch_enabled": "Odczyt zwrotny włączenia ogrzewania",
+          "ch_active": "C.o. aktywne",
+          "pump_running": "Pompa pracuje",
+          "outdoor": "Czujnik temperatury zewnętrznej",
+          "weather": "Encja pogody",
+          "max_ch_setpoint": "Maksymalna nastawa c.o.",
+          "bypass": "Bypass lub sprzęgło hydrauliczne"
+        },
+        "data_description": {
+          "relay_reads_boiler": "Nie (domyślnie): pytamy tylko o to, co czyta układ z przekaźnikiem — płomień, zasilanie, powrót, moc kotła, gaz, temperaturę zewnętrzną, pogodę; inne sygnały znikają przy zapisie. Tak: każdy sygnał kotła, pokazany po wysłaniu.",
+          "flame": "Włączony, gdy palnik pali. Z niego pochodzi każda metryka cykli: zła encja da złe starty i czasy palenia.",
+          "flow": "Woda wychodząca z kotła. Mówi, czy ciepło dociera do stref, i odróżnia ciepłą wodę od ogrzewania; przy sterowaniu część łącza z kotłem.",
+          "return": "Woda wracająca do kotła. Daje udział kondensacji i mówi, w porównaniu z zasilaniem, czy ciepło dociera do stref.",
+          "modulation": "Modulacja palnika w procentach. Razem z zakresem mocy kotła szacuje moc cieplną i zużycie gazu. Czujnik w innej jednostce jest odrzucany.",
+          "modulation_scale": "Czy 0 % to moc minimalna (definicja OpenTherm), czy wartość to procent mocy maksymalnej. Zły wybór zniekształca szacunki ciepła i gazu.",
+          "ch_setpoint": "Nastawa zasilania odebrana przez kocioł, np. „Control setpoint 1” bramki na urządzeniu kotła. Wymagana do sterowania temperaturą wody: każdy zapis jest z nią sprawdzany. Encja, do której wtyczka pisze, albo selflowtemp EMS-ESP pokazuje nastawę jako niepotwierdzoną.",
+          "ch_enabled": "Opcjonalnie: czy kocioł odbiera włączone grzanie, np. „Central heating 1” bramki pokazujące Wł./Wył. — nie „Pracuje”. Z nią włączanie grzania jest sprawdzane jak nastawa; bez niej — niepotwierdzone. Wybierz taką, która zgłasza zmianę w ciągu około minuty: wolniejsza opóźnia zauważenie zmiany, a wolniejsza niż 5 min może sprawić, że wtyczka niesłusznie ustąpi.",
+          "ch_active": "Włączone, gdy kocioł grzeje pomieszczenia. Pomaga odróżnić c.w.u. od c.o., gdy nie ma sygnału c.w.u.",
+          "pump_running": "Opcjonalnie, jeśli kocioł albo interfejs to podaje: włączony, gdy pracuje pompa c.o. (OpenTherm nie ma standardowego bitu pompy, więc wiele kotłów go nie podaje). Umożliwia ostrzeżenie o małym przepływie: wszystkie zawory zamknięte przy pracującej pompie.",
+          "outdoor": "Prawdziwy czujnik temperatury zewnętrznej, surowy: nie szablon, który przechodzi na prognozę — to ukrywa awarię czujnika, a sprawdzenie porównuje wtedy prognozę z prognozą. Prognozę wskaż niżej w encji pogody. Do stopniodni i krzywej; sprawdzany z encją pogody: zawieszony, odbiegający albo pokazujący samą prognozę jest wskazywany, a zawieszony lub odbiegający jest pomijany w krzywej.",
+          "weather": "Jej prognozy są zapisywane na przyszłe funkcje; jej temperatura zastępuje brakujący albo podejrzany czujnik zewnętrzny. Żadne dane nie opuszczają Home Assistant.",
+          "max_ch_setpoint": "Najwyższa temperatura zasilania przy ogrzewaniu. Zasilanie powyżej wskazuje ciepłą wodę, a sterowanie nigdy nie zapisuje więcej. Za niska: ogrzewanie liczy się jako ciepła woda, a pokoje marzną w mrozie.",
+          "bypass": "Zaznacz przy automatycznym zaworze bypassu albo sprzęgle hydraulicznym: zamknięte zawory nie zatrzymają przepływu, więc ostrzeżenie o małym przepływie jest wyłączone. Zły wybór daje fałszywe ostrzeżenia albo przemilcza prawdziwy brak przepływu."
+        }
+      },
+      "hot_water": {
+        "title": "Ciepła woda",
+        "description": "{now}Ciepła woda tak, jak prowadzi ją kocioł: jej sygnały, Twoje własne sterowanie dla strony Kocioł i to, czy ciepła woda zabiera ciepło pokojom.",
+        "data": {
+          "dhw_active": "Ciepła woda użytkowa (c.w.u.) aktywna",
+          "dhw_temperature": "Temperatura ciepłej wody",
+          "dhw_setpoint": "Zadana ciepłej wody, potwierdzona przez kocioł",
+          "dhw_setpoint_control": "Twoja encja, która zmienia zadaną ciepłej wody",
+          "dhw_enabled": "Ciepła woda włączona",
+          "dhw_enable_control": "Twoje włączanie ciepłej wody",
+          "dhw_heat_now": "Twój skrypt lub przycisk „grzej wodę teraz”",
+          "dhw_hysteresis": "Histereza załączania ciepłej wody w kotle",
+          "dhw_priority": "Ciepła woda ma priorytet"
+        },
+        "data_description": {
+          "dhw_active": "Włączone, gdy kocioł grzeje ciepłą wodę. Bez niego podgrzewanie wody jest zgadywane i część może liczyć się jako ogrzewanie.",
+          "dhw_temperature": "Opcjonalnie: temperatura ciepłej wody — w zasobniku albo na wyjściu kotła dwufunkcyjnego (OpenTherm ID 26; w firmware OTGW „Tdhw”). Pokazywana na stronie Kocioł; wtyczka tylko ją czyta.",
+          "dhw_setpoint": "Opcjonalnie: zadana temperatura ciepłej wody, tak jak potwierdza ją kocioł (OpenTherm ID 56; w firmware OTGW „TdhwSet”). Pokazywana na stronie Kocioł; wtyczka nigdy jej nie zmienia.",
+          "dhw_setpoint_control": "Opcjonalnie: Twoja własna encja, która zmienia zadaną ciepłej wody w kotle — liczba, pole liczbowe, podgrzewacz wody albo termostat (climate), np. wybrana temperatura c.w.u. w EMS-ESP albo „DHW Control” z firmware OTGW; nigdy encja Versatile Thermostat. Administrator może ją zmienić na stronie Kocioł, w jej własnych granicach, akcją samego Home Assistanta. Wtyczka zapisuje do niej tylko we własnym „grzej wodę teraz” dla zasobnika i przywraca wartość. Wybrana sama, jej wartość jest pokazywana jako zadana. Za wysoka parzy w kranie; kocioł może trzymać tę wartość w pamięci, która zużywa się przy wielu zapisach.",
+          "dhw_enabled": "Opcjonalnie: włączone, gdy termostat lub bramka pozwala kotłowi grzać ciepłą wodę (bit mastera; w firmware OTGW „dhw_enable”). Strona Kocioł mówi wprost, gdy ciepła woda jest wyłączona.",
+          "dhw_enable_control": "Opcjonalnie: Twój własny przełącznik, lista wyboru lub pomocnik włącz/wyłącz, który włącza lub wyłącza ciepłą wodę w kotle. Administrator może go użyć na stronie Kocioł akcją Home Assistanta. Zostawiony wyłączony: nie ma ciepłej wody, aż ktoś to zauważy.",
+          "dhw_heat_now": "Opcjonalnie: Twój własny skrypt lub przycisk, który każe kotłowi grzać ciepłą wodę teraz — OpenTherm nie ma takiego polecenia, więc taki skrypt zwykle podnosi na chwilę zadaną. Administrator może go uruchomić na stronie Kocioł. Bez niego, z zasobnikiem i Twoją encją zadanej, strona uruchamia własne „grzej wodę teraz” wtyczki: na chwilę podnosi zadaną i ją przywraca.",
+          "dhw_hysteresis": "Opcjonalnie: o ile poniżej zadanej kocioł zaczyna grzać ciepłą wodę — ustawienie kotła, którego OpenTherm nie przenosi (w EMS-ESP „histereza załączania”). Bez niej strona Kocioł pokazuje różnicę widzianą przy ostatnich ładowaniach. Własne „grzej wodę teraz” podnosi zadaną o nią + {heat_now_step} ({heat_now_default} + {heat_now_step}, póki żadnej nie znać).",
+          "dhw_priority": "Włączone (domyślnie): podczas ciepłej wody pokoje nie dostają ciepła — kocioł dwufunkcyjny albo zasobnik na zaworze trójdrogowym. Wyłączone: jedno i drugie naraz. Zła odpowiedź sprawia, że czujnik „Kocioł nie daje ciepła” myli się podczas ciepłej wody."
+        }
+      },
+      "faults": {
+        "title": "Usterki i bezpieczeństwo",
+        "description": "{now}Co ostrzega przed usterką: ciśnienie wody i jego progi, własne usterki kotła, spaliny i ich progi, zapłony oraz alarm zbyt gorącej wody każdego obiegu.",
+        "data": {
+          "pressure": "Ciśnienie wody",
+          "add_water_below": "Uzupełnij wodę poniżej",
+          "pressure_high_warning": "Ostrzeżenie: wysokie ciśnienie",
+          "pressure_high_alarm": "Alarm: wysokie ciśnienie",
+          "low_pressure_fault": "Usterka niskiego ciśnienia wody (z kotła)",
+          "boiler_lockout": "Blokada kotła (usterka, która go zatrzymuje)",
+          "fault_indication": "Sygnalizacja usterki kotła",
+          "flue_gas": "Temperatura spalin",
+          "flue_gas_warning": "Ostrzeżenie: spaliny",
+          "flue_gas_alarm": "Alarm: spaliny",
+          "failed_ignitions": "Nieudane starty palnika (licznik)",
+          "flame_losses": "Za słaby sygnał płomienia (licznik)",
+          "ignition_tries": "Próby zapłonu przed blokadą",
+          "anti_cycling_min": "Czas blokady taktowania",
+          "circuit_1_alarm": "{circuit_1}: za gorąco powyżej",
+          "circuit_1_alarm_min": "{circuit_1}: za gorąco przez",
+          "circuit_2_alarm": "{circuit_2}: za gorąco powyżej",
+          "circuit_2_alarm_min": "{circuit_2}: za gorąco przez",
+          "circuit_3_alarm": "{circuit_3}: za gorąco powyżej",
+          "circuit_3_alarm_min": "{circuit_3}: za gorąco przez",
+          "circuit_4_alarm": "{circuit_4}: za gorąco powyżej",
+          "circuit_4_alarm_min": "{circuit_4}: za gorąco przez"
+        },
+        "data_description": {
+          "pressure": "Włącza powiadomienia o wysokim ciśnieniu i „dolej wody” oraz ostrzeżenie o spadku. Z OpenTherm Gateway 0 bar liczy się jako nieznane: bramka pokazuje 0 po restarcie.",
+          "add_water_below": "Opcjonalnie: poniżej tego ciśnienia, w barach, dostajesz prośbę o dolanie wody — minimalne ciśnienie robocze kotła z instrukcji. Puste (domyślnie): bez powiadomienia. Tylko informuje.",
+          "pressure_high_warning": "Opcjonalnie: ostrzeżenie powyżej tego ciśnienia, w barach; puste (domyślnie): brak. Poniżej ciśnienia zaworu bezpieczeństwa (na zaworze; w Europie często 3 bar) i poniżej alarmu. Tylko informuje.",
+          "pressure_high_alarm": "Opcjonalnie: alarm powyżej tego ciśnienia, w barach, i powiadomienie po 5 minutach; puste (domyślnie): brak. Poniżej ciśnienia zaworu bezpieczeństwa, odczytanego na zaworze (w Europie często 3 bar), powyżej ostrzeżenia. Za wysoki powiadomi dopiero, gdy zawór już spuści wodę.",
+          "low_pressure_fault": "Opcjonalnie: własna usterka niskiego ciśnienia kotła. Włączona przez 5 minut: sterowanie wyłącza grzanie, bez oddawania kotła, aż minie. Zły wybór zatrzymuje grzanie bez potrzeby.",
+          "boiler_lockout": "Opcjonalnie: usterka, która według instrukcji kotła go zatrzymuje (blokada), nie znacznik serwisowy. Włączona przez 5 minut: sterowanie wyłącza grzanie, bez oddawania kotła, aż minie.",
+          "fault_indication": "Opcjonalnie: ogólna sygnalizacja usterki kotła. Sama niczego nie zatrzymuje.",
+          "flue_gas": "Włącza alarm spalin i wczesne ostrzeżenie o zabrudzonym wymienniku.",
+          "flue_gas_warning": "Spaliny powyżej tej wartości dają ostrzeżenie w kotle kondensacyjnym. Najlepiej: temperatura spalin z danych technicznych kotła przy pełnej mocy i wodzie {datasheet_flow} na zasilaniu i {datasheet_return} na powrocie, plus {flue_gas_datasheet_margin}. Domyślnie {flue_gas_warning_default}: sprawny kocioł zostaje poniżej przy pełnej mocy. Za wysoka ostrzega za późno; za niska ostrzega przy sprawnym kotle.",
+          "flue_gas_alarm": "Spaliny powyżej tej wartości dają alarm. Domyślnie {flue_gas_alarm_default}. Zbyt wysoki próg ostrzega za późno dla plastikowych przewodów spalinowych.",
+          "failed_ignitions": "Opcjonalnie: licznik nieudanych startów palnika podawany przez kocioł (OpenTherm ID 113; w firmware OTGW „BurnerUnsuccessfulStarts”), jeśli kocioł go podaje. Z nim albo z następnym niestabilny zapłon jest oceniany z liczników kotła zamiast z paleń krótszych niż minuta: wzrost o 3 lub więcej w ciągu doby na którymkolwiek to alarm — tyle prób, ile przed jedną blokadą (albo tyle, ile kocioł robi według sekcji kotła) — a wzrost w 2 z ostatnich 7 dni to ostrzeżenie.",
+          "flame_losses": "Opcjonalnie: licznik za słabego sygnału płomienia podawany przez kocioł (OpenTherm ID 114; w firmware OTGW „FlameSignalTooLow”), jeśli kocioł go podaje. Wyzerowanie albo przekręcenie licznika nic nie liczy.",
+          "ignition_tries": "Opcjonalnie: ile razy kocioł próbuje zapalić, zanim się zablokuje — z instrukcji (często 3 do 5). Z tą liczbą alarm niestabilnego zapłonu pojawia się, gdy liczniki kotła wzrosną o tyle w ciągu doby — tyle, ile jedna blokada; puste (domyślnie): o 3. Za duża liczba przepuszcza blokadę bez zgłoszenia.",
+          "anti_cycling_min": "Opcjonalnie: ile minut kocioł czeka po paleniu na ogrzewanie, zanim może znów wystartować — ustawiane w menu instalatora (często 3 min; u niektórych producentów 5 do 20). Jeśli kocioł skraca ten czas przy cieplejszej wodzie, wpisz najkrótszy. Z nim alarm częstych startów pojawia się powyżej 60 ÷ (ten czas + 2) startów w godzinie, nigdy powyżej 12; puste (domyślnie): powyżej 12. Czas dłuższy niż w kotle daje fałszywe alarmy.",
+          "circuit_1_alarm": "Alarm za gorącej wody obiegu {circuit_1}. Alarm informacyjny, gdy zmierzone zasilanie utrzymuje się powyżej tej wartości. Wstępnie maksimum + {alarm_margin}. Wymaga odczytu zasilania. Za wysoko przepuszcza prawdziwe przegrzanie bez zgłoszenia.",
+          "circuit_1_alarm_min": "Alarm za gorącej wody obiegu {circuit_1}. Po ilu minutach alarm się podnosi. Wstępnie 10. Za krótko zgłasza każde przekroczenie z histerezy kotła.",
+          "circuit_2_alarm": "Alarm za gorącej wody obiegu {circuit_2}. Alarm informacyjny, gdy zmierzone zasilanie utrzymuje się powyżej tej wartości. Wstępnie maksimum + {alarm_margin}. Wymaga odczytu zasilania. Za wysoko przepuszcza prawdziwe przegrzanie bez zgłoszenia.",
+          "circuit_2_alarm_min": "Alarm za gorącej wody obiegu {circuit_2}. Po ilu minutach alarm się podnosi. Wstępnie 10. Za krótko zgłasza każde przekroczenie z histerezy kotła.",
+          "circuit_3_alarm": "Alarm za gorącej wody obiegu {circuit_3}. Alarm informacyjny, gdy zmierzone zasilanie utrzymuje się powyżej tej wartości. Wstępnie maksimum + {alarm_margin}. Wymaga odczytu zasilania. Za wysoko przepuszcza prawdziwe przegrzanie bez zgłoszenia.",
+          "circuit_3_alarm_min": "Alarm za gorącej wody obiegu {circuit_3}. Po ilu minutach alarm się podnosi. Wstępnie 10. Za krótko zgłasza każde przekroczenie z histerezy kotła.",
+          "circuit_4_alarm": "Alarm za gorącej wody obiegu {circuit_4}. Alarm informacyjny, gdy zmierzone zasilanie utrzymuje się powyżej tej wartości. Wstępnie maksimum + {alarm_margin}. Wymaga odczytu zasilania. Za wysoko przepuszcza prawdziwe przegrzanie bez zgłoszenia.",
+          "circuit_4_alarm_min": "Alarm za gorącej wody obiegu {circuit_4}. Po ilu minutach alarm się podnosi. Wstępnie 10. Za krótko zgłasza każde przekroczenie z histerezy kotła."
+        }
+      },
+      "gas_power": {
+        "title": "Gaz i moc",
+        "description": "{now}Zużycie gazu i moc kotła: z nich powstają wyliczenia ciepła i gazu. Nieznane wartości zostaw puste.",
+        "data": {
+          "gas_use": "Szacowanie zużycia gazu",
+          "gas_meter": "Licznik gazu",
+          "gas_at_min_power": "Gaz przy mocy minimalnej",
+          "gas_at_max_power": "Gaz przy mocy maksymalnej",
+          "boiler_min_power": "Moc minimalna",
+          "boiler_max_power": "Moc maksymalna",
+          "boiler_power": "Moc elektryczna kotła"
+        },
+        "data_description": {
+          "gas_use": "Domyślnie wyłączone: bez pytań o gaz i bez liczb o gazie. Włączone: licznik gazu poniżej albo, bez niego, zużycie gazu kotła — gaz na stopniodzień, zmierzony albo szacowany, i zmiana zużycia. Przy przekaźniku licznik gazu dowodzi też, że kocioł grzeje. Po wyłączeniu podane wartości zostają, ukryte, na wypadek ponownego włączenia.",
+          "gas_meter": "Licznik gazu albo energii (narastający): zmierzony gaz na stopniodzień zamiast szacunku. Gaz zużyty przy wyłączonym palniku jest pokazywany osobno; inne urządzenia pracujące razem z nim liczą się jako ogrzewanie.",
+          "gas_at_min_power": "Gaz na godzinę przy mocy minimalnej, z danych technicznych w instrukcji: m³/h (kg/h dla LPG). Z modulacją szacuje zużycie gazu bez licznika gazu.",
+          "gas_at_max_power": "Zużycie gazu na godzinę przy mocy maksymalnej, z tych samych danych technicznych i w tej samej jednostce; zła wartość wypacza szacunki gazu.",
+          "boiler_min_power": "Najmniejsza moc grzewcza z instrukcji, w kW. Obciążenie budynku często poniżej niej oznacza, że kocioł musi taktować; zła wartość zniekształca diagnozę kotła.",
+          "boiler_max_power": "Największa moc grzania w kW. Z minimum i modulacją szacuje moc cieplną; zła wartość wypacza szacunki ciepła i gazu.",
+          "boiler_power": "Opcjonalnie: moc elektryczna kotła, np. z gniazdka z pomiarem; służy tylko jako dowód, że kocioł sterowany przekaźnikiem grzeje."
+        }
+      },
+      "wired_thermostat": {
+        "title": "Termostat przewodowy",
+        "description": "{now}Termostat podłączony przewodem do kotła lub jego interfejsu: o co prosi i jaką temperaturę pokoju odczytuje.",
+        "data": {
+          "room_setpoint": "Nastawa termostatu przewodowego",
+          "room_temperature": "Temperatura z termostatu przewodowego"
+        },
+        "data_description": {
+          "room_setpoint": "Nastawa termostatu podłączonego do kotła albo jego interfejsu, od strony termostatu. Pokazywana jako to, co trzyma on po oddaniu; poniżej {wall_thermostat_low} — najniższej temperatury, jaką WHO zaleca w domu w sezonie grzewczym — dostaniesz ostrzeżenie. Nie pytamy o nią, gdy na zaciskach bramki nic nie ma.",
+          "room_temperature": "Temperatura pokojowa, którą termostat podłączony do kotła albo jego interfejsu wysyła do kotła, jeśli jest. Zapisywana do oceny."
+        }
+      },
       "level": {
-        "title": "Poziom szczegółowości",
-        "description": "Poziom zmienia tylko to, co widzisz, nigdy działanie wtyczki: sama jego zmiana niczego nie przeładowuje przy „Zapisz i zakończ”; przywrócenie ustawień domyślnych przeładowuje integrację.",
+        "title": "Ogólne",
+        "description": "{now}Poziom zmienia tylko to, co widzisz, nigdy działanie wtyczki: sama jego zmiana niczego nie przeładowuje przy „Zapisz i zakończ”; przywrócenie ustawień domyślnych przeładowuje integrację.",
         "data": {
           "level": "Poziom szczegółowości",
           "restore_defaults": "Przywróć domyślne ustawienia zaawansowane"
@@ -561,185 +738,9 @@
           "restore_defaults": "Przy przejściu na prosty: zaznacz, aby przywrócić domyślne strojenie zaawansowane — kształt krzywej i zachowanie sterowania, reakcje na alarmy, progi monitora. Fakty o instalacji zostają. Bez zaznaczenia strojenie działa dalej, ukryte."
         }
       },
-      "sidebar": {
-        "title": "Strona Kocioł w menu bocznym",
-        "description": "Jak strona Kocioł wygląda w menu bocznym Home Assistanta. Zapisywane przez „Zapisz i zakończ” i stosowane od razu, bez przeładowania wtyczki: sterowanie działa dalej jak przedtem. Strona pulpitów w ustawieniach Home Assistanta pokazuje tylko jego własne pulpity i nie może pokazać tej strony, dlatego jej ustawienia są tutaj.",
-        "data": {
-          "shown": "Pokaż w menu bocznym",
-          "title": "Tytuł",
-          "icon": "Ikona",
-          "admins_only": "Tylko administratorzy"
-        },
-        "data_description": {
-          "shown": "Włączone (domyślnie): strona jest w menu bocznym. Wyłączone: strony nie ma, a jej adres już jej nie otwiera; karty na Twoich pulpitach zostają. To samo co przełącznik „Strona w menu bocznym” na urządzeniu wtyczki. Stosowane przy „Zapisz i zakończ”.",
-          "title": "Nazwa strony w menu bocznym. Puste (domyślnie): „Kocioł”, w języku Home Assistanta. Długa nazwa zostaje ucięta w wąskim menu.",
-          "icon": "Ikona strony w menu bocznym, np. mdi:water-boiler (domyślna). Puste przywraca domyślną.",
-          "admins_only": "Wyłączone (domyślnie): stronę widzi każdy użytkownik, a zmieniać coś na niej może tylko administrator. Włączone: użytkownicy, którzy nie są administratorami, przestają widzieć stronę i nie mogą jej otworzyć, więc tracą szybki podgląd stanu kotła. Karty na pulpitach zostają dla wszystkich."
-        }
-      },
-      "signals": {
-        "title": "Sygnały kotła",
-        "description": "Wskaż encję dla każdego sygnału; żaden nie jest wymagany. Płomień i zasilanie włączają miary palnika, łącze z kotłem i sterowanie temperaturą wody; każdy inny sygnał rozszerza monitor. Wtyczka tylko je czyta; jedna encja zasila jeden sygnał.\n\n{hint}",
-        "data": {
-          "relay_reads_boiler": "Czy odczytujesz kocioł także przez inną integrację?",
-          "flame": "Płomień",
-          "flow": "Temperatura zasilania",
-          "return": "Temperatura powrotu",
-          "modulation": "Modulacja",
-          "dhw_active": "Ciepła woda użytkowa (c.w.u.) aktywna",
-          "dhw_temperature": "Temperatura ciepłej wody",
-          "dhw_setpoint": "Zadana ciepłej wody, potwierdzona przez kocioł",
-          "dhw_setpoint_control": "Twoja encja, która zmienia zadaną ciepłej wody",
-          "dhw_enabled": "Ciepła woda włączona",
-          "dhw_enable_control": "Twoje włączanie ciepłej wody",
-          "dhw_heat_now": "Twój skrypt lub przycisk „grzej wodę teraz”",
-          "dhw_hysteresis": "Histereza załączania ciepłej wody w kotle",
-          "pressure": "Ciśnienie wody",
-          "outdoor": "Czujnik temperatury zewnętrznej",
-          "ch_setpoint": "Nastawa c.o. odebrana przez kocioł",
-          "ch_enabled": "Odczyt zwrotny włączenia ogrzewania",
-          "ch_active": "C.o. aktywne",
-          "pump_running": "Pompa pracuje",
-          "flue_gas": "Temperatura spalin",
-          "room_setpoint": "Nastawa termostatu przewodowego",
-          "room_temperature": "Temperatura z termostatu przewodowego",
-          "weather": "Encja pogody",
-          "boiler_power": "Moc elektryczna kotła",
-          "low_pressure_fault": "Usterka niskiego ciśnienia wody (z kotła)",
-          "boiler_lockout": "Blokada kotła (usterka, która go zatrzymuje)",
-          "fault_indication": "Sygnalizacja usterki kotła",
-          "failed_ignitions": "Nieudane starty palnika (licznik)",
-          "flame_losses": "Za słaby sygnał płomienia (licznik)"
-        },
-        "data_description": {
-          "relay_reads_boiler": "Nie (domyślnie): pytamy tylko o to, co czyta układ z przekaźnikiem — płomień, zasilanie, powrót, moc kotła, gaz, temperaturę zewnętrzną, pogodę; inne sygnały znikają przy zapisie. Tak: każdy sygnał kotła, pokazany po wysłaniu.",
-          "flame": "Włączony, gdy palnik pali. Z niego pochodzi każda metryka cykli: zła encja da złe starty i czasy palenia.",
-          "flow": "Woda wychodząca z kotła. Mówi, czy ciepło dociera do stref, i odróżnia ciepłą wodę od ogrzewania; przy sterowaniu część łącza z kotłem.",
-          "return": "Woda wracająca do kotła. Daje udział kondensacji i mówi, w porównaniu z zasilaniem, czy ciepło dociera do stref.",
-          "modulation": "Modulacja palnika w procentach. Razem z zakresem mocy kotła szacuje moc cieplną i zużycie gazu. Czujnik w innej jednostce jest odrzucany.",
-          "dhw_active": "Włączone, gdy kocioł grzeje ciepłą wodę. Bez niego podgrzewanie wody jest zgadywane i część może liczyć się jako ogrzewanie.",
-          "dhw_temperature": "Opcjonalnie: temperatura ciepłej wody — w zasobniku albo na wyjściu kotła dwufunkcyjnego (OpenTherm ID 26; w firmware OTGW „Tdhw”). Pokazywana na stronie Kocioł; wtyczka tylko ją czyta.",
-          "dhw_setpoint": "Opcjonalnie: zadana temperatura ciepłej wody, tak jak potwierdza ją kocioł (OpenTherm ID 56; w firmware OTGW „TdhwSet”). Pokazywana na stronie Kocioł; wtyczka nigdy jej nie zmienia.",
-          "dhw_setpoint_control": "Opcjonalnie: Twoja własna encja, która zmienia zadaną ciepłej wody w kotle — liczba, pole liczbowe, podgrzewacz wody albo termostat (climate), np. wybrana temperatura c.w.u. w EMS-ESP albo „DHW Control” z firmware OTGW; nigdy encja Versatile Thermostat. Administrator może ją zmienić na stronie Kocioł, w jej własnych granicach, akcją samego Home Assistanta. Wtyczka zapisuje do niej tylko we własnym „grzej wodę teraz” dla zasobnika i przywraca wartość. Wybrana sama, jej wartość jest pokazywana jako zadana. Za wysoka parzy w kranie; kocioł może trzymać tę wartość w pamięci, która zużywa się przy wielu zapisach.",
-          "dhw_enabled": "Opcjonalnie: włączone, gdy termostat lub bramka pozwala kotłowi grzać ciepłą wodę (bit mastera; w firmware OTGW „dhw_enable”). Strona Kocioł mówi wprost, gdy ciepła woda jest wyłączona.",
-          "dhw_enable_control": "Opcjonalnie: Twój własny przełącznik, lista wyboru lub pomocnik włącz/wyłącz, który włącza lub wyłącza ciepłą wodę w kotle. Administrator może go użyć na stronie Kocioł akcją Home Assistanta. Zostawiony wyłączony: nie ma ciepłej wody, aż ktoś to zauważy.",
-          "dhw_heat_now": "Opcjonalnie: Twój własny skrypt lub przycisk, który każe kotłowi grzać ciepłą wodę teraz — OpenTherm nie ma takiego polecenia, więc taki skrypt zwykle podnosi na chwilę zadaną. Administrator może go uruchomić na stronie Kocioł. Bez niego, z zasobnikiem i Twoją encją zadanej, strona uruchamia własne „grzej wodę teraz” wtyczki: na chwilę podnosi zadaną i ją przywraca.",
-          "dhw_hysteresis": "Opcjonalnie: o ile poniżej zadanej kocioł zaczyna grzać ciepłą wodę — ustawienie kotła, którego OpenTherm nie przenosi (w EMS-ESP „histereza załączania”). Bez niej strona Kocioł pokazuje różnicę widzianą przy ostatnich ładowaniach. Własne „grzej wodę teraz” podnosi zadaną o nią + {heat_now_step} ({heat_now_default} + {heat_now_step}, póki żadnej nie znać).",
-          "pressure": "Włącza powiadomienia o wysokim ciśnieniu i „dolej wody” oraz ostrzeżenie o spadku. Z OpenTherm Gateway 0 bar liczy się jako nieznane: bramka pokazuje 0 po restarcie.",
-          "outdoor": "Prawdziwy czujnik temperatury zewnętrznej, surowy: nie szablon, który przechodzi na prognozę — to ukrywa awarię czujnika, a sprawdzenie porównuje wtedy prognozę z prognozą. Prognozę wskaż niżej w encji pogody. Do stopniodni i krzywej; sprawdzany z encją pogody: zawieszony, odbiegający albo pokazujący samą prognozę jest wskazywany, a zawieszony lub odbiegający jest pomijany w krzywej.",
-          "ch_setpoint": "Nastawa zasilania odebrana przez kocioł, np. „Control setpoint 1” bramki na urządzeniu kotła. Wymagana do sterowania temperaturą wody: każdy zapis jest z nią sprawdzany. Encja, do której wtyczka pisze, albo selflowtemp EMS-ESP pokazuje nastawę jako niepotwierdzoną.",
-          "ch_enabled": "Opcjonalnie: czy kocioł odbiera włączone grzanie, np. „Central heating 1” bramki pokazujące Wł./Wył. — nie „Pracuje”. Z nią włączanie grzania jest sprawdzane jak nastawa; bez niej — niepotwierdzone. Wybierz taką, która zgłasza zmianę w ciągu około minuty: wolniejsza opóźnia zauważenie zmiany, a wolniejsza niż 5 min może sprawić, że wtyczka niesłusznie ustąpi.",
-          "ch_active": "Włączone, gdy kocioł grzeje pomieszczenia. Pomaga odróżnić c.w.u. od c.o., gdy nie ma sygnału c.w.u.",
-          "pump_running": "Opcjonalnie, jeśli kocioł albo interfejs to podaje: włączony, gdy pracuje pompa c.o. (OpenTherm nie ma standardowego bitu pompy, więc wiele kotłów go nie podaje). Umożliwia ostrzeżenie o małym przepływie: wszystkie zawory zamknięte przy pracującej pompie.",
-          "flue_gas": "Włącza alarm spalin i wczesne ostrzeżenie o zabrudzonym wymienniku.",
-          "room_setpoint": "Nastawa termostatu podłączonego do kotła albo jego interfejsu, od strony termostatu. Pokazywana jako to, co trzyma on po oddaniu; poniżej {wall_thermostat_low} — najniższej temperatury, jaką WHO zaleca w domu w sezonie grzewczym — dostaniesz ostrzeżenie. Nie pytamy o nią, gdy na zaciskach bramki nic nie ma.",
-          "room_temperature": "Temperatura pokojowa, którą termostat podłączony do kotła albo jego interfejsu wysyła do kotła, jeśli jest. Zapisywana do oceny.",
-          "weather": "Jej prognozy są zapisywane na przyszłe funkcje; jej temperatura zastępuje brakujący albo podejrzany czujnik zewnętrzny. Żadne dane nie opuszczają Home Assistant.",
-          "boiler_power": "Opcjonalnie: moc elektryczna kotła, np. z gniazdka z pomiarem; służy tylko jako dowód, że kocioł sterowany przekaźnikiem grzeje.",
-          "low_pressure_fault": "Opcjonalnie: własna usterka niskiego ciśnienia kotła. Włączona przez 5 minut: sterowanie wyłącza grzanie, bez oddawania kotła, aż minie. Zły wybór zatrzymuje grzanie bez potrzeby.",
-          "boiler_lockout": "Opcjonalnie: usterka, która według instrukcji kotła go zatrzymuje (blokada), nie znacznik serwisowy. Włączona przez 5 minut: sterowanie wyłącza grzanie, bez oddawania kotła, aż minie.",
-          "fault_indication": "Opcjonalnie: ogólna sygnalizacja usterki kotła. Sama niczego nie zatrzymuje.",
-          "failed_ignitions": "Opcjonalnie: licznik nieudanych startów palnika podawany przez kocioł (OpenTherm ID 113; w firmware OTGW „BurnerUnsuccessfulStarts”), jeśli kocioł go podaje. Z nim albo z następnym niestabilny zapłon jest oceniany z liczników kotła zamiast z paleń krótszych niż minuta: wzrost o 3 lub więcej w ciągu doby na którymkolwiek to alarm — tyle prób, ile przed jedną blokadą (albo tyle, ile kocioł robi według sekcji kotła) — a wzrost w 2 z ostatnich 7 dni to ostrzeżenie.",
-          "flame_losses": "Opcjonalnie: licznik za słabego sygnału płomienia podawany przez kocioł (OpenTherm ID 114; w firmware OTGW „FlameSignalTooLow”), jeśli kocioł go podaje. Wyzerowanie albo przekręcenie licznika nic nie liczy."
-        }
-      },
-      "freshness": {
-        "title": "Limity świeżości",
-        "description": "Limit wieku dla każdego sygnału, w minutach: wartość niezgłoszona dłużej jest nieświeża. {judged} Puste (domyślnie): automatyczny — pięciokrotność rytmu źródła, gdy widać, że powtarza wartość (10–30 min; pogoda 3–12 h); źródło zgłaszające tylko zmiany nie dostaje żadnego. 0: tylko dostępność. Bez limitu zawieszone źródło nie zostanie wykryte; krótszy niż jego rytm zatrzyma sterowanie przy stałej pogodzie.",
-        "data": {
-          "flame": "Płomień",
-          "flow": "Temperatura zasilania",
-          "return": "Temperatura powrotu",
-          "modulation": "Modulacja",
-          "dhw_active": "Ciepła woda użytkowa (c.w.u.) aktywna",
-          "dhw_temperature": "Temperatura ciepłej wody",
-          "dhw_setpoint": "Zadana ciepłej wody, potwierdzona przez kocioł",
-          "dhw_enabled": "Ciepła woda włączona",
-          "dhw_hysteresis": "Histereza załączania ciepłej wody w kotle",
-          "pressure": "Ciśnienie wody",
-          "outdoor": "Temperatura zewnętrzna (czujnik kotła)",
-          "ch_setpoint": "Nastawa c.o.",
-          "ch_active": "C.o. aktywne",
-          "pump_running": "Pompa pracuje",
-          "flue_gas": "Temperatura spalin",
-          "gas_meter": "Licznik gazu",
-          "room_setpoint": "Nastawa termostatu przewodowego",
-          "room_temperature": "Temperatura z termostatu przewodowego",
-          "weather": "Encja pogody",
-          "boiler_power": "Moc elektryczna kotła",
-          "low_pressure_fault": "Usterka niskiego ciśnienia wody (z kotła)",
-          "boiler_lockout": "Blokada kotła",
-          "fault_indication": "Sygnalizacja usterki kotła",
-          "failed_ignitions": "Nieudane starty palnika (licznik)",
-          "flame_losses": "Za słaby sygnał płomienia (licznik)"
-        },
-        "data_description": {
-          "flame": "Jej limit wieku w minutach. Puste (domyślnie): automatyczny; 0: liczy się tylko dostępność. Krótszy niż odstęp zgłoszeń źródła sprawia, że stała wartość jest nieświeża. Sterowanie: nieświeża przez 5 minut w ciągu 10 — kocioł jest oddawany.",
-          "flow": "Jej limit wieku w minutach. Puste (domyślnie): automatyczny; 0: liczy się tylko dostępność. Krótszy niż odstęp zgłoszeń źródła sprawia, że stała wartość jest nieświeża. Sterowanie: nieświeża przez 5 minut w ciągu 10 — kocioł jest oddawany.",
-          "return": "Jej limit wieku w minutach. Puste (domyślnie): automatyczny; 0: liczy się tylko dostępność. Krótszy niż odstęp zgłoszeń źródła sprawia, że stała wartość jest nieświeża.",
-          "modulation": "Jej limit wieku w minutach. Puste (domyślnie): automatyczny; 0: liczy się tylko dostępność. Krótszy niż odstęp zgłoszeń źródła sprawia, że stała wartość jest nieświeża.",
-          "dhw_active": "Jej limit wieku w minutach. Puste (domyślnie): automatyczny; 0: liczy się tylko dostępność. Krótszy niż odstęp zgłoszeń źródła sprawia, że stała wartość jest nieświeża.",
-          "dhw_temperature": "Jej limit wieku w minutach. Puste (domyślnie): automatyczny; 0: liczy się tylko dostępność. Krótszy niż odstęp zgłoszeń źródła sprawia, że stała wartość jest nieświeża.",
-          "dhw_setpoint": "Jej limit wieku w minutach. Puste (domyślnie): automatyczny; 0: liczy się tylko dostępność. Krótszy niż odstęp zgłoszeń źródła sprawia, że stała wartość jest nieświeża.",
-          "dhw_enabled": "Jej limit wieku w minutach. Puste (domyślnie): automatyczny; 0: liczy się tylko dostępność. Krótszy niż odstęp zgłoszeń źródła sprawia, że stała wartość jest nieświeża.",
-          "dhw_hysteresis": "Jej limit wieku w minutach. Puste (domyślnie): automatyczny; 0: liczy się tylko dostępność. Krótszy niż odstęp zgłoszeń źródła sprawia, że stała wartość jest nieświeża.",
-          "pressure": "Jej limit wieku w minutach. Puste (domyślnie): automatyczny; 0: liczy się tylko dostępność. Krótszy niż odstęp zgłoszeń źródła sprawia, że stała wartość jest nieświeża.",
-          "outdoor": "Jej limit wieku w minutach. Puste (domyślnie): automatyczny; 0: liczy się tylko dostępność. Krótszy niż odstęp zgłoszeń źródła sprawia, że stała wartość jest nieświeża.",
-          "ch_setpoint": "Jej limit wieku w minutach. Puste (domyślnie): automatyczny; 0: liczy się tylko dostępność. Krótszy niż odstęp zgłoszeń źródła sprawia, że stała wartość jest nieświeża.",
-          "ch_active": "Jej limit wieku w minutach. Puste (domyślnie): automatyczny; 0: liczy się tylko dostępność. Krótszy niż odstęp zgłoszeń źródła sprawia, że stała wartość jest nieświeża.",
-          "pump_running": "Jej limit wieku w minutach. Puste (domyślnie): automatyczny; 0: liczy się tylko dostępność. Krótszy niż odstęp zgłoszeń źródła sprawia, że stała wartość jest nieświeża.",
-          "flue_gas": "Jej limit wieku w minutach. Puste (domyślnie): automatyczny; 0: liczy się tylko dostępność. Krótszy niż odstęp zgłoszeń źródła sprawia, że stała wartość jest nieświeża.",
-          "gas_meter": "Jej limit wieku w minutach. Puste (domyślnie): automatyczny; 0: liczy się tylko dostępność. Krótszy niż odstęp zgłoszeń źródła sprawia, że stała wartość jest nieświeża.",
-          "room_setpoint": "Jej limit wieku w minutach. Puste (domyślnie): automatyczny; 0: liczy się tylko dostępność. Krótszy niż odstęp zgłoszeń źródła sprawia, że stała wartość jest nieświeża.",
-          "room_temperature": "Jej limit wieku w minutach. Puste (domyślnie): automatyczny; 0: liczy się tylko dostępność. Krótszy niż odstęp zgłoszeń źródła sprawia, że stała wartość jest nieświeża.",
-          "weather": "Własny limit wieku encji pogody w minutach; po nim jej temperatura jest nieznana. Puste (domyślnie): automatyczny; 0: liczy się tylko dostępność.",
-          "boiler_power": "Jej limit wieku w minutach. Puste (domyślnie): automatyczny; 0: liczy się tylko dostępność. Krótszy niż odstęp zgłoszeń źródła sprawia, że stała wartość jest nieświeża.",
-          "low_pressure_fault": "Jej limit wieku w minutach. Puste (domyślnie): automatyczny; 0: liczy się tylko dostępność. Krótszy niż odstęp zgłoszeń źródła sprawia, że stała wartość jest nieświeża.",
-          "boiler_lockout": "Jej limit wieku w minutach. Puste (domyślnie): automatyczny; 0: liczy się tylko dostępność. Krótszy niż odstęp zgłoszeń źródła sprawia, że stała wartość jest nieświeża.",
-          "fault_indication": "Jej limit wieku w minutach. Puste (domyślnie): automatyczny; 0: liczy się tylko dostępność. Krótszy niż odstęp zgłoszeń źródła sprawia, że stała wartość jest nieświeża.",
-          "failed_ignitions": "Jej limit wieku w minutach. Puste (domyślnie): automatyczny; 0: liczy się tylko dostępność. Krótszy niż odstęp zgłoszeń źródła sprawia, że stała wartość jest nieświeża.",
-          "flame_losses": "Jej limit wieku w minutach. Puste (domyślnie): automatyczny; 0: liczy się tylko dostępność. Krótszy niż odstęp zgłoszeń źródła sprawia, że stała wartość jest nieświeża."
-        }
-      },
-      "boiler": {
-        "title": "Kocioł",
-        "description": "Co wiesz o kotle; nieznane zostaw puste — wtyczka powie wtedy, czego nie może ocenić. Pole jest pokazane tylko przy wskazanym sygnale; wartość już podana zostaje, ukryta.",
-        "data": {
-          "boiler_min_power": "Moc minimalna",
-          "boiler_max_power": "Moc maksymalna",
-          "max_ch_setpoint": "Maksymalna nastawa c.o.",
-          "gas_use": "Szacowanie zużycia gazu",
-          "gas_meter": "Licznik gazu",
-          "gas_at_min_power": "Gaz przy mocy minimalnej",
-          "gas_at_max_power": "Gaz przy mocy maksymalnej",
-          "modulation_scale": "Znaczenie modulacji",
-          "bypass": "Bypass lub sprzęgło hydrauliczne",
-          "anti_cycling_min": "Czas blokady taktowania",
-          "ignition_tries": "Próby zapłonu przed blokadą",
-          "add_water_below": "Uzupełnij wodę poniżej",
-          "pressure_high_warning": "Ostrzeżenie: wysokie ciśnienie",
-          "pressure_high_alarm": "Alarm: wysokie ciśnienie"
-        },
-        "data_description": {
-          "boiler_min_power": "Najmniejsza moc grzewcza z instrukcji, w kW. Obciążenie budynku często poniżej niej oznacza, że kocioł musi taktować; zła wartość zniekształca diagnozę kotła.",
-          "boiler_max_power": "Największa moc grzania w kW. Z minimum i modulacją szacuje moc cieplną; zła wartość wypacza szacunki ciepła i gazu.",
-          "max_ch_setpoint": "Najwyższa temperatura zasilania przy ogrzewaniu. Zasilanie powyżej wskazuje ciepłą wodę, a sterowanie nigdy nie zapisuje więcej. Za niska: ogrzewanie liczy się jako ciepła woda, a pokoje marzną w mrozie.",
-          "gas_use": "Domyślnie wyłączone: bez pytań o gaz i bez liczb o gazie. Włączone: licznik gazu poniżej albo, bez niego, zużycie gazu kotła — gaz na stopniodzień, zmierzony albo szacowany, i zmiana zużycia. Przy przekaźniku licznik gazu dowodzi też, że kocioł grzeje. Po wyłączeniu podane wartości zostają, ukryte, na wypadek ponownego włączenia.",
-          "gas_meter": "Licznik gazu albo energii (narastający): zmierzony gaz na stopniodzień zamiast szacunku. Gaz zużyty przy wyłączonym palniku jest pokazywany osobno; inne urządzenia pracujące razem z nim liczą się jako ogrzewanie.",
-          "gas_at_min_power": "Gaz na godzinę przy mocy minimalnej, z danych technicznych w instrukcji: m³/h (kg/h dla LPG). Z modulacją szacuje zużycie gazu bez licznika gazu.",
-          "gas_at_max_power": "Zużycie gazu na godzinę przy mocy maksymalnej, z tych samych danych technicznych i w tej samej jednostce; zła wartość wypacza szacunki gazu.",
-          "modulation_scale": "Czy 0 % to moc minimalna (definicja OpenTherm), czy wartość to procent mocy maksymalnej. Zły wybór zniekształca szacunki ciepła i gazu.",
-          "bypass": "Zaznacz przy automatycznym zaworze bypassu albo sprzęgle hydraulicznym: zamknięte zawory nie zatrzymają przepływu, więc ostrzeżenie o małym przepływie jest wyłączone. Zły wybór daje fałszywe ostrzeżenia albo przemilcza prawdziwy brak przepływu.",
-          "anti_cycling_min": "Opcjonalnie: ile minut kocioł czeka po paleniu na ogrzewanie, zanim może znów wystartować — ustawiane w menu instalatora (często 3 min; u niektórych producentów 5 do 20). Jeśli kocioł skraca ten czas przy cieplejszej wodzie, wpisz najkrótszy. Z nim alarm częstych startów pojawia się powyżej 60 ÷ (ten czas + 2) startów w godzinie, nigdy powyżej 12; puste (domyślnie): powyżej 12. Czas dłuższy niż w kotle daje fałszywe alarmy.",
-          "ignition_tries": "Opcjonalnie: ile razy kocioł próbuje zapalić, zanim się zablokuje — z instrukcji (często 3 do 5). Z tą liczbą alarm niestabilnego zapłonu pojawia się, gdy liczniki kotła wzrosną o tyle w ciągu doby — tyle, ile jedna blokada; puste (domyślnie): o 3. Za duża liczba przepuszcza blokadę bez zgłoszenia.",
-          "add_water_below": "Opcjonalnie: poniżej tego ciśnienia, w barach, dostajesz prośbę o dolanie wody — minimalne ciśnienie robocze kotła z instrukcji. Puste (domyślnie): bez powiadomienia. Tylko informuje.",
-          "pressure_high_warning": "Opcjonalnie: ostrzeżenie powyżej tego ciśnienia, w barach; puste (domyślnie): brak. Poniżej ciśnienia zaworu bezpieczeństwa (na zaworze; w Europie często 3 bar) i poniżej alarmu. Tylko informuje.",
-          "pressure_high_alarm": "Opcjonalnie: alarm powyżej tego ciśnienia, w barach, i powiadomienie po 5 minutach; puste (domyślnie): brak. Poniżej ciśnienia zaworu bezpieczeństwa, odczytanego na zaworze (w Europie często 3 bar), powyżej ostrzeżenia. Za wysoki powiadomi dopiero, gdy zawór już spuści wodę."
-        }
-      },
       "circuit": {
         "title": "Obieg grzewczy: {name}",
-        "description": "Jak ustalana jest temperatura wody w tym obiegu. Pokoje to termostaty, które Versatile Thermostat liczy dla kotła centralnego: przy jednym obiegu wszystkie są w nim.",
+        "description": "{now}Jak ustalana jest temperatura wody w tym obiegu. Pokoje to termostaty, które Versatile Thermostat liczy dla kotła centralnego: przy jednym obiegu wszystkie są w nim.",
         "data": {
           "name": "Nazwa",
           "control": "Typ obiegu",
@@ -755,8 +756,6 @@
           "request_entity": "Obieg prosi o ciepło",
           "needed_temperature": "Potrzebna temperatura wody",
           "needed_entity": "Potrzebna temperatura wody (encja)",
-          "max_flow_alarm": "Alarm za gorąco od",
-          "max_flow_alarm_min": "Przez co najmniej",
           "flow_entity": "Czujnik zasilania obiegu",
           "remove_circuit": "Usuń ten obieg"
         },
@@ -775,27 +774,13 @@
           "request_entity": "Opcjonalnie: encja włączona, gdy własny sterownik obiegu (mieszacz, pompa) chce ciepła; kocioł grzeje dla niego jak dla strefy. Nieczytelna — o nic nie prosi, a stan sterowania to pokazuje.",
           "needed_temperature": "Opcjonalnie, tylko dla obiegu, który potrzebuje wody cieplejszej, niż daje krzywa, niezależnie od pogody — nagrzewnica, wentylacja, zasobnik. Gdy prosi, woda z kotła ma co najmniej tyle; nic nie jest doliczane. Dla podłogówki za mieszaczem zostaw puste: krzywa wystarcza. Puste: wodę wyznacza krzywa.",
           "needed_entity": "Opcjonalnie: encja podająca, jakiej wody obieg potrzebuje teraz — ma pierwszeństwo przed wartością powyżej; gdy nie da się jej odczytać, użyta jest wartość.",
-          "max_flow_alarm": "Alarm informacyjny, gdy zmierzone zasilanie utrzymuje się powyżej tej wartości. Wstępnie maksimum + {alarm_margin}. Wymaga odczytu zasilania. Za wysoko przepuszcza prawdziwe przegrzanie bez zgłoszenia.",
-          "max_flow_alarm_min": "Po ilu minutach alarm się podnosi. Wstępnie 10. Za krótko zgłasza każde przekroczenie z histerezy kotła.",
           "flow_entity": "Własna temperatura zasilania obiegu mieszanego. Bez niej nie da się stwierdzić, czy ciepło do niego dociera.",
           "remove_circuit": "Usuwa obieg przy zapisie, a z nim jego listę pokoi. Jeden pozostały obieg obejmuje wszystkie pokoje. Niedostępne dla jedynego obiegu."
         }
       },
-      "monitor": {
-        "title": "Monitor",
-        "description": "Progi spalin, dla kotła kondensacyjnego z czujnikiem spalin. Każda inna ocena monitora ma wartość ustaloną we wtyczce: próg powrotu dla kondensacji z paliwa, krótkie palenie, dni danych i okno oceny kotła; progi startów i zapłonu idą za czasem blokady taktowania i liczbą prób zapłonu kotła, jeśli podasz je w sekcji kotła.",
-        "data": {
-          "flue_gas_warning": "Ostrzeżenie: spaliny",
-          "flue_gas_alarm": "Alarm: spaliny"
-        },
-        "data_description": {
-          "flue_gas_warning": "Spaliny powyżej tej wartości dają ostrzeżenie w kotle kondensacyjnym. Najlepiej: temperatura spalin z danych technicznych kotła przy pełnej mocy i wodzie {datasheet_flow} na zasilaniu i {datasheet_return} na powrocie, plus {flue_gas_datasheet_margin}. Domyślnie {flue_gas_warning_default}: sprawny kocioł zostaje poniżej przy pełnej mocy. Za wysoka ostrzega za późno; za niska ostrzega przy sprawnym kotle.",
-          "flue_gas_alarm": "Spaliny powyżej tej wartości dają alarm. Domyślnie {flue_gas_alarm_default}. Zbyt wysoki próg ostrzega za późno dla plastikowych przewodów spalinowych."
-        }
-      },
       "control": {
         "title": "Sterowanie (eksperymentalne)",
-        "description": "Jak wtyczka pisze do kotła: nastawą zasilania albo włączając i wyłączając go przekaźnikiem. Nic się nie zmienia, dopóki nie włączysz sterowania; możesz je włączyć od pierwszego dnia. O tym, czy grzać, nadal decyduje kocioł centralny VT: zostaw go, z obiema komendami na pomocniku wybranym w „Zachowaniu sterowania”, nigdy na kotle. Ścieżkę wyznacza połączenie kotła.",
+        "description": "{now}Jak wtyczka pisze do kotła: nastawą zasilania albo włączając i wyłączając go przekaźnikiem. Nic się nie zmienia, dopóki nie włączysz sterowania; możesz je włączyć od pierwszego dnia. O tym, czy grzać, nadal decyduje kocioł centralny VT: zostaw go, z obiema komendami na pomocniku wybranym w „Zachowaniu sterowania”, nigdy na kotle. Ścieżkę wyznacza połączenie kotła.",
         "data": {
           "write_path": "Ścieżka zapisu"
         },
@@ -805,7 +790,7 @@
       },
       "control_entity": {
         "title": "Encja do zapisu",
-        "description": "Encja, która przyjmuje nastawę zasilania, i sposób oddawania sterowania.",
+        "description": "{now}Encja, która przyjmuje nastawę zasilania, i sposób oddawania sterowania.",
         "data": {
           "setpoint_entity": "Encja nastawy",
           "write_type": "Typ zapisu",
@@ -837,7 +822,7 @@
       },
       "control_curve": {
         "title": "Najniższa woda i korekta komfortu",
-        "description": "Najniższa temperatura wody i korekta komfortu. Samą krzywą grzewczą — jej nachylenie i przesunięcie — ustawiasz na stronie Kocioł, która pokazuje ją przed zapisem. Wodę ogranicza najwyższa temperatura wody obiegów zasilanych prosto z kotła ({circuit_max}, formularze obiegów; {max_flow_default}, gdy brak) i maksymalna nastawa c.o. kotła ({boiler_max}, krok kotła): obowiązuje niższa.",
+        "description": "{now}Najniższa temperatura wody i korekta komfortu. Samą krzywą grzewczą — jej nachylenie i przesunięcie — ustawiasz na stronie Kocioł, która pokazuje ją przed zapisem. Wodę ogranicza najwyższa temperatura wody obiegów zasilanych prosto z kotła ({circuit_max}, formularze obiegów; {max_flow_default}, gdy brak) i maksymalna nastawa c.o. kotła ({boiler_max}, krok kotła): obowiązuje niższa.",
         "data": {
           "hard_min": "Najniższa temperatura wody",
           "comfort_correction": "Korekta komfortu",
@@ -850,24 +835,22 @@
         }
       },
       "control_behaviour": {
-        "title": "Zachowanie sterowania",
-        "description": "Kocioł centralny Versatile Thermostat decyduje, czy kocioł grzeje, według własnych progów i opóźnienia włączenia: wybierz pomocnika, którego przełącza. Możesz też wybrać dwa progi VT, by widzieć je i zmieniać na stronie Kocioł. Na poziomie zaawansowanym przy pełnym sterowaniu i bez przełącznika grzania: nastawa „wyłączone”. Rampę i odstęp decyzji ustawiasz na stronie Kocioł.",
+        "title": "Połączenie z Versatile Thermostat",
+        "description": "{now}Kocioł centralny Versatile Thermostat decyduje, czy kocioł grzeje, według własnych progów i opóźnienia włączenia: wybierz pomocnika, którego przełącza. Możesz też wybrać dwa progi VT, by widzieć je i zmieniać na stronie Kocioł. Rampę i odstęp decyzji ustawiasz na stronie Kocioł.",
         "data": {
           "vt_boiler_helper": "Pomocnik przełączany przez kocioł centralny VT",
           "vt_device_threshold_entity": "Próg liczby urządzeń VT",
-          "vt_power_threshold_entity": "Próg mocy VT",
-          "off_setpoint": "Nastawa „wyłączone”"
+          "vt_power_threshold_entity": "Próg mocy VT"
         },
         "data_description": {
           "vt_boiler_helper": "Pomocnik wł./wył. (input_boolean), którego kocioł centralny Versatile Thermostat włącza i wyłącza. VT decyduje, czy kocioł grzeje, według własnych progów i opóźnienia włączenia; wtyczka idzie za tym pomocnikiem i ustala temperaturę wody. Utwórz pomocnika, daj kotłowi centralnemu VT polecenia input_boolean.turn_on i input_boolean.turn_off na nim i wybierz go tutaj. Nigdy nie kieruj poleceń VT na sam kocioł: dwa sterowniki by się kłóciły. Brak wartości domyślnej: sterowanie czeka, aż go wybierzesz.",
           "vt_device_threshold_entity": "Opcjonalne. Encja liczbowa kotła centralnego VT dla liczby włączonych urządzeń grzewczych: kocioł startuje, gdy liczba ją osiągnie. Wtyczka podpowiada encję VT; zostaw ją albo wybierz inną. Strona Kocioł ją pokazuje i pozwala administratorowi ją zmienić. Wtyczka nigdy nie czyta jej do swoich decyzji.",
-          "vt_power_threshold_entity": "Opcjonalne. Encja liczbowa kotła centralnego VT dla łącznej mocy włączonych urządzeń grzewczych: kocioł startuje, gdy suma ją osiągnie. Wtyczka podpowiada encję VT; zostaw ją albo wybierz inną. Strona Kocioł ją pokazuje i pozwala administratorowi ją zmienić. Wtyczka nigdy nie czyta jej do swoich decyzji.",
-          "off_setpoint": "Nastawa zapisywana dla „wyłączone” bez przełącznika grzania. Domyślnie {off_setpoint_default}, poniżej najniższej temperatury wody. Niska nastawa może nie wyłączyć grzania w kotle — pompa może dalej pracować. Sterowanie bez przełącznika grzania jest w tej wersji zablokowane, więc nie jest jeszcze zapisywana."
+          "vt_power_threshold_entity": "Opcjonalne. Encja liczbowa kotła centralnego VT dla łącznej mocy włączonych urządzeń grzewczych: kocioł startuje, gdy suma ją osiągnie. Wtyczka podpowiada encję VT; zostaw ją albo wybierz inną. Strona Kocioł ją pokazuje i pozwala administratorowi ją zmienić. Wtyczka nigdy nie czyta jej do swoich decyzji."
         }
       },
       "control_alarms": {
-        "title": "Reakcje na alarmy",
-        "description": "Co robi sterowanie, gdy kocioł ignoruje wartość zapisywaną przez wtyczkę. Pozostałe alarmy tylko informują; wtyczka wyłącza grzanie wyłącznie wtedy, gdy sam kocioł zgłasza usterkę, która go zatrzymuje. Inny sterownik piszący do kotła zawsze sprawia, że wtyczka ustępuje; nigdy z nim nie walczy.",
+        "title": "Gdy kocioł nie słucha albo steruje nim inny sterownik",
+        "description": "{now}Co robi sterowanie, gdy kocioł ignoruje wartość zapisywaną przez wtyczkę. Pozostałe alarmy tylko informują; wtyczka wyłącza grzanie wyłącznie wtedy, gdy sam kocioł zgłasza usterkę, która go zatrzymuje. Inny sterownik piszący do kotła zawsze sprawia, że wtyczka ustępuje; nigdy z nim nie walczy.",
         "data": {
           "write_ignored": "Kocioł ignoruje wartość",
           "return_after_outside_change": "Powrót po innym sterowniku bez udziału użytkownika",
@@ -905,7 +888,7 @@
       },
       "control_relay": {
         "title": "Przekaźnik",
-        "description": "Jak wtyczka włącza i wyłącza kocioł wł./wył., gdy kocioł centralny VT prosi o ciepło; kocioł sam ustala temperaturę wody, więc krzywa i limity wody nie obowiązują. Gdy Home Assistant przestanie działać, przekaźnik zostaje, jak był: przełączysz go ręcznie w jego własnej aplikacji albo stronie. Przekaźnik w zasilaniu kotła odcina też wybieg pompy i ochronę przed mrozem; zaciski termostatu pokojowego mogą mieć napięcie sieciowe.",
+        "description": "{now}Jak wtyczka włącza i wyłącza kocioł wł./wył., gdy kocioł centralny VT prosi o ciepło; kocioł sam ustala temperaturę wody, więc krzywa i limity wody nie obowiązują. Gdy Home Assistant przestanie działać, przekaźnik zostaje, jak był: przełączysz go ręcznie w jego własnej aplikacji albo stronie. Przekaźnik w zasilaniu kotła odcina też wybieg pompy i ochronę przed mrozem; zaciski termostatu pokojowego mogą mieć napięcie sieciowe.",
         "data": {
           "relay_entity": "Przekaźnik",
           "relay_is_separate_contact": "Ten przekaźnik albo encja termostatu nie jest ustawieniem zapisywanym w pamięci kotła",
@@ -974,7 +957,7 @@
       "thermostat_setpoint_same_as_read_back": "Własna nastawa termostatu i nastawa odebrana przez kocioł to ta sama encja: wybierz encję termostatu w Interfejsie kotła albo encję kotła w Sygnałach kotła.",
       "return_needs_confirmation": "Zaznacz pole, aby to włączyć, albo wróć.",
       "setpoint_step_too_coarse": "Ta encja przyjmuje wartości co ponad {step_limit}: zaokrąglona wartość wyglądałaby na zignorowaną. Wybierz encję o drobniejszym kroku.",
-      "max_flow_alarm_not_above_max": "Temperatura alarmu musi być wyższa niż maksimum obiegu.",
+      "max_flow_alarm_not_above_max": "Alarm za gorącej wody obiegu, w „Usterki i bezpieczeństwo”, musi być wyższy niż maksimum obiegu.",
       "entity_not_suitable": "Ta encja nie jest rodzaju, który przyjmuje to pole.",
       "zone_not_room": "{zone}: to nie jest pokój. Pokoje to termostaty, które Versatile Thermostat przekazuje wtyczce i liczy dla kotła centralnego (w VT zaznaczone „Używane przez kocioł centralny”).",
       "entity_for_two_signals": "Ta encja zasila już „{other_signal}”: jedna encja może zasilać tylko jeden sygnał. Wybierz tu inną encję albo wyczyść „{other_signal}”.",
@@ -982,7 +965,6 @@
       "invalid_boiler": "Zapisanej tu wartości nie można użyć: ta wersja jej nie zna, leży poza zakresem formularza albo sekcja ma inny kształt. Wprowadź ją ponownie.",
       "invalid_circuit": "Zapisanej tu wartości nie można użyć: ta wersja jej nie zna, leży poza zakresem formularza albo sekcja ma inny kształt. Wprowadź ją ponownie.",
       "invalid_monitor": "Zapisanej tu wartości nie można użyć: ta wersja jej nie zna, leży poza zakresem formularza albo sekcja ma inny kształt. Wprowadź ją ponownie.",
-      "invalid_freshness": "Zapisanej tu wartości nie można użyć: ta wersja jej nie zna, leży poza zakresem formularza albo sekcja ma inny kształt. Wprowadź ją ponownie.",
       "invalid_signals": "Zapisanej tu wartości nie można użyć: ta wersja jej nie zna, leży poza zakresem formularza albo sekcja ma inny kształt. Wprowadź ją ponownie.",
       "invalid_parameters": "Zapisanej tu wartości nie można użyć: ta wersja jej nie zna, leży poza zakresem formularza albo sekcja ma inny kształt. Wprowadź ją ponownie.",
       "unreadable_options": "Zapisanej tu wartości nie można użyć: ta wersja jej nie zna, leży poza zakresem formularza albo sekcja ma inny kształt. Wprowadź ją ponownie.",
@@ -1019,8 +1001,7 @@
       "vt_helper_not_input_boolean": "Wybierz pomocnika wł./wył. (input_boolean).",
       "vt_helper_missing": "Ten pomocnik nie istnieje w Home Assistant.",
       "dhw_control_used_by_control": "Sterowanie zapisuje lub czyta tę encję: wybierz własną encję ciepłej wody, której wtyczka nie ustawia.",
-      "dhw_control_of_vt": "Ta encja należy do Versatile Thermostat: wybierz encję ciepłej wody swojego kotła lub bramki, nigdy termostat pokoju.",
-      "invalid_icon": "Wpisz ikonę z jej zestawem, np. mdi:water-boiler; bez niego Home Assistant nie narysuje ikony."
+      "dhw_control_of_vt": "Ta encja należy do Versatile Thermostat: wybierz encję ciepłej wody swojego kotła lub bramki, nigdy termostat pokoju."
     }
   },
   "selector": {
@@ -1201,10 +1182,32 @@
         "left_since_setup": "Zostawione na później przy konfiguracji, jeszcze niezatwierdzone:"
       }
     },
-    "freshness_note": {
+    "state_now": {
       "options": {
-        "water": "Liczy się to dla monitora i dla sterowania tak samo — bez świeżego płomienia i zasilania sterowanie nic nie zapisuje i po pięciu minutach oddaje kocioł.",
-        "relay": "Przy przekaźniku limity oceniają tylko monitor: sterowanie przełącza przekaźnik według jego własnego stanu."
+        "general": "Teraz: wtyczka obserwuje kocioł od {since}.",
+        "connection_none": "Teraz: żaden sygnał kotła nie jest przypisany.",
+        "connection_current": "Teraz: wszystkie sygnały kotła ({total}) są aktualne.",
+        "connection_stale": "Teraz: {count} z {total} sygnałów kotła nie jest aktualnych.",
+        "heating": "Teraz: zasilanie {flow}, powrót {return}, płomień {flame}, modulacja {modulation}.",
+        "hot_water": "Teraz: ciepła woda {temperature}, potwierdzona nastawa {setpoint}, {charging}.",
+        "faults": "Teraz: ciśnienie {pressure}, włączone alarmy {alarms}, starty palnika w ostatnich 24 godzinach {starts}.",
+        "gas_power": "Teraz: gaz w ostatnich 24 godzinach {gas}.",
+        "wired_thermostat": "Teraz: nastawa termostatu {setpoint}, pokój {room}.",
+        "circuit": "Teraz: {calling} z {rooms} pokoi prosi o ciepło, woda {water}.",
+        "control_none": "Teraz: bez sterowania, tylko obserwacja.",
+        "control_off": "Teraz: sterowanie wyłączone.",
+        "control_off_blocked": "Teraz: sterowanie wyłączone; teraz nie mogłoby działać: {why}.",
+        "control_on": "Teraz: sterowanie włączone.",
+        "control_waiting": "Teraz: sterowanie włączone, czeka: {why}."
+      }
+    },
+    "state_word": {
+      "options": {
+        "on": "wł.",
+        "off": "wył.",
+        "unknown": "nieznany",
+        "charging": "grzeje się",
+        "not_charging": "nie grzeje się"
       }
     }
   },
@@ -1257,14 +1260,11 @@
       "verdict": {
         "name": "Diagnoza",
         "state": {
+          "not_enough_data": "Jeszcze za mało danych",
           "fine": "W porządku",
-          "worth_a_look": "Warto się przyjrzeć",
-          "not_enough_data": "Jeszcze za mało danych"
+          "worth_a_look": "Warto się przyjrzeć"
         },
         "state_attributes": {
-          "days_under_control": {
-            "name": "Dni pod sterowaniem"
-          },
           "provisional": {
             "name": "Wstępna"
           },
@@ -1322,6 +1322,9 @@
           },
           "monitoring_since": {
             "name": "Monitorowanie od"
+          },
+          "days_under_control": {
+            "name": "Dni pod sterowaniem"
           }
         }
       },
