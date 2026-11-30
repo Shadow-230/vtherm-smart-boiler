@@ -751,6 +751,7 @@ class ControlStateSensor(ControlEntity, SensorEntity):
             "boiler_heats",
             "boiler_called",
             "call_reason",
+            "curve_outdoor_now",
             *DEMAND_ATTRIBUTES,
         }
     )
@@ -792,6 +793,10 @@ class ControlStateSensor(ControlEntity, SensorEntity):
             # And the outdoor temperature it was decided with, as the curve reads it — the lower
             # of the current and the averaged: the Boiler page puts "where we are" on the curve.
             "curve_outdoor": _round(status.curve_outdoor, 1),
+            # I15.2: the outdoor temperature the curve would use now, control on or off — the
+            # page's "where we are" while control does not set the water. Read only; it never
+            # fills `target`, which automations read.
+            "curve_outdoor_now": _round(status.outdoor_effective, 1),
             # I14.11: where that outdoor temperature comes from — the sensor, the weather entity,
             # the last day's mean or the cold-day value without any reading.
             "outdoor_source": status.outdoor_source,
@@ -822,6 +827,7 @@ _CONTROL_STATE_UNITS = {
     "target": ("°C", 1),
     "comfort_correction": ("K", 2),
     "curve_outdoor": ("°C", 1),
+    "curve_outdoor_now": ("°C", 1),
 }
 
 

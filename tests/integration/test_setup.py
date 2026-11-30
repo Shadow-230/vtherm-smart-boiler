@@ -250,6 +250,7 @@ def test_changing_attributes_stay_out_of_the_recorder() -> None:
                 "unknown_zones",
                 "comfort_correction",
                 "activation_at",
+                "curve_outdoor_now",  # I15.2: followed at every step, control off too
             },
         ),
         (ControlSetpointSensor, {"requested", "read_back", "last_change"}),

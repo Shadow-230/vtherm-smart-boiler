@@ -1701,6 +1701,9 @@
           "curve_outdoor": {
             "name": "Curve's outdoor temperature"
           },
+          "curve_outdoor_now": {
+            "name": "Curve's outdoor temperature now"
+          },
           "outdoor_source": {
             "name": "Outdoor temperature from",
             "state": {

@@ -10861,6 +10861,37 @@ async def test_the_control_state_shows_the_outdoor_temperature_of_the_curve(rig:
     )
 
 
+async def test_the_control_state_shows_the_curves_outdoor_temperature_with_control_off(
+    rig: Rig,
+) -> None:
+    """I15.2: the outdoor temperature the curve would use now, followed with control switched
+    off too, so the Boiler page shows where the curve stands while the boiler sets its own water;
+    the decided water and its outdoor temperature stay empty, as automations read them."""
+    heated(rig, "living", 21.0)
+    await start(rig)
+    await rig.advance(60)
+
+    def attributes() -> Any:
+        return rig.state("sensor", "control_state").attributes
+
+    assert attributes()["curve_outdoor_now"] == round(OUTDOOR, 1)
+    assert attributes()["curve_outdoor"] is None
+    assert attributes()["target"] is None
+    rig.outdoor = OUTDOOR - 6.0  # a cold snap is followed at once, control off
+    await rig.advance(60)
+    assert attributes()["curve_outdoor_now"] == round(OUTDOOR - 6.0, 1)
+    assert attributes()["target"] is None
+    await rig.switch(True)
+    await rig.advance(60)
+    assert attributes()["curve_outdoor_now"] == attributes()["curve_outdoor"]
+    assert attributes()["target"] is not None
+    await rig.switch(False)
+    await rig.advance(60)
+    assert attributes()["curve_outdoor_now"] == round(OUTDOOR - 6.0, 1)
+    assert attributes()["curve_outdoor"] is None
+    assert attributes()["target"] is None
+
+
 async def test_the_reset_button_exists_only_with_control_configured(rig: Rig) -> None:
     """Without control, no button; with control switched off (the correction already 0) a
     press changes nothing and raises no error."""

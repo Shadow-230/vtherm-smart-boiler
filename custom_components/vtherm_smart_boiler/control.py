@@ -795,6 +795,10 @@ class ControlStatus:
     outdoor_now: float | None = None
     outdoor_source: str | None = None
     outdoor_mean_hours: float | None = None
+    # I15.2: the outdoor temperature the curve would use now, whether control decides or not —
+    # followed at every step, control off too — for the Boiler page's "where we are" while
+    # control does not set the water, °C.
+    outdoor_effective: float | None = None
     activation_at: float | None = None  # when VT's central boiler's activation delay ends
     # X8, the relay path (R15): the relay as seen ("on", "off", "other", "unreachable"), where
     # the command stands with it (``core.relay.RelayCheck``), whether the boiler shows it heats
@@ -2139,6 +2143,7 @@ class ControlUnit:
             outdoor_now=session.loop.control.outdoor.current,
             outdoor_source=session.loop.control.outdoor.source.value,
             outdoor_mean_hours=self._outdoor_hours,
+            outdoor_effective=session.loop.control.outdoor.effective,
             activation_at=self._vt_delay_end(now),
             relay_state=relay_state,
             relay_check=relay_shown,

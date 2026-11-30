@@ -1701,6 +1701,9 @@
           "curve_outdoor": {
             "name": "Temperatura zewnętrzna krzywej"
           },
+          "curve_outdoor_now": {
+            "name": "Temperatura zewnętrzna krzywej teraz"
+          },
           "outdoor_source": {
             "name": "Temperatura zewnętrzna z",
             "state": {
