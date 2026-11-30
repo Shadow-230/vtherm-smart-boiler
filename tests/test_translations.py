@@ -11,11 +11,14 @@ from typing import Any
 import pytest
 import voluptuous as vol
 
+from custom_components.vtherm_smart_boiler import config as _config
+
 TRANSLATIONS = (
     Path(__file__).resolve().parents[1] / "custom_components/vtherm_smart_boiler/translations"
 )
 SOURCE = json.loads((TRANSLATIONS / "en.json").read_text(encoding="utf-8"))
 PLACEHOLDER = re.compile(r"\{(\w+)\}")
+TEXT_VALUES = _config.TEXT_VALUES
 
 
 def flatten(data: object, prefix: str = "") -> dict[str, str]:
@@ -1049,7 +1052,9 @@ def test_blocked_switch_messages_count_the_others() -> None:
         exceptions = _texts(language)["exceptions"]
         for key, text in exceptions.items():
             if key.startswith("blocked_"):
-                assert set(PLACEHOLDER.findall(text["message"])) == {"count"}, (language, key)
+                # I14.13: a degree it names is a placeholder in Home Assistant's unit.
+                found = set(PLACEHOLDER.findall(text["message"])) - set(TEXT_VALUES)
+                assert found == {"count"}, (language, key)
         assert set(PLACEHOLDER.findall(exceptions["invalid_options"]["message"])) == {
             "reason",
             "subject",
@@ -1083,7 +1088,8 @@ def test_y4_texts_are_translated() -> None:
 
     curve = SOURCE["options"]["step"]["control_curve"]  # with the correction (I8, H2)
     limit = curve["data_description"]["comfort_correction_max_k"]
-    assert f"Default {CORRECTION_MAX_K:g} K" in limit
+    assert "Default {correction_default}" in limit  # I14.13: in Home Assistant's unit
+    assert TEXT_VALUES["correction_default"] == ("K", CORRECTION_MAX_K)
     assert "the only bound above the curve" in limit
     assert "ceiling" not in limit
     assert "ceiling_band" not in SOURCE["options"]["step"]["control_curve"]["data"]
@@ -1268,7 +1274,7 @@ def test_the_comfort_correction_says_it_is_off_and_what_it_costs() -> None:
         assert text.startswith("Off by default."), step
         assert "more gas" in text, step
         assert "TPI" in text, step
-        assert "up to about 1.3 times the starts for under 0.15 K" in text, step
+        assert "up to about 1.3 times the starts for under {comfort_gain}" in text, step
         assert "raise the curve first" in text, step
         assert "for an hour" in text, step
         assert "under 70 % open" in text, step
@@ -1276,20 +1282,22 @@ def test_the_comfort_correction_says_it_is_off_and_what_it_costs() -> None:
         for language in LANGUAGES:
             translated = _texts(language)["options"]["step"][step]["data_description"]
             assert "1,3 razy" in translated["comfort_correction"], (language, step)
-            assert "0,15 K" in translated["comfort_correction"], (language, step)
+            assert "{comfort_gain}" in translated["comfort_correction"], (language, step)
     curve = SOURCE["options"]["step"]["control_curve"]["data_description"]
-    assert "3 K a day" in curve["comfort_correction_max_k"]
+    assert "{correction_day} a day" in curve["comfort_correction_max_k"]
+    assert TEXT_VALUES["comfort_gain"] == ("K", 0.15)
     for key in ("curve_too_low", "room_short_at_limit"):  # additions 2 and 3: the causes
         issue = SOURCE["issues"][key]
         assert set(PLACEHOLDER.findall(issue["title"] + issue["description"])) == {
             "zones",
             "limit",
+            "correction_day",  # I14.13: the day's rise in Home Assistant's unit
         }, key
         assert "radiator" in issue["description"], key
         assert "heat" in issue["description"], key
         assert "climbs no further" in issue["description"], key
         # L13: as high as it may go — its limit, or the day's 3 K spent (2026-11-22).
-        assert "3 K it may rise in a day" in issue["description"], key
+        assert "{correction_day} it may rise in a day" in issue["description"], key
 
 
 def test_sb10_texts_are_translated() -> None:
@@ -1338,8 +1346,9 @@ def test_the_unreadable_notice_does_not_claim_the_hand_back() -> None:
     assert "goes once the boiler shows that hand-back" in text
 
 
-# PB-82: attributes the plugin keeps in °C whatever unit Home Assistant shows (its states are
-# converted, its attributes are not) — each names the unit.
+# PB-82 had these attributes in °C whatever unit Home Assistant shows, each naming it; I14.13
+# (the owner's decision 3) shows them in Home Assistant's unit, as its climate and weather
+# entities show theirs, so no name holds a unit.
 CELSIUS_ATTRIBUTES = (
     ("sensor", "control_setpoint", "requested"),
     ("sensor", "control_setpoint", "read_back"),
@@ -1353,11 +1362,43 @@ CELSIUS_ATTRIBUTES = (
 
 
 @pytest.mark.parametrize("language", ALL_LANGUAGES)
-def test_temperature_attributes_name_their_unit(language: str) -> None:
+def test_temperature_attributes_name_no_unit(language: str) -> None:
     entities = _texts(language)["entity"]
     for platform, key, attribute in CELSIUS_ATTRIBUTES:
         name = entities[platform][key]["state_attributes"][attribute]["name"]
-        assert "°C" in name, (language, key, attribute)
+        assert not UNIT_IN_TEXT.search(name), (language, key, attribute)
+
+
+# I14.13: a degree in a text — °C, °F or K after a number or a placeholder, or a kelvin named
+# in words. The one text naming units as such (an entity without one, I14.2) is left out.
+UNIT_IN_TEXT = re.compile(r"(\d|\})\s?(°C|°F|K)\b|\(°C\)|\(K\)|\bin (°C|K)\b|[Kk]elvin|[Kk]elwin")
+UNIT_NAMES = "temperature_without_unit"
+
+
+@pytest.mark.parametrize("language", ALL_LANGUAGES)
+def test_no_text_holds_a_degree_of_its_own(language: str) -> None:
+    """I14.13 (the owner's decision 3): every temperature and difference a text names comes in
+    a placeholder, in Home Assistant's unit — no K beside °C, no degree written into a text."""
+    found = [
+        key
+        for key, text in flatten(_texts(language)).items()
+        if UNIT_IN_TEXT.search(text) and not key.endswith(UNIT_NAMES)
+    ]
+    assert not found, (language, found)
+
+
+def test_the_text_values_are_degrees() -> None:
+    """I14.13: each value a text names is a temperature (°C) or a difference (K), shown in
+    Home Assistant's unit — "0 °C" and "32 °F", "1 °C" and "1.8 °F" for a difference."""
+    from custom_components.vtherm_smart_boiler.config import text_placeholders
+
+    assert {unit for unit, _value in TEXT_VALUES.values()} == {"°C", "K"}
+    celsius, fahrenheit = text_placeholders("°C"), text_placeholders("°F")
+    assert (celsius["zero"], fahrenheit["zero"]) == ("0 °C", "32 °F")
+    assert (celsius["one_degree"], fahrenheit["one_degree"]) == ("1 °C", "1.8 °F")
+    assert (celsius["cold_day_outdoor"], fahrenheit["cold_day_outdoor"]) == ("−15 °C", "5 °F")
+    assert fahrenheit["comfort_gain"] == "0.27 °F"
+    assert set(celsius) == set(fahrenheit) == set(TEXT_VALUES)
 
 
 # PB-78: the coded lists joined with ", " into one text (``coded_text``, the verdict's reasons

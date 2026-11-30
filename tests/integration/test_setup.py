@@ -2798,7 +2798,7 @@ async def test_the_gas_unit_follows_the_meter(hass: HomeAssistant) -> None:
     await entry.runtime_data.async_refresh()
     await hass.async_block_till_done()
     sensor = hass.states.get(entity_id(hass, entry, "sensor", "gas_per_degree_day"))
-    assert sensor.attributes["unit_of_measurement"] == "m³/K·d"
+    assert sensor.attributes["unit_of_measurement"] == "m³/°C·d"
 
 
 async def test_invalid_options_fail_setup_with_a_reason(hass: HomeAssistant) -> None:
@@ -3931,7 +3931,7 @@ async def test_gas_per_degree_day_has_no_unit_until_the_meter_has_one(
     await hass.async_block_till_done()
     sensor = hass.states.get(sensor_id)
     assert sensor is not None
-    assert sensor.attributes["unit_of_measurement"] == "m³/K·d"
+    assert sensor.attributes["unit_of_measurement"] == "m³/°C·d"
     assert "gas" not in sensor.attributes["unit_of_measurement"]
 
 

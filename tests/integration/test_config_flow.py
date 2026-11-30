@@ -5300,7 +5300,11 @@ async def test_an_entry_from_before_the_panels_has_no_signal_hint(
     entry_id = await create_entry(hass, entities, "simple")
     menu = await hass.config_entries.options.async_init(entry_id)
     result = await options_step(hass, menu, {"next_step_id": "signals"})
-    assert result["description_placeholders"] == {"hint": "", "other_signal": ""}
+    placeholders = result["description_placeholders"]
+    assert {k: placeholders[k] for k in ("hint", "other_signal")} == {
+        "hint": "",
+        "other_signal": "",
+    }
 
 
 # --- I6.3: the heat source decides which fields apply (decision 7) -----------------------------
@@ -5963,7 +5967,11 @@ async def test_the_curve_step_names_the_other_water_limits(
     loaded_gateway(hass, "living_room_gw")
     entry_id = await create_entry(hass, entities, "simple", ("living",))
     result = await to_control_curve(hass, entry_id)
-    assert result["description_placeholders"] == {"boiler_max": "—", "circuit_max": "—"}
+    placeholders = result["description_placeholders"]
+    assert {k: placeholders[k] for k in ("boiler_max", "circuit_max")} == {
+        "boiler_max": "—",
+        "circuit_max": "—",
+    }
 
 
 def test_the_curve_section_holds_its_slope_and_shift_only() -> None:

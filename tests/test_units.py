@@ -206,3 +206,84 @@ def test_a_difference_of_temperatures_is_converted_by_its_scale_alone() -> None:
     assert difference_to_kelvin(5.0, "furlong") is None
     assert signal_value(Signal.DHW_HYSTERESIS, "-5", "°C") == -5.0
     assert signal_value(Signal.DHW_HYSTERESIS, "40", "°C") is None
+
+
+# --- I14.13: Home Assistant's own unit ---------------------------------------------------------
+
+
+def test_the_system_unit_is_fahrenheit_or_celsius() -> None:
+    from custom_components.vtherm_smart_boiler.units import system_unit
+
+    assert system_unit("°F") == system_unit("F") == "°F"
+    assert system_unit("°C") == system_unit(None) == system_unit("K") == "°C"
+
+
+@pytest.mark.parametrize(
+    ("unit", "value", "fahrenheit", "shown"),
+    [
+        ("°C", 20.0, 68.0, "°F"),
+        ("K", 5.0, 9.0, "°F"),
+        ("K/min", 1.0, 1.8, "°F/min"),
+        ("K·d", 10.0, 18.0, "°F·d"),
+        ("kW/K", 0.36, 0.2, "kW/°F"),
+        ("/K·d", 1.8, 1.0, "/°F·d"),
+        ("/K", 0.18, 0.1, "/°F"),
+        ("min", 5.0, 5.0, "min"),
+    ],
+)
+def test_each_kind_is_converted_by_its_own_rule(
+    unit: str, value: float, fahrenheit: float, shown: str
+) -> None:
+    """A temperature as a temperature, a difference by the scale, per kelvin by the inverse;
+    in °C nothing but the unit's name, K shown as °C; any other unit as it is."""
+    from custom_components.vtherm_smart_boiler.units import from_shown, shown_unit, to_shown
+
+    assert to_shown(value, unit, "°F") == pytest.approx(fahrenheit)
+    assert from_shown(fahrenheit, unit, "°F") == pytest.approx(value)
+    assert to_shown(value, unit, "°C") == from_shown(value, unit, "°C") == value
+    assert shown_unit(unit, "°F") == shown
+    assert "K" not in shown_unit(unit, "°C").replace("kW", "")
+
+
+def test_a_form_in_fahrenheit_takes_whole_degrees_inside_its_bounds() -> None:
+    """Bounds inside the plugin's own on the step; a value shown on it and inside them; one
+    entered stored to two decimals and kept inside the plugin's bounds. In °C, and for any other
+    unit, nothing changes."""
+    from custom_components.vtherm_smart_boiler.units import (
+        shown_bounds,
+        shown_step,
+        shown_value,
+        stored_value,
+    )
+
+    assert shown_step(0.5, "°C", "°F") == shown_step(1, "K", "°F") == 1.0
+    assert shown_step(0.1, "K/min", "°F") == 0.1
+    assert shown_step(0.5, "°C", "°C") == 0.5
+    assert shown_step(0.05, "min", "°F") == shown_step(0.05, None, "°F") == 0.05
+    assert shown_bounds(20, 95, "°C", "°F", 1.0) == (68.0, 203.0)
+    assert shown_bounds(0.5, 10, "K", "°F", 1.0) == (1.0, 18.0)
+    assert shown_bounds(0.1, 10, "K/min", "°F", 0.1) == (0.2, 18.0)
+    assert shown_bounds(-15, 15, "K", "°F", 1.0) == (-27.0, 27.0)
+    assert shown_bounds(10, 50, "°C", "°C", 0.5) == (10, 50)
+    assert shown_value(22.5, "°C", "°F", 1.0, (50.0, 122.0)) == 72.0
+    assert shown_value(0.5, "K", "°F", 1.0, (1.0, 18.0)) == 1.0
+    assert shown_value(22.5, "°C", "°C", 0.5, (10.0, 50.0)) == 22.5
+    assert stored_value(73, "°C", "°F", (10.0, 50.0)) == 22.78
+    assert stored_value(0.1, "K/min", "°F", (0.1, 10.0)) == 0.1  # inside the plugin's bounds
+    assert stored_value(22.5, "°C", "°C", (10.0, 50.0)) == 22.5
+
+
+def test_a_degree_as_a_text() -> None:
+    from custom_components.vtherm_smart_boiler.units import (
+        format_difference,
+        format_temperature,
+        number_text,
+    )
+
+    assert format_temperature(45.0, "°C") == "45 °C"
+    assert format_temperature(45.0, "°F") == "113 °F"
+    assert format_temperature(-15.0, "°C") == "−15 °C"
+    assert format_temperature(-17.8, "°F", 0) == "0 °F"
+    assert format_difference(3.0, "°F") == "5.4 °F"
+    assert format_difference(0.15, "°C", 2) == "0.15 °C"
+    assert number_text(-0.01) == "0"

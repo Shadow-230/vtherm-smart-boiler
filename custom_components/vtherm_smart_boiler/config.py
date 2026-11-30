@@ -41,6 +41,9 @@ from .const import (
 )
 from .control_config import (
     CONNECTION_MODES,
+    CONTROL_DEFAULTS,
+    OFF_BELOW_LOWEST_K,
+    OFF_NEAR_HAND_BACK_K,
     Connection,
     ControlMode,
     ControlOptions,
@@ -64,6 +67,9 @@ from .core.alarms import (
     add_water_band,
     pressure_high_band,
 )
+from .core.comfort_rules import TRIM_MAX_K
+from .core.controller import CORRECTION_DAY_K, CORRECTION_MAX_K
+from .core.curve import CURVE_REFERENCE_OUTDOOR_C
 from .core.installation import (
     Boiler,
     BoilerClass,
@@ -76,11 +82,14 @@ from .core.installation import (
     Installation,
     Zone,
 )
+from .core.limits import MAX_STEP_K, FlowLimits
+from .core.loop import DEFAULT_OFF_SETPOINT
 from .core.metrics import DEFAULT_SHORT_BURN_S, ModulationScale, condensing_return_for
 from .core.monitor import MonitorOptions
 from .core.parameters import Estimate, ParameterKey, ParameterSet, Source
 from .core.signals import SIGNAL_PRECEDENCE, Signal
 from .core.verdict import VerdictOptions
+from .units import format_difference, format_temperature
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -140,6 +149,42 @@ MONITOR_BOUNDS: Mapping[str, tuple[float, float]] = MappingProxyType(
 FRESHNESS_BOUNDS_MIN = (1.0, 1440.0)
 # A freshness limit the user switched off (a stored 0): availability only (I6, decision 9).
 FRESHNESS_OFF = 0.0
+
+# I14.13: each temperature (°C) and difference (K) the settings' and messages' texts name, a
+# placeholder shown in Home Assistant's unit (``text_placeholders``) — no text holds a degree of
+# its own.
+TEXT_VALUES: Mapping[str, tuple[str, float | None]] = MappingProxyType(
+    {
+        "zero": ("°C", 0.0),  # a hand-back value some devices read as "own control"
+        "max_flow_default": ("°C", FlowLimits().hard_max),  # a circuit's where none is entered
+        "alarm_margin": ("K", CIRCUIT_ALARM_RISE_K),
+        "flue_gas_warning_default": ("°C", FLUE_GAS_CONDENSING_BAND.warning),
+        "flue_gas_alarm_default": ("°C", FLUE_GAS_CONDENSING_BAND.alarm),
+        "hard_min_default": ("°C", float(CONTROL_DEFAULTS["hard_min"])),
+        "one_degree": ("K", 1.0),  # the comfort correction's steps
+        "correction_day": ("K", CORRECTION_DAY_K),
+        "correction_default": ("K", CORRECTION_MAX_K),
+        "trim_max": ("K", TRIM_MAX_K),
+        "comfort_gain": ("K", 0.15),  # the simulation's comfort at the limit (I13.3)
+        "off_setpoint_default": ("°C", DEFAULT_OFF_SETPOINT),
+        "off_gap": ("K", OFF_BELOW_LOWEST_K),
+        "hand_back_gap": ("K", OFF_NEAR_HAND_BACK_K),
+        "step_limit": ("K", MAX_STEP_K),
+        "cold_day_outdoor": ("°C", CURVE_REFERENCE_OUTDOOR_C),
+    }
+)
+
+
+def text_placeholders(system: str) -> dict[str, str]:
+    """``TEXT_VALUES`` as texts in Home Assistant's unit ``system`` (I14.13), to two decimals."""
+    return {
+        name: format_temperature(value, system, 2)
+        if unit == "°C"
+        else format_difference(value, system, 2)
+        for name, (unit, value) in TEXT_VALUES.items()
+        if value is not None
+    }
+
 
 # Each section's reason where it is stored in another shape (PB-06); the circuits are a list,
 # every other section a mapping. The zones' own section went with I12.11: the rooms are VT's.

@@ -27,6 +27,7 @@ from .entity import (
     coded_text,
     demand_attributes,
     feature_configured,
+    in_system_units,
 )
 
 # Early warnings are advanced: created but hidden until the user shows them.
@@ -168,7 +169,8 @@ class ControlStateSensor(ControlEntity, BinarySensorEntity):
             return {"wall_thermostat_setpoint": None, "wall_thermostat_warning": None}
         setpoint = None if wall.setpoint is None else round(wall.setpoint, 1)
         warning = None if wall.warning is None else wall.warning.value
-        return {"wall_thermostat_setpoint": setpoint, "wall_thermostat_warning": warning}
+        shown = {"wall_thermostat_setpoint": setpoint, "wall_thermostat_warning": warning}
+        return in_system_units(shown, {"wall_thermostat_setpoint": ("°C", 1)}, self.system)
 
 
 class ConnectionSensor(SmartBoilerEntity, BinarySensorEntity):
@@ -202,6 +204,16 @@ class ConnectionSensor(SmartBoilerEntity, BinarySensorEntity):
         }
 
 
+# I14.13: the alarms whose limit is a temperature (°C) or a difference (K), shown in Home
+# Assistant's unit; the others' are bar, starts or a share.
+ALARM_LIMIT_UNITS: dict[AlarmKind, tuple[str, int]] = {
+    AlarmKind.FLUE_GAS_HIGH: ("°C", 1),
+    AlarmKind.CIRCUIT_TOO_HOT: ("°C", 1),
+    AlarmKind.FLUE_GAS_RISING: ("K", 2),
+    AlarmKind.HYSTERESIS_DRIFT: ("K", 2),
+}
+
+
 class AlarmSensor(SmartBoilerEntity, BinarySensorEntity):
     """An alarm or early warning: on while active, unknown while it cannot be judged once its
     hour's hold is over (S-16) — never "OK" for want of data. Information only: the monitor's
@@ -233,7 +245,8 @@ class AlarmSensor(SmartBoilerEntity, BinarySensorEntity):
         }
         if alarm.basis is not None:  # I13.5: the hysteresis drift's last day, or its weeks
             shown["basis"] = alarm.basis
-        return shown
+        unit = ALARM_LIMIT_UNITS.get(self.kind)
+        return shown if unit is None else in_system_units(shown, {"limit": unit}, self.system)
 
 
 class LongBurnSensor(SmartBoilerEntity, BinarySensorEntity):
@@ -322,7 +335,8 @@ class OutdoorSensorProblem(SmartBoilerEntity, BinarySensorEntity):
         check = self.coordinator.outdoor_check(self.coordinator.data.now)
         if check is None:
             return {}
-        return {"status": check.status.value, "mean_difference": check.mean_difference}
+        attributes = {"status": check.status.value, "mean_difference": check.mean_difference}
+        return in_system_units(attributes, {"mean_difference": ("K", 2)}, self.system)
 
 
 class BoilerCalledSensor(ControlEntity, BinarySensorEntity):

@@ -141,6 +141,9 @@ async def async_get_config_entry_diagnostics(
         }
     document: dict[str, Any] = redact(
         {
+            # I14.13: the plugin's own record, whatever Home Assistant shows: every temperature
+            # in °C, every difference in degrees Celsius.
+            "units": {"plugin": "°C", "home_assistant": hass.config.units.temperature_unit},
             "options": dict(entry.options),
             "capabilities": asdict(data.capabilities),
             "vt_feature_manager": _feature_manager(hass),

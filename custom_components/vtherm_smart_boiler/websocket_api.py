@@ -39,6 +39,8 @@ from .config_flow import (
     PAGE_START,
     PAGE_STEP,
     VT_THRESHOLD_FIELDS,
+    in_system_unit,
+    marker_value,
     page_schema,
     section_shown,
 )
@@ -64,6 +66,7 @@ from .core.signals import Signal
 from .core.signature import Signature, SignatureFit, energy_signature
 from .core.weekly import weekly_use
 from .feature_manager import reload_needed
+from .units import system_unit
 
 if TYPE_CHECKING:
     from .coordinator import SmartBoilerCoordinator
@@ -191,17 +194,21 @@ def _vt_thresholds(options: Any) -> dict[str, str | None] | None:
     return {name: stored.get(key) or None for key, name in VT_THRESHOLD_FIELDS.items()}
 
 
-def _page_bounds(options: Any) -> dict[str, dict[str, Any]]:
+def _page_bounds(options: Any, system: str) -> dict[str, dict[str, Any]]:
     """I14.12: what the page may change, each with the settings' bounds, step and unit — read
-    from the page's own form, so the page and the settings never differ."""
+    from the page's own form, so the page and the settings never differ. I14.13: in Home
+    Assistant's unit ``system``, as the form shows them, with the value the form shows: the page
+    sends it back unchanged, and the value stored stays as it is."""
     found: dict[str, dict[str, Any]] = {}
-    for marker, field in page_schema(options).schema.items():
+    schema, _shown = in_system_unit(page_schema(options), system)
+    for marker, field in schema.schema.items():
         config = field.config
         found[str(marker)] = {
             "min": config["min"],
             "max": config["max"],
             "step": config["step"],
             "unit": config.get("unit_of_measurement"),
+            "value": marker_value(marker),
         }
     return found
 
@@ -234,7 +241,10 @@ def _curve_settings(coordinator: SmartBoilerCoordinator) -> dict[str, Any] | Non
         # bounds.
         "ramp_k_per_min": loop.ramp_k_per_min,
         "decision_interval_min": loop.decision_interval_s / 60.0,
-        "page": _page_bounds(coordinator.config_entry.options),
+        "page": _page_bounds(
+            coordinator.config_entry.options,
+            system_unit(coordinator.hass.config.units.temperature_unit),
+        ),
     }
 
 

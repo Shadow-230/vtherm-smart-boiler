@@ -463,22 +463,36 @@ async def _level(rig: Rig, level: str) -> None:
 async def test_the_page_offers_what_the_settings_bound(rig: Rig, hass_ws_client: Any) -> None:
     """I14.12: the view names what the page may change, each with the settings' own bounds,
     step and unit — the slope and shift at both levels, the ramp and the decision interval at
-    the advanced one — and the pace control keeps; VT's two thresholds as picked, none here."""
+    the advanced one — and the pace control keeps; VT's two thresholds as picked, none here.
+    I14.13: with the value the form shows; the shift a difference, in °C, never K."""
     await start(rig)
     client = await connect(rig.hass, hass_ws_client)
     await _level(rig, "simple")
     view = (await client.ask("installation"))["result"]
     curve = view["curve"]
+    slope = rig.entry.options["control"]["curve"]["slope"]
     assert curve["page"] == {
-        "slope": {"min": 0.2, "max": 4.0, "step": 0.05, "unit": None},
-        "shift": {"min": -15.0, "max": 15.0, "step": 0.5, "unit": "°C"},
+        "slope": {"min": 0.2, "max": 4.0, "step": 0.05, "unit": None, "value": slope},
+        "shift": {"min": -15.0, "max": 15.0, "step": 0.5, "unit": "°C", "value": 0.0},
     }
     assert (curve["ramp_k_per_min"], curve["decision_interval_min"]) == (1.0, 5.0)
     assert view["vt_thresholds"] == {"devices": None, "power": None}
     await _level(rig, "advanced")
     page = (await client.ask("installation"))["result"]["curve"]["page"]
-    assert page["ramp_k_per_min"] == {"min": 0.1, "max": 10.0, "step": 0.1, "unit": "K/min"}
-    assert page["decision_interval_min"] == {"min": 1.0, "max": 30.0, "step": 1, "unit": "min"}
+    assert page["ramp_k_per_min"] == {
+        "min": 0.1,
+        "max": 10.0,
+        "step": 0.1,
+        "unit": "°C/min",
+        "value": 1.0,
+    }
+    assert page["decision_interval_min"] == {
+        "min": 1.0,
+        "max": 30.0,
+        "step": 1,
+        "unit": "min",
+        "value": 5.0,
+    }
 
 
 async def test_the_pace_is_saved_from_the_page_at_the_advanced_level(

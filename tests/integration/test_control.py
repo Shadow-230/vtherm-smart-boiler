@@ -10696,7 +10696,8 @@ async def test_a_curve_too_low_for_a_room_is_named_at_the_correction_limit(rig: 
     assert found.translation_placeholders == {
         "zones": rig.hass.states.get(rig.zones.entities["living"]).name,
         "entities": rig.zones.entities["living"],
-        "limit": "1",
+        "limit": "1 °C",  # I14.13: in Home Assistant's unit, with the day's rise
+        "correction_day": "3 °C",
     }
     assert rig.state("binary_sensor", "alarm_correction_at_limit").state == "on"
     rig.zones.set("living", current_temperature=21.0, temperature=21.0, valve_open_percent=40)
@@ -11406,7 +11407,7 @@ async def test_the_switch_shows_the_wall_thermostat_fallback(rig: Rig) -> None:
     found = issue(rig, WALL_ISSUE)
     assert found is not None
     assert found.translation_key == "wall_thermostat_fallback"
-    assert found.translation_placeholders == {"value": "12.0"}
+    assert found.translation_placeholders == {"value": "12 °C"}  # I14.13: with its unit
     assert found.severity is ir.IssueSeverity.WARNING
     assert not found.is_fixable
     wall_setpoint(rig, None)  # low, then unknown: one stretch
@@ -11554,9 +11555,9 @@ async def test_under_control_the_suggestion_is_the_settings_own(rig: Rig, own: b
         "days": "7",
         "short": "30",
         "burns": "30",
-        "reference": f"{LOWEST:.1f}",
+        "reference": f"{LOWEST:g} °C",  # I14.13: in Home Assistant's unit
         "limit": "10",
-        "value": f"{LOWEST + 2.0:.1f}",
+        "value": f"{LOWEST + 2.0:g} °C",
     }
     assert rig.gateway.calls == written  # the suggestion writes nothing
     assert rig.entry.options["control"]["hard_min"] == LOWEST  # nor changes the setting
@@ -11599,7 +11600,7 @@ async def test_with_control_off_the_suggestion_is_worded_for_the_device(rig: Rig
     assert found is not None
     assert found.translation_key == "lowest_water_suggestion_boiler"
     assert found.translation_placeholders is not None
-    assert found.translation_placeholders["value"] == "32.0"
+    assert found.translation_placeholders["value"] == "32 °C"
 
 
 async def test_no_suggestion_while_a_standalone_gateway_is_handed_back(rig: Rig) -> None:
@@ -13255,7 +13256,8 @@ async def test_blocked_switch_error_counts_the_others(rig: Rig) -> None:
     with pytest.raises(ServiceValidationError) as err:
         await rig.switch(True)
     assert err.value.translation_key == "blocked_no_topology"
-    assert err.value.translation_placeholders == {"count": "1"}
+    assert err.value.translation_placeholders is not None
+    assert err.value.translation_placeholders["count"] == "1"
     await rig.advance(10)  # the next step shows them
     switch = rig.state("binary_sensor", "control")
     assert switch.attributes["blockers"] == ["no_topology", "no_vt_boiler_helper"]
@@ -13276,7 +13278,8 @@ async def test_one_blocker_alone_counts_no_others(rig: Rig) -> None:
     await start(rig, topology=None)  # I14.12: no curve blocker any more; the topology
     with pytest.raises(ServiceValidationError) as err:
         await rig.switch(True)
-    assert err.value.translation_placeholders == {"count": "0"}
+    assert err.value.translation_placeholders is not None
+    assert err.value.translation_placeholders["count"] == "0"
 
 
 @pytest.mark.parametrize("layout", LAYOUTS)
