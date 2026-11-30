@@ -734,9 +734,15 @@ A circuit is the part of the heating fed one way, picked as its **Circuit type**
   right after the type: **Underfloor loops without their own mixer** — Yes, No or I don't know.
   The answer does not wait for VT's rooms, so it can be given at the first setup. "Yes" needs
   the circuit's highest water temperature, the floor's limit from its installer or manual: too
-  hot water can damage a floor. Until the answer is "Yes" or "No", control stays off, and a
-  repair names the circuit. A room marked with underfloor heating on this circuit counts as
-  "Yes".
+  hot water can damage a floor. The European standard EN 1264 caps a floor's surface at 29 °C,
+  35 °C at its edges and 33 °C in bathrooms; Uponor shows a typical floor passing 29 °C above a
+  supply of about 54 °C, so the limit is often that or lower. **The plugin's limit cuts nothing.**
+  It only caps the setpoint the plugin sends, and its alarm can hand the boiler back; whenever the
+  plugin does not control the boiler — handed back, Home Assistant down — the boiler's own
+  settings apply. So fit a separate temperature limiter on the floor's supply that stops the
+  floor's pump, as floor-heating makers require, and set the boiler's own maximum too. Until the
+  answer is "Yes" or "No", control stays off, and a repair names the circuit. A room marked with
+  underfloor heating on this circuit counts as "Yes".
 - **Thermostatic mixing valve (fixed)** — its setting is asked: it tells the zones what water
   they get. The boiler follows its curve; the valve stands open while the water is at or below
   its setting.

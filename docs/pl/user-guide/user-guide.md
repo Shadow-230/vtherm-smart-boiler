@@ -780,9 +780,16 @@ Obieg to część instalacji zasilana w jeden sposób, wybrany jako jego **Typ o
   po typie: **Pętle podłogówki bez własnego mieszacza** — Tak, Nie albo Nie wiem. Odpowiedź nie
   czeka na pokoje z VT, więc da się ją dać już przy pierwszej konfiguracji. „Tak” wymaga
   najwyższej temperatury wody obiegu — granicy podłogi od instalatora albo z instrukcji: za
-  gorąca woda może uszkodzić podłogę. Dopóki odpowiedź nie brzmi „Tak” albo „Nie”, sterowanie
-  jest wyłączone, a naprawa wskazuje obieg. Pokój tego obiegu oznaczony jako podłogówka liczy się
-  jak „Tak”.
+  gorąca woda może uszkodzić podłogę. Norma europejska EN 1264 ogranicza powierzchnię podłogi do
+  29 °C, 35 °C przy krawędziach i 33 °C w łazienkach; Uponor pokazuje, że typowa podłoga
+  przekracza 29 °C powyżej zasilania około 54 °C, więc granica to często tyle albo mniej.
+  **Limit wtyczki niczego nie odcina.** Ogranicza tylko nastawę, którą wysyła wtyczka, a jej alarm
+  może oddać kocioł; gdy wtyczka nie steruje kotłem — po oddaniu, przy wyłączonym Home
+  Assistancie — obowiązują własne ustawienia kotła. Zamontuj więc na zasilaniu podłogi osobny
+  ogranicznik temperatury, który wyłącza pompę podłogi, jak wymagają producenci ogrzewania
+  podłogowego, i ustaw też własne maksimum kotła. Dopóki odpowiedź nie brzmi „Tak” albo „Nie”,
+  sterowanie jest wyłączone, a naprawa wskazuje obieg. Pokój tego obiegu oznaczony jako
+  podłogówka liczy się jak „Tak”.
 - **Termostatyczny zawór mieszający (stały)** — pytamy o jego nastawę: mówi strefom, jaką wodę
   dostają. Kocioł idzie po krzywej; zawór stoi otwarty, gdy woda jest na poziomie nastawy lub
   niżej.

@@ -53,6 +53,12 @@ pliki nie są trzymane w repozytorium. Przy każdej pozycji: co wtyczka z niej b
   wartości dla domów.
 - ASHRAE Guideline 36, Addendum y (2021), §5.21.4.1: przestawianie temperatury zasilania co
   5 minut, najwyżej +7 °F (3,9 K) na krok w górę. Rampa 1 K na minutę jest blisko tego.
+- Danfoss. *Underfloor heating handbook*, AG000086464394en. Granice powierzchni podłogi z EN 1264:
+  29 °C, 35 °C przy krawędziach, 33 °C w łazienkach. Uponor. *Technical information Siccus 14*
+  (1118340) i *Sport facilities* (1066458): projektowe zasilanie podłogi, 29 °C na powierzchni
+  przekroczone powyżej zasilania około 54 °C i ogranicznik temperatury na zasilaniu „z reguły”.
+  Teksty niemieszanej podłogi: jej granica i ogranicznik, którym wtyczka nie jest. *Czytane
+  online (wyciągi z wyszukiwania).*
 
 ## Taktowanie palnika
 

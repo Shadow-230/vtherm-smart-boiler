@@ -193,6 +193,13 @@ TEXT_VALUES: Mapping[str, tuple[str, float | None]] = MappingProxyType(
         "hand_back_gap": ("K", OFF_NEAR_HAND_BACK_K),
         "step_limit": ("K", MAX_STEP_K),
         "cold_day_outdoor": ("°C", CURVE_REFERENCE_OUTDOOR_C),
+        # The owner's decision of 2026-11-30: an unmixed floor's texts name EN 1264's surface
+        # limits (Danfoss's underfloor handbook) and the supply at which a typical floor reaches
+        # them (Uponor: 29 °C passed above about 54 °C) — words only; control is unchanged.
+        "floor_surface_max": ("°C", 29.0),
+        "floor_edge_max": ("°C", 35.0),
+        "floor_bathroom_max": ("°C", 33.0),
+        "floor_supply_typical": ("°C", 54.0),
         # I14.21's raise: the switch-on difference + a step, a cautious difference without one.
         "heat_now_step": ("K", HEAT_NOW_STEP_K),
         "heat_now_default": ("K", DEFAULT_DIFFERENCE_K),

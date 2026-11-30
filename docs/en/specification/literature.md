@@ -52,6 +52,11 @@ repository. Each line says what the plugin takes from the source.
   only — none of them ramps a fall, and none sets a domestic default.
 - ASHRAE Guideline 36, Addendum y (2021), §5.21.4.1: the supply reset in 5-minute steps, at most
   +7 °F (3.9 K) a step up. The ramp's 1 K a minute lies near it.
+- Danfoss. *Underfloor heating handbook*, AG000086464394en. EN 1264's floor surface limits: 29 °C,
+  35 °C at the edges, 33 °C in bathrooms. Uponor. *Technical information Siccus 14* (1118340) and
+  *Sport facilities* (1066458): a floor's design supply, the 29 °C surface passed above a supply
+  of about 54 °C, and a temperature limiter on the supply "as a rule". The texts of an unmixed
+  floor: its limit, and a limiter the plugin is not. *Read online (search extracts).*
 
 ## Burner cycling
 

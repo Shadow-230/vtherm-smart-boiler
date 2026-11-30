@@ -439,6 +439,11 @@ no presence entity).
 - In every topology, after a hand-back or while Home Assistant is down, the water follows the
   boiler's or the wall thermostat's own maximum, not the plugin's circuit maximum: an unmixed
   underfloor loop then rests on that maximum alone, so it is set there too (§5, the safe hand-back).
+  The plugin's circuit maximum cuts nothing; the texts of an unmixed floor say so, name EN 1264's
+  surface limits — 29 °C, 35 °C at the edges, 33 °C in bathrooms — and a typical floor's supply of
+  about 54 °C at that limit (Uponor), and advise a separate temperature limiter on the floor's
+  supply, as the makers require (the owner's decision of 2026-11-30; texts only,
+  [literature](literature.md)).
 - Both gateway topologies — with a thermostat and stand-alone — ask what is wired to the
   gateway's thermostat terminals: an OpenTherm thermostat, an on/off contact, nothing, or "I
   don't know" (decision 1). Control is blocked for an on/off contact and for "I don't know": the

@@ -462,7 +462,11 @@ się wiarygodnie odczytać przez Home Assistant (tryb jest odczytywany tylko wte
 - W każdej topologii po oddaniu sterowania albo gdy Home Assistant nie działa, woda podlega
   własnemu maksimum kotła lub termostatu ściennego, a nie maksimum obiegu wtyczki: niemieszana
   pętla ogrzewania podłogowego opiera się wtedy tylko na tym maksimum, więc jest ono ustawiane także
-  tam (§5, bezpieczne oddanie sterowania).
+  tam (§5, bezpieczne oddanie sterowania). Maksimum obiegu wtyczki niczego nie odcina; teksty
+  niemieszanej podłogi mówią to, podają granice powierzchni z EN 1264 — 29 °C, 35 °C przy
+  krawędziach, 33 °C w łazienkach — i zasilanie typowej podłogi około 54 °C przy tej granicy
+  (Uponor), i doradzają osobny ogranicznik temperatury na zasilaniu podłogi, jak wymagają
+  producenci (decyzja właściciela z 2026-11-30; same teksty, [literatura](literature.md)).
 - Obie topologie bramki — z termostatem i samodzielna — pytają, co jest podłączone do zacisków
   termostatu bramki: termostat OpenTherm, styk włącz/wyłącz, nic albo „nie wiem” (decyzja 1).
   Sterowanie jest zablokowane dla styku włącz/wyłącz i dla „nie wiem”: bramka utrzymuje `CH=0`
