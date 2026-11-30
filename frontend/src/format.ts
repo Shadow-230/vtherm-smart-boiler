@@ -1,4 +1,6 @@
 // Numbers as the user's language writes them ("41,1" in Polish), and entity states read as numbers.
+// I14.13: temperatures and differences in Home Assistant's own unit (`units.ts`).
+import { differenceToShown, temperatureUnit, toShown } from "./units";
 
 const UNKNOWN = new Set(["unknown", "unavailable", "none", ""]);
 
@@ -22,7 +24,16 @@ export function formatNumber(value: number | null | undefined, language: string,
   }
 }
 
-/** A temperature in °C, one decimal. */
-export function formatTemperature(value: number | null | undefined, language: string): string {
-  return value == null ? "—" : `${formatNumber(value, language, 1)} °C`;
+/** A temperature in °C as the page shows it: in Home Assistant's unit, one decimal. */
+export function formatTemperature(value: number | null | undefined, language: string, digits = 1): string {
+  return value == null || !Number.isFinite(value)
+    ? "—"
+    : `${formatNumber(toShown(value), language, digits)} ${temperatureUnit()}`;
+}
+
+/** A difference in kelvin as the page shows it: in Home Assistant's unit (5 K is 9 °F). */
+export function formatDifference(value: number | null | undefined, language: string, digits = 1): string {
+  return value == null || !Number.isFinite(value)
+    ? "—"
+    : `${formatNumber(differenceToShown(value), language, digits)} ${temperatureUnit()}`;
 }

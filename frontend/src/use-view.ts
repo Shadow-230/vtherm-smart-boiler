@@ -6,7 +6,7 @@ import { formatNumber, numberOf } from "./format";
 import { localize } from "./localize";
 import { homeZone } from "./time";
 import type { HomeAssistant, Installation } from "./types";
-import { causeBars, degreeDaysGap, weekBand, weekGap, weekScale, type WeekGap, type WeekUse } from "./use";
+import { causeBars, degreeDaysGap, shownWeek, weekBand, weekGap, weekScale, type WeekGap, type WeekUse } from "./use";
 
 export const USE_TAG = "vtherm-smart-boiler-use";
 
@@ -62,7 +62,7 @@ export class SmartBoilerUse extends LitElement {
         type: "vtherm_smart_boiler/days",
         since: Date.now() / 1000,
       });
-      this.weeks = answer.weeks;
+      this.weeks = answer.weeks.map(shownWeek); // I14.13: as the sensors show theirs
       this.error = "";
     } catch (err) {
       const message = (err as { message?: unknown })?.message;

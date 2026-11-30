@@ -1,6 +1,7 @@
 // The Use tab's arithmetic (docs/en/development/plans/plan-0.2-i10.md, I10.5): the weeks come
 // reckoned by the plugin (vtherm_smart_boiler/days → weeks); the change against yesterday is the
 // monitor's own report (its sensor's attributes). This only lays them out. Pure.
+import { differenceFromShown, differenceToShown } from "./units";
 
 export interface WeekUse {
   start: number;
@@ -13,6 +14,20 @@ export interface WeekUse {
    * absent or `null` without a signature line to take it from. */
   low?: number | null;
   high?: number | null;
+}
+
+/** I14.13: a week as the plugin reckons it — degree-days in K·d, gas per K·d — in Home
+ * Assistant's unit, as the plugin's sensors show theirs (°F·d: nine fifths as many, the gas per
+ * one five ninths as much). */
+export function shownWeek(week: WeekUse): WeekUse {
+  const per = (value: number | null | undefined) => (value == null ? value : value * differenceFromShown(1));
+  return {
+    ...week,
+    degree_days: week.degree_days == null ? null : differenceToShown(week.degree_days),
+    per_degree_day: per(week.per_degree_day) ?? null,
+    low: per(week.low),
+    high: per(week.high),
+  };
 }
 
 /** A week's band as two values, low first; `null` without one. */

@@ -10,6 +10,7 @@ import { localize } from "./localize";
 import "./overview";
 import type { Part } from "./overview";
 import type { HomeAssistant, Installation } from "./types";
+import { followUnit } from "./units";
 
 export interface CardKind {
   part: Part;
@@ -62,6 +63,7 @@ export class SmartBoilerCard extends LitElement {
   }
 
   protected willUpdate(): void {
+    followUnit(this.hass); // I14.13: Home Assistant's unit, before anything renders
     if (this.hass && !this.requested) {
       this.requested = true;
       void this.fetchInstallation();

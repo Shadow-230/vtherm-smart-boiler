@@ -40,7 +40,7 @@ describe("localize", () => {
 
 describe("localize with values", () => {
   it("puts the values in", () => {
-    expect(localize("pl", "schematic.fixed_valve", { value: "35" })).toBe("zawór termostatyczny 35 °C");
+    expect(localize("pl", "schematic.fixed_valve", { value: "35 °C" })).toBe("zawór termostatyczny 35 °C");
   });
   it("leaves a placeholder it has no value for", () => {
     expect(localize("en", "schematic.aria", { status: "idle" })).toBe(

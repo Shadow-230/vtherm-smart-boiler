@@ -3,6 +3,7 @@
 // recorder. The curve's points themselves come from the plugin (vtherm_smart_boiler/curve): the
 // page never computes a curve of its own — only where a draft's handle sits at the design point.
 import type { CurveSettings, HassEntity, PageBound } from "./types";
+import { attributeCelsius, differenceToShown, fromShown, temperatureUnit, toShown } from "./units";
 
 export type Point = [outdoor: number, water: number];
 
@@ -63,6 +64,13 @@ export function ticks(from: number, to: number, step: number): number[] {
   return out;
 }
 
+/** I14.13: an axis' ticks within `from`–`to` (°C), on round numbers of the unit shown — every
+ * `step` in °C, every twice as many in °F — each with its place in °C and its label. */
+export function axisTicks(from: number, to: number, step: number): { at: number; label: number }[] {
+  if (temperatureUnit() === "°C") return ticks(from, to, step).map((v) => ({ at: v, label: v }));
+  return ticks(toShown(from), toShown(to), step * 2).map((v) => ({ at: fromShown(v), label: v }));
+}
+
 function num(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
@@ -76,8 +84,9 @@ export interface Where {
  * from the control state; nothing before a decision. */
 export function whereNow(controlState: HassEntity | undefined): Where | null {
   const a = controlState?.attributes ?? {};
-  const outdoor = num(a.curve_outdoor);
-  const water = num(a.target);
+  // I14.13: the plugin's attributes are in Home Assistant's unit.
+  const outdoor = num(a.curve_outdoor) == null ? null : attributeCelsius(a.curve_outdoor);
+  const water = num(a.target) == null ? null : attributeCelsius(a.target);
   if (outdoor == null || water == null) return null;
   return { outdoor, water };
 }
@@ -98,8 +107,8 @@ export function pastDecisions(states: Recorded[]): Point[] {
   for (const state of states) {
     if (state.a) attributes = state.a;
     if (state.s !== "heating") continue;
-    const outdoor = num(attributes.curve_outdoor);
-    const water = num(attributes.target);
+    const outdoor = num(attributes.curve_outdoor) == null ? null : attributeCelsius(attributes.curve_outdoor);
+    const water = num(attributes.target) == null ? null : attributeCelsius(attributes.target);
     const hour = Math.floor(state.lu / 3600);
     if (outdoor == null || water == null || hour === lastHour) continue;
     lastHour = hour;
@@ -136,12 +145,47 @@ export function pageParameters(settings: CurveSettings): Parameter[] {
   return page ? PARAMETERS.filter((key) => key in page) : [...CURVE_PARAMETERS];
 }
 
-/** A parameter's bounds, step and unit as the settings give them; the curve's own where an
- * older plugin sends none. */
+/** A parameter's bounds, step and unit as the settings give them — in Home Assistant's unit
+ * (I14.13); the curve's own where an older plugin sends none. */
 export function boundOf(settings: CurveSettings, key: Parameter): PageBound {
   const sent = settings.page?.[key];
   if (sent) return sent;
-  return key === "slope" ? { ...SLOPE, unit: null } : { ...SHIFT, unit: "°C" };
+  if (key === "slope") return { ...SLOPE, unit: null };
+  const fahrenheit = temperatureUnit() === "°F";
+  return {
+    min: differenceToShown(SHIFT.min),
+    max: differenceToShown(SHIFT.max),
+    step: fahrenheit ? 1 : SHIFT.step,
+    unit: temperatureUnit(),
+  };
+}
+
+/** I14.13: what a value the page keeps — the plugin's own: K, K per minute — is multiplied by
+ * to be shown in its bound's unit. The page changes no temperature, only differences: the shift
+ * and the ramp (°F: by nine fifths); the slope and the interval as they are. */
+function factor(bound: PageBound): number {
+  return bound.unit?.startsWith("°F") ? 9 / 5 : 1;
+}
+
+/** A value the page keeps as its bound shows it. */
+export function toBound(value: number, bound: PageBound): number {
+  return value * factor(bound);
+}
+
+/** A value its bound shows as the page keeps it. */
+export function fromBound(value: number, bound: PageBound): number {
+  return value / factor(bound);
+}
+
+/** What a draft changes, as the settings' form takes it: in its bounds' units, on their steps
+ * (I14.13: the plugin converts them back, as its form does). */
+export function savedChanges(settings: CurveSettings, draft: Draft): Partial<Record<Parameter, number>> {
+  const out: Partial<Record<Parameter, number>> = {};
+  for (const [key, value] of Object.entries(draftChanges(settings, draft)) as [Parameter, number][]) {
+    const bound = boundOf(settings, key);
+    out[key] = stepped(toBound(value, bound), bound);
+  }
+  return out;
 }
 
 /** A value on its parameter's step, within its bounds. */

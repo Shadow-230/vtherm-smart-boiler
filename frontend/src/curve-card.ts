@@ -10,20 +10,23 @@ import { LitElement, css, html, nothing, svg } from "lit";
 import {
   CURVE_PARAMETERS,
   SLOPE,
+  axisTicks,
   boundOf,
   chartFor,
   designWater,
   draftChanges,
   draftOf,
   dragTo,
+  fromBound,
   pageParameters,
   pastDecisions,
   pathOf,
   place,
+  savedChanges,
   savedValue,
   stepped,
   steppedSlope,
-  ticks,
+  toBound,
   waterAt,
   waterBounds,
   whereNow,
@@ -33,10 +36,11 @@ import {
   type Point,
   type Recorded,
 } from "./curve";
-import { formatNumber, formatTemperature } from "./format";
+import { formatDifference, formatNumber, formatTemperature } from "./format";
 import { localize } from "./localize";
 import { DOMAIN } from "./status";
 import type { CurveSettings, HomeAssistant, Installation } from "./types";
+import { temperatureUnit } from "./units";
 
 export const CURVE_TAG = "vtherm-smart-boiler-curve";
 
@@ -280,7 +284,7 @@ export class SmartBoilerCurve extends LitElement {
     try {
       const answer = await this.hass.callWS<{ saved: boolean; errors: Record<string, string> }>({
         type: "vtherm_smart_boiler/curve/save",
-        ...draftChanges(settings, draft),
+        ...savedChanges(settings, draft), // I14.13: as the settings' form takes them
       });
       if (answer.saved) {
         this.saveNote = this.t("curve.saved");
@@ -304,21 +308,23 @@ export class SmartBoilerCurve extends LitElement {
     if (!this.confirmSave && dialog.open) dialog.close();
   }
 
-  /** A parameter's value as the page shows it, with its unit. */
+  /** A parameter's value as the page shows it, with its unit — Home Assistant's (I14.13). */
   private valueText(settings: CurveSettings, key: Parameter, value: number | null): string {
-    const unit = boundOf(settings, key).unit;
-    return `${formatNumber(value, this.language, DIGITS[key])}${unit && value != null ? ` ${unit}` : ""}`;
+    const bound = boundOf(settings, key);
+    const shown = value == null ? null : toBound(value, bound);
+    return `${formatNumber(shown, this.language, DIGITS[key])}${bound.unit && value != null ? ` ${bound.unit}` : ""}`;
   }
 
   /** One parameter, one control: its slider on the settings' bounds and steps, with what it
    * does and what it risks. */
   private control(settings: CurveSettings, draft: Draft, key: Parameter) {
     const bound = boundOf(settings, key);
-    const value = draft[key] ?? savedValue(settings, key) ?? bound.min;
+    const kept = draft[key] ?? savedValue(settings, key);
+    const value = kept == null ? bound.min : stepped(toBound(kept, bound), bound);
     const help = `help-${key}`;
     return html`<div class="param">
       <label class="field">
-        <span>${this.t(`curve.param.${key}`)} <b>${this.valueText(settings, key, value)}</b></span>
+        <span>${this.t(`curve.param.${key}`)} <b>${this.valueText(settings, key, kept == null ? null : fromBound(value, bound))}</b></span>
         <input
           type="range"
           min=${bound.min}
@@ -327,10 +333,15 @@ export class SmartBoilerCurve extends LitElement {
           .value=${String(value)}
           aria-describedby=${help}
           @input=${(e: Event) =>
-            this.setDraft({ [key]: stepped(Number((e.target as HTMLInputElement).value), bound) })}
+            this.setDraft({ [key]: fromBound(stepped(Number((e.target as HTMLInputElement).value), bound), bound) })}
         />
       </label>
-      <p class="muted small" id=${help}>${this.t(`curve.help.${key}`)}</p>
+      <p class="muted small" id=${help}>
+        ${this.t(`curve.help.${key}`, {
+          reference: formatTemperature(settings.room, this.language, 0),
+          unit: temperatureUnit(),
+        })}
+      </p>
     </div>`;
   }
 
@@ -348,9 +359,9 @@ export class SmartBoilerCurve extends LitElement {
       const p = place(chart, outdoor, water);
       return { left: `${(p.x * 100).toFixed(2)}%`, top: `${(p.y * 100).toFixed(2)}%` };
     };
-    const gridLines = ticks(chart.waterFrom + 5, chart.waterTo, 10)
-      .map((v) => `M0 ${(place(chart, 0, v).y * H).toFixed(1)}H${W}`)
-      .join("");
+    // I14.13: the axes on round numbers of Home Assistant's unit.
+    const waterTicks = axisTicks(chart.waterFrom + 5, chart.waterTo, 10);
+    const gridLines = waterTicks.map((v) => `M0 ${(place(chart, 0, v.at).y * H).toFixed(1)}H${W}`).join("");
     const zero = place(chart, 0, chart.waterFrom).x * W;
     // The lines at the bounds control applies, not its own cap alone (N24).
     const bounds = waterBounds(settings);
@@ -375,9 +386,7 @@ export class SmartBoilerCurve extends LitElement {
       </div>
       <div class="chart">
         <div class="yaxis" aria-hidden="true">
-          ${ticks(chart.waterFrom + 5, chart.waterTo, 10).map(
-            (v) => html`<span style="top: ${pct(0, v).top}">${v}</span>`,
-          )}
+          ${waterTicks.map((v) => html`<span style="top: ${pct(0, v.at).top}">${v.label}</span>`)}
         </div>
         <div class="plot-wrap">
           <div class="plot" role="img" aria-label=${where ? `${this.t("curve.where")}: ${t(where.outdoor)} → ${t(where.water)}` : this.t("curve.title")}>
@@ -417,11 +426,11 @@ export class SmartBoilerCurve extends LitElement {
               : nothing}
           </div>
           <div class="xaxis" aria-hidden="true">
-            ${ticks(chart.outdoorFrom, chart.outdoorTo, 10).map(
-              (v) => html`<span style="left: ${pct(v, chart.waterFrom).left}">${formatNumber(v, lang, 0)}</span>`,
+            ${axisTicks(chart.outdoorFrom, chart.outdoorTo, 10).map(
+              (v) => html`<span style="left: ${pct(v.at, chart.waterFrom).left}">${formatNumber(v.label, lang, 0)}</span>`,
             )}
           </div>
-          <div class="muted small center">${this.t("curve.axis")}</div>
+          <div class="muted small center">${this.t("curve.axis", { unit: temperatureUnit() })}</div>
         </div>
       </div>
       <div class="legend">
@@ -499,7 +508,9 @@ export class SmartBoilerCurve extends LitElement {
             <dt>${this.t("curve.correction")}</dt>
             <dd>
               ${settings.comfort_correction
-                ? this.t("curve.correction_on", { value: formatNumber(settings.correction_max_k, lang, 0) })
+                ? this.t("curve.correction_on", {
+                    value: formatDifference(settings.correction_max_k, lang, temperatureUnit() === "°F" ? 1 : 0),
+                  })
                 : this.t("curve.correction_off")}
             </dd>
             ${pace.map(

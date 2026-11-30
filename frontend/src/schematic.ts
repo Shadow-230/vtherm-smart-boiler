@@ -5,6 +5,7 @@
 // card draws the paths and labels this returns. Coordinates are in a 1000 × 500 box (x 0–1000,
 // y 70–570).
 import { formatNumber, formatTemperature, numberOf } from "./format";
+import { entityCelsius } from "./units";
 import { callingCircuits, type LiveInputs } from "./live";
 import type { CircuitInfo, Installation } from "./types";
 
@@ -352,15 +353,15 @@ export function schematicView(inputs: LiveInputs): Schematic {
     });
   }
   const flow = signal("flow");
-  if (flow) labels.push({ kind: "value", x: 252, y: 126, text: formatTemperature(numberOf(flow.state), language) });
+  if (flow) labels.push({ kind: "value", x: 252, y: 126, text: formatTemperature(entityCelsius(flow), language) });
   const ret = signal("return");
-  if (ret) labels.push({ kind: "value", x: 220, y: 492, text: formatTemperature(numberOf(ret.state), language) });
+  if (ret) labels.push({ kind: "value", x: 220, y: 492, text: formatTemperature(entityCelsius(ret), language) });
   const pressure = signal("pressure");
   if (pressure) {
     const bar = numberOf(pressure.state);
     labels.push({ kind: "value", x: 88, y: 390, text: bar == null ? "—" : `${formatNumber(bar, language, 1)} bar` });
   }
-  const outdoor = numberOf(signal("outdoor")?.state);
+  const outdoor = entityCelsius(signal("outdoor"));
   if (outdoor != null) {
     labels.push({ kind: "value", x: 925, y: 108, text: formatTemperature(outdoor, language), caption: t("tiles.outdoor") });
   }
@@ -383,9 +384,9 @@ export function schematicView(inputs: LiveInputs): Schematic {
     labels.push({ kind: "text", x: c.cx, y: 500, text: c.name, minor: true });
     const fed =
       c.kind === "fixed_valve" && c.setting != null
-        ? t("schematic.fixed_valve", { value: formatNumber(c.setting, language, 0) })
+        ? t("schematic.fixed_valve", { value: formatTemperature(c.setting, language, 0) })
         : c.kind === "other" && c.need != null
-          ? t("schematic.other_need", { value: formatNumber(c.need, language, 0) })
+          ? t("schematic.other_need", { value: formatTemperature(c.need, language, 0) })
           : t(`schematic.${c.kind}`);
     labels.push({ kind: "text", x: c.cx, y: 520, text: fed, minor: true });
   }

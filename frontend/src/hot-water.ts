@@ -7,6 +7,7 @@
 import { numberOf } from "./format";
 import { nextMidnight } from "./time";
 import type { HassEntity, HeatNowView, Installation } from "./types";
+import { attributeCelsius, entityCelsius, temperatureUnit } from "./units";
 
 /** A change not matched by the boiler's confirmed setpoint within this long is "not
  * confirmed"; one within this many kelvin is matched (a boiler may round to whole degrees). */
@@ -64,7 +65,8 @@ export function setpointControl(entity: HassEntity | undefined): SetpointControl
   if (!entity || entity.state === "unavailable") return null;
   const domain = entity.entity_id.split(".", 1)[0];
   const a = entity.attributes;
-  const unit = typeof a.unit_of_measurement === "string" ? a.unit_of_measurement : "°C";
+  // The entity's own unit: a water heater's or a climate's target is in Home Assistant's (I14.13).
+  const unit = typeof a.unit_of_measurement === "string" ? a.unit_of_measurement : temperatureUnit();
   let found: Omit<SetpointControl, "entityId" | "domain" | "unit"> | null = null;
   if (domain === "number" || domain === "input_number") {
     const min = finite(a.min);
@@ -98,20 +100,30 @@ export function setpointAction(
   return { domain: control.domain, service: "set_value", data: { entity_id: control.entityId, value: clamped } };
 }
 
-/** The setpoint shown: the boiler's confirmed one where picked, else the writable entity's own
- * value. `confirmed`: it is the boiler's own reading, not the entity the page changes. */
+/** The setpoint shown, in °C (I14.13: each read in its own unit): the boiler's confirmed one
+ * where picked, else the writable entity's own value. `confirmed`: it is the boiler's own
+ * reading, not the entity the page changes. */
 export function shownSetpoint(
   installation: Installation,
   states: Record<string, HassEntity>,
 ): { value: number | null; confirmed: boolean } {
   const read = installation.signals.dhw_setpoint;
   const control = installation.hot_water_controls?.dhw_setpoint_control;
-  if (read) return { value: numberOf(states[read]?.state), confirmed: read !== control };
+  if (read) return { value: entityCelsius(states[read]), confirmed: read !== control };
   if (!control) return { value: null, confirmed: false };
   const entity = states[control];
   if (!entity) return { value: null, confirmed: false };
-  const value = targetDomain(control) ? finite(entity.attributes.temperature) : numberOf(entity.state);
+  const value = targetDomain(control) ? attributeCelsius(entity.attributes.temperature) : entityCelsius(entity);
   return { value, confirmed: false };
+}
+
+/** A difference an entity holds — the boiler's hysteresis — in kelvin, by its own unit (°F: five
+ * ninths); in Home Assistant's where it states none. */
+export function differenceKelvin(entity: HassEntity | undefined): number | null {
+  const value = numberOf(entity?.state);
+  if (value == null) return null;
+  const unit = entity?.attributes.unit_of_measurement ?? temperatureUnit();
+  return unit === "°F" || unit === "F" ? value / 1.8 : value;
 }
 
 export type SetpointWait = "waiting" | "not_confirmed" | null;

@@ -5,10 +5,11 @@
 // the on/off, "heat now" — through Home Assistant's own actions, as a dashboard card would, or
 // start the plugin's built-in "heat now" (I14.21), whose run the plugin makes and the tile follows.
 import { LitElement, css, html, nothing } from "lit";
-import { formatNumber, formatTemperature, numberOf } from "./format";
+import { formatDifference, formatNumber, formatTemperature } from "./format";
 import {
   band,
   bitSays,
+  differenceKelvin,
   enableAction,
   enableNotTaken,
   heatNowAction,
@@ -36,6 +37,7 @@ import type {
   HotWaterCharges,
   Installation,
 } from "./types";
+import { celsiusOf, entityCelsius } from "./units";
 
 export const HOT_WATER_TAG = "vtherm-smart-boiler-hot-water";
 
@@ -71,7 +73,7 @@ export class SmartBoilerHotWater extends LitElement {
   declare replay: boolean;
   declare charges: HotWaterCharges | null;
   /** The setpoint an administrator asked from this page, and when (ms). */
-  declare asked: { value: number; at: number } | null;
+  declare asked: { value: number; at: number; unit: string } | null;
   declare draft: string;
   declare error: string;
   declare tick: number;
@@ -133,7 +135,9 @@ export class SmartBoilerHotWater extends LitElement {
   private wait() {
     if (!this.asked || !this.installation || !this.hass) return null;
     const shown = shownSetpoint(this.installation, this.hass.states).value;
-    return setpointWait(this.asked.value, this.asked.at, shown, Date.now());
+    // I14.13: both in °C — the value asked in its entity's unit, the one shown in its own.
+    const asked = celsiusOf(this.asked.value, this.asked.unit);
+    return asked == null ? null : setpointWait(asked, this.asked.at, shown, Date.now());
   }
 
   private async askCharges(): Promise<void> {
@@ -259,10 +263,11 @@ export class SmartBoilerHotWater extends LitElement {
     const controls = installation.hot_water_controls ?? {};
     const tank = installation.boiler.dhw === "storage";
     const active = bitSays(signals.dhw_active ? states[signals.dhw_active] : undefined);
-    const temperature = signals.dhw_temperature ? numberOf(states[signals.dhw_temperature]?.state) : null;
+    // I14.13: each read in its own unit, in °C; shown in Home Assistant's.
+    const temperature = signals.dhw_temperature ? entityCelsius(states[signals.dhw_temperature]) : null;
     const setpoint = shownSetpoint(installation, states);
     const wait = this.replay ? null : this.wait();
-    const difference = signals.dhw_hysteresis ? numberOf(states[signals.dhw_hysteresis]?.state) : null;
+    const difference = signals.dhw_hysteresis ? differenceKelvin(states[signals.dhw_hysteresis]) : null;
     const boilerBand = band(setpoint.value, difference);
     const enabled = bitSays(signals.dhw_enabled ? states[signals.dhw_enabled] : undefined);
     const enableEntity = controls.dhw_enable_control ? this.hass.states[controls.dhw_enable_control] : undefined;
@@ -325,7 +330,7 @@ export class SmartBoilerHotWater extends LitElement {
     const seen = this.charges?.start_difference;
     return this.fact(
       this.t("seen"),
-      seen ? this.t("seen_value", { value: formatNumber(Math.round(seen.kelvin * 2) / 2, lang, 1) }) : "—",
+      seen ? this.t("seen_value", { value: formatDifference(Math.round(seen.kelvin * 2) / 2, lang, 1) }) : "—",
       seen
         ? this.t("seen_detail", { count: String(seen.charges) })
         : this.t("seen_none", { count: String(this.charges?.min_charges ?? 3) }),
@@ -439,7 +444,7 @@ export class SmartBoilerHotWater extends LitElement {
       const action = setpointAction(control, value);
       const asked = Number((action.data.value ?? action.data.temperature) as number);
       if (await this.call(action)) {
-        this.asked = { value: asked, at: Date.now() };
+        this.asked = { value: asked, at: Date.now(), unit: control.unit };
         this.draft = "";
       }
     };

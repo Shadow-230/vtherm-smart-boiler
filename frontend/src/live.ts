@@ -4,6 +4,7 @@
 // read (plan-0.2-i12.md, decision 6): the rooms calling are the plugin's own count, with a link to
 // VT's own page for the rooms themselves.
 import { formatNumber, formatTemperature, numberOf } from "./format";
+import { attributeCelsius, entityCelsius, weatherCelsius } from "./units";
 import type { HassEntity, Installation } from "./types";
 
 export type Translate = (key: string, values?: Record<string, string>) => string;
@@ -142,8 +143,9 @@ function tiles(inputs: LiveInputs): Tile[] {
 
   const setpoint = plugin(inputs, "control_setpoint");
   if (setpoint) {
-    const requested = numberOf(String(setpoint.attributes.requested ?? ""));
-    const readBack = numberOf(String(setpoint.attributes.read_back ?? ""));
+    // I14.13: the plugin's attributes are in Home Assistant's unit; compared in °C.
+    const requested = attributeCelsius(setpoint.attributes.requested);
+    const readBack = attributeCelsius(setpoint.attributes.read_back);
     const confirmed = requested != null && readBack != null && Math.abs(requested - readBack) < 0.5;
     out.push({
       key: "water",
@@ -163,28 +165,30 @@ function tiles(inputs: LiveInputs): Tile[] {
     out.push({
       key: "flow",
       label: t("tiles.flow"),
-      value: formatTemperature(numberOf(flow.state), language),
+      value: formatTemperature(entityCelsius(flow), language),
       detail: t("tiles.flow_detail"),
     });
   }
 
   const ret = signal(inputs, "return");
   if (ret) {
-    const value = numberOf(ret.state);
+    const value = entityCelsius(ret);
     const condenses = installation.boiler.condensing && value != null && value < CONDENSING_BELOW;
     out.push({
       key: "return",
       label: t("tiles.return"),
       value: formatTemperature(value, language),
-      detail: condenses ? t("tiles.return_condensing") : t("tiles.return_detail"),
+      detail: condenses
+        ? t("tiles.return_condensing", { value: formatTemperature(CONDENSING_BELOW, language, 0) })
+        : t("tiles.return_detail"),
     });
   }
 
   const outdoor = signal(inputs, "outdoor");
   const weather = state(inputs, installation.weather);
-  const weatherTemperature = weather ? numberOf(String(weather.attributes.temperature ?? "")) : null;
+  const weatherTemperature = weatherCelsius(weather);
   if (outdoor || weatherTemperature != null) {
-    const sensor = outdoor ? numberOf(outdoor.state) : null;
+    const sensor = entityCelsius(outdoor);
     out.push({
       key: "outdoor",
       label: t("tiles.outdoor"),
