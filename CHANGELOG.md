@@ -8,6 +8,13 @@ are GitHub pre-releases.
 
 ## [Unreleased]
 
+### Changed
+
+- The Boiler page's schematic: a circuit that feeds both radiators and underfloor rooms splits at a
+  tee into two branches, a radiator and a floor loop apart from each other, each named under it
+  ("radiators", "underfloor") — before, the two touched and read as one. Circuits with one kind of
+  emitter are drawn as before.
+
 ## [0.2.3-beta.3] — 2026-11-30 — beta
 
 The third beta: the rest of the corrections after the owner's first configuration — the heating
