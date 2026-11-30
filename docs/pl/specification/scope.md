@@ -81,7 +81,8 @@ sterownikiem pompy ciepła (wykluczona) ani niczym, co wysyła dane na zewnątrz
     i w najwyższej temperaturze wody (S-21); nic nie jest zapisywane do pamięci trwałej kotła — sterowanie zapisuje
     tylko do celów, których wartości wygasają albo które urządzenie trzyma (§7), z jednym wyjątkiem,
     na który właściciel zgodził się 2026-11-30: wbudowane „grzej teraz” zapisuje zadaną ciepłej wody
-    dwa razy na uruchomienie, przez własną encję użytkownika, najwyżej 5 uruchomień na dobę (§7); strażnik tempa zapisu przed pętlą
+    dwa razy na uruchomienie, przez własną encję użytkownika, najwyżej 5 uruchomień na dobę, co
+    najmniej 30 minut po sobie, i najwyżej 3 próby przywrócenia (§7); strażnik tempa zapisu przed pętlą
     wymykającą się spod kontroli (powtórzony zapis czeka najwyżej jeden krok sterowania); odczyt zwrotny każdego
     zapisu albo wartość oznaczona jako niepotwierdzona, gdy nic niezależnego od wtyczki jej nie zgłasza — własny
     zgłaszany stan przekaźnika potwierdza przekaźnik, ale nie to, że kocioł grzeje; wartość zmienioną z zewnątrz
@@ -696,14 +697,25 @@ wersja podrzędna 14), co właśnie robił.
   trwa ładowanie, są znane i świeże, ciepła woda jest włączona tam, gdzie wskazano jej bit, encja
   zgadza się z kotłem, żadne ładowanie nie trwa, zasobnik jest poniżej zadanej, a podniesienie
   uruchomi kocioł przy przyjętej histerezie; inaczej jest odrzucane z podaniem powodu, na kafelku i
-  przez akcję. Najwyżej 5 uruchomień w ciągu 24 godzin, liczonych także przez restarty: bramka
-  zapisuje zadaną w EEPROM przy każdym zapisie. Nigdy zezwolenie na ciepłą wodę, nigdy sterowanie
+  przez akcję. Najwyżej 5 uruchomień w ciągu 24 godzin i co najmniej 30 minut od końca jednego
+  uruchomienia, jakkolwiek się skończyło, do startu następnego, jedno i drugie liczone także przez
+  restarty: bramka zapisuje zadaną w EEPROM przy każdym zapisie, a uruchomienia raz za razem
+  nikomu nie pomagają (właściciel, 2026-11-30: „limit grzania teraz musi być, i to z opóźnieniem”).
+  Uruchomienie wstrzymane przez jedno z nich jest odrzucane z godziną, o której będzie możliwe,
+  GG:MM według zegara Home Assistanta. Nigdy zezwolenie na ciepłą wodę, nigdy sterowanie
   ogrzewaniem, nigdy dwa uruchomienia naraz. Zadana na pewno wraca: wartość jest zapisywana we
   własnym magazynie wtyczki przed podniesieniem; uruchomienie przerwane jest kończone przy
   następnym starcie, tylko gdy encja albo kocioł wciąż pokazuje podniesienie (wartość ustawiona w
   międzyczasie zostaje, z wpisem w dzienniku); zatrzymanie Home Assistanta przywraca ją zadaniem
-  przy zamykaniu, a także wyładowanie i usunięcie wpisu; nieudane przywrócenie jest ponawiane co
-  minutę, ze zgłoszeniem w Naprawach po 5 minutach, usuwanym, gdy wartość wróci.
+  przy zamykaniu, a także wyładowanie i usunięcie wpisu. Przywrócenie jest próbowane najwyżej 3
+  razy w sumie — próba samego uruchomienia, próba przy starcie i przy zatrzymaniu liczą się tak
+  samo, licznik jest zapisywany przed każdym zapisem i przetrwa restart — co 3 minuty, dłużej niż
+  2 minuty, przez które próba czeka na potwierdzenie kotła, więc spóźnione potwierdzenie jest
+  widoczne przed następną próbą i nic nie jest zapisywane drugi raz; sprawdzenie, które nic nie
+  może zapisać (encja i kocioł nieznane), nie jest próbą. Zgłoszenie w Naprawach podaje wartość
+  do ustawienia ręcznie, w jednostce encji, po 5 minutach albo od razu, gdy nie uda się ostatnia
+  próba; potem nic już nie jest zapisywane, nowe uruchomienie nie rusza, a zgłoszenie znika, gdy
+  wartość wróci — gdy użytkownik ją ustawi albo przy późniejszym starcie.
 
 **Podstawa sterowania — od pierwszego wydania ze sterowaniem**
 
@@ -1045,8 +1057,9 @@ c.o., wartości trybu działającego jak termostat (0.3) i przekaźnik:
   2026-11-30): bramka może trzymać zadaną ciepłej wody w pamięci, która zużywa się przy zapisach —
   OTGW zapisuje każde nowe `SW=` w EEPROM — więc jest zapisywana tylko w uruchomieniu, które
   zaczyna osoba albo automatyzacja: dwa razy na uruchomienie, podniesiona i przywrócona, przez
-  własną encję użytkownika, najwyżej 5 uruchomień w ciągu 24 godzin liczonych także przez restarty
-  (tymczasowe, K4); nigdy z pętli. Zezwolenie na ciepłą wodę (`HW=`) nigdy nie jest wysyłane (§7,
+  własną encję użytkownika, najwyżej 5 uruchomień w ciągu 24 godzin, co najmniej 30 minut po
+  sobie, i najwyżej 3 próby przywrócenia, wszystko liczone także przez restarty (tymczasowe, K4);
+  nigdy z pętli. Zezwolenie na ciepłą wodę (`HW=`) nigdy nie jest wysyłane (§7,
   „Wbudowane grzej teraz”).
 - Nic nie jest zapisywane w pamięci trwałej kotła: sterowanie zapisuje tylko do celów zadeklarowanych
   jako wygasające (powtarzane co 30 s) lub trzymane (urządzenie zachowuje wartość; wtyczka wysyła ją
@@ -1487,7 +1500,7 @@ powierzchni podłogi; po stronie wody to około 1,0 (Olesen 2007): różnica jes
 | Zmierzone straty używane dopiero od 21 dni grzewczych | `core/building.py` | postanowione w K4 (użytkownik, 2026-11-17): opublikowane metody potrzebują około 3 tygodni danych z sezonu grzewczego (IEA EBC Annex 71; SMETER) |
 | Zmierzone straty pokazywane z zakresem 95 % z dopasowania, poszerzonym na dni następujące po sobie (autokorelacja reszt z dnia na dzień, efektywna liczba dni), nigdy węższym niż ±15 %, trzymanym na ±100 %; powyżej ±50 % pokazywane, ale nieużywane; próg grzania z punktu zmiany, który pokazują dni, gdy po obu stronach progu w użyciu leży co najmniej tydzień dni | `core/building.py`, `core/regression.py` | I13.4 (użytkownik, 2026-11-26): ±15 % to tyle, ile osiągają najlepsze opublikowane metody (Annex 71); powiązane reszty dzienne dają zbyt wąskie zakresy (IEA EBC Annex 58); modele z punktem zmiany (Meng, Mourshed, Wei 2018). ±50 % i tydzień po każdej stronie: tymczasowe, K4. Na `sim/house_days.py` zakres objął prawdziwe straty w 186 ze 194 zimowych miesięcy |
 | Gaz na stopniodzień z tygodnia pokazywany od 14 K·d, z pasmem 95 % z rozrzutu linii sygnatury (rozrzut tygodnia z powiązaniem dni z dnia na dzień) | `core/weekly.py` | I13.5 (użytkownik, 2026-11-26): 14 K·d to 7 dni po 2 K poniżej progu, czyli tolerancja samego progu (2 K); rozrzut za Phillips i Wilson 2024. Tymczasowe, K4 |
-| Wbudowane „grzej teraz”: potwierdzona zadana + histereza załączania + 1 K (z kotła, inaczej z ostatnich ładowań, inaczej 5 K); najwyżej 3 min na start ładowania, potem jeszcze 15 s; 5 uruchomień w ciągu 24 h; każdy zapis potwierdzony w granicach 0,5 K w ciągu 2 min; nieudane przywrócenie ponawiane co 60 s, jego zgłoszenie po 5 min; przy zatrzymaniu Home Assistanta jeden zapis, najwyżej 5 s | `core/heat_now.py`, `heat_now.py` | skrypt właściciela (2026-11-30); 5 K: domyślna „histereza załączania” EMS-ESP, −5 (fakty I14.20); 5 uruchomień: 10 zapisów na dobę z I14.18, bo bramka zapisuje zadaną w EEPROM przy każdym zapisie; 0,5 K i 2 min: jak kafelek (I14.20); 5 s przy zatrzymaniu w ramach 20 s Home Assistanta na wszystkie zadania przy zamykaniu, obok 15 s oddania sterowania. Tymczasowe, K4 |
+| Wbudowane „grzej teraz”: potwierdzona zadana + histereza załączania + 1 K (z kotła, inaczej z ostatnich ładowań, inaczej 5 K); najwyżej 3 min na start ładowania, potem jeszcze 15 s; 5 uruchomień w ciągu 24 h, 30 min między uruchomieniami; każdy zapis potwierdzony w granicach 0,5 K w ciągu 2 min; przywrócenie próbowane najwyżej 3 razy, co 3 min, jego zgłoszenie po 5 min albo przy ostatniej próbie; przy zatrzymaniu Home Assistanta jeden zapis, najwyżej 5 s | `core/heat_now.py`, `heat_now.py` | skrypt właściciela (2026-11-30); 5 K: domyślna „histereza załączania” EMS-ESP, −5 (fakty I14.20); 5 uruchomień: 10 zapisów na dobę z I14.18, bo bramka zapisuje zadaną w EEPROM przy każdym zapisie; 30 min, 3 próby, 3 min: limity właściciela (2026-11-30, „limit grzania teraz musi być, i to z opóźnieniem”; „nie przesadzajmy”) — 3 min dłużej niż 2 min potwierdzenia, więc wolne potwierdzenie nie jest brane za porażkę; 0,5 K i 2 min: jak kafelek (I14.20); 5 s przy zatrzymaniu w ramach 20 s Home Assistanta na wszystkie zadania przy zamykaniu, obok 15 s oddania sterowania. Tymczasowe, K4 |
 | Kontrola ciepłej wody: 28 dni, rozrzut temperatury zewnętrznej 8 K, nachylenie o 3 poszerzone błędy standardowe i 3 % średniej na K | `core/dhw_check.py` | I13.5: ciepła woda mniej więcej stała przez rok (Phillips i Wilson 2024); zimniejsza woda z sieci tłumaczy 1–1,5 % na K, 3 % to dwa razy tyle. Tymczasowe, K4 |
 | Dryf histerezy w ciągu tygodni: mediany dzienne z ostatnich 7 dni wobec dni 21–42 wcześniej; 5 przerw na dzień, 4 i 10 dni; 3 K albo dwa razy odporny rozrzut bazy | `core/alarms.py` | I13.5: środki okien 28 dni od siebie, więc 1 K na tydzień daje 4 K; żadne źródło o kotłach domowych nie podaje granic (ogólna praktyka kart kontrolnych). Tymczasowe, K4 |
 | Palenia krótsze niż 3 minuty pokazywane obok krótkich | `core/metrics.py` | I13.5: koszt sprawności taktowania leży poniżej 3 minut (Bennett i inni 2019, za Orr i inni 2009) |

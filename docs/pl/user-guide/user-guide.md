@@ -673,7 +673,9 @@ gdy wskażesz **Ciepłą wodę włączoną**; Twoja encja pokazuje to, co potwie
 ładowanie nie trwa; woda w zasobniku jest poniżej zadanej; a podniesienie mieści się pod
 maksimum Twojej encji. Inaczej kafelek mówi dlaczego. Najwyżej 5 uruchomień w ciągu 24 godzin,
 liczonych także przez restarty: bramka zapisuje zadaną w swojej pamięci przy każdym zapisie, a
-jedno uruchomienie zapisuje dwa razy.
+jedno uruchomienie zapisuje dwa razy. Po końcu uruchomienia, jakkolwiek się skończyło, następne
+czeka co najmniej 30 minut, także przez restarty. Gdy uruchomienie czeka na jedno z nich, kafelek
+i akcja mówią, o której będzie znowu możliwe, według zegara Home Assistanta.
 
 Zadana na pewno wraca:
 
@@ -683,8 +685,14 @@ Zadana na pewno wraca:
   międzyczasie zmienił, zostaje tak, jak jest, a dziennik to odnotowuje;
 - gdy Home Assistant się zatrzymuje albo integracja jest przeładowywana, wyłączana lub usuwana,
   zadana wraca od razu;
-- przywrócenie, które się nie uda, jest ponawiane co minutę. Po 5 minutach zgłoszenie w Naprawach
-  podaje wartość do ustawienia ręcznie; znika, gdy wartość wróci.
+- przywrócenie, które się nie uda, jest ponawiane 3 minuty później. To dłużej niż 2 minuty, przez
+  które próba czeka na kocioł, więc wolny kocioł nie jest brany za porażkę. Kafelek mówi, kiedy
+  będzie następna próba;
+- wtyczka próbuje najwyżej 3 razy w sumie, wliczając restart i zatrzymanie, żeby nie zużywać
+  pamięci bramki. Po trzeciej próbie nic już nie zapisuje. Zgłoszenie w Naprawach podaje wartość do
+  ustawienia ręcznie, w jednostce Twojej encji, i kafelek też to mówi. Ustaw ją na kafelku, przez
+  swoją encję albo w kotle. Zgłoszenie znika, gdy wartość wróci. Do tego czasu nowe uruchomienie
+  nie rusza.
 
 Automatyzacja uruchamia je akcją `vtherm_smart_boiler.heat_hot_water_now`
 ([13](#13-przykłady-automatyzacji)). Wywołana przez osobę wymaga administratora. Uruchomienie,
@@ -1153,8 +1161,9 @@ roboczej. Cel oznaczony jako trwały albo o nieznanym typie nigdy nie jest zapis
 pozostaje wyłączone i mówi dlaczego. Parametry krzywej zapisane w kotle nigdy nie są
 zapisywane. Wtyczka zostawia też zezwolenie na ciepłą wodę w kotle tak, jak jest. Jeden wyjątek:
 „grzej wodę teraz”, które uruchamiasz, zapisuje zadaną ciepłej wody dwa razy — podniesioną, potem
-przywróconą — przez Twoją własną encję, najwyżej 5 uruchomień w ciągu 24 godzin
-([4.8](#grzej-wodę-teraz)). Zmiana, którą robisz z kafelka **Ciepła woda** na stronie Kocioł,
+przywróconą — przez Twoją własną encję, najwyżej 5 uruchomień w ciągu 24 godzin, co najmniej 30
+minut po sobie, i najwyżej 3 próby przywrócenia ([4.8](#grzej-wodę-teraz)). Zmiana, którą robisz
+z kafelka **Ciepła woda** na stronie Kocioł,
 jest Twoją własną akcją na Twojej własnej encji ([4.8](#48-ciepła-woda)).
 
 ### 5.7 ESPHome OpenTherm
@@ -1558,7 +1567,7 @@ Gdy „Sygnały” są wyłączone, ich atrybuty wskazują sygnał, z którym je
 | Wtyczka nie może zapisać swojej pamięci o kotle | pełny dysk albo pamięć tylko do odczytu |
 | Kocioł może nadal trzymać wartość z Smart Boiler for Versatile Thermostat | oddaj kocioł ręcznie |
 | Ciepła woda i ogrzewanie mogą być źle rozdzielone | gaz liczony jako ciepła woda idzie za temperaturą zewnętrzną; sprawdź sygnały ciepłej wody i ogrzewania. Tylko informacja |
-| Zadana ciepłej wody nie wróciła jeszcze do swojej wartości | „grzej wodę teraz” nie mogło jej przywrócić przez 5 minut; próbuje dalej co minutę. Jeśli to trwa, ustaw sam podaną wartość |
+| Zadana ciepłej wody nie wróciła jeszcze do swojej wartości | „grzej wodę teraz” nie mogło jej przywrócić przez 5 minut albo skończyły się jego 3 próby; próbuje najwyżej 3 razy, co 3 minuty, potem nic już nie zapisuje. Ustaw sam podaną wartość |
 | Zadana ciepłej wody może być nadal podniesiona | integrację usunięto, zanim „grzej wodę teraz” przywróciło zadaną: ustaw sam podaną wartość |
 
 „Kocioł może nadal trzymać wartość” i „może być nadal podniesiona” pojawiają się, gdy integracja

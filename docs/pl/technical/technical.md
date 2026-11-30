@@ -182,7 +182,8 @@ docs/                                     dokumentacja, osobny katalog na każdy
   zasobniku różnica startu z ostatnich 10 ładowań z widzianym początkiem (ich mediana, od 3);
   `vtherm_smart_boiler/heat_now` (I14.21) — wbudowane „grzej teraz” tak, jak podaje je
   `heat_now.py`: czy uruchomienie może ruszyć i dlaczego nie, podniesienie, które by zrobiło,
-  trwające uruchomienie, jak skończyło się ostatnie i ile uruchomień zostało; oraz dwa zapisy,
+  trwające uruchomienie z próbami przywrócenia, jak skończyło się ostatnie, ile uruchomień zostało
+  i kiedy uruchomienie znów będzie możliwe (`possible_at`); oraz dwa zapisy,
   tylko dla administratora: `vtherm_smart_boiler/heat_now/start` uruchamia je
   ([Cykl życia](#5-cykl-życia)), a
   `vtherm_smart_boiler/curve/save` zapisuje nachylenie i przesunięcie krzywej oraz, na poziomie
@@ -437,7 +438,21 @@ encji albo w kotle; wartość ustawiona w międzyczasie zostaje), zadanie zamkni
 „`vtherm_smart_boiler heat-now return`” i wyładowanie zapisują ją raz (5 s przy zatrzymaniu,
 potwierdzenie zostaje następnemu startowi), usunięcie próbuje jeszcze raz
 (`async_return_at_removal`). Przywrócenie niepotwierdzone w ciągu 2 minut albo nieudane jest
-ponawiane co minutę (`async_call_later`), ze zgłoszeniem `heat_now_not_returned` po 5 minutach.
+ponawiane 3 minuty po początku ostatniej próby (`core.heat_now.next_look_in`,
+`async_call_later`): najwyżej 3 próby w sumie, wliczając próbę przy starcie i przy zatrzymaniu,
+każda liczona w zapisie i zapisywana przed swoim zapisem. Sprawdzenie, które nic nie może
+zapisać — encja i kocioł nieznane albo encja niedostępna — nie jest próbą i powtarza się po 3
+minutach. Przywrócenie zapisane w tym działaniu wtyczki i potwierdzone z opóźnieniem kończy się
+przy następnym sprawdzeniu, bez zapisu (`written` w `return_step`). Zgłoszenie
+`heat_now_not_returned` pojawia się po 5 minutach albo od razu, gdy nie uda się ostatnia próba.
+Wtedy etap to `not_returned`: nic już nie jest zapisywane, strona i akcja odrzucają uruchomienie
+(`not_back`), a nasłuch zmian stanu encji i potwierdzonej zadanej kończy uruchomienie, gdy
+`return_step` (jak przy starcie) zobaczy, że wartość wróciła albo została ustawiona inaczej;
+start, który znajdzie zapis, robi to samo, nic nie zapisując. Po końcu uruchomienia,
+jakkolwiek się skończyło, następne czeka 30 minut (`core.heat_now.cooldown_until`); odmowa to
+`cooldown` albo `limit`, gdy limit doby wstrzymuje uruchomienie dłużej, a akcja podaje, kiedy
+uruchomienie znów będzie możliwe, GG:MM w strefie czasowej Home Assistanta
+(`HeatNow.placeholders`).
 
 **Zatrzymanie HA.** Oddanie kotła działa w zadaniu zamknięcia (`hass.async_add_shutdown_job`),
 które HA uruchamia przed swoim zdarzeniem zatrzymania. Wszystkie zadania zamknięcia mają wspólny
@@ -492,11 +507,14 @@ którego nie da się odczytać, zaczyna pusty dziennik. Znika razem z innymi mag
 wpis jest usuwany.
 
 **Magazyn „grzej teraz”** (`heat_now_store` w `heat_now.py`), `<domain>.<entry_id>.heat_now`,
-trzyma czasy startu uruchomień z ostatnich 24 godzin — limit 5 liczy się także przez restarty — i
-zadaną ciepłej wody, którą uruchomienie musi przywrócić, zapisaną przed podniesieniem i usuwaną,
-gdy kocioł potwierdzi powrót wartości. To, czego nie da się odczytać, nie jest niczym zapisanym.
-Znika razem z pozostałymi magazynami wpisu przy jego usunięciu, po jeszcze jednej próbie
-przywrócenia, jeśli jest zaległe.
+trzyma czasy startu uruchomień z ostatnich 24 godzin — limit 5 liczy się także przez restarty —,
+koniec ostatniego uruchomienia (`ended_at`, dla 30 minut między uruchomieniami) i zadaną ciepłej
+wody, którą uruchomienie musi przywrócić, z liczbą prób przywrócenia (`tries`), zapisaną przed
+podniesieniem i przed każdą próbą, a usuwaną, gdy wartość wróci. Zapis z 0.2.3-beta.2 nie ma
+`tries` i liczy zero prób; wersja magazynu zostaje 1. To, czego nie da się odczytać, nie jest
+niczym zapisanym. Znika razem z pozostałymi magazynami wpisu przy jego usunięciu, po jeszcze
+jednej próbie przywrócenia, jeśli jest zaległe — żadnej, gdy próby się skończyły: wtedy
+zgłoszenie usunięcia podaje wartość.
 
 **Historia pokoi** (`rooms_store` w `coordinator.py`, jej format w `core/history.py`) też ma
 własny magazyn, `<domain>.<entry_id>.rooms`: temperatura, nastawa, tryb, wezwanie, wypełnienie i

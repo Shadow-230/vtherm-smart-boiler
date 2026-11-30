@@ -182,7 +182,8 @@ docs/                                     the documentation, one folder per lang
   time, and for a tank the start difference of the last 10 charges seen to start (their median,
   from 3 on); `vtherm_smart_boiler/heat_now` (I14.21) — the built-in "heat now" as
   `heat_now.py` tells it: whether a run may start and why not, the raise it would make, the run
-  under way, how the last one ended and the runs left; and two writes, for an administrator
+  under way with its return's tries, how the last one ended, the runs left and when a run is
+  possible again (`possible_at`); and two writes, for an administrator
   only: `vtherm_smart_boiler/heat_now/start` starts a run ([Lifecycle](#5-lifecycle)), and
   `vtherm_smart_boiler/curve/save` saves the curve's slope and shift and, at the advanced level,
   the ramp and the decision interval (I14.12) **through the plugin's own options flow** — started
@@ -421,8 +422,20 @@ the raise; the start puts back a record it finds (`core.heat_now.return_step`: o
 raised, on the entity or the boiler; a value set since is left), the shutdown job
 "`vtherm_smart_boiler heat-now return`" and the unload write it back once (5 s at the stop, its
 confirmation left to the next start), a removal tries once more (`async_return_at_removal`). A
-return not confirmed within 2 minutes, or failed, is tried again every minute
-(`async_call_later`), with the repair issue `heat_now_not_returned` after 5 minutes.
+return not confirmed within 2 minutes, or failed, is tried again 3 minutes after the last try
+began (`core.heat_now.next_look_in`, `async_call_later`): at most 3 tries in all, the start's and
+the stop's among them, each counted in the record and saved before its write. A look that can
+write nothing — the entity and the boiler not known, or the entity unavailable — is no try, and
+looks again 3 minutes later. A return written in this run of the plugin and confirmed late is
+done at the next look, with no write (`return_step`'s `written`). The repair issue
+`heat_now_not_returned` comes after 5 minutes, or at once when the last try fails. Then the phase
+is `not_returned`: nothing more is written, the page and the action refuse a run (`not_back`),
+and a state-change listener on the entity and the confirmed setpoint ends the run once
+`return_step` (as at a start) sees it back or set otherwise; a start that finds the record does
+the same, writing nothing. After a run ends, however it ends, the next waits 30 minutes
+(`core.heat_now.cooldown_until`); the refusal is `cooldown`, or `limit` where the day's limit
+holds a run back longer, and the action names when a run is possible again, HH:MM in Home
+Assistant's time zone (`HeatNow.placeholders`).
 
 **HA stop.** The hand-back runs in a shutdown job (`hass.async_add_shutdown_job`), which HA runs
 before its stop event. All shutdown jobs share one 20-second limit, after which HA cancels those
@@ -473,10 +486,13 @@ Home Assistant at its stop; a store that cannot be read starts an empty journal.
 the entry's other stores when the entry is removed.
 
 **The "heat now" store** (`heat_now_store` in `heat_now.py`), `<domain>.<entry_id>.heat_now`,
-holds the start times of the runs of the last 24 hours — the limit of 5 counts through restarts —
-and the hot-water setpoint a run must put back, written before the raise and cleared once the
-boiler confirms the value back. What cannot be read is nothing stored. It goes with the entry's
-other stores when the entry is removed, after one more try at a return still owed.
+holds the start times of the runs of the last 24 hours — the limit of 5 counts through restarts —,
+when the last run ended (`ended_at`, for the 30 minutes between runs), and the hot-water setpoint
+a run must put back with its return's `tries`, written before the raise and before each try, and
+cleared once the value is seen back. A record from 0.2.3-beta.2 has no `tries` and counts none;
+the store's version stays 1. What cannot be read is nothing stored. It goes with the entry's
+other stores when the entry is removed, after one more try at a return still owed — none once
+its tries are spent: the removal's repair issue names the value instead.
 
 **The rooms' history** (`rooms_store` in `coordinator.py`, its format in `core/history.py`) has
 a store of its own too, `<domain>.<entry_id>.rooms`: each room's temperature, target, mode,
