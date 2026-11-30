@@ -66,6 +66,13 @@
     entity("binary_sensor.flame", query.get("flame") === "0" ? "off" : "on"),
     entity("sensor.modulation", "34"),
     entity("binary_sensor.dhw", query.get("dhw") ? "on" : "off"),
+    // Hot water (I14.20): the boiler's own readings and the user's own controls, sample values.
+    entity("sensor.dhw_temperature", query.get("dhw") ? "50.8" : "52.4", { unit_of_measurement: "°C" }),
+    entity("sensor.dhw_setpoint", "55", { unit_of_measurement: "°C" }),
+    entity("number.dhw_setpoint", "55", { min: 40, max: 60, step: 1, unit_of_measurement: "°C", friendly_name: lang === "pl" ? "Zadana c.w.u." : "Hot-water setpoint" }),
+    entity("binary_sensor.dhw_enabled", "on"),
+    entity("switch.dhw_enable", "on", { friendly_name: lang === "pl" ? "C.w.u. włącz" : "Hot water on" }),
+    entity("script.heat_now", "off", { friendly_name: lang === "pl" ? "skrypt „Grzej wodę”" : "“Heat water” script" }),
     entity("sensor.calling", "2", { calling_zones: [zones[0], zones[1]], calling_circuits: circuitsOf([zones[0], zones[1]]) }),
     entity("sensor.starts_per_hour", "1.6", { unit_of_measurement: "/h" }),
     entity("sensor.median_burn", "17", { unit_of_measurement: "min" }),
@@ -122,7 +129,7 @@
   const fresh = query.get("fresh");
   const installation = {
     entry_id: "sample", title: "Boiler",
-    boiler: combi ? { type: "combi", dhw: "combi", condensing: true } : { type: "single_tank", dhw: "storage", condensing: true },
+    boiler: combi ? { type: "combi", dhw: "combi", condensing: true, dhw_priority: true } : { type: "single_tank", dhw: "storage", condensing: true, dhw_priority: true },
     circuits: [
       {
         id: "radiators", name: lang === "pl" ? "Grzejniki" : "Radiators", control: "unmixed_shared",
@@ -142,6 +149,12 @@
       flame: "binary_sensor.flame", flow: "sensor.flow", return: "sensor.return", outdoor: "sensor.outdoor",
       modulation: "sensor.modulation", dhw_active: "binary_sensor.dhw", pressure: "sensor.pressure",
       ch_active: "binary_sensor.ch",
+      dhw_temperature: "sensor.dhw_temperature", dhw_setpoint: "sensor.dhw_setpoint",
+      dhw_enabled: "binary_sensor.dhw_enabled",
+    },
+    hot_water_controls: {
+      dhw_setpoint_control: "number.dhw_setpoint", dhw_enable_control: "switch.dhw_enable",
+      dhw_heat_now: "script.heat_now",
     },
     weather: null,
     heat_demand: "input_boolean.vt_boiler",
@@ -231,6 +244,12 @@
       // many boilers report it — the modulation card breaks its line there.
       const modulation = dhw ? 96 : (k % 4 === 1 ? 58 : 31) + 14 * Math.cos((2 * Math.PI * (c - 7)) / 24);
       push("sensor.modulation", on ? String(Math.round(modulation)) : "0", null, lu);
+      // The tank cools between its two charges, from the setpoint, and is charged back to it.
+      const since = (c - (c >= 19.7 || c < 7.0 ? 19.7 : 7.0) + 24) % 24;
+      const tank = dhw ? 49.5 + (c - (c >= 19.5 ? 19.5 : 6.8)) * 27 : Math.max(47, 55 - 0.5 * since);
+      push("sensor.dhw_temperature", tank.toFixed(1), null, lu);
+      push("sensor.dhw_setpoint", "55", null, lu);
+      push("binary_sensor.dhw_enabled", "on", null, lu);
       push("binary_sensor.boiler_called", calls.length ? "on" : "off", null, lu);
       push("input_boolean.vt_boiler", calls.length ? "on" : "off", null, lu);
       push("binary_sensor.ch", on && !dhw ? "on" : "off", null, lu);
@@ -356,6 +375,21 @@
     entries.sort((a, b) => a.at - b.at);
     return { entries, days: 14, max: 2000 };
   };
+  // The boiler's hot-water charges as the plugin's command answers them (I14.20) — sample values.
+  const sampleHotWater = (m) => {
+    const now = Date.now() / 1000;
+    const charge = (start, minutes, from, to) => ({
+      start, end: minutes == null ? null : start + minutes * 60, seconds: (minutes ?? 12) * 60,
+      start_seen: true, end_seen: minutes != null, temperature_start: from, temperature_end: to,
+    });
+    return {
+      mapped: true, since: m.since, min_charges: 3,
+      last: charge(now - 4.2 * 3600, 14, combi ? 38.0 : 49.5, combi ? 52.0 : 55.4),
+      ongoing: query.get("dhw") ? charge(now - 12 * 60, null, combi ? 39.0 : 49.8, null) : null,
+      count: combi ? 6 : 2, seconds: combi ? 21 * 60 : 31 * 60,
+      start_difference: combi ? null : { kelvin: 4.6, charges: 9 },
+    };
+  };
   const stateText = { heating: { pl: "Grzanie", en: "Heating" }, idle: { pl: "Postój", en: "Idle" } };
   const hass = {
     language: lang, locale: { language: lang }, user: { is_admin: query.get("user") !== "1" }, states,
@@ -366,6 +400,7 @@
       : m.type === "vtherm_smart_boiler/days" ? sampleWeeks()
       : m.type === "vtherm_smart_boiler/curve/save" ? ((window.lastSave = m), { saved: true, errors: {} })
       : m.type === "vtherm_smart_boiler/curve" ? sampleCurve(m)
+      : m.type === "vtherm_smart_boiler/hot_water" ? sampleHotWater(m)
       : m.type === "history/history_during_period"
         ? (m.entity_ids.length > 1 ? sampleDay(m) : sampleHistory())
       : installation,

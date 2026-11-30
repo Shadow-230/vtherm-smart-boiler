@@ -27,19 +27,44 @@ export interface Sample {
 export type History = Record<string, Sample[]>;
 
 /** The entities the overview reads: the boiler's signals, the plugin's own entities, the
- * weather, and the helper VT's central boiler switches (I14.16). */
+ * weather, the helper VT's central boiler switches (I14.16), and the user's hot-water setpoint
+ * entity and on/off (I14.20) — their states at any moment of the day. */
 export function watchedEntities(installation: Installation): string[] {
   const own = ["control_state", "control_setpoint", "demand_count", "boiler_called", "control"]
     .map((key) => installation.entities[key])
     .filter((id): id is string => Boolean(id));
+  const controls = installation.hot_water_controls ?? {};
+  const hotWater = [controls.dhw_setpoint_control, controls.dhw_enable_control].filter(
+    (id): id is string => Boolean(id),
+  );
   return [
     ...new Set([
       ...Object.values(installation.signals),
       ...own,
       ...(installation.weather ? [installation.weather] : []),
       ...(installation.heat_demand ? [installation.heat_demand] : []),
+      ...hotWater,
     ]),
   ];
+}
+
+/** I14.20: the hot-water temperature and its setpoint over the day — the boiler's confirmed one,
+ * else a water heater's own target (a number picked alone is the setpoint signal already). */
+export function hotWaterSeries(
+  installation: Installation,
+  history: History,
+): { temperature: Series; setpoint: Series } {
+  const signals = installation.signals;
+  const control = installation.hot_water_controls?.dhw_setpoint_control;
+  const setpoint = signals.dhw_setpoint
+    ? numbers(history[signals.dhw_setpoint])
+    : control?.startsWith("water_heater.")
+      ? numbers(history[control], "temperature")
+      : [];
+  return {
+    temperature: signals.dhw_temperature ? numbers(history[signals.dhw_temperature]) : [],
+    setpoint,
+  };
 }
 
 export type LaneKey = "demand" | "flame" | "ch" | "dhw";

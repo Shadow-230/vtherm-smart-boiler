@@ -82,9 +82,15 @@ export interface PageBound {
 export interface Installation {
   entry_id: string;
   title: string;
-  boiler: { type: string | null; dhw: string; condensing: boolean };
+  /** `dhw_priority`: hot water takes the rooms' heat while it runs (I14.20; missing from an
+   * older plugin). */
+  boiler: { type: string | null; dhw: string; condensing: boolean; dhw_priority?: boolean };
   circuits: CircuitInfo[];
   signals: Record<string, string>;
+  /** The user's own hot-water controls by field — `dhw_setpoint_control`, `dhw_enable_control`,
+   * `dhw_heat_now` —, used through Home Assistant's own actions (I14.20). Missing from an older
+   * plugin. */
+  hot_water_controls?: Record<string, string>;
   weather: string | null;
   /** The helper VT's central boiler switches, where control picked one: when VT asked for heat
    * (I14.16). Missing from an older plugin. */
@@ -102,4 +108,29 @@ export interface Installation {
    * the page reads their states itself. `null` where the settings do not ask them (no control);
    * missing from an older plugin. */
   vt_thresholds?: { devices: string | null; power: string | null } | null;
+}
+
+/** One run of the boiler heating hot water, as the plugin's `hot_water` command answers it:
+ * Unix times in seconds, `end` `null` while it runs. */
+export interface HotWaterCharge {
+  start: number;
+  end: number | null;
+  seconds: number;
+  start_seen: boolean;
+  end_seen: boolean;
+  temperature_start: number | null;
+  temperature_end: number | null;
+}
+
+/** The boiler's hot-water charges (I14.20): the last one ended, the one running, those since
+ * the page's midnight, and for a tank the start difference the last charges show. */
+export interface HotWaterCharges {
+  mapped: boolean;
+  last: HotWaterCharge | null;
+  ongoing: HotWaterCharge | null;
+  since: number;
+  count: number;
+  seconds: number;
+  start_difference: { kelvin: number; charges: number } | null;
+  min_charges: number;
 }
