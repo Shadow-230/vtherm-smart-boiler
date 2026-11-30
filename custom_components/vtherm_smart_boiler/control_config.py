@@ -962,7 +962,8 @@ def curve_as_slope(
 ) -> dict[str, float]:
     """I14.11: an earlier version's curve section as its slope and shift — fitted over its
     heating range (``core.curve.fit_slope_shift``), so the water stays as it was at the upgrade
-    but for that fit. Its design outdoor temperature the curve's own, else the building's
+    but for that fit, and never colder on the coldest days (F26). Its design outdoor
+    temperature the curve's own, else the building's
     (``params``), else −15 °C; its room temperature as stored, else 20 °C (Auto followed the
     rooms' setpoints at run time: the stored value is the nearest the migration knows); its
     exponent as entered, else ``exponent`` — the one its rooms gave it (``exponent_before``);

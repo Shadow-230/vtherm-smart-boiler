@@ -106,8 +106,11 @@ as an update.
 it feeds underfloor loops without their own mixer. Until it is answered, control stays off and a
 repair names the circuit. The release's notes list the rest.
 
-**Updating from 0.2.3-beta.2:** the curve is converted to a slope and a shift (the water within
-about 0.8 °C), and its numbers are changed on the Boiler page now. Pick the boiler's own hot-water
+**Updating from 0.2.3-beta.2:** the curve is converted to a slope and a shift. From the old
+curve's design outdoor temperature up to +15 °C the water stays within about 0.7 °C of what it
+was (1.6 °C for a straight curve, exponent 1); on colder days, down to −25 °C, it is never lower
+than before. Above +15 °C, where little heat is needed, the difference can be larger. The curve's
+numbers are changed on the Boiler page now. Pick the boiler's own hot-water
 entities in **Boiler signals**; an entity left from the plugin's own hot-water setpoint can be
 deleted. The first start after the update reads the history in full once.
 

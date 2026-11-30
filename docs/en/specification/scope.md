@@ -944,10 +944,16 @@ How control decides (principle 12):
   decision 2, 2026-11-29) — with no field. No room temperature is asked — Auto, Manual and the rooms Auto left
   out (G11 D) went — and the rooms no longer bend it. A curve above the highest water temperature
   is cut there, as a boiler's own limit cuts its curve; the lowest water temperature must stay
-  below the curve at −15 °C. An upgraded entry gets the slope and shift fitted to its old curve
-  by least squares over its heating range (its design point to 15 °C outdoors), the exponent as
-  entered, else as its rooms gave it: straight curves (1.0) within 0.83 K, underfloor (1.1)
-  within 0.38 K, radiators (1.3) within 0.51 K, convectors (1.4) within 0.70 K.
+  below the curve at −15 °C. An upgraded entry gets the slope and shift fitted to its old curve,
+  the exponent as entered, else as its rooms gave it. The new curve is never colder than the old
+  one from its design point down to −25 °C, or 10 K below the design point where that is colder
+  — too little water on the coldest days is the harm, a little more is not (J4 finding F26,
+  2026-11-30) — and, within that, the largest difference over the heating range (the design
+  point to 15 °C outdoors) is the smallest the slope's 0.01 and the shift's 0.1 K steps allow.
+  For curves of the usual shape (a design point of −15 or −20 °C; 35–70 °C straight, 30–45 °C
+  underfloor, 45–75 °C radiators, 50–75 °C convectors) that is within 1.6 K for straight curves
+  (1.0), 0.4 K for underfloor (1.1) and radiators (1.3), and 0.65 K for convectors (1.4). Above
+  15 °C outdoors, where little heat is needed, the difference can be larger.
 - **"Off"** goes through the heating switch (built-in OTGW: `CH=0`, held, with `CS` of at least
   8 °C; a relay: the relay off). Control without a usable heating switch is blocked, and such
   installations get the monitor, as is decision 1's alternative (a low `CS` with `CH` left alone).

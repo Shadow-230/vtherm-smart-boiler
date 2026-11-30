@@ -988,10 +988,16 @@ Jak sterowanie podejmuje decyzje (zasada 12):
   (G11 D) zniknęły — a pokoje już nie wyginają krzywej. Krzywa powyżej najwyższej temperatury
   wody jest na niej ucinana, jak krzywą kotła ucina jego własny limit; najniższa temperatura wody
   musi zostać poniżej krzywej przy −15 °C. Wpis po aktualizacji dostaje nachylenie i
-  przesunięcie dopasowane do starej krzywej metodą najmniejszych kwadratów w jej zakresie
-  grzania (od punktu projektowego do 15 °C na zewnątrz), z wykładnikiem wpisanym albo takim, jaki
-  dawały pokoje: proste krzywe (1,0) w granicach 0,83 K, podłogówka (1,1) 0,38 K, grzejniki
-  (1,3) 0,51 K, konwektory (1,4) 0,70 K.
+  przesunięcie dopasowane do starej krzywej, z wykładnikiem wpisanym albo takim, jaki dawały
+  pokoje. Nowa krzywa nigdy nie jest zimniejsza od starej od jej punktu projektowego w dół do
+  −25 °C albo do 10 K poniżej punktu projektowego, jeśli to zimniej — szkodzi za mało wody
+  w najzimniejsze dni, odrobina więcej nie (ustalenie F26 z J4, 2026-11-30) — a w tych granicach
+  największa różnica w zakresie grzania (od punktu projektowego do 15 °C na zewnątrz) jest
+  najmniejsza, na jaką pozwalają kroki nachylenia 0,01 i przesunięcia 0,1 K. Dla krzywych
+  o zwykłym kształcie (punkt projektowy −15 lub −20 °C; proste 35–70 °C, podłogówka 30–45 °C,
+  grzejniki 45–75 °C, konwektory 50–75 °C) to najwyżej 1,6 K dla prostych krzywych (1,0), 0,4 K
+  dla podłogówki (1,1) i grzejników (1,3) oraz 0,65 K dla konwektorów (1,4). Powyżej 15 °C na
+  zewnątrz, gdy ciepła potrzeba mało, różnica może być większa.
 - **„Wyłączone”** idzie przez włącznik grzania (wbudowana obsługa OTGW: `CH=0`, trzymane, z `CS`
   co najmniej 8 °C; przekaźnik: przekaźnik wyłączony). Sterowanie bez działającego włącznika grzania
   jest zablokowane, a takie instalacje dostają monitor, tak jak w alternatywie decyzji 1 (niskie `CS`
