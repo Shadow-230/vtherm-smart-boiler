@@ -38,7 +38,8 @@ hand-back comes back with its own start value), which stays owed and is written 
 two-valued target counts as held by another once its hand-back state was read back and then
 changed with no trace of an outage; with a trace, the command was lost and is written again.
 A held target handed to its own control is never judged so: its own value is the expected result
-(F27). All values provisional (K4).
+(F27), and such a steady value, never reported again after the command, is its release. All
+values provisional (K4).
 """
 
 from __future__ import annotations
