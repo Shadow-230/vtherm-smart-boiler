@@ -155,7 +155,7 @@ describe("the drawing", () => {
     expect(on.paths.radOn + on.paths.floorOn).toBe(""); // each in a path of its own, its colours its own
     // Water moves down both branches from the tee, through both emitters, and back.
     const sx = on.circuits[0].cx - 25;
-    expect(on.paths.flow.split(`M${sx} 277H`)).toHaveLength(3);
+    expect(on.paths.flow.split(`M${sx} 255H`)).toHaveLength(3);
     expect(on.paths.flow).toContain(on.paths.branchFloorOn);
     expect(on.paths.flow).toMatch(/M[\d.]+ 302V358/); // down the radiator's bars
     expect(on.paths.flow).toMatch(/V414H/); // both returns
@@ -164,7 +164,7 @@ describe("the drawing", () => {
     expect(off.paths.branchFloorOff).not.toBe("");
     expect(off.paths.branchRadOn + off.paths.branchFloorOn).toBe("");
     expect(off.paths.flow).not.toContain(off.paths.branchFloorOff);
-    expect(off.paths.flow).not.toContain(`M${sx} 277H`);
+    expect(off.paths.flow).not.toContain(`M${sx} 255H`);
   });
 
   it("moves a radiator's water down its bars while it takes it (N22)", () => {
@@ -437,14 +437,17 @@ describe("a circuit that feeds both, split into two branches (the owner, 2026-11
         const mine = inSlot(slotOf(layout, c.cx));
         // The circuit's own return: the pipe in its share that goes down to the boiler's.
         const drop = pipes.lines.find((b) => b.x1 === b.x2 && b.y2 === 470 && mine(b))!;
-        const supply = pipes.at(sx, 260); // below the pump, and below a mixer's valve
+        // Just below the pump, and below a mixer's valve.
+        const pump = boxes(paths.pumps, 0).filter((b) => Math.abs((b.x1 + b.x2) / 2 - sx) < 1);
+        const pumpBottom = Math.max(...pump.map((b) => b.y2));
+        const supply = pipes.at(sx, pumpBottom + 2);
         const back = pipes.group(drop);
         expect(supply).toBeGreaterThanOrEqual(0);
         expect(supply).not.toBe(back); // the water goes through the emitters, nowhere else
         const supplies = pipes.lines.filter((b) => pipes.group(b) === supply);
         const backs = pipes.lines.filter((b) => pipes.group(b) === back);
         // The tee: below the pump, one branch leaves to the left and one to the right.
-        const tee = supplies.filter((b) => b.y1 === b.y2 && b.y1 > 265 && (b.x1 === sx || b.x2 === sx));
+        const tee = supplies.filter((b) => b.y1 === b.y2 && b.y1 > pumpBottom && (b.x1 === sx || b.x2 === sx));
         expect(tee.some((b) => b.x1 < sx - 10)).toBe(true);
         expect(tee.some((b) => b.x2 > sx + 10)).toBe(true);
         // The radiator: a supply header over its bars, a return header under them.
@@ -478,14 +481,90 @@ describe("a circuit that feeds both, split into two branches (the owner, 2026-11
           const slot = slotOf(layout, drawn.circuits[k].cx);
           const near = (b: Box) => b.x2 > slot.from - 20 && b.x1 < slot.to + 20;
           const kept = boxesNow.filter((b) => before.has(key(b)) && near(b));
-          const branches = boxesNow.filter((b) => !before.has(key(b)) && b.y1 >= 265 && b.y2 <= 425);
+          const branches = boxesNow.filter((b) => !before.has(key(b)) && b.y1 >= 245 && b.y2 <= 425);
           expect(branches.length).toBeGreaterThan(10);
           const where = `${layout.circuits.map((c) => `${c.control}/${c.zones.length}`).join(" ")}, #${k}`;
           expect(branches.filter((b) => b.x1 < slot.from || b.x2 > slot.to), where).toEqual([]);
           expect(branches.filter((b) => kept.some((other) => meets(b, other))), where).toEqual([]);
+          // Its pump and a mixer's valve, higher than on a circuit feeding one kind, meet nothing
+          // that stayed: the supply pipe, the next circuit's bypass, the other circuits.
+          const moved = [
+            ...boxes(drawn.paths.pumps, 0.75),
+            ...boxes(drawn.paths.valveOn + drawn.paths.valveOff, 0.5),
+          ].filter((b) => !before.has(key(b)));
+          expect(moved.length).toBeGreaterThan(0);
+          expect(moved.filter((b) => kept.some((other) => meets(b, other))), where).toEqual([]);
         }
       });
     }
+  });
+
+  it("takes its water from a tee about 40 above the two, its pump clear of the supply and the tee", () => {
+    // The owner's "variant B" (2026-11-30): the tee, the pump and a mixer's valve higher up, the
+    // emitters where they were, for one to five circuits.
+    const gaps = new Set<number>();
+    for (const layout of MIXED) {
+      const { paths, circuits } = drawSchematic(layout, "heat", new Set(layout.circuits.map((c) => c.id)));
+      for (const c of circuits.filter((c) => c.branches)) {
+        const sx = c.cx - 25;
+        const mine = inSlot(slotOf(layout, c.cx));
+        const where = `${layout.circuits.map((c) => `${c.control}/${c.zones.length}`).join(" ")}, ${c.id}`;
+        // The tee: the highest pipes from the circuit's drop sideways, below the boiler's supply, one
+        // each way (a radiator's header can end under the drop too).
+        const sideways = boxes(paths.red + paths.mix, 0).filter(
+          (b) => b.y1 === b.y2 && b.y1 > 150 && (b.x1 === sx || b.x2 === sx),
+        );
+        const teeY = Math.min(...sideways.map((b) => b.y1));
+        const tee = sideways.filter((b) => b.y1 === teeY);
+        expect(tee, where).toHaveLength(2);
+        expect(tee.some((b) => b.x1 < sx) && tee.some((b) => b.x2 > sx)).toBe(true);
+        // The emitters' tops: where the floor takes its water, the radiator's bars, the floor's
+        // first row.
+        const bars = boxes(paths.branchRadOn, 0).filter(mine);
+        const loop = boxes(paths.branchFloorOn, 0).filter(mine);
+        const barsTop = Math.min(...bars.map((b) => b.y1));
+        const loopTop = Math.min(...loop.map((b) => b.y1));
+        const firstRow = Math.min(...loop.filter((b) => b.y1 === b.y2).map((b) => b.y1));
+        expect(barsTop).toBe(298); // where they were
+        expect(firstRow).toBe(300);
+        const gap = Math.min(barsTop, loopTop) - teeY;
+        gaps.add(gap);
+        expect(gap, where).toBeGreaterThanOrEqual(36);
+        expect(Math.max(barsTop, firstRow) - teeY, where).toBeLessThanOrEqual(46); // about 40
+        // The pump: clear of the boiler's supply pipe over it and of the tee under it, its dot
+        // included, by 4 at least.
+        const pump = boxes(paths.pumps, 0.75).filter((b) => Math.abs((b.x1 + b.x2) / 2 - sx) < 1);
+        const pumpBox = {
+          x1: Math.min(...pump.map((b) => b.x1)), x2: Math.max(...pump.map((b) => b.x2)),
+          y1: Math.min(...pump.map((b) => b.y1)), y2: Math.max(...pump.map((b) => b.y2)),
+        };
+        const supply = boxes(paths.red, 3.5).find((b) => b.y1 === 146.5 && b.y2 === 153.5 && b.x1 <= sx && b.x2 >= sx)!;
+        expect(supply).toBeDefined();
+        expect(pumpBox.y1 - supply.y2, where).toBeGreaterThanOrEqual(4);
+        const teeParts = boxes(paths.red + paths.mix, 3.5).filter(
+          (b) => mine(b) && b.y1 < teeY && b.y2 > teeY && b.y2 - b.y1 <= 13 + 1e-9,
+        );
+        expect(teeParts.length).toBe(4); // a pipe each way, the dot's two halves
+        expect(teeParts.filter((b) => meets(b, pumpBox)), where).toEqual([]);
+        expect(Math.min(...teeParts.map((b) => b.y1)) - pumpBox.y2, where).toBeGreaterThanOrEqual(4);
+        if (c.kind === "direct") continue;
+        // A mixer's valve: between the supply and the pump, clear of both by 10 at least; its
+        // bypass comes into its middle, and rises well clear of the supply pipe.
+        const valve = boxes(paths.valveOn, 0.5).filter((b) => b.x1 >= sx - 12 && b.x2 <= sx + 12 && b.y2 < teeY);
+        expect(valve.length).toBeGreaterThan(0);
+        const [top, bottom] = [Math.min(...valve.map((b) => b.y1)), Math.max(...valve.map((b) => b.y2))];
+        expect(top - supply.y2, where).toBeGreaterThanOrEqual(10);
+        expect(pumpBox.y1 - bottom, where).toBeGreaterThanOrEqual(10);
+        const bypass = boxes(paths.blue, 0).filter((b) => b.y1 === b.y2 && b.x2 === sx - 11);
+        expect(bypass, where).toHaveLength(1);
+        expect(bypass[0].y1).toBeCloseTo((top + bottom) / 2, 5);
+        const riser = boxes(paths.blue, 3.5).find(
+          (b) => Math.abs((b.x1 + b.x2) / 2 - (c.cx - 68)) < 0.01 && b.y2 - b.y1 > 100,
+        )!;
+        expect(riser.y1 - supply.y2, where).toBeGreaterThanOrEqual(10);
+      }
+    }
+    expect([...gaps]).toEqual([37]); // the same for one to five circuits
   });
 
   it("names each emitter under it, between it and the returns, inside its branches", () => {
