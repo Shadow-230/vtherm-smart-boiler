@@ -211,8 +211,11 @@ brakuje z punktów 1 do 5, raz restartuje instancję i ustawia próg urządzeń 
    działa, zapis jest ponawiany przez 30 s, a odmowa kończy scenariusz porażką, chyba że ją
    przewiduje (G2, G3, R8, N3, N4, K5). B1, B2, B3 i B6 czytają też dziennik wtyczki
    (`vtherm_smart_boiler/journal`): oddanie kotła przed „zatrzymano” i ponowne przejęcie po
-   „uruchomiono” — po zabiciu bez oddania. E4 i Q1 sprawdzają, że granica korekty komfortu jest
-   zapisana dokładnie (L12).
+   „uruchomiono” — po zabiciu bez oddania. B1, B3, B5 i B6 sprawdzają też kopię historii
+   (I14.23): start odczytał kopię, a potem rejestrator tylko od jej końca (diagnostyka wtyczki,
+   `history_start`, i jej wiersz w logu), a dni i palenia na stronie kotła po starcie są takie
+   same jak przed zatrzymaniem (`devenv/j4/history_copy.py`). E4 i Q1 sprawdzają, że granica
+   korekty komfortu jest zapisana dokładnie (L12).
    - Na poziomie zaawansowanym sygnał „Nastawa termostatu przewodowego”
      `sensor.otgw_sim_thermostat_room_setpoint` (własne ustawienie termostatu ściennego, 21 °C w godzinach 06:00–22:00
      i 17 °C poza tym czasem, UTC).
@@ -258,17 +261,29 @@ niezauważony), `relay_wifi_loss`, `relay_switch` (automatyka albo jego przycisk
 `set_fault` — oraz własnej usługi atrapy `opentherm_gw.reset_gateway` i opcji (przez nie przełącza się sterowanie: „Tryb sterowania”, „Sterowanie włączone”, I11), a także
 testowego wstrzykiwacza usterek `j4_faults` (w instancji 1, przez `configuration.yaml`): `monitor` (własny
 monitor wtyczki zawodzi albo znów działa), `restart_with_stores` (wpis zatrzymany, jego magazyny danych
-podmienione lub usunięte tak, jak zostawia je awaria, utrata pliku albo inna wersja, i wpis uruchomiony ponownie) oraz
+podmienione lub usunięte tak, jak zostawia je awaria, utrata pliku albo inna wersja, i wpis uruchomiony ponownie;
+z `options`, `minor_version` i `leftovers` — wpis taki, jak zapisała go wcześniejsza wersja, i encje,
+które zostawiła, więc Home Assistant uruchamia przy starcie migracje wtyczki), `restore_entry` (własne
+opcje i wersja pomocnicza wpisu z powrotem, te pozostałości usunięte), `stored_entry` (wersja, wersja
+pomocnicza i opcje wpisu, jako odpowiedź) oraz
 `remove_options` (odpowiedzi zabrane z jego opcji, tak jak brakuje ich we wpisie utworzonym przed 0.2.2). Trafia
-tylko do testowego Home Assistanta i nigdy nie jest częścią wydania wtyczki. `configuration.yaml`
+tylko do testowego Home Assistanta i nigdy nie jest częścią wydania wtyczki. Y1 i Y2 uruchamiają wpis
+taki, jak zapisały go dwie wcześniejsze bety, zrobiony własnym skryptem konfiguracji i przejściem do
+stanu bazowego każdego tagu (`devenv/j4/upgrade_stores.py`), a potem przywracają wpis instancji
+(`devenv/j4/upgrade.py`). `configuration.yaml`
 instancji 1 zawiera też `input_boolean.j4_circuit_asks`, przełącznik, przez który obieg sterowany przez
 inną automatykę z E7 woła o ciepło; E7 dodaje ten obieg przez „Dodaj obieg” i usuwa go na końcu.
 Jej `input_boolean.j4_set_control` steruje automatyzacją „J4 set control”, która wywołuje
 `vtherm_smart_boiler.set_control`: I2 przełącza przez nią sterowanie i sprawdza, że ta sama akcja
 wywołana tokenem runnera — osoby — jest odrzucana; I1 zaznacza „Sterowanie włączone” razem z
-inną zmianą w „Trybie sterowania” (I11).
+inną zmianą w „Trybie sterowania” (I11). Jej `input_boolean.j4_living_heater` to drugie urządzenie
+w salonie: T4 robi dla niego termostat VT i termostat nadrzędny VT nad nim i nad termostatem zaworu
+pokoju, przez własny kreator VT, i usuwa oba na końcu; T5 zostawia łazienkę poza kotłem przez
+naprawę wtyczki i to cofa (I14.8, `devenv/j4/rooms.py`).
 P2 czyta to, co czyta strona kotła: instalację, krzywą ze szkicem, który niczego nie zapisuje, dni
-i palenia (`devenv/j4/page_checks.py`). Ich wyniki biorą się
+i palenia (`devenv/j4/page_checks.py`); P3 zapisuje ustawienia strony na pasku bocznym przy
+włączonym sterowaniu i odczytuje je z listy paneli Home Assistanta (I14.22,
+`devenv/j4/sidebar.py`). Ich wyniki biorą się
 ze stanów encji i liczników poleceń symulatora (atrybuty
 `sensor.boiler_sim_persistent_writes`: polecenia na ścieżkę, `ch_writes`, `relay_commands`,
 `dhw_enable_writes`; jego stan liczy tylko zapisy typu „zapisywany na stałe” (`persistent`)). Kryterium startów
