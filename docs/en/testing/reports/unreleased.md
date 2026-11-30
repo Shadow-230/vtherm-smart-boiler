@@ -11,9 +11,31 @@ Plain-language versions of this report: [`2026-10-11-test-report.md`](2026-10-11
 [`2026-11-22-i11-test-report.md`](2026-11-22-i11-test-report.md) (`qas` fcae678, 2026-11-22), and
 [`2026-11-24-test-report.md`](2026-11-24-test-report.md) (`qas` 7b34657 and 76559e7, 2026-11-22 to
 2026-11-24), and [`2026-11-29-test-report.md`](2026-11-29-test-report.md) (`qas` 01ef0a6 and bc1c71f,
-2026-11-27 to 2026-11-29).
+2026-11-27 to 2026-11-29), and [`2026-11-30-test-report.md`](2026-11-30-test-report.md) (`qas` 478f7da and
+65d4f8d, 2026-11-30).
 
-**Status: `qas` 01ef0a6 (code j, 2026-11-27 to 2026-11-29) and `qas` bc1c71f (code k,
+**Status: `qas` 478f7da (0.2.3-beta.2 and beta.3, code m) and `qas` 65d4f8d (code n) were checked on
+2026-11-30, narrowed by the owner to what changed (sections 4.13 and 4.14).**
+- Code m: 14 scenarios passed. Q6's precondition held in its first hour, then no trim came in 5 h
+  and the owner stopped it (L27).
+  - The checks by hand passed: the upgrades from beta.1 and beta.2 in place (with F26), the
+    history copy, heat now on helpers (after two void tries of the bench's own), the sidebar.
+    The zone outside the boiler passed in part.
+  - Two plugin findings: F26, the curve fitted at the update was up to 1.7 K colder on the coldest
+    days for a straight curve; F27, the hand-back to an entity's own control logged an error and
+    raised a false repair.
+  - The pack had seven gaps.
+- Code n fixes F26 and F27, both shown fixed, and adds the scenarios the gaps asked for.
+  - 17 scenarios passed: Y1, Y2, P3, B1, B3, B6, S1, S2, Z1–Z5, Z7, I1, C6, U1.
+  - T4 and T5 failed on the pack's own checks (L28): the diagnostics redact entity IDs, so their
+    room checks cannot be made. The plugin's part shows only in the room counts (4; then 2 and 3).
+  - Z6 failed one check before the crash, twice (L29, to triage). Its checks of the crash's
+    outcome passed.
+  - B5 failed on a 1-s difference of the history copy (F28, cosmetic).
+  - The wall thermostat's warning below 18 °C passed by hand.
+  - Q6 was still running at the time of writing, and Z8 is due a day after Z7.
+
+**Earlier status: `qas` 01ef0a6 (code j, 2026-11-27 to 2026-11-29) and `qas` bc1c71f (code k,
 2026-11-28/29), steps I12 and I13, were checked, narrowed by the user to what changed (sections
 4.11 and 4.12).**
 - Code j's first build, `qas` 434f767, never took the boiler on a real VT: control stayed blocked
@@ -99,18 +121,18 @@ the code since `qas` c488e90 is not tested here yet. How reports are made:
 | | |
 |---|---|
 | Version | 0.2.3-beta.3 in the manifest, a beta (the owner, 2026-11-30); 0.2.3-beta.2 and 0.2.3-beta.1 before it (2026-11-29/30) |
-| Plugin code tested | (a) `dev` at 9df2f06 — instance 1's first run, 2026-10-08/09; (b) `dev` through I6 (737b2db … b832a0e) — instances 6 to 8 and instance 1's second run, 2026-10-09/10; (c) `dev` through G11 (4378e02, with #51's F7 fix) — instances 1, 2–5, 7 and 8 from 2026-10-10 16:45 UTC; instance 6 runs `dev` through I7 (663983d) for the user to look at live, untested; (d) `qas` at c488e90 (#133, the same files as `dev` a614299: I8, I9, the mutation tests' fixes #110–#120, VT 10.5.1, #127–#132) — instances 1, 2–4, 6 and 7 on 2026-10-14 (section 4.6), deployed from a detached checkout of that commit; (e) `qas` at b96016c (#162: K4 from the research, Home Assistant 2026.10.4, ready for 2026.11 and VT 10.6, and the J4 tools of #158–#161) — all eight instances, 2026-11-18 to 2026-11-21 (section 4.7), deployed from a detached checkout of that commit by the test bench's own deploy tool; (f) `dev` at 98d135e (#163–#177, step I10: the Boiler page and its cards) — instances 3, 4 and 5, 2026-11-20/21 (section 4.8); (g) `qas` at fcae678 (#199: #178–#198 — I10's fixes, I11, the pre-J4 fixes) — all eight instances, 2026-11-22 (section 4.9), instances 2, 3 and 5 updated in place; (h) `qas` at 7b34657 (#206: #200–#205 — the recalibrated house and the light bedroom, the comfort correction's text, F6, F20 and P2) — all eight instances, 2026-11-22 to 2026-11-24 (section 4.10); (i) `qas` at 76559e7 (#210: #207–#209 — the OTGW firmware's entities without a device, control blocked through an integration that declares a cloud, docs) — instances 5, 6 and 8, 2026-11-23, from a checkout of its own; (j) `qas` at 01ef0a6 (2545fd9 #212–#244: I12, I12.16–I12.19, I13, the tests on Home Assistant 2026.11; 434f767 #245/#246; #247/#248: I12.20) — all eight instances, 2026-11-27 to 2026-11-29 (section 4.11), after `qas` 434f767 failed at its setup (F22); (k) `qas` at bc1c71f (#250–#263: I12.21–I12.28) — instances 1, 2, 3, 7 and 8, 2026-11-28/29 (section 4.12), from a checkout of its own; (l) `dev` at a78d15f for 0.2.3-beta.2 (#278–#294: I14's first part — the underfloor question, °F, the modulation cap's removal, the setup in two parts, the boiler interface and signals, gas use, uncounted thermostats, texts, the monitor without settings, the boiler's stops, the hot-water setpoint, the plugin's memory, the page): GitHub's automated tests only, with the newest VT, SmartPI and `vtherm_api` (run 46326160590, 2026-11-30, all passed); no J4 on these changes before the release — the scenarios to repeat are in each pull request's "J4 impact"; (m) `qas` with `dev` at 92c22ea for 0.2.3-beta.3 (#299–#308: I14.11–I14.13, I14.20–I14.23, the page's later items, the ignition counters' 0, heat now's limits): GitHub's automated tests; J4 on `qas`, started by the owner before the release (2026-11-30); then #311–#315 (a test's wait, the Boiler page's drawing with a mixed circuit and with 4–5 circuits, a dropped connection on the page): the page and a test only, GitHub's automated tests; J4 on `qas` 478f7da, 2026-11-30, narrowed by the owner to the changes since bc1c71f: 14 scenarios passed, Q6 stopped on its precondition again, the checks by hand fine — its findings F26 (the curve fit colder on the coldest days) and F27 (the hand-back to the boiler's own control alarming) and the pack's seven gaps fixed in #325–#327 (the testing session's report is not in this file yet); (n) `qas` at 65d4f8d, also in 0.2.3-beta.3 (#317–#327: the values, alarms and verdict on published evidence, the J4 report's fixes, the test pack): GitHub's automated tests, the early warnings included (#328, 2026-11-30, all passed); no J4 on these changes before the release — the scenarios to repeat are in #328's "J4 impact" |
+| Plugin code tested | (a) `dev` at 9df2f06 — instance 1's first run, 2026-10-08/09; (b) `dev` through I6 (737b2db … b832a0e) — instances 6 to 8 and instance 1's second run, 2026-10-09/10; (c) `dev` through G11 (4378e02, with #51's F7 fix) — instances 1, 2–5, 7 and 8 from 2026-10-10 16:45 UTC; instance 6 runs `dev` through I7 (663983d) for the user to look at live, untested; (d) `qas` at c488e90 (#133, the same files as `dev` a614299: I8, I9, the mutation tests' fixes #110–#120, VT 10.5.1, #127–#132) — instances 1, 2–4, 6 and 7 on 2026-10-14 (section 4.6), deployed from a detached checkout of that commit; (e) `qas` at b96016c (#162: K4 from the research, Home Assistant 2026.10.4, ready for 2026.11 and VT 10.6, and the J4 tools of #158–#161) — all eight instances, 2026-11-18 to 2026-11-21 (section 4.7), deployed from a detached checkout of that commit by the test bench's own deploy tool; (f) `dev` at 98d135e (#163–#177, step I10: the Boiler page and its cards) — instances 3, 4 and 5, 2026-11-20/21 (section 4.8); (g) `qas` at fcae678 (#199: #178–#198 — I10's fixes, I11, the pre-J4 fixes) — all eight instances, 2026-11-22 (section 4.9), instances 2, 3 and 5 updated in place; (h) `qas` at 7b34657 (#206: #200–#205 — the recalibrated house and the light bedroom, the comfort correction's text, F6, F20 and P2) — all eight instances, 2026-11-22 to 2026-11-24 (section 4.10); (i) `qas` at 76559e7 (#210: #207–#209 — the OTGW firmware's entities without a device, control blocked through an integration that declares a cloud, docs) — instances 5, 6 and 8, 2026-11-23, from a checkout of its own; (j) `qas` at 01ef0a6 (2545fd9 #212–#244: I12, I12.16–I12.19, I13, the tests on Home Assistant 2026.11; 434f767 #245/#246; #247/#248: I12.20) — all eight instances, 2026-11-27 to 2026-11-29 (section 4.11), after `qas` 434f767 failed at its setup (F22); (k) `qas` at bc1c71f (#250–#263: I12.21–I12.28) — instances 1, 2, 3, 7 and 8, 2026-11-28/29 (section 4.12), from a checkout of its own; (l) `dev` at a78d15f for 0.2.3-beta.2 (#278–#294: I14's first part — the underfloor question, °F, the modulation cap's removal, the setup in two parts, the boiler interface and signals, gas use, uncounted thermostats, texts, the monitor without settings, the boiler's stops, the hot-water setpoint, the plugin's memory, the page): GitHub's automated tests only, with the newest VT, SmartPI and `vtherm_api` (run 46326160590, 2026-11-30, all passed); no J4 on these changes before the release — the scenarios to repeat are in each pull request's "J4 impact"; (m) `qas` with `dev` at 92c22ea for 0.2.3-beta.3 (#299–#308: I14.11–I14.13, I14.20–I14.23, the page's later items, the ignition counters' 0, heat now's limits): GitHub's automated tests; J4 on `qas`, started by the owner before the release (2026-11-30); J4 on `qas` 478f7da (#310), 2026-11-30, narrowed by the owner to the changes since bc1c71f: 14 scenarios passed, Q6 without a trim in 5 h and stopped by the owner, the checks by hand passed but one in part — its findings F26 (the curve fit colder on the coldest days) and F27 (the hand-back to the boiler's own control alarming) and the pack's seven gaps fixed in #325–#327 (section 4.13); then #311–#315 in `qas` eeb7531 (a test's wait, the Boiler page's drawing with a mixed circuit and with 4–5 circuits, a dropped connection on the page): the page and a test only, GitHub's automated tests; (n) `qas` at 65d4f8d, also in 0.2.3-beta.3 (#317–#327: the values, alarms and verdict on published evidence, the J4 report's fixes, the test pack): GitHub's automated tests, the early warnings included (#328, 2026-11-30, all passed); J4 on `qas` 65d4f8d, 2026-11-30, narrowed to the changes (section 4.14): F26 and F27 shown fixed; three scenarios failing on the pack's or the runner's own checks (T4 and T5: L28; Z6: L29) and one on a 1-s difference in the history copy (F28); Q6 running, Z8 due a day after Z7 |
 | Test tools | branch `claude/j4-results`: the runner (`devenv/j4/run.py`, `paths.py`, `restart.py`, `corrections.py`), the simulator's services for the relay, the write types, the boiler and its lockout, and the configurations in `devenv/config/`. On 2026-10-12, after this run, the runner was brought to `dev` (#93) and its saving of the options adapted to I8's menu (`devenv/j4/walk.py`, `options.py`): each change goes through the item that asks it now — the read-backs among the boiler signals, the gateway's questions in the boiler interface, the hard maximum as the circuit's (E1), monitoring only as the control mode (G2), the underfloor zones in the circuit (U1, U2). Checked in-process against the real options flow over its REST API (`tests/integration/test_j4_walk.py`); first run in a test Home Assistant on 2026-10-14 (code d): every save and restore went through — E3, G1, G2, G3, R17 and the base of instances 2–4. Codes e and f: the runner of the tested commit, run from the test bench, which also set up each installation through the API (the test pack has no setup script yet), computed the starts criterion from the recorders, and drove the Boiler page in headless Chromium (Playwright 1.64.1) logged in with the instance's token. Code j: the bench's setup script brought to I12 (VT's central boiler on its helper, the zones counted, VT's threshold 1); code k: the pack's own `devenv/j4/setup_instance.py` (I12.28) |
-| J4 started | 2026-10-08, by the user; code e: 2026-11-18, code f: 2026-11-20, code g: 2026-11-22, code h: 2026-11-22, code i: 2026-11-23, code j: 2026-11-27, code k: 2026-11-28, `qas` 478f7da: 2026-11-30, by the user |
+| J4 started | 2026-10-08, by the user; code e: 2026-11-18, code f: 2026-11-20, code g: 2026-11-22, code h: 2026-11-22, code i: 2026-11-23, code j: 2026-11-27, code k: 2026-11-28, `qas` 478f7da (code m) and 65d4f8d (code n): 2026-11-30, by the user |
 
 ## 2. Environment
 
 | | |
 |---|---|
-| Home Assistant | 2026.9.3 (the test Home Assistants and CI); 2026.9.0 in CI, the oldest supported; 2026.11.2 in the test Home Assistants for codes e to i, 2026.11.3 for codes j and k (2026.10.4 the oldest supported since #155) |
-| Versatile Thermostat | 10.4.0 (codes a to c); 10.5.1 (code d, 2026-10-14); 10.6.5 (codes e to k) |
-| SmartPI | 0.4.0 (codes a to d); 0.6.7, the author's release (codes e to k) |
-| `vtherm_api` | 0.5.0, as Home Assistant installed it in the test Home Assistant; still 0.5.0 under VT 10.5.1 on 2026-10-14 (VT asks `>=0.5.0`, which the installed version meets); 0.6.0 only in CI's early warning; 0.9.0 for codes e to i (VT 10.6.5 asks for it); 0.13.1 for codes j and k (the plugin's diagnostics) |
+| Home Assistant | 2026.9.3 (the test Home Assistants and CI); 2026.9.0 in CI, the oldest supported; 2026.11.2 in the test Home Assistants for codes e to i, 2026.11.3 for codes j to n (2026.10.4 the oldest supported since #155) |
+| Versatile Thermostat | 10.4.0 (codes a to c); 10.5.1 (code d, 2026-10-14); 10.6.5 (codes e to n) |
+| SmartPI | 0.4.0 (codes a to d); 0.6.7, the author's release (codes e to n) |
+| `vtherm_api` | 0.5.0, as Home Assistant installed it in the test Home Assistant; still 0.5.0 under VT 10.5.1 on 2026-10-14 (VT asks `>=0.5.0`, which the installed version meets); 0.6.0 only in CI's early warning; 0.9.0 for codes e to i (VT 10.6.5 asks for it); 0.13.1 for codes j and k (the plugin's diagnostics); not recorded for codes m and n |
 | Python | 3.14 |
 | Test Home Assistant | the dedicated test LXC (Debian 13, Docker, the firewall on the Proxmox host blocking the home network: T-25 passed), eight instances: 1 the gateway with an OpenTherm wall thermostat; 2–5 the starts criterion; 6 the relay; 7 the entity path (a held device); 8 a stand-alone gateway. On 2026-10-14 instances 2–4 were set as instance 1 (`configuration`, the base walked; the starts criterion's house is to be set again for its next run); the LXC had run since 2026-10-08 14:34 UTC, and a partial check passed: the home router out of reach from the LXC and from a Home Assistant container, a public address in reach. Codes e and f: each instance cleared first (its earlier state kept on it) — except instance 4 for code f, updated in place with its history — set up afresh through the API, and restarted once — control waits for a restart after VT's central configuration is made (F5). Roles moved during the run: 1 the gateway, then the starts criterion (5-min cycle); 2–5 the starts criterion (15-min cycle), then 2 the gateway for Q1's second run; 6 the relay, then the gateway, then the starts criterion (5 min); 7 the entity path, then the gateway, then the starts criterion (5 min); 8 a stand-alone gateway, then the gateway, then the starts criterion (5 min). For I10.10: 3 a fresh full gateway, 4 a gateway updated in place with two days of history, 5 the relay. Code h: 2, 3, 4 and 7 the starts criterion (15-min cycle); 1 the gateway for Q5 alone; 5 the relay, then the gateway; 6 the entity path, then the gateway; 8 a stand-alone gateway, then the gateway. Code i: 6 the gateway, 5 the relay, 8 the entity path, then a stand-alone gateway |
 
@@ -737,6 +759,123 @@ Checks by hand on instance 2:
 | The hold: VT's helper turned off for 5 s, then for 40 s | pass: 5 s — CH stayed on; 40 s — CH off 36 s after the helper; back on — CH on 5.5 s after it |
 | The 3-h outdoor mean through a control switch, a restart and a settings change | pass: −15 °C for 60 min, then +5 °C: the curve's outdoor −1.7 (the mean); −1.6 after control off and on (the entry reloaded); −1.6 after the restart with the simulator's outdoor back at 3 °C. A first settings save had no change and reloaded nothing; redone with one (the ramp 1.0 → 1.5 → 1.0, 2026-11-29 02:15–02:18, the outdoor at +10 °C): the entry reloaded, the curve's outdoor 1.9 before, 2.0 after each save. The new sensor equal to it, `mean_hours` 3.0. The 12-h underfloor mean shares the code; not run |
 
+### 4.13 `qas` 478f7da: 0.2.3-beta.2 and beta.3, narrowed to the changes (code m's J4, 2026-11-30, I14)
+
+**`qas` 478f7da** holds 0.2.3-beta.2 (3ddd49c, never on the bench before) and beta.3 (#299–#309). The
+run compared it with bc1c71f, which is beta.1's code. Scope: the owner's "plan the tests by the
+changes made, and do not pointlessly test every function" (2026-11-30, in Polish).
+
+Each change was mapped to the scenarios that bring it about, plus the open items of code k (W2,
+T3, Q6). The upgrade, heat now, the history copy, a zone outside the boiler and the sidebar had
+no scenario yet, so they were checked by hand.
+
+The instances:
+- **Fresh, set up by the pack's script:** 2 and 3 (gateway), 5 (entity), 6 (stand-alone), 7 (relay).
+- **Upgraded in place** from their earlier versions:
+  - 1, from bc1c71f, with the modulation cap ticked;
+  - 4, from 01ef0a6, the starts criterion's straight curve;
+  - 8, from bc1c71f to beta.2's 3ddd49c (its hot-water setpoint switched on), then to 478f7da;
+  - 7 again, from a fresh bc1c71f gateway with the cap in force.
+
+The evidence is kept on the test bench (`results/vtherm_smart_boiler/2026-11-30-j4-478f7da-*`).
+
+| Scenario | Instance (role) | UTC | Result |
+|---|---|---|---|
+| S1 | 6 (stand-alone, fresh) | 07:41–07:42 | pass |
+| R1 | 7 (relay, fresh) | 07:41–07:43 | pass |
+| W2 | 2 (gateway, fresh) | 07:41–08:22 | pass: the setup script now gives the bath its own window settings (L22 fixed) |
+| T3 | 2 | 08:22–08:35 | pass: VT's safety mode after 10 min, the bedroom alone untrusted, trusted again (L25 closed) |
+| E1 | 2 | 08:35–09:06 | pass: the curve by slope through the page's save |
+| D8 | 2 | 09:06–10:03 | pass: the page saw the draw running, then ended (601 s); the hot-water enable never written |
+| P2 | 2 | 10:03–10:04 | pass: `vt_thresholds`, the page's bounds, `hot_water`, `heat_now` |
+| U1 | 5 (entity, fresh) | 07:41–09:22 | pass. The "Yes" of I14.1 is not asserted: the circuit was answered "no" at setup |
+| B3, B6, B1, B5 | 1 (gateway, upgraded) | 08:10–08:47 | pass |
+| C6 | 1 | 08:47–12:11 | pass: held 3 h with `outdoor_lost_` after 15 min, then the day's mean (`average_24h`), the issue gone with a reading back |
+| T1 | 7 (gateway, upgraded) | 08:14–08:46 | pass |
+| Q6 | 3 (gateway, fresh) | 07:41–12:34 | stopped by the owner: the precondition held in the first hour, then the living room and the bath fell about 1 K short at 70–91 % open; the correction read 0.0 at 10:32 and 12:32 (live reads; the recorder keeps no value) (L23 again, L27) |
+
+Checks by hand:
+
+| Check | Result |
+|---|---|
+| **The upgrade** (options minors 25 → 29, through 27 on 8) | pass. Underfloor question: a blocker and its repair until answered. Monitor's values: dropped. No entity lost. Statistics validation: empty. Memory at start + 10 min: 351 → 344 MiB (1), 377 → 330 MiB (4). Beta.2's hot-water section: left in the options, ignored. Its number: left behind, unavailable, nothing written (no value had been set: the simulator has no `set_hot_water_setpoint`) |
+| **The curve fitted at the update** | pass for the radiators: 1 within 0.30 K from −20 to +15 °C. The straight curve fell short (F26): 4 within 0.83 K on −18 … +15 °C, but colder than −18 °C the water was lower than before (−1.05 K at −20 °C, −1.69 K at −25 °C) |
+| **The modulation cap** | pass. On 1, ticked but never in force: nothing written at the upgrade. On 7, in force (70 %): the old version's own hand-back released it at its stop (`MM=-1`, once); the new version wrote nothing to the gateway after its start and raised no `modulation_cap_not_released` |
+| **The history copy** (I14.19, I14.23) | pass. The first start was a full read (38.9 s, 11 352 rows). Each of the 7 later starts or reloads on 1 read the copy (0.0–0.1 s, 17–106 rows), B6's kill included. The page's days were identical, and so were the burns ended before B3 |
+| **Heat now on Home Assistant helpers** (the simulator had no tank) | pass: the normal run (2 writes); a clean restart (the stop's job put the setpoint back); a crash with the device keeping its raise (the start's write); the boiler's confirmation frozen (3 tries 3 min apart, `heat_now_not_returned`, `not_back`, no 4th write); the 30-min wait; the day's limit of 5 |
+| **A zone outside the boiler** (I14.8, the owner's N28) | pass: the repair named the bath, marked it, the bath no room, undone. "Gives no heat" and the Rooms tile were not checked |
+| **The sidebar settings** (I14.22) | pass: applied within 0.5 s with control on, no reload, no hand-back |
+| **Every fresh setup** (I14.4–I14.7, I14.12) | pass: options minor 29, VT's thresholds suggested, the page's curve set but on the relay, which has none; `zone_cycle_short` raised within 10 s on four of the five (the bench's VT cycle). The second part of the setup (`setup_unfinished`, `vt_reload_once`, the reload dialog) did not come about |
+
+On 5 (entity path), after U1 switched control off, the hand-back logged ERROR "not confirmed",
+was re-sent at each reload, and then raised `hand_back_taken_by_other`. The device's own control
+taking the value back is what that path expects (F27).
+
+The owner was also shown the Boiler page's drawing of a mixed circuit and of a separate underfloor
+circuit, from the pack's preview.
+
+### 4.14 `qas` 65d4f8d: the fixes after code m's J4, the values on published evidence and the new scenarios (code n, 2026-11-30)
+
+**`qas` 65d4f8d** (#317–#327) brings:
+- the fixes for F26 (the fit never colder on cold days) and F27 (the hand-back to the device's own
+  control);
+- heat now's raise from the entity's own value;
+- control's defaults on published evidence: the outdoor hold 1 h, the boiler's technology asked,
+  hot-water priority;
+- the monitor's values (the wall thermostat's warning below 18 °C), the flue-gas default (options
+  minor 30) and the verdict by outdoor bands;
+- the scenarios code m asked for: Y1, Y2, T4, T5, P3, Z1–Z8, the history copy asserted in B1, B3,
+  B5 and B6, and Q6's new setup.
+
+`qas` eeb7531 before it (#311–#315) touches the page and one test's wait only. Scope: the owner's "Wykonaj i publikuj"
+(2026-11-30), i.e. what changed.
+
+The instances:
+- **Updated in place,** each backed up first (`config/.pre-65d4f8d-2026-11-30`), keeping SmartPI's
+  learned state, which Q6 on 3 needs: 1, 2, 3, 5 and 8, and 7 during the run, to run I1 sooner.
+- **Fresh:** 6, the stand-alone instance now holding the simulator's tank.
+- **Restored:** 4, to its 01ef0a6 state (the straight curve of F26), then updated.
+
+The pack's gateway base moved to slope 0.97 / shift 1.3, the old base refitted after F26. The
+updated instances kept 0.96 / 1.5, so the first Y1, Y2, B3, B6 and Q6 were NOT RUN at 18:44.
+They ran after `base.py gateway`.
+
+The evidence is kept on the test bench: `results/vtherm_smart_boiler/2026-11-30-j4-65d4f8d-*`,
+`results/vtherm_smart_boiler/65d4f8d/` (`evidence-closing.txt`: the deployed commit, the backups,
+the options' minor version, F27's writes) and `logs/65d4f8d/`.
+
+| Scenario | Instance (role) | UTC | Result |
+|---|---|---|---|
+| S1, S2 | 6 (stand-alone, fresh) | 18:44–18:59 | pass |
+| Y1 | 1 (gateway) | 18:59–19:03 | pass. From beta.1's stores: minor 30, the flue-gas default moved, the crashed run's hand-back made with the cap released, the underfloor blocker with its repair until answered, the curve within 1 K over its heating range and never colder at the cold end |
+| Y2 | 1 | 19:03–19:06 | pass. From beta.2's: minor 30, the curve, its hot-water entity left over and unavailable, nothing written for hot water, no issue for the leftovers |
+| T4 | 1 | 19:06–19:11 | FAIL on one check, the pack's (L28). Of the rest, those not read from the redacted IDs passed: no issue for the parent, the room named by it, control holds; the diagnostics count 4 rooms, so the parent is not counted |
+| T5 | 1 | 19:11–19:23 | FAIL on two checks, the pack's (L28). Of the rest, those not read from the redacted IDs passed: the repair named the bath (15 s), its form saved, the issue went, the bath never the critical zone, control holds; the diagnostics count 2 rooms while it is marked and 3 after |
+| P3 | 1 | 19:24–19:26 | pass: saved with control on, the page as saved in `get_panels`, no reload, nothing handed back; the defaults back the same way |
+| B3, B6, B1 | 2 (gateway) | 18:59–19:08 | pass: the history from the copy (B3 22 rows, B6 106), the page's days and burns as before |
+| B5 | 2 | 19:08–19:35 | FAIL on the copy check only (F28): one burn 1 s earlier at both ends after the reloads. One loop, control as left |
+| Z1 | 6 (tank) | 18:59–19:04 | pass: 50 → 56 °C through the user's entity (the difference from the entity), confirmed, back, two writes |
+| Z2 | 6 | 19:04–19:39 | pass: refused for 30 min after a run's end, by the action and the page, naming the time; a run after it |
+| Z3 | 6 | 19:39–19:43 | pass: the day's limit |
+| Z4 | 6 | 19:43–19:59 | pass: the confirmation frozen, three returns 180 s apart, then the repair, `not_back`, no fourth write; seen back, the issue gone |
+| Z5 | 6 | 19:59–20:02 | pass: a clean restart while waiting; the stop's job put 50 °C back, nothing more written |
+| Z6 | 6 | 20:02–20:05, again 20:10–20:13 | FAIL on one check both times (L29, to triage): the entity was not read at 56 °C within 30 s before the kill, though 56 °C was written and the phase was "waiting". The checks of the crash's outcome passed: the gateway kept 56 °C through `docker kill`, the start wrote 50 °C once and it was confirmed, writes exactly 56 and 50, recovered, no issue |
+| Z7 | 6 | 20:05–20:09 | pass: the ignition counters' true 0 read as 0 (#301); 2 failed starts and a flame loss no alarm, a third the alarm; resets count nothing |
+| I1 | 7 (gateway) | 19:09–19:12 | pass: "Control on" with hot-water priority changed: the new run took the boiler, nothing handed back |
+| C6 | 8 (gateway) | 19:21–20:34 | pass: the outdoor reading held 1 h with `outdoor_lost_` after 15 min, then the day's mean, back on a reading. Its new check of a ramped return could not be seen: the day's mean already stood near the curve ("no fall to see") |
+| U1 | 5 (entity) | 18:44–20:25 | pass |
+| Q6 | 3 (gateway) | from 18:59 | running at the time of writing |
+| Z8 | 6 | — | a day after Z7, from 2026-12-01 20:09 UTC |
+
+Checks by hand:
+
+| Check | Result |
+|---|---|
+| F26 on 4 (its 01ef0a6 store, the straight curve) | pass: fitted to slope 1.14 / shift 1.0. Never colder than before at or below −15 °C: equal at −25 °C, +0.45 … +0.90 K from −22 to −15 °C. Within 1.15 K over −15 … +15 °C, as the changelog's "1.6 °C for a straight curve" allows. Above +15 °C it is colder than code m's fit (−1.12 against −0.83 K at +15 °C, −2.00 against −1.82 K at +18 °C), which the changelog allows there |
+| F27 on 5, after U1 | pass: one hand-back (20 then 0) at 20:24:50, nothing sent again, no ERROR or WARNING from the plugin, no `hand_back_taken_by_other` |
+| The wall thermostat's warning below 18 °C (#318), on 8 | pass. At 18 °C: no warning. At 17 °C: "low" at the first read, 90 s after, and the repair `wall_thermostat_fallback` ("17 °C", limit "18 °C") after 30.5 min. Back to 21 °C: both gone |
+| Every update in place | pass: no blocker (the restored 4: the underfloor blocker, as expected), logs clean, options minor 30 |
+
 ## 5. The starts criterion
 
 Four runs side by side (instances 2 to 5, `devenv/config/starts.yaml`): the plugin's control
@@ -948,6 +1087,23 @@ measured (the user left the starts runs out), so how far the hold lowers the rat
 - Code e, an entry stored by an older version taken to counting VT's devices (#136, "Count: Zones"
   kept for it), a check in the run's plan: not seen. Every instance was set up afresh, and instance
   4's update in place kept the same entry version, so no migration ran. Covered in-process only.
+- Code m, the setup's `setup_unfinished`, `vt_reload_once` and the reload dialog: the pack's script
+  finishes the whole setup and restarts Home Assistant within a minute, so none comes about.
+- Code m, beta.2's hot-water setpoint with a value set before the upgrade: the simulator's gateway
+  has no `set_hot_water_setpoint`; Y2 (code n) covers the leftover entity.
+- Code m, the zone outside the boiler's "gives no heat", Rooms tile and low-flow path: not checked
+  by hand; T5 (code n) covers the room count and the critical zone.
+- Code m, Home Assistant's own start time against bc1c71f: only the plugin's history read time is
+  shown.
+- Codes m and n, unchanged since they passed on code k or h: Q1, Q2, Q5, L1, H1, E2–E7, F1, C7, V1–V5,
+  T2, B2, B4, K1–K5, M1, I2, W1, N*, R2+ and the relay timers, U2, and the starts criterion.
+- Code n, the verdict and its outdoor bands (seven days of data), the OTGW firmware's MQTT labels,
+  a flue-gas sensor's migration, oil, a changed boiler type: covered in-process only.
+- Code n, Z8 (the week's ignition warning) needs Z7's rises a day old: due on 2026-12-01.
+- Code n, unchanged since they passed on code m: W2, T3, E1, D8, P2, T1, R1.
+- Code n, the page's drawing and its reconnection (#312–#315): no scenario draws the page.
+- Codes m and n, M2 (the modulation cap) and Q3 (the curve's Auto room temperature): removed with
+  the code.
 
 ## 7. Findings and known limits
 
@@ -1001,11 +1157,17 @@ Status on the morning of 2026-10-11: N2 passed again (code c); N8 running again 
 | F25 | code j: with VT's decision unknown (the helper neither on nor off) and the zones known, the control state's reason read `zones_unknown` | low | fixed (I12.21): `vt_decision_unknown` (V5) |
 | L20 | VT 10.6.5's central boiler thresholds default to 0, and 0 turns a threshold off: with both at 0 VT never switches the helper and nothing heats. The test environment said "thresholds at VT's defaults" | setup, documents | the bench set the device threshold to 1; the documents and the user guide say so (I12.24), the pack's setup script sets it (I12.28) |
 | L21 | code j, the runner: H1 expected the plugin to hold its command through the zones' recognition; on code j no recognition period began, VT itself switched the helper off as its zones went, and the plugin followed it (I12.8). Both happen — on code k the plugin held its command through recognition — and the runner now accepts either; E6 compared a switch-off with the valves sampled 2–5 s before it, while the plugin now follows within milliseconds | the runner | fixed (I12.25); both pass on code k |
-| L22 | code k, the pack's setup script gives the bath its window sensor but leaves "use the central window settings" ticked; the central configuration has no window delay, so VT's window manager is not configured and W2 is not run | the test pack | open: the bath's own window settings (delay 30 s), made by hand on instance 2, let W2 pass |
+| L22 | code k, the pack's setup script gives the bath its window sensor but leaves "use the central window settings" ticked; the central configuration has no window delay, so VT's window manager is not configured and W2 is not run | the test pack | fixed in the pack (#265): W2 passed on code m with a fresh setup |
 | L23 | code k, Q6: with the curve raised (design 65 °C, the water 42–46 °C at +3 °C) the living room and the bath fell 1.1–1.5 K under their setpoints (the bedroom within 0.45 K) and VT's duty read 86–100 % at the end (L5), so the trim's precondition — every room under 70 % open, none short — was never met and the plugin rightly did not trim; Q6 does not check its precondition | the test pack | open: the trim below the curve is still not shown on the bench |
 | L24 | VT re-checks its activation delay's condition at its end and restarts it when the count of active devices drops between TPI pulses: 120 s became about 6 min on the relay (by hand). VT's own behaviour; "Gives no heat" showed `activation_delay` throughout | VT | none here |
-| L25 | VT's safety event cannot be shown on the bench: the simulator's thermometer failure makes the sensor unavailable, which the plugin's thermometer rule covers first (T2); the safety path needs a sensor that stays available but stops reporting | the test environment | in-process tests |
+| L25 | VT's safety event cannot be shown on the bench: the simulator's thermometer failure makes the sensor unavailable, which the plugin's thermometer rule covers first (T2); the safety path needs a sensor that stays available but stops reporting | the test environment | closed: `freeze_room_sensor` and T3 (#267); T3 passed on code m |
 | L26 | "Reload VT once" did not appear on any fresh setup (codes j and k): VT 10.6.5 handed its thermostats over at once when the plugin registered | none | none |
+| F26 | code m: the curve fitted at the update was colder than the old one on the coldest days for a straight curve — on instance 4 (exponent 1, offset 5) −1.05 K at −20 °C and −1.69 K at −25 °C, beyond the changelog's "about 0.8 °C"; the radiator curve stayed within 0.30 K from −20 to +15 °C | low | fixed in code n (#326): on instance 4's same store never colder at or below −15 °C, within 1.15 K over −15 … +15 °C (the changelog now says 1.6 °C for a straight curve) |
+| F27 | code m: on the entity path whose hand-back lets the device's own control resume, the hand-back was judged "not confirmed" (ERROR, sent again at each reload), then "another controller holds" with the repair `hand_back_taken_by_other` — seen also on code j (instance 7) | low, noise | fixed in code n (#326): after U1 one hand-back, nothing sent again, no ERROR, no repair |
+| F28 | code n, B5: after three reloads one burn read from the history copy is 1 s earlier at both ends than before them — the copy keeps whole seconds (`core/history_store.py`, `math.floor`), the live analysis fractions, and B5 compares rounded seconds | cosmetic | to decide: round in the copy, or compare within 1 s |
+| L27 | code m, Q6: with HIGH_CURVE at slope 1.2 (44.5 °C at +3 °C) and the setpoints at room + 0.2 K the precondition held in the first hour, then the living room and the bath fell about 1 K short at 70–91 % open and the correction read 0.0 at 10:32 and 12:32 (live reads) — L23 again | the pack | code n's new setup (slope 2.3, every room at 18 °C) |
+| L28 | code n, T4 and T5: their room checks compare real entity IDs with the plugin's diagnostics, which redact them to `entity_N` (`diagnostics.py`), so they never match, and some checks pass whatever happens; the plugin's part shows only in the room counts | the pack | read the rooms from an unredacted source, or compare counts |
+| L29 | code n, Z6: `held_run`'s first check — the user's setpoint entity showing the raise within 30 s — failed twice in Z6 while it passes in Z5, though the raise was written and the phase was "waiting"; the crash's outcome checks passed | the runner | to triage |
 
 The runner's own faults found and fixed during J4, none the plugin's: timings inside the relay
 rule's confirmation window; preconditions not met (rooms at target before a fault, a VT cycle that
