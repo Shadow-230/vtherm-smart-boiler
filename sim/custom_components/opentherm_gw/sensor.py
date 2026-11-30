@@ -1,7 +1,9 @@
 """The boiler device's "Control setpoint 1" — the gateway's read-back: its acknowledgement of a
 command at once, then what the boiler gets — and the thermostat device's "Room setpoint 1" and
-"Room temperature 1" of a wall thermostat that sends them, and the boiler's water pressure, with
-its 0.0 after a gateway reset (TB-38)."""
+"Room temperature 1" of a wall thermostat that sends them, the boiler's water pressure, with
+its 0.0 after a gateway reset (TB-38), the boiler's ignition counts (IDs 113 and 114, with the
+same 0 after a reset), and, with a hot-water tank, its temperature (ID 26) and the setpoint the
+boiler confirms (ID 56), by the real integration's keys."""
 
 from __future__ import annotations
 
@@ -34,6 +36,24 @@ async def async_setup_entry(
         for device, key, name, value, failable in readings
     )
     async_add_entities([Pressure(hub, gateway_id)])
+    # The boiler's own counts, by the OTGW firmware's names for IDs 113 and 114.
+    async_add_entities(
+        Counter(hub, gateway_id, key, name, counter)
+        for key, name, counter in (
+            ("unsuccessful_burner_starts", "Unsuccessful burner starts", "failed_ignitions"),
+            ("flame_signal_too_low", "Flame signal too low", "flame_losses"),
+        )
+    )
+    if hub.sim.has_tank():
+        # pyotgw 2.2.3's keys, on the boiler device as the real integration has them.
+        tank = (
+            ("boiler", "dhw_temp", "Hot water 1 temperature", dhw_temperature, None),
+            ("boiler", "dhw_setpoint", "Hot water setpoint", dhw_setpoint, None),
+        )
+        async_add_entities(
+            Temperature(hub, gateway_id, device, key, name, value, failable)
+            for device, key, name, value, failable in tank
+        )
 
 
 def read_back(sim: Gateway) -> float | None:
@@ -46,6 +66,14 @@ def room_setpoint(sim: Gateway) -> float | None:
 
 def room_temperature(sim: Gateway) -> float | None:
     return sim.wall_room()
+
+
+def dhw_temperature(sim: Gateway) -> float | None:
+    return sim.gateway_dhw_temperature()
+
+
+def dhw_setpoint(sim: Gateway) -> float | None:
+    return sim.gateway_dhw_setpoint()
 
 
 class Temperature(StubEntity, SensorEntity):
@@ -96,3 +124,18 @@ class Pressure(StubEntity, SensorEntity):
     def native_value(self) -> float | None:
         value = self.hub.sim.gateway_pressure()
         return None if value is None else round(value, 2)
+
+
+class Counter(StubEntity, SensorEntity):
+    """One of the boiler's ignition counts: a true 0 is a reading, and so is the gateway's 0
+    after its reset, until its poll reads the count again."""
+
+    _attr_state_class = SensorStateClass.TOTAL_INCREASING
+
+    def __init__(self, hub: Hub, gateway_id: str, key: str, name: str, counter: str) -> None:
+        super().__init__(hub, gateway_id, "boiler", key, name)
+        self._counter = counter
+
+    @property
+    def native_value(self) -> int | None:
+        return self.hub.sim.gateway_counter(self._counter)
