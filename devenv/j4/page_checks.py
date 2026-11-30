@@ -1,5 +1,6 @@
 """J4: what the Boiler page reads from the plugin, checked as the page depends on it — the
-installation, the curve with a draft, the days and the burns (scenario P2 in ``run.py``). Pure, so
+installation, the curve with a draft, the days, the burns and the hot-water charges (scenario P2 in
+``run.py``). Pure, so
 that the in-process test (``tests/integration/test_j4_page.py``) holds these checks against the
 plugin's real commands. Each function returns what is wrong, in words; nothing means all is well.
 """
@@ -108,6 +109,33 @@ def days_problems(answer: Mapping[str, Any]) -> list[str]:
         problems.append("the signature lacks its parts")
     if "gas_unit" not in answer:
         problems.append("no gas unit")
+    return problems
+
+
+def hot_water_problems(answer: Mapping[str, Any]) -> list[str]:
+    """I14.20: the boiler's hot-water charges — whether "hot water active" is mapped, the last
+    charge ended and the one running (each with its times), today's count and time, and the
+    start difference (a size and its charges) or none."""
+    if not isinstance(answer.get("mapped"), bool):
+        return [f"mapped: {answer.get('mapped')!r}"]
+    problems: list[str] = []
+    for key, ended in (("last", True), ("ongoing", False)):
+        charge = answer.get(key)
+        if charge is None:
+            continue
+        if not isinstance(charge, Mapping) or not _number(charge.get("start")):
+            problems.append(f"{key}: {charge!r}")
+        elif ended != _number(charge.get("end")):
+            problems.append(f"{key}'s end: {charge.get('end')!r}")
+    if not (isinstance(answer.get("count"), int) and _number(answer.get("seconds"))):
+        problems.append(f"today: {answer.get('count')!r}, {answer.get('seconds')!r}")
+    difference = answer.get("start_difference")
+    if difference is not None and not (
+        isinstance(difference, Mapping)
+        and _number(difference.get("kelvin"))
+        and isinstance(difference.get("charges"), int)
+    ):
+        problems.append(f"start difference: {difference!r}")
     return problems
 
 
