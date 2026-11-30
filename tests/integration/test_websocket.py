@@ -9,14 +9,16 @@ values, nothing saved — and the daily summaries; each from the running entry o
 from __future__ import annotations
 
 from dataclasses import replace
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
+from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.vtherm_smart_boiler.const import DOMAIN
-from custom_components.vtherm_smart_boiler.core.curve import HeatingCurve
+from custom_components.vtherm_smart_boiler.core.curve import HeatingCurve, curve_of
 from custom_components.vtherm_smart_boiler.core.daily import DaySummary
 from custom_components.vtherm_smart_boiler.core.limits import FlowLimits, limit_flow
 from custom_components.vtherm_smart_boiler.core.signals import Signal
@@ -73,7 +75,7 @@ async def test_nothing_running_answers_not_running(
     async_setup_websocket(hass)
     async_setup_websocket(hass)  # once per run: a second call changes nothing
     client = await connect(hass, hass_ws_client)
-    for command in ("installation", "curve", "days", "burns", "journal", "curve/save"):
+    for command in ("installation", "curve", "days", "burns", "journal", "hot_water", "curve/save"):
         reply = await client.ask(command)
         assert reply["success"] is False, command
         assert reply["error"]["code"] == "not_running"
@@ -95,11 +97,13 @@ async def test_the_installation_of_a_monitor_only_entry(
         Signal.FLOW.value: boiler.entity(Signal.FLOW),
     }
     assert view["entities"]["sidebar_page"] == entity_id(hass, entry, "switch", "sidebar_page")
-    assert set(view["boiler"]) == {"type", "dhw", "condensing"}
+    assert set(view["boiler"]) == {"type", "dhw", "condensing", "dhw_priority"}
+    assert view["hot_water_controls"] == {}  # I14.20: none picked
     assert view["curve"] is None  # monitoring only: control sets no water
     assert view["heat_demand"] is None  # no helper picked without control (I14.16)
     assert view["short_burn_min"] == 10.0  # the monitor's default
     assert view["vt_reload_needed"] is False  # I14.4: VT handed its rooms over
+    assert view["vt_thresholds"] is None  # I14.12: not asked without control, no tile
     for circuit in view["circuits"]:
         assert set(circuit) == {
             "id", "name", "control", "fixed_temperature", "max_flow", "needed", "zones",
@@ -192,10 +196,12 @@ async def test_the_curve_as_control_decides_it(rig: Rig, hass_ws_client: Any) ->
     view = (await client.ask("installation"))["result"]
     curve = view["curve"]
     assert curve is not None
-    assert (curve["design_outdoor"], curve["design_flow"]) == (-15, 55)
-    assert curve["entered"] is True
+    # I14.11: the slope and shift from the 20 °C reference, and the water at −15 °C they give.
+    assert (curve["slope"], curve["shift"]) == (1.0, 0.0)
+    assert (curve["room"], curve["design_outdoor"], curve["design_flow"]) == (20, -15, 55)
     assert (curve["hard_min"], curve["hard_max"]) == (loop.limits.hard_min, loop.limits.hard_max)
-    assert curve["room_auto"] is loop.room_auto
+    assert "room_auto" not in curve
+    assert "exponent" not in curve
     assert curve["advanced"] is (rig.entry.options.get("level") == "advanced")
 
     reply = await client.ask("curve", outdoor_from=-20, outdoor_to=20, step=1)
@@ -211,20 +217,22 @@ async def test_the_curve_as_control_decides_it(rig: Rig, hass_ws_client: Any) ->
     assert reply["result"]["problems"] == []
 
 
-async def test_the_curves_default_exponent_follows_the_rooms(rig: Rig, hass_ws_client: Any) -> None:
-    """I12.17: one circuit, the living room listed with convectors and the bedroom on no list —
-    a radiator: the curve control runs and the page shows takes the radiators' 1.3, not the 1.4
-    of the listed room alone (one circuit stores no room list since I12.11)."""
+async def test_the_rooms_do_not_bend_the_curve(rig: Rig, hass_ws_client: Any) -> None:
+    """I14.11: the curve is straight (``CURVE_BEND``), whatever the rooms — one circuit, the
+    living room listed with convectors and the bedroom a radiator: before, the rooms chose the
+    exponent (I12.17)."""
+    from custom_components.vtherm_smart_boiler.core.curve import CURVE_BEND
+
     rig.zones.add("bedroom", hvac_action="idle")
     living = rig.zones.entities["living"]
     entry_options = options(rig.zones) | {"circuits": [STRAIGHT_CIRCUIT | {"convectors": [living]}]}
     await set_up(rig, add_entry(rig, entry_options))
     coordinator = rig.entry.runtime_data
-    assert coordinator.config.control.loop.control.curve.exponent == 1.4  # the stored rooms only
-    assert coordinator.control_now().loop.control.curve.exponent == 1.3
+    assert coordinator.config.control.loop.control.curve.exponent == CURVE_BEND
+    assert coordinator.control_now().loop.control.curve.exponent == CURVE_BEND
     client = await connect(rig.hass, hass_ws_client)
     view = (await client.ask("installation"))["result"]
-    assert view["curve"]["exponent"] == 1.3
+    assert view["curve"]["slope"] == 1.0
     # I14.16: the helper VT's central boiler switches, for the page's heat-demand lane.
     assert view["heat_demand"] == rig.zones.helper
 
@@ -257,10 +265,11 @@ async def test_a_draft_is_checked_as_the_settings_check_it(rig: Rig, hass_ws_cli
     client = await connect(rig.hass, hass_ws_client)
     options = dict(rig.entry.options)
 
-    reply = await client.ask("curve", design_flow=24, room=21, step=5)
-    assert reply["result"]["problems"] == ["design_flow_too_low", "hard_min_not_below_design_flow"]
-    draft = HeatingCurve(design_outdoor=-15, design_flow=60, room=22, offset=2)
-    reply = await client.ask("curve", design_flow=60, room=22, offset=2, step=5)
+    # 20 + 0.2 · 35 − 5 = 22 °C at −15 °C: the lowest water above the whole curve.
+    reply = await client.ask("curve", slope=0.2, shift=-5, step=5)
+    assert reply["result"]["problems"] == ["hard_min_not_below_design_flow"]
+    draft = curve_of(1.2, 2.0)
+    reply = await client.ask("curve", slope=1.2, shift=2, step=5)
     points = dict(reply["result"]["points"])
     limits = rig.entry.runtime_data.config.control.loop.control.limits
     assert points[-10] == pytest.approx(limit_flow(draft.flow(-10), limits).value)
@@ -270,7 +279,7 @@ async def test_a_draft_is_checked_as_the_settings_check_it(rig: Rig, hass_ws_cli
 
 @pytest.mark.parametrize(
     "fields",
-    [{"exponent": 0}, {"hard_min": 60, "hard_max": 50}, {"design_outdoor": 25, "room": 21}],
+    [{"slope": 0}, {"hard_min": 60, "hard_max": 50}, {"slope": -1, "shift": 3}],
 )
 async def test_values_that_make_no_curve_are_named(
     rig: Rig, hass_ws_client: Any, fields: dict[str, float]
@@ -319,14 +328,9 @@ def test_flow_limits_refuse_what_the_command_names_invalid() -> None:
 # settings, so every check and the save are theirs.
 
 
-def curve_of(entry: Any) -> tuple[float | None, float | None, float | None]:
-    options = entry.options
-    curve = options.get("control", {}).get("curve", {})
-    return (
-        options.get("parameters", {}).get("design_outdoor"),
-        curve.get("design_flow"),
-        curve.get("offset"),
-    )
+def stored_curve(entry: Any) -> tuple[float | None, float | None]:
+    curve = entry.options.get("control", {}).get("curve", {})
+    return curve.get("slope"), curve.get("shift")
 
 
 async def test_a_curve_saved_from_the_page_is_saved_as_the_settings_save_it(
@@ -337,26 +341,25 @@ async def test_a_curve_saved_from_the_page_is_saved_as_the_settings_save_it(
     entry = rig.entry
     before = dict(entry.options)
 
-    reply = await client.ask("curve/save", design_outdoor=-12, design_flow=58)
+    reply = await client.ask("curve/save", slope=1.1, shift=1.5)
     assert reply["success"] is True
     assert reply["result"] == {"saved": True, "errors": {}}
     await rig.hass.async_block_till_done(wait_background_tasks=True)  # the settings' one reload
-    assert curve_of(entry)[:2] == (-12, 58)
+    assert stored_curve(entry) == (1.1, 1.5)
     # Nothing else of the options changed but what the curve's form writes.
     changed = {k for k in set(before) | set(entry.options) if before.get(k) != entry.options.get(k)}
-    assert changed <= {"control", "parameters"}
+    assert changed <= {"control"}
     assert rig.hass.config_entries.options.async_progress() == []
     view = (await client.ask("installation"))["result"]
-    assert (view["curve"]["design_outdoor"], view["curve"]["design_flow"]) == (-12, 58)
+    assert (view["curve"]["slope"], view["curve"]["shift"]) == (1.1, 1.5)
 
 
 async def test_a_curve_saved_from_the_page_keeps_every_other_stored_setting(
     rig: Rig, hass_ws_client: Any
 ) -> None:
-    """J4 I10.10, F16: the form shows the exponent and the fallback setpoint as suggested values,
-    not defaults; the page's save answers with what the form shows, so a stored exponent and
-    fallback setpoint stay as they were — only the asked change is saved."""
-    await start(rig, fallback_setpoint=45.0)
+    """J4 I10.10, F16: the page's save answers with what the form shows, so a stored shift and
+    every other control setting stay as they were — only the asked change is saved."""
+    await start(rig)
     entry = rig.entry
     control = entry.options["control"]
     rig.hass.config_entries.async_update_entry(
@@ -364,25 +367,21 @@ async def test_a_curve_saved_from_the_page_keeps_every_other_stored_setting(
         options={
             **entry.options,
             "level": "advanced",
-            "control": {**control, "curve": {**control["curve"], "exponent": 1.0, "offset": 1.5}},
+            "control": {**control, "curve": {"slope": 1.0, "shift": 1.5}},
         },
     )
     await rig.hass.async_block_till_done(wait_background_tasks=True)
     before = entry.options["control"]
     client = await connect(rig.hass, hass_ws_client)
 
-    reply = await client.ask("curve/save", design_flow=56)
+    reply = await client.ask("curve/save", slope=1.2)
     assert reply["result"] == {"saved": True, "errors": {}}
     await rig.hass.async_block_till_done(wait_background_tasks=True)
     after = entry.options["control"]
-    # The form may add what it fills by default (the curve's room), as the settings' own save.
-    assert {key: after["curve"].get(key) for key in before["curve"]} == {
-        **before["curve"], "design_flow": 56,
-    }  # fmt: skip
+    assert after["curve"] == {"slope": 1.2, "shift": 1.5}
     assert {key: after.get(key) for key in before if key != "curve"} == {
         key: value for key, value in before.items() if key != "curve"
     }
-    assert after["fallback_setpoint"] == 45.0
 
 
 async def test_a_curve_the_settings_refuse_is_named_and_nothing_changes(
@@ -392,41 +391,30 @@ async def test_a_curve_the_settings_refuse_is_named_and_nothing_changes(
     client = await connect(rig.hass, hass_ws_client)
     before = dict(rig.entry.options)
     # The settings' own first refusal, by its field and translation key: here the lowest water
-    # is not below the water at the hardest frost.
-    reply = await client.ask("curve/save", design_flow=25)
+    # is not below the water at the hardest frost (22 °C).
+    reply = await client.ask("curve/save", slope=0.2, shift=-5)
     assert reply["result"] == {
         "saved": False, "errors": {"hard_min": "hard_min_not_below_design_flow"},
     }  # fmt: skip
-    reply = await client.ask("curve/save", design_flow=24)  # outside the field's own bounds
-    assert reply["result"] == {"saved": False, "errors": {"design_flow": "out_of_range"}}
+    reply = await client.ask("curve/save", slope=0.1)  # outside the field's own bounds
+    assert reply["result"] == {"saved": False, "errors": {"slope": "out_of_range"}}
     assert dict(rig.entry.options) == before
     assert rig.hass.config_entries.options.async_progress() == []  # no settings left open
 
 
-async def test_the_offset_is_saved_only_where_the_settings_show_it(
-    rig: Rig, hass_ws_client: Any
-) -> None:
+async def test_the_shift_is_saved_at_both_levels(rig: Rig, hass_ws_client: Any) -> None:
+    """I14.11: the shift is the settings' at both levels — the offset, its forerunner, was the
+    advanced level's only."""
     await start(rig)
     client = await connect(rig.hass, hass_ws_client)
     entry = rig.entry
-    if entry.options.get("level") == "advanced":  # the rig's entry: make it the simple level
-        rig.hass.config_entries.async_update_entry(
-            entry, options={**entry.options, "level": "simple"}
-        )
+    for level, shift in (("simple", 2.0), ("advanced", -1.5)):
+        rig.hass.config_entries.async_update_entry(entry, options={**entry.options, "level": level})
         await rig.hass.async_block_till_done(wait_background_tasks=True)
-    before = dict(entry.options)
-    reply = await client.ask("curve/save", offset=2)
-    assert reply["result"] == {"saved": False, "errors": {"offset": "offset_advanced"}}
-    assert dict(entry.options) == before
-
-    rig.hass.config_entries.async_update_entry(
-        entry, options={**entry.options, "level": "advanced"}
-    )
-    await rig.hass.async_block_till_done(wait_background_tasks=True)
-    reply = await client.ask("curve/save", offset=2)
-    assert reply["result"]["saved"] is True
-    await rig.hass.async_block_till_done(wait_background_tasks=True)
-    assert curve_of(entry)[2] == 2
+        reply = await client.ask("curve/save", shift=shift)
+        assert reply["result"]["saved"] is True
+        await rig.hass.async_block_till_done(wait_background_tasks=True)
+        assert stored_curve(entry) == (1.0, shift)
 
 
 async def test_a_save_the_settings_would_take_the_user_through_is_not_made(
@@ -444,7 +432,7 @@ async def test_a_save_the_settings_would_take_the_user_through_is_not_made(
         return self.async_show_form(step_id="confirm_blocking")
 
     monkeypatch.setattr(config_flow.SmartBoilerOptionsFlow, "async_step_save", confirm)
-    reply = await client.ask("curve/save", design_flow=58)
+    reply = await client.ask("curve/save", slope=1.1)
     assert reply["result"] == {
         "saved": False, "errors": {"base": "needs_settings"}, "step": "confirm_blocking",
     }  # fmt: skip
@@ -459,17 +447,124 @@ async def test_only_an_administrator_saves_the_curve(
     assert await async_setup_component(rig.hass, "websocket_api", {})
     client = Client(await hass_ws_client(rig.hass, hass_read_only_access_token))
     before = dict(rig.entry.options)
-    reply = await client.ask("curve/save", design_flow=58)
+    reply = await client.ask("curve/save", slope=1.1)
     assert reply["success"] is False
     assert reply["error"]["code"] == "unauthorized"
     assert dict(rig.entry.options) == before
     assert (await client.ask("installation"))["success"] is True  # reading stays open
 
 
+async def _level(rig: Rig, level: str) -> None:
+    entry = rig.entry
+    rig.hass.config_entries.async_update_entry(entry, options={**entry.options, "level": level})
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+
+
+async def test_the_page_offers_what_the_settings_bound(rig: Rig, hass_ws_client: Any) -> None:
+    """I14.12: the view names what the page may change, each with the settings' own bounds,
+    step and unit — the slope and shift at both levels, the ramp and the decision interval at
+    the advanced one — and the pace control keeps; VT's two thresholds as picked, none here.
+    I14.13: with the value the form shows; the shift a difference, in °C, never K."""
+    await start(rig)
+    client = await connect(rig.hass, hass_ws_client)
+    await _level(rig, "simple")
+    view = (await client.ask("installation"))["result"]
+    curve = view["curve"]
+    slope = rig.entry.options["control"]["curve"]["slope"]
+    assert curve["page"] == {
+        "slope": {"min": 0.2, "max": 4.0, "step": 0.05, "unit": None, "value": slope},
+        "shift": {"min": -15.0, "max": 15.0, "step": 0.5, "unit": "°C", "value": 0.0},
+    }
+    assert (curve["ramp_k_per_min"], curve["decision_interval_min"]) == (1.0, 5.0)
+    assert view["vt_thresholds"] == {"devices": None, "power": None}
+    await _level(rig, "advanced")
+    page = (await client.ask("installation"))["result"]["curve"]["page"]
+    assert page["ramp_k_per_min"] == {
+        "min": 0.1,
+        "max": 10.0,
+        "step": 0.1,
+        "unit": "°C/min",
+        "value": 1.0,
+    }
+    assert page["decision_interval_min"] == {
+        "min": 1.0,
+        "max": 30.0,
+        "step": 1,
+        "unit": "min",
+        "value": 5.0,
+    }
+
+
+async def test_the_pace_is_saved_from_the_page_at_the_advanced_level(
+    rig: Rig, hass_ws_client: Any
+) -> None:
+    """I14.12: the ramp and the decision interval saved from the page through the settings, and
+    control runs them; journaled as control's. Outside the form's bounds, refused; at the simple
+    level, not offered — nothing changes either way."""
+    await start(rig)
+    client = await connect(rig.hass, hass_ws_client)
+    await _level(rig, "advanced")
+    reply = await client.ask("curve/save", ramp_k_per_min=0.5, decision_interval_min=10)
+    assert reply["result"] == {"saved": True, "errors": {}}
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    control = rig.entry.options["control"]
+    assert (control["ramp_k_per_min"], control["decision_interval_min"]) == (0.5, 10)
+    loop = rig.entry.runtime_data.config.control.loop.control
+    assert (loop.ramp_k_per_min, loop.decision_interval_s) == (0.5, 600.0)
+    entries = (await client.ask("journal"))["result"]["entries"]
+    saved = [e for e in entries if e["kind"] == "settings"]
+    assert (saved[-1]["subject"], saved[-1]["reasons"]) == ("page", ["control"])
+
+    reply = await client.ask("curve/save", ramp_k_per_min=20)
+    assert reply["result"] == {"saved": False, "errors": {"ramp_k_per_min": "out_of_range"}}
+    assert rig.entry.options["control"]["ramp_k_per_min"] == 0.5
+    await _level(rig, "simple")
+    before = dict(rig.entry.options)
+    reply = await client.ask("curve/save", ramp_k_per_min=0.8)
+    assert reply["error"]["code"] == "not_available"
+    assert dict(rig.entry.options) == before
+    assert rig.hass.config_entries.options.async_progress() == []
+
+
+async def test_a_curve_without_a_slope_shows_its_default(rig: Rig, hass_ws_client: Any) -> None:
+    """I14.12 (the owner's decision of 2026-11-30): the curve has a default. A section without a
+    slope (a hand edit — a save stores one) shows and runs on the default its rooms give,
+    radiators here: 1.2; control does not wait for it. Saved from the page, the slope is the
+    page's — and the default is stored with it."""
+    await start(rig)
+    entry = rig.entry
+    control = {k: v for k, v in entry.options["control"].items() if k != "curve"}
+    rig.hass.config_entries.async_update_entry(entry, options={**entry.options, "control": control})
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    client = await connect(rig.hass, hass_ws_client)
+    curve = (await client.ask("installation"))["result"]["curve"]
+    assert (curve["slope"], curve["shift"]) == (1.2, 0.0)
+    assert not [b for b in entry.runtime_data.control.blockers_for_on(0.0) if "curve" in b]
+
+    reply = await client.ask("curve/save", shift=1.0)
+    assert reply["result"] == {"saved": True, "errors": {}}
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    assert stored_curve(entry) == (1.2, 1.0)
+
+
+async def test_the_view_names_vts_thresholds_as_picked(rig: Rig, hass_ws_client: Any) -> None:
+    """I14.12 (N30): the entities the settings name for VT's two thresholds, for the page's
+    tile, which reads their states itself — the plugin reads nothing of them."""
+    await start(rig)
+    entry = rig.entry
+    picked = {"vt_device_threshold_entity": "number.vt_devices"}
+    control = {**entry.options["control"], **picked}
+    rig.hass.config_entries.async_update_entry(entry, options={**entry.options, "control": control})
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    client = await connect(rig.hass, hass_ws_client)
+    view = (await client.ask("installation"))["result"]
+    assert view["vt_thresholds"] == {"devices": "number.vt_devices", "power": None}
+
+
 async def test_no_curve_to_save_without_control(hass: HomeAssistant, hass_ws_client: Any) -> None:
     await monitoring(hass)
     client = await connect(hass, hass_ws_client)
-    reply = await client.ask("curve/save", design_flow=58)
+    reply = await client.ask("curve/save", slope=1.1)
     assert reply["success"] is False
     assert reply["error"]["code"] == "not_available"
     assert hass.config_entries.options.async_progress() == []
@@ -502,6 +597,137 @@ async def test_the_burns_are_the_monitors_own(hass: HomeAssistant, hass_ws_clien
             {"start": 2000.0, "end": 2300.0, "kind": "dhw", "start_seen": True, "end_seen": False},
         ],
     }
+
+
+async def hot_water_entry(hass: HomeAssistant, dhw: str, **signals: str):
+    """A monitored boiler with hot water of the kind ``dhw``, its ``signals`` mapped too."""
+    boiler = FakeBoiler(hass, (Signal.FLAME, Signal.FLOW, Signal.DHW_ACTIVE))
+    boiler.set_many({Signal.FLAME: False, Signal.FLOW: 30.0, Signal.DHW_ACTIVE: False})
+    entry = entry_for(boiler)
+    options = {
+        **entry.options,
+        "boiler": {"dhw": dhw},
+        "signals": {**entry.options["signals"], **signals},
+    }
+    entry = MockConfigEntry(domain=DOMAIN, title="Boiler", data={}, options=options)
+    await setup(hass, entry)
+    return entry
+
+
+async def test_the_hot_water_charges_as_the_history_shows_them(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    """I14.20: the boiler's charges from its own "hot water active" and the tank's temperature —
+    the last one ended, the one running, today's, and for a tank the start difference they show;
+    the user's hot-water controls named in the installation."""
+    from custom_components.vtherm_smart_boiler.core.series import Series
+
+    now = datetime.now(UTC).timestamp()  # the command reads the clock a moment later
+    entry = await hot_water_entry(
+        hass,
+        "storage",
+        dhw_temperature="sensor.tank",
+        dhw_setpoint="sensor.tank_setpoint",
+        dhw_heat_now="script.heat_now",
+    )
+    client = await connect(hass, hass_ws_client)
+    view = (await client.ask("installation"))["result"]
+    assert view["hot_water_controls"] == {"dhw_heat_now": "script.heat_now"}
+    assert view["boiler"]["dhw_priority"] is True
+    history = entry.runtime_data.history
+    hour = 3600.0
+    active: list[tuple[float, bool | None]] = []
+    tank: list[tuple[float, float | None]] = []
+    for k in range(4):  # a charge every 6 hours, 20 minutes long, the last one running
+        start = now - (3 - k) * 6 * hour - 600.0
+        active += [(start - 60.0, False), (start, True)]
+        tank += [(start - 120.0, 50.0 - k), (start + 1260.0, 55.0)]
+        if k < 3:
+            active.append((start + 1200.0, False))
+    history.signals[Signal.DHW_ACTIVE] = Series(active)
+    history.signals[Signal.DHW_TEMPERATURE] = Series(tank)
+    history.signals[Signal.DHW_SETPOINT] = Series([(now - 2 * DAY, 55.0)])
+
+    result = (await client.ask("hot_water", since=now - 7 * hour))["result"]
+    assert result["mapped"] is True
+    last = result["last"]
+    assert (last["start"], last["end"], last["seconds"]) == (
+        now - 6 * hour - 600.0,
+        now - 6 * hour + 600.0,
+        1200.0,
+    )
+    assert (last["temperature_start"], last["temperature_end"]) == (48.0, 55.0)
+    assert result["ongoing"]["start"] == now - 600.0
+    assert result["ongoing"]["end"] is None
+    assert result["count"] == 2
+    assert result["seconds"] == pytest.approx(1800.0, abs=30.0)
+    assert result["start_difference"] == {"kelvin": 6.5, "charges": 4}
+    assert result["min_charges"] == 3
+    # Without ``since``: from Home Assistant's own midnight.
+    assert (await client.ask("hot_water"))["result"]["since"] <= now
+
+
+async def test_no_hot_water_charges_without_hot_water_active_or_on_a_combi(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    """I14.20: nothing without "hot water active"; a combi's runs show no start difference —
+    there is no tank to fall below its setpoint."""
+    from custom_components.vtherm_smart_boiler.core.series import Series
+
+    _boiler, entry = await monitoring(hass)
+    client = await connect(hass, hass_ws_client)
+    result = (await client.ask("hot_water"))["result"]
+    assert result["mapped"] is False
+    assert (result["last"], result["ongoing"], result["count"]) == (None, None, 0)
+    assert result["start_difference"] is None
+    await hass.config_entries.async_unload(entry.entry_id)
+
+    entry = await hot_water_entry(hass, "combi", dhw_setpoint="sensor.tank_setpoint")
+    history = entry.runtime_data.history
+    history.signals[Signal.DHW_ACTIVE] = Series(
+        [(1000.0 + 3600.0 * k + d, v) for k in range(4) for d, v in ((0.0, True), (300.0, False))]
+    )
+    history.signals[Signal.DHW_SETPOINT] = Series([(0.0, 55.0)])
+    result = (await client.ask("hot_water", since=0.0))["result"]
+    assert result["mapped"] is True
+    assert result["start_difference"] is None
+
+
+async def test_a_number_picked_alone_for_the_hot_water_setpoint_serves_both(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    """I14.20: one writable number picked for the setpoint (EMS-ESP's) is read as the setpoint
+    too; a water heater alone is not — its state is its mode."""
+    entry = await hot_water_entry(hass, "storage", dhw_setpoint_control="number.dhw_seltemp")
+    client = await connect(hass, hass_ws_client)
+    view = (await client.ask("installation"))["result"]
+    assert view["signals"]["dhw_setpoint"] == "number.dhw_seltemp"
+    assert view["hot_water_controls"] == {"dhw_setpoint_control": "number.dhw_seltemp"}
+    await hass.config_entries.async_unload(entry.entry_id)
+    await hot_water_entry(hass, "storage", dhw_setpoint_control="water_heater.boiler")
+    view = (await client.ask("installation"))["result"]
+    assert "dhw_setpoint" not in view["signals"]
+
+
+async def test_a_hot_water_section_left_by_a_dev_build_is_read_by_nothing(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    """I14.20: I14.18's options section, never released, on a dev or test instance: the entry
+    runs, and the plugin has no number entity any more."""
+    from homeassistant.config_entries import ConfigEntryState
+    from homeassistant.helpers import entity_registry as er
+
+    boiler = FakeBoiler(hass, (Signal.FLAME, Signal.FLOW))
+    boiler.set_many({Signal.FLAME: False, Signal.FLOW: 30.0})
+    left = {"hot_water_setpoint": True, "hot_water_entity": "number.x", "hot_water_gateway": "gw"}
+    entry = entry_for(boiler, hot_water=left)
+    await setup(hass, entry)
+    assert entry.state is ConfigEntryState.LOADED
+    registry = er.async_get(hass)
+    own = er.async_entries_for_config_entry(registry, entry.entry_id)
+    assert [e for e in own if e.domain == "number"] == []
+    client = await connect(hass, hass_ws_client)
+    assert (await client.ask("installation"))["result"]["hot_water_controls"] == {}
 
 
 async def test_the_pages_commands_failing_to_register_stop_nothing(

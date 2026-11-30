@@ -23,7 +23,9 @@ the plugin read here, kept in its own store (I12.7b). What the plugin takes from
 about VT is Home Assistant's own information, not VT's data (gap 19): VT's version and whether VT
 is loaded (its integrations and config entries), and its entity registry — whether VT has climate
 entities at all (the first installation's reload repair, ``vt_climates_registered``) and an
-entity's area (a circuit's area shortcut, ``rooms_in_area``).
+entity's area (a circuit's area shortcut, ``rooms_in_area``) and the entities of VT's central
+boiler's two thresholds, only suggested in the settings for the Boiler page (I14.12,
+``vt_threshold_entities``).
 
 VT's central boiler decides whether the boiler heats (I12): its settings reach the plugin in each
 handed-over thermostat's ``entry_infos``, read here only to check that its commands switch the
@@ -273,6 +275,13 @@ def relay_of_boiler_interface(hass: HomeAssistant, entity_id: str) -> bool:
     return registered is not None and registered.platform in (OPENTHERM_GW_DOMAIN, VT_DOMAIN)
 
 
+def vt_entity(hass: HomeAssistant, entity_id: str) -> bool:
+    """I14.20: the entity is one of VT's own — by Home Assistant's registry, none of VT's data:
+    a room's thermostat is never the hot-water setpoint's control."""
+    registered = er.async_get(hass).async_get(entity_id)
+    return registered is not None and registered.platform == VT_DOMAIN
+
+
 def parse_vt_command(raw: object) -> VtCommand | None:
     """One of VT's central boiler commands in VT's documented format
     ``entity_id/domain.service[/attribute:value]`` (the plugin's own reading of the format; the
@@ -325,6 +334,31 @@ def vt_climates_registered(hass: HomeAssistant) -> bool:
         entry.platform == VT_DOMAIN and entry.domain == "climate" and entry.disabled_by is None
         for entry in er.async_get(hass).entities.values()
     )
+
+
+# I14.12 (N30, the owner's decision of 2026-11-29): VT's central boiler starts the boiler when its
+# count of active heating devices, or their total power, reaches one of two thresholds — VT's own
+# ``number`` entities, by their unique IDs (the same in VT 10.4.0, 10.5.1 and 10.6.5,
+# ``number.py`` 180 and 246). The settings only suggest them, from Home Assistant's entity
+# registry; the Boiler page shows and changes them as a dashboard card would. The plugin never
+# reads their states nor uses them.
+VT_THRESHOLD_IDS = {
+    "devices": "boiler_activation_threshold",
+    "power": "boiler_power_activation_threshold",
+}
+
+
+def vt_threshold_entities(hass: HomeAssistant) -> dict[str, str]:
+    """VT's threshold entities Home Assistant's entity registry holds, by ``VT_THRESHOLD_IDS``'
+    names — Home Assistant's information, no state of VT's; none before VT's central
+    configuration made them."""
+    registry = er.async_get(hass)
+    found: dict[str, str] = {}
+    for name, unique_id in VT_THRESHOLD_IDS.items():
+        entity_id = registry.async_get_entity_id("number", VT_DOMAIN, unique_id)
+        if entity_id:
+            found[name] = entity_id
+    return found
 
 
 def room_devices(hass: HomeAssistant) -> dict[str, str]:

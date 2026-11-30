@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   HOUR_MS,
+  advanceHistory,
   clock,
+  hotWaterSeries,
   hourTicks,
   known,
   numbers,
@@ -41,6 +43,41 @@ describe("the entities followed", () => {
   it("include the helper VT's central boiler switches, for the heat-demand lane (I14.16)", () => {
     const helped = { ...INSTALLATION, heat_demand: "input_boolean.vt_boiler" };
     expect(watchedEntities(helped)).toContain("input_boolean.vt_boiler");
+  });
+
+  it("include the user's hot-water setpoint entity and on/off, never the heat-now (I14.20)", () => {
+    const controls = {
+      dhw_setpoint_control: "number.dhw", dhw_enable_control: "switch.dhw", dhw_heat_now: "script.heat",
+    };
+    const watched = watchedEntities({ ...INSTALLATION, hot_water_controls: controls });
+    expect(watched).toEqual(expect.arrayContaining(["number.dhw", "switch.dhw"]));
+    expect(watched).not.toContain("script.heat");
+  });
+});
+
+describe("the hot water over the day (I14.20)", () => {
+  const history = {
+    "sensor.tank": [{ t: 0, state: "50.5", attributes: {} }],
+    "sensor.tank_setpoint": [{ t: 0, state: "55", attributes: {} }],
+    "water_heater.boiler": [{ t: 0, state: "eco", attributes: { temperature: 52 } }],
+  };
+
+  it("is the temperature and the boiler's confirmed setpoint", () => {
+    const signals = { ...INSTALLATION.signals, dhw_temperature: "sensor.tank", dhw_setpoint: "sensor.tank_setpoint" };
+    expect(hotWaterSeries({ ...INSTALLATION, signals }, history)).toEqual({
+      temperature: [[0, 50.5]],
+      setpoint: [[0, 55]],
+    });
+  });
+
+  it("takes a water heater's own target where no setpoint is picked, and nothing without either", () => {
+    const heater = { ...INSTALLATION, hot_water_controls: { dhw_setpoint_control: "water_heater.boiler" } };
+    expect(hotWaterSeries(heater, history)).toEqual({ temperature: [], setpoint: [[0, 52]] });
+    const climate = { ...INSTALLATION, hot_water_controls: { dhw_setpoint_control: "climate.dhw" } };
+    const climates = { "climate.dhw": [{ t: 0, state: "auto", attributes: { temperature: 54 } }] };
+    expect(hotWaterSeries(climate, climates)).toEqual({ temperature: [], setpoint: [[0, 54]] });
+    const number = { ...INSTALLATION, hot_water_controls: { dhw_setpoint_control: "number.dhw" } };
+    expect(hotWaterSeries(number, history)).toEqual({ temperature: [], setpoint: [] });
   });
 });
 
@@ -133,6 +170,57 @@ describe("the history", () => {
     const before = statesAt(HISTORY, 0, now);
     expect(before["sensor.flow"]).toMatchObject({ state: "unknown", attributes: { unit: "°C" } });
     expect(before["sensor.state"]).toMatchObject({ state: "unknown", attributes: {} });
+  });
+});
+
+describe("the history kept current from the browser's states", () => {
+  const live = (entity_id: string, state: string, at: number | null, attributes: Record<string, unknown> = {}): HassEntity => ({
+    entity_id, state, attributes, last_changed: "", last_updated: at == null ? "" : new Date(at).toISOString(),
+  });
+  const ENTITIES = ["sensor.flow", "sensor.state", "sensor.new"];
+
+  it("appends a state updated after an entity's last sample, with its attributes", () => {
+    const states = {
+      "sensor.flow": live("sensor.flow", "48.5", 6000000),
+      "sensor.state": live("sensor.state", "heating", 7000000, { target: 46 }),
+    };
+    const next = advanceHistory(HISTORY, states, ENTITIES, 0);
+    expect(next["sensor.flow"].map((s) => [s.t, s.state])).toEqual([
+      [1800000, "40.0"], [3600000, "45.0"], [5400000, "unavailable"], [6000000, "48.5"],
+    ]);
+    expect(next["sensor.state"].at(-1)).toEqual({ t: 7000000, state: "heating", attributes: { target: 46 } });
+    expect(HISTORY["sensor.flow"]).toHaveLength(3); // the history it was given is left as it was
+  });
+
+  it("appends nothing already recorded, nothing without a time, nothing not followed", () => {
+    const states = {
+      "sensor.flow": live("sensor.flow", "unavailable", 5400000), // the last sample itself
+      "sensor.state": live("sensor.state", "idle", null),
+      "sensor.other": live("sensor.other", "1", 9000000),
+    };
+    expect(advanceHistory(HISTORY, states, ENTITIES, 0)).toBe(HISTORY);
+  });
+
+  it("starts an entity the recorder had nothing of", () => {
+    const next = advanceHistory(HISTORY, { "sensor.new": live("sensor.new", "on", 6000000) }, ENTITIES, 0);
+    expect(next["sensor.new"]).toEqual([{ t: 6000000, state: "on", attributes: {} }]);
+  });
+
+  it("drops what left the window, but the last state before it: the state at its start", () => {
+    const next = advanceHistory(HISTORY, {}, ENTITIES, 4000000);
+    expect(next["sensor.flow"].map((s) => s.t)).toEqual([3600000, 5400000]);
+    expect(next["sensor.state"].map((s) => s.t)).toEqual([2000000]);
+    expect(sampleAt(next["sensor.flow"], 4000000)?.state).toBe("45.0"); // as before the trim
+    // A sample exactly at the window's start is that state: the one before it goes.
+    expect(advanceHistory(HISTORY, {}, ENTITIES, 3600000)["sensor.flow"].map((s) => s.t)).toEqual([3600000, 5400000]);
+    // Nothing older than the window: the same history back.
+    expect(advanceHistory(HISTORY, {}, ENTITIES, 1000)).toBe(HISTORY);
+  });
+
+  it("appends and trims in one step, as the day moves on", () => {
+    const states = { "sensor.flow": live("sensor.flow", "50.0", 9000000) };
+    const next = advanceHistory(HISTORY, states, ENTITIES, 6000000);
+    expect(next["sensor.flow"].map((s) => [s.t, s.state])).toEqual([[5400000, "unavailable"], [9000000, "50.0"]]);
   });
 });
 

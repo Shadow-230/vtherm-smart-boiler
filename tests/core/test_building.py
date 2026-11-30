@@ -24,7 +24,6 @@ from custom_components.vtherm_smart_boiler.core.building import (
     change_point,
     fit_daily_load,
     loss_from_annual_energy,
-    loss_from_design_load,
     measured_range,
     threshold_error,
     trusted,
@@ -45,10 +44,12 @@ ENTERED_15 = Estimate(15.0, Source.ENTERED)
 DEFAULT_15 = Estimate(15.0, Source.DEFAULT, DEFAULT_CONFIDENCE)
 
 
-def test_design_load_is_the_users_entry() -> None:
-    estimate = loss_from_design_load(8.0, design_outdoor=-20.0, indoor=20.0)
-    assert estimate.value == pytest.approx(0.2)
-    assert estimate.source is Source.ENTERED
+def test_no_design_load_is_entered() -> None:
+    """I14.11 (the owner's note 8): the building is measured only — no design load entered,
+    nothing to turn into a loss coefficient."""
+    from custom_components.vtherm_smart_boiler.core import building
+
+    assert not hasattr(building, "loss_from_design_load")
 
 
 def test_no_rule_of_thumb_from_floor_area_insulation_or_mass() -> None:
@@ -76,9 +77,8 @@ def test_annual_energy_estimate() -> None:
 @pytest.mark.parametrize(
     "call",
     [
-        lambda: loss_from_design_load(0.0, -20.0, 20.0),
-        lambda: loss_from_design_load(8.0, 20.0, 20.0),
         lambda: loss_from_annual_energy(1000.0, 0.0),
+        lambda: loss_from_annual_energy(0.0, 3000.0),
     ],
 )
 def test_invalid_inputs_are_rejected(call) -> None:
@@ -355,21 +355,6 @@ def test_the_threshold_error_is_infinite_without_enough_to_judge() -> None:
 
 
 # --- Mutation testing (2026-10-12): edges of refusals, the days counted, confidences and caps ---
-
-
-@pytest.mark.parametrize(
-    ("design_load_kw", "design_outdoor", "indoor", "expected"),
-    [
-        (1.0, -20.0, 20.0, 0.025),  # a design load of 1 kW
-        (2.0, 10.0, 11.0, 2.0),  # 1 K between the design outdoor and indoor temperatures
-    ],
-)
-def test_a_small_but_positive_design_load_or_span_is_accepted(
-    design_load_kw: float, design_outdoor: float, indoor: float, expected: float
-) -> None:
-    """Only a design load or a span of zero or less is refused; small positive ones count."""
-    estimate = loss_from_design_load(design_load_kw, design_outdoor, indoor)
-    assert estimate.value == pytest.approx(expected)
 
 
 @pytest.mark.parametrize(

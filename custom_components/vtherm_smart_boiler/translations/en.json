@@ -81,10 +81,9 @@
           "circuit_3": "Circuit: {circuit_3}",
           "circuit_4": "Circuit: {circuit_4}",
           "add_circuit": "Add circuit",
-          "building": "Building",
           "monitor": "Monitor thresholds",
           "control": "Control device (experimental)",
-          "control_curve": "Heating curve",
+          "control_curve": "Lowest water and comfort correction",
           "control_behaviour": "Control behaviour",
           "control_alarms": "Alarm reactions",
           "finish": "Create",
@@ -101,6 +100,13 @@
           "return": "Return temperature",
           "modulation": "Modulation",
           "dhw_active": "Hot water (DHW) active",
+          "dhw_temperature": "Hot-water temperature",
+          "dhw_setpoint": "Hot-water setpoint, as the boiler confirms it",
+          "dhw_setpoint_control": "Your entity that changes the hot-water setpoint",
+          "dhw_enabled": "Hot water enabled",
+          "dhw_enable_control": "Your hot-water on/off",
+          "dhw_heat_now": "Your “heat hot water now” script or button",
+          "dhw_hysteresis": "Boiler's hot-water switch-on difference",
           "pressure": "Water pressure",
           "outdoor": "Outdoor temperature sensor",
           "ch_setpoint": "Heating setpoint the boiler received",
@@ -125,6 +131,13 @@
           "return": "Water coming back to the boiler. It gives the condensing share and tells, against the flow, whether heat reaches the zones.",
           "modulation": "Burner modulation in percent. With the boiler's power range it estimates heat output and gas use. A sensor in another unit is refused.",
           "dhw_active": "On while the boiler heats hot water. Without it hot-water runs are guessed, and some may count as heating.",
+          "dhw_temperature": "Optional: the hot-water temperature — a tank's, or a combi's outlet (OpenTherm ID 26; on the OTGW firmware “Tdhw”). Shown on the Boiler page; the plugin only reads it.",
+          "dhw_setpoint": "Optional: the hot-water setpoint as the boiler confirms it (OpenTherm ID 56; on the OTGW firmware “TdhwSet”). Shown on the Boiler page; the plugin never changes it.",
+          "dhw_setpoint_control": "Optional: your own entity that changes the boiler's hot-water setpoint — a number, an input number, a water heater or a climate, such as EMS-ESP's selected hot-water temperature or the OTGW firmware's “DHW Control”; never one of Versatile Thermostat's. An administrator can change it on the Boiler page, within its own minimum and maximum, through Home Assistant's own action. The plugin writes to it only in its built-in “heat now” for a tank, and puts the value back. Picked alone, its value is shown as the setpoint. Too high scalds at the tap; the boiler may keep the value in memory that wears with many writes.",
+          "dhw_enabled": "Optional: on while the thermostat or the gateway lets the boiler heat hot water (the master's bit; on the OTGW firmware “dhw_enable”). The Boiler page says plainly when hot water is switched off.",
+          "dhw_enable_control": "Optional: your own switch, select or input boolean that switches the boiler's hot water on or off. An administrator can use it on the Boiler page through Home Assistant's own action. Left off, there is no hot water until someone notices.",
+          "dhw_heat_now": "Optional: your own script or button that makes the boiler heat hot water now — OpenTherm has no such command, so such a script usually raises the setpoint for a while. An administrator can run it on the Boiler page. Without it, with a tank and your setpoint entity, the page runs the plugin's own “heat now”: it raises the setpoint for a moment and puts it back.",
+          "dhw_hysteresis": "Optional: how far below the setpoint the boiler starts heating hot water — a boiler setting OpenTherm does not carry (on EMS-ESP “hysteresis on temperature”). Without it the Boiler page shows the difference seen at the last charges. The built-in “heat now” raises the setpoint by it + {heat_now_step} ({heat_now_default} + {heat_now_step} while none is known).",
           "pressure": "Enables the high-pressure and \"add water\" alerts and the falling-pressure warning. From an OpenTherm Gateway, 0 bar counts as unknown: it shows 0 after a restart.",
           "outdoor": "A real outdoor temperature sensor, raw: not a template that falls back to a forecast — that hides the sensor's failure, and the check then compares forecast with forecast. The forecast goes in the weather entity below. For degree-days and the curve; checked against the weather entity: one stuck, far off or showing the forecast itself is named, and a stuck or far-off one is left out of the curve.",
           "ch_setpoint": "The flow setpoint the boiler received, e.g. the gateway's \"Control setpoint 1\" on its boiler device. Required for water-temperature control: each write is checked against it. The entity you write, or EMS-ESP's selflowtemp, shows the setpoint as unverified.",
@@ -163,7 +176,7 @@
         "data_description": {
           "boiler_min_power": "Lowest heating power from the manual, in kW. A building load often below it means the boiler must cycle; a wrong value skews the verdict.",
           "boiler_max_power": "Highest heating power in kW. With the minimum and the modulation it estimates heat output; a wrong value skews heat and gas estimates.",
-          "max_ch_setpoint": "Highest flow temperature in heating, in °C. Flow above it points to hot water, and control never writes above it. Too low: heating counts as hot water, and rooms stay cold in hard frost.",
+          "max_ch_setpoint": "Highest flow temperature in heating. Flow above it points to hot water, and control never writes above it. Too low: heating counts as hot water, and rooms stay cold in hard frost.",
           "gas_use": "Off by default: no question about gas, and no gas figure. On: the gas meter below or, without one, the boiler's gas rates — gas per degree-day, measured or estimated, and the change in use. For a relay, a gas meter also proves the boiler heats. Switched off, what you entered stays, hidden, for when you switch it on again.",
           "gas_meter": "A cumulative gas or energy meter: measured gas per degree-day instead of an estimate. Gas used while the burner is off is shown apart; what other appliances use while it runs counts as heating.",
           "gas_at_min_power": "Gas per hour at minimum power, from the manual's technical data: m³/h (kg/h for LPG). With the modulation it estimates gas use without a gas meter.",
@@ -208,29 +221,15 @@
           "underfloor": "The rooms on this circuit with underfloor heating — with one circuit, of every room: their curve exponent and the circuit's highest water temperature apply; on the circuit the curve serves, the curve also reads a 12-hour outdoor mean instead of 3 hours: a floor warms and cools slowly, so the water drops later in a mild spell. The rest are radiators unless convectors.",
           "convectors": "The rooms on this circuit with convectors (fan coils) — with one circuit, of every room. The rest are radiators unless listed as underfloor.",
           "outside_boiler": "Versatile Thermostat's thermostats its central boiler leaves out on purpose — a radiator left open as this circuit's bypass, say: they get the circuit's water and never ask for heat, and the plugin does not name them as a forgotten tick. Take one off to have it named again; a room that should make the boiler heat is ticked “Used by central boiler” in VT instead.",
-          "max_flow": "The most this circuit may receive, in °C (70 where empty); with control no setpoint goes above it. Needed when the circuit feeds underfloor loops without their own mixer. Too high overheats emitters or a floor; too low: rooms stay cold in frost. After a hand-back the boiler's or thermostat's own maximum is the only one.",
-          "fixed_temperature": "A thermostatic mixing valve's setting, in °C; required for that type. It tells the zones what water they get (the lower of the boiler's flow and this setting); the boiler follows its curve, and the valve stands open while the water is at or below its setting.",
+          "max_flow": "The most this circuit may receive ({max_flow_default} where empty); with control no setpoint goes above it. Needed when the circuit feeds underfloor loops without their own mixer. Too high overheats emitters or a floor; too low: rooms stay cold in frost. After a hand-back the boiler's or thermostat's own maximum is the only one.",
+          "fixed_temperature": "A thermostatic mixing valve's setting; required for that type. It tells the zones what water they get (the lower of the boiler's flow and this setting); the boiler follows its curve, and the valve stands open while the water is at or below its setting.",
           "request_entity": "Optional: an entity on while the circuit's own controller (a mixer, a pump) wants heat; the boiler heats for it as for a zone. Unreadable, it asks nothing and the control state says so.",
           "needed_temperature": "Optional, only for a circuit that needs water hotter than the curve gives whatever the weather — a fan heater, a ventilation coil, a tank. While it asks, the boiler's water stays at or above this; nothing is added. Leave it empty for underfloor heating behind a mixer: the curve is enough. Empty, the curve gives the water.",
           "needed_entity": "Optional: an entity reporting the water the circuit needs now, taken before the value above; unreadable, the value is used.",
-          "max_flow_alarm": "Information alarm when the measured flow stays above this, in °C. Starts at the maximum + 5 °C. Needs a flow reading. Too high lets a real overshoot pass unreported.",
+          "max_flow_alarm": "Information alarm when the measured flow stays above this. Starts at the maximum + {alarm_margin}. Needs a flow reading. Too high lets a real overshoot pass unreported.",
           "max_flow_alarm_min": "How long, in minutes, before the alarm rises. Starts at 10. Too short reports every overshoot of the boiler's hysteresis.",
           "flow_entity": "A mixed circuit's own flow temperature. Without it the heat reaching that circuit cannot be told.",
           "remove_circuit": "Removes the circuit at the save, and its list of rooms with it. One circuit left takes every room. Not offered for the only one."
-        }
-      },
-      "building": {
-        "title": "Building",
-        "description": "What the monitor knows of the house's heat loss, for its statistics. Recorded days measure it; a value you enter always wins — the data never replace it, they only show a mismatch. Nothing here switches heating.",
-        "data": {
-          "design_load_kw": "Design heat load",
-          "heating_threshold": "Heating threshold (for statistics)",
-          "design_outdoor": "Outdoor temperature at the hardest frost"
-        },
-        "data_description": {
-          "design_load_kw": "Your own heat-loss calculation, in kW at the hardest frost. Always wins: recorded days never replace it, they only show a mismatch. A value no house has is refused.",
-          "heating_threshold": "Outdoor temperature above which the house needs no heating, in °C: the base of degree-days. It switches no heating. Default 15 °C until recorded days measure it; entered, it wins.",
-          "design_outdoor": "The outdoor temperature your design load is given for, in °C: the frost of a few days a year. Default −15 °C. Wrong, the heat loss read from the design load is skewed."
         }
       },
       "monitor": {
@@ -241,8 +240,8 @@
           "flue_gas_alarm": "Flue gas alarm"
         },
         "data_description": {
-          "flue_gas_warning": "Flue gas above this raises a warning on a condensing boiler, in °C. Default 85 °C. Too high warns too late.",
-          "flue_gas_alarm": "Flue gas above this raises an alarm, in °C. Default 100 °C. A limit set too high warns too late for plastic flue pipes."
+          "flue_gas_warning": "Flue gas above this raises a warning on a condensing boiler. Default {flue_gas_warning_default}. Too high warns too late.",
+          "flue_gas_alarm": "Flue gas above this raises an alarm. Default {flue_gas_alarm_default}. A limit set too high warns too late for plastic flue pipes."
         }
       },
       "control": {
@@ -278,7 +277,7 @@
           "ch_entity": "A switch that turns heating on and off — needed for control in this version: without it \"off\" would be a low setpoint. Turned back on at hand-back where the boiler or a thermostat takes over. Never a setting stored in the boiler's memory, nor a flag that stops heating while on (EMS-ESP's \"heating off\").",
           "ch_write_type": "What the device does with the switch's state. Expiring: repeated every 30 s. Held: written on change, every 5 min and on its return. Persistent or unknown: refused — the plugin never writes to the boiler's memory.",
           "hand_back": "How control returns to the boiler on every exit, after the lowest water temperature is written and the heating switch turned back on where the boiler takes over: write a value, let the device's timeout lapse (expiring writes only), or turn off an external-control switch. Required. Afterwards the boiler's or thermostat's own maximum is the only one.",
-          "hand_back_value": "The setpoint written on hand-back, in °C. 0 means \"own control\" on some devices and \"no heat\" on others. Never above the highest water temperature, and never cut down to it; done once the read-back shows it.",
+          "hand_back_value": "The setpoint written on hand-back. {zero} means \"own control\" on some devices and \"no heat\" on others. Never above the highest water temperature, and never cut down to it; done once the read-back shows it.",
           "hand_back_value_effect": "What the device does with that value: its own control resumes, or heating stops. Declared \"own control\" where heating stops, a hand-back leaves the house unheated while the plugin says the boiler runs on its own.",
           "hand_back_entity": "The switch that enables external control: on when control starts, off on hand-back — so never a setting the device stores in its memory.",
           "hand_back_entity_write_type": "What the device does with the switch's state. Expiring: turned on again every 30 s while control holds the boiler. Held: on when control takes the boiler, every 5 min and on its return. Persistent or unknown (default): not available — every switching would wear the boiler's memory.",
@@ -316,49 +315,33 @@
         }
       },
       "control_curve": {
-        "title": "Heating curve",
-        "description": "The flow temperature the house needs at each outdoor temperature, the lowest water temperature and the comfort correction. The water is capped by the highest water temperature of the circuits fed straight from the boiler ({circuit_max}, the circuits' forms; 70 °C where none) and the boiler's maximum heating setpoint ({boiler_max}, boiler step): the lower applies.",
+        "title": "Lowest water and comfort correction",
+        "description": "The lowest water temperature and the comfort correction. The heating curve itself — its slope and shift — is set on the Boiler page, which shows it before you save. The water is capped by the highest water temperature of the circuits fed straight from the boiler ({circuit_max}, the circuits' forms; {max_flow_default} where none) and the boiler's maximum heating setpoint ({boiler_max}, boiler step): the lower applies.",
         "data": {
-          "design_outdoor": "Outdoor temperature at the hardest frost (curve point)",
-          "design_flow": "Design flow temperature",
           "hard_min": "Lowest water temperature",
-          "room": "Room temperature of the curve (Manual)",
-          "exponent": "Curve exponent",
-          "offset": "Curve offset",
-          "fallback_setpoint": "Fallback setpoint",
           "comfort_correction": "Comfort correction",
-          "room_mode": "Curve's room temperature",
-          "room_excluded": "Rooms Auto leaves out",
           "comfort_correction_max_k": "Highest comfort correction"
         },
         "data_description": {
-          "design_outdoor": "The curve's design point, in °C: at this outdoor temperature the water is at the design flow temperature. Default −15 °C. Too cold a value gives too little water in frost.",
-          "design_flow": "The flow temperature the heating needs at the hardest frost, in °C (e.g. from the boiler's own curve). Required, no default. Too high wastes gas and makes the burner cycle; too low leaves rooms cold. Set it to what the house needs, no higher: the rooms' own controllers do the rest.",
-          "hard_min": "The lowest water temperature the plugin sets, in °C. Default 20 °C. Too low: in mild weather the boiler stops again and again, and a non-condensing boiler condenses in its flue — take it from the manual. The plugin may suggest a value; it never changes this itself.",
-          "room": "With Manual: the setpoint of the warmest room you keep, in °C. Default 20 °C. Too low leaves rooms cold in mild weather; too high raises the whole curve. With Auto, the start value until a zone is known.",
-          "exponent": "How the curve bends. Empty picks it from the emitters: radiators 1.3, convectors 1.4, underfloor 1.1 (the floor surface's; the water side is nearly linear, about 1.0). The wrong bend under-heats in frost or overheats in mild weather.",
-          "offset": "Shifts the whole curve up or down, in K. Default 0. Up wastes gas; down leaves rooms cold.",
-          "fallback_setpoint": "Used when no outdoor temperature has been known for three hours (sensor and weather lost or suspect), in °C. Empty (default): the curve at its design point, the most heat it gives; the valves keep rooms from overheating. Other controllers assume 0 °C outdoors instead.",
-          "comfort_correction": "Off by default. On: once a room has stayed short of its setpoint with its valve fully open for an hour (and two of its VT cycles), the water rises above the curve — at most 1 K per four cycles of the slowest room, never faster than 1 K per 30 min, 3 K a day, up to its limit — and falls twice as fast; not while another zone is too warm, a room still warms up after its setpoint was raised, or the starts rise. While every room is under 70 % open, it lowers the water below the curve, slowly (1 K per 2 h at most) and by 3 K at most, never under the lowest water temperature. What it costs: above the curve more gas, and more starts; below it a room may warm up more slowly. With VT's TPI zones it can sit at its limit: in the simulation up to about 1.3 times the starts for under 0.15 K of comfort. Where a room stays cold, raise the curve first.",
-          "room_mode": "Auto (default): the curve passes through the highest setpoint among the zones that heat now — at most 23 °C, following VT's presets. Manual: the value below. With Auto the warmest room sets the water for all; a room kept warm only now and then raises it too, unless left out below.",
-          "room_excluded": "Zones whose setpoint Auto does not follow, e.g. a bathroom kept warmer. Such a room may stay short in mild weather; the comfort correction then raises the water for it.",
-          "comfort_correction_max_k": "How far above the curve the correction may raise the water, in K. Default 3 K, 0.5 to 10; it rises at most 3 K a day. It is the only bound above the curve. Below the curve it lowers the water by 3 K at most, and never by more than this limit. Higher: more gas and warmer water for rooms that do not need it; a correction stuck at its limit means the curve is too low."
+          "hard_min": "The lowest water temperature the plugin sets. Default {hard_min_default}. Too low: in mild weather the boiler stops again and again, and a non-condensing boiler condenses in its flue — take it from the manual. The plugin may suggest a value; it never changes this itself.",
+          "comfort_correction": "Off by default. On: once a room has stayed short of its setpoint with its valve fully open for an hour (and two of its VT cycles), the water rises above the curve — at most {one_degree} per four cycles of the slowest room, never faster than {one_degree} per 30 min, {correction_day} a day, up to its limit — and falls twice as fast; not while another zone is too warm, a room still warms up after its setpoint was raised, or the starts rise. While every room is under 70 % open, it lowers the water below the curve, slowly ({one_degree} per 2 h at most) and by {trim_max} at most, never under the lowest water temperature. What it costs: above the curve more gas, and more starts; below it a room may warm up more slowly. With VT's TPI zones it can sit at its limit: in the simulation up to about 1.3 times the starts for under {comfort_gain} of comfort. Where a room stays cold, raise the curve first.",
+          "comfort_correction_max_k": "How far above the curve the correction may raise the water. Default {correction_default}; it rises at most {correction_day} a day. It is the only bound above the curve. Below the curve it lowers the water by {trim_max} at most, and never by more than this limit. Higher: more gas and warmer water for rooms that do not need it; a correction stuck at its limit means the curve is too low."
         }
       },
       "control_behaviour": {
         "title": "Control behaviour",
-        "description": "Versatile Thermostat's central boiler decides whether the boiler heats, with its own thresholds and activation delay: pick the helper it switches. At the advanced level with full control: the ramp, the decision interval, and without a heating switch the \"off\" setpoint.",
+        "description": "Versatile Thermostat's central boiler decides whether the boiler heats, with its own thresholds and activation delay: pick the helper it switches. You may also pick VT's two thresholds, to see and change them on the Boiler page. At the advanced level with full control and no heating switch: the \"off\" setpoint. The ramp and the decision interval are set on the Boiler page.",
         "data": {
           "vt_boiler_helper": "Helper switched by VT's central boiler",
-          "ramp_k_per_min": "Setpoint ramp",
-          "decision_interval_min": "Decision interval",
+          "vt_device_threshold_entity": "VT's device threshold",
+          "vt_power_threshold_entity": "VT's power threshold",
           "off_setpoint": "Off setpoint"
         },
         "data_description": {
           "vt_boiler_helper": "The on/off helper (input_boolean) that Versatile Thermostat's central boiler turns on and off. VT decides whether the boiler heats, with its own thresholds and activation delay; the plugin follows this helper and sets the water temperature. Create the helper, give VT's central boiler the commands input_boolean.turn_on and input_boolean.turn_off on it, and pick it here. Never point VT's commands at the boiler itself: two controllers would fight. No default: control waits until it is picked.",
-          "ramp_k_per_min": "The fastest setpoint change, in K per minute. Default 1. Faster changes stress the boiler and make zones overshoot.",
-          "decision_interval_min": "How often the water temperature is decided anew, in minutes; default 5. Heating on and off follows VT's central boiler at once regardless. Shorter follows the weather sooner but moves the water more often under the zones' algorithms.",
-          "off_setpoint": "The setpoint written for \"off\" without a heating switch, in °C. Default 10, below the lowest water temperature. A low setpoint may not switch the boiler's heating off — the pump may keep running. Control without a heating switch is blocked in this version, so it is not written yet."
+          "vt_device_threshold_entity": "Optional. The number entity of VT's central boiler for the count of heating devices that are on: the boiler starts when the count reaches it. The plugin suggests VT's own; keep it or pick another. The Boiler page shows it and lets an administrator change it. The plugin never reads it to decide anything.",
+          "vt_power_threshold_entity": "Optional. The number entity of VT's central boiler for the total power of the heating devices that are on: the boiler starts when the total reaches it. The plugin suggests VT's own; keep it or pick another. The Boiler page shows it and lets an administrator change it. The plugin never reads it to decide anything.",
+          "off_setpoint": "The setpoint written for \"off\" without a heating switch. Default {off_setpoint_default}, below the lowest water temperature. A low setpoint may not switch the boiler's heating off — the pump may keep running. Control without a heating switch is blocked in this version, so it is not written yet."
         }
       },
       "control_alarms": {
@@ -411,7 +394,6 @@
       "invalid_boiler": "A value saved here cannot be used: this version does not know it, it lies outside the form's range, or the section has another shape. Enter it again.",
       "invalid_circuit": "A value saved here cannot be used: this version does not know it, it lies outside the form's range, or the section has another shape. Enter it again.",
       "invalid_monitor": "A value saved here cannot be used: this version does not know it, it lies outside the form's range, or the section has another shape. Enter it again.",
-      "invalid_building": "A value saved here cannot be used: this version does not know it, it lies outside the form's range, or the section has another shape. Enter it again.",
       "invalid_freshness": "A value saved here cannot be used: this version does not know it, it lies outside the form's range, or the section has another shape. Enter it again.",
       "invalid_signals": "A value saved here cannot be used: this version does not know it, it lies outside the form's range, or the section has another shape. Enter it again.",
       "invalid_parameters": "A value saved here cannot be used: this version does not know it, it lies outside the form's range, or the section has another shape. Enter it again.",
@@ -430,25 +412,22 @@
       "own_room_controller_but_heating_stops": "A hand-back value that stops heating leaves nothing for the boiler's own room controller to take over: untick the box or change what the hand-back value does.",
       "hand_back_pending": "A hand-back has not reached the boiler yet: the write path, what control writes to, the read-backs and write types that judge the hand-back, the device's timeout and the lowest water temperature cannot change until it does. Bring the target back, or choose \"No control\": the hand-back is still retried.",
       "control_holds_boiler": "Control has the boiler: switch control off first (Control mode, Control on), so the boiler is given back through the device that has it; then change what control writes to, the read-backs, the write types or the device's timeout.",
-      "off_setpoint_not_below_hard_min": "\"Off\" must be at least 1 °C below the lowest water temperature, or the boiler would not see a change.",
-      "setpoint_unit_not_supported": "The setpoint entity's unit is not a temperature unit (°C, °F or K): a value written would mean something else to it. Pick the boiler's flow setpoint entity.",
+      "off_setpoint_not_below_hard_min": "\"Off\" must be at least {off_gap} below the lowest water temperature, or the boiler would not see a change.",
+      "setpoint_unit_not_supported": "The setpoint entity's unit is not a temperature unit: a value written would mean something else to it. Pick the boiler's flow setpoint entity.",
       "confirmed_entity_missing": "Control checks every write against the setpoint the boiler received: map it as \"Heating setpoint the boiler received\" in Boiler signals.",
       "topology_missing": "Declare how the gateway sits between thermostat and boiler: it decides what a hand-back does.",
       "topology_not_for_path": "This write path goes through a built-in OpenTherm Gateway: pick one of the gateway topologies.",
       "gateway_unknown": "No OpenTherm Gateway set up in Home Assistant has this ID: every write would fail.",
       "hand_back_entity_write_type_not_supported": "Declare the external control switch expiring or held: the plugin never writes to the boiler's persistent memory.",
       "hand_back_value_above_max": "The hand-back value is above the highest water temperature or the circuit's maximum: the boiler would get hotter water than the circuit allows.",
-      "off_setpoint_near_hand_back_value": "\"Off\" is within 0.5 K of the hand-back value, which returns the boiler to its own control: \"off\" would hand the boiler back instead of stopping heating. Pick another value.",
+      "off_setpoint_near_hand_back_value": "\"Off\" is within {hand_back_gap} of the hand-back value, which returns the boiler to its own control: \"off\" would hand the boiler back instead of stopping heating. Pick another value.",
       "thermostat_setpoint_same_as_read_back": "The thermostat's own setpoint and the setpoint the boiler received are one entity: pick the thermostat's own in Boiler interface, or the boiler's in Boiler signals.",
       "return_needs_confirmation": "Tick the box to switch this on, or go back.",
-      "setpoint_step_too_coarse": "This entity takes values in steps above 1 °C: a rounded value would read back as ignored. Pick an entity with a finer step.",
+      "setpoint_step_too_coarse": "This entity takes values in steps above {step_limit}: a rounded value would read back as ignored. Pick an entity with a finer step.",
       "hand_back_switch_is_heating_switch": "The external control switch must not be the heating switch or the setpoint entity: handing back would switch it on and off for ever.",
       "gateway_not_set_up": "This gateway's OpenTherm Gateway integration is not set up, not running or disabled.",
       "mqtt_not_set_up": "The MQTT integration is not set up: the commands would go nowhere.",
       "write_through_cloud": "This entity works through a cloud service. Control needs a local connection: without internet the plugin could not hand the boiler back, and cloud services limit how often it may write. Use it for monitoring.",
-      "design_flow_too_low": "The design flow temperature must be at least 5 K above the curve's room temperature.",
-      "design_flow_above_hard_max": "The design flow temperature is above the highest water temperature, so the curve would be cut off in frost. Raise the highest water temperature or lower the design flow.",
-      "design_outdoor_too_warm": "The outdoor temperature at the hardest frost must be at least 10 K below the curve's room temperature.",
       "hard_min_not_below_design_flow": "The lowest water temperature must be below the design flow temperature.",
       "hard_min_above_max": "The lowest water temperature is above the circuit's or the boiler's maximum: the hand-back would first send the boiler hotter water than they allow. Lower it to the smallest maximum or below.",
       "thermostat_kind_missing": "Say what is wired to the gateway's thermostat terminals.",
@@ -475,7 +454,9 @@
       "device_in_another_circuit": "{zone} is already in another circuit's list: a device belongs to one circuit.",
       "emitter_twice": "A zone is underfloor or convectors, not both.",
       "vt_helper_not_input_boolean": "Pick an on/off helper (input_boolean).",
-      "vt_helper_missing": "This helper does not exist in Home Assistant."
+      "vt_helper_missing": "This helper does not exist in Home Assistant.",
+      "dhw_control_used_by_control": "Control writes or reads this entity: pick your own hot-water entity, one the plugin does not set.",
+      "dhw_control_of_vt": "This entity belongs to Versatile Thermostat: pick the hot-water entity of your boiler or gateway, never a room's thermostat."
     },
     "create_entry": {
       "reload_vt": "The entry is made. Versatile Thermostat runs now, so it hands its thermostats to the plugin only once restarted: restart Home Assistant, or reload Versatile Thermostat's entries in Settings → Devices & services. Until then the plugin knows no room, and the circuits' room lists stay empty."
@@ -485,7 +466,7 @@
     "step": {
       "init": {
         "title": "Smart Boiler for Versatile Thermostat options",
-        "description": "{changes}\n\nEach section returns here once confirmed; nothing is saved until you choose “Save and finish”, which checks everything, saves it and reloads the integration once: while control holds the boiler, it is handed back and taken again (a relay goes to its rest state and back). Changing only the level reloads nothing. Closing this window discards the unsaved changes.",
+        "description": "{changes}\n\nEach section returns here once confirmed; nothing is saved until you choose “Save and finish”, which checks everything, saves it and reloads the integration once: while control holds the boiler, it is handed back and taken again (a relay goes to its rest state and back). Changing only the level or the Boiler page in the sidebar reloads nothing. Closing this window discards the unsaved changes.",
         "menu_options": {
           "connection": "Connection and boiler type",
           "mode": "Control mode",
@@ -499,13 +480,12 @@
           "circuit_3": "Circuit: {circuit_3}",
           "circuit_4": "Circuit: {circuit_4}",
           "add_circuit": "Add circuit",
-          "building": "Building",
           "monitor": "Monitor thresholds",
-          "hot_water": "Hot water",
+          "sidebar": "Boiler page in the sidebar",
           "level": "Level of detail",
           "level_hidden": "Level of detail (some hidden advanced settings are active)",
           "control": "Control device (experimental)",
-          "control_curve": "Heating curve",
+          "control_curve": "Lowest water and comfort correction",
           "control_behaviour": "Control behaviour",
           "control_alarms": "Alarm reactions",
           "save": "Save and finish"
@@ -577,6 +557,22 @@
           "restore_defaults": "When switching to simple: tick to reset the advanced tuning — control's curve shape and behaviour, the alarm reactions, the monitor's thresholds — to its defaults. Facts about the installation stay. Unticked, the tuning stays active but hidden."
         }
       },
+      "sidebar": {
+        "title": "Boiler page in the sidebar",
+        "description": "How the Boiler page shows in Home Assistant's sidebar. Saved at “Save and finish” and applied at once, without reloading the plugin: control goes on as before. Home Assistant's own Dashboards page lists only its own dashboards and cannot list this page, so its settings are here.",
+        "data": {
+          "shown": "Show in the sidebar",
+          "title": "Title",
+          "icon": "Icon",
+          "admins_only": "Administrators only"
+        },
+        "data_description": {
+          "shown": "On (default): the page is in the sidebar. Off: the page is gone, and its address no longer opens it; the cards on your dashboards stay. The same as the switch “Page in the sidebar” on the plugin's device. Applied at “Save and finish”.",
+          "title": "The page's name in the sidebar. Empty (default): “Boiler”, in Home Assistant's language. A long name is cut short in a narrow sidebar.",
+          "icon": "The page's icon in the sidebar, such as mdi:water-boiler (default). Empty brings the default back.",
+          "admins_only": "Off (default): every user sees the page, and only an administrator can change anything on it. On: users who are not administrators no longer see the page or open it, so they lose the boiler's status at a glance. The cards on dashboards stay for everyone."
+        }
+      },
       "signals": {
         "title": "Boiler signals",
         "description": "Pick the entity for each signal. None is required: flame and flow enable the burner's metrics, the boiler link and control of the water temperature; each other signal adds to the monitor. The plugin only reads them; one entity feeds one signal.\n\n{hint}",
@@ -587,6 +583,13 @@
           "return": "Return temperature",
           "modulation": "Modulation",
           "dhw_active": "Hot water (DHW) active",
+          "dhw_temperature": "Hot-water temperature",
+          "dhw_setpoint": "Hot-water setpoint, as the boiler confirms it",
+          "dhw_setpoint_control": "Your entity that changes the hot-water setpoint",
+          "dhw_enabled": "Hot water enabled",
+          "dhw_enable_control": "Your hot-water on/off",
+          "dhw_heat_now": "Your “heat hot water now” script or button",
+          "dhw_hysteresis": "Boiler's hot-water switch-on difference",
           "pressure": "Water pressure",
           "outdoor": "Outdoor temperature sensor",
           "ch_setpoint": "Heating setpoint the boiler received",
@@ -611,6 +614,13 @@
           "return": "Water coming back to the boiler. It gives the condensing share and tells, against the flow, whether heat reaches the zones.",
           "modulation": "Burner modulation in percent. With the boiler's power range it estimates heat output and gas use. A sensor in another unit is refused.",
           "dhw_active": "On while the boiler heats hot water. Without it hot-water runs are guessed, and some may count as heating.",
+          "dhw_temperature": "Optional: the hot-water temperature — a tank's, or a combi's outlet (OpenTherm ID 26; on the OTGW firmware “Tdhw”). Shown on the Boiler page; the plugin only reads it.",
+          "dhw_setpoint": "Optional: the hot-water setpoint as the boiler confirms it (OpenTherm ID 56; on the OTGW firmware “TdhwSet”). Shown on the Boiler page; the plugin never changes it.",
+          "dhw_setpoint_control": "Optional: your own entity that changes the boiler's hot-water setpoint — a number, an input number, a water heater or a climate, such as EMS-ESP's selected hot-water temperature or the OTGW firmware's “DHW Control”; never one of Versatile Thermostat's. An administrator can change it on the Boiler page, within its own minimum and maximum, through Home Assistant's own action. The plugin writes to it only in its built-in “heat now” for a tank, and puts the value back. Picked alone, its value is shown as the setpoint. Too high scalds at the tap; the boiler may keep the value in memory that wears with many writes.",
+          "dhw_enabled": "Optional: on while the thermostat or the gateway lets the boiler heat hot water (the master's bit; on the OTGW firmware “dhw_enable”). The Boiler page says plainly when hot water is switched off.",
+          "dhw_enable_control": "Optional: your own switch, select or input boolean that switches the boiler's hot water on or off. An administrator can use it on the Boiler page through Home Assistant's own action. Left off, there is no hot water until someone notices.",
+          "dhw_heat_now": "Optional: your own script or button that makes the boiler heat hot water now — OpenTherm has no such command, so such a script usually raises the setpoint for a while. An administrator can run it on the Boiler page. Without it, with a tank and your setpoint entity, the page runs the plugin's own “heat now”: it raises the setpoint for a moment and puts it back.",
+          "dhw_hysteresis": "Optional: how far below the setpoint the boiler starts heating hot water — a boiler setting OpenTherm does not carry (on EMS-ESP “hysteresis on temperature”). Without it the Boiler page shows the difference seen at the last charges. The built-in “heat now” raises the setpoint by it + {heat_now_step} ({heat_now_default} + {heat_now_step} while none is known).",
           "pressure": "Enables the high-pressure and \"add water\" alerts and the falling-pressure warning. From an OpenTherm Gateway, 0 bar counts as unknown: it shows 0 after a restart.",
           "outdoor": "A real outdoor temperature sensor, raw: not a template that falls back to a forecast — that hides the sensor's failure, and the check then compares forecast with forecast. The forecast goes in the weather entity below. For degree-days and the curve; checked against the weather entity: one stuck, far off or showing the forecast itself is named, and a stuck or far-off one is left out of the curve.",
           "ch_setpoint": "The flow setpoint the boiler received, e.g. the gateway's \"Control setpoint 1\" on its boiler device. Required for water-temperature control: each write is checked against it. The entity you write, or EMS-ESP's selflowtemp, shows the setpoint as unverified.",
@@ -638,6 +648,10 @@
           "return": "Return temperature",
           "modulation": "Modulation",
           "dhw_active": "Hot water (DHW) active",
+          "dhw_temperature": "Hot-water temperature",
+          "dhw_setpoint": "Hot-water setpoint, as the boiler confirms it",
+          "dhw_enabled": "Hot water enabled",
+          "dhw_hysteresis": "Boiler's hot-water switch-on difference",
           "pressure": "Water pressure",
           "outdoor": "Outdoor temperature (boiler sensor)",
           "ch_setpoint": "Heating setpoint",
@@ -661,6 +675,10 @@
           "return": "Its age limit in minutes. Empty (default): automatic; 0: only availability counts. Shorter than the source's reporting interval, a steady value counts as stale.",
           "modulation": "Its age limit in minutes. Empty (default): automatic; 0: only availability counts. Shorter than the source's reporting interval, a steady value counts as stale.",
           "dhw_active": "Its age limit in minutes. Empty (default): automatic; 0: only availability counts. Shorter than the source's reporting interval, a steady value counts as stale.",
+          "dhw_temperature": "Its age limit in minutes. Empty (default): automatic; 0: only availability counts. Shorter than the source's reporting interval, a steady value counts as stale.",
+          "dhw_setpoint": "Its age limit in minutes. Empty (default): automatic; 0: only availability counts. Shorter than the source's reporting interval, a steady value counts as stale.",
+          "dhw_enabled": "Its age limit in minutes. Empty (default): automatic; 0: only availability counts. Shorter than the source's reporting interval, a steady value counts as stale.",
+          "dhw_hysteresis": "Its age limit in minutes. Empty (default): automatic; 0: only availability counts. Shorter than the source's reporting interval, a steady value counts as stale.",
           "pressure": "Its age limit in minutes. Empty (default): automatic; 0: only availability counts. Shorter than the source's reporting interval, a steady value counts as stale.",
           "outdoor": "Its age limit in minutes. Empty (default): automatic; 0: only availability counts. Shorter than the source's reporting interval, a steady value counts as stale.",
           "ch_setpoint": "Its age limit in minutes. Empty (default): automatic; 0: only availability counts. Shorter than the source's reporting interval, a steady value counts as stale.",
@@ -699,7 +717,7 @@
         "data_description": {
           "boiler_min_power": "Lowest heating power from the manual, in kW. A building load often below it means the boiler must cycle; a wrong value skews the verdict.",
           "boiler_max_power": "Highest heating power in kW. With the minimum and the modulation it estimates heat output; a wrong value skews heat and gas estimates.",
-          "max_ch_setpoint": "Highest flow temperature in heating, in °C. Flow above it points to hot water, and control never writes above it. Too low: heating counts as hot water, and rooms stay cold in hard frost.",
+          "max_ch_setpoint": "Highest flow temperature in heating. Flow above it points to hot water, and control never writes above it. Too low: heating counts as hot water, and rooms stay cold in hard frost.",
           "gas_use": "Off by default: no question about gas, and no gas figure. On: the gas meter below or, without one, the boiler's gas rates — gas per degree-day, measured or estimated, and the change in use. For a relay, a gas meter also proves the boiler heats. Switched off, what you entered stays, hidden, for when you switch it on again.",
           "gas_meter": "A cumulative gas or energy meter: measured gas per degree-day instead of an estimate. Gas used while the burner is off is shown apart; what other appliances use while it runs counts as heating.",
           "gas_at_min_power": "Gas per hour at minimum power, from the manual's technical data: m³/h (kg/h for LPG). With the modulation it estimates gas use without a gas meter.",
@@ -744,29 +762,15 @@
           "underfloor": "The rooms on this circuit with underfloor heating — with one circuit, of every room: their curve exponent and the circuit's highest water temperature apply; on the circuit the curve serves, the curve also reads a 12-hour outdoor mean instead of 3 hours: a floor warms and cools slowly, so the water drops later in a mild spell. The rest are radiators unless convectors.",
           "convectors": "The rooms on this circuit with convectors (fan coils) — with one circuit, of every room. The rest are radiators unless listed as underfloor.",
           "outside_boiler": "Versatile Thermostat's thermostats its central boiler leaves out on purpose — a radiator left open as this circuit's bypass, say: they get the circuit's water and never ask for heat, and the plugin does not name them as a forgotten tick. Take one off to have it named again; a room that should make the boiler heat is ticked “Used by central boiler” in VT instead.",
-          "max_flow": "The most this circuit may receive, in °C (70 where empty); with control no setpoint goes above it. Needed when the circuit feeds underfloor loops without their own mixer. Too high overheats emitters or a floor; too low: rooms stay cold in frost. After a hand-back the boiler's or thermostat's own maximum is the only one.",
-          "fixed_temperature": "A thermostatic mixing valve's setting, in °C; required for that type. It tells the zones what water they get (the lower of the boiler's flow and this setting); the boiler follows its curve, and the valve stands open while the water is at or below its setting.",
+          "max_flow": "The most this circuit may receive ({max_flow_default} where empty); with control no setpoint goes above it. Needed when the circuit feeds underfloor loops without their own mixer. Too high overheats emitters or a floor; too low: rooms stay cold in frost. After a hand-back the boiler's or thermostat's own maximum is the only one.",
+          "fixed_temperature": "A thermostatic mixing valve's setting; required for that type. It tells the zones what water they get (the lower of the boiler's flow and this setting); the boiler follows its curve, and the valve stands open while the water is at or below its setting.",
           "request_entity": "Optional: an entity on while the circuit's own controller (a mixer, a pump) wants heat; the boiler heats for it as for a zone. Unreadable, it asks nothing and the control state says so.",
           "needed_temperature": "Optional, only for a circuit that needs water hotter than the curve gives whatever the weather — a fan heater, a ventilation coil, a tank. While it asks, the boiler's water stays at or above this; nothing is added. Leave it empty for underfloor heating behind a mixer: the curve is enough. Empty, the curve gives the water.",
           "needed_entity": "Optional: an entity reporting the water the circuit needs now, taken before the value above; unreadable, the value is used.",
-          "max_flow_alarm": "Information alarm when the measured flow stays above this, in °C. Starts at the maximum + 5 °C. Needs a flow reading. Too high lets a real overshoot pass unreported.",
+          "max_flow_alarm": "Information alarm when the measured flow stays above this. Starts at the maximum + {alarm_margin}. Needs a flow reading. Too high lets a real overshoot pass unreported.",
           "max_flow_alarm_min": "How long, in minutes, before the alarm rises. Starts at 10. Too short reports every overshoot of the boiler's hysteresis.",
           "flow_entity": "A mixed circuit's own flow temperature. Without it the heat reaching that circuit cannot be told.",
           "remove_circuit": "Removes the circuit at the save, and its list of rooms with it. One circuit left takes every room. Not offered for the only one."
-        }
-      },
-      "building": {
-        "title": "Building",
-        "description": "What the monitor knows of the house's heat loss, for its statistics. Recorded days measure it; a value you enter always wins — the data never replace it, they only show a mismatch. Nothing here switches heating.",
-        "data": {
-          "design_load_kw": "Design heat load",
-          "heating_threshold": "Heating threshold (for statistics)",
-          "design_outdoor": "Outdoor temperature at the hardest frost"
-        },
-        "data_description": {
-          "design_load_kw": "Your own heat-loss calculation, in kW at the hardest frost. Always wins: recorded days never replace it, they only show a mismatch. A value no house has is refused.",
-          "heating_threshold": "Outdoor temperature above which the house needs no heating, in °C: the base of degree-days. It switches no heating. Default 15 °C until recorded days measure it; entered, it wins.",
-          "design_outdoor": "The outdoor temperature your design load is given for, in °C: the frost of a few days a year. Default −15 °C. Wrong, the heat loss read from the design load is skewed."
         }
       },
       "monitor": {
@@ -777,8 +781,8 @@
           "flue_gas_alarm": "Flue gas alarm"
         },
         "data_description": {
-          "flue_gas_warning": "Flue gas above this raises a warning on a condensing boiler, in °C. Default 85 °C. Too high warns too late.",
-          "flue_gas_alarm": "Flue gas above this raises an alarm, in °C. Default 100 °C. A limit set too high warns too late for plastic flue pipes."
+          "flue_gas_warning": "Flue gas above this raises a warning on a condensing boiler. Default {flue_gas_warning_default}. Too high warns too late.",
+          "flue_gas_alarm": "Flue gas above this raises an alarm. Default {flue_gas_alarm_default}. A limit set too high warns too late for plastic flue pipes."
         }
       },
       "control": {
@@ -814,7 +818,7 @@
           "ch_entity": "A switch that turns heating on and off — needed for control in this version: without it \"off\" would be a low setpoint. Turned back on at hand-back where the boiler or a thermostat takes over. Never a setting stored in the boiler's memory, nor a flag that stops heating while on (EMS-ESP's \"heating off\").",
           "ch_write_type": "What the device does with the switch's state. Expiring: repeated every 30 s. Held: written on change, every 5 min and on its return. Persistent or unknown: refused — the plugin never writes to the boiler's memory.",
           "hand_back": "How control returns to the boiler on every exit, after the lowest water temperature is written and the heating switch turned back on where the boiler takes over: write a value, let the device's timeout lapse (expiring writes only), or turn off an external-control switch. Required. Afterwards the boiler's or thermostat's own maximum is the only one.",
-          "hand_back_value": "The setpoint written on hand-back, in °C. 0 means \"own control\" on some devices and \"no heat\" on others. Never above the highest water temperature, and never cut down to it; done once the read-back shows it.",
+          "hand_back_value": "The setpoint written on hand-back. {zero} means \"own control\" on some devices and \"no heat\" on others. Never above the highest water temperature, and never cut down to it; done once the read-back shows it.",
           "hand_back_value_effect": "What the device does with that value: its own control resumes, or heating stops. Declared \"own control\" where heating stops, a hand-back leaves the house unheated while the plugin says the boiler runs on its own.",
           "hand_back_entity": "The switch that enables external control: on when control starts, off on hand-back — so never a setting the device stores in its memory.",
           "hand_back_entity_write_type": "What the device does with the switch's state. Expiring: turned on again every 30 s while control holds the boiler. Held: on when control takes the boiler, every 5 min and on its return. Persistent or unknown (default): not available — every switching would wear the boiler's memory.",
@@ -824,49 +828,33 @@
         }
       },
       "control_curve": {
-        "title": "Heating curve",
-        "description": "The flow temperature the house needs at each outdoor temperature, the lowest water temperature and the comfort correction. The water is capped by the highest water temperature of the circuits fed straight from the boiler ({circuit_max}, the circuits' forms; 70 °C where none) and the boiler's maximum heating setpoint ({boiler_max}, boiler step): the lower applies.",
+        "title": "Lowest water and comfort correction",
+        "description": "The lowest water temperature and the comfort correction. The heating curve itself — its slope and shift — is set on the Boiler page, which shows it before you save. The water is capped by the highest water temperature of the circuits fed straight from the boiler ({circuit_max}, the circuits' forms; {max_flow_default} where none) and the boiler's maximum heating setpoint ({boiler_max}, boiler step): the lower applies.",
         "data": {
-          "design_outdoor": "Outdoor temperature at the hardest frost (curve point)",
-          "design_flow": "Design flow temperature",
           "hard_min": "Lowest water temperature",
-          "room": "Room temperature of the curve (Manual)",
-          "exponent": "Curve exponent",
-          "offset": "Curve offset",
-          "fallback_setpoint": "Fallback setpoint",
           "comfort_correction": "Comfort correction",
-          "room_mode": "Curve's room temperature",
-          "room_excluded": "Rooms Auto leaves out",
           "comfort_correction_max_k": "Highest comfort correction"
         },
         "data_description": {
-          "design_outdoor": "The curve's design point, in °C: at this outdoor temperature the water is at the design flow temperature. Default −15 °C. Too cold a value gives too little water in frost.",
-          "design_flow": "The flow temperature the heating needs at the hardest frost, in °C (e.g. from the boiler's own curve). Required, no default. Too high wastes gas and makes the burner cycle; too low leaves rooms cold. Set it to what the house needs, no higher: the rooms' own controllers do the rest.",
-          "hard_min": "The lowest water temperature the plugin sets, in °C. Default 20 °C. Too low: in mild weather the boiler stops again and again, and a non-condensing boiler condenses in its flue — take it from the manual. The plugin may suggest a value; it never changes this itself.",
-          "room": "With Manual: the setpoint of the warmest room you keep, in °C. Default 20 °C. Too low leaves rooms cold in mild weather; too high raises the whole curve. With Auto, the start value until a zone is known.",
-          "exponent": "How the curve bends. Empty picks it from the emitters: radiators 1.3, convectors 1.4, underfloor 1.1 (the floor surface's; the water side is nearly linear, about 1.0). The wrong bend under-heats in frost or overheats in mild weather.",
-          "offset": "Shifts the whole curve up or down, in K. Default 0. Up wastes gas; down leaves rooms cold.",
-          "fallback_setpoint": "Used when no outdoor temperature has been known for three hours (sensor and weather lost or suspect), in °C. Empty (default): the curve at its design point, the most heat it gives; the valves keep rooms from overheating. Other controllers assume 0 °C outdoors instead.",
-          "comfort_correction": "Off by default. On: once a room has stayed short of its setpoint with its valve fully open for an hour (and two of its VT cycles), the water rises above the curve — at most 1 K per four cycles of the slowest room, never faster than 1 K per 30 min, 3 K a day, up to its limit — and falls twice as fast; not while another zone is too warm, a room still warms up after its setpoint was raised, or the starts rise. While every room is under 70 % open, it lowers the water below the curve, slowly (1 K per 2 h at most) and by 3 K at most, never under the lowest water temperature. What it costs: above the curve more gas, and more starts; below it a room may warm up more slowly. With VT's TPI zones it can sit at its limit: in the simulation up to about 1.3 times the starts for under 0.15 K of comfort. Where a room stays cold, raise the curve first.",
-          "room_mode": "Auto (default): the curve passes through the highest setpoint among the zones that heat now — at most 23 °C, following VT's presets. Manual: the value below. With Auto the warmest room sets the water for all; a room kept warm only now and then raises it too, unless left out below.",
-          "room_excluded": "Zones whose setpoint Auto does not follow, e.g. a bathroom kept warmer. Such a room may stay short in mild weather; the comfort correction then raises the water for it.",
-          "comfort_correction_max_k": "How far above the curve the correction may raise the water, in K. Default 3 K, 0.5 to 10; it rises at most 3 K a day. It is the only bound above the curve. Below the curve it lowers the water by 3 K at most, and never by more than this limit. Higher: more gas and warmer water for rooms that do not need it; a correction stuck at its limit means the curve is too low."
+          "hard_min": "The lowest water temperature the plugin sets. Default {hard_min_default}. Too low: in mild weather the boiler stops again and again, and a non-condensing boiler condenses in its flue — take it from the manual. The plugin may suggest a value; it never changes this itself.",
+          "comfort_correction": "Off by default. On: once a room has stayed short of its setpoint with its valve fully open for an hour (and two of its VT cycles), the water rises above the curve — at most {one_degree} per four cycles of the slowest room, never faster than {one_degree} per 30 min, {correction_day} a day, up to its limit — and falls twice as fast; not while another zone is too warm, a room still warms up after its setpoint was raised, or the starts rise. While every room is under 70 % open, it lowers the water below the curve, slowly ({one_degree} per 2 h at most) and by {trim_max} at most, never under the lowest water temperature. What it costs: above the curve more gas, and more starts; below it a room may warm up more slowly. With VT's TPI zones it can sit at its limit: in the simulation up to about 1.3 times the starts for under {comfort_gain} of comfort. Where a room stays cold, raise the curve first.",
+          "comfort_correction_max_k": "How far above the curve the correction may raise the water. Default {correction_default}; it rises at most {correction_day} a day. It is the only bound above the curve. Below the curve it lowers the water by {trim_max} at most, and never by more than this limit. Higher: more gas and warmer water for rooms that do not need it; a correction stuck at its limit means the curve is too low."
         }
       },
       "control_behaviour": {
         "title": "Control behaviour",
-        "description": "Versatile Thermostat's central boiler decides whether the boiler heats, with its own thresholds and activation delay: pick the helper it switches. At the advanced level with full control: the ramp, the decision interval, and without a heating switch the \"off\" setpoint.",
+        "description": "Versatile Thermostat's central boiler decides whether the boiler heats, with its own thresholds and activation delay: pick the helper it switches. You may also pick VT's two thresholds, to see and change them on the Boiler page. At the advanced level with full control and no heating switch: the \"off\" setpoint. The ramp and the decision interval are set on the Boiler page.",
         "data": {
           "vt_boiler_helper": "Helper switched by VT's central boiler",
-          "ramp_k_per_min": "Setpoint ramp",
-          "decision_interval_min": "Decision interval",
+          "vt_device_threshold_entity": "VT's device threshold",
+          "vt_power_threshold_entity": "VT's power threshold",
           "off_setpoint": "Off setpoint"
         },
         "data_description": {
           "vt_boiler_helper": "The on/off helper (input_boolean) that Versatile Thermostat's central boiler turns on and off. VT decides whether the boiler heats, with its own thresholds and activation delay; the plugin follows this helper and sets the water temperature. Create the helper, give VT's central boiler the commands input_boolean.turn_on and input_boolean.turn_off on it, and pick it here. Never point VT's commands at the boiler itself: two controllers would fight. No default: control waits until it is picked.",
-          "ramp_k_per_min": "The fastest setpoint change, in K per minute. Default 1. Faster changes stress the boiler and make zones overshoot.",
-          "decision_interval_min": "How often the water temperature is decided anew, in minutes; default 5. Heating on and off follows VT's central boiler at once regardless. Shorter follows the weather sooner but moves the water more often under the zones' algorithms.",
-          "off_setpoint": "The setpoint written for \"off\" without a heating switch, in °C. Default 10, below the lowest water temperature. A low setpoint may not switch the boiler's heating off — the pump may keep running. Control without a heating switch is blocked in this version, so it is not written yet."
+          "vt_device_threshold_entity": "Optional. The number entity of VT's central boiler for the count of heating devices that are on: the boiler starts when the count reaches it. The plugin suggests VT's own; keep it or pick another. The Boiler page shows it and lets an administrator change it. The plugin never reads it to decide anything.",
+          "vt_power_threshold_entity": "Optional. The number entity of VT's central boiler for the total power of the heating devices that are on: the boiler starts when the total reaches it. The plugin suggests VT's own; keep it or pick another. The Boiler page shows it and lets an administrator change it. The plugin never reads it to decide anything.",
+          "off_setpoint": "The setpoint written for \"off\" without a heating switch. Default {off_setpoint_default}, below the lowest water temperature. A low setpoint may not switch the boiler's heating off — the pump may keep running. Control without a heating switch is blocked in this version, so it is not written yet."
         }
       },
       "control_alarms": {
@@ -934,26 +922,6 @@
           "own_room_controller": "Tick only if the boiler has its own room controller and the relay after hand-back is \"on\": when VT gives no answer, the relay goes on and that controller heats. With \"off\" the tick changes nothing. Off by default.",
           "boiler_heats_above_w": "The boiler's electric power, in W, above which it counts as heating. Empty (default): power is not used as proof. Too low: standby counts as heating; too high: real heating is missed."
         }
-      },
-      "hot_water": {
-        "title": "Hot water",
-        "description": "Off by default. On: the plugin gives Home Assistant a \"Hot-water setpoint\" number that writes the boiler's hot-water setpoint — only when you or an automation change it, at most 10 times in 24 hours, never by itself. This setting may be kept in the boiler's or gateway's permanent memory, which wears with writes: the one exception to the plugin's rule of never writing there, made on purpose. Hot water is never switched on or off, and nothing is scheduled.",
-        "data": {
-          "hot_water_setpoint": "Set the hot-water setpoint from Home Assistant",
-          "hot_water_gateway": "Gateway",
-          "hot_water_entity": "Hot-water setpoint entity",
-          "hot_water_read_back": "Boiler's hot-water setpoint (read-back)",
-          "hot_water_bound_low": "Boiler's lowest hot-water setpoint",
-          "hot_water_bound_high": "Boiler's highest hot-water setpoint"
-        },
-        "data_description": {
-          "hot_water_setpoint": "Off by default. On: a number entity writes the boiler's hot-water setpoint when it is set — by you or an automation — never by itself, at most 10 times in 24 hours. Too high scalds at the tap; too low may starve it or let bacteria grow in a tank.",
-          "hot_water_gateway": "The gateway on this boiler, where control names none and several are set up.",
-          "hot_water_entity": "The number that sets the boiler's hot-water setpoint: on EMS-ESP its selected hot-water temperature (dhw seltemp), on ESPHome its hot-water setpoint. Its own minimum and maximum bound the value.",
-          "hot_water_read_back": "Optional: the boiler's own hot-water setpoint as it reports it (OpenTherm ID 56; on the OTGW firmware TdhwSet). The entity then shows it, and says when a value written is not taken.",
-          "hot_water_bound_low": "Optional: the lowest hot-water setpoint the boiler accepts (OpenTherm ID 48, its lower byte). With both bounds the value stays within them; without, within 35–65 °C.",
-          "hot_water_bound_high": "Optional: the highest hot-water setpoint the boiler accepts (OpenTherm ID 48, its upper byte)."
-        }
       }
     },
     "error": {
@@ -974,8 +942,8 @@
       "own_room_controller_but_heating_stops": "A hand-back value that stops heating leaves nothing for the boiler's own room controller to take over: untick the box or change what the hand-back value does.",
       "hand_back_pending": "A hand-back has not reached the boiler yet: the write path, what control writes to, the read-backs and write types that judge the hand-back, the device's timeout and the lowest water temperature cannot change until it does. Bring the target back, or choose \"No control\": the hand-back is still retried.",
       "control_holds_boiler": "Control has the boiler: switch control off first (Control mode, Control on), so the boiler is given back through the device that has it; then change what control writes to, the read-backs, the write types or the device's timeout.",
-      "off_setpoint_not_below_hard_min": "\"Off\" must be at least 1 °C below the lowest water temperature, or the boiler would not see a change.",
-      "setpoint_unit_not_supported": "The setpoint entity's unit is not a temperature unit (°C, °F or K): a value written would mean something else to it. Pick the boiler's flow setpoint entity.",
+      "off_setpoint_not_below_hard_min": "\"Off\" must be at least {off_gap} below the lowest water temperature, or the boiler would not see a change.",
+      "setpoint_unit_not_supported": "The setpoint entity's unit is not a temperature unit: a value written would mean something else to it. Pick the boiler's flow setpoint entity.",
       "missing_signal": "A required signal is missing.",
       "implausible_parameter": "A parameter is outside its plausible range.",
       "unknown_circuit": "A zone refers to a circuit that does not exist.",
@@ -994,10 +962,10 @@
       "temperature_without_unit": "Home Assistant runs in °F and this sensor states no unit: its value could be the device's own °C or °F. Give the entity its unit (e.g. in its settings, or unit_of_measurement in YAML), or pick one that has it.",
       "hand_back_entity_write_type_not_supported": "Declare the external control switch expiring or held: the plugin never writes to the boiler's persistent memory.",
       "hand_back_value_above_max": "The hand-back value is above the highest water temperature or the circuit's maximum: the boiler would get hotter water than the circuit allows.",
-      "off_setpoint_near_hand_back_value": "\"Off\" is within 0.5 K of the hand-back value, which returns the boiler to its own control: \"off\" would hand the boiler back instead of stopping heating. Pick another value.",
+      "off_setpoint_near_hand_back_value": "\"Off\" is within {hand_back_gap} of the hand-back value, which returns the boiler to its own control: \"off\" would hand the boiler back instead of stopping heating. Pick another value.",
       "thermostat_setpoint_same_as_read_back": "The thermostat's own setpoint and the setpoint the boiler received are one entity: pick the thermostat's own in Boiler interface, or the boiler's in Boiler signals.",
       "return_needs_confirmation": "Tick the box to switch this on, or go back.",
-      "setpoint_step_too_coarse": "This entity takes values in steps above 1 °C: a rounded value would read back as ignored. Pick an entity with a finer step.",
+      "setpoint_step_too_coarse": "This entity takes values in steps above {step_limit}: a rounded value would read back as ignored. Pick an entity with a finer step.",
       "max_flow_alarm_not_above_max": "The alarm temperature must be above the circuit's maximum.",
       "entity_not_suitable": "This entity is not of a kind this field takes.",
       "zone_not_room": "{zone}: not a room. The rooms are the thermostats Versatile Thermostat hands to the plugin and counts for its central boiler (“Used by central boiler” ticked in VT).",
@@ -1006,7 +974,6 @@
       "invalid_boiler": "A value saved here cannot be used: this version does not know it, it lies outside the form's range, or the section has another shape. Enter it again.",
       "invalid_circuit": "A value saved here cannot be used: this version does not know it, it lies outside the form's range, or the section has another shape. Enter it again.",
       "invalid_monitor": "A value saved here cannot be used: this version does not know it, it lies outside the form's range, or the section has another shape. Enter it again.",
-      "invalid_building": "A value saved here cannot be used: this version does not know it, it lies outside the form's range, or the section has another shape. Enter it again.",
       "invalid_freshness": "A value saved here cannot be used: this version does not know it, it lies outside the form's range, or the section has another shape. Enter it again.",
       "invalid_signals": "A value saved here cannot be used: this version does not know it, it lies outside the form's range, or the section has another shape. Enter it again.",
       "invalid_parameters": "A value saved here cannot be used: this version does not know it, it lies outside the form's range, or the section has another shape. Enter it again.",
@@ -1015,9 +982,6 @@
       "gateway_not_set_up": "This gateway's OpenTherm Gateway integration is not set up, not running or disabled.",
       "mqtt_not_set_up": "The MQTT integration is not set up: the commands would go nowhere.",
       "write_through_cloud": "This entity works through a cloud service. Control needs a local connection: without internet the plugin could not hand the boiler back, and cloud services limit how often it may write. Use it for monitoring.",
-      "design_flow_too_low": "The design flow temperature must be at least 5 K above the curve's room temperature.",
-      "design_flow_above_hard_max": "The design flow temperature is above the highest water temperature, so the curve would be cut off in frost. Raise the highest water temperature or lower the design flow.",
-      "design_outdoor_too_warm": "The outdoor temperature at the hardest frost must be at least 10 K below the curve's room temperature.",
       "hard_min_not_below_design_flow": "The lowest water temperature must be below the design flow temperature.",
       "hard_min_above_max": "The lowest water temperature is above the circuit's or the boiler's maximum: the hand-back would first send the boiler hotter water than they allow. Lower it to the smallest maximum or below.",
       "thermostat_kind_missing": "Say what is wired to the gateway's thermostat terminals.",
@@ -1046,9 +1010,9 @@
       "emitter_twice": "A zone is underfloor or convectors, not both.",
       "vt_helper_not_input_boolean": "Pick an on/off helper (input_boolean).",
       "vt_helper_missing": "This helper does not exist in Home Assistant.",
-      "hot_water_no_gateway": "Several or no OpenTherm Gateways are set up: answer the gateway under Boiler interface first.",
-      "hot_water_entity_missing": "Pick the number entity that sets the boiler's hot-water setpoint, or switch it off.",
-      "hot_water_entity_in_another_role": "This entity already has another role: pick the one for the hot-water setpoint."
+      "dhw_control_used_by_control": "Control writes or reads this entity: pick your own hot-water entity, one the plugin does not set.",
+      "dhw_control_of_vt": "This entity belongs to Versatile Thermostat: pick the hot-water entity of your boiler or gateway, never a room's thermostat.",
+      "invalid_icon": "Write the icon with its set, such as mdi:water-boiler; Home Assistant cannot draw an icon without it."
     }
   },
   "selector": {
@@ -1210,12 +1174,6 @@
         "oil": "Oil boiler: there is no gas meter, and the gas figures do not apply."
       }
     },
-    "room_mode": {
-      "options": {
-        "auto": "Auto (the warmest room)",
-        "manual": "Manual (the value entered)"
-      }
-    },
     "menu_state": {
       "options": {
         "left": "Still to confirm:",
@@ -1367,17 +1325,11 @@
           "confidence": {
             "name": "Confidence"
           },
-          "entered": {
-            "name": "Entered"
-          },
           "measured": {
             "name": "Measured"
           },
           "measured_confidence": {
             "name": "Measured confidence"
-          },
-          "mismatch": {
-            "name": "Entered and measured disagree"
           },
           "measured_range": {
             "name": "Measured, likely range (±20 %)"
@@ -1400,17 +1352,11 @@
           "confidence": {
             "name": "Confidence"
           },
-          "entered": {
-            "name": "Entered"
-          },
           "measured": {
             "name": "Measured"
           },
           "measured_confidence": {
             "name": "Measured confidence"
-          },
-          "mismatch": {
-            "name": "Entered and measured disagree"
           }
         }
       },
@@ -1451,7 +1397,7 @@
             "name": "Short burns (%)"
           },
           "reference": {
-            "name": "Reference (°C)"
+            "name": "Reference"
           },
           "window_days": {
             "name": "Window (days)"
@@ -1468,7 +1414,7 @@
             "name": "Missing inputs (text)"
           },
           "estimate_from_power": {
-            "name": "Estimate from minimum power (°C)"
+            "name": "Estimate from minimum power"
           }
         }
       },
@@ -1493,7 +1439,7 @@
             "name": "Demand (%)"
           },
           "deficit": {
-            "name": "Below its setpoint (K)"
+            "name": "Below its setpoint"
           },
           "saturated": {
             "name": "Fully open"
@@ -1586,7 +1532,8 @@
               "outdoor_sensor": "Outdoor temperature from the boiler's sensor",
               "outdoor_weather": "Outdoor temperature from the weather entity",
               "outdoor_held": "Outdoor temperature held from before",
-              "outdoor_unknown": "Outdoor temperature unknown",
+              "outdoor_average": "Outdoor temperature: the last day's average",
+              "outdoor_unknown": "Outdoor temperature unknown: the cold-day value",
               "demand": "VT's central boiler asks for heat",
               "no_demand": "VT's central boiler does not ask for heat",
               "zones_unknown": "Nothing can ask for heat: no room's state is known",
@@ -1624,7 +1571,6 @@
               "no_confirmed_setpoint": "No setpoint read-back picked",
               "thermostat_setpoint_same_as_read_back": "The thermostat's own setpoint is the setpoint read-back",
               "no_topology": "The gateway's connection is not declared",
-              "curve_not_entered": "The heating curve is not entered",
               "one_direct_circuit_only": "At most one circuit fed straight from the boiler and none the boiler mixes can be controlled",
               "underfloor_without_max_flow": "Underfloor heating on an unmixed circuit without its maximum",
               "underfloor_not_answered": "Not said whether the straight circuit feeds underfloor loops without a mixer",
@@ -1636,9 +1582,6 @@
               "hand_back_switch_is_heating_switch": "The external control switch also serves another role",
               "entity_for_two_signals": "One entity feeds two signals",
               "topology_not_for_path": "The gateway's connection does not suit the write path",
-              "design_flow_too_low": "The design flow temperature is too low",
-              "design_flow_above_hard_max": "The design flow temperature is above the highest water temperature",
-              "design_outdoor_too_warm": "The outdoor temperature at the hardest frost is too warm",
               "hard_min_not_below_design_flow": "The lowest water temperature is not below the design flow temperature",
               "hard_min_above_max": "The lowest water temperature is above a maximum",
               "no_heating_switch": "No heating switch the plugin may use",
@@ -1698,7 +1641,7 @@
             "name": "Latched by (text)"
           },
           "target": {
-            "name": "Decided flow setpoint (°C)"
+            "name": "Decided flow setpoint"
           },
           "heating_on": {
             "name": "Heating on (last command)"
@@ -1718,11 +1661,18 @@
           "monitor_failed_since": {
             "name": "Monitor failing since"
           },
-          "curve_room": {
-            "name": "Curve's room temperature"
-          },
           "curve_outdoor": {
             "name": "Curve's outdoor temperature"
+          },
+          "outdoor_source": {
+            "name": "Outdoor temperature from",
+            "state": {
+              "sensor": "Boiler's outdoor sensor",
+              "weather": "Weather",
+              "held": "Last reading held (no reading)",
+              "average_24h": "Last day's average (no reading)",
+              "cold_day": "Cold-day value (no reading)"
+            }
           },
           "boiler_called": {
             "name": "Heat call"
@@ -1777,10 +1727,10 @@
             }
           },
           "requested": {
-            "name": "Requested (°C)"
+            "name": "Requested"
           },
           "read_back": {
-            "name": "Read back (°C)"
+            "name": "Read back"
           },
           "last_change": {
             "name": "Last change"
@@ -1801,8 +1751,9 @@
             "state": {
               "sensor": "Boiler's outdoor sensor",
               "weather": "Weather",
-              "held": "Last value held",
-              "none": "None"
+              "held": "Last reading held (no reading)",
+              "average_24h": "Last day's average (no reading)",
+              "cold_day": "Cold-day value (no reading)"
             }
           },
           "mean_hours": {
@@ -2247,14 +2198,14 @@
             }
           },
           "wall_thermostat_setpoint": {
-            "name": "Wall thermostat after hand-back (°C)"
+            "name": "Wall thermostat after hand-back"
           },
           "wall_thermostat_warning": {
             "name": "Wall thermostat warning",
             "state": {
               "not_mapped": "Not known: map the wall thermostat's setpoint",
               "unknown": "The wall thermostat reports no setpoint",
-              "low": "Below 15 °C: the house cools after a hand-back"
+              "low": "Set too low: the house cools after a hand-back"
             }
           },
           "confirmation": {
@@ -2294,7 +2245,6 @@
               "no_confirmed_setpoint": "No setpoint read-back picked",
               "thermostat_setpoint_same_as_read_back": "The thermostat's own setpoint is the setpoint read-back",
               "no_topology": "The gateway's connection is not declared",
-              "curve_not_entered": "The heating curve is not entered",
               "one_direct_circuit_only": "At most one circuit fed straight from the boiler and none the boiler mixes can be controlled",
               "underfloor_without_max_flow": "Underfloor heating on an unmixed circuit without its maximum",
               "underfloor_not_answered": "Not said whether the straight circuit feeds underfloor loops without a mixer",
@@ -2306,9 +2256,6 @@
               "hand_back_switch_is_heating_switch": "The external control switch also serves another role",
               "entity_for_two_signals": "One entity feeds two signals",
               "topology_not_for_path": "The gateway's connection does not suit the write path",
-              "design_flow_too_low": "The design flow temperature is too low",
-              "design_flow_above_hard_max": "The design flow temperature is above the highest water temperature",
-              "design_outdoor_too_warm": "The outdoor temperature at the hardest frost is too warm",
               "hard_min_not_below_design_flow": "The lowest water temperature is not below the design flow temperature",
               "hard_min_above_max": "The lowest water temperature is above a maximum",
               "no_heating_switch": "No heating switch the plugin may use",
@@ -2414,6 +2361,10 @@
               "modulation": "Modulation",
               "ch_setpoint": "Heating setpoint",
               "dhw_active": "Hot water (DHW) active",
+              "dhw_temperature": "Hot-water temperature",
+              "dhw_setpoint": "Hot-water setpoint",
+              "dhw_enabled": "Hot water enabled",
+              "dhw_hysteresis": "Hot-water switch-on difference",
               "pressure": "Water pressure",
               "flue_gas": "Flue gas temperature",
               "outdoor": "Outdoor temperature (boiler sensor)",
@@ -2562,7 +2513,7 @@
             }
           },
           "limit": {
-            "name": "Limit (°C)"
+            "name": "Limit"
           }
         }
       },
@@ -2584,7 +2535,7 @@
             }
           },
           "limit": {
-            "name": "Limit: rise (K)"
+            "name": "Limit: rise"
           }
         }
       },
@@ -2614,7 +2565,7 @@
             }
           },
           "limit": {
-            "name": "Limit: change (K)"
+            "name": "Limit: change"
           }
         }
       },
@@ -2632,7 +2583,7 @@
             }
           },
           "mean_difference": {
-            "name": "Mean difference from the weather entity (K)"
+            "name": "Mean difference from the weather entity"
           }
         }
       },
@@ -2683,7 +2634,7 @@
             }
           },
           "limit": {
-            "name": "Limit (°C)"
+            "name": "Limit"
           }
         }
       },
@@ -2800,23 +2751,6 @@
       "reset_heating_threshold": {
         "name": "Reset measured heating threshold"
       }
-    },
-    "number": {
-      "hot_water_setpoint": {
-        "name": "Hot-water setpoint",
-        "state_attributes": {
-          "confirmed": {
-            "name": "Taken by the boiler",
-            "state": {
-              "true": "Yes",
-              "false": "No"
-            }
-          },
-          "writes_left": {
-            "name": "Writes left in 24 h"
-          }
-        }
-      }
     }
   },
   "exceptions": {
@@ -2856,9 +2790,6 @@
     "blocked_no_topology": {
       "message": "Declare how the gateway is connected. Other reasons: {count} (all are listed on the control state)."
     },
-    "blocked_curve_not_entered": {
-      "message": "Enter the heating curve, at least the design flow temperature. Other reasons: {count} (all are listed on the control state)."
-    },
     "blocked_one_direct_circuit_only": {
       "message": "This version controls at most one circuit fed straight from the boiler, with circuits behind a fixed thermostatic mixing valve or run by other automation — not a second straight circuit, nor one the boiler mixes (CH2). Other reasons: {count} (all are listed on the control state)."
     },
@@ -2890,10 +2821,10 @@
       "message": "The setpoint entity does not accept every value control may write (a limit, the \"off\" setpoint or the hand-back value): adjust them to its range in the options. Other reasons: {count} (all are listed on the control state)."
     },
     "blocked_off_setpoint_not_below_hard_min": {
-      "message": "The \"off\" setpoint is not at least 1 °C below the lowest water temperature: lower it in the options. Other reasons: {count} (all are listed on the control state)."
+      "message": "The \"off\" setpoint is not at least {off_gap} below the lowest water temperature: lower it in the options. Other reasons: {count} (all are listed on the control state)."
     },
     "blocked_setpoint_unit_not_supported": {
-      "message": "The setpoint entity's unit is not a temperature unit (°C, °F or K), so a value written would mean something else to it: pick the boiler's flow setpoint entity in the options. Other reasons: {count} (all are listed on the control state)."
+      "message": "The setpoint entity's unit is not a temperature unit, so a value written would mean something else to it: pick the boiler's flow setpoint entity in the options. Other reasons: {count} (all are listed on the control state)."
     },
     "blocked_hand_back_switch_not_writable": {
       "message": "Declare the external control switch expiring or held: the plugin never writes to the boiler's persistent memory. Other reasons: {count} (all are listed on the control state)."
@@ -2902,13 +2833,13 @@
       "message": "The hand-back value is above the highest water temperature or the circuit's maximum: the boiler would get hotter water than the circuit allows. Other reasons: {count} (all are listed on the control state)."
     },
     "blocked_off_setpoint_near_hand_back_value": {
-      "message": "\"Off\" is within 0.5 K of the hand-back value, which returns the boiler to its own control: \"off\" would hand the boiler back instead of stopping heating. Pick another value. Other reasons: {count} (all are listed on the control state)."
+      "message": "\"Off\" is within {hand_back_gap} of the hand-back value, which returns the boiler to its own control: \"off\" would hand the boiler back instead of stopping heating. Pick another value. Other reasons: {count} (all are listed on the control state)."
     },
     "monitor_refresh_failed": {
       "message": "The plugin's monitor could not compute its data; the log has the details."
     },
     "blocked_setpoint_step_too_coarse": {
-      "message": "The setpoint entity now takes values in steps above 1 °C, so its read-back cannot confirm a value: pick another entity in the options. Other reasons: {count} (all are listed on the control state)."
+      "message": "The setpoint entity now takes values in steps above {step_limit}, so its read-back cannot confirm a value: pick another entity in the options. Other reasons: {count} (all are listed on the control state)."
     },
     "blocked_heating_off_ignored": {
       "message": "From the start of the session the boiler did not take \"heating off\" — or the relay its \"off\" — so control stopped and handed the boiler back. Check the heating switch or relay and the boiler's settings, then switch control off and on. Other reasons: {count} (all are listed on the control state)."
@@ -2945,15 +2876,6 @@
     },
     "blocked_zone_on_boiler_thermostat": {
       "message": "A Versatile Thermostat zone is built on the boiler's or gateway's own thermostat entity: it would ask for heat whenever the flame burns. Build the zone on a room sensor and its valves or radiator thermostats instead. Other reasons: {count} (all are listed on the control state)."
-    },
-    "blocked_design_flow_too_low": {
-      "message": "The design flow temperature must be at least 5 K above the curve's room temperature. Correct it in the options. Other reasons: {count} (all are listed on the control state)."
-    },
-    "blocked_design_flow_above_hard_max": {
-      "message": "The design flow temperature is above the highest water temperature, so the curve would be cut off in frost. Raise the highest water temperature or lower the design flow in the options. Other reasons: {count} (all are listed on the control state)."
-    },
-    "blocked_design_outdoor_too_warm": {
-      "message": "The outdoor temperature at the hardest frost must be at least 10 K below the curve's room temperature. Correct it in the options. Other reasons: {count} (all are listed on the control state)."
     },
     "blocked_hard_min_not_below_design_flow": {
       "message": "The lowest water temperature must be below the design flow temperature. Correct it in the options. Other reasons: {count} (all are listed on the control state)."
@@ -3039,14 +2961,59 @@
     "blocked_vt_command_not_helper": {
       "message": "Versatile Thermostat's central boiler commands switch something other than the helper picked here, so two controllers would drive the boiler. Point both commands at the helper — a repair issue names what they switch now. Other reasons: {count} (all are listed on the control state)."
     },
-    "hot_water_rate_limited": {
-      "message": "The hot-water setpoint was written {limit} times in the last 24 hours: no more until the oldest write is a day old. The boiler may keep this value in memory that wears with writes."
+    "heat_now_not_running": {
+      "message": "Smart Boiler is not running, so it cannot heat hot water now."
     },
-    "hot_water_outside_bounds": {
-      "message": "The hot-water setpoint must lie between {low} and {high} °C."
+    "heat_now_no_tank": {
+      "message": "“Heat now” works only for a boiler with a hot-water tank."
     },
-    "hot_water_write_failed": {
-      "message": "The hot-water setpoint could not be written: {error}"
+    "heat_now_no_control": {
+      "message": "“Heat now” needs your entity that changes the hot-water setpoint. Pick it in the settings, with the boiler's signals."
+    },
+    "heat_now_busy": {
+      "message": "“Heat now” is already running, or the last run is still putting the setpoint back."
+    },
+    "heat_now_not_back": {
+      "message": "“Heat now” could not put the hot-water setpoint back after its last run, and has stopped trying. Set it back yourself first: the repair issue names the value."
+    },
+    "heat_now_limit": {
+      "message": "“Heat now” ran {limit} times in the last 24 hours. A gateway stores the setpoint in its memory at each write, so no more runs for now. Possible again at {time}."
+    },
+    "heat_now_cooldown": {
+      "message": "“Heat now” ran less than {minutes} minutes ago. To spare the gateway's memory and avoid runs one after another, it is possible again at {time}."
+    },
+    "heat_now_control_unavailable": {
+      "message": "Your entity that changes the hot-water setpoint is unavailable, or its value, range or unit is not known."
+    },
+    "heat_now_setpoint_unknown": {
+      "message": "The hot-water setpoint the boiler confirms is not known now: the link to the boiler may be lost."
+    },
+    "heat_now_temperature_unknown": {
+      "message": "The tank's temperature is not known now: the link to the boiler may be lost."
+    },
+    "heat_now_charge_unknown": {
+      "message": "It is not known whether the boiler heats hot water now: the link to the boiler may be lost."
+    },
+    "heat_now_enabled_unknown": {
+      "message": "It is not known whether hot water is switched on at the boiler: the link to the boiler may be lost."
+    },
+    "heat_now_hot_water_off": {
+      "message": "Hot water is switched off at the boiler or the gateway."
+    },
+    "heat_now_not_confirmed": {
+      "message": "The boiler has not confirmed the last change of the hot-water setpoint yet. Wait a moment, or check the setpoint."
+    },
+    "heat_now_charging": {
+      "message": "The boiler is already heating hot water."
+    },
+    "heat_now_tank_warm": {
+      "message": "The tank is already at its setpoint."
+    },
+    "heat_now_no_room": {
+      "message": "Your setpoint entity's maximum leaves no room to raise the setpoint far enough to start the boiler."
+    },
+    "heat_now_not_saved": {
+      "message": "The plugin could not store the setpoint to put back, so it did not raise it."
     }
   },
   "issues": {
@@ -3209,7 +3176,7 @@
     },
     "wall_thermostat_fallback": {
       "title": "The wall thermostat would keep the house cool after a hand-back",
-      "description": "The wall thermostat on the gateway is set to {value} °C. After a hand-back, or while Home Assistant is down, it heats the house by this setting and its own program. Set it to what the house should get."
+      "description": "The wall thermostat on the gateway is set to {value}. After a hand-back, or while Home Assistant is down, it heats the house by this setting and its own program. Set it to what the house should get."
     },
     "wall_thermostat_fallback_unknown": {
       "title": "The wall thermostat reports no setpoint",
@@ -3217,11 +3184,11 @@
     },
     "lowest_water_suggestion": {
       "title": "The boiler keeps stopping at the lowest water temperature",
-      "description": "In the last {days} days, {short} of {burns} heating burns at about {reference} °C were shorter than {limit} min and ended because the water was warm enough, while rooms still asked for heat. Consider raising the lowest water temperature to about {value} °C in the control options. Longer burns are likely; fewer starts are not guaranteed. Nothing changes until you do."
+      "description": "In the last {days} days, {short} of {burns} heating burns at about {reference} were shorter than {limit} min and ended because the water was warm enough, while rooms still asked for heat. Consider raising the lowest water temperature to about {value} in the control options. Longer burns are likely; fewer starts are not guaranteed. Nothing changes until you do."
     },
     "lowest_water_suggestion_boiler": {
       "title": "The boiler keeps stopping at its lowest water temperature",
-      "description": "In the last {days} days, {short} of {burns} heating burns at about {reference} °C were shorter than {limit} min and ended because the water was warm enough, while rooms still asked for heat. Raising the minimum flow temperature (or the curve's foot point) of the device that sets your water to about {value} °C lengthens burns; the plugin changes nothing there."
+      "description": "In the last {days} days, {short} of {burns} heating burns at about {reference} were shorter than {limit} min and ended because the water was warm enough, while rooms still asked for heat. Raising the minimum flow temperature (or the curve's foot point) of the device that sets your water to about {value} lengthens burns; the plugin changes nothing there."
     },
     "read_back_waiting": {
       "title": "Control waits for the gateway's confirmation",
@@ -3317,7 +3284,7 @@
     },
     "flue_gas_high": {
       "title": "Flue gas too hot",
-      "description": "The flue gas is {value} °C, above your alarm limit of {limit} °C. Book a boiler service: heat exchanger, flue and condensate pipe, water circulation. The boiler's own flue protection may turn it down or lock it out. Heating carries on."
+      "description": "The flue gas is {value}, above your alarm limit of {limit}. Book a boiler service: heat exchanger, flue and condensate pipe, water circulation. The boiler's own flue protection may turn it down or lock it out. Heating carries on."
     },
     "pressure_falling": {
       "title": "Heating water pressure keeps falling",
@@ -3349,15 +3316,15 @@
     },
     "curve_too_low": {
       "title": "The heating curve looks too low for {zones}",
-      "description": "For three hours the comfort correction has been as high as it may go (its limit of {limit} K, or the 3 K it may rise in a day), and most rooms — {zones} — still do not reach their setpoints with valves fully open. Possible causes, the likeliest first: the heating curve is too low (its design flow, in Heating curve); a room's radiator too small for it; a room losing heat (a window, leaks). The correction climbs no further: not past its limit, nor by more than 3 K a day."
+      "description": "For three hours the comfort correction has been as high as it may go (its limit of {limit}, or the {correction_day} it may rise in a day), and most rooms — {zones} — still do not reach their setpoints with valves fully open. Possible causes, the likeliest first: the heating curve is too low (its slope or shift, on the Boiler page); a room's radiator too small for it; a room losing heat (a window, leaks). The correction climbs no further: not past its limit, nor by more than {correction_day} a day."
     },
     "room_short_at_limit": {
       "title": "{zones} stays short of its setpoint",
-      "description": "For three hours the comfort correction has been as high as it may go (its limit of {limit} K, or the 3 K it may rise in a day), and {zones} still does not reach its setpoint with its valve fully open, while the other rooms do. Possible causes, the likeliest first: its radiator is too small for it; it loses heat (a window, its valve, leaks); the heating curve is too low for it. The correction climbs no further: not past its limit, nor by more than 3 K a day."
+      "description": "For three hours the comfort correction has been as high as it may go (its limit of {limit}, or the {correction_day} it may rise in a day), and {zones} still does not reach its setpoint with its valve fully open, while the other rooms do. Possible causes, the likeliest first: its radiator is too small for it; it loses heat (a window, its valve, leaks); the heating curve is too low for it. The correction climbs no further: not past its limit, nor by more than {correction_day} a day."
     },
     "boiler_power_limit": {
       "title": "The boiler is at its power limit for {zones}",
-      "description": "For three hours the burner has run without a break while {zones} stays short, and the water stays over a kelvin below the setpoint at 90 % modulation or more: the boiler cannot give more. Check that it is set to its full heating power, and whether the house loses more heat than the boiler was sized for. Control changes nothing."
+      "description": "For three hours the burner has run without a break while {zones} stays short, and the water stays over {gap} below the setpoint at 90 % modulation or more: the boiler cannot give more. Check that it is set to its full heating power, and whether the house loses more heat than the boiler was sized for. Control changes nothing."
     },
     "vt_command_not_helper": {
       "title": "Versatile Thermostat's central boiler switches something other than the helper",
@@ -3386,6 +3353,26 @@
     "setup_unfinished": {
       "title": "Smart Boiler's setup is not finished",
       "description": "Some sections were left for later when the entry was made. Open Settings → Devices & services → Smart Boiler → Configure: the menu names them; confirm each and choose “Save and finish”. Until then they run with their defaults, and control stays off where they are needed. A circuit's rooms can be picked once Versatile Thermostat has handed them over."
+    },
+    "outdoor_lost_held": {
+      "title": "No outdoor temperature: the water follows the last reading until {until}",
+      "description": "Neither the boiler's outdoor sensor nor the weather entity has given a temperature for 15 minutes. The heating curve keeps the last outdoor temperature until {until}; after that it uses the average outdoor temperature of the last 24 hours the plugin recorded, or, with too little recorded, the cold-day value. Check the outdoor sensor and the weather entity. This message goes once a reading returns."
+    },
+    "outdoor_lost_average_24h": {
+      "title": "No outdoor temperature: the water follows the last day's average",
+      "description": "Neither the boiler's outdoor sensor nor the weather entity has given a temperature for some time. Until one comes back, the heating curve uses the average outdoor temperature of the last 24 hours the plugin recorded. Check the outdoor sensor and the weather entity. This message goes once a reading returns."
+    },
+    "outdoor_lost_cold_day": {
+      "title": "No outdoor temperature: the water follows the cold-day value",
+      "description": "Neither the boiler's outdoor sensor nor the weather entity has given a temperature for some time, and the plugin has recorded too little of the last day for an average. Until a reading comes back, the water follows the heating curve at {cold_day_outdoor} outdoors, never above the circuit's highest water temperature; the room valves keep the rooms from overheating. Check the outdoor sensor and the weather entity. This message goes once a reading returns."
+    },
+    "heat_now_not_returned": {
+      "title": "The hot-water setpoint has not been put back yet",
+      "description": "“Heat now” raised the hot-water setpoint through {entity} and could not put it back to {value} yet. The plugin tries at most 3 times, 3 minutes apart, and then writes nothing more. Set {entity} back to {value} yourself, or set the setpoint at the boiler. The issue goes once the value is back."
+    },
+    "heat_now_not_returned_after_removal": {
+      "title": "The hot-water setpoint may still be raised",
+      "description": "The integration was removed while “heat now” still had to put the hot-water setpoint back. Set {entity} back to {value} yourself, or set the setpoint at the boiler, and then ignore this issue."
     }
   },
   "services": {
@@ -3396,6 +3383,16 @@
         "enabled": {
           "name": "On",
           "description": "On: control on, refused while something that needs you blocks it. Off: the boiler is handed back at once."
+        }
+      }
+    },
+    "heat_hot_water_now": {
+      "name": "Heat hot water now",
+      "description": "Makes the boiler charge its hot-water tank now: raises the setpoint through your entity for a moment, waits for the charge to start (at most 3 minutes), and puts the setpoint back. At most 5 runs in 24 hours, at least 30 minutes apart. Refused, with the reason, when a run cannot start. An administrator's action when called by a person.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Smart Boiler",
+          "description": "The Smart Boiler entry whose boiler heats the water."
         }
       }
     }

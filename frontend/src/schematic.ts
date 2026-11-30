@@ -5,6 +5,7 @@
 // card draws the paths and labels this returns. Coordinates are in a 1000 × 500 box (x 0–1000,
 // y 70–570).
 import { formatNumber, formatTemperature, numberOf } from "./format";
+import { entityCelsius } from "./units";
 import { callingCircuits, type LiveInputs } from "./live";
 import type { CircuitInfo, Installation } from "./types";
 
@@ -18,6 +19,13 @@ const CIRCUITS_FROM = 440; // the circuits share x 440–980
 const CIRCUITS_WIDTH = 540;
 const SUPPLY_Y = 150;
 const RETURN_Y = 470;
+// The tank's own water (I14): thin pipes joined to the tank's right wall, out to x 416 — short of
+// the circuits up to five of them, whatever their kind — hot out at the top, cold in near the
+// bottom, both well clear of the heating's supply and return.
+const TANK_WALL = 345;
+const TAP_END = 416;
+const HOT_Y = 216;
+const COLD_Y = 396;
 
 export interface Paths {
   body: string;
@@ -25,6 +33,9 @@ export interface Paths {
   blue: string;
   red: string;
   mix: string;
+  /** The house's hot and cold water at the tank: its own thin pipes, never moving. */
+  tapHot: string;
+  tapCold: string;
   coilOn: string;
   coilOff: string;
   floorOn: string;
@@ -49,6 +60,8 @@ export interface CircuitDraw {
   emitters: Emitter[];
   active: boolean;
   cx: number;
+  /** The leftmost x its drawing reaches, its strokes included. */
+  left: number;
   setting: number | null;
   need: number | null;
 }
@@ -67,6 +80,10 @@ export interface Label {
   caption?: string;
   /** Wraps to the boiler's width: its state, which can be long. */
   wrap?: boolean;
+  /** A pipe's name right of the tank: starts at `x`, hangs below `y` or stands on it, and wraps
+   * to `room`, the width free between the tank and the circuits. */
+  pipe?: "below" | "above";
+  room?: number;
 }
 
 export interface Schematic {
@@ -148,9 +165,9 @@ function valvePort(x: number, y: number, port: Port): string {
 
 function emptyPaths(): Paths {
   return {
-    body: "", gray: "", blue: "", red: "", mix: "", coilOn: "", coilOff: "", floorOn: "",
-    floorOff: "", radOn: "", radOff: "", flow: "", arrRed: "", arrBlue: "", valveOn: "",
-    valveOff: "", pumps: "", pumpOn: "", pumpOff: "",
+    body: "", gray: "", blue: "", red: "", mix: "", tapHot: "", tapCold: "", coilOn: "",
+    coilOff: "", floorOn: "", floorOff: "", radOn: "", radOff: "", flow: "", arrRed: "",
+    arrBlue: "", valveOn: "", valveOff: "", pumps: "", pumpOn: "", pumpOff: "",
   };
 }
 
@@ -180,6 +197,21 @@ function drawFloor(p: Paths, x: number, half: number, from: number, to: number, 
   }
 }
 
+/** How far a radiator and a floor side by side (N31) reach each side of their circuit's centre:
+ * right of a mixer's bypass (x − 68) and inside the circuit's share of the width. */
+function bothExtent(width: number): number {
+  return Math.min(60, width / 2 - 8);
+}
+
+/** The leftmost x a circuit's drawing reaches, its strokes included: a mixer's bypass, else its
+ * emitters or its pump. */
+function leftOf(kind: CircuitKind, emitters: Emitter[], cx: number, width: number): number {
+  const pump = cx - 25 - 13.75;
+  if (kind !== "direct") return cx - 68 - 3.5;
+  if (emitters.length > 1) return Math.min(pump, cx - bothExtent(width) - 0.5);
+  return Math.min(pump, emitters[0] === "radiator" ? cx - 41.5 : cx - 42 - 3);
+}
+
 /** The pipes, the boiler, the tank, the valves, the pumps and the emitters for `mode`, with the
  * circuits in `active` drawn as taking heat. */
 export function drawSchematic(installation: Installation, mode: Mode, active: Set<string>): {
@@ -198,16 +230,22 @@ export function drawSchematic(installation: Installation, mode: Mode, active: Se
   const toTank = mode === "dhw" && tank;
   const count = Math.max(1, installation.circuits.length);
   const width = CIRCUITS_WIDTH / count;
-  const circuits: CircuitDraw[] = installation.circuits.map((circuit, k) => ({
-    id: circuit.id,
-    name: circuit.name,
-    kind: circuitKind(circuit),
-    emitters: emittersOf(circuit),
-    active: heat && active.has(circuit.id),
-    cx: CIRCUITS_FROM + width * (k + 0.5),
-    setting: circuit.fixed_temperature,
-    need: circuit.needed,
-  }));
+  const circuits: CircuitDraw[] = installation.circuits.map((circuit, k) => {
+    const kind = circuitKind(circuit);
+    const emitters = emittersOf(circuit);
+    const cx = CIRCUITS_FROM + width * (k + 0.5);
+    return {
+      id: circuit.id,
+      name: circuit.name,
+      kind,
+      emitters,
+      active: heat && active.has(circuit.id),
+      cx,
+      left: leftOf(kind, emitters, cx, width),
+      setting: circuit.fixed_temperature,
+      need: circuit.needed,
+    };
+  });
   const lastSupply = circuits.length ? circuits[circuits.length - 1].cx - 25 : 300;
   const lastReturn = circuits.length ? circuits[circuits.length - 1].cx + 35 : 300;
 
@@ -229,10 +267,12 @@ export function drawSchematic(installation: Installation, mode: Mode, active: Se
       p.coilOff += coil;
     }
     add(`M300 412V${RETURN_Y}`, toTank ? "blue" : "gray", toTank);
-    add("M326 199V178", "red", false);
-    p.arrRed += "M318 180L326 166L334 180Z";
-    add("M398 392H352", "blue", false);
-    p.arrBlue += "M354 384L341 392L354 400Z";
+    // The house's water: hot leaves at the top and ends in an arrow out; cold comes in from the
+    // same side, its arrow pointing to the tank, and joins the wall near the bottom.
+    p.tapHot += `M${TANK_WALL} ${HOT_Y}H${TAP_END - 12}`;
+    p.arrRed += `M${TAP_END - 14} ${HOT_Y - 7}L${TAP_END} ${HOT_Y}L${TAP_END - 14} ${HOT_Y + 7}Z`;
+    p.tapCold += `M${TAP_END} ${COLD_Y}H${TANK_WALL}`;
+    p.arrBlue += `M${TAP_END - 8} ${COLD_Y - 7}L${TAP_END - 22} ${COLD_Y}L${TAP_END - 8} ${COLD_Y + 7}Z`;
     p[boilerFlows ? "valveOn" : "valveOff"] += valvePort(300, SUPPLY_Y, "left");
     p[heat ? "valveOn" : "valveOff"] += valvePort(300, SUPPLY_Y, "right");
     p[toTank ? "valveOn" : "valveOff"] += valvePort(300, SUPPLY_Y, "bottom");
@@ -262,9 +302,7 @@ export function drawSchematic(installation: Installation, mode: Mode, active: Se
     p[on ? "pumpOn" : "pumpOff"] += `M${sx - 7} 246L${sx + 7} 246L${sx} 260Z`;
     const supply = on ? (mixing ? "mix" : "red") : "gray";
     if (c.emitters.length > 1) {
-      // A radiator and a floor side by side (N31), right of a mixer's bypass (x − 68) and inside
-      // the circuit's share of the width.
-      const extent = Math.min(60, width / 2 - 8);
+      const extent = bothExtent(width);
       const half = (extent - 4) / 2;
       const left = c.cx - extent + half;
       const right = c.cx + extent - half;
@@ -315,22 +353,27 @@ export function schematicView(inputs: LiveInputs): Schematic {
     });
   }
   const flow = signal("flow");
-  if (flow) labels.push({ kind: "value", x: 252, y: 126, text: formatTemperature(numberOf(flow.state), language) });
+  if (flow) labels.push({ kind: "value", x: 252, y: 126, text: formatTemperature(entityCelsius(flow), language) });
   const ret = signal("return");
-  if (ret) labels.push({ kind: "value", x: 220, y: 492, text: formatTemperature(numberOf(ret.state), language) });
+  if (ret) labels.push({ kind: "value", x: 220, y: 492, text: formatTemperature(entityCelsius(ret), language) });
   const pressure = signal("pressure");
   if (pressure) {
     const bar = numberOf(pressure.state);
     labels.push({ kind: "value", x: 88, y: 390, text: bar == null ? "—" : `${formatNumber(bar, language, 1)} bar` });
   }
-  const outdoor = numberOf(signal("outdoor")?.state);
+  const outdoor = entityCelsius(signal("outdoor"));
   if (outdoor != null) {
     labels.push({ kind: "value", x: 925, y: 108, text: formatTemperature(outdoor, language), caption: t("tiles.outdoor") });
   }
   if (hotWater === "tank") {
     labels.push({ kind: "text", x: 376, y: 444, text: t("schematic.tank") });
-    labels.push({ kind: "text", x: 380, y: 170, text: t("schematic.hot_water") });
-    labels.push({ kind: "text", x: 414, y: 372, text: t("schematic.cold_water") });
+    // Each under or over its own pipe, right of the tank, away from the heating's pipes, wrapping
+    // short of the first circuit (I14).
+    const x = TANK_WALL + 5;
+    const first = Math.min(CIRCUITS_FROM + CIRCUITS_WIDTH, ...circuits.map((c) => c.left));
+    const room = Math.max(60, first - 8 - x);
+    labels.push({ kind: "text", x, y: HOT_Y + 7, text: t("schematic.tank_hot_water"), pipe: "below", room });
+    labels.push({ kind: "text", x, y: COLD_Y - 7, text: t("schematic.tank_cold_water"), pipe: "above", room });
   } else if (hotWater === "instant") {
     // Left of the boiler, where a narrow card has no room for them: the arrows stay.
     labels.push({ kind: "text", x: 56, y: 282, text: t("schematic.hot_water"), end: true, minor: true });
@@ -341,9 +384,9 @@ export function schematicView(inputs: LiveInputs): Schematic {
     labels.push({ kind: "text", x: c.cx, y: 500, text: c.name, minor: true });
     const fed =
       c.kind === "fixed_valve" && c.setting != null
-        ? t("schematic.fixed_valve", { value: formatNumber(c.setting, language, 0) })
+        ? t("schematic.fixed_valve", { value: formatTemperature(c.setting, language, 0) })
         : c.kind === "other" && c.need != null
-          ? t("schematic.other_need", { value: formatNumber(c.need, language, 0) })
+          ? t("schematic.other_need", { value: formatTemperature(c.need, language, 0) })
           : t(`schematic.${c.kind}`);
     labels.push({ kind: "text", x: c.cx, y: 520, text: fed, minor: true });
   }

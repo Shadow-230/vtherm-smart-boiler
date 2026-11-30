@@ -88,7 +88,14 @@ async def options_walk(r: Run, answers: dict[str, Any], strict: bool = True) -> 
     required = [k for k, v in changes.items() if v is not None] if strict else []
     entry = await r.ha.entry("vtherm_smart_boiler")
     d = await save_options(
-        r.ha.rest, entry["entry_id"], changes, items, required=required, strict=strict, note=r.note
+        r.ha.rest,
+        entry["entry_id"],
+        changes,
+        items,
+        required=required,
+        strict=strict,
+        note=r.note,
+        page=r.ha.ws_cmd,  # I14.12: the curve's and the pace's numbers, the page's
     )
     if d.get("errors"):
         return d

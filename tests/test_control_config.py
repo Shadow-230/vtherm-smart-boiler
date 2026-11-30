@@ -22,9 +22,10 @@ from custom_components.vtherm_smart_boiler.control_config import (
     connection_suggested_by,
     fixed_keys,
     parse_control,
+    with_default_slope,
     with_rooms_curve,
 )
-from custom_components.vtherm_smart_boiler.core.curve import HOUR
+from custom_components.vtherm_smart_boiler.core.curve import HOUR, curve_of
 from custom_components.vtherm_smart_boiler.core.guards import WriteType
 from custom_components.vtherm_smart_boiler.core.installation import (
     Boiler,
@@ -40,7 +41,8 @@ from custom_components.vtherm_smart_boiler.core.signals import Signal
 # The circuit straight from the boiler, feeding no underfloor without a mixer (I14.1).
 MAIN = Circuit("main", unmixed_underfloor=False)
 RADIATORS = Installation(Boiler(BoilerClass.FLOW_SETPOINT), (MAIN,), (Zone("climate.a", "main"),))
-CURVE = {"design_outdoor": -15, "design_flow": 55}
+# I14.11: the curve as boiler makers set it — 55 °C at −15 °C from the 20 °C reference.
+CURVE = {"slope": 1.0}
 HELPER = "input_boolean.vt_central_boiler"  # I12: the helper VT's central boiler switches
 OTGW = {
     "write_path": "opentherm_gw",
@@ -76,7 +78,7 @@ def test_otgw_defaults_are_cautious() -> None:
     assert options.loop.ch_writes
     control = options.loop.control
     assert control.curve.design_flow == 55.0
-    assert control.curve.exponent == 1.3
+    assert control.curve.exponent == 1.2  # I14.11: the fixed mild bend, whatever the rooms
     assert control.boiler_max == 65.0
     assert control.limits.hard_min == 20.0  # the lowest water temperature (decision 2)
     assert options.reaction("outside_change") is AlarmReaction.HAND_BACK
@@ -129,49 +131,9 @@ def test_underfloor_exponent_and_circuit_cap() -> None:
         (Zone("climate.a", "main", EmitterType.UNDERFLOOR),),
     )
     options = parse_control(OTGW, installation, None)
-    assert options.loop.control.curve.exponent == 1.1
+    assert options.loop.control.curve.exponent == 1.2  # I14.11: the rooms no longer bend it
     assert options.loop.control.circuit_max == 40.0
     assert options.loop.control.outdoor_time_constant_s == 12 * HOUR  # I13.8
-
-
-# One circuit stores only the rooms on its emitter lists (I12.11): here one convector room.
-ONE_CONVECTOR = Installation(
-    Boiler(BoilerClass.FLOW_SETPOINT),
-    (Circuit("main"),),
-    (Zone("climate.hall", "main", EmitterType.CONVECTOR),),
-)
-
-
-@pytest.mark.parametrize(
-    ("rooms", "expected"),
-    [
-        (["climate.hall", "climate.bed"], 1.3),  # the bedroom on no list: a radiator
-        (["climate.hall"], 1.4),  # every room a convector
-        ([], 1.4),  # no room now (VT reloading): as configured, no jump
-    ],
-    ids=["a_radiator_room_too", "convectors_only", "no_room_now"],
-)
-def test_the_default_exponent_follows_the_rooms_vt_hands_over(
-    rooms: list[str], expected: float
-) -> None:
-    """I12.17: with one circuit, a room on no emitter list is a radiator — the default exponent
-    is the lowest of the rooms' emitters as VT hands the rooms over, not of the listed ones only
-    (only convectors listed gave 1.4 though the other rooms have radiators). With no room now
-    the exponent stays as configured."""
-    options = parse_control(OTGW, ONE_CONVECTOR, None)
-    assert options.loop.control.curve.exponent == 1.4  # the stored rooms only
-    now = with_rooms_curve(options, ONE_CONVECTOR.with_rooms(rooms))
-    assert now.loop.control.curve.exponent == expected
-
-
-def test_an_entered_exponent_is_kept_whatever_the_rooms() -> None:
-    """I12.17, negative: an exponent the user entered stays; so do options without control."""
-    entered = parse_control(OTGW | {"curve": CURVE | {"exponent": 1.25}}, ONE_CONVECTOR, None)
-    rooms = ONE_CONVECTOR.with_rooms(["climate.hall", "climate.bed"])
-    assert entered.exponent_entered
-    assert with_rooms_curve(entered, rooms) is entered
-    unset = parse_control({}, ONE_CONVECTOR, None)
-    assert with_rooms_curve(unset, rooms) is unset
 
 
 # I13.8: one circuit, one room listed with underfloor heating.
@@ -191,21 +153,19 @@ ONE_FLOOR = Installation(
     ],
     ids=["floor_and_radiator", "radiator_only", "no_room_now"],
 )
-@pytest.mark.parametrize("exponent", [None, 1.25], ids=["exponent_default", "exponent_entered"])
 def test_the_outdoor_mean_follows_the_floors_on_the_curves_circuit(
-    rooms: list[str], hours: int, exponent: float | None
+    rooms: list[str], hours: int
 ) -> None:
     """I13.8: the curve's circuit with an underfloor room takes the 12-hour outdoor mean, read
-    from the rooms VT hands over as the default exponent reads them (I12.17) — whether or not the
-    user entered an exponent, which stays as entered; without a floor, 3 hours. With no room now,
-    the stored rooms' value stays."""
-    curve = CURVE if exponent is None else CURVE | {"exponent": exponent}
-    options = parse_control(OTGW | {"curve": curve}, ONE_FLOOR, None)
+    from the rooms VT hands over; without a floor, 3 hours. With no room now, the stored rooms'
+    value stays. The rooms never bend the curve (I14.11)."""
+    options = parse_control(OTGW | {"curve": CURVE}, ONE_FLOOR, None)
     assert options.loop.control.outdoor_time_constant_s == 12 * HOUR  # the stored rooms
     now = with_rooms_curve(options, ONE_FLOOR.with_rooms(rooms)).loop.control
     assert now.outdoor_time_constant_s == hours * HOUR
-    if exponent is not None:
-        assert now.curve.exponent == exponent
+    assert now.curve == options.loop.control.curve
+    unset = parse_control({}, ONE_FLOOR, None)
+    assert with_rooms_curve(unset, ONE_FLOOR.with_rooms(rooms)) is unset
 
 
 @pytest.mark.parametrize(
@@ -243,7 +203,6 @@ def test_a_floor_behind_a_mixer_leaves_the_curve_on_the_three_hour_mean(floor: C
         ({"write_path": "otgw_mqtt"}, "no_mqtt_topic"),
         ({"confirmed_entity": ""}, "no_confirmed_setpoint"),
         ({"topology": ""}, "no_topology"),
-        ({"curve": {}}, "curve_not_entered"),
     ],
 )
 def test_blockers(changes: dict, blocker: str) -> None:
@@ -341,13 +300,9 @@ def test_every_blocker_is_listed() -> None:
         (ENTITY | {"ch_entity": "number.boiler_flow"}, RADIATORS),
         (OTGW | {"topology": "virtual"}, RADIATORS),
         (
-            OTGW
-            | {"curve": {"design_outdoor": -15, "design_flow": 25, "room": 20.5}, "hard_min": 25},
+            OTGW | {"curve": {"slope": 0.2}, "hard_min": 30},
             RADIATORS,
         ),
-        (OTGW | {"curve": {"design_outdoor": 10, "design_flow": 55, "room": 19.5}}, RADIATORS),
-        # I8 (F2): a hand-edited cap of the section's own below the design flow.
-        (OTGW | {"curve": {"design_outdoor": -15, "design_flow": 75}, "hard_max": 70}, RADIATORS),
         # X6: what is wired to the gateway's thermostat terminals (decision 1).
         (OTGW | {"thermostat_kind": "on_off"}, RADIATORS),
         (OTGW | {"thermostat_kind": "unknown"}, RADIATORS),
@@ -1292,8 +1247,9 @@ def test_a_tick_with_a_hand_back_value_that_stops_heating_is_ignored() -> None:
     [
         ({"hard_min": ""}, "hard_min"),  # emptied by hand: no value to run on
         ({"hard_max": True}, "hard_max"),
-        ({"curve": ["design_flow", 55]}, "curve"),
-        ({"curve": CURVE | {"exponent": "inf"}}, "exponent"),
+        ({"curve": ["slope", 1.0]}, "curve"),
+        ({"curve": CURVE | {"shift": "inf"}}, "shift"),
+        ({"curve": {"slope": 9.0}}, "slope"),  # I14.11: beyond the makers' bounds
         ({"alarm_reactions": ["write_ignored"]}, "alarm_reactions"),
         ({"hand_back_value": "nan"}, "hand_back_value"),
         ({"off_setpoint": -1}, "off_setpoint"),
@@ -1419,60 +1375,52 @@ def test_the_heating_switch_block_is_lifted_in_one_place(monkeypatch: pytest.Mon
     assert config_blockers(parse_control(ENTITY, RADIATORS, None), RADIATORS) == []
 
 
-@pytest.mark.parametrize(
-    ("changes", "blocker"),
-    [
-        (
-            {"curve": {"design_outdoor": -15, "design_flow": 25, "room": 20.5}},
-            "design_flow_too_low",
-        ),
-        ({"curve": {"design_outdoor": -15, "design_flow": 26, "room": 22}}, "design_flow_too_low"),
-        (  # I8 (F2): a cap of the section's own — a hand edit; the circuit's caps the curve
-            {"curve": {"design_outdoor": -15, "design_flow": 72}, "hard_max": 70},
-            "design_flow_above_hard_max",
-        ),
-        ({"curve": CURVE, "hard_max": 50}, "design_flow_above_hard_max"),
-        (
-            {"curve": {"design_outdoor": 10, "design_flow": 55, "room": 19.5}},
-            "design_outdoor_too_warm",
-        ),
-        (
-            {"curve": {"design_outdoor": 9, "design_flow": 55, "room": 18}},
-            "design_outdoor_too_warm",
-        ),
-        ({"curve": CURVE | {"design_flow": 50}, "hard_min": 50}, "hard_min_not_below_design_flow"),
-        (
-            {"curve": {"design_outdoor": -15, "design_flow": 40}, "hard_min": 45},
-            "hard_min_not_below_design_flow",
-        ),
-    ],
-)
-def test_curve_cross_field_blockers(changes: dict, blocker: str) -> None:
-    """X5.8 (P-68; provisional, K4): the design flow at least 5 K above the curve's room and not
-    above the highest water temperature (the curve would be cut off in frost), the design
-    outdoor temperature at least 10 K below the room, the lowest water temperature below the
-    design flow."""
-    options = parse_control(OTGW | changes, RADIATORS, None)
-    assert blocker in config_blockers(options, RADIATORS)
+def test_the_lowest_water_at_or_above_the_curve_is_a_blocker() -> None:
+    """X5.8 (P-68; provisional, K4), I14.11: the lowest water temperature at or above the curve
+    even at its design point would make the curve count for nothing. A curve steeper than the
+    highest water temperature is no problem: the limits hold it, as a boiler's own limit holds
+    its curve."""
+    from custom_components.vtherm_smart_boiler.control_config import curve_problems
+
+    shallow = parse_control(OTGW | {"curve": {"slope": 0.2}, "hard_min": 30}, RADIATORS, None)
+    assert "hard_min_not_below_design_flow" in config_blockers(shallow, RADIATORS)  # 27 °C
+    steep = parse_control(OTGW | {"curve": {"slope": 4.0}, "hard_max": 50}, RADIATORS, None)
+    assert config_blockers(steep, RADIATORS) == []
+    assert curve_problems(None, 25.0) == []  # nothing entered: nothing checked
 
 
 def test_the_curve_defaults_pass_the_cross_field_checks() -> None:
-    """Negative: the defaults with a design flow of 55 °C pass every check; a curve without a
-    design flow keeps today's "curve_not_entered" alone."""
-    from custom_components.vtherm_smart_boiler.control_config import curve_problems
-
-    checks = {
-        "design_flow_too_low",
-        "design_flow_above_hard_max",
-        "design_outdoor_too_warm",
-        "hard_min_not_below_design_flow",
-    }
+    """Negative: a slope of 1 with the defaults passes every check. I14.12: a curve without a
+    slope (a hand edit, never a save) runs on the default its rooms give — 1.2 for radiators —
+    and blocks nothing."""
     assert config_blockers(parse_control(OTGW, RADIATORS, None), RADIATORS) == []
-    edges = OTGW | {"curve": {"design_outdoor": 10, "design_flow": 25}, "hard_min": 24.5}
-    assert not checks & set(config_blockers(parse_control(edges, RADIATORS, None), RADIATORS))
-    unset = config_blockers(parse_control(OTGW | {"curve": {}}, RADIATORS, None), RADIATORS)
-    assert unset == ["curve_not_entered"]
-    assert curve_problems(None, -15.0, 20.0, 25.0, 70.0) == []  # nothing entered: nothing checked
+    unset = parse_control(OTGW | {"curve": {}}, RADIATORS, None)
+    assert config_blockers(unset, RADIATORS) == []
+    assert unset.loop.control.curve == curve_of(1.2, 0.0)
+
+
+def test_the_default_slope_is_stored_where_the_curve_sets_the_water() -> None:
+    """I14.12 (the owner's decision of 2026-11-30): a section that sets the water and holds no
+    slope gets the default its curve's rooms give — 0.5 all underfloor, else 1.2 —, with the
+    shift it holds; a slope held stays; nothing for the relay or a section with no path."""
+    underfloor = frozenset({EmitterType.UNDERFLOOR})
+    fresh = with_default_slope({"write_path": "opentherm_gw"}, underfloor)
+    assert fresh["curve"] == {"slope": 0.5, "shift": 0.0}
+    shifted = with_default_slope({"write_path": "entity", "curve": {"shift": 2.0}}, frozenset())
+    assert shifted["curve"] == {"slope": 1.2, "shift": 2.0}
+    odd = with_default_slope({"write_path": "otgw_mqtt", "curve": "steep"}, underfloor)
+    assert odd["curve"] == {"slope": 0.5, "shift": 0.0}
+    held = {"write_path": "opentherm_gw", "curve": {"slope": 0.9, "shift": 1.0}}
+    assert with_default_slope(held, underfloor) == held
+    for section in ({}, {"write_path": "relay"}, {"write_path": ""}):
+        assert "curve" not in with_default_slope(section, underfloor), section
+    # A section the parser gets without a slope (a hand edit) runs on the same default.
+    floor = Installation(
+        Boiler(BoilerClass.FLOW_SETPOINT),
+        (MAIN,),
+        (Zone("climate.a", "main", EmitterType.UNDERFLOOR),),
+    )
+    assert parse_control(OTGW | {"curve": {}}, floor, None).loop.control.curve == curve_of(0.5, 0)
 
 
 def test_a_passive_fixed_circuit_needs_its_temperature() -> None:
@@ -2147,7 +2095,6 @@ BLOCKER_PRECEDENCE = [
             "no_hand_back",
             "no_confirmed_setpoint",
             "no_topology",
-            "curve_not_entered",
             "underfloor_not_answered",
             "no_vt_boiler_helper",
         ],
@@ -2205,7 +2152,6 @@ BLOCKER_PRECEDENCE = [
             "no_gateway",
             "no_confirmed_setpoint",
             "no_topology",
-            "curve_not_entered",
             "no_vt_boiler_helper",
         ],
     ),
@@ -2256,11 +2202,11 @@ BLOCKER_PRECEDENCE = [
     ),
     (
         "the curve's own problems only once it is entered",
-        OTGW | {"curve": {"design_outdoor": -15, "design_flow": 25, "room": 20.5}},
+        OTGW | {"curve": {"slope": 0.2}, "hard_min": 30},
         RADIATORS,
         None,
         _ALL_SIGNALS,
-        ["design_flow_too_low"],
+        ["hard_min_not_below_design_flow"],
     ),
     (
         "two circuits before the underfloor rule",
@@ -2836,3 +2782,32 @@ def test_a_cap_left_by_an_earlier_version_can_be_released_where_it_has_a_target(
     assert not cap_target(parse_control(RELAY, ON_OFF, None))
     on_gateway = parse_control(OTGW | {"modulation_cap_entity": "number.x"}, RADIATORS, None)
     assert on_gateway.modulation_cap_entity is None
+
+
+@pytest.mark.parametrize(
+    ("circuits", "zones", "expected"),
+    [
+        ((), (), 1.3),  # no circuit
+        ((MAIN,), (), 1.3),  # one circuit: VT's rooms on no list are radiators
+        ((MAIN,), (Zone("climate.a", "main", EmitterType.CONVECTOR),), 1.3),
+        ((MAIN,), (Zone("climate.a", "main", EmitterType.UNDERFLOOR),), 1.1),
+        (  # several: the straight circuit's listed rooms only
+            (Circuit("b", CircuitControl.SEPARATE), MAIN),
+            (
+                Zone("climate.a", "main", EmitterType.CONVECTOR),
+                Zone("climate.b", "b", EmitterType.UNDERFLOOR),
+            ),
+            1.4,
+        ),
+        ((Circuit("b", CircuitControl.SEPARATE), MAIN), (), 1.3),  # none listed
+    ],
+    ids=["none", "one", "one_convector", "one_underfloor", "several", "several_empty"],
+)
+def test_the_exponent_the_curve_ran_with_before(
+    circuits: tuple[Circuit, ...], zones: tuple[Zone, ...], expected: float
+) -> None:
+    """I14.11: the exponent the migration fits a slope to, where none was entered — what the
+    curve took from its rooms (I12.17): the lowest emitter on the circuit it served."""
+    from custom_components.vtherm_smart_boiler.control_config import exponent_before
+
+    assert exponent_before(circuits, zones) == expected

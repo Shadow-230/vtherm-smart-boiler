@@ -24,14 +24,15 @@ from typing import Any, SupportsFloat
 
 from .const import (
     BOILER,
-    BUILDING,
-    CH_ENABLED,
     CIRCUITS,
     CONTROL,
+    DHW_SETPOINT_CONTROL,
     FRESHNESS,
+    HOT_WATER_CONTROLS,
     LEVEL,
     LEVEL_SIMPLE,
     MONITOR,
+    NOT_SIGNALS,
     PARAMETERS,
     SIGNALS,
     WEATHER,
@@ -40,16 +41,22 @@ from .const import (
 )
 from .control_config import (
     CONNECTION_MODES,
+    CONTROL_DEFAULTS,
+    OFF_BELOW_LOWEST_K,
+    OFF_NEAR_HAND_BACK_K,
     Connection,
     ControlMode,
     ControlOptions,
     WritePath,
     boiler_class_for,
+    curve_emitters,
+    exponent_before,
     map_control_entities,
     mqtt_topic_valid,
     parse_control,
     vt_helper_valid,
     with_boiler_inputs,
+    with_default_slope,
 )
 from .core.alarms import (
     ADD_WATER_RANGE_BAR,
@@ -60,7 +67,11 @@ from .core.alarms import (
     add_water_band,
     pressure_high_band,
 )
-from .core.building import loss_from_design_load
+from .core.comfort_rules import TRIM_MAX_K
+from .core.controller import CORRECTION_DAY_K, CORRECTION_MAX_K
+from .core.curve import CURVE_REFERENCE_OUTDOOR_C
+from .core.heat_now import DEFAULT_DIFFERENCE_K
+from .core.heat_now import STEP_K as HEAT_NOW_STEP_K
 from .core.installation import (
     Boiler,
     BoilerClass,
@@ -73,11 +84,14 @@ from .core.installation import (
     Installation,
     Zone,
 )
+from .core.limits import MAX_STEP_K, FlowLimits
+from .core.loop import DEFAULT_OFF_SETPOINT
 from .core.metrics import DEFAULT_SHORT_BURN_S, ModulationScale, condensing_return_for
 from .core.monitor import MonitorOptions
 from .core.parameters import Estimate, ParameterKey, ParameterSet, Source
 from .core.signals import SIGNAL_PRECEDENCE, Signal
 from .core.verdict import VerdictOptions
+from .units import format_difference, format_temperature
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -138,6 +152,45 @@ FRESHNESS_BOUNDS_MIN = (1.0, 1440.0)
 # A freshness limit the user switched off (a stored 0): availability only (I6, decision 9).
 FRESHNESS_OFF = 0.0
 
+# I14.13: each temperature (°C) and difference (K) the settings' and messages' texts name, a
+# placeholder shown in Home Assistant's unit (``text_placeholders``) — no text holds a degree of
+# its own.
+TEXT_VALUES: Mapping[str, tuple[str, float | None]] = MappingProxyType(
+    {
+        "zero": ("°C", 0.0),  # a hand-back value some devices read as "own control"
+        "max_flow_default": ("°C", FlowLimits().hard_max),  # a circuit's where none is entered
+        "alarm_margin": ("K", CIRCUIT_ALARM_RISE_K),
+        "flue_gas_warning_default": ("°C", FLUE_GAS_CONDENSING_BAND.warning),
+        "flue_gas_alarm_default": ("°C", FLUE_GAS_CONDENSING_BAND.alarm),
+        "hard_min_default": ("°C", float(CONTROL_DEFAULTS["hard_min"])),
+        "one_degree": ("K", 1.0),  # the comfort correction's steps
+        "correction_day": ("K", CORRECTION_DAY_K),
+        "correction_default": ("K", CORRECTION_MAX_K),
+        "trim_max": ("K", TRIM_MAX_K),
+        "comfort_gain": ("K", 0.15),  # the simulation's comfort at the limit (I13.3)
+        "off_setpoint_default": ("°C", DEFAULT_OFF_SETPOINT),
+        "off_gap": ("K", OFF_BELOW_LOWEST_K),
+        "hand_back_gap": ("K", OFF_NEAR_HAND_BACK_K),
+        "step_limit": ("K", MAX_STEP_K),
+        "cold_day_outdoor": ("°C", CURVE_REFERENCE_OUTDOOR_C),
+        # I14.21's raise: the switch-on difference + a step, a cautious difference without one.
+        "heat_now_step": ("K", HEAT_NOW_STEP_K),
+        "heat_now_default": ("K", DEFAULT_DIFFERENCE_K),
+    }
+)
+
+
+def text_placeholders(system: str) -> dict[str, str]:
+    """``TEXT_VALUES`` as texts in Home Assistant's unit ``system`` (I14.13), to two decimals."""
+    return {
+        name: format_temperature(value, system, 2)
+        if unit == "°C"
+        else format_difference(value, system, 2)
+        for name, (unit, value) in TEXT_VALUES.items()
+        if value is not None
+    }
+
+
 # Each section's reason where it is stored in another shape (PB-06); the circuits are a list,
 # every other section a mapping. The zones' own section went with I12.11: the rooms are VT's.
 SECTION_CODES: Mapping[str, str] = MappingProxyType(
@@ -146,7 +199,6 @@ SECTION_CODES: Mapping[str, str] = MappingProxyType(
         BOILER: "invalid_boiler",
         CIRCUITS: "invalid_circuit",
         PARAMETERS: "invalid_parameters",
-        BUILDING: "invalid_building",
         MONITOR: "invalid_monitor",
         FRESHNESS: "invalid_freshness",
         CONTROL: "invalid_control",
@@ -328,6 +380,9 @@ class EntryConfig:
     # Each circuit as the user knows it — its name, else its number (I8, decision F2) — by ID.
     circuit_names: dict[str, str] = field(default_factory=dict)
     circuit_need_entities: dict[str, str] = field(default_factory=dict)
+    # I14.20: the user's own hot-water controls by their field (``const.HOT_WATER_CONTROLS``):
+    # the Boiler page's, which nothing of the plugin's reads or writes.
+    hot_water_controls: Mapping[str, str] = field(default_factory=dict)
 
     @property
     def setpoint_read_back(self) -> str | None:
@@ -397,7 +452,7 @@ class EntryConfig:
             stored_parameters = {
                 k: v for k, v in stored_parameters.items() if k not in GAS_RATE_KEYS
             }
-        parameters = _parameters(stored_parameters, _section(options, BUILDING))
+        parameters = _parameters(stored_parameters)
         freshness, weather_max_age = _freshness(_section(options, FRESHNESS))
         monitor = _monitor(
             _section(options, MONITOR),
@@ -438,6 +493,7 @@ class EntryConfig:
             shared_signals=shared,
             panel=panel,
             gas_use=gas,
+            hot_water_controls=_hot_water_controls(_section(options, SIGNALS)),
         )
 
 
@@ -541,7 +597,8 @@ def _signals(data: Mapping[str, Any]) -> tuple[dict[Signal, str], dict[Signal, S
     left empty maps nothing."""
     given: dict[Signal, str] = {}
     for key, entity in data.items():
-        if not entity or key == CH_ENABLED:  # control's read-back only (I8.5b)
+        # Control's read-back only (I8.5b), the user's hot-water controls (I14.20).
+        if not entity or key in NOT_SIGNALS:
             continue
         try:
             signal = Signal(key)
@@ -549,6 +606,16 @@ def _signals(data: Mapping[str, Any]) -> tuple[dict[Signal, str], dict[Signal, S
             _ignore_unknown("signals", key)
             continue
         given[signal] = str(entity)
+    # I14.20: one entity picked for the hot-water setpoint serves both — a writable number whose
+    # value is the boiler's own (EMS-ESP's) is read as the setpoint where none other is picked.
+    control = _hot_water_controls(data).get(DHW_SETPOINT_CONTROL)
+    if (
+        Signal.DHW_SETPOINT not in given
+        and control is not None
+        and control.split(".", 1)[0] in ("number", "input_number")
+        and control not in given.values()
+    ):
+        given[Signal.DHW_SETPOINT] = control
     signals: dict[Signal, str] = {}
     shared: dict[Signal, Signal] = {}
     owner: dict[str, Signal] = {}
@@ -564,6 +631,13 @@ def _signals(data: Mapping[str, Any]) -> tuple[dict[Signal, str], dict[Signal, S
     # No signal is required for the entry (X8): a home with only a relay is monitored too, and
     # water-temperature control gets a blocker where flame or flow is missing.
     return signals, shared
+
+
+def _hot_water_controls(data: Mapping[str, Any]) -> dict[str, str]:
+    """I14.20: the user's hot-water controls the signals section names; another shape names none."""
+    return {
+        key: data[key] for key in HOT_WATER_CONTROLS if isinstance(data.get(key), str) and data[key]
+    }
 
 
 def _read[T](code: str, key: str, read: Callable[[], T]) -> T:
@@ -825,6 +899,36 @@ def _zones(circuits: Sequence[Any]) -> tuple[Zone, ...]:
     return tuple(zones)
 
 
+def curve_exponent_before(options: Mapping[str, Any]) -> float:
+    """I14.11: the exponent the curve ran with before, where the user entered none
+    (``control_config.exponent_before``), from the circuits as stored; the radiators' where they
+    cannot be read."""
+    try:
+        circuits, _ = _circuits(_section(options, CIRCUITS))
+        zones = _zones(_section(options, CIRCUITS) or ())
+    except ConfigError:
+        circuits, zones = (), ()
+    return exponent_before(circuits, zones)
+
+
+def with_default_curve(options: Mapping[str, Any], rooms: Sequence[str]) -> dict[str, Any]:
+    """I14.12 (the owner's decision of 2026-11-30): the options with the default slope stored in
+    a control section that sets the water and holds none (``control_config.with_default_slope``),
+    from the rooms the curve serves — the circuits as stored, with the rooms VT hands over now
+    (``rooms``); none known where the options cannot be read. Anything else as it is."""
+    result = dict(options)
+    control = result.get(CONTROL)
+    if not isinstance(control, Mapping):
+        return result
+    try:
+        installation = EntryConfig.from_options(options, strict_control=False).installation
+        emitters = curve_emitters(installation.with_rooms(rooms))
+    except AttributeError, KeyError, TypeError, ValueError:  # ConfigError among them
+        emitters = frozenset()
+    result[CONTROL] = with_default_slope(control, emitters)
+    return result
+
+
 def _device_lists(
     circuit: Mapping[str, Any], circuit_id: str, listed: Sequence[str]
 ) -> dict[str, frozenset[str]]:
@@ -853,12 +957,16 @@ def _zone_list(circuit: Mapping[str, Any], key: str, circuit_id: str) -> list[st
     return list(raw)
 
 
-# I8 (decision B5): the heat loss is entered as the design load only; a stored loss coefficient
-# (a hand edit — the migration turned the form's into the design load it gives) is left out.
-NOT_ENTERED = frozenset({ParameterKey.LOSS_COEFFICIENT})
+# I14.11 (the owner's note 8): the building's values are measured only — the heat loss, the
+# heating threshold — and its design outdoor temperature is no longer asked: the design load is
+# reckoned at the parameter's own default. One still stored (a hand edit; the migration drops
+# them) is left out.
+NOT_ENTERED = frozenset(
+    {ParameterKey.LOSS_COEFFICIENT, ParameterKey.HEATING_THRESHOLD, ParameterKey.DESIGN_OUTDOOR}
+)
 
 
-def _parameters(data: Mapping[str, Any], building: Mapping[str, Any]) -> ParameterSet:
+def _parameters(data: Mapping[str, Any]) -> ParameterSet:
     parameters = ParameterSet()
     for key, value in data.items():
         if value is None or value == "":
@@ -869,22 +977,12 @@ def _parameters(data: Mapping[str, Any], building: Mapping[str, Any]) -> Paramet
             _ignore_unknown("parameters", key)
             continue
         if parameter in NOT_ENTERED:
-            _LOGGER.warning(
-                "Ignoring the %s in the options: the heat loss is entered as the design load", key
-            )
+            _LOGGER.warning("Ignoring the %s in the options: it is measured, not entered", key)
             continue
         try:
             parameters = parameters.with_estimate(parameter, Estimate(float(value), Source.ENTERED))
         except ValueError as err:
             raise ConfigError("implausible_parameter", key) from err
-    design_outdoor = _value_or(parameters.value(ParameterKey.DESIGN_OUTDOOR), -15.0)
-    indoor = _value_or(parameters.value(ParameterKey.INDOOR_REFERENCE), 20.0)
-    if building.get("design_load_kw"):
-        try:
-            loss = loss_from_design_load(float(building["design_load_kw"]), design_outdoor, indoor)
-            parameters = parameters.with_estimate(ParameterKey.LOSS_COEFFICIENT, loss)
-        except (TypeError, ValueError) as err:  # a heat loss no house has: they do not fit
-            raise ConfigError("implausible_parameter", "design_load_kw") from err
     return parameters
 
 
@@ -1061,7 +1159,6 @@ def _control(
     requests: frozenset[str] = frozenset(),
 ) -> ControlOptions:
     panel = BoilerPanel() if panel is None else panel
-    entered = parameters.get(ParameterKey.DESIGN_OUTDOOR).estimate(Source.ENTERED)
     # I8.4b: the firmware's topics are the connection's, stored once; I8.5b: the read-backs are
     # boiler signals.
     topics = {"mqtt_top": panel.mqtt_top, "mqtt_node": panel.mqtt_node}
@@ -1072,7 +1169,6 @@ def _control(
             parameters.value(ParameterKey.MAX_CH_SETPOINT),
             connection=panel.connection,
             control_mode=panel.control_mode,
-            design_outdoor=None if entered is None else entered.value,
             requests=requests,
         )
     except (AttributeError, KeyError, TypeError, ValueError) as err:

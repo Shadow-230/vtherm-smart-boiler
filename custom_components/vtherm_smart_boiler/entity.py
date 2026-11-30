@@ -17,6 +17,7 @@ from .const import DOMAIN
 from .control import ControlStatus, ControlUnit
 from .coordinator import SmartBoilerCoordinator
 from .core.signal_check import Feature, FeatureStatus
+from .units import FAHRENHEIT, system_unit, to_shown
 
 # Y4: the entities of each feature, by key. The verdict keeps its sensor without a flame signal:
 # it says itself that there is no verdict without one (S-43).
@@ -107,6 +108,31 @@ def circuit_label(coordinator: SmartBoilerCoordinator, circuit_id: str) -> str:
     return str(circuits.index(circuit_id) + 1) if circuit_id in circuits else circuit_id
 
 
+def in_system_units(
+    attributes: dict[str, Any], units: Mapping[str, tuple[str, int]], system: str
+) -> dict[str, Any]:
+    """I14.13: each attribute ``units`` names — by its own unit (°C a temperature, K a
+    difference, kW/K per difference) and its decimals — in Home Assistant's unit ``system``, as
+    Home Assistant's climate and weather entities give theirs; a list converted item by item.
+    Home Assistant converts a sensor's state, never its attributes. In °C they stay as they are."""
+    if system != FAHRENHEIT:
+        return attributes
+    shown = dict(attributes)
+    for key, (unit, digits) in units.items():
+        value = shown.get(key)
+        if isinstance(value, list):
+            shown[key] = [_in_system_unit(item, unit, system, digits) for item in value]
+        else:
+            shown[key] = _in_system_unit(value, unit, system, digits)
+    return shown
+
+
+def _in_system_unit(value: Any, unit: str, system: str, digits: int) -> Any:
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return value
+    return round(to_shown(float(value), unit, system), digits)
+
+
 class SmartBoilerEntity(CoordinatorEntity[SmartBoilerCoordinator]):
     """An entity of the plugin; ``circuit`` makes it one per circuit. No entity is a zone's
     (I8.1d): the zones are VT's."""
@@ -135,6 +161,11 @@ class SmartBoilerEntity(CoordinatorEntity[SmartBoilerCoordinator]):
             model="Boiler monitor",
             entry_type=DeviceEntryType.SERVICE,
         )
+
+    @property
+    def system(self) -> str:
+        """Home Assistant's temperature unit, °C or °F (I14.13)."""
+        return system_unit(self.hass.config.units.temperature_unit)
 
     @property
     def available(self) -> bool:

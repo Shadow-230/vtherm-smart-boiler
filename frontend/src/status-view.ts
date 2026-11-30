@@ -4,7 +4,7 @@
 // translations, loaded through Home Assistant). An administrator can forget a measured building
 // value with the plugin's own buttons, after confirming; nothing else changes here.
 import { LitElement, css, html, nothing, type TemplateResult } from "lit";
-import { formatNumber, numberOf } from "./format";
+import { formatNumber, formatTemperature } from "./format";
 import { localize } from "./localize";
 import {
   REASON_UNITS,
@@ -22,6 +22,7 @@ import {
 } from "./status";
 import { profileZone } from "./time";
 import type { HassEntity, HomeAssistant, Installation } from "./types";
+import { attributeCelsius, entityCelsius } from "./units";
 
 export const STATUS_TAG = "vtherm-smart-boiler-status";
 
@@ -199,7 +200,7 @@ export class SmartBoilerStatus extends LitElement {
       parts.push(
         this.t("checks.sizing_load", {
           value: this.number(sizing.designLoad, 1),
-          outdoor: this.number(sizing.designOutdoor, 0),
+          outdoor: formatTemperature(attributeCelsius(sizing.designOutdoor), this.language, 0),
         }),
       );
     return html`<p class="muted small"><b>${this.t("checks.sizing")}:</b> ${parts.join(" · ")}</p>`;
@@ -383,7 +384,10 @@ export class SmartBoilerStatus extends LitElement {
     const sensor = this.entity(key);
     if (!sensor) return nothing;
     const a = sensor.attributes;
-    const value = numberOf(sensor.state);
+    // I14.13: the state in its own unit, the attributes in Home Assistant's; shown in its.
+    const value = entityCelsius(sensor);
+    const degrees = (shown: unknown, digits: number) =>
+      typeof shown === "number" ? formatTemperature(attributeCelsius(shown), this.language, digits) : null;
     const attr = (name: string, state: unknown) =>
       typeof state === "string" ? entityText(this.texts, "sensor", key, `state_attributes.${name}.state.${state}`, state) : "";
     const label = (name: string) => entityText(this.texts, "sensor", key, `state_attributes.${name}.name`, name);
@@ -391,14 +395,14 @@ export class SmartBoilerStatus extends LitElement {
     const add = (name: string, shown: string | null) => shown && facts.push(`${label(name)}: ${shown}`);
     add("counted_burns", typeof a.counted_burns === "number" ? this.number(a.counted_burns, 0) : null);
     add("short_share", typeof a.short_share === "number" ? `${this.number(a.short_share, 0)} %` : null);
-    add("reference", typeof a.reference === "number" ? `${this.number(a.reference, 1)} °C` : null);
+    add("reference", degrees(a.reference, 1));
     add("window_days", typeof a.window_days === "number" ? this.number(a.window_days, 0) : null);
     if (typeof a.source === "string") add("source", attr("source", a.source));
-    const estimate = typeof a.estimate_from_power === "number" ? `${this.number(a.estimate_from_power, 0)} °C` : null;
+    const estimate = degrees(a.estimate_from_power, 0);
     const missing = Array.isArray(a.missing) ? a.missing.filter((m): m is string => typeof m === "string") : [];
     return html`<section class="card">
       <div class="head"><h3>${this.nameOf("sensor", key)}</h3></div>
-      <div class="big">${value == null ? "—" : `${this.number(value, 0)} °C`}</div>
+      <div class="big">${formatTemperature(value, this.language, 0)}</div>
       ${typeof a.state === "string" ? html`<p>${attr("state", a.state)}</p>` : nothing}
       ${facts.length ? html`<p class="muted small">${facts.join(" · ")}</p>` : nothing}
       ${estimate

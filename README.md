@@ -19,7 +19,7 @@ back safely.
 </b></p>
 
 > **Beta — for testing, not yet for a heating system you rely on.**
-> 0.2.3-beta.2 is the second public beta. Its control has run only against a simulated boiler on
+> 0.2.3-beta.3 is the third public beta. Its control has run only against a simulated boiler on
 > test Home Assistant instances, not yet on a real one. Monitoring only reads; control is experimental
 > and stays off until you switch it on in the plugin's settings. Please report what you see:
 > [issues][issues].
@@ -99,7 +99,7 @@ switch pre-releases on for this repository. In short:
 1. Add `Shadow-230/vtherm-smart-boiler` from its link: in the Marketplace (Home Assistant 2026.11
    and later) or as a custom repository in HACS (2026.10 and earlier).
 2. Install it, switch on the repository's pre-release switch, then pick the version
-   `v0.2.3-beta.2`.
+   `v0.2.3-beta.3`.
 3. Restart Home Assistant.
 
 Step by step, and by hand: [user guide, section 2][guide-install]. Then the
@@ -140,6 +140,7 @@ reaches `main` with the first release.
 | Tests on a test Home Assistant | done for the beta; nothing open in the plugin |
 | First pre-release: 0.2.3-beta.1, a beta | published as a GitHub pre-release |
 | 0.2.3-beta.2: corrections after the owner's first configuration | a GitHub pre-release |
+| 0.2.3-beta.3: the curve, hot water, units, a lighter start | a GitHub pre-release |
 | On a real boiler | next, with the beta: the author's installation, then the testers' |
 
 # Roadmap
@@ -150,7 +151,7 @@ reaches `main` with the first release.
 | 0.3 Anti-cycling and the thermostat-like mode | duty cycling, forecast planning, the thermostat-like mode, underfloor behind a mixing valve |
 | 0.4 Learning and tuning | water-side learning, suggestions, seasonal tune-up |
 | 0.5 Forecast | anticipation for slow emitters from recorded forecasts |
-| Later | hot-water charging, the Marketplace's default list, more devices |
+| Later | the Marketplace's default list, more devices |
 
 Targets are aims, not commitments; each release collects data for the next. Details:
 [`docs/en/development/plan.md`][plan].

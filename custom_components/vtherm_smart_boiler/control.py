@@ -170,6 +170,7 @@ from .control_config import (
     Topology,
     WritePath,
     config_blockers,
+    exponent_before,
     frost_protection_by,
     hand_back_stops_heating,
     highest_water_temperature,
@@ -183,6 +184,7 @@ from .control_config import (
 from .core.alarms import UNKNOWN_HOLD_S, fault_stops, follow_fault
 from .core.boiler_call import NO_HEAT_UNKNOWN, CallReason, NoHeat, boiler_call, no_heat
 from .core.controller import (
+    CORRECTION_DAY_K,
     KEPT_IN_RECOGNITION,
     VT_SETTINGS_UNKNOWN,
     BoilerCommand,
@@ -195,7 +197,13 @@ from .core.controller import (
     clock_start,
     reset_correction,
 )
-from .core.curve import OutdoorSource, OutdoorState
+from .core.curve import (
+    CURVE_REFERENCE_OUTDOOR_C,
+    OutdoorSource,
+    OutdoorState,
+    day_mean,
+    last_known_at,
+)
 from .core.demand import zone_wants_heat
 from .core.guards import (
     PREVIOUS_EXEMPT_S,
@@ -297,7 +305,7 @@ from .transport.writers import (
     writer_entities,
     writer_services,
 )
-from .units import parse_binary
+from .units import format_difference, format_temperature, parse_binary, system_unit
 from .vtherm_link import (
     VtBoilerCheck,
     central_boiler_event,
@@ -407,6 +415,13 @@ VT_DELAY_SLACK_S = 60.0
 # provisional, K4).
 READ_BACK_WAIT_ISSUE = "read_back_waiting"
 READ_BACK_WAIT_S = 300.0
+# I14.11: while control runs without any outdoor reading — on the last value held, then the last
+# day's mean, or the curve's value at −15 °C with too little recorded — a repair issue (warning)
+# says what the water follows, ``<this>_<source>`` its text, once both have been missing this
+# long (a short dropout tells nothing); it goes once a reading returns.
+OUTDOOR_LOST_ISSUE = "outdoor_lost"
+OUTDOOR_LOST_ISSUE_S = 900.0
+_OUTDOOR_STAND_INS = frozenset({OutdoorSource.HELD, OutdoorSource.AVERAGE, OutdoorSource.COLD_DAY})
 # Where a hand-back stops heating, the boiler not taking the water temperature from the start of
 # the session leaves the house unheated: decision 6's information alarm, and a repair issue at
 # error level (Z4-11). No hand-back, no block. "Heating on" not taken is a latch of its own
@@ -580,17 +595,25 @@ def _stored_outdoor(outdoor: OutdoorState) -> dict[str, Any]:
 
 def _outdoor(raw: Any) -> OutdoorState:
     """A stored outdoor mean (I12.22); anything else raises ``ValueError``. The next reading ages
-    it by the time since ``updated_at``; without one, the value the curve used holds for the
-    hold time from then, as before the reload."""
+    it by the time since ``updated_at``; without one, the stand-in the curve used holds, as
+    before the reload — the last day's mean, or the cold-day value until a mean comes."""
     if not isinstance(raw, Mapping):
         raise ValueError(f"not an outdoor mean: {raw!r}")
     effective = raw.get("effective")
+    source = str(raw.get("source"))
+    if source in _OUTDOOR_SOURCES_BEFORE:
+        # Stored before I14.11 (no usable value): the cold-day value until a mean comes.
+        source, effective = OutdoorSource.COLD_DAY.value, None
     return OutdoorState(
         average=_setpoint(raw.get("average")),
         effective=None if effective is None else _setpoint(effective),
-        source=OutdoorSource(str(raw.get("source"))),
+        source=OutdoorSource(source),
         updated_at=_setpoint(raw.get("updated_at")),
     )
+
+
+# The outdoor sources a store from before I14.11 may hold.
+_OUTDOOR_SOURCES_BEFORE = frozenset({"none"})
 
 
 def _times(raw: Any) -> tuple[float, ...]:
@@ -756,7 +779,6 @@ class ControlStatus:
     ignored_targets: tuple[str, ...] = ()  # targets ignored from the start ("write ignored")
     unconfirmed_targets: tuple[str, ...] = ()  # targets whose confirmation is missing
     correction: float = 0.0  # the comfort correction now, K (P-38)
-    curve_room: float | None = None  # the curve's room temperature now, °C (G11 D)
     # The outdoor temperature the water was decided with, as the curve reads it (I10.3c), °C.
     curve_outdoor: float | None = None
     # I12.22: the outdoor mean behind it, the last reading, where that came from, and the mean's
@@ -974,6 +996,10 @@ class ControlUnit:
         # whether its repair issue is up.
         self._read_back_wait_since: float | None = None
         self._read_back_issue = False
+        # I14.11: since when both outdoor readings are missing, and the stand-in (with the hold's
+        # end) the outdoor-lost repair issue tells of, while it is up.
+        self._outdoor_missing_since: float | None = None
+        self._outdoor_lost_issue: tuple[OutdoorSource | None, str | None] = (None, None)
         # Z4-11: whether the issue of a command ignored from the start, with nothing else heating
         # the house, is up.
         self._ignored_issue = False
@@ -1036,6 +1062,11 @@ class ControlUnit:
         self._store_working_since: float | None = None
 
     # --- status, listeners, storage -----------------------------------------------------
+
+    @property
+    def _system(self) -> str:
+        """Home Assistant's temperature unit, °C or °F, for the messages (I14.13)."""
+        return system_unit(self._hass.config.units.temperature_unit)
 
     @property
     def hand_back_owed(self) -> bool:
@@ -1292,8 +1323,11 @@ class ControlUnit:
         self._last_command = field("last_command", parse_last_command, None)
         self._command_stored = self._last_command
         # Stored before this version's entry migration, it is read as the migration leaves a
-        # section: compared with the options as they are now (G11 B).
-        self._taken_with = section_as_migrated(data.get("taken_with"))
+        # section: compared with the options as they are now (G11 B), the curve's exponent from
+        # the stored circuits as the migration took it (I14.11).
+        installation = self._coordinator.config.installation
+        exponent = exponent_before(installation.circuits, installation.zones)
+        self._taken_with = section_as_migrated(data.get("taken_with"), exponent)
         # Read cautiously too: the issue follows only while a blocker holds (S-10).
         self._stopped_by_blocker = _flag(data.get("stopped_heating")) and not self.hand_back_only
         # Read cautiously too: raised at the start only while the wish is on, and gone once
@@ -1506,6 +1540,7 @@ class ControlUnit:
         self._show_vt_command_issue(None)  # the next run tells again at its first step
         self._delete_relay_issues()  # not during a planned stop; the next run tells again
         self._delete_read_back_issue()  # the next run tells again, once its wait has lasted
+        self._show_outdoor_lost(None)  # the next run tells again, once both have been missing
         self._delete_ignored_issue()  # the next session tries the command again
         self._delete_not_shown_issue()  # the next run tells again, after its 5 minutes
         self._end_heat_sign()  # the next run counts afresh
@@ -2052,6 +2087,7 @@ class ControlUnit:
         unknown = self._unknown_zones(now, zones)
         self._follow_no_zone_known(now, out.decision)
         self._follow_read_back_wait(now, out.decision.reasons)
+        self._follow_outdoor_lost(now)
         self._follow_decision_alarms(now, out, monitor_failed)
         self._follow_heat_sign(now, snapshot, out, dhw)
         self._follow_link_issue()
@@ -2090,7 +2126,6 @@ class ControlUnit:
             ignored_targets=ignored,
             unconfirmed_targets=out.unconfirmed,
             correction=out.decision.correction,
-            curve_room=out.decision.curve_room,
             curve_outdoor=out.decision.effective_outdoor,
             outdoor_mean=session.loop.control.outdoor.average,
             outdoor_now=session.loop.control.outdoor.current,
@@ -2183,8 +2218,7 @@ class ControlUnit:
         before = session.loop
         setpoint_context, heating_context = self._contexts(now, dhw)
         installation = self._coordinator.config.installation.with_rooms([z.zone_id for z in zones])
-        # The curve's default exponent (I12.17) and its outdoor mean (I13.8) from the rooms VT
-        # hands over.
+        # The curve's outdoor mean (I13.8) from the rooms VT hands over.
         loop_config = with_rooms_curve(self.options, installation).loop
         self._outdoor_hours = loop_config.control.outdoor_time_constant_s / 3600.0
         session.loop, out = loop_step(
@@ -2414,6 +2448,62 @@ class ControlUnit:
 
     def _read_back_issue_id(self) -> str:
         return f"{READ_BACK_WAIT_ISSUE}_{self._coordinator.config_entry.entry_id}"
+
+    def _follow_outdoor_lost(self, now: float) -> None:
+        """I14.11: while control holds the boiler and both outdoor readings — the sensor's and
+        the weather entity's — have been missing for ``OUTDOOR_LOST_ISSUE_S``, a repair issue
+        (warning) says what the water follows: the last reading, held until a given time; the
+        last day's mean of the recorded readings; or the curve's value at −15 °C with too little
+        recorded — its text following the source. It goes once a reading returns, and with
+        control off."""
+        control = self._session.loop.control
+        outdoor = control.outdoor
+        if outdoor.source not in _OUTDOOR_STAND_INS:
+            self._outdoor_missing_since = None
+            self._show_outdoor_lost(None)
+            return
+        since = clock_start(self._outdoor_missing_since, now)  # a clock set back (C9)
+        self._outdoor_missing_since = since
+        lost = self.enabled and control.controlling and now - since >= OUTDOOR_LOST_ISSUE_S
+        self._show_outdoor_lost(outdoor if lost else None)
+
+    def _show_outdoor_lost(self, outdoor: OutdoorState | None) -> None:
+        source = None if outdoor is None else outdoor.source
+        until = None
+        if outdoor is not None and source is OutdoorSource.HELD and outdoor.updated_at is not None:
+            hold = self.options.loop.control.outdoor_hold_s
+            until = _local_minute(outdoor.updated_at + hold)
+        if (source, until) == self._outdoor_lost_issue:
+            return
+        issue_id = f"{OUTDOOR_LOST_ISSUE}_{self._coordinator.config_entry.entry_id}"
+        if source is None:
+            if self._outdoor_lost_issue != (None, None):
+                ir.async_delete_issue(self._hass, DOMAIN, issue_id)
+                _LOGGER.info("An outdoor temperature is read again: the curve follows it")
+            self._outdoor_lost_issue = (None, None)
+            return
+        _LOGGER.warning(
+            "No outdoor temperature from the sensor or the weather entity: the water follows %s",
+            {
+                OutdoorSource.HELD: f"the last reading until {until}",
+                OutdoorSource.AVERAGE: "the last day's mean",
+            }.get(source, "the cold-day value"),
+        )
+        self._outdoor_lost_issue = (source, until)
+        ir.async_create_issue(
+            self._hass,
+            DOMAIN,
+            issue_id,
+            is_fixable=False,
+            is_persistent=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key=f"{OUTDOOR_LOST_ISSUE}_{source.value}",
+            translation_placeholders={
+                **({"until": until} if until is not None else {}),
+                # I14.13: the cold day's outdoor temperature in Home Assistant's unit.
+                "cold_day_outdoor": format_temperature(CURVE_REFERENCE_OUTDOOR_C, self._system),
+            },
+        )
 
     def _delete_read_back_issue(self) -> None:
         if self._read_back_issue:
@@ -2728,10 +2818,12 @@ class ControlUnit:
             translation_key=key,
             # ``entities``: the zones' entity IDs, for automations and checks; the text names
             # them by ``zones``.
+            # I14.13: the limit and the day's rise in Home Assistant's unit.
             translation_placeholders={
                 "zones": names,
                 "entities": ", ".join(rooms),
-                "limit": f"{limit:g}",
+                "limit": format_difference(limit, self._system),
+                "correction_day": format_difference(CORRECTION_DAY_K, self._system),
             },
         )
 
@@ -3143,6 +3235,7 @@ class ControlUnit:
                 weather = float(reading.value) if reading.value is not None else None
         check = getattr(self._coordinator.analysis, "outdoor", None)
         sensor = curve_sensor(check, snapshot.number(Signal.OUTDOOR, outdoor_age), weather)
+        day = self._outdoor_day_mean(now) if sensor is None and weather is None else None
         link = self._boiler_link(snapshot)
         self._link_seen = self._link_seen or link
         restoring = self._restore_pending
@@ -3162,6 +3255,7 @@ class ControlUnit:
             dhw=coordinator.dhw_now(snapshot),
             outdoor_sensor=sensor,
             outdoor_weather=weather,
+            outdoor_day_mean=day,
             zones=tuple(zones),
             # I12: VT's decision, and whether VT's central boiler waits its activation delay.
             vt_heat=self._vt_heat(),
@@ -3179,6 +3273,24 @@ class ControlUnit:
                 for circuit, entity in config.circuit_need_entities.items()
             },
         )
+
+    def _outdoor_day_mean(self, now: float) -> float | None:
+        """The owner's answer (I14.11): without any outdoor reading and the hold over, the last
+        day's mean of the plugin's recorded readings — the sensor's, the weather entity's where
+        it had none — over the 24 hours that end at the last good one; ``None`` with too little
+        recorded, while the last value still holds, and once taken (the controller holds it
+        while the readings stay lost)."""
+        outdoor = self._session.loop.control.outdoor
+        if outdoor.source is OutdoorSource.AVERAGE:
+            return None
+        since = None if outdoor.updated_at is None else min(outdoor.updated_at, now)
+        hold = self.options.loop.control.outdoor_hold_s
+        held = outdoor.source is not OutdoorSource.COLD_DAY and outdoor.effective is not None
+        if held and since is not None and now - since <= hold:
+            return None  # the last value still holds (decision 9)
+        readings = self._coordinator.history.outdoor()
+        end = outdoor.updated_at if outdoor.updated_at is not None else last_known_at(readings, now)
+        return None if end is None else day_mean(readings, min(end, now))
 
     def _read_back_known(self) -> bool:
         """On a gateway path its setpoint read-back holds a value: without one, a hand-back could

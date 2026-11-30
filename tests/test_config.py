@@ -139,44 +139,34 @@ def test_control_section_uses_the_boilers_maximum() -> None:
             "gateway_id": "gw",
             "confirmed_entity": "sensor.setpoint",
             "topology": "gateway_with_thermostat",
-            "curve": {"design_outdoor": -20, "design_flow": 50},
+            "curve": {"slope": 0.86},
         },
     }
     control = EntryConfig.from_options(options).control
     assert control.configured
     assert control.loop.control.boiler_max == 60.0
-    assert control.loop.control.curve.design_flow == 50.0
+    assert control.loop.control.curve.design_flow == pytest.approx(50.1)  # 20 + 0.86 x 35
 
 
-@pytest.mark.parametrize(
-    ("curve", "parameters", "expected"),
-    [
-        ({"design_flow": 50}, {"design_outdoor": -22}, -22.0),
-        ({"design_outdoor": -20, "design_flow": 50}, {"design_outdoor": -22}, -20.0),
-        ({"design_flow": 50}, {}, -15.0),
-        ({"design_flow": 50}, {"design_outdoor": -42}, -42.0),
-    ],
-    ids=["the_buildings", "the_curves_own_first", "the_default", "below_minus_40"],
-)
-def test_control_reads_the_buildings_design_outdoor_temperature(
-    curve: dict[str, float], parameters: dict[str, float], expected: float
-) -> None:
-    """I6: one design outdoor temperature, the building's, which the curve uses — within the
-    building's −45 to 10 °C. A value the curve's own section still holds (a hand edit, or one the
-    entry migration could not move) is read first, as before; with neither, the default."""
+def test_the_curve_reads_no_design_outdoor_temperature() -> None:
+    """I14.11: the curve is its slope and shift from the fixed 20 °C reference; a design outdoor
+    temperature still stored — the building's, or the curve's own (a hand edit) — changes
+    nothing: the slope is held at −15 °C inside."""
+    control = {
+        "write_path": "opentherm_gw",
+        "gateway_id": "gw",
+        "confirmed_entity": "sensor.setpoint",
+        "topology": "gateway_with_thermostat",
+        "curve": {"slope": 1.0, "design_outdoor": -25},
+    }
     options = MINIMAL | {
         "boiler": {"class": "flow_setpoint"},
-        "parameters": parameters,
-        "control": {
-            "write_path": "opentherm_gw",
-            "gateway_id": "gw",
-            "confirmed_entity": "sensor.setpoint",
-            "topology": "gateway_with_thermostat",
-            "curve": curve,
-        },
+        "parameters": {"design_outdoor": -22},
+        "control": control,
     }
-    config = EntryConfig.from_options(options)
-    assert config.control.loop.control.curve.design_outdoor == expected
+    curve = EntryConfig.from_options(options).control.loop.control.curve
+    assert (curve.design_outdoor, curve.room) == (-15.0, 20.0)
+    assert curve.flow(-15.0) == pytest.approx(55.0)
 
 
 def test_full_options() -> None:
@@ -190,7 +180,7 @@ def test_full_options() -> None:
         },
         "weather": "weather.home",
         "boiler": {"class": "flow_setpoint", "dhw": "storage", "modulation_scale": "capacity"},
-        "parameters": {"boiler_min_power": 4, "boiler_max_power": 24, "design_outdoor": 0.0},
+        "parameters": {"boiler_min_power": 4, "boiler_max_power": 24},
         "circuits": [
             {
                 "id": "c1",
@@ -206,7 +196,6 @@ def test_full_options() -> None:
                 "zones": ["climate.b"],
             },
         ],
-        "building": {"design_load_kw": 8.0},
         # I14.14: values from before for judgements that lost their fields are not read.
         "monitor": {"condensing_return": 52, "short_burn_min": 8, "monitoring_days": 10},
         "freshness": {"flow": 600, "pressure": None},
@@ -217,11 +206,8 @@ def test_full_options() -> None:
     assert config.installation.circuit("c2").control is CircuitControl.SEPARATE
     assert config.circuit_flow_entities == {"c2": "sensor.mixed_flow"}
     assert config.installation.zone("climate.a").emitter is EmitterType.UNDERFLOOR
-    # design load 8 kW between 20 °C indoor and a 0 °C design outdoor temperature
-    loss = config.parameters.get(ParameterKey.LOSS_COEFFICIENT).effective()
-    assert loss is not None
-    assert loss.value == pytest.approx(0.4)
-    assert loss.source is Source.ENTERED
+    # I14.11: the building's heat loss is measured only — nothing entered gives one.
+    assert config.parameters.get(ParameterKey.LOSS_COEFFICIENT).effective() is None
     assert config.monitor.monitor.condensing_return == 55.0  # a gas boiler's dew point (I14.14)
     assert config.monitor.monitor.short_burn_s == 600.0
     assert config.monitor.monitor.verdict.min_days == 7.0
@@ -250,21 +236,22 @@ def test_the_weather_entity_has_an_age_limit_of_its_own(
     assert config.weather_max_age_s == weather
 
 
-def test_the_heat_loss_is_entered_as_the_design_load_only() -> None:
-    """I8 (decision B5): the floor area, the insulation and the thermal mass give nothing any
-    more; a stored loss coefficient (a hand edit) is left out — the design load is the one way
-    in."""
-    coarse = MINIMAL | {"building": {"floor_area": 140, "insulation": "good"}}
-    parameters = EntryConfig.from_options(coarse).parameters
-    assert parameters.get(ParameterKey.LOSS_COEFFICIENT).effective() is None
-    hand_edit = MINIMAL | {"parameters": {"loss_coefficient": 0.3}}
-    parameters = EntryConfig.from_options(hand_edit).parameters
-    assert parameters.get(ParameterKey.LOSS_COEFFICIENT).effective() is None
-    both = hand_edit | {"building": {"design_load_kw": 7.0}}
-    loss = EntryConfig.from_options(both).parameters.get(ParameterKey.LOSS_COEFFICIENT)
-    effective = loss.effective()
-    assert effective is not None
-    assert effective.value == pytest.approx(0.2)  # 7 kW over 35 K
+def test_the_building_is_measured_only() -> None:
+    """I14.11 (the owner's note 8): the Building section is gone — a design load still stored
+    gives no heat loss, and a stored heat loss, heating threshold or design outdoor temperature
+    (hand edits; the migration drops them) is left out: they are measured, or not asked."""
+    stored = MINIMAL | {
+        "building": {"design_load_kw": 7.0},
+        "parameters": {"loss_coefficient": 0.3, "heating_threshold": 16, "design_outdoor": -20},
+    }
+    parameters = EntryConfig.from_options(stored).parameters
+    for key in (
+        ParameterKey.LOSS_COEFFICIENT,
+        ParameterKey.HEATING_THRESHOLD,
+        ParameterKey.DESIGN_OUTDOOR,
+    ):
+        found = parameters.get(key).effective()
+        assert found is None or found.source is not Source.ENTERED, key
 
 
 @pytest.mark.parametrize(
@@ -527,7 +514,7 @@ def test_one_entity_for_two_signals_drops_the_later_one(stored: dict) -> None:
             "confirmed_entity": "sensor.setpoint",
             "topology": "gateway_with_thermostat",
             "thermostat_kind": "opentherm",
-            "curve": {"design_outdoor": -15, "design_flow": 55},
+            "curve": {"slope": 1.0},
             "vt_boiler_helper": "input_boolean.vt_boiler",  # I12
         },
     }
@@ -562,12 +549,13 @@ def test_different_or_empty_signal_entities_are_kept(extra: dict) -> None:
 
 def test_the_form_lists_the_signals_in_their_precedence() -> None:
     """The form's order and the parser's precedence are one list — but for control's heating
-    on/off read-back, which no monitor feature reads (I8.5b)."""
+    on/off read-back, which no monitor feature reads (I8.5b), and the user's hot-water controls,
+    which nothing of the plugin's reads (I14.20)."""
     from custom_components.vtherm_smart_boiler.config_flow import SIGNAL_FIELDS
-    from custom_components.vtherm_smart_boiler.const import CH_ENABLED
+    from custom_components.vtherm_smart_boiler.const import NOT_SIGNALS
     from custom_components.vtherm_smart_boiler.core.signals import SIGNAL_PRECEDENCE
 
-    fields = tuple(key for key in SIGNAL_FIELDS if key != CH_ENABLED)
+    fields = tuple(key for key in SIGNAL_FIELDS if key not in NOT_SIGNALS)
     assert fields == tuple(signal.value for signal in SIGNAL_PRECEDENCE)
     assert set(SIGNAL_PRECEDENCE) == set(Signal)
 
@@ -599,11 +587,6 @@ def test_the_form_lists_the_signals_in_their_precedence() -> None:
             "invalid_monitor",
             "flue_gas_warning",
         ),
-        (
-            MINIMAL | {"building": {"design_load_kw": "large"}},
-            "implausible_parameter",
-            "design_load_kw",
-        ),
         (MINIMAL | {"freshness": {"flow": "soon"}}, "invalid_freshness", "flow"),
     ],
 )
@@ -628,7 +611,7 @@ GATEWAY_CONTROL = {
     "confirmed_entity": "sensor.setpoint",
     "topology": "gateway_standalone",
     "thermostat_kind": "none",
-    "curve": {"design_outdoor": -15, "design_flow": 35},
+    "curve": {"slope": 0.43},
 }
 NAN, INF = float("nan"), float("inf")
 
@@ -699,9 +682,8 @@ def test_stored_numbers_at_the_form_bounds_are_kept() -> None:
 @pytest.mark.parametrize(
     ("changes", "key"),
     [
-        ({"curve": {"design_outdoor": -15, "design_flow": "nan"}}, "design_flow"),
-        ({"fallback_setpoint": 95}, "fallback_setpoint"),
-        ({"fallback_setpoint": NAN}, "fallback_setpoint"),
+        ({"curve": {"slope": "nan"}}, "slope"),
+        ({"curve": {"slope": 1.0, "shift": 20}}, "shift"),
         ({"decision_interval_min": 0}, "decision_interval_min"),
         ({"decision_interval_min": "nan"}, "decision_interval_min"),
         ({"comfort_correction": "false"}, "comfort_correction"),
@@ -729,7 +711,6 @@ SECTIONS_OF_ANOTHER_SHAPE = [
     ("circuits", {"id": "main"}, "invalid_circuit"),
     ("circuits", ["main"], "invalid_circuit"),
     ("parameters", [], "invalid_parameters"),
-    ("building", "big", "invalid_building"),
     ("monitor", [], "invalid_monitor"),
     ("freshness", [60], "invalid_freshness"),
     ("control", ["opentherm_gw"], "invalid_control"),
@@ -810,7 +791,7 @@ NAMING = {
         "ch_confirmed_entity": "binary_sensor.heating_echo",
         "thermostat_setpoint_entity": "sensor.thermostat_setpoint",
         "restart_entity": "sensor.uptime",
-        "curve": {"design_outdoor": -20, "design_flow": 50},
+        "curve": {"slope": 0.86},
     },
 }
 
@@ -1034,7 +1015,7 @@ OTGW_CONTROL = {
     "confirmed_entity": "sensor.setpoint",
     "topology": "gateway_with_thermostat",
     "thermostat_kind": "opentherm",
-    "curve": {"design_outdoor": -15, "design_flow": 55},
+    "curve": {"slope": 1.0},
 }
 ANSWERED = {
     "connection": "boiler_module",
@@ -1199,3 +1180,48 @@ def test_gas_use_is_a_feature_switched_on(
     assert config.signals.get(Signal.GAS_METER) == (meter if on else None)
     rate = parameters.get("gas_at_min_power")
     assert config.parameters.value(ParameterKey.GAS_AT_MIN_POWER) == (rate if on else None)
+
+
+@pytest.mark.parametrize(
+    ("circuits", "rooms", "slope"),
+    [
+        # One circuit, every room VT hands over on it, all listed as underfloor: 0.5.
+        (
+            [{"id": "main", "underfloor": ["climate.a", "climate.b"]}],
+            ["climate.a", "climate.b"],
+            0.5,
+        ),
+        # One of them on no list: a radiator, so 1.2.
+        ([{"id": "main", "underfloor": ["climate.a"]}], ["climate.a", "climate.b"], 1.2),
+        # No room handed over yet: not known, 1.2.
+        ([{"id": "main", "underfloor": ["climate.a"]}], [], 1.2),
+        # Several circuits: the one straight from the boiler, its rooms underfloor only.
+        (
+            [
+                {"id": "floor", "control": "unmixed_shared", "zones": ["climate.a"],
+                 "underfloor": ["climate.a"]},
+                {"id": "rads", "control": "separate", "zones": ["climate.b"]},
+            ],
+            ["climate.a", "climate.b"],
+            0.5,
+        ),
+    ],
+    ids=["underfloor", "mixed", "not_known", "several_circuits"],
+)  # fmt: skip
+def test_a_save_stores_the_curves_default_slope(
+    circuits: list[dict[str, Any]], rooms: list[str], slope: float
+) -> None:
+    """I14.12 (the owner's decision of 2026-11-30): a control section that sets the water and
+    holds no slope gets the default its curve's rooms give — the rooms VT hands over, with their
+    emitters as the circuits list them —, stored with the shift 0; one that holds a slope keeps
+    it, whatever the rooms; options with no control section stay as they are."""
+    from custom_components.vtherm_smart_boiler.config import with_default_curve
+
+    options = MINIMAL | {"circuits": circuits, "control": {"write_path": "opentherm_gw"}}
+    stored = with_default_curve(options, rooms)
+    assert stored["control"]["curve"] == {"slope": slope, "shift": 0.0}
+    held = options | {"control": {"write_path": "opentherm_gw", "curve": {"slope": 0.9}}}
+    assert with_default_curve(held, rooms) == held
+    assert with_default_curve(MINIMAL, rooms) == MINIMAL
+    broken = options | {"signals": "not a section"}  # unreadable: the rooms are not known
+    assert with_default_curve(broken, rooms)["control"]["curve"]["slope"] == 1.2

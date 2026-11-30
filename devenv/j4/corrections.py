@@ -4,9 +4,7 @@
 The comfort correction with its limit and the warning at its edge (repair issue
 ``curve_too_low_<entry>``, key ``curve_too_low`` or ``room_short_at_limit``, the rooms' entity IDs
 in its ``entities`` placeholder), "is the room short" against VT's setpoint (SmartPI's learning
-band went with I12.9), the curve's
-room temperature in Auto (option ``room_mode``, ``room_excluded``; the control state's
-``curve_room``) and the long-burn rule (binary sensor ``long_burn``, its ``reason``). The guard for
+band went with I12.9) and the long-burn rule (binary sensor ``long_burn``, its ``reason``). The guard for
 an open window without a sensor went with #64 (VT's own window detection stops a zone calling), and
 Q4 with it (J4 of 2026-10-14).
 
@@ -26,8 +24,8 @@ from run import SCENARIOS, ZONES, NotRun, Run, check_written_exactly, main
 
 FLAME = "binary_sensor.boiler_sim_flame"
 SMARTPI_ZONE = "climate.zone_bedroom"
-LOW_CURVE = {"design_flow": 38.0}  # well below what the simulated house needs
-HIGH_CURVE = {"design_flow": 65.0}  # above it: the rooms ease off, their valves well under 70 %
+LOW_CURVE = {"slope": 0.4}  # 35.5 °C at −15 °C: well below what the simulated house needs
+HIGH_CURVE = {"slope": 1.2}  # 63.5 °C: above it, the rooms ease off, their valves well under 70 %
 
 
 async def correction_on(r: Run) -> bool:
@@ -140,44 +138,6 @@ async def Q2(r: Run):
 
 async def _long_burn(r: Run) -> bool:
     return await r.s("long_burn") == "on"
-
-
-async def _curve_room(r: Run) -> float | None:
-    value = await r.attr("control_state", "curve_room")
-    return float(value) if isinstance(value, (int, float)) else None
-
-
-async def Q3(r: Run):
-    """the curve's room temperature in Auto: the warmest heating room's setpoint, at most
-    23 °C, a zone left out ignored; Manual back after"""
-    try:
-        await r.options(curve={"room_mode": "auto"})
-        await r.switch(True)
-        steps = []
-        for targets in (
-            {},
-            {"zone_bath": 23.0},
-            {"zone_bath": 25.0},
-            {"zone_bath": 22.0, "zone_living": 21.0},
-        ):
-            await set_targets(r, targets)
-            await r.ha.wait(420)
-            steps.append(await _curve_room(r))
-        r.note(f"curve room: base, bath 23, bath 25, living 21 → {steps}")
-        r.check(steps[0] == 22.0, f"the warmest room, the bath at 22 °C: {steps[0]}")
-        r.check(steps[1] == 23.0, f"follows the bath to 23 °C: {steps[1]}")
-        r.check(steps[2] == 23.0, f"at most 23 °C: {steps[2]}")
-        r.check(steps[3] == 22.0, f"a room that is not the warmest changes nothing: {steps[3]}")
-        await r.options(curve={"room_mode": "auto", "room_excluded": ["climate.zone_bath"]})
-        await r.switch(True)
-        await r.ha.wait(420)
-        left = await _curve_room(r)
-        r.check(left == 21.0, f"the bath left out: the living room's 21 °C: {left}")
-    finally:
-        await r.switch(False)
-        await r.ha.wait(10)
-        await r.options()
-        await r.zones()
 
 
 async def smartpi_bootstrap(r: Run) -> str | None:
@@ -328,7 +288,7 @@ async def Q6(r: Run):
         await r.zones()
 
 
-SCENARIOS.update({f.__name__: f for f in (Q1, Q2, Q3, Q5, Q6)})
+SCENARIOS.update({f.__name__: f for f in (Q1, Q2, Q5, Q6)})  # Q3 went with Auto (I14.11)
 
 
 if __name__ == "__main__":

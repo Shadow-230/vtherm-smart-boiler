@@ -8,6 +8,133 @@ are GitHub pre-releases.
 
 ## [Unreleased]
 
+## [0.2.3-beta.3] — 2026-11-30 — beta
+
+The third beta: the rest of the corrections after the owner's first configuration — the heating
+curve set as boiler makers set it, its numbers on the Boiler page, hot water as the boiler does it
+with a built-in "heat now", Home Assistant's own units, and a much lighter start. Control is still
+experimental and stays off until an administrator switches it on in the plugin's settings.
+
+### Upgrading from 0.2.3-beta.2
+
+- **Look at the curve on the Boiler page.** The old curve is converted to a slope and a shift at
+  the update, so the water stays within about 0.8 °C of what it was. The curve's numbers, the ramp
+  and the decision interval are now changed on the page, not in the settings; the Building section
+  and the fallback setpoint field are gone.
+- **Hot water:** where the plugin's own hot-water setpoint was switched on, its number entity is
+  left behind and can be deleted in Settings → Entities. Pick the boiler's own hot-water entities
+  in **Boiler signals** instead; the plugin writes nothing for hot water but a "heat now" run.
+- **Statistics:** the degree-days, the loss coefficient and the gas per degree-day change their
+  units (from K·d and kW/K to °C·d and kW/°C, or °F); Home Assistant may ask to fix their long-term
+  statistics in Developer tools → Statistics.
+- **The first start after the update reads the history in full once**, gently, after Home
+  Assistant has started; later starts read only what is missing.
+
+### Changed
+
+- The heating curve is set as boiler makers set it: a **slope** (0.2–4.0) and a **shift** (−15 to
+  +15 K) from a fixed room reference of 20 °C, with a fixed mild bend built in — the emitters no
+  longer decide its shape. The curve's room temperature (Auto or Manual, the rooms Auto left out),
+  its exponent and offset, and the fallback setpoint field are gone, and so is the **Building**
+  section (the design load, the design outdoor temperature, the heating threshold entered): the
+  degree-days use the measured heating threshold or the default, and the verdict of the boiler
+  against the house waits for the house's measured values. Settings from before are converted at
+  the update: the slope and shift are fitted to the old curve, so the water stays within about
+  0.8 K of what it was.
+- Without an outdoor temperature — neither the sensor nor the weather entity's — the last reading
+  holds for 3 hours, then the mean of the last day's recorded readings stands in, held until a
+  reading returns; with under 6 hours recorded, the curve's value at −15 °C. Never above the
+  circuit's maximum. After 15 minutes a repair issue says which one the water follows, and goes
+  once a reading returns; the control state names it (`outdoor_source`).
+- The Boiler page's tank: its coil runs red where the boiler's water enters, through purple, to
+  blue where it leaves, as the underfloor loop is drawn; the tank's own hot and cold water are
+  thinner pipes joined to its wall, labelled, and kept clear of the heating pipes.
+- The Boiler page's last 24 h stay current from the states the browser already receives: the
+  recorder is read once, when the page or a card opens, not again while it stays open.
+
+- **A lighter start.** The plugin keeps its own copy of the last 8 days' history (about 1 MB,
+  written every hour and at a stop), so a start or a settings save reads only the gap from the
+  recorder, not 8 days of every signal from a database that can be gigabytes; a copy in any doubt
+  is dropped and the recorder read as before, gently — after Home Assistant has started, the newest
+  day first, in small pieces, control never waiting. The week where the recorder's data ends is not
+  read again at every start, and the circuits' entities are no longer read from it. One log line
+  per start, and the diagnostics, say what was read and how long it took.
+
+- **Home Assistant's unit everywhere**, °C or °F: the forms, their bounds and steps, the Boiler
+  page, the attributes and the messages show temperatures and temperature differences in it, and
+  no "K" is shown beside °C any more (inside, the plugin still works in °C; nothing stored
+  changes). The degree-days, the loss coefficient and the gas per degree-day change their units
+  from K·d and kW/K to °C·d and kW/°C (or °F): Home Assistant may then say their long-term
+  statistics' units changed — fixed in Developer tools → Statistics.
+
+### Added
+
+- **"Heat now" for a hot-water tank**, built in: where the user picked an entity that changes the
+  hot-water setpoint, the Hot water tile's button (administrators only) raises the setpoint by the
+  boiler's switch-on difference and 1 K, waits for the charge to start — at most 3 minutes —, then
+  puts the setpoint back; the boiler charges on to it. The value put back is kept through a
+  restart, a crash or a stop, and goes back at the next start where nobody has changed it since; a
+  return is tried at most 3 times, 3 minutes apart, then a repair issue names the value to set by
+  hand. At most 5 runs a day, and 30 minutes between runs (a gateway stores the setpoint at each
+  write). Refused, with the reason, while
+  hot water is off, a charge runs, the tank is warm or the data is not fresh. Also as an action for
+  automations, `vtherm_smart_boiler.heat_hot_water_now`. A "heat now" script of the user's still
+  takes the button's place where it is picked.
+- **The Boiler page's sidebar settings**, a new item in the plugin's settings: show it in the
+  sidebar (the same as the device's switch), its title, its icon, and administrators only. Applied
+  at once, without a reload, so control is not handed back. Home Assistant's Dashboards page lists
+  only Home Assistant's own panels and the dashboards users made, so the page cannot appear there;
+  these settings take its place.
+- **Hot water as the boiler does it.** Where the boiler heats hot water, optional signals picked
+  like its others and suggested where they are recognised: the hot-water temperature, the setpoint
+  the boiler confirmed, hot water enabled (the master's bit), the boiler's switch-on difference;
+  and the user's own controls — the entity that changes the setpoint (a number, an input number, a
+  water heater or a climate, never one of VT's), hot water's on/off, and a "heat now" script or
+  button. The Boiler page's **Hot water** tile shows the temperature, the confirmed setpoint and
+  the boiler's band, whether it charges now, the last charge and today's — for a tank with
+  priority, the time the rooms stood still —, and without the switch-on difference the one the
+  last charges show, as approximate. An administrator changes the setpoint, switches hot water and
+  runs "heat now" through those entities, with Home Assistant's own actions; the tile says when the
+  boiler has not confirmed a new setpoint, and when hot water is off. The last 24 h card shows the
+  hot-water temperature and its setpoint.
+- **The curve and control's pace on the Boiler page.** The curve's slope and shift, and at the
+  advanced level the ramp and the decision interval, leave the settings and are changed on the
+  page — each with a short text on what it does and what it risks, and the curve drawn before and
+  after the change. An administrator saves them through the settings' own checks. The curve has a
+  default, stored once when the settings are first saved (or at the update, where no curve was
+  entered): a slope of 1.2, or 0.5 where every room the curve serves is underfloor heating, and a
+  shift of 0 — the boiler makers' usual starting values; control no longer waits for the curve to
+  be entered. The settings' item that held the curve now holds the lowest water and the comfort
+  correction.
+- **VT's thresholds on the Boiler page:** two optional fields in "Control behaviour" — VT's device
+  threshold and power threshold, suggested from Versatile Thermostat's own entities — and a tile
+  that shows both and lets an administrator change them through Home Assistant's own
+  `number.set_value`, as a dashboard card would. The plugin never reads them for its own logic.
+- **Burner modulation**, a card on the Boiler page and in the dashboard's card picker: the
+  modulation now — **Burner off** while the flame signal says so, not 0 % —, the day's highest and
+  the mean while burning, and the last 24 h on a 0–100 % chart, its highest point marked and the
+  line broken while the burner is off. It follows the 24 h card's moment. No limit line: the
+  modulation cap is gone.
+
+### Removed
+
+- The plugin's own hot-water setpoint (0.2.3-beta.2, off by default): the plugin writes nothing
+  for hot water any more. Where it was switched on, its number entity is left in Home Assistant's
+  entity registry and can be deleted there; the user's own setpoint entity takes its place.
+
+### Fixed
+
+- The boiler's ignition counters (failed burner starts, flame losses) at a true 0 read as a 0
+  again, from an OpenTherm Gateway too: they were read as unknown, which left the signal
+  unavailable and one "signal problem" for good (0.2.3-beta.2). A gateway's 0 after its own reset,
+  then the count again, still counts no rise.
+
+### Requirements
+
+- Home Assistant 2026.10.4 or later, tested on 2026.10.4 and 2026.11.3; Versatile Thermostat
+  10.6.5 or later (it shows itself as 10.6.4 in Home Assistant); `vtherm_api` 0.9.0 or later.
+- Translations: English and Polish.
+
 ## [0.2.3-beta.2] — 2026-11-30 — beta
 
 The second beta: the corrections after the owner's first configuration of 0.2.3-beta.1 — safety,

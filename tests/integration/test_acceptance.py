@@ -1213,16 +1213,21 @@ async def test_a_lost_gateway_link_is_judged_a_lost_boiler_link(rig: Rig) -> Non
 
 async def test_without_any_outdoor_reading_the_fallback_setpoint_heats(rig: Rig) -> None:
     """The boiler's outdoor sensor and the weather entity both gone: the last value stands in
-    for three hours, then the fallback setpoint — never zero heat."""
+    for three hours, then — too little recorded for the last day's mean, the simulator having
+    run a minute — the fallback setpoint, the curve at −15 °C: never zero heat (I14.11)."""
     await start(rig)
     await rig.switch(True)
     await rig.advance(60)
     for signal in ("outdoor", "weather"):
         await rig.scenario("fail_signal", signal=signal)
     await rig.advance(900, step=30.0)
-    assert "outdoor_held" in rig.state("sensor", "control_state").attributes["reasons"]
+    attributes = rig.state("sensor", "control_state").attributes
+    assert "outdoor_held" in attributes["reasons"]
+    assert attributes["outdoor_source"] == "held"
     await rig.advance(3 * 3600, step=60.0)
-    assert "outdoor_unknown" in rig.state("sensor", "control_state").attributes["reasons"]
+    attributes = rig.state("sensor", "control_state").attributes
+    assert "outdoor_unknown" in attributes["reasons"]
+    assert attributes["outdoor_source"] == "cold_day"
     assert rig.setpoints()[-1] >= LOWEST
     assert rig.gateway("ch")[-1][2] is True
     assert rig.sim.plant.override_active(rig.now())
@@ -1264,6 +1269,23 @@ async def test_a_home_assistant_in_fahrenheit(rig: Rig, write_path: str) -> None
     assert values
     assert all(LOWEST <= v <= 70.0 for v in values), values  # °C at the boiler
     assert rig.state("sensor", "control_state").state in ("heating", "idle")
+    # I14.13: the plugin's own temperatures in °F — a state by Home Assistant (its device class),
+    # an attribute by the plugin, as climate and weather entities give theirs; the options in °C.
+    assert rig.entry is not None
+    status = rig.entry.runtime_data.control.status
+
+    def shown(celsius: float | None) -> float | None:
+        return None if celsius is None else round(round(celsius, 1) * 1.8 + 32.0, 1)
+
+    setpoint = rig.state("sensor", "control_setpoint")
+    assert setpoint.attributes["unit_of_measurement"] == "°F"
+    assert setpoint.attributes["requested"] == shown(status.requested)
+    assert setpoint.attributes["requested"] > 70.0  # never a °C value left as it was
+    assert rig.state("sensor", "control_state").attributes["target"] == shown(status.target)
+    outdoor = rig.state("sensor", "curve_outdoor")
+    assert outdoor.attributes["unit_of_measurement"] == "°F"
+    assert outdoor.attributes["mean"] == shown(status.outdoor_mean)
+    assert rig.entry.options["control"]["hard_min"] == LOWEST
     for alarm in ("alarm_write_ignored", "alarm_outside_change", "alarm_write_failed"):
         assert rig.state("binary_sensor", alarm).state == "off", alarm
     assert rig.sim.plant.override_active(rig.now())
@@ -1513,7 +1535,8 @@ async def test_options_flow_configures_control_on_the_simulator(rig: Rig) -> Non
     up through the stub's config flow, as at J4 — options → the connection (an entry made before
     the question answers it first, then the mode) → "Boiler interface" (I8, decision D2: the one
     gateway ``sim`` taken without asking, the topology and the thermostat terminals) → the
-    heating curve's item → "Save and finish" (I7): the flow completes; the plugin then controls
+    heating curve's item → "Save and finish" (I7): the flow completes; the curve entered as the
+    Boiler page enters it (I14.12); the plugin then controls
     the simulated boiler through it, its setpoint confirmed by the gateway's read-back and its
     heating switch by the boiler's "Central heating 1"."""
     await start(rig, with_control=False)
@@ -1554,7 +1577,7 @@ async def test_options_flow_configures_control_on_the_simulator(rig: Rig) -> Non
     assert "control" not in result["menu_options"]
     result = await options_step(rig, result, {"next_step_id": "control_curve"})
     assert result["step_id"] == "control_curve"
-    curve = {"design_outdoor": -15, "design_flow": 55, "hard_min": 25}  # the highest: the circuit's
+    curve = {"hard_min": 25}  # the highest: the circuit's; the slope: the Boiler page's
     result = await options_step(rig, result, curve)
     assert result["type"] == "menu"  # I7: back at the menu, nothing saved yet
     # I12: the helper VT's central boiler switches, in the control behaviour's item.
@@ -1569,6 +1592,17 @@ async def test_options_flow_configures_control_on_the_simulator(rig: Rig) -> Non
     control = rig.entry.options["control"]
     assert (control["write_path"], control["gateway_id"]) == ("opentherm_gw", "sim")
     assert control["vt_boiler_helper"] == VT_HELPER
+    # I14.12: the curve's default stored with the control section — radiators: 1.2; the page
+    # changes it.
+    assert control["curve"] == {"slope": 1.2, "shift": 0.0}
+    from custom_components.vtherm_smart_boiler.config_flow import PAGE_START
+
+    page = await hass.config_entries.options.async_init(rig.entry.entry_id, data=PAGE_START)
+    result = await options_step(rig, page, {"slope": 1.0, "shift": 0.0})
+    result = await options_step(rig, result, {"next_step_id": "save"})
+    assert result["type"] == "create_entry"
+    await hass.async_block_till_done()
+    assert rig.entry.options["control"]["curve"] == {"slope": 1.0, "shift": 0.0}
     await rig.switch(True)
     await rig.advance(600, step=30.0)
     assert rig.setpoints()

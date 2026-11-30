@@ -17,6 +17,7 @@ from custom_components.vtherm_smart_boiler import (
     control,
     control_config,
     feature_manager,
+    heat_now,
     modulation_cap,
     vtherm_link,
 )
@@ -39,6 +40,7 @@ from custom_components.vtherm_smart_boiler.core import (
     stops,
     zone_watch,
 )
+from custom_components.vtherm_smart_boiler.core import heat_now as core_heat_now
 from custom_components.vtherm_smart_boiler.core import modulation_cap as core_cap
 from custom_components.vtherm_smart_boiler.transport import writers
 
@@ -59,6 +61,8 @@ ROWS: list[tuple[str, Any, Any]] = [
     ("lost link: within 10 min", controller.OUTAGE_WINDOW_S, 600.0),
     ("lost link: back after 60 s", controller.OUTAGE_BACK_S, 60.0),
     ("outdoor hold 3 h", curve.DEFAULT_HOLD_S, 3 * H),
+    ("no reading: the last day's mean, 24 h", curve.DAY_MEAN_WINDOW_S, 24 * H),
+    ("no reading: the mean needs 6 h recorded", curve.DAY_MEAN_MIN_S, 6 * H),
     ("outdoor time constant 3 h", curve.DEFAULT_TIME_CONSTANT_S, 3 * H),
     ("outdoor time constant 12 h with underfloor", curve.UNDERFLOOR_TIME_CONSTANT_S, 12 * H),
     ("stuck sensor: one value held 12 h", signal_check.STUCK_WINDOW_S, 12 * H),
@@ -136,8 +140,12 @@ ROWS: list[tuple[str, Any, Any]] = [
     ("the blocker-stopped-heating issue after 60 s", control.STOPPED_HEATING_S, 60.0),
     ("a joint fall-back within 20 s", guards.JOINT_FALL_BACK_S, 20.0),
     ("circuit-alarm hysteresis 1 K", alarms.CIRCUIT_ALARM_HYSTERESIS_K, 1.0),
-    ("design flow at least the room + 5 K", control_config.DESIGN_FLOW_OVER_ROOM_K, 5.0),
-    ("design outdoor at most the room - 10 K", control_config.DESIGN_OUTDOOR_UNDER_ROOM_K, 10.0),
+    # I14.11: the curve as boiler makers set it, from a fixed 20 °C room reference.
+    ("the curve's room reference", curve.CURVE_ROOM_C, 20.0),
+    ("the slope held at -15 °C inside", curve.CURVE_REFERENCE_OUTDOOR_C, -15.0),
+    ("the slope's bounds", curve.SLOPE_BOUNDS, (0.2, 4.0)),
+    ("the shift's bounds", curve.SHIFT_BOUNDS, (-15.0, 15.0)),
+    ("a fixed mild bend of 1.2 (the owner's answer 1b)", curve.CURVE_BEND, 1.2),
     ("the 25 C migration floor", control_config.MIGRATED_HARD_MIN, 25.0),
     ("a flow rise of 5 K as proof of heat", relay.PROOF_FLOW_RISE_K, 5.0),
     ("20 remembered contexts", relay.CONTEXTS_KEPT, 20),
@@ -182,6 +190,20 @@ ROWS: list[tuple[str, Any, Any]] = [
     ("the condensing return: 47 C for fuel oil", metrics.OIL_CONDENSING_RETURN, 47.0),
     ("the verdict: 7 days of data first", config.MONITORING_DAYS, 7.0),
     ("the verdict: then the latest 28 days", config.VERDICT_WINDOW_DAYS, 28),
+    # I14.21: the built-in "heat now" (the owner's script of 2026-11-30).
+    ("heat now: the switch-on difference + 1 K", core_heat_now.STEP_K, 1.0),
+    ("heat now: 5 K where no difference is known", core_heat_now.DEFAULT_DIFFERENCE_K, 5.0),
+    ("heat now: at most 3 min for the charge", core_heat_now.WAIT_FOR_CHARGE_S, 180.0),
+    ("heat now: 15 s more", core_heat_now.PAUSE_S, 15.0),
+    ("heat now: 5 runs in 24 h", core_heat_now.RUNS_PER_DAY, 5),
+    ("heat now: confirmed within 0.5 K", core_heat_now.TOLERANCE_K, 0.5),
+    ("heat now: confirmed within 2 min", core_heat_now.CONFIRM_WAIT_S, 120.0),
+    # The owner's limits of 2026-11-30: "the heat-now limit must be there, and with a delay".
+    ("heat now: a return tried at most 3 times", core_heat_now.RETURN_TRIES, 3),
+    ("heat now: 3 min between tries, past the 2 min", core_heat_now.RETURN_DELAY_S, 180.0),
+    ("heat now: its issue after 5 min", core_heat_now.ISSUE_AFTER_S, 300.0),
+    ("heat now: 30 min between runs", core_heat_now.COOLDOWN_S, 1800.0),
+    ("heat now: the stop's write capped at 5 s", heat_now.STOP_WRITE_TIMEOUT_S, 5.0),
 ]
 
 

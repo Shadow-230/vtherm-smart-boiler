@@ -9,7 +9,6 @@ import pytest
 
 from custom_components.vtherm_smart_boiler.core.building import (
     loss_from_annual_energy,
-    loss_from_design_load,
 )
 from custom_components.vtherm_smart_boiler.core.curve import HeatingCurve
 from custom_components.vtherm_smart_boiler.core.history import History, ZoneSeries
@@ -459,7 +458,7 @@ def test_only_an_entered_or_confidently_measured_load_counts() -> None:
     load), or measured with the confidence the plugin counts (0.5) — never a rough default
     (the annual-energy estimate; the floor area's up to I8), which moves the result by several
     kelvin."""
-    entered = _with_loss(loss_from_design_load(10.0, -15.0, 20.0))
+    entered = _with_loss(Estimate(10.0 / 35.0, Source.ENTERED))  # by hand: none since I14.11
     assert design_load_kw(entered, CURVE) == pytest.approx(10.0)
     measured = _with_loss(Estimate(0.3, Source.MEASURED, 0.6))
     assert design_load_kw(measured, CURVE) == pytest.approx(0.3 * 35.0)

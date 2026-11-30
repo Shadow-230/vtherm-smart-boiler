@@ -5,6 +5,7 @@
 // (plan-0.2-i12.md, decision 6).
 import { numberOf } from "./format";
 import { wallClock } from "./time";
+import { attributeCelsius, celsiusOf, toShown } from "./units";
 import type { HassEntity, Installation } from "./types";
 
 export const HOUR_MS = 3600000;
@@ -27,19 +28,45 @@ export interface Sample {
 export type History = Record<string, Sample[]>;
 
 /** The entities the overview reads: the boiler's signals, the plugin's own entities, the
- * weather, and the helper VT's central boiler switches (I14.16). */
+ * weather, the helper VT's central boiler switches (I14.16), and the user's hot-water setpoint
+ * entity and on/off (I14.20) — their states at any moment of the day. */
 export function watchedEntities(installation: Installation): string[] {
   const own = ["control_state", "control_setpoint", "demand_count", "boiler_called", "control"]
     .map((key) => installation.entities[key])
     .filter((id): id is string => Boolean(id));
+  const controls = installation.hot_water_controls ?? {};
+  const hotWater = [controls.dhw_setpoint_control, controls.dhw_enable_control].filter(
+    (id): id is string => Boolean(id),
+  );
   return [
     ...new Set([
       ...Object.values(installation.signals),
       ...own,
       ...(installation.weather ? [installation.weather] : []),
       ...(installation.heat_demand ? [installation.heat_demand] : []),
+      ...hotWater,
     ]),
   ];
+}
+
+/** I14.20: the hot-water temperature and its setpoint over the day — the boiler's confirmed one,
+ * else a water heater's or a climate's own target (a number picked alone is the setpoint signal
+ * already). */
+export function hotWaterSeries(
+  installation: Installation,
+  history: History,
+): { temperature: Series; setpoint: Series } {
+  const signals = installation.signals;
+  const control = installation.hot_water_controls?.dhw_setpoint_control;
+  const setpoint = signals.dhw_setpoint
+    ? temperatures(history[signals.dhw_setpoint])
+    : control?.startsWith("water_heater.") || control?.startsWith("climate.")
+      ? temperatures(history[control], "temperature")
+      : [];
+  return {
+    temperature: signals.dhw_temperature ? temperatures(history[signals.dhw_temperature]) : [],
+    setpoint,
+  };
 }
 
 export type LaneKey = "demand" | "flame" | "ch" | "dhw";
@@ -98,6 +125,39 @@ export function parseHistory(answer: Record<string, RecordedState[]>): History {
   return out;
 }
 
+/** The history kept current from the states Home Assistant sends the browser, with no further
+ * query to the recorder: each of `entities` gets its state as a new sample once it was updated
+ * after its last one (a state with no readable time is left out), and the samples before `from`
+ * are dropped but the last of them, which tells the state at the window's start. The same history
+ * back when nothing changed. */
+export function advanceHistory(
+  history: History,
+  states: Record<string, HassEntity>,
+  entities: string[],
+  from: number,
+): History {
+  let out: History | null = null;
+  const put = (entityId: string, samples: Sample[]) => {
+    out ??= { ...history };
+    out[entityId] = samples;
+  };
+  for (const entityId of entities) {
+    const entity = states[entityId];
+    if (!entity) continue;
+    const t = Date.parse(entity.last_updated);
+    const samples = history[entityId] ?? [];
+    if (Number.isFinite(t) && (!samples.length || t > samples[samples.length - 1].t)) {
+      put(entityId, [...samples, { t, state: entity.state, attributes: entity.attributes }]);
+    }
+  }
+  for (const [entityId, samples] of Object.entries(out ?? history)) {
+    let old = 0;
+    while (old + 1 < samples.length && samples[old + 1].t <= from) old++;
+    if (old) put(entityId, samples.slice(old));
+  }
+  return out ?? history;
+}
+
 /** The last sample at or before `t`; `undefined` before the first. */
 export function sampleAt(samples: Sample[] | undefined, t: number): Sample | undefined {
   if (!samples?.length || samples[0].t > t) return undefined;
@@ -144,6 +204,21 @@ export function numbers(samples: Sample[] | undefined, attribute?: string): Seri
     const value = typeof raw === "number" ? raw : numberOf(typeof raw === "string" ? raw : null);
     return [sample.t, Number.isFinite(value) ? value : null];
   });
+}
+
+/** I14.13: a temperature over time in °C — the state in the entity's own unit at each moment,
+ * or an attribute in Home Assistant's (the plugin's own, a climate's or a water heater's);
+ * `null` where it is unknown, or in a unit that is no temperature's. */
+export function temperatures(samples: Sample[] | undefined, attribute?: string): Series {
+  return (samples ?? []).map((sample) => {
+    if (attribute) return [sample.t, attributeCelsius(sample.attributes[attribute])];
+    return [sample.t, celsiusOf(numberOf(sample.state), sample.attributes.unit_of_measurement)];
+  });
+}
+
+/** A series in °C as the chart draws it: in Home Assistant's unit. */
+export function shownSeries(series: Series): Series {
+  return series.map(([t, v]) => [t, v == null ? null : toShown(v)]);
 }
 
 /** Whether a series holds any known value. */
@@ -215,7 +290,8 @@ export function stepPath(
   return path;
 }
 
-/** A range for the chart's values: whole tens around them, at least 20 °C wide. */
+/** A range for the chart's values, in the unit shown: whole tens around them, at least 20
+ * wide. */
 export function rangeOf(series: Series[]): [low: number, high: number] {
   const values = series.flat().flatMap(([, v]) => (v == null ? [] : [v]));
   if (!values.length) return [20, 60];

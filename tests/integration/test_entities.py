@@ -25,7 +25,7 @@ from .test_features import _setup
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
 
 # Each platform's limit on parallel updates: the coordinator's readers none, an action at a time.
-PARALLEL = {"sensor": 0, "binary_sensor": 0, "switch": 1, "button": 1, "number": 1}
+PARALLEL = {"sensor": 0, "binary_sensor": 0, "switch": 1, "button": 1}
 DIAGNOSTIC = ("connection", "features", "signal_problems", "forecast_snapshots")
 CONFIG = ("reset_comfort_correction",)
 DEVICE_CLASSES = {

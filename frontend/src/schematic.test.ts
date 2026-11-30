@@ -124,7 +124,8 @@ describe("the drawing", () => {
   it("moves no water while idle", () => {
     const { paths } = drawSchematic(INSTALLATION, "idle", new Set());
     expect(paths.flow).toBe("");
-    expect(paths.red).toBe("M326 199V178"); // only the tank's stored hot water
+    expect(paths.red).toBe("");
+    expect(paths.tapHot).not.toBe(""); // the tank's stored hot water, in its own pipe
   });
 
   it("gives a combi its hot water at the boiler and draws no tank", () => {
@@ -188,6 +189,170 @@ describe("the drawing", () => {
     const { paths, circuits } = drawSchematic(none, "idle", new Set());
     expect(circuits).toEqual([]);
     expect(paths.body).not.toBe("");
+  });
+});
+
+// The boxes a path's strokes cover, `half` its stroke's half width: straight pieces as drawn, an
+// arc as the box of its ends grown up and down by its radius (the drawing's arcs — the pumps'
+// circles and the tank's caps — all join two points at one height).
+interface Box {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
+
+function boxes(d: string, half: number): Box[] {
+  const tokens = d.match(/[A-Za-z]|-?\d*\.?\d+/g) ?? [];
+  const out: Box[] = [];
+  let i = 0;
+  let x = 0;
+  let y = 0;
+  let startX = 0;
+  let startY = 0;
+  let command = "";
+  const num = () => Number(tokens[i++]);
+  const to = (nx: number, ny: number, grow = 0) => {
+    out.push({
+      x1: Math.min(x, nx) - half, x2: Math.max(x, nx) + half,
+      y1: Math.min(y, ny) - half - grow, y2: Math.max(y, ny) + half + grow,
+    });
+    x = nx;
+    y = ny;
+  };
+  while (i < tokens.length) {
+    if (/[A-Za-z]/.test(tokens[i])) command = tokens[i++];
+    switch (command) {
+      case "M":
+        x = startX = num();
+        y = startY = num();
+        command = "L";
+        break;
+      case "L":
+        to(num(), num());
+        break;
+      case "H":
+        to(num(), y);
+        break;
+      case "V":
+        to(x, num());
+        break;
+      case "h":
+        to(x + num(), y);
+        break;
+      case "v":
+        to(x, y + num());
+        break;
+      case "a": {
+        i += 1; // the x radius: the arcs join two points at one height
+        const r = num();
+        i += 3; // rotation and flags
+        const dx = num();
+        const dy = num();
+        if (dy !== 0) throw new Error("an arc this test does not measure");
+        to(x + dx, y, r);
+        break;
+      }
+      case "Z":
+        to(startX, startY);
+        break;
+      default:
+        throw new Error(`unexpected path command ${command}`);
+    }
+  }
+  return out;
+}
+
+const meets = (a: Box, b: Box) => a.x1 < b.x2 && b.x1 < a.x2 && a.y1 < b.y2 && b.y1 < a.y2;
+
+// Every pipe, valve, pump and emitter of the heating, with its stroke's half width.
+const HEATING = [
+  ["gray", 3.5], ["red", 3.5], ["blue", 3.5], ["mix", 3.5], ["coilOn", 2], ["coilOff", 2],
+  ["floorOn", 3], ["floorOff", 3], ["radOn", 0.5], ["radOff", 0.5], ["valveOn", 0.5],
+  ["valveOff", 0.5], ["pumps", 0.75],
+] as const;
+
+// One to five circuits of each kind and emitter — the room right of the tank holds that many.
+const LAYOUTS: Installation[] = [INSTALLATION];
+for (let n = 1; n <= 5; n++) {
+  for (const [control, emitters] of [
+    ["unmixed_shared", ["radiator"]],
+    ["unmixed_shared", ["underfloor"]],
+    ["unmixed_shared", ["radiator", "underfloor"]],
+    ["separate", ["radiator"]],
+    ["separate", ["radiator", "underfloor"]],
+  ] as const) {
+    const zones = emitters.map((emitter, k): [string, string] => [`climate.${k}`, emitter]);
+    LAYOUTS.push({
+      ...INSTALLATION,
+      circuits: Array.from({ length: n }, (_, k) => circuit(`c${k}`, control, zones)),
+    });
+  }
+}
+
+describe("the tank's own water (I14)", () => {
+  it("joins the tank's wall: hot out near its top, cold in near its bottom, each with its arrow", () => {
+    const { paths } = drawSchematic(INSTALLATION, "idle", new Set());
+    const [hot] = boxes(paths.tapHot, 0);
+    const [cold] = boxes(paths.tapCold, 0);
+    // The tank's body runs x 255–345, y 195–420; its straight wall y 205–410.
+    for (const pipe of [hot, cold]) {
+      expect(pipe.x1).toBe(345);
+      expect(pipe.y1).toBe(pipe.y2); // straight out to the side
+    }
+    expect(hot.y1).toBeGreaterThan(205);
+    expect(hot.y1).toBeLessThan(240);
+    expect(cold.y1).toBeGreaterThan(360);
+    expect(cold.y1).toBeLessThan(410);
+    expect(paths.arrRed).toMatch(/Z$/);
+    expect(paths.arrBlue).toMatch(/Z$/);
+    // Out at the far end of the hot pipe, pointing away; in on the cold one, pointing to the tank.
+    const tip = (d: string) => [...d.matchAll(/L([\d.]+) ([\d.]+)L/g)].map((m) => Number(m[1]))[0];
+    expect(tip(paths.arrRed)).toBeGreaterThan(Math.max(...boxes(paths.tapHot, 0).map((b) => b.x2)));
+    expect(tip(paths.arrBlue)).toBeLessThan(cold.x2);
+  });
+
+  it("neither touches nor crosses the heating's supply or return, nor anything else of it", () => {
+    for (const layout of LAYOUTS) {
+      for (const mode of ["heat", "dhw", "idle"] as const) {
+        const all = layout.circuits.map((c) => c.id);
+        const { paths } = drawSchematic(layout, mode, new Set(all));
+        const water = [
+          ...boxes(paths.tapHot, 2), ...boxes(paths.tapCold, 2),
+          ...boxes(paths.arrRed, 0), ...boxes(paths.arrBlue, 0),
+        ];
+        expect(water.length).toBeGreaterThan(0);
+        // The supply runs at y 150 and the return at y 470, both 7 wide.
+        for (const box of water) {
+          expect(box.y1).toBeGreaterThan(150 + 3.5);
+          expect(box.y2).toBeLessThan(470 - 3.5);
+        }
+        for (const [name, half] of HEATING) {
+          for (const heating of boxes(paths[name], half)) {
+            for (const box of water) {
+              expect(meets(box, heating), `${name} meets the tank's water (${layout.circuits.length} circuits)`).toBe(false);
+            }
+          }
+        }
+      }
+    }
+  });
+
+  it("knows where each circuit's drawing starts, so the pipes' names stop short of it", () => {
+    for (const layout of LAYOUTS) {
+      const { paths, circuits } = drawSchematic(layout, "heat", new Set());
+      const first = Math.min(...circuits.map((c) => c.left));
+      const drawn = HEATING.flatMap(([name, half]) => boxes(paths[name], half))
+        // the supply and return headers and the tank's own pipes left aside
+        .filter((b) => b.x1 > 380 && !(b.y1 === 150 - 3.5 && b.y2 === 150 + 3.5) && !(b.y1 === 470 - 3.5 && b.y2 === 470 + 3.5));
+      expect(Math.min(...drawn.map((b) => b.x1))).toBeCloseTo(first, 5);
+      const words = schematicView(inputs([], layout)).labels.filter((l) => l.pipe);
+      expect(words).toHaveLength(2);
+      for (const word of words) {
+        expect(word.x).toBeGreaterThan(345); // off the tank
+        expect(word.x + (word.room ?? 0)).toBeLessThan(first);
+      }
+    }
   });
 });
 
@@ -273,6 +438,29 @@ describe("the labels", () => {
     expect(texts).toContain("—");
     expect(texts).toContain("other automation · needs 55 °C");
     expect(texts).toContain("other automation");
+  });
+
+  it("name the tank's hot and cold water at their own pipes, apart from the tank's name (I14)", () => {
+    const { paths } = drawSchematic(INSTALLATION, "idle", new Set());
+    const [hot] = boxes(paths.tapHot, 0);
+    const [cold] = boxes(paths.tapCold, 0);
+    for (const [language, hotText, coldText] of [
+      ["en", "Hot water", "Cold water"],
+      ["pl", "Ciepła woda (c.w.u.)", "Zimna woda"],
+    ]) {
+      const labels = schematicView(inputs([], INSTALLATION, language)).labels;
+      const hotWord = labels.find((l) => l.text === hotText);
+      const coldWord = labels.find((l) => l.text === coldText);
+      expect(hotWord?.pipe).toBe("below"); // hangs just under its pipe
+      expect(hotWord!.y - hot.y1).toBeGreaterThan(0);
+      expect(hotWord!.y - hot.y1).toBeLessThan(10);
+      expect(coldWord?.pipe).toBe("above"); // stands just on its pipe
+      expect(cold.y1 - coldWord!.y).toBeGreaterThan(0);
+      expect(cold.y1 - coldWord!.y).toBeLessThan(10);
+      for (const word of [hotWord!, coldWord!]) expect(word.minor).toBeFalsy(); // a narrow card shows them too
+      const tank = labels.find((l) => l.text === (language === "en" ? "Tank" : "Zasobnik"));
+      expect(tank!.y).toBeGreaterThan(cold.y1 + 30); // below the cold pipe, not beside a name
+    }
   });
 
   it("name the hot water at a combi", () => {

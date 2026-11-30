@@ -30,6 +30,7 @@ from custom_components.vtherm_smart_boiler.control_config import (
     WritePath,
     config_blockers,
     parse_control,
+    with_default_slope,
 )
 from custom_components.vtherm_smart_boiler.core.alarms import (
     CIRCUIT_ALARM_MIN,
@@ -39,7 +40,14 @@ from custom_components.vtherm_smart_boiler.core.controller import (
     CORRECTION_MAX_K,
     fallback_setpoint,
 )
-from custom_components.vtherm_smart_boiler.core.curve import DEFAULT_HOLD_S
+from custom_components.vtherm_smart_boiler.core.curve import (
+    DAY_MEAN_MIN_S,
+    DAY_MEAN_WINDOW_S,
+    DEFAULT_HOLD_S,
+    DEFAULT_SLOPE,
+    DEFAULT_SLOPE_UNDERFLOOR,
+    slope_of,
+)
 from custom_components.vtherm_smart_boiler.core.guards import WriteType
 from custom_components.vtherm_smart_boiler.core.installation import (
     Boiler,
@@ -94,6 +102,16 @@ def form_defaults(schema: vol.Schema) -> dict[str, Any]:
 
 ADVANCED = {"level": "advanced"}
 CURVE_FORM = form_defaults(config_flow.control_curve_schema(ADVANCED))
+# I14.12: the Boiler page's own form, for full control at the advanced level.
+PAGE_FORM = form_defaults(
+    config_flow.page_schema(
+        ADVANCED
+        | {
+            "boiler": {"connection": "opentherm_gw", "control_mode": "full"},
+            "control": {"write_path": "opentherm_gw"},
+        }
+    )
+)
 # The pressure and flue-gas limits, asked with their sensors (I6, I7).
 MONITOR_FORM = form_defaults(config_flow.monitor_schema({"signals": {"flue_gas": "sensor.flue"}}))
 BOILER_FORM = form_defaults(config_flow.boiler_schema({"signals": {"pressure": "sensor.water"}}))
@@ -123,13 +141,15 @@ ROWS: list[tuple[str, Callable[[], Any], Any]] = [
     # test_control_is_not_held_back_on_the_first_day).
     ("control: not configured, nothing to switch on", lambda: ControlOptions().configured, False),
     ("verdict: 7 days of data (parser)", lambda: CONFIG.monitor.monitoring_days, 7.0),
-    # Heating curve | none — the design flow is entered
-    ("heating curve: no design flow offered", lambda: CURVE_FORM["design_flow"], vol.UNDEFINED),
-    ("heating curve: none stored, none entered", lambda: BARE.curve_entered, False),
-    ("heating curve: none stored blocks control", lambda: "curve_not_entered" in _bare(), True),
-    ("heating curve: the form's design outdoor", lambda: CURVE_DEFAULTS["design_outdoor"], -15.0),
-    ("heating curve: the form's room", lambda: CURVE_DEFAULTS["room"], 20.0),
-    ("heating curve: the form's offset", lambda: CURVE_DEFAULTS["offset"], 0.0),
+    # Heating curve | slope 1.2, 0.5 where every room the curve serves is underfloor; shift 0
+    # (I14.12, the owner's decision of 2026-11-30): stored once, at the first save
+    ("heating curve: the default slope", lambda: DEFAULT_SLOPE, 1.2),
+    ("heating curve: underfloor's default slope", lambda: DEFAULT_SLOPE_UNDERFLOOR, 0.5),
+    ("heating curve: the default slope stored", lambda: _stored_slope(), 1.2),
+    ("heating curve: none stored runs on the default (parser)", lambda: _bare_slope(), 1.2),
+    ("heating curve: none stored blocks nothing", lambda: [b for b in _bare() if "curve" in b], []),
+    ("heating curve: the form's shift", lambda: CURVE_DEFAULTS["shift"], 0.0),
+    ("heating curve: the shift's form (page)", lambda: PAGE_FORM["shift"], 0.0),
     # Emitter type | radiator, unless the circuit lists the zone as underfloor or convectors
     ("emitter type: none listed (form)", lambda: CIRCUIT_FORM["underfloor"], []),
     # Lowest / highest water temperature | 20 °C (provisional, K4) / 70 °C
@@ -142,11 +162,11 @@ ROWS: list[tuple[str, Callable[[], Any], Any]] = [
     ("highest water temperature (parser)", lambda: BARE.loop.control.circuit_max, 70.0),
     # Ramp | 1 K per minute
     ("ramp", lambda: CONTROL_DEFAULTS["ramp_k_per_min"], 1.0),
-    ("ramp (form)", lambda: BEHAVIOUR_FORM["ramp_k_per_min"], 1.0),
+    ("ramp (the page's form)", lambda: PAGE_FORM["ramp_k_per_min"], 1.0),
     ("ramp (parser)", lambda: BARE.loop.control.ramp_k_per_min, 1.0),
     # Decision interval | 5 min
     ("decision interval", lambda: CONTROL_DEFAULTS["decision_interval_min"], 5.0),
-    ("decision interval (form)", lambda: BEHAVIOUR_FORM["decision_interval_min"], 5.0),
+    ("decision interval (the page's form)", lambda: PAGE_FORM["decision_interval_min"], 5.0),
     ("decision interval (parser)", lambda: BARE.loop.control.decision_interval_s, 300.0),
     # VT's central boiler's helper (I12) | none — control waits until the user picks it
     ("VT's helper (parser)", lambda: BARE.vt_boiler_helper, None),
@@ -178,12 +198,14 @@ ROWS: list[tuple[str, Callable[[], Any], Any]] = [
         (None, None),
     ),
     ("hand-back: none blocks control", lambda: "no_hand_back" in _bare(WritePath.ENTITY), True),
-    # Fallback setpoint | the last effective outdoor temperature for 3 h, then the design flow,
-    # or the user's fixed value (decision 9)
+    # Fallback setpoint | without any reading the last value for 3 h, then the last day's mean,
+    # with under 6 h of it recorded the curve at its design point (decision 9, the owner's answer
+    # of I14.11; no field)
     ("fallback: the last outdoor temperature's hold", lambda: DEFAULT_HOLD_S, 3 * HOUR),
     ("fallback: the hold (parser)", lambda: BARE.loop.control.outdoor_hold_s, 3 * HOUR),
-    ("fallback: no fixed value (parser)", lambda: BARE.loop.control.fallback_setpoint, None),
-    ("fallback: no fixed value (form)", lambda: CURVE_FORM["fallback_setpoint"], vol.UNDEFINED),
+    ("fallback: the last day's mean", lambda: DAY_MEAN_WINDOW_S, 24 * HOUR),
+    ("fallback: the mean needs 6 h recorded", lambda: DAY_MEAN_MIN_S, 6 * HOUR),
+    ("fallback: no field (form)", lambda: "fallback_setpoint" in CURVE_FORM, False),
     (
         "fallback: then the design flow",
         lambda: fallback_setpoint(BARE.loop.control),
@@ -309,6 +331,15 @@ ROWS: list[tuple[str, Callable[[], Any], Any]] = [
     ),
     ("freshness age limit: the weather", lambda: CONFIG.weather_max_age_s, None),
 ]
+
+
+def _stored_slope() -> float:
+    """The slope a save stores in a control section that sets the water and holds none."""
+    return float(with_default_slope({"write_path": "opentherm_gw"}, frozenset())["curve"]["slope"])
+
+
+def _bare_slope() -> float:
+    return round(slope_of(BARE.loop.control.curve), 2)
 
 
 def _bare(path: WritePath = WritePath.OPENTHERM_GW) -> list[str]:

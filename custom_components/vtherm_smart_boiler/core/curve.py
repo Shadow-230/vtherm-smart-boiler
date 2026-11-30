@@ -2,31 +2,65 @@
 
 The curve gives the flow temperature an emitter needs at an outdoor temperature. It passes
 through the room temperature (no heat needed) and the design point (design outdoor temperature,
-design flow), bent by the emitter exponent: the heat an emitter gives grows with the water's
-excess over the room to the power ``n``, and the house's need grows linearly with
-``room − outdoor``, so the excess needed grows with that difference to the power ``1/n``.
+design flow), bent by an exponent: the heat an emitter gives grows with the water's excess over
+the room to the power ``n``, and the house's need grows linearly with ``room − outdoor``, so the
+excess needed grows with that difference to the power ``1/n``.
+
+The user sets it as boiler makers do (I14.11, the owner's decisions of 2026-11-29): a slope and a
+shift from a fixed room reference of 20 °C — the water at 20 °C outdoors is 20 °C plus the shift,
+and it rises by the slope for each degree the outdoor temperature falls below 20 °C (``curve_of``).
+No maker lets the user bend the curve, and the emitters do not decide it: the bend is one constant
+here (``CURVE_BEND``), a fixed mild bend between underfloor heating's 1.1 and radiators' 1.3 (the
+owner's answer 1b, decision 2, 2026-11-29). The slope stays the mean slope down to −15 °C.
 
 The effective outdoor temperature is the lower of the current value and a moving average: a
 sudden cold snap is followed at once, a quick warm-up only slowly — the cautious side. The
 average is slower where the curve serves underfloor heating (I13.8, ``outdoor_time_constant``).
+Without any reading — the sensor and the weather entity both lost — the last effective value
+holds for three hours (decision 9); then the mean of the last day's recorded readings stands in,
+held until a reading returns; with too little recorded, the curve's value at −15 °C (the owner's
+answer, I14.11; ``day_mean``).
 """
 
 from __future__ import annotations
 
 import math
-from collections.abc import Collection, Iterable
-from dataclasses import dataclass
+from collections.abc import Collection
+from dataclasses import dataclass, replace
 from enum import StrEnum
 
 from .installation import EmitterType
+from .series import Series
 
 HOUR = 3600.0
-# The curve step's own checks (X5.8, P-68; provisional, K4): the design flow at least this far
-# above the curve's room temperature, the design outdoor temperature at least this far below it.
-DESIGN_FLOW_OVER_ROOM_K = 5.0
-DESIGN_OUTDOOR_UNDER_ROOM_K = 10.0
-ROOM_BOUNDS = (15.0, 25.0)  # the curve's room temperature as the form takes it
-AUTO_ROOM_MAX = 23.0  # Auto follows the warmest room no higher than this (G11 D; provisional, K4)
+# I14.11: the curve's fixed room reference, and the outdoor temperature the slope is held at
+# inside (the curve's design point; never asked). The makers' ranges bound the slope; the shift
+# moves the whole curve up or down (research/2026-11-29-i14-curves-and-thresholds.md).
+CURVE_ROOM_C = 20.0
+CURVE_REFERENCE_OUTDOOR_C = -15.0
+SLOPE_BOUNDS = (0.2, 4.0)
+SHIFT_BOUNDS = (-15.0, 15.0)
+# The curve's bend, as an emitter exponent: 1.0 would be a straight line. A fixed mild bend with
+# no field (the owner's answer 1b, decision 2, 2026-11-29): between underfloor 1.1 and radiators
+# 1.3, so the emitters do not decide it.
+CURVE_BEND = 1.2
+# I14.12 (the owner's decision of 2026-11-30, "the curve must have a default value"): the slope a
+# curve starts from where none is set — the boiler makers' usual starting values, about 0.3–0.5
+# for underfloor heating and 1.0–1.5 for radiators (Vaillant's help centre: 0.3 underfloor,
+# 1.0–1.3 radiators; Viessmann's guide: 0.2–0.4 and 1.4–1.6; Loxone 1.3 —
+# research/2026-11-29-i14-curves-and-thresholds.md, §1 point 4). 0.5 only where every room the
+# curve serves is underfloor heating; 1.2 otherwise — radiators, convectors, a mix, or rooms not
+# known. The shift starts at 0. The circuit's and the boiler's maxima cap the water as always.
+DEFAULT_SLOPE = 1.2
+DEFAULT_SLOPE_UNDERFLOOR = 0.5
+
+
+def default_slope(emitters: Collection[EmitterType]) -> float:
+    """The slope a curve starts from (I14.12): the underfloor one where the curve's rooms are
+    known and all underfloor, else the radiators' — the warmer, where in doubt."""
+    if emitters and all(emitter is EmitterType.UNDERFLOOR for emitter in emitters):
+        return DEFAULT_SLOPE_UNDERFLOOR
+    return DEFAULT_SLOPE
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,25 +89,78 @@ class HeatingCurve:
         return self.room + excess + self.offset
 
 
-def auto_room(targets: Iterable[float], curve: HeatingCurve, previous: float | None) -> float:
-    """The curve's room temperature in Auto (G11 D): the highest of ``targets`` — the setpoints
-    of the zones that heat, as the caller picks them — at most ``AUTO_ROOM_MAX``; with none, the
-    last Auto value (``previous``), else the curve's own, the manual value. Always where the
-    curve step's checks hold — at least the design outdoor temperature + 10 K and the room
-    bounds, at most the design flow − 5 K — so the curve it builds is valid."""
-    found = list(targets)
-    held = curve.room if previous is None else previous
-    room = min(max(found), AUTO_ROOM_MAX) if found else held
-    low = max(ROOM_BOUNDS[0], curve.design_outdoor + DESIGN_OUTDOOR_UNDER_ROOM_K)
-    high = min(ROOM_BOUNDS[1], curve.design_flow - DESIGN_FLOW_OVER_ROOM_K)
-    return min(max(room, low), high)
+def curve_of(slope: float, shift: float) -> HeatingCurve:
+    """I14.11: the curve a slope and a shift set — the water at ``CURVE_ROOM_C`` + ``shift`` at
+    20 °C outdoors and above, rising below it by ``slope`` per degree on average down to
+    ``CURVE_REFERENCE_OUTDOOR_C`` — bent by ``CURVE_BEND``, a little steeper in mild weather
+    and flatter in frost."""
+    span = CURVE_ROOM_C - CURVE_REFERENCE_OUTDOOR_C
+    return HeatingCurve(
+        design_outdoor=CURVE_REFERENCE_OUTDOOR_C,
+        design_flow=CURVE_ROOM_C + slope * span,
+        room=CURVE_ROOM_C,
+        exponent=CURVE_BEND,
+        offset=shift,
+    )
+
+
+def slope_of(curve: HeatingCurve) -> float:
+    """The slope of a curve ``curve_of`` built (its mean slope where it is bent)."""
+    return (curve.design_flow - curve.room) / (curve.room - curve.design_outdoor)
+
+
+# I14.11: an earlier version's curve is fitted over its heating range — its design outdoor
+# temperature up to this — at this spacing.
+FIT_WARMEST_C = 15.0
+FIT_STEP_K = 0.5
+
+
+def _load_term(outdoor: float) -> float:
+    """What the slope multiplies at ``outdoor`` in ``curve_of``'s curve: the degrees below the
+    room reference, bent by ``CURVE_BEND`` (exactly those degrees were the curve straight)."""
+    span = CURVE_ROOM_C - CURVE_REFERENCE_OUTDOOR_C
+    load = max(0.0, (CURVE_ROOM_C - outdoor) / span)
+    return span * math.pow(load, 1.0 / CURVE_BEND)
+
+
+def _fit_outdoors(old: HeatingCurve) -> list[float]:
+    """The outdoor temperatures an earlier curve is fitted over: its heating range, from its
+    design outdoor temperature up to ``FIT_WARMEST_C``, every ``FIT_STEP_K``."""
+    low = min(old.design_outdoor, FIT_WARMEST_C - FIT_STEP_K)
+    count = round((FIT_WARMEST_C - low) / FIT_STEP_K) + 1
+    return [low + i * FIT_STEP_K for i in range(count)]
+
+
+def fit_slope_shift(old: HeatingCurve) -> tuple[float, float]:
+    """I14.11: the slope and shift whose curve (``curve_of``, bent by ``CURVE_BEND``) gives the
+    water ``old`` gave — least squares over its heating range (``_fit_outdoors``); the curve is
+    linear in both, so the fit is exact where ``old`` has the same shape — within the makers'
+    bounds, the slope to 0.01 and the shift to 0.1 K."""
+    outdoors = _fit_outdoors(old)
+    xs = [_load_term(t) for t in outdoors]
+    ys = [old.flow(t) - CURVE_ROOM_C for t in outdoors]
+    count = len(xs)
+    mean_x, mean_y = sum(xs) / count, sum(ys) / count
+    spread = sum((x - mean_x) ** 2 for x in xs)
+    slope = sum((x - mean_x) * (y - mean_y) for x, y in zip(xs, ys, strict=True)) / spread
+    slope = min(max(slope, SLOPE_BOUNDS[0]), SLOPE_BOUNDS[1])
+    shift = min(max(mean_y - slope * mean_x, SHIFT_BOUNDS[0]), SHIFT_BOUNDS[1])
+    return round(slope, 2), round(shift, 1)
+
+
+def fit_error(old: HeatingCurve, slope: float, shift: float) -> float:
+    """The largest difference, in K, between ``old`` and the curve ``slope`` and ``shift`` set,
+    over ``old``'s heating range as ``fit_slope_shift`` reads it."""
+    new = curve_of(slope, shift)
+    return max(abs(new.flow(t) - old.flow(t)) for t in _fit_outdoors(old))
 
 
 class OutdoorSource(StrEnum):
     SENSOR = "sensor"  # the boiler's outdoor sensor
     WEATHER = "weather"  # the weather entity
-    HELD = "held"  # the last effective value, for a while
-    NONE = "none"  # nothing usable: the fallback setpoint applies
+    HELD = "held"  # both lost: the last effective value, for ``DEFAULT_HOLD_S``
+    AVERAGE = "average_24h"  # both lost: the last day's mean of the recorded readings, held
+    COLD_DAY = "cold_day"  # both lost, too little recorded: the curve's value at −15 °C
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,7 +170,7 @@ class OutdoorState:
 
     average: float | None = None
     effective: float | None = None
-    source: OutdoorSource = OutdoorSource.NONE
+    source: OutdoorSource = OutdoorSource.COLD_DAY
     updated_at: float | None = None  # when a real reading last came in
     current: float | None = None  # the last real reading, shown beside the mean
 
@@ -95,7 +182,40 @@ DEFAULT_TIME_CONSTANT_S = 3 * HOUR
 # follows a slower mean.
 UNDERFLOOR_TIME_CONSTANT_S = 12 * HOUR
 # The hold is its own value (decision 9), whatever the mean's time constant.
-DEFAULT_HOLD_S = 3 * HOUR  # the last effective value stands in this long, then the fallback
+DEFAULT_HOLD_S = 3 * HOUR  # the last effective value stands in this long, then the day's mean
+# After the hold (the owner's answer, I14.11): the mean of the recorded readings over the day
+# that ends at the last good one — where they cover at least 6 hours of it.
+DAY_MEAN_WINDOW_S = 24 * HOUR
+DAY_MEAN_MIN_S = 6 * HOUR
+
+
+def day_mean(readings: Series[float], end: float) -> float | None:
+    """The time-weighted mean of the known ``readings`` over the ``DAY_MEAN_WINDOW_S`` that end
+    at ``end`` (the last good reading): each value counts for as long as it held, an unknown
+    stretch for nothing. ``None`` where the known ones cover less than ``DAY_MEAN_MIN_S`` — a
+    fresh install, or history lost."""
+    known = [
+        part for part in readings.segments(end - DAY_MEAN_WINDOW_S, end) if part.value is not None
+    ]
+    covered = sum(part.duration for part in known)
+    if covered < DAY_MEAN_MIN_S:
+        return None
+    return sum(float(part.value) * part.duration for part in known if part.value is not None) / (
+        covered
+    )
+
+
+def last_known_at(readings: Series[float], now: float) -> float | None:
+    """Where the recorded ``readings`` stopped being known, up to ``now`` — the end of the last
+    known stretch; ``now`` where they are known still; ``None`` where never known."""
+    first = readings.first_time
+    if first is None or first >= now:
+        return None
+    found = None
+    for part in readings.segments(first, now):
+        if part.value is not None:
+            found = part.end
+    return found
 
 
 def outdoor_time_constant(emitters: Collection[EmitterType]) -> float:
@@ -118,11 +238,14 @@ def update_outdoor(
     now: float,
     time_constant_s: float = DEFAULT_TIME_CONSTANT_S,
     hold_s: float = DEFAULT_HOLD_S,
+    day_mean: float | None = None,
 ) -> OutdoorState:
     """The effective outdoor temperature from fresh readings (``None`` = missing or stale).
 
-    The sensor wins over the weather entity. Without either, the last effective value holds
-    for ``hold_s``; after that the state says there is nothing usable. A mean kept across a
+    The sensor wins over the weather entity. Without either, the last effective value holds for
+    ``hold_s`` (decision 9); then ``day_mean`` — the last day's mean of the recorded readings
+    (``day_mean``), given by the caller — stands in, held while the readings stay lost; without
+    one, the state says the cold-day value applies, until a mean comes. A mean kept across a
     restart (I12.22) is aged by the time since its last reading, as every step is. No step of
     resolution: one of 0.2 or 0.5 K on the value the curve uses, either way or on warming only,
     left a room 1 K short and raised the boiler's starts in the simulator (I12.22, 2026-11-28).
@@ -134,11 +257,14 @@ def update_outdoor(
     else:
         # A reading "later than now" (the wall clock set back) counts from now (PB-28).
         since = None if previous.updated_at is None else min(previous.updated_at, now)
-        if previous.effective is not None and since is not None and now - since <= hold_s:
-            return OutdoorState(
-                previous.average, previous.effective, OutdoorSource.HELD, since, previous.current
-            )
-        return OutdoorState(previous.average, None, OutdoorSource.NONE, since, previous.current)
+        last = previous.effective
+        if previous.source is OutdoorSource.AVERAGE and last is not None:
+            return replace(previous, updated_at=since)  # held while the readings stay lost
+        holding = previous.source not in (OutdoorSource.AVERAGE, OutdoorSource.COLD_DAY)
+        if holding and last is not None and since is not None and now - since <= hold_s:
+            return OutdoorState(previous.average, last, OutdoorSource.HELD, since, previous.current)
+        source = OutdoorSource.COLD_DAY if day_mean is None else OutdoorSource.AVERAGE
+        return OutdoorState(previous.average, day_mean, source, since, previous.current)
     if previous.average is None or previous.updated_at is None:
         average = current
     else:

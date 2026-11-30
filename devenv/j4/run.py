@@ -36,6 +36,8 @@ from page_checks import (
     curve_problems,
     days_problems,
     draft_problems,
+    heat_now_problems,
+    hot_water_problems,
     installation_problems,
 )
 from walk import CONTROL_BLOCKED, save_options
@@ -175,6 +177,7 @@ class Run:
             required=required,
             strict=strict,
             note=self.note,
+            page=self.ha.ws_cmd,  # I14.12: the curve's and the pace's numbers, the page's
         )
         if d.get("errors"):
             return d
@@ -579,7 +582,8 @@ async def D7(r: Run):
 
 async def D8(r: Run):
     """a hot-water draw under control: no outside change, "boiler gives no heat" on for hot water
-    and off after it, nothing of SmartPI called, DHW bit untouched"""
+    and off after it, nothing of SmartPI called, DHW bit untouched; the Boiler page sees the
+    draw running, then ended (I14.20)"""
     await r.switch(True)
     await r.ha.wait(900)
     # A room calls — its valve open — so heating is wanted when the draw starts (I12.9).
@@ -595,8 +599,21 @@ async def D8(r: Run):
         shown["state"] == "on" and shown["attributes"].get("reason") == "hot_water",
         f"gives no heat for hot water: {shown['state']} {shown['attributes'].get('reason')}",
     )
+    # I14.20: the page's hot-water charges, from "hot water active" — the draw running.
+    charges = await r.ha.ws_cmd({"type": "vtherm_smart_boiler/hot_water"})
+    running = charges.get("ongoing") or {}  # its time is Home Assistant's clock: only its shape
+    r.check(
+        isinstance(running.get("start"), (int, float)) and running.get("end") is None,
+        f"the page sees the draw running: {charges.get('ongoing')}",
+    )
     await r.ha.wait(540 + 1800)
     r.check(await r.s("no_heat") == "off", f"heat again: {await r.s('no_heat')}")
+    charges = await r.ha.ws_cmd({"type": "vtherm_smart_boiler/hot_water"})
+    last = charges.get("last") or {}
+    r.check(
+        charges.get("ongoing") is None and abs(float(last.get("seconds") or 0) - 600) < 120,
+        f"the page sees the draw ended, about 10 min: {last}",
+    )
     smartpi = [c for c in r.ha.calls if c[0] >= t and c[1] == "vtherm_smartpi"]
     r.check(smartpi == [], f"nothing of SmartPI called: {smartpi}")
     r.check(
@@ -823,7 +840,7 @@ async def H1(r: Run):
 async def E1(r: Run):
     """the circuit's highest water temperature (the curve's hard maximum before I8) in hard
     frost"""
-    d = await r.options(curve={"max_flow": 48.0, "design_flow": 48.0})
+    d = await r.options(curve={"max_flow": 48.0, "slope": 0.8})  # 49.5 °C at −15 °C, capped
     r.note(f"options {d.get('type')} {d.get('errors')}")
     await r.sim("set_outdoor", temperature=-25)
     t = time.time()
@@ -1031,14 +1048,13 @@ SCENARIOS = {
 # (None) must not be stored, and any other is compared only where stored.
 BASE_EXPECT: dict[str, dict[str, object]] = {
     "opentherm_gw": {
-        # The starts criterion's instances store the boiler's own curve (exponent 1.0): a
-        # gateway scenario on one of them is not run (J4 of 2026-11-18).
-        "curve.exponent": None,
+        # The starts criterion's instances store the boiler's own curve (shift 5 K): a gateway
+        # scenario on one of them is not run (J4 of 2026-11-18).
+        "curve.shift": 1.5,
         "circuit.max_flow": None,
         "vt_boiler_helper": "input_boolean.j4_vt_central_boiler",  # I12.8
         "comfort_correction": False,
-        "curve.design_flow": 55.0,
-        "curve.room_mode": "manual",
+        "curve.slope": 0.96,
     },
     "entity": {
         "write_type": "held",
@@ -1048,7 +1064,6 @@ BASE_EXPECT: dict[str, dict[str, object]] = {
         "own_room_controller": False,
         "vt_boiler_helper": "input_boolean.j4_vt_central_boiler",  # I12.8
         "comfort_correction": False,
-        "curve.room_mode": "manual",
     },
     "relay": {
         "relay_off_timer": "none",
@@ -1365,26 +1380,50 @@ async def E4(r: Run):
 
 
 async def C6(r: Run):
-    """no outdoor reading at all: the last value held, then after 3 h the fallback setpoint — never zero heat"""
+    """no outdoor reading at all: the last value held 3 h (decision 9), with a repair issue
+    after 15 min naming it; then the last day's mean of the recorded readings — the cold-day
+    value where under 6 h were recorded (I14.11, the owner's answer) — never zero heat; a
+    reading back ends both"""
     await r.switch(True)
     await r.ha.wait(60)
     for sig in ("outdoor", "weather"):
         await r.sim("fail_signal", signal=sig)
     t = time.time()
-    await r.ha.wait(900)
+    await r.ha.wait(1200)
+    st = await r.st("control_state")
     r.check(
-        "outdoor_held" in (await r.attr("control_state", "reasons") or []),
-        f"held: {await r.attr('control_state', 'reasons')}",
+        "outdoor_held" in (st["attributes"].get("reasons") or [])
+        and st["attributes"].get("outdoor_source") == "held",
+        f"held: {st['attributes'].get('outdoor_source')} {st['attributes'].get('reasons')}",
+    )
+    issues = [i["issue_id"] for i in await r.ha.issues()]
+    r.check(
+        any(i.startswith("outdoor_lost_") for i in issues), f"repair issue after 15 min: {issues}"
     )
     await r.ha.wait(3 * 3600)
-    reasons = await r.attr("control_state", "reasons") or []
+    st = await r.st("control_state")
+    reasons = st["attributes"].get("reasons") or []
+    source = st["attributes"].get("outdoor_source")
+    r.note(f"outdoor source {source}, reasons {reasons}")
+    # An instance that has run for 6 h or more has the day's mean; a fresh one the cold day.
+    r.check(
+        (source, "outdoor_average" in reasons) == ("average_24h", True)
+        or (source, "outdoor_unknown" in reasons) == ("cold_day", True),
+        f"then the stand-in named: {source} {reasons}",
+    )
     sp = r.cmds(t, "setpoint")
     ch = r.cmds(t, "ch")
-    r.check("outdoor_unknown" in reasons, f"then unknown: {reasons}")
     r.check(
         sp and sp[-1][1] >= 20.0 and (not ch or ch[-1][1] is True) and await r.override(),
-        f"heating at the fallback: last setpoint {sp[-1] if sp else None}, last CH {ch[-1] if ch else None}",
+        f"heating on the stand-in: last setpoint {sp[-1] if sp else None}, last CH {ch[-1] if ch else None}",
     )
+    for sig in ("outdoor", "weather"):
+        await r.sim("fail_signal", signal=sig, failed=False)
+    await r.ha.wait(120)
+    issues = [i["issue_id"] for i in await r.ha.issues()]
+    r.check(not any(i.startswith("outdoor_lost_") for i in issues), f"issue gone: {issues}")
+    back = (await r.st("control_state"))["attributes"].get("outdoor_source")
+    r.check(back in ("sensor", "weather"), f"a reading back: {back}")
 
 
 SCENARIOS.update({f.__name__: f for f in (D4, E4, C6)})
@@ -2102,8 +2141,9 @@ async def I2(r: Run):
 
 async def P2(r: Run):
     """what the Boiler page reads on a real Home Assistant: the installation, the curve and a
-    draft of it that saves nothing, the days and the burns (J4 of 2026-11-18: the pack read only
-    the journal; the checks are in page_checks.py)"""
+    draft of it that saves nothing, the days, the burns, the hot-water charges and the built-in
+    "heat now", read only (J4 of 2026-11-18: the pack read only the journal; the checks are in
+    page_checks.py)"""
 
     async def ask(command: str, **fields) -> dict:
         return await r.ha.ws_cmd({"type": f"vtherm_smart_boiler/{command}", **fields})
@@ -2116,13 +2156,15 @@ async def P2(r: Run):
     saved = await ask("curve")
     told("the curve", curve_problems(saved))
     settings = before.get("curve") or {}
-    if "design_flow" in settings:
-        draft = await ask("curve", design_flow=settings["design_flow"] + 5.0)
+    if "slope" in settings:
+        draft = await ask("curve", slope=settings["slope"] + 0.1)
         told("a draft of the curve", draft_problems(saved, draft))
         after = await ask("installation")
         r.check(after.get("curve") == settings, "the draft saved nothing")
     told("the days", days_problems(await ask("days")))
     told("the burns", burns_problems(await ask("burns")))
+    told("the hot-water charges", hot_water_problems(await ask("hot_water")))  # I14.20
+    told("heat now", heat_now_problems(await ask("heat_now")))  # I14.21: read, never started
 
 
 SCENARIOS.update(

@@ -270,7 +270,7 @@ async def test_flue_gas_notification_counts_during_hot_water(rig: Rig) -> None:
     await rig.advance(6 * MINUTE)
     found = issue(rig, "flue_gas_high")
     assert found is not None
-    assert found.translation_placeholders == {"value": "105", "limit": "100"}
+    assert found.translation_placeholders == {"value": "105 °C", "limit": "100 °C"}
     assert unit_of(rig).status.alarms == frozenset()
 
 

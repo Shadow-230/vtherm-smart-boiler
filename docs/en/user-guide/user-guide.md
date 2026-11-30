@@ -4,7 +4,7 @@
 
 Status: current.
 
-> **Beta, for testing.** 0.2.3-beta.2 is the second public beta. Its control has run only
+> **Beta, for testing.** 0.2.3-beta.3 is the third public beta. Its control has run only
 > against a simulated boiler, not yet on a real one. Control is experimental and stays off until
 > you switch it on. Use it only on a heating system you can watch, and report what you see.
 
@@ -70,7 +70,7 @@ while the boiler gives no heat, the plugin has one sensor, **Gives no heat** (se
 
 ## 2. Installation
 
-The versions so far are **betas**, pre-releases on GitHub; the newest is 0.2.3-beta.2. Home Assistant offers a
+The versions so far are **betas**, pre-releases on GitHub; the newest is 0.2.3-beta.3. Home Assistant offers a
 pre-release only once you switch pre-releases on for this repository. Later betas are `-beta.2`,
 `-beta.3` and so on, then the release candidates `-rc.1` and so on, then the release `0.2.3`.
 
@@ -83,7 +83,7 @@ pre-release only once you switch pre-releases on for this repository. Later beta
 3. Switch pre-releases on: Settings → Devices & services → **Marketplace** → this repository's
    device → **Pre-release**. The entity is disabled at first: enable it, then turn the switch on.
 4. On the repository's page, open the menu (three dots, upper right) → **Install another
-   version** and pick `v0.2.3-beta.2`.
+   version** and pick `v0.2.3-beta.3`.
 5. Restart Home Assistant.
 
 **Home Assistant 2026.10 and earlier (HACS)**
@@ -94,7 +94,7 @@ pre-release only once you switch pre-releases on for this repository. Later beta
 3. Switch pre-releases on: Settings → Devices & services → **HACS** → this repository's device →
    its pre-release switch. The entity is disabled at first: enable it, then turn the switch on.
 4. Open the repository again, select **Redownload**, and under **Need a different version?** pick
-   `v0.2.3-beta.2`.
+   `v0.2.3-beta.3`.
 5. Restart Home Assistant.
 
 Why install first and pick the version after: until there is a regular release, the first install
@@ -106,10 +106,15 @@ as an update.
 it feeds underfloor loops without their own mixer. Until it is answered, control stays off and a
 repair names the circuit. The release's notes list the rest.
 
+**Updating from 0.2.3-beta.2:** the curve is converted to a slope and a shift (the water within
+about 0.8 °C), and its numbers are changed on the Boiler page now. Pick the boiler's own hot-water
+entities in **Boiler signals**; an entity left from the plugin's own hot-water setpoint can be
+deleted. The first start after the update reads the history in full once.
+
 **Restart after installing**, even where Home Assistant does not ask for it: VT finds the plugin
 only when its thermostats start.
 
-**Manual installation:** download `vtherm_smart_boiler.zip` from the release `v0.2.3-beta.2` on
+**Manual installation:** download `vtherm_smart_boiler.zip` from the release `v0.2.3-beta.3` on
 the [releases page](https://github.com/Shadow-230/vtherm-smart-boiler/releases) and unpack it into
 a new folder `custom_components/vtherm_smart_boiler/` in your Home Assistant configuration, then
 restart Home Assistant. Updates are then up to you.
@@ -165,12 +170,13 @@ Only one entry of the integration can exist: it runs one boiler.
      their own mixer; its highest water temperature; and which rooms have underfloor heating or
      convectors. With one circuit every room is on it. With several, each lists its rooms; a
      room in no circuit still counts for how many rooms call, but for no circuit's water.
-   - **Building** and **Monitor** — at the advanced level, for the monitor only. **Monitor**
+   - **Monitor** — at the advanced level, for the monitor only. **Monitor**
      asks only the flue-gas limits, for a condensing boiler with a flue-gas sensor: the
      monitor's other judgements have their values in the plugin, with no field (section 4.1).
-   - **Control items** — with full control or on/off: the control device, the heating curve, the
-     control behaviour and the alarm reactions (see
-     [Control is opt-in](#42-control-is-opt-in)).
+   - **Control items** — with full control or on/off: the control device, the lowest water and
+     comfort correction, the control behaviour and the alarm reactions (see
+     [Control is opt-in](#42-control-is-opt-in)). The heating curve itself is not in the settings:
+     it starts from a default, and an administrator changes it on the Boiler page ([4.4](#44-the-water-temperature)).
    - **Reload VT once.** VT hands its thermostats to the plugin only when it starts them. If VT
      already runs when you set up the plugin, restart Home Assistant, or reload Versatile
      Thermostat's entries in Settings → Devices & services, once after **Create**. The setup's
@@ -194,8 +200,8 @@ Only one entry of the integration can exist: it runs one boiler.
 **Changing settings later.** The integration's options open the same menu, with **Save and
 finish** in place of **Create**. Nothing is saved until you choose it: it checks everything,
 saves, and reloads the integration once — while control holds the boiler, it is handed back and
-taken again. Changing only the level reloads nothing. The menu names the sections you changed;
-closing the window discards them. A problem found at the save opens its section with the reason.
+taken again. Changing only the level, or the Boiler page in the sidebar, reloads nothing. The
+menu names the sections you changed; closing the window discards them. A problem found at the save opens its section with the reason.
 A change that would stop control asks first.
 
 ## 4. How it works
@@ -206,8 +212,8 @@ The details of every rule are in the specification:
 
 ### 4.1 Monitoring and the verdict
 
-After you add the integration, it only watches the boiler. It writes nothing, and the boiler runs
-as it did before — under Versatile Thermostat's central boiler, a wall thermostat or its own
+After you add the integration, it only watches the boiler. It writes nothing — except a hot-water
+"heat now" you start yourself ([4.8](#48-hot-water)) — and the boiler runs as it did before — under Versatile Thermostat's central boiler, a wall thermostat or its own
 regulation — until you switch control on, which you may do from the first day. It records, for
 example:
 
@@ -225,9 +231,15 @@ limits are yours, as they depend on the boiler.
 
 **Where the past comes from.** The boiler's signals are read back from Home Assistant's recorder:
 the last 8 days, and older days as far back as the recorder reaches, up to a year. A number is kept
-only once it moves past a small band (0.1 K, 0.02 bar, 1 point), so a gateway's tiny jitter does not
+only once it moves past a small band (0.1 °C, 0.02 bar, 1 point), so a gateway's tiny jitter does not
 fill the memory; a day already summarised is not read again, but for the last four weeks after a
-change of settings. Whether the boiler was called for heat — which tells a heating burn from a hot
+change of settings. The plugin also keeps its own copy of these 8 days. After a restart or a
+settings save that reloads it it reads the copy, then only what the recorder got since — seconds
+or minutes, not 8 days. The copy is written every hour and when Home Assistant stops. If anything about it is in
+doubt — the first start, other entities, another unit, a new plugin version, more than 8 days
+down — the plugin reads the 8 days from the recorder as before. It does so only once Home
+Assistant has started, the last day first, then the rest in small steps. Until then the figures
+that need the older days show unknown. Whether the boiler was called for heat — which tells a heating burn from a hot
 water draw — comes from the helper VT's central boiler switches: on means VT called for heat. Its
 recorder history counts too, so this works for the days before you installed the plugin. The
 rooms' details — temperatures, targets, which rooms call, valve openings — are the plugin's own:
@@ -263,9 +275,9 @@ What the verdict and the building values mean:
   other are alike (a cold spell, the building's mass), so they count for less, and the range is
   wider. It is never narrower than ±15 %, the best published methods reach. A loss whose range
   is wider than ±50 % is shown, never used. Once at least a week of days lies on each side of the
-  heating threshold, the threshold is found from the days themselves. A measured loss below the
-  design load is common: it means the boiler is oversized, not that the measurement is
-  wrong.
+  heating threshold, the threshold is found from the days themselves. Nothing about the building
+  is entered: the heat loss and the heating threshold are measured, and until they count the
+  verdict says the house's load is not known yet.
 - **Short burns** are counted twice: under the short-burn length (10 minutes), and
   under 3 minutes, where most of the efficiency lost to starting and stopping goes. Both shares
   are shown side by side.
@@ -294,7 +306,6 @@ example:
   **Control (experimental)** says so);
 - a way to write to the boiler and a way to hand it back (see
   [Connecting the boiler](#5-connecting-the-boiler)), fitting the boiler's connection;
-- the heating curve's design flow temperature (it has no default);
 - at most one heating circuit fed straight from the boiler; beside it, circuits behind a fixed
   thermostatic mixing valve or controlled by other automation. A circuit the boiler mixes itself
   (a second heating circuit of the boiler) is not controlled yet;
@@ -311,7 +322,10 @@ configuration, as VT's documentation describes: its thresholds (how many devices
 power), its activation delay, and its two commands on an on/off helper (`input_boolean`) you
 create — never on the boiler itself. At least one threshold must be above 0: both are 0 by
 default, and a threshold at 0 is off, so VT never switches the helper and nothing heats. Then pick
-that helper in the plugin's **Control behaviour**.
+that helper in the plugin's **Control behaviour**. In the same item you may pick VT's two thresholds:
+the plugin suggests VT's own entities, and you keep them or pick others. The Boiler page then shows
+them in its **VT thresholds** tile, where an administrator can change them. The plugin never reads
+them to decide anything.
 The plugin follows the helper: on, the boiler heats; off, it does not. It adds the water
 temperature and its safety rules. VT's activation delay is the heat call's on-delay: a room
 calling for a moment does not start the boiler. The plugin adds no pause of its own (a pause before
@@ -369,23 +383,32 @@ burner for nothing (provisional).
 
 While heating is on, the plugin sets the boiler's water (flow) temperature:
 
-1. **The heating curve** — you enter it: its point at the hardest frost — the outdoor
-   temperature (default −15 °C) and the flow temperature needed there (required, no default) —
-   and an optional offset. The curve gives a water temperature for each outdoor temperature.
-   The outdoor temperature at the hardest frost is the one your heating was designed for: it is
-   in the heating design, if there is one; otherwise the design outdoor temperature the national
-   heating standard gives for your place, or the frost of the few coldest days of a year there.
-   **The curve's room temperature** (advanced level): **Auto** (default) follows the highest
-   setpoint among the zones that heat now — the warmest room you keep — at most 23 °C, and with
-   VT's presets (eco at night lowers it); you can leave rooms out (a bathroom kept warmer).
-   **Manual** keeps the value you enter: the setpoint of your warmest room. Too low leaves rooms
-   cold in mild weather. An entry set up before this version runs Manual with its value. The
-   control state shows the room temperature in use (`curve_room`).
-   With a curve, the building's design load is read at this same temperature. The **Heating
-   curve** item also shows the highest water temperature of the circuits fed straight from the
-   boiler and the boiler's maximum heating setpoint — the lower applies. With several circuits,
-   the curve serves the one fed straight from the boiler, and its room temperature (Auto) and
-   the comfort correction read that circuit's zones.
+1. **The heating curve** — an administrator changes it on the Boiler page, as boiler makers
+   set it: its **slope** and its **shift** (0 by default). No settings form asks them.
+   Its slope starts at a default: 0.5 where every room the curve serves is underfloor heating, 1.2 otherwise — radiators, convectors, a mix, or rooms not known yet (the boiler makers' usual starting values: about 0.3–0.5 for underfloor, 1.0–1.5 for radiators). The default is stored once, when the control settings are first saved, by the rooms known then, so it never moves by itself later; control may start on it. The water is 20 °C plus the shift when it is
+   20 °C outside, and it gets warmer as it gets colder. The shift moves the whole curve up or
+   down by the same amount at every outdoor temperature; the slope turns it around its point at
+   20 °C outside, so it changes the water most in frost. The page draws the curve before and
+   after a change, and says what each value does, before you save. The slope is the average rise per degree
+   down to −15 °C, so the water at −15 °C is
+   20 °C + shift + 35 × slope. The curve bends gently, by a fixed amount between what underfloor
+   heating and radiators need: a little steeper in mild weather, flatter in frost. Above 20 °C
+   outside the water stays at 20 °C + shift.
+
+   A slope of 1.0 with no shift gives about 37 °C at 5 °C outside and 55 °C at −15 °C. Radiators
+   usually need a slope of about 1.0 to 1.5, underfloor heating about 0.3 to 0.6. If your boiler
+   has its own curve, its slope and shift are a good start. The slope goes from 0.2 to 4.0, the
+   shift from −15 to +15 °C. Too steep, or shifted too high, wastes gas and makes the burner start
+   and stop; too low leaves rooms cold. The bend is fixed, with no setting, and the curve no
+   longer depends on a room temperature or on your rooms. The settings' **Lowest water and
+   comfort correction** item shows the highest water
+   temperature of the circuits fed straight from the boiler and the boiler's maximum heating
+   setpoint — the lower applies: a curve above it is cut there. With several circuits, the curve
+   serves the one fed straight from the boiler, and the comfort correction reads that circuit's
+   zones.
+
+   **After an upgrade** the plugin turns the curve you had into a slope and shift that give
+   nearly the same water: within about 1 °C, over the heating season's outdoor temperatures. Check the new values once on the Boiler page.
 2. **Lowest water temperature** — the curve never goes below it. Default 20 °C (provisional).
    Too low, and the boiler may stop by itself again and again in mild weather; a boiler that does
    not condense may condense in its flue. Take the value from the boiler's manual. The monitor
@@ -400,13 +423,14 @@ While heating is on, the plugin sets the boiler's water (flow) temperature:
    is empty. Only the circuits fed straight from the boiler cap the water; one behind a mixer or
    a fixed valve is guarded by them, and its own too-hot alarm tells. Needed when the circuit
    feeds underfloor loops without their own mixer (section 4.10). Above the curve only the comfort correction raises
-   the water, up to its own limit (default 3 K). The boiler itself may overshoot it a little; an
+   the water, up to its own limit (default 3 °C). The boiler itself may overshoot it a little; an
    alarm tells you when the measured flow stays too high — on a circuit fed straight from the
    boiler, not while hot water is heated: the circuit gets none of that water. (Before, the curve had a highest water
    temperature of its own; an update keeps the lower of it and the circuit's.)
 
-The water temperature changes slowly (the ramp, default 1 K per minute). It is re-decided every
-5 minutes by default (the decision interval).
+The water temperature changes slowly (the ramp, default 1 °C per minute). It is re-decided every
+5 minutes by default (the decision interval). At the advanced level an administrator changes both
+on the Boiler page; at the simple level they keep their defaults.
 
 The outdoor temperature the curve reads is the lower of the current one and its mean over the
 last hours: a cold morning raises the water at once, a mild afternoon lowers it only slowly. The
@@ -420,31 +444,38 @@ starting again at the current temperature. **Curve outdoor temperature** shows t
 uses, with the mean, the last reading, where it came from and the hours the mean covers; the
 control state shows it too (`curve_outdoor`).
 
-If the outdoor temperature is lost, the plugin uses the weather entity, then keeps the last
-known value for 3 hours, then uses your fallback setpoint or the curve's design point. A failed
-outdoor sensor never means zero heat.
+If the outdoor sensor is lost, the plugin uses the weather entity. If both are lost, the curve
+keeps the last outdoor temperature for 3 hours. After that it uses the **average outdoor
+temperature of the last 24 hours** the plugin recorded, up to the last good reading, and keeps it
+until a reading returns. If less than 6 hours of that day were recorded (a fresh install, or the
+history lost), it uses the curve's water at −15 °C outside (the shift included). The water always
+stays within the lowest and highest water temperatures. Once both have been missing for 15
+minutes, a repair issue says what the water follows — the last reading and until when, the
+average, or the cold-day value — and goes once an outdoor temperature comes back. The control
+state's `outdoor_source` shows where the outdoor temperature comes from: `sensor`, `weather`,
+`held`, `average_24h` or `cold_day`. A failed outdoor sensor never means zero heat.
 
 **Comfort correction** — **off by default** (an entry keeps what it stored). Switched on: when a
 room stays short of its setpoint with its valve fully
-open, the water rises slowly above the curve, up to its limit: 3 K by default, up to 10 K, set
-in **Heating curve** beside the correction; never more than 3 K a day. "Short" means 0.3 K or
+open, the water rises slowly above the curve, up to its limit: 3 °C by default, up to 10 °C, set
+in **Lowest water and comfort correction** beside the correction; never more than 3 °C a day. "Short" means 0.3 °C or
 more below VT's setpoint, whatever the zone's algorithm. It waits until a room has been short
 for an hour without a break — and for two of the room's VT cycles, where they are longer than half
-an hour. Then it rises by 1 K per four cycles of the slowest room (VT's cycle setting; 15 minutes
-where it is not known), never faster than 1 K per 30 minutes. This keeps it much slower than the
+an hour. Then it rises by 1 °C per four cycles of the slowest room (VT's cycle setting; 15 minutes
+where it is not known), never faster than 1 °C per 30 minutes. This keeps it much slower than the
 rooms' own control, so the two do not fight. It does not rise while a room still warms up after
-its setpoint was raised — after a night setback, say — until the room is within 0.3 K of its new
-setpoint or has warmed less than 0.2 K in half an hour: the same test as after an open window. It
+its setpoint was raised — after a night setback, say — until the room is within 0.3 °C of its new
+setpoint or has warmed less than 0.2 °C in half an hour: the same test as after an open window. It
 does not rise while the boiler starts more often than before. One room short counts like
 any other — the water never goes higher for one room's sake. After three hours as high as it may
-go — at its limit, or once it has risen 3 K within a day — with a room still short, the correction
+go — at its limit, or once it has risen 3 °C within a day — with a room still short, the correction
 holds there, and a repair issue names the room and the
 possible causes: the curve too low, the room's radiator too small, or the room losing heat.
 
 **Below the curve.** While heat flows and every room the correction reads is open less than 70 %,
-none short, the correction lowers the water below the curve: 1 K per 2 hours of heat at most (and
-always at half its rising speed or slower), by 3 K at most (never more than its limit) and by 3 K
-a day at most. It comes back towards the curve, 1 K per 15 minutes, as soon as a room is short or
+none short, the correction lowers the water below the curve: 1 °C per 2 hours of heat at most (and
+always at half its rising speed or slower), by 3 °C at most (never more than its limit) and by 3 °C
+a day at most. It comes back towards the curve, 1 °C per 15 minutes, as soon as a room is short or
 70 % open, or the boiler starts more often than before. It goes no lower while a room's opening
 or temperature is not known, in extreme weather, while hot water runs, or while the lowest water
 temperature or a cap already holds the water. The lowest water temperature always holds. The
@@ -491,6 +522,11 @@ controlling the boiler before the restart, and nothing has changed that forbids 
 restores its last command at once. If something has changed, it hands
 the boiler back first.
 
+**The history after a start.** Once Home Assistant has started, the plugin reads its own copy
+of the last 8 days and then only the time since the copy was written (see
+"Where the past comes from" in [4.1](#41-monitoring-and-the-verdict)). The log has one line per
+start that says what it read and how long it took.
+
 **Grace period.** If a zone becomes unknown while VT runs, its last answer is kept for 10
 minutes. After that it drops out and the other zones decide. **Control state** lists the zones
 it cannot see in its attribute `unknown_zones`.
@@ -531,6 +567,99 @@ every boiler that heats hot water the panels ask whether **hot water has priorit
 With the wrong answer, **Gives no heat** is wrong during hot water: a zone algorithm that reads it
 pauses its learning for nothing, or learns from draws that took the rooms' heat. How burns are
 told apart as heating or hot water does not depend on it.
+
+**The boiler runs its hot water itself.** It heats the water by its own setpoint and its own
+switch-on difference: a tank is charged when it falls that far below the setpoint, until it
+reaches it. The plugin shows how the boiler behaves. It writes to hot water only in its built-in
+"heat now" ([below](#heat-now)), through your own setpoint entity, and puts the value back. It
+never switches hot water on or off, and it has no schedule. In **Boiler signals** you can pick,
+each optional and only where the boiler heats hot water:
+
+- **Hot-water temperature** — the tank's, or a combi's outlet (OpenTherm ID 26; on the OTGW
+  firmware `Tdhw`).
+- **Hot-water setpoint, as the boiler confirms it** (ID 56; `TdhwSet`).
+- **Your entity that changes the hot-water setpoint** — a number, an input number, a water
+  heater or a climate, such as EMS-ESP's selected hot-water temperature, your own template number
+  or the OTGW firmware's "DHW Control"; never one of Versatile Thermostat's, as hot water has no
+  VT thermostat. Picked alone, its value is shown as the setpoint.
+- **Hot water enabled** — on while the thermostat or the gateway lets the boiler heat hot water
+  (the master's bit; `dhw_enable` on the OTGW firmware).
+- At the advanced level: **your hot-water on/off** (a switch, a select or an input boolean),
+  **your "heat hot water now" script or button**, and **the boiler's hot-water switch-on
+  difference** — a boiler setting OpenTherm does not carry (on EMS-ESP "hysteresis on
+  temperature").
+
+With Home Assistant's OpenTherm Gateway the temperature, the setpoint and "enabled" are suggested
+for a new mapping; over the OTGW firmware's MQTT likewise, with a writable entity of yours that
+reads `TdhwSet` as the setpoint's entity, else the firmware's own "DHW Control" climate. The
+gateway's integration has no entity that changes the setpoint: there the page shows it and says
+it is changed in the gateway's own integration.
+
+The **Hot water** tile on the Boiler page ([4.12](#412-the-boiler-page-and-cards)) shows the
+temperature, the confirmed setpoint, the boiler's band where you pick its switch-on difference,
+whether the boiler heats hot water now, the last charge — when, how long, the tank at its start
+and end — and today's charges. For a tank with priority their time is the time the rooms got no
+heat. Without the switch-on difference, a tank's tile shows the difference the last charges show:
+how far below the setpoint the tank was when each began — their median, from 3 charges on, about,
+as a reading can be a minute old. When hot water is switched off at the boiler or the gateway, the
+tile says so plainly; there is no repair issue, as people switch it off on purpose.
+
+An administrator can use your own entities from the tile, through Home Assistant's own actions,
+as a dashboard card would: set the setpoint within the entity's own minimum and maximum, switch
+hot water on or off, and run "heat now". After a change of the setpoint the tile says "waiting for
+the boiler" until the confirmed setpoint matches, and "not confirmed by the boiler" if it does not
+within 2 minutes. Where your on/off and the boiler's "enabled" disagree for over a minute, it says
+the command was not taken. Too high a setpoint scalds at the tap; the boiler may keep the value in
+memory that wears with many writes, and hot water left off means none until someone notices.
+
+#### Heat now
+
+OpenTherm has no "charge the tank now". Where the boiler has a tank and you picked your entity
+that changes the hot-water setpoint, the tile's **Heat hot water now** button runs the plugin's
+own "heat now". Where you picked your own "heat now" script or button, the button runs yours
+instead. A run:
+
+1. raises the setpoint to the setpoint the boiler confirms + its switch-on difference + 1 °C, up
+   to your entity's own maximum. The difference is the boiler's own where you picked it, else the
+   one the last charges show, else 5 °C;
+2. waits for the boiler to start charging, at most 3 minutes;
+3. waits 15 seconds more;
+4. puts the setpoint back to its value before the run. The boiler follows its setpoint at once,
+   so it goes on charging up to that value.
+
+Each write goes through Home Assistant's own action for your entity, and each is checked against
+the setpoint the boiler confirms. The plugin runs it itself, so the setpoint goes back even with
+no browser open. It never switches hot water on or off and never touches heating, and only one
+run goes at a time. The tile shows where the run stands and how the last one ended.
+
+A run starts only when it can work: your entity, the setpoint the boiler confirms, the tank's
+temperature and whether the boiler heats hot water are all known and fresh; hot water is switched
+on, where you picked **Hot water enabled**; your entity shows what the boiler confirms; no charge
+runs; the tank is below its setpoint; and the raise fits below your entity's maximum. Otherwise
+the tile says why. At most 5 runs in 24 hours, counted through restarts: a gateway stores the
+setpoint in its memory at each write, and a run writes twice. After a run ends, however it ended,
+the next waits at least 30 minutes, also through restarts. While a run waits for either, the tile
+and the action say when it is possible again, on Home Assistant's clock.
+
+The setpoint surely goes back:
+
+- the value to put back is stored before the raise;
+- a run cut short by a restart, a crash or a reload is finished at the next start — only where
+  your entity, or the boiler, still shows the raised value. If someone changed it since, it is
+  left as it is, and the log says so;
+- when Home Assistant stops, or the integration is reloaded, disabled or removed, the setpoint is
+  put back at once;
+- a return that fails is tried again 3 minutes later. That is longer than the 2 minutes a try
+  waits for the boiler, so a slow boiler is not taken for a failure. The tile says when the next
+  try comes;
+- the plugin tries at most 3 times in all, a restart or a stop included, so as not to wear the
+  gateway's memory. After the third try it writes nothing more. A repair issue names the value to
+  set by hand, in your entity's unit, and the tile says so too. Set it on the tile, through your
+  entity, or at the boiler. The issue goes once the value is back. Until then no new run starts.
+
+An automation starts a run with the action `vtherm_smart_boiler.heat_hot_water_now`
+([13](#13-automation-examples)). Called by a person, it needs an administrator. A run that cannot
+start is refused with its reason.
 
 ### 4.9 Open windows
 
@@ -681,22 +810,47 @@ The plugin adds a page **Boiler** to Home Assistant's sidebar, for every user; t
 in the sidebar** on the plugin's device takes it away and puts it back. Everyone sees the page.
 Only an administrator can change anything on it, and every change asks for confirmation first.
 
+**The page in the sidebar.** The plugin's settings have an item **Boiler page in the sidebar**,
+with four settings:
+
+- **Show in the sidebar** — the same as the switch **Page in the sidebar**. Off, the page is
+  gone, and its address no longer opens it; the cards stay.
+- **Title** — empty (default): "Boiler", in Home Assistant's language.
+- **Icon** — default `mdi:water-boiler`.
+- **Administrators only** — off (default): everyone sees the page. On: users who are not
+  administrators no longer see the page or open it; the cards stay for everyone.
+
+**Save and finish** applies them at once. The plugin is not reloaded, so control goes on as
+before. Home Assistant's own **Dashboards** page (Settings → Dashboards) cannot list this page:
+it lists only Home Assistant's own dashboards and the ones you made, never a page an integration
+adds. That is why these settings are in the plugin. Each user can still hide the page from their
+own sidebar, as any other item, in their Home Assistant profile. If a tool has set the page's
+title, icon, audience or place in the sidebar through Home Assistant's own panel settings (the
+`frontend/update_panel` command), what it set wins over the plugin's setting, one by one; to
+come back to the plugin's settings, clear it with the same tool.
+
 | Tab | What it shows |
 |---|---|
-| Overview | The status with its reasons and whether **Control** is on — an administrator gets **Change in settings**, which opens the plugin's page in Home Assistant's settings, where control is switched; its flame is filled while the burner burns, and outlined in the heating colour while the boiler is called for heat between burns. Tiles for the water the plugin asks, flow, return, outdoor, flame and how many rooms call, as the plugin counts them — each room once, named as the plugin names it: two thermostats a parent thermostat drives are one room, under the parent's name. While Versatile Thermostat has handed no room over, the tile says to reload it once. An administrator also gets a link to Versatile Thermostat's page, where the rooms are. The installation drawn from the settings, with the circuits taking water now: those with a room calling, while the plugin calls the boiler or the burner burns for heating — the only circuit whenever it does. A circuit that feeds both radiators and underfloor rooms is drawn with both, side by side. In a narrow card the circuits are listed by name below the drawing. The heating curve with "where we are", the last 7 days' decisions and a preview of changes, drawn as boiler manuals draw it: warmer on the left, colder on the right; its lines mark the lowest water and the highest the installation lets through — the lowest of the circuit's maximum (70 °C where it has none), the boiler's own and control's. The last 24 h from the recorder: the water and, one lane each, when VT asked for heat (the helper its central boiler switches), the flame, central heating and hot water — those whose entities are picked; pick or play any moment, and the tiles, the schematic and the curve show it |
+| Overview | The status with its reasons and whether **Control** is on — an administrator gets **Change in settings**, which opens the plugin's page in Home Assistant's settings, where control is switched; its flame is filled while the burner burns, and outlined in the heating colour while the boiler is called for heat between burns. Tiles for the water the plugin asks, flow, return, outdoor, flame and how many rooms call, as the plugin counts them — each room once, named as the plugin names it: two thermostats a parent thermostat drives are one room, under the parent's name. While Versatile Thermostat has handed no room over, the tile says to reload it once. An administrator also gets a link to Versatile Thermostat's page, where the rooms are. The installation drawn from the settings, with the circuits taking water now: those with a room calling, while the plugin calls the boiler or the burner burns for heating — the only circuit whenever it does. A circuit that feeds both radiators and underfloor rooms is drawn with both, side by side. In a narrow card the circuits are listed by name below the drawing. The burner's modulation: its value now — **Burner off** while the flame signal says the burner is off, not 0 % —, the day's highest and the mean while burning, weighted by time and counting only the time the flame was on; below them the last 24 h on a 0–100 % chart, its highest point marked. The line breaks while the burner is off, so a boiler that reports 0 % when off shows no dive to 0. Without a flame signal the line shows the values as reported, and the mean is not known. Without the modulation signal the card says where to map it: the plugin's settings, **Boiler signals**, **Modulation**. The heating curve with "where we are", the last 7 days' decisions and a preview of changes to its slope and shift, drawn as boiler manuals draw it: warmer on the left, colder on the right; its lines mark the lowest water and the highest the installation lets through — the lowest of the circuit's maximum (70 °C where it has none), the boiler's own and control's. Below the chart, a panel changes what the page may change — the slope and the shift, and at the advanced level the ramp and the decision interval — one control each, with a short text on what it does and what it risks; the slope and the shift are drawn on the chart, before and after, until you save. The **VT thresholds** tile shows VT's two thresholds, if you picked them in **Control behaviour**, with their units; an administrator changes them there, through Home Assistant's own `number.set_value`. With a device threshold of 1, a single valve held slightly open at its setpoint keeps the boiler running. Where the boiler heats hot water, the **Hot water** tile ([4.8](#48-hot-water)). The last 24 h from the recorder: the water, the hot water and its setpoint (dashed) where picked, and, one lane each, when VT asked for heat (the helper its central boiler switches), the flame, central heating and hot water — those whose entities are picked; pick or play any moment, and the tiles, the schematic, the curve and the modulation show it — the modulation with a mark at that time and the value then |
 | Burner | The burner's metrics, the short burns with the share under 3 minutes beside them; the monitor's burns of the last 24 h (heating, hot water, unknown); how long the heating burns lasted, the short ones marked |
 | Use | Gas per degree-day and the degree-days; the last 12 weeks' gas per degree-day, each week from 14 degree-days and with its likely band from the house's own day-to-day scatter; the change against yesterday, cause by cause. A value not known says why |
 | Analyses | The energy signature: each day's heating gas against its mean outdoor temperature, the days the plugin only watched and the days under control apart, each with its fitted line, and the two compared at the same temperature, each with its likely range; where the two ranges overlap, it says that no difference is shown. The burner's heating starts by hour over the last 4 weeks |
-| Journal | What the plugin decided and why, over the last 14 days. It shows its starts and stops, control taking the boiler and handing it back, the heat call, the water setpoint written (changes of 1 K or more), a circuit's need, the alarms and the settings saved. You see it as lanes that zoom by dragging across them, and as a list you can filter |
+| Journal | What the plugin decided and why, over the last 14 days. It shows its starts and stops, control taking the boiler and handing it back, the heat call, the water setpoint written (changes of 1 °C or more), a circuit's need, the alarms and the settings saved. You see it as lanes that zoom by dragging across them, and as a list you can filter |
 | Status and alarms | The control verdict with its reasons, and the boiler's outputs against what the house needs; every alarm, the active ones first, each opening its history; the signals' health; the building values with where they come from; the suggested lowest water temperature with its evidence |
 
 **Changes from the page.** An administrator, after confirming:
 
-- saves the heating curve's point at the hardest frost (and its offset, at the advanced level of
-  the settings) **through the plugin's own settings**: every check they make applies, the plugin
+- saves the heating curve's slope and shift, and at the advanced level the ramp and the decision
+  interval, **through the plugin's own settings**: every check they make applies, a refusal shows
+  their own error text, the plugin
   reloads as after any settings save, and the journal notes it. A save the settings would stop
   for (a confirmation, another section) is not made from the page: finish it in the settings;
-- forgets a measured building value with the plugin's own reset buttons.
+- changes VT's two thresholds with Home Assistant's own `number.set_value`, as a dashboard card
+  would; the plugin writes nothing there;
+- forgets a measured building value with the plugin's own reset buttons;
+- uses your own hot-water entities on the **Hot water** tile — the setpoint, the on/off, your
+  "heat now" — through Home Assistant's own actions, or starts the plugin's own "heat now", which
+  raises the setpoint through your entity for a moment and puts it back ([4.8](#48-hot-water)).
 
 Control is not switched from the page: it is switched in the plugin's settings (**Control mode**,
 **Control on**), where the page leads an administrator.
@@ -714,11 +868,11 @@ counts, and the starts by hour, are days in Home Assistant's time zone; where yo
 differs, **Analyses** says so.
 
 **Cards.** The overview's parts are also cards for your own dashboards: **Boiler: status**,
-**Boiler: schematic**, **Boiler: heating curve** and **Boiler: last 24 h**. Add one as any card
-(edit the dashboard, add a card, search for "Boiler"). They have no settings: each finds the
-plugin by itself, and the same rules apply to changes. They are there while the plugin runs,
-whether the page is in the sidebar or not. After an update, reload the browser page if a card
-still shows the old version.
+**Boiler: schematic**, **Boiler: heating curve**, **Boiler: last 24 h** and **Boiler: burner
+modulation**. Add one as any card (edit the dashboard, add a card, search for "Boiler"). They
+have no settings: each finds the plugin by itself, and the same rules apply to changes. They are
+there while the plugin runs, whether the page is in the sidebar or not. After an update, reload
+the browser page if a card still shows the old version.
 
 ### 4.13 The modulation cap (removed)
 
@@ -731,26 +885,29 @@ entity shows it. While a release is not done, **Control state** says so
 asks you to check the boiler's maximum modulation and set it back to the boiler's own (usually
 100 %).
 
-### 4.14 The hot-water setpoint (opt-in)
+### 4.14 °C or °F
 
-Off by default. At the advanced level, the options' **Hot water** item switches it on where the
-boiler heats hot water and its connection can write the setpoint: Home Assistant's OpenTherm
-Gateway, the OTGW firmware over MQTT, or a number entity you pick (EMS-ESP's selected hot-water
-temperature, ESPHome's hot-water setpoint) — never a relay. The plugin then gives you a **Hot-water
-setpoint** number:
+The plugin uses Home Assistant's own unit, °C or °F (Settings → System → General → Unit
+system). It applies to everything you see and enter:
 
-- It writes only when you or an automation set it — never by itself, never again on its own,
-  never at a start or a reload. At most 10 writes in 24 hours, counted through restarts; one more
-  is refused with a message. The boiler or its gateway may keep this value in memory that wears
-  with writes — the OTGW stores every new value in its EEPROM — so this is the one exception to
-  [5.6](#56-nothing-goes-to-the-boilers-permanent-memory), made on purpose.
-- Its range is the boiler's own (OpenTherm ID 48) where you pick the two sensors that report it,
-  a picked number's own minimum and maximum, else 35–65 °C.
-- Where you pick the boiler's own hot-water setpoint (ID 56; `TdhwSet` on the OTGW firmware), the
-  number shows it, and its attribute **Taken by the boiler** turns "No" when it does not follow a
-  value within two minutes.
-- Hot water is never switched on or off, nothing is scheduled, and nothing is handed back: the
-  value is yours, kept by the boiler as a setting made on its panel would be.
+- **The settings:** each temperature field shows its value, its limits and its step in that
+  unit. In °F the fields take whole degrees. A value you leave as it is stays exactly as saved.
+- **A difference** — the curve's shift, the comfort correction's limit, the ramp, a margin — is
+  shown in the same unit: 1 °C of difference is 1.8 °F. You never see K.
+- **The Boiler page and the cards** show every temperature in that unit, and the curve's chart
+  has its axes in it.
+- **The entities:** Home Assistant converts the temperature sensors itself. The plugin gives its
+  attributes with a temperature (for example the decided flow setpoint) in the same unit, as
+  Home Assistant's climate and weather entities do. Degree-days are °C·d or °F·d; the building's
+  loss is kW per °C or per °F.
+- **Messages** — repair issues, errors in the settings, refusals — name degrees in that unit.
+
+Inside, the plugin always works in °C, and stores its settings in °C. So switching Home
+Assistant between °C and °F changes nothing in the heating. The diagnostics file keeps the
+plugin's own record in °C, and says so. Each sensor you pick is read in its own unit; one
+without a unit is read as °C only where Home Assistant runs in °C (section 3, the boiler's signals).
+
+The examples in this guide are in °C.
 
 ## 5. Connecting the boiler
 
@@ -954,9 +1111,10 @@ issue tell you why.
 The plugin writes only values that expire or that the device holds in working memory. A target
 declared persistent, or of unknown type, is never written: control stays off and says why. Curve
 parameters stored in the boiler are never written. The plugin also leaves the boiler's hot-water
-enable as it was. One exception, the owner's, switched on by you: the hot-water setpoint
-([4.14](#414-the-hot-water-setpoint-opt-in)), written only when you set it, at most 10 times a
-day.
+enable as it is. One exception: a "heat now" you start writes the hot-water setpoint twice —
+raised, then put back — through your own entity, at most 5 runs in 24 hours, at least 30 minutes
+apart, and at most 3 tries to put it back ([4.8](#heat-now)). A change you make from the Boiler
+page's **Hot water** tile is your own action on your own entity ([4.8](#48-hot-water)).
 
 ### 5.7 ESPHome OpenTherm
 
@@ -1116,7 +1274,7 @@ what to do. A broken pressure sensor never stops heating.
 
 A lockout, a panel set to summer or a gas fault may leave every read-back looking right. If
 heating is on while a room calls, and for 30 minutes the flame stays off (or, without a flame
-signal, the flow temperature does not rise by 5 K) while the water stays below the plugin's
+signal, the flow temperature does not rise by 5 °C) while the water stays below the plugin's
 setpoint, the plugin raises the alarm "Control: no sign the boiler heats" and a repair issue.
 This never hands back: control goes on. Both clear at the first sign of heat, or when you switch
 control off.
@@ -1209,11 +1367,11 @@ Alarms from the monitor. They inform; the plugin keeps heating.
 | Flue gas rising above return | flue gas hotter above the return than before | book a service |
 | Frequent starts | the alarm: more starts in the last hour than the limit (12); a warning: more than 6 an hour over the last 3 hours | check VT's cycle (10–15 min), the curve and the limits |
 | Unstable ignition | more than 10 burns lost within a minute of ignition in a day, hot-water draws not counted; where you map the boiler's own counts of failed starts or of a flame signal too low (advanced, Boiler signals), more than 2 on either in a day | have it checked |
-| Heating hysteresis drifting | the boiler's on/off band drifts over time: by more than 3 K from the last day to days 4–8 before (a fault), or over weeks — the last week's daily medians against those of the 3 weeks ending 3 weeks before, by more than 3 K or twice the usual day-to-day scatter (a slow drift, about 1 K a week shows). Its attribute says which | have it checked |
+| Heating hysteresis drifting | the boiler's on/off band drifts over time: by more than 3 °C from the last day to days 4–8 before (a fault), or over weeks — the last week's daily medians against those of the 3 weeks ending 3 weeks before, by more than 3 °C or twice the usual day-to-day scatter (a slow drift, about 1 °C a week shows). Its attribute says which | have it checked |
 | Low flow: all valves closed while the pump runs | no path for the water | check valves or bypass |
 | Circuit water too hot | flow above the circuit's alarm temperature for its time (a circuit fed straight from the boiler: not while hot water is heated) | check its maximum |
 | Long burn without warming | the burner on for 3 h — gaps of up to 30 min included, so a boiler that keeps stopping and starting counts too — and the rooms not warming: its reason says the water too cool for the rooms short (the flow reached its setpoint at least once in the last half hour, or stays above it with the boiler at its minimum), the boiler at its power limit (the flame on throughout, below its setpoint at high modulation), or the water too hot | water too cool: raise the curve (the correction, where on, raises it); too hot: lower it — the curve, or on an on/off boiler its own water setting |
-| Rooms keep calling | the boiler without a stop (a pause of 30 min or more) for 6 h, and the same rooms below their setpoints by 0.2 K or more, or fully open, all that time — rooms taking turns do not count; its attributes name the rooms | the water too cool for them, or their own controllers; see the long burn's reason |
+| Rooms keep calling | the boiler without a stop (a pause of 30 min or more) for 6 h, and the same rooms below their setpoints by 0.2 °C or more, or fully open, all that time — rooms taking turns do not count; its attributes name the rooms | the water too cool for them, or their own controllers; see the long burn's reason |
 
 Repair issues:
 
@@ -1241,9 +1399,10 @@ Control alarms are named "Control: …".
 | Control: changed by another controller | something else wrote to the boiler |
 | Control: hand-back failed | the hand-back has not been confirmed |
 | Control: internal error | an error in the plugin stopped control |
-| Control: comfort correction at its limit | at its limit (3 K by default), or at the 3 K it may rise in a day, for 3 hours: see its repair issue |
+| Control: comfort correction at its limit | at its limit (3 °C by default), or at the 3 °C it may rise in a day, for 3 hours: see its repair issue |
 | Control: the boiler's confirmation is missing | a setpoint not shown back for 5 minutes |
 | Control: commands often lost | 3 lost commands within 24 hours (information) |
+| No outdoor temperature: the water follows the last reading until a given time, the last day's average, or the cold-day value (repair issue) | neither the outdoor sensor nor the weather entity has given a temperature for 15 minutes while control runs; check both — it goes once a reading returns |
 | Control: no sign the boiler heats | heating on for 30 minutes with no flame or rise |
 | Control: the monitor keeps failing | the plugin's monitor failed for 5 minutes; handed back |
 
@@ -1341,8 +1500,11 @@ When "Signals" is off, its attributes name the signal with the problem.
 | The plugin cannot save its memory of the boiler | full disk or read-only storage |
 | The boiler may still hold a value from Smart Boiler for Versatile Thermostat | hand back by hand |
 | Hot water and heating may be told apart wrongly | the gas counted as hot water follows the outdoor temperature; check the hot-water and heating signals. Information only |
+| The hot-water setpoint has not been put back yet | "heat now" could not put it back for 5 minutes, or its 3 tries are spent; it tries at most 3 times, 3 minutes apart, then writes nothing more. Set the value it names yourself |
+| The hot-water setpoint may still be raised | the integration was removed before "heat now" could put it back: set the value it names yourself |
 
-The last one appears after the integration was removed before it could finish its cleanup.
+"The boiler may still hold a value" and "may still be raised" appear after the integration was
+removed before it could finish its cleanup.
 
 ## 8. State diagram of control
 
@@ -1420,10 +1582,10 @@ disabled by default.
 | Control verdict | worth enabling, not worth enabling, or not enough data yet — with its reasons |
 | Signal problems | how many mapped signals have a problem; each one's health in the attributes |
 | Features | how many features are inactive now, and why |
-| Building loss coefficient, Building heating threshold *hidden* | the building values in use — yours, measured or the default — with their source; a measured loss with its likely range |
+| Building loss coefficient, Building heating threshold *hidden* | the building values in use — measured, or the default — with their source; a measured loss with its likely range |
 | Suggested lowest water temperature | a suggestion only, never applied |
 | Forecast snapshots *disabled* | how many recorded forecasts are kept, for later releases |
-| Critical zone, circuit … | per circuit, the zone whose own controller works hardest now; never a room whose temperature is not trusted, nor one with its window open — by its sensor, VT's automatic detection or VT holding it off — nor one still warming back after the window closes, until it is within 0.3 K of its target or has risen less than 0.2 K in 30 minutes |
+| Critical zone, circuit … | per circuit, the zone whose own controller works hardest now; never a room whose temperature is not trusted, nor one with its window open — by its sensor, VT's automatic detection or VT holding it off — nor one still warming back after the window closes, until it is within 0.3 °C of its target or has risen less than 0.2 °C in 30 minutes |
 | Signals | on while flame and flow (and a relay) are known and fresh |
 | Outdoor sensor problem | the boiler's outdoor sensor is stuck or disagrees with the weather entity |
 | Long burn without warming | the burner on for 3 h (short gaps included) without the rooms warming, with the likely reason |
@@ -1437,7 +1599,7 @@ disabled by default.
 | Entity | What it shows or does |
 |---|---|
 | Control (experimental) | whether control is on; it switches nothing (control is switched in the options). Its attributes say what blocks it and what a hand-back does in your installation |
-| Control state | off, not allowed, handed back, waiting for data, heating, idle, fallback setpoint or boiler fault — with its reasons; the curve's room and outdoor temperatures the water was decided with; a modulation cap an earlier version left, while its release is not done ([4.13](#413-the-modulation-cap-removed)) |
+| Control state | off, not allowed, handed back, waiting for data, heating, idle, fallback setpoint or boiler fault — with its reasons; the outdoor temperature the water was decided with; a modulation cap an earlier version left, while its release is not done ([4.13](#413-the-modulation-cap-removed)) |
 | Control flow setpoint | the setpoint as the boiler confirms it; unknown otherwise, never the value asked for |
 | Curve outdoor temperature | the outdoor temperature the curve uses — the lower of now and the mean — with the mean, the last reading, its source and the hours the mean covers ([4.4](#44-the-water-temperature)); not with a relay |
 | Heat call | on while the plugin calls the boiler for heat, off with the reason while it does not; an event fires when it changes |
@@ -1451,7 +1613,7 @@ disabled by default.
 
 | Entity | What it does |
 |---|---|
-| Page in the sidebar | puts the page "Boiler" in Home Assistant's sidebar, for every user, and takes it away; on by default. What the page and its cards show: [The Boiler page and cards](#412-the-boiler-page-and-cards) |
+| Page in the sidebar | puts the page "Boiler" in Home Assistant's sidebar, for every user, and takes it away; on by default. Its title, icon and who sees it: the settings' **Boiler page in the sidebar**. What the page and its cards show: [The Boiler page and cards](#412-the-boiler-page-and-cards) |
 
 Problems that need you also show as repair issues under Settings → Repairs.
 
@@ -1470,8 +1632,9 @@ Problems that need you also show as repair issues under Settings → Repairs.
 ## 11. What stays local
 
 Everything. The plugin talks to no cloud service and sends nothing outside Home Assistant. It
-reads entities, writes only to the targets you pick, keeps its state, the rooms' last 8 days and
-recorded forecasts in Home Assistant's own storage (`.storage`), and its sensors go to Home
+reads entities, writes only to the targets you pick, keeps its state, the rooms' last 8 days, a
+copy of the boiler's last 8 days and recorded forecasts in Home Assistant's own storage
+(`.storage`), and its sensors go to Home
 Assistant's recorder like any other. A diagnostics download (the integration's device → Download diagnostics) replaces
 entity IDs and the gateway's identifiers before you share it.
 
@@ -1483,17 +1646,21 @@ risks. The main ones — described, not advised:
 | Option | Default | What it does, and what it risks |
 |---|---|---|
 | Gas use estimates (advanced, **Boiler**) | off; on for an entry from before that has a gas meter or gas rates | on: gas per degree-day, measured with the gas meter or estimated from the gas rates, and the change in use; off: no gas question and no gas figure — nothing else changes |
+| Your hot-water entities (**Boiler signals**) | none | an administrator sets the setpoint, switches hot water or runs "heat now" from the page, through your own entities; too high scalds at the tap, hot water left off means none, and the boiler may keep the setpoint in memory that wears with many writes ([4.8](#48-hot-water)) |
 | Control on (in **Control mode**) | off | on, the plugin writes to the boiler; off, the boiler runs as before |
-| Heating curve | the design flow has no default — you enter it | too high wastes gas and makes the burner cycle; too low leaves rooms cold |
+| Administrators only (**Boiler page in the sidebar**) | off | on, users who are not administrators no longer see the Boiler page or open it, and lose the boiler's status at a glance; the cards stay for everyone ([4.12](#412-the-boiler-page-and-cards)) |
+| Heating curve (Boiler page) | slope 1.2, or 0.5 where every room the curve serves is underfloor; shift 0 — stored once, at the first save of the control settings | too steep or shifted too high wastes gas and makes the burner cycle; too low leaves rooms cold |
+| Setpoint ramp (advanced, Boiler page) | 1 °C per minute | faster stresses the boiler and makes rooms overshoot; slower warms rooms up late |
+| Decision interval (advanced, Boiler page) | 5 min | shorter follows the weather sooner but moves the water more often; heating on and off follows VT at once anyway |
+| VT's two thresholds (**Control behaviour**) | VT's own entities suggested; optional | only for the Boiler page's tile; the plugin never reads them. With a device threshold of 1, one valve held slightly open keeps the boiler running |
 | Lowest water temperature | 20 °C (provisional) | too low: in mild weather the boiler stops by itself again and again, and a non-condensing boiler condenses in its flue (its manual gives the value) |
 | A circuit's highest water temperature | 70 °C where empty | caps every setpoint on circuits fed straight from the boiler; the boiler may overshoot it by its own hysteresis |
-| Its too-hot alarm | the maximum + 5 K, for 10 min | information only; too high lets a real overshoot pass unreported |
-| Comfort correction | off; switched on, up to 3 K (at most 10 K), rising at most 3 K a day, after a room has been short for an hour; down to 3 K below the curve while every room is well satisfied | raises the water for a room that stays short of its target; with TPI zones it can hold the water higher and multiply the burner's starts; below the curve a room may warm up more slowly |
+| Its too-hot alarm | the maximum + 5 °C, for 10 min | information only; too high lets a real overshoot pass unreported |
+| Comfort correction | off; switched on, up to 3 °C (at most 10 °C), rising at most 3 °C a day, after a room has been short for an hour; down to 3 °C below the curve while every room is well satisfied | raises the water for a room that stays short of its target; with TPI zones it can hold the water higher and multiply the burner's starts; below the curve a room may warm up more slowly |
 | Helper switched by VT's central boiler | none — you pick it | VT's central boiler decides through it; pointed at the boiler instead, two controllers would fight |
 | Write type of a picked target | unknown — not written | expiring or held must be declared; a wrong declaration wears the boiler's memory or lets a value lapse |
 | Hand-back value | none — entered with its effect | the same number means "own control" on one device and "no heat" on another |
 | Alarm reactions | information — a few alarms always hand back | an alarm set to hand back stops control until you switch it off and on |
-| Hot-water setpoint (advanced) | off | a number that writes the boiler's hot-water setpoint when set, at most 10 times a day; the boiler may keep it in memory that wears with writes; too high scalds at the tap ([4.14](#414-the-hot-water-setpoint-opt-in)) |
 | Return by itself after another controller | off | on, control returns 60 minutes after the last foreign value, while the other controller may still be there |
 
 Every default and the reason for it: the defaults table in [`docs/en/specification/scope.md`, §7](../specification/scope.md#7-features-by-stage). Values marked
@@ -1552,6 +1719,26 @@ automation:
           enabled: false
 ```
 
+Charge the hot-water tank at 17:00 on workdays, with the plugin's own "heat now" (a tank and
+your setpoint entity needed, [4.8](#heat-now)). The entry ID is on the integration's page; the
+action's form in the developer tools picks it for you:
+
+```yaml
+automation:
+  - alias: "Hot water before the evening"
+    triggers:
+      - trigger: time
+        at: "17:00:00"
+    conditions:
+      - condition: time
+        weekday: [mon, tue, wed, thu, fri]
+    actions:
+      - action: vtherm_smart_boiler.heat_hot_water_now
+        continue_on_error: true  # refused when the tank is warm already, among other reasons
+        data:
+          config_entry_id: YOUR_ENTRY_ID
+```
+
 ## 14. Troubleshooting
 
 - **Control does not switch on, or the control state says "Not allowed".** The attributes of
@@ -1589,7 +1776,7 @@ automation:
   show only through their effects: no sign the boiler heats while VT calls (after 30 minutes),
   or the comfort correction at its limit (after about 5.5 h, longer with slower VT cycles).
 - **A boiler that clips a steady setpoint** looks like another controller: a lower value is
-  recognised as the boiler's own limit only once the plugin has sent values at least 1 K apart.
+  recognised as the boiler's own limit only once the plugin has sent values at least 1 °C apart.
   With one steady value it is written back once, and a second change within 24 h makes the plugin
   step aside.
 - One boiler per Home Assistant (one entry). No heat pumps, no valves, no hot-water control.
@@ -1607,8 +1794,10 @@ automation:
 1. Optionally switch control off first (**Control mode**, untick **Control on**) and check the
    boiler is back under its own control.
 2. Delete the entry: Settings → Devices & services → Smart Boiler for Versatile Thermostat →
-   Delete. The plugin hands the boiler back and deletes its stored state, its journal, the rooms' history and its forecasts. If the hand-back could not be confirmed, a repair issue stays
-   after removal: hand the boiler back by hand.
+   Delete. The plugin hands the boiler back, puts back a hot-water setpoint a "heat now" raised,
+   and deletes its stored state, its journal, the rooms' history and its forecasts. If the
+   hand-back could not be confirmed, or the setpoint could not be put back, a repair issue stays
+   after removal: do it by hand.
 3. Remove it in the Marketplace or HACS (or delete its folder) and restart Home Assistant.
 4. To let VT's central boiler drive the boiler again, point its commands back at the boiler in VT's
    central configuration.

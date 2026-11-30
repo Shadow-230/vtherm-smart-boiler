@@ -49,6 +49,28 @@ const VIEWS = [
   { name: "column-420-pl-combi-hot-water", width: 900, height: 900, query: "?combi=1&dhw=1&cards=1&column=420", scale: 2, cards: true, column: true },
   { name: "column-420-en", width: 900, height: 900, query: "?lang=en&cards=1&column=420", scale: 2, cards: true, column: true },
   { name: "desktop-pl-one-circuit", width: 1280, height: 900, query: "?one=1", scale: 1 },
+  // The burner's modulation without its signal mapped: the card says where to map it.
+  { name: "desktop-en-no-modulation", width: 1280, height: 900, query: "?lang=en&nomod=1", scale: 1 },
+  // I14.12: the page's numbers changed on the curve card, the VT thresholds tile; a fresh entry
+  // on the default curve.
+  { name: "phone-en-dark-settings", width: 390, height: 844, query: "?lang=en&dark=1", scale: 2, preview: true, pace: true, thresholds: true },
+  { name: "desktop-en-fresh", width: 1280, height: 900, query: "?lang=en&fresh=1", scale: 1, fresh: true, thresholds: true },
+  // I14.21: the plugin's built-in "heat now" on the hot-water tile — ready (pressed, it shows a
+  // run waiting for the charge), and a run waiting on a phone in the dark.
+  { name: "desktop-pl-heat-now", width: 1280, height: 900, query: "?heatnow=1", scale: 1, heatNow: true },
+  { name: "phone-en-heat-now-dark", width: 390, height: 844, query: "?lang=en&dark=1&heatnow=waiting", scale: 1, heatNow: true },
+  { name: "desktop-en-heat-now-done", width: 1280, height: 900, query: "?lang=en&heatnow=done", scale: 1, heatNow: true },
+  // The owner's limits of 2026-11-30: the day's runs used, a failed return waiting for its next
+  // try, and the return's three tries spent.
+  { name: "desktop-en-heat-now-limit", width: 1280, height: 900, query: "?lang=en&heatnow=limit", scale: 1, heatNow: true },
+  { name: "desktop-en-heat-now-retrying", width: 1280, height: 900, query: "?lang=en&heatnow=retrying", scale: 1, heatNow: true },
+  { name: "phone-pl-heat-now-not-returned", width: 390, height: 844, query: "?heatnow=not_returned", scale: 1, heatNow: true },
+  // I14.13: Home Assistant in °F — the overview with the curve's numbers changed, the hot water
+  // with "heat now", and a phone in the dark.
+  { name: "desktop-en-fahrenheit", width: 1280, height: 900, query: "?lang=en&f=1", scale: 1, preview: true, pace: true },
+  { name: "desktop-en-fahrenheit-heat-now", width: 1280, height: 900, query: "?lang=en&f=1&heatnow=1", scale: 1, heatNow: true },
+  { name: "phone-en-fahrenheit-dark", width: 390, height: 844, query: "?lang=en&f=1&dark=1", scale: 1 },
+  { name: "desktop-en-fahrenheit-status", width: 1280, height: 720, query: "?lang=en&f=1#status", scale: 1 },
 ];
 
 // The boiler's body and the tank in the drawing's units (schematic.ts, `drawSchematic`; the view box
@@ -213,6 +235,14 @@ for (const view of VIEWS) {
     await page.mouse.move(box.x + box.width / 2 + 30, box.y + box.height / 2 - 40, { steps: 5 });
     await page.mouse.up();
     await page.waitForTimeout(200);
+    if (view.pace) {
+      // I14.12: the ramp, the third control, moved like a slider is.
+      await page.locator("vtherm-smart-boiler-curve input[type=range]").nth(2).evaluate((input) => {
+        input.value = "0.5";
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await page.waitForTimeout(100);
+    }
     await page.locator("vtherm-smart-boiler-curve").screenshot({ path: join(out, `${view.name}-curve-preview.png`) });
     await page.locator("vtherm-smart-boiler-curve button.primary").first().click();
     await page.locator("vtherm-smart-boiler-curve dialog[open]").waitFor();
@@ -220,6 +250,34 @@ for (const view of VIEWS) {
     await page.locator("vtherm-smart-boiler-curve dialog button.primary").click();
     await page.waitForTimeout(200);
     console.log(`${view.name}: the curve was saved with`, JSON.stringify(await page.evaluate(() => window.lastSave)));
+  }
+  if (view.heatNow) {
+    const tile = page.locator("vtherm-smart-boiler-hot-water section.card");
+    await tile.screenshot({ path: join(out, `${view.name}-tile.png`) });
+    if (view.query.includes("heatnow=1")) {
+      await tile.getByRole("button", { name: /teraz|now/i }).last().click();
+      await page.waitForTimeout(200);
+      await tile.screenshot({ path: join(out, `${view.name}-started.png`) });
+      console.log(`${view.name}: heat now started with`, JSON.stringify(await page.evaluate(() => window.lastStart)));
+    }
+  }
+  if (view.fresh) {
+    // I14.12: a fresh entry's curve is the default, shown as the curve in use.
+    const card = page.locator("vtherm-smart-boiler-curve");
+    await card.scrollIntoViewIfNeeded();
+    await card.screenshot({ path: join(out, `${view.name}-curve-default.png`) });
+  }
+  if (view.thresholds) {
+    // I14.12 (N30): VT's two thresholds; an administrator sets one through number.set_value.
+    const tile = page.locator("vtherm-smart-boiler-vt-thresholds");
+    await tile.scrollIntoViewIfNeeded();
+    await tile.screenshot({ path: join(out, `${view.name}-vt-thresholds.png`) });
+    if (await tile.locator("input").count()) {
+      await tile.locator("input").first().fill("2");
+      await tile.locator("button.set").first().click();
+      await page.waitForTimeout(100);
+      console.log(`${view.name}: VT's threshold set with`, JSON.stringify(await page.evaluate(() => window.lastCall)));
+    }
   }
   if (errors.length) {
     failed = true;

@@ -29,8 +29,10 @@ shows VT's activation delay at every level; no signal is required for the entry.
 from __future__ import annotations
 
 import copy
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
+from dataclasses import dataclass
 from enum import StrEnum
+from types import MappingProxyType
 from typing import Any
 
 import probatio as vol  # voluptuous's successor in Home Assistant (2026.9; typed from 2026.10)
@@ -41,7 +43,7 @@ from homeassistant.config_entries import (
     ConfigFlowResult,
     OptionsFlow,
 )
-from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
+from homeassistant.const import STATE_OFF, STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import entity_registry as er
@@ -70,29 +72,41 @@ from .config import (
     circuit_label,
     rooms_from_vt,
     section_fits,
+    text_placeholders,
+    with_default_curve,
     zones_on_circuits,
 )
 from .config import gas_use as stored_gas_use
 from .const import (
     BOILER,
-    BUILDING,
     CH_ENABLED,
     CIRCUITS,
     CONTROL,
+    DHW_ENABLE_CONTROL,
+    DHW_HEAT_NOW,
+    DHW_SETPOINT_CONTROL,
     DOMAIN,
     FRESHNESS,
+    HOT_WATER_CONTROLS,
     LEVEL,
     LEVEL_ADVANCED,
     LEVEL_SIMPLE,
     MONITOR,
     MQTT_DOMAIN,
+    NOT_RELOADED,
+    NOT_SIGNALS,
     OPENTHERM_GW_DOMAIN,
     PARAMETERS,
     READ_BACK_SIGNALS,
     RELAY_READS,
     RELAY_SIGNALS,
     SETUP_LEFT,
+    SIDEBAR,
+    SIDEBAR_ADMINS_ONLY,
+    SIDEBAR_ICON,
+    SIDEBAR_TITLE,
     SIGNALS,
+    VT_DOMAIN,
     WEATHER,
 )
 from .control_config import (
@@ -114,8 +128,6 @@ from .control_config import (
     RELAY_DEFAULTS,
     RELAY_DOMAINS,
     RELAY_KEYS,
-    ROOM_EXCLUDED,
-    ROOM_MODE,
     TARGET_KEYS,
     VIRTUAL_CONNECTIONS,
     VT_HELPER,
@@ -125,7 +137,6 @@ from .control_config import (
     ControlMode,
     ControlOptions,
     HandBack,
-    RoomMode,
     ThermostatKind,
     Topology,
     ValueEffect,
@@ -153,22 +164,14 @@ from .core.alarms import (
     CIRCUIT_ALARM_RISE_K,
     FLUE_GAS_CONDENSING_BAND,
 )
+from .core.curve import HeatingCurve, curve_of
 from .core.guards import WriteType
 from .core.installation import BoilerClass, BoilerType, CircuitControl, HeatSource
 from .core.metrics import ModulationScale
 from .core.parameters import Estimate, ParameterKey, ParameterSet, Source
 from .core.relay import TIMER_MIN_S, RelayPowerOn, RelayReports, RelayRest, RelayTimer
 from .core.signals import SIGNAL_SPECS, Signal, SignalKind
-from .hot_water import (
-    BOUND_HIGH,
-    BOUND_LOW,
-    GATEWAY_ID,
-    HOT_WATER,
-    HOT_WATER_PATHS,
-    READ_BACK,
-    SETPOINT,
-    SETPOINT_ENTITY,
-)
+from .panel import PANEL_ICON, page_settings
 from .transport.entities import (
     read_bounds,
     read_grid,
@@ -176,6 +179,17 @@ from .transport.entities import (
     temperature_unit_of,
     through_cloud,
     unitless,
+)
+from .units import (
+    FAHRENHEIT,
+    format_temperature,
+    shown_bounds,
+    shown_kind,
+    shown_step,
+    shown_unit,
+    shown_value,
+    stored_value,
+    system_unit,
 )
 from .vtherm_link import (
     any_handed_over,
@@ -187,6 +201,8 @@ from .vtherm_link import (
     rooms,
     rooms_in_area,
     vt_climates_registered,
+    vt_entity,
+    vt_threshold_entities,
     zones_on_boiler_thermostat,
 )
 
@@ -203,6 +219,23 @@ SIGNAL_FIELDS: dict[str, tuple[dict[str, Any], bool]] = {
     "return": (_TEMPERATURE, True),
     "modulation": ({"domain": "sensor"}, True),  # in %: no device class, checked on submit
     "dhw_active": (_BINARY, True),
+    # I14.20: hot water as the boiler runs it, only shown — its temperature (ID 26), the setpoint
+    # the boiler confirms (ID 56) and the user's own entity that changes it, hot water enabled by
+    # the master; at the advanced level the user's hot-water on/off, a "heat now" script or
+    # button, and the boiler's own switch-on difference (EMS-ESP's "hysteresis on"). Each only
+    # where the boiler heats hot water.
+    "dhw_temperature": (_TEMPERATURE, True),
+    "dhw_setpoint": (_TEMPERATURE, True),
+    # The setpoint's own entity may be a climate too (the owner, 2026-11-30: hot water has no VT
+    # thermostat) — never one of VT's, refused on submit (``hot_water_control_error``).
+    DHW_SETPOINT_CONTROL: (
+        {"domain": ["number", "input_number", "water_heater", "climate"]},
+        True,
+    ),
+    "dhw_enabled": (_BINARY, True),
+    DHW_ENABLE_CONTROL: ({"domain": ["switch", "select", "input_boolean"]}, False),
+    DHW_HEAT_NOW: ({"domain": ["script", "button"]}, False),
+    "dhw_hysteresis": ({"domain": ["sensor", "number", "input_number"]}, False),
     "pressure": ({"domain": "sensor", "device_class": "pressure"}, True),
     "outdoor": (_TEMPERATURE, True),
     # I8.5b (decision D3): the setpoint the boiler received — control's setpoint read-back,
@@ -257,6 +290,92 @@ def _number(
     if unit is not None:
         config["unit_of_measurement"] = unit
     return selector.NumberSelector(config)
+
+
+# --- I14.13: the forms in Home Assistant's unit ---------------------------------------------
+# A number field's unit names its kind as the plugin stores it: "°C" a temperature, "K" a
+# difference, "K/min" a ramp (``units.shown_kind``). The form shows each in Home Assistant's
+# unit — its bounds and step too — and the answer is stored in the plugin's own.
+
+
+@dataclass(frozen=True, slots=True)
+class ShownField:
+    """A field a form showed in °F: its own unit and bounds, and the value stored before with
+    the value shown for it — an answer left as shown keeps the stored one, so a save never moves
+    it (``answers_in_own_units``)."""
+
+    unit: str
+    bounds: tuple[float, float]
+    stored: float | None
+    shown: float | None
+
+
+def marker_value(marker: Any) -> Any:
+    """A field's value as its form fills it: its default, else its suggested value."""
+    default = getattr(marker, "default", vol.UNDEFINED)
+    value = default() if callable(default) else None
+    if value is None or value is vol.UNDEFINED:
+        value = (getattr(marker, "description", None) or {}).get("suggested_value")
+    return value
+
+
+def _constant(value: float) -> Callable[[], float]:
+    return lambda: value
+
+
+def in_system_unit(schema: vol.Schema, system: str) -> tuple[vol.Schema, dict[str, ShownField]]:
+    """``schema`` with each temperature and difference in Home Assistant's unit ``system`` —
+    bounds, step, unit and the value it is filled with — and what was shown in °F, by key. In
+    °C only the unit of a difference changes: K is shown as °C (the owner's decision 3, I14.13).
+    """
+    fields: dict[Any, Any] = {}
+    shown: dict[str, ShownField] = {}
+    for marker, field in schema.schema.items():
+        config: dict[str, Any] = (
+            dict(field.config) if isinstance(field, selector.NumberSelector) else {}
+        )
+        unit = config.get("unit_of_measurement")
+        if not shown_kind(unit):
+            fields[marker] = field
+            continue
+        config["unit_of_measurement"] = shown_unit(unit, system)
+        if system != FAHRENHEIT:
+            fields[marker] = selector.NumberSelector(config)  # type: ignore[arg-type]
+            continue
+        step = shown_step(config["step"], unit, system)
+        bounds = shown_bounds(config["min"], config["max"], unit, system, step)
+        own = (float(field.config["min"]), float(field.config["max"]))
+        config |= {"min": bounds[0], "max": bounds[1], "step": step}
+        marker = copy.copy(marker)
+        stored = marker_value(marker)
+        value = None
+        if isinstance(stored, int | float) and not isinstance(stored, bool):
+            value = shown_value(float(stored), unit, system, step, bounds)
+            default = getattr(marker, "default", None)
+            if callable(default) and default() is not None:
+                marker.default = _constant(value)
+            else:
+                marker.description = {**(marker.description or {}), "suggested_value": value}
+        fields[marker] = selector.NumberSelector(config)  # type: ignore[arg-type]
+        shown[str(marker)] = ShownField(unit, own, stored if value is not None else None, value)
+    return vol.Schema(fields), shown
+
+
+def answers_in_own_units(
+    user_input: dict[str, Any], shown: Mapping[str, ShownField], system: str
+) -> dict[str, Any]:
+    """A form's answers with each temperature and difference back in the plugin's own unit:
+    one left as shown keeps the value stored, any other converted and kept inside its bounds."""
+    answers = dict(user_input)
+    for key, field in shown.items():
+        value = answers.get(key)
+        if isinstance(value, bool) or not isinstance(value, int | float):
+            continue
+        if field.shown is not None and float(value) == field.shown:
+            answers[key] = field.stored
+        else:
+            answers[key] = stored_value(float(value), field.unit, system, field.bounds)
+    return answers
 
 
 def _optional(key: str, current: dict[str, Any]) -> vol.Optional:
@@ -329,7 +448,10 @@ def unitless_temperature_errors(
     errors: dict[str, str] = {}
     for key, entity in user_input.items():
         signal = _known(Signal, key)
-        if signal is None or SIGNAL_SPECS[signal].kind is not SignalKind.TEMPERATURE:
+        if signal is None or SIGNAL_SPECS[signal].kind not in (
+            SignalKind.TEMPERATURE,
+            SignalKind.TEMPERATURE_DIFFERENCE,  # I14.20: the boiler's switch-on difference
+        ):
             continue
         state = hass.states.get(entity) if isinstance(entity, str) and entity else None
         if state is not None and state.attributes.get("unit_of_measurement") in (None, ""):
@@ -380,6 +502,54 @@ def level_schema(options: dict[str, Any]) -> vol.Schema:
             vol.Required("restore_defaults", default=False): selector.BooleanSelector(),
         }
     )
+
+
+# I14.22: the switch "Page in the sidebar", shown in the Boiler page's sidebar settings where it
+# runs and applied at "Save and finish" — its state, never stored in the options.
+SIDEBAR_SHOWN = "shown"
+SIDEBAR_SWITCH_KEY = "sidebar_page"  # the switch's key in its unique ID (``switch.py``)
+
+
+def sidebar_schema(options: Mapping[str, Any], shown: bool | None = None) -> vol.Schema:
+    """I14.22 (the owner, 2026-11-30): the Boiler page's sidebar settings — whether it is in the
+    sidebar (the switch, where it runs; ``None``: not shown), its title (empty: its translated
+    name), its icon and whether only administrators see it (off: everyone, as before)."""
+    settings = page_settings(options)
+    fields: dict[Any, Any] = {}
+    if shown is not None:
+        fields[vol.Required(SIDEBAR_SHOWN, default=shown)] = selector.BooleanSelector()
+    fields[_optional(SIDEBAR_TITLE, {SIDEBAR_TITLE: settings.title})] = selector.TextSelector()
+    fields[_optional(SIDEBAR_ICON, {SIDEBAR_ICON: settings.icon})] = selector.IconSelector(
+        selector.IconSelectorConfig(placeholder=PANEL_ICON)
+    )
+    fields[vol.Required(SIDEBAR_ADMINS_ONLY, default=settings.admins_only)] = (
+        selector.BooleanSelector()
+    )
+    return vol.Schema(fields)
+
+
+def sidebar_problem(user_input: Mapping[str, Any]) -> str | None:
+    """An icon Home Assistant cannot draw: one named without its set ("mdi:…")."""
+    icon = str(user_input.get(SIDEBAR_ICON) or "").strip()
+    return "invalid_icon" if icon and ":" not in icon else None
+
+
+def apply_sidebar(options: dict[str, Any], user_input: Mapping[str, Any]) -> None:
+    """The sidebar settings answered, each stored only where it is not the default — so an entry
+    keeps no section of them until one is changed."""
+    title = str(user_input.get(SIDEBAR_TITLE) or "").strip()
+    icon = str(user_input.get(SIDEBAR_ICON) or "").strip()
+    stored: dict[str, Any] = {}
+    if title:
+        stored[SIDEBAR_TITLE] = title
+    if icon and icon != PANEL_ICON:
+        stored[SIDEBAR_ICON] = icon
+    if user_input.get(SIDEBAR_ADMINS_ONLY) is True:
+        stored[SIDEBAR_ADMINS_ONLY] = True
+    if stored:
+        options[SIDEBAR] = stored
+    else:
+        options.pop(SIDEBAR, None)
 
 
 # --- the first panels: how the boiler is connected, and the control mode (I6) ----------------
@@ -485,8 +655,9 @@ def mode_due(options: Mapping[str, Any], asked_before: Mapping[str, Any]) -> boo
 
 def _meaningful(options: Mapping[str, Any]) -> dict[str, Any]:
     """The options a save reloads the entry for: all but the level of detail, which changes only
-    what the settings show (``__init__.py`` ``_async_options_updated``)."""
-    return {key: value for key, value in options.items() if key != LEVEL}
+    what the settings show, and the Boiler page's sidebar settings, applied without a reload
+    (I14.22; ``__init__.py`` ``_async_options_updated``)."""
+    return {key: value for key, value in options.items() if key not in NOT_RELOADED}
 
 
 def mode_schema(options: dict[str, Any], control_on: bool | None = None) -> vol.Schema:
@@ -783,6 +954,11 @@ GATEWAY_SIGNALS: Mapping[str, tuple[str, str]] = {
     "low_pressure_fault": ("binary_sensor", "slave_low_water_pressure"),
     "fault_indication": ("binary_sensor", "slave_fault_indication"),
     "ch_active": ("binary_sensor", "slave_ch_active"),
+    # I14.20: hot water — its temperature and setpoint as the boiler reports them, and hot water
+    # enabled as the gateway passes it to the boiler (pyotgw 2.2.3's keys).
+    "dhw_temperature": ("sensor", "dhw_temp"),
+    "dhw_setpoint": ("sensor", "dhw_setpoint"),
+    "dhw_enabled": ("binary_sensor", "master_dhw_enabled"),
     # The read-backs (I8.5b): what the gateway sends the boiler, on its boiler device.
     "ch_setpoint": ("sensor", "control_setpoint"),
     CH_ENABLED: ("binary_sensor", "master_ch_enabled"),
@@ -803,7 +979,18 @@ OTGW_MQTT_SIGNALS: Mapping[str, str] = {
     # I14.14: the boiler's own counts (OpenTherm IDs 113 and 114, OTGW-Core.h).
     "failed_ignitions": "BurnerUnsuccessfulStarts",
     "flame_losses": "FlameSignalTooLow",
+    # I14.20: hot water (IDs 26 and 56, and the master's status bit; OTGW-Core.ino); a writable
+    # entity that reads the boiler's setpoint — the user's own, else the firmware's own "DHW
+    # Control" climate (its discovery, mqtt_configuratie.cpp: TdhwSet its target, SW= its
+    # command).
+    "dhw_temperature": "Tdhw",
+    "dhw_setpoint": "TdhwSet",
+    DHW_SETPOINT_CONTROL: "TdhwSet",
+    "dhw_enabled": "dhw_enable",
 }
+# I14.20: domains suggested only where no entity of the field's other domains reads the topic —
+# the firmware's climate, where the user has no writable entity of their own.
+_SUGGESTED_LAST: Mapping[str, tuple[str, ...]] = {DHW_SETPOINT_CONTROL: ("climate",)}
 
 
 def mqtt_entities(hass: HomeAssistant, top: object, node: object) -> dict[str, str]:
@@ -825,7 +1012,16 @@ def mqtt_entities(hass: HomeAssistant, top: object, node: object) -> dict[str, s
         return {}
     found: dict[str, str] = {}
     for field_name, label in OTGW_MQTT_SIGNALS.items():
-        feeding = sorted(e for e, subscribed in topics.items() if f"{base}{label}" in subscribed)
+        # Only the entities the field takes: the firmware's climates read the same topics.
+        domains = _listed(SIGNAL_FIELDS[field_name][0]["domain"])
+        feeding = sorted(
+            e
+            for e, subscribed in topics.items()
+            if f"{base}{label}" in subscribed and e.split(".", 1)[0] in domains
+        )
+        last = _SUGGESTED_LAST.get(field_name, ())
+        first = [e for e in feeding if e.split(".", 1)[0] not in last]
+        feeding = first or feeding
         if len(feeding) == 1:  # more than one: nothing to suggest
             found[field_name] = feeding[0]
     return found
@@ -910,7 +1106,8 @@ def signals_schema(
 def _freshness_keys(options: dict[str, Any]) -> list[str]:
     """What may have an age limit: each mapped signal, and the weather entity when one is set —
     its own limit, never the outdoor sensor's (X2)."""
-    keys = [key for key in options.get(SIGNALS, {}) if key != CH_ENABLED]  # control's own (I8.5b)
+    # Control's own read-back (I8.5b) and the user's hot-water controls (I14.20) are no signal.
+    keys = [key for key in options.get(SIGNALS, {}) if key not in NOT_SIGNALS]
     if options.get(WEATHER):
         keys.append(WEATHER)
     return keys
@@ -935,100 +1132,6 @@ def apply_freshness(options: dict[str, Any], user_input: dict[str, Any]) -> None
         for key, value in user_input.items()
         if key in keys and value not in (None, "")
     }
-
-
-# --- I14.18: the hot-water setpoint, the owner's exception to "nothing in persistent memory" ---
-
-_NUMBER = {"domain": ["number", "input_number"]}
-
-
-def hot_water_offered(options: Mapping[str, Any]) -> bool:
-    """The options' "Hot water" item, at the advanced level: the boiler heats hot water and its
-    connection can write the setpoint — a gateway, or a writable entity; never a relay."""
-    path = control_path(options)
-    return (
-        _advanced(options)
-        and _stored_boiler(options).get("dhw") in ("storage", "combi")
-        and path in {p.value for p in HOT_WATER_PATHS}
-    )
-
-
-def hot_water_fields(options: Mapping[str, Any], gateways: Sequence[str]) -> list[str]:
-    """What the item asks: the switch; on the gateway's path the gateway where control names none
-    and several are set up, and the boiler's bounds (ID 48); on a writable entity's, the number
-    it writes; the boiler's own setpoint as read back (ID 56) everywhere."""
-    path = control_path(options)
-    fields = [SETPOINT]
-    no_gateway = not _mapping(options.get(CONTROL)).get("gateway_id")
-    if path == WritePath.OPENTHERM_GW and no_gateway and len(gateways) > 1:
-        fields.append(GATEWAY_ID)
-    if path == WritePath.ENTITY:
-        return [*fields, SETPOINT_ENTITY, READ_BACK]
-    return [*fields, READ_BACK, BOUND_LOW, BOUND_HIGH]
-
-
-def hot_water_schema(options: Mapping[str, Any], gateways: Sequence[str]) -> vol.Schema:
-    current = dict(_mapping(options.get(HOT_WATER)))
-    fields: dict[Any, Any] = {}
-    for key in hot_water_fields(options, gateways):
-        if key == SETPOINT:
-            fields[vol.Required(key, default=current.get(key) is True)] = selector.BooleanSelector()
-        elif key == GATEWAY_ID:
-            fields[_optional(key, current)] = selector.SelectSelector(
-                selector.SelectSelectorConfig(
-                    options=list(gateways), mode=selector.SelectSelectorMode.DROPDOWN
-                )
-            )
-        elif key == SETPOINT_ENTITY:
-            fields[_optional(key, current)] = _entity(_NUMBER)
-        else:
-            fields[_optional(key, current)] = _entity(_TEMPERATURE)
-    return vol.Schema(fields)
-
-
-def hot_water_error(
-    hass: HomeAssistant,
-    options: Mapping[str, Any],
-    user_input: Mapping[str, Any],
-    gateways: Sequence[str],
-) -> dict[str, str]:
-    """Switched on, the setpoint needs somewhere to go: a gateway; on a writable entity's path its
-    number, in no other role, never through a cloud service."""
-    if user_input.get(SETPOINT) is not True:
-        return {}
-    path = control_path(options)
-    if path == WritePath.OPENTHERM_GW:
-        named = _mapping(options.get(CONTROL)).get("gateway_id") or user_input.get(GATEWAY_ID)
-        if not named and len(gateways) != 1:
-            return {"base": "hot_water_no_gateway"}
-    if path != WritePath.ENTITY:
-        return {}
-    entity = user_input.get(SETPOINT_ENTITY)
-    if not entity:
-        return {SETPOINT_ENTITY: "hot_water_entity_missing"}
-    if entity in boiler_side_entities(options):
-        return {SETPOINT_ENTITY: "hot_water_entity_in_another_role"}
-    if through_cloud(hass, str(entity)):
-        return {SETPOINT_ENTITY: "write_through_cloud"}
-    return {}
-
-
-def apply_hot_water(
-    options: dict[str, Any], user_input: Mapping[str, Any], gateways: Sequence[str]
-) -> None:
-    """Switched off, the section goes; on, each field shown as answered, the one gateway set up
-    taken where control names none."""
-    if user_input.get(SETPOINT) is not True:
-        options.pop(HOT_WATER, None)
-        return
-    section: dict[str, Any] = {SETPOINT: True}
-    for key in hot_water_fields(options, gateways)[1:]:
-        if user_input.get(key) not in (None, ""):
-            section[key] = user_input[key]
-    no_gateway = not _mapping(options.get(CONTROL)).get("gateway_id")
-    if control_path(options) == WritePath.OPENTHERM_GW and no_gateway and len(gateways) == 1:
-        section[GATEWAY_ID] = gateways[0]
-    options[HOT_WATER] = section
 
 
 def boiler_schema(options: dict[str, Any], answers: Mapping[str, Any] | None = None) -> vol.Schema:
@@ -1480,58 +1583,6 @@ AREA = "area"
 EMITTER_LISTS = tuple(CIRCUIT_EMITTERS)
 
 
-def has_curve(options: Mapping[str, Any]) -> bool:
-    """Whether control runs on a heating curve, which holds the design outdoor temperature (I8,
-    decision E3): full control chosen on the second panel; for an entry from before the control
-    mode, a control section that writes the water temperature."""
-    mode = _known(ControlMode, _stored_boiler(options).get(CONTROL_MODE))
-    if mode is not None:
-        return mode is ControlMode.FULL
-    control = options.get(CONTROL)
-    return isinstance(control, Mapping) and control.get("write_path") not in (
-        None,
-        "",
-        NO_CONTROL,
-        WritePath.RELAY.value,
-    )
-
-
-def building_parameter_keys(options: Mapping[str, Any]) -> tuple[str, ...]:
-    """The parameters the building step asks: the heating threshold; the design outdoor
-    temperature only where no curve holds it (I8, decision E2)."""
-    return ("heating_threshold",) if has_curve(options) else ("heating_threshold", "design_outdoor")
-
-
-def building_schema(options: dict[str, Any]) -> vol.Schema:
-    """The building (I8, decision E2): the design load and the heating threshold, at the
-    advanced level only; the design outdoor temperature where no curve holds it — then never
-    empty, so the design load is never read against a default unseen."""
-    building = options.get(BUILDING, {})
-    params = options.get(PARAMETERS, {})
-    fields: dict[Any, Any] = {
-        _optional("design_load_kw", building): _number(0.5, 200, 0.1, "kW"),
-        _optional("heating_threshold", params): _number(5, 22, 0.5, "°C"),
-    }
-    if "design_outdoor" in building_parameter_keys(options):
-        fields[vol.Required("design_outdoor", default=design_outdoor_of(options))] = _number(
-            *CURVE_BOUNDS["design_outdoor"], 0.5, "°C"
-        )
-    return vol.Schema(fields)
-
-
-def design_outdoor_of(options: Mapping[str, Any]) -> float:
-    """The design outdoor temperature, one value for the building and the curve (I6), as control
-    reads it: the curve's own where its section still holds one (a hand edit), else the
-    building's, else the default."""
-    control = options.get(CONTROL)
-    curve = control.get("curve") if isinstance(control, Mapping) else None
-    params = options.get(PARAMETERS)
-    for source in (curve, params):
-        if isinstance(source, Mapping) and source.get("design_outdoor") not in (None, ""):
-            return float(source["design_outdoor"])
-    return CURVE_DEFAULTS["design_outdoor"]
-
-
 def monitor_schema(options: dict[str, Any]) -> vol.Schema:
     """The analysis's thresholds where they can work: the flue-gas limits as I7 has them — a
     condensing boiler's, with a flue-gas signal. Every other judgement has its value in the code
@@ -1579,12 +1630,9 @@ _RESTART_ENTITY = {"domain": "sensor"}
 # the monitor failing and heating off ignored from the start always hand back; every other alarm
 # informs.
 REACTION_ALARMS = ("write_ignored",)
-# Control fields only the advanced level shows; at the simple level they keep their defaults.
+# Control fields only the advanced level shows — the ramp and the interval on the Boiler page
+# (I14.12); at the simple level they keep their defaults.
 CONTROL_ADVANCED_KEYS = (
-    "room",
-    "exponent",
-    "offset",
-    "fallback_setpoint",
     "ramp_k_per_min",
     "decision_interval_min",
     "off_setpoint",
@@ -1592,9 +1640,19 @@ CONTROL_ADVANCED_KEYS = (
     "return_after_outside_change",
     "return_after_switch_hand_back",
 )
-# The design outdoor temperature is the building's (I6); the room's mode and the zones Auto leaves
-# out are the curve's (G11 D).
-CURVE_KEYS = ("design_flow", ROOM_MODE, "room", ROOM_EXCLUDED, "exponent", "offset")
+# I14.11: the curve as boiler makers set it, at both levels.
+CURVE_KEYS = ("slope", "shift")
+# I14.12 (the owner's decisions 1 and 8; notes 12 and 18): the numbers that tune control — the
+# curve's slope and shift, the ramp and the decision interval — are changed on the Boiler page,
+# never in a settings form. The page's save opens this flow at its own step (``PAGE_STEP``, off
+# the menu: ``PAGE_START`` is the data it starts the flow with), so the checks and the save are
+# the settings' own (I10.4). The ramp and the interval stay the advanced level's, as they were in
+# "Control behaviour"; each keeps its cautious default until the page changes it. They stay
+# stored where they were, in the control section: no migration.
+PAGE_STEP = "page"
+PAGE_START = {"source": "boiler_page"}
+PACE_KEYS = ("ramp_k_per_min", "decision_interval_min")
+PAGE_KEYS = (*CURVE_KEYS, *PACE_KEYS)
 OWN_ROOM_CONTROLLER = "own_room_controller"
 HAND_BACK_TIMEOUT = "hand_back_timeout_min"
 # What an absent hand-back answer means: the form fills in this default (an entry saved before
@@ -1707,6 +1765,8 @@ def signal_shown(
         and key not in RELAY_SIGNALS
     ):
         return False
+    if key in HOT_WATER_FIELDS and not heats_hot_water(options):
+        return False  # I14.20: a boiler known to heat no hot water
     if key in WIRED_THERMOSTAT_SIGNALS and not thermostat_possible(options):
         return False  # I14.6 (N5): the gateway's terminals hold nothing
     if key == BOILER_POWER and stored_connection(options) not in (None, Connection.RELAY):
@@ -1718,6 +1778,42 @@ def signal_shown(
     if key == GAS_METER_KEY:
         return False  # I14.7: asked with gas use, in the boiler step; a stored one is kept
     return simple or options.get(LEVEL) == LEVEL_ADVANCED
+
+
+# I14.20: the hot-water fields, asked where the boiler may heat hot water.
+HOT_WATER_FIELDS = (
+    "dhw_temperature",
+    "dhw_setpoint",
+    "dhw_enabled",
+    "dhw_hysteresis",
+    *HOT_WATER_CONTROLS,
+)
+
+
+def heats_hot_water(options: Mapping[str, Any]) -> bool:
+    """I14.20: whether the boiler may heat hot water — unless its type says it does not; an entry
+    whose type is not known keeps the hot-water fields."""
+    kind = _known(BoilerType, _stored_boiler(options).get(BOILER_TYPE))
+    return kind is None or kind.heats_hot_water
+
+
+def hot_water_control_error(
+    hass: HomeAssistant, options: Mapping[str, Any], user_input: Mapping[str, Any]
+) -> dict[str, str]:
+    """I14.20: a hot-water control must not be an entity control writes or reads — the page
+    would change a value the plugin sets —, nor one of VT's: hot water has no VT thermostat,
+    and a room's climate would be set to the hot water's temperature (the owner, 2026-11-30)."""
+    control = _mapping(options.get(CONTROL))
+    targets = {str(control[key]) for key in CONTROL_ENTITY_KEYS if control.get(key)}
+    for key in HOT_WATER_CONTROLS:
+        picked = user_input.get(key)
+        if not picked:
+            continue
+        if str(picked) in targets:
+            return {key: "dhw_control_used_by_control"}
+        if vt_entity(hass, str(picked)):
+            return {key: "dhw_control_of_vt"}
+    return {}
 
 
 # I14.6: a thermostat wired to the boiler or its interface — its setpoint and room temperature.
@@ -1979,6 +2075,36 @@ def vt_helper_field(control: Mapping[str, Any]) -> dict[Any, Any]:
     return {vol.Required(VT_HELPER, default=stored or vol.UNDEFINED): _entity(_VT_HELPER_ENTITY)}
 
 
+# I14.12 (N30): VT's central boiler's two thresholds — the count of active heating devices and
+# their total power that start the boiler — as VT's own ``number`` entities, picked here only for
+# the Boiler page, which shows them and lets an administrator change them through Home
+# Assistant's ``number.set_value``. The plugin never reads them nor uses them.
+VT_DEVICE_THRESHOLD = "vt_device_threshold_entity"
+VT_POWER_THRESHOLD = "vt_power_threshold_entity"
+VT_THRESHOLD_FIELDS = {VT_DEVICE_THRESHOLD: "devices", VT_POWER_THRESHOLD: "power"}
+_VT_NUMBER = {"domain": "number", "integration": VT_DOMAIN}
+
+
+def vt_threshold_fields(
+    control: Mapping[str, Any], suggested: Mapping[str, str] | None = None
+) -> dict[Any, Any]:
+    """I14.12: VT's two thresholds, optional, at every level and on every path: each the entity
+    stored, else the one Home Assistant's registry holds for it (``suggested``, by
+    ``VT_THRESHOLD_FIELDS``' names) — the user confirms or changes it; empty where there is
+    none."""
+    fields: dict[Any, Any] = {}
+    for key, name in VT_THRESHOLD_FIELDS.items():
+        value = control.get(key) or (suggested or {}).get(name)
+        fields[_optional(key, {key: value or None})] = _entity(_VT_NUMBER)
+    return fields
+
+
+def vt_threshold_errors(hass: HomeAssistant, user_input: Mapping[str, Any]) -> dict[str, str]:
+    """I14.12, checked again on submit (P-79): each picked threshold one of VT's ``number``
+    entities, as the form offers them."""
+    return entity_errors(hass, user_input, dict.fromkeys(VT_THRESHOLD_FIELDS, _VT_NUMBER))
+
+
 def vt_helper_error(hass: HomeAssistant, entity: object) -> str | None:
     """I12, in the form: the helper is an ``input_boolean`` that exists. The error key, or
     ``None``."""
@@ -1989,26 +2115,17 @@ def vt_helper_error(hass: HomeAssistant, entity: object) -> str | None:
     return None
 
 
-def control_curve_schema(options: dict[str, Any], rooms: Sequence[str] = ()) -> vol.Schema:
-    """The "Heating curve" item (I8, decision H2): the curve's point and the lowest water
-    temperature; the comfort correction and its limit together, at both levels; at the advanced
-    level the curve's room, the rooms Auto leaves out — of VT's rooms now (I12.11) and those
-    left out already —, the exponent, the offset and the fallback setpoint."""
+def control_curve_schema(options: dict[str, Any]) -> vol.Schema:
+    """The "Heating curve" item (I8, decision H2): the lowest water temperature, and the comfort
+    correction and its limit together; all at both levels. The curve's slope and shift are the
+    Boiler page's (I14.12, ``page_schema``); no room temperature, bend or fallback setpoint is
+    asked (I14.11, the owner's notes 14, 16, 17)."""
     control = options.get(CONTROL, {})
-    curve = control.get("curve", {})
-    excluded = [str(z) for z in _listed(curve.get(ROOM_EXCLUDED))]
 
     def default(key: str) -> Any:
         return control.get(key, CONTROL_DEFAULTS[key])
 
     fields: dict[Any, Any] = {
-        vol.Required("design_outdoor", default=design_outdoor_of(options)): _number(
-            *CURVE_BOUNDS["design_outdoor"], 0.5, "°C"
-        ),
-        # The curve is the user's to enter: no silent default for the design flow.
-        vol.Required("design_flow", default=curve.get("design_flow", vol.UNDEFINED)): _number(
-            *CURVE_BOUNDS["design_flow"], 0.5, "°C"
-        ),
         vol.Required("hard_min", default=default("hard_min")): _number(
             *CONTROL_BOUNDS["hard_min"], 0.5, "°C"
         ),
@@ -2021,31 +2138,67 @@ def control_curve_schema(options: dict[str, Any], rooms: Sequence[str] = ()) -> 
             _number(*CONTROL_BOUNDS["comfort_correction_max_k"], 0.5, "K")
         ),
     }
-    if _advanced(options):
-        fields |= {
-            # G11 D: Auto follows the warmest room; Manual keeps the value below.
-            vol.Required(ROOM_MODE, default=curve.get(ROOM_MODE, RoomMode.AUTO.value)): _select(
-                ROOM_MODE, [mode.value for mode in RoomMode]
-            ),
-            vol.Required("room", default=curve.get("room", CURVE_DEFAULTS["room"])): _number(
-                *CURVE_BOUNDS["room"], 0.5, "°C"
-            ),
-            vol.Optional(ROOM_EXCLUDED, default=excluded): (
-                selector.EntitySelector(
-                    selector.EntitySelectorConfig(
-                        include_entities=list(dict.fromkeys([*rooms, *excluded])), multiple=True
-                    )
-                )
-            ),
-            _optional("exponent", curve): _number(*CURVE_BOUNDS["exponent"], 0.05),
-            vol.Required("offset", default=curve.get("offset", CURVE_DEFAULTS["offset"])): (
-                _number(*CURVE_BOUNDS["offset"], 0.5, "K")
-            ),
-            _optional("fallback_setpoint", control): _number(
-                *CONTROL_BOUNDS["fallback_setpoint"], 0.5, "°C"
-            ),
-        }
     return vol.Schema(fields)
+
+
+def page_fields(options: Mapping[str, Any]) -> list[str]:
+    """I14.12: what the Boiler page may change, where control sets the water (the "Heating
+    curve" item shown): the curve's slope and shift at both levels; at the advanced level also
+    the ramp and the decision interval, as "Control behaviour" asked them. Nothing on the relay
+    path, with monitoring only, or before a write path is known."""
+    if not section_shown(options, "control_curve"):
+        return []
+    return [*CURVE_KEYS, *(PACE_KEYS if _advanced(options) else ())]
+
+
+def page_schema(options: Mapping[str, Any]) -> vol.Schema:
+    """I14.12: the page's own form, which no menu shows — each number it may change with the
+    settings' bounds and steps, filled from the options. The slope stored is suggested — every
+    save stores one, the default where none was set (``with_default_curve``) —, so a save that
+    leaves it alone keeps it."""
+    control = _mapping(options.get(CONTROL))
+    curve = _mapping(control.get("curve"))
+    shown = page_fields(options)
+    fields: dict[Any, Any] = {}
+    if "slope" in shown:
+        fields[_optional("slope", dict(curve))] = _number(*CURVE_BOUNDS["slope"], 0.05)
+        fields[vol.Required("shift", default=curve.get("shift", CURVE_DEFAULTS["shift"]))] = (
+            _number(*CURVE_BOUNDS["shift"], 0.5, "K")
+        )
+    if "ramp_k_per_min" in shown:
+        for key, step, unit in (
+            ("ramp_k_per_min", 0.1, "K/min"),
+            ("decision_interval_min", 1, "min"),
+        ):
+            default = control.get(key, CONTROL_DEFAULTS[key])
+            fields[vol.Required(key, default=default)] = _number(*CONTROL_BOUNDS[key], step, unit)
+    return vol.Schema(fields)
+
+
+def apply_page(options: dict[str, Any], user_input: Mapping[str, Any]) -> None:
+    """I14.12: the page's answers — each field its form showed, as answered: the curve's in its
+    section, the ramp and the interval in the control section, where the settings kept them."""
+    shown = {str(marker) for marker in page_schema(options).schema}
+    control = dict(_mapping(options.get(CONTROL)))
+    if "slope" in shown:
+        control["curve"] = {
+            key: user_input[key] for key in CURVE_KEYS if user_input.get(key) not in (None, "")
+        }
+    _set_or_drop(control, dict(user_input), tuple(key for key in PACE_KEYS if key in shown))
+    options[CONTROL] = control
+
+
+def stored_curve(options: Mapping[str, Any]) -> HeatingCurve | None:
+    """The curve the options' slope and shift set (I14.11); ``None`` before a slope is entered,
+    or where the stored values make no curve — the save's own check names that."""
+    curve = _mapping(_mapping(options.get(CONTROL)).get("curve"))
+    slope = curve.get("slope")
+    if slope in (None, ""):
+        return None
+    try:
+        return curve_of(float(slope), float(curve.get("shift", CURVE_DEFAULTS["shift"])))
+    except TypeError, ValueError:
+        return None
 
 
 # --- the relay path (X8) ------------------------------------------------------------------------
@@ -2161,14 +2314,18 @@ def apply_control_relay(options: dict[str, Any], user_input: dict[str, Any]) -> 
     options[CONTROL] = control
 
 
-def control_behaviour_schema(options: dict[str, Any]) -> vol.Schema:
+def control_behaviour_schema(
+    options: dict[str, Any], suggested: Mapping[str, str] | None = None
+) -> vol.Schema:
     """The "Control behaviour" item (I8, decision H3), one form for both modes: the helper VT's
-    central boiler switches at every level (I12); at the advanced level with full control also
-    the ramp, the decision interval and the "off" setpoint where "off" is written as a low
-    setpoint — not with a heating switch, nor where "off" is the connection's own, as EMS-ESP's 0
-    (I8, decision H3) — and the modulation cap where the path can set it (I13.7)."""
+    central boiler switches at every level (I12), with VT's two thresholds the Boiler page shows
+    (I14.12, ``vt_threshold_fields``; ``suggested``: the entities Home Assistant's registry
+    holds); at the advanced level with full control also the "off" setpoint where "off" is
+    written as a low setpoint — not with a heating switch, nor where "off" is the connection's
+    own, as EMS-ESP's 0 (I8, decision H3). The ramp and the decision interval are the Boiler
+    page's (I14.12, ``page_schema``)."""
     control = options.get(CONTROL, {})
-    fields: dict[Any, Any] = {**vt_helper_field(control)}
+    fields: dict[Any, Any] = {**vt_helper_field(control), **vt_threshold_fields(control, suggested)}
 
     def required(key: str, field: Any) -> dict[Any, Any]:
         return {vol.Required(key, default=control.get(key, CONTROL_DEFAULTS[key])): field}
@@ -2184,12 +2341,6 @@ def control_behaviour_schema(options: dict[str, Any]) -> vol.Schema:
 
     if _relay_path(options):
         return vol.Schema(fields)
-    fields |= {
-        **required("ramp_k_per_min", _number(*CONTROL_BOUNDS["ramp_k_per_min"], 0.1, "K/min")),
-        **required(
-            "decision_interval_min", _number(*CONTROL_BOUNDS["decision_interval_min"], 1, "min")
-        ),
-    }
     if not fixed_off(options) and not heating_writes(control):
         fields |= required("off_setpoint", _number(*CONTROL_BOUNDS["off_setpoint"], 0.5, "°C"))
     return vol.Schema(fields)
@@ -2352,7 +2503,7 @@ def _plain_number(value: object) -> float | None:
     return None
 
 
-def water_limits(options: Mapping[str, Any]) -> dict[str, str]:
+def water_limits(options: Mapping[str, Any], system: str = "°C") -> dict[str, str]:
     """The curve step's (decision 10 of I6): the boiler's maximum and the circuits', which cap
     the water — the lower applies (I8, decision F2: a circuit's is its highest water
     temperature, its default where none; I8.8: the lowest entered of those fed straight from
@@ -2360,38 +2511,24 @@ def water_limits(options: Mapping[str, Any]) -> dict[str, str]:
     params = options.get(PARAMETERS)
     boiler = params.get("max_ch_setpoint") if isinstance(params, Mapping) else None
     entered = [own for own in _straight_maxima(options) if own is not None]
-    return {"boiler_max": _degrees(boiler), "circuit_max": _degrees(min(entered, default=None))}
+    circuit = min(entered, default=None)
+    return {"boiler_max": _degrees(boiler, system), "circuit_max": _degrees(circuit, system)}
 
 
-def _degrees(value: object) -> str:
-    """A stored temperature as the form shows it; anything but a number (none stored, a hand
-    edit) as "—"."""
+def _degrees(value: object, system: str) -> str:
+    """A stored temperature as the form shows it, in Home Assistant's unit ``system`` (I14.13);
+    anything but a number (none stored, a hand edit) as "—"."""
     if isinstance(value, bool) or not isinstance(value, int | float):
         return "—"
-    return f"{value:g} °C"
+    return format_temperature(float(value), system)
 
 
 def apply_control_curve(options: dict[str, Any], user_input: dict[str, Any]) -> None:
+    """The "Heating curve" item's answers: the lowest water temperature and the comfort
+    correction. The curve's own slope and shift stay as stored — the Boiler page's (I14.12)."""
     control = dict(options.get(CONTROL, {}))
-    curve = dict(control.get("curve", {}))
-    # I6: the design outdoor temperature is the building's, one value with the curve's.
-    curve.pop("design_outdoor", None)
-    options[PARAMETERS] = {
-        **options.get(PARAMETERS, {}),
-        "design_outdoor": user_input["design_outdoor"],
-    }
-    shown = CURVE_KEYS if _advanced(options) else ("design_flow",)
-    for key in shown:
-        value = user_input.get(key)
-        if value in (None, "") or value == []:
-            curve.pop(key, None)
-        else:
-            curve[key] = value
-    control["curve"] = curve
-    keys = ["hard_min", "comfort_correction", "comfort_correction_max_k"]
-    if _advanced(options):
-        keys.append("fallback_setpoint")
-    _set_or_drop(control, user_input, tuple(keys))
+    keys = ("hard_min", "comfort_correction", "comfort_correction_max_k")
+    _set_or_drop(control, user_input, keys)
     options[CONTROL] = control
 
 
@@ -2671,8 +2808,6 @@ BOILER_PARAMETER_KEYS = (
     "gas_at_min_power",
     "gas_at_max_power",
 )
-BUILDING_KEYS = ("design_load_kw",)
-ADVANCED_BUILDING_PARAMETERS = ("heating_threshold",)
 
 
 def apply_signals(options: dict[str, Any], user_input: dict[str, Any]) -> None:
@@ -2785,17 +2920,6 @@ def apply_boiler(options: dict[str, Any], user_input: dict[str, Any]) -> None:
         options.pop(MONITOR, None)  # no section where nothing is set: the defaults apply
 
 
-def apply_building(options: dict[str, Any], user_input: dict[str, Any]) -> None:
-    """The building step's answers: each field it shows set, or dropped where left empty; the
-    design outdoor temperature kept where the curve holds it."""
-    building = dict(options.get(BUILDING, {}))
-    _set_or_drop(building, user_input, BUILDING_KEYS)
-    options[BUILDING] = building
-    params = dict(options.get(PARAMETERS, {}))
-    _set_or_drop(params, user_input, building_parameter_keys(options))
-    options[PARAMETERS] = params
-
-
 def circuit_from_input(
     user_input: dict[str, Any],
     circuit_id: str,
@@ -2894,8 +3018,6 @@ def restore_advanced_defaults(options: dict[str, Any]) -> None:
     control = options.get(CONTROL, {})
     for key in CONTROL_ADVANCED_KEYS:
         control.pop(key, None)
-    for key in (ROOM_MODE, "room", ROOM_EXCLUDED, "exponent", "offset"):
-        control.get("curve", {}).pop(key, None)
 
 
 ADVANCED_SIGNALS = tuple(key for key, (_f, simple) in SIGNAL_FIELDS.items() if not simple)
@@ -2935,12 +3057,12 @@ def has_hidden_advanced(options: dict[str, Any]) -> bool:
     control_defaults = (
         curve_defaults
         | _schema_defaults(control_behaviour_schema(advanced))
+        # I14.12: the ramp and the interval, the Boiler page's at the advanced level.
+        | {key: CONTROL_DEFAULTS[key] for key in PACE_KEYS}
         | {RETURN_KEY: alarm_defaults[RETURN_KEY], RETURN_SWITCH_KEY: False}
     )
     return bool(
         any(key in options.get(SIGNALS, {}) for key in ADVANCED_SIGNALS)
-        # I14.18: the hot-water setpoint, switched on at the advanced level.
-        or _mapping(options.get(HOT_WATER)).get(SETPOINT) is True
         or _differ(
             options.get(BOILER, {}),
             # Every field's default: with the signals that show them (I8, decision E1).
@@ -2953,10 +3075,8 @@ def has_hidden_advanced(options: dict[str, Any]) -> bool:
                 "max_ch_setpoint",
                 "gas_at_min_power",
                 "gas_at_max_power",
-                *ADVANCED_BUILDING_PARAMETERS,
             )
         )
-        or "design_load_kw" in options.get(BUILDING, {})
         or len(circuits) > 1
         or any("flow_entity" in c for c in circuits)
         or any(_circuit_alarm_hidden(c) for c in circuits)
@@ -2970,11 +3090,6 @@ def has_hidden_advanced(options: dict[str, Any]) -> bool:
         )
         # The ignored write's reaction is shown at both levels, and a stored one it does not
         # offer only informs (decision 7, Y1): none is hidden.
-        or _differ(
-            control.get("curve", {}),
-            curve_defaults,
-            (ROOM_MODE, "room", ROOM_EXCLUDED, "exponent", "offset"),
-        )
         # PB-71: a fact about the boiler the user gave at the advanced level; "restore
         # defaults" keeps it, as it keeps the other facts.
         or HEATS_ABOVE in control
@@ -3007,10 +3122,9 @@ _PROBLEM_STEPS = {
     "invalid_boiler": "boiler",
     "invalid_circuit": "circuit",
     "invalid_monitor": "monitor",
-    "invalid_building": "building",
     "invalid_freshness": "freshness",
     "invalid_signals": "signals",
-    "invalid_parameters": "building",
+    "invalid_parameters": "boiler",
     "unreadable_options": "signals",
     "invalid_control": "control",
     # I6 (decision 12): an answer of the first panels this version cannot read.
@@ -3044,7 +3158,7 @@ def _hand_back_answer(data: Mapping[str, Any], key: str) -> Any:
 def problem_step(code: str, subject: str | None) -> str:
     """The step where the user can fix a problem the last check found."""
     if code == "implausible_parameter":
-        return "boiler" if subject in BOILER_PARAMETER_KEYS else "building"
+        return "boiler"  # the boiler's are the only parameters entered (I14.11)
     if subject in MODE_STEP_SUBJECTS and code in ("invalid_boiler", "invalid_connection"):
         return "mode"  # I8 (decision D1): the mode panel is a menu item of its own
     if code == "invalid_boiler" and subject in PANEL_BOILER_KEYS:
@@ -3122,18 +3236,14 @@ def control_offered(options: Mapping[str, Any]) -> bool:
 
 def section_shown(options: Mapping[str, Any], section: str) -> bool:
     """A section that does not apply is not on the menu (decision 2): the monitor's thresholds
-    and the building (I8, decision E2) at the simple level, the interface where it asks
-    nothing, control as above."""
+    at the simple level (I8, decision E2) and where no flue-gas limit is asked (I14.14), the
+    interface where it asks nothing, control as above."""
     if section == "monitor":  # I14.14: only the flue-gas limits are asked
         return options.get(LEVEL) == LEVEL_ADVANCED and flue_gas_limits_shown(options)
-    if section == "building":
-        return options.get(LEVEL) == LEVEL_ADVANCED
     if section == INTERFACE:
         return bool(interface_fields(options))  # where there is something to ask (I8, D2)
     if section in CONTROL_ITEMS:
         return control_offered(options) and control_item_shown(options, section)
-    if section == HOT_WATER:
-        return hot_water_offered(options)
     return True
 
 
@@ -3167,6 +3277,8 @@ class _Steps:
     _circuit_warned: dict[str, Any] | None = None  # the circuit last warned of, as answered
     _entity_draft: dict[str, Any] | None = None  # the writable entity's answers so far (A2)
     _relay_draft: dict[str, Any] | None = None  # the relay's answers so far (A2)
+    # I14.13: the temperatures and differences the form last shown had in °F, by key.
+    _shown: Mapping[str, ShownField] = MappingProxyType({})
     _changed: list[str]  # the sections whose answers changed the options, in that order
     _at_menu: dict[str, Any] | None  # the options as the menu last showed them
 
@@ -3209,10 +3321,33 @@ class _Steps:
         if not errors and problem is not None and _problem_shown_on(problem[0], step_id):
             errors = problem[1]
             self._problem = None
+        # I14.13: the temperatures and differences in Home Assistant's unit, and every degree a
+        # text names (its description, a field's, an error) as a placeholder in it.
+        system = self._system_unit()
+        data_schema, self._shown = in_system_unit(data_schema, system)
+        placeholders = {**text_placeholders(system), **kwargs.pop("description_placeholders", {})}
         result: ConfigFlowResult = self.async_show_form(  # type: ignore[attr-defined]
-            step_id=step_id, data_schema=data_schema, errors=errors or {}, **kwargs
+            step_id=step_id,
+            data_schema=data_schema,
+            errors=errors or {},
+            description_placeholders=placeholders,
+            **kwargs,
         )
         return result
+
+    def _system_unit(self) -> str:
+        """Home Assistant's temperature unit: °C or °F (I14.13)."""
+        hass: HomeAssistant = self.hass  # type: ignore[attr-defined]
+        return system_unit(hass.config.units.temperature_unit)
+
+    def _own_units(self, user_input: dict[str, Any] | None) -> dict[str, Any] | None:
+        """The answers of the form last shown with its temperatures and differences back in the
+        plugin's own units (I14.13): °C and K, as stored. Called first by each step whose form
+        has one; once per form shown."""
+        if user_input is None:
+            return None
+        shown, self._shown = self._shown, {}
+        return answers_in_own_units(user_input, shown, self._system_unit())
 
     def _problem_step(self, code: str, subject: str | None) -> str:
         step = problem_step(code, subject)
@@ -3319,8 +3454,10 @@ class _Steps:
             if not errors:
                 errors = unitless_temperature_errors(self.hass, user_input)  # type: ignore[attr-defined]
             if not errors:
-                errors = shared_signal_error(self.options, user_input) or read_back_error(
-                    self.options, user_input
+                errors = (
+                    shared_signal_error(self.options, user_input)
+                    or read_back_error(self.options, user_input)
+                    or hot_water_control_error(self.hass, self.options, user_input)  # type: ignore[attr-defined]
                 )
                 self._shared_with = shared_with(self.options, user_input)
             if not errors and (blocker := await self._async_hand_back_blocker()):
@@ -3383,6 +3520,7 @@ class _Steps:
         return " ".join(text for text in found if text)
 
     async def async_step_boiler(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        user_input = self._own_units(user_input)  # I14.13
         errors: dict[str, str] = {}
         if user_input is not None:
             draft, self._boiler_draft = self._boiler_draft, dict(user_input)
@@ -3452,6 +3590,7 @@ class _Steps:
         (I12.11): the only circuit takes every room and asks for none; with several, each lists
         its own — the first circuit's list starts as every room the new one does not take, as
         the rooms were all its; one left alone again lists none."""
+        user_input = self._own_units(user_input)  # I14.13
         errors: dict[str, str] = {}
         circuits = _circuit_list(self.options)
         index = self._circuit_index or 0
@@ -3665,20 +3804,10 @@ class _Steps:
         areas = [area.name for area in ar.async_get(hass).async_list_areas()]
         return [*areas, *(room_name(hass, room) for room in rooms(hass))]
 
-    async def async_step_building(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        errors: dict[str, str] = {}
-        if user_input is not None:
-            apply_building(self.options, user_input)
-            return await self._after("building")
-        return self._form(
-            step_id="building", data_schema=building_schema(self.options), errors=errors
-        )
-
     async def async_step_monitor(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
+        user_input = self._own_units(user_input)  # I14.13
         if user_input is not None:
             apply_monitor(self.options, user_input)
             return await self._after("monitor")
@@ -3830,6 +3959,7 @@ class _ControlSteps(_Steps):
     ) -> ConfigFlowResult:
         """The writable entity's form; it shows itself again with the fields an answer reveals
         — the hand-back method's own, the heating switch's write type (I8, decisions A2, H1)."""
+        user_input = self._own_units(user_input)  # I14.13
         errors: dict[str, str] = {}
         if user_input is not None:
             shown = entity_form_fields(self.options, self._entity_draft or {})
@@ -3944,6 +4074,7 @@ class _ControlSteps(_Steps):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """The "Heating curve" item (I8, decision H2)."""
+        user_input = self._own_units(user_input)  # I14.13
         if (elsewhere := await self._control_path()) is not None:
             return elsewhere
         errors: dict[str, str] = {}
@@ -3972,19 +4103,20 @@ class _ControlSteps(_Steps):
                 return await self._after("control_curve")
         return self._form(
             step_id="control_curve",
-            data_schema=control_curve_schema(self.options, rooms(self.hass)),
+            data_schema=control_curve_schema(self.options),
             errors=errors,
-            description_placeholders=water_limits(self.options),
+            description_placeholders=water_limits(self.options, self._system_unit()),
         )
 
     async def async_step_control_behaviour(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """The "Control behaviour" item (I8, decision H3), one form for both modes."""
+        user_input = self._own_units(user_input)  # I14.13
         if (elsewhere := await self._control_path()) is not None:
             return elsewhere
         errors: dict[str, str] = {}
-        schema = control_behaviour_schema(self.options)
+        schema = control_behaviour_schema(self.options, vt_threshold_entities(self.hass))
         shown = {str(marker) for marker in schema.schema}
         if user_input is not None:
             hard_min = float(
@@ -3998,6 +4130,8 @@ class _ControlSteps(_Steps):
             )
             if (helper := vt_helper_error(self.hass, user_input.get(VT_HELPER))) is not None:
                 errors[VT_HELPER] = helper
+            elif thresholds := vt_threshold_errors(self.hass, user_input):
+                errors = thresholds
             elif as_setpoint and _outside(user_input.get("off_setpoint"), self._setpoint_bounds()):
                 errors["off_setpoint"] = "off_setpoint_outside_entity_range"
             elif as_setpoint and off_too_close_to_lowest(off, hard_min):
@@ -4014,23 +4148,18 @@ class _ControlSteps(_Steps):
         )
 
     def _curve_problems(self, user_input: dict[str, Any]) -> list[tuple[str, str]]:
-        """X5.8 (P-68) at both levels: the curve's room as entered, else as stored, else its
-        default."""
-        stored = self.options.get(CONTROL, {}).get("curve", {})
-        room = user_input.get("room", stored.get("room", CURVE_DEFAULTS["room"]))
-        return curve_problems(
-            user_input.get("design_flow"),
-            float(user_input["design_outdoor"]),
-            float(room),
-            float(user_input["hard_min"]),
-            highest_water_of(self.options),
-        )
+        """X5.8 (P-68) at both levels, on the stored curve (its slope and shift the Boiler
+        page's, I14.12) with the lowest water temperature as entered."""
+        return curve_problems(stored_curve(self.options), float(user_input["hard_min"]))
 
-    def _lowest_above_max(self, user_input: dict[str, Any]) -> bool:
-        """PB-26: the lowest water temperature as entered above a circuit's or the boiler's
-        maximum, which the hand-back would send first; the options as they stand otherwise."""
+    def _lowest_above_max(
+        self, user_input: dict[str, Any], apply: Any = apply_control_curve
+    ) -> bool:
+        """PB-26: the lowest water temperature above a circuit's or the boiler's maximum, which
+        the hand-back would send first — with the answers ``apply`` takes, the options as they
+        stand otherwise."""
         candidate = copy.deepcopy(self.options)
-        apply_control_curve(candidate, user_input)
+        apply(candidate, user_input)
         control = control_of(candidate)
         return control is not None and lowest_above_max(control.loop.control)
 
@@ -4106,7 +4235,9 @@ class SmartBoilerConfigFlow(_ControlSteps, ConfigFlow, domain=DOMAIN):
     # (I12.10: frost protection is VT's); 25: the zones' section goes, the only circuit takes
     # every room (I12.11: the rooms are VT's); 26: the modulation cap's tick and value go (I14.3);
     # 27: the monitor's values that lost their fields go (I14.14).
-    MINOR_VERSION = 27
+    # 28: the curve is its slope and shift, the building and the fallback setpoint go (I14.11).
+    # 29: a control section that sets the water and holds no slope gets the default (I14.12).
+    MINOR_VERSION = 29
 
     def __init__(self) -> None:
         self.options: dict[str, Any] = {}
@@ -4124,7 +4255,7 @@ class SmartBoilerConfigFlow(_ControlSteps, ConfigFlow, domain=DOMAIN):
     # the menu, in this order, each section shown where it applies.
     SECTIONS = (
         "connection", "mode", "name", INTERFACE, "signals", "boiler", "circuit",
-        "building", "monitor", *CONTROL_ITEMS,
+        "monitor", *CONTROL_ITEMS,
     )  # fmt: skip
 
     def _next_after(self, step: str) -> str:
@@ -4217,11 +4348,12 @@ class SmartBoilerConfigFlow(_ControlSteps, ConfigFlow, domain=DOMAIN):
     async def async_step_finish(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """The entry, made (I14.4): the sections left for later kept, so a repair leads to them;
         where VT runs already, the dialog says to reload it (VT hands its thermostats over only
-        when it starts them)."""
+        when it starts them). A control section that sets the water gets its default slope
+        stored (I14.12)."""
         problem = validate_problem(self.options)
         if problem is not None:
             return await self._back_to_problem(*problem)
-        options = dict(self.options)
+        options = with_default_curve(self.options, rooms(self.hass))
         if later := self._later():
             options[SETUP_LEFT] = later
         return self.async_create_entry(
@@ -4256,6 +4388,9 @@ class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
         self._unreadable: list[str] = []
         # The new relay whose separate-contact tick was asked again (PB-45).
         self._contact_asked_for: str | None = None
+        # I14.22: whether the Boiler page is in the sidebar, answered in its settings and
+        # applied at "Save and finish" through its switch; ``None``: as it is.
+        self._shown_wish: bool | None = None
 
     @property
     def options(self) -> dict[str, Any]:  # type: ignore[override]
@@ -4346,12 +4481,15 @@ class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """The menu (I7): the sections that apply, then "Save and finish"; the description names
-        the sections changed in this flow — closing the window discards them."""
+        the sections changed in this flow — closing the window discards them. Started by the
+        Boiler page's save (``PAGE_START``), the page's own form instead (I14.12)."""
+        if user_input == PAGE_START:
+            return await self.async_step_page()
         menu = [
             item
             for section in (
                 "connection", "mode", INTERFACE, "signals", "freshness", "boiler", "circuit",
-                "building", *CONTROL_ITEMS, "monitor", HOT_WATER,
+                *CONTROL_ITEMS, "monitor", "sidebar",
             )
             if section_shown(self.options, section)
             for item in menu_items(self.options, section)
@@ -4370,6 +4508,88 @@ class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
             step_id="init",
             menu_options=menu,
             description_placeholders={"changes": changes, **circuit_placeholders(self.options)},
+        )
+
+    async def async_step_page(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """I14.12: the numbers the Boiler page changes — no menu offers this form; the page's
+        save fills it with the stored values and its changes, then saves as "Save and finish"
+        does. The checks are the settings' own: the bounds in the form, then the curve against
+        the lowest water temperature and the circuits' and the boiler's maxima."""
+        user_input = self._own_units(user_input)  # I14.13
+        if (elsewhere := await self._control_path()) is not None:
+            return elsewhere
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            candidate = copy.deepcopy(self.options)
+            apply_page(candidate, user_input)
+            hard_min = _mapping(candidate.get(CONTROL)).get(
+                "hard_min", CONTROL_DEFAULTS["hard_min"]
+            )
+            if problems := curve_problems(stored_curve(candidate), float(hard_min)):
+                field, key = problems[0]
+                errors[field] = key
+            elif self._lowest_above_max(user_input, apply_page):
+                errors["hard_min"] = "hard_min_above_max"
+            else:
+                apply_page(self.options, user_input)
+                return await self._after(PAGE_STEP)
+        return self._form(step_id=PAGE_STEP, data_schema=page_schema(self.options), errors=errors)
+
+    async def async_step_sidebar(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """I14.22: the Boiler page's sidebar settings (the owner, 2026-11-30), saved with the
+        others at "Save and finish" and applied at once, without a reload — so a new title
+        never hands control back. Whether the page is in the sidebar is its switch's, shown
+        here where it runs and switched at the save."""
+        errors: dict[str, str] = {}
+        options = self.options
+        if user_input is not None:
+            if SIDEBAR_SHOWN in user_input:
+                self._shown_wish = bool(user_input[SIDEBAR_SHOWN])
+            if (problem := sidebar_problem(user_input)) is None:
+                apply_sidebar(options, user_input)
+                return await self._after("sidebar")
+            errors[SIDEBAR_ICON] = problem
+            options = copy.deepcopy(options)  # the answers shown again, not stored
+            apply_sidebar(options, user_input)
+        return self._form(
+            step_id="sidebar",
+            data_schema=sidebar_schema(options, self._shown_in_form()),
+            errors=errors,
+        )
+
+    def _sidebar_switch(self) -> tuple[str, bool] | None:
+        """The plugin's own switch "Page in the sidebar" of the running entry and whether it is
+        on, where it runs; else ``None`` — the entry not running, the switch disabled."""
+        if getattr(self.config_entry, "runtime_data", None) is None:
+            return None
+        hass: HomeAssistant = self.hass
+        unique_id = f"{self.config_entry.entry_id}_{SIDEBAR_SWITCH_KEY}"
+        entity_id = er.async_get(hass).async_get_entity_id("switch", DOMAIN, unique_id)
+        state = None if entity_id is None else hass.states.get(entity_id)
+        if entity_id is None or state is None or state.state not in (STATE_ON, STATE_OFF):
+            return None
+        return entity_id, state.state == STATE_ON
+
+    def _shown_in_form(self) -> bool | None:
+        switch = self._sidebar_switch()
+        if switch is None:
+            return None
+        return switch[1] if self._shown_wish is None else self._shown_wish
+
+    async def _async_apply_shown(self) -> None:
+        """The page put in the sidebar or taken out as answered, through its switch — as the
+        switch itself does; nothing where the answer is its state, or the switch no longer runs.
+        Its new settings follow once the options are saved."""
+        wish, self._shown_wish = self._shown_wish, None
+        switch = self._sidebar_switch()
+        if wish is None or switch is None or wish == switch[1]:
+            return
+        entity_id = switch[0]
+        service = "turn_on" if wish else "turn_off"
+        await self.hass.services.async_call(
+            "switch", service, {"entity_id": entity_id}, blocking=True
         )
 
     async def async_step_level_hidden(
@@ -4413,23 +4633,6 @@ class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
             description_placeholders={"judged": note},
         )
 
-    async def async_step_hot_water(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        """I14.18: the hot-water setpoint, off by default."""
-        gateways, _loaded = gateways_set_up(self.hass)
-        errors: dict[str, str] = {}
-        if user_input is not None:
-            errors = hot_water_error(self.hass, self.options, user_input, gateways)
-            if not errors:
-                apply_hot_water(self.options, user_input, gateways)
-                return await self._after(HOT_WATER)
-        return self._form(
-            step_id=HOT_WATER,
-            data_schema=hot_water_schema(self.options, gateways),
-            errors=errors,
-        )
-
     async def async_step_save(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         # A confirmation holds for the save right after it only: any way back to a step asks
         # again at the next save.
@@ -4471,6 +4674,7 @@ class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
             return await self.async_step_confirm_blocking()
         if (refused := await self._async_apply_wish()) is not None:
             return refused
+        await self._async_apply_shown()
         entry = self.config_entry
         if entry.state in (ConfigEntryState.SETUP_ERROR, ConfigEntryState.SETUP_RETRY):
             # The failed setup left no update listener to reload it (H9): the new options are
@@ -4489,8 +4693,11 @@ class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
         ]
 
     def _with_left(self) -> dict[str, Any]:
-        """The options saved: the sections left since the setup that are still left."""
-        options = {key: value for key, value in self.options.items() if key != SETUP_LEFT}
+        """The options saved: the sections left since the setup that are still left; a control
+        section that sets the water and holds no slope gets its default one, stored once
+        (I14.12, the owner's decision of 2026-11-30)."""
+        stored = with_default_curve(self.options, rooms(self.hass))
+        options = {key: value for key, value in stored.items() if key != SETUP_LEFT}
         if left := self._left():
             options[SETUP_LEFT] = left
         return options
@@ -4594,6 +4801,8 @@ class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
         text = texts.get(f"component.{DOMAIN}.exceptions.blocked_{blocker}.message")
         if not text:
             return blocker
+        for name, value in text_placeholders(self._system_unit()).items():  # I14.13
+            text = text.replace(f"{{{name}}}", value)
         at = text.find("{count}")  # the sentence counting the others (P-74)
         if at < 0:
             return text

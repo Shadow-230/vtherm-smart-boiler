@@ -231,6 +231,6 @@ boilers use OpenTherm IDs 16 and 24 (the thermostat-like mode).
   Boiler page, Home Assistant's units; the monitor's judgements without settings, the boiler
   stopping once the rooms are warm, the boiler's states on the page; hot water as the boiler does
   it; the plugin's memory (the owner's decisions of 2026-11-29/30; its first part released as
-  0.2.3-beta.2, the rest in 0.2.3-beta.3, before the device templates)
+  0.2.3-beta.2, the rest as 0.2.3-beta.3, before the device templates)
 - Device templates — `docs/en/development/plans/plan-device-templates.md`: one parameter file per
   boiler device, after the first release (the user's decisions of 2026-11-22)

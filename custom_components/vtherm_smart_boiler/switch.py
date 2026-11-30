@@ -55,7 +55,7 @@ class SidebarPageSwitch(SmartBoilerEntity, SwitchEntity, RestoreEntity):
         if last is not None and last.state == STATE_OFF:
             self._attr_is_on = False
         if self._attr_is_on:
-            await async_show_panel(self.hass, self.coordinator.config_entry.entry_id)
+            await async_show_panel(self.hass, self.coordinator.config_entry)
 
     async def async_will_remove_from_hass(self) -> None:
         """A reload keeps the page: taking it away throws a user on it off with an error, and
@@ -79,7 +79,7 @@ class SidebarPageSwitch(SmartBoilerEntity, SwitchEntity, RestoreEntity):
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         self._attr_is_on = True
-        await async_show_panel(self.hass, self.coordinator.config_entry.entry_id)
+        await async_show_panel(self.hass, self.coordinator.config_entry)
         self.async_write_ha_state()
 
     async def async_turn_off(self, **kwargs: Any) -> None:

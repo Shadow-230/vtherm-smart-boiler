@@ -232,6 +232,6 @@ kotły używają identyfikatorów OpenTherm 16 i 24 (tryb „jak termostat”).
   liczby na stronie Kocioł, jednostki Home Assistanta; oceny monitora bez ustawień, kocioł
   stający, gdy pokoje są ciepłe, stany kotła na stronie; ciepła woda tak, jak robi to kocioł;
   pamięć wtyczki (decyzje właściciela z 2026-11-29/30; pierwsza część wydana jako 0.2.3-beta.2,
-  reszta w 0.2.3-beta.3, przed szablonami urządzeń)
+  reszta jako 0.2.3-beta.3, przed szablonami urządzeń)
 - Szablony urządzeń — `docs/en/development/plans/plan-device-templates.md`: jeden plik parametrów na
   urządzenie kotła, po pierwszym wydaniu (decyzje użytkownika z 2026-11-22)

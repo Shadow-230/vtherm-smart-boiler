@@ -25,6 +25,12 @@ JOURNAL_STORE_VERSION = 1
 # The rooms' history, ``<DOMAIN>.<entry_id>.rooms``: what the plugin read of each room through
 # ``vtherm_api`` over the last ``HISTORY_DAYS`` (I12.7b), kept apart from the entry's store.
 ROOMS_STORE_VERSION = 1
+# The built-in "heat now" (I14.21), ``<DOMAIN>.<entry_id>.heat_now``: the runs of the last 24 hours
+# and the hot-water setpoint a run must put back, written before its raise.
+HEAT_NOW_STORE_VERSION = 1
+# The history's copy, ``<DOMAIN>.<entry_id>.history``: the rolling history's recorded series as
+# the plugin last held them — a cache, so a start reads the recorder only since it was written.
+HISTORY_STORE_VERSION = 1
 # In the entry's store: the control state lives in its own store (0.2.2 on). Without it, the
 # entry's store is 0.2.1's, whose "control" copy is the state.
 CONTROL_STORE_MARKER = "control_store"
@@ -59,6 +65,13 @@ ZONES = "zones"
 BUILDING = "building"
 # I14.4: the sections the setup left for later, kept in the options until confirmed there.
 SETUP_LEFT = "setup_left"
+# I14.22: the Boiler page's sidebar settings — its title, its icon and whether only
+# administrators see it; with the level, what a save applies without reloading the entry.
+SIDEBAR = "sidebar"
+SIDEBAR_TITLE = "title"
+SIDEBAR_ICON = "icon"
+SIDEBAR_ADMINS_ONLY = "admins_only"
+NOT_RELOADED = frozenset({LEVEL, SIDEBAR})
 REFERENCE_ROOM = "reference_room"  # removed in I8.1; the migration drops what is stored
 MONITOR = "monitor"
 FRESHNESS = "freshness"
@@ -77,6 +90,17 @@ READ_BACK_SIGNALS: Mapping[str, str] = {
     "ch_setpoint": "confirmed_entity",
     CH_ENABLED: "ch_confirmed_entity",
 }
+# I14.20: the user's own hot-water controls, picked with the signals: the Boiler page shows them
+# and lets an administrator use them through Home Assistant's own actions — the hot-water
+# setpoint's writable entity, hot water's on/off, and a "heat now" script or button. The plugin
+# writes to hot water only in its built-in "heat now" (I14.21), through the setpoint's entity,
+# and puts the value back; hot water's on/off it never writes.
+DHW_SETPOINT_CONTROL = "dhw_setpoint_control"
+DHW_ENABLE_CONTROL = "dhw_enable_control"
+DHW_HEAT_NOW = "dhw_heat_now"
+HOT_WATER_CONTROLS = (DHW_SETPOINT_CONTROL, DHW_ENABLE_CONTROL, DHW_HEAT_NOW)
+# The signals section's fields that are no boiler signal: no age limit, nothing the monitor reads.
+NOT_SIGNALS = frozenset({CH_ENABLED, *HOT_WATER_CONTROLS})
 
 # Clocks.
 TICK_SECONDS = 30
@@ -86,6 +110,9 @@ CONTROL_TICK_SECONDS = 10
 SUMMARY_SECONDS = 300
 FORECAST_SECONDS = 30 * 60
 HISTORY_DAYS = 8
+# The full read of the recorder pauses this long after each piece it reads, so Home Assistant's
+# database executor and start-up stay free meanwhile (provisional, K4).
+HISTORY_READ_PAUSE_S = 0.25
 REFRESH_COOLDOWN_SECONDS = 10
 
 
@@ -107,6 +134,14 @@ def journal_store_key(entry_id: str) -> str:
 
 def rooms_store_key(entry_id: str) -> str:
     return f"{DOMAIN}.{entry_id}.rooms"
+
+
+def heat_now_store_key(entry_id: str) -> str:
+    return f"{DOMAIN}.{entry_id}.heat_now"
+
+
+def history_store_key(entry_id: str) -> str:
+    return f"{DOMAIN}.{entry_id}.history"
 
 
 def stored_flag(raw: object) -> bool:
