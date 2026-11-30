@@ -392,6 +392,9 @@ Added by the owner (2026-11-30), for 0.2.3-beta.3:
 - **A burner-modulation card** on the page and in the card picker: the current modulation (the
   burner off shown as off, not 0 %), the day's highest and the mean while burning, and the last
   24 h — the line broken while the flame is off; no limit line (the cap is gone).
+- **A mixed circuit split** (the owner, 2026-11-30: "too blended together"): a tee after the pump
+  or valve, a branch to the radiator and one to the floor loop at least 32 units apart, each
+  returning to a shared return, each named under it; smaller with 4–5 circuits.
 
 Built (2026-11-30): the coil reuses the floor loop's gradient; the domestic pipes 4 wide without
 flow dashes, joined to the tank's right wall, never touching a heating pipe, valve, pump or

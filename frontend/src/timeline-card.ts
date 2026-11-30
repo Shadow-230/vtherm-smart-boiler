@@ -50,7 +50,8 @@ export class SmartBoilerTimeline extends LitElement {
   declare from: number;
   declare to: number;
   declare at: number | null;
-  /** "loading", "ready", or an error's text. */
+  /** "loading", "reconnecting" (the connection dropped before the day was read), "ready", or an
+   * error's text. */
   declare status: string;
   /** Shown on its own, as a card: the moment picked shows here only. */
   declare alone: boolean;
@@ -127,6 +128,8 @@ export class SmartBoilerTimeline extends LitElement {
     const body =
       this.status === "loading"
         ? html`<p class="muted">${this.t("timeline.loading")}</p>`
+        : this.status === "reconnecting"
+          ? html`<p class="muted">${this.t("panel.reconnecting")}</p>`
         : this.status !== "ready"
           ? html`<p class="error" role="alert">${this.t("timeline.error", { message: this.status })}</p>`
           : this.chart(lang);

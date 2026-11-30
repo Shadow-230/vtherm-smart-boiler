@@ -49,6 +49,19 @@ const VIEWS = [
   { name: "column-420-pl-combi-hot-water", width: 900, height: 900, query: "?combi=1&dhw=1&cards=1&column=420", scale: 2, cards: true, column: true },
   { name: "column-420-en", width: 900, height: 900, query: "?lang=en&cards=1&column=420", scale: 2, cards: true, column: true },
   { name: "desktop-pl-one-circuit", width: 1280, height: 900, query: "?one=1", scale: 1 },
+  // The owner, 2026-11-30: a circuit feeding radiators and underfloor split into two branches — on
+  // a phone in the dark, in a narrow card where its emitters' names show at their smallest, with
+  // four circuits on the page, and five in one wide card and on a phone.
+  { name: "phone-pl-one-circuit-dark", width: 390, height: 844, query: "?one=1&dark=1", scale: 2 },
+  { name: "column-520-en-one-circuit", width: 900, height: 900, query: "?lang=en&one=1&cards=1&column=520", scale: 2, cards: true, column: true },
+  { name: "desktop-pl-four-circuits", width: 1280, height: 900, query: "?circuits=4", scale: 2 },
+  { name: "wide-pl-five-circuits-dark", width: 1280, height: 1100, query: "?circuits=5&dark=1&cards=1&column=1200", scale: 1, cards: true, column: true },
+  { name: "phone-en-five-circuits", width: 390, height: 844, query: "?lang=en&circuits=5", scale: 2 },
+  // The owner, 2026-11-30: five circuits' names and how each is fed, on the page at 1280 px, where
+  // they ran into each other, and in a card a little wider than one that lists them instead.
+  { name: "desktop-pl-five-circuits", width: 1280, height: 900, query: "?circuits=5", scale: 2 },
+  { name: "desktop-en-five-circuits-dark", width: 1280, height: 900, query: "?lang=en&circuits=5&dark=1", scale: 1 },
+  { name: "column-520-pl-five-circuits", width: 900, height: 900, query: "?circuits=5&cards=1&column=520", scale: 2, cards: true, column: true },
   // The burner's modulation without its signal mapped: the card says where to map it.
   { name: "desktop-en-no-modulation", width: 1280, height: 900, query: "?lang=en&nomod=1", scale: 1 },
   // I14.12: the page's numbers changed on the curve card, the VT thresholds tile; a fresh entry
@@ -71,6 +84,9 @@ const VIEWS = [
   { name: "desktop-en-fahrenheit-heat-now", width: 1280, height: 900, query: "?lang=en&f=1&heatnow=1", scale: 1, heatNow: true },
   { name: "phone-en-fahrenheit-dark", width: 390, height: 844, query: "?lang=en&f=1&dark=1", scale: 1 },
   { name: "desktop-en-fahrenheit-status", width: 1280, height: 720, query: "?lang=en&f=1#status", scale: 1 },
+  // The owner's report of 2026-11-30: on a phone, the status tab opened as the connection drops —
+  // it waits for the connection, then shows; no error in red.
+  { name: "phone-pl-status-reconnect", width: 390, height: 844, query: "?drop=1#status", scale: 1, drop: true },
 ];
 
 // The boiler's body and the tank in the drawing's units (schematic.ts, `drawSchematic`; the view box
@@ -78,10 +94,29 @@ const VIEWS = [
 const BOILER = { x1: 60, y1: 110, x2: 210, y2: 360 };
 const TANK = { x1: 255, y1: 195, x2: 345, y2: 415 };
 
+/** The texts in red the page shows ("[role=alert]"), through every shadow root; and whether
+ * "[object Object]" shows anywhere. */
+function alertsShown() {
+  const alerts = [];
+  let objectText = false;
+  const walk = (root) => {
+    for (const element of root.querySelectorAll("*")) {
+      if (element.getAttribute("role") === "alert") alerts.push(element.textContent.trim());
+      if (element.shadowRoot) {
+        if (element.shadowRoot.textContent.includes("[object Object]")) objectText = true;
+        walk(element.shadowRoot);
+      }
+    }
+  };
+  walk(document);
+  return { alerts, objectText };
+}
+
 // Every schematic on the page: no two labels overlap, the boiler's state stays inside its body and
 // clear of the flame, the words beside the drawing stay off the boiler and the tank, and none leaves
-// the card. A word is measured by its text, a value by its badge; the badges sit on the pipes, so
-// they may touch the boiler's edge.
+// the card or runs below the drawing. A word is measured by its text, a value by its badge, a
+// circuit's name and how it is fed by their block, which cuts what does not fit; the badges sit on
+// the pipes, so they may touch the boiler's edge.
 function schematicProblems({ BOILER, TANK }) {
   const all = (root, tag, found = []) => {
     for (const element of root.querySelectorAll("*")) {
@@ -105,7 +140,8 @@ function schematicProblems({ BOILER, TANK }) {
     const flame = root.querySelector("svg.flame").getBoundingClientRect();
     const host = schematic.getBoundingClientRect();
     const extent = (span) => {
-      if (!span.classList.contains("text") && !span.classList.contains("inside")) return span.getBoundingClientRect();
+      const words = span.classList.contains("text") || span.classList.contains("inside");
+      if (!words || span.classList.contains("named")) return span.getBoundingClientRect();
       const range = document.createRange();
       range.selectNodeContents(span);
       return range.getBoundingClientRect();
@@ -121,6 +157,7 @@ function schematicProblems({ BOILER, TANK }) {
     labels.forEach((a, i) => {
       for (const b of labels.slice(i + 1)) if (meets(a.rect, b.rect)) problems.push(`"${a.text}" overlaps "${b.text}"`);
       if (a.rect.left < host.left || a.rect.right > host.right) problems.push(`"${a.text}" leaves the card`);
+      if (a.rect.bottom > d.bottom + 0.5) problems.push(`"${a.text}" runs below the drawing`);
       if (a.inside) {
         const r = a.rect;
         if (r.left < boiler.left || r.right > boiler.right || r.top < boiler.top || r.bottom > boiler.bottom)
@@ -160,6 +197,13 @@ for (const view of VIEWS) {
     return route.fulfill({ path: file, contentType });
   });
   await page.goto(`http://preview.local/index.html${view.query}`);
+  if (view.drop) {
+    await page.getByText("Ponowne łączenie z Home Assistant…").waitFor();
+    await page.screenshot({ path: join(out, `${view.name}-waiting.png`), fullPage: true });
+    const waiting = await page.evaluate(alertsShown);
+    if (waiting.alerts.length || waiting.objectText) errors.push(`in red while reconnecting: ${JSON.stringify(waiting)}`);
+    await page.evaluate(() => window.reconnect());
+  }
   await page
     .locator(
       view.query.includes("#burner")
@@ -183,6 +227,11 @@ for (const view of VIEWS) {
     await page.locator("vtherm-smart-boiler-schematic-card").screenshot({ path: join(out, `${view.name}-schematic.png`) });
   }
   for (const problem of await page.evaluate(schematicProblems, { BOILER, TANK })) errors.push(`schematic: ${problem}`);
+  if (view.drop) {
+    const shown = await page.evaluate(alertsShown);
+    if (shown.alerts.length || shown.objectText) errors.push(`in red after reconnecting: ${JSON.stringify(shown)}`);
+    if (await page.getByText("Ponowne łączenie z Home Assistant…").count()) errors.push("still reconnecting");
+  }
   const pageWidth = await page.evaluate(() => document.documentElement.scrollWidth);
   if (pageWidth > view.width) errors.push(`the page is ${pageWidth} px wide on a ${view.width} px screen`);
   if (view.settings) {

@@ -90,6 +90,10 @@ export class SmartBoilerSchematic extends LitElement {
               <path class="floor on" d=${paths.floorOn}></path>
               <path class="rad off" d=${paths.radOff}></path>
               <path class="rad on" d=${paths.radOn}></path>
+              <path class="floor off" d=${paths.branchFloorOff}></path>
+              <path class="floor on" d=${paths.branchFloorOn}></path>
+              <path class="rad off" d=${paths.branchRadOff}></path>
+              <path class="rad on" d=${paths.branchRadOn}></path>
               <path class="flow" d=${paths.flow}></path>
               <path class="arrow red" d=${paths.arrRed}></path>
               <path class="arrow blue" d=${paths.arrBlue}></path>
@@ -111,12 +115,22 @@ export class SmartBoilerSchematic extends LitElement {
           ${view.labels.map((label) => {
             const room = label.room == null ? "" : `; max-width: ${percent(label.room, 0, VIEW_BOX.width)}`;
             const style = `left: ${percent(label.x, VIEW_BOX.x, VIEW_BOX.width)}; top: ${percent(label.y, VIEW_BOX.y, VIEW_BOX.height)}${room}`;
+            if (label.detail != null) {
+              // A circuit's name and how it is fed; a value keeps its unit on its line.
+              const detail = label.detail.replace(/ (?=°)/g, " ");
+              return html`<span
+                class="text named${label.minor ? " minor" : ""}${label.small ? " small" : ""}"
+                style=${style}
+                title=${`${label.text}\n${label.detail}`}
+                ><span class="name">${label.text}</span><span class="fed">${detail}</span></span
+              >`;
+            }
             return label.caption
               ? html`<span class="captioned" style=${style}
                   ><span class="text">${label.caption}</span><span class="${label.kind}">${label.text}</span></span
                 >`
               : html`<span
-                  class="${label.kind}${label.minor ? " minor" : ""}${label.end ? " end" : ""}${label.wrap ? " wrap" : ""}${label.pipe ? ` pipe ${label.pipe}` : ""}"
+                  class="${label.kind}${label.minor ? " minor" : ""}${label.end ? " end" : ""}${label.start ? " start" : ""}${label.small ? " small" : ""}${label.wrap ? " wrap" : ""}${label.pipe ? ` pipe ${label.pipe}` : ""}"
                   style=${style}
                   >${label.text}</span
                 >`;
@@ -328,6 +342,13 @@ export class SmartBoilerSchematic extends LitElement {
     .text.end {
       transform: translate(-100%, -50%);
     }
+    .text.start {
+      transform: translate(0, -50%);
+    }
+    /* An emitter's name under it, in a circuit feeding both. */
+    .text.small {
+      font-size: clamp(7px, 1.3cqw, 10.5px);
+    }
     /* The boiler's state wraps inside its body (150 of the drawing's 1000 wide) at any width. */
     .inside.wrap {
       font-size: clamp(7.5px, 1.55cqw, 12px); /* a long word still fits the boiler's body */
@@ -345,6 +366,32 @@ export class SmartBoilerSchematic extends LitElement {
     }
     .text.pipe.above {
       transform: translateY(-100%);
+    }
+    /* A circuit's name and how it is fed: one block hanging under the return pipe, centred on the
+       circuit and wrapping to its share of the width (its max-width). A name past two lines, how it
+       is fed past three (four in the smaller words of four or five circuits), or a word wider than
+       the share, is cut with an ellipsis; the whole text is the block's tooltip. Five lines, six
+       smaller, fit between the return pipe and the drawing's bottom. */
+    .text.named {
+      transform: translate(-50%, 0);
+      width: max-content;
+      white-space: normal;
+      text-align: center;
+      line-height: 1.1;
+      pointer-events: auto;
+    }
+    .named > span {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .named > .fed {
+      -webkit-line-clamp: 3;
+    }
+    .named.small > .fed {
+      -webkit-line-clamp: 4;
     }
     /* A value with its name above it, as one block. */
     .captioned {

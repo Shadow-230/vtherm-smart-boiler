@@ -3,7 +3,11 @@
     "title": "Boiler",
     "loading": "Loading…",
     "not_running": "Smart Boiler is not running. Check its entry under Settings → Devices & services.",
-    "error": "The page could not read Smart Boiler's data: {message}"
+    "error": "The page could not read Smart Boiler's data: {message}",
+    "reconnecting": "Reconnecting to Home Assistant…",
+    "connection_lost": "the connection to Home Assistant dropped; try again",
+    "error_code": "error code {code}",
+    "unknown_error": "no details given"
   },
   "status": {
     "monitoring": "Monitoring",
@@ -150,6 +154,8 @@
     "other": "other automation",
     "other_need": "other automation · needs {value}",
     "boiler_mixed": "mixed by the boiler",
+    "emitter_radiator": "radiators",
+    "emitter_floor": "underfloor",
     "takes_heat": "takes heat",
     "no_heat": "takes no heat",
     "legend_hot": "hot water",

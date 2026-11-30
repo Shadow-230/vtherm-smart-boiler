@@ -5,7 +5,8 @@
   ?lang=en|pl, ?dark=1, ?user=1 (a user who is not an administrator), ?dhw=1 (hot water),
   ?combi=1 (a combi boiler), ?flame=0 (called for heat, the burner between burns), ?one=1 (one
   circuit straight from the boiler feeding radiators and underfloor, the boiler's own maximum
-  65 °C below the circuit's 70 °C), ?nomod=1 (no modulation signal mapped),
+  65 °C below the circuit's 70 °C), ?circuits=4|5 (that many circuits, two of them feeding
+  radiators and underfloor, one taking heat), ?nomod=1 (no modulation signal mapped),
   ?cards=1&column=340 (the cards in one dashboard column of that width, in px), ?fresh=1 (a
   fresh entry: the default curve, slope 1.2, and VT's thresholds not picked), ?heatnow=1|waiting|
   done|limit|retrying|not_returned (the plugin's built-in "heat now" in place of the user's script:
@@ -83,7 +84,11 @@
     entity("binary_sensor.dhw_enabled", "on"),
     entity("switch.dhw_enable", "on", { friendly_name: lang === "pl" ? "C.w.u. włącz" : "Hot water on" }),
     entity("script.heat_now", "off", { friendly_name: lang === "pl" ? "skrypt „Grzej wodę”" : "“Heat water” script" }),
-    entity("sensor.calling", "2", { calling_zones: [zones[0], zones[1]], calling_circuits: circuitsOf([zones[0], zones[1]]) }),
+    entity("sensor.calling", "2", {
+      calling_zones: [zones[0], zones[1]],
+      // ?circuits=4|5: the ground floor's rooms call too.
+      calling_circuits: [...circuitsOf([zones[0], zones[1]]), ...(query.get("circuits") ? ["ground"] : [])],
+    }),
     entity("sensor.starts_per_hour", "1.6", { unit_of_measurement: "/h" }),
     entity("sensor.median_burn", "17", { unit_of_measurement: "min" }),
     entity("sensor.short_burn_share", "9", { unit_of_measurement: "%" }),
@@ -137,6 +142,16 @@
   ]);
   const combi = query.get("combi");
   const one = query.get("one");
+  // ?circuits=4|5: that many circuits sharing the width: one feeding radiators and underfloor
+  // straight from the boiler, taking heat, next to one behind other automation's mixer, which
+  // needs 55 °C; another feeding both behind its own mixer; at five, an underfloor one behind a
+  // thermostatic valve — the longest words under the circuits.
+  const many = Math.min(5, Math.max(0, Number(query.get("circuits")) || 0));
+  const sampleCircuit = (id, pl, en, control, emitters, extra = {}) => ({
+    id, name: lang === "pl" ? pl : en, control, fixed_temperature: null, max_flow: null, needed: null,
+    zones: emitters.map((emitter, k) => ({ entity_id: `climate.${id}_${k}`, emitter })),
+    ...extra,
+  });
   const fresh = query.get("fresh");
   const heatnow = query.get("heatnow");
   const installation = {
@@ -156,7 +171,12 @@
         fixed_temperature: 35, max_flow: 45, needed: null,
         zones: [zones[0], zones[3]].map((z) => ({ entity_id: z, emitter: "underfloor" })),
       },
-    ].slice(0, one ? 1 : 2),
+    ].slice(0, one || many ? 1 : 2).concat(many ? [
+      sampleCircuit("ground", "Parter", "Ground floor", "unmixed_shared", ["radiator", "underfloor"]),
+      sampleCircuit("garage", "Garaż", "Garage", "separate", ["radiator"], { needed: 55 }),
+      sampleCircuit("annex", "Oficyna", "Annex", "separate", ["radiator", "underfloor"]),
+      sampleCircuit("workshop", "Warsztat", "Workshop", "passive_fixed", ["underfloor"], { fixed_temperature: 35 }),
+    ].slice(0, many - 1) : []),
     signals: {
       flame: "binary_sensor.flame", flow: "sensor.flow", return: "sensor.return", outdoor: "sensor.outdoor",
       modulation: "sensor.modulation", dhw_active: "binary_sensor.dhw", pressure: "sensor.pressure",
@@ -465,6 +485,23 @@
       return (key) => flat[key] ?? "";
     },
   };
+  // ?drop=1: the connection drops as the page opens (the owner's report of 2026-11-30): every read
+  // fails as Home Assistant's library fails it, until window.reconnect() brings the connection back.
+  if (query.get("drop")) {
+    const listeners = [];
+    const read = hass.callWS;
+    let down = true;
+    hass.connection = {
+      addEventListener: (event, listener) => event === "ready" && listeners.push(listener),
+      removeEventListener: (event, listener) => listeners.includes(listener) && listeners.splice(listeners.indexOf(listener), 1),
+    };
+    hass.callWS = (m) =>
+      down ? Promise.reject({ type: "result", success: false, error: { code: 3, message: "Connection lost" } }) : read(m);
+    window.reconnect = () => {
+      down = false;
+      listeners.slice().forEach((listener) => listener(hass.connection));
+    };
+  }
   const panel = document.querySelector("vtherm-smart-boiler-panel");
   if (query.get("cards")) {
     // ?cards=1: the cards on a dashboard-like grid instead of the page.

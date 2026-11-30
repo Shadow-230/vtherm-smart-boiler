@@ -40,7 +40,8 @@ export class SmartBoilerModulation extends LitElement {
   declare to: number;
   /** The moment the 24 h card picks: `null` for now. */
   declare at: number | null;
-  /** "loading", "ready", or an error's text. */
+  /** "loading", "reconnecting" (the connection dropped before the day was read), "ready", or an
+   * error's text. */
   declare status: string;
 
   constructor() {
@@ -101,6 +102,8 @@ export class SmartBoilerModulation extends LitElement {
       </div>
       ${this.status === "loading"
         ? html`<p class="muted">${this.t("modulation.loading")}</p>`
+        : this.status === "reconnecting"
+          ? html`<p class="muted">${this.t("panel.reconnecting")}</p>`
         : this.status !== "ready"
           ? html`<p class="error" role="alert">${this.t("modulation.error", { message: this.status })}</p>`
           : day && this.history?.[installation.signals.modulation]?.length

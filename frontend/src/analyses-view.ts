@@ -18,7 +18,9 @@ import {
 } from "./analyses";
 import { formatDifference, formatNumber, formatTemperature } from "./format";
 import { dayLabel } from "./journal";
+import { errorText } from "./errors";
 import { localize } from "./localize";
+import { Reconnect } from "./reconnect";
 import { homeZone, zonesDiffer } from "./time";
 import type { HomeAssistant, Installation } from "./types";
 import { differenceFromShown, temperatureUnit, toShown } from "./units";
@@ -49,6 +51,7 @@ export class SmartBoilerAnalyses extends LitElement {
   /** The day or the hour the pointer is on: its text. */
   declare hovered: string;
   private timer: number | undefined;
+  private readonly retry = new Reconnect(this, () => this.hass?.connection);
   private resize?: ResizeObserver;
 
   constructor() {
@@ -94,9 +97,11 @@ export class SmartBoilerAnalyses extends LitElement {
     try {
       this.answer = await this.hass.callWS<DaysAnswer>({ type: "vtherm_smart_boiler/days" });
       this.error = "";
+      this.retry.done("days");
     } catch (err) {
-      const message = (err as { message?: unknown })?.message;
-      this.error = this.t("analyses.error", { message: typeof message === "string" ? message : String(err) });
+      // A dropped connection: the tab keeps what it shows and reads again once it is back.
+      if (this.retry.dropped(err, "days", () => this.fetchDays())) return;
+      this.error = this.t("analyses.error", { message: errorText(err, this.hass?.language) });
     }
   }
 
@@ -304,8 +309,11 @@ export class SmartBoilerAnalyses extends LitElement {
     if (!this.hass || !this.installation) return nothing;
     const answer = this.answer;
     if (this.error) return html`<p class="error card" role="alert">${this.error}</p>`;
-    if (!answer) return nothing;
-    return html`${this.signatureCard(answer)} ${this.startsCard(answer)}`;
+    const reconnecting = this.retry.waiting
+      ? html`<p class="muted small">${this.t("panel.reconnecting")}</p>`
+      : nothing;
+    if (!answer) return reconnecting;
+    return html`${reconnecting}${this.signatureCard(answer)} ${this.startsCard(answer)}`;
   }
 
   static styles = css`

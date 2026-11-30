@@ -3,7 +3,11 @@
     "title": "Kocioł",
     "loading": "Wczytywanie…",
     "not_running": "Smart Boiler nie działa. Sprawdź jego wpis w Ustawienia → Urządzenia i usługi.",
-    "error": "Strona nie mogła odczytać danych Smart Boiler: {message}"
+    "error": "Strona nie mogła odczytać danych Smart Boiler: {message}",
+    "reconnecting": "Ponowne łączenie z Home Assistant…",
+    "connection_lost": "połączenie z Home Assistant zostało przerwane, spróbuj ponownie",
+    "error_code": "błąd o kodzie {code}",
+    "unknown_error": "brak szczegółów"
   },
   "status": {
     "monitoring": "Obserwacja",
@@ -150,6 +154,8 @@
     "other": "inna automatyka",
     "other_need": "inna automatyka · potrzeba {value}",
     "boiler_mixed": "mieszany przez kocioł",
+    "emitter_radiator": "grzejniki",
+    "emitter_floor": "podłogówka",
     "takes_heat": "bierze ciepło",
     "no_heat": "nie bierze ciepła",
     "legend_hot": "gorąca woda",

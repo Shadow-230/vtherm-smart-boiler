@@ -6,9 +6,11 @@
 // saves the curve, after confirming. The plugin loads this module on every page of Home
 // Assistant while it runs, so the cards are in the card picker.
 import { LitElement, css, html, nothing } from "lit";
+import { errorInfo, errorText } from "./errors";
 import { localize } from "./localize";
 import "./overview";
 import type { Part } from "./overview";
+import { Reconnect } from "./reconnect";
 import type { HomeAssistant, Installation } from "./types";
 import { followUnit } from "./units";
 
@@ -45,6 +47,7 @@ export class SmartBoilerCard extends LitElement {
   declare load: Load;
   protected kind: CardKind = CARDS[0];
   private requested = false;
+  private readonly retry = new Reconnect(this, () => this.hass?.connection);
 
   constructor() {
     super();
@@ -74,14 +77,15 @@ export class SmartBoilerCard extends LitElement {
     if (!this.hass) return;
     try {
       const installation = await this.hass.callWS<Installation>({ type: "vtherm_smart_boiler/installation" });
+      this.retry.done("installation");
       this.load = { kind: "ready", installation };
     } catch (err) {
-      const code = (err as { code?: unknown })?.code;
-      const message = (err as { message?: unknown })?.message;
+      // A dropped connection: the card keeps what it shows and asks again once it is back.
+      if (this.retry.dropped(err, "installation", () => this.fetchInstallation())) return;
       this.load =
-        code === "not_running"
+        errorInfo(err).code === "not_running"
           ? { kind: "not_running" }
-          : { kind: "error", message: typeof message === "string" ? message : String(err) };
+          : { kind: "error", message: errorText(err, this.hass?.language) };
     }
   }
 
@@ -90,15 +94,18 @@ export class SmartBoilerCard extends LitElement {
   }
 
   render() {
+    const reconnecting = this.retry.waiting ? this.t("panel.reconnecting") : "";
     switch (this.load.kind) {
       case "loading":
-        return html`<div class="card note">${this.t("panel.loading")}</div>`;
+        return html`<div class="card note">
+          ${this.t("panel.loading")} ${reconnecting ? html`<div class="small">${reconnecting}</div>` : nothing}
+        </div>`;
       case "not_running":
         return html`<div class="card note">${this.t("panel.not_running")}</div>`;
       case "error":
         return html`<div class="card note error" role="alert">${this.t("panel.error", { message: this.load.message })}</div>`;
       case "ready":
-        return html`<vtherm-smart-boiler-overview
+        return html`${reconnecting ? html`<div class="note small">${reconnecting}</div>` : nothing}<vtherm-smart-boiler-overview
           .parts=${[this.kind.part]}
           .hass=${this.hass}
           .installation=${this.load.installation}
@@ -125,6 +132,9 @@ export class SmartBoilerCard extends LitElement {
     }
     .error {
       color: var(--error-color, #db4437);
+    }
+    .small {
+      font-size: 14px;
     }
   `;
 }

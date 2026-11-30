@@ -9,6 +9,7 @@ import {
   modeOf,
   schematicView,
 } from "./schematic";
+import type { Paths } from "./schematic";
 import type { CircuitInfo, HassEntity, Installation } from "./types";
 
 function entity(entity_id: string, state: string, attributes: Record<string, unknown> = {}): HassEntity {
@@ -142,39 +143,28 @@ describe("the drawing", () => {
     expect(xs).toEqual([530, 710, 890]);
   });
 
-  it("draws a radiator and a floor side by side on a circuit that feeds both, moving together (N31)", () => {
+  it("splits a circuit that feeds both into a radiator and a floor, both moving (N31)", () => {
     const both = {
       ...INSTALLATION,
       circuits: [circuit("main", "unmixed_shared", [["a", "radiator"], ["b", "underfloor"]])],
     };
     const on = drawSchematic(both, "heat", new Set(["main"]));
     expect(on.circuits[0].emitters).toEqual(["radiator", "floor"]);
-    expect(on.paths.radOn).not.toBe("");
-    expect(on.paths.floorOn).not.toBe("");
-    expect(on.paths.flow).toContain(on.paths.floorOn);
+    expect(on.paths.branchRadOn).not.toBe("");
+    expect(on.paths.branchFloorOn).not.toBe("");
+    expect(on.paths.radOn + on.paths.floorOn).toBe(""); // each in a path of its own, its colours its own
+    // Water moves down both branches from the tee, through both emitters, and back.
+    const sx = on.circuits[0].cx - 25;
+    expect(on.paths.flow.split(`M${sx} 255H`)).toHaveLength(3);
+    expect(on.paths.flow).toContain(on.paths.branchFloorOn);
+    expect(on.paths.flow).toMatch(/M[\d.]+ 302V358/); // down the radiator's bars
+    expect(on.paths.flow).toMatch(/V414H/); // both returns
     const off = drawSchematic(both, "heat", new Set());
-    expect(off.paths.radOff).not.toBe("");
-    expect(off.paths.floorOff).not.toBe("");
-    expect(off.paths.radOn + off.paths.floorOn).toBe("");
-    // Side by side: the radiator's bars all left of the circuit's centre, the floor right of it.
-    const cx = on.circuits[0].cx;
-    const barsAt = [...on.paths.radOn.matchAll(/M([\d.]+) 296/g)].map((m) => Number(m[1]));
-    expect(Math.max(...barsAt) + 10).toBeLessThanOrEqual(cx);
-    const floorAt = [...on.paths.floorOn.matchAll(/H([\d.]+)/g)].map((m) => Number(m[1]));
-    expect(Math.min(...floorAt)).toBeGreaterThanOrEqual(cx);
-  });
-
-  it("keeps two emitters clear of a mixer's bypass and of the next circuit", () => {
-    const both = (id: string) => circuit(id, "separate", [["a", "radiator"], ["b", "underfloor"]]);
-    const four = { ...INSTALLATION, circuits: [both("a"), both("b"), both("c"), both("d")] };
-    const { paths, circuits } = drawSchematic(four, "idle", new Set());
-    const width = 540 / 4;
-    const xs = [...(paths.radOff + paths.floorOff).matchAll(/[MH]([\d.]+)/g)].map((m) => Number(m[1]));
-    for (const c of circuits) {
-      const mine = xs.filter((x) => Math.abs(x - c.cx) < width / 2);
-      expect(Math.min(...mine)).toBeGreaterThan(c.cx - 68); // the bypass runs at x − 68
-      expect(Math.max(...mine)).toBeLessThan(c.cx + width / 2);
-    }
+    expect(off.paths.branchRadOff).not.toBe("");
+    expect(off.paths.branchFloorOff).not.toBe("");
+    expect(off.paths.branchRadOn + off.paths.branchFloorOn).toBe("");
+    expect(off.paths.flow).not.toContain(off.paths.branchFloorOff);
+    expect(off.paths.flow).not.toContain(`M${sx} 255H`);
   });
 
   it("moves a radiator's water down its bars while it takes it (N22)", () => {
@@ -269,7 +259,8 @@ const meets = (a: Box, b: Box) => a.x1 < b.x2 && b.x1 < a.x2 && a.y1 < b.y2 && b
 const HEATING = [
   ["gray", 3.5], ["red", 3.5], ["blue", 3.5], ["mix", 3.5], ["coilOn", 2], ["coilOff", 2],
   ["floorOn", 3], ["floorOff", 3], ["radOn", 0.5], ["radOff", 0.5], ["valveOn", 0.5],
-  ["valveOff", 0.5], ["pumps", 0.75],
+  ["valveOff", 0.5], ["pumps", 0.75], ["branchFloorOn", 3], ["branchFloorOff", 3],
+  ["branchRadOn", 0.5], ["branchRadOff", 0.5],
 ] as const;
 
 // One to five circuits of each kind and emitter — the room right of the tank holds that many.
@@ -289,6 +280,439 @@ for (let n = 1; n <= 5; n++) {
     });
   }
 }
+
+// A short fingerprint of a drawing (FNV-1a over its JSON): a change anywhere in it changes this.
+function fingerprint(value: unknown): string {
+  let hash = 0x811c9dc5;
+  for (const char of JSON.stringify(value)) {
+    hash ^= char.charCodeAt(0);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash.toString(16).padStart(8, "0");
+}
+
+// One to five circuits that each feed one kind of emitter, of every kind of control.
+const SINGLE_LAYOUTS: Installation[] = [INSTALLATION];
+for (let n = 1; n <= 5; n++) {
+  for (const [control, emitter] of [
+    ["unmixed_shared", "radiator"],
+    ["unmixed_shared", "underfloor"],
+    ["separate", "radiator"],
+    ["passive_fixed", "underfloor"],
+    ["through_boiler", "radiator"],
+  ] as const) {
+    SINGLE_LAYOUTS.push({
+      ...INSTALLATION,
+      circuits: Array.from({ length: n }, (_, k) => circuit(`c${k}`, control, [["climate.a", emitter]])),
+    });
+  }
+}
+
+describe("a circuit that feeds one kind of emitter", () => {
+  // The paths that came with the split branches are left out, after checking they draw nothing here.
+  const before = (drawing: ReturnType<typeof drawSchematic>) => {
+    const { branchRadOn, branchRadOff, branchFloorOn, branchFloorOff, ...paths } = drawing.paths;
+    expect(branchRadOn + branchRadOff + branchFloorOn + branchFloorOff).toBe("");
+    expect(drawing.circuits.some((c) => c.branches)).toBe(false);
+    return { ...drawing, paths };
+  };
+  const drawn = (layouts: Installation[], names = true) =>
+    layouts.map((layout) => {
+      const all = new Set(layout.circuits.map((c) => c.id));
+      const labels = (view: ReturnType<typeof schematicView>) =>
+        // Each circuit's own name and how it is fed, under the return pipe, left out on request.
+        names ? view.labels : view.labels.filter((l) => !(view.circuits.some((c) => c.cx === l.x) && l.y > 474));
+      return [
+        before(drawSchematic(layout, "heat", all)),
+        before(drawSchematic(layout, "heat", new Set())),
+        before(drawSchematic(layout, "dhw", all)),
+        before(drawSchematic(layout, "idle", new Set())),
+        labels(schematicView(inputs([called("on"), calling(...all)], layout, "en"))),
+        labels(schematicView(inputs([], layout, "pl"))),
+      ];
+    });
+
+  it("is drawn exactly as before the split branches, one to three of them (2026-11-30)", () => {
+    // Recorded from dev's drawing before a circuit feeding both was split into two branches, the
+    // circuits' own names under them left out (they wrap to their share of the width since).
+    expect(fingerprint(drawn(SINGLE_LAYOUTS.filter((l) => l.circuits.length <= 3), false))).toBe("1a822fa3");
+  });
+
+  it("is drawn and named as recorded, one to five of them", () => {
+    // Recorded once four and five circuits kept each inside its share of the width (2026-11-30):
+    // a mixer's bypass nearer its pump, and with five its emitter moved right; and once each
+    // circuit's name and how it is fed became one block wrapping to its share. Before, the whole
+    // set read 33120b0b.
+    expect(fingerprint(drawn(SINGLE_LAYOUTS))).toBe("1a898fbc");
+  });
+});
+
+// One to five circuits with one feeding both at each place — direct or behind a mixer — beside
+// circuits of every kind, a mixer or another circuit feeding both among them.
+const BOTH = [["a", "radiator"], ["b", "underfloor"]] as [string, string][];
+const MIXED: Installation[] = [];
+for (let n = 1; n <= 5; n++) {
+  for (let at = 0; at < n; at++) {
+    for (const own of ["unmixed_shared", "separate"] as const) {
+      for (const [control, zones] of [
+        ["unmixed_shared", [["a", "radiator"]]],
+        ["unmixed_shared", [["a", "underfloor"]]],
+        ["separate", [["a", "radiator"]]],
+        ["passive_fixed", [["a", "underfloor"]]],
+        ["unmixed_shared", BOTH],
+        ["through_boiler", BOTH],
+      ] as const) {
+        MIXED.push({
+          ...INSTALLATION,
+          circuits: Array.from({ length: n }, (_, k) =>
+            k === at ? circuit(`c${k}`, own, BOTH) : circuit(`c${k}`, control, zones as [string, string][]),
+          ),
+        });
+      }
+    }
+  }
+}
+
+// A circuit's share of the width: its slot.
+const slotOf = (layout: Installation, cx: number) => {
+  const width = 540 / layout.circuits.length;
+  return { from: cx - width / 2, to: cx + width / 2 };
+};
+const inSlot = (slot: { from: number; to: number }) => (b: Box) =>
+  (b.x1 + b.x2) / 2 > slot.from && (b.x1 + b.x2) / 2 < slot.to;
+const key = (b: Box) => `${b.x1} ${b.y1} ${b.x2} ${b.y2}`;
+const allBoxes = (paths: Paths) => HEATING.flatMap(([name, half]) => boxes(paths[name], half));
+
+// The pipes as lines (their arcs, the tees' dots and the pumps, left out), joined where one's end
+// lies on another; the boiler's supply and return headers left out, so each circuit stands alone.
+function pipeGroups(paths: Paths) {
+  const lines = (["red", "mix", "blue", "gray"] as const)
+    .flatMap((name) => boxes(paths[name], 0))
+    .filter((b) => b.x1 === b.x2 || b.y1 === b.y2)
+    .filter((b) => !(b.y1 === b.y2 && (b.y1 === 150 || b.y1 === 470)));
+  const parent = lines.map((_, k) => k);
+  const find = (k: number): number => (parent[k] === k ? k : (parent[k] = find(parent[k])));
+  const on = (b: Box, x: number, y: number) => x >= b.x1 && x <= b.x2 && y >= b.y1 && y <= b.y2;
+  lines.forEach((a, i) =>
+    lines.forEach((b, j) => {
+      if (on(b, a.x1, a.y1) || on(b, a.x2, a.y2)) parent[find(i)] = find(j);
+    }),
+  );
+  const at = (x: number, y: number) => {
+    const k = lines.findIndex((b) => on(b, x, y));
+    return k < 0 ? -1 : find(k);
+  };
+  return { lines, group: (b: Box) => find(lines.indexOf(b)), at };
+}
+
+// Where a path of M, H and V starts and ends.
+function ends(d: string): [number, number][] {
+  const tokens = d.match(/[MHV]|-?\d*\.?\d+/g) ?? [];
+  let x = Number(tokens[1]);
+  let y = Number(tokens[2]);
+  const start: [number, number] = [x, y];
+  for (let i = 3; i < tokens.length; i += 2) {
+    if (tokens[i] === "H") x = Number(tokens[i + 1]);
+    else y = Number(tokens[i + 1]);
+  }
+  return [start, [x, y]];
+}
+
+describe("a circuit that feeds both, split into two branches (the owner, 2026-11-30)", () => {
+  it("keeps its radiator and its floor apart, with nothing drawn between them", () => {
+    for (const layout of MIXED) {
+      for (const [mode, all] of [["heat", true], ["idle", false]] as const) {
+        const { paths, circuits } = drawSchematic(layout, mode, new Set(all ? layout.circuits.map((c) => c.id) : []));
+        for (const c of circuits.filter((c) => c.branches)) {
+          const mine = inSlot(slotOf(layout, c.cx));
+          const radiator = boxes(paths.branchRadOn + paths.branchRadOff, 0.5).filter(mine);
+          const floor = boxes(paths.branchFloorOn + paths.branchFloorOff, 3).filter(mine);
+          expect(radiator.length).toBeGreaterThanOrEqual(3); // three bars at least
+          expect(floor.length).toBeGreaterThan(0);
+          const gapFrom = Math.max(...radiator.map((b) => b.x2));
+          const gapTo = Math.min(...floor.map((b) => b.x1));
+          expect(gapTo - gapFrom, `${layout.circuits.length} circuits`).toBeGreaterThanOrEqual(32 - 0.05);
+          expect(gapFrom).toBeCloseTo(c.branches!.radiator[1], 1); // the bars at a tenth
+          expect(gapTo).toBeCloseTo(c.branches!.floor[0], 5);
+          // Between the two, from the branches' supply to their return, nothing at all.
+          const between = { x1: gapFrom, x2: gapTo, y1: 286, y2: 374 };
+          for (const b of allBoxes(paths)) expect(meets(b, between)).toBe(false);
+        }
+      }
+    }
+  });
+
+  it("feeds both from a tee below the pump and returns both to the circuit's return", () => {
+    for (const layout of MIXED) {
+      const { paths, circuits } = drawSchematic(layout, "heat", new Set(layout.circuits.map((c) => c.id)));
+      const pipes = pipeGroups(paths);
+      for (const c of circuits.filter((c) => c.branches)) {
+        const sx = c.cx - 25;
+        const mine = inSlot(slotOf(layout, c.cx));
+        // The circuit's own return: the pipe in its share that goes down to the boiler's.
+        const drop = pipes.lines.find((b) => b.x1 === b.x2 && b.y2 === 470 && mine(b))!;
+        // Just below the pump, and below a mixer's valve.
+        const pump = boxes(paths.pumps, 0).filter((b) => Math.abs((b.x1 + b.x2) / 2 - sx) < 1);
+        const pumpBottom = Math.max(...pump.map((b) => b.y2));
+        const supply = pipes.at(sx, pumpBottom + 2);
+        const back = pipes.group(drop);
+        expect(supply).toBeGreaterThanOrEqual(0);
+        expect(supply).not.toBe(back); // the water goes through the emitters, nowhere else
+        const supplies = pipes.lines.filter((b) => pipes.group(b) === supply);
+        const backs = pipes.lines.filter((b) => pipes.group(b) === back);
+        // The tee: below the pump, one branch leaves to the left and one to the right.
+        const tee = supplies.filter((b) => b.y1 === b.y2 && b.y1 > pumpBottom && (b.x1 === sx || b.x2 === sx));
+        expect(tee.some((b) => b.x1 < sx - 10)).toBe(true);
+        expect(tee.some((b) => b.x2 > sx + 10)).toBe(true);
+        // The radiator: a supply header over its bars, a return header under them.
+        const bars = boxes(paths.branchRadOn, 0).filter(mine);
+        const [left, right] = [Math.min(...bars.map((b) => b.x1)), Math.max(...bars.map((b) => b.x2))];
+        const [top, bottom] = [Math.min(...bars.map((b) => b.y1)), Math.max(...bars.map((b) => b.y2))];
+        const across = (b: Box) => b.y1 === b.y2 && b.x1 <= left + 4 && b.x2 >= right - 4;
+        expect(supplies.some((b) => across(b) && b.y1 < top && b.y1 > top - 10)).toBe(true);
+        expect(backs.some((b) => across(b) && b.y1 > bottom && b.y1 < bottom + 10)).toBe(true);
+        // The floor: its loop starts on the supply and ends on the return.
+        const loop = paths.branchFloorOn.split(/(?=M)/).find((d) => mine(boxes(d, 0)[0]))!;
+        const [[x0, y0], [x1, y1]] = ends(loop);
+        expect(pipes.at(x0, y0)).toBe(supply);
+        expect(pipes.at(x1, y1)).toBe(back);
+      }
+    }
+  });
+
+  it("stays inside its own share of the width, clear of everything else drawn", () => {
+    for (const layout of MIXED) {
+      layout.circuits.forEach((own, k) => {
+        if (own.zones.length < 2) return;
+        // The same installation with this circuit feeding radiators only: what changed is its
+        // branches; the trunk above the tee and below the returns' joint left aside.
+        const single = { ...layout, circuits: layout.circuits.map((c, j) => (j === k ? { ...c, zones: [c.zones[0]] } : c)) };
+        for (const [mode, all] of [["heat", true], ["idle", false]] as const) {
+          const active = new Set(all ? layout.circuits.map((c) => c.id) : []);
+          const drawn = drawSchematic(layout, mode, active);
+          const before = new Set(allBoxes(drawSchematic(single, mode, active).paths).map(key));
+          const boxesNow = allBoxes(drawn.paths);
+          const slot = slotOf(layout, drawn.circuits[k].cx);
+          const near = (b: Box) => b.x2 > slot.from - 20 && b.x1 < slot.to + 20;
+          const kept = boxesNow.filter((b) => before.has(key(b)) && near(b));
+          const branches = boxesNow.filter((b) => !before.has(key(b)) && b.y1 >= 245 && b.y2 <= 425);
+          expect(branches.length).toBeGreaterThan(10);
+          const where = `${layout.circuits.map((c) => `${c.control}/${c.zones.length}`).join(" ")}, #${k}`;
+          expect(branches.filter((b) => b.x1 < slot.from || b.x2 > slot.to), where).toEqual([]);
+          expect(branches.filter((b) => kept.some((other) => meets(b, other))), where).toEqual([]);
+          // Its pump and a mixer's valve, higher than on a circuit feeding one kind, meet nothing
+          // that stayed: the supply pipe, the next circuit's bypass, the other circuits.
+          const moved = [
+            ...boxes(drawn.paths.pumps, 0.75),
+            ...boxes(drawn.paths.valveOn + drawn.paths.valveOff, 0.5),
+          ].filter((b) => !before.has(key(b)));
+          expect(moved.length).toBeGreaterThan(0);
+          expect(moved.filter((b) => kept.some((other) => meets(b, other))), where).toEqual([]);
+        }
+      });
+    }
+  });
+
+  it("takes its water from a tee about 40 above the two, its pump clear of the supply and the tee", () => {
+    // The owner's "variant B" (2026-11-30): the tee, the pump and a mixer's valve higher up, the
+    // emitters where they were, for one to five circuits.
+    const gaps = new Set<number>();
+    for (const layout of MIXED) {
+      const { paths, circuits } = drawSchematic(layout, "heat", new Set(layout.circuits.map((c) => c.id)));
+      for (const c of circuits.filter((c) => c.branches)) {
+        const sx = c.cx - 25;
+        const mine = inSlot(slotOf(layout, c.cx));
+        const where = `${layout.circuits.map((c) => `${c.control}/${c.zones.length}`).join(" ")}, ${c.id}`;
+        // The tee: the highest pipes from the circuit's drop sideways, below the boiler's supply, one
+        // each way (a radiator's header can end under the drop too).
+        const sideways = boxes(paths.red + paths.mix, 0).filter(
+          (b) => b.y1 === b.y2 && b.y1 > 150 && (b.x1 === sx || b.x2 === sx),
+        );
+        const teeY = Math.min(...sideways.map((b) => b.y1));
+        const tee = sideways.filter((b) => b.y1 === teeY);
+        expect(tee, where).toHaveLength(2);
+        expect(tee.some((b) => b.x1 < sx) && tee.some((b) => b.x2 > sx)).toBe(true);
+        // The emitters' tops: where the floor takes its water, the radiator's bars, the floor's
+        // first row.
+        const bars = boxes(paths.branchRadOn, 0).filter(mine);
+        const loop = boxes(paths.branchFloorOn, 0).filter(mine);
+        const barsTop = Math.min(...bars.map((b) => b.y1));
+        const loopTop = Math.min(...loop.map((b) => b.y1));
+        const firstRow = Math.min(...loop.filter((b) => b.y1 === b.y2).map((b) => b.y1));
+        expect(barsTop).toBe(298); // where they were
+        expect(firstRow).toBe(300);
+        const gap = Math.min(barsTop, loopTop) - teeY;
+        gaps.add(gap);
+        expect(gap, where).toBeGreaterThanOrEqual(36);
+        expect(Math.max(barsTop, firstRow) - teeY, where).toBeLessThanOrEqual(46); // about 40
+        // The pump: clear of the boiler's supply pipe over it and of the tee under it, its dot
+        // included, by 4 at least.
+        const pump = boxes(paths.pumps, 0.75).filter((b) => Math.abs((b.x1 + b.x2) / 2 - sx) < 1);
+        const pumpBox = {
+          x1: Math.min(...pump.map((b) => b.x1)), x2: Math.max(...pump.map((b) => b.x2)),
+          y1: Math.min(...pump.map((b) => b.y1)), y2: Math.max(...pump.map((b) => b.y2)),
+        };
+        const supply = boxes(paths.red, 3.5).find((b) => b.y1 === 146.5 && b.y2 === 153.5 && b.x1 <= sx && b.x2 >= sx)!;
+        expect(supply).toBeDefined();
+        expect(pumpBox.y1 - supply.y2, where).toBeGreaterThanOrEqual(4);
+        const teeParts = boxes(paths.red + paths.mix, 3.5).filter(
+          (b) => mine(b) && b.y1 < teeY && b.y2 > teeY && b.y2 - b.y1 <= 13 + 1e-9,
+        );
+        expect(teeParts.length).toBe(4); // a pipe each way, the dot's two halves
+        expect(teeParts.filter((b) => meets(b, pumpBox)), where).toEqual([]);
+        expect(Math.min(...teeParts.map((b) => b.y1)) - pumpBox.y2, where).toBeGreaterThanOrEqual(4);
+        if (c.kind === "direct") continue;
+        // A mixer's valve: between the supply and the pump, clear of both by 10 at least; its
+        // bypass comes into its middle, and rises well clear of the supply pipe.
+        const valve = boxes(paths.valveOn, 0.5).filter((b) => b.x1 >= sx - 12 && b.x2 <= sx + 12 && b.y2 < teeY);
+        expect(valve.length).toBeGreaterThan(0);
+        const [top, bottom] = [Math.min(...valve.map((b) => b.y1)), Math.max(...valve.map((b) => b.y2))];
+        expect(top - supply.y2, where).toBeGreaterThanOrEqual(10);
+        expect(pumpBox.y1 - bottom, where).toBeGreaterThanOrEqual(10);
+        const bypass = boxes(paths.blue, 0).filter((b) => b.y1 === b.y2 && b.x2 === sx - 11);
+        expect(bypass, where).toHaveLength(1);
+        expect(bypass[0].y1).toBeCloseTo((top + bottom) / 2, 5);
+        // The bypass rises at its circuit's left (x − 68, or nearer with four or five circuits).
+        const riser = boxes(paths.blue, 3.5).find(
+          (b) => Math.abs((b.x1 + b.x2) / 2 - (c.left + 3.5)) < 0.01 && b.y2 - b.y1 > 100,
+        )!;
+        expect(riser, where).toBeDefined();
+        expect(riser.y1 - supply.y2, where).toBeGreaterThanOrEqual(10);
+      }
+    }
+    expect([...gaps]).toEqual([37]); // the same for one to five circuits
+  });
+
+  it("names each emitter under it, between it and the returns, inside its branches", () => {
+    for (const [n, rows] of [[1, 1], [2, 1], [3, 2], [5, 2]] as const) {
+      const layout = {
+        ...INSTALLATION,
+        circuits: Array.from({ length: n }, (_, k) => circuit(`c${k}`, k % 2 ? "separate" : "unmixed_shared", BOTH)),
+      };
+      for (const [language, radiators, underfloor] of [
+        ["en", "radiators", "underfloor"],
+        ["pl", "grzejniki", "podłogówka"],
+      ] as const) {
+        const view = schematicView(inputs([], layout, language));
+        const radiatorNames = view.labels.filter((l) => l.text === radiators);
+        const floorNames = view.labels.filter((l) => l.text === underfloor);
+        expect(radiatorNames).toHaveLength(n);
+        expect(floorNames).toHaveLength(n);
+        view.circuits.forEach((c, k) => {
+          const [radiator, floor] = [radiatorNames[k], floorNames[k]];
+          for (const name of [radiator, floor]) {
+            expect(name.minor).toBe(true); // a narrow card lists the circuits instead
+            expect(name.small).toBe(true);
+            expect(name.y).toBeGreaterThan(368 + 3.5 + 8); // under the emitters
+            expect(name.y).toBeLessThan(414 - 3.5 - 8); // over the returns
+          }
+          // From the radiator's left, to the floor's right, in from the outer pipes.
+          expect(radiator.start).toBe(true);
+          expect(radiator.x).toBeGreaterThanOrEqual(c.branches!.radiator[0] + 7 + 3);
+          expect(floor.end).toBe(true);
+          expect(floor.x).toBeLessThanOrEqual(c.branches!.floor[1] - 7 - 3);
+          expect(new Set([radiator.y, floor.y]).size).toBe(rows);
+          // The circuit's own name and how it is fed stay under the whole circuit, below the
+          // returns (one block, hanging under the return pipe, since 2026-11-30).
+          const named = view.labels.find((l) => l.text === c.name);
+          expect(named).toMatchObject({ x: c.cx, y: 478 });
+          expect(named!.y).toBeGreaterThan(Math.max(radiator.y, floor.y) + 30);
+        });
+      }
+    }
+  });
+});
+
+// Every kind of circuit: how it is fed, and what it feeds.
+const KINDS = (["unmixed_shared", "passive_fixed", "separate", "through_boiler"] as const).flatMap((control) =>
+  ([[["a", "radiator"]], [["a", "underfloor"]], BOTH] as [string, string][][]).map((zones) => ({ control, zones })),
+);
+// One to five circuits: every two kinds side by side at every place, the others of every kind in
+// turn. What a circuit draws hangs on its kind, its place and how many share the width alone, so
+// this is every order.
+const ROWS: Installation[] = [];
+for (let n = 1; n <= 5; n++) {
+  for (let at = 0; at < Math.max(1, n - 1); at++) {
+    KINDS.forEach((a, i) =>
+      KINDS.forEach((b, j) => {
+        if (n === 1 && j > 0) return;
+        ROWS.push({
+          ...INSTALLATION,
+          circuits: Array.from({ length: n }, (_, k) => {
+            const kind = k === at ? a : k === at + 1 ? b : KINDS[(i + j + k) % KINDS.length];
+            return circuit(`c${k}`, kind.control, kind.zones);
+          }),
+        });
+      }),
+    );
+  }
+}
+
+describe("circuits side by side, up to five (the owner, 2026-11-30)", () => {
+  it("keep every pipe inside its own share of the width, 4 at least from any other circuit's", () => {
+    const GAP = 4;
+    const near = (a: Box, b: Box) =>
+      a.x1 < b.x2 + GAP && b.x1 < a.x2 + GAP && a.y1 < b.y2 + GAP && b.y1 < a.y2 + GAP;
+    // The circuits' own: right of the tank, the boiler's supply and return along them left aside.
+    const own = (b: Box) =>
+      b.x1 > 380 && !(b.y2 - b.y1 === 7 && (b.y1 === 150 - 3.5 || b.y1 === 470 - 3.5));
+    // With one circuit taking water, its pipes are coloured and the others' are still.
+    const TAKING = new Set(["red", "mix", "blue", "radOn", "floorOn", "branchRadOn", "branchFloorOn", "valveOn"]);
+    const STILL = new Set(["gray", "radOff", "floorOff", "branchRadOff", "branchFloorOff", "valveOff"]);
+    let checked = 0;
+    for (const layout of ROWS) {
+      const where = layout.circuits.map((c) => `${c.control}/${c.zones.length > 1 ? "both" : c.zones[0].emitter}`).join(" ");
+      layout.circuits.forEach((circuit, k) => {
+        const { paths, circuits } = drawSchematic(layout, "heat", new Set([circuit.id]));
+        const pumps = boxes(paths.pumps, 0.75);
+        const atPump = (b: Box) => Math.abs((b.x1 + b.x2) / 2 - (circuits[k].cx - 25)) < 0.01;
+        const mine = [
+          ...HEATING.filter(([name]) => TAKING.has(name)).flatMap(([name, half]) => boxes(paths[name], half)),
+          ...pumps.filter(atPump),
+        ].filter(own);
+        const others = [
+          ...HEATING.filter(([name]) => STILL.has(name)).flatMap(([name, half]) => boxes(paths[name], half)),
+          ...pumps.filter((b) => !atPump(b)),
+        ].filter(own);
+        expect(mine.length).toBeGreaterThan(10);
+        const slot = slotOf(layout, circuits[k].cx);
+        const out = mine.filter((b) => b.x1 < slot.from - 1e-9 || b.x2 > slot.to + 1e-9);
+        expect(out, `${where}, #${k} leaves its share`).toEqual([]);
+        const close = mine.filter((b) => others.some((other) => near(b, other)));
+        expect(close, `${where}, #${k} comes near another circuit`).toEqual([]);
+        checked += 1;
+      });
+    }
+    expect(checked).toBeGreaterThan(4000);
+  });
+
+  it("name each circuit, and how it is fed, in one block inside its share — smaller with four or five", () => {
+    for (const layout of ROWS) {
+      const n = layout.circuits.length;
+      for (const language of ["en", "pl"]) {
+        const view = schematicView(inputs([], layout, language));
+        const named = view.labels.filter((l) => l.detail != null);
+        expect(named).toHaveLength(n);
+        view.circuits.forEach((c, k) => {
+          const label = named[k];
+          const slot = slotOf(layout, c.cx);
+          expect(label.text).toBe(c.name);
+          expect(label.detail).not.toBe("");
+          // Centred on the circuit, as wide as it wraps to at most: 4 in from either side of its
+          // share, so two side by side stay 8 apart.
+          expect(label.x).toBe(c.cx);
+          expect(label.room).toBeGreaterThan(90);
+          expect(label.x - label.room! / 2).toBeGreaterThanOrEqual(slot.from + 4 - 1e-9);
+          expect(label.x + label.room! / 2).toBeLessThanOrEqual(slot.to - 4 + 1e-9);
+          // Hanging under the return pipe (y 470, 7 wide); a narrow card lists the circuits instead.
+          expect(label.y).toBeGreaterThan(470 + 3.5);
+          expect(label.minor).toBe(true);
+          expect(label.small ?? false, `${n} circuits`).toBe(n >= 4);
+        });
+      }
+    }
+  });
+});
 
 describe("the tank's own water (I14)", () => {
   it("joins the tank's wall: hot out near its top, cold in near its bottom, each with its arrow", () => {
@@ -388,6 +812,9 @@ describe("the circuits taking water", () => {
 });
 
 describe("the labels", () => {
+  // Every word shown, how each circuit is fed included.
+  const words = (view: ReturnType<typeof schematicView>) =>
+    view.labels.flatMap((l) => (l.detail == null ? [l.text] : [l.text, l.detail]));
   const heating = [
     called("on"),
     calling("radiators"),
@@ -401,7 +828,7 @@ describe("the labels", () => {
 
   it("show the boiler's state and every measured value picked", () => {
     const view = schematicView(inputs(heating, INSTALLATION, "pl"));
-    const texts = view.labels.map((l) => l.text);
+    const texts = words(view);
     expect(texts).toContain("pali · ogrzewanie");
     expect(texts).toContain("modulacja 34 %");
     expect(texts).toContain("41,2 °C");
@@ -424,7 +851,7 @@ describe("the labels", () => {
 
   it("leave out what is not picked", () => {
     const bare = { ...INSTALLATION, signals: {} };
-    const texts = schematicView(inputs([], bare)).labels.map((l) => l.text);
+    const texts = words(schematicView(inputs([], bare)));
     expect(texts.some((t) => t.includes("°C") && !t.includes("valve"))).toBe(false);
     expect(texts.some((t) => t.includes("bar"))).toBe(false);
   });
@@ -434,7 +861,7 @@ describe("the labels", () => {
       ...INSTALLATION,
       circuits: [circuit("fan", "separate", [], { needed: 55 }), circuit("mixer", "separate", [])],
     };
-    const texts = schematicView(inputs([entity("sensor.pressure", "unavailable")], other)).labels.map((l) => l.text);
+    const texts = words(schematicView(inputs([entity("sensor.pressure", "unavailable")], other)));
     expect(texts).toContain("—");
     expect(texts).toContain("other automation · needs 55 °C");
     expect(texts).toContain("other automation");

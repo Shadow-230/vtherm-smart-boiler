@@ -67,6 +67,16 @@ experimental and stays off until an administrator switches it on in the plugin's
   from K·d and kW/K to °C·d and kW/°C (or °F): Home Assistant may then say their long-term
   statistics' units changed — fixed in Developer tools → Statistics.
 
+- The Boiler page's schematic: a circuit that feeds both radiators and underfloor rooms splits at a
+  tee into two branches, a radiator and a floor loop apart from each other, each named under it
+  ("radiators", "underfloor") — before, the two touched and read as one; the pump and the tee sit
+  higher, leaving more room above the two (the owner's variant B). Circuits with one kind of
+  emitter are drawn as before.
+- The Boiler page's schematic with 4–5 circuits: a mixer's bypass stays inside its own circuit's
+  share instead of merging with its neighbour's return, and each circuit's name and how it is fed
+  wrap to its share (smaller at 4–5 circuits, shortened only as a last resort, the full text as a
+  tooltip) instead of running into the next circuit's.
+
 ### Added
 
 - **"Heat now" for a hot-water tank**, built in: where the user picked an entity that changes the
@@ -124,6 +134,10 @@ experimental and stays off until an administrator switches it on in the plugin's
 
 ### Fixed
 
+- The Boiler page no longer shows "could not read Smart Boiler's data: [object Object]" when the
+  phone's connection to Home Assistant drops (the app in the background, a switch between Wi-Fi
+  and mobile data): the page keeps what it shows, says it is reconnecting and reads again once the
+  connection is back; an action that fails on a drop says so in plain words.
 - The boiler's ignition counters (failed burner starts, flame losses) at a true 0 read as a 0
   again, from an OpenTherm Gateway too: they were read as unknown, which left the signal
   unavailable and one "signal problem" for good (0.2.3-beta.2). A gateway's 0 after its own reset,
