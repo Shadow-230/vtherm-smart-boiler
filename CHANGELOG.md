@@ -22,6 +22,11 @@ are GitHub pre-releases.
   - the fuel lost to starts (about 3.2 s of full input per start, from the Energy Saving Trust's
     field trial) replaces the share of burns under 10 minutes; a problem from 1 %;
   - a verdict on fewer than 21 days with heating is shown as provisional;
+  - each criterion that depends on the weather is weighed by 5 K outdoor bands to a reference
+    season — the European average heating season (Regulation 811/2013, Annex VII, Table 12) until
+    a year of days is kept, then the house's own year; bands with no heating are left out, and the
+    verdict stays provisional until 60 % of the season's weight has been seen (the plugin's
+    choice), saying how much is not seen yet;
   - few starts up to 1.5 an hour, frequent above 3, the 10-minute short burn and "not worth
     enabling" for a boiler that already condenses well now cite their sources; the 28-day window
     and the 3-of-4 rule are marked as the plugin's own choice.
