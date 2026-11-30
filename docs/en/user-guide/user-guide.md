@@ -424,9 +424,14 @@ starting again at the current temperature. **Curve outdoor temperature** shows t
 uses, with the mean, the last reading, where it came from and the hours the mean covers; the
 control state shows it too (`curve_outdoor`).
 
-If the outdoor temperature is lost, the plugin uses the weather entity, then keeps the last
-known value for 3 hours, then uses the curve's water at −15 °C outside (the shift included),
-within the lowest and highest water temperatures. A failed outdoor sensor never means zero heat.
+If the outdoor sensor is lost, the plugin uses the weather entity. If both are lost, the curve
+uses the **average outdoor temperature of the last 24 hours** the plugin recorded, up to the last
+good reading, and keeps it until a reading returns. If less than 6 hours of that day were
+recorded (a fresh install, or the history lost), it uses the curve's water at −15 °C outside (the
+shift included). Either way the water stays within the lowest and highest water temperatures, and
+a repair issue says which value the water follows until an outdoor temperature comes back. The
+control state's `outdoor_source` shows where the outdoor temperature comes from: `sensor`,
+`weather`, `average_24h` or `cold_day`. A failed outdoor sensor never means zero heat.
 
 **Comfort correction** — **off by default** (an entry keeps what it stored). Switched on: when a
 room stays short of its setpoint with its valve fully
@@ -1247,6 +1252,7 @@ Control alarms are named "Control: …".
 | Control: comfort correction at its limit | at its limit (3 K by default), or at the 3 K it may rise in a day, for 3 hours: see its repair issue |
 | Control: the boiler's confirmation is missing | a setpoint not shown back for 5 minutes |
 | Control: commands often lost | 3 lost commands within 24 hours (information) |
+| No outdoor temperature: the water follows the last day's average, or the cold-day value (repair issue) | neither the outdoor sensor nor the weather entity gives a temperature while control runs; check both — it goes once a reading returns |
 | Control: no sign the boiler heats | heating on for 30 minutes with no flame or rise |
 | Control: the monitor keeps failing | the plugin's monitor failed for 5 minutes; handed back |
 

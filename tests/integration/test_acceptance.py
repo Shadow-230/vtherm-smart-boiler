@@ -1212,17 +1212,18 @@ async def test_a_lost_gateway_link_is_judged_a_lost_boiler_link(rig: Rig) -> Non
 
 
 async def test_without_any_outdoor_reading_the_fallback_setpoint_heats(rig: Rig) -> None:
-    """The boiler's outdoor sensor and the weather entity both gone: the last value stands in
-    for three hours, then the fallback setpoint — never zero heat."""
+    """The boiler's outdoor sensor and the weather entity both gone, with too little recorded
+    for the last day's mean (the simulator has run a minute): the fallback setpoint — the
+    curve at −15 °C — never zero heat (I14.11, the owner's answer)."""
     await start(rig)
     await rig.switch(True)
     await rig.advance(60)
     for signal in ("outdoor", "weather"):
         await rig.scenario("fail_signal", signal=signal)
     await rig.advance(900, step=30.0)
-    assert "outdoor_held" in rig.state("sensor", "control_state").attributes["reasons"]
-    await rig.advance(3 * 3600, step=60.0)
-    assert "outdoor_unknown" in rig.state("sensor", "control_state").attributes["reasons"]
+    attributes = rig.state("sensor", "control_state").attributes
+    assert "outdoor_unknown" in attributes["reasons"]
+    assert attributes["outdoor_source"] == "cold_day"
     assert rig.setpoints()[-1] >= LOWEST
     assert rig.gateway("ch")[-1][2] is True
     assert rig.sim.plant.override_active(rig.now())

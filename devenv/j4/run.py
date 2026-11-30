@@ -1363,26 +1363,40 @@ async def E4(r: Run):
 
 
 async def C6(r: Run):
-    """no outdoor reading at all: the last value held, then after 3 h the fallback setpoint — never zero heat"""
+    """no outdoor reading at all (I14.11, the owner's answer): the last day's mean of the
+    recorded readings sets the water, held, with a repair issue — the cold-day value where under
+    6 h were recorded — never zero heat; a reading back ends both"""
     await r.switch(True)
     await r.ha.wait(60)
     for sig in ("outdoor", "weather"):
         await r.sim("fail_signal", signal=sig)
     t = time.time()
     await r.ha.wait(900)
+    st = await r.st("control_state")
+    reasons = st["attributes"].get("reasons") or []
+    source = st["attributes"].get("outdoor_source")
+    r.note(f"outdoor source {source}, reasons {reasons}")
+    # An instance that has run for 6 h or more has the day's mean; a fresh one the cold day.
     r.check(
-        "outdoor_held" in (await r.attr("control_state", "reasons") or []),
-        f"held: {await r.attr('control_state', 'reasons')}",
+        (source, "outdoor_average" in reasons) == ("average_24h", True)
+        or (source, "outdoor_unknown" in reasons) == ("cold_day", True),
+        f"the stand-in named: {source} {reasons}",
     )
-    await r.ha.wait(3 * 3600)
-    reasons = await r.attr("control_state", "reasons") or []
+    issues = [i["issue_id"] for i in await r.ha.issues()]
+    r.check(any(i.startswith("outdoor_lost_") for i in issues), f"repair issue: {issues}")
     sp = r.cmds(t, "setpoint")
     ch = r.cmds(t, "ch")
-    r.check("outdoor_unknown" in reasons, f"then unknown: {reasons}")
     r.check(
         sp and sp[-1][1] >= 20.0 and (not ch or ch[-1][1] is True) and await r.override(),
-        f"heating at the fallback: last setpoint {sp[-1] if sp else None}, last CH {ch[-1] if ch else None}",
+        f"heating on the stand-in: last setpoint {sp[-1] if sp else None}, last CH {ch[-1] if ch else None}",
     )
+    for sig in ("outdoor", "weather"):
+        await r.sim("fail_signal", signal=sig, failed=False)
+    await r.ha.wait(120)
+    issues = [i["issue_id"] for i in await r.ha.issues()]
+    r.check(not any(i.startswith("outdoor_lost_") for i in issues), f"issue gone: {issues}")
+    back = (await r.st("control_state"))["attributes"].get("outdoor_source")
+    r.check(back in ("sensor", "weather"), f"a reading back: {back}")
 
 
 SCENARIOS.update({f.__name__: f for f in (D4, E4, C6)})

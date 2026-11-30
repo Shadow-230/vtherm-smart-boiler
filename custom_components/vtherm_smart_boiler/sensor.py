@@ -737,6 +737,9 @@ class ControlStateSensor(ControlEntity, SensorEntity):
             # And the outdoor temperature it was decided with, as the curve reads it — the lower
             # of the current and the averaged: the Boiler page puts "where we are" on the curve.
             "curve_outdoor": _round(status.curve_outdoor, 1),
+            # I14.11: where that outdoor temperature comes from — the sensor, the weather entity,
+            # the last day's mean or the cold-day value without any reading.
+            "outdoor_source": status.outdoor_source,
             # Whether the boiler is called and why not, the rooms calling, and when VT's central
             # boiler's activation delay ends (I12).
             "boiler_called": status.boiler_called,

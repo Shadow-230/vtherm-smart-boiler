@@ -1505,8 +1505,8 @@
               "read_back_unknown": "Waiting for the read-back: a hand-back could not be seen yet",
               "outdoor_sensor": "Outdoor temperature from the boiler's sensor",
               "outdoor_weather": "Outdoor temperature from the weather entity",
-              "outdoor_held": "Outdoor temperature held from before",
-              "outdoor_unknown": "Outdoor temperature unknown",
+              "outdoor_average": "Outdoor temperature: the last day's average",
+              "outdoor_unknown": "Outdoor temperature unknown: the cold-day value",
               "demand": "VT's central boiler asks for heat",
               "no_demand": "VT's central boiler does not ask for heat",
               "zones_unknown": "Nothing can ask for heat: no room's state is known",
@@ -1638,6 +1638,15 @@
           "curve_outdoor": {
             "name": "Curve's outdoor temperature"
           },
+          "outdoor_source": {
+            "name": "Outdoor temperature from",
+            "state": {
+              "sensor": "Boiler's outdoor sensor",
+              "weather": "Weather",
+              "average_24h": "Last day's average (no reading)",
+              "cold_day": "Cold-day value (no reading)"
+            }
+          },
           "boiler_called": {
             "name": "Heat call"
           },
@@ -1715,8 +1724,8 @@
             "state": {
               "sensor": "Boiler's outdoor sensor",
               "weather": "Weather",
-              "held": "Last value held",
-              "none": "None"
+              "average_24h": "Last day's average (no reading)",
+              "cold_day": "Cold-day value (no reading)"
             }
           },
           "mean_hours": {
@@ -3288,6 +3297,14 @@
     "setup_unfinished": {
       "title": "Smart Boiler's setup is not finished",
       "description": "Some sections were left for later when the entry was made. Open Settings → Devices & services → Smart Boiler → Configure: the menu names them; confirm each and choose “Save and finish”. Until then they run with their defaults, and control stays off where they are needed. A circuit's rooms can be picked once Versatile Thermostat has handed them over."
+    },
+    "outdoor_lost_average_24h": {
+      "title": "No outdoor temperature: the water follows the last day's average",
+      "description": "Neither the boiler's outdoor sensor nor the weather entity gives a temperature. Until one comes back, the heating curve uses the average outdoor temperature of the last 24 hours the plugin recorded. Check the outdoor sensor and the weather entity. This message goes once a reading returns."
+    },
+    "outdoor_lost_cold_day": {
+      "title": "No outdoor temperature: the water follows the cold-day value",
+      "description": "Neither the boiler's outdoor sensor nor the weather entity gives a temperature, and the plugin has recorded too little of the last day for an average. Until a reading comes back, the water follows the heating curve at −15 °C outdoors, never above the circuit's highest water temperature; the room valves keep the rooms from overheating. Check the outdoor sensor and the weather entity. This message goes once a reading returns."
     }
   },
   "services": {

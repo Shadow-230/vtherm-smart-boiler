@@ -39,7 +39,7 @@ from custom_components.vtherm_smart_boiler.core.controller import (
     CORRECTION_MAX_K,
     fallback_setpoint,
 )
-from custom_components.vtherm_smart_boiler.core.curve import DEFAULT_HOLD_S
+from custom_components.vtherm_smart_boiler.core.curve import DAY_MEAN_MIN_S, DAY_MEAN_WINDOW_S
 from custom_components.vtherm_smart_boiler.core.guards import WriteType
 from custom_components.vtherm_smart_boiler.core.installation import (
     Boiler,
@@ -177,10 +177,10 @@ ROWS: list[tuple[str, Callable[[], Any], Any]] = [
         (None, None),
     ),
     ("hand-back: none blocks control", lambda: "no_hand_back" in _bare(WritePath.ENTITY), True),
-    # Fallback setpoint | the last effective outdoor temperature for 3 h, then the curve at its
-    # design point (decision 9; no field since I14.11)
-    ("fallback: the last outdoor temperature's hold", lambda: DEFAULT_HOLD_S, 3 * HOUR),
-    ("fallback: the hold (parser)", lambda: BARE.loop.control.outdoor_hold_s, 3 * HOUR),
+    # Fallback setpoint | without any reading the last day's mean, with under 6 h of it recorded
+    # the curve at its design point (decision 9, the owner's answer of I14.11; no field)
+    ("fallback: the last day's mean", lambda: DAY_MEAN_WINDOW_S, 24 * HOUR),
+    ("fallback: the mean needs 6 h recorded", lambda: DAY_MEAN_MIN_S, 6 * HOUR),
     ("fallback: no field (form)", lambda: "fallback_setpoint" in CURVE_FORM, False),
     (
         "fallback: then the design flow",

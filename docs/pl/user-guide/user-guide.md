@@ -455,10 +455,15 @@ bieżącej temperatury. **Temperatura zewnętrzna dla krzywej** pokazuje wartoś
 krzywa, ze średnią, ostatnim odczytem, jego źródłem i liczbą godzin średniej; pokazuje ją też
 stan sterowania (`curve_outdoor`).
 
-Gdy brakuje temperatury zewnętrznej, wtyczka używa encji pogody, potem przez 3 godziny trzyma
-ostatnią znaną wartość, a następnie używa wody z krzywej przy −15 °C na zewnątrz (z
-przesunięciem), w granicach najniższej i najwyższej temperatury wody. Awaria czujnika
-zewnętrznego nigdy nie oznacza zerowego grzania.
+Gdy brakuje czujnika zewnętrznego, wtyczka używa encji pogody. Gdy brakuje obu, krzywa używa
+**średniej temperatury zewnętrznej z ostatnich 24 godzin** zapisanych przez wtyczkę, aż do
+ostatniego dobrego odczytu, i trzyma ją, dopóki odczyt nie wróci. Jeśli z tej doby zapisano mniej
+niż 6 godzin (świeża instalacja albo utracona historia), używa wody z krzywej przy −15 °C na
+zewnątrz (z przesunięciem). W obu przypadkach woda zostaje w granicach najniższej i najwyższej
+temperatury wody, a zgłoszenie naprawy mówi, za którą wartością idzie woda, dopóki temperatura
+zewnętrzna nie wróci. Atrybut `outdoor_source` stanu sterowania pokazuje, skąd jest temperatura
+zewnętrzna: `sensor`, `weather`, `average_24h` albo `cold_day`. Awaria czujnika zewnętrznego
+nigdy nie oznacza zerowego grzania.
 
 **Korekta komfortu** — **domyślnie wyłączona** (wpis zachowuje to, co zapisał). Po włączeniu: gdy
 pomieszczenie nie dochodzi do swojej nastawy mimo w
@@ -1314,6 +1319,7 @@ Alarmy sterowania mają nazwy „Sterowanie: …”.
 | Sterowanie: korekta komfortu na granicy | na swoim limicie (domyślnie 3 K) albo po wzroście o 3 K w ciągu doby, przez 3 godziny: zobacz jej zgłoszenie |
 | Sterowanie: brak potwierdzenia z kotła | nastawa nie jest pokazywana z powrotem przez 5 minut |
 | Sterowanie: polecenia często giną | 3 utracone polecenia w ciągu 24 godzin (informacja) |
+| Brak temperatury zewnętrznej: woda idzie za średnią z ostatniej doby albo za wartością na mroźny dzień (zgłoszenie naprawy) | ani czujnik zewnętrzny, ani encja pogody nie podają temperatury, gdy sterowanie działa; sprawdź oba — zgłoszenie znika, gdy odczyt wróci |
 | Sterowanie: brak oznak grzania kotła | grzanie włączone przez 30 minut bez płomienia i bez wzrostu temperatury |
 | Sterowanie: monitor stale zawodzi | monitor wtyczki zawodził przez 5 minut; kocioł oddany |
 

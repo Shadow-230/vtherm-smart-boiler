@@ -369,8 +369,6 @@ def _migrate_monitor_values(hass: HomeAssistant, entry: ConfigEntry) -> None:
     hass.config_entries.async_update_entry(entry, options=options, minor_version=27)
 
 
-
-
 def _migrate_curve_slope(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """I14.11 (minor version 28): the curve is its slope and shift from the 20 °C reference
     (``control_config.curve_as_slope``, the exponent its rooms gave it where none was entered);

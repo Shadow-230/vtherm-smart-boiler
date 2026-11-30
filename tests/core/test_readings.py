@@ -180,7 +180,7 @@ def _outdoor_run(values: list[float | None], step_s: float = 30 * 60) -> list[Ou
 
 def test_a_gateway_outdoor_zero_near_the_last_reading_is_a_reading_for_hours() -> None:
     """PB-21, M1: a boiler reporting whole or half degrees reads exactly 0 for hours at
-    freezing — after a reading near 0 it is 0 °C, not unknown; no fallback after the hold."""
+    freezing — after a reading near 0 it is 0 °C, not unknown; no fallback."""
     states = _outdoor_run([1.0] + [0.0] * 9)  # 0 °C for 4.5 h
     assert all(state.source is OutdoorSource.SENSOR for state in states)
     assert states[-1].effective == pytest.approx(0.0, abs=0.3)
@@ -204,8 +204,8 @@ def test_a_gateway_outdoor_zero_far_from_the_last_reading_or_first_is_unknown() 
     assert memory.read(0.0) is None
     assert memory.read(0.0) is None
     states = _outdoor_run([8.0] + [0.0] * 8)
-    assert states[1].source is OutdoorSource.HELD
-    assert states[-1].source is OutdoorSource.NONE  # unknown, as before: the hold then ends
+    # Unknown: no reading — without a day's mean given here, the cold-day value (I14.11).
+    assert all(state.source is OutdoorSource.COLD_DAY for state in states[1:])
 
 
 def test_a_gateway_outdoor_zero_after_an_unknown_state_is_unknown() -> None:

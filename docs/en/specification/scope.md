@@ -775,9 +775,13 @@ How control decides (principle 12):
   found stuck is replaced in the same way, with an alarm, and one found deviating from the
   weather entity gives way to it only while the weather entity reads colder — the colder value
   asks for more heat, which the valves throttle — and, without a weather reading, where the
-  check saw it read warmer (decision 12). Without either, the last effective outdoor temperature
-  holds for 3 h, then the curve's water at −15 °C, the shift in it, replaces it within the
-  limits (decision 9; no field since I14.11).
+  check saw it read warmer (decision 12). Without either (the owner's answer of I14.11), the
+  time-weighted mean of the plugin's recorded outdoor readings over the 24 h that end at the last
+  good one stands in, held while the readings stay lost; where those readings cover less than
+  6 h of the day, the curve's water at −15 °C, the shift in it (decision 9; no field). Either
+  way within the limits, the circuit's maximum among them; a repair issue (warning) says which
+  while control runs on it, and goes once a reading returns; the control state's
+  `outdoor_source` names the source — `sensor`, `weather`, `average_24h` or `cold_day`.
 - **Comfort correction** (principle 13; off by default — K4, the user's decision of 2026-11-17,
   reversing that of 2026-10-10 after J4's F8 and the literature, `docs/en/development/plan.md`; an
   entry keeps what it stored, "off" where it never stored an answer; not with on/off control;
@@ -1232,7 +1236,7 @@ Defaults of the safety options and why (the user reviews them at K4):
 | "Off" setpoint | 10 °C — used only without a heating switch, which decision 11 blocks; with one, "off" is the switch off and the setpoint stays at the curve's value (OTGW: `CH=0`, `CS` the curve's, never below 8 °C) (Z4-07) | far below any heating value; a low setpoint alone is not "off" (decision 11) |
 | Hand-back value (entity) | none — entered with its effect | 0 may mean "no heat" on one device and "own control" on another |
 | A timeout hand-back's device timeout | 1 min (1–60), the device's own entered by the user | the release is judged only once it has run, and "hand-back failed" 3 min after it; a longer real timeout gives a false alarm that clears once the release shows (decision 5 of `docs/en/development/plans/plan-0.2.3.md`; provisional, K4) |
-| Fallback setpoint | the last effective outdoor temperature for 3 h, then the curve's water at −15 °C (decision 9; no field since I14.11) | never zero heat; the valves keep rooms from overheating |
+| Fallback setpoint | without any reading the last day's mean of the recorded ones, held; under 6 h of it recorded, the curve's water at −15 °C (decision 9, I14.11; no field) | never zero heat; the valves keep rooms from overheating |
 | VT's helper | none — the user picks the helper VT's central boiler switches; control waits for it | the plugin follows VT's decision and never guesses one (I12.8) |
 | Comfort correction | off (K4, decided by the user 2026-11-17, reversing 2026-10-10 after J4's F8 and the literature; an entry keeps what it stored); switched on, up to its limit, 3 K by default (at most 10 K), rising at most 3 K a day once a room has been short for an hour; down to 3 K below the curve while every room is under 70 % open (I13.3) | with VT's TPI zones it can hold the water at its +3 K edge while a zone at full duty stays short of its target by TPI's own offset, and every zone's cycle then stops the burner: up to about 1.3 times the starts in the simulation since I12.23's hold on VT's "off" (x1.04 at a steady −5 °C, x1.27 with a daily outdoor swing; x0.39 and x0.60 at +8 °C; against x0.31 to x0.64 with it off; about 3.5 times before, about 2 to 6 times before I13.3), for under 0.15 K of comfort; below the curve a room may warm up more slowly; switched on, it helps a room its emitter cannot heat on the curve, bounded so the others do not overheat |
 | Alarm reaction | information; the hand-backs of decision 7 always | another controller is writing — never fight; the plugin stops heating only where the boiler itself stops |
@@ -1282,7 +1286,7 @@ harm thresholds the literature gives: the starts per hour (6 for the warning, 12
 | Hand-back retry 60 s | `control.py` | existing |
 | Lost link: 5 min stale within 10 min; back after 60 s fresh, after 10 min following a second loss within an hour (I13.2) | `core/controller.py` | 5 min decided 2026-09-25; window and recovery provisional, K4 |
 | VT's "off" followed once it has lasted 30 s; "on" at once (I12.23) | `core/controller.py` | provisional, K4 (the user's decision of 2026-11-28, from the literature) |
-| Outdoor hold 3 h; outdoor time constant 3 h, 12 h where the curve's circuit has a room with underfloor heating (I13.8) | `core/curve.py` | the hold: decision 9; the time constants: provisional, K4 (3 h: reason to confirm, Open after 0.2.2, #27; 12 h: rooms with underfloor heating answer over 20–70 h, Kull et al. 2017, and a weather compensator's manual filters over 10–20 h for most buildings, Siemens LMS14 — 12 h in the lower part, as a longer mean keeps the water up longer through a mild spell) |
+| Without any reading, the mean of the last 24 h recorded, from 6 h of them; outdoor time constant 3 h, 12 h where the curve's circuit has a room with underfloor heating (I13.8) | `core/curve.py` | the mean: the owner's answer of I14.11; the time constants: provisional, K4 (3 h: reason to confirm, Open after 0.2.2, #27; 12 h: rooms with underfloor heating answer over 20–70 h, Kull et al. 2017, and a weather compensator's manual filters over 10–20 h for most buildings, Siemens LMS14 — 12 h in the lower part, as a longer mean keeps the water up longer through a mild spell) |
 | Stuck sensor: one value held 12 h while the weather moves 3 K or more; deviation 6 K over at least 2 h of overlap | `core/signal_check.py` | provisional, K4 (reason to confirm) |
 | Comfort correction +3 K (the default of its limit, an option from 0.5 to 10 K since G11), 30 min per K at the fastest, 3 h at the edge, 1 K over stops the rise; satisfied below 70 %, short by 0.3 K | `core/controller.py` | decided 2026-09-25 |
 | The comfort correction's pace and trim (I13.3): a room counts as short after 2 of its VT cycles and 60 min without a break; the rise 1 K per 4 cycles of the slowest room it reads, never faster than 30 min per K; a cycle not known counts as 15 min; no rise while a room warms back after a raised setpoint (the window rule's 0.2 K in 30 min, back within 0.3 K); the trim below the curve at most 3 K, 1 K per 2 h of heat at the fastest and never faster than half the rise, 3 K a day, while every room is under 70 % open; back at 1 K per 15 min | `core/comfort_rules.py`, `core/controller.py` | provisional, K4: the slow loop at least 4 times slower than the rooms' own (Skogestad 2023; Hägglund 2021); the trim from valve-driven reset (Boegli et al. 2022; ASHRAE Guideline 36) |
@@ -1610,7 +1614,8 @@ Starts per hour count the hours with heating.
   7. Only an internal error, the lost link, another controller, the monitor failing and "heating
      off" ignored from the start hand back; everything else informs.
   8. Merged into decision 6.
-  9. The outdoor temperature's last value holds 3 h, then the curve's water at −15 °C.
+  9. Without any reading, the last day's mean of the recorded ones, held; with under 6 h of it,
+     the curve's water at −15 °C.
   10. The circuit maximum limits the setpoint; an information alarm above an alarm temperature.
   11. Control without a heating switch is blocked until the user lifts it at K4.
   12. A deviating outdoor sensor: the colder of the sensor and the weather entity.

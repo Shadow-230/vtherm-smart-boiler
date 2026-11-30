@@ -16,6 +16,9 @@ owner's answer 1b, decision 2, 2026-11-29). The slope stays the mean slope down 
 The effective outdoor temperature is the lower of the current value and a moving average: a
 sudden cold snap is followed at once, a quick warm-up only slowly — the cautious side. The
 average is slower where the curve serves underfloor heating (I13.8, ``outdoor_time_constant``).
+Without any reading — the sensor and the weather entity both lost — the mean of the last day's
+recorded readings stands in, held until a reading returns; with too little recorded, the curve's
+value at −15 °C (the owner's answer, I14.11; ``day_mean``).
 """
 
 from __future__ import annotations
@@ -26,6 +29,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 from .installation import EmitterType
+from .series import Series
 
 HOUR = 3600.0
 # I14.11: the curve's fixed room reference, and the outdoor temperature the slope is held at
@@ -136,8 +140,8 @@ def fit_error(old: HeatingCurve, slope: float, shift: float) -> float:
 class OutdoorSource(StrEnum):
     SENSOR = "sensor"  # the boiler's outdoor sensor
     WEATHER = "weather"  # the weather entity
-    HELD = "held"  # the last effective value, for a while
-    NONE = "none"  # nothing usable: the fallback setpoint applies
+    AVERAGE = "average_24h"  # both lost: the last day's mean of the recorded readings, held
+    COLD_DAY = "cold_day"  # both lost, too little recorded: the curve's value at −15 °C
 
 
 @dataclass(frozen=True, slots=True)
@@ -147,7 +151,7 @@ class OutdoorState:
 
     average: float | None = None
     effective: float | None = None
-    source: OutdoorSource = OutdoorSource.NONE
+    source: OutdoorSource = OutdoorSource.COLD_DAY
     updated_at: float | None = None  # when a real reading last came in
     current: float | None = None  # the last real reading, shown beside the mean
 
@@ -158,8 +162,39 @@ DEFAULT_TIME_CONSTANT_S = 3 * HOUR
 # constant of 10–20 hours for most buildings (Siemens LMS14): the curve of an underfloor circuit
 # follows a slower mean.
 UNDERFLOOR_TIME_CONSTANT_S = 12 * HOUR
-# The hold is its own value (decision 9), whatever the mean's time constant.
-DEFAULT_HOLD_S = 3 * HOUR  # the last effective value stands in this long, then the fallback
+# Without any reading (the owner's answer, I14.11): the mean of the recorded readings over the
+# day that ends at the last good one — where they cover at least 6 hours of it.
+DAY_MEAN_WINDOW_S = 24 * HOUR
+DAY_MEAN_MIN_S = 6 * HOUR
+
+
+def day_mean(readings: Series[float], end: float) -> float | None:
+    """The time-weighted mean of the known ``readings`` over the ``DAY_MEAN_WINDOW_S`` that end
+    at ``end`` (the last good reading): each value counts for as long as it held, an unknown
+    stretch for nothing. ``None`` where the known ones cover less than ``DAY_MEAN_MIN_S`` — a
+    fresh install, or history lost."""
+    known = [
+        part for part in readings.segments(end - DAY_MEAN_WINDOW_S, end) if part.value is not None
+    ]
+    covered = sum(part.duration for part in known)
+    if covered < DAY_MEAN_MIN_S:
+        return None
+    return sum(float(part.value) * part.duration for part in known if part.value is not None) / (
+        covered
+    )
+
+
+def last_known_at(readings: Series[float], now: float) -> float | None:
+    """Where the recorded ``readings`` stopped being known, up to ``now`` — the end of the last
+    known stretch; ``now`` where they are known still; ``None`` where never known."""
+    first = readings.first_time
+    if first is None or first >= now:
+        return None
+    found = None
+    for part in readings.segments(first, now):
+        if part.value is not None:
+            found = part.end
+    return found
 
 
 def outdoor_time_constant(emitters: Collection[EmitterType]) -> float:
@@ -181,15 +216,17 @@ def update_outdoor(
     weather: float | None,
     now: float,
     time_constant_s: float = DEFAULT_TIME_CONSTANT_S,
-    hold_s: float = DEFAULT_HOLD_S,
+    day_mean: float | None = None,
 ) -> OutdoorState:
     """The effective outdoor temperature from fresh readings (``None`` = missing or stale).
 
-    The sensor wins over the weather entity. Without either, the last effective value holds
-    for ``hold_s``; after that the state says there is nothing usable. A mean kept across a
-    restart (I12.22) is aged by the time since its last reading, as every step is. No step of
-    resolution: one of 0.2 or 0.5 K on the value the curve uses, either way or on warming only,
-    left a room 1 K short and raised the boiler's starts in the simulator (I12.22, 2026-11-28).
+    The sensor wins over the weather entity. Without either, ``day_mean`` — the last day's mean
+    of the recorded readings (``day_mean``), given by the caller — stands in, held while the
+    readings stay lost; without one, the state says the cold-day value applies, until a mean
+    comes. A mean kept across a restart (I12.22) is aged by the time since its last reading, as
+    every step is. No step of resolution: one of 0.2 or 0.5 K on the value the curve uses, either
+    way or on warming only, left a room 1 K short and raised the boiler's starts in the simulator
+    (I12.22, 2026-11-28).
     """
     if sensor is not None:
         current, source = sensor, OutdoorSource.SENSOR
@@ -198,11 +235,11 @@ def update_outdoor(
     else:
         # A reading "later than now" (the wall clock set back) counts from now (PB-28).
         since = None if previous.updated_at is None else min(previous.updated_at, now)
-        if previous.effective is not None and since is not None and now - since <= hold_s:
-            return OutdoorState(
-                previous.average, previous.effective, OutdoorSource.HELD, since, previous.current
-            )
-        return OutdoorState(previous.average, None, OutdoorSource.NONE, since, previous.current)
+        held: float | None = day_mean
+        if previous.source is OutdoorSource.AVERAGE and previous.effective is not None:
+            held = previous.effective  # held while the readings stay lost
+        source = OutdoorSource.COLD_DAY if held is None else OutdoorSource.AVERAGE
+        return OutdoorState(previous.average, held, source, since, previous.current)
     if previous.average is None or previous.updated_at is None:
         average = current
     else:

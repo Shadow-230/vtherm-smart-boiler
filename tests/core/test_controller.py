@@ -308,20 +308,20 @@ def test_summer_and_winter_come_from_vt() -> None:
     assert not idle.command.ch_enable
 
 
-def test_missing_outdoor_temperature_uses_the_fallback_setpoint() -> None:
-    """The last effective outdoor temperature holds for three hours; then the curve's design
-    point — never too little heat, the valves keep the rooms from overheating."""
-    steps = [
-        inputs(0.0),
-        inputs(2 * 3600.0, outdoor_sensor=None),
-        inputs(3 * 3600.0 + 60.0, outdoor_sensor=None),
-    ]
+def test_missing_outdoor_temperature_uses_the_days_mean_else_the_fallback_setpoint() -> None:
+    """The owner's answer (I14.11): the readings lost, the last day's mean of the recorded ones
+    sets the water; with too little recorded, the curve's design point — never too little heat,
+    the valves keep the rooms from overheating."""
     config = replace(CONFIG, decision_interval_s=60.0)
+    steps = [inputs(0.0), inputs(2 * 3600.0, outdoor_sensor=None, outdoor_day_mean=2.0)]
     _state, decisions = run(steps, config)
-    assert Reason.OUTDOOR_HELD in decisions[1].reasons
-    assert decisions[1].command == BoilerCommand(True, pytest.approx(CURVE.flow(5.0)))
-    assert decisions[2].mode is ControlMode.FALLBACK
-    assert decisions[2].command == BoilerCommand(True, pytest.approx(CURVE.design_flow))
+    assert Reason.OUTDOOR_AVERAGE in decisions[1].reasons
+    assert decisions[1].mode is ControlMode.HEATING
+    assert decisions[1].command == BoilerCommand(True, pytest.approx(CURVE.flow(2.0)))
+    _state, decisions = run([inputs(0.0), inputs(60.0, outdoor_sensor=None)], config)
+    assert Reason.OUTDOOR_UNKNOWN in decisions[1].reasons
+    assert decisions[1].mode is ControlMode.FALLBACK
+    assert decisions[1].command == BoilerCommand(True, pytest.approx(CURVE.design_flow))
     # I14.11 (the owner's note 17): no field — the curve's own design point, its shift in it.
     shifted = replace(CONFIG, curve=replace(CURVE, offset=2.0))
     assert fallback_setpoint(shifted) == pytest.approx(CURVE.design_flow + 2.0)
@@ -1859,18 +1859,20 @@ def test_fallback_is_shown_only_while_heating() -> None:
     assert decisions[3].mode is ControlMode.FALLBACK
 
 
-def test_the_fallback_applies_after_the_three_hour_hold() -> None:
-    """S-26, decision 9, I14.11: the outdoor temperature lost — the curve's last value until
-    three hours have passed, then the curve's own design point (no field since I14.11)."""
+def test_the_days_mean_holds_while_the_readings_stay_lost() -> None:
+    """S-26, decision 9, I14.11: the outdoor temperature lost — the last day's mean taken at the
+    loss sets the water for as long as the readings stay lost, whatever mean comes later; a
+    reading back ends it."""
     config = replace(CONFIG, decision_interval_s=60.0)
     steps = [inputs(0.0)]
-    steps += [inputs(t, outdoor_sensor=None) for t in (3600.0, 3 * 3600.0, LOST)]
+    steps += [inputs(t, outdoor_sensor=None, outdoor_day_mean=1.0) for t in (60.0, 3 * 3600.0)]
+    steps += [inputs(LOST, outdoor_sensor=None, outdoor_day_mean=9.0), inputs(LOST + 60.0)]
     _state, decisions = run(steps, config)
-    for held in decisions[1:3]:
-        assert held.command == BoilerCommand(True, pytest.approx(CURVE.flow(5.0)))
-        assert Reason.OUTDOOR_HELD in held.reasons
-    assert decisions[3].command == BoilerCommand(True, pytest.approx(CURVE.design_flow))
-    assert decisions[3].mode is ControlMode.FALLBACK
+    for held in decisions[1:4]:
+        assert held.command == BoilerCommand(True, pytest.approx(CURVE.flow(1.0)))
+        assert Reason.OUTDOOR_AVERAGE in held.reasons
+        assert held.mode is ControlMode.HEATING
+    assert Reason.OUTDOOR_SENSOR in decisions[4].reasons
 
 
 # --- X4: the ramp skipped only for installation caps (S-23) ------------------------------------
@@ -2980,19 +2982,20 @@ def test_vts_decision_unknown_is_not_flagged_during_the_recognition() -> None:
 
 def test_the_water_is_decided_anew_after_a_stale_step() -> None:
     """Decision 6: a stale step writes nothing, and the next fresh one decides the water anew
-    at once — naming the held outdoor temperature, its sensor gone since — rather than keeping
+    at once — naming the day's mean that stands in, its sensor gone since — rather than keeping
     the decision made before."""
-    steps = [inputs(0.0), inputs(10.0, boiler_link=False), inputs(20.0, outdoor_sensor=None)]
+    lost = inputs(20.0, outdoor_sensor=None, outdoor_day_mean=4.0)
+    steps = [inputs(0.0), inputs(10.0, boiler_link=False), lost]
     _state, decisions = run(steps)
     assert decisions[1].command is None
-    assert Reason.OUTDOOR_HELD in decisions[-1].reasons
+    assert Reason.OUTDOOR_AVERAGE in decisions[-1].reasons
 
 
 def test_nothing_asking_with_an_outdoor_temperature_decides_the_water_at_its_interval() -> None:
     """Decision 3's "off" with an outdoor temperature known: the water follows the decision
     interval — the lowest water temperature at once only where none is known. Negative: the
-    sensor gone at 10 s, the held reading is not decided on yet."""
-    steps = [blind(0.0), blind(10.0, outdoor_sensor=None)]
+    sensor gone at 10 s, the day's mean standing in is not decided on yet."""
+    steps = [blind(0.0), blind(10.0, outdoor_sensor=None, outdoor_day_mean=4.0)]
     _state, decisions = run(steps)
     assert all(Reason.VT_DECISION_UNKNOWN in d.reasons for d in decisions)
     assert Reason.OUTDOOR_SENSOR in decisions[-1].reasons
