@@ -15,7 +15,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 
-from custom_components.vtherm_smart_boiler.const import DOMAIN
+from custom_components.vtherm_smart_boiler.const import DOMAIN, SUMMARY_SECONDS
 from custom_components.vtherm_smart_boiler.coordinator import SmartBoilerCoordinator
 from custom_components.vtherm_smart_boiler.core.signals import Signal
 from sim.simulator import DAY, Scenario, daily_cycle, simulate
@@ -2754,6 +2754,14 @@ async def test_replayed_history_reaches_the_verdict(
     # once — so wait for it before running one over the whole history.
     await hass.async_block_till_done(wait_background_tasks=True)
     coordinator = entry.runtime_data
+    # The clock jumped 8 days, so the periodic analysis is due. It fires here and is waited for:
+    # left to fire on its own, it raced the analysis below — run after it, it judged the load
+    # with the building values that analysis had fitted again over these 7 days (shown, never
+    # used) in place of the ones set below, and the verdict said "load unknown" by the
+    # machine's speed (CI, 2026-11-30).
+    async_fire_time_changed(hass, datetime.fromtimestamp(start + 8 * DAY + SUMMARY_SECONDS, UTC))
+    await hass.async_block_till_done(wait_background_tasks=True)
+    await analysis_idle(coordinator)
     # The building as earlier weeks measured it (I14.11: nothing is entered): 0.25 kW/K, 18 °C.
     for key, value in (
         (ParameterKey.LOSS_COEFFICIENT, 0.25),
