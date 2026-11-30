@@ -99,6 +99,52 @@ repository. Each line says what the plugin takes from the source.
 - Lomas, K. J. et al. (2018). *Renewable and Sustainable Energy Reviews*. The independent evidence
   of savings from heating controls is weak: no difference shown where the ranges overlap.
 
+## The monitor's alarms
+
+Read for the owner's decision of 2026-11-30, "we update according to the publications".
+
+- Makers' installation manuals on the anti-cycling time, the pause a boiler keeps after a heating
+  burn: 3 min by default on Bosch Heatronic, Buderus, Worcester Bosch Greenstar CDi, Baxi,
+  Potterton and Navien NCB boilers; 5 min on Weishaupt WTC-GB; 7 min on Wolf CGB-2. *Read online
+  (search extracts).* With 2-minute burns a boiler starts at most 60 ÷ (that time + 2) times an
+  hour, 12 with 3 minutes: the frequent-starts alarm, and the optional anti-cycling time.
+- Vaillant (2021). *ecoTEC plus VU ..6/6-5 OVZ (H-GB) installation and maintenance instructions*,
+  0020238195_08. The anti-cycling time d.02, 2–60 min, 20 by default, shortened as the flow
+  setpoint rises (§10.1, p. 29); flue gas of 77–86 °C at full power with 80/60 °C water, and flue
+  gas minus return of 2–7 K at the lowest power against 13–30 K at the highest, with 50/30 °C water
+  (technical data): the anti-cycling time, the flue-gas warning at 90 °C, and the fouling warning
+  judged within one modulation band.
+- GASTEC at CRE, AECOM, EA Technology for the Energy Saving Trust (2010). *In-situ monitoring of
+  efficiencies of condensing boilers – TPI control project extension*, GaC3700. The hour in 3 or 6
+  TPI periods (p. 6): the starts warning's 6 an hour; a room thermostat's dead band of 0.5–1 °C
+  (pp. 7–8): a room counts as short from 0.5 K.
+- Seifert, J., Knorr, M., Zirngibl, J. (2015). The new EN 15316-2 – a standard for calculating the
+  additional energy use of emission systems. *REHVA Journal* 05/2015, 45–48, Table 1. Rooms swing
+  0.9–1.8 K under their controllers: a room counts as short from 0.5 K.
+- Resideo and Honeywell radiator-thermostat data sheets: EN 215 lets a thermostatic valve's
+  hysteresis reach 1 K. *Read online (search extracts).* A room counts as short from 0.5 K.
+- GASTEC at CRE for the Energy Saving Trust (2009). *In-situ monitoring of efficiencies of
+  condensing boilers and use of secondary heating*, GaC3563. A 60-second burn loses about 4 % to
+  the purge (Table 3, p. 18); a combination boiler fires for seconds at a short tap (p. 17):
+  hot-water burns are left out of unstable ignition.
+- Makers' manuals and fault lists on ignition tries: a lockout after 5 failed ignitions on Ideal
+  Logic+ and Vogue, Worcester C1, Baxi Heat 616 and Remeha Calenta boilers. *Read online (search
+  extracts).* Remeha (2021). *Servicehandleiding Tzerra Ace*, 7680249 v.05: counters of failed
+  starts and flame losses, a lockout after 5 flame losses. A lockout's tries: the counters' alarm,
+  and the optional ignition tries.
+- Technical Safety BC (2021). *Incident summary II-1271688-2021*. Boilers approved to ANSI Z21.13
+  try 3 times, then lock out for an hour; a boiler logged 4 lockouts for failed ignition in 7
+  weeks before a delayed ignition blew its flue apart: the counters' alarm at 3 rises a day, and
+  the warning for rises on 2 days of 7.
+- U.S. Department of Energy (2012). *Steam Tip Sheet #7: Clean boiler waterside heat transfer
+  surfaces*, DOE/GO-102012-3597. Trend the flue gas at a constant firing rate; deposits raise it,
+  about 1 % of efficiency per 40 °F (22 K): the fouling warning judged at like power.
+- Poujoulat's notice on plastic flues, class T120 (EN 14471), and Wolf's installation manual, whose
+  flue limiter trips at 110 °C. *Read online (search extracts).* The flue-gas alarm at 100 °C.
+- World Health Organization (2018). *WHO Housing and health guidelines*, chapter 4 (NCBI Bookshelf
+  NBK535294). Indoors at least 18 °C in the cold season, a strong recommendation; warmer for the
+  old and the ill. *Read online (search extract).* The wall-thermostat warning below 18 °C.
+
 ## Safety and data quality
 
 - Adnan, N. A. (2013). *Performance assessment and systematic design of industrial alarm systems*.

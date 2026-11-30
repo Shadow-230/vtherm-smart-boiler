@@ -35,6 +35,8 @@ from custom_components.vtherm_smart_boiler.control_config import (
 from custom_components.vtherm_smart_boiler.core.alarms import (
     CIRCUIT_ALARM_MIN,
     CIRCUIT_ALARM_RISE_K,
+    counter_limit,
+    starts_limit,
 )
 from custom_components.vtherm_smart_boiler.core.controller import (
     CORRECTION_MAX_K,
@@ -115,6 +117,13 @@ PAGE_FORM = form_defaults(
 # The pressure and flue-gas limits, asked with their sensors (I6, I7).
 MONITOR_FORM = form_defaults(config_flow.monitor_schema({"signals": {"flue_gas": "sensor.flue"}}))
 BOILER_FORM = form_defaults(config_flow.boiler_schema({"signals": {"pressure": "sensor.water"}}))
+# The owner's decision of 2026-11-30: the boiler's two facts the alarms follow, at the advanced
+# level, with the flame and an ignition counter mapped.
+FACTS_FORM = form_defaults(
+    config_flow.boiler_schema(
+        {"level": "advanced", "signals": {"flame": "b.flame", "failed_ignitions": "s.failed"}}
+    )
+)
 ENTITY_FORM = form_defaults(config_flow.control_entity_schema({}))
 # The hand-back value's own fields, shown once its method is picked (I8, decision H1).
 VALUE_FORM = form_defaults(config_flow.control_entity_schema({}, {"hand_back": "value"}))
@@ -258,6 +267,29 @@ ROWS: list[tuple[str, Callable[[], Any], Any]] = [
     # "Add water" threshold | none
     ('"add water" threshold (form)', lambda: BOILER_FORM["add_water_below"], vol.UNDEFINED),
     ('"add water" threshold (parser)', lambda: CONFIG.monitor.alarms.add_water_below, None),
+    # Flue gas warning / alarm | 90 / 100 °C on a condensing boiler (the owner's decision of
+    # 2026-11-30)
+    ("flue gas warning (form)", lambda: MONITOR_FORM["flue_gas_warning"], 90.0),
+    ("flue gas alarm (form)", lambda: MONITOR_FORM["flue_gas_alarm"], 100.0),
+    (
+        "flue gas limits (parser)",
+        lambda: (CONFIG.monitor.alarms.flue_gas.warning, CONFIG.monitor.alarms.flue_gas.alarm),
+        (90.0, 100.0),
+    ),
+    # The boiler's anti-cycling time | none — the starts alarm above 12 in an hour
+    ("anti-cycling time (form)", lambda: FACTS_FORM["anti_cycling_min"], vol.UNDEFINED),
+    (
+        "anti-cycling time (parser): the starts alarm above 12",
+        lambda: (CONFIG.monitor.alarms.anti_cycling_min, starts_limit(None)),
+        (None, 12.0),
+    ),
+    # The boiler's ignition tries | none — the counters' alarm at a rise of 3 in a day
+    ("ignition tries (form)", lambda: FACTS_FORM["ignition_tries"], vol.UNDEFINED),
+    (
+        "ignition tries (parser): the counters' alarm above 2",
+        lambda: (CONFIG.monitor.alarms.ignition_tries, counter_limit(None)),
+        (None, 2),
+    ),
     # Boiler-fault signals | none
     # PB-95: read from the signals form, which offers every signal — not from options that map
     # other signals only.

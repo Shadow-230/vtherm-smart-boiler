@@ -99,6 +99,57 @@ pliki nie są trzymane w repozytorium. Przy każdej pozycji: co wtyczka z niej b
 - Lomas, K. J. i inni (2018). *Renewable and Sustainable Energy Reviews*. Niezależne dowody
   oszczędności z regulacji ogrzewania są słabe: różnicy nie widać, gdy zakresy zachodzą na siebie.
 
+## Alarmy monitora
+
+Przeczytane do decyzji właściciela z 2026-11-30: „aktualizujemy według publikacji”.
+
+- Instrukcje instalacji producentów o czasie blokady taktowania, czyli przerwie, którą kocioł
+  robi po paleniu na ogrzewanie: domyślnie 3 min w kotłach Bosch Heatronic, Buderus, Worcester
+  Bosch Greenstar CDi, Baxi, Potterton i Navien NCB; 5 min w Weishaupt WTC-GB; 7 min w Wolf
+  CGB-2. *Czytane w sieci (wyciągi z wyszukiwania).* Przy paleniach po 2 minuty kocioł startuje
+  najwyżej 60 ÷ (ten czas + 2) razy na godzinę, 12 przy 3 minutach: alarm częstych startów i
+  opcjonalny czas blokady taktowania.
+- Vaillant (2021). *ecoTEC plus VU ..6/6-5 OVZ (H-GB) installation and maintenance instructions*,
+  0020238195_08. Czas blokady taktowania d.02, 2–60 min, domyślnie 20, skracany, gdy rośnie
+  nastawa zasilania (§10.1, s. 29); spaliny 77–86 °C przy pełnej mocy i wodzie 80/60 °C oraz
+  różnica spaliny minus powrót 2–7 K przy najmniejszej mocy wobec 13–30 K przy największej, przy
+  wodzie 50/30 °C (dane techniczne): czas blokady taktowania, ostrzeżenie spalin przy 90 °C i
+  ostrzeżenie o zabrudzeniu oceniane w jednym paśmie modulacji.
+- GASTEC at CRE, AECOM, EA Technology dla Energy Saving Trust (2010). *In-situ monitoring of
+  efficiencies of condensing boilers – TPI control project extension*, GaC3700. Godzina dzielona
+  na 3 albo 6 okresów TPI (s. 6): 6 na godzinę w ostrzeżeniu o startach; strefa nieczułości
+  termostatu pokojowego 0,5–1 °C (s. 7–8): pokój liczy się jako niedogrzany od 0,5 K.
+- Seifert, J., Knorr, M., Zirngibl, J. (2015). The new EN 15316-2 – a standard for calculating the
+  additional energy use of emission systems. *REHVA Journal* 05/2015, 45–48, tabela 1. Pokoje
+  wahają się o 0,9–1,8 K pod swoimi regulatorami: pokój liczy się jako niedogrzany od 0,5 K.
+- Karty katalogowe głowic termostatycznych Resideo i Honeywell: EN 215 pozwala na histerezę zaworu
+  termostatycznego do 1 K. *Czytane w sieci (wyciągi z wyszukiwania).* Pokój liczy się jako
+  niedogrzany od 0,5 K.
+- GASTEC at CRE dla Energy Saving Trust (2009). *In-situ monitoring of efficiencies of condensing
+  boilers and use of secondary heating*, GaC3563. Palenie 60-sekundowe traci około 4 % na
+  przedmuch (tabela 3, s. 18); kocioł dwufunkcyjny pali kilka sekund przy krótkim poborze z kranu
+  (s. 17): palenia na ciepłą wodę nie liczą się do niestabilnego zapłonu.
+- Instrukcje i listy usterek producentów o próbach zapłonu: blokada po 5 nieudanych zapłonach w
+  kotłach Ideal Logic+ i Vogue, Worcester C1, Baxi Heat 616 i Remeha Calenta. *Czytane w sieci
+  (wyciągi z wyszukiwania).* Remeha (2021). *Servicehandleiding Tzerra Ace*, 7680249 v.05:
+  liczniki nieudanych startów i zaników płomienia, blokada po 5 zanikach płomienia. Próby przed
+  jedną blokadą: alarm liczników i opcjonalna liczba prób zapłonu.
+- Technical Safety BC (2021). *Incident summary II-1271688-2021*. Kotły dopuszczone według ANSI
+  Z21.13 próbują 3 razy, potem blokują się na godzinę; kocioł zapisał 4 blokady z powodu
+  nieudanego zapłonu w 7 tygodni, zanim opóźniony zapłon rozerwał mu przewód spalinowy: alarm
+  liczników przy 3 wzrostach na dobę i ostrzeżenie przy wzrostach w 2 dniach z 7.
+- U.S. Department of Energy (2012). *Steam Tip Sheet #7: Clean boiler waterside heat transfer
+  surfaces*, DOE/GO-102012-3597. Śledzić temperaturę spalin przy stałej mocy palnika; osady ją
+  podnoszą, około 1 % sprawności na 40 °F (22 K): ostrzeżenie o zabrudzeniu oceniane przy
+  podobnej mocy.
+- Nota Poujoulat o plastikowych przewodach spalinowych, klasa T120 (EN 14471), i instrukcja
+  instalacji Wolf, w której ogranicznik temperatury spalin zadziała przy 110 °C. *Czytane w sieci
+  (wyciągi z wyszukiwania).* Alarm spalin przy 100 °C.
+- World Health Organization (2018). *WHO Housing and health guidelines*, rozdział 4 (NCBI
+  Bookshelf NBK535294). W domu co najmniej 18 °C w sezonie grzewczym, silne zalecenie; cieplej
+  dla starszych i chorych. *Czytane w sieci (wyciąg z wyszukiwania).* Ostrzeżenie o termostacie
+  ściennym poniżej 18 °C.
+
 ## Bezpieczeństwo i jakość danych
 
 - Adnan, N. A. (2013). *Performance assessment and systematic design of industrial alarm systems*.
