@@ -1193,11 +1193,8 @@ def boiler_facts_shown(options: Mapping[str, Any]) -> set[str]:
     judges by. A stored value the options cannot read is shown wherever it is, to be fixed."""
     shown: set[str] = set()
     signals = _stored_signals(options)
-    if (
-        _advanced(options)
-        and "flame" in signals
-        and stored_heat_source(options) is not (HeatSource.ELECTRIC)
-    ):
+    burns_fuel = stored_heat_source(options) is not HeatSource.ELECTRIC
+    if _advanced(options) and "flame" in signals and burns_fuel:
         shown.add(ANTI_CYCLING)
     if _advanced(options) and ("failed_ignitions" in signals or "flame_losses" in signals):
         shown.add(IGNITION_TRIES)

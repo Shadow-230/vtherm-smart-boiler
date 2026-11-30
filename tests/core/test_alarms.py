@@ -1664,3 +1664,6 @@ def test_fouling_takes_the_band_best_covered_in_both_windows() -> None:
     thin = flue_gas_rising(flue, back, [burn(0, 10)], [burn(24 * 60, 10)], modulation)
     assert thin.active is None
     assert thin.limit == FLUE_RISE_UNKNOWN_POWER_K
+    # The modulation mapped but never known: no band, every sample against the 10 K.
+    blind = flue_gas_rising(flue, back, baseline, recent, Series([(0.0, None)]))
+    assert (blind.value, blind.limit) == (1.0, FLUE_RISE_UNKNOWN_POWER_K)
