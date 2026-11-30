@@ -424,8 +424,8 @@ tank and the user picked the hot-water setpoint's writable entity, a run — sta
 the entry and raises a translated `ServiceValidationError` when refused — writes the setpoint
 through Home Assistant's own action for the entity's domain (`set_value`,
 `water_heater.set_temperature`, `climate.set_temperature`) in a background task of the entry:
-the raise (the confirmed setpoint + the switch-on difference + 1 K, up the entity's grid within
-its maximum), a wait for "hot water now" (`coordinator.dhw_now`) of at most 3 minutes, 15 s more,
+the raise (the entity's own setpoint where the boiler confirms it within 0.5 K, else the
+confirmed one, + the switch-on difference + 1 K, up the entity's grid within its maximum), a wait for "hot water now" (`coordinator.dhw_now`) of at most 3 minutes, 15 s more,
 then the original. Each wait follows the watched entities' changes with a timeout. The record —
 the entity, the original and the raise in its unit and in °C — is saved in its own store before
 the raise; the start puts back a record it finds (`core.heat_now.return_step`: only a value still

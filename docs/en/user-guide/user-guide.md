@@ -701,9 +701,10 @@ that changes the hot-water setpoint, the tile's **Heat hot water now** button ru
 own "heat now". Where you picked your own "heat now" script or button, the button runs yours
 instead. A run:
 
-1. raises the setpoint to the setpoint the boiler confirms + its switch-on difference + 1 °C, up
-   to your entity's own maximum. The difference is the boiler's own where you picked it, else the
-   one the last charges show, else 5 °C;
+1. raises the setpoint to the one your entity shows + the boiler's switch-on difference + 1 °C,
+   up to your entity's own maximum. A run starts only once the boiler confirms your setpoint
+   within 0.5 °C. The difference is the boiler's own where you picked it, else the one the last
+   charges show, else 5 °C;
 2. waits for the boiler to start charging, at most 3 minutes;
 3. waits 15 seconds more;
 4. puts the setpoint back to its value before the run. The boiler follows its setpoint at once,

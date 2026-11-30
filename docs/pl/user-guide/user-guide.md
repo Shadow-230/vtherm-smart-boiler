@@ -745,8 +745,9 @@ encję, która zmienia zadaną ciepłej wody, przycisk **Grzej wodę teraz** na 
 własne „grzej wodę teraz” wtyczki. Gdy wskażesz własny skrypt lub przycisk „grzej wodę teraz”,
 przycisk uruchamia zamiast tego Twój. Jedno uruchomienie:
 
-1. podnosi zadaną do zadanej potwierdzonej przez kocioł + jego histereza załączania + 1 °C, najwyżej
-   do maksimum Twojej encji. Histereza to ta z kotła, gdy ją wskażesz, inaczej ta widziana przy
+1. podnosi zadaną do tej, którą pokazuje Twoja encja, + histereza załączania kotła + 1 °C,
+   najwyżej do maksimum Twojej encji. Uruchomienie rusza dopiero, gdy kocioł potwierdzi Twoją
+   zadaną w granicach 0,5 °C. Histereza to ta z kotła, gdy ją wskażesz, inaczej ta widziana przy
    ostatnich ładowaniach, inaczej 5 °C;
 2. czeka, aż kocioł zacznie ładować zasobnik, najwyżej 3 minuty;
 3. czeka jeszcze 15 sekund;
