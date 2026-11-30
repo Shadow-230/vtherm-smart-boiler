@@ -630,6 +630,9 @@ class ControlOptions:
     # as "not condensing" before the technology was asked — control waits for both answers.
     lowest_water_from_manual: bool = False
     boiler_technology_not_answered: bool = False
+    # No lowest water stored and none by default (a standard boiler, or one stored as "not
+    # condensing" before the question): the limits' lowest only stands in; the page shows "—".
+    lowest_water_stand_in: bool = False
     # I14.3: on the entity path the number entity a cap an earlier version applied went to — kept
     # only to release it (I13.7's cap is gone).
     modulation_cap_entity: str | None = None
@@ -1316,6 +1319,7 @@ def parse_control(
         ),
         lowest_water_from_manual=from_manual,
         boiler_technology_not_answered=not on_off and not lowest_water.answered,
+        lowest_water_stand_in=not on_off and lowest is None,
     )
     working = replace(loop.control, working_thermostat=working_thermostat(options))
     return replace(options, loop=replace(loop, control=working))

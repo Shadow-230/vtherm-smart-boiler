@@ -377,6 +377,7 @@ export class SmartBoilerCurve extends LitElement {
     // The lines at the bounds control applies, not its own cap alone (N24).
     const bounds = waterBounds(settings);
     const limits = [bounds.lowest, bounds.highest]
+      .filter((v): v is number => v !== null)
       .map((v) => `M0 ${(place(chart, 0, v).y * H).toFixed(1)}H${W}`)
       .join("");
     const now = where ? pct(where.outdoor, where.water) : null;
@@ -416,8 +417,10 @@ export class SmartBoilerCurve extends LitElement {
             <span class="limit-label" style="top: ${pct(0, bounds.highest).top}"
               >${this.t("curve.highest", { value: t(bounds.highest) })}</span
             >
-            <span class="limit-label" style="top: ${pct(0, bounds.lowest).top}"
-              >${this.t("curve.lowest", { value: t(bounds.lowest) })}</span
+            <span class="limit-label" style="top: ${pct(0, bounds.lowest ?? chart.waterFrom).top}"
+              >${bounds.lowest === null
+                ? this.t("curve.lowest_none")
+                : this.t("curve.lowest", { value: t(bounds.lowest) })}</span
             >
             ${now ? html`<span class="now" style="left: ${now.left}; top: ${now.top}"></span>` : nothing}
             ${handle && draft
@@ -515,7 +518,10 @@ export class SmartBoilerCurve extends LitElement {
             <dt>${this.t("curve.design_point")}</dt>
             <dd>${t(settings.design_outdoor)} → ${t(settings.design_flow)}</dd>
             <dt>${this.t("curve.limits")}</dt>
-            <dd>${t(bounds.lowest)} / ${t(bounds.highest)}</dd>
+            <dd>${bounds.lowest === null ? "—" : t(bounds.lowest)} / ${t(bounds.highest)}</dd>
+            ${bounds.lowest === null
+              ? html`<dd class="hint">${this.t("curve.lowest_missing")}</dd>`
+              : nothing}
             <dt>${this.t("curve.correction")}</dt>
             <dd>
               ${settings.comfort_correction
@@ -768,6 +774,12 @@ export class SmartBoilerCurve extends LitElement {
       font-size: 13px;
       text-align: right;
       font-variant-numeric: tabular-nums;
+    }
+    dd.hint {
+      grid-column: 1 / -1;
+      font-weight: 400;
+      text-align: left;
+      color: var(--secondary-text-color);
     }
     .preview {
       display: flex;

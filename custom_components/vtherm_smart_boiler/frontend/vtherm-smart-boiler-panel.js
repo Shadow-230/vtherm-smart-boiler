@@ -692,6 +692,8 @@ var ze = {
 			axis: "Outdoor temperature ({unit}), colder to the right — up: water ({unit})",
 			highest: "highest {value}",
 			lowest: "lowest {value}",
+			lowest_none: "lowest —: enter the value from your boiler's manual",
+			lowest_missing: "Lowest water: enter the value from your boiler's manual.",
 			design_point: "Water at the hardest frost",
 			limits: "Lowest / highest water",
 			correction: "Comfort correction",
@@ -1186,6 +1188,8 @@ var ze = {
 			axis: "Temperatura na zewnątrz ({unit}), zimniej w prawo — w górę: woda ({unit})",
 			highest: "najwyższa {value}",
 			lowest: "najniższa {value}",
+			lowest_none: "najniższa —: wpisz wartość z instrukcji kotła",
+			lowest_missing: "Najniższa woda: wpisz wartość z instrukcji kotła.",
 			design_point: "Woda przy największym mrozie",
 			limits: "Najniższa / najwyższa woda",
 			correction: "Korekta komfortu",
@@ -3189,16 +3193,16 @@ function Wn(e) {
 		e.boiler_max
 	].filter((e) => typeof e == "number" && Number.isFinite(e)), n = Math.min(...t);
 	return {
-		lowest: Math.min(e.hard_min, n),
+		lowest: typeof e.hard_min == "number" ? Math.min(e.hard_min, n) : null,
 		highest: n
 	};
 }
 function Gn(e) {
-	let { lowest: t, highest: n } = Wn(e);
+	let { lowest: t, highest: n } = Wn(e), r = t ?? e.room;
 	return {
 		outdoorFrom: Math.min(-20, Math.floor(e.design_outdoor / 5) * 5 - 5),
 		outdoorTo: 20,
-		waterFrom: Math.max(0, Math.floor(t / 5) * 5 - 5),
+		waterFrom: Math.max(0, Math.floor(r / 5) * 5 - 5),
 		waterTo: Math.ceil(Math.max(n, e.design_flow) / 5) * 5 + 5
 	};
 }
@@ -3553,7 +3557,7 @@ var _r = "vtherm-smart-boiler-curve", vr = 1e3, yr = 280, br = 864e5, xr = {
 				left: `${(r.x * 100).toFixed(2)}%`,
 				top: `${(r.y * 100).toFixed(2)}%`
 			};
-		}, c = Yn(n.waterFrom + 5, n.waterTo, 10), l = c.map((e) => `M0 ${(Kn(n, 0, e.at).y * yr).toFixed(1)}H${vr}`).join(""), u = Kn(n, 0, n.waterFrom).x * vr, d = Wn(e), f = [d.lowest, d.highest].map((e) => `M0 ${(Kn(n, 0, e).y * yr).toFixed(1)}H${vr}`).join(""), p = r ? s(r.outdoor, r.water) : null, m = t ? s(e.design_outdoor, mr(e, t)) : null, h = r?.outdoor ?? 0, g = this.saved ? gr(this.saved, h) : null, _ = o ? gr(o, h) : null, v = rr(e), y = v.filter((e) => !tr.includes(e)), b = t ? fr(e, t) : {};
+		}, c = Yn(n.waterFrom + 5, n.waterTo, 10), l = c.map((e) => `M0 ${(Kn(n, 0, e.at).y * yr).toFixed(1)}H${vr}`).join(""), u = Kn(n, 0, n.waterFrom).x * vr, d = Wn(e), f = [d.lowest, d.highest].filter((e) => e !== null).map((e) => `M0 ${(Kn(n, 0, e).y * yr).toFixed(1)}H${vr}`).join(""), p = r ? s(r.outdoor, r.water) : null, m = t ? s(e.design_outdoor, mr(e, t)) : null, h = r?.outdoor ?? 0, g = this.saved ? gr(this.saved, h) : null, _ = o ? gr(o, h) : null, v = rr(e), y = v.filter((e) => !tr.includes(e)), b = t ? fr(e, t) : {};
 		return this.frame(w`
       <div class="where">
         <div class="muted small">${this.t("curve.where")}</div>
@@ -3581,8 +3585,8 @@ var _r = "vtherm-smart-boiler-curve", vr = 1e3, yr = 280, br = 864e5, xr = {
             <span class="limit-label" style="top: ${s(0, d.highest).top}"
               >${this.t("curve.highest", { value: a(d.highest) })}</span
             >
-            <span class="limit-label" style="top: ${s(0, d.lowest).top}"
-              >${this.t("curve.lowest", { value: a(d.lowest) })}</span
+            <span class="limit-label" style="top: ${s(0, d.lowest ?? n.waterFrom).top}"
+              >${d.lowest === null ? this.t("curve.lowest_none") : this.t("curve.lowest", { value: a(d.lowest) })}</span
             >
             ${p ? w`<span class="now" style="left: ${p.left}; top: ${p.top}"></span>` : E}
             ${m && t ? w`<button
@@ -3663,7 +3667,8 @@ var _r = "vtherm-smart-boiler-curve", vr = 1e3, yr = 280, br = 864e5, xr = {
             <dt>${this.t("curve.design_point")}</dt>
             <dd>${a(e.design_outdoor)} → ${a(e.design_flow)}</dd>
             <dt>${this.t("curve.limits")}</dt>
-            <dd>${a(d.lowest)} / ${a(d.highest)}</dd>
+            <dd>${d.lowest === null ? "—" : a(d.lowest)} / ${a(d.highest)}</dd>
+            ${d.lowest === null ? w`<dd class="hint">${this.t("curve.lowest_missing")}</dd>` : E}
             <dt>${this.t("curve.correction")}</dt>
             <dd>
               ${e.comfort_correction ? this.t("curve.correction_on", { value: Ct(e.correction_max_k, i, +(P() === "°F")) }) : this.t("curve.correction_off")}
@@ -3904,6 +3909,12 @@ var _r = "vtherm-smart-boiler-curve", vr = 1e3, yr = 280, br = 864e5, xr = {
       font-size: 13px;
       text-align: right;
       font-variant-numeric: tabular-nums;
+    }
+    dd.hint {
+      grid-column: 1 / -1;
+      font-weight: 400;
+      text-align: left;
+      color: var(--secondary-text-color);
     }
     .preview {
       display: flex;

@@ -68,6 +68,9 @@ const VIEWS = [
   // on the default curve.
   { name: "phone-en-dark-settings", width: 390, height: 844, query: "?lang=en&dark=1", scale: 2, preview: true, pace: true, thresholds: true },
   { name: "desktop-en-fresh", width: 1280, height: 900, query: "?lang=en&fresh=1", scale: 1, fresh: true, thresholds: true },
+  // The owner's decision of 2026-11-30: a standard boiler without its manual's lowest water — "—".
+  { name: "desktop-pl-no-lowest", width: 1280, height: 900, query: "?nolowest=1", scale: 1 },
+  { name: "phone-en-no-lowest-dark", width: 390, height: 844, query: "?lang=en&dark=1&nolowest=1", scale: 2 },
   // I14.21: the plugin's built-in "heat now" on the hot-water tile — ready (pressed, it shows a
   // run waiting for the charge), and a run waiting on a phone in the dark.
   { name: "desktop-pl-heat-now", width: 1280, height: 900, query: "?heatnow=1", scale: 1, heatNow: true },

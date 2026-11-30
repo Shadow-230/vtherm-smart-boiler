@@ -181,6 +181,8 @@
     "axis": "Temperatura na zewnątrz ({unit}), zimniej w prawo — w górę: woda ({unit})",
     "highest": "najwyższa {value}",
     "lowest": "najniższa {value}",
+    "lowest_none": "najniższa —: wpisz wartość z instrukcji kotła",
+    "lowest_missing": "Najniższa woda: wpisz wartość z instrukcji kotła.",
     "design_point": "Woda przy największym mrozie",
     "limits": "Najniższa / najwyższa woda",
     "correction": "Korekta komfortu",

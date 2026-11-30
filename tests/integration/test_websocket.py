@@ -28,6 +28,7 @@ from .harness import FakeBoiler
 from .test_control import (  # the rig fixture comes with them
     STRAIGHT_CIRCUIT,
     Rig,
+    add_current_entry,
     add_entry,
     options,
     rig,  # noqa: F401
@@ -235,6 +236,27 @@ async def test_the_rooms_do_not_bend_the_curve(rig: Rig, hass_ws_client: Any) ->
     assert view["curve"]["slope"] == 1.0
     # I14.16: the helper VT's central boiler switches, for the page's heat-demand lane.
     assert view["heat_demand"] == rig.zones.helper
+
+
+async def test_a_lowest_water_not_entered_is_sent_as_none(rig: Rig, hass_ws_client: Any) -> None:
+    """The owner's decision of 2026-11-30: a standard boiler without its manual's lowest water —
+    control waits — sends none, so the page shows "—" and asks for the value, never the 20 °C
+    that only stands in; one entered is sent as it is."""
+    entry_options = options(rig.zones)
+    entry_options["boiler"] = {**entry_options["boiler"], "technology": "standard"}
+    await set_up(rig, add_current_entry(rig, entry_options))  # as stored now: no migration
+    assert rig.entry is not None
+    assert rig.entry.runtime_data.config.control.lowest_water_stand_in
+    client = await connect(rig.hass, hass_ws_client)
+    view = (await client.ask("installation"))["result"]
+    assert view["curve"]["hard_min"] is None
+    entered = {"hard_min": 60.0, "hard_min_for": "standard"}
+    assert rig.hass.config_entries.async_update_entry(
+        rig.entry, options={**entry_options, "control": {**entry_options["control"], **entered}}
+    )
+    await rig.hass.async_block_till_done()
+    view = (await client.ask("installation"))["result"]
+    assert view["curve"]["hard_min"] == 60.0
 
 
 async def test_the_view_names_each_room_as_the_plugin_does(rig: Rig, hass_ws_client: Any) -> None:
