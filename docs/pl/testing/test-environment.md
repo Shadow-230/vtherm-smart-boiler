@@ -214,7 +214,8 @@ brakuje z punktów 1 do 5, raz restartuje instancję i ustawia próg urządzeń 
    „uruchomiono” — po zabiciu bez oddania. B1, B3, B5 i B6 sprawdzają też kopię historii
    (I14.23): start odczytał kopię, a potem rejestrator tylko od jej końca (diagnostyka wtyczki,
    `history_start`, i jej wiersz w logu), a dni i palenia na stronie kotła po starcie są takie
-   same jak przed zatrzymaniem (`devenv/j4/history_copy.py`). E4 i Q1 sprawdzają, że granica
+   same jak przed zatrzymaniem, końce palenia z dokładnością do sekundy — kopia trzyma pełne
+   sekundy (F28) — (`devenv/j4/history_copy.py`). E4 i Q1 sprawdzają, że granica
    korekty komfortu jest zapisana dokładnie (L12).
    - Na poziomie zaawansowanym sygnał „Nastawa termostatu przewodowego”
      `sensor.otgw_sim_thermostat_room_setpoint` (własne ustawienie termostatu ściennego, 21 °C w godzinach 06:00–22:00

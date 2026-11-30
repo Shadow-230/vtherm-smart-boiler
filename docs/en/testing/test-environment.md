@@ -211,8 +211,8 @@ restarts the instance once, and sets VT's device threshold at 1:
    "stopped" and the boiler taken again after "started" — after a kill, no hand-back. B1, B3,
    B5 and B6 also check the history's copy (I14.23): the start read the copy, then the recorder
    only since its end (the plugin's diagnostics, `history_start`, and its log line), and the
-   Boiler page's days and burns after the start are those before the stop
-   (`devenv/j4/history_copy.py`). E4 and Q1 check the comfort correction's limit written exactly
+   Boiler page's days and burns after the start are those before the stop, a burn's ends
+   within a second — the copy keeps whole seconds (F28) — (`devenv/j4/history_copy.py`). E4 and Q1 check the comfort correction's limit written exactly
    (L12).
    - At the advanced level, the signal "Wired thermostat setpoint"
      `sensor.otgw_sim_thermostat_room_setpoint` (the wall thermostat's own setting, 21 °C 06:00–22:00

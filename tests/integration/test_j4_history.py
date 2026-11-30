@@ -198,14 +198,33 @@ def test_the_days_must_be_those_kept_before(after_days: list[dict], found: list[
     [
         (_burns_at(60_000.0, BURN), True),
         (_burns_at(60_000.0, BURN | {"end": 50_600.4}), True),  # to the second
+        # F28: read from the copy, whole seconds, a second earlier at both ends at most.
+        (_burns_at(60_000.0, BURN | {"start": 49_999.0, "end": 50_599.0}), True),
+        (_burns_at(60_000.0, BURN | {"start": 49_998.9}), False),
+        (_burns_at(60_000.0, BURN | {"end": 50_601.5}), False),
         (_burns_at(60_000.0), False),  # gone
         (_burns_at(60_000.0, BURN | {"kind": "dhw"}), False),
+        (_burns_at(60_000.0, BURN | {"end_seen": False}), False),
         (_burns_at(60_000.0, BURN, BURN | {"start": 52_000.0, "end": 52_300.0}), False),
+        (_burns_at(60_000.0, BURN, BURN), False),  # kept twice
         # Cut by the first analysis, or by the stop, or at the day's old end: not compared.
         (_burns_at(60_000.0, BURN, BURN | {"start": 58_500.0, "end": 59_100.0}), True),
         (_burns_at(60_000.0, BURN, BURN | {"start": 50_000.0 - 86_400.0 + 10_500.0}), True),
     ],
-    ids=["same", "to_the_second", "gone", "kind", "extra", "after_the_stop", "old_end"],
+    ids=[
+        "same",
+        "to_the_second",
+        "a_second_earlier",
+        "start_over_a_second",
+        "end_over_a_second",
+        "gone",
+        "kind",
+        "edge_seen",
+        "extra",
+        "twice",
+        "after_the_stop",
+        "old_end",
+    ],
 )
 def test_the_burns_must_be_those_before_where_both_cover_them(
     after: dict[str, Any], same: bool
@@ -213,6 +232,31 @@ def test_the_burns_must_be_those_before_where_both_cover_them(
     before = _burns_at(59_000.0, BURN)
     found = history_copy.burns_problems(before, after, stopped=59_200.0)
     assert (found == []) is same, found
+
+
+def test_f28_a_burn_read_from_the_copy_is_the_same_burn() -> None:
+    """F28 (J4 on qas 65d4f8d, B5): the live analysis keeps a burn's fractions of a second, the
+    copy whole seconds, so after the reloads a burn read 1 s earlier at both ends once rounded —
+    the same burn, not a problem; one 2 s off is one."""
+    before = _burns_at(59_000.0, BURN | {"start": 50_000.6, "end": 50_600.7})
+    floored = _burns_at(60_000.0, BURN | {"start": 50_000.0, "end": 50_600.0})
+    assert round(50_000.6) - 50_000 == 1  # what B5 compared, and failed on
+    assert history_copy.burns_problems(before, floored, stopped=59_200.0) == []
+    moved = _burns_at(60_000.0, BURN | {"start": 49_998.6, "end": 50_598.7})
+    assert history_copy.burns_problems(before, moved, stopped=59_200.0) == [
+        "burns before [(50000.6, 50600.7, 'ch', True, True)], "
+        "after [(49998.6, 50598.7, 'ch', True, True)]"
+    ]
+
+
+def test_a_burn_the_second_moves_across_the_windows_edge_is_found() -> None:
+    """A burn at the window's old end in one analysis and a second outside it in the other is
+    still the same burn: looked for among all the other's."""
+    since = 60_000.0 - 86_400.0 + 15 * 60.0  # the later analysis' day back, less the slack
+    edge = BURN | {"start": since + 0.4, "end": since + 600.0}
+    before = _burns_at(59_000.0, edge)
+    after = _burns_at(60_000.0, edge | {"start": since - 0.6, "end": since + 599.0})
+    assert history_copy.burns_problems(before, after, stopped=59_200.0) == []
 
 
 def test_burns_never_analysed_are_a_problem() -> None:
