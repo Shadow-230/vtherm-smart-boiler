@@ -85,7 +85,7 @@ def install_cap(
     limits: FlowLimits, circuit_max: float | None = None, boiler_max: float | None = None
 ) -> float:
     """The lowest cap that protects the installation — the hard maximum, a circuit's maximum,
-    the boiler's own — which a setpoint above it meets at once, unramped (S-23)."""
+    the boiler's own — which a setpoint above it meets at once: the ramp never holds a fall."""
     return min(v for v in (limits.hard_max, circuit_max, boiler_max) if v is not None)
 
 

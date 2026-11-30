@@ -557,8 +557,10 @@ oraz przyjmuje typy odbiorników ciepła swoich stref (S-33); palnik jest wspól
   (`docs/en/development/plans/plan-0.2-i8.md`).
 - C.w.u. liczy się jako ciepło, którego brakuje pokojom — **Nie daje ciepła** włączony, z powodem
   „ciepła woda” — tylko tam, gdzie ma priorytet (I6, decyzja 8), i tylko gdy grzanie jest potrzebne.
-- Domyślnie temperatura wody zmienia się stopniowo (rampa, §7): każdy krok nastawy jest na tyle mały,
-  żeby kocioł jej nie przekroczył, a algorytmy stref za nią nadążają (S-47).
+- Domyślnie temperatura wody rośnie stopniowo (rampa, §7), a spada od razu (decyzja właściciela z
+  2026-11-30): producenci rozkładają w czasie tylko wzrost nastawy zasilania, przeciw trzaskom w
+  rurach (Siemens RVL482), szczytom obciążenia po obniżeniu nocnym (Danfoss ECL) i nadmiernej
+  reakcji mocy palnika (Weil-McLain NURO); niższa woda to strona ostrożna.
 
 ### Tryb jak termostat (0.3)
 
@@ -837,9 +839,11 @@ Jak sterowanie podejmuje decyzje (zasada 12):
   mówi, a pomocnik jest jeszcze wyłączony — „wyłączone” ma powód `activation_delay` i czas końca
   opóźnienia. Opóźnienie, które wtyczka przenosiła z VT (decyzja 5), zniknęło w I12.8.
 - Temperatura wody idzie za krzywą według efektywnej temperatury zewnętrznej, w granicach limitów,
-  i zmienia się w tempie rampy, w K na minutę, przy każdym kroku. Rampa jest pomijana tylko dla
-  limitów instalacji — najwyższej temperatury wody, obiegu, kotła — nie dla opadającej krzywej
-  (S-23).
+  i rośnie w tempie rampy, w K na minutę, przy każdym kroku; spadek — opadająca krzywa, limit
+  instalacji — działa od razu (decyzja właściciela z 2026-11-30, zamiast rampy w obie strony z
+  S-23: producenci rozkładają w czasie tylko wzrost, [literatura](literature.md)). W symulacji
+  zmieniło to liczbę startów tylko przy włączonej korekcie komfortu i dobowym wahaniu przy −5 °C
+  (z x1.27 do x1.46 wobec własnej regulacji kotła).
 - **Efektywna temperatura zewnętrzna** to niższa z bieżącej i jej średniej ruchomej, więc za
   nagłym mrozem idzie od razu, a za ociepleniem tylko powoli. Stała czasowa średniej to 3 h;
   12 h, gdy w obiegu, któremu służy krzywa, jest pokój z ogrzewaniem podłogowym, odczytany z
@@ -1336,9 +1340,8 @@ jak zapisane; pokazywane w jednostce Home Assistanta, I14.13):
 - Pomocnik przełączany przez kocioł centralny VT (**Zachowanie sterowania**), wymagany do
   sterowania (I12.8). Kiedy grzać — progi VT i jego opóźnienie włączenia — ustawia się w kotle
   centralnym VT, nie we wtyczce.
-- Rampa: jak szybko może zmieniać się temperatura wody, w K na minutę, aby kocioł nie
-  przekroczył nastawy po jej skoku, a algorytmy stref nadążały (zaawansowane, na stronie Kocioł,
-  I14.12).
+- Rampa: jak szybko może rosnąć temperatura wody, w K na minutę — spadek idzie od razu — przeciw
+  nagłym skokom mocy palnika i hałasowi w rurach (zaawansowane, na stronie Kocioł, I14.12).
 - Odstęp decyzji dla temperatury wody (zaawansowane, na stronie Kocioł, I14.12).
 - Dwa progi VT, opcjonalne, w **Zachowaniu sterowania**: własne encje `number` VT, podpowiadane
   z rejestru encji Home Assistanta, tylko dla kafelka strony Kocioł (I14.12).
@@ -1396,7 +1399,7 @@ Wartości domyślne opcji bezpieczeństwa i dlaczego (użytkownik przegląda je 
 | Krzywa grzewcza | nachylenie 1,2, 0,5 gdy każdy pokój krzywej ma podłogówkę; przesunięcie 0 — zapisane raz, przy pierwszym zapisie sekcji sterowania (I14.12) | zwykłe wartości startowe producentów kotłów (około 1,0–1,5 grzejniki, 0,3–0,5 podłogówka); zła krzywa niedogrzewa lub marnuje gaz, a maksima obiegu i kotła jak zawsze ograniczają wodę (decyzja właściciela z 2026-11-30) |
 | Typ odbiornika ciepła | grzejnik — chyba że obieg wymienia strefę jako podłogową lub z konwektorami (I8 F2) | podłogówka potrzebuje własnej najwyższej temperatury wody; strefa, której nie ma na liście, jest traktowana jak grzejnik |
 | Najniższa / najwyższa temperatura wody | 20 °C (tymczasowe, K4) / 70 °C tam, gdzie obieg żadnej nie podaje (jego najwyższa temperatura wody, z włączonym dawnym maksimum krzywej — I8 F2) | najniższa ogranicza krzywą od dołu — gdy jest za niska, kocioł co chwilę sam się zatrzymuje w łagodną pogodę, a kocioł niekondensacyjny ma skropliny w kominie (wartość weź z jego instrukcji); gdy jest za wysoka, woda jest cieplejsza, niż potrzebują pokoje (decyzja 2); 70 °C obejmuje typowe punkty projektowe grzejników i mieści się poniżej maksimum kotłów |
-| Rampa | 1 K na minutę | skok nastawy na tyle mały, że kocioł go nie przekracza; algorytmy stref nadążają (S-47) |
+| Rampa | 1 K na minutę, tylko przy wzroście; spadek od razu | producenci dostarczają rampę wyłączoną i rozkładają w czasie tylko wzrost: Siemens RVL482 1–600 K/h przeciw trzaskom w rurach, Danfoss ECL przeciw szczytom obciążenia po obniżeniu nocnym, Weil-McLain NURO 0,1–2 °F/s przeciw nadmiernej reakcji mocy palnika; 1 K/min mieści się w zakresie Siemensa i jest blisko największego wzrostu z ASHRAE Guideline 36, 3,9 K na 5-minutowy krok; domyślnej wartości producenta dla domów nie znaleziono (wybór wtyczki; decyzja właściciela z 2026-11-30) |
 | Odstęp decyzji | 5 min | domyślny cykl VT |
 | Typ zapisu wybranego celu | nieznany — sterowanie zostaje wyłączone, dopóki użytkownik nie zadeklaruje typu wygasający lub trzymany | wtyczka sama nie rozpozna typu, a zły domysł zużywa pamięć kotła |
 | Nastawa „wyłączone” | 10 °C — używana tylko bez włącznika grzania, co decyzja 11 blokuje; z włącznikiem „wyłączone” to wyłączony włącznik, a nastawa zostaje przy wartości z krzywej (OTGW: `CH=0`, `CS` z krzywej, nigdy poniżej 8 °C) (Z4-07) | daleko poniżej każdej wartości grzania; sama niska nastawa to nie „wyłączone” (decyzja 11) |
@@ -1404,7 +1407,7 @@ Wartości domyślne opcji bezpieczeństwa i dlaczego (użytkownik przegląda je 
 | Limit czasu urządzenia przy oddaniu sterowania przez limit czasu | 1 min (1–60), własny limit urządzenia wpisuje użytkownik | zwolnienie jest oceniane dopiero po jego wykonaniu, a „oddanie sterowania nie powiodło się” po 3 min od niego; dłuższy rzeczywisty limit czasu daje fałszywy alarm, który znika, gdy zwolnienie się pokaże (decyzja 5 z `docs/en/development/plans/plan-0.2.3.md`; tymczasowe, K4) |
 | Nastawa awaryjna | bez żadnego odczytu ostatnia efektywna temperatura zewnętrzna przez 1 h, potem średnia z zapisanych odczytów ostatniej doby, trzymana; przy mniej niż 6 h zapisu woda z krzywej przy −15 °C (decyzja właściciela z 2026-11-30, I14.11; bez pola) | nigdy zero ciepła; zawory chronią pokoje przed przegrzaniem. Godzina: żaden producent nie trzyma odczytu przez godziny — uszkodzenie przewodowe przełącza od razu (Viessmann, Danfoss ECL, tekmar, Siemens RVL470), wartość z magistrali jest tracona po 5–60 min (Theben EU 1 KNX); średnia z doby: Stiebel Eltron EAC 5; −15 °C: punkt projektowy, jak przyjmują go Buderus Logamatic 4321 i Remeha Tzerra, gdy większość producentów przyjmuje 0 °C ([literatura](literature.md)) |
 | Pomocnik VT | żaden — użytkownik wybiera pomocnika przełączanego przez kocioł centralny VT; sterowanie na niego czeka | wtyczka idzie za decyzją VT i nigdy jej nie zgaduje (I12.8) |
-| Korekta komfortu | wyłączona (K4, decyzja użytkownika z 2026-11-17, odwracająca tę z 2026-10-10 po F8 z J4 i przeglądzie literatury; wpis zostaje przy tym, co zapisał); po włączeniu do swojego limitu, domyślnie 3 K (najwyżej 10 K), rośnie najwyżej 3 K dziennie, gdy pokój nie dochodzi do nastawy od godziny; do 3 K pod krzywą, gdy każdy pokój jest otwarty poniżej 70 % (I13.3) | przy strefach TPI z VT może utrzymać wodę na jej krawędzi +3 K, podczas gdy strefa przy pełnym cyklu pracy nie dochodzi do celu o własne przesunięcie TPI, i wtedy cykl każdej strefy zatrzymuje palnik: do około 1,3 razy więcej startów w symulacji od przytrzymania „wyłącz” VT w I12.23 (x1.04 przy stałym −5 °C, x1.27 z dobowym wahaniem temperatury zewnętrznej; x0.39 i x0.60 przy +8 °C; wobec x0.31 do x0.64 bez niej; wcześniej około 3,5 razy, a przed I13.3 około 2 do 6 razy), za mniej niż 0.15 K komfortu; pod krzywą pokój może wolniej się nagrzewać; włączona, pomaga pokojowi, którego odbiornik ciepła nie może ogrzać na krzywej, z ograniczeniem, aby inne się nie przegrzały |
+| Korekta komfortu | wyłączona (K4, decyzja użytkownika z 2026-11-17, odwracająca tę z 2026-10-10 po F8 z J4 i przeglądzie literatury; wpis zostaje przy tym, co zapisał); po włączeniu do swojego limitu, domyślnie 3 K (najwyżej 10 K), rośnie najwyżej 3 K dziennie, gdy pokój nie dochodzi do nastawy od godziny; do 3 K pod krzywą, gdy każdy pokój jest otwarty poniżej 70 % (I13.3) | przy strefach TPI z VT może utrzymać wodę na jej krawędzi +3 K, podczas gdy strefa przy pełnym cyklu pracy nie dochodzi do celu o własne przesunięcie TPI, i wtedy cykl każdej strefy zatrzymuje palnik: do około 1,5 razy więcej startów w symulacji, odkąd rampa działa tylko w górę (x1.04 przy stałym −5 °C, x1.46 z dobowym wahaniem temperatury zewnętrznej, x1.27 zanim rampa działała tylko w górę; x0.39 i x0.60 przy +8 °C; wobec x0.31 do x0.64 bez niej; wcześniej około 3,5 razy, a przed I13.3 około 2 do 6 razy), za mniej niż 0.15 K komfortu; pod krzywą pokój może wolniej się nagrzewać; włączona, pomaga pokojowi, którego odbiornik ciepła nie może ogrzać na krzywej, z ograniczeniem, aby inne się nie przegrzały |
 | Reakcja alarmu | informacja; oddania sterowania z decyzji 7 zawsze | inny sterownik zapisuje wartości — nigdy z nim nie walczymy; wtyczka zatrzymuje grzanie tylko tam, gdzie sam kocioł się zatrzymuje |
 | Alarm maksimum obiegu | maksimum obiegu + 5 K, przez 10 min (informacja); na obiegu zasilanym prosto z kotła c.w.u. z priorytetem nie jest liczona | kocioł może przekroczyć maksimum; użytkownik to widzi (decyzja 10); c.w.u. nie dociera do tego obiegu (2026-10-12) |
 | Próg „dolej wody” | brak | wartość pochodzi z instrukcji kotła; zła wartość domyślna niczego nie zatrzyma, ale wprowadzi w błąd |

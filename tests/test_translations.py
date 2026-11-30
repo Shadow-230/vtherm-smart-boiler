@@ -1268,7 +1268,8 @@ def test_the_no_sign_the_boiler_heats_issue_is_translated() -> None:
 def test_the_comfort_correction_says_it_is_off_and_what_it_costs() -> None:
     """K4 (2026-11-17): the comfort correction's description says it is off by default, what it
     costs — more gas, more starts — and the risk with VT's TPI zones: in the simulation up to
-    about 1.3 times the starts for under 0.15 K of comfort since I12.23's hold on VT's "off"
+    about 1.5 times the starts for under 0.15 K of comfort since the ramp works upward only (1.3
+    since I12.23's hold on VT's "off"
     (about 3.5 since I13.3, about 2 to 6 before), so a cold room's first step is the curve — in
     the curve step — its one place at
     both levels (I8, decision H2) —, in every language; it names its wait of an hour and its trim
@@ -1278,14 +1279,14 @@ def test_the_comfort_correction_says_it_is_off_and_what_it_costs() -> None:
         assert text.startswith("Off by default."), step
         assert "more gas" in text, step
         assert "TPI" in text, step
-        assert "up to about 1.3 times the starts for under {comfort_gain}" in text, step
+        assert "up to about 1.5 times the starts for under {comfort_gain}" in text, step
         assert "raise the curve first" in text, step
         assert "for an hour" in text, step
         assert "under 70 % open" in text, step
         assert "SmartPI" not in text, step  # I12.9: no learning band any more (G11 C removed)
         for language in LANGUAGES:
             translated = _texts(language)["options"]["step"][step]["data_description"]
-            assert "1,3 razy" in translated["comfort_correction"], (language, step)
+            assert "1,5 razy" in translated["comfort_correction"], (language, step)
             assert "{comfort_gain}" in translated["comfort_correction"], (language, step)
     curve = SOURCE["options"]["step"]["control_curve"]["data_description"]
     assert "{correction_day} a day" in curve["comfort_correction_max_k"]

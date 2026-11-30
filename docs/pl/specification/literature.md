@@ -43,6 +43,16 @@ pliki nie są trzymane w repozytorium. Przy każdej pozycji: co wtyczka z niej b
   system from gas to heat pump. *Sustainability* 16, 4710.
   [doi:10.3390/su16114710](https://doi.org/10.3390/su16114710). Regulacja pogodowa obok pokoi z
   własną regulacją.
+- Siemens. *RVL482 heating controller, instrukcja instalacji*, s. 50: największy wzrost nastawy
+  zasilania, 1–600 K/h, domyślnie wyłączony, „zapobiega trzaskom w rurach”. Danfoss (2021). *ECL
+  Comfort 210/296/310, aplikacja A231/A331*, AQ000086469805en, s. 72: wartość zadana podnoszona
+  stopniowo po obniżeniu nocnym, przeciw szczytom obciążenia, domyślnie wyłączone. Weil-McLain
+  (2023). *NURO boiler controller, advanced manual*, SVF-725-3000, s. 26: ograniczenie zmiany
+  nastawy, wyłączone albo 0,1–2 °F/s, przeciw nadmiernej reakcji mocy palnika. Rampa: 1 K na
+  minutę, tylko przy wzroście — żaden z nich nie rozkłada w czasie spadku i żaden nie ma domyślnej
+  wartości dla domów.
+- ASHRAE Guideline 36, Addendum y (2021), §5.21.4.1: przestawianie temperatury zasilania co
+  5 minut, najwyżej +7 °F (3,9 K) na krok w górę. Rampa 1 K na minutę jest blisko tego.
 
 ## Taktowanie palnika
 

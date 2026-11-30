@@ -43,6 +43,15 @@ repository. Each line says what the plugin takes from the source.
   system from gas to heat pump. *Sustainability* 16, 4710.
   [doi:10.3390/su16114710](https://doi.org/10.3390/su16114710). Weather compensation beside
   zoned rooms.
+- Siemens. *RVL482 heating controller, installation instructions*, p. 50: the maximum rise of the
+  flow setpoint, 1–600 K/h, off by default, "prevents cracking noise in piping". Danfoss (2021).
+  *ECL Comfort 210/296/310, application A231/A331*, AQ000086469805en, p. 72: the reference ramped
+  up after a setback, against load peaks, off by default. Weil-McLain (2023). *NURO boiler
+  controller, advanced manual*, SVF-725-3000, p. 26: the setpoint change limit, off or
+  0.1–2 °F/s, against the burner's firing rate overreacting. The ramp: 1 K a minute, on a rise
+  only — none of them ramps a fall, and none sets a domestic default.
+- ASHRAE Guideline 36, Addendum y (2021), §5.21.4.1: the supply reset in 5-minute steps, at most
+  +7 °F (3.9 K) a step up. The ramp's 1 K a minute lies near it.
 
 ## Burner cycling
 

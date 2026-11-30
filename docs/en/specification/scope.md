@@ -529,8 +529,10 @@ takes the emitter types of its zones (S-33); the burner is shared.
   (`docs/en/development/plans/plan-0.2-i8.md`).
 - Hot water counts as heat the rooms miss — **Gives no heat** on, with the reason "hot water" —
   only where it has priority (I6, decision 8), and only while heating is wanted.
-- By default the water temperature changes gradually (ramp, §7): each setpoint step stays small
-  enough that the boiler does not overshoot it, and zone algorithms follow (S-47).
+- By default the water temperature rises gradually (ramp, §7) and falls at once (the owner's
+  decision of 2026-11-30): makers ramp only a rise of the flow setpoint, against cracking noise in
+  the pipes (Siemens RVL482), load peaks after a setback (Danfoss ECL) and the burner's firing rate
+  overreacting (Weil-McLain NURO); lower water is the cautious side.
 
 ### The thermostat-like mode (0.3)
 
@@ -799,9 +801,11 @@ How control decides (principle 12):
   helper is still off — "off" carries the reason `activation_delay` and when the delay ends. The
   delay the plugin carried over from VT (decision 5) went at I12.8.
 - The water temperature follows the curve on the effective outdoor temperature, within the
-  limits, and changes at the ramp's rate, in K per minute, at every step. The ramp is skipped
-  only for installation limits — the highest water temperature, a circuit, the boiler — not for
-  a falling curve (S-23).
+  limits, and rises at the ramp's rate, in K per minute, at every step; a fall — a falling curve,
+  an installation limit — applies at once (the owner's decision of 2026-11-30, replacing S-23's
+  ramp both ways: makers ramp only a rise, [literature](literature.md)). In the simulation this
+  changed the starts only with the comfort correction on and a daily outdoor swing at −5 °C
+  (x1.27 to x1.46 against the boiler's own regulation).
 - **The effective outdoor temperature** is the lower of the current one and its moving mean, so
   a cold snap is followed at once and a mild spell only slowly. The mean's time constant is 3 h;
   12 h where the circuit the curve serves has a room with underfloor heating, read from the rooms
@@ -1258,8 +1262,9 @@ in K, as stored; shown in Home Assistant's unit, I14.13):
 - The helper VT's central boiler switches (**Control behaviour**), required for control
   (I12.8). When to heat — VT's thresholds and its activation delay — is set in VT's central
   boiler, not in the plugin.
-- Ramp: how fast the water temperature may change, in K per minute, so the boiler does not
-  overshoot a setpoint step and zone algorithms follow (advanced, on the Boiler page, I14.12).
+- Ramp: how fast the water temperature may rise, in K per minute — a fall goes at once —
+  against sudden jumps of the burner's power and noise in the pipes (advanced, on the Boiler page,
+  I14.12).
 - Decision interval for the water temperature (advanced, on the Boiler page, I14.12).
 - VT's two thresholds, optional, in **Control behaviour**: VT's own `number` entities, suggested
   from Home Assistant's entity registry, for the Boiler page's tile only (I14.12).
@@ -1314,7 +1319,7 @@ Defaults of the safety options and why (the user reviews them at K4):
 | Heating curve | slope 1.2, 0.5 where every room the curve serves is underfloor; shift 0 — stored once, at the first save of the control section (I14.12) | the boiler makers' usual starting values (about 1.0–1.5 radiators, 0.3–0.5 underfloor); a wrong curve under-heats or wastes gas, and the circuit's and the boiler's maxima cap the water as always (the owner's decision of 2026-11-30) |
 | Emitter type | radiator — unless the circuit lists the zone as underfloor or convectors (I8 F2) | underfloor needs its own highest water temperature; a zone not listed is read as a radiator |
 | Lowest / highest water temperature | 20 °C (provisional, K4) / 70 °C where the circuit gives none (its highest water temperature, the curve's former maximum merged in — I8 F2) | the lowest bounds the curve from below — too low, the boiler stops by itself again and again in mild weather and a non-condensing boiler condenses in its flue (take the value from its manual); too high, warmer water than the rooms need (decision 2); 70 °C covers the usual radiator design points and stays under boilers' maximum |
-| Ramp | 1 K per minute | a setpoint step small enough that the boiler does not overshoot it; zone algorithms follow (S-47) |
+| Ramp | 1 K per minute, on a rise only; a fall at once | makers ship a ramp off by default and ramp only a rise: Siemens RVL482 1–600 K/h against cracking noise in the pipes, Danfoss ECL against load peaks after a setback, Weil-McLain NURO 0.1–2 °F/s against the burner's firing rate overreacting; 1 K/min lies inside Siemens' range and near ASHRAE Guideline 36's largest rise, 3.9 K per 5-min step; no maker's domestic default was found (the plugin's choice; the owner's decision of 2026-11-30) |
 | Decision interval | 5 min | VT's default cycle |
 | Write type of a picked target | unknown — control stays off until the user declares it expiring or held | the plugin cannot tell the type itself, and a wrong guess wears the boiler's memory |
 | "Off" setpoint | 10 °C — used only without a heating switch, which decision 11 blocks; with one, "off" is the switch off and the setpoint stays at the curve's value (OTGW: `CH=0`, `CS` the curve's, never below 8 °C) (Z4-07) | far below any heating value; a low setpoint alone is not "off" (decision 11) |
@@ -1322,7 +1327,7 @@ Defaults of the safety options and why (the user reviews them at K4):
 | A timeout hand-back's device timeout | 1 min (1–60), the device's own entered by the user | the release is judged only once it has run, and "hand-back failed" 3 min after it; a longer real timeout gives a false alarm that clears once the release shows (decision 5 of `docs/en/development/plans/plan-0.2.3.md`; provisional, K4) |
 | Fallback setpoint | without any reading the last effective outdoor temperature for 1 h, then the last day's mean of the recorded ones, held; under 6 h of it recorded, the curve's water at −15 °C (the owner's decision of 2026-11-30, I14.11; no field) | never zero heat; the valves keep rooms from overheating. The hour: no maker holds a reading for hours — a wired fault switches at once (Viessmann, Danfoss ECL, tekmar, Siemens RVL470), a bus value is lost after 5–60 min (Theben EU 1 KNX); the day's mean: Stiebel Eltron EAC 5; −15 °C: the design point, as Buderus Logamatic 4321 and Remeha Tzerra take it, where most makers assume 0 °C ([literature](literature.md)) |
 | VT's helper | none — the user picks the helper VT's central boiler switches; control waits for it | the plugin follows VT's decision and never guesses one (I12.8) |
-| Comfort correction | off (K4, decided by the user 2026-11-17, reversing 2026-10-10 after J4's F8 and the literature; an entry keeps what it stored); switched on, up to its limit, 3 K by default (at most 10 K), rising at most 3 K a day once a room has been short for an hour; down to 3 K below the curve while every room is under 70 % open (I13.3) | with VT's TPI zones it can hold the water at its +3 K edge while a zone at full duty stays short of its target by TPI's own offset, and every zone's cycle then stops the burner: up to about 1.3 times the starts in the simulation since I12.23's hold on VT's "off" (x1.04 at a steady −5 °C, x1.27 with a daily outdoor swing; x0.39 and x0.60 at +8 °C; against x0.31 to x0.64 with it off; about 3.5 times before, about 2 to 6 times before I13.3), for under 0.15 K of comfort; below the curve a room may warm up more slowly; switched on, it helps a room its emitter cannot heat on the curve, bounded so the others do not overheat |
+| Comfort correction | off (K4, decided by the user 2026-11-17, reversing 2026-10-10 after J4's F8 and the literature; an entry keeps what it stored); switched on, up to its limit, 3 K by default (at most 10 K), rising at most 3 K a day once a room has been short for an hour; down to 3 K below the curve while every room is under 70 % open (I13.3) | with VT's TPI zones it can hold the water at its +3 K edge while a zone at full duty stays short of its target by TPI's own offset, and every zone's cycle then stops the burner: up to about 1.5 times the starts in the simulation since the ramp works upward only (x1.04 at a steady −5 °C, x1.46 with a daily outdoor swing, x1.27 before the ramp worked upward only; x0.39 and x0.60 at +8 °C; against x0.31 to x0.64 with it off; about 3.5 times before, about 2 to 6 times before I13.3), for under 0.15 K of comfort; below the curve a room may warm up more slowly; switched on, it helps a room its emitter cannot heat on the curve, bounded so the others do not overheat |
 | Alarm reaction | information; the hand-backs of decision 7 always | another controller is writing — never fight; the plugin stops heating only where the boiler itself stops |
 | Circuit-maximum alarm | the circuit's maximum + 5 K, for 10 min (information); on a circuit fed straight from the boiler, hot water with priority not counted | the boiler may overshoot the maximum; the user sees it (decision 10); the hot water does not reach that circuit (2026-10-12) |
 | "Add water" threshold | none | the value comes from the boiler's manual; a wrong default stops nothing but misleads |

@@ -140,7 +140,7 @@ from .curve import (
     update_outdoor,
 )
 from .demand import Demand, boiler_demand, zone_wants_heat
-from .limits import FlowLimits, LimitCode, install_cap, limit_flow
+from .limits import FlowLimits, LimitCode, limit_flow
 from .readings import ZONE_OPEN, ZoneState
 from .zone_watch import ZoneWatch, follow_zones, graced, in_recognition, unjudged_since
 
@@ -905,9 +905,8 @@ def _heating_decision(
         target, upper, correction = prior_target, prior_upper, state.correction
         water_reasons, decided_at = state.water_reasons, state.decided_at
     previous = state.command.setpoint if state.command is not None else None
-    cap = install_cap(config.limits, config.circuit_max, config.boiler_max)
     # A step counts a minute at most here too: a clock jumping forward is no hour of ramp (PB-28).
-    setpoint, ramping = _ramp(previous, target, cap, counted_s, config.ramp_k_per_min)
+    setpoint, ramping = _ramp(previous, target, counted_s, config.ramp_k_per_min)
 
     mode = _heating_mode(fault, want_heat, outdoor.effective is None)
     reasons = (*water_reasons[:1], heat_reason, *water_reasons[1:])
@@ -1313,17 +1312,19 @@ def _limit_time(state: ControlState, top: bool, held: bool) -> float:
 
 
 def _ramp(
-    previous: float | None, target: float, cap: float, step_s: float, rate: float | None
+    previous: float | None, target: float, step_s: float, rate: float | None
 ) -> tuple[float, bool]:
-    """The setpoint for this step: towards ``target`` at ``rate`` K per minute, at every step.
-    The first setpoint of a session is the target itself; an installation cap (``cap``: the
-    hard maximum, the circuit's, the boiler's) that fell below the last setpoint applies at
-    once, while a falling curve is followed at the ramp's rate (S-23). Whether the ramp held the
-    setpoint back."""
-    if previous is None or previous > cap or rate is None:
+    """The setpoint for this step: up towards ``target`` at ``rate`` K per minute, at every
+    step. The first setpoint of a session is the target itself. The ramp works upward only (the
+    owner's decision of 2026-11-30, "we update according to the publications"; S-23 ramped both
+    ways): Siemens RVL482 limits the flow setpoint's rise against cracking noise in the pipes,
+    Danfoss ECL ramps the reference up after a setback against load peaks, Weil-McLain NURO
+    limits the change against the burner's firing rate overreacting — none ramps a fall. A lower
+    target — a falling curve, a cap that fell below the last setpoint — applies at once: lower
+    water is the cautious side. Whether the ramp held the setpoint back."""
+    if previous is None or rate is None:
         return target, False
-    delta = target - previous
     allowed = rate * step_s / 60.0
-    if abs(delta) <= allowed:
+    if target - previous <= allowed:
         return target, False
-    return previous + (allowed if delta > 0 else -allowed), True
+    return previous + allowed, True
