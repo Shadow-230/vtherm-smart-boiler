@@ -78,6 +78,7 @@ from .core.heat_now import STEP_K as HEAT_NOW_STEP_K
 from .core.installation import (
     Boiler,
     BoilerClass,
+    BoilerTechnology,
     BoilerType,
     Circuit,
     CircuitControl,
@@ -87,7 +88,12 @@ from .core.installation import (
     Installation,
     Zone,
 )
-from .core.limits import MAX_STEP_K, FlowLimits
+from .core.limits import (
+    LOWEST_WATER_LOW_TEMPERATURE,
+    MAX_STEP_K,
+    FlowLimits,
+    LowestWaterRule,
+)
 from .core.loop import DEFAULT_OFF_SETPOINT
 from .core.lowest_water import WALL_THERMOSTAT_LOW
 from .core.metrics import DEFAULT_SHORT_BURN_S, ModulationScale, condensing_return_for
@@ -183,6 +189,12 @@ TEXT_VALUES: Mapping[str, tuple[str, float | None]] = MappingProxyType(
         "datasheet_return": ("°C", 60.0),
         "wall_thermostat_low": ("°C", WALL_THERMOSTAT_LOW),  # the WHO's lowest indoors
         "hard_min_default": ("°C", float(CONTROL_DEFAULTS["hard_min"])),
+        # The owner's decision of 2026-11-30: the lowest water's texts by the boiler's
+        # technology — a low-temperature boiler's default and EU Directive 92/42's 35–40 °C, and
+        # ASHRAE Guideline 36's lowest supply for non-condensing plants.
+        "hard_min_low_temperature": ("°C", LOWEST_WATER_LOW_TEMPERATURE),
+        "low_temperature_from": ("°C", 35.0),
+        "standard_supply_g36": ("°C", 68.0),
         "one_degree": ("K", 1.0),  # the comfort correction's steps
         "correction_day": ("K", CORRECTION_DAY_K),
         "correction_default": ("K", CORRECTION_MAX_K),
@@ -193,6 +205,13 @@ TEXT_VALUES: Mapping[str, tuple[str, float | None]] = MappingProxyType(
         "hand_back_gap": ("K", OFF_NEAR_HAND_BACK_K),
         "step_limit": ("K", MAX_STEP_K),
         "cold_day_outdoor": ("°C", CURVE_REFERENCE_OUTDOOR_C),
+        # The owner's decision of 2026-11-30: an unmixed floor's texts name EN 1264's surface
+        # limits (Danfoss's underfloor handbook) and the supply at which a typical floor reaches
+        # them (Uponor: 29 °C passed above about 54 °C) — words only; control is unchanged.
+        "floor_surface_max": ("°C", 29.0),
+        "floor_edge_max": ("°C", 35.0),
+        "floor_bathroom_max": ("°C", 33.0),
+        "floor_supply_typical": ("°C", 54.0),
         # I14.21's raise: the switch-on difference + a step, a cautious difference without one.
         "heat_now_step": ("K", HEAT_NOW_STEP_K),
         "heat_now_default": ("K", DEFAULT_DIFFERENCE_K),
@@ -304,6 +323,7 @@ class MonitorConfig:
 # the heat source, the boiler type and its hot-water priority. The boiler class and the hot-water
 # kind follow from them and are stored too, so a version without them reads the entry the same.
 INVALID_CONNECTION = "invalid_connection"
+TECHNOLOGY = "technology"  # the boiler's technology, in the boiler section
 
 
 @dataclass(frozen=True, slots=True)
@@ -315,6 +335,10 @@ class BoilerPanel:
     control_mode: ControlMode | None = None
     heat_source: HeatSource | None = None
     boiler_type: BoilerType | None = None
+    # The owner's decision of 2026-11-30: condensing, low-temperature or standard (EU Directive
+    # 92/42's types), for a boiler that burns fuel; ``None`` for an entry made before the
+    # question — its ``condensing`` answer says the rest (``LowestWaterRule.of``).
+    technology: BoilerTechnology | None = None
     dhw_priority: bool = True  # hot water takes the heat from the rooms while it runs
     # The MQTT topics the boiler interface publishes under (decision 9): the OTGW firmware's top
     # level and node, EMS-ESP's base; ``None`` where not given.
@@ -347,6 +371,7 @@ def _panel(data: Mapping[str, Any]) -> BoilerPanel:
         control_mode=mode,
         heat_source=_answer(HeatSource, data, "heat_source"),
         boiler_type=_answer(BoilerType, data, "type"),
+        technology=_answer(BoilerTechnology, data, TECHNOLOGY),
         dhw_priority=_flag(INVALID_CONNECTION, data, "dhw_priority", True),
         mqtt_top=_topic(data, "mqtt_top"),
         mqtt_node=_topic(data, "mqtt_node"),
@@ -363,6 +388,24 @@ def _topic(data: Mapping[str, Any], key: str) -> str | None:
     if not isinstance(raw, str) or not mqtt_topic_valid(raw) or raw != raw.strip():
         raise ConfigError(INVALID_CONNECTION, key)
     return raw
+
+
+def lowest_water_rule(options: Mapping[str, Any]) -> LowestWaterRule:
+    """What the stored options' lowest water temperature rests on (the owner's decision of
+    2026-11-30): the boiler's technology, and whether it burns fuel — read leniently for the
+    forms, an answer this version cannot read counting as not given; the parser names it."""
+    raw = options.get(BOILER)
+    boiler: Mapping[str, Any] = raw if isinstance(raw, Mapping) else {}
+    try:
+        technology = BoilerTechnology(boiler[TECHNOLOGY]) if TECHNOLOGY in boiler else None
+    except ValueError:
+        technology = None
+    try:
+        source = HeatSource(boiler["heat_source"]) if "heat_source" in boiler else None
+    except ValueError:
+        source = None
+    burns_fuel = source is None or source.burns_fuel
+    return LowestWaterRule.of(technology, boiler.get("condensing", True) is not False, burns_fuel)
 
 
 def _resolved_boiler(data: Mapping[str, Any], panel: BoilerPanel) -> Mapping[str, Any]:
@@ -1201,6 +1244,8 @@ def _control(
     # I8.4b: the firmware's topics are the connection's, stored once; I8.5b: the read-backs are
     # boiler signals.
     topics = {"mqtt_top": panel.mqtt_top, "mqtt_node": panel.mqtt_node}
+    burns_fuel = panel.heat_source is None or panel.heat_source.burns_fuel
+    lowest_water = LowestWaterRule.of(panel.technology, installation.boiler.condensing, burns_fuel)
     try:
         return parse_control(
             with_boiler_inputs(data, topics, signals),
@@ -1209,6 +1254,7 @@ def _control(
             connection=panel.connection,
             control_mode=panel.control_mode,
             requests=requests,
+            lowest_water=lowest_water,
         )
     except (AttributeError, KeyError, TypeError, ValueError) as err:
         raise ConfigError("invalid_control", str(err)) from err

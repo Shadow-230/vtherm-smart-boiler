@@ -198,7 +198,8 @@ def vt_zone(zone: str, function: str, window: str | None = None) -> list[Step]:
 def _sb_common(connection: str, mode: str) -> list[Step]:
     return [
         ("form", "connection", {"connection": connection, "heat_source": "gas", "type": "combi"}),
-        ("form", "mode", {"control_mode": mode, "condensing": True, "dhw_priority": True}),
+        # The boiler's technology (the owner's decision of 2026-11-30; "condensing" before).
+        ("form", "mode", {"control_mode": mode, "technology": "condensing", "dhw_priority": True}),
         ("form", "name", {"name": "Smart Boiler", "level": "advanced"}),
     ]
 

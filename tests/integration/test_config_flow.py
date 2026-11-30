@@ -162,7 +162,7 @@ async def start_setup(
     *,
     source: str = "gas",
     kind: str = "single",
-    condensing: bool = True,
+    technology: str = "condensing",
 ) -> dict[str, Any]:
     """A setup started, its first panels answered (I6.1): the name and level come next."""
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
@@ -172,8 +172,8 @@ async def start_setup(
     )
     assert result["step_id"] == "mode"
     answers: dict[str, Any] = {"control_mode": mode}
-    if "condensing" in result["data_schema"].schema:
-        answers["condensing"] = condensing
+    if "technology" in result["data_schema"].schema:
+        answers["technology"] = technology
     result = await step(hass, result, answers)
     assert result["step_id"] == "name"
     return result
@@ -254,6 +254,7 @@ async def test_simple_flow_creates_an_entry(hass: HomeAssistant, entities: dict[
         "type": "single_tank",
         "dhw": "storage",
         "control_mode": "monitor",
+        "technology": "condensing",
         "condensing": True,
         "dhw_priority": True,
         "class": "read_only",
@@ -1018,6 +1019,7 @@ async def test_control_through_the_gateway_at_the_simple_level(
         "gateway_id": "living_room_gw",
         "curve": {"slope": 0.9, "shift": 0.0},
         "hard_min": 25,  # I8 (F2): the highest water temperature is the circuit's
+        "hard_min_for": "condensing",  # the technology it was entered for (2026-11-30)
         "vt_boiler_helper": VT_HELPER,  # I12: the helper VT's central boiler switches
         # Off by default (K4, 2026-11-17), shown in the simple level's curve step and stored —
         # with its limit, in one place at both levels (I8, decision H2).
@@ -2944,7 +2946,9 @@ async def test_an_unknown_stored_value_is_a_form_error(
         hass, result, {"connection": "read_only", "heat_source": "gas", "type": "single"}
     )
     assert result["step_id"] == "mode"
-    result = await options_step(hass, result, {"control_mode": "monitor", "condensing": True})
+    result = await options_step(
+        hass, result, {"control_mode": "monitor", "technology": "condensing"}
+    )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert entry.options["boiler"]["class"] == "read_only"
 
@@ -3451,7 +3455,8 @@ async def test_the_confirmation_text_is_the_blockers_own(hass: HomeAssistant) ->
     text = await flow._async_blocker_text("underfloor_without_max_flow")
     assert text == (
         "Underfloor heating on an unmixed circuit needs a maximum flow temperature for that "
-        "circuit."
+        "circuit. It only caps what the plugin sends; a separate temperature limiter protects "
+        "the floor."
     )
     assert await flow._async_blocker_text("not_a_blocker") == "not_a_blocker"
     assert await flow._async_blocker_text("no_zones") == "no_zones"  # gone with I12.11
@@ -3462,7 +3467,8 @@ async def test_the_confirmation_text_is_the_blockers_own(hass: HomeAssistant) ->
 
 PL_UNDERFLOOR = (
     "Ogrzewanie podłogowe na obiegu bez mieszania wymaga maksymalnej temperatury zasilania tego "
-    "obiegu."
+    "obiegu. Ogranicza ona tylko to, co wysyła wtyczka; podłogę chroni osobny ogranicznik "
+    "temperatury."
 )
 RELOAD_SENTENCE = {
     "en": (
@@ -4770,15 +4776,15 @@ async def test_the_second_panel_offers_the_modes_the_connection_can_do(
 @pytest.mark.parametrize(
     ("source", "kind", "shown", "stored"),
     [
-        # A boiler that burns fuel is asked whether it condenses (ticked by default); one that
+        # A boiler that burns fuel is asked its technology (condensing by default); one that
         # heats hot water whether hot water has priority (on by default).
         (
             "gas",
             "combi",
-            {"condensing", "dhw_priority"},
-            {"condensing": True, "dhw_priority": True},
+            {"technology", "dhw_priority"},
+            {"technology": "condensing", "condensing": True, "dhw_priority": True},
         ),
-        ("oil", "single", {"condensing"}, {"condensing": True}),
+        ("oil", "single", {"technology"}, {"technology": "condensing", "condensing": True}),
         # Electric: it burns nothing — not condensing, not asked.
         ("electric", "single_tank", {"dhw_priority"}, {"condensing": False, "dhw_priority": True}),
         ("electric", "single", set(), {"condensing": False}),
@@ -4787,10 +4793,11 @@ async def test_the_second_panel_offers_the_modes_the_connection_can_do(
 async def test_condensing_and_the_hot_water_priority_are_asked_where_they_apply(
     hass: HomeAssistant, source: str, kind: str, shown: set[str], stored: dict[str, Any]
 ) -> None:
-    """Decisions 7, 8: the second panel asks condensing for a boiler that burns fuel and the
-    hot-water priority for one that heats hot water, each with its default; what is not asked
-    is stored as it must be — an electric boiler does not condense, one without hot water keeps
-    no priority."""
+    """Decisions 7, 8: the second panel asks the technology for a boiler that burns fuel (the
+    owner's decision of 2026-11-30: condensing, low-temperature or standard, "condensing" stored
+    beside it) and the hot-water priority for one that heats hot water, each with its default;
+    what is not asked is stored as it must be — an electric boiler does not condense and has no
+    technology, one without hot water keeps no priority."""
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
     answers = {"connection": "other_entity", "heat_source": source, "type": kind}
     result = await step(hass, result, answers)
@@ -4809,6 +4816,8 @@ async def test_condensing_and_the_hot_water_priority_are_asked_where_they_apply(
     assert {key: boiler[key] for key in stored} == stored
     if "dhw_priority" not in stored:
         assert "dhw_priority" not in boiler
+    if "technology" not in stored:
+        assert "technology" not in boiler
     await hass.async_block_till_done()
 
 
@@ -4865,7 +4874,7 @@ async def test_the_mode_is_asked_at_once_only_where_it_must_be(
     """I8 (decision D1): the connection and the mode are items of their own. A connection that
     keeps the stored mode one it can do returns to the menu, the class following the connection
     at once; where the heat source or the boiler type changed, the mode panel opens at once — it
-    asks condensing and the hot-water priority by them. (A mode the connection cannot do: the
+    asks the technology and the hot-water priority by them. (A mode the connection cannot do: the
     mode at once too, in ``test_an_edit_that_would_block_control_is_confirmed_first``.)"""
     from custom_components.vtherm_smart_boiler.config_flow import problem_step
 
@@ -4891,9 +4900,10 @@ async def test_the_mode_is_asked_at_once_only_where_it_must_be(
     assert boiler["control_mode"] == "monitor"
     if answers["heat_source"] == "electric":
         assert boiler["condensing"] is False  # not asked: it burns nothing
-    for subject in ("control_mode", "condensing", "dhw_priority"):
+    for subject in ("control_mode", "condensing", "technology", "dhw_priority"):
         assert problem_step("invalid_connection", subject) == "mode"
     assert problem_step("invalid_boiler", "condensing") == "mode"
+    assert problem_step("invalid_boiler", "technology") == "mode"
     assert problem_step("invalid_boiler", "class") == "connection"
 
 
@@ -4998,7 +5008,7 @@ async def test_an_answer_this_version_cannot_read_is_shown_on_the_first_panel(
     result = await options_step(
         hass, result, {"connection": "read_only", "heat_source": "other", "type": "single"}
     )
-    result = await options_step(hass, result, {"control_mode": "monitor", "condensing": False})
+    result = await options_step(hass, result, {"control_mode": "monitor", "technology": "standard"})
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert entry.options["boiler"]["connection"] == "read_only"
 
@@ -5019,7 +5029,7 @@ def test_a_stored_answer_this_version_cannot_read_offers_everything_and_blocks_n
     assert not control_mode_off({"boiler": {"control_mode": "telepathy"}})
     unknown = {"boiler": {"heat_source": "peat", "type": "triple"}}
     shown = {str(marker) for marker in mode_schema(unknown).schema}
-    assert shown == {"control_mode", "condensing", "dhw_priority"}
+    assert shown == {"control_mode", "technology", "dhw_priority"}
 
 
 # --- I6.2: what the connection sets in the control steps (decisions 2, 3, 4) -------------------
@@ -5847,7 +5857,7 @@ async def test_an_mqtt_connection_asks_its_topics(
     answer = {"connection": connection, "heat_source": "gas", "type": "single"}
     result = await step(hass, result, answer)
     assert result["step_id"] == "mode"
-    result = await step(hass, result, {"control_mode": "monitor", "condensing": True})
+    result = await step(hass, result, {"control_mode": "monitor", "technology": "condensing"})
     result = await configure(hass, result, {"name": "Boiler", "level": "simple"})
     assert "interface" in result["menu_options"]
     result = await configure(hass, result, {"next_step_id": "interface"})
@@ -6274,7 +6284,7 @@ async def test_the_setup_menu_follows_the_mode_and_keeps_the_answers(
     assert result["step_id"] == "menu"
     result = await configure(hass, result, {"next_step_id": "mode"})
     assert form_default(result, "control_mode") == "monitor"
-    result = await configure(hass, result, {"control_mode": "full", "condensing": True})
+    result = await configure(hass, result, {"control_mode": "full", "technology": "condensing"})
     assert result["type"] is FlowResultType.MENU
     # I8 (decision H): control's items — the device, the curve, the behaviour at this level.
     items = ["control", "control_curve", "control_behaviour"]
@@ -6351,7 +6361,9 @@ async def test_the_options_menu_shows_what_applies_and_closing_keeps_nothing(
     result = await configure(menu["flow_id"], {"next_step_id": "connection"})
     answers = {"connection": "read_only", "heat_source": "gas", "type": "single"}
     result = await configure(result["flow_id"], answers)
-    result = await configure(result["flow_id"], {"control_mode": "monitor", "condensing": True})
+    result = await configure(
+        result["flow_id"], {"control_mode": "monitor", "technology": "condensing"}
+    )
     assert "control" not in result["menu_options"]
     result = await configure(result["flow_id"], {"next_step_id": "level_hidden"})
     result = await configure(result["flow_id"], {"level": "advanced"})
@@ -6632,3 +6644,127 @@ async def test_vt_thresholds_are_suggested_from_the_registry(
     await hass.async_block_till_done()
     control = hass.config_entries.async_get_entry(entry_id).options["control"]
     assert not {"vt_device_threshold_entity", "vt_power_threshold_entity"} & set(control)
+
+
+# --- The lowest water temperature by the boiler's technology (the owner's decision of
+# 2026-11-30, "we update according to the publications") ----------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("boiler", "offered"),
+    [
+        ({}, "condensing"),  # a new entry: condensing, as the earlier tick's default
+        ({"condensing": True}, "condensing"),  # an entry from before that condenses
+        ({"condensing": False}, None),  # one that does not: low-temperature or standard?
+        ({"technology": "standard", "condensing": False}, "standard"),
+        ({"technology": "steam"}, None),  # one this version cannot read: chosen again
+    ],
+)
+def test_the_mode_panel_offers_the_technology_from_what_is_stored(
+    boiler: dict[str, Any], offered: str | None
+) -> None:
+    """The technology replaces the "condensing" tick: an entry from before is offered what its
+    tick said — condensing, or nothing to pick from where it did not condense, since the tick
+    never told a low-temperature boiler from a standard one."""
+    from custom_components.vtherm_smart_boiler.config_flow import mode_schema
+
+    schema = mode_schema({"boiler": boiler})
+    marker = next(m for m in schema.schema if str(m) == "technology")
+    assert (marker.default() if callable(marker.default) else None) == offered
+
+
+@pytest.mark.parametrize(
+    ("technology", "condensing"),
+    [("condensing", True), ("low_temperature", False), ("standard", False)],
+)
+def test_the_technology_is_stored_with_condensing_beside_it(
+    technology: str, condensing: bool
+) -> None:
+    """The monitor, the verdict and a version without the question read "condensing": it is
+    stored with the technology."""
+    from custom_components.vtherm_smart_boiler.config_flow import apply_mode
+
+    options: dict[str, Any] = {"boiler": {"heat_source": "gas"}}
+    apply_mode(options, {"control_mode": "monitor", "technology": technology})
+    assert options["boiler"]["technology"] == technology
+    assert options["boiler"]["condensing"] is condensing
+    apply_mode(options, {"control_mode": "monitor"})  # then electric: not asked
+    assert "technology" not in options["boiler"]
+    assert options["boiler"]["condensing"] is False
+
+
+@pytest.mark.parametrize(
+    ("boiler", "control", "offered"),
+    [
+        ({"technology": "condensing"}, {}, 20.0),
+        ({"technology": "low_temperature"}, {}, 40.0),
+        ({"technology": "standard"}, {}, None),  # no default: the manual's value
+        ({"condensing": False}, {}, None),  # from before, not said which: no default either
+        ({"condensing": False}, {"hard_min": 25}, 25),  # what it stored stands, as before
+        ({"technology": "standard"}, {"hard_min": 62, "hard_min_for": "standard"}, 62),
+        # Kept from a condensing answer: asked again — a standard boiler with no default, a
+        # low-temperature one offered its default, never below what was stored.
+        ({"technology": "standard"}, {"hard_min": 20, "hard_min_for": "condensing"}, None),
+        ({"technology": "low_temperature"}, {"hard_min": 20}, 40.0),
+        ({"technology": "low_temperature"}, {"hard_min": 45, "hard_min_for": "condensing"}, 45.0),
+        ({"technology": "low_temperature"}, {"hard_min": "x"}, 40.0),  # a hand edit
+        ({"heat_source": "electric", "condensing": False}, {}, 20.0),
+    ],
+)
+def test_the_curve_item_offers_the_lowest_water_by_the_technology(
+    boiler: dict[str, Any], control: dict[str, Any], offered: float | None
+) -> None:
+    """The "Heating curve" item: the lowest water temperature's default follows the boiler's
+    technology — condensing 20 °C, low-temperature 40 °C (EU Directive 92/42), standard none —
+    and a stored value stands where it was entered for that technology."""
+    from custom_components.vtherm_smart_boiler.config_flow import control_curve_schema
+
+    schema = control_curve_schema({"boiler": boiler, "control": control})
+    marker = next(m for m in schema.schema if str(m) == "hard_min")
+    assert (marker.default() if callable(marker.default) else None) == offered
+
+
+def test_the_curve_item_stores_the_technology_the_lowest_was_entered_for() -> None:
+    """Saved with the technology it was entered for, so a low-temperature or standard boiler
+    runs on it; none where no technology is known (an entry from before that does not condense)
+    or no value is stored."""
+    from custom_components.vtherm_smart_boiler.config_flow import apply_control_curve
+
+    answers = {"hard_min": 62, "comfort_correction": False, "comfort_correction_max_k": 3.0}
+    options: dict[str, Any] = {"boiler": {"technology": "standard"}, "control": {}}
+    apply_control_curve(options, answers)
+    assert options["control"]["hard_min_for"] == "standard"
+    before = {"boiler": {"condensing": False}, "control": {"hard_min_for": "standard"}}
+    apply_control_curve(before, answers)
+    assert "hard_min_for" not in before["control"]
+    emptied = {"boiler": {"technology": "standard"}, "control": {"hard_min_for": "standard"}}
+    apply_control_curve(
+        emptied, {key: value for key, value in answers.items() if key != "hard_min"}
+    )
+    assert "hard_min_for" not in emptied["control"]
+
+
+@pytest.mark.usefixtures("gateway")
+async def test_a_standard_boiler_is_asked_its_manuals_lowest_water(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    """The options' curve item for a standard boiler: no default — the form refuses to go on
+    without the manual's value; entered, it is stored for the standard boiler."""
+    entry_id = await create_entry(hass, entities, "advanced", ("living",))
+    entry = hass.config_entries.async_get_entry(entry_id)
+    assert entry is not None
+    boiler = {**entry.options["boiler"], "technology": "standard", "condensing": False}
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "boiler": boiler})
+    result = await to_control_curve(hass, entry_id)
+    assert form_default(result, "hard_min") is None
+    with pytest.raises(InvalidData):
+        await hass.config_entries.options.async_configure(
+            result["flow_id"], {"comfort_correction": False}
+        )
+    result = await options_step(hass, result, {"hard_min": 62.0})
+    while result["type"] is FlowResultType.FORM:
+        result = await options_step(hass, result, {})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    control = hass.config_entries.async_get_entry(entry_id).options["control"]
+    assert (control["hard_min"], control["hard_min_for"]) == (62.0, "standard")

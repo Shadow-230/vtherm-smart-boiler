@@ -17,23 +17,26 @@ export interface Chart {
 /** The water's real bounds (I14.16, N24): the lowest water temperature, and the highest the
  * installation lets through — the lowest of control's own cap, the circuit's maximum (the
  * plugin sends 70 °C where the circuit gives none) and the boiler's own, as control applies
- * them. */
-export function waterBounds(settings: CurveSettings): { lowest: number; highest: number } {
+ * them. The lowest is `null` where none is entered (the owner's decision of 2026-11-30). */
+export function waterBounds(settings: CurveSettings): { lowest: number | null; highest: number } {
   const caps = [settings.hard_max, settings.circuit_max, settings.boiler_max].filter(
     (v): v is number => typeof v === "number" && Number.isFinite(v),
   );
   const highest = Math.min(...caps);
-  return { lowest: Math.min(settings.hard_min, highest), highest };
+  const lowest = typeof settings.hard_min === "number" ? Math.min(settings.hard_min, highest) : null;
+  return { lowest, highest };
 }
 
 /** The chart's ranges: down past the design point's frost, up to 20 °C outdoors; the water from
  * just below the lowest to just past the highest — or the design point, where it lies above. */
 export function chartFor(settings: CurveSettings): Chart {
   const { lowest, highest } = waterBounds(settings);
+  // Without a lowest, from just below the room reference, where the curve starts.
+  const floor = lowest ?? settings.room;
   return {
     outdoorFrom: Math.min(-20, Math.floor(settings.design_outdoor / 5) * 5 - 5),
     outdoorTo: 20,
-    waterFrom: Math.max(0, Math.floor(lowest / 5) * 5 - 5),
+    waterFrom: Math.max(0, Math.floor(floor / 5) * 5 - 5),
     waterTo: Math.ceil(Math.max(highest, settings.design_flow) / 5) * 5 + 5,
   };
 }

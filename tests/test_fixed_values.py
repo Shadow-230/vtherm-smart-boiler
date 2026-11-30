@@ -63,7 +63,7 @@ ROWS: list[tuple[str, Any, Any]] = [
     ("lost link: 5 min stale", controller.OUTAGE_LOST_S, 300.0),
     ("lost link: within 10 min", controller.OUTAGE_WINDOW_S, 600.0),
     ("lost link: back after 60 s", controller.OUTAGE_BACK_S, 60.0),
-    ("outdoor hold 3 h", curve.DEFAULT_HOLD_S, 3 * H),
+    ("outdoor hold 1 h", curve.DEFAULT_HOLD_S, H),
     ("no reading: the last day's mean, 24 h", curve.DAY_MEAN_WINDOW_S, 24 * H),
     ("no reading: the mean needs 6 h recorded", curve.DAY_MEAN_MIN_S, 6 * H),
     ("outdoor time constant 3 h", curve.DEFAULT_TIME_CONSTANT_S, 3 * H),
@@ -150,6 +150,10 @@ ROWS: list[tuple[str, Any, Any]] = [
     ("the shift's bounds", curve.SHIFT_BOUNDS, (-15.0, 15.0)),
     ("a fixed mild bend of 1.2 (the owner's answer 1b)", curve.CURVE_BEND, 1.2),
     ("the 25 C migration floor", control_config.MIGRATED_HARD_MIN, 25.0),
+    # The owner's decision of 2026-11-30: the lowest water by the boiler's technology.
+    ("the lowest water: 20 C condensing", limits.LOWEST_WATER_CONDENSING, 20.0),
+    ("the lowest water: 40 C low-temperature", limits.LOWEST_WATER_LOW_TEMPERATURE, 40.0),
+    ("the lowest water: 10-75 C", control_config.CONTROL_BOUNDS["hard_min"], (10.0, 75.0)),
     ("a flow rise of 5 K as proof of heat", relay.PROOF_FLOW_RISE_K, 5.0),
     ("20 remembered contexts", relay.CONTEXTS_KEPT, 20),
     ("50 % known flame", alarms.KNOWN_SHARE, 0.5),
@@ -206,6 +210,11 @@ ROWS: list[tuple[str, Any, Any]] = [
     ("the condensing return: 55 C for gas", metrics.DEFAULT_CONDENSING_RETURN, 55.0),
     ("the condensing return: 51 C for LPG", metrics.LPG_CONDENSING_RETURN, 51.0),
     ("the condensing return: 47 C for fuel oil", metrics.OIL_CONDENSING_RETURN, 47.0),
+    # The owner's decision of 2026-11-30: the VT cycle warned about, by the fuel (Honeywell DT90).
+    ("a VT cycle under 10 min warned for gas", metrics.GAS_CYCLE_ADVICE.shortest_cycle_min, 10.0),
+    ("VT's minimal activation 60 s for gas", metrics.GAS_CYCLE_ADVICE.min_on_s, 60.0),
+    ("a VT cycle under 20 min warned for oil", metrics.OIL_CYCLE_ADVICE.shortest_cycle_min, 20.0),
+    ("VT's minimal activation 240 s for oil", metrics.OIL_CYCLE_ADVICE.min_on_s, 240.0),
     ("the verdict: 7 days of data first", config.MONITORING_DAYS, 7.0),
     ("the verdict: then the latest 28 days", config.VERDICT_WINDOW_DAYS, 28),
     # 2026-11-30, the verdict on the published evidence (scope.md's rows; literature.md).

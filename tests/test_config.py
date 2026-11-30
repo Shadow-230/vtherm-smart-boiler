@@ -1107,6 +1107,7 @@ def test_the_panels_answers_are_read_and_decide_the_class_and_hot_water() -> Non
         ({"heat_source": "peat"}, "heat_source"),
         ({"type": "triple"}, "type"),
         ({"dhw_priority": "yes"}, "dhw_priority"),
+        ({"technology": "steam"}, "technology"),  # the owner's decision of 2026-11-30
         # A mode the connection cannot do (a hand edit): a relay cannot set the water.
         ({"connection": "relay", "control_mode": "full"}, "control_mode"),
     ],
@@ -1262,3 +1263,86 @@ def test_a_save_stores_the_curves_default_slope(
     assert with_default_curve(MINIMAL, rooms) == MINIMAL
     broken = options | {"signals": "not a section"}  # unreadable: the rooms are not known
     assert with_default_curve(broken, rooms)["control"]["curve"]["slope"] == 1.2
+
+
+@pytest.mark.parametrize(
+    ("boiler", "control", "lowest", "blocked"),
+    [
+        # An entry from before the question that condenses, or says nothing: 20 °C, as before.
+        ({}, {}, 20.0, False),
+        ({"condensing": True}, {}, 20.0, False),
+        # One that does not condense keeps what it stored, never lowered.
+        ({"condensing": False}, {"hard_min": 25}, 25.0, False),
+        # Answered: low-temperature 40 °C; standard none — its manual's value.
+        ({"technology": "low_temperature", "condensing": False}, {}, 40.0, False),
+        ({"technology": "standard", "condensing": False}, {}, 20.0, True),
+        (
+            {"technology": "standard", "condensing": False},
+            {"hard_min": 62, "hard_min_for": "standard"},
+            62.0,
+            False,
+        ),
+        # An electric boiler burns nothing: no flue to condense in.
+        ({"heat_source": "electric", "condensing": False}, {}, 20.0, False),
+    ],
+)
+def test_the_lowest_water_follows_the_stored_technology(
+    boiler: dict, control: dict, lowest: float, blocked: bool
+) -> None:
+    """The owner's decision of 2026-11-30: the entry's technology answer, or its condensing
+    answer from before the question, sets the lowest water temperature's default."""
+    from custom_components.vtherm_smart_boiler.config import lowest_water_rule
+    from custom_components.vtherm_smart_boiler.control_config import config_blockers
+
+    options = MINIMAL | {"boiler": boiler, "control": OTGW_CONTROL | control}
+    config = EntryConfig.from_options(options)
+    assert config.control.loop.control.limits.hard_min == lowest
+    assert config.control.lowest_water_from_manual is blocked
+    blockers = config_blockers(config.control, config.installation)
+    assert ("lowest_water_from_manual" in blockers) is blocked
+    if not control:  # none stored: the default the forms offer is the parser's
+        assert lowest_water_rule(options).default == (None if blocked else lowest)
+
+
+def test_the_forms_read_the_technology_leniently() -> None:
+    """``lowest_water_rule`` for the forms: an answer this version cannot read counts as not
+    given — the parser names it; a section of another shape reads as none."""
+    from custom_components.vtherm_smart_boiler.config import lowest_water_rule
+    from custom_components.vtherm_smart_boiler.core.installation import BoilerTechnology
+
+    assert lowest_water_rule({}).technology is BoilerTechnology.CONDENSING
+    assert lowest_water_rule({"boiler": ["x"]}).technology is BoilerTechnology.CONDENSING
+    odd = {"boiler": {"technology": "steam", "condensing": False, "heat_source": "peat"}}
+    assert lowest_water_rule(odd).technology is None
+    assert lowest_water_rule(odd).burns_fuel
+    electric = {"boiler": {"heat_source": "electric", "condensing": False}}
+    assert lowest_water_rule(electric).default == 20.0
+
+
+@pytest.mark.parametrize(
+    ("boiler", "waits"),
+    [
+        ({"condensing": False}, True),  # stored as "not condensing" before the question
+        ({"condensing": False, "heat_source": "oil"}, True),
+        ({"condensing": False, "technology": "standard"}, False),  # answered
+        ({"condensing": True}, False),  # condensing entries untouched
+        ({}, False),
+        ({"condensing": False, "heat_source": "electric"}, False),  # burns nothing: not asked
+    ],
+)
+def test_an_entry_stored_as_not_condensing_waits_for_its_technology(
+    boiler: dict, waits: bool
+) -> None:
+    """The owner's decision of 2026-11-30: control waits for an entry stored as "not condensing"
+    before the technology was asked, until a repair answers it; monitoring goes on."""
+    from custom_components.vtherm_smart_boiler.control_config import (
+        config_blockers,
+        technology_missing,
+    )
+
+    options = MINIMAL | {"boiler": boiler, "control": OTGW_CONTROL | {"hard_min": 25}}
+    config = EntryConfig.from_options(options)
+    assert technology_missing(config.control) is waits
+    blockers = config_blockers(config.control, config.installation)
+    assert ("boiler_technology_not_answered" in blockers) is waits
+    assert config.signals  # the monitor runs

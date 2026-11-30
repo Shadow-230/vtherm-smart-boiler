@@ -43,6 +43,36 @@ pliki nie są trzymane w repozytorium. Przy każdej pozycji: co wtyczka z niej b
   system from gas to heat pump. *Sustainability* 16, 4710.
   [doi:10.3390/su16114710](https://doi.org/10.3390/su16114710). Regulacja pogodowa obok pokoi z
   własną regulacją.
+- Siemens. *RVL482 heating controller, instrukcja instalacji*, s. 50: największy wzrost nastawy
+  zasilania, 1–600 K/h, domyślnie wyłączony, „zapobiega trzaskom w rurach”. Danfoss (2021). *ECL
+  Comfort 210/296/310, aplikacja A231/A331*, AQ000086469805en, s. 72: wartość zadana podnoszona
+  stopniowo po obniżeniu nocnym, przeciw szczytom obciążenia, domyślnie wyłączone. Weil-McLain
+  (2023). *NURO boiler controller, advanced manual*, SVF-725-3000, s. 26: ograniczenie zmiany
+  nastawy, wyłączone albo 0,1–2 °F/s, przeciw nadmiernej reakcji mocy palnika. Powody rampy i
+  jej 1 K na minutę; żaden z nich nie ma domyślnej wartości dla domów. Ograniczają tylko wzrost i
+  nie podają powodu, by spadek był natychmiastowy: wtyczka spowalnia też spadek, to jej własny
+  wybór z symulacji (1,27 razy więcej startów niż własna regulacja kotła z rampą w obie strony
+  wobec 1,46 razy tylko przy wzroście, korekta komfortu włączona, dobowe wahanie przy −5 °C;
+  `tests/sim/test_control_loop.py`).
+- ASHRAE Guideline 36, Addendum y (2021), §5.21.4.1: przestawianie temperatury zasilania co
+  5 minut, najwyżej +7 °F (3,9 K) na krok w górę — rampa 1 K na minutę jest blisko tego;
+  najniższe zasilanie 90 °F (32 °C) dla instalacji kondensacyjnych i 155 °F (68 °C) dla
+  pozostałych — dlaczego kocioł standardowy nie ma domyślnej najniższej wody (pytamy o wartość z
+  instrukcji), a ustawienie sięga 75 °C.
+- Danfoss. *Underfloor heating handbook*, AG000086464394en. Granice powierzchni podłogi z EN 1264:
+  29 °C, 35 °C przy krawędziach, 33 °C w łazienkach. Uponor. *Technical information Siccus 14*
+  (1118340) i *Sport facilities* (1066458): projektowe zasilanie podłogi, 29 °C na powierzchni
+  przekroczone powyżej zasilania około 54 °C i ogranicznik temperatury na zasilaniu „z reguły”.
+  Teksty niemieszanej podłogi: jej granica i ogranicznik, którym wtyczka nie jest. *Czytane
+  online (wyciągi z wyszukiwania).*
+- Dyrektywa Rady 92/42/EWG w sprawie wymogów sprawności dla nowych kotłów wodnych opalanych
+  paliwem ciekłym lub gazowym, art. 2: kocioł niskotemperaturowy pracuje stale przy zasilaniu
+  35–40 °C, czasem z kondensacją; kocioł standardowy, niskotemperaturowy i kondensacyjny to jej
+  trzy rodzaje. Technologia, o którą pyta wtyczka, i najniższa woda kotła niskotemperaturowego,
+  40 °C. *Czytane online (wyciąg z wyszukiwania).*
+- Vaillant. *VRC 470, instrukcja instalacji*: krzywa grzewcza 0,2–4,0, fabrycznie 1,2; minimalne
+  zasilanie 15–90 °C, domyślnie 15 °C. Najniższa woda kotła kondensacyjnego, 20 °C, trochę
+  cieplej. *Czytane online (wyciąg z wyszukiwania).*
 
 ## Taktowanie palnika
 
@@ -68,6 +98,15 @@ pliki nie są trzymane w repozytorium. Przy każdej pozycji: co wtyczka z niej b
   output*. Praca doktorska, Politechnika Czeska w Pradze. Bartusek, J. (2014). *Dynamics of
   heating surfaces and radiators including control valves*. Praca magisterska, Politechnika w Brnie.
   Jak długo grzejniki trzymają ciepło przez krótki postój: przerwa przed ponownym startem.
+- Honeywell (2008). *DT90 digital room thermostat, karta katalogowa*, EN0H-8578, s. 6: kotły gazowe
+  6 cykli na godzinę z minimum 1 minutą pracy i postoju, olejowe 3 cykle na godzinę z 4 minutami.
+  Cykl VT, przed którym wtyczka ostrzega — 10 minut dla gazu, 20 dla oleju — i minimalny czas
+  włączenia w VT, który podsuwa instrukcja, 60 i 240 sekund.
+- Własne blokady ponownego startu kotłów, domyślnie: Wolf CGB-2, parametr HG09, 7 minut (1–30;
+  instrukcja, wyciąg z wyszukiwania); Bosch i Buderus, kod 202 dla wezwań do grzania w odstępach
+  krótszych niż 10 minut (`tips-and-tricks.md` EMS-ESP); Vaillant ecoTEC plus, d.02, 20 minut
+  (2–60; instrukcja instalacji 0020238195_08, §10.1). Dlaczego cykl VT kotła gazowego nie jest
+  krótszy niż 10 minut.
 
 ## Monitorowanie i budynek
 
@@ -243,6 +282,25 @@ publikacjami”). Prace wymienione wyżej są podane z autorem i rokiem.
   wiadomościami mastera.
 - EEMUA 191, *Alarm systems – a guide to design, management and procurement*, wyd. 4 (2024).
   Histereza alarmów.
+- Theben (2022). *KNX Handbuch EU 1 KNX*, s. 14, 32. Temperatura zewnętrzna wysyłana po magistrali
+  jest nadzorowana przez 5 do 60 minut, co najmniej dwa razy dłużej niż jej cykl wysyłania, potem
+  uznana za utraconą i rusza program awaryjny: utrzymanie temperatury zewnętrznej przez 1 godzinę,
+  zgłoszenie naprawy po 15 minutach.
+- Viessmann. *Fehlercodes für Vitodens 200-W und 300-W* (strona kodów błędów), kody 10, 18, 19: przy
+  uszkodzeniu czujnika zewnętrznego albo utracie łączności czujnika radiowego kocioł od razu
+  reguluje według 0 °C na zewnątrz. Danfoss (2021). *ECL Comfort 210/296/310, aplikacja
+  A231/A331*, AQ000086469805en, s. 25: 0 °C przy braku lub zwarciu czujnika. tekmar. *Mixing
+  Control 360*, D 360, s. 19: 0 °C. Siemens. *RVL470, dokumentacja podstawowa*, s. 11: stałe 0 °C i
+  sygnał błędu. Żaden producent nie trzyma odczytu przez godziny: utrzymanie temperatury
+  zewnętrznej; większość przyjmuje 0 °C, czego ta wtyczka nie robi (mroźny dzień).
+- Buderus (2012). *Logamatic 4321/4322 Serviceanleitung*, 6 720 803 705, §23 s. 54 i §8.1 s. 18:
+  przy uszkodzeniu czujnika przyjmowana jest minimalna temperatura zewnętrzna (domyślnie −10 °C).
+  Remeha (2021). *Servicehandleiding Tzerra Ace*, 7680249 v.05, s. 15, 19: bez czujników górny
+  punkt krzywej (CP010). Punkt projektowy przy utracie temperatury zewnętrznej: wartość na mroźny
+  dzień przy −15 °C.
+- Stiebel Eltron (2020). *EAC 5 charge controller, operation and installation*, s. 10, 60: po utracie
+  czujnika i prognozy efektywna temperatura zewnętrzna zapisywana co 24 godziny. Średnia z
+  ostatniej doby po utrzymaniu.
 
 ## Kocioł i regulatory pokoi
 

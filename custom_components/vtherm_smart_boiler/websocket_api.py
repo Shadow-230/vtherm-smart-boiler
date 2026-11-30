@@ -230,7 +230,9 @@ def _curve_settings(coordinator: SmartBoilerCoordinator) -> dict[str, Any] | Non
         "design_outdoor": curve.design_outdoor,
         # The water at the curve's design point, the shift in it: where the page's handle sits.
         "design_flow": curve.flow(curve.design_outdoor),
-        "hard_min": limits.hard_min,
+        # The owner's decision of 2026-11-30: no lowest water entered where none is assumed —
+        # the page shows "—" and asks for the manual's value, not the stand-in.
+        "hard_min": None if control.lowest_water_stand_in else limits.hard_min,
         "hard_max": limits.hard_max,
         "circuit_max": loop.circuit_max,
         "boiler_max": loop.boiler_max,

@@ -11,7 +11,7 @@
         },
         "data_description": {
           "connection": "How Home Assistant reaches the boiler; required. It decides the write path and what the boiler does when Home Assistant stops. A wrong answer offers a path the boiler cannot take.",
-          "heat_source": "Natural gas, LPG, oil, electric or other; required. It decides which fields and alarms apply, and below which return the flue gas condenses: an electric boiler has no flame, flue gas or condensing.",
+          "heat_source": "Natural gas, LPG, oil, electric or other; required. It decides which fields and alarms apply, and below which return the flue gas condenses: an electric boiler has no flame, flue gas or condensing. It also sets the shortest VT cycle the plugin advises: 10 minutes for gas or LPG, 20 for oil (Honeywell DT90).",
           "type": "Heating only or combi, each with or without a tank; required. It tells hot-water runs from heating: a wrong type counts one as the other."
         }
       },
@@ -20,12 +20,12 @@
         "description": "What the plugin does with the boiler. Full control sets the water temperature and switches heating; on/off switches heating only; monitoring only writes nothing. Choosing a mode switches nothing on: control stays off until you tick \"Control on\" in the integration's options, once it is set up.",
         "data": {
           "control_mode": "Control mode",
-          "condensing": "Condensing boiler",
+          "technology": "Boiler technology",
           "dhw_priority": "Hot water has priority"
         },
         "data_description": {
           "control_mode": "No default: chosen on purpose. Only the modes the connection can do are offered.",
-          "condensing": "Condensing boilers get condensing flue-gas limits and are judged on how often they condense. A wrong answer warns late or for nothing, and skews the verdict.",
+          "technology": "Condensing (default), low-temperature or standard — EU Directive 92/42's types; the data plate or the manual says which. Condensing boilers get condensing flue-gas limits and are judged on how often they condense. It also sets the lowest water temperature's default: {hard_min_default} for a condensing boiler; {hard_min_low_temperature} for a low-temperature one, which the directive defines as running continuously at {low_temperature_from}–{hard_min_low_temperature}; none for a standard one — its manual's value is asked. A wrong answer warns late or for nothing, skews the verdict, and may let a boiler that does not condense run too cool.",
           "dhw_priority": "On (default): during hot water the rooms get no heat — a combi, or a tank on a three-way valve. Off: both run together. A wrong answer makes the \"boiler gives no heat\" sensor wrong during hot water."
         }
       },
@@ -218,14 +218,14 @@
         "data_description": {
           "name": "Shown in the menu. Pick a Home Assistant area or a room's name, or type any name; the plugin's own ID stays hidden. Empty: the circuit's number.",
           "control": "Straight from the boiler (unmixed); mixed by the boiler (a second circuit); controlled by other automation (a mixer or pump the plugin never drives); or a thermostatic mixing valve (fixed). Control runs with at most one straight circuit and none the boiler mixes.",
-          "unmixed_underfloor": "Only for a circuit straight from the boiler: does it feed underfloor heating loops that have no mixing valve of their own? \"Yes\" needs the highest water temperature (the floor's limit from its installer or manual). Until you answer \"Yes\" or \"No\", control stays off — too hot water can damage a floor.",
+          "unmixed_underfloor": "Only for a circuit straight from the boiler: does it feed underfloor heating loops that have no mixing valve of their own? \"Yes\" needs the highest water temperature (the floor's limit from its installer or manual). Until you answer \"Yes\" or \"No\", control stays off — too hot water can damage a floor. EN 1264 caps a floor's surface at {floor_surface_max} ({floor_edge_max} at the edges, {floor_bathroom_max} in bathrooms); a typical floor passes it above a supply of about {floor_supply_typical} (Uponor). The plugin's limit only caps the setpoint it sends and hands the boiler back; it cuts nothing, and whenever the plugin does not control the boiler, the boiler's own settings apply. Fit a separate temperature limiter on the floor's supply that stops its pump, as floor-heating makers require.",
           "zones": "With several circuits: the rooms this circuit heats, among the thermostats Versatile Thermostat hands to the plugin and counts for its central boiler. A room in no circuit still counts for how many rooms call, but for no circuit's water. A room is in one circuit unless split by its devices. One built on the boiler's own thermostat is refused: it would ask whenever the flame burns.",
           "area": "A shortcut: the rooms in this Home Assistant area are added to the list at the save.",
           "devices": "Optional: for a room this circuit feeds only in part — a radiator here, a floor loop on another circuit — its own devices instead of the whole room. In a circuit run by other automation it then asks only while one of them is on.",
           "underfloor": "The rooms on this circuit with underfloor heating — with one circuit, of every room: their curve exponent and the circuit's highest water temperature apply; on the circuit the curve serves, the curve also reads a 12-hour outdoor mean instead of 3 hours: a floor warms and cools slowly, so the water drops later in a mild spell. The rest are radiators unless convectors.",
           "convectors": "The rooms on this circuit with convectors (fan coils) — with one circuit, of every room. The rest are radiators unless listed as underfloor.",
           "outside_boiler": "Versatile Thermostat's thermostats its central boiler leaves out on purpose — a radiator left open as this circuit's bypass, say: they get the circuit's water and never ask for heat, and the plugin does not name them as a forgotten tick. Take one off to have it named again; a room that should make the boiler heat is ticked “Used by central boiler” in VT instead.",
-          "max_flow": "The most this circuit may receive ({max_flow_default} where empty); with control no setpoint goes above it. Needed when the circuit feeds underfloor loops without their own mixer. Too high overheats emitters or a floor; too low: rooms stay cold in frost. After a hand-back the boiler's or thermostat's own maximum is the only one.",
+          "max_flow": "The most this circuit may receive ({max_flow_default} where empty); with control no setpoint goes above it. Needed when the circuit feeds underfloor loops without their own mixer: the floor's limit, often about {floor_supply_typical} or less (EN 1264, Uponor). Too high overheats emitters or a floor; too low: rooms stay cold in frost. After a hand-back the boiler's or thermostat's own maximum is the only one.",
           "fixed_temperature": "A thermostatic mixing valve's setting; required for that type. It tells the zones what water they get (the lower of the boiler's flow and this setting); the boiler follows its curve, and the valve stands open while the water is at or below its setting.",
           "request_entity": "Optional: an entity on while the circuit's own controller (a mixer, a pump) wants heat; the boiler heats for it as for a zone. Unreadable, it asks nothing and the control state says so.",
           "needed_temperature": "Optional, only for a circuit that needs water hotter than the curve gives whatever the weather — a fan heater, a ventilation coil, a tank. While it asks, the boiler's water stays at or above this; nothing is added. Leave it empty for underfloor heating behind a mixer: the curve is enough. Empty, the curve gives the water.",
@@ -327,7 +327,7 @@
           "comfort_correction_max_k": "Highest comfort correction"
         },
         "data_description": {
-          "hard_min": "The lowest water temperature the plugin sets. Default {hard_min_default}. Too low: in mild weather the boiler stops again and again, and a non-condensing boiler condenses in its flue — take it from the manual. The plugin may suggest a value; it never changes this itself.",
+          "hard_min": "The lowest water temperature the plugin sets. Its default follows the boiler technology: {hard_min_default} for a condensing boiler (Vaillant's controller starts lower still); {hard_min_low_temperature} for a low-temperature boiler (EU Directive 92/42: it runs continuously at {low_temperature_from}–{hard_min_low_temperature}); none for a standard boiler — enter its manual's value, often far higher (ASHRAE Guideline 36: {standard_supply_g36}). A value kept from another technology is asked again. Too low: in mild weather the boiler stops again and again, and a boiler that does not condense condenses in its flue. Too high: warmer water than the rooms need. The plugin may suggest a value; it never changes this itself.",
           "comfort_correction": "Off by default. On: once a room has stayed short of its setpoint with its valve fully open for an hour (and two of its VT cycles), the water rises above the curve — at most {one_degree} per four cycles of the slowest room, never faster than {one_degree} per 30 min, {correction_day} a day, up to its limit — and falls twice as fast; not while another zone is too warm, a room still warms up after its setpoint was raised, or the starts rise. While every room is under 70 % open, it lowers the water below the curve, slowly ({one_degree} per 2 h at most) and by {trim_max} at most, never under the lowest water temperature. What it costs: above the curve more gas, and more starts; below it a room may warm up more slowly. With VT's TPI zones it can sit at its limit: in the simulation up to about 1.3 times the starts for under {comfort_gain} of comfort. Where a room stays cold, raise the curve first.",
           "comfort_correction_max_k": "How far above the curve the correction may raise the water. Default {correction_default}; it rises at most {correction_day} a day. It is the only bound above the curve. Below the curve it lowers the water by {trim_max} at most, and never by more than this limit. Higher: more gas and warmer water for rooms that do not need it; a correction stuck at its limit means the curve is too low."
         }
@@ -505,7 +505,7 @@
         },
         "data_description": {
           "connection": "How Home Assistant reaches the boiler; required. It decides the write path and what the boiler does when Home Assistant stops. A wrong answer offers a path the boiler cannot take.",
-          "heat_source": "Natural gas, LPG, oil, electric or other; required. It decides which fields and alarms apply, and below which return the flue gas condenses: an electric boiler has no flame, flue gas or condensing.",
+          "heat_source": "Natural gas, LPG, oil, electric or other; required. It decides which fields and alarms apply, and below which return the flue gas condenses: an electric boiler has no flame, flue gas or condensing. It also sets the shortest VT cycle the plugin advises: 10 minutes for gas or LPG, 20 for oil (Honeywell DT90).",
           "type": "Heating only or combi, each with or without a tank; required. It tells hot-water runs from heating: a wrong type counts one as the other."
         }
       },
@@ -515,13 +515,13 @@
         "data": {
           "control_on": "Control on",
           "control_mode": "Control mode",
-          "condensing": "Condensing boiler",
+          "technology": "Boiler technology",
           "dhw_priority": "Hot water has priority"
         },
         "data_description": {
           "control_on": "On: the plugin controls the boiler as the control items set it (experimental). Off: it hands the boiler back to its own controller at once. Applied at \"Save and finish\". While something keeps control from running, it waits; the control state says why.",
           "control_mode": "No default: chosen on purpose. Only the modes the connection can do are offered.",
-          "condensing": "Condensing boilers get condensing flue-gas limits and are judged on how often they condense. A wrong answer warns late or for nothing, and skews the verdict.",
+          "technology": "Condensing (default), low-temperature or standard — EU Directive 92/42's types; the data plate or the manual says which. Condensing boilers get condensing flue-gas limits and are judged on how often they condense. It also sets the lowest water temperature's default: {hard_min_default} for a condensing boiler; {hard_min_low_temperature} for a low-temperature one, which the directive defines as running continuously at {low_temperature_from}–{hard_min_low_temperature}; none for a standard one — its manual's value is asked. A wrong answer warns late or for nothing, skews the verdict, and may let a boiler that does not condense run too cool.",
           "dhw_priority": "On (default): during hot water the rooms get no heat — a combi, or a tank on a three-way valve. Off: both run together. A wrong answer makes the \"boiler gives no heat\" sensor wrong during hot water."
         }
       },
@@ -763,14 +763,14 @@
         "data_description": {
           "name": "Shown in the menu. Pick a Home Assistant area or a room's name, or type any name; the plugin's own ID stays hidden. Empty: the circuit's number.",
           "control": "Straight from the boiler (unmixed); mixed by the boiler (a second circuit); controlled by other automation (a mixer or pump the plugin never drives); or a thermostatic mixing valve (fixed). Control runs with at most one straight circuit and none the boiler mixes.",
-          "unmixed_underfloor": "Only for a circuit straight from the boiler: does it feed underfloor heating loops that have no mixing valve of their own? \"Yes\" needs the highest water temperature (the floor's limit from its installer or manual). Until you answer \"Yes\" or \"No\", control stays off — too hot water can damage a floor.",
+          "unmixed_underfloor": "Only for a circuit straight from the boiler: does it feed underfloor heating loops that have no mixing valve of their own? \"Yes\" needs the highest water temperature (the floor's limit from its installer or manual). Until you answer \"Yes\" or \"No\", control stays off — too hot water can damage a floor. EN 1264 caps a floor's surface at {floor_surface_max} ({floor_edge_max} at the edges, {floor_bathroom_max} in bathrooms); a typical floor passes it above a supply of about {floor_supply_typical} (Uponor). The plugin's limit only caps the setpoint it sends and hands the boiler back; it cuts nothing, and whenever the plugin does not control the boiler, the boiler's own settings apply. Fit a separate temperature limiter on the floor's supply that stops its pump, as floor-heating makers require.",
           "zones": "With several circuits: the rooms this circuit heats, among the thermostats Versatile Thermostat hands to the plugin and counts for its central boiler. A room in no circuit still counts for how many rooms call, but for no circuit's water. A room is in one circuit unless split by its devices. One built on the boiler's own thermostat is refused: it would ask whenever the flame burns.",
           "area": "A shortcut: the rooms in this Home Assistant area are added to the list at the save.",
           "devices": "Optional: for a room this circuit feeds only in part — a radiator here, a floor loop on another circuit — its own devices instead of the whole room. In a circuit run by other automation it then asks only while one of them is on.",
           "underfloor": "The rooms on this circuit with underfloor heating — with one circuit, of every room: their curve exponent and the circuit's highest water temperature apply; on the circuit the curve serves, the curve also reads a 12-hour outdoor mean instead of 3 hours: a floor warms and cools slowly, so the water drops later in a mild spell. The rest are radiators unless convectors.",
           "convectors": "The rooms on this circuit with convectors (fan coils) — with one circuit, of every room. The rest are radiators unless listed as underfloor.",
           "outside_boiler": "Versatile Thermostat's thermostats its central boiler leaves out on purpose — a radiator left open as this circuit's bypass, say: they get the circuit's water and never ask for heat, and the plugin does not name them as a forgotten tick. Take one off to have it named again; a room that should make the boiler heat is ticked “Used by central boiler” in VT instead.",
-          "max_flow": "The most this circuit may receive ({max_flow_default} where empty); with control no setpoint goes above it. Needed when the circuit feeds underfloor loops without their own mixer. Too high overheats emitters or a floor; too low: rooms stay cold in frost. After a hand-back the boiler's or thermostat's own maximum is the only one.",
+          "max_flow": "The most this circuit may receive ({max_flow_default} where empty); with control no setpoint goes above it. Needed when the circuit feeds underfloor loops without their own mixer: the floor's limit, often about {floor_supply_typical} or less (EN 1264, Uponor). Too high overheats emitters or a floor; too low: rooms stay cold in frost. After a hand-back the boiler's or thermostat's own maximum is the only one.",
           "fixed_temperature": "A thermostatic mixing valve's setting; required for that type. It tells the zones what water they get (the lower of the boiler's flow and this setting); the boiler follows its curve, and the valve stands open while the water is at or below its setting.",
           "request_entity": "Optional: an entity on while the circuit's own controller (a mixer, a pump) wants heat; the boiler heats for it as for a zone. Unreadable, it asks nothing and the control state says so.",
           "needed_temperature": "Optional, only for a circuit that needs water hotter than the curve gives whatever the weather — a fan heater, a ventilation coil, a tank. While it asks, the boiler's water stays at or above this; nothing is added. Leave it empty for underfloor heating behind a mixer: the curve is enough. Empty, the curve gives the water.",
@@ -844,7 +844,7 @@
           "comfort_correction_max_k": "Highest comfort correction"
         },
         "data_description": {
-          "hard_min": "The lowest water temperature the plugin sets. Default {hard_min_default}. Too low: in mild weather the boiler stops again and again, and a non-condensing boiler condenses in its flue — take it from the manual. The plugin may suggest a value; it never changes this itself.",
+          "hard_min": "The lowest water temperature the plugin sets. Its default follows the boiler technology: {hard_min_default} for a condensing boiler (Vaillant's controller starts lower still); {hard_min_low_temperature} for a low-temperature boiler (EU Directive 92/42: it runs continuously at {low_temperature_from}–{hard_min_low_temperature}); none for a standard boiler — enter its manual's value, often far higher (ASHRAE Guideline 36: {standard_supply_g36}). A value kept from another technology is asked again. Too low: in mild weather the boiler stops again and again, and a boiler that does not condense condenses in its flue. Too high: warmer water than the rooms need. The plugin may suggest a value; it never changes this itself.",
           "comfort_correction": "Off by default. On: once a room has stayed short of its setpoint with its valve fully open for an hour (and two of its VT cycles), the water rises above the curve — at most {one_degree} per four cycles of the slowest room, never faster than {one_degree} per 30 min, {correction_day} a day, up to its limit — and falls twice as fast; not while another zone is too warm, a room still warms up after its setpoint was raised, or the starts rise. While every room is under 70 % open, it lowers the water below the curve, slowly ({one_degree} per 2 h at most) and by {trim_max} at most, never under the lowest water temperature. What it costs: above the curve more gas, and more starts; below it a room may warm up more slowly. With VT's TPI zones it can sit at its limit: in the simulation up to about 1.3 times the starts for under {comfort_gain} of comfort. Where a room stays cold, raise the curve first.",
           "comfort_correction_max_k": "How far above the curve the correction may raise the water. Default {correction_default}; it rises at most {correction_day} a day. It is the only bound above the curve. Below the curve it lowers the water by {trim_max} at most, and never by more than this limit. Higher: more gas and warmer water for rooms that do not need it; a correction stuck at its limit means the curve is too low."
         }
@@ -1042,6 +1042,13 @@
         "through_boiler": "Mixed through the boiler",
         "separate": "Controlled by other automation (mixer, pump)",
         "passive_fixed": "Thermostatic mixing valve (fixed)"
+      }
+    },
+    "technology": {
+      "options": {
+        "condensing": "Condensing",
+        "low_temperature": "Low-temperature (does not condense)",
+        "standard": "Standard (does not condense)"
       }
     },
     "unmixed_underfloor": {
@@ -1603,6 +1610,8 @@
               "underfloor_without_max_flow": "Underfloor heating on an unmixed circuit without its maximum",
               "underfloor_not_answered": "Not said whether the straight circuit feeds underfloor loops without a mixer",
               "no_vt_boiler_helper": "No helper picked for VT's central boiler",
+              "lowest_water_from_manual": "No lowest water temperature entered for a boiler that does not condense",
+              "boiler_technology_not_answered": "The boiler's technology not answered: low-temperature or standard",
               "off_setpoint_not_below_hard_min": "\"Off\" is not below the lowest water temperature",
               "hand_back_switch_not_writable": "The external control switch's write type cannot be used",
               "hand_back_value_above_max": "The hand-back value is above a maximum",
@@ -2277,6 +2286,8 @@
               "underfloor_without_max_flow": "Underfloor heating on an unmixed circuit without its maximum",
               "underfloor_not_answered": "Not said whether the straight circuit feeds underfloor loops without a mixer",
               "no_vt_boiler_helper": "No helper picked for VT's central boiler",
+              "lowest_water_from_manual": "No lowest water temperature entered for a boiler that does not condense",
+              "boiler_technology_not_answered": "The boiler's technology not answered: low-temperature or standard",
               "off_setpoint_not_below_hard_min": "\"Off\" is not below the lowest water temperature",
               "hand_back_switch_not_writable": "The external control switch's write type cannot be used",
               "hand_back_value_above_max": "The hand-back value is above a maximum",
@@ -2830,7 +2841,7 @@
       "message": "This version controls at most one circuit fed straight from the boiler, with circuits behind a fixed thermostatic mixing valve or run by other automation — not a second straight circuit, nor one the boiler mixes (CH2). Other reasons: {count} (all are listed on the control state)."
     },
     "blocked_underfloor_without_max_flow": {
-      "message": "Underfloor heating on an unmixed circuit needs a maximum flow temperature for that circuit. Other reasons: {count} (all are listed on the control state)."
+      "message": "Underfloor heating on an unmixed circuit needs a maximum flow temperature for that circuit. It only caps what the plugin sends; a separate temperature limiter protects the floor. Other reasons: {count} (all are listed on the control state)."
     },
     "blocked_underfloor_not_answered": {
       "message": "Say in the circuit's settings whether this circuit feeds underfloor loops without their own mixer; until then control stays off, as too hot water can damage a floor. Other reasons: {count} (all are listed on the control state)."
@@ -2985,6 +2996,12 @@
     "control_not_running": {
       "message": "The plugin does not control a boiler now: control is not set up, or the plugin is not running."
     },
+    "blocked_lowest_water_from_manual": {
+      "message": "The boiler is low-temperature or standard: enter its lowest water temperature from its manual in the control options (Lowest water and comfort correction). A value kept from another answer is not used. Other reasons: {count} (all are listed on the control state)."
+    },
+    "blocked_boiler_technology_not_answered": {
+      "message": "The boiler was stored as not condensing before the plugin asked its technology: say whether it is low-temperature or standard, and enter its lowest water temperature from its manual (the repair \"Is the boiler low-temperature or standard?\"). Monitoring goes on meanwhile. Other reasons: {count} (all are listed on the control state)."
+    },
     "blocked_no_vt_boiler_helper": {
       "message": "Versatile Thermostat's central boiler decides whether the boiler heats, through an on/off helper (input_boolean) it switches: create one, point VT's central boiler commands at it, and pick it in the control options (Control behaviour). Other reasons: {count} (all are listed on the control state)."
     },
@@ -3093,7 +3110,7 @@
     },
     "zone_cycle_short": {
       "title": "Short cycles in VT: more boiler starts",
-      "description": "{zones}: Versatile Thermostat switches these rooms' heating on and off in cycles shorter than 10 minutes. The plugin starts and stops the boiler with them, so short cycles mean many short burns, which waste gas and wear the boiler. For rooms that call a gas boiler, set the cycle in VT to 10–15 minutes: in the simulation it cut the boiler's starts by a third to a half in mild weather, with the rooms as warm."
+      "description": "{zones}: Versatile Thermostat switches these rooms' heating on and off in cycles shorter than {shortest} minutes. The plugin starts and stops the boiler with them, so short cycles mean many short burns, which waste fuel, and many starts may wear the burner's parts. Set these rooms' cycle in VT to at least {shortest} minutes, and VT's minimal activation time to at least {min_on} seconds: boiler makers allow a gas boiler 6 cycles an hour with at least 1 minute on, an oil boiler 3 an hour with at least 4 minutes (Honeywell DT90). In the simulation a 10–15 minute cycle cut a gas boiler's starts by a third to a half in mild weather, with the rooms as warm. The plugin changes nothing in VT."
     },
     "vt_feature_manager_unsupported": {
       "title": "Versatile Thermostat is too old for the plugin",
@@ -3209,6 +3226,32 @@
     "thermostat_kind_missing": {
       "title": "Say what is wired to the gateway's thermostat terminals",
       "description": "Control of the boiler waits for the answer to a question under \"Boiler interface\": what is wired to the gateway's thermostat terminals. Without a thermostat (stand-alone) the boiler does not heat meanwhile."
+    },
+    "boiler_technology_missing": {
+      "title": "Control waits: is the boiler low-temperature or standard?",
+      "fix_flow": {
+        "step": {
+          "answer": {
+            "title": "Is the boiler low-temperature or standard?",
+            "description": "Your settings say the boiler does not condense, but not which kind it is. The plugin now sets the lowest water temperature by the boiler's technology, so control waits for two answers from the data plate or the manual. Monitoring goes on meanwhile.\n\n- Low-temperature: EU Directive 92/42 defines it as a boiler that runs continuously at {low_temperature_from}–{hard_min_low_temperature}.\n- Standard: any other boiler that does not condense; it often needs far warmer water (ASHRAE Guideline 36: {standard_supply_g36}).\n\nThe value you stored before is not used until you confirm it here.",
+            "data": {
+              "technology": "Boiler technology",
+              "hard_min": "Lowest water temperature"
+            },
+            "data_description": {
+              "technology": "From the data plate or the manual. A condensing boiler is set in the integration's options (Control mode).",
+              "hard_min": "The lowest flow temperature from the boiler's manual; no default. Too low: the boiler condenses in its flue and may stop again and again in mild weather. Too high: warmer water than the rooms need."
+            }
+          }
+        },
+        "error": {
+          "hard_min_not_below_design_flow": "The lowest water temperature must stay below the curve's water at the coldest outdoor temperature. Lower it, or raise the curve on the Boiler page first.",
+          "hard_min_above_max": "The lowest water temperature is above the circuit's or the boiler's maximum. Lower it, or raise the maximum in the integration's options first."
+        },
+        "abort": {
+          "not_running": "The integration's entry is gone, so nothing was changed."
+        }
+      }
     },
     "wall_thermostat_fallback": {
       "title": "The wall thermostat would keep the house cool after a hand-back",
@@ -3359,7 +3402,7 @@
     },
     "installation_underfloor_without_max_flow": {
       "title": "Underfloor heating without a water limit",
-      "description": "These circuits feed underfloor heating straight from the boiler, without a mixing valve, and have no maximum flow temperature: {circuits}. Water that is too hot can damage a floor. Enter each circuit's maximum flow temperature — the floor's limit from its installer or manual — in the integration's options; until then control stays blocked."
+      "description": "These circuits feed underfloor heating straight from the boiler, without a mixing valve, and have no maximum flow temperature: {circuits}. Water that is too hot can damage a floor. Enter each circuit's maximum flow temperature — the floor's limit from its installer or manual (EN 1264) — in the integration's options; until then control stays blocked. That limit only caps what the plugin sends and cuts nothing: fit a separate temperature limiter on the floor's supply, as floor-heating makers require."
     },
     "installation_underfloor_not_answered": {
       "title": "Underfloor heating without a mixer: not answered",
@@ -3419,7 +3462,7 @@
     },
     "outdoor_lost_cold_day": {
       "title": "No outdoor temperature: the water follows the cold-day value",
-      "description": "Neither the boiler's outdoor sensor nor the weather entity has given a temperature for some time, and the plugin has recorded too little of the last day for an average. Until a reading comes back, the water follows the heating curve at {cold_day_outdoor} outdoors, never above the circuit's highest water temperature; the room valves keep the rooms from overheating. Check the outdoor sensor and the weather entity. This message goes once a reading returns."
+      "description": "Neither the boiler's outdoor sensor nor the weather entity has given a temperature for some time, and the plugin has recorded too little of the last day for an average. Until a reading comes back, the water follows the heating curve at {cold_day_outdoor} outdoors, never above the circuit's highest water temperature; the room valves keep the rooms from overheating. Many boiler makers assume {makers_outdoor} outdoors instead, which leaves the rooms cold on a frosty day; the plugin takes the cold side. Check the outdoor sensor and the weather entity. This message goes once a reading returns."
     },
     "heat_now_not_returned": {
       "title": "The hot-water setpoint has not been put back yet",

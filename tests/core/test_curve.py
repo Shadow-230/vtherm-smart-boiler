@@ -115,13 +115,13 @@ def test_average_follows_the_time_constant() -> None:
 
 def test_missing_readings_hold_the_last_value_then_the_last_days_mean() -> None:
     """Decision 9, then the owner's answer (I14.11): the sensor and the weather entity both
-    lost, the last effective value holds for three hours; then the mean of the last day's
-    recorded readings, held while the readings stay lost — a later, other mean does not move it;
-    a reading back ends it."""
+    lost, the last effective value holds for an hour (the owner's decision of 2026-11-30); then
+    the mean of the last day's recorded readings, held while the readings stay lost — a later,
+    other mean does not move it; a reading back ends it."""
     state = update_outdoor(OutdoorState(), 2.0, None, 0.0)
-    held = update_outdoor(state, None, None, 3 * HOUR, day_mean=6.5)
+    held = update_outdoor(state, None, None, HOUR, day_mean=6.5)
     assert (held.source, held.effective) == (OutdoorSource.HELD, 2.0)
-    lost = update_outdoor(held, None, None, 3 * HOUR + 1.0, day_mean=6.5)
+    lost = update_outdoor(held, None, None, HOUR + 1.0, day_mean=6.5)
     assert (lost.source, lost.effective) == (OutdoorSource.AVERAGE, 6.5)
     assert lost.updated_at == 0.0  # still when the last reading came
     kept = update_outdoor(lost, None, None, 30 * HOUR, day_mean=1.0)
@@ -135,7 +135,7 @@ def test_after_the_hold_without_a_days_mean_the_cold_day_value_applies() -> None
     state says so, with no effective value; a mean that comes later (the recorder's backfill)
     takes over. With no reading ever, the cold day at once."""
     state = update_outdoor(OutdoorState(), 2.0, None, 0.0)
-    cold = update_outdoor(state, None, None, 3 * HOUR + 1.0)
+    cold = update_outdoor(state, None, None, HOUR + 1.0)
     assert (cold.source, cold.effective) == (OutdoorSource.COLD_DAY, None)
     assert cold.average == 2.0  # the moving mean is kept for the reading's return
     later = update_outdoor(cold, None, None, 4 * HOUR, day_mean=3.0)
@@ -145,7 +145,7 @@ def test_after_the_hold_without_a_days_mean_the_cold_day_value_applies() -> None
 
 def test_a_clock_set_back_holds_the_outdoor_value_its_own_time_only() -> None:
     """PB-28: the wall clock set back a day — a reading "later than now" counts from now, so the
-    hold lasts its three hours, not 27."""
+    hold lasts its own time, not a day more."""
     state = update_outdoor(OutdoorState(), 2.0, None, 86_400.0)
     held = update_outdoor(state, None, None, 0.0, hold_s=3 * HOUR)
     assert held.source is OutdoorSource.HELD
@@ -371,15 +371,17 @@ def test_after_a_short_cold_dip_the_slower_mean_reads_the_current_temperature() 
     assert effective[UNDERFLOOR_TIME_CONSTANT_S] == 6.0
 
 
-def test_the_slower_mean_leaves_the_three_hour_hold_as_it_is() -> None:
-    """I13.8, negative: the hold of the last value when every reading is lost (decision 9) stays
-    3 hours with the 12-hour mean — the two values are apart."""
-    assert DEFAULT_HOLD_S == 3 * HOUR
+def test_the_slower_mean_leaves_the_one_hour_hold_as_it_is() -> None:
+    """I13.8, negative: the hold of the last value when every reading is lost stays 1 hour with
+    the 12-hour mean — the two values are apart. The owner's decision of 2026-11-30 ("we update
+    according to the publications"): at most 1 hour, not 3 — no maker holds a reading for hours;
+    a bus device declares a value lost after 5–60 min (Theben EU 1 KNX)."""
+    assert DEFAULT_HOLD_S == HOUR
     slow = UNDERFLOOR_TIME_CONSTANT_S
     state = update_outdoor(OutdoorState(), 2.0, None, EPOCH, time_constant_s=slow)
-    held = update_outdoor(state, None, None, EPOCH + 3 * HOUR - 1.0, time_constant_s=slow)
+    held = update_outdoor(state, None, None, EPOCH + HOUR - 1.0, time_constant_s=slow)
     assert held.source is OutdoorSource.HELD
-    gone = update_outdoor(held, None, None, EPOCH + 3 * HOUR + 1.0, time_constant_s=slow)
+    gone = update_outdoor(held, None, None, EPOCH + HOUR + 1.0, time_constant_s=slow)
     assert gone.source is OutdoorSource.COLD_DAY
 
 

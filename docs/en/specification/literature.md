@@ -43,6 +43,33 @@ repository. Each line says what the plugin takes from the source.
   system from gas to heat pump. *Sustainability* 16, 4710.
   [doi:10.3390/su16114710](https://doi.org/10.3390/su16114710). Weather compensation beside
   zoned rooms.
+- Siemens. *RVL482 heating controller, installation instructions*, p. 50: the maximum rise of the
+  flow setpoint, 1–600 K/h, off by default, "prevents cracking noise in piping". Danfoss (2021).
+  *ECL Comfort 210/296/310, application A231/A331*, AQ000086469805en, p. 72: the reference ramped
+  up after a setback, against load peaks, off by default. Weil-McLain (2023). *NURO boiler
+  controller, advanced manual*, SVF-725-3000, p. 26: the setpoint change limit, off or
+  0.1–2 °F/s, against the burner's firing rate overreacting. The ramp's reasons and its 1 K a
+  minute; none of them sets a domestic default. They limit only the rise and give no reason a
+  fall must be immediate: the plugin slows the fall too, its own choice from its simulation
+  (1.27 times the boiler's own starts with the ramp both ways against 1.46 upward only, the
+  comfort correction on, a daily swing at −5 °C; `tests/sim/test_control_loop.py`).
+- ASHRAE Guideline 36, Addendum y (2021), §5.21.4.1: the supply reset in 5-minute steps, at most
+  +7 °F (3.9 K) a step up — the ramp's 1 K a minute lies near it; the lowest supply 90 °F (32 °C)
+  for condensing plants and 155 °F (68 °C) for non-condensing ones — why a standard boiler gets
+  no default lowest water (its manual's value is asked) and the setting reaches 75 °C.
+- Danfoss. *Underfloor heating handbook*, AG000086464394en. EN 1264's floor surface limits: 29 °C,
+  35 °C at the edges, 33 °C in bathrooms. Uponor. *Technical information Siccus 14* (1118340) and
+  *Sport facilities* (1066458): a floor's design supply, the 29 °C surface passed above a supply
+  of about 54 °C, and a temperature limiter on the supply "as a rule". The texts of an unmixed
+  floor: its limit, and a limiter the plugin is not. *Read online (search extracts).*
+- Council Directive 92/42/EEC on efficiency requirements for new hot-water boilers fired with liquid
+  or gaseous fuels, Article 2: a low-temperature boiler runs continuously at a supply of 35–40 °C,
+  possibly condensing at times; a standard boiler, a low-temperature boiler and a condensing
+  boiler are its three types. The technology the plugin asks, and the low-temperature boiler's
+  lowest water, 40 °C. *Read online (search extract).*
+- Vaillant. *VRC 470 installation instructions*: heating curve 0.2–4.0, factory 1.2; minimum flow
+  15–90 °C, default 15 °C. A condensing boiler's lowest water, 20 °C, a little warmer. *Read
+  online (search extract).*
 
 ## Burner cycling
 
@@ -67,6 +94,14 @@ repository. Each line says what the plugin takes from the source.
   output*. Doctoral thesis, Czech Technical University in Prague. Bartusek, J. (2014). *Dynamics
   of heating surfaces and radiators including control valves*. Master's thesis, Brno University of
   Technology. How long radiators keep their heat through a short stop: the restart pause.
+- Honeywell (2008). *DT90 digital room thermostat, datasheet*, EN0H-8578, p. 6: gas boilers 6
+  cycles an hour with 1 minute minimum on and off, oil boilers 3 cycles an hour with 4 minutes.
+  The VT cycle warned about — 10 minutes for gas, 20 for oil — and VT's minimal activation the
+  user guide suggests, 60 and 240 seconds.
+- The boilers' own restart locks, by default: Wolf CGB-2, parameter HG09, 7 minutes (1–30; manual,
+  search extract); Bosch and Buderus, code 202 for heat requests less than 10 minutes apart
+  (EMS-ESP's `tips-and-tricks.md`); Vaillant ecoTEC plus, d.02, 20 minutes (2–60; installation
+  manual 0020238195_08, §10.1). Why a gas boiler's VT cycle is not shorter than 10 minutes.
 
 ## Monitoring and the building
 
@@ -236,6 +271,22 @@ the publications"). Works listed above are named by author and year.
   interval.
 - EEMUA 191, *Alarm systems – a guide to design, management and procurement*, 4th ed. (2024).
   Alarm hysteresis.
+- Theben (2022). *KNX Handbuch EU 1 KNX*, pp. 14, 32. An outdoor value sent over the bus is
+  monitored for 5 to 60 minutes, at least twice its sending cycle, then declared lost and the
+  emergency programme runs: the outdoor hold of 1 hour, the repair issue after 15 minutes.
+- Viessmann. *Fehlercodes für Vitodens 200-W und 300-W* (fault-code page), codes 10, 18, 19: on an
+  outdoor sensor's fault, or a radio sensor's lost link, the boiler controls on 0 °C outside at
+  once. Danfoss (2021). *ECL Comfort 210/296/310, application A231/A331*, AQ000086469805en, p. 25:
+  0 °C on a missing or shorted sensor. tekmar. *Mixing Control 360*, D 360, p. 19: 0 °C. Siemens.
+  *RVL470, basic documentation*, p. 11: a fixed 0 °C and a fault signal. No maker holds a reading
+  for hours: the outdoor hold; most take 0 °C, which this plugin does not (the cold day).
+- Buderus (2012). *Logamatic 4321/4322 Serviceanleitung*, 6 720 803 705, §23 p. 54 and §8.1 p. 18:
+  on a sensor fault the minimum outdoor temperature (default −10 °C) is assumed. Remeha (2021).
+  *Servicehandleiding Tzerra Ace*, 7680249 v.05, pp. 15, 19: without sensors, the curve's top
+  point (CP010). The design point on a lost outdoor temperature: the cold-day value at −15 °C.
+- Stiebel Eltron (2020). *EAC 5 charge controller, operation and installation*, pp. 10, 60: with the
+  sensor and the forecast lost, the effective outdoor value it stores every 24 hours. The last
+  day's mean after the hold.
 
 ## The boiler and the rooms' controllers
 

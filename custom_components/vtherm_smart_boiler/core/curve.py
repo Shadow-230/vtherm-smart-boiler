@@ -17,9 +17,10 @@ The effective outdoor temperature is the lower of the current value and a moving
 sudden cold snap is followed at once, a quick warm-up only slowly — the cautious side. The
 average is slower where the curve serves underfloor heating (I13.8, ``outdoor_time_constant``).
 Without any reading — the sensor and the weather entity both lost — the last effective value
-holds for three hours (decision 9); then the mean of the last day's recorded readings stands in,
-held until a reading returns; with too little recorded, the curve's value at −15 °C (the owner's
-answer, I14.11; ``day_mean``).
+holds for an hour (``DEFAULT_HOLD_S``); then the mean of the last day's recorded readings stands
+in, held until a reading returns, as Stiebel Eltron's EAC 5 does with a stored daily value; with
+too little recorded, the curve's value at −15 °C, the design point Buderus and Remeha take (the
+owner's answer, I14.11; ``day_mean``).
 """
 
 from __future__ import annotations
@@ -181,10 +182,21 @@ DEFAULT_TIME_CONSTANT_S = 3 * HOUR
 # constant of 10–20 hours for most buildings (Siemens LMS14): the curve of an underfloor circuit
 # follows a slower mean.
 UNDERFLOOR_TIME_CONSTANT_S = 12 * HOUR
-# The hold is its own value (decision 9), whatever the mean's time constant.
-DEFAULT_HOLD_S = 3 * HOUR  # the last effective value stands in this long, then the day's mean
+# The hold is its own value, whatever the mean's time constant: the last effective value stands
+# in this long, then the day's mean. One hour (the owner's decision of 2026-11-30, "we update
+# according to the publications"; 3 h before, decision 9): no maker holds a reading for hours — a
+# wired sensor's fault switches to the stand-in at once (Viessmann, Danfoss ECL, tekmar, Siemens
+# RVL470), and a value sent over a bus is declared lost after a monitoring time of 5–60 min
+# (Theben EU 1 KNX, pp. 14, 32). The effective value is already a 3-h mean, so a longer hold
+# adds little (research/2026-11-30-deep-control-values.md, 1a).
+DEFAULT_HOLD_S = 1 * HOUR
 # After the hold (the owner's answer, I14.11): the mean of the recorded readings over the day
-# that ends at the last good one — where they cover at least 6 hours of it.
+# that ends at the last good one — where they cover at least 6 hours of it. Stiebel Eltron's EAC 5
+# does the same: with its sensor and forecast lost it uses the effective outdoor value it stores
+# every 24 hours (pp. 10, 60). Most makers take a fixed 0 °C instead; with too little recorded
+# this plugin takes the curve at −15 °C, the design point (Buderus Logamatic 4321 §23, Remeha
+# Tzerra CP010): at 0 °C the water covers a house only down to about 0 °C outside, and the rooms'
+# valves stop any overheating (research/2026-11-30-deep-control-values.md, 1b and 6).
 DAY_MEAN_WINDOW_S = 24 * HOUR
 DAY_MEAN_MIN_S = 6 * HOUR
 
@@ -243,7 +255,7 @@ def update_outdoor(
     """The effective outdoor temperature from fresh readings (``None`` = missing or stale).
 
     The sensor wins over the weather entity. Without either, the last effective value holds for
-    ``hold_s`` (decision 9); then ``day_mean`` — the last day's mean of the recorded readings
+    ``hold_s``; then ``day_mean`` — the last day's mean of the recorded readings
     (``day_mean``), given by the caller — stands in, held while the readings stay lost; without
     one, the state says the cold-day value applies, until a mean comes. A mean kept across a
     restart (I12.22) is aged by the time since its last reading, as every step is. No step of

@@ -32,11 +32,11 @@ Order of precedence, checked on every tick:
    heating against it; and
    the water temperature, decided every decision interval (and at once after any of the above
    ends): the curve on the effective outdoor temperature, limits and ramp. Without an outdoor
-   temperature the last one holds three hours (decision 9); then the last day's mean of the
-   recorded readings stands in, held until a reading returns; with too little recorded, the
-   fallback setpoint — the curve at −15 °C — applies (the owner's answer of I14.11), with zones
-   known; FALLBACK is shown only while heating is wanted. Frost protection is VT's
-   (I12, decision 4): its frost preset and central mode make the rooms call, and its central
+   temperature the last one holds an hour (``core.curve.DEFAULT_HOLD_S``); then the last day's
+   mean of the recorded readings stands in, held until a reading returns; with too little
+   recorded, the fallback setpoint — the curve at −15 °C — applies (the owner's answer of
+   I14.11), with zones known; FALLBACK is shown only while heating is wanted. Frost protection
+   is VT's (I12, decision 4): its frost preset and central mode make the rooms call, and its central
    boiler turns the helper on. Decision 3 (``core.zone_watch``) decides what missing zone data
    means:
    - in the recognition period (after a start, or when every zone went away at once: VT
@@ -204,7 +204,7 @@ class Reason(StrEnum):
     READ_BACK_UNKNOWN = "read_back_unknown"  # nothing could show a hand-back got through
     OUTDOOR_SENSOR = "outdoor_sensor"
     OUTDOOR_WEATHER = "outdoor_weather"
-    # Both lost: the last value held for three hours (decision 9); then the last day's mean of
+    # Both lost: the last value held for an hour (``DEFAULT_HOLD_S``); then the last day's mean of
     # the recorded readings (the owner's answer, I14.11); with too little recorded, the curve's
     # value at −15 °C (the fallback).
     OUTDOOR_HELD = "outdoor_held"
@@ -288,7 +288,7 @@ class ControlConfig:
     stale_hand_back_s: float | None = OUTAGE_LOST_S
     # The outdoor mean's time constant: 3 h, 12 h where the curve's circuit has underfloor
     # heating (I13.8, ``core.curve.outdoor_time_constant``, which the options apply). The hold of
-    # the last value is its own (decision 9).
+    # the last value is its own (``DEFAULT_HOLD_S``).
     outdoor_time_constant_s: float = DEFAULT_TIME_CONSTANT_S
     outdoor_hold_s: float = DEFAULT_HOLD_S
     # Decision 3: with every zone unknown, a working thermostat is handed the boiler — a gateway

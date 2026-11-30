@@ -175,7 +175,7 @@ sterownikiem pompy ciepła (wykluczona) ani niczym, co wysyła dane na zewnątrz
 
 | Obszar | Zwykły użytkownik | Zaawansowany użytkownik |
 |---|---|---|
-| Kreator | najpierw sposób podłączenia kotła (z niego wynika klasa kotła), tryb sterowania (bez wartości domyślnej), źródło ciepła i typ kotła z kondensacją i priorytetem c.w.u. (I6, `docs/en/development/plans/plan-0.2-i6.md`); przy pełnym sterowaniu lub sterowaniu włącz/wyłącz także pozycje sterowania w konfiguracji — urządzenie sterujące, najniższa woda i korekta komfortu, zachowanie sterowania, reakcje alarmów, każda jako jeden formularz pokazywany tam, gdzie ma zastosowanie (I8 H); nachylenie i przesunięcie krzywej zmienia się na stronie Kocioł, zaczynając od wartości domyślnej (I14.12) —, sterowanie nadal wyłączone (decyzja 11 z I6; włączane potem w „Trybie sterowania”, I11); pozycja „Interfejs kotła” — tematy MQTT, bramka tam, gdzie skonfigurowano więcej niż jedną, topologia bramki i to, co jest podłączone do zacisków termostatu bramki (decyzja 1), wskaźnik restartu, tylko to, czego używa połączenie i tryb (I8 D2) —; odczyty zwrotne wśród sygnałów kotła (I8 D3); obiegi — każdy jako osobna pozycja menu, z nazwą, do czterech, usuwany zaznaczeniem pola; przy jednym obiegu każdy pokój oznaczony w VT jest w nim, a jego formularz pyta tylko, które pokoje mają ogrzewanie podłogowe albo konwektory; przy kilku każdy obieg ma listę pokoi, które zasila, a spośród nich tych z ogrzewaniem podłogowym i konwektorami, a dla pokoju, który zasila tylko w części — urządzeniami tego pokoju — pokój w dwóch obiegach należy do każdego przez swoje urządzenia (I8 F1, F2, F4; I8.8c; I12.11) —, temperatura zewnętrzna przy najsilniejszym mrozie (punkt krzywej, gdy jest krzywa; w innym razie z obciążeniem projektowym, I8 E3) i limity ciśnienia wody z instrukcji kotła; na drogach zapisu przez encję i przez przekaźnik pole wyboru „kocioł ma własny sterownik pokojowy” (odpowiedzi F, M); na drodze przez przekaźnik własne ustawienia przekaźnika i pole wyboru „to jest osobny styk przekaźnika, a nie ustawienie zapisane w pamięci kotła” (odpowiedź G); w ESPHome pole wyboru „bezpieczne wartości startowe i krótki `reboot_timeout` API” (decyzja 3 z I6) | każde pole profilu, wartości zmierzone, obciążenie budynku z własnych obliczeń |
+| Kreator | najpierw sposób podłączenia kotła (z niego wynika klasa kotła), tryb sterowania (bez wartości domyślnej), źródło ciepła i typ kotła z jego technologią — kondensacyjny, niskotemperaturowy albo standardowy (decyzja właściciela z 2026-11-30; wcześniej kondensacja tak albo nie) — i priorytetem c.w.u. (I6, `docs/en/development/plans/plan-0.2-i6.md`); przy pełnym sterowaniu lub sterowaniu włącz/wyłącz także pozycje sterowania w konfiguracji — urządzenie sterujące, najniższa woda i korekta komfortu, zachowanie sterowania, reakcje alarmów, każda jako jeden formularz pokazywany tam, gdzie ma zastosowanie (I8 H); nachylenie i przesunięcie krzywej zmienia się na stronie Kocioł, zaczynając od wartości domyślnej (I14.12) —, sterowanie nadal wyłączone (decyzja 11 z I6; włączane potem w „Trybie sterowania”, I11); pozycja „Interfejs kotła” — tematy MQTT, bramka tam, gdzie skonfigurowano więcej niż jedną, topologia bramki i to, co jest podłączone do zacisków termostatu bramki (decyzja 1), wskaźnik restartu, tylko to, czego używa połączenie i tryb (I8 D2) —; odczyty zwrotne wśród sygnałów kotła (I8 D3); obiegi — każdy jako osobna pozycja menu, z nazwą, do czterech, usuwany zaznaczeniem pola; przy jednym obiegu każdy pokój oznaczony w VT jest w nim, a jego formularz pyta tylko, które pokoje mają ogrzewanie podłogowe albo konwektory; przy kilku każdy obieg ma listę pokoi, które zasila, a spośród nich tych z ogrzewaniem podłogowym i konwektorami, a dla pokoju, który zasila tylko w części — urządzeniami tego pokoju — pokój w dwóch obiegach należy do każdego przez swoje urządzenia (I8 F1, F2, F4; I8.8c; I12.11) —, temperatura zewnętrzna przy najsilniejszym mrozie (punkt krzywej, gdy jest krzywa; w innym razie z obciążeniem projektowym, I8 E3) i limity ciśnienia wody z instrukcji kotła; na drogach zapisu przez encję i przez przekaźnik pole wyboru „kocioł ma własny sterownik pokojowy” (odpowiedzi F, M); na drodze przez przekaźnik własne ustawienia przekaźnika i pole wyboru „to jest osobny styk przekaźnika, a nie ustawienie zapisane w pamięci kotła” (odpowiedź G); w ESPHome pole wyboru „bezpieczne wartości startowe i krótki `reboot_timeout` API” (decyzja 3 z I6) | każde pole profilu, wartości zmierzone, obciążenie budynku z własnych obliczeń |
 | Ocena | werdykt: warto włączyć sterowanie albo nie, i dlaczego | wszystkie metryki, na zakres temperatury zewnętrznej, surowe dane cykli |
 | Sterowanie | domyślnie wyłączone; po włączeniu sterowanie działa automatycznie w wybranym trybie; zmiany krzywej: podpowiedzi (domyślnie) albo automatycznie w ustawionym paśmie (Niskie / Średnie / Wysokie) | pasmo własne, nadpisania pojedynczych parametrów, ręczna edycja wyuczonych wartości, reset do profilu |
 | Alarmy | rozsądne reakcje domyślne | progi dla każdego alarmu; reakcja tylko tam, gdzie pozwala na nią decyzja 7 (§7) |
@@ -462,7 +462,11 @@ się wiarygodnie odczytać przez Home Assistant (tryb jest odczytywany tylko wte
 - W każdej topologii po oddaniu sterowania albo gdy Home Assistant nie działa, woda podlega
   własnemu maksimum kotła lub termostatu ściennego, a nie maksimum obiegu wtyczki: niemieszana
   pętla ogrzewania podłogowego opiera się wtedy tylko na tym maksimum, więc jest ono ustawiane także
-  tam (§5, bezpieczne oddanie sterowania).
+  tam (§5, bezpieczne oddanie sterowania). Maksimum obiegu wtyczki niczego nie odcina; teksty
+  niemieszanej podłogi mówią to, podają granice powierzchni z EN 1264 — 29 °C, 35 °C przy
+  krawędziach, 33 °C w łazienkach — i zasilanie typowej podłogi około 54 °C przy tej granicy
+  (Uponor), i doradzają osobny ogranicznik temperatury na zasilaniu podłogi, jak wymagają
+  producenci (decyzja właściciela z 2026-11-30; same teksty, [literatura](literature.md)).
 - Obie topologie bramki — z termostatem i samodzielna — pytają, co jest podłączone do zacisków
   termostatu bramki: termostat OpenTherm, styk włącz/wyłącz, nic albo „nie wiem” (decyzja 1).
   Sterowanie jest zablokowane dla styku włącz/wyłącz i dla „nie wiem”: bramka utrzymuje `CH=0`
@@ -557,8 +561,13 @@ oraz przyjmuje typy odbiorników ciepła swoich stref (S-33); palnik jest wspól
   (`docs/en/development/plans/plan-0.2-i8.md`).
 - C.w.u. liczy się jako ciepło, którego brakuje pokojom — **Nie daje ciepła** włączony, z powodem
   „ciepła woda” — tylko tam, gdzie ma priorytet (I6, decyzja 8), i tylko gdy grzanie jest potrzebne.
-- Domyślnie temperatura wody zmienia się stopniowo (rampa, §7): każdy krok nastawy jest na tyle mały,
-  żeby kocioł jej nie przekroczył, a algorytmy stref za nią nadążają (S-47).
+- Domyślnie temperatura wody zmienia się stopniowo, w górę i w dół (rampa, §7). Producenci
+  ograniczają tylko wzrost nastawy zasilania, przeciw trzaskom w rurach (Siemens RVL482), szczytom
+  obciążenia po obniżeniu nocnym (Danfoss ECL) i nadmiernej reakcji mocy palnika (Weil-McLain
+  NURO); żaden nie podaje powodu, dla którego spadek miałby być natychmiastowy. Także spadek to
+  wybór wtyczki (decyzja właściciela z 2026-11-30), z jej symulacji: 1,27 razy więcej startów niż
+  własna regulacja kotła z rampą w obie strony wobec 1,46 razy tylko przy wzroście (korekta
+  komfortu włączona, dobowe wahanie przy −5 °C).
 
 ### Tryb jak termostat (0.3)
 
@@ -839,7 +848,8 @@ Jak sterowanie podejmuje decyzje (zasada 12):
 - Temperatura wody idzie za krzywą według efektywnej temperatury zewnętrznej, w granicach limitów,
   i zmienia się w tempie rampy, w K na minutę, przy każdym kroku. Rampa jest pomijana tylko dla
   limitów instalacji — najwyższej temperatury wody, obiegu, kotła — nie dla opadającej krzywej
-  (S-23).
+  (S-23; utrzymane decyzją właściciela z 2026-11-30, wybór wtyczki z jej symulacji,
+  [literatura](literature.md)).
 - **Efektywna temperatura zewnętrzna** to niższa z bieżącej i jej średniej ruchomej, więc za
   nagłym mrozem idzie od razu, a za ociepleniem tylko powoli. Stała czasowa średniej to 3 h;
   12 h, gdy w obiegu, któremu służy krzywa, jest pokój z ogrzewaniem podłogowym, odczytany z
@@ -849,10 +859,27 @@ Jak sterowanie podejmuje decyzje (zasada 12):
   LMS14). Druga strona: po krótkim ochłodzeniu wśród łagodnych dni średnia z 12 h wciąż pamięta
   łagodne dni, więc woda szybciej wraca do tej dla bieżącej temperatury — nigdy poniżej niej.
   Wtyczka nie zapisuje masy budynku (usunięta w I8, decyzja B5), więc ciężki dom z grzejnikami
-  zostaje przy 3 h. Utrzymanie ostatniej wartości po utracie odczytów jest osobne, 3 h
-  (decyzja 9).
-- **Najniższa temperatura wody** (decyzja 2; klucz `hard_min`) ogranicza krzywą od dołu, 10–50 °C,
-  domyślnie 20 °C (tymczasowo, K4), ustawiana przez użytkownika jak ustawienie krzywej. Jej tekst
+  zostaje przy 3 h. Utrzymanie ostatniej wartości po utracie odczytów jest osobne, 1 h (decyzja
+  właściciela z 2026-11-30; wcześniej 3 h, decyzja 9): żaden producent nie trzyma odczytu przez
+  godziny ([literatura](literature.md), Bezpieczeństwo).
+- **Najniższa temperatura wody** (decyzja 2; klucz `hard_min`) ogranicza krzywą od dołu, 10–75 °C
+  (50 °C do 2026-11-30: instrukcja kotła standardowego może żądać więcej), ustawiana przez
+  użytkownika jak ustawienie krzywej. Jej wartość domyślna zależy od technologii kotła, o którą
+  panel trybu pyta kocioł spalający paliwo (decyzja właściciela z 2026-11-30;
+  `core.limits.LowestWaterRule`): kondensacyjny 20 °C (VRC 470 Vaillanta ma domyślnie 15 °C);
+  niskotemperaturowy 40 °C, górna granica 35–40 °C z dyrektywy UE 92/42; standardowy bez
+  wartości — formularz pyta o wartość z jego instrukcji (ASHRAE Guideline 36: 68 °C dla instalacji
+  bez kondensacji); kocioł, który niczego nie spala, 20 °C. Jest zapisywana z technologią, dla
+  której ją wpisano (`hard_min_for`): kocioł niskotemperaturowy albo standardowy pracuje tylko na
+  wartości wpisanej dla niego, inaczej sterowanie jest zablokowane (`lowest_water_from_manual`) —
+  zapisana wartość nigdy nie jest obniżana ani usuwana. Wpis zapisany jako „nie kondensuje”
+  przed tym pytaniem nie ma technologii: jego sterowanie temperaturą wody czeka
+  (`boiler_technology_not_answered`), a naprawa z formularzem (`boiler_technology_missing`) pyta
+  o rodzaj — niskotemperaturowy albo standardowy — i najniższą wodę z instrukcji, bez wartości
+  domyślnej; monitorowanie działa dalej, przekaźnik nie jest wstrzymywany, a wpis kotła
+  kondensacyjnego zostaje bez zmian (decyzja właściciela z 2026-11-30; bez migracji —
+  `changed_defaults.py` nie zna „braku nowej wartości domyślnej”, więc osobna blokada i
+  naprawa). Jej tekst
   wymienia oba ryzyka: za niska — kocioł w łagodną pogodę raz po raz sam się wyłącza, a w kotle
   niekondensacyjnym spaliny skraplają się w przewodzie spalinowym (wartość weź z jego instrukcji);
   za wysoka — woda cieplejsza, niż potrzebują pokoje. Wersja 0.2.2 tylko podpowiada: monitor
@@ -878,12 +905,16 @@ Jak sterowanie podejmuje decyzje (zasada 12):
   encji pogody ustępuje jej tylko wtedy, gdy encja pogody pokazuje zimniej — zimniejsza wartość
   prosi o więcej ciepła, które zawory ograniczają — oraz, bez odczytu pogody, tam, gdzie kontrola
   widziała, że czujnik pokazuje cieplej (decyzja 12). Gdy nie ma żadnego z nich, ostatnia
-  efektywna temperatura zewnętrzna obowiązuje przez 3 h (decyzja 9); potem (odpowiedź
+  efektywna temperatura zewnętrzna obowiązuje przez 1 h (decyzja właściciela z 2026-11-30, z
+  instrukcji producentów: uszkodzenie czujnika przewodowego przełącza od razu, wartość z magistrali
+  jest uznawana za utraconą po 5–60 min); potem (jak w EAC 5 firmy Stiebel Eltron; odpowiedź
   właściciela z I14.11) zastępuje ją średnia ważona czasem z odczytów temperatury zewnętrznej
   zapisanych przez wtyczkę w ciągu 24 h kończących się na ostatnim dobrym odczycie, trzymana,
   dopóki odczytów nie ma; gdy te odczyty pokrywają mniej niż 6 h doby — woda z krzywej przy
-  −15 °C, z przesunięciem (bez pola). Zawsze w granicach limitów, w tym maksimum obiegu. Gdy
-  obu brakuje od 15 min, a sterowanie działa, zgłoszenie naprawy (ostrzeżenie) mówi, za czym
+  −15 °C, z przesunięciem (bez pola) — punkt projektowy, tak jak przyjmują go Buderus i Remeha;
+  większość producentów przyjmuje 0 °C, co w dzień z −15 °C zostawia nieznany dom w okolicy 10 °C.
+  Zawsze w granicach limitów, w tym maksimum obiegu. Gdy obu brakuje od 15 min (w ramach 5–60 min
+  urządzeń na magistrali), a sterowanie działa, zgłoszenie naprawy (ostrzeżenie) mówi, za czym
   idzie woda — za ostatnim odczytem i do kiedy, za średnią albo za wartością na mroźny dzień —
   z tekstem zmieniającym się ze źródłem, i znika, gdy odczyt wróci; atrybut `outdoor_source`
   stanu sterowania podaje źródło — `sensor`, `weather`, `held`, `average_24h` albo
@@ -1331,9 +1362,8 @@ jak zapisane; pokazywane w jednostce Home Assistanta, I14.13):
 - Pomocnik przełączany przez kocioł centralny VT (**Zachowanie sterowania**), wymagany do
   sterowania (I12.8). Kiedy grzać — progi VT i jego opóźnienie włączenia — ustawia się w kotle
   centralnym VT, nie we wtyczce.
-- Rampa: jak szybko może zmieniać się temperatura wody, w K na minutę, aby kocioł nie
-  przekroczył nastawy po jej skoku, a algorytmy stref nadążały (zaawansowane, na stronie Kocioł,
-  I14.12).
+- Rampa: jak szybko może się zmieniać temperatura wody, w górę i w dół, w K na minutę, przeciw
+  nagłym skokom mocy palnika i hałasowi w rurach (zaawansowane, na stronie Kocioł, I14.12).
 - Odstęp decyzji dla temperatury wody (zaawansowane, na stronie Kocioł, I14.12).
 - Dwa progi VT, opcjonalne, w **Zachowaniu sterowania**: własne encje `number` VT, podpowiadane
   z rejestru encji Home Assistanta, tylko dla kafelka strony Kocioł (I14.12).
@@ -1390,14 +1420,14 @@ Wartości domyślne opcji bezpieczeństwa i dlaczego (użytkownik przegląda je 
 | Sterowanie | wyłączone; można włączyć od pierwszego dnia; werdykt po 7 dniach danych | sterowanie jest eksperymentalne i dobrowolne; nie rusza niczego poza twardymi granicami, więc czekanie niczego nie chroni — dopóki nie jest włączone, kocioł działa jak dotąd (decyzja użytkownika z 2026-10-08) |
 | Krzywa grzewcza | nachylenie 1,2, 0,5 gdy każdy pokój krzywej ma podłogówkę; przesunięcie 0 — zapisane raz, przy pierwszym zapisie sekcji sterowania (I14.12) | zwykłe wartości startowe producentów kotłów (około 1,0–1,5 grzejniki, 0,3–0,5 podłogówka); zła krzywa niedogrzewa lub marnuje gaz, a maksima obiegu i kotła jak zawsze ograniczają wodę (decyzja właściciela z 2026-11-30) |
 | Typ odbiornika ciepła | grzejnik — chyba że obieg wymienia strefę jako podłogową lub z konwektorami (I8 F2) | podłogówka potrzebuje własnej najwyższej temperatury wody; strefa, której nie ma na liście, jest traktowana jak grzejnik |
-| Najniższa / najwyższa temperatura wody | 20 °C (tymczasowe, K4) / 70 °C tam, gdzie obieg żadnej nie podaje (jego najwyższa temperatura wody, z włączonym dawnym maksimum krzywej — I8 F2) | najniższa ogranicza krzywą od dołu — gdy jest za niska, kocioł co chwilę sam się zatrzymuje w łagodną pogodę, a kocioł niekondensacyjny ma skropliny w kominie (wartość weź z jego instrukcji); gdy jest za wysoka, woda jest cieplejsza, niż potrzebują pokoje (decyzja 2); 70 °C obejmuje typowe punkty projektowe grzejników i mieści się poniżej maksimum kotłów |
-| Rampa | 1 K na minutę | skok nastawy na tyle mały, że kocioł go nie przekracza; algorytmy stref nadążają (S-47) |
+| Najniższa / najwyższa temperatura wody | według technologii kotła: kondensacyjny 20 °C, niskotemperaturowy 40 °C, standardowy bez wartości — pytamy o wartość z instrukcji, do tego czasu sterowanie jest zablokowane (decyzja właściciela z 2026-11-30) / 70 °C tam, gdzie obieg żadnej nie podaje (jego najwyższa temperatura wody, z włączonym dawnym maksimum krzywej — I8 F2) | najniższa ogranicza krzywą od dołu — gdy jest za niska, kocioł co chwilę sam się zatrzymuje w łagodną pogodę, a kocioł, który nie kondensuje, ma skropliny w kominie; gdy jest za wysoka, woda jest cieplejsza, niż potrzebują pokoje (decyzja 2). Kondensacyjny: VRC 470 Vaillanta ma domyślnie 15 °C (20 °C to wybór wtyczki, trochę cieplej); niskotemperaturowy: dyrektywa UE 92/42, art. 2, pracuje stale przy 35–40 °C — górna granica; standardowy: ASHRAE Guideline 36 przyjmuje 68 °C jako najniższe zasilanie instalacji bez kondensacji, a instrukcje się różnią, więc wtyczka nic nie zakłada ([literatura](literature.md)); 70 °C obejmuje typowe punkty projektowe grzejników i mieści się poniżej maksimum kotłów |
+| Rampa | 1 K na minutę, w górę i w dół | producenci dostarczają rampę wyłączoną i ograniczają tylko wzrost: Siemens RVL482 1–600 K/h przeciw trzaskom w rurach, Danfoss ECL przeciw szczytom obciążenia po obniżeniu nocnym, Weil-McLain NURO 0,1–2 °F/s przeciw nadmiernej reakcji mocy palnika; 1 K/min mieści się w zakresie Siemensa i jest blisko największego wzrostu z ASHRAE Guideline 36, 3,9 K na 5-minutowy krok; domyślnej wartości producenta dla domów nie znaleziono (wybór wtyczki). Także spadek: wybór wtyczki — żaden producent nie podaje powodu, by był natychmiastowy, a symulator zmierzył 1,27 razy więcej startów niż własna regulacja kotła w obie strony wobec 1,46 razy tylko przy wzroście (decyzja właściciela z 2026-11-30) |
 | Odstęp decyzji | 5 min | domyślny cykl VT |
 | Typ zapisu wybranego celu | nieznany — sterowanie zostaje wyłączone, dopóki użytkownik nie zadeklaruje typu wygasający lub trzymany | wtyczka sama nie rozpozna typu, a zły domysł zużywa pamięć kotła |
 | Nastawa „wyłączone” | 10 °C — używana tylko bez włącznika grzania, co decyzja 11 blokuje; z włącznikiem „wyłączone” to wyłączony włącznik, a nastawa zostaje przy wartości z krzywej (OTGW: `CH=0`, `CS` z krzywej, nigdy poniżej 8 °C) (Z4-07) | daleko poniżej każdej wartości grzania; sama niska nastawa to nie „wyłączone” (decyzja 11) |
 | Wartość oddania sterowania (encja) | brak — wpisywana razem ze swoim skutkiem | 0 może oznaczać „brak ciepła” w jednym urządzeniu, a „własne sterowanie” w innym |
 | Limit czasu urządzenia przy oddaniu sterowania przez limit czasu | 1 min (1–60), własny limit urządzenia wpisuje użytkownik | zwolnienie jest oceniane dopiero po jego wykonaniu, a „oddanie sterowania nie powiodło się” po 3 min od niego; dłuższy rzeczywisty limit czasu daje fałszywy alarm, który znika, gdy zwolnienie się pokaże (decyzja 5 z `docs/en/development/plans/plan-0.2.3.md`; tymczasowe, K4) |
-| Nastawa awaryjna | bez żadnego odczytu ostatnia efektywna temperatura zewnętrzna przez 3 h, potem średnia z zapisanych odczytów ostatniej doby, trzymana; przy mniej niż 6 h zapisu woda z krzywej przy −15 °C (decyzja 9, I14.11; bez pola) | nigdy zero ciepła; zawory chronią pokoje przed przegrzaniem |
+| Nastawa awaryjna | bez żadnego odczytu ostatnia efektywna temperatura zewnętrzna przez 1 h, potem średnia z zapisanych odczytów ostatniej doby, trzymana; przy mniej niż 6 h zapisu woda z krzywej przy −15 °C (decyzja właściciela z 2026-11-30, I14.11; bez pola) | nigdy zero ciepła; zawory chronią pokoje przed przegrzaniem. Godzina: żaden producent nie trzyma odczytu przez godziny — uszkodzenie przewodowe przełącza od razu (Viessmann, Danfoss ECL, tekmar, Siemens RVL470), wartość z magistrali jest tracona po 5–60 min (Theben EU 1 KNX); średnia z doby: Stiebel Eltron EAC 5; −15 °C: punkt projektowy, jak przyjmują go Buderus Logamatic 4321 i Remeha Tzerra, gdy większość producentów przyjmuje 0 °C ([literatura](literature.md)) |
 | Pomocnik VT | żaden — użytkownik wybiera pomocnika przełączanego przez kocioł centralny VT; sterowanie na niego czeka | wtyczka idzie za decyzją VT i nigdy jej nie zgaduje (I12.8) |
 | Korekta komfortu | wyłączona (K4, decyzja użytkownika z 2026-11-17, odwracająca tę z 2026-10-10 po F8 z J4 i przeglądzie literatury; wpis zostaje przy tym, co zapisał); po włączeniu do swojego limitu, domyślnie 3 K (najwyżej 10 K), rośnie najwyżej 3 K dziennie, gdy pokój nie dochodzi do nastawy od godziny; do 3 K pod krzywą, gdy każdy pokój jest otwarty poniżej 70 % (I13.3) | przy strefach TPI z VT może utrzymać wodę na jej krawędzi +3 K, podczas gdy strefa przy pełnym cyklu pracy nie dochodzi do celu o własne przesunięcie TPI, i wtedy cykl każdej strefy zatrzymuje palnik: do około 1,3 razy więcej startów w symulacji od przytrzymania „wyłącz” VT w I12.23 (x1.04 przy stałym −5 °C, x1.27 z dobowym wahaniem temperatury zewnętrznej; x0.39 i x0.60 przy +8 °C; wobec x0.31 do x0.64 bez niej; wcześniej około 3,5 razy, a przed I13.3 około 2 do 6 razy), za mniej niż 0.15 K komfortu; pod krzywą pokój może wolniej się nagrzewać; włączona, pomaga pokojowi, którego odbiornik ciepła nie może ogrzać na krzywej, z ograniczeniem, aby inne się nie przegrzały |
 | Reakcja alarmu | informacja; oddania sterowania z decyzji 7 zawsze | inny sterownik zapisuje wartości — nigdy z nim nie walczymy; wtyczka zatrzymuje grzanie tylko tam, gdzie sam kocioł się zatrzymuje |
@@ -1466,7 +1496,8 @@ zewnętrznej do sezonu odniesienia.
 | Ponowienie oddania sterowania co 60 s | `control.py` | istniejące |
 | Utrata łączności: 5 min nieświeże w ciągu 10 min; powrót po 60 s świeżych, po 10 min po drugiej utracie w ciągu godziny (I13.2) | `core/controller.py` | 5 min postanowione 2026-09-25; okno i powrót tymczasowe, K4 |
 | „Wyłącz” VT wykonywane, gdy trwa 30 s; „włącz” od razu (I12.23) | `core/controller.py` | tymczasowo, K4 (decyzja użytkownika z 2026-11-28, według literatury) |
-| Utrzymanie temperatury zewnętrznej 3 h; potem średnia z ostatnich 24 h zapisu, od 6 h zapisu; stała czasowa temperatury zewnętrznej 3 h, 12 h, gdy w obiegu krzywej jest pokój z ogrzewaniem podłogowym (I13.8) | `core/curve.py` | utrzymanie: decyzja 9; średnia: odpowiedź właściciela z I14.11; stałe czasowe: tymczasowe, K4 (3 h: powód do potwierdzenia, Open after 0.2.2, #27; 12 h: pokoje z ogrzewaniem podłogowym reagują w ciągu 20–70 h, Kull i in. 2017, a instrukcja regulatora pogodowego filtruje przez 10–20 h dla większości budynków, Siemens LMS14 — 12 h w dolnej części, bo dłuższa średnia dłużej trzyma wodę wyżej podczas ocieplenia) |
+| Utrzymanie temperatury zewnętrznej 1 h; potem średnia z ostatnich 24 h zapisu, od 6 h zapisu; stała czasowa temperatury zewnętrznej 3 h, 12 h, gdy w obiegu krzywej jest pokój z ogrzewaniem podłogowym (I13.8) | `core/curve.py` | utrzymanie: decyzja właściciela z 2026-11-30 — żaden producent nie trzyma odczytu przez godziny (Viessmann, Danfoss ECL, tekmar, Siemens RVL470 przełączają od razu; Theben EU 1 KNX uznaje wartość z magistrali za utraconą po 5–60 min); średnia: odpowiedź właściciela z I14.11, jak w EAC 5 firmy Stiebel Eltron, który zapisuje wartość dobową; stałe czasowe: tymczasowe, K4 (3 h: powód do potwierdzenia, Open after 0.2.2, #27; 12 h: pokoje z ogrzewaniem podłogowym reagują w ciągu 20–70 h, Kull i in. 2017, a instrukcja regulatora pogodowego filtruje przez 10–20 h dla większości budynków, Siemens LMS14 — 12 h w dolnej części, bo dłuższa średnia dłużej trzyma wodę wyżej podczas ocieplenia) |
+| Rampa działa w obie strony: spadek wody w jej tempie, tak jak wzrost; pomijana tylko dla limitów instalacji (S-23) | `core/controller.py` | wybór wtyczki (decyzja właściciela z 2026-11-30): producenci ograniczają tylko wzrost — Siemens RVL482 przeciw trzaskom, Danfoss ECL przeciw szczytom obciążenia, Weil-McLain NURO przeciw nadmiernej reakcji mocy palnika — i żaden nie podaje powodu, by spadek był natychmiastowy; symulator zmierzył 1,27 razy więcej startów niż własna regulacja kotła z rampą w obie strony wobec 1,46 razy tylko przy wzroście (korekta komfortu włączona, dobowe wahanie przy −5 °C) |
 | Zawieszony czujnik: jedna wartość trzymana 12 h, gdy pogoda zmienia się o 3 K lub więcej; odchylenie 6 K na przestrzeni co najmniej 2 h nakładających się danych | `core/signal_check.py` | tymczasowe, K4 (powód do potwierdzenia) |
 | Korekta komfortu +3 K (domyślna wartość jej limitu, opcja od 0.5 do 10 K od G11), najszybciej 30 min na K, 3 h na krawędzi, 1 K powyżej zatrzymuje wzrost; zaspokojona poniżej 70 %, brakuje 0.3 K | `core/controller.py` | postanowione 2026-09-25 |
 | Tempo i obniżenie korekty komfortu (I13.3): pokój liczy się jako niedogrzany po 2 swoich cyklach VT i 60 min bez przerwy; wzrost 1 K na 4 cykle najwolniejszego odczytywanego pokoju, nigdy szybciej niż 30 min na K; nieznany cykl liczy się jako 15 min; bez wzrostu, gdy pokój nagrzewa się po podniesieniu nastawy (0.2 K w 30 min i powrót w granice 0.3 K z reguły okna); obniżenie pod krzywą najwyżej 3 K, najszybciej 1 K na 2 h ciepła i nigdy szybciej niż połowa wzrostu, 3 K na dobę, gdy każdy pokój jest otwarty poniżej 70 %; powrót 1 K na 15 min | `core/comfort_rules.py`, `core/controller.py` | tymczasowe, K4: wolna pętla co najmniej 4 razy wolniejsza niż pętle pokoi (Skogestad 2023; Hägglund 2021); obniżenie z resetu według zaworów (Boegli i in. 2022; ASHRAE Guideline 36) |
@@ -1501,7 +1532,7 @@ zewnętrznej do sezonu odniesienia.
 | „Oddane przy mrozie” poniżej 5 °C, kasowane przy 7 °C — wartości, które opcje mrozu miały domyślnie, stałe od I12.10 | `core/limits.py` | tymczasowe, K4 (S-57) |
 | Sugestia najniższej temperatury wody: odniesienie + 2 K, zaokrąglone w górę do 0.5 °C, poniżej górnych limitów | monitor | tymczasowe, K4 |
 | Kryterium startów J4: w ciągu 24 h przy +8 °C i przy −5 °C, każde z dobowym wahaniem temperatury zewnętrznej ±3 K, co najwyżej tyle startów na godzinę, ile daje własna regulacja kotła, × 1.10, albo co najwyżej 6 startów na godzinę przy medianie palenia co najmniej 10 min, przy czym średnia temperatura każdego pokoju jest co najwyżej o 0.3 K niższa od jego średniej przy tej regulacji (równy komfort); przy domyślnym 5-minutowym cyklu TPI w VT test z wahaniem zostaje ścisłym xfail, przy cyklu 15 min przechodzi | akceptacja | postanowione w K4 (użytkownik, 2026-11-17): badania mierzą taktowanie wprost — 6 cykli na godzinę dla kotłów gazowych, palenia krótsze niż 10 min (S-15; decyzja 8 z `docs/en/development/plans/plan-0.2.3.md`) |
-| Strefy VT włączane i wyłączane (over_switch) w cyklach krótszych niż 10 min, wymieniane w ostrzeżeniu, gdy sterowanie jest skonfigurowane (`zone_cycle_short`) | `coordinator.py` | postanowione w K4 (użytkownik, 2026-11-17): każda przerwa między ich impulsami zatrzymuje palnik; dla kotłów gazowych przyjmuje się 6 cykli na godzinę |
+| Strefy VT włączane i wyłączane (over_switch) w cyklach krótszych niż 10 min dla gazu (i każdego innego albo niepodanego źródła), 20 min dla oleju, wymieniane w ostrzeżeniu, gdy sterowanie jest skonfigurowane (`zone_cycle_short`), które podsuwa minimalny czas włączenia w VT co najmniej 60 s dla gazu, 240 s dla oleju | `core/metrics.py`, `coordinator.py` | postanowione w K4 (użytkownik, 2026-11-17): każda przerwa między ich impulsami zatrzymuje palnik; według paliwa od decyzji właściciela z 2026-11-30: Honeywell DT90 (s. 6) daje kotłom gazowym 6 cykli na godzinę z minimum 1 min pracy i postoju, olejowym 3 na godzinę z 4 min; BRE 2017 przyjmuje 6 na godzinę dla gazu; własne blokady ponownego startu kotłów to domyślnie 7 min (Wolf), 10 (Bosch, Buderus) i 20 (Vaillant) ([literatura](literature.md)) |
 | Czekanie na spóźniony raport: 60 s przy starcie; przy zatrzymaniu całe oddanie sterowania w 15 s, każdy zapis ograniczony do 3 s, czekanie na odczyt zwrotny min(5 s, pozostały czas) | oddanie sterowania | Home Assistant daje wszystkim zadaniom zamknięcia razem 20 s (Q3.3); urządzenie ESPHome raportuje w około 60 s od startu, do około 74 s bez mDNS — 90 s to alternatywa (Q3.5); tymczasowe, K4 |
 | Ostatnie polecenie zapisane od razu przy zmianie o 1.0 K | stan sterowania (V3) | tymczasowe, K4 (powód do potwierdzenia) |
 | Okno zwolnienia OTGW 60 s | oddanie sterowania (V4) | tymczasowe, K4 (powód do potwierdzenia) |

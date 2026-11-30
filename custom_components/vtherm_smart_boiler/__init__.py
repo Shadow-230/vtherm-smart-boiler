@@ -131,6 +131,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry) 
             await unit.async_hand_back_owed(dt_util.utcnow().timestamp())
         _report_control_problem(hass, entry, config)
         _report_thermostat_kind(hass, entry, config)
+        _report_technology(hass, entry, config)
         _report_changed_defaults(hass, entry)
         await coordinator.async_start()
         await coordinator.async_config_entry_first_refresh()
@@ -1105,6 +1106,7 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
         "control_latched",  # the entry's one latch issue (V7)
         "no_zone_known",  # every zone unknown (decision 3, X3)
         KIND_ISSUE,  # the thermostat-terminals question not answered (X6)
+        "boiler_technology_missing",  # stored as "not condensing" before the question (2026-11-30)
         "wall_thermostat_fallback",  # the wall thermostat on a gateway set low (X6)
         "lowest_water_suggestion",  # the lowest water temperature's suggestion (X6)
         "control_options_invalid",
@@ -1203,6 +1205,31 @@ def _report_thermostat_kind(hass: HomeAssistant, entry: ConfigEntry, config: Ent
         is_fixable=False,
         severity=ir.IssueSeverity.ERROR,
         translation_key=KIND_ISSUE,
+    )
+
+
+def _report_technology(hass: HomeAssistant, entry: ConfigEntry, config: EntryConfig) -> None:
+    """The owner's decision of 2026-11-30: water-temperature control for an entry stored as "not
+    condensing" before the boiler's technology was asked waits (its blocker), and this fixable
+    repair issue asks which — low-temperature or standard — with the manual's lowest water; it
+    goes at the setup after the answer is stored (the repair's save sets the entry up again)."""
+    from homeassistant.helpers import issue_registry as ir
+
+    from .control_config import technology_missing
+    from .repairs import TECHNOLOGY_ISSUE
+
+    issue_id = f"{TECHNOLOGY_ISSUE}_{entry.entry_id}"
+    if not technology_missing(config.control):
+        ir.async_delete_issue(hass, DOMAIN, issue_id)
+        return
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        issue_id,
+        is_fixable=True,
+        severity=ir.IssueSeverity.ERROR,
+        translation_key=TECHNOLOGY_ISSUE,
+        data={"entry_id": entry.entry_id},
     )
 
 

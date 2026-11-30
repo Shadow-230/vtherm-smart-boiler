@@ -64,7 +64,9 @@ export interface CurveSettings {
   design_outdoor: number;
   /** The water at the design point, the shift in it. */
   design_flow: number;
-  hard_min: number;
+  /** The lowest water temperature; `null` where none is entered and none is assumed — a
+   * standard boiler without its manual's value (the owner's decision of 2026-11-30). */
+  hard_min: number | null;
   hard_max: number;
   circuit_max: number | null;
   boiler_max: number | null;

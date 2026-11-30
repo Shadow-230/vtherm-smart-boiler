@@ -61,7 +61,10 @@ ENDED_ON_TEMPERATURE_K = 1.0  # the flow at a burn's end at least its setpoint m
 OPEN_ENOUGH = 0.5  # a calling zone that reports its opening: at least this open throughout
 RAISE_K = 2.0  # the suggestion: the reference plus this
 UNDER_CAPS_K = 2.0  # ... never closer than this below the lowest cap
-SUGGESTION_CEILING = 50.0  # ... nor above the setting's own upper end
+# ... nor above 50 °C, the setting's upper end until 2026-11-30: a condensing boiler's return
+# then stays under its dew point (55 °C), and a boiler that does not condense takes its
+# manual's value, which the suggestion never replaces.
+SUGGESTION_CEILING = 50.0
 STEP_K = 0.5  # values are shown on this grid
 # The wall thermostat on a gateway: below this the house cools after a hand-back — 18 °C, the WHO
 # Housing and health guidelines' lowest indoor temperature in the cold season (2018, ch. 4; the

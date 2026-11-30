@@ -181,6 +181,8 @@
     "axis": "Outdoor temperature ({unit}), colder to the right — up: water ({unit})",
     "highest": "highest {value}",
     "lowest": "lowest {value}",
+    "lowest_none": "lowest —: enter the value from your boiler's manual",
+    "lowest_missing": "Lowest water: enter the value from your boiler's manual.",
     "design_point": "Water at the hardest frost",
     "limits": "Lowest / highest water",
     "correction": "Comfort correction",
@@ -217,7 +219,7 @@
     "help": {
       "slope": "How much warmer the water gets for each degree colder outside. It turns the curve around its point at {reference} outdoors, so it changes the water most in frost. Too steep wastes gas and makes the burner cycle; too flat leaves rooms cold in frost.",
       "shift": "Moves the whole curve up or down by the same amount at every outdoor temperature. Raise it when rooms are short in mild weather; lower it when they overheat. Up wastes gas; down leaves rooms cold.",
-      "ramp_k_per_min": "How fast the water setpoint may change, in {unit} per minute. Slower is gentler on the boiler and rooms overshoot less; too slow and rooms warm up late. It does not move the curve.",
+      "ramp_k_per_min": "How fast the water setpoint may change, in {unit} per minute, up and down. Boiler makers limit the rise: slower avoids sudden jumps in the burner's power, load peaks and cracking noises in the pipes. The plugin slows the fall too: in its simulation the boiler then started less often. Too slow and rooms warm up late. It does not move the curve.",
       "decision_interval_min": "How often the plugin decides the water temperature again, in minutes. Shorter follows the weather sooner but moves the water more often; longer is steadier. Heating on and off follows VT's central boiler at once anyway. It does not move the curve."
     }
   },
@@ -272,7 +274,7 @@
     "burn": "{from}–{to} · {minutes} min · {kind}",
     "summary": "{count} burns in the last 24 h: {heat} heating, {dhw} hot water, {unknown} of unknown kind.",
     "lengths": "How long the heating burns lasted",
-    "lengths_hint": "Burns of the last 24 h by length. Short burns wear the boiler and waste gas.",
+    "lengths_hint": "Burns of the last 24 h by length. Short burns waste gas, and many starts may wear the burner's parts.",
     "short": "{count} short (under {value} min)",
     "minutes": "minutes",
     "count": "{label} min: {count}",

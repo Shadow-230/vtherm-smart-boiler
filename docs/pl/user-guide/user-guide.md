@@ -151,8 +151,10 @@ Może istnieć tylko jeden wpis integracji: obsługuje jeden kocioł.
 2. **Utwórz wpis.** Ustawienia → Urządzenia i usługi → Dodaj integrację → **Smart Boiler for
    Versatile Thermostat**. Pierwsze panele pytają, jak kocioł jest podłączony, o źródło ciepła
    (gaz ziemny, LPG, olej, prąd albo inne) i rodzaj kotła oraz o tryb sterowania — pełne
-   sterowanie, wł./wył. albo tylko monitorowanie. Nic nie jest wybierane za ciebie i nic się nie
-   włącza. Potem nazwa i poziom szczegółowości; poziom
+   sterowanie, wł./wył. albo tylko monitorowanie. Kocioł, który spala paliwo, jest też pytany o
+   **technologię**: kondensacyjny (domyślnie), niskotemperaturowy albo standardowy, jak nazywa je
+   dyrektywa UE 92/42; mówi o tym tabliczka znamionowa albo instrukcja. Nic nie jest wybierane za
+   ciebie i nic się nie włącza. Potem nazwa i poziom szczegółowości; poziom
    zmienia tylko to, co widzisz.
 3. **Przejdź przez menu.** Każda sekcja to jeden formularz; po zatwierdzeniu wracasz do menu, a
    nic jeszcze nie jest tworzone. Sekcja, która nie ma zastosowania, nie jest pokazana.
@@ -425,12 +427,19 @@ palnik bez potrzeby (wartość tymczasowa).
   kocioł zostaje wyłączony. „Zatrzymany” w VT nie oddaje kotła i znaczy, że nikt nie grzeje:
   ochrona przed mrozem należy do VT (zobacz [Ochrona przed mrozem](#45-ochrona-przed-mrozem)).
 - Wtyczka nie ma przełącznika lato/zima. Jeśli strefy VT są wyłączone, kocioł nie grzeje.
-- **Cykl w VT dla pokoi, które wołają kocioł: 10 do 15 minut.** VT włącza i wyłącza grzanie
-  pokoju w cyklach (domyślnie co 5 minut). Wtyczka idzie za pokojami od razu, więc każda przerwa
-  między ich impulsami zatrzymuje palnik. Dla kotłów gazowych przyjmuje się najwyżej 6 cykli na
-  godzinę; w symulacji cykl 10–15 minut zmniejszył liczbę startów kotła o jedną trzecią do połowy
-  w łagodną pogodę, przy równie ciepłych pokojach. Gdy sterowanie jest ustawione, wtyczka
-  wymienia pokoje, które VT przełącza w cyklach krótszych niż 10 minut („Krótkie cykle w VT”).
+- **Cykl w VT dla pokoi, które wołają kocioł: co najmniej 10 minut dla gazu, 20 dla oleju.** VT
+  włącza i wyłącza grzanie pokoju w cyklach (domyślnie co 5 minut). Wtyczka idzie za pokojami od
+  razu, więc każda przerwa między ich impulsami zatrzymuje palnik. Producenci termostatów
+  pokojowych dają kotłowi gazowemu najwyżej 6 cykli na godzinę, z co najmniej 1 minutą pracy i
+  postoju, a olejowemu 3 cykle na godzinę, z co najmniej 4 minutami (Honeywell DT90; BRE przyjmuje
+  6 na godzinę dla gazu). Kotły same też czekają przed ponownym startem: domyślnie 7 minut (Wolf),
+  10 (Bosch, Buderus) albo 20 (Vaillant). Ustaw więc cykl w VT na co najmniej 10 minut dla kotła
+  gazowego i 20 dla olejowego, a **minimalny czas włączenia** w VT na co najmniej 60 sekund dla
+  gazu, 240 sekund dla oleju. W symulacji cykl 10–15 minut zmniejszył liczbę startów kotła
+  gazowego o jedną trzecią do połowy w łagodną pogodę, przy równie ciepłych pokojach. Gdy
+  sterowanie jest ustawione, wtyczka wymienia pokoje, które VT przełącza w krótszych cyklach
+  („Krótkie cykle w VT”), według wybranego źródła ciepła: poniżej 10 minut dla gazu i każdego
+  innego źródła, poniżej 20 dla oleju. Sama niczego w VT nie zmienia.
 - Obieg sterowany przez inną automatykę prosi o ciepło, gdy jego encja **Obieg prosi o ciepło**
   jest włączona albo gdy potrzebuje ciepła któraś z jego stref: grzanie włącza się wtedy dla
   niego, bez względu na kocioł centralny VT — jego mieszacz potrzebuje wody. Gdy tej
@@ -481,11 +490,28 @@ Gdy grzanie jest włączone, wtyczka ustawia temperaturę wody w kotle (temperat
    dają prawie tę samą wodę: z dokładnością do około 1 °C, w temperaturach zewnętrznych sezonu
    grzewczego. Sprawdź raz nowe
    wartości na stronie Kocioł.
-2. **Najniższa temperatura wody** — krzywa nigdy nie schodzi poniżej niej. Domyślnie 20 °C
-   (wartość tymczasowa). Przy zbyt niskiej kocioł może w łagodną pogodę raz po raz sam się
-   wyłączać; w kotle niekondensacyjnym może dojść do kondensacji w przewodzie spalinowym. Weź tę
-   wartość z instrukcji kotła. Monitor może zaproponować wyższą wartość, jeśli widzi wiele
-   krótkich cykli pracy palnika; nic nie zmienia się samo.
+2. **Najniższa temperatura wody** — krzywa nigdy nie schodzi poniżej niej. Jej wartość
+   domyślna zależy od technologii kotła:
+   - **kondensacyjny:** 20 °C. Taki kocioł ma pracować na chłodnej wodzie; regulator VRC 470
+     Vaillanta zaczyna nawet od 15 °C.
+   - **niskotemperaturowy:** 40 °C. Dyrektywa UE 92/42 określa taki kocioł jako pracujący stale
+     przy zasilaniu 35 do 40 °C, więc wtyczka bierze górną granicę.
+   - **standardowy:** bez wartości domyślnej. Wpisz najniższą temperaturę zasilania z jego
+     instrukcji; często jest dużo wyższa (ASHRAE Guideline 36 przyjmuje 68 °C dla kotłów, które
+     nie kondensują). Dopóki jej nie wpiszesz, sterowanie jest wyłączone.
+
+   Zakres to 10 do 75 °C. Zapisana wcześniej wartość nigdy nie jest obniżana: po aktualizacji
+   zostaje taka, jaka była. Jeśli potem podasz, że kocioł jest niskotemperaturowy albo
+   standardowy, wtyczka pyta o wartość od nowa (**Najniższa woda i korekta komfortu**), a
+   sterowanie czeka, aż ją zapiszesz. **Po aktualizacji** wpis, który mówił, że kocioł nie
+   kondensuje, zanim to pytanie istniało, dostaje naprawę „Sterowanie czeka: czy kocioł jest
+   niskotemperaturowy, czy standardowy?”. Jej formularz pyta o rodzaj i o najniższą temperaturę
+   wody z instrukcji kotła, bez wartości domyślnej. Sterowanie czeka, aż odpowiesz;
+   monitorowanie działa dalej. Wpis kotła kondensacyjnego nie jest pytany. Przy zbyt niskiej kocioł może w łagodną pogodę raz po raz
+   sam się wyłączać, a w kotle, który nie kondensuje, może dojść do kondensacji i korozji w
+   przewodzie spalinowym. Za wysoka: woda cieplejsza, niż potrzebują pokoje. Monitor może
+   zaproponować wyższą wartość, jeśli widzi wiele krótkich cykli pracy palnika; nic nie zmienia
+   się samo.
 3. **Czego potrzebują inne obiegi** — gdy prosi, woda nigdy nie spada poniżej potrzeby obiegu
    sterowanego przez inną automatykę; nic nie jest do niej doliczane. Stały zawór żadnej dolnej
    granicy nie wyznacza: kocioł idzie po krzywej, a zawór stoi otwarty, gdy woda jest na poziomie
@@ -504,7 +530,14 @@ Gdy grzanie jest włączone, wtyczka ustawia temperaturę wody w kotle (temperat
    (Wcześniej krzywa miała własną najwyższą temperaturę wody; aktualizacja zachowuje niższą z
    niej i z tej obiegu.)
 
-Temperatura wody zmienia się powoli (rampa, domyślnie 1 °C na minutę). Domyślnie jest ustalana
+Temperatura wody zmienia się powoli, w górę i w dół (rampa, domyślnie 1 °C na minutę).
+Regulatory kotłów Siemensa, Danfossa i Weil-McLain ograniczają tylko wzrost. Ich instrukcje
+podają powody: mniej trzasków w rurach, brak szczytów obciążenia po obniżeniu nocnym i brak
+nadmiernej reakcji mocy palnika. Żaden producent nie podaje, dlaczego spadek miałby być
+natychmiastowy. Spowolnienie także spadku to wybór samej wtyczki: w jej symulacji, przy
+włączonej korekcie komfortu i dobowym wahaniu temperatury zewnętrznej przy −5 °C, kocioł
+startował 1,27 razy częściej niż na własnej regulacji z rampą w obie strony i 1,46 razy z rampą
+tylko przy wzroście. Domyślnie jest ustalana
 na nowo co 5 minut (odstęp decyzji). Na poziomie zaawansowanym administrator zmienia oba na
 stronie Kocioł; na poziomie prostym zostają domyślne.
 
@@ -521,12 +554,18 @@ krzywa, ze średnią, ostatnim odczytem, jego źródłem i liczbą godzin średn
 stan sterowania (`curve_outdoor`).
 
 Gdy brakuje czujnika zewnętrznego, wtyczka używa encji pogody. Gdy brakuje obu, krzywa przez
-3 godziny trzyma ostatnią temperaturę zewnętrzną. Potem używa **średniej temperatury zewnętrznej
-z ostatnich 24 godzin** zapisanych przez wtyczkę, aż do ostatniego dobrego odczytu, i trzyma ją,
-dopóki odczyt nie wróci. Jeśli z tej doby zapisano mniej niż 6 godzin (świeża instalacja albo
-utracona historia), używa wody z krzywej przy −15 °C na zewnątrz (z przesunięciem). Woda zawsze
-zostaje w granicach najniższej i najwyższej temperatury wody. Gdy obu brakuje od 15 minut,
-zgłoszenie naprawy mówi, za czym idzie woda — za ostatnim odczytem i do kiedy, za średnią albo za
+1 godzinę trzyma ostatnią temperaturę zewnętrzną. Regulatory kotłów nie trzymają odczytu dłużej:
+uszkodzony czujnik przewodowy zastępują od razu, a urządzenie, które dostaje wartość po magistrali,
+uznaje ją za utraconą po 5 do 60 minutach (regulator KNX firmy Theben). Potem używa **średniej
+temperatury zewnętrznej z ostatnich 24 godzin** zapisanych przez wtyczkę, aż do ostatniego dobrego
+odczytu, i trzyma ją, dopóki odczyt nie wróci; tak samo robi EAC 5 firmy Stiebel Eltron. Jeśli z
+tej doby zapisano mniej niż 6 godzin (świeża instalacja albo utracona historia), używa wody z
+krzywej przy −15 °C na zewnątrz (z przesunięciem), tak jak regulatory Buderusa i Remehy biorą
+swój najzimniejszy punkt projektowy. Wielu producentów kotłów przyjmuje zamiast tego 0 °C na
+zewnątrz; w dzień z −15 °C zostawia to pokoje w okolicy 10 °C, więc wtyczka wybiera stronę
+zimniejszą, a zawory pokojowe nie dopuszczają do przegrzania. Woda zawsze zostaje w granicach
+najniższej i najwyższej temperatury wody. Gdy obu brakuje od 15 minut (w ramach 5 do 60 minut
+wyżej), zgłoszenie naprawy mówi, za czym idzie woda — za ostatnim odczytem i do kiedy, za średnią albo za
 wartością na mroźny dzień — i znika, gdy temperatura zewnętrzna wróci. Atrybut `outdoor_source`
 stanu sterowania pokazuje, skąd jest temperatura zewnętrzna: `sensor`, `weather`, `held`,
 `average_24h` albo `cold_day`. Awaria czujnika zewnętrznego nigdy nie oznacza zerowego grzania.
@@ -763,9 +802,16 @@ Obieg to część instalacji zasilana w jeden sposób, wybrany jako jego **Typ o
   po typie: **Pętle podłogówki bez własnego mieszacza** — Tak, Nie albo Nie wiem. Odpowiedź nie
   czeka na pokoje z VT, więc da się ją dać już przy pierwszej konfiguracji. „Tak” wymaga
   najwyższej temperatury wody obiegu — granicy podłogi od instalatora albo z instrukcji: za
-  gorąca woda może uszkodzić podłogę. Dopóki odpowiedź nie brzmi „Tak” albo „Nie”, sterowanie
-  jest wyłączone, a naprawa wskazuje obieg. Pokój tego obiegu oznaczony jako podłogówka liczy się
-  jak „Tak”.
+  gorąca woda może uszkodzić podłogę. Norma europejska EN 1264 ogranicza powierzchnię podłogi do
+  29 °C, 35 °C przy krawędziach i 33 °C w łazienkach; Uponor pokazuje, że typowa podłoga
+  przekracza 29 °C powyżej zasilania około 54 °C, więc granica to często tyle albo mniej.
+  **Limit wtyczki niczego nie odcina.** Ogranicza tylko nastawę, którą wysyła wtyczka, a jej alarm
+  może oddać kocioł; gdy wtyczka nie steruje kotłem — po oddaniu, przy wyłączonym Home
+  Assistancie — obowiązują własne ustawienia kotła. Zamontuj więc na zasilaniu podłogi osobny
+  ogranicznik temperatury, który wyłącza pompę podłogi, jak wymagają producenci ogrzewania
+  podłogowego, i ustaw też własne maksimum kotła. Dopóki odpowiedź nie brzmi „Tak” albo „Nie”,
+  sterowanie jest wyłączone, a naprawa wskazuje obieg. Pokój tego obiegu oznaczony jako
+  podłogówka liczy się jak „Tak”.
 - **Termostatyczny zawór mieszający (stały)** — pytamy o jego nastawę: mówi strefom, jaką wodę
   dostają. Kocioł idzie po krzywej; zawór stoi otwarty, gdy woda jest na poziomie nastawy lub
   niżej.
@@ -924,7 +970,7 @@ narzędziem.
 
 | Zakładka | Co pokazuje |
 |---|---|
-| Przegląd | Stan z przyczynami i to, czy **Sterowanie** jest włączone — administrator dostaje **Zmień w ustawieniach**, co otwiera stronę wtyczki w ustawieniach Home Assistanta, gdzie przełącza się sterowanie; jego płomień jest wypełniony, gdy palnik pali, a obrysowany w kolorze grzania, gdy kocioł jest wezwany do grzania między paleniami. Kafelki z wodą, o którą prosi wtyczka, zasilaniem, powrotem, temperaturą zewnętrzną, płomieniem i liczbą wołających pokoi, tak jak liczy je wtyczka — każdy pokój raz, nazwany tak, jak nazywa go wtyczka: dwa termostaty, którymi steruje termostat nadrzędny, to jeden pokój pod nazwą nadrzędnego. Dopóki Versatile Thermostat nie przekazał żadnego pokoju, kafelek mówi, by raz go przeładować. Administrator dostaje też odnośnik do strony Versatile Thermostat, gdzie są pokoje. Instalację narysowaną z ustawień, z obiegami, które teraz biorą wodę: tymi z wołającym pokojem, gdy wtyczka wzywa kocioł albo palnik pali na grzanie — a jedyny obieg zawsze wtedy. Obieg, który zasila i grzejniki, i podłogówkę, rozgałęzia się pod pompą na dwie gałęzie: grzejnik i pętlę podłogówki, osobno, każde podpisane pod spodem w szerokiej karcie. W wąskiej karcie obiegi są wymienione z nazwy pod rysunkiem. Modulację palnika: jej wartość teraz — **Palnik nie pali**, gdy sygnał płomienia mówi, że palnik nie pali, a nie 0 % —, najwyższą w dobie i średnią przy paleniu, ważoną czasem i liczoną tylko z czasu, gdy płomień palił; pod nimi ostatnie 24 h na wykresie 0–100 % z zaznaczonym najwyższym punktem. Linia urywa się, gdy palnik nie pali, więc kocioł, który podaje wtedy 0 %, nie pokazuje spadku do 0. Bez sygnału płomienia linia pokazuje wartości tak, jak je podaje kocioł, a średnia nie jest znana. Bez sygnału modulacji karta mówi, gdzie go przypisać: w ustawieniach wtyczki, **Sygnały kotła**, **Modulacja**. Krzywą grzewczą z „gdzie jesteśmy”, decyzjami z ostatnich 7 dni i podglądem zmian jej nachylenia i przesunięcia, rysowaną jak w instrukcjach kotłów: cieplej po lewej, zimniej po prawej; jej linie wyznaczają najniższą wodę i najwyższą, jaką przepuszcza instalacja — najniższą z maksimum obiegu (70 °C, gdy go nie ma), maksimum kotła i sterowania. Pod wykresem panel zmienia to, co może zmienić strona — nachylenie i przesunięcie, a na poziomie zaawansowanym rampę i odstęp decyzji — każde własną kontrolką, z krótkim tekstem o tym, co robi i czym ryzykuje; nachylenie i przesunięcie są rysowane na wykresie, przed i po, aż do zapisu. Kafelek **Progi VT** pokazuje dwa progi VT, jeśli wybrałeś je w **Zachowaniu sterowania**, z ich jednostkami; administrator zmienia je tam, przez własne `number.set_value` Home Assistanta. Przy progu urządzeń 1 jeden zawór lekko uchylony przy nastawie podtrzymuje pracę kotła. Tam, gdzie kocioł grzeje ciepłą wodę, kafelek **Ciepła woda** ([4.8](#48-ciepła-woda)). Ostatnie 24 h z recordera: woda, ciepła woda i jej zadana (przerywana), gdy są wskazane, i, każde na swoim pasku, kiedy VT wołał o ciepło (pomocnik, który przełącza jego kocioł centralny), płomień, ogrzewanie i ciepła woda — te, których encje są wskazane; wybierz albo odtwórz dowolną chwilę, a kafelki, schemat, krzywa i modulacja ją pokażą — modulacja ze znacznikiem w tej chwili i wartością z niej |
+| Przegląd | Stan z przyczynami i to, czy **Sterowanie** jest włączone — administrator dostaje **Zmień w ustawieniach**, co otwiera stronę wtyczki w ustawieniach Home Assistanta, gdzie przełącza się sterowanie; jego płomień jest wypełniony, gdy palnik pali, a obrysowany w kolorze grzania, gdy kocioł jest wezwany do grzania między paleniami. Kafelki z wodą, o którą prosi wtyczka, zasilaniem, powrotem, temperaturą zewnętrzną, płomieniem i liczbą wołających pokoi, tak jak liczy je wtyczka — każdy pokój raz, nazwany tak, jak nazywa go wtyczka: dwa termostaty, którymi steruje termostat nadrzędny, to jeden pokój pod nazwą nadrzędnego. Dopóki Versatile Thermostat nie przekazał żadnego pokoju, kafelek mówi, by raz go przeładować. Administrator dostaje też odnośnik do strony Versatile Thermostat, gdzie są pokoje. Instalację narysowaną z ustawień, z obiegami, które teraz biorą wodę: tymi z wołającym pokojem, gdy wtyczka wzywa kocioł albo palnik pali na grzanie — a jedyny obieg zawsze wtedy. Obieg, który zasila i grzejniki, i podłogówkę, rozgałęzia się pod pompą na dwie gałęzie: grzejnik i pętlę podłogówki, osobno, każde podpisane pod spodem w szerokiej karcie. W wąskiej karcie obiegi są wymienione z nazwy pod rysunkiem. Modulację palnika: jej wartość teraz — **Palnik nie pali**, gdy sygnał płomienia mówi, że palnik nie pali, a nie 0 % —, najwyższą w dobie i średnią przy paleniu, ważoną czasem i liczoną tylko z czasu, gdy płomień palił; pod nimi ostatnie 24 h na wykresie 0–100 % z zaznaczonym najwyższym punktem. Linia urywa się, gdy palnik nie pali, więc kocioł, który podaje wtedy 0 %, nie pokazuje spadku do 0. Bez sygnału płomienia linia pokazuje wartości tak, jak je podaje kocioł, a średnia nie jest znana. Bez sygnału modulacji karta mówi, gdzie go przypisać: w ustawieniach wtyczki, **Sygnały kotła**, **Modulacja**. Krzywą grzewczą z „gdzie jesteśmy”, decyzjami z ostatnich 7 dni i podglądem zmian jej nachylenia i przesunięcia, rysowaną jak w instrukcjach kotłów: cieplej po lewej, zimniej po prawej; jej linie wyznaczają najniższą wodę i najwyższą, jaką przepuszcza instalacja — najniższą z maksimum obiegu (70 °C, gdy go nie ma), maksimum kotła i sterowania. Gdy najniższej wody nie wpisano — kocioł standardowy albo zapisany jako niekondensacyjny przed tym pytaniem — strona pokazuje „—” i prosi o wartość z instrukcji kotła, nigdy 20 °C, które tylko zastępuje ją, gdy sterowanie czeka. Pod wykresem panel zmienia to, co może zmienić strona — nachylenie i przesunięcie, a na poziomie zaawansowanym rampę i odstęp decyzji — każde własną kontrolką, z krótkim tekstem o tym, co robi i czym ryzykuje; nachylenie i przesunięcie są rysowane na wykresie, przed i po, aż do zapisu. Kafelek **Progi VT** pokazuje dwa progi VT, jeśli wybrałeś je w **Zachowaniu sterowania**, z ich jednostkami; administrator zmienia je tam, przez własne `number.set_value` Home Assistanta. Przy progu urządzeń 1 jeden zawór lekko uchylony przy nastawie podtrzymuje pracę kotła. Tam, gdzie kocioł grzeje ciepłą wodę, kafelek **Ciepła woda** ([4.8](#48-ciepła-woda)). Ostatnie 24 h z recordera: woda, ciepła woda i jej zadana (przerywana), gdy są wskazane, i, każde na swoim pasku, kiedy VT wołał o ciepło (pomocnik, który przełącza jego kocioł centralny), płomień, ogrzewanie i ciepła woda — te, których encje są wskazane; wybierz albo odtwórz dowolną chwilę, a kafelki, schemat, krzywa i modulacja ją pokażą — modulacja ze znacznikiem w tej chwili i wartością z niej |
 | Palnik | Metryki palnika, krótkie palenia z udziałem tych poniżej 3 minut obok; palenia z ostatnich 24 h tak, jak widzi je monitor (ogrzewanie, ciepła woda, nieznane); jak długo trwały palenia ogrzewania, z wyróżnionymi krótkimi |
 | Zużycie | Gaz na stopniodzień i stopniodni; gaz na stopniodzień z ostatnich 12 tygodni, każdy tydzień od 14 stopniodni i z prawdopodobnym pasmem z rozrzutu dni tego domu; zmianę wobec przedwczoraj według przyczyn. Przy nieznanej wartości mówi, dlaczego |
 | Analizy | Sygnaturę energetyczną: gaz na grzanie każdego dnia wobec średniej temperatury zewnętrznej, osobno dni tylko obserwowane i dni pod sterowaniem, każde z dopasowaną linią, i obie porównane przy tej samej temperaturze, każda z prawdopodobnym zakresem; gdy oba zakresy na siebie zachodzą, mówi, że różnicy nie widać. Starty grzania palnika według godzin z ostatnich 4 tygodni |
@@ -1481,7 +1527,7 @@ Alarmy monitora. Informują; wtyczka dalej grzeje.
 | Spadające ciśnienie wody | spada przez kilka dni, z uwzględnieniem temperatury wody | szukaj wycieku |
 | Za gorące spaliny | powyżej ustawionych limitów — domyślnie ostrzeżenie powyżej 90 °C, poniżej czego sprawny kocioł kondensacyjny zostaje przy pełnej mocy, i alarm powyżej 100 °C, poniżej 120 °C, na które są plastikowe przewody spalinowe; dla ostrzeżenia najlepiej pasuje temperatura spalin z danych technicznych kotła przy pełnej mocy i wodzie 80/60 °C, plus 5 °C | umów serwis kotła |
 | Spaliny coraz cieplejsze od powrotu | spaliny cieplejsze od powrotu bardziej niż wcześniej: ostatnia doba wobec dni 4–8 wcześniej, przy podobnej mocy — w jednym paśmie 10 punktów modulacji wzrost o ponad 5 °C; bez sygnału modulacji ponad 10 °C, bo sama moc zmienia tę różnicę o 10–23 °C | umów serwis |
-| Częste starty | alarm: więcej startów w ostatniej godzinie niż limit — 12 albo 60 ÷ (czas blokady taktowania kotła + 2 min), gdy podasz ten czas, nigdy powyżej 12; ostrzeżenie: ponad 6 na godzinę przez ostatnie 3 godziny | sprawdź cykl w VT (10–15 min), krzywą i limity |
+| Częste starty | alarm: więcej startów w ostatniej godzinie niż limit — 12 albo 60 ÷ (czas blokady taktowania kotła + 2 min), gdy podasz ten czas, nigdy powyżej 12; ostrzeżenie: ponad 6 na godzinę przez ostatnie 3 godziny | sprawdź cykl w VT (10–15 min dla gazu, co najmniej 20 dla oleju), krzywą i limity |
 | Niestabilny zapłon | 3 lub więcej paleń na ogrzewanie gaśnie w ciągu minuty od zapłonu w jednym wezwaniu do grzania (w ciągu 15 minut, gdy wezwanie nie jest znane), bez poborów ciepłej wody — dowody dla tej reguły są słabe; gdy wskazano liczniki kotła nieudanych startów albo za słabego sygnału płomienia (zaawansowane, Sygnały kotła), zamiast tego: alarm przy wzroście o 3 lub więcej na którymkolwiek w ciągu doby — albo o liczbę prób zapłonu kotła, gdy ją podasz — i ostrzeżenie przy wzroście w 2 lub więcej z ostatnich 7 dni | zleć sprawdzenie |
 | Dryf histerezy c.o. | pasmo wł./wył. kotła z czasem się przesuwa: o więcej niż 3 °C od ostatniego dnia do dni 4–8 wcześniej (usterka) albo w ciągu tygodni — mediany dzienne z ostatniego tygodnia wobec tych z 3 tygodni kończących się 3 tygodnie wcześniej, o więcej niż 3 °C albo dwa razy zwykły rozrzut z dnia na dzień (powolny dryf, widać już około 1 °C na tydzień). Jego atrybut mówi, które | zleć sprawdzenie |
 | Brak przepływu: wszystkie zawory zamknięte przy pracującej pompie | woda nie ma którędy płynąć | sprawdź zawory albo obejście (bypass) |
@@ -1549,6 +1595,7 @@ Zgłoszenia w Naprawach dotyczące sterowania:
 | Brak oznak grzania kotła | sprawdź blokadę kotła, tryb letni albo gaz |
 | Sterowanie czeka na potwierdzenie z bramki | odczyt zwrotny nastawy nie ma wartości |
 | Opcji sterowania nie da się użyć | otwórz opcje i ustaw sterowanie ponownie |
+| Sterowanie czeka: czy kocioł jest niskotemperaturowy, czy standardowy? | odpowiedz w jej formularzu, z najniższą temperaturą wody z instrukcji kotła |
 | Reakcje na alarmy nie są już dostępne | te alarmy teraz tylko informują |
 | Krzywa grzewcza wygląda na za niską dla: … | korekta 3 h tak wysoko, jak może, większość pomieszczeń niedogrzana: najpierw podnieś krzywą, potem sprawdź grzejniki i ucieczkę ciepła |
 | … nie dochodzi do nastawy | korekta 3 h tak wysoko, jak może, jedno pomieszczenie niedogrzane: najpierw sprawdź jego grzejnik, zawór i okno, potem krzywą |
@@ -1574,7 +1621,7 @@ niepasujące do połączenia kotła, a przy ESPHome niepotwierdzony bezpieczny s
 | Ochrona przed mrozem należy teraz tylko do Versatile Thermostat | po aktualizacji: daj każdemu termostatowi preset ochrony przed mrozem w VT albo użyj trybu centralnego VT „Frost protection” |
 | Obieg grzewczy nie ma pomieszczeń | przy kilku obiegach: dodaj jego pomieszczenia albo usuń obieg |
 | Ogrzewanie podłogowe bez limitu temperatury wody | wpisz najwyższą temperaturę wody obiegu |
-| Krótkie cykle w VT: więcej startów kotła | ustaw w VT cykl tych pokoi na 10–15 minut |
+| Krótkie cykle w VT: więcej startów kotła | ustaw w VT cykl tych pokoi na co najmniej podaną liczbę minut (10 dla gazu, 20 dla oleju), a minimalny czas włączenia w VT na co najmniej podaną liczbę sekund (60, 240) |
 | Versatile Thermostat jest za stary dla wtyczki | zaktualizuj VT; do tego czasu sterowanie jest zablokowane |
 | Przeładuj raz Versatile Thermostat | przy pierwszej instalacji, gdy VT działa: uruchom ponownie Home Assistant albo przeładuj wpisy VT; do tego czasu wtyczka nie zna żadnego pokoju. Jego „Zatwierdź” sprawdza ponownie |
 | Kocioł centralny Versatile Thermostat nie liczy części termostatów | zaznacz w VT „Używane przez kocioł centralny” dla każdego, którego pokój grzeje ten kocioł; pominięty celowo (obejście) oznacz przez **Napraw** albo w formularzu jego obiegu (§4.10); termostat nadrzędny nad innymi termostatami VT nigdy nie jest wymieniany |
@@ -1777,10 +1824,10 @@ Najważniejsze — opisane, nie doradzane:
 | Sterowanie włączone (w **Trybie sterowania**) | wyłączone | włączone: wtyczka zapisuje do kotła; wyłączone: kocioł pracuje jak dotąd |
 | Tylko administratorzy (**Strona Kocioł w menu bocznym**) | wyłączone | włączone: użytkownicy, którzy nie są administratorami, przestają widzieć stronę „Kocioł” i nie mogą jej otworzyć, więc tracą szybki podgląd stanu kotła; karty zostają dla wszystkich ([4.12](#412-strona-kocioł-i-karty)) |
 | Krzywa grzewcza (strona Kocioł) | nachylenie 1,2 albo 0,5, gdy każdy pokój krzywej ma podłogówkę; przesunięcie 0 — zapisane raz, przy pierwszym zapisie ustawień sterowania | za strome albo za wysoko przesunięte marnuje gaz i każe palnikowi taktować; za niskie zostawia pomieszczenia zimne |
-| Rampa nastawy (zaawansowane, strona Kocioł) | 1 °C na minutę | szybciej obciąża kocioł i przegrzewa pokoje; wolniej później je nagrzewa |
+| Rampa nastawy (zaawansowane, strona Kocioł) | 1 °C na minutę, w górę i w dół (producenci ograniczają wzrost: Siemens RVL482, Danfoss ECL, Weil-McLain NURO; także spadek to wybór wtyczki, z jej symulacji) | szybciej: nagłe skoki mocy palnika, hałas w rurach i więcej startów; wolniej później nagrzewa pokoje |
 | Odstęp decyzji (zaawansowane, strona Kocioł) | 5 min | krócej szybciej idzie za pogodą, ale częściej zmienia wodę; włączanie grzania i tak idzie od razu za VT |
 | Dwa progi VT (**Zachowanie sterowania**) | podpowiadane encje VT; opcjonalne | tylko dla kafelka strony Kocioł; wtyczka nigdy ich nie czyta. Przy progu urządzeń 1 jeden lekko uchylony zawór podtrzymuje pracę kotła |
-| Najniższa temperatura wody | 20 °C (tymczasowo) | za niska: przy łagodnej pogodzie kocioł raz po raz sam staje, a kocioł niekondensacyjny skrapla się w kominie (wartość podaje jego instrukcja) |
+| Najniższa temperatura wody | według technologii kotła: kondensacyjny 20 °C (Vaillant VRC 470: 15 °C), niskotemperaturowy 40 °C (dyrektywa UE 92/42: 35–40 °C), standardowy bez wartości — z jego instrukcji (ASHRAE Guideline 36: 68 °C) | za niska: przy łagodnej pogodzie kocioł raz po raz sam staje, a kocioł, który nie kondensuje, skrapla się w kominie; za wysoka: woda cieplejsza, niż potrzebują pokoje |
 | Najwyższa temperatura wody obiegu | 70 °C, gdy pole puste | ogranicza każdą nastawę w obiegach zasilanych prosto z kotła; kocioł może ją przekroczyć o własną histerezę |
 | Jej alarm za gorącej wody | maksimum + 5 °C przez 10 min | tylko informacja; za wysoki przepuszcza prawdziwe przekroczenie bez słowa |
 | Korekta komfortu | wyłączona; po włączeniu do 3 °C (najwyżej 10 °C), rośnie najwyżej o 3 °C na dobę, gdy pomieszczenie nie dochodzi do nastawy od godziny; do 3 °C pod krzywą, gdy każde pomieszczenie ma ciepła pod dostatkiem | podnosi wodę dla pomieszczenia, które nie dochodzi do nastawy; ze strefami TPI może trzymać wodę wyżej i mnożyć starty palnika; pod krzywą pomieszczenie może wolniej się nagrzewać |
