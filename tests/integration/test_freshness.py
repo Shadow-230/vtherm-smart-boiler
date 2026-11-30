@@ -157,6 +157,56 @@ async def test_the_interfaces_own_mqtt_repeats_count_as_reports(
     assert heard == heard_then  # no longer listening
 
 
+@pytest.mark.usefixtures("mock_hass_config")
+async def test_the_firmwares_hot_water_and_counts_are_heard_too(
+    hass: HomeAssistant, freezer, mqtt_mock_entry: Callable[[], Any]
+) -> None:
+    """Hot water (``Tdhw``, ``TdhwSet``, ``dhw_enable``) and the boiler's two counts, once only in
+    the signals form's table, are heard on the firmware's topics too: their steady values earn a
+    limit from its repeats, as every other signal it publishes — and go stale once it stops."""
+    await mqtt_mock_entry()
+    base = "OTGW/value/otgw-1"
+    wanted = {
+        Signal.DHW_TEMPERATURE: ("sensor", "Tdhw", "48.5"),
+        Signal.DHW_SETPOINT: ("sensor", "TdhwSet", "50.0"),
+        Signal.DHW_ENABLED: ("binary_sensor", "dhw_enable", "ON"),
+        Signal.FAILED_IGNITIONS: ("sensor", "BurnerUnsuccessfulStarts", "3"),
+        Signal.FLAME_LOSSES: ("sensor", "FlameSignalTooLow", "0"),
+    }
+    registry = er.async_get(hass)
+    signals: dict[str, str] = {}
+    for signal, (domain, label, value) in wanted.items():
+        config: dict[str, Any] = {"name": label, "state_topic": f"{base}/{label}"}
+        config["unique_id"] = f"otgw-{label}"
+        if signal in (Signal.DHW_TEMPERATURE, Signal.DHW_SETPOINT):
+            config["unit_of_measurement"] = "°C"
+        async_fire_mqtt_message(
+            hass, f"homeassistant/{domain}/otgw-{label}/config", json.dumps(config)
+        )
+        await hass.async_block_till_done()
+        entity = registry.async_get_entity_id(domain, "mqtt", f"otgw-{label}")
+        assert entity is not None
+        signals[signal.value] = entity
+        async_fire_mqtt_message(hass, f"{base}/{label}", value)
+    panel = {"connection": "otgw_mqtt", "mqtt_top": "OTGW", "mqtt_node": "otgw-1"}
+    options = {
+        "signals": signals,
+        "boiler": panel | {"control_mode": "monitor", "heat_source": "gas", "type": "combi"},
+    }
+    entry = await set_up(hass, options)
+    coordinator = entry.runtime_data
+    for _ in range(4):  # four heartbeats (I13.2)
+        freezer.tick(60)
+        for _domain, label, value in wanted.values():
+            async_fire_mqtt_message(hass, f"{base}/{label}", value)
+        await hass.async_block_till_done()
+        await coordinator.async_refresh()
+    assert set(coordinator.reports.heard) == set(wanted)
+    for signal in wanted:
+        assert coordinator.max_age(signal) == 600.0
+        assert coordinator.transport.reading(signal).value is not None
+
+
 async def test_without_mqtt_nothing_is_heard(hass: HomeAssistant) -> None:
     """MQTT not set up: the report times stay Home Assistant's own — availability only."""
     boiler = FakeBoiler(hass, SIGNALS)

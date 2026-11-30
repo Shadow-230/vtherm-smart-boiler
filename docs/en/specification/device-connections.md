@@ -178,6 +178,11 @@ access:
         outdoor: Toutside
         flue_gas: Texhaust
         ch_setpoint: TSet
+        failed_ignitions: BurnerUnsuccessfulStarts
+        flame_losses: FlameSignalTooLow
+        dhw_temperature: Tdhw
+        dhw_setpoint: TdhwSet
+        dhw_enabled: dhw_enable
 ```
 
 `CS` lapses unless repeated, and `CH=0` stays until `CH=1` or a gateway reset. Without a thermostat
