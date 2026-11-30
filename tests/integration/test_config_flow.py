@@ -5770,7 +5770,9 @@ def test_the_boilers_facts_are_set_dropped_kept_hidden_and_shown_when_unreadable
         "signals": {"flame": "b.f", "failed_ignitions": "s.u"},
     }
     counter = {"failed_ignitions": "s.u"}
-    flow.apply_panel(options, flow.FAULTS, counter | {"anti_cycling_min": 7.0, "ignition_tries": 5.0})
+    flow.apply_panel(
+        options, flow.FAULTS, counter | {"anti_cycling_min": 7.0, "ignition_tries": 5.0}
+    )
     assert options["boiler"] == {"anti_cycling_min": 7.0, "ignition_tries": 5.0}
     assert EntryConfig.from_options(options).monitor.alarms.ignition_tries == 5
     flow.apply_panel(options, flow.FAULTS, counter | {"anti_cycling_min": 7.0})  # tries emptied
@@ -6449,9 +6451,7 @@ async def test_a_change_undone_is_no_change(hass: HomeAssistant, entities: dict[
     result = await configure(menu["flow_id"], {"next_step_id": "faults"})
     result = await configure(result["flow_id"], pressure)
     result = await configure(result["flow_id"], pressure)  # its limits revealed (I7), empty
-    assert result["description_placeholders"]["changes"] == (
-        "Unsaved changes: Faults and safety."
-    )
+    assert result["description_placeholders"]["changes"] == ("Unsaved changes: Faults and safety.")
     result = await configure(result["flow_id"], {"next_step_id": "faults"})
     result = await configure(result["flow_id"], {})
     assert result["description_placeholders"]["changes"] == "No unsaved changes."

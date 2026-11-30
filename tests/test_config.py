@@ -122,7 +122,6 @@ def test_minimal_options_get_cautious_defaults() -> None:
     assert config.installation.zones == ()
     assert config.installation.every_room
     assert config.weather is None
-    assert config.weather_max_age_s is None  # no age limit: availability only
     assert config.monitor.monitoring_days == 7.0
     assert config.monitor.monitor.modulation_scale is ModulationScale.RANGE
     assert config.parameters.value(ParameterKey.HEATING_THRESHOLD) == 15.0  # class default
@@ -211,29 +210,20 @@ def test_full_options() -> None:
     assert config.monitor.monitor.condensing_return == 55.0  # a gas boiler's dew point (I14.14)
     assert config.monitor.monitor.short_burn_s == 600.0
     assert config.monitor.monitor.diagnosis.min_days == 7.0
-    assert config.freshness == {Signal.FLOW: 600.0, Signal.PRESSURE: None}
     assert "sensor.mixed_flow" in config.watched_entities
     assert "weather.home" in config.watched_entities
 
 
 @pytest.mark.parametrize(
-    ("freshness", "signals", "weather"),
-    [
-        ({"outdoor": 600, "weather": 1800}, {Signal.OUTDOOR: 600.0}, 1800.0),
-        ({"outdoor": 600}, {Signal.OUTDOOR: 600.0}, None),
-        ({"weather": None}, {}, None),
-        ({}, {}, None),
-    ],
-    ids=["both", "sensor_only", "weather_none", "none"],
+    "freshness", [{"flow": 600, "weather": 1800}, {"flow": "soon"}, [60], "five minutes"]
 )
-def test_the_weather_entity_has_an_age_limit_of_its_own(
-    freshness: dict, signals: dict, weather: float | None
-) -> None:
-    """P-41 (X2): ``freshness["weather"]`` is the weather entity's own limit, taken out before
-    the signals are read — never the outdoor sensor's, never a signal; none by default."""
+def test_a_stored_freshness_section_is_not_read(freshness: object) -> None:
+    """I15.4 (the owner's decision 4 of 2026-11-30): the plugin decides the age limits — the
+    automatic ones its sources earn —, the user sets none: a freshness section still stored (the
+    migration to minor version 31 drops it) is read by nothing, whatever it holds."""
     config = EntryConfig.from_options(MINIMAL | {"weather": "weather.home", "freshness": freshness})
-    assert config.freshness == signals
-    assert config.weather_max_age_s == weather
+    assert not hasattr(config, "freshness")
+    assert not hasattr(config, "weather_max_age_s")
 
 
 def test_the_building_is_measured_only() -> None:
@@ -282,20 +272,18 @@ def test_unusable_options(options: dict, code: str) -> None:
 def test_unknown_keys_from_a_later_version_are_ignored_and_logged(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    """PB-68: a signal, parameter or freshness key this version does not know (an entry saved
-    by a later version, then a downgrade) is left out and logged, rather than stopping the
-    entry; what is known is still read. Negative: an empty unknown key logs nothing."""
+    """PB-68: a signal or parameter key this version does not know (an entry saved by a later
+    version, then a downgrade) is left out and logged, rather than stopping the entry; what is
+    known is still read. Negative: an empty unknown key logs nothing."""
     options = MINIMAL | {
         "signals": MINIMAL["signals"] | {"bogus": "a.b", "empty": ""},
         "parameters": {"nope": 1, "boiler_max_power": 24},
-        "freshness": {"flow": 600, "later": 300},
     }
     config = EntryConfig.from_options(options)
     assert config.signals == {Signal.FLAME: "binary_sensor.flame", Signal.FLOW: "sensor.flow"}
-    assert config.freshness == {Signal.FLOW: 600.0}
     assert config.parameters.value(ParameterKey.BOILER_MAX_POWER) == 24.0
     logged = caplog.text
-    for key in ("bogus", "nope", "later"):
+    for key in ("bogus", "nope"):
         assert key in logged
     assert "empty" not in logged
 
@@ -622,7 +610,6 @@ def test_the_form_lists_the_signals_in_their_precedence() -> None:
             "invalid_monitor",
             "flue_gas_warning",
         ),
-        (MINIMAL | {"freshness": {"flow": "soon"}}, "invalid_freshness", "flow"),
     ],
 )
 def test_unknown_stored_values_name_their_section(options: dict, code: str, subject: str) -> None:
@@ -673,11 +660,6 @@ def _floor_circuit(**values: object) -> dict:
                 ("flue_gas_warning", 500),
             )
         ),
-        (MINIMAL | {"freshness": {"flow": "nan"}}, "invalid_freshness", "flow"),
-        # Below a minute and not 0 (I6: 0 switches the limit off).
-        (MINIMAL | {"freshness": {"weather": 30}}, "invalid_freshness", "weather"),
-        (MINIMAL | {"freshness": {"flow": -60}}, "invalid_freshness", "flow"),
-        (MINIMAL | {"freshness": {"flow": False}}, "invalid_freshness", "flow"),
         (MINIMAL | {"boiler": {"condensing": "false"}}, "invalid_boiler", "condensing"),
         (MINIMAL | {"boiler": {"bypass": 1}}, "invalid_boiler", "bypass"),
     ],
@@ -699,7 +681,6 @@ def test_stored_numbers_at_the_form_bounds_are_kept() -> None:
     config = EntryConfig.from_options(
         _floor_circuit(max_flow=20, max_flow_alarm=100, max_flow_alarm_min=120)
         | {"monitor": {"flue_gas_warning": 40, "flue_gas_alarm": 200}}
-        | {"freshness": {"flow": 60, "weather": 86400, "return": None}}
     )
     circuit = config.installation.circuits[0]
     assert (circuit.max_flow, circuit.max_flow_alarm) == (20.0, 100.0)
@@ -707,8 +688,6 @@ def test_stored_numbers_at_the_form_bounds_are_kept() -> None:
         40.0,
         200.0,
     )
-    assert config.freshness[Signal.FLOW] == 60.0
-    assert config.weather_max_age_s == 86400.0
     floor = EntryConfig.from_options(UNDERFLOOR | {"monitor": {"flue_gas_warning": None}})
     assert floor.installation.circuits[0].max_flow == 40.0
     assert floor.monitor.monitoring_days == 7.0
@@ -747,7 +726,6 @@ SECTIONS_OF_ANOTHER_SHAPE = [
     ("circuits", ["main"], "invalid_circuit"),
     ("parameters", [], "invalid_parameters"),
     ("monitor", [], "invalid_monitor"),
-    ("freshness", [60], "invalid_freshness"),
     ("control", ["opentherm_gw"], "invalid_control"),
     ("control", "opentherm_gw", "invalid_control"),
 ]
@@ -1138,19 +1116,6 @@ def test_monitoring_only_keeps_a_stored_control_section_from_running() -> None:
     assert config.control.configured
     blockers = config_blockers(config.control, config.installation)
     assert blockers == ["control_mode_monitor"]
-
-
-def test_a_stored_zero_switches_a_freshness_limit_off() -> None:
-    """I6.5 (decision 9): nothing stored is the automatic limit; a stored 0 is the user's "no
-    limit" — availability only — for a signal and for the weather alike."""
-    from custom_components.vtherm_smart_boiler.config import FRESHNESS_OFF
-
-    config = EntryConfig.from_options(
-        MINIMAL | {"weather": "weather.home", "freshness": {"flow": 0, "weather": 0}}
-    )
-    assert config.freshness == {Signal.FLOW: FRESHNESS_OFF}
-    assert config.weather_max_age_s == FRESHNESS_OFF
-    assert EntryConfig.from_options(MINIMAL).weather_max_age_s is None
 
 
 @pytest.mark.parametrize(
