@@ -1398,6 +1398,8 @@ def test_the_text_values_are_degrees() -> None:
     assert (celsius["one_degree"], fahrenheit["one_degree"]) == ("1 °C", "1.8 °F")
     assert (celsius["cold_day_outdoor"], fahrenheit["cold_day_outdoor"]) == ("−15 °C", "5 °F")
     assert fahrenheit["comfort_gain"] == "0.27 °F"
+    # I14.21's raise: the switch-on difference + 1 K, 5 K without one — differences.
+    assert (fahrenheit["heat_now_step"], fahrenheit["heat_now_default"]) == ("1.8 °F", "9 °F")
     assert set(celsius) == set(fahrenheit) == set(TEXT_VALUES)
 
 

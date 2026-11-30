@@ -37,7 +37,7 @@ import type {
   HotWaterCharges,
   Installation,
 } from "./types";
-import { celsiusOf, entityCelsius } from "./units";
+import { celsiusOf, entityCelsius, toShown } from "./units";
 
 export const HOT_WATER_TAG = "vtherm-smart-boiler-hot-water";
 
@@ -206,10 +206,13 @@ export class SmartBoilerHotWater extends LitElement {
     return this.t(`heat_now_refusal.${code}`, { max: String(view.runs_max) });
   }
 
-  /** A setpoint in the entity's own unit: whole where it is whole. */
+  /** A setpoint the built-in "heat now" names — the raise, the original — in the entity's own
+   * unit, shown in Home Assistant's (I14.13): whole where it is whole. */
   private setpointText(value: number | null, unit: string | null): string {
-    if (value == null) return "—";
-    return `${formatNumber(value, this.language, Number.isInteger(value) ? 0 : 1)} ${unit ?? "°C"}`;
+    const celsius = celsiusOf(value, unit);
+    if (celsius == null) return "—";
+    const shown = toShown(celsius);
+    return formatTemperature(celsius, this.language, Math.abs(shown - Math.round(shown)) < 0.05 ? 0 : 1);
   }
 
   private t(key: string, values?: Record<string, string>): string {
