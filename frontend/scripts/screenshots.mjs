@@ -49,6 +49,14 @@ const VIEWS = [
   { name: "column-420-pl-combi-hot-water", width: 900, height: 900, query: "?combi=1&dhw=1&cards=1&column=420", scale: 2, cards: true, column: true },
   { name: "column-420-en", width: 900, height: 900, query: "?lang=en&cards=1&column=420", scale: 2, cards: true, column: true },
   { name: "desktop-pl-one-circuit", width: 1280, height: 900, query: "?one=1", scale: 1 },
+  // The owner, 2026-11-30: a circuit feeding radiators and underfloor split into two branches — on
+  // a phone in the dark, in a narrow card where its emitters' names show at their smallest, with
+  // four circuits on the page, and five in one wide card and on a phone.
+  { name: "phone-pl-one-circuit-dark", width: 390, height: 844, query: "?one=1&dark=1", scale: 2 },
+  { name: "column-520-en-one-circuit", width: 900, height: 900, query: "?lang=en&one=1&cards=1&column=520", scale: 2, cards: true, column: true },
+  { name: "desktop-pl-four-circuits", width: 1280, height: 900, query: "?circuits=4", scale: 2 },
+  { name: "wide-pl-five-circuits-dark", width: 1280, height: 1100, query: "?circuits=5&dark=1&cards=1&column=1200", scale: 1, cards: true, column: true },
+  { name: "phone-en-five-circuits", width: 390, height: 844, query: "?lang=en&circuits=5", scale: 2 },
   // The burner's modulation without its signal mapped: the card says where to map it.
   { name: "desktop-en-no-modulation", width: 1280, height: 900, query: "?lang=en&nomod=1", scale: 1 },
   // I14.12: the page's numbers changed on the curve card, the VT thresholds tile; a fresh entry

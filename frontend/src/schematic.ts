@@ -26,6 +26,20 @@ const TANK_WALL = 345;
 const TAP_END = 416;
 const HOT_Y = 216;
 const COLD_Y = 396;
+// A circuit that feeds both radiators and underfloor rooms (I14.16, N31; the owner, 2026-11-30):
+// below its pump its supply splits at a tee into two parallel branches, a radiator on the left and
+// a floor loop on the right with a clear gap between them; each returns on its own, and the two
+// returns join the circuit's return above a mixer's bypass (y 432). The two are shorter than a
+// single emitter, so each one's name fits under it, above the returns.
+const TEE_Y = 277;
+const BRANCH_TOP = 292; // where the two take their water
+const BRANCH_BOTTOM = 368; // where they give it back
+const COLLECTOR_Y = 414; // where their returns join
+const BRANCH_GAP = 32; // the least room between the two
+const BRANCH_SPAN = 180; // the most the two and their gap take, in a wide share of the width
+const BRANCH_MARGIN = 4; // inside the circuit's share of the width
+const BYPASS_CLEAR = 6; // clear of a mixer's bypass at x − 68, its own or the next circuit's
+const BRANCH_INSET = 11; // each name's outer end, in from its branch's outer side
 
 export interface Paths {
   body: string;
@@ -42,6 +56,12 @@ export interface Paths {
   floorOff: string;
   radOn: string;
   radOff: string;
+  /** A circuit feeding both: its radiator and its floor, in paths of their own, so each keeps its
+   * colours from its supply to its return. */
+  branchRadOn: string;
+  branchRadOff: string;
+  branchFloorOn: string;
+  branchFloorOff: string;
   flow: string;
   arrRed: string;
   arrBlue: string;
@@ -58,12 +78,21 @@ export interface CircuitDraw {
   kind: CircuitKind;
   /** What the circuit feeds: one kind, or a radiator and a floor side by side (I14.16, N31). */
   emitters: Emitter[];
+  /** A circuit feeding both: where its radiator and its floor are drawn. */
+  branches?: Branches;
   active: boolean;
   cx: number;
   /** The leftmost x its drawing reaches, its strokes included. */
   left: number;
   setting: number | null;
   need: number | null;
+}
+
+/** The two emitters of a circuit feeding both: each one's left and right x, its strokes and its
+ * branch's outer pipe included. */
+export interface Branches {
+  radiator: [number, number];
+  floor: [number, number];
 }
 
 export interface Label {
@@ -76,6 +105,10 @@ export interface Label {
   minor?: boolean;
   /** Ends at `x` instead of centring on it: a label left of the boiler never reaches its body. */
   end?: boolean;
+  /** Starts at `x` instead of centring on it. */
+  start?: boolean;
+  /** Smaller than the other words: an emitter's name under it. */
+  small?: boolean;
   /** A value's name, shown above it as one block, so the two cannot overlap at any width. */
   caption?: string;
   /** Wraps to the boiler's width: its state, which can be long. */
@@ -167,21 +200,34 @@ function emptyPaths(): Paths {
   return {
     body: "", gray: "", blue: "", red: "", mix: "", tapHot: "", tapCold: "", coilOn: "",
     coilOff: "", floorOn: "", floorOff: "", radOn: "", radOff: "", flow: "", arrRed: "",
-    arrBlue: "", valveOn: "", valveOff: "", pumps: "", pumpOn: "", pumpOff: "",
+    arrBlue: "", valveOn: "", valveOff: "", pumps: "", pumpOn: "", pumpOff: "", branchRadOn: "",
+    branchRadOff: "", branchFloorOn: "", branchFloorOff: "",
   };
 }
+
+/** How a radiator is drawn: its bars' top and bottom, each bar's width, and its paths. */
+interface RadiatorShape {
+  top: number;
+  bottom: number;
+  bar: number;
+  on: "radOn" | "branchRadOn";
+  off: "radOff" | "branchRadOff";
+}
+
+const RADIATOR: RadiatorShape = { top: 296, bottom: 384, bar: 10, on: "radOn", off: "radOff" };
 
 /** A radiator centred on `x`, `half` wide each side, between its supply (y 290) and return
  * (y 390) headers: its bars, and while it takes water a mark running down each, as the pipes
  * have (N22: before, only its headers moved). */
-function drawRadiator(p: Paths, x: number, half: number, on: boolean): void {
+function drawRadiator(p: Paths, x: number, half: number, on: boolean, shape = RADIATOR): void {
   const width = 2 * half;
-  const bars = Math.max(3, Math.round((width - 10) / 14.6) + 1);
-  const spacing = (width - 10) / (bars - 1);
+  const bars = Math.max(3, Math.round((width - shape.bar) / (shape.bar + 4.6)) + 1);
+  const spacing = (width - shape.bar) / (bars - 1);
   for (let bar = 0; bar < bars; bar++) {
     const left = x - half + bar * spacing;
-    p[on ? "radOn" : "radOff"] += `M${left.toFixed(1)} 296h10v88h-10Z`;
-    if (on) p.flow += `M${(left + 5).toFixed(1)} 300V380`;
+    p[on ? shape.on : shape.off] +=
+      `M${left.toFixed(1)} ${shape.top}h${shape.bar}v${shape.bottom - shape.top}h${-shape.bar}Z`;
+    if (on) p.flow += `M${(left + shape.bar / 2).toFixed(1)} ${shape.top + 4}V${shape.bottom - 4}`;
   }
 }
 
@@ -197,18 +243,50 @@ function drawFloor(p: Paths, x: number, half: number, from: number, to: number, 
   }
 }
 
-/** How far a radiator and a floor side by side (N31) reach each side of their circuit's centre:
- * right of a mixer's bypass (x − 68) and inside the circuit's share of the width. */
-function bothExtent(width: number): number {
-  return Math.min(60, width / 2 - 8);
+/** A floor loop between the x `left` and `right`, from BRANCH_TOP to BRANCH_BOTTOM, coming in and
+ * going out on its right — the outer side of a circuit feeding both; it moves while it takes
+ * water. */
+function drawBranchFloor(p: Paths, left: number, right: number, on: boolean): void {
+  let loop = `M${right} ${BRANCH_TOP}`;
+  [300, 317, 334, 351].forEach((y, k) => {
+    loop += `V${y}H${k % 2 ? right : left}`;
+  });
+  loop += `V${BRANCH_BOTTOM}`;
+  if (on) {
+    p.branchFloorOn += loop;
+    p.flow += loop;
+  } else {
+    p.branchFloorOff += loop;
+  }
+}
+
+/** Where a circuit feeding both draws its radiator and its floor: inside its share of the width,
+ * clear of its own mixer's bypass and of the next circuit's, at least BRANCH_GAP apart — in a
+ * narrow share both smaller. */
+function branchesOf(kind: CircuitKind, cx: number, width: number, next?: CircuitKind): Branches {
+  const clear = 3.5 + BYPASS_CLEAR; // how near a bypass's centre line, at its circuit's x − 68
+  let left = Math.max(cx - width / 2 + BRANCH_MARGIN, cx - BRANCH_SPAN / 2);
+  if (kind !== "direct") left = Math.max(left, cx - 68 + clear);
+  let right = Math.min(cx + width / 2 - BRANCH_MARGIN, left + BRANCH_SPAN);
+  if (next != null && next !== "direct") right = Math.min(right, cx + width - 68 - clear);
+  const gap = Math.min(44, Math.max(BRANCH_GAP, (right - left) / 4)); // a quarter, 32–44
+  const each = (right - left - gap) / 2;
+  return { radiator: [left, left + each], floor: [right - each, right] };
+}
+
+/** Where a circuit's return goes down to the boiler's: at x + 35 — for a circuit feeding both, at
+ * its floor's outer pipe if that comes first. With five circuits, a mixer next to it has its
+ * bypass at x + 40, which a joint at x + 35 would touch. */
+function returnOf(c: CircuitDraw): number {
+  return c.branches ? Math.min(c.cx + 35, c.branches.floor[1] - 3.5) : c.cx + 35;
 }
 
 /** The leftmost x a circuit's drawing reaches, its strokes included: a mixer's bypass, else its
  * emitters or its pump. */
-function leftOf(kind: CircuitKind, emitters: Emitter[], cx: number, width: number): number {
+function leftOf(kind: CircuitKind, emitters: Emitter[], cx: number, branches?: Branches): number {
   const pump = cx - 25 - 13.75;
   if (kind !== "direct") return cx - 68 - 3.5;
-  if (emitters.length > 1) return Math.min(pump, cx - bothExtent(width) - 0.5);
+  if (branches) return Math.min(pump, branches.radiator[0]);
   return Math.min(pump, emitters[0] === "radiator" ? cx - 41.5 : cx - 42 - 3);
 }
 
@@ -234,20 +312,24 @@ export function drawSchematic(installation: Installation, mode: Mode, active: Se
     const kind = circuitKind(circuit);
     const emitters = emittersOf(circuit);
     const cx = CIRCUITS_FROM + width * (k + 0.5);
+    const next = installation.circuits[k + 1];
+    const branches =
+      emitters.length > 1 ? branchesOf(kind, cx, width, next && circuitKind(next)) : undefined;
     return {
       id: circuit.id,
       name: circuit.name,
       kind,
       emitters,
+      ...(branches ? { branches } : {}),
       active: heat && active.has(circuit.id),
       cx,
-      left: leftOf(kind, emitters, cx, width),
+      left: leftOf(kind, emitters, cx, branches),
       setting: circuit.fixed_temperature,
       need: circuit.needed,
     };
   });
   const lastSupply = circuits.length ? circuits[circuits.length - 1].cx - 25 : 300;
-  const lastReturn = circuits.length ? circuits[circuits.length - 1].cx + 35 : 300;
+  const lastReturn = circuits.length ? returnOf(circuits[circuits.length - 1]) : 300;
 
   p.body += "M60 124a14 14 0 0 1 14-14h122a14 14 0 0 1 14 14v222a14 14 0 0 1-14 14h-122a14 14 0 0 1-14-14Z";
   const boilerFlows = heat || toTank;
@@ -285,39 +367,57 @@ export function drawSchematic(installation: Installation, mode: Mode, active: Se
 
   for (const c of circuits) {
     const sx = c.cx - 25;
-    const rx = c.cx + 35;
+    const rx = returnOf(c);
     const on = c.active;
     const mixing = c.kind !== "direct";
+    // A circuit feeding both splits below its pump; the others feed their emitter at y 290.
+    const fed = c.branches ? TEE_Y : 290;
     if (mixing) {
       add(`M${sx} ${SUPPLY_Y}V194`, on ? "red" : "gray", on);
-      add(`M${sx} 216V290`, on ? "mix" : "gray", on);
+      add(`M${sx} 216V${fed}`, on ? "mix" : "gray", on);
       for (const port of ["top", "bottom", "left"] as const) {
         p[on ? "valveOn" : "valveOff"] += valvePort(sx, 205, port);
       }
       add(`M${rx} 432H${c.cx - 68}V205H${sx - 11}`, on ? "blue" : "gray", on);
     } else {
-      add(`M${sx} ${SUPPLY_Y}V290`, on ? "red" : "gray", on);
+      add(`M${sx} ${SUPPLY_Y}V${fed}`, on ? "red" : "gray", on);
     }
     p.pumps += circle(sx, 252, 13);
     p[on ? "pumpOn" : "pumpOff"] += `M${sx - 7} 246L${sx + 7} 246L${sx} 260Z`;
     const supply = on ? (mixing ? "mix" : "red") : "gray";
-    if (c.emitters.length > 1) {
-      const extent = bothExtent(width);
-      const half = (extent - 4) / 2;
-      const left = c.cx - extent + half;
-      const right = c.cx + extent - half;
-      add(`M${c.cx - extent + 3} 290H${c.cx + extent - 3}`, supply, on);
-      drawRadiator(p, left, half, on);
-      drawFloor(p, right, half, right - half, right + half, on);
-      add(`M${c.cx - extent + 3} 390H${Math.max(rx, c.cx + extent - 3)}`, on ? "blue" : "gray", on);
+    const back = on ? "blue" : "gray";
+    if (c.branches) {
+      // Each branch's outer pipe, the radiator's right end and the floor's left side.
+      const [radLeft, radRight] = c.branches.radiator;
+      const [floorLeft, floorRight] = c.branches.floor;
+      const outerLeft = radLeft + 3.5;
+      const outerRight = floorRight - 3.5;
+      const radEnd = radRight - 3.5;
+      // The tee, then a branch each way from it: to the radiator's top, to the floor's.
+      p[supply] += circle(sx, TEE_Y, 3);
+      add(`M${sx} ${TEE_Y}H${outerLeft}V${BRANCH_TOP}H${radEnd}`, supply, on);
+      add(`M${sx} ${TEE_Y}H${outerRight}V${BRANCH_TOP}`, supply, on);
+      const radWidth = radRight - radLeft;
+      drawRadiator(p, (radLeft + radRight) / 2, radWidth / 2 - 0.5, on, {
+        top: BRANCH_TOP + 6,
+        bottom: BRANCH_BOTTOM - 6,
+        bar: Math.round(Math.min(10, radWidth / 5) * 10) / 10,
+        on: "branchRadOn",
+        off: "branchRadOff",
+      });
+      drawBranchFloor(p, floorLeft + 3, outerRight, on);
+      // Each branch's return down its outer side, to where the two join the circuit's return.
+      add(`M${radEnd} ${BRANCH_BOTTOM}H${outerLeft}V${COLLECTOR_Y}H${rx}`, back, on);
+      add(`M${outerRight} ${BRANCH_BOTTOM}V${COLLECTOR_Y}H${rx}`, back, on);
+      if (rx < outerRight - 6) p[back] += circle(rx, COLLECTOR_Y, 3);
     } else if (c.emitters[0] === "radiator") {
       add(`M${sx} 290H${c.cx + 38}`, supply, on);
       drawRadiator(p, c.cx + 0.5, 41.5, on);
-      add(`M${c.cx - 38} 390H${rx}`, on ? "blue" : "gray", on);
+      add(`M${c.cx - 38} 390H${rx}`, back, on);
     } else {
       drawFloor(p, c.cx, 42, sx, rx, on);
     }
-    add(`M${rx} 390V${RETURN_Y}`, on ? "blue" : "gray", on);
+    add(`M${rx} ${c.branches ? COLLECTOR_Y : 390}V${RETURN_Y}`, back, on);
   }
   return { paths: p, circuits, hotWater };
 }
@@ -389,6 +489,21 @@ export function schematicView(inputs: LiveInputs): Schematic {
           ? t("schematic.other_need", { value: formatTemperature(c.need, language, 0) })
           : t(`schematic.${c.kind}`);
     labels.push({ kind: "text", x: c.cx, y: 520, text: fed, minor: true });
+    if (c.branches) {
+      // Each emitter's name under it, above the returns, held in from the branches' outer pipes:
+      // the radiator's from its left, the floor's to its right — one row while the share of the
+      // width holds both, else one row each.
+      const rows = circuits.length > 2;
+      const named = { kind: "text", minor: true, small: true } as const;
+      labels.push({
+        ...named, x: c.branches.radiator[0] + BRANCH_INSET, y: rows ? 382 : 391, start: true,
+        text: t("schematic.emitter_radiator"),
+      });
+      labels.push({
+        ...named, x: c.branches.floor[1] - BRANCH_INSET, y: rows ? 400 : 391, end: true,
+        text: t("schematic.emitter_floor"),
+      });
+    }
   }
   return { paths, circuits, hotWater, mode, labels, flame };
 }
