@@ -4,7 +4,7 @@
 
 Status: current. **The plugin does not read these files yet.** Today the same facts are in its
 code. This document records them device by device, in the format the plugin will read after the
-first release ([the plan](../development/plans/plan-device-templates.md)). Names and values are
+first release ([the plan](../development/plans/plan-device-templates-2.md)). Names and values are
 in English in every language.
 
 ## 1. Three layers

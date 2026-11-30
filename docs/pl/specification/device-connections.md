@@ -4,7 +4,7 @@
 
 Status: aktualny. **Wtyczka jeszcze nie czyta tych plików.** Dziś te same fakty są w jej kodzie.
 Ten dokument zapisuje je urządzenie po urządzeniu, w formacie, który wtyczka będzie czytać po
-pierwszym wydaniu ([plan](../../en/development/plans/plan-device-templates.md)). Nazwy i wartości są
+pierwszym wydaniu ([plan](../../en/development/plans/plan-device-templates-2.md)). Nazwy i wartości są
 po angielsku w każdym języku.
 
 ## 1. Trzy warstwy
