@@ -1183,7 +1183,7 @@ def heating_fields(
             fields.append("modulation_scale")
         if key == "outdoor":  # asked of every boiler (X2), so the weather is too
             fields.append(WEATHER)
-    relay =interface_connection(options) is Connection.RELAY
+    relay = interface_connection(options) is Connection.RELAY
     if (advanced and not relay) or _parameter_unreadable(options, "max_ch_setpoint"):
         fields.append("max_ch_setpoint")
     if advanced and any(
