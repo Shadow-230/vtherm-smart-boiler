@@ -403,7 +403,9 @@ read as "no demand".
 
 **Reload.** Saving the options reloads the integration: while control holds the boiler, it is
 handed back and taken again (a relay goes to its rest state and back). The unload writes the
-history's copy, so the setup that follows reads the recorder only for the seconds between.
+history's copy, so the setup that follows reads the recorder only for the seconds between. A
+save of only the level or the page's sidebar settings reloads nothing (`NOT_RELOADED`), and the
+history is not read again at all.
 
 **Heat now** (I14.21, `heat_now.py`, its rules in `core/heat_now.py`). Where the boiler has a
 tank and the user picked the hot-water setpoint's writable entity, a run — started by the page's

@@ -229,8 +229,8 @@ the last 8 days, and older days as far back as the recorder reaches, up to a yea
 only once it moves past a small band (0.1 K, 0.02 bar, 1 point), so a gateway's tiny jitter does not
 fill the memory; a day already summarised is not read again, but for the last four weeks after a
 change of settings. The plugin also keeps its own copy of these 8 days. After a restart or a
-settings save it reads the copy, then only what the recorder got since — seconds or minutes, not
-8 days. The copy is written every hour and when Home Assistant stops. If anything about it is in
+settings save that reloads it it reads the copy, then only what the recorder got since — seconds
+or minutes, not 8 days. The copy is written every hour and when Home Assistant stops. If anything about it is in
 doubt — the first start, other entities, another unit, a new plugin version, more than 8 days
 down — the plugin reads the 8 days from the recorder as before. It does so only once Home
 Assistant has started, the last day first, then the rest in small steps. Until then the figures

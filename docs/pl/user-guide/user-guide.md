@@ -244,8 +244,8 @@ ostatnie 8 dni i starsze dni tak daleko, jak sięga rejestrator, do roku wstecz.
 zapisywana dopiero, gdy zmieni się o więcej niż mały próg (0,1 K, 0,02 bar, 1 punkt), więc drobne
 drgania bramki nie zapełniają pamięci; dzień już podsumowany nie jest czytany ponownie, poza
 ostatnimi czterema tygodniami po zmianie ustawień. Wtyczka trzyma też własną kopię tych 8 dni. Po
-ponownym uruchomieniu albo zapisie ustawień czyta kopię, a potem tylko to, co rejestrator dostał
-od tego czasu — sekundy albo minuty, a nie 8 dni. Kopia jest zapisywana co godzinę i przy
+ponownym uruchomieniu albo zapisie ustawień, który ją przeładowuje, czyta kopię, a potem tylko to,
+co rejestrator dostał od tego czasu — sekundy albo minuty, a nie 8 dni. Kopia jest zapisywana co godzinę i przy
 zatrzymaniu Home Assistant. Gdy coś w niej budzi wątpliwość — pierwszy start, inne encje, inna
 jednostka, nowa wersja wtyczki, przestój dłuższy niż 8 dni — wtyczka czyta 8 dni z rejestratora
 jak dawniej. Robi to dopiero, gdy Home Assistant już wystartował: najpierw ostatnią dobę, potem

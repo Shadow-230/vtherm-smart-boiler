@@ -419,7 +419,8 @@ jako „brak zapotrzebowania”.
 **Przeładowanie.** Zapisanie opcji przeładowuje integrację: jeśli sterowanie trzyma kocioł, jest
 on oddawany i przejmowany ponownie (przekaźnik przechodzi w stan spoczynkowy i z powrotem).
 Wyładowanie zapisuje kopię historii, więc następna konfiguracja czyta z rejestratora tylko sekundy
-pomiędzy.
+pomiędzy. Zapis samego poziomu albo ustawień strony w menu bocznym niczego nie przeładowuje
+(`NOT_RELOADED`) i historia nie jest wtedy czytana wcale.
 
 **Grzej teraz** (I14.21, `heat_now.py`, jego zasady w `core/heat_now.py`). Tam, gdzie kocioł ma
 zasobnik, a użytkownik wskazał zapisywalną encję zadanej ciepłej wody, uruchomienie — przez

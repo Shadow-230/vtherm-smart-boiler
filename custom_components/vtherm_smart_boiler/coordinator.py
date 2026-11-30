@@ -728,8 +728,9 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             await self._async_save_alive()
             await self._store.async_save(self._stored_data())
         await self._async_save_rooms()
-        # The history's copy, so the setup that follows — a reload: every options save — reads
-        # the recorder only since now.
+        # The history's copy, so the setup that follows — a reload: every options save but one of
+        # only the level or the page's sidebar settings (``NOT_RELOADED``) — reads the recorder
+        # only since now.
         await self._async_save_history(at_stop=True)
         if self.forecasts is not None:
             await self.forecasts.async_stop()

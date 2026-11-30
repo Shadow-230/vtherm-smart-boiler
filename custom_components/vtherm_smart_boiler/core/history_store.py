@@ -2,11 +2,12 @@
 
 Home Assistant's recorder keeps every state the history is rebuilt from, so a start used to read
 eight days of it, entity by entity — at every restart and at every reload of the entry, an
-options save included. The copy keeps what the history held when it was written; a start reads
-it, then the recorder only from where it ends (the gap). Whatever is in doubt is not used, and
-the recorder is read as before (``history_from_stored`` says why): another format or plugin
-version, other entities, units or reading rules, a copy older than the window or newer than now,
-anything that does not parse. Two more checks need Home Assistant and are made by the caller with
+options save that reloads it included. The copy keeps what the history held when it was
+written; a start reads it, then the recorder only from where it ends (the gap). Whatever is in
+doubt is not used, and the recorder is read as before (``history_from_stored`` says why):
+another format or plugin version, other entities, units or reading rules, a copy older than the
+window or newer than now, anything that does not parse. Two more checks need Home Assistant and
+are made by the caller with
 ``recorder_covers`` (the recorder's purge has passed the gap's start) and ``gap_start`` (a
 downtime across the copy's end).
 
