@@ -13705,3 +13705,21 @@ async def test_a_held_cap_left_is_released_until_its_entity_shows_it(rig: Rig) -
     assert len(cap.writes) == count  # shown: done
     assert cap_state(rig) is None
     assert issue(rig, "modulation_cap_not_released") is None
+
+
+def test_an_outdoor_state_stored_before_i14_11_reads_as_the_cold_day() -> None:
+    """I14.11: a store from before holds the last value held, or none — read as the cold-day
+    value with no effective one, its mean kept, so the next step without a reading takes the
+    last day's mean afresh; a stored state of another shape is refused."""
+    from custom_components.vtherm_smart_boiler.control import _outdoor
+    from custom_components.vtherm_smart_boiler.core.curve import OutdoorSource
+
+    for old in ("held", "none"):
+        stored = {"average": 3.0, "effective": 3.0, "source": old, "updated_at": 100.0}
+        state = _outdoor(stored)
+        assert (state.source, state.effective, state.average) == (OutdoorSource.COLD_DAY, None, 3.0)
+        assert state.updated_at == 100.0
+    kept = _outdoor({"average": 3.0, "effective": 6.5, "source": "average_24h", "updated_at": 1.0})
+    assert (kept.source, kept.effective) == (OutdoorSource.AVERAGE, 6.5)
+    with pytest.raises(ValueError, match="not an outdoor mean"):
+        _outdoor([3.0])

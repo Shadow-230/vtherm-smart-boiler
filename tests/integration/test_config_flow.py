@@ -6216,3 +6216,12 @@ def test_hidden_cap_answers_stay_as_stored() -> None:
     options = {"level": "simple", "control": dict(stored)}
     apply_control_behaviour(options, {"vt_boiler_helper": "input_boolean.vt"})
     assert options["control"] == stored | {"vt_boiler_helper": "input_boolean.vt"}
+
+
+def test_an_implausible_stored_parameter_is_fixed_on_the_boiler_step() -> None:
+    """I14.11: the boiler's are the only parameters entered — a stored one the last check finds
+    implausible (a hand edit) is shown on the boiler step, whatever its subject."""
+    from custom_components.vtherm_smart_boiler.config_flow import problem_step
+
+    for subject in ("boiler_min_power", "gas_at_max_power", None):
+        assert problem_step("implausible_parameter", subject) == "boiler"
