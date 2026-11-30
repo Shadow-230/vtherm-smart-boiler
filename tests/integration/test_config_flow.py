@@ -6201,16 +6201,16 @@ async def test_the_options_menu_shows_what_applies_and_closing_keeps_nothing(
 ) -> None:
     """I7, decisions 2 and 3: an entry from before the control mode offers control as before;
     monitoring only chosen, no control set up — no control;
-    the advanced level, the monitor's thresholds (I8, E2; no building since I14.11); the level
-    and "Save and finish" last. The connection and the mode are items of their own; a
-    connection whose entry stored no mode asks it at once (I8, D1). The menu names what
-    changed; closing the window saves nothing."""
+    the advanced level, the monitor's thresholds (I8, E2; no building since I14.11); the Boiler
+    page in the sidebar (I14.22), the level and "Save and finish" last. The connection and the
+    mode are items of their own; a connection whose entry stored no mode asks it at once (I8,
+    D1). The menu names what changed; closing the window saves nothing."""
     entry_id = await _entry(hass, _rich_options(entities))
     before = copy.deepcopy(dict(hass.config_entries.async_get_entry(entry_id).options))
     menu = await hass.config_entries.options.async_init(entry_id)
     assert menu["menu_options"] == [
         "connection", "mode", "signals", "freshness", "boiler", "circuit_1", "control",
-        "level_hidden", "save",
+        "sidebar", "level_hidden", "save",
     ]  # fmt: skip
     configure = hass.config_entries.options.async_configure
     result = await configure(menu["flow_id"], {"next_step_id": "connection"})
@@ -6221,7 +6221,7 @@ async def test_the_options_menu_shows_what_applies_and_closing_keeps_nothing(
     result = await configure(result["flow_id"], {"next_step_id": "level_hidden"})
     result = await configure(result["flow_id"], {"level": "advanced"})
     # I14.14: no monitor item without a flue-gas sensor; I14.11: no building.
-    assert result["menu_options"][-3:] == ["add_circuit", "level", "save"]
+    assert result["menu_options"][-4:] == ["add_circuit", "sidebar", "level", "save"]
     assert "building" not in result["menu_options"]
     assert result["description_placeholders"]["changes"] == (
         "Unsaved changes: Connection and boiler type, Control mode, Level of detail."

@@ -1241,11 +1241,12 @@ def _forget_latch_issue(hass: HomeAssistant, entry: ConfigEntry) -> None:
 async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Reload for a change of the options only: a reload hands control back and starts a new
     session, which a new title or preference — the options' level of detail too, which changes
-    only what they show — must not cause."""
-    from .const import LEVEL
+    only what they show — must not cause. The Boiler page's sidebar settings are applied at once
+    instead, without a reload (I14.22)."""
+    from .const import NOT_RELOADED
 
     def meaningful(options: Mapping[str, Any]) -> dict[str, Any]:
-        return {key: value for key, value in options.items() if key != LEVEL}
+        return {key: value for key, value in options.items() if key not in NOT_RELOADED}
 
     coordinator = getattr(entry, "runtime_data", None)
     if coordinator is None or meaningful(entry.options) != meaningful(coordinator.options):
@@ -1261,6 +1262,13 @@ async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> Non
                 )
         # Not running (its setup failed): whatever changed, it is set up again.
         await hass.config_entries.async_reload(entry.entry_id)
+        return
+    from .panel import async_apply_page_settings
+
+    try:
+        await async_apply_page_settings(hass, entry)
+    except Exception:  # a display's matter: the save is made all the same
+        logging.getLogger(__name__).exception("The Boiler page's sidebar settings failed")
 
 
 def _remove_stale_entities(

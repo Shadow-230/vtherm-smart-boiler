@@ -466,7 +466,7 @@
     "step": {
       "init": {
         "title": "Smart Boiler for Versatile Thermostat options",
-        "description": "{changes}\n\nEach section returns here once confirmed; nothing is saved until you choose “Save and finish”, which checks everything, saves it and reloads the integration once: while control holds the boiler, it is handed back and taken again (a relay goes to its rest state and back). Changing only the level reloads nothing. Closing this window discards the unsaved changes.",
+        "description": "{changes}\n\nEach section returns here once confirmed; nothing is saved until you choose “Save and finish”, which checks everything, saves it and reloads the integration once: while control holds the boiler, it is handed back and taken again (a relay goes to its rest state and back). Changing only the level or the Boiler page in the sidebar reloads nothing. Closing this window discards the unsaved changes.",
         "menu_options": {
           "connection": "Connection and boiler type",
           "mode": "Control mode",
@@ -481,6 +481,7 @@
           "circuit_4": "Circuit: {circuit_4}",
           "add_circuit": "Add circuit",
           "monitor": "Monitor thresholds",
+          "sidebar": "Boiler page in the sidebar",
           "level": "Level of detail",
           "level_hidden": "Level of detail (some hidden advanced settings are active)",
           "control": "Control device (experimental)",
@@ -554,6 +555,22 @@
         "data_description": {
           "level": "Simple shows the essentials; advanced shows every parameter.",
           "restore_defaults": "When switching to simple: tick to reset the advanced tuning — control's curve shape and behaviour, the alarm reactions, the monitor's thresholds — to its defaults. Facts about the installation stay. Unticked, the tuning stays active but hidden."
+        }
+      },
+      "sidebar": {
+        "title": "Boiler page in the sidebar",
+        "description": "How the Boiler page shows in Home Assistant's sidebar. Saved at “Save and finish” and applied at once, without reloading the plugin: control goes on as before. Home Assistant's own Dashboards page lists only its own dashboards and cannot list this page, so its settings are here.",
+        "data": {
+          "shown": "Show in the sidebar",
+          "title": "Title",
+          "icon": "Icon",
+          "admins_only": "Administrators only"
+        },
+        "data_description": {
+          "shown": "On (default): the page is in the sidebar. Off: the page is gone, and its address no longer opens it; the cards on your dashboards stay. The same as the switch “Page in the sidebar” on the plugin's device. Applied at “Save and finish”.",
+          "title": "The page's name in the sidebar. Empty (default): “Boiler”, in Home Assistant's language. A long name is cut short in a narrow sidebar.",
+          "icon": "The page's icon in the sidebar, such as mdi:water-boiler (default). Empty brings the default back.",
+          "admins_only": "Off (default): every user sees the page, and only an administrator can change anything on it. On: users who are not administrators no longer see the page or open it, so they lose the boiler's status at a glance. The cards on dashboards stay for everyone."
         }
       },
       "signals": {
@@ -994,7 +1011,8 @@
       "vt_helper_not_input_boolean": "Pick an on/off helper (input_boolean).",
       "vt_helper_missing": "This helper does not exist in Home Assistant.",
       "dhw_control_used_by_control": "Control writes or reads this entity: pick your own hot-water entity, one the plugin does not set.",
-      "dhw_control_of_vt": "This entity belongs to Versatile Thermostat: pick the hot-water entity of your boiler or gateway, never a room's thermostat."
+      "dhw_control_of_vt": "This entity belongs to Versatile Thermostat: pick the hot-water entity of your boiler or gateway, never a room's thermostat.",
+      "invalid_icon": "Write the icon with its set, such as mdi:water-boiler; Home Assistant cannot draw an icon without it."
     }
   },
   "selector": {

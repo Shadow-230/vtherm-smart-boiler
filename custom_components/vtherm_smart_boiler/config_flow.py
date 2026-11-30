@@ -41,7 +41,7 @@ from homeassistant.config_entries import (
     ConfigFlowResult,
     OptionsFlow,
 )
-from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
+from homeassistant.const import STATE_OFF, STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import entity_registry as er
@@ -90,6 +90,7 @@ from .const import (
     LEVEL_SIMPLE,
     MONITOR,
     MQTT_DOMAIN,
+    NOT_RELOADED,
     NOT_SIGNALS,
     OPENTHERM_GW_DOMAIN,
     PARAMETERS,
@@ -97,6 +98,10 @@ from .const import (
     RELAY_READS,
     RELAY_SIGNALS,
     SETUP_LEFT,
+    SIDEBAR,
+    SIDEBAR_ADMINS_ONLY,
+    SIDEBAR_ICON,
+    SIDEBAR_TITLE,
     SIGNALS,
     VT_DOMAIN,
     WEATHER,
@@ -163,6 +168,7 @@ from .core.metrics import ModulationScale
 from .core.parameters import Estimate, ParameterKey, ParameterSet, Source
 from .core.relay import TIMER_MIN_S, RelayPowerOn, RelayReports, RelayRest, RelayTimer
 from .core.signals import SIGNAL_SPECS, Signal, SignalKind
+from .panel import PANEL_ICON, page_settings
 from .transport.entities import (
     read_bounds,
     read_grid,
@@ -398,6 +404,54 @@ def level_schema(options: dict[str, Any]) -> vol.Schema:
     )
 
 
+# I14.22: the switch "Page in the sidebar", shown in the Boiler page's sidebar settings where it
+# runs and applied at "Save and finish" — its state, never stored in the options.
+SIDEBAR_SHOWN = "shown"
+SIDEBAR_SWITCH_KEY = "sidebar_page"  # the switch's key in its unique ID (``switch.py``)
+
+
+def sidebar_schema(options: Mapping[str, Any], shown: bool | None = None) -> vol.Schema:
+    """I14.22 (the owner, 2026-11-30): the Boiler page's sidebar settings — whether it is in the
+    sidebar (the switch, where it runs; ``None``: not shown), its title (empty: its translated
+    name), its icon and whether only administrators see it (off: everyone, as before)."""
+    settings = page_settings(options)
+    fields: dict[Any, Any] = {}
+    if shown is not None:
+        fields[vol.Required(SIDEBAR_SHOWN, default=shown)] = selector.BooleanSelector()
+    fields[_optional(SIDEBAR_TITLE, {SIDEBAR_TITLE: settings.title})] = selector.TextSelector()
+    fields[_optional(SIDEBAR_ICON, {SIDEBAR_ICON: settings.icon})] = selector.IconSelector(
+        selector.IconSelectorConfig(placeholder=PANEL_ICON)
+    )
+    fields[vol.Required(SIDEBAR_ADMINS_ONLY, default=settings.admins_only)] = (
+        selector.BooleanSelector()
+    )
+    return vol.Schema(fields)
+
+
+def sidebar_problem(user_input: Mapping[str, Any]) -> str | None:
+    """An icon Home Assistant cannot draw: one named without its set ("mdi:…")."""
+    icon = str(user_input.get(SIDEBAR_ICON) or "").strip()
+    return "invalid_icon" if icon and ":" not in icon else None
+
+
+def apply_sidebar(options: dict[str, Any], user_input: Mapping[str, Any]) -> None:
+    """The sidebar settings answered, each stored only where it is not the default — so an entry
+    keeps no section of them until one is changed."""
+    title = str(user_input.get(SIDEBAR_TITLE) or "").strip()
+    icon = str(user_input.get(SIDEBAR_ICON) or "").strip()
+    stored: dict[str, Any] = {}
+    if title:
+        stored[SIDEBAR_TITLE] = title
+    if icon and icon != PANEL_ICON:
+        stored[SIDEBAR_ICON] = icon
+    if user_input.get(SIDEBAR_ADMINS_ONLY) is True:
+        stored[SIDEBAR_ADMINS_ONLY] = True
+    if stored:
+        options[SIDEBAR] = stored
+    else:
+        options.pop(SIDEBAR, None)
+
+
 # --- the first panels: how the boiler is connected, and the control mode (I6) ----------------
 
 CONNECTION = "connection"
@@ -501,8 +555,9 @@ def mode_due(options: Mapping[str, Any], asked_before: Mapping[str, Any]) -> boo
 
 def _meaningful(options: Mapping[str, Any]) -> dict[str, Any]:
     """The options a save reloads the entry for: all but the level of detail, which changes only
-    what the settings show (``__init__.py`` ``_async_options_updated``)."""
-    return {key: value for key, value in options.items() if key != LEVEL}
+    what the settings show, and the Boiler page's sidebar settings, applied without a reload
+    (I14.22; ``__init__.py`` ``_async_options_updated``)."""
+    return {key: value for key, value in options.items() if key not in NOT_RELOADED}
 
 
 def mode_schema(options: dict[str, Any], control_on: bool | None = None) -> vol.Schema:
@@ -4201,6 +4256,9 @@ class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
         self._unreadable: list[str] = []
         # The new relay whose separate-contact tick was asked again (PB-45).
         self._contact_asked_for: str | None = None
+        # I14.22: whether the Boiler page is in the sidebar, answered in its settings and
+        # applied at "Save and finish" through its switch; ``None``: as it is.
+        self._shown_wish: bool | None = None
 
     @property
     def options(self) -> dict[str, Any]:  # type: ignore[override]
@@ -4299,7 +4357,7 @@ class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
             item
             for section in (
                 "connection", "mode", INTERFACE, "signals", "freshness", "boiler", "circuit",
-                *CONTROL_ITEMS, "monitor",
+                *CONTROL_ITEMS, "monitor", "sidebar",
             )
             if section_shown(self.options, section)
             for item in menu_items(self.options, section)
@@ -4343,6 +4401,64 @@ class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
                 apply_page(self.options, user_input)
                 return await self._after(PAGE_STEP)
         return self._form(step_id=PAGE_STEP, data_schema=page_schema(self.options), errors=errors)
+
+    async def async_step_sidebar(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """I14.22: the Boiler page's sidebar settings (the owner, 2026-11-30), saved with the
+        others at "Save and finish" and applied at once, without a reload — so a new title
+        never hands control back. Whether the page is in the sidebar is its switch's, shown
+        here where it runs and switched at the save."""
+        errors: dict[str, str] = {}
+        options = self.options
+        if user_input is not None:
+            if SIDEBAR_SHOWN in user_input:
+                self._shown_wish = bool(user_input[SIDEBAR_SHOWN])
+            if (problem := sidebar_problem(user_input)) is None:
+                apply_sidebar(options, user_input)
+                return await self._after("sidebar")
+            errors[SIDEBAR_ICON] = problem
+            options = copy.deepcopy(options)  # the answers shown again, not stored
+            apply_sidebar(options, user_input)
+        return self._form(
+            step_id="sidebar",
+            data_schema=sidebar_schema(options, self._shown_in_form()),
+            errors=errors,
+        )
+
+    def _sidebar_switch(self) -> str | None:
+        """The switch "Page in the sidebar" of the running entry, where it runs; else ``None``
+        — the entry not running, the switch disabled."""
+        if getattr(self.config_entry, "runtime_data", None) is None:
+            return None
+        hass: HomeAssistant = self.hass
+        unique_id = f"{self.config_entry.entry_id}_{SIDEBAR_SWITCH_KEY}"
+        entity_id = er.async_get(hass).async_get_entity_id("switch", DOMAIN, unique_id)
+        state = None if entity_id is None else hass.states.get(entity_id)
+        return entity_id if state is not None and state.state in (STATE_ON, STATE_OFF) else None
+
+    def _switch_on(self, entity_id: str) -> bool:
+        state = self.hass.states.get(entity_id)
+        return state is not None and state.state == STATE_ON
+
+    def _shown_in_form(self) -> bool | None:
+        entity_id = self._sidebar_switch()
+        if entity_id is None:
+            return None
+        return self._switch_on(entity_id) if self._shown_wish is None else self._shown_wish
+
+    async def _async_apply_shown(self) -> None:
+        """The page put in the sidebar or taken out as answered, through its switch — as the
+        switch itself does; nothing where the answer is its state, or the switch no longer runs.
+        Its new settings follow once the options are saved."""
+        wish, self._shown_wish = self._shown_wish, None
+        entity_id = self._sidebar_switch()
+        if wish is None or entity_id is None or wish == self._switch_on(entity_id):
+            return
+        service = "turn_on" if wish else "turn_off"
+        await self.hass.services.async_call(
+            "switch", service, {"entity_id": entity_id}, blocking=True
+        )
 
     async def async_step_level_hidden(
         self, user_input: dict[str, Any] | None = None
@@ -4426,6 +4542,7 @@ class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
             return await self.async_step_confirm_blocking()
         if (refused := await self._async_apply_wish()) is not None:
             return refused
+        await self._async_apply_shown()
         entry = self.config_entry
         if entry.state in (ConfigEntryState.SETUP_ERROR, ConfigEntryState.SETUP_RETRY):
             # The failed setup left no update listener to reload it (H9): the new options are

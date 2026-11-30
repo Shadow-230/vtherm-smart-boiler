@@ -59,6 +59,13 @@ ZONES = "zones"
 BUILDING = "building"
 # I14.4: the sections the setup left for later, kept in the options until confirmed there.
 SETUP_LEFT = "setup_left"
+# I14.22: the Boiler page's sidebar settings — its title, its icon and whether only
+# administrators see it; with the level, what a save applies without reloading the entry.
+SIDEBAR = "sidebar"
+SIDEBAR_TITLE = "title"
+SIDEBAR_ICON = "icon"
+SIDEBAR_ADMINS_ONLY = "admins_only"
+NOT_RELOADED = frozenset({LEVEL, SIDEBAR})
 REFERENCE_ROOM = "reference_room"  # removed in I8.1; the migration drops what is stored
 MONITOR = "monitor"
 FRESHNESS = "freshness"
