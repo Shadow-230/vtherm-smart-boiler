@@ -230,6 +230,25 @@ relay (an on/off boiler): uncomment the relay block in `configuration.yaml` (and
 separate relay contact". The firmware MQTT path needs a broker in the LXC and `mqtt_topic` in
 `configuration.yaml` — only if the stub route fails.
 
+The hot-water tank: the stand-alone configuration (`standalone.yaml`) also has one, for the
+plugin's "heat now". The boiler heats it by its own setpoint, 50 °C, and its own switch-on
+difference, 5 K: it starts when the tank is more than 5 K below the setpoint and stops at the
+setpoint, and the heating pauses meanwhile. A changed setpoint counts at once. The tank rests at
+48 °C and loses no heat by itself, so it changes only with draws and charges. The setpoint you
+write is `number.boiler_sim_dhw_setpoint` (40–65 °C): the simulator keeps what is written there
+through a restart and a crash, as a gateway keeps the setpoint it was sent. The gateway stub shows
+the tank's temperature (`sensor.otgw_sim_boiler_dhw_temp`, OpenTherm ID 26), the setpoint the
+boiler confirms (`sensor.otgw_sim_boiler_dhw_setpoint`, ID 56) and hot water switched on
+(`binary_sensor.otgw_sim_boiler_master_dhw_enabled`); the simulator shows the boiler's switch-on
+difference as EMS-ESP does, as −5 K (`sensor.boiler_sim_dhw_hysteresis`). The stub of every
+gateway configuration also shows the boiler's ignition counts: failed burner starts
+(`sensor.otgw_sim_boiler_unsuccessful_burner_starts`, ID 113) and flame losses
+(`sensor.otgw_sim_boiler_flame_signal_too_low`, ID 114). They start at 0, are kept through a
+restart, and read 0 after a gateway reset until the gateway reads them again. For the stand-alone
+role, `setup_instance.py` makes the boiler a single-function one with a tank and picks all these
+entities. It skips an entry that is already there, so an instance set up before needs to be
+cleared and set up again.
+
 The simulated house, `average` in every configuration, follows a change with a time constant of
 22 h: a room at 20 °C cools about 0.65 K in an hour at +3 °C with the heating off (L16; 40 h
 before 2026-11-22). In `configuration.yaml` the bedroom, the SmartPI zone, is light and has a
@@ -256,19 +275,32 @@ available — T3 brings VT's safety mode about with it), `set_window` (a room's 
 open or closed; the room loses heat five times as fast while it is open), `reset_gateway` and
 `restart_device` (a lost command with a trace), `relay_restart` (seen, or with `reported: false`
 unseen), `relay_wifi_loss`, `relay_switch` (an automation or its button), `set_wall_setpoint`,
-`set_fault` — the stub's own `opentherm_gw.reset_gateway`, the options (control switched through them: "Control mode", "Control on", I11), and
+`set_fault`; with the tank, `draw_hot_water` (a tap runs, and the tank cools), `set_tank` (the
+tank's temperature, or the boiler's own setpoint or difference, set at once), `hold_dhw_charge` (no
+charge, as when the boiler's hot-water timer is outside its program) and `freeze_dhw_setpoint` (the
+confirmed setpoint stops following, at once or after a few more writes); and on any
+configuration `ignition_faults` (failed starts and flame losses raise the counts) and
+`reset_ignition_counters` (both counts back to 0, as a service technician resets them) — the
+stub's own `opentherm_gw.reset_gateway`, the options (control switched through them: "Control mode", "Control on", I11), and
 the test-only fault injector `j4_faults` (on instance 1, by `configuration.yaml`): `monitor` (the
 plugin's own monitor fails, or works again), `restart_with_stores` (the entry stopped, its stores
 replaced or removed as a crash, a lost file or another version leaves them, and started again;
 with `options`, `minor_version` and `leftovers`, the entry as an earlier version stored it and
-the entities it left, so Home Assistant runs the plugin's migrations at the start),
-`restore_entry` (the entry's own options and minor version back, those leftovers removed),
+the entities it left, so Home Assistant runs the plugin's migrations at the start; with
+`heat_now`, the plugin's "heat now" store too), `restore_entry` (the entry's own options and minor version back, those leftovers removed),
 `stored_entry` (the entry's version, minor version and options, as a response) and
 `remove_options` (answers taken from its options, as an entry made before 0.2.2 lacks them). It is
 sent to the test Home Assistant only and is never part of the plugin's release. Y1 and Y2 start
 the entry as the two earlier betas stored it, made by each tag's own setup script and base walk
 (`devenv/j4/upgrade_stores.py`), and put the instance's entry back after
-(`devenv/j4/upgrade.py`). Instance 1's
+(`devenv/j4/upgrade.py`). Z1 to Z8 run on the stand-alone instance, with its tank
+(`devenv/j4/tank.py`): "heat now" in a normal run (Z1), its 30-minute wait between runs (Z2), its
+limit of 5 runs a day (Z3), a boiler that stops confirming the setpoint — three tries 3 minutes
+apart, then none, and the repair issue (Z4) —, and a run cut short by a clean restart (Z5) or a
+crash (Z6). Each starts with the plugin's "heat now" store emptied by `restart_with_stores`, so an
+earlier scenario's runs hold none back. Z7 checks the ignition counts: a true 0 reads as 0, more
+than 2 rises in a day raise the alarm, and a reset counts nothing; Z8, run a day after Z7, checks
+the week's warning. Instance 1's
 `configuration.yaml` also holds `input_boolean.j4_circuit_asks`, the switch through which E7's
 circuit run by other automation asks for heat; E7 adds that circuit through "Add circuit" and
 removes it at its end. Its `input_boolean.j4_set_control` drives the automation "J4 set
@@ -284,7 +316,8 @@ reads: the installation, the curve with a draft that saves nothing, the days and
 back from Home Assistant's list of panels (I14.22, `devenv/j4/sidebar.py`). Their results come
 from entity states and the simulator's command counters (attributes of
 `sensor.boiler_sim_persistent_writes`: commands per path, `ch_writes`, `relay_commands`,
-`dhw_enable_writes`; its state counts only writes of type persistent). The starts criterion
+`dhw_enable_writes`, and with the tank `dhw_setpoint_writes` and `dhw_setpoint_log`, the writes
+to its setpoint, through restarts too; its state counts only writes of type persistent). The starts criterion
 (decision 8 of `docs/en/development/plans/plan-0.2.3.md`; `docs/en/specification/scope.md`, fixed values) reads the monitor's starts per hour
 over 24 h at +8 °C and at −5 °C, each with a ±3 K daily outdoor swing, against the boiler's own
 regulation's, with the rooms as warm as under it (comfort parity): at most 1.10 times its starts,
