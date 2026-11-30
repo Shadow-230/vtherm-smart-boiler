@@ -25,7 +25,7 @@
         },
         "data_description": {
           "control_mode": "No default: chosen on purpose. Only the modes the connection can do are offered.",
-          "technology": "Condensing (default), low-temperature or standard — EU Directive 92/42's types; the data plate or the manual says which. Condensing boilers get condensing flue-gas limits and are judged on how often they condense. It also sets the lowest water temperature's default: {hard_min_default} for a condensing boiler; {hard_min_low_temperature} for a low-temperature one, which the directive defines as running continuously at {low_temperature_from}–{hard_min_low_temperature}; none for a standard one — its manual's value is asked. A wrong answer warns late or for nothing, skews the verdict, and may let a boiler that does not condense run too cool.",
+          "technology": "Condensing (default), low-temperature or standard — EU Directive 92/42's types; the data plate or the manual says which. Condensing boilers get condensing flue-gas limits and are judged on how often they condense. It also sets the lowest water temperature's default: {hard_min_default} for a condensing boiler; {hard_min_low_temperature} for a low-temperature one, which the directive defines as running continuously at {low_temperature_from}–{hard_min_low_temperature}; none for a standard one — its manual's value is asked. A wrong answer warns late or for nothing, skews the boiler diagnosis, and may let a boiler that does not condense run too cool.",
           "dhw_priority": "On (default): during hot water the rooms get no heat — a combi, or a tank on a three-way valve. Off: both run together. A wrong answer makes the \"boiler gives no heat\" sensor wrong during hot water."
         }
       },
@@ -176,7 +176,7 @@
           "pressure_high_alarm": "High pressure alarm"
         },
         "data_description": {
-          "boiler_min_power": "Lowest heating power from the manual, in kW. A building load often below it means the boiler must cycle; a wrong value skews the verdict.",
+          "boiler_min_power": "Lowest heating power from the manual, in kW. A building load often below it means the boiler must cycle; a wrong value skews the boiler diagnosis.",
           "boiler_max_power": "Highest heating power in kW. With the minimum and the modulation it estimates heat output; a wrong value skews heat and gas estimates.",
           "max_ch_setpoint": "Highest flow temperature in heating. Flow above it points to hot water, and control never writes above it. Too low: heating counts as hot water, and rooms stay cold in hard frost.",
           "gas_use": "Off by default: no question about gas, and no gas figure. On: the gas meter below or, without one, the boiler's gas rates — gas per degree-day, measured or estimated, and the change in use. For a relay, a gas meter also proves the boiler heats. Switched off, what you entered stays, hidden, for when you switch it on again.",
@@ -238,7 +238,7 @@
       },
       "monitor": {
         "title": "Monitor",
-        "description": "The flue-gas limits, for a condensing boiler with a flue-gas sensor. Every other judgement of the monitor has its value in the plugin: the condensing return from the fuel, the short burn, the days of data and the verdict's window; the start and ignition limits follow the boiler's anti-cycling time and ignition tries where you give them in the boiler's section.",
+        "description": "The flue-gas limits, for a condensing boiler with a flue-gas sensor. Every other judgement of the monitor has its value in the plugin: the condensing return from the fuel, the short burn, the days of data and the diagnosis's window; the start and ignition limits follow the boiler's anti-cycling time and ignition tries where you give them in the boiler's section.",
         "data": {
           "flue_gas_warning": "Flue gas warning",
           "flue_gas_alarm": "Flue gas alarm"
@@ -250,7 +250,7 @@
       },
       "control": {
         "title": "Control (experimental)",
-        "description": "How the plugin writes to the boiler: a flow setpoint, or on and off through a relay. Until you switch control on, nothing changes; you may switch it on from the first day, even without a verdict. VT's central boiler still decides whether to heat: keep it, with its two commands on the helper picked in Control behaviour, never on the boiler. The boiler's connection decides the path.",
+        "description": "How the plugin writes to the boiler: a flow setpoint, or on and off through a relay. Until you switch control on, nothing changes; you may switch it on from the first day. VT's central boiler still decides whether to heat: keep it, with its two commands on the helper picked in Control behaviour, never on the boiler. The boiler's connection decides the path.",
         "data": {
           "write_path": "Write path"
         },
@@ -521,7 +521,7 @@
         "data_description": {
           "control_on": "On: the plugin controls the boiler as the control items set it (experimental). Off: it hands the boiler back to its own controller at once. Applied at \"Save and finish\". While something keeps control from running, it waits; the control state says why.",
           "control_mode": "No default: chosen on purpose. Only the modes the connection can do are offered.",
-          "technology": "Condensing (default), low-temperature or standard — EU Directive 92/42's types; the data plate or the manual says which. Condensing boilers get condensing flue-gas limits and are judged on how often they condense. It also sets the lowest water temperature's default: {hard_min_default} for a condensing boiler; {hard_min_low_temperature} for a low-temperature one, which the directive defines as running continuously at {low_temperature_from}–{hard_min_low_temperature}; none for a standard one — its manual's value is asked. A wrong answer warns late or for nothing, skews the verdict, and may let a boiler that does not condense run too cool.",
+          "technology": "Condensing (default), low-temperature or standard — EU Directive 92/42's types; the data plate or the manual says which. Condensing boilers get condensing flue-gas limits and are judged on how often they condense. It also sets the lowest water temperature's default: {hard_min_default} for a condensing boiler; {hard_min_low_temperature} for a low-temperature one, which the directive defines as running continuously at {low_temperature_from}–{hard_min_low_temperature}; none for a standard one — its manual's value is asked. A wrong answer warns late or for nothing, skews the boiler diagnosis, and may let a boiler that does not condense run too cool.",
           "dhw_priority": "On (default): during hot water the rooms get no heat — a combi, or a tank on a three-way valve. Off: both run together. A wrong answer makes the \"boiler gives no heat\" sensor wrong during hot water."
         }
       },
@@ -721,7 +721,7 @@
           "pressure_high_alarm": "High pressure alarm"
         },
         "data_description": {
-          "boiler_min_power": "Lowest heating power from the manual, in kW. A building load often below it means the boiler must cycle; a wrong value skews the verdict.",
+          "boiler_min_power": "Lowest heating power from the manual, in kW. A building load often below it means the boiler must cycle; a wrong value skews the boiler diagnosis.",
           "boiler_max_power": "Highest heating power in kW. With the minimum and the modulation it estimates heat output; a wrong value skews heat and gas estimates.",
           "max_ch_setpoint": "Highest flow temperature in heating. Flow above it points to hot water, and control never writes above it. Too low: heating counts as hot water, and rooms stay cold in hard frost.",
           "gas_use": "Off by default: no question about gas, and no gas figure. On: the gas meter below or, without one, the boiler's gas rates — gas per degree-day, measured or estimated, and the change in use. For a relay, a gas meter also proves the boiler heats. Switched off, what you entered stays, hidden, for when you switch it on again.",
@@ -783,7 +783,7 @@
       },
       "monitor": {
         "title": "Monitor",
-        "description": "The flue-gas limits, for a condensing boiler with a flue-gas sensor. Every other judgement of the monitor has its value in the plugin: the condensing return from the fuel, the short burn, the days of data and the verdict's window; the start and ignition limits follow the boiler's anti-cycling time and ignition tries where you give them in the boiler's section.",
+        "description": "The flue-gas limits, for a condensing boiler with a flue-gas sensor. Every other judgement of the monitor has its value in the plugin: the condensing return from the fuel, the short burn, the days of data and the diagnosis's window; the start and ignition limits follow the boiler's anti-cycling time and ignition tries where you give them in the boiler's section.",
         "data": {
           "flue_gas_warning": "Flue gas warning",
           "flue_gas_alarm": "Flue gas alarm"
@@ -795,7 +795,7 @@
       },
       "control": {
         "title": "Control (experimental)",
-        "description": "How the plugin writes to the boiler: a flow setpoint, or on and off through a relay. Until you switch control on, nothing changes; you may switch it on from the first day, even without a verdict. VT's central boiler still decides whether to heat: keep it, with its two commands on the helper picked in Control behaviour, never on the boiler. The boiler's connection decides the path.",
+        "description": "How the plugin writes to the boiler: a flow setpoint, or on and off through a relay. Until you switch control on, nothing changes; you may switch it on from the first day. VT's central boiler still decides whether to heat: keep it, with its two commands on the helper picked in Control behaviour, never on the boiler. The boiler's connection decides the path.",
         "data": {
           "write_path": "Write path"
         },
@@ -1255,15 +1255,15 @@
         }
       },
       "verdict": {
-        "name": "Control verdict",
+        "name": "Diagnosis",
         "state": {
-          "worth_it": "Worth enabling",
-          "not_worth_it": "Not worth enabling",
+          "fine": "Fine",
+          "worth_a_look": "Worth a look",
           "not_enough_data": "Not enough data yet"
         },
         "state_attributes": {
-          "days_left_out": {
-            "name": "Days left out (under control)"
+          "days_under_control": {
+            "name": "Days under control"
           },
           "provisional": {
             "name": "Provisional"
@@ -1281,43 +1281,40 @@
               "own_year": "This house's own year"
             }
           },
+          "burn_split_guessed": {
+            "name": "Hot-water burns guessed"
+          },
           "sizing": {
             "name": "Boiler output against the house's design load"
           },
           "reasons": {
             "name": "Reasons",
             "state": {
-              "monitored_days": "Days monitored",
+              "monitored_days": "Days watched",
               "heating_burns": "Heating burns counted",
               "frequent_starts": "Frequent starts",
+              "some_starts": "A moderate number of starts",
               "few_starts": "Few starts",
-              "start_loss_high": "Starts waste fuel: much is lost to starting and stopping (the EST/GASTEC field trial)",
-              "start_loss_low": "Burns long enough: little fuel lost to starting and stopping",
+              "start_loss_high": "Much fuel lost to starts",
+              "start_loss_low": "Little fuel lost to starts",
               "low_condensing": "Little condensing",
-              "some_condensing": "Condensing part of the time: below the goal for this fuel (Butcher 2004)",
+              "some_condensing": "Condensing part of the time",
               "good_condensing": "Good condensing",
-              "condensing_unknown": "Condensing not known: no return temperature or too little of it",
-              "load_often_below_min_power": "The house often needs less than the boiler's lowest output and the boiler then switches on and off; information only as it does not cycle fast (HEM-VAL-05)",
-              "load_below_min_fast_cycles": "The house often needs less than the boiler's lowest output and the boiler cycles fast: a likely cause of its starts (HEM-VAL-05)",
-              "load_below_min_large_boiler": "The house often needs less than the boiler's lowest output and that output is half its design load or more: the boiler is too large for mild days (Bennett and Elwell 2020)",
-              "load_rarely_below_min_power": "The building's load rarely below the boiler's minimum power",
-              "load_unknown": "The building's load not known",
-              "criteria_judged": "Too few criteria could be judged to say control is not worth enabling",
-              "no_burner_signal": "No burner (flame) signal is mapped: without it there is no verdict"
-            }
-          },
-          "changed_by_control": {
-            "name": "Changed by control",
-            "state": {
-              "true": "Changed by control",
-              "false": "Not changed by control: control mainly changes condensing and can add starts when the house needs less than the boiler's lowest output"
+              "condensing_unknown": "Condensing not checked",
+              "load_often_below_min_power": "Mild days: the boiler heats in rounds",
+              "load_below_min_fast_cycles": "Mild days: short rounds",
+              "load_below_min_large_boiler": "Mild days: the boiler is too large",
+              "load_sometimes_below_min_power": "Mild days: sometimes in rounds",
+              "load_rarely_below_min_power": "Mild days: rarely in rounds",
+              "load_unknown": "Mild days not checked",
+              "checks_made": "Too few checks so far",
+              "no_burner_signal": "No flame signal linked"
             }
           },
           "detail": {
             "name": "Detail",
             "state": {
-              "estimate_only": "Estimate only: the building model rests on rough defaults rather than on values entered or measured with confidence",
-              "water_not_controlled": "Not changed: here control does not set the water temperature — through a relay or without water-temperature control"
+              "estimate_only": "The house is only roughly estimated so far: enter its heat loss or wait until it is measured"
             }
           },
           "reasons_text": {
@@ -2015,7 +2012,7 @@
             "name": "Hysteresis drift: what is missing"
           },
           "verdict": {
-            "name": "Control verdict",
+            "name": "Boiler diagnosis",
             "state": {
               "available": "Available",
               "degraded": "Degraded: works from weaker inputs",
@@ -2023,10 +2020,10 @@
             }
           },
           "verdict_missing": {
-            "name": "Control verdict: missing"
+            "name": "Boiler diagnosis: missing"
           },
           "verdict_missing_text": {
-            "name": "Control verdict: what is missing"
+            "name": "Boiler diagnosis: what is missing"
           },
           "comfort_correction": {
             "name": "Comfort correction",
@@ -2259,14 +2256,6 @@
             "name": "Blocked by",
             "state": {
               "boiler_link_lost": "Boiler link lost: control waits until it has been back for a minute"
-            }
-          },
-          "verdict": {
-            "name": "Verdict",
-            "state": {
-              "worth_it": "Worth enabling",
-              "not_worth_it": "Not worth enabling: control may still be switched on",
-              "not_enough_data": "Not enough data: control may start without a verdict"
             }
           },
           "blockers": {

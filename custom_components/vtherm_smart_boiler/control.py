@@ -1632,7 +1632,7 @@ class ControlUnit:
         thermostat, Home Assistant starting, VT's central boiler and its helper (I12). The rooms
         are VT's own (I12.11), so none can be of another kind. The monitoring period holds
         nothing back: control may be switched on from the first day (the user's decision of
-        2026-10-08); the monitor's verdict is advice shown beside it."""
+        2026-10-08); the boiler diagnosis is not read here (I15.3)."""
         config = self._coordinator.config
         found: list[str] = []
         link = self._coordinator.link

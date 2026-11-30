@@ -386,7 +386,8 @@ async def test_every_feature_names_its_missing_input(
     assert missing_text(code, "en") in attributes[f"{feature}_missing_text"]
     assert missing_text(code, "pl")
     if status == "inactive" and feature != "verdict" and code not in RUN_TIME_CODES:
-        # The verdict says it itself (S-43); the rooms are known at run time only (I12.11).
+        # The diagnosis (code "verdict") says it itself (S-43); the rooms are known at run time
+        # only (I12.11).
         keys = created(hass, entry)
         for key in FEATURE_ENTITIES.get(_feature(feature), ()):
             assert not any(k == key or k.startswith(f"{key}_") for k in keys), key

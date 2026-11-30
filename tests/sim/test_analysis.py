@@ -9,6 +9,7 @@ from custom_components.boiler_sim.profiles import BOILERS, HOUSES, radiator_zone
 
 from custom_components.vtherm_smart_boiler.core.alarms import AlarmKind
 from custom_components.vtherm_smart_boiler.core.analysis import ReportUnit, analyse
+from custom_components.vtherm_smart_boiler.core.diagnosis import Diagnosis
 from custom_components.vtherm_smart_boiler.core.history import History
 from custom_components.vtherm_smart_boiler.core.monitor import MonitorOptions
 from custom_components.vtherm_smart_boiler.core.parameters import (
@@ -21,7 +22,6 @@ from custom_components.vtherm_smart_boiler.core.report import Cause
 from custom_components.vtherm_smart_boiler.core.series import Series
 from custom_components.vtherm_smart_boiler.core.signal_check import OutdoorStatus
 from custom_components.vtherm_smart_boiler.core.signals import Signal
-from custom_components.vtherm_smart_boiler.core.verdict import Verdict
 from sim.simulator import DAY, DhwSchedule, Scenario, daily_cycle, entered_parameters, simulate
 
 MEANS = [8.0, 6.0, 4.0, 2.0, 5.0, 7.0, 3.0, 1.0, 0.0]
@@ -65,7 +65,7 @@ def test_analysis_of_a_simulated_week() -> None:
     assert result.at == now
     assert result.week.observed_s == pytest.approx(7 * DAY)
     assert result.day.observed_s == pytest.approx(DAY)
-    assert result.verdict.verdict is not Verdict.NOT_ENOUGH_DATA
+    assert result.diagnosis.diagnosis is not Diagnosis.NOT_ENOUGH_DATA
     assert set(TRENDS) <= set(result.trends)
     assert not any(alarm.active for alarm in result.trends.values())
     assert result.report is not None
@@ -115,7 +115,7 @@ def test_analysis_with_minimal_signals() -> None:
     )
     history = simulate(scenario).history
     result = analyse(history, entered_parameters(boiler), MonitorOptions(), 2 * DAY)
-    assert result.verdict.verdict is Verdict.NOT_ENOUGH_DATA
+    assert result.diagnosis.diagnosis is Diagnosis.NOT_ENOUGH_DATA
     assert AlarmKind.PRESSURE_FALLING not in result.trends
     assert result.outdoor is None
     assert result.fit is None
@@ -127,10 +127,10 @@ def test_a_non_condensing_boiler_gets_no_flue_gas_trend() -> None:
     trend is left to condensing boilers."""
     from dataclasses import replace
 
-    from custom_components.vtherm_smart_boiler.core.verdict import VerdictOptions
+    from custom_components.vtherm_smart_boiler.core.diagnosis import DiagnosisOptions
 
     history, params, now, days = simulated_week(MILD)
-    options = MonitorOptions(verdict=replace(VerdictOptions(), condensing_boiler=False))
+    options = MonitorOptions(diagnosis=replace(DiagnosisOptions(), condensing_boiler=False))
     result = analyse(history, params, options, now, days)
     assert AlarmKind.FLUE_GAS_RISING not in result.trends
     assert AlarmKind.PRESSURE_FALLING in result.trends

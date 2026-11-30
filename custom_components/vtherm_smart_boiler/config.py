@@ -47,7 +47,6 @@ from .control_config import (
     Connection,
     ControlMode,
     ControlOptions,
-    WritePath,
     boiler_class_for,
     curve_emitters,
     exponent_before,
@@ -73,6 +72,7 @@ from .core.alarms import (
 from .core.comfort_rules import TRIM_MAX_K
 from .core.controller import CORRECTION_DAY_K, CORRECTION_MAX_K
 from .core.curve import CURVE_REFERENCE_OUTDOOR_C
+from .core.diagnosis import DiagnosisOptions, good_condensing_for
 from .core.heat_now import DEFAULT_DIFFERENCE_K
 from .core.heat_now import STEP_K as HEAT_NOW_STEP_K
 from .core.installation import (
@@ -100,7 +100,6 @@ from .core.metrics import DEFAULT_SHORT_BURN_S, ModulationScale, condensing_retu
 from .core.monitor import MonitorOptions
 from .core.parameters import Estimate, ParameterKey, ParameterSet, Source
 from .core.signals import SIGNAL_PRECEDENCE, Signal
-from .core.verdict import VerdictOptions, good_condensing_for
 from .units import format_difference, format_temperature
 
 _LOGGER = logging.getLogger(__name__)
@@ -134,14 +133,14 @@ CIRCUIT_BOUNDS: Mapping[str, tuple[float, float]] = MappingProxyType(
     }
 )
 # I14.14: the monitor's judgements have no fields (the owner's decision of 2026-11-29); their
-# values live in the code. The days of data the verdict needs: 7, the shortest a week of weather
-# gives (the integration tests lower it in their one place, to judge at once). The days the
-# verdict covers: the latest 28 with data — four weeks, longer than the three a heat-loss
-# signature needs (Annex 71); no standard sets one (provisional, K4;
+# values live in the code. The days of data the boiler diagnosis needs: 7, the shortest a week
+# of weather gives (the integration tests lower it in their one place, to judge at once). The
+# days the diagnosis covers: the latest 28 with data — four weeks, longer than the three a
+# heat-loss signature needs (Annex 71); no standard sets one (provisional, K4;
 # research/2026-11-29-i14-curves-and-thresholds.md). Stored values from before go at minor
-# version 27.
+# version 27 ("verdict_window_days" below: the key the diagnosis had as the control verdict).
 MONITORING_DAYS = 7.0
-VERDICT_WINDOW_DAYS = 28
+DIAGNOSIS_WINDOW_DAYS = 28
 MONITOR_REMOVED = (
     "condensing_return",
     "short_burn_min",
@@ -521,11 +520,7 @@ class EntryConfig:
             }
         parameters = _parameters(stored_parameters)
         freshness, weather_max_age = _freshness(_section(options, FRESHNESS))
-        monitor = _monitor(
-            _section(options, MONITOR),
-            boiler_data,
-            control_sets_water(boiler, options.get(CONTROL)),
-        )
+        monitor = _monitor(_section(options, MONITOR), boiler_data)
         control_problem: str | None = None
         try:
             control = _control(
@@ -1063,23 +1058,11 @@ def _monitor_value(data: Mapping[str, Any], key: str, default: float | None) -> 
     return value
 
 
-def control_sets_water(boiler: Boiler, control: Any) -> bool:
-    """S-22: whether 0.2.2's control sets the water temperature here — a flow-setpoint boiler
-    whose control section, where there is one, does not switch a relay. Then low condensing is
-    a problem control changes; through a relay (X8), or for a boiler control is not offered
-    for, no problem the verdict finds is."""
-    if boiler.boiler_class is not BoilerClass.FLOW_SETPOINT:
-        return False
-    return not (isinstance(control, Mapping) and control.get("write_path") == WritePath.RELAY)
-
-
-def _monitor(
-    data: Mapping[str, Any], boiler: Mapping[str, Any], sets_water: bool = False
-) -> MonitorConfig:
+def _monitor(data: Mapping[str, Any], boiler: Mapping[str, Any]) -> MonitorConfig:
     """The monitor's settings: the flue-gas and pressure limits the user enters; the rest in the
     code (I14.14) — the condensing return and the "good condensing" share from the heat source
     (a fuel not said is judged as natural gas), the short burn, the days of data and the
-    verdict's window. A value from before stored for them is not read."""
+    diagnosis's window. A value from before stored for them is not read."""
     monitoring_days = MONITORING_DAYS
     return MonitorConfig(
         monitor=MonitorOptions(
@@ -1090,14 +1073,13 @@ def _monitor(
             ),
             # Declared without hot water: every burn heats. Never declared: burns are told apart.
             has_dhw=boiler.get("dhw") != DhwType.NONE,
-            verdict=VerdictOptions(
+            diagnosis=DiagnosisOptions(
                 min_days=monitoring_days,
                 condensing_boiler=_flag("invalid_boiler", boiler, "condensing", True),
                 good_condensing_share=good_condensing_for(boiler.get("heat_source")),
-                control_sets_water=sets_water,
             ),
-            # Never shorter than the monitoring period: the verdict could not be reached.
-            verdict_window_days=max(VERDICT_WINDOW_DAYS, math.ceil(monitoring_days)),
+            # Never shorter than the monitoring period: the diagnosis could not be reached.
+            diagnosis_window_days=max(DIAGNOSIS_WINDOW_DAYS, math.ceil(monitoring_days)),
         ),
         monitoring_days=monitoring_days,
         alarms=_alarm_thresholds(data, boiler),

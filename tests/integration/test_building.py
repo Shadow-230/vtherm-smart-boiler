@@ -1,6 +1,6 @@
 """Y3 through Home Assistant: the building model's measured values shown and resettable (P-90),
 measured only since I14.11 (no design load entered), the installation's warnings as repair issues
-(P-94), and the control switch saying that control starts without a verdict (S-43).
+(P-94), and control starting on the first day whatever the boiler diagnosis says (S-43).
 
 The rig — the gateway, VT's zones and the boiler signals as fakes — is the control tests'.
 """
@@ -428,11 +428,11 @@ async def test_a_straight_circuit_not_saying_whether_it_feeds_unmixed_underfloor
 
 
 @pytest.mark.usefixtures("seven_days_of_data")
-async def test_the_switch_says_control_starts_without_a_verdict(rig: Rig) -> None:
+async def test_control_starts_on_the_first_day_whatever_the_diagnosis(rig: Rig) -> None:
     """S-43, as changed by the user's decision of 2026-10-08: no monitoring period holds control
-    back. The entry is created now, its verdict needing 7 days of data (the plugin's own, I14.14);
-    control may be switched on at once, without a verdict, and the switch shows the verdict,
-    "not enough data", whose text says so."""
+    back. The entry is created now, its diagnosis needing 7 days of data (the plugin's own,
+    I14.14); control may be switched on at once. I15.3: the switch shows nothing of the
+    diagnosis, and control does not read it."""
 
     hass = rig.hass
     monitored = options(rig.zones)
@@ -443,35 +443,25 @@ async def test_the_switch_says_control_starts_without_a_verdict(rig: Rig) -> Non
     await hass.async_block_till_done(wait_background_tasks=True)
     rig.entry = entry
     switch = rig.state("binary_sensor", "control")
-    assert switch.attributes["verdict"] == "not_enough_data"
+    assert "verdict" not in switch.attributes
     assert switch.attributes["blockers"] == []
+    assert rig.state("sensor", "verdict").state == "not_enough_data"
     await rig.switch(True)
     await rig.advance(30)
     assert rig.state("binary_sensor", "control").state == "on"
-    assert rig.state("sensor", "control_state").state == "heating"  # without a verdict
+    assert rig.state("sensor", "control_state").state == "heating"  # not enough data yet
     for source in (SOURCE_EN, SOURCE_PL):
-        states = source["entity"]["binary_sensor"]["control"]["state_attributes"]["verdict"][
-            "state"
-        ]
-        assert set(states) == {"worth_it", "not_worth_it", "not_enough_data"}
-    assert (
-        "without a verdict"
-        in (
-            SOURCE_EN["entity"]["binary_sensor"]["control"]["state_attributes"]["verdict"]["state"][
-                "not_enough_data"
-            ]
-        )
-    )
+        assert "verdict" not in source["entity"]["binary_sensor"]["control"]["state_attributes"]
     control_step = SOURCE_EN["options"]["step"]["control"]["description"]
     assert "Until you switch control on, nothing changes" in control_step
-    assert "from the first day, even without a verdict" in control_step
+    assert "from the first day" in control_step
     for flow in ("config", "options"):  # I14.14: the days of data have no field
         assert "monitoring_days" not in SOURCE_EN[flow]["step"]["monitor"]["data"]
 
 
-async def test_without_a_flame_signal_the_verdict_names_it(rig: Rig) -> None:
-    """S-43: an entry without a flame signal gets no verdict — "not enough data" with the
-    reason ``no_burner_signal``, on the verdict sensor and on the switch."""
+async def test_without_a_flame_signal_the_diagnosis_names_it(rig: Rig) -> None:
+    """S-43: an entry without a flame signal gets no diagnosis — "not enough data" with the
+    reason ``no_burner_signal``."""
     hass = rig.hass
     no_flame = options(rig.zones)
     no_flame["signals"] = {s.value: rig.boiler.entity(s) for s in SIGNALS if s is not Signal.FLAME}
@@ -480,10 +470,9 @@ async def test_without_a_flame_signal_the_verdict_names_it(rig: Rig) -> None:
     await setup(hass, entry)
     await hass.async_block_till_done(wait_background_tasks=True)
     rig.entry = entry
-    verdict = rig.state("sensor", "verdict")
-    assert verdict.state == "not_enough_data"
-    assert [r["code"] for r in verdict.attributes["reasons"]] == ["no_burner_signal"]
-    assert rig.state("binary_sensor", "control").attributes["verdict"] == "not_enough_data"
+    diagnosis = rig.state("sensor", "verdict")
+    assert diagnosis.state == "not_enough_data"
+    assert [r["code"] for r in diagnosis.attributes["reasons"]] == ["no_burner_signal"]
 
 
 async def test_a_loss_kept_before_ranges_gets_its_range_at_the_next_analysis(
@@ -491,7 +480,7 @@ async def test_a_loss_kept_before_ranges_gets_its_range_at_the_next_analysis(
 ) -> None:
     """I13.4: a measured loss stored before its range was kept shows none — never a range made
     up — until the next analysis fits one from the days; the range is then saved with it. The
-    verdict shows the house's design load from that loss."""
+    diagnosis shows the house's design load from that loss."""
     freezer.move_to(NOW)
     now = NOW.timestamp()
     boiler = FakeBoiler(hass, (Signal.FLAME, Signal.FLOW))
@@ -511,9 +500,9 @@ async def test_a_loss_kept_before_ranges_gets_its_range_at_the_next_analysis(
     state = hass.states.get(sensor)
     assert state is not None
     assert state.attributes["measured_range"] == pytest.approx([0.2975, 0.4025], abs=1e-3)
-    verdict = hass.states.get(entity_id(hass, entry, "sensor", "verdict"))
-    assert verdict is not None
-    sizing = verdict.attributes["sizing"]
+    diagnosis = hass.states.get(entity_id(hass, entry, "sensor", "verdict"))
+    assert diagnosis is not None
+    sizing = diagnosis.attributes["sizing"]
     # The loss in use when the analysis ran, the one kept (trusted at 0.6), over 20 − (−15) K:
     # 0.3 · 35 = 10.5 kW at −15 °C; the next analysis takes the one just fitted.
     assert sizing["design_load_kw"] == 10.5

@@ -210,7 +210,7 @@ def test_full_options() -> None:
     assert config.parameters.get(ParameterKey.LOSS_COEFFICIENT).effective() is None
     assert config.monitor.monitor.condensing_return == 55.0  # a gas boiler's dew point (I14.14)
     assert config.monitor.monitor.short_burn_s == 600.0
-    assert config.monitor.monitor.verdict.min_days == 7.0
+    assert config.monitor.monitor.diagnosis.min_days == 7.0
     assert config.freshness == {Signal.FLOW: 600.0, Signal.PRESSURE: None}
     assert "sensor.mixed_flow" in config.watched_entities
     assert "weather.home" in config.watched_entities
@@ -399,7 +399,7 @@ def test_a_broken_control_section_keeps_the_monitor_at_setup() -> None:
 
 
 def test_the_monitors_judgements_have_their_values_in_the_code() -> None:
-    """I14.14: the verdict covers the latest 28 days with data and needs 7; the short burn is
+    """I14.14: the diagnosis covers the latest 28 days with data and needs 7; the short burn is
     10 minutes; the condensing return is the fuel's dew point — fuel oil's 47.0 °C, LPG's 51 °C,
     else natural gas's 55 °C (also a boiler whose fuel is not said) — and "good condensing" the
     fuel's share (Butcher 2004): 90 % gas or a fuel not said, 85 % LPG, 75 % oil. Values stored
@@ -409,43 +409,41 @@ def test_the_monitors_judgements_have_their_values_in_the_code() -> None:
         "monitor": {"monitoring_days": 14, "verdict_window_days": 7, "condensing_return": 40},
     }
     monitor = EntryConfig.from_options(options).monitor
-    assert (monitor.monitoring_days, monitor.monitor.verdict_window_days) == (7.0, 28)
+    assert (monitor.monitoring_days, monitor.monitor.diagnosis_window_days) == (7.0, 28)
     assert monitor.monitor.short_burn_s == 600.0
     assert monitor.monitor.condensing_return == 55.0
-    assert monitor.monitor.verdict.good_condensing_share == 0.9
+    assert monitor.monitor.diagnosis.good_condensing_share == 0.9
     for source, line, good in (("oil", 47.0, 0.75), ("lpg", 51.0, 0.85), ("gas", 55.0, 0.9)):
         fuel = EntryConfig.from_options(options | {"boiler": {"heat_source": source}}).monitor
-        assert (fuel.monitor.condensing_return, fuel.monitor.verdict.good_condensing_share) == (
+        assert (fuel.monitor.condensing_return, fuel.monitor.diagnosis.good_condensing_share) == (
             line,
             good,
         )
 
 
-def test_the_verdict_knows_whether_the_boiler_condenses() -> None:
-    assert EntryConfig.from_options(MINIMAL).monitor.monitor.verdict.condensing_boiler is True
+def test_the_diagnosis_knows_whether_the_boiler_condenses() -> None:
+    assert EntryConfig.from_options(MINIMAL).monitor.monitor.diagnosis.condensing_boiler is True
     options = MINIMAL | {"boiler": {"condensing": False}}
-    verdict = EntryConfig.from_options(options).monitor.monitor.verdict
-    assert verdict.condensing_boiler is False
+    diagnosis = EntryConfig.from_options(options).monitor.monitor.diagnosis
+    assert diagnosis.condensing_boiler is False
 
 
-def test_the_verdict_knows_whether_control_sets_the_water() -> None:
-    """S-22: low condensing is a problem 0.2.2's control changes only where it sets the water
-    temperature — a flow-setpoint boiler, not switched through a relay; for the classes control
-    is not offered for, and by default (read-only), nothing the verdict finds is."""
+def test_the_diagnosis_is_the_same_whatever_writes_to_the_boiler() -> None:
+    """I15.3: the diagnosis is the boiler's own condition — nothing in it depends on how control
+    writes to the boiler, or whether it may (the verdict's "control sets the water" went)."""
 
-    def sets_water(options: dict) -> bool:
-        return EntryConfig.from_options(options).monitor.monitor.verdict.control_sets_water
+    def options_of(options: dict) -> object:
+        return EntryConfig.from_options(options).monitor.monitor.diagnosis
 
-    assert sets_water(MINIMAL) is False  # read-only by default
-    assert sets_water(MINIMAL | {"boiler": {"class": "flow_setpoint"}}) is True
     gateway = {"write_path": "opentherm_gw", "gateway_id": "gw"}
-    flow = MINIMAL | {"boiler": {"class": "flow_setpoint"}, "control": gateway}
-    assert sets_water(flow) is True
     relay = {"write_path": "relay", "relay_entity": "switch.r", "relay_is_separate_contact": True}
-    assert sets_water(MINIMAL | {"boiler": {"class": "on_off"}, "control": relay}) is False
-    assert sets_water(MINIMAL | {"boiler": {"class": "curve_only"}}) is False
-    mixed = MINIMAL | {"boiler": {"class": "flow_setpoint"}, "control": relay}
-    assert sets_water(mixed) is False  # a relay sets no water, whatever the class says
+    found = {
+        options_of(MINIMAL),
+        options_of(MINIMAL | {"boiler": {"class": "flow_setpoint"}, "control": gateway}),
+        options_of(MINIMAL | {"boiler": {"class": "on_off"}, "control": relay}),
+        options_of(MINIMAL | {"boiler": {"class": "curve_only"}}),
+    }
+    assert len(found) == 1
 
 
 # --- X4: the circuit maximum's alarm (decision 10), the zone's "closes when off" (decision 4) ---

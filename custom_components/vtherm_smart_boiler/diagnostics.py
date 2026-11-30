@@ -118,9 +118,10 @@ async def async_get_config_entry_diagnostics(
         summary = {
             "at": analysis.at,
             "failing": coordinator.analysis_failing,  # its last run failed (PB-18)
-            "verdict": analysis.verdict.verdict.value,
-            "reasons": [asdict(reason) for reason in analysis.verdict.reasons],
-            "days_left_out": analysis.verdict.days_left_out,
+            "diagnosis": analysis.diagnosis.diagnosis.value,
+            "reasons": [asdict(reason) for reason in analysis.diagnosis.reasons],
+            "days_under_control": analysis.diagnosis.days_under_control,
+            "burn_split_guessed": analysis.diagnosis.burn_split_guessed,
             "day": {
                 "heating": asdict(day.heating),
                 "dhw": asdict(day.dhw),

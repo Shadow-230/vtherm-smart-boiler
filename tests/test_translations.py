@@ -548,7 +548,7 @@ def test_y1_texts_are_translated() -> None:
 def test_y2_texts_are_translated() -> None:
     """Y2: the gas meter's text says that gas used with the burner off is shown apart and that
     gas used while it runs counts as heating (S-31); the attributes that show it and the days
-    the verdict leaves out under control (P-96) have their names, in every language."""
+    under control the diagnosis counts (P-96, I15.3) have their names, in every language."""
     for flow in ("config", "options"):
         text = SOURCE[flow]["step"]["boiler"]["data_description"]["gas_meter"]  # I14.7
         assert "while the burner is off" in text
@@ -556,27 +556,25 @@ def test_y2_texts_are_translated() -> None:
         assert "counts as heating" in text
     sensors = SOURCE["entity"]["sensor"]
     assert sensors["gas_per_degree_day"]["state_attributes"]["other_gas"]["name"]
-    assert sensors["verdict"]["state_attributes"]["days_left_out"]["name"]
+    assert sensors["verdict"]["state_attributes"]["days_under_control"]["name"]
     for language in LANGUAGES:
         other = json.loads((TRANSLATIONS / language).read_text(encoding="utf-8"))
         names = other["entity"]["sensor"]
         assert names["gas_per_degree_day"]["state_attributes"]["other_gas"]["name"], language
-        assert names["verdict"]["state_attributes"]["days_left_out"]["name"], language
+        assert names["verdict"]["state_attributes"]["days_under_control"]["name"], language
 
 
 def test_y3_texts_are_translated() -> None:
     """Y3: the heating threshold's sensor with its attributes and the source of each value
-    (P-90); the verdict's new reasons, "changed by control" with its "not changed" text and
-    the "estimate only" detail (S-22, S-32, S-17, S-43); the switch's verdict (S-43); the two
-    reset buttons; the installation's issues with the circuits they name (P-94); the building
-    texts saying an entered value always wins (P-92) — in every language."""
-    from custom_components.vtherm_smart_boiler.core.parameters import Source
-    from custom_components.vtherm_smart_boiler.core.verdict import (
+    (P-90); the diagnosis's reasons and the "estimate only" detail (S-32, S-17, S-43); the
+    two reset buttons; the installation's issues with the circuits they name (P-94); the
+    building texts saying an entered value always wins (P-92) — in every language."""
+    from custom_components.vtherm_smart_boiler.core.diagnosis import (
         ESTIMATE_ONLY,
-        WATER_NOT_CONTROLLED,
+        Diagnosis,
         ReasonCode,
-        Verdict,
     )
+    from custom_components.vtherm_smart_boiler.core.parameters import Source
 
     for language in ("en.json", *LANGUAGES):
         texts = json.loads((TRANSLATIONS / language).read_text(encoding="utf-8"))
@@ -589,13 +587,11 @@ def test_y3_texts_are_translated() -> None:
         sources = {s.value for s in Source}
         assert _values(threshold, "source") == sources, language
         assert _values(sensors["loss_coefficient"], "source") == sources, language
-        verdict = sensors["verdict"]
-        codes = {ReasonCode.CRITERIA_JUDGED.value, ReasonCode.NO_BURNER_SIGNAL.value}
-        assert codes <= _values(verdict, "reasons"), language
-        assert _values(verdict, "changed_by_control") == {"true", "false"}, language
-        assert _values(verdict, "detail") == {ESTIMATE_ONLY, WATER_NOT_CONTROLLED}, language
-        switch = texts["entity"]["binary_sensor"]["control"]
-        assert _values(switch, "verdict") == {v.value for v in Verdict}, language
+        diagnosis = sensors["verdict"]  # I15.3: the verdict's entity, the boiler diagnosis now
+        assert set(diagnosis["state"]) == {d.value for d in Diagnosis}, language
+        codes = {ReasonCode.CHECKS_MADE.value, ReasonCode.NO_BURNER_SIGNAL.value}
+        assert codes <= _values(diagnosis, "reasons"), language
+        assert _values(diagnosis, "detail") == {ESTIMATE_ONLY}, language
         for key in ("reset_heating_threshold", "reset_loss_coefficient"):
             assert texts["entity"]["button"][key]["name"], (language, key)
         for key in (
@@ -606,19 +602,11 @@ def test_y3_texts_are_translated() -> None:
             issue = texts["issues"][key]
             assert issue["title"], (language, key)
             assert set(PLACEHOLDER.findall(issue["description"])) == {"circuits"}, key
-    verdict = SOURCE["entity"]["sensor"]["verdict"]["state_attributes"]
-    not_changed = verdict["changed_by_control"]["state"]["false"]
-    # The owner's decision of 2026-11-30: control changes mainly condensing, and can add starts
-    # (BRE 2017; the Salford test) — nothing promised for later.
-    assert not_changed.startswith("Not changed by control")
-    assert "mainly changes condensing" in not_changed
-    assert "can add starts" in not_changed
-    assert "planned" not in not_changed
-    # PB-75: no version or file the user does not have, no nested parentheses (the text is
+    # PB-75: no version or file the user does not have, no nested parentheses (the detail is
     # shown inside parentheses after the reason).
     for language in ALL_LANGUAGES:
         texts = _texts(language)["entity"]["sensor"]["verdict"]["state_attributes"]
-        for text in texts["changed_by_control"]["state"].values():
+        for text in texts["detail"]["state"].values():
             assert not re.search(r"\d+\.\d+|PLAN|\(|\)", text), (language, text)
     buttons = SOURCE["entity"]["button"]
     assert buttons["reset_heating_threshold"]["name"] == "Reset measured heating threshold"
@@ -636,12 +624,36 @@ def test_y3_texts_are_translated() -> None:
         behaviour = SOURCE[flow]["step"]["control_behaviour"]["data"]
         assert not set(behaviour) & {"ramp_k_per_min", "decision_interval_min"}
         assert {"vt_device_threshold_entity", "vt_power_threshold_entity"} <= set(behaviour)
-        # I14.14: the days of data for the verdict have no field; the monitor's step says so.
+        # I14.14: the days of data for the diagnosis have no field; the monitor's step says so.
         monitor = SOURCE[flow]["step"]["monitor"]
         assert "monitoring_days" not in monitor["data"]
         assert "the days of data" in monitor["description"]
-    switch = SOURCE["entity"]["binary_sensor"]["control"]["state_attributes"]["verdict"]["state"]
-    assert "without a verdict" in switch["not_enough_data"]
+
+
+def test_the_diagnosis_says_nothing_on_control() -> None:
+    """I15.3 (decision 10): the boiler diagnosis's texts are the boiler's own condition — no
+    word on enabling control, no source code (the sources stay in the documentation), no
+    "verdict" left in any text; the control switch has no verdict attribute — in every
+    language."""
+    sources = re.compile(r"HEM-VAL|EST/GASTEC|Butcher|Bennett|Elwell|BNL|SAP 10|\(\d{4}\)")
+    for language in ALL_LANGUAGES:
+        texts = _texts(language)
+        diagnosis = texts["entity"]["sensor"]["verdict"]
+        assert diagnosis["name"] in ("Diagnosis", "Diagnoza"), language  # "Boiler …" by device
+        shown = [
+            *diagnosis["state"].values(),
+            *diagnosis["state_attributes"]["reasons"]["state"].values(),
+            *diagnosis["state_attributes"]["detail"]["state"].values(),
+        ]
+        for text in shown:
+            assert not sources.search(text), (language, text)
+            assert "enabl" not in text.lower(), (language, text)
+            assert "włącz" not in text.lower(), (language, text)
+        assert "changed_by_control" not in diagnosis["state_attributes"], language
+        assert "verdict" not in texts["entity"]["binary_sensor"]["control"]["state_attributes"]
+        flat = json.dumps(texts, ensure_ascii=False).lower()
+        assert "verdict" not in flat.replace('"verdict', "").replace("verdict_", ""), language
+        assert "werdykt" not in flat, language
 
 
 # --- P-76: the reverse key parity ---------------------------------------------------------------
@@ -957,17 +969,17 @@ def _texts(language: str) -> dict:
 @pytest.mark.parametrize("language", ALL_LANGUAGES)
 def test_coded_lists_have_translated_text(language: str) -> None:
     """P-39: every code the coded lists carry — control's reasons, blockers and latch, the
-    verdict's reasons — has a text under its entity's ``state_attributes.<name>.state``, each
+    diagnosis's reasons — has a text under its entity's ``state_attributes.<name>.state``, each
     list with its ``_text`` attribute named, in every language."""
     from custom_components.vtherm_smart_boiler.control import RUNTIME_BLOCKERS, ControlAlarm
     from custom_components.vtherm_smart_boiler.control_config import CONFIG_BLOCKERS
     from custom_components.vtherm_smart_boiler.core.controller import Reason
+    from custom_components.vtherm_smart_boiler.core.diagnosis import ReasonCode
     from custom_components.vtherm_smart_boiler.core.loop import (
         HEATING_OFF_IGNORED,
         HEATING_ON_IGNORED,
         RELAY_OFF_NOT_TAKEN,
     )
-    from custom_components.vtherm_smart_boiler.core.verdict import ReasonCode
 
     entity = _texts(language)["entity"]
     state = entity["sensor"]["control_state"]
@@ -1086,8 +1098,7 @@ def test_entity_names_do_not_repeat_the_device(language: str) -> None:
 def test_y4_texts_are_translated() -> None:
     """Y4: the correction's limit says it is the only bound above the curve (P-66; I8 B6, the
     "correction range" gone); every freshness
-    field has its own description (P-103); the verdict's low condensing through a relay says why
-    it is not changed — in every language."""
+    field has its own description (P-103) — in every language."""
     from custom_components.vtherm_smart_boiler.core.controller import CORRECTION_MAX_K
 
     curve = SOURCE["options"]["step"]["control_curve"]  # with the correction (I8, H2)
@@ -1101,9 +1112,6 @@ def test_y4_texts_are_translated() -> None:
         texts = _texts(language)
         freshness = texts["options"]["step"]["freshness"]
         assert set(freshness["data_description"]) == set(freshness["data"]), language
-    detail = SOURCE["entity"]["sensor"]["verdict"]["state_attributes"]["detail"]["state"]
-    assert "does not set the water temperature" in detail["water_not_controlled"]
-    assert "anti-cycling" not in detail["water_not_controlled"]
 
 
 def test_the_unknown_relay_timer_says_what_it_costs() -> None:
@@ -1407,7 +1415,7 @@ def test_the_text_values_are_degrees() -> None:
     assert set(celsius) == set(fahrenheit) == set(TEXT_VALUES)
 
 
-# PB-78: the coded lists joined with ", " into one text (``coded_text``, the verdict's reasons
+# PB-78: the coded lists joined with ", " into one text (``coded_text``, the diagnosis's reasons
 # with their details): a text with a comma of its own would read as two items.
 JOINED_LISTS = (
     ("sensor", "features", "missing"),
@@ -1416,7 +1424,6 @@ JOINED_LISTS = (
     ("sensor", "control_state", "latched_by"),
     ("sensor", "verdict", "reasons"),
     ("sensor", "verdict", "detail"),
-    ("sensor", "verdict", "changed_by_control"),
     ("sensor", "lowest_water_suggestion", "missing"),
     ("binary_sensor", "control", "blockers"),
     ("binary_sensor", "control", "blocked_by"),

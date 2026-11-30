@@ -25,7 +25,7 @@
         },
         "data_description": {
           "control_mode": "Bez wartości domyślnej: wybierany świadomie. Pokazane są tylko tryby, które umie połączenie.",
-          "technology": "Kondensacyjny (domyślnie), niskotemperaturowy albo standardowy — rodzaje z dyrektywy UE 92/42; mówi o tym tabliczka znamionowa albo instrukcja. Kocioł kondensacyjny dostaje progi spalin dla kondensacji i jest oceniany po tym, jak często kondensuje. Odpowiedź ustala też domyślną najniższą temperaturę wody: {hard_min_default} dla kotła kondensacyjnego; {hard_min_low_temperature} dla niskotemperaturowego, który według dyrektywy pracuje stale przy {low_temperature_from}–{hard_min_low_temperature}; żadnej dla standardowego — pytamy o wartość z jego instrukcji. Zła odpowiedź ostrzega za późno albo na darmo, zniekształca werdykt i może pozwolić kotłowi, który nie kondensuje, pracować na za zimnej wodzie.",
+          "technology": "Kondensacyjny (domyślnie), niskotemperaturowy albo standardowy — rodzaje z dyrektywy UE 92/42; mówi o tym tabliczka znamionowa albo instrukcja. Kocioł kondensacyjny dostaje progi spalin dla kondensacji i jest oceniany po tym, jak często kondensuje. Odpowiedź ustala też domyślną najniższą temperaturę wody: {hard_min_default} dla kotła kondensacyjnego; {hard_min_low_temperature} dla niskotemperaturowego, który według dyrektywy pracuje stale przy {low_temperature_from}–{hard_min_low_temperature}; żadnej dla standardowego — pytamy o wartość z jego instrukcji. Zła odpowiedź ostrzega za późno albo na darmo, zniekształca diagnozę kotła i może pozwolić kotłowi, który nie kondensuje, pracować na za zimnej wodzie.",
           "dhw_priority": "Włączone (domyślnie): podczas ciepłej wody pokoje nie dostają ciepła — kocioł dwufunkcyjny albo zasobnik na zaworze trójdrogowym. Wyłączone: jedno i drugie naraz. Zła odpowiedź sprawia, że czujnik „Kocioł nie daje ciepła” myli się podczas ciepłej wody."
         }
       },
@@ -176,7 +176,7 @@
           "pressure_high_alarm": "Alarm: wysokie ciśnienie"
         },
         "data_description": {
-          "boiler_min_power": "Najmniejsza moc grzewcza z instrukcji, w kW. Obciążenie budynku często poniżej niej oznacza, że kocioł musi taktować; zła wartość zniekształca werdykt.",
+          "boiler_min_power": "Najmniejsza moc grzewcza z instrukcji, w kW. Obciążenie budynku często poniżej niej oznacza, że kocioł musi taktować; zła wartość zniekształca diagnozę kotła.",
           "boiler_max_power": "Największa moc grzania w kW. Z minimum i modulacją szacuje moc cieplną; zła wartość wypacza szacunki ciepła i gazu.",
           "max_ch_setpoint": "Najwyższa temperatura zasilania przy ogrzewaniu. Zasilanie powyżej wskazuje ciepłą wodę, a sterowanie nigdy nie zapisuje więcej. Za niska: ogrzewanie liczy się jako ciepła woda, a pokoje marzną w mrozie.",
           "gas_use": "Domyślnie wyłączone: bez pytań o gaz i bez liczb o gazie. Włączone: licznik gazu poniżej albo, bez niego, zużycie gazu kotła — gaz na stopniodzień, zmierzony albo szacowany, i zmiana zużycia. Przy przekaźniku licznik gazu dowodzi też, że kocioł grzeje. Po wyłączeniu podane wartości zostają, ukryte, na wypadek ponownego włączenia.",
@@ -250,7 +250,7 @@
       },
       "control": {
         "title": "Sterowanie (eksperymentalne)",
-        "description": "Jak wtyczka pisze do kotła: nastawą zasilania albo włączając i wyłączając go przekaźnikiem. Nic się nie zmienia, dopóki nie włączysz sterowania; możesz je włączyć od pierwszego dnia, także bez werdyktu. O tym, czy grzać, nadal decyduje kocioł centralny VT: zostaw go, z obiema komendami na pomocniku wybranym w „Zachowaniu sterowania”, nigdy na kotle. Ścieżkę wyznacza połączenie kotła.",
+        "description": "Jak wtyczka pisze do kotła: nastawą zasilania albo włączając i wyłączając go przekaźnikiem. Nic się nie zmienia, dopóki nie włączysz sterowania; możesz je włączyć od pierwszego dnia. O tym, czy grzać, nadal decyduje kocioł centralny VT: zostaw go, z obiema komendami na pomocniku wybranym w „Zachowaniu sterowania”, nigdy na kotle. Ścieżkę wyznacza połączenie kotła.",
         "data": {
           "write_path": "Ścieżka zapisu"
         },
@@ -521,7 +521,7 @@
         "data_description": {
           "control_on": "Włączone: wtyczka steruje kotłem tak, jak ustawiają to pozycje sterowania (eksperymentalne). Wyłączone: od razu oddaje kocioł jego własnemu sterownikowi. Działa po „Zapisz i zakończ”. Gdy coś nie pozwala sterowaniu działać, czeka; stan sterowania mówi dlaczego.",
           "control_mode": "Bez wartości domyślnej: wybierany świadomie. Pokazane są tylko tryby, które umie połączenie.",
-          "technology": "Kondensacyjny (domyślnie), niskotemperaturowy albo standardowy — rodzaje z dyrektywy UE 92/42; mówi o tym tabliczka znamionowa albo instrukcja. Kocioł kondensacyjny dostaje progi spalin dla kondensacji i jest oceniany po tym, jak często kondensuje. Odpowiedź ustala też domyślną najniższą temperaturę wody: {hard_min_default} dla kotła kondensacyjnego; {hard_min_low_temperature} dla niskotemperaturowego, który według dyrektywy pracuje stale przy {low_temperature_from}–{hard_min_low_temperature}; żadnej dla standardowego — pytamy o wartość z jego instrukcji. Zła odpowiedź ostrzega za późno albo na darmo, zniekształca werdykt i może pozwolić kotłowi, który nie kondensuje, pracować na za zimnej wodzie.",
+          "technology": "Kondensacyjny (domyślnie), niskotemperaturowy albo standardowy — rodzaje z dyrektywy UE 92/42; mówi o tym tabliczka znamionowa albo instrukcja. Kocioł kondensacyjny dostaje progi spalin dla kondensacji i jest oceniany po tym, jak często kondensuje. Odpowiedź ustala też domyślną najniższą temperaturę wody: {hard_min_default} dla kotła kondensacyjnego; {hard_min_low_temperature} dla niskotemperaturowego, który według dyrektywy pracuje stale przy {low_temperature_from}–{hard_min_low_temperature}; żadnej dla standardowego — pytamy o wartość z jego instrukcji. Zła odpowiedź ostrzega za późno albo na darmo, zniekształca diagnozę kotła i może pozwolić kotłowi, który nie kondensuje, pracować na za zimnej wodzie.",
           "dhw_priority": "Włączone (domyślnie): podczas ciepłej wody pokoje nie dostają ciepła — kocioł dwufunkcyjny albo zasobnik na zaworze trójdrogowym. Wyłączone: jedno i drugie naraz. Zła odpowiedź sprawia, że czujnik „Kocioł nie daje ciepła” myli się podczas ciepłej wody."
         }
       },
@@ -721,7 +721,7 @@
           "pressure_high_alarm": "Alarm: wysokie ciśnienie"
         },
         "data_description": {
-          "boiler_min_power": "Najmniejsza moc grzewcza z instrukcji, w kW. Obciążenie budynku często poniżej niej oznacza, że kocioł musi taktować; zła wartość zniekształca werdykt.",
+          "boiler_min_power": "Najmniejsza moc grzewcza z instrukcji, w kW. Obciążenie budynku często poniżej niej oznacza, że kocioł musi taktować; zła wartość zniekształca diagnozę kotła.",
           "boiler_max_power": "Największa moc grzania w kW. Z minimum i modulacją szacuje moc cieplną; zła wartość wypacza szacunki ciepła i gazu.",
           "max_ch_setpoint": "Najwyższa temperatura zasilania przy ogrzewaniu. Zasilanie powyżej wskazuje ciepłą wodę, a sterowanie nigdy nie zapisuje więcej. Za niska: ogrzewanie liczy się jako ciepła woda, a pokoje marzną w mrozie.",
           "gas_use": "Domyślnie wyłączone: bez pytań o gaz i bez liczb o gazie. Włączone: licznik gazu poniżej albo, bez niego, zużycie gazu kotła — gaz na stopniodzień, zmierzony albo szacowany, i zmiana zużycia. Przy przekaźniku licznik gazu dowodzi też, że kocioł grzeje. Po wyłączeniu podane wartości zostają, ukryte, na wypadek ponownego włączenia.",
@@ -795,7 +795,7 @@
       },
       "control": {
         "title": "Sterowanie (eksperymentalne)",
-        "description": "Jak wtyczka pisze do kotła: nastawą zasilania albo włączając i wyłączając go przekaźnikiem. Nic się nie zmienia, dopóki nie włączysz sterowania; możesz je włączyć od pierwszego dnia, także bez werdyktu. O tym, czy grzać, nadal decyduje kocioł centralny VT: zostaw go, z obiema komendami na pomocniku wybranym w „Zachowaniu sterowania”, nigdy na kotle. Ścieżkę wyznacza połączenie kotła.",
+        "description": "Jak wtyczka pisze do kotła: nastawą zasilania albo włączając i wyłączając go przekaźnikiem. Nic się nie zmienia, dopóki nie włączysz sterowania; możesz je włączyć od pierwszego dnia. O tym, czy grzać, nadal decyduje kocioł centralny VT: zostaw go, z obiema komendami na pomocniku wybranym w „Zachowaniu sterowania”, nigdy na kotle. Ścieżkę wyznacza połączenie kotła.",
         "data": {
           "write_path": "Ścieżka zapisu"
         },
@@ -1255,15 +1255,15 @@
         }
       },
       "verdict": {
-        "name": "Werdykt sterowania",
+        "name": "Diagnoza",
         "state": {
-          "worth_it": "Warto włączyć",
-          "not_worth_it": "Nie warto włączać",
+          "fine": "W porządku",
+          "worth_a_look": "Warto się przyjrzeć",
           "not_enough_data": "Jeszcze za mało danych"
         },
         "state_attributes": {
-          "days_left_out": {
-            "name": "Dni pominięte (pod sterowaniem)"
+          "days_under_control": {
+            "name": "Dni pod sterowaniem"
           },
           "provisional": {
             "name": "Wstępny"
@@ -1281,43 +1281,40 @@
               "own_year": "Własny rok tego domu"
             }
           },
+          "burn_split_guessed": {
+            "name": "Palenia na ciepłą wodę zgadywane"
+          },
           "sizing": {
             "name": "Moc kotła wobec obciążenia projektowego domu"
           },
           "reasons": {
             "name": "Powody",
             "state": {
-              "monitored_days": "Dni monitorowania",
+              "monitored_days": "Dni obserwacji",
               "heating_burns": "Policzone palenia c.o.",
               "frequent_starts": "Częste starty",
+              "some_starts": "Umiarkowana liczba startów",
               "few_starts": "Mało startów",
-              "start_loss_high": "Starty marnują paliwo: dużo traci się na rozruchach i wyłączeniach (badanie terenowe EST/GASTEC)",
-              "start_loss_low": "Palenia dość długie: mało paliwa traci się na rozruchach i wyłączeniach",
+              "start_loss_high": "Dużo paliwa traconego na starty",
+              "start_loss_low": "Mało paliwa traconego na starty",
               "low_condensing": "Mało kondensacji",
-              "some_condensing": "Kondensacja przez część czasu: poniżej celu dla tego paliwa (Butcher 2004)",
+              "some_condensing": "Kondensacja przez część czasu",
               "good_condensing": "Dobra kondensacja",
-              "condensing_unknown": "Kondensacja nieznana: brak temperatury powrotu albo za mało jej danych",
-              "load_often_below_min_power": "Dom często potrzebuje mniej niż najniższa moc kotła i kocioł wtedy włącza się i wyłącza; tylko informacja: nie taktuje szybko (HEM-VAL-05)",
-              "load_below_min_fast_cycles": "Dom często potrzebuje mniej niż najniższa moc kotła i kocioł szybko taktuje: to prawdopodobna przyczyna startów (HEM-VAL-05)",
-              "load_below_min_large_boiler": "Dom często potrzebuje mniej niż najniższa moc kotła i ta moc to połowa obciążenia projektowego lub więcej: kocioł jest za duży na łagodne dni (Bennett i Elwell 2020)",
-              "load_rarely_below_min_power": "Obciążenie budynku rzadko poniżej mocy minimalnej kotła",
-              "load_unknown": "Obciążenie budynku nieznane",
-              "criteria_judged": "Za mało ocenionych kryteriów do uznania sterowania za niewarte włączenia",
-              "no_burner_signal": "Nie wskazano sygnału palnika (płomienia): bez niego nie ma werdyktu"
-            }
-          },
-          "changed_by_control": {
-            "name": "Zmienia to sterowanie",
-            "state": {
-              "true": "Zmienia to sterowanie",
-              "false": "Sterowanie tego nie poprawia: zmienia głównie kondensację i może dodać starty przy obciążeniu domu poniżej najniższej mocy kotła"
+              "condensing_unknown": "Kondensacja niesprawdzona",
+              "load_often_below_min_power": "Łagodne dni: kocioł grzeje z przerwami",
+              "load_below_min_fast_cycles": "Łagodne dni: krótkie palenia",
+              "load_below_min_large_boiler": "Łagodne dni: kocioł za duży",
+              "load_sometimes_below_min_power": "Łagodne dni: czasem z przerwami",
+              "load_rarely_below_min_power": "Łagodne dni: rzadko z przerwami",
+              "load_unknown": "Łagodne dni niesprawdzone",
+              "checks_made": "Na razie za mało sprawdzeń",
+              "no_burner_signal": "Nie wskazano sygnału płomienia"
             }
           },
           "detail": {
             "name": "Szczegół",
             "state": {
-              "estimate_only": "Tylko szacunek: model budynku opiera się na zgrubnych wartościach domyślnych zamiast na wpisanych lub pewnie zmierzonych",
-              "water_not_controlled": "Bez zmian: sterowanie nie ustawia tu temperatury wody — przez przekaźnik albo bez sterowania temperaturą wody"
+              "estimate_only": "Dom jest na razie tylko z grubsza oszacowany: wpisz jego straty ciepła albo poczekaj na ich pomiar"
             }
           },
           "reasons_text": {
@@ -2015,7 +2012,7 @@
             "name": "Dryf histerezy: czego brakuje"
           },
           "verdict": {
-            "name": "Werdykt sterowania",
+            "name": "Diagnoza kotła",
             "state": {
               "available": "Dostępna",
               "degraded": "Ograniczona: działa ze słabszych danych",
@@ -2023,10 +2020,10 @@
             }
           },
           "verdict_missing": {
-            "name": "Werdykt sterowania: brakuje"
+            "name": "Diagnoza kotła: brakuje"
           },
           "verdict_missing_text": {
-            "name": "Werdykt sterowania: czego brakuje"
+            "name": "Diagnoza kotła: czego brakuje"
           },
           "comfort_correction": {
             "name": "Korekta komfortu",
@@ -2259,14 +2256,6 @@
             "name": "Zablokowane przez",
             "state": {
               "boiler_link_lost": "Utracono łączność z kotłem: sterowanie czeka na jej powrót przez pełną minutę"
-            }
-          },
-          "verdict": {
-            "name": "Werdykt",
-            "state": {
-              "worth_it": "Warto włączyć",
-              "not_worth_it": "Nie warto włączać: sterowanie wciąż można włączyć",
-              "not_enough_data": "Za mało danych: sterowanie może ruszyć bez werdyktu"
             }
           },
           "blockers": {

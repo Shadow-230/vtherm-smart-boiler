@@ -3333,7 +3333,7 @@ async def test_restoring_defaults_keeps_the_pressure_limits(
     options = await _section(hass, entry_id, "level", {"level": "simple", "restore_defaults": True})
     assert options["monitor"] == {"pressure_high_warning": 2.5, "pressure_high_alarm": 2.8}
     config = EntryConfig.from_options(options).monitor
-    assert (config.monitoring_days, config.monitor.verdict_window_days) == (0.0, 28)
+    assert (config.monitoring_days, config.monitor.diagnosis_window_days) == (0.0, 28)
     assert config.monitor.short_burn_s == 600.0
 
 
@@ -5756,7 +5756,7 @@ def test_the_monitor_step_asks_only_the_flue_gas_limits(
     options: dict[str, Any], shown: set[str]
 ) -> None:
     """I14.14 (the owner's decision of 2026-11-29): the monitor's judgements have their values in
-    the code — the condensing return, the short burn, the days of data, the verdict's window, the
+    the code — the condensing return, the short burn, the days of data, the diagnosis's window, the
     start and ignition limits; its step asks only the flue-gas limits, which depend on the boiler,
     for a condensing boiler with a flue-gas sensor — and is on the menu only then."""
     from custom_components.vtherm_smart_boiler.config_flow import monitor_schema, section_shown
@@ -6680,7 +6680,7 @@ def test_the_mode_panel_offers_the_technology_from_what_is_stored(
 def test_the_technology_is_stored_with_condensing_beside_it(
     technology: str, condensing: bool
 ) -> None:
-    """The monitor, the verdict and a version without the question read "condensing": it is
+    """The monitor, the diagnosis and a version without the question read "condensing": it is
     stored with the technology."""
     from custom_components.vtherm_smart_boiler.config_flow import apply_mode
 

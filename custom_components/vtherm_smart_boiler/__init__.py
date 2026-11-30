@@ -448,7 +448,7 @@ def _migrate_default_slope(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
 def _migrate_monitor_values(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """I14.14 (minor version 27): the monitor's judgements have no fields now — the condensing
-    return, the short burn, the days of data, the verdict's window, the start and ignition
+    return, the short burn, the days of data, the diagnosis's window, the start and ignition
     limits go from the monitor section; the flue-gas and pressure limits stay. A section of
     another shape is left for the reader, which names it."""
     from .config import MONITOR_REMOVED

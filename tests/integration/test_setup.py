@@ -2417,11 +2417,11 @@ def _settings_of(entry: MockConfigEntry) -> str:
     return settings_key(summary_settings(EntryConfig.from_options(entry.options)))
 
 
-async def test_the_verdict_comes_from_the_days_kept_across_a_restart(
+async def test_the_diagnosis_comes_from_the_days_kept_across_a_restart(
     hass: HomeAssistant, hass_storage: dict[str, Any], freezer
 ) -> None:
-    """W1: day summaries outlive the rolling history; after a restart the verdict does not wait
-    for new data."""
+    """W1: day summaries outlive the rolling history; after a restart the diagnosis does not
+    wait for new data."""
     freezer.move_to(datetime(2026, 2, 1, tzinfo=UTC))
     now = datetime(2026, 2, 1, tzinfo=UTC).timestamp()
     boiler = FakeBoiler(hass, (Signal.FLAME, Signal.FLOW, Signal.RETURN))
@@ -2440,12 +2440,11 @@ async def test_the_verdict_comes_from_the_days_kept_across_a_restart(
     coordinator = entry.runtime_data
     assert len(coordinator.daily) == 20
     assert coordinator.analysis is not None
-    verdict = coordinator.analysis.verdict
-    # All short burns: their starts' cost found from the stored days, and shown as "not
-    # changed" (answer K).
-    assert verdict.verdict.value == "not_worth_it"
-    [short] = [r for r in verdict.reasons if r.code.value == "start_loss_high"]
-    assert short.changed_by_control is False
+    diagnosis = coordinator.analysis.diagnosis
+    # All short burns: their starts' cost found from the stored days, a problem worth a look.
+    assert diagnosis.diagnosis.value == "worth_a_look"
+    [short] = [r for r in diagnosis.reasons if r.code.value == "start_loss_high"]
+    assert short.kind.value == "problem"
     stored = hass_storage[f"{DOMAIN}.{entry.entry_id}"]["data"]
     assert len(stored["daily"]) >= 20
 
@@ -2513,7 +2512,7 @@ async def test_days_kept_with_other_settings_no_longer_count(
     await hass.async_block_till_done(wait_background_tasks=True)
     coordinator = entry.runtime_data
     assert coordinator.analysis is not None
-    assert coordinator.analysis.verdict.verdict.value == "not_enough_data"
+    assert coordinator.analysis.diagnosis.diagnosis.value == "not_enough_data"
     assert len(coordinator.daily) == 20  # kept all the same
 
 
@@ -2915,7 +2914,7 @@ async def test_a_steady_flow_is_stale_only_past_a_user_limit(
     assert state.attributes["problems"] == (["flow"] if stale else [])
 
 
-async def test_replayed_history_reaches_the_verdict(
+async def test_replayed_history_reaches_the_diagnosis(
     hass: HomeAssistant, freezer, forecasts: FakeForecasts
 ) -> None:
     from custom_components.vtherm_smart_boiler.core.parameters import (
@@ -2962,7 +2961,7 @@ async def test_replayed_history_reaches_the_verdict(
     # The clock jumped 8 days, so the periodic analysis is due. It fires here and is waited for:
     # left to fire on its own, it raced the analysis below — run after it, it judged the load
     # with the building values that analysis had fitted again over these 7 days (shown, never
-    # used) in place of the ones set below, and the verdict said "load unknown" by the
+    # used) in place of the ones set below, and the diagnosis said "load unknown" by the
     # machine's speed (CI, 2026-11-30).
     async_fire_time_changed(hass, datetime.fromtimestamp(start + 8 * DAY + SUMMARY_SECONDS, UTC))
     await hass.async_block_till_done(wait_background_tasks=True)
@@ -2977,14 +2976,18 @@ async def test_replayed_history_reaches_the_verdict(
         )
     await analyse_now(coordinator)
     await hass.async_block_till_done()
-    verdict = hass.states.get(entity_id(hass, entry, "sensor", "verdict"))
-    assert verdict is not None
-    # Every criterion judged — the load too, with the model measured (S-17); what is found is
-    # not changed by 0.2.2's control for a boiler not declared flow-setpoint (answer K).
-    assert verdict.state == "not_worth_it"
-    reasons = {r["code"]: r for r in verdict.attributes["reasons"]}
+    diagnosis = hass.states.get(entity_id(hass, entry, "sensor", "verdict"))
+    assert diagnosis is not None
+    # Every check made — the load too, with the model measured (S-17) — and its row with what
+    # its text needs: above 2 °C (18 − 4 / 0.25) the house needs less than the 4 kW minimum.
+    assert diagnosis.state in ("fine", "worth_a_look")
+    reasons = {r["code"]: r for r in diagnosis.attributes["reasons"]}
     assert "load_unknown" not in reasons
-    assert all(r.get("changed_by_control") is not True for r in reasons.values())
+    assert "checks_made" not in reasons
+    [load] = [r for code, r in reasons.items() if code.startswith("load_")]
+    assert (load["crossover"], load["min_power_kw"]) == (2.0, 4.0)
+    assert load["mean_burn_min"] > 0
+    assert all("changed_by_control" not in r for r in reasons.values())
     starts = hass.states.get(entity_id(hass, entry, "sensor", "starts_per_hour"))
     assert starts is not None
     assert float(starts.state) > 1.0
@@ -3656,7 +3659,7 @@ async def test_analysis_during_backfill_keeps_no_partial_days(
 async def test_an_unrelated_option_keeps_the_stored_days(
     hass: HomeAssistant, hass_storage: dict[str, Any], freezer, change: dict, kept: bool
 ) -> None:
-    """P-87: any option change made every stored day stop counting — the verdict shrank to what
+    """P-87: any option change made every stored day stop counting — the diagnosis shrank to what
     the recorder still held. Only what a day's summary depends on does that now: the water
     volume or a pressure signal keep the days; the fuel, which sets the condensing return, does
     not."""
@@ -3678,7 +3681,7 @@ async def test_an_unrelated_option_keeps_the_stored_days(
     await setup(hass, entry)
     await hass.async_block_till_done(wait_background_tasks=True)
     # The stored days decide (costly starts found, "not changed" — answer K).
-    assert entry.runtime_data.analysis.verdict.verdict.value == "not_worth_it"
+    assert entry.runtime_data.analysis.diagnosis.diagnosis.value == "worth_a_look"
     if change.get("signals") == "add pressure":
         signals = dict(entry.options["signals"]) | {"pressure": boiler.entity(Signal.PRESSURE)}
         change = {"signals": signals}
@@ -3689,15 +3692,15 @@ async def test_an_unrelated_option_keeps_the_stored_days(
     assert coordinator is not before  # reloaded
     assert (coordinator.settings_key == before.settings_key) is kept
     assert len(coordinator.daily) == 20  # kept in the store either way
-    verdict = coordinator.analysis.verdict.verdict.value
-    assert verdict == ("not_worth_it" if kept else "not_enough_data")
+    diagnosis = coordinator.analysis.diagnosis.diagnosis.value
+    assert diagnosis == ("worth_a_look" if kept else "not_enough_data")
 
 
 async def test_a_renamed_signal_keeps_the_stored_days(
     hass: HomeAssistant, hass_storage: dict[str, Any], freezer
 ) -> None:
     """PB-17: the day-summary key held the entity IDs, so a rename the plugin follows (P-19)
-    dropped every stored day from the verdict. It holds the registry entry now: the flame
+    dropped every stored day from the diagnosis. It holds the registry entry now: the flame
     entity renamed, the days still count; a different entity mapped instead does not keep
     them (negative)."""
     from custom_components.vtherm_smart_boiler.config import EntryConfig
@@ -3739,7 +3742,7 @@ async def test_a_renamed_signal_keeps_the_stored_days(
     coordinator = entry.runtime_data
     assert coordinator.settings_key == stored
     await analyse_now(coordinator)
-    assert coordinator.analysis.verdict.verdict.value == "not_worth_it"
+    assert coordinator.analysis.diagnosis.diagnosis.value == "worth_a_look"
     # Negative: another entity in its place is another source — the days no longer count.
     signals = dict(entry.options["signals"]) | {"flame": "binary_sensor.other_flame"}
     hass.config_entries.async_update_entry(entry, options={**entry.options, "signals": signals})
@@ -4019,9 +4022,9 @@ async def test_timestamps_are_iso(hass: HomeAssistant, zones: FakeZones) -> None
             if value is not None:
                 assert datetime.fromisoformat(value).tzinfo is not None, (name, value)
     assert checked >= 1
-    verdict = hass.states.get(entity_id(hass, entry, "sensor", "verdict"))
-    assert verdict is not None
-    assert isinstance(verdict.attributes["monitoring_since"], str)
+    diagnosis = hass.states.get(entity_id(hass, entry, "sensor", "verdict"))
+    assert diagnosis is not None
+    assert isinstance(diagnosis.attributes["monitoring_since"], str)
 
 
 async def test_change_report_and_forecast_snapshots_need_their_data(

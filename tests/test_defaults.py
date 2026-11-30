@@ -153,12 +153,12 @@ CONFIG = EntryConfig.from_options(MINIMAL_OPTIONS)
 
 # (the SCOPE §7 row, what the plugin holds, the table's value)
 ROWS: list[tuple[str, Callable[[], Any], Any]] = [
-    # Control | off; may be switched on from the first day; the verdict after 7 days of data. The
+    # Control | off; may be switched on from the first day; the diagnosis after 7 days of data. The
     # control switch's own start, off, is Home Assistant's to show: tests/integration/
     # test_control.py pins it (test_control_is_off_by_default,
     # test_control_is_not_held_back_on_the_first_day).
     ("control: not configured, nothing to switch on", lambda: ControlOptions().configured, False),
-    ("verdict: 7 days of data (parser)", lambda: CONFIG.monitor.monitoring_days, 7.0),
+    ("diagnosis: 7 days of data (parser)", lambda: CONFIG.monitor.monitoring_days, 7.0),
     # Heating curve | slope 1.2, 0.5 where every room the curve serves is underfloor; shift 0
     # (I14.12, the owner's decision of 2026-11-30): stored once, at the first save
     ("heating curve: the default slope", lambda: DEFAULT_SLOPE, 1.2),

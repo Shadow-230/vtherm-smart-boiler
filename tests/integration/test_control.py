@@ -607,8 +607,8 @@ async def test_control_is_off_by_default(rig: Rig) -> None:
 @pytest.mark.usefixtures("seven_days_of_data")
 async def test_control_is_not_held_back_on_the_first_day(rig: Rig) -> None:
     """The user's decision of 2026-10-08: no monitoring period holds control back. The entry is
-    created now, its verdict needing 7 days of data; switching on works at once, control heats
-    and writes, and the switch shows that there is no verdict yet. One entry per test of this
+    created now, its diagnosis needing 7 days of data; switching on works at once, control heats
+    and writes; the switch shows nothing of the diagnosis (I15.3). One entry per test of this
     single-entry integration (P-125, T11)."""
     await set_up(rig, add_entry(rig, options(rig.zones)))
     await rig.switch(True)
@@ -616,7 +616,8 @@ async def test_control_is_not_held_back_on_the_first_day(rig: Rig) -> None:
     switch = rig.state("binary_sensor", "control")
     assert switch.state == "on"
     assert switch.attributes["blockers"] == []
-    assert switch.attributes["verdict"] == "not_enough_data"
+    assert "verdict" not in switch.attributes
+    assert rig.state("sensor", "verdict").state == "not_enough_data"
     assert rig.state("sensor", "control_state").state == "heating"
     assert rig.gateway.calls
 
@@ -13243,24 +13244,26 @@ async def test_the_relays_own_timer_is_stored_and_read_cautiously(
 # --- Y2: the days under control (P-96, A12) --------------------------------------------------
 
 
-async def test_the_time_under_control_is_recorded_for_the_verdict(rig: Rig) -> None:
+async def test_the_time_under_control_is_recorded_for_the_diagnosis(rig: Rig) -> None:
     """P-96 (A12): the control state goes into the history from the unit itself, as its
     control-state sensor shows it — from the first start on, before the sensor is in the
-    registry. A day with an hour of control or more is left out of the verdict, and the verdict
-    says how many days it left out."""
+    registry. I15.3: a day with an hour of control or more counts in the diagnosis like any
+    other, and the diagnosis says how many such days it covers."""
     await start(rig)
     assert rig.entry is not None
     coordinator = rig.entry.runtime_data
     assert [s.value for s in coordinator.history.control_state] == ["disabled"]
     await analyse_now(coordinator)
-    assert rig.state("sensor", "verdict").attributes["days_left_out"] == 0
+    attributes = rig.state("sensor", "verdict").attributes
+    assert attributes["days_under_control"] == 0
+    assert "days_left_out" not in attributes
     await rig.switch(True)
     await rig.advance(3700, step=60.0)
     modes = {s.value for s in coordinator.history.control_state}
     assert modes & {"heating", "idle"}
     await analyse_now(coordinator)
-    # Today — under control for more than an hour — is left out.
-    assert rig.state("sensor", "verdict").attributes["days_left_out"] == 1
+    # Today — under control for more than an hour — is counted.
+    assert rig.state("sensor", "verdict").attributes["days_under_control"] == 1
 
 
 async def test_days_under_control_are_read_back_from_the_control_state_sensor(
@@ -13453,20 +13456,20 @@ async def test_coded_lists_come_with_their_text(
     assert state.attributes["blockers_text"] == ""  # nothing blocks: an empty text
 
 
-async def test_the_verdict_reasons_come_with_their_text(
+async def test_the_diagnosis_reasons_come_with_their_text(
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """P-39 and the Y3 carry-over: each verdict reason with its text; low condensing where
-    control does not set the water temperature says so, not "anti-cycling is planned"."""
+    """P-39: each diagnosis reason with its text, a detail in parentheses — no word on control
+    (I15.3); the figures its text on the page needs, rounded, temperatures in °C here."""
     from dataclasses import replace
 
-    from custom_components.vtherm_smart_boiler.core.verdict import (
-        WATER_NOT_CONTROLLED,
+    from custom_components.vtherm_smart_boiler.core.diagnosis import (
+        ESTIMATE_ONLY,
+        Diagnosis,
+        DiagnosisResult,
         Reason,
         ReasonCode,
         ReasonKind,
-        Verdict,
-        VerdictResult,
     )
 
     await start(rig)
@@ -13478,45 +13481,65 @@ async def test_the_verdict_reasons_come_with_their_text(
     assert analysis is not None
 
     async def no_analysis(*_args: Any) -> None:
-        return None  # the monitor's own analysis would replace the verdict meanwhile
+        return None  # the monitor's own analysis would replace the diagnosis meanwhile
 
     monkeypatch.setattr(coordinator, "async_run_analysis", no_analysis)
     reasons = (
-        Reason(ReasonCode.FREQUENT_STARTS, ReasonKind.PROBLEM, 4.0, 3.0, changed_by_control=False),
+        Reason(ReasonCode.FREQUENT_STARTS, ReasonKind.PROBLEM, 4.0, 3.0),
         Reason(
-            ReasonCode.LOW_CONDENSING,
-            ReasonKind.PROBLEM,
-            0.2,
+            ReasonCode.SOME_CONDENSING,
+            ReasonKind.INFO,
+            0.7,
             0.5,
-            changed_by_control=False,
-            detail=WATER_NOT_CONTROLLED,
-            mean_return=58.04,
+            upper=0.9,
+            mean_return=48.04,
+            condensing_return=55.0,
         ),
         Reason(
             ReasonCode.LOAD_OFTEN_BELOW_MIN_POWER,
             ReasonKind.INFO,
-            0.35,
+            0.54,
             0.3,
-            min_to_design=0.2617,
+            min_to_design=0.2961,
+            crossover=4.04,
+            min_power_kw=3.0,
+            mean_burn_s=1150.0,
         ),
+        Reason(ReasonCode.LOAD_UNKNOWN, ReasonKind.MISSING, detail=ESTIMATE_ONLY),
     )
-    coordinator.analysis = replace(analysis, verdict=VerdictResult(Verdict.NOT_WORTH_IT, reasons))
+    found = DiagnosisResult(Diagnosis.WORTH_A_LOOK, reasons, days_under_control=2)
+    coordinator.analysis = replace(analysis, diagnosis=found)
     await coordinator.async_refresh()
     await rig.hass.async_block_till_done()
-    attributes = rig.state("sensor", "verdict").attributes
+    state = rig.state("sensor", "verdict")
+    assert state.state == "worth_a_look"
+    attributes = state.attributes
     text = attributes["reasons_text"]
     starts = _attribute_text("sensor", "verdict", "reasons", "frequent_starts")
-    not_yet = _attribute_text("sensor", "verdict", "changed_by_control", "false")
-    low = _attribute_text("sensor", "verdict", "reasons", "low_condensing")
-    water = _attribute_text("sensor", "verdict", "detail", WATER_NOT_CONTROLLED)
+    some = _attribute_text("sensor", "verdict", "reasons", "some_condensing")
     load = _attribute_text("sensor", "verdict", "reasons", "load_often_below_min_power")
-    assert text == f"{starts} ({not_yet}), {low} ({water}), {load}"
-    assert "anti-cycling" not in text.split(", ", 1)[1]
-    # The figures beside: the mean return and the minimum against the design load, rounded;
-    # a verdict without its days counted is not provisional by default.
-    assert attributes["reasons"][1]["mean_return"] == 58.0
-    assert attributes["reasons"][2]["min_to_design"] == 0.26
+    unknown = _attribute_text("sensor", "verdict", "reasons", "load_unknown")
+    estimate = _attribute_text("sensor", "verdict", "detail", ESTIMATE_ONLY)
+    assert text == f"{starts}, {some}, {load}, {unknown} ({estimate})"
+    assert "control" not in text.lower()
+    # The figures beside, rounded; a diagnosis without its days counted is not provisional by
+    # default.
+    assert attributes["reasons"][0] == {
+        "code": "frequent_starts",
+        "kind": "problem",
+        "value": 4.0,
+        "limit": 3.0,
+    }
+    assert {k: attributes["reasons"][1][k] for k in ("upper", "mean_return")} == {
+        "upper": 0.9,
+        "mean_return": 48.0,
+    }
+    assert attributes["reasons"][1]["condensing_return"] == 55.0
+    shown = attributes["reasons"][2]
+    assert (shown["min_to_design"], shown["crossover"], shown["min_power_kw"]) == (0.3, 4.0, 3.0)
+    assert shown["mean_burn_min"] == pytest.approx(19.2)
     assert (attributes["provisional"], attributes["heating_days"]) == (False, None)
+    assert attributes["days_under_control"] == 2
 
 
 # --- P-115: the precedence of a control step, as a table -----------------------------------------

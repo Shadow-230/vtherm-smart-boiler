@@ -420,7 +420,7 @@ async def test_a_refusal_names_its_degrees_in_fahrenheit(
 async def test_the_monitors_figures_are_in_fahrenheit(
     hass: HomeAssistant, hass_storage: dict[str, Any], freezer: Any
 ) -> None:
-    """The building's loss per °F (kW/°F, its likely range too), the verdict's design point in
+    """The building's loss per °F (kW/°F, its likely range too), the diagnosis's design point in
     °F, the hot-water split per °F warmer and the hysteresis drift's limit in °F — the plugin's
     own figures, per kelvin and in °C, converted where they are shown."""
     from dataclasses import replace
@@ -466,15 +466,15 @@ async def test_the_monitors_figures_are_in_fahrenheit(
     loss = hass.states.get(entity_id(hass, entry, "sensor", "loss_coefficient"))
     assert loss is not None
     assert loss.attributes["measured_range"] == pytest.approx([0.165, 0.224], abs=2e-3)
-    verdict = hass.states.get(entity_id(hass, entry, "sensor", "verdict"))
-    assert verdict is not None
-    assert verdict.attributes["sizing"]["design_outdoor"] == 5.0  # −15 °C
+    diagnosis = hass.states.get(entity_id(hass, entry, "sensor", "verdict"))
+    assert diagnosis is not None
+    assert diagnosis.attributes["sizing"]["design_outdoor"] == 5.0  # −15 °C
     # The mean return beside the condensing share, in °F like every temperature it shows; 28
     # days with heating, but days kept without bands: the share of the season seen is not known,
-    # so the verdict stays provisional.
-    [good] = [r for r in verdict.attributes["reasons"] if r["code"] == "good_condensing"]
-    assert good["mean_return"] == 104.0  # 40 °C
-    attributes = verdict.attributes
+    # so the diagnosis stays provisional.
+    [good] = [r for r in diagnosis.attributes["reasons"] if r["code"] == "good_condensing"]
+    assert (good["mean_return"], good["condensing_return"]) == (104.0, 131.0)  # 40 °C, 55 °C
+    attributes = diagnosis.attributes
     assert (attributes["provisional"], attributes["heating_days"]) == (True, 28)
     assert (attributes["season_unseen"], attributes["season_reference"]) == (None, None)
     check = check_dhw_split(coordinator.daily.values())
