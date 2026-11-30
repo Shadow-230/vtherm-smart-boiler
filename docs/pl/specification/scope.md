@@ -79,9 +79,7 @@ sterownikiem pompy ciepła (wykluczona) ani niczym, co wysyła dane na zewnątrz
     a łącznością przekaźnika jest sam przekaźnik; wartości w twardych granicach, z wyjątkiem „wyłączone”
     i wartości oddania, które mają własne kontrole (§7) — wartość oddania nadal mieści się w maksimum obiegu
     i w najwyższej temperaturze wody (S-21); nic nie jest zapisywane do pamięci trwałej kotła — sterowanie zapisuje
-    tylko do celów, których wartości wygasają albo które urządzenie trzyma (§7), z jednym wyjątkiem,
-    na który właściciel zgodził się 2026-11-29: nastawą ciepłej wody włączaną przez użytkownika,
-    zapisywaną tylko przy ustawieniu, najwyżej 10 razy na dobę (§7); strażnik tempa zapisu przed pętlą
+    tylko do celów, których wartości wygasają albo które urządzenie trzyma (§7); strażnik tempa zapisu przed pętlą
     wymykającą się spod kontroli (powtórzony zapis czeka najwyżej jeden krok sterowania); odczyt zwrotny każdego
     zapisu albo wartość oznaczona jako niepotwierdzona, gdy nic niezależnego od wtyczki jej nie zgłasza — własny
     zgłaszany stan przekaźnika potwierdza przekaźnik, ale nie to, że kocioł grzeje; wartość zmienioną z zewnątrz
@@ -1000,18 +998,6 @@ c.o., wartości trybu działającego jak termostat (0.3) i przekaźnik:
   „Wyłączone” jest odrzucane w granicach 0.5 K od wartości oddania sterowania zadeklarowanej jako
   „urządzenie wraca do własnego sterowania” (S-49). Wartości trybu działającego jak termostat (0.3)
   pozostają w rozsądnych granicach temperatury pokojowej.
-- **Jedyny wyjątek, nastawa ciepłej wody** (I14.18; decyzja właściciela z 2026-11-29): domyślnie
-  wyłączona; na poziomie zaawansowanym, gdy kocioł grzeje ciepłą wodę, a jego połączenie potrafi ją
-  zapisać (`SW=` bramki OpenTherm przez integrację Home Assistant albo `maxdhwsetpt` firmware, albo
-  encja liczbowa wybrana przez użytkownika; nigdy przekaźnik), encja liczbowa zapisuje nastawę
-  c.w.u. kotła (ID 56). Kocioł albo jego bramka mogą trzymać ją w pamięci, która zużywa się od
-  zapisów — OTGW zapisuje każde nowe `SW=` w swoim EEPROM — więc jest zapisywana tylko wtedy, gdy
-  ustawi ją człowiek albo automatyzacja: nigdy z pętli, nigdy ponownie z własnej woli, nigdy przy
-  starcie ani przeładowaniu, najwyżej 10 razy na dobę, liczone także przez restarty (tymczasowo,
-  K4); kolejny zapis jest odrzucany. W granicach kotła (ID 48), gdy wskazano ich czujniki, w
-  zakresie wybranej encji liczbowej, a w innym razie w 35–65 °C; z odczytem zwrotnym, gdy wskazano
-  własną nastawę kotła. Zezwolenie na c.w.u. (`HW=`) nigdy nie jest wysyłane; bez harmonogramu i
-  ładowania; nic nie jest oddawane — wartość jest użytkownika, a kocioł ją trzyma.
 - Nic nie jest zapisywane w pamięci trwałej kotła: sterowanie zapisuje tylko do celów zadeklarowanych
   jako wygasające (powtarzane co 30 s) lub trzymane (urządzenie zachowuje wartość; wtyczka wysyła ją
   przy zmianie, po powrocie urządzenia i co 5 min, bez wymagania echa — tymczasowo, K4 — co zastępuje

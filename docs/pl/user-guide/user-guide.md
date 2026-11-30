@@ -796,28 +796,6 @@ pokazuje (`modulation_cap_state`: zdjęcie się nie udaje albo nie jest widoczne
 naprawa prosi o sprawdzenie maksymalnej modulacji kotła i przywrócenie jego własnej wartości
 (zwykle 100 %).
 
-### 4.14 Nastawa ciepłej wody (do włączenia)
-
-Domyślnie wyłączona. Na poziomie zaawansowanym włącza ją pozycja opcji **Ciepła woda**, gdy kocioł
-grzeje ciepłą wodę, a jego połączenie potrafi zapisać nastawę: integracja OpenTherm Gateway
-w Home Assistant, firmware OTGW przez MQTT albo wybrana przez ciebie encja liczbowa (wybrana
-temperatura c.w.u. w EMS-ESP, nastawa ciepłej wody w ESPHome) — nigdy przekaźnik. Wtyczka daje
-wtedy liczbę **Nastawa ciepłej wody**:
-
-- Zapisuje tylko wtedy, gdy ustawisz ją ty albo automatyzacja — nigdy sama, nigdy ponownie z
-  własnej woli, nigdy przy starcie ani przeładowaniu. Najwyżej 10 zapisów na dobę, liczonych
-  także przez restarty; kolejny jest odrzucany z komunikatem. Kocioł albo jego bramka mogą
-  trzymać tę wartość w pamięci, która zużywa się od zapisów — OTGW zapisuje każdą nową wartość
-  w swoim EEPROM — więc to jedyny, celowy wyjątek od
-  [5.6](#56-nic-nie-trafia-do-trwałej-pamięci-kotła).
-- Jej zakres to granice samego kotła (OpenTherm ID 48), gdy wskażesz dwa czujniki, które je
-  podają, własne minimum i maksimum wybranej encji liczbowej, a w innym razie 35–65 °C.
-- Gdy wskażesz własną nastawę c.w.u. kotła (ID 56; w firmware OTGW `TdhwSet`), liczba ją
-  pokazuje, a jej atrybut **Przyjęta przez kocioł** zmienia się na „Nie”, gdy w ciągu dwóch
-  minut nie podąży za zapisaną wartością.
-- Ciepła woda nigdy nie jest włączana ani wyłączana, nic nie jest planowane i nic nie jest
-  oddawane: wartość jest twoja, a kocioł trzyma ją tak, jak nastawę ustawioną na jego panelu.
-
 ## 5. Podłączenie kotła
 
 Wtyczka czyta kocioł przez encje, które wybierasz w jej formularzach. Do sterowania potrzebuje
@@ -1024,10 +1002,7 @@ dlaczego.
 Wtyczka zapisuje tylko wartości, które wygasają albo które urządzenie trzyma w pamięci
 roboczej. Cel oznaczony jako trwały albo o nieznanym typie nigdy nie jest zapisywany: sterowanie
 pozostaje wyłączone i mówi dlaczego. Parametry krzywej zapisane w kotle nigdy nie są
-zapisywane. Wtyczka zostawia też zezwolenie na ciepłą wodę w kotle tak, jak było. Jeden
-wyjątek, decyzja właściciela, włączany przez ciebie: nastawa ciepłej wody
-([4.14](#414-nastawa-ciepłej-wody-do-włączenia)), zapisywana tylko wtedy, gdy ją ustawisz,
-najwyżej 10 razy na dobę.
+zapisywane. Wtyczka zostawia też zezwolenie na ciepłą wodę w kotle tak, jak było.
 
 ### 5.7 ESPHome OpenTherm
 
@@ -1586,7 +1561,6 @@ Najważniejsze — opisane, nie doradzane:
 | Typ zapisu wybranego celu | nieznany — bez zapisu | trzeba zadeklarować „wygasa” albo „trzymany”; zła deklaracja zużywa pamięć kotła albo pozwala wartości wygasnąć |
 | Wartość przy oddaniu sterowania | brak — wpisywana razem ze skutkiem | ta sama liczba na jednym urządzeniu znaczy „własne sterowanie”, na innym „bez ciepła” |
 | Reakcje na alarmy | informacja — kilka alarmów zawsze oddaje sterowanie | alarm ustawiony na oddanie zatrzymuje sterowanie, dopóki go nie wyłączysz i nie włączysz |
-| Nastawa ciepłej wody (zaawansowane) | wyłączona | liczba, która zapisuje nastawę c.w.u. w kotle, gdy zostanie ustawiona, najwyżej 10 razy na dobę; kocioł może trzymać ją w pamięci, która zużywa się od zapisów; za wysoka parzy w kranie ([4.14](#414-nastawa-ciepłej-wody-do-włączenia)) |
 | Powrót sam po innym sterowniku | wyłączony | włączony: sterowanie wraca 60 minut po ostatniej obcej wartości, choć inny sterownik może wciąż działać |
 
 Każda wartość domyślna i jej powód: tabela wartości domyślnych w [specyfikacji, część 7](../specification/scope.md#7-funkcje-według-etapów).

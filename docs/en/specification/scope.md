@@ -78,9 +78,7 @@ a heat pump controller (excluded), or anything that sends data outside.
     "off" and the hand-back value, which have checks of their own (§7) — the hand-back value
     still within the circuit maximum and the highest water temperature (S-21); nothing written
     to the boiler's persistent memory — control writes only to targets whose values expire or
-    that the device holds (§7), with one exception the owner granted on 2026-11-29: the
-    hot-water setpoint the user switches on, written only when set, at most 10 times a day (§7);
-    a write-rate guard against a runaway loop (a repeated write waits
+    that the device holds (§7); a write-rate guard against a runaway loop (a repeated write waits
     at most one control step); read-back of every write, or the value marked unconfirmed when
     nothing independent of the plugin reports it — a relay's own reported state confirms the
     relay, though not that the boiler heats; a value changed from outside judged by four classes
@@ -949,18 +947,6 @@ the thermostat-like mode's values (0.3) and a relay:
   within 0.5 K of a hand-back value declared "the device's own control resumes" (S-49). The
   thermostat-like mode's
   values (0.3) stay within plausible room bounds.
-- **The one exception, the hot-water setpoint** (I14.18; the owner's decision of
-  2026-11-29): off by default; at the advanced level, where the boiler heats hot water and its
-  connection can write it (the OpenTherm Gateway's `SW=` through Home Assistant's integration or
-  the firmware's `maxdhwsetpt`, or a number entity the user picks; never a relay), a number entity
-  writes the boiler's hot-water setpoint (ID 56). The boiler or its gateway may keep it in memory
-  that wears with writes — the OTGW stores every new `SW=` in its EEPROM — so it is written only
-  when a person or an automation sets it: never from a loop, never again on its own, never at a
-  start or a reload, at most 10 times in 24 hours counted through restarts (provisional, K4); one
-  more is refused. Within the boiler's bounds (ID 48) where their sensors are picked, a picked
-  number's own range, else 35–65 °C; read back where the boiler's own setpoint is picked. The
-  hot-water enable (`HW=`) is never sent; no schedule, no charging; nothing is handed back — the
-  value is the user's own, kept by the boiler.
 - Nothing is written to the boiler's persistent memory: control writes only to targets declared
   expiring (repeated every 30 s) or held (the device keeps the value; the plugin sends it on a
   change, after the device returns and every 5 min, with no echo required — provisional, K4 — which

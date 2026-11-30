@@ -465,7 +465,6 @@
           "circuit_4": "Circuit: {circuit_4}",
           "add_circuit": "Add circuit",
           "monitor": "Monitor thresholds",
-          "hot_water": "Hot water",
           "level": "Level of detail",
           "level_hidden": "Level of detail (some hidden advanced settings are active)",
           "control": "Control device (experimental)",
@@ -868,26 +867,6 @@
           "own_room_controller": "Tick only if the boiler has its own room controller and the relay after hand-back is \"on\": when VT gives no answer, the relay goes on and that controller heats. With \"off\" the tick changes nothing. Off by default.",
           "boiler_heats_above_w": "The boiler's electric power, in W, above which it counts as heating. Empty (default): power is not used as proof. Too low: standby counts as heating; too high: real heating is missed."
         }
-      },
-      "hot_water": {
-        "title": "Hot water",
-        "description": "Off by default. On: the plugin gives Home Assistant a \"Hot-water setpoint\" number that writes the boiler's hot-water setpoint — only when you or an automation change it, at most 10 times in 24 hours, never by itself. This setting may be kept in the boiler's or gateway's permanent memory, which wears with writes: the one exception to the plugin's rule of never writing there, made on purpose. Hot water is never switched on or off, and nothing is scheduled.",
-        "data": {
-          "hot_water_setpoint": "Set the hot-water setpoint from Home Assistant",
-          "hot_water_gateway": "Gateway",
-          "hot_water_entity": "Hot-water setpoint entity",
-          "hot_water_read_back": "Boiler's hot-water setpoint (read-back)",
-          "hot_water_bound_low": "Boiler's lowest hot-water setpoint",
-          "hot_water_bound_high": "Boiler's highest hot-water setpoint"
-        },
-        "data_description": {
-          "hot_water_setpoint": "Off by default. On: a number entity writes the boiler's hot-water setpoint when it is set — by you or an automation — never by itself, at most 10 times in 24 hours. Too high scalds at the tap; too low may starve it or let bacteria grow in a tank.",
-          "hot_water_gateway": "The gateway on this boiler, where control names none and several are set up.",
-          "hot_water_entity": "The number that sets the boiler's hot-water setpoint: on EMS-ESP its selected hot-water temperature (dhw seltemp), on ESPHome its hot-water setpoint. Its own minimum and maximum bound the value.",
-          "hot_water_read_back": "Optional: the boiler's own hot-water setpoint as it reports it (OpenTherm ID 56; on the OTGW firmware TdhwSet). The entity then shows it, and says when a value written is not taken.",
-          "hot_water_bound_low": "Optional: the lowest hot-water setpoint the boiler accepts (OpenTherm ID 48, its lower byte). With both bounds the value stays within them; without, within 35–65 °C.",
-          "hot_water_bound_high": "Optional: the highest hot-water setpoint the boiler accepts (OpenTherm ID 48, its upper byte)."
-        }
       }
     },
     "error": {
@@ -975,10 +954,7 @@
       "device_in_another_circuit": "{zone} is already in another circuit's list: a device belongs to one circuit.",
       "emitter_twice": "A zone is underfloor or convectors, not both.",
       "vt_helper_not_input_boolean": "Pick an on/off helper (input_boolean).",
-      "vt_helper_missing": "This helper does not exist in Home Assistant.",
-      "hot_water_no_gateway": "Several or no OpenTherm Gateways are set up: answer the gateway under Boiler interface first.",
-      "hot_water_entity_missing": "Pick the number entity that sets the boiler's hot-water setpoint, or switch it off.",
-      "hot_water_entity_in_another_role": "This entity already has another role: pick the one for the hot-water setpoint."
+      "vt_helper_missing": "This helper does not exist in Home Assistant."
     }
   },
   "selector": {
@@ -2713,23 +2689,6 @@
       "reset_heating_threshold": {
         "name": "Reset measured heating threshold"
       }
-    },
-    "number": {
-      "hot_water_setpoint": {
-        "name": "Hot-water setpoint",
-        "state_attributes": {
-          "confirmed": {
-            "name": "Taken by the boiler",
-            "state": {
-              "true": "Yes",
-              "false": "No"
-            }
-          },
-          "writes_left": {
-            "name": "Writes left in 24 h"
-          }
-        }
-      }
     }
   },
   "exceptions": {
@@ -2939,15 +2898,6 @@
     },
     "blocked_vt_command_not_helper": {
       "message": "Versatile Thermostat's central boiler commands switch something other than the helper picked here, so two controllers would drive the boiler. Point both commands at the helper — a repair issue names what they switch now. Other reasons: {count} (all are listed on the control state)."
-    },
-    "hot_water_rate_limited": {
-      "message": "The hot-water setpoint was written {limit} times in the last 24 hours: no more until the oldest write is a day old. The boiler may keep this value in memory that wears with writes."
-    },
-    "hot_water_outside_bounds": {
-      "message": "The hot-water setpoint must lie between {low} and {high} °C."
-    },
-    "hot_water_write_failed": {
-      "message": "The hot-water setpoint could not be written: {error}"
     }
   },
   "issues": {

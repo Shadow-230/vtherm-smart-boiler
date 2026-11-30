@@ -99,12 +99,6 @@ READS: dict[tuple[str, str], str] = {
     ("config_flow.py", "vt_helper_error"): _HELPER + ", whether it exists",
     ("config_flow.py", "mqtt_set_up"): "the MQTT integration's entries",
     ("config_flow.py", "_Steps.async_step_signals"): "the modulation entity the user picks",
-    # I14.18: the hot-water setpoint's own entities, the user's picks — never VT's.
-    ("hot_water.py", "read_celsius"): "the hot-water read-back and bounds sensors the user picks",
-    ("hot_water.py", "async_write"): "the hot-water setpoint's number the user picks",
-    ("number.py", "HotWaterSetpoint.async_added_to_hass"): (
-        "the hot-water setpoint's number, read-back and bounds the user picks: their changes"
-    ),
     ("config_flow.py", "unitless_temperature_errors"): (
         "the temperature entities the user picks as signals, whether they state a unit (I14.2)"
     ),
