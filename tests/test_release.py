@@ -490,7 +490,11 @@ def test_release_notes_join_the_changelogs_wrapped_lines() -> None:
     ]
     changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     notes = release.unwrap(release.changelog_section(changelog, RELEASE))
-    assert "\n  " not in notes  # no continuation line left
+    # No continuation line left: an indented line is a nested list item, never a wrapped one.
+    left = [
+        x for x in notes.splitlines() if x.startswith(" ") and not release.BLOCK.match(x.strip())
+    ]
+    assert left == []
 
 
 def test_release_notes_compare_with_the_version_before() -> None:

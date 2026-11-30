@@ -140,7 +140,7 @@ reaches `main` with the first release.
 | Tests on a test Home Assistant | done for the beta; nothing open in the plugin |
 | First pre-release: 0.2.3-beta.1, a beta | published as a GitHub pre-release |
 | 0.2.3-beta.2: corrections after the owner's first configuration | a GitHub pre-release |
-| 0.2.3-beta.3: the curve, hot water, units, a lighter start | a GitHub pre-release |
+| 0.2.3-beta.3: the curve, hot water, units, a lighter start, values on published evidence | a GitHub pre-release |
 | On a real boiler | next, with the beta: the author's installation, then the testers' |
 
 # Roadmap
