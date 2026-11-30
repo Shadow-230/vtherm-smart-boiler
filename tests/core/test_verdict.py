@@ -14,6 +14,7 @@ from custom_components.vtherm_smart_boiler.core.parameters import (
     ParameterSet,
     Source,
 )
+from custom_components.vtherm_smart_boiler.core.season import Season, SeasonReference
 from custom_components.vtherm_smart_boiler.core.series import Series
 from custom_components.vtherm_smart_boiler.core.verdict import (
     ESTIMATE_ONLY,
@@ -336,11 +337,12 @@ def test_the_load_share_uses_the_current_model_on_stored_days() -> None:
         basis = LoadBasis.from_parameters(parameters(loss))
         return verdict_over_days(kept, FLOW_SETPOINT, load=basis)
 
-    # 0.2 kW/K: 3 kW at 0 °C, 1 kW at 10 °C — below the 2.5 kW minimum half the time; the
-    # minimum is 2.5 / 7 of the design load (0.2 kW/K over 20 − (−15) K).
+    # 0.2 kW/K: 3 kW at 0 °C, 1 kW at 10 °C — below the 2.5 kW minimum at 10 °C, the band the
+    # average season holds 955 hours in against 1,553 at 0 °C; the minimum is 2.5 / 7 of the
+    # design load (0.2 kW/K over 20 − (−15) K).
     below = reason(verdict_with(0.2, days), ReasonCode.LOAD_OFTEN_BELOW_MIN_POWER)
     assert below.min_to_design == pytest.approx(2.5 / 7)
-    assert below.value == pytest.approx(0.5)
+    assert below.value == pytest.approx(955 / (1553 + 955))
     # The same stored days with a larger loss: 5 kW at 10 °C, never below.
     rarely = reason(verdict_with(0.5, days), ReasonCode.LOAD_RARELY_BELOW_MIN_POWER)
     assert rarely.value == pytest.approx(0.0)
@@ -351,7 +353,7 @@ def test_the_load_share_uses_the_current_model_on_stored_days() -> None:
     assert unknown.verdict is Verdict.NOT_WORTH_IT  # starts, start loss, condensing: 3 judged
     mixed = [*old[:5], *days[5:]]
     assert reason(verdict_with(0.2, mixed), ReasonCode.LOAD_OFTEN_BELOW_MIN_POWER).value == (
-        pytest.approx(0.5)
+        pytest.approx(955 / (1553 + 955))
     )
     # A stored day round-trips its distribution; an old stored day reads none.
     assert DaySummary.from_dict(days[0].to_dict()) == days[0]
@@ -549,15 +551,19 @@ def test_the_precedence_of_the_verdict(given: dict, verdict: Verdict, reasons: l
 
 def test_the_stored_load_share_counts_heating_season_time_only() -> None:
     """TB-24 (P-91): an hour each at 0, 10 and 20 °C, the season below 15 °C, the load equal to
-    the 1.5 kW minimum at 7.5 °C: the hour at 20 °C is outside the season — half of two hours."""
-    from custom_components.vtherm_smart_boiler.core.verdict import (
-        load_below_min_from_distribution,
+    the 1.5 kW minimum at 7.5 °C: the hour at 20 °C is outside the season; the hour at 10 °C is
+    below it, weighed by its band's 955 hours of the average season against the 0 °C band's
+    1,553 (2026-11-30)."""
+    from custom_components.vtherm_smart_boiler.core.season import (
+        banded_load_share,
+        reference_weights,
     )
 
+    weights, _ = reference_weights([])
     model = LoadModel(loss_coefficient=0.2, heating_threshold=15.0)
-    share = load_below_min_from_distribution(((0, HOUR), (10, HOUR), (20, HOUR)), model, 1.5)
-    assert (share.value, share.basis_s) == (pytest.approx(0.5), 2 * HOUR)
-    assert load_below_min_from_distribution(((15, HOUR),), model, 1.5).value is None
+    share = banded_load_share(((0, HOUR), (10, HOUR), (20, HOUR)), model, 1.5, weights)
+    assert (share.value, share.basis_s) == (pytest.approx(955 / (1553 + 955)), 2 * HOUR)
+    assert banded_load_share(((15, HOUR),), model, 1.5, weights).value is None
 
 
 # --- Mutation testing (2026-10-12): exact limits, criteria counted once, data limits --------------
@@ -567,9 +573,12 @@ def test_the_load_share_at_its_exact_bounds() -> None:
     """Negative: outdoor exactly at the heating threshold is outside the season; exactly at the
     crossover the load equals the minimum power, not below it; a warm or unknown stretch first
     does not end the count; one second of season is a basis already."""
-    from custom_components.vtherm_smart_boiler.core.verdict import (
-        load_below_min_from_distribution,
+    from custom_components.vtherm_smart_boiler.core.season import (
+        banded_load_share,
+        reference_weights,
     )
+
+    weights, _ = reference_weights([])
 
     model = LoadModel(loss_coefficient=0.5, heating_threshold=15.0)  # 2.5 kW at 10 °C
     outdoor = Series([(0, None), (HOUR, 15.0), (2 * HOUR, 10.0), (3 * HOUR, 12.0)])
@@ -577,9 +586,9 @@ def test_the_load_share_at_its_exact_bounds() -> None:
     assert (share.value, share.basis_s) == (pytest.approx(0.5), 2 * HOUR)
     assert load_below_min_share(Series([(0, 0.0)]), model, 2.5, 0, 1.0) == Share(0.0, 1.0)
     stored = ((20, HOUR), (15, HOUR), (10, HOUR), (12, HOUR))
-    share = load_below_min_from_distribution(stored, model, 2.5)
+    share = banded_load_share(stored, model, 2.5, weights)  # 10 and 12 °C: one band
     assert (share.value, share.basis_s) == (pytest.approx(0.5), 2 * HOUR)
-    assert load_below_min_from_distribution(((0, 1.0),), model, 2.5) == Share(0.0, 1.0)
+    assert banded_load_share(((0, 1.0),), model, 2.5, weights) == Share(0.0, 1.0)
 
 
 def test_exactly_enough_data_is_enough() -> None:
@@ -802,22 +811,49 @@ def test_good_condensing_follows_the_fuel_and_shows_the_mean_return() -> None:
 def test_a_verdict_is_provisional_until_21_heating_days() -> None:
     """The TEST trial of heat-loss meters (2022): 7 days of data scatter ±33 %, 21 about 15 %;
     a verdict on fewer than 21 days with heating is provisional, and so is one whose days were
-    not counted. "Not enough data" is never provisional."""
+    not counted; and one that has seen less than 60 % of its reference season, or no season at
+    all (the owner's decision of 2026-11-30). "Not enough data" is never provisional."""
     good = (stats(1.0, 0.1), Share(0.9, DAY), Share(0.05, DAY))
-    for days, provisional in ((7, True), (20, True), (21, False), (None, True)):
-        result = assess(10 * DAY, *good, heating_days=days)
+    seen = Season(SeasonReference.AVERAGE_CLIMATE, 0.4, 1.0, 0.003, 0.9, 40.0)  # 60 % seen
+    for days, season, provisional in (
+        (7, seen, True),
+        (20, seen, True),
+        (21, seen, False),
+        (None, seen, True),
+        (21, None, True),
+        (21, replace(seen, unseen=0.41), True),
+    ):
+        result = assess(10 * DAY, *good, heating_days=days, season=season)
         assert result.verdict is Verdict.NOT_WORTH_IT
         assert (result.provisional, result.heating_days) == (provisional, days)
+    assert (result.season_unseen, result.season_reference) == (0.41, "average_climate")
     worth = assess(10 * DAY, stats(1.0, 0.1), Share(0.2, DAY), None, FLOW_SETPOINT, heating_days=9)
     assert (worth.verdict, worth.provisional) == (Verdict.WORTH_IT, True)
-    short = assess(3 * DAY, *good, heating_days=3)
-    assert (short.verdict, short.provisional, short.heating_days) == (
+    short = assess(3 * DAY, *good, heating_days=3, season=seen)
+    assert (short.verdict, short.provisional, short.heating_days, short.season_unseen) == (
         Verdict.NOT_ENOUGH_DATA,
         False,
         3,
+        0.4,
     )
-    judged = assess(10 * DAY, stats(1.0, 0.1), None, None, heating_days=25)
+    judged = assess(10 * DAY, stats(1.0, 0.1), None, None, heating_days=25, season=seen)
     assert (judged.verdict, judged.provisional) == (Verdict.NOT_ENOUGH_DATA, False)
+
+
+def test_the_weathers_criteria_are_judged_as_over_the_season() -> None:
+    """With a season, the starts, the start loss, the condensing share and the mean return are
+    the season's; the data's sufficiency and the shares beside the loss stay the window's; the
+    condensing share keeps the window's basis (10 hours at least)."""
+    window = stats(1.0, 0.1)  # few starts, cheap starts, as measured
+    season = Season(SeasonReference.OWN_YEAR, 0.1, 3.5, 0.015, 0.3, 58.0)
+    result = assess(10 * DAY, window, Share(0.95, DAY), None, RELAY, heating_days=25, season=season)
+    assert reason(result, C.FREQUENT_STARTS).value == 3.5
+    loss = reason(result, C.START_LOSS_HIGH)
+    assert (loss.value, loss.short_share) == (0.015, 0.1)
+    low = reason(result, C.LOW_CONDENSING)
+    assert (low.value, low.mean_return) == (0.3, 58.0)
+    hours = assess(10 * DAY, window, Share(0.95, HOUR), None, RELAY, season=season)
+    assert C.CONDENSING_UNKNOWN in codes(hours)
 
 
 # --- I13.4: the boiler's outputs against the house's design load -----------------------------

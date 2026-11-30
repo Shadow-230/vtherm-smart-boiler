@@ -195,9 +195,14 @@ def _verdict_attributes(data: MonitorData) -> dict[str, Any]:
         "monitoring_since": _time(data.monitoring_since),
         # P-96: days left out because the plugin controlled the boiler in them.
         "days_left_out": None if verdict is None else verdict.days_left_out,
-        # A verdict on fewer than 21 days with heating is provisional (the TEST trial).
+        # A verdict on fewer than 21 days with heating is provisional (the TEST trial), or on
+        # less than 60 % of its reference season seen: the share not seen, and which season.
         "provisional": None if verdict is None else verdict.provisional,
         "heating_days": None if verdict is None else verdict.heating_days,
+        "season_unseen": None if verdict is None else _round(verdict.season_unseen, 3),
+        "season_reference": None
+        if verdict is None or verdict.season_reference is None
+        else verdict.season_reference.value,
         # I13.4: the boiler's lowest and highest output against the house's design load.
         "sizing": None
         if sizing is None

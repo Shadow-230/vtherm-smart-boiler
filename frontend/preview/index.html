@@ -103,6 +103,7 @@
     }),
     entity("sensor.verdict", "not_worth_it", {
       monitoring_since: "2026-10-02T06:00:00+00:00", days_left_out: 3, provisional: true, heating_days: 12,
+      season_unseen: 0.48, season_reference: "average_climate",
       reasons: [
         {
           code: "start_loss_high", kind: "problem", value: 0.012, limit: 0.01, changed_by_control: false,

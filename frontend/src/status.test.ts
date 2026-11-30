@@ -4,8 +4,8 @@ import {
   buildingValue,
   entityText,
   signalList,
-  verdictProvisional,
   verdictReasons,
+  verdictSeason,
   verdictSizing,
 } from "./status";
 import type { HassEntity } from "./types";
@@ -65,15 +65,22 @@ describe("the verdict's reasons", () => {
     ]);
   });
 
-  it("says when a verdict is provisional, with its days with heating where known", () => {
-    expect(verdictProvisional(entity("sensor.verdict", "worth_it", { provisional: true, heating_days: 9 }))).toEqual({
+  it("says whether a verdict is provisional, its days with heating and the season not seen yet", () => {
+    const seen = { provisional: true, heating_days: 9, season_unseen: 0.45, season_reference: "average_climate" };
+    expect(verdictSeason(entity("sensor.verdict", "worth_it", seen))).toEqual({
+      provisional: true,
       heatingDays: 9,
+      unseen: 0.45,
+      reference: "average_climate",
     });
-    expect(verdictProvisional(entity("sensor.verdict", "worth_it", { provisional: true }))).toEqual({
-      heatingDays: null,
+    expect(verdictSeason(entity("sensor.verdict", "worth_it", { provisional: false, heating_days: 25 }))).toEqual({
+      provisional: false,
+      heatingDays: 25,
+      unseen: null,
+      reference: null,
     });
-    expect(verdictProvisional(entity("sensor.verdict", "worth_it", { provisional: false, heating_days: 25 }))).toBeNull();
-    expect(verdictProvisional(undefined)).toBeNull();
+    expect(verdictSeason(entity("sensor.verdict", "worth_it", { provisional: false }))).toBeNull();
+    expect(verdictSeason(undefined)).toBeNull();
   });
 
   it("has none without the sensor or its reasons", () => {

@@ -37,6 +37,7 @@ from custom_components.vtherm_smart_boiler.core import (
     metrics,
     readings,
     relay,
+    season,
     signal_check,
     stops,
     verdict,
@@ -210,6 +211,14 @@ ROWS: list[tuple[str, Any, Any]] = [
     # 2026-11-30, the verdict on the published evidence (scope.md's rows; literature.md).
     # The TEST trial of heat-loss meters: 7 days ±33 %, 21 days 15-28 %; Annex 71's 3 weeks.
     ("the verdict: firm from 21 days with heating", verdict.FIRM_HEATING_DAYS, 21),
+    # The owner's decision of 2026-11-30: by outdoor band to a reference season (Landry et al.
+    # 2016's bins); the average season of Reg. 811/2013, Annex VII, Table 12, until 52 weeks of
+    # days are kept, then the house's own year up to 15 C; 60 % seen the plugin's choice.
+    ("the verdict's outdoor bands: 5 K", season.BAND_K, 5),
+    ("the average season: 4,910 hours", sum(season.AVERAGE_SEASON.values()), 4910),
+    ("the house's own year from 52 weeks kept", season.FULL_YEAR_S, 364 * DAY),
+    ("the house's own year up to 15 C", season.SEASON_TOP, 15),
+    ("the verdict: firm from 60 % of the season seen", season.FIRM_SEASON_SEEN, 0.6),
     # The plugin's own (searched, nothing found): the 3-of-4 rule.
     ("not worth it: 3 of 4 criteria judged", verdict.CRITERIA_JUDGED_CONDENSING, 3),
     ("not worth it: 2 of 3 without condensing", verdict.CRITERIA_JUDGED_NON_CONDENSING, 2),

@@ -265,10 +265,14 @@ time integral over its condensing basis (`return_degree_s`); days kept before ha
 still read. The verdict (`verdict_over_days`) judges the fuel lost to starts from them
 (`CycleStats.start_loss`, the EST/GASTEC model), shows the mean return beside the condensing
 share, takes the load share from every kept day's outdoor temperatures, and is provisional on
-fewer than 21 days with heating in its window (`FIRM_HEATING_DAYS`). `core/dhw_check.py` fits
-the kept days' hot-water gas against their mean outdoor temperature and raises the information
-issue `dhw_split_suspect` while the slope is clear (28 days, an 8 K spread, at least 3 widened
-standard errors and 3 % of the mean per K).
+fewer than 21 days with heating in its window (`FIRM_HEATING_DAYS`). Each day also keeps its
+heating per 5 K outdoor band (`bands`, `core/season.py`'s `BandFigures`); where every day of the
+window has them, the verdict weighs each band to a reference season (`reference_weights`: the
+Ecodesign average season, or the house's own year once the kept days reach back 52 weeks;
+`weigh`, `banded_load_share`) and is provisional below 60 % of it seen (`FIRM_SEASON_SEEN`).
+`core/dhw_check.py` fits the kept days' hot-water gas against their mean outdoor temperature
+and raises the information issue `dhw_split_suspect` while the slope is clear (28 days, an 8 K
+spread, at least 3 widened standard errors and 3 % of the mean per K).
 The hysteresis warning is either check's (`either_drift`): the last day against days 4–8
 before, or the last week's daily medians against those of days 21–42 before
 (`slow_hysteresis_drift`); its attribute `basis` says which.

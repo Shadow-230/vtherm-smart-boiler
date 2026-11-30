@@ -92,11 +92,26 @@ export function verdictReasons(entity: HassEntity | undefined): ReasonInfo[] {
   return KIND_ORDER.flatMap((kind) => read.filter((r) => r.kind === kind));
 }
 
-/** Whether the verdict is provisional — on fewer than 21 days with heating — and how many it
- * has; `null` where its sensor says nothing of it. */
-export function verdictProvisional(entity: HassEntity | undefined): { heatingDays: number | null } | null {
-  if (entity?.attributes.provisional !== true) return null;
-  return { heatingDays: numberAttribute(entity.attributes.heating_days) };
+/** What the verdict rests on: whether it is provisional — on fewer than 21 days with heating,
+ * or less than 60 % of its reference season seen — its days with heating, the share of the
+ * season not seen yet (0–1) and which season that is; `null` where its sensor says none of it. */
+export interface VerdictSeason {
+  provisional: boolean;
+  heatingDays: number | null;
+  unseen: number | null;
+  reference: string | null;
+}
+
+export function verdictSeason(entity: HassEntity | undefined): VerdictSeason | null {
+  const attributes = entity?.attributes;
+  if (!attributes) return null;
+  const found: VerdictSeason = {
+    provisional: attributes.provisional === true,
+    heatingDays: numberAttribute(attributes.heating_days),
+    unseen: numberAttribute(attributes.season_unseen),
+    reference: typeof attributes.season_reference === "string" ? attributes.season_reference : null,
+  };
+  return found.provisional || found.heatingDays != null || found.unseen != null ? found : null;
 }
 
 /** I13.4: the boiler's lowest and highest output against the house's design load, as the

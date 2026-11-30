@@ -13,12 +13,13 @@ import {
   buildingValue,
   entityText,
   signalList,
-  verdictProvisional,
   verdictReasons,
+  verdictSeason,
   verdictSizing,
   type AlarmInfo,
   type Localize,
   type ReasonInfo,
+  type VerdictSeason,
   type Severity,
   type SignalStatus,
 } from "./status";
@@ -174,7 +175,7 @@ export class SmartBoilerStatus extends LitElement {
       ? entityText(this.texts, "sensor", "verdict", `state.${state}`, this.hass?.formatEntityState?.(sensor) ?? state)
       : this.t("checks.not_known");
     const reasons = verdictReasons(sensor);
-    const provisional = known && state !== "not_enough_data" ? verdictProvisional(sensor) : null;
+    const season = known ? verdictSeason(sensor) : null;
     const since = sensor.attributes.monitoring_since;
     const leftOut = sensor.attributes.days_left_out;
     const date = typeof since === "string" ? new Date(since) : null;
@@ -184,13 +185,10 @@ export class SmartBoilerStatus extends LitElement {
         <button class="link" @click=${() => this.moreInfo(sensor.entity_id)}>${this.t("checks.history")}</button>
       </div>
       <div class="verdict ${known ? state : "none"}">${stateText}</div>
-      ${provisional
-        ? html`<p class="muted small">
-            ${provisional.heatingDays == null
-              ? this.t("checks.provisional")
-              : this.t("checks.provisional_days", { count: String(provisional.heatingDays) })}
-          </p>`
+      ${season?.provisional && state !== "not_enough_data"
+        ? html`<p class="muted small">${this.t("checks.provisional")}</p>`
         : nothing}
+      ${this.seasonLine(season)}
       <p class="muted small">
         ${date && !Number.isNaN(date.getTime())
           ? this.t("checks.since", { date: date.toLocaleDateString(this.language, { day: "numeric", month: "long", year: "numeric", timeZone: profileZone(this.hass) }) })
@@ -217,6 +215,22 @@ export class SmartBoilerStatus extends LitElement {
         : nothing}
       ${this.sizingLine(sensor)}
     </section>`;
+  }
+
+  /** The days with heating the verdict rests on and the share of the heating season it has not
+   * seen yet, with the season it weighs to. */
+  private seasonLine(season: VerdictSeason | null): TemplateResult | typeof nothing {
+    if (!season) return nothing;
+    const parts: string[] = [];
+    if (season.heatingDays != null) parts.push(this.t("checks.heating_days", { count: String(season.heatingDays) }));
+    if (season.unseen != null)
+      parts.push(
+        this.t("checks.season_unseen", {
+          value: `${this.number(season.unseen * 100, 0)} %`,
+          reference: this.t(`checks.reference_${season.reference ?? "average_climate"}`),
+        }),
+      );
+    return parts.length ? html`<p class="muted small">${parts.join(" · ")}</p>` : nothing;
   }
 
   /** I13.4: the boiler's outputs against the house's design load, each where known. */

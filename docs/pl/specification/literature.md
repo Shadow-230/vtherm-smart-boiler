@@ -220,12 +220,14 @@ publikacjami”). Prace wymienione wyżej są podane z autorem i rokiem.
   21 dni z ogrzewaniem jest wstępny.
 - Landry, R., Sui, D., Quinnell, J., Lutz, A. (2016). *Commercial condensing boiler
   optimization*. Center for Energy and Environment, dla Minnesota Department of Commerce. Wyniki
-  w pasmach temperatury zewnętrznej co 5 °F, ważone godzinami typowego roku (s. 21): ocena
-  werdyktu w pasmach, jeszcze nie zbudowana.
-- Rozporządzenie delegowane Komisji (UE) nr 811/2013, załącznik VII, tabela 12, i rozporządzenie
-  Komisji (UE) nr 813/2013, załącznik I. Referencyjne sezony grzewcze i obciążenie częściowe: w
-  sezonie 30 % czasu grzania poniżej mocy minimalnej odpowiada mocy minimalnej około 0,3
-  obciążenia projektowego (wyliczone); udział z jednego miesiąca może różnić się od sezonowego
+  w pasmach temperatury zewnętrznej co 5 °F, ważone godzinami typowego roku (s. 21): pasma
+  temperatury zewnętrznej werdyktu, każde ważone godzinami sezonu.
+- Rozporządzenie delegowane Komisji (UE) nr 811/2013, załącznik VII, tabela 12, „European
+  reference heating season under average, colder and warmer climate conditions”, i rozporządzenie
+  Komisji (UE) nr 813/2013, załącznik I. 4 910 godzin klimatu przeciętnego od −10 do +15 °C:
+  sezon, do którego werdykt waży swoje pasma, dopóki nie zachowa pełnego roku dni. Z obciążeniem
+  częściowym: w sezonie 30 % czasu grzania poniżej mocy minimalnej odpowiada mocy minimalnej około
+  0,3 obciążenia projektowego (wyliczone); udział z jednego miesiąca może różnić się od sezonowego
   dwukrotnie, więc obciążenie ocenia się ze wszystkich zachowanych dni.
 
 ## Bezpieczeństwo i jakość danych

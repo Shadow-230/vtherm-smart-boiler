@@ -19,18 +19,20 @@ short burns are judged by the fuel their starts cost (the EST/GASTEC trial's mod
 share; a load often below the boiler's minimum is information, a problem only where the minimum
 is half the design load or more (Bennett and Elwell 2020) or the boiler cycles fast (HEM-VAL-05);
 "good condensing" is set by the fuel (Butcher 2004), the mean return shown beside it (SAP 10.2);
-a verdict on fewer than 21 heating days is provisional (the TEST trial of heat-loss meters).
+a verdict on fewer than 21 heating days is provisional (the TEST trial of heat-loss meters). The
+criteria that depend on the weather are weighed to a reference season by outdoor band
+(``core.season``), and a verdict that has not seen enough of that season is provisional too.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import StrEnum
 
 from .building import LoadModel, trusted, trusted_load_model
 from .metrics import CycleStats, Share
 from .parameters import ParameterKey, ParameterSet
+from .season import FIRM_SEASON_SEEN, Season, SeasonReference
 from .series import Series
 
 DAY = 86400.0
@@ -208,9 +210,14 @@ class VerdictResult:
     days_left_out: int = 0
     # I13.4: the boiler's outputs against the house's design load, shown beside the reasons.
     sizing: Sizing | None = None
-    # A verdict on fewer than ``FIRM_HEATING_DAYS`` heating days, or on days not counted.
+    # A verdict on fewer than ``FIRM_HEATING_DAYS`` heating days, or on days not counted, or
+    # one that has seen less than ``FIRM_SEASON_SEEN`` of its reference season, or none.
     provisional: bool = False
     heating_days: int | None = None  # the days with heating in the verdict's window
+    # The share of the reference season's weight the window held no heating in, and which
+    # season that is; ``None`` where the days kept no bands.
+    season_unseen: float | None = None
+    season_reference: SeasonReference | None = None
 
 
 def load_below_min_share(
@@ -227,23 +234,6 @@ def load_below_min_share(
         season += segment.duration
         if segment.value > crossover:
             below += segment.duration
-    return Share(below / season if season > 0 else None, season)
-
-
-def load_below_min_from_distribution(
-    outdoor_s: Iterable[tuple[float, float]], model: LoadModel, min_power_kw: float
-) -> Share:
-    """P-91: the same share from seconds per outdoor temperature — each stored day's, whole °C
-    — with the model and minimum power of now, whatever they were when the days were kept."""
-    crossover = model.outdoor_at_load(min_power_kw)
-    season = 0.0
-    below = 0.0
-    for temperature, seconds in outdoor_s:
-        if temperature >= model.heating_threshold:
-            continue
-        season += seconds
-        if temperature > crossover:
-            below += seconds
     return Share(below / season if season > 0 else None, season)
 
 
@@ -285,6 +275,7 @@ def assess(
     mean_return: float | None = None,
     min_to_design: float | None = None,
     heating_days: int | None = None,
+    season: Season | None = None,
 ) -> VerdictResult:
     """The verdict from the monitoring period's metrics.
 
@@ -295,9 +286,14 @@ def assess(
     ``min_to_design`` the boiler's lowest output against the design load, where known.
     ``burner_signal``: whether a flame signal is mapped at all (S-43). ``heating_days``: the days
     with heating the period holds; a verdict is provisional on fewer than ``FIRM_HEATING_DAYS``,
-    or where they are not counted.
+    or where they are not counted. ``season``: the weather's criteria weighed to the reference
+    season — the starts, the start loss, the condensing share and the mean return judged from
+    it, the data's sufficiency still from ``heating``; a verdict without it, or that has seen
+    less than ``FIRM_SEASON_SEEN`` of the season, is provisional.
     """
     opts = options or VerdictOptions()
+    unseen = None if season is None else season.unseen
+    reference = None if season is None else season.reference
     if not burner_signal:
         return VerdictResult(
             Verdict.NOT_ENOUGH_DATA, (Reason(ReasonCode.NO_BURNER_SIGNAL, ReasonKind.DATA),)
@@ -316,15 +312,26 @@ def assess(
                 ),
             ),
             heating_days=heating_days,
+            season_unseen=unseen,
+            season_reference=reference,
         )
 
     if condensing is not None and condensing.basis_s < MIN_CONDENSING_BASIS_S:
         condensing = None  # minutes of a known return decide nothing
     if load_below_min is not None and load_below_min.basis_s < MIN_LOAD_BASIS_S:
         load_below_min = None
+    starts_per_hour, loss = heating.starts_per_hour, heating.start_loss
+    if season is not None:  # the weather's criteria as over the reference season
+        starts_per_hour, loss, mean_return = (
+            season.starts_per_hour,
+            season.start_loss,
+            season.mean_return,
+        )
+        if condensing is not None:
+            condensing = Share(season.condensing, condensing.basis_s)
 
-    starts_judged, starts = _starts_criterion(heating.starts_per_hour, opts)
-    burns_judged, burns = _burns_criterion(heating, opts)
+    starts_judged, starts = _starts_criterion(starts_per_hour, opts)
+    burns_judged, burns = _burns_criterion(loss, heating, opts)
     # HEM-VAL-05: below the minimum the cost is large only where the boiler cycles fast — the
     # verdict's own start and burn figures say whether it does.
     fast = any(r.kind is ReasonKind.PROBLEM for r in (*starts, *burns))
@@ -336,23 +343,35 @@ def assess(
     ):
         judged += counted
         reasons += found
-    provisional = heating_days is None or heating_days < FIRM_HEATING_DAYS
+    provisional = (
+        heating_days is None
+        or heating_days < FIRM_HEATING_DAYS
+        or unseen is None
+        or 1.0 - unseen < FIRM_SEASON_SEEN
+    )
+    result = VerdictResult(
+        Verdict.NOT_WORTH_IT,
+        tuple(reasons),
+        provisional=provisional,
+        heating_days=heating_days,
+        season_unseen=unseen,
+        season_reference=reference,
+    )
     # Answer K: "worth it" only from a problem control changes; the others stay as reasons.
     if any(r.kind is ReasonKind.PROBLEM and r.changed_by_control for r in reasons):
-        return VerdictResult(
-            Verdict.WORTH_IT, tuple(reasons), provisional=provisional, heating_days=heating_days
-        )
+        return replace(result, verdict=Verdict.WORTH_IT)
     needed = (
         CRITERIA_JUDGED_CONDENSING if opts.condensing_boiler else CRITERIA_JUDGED_NON_CONDENSING
     )
     if judged < needed:
         counted_reason = Reason(ReasonCode.CRITERIA_JUDGED, ReasonKind.DATA, judged, needed)
-        return VerdictResult(
-            Verdict.NOT_ENOUGH_DATA, (counted_reason, *reasons), heating_days=heating_days
+        return replace(
+            result,
+            verdict=Verdict.NOT_ENOUGH_DATA,
+            reasons=(counted_reason, *reasons),
+            provisional=False,
         )
-    return VerdictResult(
-        Verdict.NOT_WORTH_IT, tuple(reasons), provisional=provisional, heating_days=heating_days
-    )
+    return result
 
 
 def _starts_criterion(starts: float | None, opts: VerdictOptions) -> tuple[int, list[Reason]]:
@@ -375,11 +394,12 @@ def _starts_criterion(starts: float | None, opts: VerdictOptions) -> tuple[int, 
     return 1, []
 
 
-def _burns_criterion(heating: CycleStats, opts: VerdictOptions) -> tuple[int, list[Reason]]:
-    """The fuel lost to starting and stopping (``CycleStats.start_loss``): judged when known;
-    from its limit on a problem control does not improve, else fine — the shares under 10 and
-    under 3 minutes shown beside it (I13.5)."""
-    loss = heating.start_loss
+def _burns_criterion(
+    loss: float | None, heating: CycleStats, opts: VerdictOptions
+) -> tuple[int, list[Reason]]:
+    """The fuel lost to starting and stopping (``CycleStats.start_loss``, or as over the season):
+    judged when known; from its limit on a problem control does not improve, else fine — the
+    shares under 10 and under 3 minutes shown beside it (I13.5)."""
     if loss is None:
         return 0, []
     high = loss >= opts.start_loss_limit

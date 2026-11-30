@@ -290,6 +290,15 @@ bez werdyktu. Werdykt z mniej niż **21 dni z ogrzewaniem** jest pokazywany jako
 rządowej próbie mierników strat ciepła tydzień danych rozrzucał się o około ±33 %, trzy tygodnie
 o około 15 % (TEST, 2022).
 
+Miesiąc zimą i miesiąc wiosną dają kotłowi różne starty i kondensację. Dlatego werdykt dzieli
+temperaturę zewnętrzną na pasma co 5 °C i waży każde godzinami, jakie ma w nim cały sezon
+grzewczy, tak jak robią to badania terenowe (Landry i inni 2016): przeciętny sezon europejski
+(Ecodesign, 4 910 godzin od −10 do +15 °C), dopóki wtyczka nie zachowa pełnego roku dni, potem
+własny rok tego domu. Dni zimniejsze lub cieplejsze liczą się jak najzimniejsze lub najcieplejsze
+pasmo sezonu. Pasma, w których jeszcze nie było grzania, są pomijane, a werdykt mówi, jakiej
+części sezonu **jeszcze nie widział**. Pozostaje wstępny, dopóki nie zobaczy 60 % — to wybór
+wtyczki, bo żadna publikacja tego nie podaje.
+
 Sterowanie zmienia głównie to, ile kocioł kondensuje: niższa temperatura wody obniża powrót
 (BRE 2017). Gdy dom potrzebuje mniej niż najniższa moc kotła, niższa woda może też dodać starty
 (test z Salford). Dlatego tylko mała kondensacja sprawia, że warto włączyć sterowanie; pozostałe
@@ -311,15 +320,16 @@ Co znaczą werdykt i wartości budynku:
   pełnej. Bez nich liczy jak przy pełnej mocy, co daje niższą liczbę. Obok udziały paleń krótszych
   niż 10 minut i niż 3 minuty; te poniżej 3 minut tracą najwięcej (1,5 % każde i więcej).
 - **Obciążenie poniżej najniższej mocy kotła.** Gdy dom potrzebuje mniej niż najniższa moc kotła,
-  kocioł musi się włączać i wyłączać. Werdykt ocenia to ze wszystkich dni, które wtyczka
-  zachowała, z całego dotychczasowego sezonu, nie tylko z ostatnich czterech tygodni: jeden miesiąc
-  może różnić się od sezonu dwukrotnie. Od 30 % czasu grzania to **informacja**. **Problemem**
-  staje się tylko wtedy, gdy najniższa moc kotła to połowa obciążenia projektowego domu lub więcej
-  (kocioł za duży na łagodne dni: Bennett i Elwell 2020) albo gdy kocioł też często startuje lub
-  traci 1 % na startach (HEM-VAL-05). Poniżej 10 % jest w porządku. Obok powodów werdykt pokazuje
-  najniższą i najwyższą moc kotła, to, czego dom potrzebuje w najzimniejszy dzień, na który go
-  zaprojektowano (straty ciepła przy projektowej temperaturze zewnętrznej), i najniższą moc jako
-  część tego obciążenia — każdą, jeśli jest znana — żebyś mógł je sam porównać.
+  kocioł musi się włączać i wyłączać. Werdykt ocenia to ze wszystkich dni, które wtyczka zachowała,
+  z całego dotychczasowego sezonu, nie tylko z ostatnich czterech tygodni: jeden miesiąc może różnić
+  się od sezonu dwukrotnie; i waży ten czas w pasmach, jak resztę. Od 30 % czasu grzania to
+  **informacja**. **Problemem** staje się tylko wtedy, gdy najniższa moc kotła to połowa obciążenia
+  projektowego domu lub więcej (kocioł za duży na łagodne dni: Bennett i Elwell 2020) albo gdy
+  kocioł też często startuje lub traci 1 % na startach (HEM-VAL-05). Poniżej 10 % jest w porządku.
+  Obok powodów werdykt pokazuje najniższą i najwyższą moc kotła, to, czego dom potrzebuje w
+  najzimniejszy dzień, na który go zaprojektowano (straty ciepła przy projektowej temperaturze
+  zewnętrznej), i najniższą moc jako część tego obciążenia — każdą, jeśli jest znana — żebyś mógł je
+  sam porównać.
 - **Kondensacja** liczy czas palenia na c.o. z powrotem poniżej progu dla paliwa. Poniżej połowy
   czasu jest jej mało (BEIS 2022). Dobra jest od 90 % dla gazu ziemnego, 85 % dla LPG i 75 % dla
   oleju — trochę poniżej tego, co w badaniu osiągnęła kompensacja pogodowa (Butcher 2004);
