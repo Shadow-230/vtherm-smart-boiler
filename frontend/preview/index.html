@@ -6,7 +6,8 @@
   ?combi=1 (a combi boiler), ?flame=0 (called for heat, the burner between burns), ?one=1 (one
   circuit straight from the boiler feeding radiators and underfloor, the boiler's own maximum
   65 °C below the circuit's 70 °C), ?nomod=1 (no modulation signal mapped),
-  ?cards=1&column=340 (the cards in one dashboard column of that width, in px).
+  ?cards=1&column=340 (the cards in one dashboard column of that width, in px), ?fresh=1 (the
+  curve not entered yet, VT's thresholds not picked).
 -->
 <html lang="en">
 <head>
@@ -53,6 +54,9 @@
       target: 41.1, curve_outdoor: 3.8, curve_room: 21,
     }),
     entity("switch.control", "on"),
+    // VT's central boiler's two thresholds (I14.12): VT's own number entities.
+    entity("number.vt_devices", "1", { min: 0, max: 9, step: 1, mode: "box" }),
+    entity("number.vt_power", "4.0", { min: 0, max: 10000, step: 0.1, unit_of_measurement: "kW" }),
     entity("sensor.control_setpoint", "41.0", { requested: 41.0, read_back: 41.0 }),
     entity("binary_sensor.boiler_called", "on"),
     entity("sensor.flow", "40.6"),
@@ -115,6 +119,7 @@
   ]);
   const combi = query.get("combi");
   const one = query.get("one");
+  const fresh = query.get("fresh");
   const installation = {
     entry_id: "sample", title: "Boiler",
     boiler: combi ? { type: "combi", dhw: "combi", condensing: true } : { type: "single_tank", dhw: "storage", condensing: true },
@@ -160,23 +165,34 @@
     },
     short_burn_min: 10,
     curve: {
-      entered: true, design_outdoor: -15, design_flow: 55, room: 20, exponent: 1.3, offset: 0,
-      hard_min: 20, hard_max: one ? 90 : 70, circuit_max: one ? 70 : null, boiler_max: one ? 65 : null, room_auto: true,
+      entered: !fresh, slope: fresh ? 1 : 0.95, shift: fresh ? 0 : 1.5, design_outdoor: -15,
+      design_flow: fresh ? 55 : 54.75, room: 20,
+      hard_min: 20, hard_max: one ? 90 : 70, circuit_max: one ? 70 : null, boiler_max: one ? 65 : null,
       comfort_correction: false, correction_max_k: 3, advanced: true,
+      ramp_k_per_min: 1, decision_interval_min: 5,
+      page: {
+        slope: { min: 0.2, max: 4, step: 0.05, unit: null },
+        shift: { min: -15, max: 15, step: 0.5, unit: "°C" },
+        ramp_k_per_min: { min: 0.1, max: 10, step: 0.1, unit: "K/min" },
+        decision_interval_min: { min: 1, max: 30, step: 1, unit: "min" },
+      },
     },
+    vt_thresholds: fresh ? { devices: null, power: null } : { devices: "number.vt_devices", power: "number.vt_power" },
   };
   if (query.get("nomod")) delete installation.signals.modulation;
   // Stand-ins for the plugin's curve and the recorder's history — sample arithmetic only.
+  // I14.11: the water at 20 °C outdoors is 20 °C plus the shift, rising by the slope per degree
+  // colder, gently bent (1.2).
   const sampleCurve = (m) => {
-    const room = m.room ?? 20, dOut = m.design_outdoor ?? -15, dFlow = m.design_flow ?? 55;
-    const offset = m.offset ?? 0;
+    const settings = installation.curve;
+    const slope = m.slope ?? settings.slope, shift = m.shift ?? settings.shift;
     const points = [];
     for (let o = m.outdoor_from; o <= m.outdoor_to + 1e-9; o += m.step) {
-      const load = Math.max(0, (room - o) / (room - dOut));
-      const water = room + (dFlow - room) * Math.pow(load, 1 / 1.3) + offset;
+      const load = Math.max(0, (20 - o) / 35);
+      const water = 20 + shift + slope * 35 * Math.pow(load, 1 / 1.2);
       points.push([o, Math.min(70, Math.max(20, water))]);
     }
-    const problems = dFlow < room + 5 ? ["design_flow_too_low"] : [];
+    const problems = 20 + shift + slope * 35 <= settings.hard_min ? ["hard_min_not_below_design_flow"] : [];
     return { points, problems };
   };
   const sampleHistory = () => {

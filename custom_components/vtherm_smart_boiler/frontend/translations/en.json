@@ -86,7 +86,7 @@
     "where_detail": "outdoors, as the curve reads it → water",
     "where_none": "No water decided yet.",
     "no_curve": "Control does not set the water here, so there is no curve.",
-    "not_entered": "The curve is not entered yet: set it in the plugin's settings.",
+    "not_entered": "The curve is not entered yet, so control waits. Enter it here: pick its slope and shift, see it on the chart, then save.",
     "legend_now": "where we are",
     "legend_days": "the last 7 days",
     "legend_saved": "saved",
@@ -95,39 +95,46 @@
     "highest": "highest {value}",
     "lowest": "lowest {value}",
     "design_point": "Water at the hardest frost",
-    "slope": "Slope",
-    "shift": "Shift",
     "limits": "Lowest / highest water",
     "correction": "Comfort correction",
     "correction_on": "on, up to {value} K",
     "correction_off": "off",
-    "preview_hint": "The slope sets how much warmer the water gets per degree colder outside; the shift moves the whole curve up or down. Drag the blue point at the hardest frost, or use the arrow keys, to change the slope.",
+    "preview_hint": "Each change is drawn on the chart before you save: dashed, the saved curve; solid, the new one. You can also drag the blue point at the hardest frost, or use the arrow keys, to change the slope.",
     "handle": "Water at the hardest frost: {outdoor} outdoors, {water} water. The up and down arrow keys change the slope.",
     "preview_effect": "At {outdoor} outdoors: water {saved} → {draft}.",
-    "preview_note": "The preview changes nothing in the boiler. To change the curve, use the plugin's settings; saving from this page comes next.",
-    "reset": "Back to the saved curve",
+    "preview_note": "Nothing changes in the boiler until you save.",
+    "reset": "Back to the saved values",
     "loading_error": "The curve could not be read: {message}",
     "problem": {
-      "design_flow_too_low": "The water at the hardest frost must be at least 5 °C above the curve's room temperature.",
-      "design_flow_above_hard_max": "The water at the hardest frost is above the highest water: the curve would be cut off in frost.",
-      "design_outdoor_too_warm": "The hardest frost must be at least 10 °C below the curve's room temperature.",
-      "hard_min_not_below_design_flow": "The lowest water must be below the water at the hardest frost.",
-      "hard_min_above_max": "The lowest water is above a circuit's or the boiler's highest.",
       "invalid_curve": "These values make no curve.",
       "out_of_range": "a value is outside what the settings accept.",
-      "offset_advanced": "the offset is set at the advanced level of the plugin's settings.",
       "needs_settings": "the settings need you for this save — open them to finish.",
       "other": "the settings refused it ({key})."
     },
     "save": "Save",
-    "save_title": "Save the curve?",
-    "save_body": "The plugin's settings save it with their own checks and reload once; control goes on with the new curve.",
+    "save_title": "Save these changes?",
+    "save_body": "The plugin's settings save them with their own checks and reload once; control goes on with the new values.",
     "save_point": "Water at the hardest frost",
     "saving": "Saving…",
     "saved": "Saved: the plugin reloads its settings.",
     "refused": "Not saved: {reason}",
     "open_settings": "Open the plugin's settings",
-    "admin_only": "Only an administrator can save the curve."
+    "admin_only": "Only an administrator can save these values.",
+    "enter": "Enter the curve",
+    "not_entered_user": "The curve is not entered yet, so control waits. An administrator enters it on this page.",
+    "pace": "How fast control moves",
+    "param": {
+      "slope": "Slope",
+      "shift": "Shift",
+      "ramp_k_per_min": "Setpoint ramp",
+      "decision_interval_min": "Decision interval"
+    },
+    "help": {
+      "slope": "How much warmer the water gets for each degree colder outside. It turns the curve around its point at 20 °C outdoors, so it changes the water most in frost. Too steep wastes gas and makes the burner cycle; too flat leaves rooms cold in frost.",
+      "shift": "Moves the whole curve up or down by the same amount at every outdoor temperature. Raise it when rooms are short in mild weather; lower it when they overheat. Up wastes gas; down leaves rooms cold.",
+      "ramp_k_per_min": "How fast the water setpoint may change, in K per minute. Slower is gentler on the boiler and rooms overshoot less; too slow and rooms warm up late. It does not move the curve.",
+      "decision_interval_min": "How often the plugin decides the water temperature again, in minutes. Shorter follows the weather sooner but moves the water more often; longer is steadier. Heating on and off follows VT's central boiler at once anyway. It does not move the curve."
+    }
   },
   "timeline": {
     "title": "The last 24 h",
@@ -374,5 +381,17 @@
     "timeline_detail": "The last 24 hours from the recorder — the water, flow, return and burns — with a scrubber and play.",
     "modulation": "Boiler: burner modulation",
     "modulation_detail": "The burner's modulation now, the day's highest and its mean while burning, with the last 24 hours from the recorder."
+  },
+  "vt_thresholds": {
+    "title": "VT thresholds",
+    "devices": "Devices on",
+    "power": "Power",
+    "hint": "Versatile Thermostat starts the boiler when one of these is reached. With a device threshold of 1, a single valve held slightly open at its setpoint keeps the boiler running.",
+    "none": "Pick VT's two thresholds in the plugin's settings, under Control behaviour, to see and change them here.",
+    "settings": "Open the plugin's settings",
+    "missing": "not found",
+    "new_value": "New value for {name}",
+    "set": "Set",
+    "failed": "Not changed: {message}"
   }
 }

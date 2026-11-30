@@ -86,7 +86,7 @@
     "where_detail": "na zewnątrz, jak odczytuje krzywa → woda",
     "where_none": "Woda nie jest jeszcze ustalona.",
     "no_curve": "Sterowanie nie ustawia tu wody, więc nie ma krzywej.",
-    "not_entered": "Krzywa nie jest jeszcze wpisana: ustaw ją w ustawieniach wtyczki.",
+    "not_entered": "Krzywa nie jest jeszcze wpisana, więc sterowanie czeka. Wpisz ją tutaj: wybierz nachylenie i przesunięcie, zobacz krzywą na wykresie i zapisz.",
     "legend_now": "gdzie jesteśmy",
     "legend_days": "ostatnie 7 dni",
     "legend_saved": "zapisana",
@@ -95,39 +95,46 @@
     "highest": "najwyższa {value}",
     "lowest": "najniższa {value}",
     "design_point": "Woda przy największym mrozie",
-    "slope": "Nachylenie",
-    "shift": "Przesunięcie",
     "limits": "Najniższa / najwyższa woda",
     "correction": "Korekta komfortu",
     "correction_on": "włączona, do {value} K",
     "correction_off": "wyłączona",
-    "preview_hint": "Nachylenie mówi, o ile cieplejsza jest woda na każdy stopień zimniej na zewnątrz; przesunięcie podnosi albo obniża całą krzywą. Przeciągnij niebieski punkt przy największym mrozie albo użyj strzałek, aby zmienić nachylenie.",
+    "preview_hint": "Każda zmiana jest rysowana na wykresie przed zapisem: przerywana linia to zapisana krzywa, ciągła to nowa. Możesz też przeciągnąć niebieski punkt przy największym mrozie albo użyć strzałek, aby zmienić nachylenie.",
     "handle": "Woda przy największym mrozie: {outdoor} na zewnątrz, woda {water}. Strzałki w górę i w dół zmieniają nachylenie.",
     "preview_effect": "Przy {outdoor} na zewnątrz: woda {saved} → {draft}.",
-    "preview_note": "Podgląd niczego nie zmienia w kotle. Krzywą zmienisz w ustawieniach wtyczki; zapis z tej strony pojawi się w kolejnym kroku.",
-    "reset": "Wróć do zapisanej krzywej",
+    "preview_note": "Nic nie zmienia się w kotle, dopóki nie zapiszesz.",
+    "reset": "Wróć do zapisanych wartości",
     "loading_error": "Nie udało się odczytać krzywej: {message}",
     "problem": {
-      "design_flow_too_low": "Woda przy największym mrozie musi być co najmniej 5 °C powyżej temperatury pokoju krzywej.",
-      "design_flow_above_hard_max": "Woda przy największym mrozie jest powyżej najwyższej wody: krzywa zostałaby ucięta w mróz.",
-      "design_outdoor_too_warm": "Największy mróz musi być co najmniej 10 °C poniżej temperatury pokoju krzywej.",
-      "hard_min_not_below_design_flow": "Najniższa woda musi być poniżej wody przy największym mrozie.",
-      "hard_min_above_max": "Najniższa woda jest powyżej najwyższej wody obiegu albo kotła.",
       "invalid_curve": "Z tych wartości nie da się zrobić krzywej.",
       "out_of_range": "wartość jest poza tym, co przyjmują ustawienia.",
-      "offset_advanced": "przesunięcie ustawia się na poziomie zaawansowanym ustawień wtyczki.",
       "needs_settings": "ustawienia potrzebują przy tym zapisie Ciebie — otwórz je, żeby dokończyć.",
       "other": "ustawienia odmówiły ({key})."
     },
     "save": "Zapisz",
-    "save_title": "Zapisać krzywą?",
-    "save_body": "Ustawienia wtyczki zapiszą ją z własnymi sprawdzeniami i przeładują się raz; sterowanie pójdzie dalej z nową krzywą.",
+    "save_title": "Zapisać te zmiany?",
+    "save_body": "Ustawienia wtyczki zapiszą je z własnymi sprawdzeniami i przeładują się raz; sterowanie pójdzie dalej z nowymi wartościami.",
     "save_point": "Woda przy największym mrozie",
     "saving": "Zapisywanie…",
     "saved": "Zapisano: wtyczka przeładowuje ustawienia.",
     "refused": "Nie zapisano: {reason}",
     "open_settings": "Otwórz ustawienia wtyczki",
-    "admin_only": "Krzywą może zapisać tylko administrator."
+    "admin_only": "Te wartości może zapisać tylko administrator.",
+    "enter": "Wpisz krzywą",
+    "not_entered_user": "Krzywa nie jest jeszcze wpisana, więc sterowanie czeka. Wpisuje ją administrator na tej stronie.",
+    "pace": "Jak szybko działa sterowanie",
+    "param": {
+      "slope": "Nachylenie",
+      "shift": "Przesunięcie",
+      "ramp_k_per_min": "Rampa nastawy",
+      "decision_interval_min": "Odstęp decyzji"
+    },
+    "help": {
+      "slope": "O ile cieplejsza jest woda na każdy stopień chłodniej na zewnątrz. Obraca krzywą wokół jej punktu przy 20 °C na zewnątrz, więc najbardziej zmienia wodę w mrozy. Za strome marnuje gaz i każe palnikowi taktować; za płaskie zostawia pokoje zimne w mrozy.",
+      "shift": "Przesuwa całą krzywą w górę albo w dół o tyle samo przy każdej temperaturze na zewnątrz. Podnieś, gdy pokojom brakuje ciepła w łagodne dni; obniż, gdy się przegrzewają. W górę marnuje gaz; w dół zostawia pokoje zimne.",
+      "ramp_k_per_min": "Jak szybko może się zmieniać nastawa wody, w K na minutę. Wolniej oszczędza kocioł i pokoje mniej się przegrzewają; za wolno i pokoje późno się nagrzewają. Nie przesuwa krzywej.",
+      "decision_interval_min": "Jak często wtyczka od nowa ustala temperaturę wody, w minutach. Krócej: szybciej za pogodą, ale woda częściej się zmienia; dłużej: spokojniej. Włączanie grzania i tak idzie od razu za kotłem centralnym VT. Nie przesuwa krzywej."
+    }
   },
   "timeline": {
     "title": "Ostatnie 24 h",
@@ -374,5 +381,17 @@
     "timeline_detail": "Ostatnie 24 godziny z recordera — woda, zasilanie, powrót i palenia — z suwakiem i odtwarzaniem.",
     "modulation": "Kocioł: modulacja palnika",
     "modulation_detail": "Modulacja palnika teraz, najwyższa w dobie i średnia przy paleniu, z ostatnimi 24 godzinami z recordera."
+  },
+  "vt_thresholds": {
+    "title": "Progi VT",
+    "devices": "Włączone urządzenia",
+    "power": "Moc",
+    "hint": "Versatile Thermostat włącza kocioł, gdy któryś z nich zostanie osiągnięty. Przy progu urządzeń 1 jeden zawór lekko uchylony przy nastawie podtrzymuje pracę kotła.",
+    "none": "Wybierz dwa progi VT w ustawieniach wtyczki, w Zachowaniu sterowania, by widzieć je i zmieniać tutaj.",
+    "settings": "Otwórz ustawienia wtyczki",
+    "missing": "nie znaleziono",
+    "new_value": "Nowa wartość: {name}",
+    "set": "Ustaw",
+    "failed": "Nie zmieniono: {message}"
   }
 }

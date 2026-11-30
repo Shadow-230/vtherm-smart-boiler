@@ -31,7 +31,14 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.data_entry_flow import FlowResultType, InvalidData, UnknownFlow
 from homeassistant.helpers import entity_registry as er
 
-from .config_flow import PAGE_KEYS, PAGE_START, PAGE_STEP, VT_THRESHOLD_FIELDS, page_schema
+from .config_flow import (
+    PAGE_KEYS,
+    PAGE_START,
+    PAGE_STEP,
+    VT_THRESHOLD_FIELDS,
+    page_schema,
+    section_shown,
+)
 from .const import CONTROL, DOMAIN, LEVEL, LEVEL_ADVANCED
 from .control_config import curve_problems, lowest_above_max
 from .core.building import MIN_FIT_DAYS, MIN_OUTDOOR_SPREAD_K
@@ -145,8 +152,11 @@ def installation_view(hass: HomeAssistant, coordinator: SmartBoilerCoordinator) 
     }
 
 
-def _vt_thresholds(options: Any) -> dict[str, str | None]:
-    """VT's two threshold entities the settings name, by ``VT_THRESHOLD_FIELDS``' names."""
+def _vt_thresholds(options: Any) -> dict[str, str | None] | None:
+    """VT's two threshold entities the settings name, by ``VT_THRESHOLD_FIELDS``' names;
+    ``None`` where the settings do not ask them ("Control behaviour" not shown: no control)."""
+    if not section_shown(options, "control_behaviour"):
+        return None
     control = options.get(CONTROL)
     stored = control if isinstance(control, dict) else {}
     return {name: stored.get(key) or None for key, name in VT_THRESHOLD_FIELDS.items()}

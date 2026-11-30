@@ -51,6 +51,10 @@ const VIEWS = [
   { name: "desktop-pl-one-circuit", width: 1280, height: 900, query: "?one=1", scale: 1 },
   // The burner's modulation without its signal mapped: the card says where to map it.
   { name: "desktop-en-no-modulation", width: 1280, height: 900, query: "?lang=en&nomod=1", scale: 1 },
+  // I14.12: the page's numbers changed on the curve card, the VT thresholds tile; a fresh entry
+  // whose curve is entered on the page.
+  { name: "phone-en-dark-settings", width: 390, height: 844, query: "?lang=en&dark=1", scale: 2, preview: true, pace: true, thresholds: true },
+  { name: "desktop-en-fresh", width: 1280, height: 900, query: "?lang=en&fresh=1", scale: 1, enter: true, thresholds: true },
 ];
 
 // The boiler's body and the tank in the drawing's units (schematic.ts, `drawSchematic`; the view box
@@ -215,6 +219,14 @@ for (const view of VIEWS) {
     await page.mouse.move(box.x + box.width / 2 + 30, box.y + box.height / 2 - 40, { steps: 5 });
     await page.mouse.up();
     await page.waitForTimeout(200);
+    if (view.pace) {
+      // I14.12: the ramp, the third control, moved like a slider is.
+      await page.locator("vtherm-smart-boiler-curve input[type=range]").nth(2).evaluate((input) => {
+        input.value = "0.5";
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await page.waitForTimeout(100);
+    }
     await page.locator("vtherm-smart-boiler-curve").screenshot({ path: join(out, `${view.name}-curve-preview.png`) });
     await page.locator("vtherm-smart-boiler-curve button.primary").first().click();
     await page.locator("vtherm-smart-boiler-curve dialog[open]").waitFor();
@@ -222,6 +234,28 @@ for (const view of VIEWS) {
     await page.locator("vtherm-smart-boiler-curve dialog button.primary").click();
     await page.waitForTimeout(200);
     console.log(`${view.name}: the curve was saved with`, JSON.stringify(await page.evaluate(() => window.lastSave)));
+  }
+  if (view.enter) {
+    // I14.12: a curve not entered yet — the card says so; an administrator opens it to enter it.
+    const card = page.locator("vtherm-smart-boiler-curve");
+    await card.scrollIntoViewIfNeeded();
+    await card.screenshot({ path: join(out, `${view.name}-curve-not-entered.png`) });
+    await card.locator("button.outline").click();
+    await card.locator("button.handle").waitFor();
+    await page.waitForTimeout(200);
+    await card.screenshot({ path: join(out, `${view.name}-curve-entering.png`) });
+  }
+  if (view.thresholds) {
+    // I14.12 (N30): VT's two thresholds; an administrator sets one through number.set_value.
+    const tile = page.locator("vtherm-smart-boiler-vt-thresholds");
+    await tile.scrollIntoViewIfNeeded();
+    await tile.screenshot({ path: join(out, `${view.name}-vt-thresholds.png`) });
+    if (await tile.locator("input").count()) {
+      await tile.locator("input").first().fill("2");
+      await tile.locator("button.set").first().click();
+      await page.waitForTimeout(100);
+      console.log(`${view.name}: VT's threshold set with`, JSON.stringify(await page.evaluate(() => window.lastCall)));
+    }
   }
   if (errors.length) {
     failed = true;
