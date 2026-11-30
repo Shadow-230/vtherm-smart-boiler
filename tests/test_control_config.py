@@ -1310,6 +1310,7 @@ def test_a_tick_with_a_hand_back_value_that_stops_heating_is_ignored() -> None:
     ("changes", "key"),
     [
         ({"hard_min": ""}, "hard_min"),  # emptied by hand: no value to run on
+        ({"decision_interval_min": ""}, "decision_interval_min"),
         ({"hard_max": True}, "hard_max"),
         ({"curve": ["slope", 1.0]}, "curve"),
         ({"curve": CURVE | {"shift": "inf"}}, "shift"),
