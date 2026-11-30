@@ -38,6 +38,13 @@ are GitHub pre-releases.
   line broken while the burner is off. It follows the 24 h card's moment. No limit line: the
   modulation cap is gone.
 
+### Fixed
+
+- The boiler's ignition counters (failed burner starts, flame losses) at a true 0 read as a 0
+  again, from an OpenTherm Gateway too: they were read as unknown, which left the signal
+  unavailable and one "signal problem" for good (0.2.3-beta.2). A gateway's 0 after its own reset,
+  then the count again, still counts no rise.
+
 ## [0.2.3-beta.2] — 2026-11-30 — beta
 
 The second beta: the corrections after the owner's first configuration of 0.2.3-beta.1 — safety,
