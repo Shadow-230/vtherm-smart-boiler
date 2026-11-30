@@ -207,8 +207,8 @@ The details of every rule are in the specification:
 
 ### 4.1 Monitoring and the verdict
 
-After you add the integration, it only watches the boiler. It writes nothing, and the boiler runs
-as it did before — under Versatile Thermostat's central boiler, a wall thermostat or its own
+After you add the integration, it only watches the boiler. It writes nothing — except a hot-water
+"heat now" you start yourself ([4.8](#48-hot-water)) — and the boiler runs as it did before — under Versatile Thermostat's central boiler, a wall thermostat or its own
 regulation — until you switch control on, which you may do from the first day. It records, for
 example:
 
@@ -554,9 +554,10 @@ told apart as heating or hot water does not depend on it.
 
 **The boiler runs its hot water itself.** It heats the water by its own setpoint and its own
 switch-on difference: a tank is charged when it falls that far below the setpoint, until it
-reaches it. The plugin writes nothing for hot water — no setpoint, no on/off, no "heat now", no
-schedule. It only shows how the boiler behaves. In **Boiler signals** you can pick, each optional
-and only where the boiler heats hot water:
+reaches it. The plugin shows how the boiler behaves. It writes to hot water only in its built-in
+"heat now" ([below](#heat-now)), through your own setpoint entity, and puts the value back. It
+never switches hot water on or off, and it has no schedule. In **Boiler signals** you can pick,
+each optional and only where the boiler heats hot water:
 
 - **Hot-water temperature** — the tank's, or a combi's outlet (OpenTherm ID 26; on the OTGW
   firmware `Tdhw`).
@@ -594,6 +595,48 @@ the boiler" until the confirmed setpoint matches, and "not confirmed by the boil
 within 2 minutes. Where your on/off and the boiler's "enabled" disagree for over a minute, it says
 the command was not taken. Too high a setpoint scalds at the tap; the boiler may keep the value in
 memory that wears with many writes, and hot water left off means none until someone notices.
+
+#### Heat now
+
+OpenTherm has no "charge the tank now". Where the boiler has a tank and you picked your entity
+that changes the hot-water setpoint, the tile's **Heat hot water now** button runs the plugin's
+own "heat now". Where you picked your own "heat now" script or button, the button runs yours
+instead. A run:
+
+1. raises the setpoint to the setpoint the boiler confirms + its switch-on difference + 1 K, up
+   to your entity's own maximum. The difference is the boiler's own where you picked it, else the
+   one the last charges show, else 5 K;
+2. waits for the boiler to start charging, at most 3 minutes;
+3. waits 15 seconds more;
+4. puts the setpoint back to its value before the run. The boiler follows its setpoint at once,
+   so it goes on charging up to that value.
+
+Each write goes through Home Assistant's own action for your entity, and each is checked against
+the setpoint the boiler confirms. The plugin runs it itself, so the setpoint goes back even with
+no browser open. It never switches hot water on or off and never touches heating, and only one
+run goes at a time. The tile shows where the run stands and how the last one ended.
+
+A run starts only when it can work: your entity, the setpoint the boiler confirms, the tank's
+temperature and whether the boiler heats hot water are all known and fresh; hot water is switched
+on, where you picked **Hot water enabled**; your entity shows what the boiler confirms; no charge
+runs; the tank is below its setpoint; and the raise fits below your entity's maximum. Otherwise
+the tile says why. At most 5 runs in 24 hours, counted through restarts: a gateway stores the
+setpoint in its memory at each write, and a run writes twice.
+
+The setpoint surely goes back:
+
+- the value to put back is stored before the raise;
+- a run cut short by a restart, a crash or a reload is finished at the next start — only where
+  your entity, or the boiler, still shows the raised value. If someone changed it since, it is
+  left as it is, and the log says so;
+- when Home Assistant stops, or the integration is reloaded, disabled or removed, the setpoint is
+  put back at once;
+- a return that fails is tried again every minute. After 5 minutes a repair issue names the value
+  to set by hand; it goes once the value is back.
+
+An automation starts a run with the action `vtherm_smart_boiler.heat_hot_water_now`
+([13](#13-automation-examples)). Called by a person, it needs an administrator. A run that cannot
+start is refused with its reason.
 
 ### 4.9 Open windows
 
@@ -782,9 +825,9 @@ come back to the plugin's settings, clear it with the same tool.
 - changes VT's two thresholds with Home Assistant's own `number.set_value`, as a dashboard card
   would; the plugin writes nothing there;
 - forgets a measured building value with the plugin's own reset buttons;
-- uses your own hot-water entities on the **Hot water** tile — the setpoint, the on/off, "heat
-  now" — through Home Assistant's own actions; the plugin itself writes nothing for hot water
-  ([4.8](#48-hot-water)).
+- uses your own hot-water entities on the **Hot water** tile — the setpoint, the on/off, your
+  "heat now" — through Home Assistant's own actions, or starts the plugin's own "heat now", which
+  raises the setpoint through your entity for a moment and puts it back ([4.8](#48-hot-water)).
 
 Control is not switched from the page: it is switched in the plugin's settings (**Control mode**,
 **Control on**), where the page leads an administrator.
@@ -1021,9 +1064,10 @@ issue tell you why.
 The plugin writes only values that expire or that the device holds in working memory. A target
 declared persistent, or of unknown type, is never written: control stays off and says why. Curve
 parameters stored in the boiler are never written. The plugin also leaves the boiler's hot-water
-enable and its hot-water setpoint as they are: there is no exception. A change you make from the
-Boiler page's **Hot water** tile is your own action on your own entity
-([4.8](#48-hot-water)).
+enable as it is. One exception: a "heat now" you start writes the hot-water setpoint twice —
+raised, then put back — through your own entity, at most 5 runs in 24 hours
+([4.8](#heat-now)). A change you make from the Boiler page's **Hot water** tile is your own
+action on your own entity ([4.8](#48-hot-water)).
 
 ### 5.7 ESPHome OpenTherm
 
@@ -1409,8 +1453,11 @@ When "Signals" is off, its attributes name the signal with the problem.
 | The plugin cannot save its memory of the boiler | full disk or read-only storage |
 | The boiler may still hold a value from Smart Boiler for Versatile Thermostat | hand back by hand |
 | Hot water and heating may be told apart wrongly | the gas counted as hot water follows the outdoor temperature; check the hot-water and heating signals. Information only |
+| The hot-water setpoint has not been put back yet | "heat now" could not put it back for 5 minutes; it keeps trying every minute. Set the value it names yourself if it stays |
+| The hot-water setpoint may still be raised | the integration was removed before "heat now" could put it back: set the value it names yourself |
 
-The last one appears after the integration was removed before it could finish its cleanup.
+"The boiler may still hold a value" and "may still be raised" appear after the integration was
+removed before it could finish its cleanup.
 
 ## 8. State diagram of control
 
@@ -1624,6 +1671,26 @@ automation:
           enabled: false
 ```
 
+Charge the hot-water tank at 17:00 on workdays, with the plugin's own "heat now" (a tank and
+your setpoint entity needed, [4.8](#heat-now)). The entry ID is on the integration's page; the
+action's form in the developer tools picks it for you:
+
+```yaml
+automation:
+  - alias: "Hot water before the evening"
+    triggers:
+      - trigger: time
+        at: "17:00:00"
+    conditions:
+      - condition: time
+        weekday: [mon, tue, wed, thu, fri]
+    actions:
+      - action: vtherm_smart_boiler.heat_hot_water_now
+        continue_on_error: true  # refused when the tank is warm already, among other reasons
+        data:
+          config_entry_id: YOUR_ENTRY_ID
+```
+
 ## 14. Troubleshooting
 
 - **Control does not switch on, or the control state says "Not allowed".** The attributes of
@@ -1679,8 +1746,10 @@ automation:
 1. Optionally switch control off first (**Control mode**, untick **Control on**) and check the
    boiler is back under its own control.
 2. Delete the entry: Settings → Devices & services → Smart Boiler for Versatile Thermostat →
-   Delete. The plugin hands the boiler back and deletes its stored state, its journal, the rooms' history and its forecasts. If the hand-back could not be confirmed, a repair issue stays
-   after removal: hand the boiler back by hand.
+   Delete. The plugin hands the boiler back, puts back a hot-water setpoint a "heat now" raised,
+   and deletes its stored state, its journal, the rooms' history and its forecasts. If the
+   hand-back could not be confirmed, or the setpoint could not be put back, a repair issue stays
+   after removal: do it by hand.
 3. Remove it in the Marketplace or HACS (or delete its folder) and restart Home Assistant.
 4. To let VT's central boiler drive the boiler again, point its commands back at the boiler in VT's
    central configuration.

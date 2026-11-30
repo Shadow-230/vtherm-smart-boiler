@@ -79,7 +79,9 @@ sterownikiem pompy ciepła (wykluczona) ani niczym, co wysyła dane na zewnątrz
     a łącznością przekaźnika jest sam przekaźnik; wartości w twardych granicach, z wyjątkiem „wyłączone”
     i wartości oddania, które mają własne kontrole (§7) — wartość oddania nadal mieści się w maksimum obiegu
     i w najwyższej temperaturze wody (S-21); nic nie jest zapisywane do pamięci trwałej kotła — sterowanie zapisuje
-    tylko do celów, których wartości wygasają albo które urządzenie trzyma (§7); strażnik tempa zapisu przed pętlą
+    tylko do celów, których wartości wygasają albo które urządzenie trzyma (§7), z jednym wyjątkiem,
+    na który właściciel zgodził się 2026-11-30: wbudowane „grzej teraz” zapisuje zadaną ciepłej wody
+    dwa razy na uruchomienie, przez własną encję użytkownika, najwyżej 5 uruchomień na dobę (§7); strażnik tempa zapisu przed pętlą
     wymykającą się spod kontroli (powtórzony zapis czeka najwyżej jeden krok sterowania); odczyt zwrotny każdego
     zapisu albo wartość oznaczona jako niepotwierdzona, gdy nic niezależnego od wtyczki jej nie zgłasza — własny
     zgłaszany stan przekaźnika potwierdza przekaźnik, ale nie to, że kocioł grzeje; wartość zmienioną z zewnątrz
@@ -662,9 +664,9 @@ wersja podrzędna 14), co właśnie robił.
   kafelku i zmieniane tam przez własne `number.set_value` Home Assistanta; wtyczka nigdy ich nie
   czyta. Sterowanie przełącza się w ustawieniach, dokąd strona prowadzi administratora (I11).
 - **Ciepła woda** należy do kotła (I14.20, decyzja właściciela z 2026-11-30): kocioł grzeje ją
-  według własnej zadanej i własnej histerezy załączania, a wtyczka niczego dla niej nie zapisuje —
-  ani zadanej, ani włączania, ani „grzej teraz”, ani harmonogramu (wbudowane „grzej teraz”
-  przyjdzie w 0.2.3-beta.3, decyzja właściciela z 2026-11-30). Tam, gdzie kocioł grzeje ciepłą
+  według własnej zadanej i własnej histerezy załączania. Do ciepłej wody wtyczka zapisuje tylko we
+  wbudowanym „grzej teraz” (niżej), przez własną encję zadanej użytkownika, i przywraca wartość;
+  nigdy nie zapisuje włączania ciepłej wody i nie ma harmonogramu. Tam, gdzie kocioł grzeje ciepłą
   wodę, użytkownik może wskazać, każde opcjonalnie: temperaturę ciepłej wody (OpenTherm ID 26),
   zadaną potwierdzoną przez kocioł (ID 56), ciepłą wodę włączoną przez mastera oraz histerezę
   załączania kotła, której nie przenosi żaden ID OpenTherm („histereza załączania” w EMS-ESP); a
@@ -679,6 +681,29 @@ wersja podrzędna 14), co właśnie robił.
   użytkownika ze strony akcjami samego Home Assistanta, w granicach samej encji, tak jak zrobiłaby
   to karta pulpitu; po zmianie kafelek czeka na potwierdzoną zadaną kotła, a po dwóch minutach mówi
   „kocioł nie potwierdził”.
+- **Wbudowane „grzej teraz”** (I14.21, decyzja właściciela z 2026-11-30, od 0.2.3-beta.3):
+  OpenTherm nie ma polecenia „ładuj teraz”. Tam, gdzie kocioł ma zasobnik, a użytkownik wskazał
+  zapisywalną encję zadanej, uruchomienie — przyciskiem na kafelku, przez administratora, gdy nie
+  wskazano własnego skryptu ani przycisku „grzej teraz”, albo akcją
+  `vtherm_smart_boiler.heat_hot_water_now` dla automatyzacji — podnosi zadaną do zadanej
+  potwierdzonej + histereza załączania + 1 K (z kotła, inaczej ta widziana przy ostatnich
+  ładowaniach, inaczej 5 K), na siatce encji i w jej własnym maksimum; czeka, aż ruszy ładowanie,
+  najwyżej 3 minuty; czeka jeszcze 15 s; i przywraca zadaną — kocioł na bieżąco idzie za zadaną i
+  ładuje dalej do niej. Każdy zapis idzie akcją samego Home Assistanta dla domeny encji
+  (`set_value`, `water_heater.set_temperature`, `climate.set_temperature`), z samej wtyczki, i
+  jest sprawdzany z potwierdzoną zadaną tak, jak kafelek sprawdza zmianę. Uruchomienie jest
+  dostępne tylko wtedy, gdy wartość encji, potwierdzona zadana, temperatura zasobnika i to, czy
+  trwa ładowanie, są znane i świeże, ciepła woda jest włączona tam, gdzie wskazano jej bit, encja
+  zgadza się z kotłem, żadne ładowanie nie trwa, zasobnik jest poniżej zadanej, a podniesienie
+  uruchomi kocioł przy przyjętej histerezie; inaczej jest odrzucane z podaniem powodu, na kafelku i
+  przez akcję. Najwyżej 5 uruchomień w ciągu 24 godzin, liczonych także przez restarty: bramka
+  zapisuje zadaną w EEPROM przy każdym zapisie. Nigdy zezwolenie na ciepłą wodę, nigdy sterowanie
+  ogrzewaniem, nigdy dwa uruchomienia naraz. Zadana na pewno wraca: wartość jest zapisywana we
+  własnym magazynie wtyczki przed podniesieniem; uruchomienie przerwane jest kończone przy
+  następnym starcie, tylko gdy encja albo kocioł wciąż pokazuje podniesienie (wartość ustawiona w
+  międzyczasie zostaje, z wpisem w dzienniku); zatrzymanie Home Assistanta przywraca ją zadaniem
+  przy zamykaniu, a także wyładowanie i usunięcie wpisu; nieudane przywrócenie jest ponawiane co
+  minutę, ze zgłoszeniem w Naprawach po 5 minutach, usuwanym, gdy wartość wróci.
 
 **Podstawa sterowania — od pierwszego wydania ze sterowaniem**
 
@@ -1016,6 +1041,13 @@ c.o., wartości trybu działającego jak termostat (0.3) i przekaźnik:
   „Wyłączone” jest odrzucane w granicach 0.5 K od wartości oddania sterowania zadeklarowanej jako
   „urządzenie wraca do własnego sterowania” (S-49). Wartości trybu działającego jak termostat (0.3)
   pozostają w rozsądnych granicach temperatury pokojowej.
+- **Jedyny wyjątek, zadana ciepłej wody w „grzej teraz”** (I14.21; decyzja właściciela z
+  2026-11-30): bramka może trzymać zadaną ciepłej wody w pamięci, która zużywa się przy zapisach —
+  OTGW zapisuje każde nowe `SW=` w EEPROM — więc jest zapisywana tylko w uruchomieniu, które
+  zaczyna osoba albo automatyzacja: dwa razy na uruchomienie, podniesiona i przywrócona, przez
+  własną encję użytkownika, najwyżej 5 uruchomień w ciągu 24 godzin liczonych także przez restarty
+  (tymczasowe, K4); nigdy z pętli. Zezwolenie na ciepłą wodę (`HW=`) nigdy nie jest wysyłane (§7,
+  „Wbudowane grzej teraz”).
 - Nic nie jest zapisywane w pamięci trwałej kotła: sterowanie zapisuje tylko do celów zadeklarowanych
   jako wygasające (powtarzane co 30 s) lub trzymane (urządzenie zachowuje wartość; wtyczka wysyła ją
   przy zmianie, po powrocie urządzenia i co 5 min, bez wymagania echa — tymczasowo, K4 — co zastępuje
@@ -1444,6 +1476,7 @@ powierzchni podłogi; po stronie wody to około 1,0 (Olesen 2007): różnica jes
 | Zmierzone straty używane dopiero od 21 dni grzewczych | `core/building.py` | postanowione w K4 (użytkownik, 2026-11-17): opublikowane metody potrzebują około 3 tygodni danych z sezonu grzewczego (IEA EBC Annex 71; SMETER) |
 | Zmierzone straty pokazywane z zakresem 95 % z dopasowania, poszerzonym na dni następujące po sobie (autokorelacja reszt z dnia na dzień, efektywna liczba dni), nigdy węższym niż ±15 %, trzymanym na ±100 %; powyżej ±50 % pokazywane, ale nieużywane; próg grzania z punktu zmiany, który pokazują dni, gdy po obu stronach progu w użyciu leży co najmniej tydzień dni | `core/building.py`, `core/regression.py` | I13.4 (użytkownik, 2026-11-26): ±15 % to tyle, ile osiągają najlepsze opublikowane metody (Annex 71); powiązane reszty dzienne dają zbyt wąskie zakresy (IEA EBC Annex 58); modele z punktem zmiany (Meng, Mourshed, Wei 2018). ±50 % i tydzień po każdej stronie: tymczasowe, K4. Na `sim/house_days.py` zakres objął prawdziwe straty w 186 ze 194 zimowych miesięcy |
 | Gaz na stopniodzień z tygodnia pokazywany od 14 K·d, z pasmem 95 % z rozrzutu linii sygnatury (rozrzut tygodnia z powiązaniem dni z dnia na dzień) | `core/weekly.py` | I13.5 (użytkownik, 2026-11-26): 14 K·d to 7 dni po 2 K poniżej progu, czyli tolerancja samego progu (2 K); rozrzut za Phillips i Wilson 2024. Tymczasowe, K4 |
+| Wbudowane „grzej teraz”: potwierdzona zadana + histereza załączania + 1 K (z kotła, inaczej z ostatnich ładowań, inaczej 5 K); najwyżej 3 min na start ładowania, potem jeszcze 15 s; 5 uruchomień w ciągu 24 h; każdy zapis potwierdzony w granicach 0,5 K w ciągu 2 min; nieudane przywrócenie ponawiane co 60 s, jego zgłoszenie po 5 min; przy zatrzymaniu Home Assistanta jeden zapis, najwyżej 5 s | `core/heat_now.py`, `heat_now.py` | skrypt właściciela (2026-11-30); 5 K: domyślna „histereza załączania” EMS-ESP, −5 (fakty I14.20); 5 uruchomień: 10 zapisów na dobę z I14.18, bo bramka zapisuje zadaną w EEPROM przy każdym zapisie; 0,5 K i 2 min: jak kafelek (I14.20); 5 s przy zatrzymaniu w ramach 20 s Home Assistanta na wszystkie zadania przy zamykaniu, obok 15 s oddania sterowania. Tymczasowe, K4 |
 | Kontrola ciepłej wody: 28 dni, rozrzut temperatury zewnętrznej 8 K, nachylenie o 3 poszerzone błędy standardowe i 3 % średniej na K | `core/dhw_check.py` | I13.5: ciepła woda mniej więcej stała przez rok (Phillips i Wilson 2024); zimniejsza woda z sieci tłumaczy 1–1,5 % na K, 3 % to dwa razy tyle. Tymczasowe, K4 |
 | Dryf histerezy w ciągu tygodni: mediany dzienne z ostatnich 7 dni wobec dni 21–42 wcześniej; 5 przerw na dzień, 4 i 10 dni; 3 K albo dwa razy odporny rozrzut bazy | `core/alarms.py` | I13.5: środki okien 28 dni od siebie, więc 1 K na tydzień daje 4 K; żadne źródło o kotłach domowych nie podaje granic (ogólna praktyka kart kontrolnych). Tymczasowe, K4 |
 | Palenia krótsze niż 3 minuty pokazywane obok krótkich | `core/metrics.py` | I13.5: koszt sprawności taktowania leży poniżej 3 minut (Bennett i inni 2019, za Orr i inni 2009) |

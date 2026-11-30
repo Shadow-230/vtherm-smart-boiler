@@ -223,8 +223,8 @@ Szczegóły każdej zasady są w specyfikacji:
 
 ### 4.1 Monitorowanie i werdykt
 
-Po dodaniu integracji wtyczka tylko obserwuje kocioł. Niczego nie zapisuje, a kocioł pracuje jak
-dotąd — pod kotłem centralnym Versatile Thermostat, termostatem ściennym albo własną automatyką —
+Po dodaniu integracji wtyczka tylko obserwuje kocioł. Niczego nie zapisuje — poza „grzej wodę
+teraz”, które uruchamiasz sam ([4.8](#48-ciepła-woda)) — a kocioł pracuje jak dotąd — pod kotłem centralnym Versatile Thermostat, termostatem ściennym albo własną automatyką —
 dopóki nie włączysz sterowania, co możesz zrobić od pierwszego dnia. Rejestruje na przykład:
 
 - cykle pracy palnika i ich długość oraz to, jak często kocioł startuje;
@@ -591,9 +591,10 @@ Rozróżnianie, czy kocioł grzał dom, czy wodę, od niej nie zależy.
 
 **Kocioł sam prowadzi ciepłą wodę.** Grzeje ją według własnej zadanej i własnej histerezy
 załączania: zasobnik jest ładowany, gdy spadnie tyle poniżej zadanej, aż do niej dojdzie. Wtyczka
-niczego dla ciepłej wody nie zapisuje — ani zadanej, ani włączania, ani „grzej teraz”, ani
-harmonogramu. Tylko pokazuje, jak zachowuje się kocioł. W **Sygnałach kotła** możesz wskazać,
-każde opcjonalnie i tylko tam, gdzie kocioł grzeje ciepłą wodę:
+pokazuje, jak zachowuje się kocioł. Do ciepłej wody zapisuje tylko we własnym „grzej wodę teraz”
+([niżej](#grzej-wodę-teraz)), przez Twoją encję zadanej, i przywraca wartość. Nigdy nie włącza ani
+nie wyłącza ciepłej wody i nie ma harmonogramu. W **Sygnałach kotła** możesz wskazać, każde
+opcjonalnie i tylko tam, gdzie kocioł grzeje ciepłą wodę:
 
 - **Temperaturę ciepłej wody** — w zasobniku albo na wyjściu kotła dwufunkcyjnego (OpenTherm ID
   26; w firmware OTGW `Tdhw`).
@@ -632,6 +633,50 @@ się w ciągu 2 minut. Gdy Twoje włączanie i „włączona” z kotła różni
 że polecenie nie zostało przyjęte. Za wysoka zadana parzy w kranie; kocioł może trzymać wartość w
 pamięci, która zużywa się przy wielu zapisach, a zostawione wyłączenie oznacza brak ciepłej wody,
 aż ktoś to zauważy.
+
+#### Grzej wodę teraz
+
+OpenTherm nie ma polecenia „naładuj zasobnik teraz”. Gdy kocioł ma zasobnik, a Ty wskazałeś swoją
+encję, która zmienia zadaną ciepłej wody, przycisk **Grzej wodę teraz** na kafelku uruchamia
+własne „grzej wodę teraz” wtyczki. Gdy wskażesz własny skrypt lub przycisk „grzej wodę teraz”,
+przycisk uruchamia zamiast tego Twój. Jedno uruchomienie:
+
+1. podnosi zadaną do zadanej potwierdzonej przez kocioł + jego histereza załączania + 1 K, najwyżej
+   do maksimum Twojej encji. Histereza to ta z kotła, gdy ją wskażesz, inaczej ta widziana przy
+   ostatnich ładowaniach, inaczej 5 K;
+2. czeka, aż kocioł zacznie ładować zasobnik, najwyżej 3 minuty;
+3. czeka jeszcze 15 sekund;
+4. przywraca zadaną sprzed uruchomienia. Kocioł od razu idzie za swoją zadaną, więc ładuje dalej
+   do tej wartości.
+
+Każdy zapis idzie akcją samego Home Assistanta dla Twojej encji i każdy jest sprawdzany z zadaną
+potwierdzoną przez kocioł. Robi to sama wtyczka, więc zadana wraca nawet bez otwartej
+przeglądarki. Nigdy nie włącza ani nie wyłącza ciepłej wody i nie dotyka ogrzewania, a naraz
+trwa tylko jedno uruchomienie. Kafelek pokazuje, na jakim etapie jest uruchomienie i jak
+skończyło się ostatnie.
+
+Uruchomienie rusza tylko wtedy, gdy może zadziałać: Twoja encja, zadana potwierdzona przez kocioł,
+temperatura zasobnika i to, czy kocioł grzeje wodę, są znane i świeże; ciepła woda jest włączona,
+gdy wskażesz **Ciepłą wodę włączoną**; Twoja encja pokazuje to, co potwierdza kocioł; żadne
+ładowanie nie trwa; woda w zasobniku jest poniżej zadanej; a podniesienie mieści się pod
+maksimum Twojej encji. Inaczej kafelek mówi dlaczego. Najwyżej 5 uruchomień w ciągu 24 godzin,
+liczonych także przez restarty: bramka zapisuje zadaną w swojej pamięci przy każdym zapisie, a
+jedno uruchomienie zapisuje dwa razy.
+
+Zadana na pewno wraca:
+
+- wartość do przywrócenia jest zapisywana przed podniesieniem;
+- uruchomienie przerwane restartem, awarią albo przeładowaniem jest kończone przy następnym
+  starcie — tylko gdy Twoja encja albo kocioł wciąż pokazuje podniesioną wartość. Jeśli ktoś ją w
+  międzyczasie zmienił, zostaje tak, jak jest, a dziennik to odnotowuje;
+- gdy Home Assistant się zatrzymuje albo integracja jest przeładowywana, wyłączana lub usuwana,
+  zadana wraca od razu;
+- przywrócenie, które się nie uda, jest ponawiane co minutę. Po 5 minutach zgłoszenie w Naprawach
+  podaje wartość do ustawienia ręcznie; znika, gdy wartość wróci.
+
+Automatyzacja uruchamia je akcją `vtherm_smart_boiler.heat_hot_water_now`
+([13](#13-przykłady-automatyzacji)). Wywołana przez osobę wymaga administratora. Uruchomienie,
+które nie może ruszyć, jest odrzucane z podaniem powodu.
 
 ### 4.9 Otwarte okna
 
@@ -827,8 +872,9 @@ narzędziem.
 - zmienia dwa progi VT własnym `number.set_value` Home Assistanta, tak jak karta na pulpicie;
   wtyczka nic tam nie zapisuje;
 - zapomina zmierzoną wartość budynku własnymi przyciskami wtyczki;
-- używa Twoich własnych encji ciepłej wody na kafelku **Ciepła woda** — zadanej, włączania, „grzej
-  teraz” — akcjami samego Home Assistanta; sama wtyczka niczego dla ciepłej wody nie zapisuje
+- używa Twoich własnych encji ciepłej wody na kafelku **Ciepła woda** — zadanej, włączania,
+  Twojego „grzej wodę teraz” — akcjami samego Home Assistanta albo uruchamia własne „grzej wodę
+  teraz” wtyczki, które na chwilę podnosi zadaną przez Twoją encję i ją przywraca
   ([4.8](#48-ciepła-woda)).
 
 Sterowania nie przełącza się ze strony: przełącza się je w ustawieniach wtyczki (**Tryb
@@ -1070,8 +1116,10 @@ dlaczego.
 Wtyczka zapisuje tylko wartości, które wygasają albo które urządzenie trzyma w pamięci
 roboczej. Cel oznaczony jako trwały albo o nieznanym typie nigdy nie jest zapisywany: sterowanie
 pozostaje wyłączone i mówi dlaczego. Parametry krzywej zapisane w kotle nigdy nie są
-zapisywane. Wtyczka zostawia też zezwolenie na ciepłą wodę w kotle i jego zadaną ciepłej wody tak,
-jak są: nie ma żadnego wyjątku. Zmiana, którą robisz z kafelka **Ciepła woda** na stronie Kocioł,
+zapisywane. Wtyczka zostawia też zezwolenie na ciepłą wodę w kotle tak, jak jest. Jeden wyjątek:
+„grzej wodę teraz”, które uruchamiasz, zapisuje zadaną ciepłej wody dwa razy — podniesioną, potem
+przywróconą — przez Twoją własną encję, najwyżej 5 uruchomień w ciągu 24 godzin
+([4.8](#grzej-wodę-teraz)). Zmiana, którą robisz z kafelka **Ciepła woda** na stronie Kocioł,
 jest Twoją własną akcją na Twojej własnej encji ([4.8](#48-ciepła-woda)).
 
 ### 5.7 ESPHome OpenTherm
@@ -1475,8 +1523,11 @@ Gdy „Sygnały” są wyłączone, ich atrybuty wskazują sygnał, z którym je
 | Wtyczka nie może zapisać swojej pamięci o kotle | pełny dysk albo pamięć tylko do odczytu |
 | Kocioł może nadal trzymać wartość z Smart Boiler for Versatile Thermostat | oddaj kocioł ręcznie |
 | Ciepła woda i ogrzewanie mogą być źle rozdzielone | gaz liczony jako ciepła woda idzie za temperaturą zewnętrzną; sprawdź sygnały ciepłej wody i ogrzewania. Tylko informacja |
+| Zadana ciepłej wody nie wróciła jeszcze do swojej wartości | „grzej wodę teraz” nie mogło jej przywrócić przez 5 minut; próbuje dalej co minutę. Jeśli to trwa, ustaw sam podaną wartość |
+| Zadana ciepłej wody może być nadal podniesiona | integrację usunięto, zanim „grzej wodę teraz” przywróciło zadaną: ustaw sam podaną wartość |
 
-Ostatnie pojawia się, gdy integracja została usunięta, zanim zdążyła po sobie posprzątać.
+„Kocioł może nadal trzymać wartość” i „może być nadal podniesiona” pojawiają się, gdy integracja
+została usunięta, zanim zdążyła po sobie posprzątać.
 
 ## 8. Diagram stanów sterowania
 
@@ -1692,6 +1743,26 @@ automation:
           enabled: false
 ```
 
+Naładuj zasobnik ciepłej wody o 17:00 w dni robocze własnym „grzej wodę teraz” wtyczki (potrzebny
+zasobnik i Twoja encja zadanej, [4.8](#grzej-wodę-teraz)). Identyfikator wpisu jest na stronie
+integracji; formularz akcji w narzędziach deweloperskich wybiera go za Ciebie:
+
+```yaml
+automation:
+  - alias: "Ciepła woda przed wieczorem"
+    triggers:
+      - trigger: time
+        at: "17:00:00"
+    conditions:
+      - condition: time
+        weekday: [mon, tue, wed, thu, fri]
+    actions:
+      - action: vtherm_smart_boiler.heat_hot_water_now
+        continue_on_error: true  # odrzucane m.in. gdy woda w zasobniku jest już ciepła
+        data:
+          config_entry_id: TWOJ_IDENTYFIKATOR_WPISU
+```
+
 ## 14. Rozwiązywanie problemów
 
 - **Sterowanie się nie włącza albo stan sterowania mówi „Niedozwolone”.** Atrybuty encji
@@ -1747,8 +1818,10 @@ automation:
 1. Możesz najpierw wyłączyć sterowanie (**Tryb sterowania**, odznacz **Sterowanie włączone**) i
    sprawdzić, że kocioł wrócił do własnego sterowania.
 2. Usuń wpis: Ustawienia → Urządzenia oraz usługi → Smart Boiler for Versatile Thermostat → Usuń.
-   Wtyczka oddaje kocioł i usuwa swój zapisany stan, dziennik, historię pokoi i prognozy. Jeśli oddania nie dało się potwierdzić, po usunięciu zostaje zgłoszenie w
-   Naprawach: oddaj kocioł ręcznie.
+   Wtyczka oddaje kocioł, przywraca zadaną ciepłej wody podniesioną przez „grzej wodę teraz” i
+   usuwa swój zapisany stan, dziennik, historię pokoi i prognozy. Jeśli oddania nie dało się
+   potwierdzić albo zadanej nie dało się przywrócić, po usunięciu zostaje zgłoszenie w Naprawach:
+   zrób to ręcznie.
 3. Usuń ją w Marketplace albo w HACS (albo usuń jej folder) i uruchom ponownie Home Assistant.
 4. Aby kocioł centralny VT znów sterował kotłem, skieruj jego polecenia z powrotem na kocioł w
    centralnej konfiguracji VT.

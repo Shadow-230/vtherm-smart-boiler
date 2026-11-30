@@ -180,7 +180,11 @@ docs/                                     dokumentacja, osobny katalog na każdy
   wody kotła tak, jak `core/hot_water.py` czyta je z historii „ciepła woda aktywna” i temperatury
   ciepłej wody: ostatnie zakończone, trwające teraz, te od północy strony z ich czasem, a przy
   zasobniku różnica startu z ostatnich 10 ładowań z widzianym początkiem (ich mediana, od 3);
-  oraz jeden zapis, tylko dla administratora:
+  `vtherm_smart_boiler/heat_now` (I14.21) — wbudowane „grzej teraz” tak, jak podaje je
+  `heat_now.py`: czy uruchomienie może ruszyć i dlaczego nie, podniesienie, które by zrobiło,
+  trwające uruchomienie, jak skończyło się ostatnie i ile uruchomień zostało; oraz dwa zapisy,
+  tylko dla administratora: `vtherm_smart_boiler/heat_now/start` uruchamia je
+  ([Cykl życia](#5-cykl-życia)), a
   `vtherm_smart_boiler/curve/save` zapisuje nachylenie i przesunięcie krzywej oraz, na poziomie
   zaawansowanym, rampę i odstęp decyzji (I14.12) **przez własne ustawienia wtyczki** — uruchomione
   z danymi strony otwierają własny formularz strony, którego nie pokazuje żadne menu, wypełniony
@@ -201,8 +205,8 @@ docs/                                     dokumentacja, osobny katalog na każdy
   administratora: `number.set_value`, `input_number.set_value`, `water_heater.set_temperature`
   albo `climate.set_temperature` w granicach encji (nigdy encji VT: ustawienia odrzucają ją
   według rejestru); `switch`/`input_boolean.turn_on`/`turn_off`
-  albo `select.select_option`; `script.turn_on` albo `button.press`. Backend wtyczki niczego dla
-  ciepłej wody nie zapisuje.
+  albo `select.select_option`; `script.turn_on` albo `button.press`. Backend wtyczki zapisuje do
+  ciepłej wody tylko we wbudowanym „grzej teraz”.
 
 ## 3. Zadania komponentów
 
@@ -397,6 +401,23 @@ jako „brak zapotrzebowania”.
 **Przeładowanie.** Zapisanie opcji przeładowuje integrację: jeśli sterowanie trzyma kocioł, jest
 on oddawany i przejmowany ponownie (przekaźnik przechodzi w stan spoczynkowy i z powrotem).
 
+**Grzej teraz** (I14.21, `heat_now.py`, jego zasady w `core/heat_now.py`). Tam, gdzie kocioł ma
+zasobnik, a użytkownik wskazał zapisywalną encję zadanej ciepłej wody, uruchomienie — przez
+`heat_now/start` strony albo akcję administratora `vtherm_smart_boiler.heat_hot_water_now`, która
+wskazuje wpis i przy odmowie zgłasza przetłumaczony `ServiceValidationError` — zapisuje zadaną
+akcją samego Home Assistanta dla domeny encji (`set_value`, `water_heater.set_temperature`,
+`climate.set_temperature`) w zadaniu w tle wpisu: podniesienie (potwierdzona zadana + histereza
+załączania + 1 K, w górę po siatce encji, w jej maksimum), czekanie na „ciepła woda teraz”
+(`coordinator.dhw_now`) najwyżej 3 minuty, jeszcze 15 s, potem wartość pierwotna. Każde czekanie
+śledzi zmiany obserwowanych encji z limitem czasu. Zapis — encja, wartość pierwotna i
+podniesienie w jej jednostce i w °C — trafia do własnego magazynu przed podniesieniem; start
+przywraca zapis, który znajdzie (`core.heat_now.return_step`: tylko wartość wciąż podniesioną, w
+encji albo w kotle; wartość ustawiona w międzyczasie zostaje), zadanie zamknięcia
+„`vtherm_smart_boiler heat-now return`” i wyładowanie zapisują ją raz (5 s przy zatrzymaniu,
+potwierdzenie zostaje następnemu startowi), usunięcie próbuje jeszcze raz
+(`async_return_at_removal`). Przywrócenie niepotwierdzone w ciągu 2 minut albo nieudane jest
+ponawiane co minutę (`async_call_later`), ze zgłoszeniem `heat_now_not_returned` po 5 minutach.
+
 **Zatrzymanie HA.** Oddanie kotła działa w zadaniu zamknięcia (`hass.async_add_shutdown_job`),
 które HA uruchamia przed swoim zdarzeniem zatrzymania. Wszystkie zadania zamknięcia mają wspólny
 limit 20 sekund, po którym HA anuluje te, które wciąż trwają; oddanie kotła jest zbudowane tak,
@@ -444,6 +465,13 @@ dni i najwyżej 2000 wpisów, najstarsze wypadają pierwsze (tymczasowo, K4); za
 zmianie, od razu przy wyładowaniu wpisu i przez Home Assistanta przy jego zatrzymaniu; magazyn,
 którego nie da się odczytać, zaczyna pusty dziennik. Znika razem z innymi magazynami wpisu, gdy
 wpis jest usuwany.
+
+**Magazyn „grzej teraz”** (`heat_now_store` w `heat_now.py`), `<domain>.<entry_id>.heat_now`,
+trzyma czasy startu uruchomień z ostatnich 24 godzin — limit 5 liczy się także przez restarty — i
+zadaną ciepłej wody, którą uruchomienie musi przywrócić, zapisaną przed podniesieniem i usuwaną,
+gdy kocioł potwierdzi powrót wartości. To, czego nie da się odczytać, nie jest niczym zapisanym.
+Znika razem z pozostałymi magazynami wpisu przy jego usunięciu, po jeszcze jednej próbie
+przywrócenia, jeśli jest zaległe.
 
 **Historia pokoi** (`rooms_store` w `coordinator.py`, jej format w `core/history.py`) też ma
 własny magazyn, `<domain>.<entry_id>.rooms`: temperatura, nastawa, tryb, wezwanie, wypełnienie i
