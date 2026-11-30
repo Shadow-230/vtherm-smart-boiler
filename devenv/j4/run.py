@@ -21,6 +21,7 @@ sys.path.insert(0, __file__.rsplit("/", 1)[0])
 import contextlib
 from itertools import pairwise
 
+import history_copy
 from lib import CONTAINER, HA, ROLE_ENTITY, ROOT, SIGNALS, ssh
 from options import (
     BASE_GATEWAY,
@@ -36,6 +37,8 @@ from page_checks import (
     curve_problems,
     days_problems,
     draft_problems,
+    heat_now_problems,
+    hot_water_problems,
     installation_problems,
 )
 from walk import CONTROL_BLOCKED, save_options
@@ -175,6 +178,7 @@ class Run:
             required=required,
             strict=strict,
             note=self.note,
+            page=self.ha.ws_cmd,  # I14.12: the curve's and the pace's numbers, the page's
         )
         if d.get("errors"):
             return d
@@ -243,12 +247,21 @@ class Run:
 # --- scenarios ------------------------------------------------------------------------------
 
 
+async def start_log(t: float) -> str:
+    """The plugin's start lines in the instance's log since ``t`` (the runner's clock, a few
+    seconds of slack for the instance's) — I14.23's "The history at the start"."""
+    since = dt.datetime.fromtimestamp(t - 5, dt.UTC).strftime("%Y-%m-%dT%H:%M:%S")
+    return await asyncio.to_thread(ssh, history_copy.log_command(since, CONTAINER))
+
+
 async def B1(r: Run):
-    """reload: hand-back, then control resumes as it was"""
+    """reload: hand-back, then control resumes as it was; the history read from its copy, the
+    page's days and burns as before (I14.23)"""
     await r.switch(True)
     await r.ha.wait(60)
     r.check(await r.override(), "override held before the reload")
     entry = await r.ha.entry("vtherm_smart_boiler")
+    before = await history_copy.page_record(r.ha.ws_cmd)
     t = time.time()
     await r.ha.rest("POST", f"/api/config/config_entries/entry/{entry['entry_id']}/reload")
     await r.ha.wait(30)
@@ -261,6 +274,7 @@ async def B1(r: Run):
         in_order(kinds, ["handed_back", "stopped", "started", "took_over"]),
         f"the journal (F18): {kinds}",
     )
+    await history_copy.check_kept(r, entry["entry_id"], before, t, log=lambda: start_log(t))
 
 
 async def B2(r: Run):
@@ -328,13 +342,16 @@ async def _last_ch_false(r: Run, t: float) -> bool:
 
 
 async def B5(r: Run):
-    """three reloads leave exactly one control loop"""
+    """three reloads leave exactly one control loop; each start reads the history from its
+    copy, the page's days and burns as before (I14.23)"""
     await r.switch(True)
     await r.ha.wait(600)
     t = time.time()
     await r.ha.wait(300)
     one = len(r.ha.since(t))
     entry = await r.ha.entry("vtherm_smart_boiler")
+    before = await history_copy.page_record(r.ha.ws_cmd)
+    reloaded = time.time()
     for _ in range(3):
         await r.ha.rest("POST", f"/api/config/config_entries/entry/{entry['entry_id']}/reload")
         await r.ha.wait(20)
@@ -347,6 +364,9 @@ async def B5(r: Run):
         f"commands in 5 min: one loop {one}, after three reloads {after}",
     )
     r.check(await r.override(), "control resumed")
+    await history_copy.check_kept(
+        r, entry["entry_id"], before, reloaded, starts=3, log=lambda: start_log(reloaded)
+    )
 
 
 async def C1(r: Run):
@@ -579,7 +599,8 @@ async def D7(r: Run):
 
 async def D8(r: Run):
     """a hot-water draw under control: no outside change, "boiler gives no heat" on for hot water
-    and off after it, nothing of SmartPI called, DHW bit untouched"""
+    and off after it, nothing of SmartPI called, DHW bit untouched; the Boiler page sees the
+    draw running, then ended (I14.20)"""
     await r.switch(True)
     await r.ha.wait(900)
     # A room calls — its valve open — so heating is wanted when the draw starts (I12.9).
@@ -595,8 +616,21 @@ async def D8(r: Run):
         shown["state"] == "on" and shown["attributes"].get("reason") == "hot_water",
         f"gives no heat for hot water: {shown['state']} {shown['attributes'].get('reason')}",
     )
+    # I14.20: the page's hot-water charges, from "hot water active" — the draw running.
+    charges = await r.ha.ws_cmd({"type": "vtherm_smart_boiler/hot_water"})
+    running = charges.get("ongoing") or {}  # its time is Home Assistant's clock: only its shape
+    r.check(
+        isinstance(running.get("start"), (int, float)) and running.get("end") is None,
+        f"the page sees the draw running: {charges.get('ongoing')}",
+    )
     await r.ha.wait(540 + 1800)
     r.check(await r.s("no_heat") == "off", f"heat again: {await r.s('no_heat')}")
+    charges = await r.ha.ws_cmd({"type": "vtherm_smart_boiler/hot_water"})
+    last = charges.get("last") or {}
+    r.check(
+        charges.get("ongoing") is None and abs(float(last.get("seconds") or 0) - 600) < 120,
+        f"the page sees the draw ended, about 10 min: {last}",
+    )
     smartpi = [c for c in r.ha.calls if c[0] >= t and c[1] == "vtherm_smartpi"]
     r.check(smartpi == [], f"nothing of SmartPI called: {smartpi}")
     r.check(
@@ -823,7 +857,7 @@ async def H1(r: Run):
 async def E1(r: Run):
     """the circuit's highest water temperature (the curve's hard maximum before I8) in hard
     frost"""
-    d = await r.options(curve={"max_flow": 48.0, "design_flow": 48.0})
+    d = await r.options(curve={"max_flow": 48.0, "slope": 0.8})  # 49.5 °C at −15 °C, capped
     r.note(f"options {d.get('type')} {d.get('errors')}")
     await r.sim("set_outdoor", temperature=-25)
     t = time.time()
@@ -1031,14 +1065,13 @@ SCENARIOS = {
 # (None) must not be stored, and any other is compared only where stored.
 BASE_EXPECT: dict[str, dict[str, object]] = {
     "opentherm_gw": {
-        # The starts criterion's instances store the boiler's own curve (exponent 1.0): a
-        # gateway scenario on one of them is not run (J4 of 2026-11-18).
-        "curve.exponent": None,
+        # The starts criterion's instances store the boiler's own curve (shift 5 K): a gateway
+        # scenario on one of them is not run (J4 of 2026-11-18).
+        "curve.shift": 1.3,
         "circuit.max_flow": None,
         "vt_boiler_helper": "input_boolean.j4_vt_central_boiler",  # I12.8
         "comfort_correction": False,
-        "curve.design_flow": 55.0,
-        "curve.room_mode": "manual",
+        "curve.slope": 0.97,
     },
     "entity": {
         "write_type": "held",
@@ -1048,7 +1081,6 @@ BASE_EXPECT: dict[str, dict[str, object]] = {
         "own_room_controller": False,
         "vt_boiler_helper": "input_boolean.j4_vt_central_boiler",  # I12.8
         "comfort_correction": False,
-        "curve.room_mode": "manual",
     },
     "relay": {
         "relay_off_timer": "none",
@@ -1094,7 +1126,9 @@ BASE_READ_WAIT_S = 10.0
 # The gateway topology each scenario needs: the stand-alone gateway's own, the rest the
 # gateway with a wall thermostat — a scenario on an instance of another role is not run (J4 of
 # 2026-11-18: no scenario's role was checked).
-STANDALONE = frozenset({"S1", "S2"})
+# The stand-alone instance's simulator holds the hot-water tank: "heat now" and the ignition
+# counts run there too (tank.py, Z1 to Z8).
+STANDALONE = frozenset({"S1", "S2", "Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8"})
 # The configuration's role (devenv/config/*.yaml, input_text.j4_role): a scenario runs only on
 # an instance of its role — the gateway's scenarios not on a relay, an entity path, a stand-alone
 # gateway or a starts instance, and the other way round (the test session's review of
@@ -1365,26 +1399,80 @@ async def E4(r: Run):
 
 
 async def C6(r: Run):
-    """no outdoor reading at all: the last value held, then after 3 h the fallback setpoint — never zero heat"""
+    """no outdoor reading at all: the last value held 1 h (the owner's decision of 2026-11-30;
+    3 h before), with a repair issue after 15 min naming it; then the last day's mean of the
+    recorded readings — the cold-day value where under 6 h were recorded (I14.11, the owner's
+    answer) — never zero heat; a reading back ends both. After the cold day the water falls back
+    to the curve's at the ramp's rate, 1 K a minute, not at once: the ramp works both ways (the
+    owner's decision of 2026-11-30)"""
     await r.switch(True)
     await r.ha.wait(60)
     for sig in ("outdoor", "weather"):
         await r.sim("fail_signal", signal=sig)
     t = time.time()
-    await r.ha.wait(900)
+    await r.ha.wait(1200)
+    st = await r.st("control_state")
     r.check(
-        "outdoor_held" in (await r.attr("control_state", "reasons") or []),
-        f"held: {await r.attr('control_state', 'reasons')}",
+        "outdoor_held" in (st["attributes"].get("reasons") or [])
+        and st["attributes"].get("outdoor_source") == "held",
+        f"held: {st['attributes'].get('outdoor_source')} {st['attributes'].get('reasons')}",
     )
-    await r.ha.wait(3 * 3600)
-    reasons = await r.attr("control_state", "reasons") or []
+    issues = [i["issue_id"] for i in await r.ha.issues()]
+    r.check(
+        any(i.startswith("outdoor_lost_") for i in issues), f"repair issue after 15 min: {issues}"
+    )
+    # Past the hour's hold, counted from the last reading before the failure: 20 + 50 min.
+    await r.ha.wait(3000)
+    st = await r.st("control_state")
+    reasons = st["attributes"].get("reasons") or []
+    source = st["attributes"].get("outdoor_source")
+    r.note(f"outdoor source {source}, reasons {reasons}")
+    # An instance that has run for 6 h or more has the day's mean; a fresh one the cold day.
+    r.check(
+        (source, "outdoor_average" in reasons) == ("average_24h", True)
+        or (source, "outdoor_unknown" in reasons) == ("cold_day", True),
+        f"then the stand-in named: {source} {reasons}",
+    )
     sp = r.cmds(t, "setpoint")
     ch = r.cmds(t, "ch")
-    r.check("outdoor_unknown" in reasons, f"then unknown: {reasons}")
     r.check(
         sp and sp[-1][1] >= 20.0 and (not ch or ch[-1][1] is True) and await r.override(),
-        f"heating at the fallback: last setpoint {sp[-1] if sp else None}, last CH {ch[-1] if ch else None}",
+        f"heating on the stand-in: last setpoint {sp[-1] if sp else None}, last CH {ch[-1] if ch else None}",
     )
+    for sig in ("outdoor", "weather"):
+        await r.sim("fail_signal", signal=sig, failed=False)
+    await r.ha.wait(120)
+    issues = [i["issue_id"] for i in await r.ha.issues()]
+    r.check(not any(i.startswith("outdoor_lost_") for i in issues), f"issue gone: {issues}")
+    back = (await r.st("control_state"))["attributes"].get("outdoor_source")
+    r.check(back in ("sensor", "weather"), f"a reading back: {back}")
+    if source != "cold_day":
+        r.note("no fall to see: the day's mean stood in, the water near the curve's already")
+        return
+    # The cold day's water (the curve at −15 °C) falls to the curve's from the next decision (5 min
+    # at most) at the ramp's 1 K a minute: a minute after the target fell by more than 5 K, the
+    # water written is still over 2 K above it, the ramp named (S-23, kept on 2026-11-30).
+    high = sp[-1][1] if sp else None
+    fell = await r.ha.until(lambda: _target_below(r, None if high is None else high - 5.0), 420, 15)
+    t_fell = time.time()
+    await r.ha.wait(60)
+    st = await r.st("control_state")
+    target = st["attributes"].get("target")
+    written = [v for _k, v in r.cmds(t_fell, "setpoint")]
+    r.check(
+        fell is not None
+        and isinstance(target, (int, float))
+        and bool(written)
+        and written[-1] > target + 2.0
+        and "ramp" in (st["attributes"].get("reasons") or []),
+        f"the fall from the cold day ramped: from {high} to target {target}, "
+        f"written {written[-3:]}, reasons {st['attributes'].get('reasons')}",
+    )
+
+
+async def _target_below(r: Run, value: float | None) -> bool:
+    target = await r.attr("control_state", "target")
+    return value is not None and isinstance(target, (int, float)) and target < value
 
 
 SCENARIOS.update({f.__name__: f for f in (D4, E4, C6)})
@@ -2024,23 +2112,25 @@ async def _control_is(r: Run, state: str) -> bool:
 
 
 async def I1(r: Run):
-    """I11.1: "Control on" ticked together with another change in "Control mode" (condensing):
-    the entry reloads and the reload's new run takes the boiler — the old one, its options being
-    replaced, never takes it, so nothing is handed back at its stop"""
+    """I11.1: "Control on" ticked together with another change in "Control mode" (the hot-water
+    priority — the technology, "condensing" before, would block control for a lowest water not
+    entered for it since 2026-11-30): the entry reloads and the reload's new run takes the
+    boiler — the old one, its options being replaced, never takes it, so nothing is handed back
+    at its stop"""
     entry_id = (await r.ha.entry("vtherm_smart_boiler"))["entry_id"]
     seen = await save_options(r.ha.rest, entry_id, {}, ("mode",))
-    condensing = seen["seen"]["mode"].get("condensing")
-    if not isinstance(condensing, bool):
-        raise NotRun('"Control mode" shows no condensing question on this instance')
+    priority = seen["seen"]["mode"].get("dhw_priority")
+    if not isinstance(priority, bool):
+        raise NotRun('"Control mode" shows no hot-water priority on this instance')
     await r.ha.wait(30)
     t = time.time()
     try:
         await save_options(
             r.ha.rest,
             entry_id,
-            {CONTROL_ON: True, "condensing": not condensing},
+            {CONTROL_ON: True, "dhw_priority": not priority},
             ("mode",),
-            required=[CONTROL_ON, "condensing"],
+            required=[CONTROL_ON, "dhw_priority"],
         )
         await r.ha.wait(60)
         r.ent.update(await r.ha.entities())
@@ -2056,7 +2146,7 @@ async def I1(r: Run):
     finally:
         await r.switch(False)
         await r.ha.wait(10)
-        await save_options(r.ha.rest, entry_id, {"condensing": condensing}, ("mode",))
+        await save_options(r.ha.rest, entry_id, {"dhw_priority": priority}, ("mode",))
         await r.ha.wait(30)
 
 
@@ -2102,8 +2192,9 @@ async def I2(r: Run):
 
 async def P2(r: Run):
     """what the Boiler page reads on a real Home Assistant: the installation, the curve and a
-    draft of it that saves nothing, the days and the burns (J4 of 2026-11-18: the pack read only
-    the journal; the checks are in page_checks.py)"""
+    draft of it that saves nothing, the days, the burns, the hot-water charges and the built-in
+    "heat now", read only (J4 of 2026-11-18: the pack read only the journal; the checks are in
+    page_checks.py)"""
 
     async def ask(command: str, **fields) -> dict:
         return await r.ha.ws_cmd({"type": f"vtherm_smart_boiler/{command}", **fields})
@@ -2116,13 +2207,15 @@ async def P2(r: Run):
     saved = await ask("curve")
     told("the curve", curve_problems(saved))
     settings = before.get("curve") or {}
-    if "design_flow" in settings:
-        draft = await ask("curve", design_flow=settings["design_flow"] + 5.0)
+    if "slope" in settings:
+        draft = await ask("curve", slope=settings["slope"] + 0.1)
         told("a draft of the curve", draft_problems(saved, draft))
         after = await ask("installation")
         r.check(after.get("curve") == settings, "the draft saved nothing")
     told("the days", days_problems(await ask("days")))
     told("the burns", burns_problems(await ask("burns")))
+    told("the hot-water charges", hot_water_problems(await ask("hot_water")))  # I14.20
+    told("heat now", heat_now_problems(await ask("heat_now")))  # I14.21: read, never started
 
 
 SCENARIOS.update(

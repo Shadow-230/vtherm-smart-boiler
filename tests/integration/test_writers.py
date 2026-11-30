@@ -562,7 +562,16 @@ async def test_a_setpoint_entity_in_an_unknown_unit_is_not_written(hass: HomeAss
     assert calls == []
 
 
-async def test_the_hand_back_value_goes_in_the_entitys_unit(hass: HomeAssistant) -> None:
+@pytest.mark.parametrize(
+    ("effect", "kind"),
+    [("heating_stops", CheckKind.VALUE), ("own_control", CheckKind.LEAVES_VALUE)],
+)
+async def test_the_hand_back_value_goes_in_the_entitys_unit(
+    hass: HomeAssistant, effect: str, kind: CheckKind
+) -> None:
+    """The hand-back value in the entity's unit, read back in °C. Held, it is judged at that
+    value where it stops heating; where it hands the device to its own control, the device's
+    own value shows it too, as on an expiring target (F27)."""
     calls = record(hass, ("number", "set_value"))
     hass.states.async_set("number.flow", "104", {"unit_of_measurement": "°F", "step": 1})
     writer = make_writer(
@@ -573,14 +582,14 @@ async def test_the_hand_back_value_goes_in_the_entitys_unit(hass: HomeAssistant)
             write_type="held",
             hand_back="value",
             hand_back_value=40,
-            hand_back_value_effect="own_control",
+            hand_back_value_effect=effect,
         ),
     )
     [check] = await writer.hand_back()
     # The lowest water temperature (20 °C = 68 °F), then the hand-back value (40 °C = 104 °F).
     assert [call[2]["value"] for call in calls] == [pytest.approx(68.0), pytest.approx(104.0)]
     assert check.expected == 40.0  # read back in °C
-    assert check.kind is CheckKind.VALUE  # held
+    assert (check.kind, check.held) == (kind, True)
 
 
 # --- V4: a gateway's hand-back is judged by its read-back; cancels and caps -------------------

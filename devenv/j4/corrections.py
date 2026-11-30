@@ -4,9 +4,7 @@
 The comfort correction with its limit and the warning at its edge (repair issue
 ``curve_too_low_<entry>``, key ``curve_too_low`` or ``room_short_at_limit``, the rooms' entity IDs
 in its ``entities`` placeholder), "is the room short" against VT's setpoint (SmartPI's learning
-band went with I12.9), the curve's
-room temperature in Auto (option ``room_mode``, ``room_excluded``; the control state's
-``curve_room``) and the long-burn rule (binary sensor ``long_burn``, its ``reason``). The guard for
+band went with I12.9) and the long-burn rule (binary sensor ``long_burn``, its ``reason``). The guard for
 an open window without a sensor went with #64 (VT's own window detection stops a zone calling), and
 Q4 with it (J4 of 2026-10-14).
 
@@ -26,8 +24,7 @@ from run import SCENARIOS, ZONES, NotRun, Run, check_written_exactly, main
 
 FLAME = "binary_sensor.boiler_sim_flame"
 SMARTPI_ZONE = "climate.zone_bedroom"
-LOW_CURVE = {"design_flow": 38.0}  # well below what the simulated house needs
-HIGH_CURVE = {"design_flow": 65.0}  # above it: the rooms ease off, their valves well under 70 %
+LOW_CURVE = {"slope": 0.4}  # 35.5 °C at −15 °C: well below what the simulated house needs
 
 
 async def correction_on(r: Run) -> bool:
@@ -142,44 +139,6 @@ async def _long_burn(r: Run) -> bool:
     return await r.s("long_burn") == "on"
 
 
-async def _curve_room(r: Run) -> float | None:
-    value = await r.attr("control_state", "curve_room")
-    return float(value) if isinstance(value, (int, float)) else None
-
-
-async def Q3(r: Run):
-    """the curve's room temperature in Auto: the warmest heating room's setpoint, at most
-    23 °C, a zone left out ignored; Manual back after"""
-    try:
-        await r.options(curve={"room_mode": "auto"})
-        await r.switch(True)
-        steps = []
-        for targets in (
-            {},
-            {"zone_bath": 23.0},
-            {"zone_bath": 25.0},
-            {"zone_bath": 22.0, "zone_living": 21.0},
-        ):
-            await set_targets(r, targets)
-            await r.ha.wait(420)
-            steps.append(await _curve_room(r))
-        r.note(f"curve room: base, bath 23, bath 25, living 21 → {steps}")
-        r.check(steps[0] == 22.0, f"the warmest room, the bath at 22 °C: {steps[0]}")
-        r.check(steps[1] == 23.0, f"follows the bath to 23 °C: {steps[1]}")
-        r.check(steps[2] == 23.0, f"at most 23 °C: {steps[2]}")
-        r.check(steps[3] == 22.0, f"a room that is not the warmest changes nothing: {steps[3]}")
-        await r.options(curve={"room_mode": "auto", "room_excluded": ["climate.zone_bath"]})
-        await r.switch(True)
-        await r.ha.wait(420)
-        left = await _curve_room(r)
-        r.check(left == 21.0, f"the bath left out: the living room's 21 °C: {left}")
-    finally:
-        await r.switch(False)
-        await r.ha.wait(10)
-        await r.options()
-        await r.zones()
-
-
 async def smartpi_bootstrap(r: Run) -> str | None:
     """The bedroom's SmartPI diagnostic state while it still learns from scratch ("bootstrap_…",
     SmartPI 0.4.0 onward; the VT climate names the sensor in ``specific_states``), else
@@ -239,8 +198,17 @@ async def Q5(r: Run):
 
 
 TRIM_OPEN = 0.7  # the trim acts only while every room is under 70 % open (I13.3)
-SHORT_K = 0.3  # a room this far under its setpoint is short: no trim
-ABOVE_ROOM_K = 0.2  # Q6's setpoints: just above each room, so VT heats it a little (L23)
+SHORT_K = 0.3  # a room this far under its setpoint is short, exactly 0.3 K included: no trim
+# Q6's house (J4 on qas 478f7da, L23 again): with slope 1.2 — 44.5 °C at +3 °C — and the setpoints
+# just above the rooms, the precondition held for the first hour; then the living room and the
+# bath fell about 1 K short at 70–91 % open, and the trim never started. VT's TPI holds a room
+# under its setpoint by its duty over its gain, and 44.5 °C needs 80–93 % in those rooms. In the
+# simulator's model (``tests/test_j4_q6.py``), with 65.6 °C at +3 °C and every room at 18 °C, set
+# there at once, each room stays within 0.2 K of its setpoint at under 30 % open for hours — with
+# the water 3 K lower too, the trim's limit.
+TRIM_CURVE = {"slope": 2.3}  # 65.6 °C at +3 °C, under the circuit's 70 °C
+TRIM_SETPOINT = 18.0  # every room's setpoint, and where the room is put when Q6 starts
+TRIMMED_K = -0.5  # a correction this far below the curve is a trim
 
 
 async def zone_view(r: Run, zone: str) -> tuple[float | None, float | None, float | None]:
@@ -262,45 +230,65 @@ async def trim_blocked(r: Run) -> str | None:
             return f"{zone} not shown (duty {duty}, {temperature} °C, setpoint {setpoint})"
         if duty >= TRIM_OPEN:
             return f"{zone} {round(duty * 100)} % open"
-        if temperature < setpoint - SHORT_K:
+        if round(setpoint - temperature, 2) >= SHORT_K:
             return f"{zone} short: {temperature} °C against {setpoint}"
     return None
+
+
+async def wait_trim(r: Run, within: float) -> tuple[float | None, int, list[str]]:
+    """Q6: seconds until the correction trims the water (``TRIMMED_K``), or ``None`` after
+    ``within``; with the minutes the trim's precondition held meanwhile, and why it did not in
+    the others — the evidence where the trim never comes (J4 on qas 478f7da: 5 h at 0.0 K)."""
+    start = time.time()
+    held = 0
+    blocked: list[str] = []
+    while time.time() - start < within:
+        value = await correction(r)
+        if value is not None and value <= TRIMMED_K:
+            return time.time() - start, held, blocked
+        reason = await trim_blocked(r)
+        if reason is None:
+            held += 1
+        else:
+            blocked.append(reason)
+        await r.ha.wait(60)
+    return None, held, blocked
 
 
 async def Q6(r: Run):
     """a curve too high with the correction on and every room satisfied, its valve well under
     70 % open (I13.3): the correction trims the water below the curve — at most 1 K per 2 h of
     heat flow, never more than 3 K; a room made short stops the trim, and it goes back towards 0.
-    The setpoints are set just above the rooms, so VT heats them a little (J4 on qas bc1c71f, L23:
-    on their usual setpoints the simulator's rooms stay 1–1.5 K short at full duty, and the trim's
-    precondition never holds); not run where it still does not hold after an hour. The trim also
-    waits while the boiler starts more often than before it: a run may need its whole 5 h"""
-
-    async def trimmed() -> bool:
-        value = await correction(r)
-        return value is not None and value <= -0.5
+    The house is set so the precondition holds throughout (J4 on qas 478f7da, L23): 65.6 °C at
+    +3 °C, every room at 18 °C and set there at once. Not run while the bedroom's SmartPI still
+    learns from scratch (fully open, then shut), nor where the precondition still does not hold
+    after an hour. The trim also waits while the boiler starts more often than before it: a run
+    may need its whole 5 h, and how long the precondition held meanwhile is noted"""
 
     async def may_trim() -> bool:
         return await trim_blocked(r) is None
 
+    learning = await smartpi_bootstrap(r)
+    if learning is not None:
+        raise NotRun(
+            f"the bedroom's SmartPI still learns from scratch ({learning}), fully open at times: "
+            "run Q6 once its bootstrap is over"
+        )
     try:
-        await r.options(curve=HIGH_CURVE | CORRECTION_ON)
+        await r.options(curve=TRIM_CURVE | CORRECTION_ON)
         r.ent.update(await r.ha.entities())
         await r.sim("set_outdoor", temperature=3.0)
         await r.zones()
+        await set_targets(r, {zone: TRIM_SETPOINT for zone, _target in ZONES})
         for zone, _target in ZONES:
-            _duty, temperature, _setpoint = await zone_view(r, zone)
-            if temperature is not None:
-                setpoint = round(temperature + ABOVE_ROOM_K, 1)
-                await r.ha.call(
-                    "climate", "set_temperature", entity_id=f"climate.{zone}", temperature=setpoint
-                )
+            await r.sim("set_room_temperature", zone=zone, temperature=TRIM_SETPOINT)
         await r.switch(True)
         if await r.ha.until(may_trim, 3600, 60) is None:
             raise NotRun(f"the trim's precondition never held in an hour: {await trim_blocked(r)}")
         r.note("every room under 70 % open and none short")
-        got = await r.ha.until(trimmed, 5 * 3600, 60)
+        got, held, blocked = await wait_trim(r, 5 * 3600)
         value = await correction(r)
+        r.note(f"the precondition held {held} of {held + len(blocked)} minutes: {blocked[-3:]}")
         r.check(
             got is not None, f"trimmed below the curve ({got and round(got / 60)} min): {value} K"
         )
@@ -309,7 +297,7 @@ async def Q6(r: Run):
         r.note(f"precondition now: {await trim_blocked(r) or 'holds'}")
         living, _target = ZONES[0]
         _duty, _temperature, living_setpoint = await zone_view(r, living)
-        short = (living_setpoint if living_setpoint is not None else _target) - 1.5
+        short = (living_setpoint if living_setpoint is not None else TRIM_SETPOINT) - 1.5
         await r.sim("set_room_temperature", zone=living, temperature=short)
 
         async def going_back() -> bool:
@@ -328,7 +316,7 @@ async def Q6(r: Run):
         await r.zones()
 
 
-SCENARIOS.update({f.__name__: f for f in (Q1, Q2, Q3, Q5, Q6)})
+SCENARIOS.update({f.__name__: f for f in (Q1, Q2, Q5, Q6)})  # Q3 went with Auto (I14.11)
 
 
 if __name__ == "__main__":

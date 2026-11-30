@@ -40,10 +40,13 @@ HA_ATTRIBUTES = frozenset(
         "device_class",
         "hvac_modes",
         "max",
+        "max_temp",  # a water heater's or a climate's: the hot-water setpoint entity (I14.21)
         "min",
+        "min_temp",  # likewise
         "step",
         "supported_features",
-        "temperature",  # a weather entity's
+        "target_temp_step",  # likewise
+        "temperature",  # a weather entity's; the hot-water setpoint entity's target (I14.21)
         "temperature_unit",  # a weather entity's
         "unit_of_measurement",
     }
@@ -64,6 +67,7 @@ _RELAY = "the relay the user picks; the form refuses one of VT's (R2)"
 _HELPER = "the helper VT's central boiler switches: the user's input_boolean (I12.8)"
 _WRITE = "a write target or its read-back the user picks"
 _OWN_ENTRY = "the plugin's own config entry, by its ID"
+_DHW = "the hot-water setpoint entity the user picks, never one of VT's (I14.20, I14.21)"
 
 # (module, function) -> whose entity or entry the function reads.
 READS: dict[tuple[str, str], str] = {
@@ -99,14 +103,11 @@ READS: dict[tuple[str, str], str] = {
     ("config_flow.py", "vt_helper_error"): _HELPER + ", whether it exists",
     ("config_flow.py", "mqtt_set_up"): "the MQTT integration's entries",
     ("config_flow.py", "_Steps.async_step_signals"): "the modulation entity the user picks",
-    # I14.18: the hot-water setpoint's own entities, the user's picks — never VT's.
-    ("hot_water.py", "read_celsius"): "the hot-water read-back and bounds sensors the user picks",
-    ("hot_water.py", "async_write"): "the hot-water setpoint's number the user picks",
-    ("number.py", "HotWaterSetpoint.async_added_to_hass"): (
-        "the hot-water setpoint's number, read-back and bounds the user picks: their changes"
-    ),
     ("config_flow.py", "unitless_temperature_errors"): (
         "the temperature entities the user picks as signals, whether they state a unit (I14.2)"
+    ),
+    ("config_flow.py", "SmartBoilerOptionsFlow._sidebar_switch"): (
+        'the plugin\'s own switch "Page in the sidebar", by its unique ID (I14.22)'
     ),
     # control.py
     ("control.py", "ControlUnit._vt_boiler_blockers"): _HELPER + ", whether it exists",
@@ -144,6 +145,13 @@ READS: dict[tuple[str, str], str] = {
     ("coordinator.py", "SmartBoilerCoordinator._units"): (
         "the units of _recorded_entities as they state them now (I14.19), as above"
     ),
+    ("coordinator.py", "SmartBoilerCoordinator._fetch"): (
+        "the recorder's states of _recorded_entities, an entity-day at a time (the full read), "
+        "as above"
+    ),
+    ("coordinator.py", "SmartBoilerCoordinator._source"): (
+        "the units of _recorded_entities as they state them now, for the history's copy, as above"
+    ),
     ("coordinator.py", "_significant_states"): "the recorder's history query, as above",
     ("coordinator.py", "SmartBoilerCoordinator._relay_reachable"): _RELAY,
     ("coordinator.py", "SmartBoilerCoordinator._observe_rhythms"): "the weather the user picks",
@@ -163,6 +171,10 @@ READS: dict[tuple[str, str], str] = {
     ("repairs.py", "_async_release_stored"): _OWN_ENTRY,
     # I14.8: the repair's choice is written to the circuits of its own entry.
     ("repairs.py", "OutsideBoilerFlow.async_step_choose"): _OWN_ENTRY,
+    # 2026-11-30: a changed default's review is written to the options of its own entry.
+    ("repairs.py", "ChangedDefaultFlow.async_step_init"): _OWN_ENTRY,
+    ("repairs.py", "ChangedDefaultFlow._store"): _OWN_ENTRY,
+    ("repairs.py", "BoilerTechnologyFlow.async_step_answer"): _OWN_ENTRY,
     ("sensor.py", "_gas_unit"): "the gas meter the user picks",
     ("transport/entities.py", "EntityTransport.reading"): "a boiler signal the user picks",
     ("transport/entities.py", "read_temperature"): "a water temperature the user picks",
@@ -179,6 +191,19 @@ READS: dict[tuple[str, str], str] = {
     ("transport/writers.py", "_GatewayWriter._read_back_now"): "the gateway's read-back entity",
     ("transport/writers.py", "RelayWriter.hand_back"): _RELAY,
     ("websocket_api.py", "_coordinator"): "the plugin's own config entries",
+    # I14.21: the built-in "heat now" — the hot-water setpoint entity the user picks, which the
+    # settings refuse where it is one of VT's (I14.20), and the hot-water signals.
+    ("__init__.py", "_register_heat_now.heat_now"): _OWN_ENTRY,
+    ("heat_now.py", "read_control"): _DHW,
+    ("heat_now.py", "async_write"): _DHW,
+    ("heat_now.py", "sendable"): _DHW,
+    ("heat_now.py", "HeatNow._watch"): (
+        "the setpoint entity the user picks and the confirmed setpoint: their changes"
+    ),
+    ("heat_now.py", "_placeholders"): _DHW + ": its name, in the repair issue",
+    ("heat_now.py", "HeatNow._until"): (
+        "the hot-water signals the user picks and the setpoint entity: their changes"
+    ),
     ("websocket_api.py", "_meter_unit"): "the gas meter the user picks",
 }
 

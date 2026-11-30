@@ -124,7 +124,13 @@ docs/                                     the documentation, one folder per lang
   files and puts the page in the sidebar through Home Assistant's `panel_custom`; the switch
   "Page in the sidebar" takes it away and puts it back. The page stays through a reload — taken
   away, it would throw a user on it off with an error; the start registers it again in one step
-  — and goes with the entry disabled or removed, or that switch disabled (J4's F17). While the
+  — and goes with the entry disabled or removed, or that switch disabled (J4's F17). Its title,
+  icon and "administrators only" are the options' section `sidebar`, stored only where they
+  differ from the defaults, and go to `panel_custom`'s own `sidebar_title`, `sidebar_icon` and
+  `require_admin` (I14.22). A save of them, or of the level, does not reload the entry: the
+  options' listener registers the page again with them, in the same one step, where it is in
+  the sidebar. Overrides stored through Home Assistant's `frontend/update_panel` win over them,
+  key by key. While the
   entry runs, `panel.py` also
   has Home Assistant load the same module on every page (`frontend.add_extra_js_url`, taken
   back at unload, an older address replaced after an update), so the overview's parts are in the
@@ -140,11 +146,12 @@ docs/                                     the documentation, one folder per lang
   rooms themselves (`calling_zones`), so the last 24 h replay them. The last 24 h read the
   recorder's history of the boiler's signals, the plugin's own entities and the weather only.
   Node.js comes from `scripts/bootstrap_node.sh` into `.tools/node/`.
-  `websocket_api.py` holds what the page reads, five read-only WebSocket commands for any
+  `websocket_api.py` holds what the page reads, six read-only WebSocket commands for any
   signed-in user, each answering from the running entry (else the error `not_running`):
   `vtherm_smart_boiler/installation` — the boiler, the circuits with their rooms and emitters
   (the page draws the emitters; the rooms' IDs serve J4's check),
-  the picked entity of every signal, the plugin's entities by key and the curve's settings;
+  the picked entity of every signal, the user's own hot-water controls (I14.20), the plugin's
+  entities by key and the curve's settings;
   `vtherm_smart_boiler/curve` — the curve's points for the settings in use or for draft values,
   nothing saved, from `core/curve_view.py` (the curve at the room temperature in use, then the
   limits, as control decides it before the comfort correction, a circuit's need and the ramp),
@@ -168,16 +175,38 @@ docs/                                     the documentation, one folder per lang
   `vtherm_smart_boiler/burns` — the burns of the monitor's
   last analysis as it classified them (heating, hot water, unknown), so the page draws the
   monitor's own; `vtherm_smart_boiler/journal` — the journal (see
-  [Persistent state](#6-persistent-state)), from a moment on where one is given; and one write,
-  for an administrator only:
-  `vtherm_smart_boiler/curve/save` saves the curve's design point and, at the advanced level, its
-  offset **through the plugin's own options flow** — its "Heating curve" form filled with the
-  stored values and the changes, then "Save and finish" — so every check and the save with its
-  reload are the settings' own; a refusal comes back by its field and translation key, and a save
-  the settings would stop for (a confirmation, another section) is not made. Their schemas use
+  [Persistent state](#6-persistent-state)), from a moment on where one is given;
+  `vtherm_smart_boiler/hot_water` (I14.20) — the boiler's hot-water charges as
+  `core/hot_water.py` reads them from the history of "hot water active" and the hot-water
+  temperature: the last one ended, the one running, those since the page's midnight with their
+  time, and for a tank the start difference of the last 10 charges seen to start (their median,
+  from 3 on); `vtherm_smart_boiler/heat_now` (I14.21) — the built-in "heat now" as
+  `heat_now.py` tells it: whether a run may start and why not, the raise it would make, the run
+  under way with its return's tries, how the last one ended, the runs left and when a run is
+  possible again (`possible_at`); and two writes, for an administrator
+  only: `vtherm_smart_boiler/heat_now/start` starts a run ([Lifecycle](#5-lifecycle)), and
+  `vtherm_smart_boiler/curve/save` saves the curve's slope and shift and, at the advanced level,
+  the ramp and the decision interval (I14.12) **through the plugin's own options flow** — started
+  with the page's data, it opens the page's own form, which no menu shows, filled with the stored
+  values and the changes, then "Save and finish" — so every check and the save with its reload
+  are the settings' own; a value the form does not take now is `not_available`, a refusal comes
+  back by its field and translation key, and a save the settings would stop for (a confirmation,
+  another section) is not made. The installation view names what the page may change, with the
+  form's bounds, and VT's two threshold entities for the page's tile. The curve always has a
+  slope: a save that leaves a control section setting the water without one — the setup's
+  "Create", the options' "Save and finish" — stores the default (`config.with_default_curve`:
+  0.5 where every room the curve serves is underfloor, by the rooms VT hands over then, else
+  1.2), and so does the entry migration to minor version 29; it is never computed again, so a
+  change of the rooms never moves the water (I14.12, the owner's decision of 2026-11-30). Their
+  schemas use
   `probatio`, as Home Assistant's own commands do since 2026.10. The tab "Status and alarms"
   forgets a measured building value with the plugin's own buttons (`button.press`), offered to an
-  administrator only, after confirming.
+  administrator only, after confirming. The hot-water tile (I14.20) calls Home Assistant's own
+  actions on the user's own entities, for an administrator only: `number.set_value`,
+  `input_number.set_value`, `water_heater.set_temperature` or `climate.set_temperature` within
+  the entity's bounds (never an entity of VT's: the settings refuse it by the registry);
+  `switch`/`input_boolean.turn_on`/`turn_off` or `select.select_option`; `script.turn_on` or
+  `button.press`. The plugin's backend writes to hot water only in its built-in "heat now".
 
 ## 3. Component responsibilities
 
@@ -194,11 +223,16 @@ also owns the stores (see [Persistent state](#6-persistent-state)).
 
 The history (`core/history.py`, `History`) has three sources. The boiler's signals, the weather,
 the plugin's control state and the helper VT's central boiler switches come live from their
-states and, after a start, from the recorder: the last 8 days (`HISTORY_DAYS`), and older days,
-up to a year, only to build day summaries. The recorder is read one entity at a time, without
-attributes but the weather's (a signal's unit is its entity's now), and a signal's number is kept
-only past its band (`core.signals.HISTORY_BAND`, I14.19); a day is read again only without a
-summary, or within `RESUMMARISE_DAYS` after a change of settings. The rooms come from the plugin's own reads through
+states and, after a start, from the history's copy and the recorder: the last 8 days
+(`HISTORY_DAYS`) — the copy, then the recorder only since it was written, or the recorder in full
+where the copy cannot be used (see [Lifecycle](#5-lifecycle)) — and older days, up to a year, only
+to build day summaries. The recorder is read one entity at a time, without attributes but the
+weather's (a signal's unit is its entity's now), and a signal's number is kept only past its band
+(`core.signals.HISTORY_BAND`, I14.19); a day is read again only without a summary, or within
+`RESUMMARISE_DAYS` after a change of settings. Where the recorder's data ends is kept with the
+settings key it was found under, so the days before it are not asked for again. The circuits'
+flow and need entities are followed but not read from the recorder: control and the alarms read
+them live, and the history keeps nothing of them. The rooms come from the plugin's own reads through
 `vtherm_api`, at every refresh (30 s) and every control step (10 s), changes only
 (`ZoneSeries.record`), and from the rooms' store after a start — never from the recorder's
 records of VT's climates (I12.7b). "Was the boiler called for heat" (`History.zone_demand`,
@@ -225,10 +259,20 @@ effective sample size, Student's t), held within ±15 % and ±100 %; above ±50 
 shown, never used. The fit is checked on `sim/house_days.py`, a house by the day with a known
 loss and correlated errors (`tests/sim/test_building_range.py`). Each day summary also keeps its
 burns under 3 minutes (`very_short_burns`), the gas of its hot-water burns (`dhw_gas`) and the
-median of its hysteresis samples (`hysteresis_median`, from 5 pauses); days kept before have
-none and still read. `core/dhw_check.py` fits the kept days' hot-water gas against their mean
-outdoor temperature and raises the information issue `dhw_split_suspect` while the slope is
-clear (28 days, an 8 K spread, at least 3 widened standard errors and 3 % of the mean per K).
+median of its hysteresis samples (`hysteresis_median`, from 5 pauses), its heating burn time
+at the boiler's full rate (`full_rate_s`, from the modulation and both outputs) and the return's
+time integral over its condensing basis (`return_degree_s`); days kept before have none and
+still read. The verdict (`verdict_over_days`) judges the fuel lost to starts from them
+(`CycleStats.start_loss`, the EST/GASTEC model), shows the mean return beside the condensing
+share, takes the load share from every kept day's outdoor temperatures, and is provisional on
+fewer than 21 days with heating in its window (`FIRM_HEATING_DAYS`). Each day also keeps its
+heating per 5 K outdoor band (`bands`, `core/season.py`'s `BandFigures`); where every day of the
+window has them, the verdict weighs each band to a reference season (`reference_weights`: the
+Ecodesign average season, or the house's own year once the kept days reach back 52 weeks;
+`weigh`, `banded_load_share`) and is provisional below 60 % of it seen (`FIRM_SEASON_SEEN`).
+`core/dhw_check.py` fits the kept days' hot-water gas against their mean outdoor temperature
+and raises the information issue `dhw_split_suspect` while the slope is clear (28 days, an 8 K
+spread, at least 3 widened standard errors and 3 % of the mean per K).
 The hysteresis warning is either check's (`either_drift`): the last day against days 4–8
 before, or the last week's daily medians against those of days 21–42 before
 (`slow_hysteresis_drift`); its attribute `basis` says which.
@@ -349,6 +393,19 @@ owed (a failure stays owed and is retried by the clock). Then the coordinator an
 unit start, the control unit registers its shutdown job, and the coordinator is attached to the
 feature manager.
 
+**History at a start.** Once HA has started (at once on a reload), the coordinator reads the
+history's copy and then the recorder only since the copy's end (`_async_restore_history`). Where
+the copy cannot be used, it reads the recorder in full, gently (`_async_backfill`): the newest day
+first, every entity, put in place at once; then the whole 8 days again, an entity-day at a time,
+with a pause of 0.25 s after each read (`const.HISTORY_READ_PAUSE_S`). Every read runs in the
+recorder's executor; control and the live samples never wait. Either way the result is merged
+with what was recorded live since setup exactly as one read gives it (`_merge_older`: the live
+states are replayed after the read). Until the full read is done the older days are unknown, as
+without data: the trends need their days 4 to 8 back, no day summary is kept, and no lowest
+water temperature is suggested. One information line in the log, and `history_start` in the
+diagnostics, tell what the start read: the copy used or why not, the recorder's rows per entity,
+the samples kept per series, and the time it took.
+
 **Recognition period.** After HA starts or VT reloads, the zones report one by one. The
 controller takes no new decision until every zone has reported, for at most 10 minutes. A
 command held before the restart is kept or restored at once if nothing forbids it; otherwise the
@@ -356,12 +413,48 @@ boiler is handed back first. VT may show a thermostat it has not started as "off
 read as "no demand".
 
 **Reload.** Saving the options reloads the integration: while control holds the boiler, it is
-handed back and taken again (a relay goes to its rest state and back).
+handed back and taken again (a relay goes to its rest state and back). The unload writes the
+history's copy, so the setup that follows reads the recorder only for the seconds between. A
+save of only the level or the page's sidebar settings reloads nothing (`NOT_RELOADED`), and the
+history is not read again at all.
+
+**Heat now** (I14.21, `heat_now.py`, its rules in `core/heat_now.py`). Where the boiler has a
+tank and the user picked the hot-water setpoint's writable entity, a run — started by the page's
+`heat_now/start` or by the admin action `vtherm_smart_boiler.heat_hot_water_now`, which targets
+the entry and raises a translated `ServiceValidationError` when refused — writes the setpoint
+through Home Assistant's own action for the entity's domain (`set_value`,
+`water_heater.set_temperature`, `climate.set_temperature`) in a background task of the entry:
+the raise (the entity's own setpoint where the boiler confirms it within 0.5 K, else the
+confirmed one, + the switch-on difference + 1 K, up the entity's grid within its maximum), a wait for "hot water now" (`coordinator.dhw_now`) of at most 3 minutes, 15 s more,
+then the original. Each wait follows the watched entities' changes with a timeout. The record —
+the entity, the original and the raise in its unit and in °C — is saved in its own store before
+the raise; the start puts back a record it finds (`core.heat_now.return_step`: only a value still
+raised, on the entity or the boiler; a value set since is left), the shutdown job
+"`vtherm_smart_boiler heat-now return`" and the unload write it back once (5 s at the stop, its
+confirmation left to the next start), a removal tries once more (`async_return_at_removal`). A
+return not confirmed within 2 minutes, or failed, is tried again 3 minutes after the last try
+began (`core.heat_now.next_look_in`, `async_call_later`): at most 3 tries in all, the start's and
+the stop's among them, each counted in the record and saved before its write. A look that can
+write nothing — the entity and the boiler not known, or the entity unavailable — is no try, and
+looks again 3 minutes later. A return written in this run of the plugin and confirmed late is
+done at the next look, with no write (`return_step`'s `written`). The repair issue
+`heat_now_not_returned` comes after 5 minutes, or at once when the last try fails. Then the phase
+is `not_returned`: nothing more is written, the page and the action refuse a run (`not_back`),
+and a state-change listener on the entity and the confirmed setpoint ends the run once
+`return_step` (as at a start) sees it back or set otherwise; a start that finds the record does
+the same, writing nothing. After a run ends, however it ends, the next waits 30 minutes
+(`core.heat_now.cooldown_until`); the refusal is `cooldown`, or `limit` where the day's limit
+holds a run back longer, and the action names when a run is possible again, HH:MM in Home
+Assistant's time zone (`HeatNow.placeholders`).
 
 **HA stop.** The hand-back runs in a shutdown job (`hass.async_add_shutdown_job`), which HA runs
 before its stop event. All shutdown jobs share one 20-second limit, after which HA cancels those
 still running; the hand-back is built to end within it. A hand-back not confirmed by then stays
-owed in the control store and is retried at the next start.
+owed in the control store and is retried at the next start. The coordinator's own shutdown job
+writes the last-run record, the rooms' history and the history's copy, side by side with it and
+with heat now's return; the copy's text and JSON are built off the event loop, and its write is
+cut off at 5 s (`STOP_COPY_TIMEOUT_S`), so it never reaches the limit — cut off, the copy left is
+still valid and the next start reads the recorder from its end.
 
 **Unload.** `async_unload_entry` stops the control unit first (it hands back), detaches the
 feature manager, unloads the platforms and stops the coordinator last.
@@ -402,6 +495,15 @@ first (provisional, K4); written a minute after a change, at once when the entry
 Home Assistant at its stop; a store that cannot be read starts an empty journal. It goes with
 the entry's other stores when the entry is removed.
 
+**The "heat now" store** (`heat_now_store` in `heat_now.py`), `<domain>.<entry_id>.heat_now`,
+holds the start times of the runs of the last 24 hours — the limit of 5 counts through restarts —,
+when the last run ended (`ended_at`, for the 30 minutes between runs), and the hot-water setpoint
+a run must put back with its return's `tries`, written before the raise and before each try, and
+cleared once the value is seen back. A record from 0.2.3-beta.2 has no `tries` and counts none;
+the store's version stays 1. What cannot be read is nothing stored. It goes with the entry's
+other stores when the entry is removed, after one more try at a return still owed — none once
+its tries are spent: the removal's repair issue names the value instead.
+
 **The rooms' history** (`rooms_store` in `coordinator.py`, its format in `core/history.py`) has
 a store of its own too, `<domain>.<entry_id>.rooms`: each room's temperature, target, mode,
 call, duty and valve opening as the plugin read them through `vtherm_api` over the last 8 days.
@@ -414,6 +516,24 @@ rooms are read again — a crash loses what came since. The rooms it kept are th
 expects until VT hands their thermostats over (I12.11, decision 3). A series that cannot be read is
 left out; a store without the moment of its write is ignored. Nothing is written to it before
 it was read. It goes with the entry's other stores when the entry is removed.
+
+**The history's copy** (`history_store` in `coordinator.py`, its format and checks in
+`core/history_store.py`) is a cache of what the recorder holds: the rolling history's recorded
+series — the signals, the weather, VT's helper, the circuits' requests, the setpoint read-back
+and the control state — as the plugin held them, in `<domain>.<entry_id>.history` (version 1,
+format 1). Each series is one line of text: moments in whole seconds, numbers exactly as kept, a
+text by its code. Every sample is before the copy's cut, half a second off the whole seconds, so
+no row sits on the gap's start (the recorder's read skips a row there). A fingerprint says what
+each series is read from (its registry entry, unit, kind, band and gateway reading), with the
+plugin's version and the unit taken for a unitless temperature. The copy is not used, and the
+recorder is read in full, on any doubt: another format, store or plugin version, other entities,
+another unit or reading rule, a cut before the window or after now, a series that does not parse,
+a gap the recorder's purge has passed (its oldest state is after the gap's start), or a gap that
+cannot be read. A downtime across the cut moves the gap's start to the downtime's beginning; the
+gap's rows carry each series' band and the gateway's zero rule on from the copy. Written only
+once the history is whole: after a full read, every hour (about 1 MB for 90,000 samples), at an
+unload and at HA's stop; never over 400,000 samples (told once in the log). It goes with the
+entry's other stores when the entry is removed.
 
 ## 7. Testing
 

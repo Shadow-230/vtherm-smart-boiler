@@ -9,7 +9,6 @@ import pytest
 
 from custom_components.vtherm_smart_boiler.core.building import (
     loss_from_annual_energy,
-    loss_from_design_load,
 )
 from custom_components.vtherm_smart_boiler.core.curve import HeatingCurve
 from custom_components.vtherm_smart_boiler.core.history import History, ZoneSeries
@@ -459,7 +458,7 @@ def test_only_an_entered_or_confidently_measured_load_counts() -> None:
     load), or measured with the confidence the plugin counts (0.5) — never a rough default
     (the annual-energy estimate; the floor area's up to I8), which moves the result by several
     kelvin."""
-    entered = _with_loss(loss_from_design_load(10.0, -15.0, 20.0))
+    entered = _with_loss(Estimate(10.0 / 35.0, Source.ENTERED))  # by hand: none since I14.11
     assert design_load_kw(entered, CURVE) == pytest.approx(10.0)
     measured = _with_loss(Estimate(0.3, Source.MEASURED, 0.6))
     assert design_load_kw(measured, CURVE) == pytest.approx(0.3 * 35.0)
@@ -496,8 +495,8 @@ def test_the_estimate_is_carried_beside_the_suggestion_and_never_applied() -> No
         (False, 20.0, WallWarning.NOT_MAPPED),
         (True, None, WallWarning.UNKNOWN),
         (True, 12.0, WallWarning.LOW),
-        (True, 14.9, WallWarning.LOW),
-        (True, 15.0, None),
+        (True, 17.9, WallWarning.LOW),
+        (True, 18.0, None),
         (True, 20.0, None),
     ],
 )
@@ -505,7 +504,8 @@ def test_the_wall_thermostat_fallback_is_shown_and_warned(
     mapped: bool, value: float | None, warning: WallWarning | None
 ) -> None:
     """The temperature the wall thermostat keeps after a hand-back: from the optional signal,
-    warned when it is not mapped, unknown or below 15 °C."""
+    warned when it is not mapped, unknown or below 18 °C — the WHO's lowest indoor temperature
+    in the cold season (2018; the owner's decision of 2026-11-30)."""
     fallback = wall_thermostat_fallback(mapped, value)
     assert fallback.warning is warning
     assert fallback.setpoint == (value if mapped else None)

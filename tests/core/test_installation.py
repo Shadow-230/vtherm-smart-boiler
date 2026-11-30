@@ -211,6 +211,7 @@ def test_heat_sources_burn_fuel_except_electric() -> None:
     boiler has none of them. "Other" keeps every field, as an entry without an answer does."""
     assert [source for source in HeatSource if source.burns_fuel] == [
         HeatSource.GAS,
+        HeatSource.LPG,
         HeatSource.OIL,
         HeatSource.OTHER,
     ]

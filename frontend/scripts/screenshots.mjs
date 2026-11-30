@@ -49,6 +49,47 @@ const VIEWS = [
   { name: "column-420-pl-combi-hot-water", width: 900, height: 900, query: "?combi=1&dhw=1&cards=1&column=420", scale: 2, cards: true, column: true },
   { name: "column-420-en", width: 900, height: 900, query: "?lang=en&cards=1&column=420", scale: 2, cards: true, column: true },
   { name: "desktop-pl-one-circuit", width: 1280, height: 900, query: "?one=1", scale: 1 },
+  // The owner, 2026-11-30: a circuit feeding radiators and underfloor split into two branches — on
+  // a phone in the dark, in a narrow card where its emitters' names show at their smallest, with
+  // four circuits on the page, and five in one wide card and on a phone.
+  { name: "phone-pl-one-circuit-dark", width: 390, height: 844, query: "?one=1&dark=1", scale: 2 },
+  { name: "column-520-en-one-circuit", width: 900, height: 900, query: "?lang=en&one=1&cards=1&column=520", scale: 2, cards: true, column: true },
+  { name: "desktop-pl-four-circuits", width: 1280, height: 900, query: "?circuits=4", scale: 2 },
+  { name: "wide-pl-five-circuits-dark", width: 1280, height: 1100, query: "?circuits=5&dark=1&cards=1&column=1200", scale: 1, cards: true, column: true },
+  { name: "phone-en-five-circuits", width: 390, height: 844, query: "?lang=en&circuits=5", scale: 2 },
+  // The owner, 2026-11-30: five circuits' names and how each is fed, on the page at 1280 px, where
+  // they ran into each other, and in a card a little wider than one that lists them instead.
+  { name: "desktop-pl-five-circuits", width: 1280, height: 900, query: "?circuits=5", scale: 2 },
+  { name: "desktop-en-five-circuits-dark", width: 1280, height: 900, query: "?lang=en&circuits=5&dark=1", scale: 1 },
+  { name: "column-520-pl-five-circuits", width: 900, height: 900, query: "?circuits=5&cards=1&column=520", scale: 2, cards: true, column: true },
+  // The burner's modulation without its signal mapped: the card says where to map it.
+  { name: "desktop-en-no-modulation", width: 1280, height: 900, query: "?lang=en&nomod=1", scale: 1 },
+  // I14.12: the page's numbers changed on the curve card, the VT thresholds tile; a fresh entry
+  // on the default curve.
+  { name: "phone-en-dark-settings", width: 390, height: 844, query: "?lang=en&dark=1", scale: 2, preview: true, pace: true, thresholds: true },
+  { name: "desktop-en-fresh", width: 1280, height: 900, query: "?lang=en&fresh=1", scale: 1, fresh: true, thresholds: true },
+  // The owner's decision of 2026-11-30: a standard boiler without its manual's lowest water — "—".
+  { name: "desktop-pl-no-lowest", width: 1280, height: 900, query: "?nolowest=1", scale: 1 },
+  { name: "phone-en-no-lowest-dark", width: 390, height: 844, query: "?lang=en&dark=1&nolowest=1", scale: 2 },
+  // I14.21: the plugin's built-in "heat now" on the hot-water tile — ready (pressed, it shows a
+  // run waiting for the charge), and a run waiting on a phone in the dark.
+  { name: "desktop-pl-heat-now", width: 1280, height: 900, query: "?heatnow=1", scale: 1, heatNow: true },
+  { name: "phone-en-heat-now-dark", width: 390, height: 844, query: "?lang=en&dark=1&heatnow=waiting", scale: 1, heatNow: true },
+  { name: "desktop-en-heat-now-done", width: 1280, height: 900, query: "?lang=en&heatnow=done", scale: 1, heatNow: true },
+  // The owner's limits of 2026-11-30: the day's runs used, a failed return waiting for its next
+  // try, and the return's three tries spent.
+  { name: "desktop-en-heat-now-limit", width: 1280, height: 900, query: "?lang=en&heatnow=limit", scale: 1, heatNow: true },
+  { name: "desktop-en-heat-now-retrying", width: 1280, height: 900, query: "?lang=en&heatnow=retrying", scale: 1, heatNow: true },
+  { name: "phone-pl-heat-now-not-returned", width: 390, height: 844, query: "?heatnow=not_returned", scale: 1, heatNow: true },
+  // I14.13: Home Assistant in °F — the overview with the curve's numbers changed, the hot water
+  // with "heat now", and a phone in the dark.
+  { name: "desktop-en-fahrenheit", width: 1280, height: 900, query: "?lang=en&f=1", scale: 1, preview: true, pace: true },
+  { name: "desktop-en-fahrenheit-heat-now", width: 1280, height: 900, query: "?lang=en&f=1&heatnow=1", scale: 1, heatNow: true },
+  { name: "phone-en-fahrenheit-dark", width: 390, height: 844, query: "?lang=en&f=1&dark=1", scale: 1 },
+  { name: "desktop-en-fahrenheit-status", width: 1280, height: 720, query: "?lang=en&f=1#status", scale: 1 },
+  // The owner's report of 2026-11-30: on a phone, the status tab opened as the connection drops —
+  // it waits for the connection, then shows; no error in red.
+  { name: "phone-pl-status-reconnect", width: 390, height: 844, query: "?drop=1#status", scale: 1, drop: true },
 ];
 
 // The boiler's body and the tank in the drawing's units (schematic.ts, `drawSchematic`; the view box
@@ -56,10 +97,29 @@ const VIEWS = [
 const BOILER = { x1: 60, y1: 110, x2: 210, y2: 360 };
 const TANK = { x1: 255, y1: 195, x2: 345, y2: 415 };
 
+/** The texts in red the page shows ("[role=alert]"), through every shadow root; and whether
+ * "[object Object]" shows anywhere. */
+function alertsShown() {
+  const alerts = [];
+  let objectText = false;
+  const walk = (root) => {
+    for (const element of root.querySelectorAll("*")) {
+      if (element.getAttribute("role") === "alert") alerts.push(element.textContent.trim());
+      if (element.shadowRoot) {
+        if (element.shadowRoot.textContent.includes("[object Object]")) objectText = true;
+        walk(element.shadowRoot);
+      }
+    }
+  };
+  walk(document);
+  return { alerts, objectText };
+}
+
 // Every schematic on the page: no two labels overlap, the boiler's state stays inside its body and
 // clear of the flame, the words beside the drawing stay off the boiler and the tank, and none leaves
-// the card. A word is measured by its text, a value by its badge; the badges sit on the pipes, so
-// they may touch the boiler's edge.
+// the card or runs below the drawing. A word is measured by its text, a value by its badge, a
+// circuit's name and how it is fed by their block, which cuts what does not fit; the badges sit on
+// the pipes, so they may touch the boiler's edge.
 function schematicProblems({ BOILER, TANK }) {
   const all = (root, tag, found = []) => {
     for (const element of root.querySelectorAll("*")) {
@@ -83,7 +143,8 @@ function schematicProblems({ BOILER, TANK }) {
     const flame = root.querySelector("svg.flame").getBoundingClientRect();
     const host = schematic.getBoundingClientRect();
     const extent = (span) => {
-      if (!span.classList.contains("text") && !span.classList.contains("inside")) return span.getBoundingClientRect();
+      const words = span.classList.contains("text") || span.classList.contains("inside");
+      if (!words || span.classList.contains("named")) return span.getBoundingClientRect();
       const range = document.createRange();
       range.selectNodeContents(span);
       return range.getBoundingClientRect();
@@ -99,6 +160,7 @@ function schematicProblems({ BOILER, TANK }) {
     labels.forEach((a, i) => {
       for (const b of labels.slice(i + 1)) if (meets(a.rect, b.rect)) problems.push(`"${a.text}" overlaps "${b.text}"`);
       if (a.rect.left < host.left || a.rect.right > host.right) problems.push(`"${a.text}" leaves the card`);
+      if (a.rect.bottom > d.bottom + 0.5) problems.push(`"${a.text}" runs below the drawing`);
       if (a.inside) {
         const r = a.rect;
         if (r.left < boiler.left || r.right > boiler.right || r.top < boiler.top || r.bottom > boiler.bottom)
@@ -138,6 +200,13 @@ for (const view of VIEWS) {
     return route.fulfill({ path: file, contentType });
   });
   await page.goto(`http://preview.local/index.html${view.query}`);
+  if (view.drop) {
+    await page.getByText("Ponowne łączenie z Home Assistant…").waitFor();
+    await page.screenshot({ path: join(out, `${view.name}-waiting.png`), fullPage: true });
+    const waiting = await page.evaluate(alertsShown);
+    if (waiting.alerts.length || waiting.objectText) errors.push(`in red while reconnecting: ${JSON.stringify(waiting)}`);
+    await page.evaluate(() => window.reconnect());
+  }
   await page
     .locator(
       view.query.includes("#burner")
@@ -161,6 +230,11 @@ for (const view of VIEWS) {
     await page.locator("vtherm-smart-boiler-schematic-card").screenshot({ path: join(out, `${view.name}-schematic.png`) });
   }
   for (const problem of await page.evaluate(schematicProblems, { BOILER, TANK })) errors.push(`schematic: ${problem}`);
+  if (view.drop) {
+    const shown = await page.evaluate(alertsShown);
+    if (shown.alerts.length || shown.objectText) errors.push(`in red after reconnecting: ${JSON.stringify(shown)}`);
+    if (await page.getByText("Ponowne łączenie z Home Assistant…").count()) errors.push("still reconnecting");
+  }
   const pageWidth = await page.evaluate(() => document.documentElement.scrollWidth);
   if (pageWidth > view.width) errors.push(`the page is ${pageWidth} px wide on a ${view.width} px screen`);
   if (view.settings) {
@@ -213,6 +287,14 @@ for (const view of VIEWS) {
     await page.mouse.move(box.x + box.width / 2 + 30, box.y + box.height / 2 - 40, { steps: 5 });
     await page.mouse.up();
     await page.waitForTimeout(200);
+    if (view.pace) {
+      // I14.12: the ramp, the third control, moved like a slider is.
+      await page.locator("vtherm-smart-boiler-curve input[type=range]").nth(2).evaluate((input) => {
+        input.value = "0.5";
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await page.waitForTimeout(100);
+    }
     await page.locator("vtherm-smart-boiler-curve").screenshot({ path: join(out, `${view.name}-curve-preview.png`) });
     await page.locator("vtherm-smart-boiler-curve button.primary").first().click();
     await page.locator("vtherm-smart-boiler-curve dialog[open]").waitFor();
@@ -220,6 +302,34 @@ for (const view of VIEWS) {
     await page.locator("vtherm-smart-boiler-curve dialog button.primary").click();
     await page.waitForTimeout(200);
     console.log(`${view.name}: the curve was saved with`, JSON.stringify(await page.evaluate(() => window.lastSave)));
+  }
+  if (view.heatNow) {
+    const tile = page.locator("vtherm-smart-boiler-hot-water section.card");
+    await tile.screenshot({ path: join(out, `${view.name}-tile.png`) });
+    if (view.query.includes("heatnow=1")) {
+      await tile.getByRole("button", { name: /teraz|now/i }).last().click();
+      await page.waitForTimeout(200);
+      await tile.screenshot({ path: join(out, `${view.name}-started.png`) });
+      console.log(`${view.name}: heat now started with`, JSON.stringify(await page.evaluate(() => window.lastStart)));
+    }
+  }
+  if (view.fresh) {
+    // I14.12: a fresh entry's curve is the default, shown as the curve in use.
+    const card = page.locator("vtherm-smart-boiler-curve");
+    await card.scrollIntoViewIfNeeded();
+    await card.screenshot({ path: join(out, `${view.name}-curve-default.png`) });
+  }
+  if (view.thresholds) {
+    // I14.12 (N30): VT's two thresholds; an administrator sets one through number.set_value.
+    const tile = page.locator("vtherm-smart-boiler-vt-thresholds");
+    await tile.scrollIntoViewIfNeeded();
+    await tile.screenshot({ path: join(out, `${view.name}-vt-thresholds.png`) });
+    if (await tile.locator("input").count()) {
+      await tile.locator("input").first().fill("2");
+      await tile.locator("button.set").first().click();
+      await page.waitForTimeout(100);
+      console.log(`${view.name}: VT's threshold set with`, JSON.stringify(await page.evaluate(() => window.lastCall)));
+    }
   }
   if (errors.length) {
     failed = true;

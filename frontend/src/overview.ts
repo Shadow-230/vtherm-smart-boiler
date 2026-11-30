@@ -1,19 +1,27 @@
 // The overview (docs/en/development/plans/plan-0.2-i10.md, I10.3): the status with its reasons
-// and whether control is on, the tiles, the schematic beside the curve, and the last 24 h, whose
-// scrubber shows any moment of the day in every part above. Control is switched in the plugin's
-// settings, by an administrator (plan-0.2-i11.md, the user's decisions of 2026-11-22): the page
-// shows its state and leads an administrator there. The rooms are VT's: the page counts them and
-// leads an administrator to VT's page (plan-0.2-i12.md, decision 6).
-import { LitElement, css, html, nothing } from "lit";
+// and whether control is on, the tiles — VT's thresholds among them (I14.12) —, the schematic
+// and the burner's modulation beside the curve, and the last 24 h, whose scrubber shows any
+// moment of the day in every part above. Control is switched in the plugin's settings, by an
+// administrator (plan-0.2-i11.md, the user's decisions of 2026-11-22): the page shows its state
+// and leads an administrator there. The rooms are VT's: the page counts them and leads an
+// administrator to VT's page (plan-0.2-i12.md, decision 6).
+import { LitElement, css, html, nothing, type PropertyValues } from "lit";
+import { errorText } from "./errors";
 import { liveView, type LiveView } from "./live";
 import { localize } from "./localize";
+import { Reconnect } from "./reconnect";
 import { DOMAIN, entityText, type Localize } from "./status";
 import { profileZone } from "./time";
 import "./curve-card";
+import "./hot-water-card";
+import { hotWaterShown } from "./hot-water";
+import "./modulation-card";
 import "./schematic-card";
+import "./thresholds-tile";
 import "./timeline-card";
 import {
   WINDOW_MS,
+  advanceHistory,
   clock,
   parseHistory,
   statesAt,
@@ -29,8 +37,11 @@ export const OVERVIEW_TAG = "vtherm-smart-boiler-overview";
 export const SETTINGS_PATH = "/config/integrations/integration/vtherm_smart_boiler";
 
 /** The overview's parts; a card shows one of them (I10.8). */
-export const PARTS = ["status", "schematic", "curve", "timeline"] as const;
+export const PARTS = ["status", "schematic", "curve", "timeline", "modulation"] as const;
 export type Part = (typeof PARTS)[number];
+
+/** The parts drawn from the last 24 h of the recorder. */
+const HISTORY_PARTS: readonly Part[] = ["timeline", "modulation"];
 
 const FLAME_PATH =
   "M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2.2 1-3.6 2.2-4.8.3 1.6 1 2.6 2 3.1C11 9 11.3 6 12 3z";
@@ -59,6 +70,7 @@ export class SmartBoilerOverview extends LitElement {
   private textsFor = "";
   private window: [number, number] = [0, 0];
   private historyAsked = false;
+  private readonly retry = new Reconnect(this, () => this.hass?.connection);
 
   constructor() {
     super();
@@ -69,7 +81,7 @@ export class SmartBoilerOverview extends LitElement {
     this.texts = null;
   }
 
-  protected willUpdate(): void {
+  protected willUpdate(changed: PropertyValues<this>): void {
     const hass = this.hass;
     if (hass?.loadBackendTranslation && this.textsFor !== hass.language) {
       this.textsFor = hass.language;
@@ -78,10 +90,17 @@ export class SmartBoilerOverview extends LitElement {
         () => (this.texts = null),
       );
     }
-    // The last 24 h are read only where they are shown: a card of another part does not ask.
-    if (this.hass && this.installation && !this.historyAsked && this.parts.includes("timeline")) {
+    // The last 24 h are read from the recorder once, where they are shown: a card of another part
+    // does not ask. From then on the states Home Assistant sends the browser keep them current —
+    // no further query —, so a card left open goes on with the day.
+    const shown = HISTORY_PARTS.some((name) => this.parts.includes(name));
+    if (this.hass && this.installation && shown && !this.historyAsked) {
       this.historyAsked = true;
       void this.askHistory();
+    } else if (changed.has("hass") && this.hass && this.installation && this.history) {
+      const now = Date.now();
+      this.window = [now - WINDOW_MS, now];
+      this.history = advanceHistory(this.history, this.hass.states, watchedEntities(this.installation), this.window[0]);
     }
   }
 
@@ -104,9 +123,15 @@ export class SmartBoilerOverview extends LitElement {
       });
       this.history = parseHistory(answer);
       this.historyStatus = "ready";
+      this.retry.done("history");
     } catch (err) {
-      const message = (err as { message?: unknown })?.message;
-      this.historyStatus = typeof message === "string" ? message : String(err);
+      // A dropped connection: the day shown stays, and it is read again once the connection is
+      // back; with none read yet, the parts say they are reconnecting.
+      if (this.retry.dropped(err, "history", () => this.askHistory())) {
+        if (!this.history) this.historyStatus = "reconnecting";
+        return;
+      }
+      this.historyStatus = errorText(err, this.hass?.language);
     }
   }
 
@@ -119,6 +144,8 @@ export class SmartBoilerOverview extends LitElement {
 
   private moveTo(at: number | null): void {
     this.at = at;
+    // Back to now after the browser heard nothing for 5 minutes (a sleeping tab, a lost link):
+    // the states it missed are read once more, as before.
     if (at == null && Date.now() - this.window[1] > 5 * 60000) void this.askHistory();
   }
 
@@ -185,17 +212,33 @@ export class SmartBoilerOverview extends LitElement {
             : this.t("control.admin_only");
     const part = (name: Part) => this.parts.includes(name);
     const schematic = part("schematic");
+    const modulation = part("modulation");
     const curve = part("curve");
+    const wide = schematic || modulation;
     return html`
       ${part("status") ? this.statusPart(status, control, tiles, replay, canChange, hint) : nothing}
-      ${schematic || curve
-        ? html`<div class="row ${schematic && curve ? "" : "single"}">
-            ${schematic
-              ? html`<vtherm-smart-boiler-schematic
-                  class="wide"
-                  .hass=${shown}
-                  .installation=${this.installation}
-                ></vtherm-smart-boiler-schematic>`
+      ${wide || curve
+        ? html`<div class="row ${wide && curve ? "" : "single"}">
+            ${wide
+              ? html`<div class="wide column">
+                  ${schematic
+                    ? html`<vtherm-smart-boiler-schematic
+                        .hass=${shown}
+                        .installation=${this.installation}
+                      ></vtherm-smart-boiler-schematic>`
+                    : nothing}
+                  ${modulation
+                    ? html`<vtherm-smart-boiler-modulation
+                        .hass=${shown}
+                        .installation=${this.installation}
+                        .history=${this.history}
+                        .from=${this.window[0]}
+                        .to=${this.window[1]}
+                        .at=${this.at}
+                        .status=${this.historyStatus}
+                      ></vtherm-smart-boiler-modulation>`
+                    : nothing}
+                </div>`
               : nothing}
             ${curve
               ? html`<vtherm-smart-boiler-curve
@@ -277,7 +320,19 @@ export class SmartBoilerOverview extends LitElement {
                 ${tile.link && this.isAdmin ? this.link(tile.link) : nothing}
               </div>`,
             )}
+            <vtherm-smart-boiler-vt-thresholds
+              .hass=${this.hass}
+              .installation=${this.installation}
+            ></vtherm-smart-boiler-vt-thresholds>
           </section>`
+        : nothing}
+      ${this.installation && hotWaterShown(this.installation)
+        ? html`<vtherm-smart-boiler-hot-water
+            .hass=${this.hass}
+            .states=${this.shown()?.states}
+            .installation=${this.installation}
+            .replay=${replay}
+          ></vtherm-smart-boiler-hot-water>`
         : nothing}
     `;
   }
@@ -421,6 +476,12 @@ export class SmartBoilerOverview extends LitElement {
     .wide {
       flex: 999 1 640px;
       min-width: 0;
+    }
+    /* The schematic with the modulation below it, beside the taller curve. */
+    .column {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
     }
     .row.single > * {
       flex: 1 1 100%;

@@ -8,7 +8,12 @@ its device threshold at 1 (VT's thresholds are 0 by default, and 0 turns a thres
 on the gateway role, whose bedroom uses it. The three VT zones, each counted by VT's central
 boiler; the bath reads its window sensor (W2). The simulated gateway. Smart Boiler's entry for the
 role — the gateway roles with the base the flow asks first (``base.py`` walks the rest), the relay
-and entity paths in full. Each part is skipped where its entry exists.
+and entity paths in full; VT's two thresholds as the plugin suggests them (I14.12); on the
+stand-alone role, a single-function boiler with the simulator's hot-water tank and the boiler's
+ignition counts mapped (``TANK_SIGNALS``, J4's ``tank.py``). Each part is
+skipped where its entry exists. Once Home Assistant is back, the base's curve is set as the
+Boiler page sets it, for every role but the relay's: the entry holds the default (I14.12, 1.2 for
+the radiators), and no settings form asks the curve.
 
 Home Assistant then restarts once — VT's central configuration made while it runs blocks control
 until it has (``vt_central_boiler_active``) — and the script waits for it to go down, then to come
@@ -27,8 +32,8 @@ from collections.abc import Awaitable, Callable, Sequence
 from typing import Any
 
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
-from options import VT_HELPER
-from walk import shown
+from options import BASE_GATEWAY, VT_HELPER
+from walk import WsCmd, save_page, shown
 
 Rest = Callable[[str, str, dict[str, Any] | None], Awaitable[tuple[int, Any]]]
 State = Callable[[str], Awaitable[dict[str, Any] | None]]
@@ -70,18 +75,29 @@ GATEWAY_READ_BACKS = {
     "ch_setpoint": "sensor.otgw_sim_boiler_control_setpoint",
     "ch_enabled": "binary_sensor.otgw_sim_boiler_master_ch_enabled",
 }
-# Instance 1's base as the flow first asks it (options.py BASE_GATEWAY); base.py walks the rest.
-CURVE = {
-    "design_outdoor": -15.0,
-    "design_flow": 55.0,
-    "hard_min": 20.0,
-    "comfort_correction": False,
-    "room_mode": "manual",
-    "room": 20.0,
-    "room_excluded": [],
-    "offset": 0.0,
+# The role that holds the simulator's hot-water tank (devenv/config/standalone.yaml) and maps the
+# boiler's ignition counts — J4's "heat now" and counters scenarios (devenv/j4/tank.py): its
+# boiler a single-function one with a tank; the tank's temperature (ID 26), the setpoint the
+# boiler confirms (ID 56), hot water enabled and the counts (IDs 113, 114) as the gateway shows
+# them, the user's writable setpoint and the boiler's switch-on difference from the simulator.
+TANK_ROLE = "standalone"
+TANK_BOILER = "single_tank"
+TANK_SIGNALS = {
+    "dhw_temperature": "sensor.otgw_sim_boiler_dhw_temp",
+    "dhw_setpoint": "sensor.otgw_sim_boiler_dhw_setpoint",
+    "dhw_setpoint_control": "number.boiler_sim_dhw_setpoint",
+    "dhw_enabled": "binary_sensor.otgw_sim_boiler_master_dhw_enabled",
+    "dhw_hysteresis": "sensor.boiler_sim_dhw_hysteresis",
+    "failed_ignitions": "sensor.otgw_sim_boiler_unsuccessful_burner_starts",
+    "flame_losses": "sensor.otgw_sim_boiler_flame_signal_too_low",
 }
-BEHAVIOUR = {"vt_boiler_helper": VT_HELPER, "ramp_k_per_min": 1.0, "decision_interval_min": 5.0}
+# Instance 1's base as the flow first asks it (options.py BASE_GATEWAY); base.py walks the rest.
+# I14.12: the curve's slope and shift, the ramp and the decision interval are the Boiler page's —
+# the entry made with the default curve, the base's set there once the entry runs
+# (``enter_curve``), the pace left at its defaults.
+CURVE = {"hard_min": 20.0, "comfort_correction": False}
+BEHAVIOUR = {"vt_boiler_helper": VT_HELPER}
+PAGE_CURVE = {key: BASE_GATEWAY[key] for key in ("slope", "shift")}
 
 
 class FlowError(RuntimeError):
@@ -197,10 +213,62 @@ def vt_zone(zone: str, function: str, window: str | None = None) -> list[Step]:
     return [*steps, ("menu", "finalize")]
 
 
-def _sb_common(connection: str, mode: str) -> list[Step]:
+def vt_device(name: str, device: str, thermometer: str) -> list[Step]:
+    """I14.8 (T4): a thermostat for one more device in a room — an electric heater beside the
+    radiator's valve, say — on the room's thermometer, on TPI, counted by VT's central boiler."""
     return [
-        ("form", "connection", {"connection": connection, "heat_source": "gas", "type": "combi"}),
-        ("form", "mode", {"control_mode": mode, "condensing": True, "dhw_priority": True}),
+        ("form", "user", {"thermostat_type": "thermostat_over_switch"}),
+        ("menu", "main"),
+        (
+            "form",
+            "main",
+            {
+                "name": name,
+                "temperature_sensor_entity_id": thermometer,
+                "used_by_controls_central_boiler": True,
+            },
+        ),
+        ("menu", "features"),
+        ("form", "features", {}),
+        ("menu", "type"),
+        ("form", "type", {"underlying_entity_ids": [device], "proportional_function": "tpi"}),
+        ("menu", "finalize"),
+    ]
+
+
+def vt_parent(name: str, children: Sequence[str], thermometer: str) -> list[Step]:
+    """I14.8 (T4): a parent with one setpoint over a room's VT thermostats — VT's over_climate on
+    their climates — which VT's central boiler does not count: it counts the children, or it
+    would count the room twice."""
+    return [
+        ("form", "user", {"thermostat_type": "thermostat_over_climate"}),
+        ("menu", "main"),
+        (
+            "form",
+            "main",
+            {
+                "name": name,
+                "temperature_sensor_entity_id": thermometer,
+                "used_by_controls_central_boiler": False,
+            },
+        ),
+        ("menu", "features"),
+        ("form", "features", {}),
+        ("menu", "type"),
+        ("form", "type", {"underlying_entity_ids": list(children)}),
+        ("menu", "finalize"),
+    ]
+
+
+def _sb_common(connection: str, mode: str, boiler_type: str = "combi") -> list[Step]:
+    return [
+        (
+            "form",
+            "connection",
+            {"connection": connection, "heat_source": "gas", "type": boiler_type},
+        ),
+        # The boiler's technology (the owner's decision of 2026-11-30; "condensing" before).
+        ("form", "mode", {"control_mode": mode, "technology": "condensing", "dhw_priority": True}),
         ("form", "name", {"name": "Smart Boiler", "level": "advanced"}),
     ]
 
@@ -213,8 +281,6 @@ def _sb_circuit() -> list[Step]:
         # I14.1: the simulator's circuit feeds no underfloor loops without a mixer.
         ("form", "circuit", {"control": "unmixed_shared", "unmixed_underfloor": "no"}),
         ("form?", "circuit", {}),
-        ("menu", "building"),
-        ("form", "building", {}),
     ]
 
 
@@ -230,8 +296,11 @@ def sb_gateway(role: str, wall_setpoint: bool) -> list[Step]:
     signals = (
         SIGNALS | GATEWAY_READ_BACKS | ({"room_setpoint": WALL_SETPOINT} if wall_setpoint else {})
     )
+    tank = role == TANK_ROLE
+    if tank:
+        signals |= TANK_SIGNALS
     return [
-        *_sb_common("opentherm_gw", "full"),
+        *_sb_common("opentherm_gw", "full", TANK_BOILER if tank else "combi"),
         ("menu", "interface"),
         ("form", "interface", interface),
         ("form?", "interface", interface),  # with a thermostat its own setpoint, shown again
@@ -353,6 +422,16 @@ async def set_up(rest: Rest, state: State, role: str) -> list[str]:
     return made
 
 
+async def enter_curve(page: WsCmd, role: str) -> bool:
+    """I14.12: the base's curve set as the Boiler page sets it — the plugin's own command, which
+    saves through the settings' form for the page — in place of the default the entry was made
+    with, for every role but the relay's, which has none; whether it was saved (the base's
+    curve already there is not saved again)."""
+    if role == "relay":
+        return False
+    return (await save_page(page, PAGE_CURVE)).get("type") == "saved"
+
+
 async def vt_threshold(ws_cmd: Callable[[dict[str, Any]], Awaitable[Any]]) -> str | None:
     """The entity of VT's device threshold, from the entity registry; ``None`` before VT's
     central configuration has made it."""
@@ -407,6 +486,8 @@ async def main(argv: Sequence[str]) -> None:
             raise SystemExit("VT shows no device threshold")
         await ha.call("number", "set_value", entity_id=threshold, value=1)
         print(f"Home Assistant back in {round(up)} s; VT's device threshold {threshold} at 1")
+        if await enter_curve(ha.ws_cmd, role):
+            print(f"the base's curve set on the Boiler page: {PAGE_CURVE}")
 
 
 if __name__ == "__main__":

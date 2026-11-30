@@ -8,7 +8,7 @@ and latch, the verdict's reasons — has a sibling ``<name>_text`` in Home Assis
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
@@ -54,7 +54,9 @@ from .entity import (
     coded_text,
     demand_attributes,
     feature_configured,
+    in_system_units,
 )
+from .units import shown_kind, shown_unit, to_shown
 
 type Value = float | str | None
 
@@ -65,6 +67,12 @@ class BoilerSensorDescription(SensorEntityDescription):
 
     value_fn: Callable[[MonitorData], Value]
     attributes_fn: Callable[[MonitorData], dict[str, Any]] | None = None
+    # I14.13: the attributes holding a temperature or a difference — by their own unit and
+    # decimals — shown in Home Assistant's unit (``entity.in_system_units``).
+    attribute_units: Mapping[str, tuple[str, int]] | None = None
+    # I14.13: the state's decimals where its unit is measured in kelvin (shown in Home
+    # Assistant's: °C·d or °F·d, kW/°C or kW/°F).
+    digits: int = 1
 
 
 def _day(data: MonitorData) -> MonitorSummary | None:
@@ -153,8 +161,10 @@ def _verdict(data: MonitorData) -> Value:
 
 def _reason(reason: Reason) -> dict[str, Any]:
     """A verdict reason: its code, kind, value and limit; for a problem whether 0.2.2's control
-    changes it (S-22) — false is "not changed yet"; where one says more, why it was not judged
-    (S-17: the building model an estimate only)."""
+    changes it (S-22) — false is "not changed"; where one says more, why it was not judged
+    (S-17: the building model an estimate only); and the figures beside it, where known — the
+    shares of burns under 10 and 3 minutes beside the start loss, the mean return beside the
+    condensing share, the boiler's lowest output against the design load beside the load."""
     shown: dict[str, Any] = {
         "code": reason.code.value,
         "kind": reason.kind.value,
@@ -165,8 +175,14 @@ def _reason(reason: Reason) -> dict[str, Any]:
         shown["changed_by_control"] = reason.changed_by_control
     if reason.detail is not None:
         shown["detail"] = reason.detail
-    if reason.very_short_share is not None:  # I13.5: beside the short burns' share
+    if reason.very_short_share is not None:  # I13.5: beside the start loss
         shown["very_short_share"] = round(reason.very_short_share, 3)
+    if reason.short_share is not None:
+        shown["short_share"] = round(reason.short_share, 3)
+    if reason.mean_return is not None:
+        shown["mean_return"] = round(reason.mean_return, 1)
+    if reason.min_to_design is not None:
+        shown["min_to_design"] = round(reason.min_to_design, 2)
     return shown
 
 
@@ -179,6 +195,14 @@ def _verdict_attributes(data: MonitorData) -> dict[str, Any]:
         "monitoring_since": _time(data.monitoring_since),
         # P-96: days left out because the plugin controlled the boiler in them.
         "days_left_out": None if verdict is None else verdict.days_left_out,
+        # A verdict on fewer than 21 days with heating is provisional (the TEST trial), or on
+        # less than 60 % of its reference season seen: the share not seen, and which season.
+        "provisional": None if verdict is None else verdict.provisional,
+        "heating_days": None if verdict is None else verdict.heating_days,
+        "season_unseen": None if verdict is None else _round(verdict.season_unseen, 3),
+        "season_reference": None
+        if verdict is None or verdict.season_reference is None
+        else verdict.season_reference.value,
         # I13.4: the boiler's lowest and highest output against the house's design load.
         "sizing": None
         if sizing is None
@@ -187,6 +211,7 @@ def _verdict_attributes(data: MonitorData) -> dict[str, Any]:
             "max_power_kw": _round(sizing.max_power_kw, 1),
             "design_load_kw": _round(sizing.design_load_kw, 1),
             "design_outdoor": _round(sizing.design_outdoor, 1),
+            "min_to_design": _round(sizing.min_to_design, 2),
         },
     }
 
@@ -227,8 +252,8 @@ def _report_attributes(data: MonitorData) -> dict[str, Any]:
 
 
 def _parameter_value(key: ParameterKey, digits: int) -> Callable[[MonitorData], Value]:
-    """The building value in use: the user's entry, else the measured one with the confidence
-    the plugin counts, else the class default — its source shown beside it."""
+    """The building value in use: the measured one with the confidence the plugin counts, else
+    the class default — its source shown beside it."""
 
     def value(data: MonitorData) -> Value:
         effective = data.parameters.get(key).effective()
@@ -240,24 +265,20 @@ def _parameter_value(key: ParameterKey, digits: int) -> Callable[[MonitorData], 
 def _parameter_attributes(
     key: ParameterKey, digits: int
 ) -> Callable[[MonitorData], dict[str, Any]]:
-    """Where the value comes from; and the value entered beside the one measured, with whether
-    they disagree beyond the tolerance (P77, P-90). An entered value always wins (P-92): the
-    measured one never replaces it, it shows a mismatch."""
+    """Where the value comes from, and the value measured (P-90). Nothing here is entered since
+    I14.11: the building's values are measured only (the owner's note 8)."""
 
     def attributes(data: MonitorData) -> dict[str, Any]:
         parameter = data.parameters.get(key)
         effective = parameter.effective()
         if effective is None:
             return {}
-        entered = parameter.estimate(Source.ENTERED)
         measured = parameter.estimate(Source.MEASURED)
         result: dict[str, Any] = {
             "source": effective.source.value,
             "confidence": round(effective.confidence, 2),
-            "entered": None if entered is None else round(entered.value, digits),
             "measured": None if measured is None else round(measured.value, digits),
             "measured_confidence": None if measured is None else round(measured.confidence, 2),
-            "mismatch": parameter.mismatch() is not None,
         }
         if key is ParameterKey.LOSS_COEFFICIENT:  # I13.4: a measured loss with its likely range
             found = None if measured is None else measured_range(measured)
@@ -393,7 +414,7 @@ BOILER_SENSORS: tuple[BoilerSensorDescription, ...] = (
     ),
     BoilerSensorDescription(
         key="degree_days",
-        native_unit_of_measurement="K·d",
+        native_unit_of_measurement="K·d",  # shown in Home Assistant's unit (I14.13)
         state_class=SensorStateClass.MEASUREMENT,
         entity_registry_visible_default=False,
         value_fn=_degree_days,
@@ -403,6 +424,7 @@ BOILER_SENSORS: tuple[BoilerSensorDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=_gas_per_degree_day,
         attributes_fn=_gas_attributes,
+        digits=3,
     ),
     BoilerSensorDescription(
         key="verdict",
@@ -410,6 +432,8 @@ BOILER_SENSORS: tuple[BoilerSensorDescription, ...] = (
         options=[v.value for v in Verdict],
         value_fn=_verdict,
         attributes_fn=_verdict_attributes,
+        # Inside ``sizing``, and inside each reason.
+        attribute_units={"design_outdoor": ("°C", 1), "mean_return": ("°C", 1)},
     ),
     BoilerSensorDescription(
         key="signal_problems",
@@ -427,10 +451,12 @@ BOILER_SENSORS: tuple[BoilerSensorDescription, ...] = (
     ),
     BoilerSensorDescription(
         key="loss_coefficient",
-        native_unit_of_measurement="kW/K",
+        native_unit_of_measurement="kW/K",  # shown in Home Assistant's unit (I14.13)
         entity_registry_visible_default=False,
         value_fn=_parameter_value(ParameterKey.LOSS_COEFFICIENT, 3),
         attributes_fn=_parameter_attributes(ParameterKey.LOSS_COEFFICIENT, 3),
+        attribute_units={"measured": ("kW/K", 3), "measured_range": ("kW/K", 3)},
+        digits=3,
     ),
     BoilerSensorDescription(
         # P-90: the heating threshold in use — also the degree-days' base — with its source,
@@ -441,6 +467,7 @@ BOILER_SENSORS: tuple[BoilerSensorDescription, ...] = (
         entity_registry_visible_default=False,
         value_fn=_parameter_value(ParameterKey.HEATING_THRESHOLD, 1),
         attributes_fn=_parameter_attributes(ParameterKey.HEATING_THRESHOLD, 1),
+        attribute_units={"measured": ("°C", 1)},
     ),
     BoilerSensorDescription(
         key="lowest_water_suggestion",
@@ -448,6 +475,7 @@ BOILER_SENSORS: tuple[BoilerSensorDescription, ...] = (
         native_unit_of_measurement=UnitOfTemperature.CELSIUS,
         value_fn=_lowest_water,
         attributes_fn=_lowest_water_attributes,
+        attribute_units={"reference": ("°C", 1), "estimate_from_power": ("°C", 1)},
     ),
     BoilerSensorDescription(
         key="forecast_snapshots",
@@ -525,20 +553,33 @@ class BoilerSensor(SmartBoilerEntity, SensorEntity):
         super().__init__(coordinator, description.key)
         self.entity_description = description
 
+    def _own_unit(self) -> str | None:
+        """The state's unit as the plugin keeps it: per degree-day (``/K·d``) for gas."""
+        if self.entity_description.key == "gas_per_degree_day":
+            return "/K·d"
+        return self.entity_description.native_unit_of_measurement
+
     @property
     def native_unit_of_measurement(self) -> str | None:
+        """I14.13: a unit measured in kelvin in Home Assistant's: °C·d or °F·d, kW/°C or kW/°F
+        — Home Assistant converts none of them itself."""
+        unit = self._own_unit()
         if self.entity_description.key == "gas_per_degree_day":
             # The gas meter's unit as it is now; none while it is not known (P-75).
-            unit = _gas_unit(self.coordinator)
-            return None if unit is None else f"{unit}/K·d"
-        return self.entity_description.native_unit_of_measurement
+            gas = _gas_unit(self.coordinator)
+            return None if gas is None else f"{gas}{shown_unit('/K·d', self.system)}"
+        return shown_unit(unit, self.system) if unit is not None else None
 
     @property
     def native_value(self) -> Value:
         key = self.entity_description.key
         if key == "gas_per_degree_day" and _gas_unit(self.coordinator) is None:
             return None  # P-75: no value without its unit — a number would mean anything
-        return self.entity_description.value_fn(self.coordinator.data)
+        value = self.entity_description.value_fn(self.coordinator.data)
+        unit = self._own_unit()
+        if unit == "°C" or not shown_kind(unit) or not isinstance(value, float):
+            return value  # a temperature Home Assistant converts itself, with its device class
+        return round(to_shown(value, unit, self.system), self.entity_description.digits)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any] | None:
@@ -546,8 +587,17 @@ class BoilerSensor(SmartBoilerEntity, SensorEntity):
         if attributes_fn is None:
             return None
         attributes = attributes_fn(self.coordinator.data)
+        units = self.entity_description.attribute_units
         if self.entity_description.key == "verdict":
             attributes["reasons_text"] = _reasons_text(self.coordinator, attributes["reasons"])
+            if units is not None:
+                attributes["reasons"] = [
+                    in_system_units(reason, units, self.system) for reason in attributes["reasons"]
+                ]
+            if attributes["sizing"] is not None and units is not None:
+                attributes["sizing"] = in_system_units(attributes["sizing"], units, self.system)
+        elif units is not None:
+            attributes = in_system_units(attributes, units, self.system)
         if "missing" in attributes and self.entity_description.key == "lowest_water_suggestion":
             # PB-77: the missing inputs' texts, as the other coded lists have.
             attributes["missing_text"] = coded_text(
@@ -606,13 +656,14 @@ class CriticalZoneSensor(SmartBoilerEntity, SensorEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         critical = self.coordinator.data.critical[self.circuit or ""]
-        return {
+        attributes = {
             "status": critical.status.value,
             "zone": critical.zone_id,
             "demand": _percent(critical.demand),
             "deficit": _round(critical.deficit, 2),
             "saturated": critical.saturated,
         }
+        return in_system_units(attributes, {"deficit": ("K", 2)}, self.system)
 
 
 def _time(t: float | None) -> str | None:
@@ -720,7 +771,7 @@ class ControlStateSensor(ControlEntity, SensorEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         status = self.control.status
-        return {
+        attributes = {
             "reasons": list(status.reasons),
             "reasons_text": self._text("reasons", status.reasons),
             "blockers": list(status.blockers),
@@ -738,12 +789,12 @@ class ControlStateSensor(ControlEntity, SensorEntity):
             "monitor_failed_since": _time(status.monitor_failed_since),
             # The comfort correction the session learned, K (P-38); the button resets it.
             "comfort_correction": _round(status.correction, 2),
-            # The curve's room temperature the water was decided with — Auto's warmest room, or
-            # the value entered (G11 D).
-            "curve_room": _round(status.curve_room, 1),
             # And the outdoor temperature it was decided with, as the curve reads it — the lower
             # of the current and the averaged: the Boiler page puts "where we are" on the curve.
             "curve_outdoor": _round(status.curve_outdoor, 1),
+            # I14.11: where that outdoor temperature comes from — the sensor, the weather entity,
+            # the last day's mean or the cold-day value without any reading.
+            "outdoor_source": status.outdoor_source,
             # Whether the boiler is called and why not, the rooms calling, and when VT's central
             # boiler's activation delay ends (I12).
             "boiler_called": status.boiler_called,
@@ -752,6 +803,7 @@ class ControlStateSensor(ControlEntity, SensorEntity):
             **self._relay(status),
             **_cap(status),
         }
+        return in_system_units(attributes, _CONTROL_STATE_UNITS, self.system)
 
     def _relay(self, status: Any) -> dict[str, Any]:
         """The relay path (R15): the relay as seen, where the command stands with it, and
@@ -763,6 +815,14 @@ class ControlStateSensor(ControlEntity, SensorEntity):
             "relay_check": status.relay_check,
             "boiler_heats": status.boiler_heats,
         }
+
+
+# I14.13: control's attributes holding a temperature or a difference, by unit and decimals.
+_CONTROL_STATE_UNITS = {
+    "target": ("°C", 1),
+    "comfort_correction": ("K", 2),
+    "curve_outdoor": ("°C", 1),
+}
 
 
 def _cap(status: Any) -> dict[str, Any]:
@@ -816,12 +876,14 @@ class ControlSetpointSensor(ControlEntity, SensorEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         status = self.control.status
-        return {
+        attributes = {
             "requested": _round(status.requested, 1),
             "read_back": _round(status.read_back, 1),
             "confirmation": status.setpoint_check,
             "last_change": _time(status.last_change_at),
         }
+        units = {"requested": ("°C", 1), "read_back": ("°C", 1)}
+        return in_system_units(attributes, units, self.system)
 
 
 class CurveOutdoorSensor(ControlEntity, SensorEntity):
@@ -843,9 +905,10 @@ class CurveOutdoorSensor(ControlEntity, SensorEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         status = self.control.status
-        return {
+        attributes = {
             "mean": _round(status.outdoor_mean, 1),
             "now": _round(status.outdoor_now, 1),
             "source": status.outdoor_source,
             "mean_hours": status.outdoor_mean_hours,
         }
+        return in_system_units(attributes, {"mean": ("°C", 1), "now": ("°C", 1)}, self.system)

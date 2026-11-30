@@ -309,20 +309,31 @@ def test_summer_and_winter_come_from_vt() -> None:
 
 
 def test_missing_outdoor_temperature_uses_the_fallback_setpoint() -> None:
-    """The last effective outdoor temperature holds for three hours; then the curve's design
-    point — never too little heat, the valves keep the rooms from overheating."""
+    """The last effective outdoor temperature holds for an hour (the owner's decision of
+    2026-11-30, from the makers' manuals); then the last day's mean of the recorded readings (the
+    owner's answer, I14.11); with too little recorded, the curve's design point — never too
+    little heat, the valves keep the rooms from overheating."""
+    config = replace(CONFIG, decision_interval_s=60.0)
+    late = 3600.0 + 60.0
     steps = [
         inputs(0.0),
-        inputs(2 * 3600.0, outdoor_sensor=None),
-        inputs(3 * 3600.0 + 60.0, outdoor_sensor=None),
+        inputs(1800.0, outdoor_sensor=None, outdoor_day_mean=2.0),
+        inputs(late, outdoor_sensor=None, outdoor_day_mean=2.0),
     ]
-    config = replace(CONFIG, decision_interval_s=60.0)
     _state, decisions = run(steps, config)
     assert Reason.OUTDOOR_HELD in decisions[1].reasons
     assert decisions[1].command == BoilerCommand(True, pytest.approx(CURVE.flow(5.0)))
-    assert decisions[2].mode is ControlMode.FALLBACK
-    assert decisions[2].command == BoilerCommand(True, pytest.approx(CURVE.design_flow))
-    assert fallback_setpoint(replace(CONFIG, fallback_setpoint=48.0)) == 48.0
+    assert Reason.OUTDOOR_AVERAGE in decisions[2].reasons
+    assert decisions[2].mode is ControlMode.HEATING
+    assert decisions[2].command == BoilerCommand(True, pytest.approx(CURVE.flow(2.0)))
+    steps = [inputs(0.0), inputs(late, outdoor_sensor=None)]
+    _state, decisions = run(steps, config)
+    assert Reason.OUTDOOR_UNKNOWN in decisions[1].reasons
+    assert decisions[1].mode is ControlMode.FALLBACK
+    assert decisions[1].command == BoilerCommand(True, pytest.approx(CURVE.design_flow))
+    # I14.11 (the owner's note 17): no field — the curve's own design point, its shift in it.
+    shifted = replace(CONFIG, curve=replace(CURVE, offset=2.0))
+    assert fallback_setpoint(shifted) == pytest.approx(CURVE.design_flow + 2.0)
 
 
 def test_the_ramp_moves_at_every_step() -> None:
@@ -506,20 +517,6 @@ def test_a_split_zone_asks_in_its_circuit_whichever_device_runs() -> None:
     _state, [decision] = run([inputs(0.0, zones=(quiet,), vt_heat=False)], config)
     assert decision.command is not None
     assert decision.command.setpoint is None or decision.command.setpoint < 45.0
-
-
-def test_the_curves_room_reads_its_own_circuits_zones() -> None:
-    """I8 (decision F6): in Auto the curve's room is the warmest setpoint among the zones of the
-    circuit the curve serves — a zone of another circuit, warmer, is not read."""
-    config = replace(CONFIG, room_auto=True, curve_zones=frozenset({"a"}))
-    zones = (
-        replace(zone(0.0, target=21.0), zone_id="a"),
-        replace(zone(0.0, target=22.0), zone_id="b"),
-    )
-    state, _ = run([inputs(0.0, zones=zones)], config)
-    assert state.curve_room == 21.0
-    state, _ = run([inputs(0.0, zones=zones)], replace(config, curve_zones=None))
-    assert state.curve_room == 22.0
 
 
 @pytest.mark.parametrize("kwargs", [{"decision_interval_s": 0.0}, {"ramp_k_per_min": 0.0}])
@@ -707,51 +704,6 @@ def test_short_is_judged_against_vts_setpoint(temperature: float, after: float) 
     state, decisions = run(minutes(0.0, 31, zones), WATER, held("z", "a", "b"))
     assert state.correction == pytest.approx(after)
     assert decisions[-1].short_zones == (("z",) if after else ())
-
-
-AUTO = replace(CONFIG, room_auto=True)
-
-
-def heats(t: float, zone_id: str, target: float, **kw) -> ZoneState:
-    kw.setdefault("heating_enabled", True)
-    return ZoneState(zone_id, 20.0, target, reported_at=t, valve_open=0.4, **kw)
-
-
-@pytest.mark.parametrize(
-    ("targets", "config", "room"),
-    [
-        ({"a": 21.5, "b": 19.0}, AUTO, 21.5),  # the warmest room's setpoint
-        ({"a": 21.5, "b": 19.0}, CONFIG, 20.0),  # Manual: the value entered
-        ({"a": 21.5, "bath": 24.0}, replace(AUTO, room_excluded=frozenset({"bath"})), 21.5),
-        ({"a": 25.0}, AUTO, 23.0),  # at most 23 °C
-    ],
-    ids=["auto", "manual", "left_out", "capped"],
-)
-def test_the_curve_passes_through_its_auto_room(
-    targets: dict[str, float], config: ControlConfig, room: float
-) -> None:
-    """G11 D: in Auto the curve passes through the warmest setpoint among the zones that heat —
-    not one the user left out, at most 23 °C; in Manual, through the value entered. The decision
-    shows the room it used."""
-    _state, decisions = run(
-        [inputs(0.0, zones=tuple(heats(0.0, z, v) for z, v in targets.items()))], config
-    )
-    expected = replace(CURVE, room=room).flow(5.0)
-    assert decisions[-1].curve_room == pytest.approx(room)
-    assert decisions[-1].command.setpoint == pytest.approx(expected)
-
-
-def test_the_auto_room_follows_a_preset_and_holds_without_zones() -> None:
-    """G11 D: eco at night lowers the warmest setpoint, and the curve with it at the next water
-    decision; with no zone that heats, the last Auto value holds."""
-    config = replace(AUTO, decision_interval_s=60.0)
-    state, decisions = run([inputs(0.0, zones=(heats(0.0, "a", 21.5),))], config)
-    assert decisions[-1].curve_room == pytest.approx(21.5)
-    state, decisions = run([inputs(60.0, zones=(heats(60.0, "a", 18.0),))], config, state)
-    assert decisions[-1].curve_room == pytest.approx(18.0)
-    off = ZoneState("a", 20.0, 21.5, False, reported_at=120.0)
-    state, _ = run([inputs(120.0, zones=(off,))], config, state)
-    assert state.curve_room == pytest.approx(18.0)
 
 
 def test_comfort_correction_can_be_off() -> None:
@@ -1898,7 +1850,7 @@ def test_a_command_restored_after_a_restart_is_kept_in_the_recognition_period() 
 
 # --- X4: fallback shown only while heating (P-47), the fixed fallback (S-26) -------------------
 
-LOST = 3 * 3600.0 + 60.0  # past the three hours the last outdoor temperature holds
+LOST = 3600.0 + 60.0  # past the hour the last outdoor temperature holds
 
 
 def test_fallback_is_shown_only_while_heating() -> None:
@@ -1916,18 +1868,25 @@ def test_fallback_is_shown_only_while_heating() -> None:
     assert decisions[3].mode is ControlMode.FALLBACK
 
 
-def test_the_fixed_fallback_applies_after_the_three_hour_hold() -> None:
-    """S-26, decision 9: 48 °C set, the outdoor temperature lost — the curve's last value until
-    three hours have passed, then 48 °C."""
-    config = replace(CONFIG, fallback_setpoint=48.0, decision_interval_s=60.0)
+def test_the_hold_then_the_days_mean_while_the_readings_stay_lost() -> None:
+    """S-26, I14.11: the outdoor temperature lost — the curve's last value until an hour has
+    passed (the owner's decision of 2026-11-30), then the last day's mean taken then, for as long
+    as the readings stay lost, whatever mean comes later; a reading back ends it."""
+    config = replace(CONFIG, decision_interval_s=60.0)
     steps = [inputs(0.0)]
-    steps += [inputs(t, outdoor_sensor=None) for t in (3600.0, 3 * 3600.0, LOST)]
+    steps += [inputs(t, outdoor_sensor=None, outdoor_day_mean=1.0) for t in (1800.0, 3600.0)]
+    steps += [inputs(t, outdoor_sensor=None, outdoor_day_mean=1.0) for t in (LOST, LOST + 60.0)]
+    steps += [inputs(LOST + 3600.0, outdoor_sensor=None, outdoor_day_mean=9.0)]
+    steps += [inputs(LOST + 3660.0)]
     _state, decisions = run(steps, config)
     for held in decisions[1:3]:
         assert held.command == BoilerCommand(True, pytest.approx(CURVE.flow(5.0)))
         assert Reason.OUTDOOR_HELD in held.reasons
-    assert decisions[3].command == BoilerCommand(True, 48.0)
-    assert decisions[3].mode is ControlMode.FALLBACK
+    for mean in decisions[3:6]:
+        assert mean.command == BoilerCommand(True, pytest.approx(CURVE.flow(1.0)))
+        assert Reason.OUTDOOR_AVERAGE in mean.reasons
+        assert mean.mode is ControlMode.HEATING
+    assert Reason.OUTDOOR_SENSOR in decisions[6].reasons
 
 
 # --- X4: the ramp skipped only for installation caps (S-23) ------------------------------------

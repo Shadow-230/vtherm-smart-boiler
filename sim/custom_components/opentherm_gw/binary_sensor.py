@@ -1,6 +1,6 @@
 """The boiler device's "Central heating 1" — the CH enable the gateway sends the boiler — and its
 "Fault indication" (ID 0) and "Low water pressure" flag (ID 5), with pyotgw 2.2.3's keys
-(TB-38)."""
+(TB-38); with a hot-water tank, "Hot water 1" — hot water enabled as the gateway passes it."""
 
 from __future__ import annotations
 
@@ -32,6 +32,8 @@ async def async_setup_entry(
             ),
         ]
     )
+    if hub.sim.has_tank():
+        async_add_entities([DhwEnable(hub, gateway_id)])
 
 
 class ChEnable(StubEntity, BinarySensorEntity):
@@ -58,3 +60,16 @@ class Fault(StubEntity, BinarySensorEntity):
     @property
     def is_on(self) -> bool | None:
         return self.hub.sim.gateway_fault(self._fault)
+
+
+class DhwEnable(StubEntity, BinarySensorEntity):
+    """Hot water enabled as the gateway passes it to the boiler (ID 0's master bit)."""
+
+    platform_domain = "binary_sensor"
+
+    def __init__(self, hub: Hub, gateway_id: str) -> None:
+        super().__init__(hub, gateway_id, "boiler", "master_dhw_enabled", "Hot water 1")
+
+    @property
+    def is_on(self) -> bool | None:
+        return self.hub.sim.gateway_dhw_enabled()

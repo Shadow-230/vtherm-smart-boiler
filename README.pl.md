@@ -19,7 +19,7 @@ bezpiecznie go oddaje.
 </b></p>
 
 > **Beta — do testów, jeszcze nie do ogrzewania, na którym polegasz.**
-> 0.2.3-beta.2 to druga publiczna beta. Jej sterowanie pracowało tylko z symulowanym kotłem na
+> 0.2.3-beta.3 to trzecia publiczna beta. Jej sterowanie pracowało tylko z symulowanym kotłem na
 > testowych instancjach Home Assistant, jeszcze nie z prawdziwym. Monitor tylko czyta; sterowanie jest
 > eksperymentalne i pozostaje wyłączone, dopóki nie włączysz go w ustawieniach wtyczki. Zgłaszaj,
 > co widzisz: [zgłoszenia][issues].
@@ -101,7 +101,7 @@ ją dopiero, gdy włączysz wydania wstępne dla tego repozytorium. W skrócie:
 1. Dodaj `Shadow-230/vtherm-smart-boiler` z linku: w Marketplace (Home Assistant 2026.11 i nowszy)
    albo jako niestandardowe repozytorium w HACS (2026.10 i starszy).
 2. Zainstaluj, włącz przełącznik wydań wstępnych tego repozytorium, potem wybierz wersję
-   `v0.2.3-beta.2`.
+   `v0.2.3-beta.3`.
 3. Uruchom ponownie Home Assistant.
 
 Krok po kroku, także ręcznie: [przewodnik, część 2][guide-install]. Potem
@@ -142,6 +142,7 @@ z pierwszym wydaniem.
 | Testy na testowym Home Assistant | zrobione dla bety; nic otwartego we wtyczce |
 | Pierwsze wydanie wstępne: 0.2.3-beta.1, beta | wydane na GitHubie jako pre-release |
 | 0.2.3-beta.2: poprawki po pierwszej konfiguracji u właściciela | wydanie wstępne na GitHubie |
+| 0.2.3-beta.3: krzywa, ciepła woda, jednostki, lżejszy start, wartości oparte na publikacjach | wydanie wstępne na GitHubie |
 | Z prawdziwym kotłem | następny krok, z betą: instalacja autora, potem testujących |
 
 # Plan rozwoju
@@ -152,7 +153,7 @@ z pierwszym wydaniem.
 | 0.3 Ochrona przed taktowaniem i tryb jak termostat | praca cykliczna, planowanie z prognozy, tryb jak termostat, podłogówka za zaworem mieszającym |
 | 0.4 Uczenie i strojenie | uczenie po stronie wody, propozycje, sezonowe dostrojenie |
 | 0.5 Prognoza | wyprzedzanie dla wolnych grzejników na podstawie zapisanych prognoz |
-| Później | ładowanie ciepłej wody, domyślna lista Marketplace, więcej urządzeń |
+| Później | domyślna lista Marketplace, więcej urządzeń |
 
 Cele są zamierzeniami, nie zobowiązaniami; każde wydanie zbiera dane dla następnego. Szczegóły:
 [plan rozwoju][plan].

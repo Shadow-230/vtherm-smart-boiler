@@ -16,11 +16,14 @@ import {
   type SignatureDay,
   type SignatureFit,
 } from "./analyses";
-import { formatNumber } from "./format";
+import { formatDifference, formatNumber, formatTemperature } from "./format";
 import { dayLabel } from "./journal";
+import { errorText } from "./errors";
 import { localize } from "./localize";
+import { Reconnect } from "./reconnect";
 import { homeZone, zonesDiffer } from "./time";
 import type { HomeAssistant, Installation } from "./types";
+import { differenceFromShown, temperatureUnit, toShown } from "./units";
 
 export const ANALYSES_TAG = "vtherm-smart-boiler-analyses";
 
@@ -48,6 +51,7 @@ export class SmartBoilerAnalyses extends LitElement {
   /** The day or the hour the pointer is on: its text. */
   declare hovered: string;
   private timer: number | undefined;
+  private readonly retry = new Reconnect(this, () => this.hass?.connection);
   private resize?: ResizeObserver;
 
   constructor() {
@@ -93,9 +97,11 @@ export class SmartBoilerAnalyses extends LitElement {
     try {
       this.answer = await this.hass.callWS<DaysAnswer>({ type: "vtherm_smart_boiler/days" });
       this.error = "";
+      this.retry.done("days");
     } catch (err) {
-      const message = (err as { message?: unknown })?.message;
-      this.error = this.t("analyses.error", { message: typeof message === "string" ? message : String(err) });
+      // A dropped connection: the tab keeps what it shows and reads again once it is back.
+      if (this.retry.dropped(err, "days", () => this.fetchDays())) return;
+      this.error = this.t("analyses.error", { message: errorText(err, this.hass?.language) });
     }
   }
 
@@ -116,7 +122,7 @@ export class SmartBoilerAnalyses extends LitElement {
   private dayText(day: SignatureDay, unit: string): string {
     return this.t("analyses.day", {
       date: dayLabel(day.start * 1000, this.language, homeZone(this.hass)),
-      outdoor: formatNumber(day.outdoor, this.language, 1),
+      outdoor: formatTemperature(day.outdoor, this.language),
       gas: this.gas(day.gas, unit),
       group: this.t(day.controlled ? "analyses.control" : "analyses.observing"),
     });
@@ -128,12 +134,13 @@ export class SmartBoilerAnalyses extends LitElement {
       const rules = this.answer?.signature;
       return this.t(`analyses.no_line_${fit.reason ?? "too_few_days"}`, {
         days: String(rules?.min_days ?? 7),
-        spread: formatNumber(rules?.min_spread_k ?? 8, this.language, 0),
+        spread: formatDifference(rules?.min_spread_k ?? 8, this.language, 0),
       });
     }
+    // I14.13: per degree of Home Assistant's unit — per °F, five ninths of per °C.
     return this.t("analyses.line", {
-      slope: this.gas(-line.slope, unit),
-      balance: formatNumber(line.balance, this.language, 1),
+      slope: this.gas(-line.slope * differenceFromShown(1), unit),
+      balance: formatTemperature(line.balance, this.language),
       days: String(line.days),
       r2: formatNumber(line.r_squared, this.language, 2),
     });
@@ -141,20 +148,23 @@ export class SmartBoilerAnalyses extends LitElement {
 
   private plot(signature: Signature, unit: string): TemplateResult {
     const width = Math.max(260, this.width);
-    const { x: [x0, x1], y: [y0, y1] } = signatureRanges(signature);
+    const { x: [c0, c1], y: [y0, y1] } = signatureRanges(signature);
+    // I14.13: the outdoor axis in Home Assistant's unit; the days and lines are in °C.
+    const [x0, x1] = [toShown(c0), toShown(c1)];
     const px = (x: number) => PAD.left + ((x - x0) / (x1 - x0)) * (width - PAD.left - PAD.right);
+    const sx = (celsius: number) => px(toShown(celsius));
     const py = (y: number) => H - PAD.bottom - ((y - y0) / (y1 - y0)) * (H - PAD.top - PAD.bottom);
     const lines = (["observing", "control"] as const).flatMap((group) => {
       const line = signature[group].line;
       if (!line) return [];
       const at = (x: number) => line.intercept + line.slope * x;
-      return [svg`<line class="fit ${group}" x1=${px(line.low)} y1=${py(at(line.low))} x2=${px(line.high)} y2=${py(at(line.high))}></line>`];
+      return [svg`<line class="fit ${group}" x1=${sx(line.low)} y1=${py(at(line.low))} x2=${sx(line.high)} y2=${py(at(line.high))}></line>`];
     });
     const point = (day: SignatureDay) => {
       const group = day.controlled ? "control" : "observing";
       return svg`<circle
         class="day ${group} ${day.fitted ? "" : "hollow"}"
-        cx=${px(day.outdoor)}
+        cx=${sx(day.outdoor)}
         cy=${py(day.gas)}
         r="4.5"
         @mouseenter=${() => (this.hovered = this.dayText(day, unit))}
@@ -179,7 +189,7 @@ export class SmartBoilerAnalyses extends LitElement {
       )}
       ${axisTicks(x0, x1, width < 420 ? 4 : 6).map(
         (v) => svg`<line class="grid" x1=${px(v)} x2=${px(v)} y1=${PAD.top} y2=${H - PAD.bottom}></line>
-          <text class="tick" x=${px(v)} y=${H - PAD.bottom + 16} text-anchor=${px(v) > width - PAD.right - 20 ? "end" : "middle"}>${formatNumber(v, this.language, 0)} °C</text>`,
+          <text class="tick" x=${px(v)} y=${H - PAD.bottom + 16} text-anchor=${px(v) > width - PAD.right - 20 ? "end" : "middle"}>${formatNumber(v, this.language, 0)} ${temperatureUnit()}</text>`,
       )}
       ${lines}
       ${signature.days.filter((d) => !d.controlled).map(point)}
@@ -220,7 +230,7 @@ export class SmartBoilerAnalyses extends LitElement {
    * part, else that no difference is shown (I13.4). */
   private compareText(compared: Comparison, unit: string): string {
     const values = {
-      outdoor: formatNumber(compared.outdoor, this.language, 1),
+      outdoor: formatTemperature(compared.outdoor, this.language),
       observing: this.gas(compared.observing, unit),
       control: this.gas(compared.control, unit),
     };
@@ -299,8 +309,11 @@ export class SmartBoilerAnalyses extends LitElement {
     if (!this.hass || !this.installation) return nothing;
     const answer = this.answer;
     if (this.error) return html`<p class="error card" role="alert">${this.error}</p>`;
-    if (!answer) return nothing;
-    return html`${this.signatureCard(answer)} ${this.startsCard(answer)}`;
+    const reconnecting = this.retry.waiting
+      ? html`<p class="muted small">${this.t("panel.reconnecting")}</p>`
+      : nothing;
+    if (!answer) return reconnecting;
+    return html`${reconnecting}${this.signatureCard(answer)} ${this.startsCard(answer)}`;
   }
 
   static styles = css`

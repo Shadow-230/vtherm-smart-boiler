@@ -170,10 +170,12 @@ boilers use OpenTherm IDs 16 and 24 (the thermostat-like mode).
   (ASHRAE Guideline 36). Both go against principle 12 (heating follows VT at once): the user's
   decision. The restart pause was tried on the simulator at I13.6 (2026-11-26) and not built: it
   cut no start (scope §11).
-- **Device templates** (the user's decisions of 2026-11-22): what differs between boiler
-  connections moves into one YAML file per device, in three layers: protocol, behaviour and the
-  routes to the device. After the first release, before the work on 0.3:
-  [`plan-device-templates.md`](plans/plan-device-templates.md); the fields and today's cards are in
+- **Device templates** (the user's decisions of 2026-11-22, the owner's of 2026-11-30): what
+  differs between boiler connections moves into one YAML file per device, in three layers:
+  protocol, behaviour and the routes to the device. After the current changes that rest the
+  plugin's values on published evidence, before the work on 0.3:
+  [`plan-device-templates-2.md`](plans/plan-device-templates-2.md), which replaces the first plan;
+  the testers' survey waits until there are testers. The fields and today's cards are in
   [`device-connections.md`](../specification/device-connections.md).
 - **Ideas from `vtherm_api`** (read on 2026-11-22), none needed for the beta:
   - *The zones' pulses known ahead.* VT tells a feature manager when each zone's cycle starts and
@@ -231,6 +233,11 @@ boilers use OpenTherm IDs 16 and 24 (the thermostat-like mode).
   Boiler page, Home Assistant's units; the monitor's judgements without settings, the boiler
   stopping once the rooms are warm, the boiler's states on the page; hot water as the boiler does
   it; the plugin's memory (the owner's decisions of 2026-11-29/30; its first part released as
-  0.2.3-beta.2, the rest in 0.2.3-beta.3, before the device templates)
-- Device templates — `docs/en/development/plans/plan-device-templates.md`: one parameter file per
-  boiler device, after the first release (the user's decisions of 2026-11-22)
+  0.2.3-beta.2, the rest as 0.2.3-beta.3, before the device templates)
+- Device templates, the first plan — `docs/en/development/plans/plan-device-templates.md`: one
+  parameter file per boiler device, after the first release (the user's decisions of 2026-11-22);
+  replaced by the plan below
+- Device templates — `docs/en/development/plans/plan-device-templates-2.md`: the first plan
+  brought up to the code — today's behaviour recorded first, then the files take over step by
+  step, entities first for devices not known; the testers' survey waits until there are testers
+  (the owner's decisions of 2026-11-30)

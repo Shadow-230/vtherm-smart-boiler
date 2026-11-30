@@ -170,11 +170,13 @@ kotły używają identyfikatorów OpenTherm 16 i 24 (tryb „jak termostat”).
   oraz histereza wezwania do grzania (ASHRAE Guideline 36). Obie są sprzeczne z zasadą 12 (grzanie
   od razu za VT): decyduje użytkownik. Przerwę przed ponownym startem sprawdzono w symulatorze w
   I13.6 (2026-11-26) i jej nie zbudowano: nie zmniejszyła liczby startów (zakres, §11).
-- **Szablony urządzeń** (decyzje użytkownika z 2026-11-22): to, czym różnią się połączenia kotła,
-  przechodzi do jednego pliku YAML na urządzenie, w trzech warstwach: protokół, zachowanie i drogi
-  do urządzenia. Po pierwszym wydaniu, przed pracami nad 0.3:
-  [`plan-device-templates.md`](../../en/development/plans/plan-device-templates.md); pola i obecne
-  karty są w [`device-connections.md`](../specification/device-connections.md).
+- **Szablony urządzeń** (decyzje użytkownika z 2026-11-22, właściciela z 2026-11-30): to, czym
+  różnią się połączenia kotła, przechodzi do jednego pliku YAML na urządzenie, w trzech warstwach:
+  protokół, zachowanie i drogi do urządzenia. Po obecnych zmianach, które opierają wartości wtyczki
+  na opublikowanych dowodach, przed pracami nad 0.3:
+  [`plan-device-templates-2.md`](../../en/development/plans/plan-device-templates-2.md), który
+  zastępuje pierwszy plan; ankieta wśród testerów czeka, aż będą testerzy. Pola i obecne karty są w
+  [`device-connections.md`](../specification/device-connections.md).
 - **Pomysły z `vtherm_api`** (przeczytane 2026-11-22), żaden nie jest potrzebny do bety:
   - *Impulsy stref znane z wyprzedzeniem.* VT mówi menedżerowi funkcji, kiedy zaczyna się cykl każdej
     strefy i jak długo grzeje (`async_on_underlying_power`, od `vtherm_api` 0.9.0). Wtyczka mogłaby
@@ -232,6 +234,11 @@ kotły używają identyfikatorów OpenTherm 16 i 24 (tryb „jak termostat”).
   liczby na stronie Kocioł, jednostki Home Assistanta; oceny monitora bez ustawień, kocioł
   stający, gdy pokoje są ciepłe, stany kotła na stronie; ciepła woda tak, jak robi to kocioł;
   pamięć wtyczki (decyzje właściciela z 2026-11-29/30; pierwsza część wydana jako 0.2.3-beta.2,
-  reszta w 0.2.3-beta.3, przed szablonami urządzeń)
-- Szablony urządzeń — `docs/en/development/plans/plan-device-templates.md`: jeden plik parametrów na
-  urządzenie kotła, po pierwszym wydaniu (decyzje użytkownika z 2026-11-22)
+  reszta jako 0.2.3-beta.3, przed szablonami urządzeń)
+- Szablony urządzeń, pierwszy plan — `docs/en/development/plans/plan-device-templates.md`: jeden
+  plik parametrów na urządzenie kotła, po pierwszym wydaniu (decyzje użytkownika z 2026-11-22);
+  zastąpiony planem poniżej
+- Szablony urządzeń — `docs/en/development/plans/plan-device-templates-2.md`: pierwszy plan
+  dopasowany do kodu — najpierw zapis dzisiejszego zachowania, potem pliki przejmują je krok po
+  kroku, encje najpierw dla urządzeń nieznanych; ankieta wśród testerów czeka, aż będą testerzy
+  (decyzje właściciela z 2026-11-30)

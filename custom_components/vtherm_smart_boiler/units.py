@@ -1,9 +1,12 @@
-"""Unit conversion to the units the core uses: °C, bar, kW — a boiler's electric power in W. No
+"""Unit conversion to the units the core uses: °C, bar, kW — a boiler's electric power in W —
+and back to Home Assistant's own temperature unit for what the user sees and enters (I14.13). No
 Home Assistant imports, so the history importer can use it too."""
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable
+from typing import TypeGuard
 
 from .core.signals import SIGNAL_SPECS, Signal, SignalKind
 
@@ -20,6 +23,14 @@ _FROM_CELSIUS: dict[str, Callable[[float], float]] = {
     "°F": lambda v: v * 9.0 / 5.0 + 32.0,
     "F": lambda v: v * 9.0 / 5.0 + 32.0,
     "K": lambda v: v + 273.15,
+}
+# I14.20: a difference of temperatures by its scale alone — 5 °F apart is 2.8 K, never −15 °C.
+_DIFFERENCE: dict[str, float] = {
+    "K": 1.0,
+    "°C": 1.0,
+    "C": 1.0,
+    "°F": 5.0 / 9.0,
+    "F": 5.0 / 9.0,
 }
 # Every pressure unit Home Assistant knows (2026.9), in bar.
 _PRESSURE: dict[str, float] = {
@@ -81,6 +92,13 @@ def temperature_unit_known(unit: object, unitless: str | None = "°C") -> bool:
     return (_unit(unit, unitless) or "") in _FROM_CELSIUS
 
 
+def difference_to_kelvin(value: float, unit: object, unitless: str | None = "°C") -> float | None:
+    """I14.20: a difference of temperatures in kelvin; ``None`` for an unknown unit; no unit is
+    taken as ``unitless``, as a temperature is."""
+    factor = _DIFFERENCE.get(_unit(unit, unitless) or "")
+    return None if factor is None else value * factor
+
+
 def pressure_to_bar(value: float, unit: object) -> float | None:
     factor = _PRESSURE.get(_unit(unit, "bar") or "")
     return None if factor is None else value * factor
@@ -138,6 +156,8 @@ def signal_value(
         return None
     if spec.kind is SignalKind.TEMPERATURE:
         converted = temperature_to_celsius(number, unit, unitless)
+    elif spec.kind is SignalKind.TEMPERATURE_DIFFERENCE:
+        converted = difference_to_kelvin(number, unit, unitless)
     elif spec.kind is SignalKind.PRESSURE:
         converted = pressure_to_bar(number, unit)
     elif spec.kind is SignalKind.POWER:
@@ -155,3 +175,135 @@ def signal_value(
         # count its whole reading again when it comes back.
         return None
     return converted
+
+
+# --- I14.13: Home Assistant's own unit, for what the user sees and enters --------------------
+# Inside, the plugin works in °C. What it shows and asks follows Home Assistant's unit, °C or °F
+# (the owner's decision 3 of 2026-11-29): a temperature converted as a temperature, a difference
+# — a shift, a limit above the curve, a band — by the scale alone, a quantity per difference by
+# the inverse scale. The plugin's own units name the kind; "K" is never shown.
+
+CELSIUS = "°C"
+FAHRENHEIT = "°F"
+_F_PER_K = 9.0 / 5.0
+# Each of the plugin's own units measured in kelvin: its shown form ({unit}: °C or °F) and the
+# power of the kelvin in it — 1 for a difference, a ramp or degree-days, −1 per kelvin.
+_IN_KELVIN: dict[str, tuple[str, int]] = {
+    "K": ("{unit}", 1),
+    "K/min": ("{unit}/min", 1),
+    "K·d": ("{unit}·d", 1),
+    "kW/K": ("kW/{unit}", -1),
+    "/K·d": ("/{unit}·d", -1),  # gas per degree-day, after the meter's own unit
+    "/K": ("/{unit}", -1),  # a change per degree
+}
+# Values a form keeps after a conversion from °F: two decimals, finer than a tenth of a °F.
+STORED_DIGITS = 2
+
+
+def system_unit(unit: object) -> str:
+    """Home Assistant's temperature unit as the plugin shows it: °F where it runs in °F, else
+    °C."""
+    return FAHRENHEIT if unit in (FAHRENHEIT, "F") else CELSIUS
+
+
+def shown_kind(unit: object) -> TypeGuard[str]:
+    """Whether ``unit`` is one of the plugin's own that follow Home Assistant's: °C or one
+    measured in kelvin."""
+    return unit == CELSIUS or unit in _IN_KELVIN
+
+
+def shown_unit(unit: str, system: str) -> str:
+    """The unit shown for the plugin's own ``unit`` with Home Assistant in ``system``: a
+    temperature's and a difference's alike ``system``, never K; any other unit as it is."""
+    if unit == CELSIUS:
+        return system
+    form = _IN_KELVIN.get(unit)
+    return unit if form is None else form[0].format(unit=system)
+
+
+def _factor(unit: str, system: str) -> float:
+    """What a value measured in kelvin is multiplied by to be shown in ``system``."""
+    if system != FAHRENHEIT:
+        return 1.0
+    return float(_F_PER_K ** _IN_KELVIN[unit][1])
+
+
+def to_shown(value: float, unit: str, system: str) -> float:
+    """A value in the plugin's own ``unit`` as shown in ``system``; one in any other unit as
+    it is."""
+    if unit == CELSIUS:
+        return value * _F_PER_K + 32.0 if system == FAHRENHEIT else value
+    return value * _factor(unit, system) if unit in _IN_KELVIN else value
+
+
+def from_shown(value: float, unit: str, system: str) -> float:
+    """A value shown in ``system`` back in the plugin's own ``unit``: ``to_shown``'s inverse."""
+    if unit == CELSIUS:
+        return (value - 32.0) / _F_PER_K if system == FAHRENHEIT else value
+    return value / _factor(unit, system) if unit in _IN_KELVIN else value
+
+
+def shown_step(step: float, unit: str, system: str) -> float:
+    """A form's step in ``system``: in °F a whole degree where °C takes half or whole degrees,
+    a tenth where it takes tenths; in °C, and for any other unit, as it is."""
+    if system != FAHRENHEIT or not shown_kind(unit):
+        return step
+    return 1.0 if step >= 0.5 else 0.1
+
+
+def _on_step(value: float, step: float) -> float:
+    """``value`` with the step's decimals only: three tenths as 0.3, not 0.30000000000000004."""
+    return float(round(value, 0 if step >= 1 else 1))
+
+
+def shown_bounds(
+    low: float, high: float, unit: str, system: str, step: float
+) -> tuple[float, float]:
+    """A form's bounds in ``system``, on ``step`` (``shown_step``) and inside the plugin's own,
+    so every value the form takes converts back within them; in °C as they are."""
+    if system != FAHRENHEIT or not shown_kind(unit):
+        return low, high
+    tiny = 1e-9  # a bound that converts exactly stays as it is
+    return (
+        _on_step(math.ceil(to_shown(low, unit, system) / step - tiny) * step, step),
+        _on_step(math.floor(to_shown(high, unit, system) / step + tiny) * step, step),
+    )
+
+
+def shown_value(
+    value: float, unit: str, system: str, step: float, bounds: tuple[float, float]
+) -> float:
+    """A stored value as a form shows it in ``system``: on its step and inside its bounds, as
+    the form's number box takes it; in °C as it is. Shown unchanged and saved, the stored value
+    is kept, not this one."""
+    if system != FAHRENHEIT or not shown_kind(unit):
+        return value
+    shown = _on_step(round(to_shown(value, unit, system) / step) * step, step)
+    return min(max(shown, bounds[0]), bounds[1])
+
+
+def stored_value(value: float, unit: str, system: str, bounds: tuple[float, float]) -> float:
+    """A value entered in ``system`` as stored, in the plugin's own unit: to two decimals from
+    °F, and inside the plugin's own ``bounds``; in °C as it is."""
+    if system != FAHRENHEIT or not shown_kind(unit):
+        return value
+    stored = round(from_shown(value, unit, system), STORED_DIGITS)
+    return min(max(stored, bounds[0]), bounds[1])
+
+
+def number_text(value: float, digits: int = 1) -> str:
+    """A number with at most ``digits`` decimals and no trailing zeros: "3", "5.4", "−15"."""
+    text = f"{value:.{digits}f}"
+    if "." in text:
+        text = text.rstrip("0").rstrip(".")
+    return "0" if text == "-0" else text.replace("-", "−")
+
+
+def format_temperature(value: float, system: str, digits: int = 1) -> str:
+    """A temperature in °C as a text in ``system``: "45 °C", "113 °F"."""
+    return f"{number_text(to_shown(value, CELSIUS, system), digits)} {system}"
+
+
+def format_difference(value: float, system: str, digits: int = 1) -> str:
+    """A difference in kelvin as a text in ``system``: "3 °C", "5.4 °F"."""
+    return f"{number_text(to_shown(value, 'K', system), digits)} {system}"

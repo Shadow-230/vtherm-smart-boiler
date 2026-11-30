@@ -4,7 +4,7 @@
 
 Status: aktualny. **Wtyczka jeszcze nie czyta tych plików.** Dziś te same fakty są w jej kodzie.
 Ten dokument zapisuje je urządzenie po urządzeniu, w formacie, który wtyczka będzie czytać po
-pierwszym wydaniu ([plan](../../en/development/plans/plan-device-templates.md)). Nazwy i wartości są
+pierwszym wydaniu ([plan](../../en/development/plans/plan-device-templates-2.md)). Nazwy i wartości są
 po angielsku w każdym języku.
 
 ## 1. Trzy warstwy
@@ -44,7 +44,9 @@ Te zasady zostają w kodzie i obowiązują bez względu na treść pliku:
 - „wyłączenie” niską nastawą tylko tam, gdzie urządzenie samo wraca do swojego sterowania;
 - limity temperatury wody i strażnicy zapisu nie są parametrami;
 - **nic nie jest zapisywane przez usługę w chmurze** ([rozdział 6](#6-wi-fi-i-chmura));
-- wtyczka nigdy nie zapisuje ciepłej wody (`dhw.write` to zawsze `none`).
+- wtyczka nigdy nie zapisuje ciepłej wody przez połączenie (`dhw.write` to zawsze `none`): jej
+  wbudowane „grzej teraz” zapisuje tylko własną encję zadanej użytkownika i przywraca wartość
+  (I14.21).
 
 Plik, który nie przejdzie sprawdzenia, zostawia to połączenie w samym monitoringu.
 
@@ -67,7 +69,7 @@ na końcu nazwy: `_s` to sekundy, `_c` to °C.
 | `hand_back.confirmed_by` | `read_back`, `none` | co pokazuje, że kocioł został oddany |
 | `on_ha_stop.effect` | `setpoint_lapses`, `held_until_restart`, `stays`, `unknown` | co się dzieje, gdy Home Assistant stanie |
 | `on_ha_stop.within_s` | liczba | jak szybko, domyślnie |
-| `dhw.write` | `none` | wtyczka nigdy nie zapisuje ciepłej wody |
+| `dhw.write` | `none` | wtyczka nigdy nie zapisuje ciepłej wody przez połączenie |
 | `dhw.active_source` | `status_bit`, `entity`, `inferred`, `none` | skąd wiadomo o grzaniu ciepłej wody |
 | `dhw.enable_kept_by` | `thermostat`, `device`, `not_kept`, `unknown` albo osobno dla topologii | kto pilnuje zezwolenia na ciepłą wodę |
 | `dhw.flow_during_draw` | `dhw_water`, `ch_water`, `unknown` | co pokazuje temperatura zasilania podczas poboru; zależy to od kotła, więc szablon zostawia `unknown` |
@@ -176,6 +178,11 @@ access:
         outdoor: Toutside
         flue_gas: Texhaust
         ch_setpoint: TSet
+        failed_ignitions: BurnerUnsuccessfulStarts
+        flame_losses: FlameSignalTooLow
+        dhw_temperature: Tdhw
+        dhw_setpoint: TdhwSet
+        dhw_enabled: dhw_enable
 ```
 
 `CS` wygasa, jeśli nie jest powtarzane, a `CH=0` trwa do `CH=1` albo resetu bramki. Bez termostatu

@@ -1,5 +1,5 @@
 // The last 24 h card (docs/en/development/plans/plan-0.2-i10.md, I10.3d): the water the plugin
-// asked, flow and return, the boiler's states one lane each — heat demand, flame, heating, hot
+// asked, flow and return, the hot water and its setpoint (plan-0.2-i14.md, I14.20), the boiler's states one lane each — heat demand, flame, heating, hot
 // water (plan-0.2-i14.md, I14.16) —, and a scrubber with play that picks the moment the whole
 // overview shows. It tells the overview the moment with an `at-change` event: a time, or `null`
 // for now.
@@ -9,11 +9,13 @@ import { localize } from "./localize";
 import { profileZone } from "./time";
 import {
   clock,
+  hotWaterSeries,
   hourTicks,
-  numbers,
   rangeOf,
+  shownSeries,
   stateLanes,
   stepPath,
+  temperatures,
   known,
   valueAt,
   type History,
@@ -48,7 +50,8 @@ export class SmartBoilerTimeline extends LitElement {
   declare from: number;
   declare to: number;
   declare at: number | null;
-  /** "loading", "ready", or an error's text. */
+  /** "loading", "reconnecting" (the connection dropped before the day was read), "ready", or an
+   * error's text. */
   declare status: string;
   /** Shown on its own, as a card: the moment picked shows here only. */
   declare alone: boolean;
@@ -125,6 +128,8 @@ export class SmartBoilerTimeline extends LitElement {
     const body =
       this.status === "loading"
         ? html`<p class="muted">${this.t("timeline.loading")}</p>`
+        : this.status === "reconnecting"
+          ? html`<p class="muted">${this.t("panel.reconnecting")}</p>`
         : this.status !== "ready"
           ? html`<p class="error" role="alert">${this.t("timeline.error", { message: this.status })}</p>`
           : this.chart(lang);
@@ -176,16 +181,19 @@ export class SmartBoilerTimeline extends LitElement {
     const { from, to } = this;
     const signal = (name: string) => history[installation.signals[name] ?? ""];
     const own = (key: string) => history[installation.entities[key] ?? ""];
+    // I14.13: each in °C, read in its own unit; drawn in Home Assistant's.
     const requested = own("control_setpoint")
-      ? numbers(own("control_setpoint"), "requested")
-      : numbers(own("control_state"), "target");
-    const flow = numbers(signal("flow"));
-    const ret = numbers(signal("return"));
-    if (!known(requested) && !known(flow) && !known(ret) && !signal("flame")) {
+      ? temperatures(own("control_setpoint"), "requested")
+      : temperatures(own("control_state"), "target");
+    const flow = temperatures(signal("flow"));
+    const ret = temperatures(signal("return"));
+    // I14.20: the hot water beside the heating water, on the same scale.
+    const { temperature: dhw, setpoint: dhwSetpoint } = hotWaterSeries(installation, history);
+    if (!known(requested) && !known(flow) && !known(ret) && !known(dhw) && !signal("flame")) {
       return html`<p class="muted">${this.t("timeline.no_history")}</p>`;
     }
-    const [low, high] = rangeOf([requested, flow, ret]);
-    const path = (series: Series) => stepPath(series, from, to, low, high, W, H);
+    const [low, high] = rangeOf([requested, flow, ret, dhw, dhwSetpoint].map(shownSeries));
+    const path = (series: Series) => stepPath(shownSeries(series), from, to, low, high, W, H);
     const share = (t: number) => `${(((t - from) / (to - from)) * 100).toFixed(3)}%`;
     const width = (a: number, b: number) => `${Math.max(0.25, ((b - a) / (to - from)) * 100).toFixed(3)}%`;
     const grid: string[] = [];
@@ -199,6 +207,8 @@ export class SmartBoilerTimeline extends LitElement {
         ${known(requested) ? html`<span><i class="line dash"></i>${this.t("timeline.legend_requested")} ${formatTemperature(last(requested), lang)}</span>` : nothing}
         ${known(flow) ? html`<span><i class="line flow"></i>${this.t("timeline.legend_flow")} ${formatTemperature(last(flow), lang)}</span>` : nothing}
         ${known(ret) ? html`<span><i class="line ret"></i>${this.t("timeline.legend_return")} ${formatTemperature(last(ret), lang)}</span>` : nothing}
+        ${known(dhw) ? html`<span><i class="line dhw"></i>${this.t("timeline.legend_dhw")} ${formatTemperature(last(dhw), lang)}</span>` : nothing}
+        ${known(dhwSetpoint) ? html`<span><i class="line dhw dash"></i>${this.t("timeline.legend_dhw_setpoint")} ${formatTemperature(last(dhwSetpoint), lang)}</span>` : nothing}
       </div>
       <div class="chart">
         <div class="yaxis" aria-hidden="true">
@@ -211,6 +221,8 @@ export class SmartBoilerTimeline extends LitElement {
             <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
               ${svg`
                 <path class="grid" d=${grid.join("")}></path>
+                <path class="dhw-setpoint" d=${path(dhwSetpoint)}></path>
+                <path class="dhw" d=${path(dhw)}></path>
                 <path class="ret" d=${path(ret)}></path>
                 <path class="flow" d=${path(flow)}></path>
                 <path class="requested" d=${path(requested)}></path>
@@ -265,6 +277,7 @@ export class SmartBoilerTimeline extends LitElement {
       --sb-return: #1baf7a;
       --sb-demand: #7f56d9;
       --sb-flame: #e34948;
+      --sb-dhw: #c2449f; /* I14.20: hot water, its line, setpoint and lane */
     }
     .card {
       background: var(--card-background-color, #fff);
@@ -374,6 +387,9 @@ export class SmartBoilerTimeline extends LitElement {
     .line.ret {
       border-color: var(--sb-return);
     }
+    .line.dhw {
+      border-color: var(--sb-dhw);
+    }
     .lane.demand {
       --sb-lane: var(--sb-demand);
     }
@@ -384,7 +400,7 @@ export class SmartBoilerTimeline extends LitElement {
       --sb-lane: var(--sb-requested);
     }
     .lane.dhw {
-      --sb-lane: var(--sb-flow);
+      --sb-lane: var(--sb-dhw);
     }
     .chart {
       display: flex;
@@ -420,7 +436,9 @@ export class SmartBoilerTimeline extends LitElement {
     .grid,
     .requested,
     .flow,
-    .ret {
+    .ret,
+    .dhw,
+    .dhw-setpoint {
       fill: none;
       vector-effect: non-scaling-stroke;
       stroke-linejoin: round;
@@ -441,6 +459,15 @@ export class SmartBoilerTimeline extends LitElement {
     .ret {
       stroke: var(--sb-return);
       stroke-width: 2px;
+    }
+    .dhw {
+      stroke: var(--sb-dhw);
+      stroke-width: 2px;
+    }
+    .dhw-setpoint {
+      stroke: var(--sb-dhw);
+      stroke-width: 2px;
+      stroke-dasharray: 6 4;
     }
     .lane {
       margin-top: 6px;

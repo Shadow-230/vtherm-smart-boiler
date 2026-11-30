@@ -11,11 +11,14 @@ from typing import Any
 import pytest
 import voluptuous as vol
 
+from custom_components.vtherm_smart_boiler import config as _config
+
 TRANSLATIONS = (
     Path(__file__).resolve().parents[1] / "custom_components/vtherm_smart_boiler/translations"
 )
 SOURCE = json.loads((TRANSLATIONS / "en.json").read_text(encoding="utf-8"))
 PLACEHOLDER = re.compile(r"\{(\w+)\}")
+TEXT_VALUES = _config.TEXT_VALUES
 
 
 def flatten(data: object, prefix: str = "") -> dict[str, str]:
@@ -84,7 +87,6 @@ def test_every_form_field_and_select_option_is_translated() -> None:
         "circuit": flow.circuit_schema(
             options, {}, {"control": "passive_fixed", "zones": ["c.a"]}, removable=True
         ),
-        "building": flow.building_schema(options),
         # I14.14: only the flue-gas limits are asked — with a flue-gas sensor.
         "monitor": flow.monitor_schema(options | {"signals": {"flue_gas": "sensor.flue"}}),
     }
@@ -92,6 +94,8 @@ def test_every_form_field_and_select_option_is_translated() -> None:
         # I11.1: the tick where control runs, in the options only.
         "mode": flow.mode_schema(options, control_on=False),
         "level": flow.level_schema(options),
+        # I14.22: the page's sidebar settings, with its switch where it runs.
+        "sidebar": flow.sidebar_schema(options, shown=True),
         "freshness": flow.freshness_schema(
             options
             | {"signals": dict.fromkeys(flow.SIGNAL_FIELDS, "sensor.x"), "weather": "weather.x"}
@@ -151,7 +155,6 @@ def test_every_config_error_code_can_be_shown() -> None:
         "invalid_boiler",
         "invalid_circuit",
         "invalid_monitor",
-        "invalid_building",
         "invalid_freshness",
         "unreadable_options",
         "entity_not_suitable",
@@ -171,9 +174,6 @@ def test_every_config_error_code_can_be_shown() -> None:
         "hand_back_switch_is_heating_switch",
         "gateway_not_set_up",
         "mqtt_not_set_up",
-        "design_flow_too_low",
-        "design_flow_above_hard_max",
-        "design_outdoor_too_warm",
         "hard_min_not_below_design_flow",
         "off_setpoint_not_below_hard_min",
     }
@@ -366,7 +366,7 @@ def test_x6_texts_are_translated() -> None:
     assert switch["state_attributes"]["wall_thermostat_setpoint"]["name"]
     assert _values(switch, "wall_thermostat_warning") == {w.value for w in WallWarning}
     wall = SOURCE["issues"]["wall_thermostat_fallback"]
-    assert set(PLACEHOLDER.findall(wall["description"])) == {"value"}
+    assert set(PLACEHOLDER.findall(wall["description"])) == {"value", "limit"}
     unknown = SOURCE["issues"]["wall_thermostat_fallback_unknown"]
     assert not PLACEHOLDER.findall(unknown["description"])
     sensor = SOURCE["entity"]["sensor"]["lowest_water_suggestion"]
@@ -566,7 +566,7 @@ def test_y2_texts_are_translated() -> None:
 
 def test_y3_texts_are_translated() -> None:
     """Y3: the heating threshold's sensor with its attributes and the source of each value
-    (P-90); the verdict's new reasons, "changed by control" with its "not changed yet" text and
+    (P-90); the verdict's new reasons, "changed by control" with its "not changed" text and
     the "estimate only" detail (S-22, S-32, S-17, S-43); the switch's verdict (S-43); the two
     reset buttons; the installation's issues with the circuits they name (P-94); the building
     texts saying an entered value always wins (P-92) — in every language."""
@@ -583,7 +583,8 @@ def test_y3_texts_are_translated() -> None:
         sensors = texts["entity"]["sensor"]
         threshold = sensors["heating_threshold"]
         assert threshold["name"], language
-        for attribute in ("source", "confidence", "entered", "measured", "mismatch"):
+        # I14.11: measured only — no value entered beside it, no mismatch.
+        for attribute in ("source", "confidence", "measured", "measured_confidence"):
             assert threshold["state_attributes"][attribute]["name"], (language, attribute)
         sources = {s.value for s in Source}
         assert _values(threshold, "source") == sources, language
@@ -607,8 +608,12 @@ def test_y3_texts_are_translated() -> None:
             assert set(PLACEHOLDER.findall(issue["description"])) == {"circuits"}, key
     verdict = SOURCE["entity"]["sensor"]["verdict"]["state_attributes"]
     not_changed = verdict["changed_by_control"]["state"]["false"]
-    assert not_changed.startswith("Not changed yet")
-    assert "anti-cycling is planned" in not_changed
+    # The owner's decision of 2026-11-30: control changes mainly condensing, and can add starts
+    # (BRE 2017; the Salford test) — nothing promised for later.
+    assert not_changed.startswith("Not changed by control")
+    assert "mainly changes condensing" in not_changed
+    assert "can add starts" in not_changed
+    assert "planned" not in not_changed
     # PB-75: no version or file the user does not have, no nested parentheses (the text is
     # shown inside parentheses after the reason).
     for language in ALL_LANGUAGES:
@@ -619,16 +624,18 @@ def test_y3_texts_are_translated() -> None:
     assert buttons["reset_heating_threshold"]["name"] == "Reset measured heating threshold"
     assert buttons["reset_loss_coefficient"]["name"] == "Reset measured heat loss"
     for flow in ("config", "options"):
-        building = SOURCE[flow]["step"]["building"]
-        assert "the data never replace it, they only show a mismatch" in building["description"]
-        assert "never replace it" in building["data_description"]["design_load_kw"]
-        # I8 (decision E2): the threshold is for statistics and switches no heating.
-        assert building["data"]["heating_threshold"].endswith("(for statistics)")
-        assert "It switches no heating" in building["data_description"]["heating_threshold"]
-        for gone in ("floor_area", "insulation", "thermal_mass", "loss_coefficient"):
-            assert gone not in building["data"], gone
-        curve = SOURCE[flow]["step"]["control_curve"]["data"]["design_outdoor"]
-        assert curve == "Outdoor temperature at the hardest frost (curve point)"
+        # I14.11 (the owner's note 8): no Building section; the curve as boiler makers set it.
+        assert "building" not in SOURCE[flow]["step"]
+        curve = SOURCE[flow]["step"]["control_curve"]["data"]
+        assert not set(curve) & {"design_outdoor", "design_flow", "room", "exponent", "offset"}
+        assert "fallback_setpoint" not in curve
+        # I14.12 (the owner's decision 1): the curve's slope and shift, the ramp and the
+        # decision interval are the Boiler page's — no settings form asks them; VT's two
+        # thresholds are picked beside its helper.
+        assert not set(curve) & {"slope", "shift"}
+        behaviour = SOURCE[flow]["step"]["control_behaviour"]["data"]
+        assert not set(behaviour) & {"ramp_k_per_min", "decision_interval_min"}
+        assert {"vt_device_threshold_entity", "vt_power_threshold_entity"} <= set(behaviour)
         # I14.14: the days of data for the verdict have no field; the monitor's step says so.
         monitor = SOURCE[flow]["step"]["monitor"]
         assert "monitoring_days" not in monitor["data"]
@@ -753,11 +760,11 @@ def _flow_fields() -> tuple[dict[str, set[str]], dict[str, set[str]]]:
                 "mode": flow.mode_schema(options, control_on=False),  # I11.1
                 "name": flow.user_schema({}),
                 "level": flow.level_schema(options),
+                "sidebar": flow.sidebar_schema(options, shown=True),  # I14.22
                 "signals": flow.signals_schema(options),
                 "freshness": flow.freshness_schema(options),
                 "boiler": flow.boiler_schema(options),
                 "circuit": flow.circuit_schema(options, {}, removable=True),
-                "building": flow.building_schema(options),
                 "monitor": flow.monitor_schema(options),
                 "control": flow.control_schema(options),
                 "control_entity": flow.control_entity_schema(options),
@@ -819,12 +826,6 @@ def _flow_fields() -> tuple[dict[str, set[str]], dict[str, set[str]]]:
     powered = options | {"signals": {"boiler_power": "sensor.x"}}
     relay = flow.control_relay_schema(powered, {"relay_off_timer": "minutes"})
     fields["control_relay"] |= {str(m) for m in relay.schema}
-    # I14.18: the hot-water setpoint's form at its fullest — a gateway among two set up, and a
-    # writable entity.
-    for connection, gateways in (("opentherm_gw", ["gw1", "gw2"]), ("other_entity", [])):
-        hot_water = {"level": "advanced", "boiler": {"connection": connection, "dhw": "combi"}}
-        schema = flow.hot_water_schema(hot_water, gateways)
-        fields.setdefault("hot_water", set()).update(str(m) for m in schema.schema)
     # I6.2: the signals step reads its hint for the connection into its description.
     from custom_components.vtherm_smart_boiler.control_config import Connection
 
@@ -1016,13 +1017,17 @@ def test_every_feature_and_missing_input_has_a_text(language: str) -> None:
     }
     missing = attributes["missing"]["state"]
     # Every signal a feature can lack: all but the modulation, the wired thermostat's room
-    # temperature and the boiler's ignition counts (I14.14: they refine unstable ignition, which
-    # runs without them), which no feature needs alone.
+    # temperature, the boiler's ignition counts (I14.14: they refine unstable ignition, which
+    # runs without them) and hot water's own (I14.20: only shown), which no feature needs alone.
     unneeded = {
         Signal.MODULATION,
         Signal.ROOM_TEMPERATURE,
         Signal.FAILED_IGNITIONS,
         Signal.FLAME_LOSSES,
+        Signal.DHW_TEMPERATURE,
+        Signal.DHW_SETPOINT,
+        Signal.DHW_ENABLED,
+        Signal.DHW_HYSTERESIS,
     }
     assert inputs | {s.value for s in Signal if s not in unneeded} <= set(missing)
     # Composed by the plugin with the signals' names: no placeholders (hassfest forbids them in
@@ -1051,7 +1056,9 @@ def test_blocked_switch_messages_count_the_others() -> None:
         exceptions = _texts(language)["exceptions"]
         for key, text in exceptions.items():
             if key.startswith("blocked_"):
-                assert set(PLACEHOLDER.findall(text["message"])) == {"count"}, (language, key)
+                # I14.13: a degree it names is a placeholder in Home Assistant's unit.
+                found = set(PLACEHOLDER.findall(text["message"])) - set(TEXT_VALUES)
+                assert found == {"count"}, (language, key)
         assert set(PLACEHOLDER.findall(exceptions["invalid_options"]["message"])) == {
             "reason",
             "subject",
@@ -1085,7 +1092,8 @@ def test_y4_texts_are_translated() -> None:
 
     curve = SOURCE["options"]["step"]["control_curve"]  # with the correction (I8, H2)
     limit = curve["data_description"]["comfort_correction_max_k"]
-    assert f"Default {CORRECTION_MAX_K:g} K" in limit
+    assert "Default {correction_default}" in limit  # I14.13: in Home Assistant's unit
+    assert TEXT_VALUES["correction_default"] == ("K", CORRECTION_MAX_K)
     assert "the only bound above the curve" in limit
     assert "ceiling" not in limit
     assert "ceiling_band" not in SOURCE["options"]["step"]["control_curve"]["data"]
@@ -1270,7 +1278,7 @@ def test_the_comfort_correction_says_it_is_off_and_what_it_costs() -> None:
         assert text.startswith("Off by default."), step
         assert "more gas" in text, step
         assert "TPI" in text, step
-        assert "up to about 1.3 times the starts for under 0.15 K" in text, step
+        assert "up to about 1.3 times the starts for under {comfort_gain}" in text, step
         assert "raise the curve first" in text, step
         assert "for an hour" in text, step
         assert "under 70 % open" in text, step
@@ -1278,20 +1286,22 @@ def test_the_comfort_correction_says_it_is_off_and_what_it_costs() -> None:
         for language in LANGUAGES:
             translated = _texts(language)["options"]["step"][step]["data_description"]
             assert "1,3 razy" in translated["comfort_correction"], (language, step)
-            assert "0,15 K" in translated["comfort_correction"], (language, step)
+            assert "{comfort_gain}" in translated["comfort_correction"], (language, step)
     curve = SOURCE["options"]["step"]["control_curve"]["data_description"]
-    assert "3 K a day" in curve["comfort_correction_max_k"]
+    assert "{correction_day} a day" in curve["comfort_correction_max_k"]
+    assert TEXT_VALUES["comfort_gain"] == ("K", 0.15)
     for key in ("curve_too_low", "room_short_at_limit"):  # additions 2 and 3: the causes
         issue = SOURCE["issues"][key]
         assert set(PLACEHOLDER.findall(issue["title"] + issue["description"])) == {
             "zones",
             "limit",
+            "correction_day",  # I14.13: the day's rise in Home Assistant's unit
         }, key
         assert "radiator" in issue["description"], key
         assert "heat" in issue["description"], key
         assert "climbs no further" in issue["description"], key
         # L13: as high as it may go — its limit, or the day's 3 K spent (2026-11-22).
-        assert "3 K it may rise in a day" in issue["description"], key
+        assert "{correction_day} it may rise in a day" in issue["description"], key
 
 
 def test_sb10_texts_are_translated() -> None:
@@ -1310,7 +1320,6 @@ def test_sb10_texts_are_translated() -> None:
 # Step 3.1's specification points that are texts: each option description named here says it,
 # wherever the option is asked (``data_description``), and the issue is worded as settled.
 SAID: list[tuple[str, str, str]] = [
-    ("SB-12", "design_flow", "Set it to what the house needs, no higher"),  # I14.9
     ("SB-35", "max_flow", "own maximum is the only one"),
     ("SB-35", "topology", "own maximum, not the plugin's"),
     ("SB-35", "hand_back", "own maximum is the only one"),
@@ -1341,8 +1350,9 @@ def test_the_unreadable_notice_does_not_claim_the_hand_back() -> None:
     assert "goes once the boiler shows that hand-back" in text
 
 
-# PB-82: attributes the plugin keeps in °C whatever unit Home Assistant shows (its states are
-# converted, its attributes are not) — each names the unit.
+# PB-82 had these attributes in °C whatever unit Home Assistant shows, each naming it; I14.13
+# (the owner's decision 3) shows them in Home Assistant's unit, as its climate and weather
+# entities show theirs, so no name holds a unit.
 CELSIUS_ATTRIBUTES = (
     ("sensor", "control_setpoint", "requested"),
     ("sensor", "control_setpoint", "read_back"),
@@ -1356,11 +1366,45 @@ CELSIUS_ATTRIBUTES = (
 
 
 @pytest.mark.parametrize("language", ALL_LANGUAGES)
-def test_temperature_attributes_name_their_unit(language: str) -> None:
+def test_temperature_attributes_name_no_unit(language: str) -> None:
     entities = _texts(language)["entity"]
     for platform, key, attribute in CELSIUS_ATTRIBUTES:
         name = entities[platform][key]["state_attributes"][attribute]["name"]
-        assert "°C" in name, (language, key, attribute)
+        assert not UNIT_IN_TEXT.search(name), (language, key, attribute)
+
+
+# I14.13: a degree in a text — °C, °F or K after a number or a placeholder, or a kelvin named
+# in words. The one text naming units as such (an entity without one, I14.2) is left out.
+UNIT_IN_TEXT = re.compile(r"(\d|\})\s?(°C|°F|K)\b|\(°C\)|\(K\)|\bin (°C|K)\b|[Kk]elvin|[Kk]elwin")
+UNIT_NAMES = "temperature_without_unit"
+
+
+@pytest.mark.parametrize("language", ALL_LANGUAGES)
+def test_no_text_holds_a_degree_of_its_own(language: str) -> None:
+    """I14.13 (the owner's decision 3): every temperature and difference a text names comes in
+    a placeholder, in Home Assistant's unit — no K beside °C, no degree written into a text."""
+    found = [
+        key
+        for key, text in flatten(_texts(language)).items()
+        if UNIT_IN_TEXT.search(text) and not key.endswith(UNIT_NAMES)
+    ]
+    assert not found, (language, found)
+
+
+def test_the_text_values_are_degrees() -> None:
+    """I14.13: each value a text names is a temperature (°C) or a difference (K), shown in
+    Home Assistant's unit — "0 °C" and "32 °F", "1 °C" and "1.8 °F" for a difference."""
+    from custom_components.vtherm_smart_boiler.config import text_placeholders
+
+    assert {unit for unit, _value in TEXT_VALUES.values()} == {"°C", "K"}
+    celsius, fahrenheit = text_placeholders("°C"), text_placeholders("°F")
+    assert (celsius["zero"], fahrenheit["zero"]) == ("0 °C", "32 °F")
+    assert (celsius["one_degree"], fahrenheit["one_degree"]) == ("1 °C", "1.8 °F")
+    assert (celsius["cold_day_outdoor"], fahrenheit["cold_day_outdoor"]) == ("−15 °C", "5 °F")
+    assert fahrenheit["comfort_gain"] == "0.27 °F"
+    # I14.21's raise: the switch-on difference + 1 K, 5 K without one — differences.
+    assert (fahrenheit["heat_now_step"], fahrenheit["heat_now_default"]) == ("1.8 °F", "9 °F")
+    assert set(celsius) == set(fahrenheit) == set(TEXT_VALUES)
 
 
 # PB-78: the coded lists joined with ", " into one text (``coded_text``, the verdict's reasons
@@ -1390,3 +1434,62 @@ def test_joined_list_texts_have_no_comma(language: str) -> None:
         if "," in text
     ]
     assert found == [], language
+
+
+def test_i14_21_heat_now_texts_are_translated() -> None:
+    """I14.21: every reason a "heat now" run is refused, the two issues naming the entity and
+    the value to set by hand, and the action targeting the entry."""
+    from custom_components.vtherm_smart_boiler.core.heat_now import Refusal
+
+    exceptions = SOURCE["exceptions"]
+    for refusal in Refusal:
+        assert exceptions[f"heat_now_{refusal.value}"]["message"], refusal
+    assert exceptions["heat_now_not_running"]["message"]
+    assert PLACEHOLDER.findall(exceptions["heat_now_limit"]["message"]) == ["limit", "time"]
+    # The owner's limits of 2026-11-30: when a run is possible again, on Home Assistant's clock.
+    assert PLACEHOLDER.findall(exceptions["heat_now_cooldown"]["message"]) == ["minutes", "time"]
+    assert PLACEHOLDER.findall(exceptions["heat_now_not_back"]["message"]) == []
+    for key in ("heat_now_not_returned", "heat_now_not_returned_after_removal"):
+        assert set(PLACEHOLDER.findall(SOURCE["issues"][key]["description"])) == {
+            "entity",
+            "value",
+        }
+    assert set(SOURCE["services"]["heat_hot_water_now"]["fields"]) == {"config_entry_id"}
+
+
+@pytest.mark.parametrize("language", ["en.json", *LANGUAGES])
+def test_the_ignition_alarms_basis_is_translated(language: str) -> None:
+    """The owner's decision of 2026-11-30: unstable ignition says what it judged — burns under a
+    minute in one call, the boiler's counts over a day, or the days of the last 7 with a rise —
+    and the boiler's two facts its alarms follow have their texts."""
+    from custom_components.vtherm_smart_boiler.core.alarms import CALL, LAST_DAY, WEEK
+
+    texts = json.loads((TRANSLATIONS / language).read_text(encoding="utf-8"))
+    ignition = texts["entity"]["binary_sensor"]["alarm_unstable_ignition"]["state_attributes"]
+    assert ignition["basis"]["name"]
+    assert set(ignition["basis"]["state"]) == {CALL, LAST_DAY, WEEK}
+    for flow in ("config", "options"):
+        boiler = texts[flow]["step"]["boiler"]
+        for key in ("anti_cycling_min", "ignition_tries"):
+            assert boiler["data"][key], (flow, key)
+            assert boiler["data_description"][key], (flow, key)
+
+
+@pytest.mark.parametrize("language", ["en.json", *LANGUAGES])
+def test_each_changed_defaults_review_is_translated(language: str) -> None:
+    """The owner's decision of 2026-11-30: each review of a changed default has its issue —
+    the values the code fills in, the two choices and the two refusals."""
+    from custom_components.vtherm_smart_boiler.changed_defaults import (
+        CHANGED_DEFAULTS,
+        placeholders,
+    )
+
+    texts = json.loads((TRANSLATIONS / language).read_text(encoding="utf-8"))
+    for change in CHANGED_DEFAULTS:
+        issue = texts["issues"][change.translation_key]
+        assert issue["title"]
+        step = issue["fix_flow"]["step"]["init"]
+        filled = set(placeholders(change, 1.0, lambda _unit, _value: ""))
+        assert set(PLACEHOLDER.findall(step["description"])) == filled
+        assert set(step["menu_options"]) == {"keep", "use_default"}
+        assert set(issue["fix_flow"]["abort"]) == {"not_running", "default_does_not_fit"}

@@ -12,6 +12,13 @@ safety mode about: the bedroom's thermometer frozen — still available — with
 delay shortened through VT's own form for the scenario, and the outdoor sensor kept moving, which
 VT's safety rule watches too.
 
+The thermostats VT's central boiler does not count (I14.8; J4 on qas 478f7da did the second by
+hand): T4 makes a room with two devices under a VT parent — a thermostat for the living room's
+second device (``input_boolean.j4_living_heater``) and a parent over it and the room's valve
+thermostat, through VT's own flow (``setup_instance.vt_device``, ``vt_parent``) — and removes
+both after; T5 leaves the bath outside the boiler on purpose through the plugin's repair, and
+undoes it in VT and in the circuit's form.
+
 Usage: HA_INSTANCE=1 scripts/env.sh python devenv/j4/rooms.py ID...
 """
 
@@ -23,7 +30,8 @@ import sys
 
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
 from run import SCENARIOS, NotRun, Run, main
-from walk import set_vt_fields
+from setup_instance import VT, run_flow, vt_device, vt_parent
+from walk import save_options, set_vt_fields
 
 BEDROOM = "zone_bedroom"
 BATH = "zone_bath"
@@ -222,6 +230,201 @@ async def T3(r: Run):
 
 
 SCENARIOS.update({f.__name__: f for f in (T2, T3, W2)})
+
+
+# --- I14.8: thermostats VT's central boiler does not count (T4, T5) ---------------------------
+
+PLUGIN = "vtherm_smart_boiler"
+LIVING = "zone_living"
+LIVING_THERMOMETER = f"sensor.boiler_sim_{LIVING}_temperature"
+# T4: a second device in the living room (devenv/config/configuration.yaml), its thermostat, and
+# a parent over it and the room's valve thermostat — made for the scenario, removed after.
+LIVING_HEATER = "input_boolean.j4_living_heater"
+HEATER = "zone_living_heater"
+PARENT = "zone_living_room"
+PARENT_SETPOINT = 24.0  # above every other room's: the living room is the critical one
+NOT_COUNTED = "vt_thermostats_not_counted_"
+# T5: VT's tick "Used by central boiler", in a thermostat's main form (VT 10.6.5).
+UNTICKED = {"used_by_controls_central_boiler": False}
+TICKED = {"used_by_controls_central_boiler": True}
+OUTSIDE = "outside_boiler"  # the circuit's list of zones outside the boiler on purpose
+NOT_OUTSIDE: dict[str, list[str]] = {OUTSIDE: []}  # emptied in the circuit's form
+REPAIR = "/api/repairs/issues/fix"
+DIAGNOSTICS = "/api/diagnostics/config_entry/{entry_id}"
+
+
+def heater_steps() -> list:
+    return vt_device(HEATER, LIVING_HEATER, LIVING_THERMOMETER)
+
+
+def parent_steps() -> list:
+    return vt_parent(PARENT, [f"climate.{LIVING}", f"climate.{HEATER}"], LIVING_THERMOMETER)
+
+
+async def outside_boiler(rest, issue_id: str, zones: list[str]) -> dict:
+    """The repair "thermostats VT's central boiler does not count" walked as a user walks it:
+    ``zones`` marked outside the boiler on purpose. The flow's last answer; a flow that did not
+    end is closed."""
+    _status, d = await rest("POST", REPAIR, {"handler": PLUGIN, "issue_id": issue_id})
+    if d.get("type") == "form" and d.get("step_id") == "choose":
+        _status, d = await rest("POST", f"{REPAIR}/{d['flow_id']}", {OUTSIDE: zones})
+    if d.get("type") == "form" and d.get("flow_id"):
+        await rest("DELETE", f"{REPAIR}/{d['flow_id']}", None)
+    return d
+
+
+async def not_counted_issue(r: Run) -> dict | None:
+    return next((i for i in await r.ha.issues() if i["issue_id"].startswith(NOT_COUNTED)), None)
+
+
+async def diagnostics(r: Run) -> dict:
+    """The plugin's diagnostics: its rooms, the thermostats not counted, its options."""
+    entry = await r.ha.entry(PLUGIN)
+    _status, found = await r.ha.rest("GET", DIAGNOSTICS.format(entry_id=entry["entry_id"]))
+    data = found.get("data") if isinstance(found, dict) else None
+    return data if isinstance(data, dict) else {}
+
+
+async def _remove_vt(r: Run, titles: tuple[str, ...]) -> list[str]:
+    """VT's entries of these titles removed, the parent first; their titles."""
+    _status, entries = await r.ha.rest("GET", "/api/config/config_entries/entry")
+    removed: list[str] = []
+    for title in titles:
+        for e in entries:
+            if e["domain"] == VT and e.get("title") == title:
+                await r.ha.rest("DELETE", f"/api/config/config_entries/entry/{e['entry_id']}")
+                removed.append(title)
+    return removed
+
+
+async def T4(r: Run):
+    """I14.8: a room with two devices under a VT parent — the living room's valve thermostat and
+    a second device's (an over_switch on input_boolean.j4_living_heater, counted by VT's central
+    boiler), the parent an over_climate over both, not counted: the plugin counts the two
+    children as rooms, not the parent, raises no issue for it, names the room by the parent (the
+    critical zone, the living room at 24 °C on the parent) and controls on; both thermostats made
+    for the scenario through VT's own flow and removed after"""
+    if await r.ha.state(LIVING_HEATER) is None:
+        raise NotRun(f"no {LIVING_HEATER}: deploy the instance with this commit's configuration")
+    living, heater, parent = (f"climate.{z}" for z in (LIVING, HEATER, PARENT))
+    left = await _remove_vt(r, (PARENT, HEATER))  # a run that stopped half-way
+    if left:
+        r.note(f"removed first, left by an earlier run: {left}")
+        await r.ha.wait(30)
+    try:
+        await run_flow(r.ha.rest, VT, heater_steps())
+        await r.ha.wait(30)  # VT starts the thermostat and hands it over
+        await run_flow(r.ha.rest, VT, parent_steps())
+        await r.ha.wait(60)
+        await r.zones()
+        await r.ha.call("climate", "set_hvac_mode", entity_id=parent, hvac_mode="heat")
+        await r.ha.call("climate", "set_temperature", entity_id=parent, temperature=PARENT_SETPOINT)
+        await r.switch(True)
+        await r.ha.wait(120)
+        found = await diagnostics(r)
+        rooms = set(found.get("rooms") or [])
+        r.check(
+            {living, heater} <= rooms and parent not in rooms,
+            f"the children are rooms, the parent is not: {sorted(rooms)}",
+        )
+        r.check(
+            parent not in (found.get("thermostats_not_counted") or []),
+            f"the parent is no forgotten tick: {found.get('thermostats_not_counted')}",
+        )
+        issue = await not_counted_issue(r)
+        named = ((issue or {}).get("translation_placeholders") or {}).get("zones", "")
+        r.check(PARENT not in named, f"no issue for the parent: {issue and named}")
+
+        async def living_critical() -> bool:
+            return await r.attr("critical_zone", "zone") in (living, heater)
+
+        got = await r.ha.until(living_critical, 900, 15)
+        r.check(
+            got is not None and await r.s("critical_zone") == PARENT,
+            f"the living room critical, named by its parent: {await r.s('critical_zone')} "
+            f"({await r.attr('critical_zone', 'zone')})",
+        )
+        r.check(await r.override(), "control holds the boiler")
+    finally:
+        await r.switch(False)
+        await r.ha.wait(10)
+        removed = await _remove_vt(r, (PARENT, HEATER))
+        r.note(f"removed: {removed}")
+        await r.ha.wait(30)
+        await r.ha.call("input_boolean", "turn_off", entity_id=LIVING_HEATER)
+        await r.zones()
+
+
+async def T5(r: Run):
+    """I14.8: a zone left outside the boiler on purpose (a radiator kept open as the circuit's
+    bypass, say) through the repair — the bath unticked in VT's own form: the repair "not
+    counted" names it; its form marks it outside the boiler on the circuit; the issue goes, the
+    bath is no room — not the critical zone though it is set 2 K higher than its base — and
+    control goes on; at the end the tick put back in VT and the mark emptied in the circuit's
+    form, the bath a room again"""
+    bath = f"climate.{BATH}"
+    vt_bath = await r.ha.entry(VT, BATH)
+    entry_id = (await r.ha.entry(PLUGIN))["entry_id"]
+    try:
+        if not await set_vt_fields(r.ha.rest, vt_bath["entry_id"], "main", UNTICKED):
+            raise NotRun('VT\'s bath form asks no "Used by central boiler"')
+
+        async def named() -> bool:
+            issue = await not_counted_issue(r)
+            zones = ((issue or {}).get("translation_placeholders") or {}).get("zones", "")
+            return BATH in zones
+
+        got = await r.ha.until(named, 600, 15)
+        r.check(got is not None, f"the repair names the bath ({got and round(got)} s)")
+        issue = await not_counted_issue(r)
+        if issue is None:
+            return
+        done = await outside_boiler(r.ha.rest, issue["issue_id"], [bath])
+        r.check(done.get("type") == "create_entry", f"the repair saved: {done.get('type')}")
+        await r.ha.wait(30)  # the entry reloads with its circuit
+        r.ent.update(await r.ha.entities())
+
+        async def gone() -> bool:
+            return await not_counted_issue(r) is None
+
+        r.check(await r.ha.until(gone, 300, 15) is not None, "the issue goes")
+        found = await diagnostics(r)
+        circuits = (found.get("options") or {}).get("circuits") or [{}]
+        r.check(
+            circuits[0].get(OUTSIDE) == [bath],
+            f"marked outside the boiler on its circuit: {circuits[0].get(OUTSIDE)}",
+        )
+        r.check(bath not in (found.get("rooms") or []), f"no room: {found.get('rooms')}")
+        await r.zones()
+        await r.ha.call("climate", "set_temperature", entity_id=bath, temperature=BATH_SHORT)
+        await r.switch(True)
+        await r.ha.wait(600)
+        critical = await r.attr("critical_zone", "zone")
+        r.check(critical not in (None, bath), f"the bath is never the critical zone: {critical}")
+        r.check(await r.override(), "control holds the boiler")
+    finally:
+        await r.switch(False)
+        await r.ha.wait(10)
+        with contextlib.suppress(Exception):
+            await set_vt_fields(r.ha.rest, vt_bath["entry_id"], "main", TICKED)
+        await r.ha.wait(30)
+        await save_options(r.ha.rest, entry_id, NOT_OUTSIDE, ("circuit_1",))
+        await r.ha.wait(30)
+        r.ent.update(await r.ha.entities())
+        found = await diagnostics(r)
+        r.check(bath in (found.get("rooms") or []), f"the bath a room again: {found.get('rooms')}")
+        await r.zones()
+
+
+def _register() -> None:
+    new = {f.__name__: f for f in (T4, T5)}
+    taken = sorted(set(new) & set(SCENARIOS))
+    if taken:  # another module's scenario of the same name would be replaced without a word
+        raise RuntimeError(f"scenario names taken twice: {taken}")
+    SCENARIOS.update(new)
+
+
+_register()
 
 
 if __name__ == "__main__":

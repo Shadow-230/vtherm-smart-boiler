@@ -4,7 +4,8 @@
 // translations, loaded through Home Assistant). An administrator can forget a measured building
 // value with the plugin's own buttons, after confirming; nothing else changes here.
 import { LitElement, css, html, nothing, type TemplateResult } from "lit";
-import { formatNumber, numberOf } from "./format";
+import { errorText } from "./errors";
+import { formatNumber, formatTemperature } from "./format";
 import { localize } from "./localize";
 import {
   REASON_UNITS,
@@ -13,15 +14,18 @@ import {
   entityText,
   signalList,
   verdictReasons,
+  verdictSeason,
   verdictSizing,
   type AlarmInfo,
   type Localize,
   type ReasonInfo,
+  type VerdictSeason,
   type Severity,
   type SignalStatus,
 } from "./status";
 import { profileZone } from "./time";
 import type { HassEntity, HomeAssistant, Installation } from "./types";
+import { attributeCelsius, entityCelsius } from "./units";
 
 export const STATUS_TAG = "vtherm-smart-boiler-status";
 
@@ -41,6 +45,7 @@ const ICONS: Record<Severity | SignalStatus | ReasonInfo["kind"], string> = {
   unavailable: "!",
   not_mapped: "–",
   problem: "!",
+  info: "i",
   missing: "?",
   data: "…",
   fine: "✓",
@@ -122,17 +127,36 @@ export class SmartBoilerStatus extends LitElement {
     const shown = (v: number) =>
       unit === "share"
         ? `${this.number(v * 100, 0)} %`
-        : unit === "per_hour"
-          ? `${this.number(v, 1)} /h`
-          : unit === "days"
-            ? this.t("checks.days", { value: this.number(v, 1) })
-            : this.number(v, 0);
+        : unit === "loss"
+          ? `${this.number(v * 100, 1)} %`
+          : unit === "per_hour"
+            ? `${this.number(v, 1)} /h`
+            : unit === "days"
+              ? this.t("checks.days", { value: this.number(v, 1) })
+              : this.number(v, 0);
     const value = shown(reason.value);
     const against = reason.limit == null ? value : this.t("checks.against", { value, limit: shown(reason.limit) });
-    // I13.5: beside the short burns' share, the share under 3 minutes.
-    return reason.very_short_share == null
-      ? against
-      : `${against} · ${this.t("checks.under_3_min", { value: `${this.number(reason.very_short_share * 100, 0)} %` })}`;
+    return [against, ...this.reasonFigures(reason)].join(" · ");
+  }
+
+  /** The figures beside a reason: the shares under 10 and 3 minutes beside the start loss
+   * (I13.5), the mean return beside the condensing share, the boiler's lowest output against
+   * the design load beside the load. */
+  private reasonFigures(reason: ReasonInfo): string[] {
+    const percent = (v: number) => `${this.number(v * 100, 0)} %`;
+    const figures: string[] = [];
+    if (reason.short_share != null) figures.push(this.t("checks.under_10_min", { value: percent(reason.short_share) }));
+    if (reason.very_short_share != null)
+      figures.push(this.t("checks.under_3_min", { value: percent(reason.very_short_share) }));
+    if (reason.mean_return != null)
+      figures.push(
+        this.t("checks.mean_return", {
+          value: formatTemperature(attributeCelsius(reason.mean_return), this.language, 0),
+        }),
+      );
+    if (reason.min_to_design != null)
+      figures.push(this.t("checks.min_to_design", { value: percent(reason.min_to_design) }));
+    return figures;
   }
 
   private reasonNote(reason: ReasonInfo): string {
@@ -151,6 +175,7 @@ export class SmartBoilerStatus extends LitElement {
       ? entityText(this.texts, "sensor", "verdict", `state.${state}`, this.hass?.formatEntityState?.(sensor) ?? state)
       : this.t("checks.not_known");
     const reasons = verdictReasons(sensor);
+    const season = known ? verdictSeason(sensor) : null;
     const since = sensor.attributes.monitoring_since;
     const leftOut = sensor.attributes.days_left_out;
     const date = typeof since === "string" ? new Date(since) : null;
@@ -160,6 +185,10 @@ export class SmartBoilerStatus extends LitElement {
         <button class="link" @click=${() => this.moreInfo(sensor.entity_id)}>${this.t("checks.history")}</button>
       </div>
       <div class="verdict ${known ? state : "none"}">${stateText}</div>
+      ${season?.provisional && state !== "not_enough_data"
+        ? html`<p class="muted small">${this.t("checks.provisional")}</p>`
+        : nothing}
+      ${this.seasonLine(season)}
       <p class="muted small">
         ${date && !Number.isNaN(date.getTime())
           ? this.t("checks.since", { date: date.toLocaleDateString(this.language, { day: "numeric", month: "long", year: "numeric", timeZone: profileZone(this.hass) }) })
@@ -188,6 +217,22 @@ export class SmartBoilerStatus extends LitElement {
     </section>`;
   }
 
+  /** The days with heating the verdict rests on and the share of the heating season it has not
+   * seen yet, with the season it weighs to. */
+  private seasonLine(season: VerdictSeason | null): TemplateResult | typeof nothing {
+    if (!season) return nothing;
+    const parts: string[] = [];
+    if (season.heatingDays != null) parts.push(this.t("checks.heating_days", { count: String(season.heatingDays) }));
+    if (season.unseen != null)
+      parts.push(
+        this.t("checks.season_unseen", {
+          value: `${this.number(season.unseen * 100, 0)} %`,
+          reference: this.t(`checks.reference_${season.reference ?? "average_climate"}`),
+        }),
+      );
+    return parts.length ? html`<p class="muted small">${parts.join(" · ")}</p>` : nothing;
+  }
+
   /** I13.4: the boiler's outputs against the house's design load, each where known. */
   private sizingLine(sensor: HassEntity): TemplateResult | typeof nothing {
     const sizing = verdictSizing(sensor);
@@ -199,9 +244,11 @@ export class SmartBoilerStatus extends LitElement {
       parts.push(
         this.t("checks.sizing_load", {
           value: this.number(sizing.designLoad, 1),
-          outdoor: this.number(sizing.designOutdoor, 0),
+          outdoor: formatTemperature(attributeCelsius(sizing.designOutdoor), this.language, 0),
         }),
       );
+    if (sizing.minToDesign != null)
+      parts.push(this.t("checks.sizing_ratio", { value: `${this.number(sizing.minToDesign * 100, 0)} %` }));
     return html`<p class="muted small"><b>${this.t("checks.sizing")}:</b> ${parts.join(" · ")}</p>`;
   }
 
@@ -371,8 +418,7 @@ export class SmartBoilerStatus extends LitElement {
     try {
       await this.hass.callService("button", "press", { entity_id: entityId });
     } catch (err) {
-      const message = (err as { message?: unknown })?.message;
-      this.error = this.t("checks.reset_failed", { message: typeof message === "string" ? message : String(err) });
+      this.error = this.t("checks.reset_failed", { message: errorText(err, this.hass?.language) });
     }
   }
 
@@ -383,7 +429,10 @@ export class SmartBoilerStatus extends LitElement {
     const sensor = this.entity(key);
     if (!sensor) return nothing;
     const a = sensor.attributes;
-    const value = numberOf(sensor.state);
+    // I14.13: the state in its own unit, the attributes in Home Assistant's; shown in its.
+    const value = entityCelsius(sensor);
+    const degrees = (shown: unknown, digits: number) =>
+      typeof shown === "number" ? formatTemperature(attributeCelsius(shown), this.language, digits) : null;
     const attr = (name: string, state: unknown) =>
       typeof state === "string" ? entityText(this.texts, "sensor", key, `state_attributes.${name}.state.${state}`, state) : "";
     const label = (name: string) => entityText(this.texts, "sensor", key, `state_attributes.${name}.name`, name);
@@ -391,14 +440,14 @@ export class SmartBoilerStatus extends LitElement {
     const add = (name: string, shown: string | null) => shown && facts.push(`${label(name)}: ${shown}`);
     add("counted_burns", typeof a.counted_burns === "number" ? this.number(a.counted_burns, 0) : null);
     add("short_share", typeof a.short_share === "number" ? `${this.number(a.short_share, 0)} %` : null);
-    add("reference", typeof a.reference === "number" ? `${this.number(a.reference, 1)} °C` : null);
+    add("reference", degrees(a.reference, 1));
     add("window_days", typeof a.window_days === "number" ? this.number(a.window_days, 0) : null);
     if (typeof a.source === "string") add("source", attr("source", a.source));
-    const estimate = typeof a.estimate_from_power === "number" ? `${this.number(a.estimate_from_power, 0)} °C` : null;
+    const estimate = degrees(a.estimate_from_power, 0);
     const missing = Array.isArray(a.missing) ? a.missing.filter((m): m is string => typeof m === "string") : [];
     return html`<section class="card">
       <div class="head"><h3>${this.nameOf("sensor", key)}</h3></div>
-      <div class="big">${value == null ? "—" : `${this.number(value, 0)} °C`}</div>
+      <div class="big">${formatTemperature(value, this.language, 0)}</div>
       ${typeof a.state === "string" ? html`<p>${attr("state", a.state)}</p>` : nothing}
       ${facts.length ? html`<p class="muted small">${facts.join(" · ")}</p>` : nothing}
       ${estimate
@@ -579,6 +628,9 @@ export class SmartBoilerStatus extends LitElement {
     .mark.ok,
     .mark.fine {
       background: var(--sb-good);
+    }
+    .mark.info {
+      background: var(--info-color, var(--primary-color));
     }
     .chip {
       flex: none;

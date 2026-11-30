@@ -25,8 +25,9 @@ every minute. Changes are therefore small, tested and reviewed before they reach
   (`v0.2.3-beta.1`) and matches `version` in `manifest.json`. Betas and release candidates are
   GitHub pre-releases.
 - How a release is made: the version and its `CHANGELOG.md` section reach `main`; the owner
-  pushes the tag on `main` (`git tag v0.2.3-beta.1 origin/main`, then
-  `git push origin v0.2.3-beta.1`). The workflow **Release** (`.github/workflows/release.yml`)
+  makes the tag on `main` — with a clone, `git tag v0.2.3-beta.1 origin/main`, then
+  `git push origin v0.2.3-beta.1`; without one, through the API:
+  `gh api repos/Shadow-230/vtherm-smart-boiler/git/refs -f ref=refs/tags/v0.2.3-beta.1 -f sha=<main's commit>`. The workflow **Release** (`.github/workflows/release.yml`)
   checks that the tag is on `main`, that it is the manifest's version and that the changelog has
   its section (`scripts/release.py`), then drafts the GitHub release, titled with the version
   alone: a pre-release for a beta or a release candidate, the changelog's section as its notes

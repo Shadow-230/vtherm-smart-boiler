@@ -281,7 +281,7 @@ def report(
     lines.append(f"Verdict: {result.verdict.value}")
     for reason in result.reasons:
         # S-22: a problem 0.2.2's control does not change is shown as such.
-        unchanged = ", not changed yet" if reason.changed_by_control is False else ""
+        unchanged = ", not changed by control" if reason.changed_by_control is False else ""
         detail = f", {reason.detail}" if reason.detail else ""
         lines.append(
             f"  - {reason.code.value} ({reason.kind.value}{unchanged}{detail}): "

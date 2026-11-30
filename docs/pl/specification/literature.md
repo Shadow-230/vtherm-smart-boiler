@@ -43,6 +43,36 @@ pliki nie są trzymane w repozytorium. Przy każdej pozycji: co wtyczka z niej b
   system from gas to heat pump. *Sustainability* 16, 4710.
   [doi:10.3390/su16114710](https://doi.org/10.3390/su16114710). Regulacja pogodowa obok pokoi z
   własną regulacją.
+- Siemens. *RVL482 heating controller, instrukcja instalacji*, s. 50: największy wzrost nastawy
+  zasilania, 1–600 K/h, domyślnie wyłączony, „zapobiega trzaskom w rurach”. Danfoss (2021). *ECL
+  Comfort 210/296/310, aplikacja A231/A331*, AQ000086469805en, s. 72: wartość zadana podnoszona
+  stopniowo po obniżeniu nocnym, przeciw szczytom obciążenia, domyślnie wyłączone. Weil-McLain
+  (2023). *NURO boiler controller, advanced manual*, SVF-725-3000, s. 26: ograniczenie zmiany
+  nastawy, wyłączone albo 0,1–2 °F/s, przeciw nadmiernej reakcji mocy palnika. Powody rampy i
+  jej 1 K na minutę; żaden z nich nie ma domyślnej wartości dla domów. Ograniczają tylko wzrost i
+  nie podają powodu, by spadek był natychmiastowy: wtyczka spowalnia też spadek, to jej własny
+  wybór z symulacji (1,27 razy więcej startów niż własna regulacja kotła z rampą w obie strony
+  wobec 1,46 razy tylko przy wzroście, korekta komfortu włączona, dobowe wahanie przy −5 °C;
+  `tests/sim/test_control_loop.py`).
+- ASHRAE Guideline 36, Addendum y (2021), §5.21.4.1: przestawianie temperatury zasilania co
+  5 minut, najwyżej +7 °F (3,9 K) na krok w górę — rampa 1 K na minutę jest blisko tego;
+  najniższe zasilanie 90 °F (32 °C) dla instalacji kondensacyjnych i 155 °F (68 °C) dla
+  pozostałych — dlaczego kocioł standardowy nie ma domyślnej najniższej wody (pytamy o wartość z
+  instrukcji), a ustawienie sięga 75 °C.
+- Danfoss. *Underfloor heating handbook*, AG000086464394en. Granice powierzchni podłogi z EN 1264:
+  29 °C, 35 °C przy krawędziach, 33 °C w łazienkach. Uponor. *Technical information Siccus 14*
+  (1118340) i *Sport facilities* (1066458): projektowe zasilanie podłogi, 29 °C na powierzchni
+  przekroczone powyżej zasilania około 54 °C i ogranicznik temperatury na zasilaniu „z reguły”.
+  Teksty niemieszanej podłogi: jej granica i ogranicznik, którym wtyczka nie jest. *Czytane
+  online (wyciągi z wyszukiwania).*
+- Dyrektywa Rady 92/42/EWG w sprawie wymogów sprawności dla nowych kotłów wodnych opalanych
+  paliwem ciekłym lub gazowym, art. 2: kocioł niskotemperaturowy pracuje stale przy zasilaniu
+  35–40 °C, czasem z kondensacją; kocioł standardowy, niskotemperaturowy i kondensacyjny to jej
+  trzy rodzaje. Technologia, o którą pyta wtyczka, i najniższa woda kotła niskotemperaturowego,
+  40 °C. *Czytane online (wyciąg z wyszukiwania).*
+- Vaillant. *VRC 470, instrukcja instalacji*: krzywa grzewcza 0,2–4,0, fabrycznie 1,2; minimalne
+  zasilanie 15–90 °C, domyślnie 15 °C. Najniższa woda kotła kondensacyjnego, 20 °C, trochę
+  cieplej. *Czytane online (wyciąg z wyszukiwania).*
 
 ## Taktowanie palnika
 
@@ -68,6 +98,15 @@ pliki nie są trzymane w repozytorium. Przy każdej pozycji: co wtyczka z niej b
   output*. Praca doktorska, Politechnika Czeska w Pradze. Bartusek, J. (2014). *Dynamics of
   heating surfaces and radiators including control valves*. Praca magisterska, Politechnika w Brnie.
   Jak długo grzejniki trzymają ciepło przez krótki postój: przerwa przed ponownym startem.
+- Honeywell (2008). *DT90 digital room thermostat, karta katalogowa*, EN0H-8578, s. 6: kotły gazowe
+  6 cykli na godzinę z minimum 1 minutą pracy i postoju, olejowe 3 cykle na godzinę z 4 minutami.
+  Cykl VT, przed którym wtyczka ostrzega — 10 minut dla gazu, 20 dla oleju — i minimalny czas
+  włączenia w VT, który podsuwa instrukcja, 60 i 240 sekund.
+- Własne blokady ponownego startu kotłów, domyślnie: Wolf CGB-2, parametr HG09, 7 minut (1–30;
+  instrukcja, wyciąg z wyszukiwania); Bosch i Buderus, kod 202 dla wezwań do grzania w odstępach
+  krótszych niż 10 minut (`tips-and-tricks.md` EMS-ESP); Vaillant ecoTEC plus, d.02, 20 minut
+  (2–60; instrukcja instalacji 0020238195_08, §10.1). Dlaczego cykl VT kotła gazowego nie jest
+  krótszy niż 10 minut.
 
 ## Monitorowanie i budynek
 
@@ -99,6 +138,137 @@ pliki nie są trzymane w repozytorium. Przy każdej pozycji: co wtyczka z niej b
 - Lomas, K. J. i inni (2018). *Renewable and Sustainable Energy Reviews*. Niezależne dowody
   oszczędności z regulacji ogrzewania są słabe: różnicy nie widać, gdy zakresy zachodzą na siebie.
 
+## Alarmy monitora
+
+Przeczytane do decyzji właściciela z 2026-11-30: „aktualizujemy według publikacji”.
+
+- Instrukcje instalacji producentów o czasie blokady taktowania, czyli przerwie, którą kocioł
+  robi po paleniu na ogrzewanie: domyślnie 3 min w kotłach Bosch Heatronic, Buderus, Worcester
+  Bosch Greenstar CDi, Baxi, Potterton i Navien NCB; 5 min w Weishaupt WTC-GB; 7 min w Wolf
+  CGB-2. *Czytane w sieci (wyciągi z wyszukiwania).* Przy paleniach po 2 minuty kocioł startuje
+  najwyżej 60 ÷ (ten czas + 2) razy na godzinę, 12 przy 3 minutach: alarm częstych startów i
+  opcjonalny czas blokady taktowania.
+- Vaillant (2021). *ecoTEC plus VU ..6/6-5 OVZ (H-GB) installation and maintenance instructions*,
+  0020238195_08. Czas blokady taktowania d.02, 2–60 min, domyślnie 20, skracany, gdy rośnie
+  nastawa zasilania (§10.1, s. 29); spaliny 77–86 °C przy pełnej mocy i wodzie 80/60 °C oraz
+  różnica spaliny minus powrót 2–7 K przy najmniejszej mocy wobec 13–30 K przy największej, przy
+  wodzie 50/30 °C (dane techniczne): czas blokady taktowania, ostrzeżenie spalin przy 90 °C i
+  ostrzeżenie o zabrudzeniu oceniane w jednym paśmie modulacji.
+- GASTEC at CRE, AECOM, EA Technology dla Energy Saving Trust (2010). *In-situ monitoring of
+  efficiencies of condensing boilers – TPI control project extension*, GaC3700. Godzina dzielona
+  na 3 albo 6 okresów TPI (s. 6): 6 na godzinę w ostrzeżeniu o startach; strefa nieczułości
+  termostatu pokojowego 0,5–1 °C (s. 7–8): pokój liczy się jako niedogrzany od 0,5 K.
+- Seifert, J., Knorr, M., Zirngibl, J. (2015). The new EN 15316-2 – a standard for calculating the
+  additional energy use of emission systems. *REHVA Journal* 05/2015, 45–48, tabela 1. Pokoje
+  wahają się o 0,9–1,8 K pod swoimi regulatorami: pokój liczy się jako niedogrzany od 0,5 K.
+- Karty katalogowe głowic termostatycznych Resideo i Honeywell: EN 215 pozwala na histerezę zaworu
+  termostatycznego do 1 K. *Czytane w sieci (wyciągi z wyszukiwania).* Pokój liczy się jako
+  niedogrzany od 0,5 K.
+- GASTEC at CRE dla Energy Saving Trust (2009). *In-situ monitoring of efficiencies of condensing
+  boilers and use of secondary heating*, GaC3563. Palenie 60-sekundowe traci około 4 % na
+  przedmuch (tabela 3, s. 18); kocioł dwufunkcyjny pali kilka sekund przy krótkim poborze z kranu
+  (s. 17): palenia na ciepłą wodę nie liczą się do niestabilnego zapłonu.
+- Instrukcje i listy usterek producentów o próbach zapłonu: blokada po 5 nieudanych zapłonach w
+  kotłach Ideal Logic+ i Vogue, Worcester C1, Baxi Heat 616 i Remeha Calenta. *Czytane w sieci
+  (wyciągi z wyszukiwania).* Remeha (2021). *Servicehandleiding Tzerra Ace*, 7680249 v.05:
+  liczniki nieudanych startów i zaników płomienia, blokada po 5 zanikach płomienia. Próby przed
+  jedną blokadą: alarm liczników i opcjonalna liczba prób zapłonu.
+- Technical Safety BC (2021). *Incident summary II-1271688-2021*. Kotły dopuszczone według ANSI
+  Z21.13 próbują 3 razy, potem blokują się na godzinę; kocioł zapisał 4 blokady z powodu
+  nieudanego zapłonu w 7 tygodni, zanim opóźniony zapłon rozerwał mu przewód spalinowy: alarm
+  liczników przy 3 wzrostach na dobę i ostrzeżenie przy wzrostach w 2 dniach z 7.
+- U.S. Department of Energy (2012). *Steam Tip Sheet #7: Clean boiler waterside heat transfer
+  surfaces*, DOE/GO-102012-3597. Śledzić temperaturę spalin przy stałej mocy palnika; osady ją
+  podnoszą, około 1 % sprawności na 40 °F (22 K): ostrzeżenie o zabrudzeniu oceniane przy
+  podobnej mocy.
+- Nota Poujoulat o plastikowych przewodach spalinowych, klasa T120 (EN 14471), i instrukcja
+  instalacji Wolf, w której ogranicznik temperatury spalin zadziała przy 110 °C. *Czytane w sieci
+  (wyciągi z wyszukiwania).* Alarm spalin przy 100 °C.
+- World Health Organization (2018). *WHO Housing and health guidelines*, rozdział 4 (NCBI
+  Bookshelf NBK535294). W domu co najmniej 18 °C w sezonie grzewczym, silne zalecenie; cieplej
+  dla starszych i chorych. *Czytane w sieci (wyciąg z wyszukiwania).* Ostrzeżenie o termostacie
+  ściennym poniżej 18 °C.
+
+## Werdykt sterowania
+
+Źródła wartości werdyktu (decyzja właściciela z 2026-11-30: „aktualizujemy zgodnie z
+publikacjami”). Prace wymienione wyżej są podane z autorem i rokiem.
+
+- GASTEC at CRE dla Energy Saving Trust (2009). *In-situ monitoring of efficiencies of
+  condensing boilers and use of secondary heating*, raport końcowy GaC3563. Tabela 3 (s. 18) i jej
+  model w załączniku B (s. 89): każdy start traci około 3,2 s pełnej mocy wejściowej kotła
+  (przedmuch i rozpalanie), wobec palenia i jego 17 s rozpalania — 1,5 % przy 3 minutach, 4,1 %
+  przy 1 minucie. Paliwo tracone na startach i palenia krótsze niż 3 minuty pokazane osobno.
+- GASTEC at CRE, AECOM, EA Technology dla Energy Saving Trust (2010). *In-situ monitoring
+  of efficiencies of condensing boilers – TPI control project extension*, GaC3700. TPI potrzebuje
+  palenia co najmniej 10 minut (s. 63): 10-minutowe krótkie palenie.
+- Liu, S. T. (2002). *Proposed revisions of part of the test procedures for furnaces and boilers
+  in ASHRAE Standard 103-1993*, NISTIR 6913. National Institute of Standards and Technology.
+  Amerykański test zakłada kocioł z najwyżej 2 cyklami na godzinę, 1,4 przy średnim obciążeniu
+  sezonu, 9,7 minuty pracy (s. 4, 7): „mało startów” do 1,5 na godzinę, „częste” powyżej 3,
+  10-minutowe krótkie palenie.
+- U.S. Department of Energy (1997). Test procedures for furnaces and boilers, final rule.
+  *Federal Register* 62(91), s. 26150. Kotły mają średnio 1,3 cyklu pracy na godzinę: „mało
+  startów”.
+- Bennett, Elwell, Oreszczyn (2019), wyżej. Około 4 startów na godzinę z grzaniem, mediana z
+  brytyjskich domów, którą badanie uznaje za powód do niepokoju: „częste starty” powyżej 3.
+- Bennett i Elwell (2020), wyżej. Stosunek mocy kotła do obciążenia projektowego powyżej 3
+  kosztuje 6–9 %; przy zakresie modulacji 1:6 to najniższa moc równa połowie obciążenia
+  projektowego: obciążenie poniżej mocy minimalnej staje się problemem.
+- HEM-VAL-05 (2023), wyżej. Poniżej mocy minimalnej kocioł taktuje; duże straty przyszły z
+  szybkim taktowaniem (73–83 % wobec 95 % przy modulacji, s. 12–13): obciążenie poniżej mocy
+  minimalnej to problem tylko przy szybkim taktowaniu, w innym razie informacja.
+- BRE (2017), wyżej. Oszczędności z kompensacji pogodowej „wynikają z niższej temperatury
+  powrotu” (s. 10); mniejsze zużycie przez rzadsze taktowanie (s. 25); klasy regulacji dają
+  1–4 % (s. 26): sterowanie zmienia głównie kondensację, a 1 % tracony na startach to problem.
+- Nesta, University of Salford (2022). *Salford Energy House boiler flow temperature testing:
+  initial report*.
+  [nesta.org.uk](https://www.nesta.org.uk/report/salford-energy-house-boiler-flow-temperature-testing-initial-report-october-2022).
+  Szybkie włączanie i wyłączanie przy zasilaniu 50 °C: niższa woda może dodać starty, gdy
+  obciążenie jest poniżej mocy minimalnej kotła.
+- Beizaee, A., Allinson, D., Lomas, K. J., Foda, E., Loveday, D. L. (2015). Measuring the
+  potential of zonal space heating controls to reduce energy use in UK homes. *Energy and
+  Buildings* 92, 29–44. Strefy oszczędziły gaz, a dzienna sprawność kotła spadła o 2,4 punktu:
+  regulacja pokoi obniża obciążenie kotła.
+- Olson, R., Schoenbauer, B. (2018). *Quality installation and retrocommissioning of
+  high-efficiency condensing boilers*. Center for Energy and Environment, dla Minnesota
+  Department of Commerce. Strojenie kotłów, które już kondensowały, dało 1,9 % (s. 8), „nie
+  uzasadnione”: „nie warto włączać” przy dobrej kondensacji; w pobliżu granicy 1 %.
+- Arena, L. (2012). *In-field performance of condensing boilers*. Steven Winter Associates,
+  spotkanie US DOE Building America. Kondensacja przez 59–69 % czasu z kompensacją pogodową,
+  ponad 96 % po optymalizacji, zysk około 3 %: kotłowi, który kondensuje, zostaje niewiele.
+- Arena, L. (2013). *Measure guideline: condensing boilers — control strategies …*. NREL, US DOE
+  Building America. Punkty rosy według paliwa, 130 / 125 / 115 °F (54,4 / 51,7 / 46,1 °C): progi
+  kondensacji gazu ziemnego, LPG i oleju.
+- Butcher, T. A. (2004). *Hydronic baseboard thermal distribution system with outdoor reset
+  control to enable the use of a condensing boiler*. Brookhaven National Laboratory. Z
+  kompensacją pogodową kondensowało 96 / 90 / 80 % sezonowego obciążenia na gazie / propanie /
+  oleju: „dobra kondensacja” od 90 / 85 / 75 %, około 6 punktów niżej.
+- Department for Business, Energy and Industrial Strategy (2022). *Improving boiler standards and
+  efficiency* (konsultacje).
+  [GOV.UK](https://www.gov.uk/government/consultations/improving-boiler-standards-and-efficiency).
+  Powrót poniżej punktu rosy, około 55 °C, „przez większą część roku” (s. 15): próg gazu i „mało
+  kondensacji” poniżej połowy czasu.
+- BRE dla Department for Business, Energy and Industrial Strategy (2023). *The Government's
+  Standard Assessment Procedure for Energy Rating of Dwellings*, SAP 10.2, tabele D1–D3
+  (s. 58–60). Sprawność kotła według projektowej temperatury powrotu i paliwa: średni powrót
+  pokazany obok udziału kondensacji.
+- Loughborough University i inni dla Department for Business, Energy and Industrial Strategy
+  (2022). *Technical Evaluation of SMETER Technologies (TEST)*. W ślepej próbie mierników strat
+  ciepła metoda 7-dniowa rozrzucała się o ±33 %, 21-dniowe o 15–28 % (s. 92): werdykt z mniej niż
+  21 dni z ogrzewaniem jest wstępny.
+- Landry, R., Sui, D., Quinnell, J., Lutz, A. (2016). *Commercial condensing boiler
+  optimization*. Center for Energy and Environment, dla Minnesota Department of Commerce. Wyniki
+  w pasmach temperatury zewnętrznej co 5 °F, ważone godzinami typowego roku (s. 21): pasma
+  temperatury zewnętrznej werdyktu, każde ważone godzinami sezonu.
+- Rozporządzenie delegowane Komisji (UE) nr 811/2013, załącznik VII, tabela 12, „European
+  reference heating season under average, colder and warmer climate conditions”, i rozporządzenie
+  Komisji (UE) nr 813/2013, załącznik I. 4 910 godzin klimatu przeciętnego od −10 do +15 °C:
+  sezon, do którego werdykt waży swoje pasma, dopóki nie zachowa pełnego roku dni. Z obciążeniem
+  częściowym: w sezonie 30 % czasu grzania poniżej mocy minimalnej odpowiada mocy minimalnej około
+  0,3 obciążenia projektowego (wyliczone); udział z jednego miesiąca może różnić się od sezonowego
+  dwukrotnie, więc obciążenie ocenia się ze wszystkich zachowanych dni.
+
 ## Bezpieczeństwo i jakość danych
 
 - Adnan, N. A. (2013). *Performance assessment and systematic design of industrial alarm systems*.
@@ -112,6 +282,25 @@ pliki nie są trzymane w repozytorium. Przy każdej pozycji: co wtyczka z niej b
   wiadomościami mastera.
 - EEMUA 191, *Alarm systems – a guide to design, management and procurement*, wyd. 4 (2024).
   Histereza alarmów.
+- Theben (2022). *KNX Handbuch EU 1 KNX*, s. 14, 32. Temperatura zewnętrzna wysyłana po magistrali
+  jest nadzorowana przez 5 do 60 minut, co najmniej dwa razy dłużej niż jej cykl wysyłania, potem
+  uznana za utraconą i rusza program awaryjny: utrzymanie temperatury zewnętrznej przez 1 godzinę,
+  zgłoszenie naprawy po 15 minutach.
+- Viessmann. *Fehlercodes für Vitodens 200-W und 300-W* (strona kodów błędów), kody 10, 18, 19: przy
+  uszkodzeniu czujnika zewnętrznego albo utracie łączności czujnika radiowego kocioł od razu
+  reguluje według 0 °C na zewnątrz. Danfoss (2021). *ECL Comfort 210/296/310, aplikacja
+  A231/A331*, AQ000086469805en, s. 25: 0 °C przy braku lub zwarciu czujnika. tekmar. *Mixing
+  Control 360*, D 360, s. 19: 0 °C. Siemens. *RVL470, dokumentacja podstawowa*, s. 11: stałe 0 °C i
+  sygnał błędu. Żaden producent nie trzyma odczytu przez godziny: utrzymanie temperatury
+  zewnętrznej; większość przyjmuje 0 °C, czego ta wtyczka nie robi (mroźny dzień).
+- Buderus (2012). *Logamatic 4321/4322 Serviceanleitung*, 6 720 803 705, §23 s. 54 i §8.1 s. 18:
+  przy uszkodzeniu czujnika przyjmowana jest minimalna temperatura zewnętrzna (domyślnie −10 °C).
+  Remeha (2021). *Servicehandleiding Tzerra Ace*, 7680249 v.05, s. 15, 19: bez czujników górny
+  punkt krzywej (CP010). Punkt projektowy przy utracie temperatury zewnętrznej: wartość na mroźny
+  dzień przy −15 °C.
+- Stiebel Eltron (2020). *EAC 5 charge controller, operation and installation*, s. 10, 60: po utracie
+  czujnika i prognozy efektywna temperatura zewnętrzna zapisywana co 24 godziny. Średnia z
+  ostatniej doby po utrzymaniu.
 
 ## Kocioł i regulatory pokoi
 

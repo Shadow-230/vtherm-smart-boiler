@@ -35,7 +35,8 @@ def test_a_gateway_zero_is_unknown_for_pressure_and_every_measured_temperature()
     """PB-21: an OpenTherm Gateway shows 0 after a PIC reset (and for good where the boiler
     never answers an ID) — for pressure and every measured temperature it is unknown; a
     setpoint's 0 is a value (a hand-back, no request); binary and counter signals are apart —
-    but the boiler's own ignition counts (I14.14), which a reset's 0 would make look reset."""
+    the boiler's ignition counts (I14.14) included: their true 0 is common, and a reset's 0 then
+    the count again is told apart where they are judged (``counter_rises``)."""
     measured = {
         Signal.PRESSURE,
         Signal.FLOW,
@@ -43,12 +44,14 @@ def test_a_gateway_zero_is_unknown_for_pressure_and_every_measured_temperature()
         Signal.FLUE_GAS,
         Signal.OUTDOOR,
         Signal.ROOM_TEMPERATURE,
-        Signal.FAILED_IGNITIONS,
-        Signal.FLAME_LOSSES,
+        Signal.DHW_TEMPERATURE,  # I14.20
     }
     assert {s for s, spec in SIGNAL_SPECS.items() if spec.gateway_zero_unknown} == measured
     assert not SIGNAL_SPECS[Signal.CH_SETPOINT].gateway_zero_unknown
     assert not SIGNAL_SPECS[Signal.ROOM_SETPOINT].gateway_zero_unknown
+    # I14.20: no hot-water setpoint lies below 10 °C — a gateway's 0 is none either.
+    assert not SIGNAL_SPECS[Signal.DHW_SETPOINT].plausible(0.0)
+    assert SIGNAL_SPECS[Signal.DHW_SETPOINT].plausible(55.0)
 
 
 def test_water_below_freezing_is_implausible() -> None:
@@ -205,7 +208,8 @@ def test_a_gateway_outdoor_zero_far_from_the_last_reading_or_first_is_unknown() 
     assert memory.read(0.0) is None
     states = _outdoor_run([8.0] + [0.0] * 8)
     assert states[1].source is OutdoorSource.HELD
-    assert states[-1].source is OutdoorSource.NONE  # unknown, as before: the hold then ends
+    # Unknown, as before: the hold then ends — without a day's mean, the cold day (I14.11).
+    assert states[-1].source is OutdoorSource.COLD_DAY
 
 
 def test_a_gateway_outdoor_zero_after_an_unknown_state_is_unknown() -> None:

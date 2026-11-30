@@ -4,7 +4,8 @@
 // the 14 days kept; a drag across them zooms in. The list below tells each entry with its reasons,
 // filtered by group. The reasons and names are the plugin's own texts.
 import { LitElement, css, html, nothing, svg, type TemplateResult } from "lit";
-import { formatNumber } from "./format";
+import { formatNumber, formatTemperature } from "./format";
+import { toShown } from "./units";
 import {
   DAY_MS,
   GROUPS,
@@ -23,7 +24,9 @@ import {
   type JournalEntry,
   type Span,
 } from "./journal";
+import { errorText } from "./errors";
 import { localize } from "./localize";
+import { Reconnect } from "./reconnect";
 import { entityText, type Localize } from "./status";
 import { profileZone } from "./time";
 import { clock } from "./timeline";
@@ -68,6 +71,7 @@ export class SmartBoilerJournal extends LitElement {
   /** How many entries the list shows. */
   declare limit: number;
   private timer: number | undefined;
+  private readonly retry = new Reconnect(this, () => this.hass?.connection);
   private now = Date.now();
 
   constructor() {
@@ -107,9 +111,11 @@ export class SmartBoilerJournal extends LitElement {
       this.answer = await this.hass.callWS<JournalAnswer>({ type: "vtherm_smart_boiler/journal" });
       this.now = Date.now();
       this.error = "";
+      this.retry.done("journal");
     } catch (err) {
-      const message = (err as { message?: unknown })?.message;
-      this.error = this.t("journal.error", { message: typeof message === "string" ? message : String(err) });
+      // A dropped connection: the tab keeps what it shows and reads again once it is back.
+      if (this.retry.dropped(err, "journal", () => this.fetchJournal())) return;
+      this.error = this.t("journal.error", { message: errorText(err, this.hass?.language) });
     }
   }
 
@@ -155,7 +161,7 @@ export class SmartBoilerJournal extends LitElement {
   }
 
   private water(value: number | undefined): string {
-    return value == null ? "—" : `${formatNumber(value, this.language, 1)} °C`;
+    return formatTemperature(value, this.language); // I14.13: in Home Assistant's unit
   }
 
   /** What an entry says, and why. */
@@ -301,7 +307,9 @@ export class SmartBoilerJournal extends LitElement {
         <div class="label lane-call">${this.t("journal.lane_call")}</div>
         <div class="label lane-water">
           ${this.t("journal.lane_water")}
-          <span class="muted small">${formatNumber(low, this.language, 0)}–${formatNumber(high, this.language, 0)} °C</span>
+          <span class="muted small"
+            >${formatNumber(toShown(low), this.language, 0)}–${formatTemperature(high, this.language, 0)}</span
+          >
         </div>
         <div class="label lane-alarm" style="height: ${rows * 12 + 12}px">${this.t("journal.lane_alarm")}</div>
         <div class="label lane-settings">${this.t("journal.lane_settings")}</div>
@@ -410,6 +418,7 @@ export class SmartBoilerJournal extends LitElement {
             ? html`${zoomText} <button class="link" @click=${() => (this.zoom = null)}>${this.t("journal.unzoom")}</button>`
             : this.t("journal.hint", { days: String(answer?.days ?? 14), max: formatNumber(answer?.max ?? 2000, lang, 0) })}
         </p>
+        ${this.retry.waiting ? html`<p class="muted small">${this.t("panel.reconnecting")}</p>` : nothing}
         ${this.error
           ? html`<p class="error" role="alert">${this.error}</p>`
           : !answer

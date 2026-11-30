@@ -5,8 +5,15 @@
   ?lang=en|pl, ?dark=1, ?user=1 (a user who is not an administrator), ?dhw=1 (hot water),
   ?combi=1 (a combi boiler), ?flame=0 (called for heat, the burner between burns), ?one=1 (one
   circuit straight from the boiler feeding radiators and underfloor, the boiler's own maximum
-  65 °C below the circuit's 70 °C),
-  ?cards=1&column=340 (the cards in one dashboard column of that width, in px).
+  65 °C below the circuit's 70 °C), ?circuits=4|5 (that many circuits, two of them feeding
+  radiators and underfloor, one taking heat), ?nomod=1 (no modulation signal mapped),
+  ?cards=1&column=340 (the cards in one dashboard column of that width, in px), ?fresh=1 (a
+  fresh entry: the default curve, slope 1.2, and VT's thresholds not picked), ?heatnow=1|waiting|
+  done|limit|retrying|not_returned (the plugin's built-in "heat now" in place of the user's script:
+  ready, a run waiting for the charge, the last run done 25 minutes ago and the next waiting the
+  30 minutes between runs, the runs of the day used, a failed return waiting for its next try, the
+  return's three tries spent), ?f=1 (Home Assistant in °F: its
+  converted states and the plugin's attributes in °F, the boiler's own sensors in their °C).
 -->
 <html lang="en">
 <head>
@@ -40,6 +47,11 @@
   const query = new URLSearchParams(location.search);
   const lang = query.get("lang") || "pl";
   if (query.get("dark")) document.body.classList.add("dark");
+  // I14.13: ?f=1 — Home Assistant in °F. What Home Assistant converts (the plugin's temperature
+  // sensors) and the plugin's attributes are in °F; the boiler's sensors keep their own °C.
+  const f = Boolean(query.get("f"));
+  const T = (c) => (f ? Math.round((c * 1.8 + 32) * 10) / 10 : c);
+  const U = f ? "°F" : "°C";
   const entity = (id, state, attributes = {}) =>
     [id, { entity_id: id, state, attributes, last_changed: "", last_updated: "" }];
   // The rooms VT hands over, as the plugin's installation names them; the page reads none of
@@ -50,39 +62,60 @@
   const states = Object.fromEntries([
     entity("sensor.control_state", "heating", {
       reasons_text: lang === "pl" ? "pokoje wołają o ciepło, woda według krzywej" : "rooms call for heat, water from the curve",
-      target: 41.1, curve_outdoor: 3.8, curve_room: 21,
+      target: T(41.1), curve_outdoor: T(3.8), curve_room: 21,
     }),
     entity("switch.control", "on"),
-    entity("sensor.control_setpoint", "41.0", { requested: 41.0, read_back: 41.0 }),
+    // VT's central boiler's two thresholds (I14.12): VT's own number entities.
+    entity("number.vt_devices", "1", { min: 0, max: 9, step: 1, mode: "box" }),
+    entity("number.vt_power", "4.0", { min: 0, max: 10000, step: 0.1, unit_of_measurement: "kW" }),
+    entity("sensor.control_setpoint", String(T(41.0)), { unit_of_measurement: U, requested: T(41.0), read_back: T(41.0) }),
     entity("binary_sensor.boiler_called", "on"),
-    entity("sensor.flow", "40.6"),
-    entity("sensor.return", "34.2"),
-    entity("sensor.outdoor", "3.8"),
+    entity("sensor.flow", "40.6", { unit_of_measurement: "°C" }),
+    entity("sensor.return", "34.2", { unit_of_measurement: "°C" }),
+    entity("sensor.outdoor", "3.8", { unit_of_measurement: "°C" }),
     entity("sensor.pressure", "1.6"),
     entity("binary_sensor.flame", query.get("flame") === "0" ? "off" : "on"),
     entity("sensor.modulation", "34"),
     entity("binary_sensor.dhw", query.get("dhw") ? "on" : "off"),
-    entity("sensor.calling", "2", { calling_zones: [zones[0], zones[1]], calling_circuits: circuitsOf([zones[0], zones[1]]) }),
+    // Hot water (I14.20): the boiler's own readings and the user's own controls, sample values.
+    entity("sensor.dhw_temperature", query.get("dhw") ? "50.8" : "52.4", { unit_of_measurement: "°C" }),
+    entity("sensor.dhw_setpoint", "55", { unit_of_measurement: "°C" }),
+    entity("number.dhw_setpoint", "55", { min: 40, max: 65, step: 1, unit_of_measurement: "°C", friendly_name: lang === "pl" ? "Zadana c.w.u." : "Hot-water setpoint" }),
+    entity("binary_sensor.dhw_enabled", "on"),
+    entity("switch.dhw_enable", "on", { friendly_name: lang === "pl" ? "C.w.u. włącz" : "Hot water on" }),
+    entity("script.heat_now", "off", { friendly_name: lang === "pl" ? "skrypt „Grzej wodę”" : "“Heat water” script" }),
+    entity("sensor.calling", "2", {
+      calling_zones: [zones[0], zones[1]],
+      // ?circuits=4|5: the ground floor's rooms call too.
+      calling_circuits: [...circuitsOf([zones[0], zones[1]]), ...(query.get("circuits") ? ["ground"] : [])],
+    }),
     entity("sensor.starts_per_hour", "1.6", { unit_of_measurement: "/h" }),
     entity("sensor.median_burn", "17", { unit_of_measurement: "min" }),
     entity("sensor.short_burn_share", "9", { unit_of_measurement: "%" }),
     entity("sensor.burner_hours", "8.7", { unit_of_measurement: "h" }),
     entity("sensor.condensing_share", "96", { unit_of_measurement: "%" }),
-    entity("sensor.gas_per_degree_day", "0.44", { unit_of_measurement: "m³/K·d" }),
-    entity("sensor.degree_days", "96", { unit_of_measurement: "K·d" }),
+    entity("sensor.gas_per_degree_day", String(f ? 0.24 : 0.44), { unit_of_measurement: `m³/${U}·d` }),
+    entity("sensor.degree_days", String(f ? 173 : 96), { unit_of_measurement: `${U}·d` }),
     entity("sensor.change_report", "7", {
       unit_of_measurement: "%", unit: "m³", previous: 6.1, current: 6.56,
       contributions: { weather: 0.41, dhw: -0.08, settings: 0.09, other: 0.04 },
       not_judged: [], other_within_normal: true,
     }),
-    entity("sensor.verdict", "worth_it", {
-      monitoring_since: "2026-10-02T06:00:00+00:00", days_left_out: 3,
+    entity("sensor.verdict", "not_worth_it", {
+      monitoring_since: "2026-10-02T06:00:00+00:00", days_left_out: 3, provisional: true, heating_days: 12,
+      season_unseen: 0.48, season_reference: "average_climate",
       reasons: [
-        { code: "good_condensing", kind: "fine", value: 0.96, limit: 0.5 },
-        { code: "frequent_starts", kind: "problem", value: 3.4, limit: 3, changed_by_control: true },
-        { code: "short_burns", kind: "problem", value: 0.46, limit: 0.3, changed_by_control: false },
-        { code: "load_unknown", kind: "missing", value: null, limit: null, detail: "estimate_only" },
+        {
+          code: "start_loss_high", kind: "problem", value: 0.012, limit: 0.01, changed_by_control: false,
+          short_share: 0.46, very_short_share: 0.18,
+        },
+        { code: "load_often_below_min_power", kind: "info", value: 0.34, limit: 0.3, min_to_design: 0.35 },
+        { code: "few_starts", kind: "fine", value: 1.2, limit: 1.5 },
+        { code: "good_condensing", kind: "fine", value: 0.96, limit: 0.9, mean_return: f ? 106 : 41 },
       ],
+      sizing: {
+        min_power_kw: 3.5, max_power_kw: 28, design_load_kw: 10, design_outdoor: f ? 5 : -15, min_to_design: 0.35,
+      },
     }),
     entity("sensor.signal_problems", "1", {
       signals: {
@@ -98,26 +131,39 @@
     entity("binary_sensor.link_lost", "off"),
     entity("binary_sensor.long_burn", "off", { reason: null }),
     entity("binary_sensor.outdoor_problem", "off", { status: "ok" }),
-    entity("sensor.loss", "0.182", {
-      unit_of_measurement: "kW/K", source: "entered", confidence: 1, entered: 0.182, measured: 0.214,
-      measured_confidence: 0.71, measured_range: [0.171, 0.257], mismatch: true,
+    entity("sensor.loss", f ? "0.101" : "0.182", {
+      unit_of_measurement: `kW/${U}`, source: "entered", confidence: 1, entered: f ? 0.101 : 0.182,
+      measured: f ? 0.119 : 0.214, measured_confidence: 0.71,
+      measured_range: f ? [0.095, 0.143] : [0.171, 0.257], mismatch: true,
     }),
-    entity("sensor.threshold", "15.5", {
-      unit_of_measurement: "°C", source: "measured", confidence: 0.82, entered: null, measured: 15.5,
+    entity("sensor.threshold", String(T(15.5)), {
+      unit_of_measurement: U, source: "measured", confidence: 0.82, entered: null, measured: T(15.5),
       measured_confidence: 0.82, mismatch: false,
     }),
-    entity("sensor.lowest_water", "38", {
-      unit_of_measurement: "°C", state: "suggestion", counted_burns: 64, short_share: 46, reference: 41.2,
-      source: "ch_setpoint", window_days: 14, missing: [], estimate_from_power: 36,
+    entity("sensor.lowest_water", String(T(38)), {
+      unit_of_measurement: U, state: "suggestion", counted_burns: 64, short_share: 46, reference: T(41.2),
+      source: "ch_setpoint", window_days: 14, missing: [], estimate_from_power: T(36),
     }),
     entity("button.reset_loss", "unknown"),
     entity("button.reset_threshold", "unknown"),
   ]);
   const combi = query.get("combi");
   const one = query.get("one");
+  // ?circuits=4|5: that many circuits sharing the width: one feeding radiators and underfloor
+  // straight from the boiler, taking heat, next to one behind other automation's mixer, which
+  // needs 55 °C; another feeding both behind its own mixer; at five, an underfloor one behind a
+  // thermostatic valve — the longest words under the circuits.
+  const many = Math.min(5, Math.max(0, Number(query.get("circuits")) || 0));
+  const sampleCircuit = (id, pl, en, control, emitters, extra = {}) => ({
+    id, name: lang === "pl" ? pl : en, control, fixed_temperature: null, max_flow: null, needed: null,
+    zones: emitters.map((emitter, k) => ({ entity_id: `climate.${id}_${k}`, emitter })),
+    ...extra,
+  });
+  const fresh = query.get("fresh");
+  const heatnow = query.get("heatnow");
   const installation = {
     entry_id: "sample", title: "Boiler",
-    boiler: combi ? { type: "combi", dhw: "combi", condensing: true } : { type: "single_tank", dhw: "storage", condensing: true },
+    boiler: combi ? { type: "combi", dhw: "combi", condensing: true, dhw_priority: true } : { type: "single_tank", dhw: "storage", condensing: true, dhw_priority: true },
     circuits: [
       {
         id: "radiators", name: lang === "pl" ? "Grzejniki" : "Radiators", control: "unmixed_shared",
@@ -132,11 +178,22 @@
         fixed_temperature: 35, max_flow: 45, needed: null,
         zones: [zones[0], zones[3]].map((z) => ({ entity_id: z, emitter: "underfloor" })),
       },
-    ].slice(0, one ? 1 : 2),
+    ].slice(0, one || many ? 1 : 2).concat(many ? [
+      sampleCircuit("ground", "Parter", "Ground floor", "unmixed_shared", ["radiator", "underfloor"]),
+      sampleCircuit("garage", "Garaż", "Garage", "separate", ["radiator"], { needed: 55 }),
+      sampleCircuit("annex", "Oficyna", "Annex", "separate", ["radiator", "underfloor"]),
+      sampleCircuit("workshop", "Warsztat", "Workshop", "passive_fixed", ["underfloor"], { fixed_temperature: 35 }),
+    ].slice(0, many - 1) : []),
     signals: {
       flame: "binary_sensor.flame", flow: "sensor.flow", return: "sensor.return", outdoor: "sensor.outdoor",
       modulation: "sensor.modulation", dhw_active: "binary_sensor.dhw", pressure: "sensor.pressure",
       ch_active: "binary_sensor.ch",
+      dhw_temperature: "sensor.dhw_temperature", dhw_setpoint: "sensor.dhw_setpoint",
+      dhw_enabled: "binary_sensor.dhw_enabled",
+    },
+    hot_water_controls: {
+      dhw_setpoint_control: "number.dhw_setpoint", dhw_enable_control: "switch.dhw_enable",
+      ...(heatnow ? {} : { dhw_heat_now: "script.heat_now" }),
     },
     weather: null,
     heat_demand: "input_boolean.vt_boiler",
@@ -160,22 +217,39 @@
     },
     short_burn_min: 10,
     curve: {
-      entered: true, design_outdoor: -15, design_flow: 55, room: 20, exponent: 1.3, offset: 0,
-      hard_min: 20, hard_max: one ? 90 : 70, circuit_max: one ? 70 : null, boiler_max: one ? 65 : null, room_auto: true,
+      slope: fresh ? 1.2 : 0.95, shift: fresh ? 0 : 1.5, design_outdoor: -15,
+      design_flow: fresh ? 62 : 54.75, room: 20,
+      hard_min: query.get("nolowest") ? null : 20, hard_max: one ? 90 : 70, circuit_max: one ? 70 : null, boiler_max: one ? 65 : null,
       comfort_correction: false, correction_max_k: 3, advanced: true,
+      ramp_k_per_min: 1, decision_interval_min: 5,
+      // I14.13: as the settings' form shows them, in Home Assistant's unit.
+      page: {
+        slope: { min: 0.2, max: 4, step: 0.05, unit: null, value: fresh ? 1.2 : 0.95 },
+        shift: f
+          ? { min: -27, max: 27, step: 1, unit: "°F", value: fresh ? 0 : 3 }
+          : { min: -15, max: 15, step: 0.5, unit: "°C", value: fresh ? 0 : 1.5 },
+        ramp_k_per_min: f
+          ? { min: 0.2, max: 18, step: 0.1, unit: "°F/min", value: 1.8 }
+          : { min: 0.1, max: 10, step: 0.1, unit: "°C/min", value: 1 },
+        decision_interval_min: { min: 1, max: 30, step: 1, unit: "min", value: 5 },
+      },
     },
+    vt_thresholds: fresh ? { devices: null, power: null } : { devices: "number.vt_devices", power: "number.vt_power" },
   };
+  if (query.get("nomod")) delete installation.signals.modulation;
   // Stand-ins for the plugin's curve and the recorder's history — sample arithmetic only.
+  // I14.11: the water at 20 °C outdoors is 20 °C plus the shift, rising by the slope per degree
+  // colder, gently bent (1.2).
   const sampleCurve = (m) => {
-    const room = m.room ?? 20, dOut = m.design_outdoor ?? -15, dFlow = m.design_flow ?? 55;
-    const offset = m.offset ?? 0;
+    const settings = installation.curve;
+    const slope = m.slope ?? settings.slope, shift = m.shift ?? settings.shift;
     const points = [];
     for (let o = m.outdoor_from; o <= m.outdoor_to + 1e-9; o += m.step) {
-      const load = Math.max(0, (room - o) / (room - dOut));
-      const water = room + (dFlow - room) * Math.pow(load, 1 / 1.3) + offset;
+      const load = Math.max(0, (20 - o) / 35);
+      const water = 20 + shift + slope * 35 * Math.pow(load, 1 / 1.2);
       points.push([o, Math.min(70, Math.max(20, water))]);
     }
-    const problems = dFlow < room + 5 ? ["design_flow_too_low"] : [];
+    const problems = 20 + shift + slope * 35 <= settings.hard_min ? ["hard_min_not_below_design_flow"] : [];
     return { points, problems };
   };
   const sampleHistory = () => {
@@ -184,7 +258,7 @@
     for (let h = 168; h > 0; h -= 2) {
       const outdoor = 1.5 + 3.5 * Math.cos((2 * Math.PI * ((h % 24) - 9)) / 24) - 2 * Math.sin(h / 30);
       const room = h % 24 < 7 ? 19 : 21;
-      out.push({ s: "heating", lu: now - h * 3600, a: { curve_outdoor: outdoor, target: sampleCurve({ room, outdoor_from: outdoor, outdoor_to: outdoor, step: 1 }).points[0][1] + (Math.sin(h) - 0.5) } });
+      out.push({ s: "heating", lu: now - h * 3600, a: { curve_outdoor: T(outdoor), target: T(sampleCurve({ room, outdoor_from: outdoor, outdoor_to: outdoor, step: 1 }).points[0][1] + (Math.sin(h) - 0.5)) } });
     }
     return { "sensor.control_state": out };
   };
@@ -205,18 +279,29 @@
       const sp = sampleCurve({ room, outdoor_from: o, outdoor_to: o, step: 1 }).points[0][1];
       const flow = dhw ? 60 : on ? sp + 1 : room + 6;
       const ret = flow - (on ? 6.5 : 2);
-      push("sensor.flow", flow.toFixed(1), null, lu);
-      push("sensor.return", ret.toFixed(1), null, lu);
-      push("sensor.outdoor", o.toFixed(1), null, lu);
+      // The first state carries the attributes, as Home Assistant's history gives them.
+      const celsius = k === 144 ? { unit_of_measurement: "°C" } : null;
+      push("sensor.flow", flow.toFixed(1), celsius, lu);
+      push("sensor.return", ret.toFixed(1), celsius, lu);
+      push("sensor.outdoor", o.toFixed(1), celsius, lu);
       push("binary_sensor.flame", on ? "on" : "off", null, lu);
       push("binary_sensor.dhw", dhw ? "on" : "off", null, lu);
-      push("sensor.modulation", on ? "34" : "0", null, lu);
+      // Higher at a burn's start and in the cold morning, full for hot water; 0 while off, as
+      // many boilers report it — the modulation card breaks its line there.
+      const modulation = dhw ? 96 : (k % 4 === 1 ? 58 : 31) + 14 * Math.cos((2 * Math.PI * (c - 7)) / 24);
+      push("sensor.modulation", on ? String(Math.round(modulation)) : "0", null, lu);
+      // The tank cools between its two charges, from the setpoint, and is charged back to it.
+      const since = (c - (c >= 19.7 || c < 7.0 ? 19.7 : 7.0) + 24) % 24;
+      const tank = dhw ? 49.5 + (c - (c >= 19.5 ? 19.5 : 6.8)) * 27 : Math.max(47, 55 - 0.5 * since);
+      push("sensor.dhw_temperature", tank.toFixed(1), celsius, lu);
+      push("sensor.dhw_setpoint", "55", celsius, lu);
+      push("binary_sensor.dhw_enabled", "on", null, lu);
       push("binary_sensor.boiler_called", calls.length ? "on" : "off", null, lu);
       push("input_boolean.vt_boiler", calls.length ? "on" : "off", null, lu);
       push("binary_sensor.ch", on && !dhw ? "on" : "off", null, lu);
       // The rooms calling are not recorded; the circuits they are on are.
       push("sensor.calling", String(calls.length), { calling_circuits: circuitsOf(calls) }, lu);
-      push("sensor.control_setpoint", calls.length ? sp.toFixed(1) : "unknown", { requested: calls.length ? sp : null, read_back: calls.length ? sp : null }, lu);
+      push("sensor.control_setpoint", calls.length ? String(T(sp)) : "unknown", { unit_of_measurement: U, requested: calls.length ? T(sp) : null, read_back: calls.length ? T(sp) : null }, lu);
       push("sensor.control_state", calls.length ? "heating" : "idle", {
         reasons_text: calls.length ? (lang === "pl" ? "pokoje wołają o ciepło" : "rooms call for heat") : (lang === "pl" ? "żaden pokój nie woła" : "no room calls"),
         target: calls.length ? sp : null, curve_outdoor: o, curve_room: room,
@@ -336,9 +421,51 @@
     entries.sort((a, b) => a.at - b.at);
     return { entries, days: 14, max: 2000 };
   };
+  // The boiler's hot-water charges as the plugin's command answers them (I14.20) — sample values.
+  const sampleHotWater = (m) => {
+    const now = Date.now() / 1000;
+    const charge = (start, minutes, from, to) => ({
+      start, end: minutes == null ? null : start + minutes * 60, seconds: (minutes ?? 12) * 60,
+      start_seen: true, end_seen: minutes != null, temperature_start: from, temperature_end: to,
+    });
+    return {
+      mapped: true, since: m.since, min_charges: 3,
+      last: charge(now - 4.2 * 3600, 14, combi ? 38.0 : 49.5, combi ? 52.0 : 55.4),
+      ongoing: query.get("dhw") ? charge(now - 12 * 60, null, combi ? 39.0 : 49.8, null) : null,
+      count: combi ? 6 : 2, seconds: combi ? 21 * 60 : 31 * 60,
+      start_difference: combi ? null : { kelvin: 5.4, charges: 9 },
+    };
+  };
+  // The plugin's built-in "heat now" as its command answers it (I14.21) — sample values.
+  const sampleHeatNow = (phase = heatnow) => {
+    const now = Date.now() / 1000;
+    const busy = ["waiting", "retrying"].includes(phase);
+    const running = busy || phase === "not_returned";
+    return {
+      available: true, runs_max: 5, wait_s: 180, pause_s: 15, failed_since: phase === "retrying" ? now - 60 : null,
+      cooldown_s: 1800, tries_max: 3, retry_s: 180,
+      difference: { kelvin: 5.4, source: "observed" },
+      phase: running || phase === "done" ? phase : "idle",
+      refusal: busy ? "busy" : phase === "not_returned" ? "not_back" : phase === "limit" ? "limit"
+        : phase === "done" ? "cooldown" : null,
+      runs_left: phase === "limit" ? 0 : running || phase === "done" ? 3 : 4,
+      // The run done 25 minutes ago: possible again 30 minutes after it; the oldest of the day's
+      // five runs drops out in 3 hours.
+      possible_at: phase === "done" ? now + 5 * 60 : phase === "limit" ? now + 3 * 3600 : null,
+      plan: { original: 55, raised: 62, unit: "°C" },
+      run: running
+        ? { original: 55, raised: 62, unit: "°C", started_at: now - 40, tries: { waiting: 0, retrying: 1 }[phase] ?? 3 }
+        : null,
+      next_try_at: phase === "retrying" ? now + 100 : null,
+      outcome: phase === "done"
+        ? { at: now - 25 * 60, started: true, raise_confirmed: true, left: false, recovered: false, seen_back: false, original: 55, unit: "°C" }
+        : null,
+    };
+  };
   const stateText = { heating: { pl: "Grzanie", en: "Heating" }, idle: { pl: "Postój", en: "Idle" } };
   const hass = {
     language: lang, locale: { language: lang }, user: { is_admin: query.get("user") !== "1" }, states,
+    config: { unit_system: { temperature: U } },
     themes: { darkMode: Boolean(query.get("dark")) },
     callWS: async (m) =>
       m.type === "vtherm_smart_boiler/burns" ? sampleBurns()
@@ -346,6 +473,10 @@
       : m.type === "vtherm_smart_boiler/days" ? sampleWeeks()
       : m.type === "vtherm_smart_boiler/curve/save" ? ((window.lastSave = m), { saved: true, errors: {} })
       : m.type === "vtherm_smart_boiler/curve" ? sampleCurve(m)
+      : m.type === "vtherm_smart_boiler/hot_water" ? sampleHotWater(m)
+      : m.type === "vtherm_smart_boiler/heat_now" ? sampleHeatNow()
+      : m.type === "vtherm_smart_boiler/heat_now/start"
+        ? ((window.lastStart = m), { ...sampleHeatNow("waiting"), refused: null })
       : m.type === "history/history_during_period"
         ? (m.entity_ids.length > 1 ? sampleDay(m) : sampleHistory())
       : installation,
@@ -361,16 +492,33 @@
       return (key) => flat[key] ?? "";
     },
   };
+  // ?drop=1: the connection drops as the page opens (the owner's report of 2026-11-30): every read
+  // fails as Home Assistant's library fails it, until window.reconnect() brings the connection back.
+  if (query.get("drop")) {
+    const listeners = [];
+    const read = hass.callWS;
+    let down = true;
+    hass.connection = {
+      addEventListener: (event, listener) => event === "ready" && listeners.push(listener),
+      removeEventListener: (event, listener) => listeners.includes(listener) && listeners.splice(listeners.indexOf(listener), 1),
+    };
+    hass.callWS = (m) =>
+      down ? Promise.reject({ type: "result", success: false, error: { code: 3, message: "Connection lost" } }) : read(m);
+    window.reconnect = () => {
+      down = false;
+      listeners.slice().forEach((listener) => listener(hass.connection));
+    };
+  }
   const panel = document.querySelector("vtherm-smart-boiler-panel");
   if (query.get("cards")) {
-    // ?cards=1: the four cards on a dashboard-like grid instead of the page.
+    // ?cards=1: the cards on a dashboard-like grid instead of the page.
     panel.remove();
     document.documentElement.lang = lang;
     const grid = document.createElement("div");
     grid.className = "dashboard";
     const column = Number(query.get("column"));
     if (column > 0) grid.style.gridTemplateColumns = `${column}px`;
-    for (const tag of ["status", "schematic", "curve", "day"].map((p) => `vtherm-smart-boiler-${p}-card`)) {
+    for (const tag of ["status", "schematic", "curve", "day", "modulation"].map((p) => `vtherm-smart-boiler-${p}-card`)) {
       const card = document.createElement(tag);
       card.setConfig({});
       card.hass = hass;

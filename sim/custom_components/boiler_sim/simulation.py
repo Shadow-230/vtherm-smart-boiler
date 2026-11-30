@@ -15,17 +15,24 @@ It wraps the plant (``plant``) with what a real installation adds around it:
   switched off closes its valve, one in VT's "sleep" holds it open (S-05);
 - a wall thermostat on the gateway, with its own setting and program (``thermostat``);
 - hot water runs, faults the boiler reports as stopping it, and faults for scenarios — a failed
-  signal, another controller writing, a boiler ignoring writes.
+  signal, another controller writing, a boiler ignoring writes;
+- optionally a hot-water tank the boiler charges by its own setpoint and switch-on difference
+  (``tank``), whose setpoint a writable entity changes and the gateway keeps;
+- the boiler's own ignition counts, OpenTherm IDs 113 (unsuccessful burner starts) and 114 (flame
+  signal too low), raised by a scenario and reset as a service technician resets them; the
+  gateway shows them 0 after its reset until its poll reads them again.
 
 It records every command it receives; only writes of type persistent count as persistent, and
-heating on/off writes have their own counter (P-113).
+heating on/off writes have their own counter (P-113). What a boiler and its gateway keep through
+a restart — the tank's setpoint and the ignition counts — is in ``memory``.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
+from typing import Any
 
 from .plant import HOUR, Plant, PlantOutput, Request, WithoutOverride, boiler_setpoint
 from .profiles import (
@@ -38,6 +45,7 @@ from .profiles import (
     underfloor_zones,
 )
 from .relay import RelayModel, StartUp
+from .tank import Tank, TankSetup
 from .thermostat import WallKind, WallThermostat
 from .tpi import TpiConfig, TpiZone
 
@@ -76,6 +84,9 @@ GATEWAY_CARRIED = frozenset(
         "fault_indication",
     }
 )
+# The boiler's ignition counts (OpenTherm IDs 113 and 114): unsigned 16-bit, wrapping past this.
+COUNTER_WRAP = 65536
+COUNTERS = ("failed_ignitions", "flame_losses")
 
 
 class Topology(StrEnum):
@@ -132,6 +143,7 @@ class SimConfig:
     relay: RelaySetup | None = None  # an on/off boiler switched by a relay
     restart_lockout_s: float | None = None  # the boiler profile's own, unless given
     tpi: TpiConfig = field(default_factory=TpiConfig)
+    tank: TankSetup | None = None  # a hot-water tank the boiler charges (``tank``)
 
 
 @dataclass
@@ -204,6 +216,8 @@ class Simulation:
         )
         wall = config.wall_thermostat
         self.wall = None if wall is None else WallThermostat(wall)
+        self.tank = None if config.tank is None else Tank(config.tank)
+        self.counters = dict.fromkeys(COUNTERS, 0)  # the boiler's ignition counts (IDs 113, 114)
         self.commands = Commands()
         self.t = now
         self.last: PlantOutput = self._run(0.0)
@@ -249,8 +263,14 @@ class Simulation:
             self.relay.advance(t)
         self.plant.fault = bool(self.faults)
         dhw = self.dhw_until is not None and t < self.dhw_until
+        tank = self.tank
+        # The tank's charge is a hot-water run the boiler starts itself, with hot water enabled.
+        charging = tank is not None and tank.regulate(self.dhw_enable)
         openings = self._openings(t)
-        return self.plant.step(t, dt, self.outdoor, dhw, openings, self._request(t))
+        out = self.plant.step(t, dt, self.outdoor, dhw or charging, openings, self._request(t))
+        if tank is not None:
+            tank.advance(t, dt, out.power_kw if out.dhw and charging else 0.0)
+        return out
 
     def _openings(self, t: float) -> list[float]:
         plant = self.plant
@@ -338,6 +358,35 @@ class Simulation:
         if not self.gateway_reachable():
             return None
         return bool(self.faults) if fault is None else fault in self.gateway_fault_flags
+
+    def has_tank(self) -> bool:
+        return self.tank is not None
+
+    def gateway_dhw_temperature(self) -> float | None:
+        """The tank's temperature as the boiler reports it (ID 26); ``None`` while the gateway
+        is out of reach or there is no tank."""
+        if self.tank is None or not self.gateway_reachable():
+            return None
+        return self.tank.temperature
+
+    def gateway_dhw_setpoint(self) -> float | None:
+        """The hot-water setpoint the boiler confirms (ID 56); ``None`` as above."""
+        if self.tank is None or not self.gateway_reachable():
+            return None
+        return self.tank.confirmed()
+
+    def gateway_dhw_enabled(self) -> bool | None:
+        """Hot water enabled as the gateway passes it to the boiler (ID 0's master bit)."""
+        return self.dhw_enable if self.gateway_reachable() else None
+
+    def gateway_counter(self, counter: str) -> int | None:
+        """One of the boiler's ignition counts (``COUNTERS``) as the gateway shows it: 0 from
+        its reset until its poll reads it again, as its pressure; ``None`` while out of reach."""
+        if not self.gateway_reachable():
+            return None
+        if self.gateway_pressure_from is not None and self.t < self.gateway_pressure_from:
+            return 0
+        return self.counters[counter]
 
     def wall_setpoint(self) -> float | None:
         """The wall thermostat's room setpoint, as an OpenTherm thermostat sends it (ID 16)."""
@@ -502,6 +551,83 @@ class Simulation:
 
     def start_dhw(self, now: float, minutes: float) -> None:
         self.dhw_until = now + minutes * 60.0
+
+    # --- the tank and the ignition counts (J4's "heat now" and counters scenarios) ----------
+
+    def _tank(self) -> Tank:
+        if self.tank is None:
+            raise ValueError("no hot-water tank in this installation")
+        return self.tank
+
+    def dhw_setpoint_write(self, now: float, value: float) -> None:
+        """The tank's setpoint written through the user's entity: the boiler takes it at once
+        and follows it live (``tank.Tank.write``)."""
+        self._catch_up(now)
+        self._tank().write(now, value)
+
+    def draw_hot_water(self, now: float, minutes: float, l_per_min: float | None = None) -> None:
+        self._catch_up(now)
+        self._tank().draw(now, minutes, l_per_min)
+
+    def set_tank(
+        self,
+        now: float,
+        temperature: float | None = None,
+        setpoint: float | None = None,
+        difference_k: float | None = None,
+    ) -> None:
+        """The tank's temperature set at once, or the boiler's own setpoint or switch-on
+        difference changed at its panel — none of them a write through the user's entity."""
+        self._catch_up(now)
+        tank = self._tank()
+        if temperature is not None:
+            tank.temperature = temperature
+        if setpoint is not None:
+            tank.setpoint = tank.bounded(setpoint)
+        if difference_k is not None:
+            tank.difference_k = difference_k
+
+    def hold_charge(self, held: bool) -> None:
+        self._tank().held = held
+
+    def freeze_dhw_setpoint(self, frozen: bool, after_writes: int = 0) -> None:
+        tank = self._tank()
+        if frozen:
+            tank.freeze(after_writes)
+        else:
+            tank.thaw()
+
+    def ignition_faults(self, failed_starts: int = 0, flame_losses: int = 0) -> None:
+        """Failed burner starts and flame losses, each raising the boiler's own count."""
+        for counter, added in (("failed_ignitions", failed_starts), ("flame_losses", flame_losses)):
+            self.counters[counter] = (self.counters[counter] + added) % COUNTER_WRAP
+
+    def reset_counters(self) -> None:
+        """The ignition counts reset at the boiler, as a service technician resets them."""
+        self.counters = dict.fromkeys(COUNTERS, 0)
+
+    def memory(self) -> dict[str, Any]:
+        """What the boiler and its gateway keep through a restart and a crash: the tank's
+        setpoint and its writes, and the ignition counts."""
+        return {
+            "tank": None if self.tank is None else self.tank.memory(),
+            "counters": dict(self.counters),
+        }
+
+    def restore(self, data: object) -> None:
+        """Back from what ``memory`` kept; what it cannot read stays at the start's."""
+        if not isinstance(data, Mapping):
+            return
+        tank = data.get("tank")
+        if self.tank is not None and isinstance(tank, Mapping):
+            self.tank.restore(tank)
+        counters = data.get("counters")
+        if isinstance(counters, Mapping):
+            for counter in COUNTERS:
+                value = counters.get(counter)
+                if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+                    self.counters[counter] = value % COUNTER_WRAP
+        self.last = self._run(0.0)
 
     def set_topology(self, topology: Topology) -> None:
         """A gateway with or without a thermostat behind it (J4). A wall thermostat or relay

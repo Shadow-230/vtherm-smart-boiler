@@ -7,16 +7,31 @@ that moved between forms (I8: the read-backs to the boiler signals, the gateway'
 the boiler interface, the comfort correction to the curve, VT's activation delay to the
 behaviour) needs no other change here. A ``None`` value
 empties the field. Pure: the caller passes its ``rest`` — the runner's client, or a test's.
+
+I14.12: the curve's slope and shift, the ramp and the decision interval are in no settings form
+any more — the Boiler page saves them, through the plugin's own command (``save_page``). Given
+the caller's WebSocket command (``page``), ``save_options`` saves those changes there first, then
+the forms'.
 """
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from typing import Any
 
 Rest = Callable[[str, str, dict[str, Any] | None], Awaitable[tuple[int, dict[str, Any]]]]
+# A WebSocket command answered with its result; a refused one raises ``RuntimeError`` with the
+# error's code in its text (the runner's ``HA.ws_cmd``, or a test's).
+WsCmd = Callable[[dict[str, Any]], Awaitable[Any]]
 
 FLOW = "/api/config/config_entries/options/flow"
+# I14.12: what the Boiler page saves (the plugin's ``config_flow.PAGE_KEYS``), and how long a
+# save waits for the entry to run again after a reload: 30 tries, 2 s apart.
+PAGE_KEYS = ("slope", "shift", "ramp_k_per_min", "decision_interval_min")
+PAGE_COMMAND = "vtherm_smart_boiler"
+PAGE_TRIES = 30
+PAGE_WAIT_S = 2.0
 # The forms that only ask to confirm, and their answer.
 CONFIRMATIONS = {
     "control_return_confirm": {"understood": True},
@@ -62,15 +77,27 @@ async def save_options(
     required: Iterable[str] = (),
     strict: bool = True,
     note: Callable[[str], None] | None = None,
+    page: WsCmd | None = None,
 ) -> dict[str, Any]:
     """Open the options, answer ``items`` in order — an item not on the menu is passed by —
     with ``changes``, and save. Every key of ``required`` must be asked by a form on the way,
     or nothing is saved. Returns the flow's last answer, and under ``"seen"`` what each form
     showed before it was answered (a scenario puts back what it changed from it).
 
+    ``page`` (I14.12): the changes the Boiler page saves (``PAGE_KEYS``) go there first
+    (``save_page``) — a required one the page does not offer saves nothing; without ``page``
+    no form asks them.
+
     ``strict``: a refusal raises ``OptionsNotSaved``; otherwise the refusing answer is returned
     — its ``errors`` — for a scenario whose point is the refusal. Either way the flow is closed
-    and nothing is saved."""
+    and nothing is saved, but a page save made before a form refused."""
+    required = set(required)
+    if page is not None and (on_page := {k: changes[k] for k in PAGE_KEYS if k in changes}):
+        done = await save_page(page, on_page, required=required, strict=strict, note=note)
+        if done.get("errors"):
+            return done
+        required -= set(on_page)
+        changes = {k: v for k, v in changes.items() if k not in on_page}
     _status, d = await rest("POST", FLOW, {"handler": entry_id, "show_advanced_options": True})
     path = f"{FLOW}/{d['flow_id']}"
     asked: set[str] = set()
@@ -134,6 +161,62 @@ async def save_options(
     if d.get("errors") or d.get("type") != "create_entry":
         return await refused(f"save: {d.get('errors') or str(d)[:200]}", d)
     return {**d, "seen": seen}
+
+
+async def page_view(page: WsCmd) -> dict[str, Any]:
+    """The installation as the Boiler page reads it, once the entry runs: while a save reloads
+    it the plugin answers ``not_running``, and the read is tried again (``PAGE_TRIES``)."""
+    for attempt in range(PAGE_TRIES):
+        try:
+            view: dict[str, Any] = await page({"type": f"{PAGE_COMMAND}/installation"})
+            return view
+        except RuntimeError as err:
+            if "not_running" not in str(err) or attempt == PAGE_TRIES - 1:
+                raise
+            await asyncio.sleep(PAGE_WAIT_S)
+    raise AssertionError("unreachable")  # pragma: no cover
+
+
+async def save_page(
+    page: WsCmd,
+    changes: Mapping[str, Any],
+    *,
+    required: Iterable[str] = (),
+    strict: bool = True,
+    note: Callable[[str], None] | None = None,
+) -> dict[str, Any]:
+    """I14.12: the Boiler page's numbers saved as an administrator saves them on the page — the
+    plugin's own command, which drives the settings' form for the page. Only what differs from
+    what the page shows is sent — the default curve included, which a save stored; nothing
+    differs, nothing is saved (``"unchanged"``). A ``None`` value is left as it is: the page
+    empties nothing. A required change the page does not offer now — the ramp at the simple
+    level, a relay — or one the settings refuse is a refusal, raised where ``strict``."""
+    view = await page_view(page)
+    curve = view.get("curve") or {}
+    offered = set(curve.get("page") or {})
+    asked = {key for key, value in changes.items() if value is not None}
+
+    def refused(message: str, result: dict[str, Any]) -> dict[str, Any]:
+        if strict:
+            raise OptionsNotSaved(message, result)
+        if note is not None:
+            note(f"page not saved: {message}")
+        return result if result.get("errors") else {**result, "errors": {"base": message}}
+
+    missing = sorted((asked & set(required)) - offered)
+    if missing:
+        return refused(f"the page offers no {missing}", {"type": "not_asked", "missing": missing})
+    wanted = {
+        key: changes[key] for key in sorted(asked & offered) if curve.get(key) != changes[key]
+    }
+    if not wanted:
+        return {"type": "unchanged"}
+    answer = await page({"type": f"{PAGE_COMMAND}/curve/save", **wanted})
+    if not answer.get("saved"):
+        return refused(f"page: {answer.get('errors')}", {**answer, "type": "page"})
+    if note is not None:
+        note(f"page saved {wanted}")
+    return {"type": "saved", "saved": wanted}
 
 
 # VT's cycle in minutes, asked in its options' "main" form (VT 10.5.1 and 10.6.5,

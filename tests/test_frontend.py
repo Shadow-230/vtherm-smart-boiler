@@ -97,8 +97,40 @@ def test_an_unreadable_translation_falls_back(tmp_path: Path, monkeypatch) -> No
     assert panel.sidebar_title("pl") == "Boiler room"
 
 
+@pytest.mark.parametrize("language", ["en", "pl"])
+def test_each_number_the_page_changes_says_what_it_does(language: str) -> None:
+    """I14.12 (the owner's decision 8, notes 12 and 18): every number the page changes has its
+    label and a short text on what it does and what it risks, in every language."""
+    from custom_components.vtherm_smart_boiler.config_flow import PAGE_KEYS
+
+    found = texts(language)
+    for key in PAGE_KEYS:
+        assert found[f"curve.param.{key}"].strip(), key
+        assert len(found[f"curve.help.{key}"]) > 60, key
+
+
+def test_the_curves_texts_say_what_moves_and_what_it_costs() -> None:
+    """SB-12 (I14.9, I14.11), now on the page: too steep a curve wastes gas; N18: the shift says
+    what it moves and where; N30: the VT tile's one sentence."""
+    found = texts("en")
+    assert "Too steep wastes gas" in found["curve.help.slope"]
+    assert "same amount at every outdoor temperature" in found["curve.help.shift"]
+    assert "a single valve held slightly open" in found["vt_thresholds.hint"]
+
+
 def test_a_missing_page_gets_a_version_anyway(tmp_path: Path, monkeypatch) -> None:
     from custom_components.vtherm_smart_boiler import panel
 
     monkeypatch.setattr(panel, "FRONTEND_DIR", tmp_path)
     assert panel.module_version() == "missing"
+
+
+@pytest.mark.parametrize("language", ["en", "pl"])
+def test_every_reason_heat_now_is_refused_is_told_on_the_page(language: str) -> None:
+    """I14.21: the tile says why the built-in "heat now" cannot run, for every reason the plugin
+    gives."""
+    from custom_components.vtherm_smart_boiler.core.heat_now import Refusal
+
+    found = texts(language)
+    for refusal in Refusal:
+        assert found[f"hot_water.heat_now_refusal.{refusal.value}"].strip(), refusal

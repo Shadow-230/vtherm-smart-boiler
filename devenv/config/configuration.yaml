@@ -32,6 +32,11 @@ input_boolean:
   # instance's VT central boiler must point its two commands at it (to be set at I12.15).
   j4_vt_central_boiler:
     name: J4 VT central boiler
+  # J4's scenario T4 (I14.8): a second device in the living room — an electric heater, say —
+  # switched by its own VT thermostat, under a VT parent with the room's valve thermostat; the
+  # runner makes both thermostats for the scenario and removes them after (devenv/j4/rooms.py).
+  j4_living_heater:
+    name: J4 living room heater
 
 automation:
   - id: j4_set_control

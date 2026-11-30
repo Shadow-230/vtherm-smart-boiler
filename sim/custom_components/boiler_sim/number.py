@@ -1,4 +1,5 @@
-"""The writable flow setpoint (its write type set in the configuration) and zone targets."""
+"""The writable flow setpoint (its write type set in the configuration), zone targets and, with a
+hot-water tank, its writable setpoint."""
 
 from __future__ import annotations
 
@@ -24,6 +25,8 @@ async def async_setup_platform(
     hub: SimHub = hass.data[DOMAIN]
     entities: list[NumberEntity] = [FlowSetpoint(hub)]
     entities += [ZoneTarget(hub, zone.zone_id) for zone in hub.sim.zones]
+    if hub.sim.tank is not None:
+        entities.append(DhwSetpoint(hub))
     async_add_entities(entities)
 
 
@@ -84,3 +87,33 @@ class ZoneTarget(SimEntity, NumberEntity):
     async def async_set_native_value(self, value: float) -> None:
         self.hub.sim.set_zone_target(self.zone, value)
         self.hub.refresh()
+
+
+class DhwSetpoint(SimEntity, NumberEntity):
+    """The tank's setpoint as the user's own entity writes it — through the gateway, which keeps
+    what it was sent (an OTGW's ``SW=`` in its EEPROM): the boiler takes a write at once, and the
+    value is stored at once, so it comes back through a restart and a crash alike. What the
+    boiler confirms is the gateway's "Hot water setpoint" (ID 56)."""
+
+    platform_domain = "number"
+    _attr_device_class = NumberDeviceClass.TEMPERATURE
+    _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
+    _attr_mode = NumberMode.BOX
+
+    def __init__(self, hub: SimHub) -> None:
+        super().__init__(hub, "dhw_setpoint", "hot-water setpoint")
+        tank = hub.sim.tank
+        assert tank is not None
+        self._attr_native_min_value = tank.setup.setpoint_min
+        self._attr_native_max_value = tank.setup.setpoint_max
+        self._attr_native_step = tank.setup.setpoint_step
+
+    @property
+    def native_value(self) -> float | None:
+        tank = self.hub.sim.tank
+        return None if tank is None else tank.setpoint
+
+    async def async_set_native_value(self, value: float) -> None:
+        self.hub.sim.dhw_setpoint_write(self.hub.now(), value)
+        self.hub.refresh()
+        await self.hub.async_remember()

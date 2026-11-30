@@ -329,10 +329,40 @@ def test_burns_under_three_minutes_are_counted_beside_the_short_ones() -> None:
 
 
 def test_the_condensing_return_follows_the_fuel() -> None:
-    """I14.14: no field — fuel oil condenses below 47 °C (its dew point 47.0 °C); natural gas,
-    and a boiler whose fuel is not said, below 55 °C (55.6 °C)."""
+    """I14.14: no field — fuel oil condenses below 47 °C (its dew point 47.0 °C), LPG below
+    51 °C (51.4 °C); natural gas, and a boiler whose fuel is not said, below 55 °C (55.6 °C):
+    the cautious line, which reads an LPG boiler's share high, never low."""
     from custom_components.vtherm_smart_boiler.core.metrics import condensing_return_for
 
     assert condensing_return_for("oil") == 47.0
+    assert condensing_return_for("lpg") == 51.0
     for source in ("gas", "other", None, "electric"):
         assert condensing_return_for(source) == 55.0
+
+
+def test_the_return_stats_give_the_share_and_the_mean_over_known_heating_burn_time() -> None:
+    """The mean return during heating burns, over the same known time as the condensing share
+    (SAP 10.2 rates a boiler by its return): 10 minutes at 40 °C and 10 at 60 °C, a hot-water
+    burn and an unknown stretch left out. Nothing known: no share, no mean."""
+    from custom_components.vtherm_smart_boiler.core.metrics import ReturnStats, return_stats
+
+    return_temp = Series([(0, 40.0), (10 * MIN, 60.0), (20 * MIN, None), (30 * MIN, 30.0)])
+    found = return_stats(return_temp, [ch(0, 25), dhw(30, 40)])
+    assert found == ReturnStats(10 * MIN, 20 * MIN, 40.0 * 10 * MIN + 60.0 * 10 * MIN)
+    assert found.mean == pytest.approx(50.0)
+    assert found.share == Share(0.5, 20 * MIN)
+    nothing = return_stats(Series[float](), [ch(0, 25)])
+    assert (nothing.mean, nothing.share) == (None, Share(None, 0.0))
+
+
+def test_the_shortest_vt_cycle_follows_the_fuel() -> None:
+    """The owner's decision of 2026-11-30 ("we update according to the publications"): the
+    rooms VT switches on and off are warned under a 10-min cycle for gas, 20 min for fuel oil —
+    Honeywell's DT90: gas boilers 6 cycles an hour with 1 min minimum on and off, oil 3 an hour
+    with 4 min. The user guide suggests VT's minimal activation of 60 s and 240 s. Any other
+    source, and one not said, keeps gas's, as before."""
+    from custom_components.vtherm_smart_boiler.core.metrics import CycleAdvice, cycle_advice_for
+
+    assert cycle_advice_for("oil") == CycleAdvice(shortest_cycle_min=20.0, min_on_s=240.0)
+    for source in ("gas", "lpg", "other", None, "electric", 3):
+        assert cycle_advice_for(source) == CycleAdvice(shortest_cycle_min=10.0, min_on_s=60.0)

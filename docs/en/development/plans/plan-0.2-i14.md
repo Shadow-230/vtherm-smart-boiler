@@ -8,6 +8,12 @@ I14.14–I14.19 and the page's first part (I14.16). The curve, its numbers and t
 (I14.11–I14.13), the page's later items (I14.16) and hot water (I14.20) go into 0.2.3-beta.3; none
 of them merges into `dev` before `dev` reaches `qas` for beta.2.
 
+0.2.3-beta.3 (the owner, 2026-11-30) holds the rest: I14.11–I14.13, I14.16's later items, I14.20–I14.23,
+the ignition counters' 0 (#301) and heat now's limits (#308) — `dev` at 92c22ea; J4 on `qas` before
+the release, started by the owner. After that run (`qas` 478f7da, passed), the owner released it
+with the values on published evidence, the run's fixes and the test pack (#317–#327, `qas`
+65d4f8d), without J4 on them.
+
 ## Where this comes from
 
 On 2026-11-29 the owner set up 0.2.3-beta.1 on their own installation for the first time, live,
@@ -228,7 +234,7 @@ the fixed reference.
 Done: `research/2026-11-29-i14-curves-and-thresholds.md`. The owner's answer (2026-11-30): a fixed,
 mild bend inside the code, no field — the emitters do not decide it; the reference a fixed 20 °C.
 
-#### I14.11 The curve by slope and shift (N8, N14, N16, N17)
+#### I14.11 The curve by slope and shift (N8, N14, N16, N17) ✅
 
 - **The curve** is set by its slope and shift, plus its bend if kept, from a fixed
   room-temperature reference (from I14.10). The curve's room temperature, Auto or Manual, its
@@ -250,7 +256,20 @@ mean of the plugin's recorded outdoor readings over the 24 h that end at the las
 while the reading stays missing, and a repair issue says so until a reading returns; with under
 6 h of readings in that window, the curve's value at −15 °C. Never above the circuit's maximum.
 
-#### I14.12 The settings' numbers on the Boiler page (decisions 1 and 8; N12, N18)
+Built: `core/curve.curve_of` (water = 20 °C + shift + slope × the degrees below 20 °C, bent by
+`CURVE_BEND` 1.2, the slope its mean down to −15 °C; slope 0.2–4.0 with no default, shift −15 to
++15 K, default 0). The building section went item by item: its design point is no longer asked,
+the degree-days base is the measured or default heating threshold, the verdict judges the house
+once its values are measured, the design load and `loss_from_design_load` went, and the building
+sensors lost their "entered" and "mismatch" attributes. Without an outdoor reading: the last value
+held 3 h (decision 9, kept), then `core.curve.day_mean`, then the cold-day value; the repair issue
+`outdoor_lost_<entry>` after 15 min, its text following the source; `outdoor_source` sensor,
+weather, held, average_24h or cold_day. Migration, options minor 28: the slope and shift fitted to
+the old curve over its heating range — the largest difference 0.83 K for a straight curve, 0.38 K
+underfloor, 0.51 K radiators, 0.70 K convectors. J4: C6 checks the hold, the issue, the stand-in
+and both going; Q3 (the Auto room temperature) removed.
+
+#### I14.12 The settings' numbers on the Boiler page (decisions 1 and 8; N12, N18) ✅
 
 The curve's parameters, the ramp, the decision interval and the other thresholds leave the
 settings and are changed on the page. An administrator saves them, with the settings' checks, as
@@ -265,12 +284,37 @@ suggested from Home Assistant's entity registry (platform `versatile_thermostat`
 administrator change them through Home Assistant's own `number.set_value`, as a dashboard card
 would.
 
-#### I14.13 Home Assistant's units (decision 3, N13)
+Built: moved to the page — the slope and shift, and at the advanced level the ramp and the decision
+interval; kept in the settings — every limit that guards the equipment, the freshness limits, the
+boiler's figures and the comfort correction's limit (a cap paired with its switch). The settings'
+item "Heating curve" became "Lowest water and comfort correction". `curve/save` opens the options
+flow with the page's start data on a form `page` no menu offers, fills in the stored values with
+the changes and runs "Save and finish" — the settings' own checks; a value the form does not offer
+is refused (`not_available`). The curve has a default (the owner, 2026-11-30: "the curve must have
+a default", "slope 1.2 is ok"): `core/curve.default_slope` — 1.2, or 0.5 where every room the curve
+serves is underfloor — and a shift of 0, stored once by `config.with_default_curve` at "Create" and
+"Save and finish", and by the migration to options minor 29 for entries with no curve entered;
+`curve_not_entered` went. VT's thresholds:
+`vt_device_threshold_entity`, `vt_power_threshold_entity` in "Control behaviour", limited to VT's
+`number` entities, suggested from the registry; the tile spans a row, the view sends
+`vt_thresholds: null` without control.
+
+#### I14.13 Home Assistant's units (decision 3, N13) ✅
 
 Every temperature and temperature difference is shown, asked and published in Home Assistant's
 unit: in the forms, on the page, in the entities and in the messages. No K anywhere. Inside, °C
 (I14.2). Bounds and steps are converted and rounded to sensible steps (decided in the step). The
 tests also run in °F.
+
+Built: 13 number fields in 7 forms (10 temperatures; the shift, the comfort limit and the ramp
+differences), 18 text placeholders (`config.TEXT_VALUES`), 9 issues, the page. A difference is
+converted by scale only (1 K = 1.8 °F); the units per kelvin follow Home Assistant's (°C·d or
+°F·d, kW/°C or kW/°F, m³/°C·d); attributes with a temperature or a difference are in Home
+Assistant's unit, as its climate and weather entities do (PB-82 replaced); diagnostics stay in °C
+with a `units` label. In °F, whole degrees where °C steps by 0.5 or 1, tenths where by tenths,
+bounds rounded inward; a value submitted as shown keeps its stored value exactly. No migration.
+The hot-water setpoint keeps its entity's own unit. Tests: `tests/integration/test_fahrenheit.py`,
+the acceptance test in °F, vitest `units.test.ts`, four °F screenshots.
 
 **Stop C.**
 
@@ -350,6 +394,17 @@ Added by the owner (2026-11-30), for 0.2.3-beta.3:
 - **A burner-modulation card** on the page and in the card picker: the current modulation (the
   burner off shown as off, not 0 %), the day's highest and the mean while burning, and the last
   24 h — the line broken while the flame is off; no limit line (the cap is gone).
+- **A mixed circuit split** (the owner, 2026-11-30: "too blended together"): a tee after the pump
+  or valve, a branch to the radiator and one to the floor loop at least 32 units apart, each
+  returning to a shared return, each named under it; smaller with 4–5 circuits.
+
+Built (2026-11-30): the coil reuses the floor loop's gradient; the domestic pipes 4 wide without
+flow dashes, joined to the tank's right wall, never touching a heating pipe, valve, pump or
+emitter for 1–5 circuits (a test); the labels `tank_hot_water`, `tank_cold_water` (the combi keeps
+its short words). The modulation card in `frontend/src/modulation-card.ts`, from the history the
+overview already reads; the mean shown only with a flame signal. The last 24 h kept current from
+the browser's states (`advanceHistory`), the recorder read once when the page or a card opens —
+the owner's concern for Home Assistant's load.
 
 **Stop D.**
 
@@ -417,7 +472,7 @@ released what `dev` held (see "Releases"); the test report's header names the co
 
 ### Part G — Hot water from the boiler's own entities
 
-#### I14.20 Hot water as the boiler does it (the owner, 2026-11-30)
+#### I14.20 Hot water as the boiler does it (the owner, 2026-11-30) ✅
 
 The owner: the plugin creates nothing for hot water — any OpenTherm integration already exposes
 its entities; what matters is how the boiler itself behaves. The boiler charges its tank by its
@@ -438,4 +493,93 @@ user's own entity.
   charges, shown as approximate.
 - **The 24 h card:** the hot-water temperature and its setpoint beside the hot-water lane.
 
+Built: `number.py`, `hot_water.py` and I14.18's `core/hot_water.py` gone, with the "Hot water" item
+— no migration (no release but 0.2.3-beta.2 had it, off by default; a leftover section is
+ignored, a leftover entity is deleted by hand). Signals, only where the boiler heats hot water:
+`dhw_temperature`, `dhw_setpoint`, `dhw_setpoint_control` (number, input number, water heater or
+climate — the owner, 2026-11-30 — never VT's: `dhw_control_of_vt`), `dhw_enabled`; at the advanced
+level `dhw_enable_control`, `dhw_heat_now`, `dhw_hysteresis` (one field, the switch-on difference;
+EMS-ESP's `hyston` is signed). Suggestions: `opentherm_gw`'s `dhw_temp`, `dhw_setpoint`,
+`master_dhw_enabled`; the OTGW firmware's `Tdhw`, `TdhwSet`, `dhw_enable`, and its "DHW Control"
+climate where nothing else writable reads `TdhwSet`. The observed start difference: the median of
+the last 10 charges whose start was seen, from 3, between 0 and 30 K. A command `hot_water` gives
+the page the charges. The tile's actions are Home Assistant's own, administrators only, never in
+a replay. Facts: `research/2026-11-30-i14-20-dhw-facts.md`.
+
 **Stop G.** The owner decides on 0.2.3-beta.3.
+
+### Part H — After the owner's notes of 2026-11-30, for 0.2.3-beta.3
+
+#### I14.21 A built-in "heat now" (the owner, 2026-11-30) ✅
+
+OpenTherm has no "charge now". Where the user picked a writable setpoint control and the boiler
+has a tank: raise the setpoint by the switch-on difference (the entity's, else the observed one,
+else a cautious step) plus 1 K, within the entity's bounds; wait for the charge to start, at most
+3 minutes; put the setpoint back. The value put back is kept through a restart, and a run cut
+short puts it back at the next start. A few runs a day at most: a gateway stores the setpoint in
+its EEPROM at each write. Never while hot water is off, a charge runs, the tank is at its setpoint
+or the link is lost. The tile's button runs it; the user's own script stays an option.
+
+Built: `core/heat_now.py` (the offer's reasons in order, the raise, the timing), `heat_now.py`.
+The raise is the confirmed setpoint + the switch-on difference (the entity's, else the observed
+one, else 5 K — EMS-ESP's default `hyston`) + 1 K, rounded up to the entity's step, never past its
+maximum; refused where it would not start the boiler (`no_room`) or where the entity and the
+confirmed setpoint differ by more than 0.5 K (`not_confirmed`). The wait: `dhw_active`, at most
+180 s, then 15 s, then the original back; each write checked against ID 56 (0.5 K, 2 min). 5 runs
+in 24 h, counted through restarts, before the raise. The record — entity, original, raise —
+saved in its own store before the raise (a failed save refuses the run); at the next start the
+original goes back only where the entity or ID 56 still shows the raise; a shutdown job (one
+write, 5 s) and the unload put it back; a failed or unconfirmed return is tried again every
+minute, a repair issue `heat_now_not_returned` after 5 minutes. The admin action
+`vtherm_smart_boiler.heat_hot_water_now`; the page's commands `heat_now`, `heat_now/start`.
+
+Limits (the owner, 2026-11-30: "the limit must be there, and with a delay"; "at most 3 tries and
+it stops"; "no stepping, one timeout"; "3 min"): the return is tried at most 3 times in all
+(`RETURN_TRIES`), the run's own, a start's and a stop's alike, the count stored before each write
+so a restart gives none back, 3 minutes apart (`RETURN_DELAY_S`, longer than the 2-minute
+confirmation); after the third, nothing is written, no new run is offered (`not_back`) and the
+repair issue names the value, gone once the value is seen back. 30 minutes from the end of a run
+to the next (`COOLDOWN_S`, through restarts, refusal `cooldown` with "possible again at HH:MM").
+
+#### I14.22 The Boiler page's sidebar settings (the owner, 2026-11-30) ✅
+
+Home Assistant's Dashboards page lists only its own built-in panels (the frontend's
+`PANEL_DASHBOARDS`) and the dashboards users made, so no integration's page can appear there.
+Its panel overrides (`frontend/update_panel`, Home Assistant 2026.10.4 and later) work for any
+panel: the page's title, icon, "administrators only" and "show in the sidebar" are set in the
+plugin's settings through them, as for Home Assistant's own panels.
+
+Built: an options item "Boiler page in the sidebar" with show in the sidebar (mirroring the
+device's switch, switched at "Save and finish"), the title (empty: "Boiler" in Home Assistant's
+language), the icon (default `mdi:water-boiler`) and administrators only (off), stored in
+`options["sidebar"]` only where they differ from the defaults — no migration. Applied through
+`panel_custom.async_register_panel`'s own `sidebar_title`, `sidebar_icon` and `require_admin`
+(the same in Home Assistant 2026.10.4 and 2026.11.3), not the override store; a save of only
+these settings or the level reloads nothing (`NOT_RELOADED`), the page registered again in place.
+"Off" still removes the page. Overrides set through `frontend/update_panel` win per key, as Home
+Assistant stores them; the user guide says so.
+
+#### I14.23 The start-up's reading of the recorder (the owner, 2026-11-30) ✅
+
+From `research/2026-11-30-startup-history-load.md`, the owner's "yes to all four": the week where
+the recorder's data ends is not read again, nor the circuits' entities; the plugin's own store of
+the 8-day history, a pure cache saved every 30–60 minutes, so that a start or a reload reads only
+the gap; a gentler read of what is left, after Home Assistant has started, the newest day first,
+in pieces, control never waiting; the 8-day window kept.
+
+Built: the entry's store keeps how far back the recorder reaches (`reach`), so the edge week is
+not asked again under the same settings; the circuits' flow and need entities are no longer read
+from the recorder. The copy: store `vtherm_smart_boiler.<entry>.history` (`core/history_store.py`),
+a cut and a fingerprint (the plugin's version, the units, each series' source, kind, band,
+gateway); at a start the copy, then the recorder from its cut, live states replayed — the same as
+one continuous read, sample for sample (`test_recorder.py`). Discarded on any doubt: format,
+version (every upgrade reads once in full), mapping, units, a cut outside the window, the
+recorder's purge past the cut, a series that does not parse. Written once the history is whole,
+every 60 minutes, at an unload and at Home Assistant's stop (cut off at 5 s beside control's
+hand-back and heat now's return), not above 400,000 samples; deleted with the entry. The full read,
+where the copy is not used, starts after Home Assistant has started: the newest 24 h first, then
+one entity-day at a time with 0.25 s pauses; the trends unknown until it is done. One log line per
+start, and `history_start` in the diagnostics.
+
+**Stop H.** The owner decides on 0.2.3-beta.3. Reached 2026-11-30: the owner sends it to `qas` for a
+J4 run before the release; after the run, the owner releases it with #317–#327.

@@ -7,6 +7,14 @@ in a real Home Assistant, so J4 can run those scenarios there too
 - ``monitor``: the plugin's own monitor fails, or works again (answer I);
 - ``restart_with_stores``: the plugin's entry stopped, its stores replaced or removed — what a
   crash, a lost or damaged file, or another version leaves — and started again (V1, answer K);
+  with ``options`` and ``minor_version``, the entry as an earlier version stored it, so Home
+  Assistant runs the plugin's migrations at the start, and with ``leftovers`` the entities such
+  a version left in the entity registry (J4's upgrade scenarios, ``devenv/j4/upgrade.py``); the
+  "heat now" store too, so that J4's heat-now scenarios start from no run of an earlier one,
+  and the limit's from runs already made (``devenv/j4/tank.py``);
+- ``restore_entry``: the options and minor version the entry had before the first such start,
+  the leftovers made then removed, and started again;
+- ``stored_entry``: the entry's version, minor version and options, as a response, read only;
 - ``remove_options``: answers removed from a section of the plugin's options, as an entry made
   by an earlier version lacks them (answer K).
 
@@ -18,21 +26,24 @@ from __future__ import annotations
 
 import importlib
 import logging
+from collections.abc import Mapping
 from typing import Any
 
 import voluptuous as vol
 from homeassistant.config_entries import ConfigEntry, ConfigEntryDisabler
-from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
 
 DOMAIN = "j4_faults"
 PLUGIN = "vtherm_smart_boiler"
 CONFIG_SCHEMA = cv.empty_config_schema(DOMAIN)
-# The stores of the plugin's entry, by name: the entry store and the control store.
-STORES = {"main": "", "control": ".control"}
+# The stores of the plugin's entry, by name: the entry store, the control store and the "heat
+# now" store (I14.21).
+STORES = {"main": "", "control": ".control", "heat_now": ".heat_now"}
 _LOGGER = logging.getLogger(__name__)
 
 
@@ -42,6 +53,15 @@ def _coordinator_class() -> Any:
     except ImportError as err:
         raise ServiceValidationError("The plugin is not loaded") from err
     return module.SmartBoilerCoordinator
+
+
+def _plain(value: Any) -> Any:
+    """Stored options as plain dicts and lists, for a response or to be stored again."""
+    if isinstance(value, Mapping):
+        return {str(k): _plain(v) for k, v in value.items()}
+    if isinstance(value, list | tuple):
+        return [_plain(v) for v in value]
+    return value
 
 
 def _plugin_entry(hass: HomeAssistant) -> ConfigEntry:
@@ -70,12 +90,41 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             cls._compute = original.pop("compute")
             _LOGGER.warning("Test only: the plugin's monitor works again")
 
+    # The entry as it was before the first start as another version stored it, and the leftovers
+    # made then: ``restore_entry`` puts it back.
+    before: dict[str, Any] = {}
+
+    def as_stored_before(entry: ConfigEntry, data: dict[str, Any]) -> None:
+        """The entry's options and minor version as an earlier version stored them — the entry
+        is stopped, so its migrations run when it starts — and the entities that version left
+        in the registry."""
+        if "options" not in data and "minor_version" not in data and not data.get("leftovers"):
+            return
+        before.setdefault("options", _plain(entry.options))
+        before.setdefault("minor_version", entry.minor_version)
+        hass.config_entries.async_update_entry(
+            entry,
+            options=data.get("options", entry.options),
+            minor_version=data.get("minor_version", entry.minor_version),
+        )
+        registry = er.async_get(hass)
+        for leftover in data.get("leftovers", []):
+            made = registry.async_get_or_create(
+                leftover["domain"],
+                PLUGIN,
+                f"{entry.entry_id}_{leftover['key']}",
+                config_entry=entry,
+                suggested_object_id=f"smart_boiler_{leftover['key']}",
+            )
+            before.setdefault("leftovers", []).append(made.entity_id)
+
     async def restart_with_stores(call: ServiceCall) -> None:
         entry = _plugin_entry(hass)
         await hass.config_entries.async_set_disabled_by(entry.entry_id, ConfigEntryDisabler.USER)
         # Whatever the stopped entry still had in flight — its last saves — ends first, so it
         # cannot write over the stores replaced below.
         await hass.async_block_till_done()
+        as_stored_before(entry, dict(call.data))
         for name, suffix in STORES.items():
             store = Store[Any](
                 hass, call.data.get(f"{name}_version", 1), f"{PLUGIN}.{entry.entry_id}{suffix}"
@@ -86,6 +135,31 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
                 await store.async_save(call.data[name])
         _LOGGER.warning("Test only: the plugin starts on replaced stores: %s", sorted(call.data))
         await hass.config_entries.async_set_disabled_by(entry.entry_id, None)
+
+    async def restore_entry(call: ServiceCall) -> None:
+        entry = _plugin_entry(hass)
+        if not before:
+            return
+        await hass.config_entries.async_set_disabled_by(entry.entry_id, ConfigEntryDisabler.USER)
+        await hass.async_block_till_done()
+        hass.config_entries.async_update_entry(
+            entry, options=before["options"], minor_version=before["minor_version"]
+        )
+        registry = er.async_get(hass)
+        for entity_id in before.get("leftovers", []):
+            if registry.async_get(entity_id) is not None:
+                registry.async_remove(entity_id)
+        before.clear()
+        _LOGGER.warning("Test only: the plugin's entry restored as it was before")
+        await hass.config_entries.async_set_disabled_by(entry.entry_id, None)
+
+    async def stored_entry(call: ServiceCall) -> ServiceResponse:
+        entry = _plugin_entry(hass)
+        return {
+            "version": entry.version,
+            "minor_version": entry.minor_version,
+            "options": _plain(entry.options),
+        }
 
     async def remove_options(call: ServiceCall) -> None:
         entry = _plugin_entry(hass)
@@ -109,8 +183,21 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         store_fields[vol.Optional(name)] = dict
         store_fields[vol.Optional(f"{name}_version")] = vol.All(vol.Coerce(int), vol.Range(min=1))
         store_fields[vol.Optional(f"{name}_removed")] = cv.boolean
+    store_fields[vol.Optional("options")] = dict
+    store_fields[vol.Optional("minor_version")] = vol.All(vol.Coerce(int), vol.Range(min=1))
+    store_fields[vol.Optional("leftovers")] = [
+        vol.Schema({vol.Required("domain"): cv.string, vol.Required("key"): cv.string})
+    ]
     hass.services.async_register(
         DOMAIN, "restart_with_stores", restart_with_stores, vol.Schema(store_fields)
+    )
+    hass.services.async_register(DOMAIN, "restore_entry", restore_entry, vol.Schema({}))
+    hass.services.async_register(
+        DOMAIN,
+        "stored_entry",
+        stored_entry,
+        vol.Schema({}),
+        supports_response=SupportsResponse.ONLY,
     )
     hass.services.async_register(
         DOMAIN,

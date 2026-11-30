@@ -55,6 +55,9 @@ async def test_diagnostics_are_redacted(
     # I14.19: the history's size, each series and in all.
     samples = result["history_samples"]
     assert samples["total"] >= sum(v for k, v in samples.items() if k not in ("total", "rooms"))
+    # What the start-up read: here no recorder, so no copy either.
+    assert result["history_start"]["copy_used"] is False
+    assert result["history_start"]["copy_not_used_because"] == "no recorder"
     assert result["thermostats_not_counted"] == [zones.stand_in.entity_id]
     assert "central_mode" not in result
     assert "zones_through_vtherm_api" not in result

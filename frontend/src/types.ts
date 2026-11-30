@@ -10,11 +10,20 @@ export interface HassEntity {
   last_updated: string;
 }
 
+/** The part of Home Assistant's WebSocket connection (home-assistant-js-websocket's
+ * `Connection`) the page listens to: "ready" when it is back after a drop. */
+export interface ConnectionEvents {
+  addEventListener(event: "ready", listener: () => void): void;
+  removeEventListener?(event: "ready", listener: () => void): void;
+}
+
 export interface HomeAssistant {
   language: string;
+  connection?: ConnectionEvents;
   /** `time_zone`: the profile's choice, the browser's ("local") or Home Assistant's ("server"). */
   locale?: { language: string; time_zone?: "local" | "server" };
-  config?: { time_zone?: string };
+  /** `unit_system.temperature`: Home Assistant's unit, °C or °F (I14.13). */
+  config?: { time_zone?: string; unit_system?: { temperature?: string } };
   user?: { is_admin: boolean; name?: string };
   themes?: { darkMode?: boolean };
   states: Record<string, HassEntity>;
@@ -46,29 +55,56 @@ export interface CircuitInfo {
 }
 
 export interface CurveSettings {
-  entered: boolean;
-  design_outdoor: number;
-  design_flow: number;
+  /** I14.11: the curve as boiler makers set it — water at `room` + `shift` at 20 °C outdoors,
+   * rising by `slope` per degree colder. */
+  slope: number;
+  shift: number;
+  /** The fixed reference (20 °C) and the design point the slope is read at (−15 °C). */
   room: number;
-  exponent: number;
-  offset: number;
-  hard_min: number;
+  design_outdoor: number;
+  /** The water at the design point, the shift in it. */
+  design_flow: number;
+  /** The lowest water temperature; `null` where none is entered and none is assumed — a
+   * standard boiler without its manual's value (the owner's decision of 2026-11-30). */
+  hard_min: number | null;
   hard_max: number;
   circuit_max: number | null;
   boiler_max: number | null;
-  room_auto: boolean;
   comfort_correction: boolean;
   correction_max_k: number;
-  /** The settings' advanced level: the offset can be saved. */
   advanced: boolean;
+  /** I14.12: control's pace — the fastest setpoint change (K/min) and how often the water is
+   * decided (min). Missing from an older plugin. */
+  ramp_k_per_min?: number | null;
+  decision_interval_min?: number;
+  /** I14.12: what the page may change now, each with the settings' bounds. Missing from an
+   * older plugin. */
+  page?: Record<string, PageBound>;
+}
+
+/** A number the page may change, with the settings' own bounds, step and unit (I14.12) — in
+ * Home Assistant's unit, as the settings' form shows them, with the value it shows (I14.13;
+ * `value` missing from an older plugin). */
+export interface PageBound {
+  min: number;
+  max: number;
+  step: number;
+  unit: string | null;
+  value?: number | null;
 }
 
 export interface Installation {
   entry_id: string;
   title: string;
-  boiler: { type: string | null; dhw: string; condensing: boolean };
+  /** `dhw_priority`: hot water takes the rooms' heat while it runs (I14.20; missing from an
+   * older plugin). */
+  boiler: { type: string | null; dhw: string; condensing: boolean; dhw_priority?: boolean };
   circuits: CircuitInfo[];
   signals: Record<string, string>;
+  /** The user's own hot-water controls by field — `dhw_setpoint_control`, `dhw_enable_control`,
+   * `dhw_heat_now` —, used through Home Assistant's own actions (I14.20). Missing from an older
+   * plugin. */
+  hot_water_controls?: Record<string, string>;
   weather: string | null;
   /** The helper VT's central boiler switches, where control picked one: when VT asked for heat
    * (I14.16). Missing from an older plugin. */
@@ -82,4 +118,71 @@ export interface Installation {
   /** Each room's name as the plugin gives it, by its thermostat — one a parent drives by the
    * parent's (I14.8). Missing from an older plugin. */
   room_names?: Record<string, string>;
+  /** VT's central boiler's two thresholds as the user picked them in the settings (I14.12, N30):
+   * the page reads their states itself. `null` where the settings do not ask them (no control);
+   * missing from an older plugin. */
+  vt_thresholds?: { devices: string | null; power: string | null } | null;
+}
+
+/** One run of the boiler heating hot water, as the plugin's `hot_water` command answers it:
+ * Unix times in seconds, `end` `null` while it runs. */
+export interface HotWaterCharge {
+  start: number;
+  end: number | null;
+  seconds: number;
+  start_seen: boolean;
+  end_seen: boolean;
+  temperature_start: number | null;
+  temperature_end: number | null;
+}
+
+/** The boiler's hot-water charges (I14.20): the last one ended, the one running, those since
+ * the page's midnight, and for a tank the start difference the last charges show. */
+export interface HotWaterCharges {
+  mapped: boolean;
+  last: HotWaterCharge | null;
+  ongoing: HotWaterCharge | null;
+  since: number;
+  count: number;
+  seconds: number;
+  start_difference: { kelvin: number; charges: number } | null;
+  min_charges: number;
+}
+
+/** The plugin's built-in "heat now" (I14.21) as its `heat_now` command answers it: whether a run
+ * may start (`refusal` its reason where not), the raise it would make, the run under way, how the
+ * last one ended, and the runs left in 24 hours. Values in the entity's own `unit`; times in Unix
+ * seconds. `refused`: only in the answer to a start — why it did not start. The owner's limits of
+ * 2026-11-30: `possible_at`, when a run is possible again as far as the day's limit and the
+ * `cooldown_s` between runs go (`null`: now); a return tried at most `tries_max` times,
+ * `retry_s` apart — `run.tries` made so far, `next_try_at` the next while retrying; the phase
+ * `not_returned` once they are spent, the setpoint not back. */
+export interface HeatNowView {
+  available: boolean;
+  refusal: string | null;
+  phase: "idle" | "raising" | "waiting" | "started" | "returning" | "retrying" | "not_returned" | "done";
+  runs_left: number;
+  runs_max: number;
+  possible_at?: number | null;
+  cooldown_s?: number;
+  wait_s: number;
+  pause_s: number;
+  tries_max?: number;
+  retry_s?: number;
+  difference: { kelvin: number; source: "entity" | "observed" | "default" };
+  plan: { original: number; raised: number; unit: string | null } | null;
+  run: { original: number; raised: number; unit: string | null; started_at: number; tries?: number } | null;
+  next_try_at?: number | null;
+  failed_since: number | null;
+  outcome: {
+    at: number;
+    started: boolean | null;
+    raise_confirmed: boolean | null;
+    left: boolean;
+    recovered: boolean;
+    seen_back?: boolean;
+    original: number;
+    unit: string | null;
+  } | null;
+  refused?: string | null;
 }
