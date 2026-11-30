@@ -400,12 +400,18 @@ burner for nothing (provisional).
   VT does not hand the boiler back, and it means nobody heats: frost protection is VT's (see
   [Frost protection](#45-frost-protection)).
 - There is no summer switch in the plugin. If VT's zones are off, the boiler does not heat.
-- **VT's cycle for rooms that call the boiler: 10 to 15 minutes.** VT switches a room's heating
-  on and off in cycles (5 minutes by default). The plugin follows the rooms at once, so each gap
-  between their pulses stops the burner. Gas boilers are usually given 6 cycles an hour at most;
-  in the simulation a 10–15 minute cycle cut the boiler's starts by a third to a half in mild
-  weather, with the rooms as warm. While control is set up, the plugin names the rooms VT
-  switches in cycles under 10 minutes ("Short cycles in VT").
+- **VT's cycle for rooms that call the boiler: at least 10 minutes for gas, 20 for oil.** VT
+  switches a room's heating on and off in cycles (5 minutes by default). The plugin follows the
+  rooms at once, so each gap between their pulses stops the burner. Room-thermostat makers give a
+  gas boiler 6 cycles an hour at most, with at least 1 minute on and off, and an oil boiler 3
+  cycles an hour, with at least 4 minutes (Honeywell DT90; BRE takes 6 an hour for gas). Boilers
+  also wait before they start again by themselves: by default 7 minutes (Wolf), 10 (Bosch,
+  Buderus) or 20 (Vaillant). So set VT's cycle to at least 10 minutes for a gas boiler and 20 for
+  an oil boiler, and VT's **minimal activation** time to at least 60 seconds for gas, 240 seconds
+  for oil. In the simulation a 10–15 minute cycle cut a gas boiler's starts by a third to a half
+  in mild weather, with the rooms as warm. While control is set up, the plugin names the rooms VT
+  switches in shorter cycles ("Short cycles in VT"), by the heat source you chose: under 10
+  minutes for gas and any other source, under 20 for oil. It changes nothing in VT itself.
 - A circuit controlled by other automation asks for heat while its **Circuit asks for heat**
   entity is on, or one of its zones calls: heating goes on for it, whatever VT's central boiler
   says — its mixer needs the water. If that entity is unavailable or unknown, the
@@ -1417,7 +1423,7 @@ Alarms from the monitor. They inform; the plugin keeps heating.
 | Water pressure falling | falling over days, water temperature allowed for | look for a leak |
 | Flue gas too hot | above the limits you set — by default a warning above 90 °C, which a healthy condensing boiler stays below at full power, and an alarm above 100 °C, below plastic flues' 120 °C rating; for the warning, the flue-gas temperature in the boiler's technical data at full power with 80/60 °C water, plus 5 °C, fits it best | book a boiler service |
 | Flue gas rising above return | flue gas hotter above the return than before: the last day against days 4 to 8 before, at like power — within one band of 10 modulation points, a rise of more than 5 °C; with no modulation signal, more than 10 °C, as power alone moves the difference by 10–23 °C | book a service |
-| Frequent starts | the alarm: more starts in the last hour than the limit — 12, or 60 ÷ (your boiler's anti-cycling time + 2 min) where you give that time, never above 12; a warning: more than 6 an hour over the last 3 hours | check VT's cycle (10–15 min), the curve and the limits |
+| Frequent starts | the alarm: more starts in the last hour than the limit — 12, or 60 ÷ (your boiler's anti-cycling time + 2 min) where you give that time, never above 12; a warning: more than 6 an hour over the last 3 hours | check VT's cycle (10–15 min for gas, at least 20 for oil), the curve and the limits |
 | Unstable ignition | 3 or more heating burns lost within a minute of ignition in one call for heat (within 15 minutes where the call is not known), hot-water draws not counted — the evidence for this rule is weak; where you map the boiler's own counts of failed starts or of a flame signal too low (advanced, Boiler signals), instead: an alarm at a rise of 3 or more on either in a day — or your boiler's ignition tries, where you give them — and a warning for a rise on 2 or more of the last 7 days | have it checked |
 | Heating hysteresis drifting | the boiler's on/off band drifts over time: by more than 3 °C from the last day to days 4–8 before (a fault), or over weeks — the last week's daily medians against those of the 3 weeks ending 3 weeks before, by more than 3 °C or twice the usual day-to-day scatter (a slow drift, about 1 °C a week shows). Its attribute says which | have it checked |
 | Low flow: all valves closed while the pump runs | no path for the water | check valves or bypass |
@@ -1509,7 +1515,7 @@ not confirmed.
 | Frost protection is now Versatile Thermostat's alone | after an update: give every thermostat a frost preset in VT, or use VT's central mode "Frost protection" |
 | A heating circuit has no rooms | with several circuits: add its rooms, or remove the circuit |
 | Underfloor heating without a water limit | enter the circuit's highest water temperature |
-| Short cycles in VT: more boiler starts | set those rooms' cycle in VT to 10–15 minutes |
+| Short cycles in VT: more boiler starts | set those rooms' cycle in VT to at least the minutes it names (10 for gas, 20 for oil), and VT's minimal activation to at least the seconds it names (60, 240) |
 | Versatile Thermostat is too old for the plugin | update VT; control is blocked meanwhile |
 | Reload Versatile Thermostat once | at a first installation while VT runs: restart Home Assistant or reload VT's entries; until then the plugin knows no room. Its "Submit" checks again |
 | Versatile Thermostat's central boiler does not count some thermostats | tick "Used by central boiler" in VT for each one whose room this boiler heats; one left out on purpose (a bypass) is marked with **Fix**, or in its circuit's form (§4.10); a parent over other VT thermostats is never named |

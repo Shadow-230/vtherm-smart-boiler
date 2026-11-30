@@ -1666,7 +1666,48 @@ async def test_a_short_vt_cycle_is_named_while_controlling(
     assert found is not None
     assert found.translation_key == "zone_cycle_short"
     assert found.severity is ir.IssueSeverity.WARNING
-    assert found.translation_placeholders == {"zones": f"fake living ({cycle:g} min)"}
+    assert found.translation_placeholders == {
+        "zones": f"fake living ({cycle:g} min)",
+        "shortest": "10",
+        "min_on": "60",
+    }
+
+
+@pytest.mark.parametrize(
+    ("source", "cycle", "advice"),
+    [
+        ("oil", 15, ("20", "240")),  # oil: 3 cycles an hour, 4 min on (DT90)
+        ("oil", 20, None),
+        ("gas", 15, None),  # gas: 6 cycles an hour, 1 min on (DT90; BRE)
+        ("gas", 9, ("10", "60")),
+        ("electric", 9, ("10", "60")),  # any other source keeps gas's, as before
+    ],
+)
+async def test_the_short_vt_cycle_follows_the_fuel(
+    rig: Rig, source: str, cycle: float, advice: tuple[str, str] | None
+) -> None:
+    """The owner's decision of 2026-11-30 ("we update according to the publications"): under
+    10 min for a gas boiler, 20 min for an oil boiler — Honeywell DT90 p. 6: gas 6 cycles an hour
+    with 1 min minimum on and off, oil 3 an hour with 4 min. The warning names the shortest cycle
+    and VT's minimal activation to set; the plugin sets nothing in VT."""
+    rig.zones.configure(
+        "living", proportional_function="tpi", thermostat_type="thermostat_over_switch",
+        cycle_min=cycle,
+    )  # fmt: skip
+    entry_options = options(rig.zones)
+    entry_options["boiler"] = {**entry_options["boiler"], "heat_source": source}
+    await set_up(rig, add_entry(rig, entry_options))
+    assert rig.entry is not None
+    found = ir.async_get(rig.hass).async_get_issue(DOMAIN, f"zone_cycle_short_{rig.entry.entry_id}")
+    if advice is None:
+        assert found is None
+        return
+    assert found is not None
+    assert found.translation_placeholders == {
+        "zones": f"fake living ({cycle:g} min)",
+        "shortest": advice[0],
+        "min_on": advice[1],
+    }
 
 
 async def test_a_short_vt_cycle_is_not_named_without_control_and_goes_once_lengthened(

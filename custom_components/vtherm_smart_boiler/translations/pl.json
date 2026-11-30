@@ -11,7 +11,7 @@
         },
         "data_description": {
           "connection": "Jak Home Assistant łączy się z kotłem; wymagane. Wyznacza ścieżkę zapisu i to, co kocioł robi, gdy Home Assistant przestanie działać. Zła odpowiedź proponuje ścieżkę, której kocioł nie przyjmie.",
-          "heat_source": "Gaz ziemny, LPG, olej, prąd albo inne; wymagane. Decyduje, które pola i alarmy mają sens i poniżej jakiego powrotu kondensują spaliny: kocioł elektryczny nie ma płomienia, spalin ani kondensacji.",
+          "heat_source": "Gaz ziemny, LPG, olej, prąd albo inne; wymagane. Decyduje, które pola i alarmy mają sens i poniżej jakiego powrotu kondensują spaliny: kocioł elektryczny nie ma płomienia, spalin ani kondensacji. Ustala też najkrótszy cykl VT, który doradza wtyczka: 10 minut dla gazu albo LPG, 20 dla oleju (Honeywell DT90).",
           "type": "Tylko ogrzewanie albo dwufunkcyjny, każdy z zasobnikiem lub bez; wymagane. Odróżnia podgrzewanie wody od ogrzewania: zły rodzaj liczy jedno jako drugie."
         }
       },
@@ -505,7 +505,7 @@
         },
         "data_description": {
           "connection": "Jak Home Assistant łączy się z kotłem; wymagane. Wyznacza ścieżkę zapisu i to, co kocioł robi, gdy Home Assistant przestanie działać. Zła odpowiedź proponuje ścieżkę, której kocioł nie przyjmie.",
-          "heat_source": "Gaz ziemny, LPG, olej, prąd albo inne; wymagane. Decyduje, które pola i alarmy mają sens i poniżej jakiego powrotu kondensują spaliny: kocioł elektryczny nie ma płomienia, spalin ani kondensacji.",
+          "heat_source": "Gaz ziemny, LPG, olej, prąd albo inne; wymagane. Decyduje, które pola i alarmy mają sens i poniżej jakiego powrotu kondensują spaliny: kocioł elektryczny nie ma płomienia, spalin ani kondensacji. Ustala też najkrótszy cykl VT, który doradza wtyczka: 10 minut dla gazu albo LPG, 20 dla oleju (Honeywell DT90).",
           "type": "Tylko ogrzewanie albo dwufunkcyjny, każdy z zasobnikiem lub bez; wymagane. Odróżnia podgrzewanie wody od ogrzewania: zły rodzaj liczy jedno jako drugie."
         }
       },
@@ -3093,7 +3093,7 @@
     },
     "zone_cycle_short": {
       "title": "Krótkie cykle w VT: więcej startów kotła",
-      "description": "{zones}: Versatile Thermostat włącza i wyłącza grzanie tych pokoi w cyklach krótszych niż 10 minut. Wtyczka włącza i wyłącza kocioł razem z nimi, więc krótkie cykle oznaczają wiele krótkich paleń, które marnują gaz i zużywają kocioł. Dla pokoi, które wołają kocioł gazowy, ustaw w VT cykl na 10–15 minut: w symulacji zmniejszyło to liczbę startów kotła o jedną trzecią do połowy w łagodną pogodę, przy równie ciepłych pokojach."
+      "description": "{zones}: Versatile Thermostat włącza i wyłącza grzanie tych pokoi w cyklach krótszych niż {shortest} minut. Wtyczka włącza i wyłącza kocioł razem z nimi, więc krótkie cykle oznaczają wiele krótkich paleń, które marnują paliwo, a wiele startów może zużywać części palnika. Ustaw w VT cykl tych pokoi na co najmniej {shortest} minut, a minimalny czas włączenia w VT na co najmniej {min_on} sekund: producenci pozwalają kotłowi gazowemu na 6 cykli na godzinę z co najmniej 1 minutą pracy, olejowemu na 3 na godzinę z co najmniej 4 minutami (Honeywell DT90). W symulacji cykl 10–15 minut zmniejszył liczbę startów kotła gazowego o jedną trzecią do połowy w łagodną pogodę, przy równie ciepłych pokojach. Wtyczka niczego w VT nie zmienia."
     },
     "vt_feature_manager_unsupported": {
       "title": "Versatile Thermostat jest za stary dla wtyczki",

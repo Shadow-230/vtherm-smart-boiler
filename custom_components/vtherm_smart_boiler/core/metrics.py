@@ -57,6 +57,31 @@ def condensing_return_for(heat_source: object) -> float:
     return _CONDENSING_RETURNS.get(str(heat_source), DEFAULT_CONDENSING_RETURN)
 
 
+@dataclass(frozen=True, slots=True)
+class CycleAdvice:
+    """What the plugin advises for the rooms VT switches on and off, by the boiler's fuel: the
+    shortest VT cycle it does not warn about (min) and VT's minimal activation it suggests (s).
+    The plugin sets nothing in VT."""
+
+    shortest_cycle_min: float
+    min_on_s: float
+
+
+# The owner's decision of 2026-11-30 ("we update according to the publications"): Honeywell's
+# DT90 room thermostat datasheet (EN0H-8578, p. 6) sets gas boilers to 6 cycles an hour with a
+# 1-min minimum on and off, oil boilers to 3 cycles an hour with 4 min; BRE (2017) takes 6 cycles
+# an hour for gas; the boilers' own restart locks are 7 min (Wolf), 10 (Bosch, Buderus) and 20
+# (Vaillant) by default. A fuel other than oil, or none said, keeps gas's, as before.
+GAS_CYCLE_ADVICE = CycleAdvice(shortest_cycle_min=10.0, min_on_s=60.0)
+OIL_CYCLE_ADVICE = CycleAdvice(shortest_cycle_min=20.0, min_on_s=240.0)
+
+
+def cycle_advice_for(heat_source: object) -> CycleAdvice:
+    """The VT cycle advice for the boiler's heat source (its value, as the options store it):
+    fuel oil's, else gas's."""
+    return OIL_CYCLE_ADVICE if heat_source == "oil" else GAS_CYCLE_ADVICE
+
+
 MIN_DEGREE_DAYS = 0.5  # below this, gas per degree-day means nothing
 
 

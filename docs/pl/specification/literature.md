@@ -78,6 +78,15 @@ pliki nie są trzymane w repozytorium. Przy każdej pozycji: co wtyczka z niej b
   output*. Praca doktorska, Politechnika Czeska w Pradze. Bartusek, J. (2014). *Dynamics of
   heating surfaces and radiators including control valves*. Praca magisterska, Politechnika w Brnie.
   Jak długo grzejniki trzymają ciepło przez krótki postój: przerwa przed ponownym startem.
+- Honeywell (2008). *DT90 digital room thermostat, karta katalogowa*, EN0H-8578, s. 6: kotły gazowe
+  6 cykli na godzinę z minimum 1 minutą pracy i postoju, olejowe 3 cykle na godzinę z 4 minutami.
+  Cykl VT, przed którym wtyczka ostrzega — 10 minut dla gazu, 20 dla oleju — i minimalny czas
+  włączenia w VT, który podsuwa instrukcja, 60 i 240 sekund.
+- Własne blokady ponownego startu kotłów, domyślnie: Wolf CGB-2, parametr HG09, 7 minut (1–30;
+  instrukcja, wyciąg z wyszukiwania); Bosch i Buderus, kod 202 dla wezwań do grzania w odstępach
+  krótszych niż 10 minut (`tips-and-tricks.md` EMS-ESP); Vaillant ecoTEC plus, d.02, 20 minut
+  (2–60; instrukcja instalacji 0020238195_08, §10.1). Dlaczego cykl VT kotła gazowego nie jest
+  krótszy niż 10 minut.
 
 ## Monitorowanie i budynek
 

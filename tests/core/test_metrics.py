@@ -353,3 +353,16 @@ def test_the_return_stats_give_the_share_and_the_mean_over_known_heating_burn_ti
     assert found.share == Share(0.5, 20 * MIN)
     nothing = return_stats(Series[float](), [ch(0, 25)])
     assert (nothing.mean, nothing.share) == (None, Share(None, 0.0))
+
+
+def test_the_shortest_vt_cycle_follows_the_fuel() -> None:
+    """The owner's decision of 2026-11-30 ("we update according to the publications"): the
+    rooms VT switches on and off are warned under a 10-min cycle for gas, 20 min for fuel oil —
+    Honeywell's DT90: gas boilers 6 cycles an hour with 1 min minimum on and off, oil 3 an hour
+    with 4 min. The user guide suggests VT's minimal activation of 60 s and 240 s. Any other
+    source, and one not said, keeps gas's, as before."""
+    from custom_components.vtherm_smart_boiler.core.metrics import CycleAdvice, cycle_advice_for
+
+    assert cycle_advice_for("oil") == CycleAdvice(shortest_cycle_min=20.0, min_on_s=240.0)
+    for source in ("gas", "lpg", "other", None, "electric", 3):
+        assert cycle_advice_for(source) == CycleAdvice(shortest_cycle_min=10.0, min_on_s=60.0)

@@ -76,6 +76,14 @@ repository. Each line says what the plugin takes from the source.
   output*. Doctoral thesis, Czech Technical University in Prague. Bartusek, J. (2014). *Dynamics
   of heating surfaces and radiators including control valves*. Master's thesis, Brno University of
   Technology. How long radiators keep their heat through a short stop: the restart pause.
+- Honeywell (2008). *DT90 digital room thermostat, datasheet*, EN0H-8578, p. 6: gas boilers 6
+  cycles an hour with 1 minute minimum on and off, oil boilers 3 cycles an hour with 4 minutes.
+  The VT cycle warned about — 10 minutes for gas, 20 for oil — and VT's minimal activation the
+  user guide suggests, 60 and 240 seconds.
+- The boilers' own restart locks, by default: Wolf CGB-2, parameter HG09, 7 minutes (1–30; manual,
+  search extract); Bosch and Buderus, code 202 for heat requests less than 10 minutes apart
+  (EMS-ESP's `tips-and-tricks.md`); Vaillant ecoTEC plus, d.02, 20 minutes (2–60; installation
+  manual 0020238195_08, §10.1). Why a gas boiler's VT cycle is not shorter than 10 minutes.
 
 ## Monitoring and the building
 

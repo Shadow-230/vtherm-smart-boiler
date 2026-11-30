@@ -425,12 +425,19 @@ palnik bez potrzeby (wartość tymczasowa).
   kocioł zostaje wyłączony. „Zatrzymany” w VT nie oddaje kotła i znaczy, że nikt nie grzeje:
   ochrona przed mrozem należy do VT (zobacz [Ochrona przed mrozem](#45-ochrona-przed-mrozem)).
 - Wtyczka nie ma przełącznika lato/zima. Jeśli strefy VT są wyłączone, kocioł nie grzeje.
-- **Cykl w VT dla pokoi, które wołają kocioł: 10 do 15 minut.** VT włącza i wyłącza grzanie
-  pokoju w cyklach (domyślnie co 5 minut). Wtyczka idzie za pokojami od razu, więc każda przerwa
-  między ich impulsami zatrzymuje palnik. Dla kotłów gazowych przyjmuje się najwyżej 6 cykli na
-  godzinę; w symulacji cykl 10–15 minut zmniejszył liczbę startów kotła o jedną trzecią do połowy
-  w łagodną pogodę, przy równie ciepłych pokojach. Gdy sterowanie jest ustawione, wtyczka
-  wymienia pokoje, które VT przełącza w cyklach krótszych niż 10 minut („Krótkie cykle w VT”).
+- **Cykl w VT dla pokoi, które wołają kocioł: co najmniej 10 minut dla gazu, 20 dla oleju.** VT
+  włącza i wyłącza grzanie pokoju w cyklach (domyślnie co 5 minut). Wtyczka idzie za pokojami od
+  razu, więc każda przerwa między ich impulsami zatrzymuje palnik. Producenci termostatów
+  pokojowych dają kotłowi gazowemu najwyżej 6 cykli na godzinę, z co najmniej 1 minutą pracy i
+  postoju, a olejowemu 3 cykle na godzinę, z co najmniej 4 minutami (Honeywell DT90; BRE przyjmuje
+  6 na godzinę dla gazu). Kotły same też czekają przed ponownym startem: domyślnie 7 minut (Wolf),
+  10 (Bosch, Buderus) albo 20 (Vaillant). Ustaw więc cykl w VT na co najmniej 10 minut dla kotła
+  gazowego i 20 dla olejowego, a **minimalny czas włączenia** w VT na co najmniej 60 sekund dla
+  gazu, 240 sekund dla oleju. W symulacji cykl 10–15 minut zmniejszył liczbę startów kotła
+  gazowego o jedną trzecią do połowy w łagodną pogodę, przy równie ciepłych pokojach. Gdy
+  sterowanie jest ustawione, wtyczka wymienia pokoje, które VT przełącza w krótszych cyklach
+  („Krótkie cykle w VT”), według wybranego źródła ciepła: poniżej 10 minut dla gazu i każdego
+  innego źródła, poniżej 20 dla oleju. Sama niczego w VT nie zmienia.
 - Obieg sterowany przez inną automatykę prosi o ciepło, gdy jego encja **Obieg prosi o ciepło**
   jest włączona albo gdy potrzebuje ciepła któraś z jego stref: grzanie włącza się wtedy dla
   niego, bez względu na kocioł centralny VT — jego mieszacz potrzebuje wody. Gdy tej
@@ -1491,7 +1498,7 @@ Alarmy monitora. Informują; wtyczka dalej grzeje.
 | Spadające ciśnienie wody | spada przez kilka dni, z uwzględnieniem temperatury wody | szukaj wycieku |
 | Za gorące spaliny | powyżej ustawionych limitów — domyślnie ostrzeżenie powyżej 90 °C, poniżej czego sprawny kocioł kondensacyjny zostaje przy pełnej mocy, i alarm powyżej 100 °C, poniżej 120 °C, na które są plastikowe przewody spalinowe; dla ostrzeżenia najlepiej pasuje temperatura spalin z danych technicznych kotła przy pełnej mocy i wodzie 80/60 °C, plus 5 °C | umów serwis kotła |
 | Spaliny coraz cieplejsze od powrotu | spaliny cieplejsze od powrotu bardziej niż wcześniej: ostatnia doba wobec dni 4–8 wcześniej, przy podobnej mocy — w jednym paśmie 10 punktów modulacji wzrost o ponad 5 °C; bez sygnału modulacji ponad 10 °C, bo sama moc zmienia tę różnicę o 10–23 °C | umów serwis |
-| Częste starty | alarm: więcej startów w ostatniej godzinie niż limit — 12 albo 60 ÷ (czas blokady taktowania kotła + 2 min), gdy podasz ten czas, nigdy powyżej 12; ostrzeżenie: ponad 6 na godzinę przez ostatnie 3 godziny | sprawdź cykl w VT (10–15 min), krzywą i limity |
+| Częste starty | alarm: więcej startów w ostatniej godzinie niż limit — 12 albo 60 ÷ (czas blokady taktowania kotła + 2 min), gdy podasz ten czas, nigdy powyżej 12; ostrzeżenie: ponad 6 na godzinę przez ostatnie 3 godziny | sprawdź cykl w VT (10–15 min dla gazu, co najmniej 20 dla oleju), krzywą i limity |
 | Niestabilny zapłon | 3 lub więcej paleń na ogrzewanie gaśnie w ciągu minuty od zapłonu w jednym wezwaniu do grzania (w ciągu 15 minut, gdy wezwanie nie jest znane), bez poborów ciepłej wody — dowody dla tej reguły są słabe; gdy wskazano liczniki kotła nieudanych startów albo za słabego sygnału płomienia (zaawansowane, Sygnały kotła), zamiast tego: alarm przy wzroście o 3 lub więcej na którymkolwiek w ciągu doby — albo o liczbę prób zapłonu kotła, gdy ją podasz — i ostrzeżenie przy wzroście w 2 lub więcej z ostatnich 7 dni | zleć sprawdzenie |
 | Dryf histerezy c.o. | pasmo wł./wył. kotła z czasem się przesuwa: o więcej niż 3 °C od ostatniego dnia do dni 4–8 wcześniej (usterka) albo w ciągu tygodni — mediany dzienne z ostatniego tygodnia wobec tych z 3 tygodni kończących się 3 tygodnie wcześniej, o więcej niż 3 °C albo dwa razy zwykły rozrzut z dnia na dzień (powolny dryf, widać już około 1 °C na tydzień). Jego atrybut mówi, które | zleć sprawdzenie |
 | Brak przepływu: wszystkie zawory zamknięte przy pracującej pompie | woda nie ma którędy płynąć | sprawdź zawory albo obejście (bypass) |
@@ -1584,7 +1591,7 @@ niepasujące do połączenia kotła, a przy ESPHome niepotwierdzony bezpieczny s
 | Ochrona przed mrozem należy teraz tylko do Versatile Thermostat | po aktualizacji: daj każdemu termostatowi preset ochrony przed mrozem w VT albo użyj trybu centralnego VT „Frost protection” |
 | Obieg grzewczy nie ma pomieszczeń | przy kilku obiegach: dodaj jego pomieszczenia albo usuń obieg |
 | Ogrzewanie podłogowe bez limitu temperatury wody | wpisz najwyższą temperaturę wody obiegu |
-| Krótkie cykle w VT: więcej startów kotła | ustaw w VT cykl tych pokoi na 10–15 minut |
+| Krótkie cykle w VT: więcej startów kotła | ustaw w VT cykl tych pokoi na co najmniej podaną liczbę minut (10 dla gazu, 20 dla oleju), a minimalny czas włączenia w VT na co najmniej podaną liczbę sekund (60, 240) |
 | Versatile Thermostat jest za stary dla wtyczki | zaktualizuj VT; do tego czasu sterowanie jest zablokowane |
 | Przeładuj raz Versatile Thermostat | przy pierwszej instalacji, gdy VT działa: uruchom ponownie Home Assistant albo przeładuj wpisy VT; do tego czasu wtyczka nie zna żadnego pokoju. Jego „Zatwierdź” sprawdza ponownie |
 | Kocioł centralny Versatile Thermostat nie liczy części termostatów | zaznacz w VT „Używane przez kocioł centralny” dla każdego, którego pokój grzeje ten kocioł; pominięty celowo (obejście) oznacz przez **Napraw** albo w formularzu jego obiegu (§4.10); termostat nadrzędny nad innymi termostatami VT nigdy nie jest wymieniany |

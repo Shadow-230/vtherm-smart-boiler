@@ -206,6 +206,11 @@ ROWS: list[tuple[str, Any, Any]] = [
     ("the condensing return: 55 C for gas", metrics.DEFAULT_CONDENSING_RETURN, 55.0),
     ("the condensing return: 51 C for LPG", metrics.LPG_CONDENSING_RETURN, 51.0),
     ("the condensing return: 47 C for fuel oil", metrics.OIL_CONDENSING_RETURN, 47.0),
+    # The owner's decision of 2026-11-30: the VT cycle warned about, by the fuel (Honeywell DT90).
+    ("a VT cycle under 10 min warned for gas", metrics.GAS_CYCLE_ADVICE.shortest_cycle_min, 10.0),
+    ("VT's minimal activation 60 s for gas", metrics.GAS_CYCLE_ADVICE.min_on_s, 60.0),
+    ("a VT cycle under 20 min warned for oil", metrics.OIL_CYCLE_ADVICE.shortest_cycle_min, 20.0),
+    ("VT's minimal activation 240 s for oil", metrics.OIL_CYCLE_ADVICE.min_on_s, 240.0),
     ("the verdict: 7 days of data first", config.MONITORING_DAYS, 7.0),
     ("the verdict: then the latest 28 days", config.VERDICT_WINDOW_DAYS, 28),
     # 2026-11-30, the verdict on the published evidence (scope.md's rows; literature.md).

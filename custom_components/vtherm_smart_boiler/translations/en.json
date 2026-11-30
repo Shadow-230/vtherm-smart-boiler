@@ -11,7 +11,7 @@
         },
         "data_description": {
           "connection": "How Home Assistant reaches the boiler; required. It decides the write path and what the boiler does when Home Assistant stops. A wrong answer offers a path the boiler cannot take.",
-          "heat_source": "Natural gas, LPG, oil, electric or other; required. It decides which fields and alarms apply, and below which return the flue gas condenses: an electric boiler has no flame, flue gas or condensing.",
+          "heat_source": "Natural gas, LPG, oil, electric or other; required. It decides which fields and alarms apply, and below which return the flue gas condenses: an electric boiler has no flame, flue gas or condensing. It also sets the shortest VT cycle the plugin advises: 10 minutes for gas or LPG, 20 for oil (Honeywell DT90).",
           "type": "Heating only or combi, each with or without a tank; required. It tells hot-water runs from heating: a wrong type counts one as the other."
         }
       },
@@ -505,7 +505,7 @@
         },
         "data_description": {
           "connection": "How Home Assistant reaches the boiler; required. It decides the write path and what the boiler does when Home Assistant stops. A wrong answer offers a path the boiler cannot take.",
-          "heat_source": "Natural gas, LPG, oil, electric or other; required. It decides which fields and alarms apply, and below which return the flue gas condenses: an electric boiler has no flame, flue gas or condensing.",
+          "heat_source": "Natural gas, LPG, oil, electric or other; required. It decides which fields and alarms apply, and below which return the flue gas condenses: an electric boiler has no flame, flue gas or condensing. It also sets the shortest VT cycle the plugin advises: 10 minutes for gas or LPG, 20 for oil (Honeywell DT90).",
           "type": "Heating only or combi, each with or without a tank; required. It tells hot-water runs from heating: a wrong type counts one as the other."
         }
       },
@@ -3093,7 +3093,7 @@
     },
     "zone_cycle_short": {
       "title": "Short cycles in VT: more boiler starts",
-      "description": "{zones}: Versatile Thermostat switches these rooms' heating on and off in cycles shorter than 10 minutes. The plugin starts and stops the boiler with them, so short cycles mean many short burns, which waste gas and wear the boiler. For rooms that call a gas boiler, set the cycle in VT to 10–15 minutes: in the simulation it cut the boiler's starts by a third to a half in mild weather, with the rooms as warm."
+      "description": "{zones}: Versatile Thermostat switches these rooms' heating on and off in cycles shorter than {shortest} minutes. The plugin starts and stops the boiler with them, so short cycles mean many short burns, which waste fuel, and many starts may wear the burner's parts. Set these rooms' cycle in VT to at least {shortest} minutes, and VT's minimal activation time to at least {min_on} seconds: boiler makers allow a gas boiler 6 cycles an hour with at least 1 minute on, an oil boiler 3 an hour with at least 4 minutes (Honeywell DT90). In the simulation a 10–15 minute cycle cut a gas boiler's starts by a third to a half in mild weather, with the rooms as warm. The plugin changes nothing in VT."
     },
     "vt_feature_manager_unsupported": {
       "title": "Versatile Thermostat is too old for the plugin",
