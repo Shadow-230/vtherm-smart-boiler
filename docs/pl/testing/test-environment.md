@@ -222,7 +222,7 @@ brakuje z punktów 1 do 5, raz restartuje instancję i ustawia próg urządzeń 
      i 17 °C poza tym czasem, UTC).
 
 Żaden okres monitorowania nie wstrzymuje sterowania (decyzja użytkownika z 2026-10-08): sterowanie można
-włączyć, gdy tylko instalacja jest skonfigurowana; werdykt przychodzi po 7 dniach danych.
+włączyć, gdy tylko instalacja jest skonfigurowana; diagnoza kotła przychodzi po 7 dniach danych.
 
 Inne ścieżki zapisu: ustaw `write_type: held` (lub `persistent`) i `ch_write_type` w
 `configuration.yaml` i użyj ścieżki przez encje z `number.boiler_sim_flow_setpoint` i

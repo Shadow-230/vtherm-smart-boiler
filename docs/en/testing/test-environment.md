@@ -219,7 +219,7 @@ restarts the instance once, and sets VT's device threshold at 1:
      and 17 °C otherwise, UTC).
 
 No monitoring period holds control back (the user's decision, 2026-10-08): control may be switched
-on as soon as the installation is set up; the verdict comes after 7 days of data.
+on as soon as the installation is set up; the boiler diagnosis comes after 7 days of data.
 
 Other write paths: set `write_type: held` (or `persistent`) and `ch_write_type` in
 `configuration.yaml` and use the entity path with `number.boiler_sim_flow_setpoint` and

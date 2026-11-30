@@ -28,8 +28,8 @@ Integracja (domena `vtherm_smart_boiler`) jest wtyczką VT. Kocioł centralny VT
 kocioł grzeje, przez pomocnika, za którym idzie wtyczka; wtyczka decyduje, jak ciepła jest woda,
 zapisuje to do kotła i oddaje kocioł przy każdym wyjściu.
 
-- **Czysta logika w `core/`.** Każde prawo sterowania i uczenia, analiza monitora i werdykt to
-  czysty Python bez importów HA — test parsuje importy `core/`, żeby to wymusić. Ten sam rdzeń
+- **Czysta logika w `core/`.** Każde prawo sterowania i uczenia, analiza monitora i diagnoza kotła
+  to czysty Python bez importów HA — test parsuje importy `core/`, żeby to wymusić. Ten sam rdzeń
   działa w testach jednostkowych, w symulatorze i w HA.
 - **Strona HA** wokół niego zbiera dane wejściowe z encji wybranych przez użytkownika, uruchamia
   rdzeń na timerach i przy zmianach stanu, wykonuje jego zapisy i publikuje czujniki, czujniki
@@ -120,7 +120,7 @@ docs/                                     dokumentacja, osobny katalog na każdy
   nim zawartych. Te pliki są w repozytorium, więc HACS je instaluje; CI buduje je ponownie i
   zgłasza błąd, gdy się różnią. Są tam też teksty strony (`frontend/translations/`, angielski to
   źródło): czyta je strona, a `panel.py` bierze z nich nazwę w menu bocznym. To, co mówią już
-  encje wtyczki — nazwy alarmów i sygnałów, powody werdyktu, skąd pochodzi wartość budynku —
+  encje wtyczki — nazwy alarmów i sygnałów, powody diagnozy, skąd pochodzi wartość budynku —
   strona bierze z własnych tłumaczeń wtyczki (`translations/`), które Home Assistant podaje jej
   w języku użytkownika (`hass.loadBackendTranslation("entity", …)`), więc każde jest zapisane
   raz. `panel.py`
@@ -242,15 +242,20 @@ pomocnik nie jest ustawiony (samo monitorowanie); obieg sterowany inną automaty
 przez swoją encję żądania (`History.circuits_asking`, encja użytkownika, z rejestratora i na
 bieżąco), liczy się jako wezwanie bez względu na VT (I12.18).
 Odróżnia palenia na grzanie od ciepłej wody
-(każde podsumowanie dnia, werdykt, dopasowanie budynku), przerwy, które może ocenić dryf
+(każde podsumowanie dnia, diagnoza, dopasowanie budynku), przerwy, które może ocenić dryf
 histerezy, krótkie palenia liczone przez niestabilny zapłon i palenia brane przez dowody
 najniższej temperatury wody. Własne szczegóły pokoi — średnia nastawa w raporcie, otwarcia
 zaworów w tych dowodach — pochodzą tylko z magazynu pokoi, więc zaczynają się od instalacji.
 
-**Monitor i analiza (`core/monitor.py`, `core/analysis.py`, `core/verdict.py`).** Od historii do
-cykli pracy palnika, metryk, ostrzeżeń o trendach, raportu i werdyktu sterowania, zawsze z
-powodami; obok nich najniższa i najwyższa moc kotła wobec obciążenia projektowego domu
-(`Sizing`, atrybut `sizing` czujnika werdyktu). `core/alarms.py` zawiera alarmy monitora,
+**Monitor i analiza (`core/monitor.py`, `core/analysis.py`, `core/diagnosis.py`).** Od historii
+do cykli pracy palnika, metryk, ostrzeżeń o trendach, raportu i diagnozy kotła — w porządku,
+warto się przyjrzeć albo za mało danych, zawsze z powodami i liczbami, których potrzebują ich
+teksty; obok nich najniższa i najwyższa moc kotła wobec obciążenia projektowego domu
+(`Sizing`, atrybut `sizing` czujnika diagnozy). Diagnoza zastąpiła werdykt sterowania w I15.3:
+zachowuje czujnik werdyktu (klucz `verdict`, jego unikalny identyfikator i historię), nie mówi
+nic o sterowaniu i nie czyta jej żaden kod sterowania; obejmuje każdy dzień, ze sterowaniem i
+bez, i liczy dni pod sterowaniem (`days_under_control`); strona opisuje każdy powód słowami
+(`frontend/src/status.ts`, `reasonSentence`). `core/alarms.py` zawiera alarmy monitora,
 z histerezą, żeby nie migotały. `core/building.py` dopasowuje straty ciepła domu do
 zapisanych dni: dniami grzania są dni poniżej punktu zmiany, który pokazują same dni, gdy po
 obu stronach progu w użyciu leży co najmniej tydzień dni, a inaczej dni poniżej tego progu;
@@ -264,14 +269,14 @@ niż 3 minuty (`very_short_burns`), gaz paleń ciepłej wody (`dhw_gas`) i media
 histerezy (`hysteresis_median`, od 5 przerw), czas paleń na c.o. przy pełnej mocy kotła
 (`full_rate_s`, z modulacji i obu mocy) i całkę temperatury powrotu po czasie, na którym opiera
 się udział kondensacji (`return_degree_s`); dni zapisane wcześniej ich nie mają i nadal się
-wczytują. Werdykt (`verdict_over_days`) ocenia z nich paliwo tracone na startach
+wczytują. Diagnoza (`diagnosis_over_days`) ocenia z nich paliwo tracone na startach
 (`CycleStats.start_loss`, model EST/GASTEC), pokazuje średni powrót obok udziału kondensacji,
-bierze udział obciążenia z temperatur zewnętrznych wszystkich zachowanych dni i jest wstępny przy
+bierze udział obciążenia z temperatur zewnętrznych wszystkich zachowanych dni i jest wstępna przy
 mniej niż 21 dniach z ogrzewaniem w swoim oknie (`FIRM_HEATING_DAYS`). Każdy dzień trzyma też
 swoje grzanie w pasmach temperatury zewnętrznej co 5 K (`bands`, `BandFigures` z
-`core/season.py`); gdy mają je wszystkie dni okna, werdykt waży każde pasmo do sezonu odniesienia
+`core/season.py`); gdy mają je wszystkie dni okna, diagnoza waży każde pasmo do sezonu odniesienia
 (`reference_weights`: przeciętny sezon Ecodesign albo własny rok domu, gdy zachowane dni sięgają
-52 tygodni wstecz; `weigh`, `banded_load_share`) i jest wstępny poniżej 60 % widzianego sezonu
+52 tygodni wstecz; `weigh`, `banded_load_share`) i jest wstępna poniżej 60 % widzianego sezonu
 (`FIRM_SEASON_SEEN`). `core/dhw_check.py`
 dopasowuje gaz ciepłej wody z zapisanych dni do ich średniej temperatury zewnętrznej i zgłasza
 informacyjne `dhw_split_suspect`, gdy nachylenie jest wyraźne (28 dni, rozrzut 8 K, co najmniej

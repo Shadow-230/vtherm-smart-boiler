@@ -192,8 +192,10 @@ Only one entry of the integration can exist: it runs one boiler.
      last step says so where it applies, and a repair issue "Reload Versatile Thermostat once"
      reminds you; it goes by itself once VT has handed a thermostat over. Until then the plugin
      knows no room.
-4. **Read the verdict.** Once it has the days of data, the sensor **Control verdict** says whether
-   control is worth enabling ([4.1](#41-monitoring-and-the-verdict)). You decide.
+4. **Read the boiler diagnosis.** Once it has the days of data, the sensor **Boiler diagnosis**
+   says how the boiler runs: fine, worth a look, or not enough data yet
+   ([4.1](#41-monitoring-and-the-boiler-diagnosis)). It says nothing about control: you may
+   switch control on whenever you like.
 5. **Switch control on** in the integration's options: **Control mode**, tick **Control on**,
    then **Save and finish** — on the first day or later. Only an administrator opens the options.
    If something is missing, a window says what, nothing changes, and the monitor keeps running.
@@ -219,7 +221,7 @@ The details of every rule are in the specification:
 [`docs/en/specification/scope.md`, §7](../specification/scope.md#7-features-by-stage) and
 [§10](../specification/scope.md#10-assess-alongside-control).
 
-### 4.1 Monitoring and the verdict
+### 4.1 Monitoring and the boiler diagnosis
 
 After you add the integration, it only watches the boiler. It writes nothing — except a hot-water
 "heat now" you start yourself ([4.8](#48-hot-water)) — and the boiler runs as it did before — under Versatile Thermostat's central boiler, a wall thermostat or its own
@@ -232,7 +234,7 @@ example:
   meter you map, else estimated);
 - problems with the signals it reads.
 
-The verdict needs **7 days of data**, and then covers the latest 28 days with data. They count
+The diagnosis needs **7 days of data**, and then covers the latest 28 days with data. They count
 calendar days from the day you created the entry. These, like the monitor's other judgements —
 the short burn, the condensing return (from the fuel: 55 °C for natural gas, 51 °C for LPG,
 47 °C for oil; 55 °C where the fuel is not said), frequent starts and unstable ignition — have
@@ -267,64 +269,68 @@ start from the installation. Without a helper (monitoring only), whether the boi
 also comes from the rooms the plugin noted. A circuit run by other automation asking for heat,
 through the entity you picked for it, counts as a call too, whatever the helper shows.
 
-Then the sensor **Control verdict** shows one of:
+Then the sensor **Boiler diagnosis** says how the boiler runs, from its own figures:
 
-| Verdict | Meaning |
+| Diagnosis | Meaning |
 |---|---|
-| Worth enabling | the plugin saw a problem that its control changes: little condensing, where control sets the water temperature |
-| Not worth enabling | enough was measured, and control would change little |
-| Not enough data yet | too little was measured to judge |
+| Fine | enough was measured, and no problem was found |
+| Worth a look | a problem was found: frequent starts, much fuel lost to starts, little condensing, or mild days that make the boiler run in short rounds or show it too large |
+| Not enough data yet | too little was measured, or too few of the checks could be made |
 
-The verdict is advice. You decide. Before it comes, and outside the heating season when the days
-pass without enough data, **Control (experimental)** says that control starts without a verdict.
-A verdict on fewer than **21 days with heating** is shown as **provisional**: in a government
+It is a diagnostic screen: it says nothing about switching control on, and control never reads
+it. It covers every day with data, with or without control, so it shows the boiler as it runs
+now, and it says how many of those days were under control. Only heating burns count; hot-water
+burns are left out. Without a hot-water or heating signal, which burns heated hot water is a
+guess, and the screen says so. The Boiler page's **Status and alarms** tab says each reason in
+plain words, with its figures.
+
+A diagnosis on fewer than **21 days with heating** is shown as **provisional**: in a government
 trial of heat-loss meters, a week of data scattered about ±33 %, three weeks about 15 % (TEST,
 2022).
 
 A month in winter and one in spring give a boiler different starts and condensing. So the
-verdict splits the outdoor temperature into 5 °C bands and weighs each by the hours a whole
+diagnosis splits the outdoor temperature into 5 °C bands and weighs each by the hours a whole
 heating season has in it, as field studies do (Landry et al. 2016): the average European season
 (Ecodesign, 4,910 hours from −10 to +15 °C) until the plugin has kept a full year of days, then
 this house's own year. Colder or warmer days count as the season's coldest or warmest band. Bands
-with no heating yet are left out, and the verdict says how much of the season it has **not seen
-yet**. It stays provisional until it has seen 60 % of it — the plugin's choice, as no
+with no heating yet are left out, and the diagnosis says how much of the season it has **not
+seen yet**. It stays provisional until it has seen 60 % of it — the plugin's choice, as no
 publication sets one.
 
-Control changes mainly how much the boiler condenses: a lower water temperature brings the
-return down (BRE 2017). Where the house needs less than the boiler's lowest output, a lower water
-temperature can also add starts (the Salford test). So only little condensing makes control worth
-enabling; the other problems are marked "not changed by control". A boiler that already
-condenses most of the time has about 2–3 % left to gain (Olson and Schoenbauer 2018; Arena 2012):
-"not worth enabling".
+What each check and the building values mean (the sources are here; the screen shows none):
 
-What the verdict and the building values mean:
-
-- **Starts.** "Few" means up to 1.5 starts an hour with heating, "frequent" more than 3. The US
-  test standard for boilers counts about 1.3–1.4 starts an hour over a season and 2 at most
-  (ASHRAE 103); in UK homes the median is about 4 (Bennett et al. 2019).
+- **Starts.** "Few" means up to 1.5 starts an hour with heating, "frequent" more than 3; in
+  between it is information. The US test standard for boilers counts about 1.3–1.4 starts an hour
+  over a season and 2 at most (ASHRAE 103); in UK homes the median is about 4 (Bennett et al.
+  2019).
 - **Fuel lost to starts.** Each start loses fuel to purging and lighting the burner: about 3.2
-  seconds of the boiler's full input, from a field trial's model (EST/GASTEC 2009). The verdict
+  seconds of the boiler's full input, from a field trial's model (EST/GASTEC 2009). The diagnosis
   adds it up over the starts and the fuel burnt, and names a problem from **1 %** — about what a
-  better control saves. At full power that is a mean burn of about 5 minutes. Where the plugin
+  better control saves. This is how short burns are judged: many short burns that lose little
+  fuel are fine. At full power 1 % is a mean burn of about 5 minutes. Where the plugin
   knows the modulation and the boiler's lowest and highest output, it counts how hard the burner
   fired: at a third of full power, a 15-minute burn costs as much as a 5-minute one. Without them
   it counts as if at full power, which gives the lower figure. Beside it, the shares of burns
   under 10 minutes and under 3 minutes; the 3-minute ones lose most (1.5 % each and more).
 - **Load below the boiler's lowest output.** When the house needs less than the boiler's lowest
-  output, the boiler must switch on and off. The verdict judges this over every day the plugin kept,
-  the whole season so far, not only the last four weeks: one month can differ from the season twice
-  over; and it weighs the time by band, like the rest. From 30 % of heating time it is
-  **information**. It becomes a **problem** only where the boiler's lowest output is half the
-  house's design load or more (a boiler too big for mild days: Bennett and Elwell 2020), or where
-  the boiler also starts often or loses 1 % to its starts (HEM-VAL-05). Below 10 % it is fine.
-  Beside the reasons, the verdict shows the boiler's lowest and highest output, what the house needs
-  on the coldest day it is designed for (the heat loss at the design outdoor temperature), and the
-  lowest output as a share of it, each where it is known, so you can compare them yourself.
-- **Condensing** counts the heating burn time with the return below the fuel's line. Below half
-  the time it is little (BEIS 2022). It is good from 90 % for natural gas, 85 % for LPG and 75 %
-  for oil — a little under what outdoor-reset control reached in a study (Butcher 2004); in
-  between it is information. Beside it, the mean return during heating burns: the lower it is,
-  the more the boiler gains (SAP 10.2 rates a boiler by it).
+  output, the boiler must switch on and off: it heats in rounds. That happens above the outdoor
+  temperature where the house's heat loss equals the boiler's lowest output; the screen names that
+  temperature, the share of heating time above it and how long a burn lasts on average. The
+  diagnosis judges this over every day the plugin kept, the whole season so far, not only the last
+  four weeks: one month can differ from the season twice over; and it weighs the time by band, like
+  the rest. From 30 % of heating time it is **information**: fine while the rounds are long. It
+  becomes a **problem** only where the boiler's lowest output is half the house's design load or
+  more (a boiler too big for mild days: Bennett and Elwell 2020), or where the boiler also starts
+  often or loses 1 % to its starts (HEM-VAL-05). Between 10 % and 30 % it is information too, and
+  below 10 % it is fine. Beside the reasons, the diagnosis shows the boiler's lowest and highest
+  output, what the house needs on the coldest day it is designed for (the heat loss at the design
+  outdoor temperature), and the lowest output as a share of it — well matched below half, too
+  large from half — each where it is known.
+- **Condensing** counts the heating burn time with the return below the fuel's line, which the
+  screen names. Below half the time it is little (BEIS 2022). It is good from 90 % for natural
+  gas, 85 % for LPG and 75 % for oil — a little under what outdoor-reset control reached in a
+  study (Butcher 2004); in between it is information. Beside it, the mean return during heating
+  burns: the lower it is, the more the boiler gains (SAP 10.2 rates a boiler by it).
 - **The building's heat loss**, measured from the boiler's use and the weather, counts only after
   about **3 weeks of heating** (21 heating days); before that it is shown, never used. It is
   shown with its likely range, from how closely the days follow the line. Days that follow each
@@ -333,7 +339,7 @@ What the verdict and the building values mean:
   is wider than ±50 % is shown, never used. Once at least a week of days lies on each side of the
   heating threshold, the threshold is found from the days themselves. Nothing about the building
   is entered: the heat loss and the heating threshold are measured, and until they count the
-  verdict says the house's load is not known yet.
+  diagnosis says the mild days could not be checked yet.
 - **Gas per degree-day over a week** is shown only from 14 degree-days in the week (on average,
   days 2 °C below the heating threshold). In a milder week the heating threshold's own
   uncertainty, about 2 °C, could change the degree-days as much as they are, so the figure would
@@ -610,7 +616,7 @@ the boiler back first.
 
 **The history after a start.** Once Home Assistant has started, the plugin reads its own copy
 of the last 8 days and then only the time since the copy was written (see
-"Where the past comes from" in [4.1](#41-monitoring-and-the-verdict)). The log has one line per
+"Where the past comes from" in [4.1](#41-monitoring-and-the-boiler-diagnosis)). The log has one line per
 start that says what it read and how long it took.
 
 **Grace period.** If a zone becomes unknown while VT runs, its last answer is kept for 10
@@ -929,7 +935,7 @@ come back to the plugin's settings, clear it with the same tool.
 | Use | Gas per degree-day and the degree-days; the last 12 weeks' gas per degree-day, each week from 14 degree-days and with its likely band from the house's own day-to-day scatter; the change against yesterday, cause by cause. A value not known says why |
 | Analyses | The energy signature: each day's heating gas against its mean outdoor temperature, the days the plugin only watched and the days under control apart, each with its fitted line, and the two compared at the same temperature, each with its likely range; where the two ranges overlap, it says that no difference is shown. The burner's heating starts by hour over the last 4 weeks |
 | Journal | What the plugin decided and why, over the last 14 days. It shows its starts and stops, control taking the boiler and handing it back, the heat call, the water setpoint written (changes of 1 °C or more), a circuit's need, the alarms and the settings saved. You see it as lanes that zoom by dragging across them, and as a list you can filter |
-| Status and alarms | The control verdict with its reasons, and the boiler's outputs against what the house needs; every alarm, the active ones first, each opening its history; the signals' health; the building values with where they come from; the suggested lowest water temperature with its evidence |
+| Status and alarms | The boiler diagnosis, each reason in plain words with its figures, and the boiler's outputs against what the house needs; every alarm, the active ones first, each opening its history; the signals' health; the building values with where they come from; the suggested lowest water temperature with its evidence |
 
 **Changes from the page.** An administrator, after confirming:
 
@@ -1683,7 +1689,7 @@ disabled by default.
 | Degree-days (7 days) *hidden* | the week's degree-days, from the heating threshold |
 | Gas per degree-day | gas per degree-day over the last 7 days, measured with a gas meter you map, else estimated; none in a week under 14 degree-days |
 | Use against yesterday *hidden* | the change in use against the day before, split into weather, hot water, settings and the rest — the rest marked when it is normal day-to-day variation |
-| Control verdict | worth enabling, not worth enabling, or not enough data yet — with its reasons, the figures beside them, and whether it is still provisional |
+| Boiler diagnosis | fine, worth a look, or not enough data yet — with its reasons, the figures beside them, the days under control it covers, and whether it is still provisional |
 | Signal problems | how many mapped signals have a problem; each one's health in the attributes |
 | Features | how many features are inactive now, and why |
 | Building loss coefficient, Building heating threshold *hidden* | the building values in use — measured, or the default — with their source; a measured loss with its likely range |
@@ -1727,7 +1733,7 @@ Problems that need you also show as repair issues under Settings → Repairs.
   thermostats, every **30 s** and at every control step.
 - Control takes a step every **10 s**; an expiring setpoint is repeated every **30 s**, a held one
   on a change and every 5 minutes.
-- The monitor's metrics and verdict are computed every **5 minutes**.
+- The monitor's metrics and the diagnosis are computed every **5 minutes**.
 - With a weather entity, forecasts are recorded every **30 minutes** (kept for later releases;
   nothing uses them for control yet).
 - A signal counts as stale past its age limit: automatic by default, settable per signal
@@ -1791,21 +1797,20 @@ automation:
           message: "The boiler's hand-back has not got through — check Settings → Repairs."
 ```
 
-Tell me when the verdict is ready:
+Tell me when the boiler is worth a look. The sensor keeps the ID it was created with: on an
+installation from before it was renamed, that is `sensor.boiler_control_verdict`.
 
 ```yaml
 automation:
-  - alias: "Boiler control verdict"
+  - alias: "Boiler worth a look"
     triggers:
       - trigger: state
-        entity_id: sensor.boiler_control_verdict
-        to:
-          - "worth_it"
-          - "not_worth_it"
+        entity_id: sensor.boiler_diagnosis
+        to: "worth_a_look"
     actions:
       - action: notify.notify
         data:
-          message: "Control verdict: {{ states('sensor.boiler_control_verdict') }}"
+          message: "Boiler diagnosis: {{ state_attr('sensor.boiler_diagnosis', 'reasons_text') }}"
 ```
 
 Hand the boiler back before a service visit — switching control off does it. Untick **Control
@@ -1857,7 +1862,7 @@ automation:
   after a first installation, restart Home Assistant or reload VT's entries once. A room counts
   only with **Used by central boiler** ticked in its thermostat in VT; repair issues name the
   thermostats that lack it.
-- **The verdict says "Not enough data yet", or a sensor is missing.** The sensors **Features** and
+- **The diagnosis says "Not enough data yet", or a sensor is missing.** The sensors **Features** and
   **Signal problems** name the missing or stale signals.
 - **"Signals" is off.** Flame or flow is stale or unknown: check the boiler's integration, or the
   signal's age limit ([Fresh data](#68-fresh-data)).

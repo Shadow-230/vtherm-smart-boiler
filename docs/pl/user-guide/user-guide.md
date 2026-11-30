@@ -209,8 +209,10 @@ Może istnieć tylko jeden wpis integracji: obsługuje jeden kocioł.
      oraz usługi. Ostatni krok konfiguracji mówi o tym tam, gdzie to potrzebne, a zgłoszenie
      „Przeładuj raz Versatile Thermostat” przypomina; znika samo, gdy VT przekaże pierwszy
      termostat. Do tego czasu wtyczka nie zna żadnego pokoju.
-4. **Przeczytaj werdykt.** Gdy zbierze tyle dni danych, czujnik **Werdykt sterowania** mówi, czy
-   warto włączyć sterowanie ([4.1](#41-monitorowanie-i-werdykt)). Decyzja należy do ciebie.
+4. **Przeczytaj diagnozę kotła.** Gdy zbierze tyle dni danych, czujnik **Diagnoza kotła** mówi,
+   jak pracuje kocioł: w porządku, warto się przyjrzeć albo jeszcze za mało danych
+   ([4.1](#41-monitorowanie-i-diagnoza-kotła)). Nie mówi nic o sterowaniu: możesz je włączyć,
+   kiedy chcesz.
 5. **Włącz sterowanie** w opcjach integracji: **Tryb sterowania**, zaznacz **Sterowanie
    włączone**, potem **Zapisz i zakończ** — od pierwszego dnia albo później. Opcje otwiera tylko
    administrator. Jeśli czegoś brakuje, okno mówi czego, nic się nie zmienia, a monitor dalej
@@ -236,7 +238,7 @@ Szczegóły każdej zasady są w specyfikacji:
 [`docs/pl/specification/scope.md`, §7](../specification/scope.md#7-funkcje-według-etapów) i
 [§10](../specification/scope.md#10-ocena-obok-sterowania).
 
-### 4.1 Monitorowanie i werdykt
+### 4.1 Monitorowanie i diagnoza kotła
 
 Po dodaniu integracji wtyczka tylko obserwuje kocioł. Niczego nie zapisuje — poza „grzej wodę
 teraz”, które uruchamiasz sam ([4.8](#48-ciepła-woda)) — a kocioł pracuje jak dotąd — pod kotłem centralnym Versatile Thermostat, termostatem ściennym albo własną automatyką —
@@ -248,7 +250,7 @@ dopóki nie włączysz sterowania, co możesz zrobić od pierwszego dnia. Rejest
   stopniodzień (mierzone gazomierzem, który wskażesz, w przeciwnym razie szacowane);
 - problemy z sygnałami, które czyta.
 
-Werdykt potrzebuje **7 dni danych**, a potem obejmuje ostatnie 28 dni z danymi. Liczą się dni
+Diagnoza potrzebuje **7 dni danych**, a potem obejmuje ostatnie 28 dni z danymi. Liczą się dni
 kalendarzowe od dnia utworzenia wpisu. Te wartości, jak pozostałe oceny monitora — krótkie
 palenie, powrót dla kondensacji (z paliwa: 55 °C dla gazu ziemnego, 51 °C dla LPG, 47 °C dla
 oleju; 55 °C, gdy paliwo nie jest podane), częste starty i niestabilny zapłon — są we wtyczce, bez
@@ -285,62 +287,64 @@ to, czy kocioł był wezwany, pochodzi z pokoi zapisanych przez wtyczkę. Obieg 
 automatyką, który prosi o ciepło przez wybraną dla niego encję, też liczy się jako wezwanie,
 cokolwiek pokazuje pomocnik.
 
-Potem czujnik **Werdykt sterowania** pokazuje jedną z wartości:
+Potem czujnik **Diagnoza kotła** mówi, jak pracuje kocioł, z jego własnych liczb:
 
-| Werdykt | Znaczenie |
+| Diagnoza | Znaczenie |
 |---|---|
-| Warto włączyć | wtyczka zobaczyła problem, który jej sterowanie zmienia: mało kondensacji, gdy sterowanie ustawia temperaturę wody |
-| Nie warto włączać | zmierzono dość, a sterowanie niewiele by zmieniło |
-| Jeszcze za mało danych | zmierzono za mało, żeby ocenić |
+| W porządku | zmierzono dość i nie znaleziono problemu |
+| Warto się przyjrzeć | znaleziono problem: częste starty, dużo paliwa traconego na starty, mało kondensacji albo łagodne dni, w które kocioł grzeje krótkimi paleniami lub okazuje się za duży |
+| Jeszcze za mało danych | zmierzono za mało albo udało się zrobić za mało sprawdzeń |
 
-Werdykt jest radą. Decyzja należy do ciebie. Zanim się pojawi, a poza sezonem grzewczym także
-wtedy, gdy dni miną bez wystarczających danych, **Sterowanie (eksperymentalne)** mówi, że sterowanie ruszy
-bez werdyktu. Werdykt z mniej niż **21 dni z ogrzewaniem** jest pokazywany jako **wstępny**: w
-rządowej próbie mierników strat ciepła tydzień danych rozrzucał się o około ±33 %, trzy tygodnie
-o około 15 % (TEST, 2022).
+To ekran diagnostyczny: nie mówi nic o włączaniu sterowania, a sterowanie go nie czyta. Obejmuje
+każdy dzień z danymi, ze sterowaniem i bez, więc pokazuje kocioł taki, jaki pracuje teraz, i mówi,
+ile z tych dni było pod sterowaniem. Liczą się tylko palenia na ogrzewanie; palenia na ciepłą
+wodę są pomijane. Bez sygnału ciepłej wody albo ogrzewania to, które palenia grzały ciepłą wodę,
+jest zgadywane, i ekran o tym mówi. Karta **Stan i alarmy** na stronie Kocioł opisuje każdy powód
+prostymi słowami, z jego liczbami.
 
-Miesiąc zimą i miesiąc wiosną dają kotłowi różne starty i kondensację. Dlatego werdykt dzieli
+Diagnoza z mniej niż **21 dni z ogrzewaniem** jest pokazywana jako **wstępna**: w rządowej
+próbie mierników strat ciepła tydzień danych rozrzucał się o około ±33 %, trzy tygodnie o około
+15 % (TEST, 2022).
+
+Miesiąc zimą i miesiąc wiosną dają kotłowi różne starty i kondensację. Dlatego diagnoza dzieli
 temperaturę zewnętrzną na pasma co 5 °C i waży każde godzinami, jakie ma w nim cały sezon
 grzewczy, tak jak robią to badania terenowe (Landry i inni 2016): przeciętny sezon europejski
 (Ecodesign, 4 910 godzin od −10 do +15 °C), dopóki wtyczka nie zachowa pełnego roku dni, potem
 własny rok tego domu. Dni zimniejsze lub cieplejsze liczą się jak najzimniejsze lub najcieplejsze
-pasmo sezonu. Pasma, w których jeszcze nie było grzania, są pomijane, a werdykt mówi, jakiej
-części sezonu **jeszcze nie widział**. Pozostaje wstępny, dopóki nie zobaczy 60 % — to wybór
+pasmo sezonu. Pasma, w których jeszcze nie było grzania, są pomijane, a diagnoza mówi, jakiej
+części sezonu **jeszcze nie widziała**. Pozostaje wstępna, dopóki nie zobaczy 60 % — to wybór
 wtyczki, bo żadna publikacja tego nie podaje.
 
-Sterowanie zmienia głównie to, ile kocioł kondensuje: niższa temperatura wody obniża powrót
-(BRE 2017). Gdy dom potrzebuje mniej niż najniższa moc kotła, niższa woda może też dodać starty
-(test z Salford). Dlatego tylko mała kondensacja sprawia, że warto włączyć sterowanie; pozostałe
-problemy są oznaczone „sterowanie tego nie poprawia”. Kotłowi, który już kondensuje przez
-większość czasu, zostaje około 2–3 % do zyskania (Olson i Schoenbauer 2018; Arena 2012): „nie
-warto włączać”.
+Co znaczy każde sprawdzenie i wartości budynku (źródła są tutaj; ekran ich nie pokazuje):
 
-Co znaczą werdykt i wartości budynku:
-
-- **Starty.** „Mało” to do 1,5 startu na godzinę z grzaniem, „częste” to ponad 3. Amerykańska
-  norma badań kotłów liczy około 1,3–1,4 startu na godzinę w sezonie i najwyżej 2 (ASHRAE 103);
-  w brytyjskich domach mediana to około 4 (Bennett i inni 2019).
+- **Starty.** „Mało” to do 1,5 startu na godzinę z grzaniem, „częste” to ponad 3; pomiędzy to
+  informacja. Amerykańska norma badań kotłów liczy około 1,3–1,4 startu na godzinę w sezonie i
+  najwyżej 2 (ASHRAE 103); w brytyjskich domach mediana to około 4 (Bennett i inni 2019).
 - **Paliwo tracone na startach.** Każdy start traci paliwo na przedmuch i rozpalenie palnika:
   około 3,2 sekundy pełnej mocy wejściowej kotła, według modelu z badania terenowego
-  (EST/GASTEC 2009). Werdykt sumuje to po startach i spalonym paliwie i od **1 %** nazywa to
-  problemem — mniej więcej tyle oszczędza lepsza regulacja. Przy pełnej mocy to średnie palenie
-  około 5 minut. Gdy wtyczka zna modulację oraz najniższą i najwyższą moc kotła, liczy, jak mocno
+  (EST/GASTEC 2009). Diagnoza sumuje to po startach i spalonym paliwie i od **1 %** nazywa to
+  problemem — mniej więcej tyle oszczędza lepsza regulacja. Tak ocenia się krótkie palenia: dużo
+  krótkich paleń, które tracą mało paliwa, jest w porządku. Przy pełnej mocy 1 % to średnie
+  palenie około 5 minut. Gdy wtyczka zna modulację oraz najniższą i najwyższą moc kotła, liczy, jak mocno
   palił palnik: przy jednej trzeciej mocy 15-minutowe palenie kosztuje tyle co 5-minutowe przy
   pełnej. Bez nich liczy jak przy pełnej mocy, co daje niższą liczbę. Obok udziały paleń krótszych
   niż 10 minut i niż 3 minuty; te poniżej 3 minut tracą najwięcej (1,5 % każde i więcej).
 - **Obciążenie poniżej najniższej mocy kotła.** Gdy dom potrzebuje mniej niż najniższa moc kotła,
-  kocioł musi się włączać i wyłączać. Werdykt ocenia to ze wszystkich dni, które wtyczka zachowała,
-  z całego dotychczasowego sezonu, nie tylko z ostatnich czterech tygodni: jeden miesiąc może różnić
-  się od sezonu dwukrotnie; i waży ten czas w pasmach, jak resztę. Od 30 % czasu grzania to
-  **informacja**. **Problemem** staje się tylko wtedy, gdy najniższa moc kotła to połowa obciążenia
+  kocioł musi się włączać i wyłączać: grzeje z przerwami. Dzieje się tak powyżej temperatury
+  zewnętrznej, przy której straty ciepła domu równają się najniższej mocy kotła; ekran podaje tę
+  temperaturę, część czasu grzania powyżej niej i to, ile średnio trwa palenie. Diagnoza ocenia to
+  ze wszystkich dni, które wtyczka zachowała, z całego dotychczasowego sezonu, nie tylko z
+  ostatnich czterech tygodni: jeden miesiąc może różnić się od sezonu dwukrotnie; i waży ten czas
+  w pasmach, jak resztę. Od 30 % czasu grzania to **informacja**: w porządku, dopóki palenia są
+  długie. **Problemem** staje się tylko wtedy, gdy najniższa moc kotła to połowa obciążenia
   projektowego domu lub więcej (kocioł za duży na łagodne dni: Bennett i Elwell 2020) albo gdy
-  kocioł też często startuje lub traci 1 % na startach (HEM-VAL-05). Poniżej 10 % jest w porządku.
-  Obok powodów werdykt pokazuje najniższą i najwyższą moc kotła, to, czego dom potrzebuje w
-  najzimniejszy dzień, na który go zaprojektowano (straty ciepła przy projektowej temperaturze
-  zewnętrznej), i najniższą moc jako część tego obciążenia — każdą, jeśli jest znana — żebyś mógł je
-  sam porównać.
-- **Kondensacja** liczy czas palenia na c.o. z powrotem poniżej progu dla paliwa. Poniżej połowy
-  czasu jest jej mało (BEIS 2022). Dobra jest od 90 % dla gazu ziemnego, 85 % dla LPG i 75 % dla
+  kocioł też często startuje lub traci 1 % na startach (HEM-VAL-05). Od 10 % do 30 % to też
+  informacja, a poniżej 10 % jest w porządku. Obok powodów diagnoza pokazuje najniższą i najwyższą
+  moc kotła, to, czego dom potrzebuje w najzimniejszy dzień, na który go zaprojektowano (straty
+  ciepła przy projektowej temperaturze zewnętrznej), i najniższą moc jako część tego obciążenia —
+  dobrze dobraną poniżej połowy, za dużą od połowy — każdą, jeśli jest znana.
+- **Kondensacja** liczy czas palenia na c.o. z powrotem poniżej progu dla paliwa, który ekran
+  podaje. Poniżej połowy czasu jest jej mało (BEIS 2022). Dobra jest od 90 % dla gazu ziemnego, 85 % dla LPG i 75 % dla
   oleju — trochę poniżej tego, co w badaniu osiągnęła kompensacja pogodowa (Butcher 2004);
   pomiędzy to informacja. Obok średni powrót w czasie paleń na c.o.: im niższy, tym więcej kocioł
   zyskuje (według niego SAP 10.2 ocenia kocioł).
@@ -351,8 +355,8 @@ Co znaczą werdykt i wartości budynku:
   Nigdy nie jest węższy niż ±15 % — tyle osiągają najlepsze opublikowane metody. Straty z zakresem
   szerszym niż ±50 % są pokazywane, ale nieużywane. Gdy po obu stronach progu grzania leży co
   najmniej tydzień dni, próg wyznaczają same dni. O budynku niczego się nie wpisuje: straty
-  ciepła i próg grzania są mierzone, a dopóki się nie liczą, werdykt mówi, że obciążenie domu
-  nie jest jeszcze znane.
+  ciepła i próg grzania są mierzone, a dopóki się nie liczą, diagnoza mówi, że łagodnych dni nie
+  dało się jeszcze sprawdzić.
 - **Gaz na stopniodzień z tygodnia** jest pokazywany dopiero od 14 stopniodni w tygodniu
   (średnio dni 2 °C poniżej progu grzania). W łagodniejszym tygodniu sama niepewność progu
   grzania, około 2 °C, mogłaby zmienić stopniodni o tyle, ile ich jest, więc wynik mówiłby mało
@@ -642,7 +646,7 @@ przed startem kotła i jego pompy. Wtyczka nie ma własnego opóźnienia.
 
 **Historia po starcie.** Gdy Home Assistant już wystartował, wtyczka czyta własną kopię
 ostatnich 8 dni, a potem tylko czas od zapisu kopii (zobacz
-„Skąd bierze się przeszłość” w [4.1](#41-monitorowanie-i-werdykt)). W logu jest jeden wiersz na
+„Skąd bierze się przeszłość” w [4.1](#41-monitorowanie-i-diagnoza-kotła)). W logu jest jeden wiersz na
 start, który mówi, co przeczytała i ile to trwało.
 
 **Okres rozpoznania.** Po starcie Home Assistant albo przeładowaniu VT wtyczka czeka, aż każda
@@ -983,7 +987,7 @@ narzędziem.
 | Zużycie | Gaz na stopniodzień i stopniodni; gaz na stopniodzień z ostatnich 12 tygodni, każdy tydzień od 14 stopniodni i z prawdopodobnym pasmem z rozrzutu dni tego domu; zmianę wobec przedwczoraj według przyczyn. Przy nieznanej wartości mówi, dlaczego |
 | Analizy | Sygnaturę energetyczną: gaz na grzanie każdego dnia wobec średniej temperatury zewnętrznej, osobno dni tylko obserwowane i dni pod sterowaniem, każde z dopasowaną linią, i obie porównane przy tej samej temperaturze, każda z prawdopodobnym zakresem; gdy oba zakresy na siebie zachodzą, mówi, że różnicy nie widać. Starty grzania palnika według godzin z ostatnich 4 tygodni |
 | Dziennik | Co wtyczka zdecydowała i dlaczego w ostatnich 14 dniach. Pokazuje jej starty i zatrzymania, przejęcie kotła przez sterowanie i jego oddanie, wezwanie ciepła, zapisaną nastawę wody (zmiany o 1 °C i więcej), potrzebę obiegu, alarmy i zapisane ustawienia. Widać to jako pasy, które przybliża się przeciągnięciem, i jako listę z filtrami |
-| Stan i alarmy | Werdykt sterowania z powodami oraz moce kotła wobec tego, czego potrzebuje dom; wszystkie alarmy, najpierw aktywne, każdy otwiera swoją historię; stan sygnałów; wartości budynku z ich źródłem; proponowaną najniższą temperaturę wody z uzasadnieniem |
+| Stan i alarmy | Diagnoza kotła, każdy powód prostymi słowami z jego liczbami, oraz moce kotła wobec tego, czego potrzebuje dom; wszystkie alarmy, najpierw aktywne, każdy otwiera swoją historię; stan sygnałów; wartości budynku z ich źródłem; proponowaną najniższą temperaturę wody z uzasadnieniem |
 
 **Zmiany ze strony.** Administrator, po potwierdzeniu:
 
@@ -1762,7 +1766,7 @@ domyślnie wyłączone.
 | Stopniodni (7 dni) *ukryta* | stopniodni z tygodnia, liczone od progu grzania |
 | Gaz na stopniodzień | gaz na stopniodzień z ostatnich 7 dni, mierzony wskazanym licznikiem gazu, inaczej szacowany; brak w tygodniu poniżej 14 stopniodni |
 | Zużycie wobec wczoraj *ukryta* | zmiana zużycia wobec dnia poprzedniego, rozbita na pogodę, ciepłą wodę, ustawienia i resztę — reszta oznaczona, gdy to normalna zmienność z dnia na dzień |
-| Werdykt sterowania | warto włączyć, nie warto włączać albo jeszcze za mało danych — z uzasadnieniem, liczbami obok niego i informacją, czy jest jeszcze wstępny |
+| Diagnoza kotła | w porządku, warto się przyjrzeć albo jeszcze za mało danych — z uzasadnieniem, liczbami obok niego, liczbą dni pod sterowaniem i informacją, czy jest jeszcze wstępna |
 | Problemy z sygnałami | ile wskazanych sygnałów ma problem; stan każdego w atrybutach |
 | Funkcje | ile funkcji jest teraz nieaktywnych i dlaczego |
 | Współczynnik strat budynku, Próg grzania budynku *ukryte* | używane wartości budynku — zmierzone albo domyślne — ze źródłem; zmierzone straty z prawdopodobnym zakresem |
@@ -1806,7 +1810,7 @@ Problemy, które wymagają twojej uwagi, pojawiają się też jako zgłoszenia w
   termostaty VT, co **30 s** i przy każdym kroku sterowania.
 - Sterowanie robi krok co **10 s**; nastawa, która wygasa, jest powtarzana co **30 s**, trzymana
   przez urządzenie — przy zmianie i co 5 minut.
-- Wskaźniki monitora i werdykt są liczone co **5 minut**.
+- Wskaźniki monitora i diagnoza są liczone co **5 minut**.
 - Z encją pogody prognozy są zapisywane co **30 minut** (na przyszłe wydania; sterowanie jeszcze
   z nich nie korzysta).
 - Sygnał jest nieświeży po przekroczeniu swojego limitu wieku: domyślnie automatycznego,
@@ -1871,21 +1875,20 @@ automation:
           message: "Oddanie kotła nie przeszło — sprawdź Ustawienia → Naprawy."
 ```
 
-Powiadom, gdy werdykt jest gotowy:
+Powiadom, gdy kotłowi warto się przyjrzeć. Czujnik zachowuje identyfikator, z którym go
+utworzono: w instalacji sprzed zmiany nazwy to `sensor.boiler_control_verdict`.
 
 ```yaml
 automation:
-  - alias: "Kocioł: werdykt sterowania"
+  - alias: "Kocioł: warto się przyjrzeć"
     triggers:
       - trigger: state
-        entity_id: sensor.boiler_control_verdict
-        to:
-          - "worth_it"
-          - "not_worth_it"
+        entity_id: sensor.boiler_diagnosis
+        to: "worth_a_look"
     actions:
       - action: notify.notify
         data:
-          message: "Werdykt sterowania: {{ states('sensor.boiler_control_verdict') }}"
+          message: "Diagnoza kotła: {{ state_attr('sensor.boiler_diagnosis', 'reasons_text') }}"
 ```
 
 Oddaj kocioł przed wizytą serwisu — robi to wyłączenie sterowania. Odznacz **Sterowanie
@@ -1937,7 +1940,7 @@ automation:
   wtedy, gdy go uruchamia: po pierwszej instalacji uruchom ponownie Home Assistanta albo raz
   przeładuj wpisy VT. Pokój liczy się tylko z zaznaczonym **Używane przez kocioł centralny**
   w jego termostacie w VT; zgłoszenia w Naprawach podają termostaty, którym tego brakuje.
-- **Werdykt mówi „Jeszcze za mało danych” albo brakuje czujnika.** Czujniki **Funkcje** i
+- **Diagnoza mówi „Jeszcze za mało danych” albo brakuje czujnika.** Czujniki **Funkcje** i
   **Problemy z sygnałami** wskazują brakujące albo nieświeże sygnały.
 - **„Sygnały” są wyłączone.** Płomień albo zasilanie jest nieświeże lub nieznane: sprawdź
   integrację kotła albo limit wieku sygnału ([Świeżość danych](#68-świeżość-danych)).

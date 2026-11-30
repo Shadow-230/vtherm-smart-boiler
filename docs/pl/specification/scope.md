@@ -63,7 +63,7 @@ sterownikiem pompy ciepła (wykluczona) ani niczym, co wysyła dane na zewnątrz
    SmartPI 0.4.0 uczy się własnego składnika temperatury zewnętrznej (`u_ff1`), którego nie da się ustawić,
    i dokumentacja o tym mówi (S-50).
 10. **Dwa rodzaje użytkowników** — zwykły użytkownik dostaje działające ustawienia domyślne, mało pytań i proste
-    werdykty; zaawansowany dostaje każdy parametr, diagnostykę i możliwość nadpisania. Poziom zmienia to,
+    ustalenia; zaawansowany dostaje każdy parametr, diagnostykę i możliwość nadpisania. Poziom zmienia to,
     co widać, nigdy to, jak wtyczka się zachowuje. Przy przejściu z zaawansowanego na prosty
     użytkownik wybiera, czy przywrócić ustawienia zaawansowane do wartości domyślnych, czy zostawić je ukryte;
     zostawione ustawienia nadal działają, a prosty widok pokazuje, że niektóre ustawienia zaawansowane
@@ -104,7 +104,7 @@ sterownikiem pompy ciepła (wykluczona) ani niczym, co wysyła dane na zewnątrz
     przełomie swoich cykli (I12.23); wtyczka decyduje tylko o tym, jak ciepła
     jest woda — krzywa, limity i rampa. Poza tym przytrzymaniem nic, co wtyczka liczy lub odmierza,
     nie wstrzymuje ani nie utrzymuje grzania wbrew VT: stary kocioł z wysoką minimalną mocą sam często się włącza i wyłącza,
-    a jego blokowanie zostawiłoby dom zimny. Częste starty to informacja — alarm z progiem i werdykt.
+    a jego blokowanie zostawiłoby dom zimny. Częste starty to informacja — alarm z progiem i diagnoza.
     (Decyzja użytkownika z 2026-09-25.) Wymienione wyjątki, każdy ze swoim powodem (§7; decyzje
     użytkownika z 2026-09-26/27):
     1. Okres rozpoznania, najwyżej 10 min po starcie Home Assistanta lub przeładowaniu VT: żadnej nowej
@@ -176,7 +176,7 @@ sterownikiem pompy ciepła (wykluczona) ani niczym, co wysyła dane na zewnątrz
 | Obszar | Zwykły użytkownik | Zaawansowany użytkownik |
 |---|---|---|
 | Kreator | najpierw sposób podłączenia kotła (z niego wynika klasa kotła), tryb sterowania (bez wartości domyślnej), źródło ciepła i typ kotła z jego technologią — kondensacyjny, niskotemperaturowy albo standardowy (decyzja właściciela z 2026-11-30; wcześniej kondensacja tak albo nie) — i priorytetem c.w.u. (I6, `docs/en/development/plans/plan-0.2-i6.md`); przy pełnym sterowaniu lub sterowaniu włącz/wyłącz także pozycje sterowania w konfiguracji — urządzenie sterujące, najniższa woda i korekta komfortu, zachowanie sterowania, reakcje alarmów, każda jako jeden formularz pokazywany tam, gdzie ma zastosowanie (I8 H); nachylenie i przesunięcie krzywej zmienia się na stronie Kocioł, zaczynając od wartości domyślnej (I14.12) —, sterowanie nadal wyłączone (decyzja 11 z I6; włączane potem w „Trybie sterowania”, I11); pozycja „Interfejs kotła” — tematy MQTT, bramka tam, gdzie skonfigurowano więcej niż jedną, topologia bramki i to, co jest podłączone do zacisków termostatu bramki (decyzja 1), wskaźnik restartu, tylko to, czego używa połączenie i tryb (I8 D2) —; odczyty zwrotne wśród sygnałów kotła (I8 D3); obiegi — każdy jako osobna pozycja menu, z nazwą, do czterech, usuwany zaznaczeniem pola; przy jednym obiegu każdy pokój oznaczony w VT jest w nim, a jego formularz pyta tylko, które pokoje mają ogrzewanie podłogowe albo konwektory; przy kilku każdy obieg ma listę pokoi, które zasila, a spośród nich tych z ogrzewaniem podłogowym i konwektorami, a dla pokoju, który zasila tylko w części — urządzeniami tego pokoju — pokój w dwóch obiegach należy do każdego przez swoje urządzenia (I8 F1, F2, F4; I8.8c; I12.11) —, temperatura zewnętrzna przy najsilniejszym mrozie (punkt krzywej, gdy jest krzywa; w innym razie z obciążeniem projektowym, I8 E3) i limity ciśnienia wody z instrukcji kotła; na drogach zapisu przez encję i przez przekaźnik pole wyboru „kocioł ma własny sterownik pokojowy” (odpowiedzi F, M); na drodze przez przekaźnik własne ustawienia przekaźnika i pole wyboru „to jest osobny styk przekaźnika, a nie ustawienie zapisane w pamięci kotła” (odpowiedź G); w ESPHome pole wyboru „bezpieczne wartości startowe i krótki `reboot_timeout` API” (decyzja 3 z I6) | każde pole profilu, wartości zmierzone, obciążenie budynku z własnych obliczeń |
-| Ocena | werdykt: warto włączyć sterowanie albo nie, i dlaczego | wszystkie metryki, na zakres temperatury zewnętrznej, surowe dane cykli |
+| Ocena | diagnoza kotła: w porządku, warto się przyjrzeć albo za mało danych, każdy powód prostymi słowami (I15.3) | wszystkie metryki, na zakres temperatury zewnętrznej, surowe dane cykli |
 | Sterowanie | domyślnie wyłączone; po włączeniu sterowanie działa automatycznie w wybranym trybie; zmiany krzywej: podpowiedzi (domyślnie) albo automatycznie w ustawionym paśmie (Niskie / Średnie / Wysokie) | pasmo własne, nadpisania pojedynczych parametrów, ręczna edycja wyuczonych wartości, reset do profilu |
 | Alarmy | rozsądne reakcje domyślne | progi dla każdego alarmu; reakcja tylko tam, gdzie pozwala na nią decyzja 7 (§7) |
 | Diagnostyka | ukryta | parametry modelu, pewność, powody odrzucenia próbek |
@@ -1435,7 +1435,7 @@ Wartości domyślne opcji bezpieczeństwa i dlaczego (użytkownik przegląda je 
 
 | Opcja | Domyślnie | Dlaczego |
 |---|---|---|
-| Sterowanie | wyłączone; można włączyć od pierwszego dnia; werdykt po 7 dniach danych | sterowanie jest eksperymentalne i dobrowolne; nie rusza niczego poza twardymi granicami, więc czekanie niczego nie chroni — dopóki nie jest włączone, kocioł działa jak dotąd (decyzja użytkownika z 2026-10-08) |
+| Sterowanie | wyłączone; można włączyć od pierwszego dnia; diagnoza kotła po 7 dniach danych | sterowanie jest eksperymentalne i dobrowolne; nie rusza niczego poza twardymi granicami, więc czekanie niczego nie chroni — dopóki nie jest włączone, kocioł działa jak dotąd (decyzja użytkownika z 2026-10-08) |
 | Krzywa grzewcza | nachylenie 1,2, 0,5 gdy każdy pokój krzywej ma podłogówkę; przesunięcie 0 — zapisane raz, przy pierwszym zapisie sekcji sterowania (I14.12) | zwykłe wartości startowe producentów kotłów (około 1,0–1,5 grzejniki, 0,3–0,5 podłogówka); zła krzywa niedogrzewa lub marnuje gaz, a maksima obiegu i kotła jak zawsze ograniczają wodę (decyzja właściciela z 2026-11-30) |
 | Typ odbiornika ciepła | grzejnik — chyba że obieg wymienia strefę jako podłogową lub z konwektorami (I8 F2) | podłogówka potrzebuje własnej najwyższej temperatury wody; strefa, której nie ma na liście, jest traktowana jak grzejnik |
 | Najniższa / najwyższa temperatura wody | według technologii kotła: kondensacyjny 20 °C, niskotemperaturowy 40 °C, standardowy bez wartości — pytamy o wartość z instrukcji, do tego czasu sterowanie jest zablokowane (decyzja właściciela z 2026-11-30) / 70 °C tam, gdzie obieg żadnej nie podaje (jego najwyższa temperatura wody, z włączonym dawnym maksimum krzywej — I8 F2) | najniższa ogranicza krzywą od dołu — gdy jest za niska, kocioł co chwilę sam się zatrzymuje w łagodną pogodę, a kocioł, który nie kondensuje, ma skropliny w kominie; gdy jest za wysoka, woda jest cieplejsza, niż potrzebują pokoje (decyzja 2). Kondensacyjny: VRC 470 Vaillanta ma domyślnie 15 °C (20 °C to wybór wtyczki, trochę cieplej); niskotemperaturowy: dyrektywa UE 92/42, art. 2, pracuje stale przy 35–40 °C — górna granica; standardowy: ASHRAE Guideline 36 przyjmuje 68 °C jako najniższe zasilanie instalacji bez kondensacji, a instrukcje się różnią, więc wtyczka nic nie zakłada ([literatura](literature.md)); 70 °C obejmuje typowe punkty projektowe grzejników i mieści się poniżej maksimum kotłów |
@@ -1480,13 +1480,13 @@ literaturze: starty na godzinę (6 dla ostrzeżenia, 12 dla alarmu), krótkie pa
 10 paleń krótszych niż minuta na dobę dla niestabilnego zapłonu. Wykładnik podłogówki 1,1 dotyczy
 powierzchni podłogi; po stronie wody to około 1,0 (Olesen 2007): różnica jest poniżej 1 K.
 
-Sprawdzone ponownie dla werdyktu sterowania 2026-11-30 (decyzja właściciela: „aktualizujemy
-zgodnie z publikacjami”; [literatura](literature.md), „Werdykt sterowania”): progi startów
-werdyktu i jego 10-minutowe krótkie palenie opierają się teraz na amerykańskiej normie badań;
+Sprawdzone ponownie dla werdyktu sterowania, od I15.3 diagnozy kotła, 2026-11-30 (decyzja
+właściciela: „aktualizujemy zgodnie z publikacjami”; [literatura](literature.md), „Diagnoza
+kotła”): jej progi startów i 10-minutowe krótkie palenie opierają się teraz na amerykańskiej normie badań;
 udział krótkich paleń ustąpił paliwu traconemu na startach; obciążenie poniżej mocy minimalnej
-kotła stało się informacją; kondensacja jest oceniana według paliwa; werdykt z mniej niż 21 dni z
-ogrzewaniem jest wstępny. Własny wybór wtyczki, szukany i nieznaleziony w źródłach: okno 28 dni,
-reguła 3 z 4 i 60 % widzianego sezonu. Kryteria zależne od pogody są ważone w pasmach temperatury
+kotła stało się informacją; kondensacja jest oceniana według paliwa; diagnoza z mniej niż 21 dni z
+ogrzewaniem jest wstępna. Własny wybór wtyczki, szukany i nieznaleziony w źródłach: okno 28 dni,
+reguła 3 z 4 i 60 % widzianego sezonu. Sprawdzenia zależne od pogody są ważone w pasmach temperatury
 zewnętrznej do sezonu odniesienia.
 
 | Wartość | Gdzie | Dlaczego |
@@ -1497,13 +1497,13 @@ zewnętrznej do sezonu odniesienia.
 | Pokoje wciąż wołają: pokój niedogrzany od 0,5 K poniżej nastawy albo przy pełnym zapotrzebowaniu w VT (95 % otwarcia), przez całe 6 h bez zatrzymania | `core/stops.py` | 0,5 K: regulatory pokoi wahają się bardziej — strefa nieczułości termostatu 0,5–1 °C (EST 2010), histereza zaworu grzejnikowego do 1 K (EN 215), 0,9–1,8 K liczone w EN 15316-2 (Seifert i in. 2015); decyzja właściciela z 2026-11-30. 6 h: wybór wtyczki, tymczasowo, K4 — żadne źródło nie podaje czasu (szukano: tabele dogrzewania EN 12831, płatne; optymalny start Siemens i Honeywell, bez limitu; FAQ Heatmiser, 3 h dla większości domów; EST 2010; BBRI 2022) |
 | Krótkie palenie: poniżej 10 minut | `core/metrics.py` | czas pracy kotła w amerykańskiej normie badań, 9,7 min przy średnim obciążeniu sezonu (ASHRAE 103, NISTIR 6913 s. 7); TPI potrzebuje co najmniej 10 min (GASTEC dla EST 2010 s. 63). Pokazywane obok paliwa traconego na startach, już nie jako osobny problem (2026-11-30). Bez pola od I14.14 |
 | Powrót dla kondensacji: 55 °C dla gazu ziemnego albo nieznanego paliwa, 51 °C dla LPG, 47 °C dla oleju opałowego | `core/metrics.py` | punkt rosy wody w spalinach: 55,6 / 51,4 / 47,0 °C bez nadmiaru powietrza (Bosch); 130 / 125 / 115 °F, 54,4 / 51,7 / 46,1 °C (Arena 2013); około 55 °C dla gazu (BEIS 2022 s. 15). Nieznane paliwo dostaje próg gazu, ostrożny: udział kotła na LPG wychodzi z nim zawyżony, nigdy zaniżony — LPG jest osobnym źródłem ciepła od 2026-11-30, a wpis z odpowiedzią „gaz” zostaje przy 55 °C; kocioł elektryczny niczego nie spala i jest zapisany jako niekondensacyjny, więc nic nie jest oceniane; pętle podłogówki niczego tu nie zmieniają — punkt rosy dotyczy spalin, a oceniany powrót jest powrotem kotła, ze wszystkich obiegów razem. Bez pola od I14.14 |
-| Werdykt: najpierw 7 dni danych, potem ostatnie 28 dni z danymi; wstępny, dopóki nie ma w nich 21 dni z ogrzewaniem | `config.py`, `core/verdict.py` | 7: tydzień pogody; 21: rządowa ślepa próba mierników strat ciepła (7 dni rozrzut ±33 %, 21 dni 15–28 %, TEST 2022 s. 92) i trzy tygodnie IEA EBC Annex 71 (2026-11-30); 28: wybór wtyczki, cztery tygodnie — żadna publikacja nie podaje okna (szukano: ASHRAE Guideline 14, IPMVP, TEST, przewodnik SMETER, Landry i inni 2016, Annex 71), tymczasowo, K4. Kryteria zależne od pogody są ważone w pasmach temperatury zewnętrznej do sezonu odniesienia (następny wiersz). Bez pola od I14.14 |
-| Pasma temperatury zewnętrznej werdyktu: 5 K, każde palenie na c.o. w paśmie temperatury zewnętrznej z chwili jego startu; każde pasmo ważone godzinami, jakie ma w nim sezon odniesienia — przeciętny sezon Ecodesign, dopóki zachowane dni nie sięgają 52 tygodni wstecz, potem własny rok domu do 15 °C — pasmo poza nim liczone jak jego najbliższy skraj; pasma bez grzania pominięte, ich część sezonu pokazana jako jeszcze niewidziana; tak ważone są starty, paliwo tracone na startach, udział kondensacji, średni powrót i obciążenie; pewny od 60 % wagi sezonu | `core/season.py`, `core/daily.py` | decyzja właściciela z 2026-11-30: badania terenowe oceniają sezon albo ważą według pasm temperatury zewnętrznej (Landry i inni 2016: pasma co 5 °F ważone godzinami typowego roku; Butcher 2004: sezon według stopniogodzin); przeciętny sezon: rozp. 811/2013, załącznik VII, tabela 12, 4 910 godzin od −10 do +15 °C; 5 K: pasma temperatury zewnętrznej, których monitor już używa; 60 %: wybór wtyczki — żadna publikacja nie podaje, jaką część sezonu werdykt musi zobaczyć (szukano: ASHRAE Guideline 14, IPMVP, TEST, przewodnik SMETER, Landry i inni 2016, Annex 71) — mniej więcej dwa środkowe pasma, 0–9 °C, 65 % przeciętnego sezonu |
+| Diagnoza kotła: najpierw 7 dni danych, potem ostatnie 28 dni z danymi, ze sterowaniem i bez (I15.3); wstępna, dopóki nie ma w nich 21 dni z ogrzewaniem | `config.py`, `core/diagnosis.py` | 7: tydzień pogody; 21: rządowa ślepa próba mierników strat ciepła (7 dni rozrzut ±33 %, 21 dni 15–28 %, TEST 2022 s. 92) i trzy tygodnie IEA EBC Annex 71 (2026-11-30); 28: wybór wtyczki, cztery tygodnie — żadna publikacja nie podaje okna (szukano: ASHRAE Guideline 14, IPMVP, TEST, przewodnik SMETER, Landry i inni 2016, Annex 71), tymczasowo, K4. Kryteria zależne od pogody są ważone w pasmach temperatury zewnętrznej do sezonu odniesienia (następny wiersz). Bez pola od I14.14 |
+| Pasma temperatury zewnętrznej diagnozy: 5 K, każde palenie na c.o. w paśmie temperatury zewnętrznej z chwili jego startu; każde pasmo ważone godzinami, jakie ma w nim sezon odniesienia — przeciętny sezon Ecodesign, dopóki zachowane dni nie sięgają 52 tygodni wstecz, potem własny rok domu do 15 °C — pasmo poza nim liczone jak jego najbliższy skraj; pasma bez grzania pominięte, ich część sezonu pokazana jako jeszcze niewidziana; tak ważone są starty, paliwo tracone na startach, udział kondensacji, średni powrót i obciążenie; pewny od 60 % wagi sezonu | `core/season.py`, `core/daily.py` | decyzja właściciela z 2026-11-30: badania terenowe oceniają sezon albo ważą według pasm temperatury zewnętrznej (Landry i inni 2016: pasma co 5 °F ważone godzinami typowego roku; Butcher 2004: sezon według stopniogodzin); przeciętny sezon: rozp. 811/2013, załącznik VII, tabela 12, 4 910 godzin od −10 do +15 °C; 5 K: pasma temperatury zewnętrznej, których monitor już używa; 60 %: wybór wtyczki — żadna publikacja nie podaje, jaką część sezonu diagnoza musi zobaczyć (szukano: ASHRAE Guideline 14, IPMVP, TEST, przewodnik SMETER, Landry i inni 2016, Annex 71) — mniej więcej dwa środkowe pasma, 0–9 °C, 65 % przeciętnego sezonu |
 | Niestabilny zapłon: więcej niż 10 paleń krótszych niż minuta w ciągu doby, bez paleń na ciepłą wodę; gdy wskazano liczniki kotła nieudanych startów (OpenTherm ID 113) albo za słabego sygnału płomienia (ID 114) — ponad 2 na którymkolwiek w ciągu doby | `core/alarms.py` | krótki pobór z kranu w kotle dwufunkcyjnym nie gasi płomienia; liczniki kotła są jego własnym dowodem, oceniane po przyroście, a wyzerowanie nic nie liczy; 2 na dobę tymczasowo, K4 (nie znaleziono progu szkodliwości). Bez pola od I14.14 |
-| Starty werdyktu na godzinę z grzaniem: mało do 1,5, częste powyżej 3 | `core/verdict.py` | ASHRAE 103: kocioł najwyżej 2 cykle na godzinę, 1,4 przy średnim obciążeniu sezonu (NISTIR 6913 s. 4, 7), średnio 1,3 (DOE 1997); 3 to 1,5 maksimum testu i mniej niż mediana z brytyjskich domów, około 4 (Bennett i inni 2019) — 2026-11-30 |
-| Paliwo tracone na startach: 3,2 s pełnej mocy wejściowej kotła na start, wobec palenia i jego 17 s rozpalania — palenie liczone w udziale palnika w najwyższej mocy kotła, gdy znane są modulacja i obie moce, w innym razie jak przy pełnej mocy, co daje niższą liczbę; problem od 1 % | `core/metrics.py`, `core/verdict.py` | model badania terenowego EST/GASTEC (2009, załącznik B s. 89, tabela 3 s. 18; dla obiegu 80/60, więc raczej zawyżony); 1 %, średnie palenie około 5 min przy pełnej mocy: wybór wtyczki z tego, co daje lepsza regulacja (Olson i Schoenbauer 2018 s. 8: 1,9 %; klasy regulacji 1–4 %, BRE 2017 s. 26). Zastąpiło „ponad połowę paleń krótszych niż 10 min”, czego żadna publikacja nie podaje (2026-11-30) |
-| Kondensacja: mało poniżej 50 % czasu palenia na c.o.; dobra od 90 % dla gazu ziemnego albo nieznanego paliwa, 85 % dla LPG, 75 % dla oleju; pomiędzy — informacja; obok średni powrót w czasie paleń na c.o. | `core/verdict.py` | 50 %: powrót poniżej punktu rosy „przez większą część roku” (BEIS 2022 s. 15); cele około 6 punktów poniżej tego, co osiągnęła kompensacja pogodowa — 96 / 90 / 80 % (Butcher 2004) — i poniżej 96 % zoptymalizowanych instalacji (Arena 2012); średni powrót, bo według niego SAP 10.2 ocenia sprawność kotła (tabele D1–D3) — 2026-11-30 |
-| Obciążenie poniżej mocy minimalnej kotła: często od 30 % czasu grzania — informacja, problem, gdy najniższa moc kotła to połowa obciążenia projektowego lub więcej albo kocioł szybko taktuje (częste starty albo 1 % tracony na startach); rzadko poniżej 10 %; oceniane z temperatur zewnętrznych wszystkich zachowanych dni, ważone w pasmach do sezonu odniesienia | `core/verdict.py`, `core/daily.py` | 30 %: moc minimalna około 0,3 obciążenia projektowego w referencyjnych sezonach Ecodesign (rozp. 811/2013, 813/2013, wyliczone), tam, gdzie źródła widzą początek problemu; 0,5: stosunek mocy do obciążenia powyżej 3 przy modulacji 1:6, gdzie przewymiarowanie kosztuje 6–9 % (Bennett i Elwell 2020); szybkie taktowanie: HEM-VAL-05, którego duże straty przyszły właśnie z nim; 10 %: około 0,15 obciążenia projektowego (wyliczone); wszystkie zachowane dni, bo jeden miesiąc może różnić się od sezonu dwukrotnie — 2026-11-30 |
+| Starty diagnozy na godzinę z grzaniem: mało do 1,5, częste powyżej 3, pomiędzy informacja | `core/diagnosis.py` | ASHRAE 103: kocioł najwyżej 2 cykle na godzinę, 1,4 przy średnim obciążeniu sezonu (NISTIR 6913 s. 4, 7), średnio 1,3 (DOE 1997); 3 to 1,5 maksimum testu i mniej niż mediana z brytyjskich domów, około 4 (Bennett i inni 2019) — 2026-11-30 |
+| Paliwo tracone na startach: 3,2 s pełnej mocy wejściowej kotła na start, wobec palenia i jego 17 s rozpalania — palenie liczone w udziale palnika w najwyższej mocy kotła, gdy znane są modulacja i obie moce, w innym razie jak przy pełnej mocy, co daje niższą liczbę; problem od 1 % | `core/metrics.py`, `core/diagnosis.py` | model badania terenowego EST/GASTEC (2009, załącznik B s. 89, tabela 3 s. 18; dla obiegu 80/60, więc raczej zawyżony); 1 %, średnie palenie około 5 min przy pełnej mocy: wybór wtyczki z tego, co daje lepsza regulacja (Olson i Schoenbauer 2018 s. 8: 1,9 %; klasy regulacji 1–4 %, BRE 2017 s. 26). Zastąpiło „ponad połowę paleń krótszych niż 10 min”, czego żadna publikacja nie podaje (2026-11-30) |
+| Kondensacja: mało poniżej 50 % czasu palenia na c.o.; dobra od 90 % dla gazu ziemnego albo nieznanego paliwa, 85 % dla LPG, 75 % dla oleju; pomiędzy — informacja; obok średni powrót w czasie paleń na c.o. i próg powrotu dla kondensacji | `core/diagnosis.py` | 50 %: powrót poniżej punktu rosy „przez większą część roku” (BEIS 2022 s. 15); cele około 6 punktów poniżej tego, co osiągnęła kompensacja pogodowa — 96 / 90 / 80 % (Butcher 2004) — i poniżej 96 % zoptymalizowanych instalacji (Arena 2012); średni powrót, bo według niego SAP 10.2 ocenia sprawność kotła (tabele D1–D3) — 2026-11-30 |
+| Obciążenie poniżej mocy minimalnej kotła: często od 30 % czasu grzania — informacja, problem, gdy najniższa moc kotła to połowa obciążenia projektowego lub więcej albo kocioł szybko taktuje (częste starty albo 1 % tracony na startach); od 10 do 30 % informacja; rzadko poniżej 10 %; oceniane z temperatur zewnętrznych wszystkich zachowanych dni, ważone w pasmach do sezonu odniesienia; pokazane z temperaturą zewnętrzną, powyżej której dom potrzebuje mniej niż ta moc, samą mocą i średnim paleniem | `core/diagnosis.py`, `core/daily.py` | 30 %: moc minimalna około 0,3 obciążenia projektowego w referencyjnych sezonach Ecodesign (rozp. 811/2013, 813/2013, wyliczone), tam, gdzie źródła widzą początek problemu; 0,5: stosunek mocy do obciążenia powyżej 3 przy modulacji 1:6, gdzie przewymiarowanie kosztuje 6–9 % (Bennett i Elwell 2020); szybkie taktowanie: HEM-VAL-05, którego duże straty przyszły właśnie z nim; 10 %: około 0,15 obciążenia projektowego (wyliczone); wszystkie zachowane dni, bo jeden miesiąc może różnić się od sezonu dwukrotnie — 2026-11-30 |
 | Krok sterowania 10 s | `const.py` | grzanie od razu podąża za decyzją VT |
 | Podtrzymanie 30 s | `control_config.py` | OTGW potrzebuje `CS` co najmniej raz na minutę |
 | Najniższe `CS` OTGW 8 °C | `transport/writers.py` | poniżej 8 °C nadpisanie nigdy nie wygasa |
@@ -1546,7 +1546,7 @@ zewnętrznej do sezonu odniesienia.
 | Oddanie sterowania przez limit czasu zwolnione w granicach 0.5 K od wartości bazowej, albo oddalone o 0.5 K zarówno od ostatniej wartości wtyczki, jak i od najniższej; „oddanie sterowania nie powiodło się” 3 min po limicie czasu urządzenia (podawanym w formularzu) | oddanie sterowania | tymczasowe, K4 (S-20; decyzja 5 z `docs/en/development/plans/plan-0.2.3.md`) |
 | Okno dowodu grzania przekaźnika 30 min po „włączony” | sterowanie | dłuższe niż częsta 20-minutowa blokada ponownego startu; tymczasowe, K4 |
 | „Brak oznak, że kocioł grzeje” na ścieżkach temperatury wody: 30 min trwania poleconego grzania, gdy strefa woła, a płomień jest znany jako zgaszony (albo, gdy nieznany, bez wzrostu zasilania o 5 K) | sterowanie (decyzja 2 z 0.2.3) | dłuższe niż częsta 20-minutowa blokada ponownego startu, jak okno przekaźnika; tymczasowe, K4 |
-| „Nie warto” tylko przy ocenie co najmniej 3 z 4 kryteriów (2 z 3 dla kotła niekondensacyjnego) | werdykt | tymczasowe, K4 (S-32): wybór wtyczki — żadna publikacja tego nie podaje (szukano: ASHRAE Guideline 14, IPMVP, TEST, przewodnik SMETER, Landry i inni 2016, Annex 71) |
+| „W porządku” tylko przy co najmniej 3 z 4 zrobionych sprawdzeniach (2 z 3 dla kotła niekondensacyjnego) | diagnoza kotła | tymczasowe, K4 (S-32): wybór wtyczki — żadna publikacja tego nie podaje (szukano: ASHRAE Guideline 14, IPMVP, TEST, przewodnik SMETER, Landry i inni 2016, Annex 71) |
 | „Oddane przy mrozie” poniżej 5 °C, kasowane przy 7 °C — wartości, które opcje mrozu miały domyślnie, stałe od I12.10 | `core/limits.py` | tymczasowe, K4 (S-57) |
 | Sugestia najniższej temperatury wody: odniesienie + 2 K, zaokrąglone w górę do 0.5 °C, poniżej górnych limitów | monitor | tymczasowe, K4 |
 | Kryterium startów J4: w ciągu 24 h przy +8 °C i przy −5 °C, każde z dobowym wahaniem temperatury zewnętrznej ±3 K, co najwyżej tyle startów na godzinę, ile daje własna regulacja kotła, × 1.10, albo co najwyżej 6 startów na godzinę przy medianie palenia co najmniej 10 min, przy czym średnia temperatura każdego pokoju jest co najwyżej o 0.3 K niższa od jego średniej przy tej regulacji (równy komfort); przy domyślnym 5-minutowym cyklu TPI w VT test z wahaniem zostaje ścisłym xfail, przy cyklu 15 min przechodzi | akceptacja | postanowione w K4 (użytkownik, 2026-11-17): badania mierzą taktowanie wprost — 6 cykli na godzinę dla kotłów gazowych, palenia krótsze niż 10 min (S-15; decyzja 8 z `docs/en/development/plans/plan-0.2.3.md`) |
@@ -1697,48 +1697,54 @@ zasila, propozycja dla autorów SmartPI i adaptacyjnego TPI, pole okablowania dl
 
 Etap Monitor pozwala każdemu użytkownikowi ocenić swoją instalację, przed sterowaniem lub obok
 niego: cyklowanie przy małym obciążeniu, czasy palenia, udział kondensacji oraz obciążenie budynku
-w porównaniu z minimalną mocą kotła. Zwykli użytkownicy dostają werdykt z powodem; zaawansowani
-dostają dane, na których się opiera. Sterowanie można włączyć od pierwszego dnia (decyzja
+w porównaniu z minimalną mocą kotła. Zwykli użytkownicy dostają diagnozę kotła z każdym powodem
+opisanym prostymi słowami; zaawansowani dostają dane, na których się opiera. Sterowanie można włączyć od pierwszego dnia (decyzja
 użytkownika z 2026-10-08). Dopóki użytkownik go nie włączy, kocioł pracuje jak dotąd — pod
 centralnym kotłem VT, termostatem ściennym albo własną regulacją — a wtyczka tylko patrzy. Po
 włączeniu nic nie rusza samo poza twardymi granicami: woda idzie za krzywą użytkownika, w granicach
 najniższej i najwyższej temperatury wody, a jedyna nauka przy sterowaniu, korekta komfortu, jest
 domyślnie wyłączona, a włączona dodaje najwyżej swój limit (domyślnie 3 K), rosnąc najwyżej o
 3 K na dobę (zasady 8 i 13; pasmo dostrajania przyjdzie później). Dlatego tydzień czekania niczego
-nie chroni. Werdykt potrzebuje 7 dni danych — wartości w kodzie od I14.14 — liczonych w dniach
+nie chroni. Diagnoza potrzebuje 7 dni danych — wartości w kodzie od I14.14 — liczonych w dniach
 kalendarzowych od utworzenia wpisu, więc utrata magazynu danych nie zaczyna
-ich liczenia od nowa (odpowiedź K). Do tego czasu, a poza sezonem także wtedy, gdy dni mijają bez
-dość danych, stan „Sterowanie” pokazuje „za mało danych” i mówi, że sterowanie zacznie się bez
-werdyktu (S-43). Werdykt jest radą; decyduje użytkownik.
+ich liczenia od nowa (odpowiedź K). Do tego czasu mówi „za mało danych” (S-43).
 
-Werdykt opiera się na tym, co zmierzono, i na tym, co zmienia wydane sterowanie:
-- Sterowanie zmienia głównie kondensację: oszczędności z kompensacji pogodowej biorą się z
-  niższego powrotu (BRE 2017 s. 10). Może też dodać starty, gdy dom potrzebuje mniej niż
-  najniższa moc kotła (test z Salford; symulacja wtyczki, ×1,20 przy +8 °C), a regulacja pokój po
-  pokoju jeszcze obniża to obciążenie (Beizaee i inni 2015). Dlatego „warto włączyć” pochodzi
-  tylko z małej kondensacji tam, gdzie sterowanie ustawia wodę; pozostałe problemy są pokazane
-  jako „sterowanie tego nie poprawia” (S-22, odpowiedź K). Kotłowi, który już kondensuje, zostaje
-  około 2–3 % do zyskania (Olson i Schoenbauer 2018; Arena 2012): „nie warto włączać”.
+Diagnoza kotła (I15.3, decyzja właściciela z 2026-11-30, zamiast werdyktu sterowania: „nasza
+wtyczka jest po to, żeby sterować kotłem”) to stan samego kotła, ekran diagnostyczny:
+„w porządku” (nie znaleziono problemu, zrobiono dość sprawdzeń), „warto się przyjrzeć”
+(znaleziono problem) albo „za mało danych”. Nie mówi nic o włączaniu sterowania, a sterowanie
+jej nie czyta. Obejmuje każdy dzień z danymi, ze sterowaniem i bez — pokazuje kocioł taki, jaki
+pracuje teraz — i liczy dni pod sterowaniem. Liczą się tylko palenia na ogrzewanie
+(`core/metrics.CH_KINDS`); bez sygnału ciepłej wody albo ogrzewania podział paleń jest
+zgadywany, i diagnoza o tym mówi. Strona Kocioł opisuje każdy powód prostymi słowami z jego
+liczbami — temperaturą zewnętrzną, powyżej której dom potrzebuje mniej niż najniższa moc kotła,
+średnim paleniem, progiem powrotu dla kondensacji — bez kodów źródeł; źródła są tutaj i w
+instrukcji.
+- Problemy: częste starty, dużo paliwa traconego na starty, mało kondensacji i obciążenie
+  często poniżej mocy minimalnej kotła, gdy kocioł szybko taktuje albo jego moc minimalna to
+  połowa obciążenia projektowego lub więcej. Wartość między „w porządku” a problemem to
+  informacja, z obiema granicami.
 - Krótkie palenia ocenia się po paliwie traconym na ich startach (model badania EST/GASTEC);
   obciążenie często poniżej mocy minimalnej kotła to informacja, problem tylko wtedy, gdy moc
   minimalna to połowa obciążenia projektowego lub więcej albo kocioł szybko taktuje; „dobra
-  kondensacja” zależy od paliwa; werdykt z mniej niż 21 dni z ogrzewaniem jest wstępny (wartości
-  i ich źródła: §7, wartości stałe; decyzja właściciela z 2026-11-30). Kryterium obciążenia
+  kondensacja” zależy od paliwa; diagnoza z mniej niż 21 dni z ogrzewaniem jest wstępna (wartości
+  i ich źródła: §7, wartości stałe; decyzja właściciela z 2026-11-30). Sprawdzenie obciążenia
   liczy się tylko przy wpisanym albo pewnie zmierzonym modelu budynku (pewność co najmniej 0.5);
   oszacowanie z domyślnych wartości orientacyjnych jest tak oznaczone i niczego nie rozstrzyga
   (S-17). Wpisane obciążenie projektowe zawsze wygrywa ze zmierzonym, i teksty o tym mówią.
-- „Nie warto” tylko przy co najmniej 3 z 4 ocenionych kryteriów — 2 z 3 dla kotła
-  niekondensacyjnego (tymczasowe, K4); w innym razie „za mało danych” (S-32).
+- „W porządku” tylko przy co najmniej 3 z 4 zrobionych sprawdzeniach — 2 z 3 dla kotła
+  niekondensacyjnego (tymczasowe, K4); w innym razie „za mało danych”, z ich liczbą (S-32).
+  Znaleziony problem daje „warto się przyjrzeć”, choćby sprawdzeń było mało.
 - Gaz zmierzony przy wyłączonym palniku — inni odbiorcy na tym samym liczniku — jest podawany osobno
   i nie liczy się jako gaz na ogrzewanie (S-31; tymczasowe, K4).
 - Model budynku zasila tylko monitor; jest widoczny i można go zresetować. Ograniczona nauka
   (zasada 13) obejmuje to, czego używa sterowanie.
 
-Werdykt obejmuje ostatnie 28 dni z danymi — wartość w kodzie od I14.14; jego udział obciążenia
-obejmuje wszystkie zachowane dni, dotychczasowy sezon. Kryteria zależne od pogody są ważone w
+Diagnoza obejmuje ostatnie 28 dni z danymi — wartość w kodzie od I14.14; jej udział obciążenia
+obejmuje wszystkie zachowane dni, dotychczasowy sezon. Sprawdzenia zależne od pogody są ważone w
 pasmach temperatury zewnętrznej co 5 K do sezonu odniesienia — przeciętnego sezonu Ecodesign, dopóki
-nie ma pełnego roku dni, potem własnego roku domu — a werdykt mówi, jakiej części tego sezonu
-jeszcze nie widział; poniżej 60 % widzianego sezonu jest wstępny. Powstaje z dziennych podsumowań,
+nie ma pełnego roku dni, potem własnego roku domu — a diagnoza mówi, jakiej części tego sezonu
+jeszcze nie widziała; poniżej 60 % widzianego sezonu jest wstępna. Powstaje z dziennych podsumowań,
 które wtyczka trzyma do roku, uzupełnianych przy starcie z rejestratora tak daleko wstecz, jak sięga
 rejestrator, więc nie zależy od ustawień rejestratora. Stopniodni to godzinowa całka z tego, o ile
 temperatura zewnętrzna jest niższa od progu ogrzewania budynku; gaz na stopniodzień nie liczy gazu
@@ -1847,7 +1853,7 @@ było ogrzewanie.
   pamięci kotła; wartość, która nigdy nie została potwierdzona względem innej ustabilizowanej
   wartości, liczy się jako zmieniona z zewnątrz (2026-09-26/27: zastąpione czterema klasami z
   decyzji 6); gdy część stref jest nieznana, decydują znane, z alarmem (2026-09-26/27: po 10 min
-  karencji, decyzja 3) (§7). Dla monitora: okno werdyktu, stopniodni i starty na godzinę (§10);
+  karencji, decyzja 3) (§7). Dla monitora: okno diagnozy, stopniodni i starty na godzinę (§10);
   „ciepła woda dostępna” jest nieznana, dopóki nieznane jest zasilanie (§5).
 - Decyzje użytkownika z 2026-09-26/27 (`docs/en/development/plans/plan-0.2.2.md`):
   1. Obie topologie bramki pytają, co jest podłączone do zacisków termostatu; sterowanie jest
@@ -1886,8 +1892,8 @@ było ogrzewanie.
   grzanie ustaje; G — pole „osobny styk” przekaźnika; H — wycofanie się to pełne bezpieczne oddanie
   sterowania; I — awaria własnego monitora wtyczki trwająca 5 min oddaje sterowanie i sterowanie
   wznawia się samo; J — przycisk „Zresetuj korektę komfortu”; K — utracony magazyn danych oznacza
-  „sterował”, sterowanie wraca tak, jak zostawił je użytkownik, werdykt liczy tylko to, co zmienia
-  0.2.2, zdjęcie blokad czeka do K4, wpis bramki bez odpowiedzi o zaciskach zostaje zatrzymany; L —
+  „sterował”, sterowanie wraca tak, jak zostawił je użytkownik, werdykt liczył tylko to, co zmienia
+  0.2.2 (zniknął w I15.3), zdjęcie blokad czeka do K4, wpis bramki bez odpowiedzi o zaciskach zostaje zatrzymany; L —
   przekaźnik raz ustawiony w stan spoczynku przy wycofaniu się; M — pole „własny regulator
   pokojowy” liczy się na ścieżce przekaźnika tylko ze stanem spoczynku „włączony” i nie jest
   oferowane na bramce; N — czwarty restart przekaźnika w ciągu 24 h to inny sterownik; O —
@@ -1928,7 +1934,7 @@ było ogrzewanie.
   sterowanie, a sterowanie wznawia się samo, gdy monitor znów działa (odpowiedź I).
 - Odpowiedzi na pytania z przeglądu (tymczasowe, K4): 3 — „ciepło płynie” to płomień, gdy jest
   znany, w przeciwnym razie komenda; 5 — uszkodzony albo utracony magazyn danych jest nieczytelny:
-  najpierw pełne oddanie sterowania, a dni werdyktu liczą się od utworzenia wpisu; 6 — sterowanie
+  najpierw pełne oddanie sterowania, a dni diagnozy liczą się od utworzenia wpisu; 6 — sterowanie
   wraca tak, jak zostawił je użytkownik, życzenie zapisane od razu; 8 — „ciśnienie 0 = nieznane”
   tylko dla źródeł bramki; 9 — alarm z nieznanym wejściem trzyma swój stan 60 min, potem pokazuje
   „nieznane”; 10 — każdy zapis opcji oprócz poziomu przeładowuje wpis, co oddaje sterowanie, a

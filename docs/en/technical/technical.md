@@ -29,7 +29,7 @@ when the boiler heats, through a helper the plugin follows; the plugin decides h
 is, writes that to the boiler and hands the boiler back on every exit.
 
 - **Pure logic in `core/`.** Every control and learning law, the monitor's analysis and the
-  verdict are pure Python with no HA imports — a test parses the imports of `core/` to enforce
+  boiler diagnosis are pure Python with no HA imports — a test parses the imports of `core/` to enforce
   it. The same core runs in the unit tests, in the simulator and in HA.
 - **The HA side** around it gathers inputs from the entities the user picked, runs the core on
   timers and state changes, carries out its writes, and publishes sensors, binary sensors,
@@ -117,7 +117,7 @@ docs/                                     the documentation, one folder per lang
   into it. Those files are committed, so HACS installs them; CI builds them again and fails where
   they differ. The page's texts live there too (`frontend/translations/`, English the source):
   the page reads them, and `panel.py` takes the sidebar title from them. What the plugin's
-  entities already say — the alarms' and the signals' names, the verdict's reasons, where a
+  entities already say — the alarms' and the signals' names, the diagnosis's reasons, where a
   building value comes from — the page takes from the plugin's own translations
   (`translations/`), which Home Assistant hands it in the user's language
   (`hass.loadBackendTranslation("entity", …)`), so each is written once. `panel.py` serves the
@@ -240,16 +240,21 @@ records of VT's climates (I12.7b). "Was the boiler called for heat" (`History.zo
 thresholds — and the rooms only where it is not, or where no helper is set (monitoring only);
 a circuit run by other automation asking through its request entity (`History.circuits_asking`,
 the user's entity, from the recorder and live) counts as a call whatever VT's (I12.18).
-It tells heating burns from hot water (every day summary, the verdict, the building fit), the
+It tells heating burns from hot water (every day summary, the diagnosis, the building fit), the
 pauses the hysteresis drift may judge, the short burns unstable ignition counts and the burns the
 lowest water temperature's evidence takes. The rooms' own details — the mean target of the
 report, the valve openings of that evidence — come from the rooms' store alone, so they start
 from the installation.
 
-**Monitor and analysis (`core/monitor.py`, `core/analysis.py`, `core/verdict.py`).** From the
-history to burns, metrics, trend warnings, a report and the control verdict, always with its
-reasons; beside them, the boiler's lowest and highest output against the house's design load
-(`Sizing`, the verdict sensor's `sizing`). `core/alarms.py` holds the monitor's alarms, with
+**Monitor and analysis (`core/monitor.py`, `core/analysis.py`, `core/diagnosis.py`).** From the
+history to burns, metrics, trend warnings, a report and the boiler diagnosis — fine, worth a
+look or not enough data, always with its reasons and the figures their texts need; beside
+them, the boiler's lowest and highest output against the house's design load (`Sizing`, the
+diagnosis sensor's `sizing`). The diagnosis replaced the control verdict in I15.3: it keeps
+the verdict's sensor (key `verdict`, its unique ID and history), says nothing on control and
+is read by no control code; it covers every day, with or without control, and counts the days
+under control (`days_under_control`); the page puts each reason into words
+(`frontend/src/status.ts`, `reasonSentence`). `core/alarms.py` holds the monitor's alarms, with
 hysteresis so they do not flap. `core/building.py` fits the house's heat loss to the kept days:
 the heating days are those below the change point the days show once a week of them lies on
 each side of the threshold in use, else below that threshold; the loss carries its 95 % range
@@ -262,12 +267,12 @@ burns under 3 minutes (`very_short_burns`), the gas of its hot-water burns (`dhw
 median of its hysteresis samples (`hysteresis_median`, from 5 pauses), its heating burn time
 at the boiler's full rate (`full_rate_s`, from the modulation and both outputs) and the return's
 time integral over its condensing basis (`return_degree_s`); days kept before have none and
-still read. The verdict (`verdict_over_days`) judges the fuel lost to starts from them
+still read. The diagnosis (`diagnosis_over_days`) judges the fuel lost to starts from them
 (`CycleStats.start_loss`, the EST/GASTEC model), shows the mean return beside the condensing
 share, takes the load share from every kept day's outdoor temperatures, and is provisional on
 fewer than 21 days with heating in its window (`FIRM_HEATING_DAYS`). Each day also keeps its
 heating per 5 K outdoor band (`bands`, `core/season.py`'s `BandFigures`); where every day of the
-window has them, the verdict weighs each band to a reference season (`reference_weights`: the
+window has them, the diagnosis weighs each band to a reference season (`reference_weights`: the
 Ecodesign average season, or the house's own year once the kept days reach back 52 weeks;
 `weigh`, `banded_load_share`) and is provisional below 60 % of it seen (`FIRM_SEASON_SEEN`).
 `core/dhw_check.py` fits the kept days' hot-water gas against their mean outdoor temperature
