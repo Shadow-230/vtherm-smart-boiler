@@ -61,6 +61,8 @@
     "tank": "Tank",
     "hot_water": "hot water",
     "cold_water": "cold",
+    "tank_hot_water": "Hot water",
+    "tank_cold_water": "Cold water",
     "direct": "straight from the boiler",
     "fixed_valve": "thermostatic valve {value} °C",
     "other": "other automation",

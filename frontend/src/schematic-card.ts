@@ -82,6 +82,8 @@ export class SmartBoilerSchematic extends LitElement {
               <path class="pipe blue" d=${paths.blue}></path>
               <path class="pipe red" d=${paths.red}></path>
               <path class="pipe mix" d=${paths.mix}></path>
+              <path class="tap hot" d=${paths.tapHot}></path>
+              <path class="tap cold" d=${paths.tapCold}></path>
               <path class="coil off" d=${paths.coilOff}></path>
               <path class="coil on" d=${paths.coilOn}></path>
               <path class="floor off" d=${paths.floorOff}></path>
@@ -107,13 +109,14 @@ export class SmartBoilerSchematic extends LitElement {
             <path d=${FLAME_PATH}></path>
           </svg>
           ${view.labels.map((label) => {
-            const style = `left: ${percent(label.x, VIEW_BOX.x, VIEW_BOX.width)}; top: ${percent(label.y, VIEW_BOX.y, VIEW_BOX.height)}`;
+            const room = label.room == null ? "" : `; max-width: ${percent(label.room, 0, VIEW_BOX.width)}`;
+            const style = `left: ${percent(label.x, VIEW_BOX.x, VIEW_BOX.width)}; top: ${percent(label.y, VIEW_BOX.y, VIEW_BOX.height)}${room}`;
             return label.caption
               ? html`<span class="captioned" style=${style}
                   ><span class="text">${label.caption}</span><span class="${label.kind}">${label.text}</span></span
                 >`
               : html`<span
-                  class="${label.kind}${label.minor ? " minor" : ""}${label.end ? " end" : ""}${label.wrap ? " wrap" : ""}"
+                  class="${label.kind}${label.minor ? " minor" : ""}${label.end ? " end" : ""}${label.wrap ? " wrap" : ""}${label.pipe ? ` pipe ${label.pipe}` : ""}"
                   style=${style}
                   >${label.text}</span
                 >`;
@@ -201,6 +204,18 @@ export class SmartBoilerSchematic extends LitElement {
     .pipe.gray {
       stroke: var(--sb-still);
     }
+    /* The house's own hot and cold water at the tank: thinner than the heating's pipes, and still. */
+    .tap {
+      fill: none;
+      stroke-width: 4;
+      stroke-linecap: round;
+    }
+    .tap.hot {
+      stroke: var(--sb-hot);
+    }
+    .tap.cold {
+      stroke: var(--sb-cold);
+    }
     .flow {
       fill: none;
       stroke: rgba(255, 255, 255, 0.9);
@@ -232,9 +247,8 @@ export class SmartBoilerSchematic extends LitElement {
     .floor {
       stroke-width: 6;
     }
-    .coil.on {
-      stroke: var(--sb-hot);
-    }
+    /* Water cooling along its way, as in a floor's loop: red where it comes in, blue where it leaves. */
+    .coil.on,
     .floor.on {
       stroke: url(#sb-hot);
     }
@@ -321,6 +335,16 @@ export class SmartBoilerSchematic extends LitElement {
       width: 13%;
       text-align: center;
       line-height: 1.15;
+    }
+    /* A pipe's name right of the tank: hangs below its pipe or stands on it, wrapping to the room
+       between the tank and the circuits (its max-width). */
+    .text.pipe {
+      transform: none;
+      white-space: normal;
+      line-height: 1.15;
+    }
+    .text.pipe.above {
+      transform: translateY(-100%);
     }
     /* A value with its name above it, as one block. */
     .captioned {

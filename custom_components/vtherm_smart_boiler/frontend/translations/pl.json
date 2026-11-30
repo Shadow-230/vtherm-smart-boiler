@@ -61,6 +61,8 @@
     "tank": "Zasobnik",
     "hot_water": "c.w.u.",
     "cold_water": "zimna",
+    "tank_hot_water": "Ciepła woda (c.w.u.)",
+    "tank_cold_water": "Zimna woda",
     "direct": "prosto z kotła",
     "fixed_valve": "zawór termostatyczny {value} °C",
     "other": "inna automatyka",
