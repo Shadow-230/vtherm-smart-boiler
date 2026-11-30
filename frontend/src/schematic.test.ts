@@ -290,6 +290,51 @@ for (let n = 1; n <= 5; n++) {
   }
 }
 
+// A short fingerprint of a drawing (FNV-1a over its JSON): a change anywhere in it changes this.
+function fingerprint(value: unknown): string {
+  let hash = 0x811c9dc5;
+  for (const char of JSON.stringify(value)) {
+    hash ^= char.charCodeAt(0);
+    hash = Math.imul(hash, 0x01000193) >>> 0;
+  }
+  return hash.toString(16).padStart(8, "0");
+}
+
+// One to five circuits that each feed one kind of emitter, of every kind of control.
+const SINGLE_LAYOUTS: Installation[] = [INSTALLATION];
+for (let n = 1; n <= 5; n++) {
+  for (const [control, emitter] of [
+    ["unmixed_shared", "radiator"],
+    ["unmixed_shared", "underfloor"],
+    ["separate", "radiator"],
+    ["passive_fixed", "underfloor"],
+    ["through_boiler", "radiator"],
+  ] as const) {
+    SINGLE_LAYOUTS.push({
+      ...INSTALLATION,
+      circuits: Array.from({ length: n }, (_, k) => circuit(`c${k}`, control, [["climate.a", emitter]])),
+    });
+  }
+}
+
+describe("a circuit that feeds one kind of emitter", () => {
+  it("is drawn and named exactly as before the split branches (2026-11-30)", () => {
+    // Recorded from dev's drawing before a circuit feeding both was split into two branches.
+    const drawn = SINGLE_LAYOUTS.map((layout) => {
+      const all = new Set(layout.circuits.map((c) => c.id));
+      return [
+        drawSchematic(layout, "heat", all),
+        drawSchematic(layout, "heat", new Set()),
+        drawSchematic(layout, "dhw", all),
+        drawSchematic(layout, "idle", new Set()),
+        schematicView(inputs([called("on"), calling(...all)], layout, "en")).labels,
+        schematicView(inputs([], layout, "pl")).labels,
+      ];
+    });
+    expect(fingerprint(drawn)).toBe("33120b0b");
+  });
+});
+
 describe("the tank's own water (I14)", () => {
   it("joins the tank's wall: hot out near its top, cold in near its bottom, each with its arrow", () => {
     const { paths } = drawSchematic(INSTALLATION, "idle", new Set());
