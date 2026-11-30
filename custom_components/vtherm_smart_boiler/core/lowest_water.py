@@ -61,9 +61,11 @@ RAISE_K = 2.0  # the suggestion: the reference plus this
 UNDER_CAPS_K = 2.0  # ... never closer than this below the lowest cap
 SUGGESTION_CEILING = 50.0  # ... nor above the setting's own upper end
 STEP_K = 0.5  # values are shown on this grid
-# The wall thermostat on a gateway (provisional, K4): below this the house cools after a
-# hand-back; its repair issue once low or unknown this long.
-WALL_THERMOSTAT_LOW = 15.0
+# The wall thermostat on a gateway: below this the house cools after a hand-back — 18 °C, the WHO
+# Housing and health guidelines' lowest indoor temperature in the cold season (2018, ch. 4; the
+# owner's decision of 2026-11-30). Its repair issue once low or unknown this long (provisional,
+# K4).
+WALL_THERMOSTAT_LOW = 18.0
 WALL_THERMOSTAT_ISSUE_S = 30 * 60.0
 
 

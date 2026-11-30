@@ -28,7 +28,9 @@ def flame(*samples: tuple[float, bool | None]) -> Series[bool]:
 
 
 def test_the_provisional_values() -> None:
-    assert (STOP_S, KEEP_CALLING_S, BELOW_K, SHARE_S) == (30 * 60.0, 6 * H, 0.2, 24 * H)
+    """A room short by 0.5 K (the owner's decision of 2026-11-30: thermostats' dead bands are
+    0.5–1 °C, EN 215 valves swing up to 1 K); 6 h, the plugin's choice."""
+    assert (STOP_S, KEEP_CALLING_S, BELOW_K, SHARE_S) == (30 * 60.0, 6 * H, 0.5, 24 * H)
 
 
 def test_since_the_last_stop() -> None:
@@ -93,14 +95,17 @@ def history(zones: dict[str, ZoneSeries], burning: Series[bool]) -> History:
 
 
 def test_the_same_rooms_calling_without_a_break_while_the_boiler_never_stops() -> None:
-    """The boiler burned without a stop for 6 h and a room stayed below its setpoint by 0.2 K or
-    more, or fully open, all that time: named. A room at its setpoint with its valve partly open
-    — a PI controller holding it — is not calling."""
+    """The boiler burned without a stop for 6 h and a room stayed below its setpoint by 0.5 K or
+    more, or fully open (VT's full demand), all that time: named. A room at its setpoint with its
+    valve partly open — a PI controller holding it — is not calling, nor one 0.4 K short: inside
+    a room controller's normal swing."""
     burning = flame((10 * H, True))
-    cold = room(19.5, 21.0)
+    cold = room(20.5, 21.0)
     open_full = room(21.0, 21.0, open_=1.0)
     held = room(20.95, 21.0, open_=0.4)
-    look = look_at_stops(history({"a": cold, "b": open_full, "c": held}, burning), NOW, START)
+    swinging = room(20.6, 21.0, open_=0.6)
+    rooms = {"a": cold, "b": open_full, "c": held, "d": swinging}
+    look = look_at_stops(history(rooms, burning), NOW, START)
     assert look.rooms_keep_calling == ("a", "b")
 
 

@@ -60,9 +60,12 @@ from .control_config import (
 )
 from .core.alarms import (
     ADD_WATER_RANGE_BAR,
+    ANTI_CYCLING_RANGE_MIN,
     CIRCUIT_ALARM_MIN,
     CIRCUIT_ALARM_RISE_K,
     FLUE_GAS_CONDENSING_BAND,
+    FLUE_GAS_DATASHEET_MARGIN_K,
+    IGNITION_TRIES_RANGE,
     Band,
     add_water_band,
     pressure_high_band,
@@ -86,6 +89,7 @@ from .core.installation import (
 )
 from .core.limits import MAX_STEP_K, FlowLimits
 from .core.loop import DEFAULT_OFF_SETPOINT
+from .core.lowest_water import WALL_THERMOSTAT_LOW
 from .core.metrics import DEFAULT_SHORT_BURN_S, ModulationScale, condensing_return_for
 from .core.monitor import MonitorOptions
 from .core.parameters import Estimate, ParameterKey, ParameterSet, Source
@@ -148,6 +152,17 @@ MONITOR_BOUNDS: Mapping[str, tuple[float, float]] = MappingProxyType(
         "flue_gas_alarm": (40.0, 200.0),
     }
 )
+# The owner's decision of 2026-11-30: two facts about the boiler the monitor's alarms follow, each
+# optional, in the boiler section — its anti-cycling time (minutes) and its ignition tries before a
+# lockout. Neither is a limit: the limits follow from them in the code (``core.alarms``).
+ANTI_CYCLING = "anti_cycling_min"
+IGNITION_TRIES = "ignition_tries"
+BOILER_FACT_BOUNDS: Mapping[str, tuple[float, float]] = MappingProxyType(
+    {
+        ANTI_CYCLING: ANTI_CYCLING_RANGE_MIN,
+        IGNITION_TRIES: (float(IGNITION_TRIES_RANGE[0]), float(IGNITION_TRIES_RANGE[1])),
+    }
+)
 FRESHNESS_BOUNDS_MIN = (1.0, 1440.0)
 # A freshness limit the user switched off (a stored 0): availability only (I6, decision 9).
 FRESHNESS_OFF = 0.0
@@ -162,6 +177,11 @@ TEXT_VALUES: Mapping[str, tuple[str, float | None]] = MappingProxyType(
         "alarm_margin": ("K", CIRCUIT_ALARM_RISE_K),
         "flue_gas_warning_default": ("°C", FLUE_GAS_CONDENSING_BAND.warning),
         "flue_gas_alarm_default": ("°C", FLUE_GAS_CONDENSING_BAND.alarm),
+        "flue_gas_datasheet_margin": ("K", FLUE_GAS_DATASHEET_MARGIN_K),  # over the datasheet's
+        # The datasheet's full-power test water, 80/60 °C (EN 15502-1).
+        "datasheet_flow": ("°C", 80.0),
+        "datasheet_return": ("°C", 60.0),
+        "wall_thermostat_low": ("°C", WALL_THERMOSTAT_LOW),  # the WHO's lowest indoors
         "hard_min_default": ("°C", float(CONTROL_DEFAULTS["hard_min"])),
         "one_degree": ("K", 1.0),  # the comfort correction's steps
         "correction_day": ("K", CORRECTION_DAY_K),
@@ -262,6 +282,10 @@ class AlarmThresholds:
     pressure_low: Band | None = None
     pressure_high: Band | None = None  # decision 13: none without the user's limits
     flue_gas: Band = FLUE_GAS_CONDENSING_BAND
+    # The owner's decision of 2026-11-30: the boiler's anti-cycling time (min) and its ignition
+    # tries before a lockout, where the user gives them — the starts and ignition limits follow.
+    anti_cycling_min: float | None = None
+    ignition_tries: int | None = None
 
     @property
     def add_water_below(self) -> float | None:
@@ -1031,7 +1055,7 @@ def _monitor(
             verdict_window_days=max(VERDICT_WINDOW_DAYS, math.ceil(monitoring_days)),
         ),
         monitoring_days=monitoring_days,
-        alarms=_alarm_thresholds(data),
+        alarms=_alarm_thresholds(data, boiler),
     )
 
 
@@ -1116,11 +1140,24 @@ def _add_water(data: Mapping[str, Any]) -> Band | None:
     return add_water_band(threshold)
 
 
-def _alarm_thresholds(data: Mapping[str, Any]) -> AlarmThresholds:
+def boiler_fact(boiler: Mapping[str, Any], key: str) -> float | None:
+    """A fact about the boiler the alarms follow (``BOILER_FACT_BOUNDS``), as stored; none
+    stored, ``None``. One outside its bounds, not a number, or tries that are not whole raises
+    ``ConfigError(invalid_boiler, key)`` (PB-24)."""
+    value = _bounded("invalid_boiler", boiler, key, BOILER_FACT_BOUNDS[key])
+    if key == IGNITION_TRIES and value is not None and not value.is_integer():
+        raise ConfigError("invalid_boiler", key)
+    return value
+
+
+def _alarm_thresholds(data: Mapping[str, Any], boiler: Mapping[str, Any]) -> AlarmThresholds:
+    tries = boiler_fact(boiler, IGNITION_TRIES)
     return AlarmThresholds(
         pressure_low=_add_water(data),
         pressure_high=_pressure_high(data),
         flue_gas=_band(data, "flue_gas", FLUE_GAS_CONDENSING_BAND),
+        anti_cycling_min=boiler_fact(boiler, ANTI_CYCLING),
+        ignition_tries=None if tries is None else int(tries),
     )
 
 

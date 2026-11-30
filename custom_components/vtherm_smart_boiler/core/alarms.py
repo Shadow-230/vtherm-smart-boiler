@@ -131,7 +131,13 @@ ADD_WATER_RANGE_BAR = (0.1, 2.0)
 # Europe, about 2.1 bar in North America: no one default fits); a level clears 0.1 bar below.
 PRESSURE_HIGH_HYSTERESIS_BAR = 0.1
 # Flue gas of a condensing boiler; a non-condensing boiler runs far hotter and has no default.
-FLUE_GAS_CONDENSING_BAND = Band(warning=85.0, alarm=100.0, rising=True, hysteresis=5.0)
+# The warning at 90 °C: a healthy condensing boiler's flue gas reaches 77–86 °C at full power with
+# 80/60 °C water (Vaillant ecoTEC plus technical data), so 85 °C warned on a sound boiler; the
+# user's own value is the datasheet's flue temperature at full power with 80/60 °C water +
+# ``FLUE_GAS_DATASHEET_MARGIN_K``. The alarm at 100 °C: plastic flues are class T120 (EN 14471),
+# and a maker's flue limiter trips at 110 °C (Wolf). The owner's decision of 2026-11-30.
+FLUE_GAS_CONDENSING_BAND = Band(warning=90.0, alarm=100.0, rising=True, hysteresis=5.0)
+FLUE_GAS_DATASHEET_MARGIN_K = 5.0
 
 
 def pressure_high_band(warning: float | None, alarm: float | None) -> Band | None:
@@ -211,20 +217,43 @@ def pressure_alarms(
     return alarms
 
 
-DEFAULT_FREQUENT_STARTS_PER_HOUR = 12  # within one hour: the alarm (K4: its level ``alarm``)
-# K4 (the user's decision of 2026-11-17): more starts than gas boilers' TPI design value, 6 an
-# hour (UK room-thermostat manuals; Bennett 2019: 70 % of the boilers averaged heating starts under
-# 10 min; a convention, not a harm threshold, I13.9), over the
-# last 3 h, is a warning — cycling the literature counts, below the alarm's hour.
+# Frequent starts within one hour: the alarm (its level ``alarm``). A boiler keeps an anti-cycling
+# time after each heating burn; with burns of ``ANTI_CYCLING_BURN_MIN`` it can start at most
+# 60 ÷ (that time + 2 min) times an hour — 12 with the 3 minutes most makers set (Bosch,
+# Buderus, Worcester, Baxi, Navien). So 12 is the default, and where the user gives the boiler's
+# own time the limit follows it (Wolf's 7 min: 6.7; Vaillant's 20 min: 2.7), never above 12: a
+# shorter time does not make more starts fine (scope principle 14). The owner's decision of
+# 2026-11-30, from the makers' manuals (research/2026-11-30-deep-monitor-values.md §1).
+DEFAULT_FREQUENT_STARTS_PER_HOUR = 12
+ANTI_CYCLING_BURN_MIN = 2.0
+ANTI_CYCLING_RANGE_MIN = (0.0, 60.0)  # the field's bounds: Vaillant's 2–60 min covers the others'
+# More starts than 6 an hour over the last 3 h is a warning: gas boilers' TPI design value (BRE
+# 2017; the hour in 6 periods, EST 2010) and the US trade rule; a convention, not a harm
+# threshold (the user's decision of 2026-11-17, kept on 2026-11-30).
 SUSTAINED_STARTS_PER_HOUR = 6
 SUSTAINED_S = 3 * HOUR
 DEFAULT_UNSTABLE_BURN_S = 60.0
-DEFAULT_UNSTABLE_BURNS_PER_DAY = 10
+# Unstable ignition from burns (the owner's decision of 2026-11-30): more than this many heating
+# burns under a minute in one call for heat — 3 or more, a lockout's worth of tries (3 to 5 on
+# Ideal, Worcester, Baxi, Remeha boilers; 3 under ANSI Z21.13). Weak evidence: no study names
+# sub-minute burns as an ignition symptom. Without the call known, within
+# ``UNSTABLE_CLUSTER_S`` of the first such burn's start (the plugin's choice).
+UNSTABLE_BURNS_PER_CALL = 2
+UNSTABLE_CLUSTER_S = 15 * MIN
 # I14.14: with the boiler's own counters (OpenTherm IDs 113 unsuccessful burner starts, 114 flame
-# signal too low) mapped, unstable ignition is judged by their rises over a day instead: more
-# than this on either is a warning (provisional, K4: no harm level found in the literature,
-# research/2026-11-29-i14-curves-and-thresholds.md). A fall — a reset, a wrap — counts nothing.
+# signal too low) mapped, unstable ignition is judged by their rises instead. The alarm: more than
+# this on either in a day — 3 or more, one lockout's tries on a 3-try boiler; where the user gives
+# the boiler's tries before a lockout, more than that less one. A warning: a rise on
+# ``COUNTER_RISE_DAYS`` or more of the last ``COUNTER_WEEK_DAYS`` days — a boiler logged 4
+# lockouts in 7 weeks before delayed ignitions blew its flue apart (Technical Safety BC 2021). A
+# fall — a reset, a wrap — counts nothing. The owner's decision of 2026-11-30.
 COUNTER_RISES_PER_DAY = 2
+IGNITION_TRIES_RANGE = (1, 10)  # the field's bounds: makers use 3 to 5
+COUNTER_RISE_DAYS = 2
+COUNTER_WEEK_DAYS = 7
+# What a count judged (``Alarm.basis``): the burns in one call, a day's rises, the week's days.
+CALL = "call"
+WEEK = "week"
 # P-82: a count alarm clears only at its limit minus this (provisional, K4).
 COUNT_CLEAR_MARGIN = 2
 # Y1: a count is judged only with the flame known for this share of its window (provisional,
@@ -241,13 +270,16 @@ def _count_alarm(
     limit: int,
     previous: Alarm | None,
     now: float,
+    basis: str | None = None,
+    level: Level = Level.WARNING,
 ) -> Alarm:
-    """A count above ``limit`` raises it; once raised, it clears only at ``limit`` minus
-    ``COUNT_CLEAR_MARGIN`` (P-82), and never lower than 0: at the smallest limits it clears at 0
-    rather than never (PB-63)."""
-    was = previous is not None and previous.active is True
+    """A count above ``limit`` raises it at ``level``; once raised on the same ``basis``, it
+    clears only at ``limit`` minus ``COUNT_CLEAR_MARGIN`` (P-82), and never lower than 0: at the
+    smallest limits it clears at 0 rather than never (PB-63)."""
+    was = previous is not None and previous.active is True and previous.basis == basis
     active = count > limit or (was and count > max(0, limit - COUNT_CLEAR_MARGIN))
-    alarm = Alarm(kind, active, Level.WARNING if active else None, float(count), float(limit))
+    shown = level if active else None
+    alarm = Alarm(kind, active, shown, float(count), float(limit), basis=basis)
     return settle(alarm, previous, now)
 
 
@@ -261,20 +293,30 @@ def _seen_starts(burns: Sequence[ClassifiedBurn], now: float, window_s: float) -
     return sum(1 for b in burns if b.burn.start_seen and now - window_s <= b.burn.start < now)
 
 
+def starts_limit(anti_cycling_min: float | None) -> float:
+    """The frequent-starts alarm's limit, starts in one hour: ``DEFAULT_FREQUENT_STARTS_PER_HOUR``,
+    or, with the boiler's anti-cycling time given, 60 ÷ (that time + ``ANTI_CYCLING_BURN_MIN``)
+    to a tenth — never above the default."""
+    if anti_cycling_min is None:
+        return float(DEFAULT_FREQUENT_STARTS_PER_HOUR)
+    follows = round(60.0 / (max(0.0, anti_cycling_min) + ANTI_CYCLING_BURN_MIN), 1)
+    return min(float(DEFAULT_FREQUENT_STARTS_PER_HOUR), follows)
+
+
 def frequent_starts(
     burns: Iterable[ClassifiedBurn],
     now: float,
-    limit: int = DEFAULT_FREQUENT_STARTS_PER_HOUR,
+    limit: float = DEFAULT_FREQUENT_STARTS_PER_HOUR,
     previous: Alarm | None = None,
     known_s: float | None = None,
     sustained_known_s: float | None = None,
 ) -> Alarm:
-    """Seen starts in the last hour above ``limit``: the alarm, showing the count against the
-    limit; else more than ``SUSTAINED_STARTS_PER_HOUR`` an hour over the last ``SUSTAINED_S``: a
-    warning, showing the hourly mean against it (K4). Each clears ``COUNT_CLEAR_MARGIN`` starts
-    below its bar (P-82). ``known_s`` / ``sustained_known_s``: the seconds of the hour / of the
-    3 h the flame was known — under half of the hour, nothing is judged; under half of the 3 h,
-    only the hour is."""
+    """Seen starts in the last hour above ``limit`` (``starts_limit``): the alarm, showing the
+    count against the limit; else more than ``SUSTAINED_STARTS_PER_HOUR`` an hour over the last
+    ``SUSTAINED_S``: a warning, showing the hourly mean against it (K4). Each clears
+    ``COUNT_CLEAR_MARGIN`` starts below its bar (P-82). ``known_s`` / ``sustained_known_s``: the
+    seconds of the hour / of the 3 h the flame was known — under half of the hour, nothing is
+    judged; under half of the 3 h, only the hour is."""
     kind = AlarmKind.FREQUENT_STARTS
     if _flame_unknown(known_s, HOUR):
         return settle(Alarm(kind, None, limit=float(limit), reason=UNKNOWN_INPUT), previous, now)
@@ -294,70 +336,147 @@ def frequent_starts(
     return settle(Alarm(kind, False, None, float(hour), float(limit)), previous, now)
 
 
+def counter_limit(tries: int | None) -> int:
+    """The counters' daily limit — more than it alarms: ``COUNTER_RISES_PER_DAY``, or, with the
+    boiler's tries before a lockout given, one lockout's tries less one."""
+    return COUNTER_RISES_PER_DAY if tries is None else max(0, tries - 1)
+
+
+def days_with_rises(counters: Sequence[Series[float]], now: float) -> int:
+    """How many of the last ``COUNTER_WEEK_DAYS`` days — 24-hour stretches back from ``now`` —
+    saw any counter rise; a day with no known value saw none."""
+    start = now - COUNTER_WEEK_DAYS * DAY
+    days = {
+        int((now - t) // DAY)
+        for series in counters
+        for t, _rise in _rises(series, start, now) or []
+    }
+    return len(days)
+
+
+def _counters_alarm(
+    counters: Sequence[Series[float]], now: float, tries: int | None, previous: Alarm | None
+) -> Alarm | None:
+    """Unstable ignition from the boiler's own counts: the alarm on a day's rise, else the
+    warning on the week's days; ``None`` with no counter known in the day."""
+    kind = AlarmKind.UNSTABLE_IGNITION
+    rises = [
+        found for series in counters if (found := counter_rises(series, now - DAY, now)) is not None
+    ]
+    if not rises:
+        return None
+    limit = counter_limit(tries)
+    day = _count_alarm(kind, max(rises), limit, previous, now, LAST_DAY, Level.ALARM)
+    if day.active:
+        return day
+    days = days_with_rises(counters, now)
+    if days >= COUNTER_RISE_DAYS:
+        week = Alarm(
+            kind, True, Level.WARNING, float(days), float(COUNTER_RISE_DAYS - 1), basis=WEEK
+        )
+        return settle(week, previous, now)
+    return day
+
+
 def unstable_ignition(
     burns: Iterable[ClassifiedBurn],
     now: float,
     shortest_s: float = DEFAULT_UNSTABLE_BURN_S,
-    limit: int = DEFAULT_UNSTABLE_BURNS_PER_DAY,
+    limit: int = UNSTABLE_BURNS_PER_CALL,
     demand: Series[bool] | None = None,
     flow: Series[float] | None = None,
     setpoint: Series[float] | None = None,
     previous: Alarm | None = None,
     known_s: float | None = None,
     counters: Sequence[Series[float]] = (),
+    tries: int | None = None,
 ) -> Alarm:
     """Complete burns shorter than ``shortest_s`` in the last day — flame lost soon after
-    ignition — above ``limit``; a hot-water burn (a combi's short draw at a tap) never counts
-    (I14.14), one of unknown kind does. A burn that ended with the demand (a TPI zone's short
-    on-time, followed at once) lost no flame: with ``demand`` — whether heat was called at
-    each moment, VT's call where its helper's state is known, else the rooms (I12.7b) — only
-    one during which, its end included, no moment is known without demand counts; the boiler
-    was told to stop at such a moment. Nor did one that ended on the
-    boiler's own hysteresis (P-81): with ``flow`` and ``setpoint`` mapped (given), only a burn
-    that ended with the flow known and more than ``SETPOINT_REACHED_K`` below the CH setpoint
-    then in force counts — either unknown at its end, it does not; with either not mapped every
-    such burn counts, as before (the feature is degraded). ``known_s``: the seconds of the day
-    the flame was known — under half, it cannot be judged. ``counters`` (I14.14): the boiler's
-    own counts of unsuccessful starts and of flame losses, where mapped — with a known value in
-    the day, the larger of their rises is judged against ``COUNTER_RISES_PER_DAY`` instead of
-    the short burns."""
+    ignition — more than ``limit`` of them in one call for heat (``_one_call``); a hot-water burn
+    (a combi's short draw at a tap) never counts (I14.14), one of unknown kind does. A burn that
+    ended with the demand (a TPI zone's short on-time, followed at once) lost no flame: with
+    ``demand`` — whether heat was called at each moment, VT's call where its helper's state is
+    known, else the rooms (I12.7b) — only one during which, its end included, no moment is known
+    without demand counts; the boiler was told to stop at such a moment. Nor did one that ended
+    on the boiler's own hysteresis (P-81): with ``flow`` and ``setpoint`` mapped (given), only a
+    burn that ended with the flow known and more than ``SETPOINT_REACHED_K`` below the CH
+    setpoint then in force counts — either unknown at its end, it does not; with either not
+    mapped every such burn counts, as before (the feature is degraded). ``known_s``: the seconds
+    of the day the flame was known — under half, it cannot be judged. ``counters`` (I14.14): the
+    boiler's own counts of unsuccessful starts and of flame losses, where mapped — with a known
+    value in the day, their rises are judged instead of the short burns (``_counters_alarm``),
+    by the boiler's ``tries`` before a lockout where given."""
     kind = AlarmKind.UNSTABLE_IGNITION
-    rises = [
-        found for series in counters if (found := counter_rises(series, now - DAY, now)) is not None
-    ]
-    if rises:
-        return _count_alarm(kind, max(rises), COUNTER_RISES_PER_DAY, previous, now)
+    by_counters = _counters_alarm(counters, now, tries, previous)
+    if by_counters is not None:
+        return by_counters
     if _flame_unknown(known_s, DAY):
         return settle(Alarm(kind, None, limit=float(limit), reason=UNKNOWN_INPUT), previous, now)
-    count = sum(
-        1
-        for b in burns
-        if b.burn.complete
-        and not b.is_dhw  # I14.14: a combi's short draw at a tap lost no flame
-        and b.burn.duration < shortest_s
-        and now - DAY <= b.burn.start < now
-        and _asked_throughout(demand, b.burn.start, b.burn.end)
-        and _short_of_setpoint(flow, setpoint, b.burn.end)
+    counted = sorted(
+        (
+            b.burn
+            for b in burns
+            if b.burn.complete
+            and not b.is_dhw  # I14.14: a combi's short draw at a tap lost no flame
+            and b.burn.duration < shortest_s
+            and now - DAY <= b.burn.start < now
+            and _asked_throughout(demand, b.burn.start, b.burn.end)
+            and _short_of_setpoint(flow, setpoint, b.burn.end)
+        ),
+        key=lambda burn: burn.start,
     )
-    return _count_alarm(kind, count, limit, previous, now)
+    largest = max(
+        (
+            sum(1 for later in counted[index:] if _one_call(demand, first.start, later.end))
+            for index, first in enumerate(counted)
+        ),
+        default=0,
+    )
+    return _count_alarm(kind, largest, limit, previous, now, CALL)
+
+
+def _one_call(demand: Series[bool] | None, start: float, end: float) -> bool:
+    """``[start, end]`` lies within one call for heat: no moment of it known without demand, and
+    the demand known asking throughout — or, where it is not known throughout, within
+    ``UNSTABLE_CLUSTER_S``."""
+    if not _asked_throughout(demand, start, end):
+        return False
+    if demand is not None:
+        asking = duration_where(demand, start, end, lambda asked: asked is True)
+        if asking >= end - start - _EPSILON:
+            return True
+    return end - start <= UNSTABLE_CLUSTER_S
+
+
+def _rises(series: Series[float], start: float, end: float) -> list[tuple[float, float]] | None:
+    """Each rise of a cumulative counter over ``[start, end)`` — when, and by how much: each step
+    up between known values; a step down (a reset, a wrap at 65535) counts nothing, the count
+    going on from the new value — but a value read back up to the highest seen before the fall (a
+    device that showed 0 for a moment, then its count again) counts only what lies above that.
+    ``None`` without any known value in the window."""
+    known = [
+        (segment.start, value)
+        for segment in series.segments(start, end)
+        if (value := segment.value) is not None
+    ]
+    if not known:
+        return None
+    rises: list[tuple[float, float]] = []
+    high = known[0][1]
+    for (_before_at, before), (at, after) in pairwise(known):
+        if after > before:
+            rise = after - high if before < high <= after else after - before
+            if rise > 0:
+                rises.append((at, rise))
+        high = max(high, after)
+    return rises
 
 
 def counter_rises(series: Series[float], start: float, end: float) -> int | None:
-    """I14.14: how much a cumulative counter rose over ``[start, end)`` — each step up between
-    known values summed; a step down (a reset, a wrap at 65535) counts nothing, the count going
-    on from the new value — but a value read back up to the highest seen before the fall (a
-    device that showed 0 for a moment, then its count again) counts only what lies above that.
-    ``None`` without any known value in the window."""
-    values = [segment.value for segment in series.segments(start, end) if segment.value is not None]
-    if not values:
-        return None
-    rises = 0.0
-    high = values[0]
-    for earlier, later in pairwise(values):
-        if later > earlier:
-            rises += later - high if earlier < high <= later else later - earlier
-        high = max(high, later)
-    return int(rises)
+    """I14.14: how much a cumulative counter rose over ``[start, end)`` (``_rises``); ``None``
+    without any known value in the window."""
+    rises = _rises(series, start, end)
+    return None if rises is None else int(sum(rise for _t, rise in rises))
 
 
 def _short_of_setpoint(
@@ -417,7 +536,18 @@ def trend_warning(kind: AlarmKind, trend: Trend | None, max_change: float, direc
 
 
 DEFAULT_PRESSURE_DROP_BAR = 0.2
+# The fouling warning: flue gas minus return rising between the windows. DOE (Steam Tip Sheet #7)
+# trends the flue gas "at a constant firing rate", and power alone moves flue minus return by
+# 10–23 K from the lowest to the highest (Vaillant ecoTEC plus at 50/30 °C: 2–7 K at its minimum,
+# 13–30 K at its maximum). So samples are compared within one band of the burner's modulation,
+# ``MODULATION_BAND`` points wide — the band best covered in both windows — where a rise of more
+# than ``DEFAULT_FLUE_RISE_K`` warns; with the modulation not known (not mapped, or no band with
+# enough samples in both windows), every sample is compared and the step is
+# ``FLUE_RISE_UNKNOWN_POWER_K``. The owner's decision of 2026-11-30; the band's width is the
+# plugin's choice: within 10 points power moves the difference by at most about 2.3 K.
 DEFAULT_FLUE_RISE_K = 5.0
+FLUE_RISE_UNKNOWN_POWER_K = 10.0
+MODULATION_BAND = 10.0
 DEFAULT_HYSTERESIS_DRIFT_K = 3.0
 COLD_FLOW = 35.0
 STEADY_AFTER_S = 3 * MIN
@@ -510,14 +640,15 @@ def pressure_trend(
     return trend_warning(AlarmKind.PRESSURE_FALLING, trend, DEFAULT_PRESSURE_DROP_BAR, -1)
 
 
-def flue_excess_samples(
+def _flue_points(
     flue: Series[float],
     return_temp: Series[float],
     burns: Iterable[ClassifiedBurn],
-    step: float = MIN,
-) -> list[float]:
-    """Flue gas minus return during steady heating burns (after the first minutes)."""
-    samples: list[float] = []
+    step: float,
+) -> list[tuple[float, float]]:
+    """Each moment and flue gas minus return during steady heating burns (after the first
+    minutes), every ``step``."""
+    points: list[tuple[float, float]] = []
     for classified in burns:
         if classified.kind not in CH_KINDS:
             continue
@@ -525,9 +656,72 @@ def flue_excess_samples(
         while t < classified.burn.end:
             f, r = flue.value_at(t), return_temp.value_at(t)
             if f is not None and r is not None:
-                samples.append(f - r)
+                points.append((t, f - r))
             t += step
-    return samples
+    return points
+
+
+def flue_excess_samples(
+    flue: Series[float],
+    return_temp: Series[float],
+    burns: Iterable[ClassifiedBurn],
+    step: float = MIN,
+) -> list[float]:
+    """Flue gas minus return during steady heating burns (after the first minutes)."""
+    return [excess for _t, excess in _flue_points(flue, return_temp, burns, step)]
+
+
+def modulation_band(modulation: float) -> int:
+    """The band of ``MODULATION_BAND`` points a modulation falls in, 0 % to 100 % (beyond it,
+    the end band)."""
+    top = int(100.0 / MODULATION_BAND) - 1
+    return min(top, max(0, int(modulation // MODULATION_BAND)))
+
+
+def _by_band(
+    flue: Series[float],
+    return_temp: Series[float],
+    burns: Iterable[ClassifiedBurn],
+    modulation: Series[float],
+) -> dict[int, list[float]]:
+    """The samples of ``flue_excess_samples`` by the band of the modulation at each; a sample
+    with the modulation unknown is left out."""
+    bands: dict[int, list[float]] = {}
+    for t, excess in _flue_points(flue, return_temp, burns, MIN):
+        level = modulation.value_at(t)
+        if level is not None:
+            bands.setdefault(modulation_band(level), []).append(excess)
+    return bands
+
+
+def flue_gas_rising(
+    flue: Series[float],
+    return_temp: Series[float],
+    baseline: Sequence[ClassifiedBurn],
+    recent: Sequence[ClassifiedBurn],
+    modulation: Series[float] | None = None,
+) -> Alarm:
+    """The fouling warning: flue gas minus return in the ``recent`` burns against the
+    ``baseline`` ones, within the modulation band best covered in both windows (more than
+    ``DEFAULT_FLUE_RISE_K``), else over every sample (more than ``FLUE_RISE_UNKNOWN_POWER_K``)."""
+    kind = AlarmKind.FLUE_GAS_RISING
+    if modulation is not None:
+        before = _by_band(flue, return_temp, baseline, modulation)
+        after = _by_band(flue, return_temp, recent, modulation)
+        best: int | None = None
+        best_count = 0
+        for band in sorted(set(before) & set(after)):
+            count = min(len(before[band]), len(after[band]))
+            if count >= MIN_TREND_SAMPLES and count > best_count:
+                best, best_count = band, count
+        if best is not None:
+            trend = compare_windows(before[best], after[best])
+            return trend_warning(kind, trend, DEFAULT_FLUE_RISE_K, direction=1)
+    trend = compare_windows(
+        flue_excess_samples(flue, return_temp, baseline),
+        flue_excess_samples(flue, return_temp, recent),
+    )
+    return trend_warning(kind, trend, FLUE_RISE_UNKNOWN_POWER_K, direction=1)
 
 
 def hysteresis_samples(

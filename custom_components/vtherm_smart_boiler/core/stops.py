@@ -11,7 +11,7 @@ stays VT's (principle 12).
   shorter pause is the burner cycling (``core.long_run``'s ``GAP_S``). Unknown flame counts as a
   pause too: a stretch nothing is known of never lengthens a run.
 - **Rooms that keep calling**: the boiler has not stopped for ``KEEP_CALLING_S``, and a room was
-  "calling" throughout — below its setpoint by ``BELOW_K`` or more, or at full demand — never
+  "calling" throughout — below its setpoint by ``BELOW_K`` or more, or at VT's full demand — never
   "its valve open": a room a PI controller holds at its setpoint opens part of the time, and VT
   counts it active all the time (`research/2026-11-29-i14-vt-facts.md`). Rooms taking turns name
   nothing.
@@ -20,7 +20,7 @@ stays VT's (principle 12).
   and how much of it VT called the boiler, where its helper is kept. VT's own thresholds and
   count are not in ``vtherm_api`` (0.9.0).
 
-Every value provisional (K4). No Home Assistant imports.
+Every value provisional (K4); where each comes from, beside it. No Home Assistant imports.
 """
 
 from __future__ import annotations
@@ -36,8 +36,14 @@ from .signals import Signal
 
 HOUR = 3600.0
 STOP_S = GAP_S  # the flame not on this long is a stop; shorter, the burner cycling (K4)
-KEEP_CALLING_S = 6 * HOUR  # a room calling this long while the boiler never stops is named (K4)
-BELOW_K = 0.2  # a room this far below its setpoint is short: above VT's 0.1 K display (K4)
+# A room calling this long while the boiler never stops is named: the plugin's choice — no source
+# gives a duration (EN 12831's reheat tables are in the paid standard; Siemens and Honeywell give
+# no optimum-start limit, Heatmiser suggests 3 h; research/2026-11-30-deep-monitor-values.md §4).
+KEEP_CALLING_S = 6 * HOUR
+# A room this far below its setpoint is short (the owner's decision of 2026-11-30): rooms swing
+# more than 0.2 K under normal control — a thermostat's dead band is 0.5–1 °C (EST 2010), EN 215
+# lets a radiator valve's hysteresis reach 1 K, EN 15316-2 counts 0.9–1.8 K (Seifert et al. 2015).
+BELOW_K = 0.5
 SHARE_S = 24 * HOUR  # the shares are over the last day
 MIN_KNOWN_S = HOUR  # a share rests on at least this much known time
 

@@ -5577,6 +5577,59 @@ def test_the_boiler_step_shows_a_field_where_it_can_work(
     assert not hidden & fields
 
 
+@pytest.mark.parametrize(
+    ("options", "shown"),
+    [
+        ({"level": "simple", "signals": {"flame": "b.f", "failed_ignitions": "s.u"}}, set()),
+        ({"signals": {}}, set()),
+        ({"signals": {"flame": "b.f"}}, {"anti_cycling_min"}),
+        ({"signals": {"flame": "b.f"}, "boiler": {"heat_source": "electric"}}, set()),
+        ({"signals": {"failed_ignitions": "s.u"}}, {"ignition_tries"}),
+        ({"signals": {"flame_losses": "s.l"}}, {"ignition_tries"}),
+    ],
+    ids=["simple", "nothing", "flame", "electric", "failed_starts", "flame_losses"],
+)
+def test_the_boilers_facts_show_where_their_alarm_works(
+    options: dict[str, Any], shown: set[str]
+) -> None:
+    """The owner's decision of 2026-11-30, at the advanced level: the anti-cycling time with the
+    flame mapped on a boiler that burns fuel — the starts alarm counts its starts; the ignition
+    tries with one of the boiler's own ignition counters, which the alarm judges by."""
+    from custom_components.vtherm_smart_boiler.config_flow import boiler_schema
+
+    fields = {str(m) for m in boiler_schema({"level": "advanced"} | options).schema}
+    assert {"anti_cycling_min", "ignition_tries"} & fields == shown
+
+
+def test_the_boilers_facts_are_set_dropped_kept_hidden_and_shown_when_unreadable() -> None:
+    """A fact shown is set, or dropped where emptied; one hidden — its signal gone — is kept
+    (A3); a stored one the options cannot take is shown to be fixed, at the boiler step. They
+    are facts: "restore defaults" keeps them, and at the simple level they count as a hidden
+    advanced setting."""
+    from custom_components.vtherm_smart_boiler import config_flow as flow
+
+    options: dict[str, Any] = {
+        "level": "advanced",
+        "signals": {"flame": "b.f", "failed_ignitions": "s.u"},
+    }
+    flow.apply_boiler(options, {"anti_cycling_min": 7.0, "ignition_tries": 5.0})
+    assert options["boiler"] == {"anti_cycling_min": 7.0, "ignition_tries": 5.0}
+    assert EntryConfig.from_options(options).monitor.alarms.ignition_tries == 5
+    flow.apply_boiler(options, {"anti_cycling_min": 7.0})  # the tries emptied
+    assert options["boiler"] == {"anti_cycling_min": 7.0}
+    options["signals"] = {}
+    flow.apply_boiler(options, {})  # hidden now: kept
+    assert options["boiler"] == {"anti_cycling_min": 7.0}
+    simple = options | {"level": "simple"}
+    assert flow.has_hidden_advanced(simple)
+    flow.restore_advanced_defaults(simple)
+    assert simple["boiler"] == {"anti_cycling_min": 7.0}
+    broken = {"level": "simple", "boiler": {"ignition_tries": 2.5}}
+    assert "ignition_tries" in {str(m) for m in flow.boiler_schema(broken).schema}
+    assert flow.validate_problem(broken) == ("invalid_boiler", "ignition_tries")
+    assert flow.problem_step("invalid_boiler", "ignition_tries") == "boiler"
+
+
 def test_a_hidden_boiler_value_is_kept_and_an_unreadable_one_shown() -> None:
     """Decision A3: a value whose field is hidden is kept at the save — the maximum power and
     the gas rates without a modulation signal; an emptied shown field goes. A stored value the
@@ -6309,7 +6362,7 @@ async def test_the_limits_come_with_their_sensor_in_the_same_session(
     answer = {"modulation_scale": "range", "add_water_below": 0.8}
     result = await configure(result["flow_id"], answer)
     result = await configure(result["flow_id"], {"next_step_id": "monitor"})
-    assert form_default(result, "flue_gas_warning") == 85
+    assert form_default(result, "flue_gas_warning") == 90  # the owner's decision of 2026-11-30
     result = await configure(result["flow_id"], {"flue_gas_warning": 80, "flue_gas_alarm": 95})
     result = await configure(result["flow_id"], {"next_step_id": "save"})
     assert result["type"] is FlowResultType.CREATE_ENTRY

@@ -145,14 +145,14 @@
           "ch_active": "Włączone, gdy kocioł grzeje pomieszczenia. Pomaga odróżnić c.w.u. od c.o., gdy nie ma sygnału c.w.u.",
           "pump_running": "Opcjonalnie, jeśli kocioł albo interfejs to podaje: włączony, gdy pracuje pompa c.o. (OpenTherm nie ma standardowego bitu pompy, więc wiele kotłów go nie podaje). Umożliwia ostrzeżenie o małym przepływie: wszystkie zawory zamknięte przy pracującej pompie.",
           "flue_gas": "Włącza alarm spalin i wczesne ostrzeżenie o zabrudzonym wymienniku.",
-          "room_setpoint": "Nastawa termostatu podłączonego do kotła albo jego interfejsu, od strony termostatu. Pokazywana jako to, co trzyma on po oddaniu. Nie pytamy o nią, gdy na zaciskach bramki nic nie ma.",
+          "room_setpoint": "Nastawa termostatu podłączonego do kotła albo jego interfejsu, od strony termostatu. Pokazywana jako to, co trzyma on po oddaniu; poniżej {wall_thermostat_low} — najniższej temperatury, jaką WHO zaleca w domu w sezonie grzewczym — dostaniesz ostrzeżenie. Nie pytamy o nią, gdy na zaciskach bramki nic nie ma.",
           "room_temperature": "Temperatura pokojowa, którą termostat podłączony do kotła albo jego interfejsu wysyła do kotła, jeśli jest. Zapisywana do oceny.",
           "weather": "Jej prognozy są zapisywane na przyszłe funkcje; jej temperatura zastępuje brakujący albo podejrzany czujnik zewnętrzny. Żadne dane nie opuszczają Home Assistant.",
           "boiler_power": "Opcjonalnie: moc elektryczna kotła, np. z gniazdka z pomiarem; służy tylko jako dowód, że kocioł sterowany przekaźnikiem grzeje.",
           "low_pressure_fault": "Opcjonalnie: własna usterka niskiego ciśnienia kotła. Włączona przez 5 minut: sterowanie wyłącza grzanie, bez oddawania kotła, aż minie. Zły wybór zatrzymuje grzanie bez potrzeby.",
           "boiler_lockout": "Opcjonalnie: usterka, która według instrukcji kotła go zatrzymuje (blokada), nie znacznik serwisowy. Włączona przez 5 minut: sterowanie wyłącza grzanie, bez oddawania kotła, aż minie.",
           "fault_indication": "Opcjonalnie: ogólna sygnalizacja usterki kotła. Sama niczego nie zatrzymuje.",
-          "failed_ignitions": "Opcjonalnie: licznik nieudanych startów palnika podawany przez kocioł (OpenTherm ID 113; w firmware OTGW „BurnerUnsuccessfulStarts”), jeśli kocioł go podaje. Z nim albo z następnym niestabilny zapłon jest oceniany z liczników kotła — ponad 2 na dobę na którymkolwiek daje ostrzeżenie — zamiast z paleń krótszych niż minuta.",
+          "failed_ignitions": "Opcjonalnie: licznik nieudanych startów palnika podawany przez kocioł (OpenTherm ID 113; w firmware OTGW „BurnerUnsuccessfulStarts”), jeśli kocioł go podaje. Z nim albo z następnym niestabilny zapłon jest oceniany z liczników kotła zamiast z paleń krótszych niż minuta: wzrost o 3 lub więcej w ciągu doby na którymkolwiek to alarm — tyle prób, ile przed jedną blokadą (albo tyle, ile kocioł robi według sekcji kotła) — a wzrost w 2 z ostatnich 7 dni to ostrzeżenie.",
           "flame_losses": "Opcjonalnie: licznik za słabego sygnału płomienia podawany przez kocioł (OpenTherm ID 114; w firmware OTGW „FlameSignalTooLow”), jeśli kocioł go podaje. Wyzerowanie albo przekręcenie licznika nic nie liczy."
         }
       },
@@ -169,6 +169,8 @@
           "gas_at_max_power": "Gaz przy mocy maksymalnej",
           "modulation_scale": "Znaczenie modulacji",
           "bypass": "Bypass lub sprzęgło hydrauliczne",
+          "anti_cycling_min": "Czas blokady taktowania",
+          "ignition_tries": "Próby zapłonu przed blokadą",
           "add_water_below": "Uzupełnij wodę poniżej",
           "pressure_high_warning": "Ostrzeżenie: wysokie ciśnienie",
           "pressure_high_alarm": "Alarm: wysokie ciśnienie"
@@ -183,6 +185,8 @@
           "gas_at_max_power": "Zużycie gazu na godzinę przy mocy maksymalnej, z tych samych danych technicznych i w tej samej jednostce; zła wartość wypacza szacunki gazu.",
           "modulation_scale": "Czy 0 % to moc minimalna (definicja OpenTherm), czy wartość to procent mocy maksymalnej. Zły wybór zniekształca szacunki ciepła i gazu.",
           "bypass": "Zaznacz przy automatycznym zaworze bypassu albo sprzęgle hydraulicznym: zamknięte zawory nie zatrzymają przepływu, więc ostrzeżenie o małym przepływie jest wyłączone. Zły wybór daje fałszywe ostrzeżenia albo przemilcza prawdziwy brak przepływu.",
+          "anti_cycling_min": "Opcjonalnie: ile minut kocioł czeka po paleniu na ogrzewanie, zanim może znów wystartować — ustawiane w menu instalatora (często 3 min; u niektórych producentów 5 do 20). Jeśli kocioł skraca ten czas przy cieplejszej wodzie, wpisz najkrótszy. Z nim alarm częstych startów pojawia się powyżej 60 ÷ (ten czas + 2) startów w godzinie, nigdy powyżej 12; puste (domyślnie): powyżej 12. Czas dłuższy niż w kotle daje fałszywe alarmy.",
+          "ignition_tries": "Opcjonalnie: ile razy kocioł próbuje zapalić, zanim się zablokuje — z instrukcji (często 3 do 5). Z tą liczbą alarm niestabilnego zapłonu pojawia się, gdy liczniki kotła wzrosną o tyle w ciągu doby — tyle, ile jedna blokada; puste (domyślnie): o 3. Za duża liczba przepuszcza blokadę bez zgłoszenia.",
           "add_water_below": "Opcjonalnie: poniżej tego ciśnienia, w barach, dostajesz prośbę o dolanie wody — minimalne ciśnienie robocze kotła z instrukcji. Puste (domyślnie): bez powiadomienia. Tylko informuje.",
           "pressure_high_warning": "Opcjonalnie: ostrzeżenie powyżej tego ciśnienia, w barach; puste (domyślnie): brak. Poniżej ciśnienia zaworu bezpieczeństwa (na zaworze; w Europie często 3 bar) i poniżej alarmu. Tylko informuje.",
           "pressure_high_alarm": "Opcjonalnie: alarm powyżej tego ciśnienia, w barach, i powiadomienie po 5 minutach; puste (domyślnie): brak. Poniżej ciśnienia zaworu bezpieczeństwa, odczytanego na zaworze (w Europie często 3 bar), powyżej ostrzeżenia. Za wysoki powiadomi dopiero, gdy zawór już spuści wodę."
@@ -234,13 +238,13 @@
       },
       "monitor": {
         "title": "Monitor",
-        "description": "Progi spalin, dla kotła kondensacyjnego z czujnikiem spalin. Każda inna ocena monitora ma wartość ustaloną we wtyczce: próg powrotu dla kondensacji z paliwa, krótkie palenie, dni danych i okno oceny kotła, progi startów i zapłonu.",
+        "description": "Progi spalin, dla kotła kondensacyjnego z czujnikiem spalin. Każda inna ocena monitora ma wartość ustaloną we wtyczce: próg powrotu dla kondensacji z paliwa, krótkie palenie, dni danych i okno oceny kotła; progi startów i zapłonu idą za czasem blokady taktowania i liczbą prób zapłonu kotła, jeśli podasz je w sekcji kotła.",
         "data": {
           "flue_gas_warning": "Ostrzeżenie: spaliny",
           "flue_gas_alarm": "Alarm: spaliny"
         },
         "data_description": {
-          "flue_gas_warning": "Spaliny powyżej tej wartości dają ostrzeżenie w kotle kondensacyjnym. Domyślnie {flue_gas_warning_default}. Za wysoka ostrzega za późno.",
+          "flue_gas_warning": "Spaliny powyżej tej wartości dają ostrzeżenie w kotle kondensacyjnym. Najlepiej: temperatura spalin z danych technicznych kotła przy pełnej mocy i wodzie {datasheet_flow} na zasilaniu i {datasheet_return} na powrocie, plus {flue_gas_datasheet_margin}. Domyślnie {flue_gas_warning_default}: sprawny kocioł zostaje poniżej przy pełnej mocy. Za wysoka ostrzega za późno; za niska ostrzega przy sprawnym kotle.",
           "flue_gas_alarm": "Spaliny powyżej tej wartości dają alarm. Domyślnie {flue_gas_alarm_default}. Zbyt wysoki próg ostrzega za późno dla plastikowych przewodów spalinowych."
         }
       },
@@ -628,14 +632,14 @@
           "ch_active": "Włączone, gdy kocioł grzeje pomieszczenia. Pomaga odróżnić c.w.u. od c.o., gdy nie ma sygnału c.w.u.",
           "pump_running": "Opcjonalnie, jeśli kocioł albo interfejs to podaje: włączony, gdy pracuje pompa c.o. (OpenTherm nie ma standardowego bitu pompy, więc wiele kotłów go nie podaje). Umożliwia ostrzeżenie o małym przepływie: wszystkie zawory zamknięte przy pracującej pompie.",
           "flue_gas": "Włącza alarm spalin i wczesne ostrzeżenie o zabrudzonym wymienniku.",
-          "room_setpoint": "Nastawa termostatu podłączonego do kotła albo jego interfejsu, od strony termostatu. Pokazywana jako to, co trzyma on po oddaniu. Nie pytamy o nią, gdy na zaciskach bramki nic nie ma.",
+          "room_setpoint": "Nastawa termostatu podłączonego do kotła albo jego interfejsu, od strony termostatu. Pokazywana jako to, co trzyma on po oddaniu; poniżej {wall_thermostat_low} — najniższej temperatury, jaką WHO zaleca w domu w sezonie grzewczym — dostaniesz ostrzeżenie. Nie pytamy o nią, gdy na zaciskach bramki nic nie ma.",
           "room_temperature": "Temperatura pokojowa, którą termostat podłączony do kotła albo jego interfejsu wysyła do kotła, jeśli jest. Zapisywana do oceny.",
           "weather": "Jej prognozy są zapisywane na przyszłe funkcje; jej temperatura zastępuje brakujący albo podejrzany czujnik zewnętrzny. Żadne dane nie opuszczają Home Assistant.",
           "boiler_power": "Opcjonalnie: moc elektryczna kotła, np. z gniazdka z pomiarem; służy tylko jako dowód, że kocioł sterowany przekaźnikiem grzeje.",
           "low_pressure_fault": "Opcjonalnie: własna usterka niskiego ciśnienia kotła. Włączona przez 5 minut: sterowanie wyłącza grzanie, bez oddawania kotła, aż minie. Zły wybór zatrzymuje grzanie bez potrzeby.",
           "boiler_lockout": "Opcjonalnie: usterka, która według instrukcji kotła go zatrzymuje (blokada), nie znacznik serwisowy. Włączona przez 5 minut: sterowanie wyłącza grzanie, bez oddawania kotła, aż minie.",
           "fault_indication": "Opcjonalnie: ogólna sygnalizacja usterki kotła. Sama niczego nie zatrzymuje.",
-          "failed_ignitions": "Opcjonalnie: licznik nieudanych startów palnika podawany przez kocioł (OpenTherm ID 113; w firmware OTGW „BurnerUnsuccessfulStarts”), jeśli kocioł go podaje. Z nim albo z następnym niestabilny zapłon jest oceniany z liczników kotła — ponad 2 na dobę na którymkolwiek daje ostrzeżenie — zamiast z paleń krótszych niż minuta.",
+          "failed_ignitions": "Opcjonalnie: licznik nieudanych startów palnika podawany przez kocioł (OpenTherm ID 113; w firmware OTGW „BurnerUnsuccessfulStarts”), jeśli kocioł go podaje. Z nim albo z następnym niestabilny zapłon jest oceniany z liczników kotła zamiast z paleń krótszych niż minuta: wzrost o 3 lub więcej w ciągu doby na którymkolwiek to alarm — tyle prób, ile przed jedną blokadą (albo tyle, ile kocioł robi według sekcji kotła) — a wzrost w 2 z ostatnich 7 dni to ostrzeżenie.",
           "flame_losses": "Opcjonalnie: licznik za słabego sygnału płomienia podawany przez kocioł (OpenTherm ID 114; w firmware OTGW „FlameSignalTooLow”), jeśli kocioł go podaje. Wyzerowanie albo przekręcenie licznika nic nie liczy."
         }
       },
@@ -710,6 +714,8 @@
           "gas_at_max_power": "Gaz przy mocy maksymalnej",
           "modulation_scale": "Znaczenie modulacji",
           "bypass": "Bypass lub sprzęgło hydrauliczne",
+          "anti_cycling_min": "Czas blokady taktowania",
+          "ignition_tries": "Próby zapłonu przed blokadą",
           "add_water_below": "Uzupełnij wodę poniżej",
           "pressure_high_warning": "Ostrzeżenie: wysokie ciśnienie",
           "pressure_high_alarm": "Alarm: wysokie ciśnienie"
@@ -724,6 +730,8 @@
           "gas_at_max_power": "Zużycie gazu na godzinę przy mocy maksymalnej, z tych samych danych technicznych i w tej samej jednostce; zła wartość wypacza szacunki gazu.",
           "modulation_scale": "Czy 0 % to moc minimalna (definicja OpenTherm), czy wartość to procent mocy maksymalnej. Zły wybór zniekształca szacunki ciepła i gazu.",
           "bypass": "Zaznacz przy automatycznym zaworze bypassu albo sprzęgle hydraulicznym: zamknięte zawory nie zatrzymają przepływu, więc ostrzeżenie o małym przepływie jest wyłączone. Zły wybór daje fałszywe ostrzeżenia albo przemilcza prawdziwy brak przepływu.",
+          "anti_cycling_min": "Opcjonalnie: ile minut kocioł czeka po paleniu na ogrzewanie, zanim może znów wystartować — ustawiane w menu instalatora (często 3 min; u niektórych producentów 5 do 20). Jeśli kocioł skraca ten czas przy cieplejszej wodzie, wpisz najkrótszy. Z nim alarm częstych startów pojawia się powyżej 60 ÷ (ten czas + 2) startów w godzinie, nigdy powyżej 12; puste (domyślnie): powyżej 12. Czas dłuższy niż w kotle daje fałszywe alarmy.",
+          "ignition_tries": "Opcjonalnie: ile razy kocioł próbuje zapalić, zanim się zablokuje — z instrukcji (często 3 do 5). Z tą liczbą alarm niestabilnego zapłonu pojawia się, gdy liczniki kotła wzrosną o tyle w ciągu doby — tyle, ile jedna blokada; puste (domyślnie): o 3. Za duża liczba przepuszcza blokadę bez zgłoszenia.",
           "add_water_below": "Opcjonalnie: poniżej tego ciśnienia, w barach, dostajesz prośbę o dolanie wody — minimalne ciśnienie robocze kotła z instrukcji. Puste (domyślnie): bez powiadomienia. Tylko informuje.",
           "pressure_high_warning": "Opcjonalnie: ostrzeżenie powyżej tego ciśnienia, w barach; puste (domyślnie): brak. Poniżej ciśnienia zaworu bezpieczeństwa (na zaworze; w Europie często 3 bar) i poniżej alarmu. Tylko informuje.",
           "pressure_high_alarm": "Opcjonalnie: alarm powyżej tego ciśnienia, w barach, i powiadomienie po 5 minutach; puste (domyślnie): brak. Poniżej ciśnienia zaworu bezpieczeństwa, odczytanego na zaworze (w Europie często 3 bar), powyżej ostrzeżenia. Za wysoki powiadomi dopiero, gdy zawór już spuści wodę."
@@ -775,13 +783,13 @@
       },
       "monitor": {
         "title": "Monitor",
-        "description": "Progi spalin, dla kotła kondensacyjnego z czujnikiem spalin. Każda inna ocena monitora ma wartość ustaloną we wtyczce: próg powrotu dla kondensacji z paliwa, krótkie palenie, dni danych i okno oceny kotła, progi startów i zapłonu.",
+        "description": "Progi spalin, dla kotła kondensacyjnego z czujnikiem spalin. Każda inna ocena monitora ma wartość ustaloną we wtyczce: próg powrotu dla kondensacji z paliwa, krótkie palenie, dni danych i okno oceny kotła; progi startów i zapłonu idą za czasem blokady taktowania i liczbą prób zapłonu kotła, jeśli podasz je w sekcji kotła.",
         "data": {
           "flue_gas_warning": "Ostrzeżenie: spaliny",
           "flue_gas_alarm": "Alarm: spaliny"
         },
         "data_description": {
-          "flue_gas_warning": "Spaliny powyżej tej wartości dają ostrzeżenie w kotle kondensacyjnym. Domyślnie {flue_gas_warning_default}. Za wysoka ostrzega za późno.",
+          "flue_gas_warning": "Spaliny powyżej tej wartości dają ostrzeżenie w kotle kondensacyjnym. Najlepiej: temperatura spalin z danych technicznych kotła przy pełnej mocy i wodzie {datasheet_flow} na zasilaniu i {datasheet_return} na powrocie, plus {flue_gas_datasheet_margin}. Domyślnie {flue_gas_warning_default}: sprawny kocioł zostaje poniżej przy pełnej mocy. Za wysoka ostrzega za późno; za niska ostrzega przy sprawnym kotle.",
           "flue_gas_alarm": "Spaliny powyżej tej wartości dają alarm. Domyślnie {flue_gas_alarm_default}. Zbyt wysoki próg ostrzega za późno dla plastikowych przewodów spalinowych."
         }
       },
@@ -2424,8 +2432,16 @@
               "unknown_input": "Nieznany: brak danych wejściowych albo jest ich za mało"
             }
           },
+          "basis": {
+            "name": "Oceniono z",
+            "state": {
+              "call": "Palenia krótsze niż minuta w jednym wezwaniu do grzania",
+              "last_day": "Liczniki kotła: ich wzrost w ostatniej dobie",
+              "week": "Liczniki kotła: dni ze wzrostem w ostatnich 7"
+            }
+          },
           "limit": {
-            "name": "Próg (krótkie palenia albo wzrost licznika na dobę)"
+            "name": "Próg (palenia w jednym wezwaniu, wzrosty na dobę albo dni z ostatnich 7)"
           }
         }
       },
@@ -3176,7 +3192,7 @@
     },
     "wall_thermostat_fallback": {
       "title": "Termostat ścienny utrzymałby w domu chłód po oddaniu sterowania",
-      "description": "Termostat ścienny przy bramce ma nastawę {value}. Po oddaniu sterowania albo gdy Home Assistant nie działa, grzeje dom według tej nastawy i własnego programu. Ustaw ją tak, jak ma być w domu."
+      "description": "Termostat ścienny przy bramce ma nastawę {value}, poniżej {limit} — najniższej temperatury, jaką WHO zaleca w domu w sezonie grzewczym. Po oddaniu sterowania albo gdy Home Assistant nie działa, grzeje dom według tej nastawy i własnego programu. Ustaw ją tak, jak ma być w domu."
     },
     "wall_thermostat_fallback_unknown": {
       "title": "Termostat ścienny nie podaje nastawy",

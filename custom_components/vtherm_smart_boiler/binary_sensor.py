@@ -160,7 +160,8 @@ class ControlStateSensor(ControlEntity, BinarySensorEntity):
     def _wall_thermostat(self) -> dict[str, Any]:
         """With an OpenTherm thermostat on the gateway: the temperature it keeps after a
         hand-back, from the optional signal, and the warning — not mapped, unknown, or below
-        15 °C (X6). Nothing where there is no such thermostat."""
+        18 °C, the WHO's lowest indoors (X6; 2026-11-30). Nothing where there is no such
+        thermostat."""
         if not wall_thermostat_applies(self.control.options):
             return {}
         data = self.coordinator.data

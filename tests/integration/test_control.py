@@ -11387,8 +11387,9 @@ def wall_setpoint(rig: Rig, value: float | None) -> None:
 async def test_the_switch_shows_the_wall_thermostat_fallback(rig: Rig) -> None:
     """With an OpenTherm thermostat on the gateway, the control switch shows the temperature the
     wall thermostat keeps after a hand-back, from the optional signal, and warns when it is
-    below 15 °C or unknown; a repair issue follows after 30 minutes of either (a warning, not
-    fixable), and goes once the value is fine."""
+    below 18 °C — the WHO's lowest indoors in the cold season (the owner's decision of
+    2026-11-30) — or unknown; a repair issue follows after 30 minutes of either (a warning, not
+    fixable), naming the value and the limit, and goes once the value is fine."""
     wall_setpoint(rig, 20.0)
     entry = add_entry(rig, with_room_setpoint(rig))
     await set_up(rig, entry)
@@ -11396,10 +11397,10 @@ async def test_the_switch_shows_the_wall_thermostat_fallback(rig: Rig) -> None:
     attributes = rig.state("binary_sensor", "control").attributes
     assert attributes["wall_thermostat_setpoint"] == 20.0
     assert attributes["wall_thermostat_warning"] is None
-    wall_setpoint(rig, 12.0)
+    wall_setpoint(rig, 17.0)  # fine under the 15 °C before
     await rig.advance(30)
     attributes = rig.state("binary_sensor", "control").attributes
-    assert attributes["wall_thermostat_setpoint"] == 12.0
+    assert attributes["wall_thermostat_setpoint"] == 17.0
     assert attributes["wall_thermostat_warning"] == "low"
     await rig.advance(29 * 60)
     assert issue(rig, WALL_ISSUE) is None  # not yet 30 minutes
@@ -11407,7 +11408,8 @@ async def test_the_switch_shows_the_wall_thermostat_fallback(rig: Rig) -> None:
     found = issue(rig, WALL_ISSUE)
     assert found is not None
     assert found.translation_key == "wall_thermostat_fallback"
-    assert found.translation_placeholders == {"value": "12 °C"}  # I14.13: with its unit
+    # I14.13: with their unit.
+    assert found.translation_placeholders == {"value": "17 °C", "limit": "18 °C"}
     assert found.severity is ir.IssueSeverity.WARNING
     assert not found.is_fixable
     wall_setpoint(rig, None)  # low, then unknown: one stretch

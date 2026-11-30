@@ -140,6 +140,7 @@ from .core.alarms import (
     low_flow,
     pressure_alarms,
     settle,
+    starts_limit,
     unstable_ignition,
 )
 from .core.analysis import Analysis, analyse
@@ -195,6 +196,7 @@ from .core.long_run import (
     tally,
 )
 from .core.lowest_water import (
+    WALL_THERMOSTAT_LOW,
     LowestWaterSuggestion,
     SetpointSource,
     SuggestionContext,
@@ -2169,7 +2171,13 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             and fallback.warning is WallWarning.LOW
             and fallback.setpoint is not None
         ):
-            wanted = (WALL_ISSUE, {"value": format_temperature(fallback.setpoint, self.system)})
+            wanted = (
+                WALL_ISSUE,
+                {
+                    "value": format_temperature(fallback.setpoint, self.system),
+                    "limit": format_temperature(WALL_THERMOSTAT_LOW, self.system),
+                },
+            )
         self._wall_issue = self._set_issue(WALL_ISSUE, self._wall_issue, wanted)
 
     def _set_issue(
@@ -2306,6 +2314,8 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         alarms[kind] = frequent_starts(
             burns,
             now,
+            # The owner's decision of 2026-11-30: the boiler's anti-cycling time, where given.
+            limit=starts_limit(limits.anti_cycling_min),
             previous=previous.get(kind),
             known_s=known_duration(flame, now - HOUR, now) if analysed is not None else 0.0,
             sustained_known_s=(
@@ -2328,6 +2338,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 for signal in (Signal.FAILED_IGNITIONS, Signal.FLAME_LOSSES)
                 if signal in self.history.signals
             ],
+            tries=limits.ignition_tries,  # the boiler's tries before a lockout, where given
         )
         too_hot = self._circuit_too_hot(snapshot, now)
         if too_hot is not None:
