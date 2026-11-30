@@ -2973,8 +2973,14 @@
     "heat_now_busy": {
       "message": "„Grzej wodę teraz” już działa albo ostatnie uruchomienie wciąż przywraca zadaną."
     },
+    "heat_now_not_back": {
+      "message": "„Grzej wodę teraz” nie mogło przywrócić zadanej ciepłej wody po ostatnim uruchomieniu i przestało próbować. Najpierw przywróć ją sam: zgłoszenie naprawy podaje wartość."
+    },
     "heat_now_limit": {
-      "message": "„Grzej wodę teraz” działało {limit} razy w ciągu ostatnich 24 godzin. Bramka zapisuje zadaną w swojej pamięci przy każdym zapisie, więc na razie nie można więcej."
+      "message": "„Grzej wodę teraz” działało {limit} razy w ciągu ostatnich 24 godzin. Bramka zapisuje zadaną w swojej pamięci przy każdym zapisie, więc na razie nie można więcej. Będzie można znowu o {time}."
+    },
+    "heat_now_cooldown": {
+      "message": "„Grzej wodę teraz” działało mniej niż {minutes} minut temu. Żeby oszczędzać pamięć bramki i nie uruchamiać go raz za razem, będzie można znowu o {time}."
     },
     "heat_now_control_unavailable": {
       "message": "Twoja encja, która zmienia zadaną ciepłej wody, jest niedostępna albo nie wiadomo, jaką ma wartość, zakres lub jednostkę."
@@ -3362,7 +3368,7 @@
     },
     "heat_now_not_returned": {
       "title": "Zadana ciepłej wody nie wróciła jeszcze do swojej wartości",
-      "description": "„Grzej wodę teraz” podniosło zadaną ciepłej wody przez {entity} i nie mogło jeszcze przywrócić {value}. Wtyczka próbuje co minutę. Jeśli to trwa, ustaw sam {entity} z powrotem na {value} albo ustaw zadaną w kotle. Zgłoszenie zniknie, gdy wartość wróci."
+      "description": "„Grzej wodę teraz” podniosło zadaną ciepłej wody przez {entity} i nie mogło jeszcze przywrócić {value}. Wtyczka próbuje najwyżej 3 razy, co 3 minuty, a potem nic już nie zapisuje. Ustaw sam {entity} z powrotem na {value} albo ustaw zadaną w kotle. Zgłoszenie zniknie, gdy wartość wróci."
     },
     "heat_now_not_returned_after_removal": {
       "title": "Zadana ciepłej wody może być nadal podniesiona",
@@ -3382,7 +3388,7 @@
     },
     "heat_hot_water_now": {
       "name": "Grzej wodę teraz",
-      "description": "Każe kotłowi naładować teraz zasobnik ciepłej wody: na chwilę podnosi zadaną przez Twoją encję, czeka, aż ładowanie ruszy (najwyżej 3 minuty), i przywraca zadaną. Najwyżej 5 uruchomień w ciągu 24 godzin. Odrzucana, z powodem, gdy nie może ruszyć. Wywołana przez osobę, wymaga administratora.",
+      "description": "Każe kotłowi naładować teraz zasobnik ciepłej wody: na chwilę podnosi zadaną przez Twoją encję, czeka, aż ładowanie ruszy (najwyżej 3 minuty), i przywraca zadaną. Najwyżej 5 uruchomień w ciągu 24 godzin, co najmniej 30 minut po sobie. Odrzucana, z powodem, gdy nie może ruszyć. Wywołana przez osobę, wymaga administratora.",
       "fields": {
         "config_entry_id": {
           "name": "Smart Boiler",

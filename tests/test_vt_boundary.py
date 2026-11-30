@@ -192,6 +192,10 @@ READS: dict[tuple[str, str], str] = {
     ("__init__.py", "_register_heat_now.heat_now"): _OWN_ENTRY,
     ("heat_now.py", "read_control"): _DHW,
     ("heat_now.py", "async_write"): _DHW,
+    ("heat_now.py", "sendable"): _DHW,
+    ("heat_now.py", "HeatNow._watch"): (
+        "the setpoint entity the user picks and the confirmed setpoint: their changes"
+    ),
     ("heat_now.py", "_placeholders"): _DHW + ": its name, in the repair issue",
     ("heat_now.py", "HeatNow._until"): (
         "the hot-water signals the user picks and the setpoint entity: their changes"

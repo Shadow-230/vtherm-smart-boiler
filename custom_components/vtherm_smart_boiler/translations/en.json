@@ -2973,8 +2973,14 @@
     "heat_now_busy": {
       "message": "“Heat now” is already running, or the last run is still putting the setpoint back."
     },
+    "heat_now_not_back": {
+      "message": "“Heat now” could not put the hot-water setpoint back after its last run, and has stopped trying. Set it back yourself first: the repair issue names the value."
+    },
     "heat_now_limit": {
-      "message": "“Heat now” ran {limit} times in the last 24 hours. A gateway stores the setpoint in its memory at each write, so no more runs for now."
+      "message": "“Heat now” ran {limit} times in the last 24 hours. A gateway stores the setpoint in its memory at each write, so no more runs for now. Possible again at {time}."
+    },
+    "heat_now_cooldown": {
+      "message": "“Heat now” ran less than {minutes} minutes ago. To spare the gateway's memory and avoid runs one after another, it is possible again at {time}."
     },
     "heat_now_control_unavailable": {
       "message": "Your entity that changes the hot-water setpoint is unavailable, or its value, range or unit is not known."
@@ -3362,7 +3368,7 @@
     },
     "heat_now_not_returned": {
       "title": "The hot-water setpoint has not been put back yet",
-      "description": "“Heat now” raised the hot-water setpoint through {entity} and could not put it back to {value} yet. The plugin tries again every minute. If this stays, set {entity} back to {value} yourself, or set the setpoint at the boiler. The issue goes once it is back."
+      "description": "“Heat now” raised the hot-water setpoint through {entity} and could not put it back to {value} yet. The plugin tries at most 3 times, 3 minutes apart, and then writes nothing more. Set {entity} back to {value} yourself, or set the setpoint at the boiler. The issue goes once the value is back."
     },
     "heat_now_not_returned_after_removal": {
       "title": "The hot-water setpoint may still be raised",
@@ -3382,7 +3388,7 @@
     },
     "heat_hot_water_now": {
       "name": "Heat hot water now",
-      "description": "Makes the boiler charge its hot-water tank now: raises the setpoint through your entity for a moment, waits for the charge to start (at most 3 minutes), and puts the setpoint back. At most 5 runs in 24 hours. Refused, with the reason, when a run cannot start. An administrator's action when called by a person.",
+      "description": "Makes the boiler charge its hot-water tank now: raises the setpoint through your entity for a moment, waits for the charge to start (at most 3 minutes), and puts the setpoint back. At most 5 runs in 24 hours, at least 30 minutes apart. Refused, with the reason, when a run cannot start. An administrator's action when called by a person.",
       "fields": {
         "config_entry_id": {
           "name": "Smart Boiler",

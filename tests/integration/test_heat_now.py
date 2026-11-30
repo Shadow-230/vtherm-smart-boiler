@@ -1,7 +1,8 @@
 """I14.21: the built-in "heat now" — a run raises the hot-water setpoint through the user's own
 entity, waits for the charge, and puts the setpoint back; it is refused with its reason; at most
-5 runs in 24 hours; and the setpoint surely goes back — after the run, at the next start, at
-Home Assistant's stop, at an unload or a removal, retried every minute when it fails."""
+5 runs in 24 hours, 30 minutes apart; and the setpoint surely goes back — after the run, at the
+next start, at Home Assistant's stop, at an unload or a removal — tried at most 3 times, 3
+minutes apart, then nothing more is written and the repair issue names the value."""
 
 from __future__ import annotations
 
@@ -14,6 +15,7 @@ from homeassistant.core import Context, HomeAssistant, ServiceCall
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError, Unauthorized
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.setup import async_setup_component
+from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 
 from custom_components.vtherm_smart_boiler.const import DOMAIN
@@ -24,6 +26,7 @@ from custom_components.vtherm_smart_boiler.heat_now import (
     Control,
     Pending,
     Phase,
+    Stored,
     async_write,
     read_control,
     read_stored,
@@ -147,12 +150,21 @@ def seed(
     *,
     runs: list[float] | None = None,
     pending: dict[str, Any] | None = None,
+    ended_at: float | None = None,
 ) -> None:
-    hass_storage[store_key(entry)] = {
-        "version": 1,
-        "key": store_key(entry),
-        "data": {"runs": runs or [], "pending": pending},
-    }
+    data: dict[str, Any] = {"runs": runs or [], "pending": pending}
+    if ended_at is not None:
+        data["ended_at"] = ended_at
+    hass_storage[store_key(entry)] = {"version": 1, "key": store_key(entry), "data": data}
+
+
+def hhmm(at: float) -> str:
+    """``at`` as Home Assistant's own clock shows it."""
+    return dt_util.as_local(dt_util.utc_from_timestamp(at)).strftime("%H:%M")
+
+
+def issue_of(hass: HomeAssistant, entry: MockConfigEntry) -> ir.IssueEntry | None:
+    return ir.async_get(hass).async_get_issue(DOMAIN, f"{ISSUE}_{entry.entry_id}")
 
 
 RAISED_RECORD = {
@@ -219,9 +231,14 @@ async def test_a_run_raises_waits_for_the_charge_and_puts_the_setpoint_back(
         "raise_confirmed": True,
         "left": False,
         "recovered": False,
+        "seen_back": False,
         "original": 55.0,
         "unit": "°C",
     }
+    # One try put it back; the next run waits 30 minutes from the run's end.
+    assert stored(hass_storage, entry)["ended_at"] == runner.outcome.at
+    assert view["refusal"] == "cooldown"
+    assert view["possible_at"] == runner.outcome.at + 1800.0
     assert set(calls) <= {"number", DOMAIN}  # nothing else written: not hot water's on/off
 
 
@@ -305,7 +322,9 @@ async def test_at_most_5_runs_in_24_hours_counted_through_a_restart(
     with pytest.raises(ServiceValidationError) as raised:
         await ask(hass, entry)
     assert raised.value.translation_key == "heat_now_limit"
-    assert raised.value.translation_placeholders == {"limit": "5"}
+    # Possible again once the oldest of the five is 24 hours old, on Home Assistant's clock.
+    assert raised.value.translation_placeholders == {"limit": "5", "time": hhmm(now + 19 * 3600)}
+    assert runner.view(now)["possible_at"] == now + 19 * 3600
     freezer.tick(3600.0 * 19 + 1)  # the oldest of the five is 24 h old
     assert runner.view(now + 3600.0 * 19 + 1)["runs_left"] == 1
     await ask(hass, entry)
@@ -364,9 +383,11 @@ async def test_a_failed_raise_is_put_back_all_the_same(hass: HomeAssistant, tank
     assert runner.pending is None
 
 
-async def test_a_failed_return_is_retried_every_minute_and_an_issue_raised_after_5(
+async def test_a_failed_return_is_tried_3_times_3_minutes_apart_then_left_to_the_user(
     hass: HomeAssistant, freezer: Any, tank: Tank, hass_storage: dict[str, Any]
 ) -> None:
+    """Each try counted and stored before its write; after the third, nothing more is written,
+    the issue names the value to set by hand, and no run starts until it is seen back."""
     entry = tank_entry(tank)
     await set_up(hass, entry)
     runner = entry.runtime_data.heat_now
@@ -377,22 +398,88 @@ async def test_a_failed_return_is_retried_every_minute_and_an_issue_raised_after
     await advance(hass, freezer, 20)
     assert tank.written == [61.0, 55.0]
     assert runner.phase is Phase.RETRYING
-    issues = ir.async_get(hass)
-    issue_id = f"{ISSUE}_{entry.entry_id}"
-    await advance(hass, freezer, 60)
-    assert tank.written == [61.0, 55.0, 55.0]  # a minute later
-    assert issues.async_get_issue(DOMAIN, issue_id) is None
-    await advance(hass, freezer, 240)
-    assert len(tank.written) == 7
-    issue = issues.async_get_issue(DOMAIN, issue_id)
+    assert stored(hass_storage, entry)["pending"]["tries"] == 1
+    view = runner.view(dt_util.utcnow().timestamp())
+    assert view["run"]["tries"] == 1
+    assert view["next_try_at"] == pytest.approx(dt_util.utcnow().timestamp() + 180.0, abs=10)
+    assert view["refusal"] == "busy"
+    await advance(hass, freezer, 170)
+    assert tank.written == [61.0, 55.0]  # not before 3 minutes
+    assert issue_of(hass, entry) is None
+    await advance(hass, freezer, 10)
+    assert tank.written == [61.0, 55.0, 55.0]
+    assert stored(hass_storage, entry)["pending"]["tries"] == 2
+    await advance(hass, freezer, 180)
+    assert tank.written == [61.0, 55.0, 55.0, 55.0]
+    issue = issue_of(hass, entry)
     assert issue is not None
     assert issue.translation_placeholders == {"entity": "dhw setpoint", "value": "55 °C"}
-    assert stored(hass_storage, entry)["pending"]["original"] == 55.0
-    tank.fail = False
-    await advance(hass, freezer, 60)
+    assert runner.phase is Phase.NOT_RETURNED
+    assert stored(hass_storage, entry)["pending"]["tries"] == 3
+    await advance(hass, freezer, 3600, step=300)
+    assert len(tank.written) == 4  # nothing more, an hour on
+    view = runner.view(dt_util.utcnow().timestamp())
+    assert (view["phase"], view["refusal"]) == ("not_returned", "not_back")
+    assert view["next_try_at"] is None
+    with pytest.raises(ServiceValidationError) as raised:
+        await ask(hass, entry)
+    assert raised.value.translation_key == "heat_now_not_back"
+    # The user sets the value back: seen back, the issue goes, the run has ended.
+    tank.set_control(55.0)
+    tank.set(CONFIRMED, 55.0)
+    await settle(hass)
     assert runner.phase is Phase.DONE
-    assert issues.async_get_issue(DOMAIN, issue_id) is None
+    assert issue_of(hass, entry) is None
+    assert runner.outcome is not None
+    assert (runner.outcome.seen_back, runner.outcome.left) == (True, False)
     assert stored(hass_storage, entry)["pending"] is None
+    assert len(tank.written) == 4
+    view = runner.view(dt_util.utcnow().timestamp())
+    assert view["outcome"]["seen_back"] is True
+    assert view["refusal"] == "cooldown"
+
+
+async def test_a_value_the_user_set_otherwise_after_the_last_try_ends_the_run(
+    hass: HomeAssistant, freezer: Any, tank: Tank
+) -> None:
+    entry = tank_entry(tank)
+    await set_up(hass, entry)
+    runner = entry.runtime_data.heat_now
+    await ask(hass, entry)
+    tank.fail = True
+    await advance(hass, freezer, 180 + 360 + 20, step=10)
+    assert runner.phase is Phase.NOT_RETURNED
+    tank.hass.states.async_set(ENABLED, "off")  # not watched: nothing happens
+    await settle(hass)
+    assert runner.phase is Phase.NOT_RETURNED
+    tank.set_control(50.0)
+    await settle(hass)
+    assert runner.phase is Phase.DONE
+    assert runner.outcome is not None
+    assert runner.outcome.left is True
+    assert issue_of(hass, entry) is None
+
+
+async def test_a_confirmation_later_than_2_minutes_is_no_failure(
+    hass: HomeAssistant, freezer: Any, tank: Tank
+) -> None:
+    """The boiler confirms the original 2.5 minutes after it was written: the next try, at 3
+    minutes, sees it back and writes nothing."""
+    entry = tank_entry(tank)
+    await set_up(hass, entry)
+    runner = entry.runtime_data.heat_now
+    await ask(hass, entry)
+    tank.charge(True)
+    await settle(hass)
+    tank.confirm = False
+    await advance(hass, freezer, 20)
+    assert tank.written == [61.0, 55.0]
+    await advance(hass, freezer, 130)
+    assert runner.phase is Phase.RETRYING
+    tank.set(CONFIRMED, 55.0)  # late
+    await advance(hass, freezer, 50)
+    assert runner.phase is Phase.DONE
+    assert tank.written == [61.0, 55.0]
 
 
 async def test_a_return_the_boiler_does_not_confirm_is_written_again(
@@ -411,7 +498,7 @@ async def test_a_return_the_boiler_does_not_confirm_is_written_again(
     await advance(hass, freezer, 120)  # two minutes without the boiler's confirmation
     assert runner.phase is Phase.RETRYING
     tank.confirm = True
-    await advance(hass, freezer, 60)
+    await advance(hass, freezer, 60)  # 3 minutes after the first try
     assert tank.written == [61.0, 55.0, 55.0]
     assert runner.phase is Phase.DONE
 
@@ -459,6 +546,52 @@ async def test_a_run_cut_short_is_put_back_at_the_next_start_only_where_still_ra
     assert runner.outcome.left is (shown == 48.0)
     assert stored(hass_storage, entry)["pending"] is None
     assert runner.view(START.timestamp())["runs_left"] == 4
+    # The start's try counts among the three, stored before its write.
+    assert stored(hass_storage, entry)["ended_at"] == START.timestamp()
+
+
+@pytest.mark.parametrize(
+    ("tries", "written", "phase"),
+    [
+        (2, [55.0], Phase.NOT_RETURNED),  # the third and last try, at the start
+        (3, [], Phase.NOT_RETURNED),  # none left: a restart gives none back
+    ],
+)
+async def test_a_restart_gives_no_try_back(
+    hass: HomeAssistant,
+    freezer: Any,
+    tank: Tank,
+    hass_storage: dict[str, Any],
+    tries: int,
+    written: list[float],
+    phase: Phase,
+) -> None:
+    entry = tank_entry(tank)
+    seed(hass_storage, entry, pending={**RAISED_RECORD, "tries": tries})
+    tank.set_control(61.0)
+    tank.set(CONFIRMED, 61.0)
+    tank.fail = True
+    await set_up(hass, entry)
+    runner = entry.runtime_data.heat_now
+    assert tank.written == written
+    assert runner.phase is phase
+    assert issue_of(hass, entry) is not None
+    assert stored(hass_storage, entry)["pending"]["tries"] == 3
+    await advance(hass, freezer, 900, step=60)
+    assert tank.written == written
+    # A later start that finds the value back clears the issue.
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert tank.written == written  # the unload writes nothing either
+    tank.set_control(55.0)
+    tank.set(CONFIRMED, 55.0)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await settle(hass)
+    runner = entry.runtime_data.heat_now
+    assert runner.phase is Phase.DONE
+    assert runner.outcome is not None
+    assert (runner.outcome.seen_back, runner.outcome.recovered) == (True, True)
+    assert issue_of(hass, entry) is None
+    assert stored(hass_storage, entry)["pending"] is None
 
 
 async def test_a_run_cut_short_waits_for_the_entity_to_come_back(
@@ -471,13 +604,14 @@ async def test_a_run_cut_short_waits_for_the_entity_to_come_back(
     await set_up(hass, entry)
     runner = entry.runtime_data.heat_now
     assert runner.phase is Phase.RETRYING
-    await advance(hass, freezer, 300)
+    await advance(hass, freezer, 370)  # looked at every 3 minutes: no try without a value
     assert tank.written == []
-    assert ir.async_get(hass).async_get_issue(DOMAIN, f"{ISSUE}_{entry.entry_id}") is not None
+    assert issue_of(hass, entry) is not None  # after 5 minutes
+    assert stored(hass_storage, entry)["pending"].get("tries", 0) == 0
     tank.set_control(61.0)
-    await advance(hass, freezer, 60)
+    await advance(hass, freezer, 180)
     assert tank.written == [55.0]
-    assert ir.async_get(hass).async_get_issue(DOMAIN, f"{ISSUE}_{entry.entry_id}") is None
+    assert issue_of(hass, entry) is None
 
 
 async def test_home_assistants_stop_puts_the_setpoint_back(
@@ -490,8 +624,10 @@ async def test_home_assistants_stop_puts_the_setpoint_back(
     assert len(jobs) == 1
     await jobs[0].job.target()
     assert tank.written == [61.0, 55.0]
-    # The record stays for the next start, which sees the value back and forgets it.
+    # The record stays for the next start, which sees the value back and forgets it; the stop's
+    # write is a try.
     assert stored(hass_storage, entry)["pending"]["original"] == 55.0
+    assert stored(hass_storage, entry)["pending"]["tries"] == 1
     assert [j for j in hass._shutdown_jobs if j.job.name == f"{DOMAIN} heat-now return"] == jobs
 
 
@@ -524,24 +660,100 @@ async def test_a_return_that_fails_at_the_unload_raises_the_issue_at_once(
     assert stored(hass_storage, entry)["pending"]["raised"] == 61.0
 
 
-@pytest.mark.parametrize(("fail", "issue"), [(False, False), (True, True)])
+@pytest.mark.parametrize(
+    ("fail", "issue", "written"),
+    [
+        # The unload's try puts it back: the removal sees it back and writes nothing.
+        (False, False, [55.0, 55.0]),
+        # The start's and the unload's tries fail; the removal makes the third, the last.
+        (True, True, [55.0, 55.0, 55.0]),
+    ],
+)
 async def test_a_removal_puts_the_setpoint_back_or_says_which_value_to_set(
-    hass: HomeAssistant, tank: Tank, hass_storage: dict[str, Any], fail: bool, issue: bool
+    hass: HomeAssistant,
+    tank: Tank,
+    hass_storage: dict[str, Any],
+    fail: bool,
+    issue: bool,
+    written: list[float],
 ) -> None:
     entry = tank_entry(tank)
     seed(hass_storage, entry, pending=RAISED_RECORD)
-    tank.fail = True  # the start's and the unload's returns fail
+    tank.fail = True  # the start's try fails
     tank.set_control(61.0)
     await set_up(hass, entry)
     tank.fail = fail
     await hass.config_entries.async_remove(entry.entry_id)
     await hass.async_block_till_done()
-    assert tank.written[-1] == 55.0
+    assert tank.written == written
     issues = ir.async_get(hass)
     assert issues.async_get_issue(DOMAIN, f"{ISSUE}_{entry.entry_id}") is None
     left = issues.async_get_issue(DOMAIN, f"{REMOVAL_ISSUE}_{entry.entry_id}")
     assert (left is not None) is issue
     assert store_key(entry) not in hass_storage
+
+
+async def test_a_removal_after_the_last_try_writes_nothing_and_names_the_value(
+    hass: HomeAssistant, tank: Tank, hass_storage: dict[str, Any]
+) -> None:
+    entry = tank_entry(tank)
+    seed(hass_storage, entry, pending={**RAISED_RECORD, "tries": 3})
+    tank.set_control(61.0)
+    await set_up(hass, entry)
+    await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    assert tank.written == []
+    left = ir.async_get(hass).async_get_issue(DOMAIN, f"{REMOVAL_ISSUE}_{entry.entry_id}")
+    assert left is not None
+    assert left.translation_placeholders == {"entity": "dhw setpoint", "value": "55 °C"}
+
+
+async def test_30_minutes_between_runs_counted_through_a_restart(
+    hass: HomeAssistant, freezer: Any, tank: Tank, hass_storage: dict[str, Any]
+) -> None:
+    now = START.timestamp()
+    entry = tank_entry(tank)
+    seed(hass_storage, entry, runs=[now - 600.0], ended_at=now - 300.0)
+    await set_up(hass, entry)
+    runner = entry.runtime_data.heat_now
+    view = runner.view(now)
+    assert (view["refusal"], view["possible_at"], view["cooldown_s"]) == (
+        "cooldown",
+        now + 1500.0,
+        1800.0,
+    )
+    with pytest.raises(ServiceValidationError) as raised:
+        await ask(hass, entry)
+    assert raised.value.translation_key == "heat_now_cooldown"
+    assert raised.value.translation_placeholders == {"minutes": "30", "time": hhmm(now + 1500)}
+    assert tank.written == []
+    freezer.tick(1500.0)
+    assert runner.view(now + 1500.0)["refusal"] is None
+    await ask(hass, entry)
+    assert tank.written == [61.0]
+
+
+async def test_a_run_whose_raise_and_return_fail_waits_30_minutes_all_the_same(
+    hass: HomeAssistant, freezer: Any, tank: Tank
+) -> None:
+    """However a run ends: here its tries spent — the raise may have reached the gateway, so
+    each was written all the same —, the boiler showing the original all along: seen back at
+    the last try, no issue left, and the next run waits."""
+    entry = tank_entry(tank)
+    await set_up(hass, entry)
+    runner = entry.runtime_data.heat_now
+    tank.fail = True
+    await ask(hass, entry)
+    await advance(hass, freezer, 400, step=10)
+    assert len(tank.written) == 4  # the raise and three tries
+    assert runner.phase is Phase.DONE
+    assert runner.outcome is not None
+    assert runner.outcome.seen_back is True
+    assert issue_of(hass, entry) is None
+    view = runner.view(dt_util.utcnow().timestamp())
+    assert view["refusal"] == "cooldown"
+    await advance(hass, freezer, 900, step=300)
+    assert len(tank.written) == 4
 
 
 async def test_the_page_reads_and_an_administrator_starts_a_run(
@@ -574,7 +786,9 @@ async def test_the_page_reads_and_an_administrator_starts_a_run(
         "raised": 61.0,
         "unit": "°C",
         "started_at": START.timestamp(),
+        "tries": 0,
     }
+    assert (started["tries_max"], started["retry_s"], started["possible_at"]) == (3, 180.0, None)
     assert started["refusal"] == "busy"
     again = (await admin.ask("heat_now/start"))["result"]
     assert again["refused"] == "busy"
@@ -628,12 +842,22 @@ async def test_the_write_goes_through_the_entitys_own_action(hass: HomeAssistant
 
 
 def test_a_stored_record_that_cannot_be_read_is_nothing_stored() -> None:
-    assert read_stored(None) == ([], None)
-    assert read_stored({"runs": [1.0, "x", None, 2.0], "pending": None}) == ([1.0, 2.0], None)
-    assert read_stored({"runs": "x", "pending": {"entity_id": CONTROL}}) == ([], None)
-    found = read_stored({"pending": {**RAISED_RECORD, "unit": 3}})[1]
+    assert read_stored(None) == Stored([], None, None)
+    assert read_stored({"runs": [1.0, "x", None, 2.0], "pending": None}) == Stored(
+        [1.0, 2.0], None, None
+    )
+    assert read_stored({"runs": "x", "pending": {"entity_id": CONTROL}}) == Stored([], None, None)
+    assert read_stored({"ended_at": "x"}).ended_at is None
+    assert read_stored({"ended_at": 5.0}).ended_at == 5.0
+    found = read_stored({"pending": {**RAISED_RECORD, "unit": 3}}).pending
     assert found is not None
     assert found.unit is None
+    # 0.2.3-beta.2's record has no count of tries; one that cannot be read counts none.
+    assert found.tries == 0
+    for tries, expected in ((2, 2), (2.7, 2), (-1, 0), ("x", 0), (float("inf"), 0)):
+        record = Pending.from_stored({**RAISED_RECORD, "tries": tries})
+        assert record is not None
+        assert record.tries == expected, tries
     # The entity's unit changed since: the original converted, not written as stored.
     pending = Pending.from_stored(RAISED_RECORD)
     assert pending is not None
@@ -684,6 +908,34 @@ async def test_no_run_without_its_record_stored_first(
     assert tank.written == []
     assert runner.pending is None
     assert runner.view(START.timestamp())["runs_left"] == 5
+
+
+async def test_a_try_goes_out_even_where_its_count_cannot_be_stored(
+    hass: HomeAssistant, freezer: Any, tank: Tank, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The count is kept in memory: the setpoint goes back all the same, and the cap holds."""
+    entry = tank_entry(tank)
+    await set_up(hass, entry)
+    runner = entry.runtime_data.heat_now
+    await ask(hass, entry)
+
+    async def broken(_data: Any) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr(runner._store, "async_save", broken)
+    tank.fail = True
+    tank.charge(True)
+    await settle(hass)
+    await advance(hass, freezer, 400, step=10)
+    assert tank.written == [61.0, 55.0, 55.0, 55.0]
+    assert runner.phase is Phase.NOT_RETURNED
+    assert runner.pending is not None
+    assert runner.pending.tries == 3
+    tank.fail = False
+    tank.set_control(55.0)
+    tank.set(CONFIRMED, 55.0)
+    await settle(hass)
+    assert runner.phase is Phase.DONE
 
 
 async def test_a_store_that_cannot_be_read_counts_no_run_and_owes_no_return(
