@@ -195,6 +195,53 @@ def vt_zone(zone: str, function: str, window: str | None = None) -> list[Step]:
     return [*steps, ("menu", "finalize")]
 
 
+def vt_device(name: str, device: str, thermometer: str) -> list[Step]:
+    """I14.8 (T4): a thermostat for one more device in a room — an electric heater beside the
+    radiator's valve, say — on the room's thermometer, on TPI, counted by VT's central boiler."""
+    return [
+        ("form", "user", {"thermostat_type": "thermostat_over_switch"}),
+        ("menu", "main"),
+        (
+            "form",
+            "main",
+            {
+                "name": name,
+                "temperature_sensor_entity_id": thermometer,
+                "used_by_controls_central_boiler": True,
+            },
+        ),
+        ("menu", "features"),
+        ("form", "features", {}),
+        ("menu", "type"),
+        ("form", "type", {"underlying_entity_ids": [device], "proportional_function": "tpi"}),
+        ("menu", "finalize"),
+    ]
+
+
+def vt_parent(name: str, children: Sequence[str], thermometer: str) -> list[Step]:
+    """I14.8 (T4): a parent with one setpoint over a room's VT thermostats — VT's over_climate on
+    their climates — which VT's central boiler does not count: it counts the children, or it
+    would count the room twice."""
+    return [
+        ("form", "user", {"thermostat_type": "thermostat_over_climate"}),
+        ("menu", "main"),
+        (
+            "form",
+            "main",
+            {
+                "name": name,
+                "temperature_sensor_entity_id": thermometer,
+                "used_by_controls_central_boiler": False,
+            },
+        ),
+        ("menu", "features"),
+        ("form", "features", {}),
+        ("menu", "type"),
+        ("form", "type", {"underlying_entity_ids": list(children)}),
+        ("menu", "finalize"),
+    ]
+
+
 def _sb_common(connection: str, mode: str) -> list[Step]:
     return [
         ("form", "connection", {"connection": connection, "heat_source": "gas", "type": "combi"}),

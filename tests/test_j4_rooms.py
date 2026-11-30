@@ -105,5 +105,43 @@ def test_the_room_scenarios_are_registered(j4) -> None:
     assert run.SCENARIOS["T2"] is rooms.T2
     assert run.SCENARIOS["T3"] is rooms.T3
     assert run.SCENARIOS["W2"] is rooms.W2
-    for sid in ("T2", "T3", "W2"):
+    assert run.SCENARIOS["T4"] is rooms.T4  # I14.8: the parent over two children
+    assert run.SCENARIOS["T5"] is rooms.T5  # I14.8: a zone outside the boiler, by the repair
+    for sid in ("T2", "T3", "W2", "T4", "T5"):
         assert run.scenario_roles(sid) == {"gateway"}
+    with pytest.raises(RuntimeError, match="taken twice"):
+        rooms._register()
+
+
+async def test_t4_is_not_run_without_the_living_rooms_second_device(j4) -> None:
+    """T4's second device is a helper of the gateway's configuration: an instance deployed
+    before it reads NOT RUN, and nothing is made in VT."""
+    run, rooms = j4
+    r = _run(run, None)
+    with pytest.raises(run.NotRun, match=r"input_boolean\.j4_living_heater"):
+        await rooms.T4(r)
+    assert r.asked == []
+
+
+def test_t4s_thermostats_are_the_room_and_its_parent(j4) -> None:
+    """The second device's thermostat and the parent read the living room's thermometer; the
+    parent drives the room's valve thermostat and the new one, and only the device's is counted
+    by VT's central boiler; the gateway's configuration holds the device."""
+    import yaml
+
+    _run_module, rooms = j4
+
+    def form(steps: list, step: str) -> dict:
+        return next(s[2] for s in steps if s[:2] == ("form", step))
+
+    heater, parent = rooms.heater_steps(), rooms.parent_steps()
+    thermometer = "sensor.boiler_sim_zone_living_temperature"
+    assert form(heater, "main")["temperature_sensor_entity_id"] == thermometer
+    assert form(parent, "main")["temperature_sensor_entity_id"] == thermometer
+    assert form(heater, "main")["used_by_controls_central_boiler"] is True
+    assert form(parent, "main")["used_by_controls_central_boiler"] is False
+    assert form(heater, "type")["underlying_entity_ids"] == [rooms.LIVING_HEATER]
+    children = ["climate.zone_living", "climate.zone_living_heater"]
+    assert form(parent, "type")["underlying_entity_ids"] == children
+    config = yaml.safe_load((J4.parent / "config" / "configuration.yaml").read_text())
+    assert rooms.LIVING_HEATER.split(".")[1] in config["input_boolean"]
