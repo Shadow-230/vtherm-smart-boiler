@@ -476,6 +476,29 @@ async def test_the_full_read_waits_for_home_assistant_to_have_started(
     assert entry.runtime_data.start_read is not None
 
 
+async def test_an_entry_unloaded_before_home_assistant_has_started_reads_nothing(
+    hass: HomeAssistant, freezer: Any, recorder: Recorder
+) -> None:
+    from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
+    from homeassistant.core import CoreState
+
+    freezer.move_to(START)
+    _burns(recorder, freezer, 2)
+    hass.set_state(CoreState.starting)
+    entry = _entry(recorder.boiler)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    coordinator = entry.runtime_data
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    hass.set_state(CoreState.running)
+    hass.bus.async_fire(EVENT_HOMEASSISTANT_STARTED)
+    coordinator._start_history(hass)  # even called: a stopped entry starts nothing
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert recorder.asked == []
+    assert coordinator.start_read is None
+
+
 def _week_of_burns(recorder: Recorder, freezer: Any) -> None:
     """Nine days: a ten-minute burn every half hour, the water cold between them, the pressure
     steady — a falling-pressure trend can be judged from them, and says no."""

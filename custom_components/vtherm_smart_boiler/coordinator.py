@@ -688,12 +688,12 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         self.schedule_save()
 
     def async_start_background(self) -> None:
-        """The recorder's history, then the first analysis, and the first forecast snapshot,
-        without holding up setup."""
+        """The recorder's history, then the first analysis — once Home Assistant has started,
+        at once on a reload: its own start comes first, and every entity has its state by then,
+        a unit the history's copy is checked against —, and the first forecast snapshot, without
+        holding up setup."""
         self.check_zone_cycles()
-        self.config_entry.async_create_background_task(
-            self.hass, self._async_backfill_then_analyse(), f"{DOMAIN} analysis"
-        )
+        self._unsubs.append(async_at_started(self.hass, self._start_history))
         if self.forecasts is not None:
             self.config_entry.async_create_background_task(
                 self.hass, self._async_forecast_tick(None), f"{DOMAIN} forecasts"
@@ -957,10 +957,14 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
 
     # --- history --------------------------------------------------------------------------
 
+    @callback
+    def _start_history(self, _hass: HomeAssistant) -> None:
+        if not self._stopped:
+            self.config_entry.async_create_background_task(
+                self.hass, self._async_backfill_then_analyse(), f"{DOMAIN} analysis"
+            )
+
     async def _async_backfill_then_analyse(self) -> None:
-        # Once Home Assistant has started (at once on a reload): its own start comes first, and
-        # every entity has its state by then — a unit the history's copy is checked against.
-        await self._async_until_started()
         now = dt_util.utcnow().timestamp()
         began = monotonic_clock.monotonic()
         reason: str | None = None
@@ -980,23 +984,6 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         await self._async_fill_days(now)
         self._log_start_read(reason, monotonic_clock.monotonic() - began)
         await self.async_run_analysis()
-
-    async def _async_until_started(self) -> None:
-        """Until Home Assistant has started; at once where it has (a reload, a later setup)."""
-        if self.hass.state is CoreState.running:
-            return
-        started: asyncio.Future[None] = self.hass.loop.create_future()
-
-        @callback
-        def go(_hass: HomeAssistant) -> None:
-            if not started.done():
-                started.set_result(None)
-
-        cancel = async_at_started(self.hass, go)
-        try:
-            await started
-        finally:
-            cancel()
 
     async def _async_restore_history(self, now: float) -> str | None:
         """The rolling history from its copy, then the recorder only since the copy's end — the
