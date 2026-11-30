@@ -272,6 +272,15 @@ A verdict on fewer than **21 days with heating** is shown as **provisional**: in
 trial of heat-loss meters, a week of data scattered about ±33 %, three weeks about 15 % (TEST,
 2022).
 
+A month in winter and one in spring give a boiler different starts and condensing. So the
+verdict splits the outdoor temperature into 5 °C bands and weighs each by the hours a whole
+heating season has in it, as field studies do (Landry et al. 2016): the average European season
+(Ecodesign, 4,910 hours from −10 to +15 °C) until the plugin has kept a full year of days, then
+this house's own year. Colder or warmer days count as the season's coldest or warmest band. Bands
+with no heating yet are left out, and the verdict says how much of the season it has **not seen
+yet**. It stays provisional until it has seen 60 % of it — the plugin's choice, as no
+publication sets one.
+
 Control changes mainly how much the boiler condenses: a lower water temperature brings the
 return down (BRE 2017). Where the house needs less than the boiler's lowest output, a lower water
 temperature can also add starts (the Salford test). So only little condensing makes control worth
@@ -293,15 +302,15 @@ What the verdict and the building values mean:
   it counts as if at full power, which gives the lower figure. Beside it, the shares of burns
   under 10 minutes and under 3 minutes; the 3-minute ones lose most (1.5 % each and more).
 - **Load below the boiler's lowest output.** When the house needs less than the boiler's lowest
-  output, the boiler must switch on and off. The verdict judges this over every day the plugin
-  kept, the whole season so far, not only the last four weeks: one month can differ from the
-  season twice over. From 30 % of heating time it is **information**. It becomes a **problem**
-  only where the boiler's lowest output is half the house's design load or more (a boiler too big
-  for mild days: Bennett and Elwell 2020), or where the boiler also starts often or loses 1 % to
-  its starts (HEM-VAL-05). Below 10 % it is fine. Beside the reasons, the verdict shows the
-  boiler's lowest and highest output, what the house needs on the coldest day it is designed for
-  (the heat loss at the design outdoor temperature), and the lowest output as a share of it, each
-  where it is known, so you can compare them yourself.
+  output, the boiler must switch on and off. The verdict judges this over every day the plugin kept,
+  the whole season so far, not only the last four weeks: one month can differ from the season twice
+  over; and it weighs the time by band, like the rest. From 30 % of heating time it is
+  **information**. It becomes a **problem** only where the boiler's lowest output is half the
+  house's design load or more (a boiler too big for mild days: Bennett and Elwell 2020), or where
+  the boiler also starts often or loses 1 % to its starts (HEM-VAL-05). Below 10 % it is fine.
+  Beside the reasons, the verdict shows the boiler's lowest and highest output, what the house needs
+  on the coldest day it is designed for (the heat loss at the design outdoor temperature), and the
+  lowest output as a share of it, each where it is known, so you can compare them yourself.
 - **Condensing** counts the heating burn time with the return below the fuel's line. Below half
   the time it is little (BEIS 2022). It is good from 90 % for natural gas, 85 % for LPG and 75 %
   for oil — a little under what outdoor-reset control reached in a study (Butcher 2004); in

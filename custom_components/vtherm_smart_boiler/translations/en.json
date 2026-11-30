@@ -1264,6 +1264,16 @@
           "heating_days": {
             "name": "Days with heating"
           },
+          "season_unseen": {
+            "name": "Heating season not seen yet"
+          },
+          "season_reference": {
+            "name": "Season weighed to",
+            "state": {
+              "average_climate": "The average European heating season (Ecodesign)",
+              "own_year": "This house's own year"
+            }
+          },
           "sizing": {
             "name": "Boiler output against the house's design load"
           },

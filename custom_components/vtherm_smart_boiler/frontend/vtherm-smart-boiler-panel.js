@@ -832,8 +832,11 @@ var ze = {
 			left_out: "{count} days left out: the plugin controlled the boiler in them",
 			verdict_hint: "Whether control is worth enabling, from the days the plugin only watched the boiler. The reasons below say why.",
 			days: "{value} days",
-			provisional: "Provisional: firm from 21 days with heating",
-			provisional_days: "Provisional: {count} of the 21 days with heating it needs to be firm",
+			provisional: "Provisional: firm from 21 days with heating and 60 % of the heating season seen",
+			heating_days: "{count} days with heating",
+			season_unseen: "not seen yet: {value} of the heating season ({reference})",
+			reference_average_climate: "the average European season",
+			reference_own_year: "this house's own year",
 			against: "{value} (limit {limit})",
 			under_3_min: "under 3 min: {value}",
 			under_10_min: "under 10 min: {value}",
@@ -1323,8 +1326,11 @@ var ze = {
 			left_out: "Pominięte dni: {count} — wtedy wtyczka sterowała kotłem",
 			verdict_hint: "Czy warto włączyć sterowanie — z dni, w których wtyczka tylko obserwowała kocioł. Powody poniżej mówią dlaczego.",
 			days: "{value} dni",
-			provisional: "Wstępny: pewny od 21 dni z ogrzewaniem",
-			provisional_days: "Wstępny: {count} z 21 dni z ogrzewaniem, od których jest pewny",
+			provisional: "Wstępny: pewny od 21 dni z ogrzewaniem i 60 % sezonu grzewczego",
+			heating_days: "dni z ogrzewaniem: {count}",
+			season_unseen: "jeszcze niewidziane: {value} sezonu grzewczego ({reference})",
+			reference_average_climate: "przeciętny sezon europejski",
+			reference_own_year: "własny rok tego domu",
 			against: "{value} (granica {limit})",
 			under_3_min: "poniżej 3 min: {value}",
 			under_10_min: "poniżej 10 min: {value}",
@@ -3094,7 +3100,15 @@ function Pn(e) {
 	return jn.flatMap((e) => n.filter((t) => t.kind === e));
 }
 function Fn(e) {
-	return e?.attributes.provisional === !0 ? { heatingDays: Y(e.attributes.heating_days) } : null;
+	let t = e?.attributes;
+	if (!t) return null;
+	let n = {
+		provisional: t.provisional === !0,
+		heatingDays: Y(t.heating_days),
+		unseen: Y(t.season_unseen),
+		reference: typeof t.season_reference == "string" ? t.season_reference : null
+	};
+	return n.provisional || n.heatingDays != null || n.unseen != null ? n : null;
 }
 function In(e) {
 	let t = e?.attributes.sizing;
@@ -7822,16 +7836,15 @@ var Fa = "vtherm-smart-boiler-status", Ia = [[
 			"worth_it",
 			"not_worth_it",
 			"not_enough_data"
-		].includes(t), r = n ? J(this.texts, "sensor", "verdict", `state.${t}`, this.hass?.formatEntityState?.(e) ?? t) : this.t("checks.not_known"), i = Pn(e), a = n && t !== "not_enough_data" ? Fn(e) : null, o = e.attributes.monitoring_since, s = e.attributes.days_left_out, c = typeof o == "string" ? new Date(o) : null;
+		].includes(t), r = n ? J(this.texts, "sensor", "verdict", `state.${t}`, this.hass?.formatEntityState?.(e) ?? t) : this.t("checks.not_known"), i = Pn(e), a = n ? Fn(e) : null, o = e.attributes.monitoring_since, s = e.attributes.days_left_out, c = typeof o == "string" ? new Date(o) : null;
 		return w`<section class="card">
       <div class="head">
         <h3>${this.nameOf("sensor", "verdict")}</h3>
         <button class="link" @click=${() => this.moreInfo(e.entity_id)}>${this.t("checks.history")}</button>
       </div>
       <div class="verdict ${n ? t : "none"}">${r}</div>
-      ${a ? w`<p class="muted small">
-            ${a.heatingDays == null ? this.t("checks.provisional") : this.t("checks.provisional_days", { count: String(a.heatingDays) })}
-          </p>` : E}
+      ${a?.provisional && t !== "not_enough_data" ? w`<p class="muted small">${this.t("checks.provisional")}</p>` : E}
+      ${this.seasonLine(a)}
       <p class="muted small">
         ${c && !Number.isNaN(c.getTime()) ? this.t("checks.since", { date: c.toLocaleDateString(this.language, {
 			day: "numeric",
@@ -7858,6 +7871,14 @@ var Fa = "vtherm-smart-boiler-status", Ia = [[
           </ul>` : E}
       ${this.sizingLine(e)}
     </section>`;
+	}
+	seasonLine(e) {
+		if (!e) return E;
+		let t = [];
+		return e.heatingDays != null && t.push(this.t("checks.heating_days", { count: String(e.heatingDays) })), e.unseen != null && t.push(this.t("checks.season_unseen", {
+			value: `${this.number(e.unseen * 100, 0)} %`,
+			reference: this.t(`checks.reference_${e.reference ?? "average_climate"}`)
+		})), t.length ? w`<p class="muted small">${t.join(" · ")}</p>` : E;
 	}
 	sizingLine(e) {
 		let t = In(e);

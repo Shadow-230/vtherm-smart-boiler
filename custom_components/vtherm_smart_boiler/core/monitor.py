@@ -141,7 +141,7 @@ def _heat_output(
     return Consumption(total, complete)
 
 
-def _full_rate_s(
+def full_rate_s(
     history: History,
     parameters: ParameterSet,
     burns: Sequence[ClassifiedBurn],
@@ -328,7 +328,7 @@ def summarize(
         observed_s=observed,
         heating=replace(
             cycle_stats(burns, observed, CH_KINDS, opts.short_burn_s, window),
-            full_rate_s=_full_rate_s(history, parameters, burns, opts.modulation_scale, window),
+            full_rate_s=full_rate_s(history, parameters, burns, opts.modulation_scale, window),
         ),
         dhw=cycle_stats(burns, observed, DHW_KINDS, opts.short_burn_s, window),
         unknown=cycle_stats(burns, observed, UNKNOWN_KINDS, opts.short_burn_s, window),

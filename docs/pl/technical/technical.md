@@ -267,7 +267,12 @@ się udział kondensacji (`return_degree_s`); dni zapisane wcześniej ich nie ma
 wczytują. Werdykt (`verdict_over_days`) ocenia z nich paliwo tracone na startach
 (`CycleStats.start_loss`, model EST/GASTEC), pokazuje średni powrót obok udziału kondensacji,
 bierze udział obciążenia z temperatur zewnętrznych wszystkich zachowanych dni i jest wstępny przy
-mniej niż 21 dniach z ogrzewaniem w swoim oknie (`FIRM_HEATING_DAYS`). `core/dhw_check.py`
+mniej niż 21 dniach z ogrzewaniem w swoim oknie (`FIRM_HEATING_DAYS`). Każdy dzień trzyma też
+swoje grzanie w pasmach temperatury zewnętrznej co 5 K (`bands`, `BandFigures` z
+`core/season.py`); gdy mają je wszystkie dni okna, werdykt waży każde pasmo do sezonu odniesienia
+(`reference_weights`: przeciętny sezon Ecodesign albo własny rok domu, gdy zachowane dni sięgają
+52 tygodni wstecz; `weigh`, `banded_load_share`) i jest wstępny poniżej 60 % widzianego sezonu
+(`FIRM_SEASON_SEEN`). `core/dhw_check.py`
 dopasowuje gaz ciepłej wody z zapisanych dni do ich średniej temperatury zewnętrznej i zgłasza
 informacyjne `dhw_split_suspect`, gdy nachylenie jest wyraźne (28 dni, rozrzut 8 K, co najmniej
 3 poszerzone błędy standardowe i 3 % średniej na K).

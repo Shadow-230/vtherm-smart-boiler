@@ -1264,6 +1264,16 @@
           "heating_days": {
             "name": "Dni z ogrzewaniem"
           },
+          "season_unseen": {
+            "name": "Jeszcze niewidziana część sezonu grzewczego"
+          },
+          "season_reference": {
+            "name": "Sezon, do którego ważono",
+            "state": {
+              "average_climate": "Przeciętny europejski sezon grzewczy (Ecodesign)",
+              "own_year": "Własny rok tego domu"
+            }
+          },
           "sizing": {
             "name": "Moc kotła wobec obciążenia projektowego domu"
           },

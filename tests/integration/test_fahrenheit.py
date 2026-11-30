@@ -469,11 +469,14 @@ async def test_the_monitors_figures_are_in_fahrenheit(
     verdict = hass.states.get(entity_id(hass, entry, "sensor", "verdict"))
     assert verdict is not None
     assert verdict.attributes["sizing"]["design_outdoor"] == 5.0  # −15 °C
-    # The mean return beside the condensing share, in °F like every temperature it shows; the
-    # verdict firm on the window's 28 days with heating.
+    # The mean return beside the condensing share, in °F like every temperature it shows; 28
+    # days with heating, but days kept without bands: the share of the season seen is not known,
+    # so the verdict stays provisional.
     [good] = [r for r in verdict.attributes["reasons"] if r["code"] == "good_condensing"]
     assert good["mean_return"] == 104.0  # 40 °C
-    assert (verdict.attributes["provisional"], verdict.attributes["heating_days"]) == (False, 28)
+    attributes = verdict.attributes
+    assert (attributes["provisional"], attributes["heating_days"]) == (True, 28)
+    assert (attributes["season_unseen"], attributes["season_reference"]) == (None, None)
     check = check_dhw_split(coordinator.daily.values())
     assert check is not None
     found = ir.async_get(hass).async_get_issue(DOMAIN, f"dhw_split_suspect_{entry.entry_id}")

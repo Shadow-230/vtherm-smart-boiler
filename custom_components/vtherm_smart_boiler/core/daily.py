@@ -16,7 +16,8 @@ over that day and leaves a stuck one out (P-86). I13.5 adds three figures each d
 burns under 3 minutes, the gas counted as hot water (the hot-water self-check) and the median of
 its hysteresis samples (the drift over weeks). The verdict's evidence of 2026-11-30 adds two: the
 heating burn time at full rate (the fuel each start costs) and the return's time integral over
-the condensing share's basis (the mean return).
+the condensing share's basis (the mean return); and its heating per 5 K outdoor band, so the
+verdict can weigh each band to a reference season (``core.season``).
 """
 
 from __future__ import annotations
@@ -34,9 +35,10 @@ from .building import DayPoint, LoadFit, fit_daily_load
 from .controller import ControlMode
 from .cycles import ClassifiedBurn, find_burns
 from .history import History
-from .metrics import CH_KINDS, CycleStats, Share
-from .monitor import MonitorOptions, summarize
+from .metrics import CH_KINDS, CycleStats, Share, cycle_stats, return_stats
+from .monitor import MonitorOptions, full_rate_s, summarize
 from .parameters import Estimate, ParameterKey, ParameterSet
+from .season import BandFigures, band_of, banded_load_share, reference_weights, weigh
 from .series import Series, duration_where, time_weighted_mean
 from .signal_check import OutdoorStatus, check_outdoor
 from .signals import Signal
@@ -45,7 +47,6 @@ from .verdict import (
     VerdictOptions,
     VerdictResult,
     assess,
-    load_below_min_from_distribution,
 )
 
 HOUR = 3600.0
@@ -128,6 +129,9 @@ class DaySummary:
     # before they were kept.
     full_rate_s: float | None = None
     return_degree_s: float | None = None
+    # The heating per outdoor band, by each burn's outdoor temperature at its start; ``None``:
+    # that temperature not known for every heating burn, or stored before bands were kept.
+    bands: tuple[tuple[int, BandFigures], ...] | None = None
 
     @classmethod
     def empty(cls, start: float, end: float) -> DaySummary:
@@ -162,6 +166,8 @@ class DaySummary:
             data["outdoor_s"] = [[temperature, seconds] for temperature, seconds in self.outdoor_s]
         if self.hourly_starts is not None:
             data["hourly_starts"] = list(self.hourly_starts)
+        if self.bands is not None:
+            data["bands"] = [[band, figures.to_dict()] for band, figures in self.bands]
         return data
 
     @classmethod
@@ -186,6 +192,12 @@ class DaySummary:
 
         def count(key: str) -> int | None:
             return None if data.get(key) is None else int(data[key])
+
+        def bands() -> tuple[tuple[int, BandFigures], ...] | None:
+            raw = data.get("bands")
+            if raw is None:
+                return None
+            return tuple((int(band), BandFigures.from_dict(figures)) for band, figures in raw)
 
         return cls(
             start=number("start"),
@@ -212,6 +224,7 @@ class DaySummary:
             hysteresis_median=optional("hysteresis_median"),
             full_rate_s=optional("full_rate_s"),
             return_degree_s=optional("return_degree_s"),
+            bands=bands(),
         )
 
 
@@ -283,7 +296,53 @@ def summarize_day(
         return_degree_s=(
             None if condensing is None else (summary.mean_return or 0.0) * condensing.basis_s
         ),
+        bands=day_bands(history, parameters, summary.burns, outdoor_series, (start, end), options),
     )
+
+
+def day_bands(
+    history: History,
+    parameters: ParameterSet,
+    burns: Sequence[ClassifiedBurn],
+    outdoor: Series[float],
+    window: tuple[float, float],
+    options: MonitorOptions | None = None,
+) -> tuple[tuple[int, BandFigures], ...] | None:
+    """The day's heating per outdoor band: the heating burns that started in ``window``, each in
+    the band of the outdoor temperature at its start — their starts, clock-hour time, burn time
+    within the day, at full rate where known, and the return over it; ``None`` where that
+    temperature is unknown for one of them."""
+    opts = options or MonitorOptions()
+    grouped: dict[int, list[ClassifiedBurn]] = {}
+    for classified in burns:
+        if classified.kind not in CH_KINDS or not window[0] <= classified.burn.start < window[1]:
+            continue
+        temperature = outdoor.value_at(classified.burn.start)
+        if temperature is None:
+            return None
+        grouped.setdefault(band_of(temperature), []).append(classified)
+    found = []
+    for band, group in sorted(grouped.items()):
+        stats = cycle_stats(group, 0.0, CH_KINDS, opts.short_burn_s, window)
+        full = full_rate_s(history, parameters, group, opts.modulation_scale, window)
+        returns = (
+            return_stats(
+                history.signal(Signal.RETURN), group, opts.condensing_return, window=window
+            )
+            if history.is_mapped(Signal.RETURN)
+            else None
+        )
+        figures = BandFigures(
+            starts=stats.starts,
+            heating_s=stats.active_s or 0.0,
+            burn_s=stats.burn_s,
+            full_rate_s=full,
+            condensing_s=0.0 if returns is None else returns.below_s,
+            condensing_basis_s=0.0 if returns is None else returns.basis_s,
+            return_degree_s=None if returns is None else returns.degree_s,
+        )
+        found.append((band, figures))
+    return tuple(found)
 
 
 def _hysteresis_median(
@@ -430,15 +489,18 @@ def verdict_over_days(
     does not change the weather — with ``load``, the model and minimum power of now (P-91);
     days kept before the temperatures were leave the load criterion. The start loss uses each
     day's burn time at full rate where it was kept, else its burn time; the mean return the days
-    that kept its integral. The verdict is provisional on fewer than 21 days with heating in the
-    window. ``burner_signal``: whether a flame signal is mapped (S-43)."""
+    that kept its integral. Where every day of the window kept its bands, the starts, the start
+    loss, the condensing share and the mean return are weighed by outdoor band to the reference
+    season, and the load always (``core.season``). The verdict is provisional on fewer than 21
+    days with heating in the window, or on less than 60 % of the season seen, or without bands.
+    ``burner_signal``: whether a flame signal is mapped (S-43)."""
     with_data = sorted((d for d in days if d.has_data), key=lambda d: d.start)
     uncontrolled = [d for d in with_data if not d.under_control]
     left_out = len(with_data) - len(uncontrolled)
     chosen = uncontrolled if window_days is None else uncontrolled[-window_days:]
-    season = with_data
+    kept = with_data
     if current is not None and current.has_data:
-        season = [*with_data, current]
+        kept = [*with_data, current]
         if current.under_control:
             left_out += 1
         else:
@@ -476,11 +538,20 @@ def verdict_over_days(
     mean_return = (
         sum(d.return_degree_s or 0.0 for d in returned) / return_basis if return_basis > 0 else None
     )
+    weights, reference = reference_weights([(d.start, d.end, d.outdoor_s or ()) for d in kept])
+    banded = bool(chosen) and all(d.bands is not None and d.outdoor_s is not None for d in chosen)
+    season = (
+        weigh(
+            [d.bands or () for d in chosen], [d.outdoor_s or () for d in chosen], weights, reference
+        )
+        if banded
+        else None
+    )
     rests_on = load or LoadBasis()
-    distributions = [d.outdoor_s for d in season if d.outdoor_s is not None]
+    distributions = [d.outdoor_s for d in kept if d.outdoor_s is not None]
     load_share = (
-        load_below_min_from_distribution(
-            chain.from_iterable(distributions), rests_on.model, rests_on.min_power_kw
+        banded_load_share(
+            chain.from_iterable(distributions), rests_on.model, rests_on.min_power_kw, weights
         )
         if rests_on.model is not None and rests_on.min_power_kw is not None and distributions
         else None
@@ -497,6 +568,7 @@ def verdict_over_days(
         mean_return=mean_return,
         min_to_design=rests_on.min_to_design,
         heating_days=sum(1 for d in chosen if d.burn_s > 0),
+        season=season,
     )
     return replace(result, days_left_out=left_out)
 

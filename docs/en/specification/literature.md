@@ -213,13 +213,15 @@ the publications"). Works listed above are named by author and year.
   than 21 days with heating is provisional.
 - Landry, R., Sui, D., Quinnell, J., Lutz, A. (2016). *Commercial condensing boiler
   optimization*. Center for Energy and Environment, for the Minnesota Department of Commerce.
-  Results by 5 °F outdoor bins, weighted by a typical year's hours (p. 21): judging the verdict
-  by outdoor band, not built yet.
-- Commission Delegated Regulation (EU) No 811/2013, Annex VII, Table 12, and Commission
-  Regulation (EU) No 813/2013, Annex I. The reference heating seasons and the part-load ratio:
-  over a season, 30 % of heating time below the boiler's minimum matches a minimum of about 0.3
-  times the design load (derived); one month's share can differ from the season's by a factor
-  of 2, so the load is judged over every kept day.
+  Results by 5 °F outdoor bins, weighted by a typical year's hours (p. 21): the verdict's
+  outdoor bands, each weighed to a season's hours.
+- Commission Delegated Regulation (EU) No 811/2013, Annex VII, Table 12, "European reference
+  heating season under average, colder and warmer climate conditions", and Commission Regulation
+  (EU) No 813/2013, Annex I. The average climate's 4,910 hours from −10 to +15 °C: the season the
+  verdict weighs its outdoor bands to until a full year of days is kept. With the part-load
+  ratio: over a season, 30 % of heating time below the boiler's minimum matches a minimum of about
+  0.3 times the design load (derived); one month's share can differ from the season's by a
+  factor of 2, so the load is judged over every kept day.
 
 ## Safety and data quality
 
