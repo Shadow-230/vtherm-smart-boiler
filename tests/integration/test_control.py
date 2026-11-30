@@ -13251,29 +13251,29 @@ async def test_blocked_switch_error_counts_the_others(rig: Rig) -> None:
     """P-74: switching on with two blockers is refused with the first blocker's own text and
     the count of the others — no raw code in the message; both are named, translated, on the
     switch and on the control state."""
-    await start(rig, curve={}, vt_boiler_helper=None)
+    await start(rig, topology=None, vt_boiler_helper=None)
     with pytest.raises(ServiceValidationError) as err:
         await rig.switch(True)
-    assert err.value.translation_key == "blocked_curve_not_entered"
+    assert err.value.translation_key == "blocked_no_topology"
     assert err.value.translation_placeholders == {"count": "1"}
     await rig.advance(10)  # the next step shows them
     switch = rig.state("binary_sensor", "control")
-    assert switch.attributes["blockers"] == ["curve_not_entered", "no_vt_boiler_helper"]
+    assert switch.attributes["blockers"] == ["no_topology", "no_vt_boiler_helper"]
     expected = ", ".join(
         _attribute_text("binary_sensor", "control", "blockers", code)
-        for code in ("curve_not_entered", "no_vt_boiler_helper")
+        for code in ("no_topology", "no_vt_boiler_helper")
     )
     assert switch.attributes["blockers_text"] == expected
     state = rig.state("sensor", "control_state")
     assert state.attributes["blockers_text"] == ", ".join(
         _attribute_text("sensor", "control_state", "blockers", code)
-        for code in ("curve_not_entered", "no_vt_boiler_helper")
+        for code in ("no_topology", "no_vt_boiler_helper")
     )
 
 
 async def test_one_blocker_alone_counts_no_others(rig: Rig) -> None:
     """Negative: a single blocker gives a count of 0."""
-    await start(rig, curve={})
+    await start(rig, topology=None)  # I14.12: no curve blocker any more; the topology
     with pytest.raises(ServiceValidationError) as err:
         await rig.switch(True)
     assert err.value.translation_placeholders == {"count": "0"}

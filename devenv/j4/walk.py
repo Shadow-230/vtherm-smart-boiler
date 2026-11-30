@@ -187,7 +187,7 @@ async def save_page(
 ) -> dict[str, Any]:
     """I14.12: the Boiler page's numbers saved as an administrator saves them on the page — the
     plugin's own command, which drives the settings' form for the page. Only what differs from
-    what the page shows is sent (a curve not entered yet differs from any slope); nothing
+    what the page shows is sent — the default curve included, which a save stored; nothing
     differs, nothing is saved (``"unchanged"``). A ``None`` value is left as it is: the page
     empties nothing. A required change the page does not offer now — the ramp at the simple
     level, a relay — or one the settings refuse is a refusal, raised where ``strict``."""
@@ -206,9 +206,8 @@ async def save_page(
     missing = sorted((asked & set(required)) - offered)
     if missing:
         return refused(f"the page offers no {missing}", {"type": "not_asked", "missing": missing})
-    shown = curve if curve.get("entered") else {k: v for k, v in curve.items() if k != "slope"}
     wanted = {
-        key: changes[key] for key in sorted(asked & offered) if shown.get(key) != changes[key]
+        key: changes[key] for key in sorted(asked & offered) if curve.get(key) != changes[key]
     }
     if not wanted:
         return {"type": "unchanged"}

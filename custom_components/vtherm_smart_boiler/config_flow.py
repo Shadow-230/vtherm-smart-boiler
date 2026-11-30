@@ -70,6 +70,7 @@ from .config import (
     circuit_label,
     rooms_from_vt,
     section_fits,
+    with_default_curve,
     zones_on_circuits,
 )
 from .config import gas_use as stored_gas_use
@@ -2011,8 +2012,9 @@ def page_fields(options: Mapping[str, Any]) -> list[str]:
 
 def page_schema(options: Mapping[str, Any]) -> vol.Schema:
     """I14.12: the page's own form, which no menu shows — each number it may change with the
-    settings' bounds and steps, filled from the options. The slope has no default: entered,
-    never assumed — the stored one is suggested, so a save that leaves it alone keeps it."""
+    settings' bounds and steps, filled from the options. The slope stored is suggested — every
+    save stores one, the default where none was set (``with_default_curve``) —, so a save that
+    leaves it alone keeps it."""
     control = _mapping(options.get(CONTROL))
     curve = _mapping(control.get("curve"))
     shown = page_fields(options)
@@ -4063,7 +4065,8 @@ class SmartBoilerConfigFlow(_ControlSteps, ConfigFlow, domain=DOMAIN):
     # every room (I12.11: the rooms are VT's); 26: the modulation cap's tick and value go (I14.3);
     # 27: the monitor's values that lost their fields go (I14.14).
     # 28: the curve is its slope and shift, the building and the fallback setpoint go (I14.11).
-    MINOR_VERSION = 28
+    # 29: a control section that sets the water and holds no slope gets the default (I14.12).
+    MINOR_VERSION = 29
 
     def __init__(self) -> None:
         self.options: dict[str, Any] = {}
@@ -4174,11 +4177,12 @@ class SmartBoilerConfigFlow(_ControlSteps, ConfigFlow, domain=DOMAIN):
     async def async_step_finish(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """The entry, made (I14.4): the sections left for later kept, so a repair leads to them;
         where VT runs already, the dialog says to reload it (VT hands its thermostats over only
-        when it starts them)."""
+        when it starts them). A control section that sets the water gets its default slope
+        stored (I14.12)."""
         problem = validate_problem(self.options)
         if problem is not None:
             return await self._back_to_problem(*problem)
-        options = dict(self.options)
+        options = with_default_curve(self.options, rooms(self.hass))
         if later := self._later():
             options[SETUP_LEFT] = later
         return self.async_create_entry(
@@ -4473,8 +4477,11 @@ class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
         ]
 
     def _with_left(self) -> dict[str, Any]:
-        """The options saved: the sections left since the setup that are still left."""
-        options = {key: value for key, value in self.options.items() if key != SETUP_LEFT}
+        """The options saved: the sections left since the setup that are still left; a control
+        section that sets the water and holds no slope gets its default one, stored once
+        (I14.12, the owner's decision of 2026-11-30)."""
+        stored = with_default_curve(self.options, rooms(self.hass))
+        options = {key: value for key, value in stored.items() if key != SETUP_LEFT}
         if left := self._left():
             options[SETUP_LEFT] = left
         return options

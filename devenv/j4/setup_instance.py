@@ -9,8 +9,9 @@ on the gateway role, whose bedroom uses it. The three VT zones, each counted by 
 boiler; the bath reads its window sensor (W2). The simulated gateway. Smart Boiler's entry for the
 role — the gateway roles with the base the flow asks first (``base.py`` walks the rest), the relay
 and entity paths in full; VT's two thresholds as the plugin suggests them (I14.12). Each part is
-skipped where its entry exists. Once Home Assistant is back, the curve is entered as the Boiler
-page enters it (I14.12: no settings form asks it), for every role but the relay's.
+skipped where its entry exists. Once Home Assistant is back, the base's curve is set as the
+Boiler page sets it, for every role but the relay's: the entry holds the default (I14.12, 1.2 for
+the radiators), and no settings form asks the curve.
 
 Home Assistant then restarts once — VT's central configuration made while it runs blocks control
 until it has (``vt_central_boiler_active``) — and the script waits for it to go down, then to come
@@ -74,7 +75,8 @@ GATEWAY_READ_BACKS = {
 }
 # Instance 1's base as the flow first asks it (options.py BASE_GATEWAY); base.py walks the rest.
 # I14.12: the curve's slope and shift, the ramp and the decision interval are the Boiler page's —
-# the curve entered there once the entry runs (``enter_curve``), the pace left at its defaults.
+# the entry made with the default curve, the base's set there once the entry runs
+# (``enter_curve``), the pace left at its defaults.
 CURVE = {"hard_min": 20.0, "comfort_correction": False}
 BEHAVIOUR = {"vt_boiler_helper": VT_HELPER}
 PAGE_CURVE = {key: BASE_GATEWAY[key] for key in ("slope", "shift")}
@@ -348,9 +350,10 @@ async def set_up(rest: Rest, state: State, role: str) -> list[str]:
 
 
 async def enter_curve(page: WsCmd, role: str) -> bool:
-    """I14.12: the curve entered as the Boiler page enters it — the plugin's own command, which
-    saves through the settings' form for the page — for every role but the relay's, which has
-    none; whether it was saved (a curve already there is not saved again)."""
+    """I14.12: the base's curve set as the Boiler page sets it — the plugin's own command, which
+    saves through the settings' form for the page — in place of the default the entry was made
+    with, for every role but the relay's, which has none; whether it was saved (the base's
+    curve already there is not saved again)."""
     if role == "relay":
         return False
     return (await save_page(page, PAGE_CURVE)).get("type") == "saved"
@@ -411,7 +414,7 @@ async def main(argv: Sequence[str]) -> None:
         await ha.call("number", "set_value", entity_id=threshold, value=1)
         print(f"Home Assistant back in {round(up)} s; VT's device threshold {threshold} at 1")
         if await enter_curve(ha.ws_cmd, role):
-            print(f"the curve entered on the Boiler page: {PAGE_CURVE}")
+            print(f"the base's curve set on the Boiler page: {PAGE_CURVE}")
 
 
 if __name__ == "__main__":

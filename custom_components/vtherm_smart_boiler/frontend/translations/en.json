@@ -86,7 +86,6 @@
     "where_detail": "outdoors, as the curve reads it → water",
     "where_none": "No water decided yet.",
     "no_curve": "Control does not set the water here, so there is no curve.",
-    "not_entered": "The curve is not entered yet, so control waits. Enter it here: pick its slope and shift, see it on the chart, then save.",
     "legend_now": "where we are",
     "legend_days": "the last 7 days",
     "legend_saved": "saved",
@@ -120,8 +119,6 @@
     "refused": "Not saved: {reason}",
     "open_settings": "Open the plugin's settings",
     "admin_only": "Only an administrator can save these values.",
-    "enter": "Enter the curve",
-    "not_entered_user": "The curve is not entered yet, so control waits. An administrator enters it on this page.",
     "pace": "How fast control moves",
     "param": {
       "slope": "Slope",

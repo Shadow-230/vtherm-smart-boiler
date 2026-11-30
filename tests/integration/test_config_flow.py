@@ -5760,8 +5760,9 @@ async def test_full_control_is_set_up_in_the_setup_and_starts_off(
     assert entry.options["control"]["write_path"] == "opentherm_gw"
     assert entry.options["control"]["gateway_id"] == "living_room_gw"
     assert entry.options["control"]["topology"] == "gateway_with_thermostat"
-    # I14.12: the curve is entered on the Boiler page, never in the setup — control waits.
-    assert "curve" not in entry.options["control"]
+    # I14.12 (the owner's decision of 2026-11-30): the curve's default, stored at the entry's
+    # making — radiators here: 1.2; the Boiler page changes it.
+    assert entry.options["control"]["curve"] == {"slope": 1.2, "shift": 0.0}
     assert "design_outdoor" not in entry.options.get("parameters", {})  # I14.11: none asked
     switch = control_switch(hass, entry.entry_id)
     assert switch is not None
@@ -5845,8 +5846,7 @@ async def test_the_curve_is_its_slope_and_shift(
         **({"ramp_k_per_min": 1.0, "decision_interval_min": 5.0} if level == "advanced" else {}),
     }  # fmt: skip
     empty = flow.page_schema({**entry.options, "control": {"write_path": "opentherm_gw"}})
-    assert flow._schema_defaults(empty).get("slope") is None  # entered, never assumed
-    assert flow._schema_defaults(empty)["shift"] == 0
+    assert flow._schema_defaults(empty)["shift"] == 0  # the slope: the one a save stored
 
 
 async def test_there_is_no_building_section(hass: HomeAssistant, entities: dict[str, str]) -> None:

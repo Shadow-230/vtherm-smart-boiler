@@ -178,7 +178,13 @@ docs/                                     dokumentacja, osobny katalog na każdy
   z przeładowaniem są tych ustawień; wartość, której formularz teraz nie przyjmuje, daje
   `not_available`, odmowa wraca z polem i kluczem tłumaczenia, a zapisu, przy którym ustawienia
   by się zatrzymały (potwierdzenie, inna sekcja), się nie robi. Widok instalacji podaje, co strona
-  może zmienić, z granicami formularza, oraz dwie encje progów VT dla kafelka strony. Ich schematy używają `probatio`, jak własne polecenia Home Assistanta od 2026.10.
+  może zmienić, z granicami formularza, oraz dwie encje progów VT dla kafelka strony. Krzywa
+  zawsze ma nachylenie: zapis, który zostawia sekcję sterowania ustawiającą wodę bez niego —
+  „Utwórz” w konfiguracji, „Zapisz i zakończ” w opcjach — zapisuje wartość domyślną
+  (`config.with_default_curve`: 0,5, gdy każdy pokój krzywej ma podłogówkę, według pokoi
+  przekazanych wtedy przez VT, w innych przypadkach 1,2), tak samo migracja wpisu do wersji
+  pomocniczej 29; nie jest liczona ponownie, więc zmiana pokoi nie przesuwa wody (I14.12, decyzja
+  właściciela z 2026-11-30). Ich schematy używają `probatio`, jak własne polecenia Home Assistanta od 2026.10.
   Zakładka „Stan i alarmy” zapomina zmierzoną wartość budynku własnymi przyciskami wtyczki
   (`button.press`), dostępnymi tylko dla administratora, po potwierdzeniu.
 

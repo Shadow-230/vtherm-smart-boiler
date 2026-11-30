@@ -1179,3 +1179,48 @@ def test_gas_use_is_a_feature_switched_on(
     assert config.signals.get(Signal.GAS_METER) == (meter if on else None)
     rate = parameters.get("gas_at_min_power")
     assert config.parameters.value(ParameterKey.GAS_AT_MIN_POWER) == (rate if on else None)
+
+
+@pytest.mark.parametrize(
+    ("circuits", "rooms", "slope"),
+    [
+        # One circuit, every room VT hands over on it, all listed as underfloor: 0.5.
+        (
+            [{"id": "main", "underfloor": ["climate.a", "climate.b"]}],
+            ["climate.a", "climate.b"],
+            0.5,
+        ),
+        # One of them on no list: a radiator, so 1.2.
+        ([{"id": "main", "underfloor": ["climate.a"]}], ["climate.a", "climate.b"], 1.2),
+        # No room handed over yet: not known, 1.2.
+        ([{"id": "main", "underfloor": ["climate.a"]}], [], 1.2),
+        # Several circuits: the one straight from the boiler, its rooms underfloor only.
+        (
+            [
+                {"id": "floor", "control": "unmixed_shared", "zones": ["climate.a"],
+                 "underfloor": ["climate.a"]},
+                {"id": "rads", "control": "separate", "zones": ["climate.b"]},
+            ],
+            ["climate.a", "climate.b"],
+            0.5,
+        ),
+    ],
+    ids=["underfloor", "mixed", "not_known", "several_circuits"],
+)  # fmt: skip
+def test_a_save_stores_the_curves_default_slope(
+    circuits: list[dict[str, Any]], rooms: list[str], slope: float
+) -> None:
+    """I14.12 (the owner's decision of 2026-11-30): a control section that sets the water and
+    holds no slope gets the default its curve's rooms give — the rooms VT hands over, with their
+    emitters as the circuits list them —, stored with the shift 0; one that holds a slope keeps
+    it, whatever the rooms; options with no control section stay as they are."""
+    from custom_components.vtherm_smart_boiler.config import with_default_curve
+
+    options = MINIMAL | {"circuits": circuits, "control": {"write_path": "opentherm_gw"}}
+    stored = with_default_curve(options, rooms)
+    assert stored["control"]["curve"] == {"slope": slope, "shift": 0.0}
+    held = options | {"control": {"write_path": "opentherm_gw", "curve": {"slope": 0.9}}}
+    assert with_default_curve(held, rooms) == held
+    assert with_default_curve(MINIMAL, rooms) == MINIMAL
+    broken = options | {"signals": "not a section"}  # unreadable: the rooms are not known
+    assert with_default_curve(broken, rooms)["control"]["curve"]["slope"] == 1.2

@@ -1537,7 +1537,6 @@
               "no_confirmed_setpoint": "Nie wybrano odczytu zwrotnego nastawy",
               "thermostat_setpoint_same_as_read_back": "Własna nastawa termostatu to odczyt zwrotny nastawy",
               "no_topology": "Nie zadeklarowano podłączenia bramki",
-              "curve_not_entered": "Nie wpisano krzywej grzewczej",
               "one_direct_circuit_only": "Sterować można najwyżej jednym obiegiem zasilanym wprost z kotła i żadnym mieszanym przez kocioł",
               "underfloor_without_max_flow": "Ogrzewanie podłogowe na obiegu bez mieszania nie ma ustawionego maksimum",
               "underfloor_not_answered": "Brak odpowiedzi o podłogówce bez mieszacza na obiegu prosto z kotła",
@@ -2212,7 +2211,6 @@
               "no_confirmed_setpoint": "Nie wybrano odczytu zwrotnego nastawy",
               "thermostat_setpoint_same_as_read_back": "Własna nastawa termostatu to odczyt zwrotny nastawy",
               "no_topology": "Nie zadeklarowano podłączenia bramki",
-              "curve_not_entered": "Nie wpisano krzywej grzewczej",
               "one_direct_circuit_only": "Sterować można najwyżej jednym obiegiem zasilanym wprost z kotła i żadnym mieszanym przez kocioł",
               "underfloor_without_max_flow": "Ogrzewanie podłogowe na obiegu bez mieszania nie ma ustawionego maksimum",
               "underfloor_not_answered": "Brak odpowiedzi o podłogówce bez mieszacza na obiegu prosto z kotła",
@@ -2770,9 +2768,6 @@
     },
     "blocked_no_topology": {
       "message": "Określ, jak podłączona jest bramka. Inne powody: {count} (wszystkie są wymienione w stanie sterowania)."
-    },
-    "blocked_curve_not_entered": {
-      "message": "Wpisz nachylenie krzywej grzewczej na stronie Kocioł. Inne powody: {count} (wszystkie są wymienione w stanie sterowania)."
     },
     "blocked_one_direct_circuit_only": {
       "message": "Ta wersja steruje najwyżej jednym obiegiem zasilanym wprost z kotła, razem z obiegami za termostatycznym zaworem mieszającym albo sterowanymi przez inną automatykę — nie drugim obiegiem wprost z kotła ani obiegiem mieszanym przez kocioł (CH2). Inne powody: {count} (wszystkie są wymienione w stanie sterowania)."

@@ -597,7 +597,6 @@ var j = {
 			where_detail: "outdoors, as the curve reads it → water",
 			where_none: "No water decided yet.",
 			no_curve: "Control does not set the water here, so there is no curve.",
-			not_entered: "The curve is not entered yet, so control waits. Enter it here: pick its slope and shift, see it on the chart, then save.",
 			legend_now: "where we are",
 			legend_days: "the last 7 days",
 			legend_saved: "saved",
@@ -631,8 +630,6 @@ var j = {
 			refused: "Not saved: {reason}",
 			open_settings: "Open the plugin's settings",
 			admin_only: "Only an administrator can save these values.",
-			enter: "Enter the curve",
-			not_entered_user: "The curve is not entered yet, so control waits. An administrator enters it on this page.",
 			pace: "How fast control moves",
 			param: {
 				slope: "Slope",
@@ -994,7 +991,6 @@ var j = {
 			where_detail: "na zewnątrz, jak odczytuje krzywa → woda",
 			where_none: "Woda nie jest jeszcze ustalona.",
 			no_curve: "Sterowanie nie ustawia tu wody, więc nie ma krzywej.",
-			not_entered: "Krzywa nie jest jeszcze wpisana, więc sterowanie czeka. Wpisz ją tutaj: wybierz nachylenie i przesunięcie, zobacz krzywą na wykresie i zapisz.",
 			legend_now: "gdzie jesteśmy",
 			legend_days: "ostatnie 7 dni",
 			legend_saved: "zapisana",
@@ -1028,8 +1024,6 @@ var j = {
 			refused: "Nie zapisano: {reason}",
 			open_settings: "Otwórz ustawienia wtyczki",
 			admin_only: "Te wartości może zapisać tylko administrator.",
-			enter: "Wpisz krzywą",
-			not_entered_user: "Krzywa nie jest jeszcze wpisana, więc sterowanie czeka. Wpisuje ją administrator na tej stronie.",
 			pace: "Jak szybko działa sterowanie",
 			param: {
 				slope: "Nachylenie",
@@ -2931,7 +2925,7 @@ function In(e, t) {
 	let n = {};
 	for (let r of jn(e)) {
 		let i = t[r];
-		i != null && (r === "slope" && !e.entered || i !== Pn(e, r)) && (n[r] = i);
+		i != null && i !== Pn(e, r) && (n[r] = i);
 	}
 	return n;
 }
@@ -2993,7 +2987,7 @@ var Vn = "vtherm-smart-boiler-curve", Y = 1e3, X = 280, Hn = 864e5, Un = {
 		let e = this.hass;
 		e?.loadBackendTranslation && this.textsFor !== e.language && (this.textsFor = e.language, e.loadBackendTranslation("options", sn).then((e) => this.settingsTexts = e, () => this.settingsTexts = null));
 		let t = this.settings;
-		if (!e || !t?.entered) return;
+		if (!e || !t) return;
 		let n = `${t.slope}:${t.shift}:${t.hard_min}:${t.hard_max}`;
 		n !== this.savedKey && (this.savedKey = n, this.askSaved()), this.historyAsked || (this.historyAsked = !0, this.askHistory());
 	}
@@ -3151,18 +3145,13 @@ var Vn = "vtherm-smart-boiler-curve", Y = 1e3, X = 280, Hn = 864e5, Un = {
 		let e = this.settings;
 		if (!this.hass || !this.installation) return D;
 		if (!e) return this.frame(w`<p class="muted">${this.t("curve.no_curve")}</p>`);
-		let t = this.draft;
-		if (!e.entered && !t) {
-			let e = this.isAdmin ? this.t("curve.not_entered") : this.t("curve.not_entered_user");
-			return this.frame(w`<p class="muted">${e}</p>`);
-		}
-		let n = bn(e), r = Tn(this.controlState()), i = this.language, a = (e) => L(e, i), o = t ? this.draftAnswer?.points ?? null : null, s = (e, t) => {
+		let t = this.draft, n = bn(e), r = Tn(this.controlState()), i = this.language, a = (e) => L(e, i), o = t ? this.draftAnswer?.points ?? null : null, s = (e, t) => {
 			let r = xn(n, e, t);
 			return {
 				left: `${(r.x * 100).toFixed(2)}%`,
 				top: `${(r.y * 100).toFixed(2)}%`
 			};
-		}, c = Cn(n.waterFrom + 5, n.waterTo, 10).map((e) => `M0 ${(xn(n, 0, e).y * X).toFixed(1)}H${Y}`).join(""), l = xn(n, 0, n.waterFrom).x * Y, u = yn(e), d = [u.lowest, u.highest].map((e) => `M0 ${(xn(n, 0, e).y * X).toFixed(1)}H${Y}`).join(""), f = r ? s(r.outdoor, r.water) : null, p = t ? s(e.design_outdoor, Rn(e, t)) : null, m = r?.outdoor ?? 0, h = this.saved && e.entered ? Bn(this.saved, m) : null, g = o ? Bn(o, m) : null, _ = jn(e), v = _.filter((e) => !kn.includes(e)), y = t ? In(e, t) : {};
+		}, c = Cn(n.waterFrom + 5, n.waterTo, 10).map((e) => `M0 ${(xn(n, 0, e).y * X).toFixed(1)}H${Y}`).join(""), l = xn(n, 0, n.waterFrom).x * Y, u = yn(e), d = [u.lowest, u.highest].map((e) => `M0 ${(xn(n, 0, e).y * X).toFixed(1)}H${Y}`).join(""), f = r ? s(r.outdoor, r.water) : null, p = t ? s(e.design_outdoor, Rn(e, t)) : null, m = r?.outdoor ?? 0, h = this.saved ? Bn(this.saved, m) : null, g = o ? Bn(o, m) : null, _ = jn(e), v = _.filter((e) => !kn.includes(e)), y = t ? In(e, t) : {};
 		return this.frame(w`
       <div class="where">
         <div class="muted small">${this.t("curve.where")}</div>
@@ -3179,7 +3168,7 @@ var Vn = "vtherm-smart-boiler-curve", Y = 1e3, X = 280, Hn = 864e5, Un = {
               ${T`
                 <path class="grid" d=${c + `M${l.toFixed(1)} 0V${X}`}></path>
                 <path class="limit" d=${d}></path>
-                <path class=${t ? "saved" : "line"} d=${this.saved && e.entered ? Sn(n, this.saved, Y, X) : ""}></path>
+                <path class=${t ? "saved" : "line"} d=${this.saved ? Sn(n, this.saved, Y, X) : ""}></path>
                 <path class="line" d=${o ? Sn(n, o, Y, X) : ""}></path>
               `}
             </svg>
@@ -3217,7 +3206,7 @@ var Vn = "vtherm-smart-boiler-curve", Y = 1e3, X = 280, Hn = 864e5, Un = {
       <div class="legend">
         <span><i class="dot now-dot"></i>${this.t("curve.legend_now")}</span>
         <span><i class="dot past-dot"></i>${this.t("curve.legend_days")}</span>
-        ${t ? w`${e.entered ? w`<span><i class="dash"></i>${this.t("curve.legend_saved")}</span>` : D}
+        ${t ? w`<span><i class="dash"></i>${this.t("curve.legend_saved")}</span>
               <span><i class="solid"></i>${this.t("curve.legend_draft")}</span>` : D}
       </div>
       ${t ? w`<div class="preview">
@@ -3252,11 +3241,11 @@ var Vn = "vtherm-smart-boiler-curve", Y = 1e3, X = 280, Hn = 864e5, Un = {
               <dl>
                 ${_.filter((e) => e in y).map((t) => w`<dt>${this.t(`curve.param.${t}`)}</dt>
                       <dd>
-                        ${e.entered || t !== "slope" ? this.valueText(e, t, Pn(e, t)) : "—"}
+                        ${this.valueText(e, t, Pn(e, t))}
                         → ${this.valueText(e, t, y[t] ?? null)}
                       </dd>`)}
                 ${kn.some((e) => e in y) ? w`<dt>${this.t("curve.save_point")}</dt>
-                      <dd>${e.entered ? a(e.design_flow) : "—"} → ${a(Rn(e, t))}</dd>` : D}
+                      <dd>${a(e.design_flow)} → ${a(Rn(e, t))}</dd>` : D}
               </dl>
               <p class="muted">${this.t("curve.save_body")}</p>
               <div class="actions end">
@@ -3286,12 +3275,12 @@ var Vn = "vtherm-smart-boiler-curve", Y = 1e3, X = 280, Hn = 864e5, Un = {
     `);
 	}
 	frame(e) {
-		let t = this.settings, n = t != null && (t.entered || this.isAdmin || this.draft != null), r = this.draft ? this.t("curve.preview_close") : t?.entered ? this.t("curve.preview") : this.t("curve.enter");
+		let t = this.settings != null, n = this.draft ? this.t("curve.preview_close") : this.t("curve.preview");
 		return w`<section class="card">
       <div class="head">
         <h3>${this.t("curve.title")}</h3>
-        ${n ? w`<button class="outline" aria-pressed=${this.draft ? "true" : "false"} @click=${() => this.togglePreview()}>
-              ${r}
+        ${t ? w`<button class="outline" aria-pressed=${this.draft ? "true" : "false"} @click=${() => this.togglePreview()}>
+              ${n}
             </button>` : D}
       </div>
       ${e}

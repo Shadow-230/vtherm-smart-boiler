@@ -6,8 +6,8 @@
   ?combi=1 (a combi boiler), ?flame=0 (called for heat, the burner between burns), ?one=1 (one
   circuit straight from the boiler feeding radiators and underfloor, the boiler's own maximum
   65 °C below the circuit's 70 °C), ?nomod=1 (no modulation signal mapped),
-  ?cards=1&column=340 (the cards in one dashboard column of that width, in px), ?fresh=1 (the
-  curve not entered yet, VT's thresholds not picked).
+  ?cards=1&column=340 (the cards in one dashboard column of that width, in px), ?fresh=1 (a
+  fresh entry: the default curve, slope 1.2, and VT's thresholds not picked).
 -->
 <html lang="en">
 <head>
@@ -165,8 +165,8 @@
     },
     short_burn_min: 10,
     curve: {
-      entered: !fresh, slope: fresh ? 1 : 0.95, shift: fresh ? 0 : 1.5, design_outdoor: -15,
-      design_flow: fresh ? 55 : 54.75, room: 20,
+      slope: fresh ? 1.2 : 0.95, shift: fresh ? 0 : 1.5, design_outdoor: -15,
+      design_flow: fresh ? 62 : 54.75, room: 20,
       hard_min: 20, hard_max: one ? 90 : 70, circuit_max: one ? 70 : null, boiler_max: one ? 65 : null,
       comfort_correction: false, correction_max_k: 3, advanced: true,
       ramp_k_per_min: 1, decision_interval_min: 5,

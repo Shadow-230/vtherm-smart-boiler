@@ -1537,7 +1537,6 @@
               "no_confirmed_setpoint": "No setpoint read-back picked",
               "thermostat_setpoint_same_as_read_back": "The thermostat's own setpoint is the setpoint read-back",
               "no_topology": "The gateway's connection is not declared",
-              "curve_not_entered": "The heating curve is not entered",
               "one_direct_circuit_only": "At most one circuit fed straight from the boiler and none the boiler mixes can be controlled",
               "underfloor_without_max_flow": "Underfloor heating on an unmixed circuit without its maximum",
               "underfloor_not_answered": "Not said whether the straight circuit feeds underfloor loops without a mixer",
@@ -2212,7 +2211,6 @@
               "no_confirmed_setpoint": "No setpoint read-back picked",
               "thermostat_setpoint_same_as_read_back": "The thermostat's own setpoint is the setpoint read-back",
               "no_topology": "The gateway's connection is not declared",
-              "curve_not_entered": "The heating curve is not entered",
               "one_direct_circuit_only": "At most one circuit fed straight from the boiler and none the boiler mixes can be controlled",
               "underfloor_without_max_flow": "Underfloor heating on an unmixed circuit without its maximum",
               "underfloor_not_answered": "Not said whether the straight circuit feeds underfloor loops without a mixer",
@@ -2770,9 +2768,6 @@
     },
     "blocked_no_topology": {
       "message": "Declare how the gateway is connected. Other reasons: {count} (all are listed on the control state)."
-    },
-    "blocked_curve_not_entered": {
-      "message": "Enter the heating curve's slope on the Boiler page. Other reasons: {count} (all are listed on the control state)."
     },
     "blocked_one_direct_circuit_only": {
       "message": "This version controls at most one circuit fed straight from the boiler, with circuits behind a fixed thermostatic mixing valve or run by other automation — not a second straight circuit, nor one the boiler mixes (CH2). Other reasons: {count} (all are listed on the control state)."

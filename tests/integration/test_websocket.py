@@ -196,7 +196,6 @@ async def test_the_curve_as_control_decides_it(rig: Rig, hass_ws_client: Any) ->
     # I14.11: the slope and shift from the 20 °C reference, and the water at −15 °C they give.
     assert (curve["slope"], curve["shift"]) == (1.0, 0.0)
     assert (curve["room"], curve["design_outdoor"], curve["design_flow"]) == (20, -15, 55)
-    assert curve["entered"] is True
     assert (curve["hard_min"], curve["hard_max"]) == (loop.limits.hard_min, loop.limits.hard_max)
     assert "room_auto" not in curve
     assert "exponent" not in curve
@@ -510,26 +509,25 @@ async def test_the_pace_is_saved_from_the_page_at_the_advanced_level(
     assert rig.hass.config_entries.options.async_progress() == []
 
 
-async def test_a_curve_not_entered_is_entered_from_the_page(rig: Rig, hass_ws_client: Any) -> None:
-    """I14.12: no settings form asks the curve, so the page enters it: before, the view says it
-    is not entered and control waits for it; saved from the page, it is entered and control no
-    longer waits."""
+async def test_a_curve_without_a_slope_shows_its_default(rig: Rig, hass_ws_client: Any) -> None:
+    """I14.12 (the owner's decision of 2026-11-30): the curve has a default. A section without a
+    slope (a hand edit — a save stores one) shows and runs on the default its rooms give,
+    radiators here: 1.2; control does not wait for it. Saved from the page, the slope is the
+    page's — and the default is stored with it."""
     await start(rig)
     entry = rig.entry
     control = {k: v for k, v in entry.options["control"].items() if k != "curve"}
     rig.hass.config_entries.async_update_entry(entry, options={**entry.options, "control": control})
     await rig.hass.async_block_till_done(wait_background_tasks=True)
     client = await connect(rig.hass, hass_ws_client)
-    assert (await client.ask("installation"))["result"]["curve"]["entered"] is False
-    assert "curve_not_entered" in entry.runtime_data.control.blockers_for_on(0.0)
+    curve = (await client.ask("installation"))["result"]["curve"]
+    assert (curve["slope"], curve["shift"]) == (1.2, 0.0)
+    assert not [b for b in entry.runtime_data.control.blockers_for_on(0.0) if "curve" in b]
 
-    reply = await client.ask("curve/save", slope=1.1)
+    reply = await client.ask("curve/save", shift=1.0)
     assert reply["result"] == {"saved": True, "errors": {}}
     await rig.hass.async_block_till_done(wait_background_tasks=True)
-    assert stored_curve(entry) == (1.1, 0.0)
-    view = (await client.ask("installation"))["result"]
-    assert (view["curve"]["entered"], view["curve"]["slope"]) == (True, 1.1)
-    assert "curve_not_entered" not in entry.runtime_data.control.blockers_for_on(0.0)
+    assert stored_curve(entry) == (1.2, 1.0)
 
 
 async def test_the_view_names_vts_thresholds_as_picked(rig: Rig, hass_ws_client: Any) -> None:

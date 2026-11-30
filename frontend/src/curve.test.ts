@@ -6,7 +6,7 @@ import {
 import type { CurveSettings, HassEntity } from "./types";
 
 const SETTINGS: CurveSettings = {
-  entered: true, slope: 1, shift: 0, room: 20, design_outdoor: -15, design_flow: 55,
+  slope: 1, shift: 0, room: 20, design_outdoor: -15, design_flow: 55,
   hard_min: 20, hard_max: 70, circuit_max: null, boiler_max: null,
   comfort_correction: false, correction_max_k: 3, advanced: false,
 };
@@ -149,10 +149,6 @@ describe("the page's numbers (I14.12)", () => {
     });
     // At the simple level the pace is not the page's: never sent, even if a draft held it.
     expect(draftChanges({ ...ADVANCED, page: { slope: PAGE.slope, shift: PAGE.shift } }, draft)).toEqual({});
-  });
-  it("enters a curve not entered yet with whatever slope is saved", () => {
-    const fresh = { ...ADVANCED, entered: false };
-    expect(draftChanges(fresh, draftOf(fresh))).toEqual({ slope: 1 });
   });
   it("reads a value the settings hold, none where they hold none", () => {
     expect(savedValue(ADVANCED, "ramp_k_per_min")).toBe(1);

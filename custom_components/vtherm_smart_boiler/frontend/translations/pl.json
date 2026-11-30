@@ -86,7 +86,6 @@
     "where_detail": "na zewnątrz, jak odczytuje krzywa → woda",
     "where_none": "Woda nie jest jeszcze ustalona.",
     "no_curve": "Sterowanie nie ustawia tu wody, więc nie ma krzywej.",
-    "not_entered": "Krzywa nie jest jeszcze wpisana, więc sterowanie czeka. Wpisz ją tutaj: wybierz nachylenie i przesunięcie, zobacz krzywą na wykresie i zapisz.",
     "legend_now": "gdzie jesteśmy",
     "legend_days": "ostatnie 7 dni",
     "legend_saved": "zapisana",
@@ -120,8 +119,6 @@
     "refused": "Nie zapisano: {reason}",
     "open_settings": "Otwórz ustawienia wtyczki",
     "admin_only": "Te wartości może zapisać tylko administrator.",
-    "enter": "Wpisz krzywą",
-    "not_entered_user": "Krzywa nie jest jeszcze wpisana, więc sterowanie czeka. Wpisuje ją administrator na tej stronie.",
     "pace": "Jak szybko działa sterowanie",
     "param": {
       "slope": "Nachylenie",

@@ -52,9 +52,9 @@ const VIEWS = [
   // The burner's modulation without its signal mapped: the card says where to map it.
   { name: "desktop-en-no-modulation", width: 1280, height: 900, query: "?lang=en&nomod=1", scale: 1 },
   // I14.12: the page's numbers changed on the curve card, the VT thresholds tile; a fresh entry
-  // whose curve is entered on the page.
+  // on the default curve.
   { name: "phone-en-dark-settings", width: 390, height: 844, query: "?lang=en&dark=1", scale: 2, preview: true, pace: true, thresholds: true },
-  { name: "desktop-en-fresh", width: 1280, height: 900, query: "?lang=en&fresh=1", scale: 1, enter: true, thresholds: true },
+  { name: "desktop-en-fresh", width: 1280, height: 900, query: "?lang=en&fresh=1", scale: 1, fresh: true, thresholds: true },
 ];
 
 // The boiler's body and the tank in the drawing's units (schematic.ts, `drawSchematic`; the view box
@@ -235,15 +235,11 @@ for (const view of VIEWS) {
     await page.waitForTimeout(200);
     console.log(`${view.name}: the curve was saved with`, JSON.stringify(await page.evaluate(() => window.lastSave)));
   }
-  if (view.enter) {
-    // I14.12: a curve not entered yet — the card says so; an administrator opens it to enter it.
+  if (view.fresh) {
+    // I14.12: a fresh entry's curve is the default, shown as the curve in use.
     const card = page.locator("vtherm-smart-boiler-curve");
     await card.scrollIntoViewIfNeeded();
-    await card.screenshot({ path: join(out, `${view.name}-curve-not-entered.png`) });
-    await card.locator("button.outline").click();
-    await card.locator("button.handle").waitFor();
-    await page.waitForTimeout(200);
-    await card.screenshot({ path: join(out, `${view.name}-curve-entering.png`) });
+    await card.screenshot({ path: join(out, `${view.name}-curve-default.png`) });
   }
   if (view.thresholds) {
     // I14.12 (N30): VT's two thresholds; an administrator sets one through number.set_value.

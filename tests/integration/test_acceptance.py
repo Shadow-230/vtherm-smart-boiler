@@ -1575,7 +1575,9 @@ async def test_options_flow_configures_control_on_the_simulator(rig: Rig) -> Non
     control = rig.entry.options["control"]
     assert (control["write_path"], control["gateway_id"]) == ("opentherm_gw", "sim")
     assert control["vt_boiler_helper"] == VT_HELPER
-    assert "curve" not in control  # I14.12: control waits for the curve, entered on the page
+    # I14.12: the curve's default stored with the control section — radiators: 1.2; the page
+    # changes it.
+    assert control["curve"] == {"slope": 1.2, "shift": 0.0}
     from custom_components.vtherm_smart_boiler.config_flow import PAGE_START
 
     page = await hass.config_entries.options.async_init(rig.entry.entry_id, data=PAGE_START)

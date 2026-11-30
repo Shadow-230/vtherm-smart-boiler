@@ -186,9 +186,8 @@ def _curve_settings(coordinator: SmartBoilerCoordinator) -> dict[str, Any] | Non
         return None
     curve, limits = loop.curve, loop.limits
     return {
-        "entered": control.curve_entered,
         # I14.11: the slope and shift from the 20 °C reference; the curve's own room temperature
-        # and design point follow from them.
+        # and design point follow from them. I14.12: always set — the default until changed.
         "slope": round(slope_of(curve), 2),
         "shift": curve.offset,
         "room": curve.room,

@@ -44,6 +44,23 @@ SHIFT_BOUNDS = (-15.0, 15.0)
 # no field (the owner's answer 1b, decision 2, 2026-11-29): between underfloor 1.1 and radiators
 # 1.3, so the emitters do not decide it.
 CURVE_BEND = 1.2
+# I14.12 (the owner's decision of 2026-11-30, "the curve must have a default value"): the slope a
+# curve starts from where none is set — the boiler makers' usual starting values, about 0.3–0.5
+# for underfloor heating and 1.0–1.5 for radiators (Vaillant's help centre: 0.3 underfloor,
+# 1.0–1.3 radiators; Viessmann's guide: 0.2–0.4 and 1.4–1.6; Loxone 1.3 —
+# research/2026-11-29-i14-curves-and-thresholds.md, §1 point 4). 0.5 only where every room the
+# curve serves is underfloor heating; 1.2 otherwise — radiators, convectors, a mix, or rooms not
+# known. The shift starts at 0. The circuit's and the boiler's maxima cap the water as always.
+DEFAULT_SLOPE = 1.2
+DEFAULT_SLOPE_UNDERFLOOR = 0.5
+
+
+def default_slope(emitters: Collection[EmitterType]) -> float:
+    """The slope a curve starts from (I14.12): the underfloor one where the curve's rooms are
+    known and all underfloor, else the radiators' — the warmer, where in doubt."""
+    if emitters and all(emitter is EmitterType.UNDERFLOOR for emitter in emitters):
+        return DEFAULT_SLOPE_UNDERFLOOR
+    return DEFAULT_SLOPE
 
 
 @dataclass(frozen=True, slots=True)

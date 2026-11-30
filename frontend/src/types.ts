@@ -46,7 +46,6 @@ export interface CircuitInfo {
 }
 
 export interface CurveSettings {
-  entered: boolean;
   /** I14.11: the curve as boiler makers set it — water at `room` + `shift` at 20 °C outdoors,
    * rising by `slope` per degree colder. */
   slope: number;

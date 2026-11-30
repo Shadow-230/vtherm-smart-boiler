@@ -167,15 +167,14 @@ export function draftOf(settings: CurveSettings): Draft {
   return draft;
 }
 
-/** What a draft changes, parameter by parameter — a curve not entered yet changes with any
- * slope: saving enters it. */
+/** What a draft changes, parameter by parameter. The curve always has a slope: the default
+ * until an administrator changes it (I14.12). */
 export function draftChanges(settings: CurveSettings, draft: Draft): Partial<Record<Parameter, number>> {
   const out: Partial<Record<Parameter, number>> = {};
   for (const key of pageParameters(settings)) {
     const value = draft[key];
     if (value == null) continue;
-    const entering = key === "slope" && !settings.entered;
-    if (entering || value !== savedValue(settings, key)) out[key] = value;
+    if (value !== savedValue(settings, key)) out[key] = value;
   }
   return out;
 }

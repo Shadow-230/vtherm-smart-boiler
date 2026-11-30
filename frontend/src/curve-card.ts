@@ -5,7 +5,7 @@
 // points and its checks — and at the advanced level control's ramp and decision interval, each with
 // a short text on what it does and what it risks. An administrator saves them, after confirming:
 // the plugin's own settings save them, with their checks and their error texts; the page writes
-// nothing itself. A curve not entered yet is entered here.
+// nothing itself. The curve always has a slope: its default until changed here (I14.12).
 import { LitElement, css, html, nothing, svg } from "lit";
 import {
   CURVE_PARAMETERS,
@@ -125,7 +125,7 @@ export class SmartBoilerCurve extends LitElement {
       );
     }
     const settings = this.settings;
-    if (!hass || !settings?.entered) return;
+    if (!hass || !settings) return;
     const key = `${settings.slope}:${settings.shift}:${settings.hard_min}:${settings.hard_max}`;
     if (key !== this.savedKey) {
       this.savedKey = key;
@@ -339,10 +339,6 @@ export class SmartBoilerCurve extends LitElement {
     if (!this.hass || !this.installation) return nothing;
     if (!settings) return this.frame(html`<p class="muted">${this.t("curve.no_curve")}</p>`);
     const draft = this.draft;
-    if (!settings.entered && !draft) {
-      const text = this.isAdmin ? this.t("curve.not_entered") : this.t("curve.not_entered_user");
-      return this.frame(html`<p class="muted">${text}</p>`);
-    }
     const chart = chartFor(settings);
     const where = whereNow(this.controlState());
     const lang = this.language;
@@ -364,7 +360,7 @@ export class SmartBoilerCurve extends LitElement {
     const now = where ? pct(where.outdoor, where.water) : null;
     const handle = draft ? pct(settings.design_outdoor, designWater(settings, draft)) : null;
     const effectAt = where?.outdoor ?? 0;
-    const savedAt = this.saved && settings.entered ? waterAt(this.saved, effectAt) : null;
+    const savedAt = this.saved ? waterAt(this.saved, effectAt) : null;
     const draftAt = draftPoints ? waterAt(draftPoints, effectAt) : null;
     const parameters = pageParameters(settings);
     const pace = parameters.filter((key) => !CURVE_PARAMETERS.includes(key));
@@ -389,7 +385,7 @@ export class SmartBoilerCurve extends LitElement {
               ${svg`
                 <path class="grid" d=${gridLines + `M${zero.toFixed(1)} 0V${H}`}></path>
                 <path class="limit" d=${limits}></path>
-                <path class=${draft ? "saved" : "line"} d=${this.saved && settings.entered ? pathOf(chart, this.saved, W, H) : ""}></path>
+                <path class=${draft ? "saved" : "line"} d=${this.saved ? pathOf(chart, this.saved, W, H) : ""}></path>
                 <path class="line" d=${draftPoints ? pathOf(chart, draftPoints, W, H) : ""}></path>
               `}
             </svg>
@@ -432,7 +428,7 @@ export class SmartBoilerCurve extends LitElement {
         <span><i class="dot now-dot"></i>${this.t("curve.legend_now")}</span>
         <span><i class="dot past-dot"></i>${this.t("curve.legend_days")}</span>
         ${draft
-          ? html`${settings.entered ? html`<span><i class="dash"></i>${this.t("curve.legend_saved")}</span>` : nothing}
+          ? html`<span><i class="dash"></i>${this.t("curve.legend_saved")}</span>
               <span><i class="solid"></i>${this.t("curve.legend_draft")}</span>`
           : nothing}
       </div>
@@ -475,13 +471,13 @@ export class SmartBoilerCurve extends LitElement {
                   .map(
                     (key) => html`<dt>${this.t(`curve.param.${key}`)}</dt>
                       <dd>
-                        ${settings.entered || key !== "slope" ? this.valueText(settings, key, savedValue(settings, key)) : "—"}
+                        ${this.valueText(settings, key, savedValue(settings, key))}
                         → ${this.valueText(settings, key, changes[key] ?? null)}
                       </dd>`,
                   )}
                 ${CURVE_PARAMETERS.some((key) => key in changes)
                   ? html`<dt>${this.t("curve.save_point")}</dt>
-                      <dd>${settings.entered ? t(settings.design_flow) : "—"} → ${t(designWater(settings, draft))}</dd>`
+                      <dd>${t(settings.design_flow)} → ${t(designWater(settings, draft))}</dd>`
                   : nothing}
               </dl>
               <p class="muted">${this.t("curve.save_body")}</p>
@@ -519,14 +515,9 @@ export class SmartBoilerCurve extends LitElement {
 
   private frame(body: unknown) {
     const settings = this.settings;
-    // The panel opens for anyone to preview; a curve not entered yet, for an administrator to
-    // enter it.
-    const offered = settings != null && (settings.entered || this.isAdmin || this.draft != null);
-    const label = this.draft
-      ? this.t("curve.preview_close")
-      : settings?.entered
-        ? this.t("curve.preview")
-        : this.t("curve.enter");
+    // The panel opens for anyone to preview; only an administrator saves.
+    const offered = settings != null;
+    const label = this.draft ? this.t("curve.preview_close") : this.t("curve.preview");
     return html`<section class="card">
       <div class="head">
         <h3>${this.t("curve.title")}</h3>
