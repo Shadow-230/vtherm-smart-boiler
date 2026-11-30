@@ -12,14 +12,17 @@ touched.
 The setpoint is surely put back: the value is stored in the plugin's own store before the raise;
 a run cut short by a restart, a crash or a reload puts it back at the next start — only where it
 is still raised; Home Assistant's stop puts it back from a shutdown job, an unload or a removal
-of the entry too; a return that fails is tried again every minute, and a repair issue says so
-after a few minutes, deleted once it is back.
+of the entry too. A return is tried at most three times in all, three minutes apart, the count
+stored before each write and kept through restarts (the owner, 2026-11-30); then nothing more is
+written, and a repair issue names the value to set by hand — it goes once the value is seen back,
+at a later start or when the user sets it. After a run ends, the next waits 30 minutes.
 """
 
 from __future__ import annotations
 
 import asyncio
 import logging
+import math
 from collections.abc import Callable, Coroutine, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
@@ -155,15 +158,13 @@ async def async_write(
     """One write of the hot-water setpoint through Home Assistant's own action for the entity's
     domain, ``value`` in the entity's own unit; raises ``WriteError`` for any failure."""
     state = hass.states.get(entity_id)
-    if state is None or state.state == "unavailable":
-        raise WriteError(f"{entity_id} is unavailable")
+    if state is None or not sendable(hass, entity_id):
+        raise WriteError(f"{entity_id}: unavailable, or no setpoint to write")
     domain = state.domain
     if domain in NUMBER_DOMAINS:
         service, data = "set_value", {"entity_id": entity_id, "value": value}
-    elif domain in TARGET_DOMAINS:
-        service, data = "set_temperature", {"entity_id": entity_id, "temperature": value}
     else:
-        raise WriteError(f"{entity_id}: no setpoint to write")
+        service, data = "set_temperature", {"entity_id": entity_id, "temperature": value}
     try:
         async with asyncio.timeout(timeout_s):
             await hass.services.async_call(domain, service, data, blocking=True, context=Context())
@@ -176,12 +177,24 @@ async def async_write(
         raise WriteError(f"{domain}.{service}: {err!r}") from err
 
 
+def sendable(hass: HomeAssistant, entity_id: str) -> bool:
+    """Whether a write to the entity would be sent at all: it is there, available, and of a
+    domain with a setpoint action."""
+    state = hass.states.get(entity_id)
+    return (
+        state is not None
+        and state.state != "unavailable"
+        and state.domain in NUMBER_DOMAINS | TARGET_DOMAINS
+    )
+
+
 @dataclass(slots=True)
 class Pending:
     """A run's setpoint to put back: the user's entity, the value it had and the raise, each in
-    the entity's unit then (``unit``) and in °C. ``sure``: this run of the plugin wrote the raise
-    (not stored: a record found at a start is never sure). ``returned_at``: when its last return
-    write went through in this run of the plugin."""
+    the entity's unit then (``unit``) and in °C; ``tries``: the return's tries so far, stored
+    before each write. ``sure``: this run of the plugin wrote the raise (not stored: a record
+    found at a start is never sure). ``returned_at``: when its last return write went through in
+    this run of the plugin; ``looked_at``: when its last return try or look began."""
 
     entity_id: str
     original: float
@@ -190,8 +203,10 @@ class Pending:
     raised_c: float
     unit: str | None
     started_at: float
+    tries: int = 0
     sure: bool = False
     returned_at: float | None = None
+    looked_at: float | None = None
 
     def stored(self) -> dict[str, Any]:
         return {
@@ -202,6 +217,7 @@ class Pending:
             "raised_c": self.raised_c,
             "unit": self.unit,
             "started_at": self.started_at,
+            "tries": self.tries,
         }
 
     @classmethod
@@ -218,6 +234,8 @@ class Pending:
         if not isinstance(entity, str) or not entity or None in numbers:
             return None
         original, raised, original_c, raised_c, started_at = (float(n or 0.0) for n in numbers)
+        # A record from 0.2.3-beta.2 has no count: its tries start from none.
+        tries = parse_number(data.get("tries"))
         return cls(
             entity,
             original,
@@ -226,6 +244,7 @@ class Pending:
             raised_c,
             unit if isinstance(unit, str) else None,
             started_at,
+            max(0, int(tries)) if tries is not None and math.isfinite(tries) else 0,
         )
 
     def value_for(self, control: Control | None) -> float:
@@ -237,18 +256,28 @@ class Pending:
         return self.original if converted is None else round(converted, 6)
 
 
-def read_stored(data: object) -> tuple[list[float], Pending | None]:
-    """The runs and the pending return as stored; what cannot be read is nothing stored — the
-    runs then count from now, which allows no more than the limit from here."""
+@dataclass(frozen=True, slots=True)
+class Stored:
+    """What the store holds: the runs of the last 24 hours, the setpoint to put back, and when
+    the last run ended (``None``: none known)."""
+
+    runs: list[float]
+    pending: Pending | None
+    ended_at: float | None
+
+
+def read_stored(data: object) -> Stored:
+    """The store as written; what cannot be read is nothing stored — the runs then count from
+    now, which allows no more than the limit from here."""
     if not isinstance(data, Mapping):
-        return [], None
+        return Stored([], None, None)
     raw = data.get("runs")
     runs = [float(t) for t in raw if parse_number(t) is not None] if isinstance(raw, list) else []
     pending = data.get("pending")
     found = Pending.from_stored(pending)
     if pending is not None and found is None:
         _LOGGER.warning("The stored hot-water setpoint to put back cannot be read: %r", pending)
-    return runs, found
+    return Stored(runs, found, parse_number(data.get("ended_at")))
 
 
 class Phase(StrEnum):
@@ -259,7 +288,8 @@ class Phase(StrEnum):
     WAITING = "waiting"  # for the charge to start, at most ``WAIT_FOR_CHARGE_S``
     STARTED = "started"  # the charge started: ``PAUSE_S`` more
     RETURNING = "returning"  # putting the setpoint back, the boiler's confirmation awaited
-    RETRYING = "retrying"  # the return failed: tried again every minute
+    RETRYING = "retrying"  # not back yet: looked at again ``RETURN_DELAY_S`` after the last try
+    NOT_RETURNED = "not_returned"  # the tries are spent: nothing more is written
     DONE = "done"
 
 
@@ -267,7 +297,9 @@ class Attempt(StrEnum):
     DONE = "done"
     LEFT = "left"
     WRITTEN = "written"  # written, its confirmation not waited for (a stop)
-    FAILED = "failed"
+    FAILED = "failed"  # a try: its write failed, or the boiler did not confirm it
+    UNKNOWN = "unknown"  # nothing to judge by, or the entity cannot take a write: no try
+    SPENT = "spent"  # not back, and the tries are spent: nothing written
 
 
 @dataclass(frozen=True, slots=True)
@@ -275,7 +307,8 @@ class Outcome:
     """How the last run ended. ``started``: the charge started (``None`` for a run found at a
     start); ``raise_confirmed``: the boiler confirmed the raise; ``left``: the user changed the
     setpoint meanwhile, left as they set it; ``recovered``: a run cut short, finished at this
-    start; ``original``: the value put back, in the entity's ``unit``."""
+    start; ``seen_back``: the tries were spent, and the value was seen back since — set by hand,
+    or found at a start; ``original``: the value put back, in the entity's ``unit``."""
 
     at: float
     started: bool | None
@@ -284,6 +317,7 @@ class Outcome:
     recovered: bool
     original: float
     unit: str | None
+    seen_back: bool = False
 
     def view(self) -> dict[str, Any]:
         return {
@@ -292,6 +326,7 @@ class Outcome:
             "raise_confirmed": self.raise_confirmed,
             "left": self.left,
             "recovered": self.recovered,
+            "seen_back": self.seen_back,
             "original": self.original,
             "unit": self.unit,
         }
@@ -319,12 +354,15 @@ class HeatNow:
         self._store = heat_now_store(hass, self._entry_id)
         self._runs: list[float] = []
         self._pending: Pending | None = None
+        self._ended_at: float | None = None
+        self._next_look_at: float | None = None
         self.phase = Phase.IDLE
         self.outcome: Outcome | None = None
         self._charge_started: bool | None = None
         self._raise_confirmed: bool | None = None
         self._task: asyncio.Task[None] | None = None
         self._retry_unsub: CALLBACK_TYPE | None = None
+        self._watch_unsub: CALLBACK_TYPE | None = None
         self._stop_unsub: CALLBACK_TYPE | None = None
         self._failed_since: float | None = None
         self._stopped = False
@@ -335,13 +373,15 @@ class HeatNow:
         return self._pending
 
     async def async_load(self) -> None:
-        """What the last run left: the runs of the last 24 hours, and a setpoint to put back."""
+        """What the last run left: the runs of the last 24 hours, a setpoint to put back and when
+        the last run ended."""
         try:
             data = await self._store.async_load()
         except Exception:
             _LOGGER.exception("The heat-now store cannot be read; no run is counted from it")
             data = None
-        self._runs, self._pending = read_stored(data)
+        found = read_stored(data)
+        self._runs, self._pending, self._ended_at = found.runs, found.pending, found.ended_at
 
     @callback
     def async_start(self) -> None:
@@ -349,11 +389,15 @@ class HeatNow:
         self._stop_unsub = self._hass.async_add_shutdown_job(
             HassJob(self._async_at_stop, f"{DOMAIN} heat-now return")
         )
-        if self._pending is not None:
+        pending = self._pending
+        if pending is not None:
             _LOGGER.info(
-                "A heat-now run was cut short: putting %s back to %s where it is still raised",
-                self._pending.entity_id,
-                self._pending.original,
+                "A heat-now run was not finished: putting %s back to %s where it is still raised"
+                " and a try is left (%d of %d made)",
+                pending.entity_id,
+                pending.original,
+                pending.tries,
+                law.RETURN_TRIES,
             )
             self.phase = Phase.RETURNING
             self._spawn(self._async_return(recovered=True), "return")
@@ -421,9 +465,17 @@ class HeatNow:
         )
         return readings, plan, difference
 
+    def _not_back(self) -> bool:
+        """The last run's tries are spent and its setpoint is not seen back."""
+        return self._pending is not None and self.phase is Phase.NOT_RETURNED
+
     def _busy(self) -> bool:
         task = self._task
-        return self._stopped or self._pending is not None or (task is not None and not task.done())
+        return (
+            self._stopped
+            or (self._pending is not None and not self._not_back())
+            or (task is not None and not task.done())
+        )
 
     def offer(self, now: float) -> tuple[Refusal | None, Plan | None, Difference]:
         """Why a run cannot start now (``None``: it may), and the raise it would make."""
@@ -433,11 +485,24 @@ class HeatNow:
             tank=self._tank(),
             has_control=self._control_id() is not None,
             busy=self._busy(),
+            unreturned=self._not_back(),
             runs=self._runs,
+            ended_at=self._ended_at,
             now=now,
             difference=difference.kelvin,
         )
         return refused, plan, difference
+
+    def placeholders(self, refused: Refusal, now: float) -> dict[str, str] | None:
+        """What the action's refusal names: the limit, or the cooldown's minutes — with when a
+        run is possible again, HH:MM in Home Assistant's time zone."""
+        if refused not in (Refusal.LIMIT, Refusal.COOLDOWN):
+            return None
+        found = law.possible_at(self._runs, self._ended_at, now)
+        at = dt_util.as_local(dt_util.utc_from_timestamp(now if found is None else found))
+        if refused is Refusal.LIMIT:
+            return {"limit": str(law.RUNS_PER_DAY), "time": at.strftime("%H:%M")}
+        return {"minutes": f"{law.COOLDOWN_S / 60:g}", "time": at.strftime("%H:%M")}
 
     def view(self, now: float) -> dict[str, Any]:
         """What the Boiler page's tile shows."""
@@ -449,8 +514,12 @@ class HeatNow:
             "phase": self.phase.value,
             "runs_left": law.runs_left(self._runs, now),
             "runs_max": law.RUNS_PER_DAY,
+            "possible_at": law.possible_at(self._runs, self._ended_at, now),
+            "cooldown_s": law.COOLDOWN_S,
             "wait_s": law.WAIT_FOR_CHARGE_S,
             "pause_s": law.PAUSE_S,
+            "tries_max": law.RETURN_TRIES,
+            "retry_s": law.RETURN_DELAY_S,
             "difference": {"kelvin": difference.kelvin, "source": difference.source.value},
             "plan": None
             if plan is None
@@ -462,7 +531,9 @@ class HeatNow:
                 "raised": pending.raised,
                 "unit": pending.unit,
                 "started_at": pending.started_at,
+                "tries": pending.tries,
             },
+            "next_try_at": self._next_look_at if self.phase is Phase.RETRYING else None,
             "failed_since": self._failed_since,
             "outcome": None if self.outcome is None else self.outcome.view(),
         }
@@ -500,7 +571,7 @@ class HeatNow:
             self.phase = Phase.RAISING
             self.outcome = None
             self._charge_started = self._raise_confirmed = None
-            self._failed_since = None
+            self._failed_since = self._next_look_at = None
             _LOGGER.info(
                 "Heat now: raising %s from %s to %s (switch-on difference %.1f K, %s)",
                 plan.control.entity_id,
@@ -590,25 +661,49 @@ class HeatNow:
 
     # -- the return ---------------------------------------------------------------------------
 
-    async def _async_attempt(self, pending: Pending, *, confirm: bool, timeout_s: float) -> Attempt:
-        """One return: write the original where it is still raised (``core.heat_now``), then,
-        with ``confirm``, wait for the boiler to confirm it."""
+    def _step(self, pending: Pending, *, sure: bool) -> tuple[ReturnStep, Control | None]:
+        """What a return does now (``core.heat_now.return_step``), with the entity as read."""
         control = read_control(self._hass, pending.entity_id)
-        confirmed, _mapped = self._confirmed()
+        confirmed, mapped = self._confirmed()
         step = law.return_step(
             None if control is None else control.value,
             confirmed,
             pending.original_c,
             pending.raised_c,
-            sure=pending.sure,
+            sure=sure,
+            tries=pending.tries,
+            written=pending.returned_at is not None,
+            confirmed_mapped=mapped,
         )
+        return step, control
+
+    async def _async_attempt(self, pending: Pending, *, confirm: bool, timeout_s: float) -> Attempt:
+        """One return: write the original where it is still raised and a try is left
+        (``core.heat_now``) — the try counted and stored first —, then, with ``confirm``, wait
+        for the boiler to confirm it."""
+        step, control = self._step(pending, sure=pending.sure)
         if step is ReturnStep.DONE:
             return Attempt.DONE
         if step is ReturnStep.LEFT:
             return Attempt.LEFT
-        if step is ReturnStep.WAIT:
-            _LOGGER.debug("Heat now: %s not known now; tried again", pending.entity_id)
-            return Attempt.FAILED
+        if step is ReturnStep.STOP:
+            return Attempt.SPENT
+        pending.looked_at = dt_util.utcnow().timestamp()
+        if step is ReturnStep.WAIT or not sendable(self._hass, pending.entity_id):
+            _LOGGER.debug("Heat now: %s not known or unavailable now; no try", pending.entity_id)
+            return Attempt.UNKNOWN
+        pending.tries += 1
+        try:
+            await self._async_save()
+        except Exception:  # the setpoint goes back all the same: the count is kept in memory
+            _LOGGER.exception("The heat-now store cannot be written before a return's try")
+        _LOGGER.info(
+            "Heat now: putting %s back to %s, try %d of %d",
+            pending.entity_id,
+            pending.original,
+            pending.tries,
+            law.RETURN_TRIES,
+        )
         try:
             await async_write(self._hass, pending.entity_id, pending.value_for(control), timeout_s)
         except WriteError as err:
@@ -644,62 +739,139 @@ class HeatNow:
         pending = self._pending
         if pending is None or self._stopped:
             return
+        spent = law.tries_left(pending.tries) == 0  # found at a start, its tries spent before
         self.phase = Phase.RETURNING
+        self._next_look_at = None
         attempt = await self._async_attempt(pending, confirm=True, timeout_s=WRITE_TIMEOUT_S)
-        await self._async_settle(pending, attempt, recovered=recovered)
-
-    async def _async_settle(self, pending: Pending, attempt: Attempt, *, recovered: bool) -> None:
-        now = dt_util.utcnow().timestamp()
         if attempt in (Attempt.DONE, Attempt.LEFT):
-            if attempt is Attempt.LEFT:
-                _LOGGER.warning(
-                    "Heat now: %s was changed since the raise; it is left as it is",
-                    pending.entity_id,
-                )
-            else:
-                _LOGGER.info("Heat now: %s is back at %s", pending.entity_id, pending.original)
-            self._pending = None
-            self._failed_since = None
-            self._delete_issue()
-            self.phase = Phase.DONE
-            self.outcome = Outcome(
-                now,
-                None if recovered else self._charge_started,
-                None if recovered else self._raise_confirmed,
-                attempt is Attempt.LEFT,
-                recovered,
-                pending.original,
-                pending.unit,
+            await self._async_finish(pending, attempt, recovered=recovered, seen_back=spent)
+        elif attempt is Attempt.SPENT or law.tries_left(pending.tries) == 0:
+            await self._async_give_up(pending)
+        else:
+            self._retry(pending, recovered)
+
+    async def _async_finish(
+        self, pending: Pending, attempt: Attempt, *, recovered: bool, seen_back: bool
+    ) -> None:
+        """The setpoint is back, or the user changed it since: the run has ended."""
+        now = dt_util.utcnow().timestamp()
+        if attempt is Attempt.LEFT:
+            _LOGGER.warning(
+                "Heat now: %s was changed since the raise; it is left as it is", pending.entity_id
             )
-            try:
-                await self._async_save()
-            except Exception:  # the next start finds the record and sees the value back
-                _LOGGER.exception("The heat-now store cannot be written after the return")
-            return
+        else:
+            _LOGGER.info("Heat now: %s is back at %s", pending.entity_id, pending.original)
+        self._unwatch()
+        self._pending = None
+        self._ended_at = now
+        self._failed_since = self._next_look_at = None
+        self._delete_issue()
+        self.phase = Phase.DONE
+        mine = not (recovered or seen_back)
+        self.outcome = Outcome(
+            now,
+            self._charge_started if mine else None,
+            self._raise_confirmed if mine else None,
+            attempt is Attempt.LEFT,
+            recovered,
+            pending.original,
+            pending.unit,
+            seen_back,
+        )
+        try:
+            await self._async_save()
+        except Exception:  # the next start finds the record and sees the value back
+            _LOGGER.exception("The heat-now store cannot be written after the return")
+
+    def _retry(self, pending: Pending, recovered: bool) -> None:
+        """A try failed, or nothing could be tried: the next look ``RETURN_DELAY_S`` after the
+        last began; the repair issue once it has failed for ``ISSUE_AFTER_S``."""
+        now = dt_util.utcnow().timestamp()
         if self._failed_since is None:
             self._failed_since = now
         if now - self._failed_since >= law.ISSUE_AFTER_S:
             self._raise_issue(pending)
         self.phase = Phase.RETRYING
-        self._schedule_retry(recovered)
-
-    def _schedule_retry(self, recovered: bool) -> None:
-        """The next return a minute from now; the stop cancels it."""
         if self._stopped:
             return
+        delay = law.next_look_in(pending.looked_at, now)
+        self._next_look_at = now + delay
 
         @callback
         def retry(_now: datetime) -> None:
             self._retry_unsub = None
             self._spawn(self._async_return(recovered=recovered), "retry")
 
-        self._retry_unsub = async_call_later(self._hass, law.RETRY_S, retry)
+        self._retry_unsub = async_call_later(self._hass, delay, retry)
+
+    async def _async_give_up(self, pending: Pending) -> None:
+        """The tries are spent and the setpoint is not back: nothing more is written. The
+        repair issue names the value to set by hand; it goes, and the run ends, once the value
+        is seen back — the user's entity and the boiler's confirmed setpoint watched for it."""
+        # Seen back already, as a later start would judge it — the boiler confirms the original,
+        # or the user's entity shows it with no confirmed setpoint picked: no change would come.
+        step, _control = self._step(pending, sure=False)
+        if step in (ReturnStep.DONE, ReturnStep.LEFT):
+            attempt = Attempt.DONE if step is ReturnStep.DONE else Attempt.LEFT
+            await self._async_finish(pending, attempt, recovered=False, seen_back=True)
+            return
+        _LOGGER.warning(
+            "Heat now: %s is not back at %s after %d tries; nothing more is written: set it"
+            " back by hand",
+            pending.entity_id,
+            pending.original,
+            pending.tries,
+        )
+        self.phase = Phase.NOT_RETURNED
+        self._next_look_at = None
+        self._raise_issue(pending)
+        self._ended_at = dt_util.utcnow().timestamp()
+        try:
+            await self._async_save()
+        except Exception:
+            _LOGGER.exception("The heat-now store cannot be written after the last try")
+        self._watch(pending)
+
+    def _watch(self, pending: Pending) -> None:
+        """Look again whenever the user's entity or the boiler's confirmed setpoint changes,
+        writing nothing: the run ends once the value is seen back, or set otherwise."""
+        signals = self._coordinator.config.signals
+        watched = [pending.entity_id]
+        if Signal.DHW_SETPOINT in signals:
+            watched.append(signals[Signal.DHW_SETPOINT])
+
+        @callback
+        def changed(_event: Event[EventStateChangedData]) -> None:
+            if (
+                self._stopped
+                or self._pending is not pending
+                or self.phase is not Phase.NOT_RETURNED
+            ):
+                return
+            step, _control = self._step(pending, sure=False)
+            if step in (ReturnStep.DONE, ReturnStep.LEFT):
+                self._unwatch()
+                attempt = Attempt.DONE if step is ReturnStep.DONE else Attempt.LEFT
+                self._spawn(
+                    self._async_finish(pending, attempt, recovered=False, seen_back=True), "seen"
+                )
+
+        self._unwatch()
+        self._watch_unsub = async_track_state_change_event(
+            self._hass, list(dict.fromkeys(watched)), changed
+        )
+
+    def _unwatch(self) -> None:
+        if self._watch_unsub is not None:
+            self._watch_unsub()
+            self._watch_unsub = None
 
     async def _async_save(self) -> None:
         await self._store.async_save(
             {
                 "runs": list(law.recent_runs(self._runs, dt_util.utcnow().timestamp())),
                 "pending": None if self._pending is None else self._pending.stored(),
+                "ended_at": self._ended_at,
             }
         )
 
@@ -739,6 +911,7 @@ class HeatNow:
         if self._retry_unsub is not None:
             self._retry_unsub()
             self._retry_unsub = None
+        self._unwatch()
         try:
             # After a start asked meanwhile has stored its record: it spawns nothing now.
             async with self._lock:
@@ -763,11 +936,12 @@ class HeatNow:
         attempt = await self._async_attempt(pending, confirm=False, timeout_s=timeout_s)
         if attempt in (Attempt.DONE, Attempt.LEFT):
             self._pending = None
+            self._ended_at = now
             self._delete_issue()
             await self._async_save()
-        elif attempt is Attempt.FAILED:
+        elif attempt is not Attempt.WRITTEN:
             # Nothing tries again in this run of Home Assistant: the issue says so at once, and
-            # the next start puts it back.
+            # the next start puts it back where a try is left.
             self._raise_issue(pending)
 
 
@@ -788,7 +962,7 @@ async def async_return_at_removal(hass: HomeAssistant, entry_id: str) -> None:
     except Exception:
         _LOGGER.exception("The heat-now store cannot be read at the removal")
         data = None
-    _runs, pending = read_stored(data)
+    pending = read_stored(data).pending
     ir.async_delete_issue(hass, DOMAIN, f"{ISSUE}_{entry_id}")
     if pending is not None:
         control = read_control(hass, pending.entity_id)
@@ -798,8 +972,10 @@ async def async_return_at_removal(hass: HomeAssistant, entry_id: str) -> None:
             pending.original_c,
             pending.raised_c,
             sure=False,
+            tries=pending.tries,
         )
-        failed = step is ReturnStep.WAIT
+        # Its tries spent: nothing more is written, and the issue names the value.
+        failed = step in (ReturnStep.WAIT, ReturnStep.STOP)
         if step is ReturnStep.WRITE:
             try:
                 await async_write(hass, pending.entity_id, pending.value_for(control))

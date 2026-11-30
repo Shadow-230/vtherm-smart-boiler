@@ -8,8 +8,10 @@
   65 °C below the circuit's 70 °C), ?nomod=1 (no modulation signal mapped),
   ?cards=1&column=340 (the cards in one dashboard column of that width, in px), ?fresh=1 (a
   fresh entry: the default curve, slope 1.2, and VT's thresholds not picked), ?heatnow=1|waiting|
-  done|limit (the plugin's built-in "heat now" in place of the user's script: ready, a run waiting
-  for the charge, the last run done, the runs of the day used), ?f=1 (Home Assistant in °F: its
+  done|limit|retrying|not_returned (the plugin's built-in "heat now" in place of the user's script:
+  ready, a run waiting for the charge, the last run done 25 minutes ago and the next waiting the
+  30 minutes between runs, the runs of the day used, a failed return waiting for its next try, the
+  return's three tries spent), ?f=1 (Home Assistant in °F: its
   converted states and the plugin's attributes in °F, the boiler's own sensors in their °C).
 -->
 <html lang="en">
@@ -410,16 +412,26 @@
   // The plugin's built-in "heat now" as its command answers it (I14.21) — sample values.
   const sampleHeatNow = (phase = heatnow) => {
     const now = Date.now() / 1000;
+    const busy = ["waiting", "retrying"].includes(phase);
+    const running = busy || phase === "not_returned";
     return {
-      available: true, runs_max: 5, wait_s: 180, pause_s: 15, failed_since: null,
+      available: true, runs_max: 5, wait_s: 180, pause_s: 15, failed_since: phase === "retrying" ? now - 60 : null,
+      cooldown_s: 1800, tries_max: 3, retry_s: 180,
       difference: { kelvin: 5.4, source: "observed" },
-      phase: phase === "waiting" ? "waiting" : phase === "done" ? "done" : "idle",
-      refusal: phase === "waiting" ? "busy" : phase === "limit" ? "limit" : null,
-      runs_left: phase === "limit" ? 0 : phase === "waiting" || phase === "done" ? 3 : 4,
+      phase: running || phase === "done" ? phase : "idle",
+      refusal: busy ? "busy" : phase === "not_returned" ? "not_back" : phase === "limit" ? "limit"
+        : phase === "done" ? "cooldown" : null,
+      runs_left: phase === "limit" ? 0 : running || phase === "done" ? 3 : 4,
+      // The run done 25 minutes ago: possible again 30 minutes after it; the oldest of the day's
+      // five runs drops out in 3 hours.
+      possible_at: phase === "done" ? now + 5 * 60 : phase === "limit" ? now + 3 * 3600 : null,
       plan: { original: 55, raised: 62, unit: "°C" },
-      run: phase === "waiting" ? { original: 55, raised: 62, unit: "°C", started_at: now - 40 } : null,
+      run: running
+        ? { original: 55, raised: 62, unit: "°C", started_at: now - 40, tries: { waiting: 0, retrying: 1 }[phase] ?? 3 }
+        : null,
+      next_try_at: phase === "retrying" ? now + 100 : null,
       outcome: phase === "done"
-        ? { at: now - 25 * 60, started: true, raise_confirmed: true, left: false, recovered: false, original: 55, unit: "°C" }
+        ? { at: now - 25 * 60, started: true, raise_confirmed: true, left: false, recovered: false, seen_back: false, original: 55, unit: "°C" }
         : null,
     };
   };

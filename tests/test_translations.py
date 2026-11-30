@@ -1441,7 +1441,10 @@ def test_i14_21_heat_now_texts_are_translated() -> None:
     for refusal in Refusal:
         assert exceptions[f"heat_now_{refusal.value}"]["message"], refusal
     assert exceptions["heat_now_not_running"]["message"]
-    assert PLACEHOLDER.findall(exceptions["heat_now_limit"]["message"]) == ["limit"]
+    assert PLACEHOLDER.findall(exceptions["heat_now_limit"]["message"]) == ["limit", "time"]
+    # The owner's limits of 2026-11-30: when a run is possible again, on Home Assistant's clock.
+    assert PLACEHOLDER.findall(exceptions["heat_now_cooldown"]["message"]) == ["minutes", "time"]
+    assert PLACEHOLDER.findall(exceptions["heat_now_not_back"]["message"]) == []
     for key in ("heat_now_not_returned", "heat_now_not_returned_after_removal"):
         assert set(PLACEHOLDER.findall(SOURCE["issues"][key]["description"])) == {
             "entity",

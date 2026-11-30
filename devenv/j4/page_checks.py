@@ -140,7 +140,7 @@ def hot_water_problems(answer: Mapping[str, Any]) -> list[str]:
 
 
 HEAT_NOW_PHASES = frozenset(
-    {"idle", "raising", "waiting", "started", "returning", "retrying", "done"}
+    {"idle", "raising", "waiting", "started", "returning", "retrying", "not_returned", "done"}
 )
 HEAT_NOW_SOURCES = frozenset({"entity", "observed", "default"})
 

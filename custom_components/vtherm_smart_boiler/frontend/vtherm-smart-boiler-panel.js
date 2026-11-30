@@ -611,7 +611,9 @@ var Re = {
 				no_tank: "Only for a boiler with a hot-water tank.",
 				no_control: "Needs your entity that changes the setpoint.",
 				busy: "A run is under way.",
-				limit: "It ran {max} times in the last 24 hours: no more for now. A gateway stores the setpoint in its memory at each write.",
+				not_back: "The last run could not put the setpoint back. Set it back first.",
+				limit: "It ran {max} times in the last 24 hours: no more for now. A gateway stores the setpoint in its memory at each write. Possible again at {time}.",
+				cooldown: "The last run ended less than {minutes} minutes ago. Possible again at {time}.",
 				control_unavailable: "Your setpoint entity is unavailable, or its range or unit is not known.",
 				setpoint_unknown: "The setpoint the boiler confirms is not known now.",
 				temperature_unknown: "The tank's temperature is not known now.",
@@ -629,12 +631,14 @@ var Re = {
 				waiting: "Heat now: waiting for the boiler to start charging (at most 3 minutes).",
 				started: "Heat now: the charge has started. The setpoint goes back to {value} in a moment.",
 				returning: "Heat now: putting the setpoint back to {value}…",
-				retrying: "Heat now: putting the setpoint back to {value} has not worked yet. The plugin tries again every minute.",
+				retrying: "Heat now: the setpoint is not back at {value} yet. The plugin tries again at {time} ({left} of {max} tries left).",
+				not_returned: "Heat now: the setpoint could not be put back to {value} in {max} tries, so the plugin writes nothing more. Set it back to {value} yourself, or at the boiler.",
 				done_started: "Heat now at {time}: the charge started, and the setpoint is back at {value}.",
 				done_no_charge: "Heat now at {time}: no charge started within 3 minutes. The setpoint is back at {value}.",
 				done_not_taken: "Heat now at {time}: the boiler did not take the raised setpoint, so no charge started. The setpoint is back at {value}.",
 				done_left: "Heat now at {time}: the setpoint was changed meanwhile, so it was left as it was set.",
-				done_recovered: "Heat now at {time}: a run cut short by a restart was finished. The setpoint is back at {value}."
+				done_recovered: "Heat now at {time}: a run cut short by a restart was finished. The setpoint is back at {value}.",
+				done_seen_back: "Heat now at {time}: the setpoint is back at {value}."
 			},
 			failed: "Home Assistant refused it: {message}",
 			minutes: "{minutes} min",
@@ -1085,7 +1089,9 @@ var Re = {
 				no_tank: "Tylko dla kotła z zasobnikiem ciepłej wody.",
 				no_control: "Potrzebna jest Twoja encja, która zmienia zadaną.",
 				busy: "Trwa uruchomienie.",
-				limit: "Działało {max} razy w ciągu ostatnich 24 godzin: na razie nie więcej. Bramka zapisuje zadaną w swojej pamięci przy każdym zapisie.",
+				not_back: "Ostatnie uruchomienie nie mogło przywrócić zadanej. Najpierw przywróć ją sam.",
+				limit: "Działało {max} razy w ciągu ostatnich 24 godzin: na razie nie więcej. Bramka zapisuje zadaną w swojej pamięci przy każdym zapisie. Będzie można znowu o {time}.",
+				cooldown: "Ostatnie uruchomienie skończyło się mniej niż {minutes} minut temu. Będzie można znowu o {time}.",
 				control_unavailable: "Twoja encja zadanej jest niedostępna albo nie wiadomo, jaki ma zakres lub jednostkę.",
 				setpoint_unknown: "Nie wiadomo teraz, jaką zadaną potwierdza kocioł.",
 				temperature_unknown: "Nie wiadomo teraz, jaką temperaturę ma zasobnik.",
@@ -1103,12 +1109,14 @@ var Re = {
 				waiting: "Grzej wodę teraz: czekam, aż kocioł zacznie ładować zasobnik (najwyżej 3 minuty).",
 				started: "Grzej wodę teraz: ładowanie ruszyło. Za chwilę zadana wróci do {value}.",
 				returning: "Grzej wodę teraz: przywracam zadaną {value}…",
-				retrying: "Grzej wodę teraz: przywrócenie zadanej {value} jeszcze się nie udało. Wtyczka próbuje co minutę.",
+				retrying: "Grzej wodę teraz: zadana nie wróciła jeszcze do {value}. Wtyczka spróbuje znowu o {time} (zostało {left} z {max} prób).",
+				not_returned: "Grzej wodę teraz: nie udało się przywrócić zadanej {value} w {max} próbach, więc wtyczka nic już nie zapisuje. Ustaw sam {value} albo ustaw zadaną w kotle.",
 				done_started: "Grzej wodę teraz o {time}: ładowanie ruszyło, a zadana wróciła do {value}.",
 				done_no_charge: "Grzej wodę teraz o {time}: ładowanie nie ruszyło w ciągu 3 minut. Zadana wróciła do {value}.",
 				done_not_taken: "Grzej wodę teraz o {time}: kocioł nie przyjął podniesionej zadanej, więc ładowanie nie ruszyło. Zadana wróciła do {value}.",
 				done_left: "Grzej wodę teraz o {time}: zadaną zmieniono w międzyczasie, więc została tak, jak ją ustawiono.",
-				done_recovered: "Grzej wodę teraz o {time}: dokończono uruchomienie przerwane restartem. Zadana wróciła do {value}."
+				done_recovered: "Grzej wodę teraz o {time}: dokończono uruchomienie przerwane restartem. Zadana wróciła do {value}.",
+				done_seen_back: "Grzej wodę teraz o {time}: zadana wróciła do {value}."
 			},
 			failed: "Home Assistant odmówił: {message}",
 			minutes: "{minutes} min",
@@ -4030,26 +4038,34 @@ var Mr = /* @__PURE__ */ new Set([
 function Nr(e) {
 	return e != null && Mr.has(e.phase);
 }
-function Pr(e) {
+var Pr = 3;
+function Fr(e) {
 	if (!e) return null;
-	let t = e.run;
-	if (Mr.has(e.phase)) return {
-		key: e.phase,
-		value: t?.original ?? null,
-		unit: t?.unit ?? null,
-		at: null,
-		alert: e.phase === "retrying"
-	};
-	let n = e.outcome;
-	return e.phase !== "done" || !n ? null : {
-		key: n.left ? "done_left" : n.recovered ? "done_recovered" : n.started ? "done_started" : n.raise_confirmed === !1 ? "done_not_taken" : "done_no_charge",
-		value: n.original,
-		unit: n.unit,
-		at: n.at,
-		alert: !1
+	let t = e.run, n = e.tries_max ?? Pr;
+	if (Mr.has(e.phase) || e.phase === "not_returned") {
+		let r = e.phase === "retrying";
+		return {
+			key: e.phase,
+			value: t?.original ?? null,
+			unit: t?.unit ?? null,
+			at: r ? e.next_try_at ?? null : null,
+			alert: r || e.phase === "not_returned",
+			left: t ? Math.max(0, n - (t.tries ?? 0)) : null,
+			max: n
+		};
+	}
+	let r = e.outcome;
+	return e.phase !== "done" || !r ? null : {
+		key: r.left ? "done_left" : r.seen_back ? "done_seen_back" : r.recovered ? "done_recovered" : r.started ? "done_started" : r.raise_confirmed === !1 ? "done_not_taken" : "done_no_charge",
+		value: r.original,
+		unit: r.unit,
+		at: r.at,
+		alert: !1,
+		left: null,
+		max: n
 	};
 }
-function Fr(e) {
+function Ir(e) {
 	let t = e.split(".", 1)[0];
 	return t === "script" ? {
 		domain: t,
@@ -4061,18 +4077,18 @@ function Fr(e) {
 		data: { entity_id: e }
 	} : null;
 }
-function Ir(e, t) {
+function Lr(e, t) {
 	return e == null || t == null ? null : [e - Math.abs(t), e];
 }
-function Lr(e) {
+function Rr(e) {
 	return e.boiler.dhw === "storage" && e.boiler.dhw_priority !== !1;
 }
-function Rr(e, t) {
+function zr(e, t) {
 	let n = $e(e - 936e5, t);
 	for (let r = $e(n, t); r <= e; r = $e(n, t)) n = r;
 	return n;
 }
-function zr(e) {
+function Br(e) {
 	let t = Math.max(0, Math.round(e / 60));
 	return {
 		hours: Math.floor(t / 60),
@@ -4080,7 +4096,7 @@ function zr(e) {
 	};
 }
 // src/hot-water-card.ts
-var Br = "vtherm-smart-boiler-hot-water", Vr = 3e5, Hr = 5e3, Ur = 6e4, Wr = class extends k {
+var Vr = "vtherm-smart-boiler-hot-water", Hr = 3e5, Ur = 5e3, Wr = 6e4, Gr = 1800, Kr = class extends k {
 	static {
 		this.properties = {
 			hass: { attribute: !1 },
@@ -4101,8 +4117,8 @@ var Br = "vtherm-smart-boiler-hot-water", Vr = 3e5, Hr = 5e3, Ur = 6e4, Wr = cla
 	}
 	connectedCallback() {
 		super.connectedCallback(), this.timer = window.setInterval(() => {
-			this.tick += 1, this.tick * Hr % Vr === 0 && this.askCharges(), (Nr(this.heatNow) || this.tick * Hr % Ur === 0) && this.askHeatNow();
-		}, Hr);
+			this.tick += 1, this.tick * Ur % Hr === 0 && this.askCharges(), (Nr(this.heatNow) || this.tick * Ur % Wr === 0) && this.askHeatNow();
+		}, Ur);
 	}
 	disconnectedCallback() {
 		super.disconnectedCallback(), this.timer !== void 0 && window.clearInterval(this.timer), this.timer = void 0;
@@ -4123,7 +4139,7 @@ var Br = "vtherm-smart-boiler-hot-water", Vr = 3e5, Hr = 5e3, Ur = 6e4, Wr = cla
 		if (e && this.installation?.signals.dhw_active) try {
 			this.charges = await e.callWS({
 				type: `${K}/hot_water`,
-				since: Rr(Date.now(), j(e)) / 1e3
+				since: zr(Date.now(), j(e)) / 1e3
 			});
 		} catch {
 			this.charges = null;
@@ -4169,7 +4185,12 @@ var Br = "vtherm-smart-boiler-hot-water", Vr = 3e5, Hr = 5e3, Ur = 6e4, Wr = cla
 		}
 	}
 	refusalText(e, t) {
-		return this.t(`heat_now_refusal.${e}`, { max: String(t.runs_max) });
+		let n = t.possible_at;
+		return this.t(`heat_now_refusal.${e}`, {
+			max: String(t.runs_max),
+			minutes: String(Math.round((t.cooldown_s ?? Gr) / 60)),
+			time: n == null ? "—" : H(n * 1e3, this.language, Ge(this.hass))
+		});
 	}
 	setpointText(e, t) {
 		let n = mt(e, t);
@@ -4187,7 +4208,7 @@ var Br = "vtherm-smart-boiler-hot-water", Vr = 3e5, Hr = 5e3, Ur = 6e4, Wr = cla
 		return this.hass?.user?.is_admin === !0;
 	}
 	duration(e) {
-		let { hours: t, minutes: n } = zr(e);
+		let { hours: t, minutes: n } = Br(e);
 		return t ? this.t("hours", {
 			hours: String(t),
 			minutes: String(n).padStart(2, "0")
@@ -4213,7 +4234,7 @@ var Br = "vtherm-smart-boiler-hot-water", Vr = 3e5, Hr = 5e3, Ur = 6e4, Wr = cla
 	render() {
 		let e = this.installation, t = this.states ?? this.hass?.states;
 		if (!e || !t || !this.hass || !gr(e)) return E;
-		let n = this.language, r = e.signals, i = e.hot_water_controls ?? {}, a = e.boiler.dhw === "storage", o = Or(r.dhw_active ? t[r.dhw_active] : void 0), s = r.dhw_temperature ? F(t[r.dhw_temperature]) : null, c = Sr(e, t), l = this.replay ? null : this.wait(), u = r.dhw_hysteresis ? Cr(t[r.dhw_hysteresis]) : null, d = Ir(c.value, u), f = Or(r.dhw_enabled ? t[r.dhw_enabled] : void 0), p = i.dhw_enable_control ? this.hass.states[i.dhw_enable_control] : void 0, m = !this.replay && kr(p, r.dhw_enabled ? this.hass.states[r.dhw_enabled] : void 0, Date.now());
+		let n = this.language, r = e.signals, i = e.hot_water_controls ?? {}, a = e.boiler.dhw === "storage", o = Or(r.dhw_active ? t[r.dhw_active] : void 0), s = r.dhw_temperature ? F(t[r.dhw_temperature]) : null, c = Sr(e, t), l = this.replay ? null : this.wait(), u = r.dhw_hysteresis ? Cr(t[r.dhw_hysteresis]) : null, d = Lr(c.value, u), f = Or(r.dhw_enabled ? t[r.dhw_enabled] : void 0), p = i.dhw_enable_control ? this.hass.states[i.dhw_enable_control] : void 0, m = !this.replay && kr(p, r.dhw_enabled ? this.hass.states[r.dhw_enabled] : void 0, Date.now());
 		return w`<section class="card" aria-label=${this.t("title")}>
       <div class="head">
         <h3>${this.t("title")}</h3>
@@ -4274,7 +4295,7 @@ var Br = "vtherm-smart-boiler-hot-water", Vr = 3e5, Hr = 5e3, Ur = 6e4, Wr = cla
 		if (!n) return this.fact(this.t("today"), "—", "");
 		if (!n.count) return this.fact(this.t("today"), this.t("none"), "");
 		let r = this.t(t ? "today_tank" : "today_combi", { count: String(n.count) });
-		return this.fact(this.t("today"), this.duration(n.seconds), Lr(e) ? `${r} — ${this.t("today_rooms")}` : r);
+		return this.fact(this.t("today"), this.duration(n.seconds), Rr(e) ? `${r} — ${this.t("today_rooms")}` : r);
 	}
 	actions(e, t) {
 		let n = this.hass, r = t.dhw_setpoint_control, i = r ? br(n.states[r]) : null, a = t.dhw_enable_control, o = t.dhw_heat_now, s = jr(e) === "builtin" && this.heatNow?.available === !0, c = !!e.signals.dhw_setpoint && !r;
@@ -4282,7 +4303,7 @@ var Br = "vtherm-smart-boiler-hot-water", Vr = 3e5, Hr = 5e3, Ur = 6e4, Wr = cla
       ${i ? this.setpointForm(i) : E}
       ${a ? this.enableControl(a) : E}
       ${o ? w`<div class="action">
-            <button class="filled" @click=${() => this.call(Fr(o))}>${this.t("heat_now")}</button>
+            <button class="filled" @click=${() => this.call(Ir(o))}>${this.t("heat_now")}</button>
             <span class="muted small">${this.t("heat_now_hint", { name: this.name(o) })}</span>
           </div>` : E}
       ${s && this.heatNow ? this.builtinHeatNow(this.heatNow) : E}
@@ -4308,11 +4329,13 @@ var Br = "vtherm-smart-boiler-hot-water", Vr = 3e5, Hr = 5e3, Ur = 6e4, Wr = cla
 	}
 	heatNowLine() {
 		if (!this.installation || jr(this.installation) !== "builtin") return E;
-		let e = Pr(this.heatNow);
+		let e = Fr(this.heatNow);
 		if (!e) return E;
 		let t = this.t(`heat_now_state.${e.key}`, {
 			value: this.setpointText(e.value, e.unit),
-			time: e.at == null ? "" : this.time(e.at)
+			time: e.at == null ? "—" : this.time(e.at),
+			left: e.left == null ? "—" : String(e.left),
+			max: String(e.max)
 		});
 		return w`<p class="${e.alert ? "warning" : "muted small"}" role="status">${t}</p>`;
 	}
@@ -4549,9 +4572,9 @@ var Br = "vtherm-smart-boiler-hot-water", Vr = 3e5, Hr = 5e3, Ur = 6e4, Wr = cla
   `;
 	}
 };
-customElements.get("vtherm-smart-boiler-hot-water") || customElements.define(Br, Wr);
+customElements.get("vtherm-smart-boiler-hot-water") || customElements.define(Vr, Kr);
 // src/modulation.ts
-var Gr = [
+var qr = [
 	0,
 	20,
 	40,
@@ -4559,7 +4582,7 @@ var Gr = [
 	80,
 	100
 ];
-function Kr(e, t) {
+function Jr(e, t) {
 	let n = e.signals.modulation;
 	if (!n) return { kind: "not_mapped" };
 	let r = e.signals.flame;
@@ -4570,17 +4593,17 @@ function Kr(e, t) {
 		value: i
 	};
 }
-function qr(e, t, n, r) {
-	let i = Dt(t[e.signals.modulation ?? ""]), a = t[e.signals.flame ?? ""], o = !!a?.length, s = o ? Jr(i, a.map((e) => [e.t, e.state])) : i;
+function Yr(e, t, n, r) {
+	let i = Dt(t[e.signals.modulation ?? ""]), a = t[e.signals.flame ?? ""], o = !!a?.length, s = o ? Xr(i, a.map((e) => [e.t, e.state])) : i;
 	return {
 		series: s,
 		byFlame: o,
 		off: o ? At(a, n, r, (e) => e === "off") : [],
-		highest: Xr(s, n, r),
-		mean: o ? Zr(s, n, r) : null
+		highest: Qr(s, n, r),
+		mean: o ? $r(s, n, r) : null
 	};
 }
-function Jr(e, t) {
+function Xr(e, t) {
 	let n = [.../* @__PURE__ */ new Set([...e.map(([e]) => e), ...t.map(([e]) => e)])].sort((e, t) => e - t), r = [], i = -1, a = -1;
 	for (let o of n) {
 		for (; i + 1 < e.length && e[i + 1][0] <= o;) i++;
@@ -4590,7 +4613,7 @@ function Jr(e, t) {
 	}
 	return r;
 }
-function Yr(e, t, n) {
+function Zr(e, t, n) {
 	let r = [];
 	for (let i = 0; i < e.length; i++) {
 		let [a, o] = e[i], s = Math.min(n, i + 1 < e.length ? e[i + 1][0] : n), c = Math.max(t, a);
@@ -4602,20 +4625,20 @@ function Yr(e, t, n) {
 	}
 	return r;
 }
-function Xr(e, t, n) {
+function Qr(e, t, n) {
 	let r = null;
-	for (let i of Yr(e, t, n)) (!r || i.value > r.value) && (r = {
+	for (let i of Zr(e, t, n)) (!r || i.value > r.value) && (r = {
 		t: i.start,
 		value: i.value
 	});
 	return r;
 }
-function Zr(e, t, n) {
+function $r(e, t, n) {
 	let r = 0, i = 0;
-	for (let a of Yr(e, t, n)) r += a.value * (a.end - a.start), i += a.end - a.start;
+	for (let a of Zr(e, t, n)) r += a.value * (a.end - a.start), i += a.end - a.start;
 	return i > 0 ? r / i : null;
 }
-function Qr(e, t) {
+function ei(e, t) {
 	let n = null;
 	for (let [r, i] of e.series) {
 		if (r > t) break;
@@ -4626,10 +4649,10 @@ function Qr(e, t) {
 		off: e.off.some(([e, n]) => e <= t && t < n)
 	};
 }
-function $r(e, t, n, r, i, a) {
+function ti(e, t, n, r, i, a) {
 	return [(Math.min(r, Math.max(n, e)) - n) / (r - n) * i, (100 - Math.min(100, Math.max(0, t))) / 100 * a];
 }
-function ei(e, t, n, r, i) {
+function ni(e, t, n, r, i) {
 	let a = "", o = "", s = [], c = () => {
 		if (s.length) {
 			let e = s.map(([e, t]) => `${e.toFixed(1)} ${t.toFixed(1)}`);
@@ -4637,9 +4660,9 @@ function ei(e, t, n, r, i) {
 		}
 		s = [];
 	}, l = null;
-	for (let a of Yr(e, t, n)) {
+	for (let a of Zr(e, t, n)) {
 		l !== a.start && c();
-		let [e, o] = $r(a.start, a.value, t, n, r, i), [u] = $r(a.end, a.value, t, n, r, i);
+		let [e, o] = ti(a.start, a.value, t, n, r, i), [u] = ti(a.end, a.value, t, n, r, i);
 		s.push([e, o], [u, o]), l = a.end;
 	}
 	return c(), {
@@ -4647,11 +4670,11 @@ function ei(e, t, n, r, i) {
 		area: o
 	};
 }
-function ti(e, t, n) {
+function ri(e, t, n) {
 	return (Math.min(n, Math.max(t, e)) - t) / (n - t) * 100;
 }
 // src/modulation-card.ts
-var ni = "vtherm-smart-boiler-modulation", ri = 1e3, ii = 140, ai = class extends k {
+var ii = "vtherm-smart-boiler-modulation", ai = 1e3, oi = 140, si = class extends k {
 	static {
 		this.properties = {
 			hass: { attribute: !1 },
@@ -4678,12 +4701,12 @@ var ni = "vtherm-smart-boiler-modulation", ri = 1e3, ii = 140, ai = class extend
 	render() {
 		let e = this.hass, t = this.installation;
 		if (!e || !t) return E;
-		let n = Kr(t, e.states);
+		let n = Jr(t, e.states);
 		if (n.kind === "not_mapped") return w`<section class="card">
         <h3>${this.t("modulation.title")}</h3>
         <p class="muted">${this.t("modulation.not_mapped")}</p>
       </section>`;
-		let r = this.status === "ready" && this.to > this.from ? qr(t, this.history ?? {}, this.from, this.to) : null, i = n.kind === "off" ? w`<span class="big off">${this.t("modulation.off")}</span>` : w`<span class="big">${this.percent(n.kind === "value" ? n.value : null)}</span>`;
+		let r = this.status === "ready" && this.to > this.from ? Yr(t, this.history ?? {}, this.from, this.to) : null, i = n.kind === "off" ? w`<span class="big off">${this.t("modulation.off")}</span>` : w`<span class="big">${this.percent(n.kind === "value" ? n.value : null)}</span>`;
 		return w`<section class="card">
       <h3>${this.t("modulation.title")}</h3>
       <div class="muted small">
@@ -4706,14 +4729,14 @@ var ni = "vtherm-smart-boiler-modulation", ri = 1e3, ii = 140, ai = class extend
     </section>`;
 	}
 	chart(e) {
-		let { from: t, to: n } = this, r = this.language, i = j(this.hass), { line: a, area: o } = ei(e.series, t, n, ri, ii), s = Gr.map((e) => `M0 ${((100 - e) / 100 * ii).toFixed(1)}H${ri}`).join(""), c = (e) => `${ti(e, t, n).toFixed(3)}%`, l = (e) => `${(100 - Math.min(100, Math.max(0, e))).toFixed(2)}%`, u = (e) => {
-			let r = ti(e, t, n);
+		let { from: t, to: n } = this, r = this.language, i = j(this.hass), { line: a, area: o } = ni(e.series, t, n, ai, oi), s = qr.map((e) => `M0 ${((100 - e) / 100 * oi).toFixed(1)}H${ai}`).join(""), c = (e) => `${ri(e, t, n).toFixed(3)}%`, l = (e) => `${(100 - Math.min(100, Math.max(0, e))).toFixed(2)}%`, u = (e) => {
+			let r = ri(e, t, n);
 			return r < 8 ? "start" : r > 92 ? "end" : "";
-		}, d = e.highest, f = this.at == null ? null : Qr(e, this.at);
+		}, d = e.highest, f = this.at == null ? null : ei(e, this.at);
 		return w`
       <div class="chart">
         <div class="yaxis" aria-hidden="true">
-          ${Gr.map((e) => w`<span style="top: ${100 - e}%">${e} %</span>`)}
+          ${qr.map((e) => w`<span style="top: ${100 - e}%">${e} %</span>`)}
         </div>
         <div class="plot-wrap">
           <div
@@ -4724,7 +4747,7 @@ var ni = "vtherm-smart-boiler-modulation", ri = 1e3, ii = 140, ai = class extend
 			mean: this.percent(e.mean)
 		})}
           >
-            <svg viewBox="0 0 ${ri} ${ii}" preserveAspectRatio="none" aria-hidden="true">
+            <svg viewBox="0 0 ${ai} ${oi}" preserveAspectRatio="none" aria-hidden="true">
               ${T`
                 <path class="grid" d=${s}></path>
                 <path class="area" d=${o}></path>
@@ -4733,7 +4756,7 @@ var ni = "vtherm-smart-boiler-modulation", ri = 1e3, ii = 140, ai = class extend
             </svg>
             ${d ? w`<span class="dot" style="left: ${c(d.t)}; top: ${l(d.value)}"></span>
                   <span
-                    class="mark ${d.value > 80 ? ti(d.t, t, n) > 85 ? "left" : "right" : u(d.t)}"
+                    class="mark ${d.value > 80 ? ri(d.t, t, n) > 85 ? "left" : "right" : u(d.t)}"
                     style="left: ${c(d.t)}; top: ${l(d.value)}"
                     >${this.percent(d.value)}</span
                   >` : E}
@@ -4955,15 +4978,15 @@ var ni = "vtherm-smart-boiler-modulation", ri = 1e3, ii = 140, ai = class extend
   `;
 	}
 };
-customElements.get("vtherm-smart-boiler-modulation") || customElements.define(ni, ai);
+customElements.get("vtherm-smart-boiler-modulation") || customElements.define(ii, si);
 // src/schematic.ts
 var Z = {
 	x: 0,
 	y: 70,
 	width: 1e3,
 	height: 500
-}, oi = 440, si = 540, Q = 150, ci = 470, li = 345, ui = 416, di = 216, fi = 396;
-function pi(e) {
+}, ci = 440, li = 540, Q = 150, ui = 470, di = 345, fi = 416, pi = 216, mi = 396;
+function hi(e) {
 	switch (e.type) {
 		case "single_tank": return "tank";
 		case "combi":
@@ -4972,7 +4995,7 @@ function pi(e) {
 	}
 	return e.dhw === "storage" ? "tank" : e.dhw === "combi" ? "instant" : "none";
 }
-function mi(e) {
+function gi(e) {
 	switch (e.control) {
 		case "passive_fixed": return "fixed_valve";
 		case "separate": return "other";
@@ -4980,18 +5003,18 @@ function mi(e) {
 		default: return "direct";
 	}
 }
-function hi(e) {
+function _i(e) {
 	let t = e.zones.some((e) => e.emitter === "underfloor"), n = e.zones.some((e) => e.emitter !== "underfloor");
 	return t && n ? ["radiator", "floor"] : t ? ["floor"] : ["radiator"];
 }
-function gi(e) {
+function vi(e) {
 	let t = (t) => e.states[e.installation.signals[t] ?? ""];
 	return t("dhw_active")?.state === "on" ? "dhw" : e.states[e.installation.entities.boiler_called ?? ""]?.state === "on" || t("flame")?.state === "on" ? "heat" : "idle";
 }
-function _i(e, t, n) {
+function yi(e, t, n) {
 	return `M${e - n} ${t}a${n} ${n} 0 1 0 ${2 * n} 0a${n} ${n} 0 1 0 ${-2 * n} 0`;
 }
-function vi(e, t, n) {
+function bi(e, t, n) {
 	let r = 8.25;
 	switch (n) {
 		case "left": return `M${e - 11} ${t - r}L${e} ${t}L${e - 11} ${t + r}Z`;
@@ -5000,7 +5023,7 @@ function vi(e, t, n) {
 		case "bottom": return `M${e - r} ${t + 11}L${e} ${t}L${e + r} ${t + 11}Z`;
 	}
 }
-function yi() {
+function xi() {
 	return {
 		body: "",
 		gray: "",
@@ -5025,29 +5048,29 @@ function yi() {
 		pumpOff: ""
 	};
 }
-function bi(e, t, n, r) {
+function Si(e, t, n, r) {
 	let i = 2 * n, a = Math.max(3, Math.round((i - 10) / 14.6) + 1), o = (i - 10) / (a - 1);
 	for (let i = 0; i < a; i++) {
 		let a = t - n + i * o;
 		e[r ? "radOn" : "radOff"] += `M${a.toFixed(1)} 296h10v88h-10Z`, r && (e.flow += `M${(a + 5).toFixed(1)} 300V380`);
 	}
 }
-function xi(e, t, n, r, i, a) {
+function Ci(e, t, n, r, i, a) {
 	let o = `M${r} 290V300H${t + n}V318H${t - n}V336H${t + n}V354H${t - n}V372H${i}V390`;
 	a ? (e.floorOn += o, e.flow += o) : e.floorOff += o;
 }
-function Si(e) {
+function wi(e) {
 	return Math.min(60, e / 2 - 8);
 }
-function Ci(e, t, n, r) {
+function Ti(e, t, n, r) {
 	let i = n - 25 - 13.75;
-	return e === "direct" ? t.length > 1 ? Math.min(i, n - Si(r) - .5) : Math.min(i, t[0] === "radiator" ? n - 41.5 : n - 42 - 3) : n - 68 - 3.5;
+	return e === "direct" ? t.length > 1 ? Math.min(i, n - wi(r) - .5) : Math.min(i, t[0] === "radiator" ? n - 41.5 : n - 42 - 3) : n - 68 - 3.5;
 }
-function wi(e, t, n) {
-	let r = yi(), i = (e, t, n) => {
+function Ei(e, t, n) {
+	let r = xi(), i = (e, t, n) => {
 		r[t] += e, n && (r.flow += e);
-	}, a = t === "heat", o = pi(e.boiler), s = o === "tank", c = t === "dhw" && s, l = si / Math.max(1, e.circuits.length), u = e.circuits.map((e, t) => {
-		let r = mi(e), i = hi(e), o = oi + l * (t + .5);
+	}, a = t === "heat", o = hi(e.boiler), s = o === "tank", c = t === "dhw" && s, l = li / Math.max(1, e.circuits.length), u = e.circuits.map((e, t) => {
+		let r = gi(e), i = _i(e), o = ci + l * (t + .5);
 		return {
 			id: e.id,
 			name: e.name,
@@ -5055,17 +5078,17 @@ function wi(e, t, n) {
 			emitters: i,
 			active: a && n.has(e.id),
 			cx: o,
-			left: Ci(r, i, o, l),
+			left: Ti(r, i, o, l),
 			setting: e.fixed_temperature,
 			need: e.needed
 		};
 	}), d = u.length ? u[u.length - 1].cx - 25 : 300, f = u.length ? u[u.length - 1].cx + 35 : 300;
 	r.body += "M60 124a14 14 0 0 1 14-14h122a14 14 0 0 1 14 14v222a14 14 0 0 1-14 14h-122a14 14 0 0 1-14-14Z";
 	let p = a || c;
-	if (i(`M210 ${Q}H300`, p ? "red" : "gray", p), i(`M300 ${Q}H${d}`, a ? "red" : "gray", a), i(`M${f} ${ci}H300`, a ? "blue" : "gray", a), i(`M300 ${ci}H135V360`, p ? "blue" : "gray", p), s) {
+	if (i(`M210 ${Q}H300`, p ? "red" : "gray", p), i(`M300 ${Q}H${d}`, a ? "red" : "gray", a), i(`M${f} ${ui}H300`, a ? "blue" : "gray", a), i(`M300 ${ui}H135V360`, p ? "blue" : "gray", p), s) {
 		r.body += "M255 205a45 10 0 0 1 90 0V410a45 10 0 0 1-90 0Z", i("M300 161V228", c ? "red" : "gray", c);
 		let e = "M300 228H272V243H328V258H272V273H328V288H272V303H328V318H272V333H328V348H300V412";
-		c ? (r.coilOn += e, r.flow += e) : r.coilOff += e, i(`M300 412V${ci}`, c ? "blue" : "gray", c), r.tapHot += `M${li} ${di}H404`, r.arrRed += `M402 209L${ui} ${di}L402 223Z`, r.tapCold += `M${ui} ${fi}H${li}`, r.arrBlue += `M408 389L394 ${fi}L408 403Z`, r[p ? "valveOn" : "valveOff"] += vi(300, Q, "left"), r[a ? "valveOn" : "valveOff"] += vi(300, Q, "right"), r[c ? "valveOn" : "valveOff"] += vi(300, Q, "bottom");
+		c ? (r.coilOn += e, r.flow += e) : r.coilOff += e, i(`M300 412V${ui}`, c ? "blue" : "gray", c), r.tapHot += `M${di} ${pi}H404`, r.arrRed += `M402 209L${fi} ${pi}L402 223Z`, r.tapCold += `M${fi} ${mi}H${di}`, r.arrBlue += `M408 389L394 ${mi}L408 403Z`, r[p ? "valveOn" : "valveOff"] += bi(300, Q, "left"), r[a ? "valveOn" : "valveOff"] += bi(300, Q, "right"), r[c ? "valveOn" : "valveOff"] += bi(300, Q, "bottom");
 	} else o === "instant" && (i("M60 300H30", "red", t === "dhw"), r.arrRed += "M32 292L18 300L32 308Z", i("M16 330H50", "blue", t === "dhw"), r.arrBlue += "M48 322L62 330L48 338Z");
 	for (let e of u) {
 		let t = e.cx - 25, n = e.cx + 35, a = e.active, o = e.kind !== "direct";
@@ -5075,16 +5098,16 @@ function wi(e, t, n) {
 				"top",
 				"bottom",
 				"left"
-			]) r[a ? "valveOn" : "valveOff"] += vi(t, 205, e);
+			]) r[a ? "valveOn" : "valveOff"] += bi(t, 205, e);
 			i(`M${n} 432H${e.cx - 68}V205H${t - 11}`, a ? "blue" : "gray", a);
 		} else i(`M${t} ${Q}V290`, a ? "red" : "gray", a);
-		r.pumps += _i(t, 252, 13), r[a ? "pumpOn" : "pumpOff"] += `M${t - 7} 246L${t + 7} 246L${t} 260Z`;
+		r.pumps += yi(t, 252, 13), r[a ? "pumpOn" : "pumpOff"] += `M${t - 7} 246L${t + 7} 246L${t} 260Z`;
 		let s = a ? o ? "mix" : "red" : "gray";
 		if (e.emitters.length > 1) {
-			let t = Si(l), o = (t - 4) / 2, c = e.cx - t + o, u = e.cx + t - o;
-			i(`M${e.cx - t + 3} 290H${e.cx + t - 3}`, s, a), bi(r, c, o, a), xi(r, u, o, u - o, u + o, a), i(`M${e.cx - t + 3} 390H${Math.max(n, e.cx + t - 3)}`, a ? "blue" : "gray", a);
-		} else e.emitters[0] === "radiator" ? (i(`M${t} 290H${e.cx + 38}`, s, a), bi(r, e.cx + .5, 41.5, a), i(`M${e.cx - 38} 390H${n}`, a ? "blue" : "gray", a)) : xi(r, e.cx, 42, t, n, a);
-		i(`M${n} 390V${ci}`, a ? "blue" : "gray", a);
+			let t = wi(l), o = (t - 4) / 2, c = e.cx - t + o, u = e.cx + t - o;
+			i(`M${e.cx - t + 3} 290H${e.cx + t - 3}`, s, a), Si(r, c, o, a), Ci(r, u, o, u - o, u + o, a), i(`M${e.cx - t + 3} 390H${Math.max(n, e.cx + t - 3)}`, a ? "blue" : "gray", a);
+		} else e.emitters[0] === "radiator" ? (i(`M${t} 290H${e.cx + 38}`, s, a), Si(r, e.cx + .5, 41.5, a), i(`M${e.cx - 38} 390H${n}`, a ? "blue" : "gray", a)) : Ci(r, e.cx, 42, t, n, a);
+		i(`M${n} 390V${ui}`, a ? "blue" : "gray", a);
 	}
 	return {
 		paths: r,
@@ -5092,8 +5115,8 @@ function wi(e, t, n) {
 		hotWater: o
 	};
 }
-function Ti(e) {
-	let { installation: t, states: n, language: r, t: i } = e, a = gi(e), o = t.circuits.length === 1 ? [t.circuits[0].id] : [], { paths: s, circuits: c, hotWater: l } = wi(t, a, /* @__PURE__ */ new Set([...hn(e), ...o])), u = (e) => n[t.signals[e] ?? ""], d = u("flame")?.state === "on", f = [{
+function Di(e) {
+	let { installation: t, states: n, language: r, t: i } = e, a = vi(e), o = t.circuits.length === 1 ? [t.circuits[0].id] : [], { paths: s, circuits: c, hotWater: l } = Ei(t, a, /* @__PURE__ */ new Set([...hn(e), ...o])), u = (e) => n[t.signals[e] ?? ""], d = u("flame")?.state === "on", f = [{
 		kind: "inside",
 		x: 135,
 		y: 132,
@@ -5211,11 +5234,11 @@ function Ti(e) {
 	};
 }
 // src/schematic-card.ts
-var Ei = "vtherm-smart-boiler-schematic", Di = "M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2.2 1-3.6 2.2-4.8.3 1.6 1 2.6 2 3.1C11 9 11.3 6 12 3z";
-function Oi(e, t, n) {
+var Oi = "vtherm-smart-boiler-schematic", ki = "M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2.2 1-3.6 2.2-4.8.3 1.6 1 2.6 2 3.1C11 9 11.3 6 12 3z";
+function Ai(e, t, n) {
 	return `${((e - t) / n * 100).toFixed(2)}%`;
 }
-var ki = class extends k {
+var ji = class extends k {
 	static {
 		this.properties = {
 			hass: { attribute: !1 },
@@ -5238,7 +5261,7 @@ var ki = class extends k {
 	render() {
 		let e = this.inputs();
 		if (!e) return E;
-		let t = Ti(e), { paths: n } = t, r = t.circuits.filter((e) => e.active).map((e) => e.name), i = t.labels[1]?.text ?? "", a = `${Z.x} ${Z.y} ${Z.width} ${Z.height}`;
+		let t = Di(e), { paths: n } = t, r = t.circuits.filter((e) => e.active).map((e) => e.name), i = t.labels[1]?.text ?? "", a = `${Z.x} ${Z.y} ${Z.width} ${Z.height}`;
 		return w`
       <section class="card">
         <h3>${this.t("schematic.title")}</h3>
@@ -5293,12 +5316,12 @@ var ki = class extends k {
             class="flame ${t.flame ? "lit" : ""}"
             viewBox="0 0 24 24"
             aria-hidden="true"
-            style="left: ${Oi(135, Z.x, Z.width)}; top: ${Oi(185, Z.y, Z.height)}"
+            style="left: ${Ai(135, Z.x, Z.width)}; top: ${Ai(185, Z.y, Z.height)}"
           >
-            <path d=${Di}></path>
+            <path d=${ki}></path>
           </svg>
           ${t.labels.map((e) => {
-			let t = e.room == null ? "" : `; max-width: ${Oi(e.room, 0, Z.width)}`, n = `left: ${Oi(e.x, Z.x, Z.width)}; top: ${Oi(e.y, Z.y, Z.height)}${t}`;
+			let t = e.room == null ? "" : `; max-width: ${Ai(e.room, 0, Z.width)}`, n = `left: ${Ai(e.x, Z.x, Z.width)}; top: ${Ai(e.y, Z.y, Z.height)}${t}`;
 			return e.caption ? w`<span class="captioned" style=${n}
                   ><span class="text">${e.caption}</span><span class="${e.kind}">${e.text}</span></span
                 >` : w`<span
@@ -5630,15 +5653,15 @@ var ki = class extends k {
   `;
 	}
 };
-customElements.get("vtherm-smart-boiler-schematic") || customElements.define(Ei, ki);
+customElements.get("vtherm-smart-boiler-schematic") || customElements.define(Oi, ji);
 // src/thresholds.ts
-var Ai = ["devices", "power"];
-function ji(e) {
+var Mi = ["devices", "power"];
+function Ni(e) {
 	return typeof e == "number" && Number.isFinite(e) ? e : null;
 }
-function Mi(e, t) {
+function Pi(e, t) {
 	let n = e.vt_thresholds;
-	return n ? Ai.flatMap((e) => {
+	return n ? Mi.flatMap((e) => {
 		let r = n[e];
 		if (!r) return [];
 		let i = t[r], a = i?.attributes ?? {};
@@ -5648,18 +5671,18 @@ function Mi(e, t) {
 			found: i != null,
 			value: L(i?.state),
 			unit: typeof a.unit_of_measurement == "string" ? a.unit_of_measurement : "",
-			min: ji(a.min),
-			max: ji(a.max),
-			step: ji(a.step)
+			min: Ni(a.min),
+			max: Ni(a.max),
+			step: Ni(a.step)
 		}];
 	}) : [];
 }
-function Ni(e, t) {
+function Fi(e, t) {
 	let n = t.trim().replace(",", "."), r = Number(n);
 	return n === "" || !Number.isFinite(r) || e.min != null && r < e.min || e.max != null && r > e.max ? null : r;
 }
 // src/thresholds-tile.ts
-var Pi = "vtherm-smart-boiler-vt-thresholds", Fi = "/config/integrations/integration/vtherm_smart_boiler", Ii = class extends k {
+var Ii = "vtherm-smart-boiler-vt-thresholds", Li = "/config/integrations/integration/vtherm_smart_boiler", Ri = class extends k {
 	static {
 		this.properties = {
 			hass: { attribute: !1 },
@@ -5687,7 +5710,7 @@ var Pi = "vtherm-smart-boiler-vt-thresholds", Fi = "/config/integrations/integra
 		return `${R(e.value, this.language, t)}${e.unit ? ` ${e.unit}` : ""}`;
 	}
 	async set(e) {
-		let t = Ni(e, this.typed[e.key] ?? "");
+		let t = Fi(e, this.typed[e.key] ?? "");
 		if (t != null && this.hass) {
 			this.busy = !0, this.note = "";
 			try {
@@ -5707,24 +5730,24 @@ var Pi = "vtherm-smart-boiler-vt-thresholds", Fi = "/config/integrations/integra
 		}
 	}
 	open(e) {
-		e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || (e.preventDefault(), window.history.pushState(null, "", Fi), window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: !1 } })));
+		e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || (e.preventDefault(), window.history.pushState(null, "", Li), window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: !1 } })));
 	}
 	render() {
 		let e = this.installation;
 		if (!this.hass || !e || e.vt_thresholds == null) return E;
-		let t = Mi(e, this.hass.states);
+		let t = Pi(e, this.hass.states);
 		return w`<section class="card" aria-labelledby="vt-title">
       <div class="label" id="vt-title">${this.t("vt_thresholds.title")}</div>
       ${t.length ? w`<div class="rows">${t.map((e) => this.row(e))}</div>
             <p class="muted small">${this.t("vt_thresholds.hint")}</p>` : w`<p class="muted small">${this.t("vt_thresholds.none")}</p>`}
       ${this.note ? w`<p class="problem small" role="alert">${this.note}</p>` : E}
-      ${this.isAdmin && !t.length ? w`<a class="small" href=${Fi} @click=${(e) => this.open(e)}
+      ${this.isAdmin && !t.length ? w`<a class="small" href=${Li} @click=${(e) => this.open(e)}
             >${this.t("vt_thresholds.settings")}</a
           >` : E}
     </section>`;
 	}
 	row(e) {
-		let t = this.t(`vt_thresholds.${e.key}`), n = this.typed[e.key], r = n ?? (e.value == null ? "" : String(e.value)), i = n != null && Ni(e, n) != null && Ni(e, n) !== e.value;
+		let t = this.t(`vt_thresholds.${e.key}`), n = this.typed[e.key], r = n ?? (e.value == null ? "" : String(e.value)), i = n != null && Fi(e, n) != null && Fi(e, n) !== e.value;
 		return w`<div class="row">
       <div>
         <div class="muted small">${t}</div>
@@ -5861,9 +5884,9 @@ var Pi = "vtherm-smart-boiler-vt-thresholds", Fi = "/config/integrations/integra
   `;
 	}
 };
-customElements.get("vtherm-smart-boiler-vt-thresholds") || customElements.define(Pi, Ii);
+customElements.get("vtherm-smart-boiler-vt-thresholds") || customElements.define(Ii, Ri);
 // src/timeline-card.ts
-var Li = "vtherm-smart-boiler-timeline", Ri = 1e3, zi = 170, $ = 720, Bi = 100, Vi = class extends k {
+var zi = "vtherm-smart-boiler-timeline", Bi = 1e3, Vi = 170, $ = 720, Hi = 100, Ui = class extends k {
 	static {
 		this.properties = {
 			hass: { attribute: !1 },
@@ -5914,7 +5937,7 @@ var Li = "vtherm-smart-boiler-timeline", Ri = 1e3, zi = 170, $ = 720, Bi = 100, 
 		let e = this.at == null ? 0 : this.stepOf(this.at);
 		this.playing = !0, this.emit(this.timeOf(e)), this.timer = window.setInterval(() => {
 			e += this.speed, e >= $ ? (this.stop(), this.emit(null)) : this.emit(this.timeOf(e));
-		}, Bi);
+		}, Hi);
 	}
 	render() {
 		if (!this.installation || !this.hass) return E;
@@ -5964,8 +5987,8 @@ var Li = "vtherm-smart-boiler-timeline", Ri = 1e3, zi = 170, $ = 720, Bi = 100, 
 			l,
 			u,
 			d
-		].map(Ot)), m = (e) => jt(Ot(e), r, i, f, p, Ri, zi), h = (e) => `${((e - r) / (i - r) * 100).toFixed(3)}%`, g = (e, t) => `${Math.max(.25, (t - e) / (i - r) * 100).toFixed(3)}%`, _ = [];
-		for (let e = f; e <= p; e += 10) _.push(`M0 ${((p - e) / (p - f) * zi).toFixed(1)}H${Ri}`);
+		].map(Ot)), m = (e) => jt(Ot(e), r, i, f, p, Bi, Vi), h = (e) => `${((e - r) / (i - r) * 100).toFixed(3)}%`, g = (e, t) => `${Math.max(.25, (t - e) / (i - r) * 100).toFixed(3)}%`, _ = [];
+		for (let e = f; e <= p; e += 10) _.push(`M0 ${((p - e) / (p - f) * Vi).toFixed(1)}H${Bi}`);
 		let v = h(this.at ?? i), y = this.at ?? i, b = (e) => kt(e, y), ee = St(t, n, r, i, y);
 		return w`
       <div class="legend">
@@ -5981,7 +6004,7 @@ var Li = "vtherm-smart-boiler-timeline", Ri = 1e3, zi = 170, $ = 720, Bi = 100, 
         </div>
         <div class="plot-wrap">
           <div class="plot" role="img" aria-label=${this.t("timeline.title")}>
-            <svg viewBox="0 0 ${Ri} ${zi}" preserveAspectRatio="none" aria-hidden="true">
+            <svg viewBox="0 0 ${Bi} ${Vi}" preserveAspectRatio="none" aria-hidden="true">
               ${T`
                 <path class="grid" d=${_.join("")}></path>
                 <path class="dhw-setpoint" d=${m(d)}></path>
@@ -6286,15 +6309,15 @@ var Li = "vtherm-smart-boiler-timeline", Ri = 1e3, zi = 170, $ = 720, Bi = 100, 
   `;
 	}
 };
-customElements.get("vtherm-smart-boiler-timeline") || customElements.define(Li, Vi);
+customElements.get("vtherm-smart-boiler-timeline") || customElements.define(zi, Ui);
 // src/overview.ts
-var Hi = "vtherm-smart-boiler-overview", Ui = "/config/integrations/integration/vtherm_smart_boiler", Wi = [
+var Wi = "vtherm-smart-boiler-overview", Gi = "/config/integrations/integration/vtherm_smart_boiler", Ki = [
 	"status",
 	"schematic",
 	"curve",
 	"timeline",
 	"modulation"
-], Gi = ["timeline", "modulation"], Ki = "M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2.2 1-3.6 2.2-4.8.3 1.6 1 2.6 2 3.1C11 9 11.3 6 12 3z", qi = class extends k {
+], qi = ["timeline", "modulation"], Ji = "M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2.2 1-3.6 2.2-4.8.3 1.6 1 2.6 2 3.1C11 9 11.3 6 12 3z", Yi = class extends k {
 	static {
 		this.properties = {
 			hass: { attribute: !1 },
@@ -6307,12 +6330,12 @@ var Hi = "vtherm-smart-boiler-overview", Ui = "/config/integrations/integration/
 		};
 	}
 	constructor() {
-		super(), this.textsFor = "", this.window = [0, 0], this.historyAsked = !1, this.parts = Wi, this.history = null, this.historyStatus = "loading", this.at = null, this.texts = null;
+		super(), this.textsFor = "", this.window = [0, 0], this.historyAsked = !1, this.parts = Ki, this.history = null, this.historyStatus = "loading", this.at = null, this.texts = null;
 	}
 	willUpdate(e) {
 		let t = this.hass;
 		t?.loadBackendTranslation && this.textsFor !== t.language && (this.textsFor = t.language, t.loadBackendTranslation("entity", K).then((e) => this.texts = e, () => this.texts = null));
-		let n = Gi.some((e) => this.parts.includes(e));
+		let n = qi.some((e) => this.parts.includes(e));
 		if (this.hass && this.installation && n && !this.historyAsked) this.historyAsked = !0, this.askHistory();
 		else if (e.has("hass") && this.hass && this.installation && this.history) {
 			let e = Date.now();
@@ -6430,7 +6453,7 @@ var Hi = "vtherm-smart-boiler-overview", Ui = "/config/integrations/integration/
             aria-label=${this.t(`status.heat_${e.heat}`)}
             title=${this.t(`status.heat_${e.heat}`)}
           >
-            <svg viewBox="0 0 24 24"><path d=${Ki}></path></svg>
+            <svg viewBox="0 0 24 24"><path d=${Ji}></path></svg>
           </div>
           <div class="words">
             <div class="title-row">
@@ -6448,7 +6471,7 @@ var Hi = "vtherm-smart-boiler-overview", Ui = "/config/integrations/integration/
               <span class="pill ${t.on ? "on" : ""}" role="status">
                 ${t.on ? this.t("control.on") : this.t("control.off")}
               </span>
-              ${i ? w`<button class="text" @click=${() => this.open(Ui)}>
+              ${i ? w`<button class="text" @click=${() => this.open(Gi)}>
                     ${this.t("control.settings")}
                   </button>` : E}
             </div>` : E}
@@ -6666,9 +6689,9 @@ var Hi = "vtherm-smart-boiler-overview", Ui = "/config/integrations/integration/
   `;
 	}
 };
-customElements.get("vtherm-smart-boiler-overview") || customElements.define(Hi, qi);
+customElements.get("vtherm-smart-boiler-overview") || customElements.define(Wi, Yi);
 // src/cards.ts
-var Ji = [
+var Xi = [
 	{
 		part: "status",
 		tag: "vtherm-smart-boiler-status-card",
@@ -6699,7 +6722,7 @@ var Ji = [
 		size: 6,
 		columns: 6
 	}
-], Yi = class extends k {
+], Zi = class extends k {
 	static {
 		this.properties = {
 			hass: { attribute: !1 },
@@ -6707,7 +6730,7 @@ var Ji = [
 		};
 	}
 	constructor() {
-		super(), this.kind = Ji[0], this.requested = !1, this.load = { kind: "loading" };
+		super(), this.kind = Xi[0], this.requested = !1, this.load = { kind: "loading" };
 	}
 	setConfig(e) {}
 	getCardSize() {
@@ -6777,8 +6800,8 @@ var Ji = [
   `;
 	}
 };
-function Xi(e) {
-	for (let e of Ji) customElements.get(e.tag) || customElements.define(e.tag, class extends Yi {
+function Qi(e) {
+	for (let e of Xi) customElements.get(e.tag) || customElements.define(e.tag, class extends Zi {
 		constructor(...t) {
 			super(...t), this.kind = e;
 		}
@@ -6788,7 +6811,7 @@ function Xi(e) {
 	});
 	let t = window;
 	t.customCards = t.customCards ?? [];
-	for (let n of Ji) {
+	for (let n of Xi) {
 		if (t.customCards.some((e) => e.type === n.tag)) continue;
 		let r = {
 			type: n.tag,
@@ -6806,9 +6829,9 @@ function Xi(e) {
 		}), t.customCards.push(r);
 	}
 }
-Xi(() => document.documentElement.lang || navigator.language);
+Qi(() => document.documentElement.lang || navigator.language);
 // src/journal-view.ts
-var Zi = "vtherm-smart-boiler-journal", Qi = 6e4, $i = 100, ea = 1e3, ta = 64, na = class extends k {
+var $i = "vtherm-smart-boiler-journal", ea = 6e4, ta = 100, na = 1e3, ra = 64, ia = class extends k {
 	static {
 		this.properties = {
 			hass: { attribute: !1 },
@@ -6825,10 +6848,10 @@ var Zi = "vtherm-smart-boiler-journal", Qi = 6e4, $i = 100, ea = 1e3, ta = 64, n
 		};
 	}
 	constructor() {
-		super(), this.now = Date.now(), this.texts = null, this.answer = null, this.error = "", this.days = 1, this.zoom = null, this.groups = new Set(Lt), this.hovered = "", this.selection = null, this.limit = $i;
+		super(), this.now = Date.now(), this.texts = null, this.answer = null, this.error = "", this.days = 1, this.zoom = null, this.groups = new Set(Lt), this.hovered = "", this.selection = null, this.limit = ta;
 	}
 	connectedCallback() {
-		super.connectedCallback(), this.timer = window.setInterval(() => void this.fetchJournal(), Qi);
+		super.connectedCallback(), this.timer = window.setInterval(() => void this.fetchJournal(), ea);
 	}
 	disconnectedCallback() {
 		super.disconnectedCallback(), window.clearInterval(this.timer);
@@ -6857,11 +6880,11 @@ var Zi = "vtherm-smart-boiler-journal", Qi = 6e4, $i = 100, ea = 1e3, ta = 64, n
 		return this.zoom ?? [this.now - this.days * 864e5, this.now];
 	}
 	choose(e) {
-		this.days = e, this.zoom = null, this.limit = $i, this.now = Date.now();
+		this.days = e, this.zoom = null, this.limit = ta, this.now = Date.now();
 	}
 	toggle(e) {
 		let t = new Set(this.groups);
-		t.has(e) ? t.delete(e) : t.add(e), this.groups = t, this.limit = $i;
+		t.has(e) ? t.delete(e) : t.add(e), this.groups = t, this.limit = ta;
 	}
 	reasons(e) {
 		return (e ?? []).map((e) => q(this.texts, "sensor", "control_state", `state_attributes.reasons.state.${e}`, e)).join(", ");
@@ -6963,10 +6986,10 @@ var Zi = "vtherm-smart-boiler-journal", Qi = 6e4, $i = 100, ea = 1e3, ta = 64, n
 		let t = this.selection;
 		if (this.selection = null, !t) return;
 		let [n, r] = [Math.min(...t), Math.max(...t)], i = e[0] + n * (e[1] - e[0]), a = e[0] + r * (e[1] - e[0]);
-		r - n >= .02 && a - i >= 6e5 && (this.zoom = [i, a], this.limit = $i);
+		r - n >= .02 && a - i >= 6e5 && (this.zoom = [i, a], this.limit = ta);
 	}
 	lanes(e, t) {
-		let [n, r] = t, i = e.filter((e) => e.at * 1e3 >= n && e.at * 1e3 <= r), a = Ut(e, n, r), o = Ht(e, n, r), s = Wt(e, n, r), c = [...new Set(s.map((e) => e.subject))].sort(), l = Math.max(1, Math.min(4, c.length)), u = Gt(e, n, r), [d, f] = Jt(u), p = (e) => (e - n) / (r - n) * ea, m = (e) => 60 - (e - d) / (f - d) * 56, h = "", g = null;
+		let [n, r] = t, i = e.filter((e) => e.at * 1e3 >= n && e.at * 1e3 <= r), a = Ut(e, n, r), o = Ht(e, n, r), s = Wt(e, n, r), c = [...new Set(s.map((e) => e.subject))].sort(), l = Math.max(1, Math.min(4, c.length)), u = Gt(e, n, r), [d, f] = Jt(u), p = (e) => (e - n) / (r - n) * na, m = (e) => 60 - (e - d) / (f - d) * 56, h = "", g = null;
 		for (let [e, t] of u) t == null ? g = null : (h += g == null ? `M${p(e).toFixed(1)},${m(t).toFixed(1)}` : `H${p(e).toFixed(1)}V${m(t).toFixed(1)}`, g = t);
 		let _ = this.offsetWidth > 0 && this.offsetWidth < 600, v = qt(n, r, this.language, _, j(this.hass)), y = this.selection, b = i.filter((e) => this.groups.has(zt(e)));
 		return w`<div class="chart">
@@ -7005,7 +7028,7 @@ var Zi = "vtherm-smart-boiler-journal", Qi = 6e4, $i = 100, ea = 1e3, ta = 64, n
           ${o.map((e) => w`<span class="span call" style=${this.spanStyle(e, t)}></span>`)}
         </div>
         <div class="track lane-water">
-          <svg viewBox="0 0 ${ea} ${ta}" preserveAspectRatio="none" aria-hidden="true">
+          <svg viewBox="0 0 ${na} ${ra}" preserveAspectRatio="none" aria-hidden="true">
             ${h ? T`<path class="water" d=${h}></path>` : E}
           </svg>
           ${this.groups.has("water") ? i.filter((e) => e.kind === "circuit_need").map((e) => this.marker(e, t, "need")) : E}
@@ -7095,7 +7118,7 @@ var Zi = "vtherm-smart-boiler-journal", Qi = 6e4, $i = 100, ea = 1e3, ta = 64, n
                   </li>`;
 		})}
               </ol>
-              ${r.length > this.limit ? w`<button class="more" @click=${() => this.limit += $i}>
+              ${r.length > this.limit ? w`<button class="more" @click=${() => this.limit += ta}>
                     ${this.t("journal.more", { count: String(r.length - this.limit) })}
                   </button>` : E}` : E}
       </section>
@@ -7254,7 +7277,7 @@ var Zi = "vtherm-smart-boiler-journal", Qi = 6e4, $i = 100, ea = 1e3, ta = 64, n
       height: 28px;
     }
     .lane-water {
-      height: ${ta}px;
+      height: ${ra}px;
     }
     .tracks {
       position: relative;
@@ -7445,9 +7468,9 @@ var Zi = "vtherm-smart-boiler-journal", Qi = 6e4, $i = 100, ea = 1e3, ta = 64, n
   `;
 	}
 };
-customElements.get("vtherm-smart-boiler-journal") || customElements.define(Zi, na);
+customElements.get("vtherm-smart-boiler-journal") || customElements.define($i, ia);
 // src/status-view.ts
-var ra = "vtherm-smart-boiler-status", ia = [[
+var aa = "vtherm-smart-boiler-status", oa = [[
 	"loss_coefficient",
 	"reset_loss_coefficient",
 	3
@@ -7455,7 +7478,7 @@ var ra = "vtherm-smart-boiler-status", ia = [[
 	"heating_threshold",
 	"reset_heating_threshold",
 	1
-]], aa = {
+]], sa = {
 	alarm: "!",
 	warning: "!",
 	unknown: "?",
@@ -7468,7 +7491,7 @@ var ra = "vtherm-smart-boiler-status", ia = [[
 	missing: "?",
 	data: "…",
 	fine: "✓"
-}, oa = class extends k {
+}, ca = class extends k {
 	static {
 		this.properties = {
 			hass: { attribute: !1 },
@@ -7558,7 +7581,7 @@ var ra = "vtherm-smart-boiler-status", ia = [[
             ${i.map((e) => {
 			let t = this.reasonValue(e), n = this.reasonNote(e);
 			return w`<li class="row">
-                <span class="mark ${e.kind}" aria-hidden="true">${aa[e.kind]}</span>
+                <span class="mark ${e.kind}" aria-hidden="true">${sa[e.kind]}</span>
                 <span class="what">
                   <span>${q(this.texts, "sensor", "verdict", `state_attributes.reasons.state.${e.code}`, e.code)}</span>
                   ${t ? w`<span class="muted small value">${t}</span>` : E}
@@ -7589,7 +7612,7 @@ var ra = "vtherm-smart-boiler-status", ia = [[
 		let t = e.severity === "clear" ? "" : this.alarmReason(e), n = q(this.texts, "binary_sensor", e.key, "state_attributes.limit.name", ""), r = [t, e.limit != null && e.severity !== "clear" && n ? `${n}: ${this.number(e.limit, e.limit % 1 == 0 ? 0 : 1)}` : ""].filter(Boolean).join(" · ");
 		return w`<li>
       <button class="row action" @click=${() => this.moreInfo(e.entityId)}>
-        <span class="mark ${e.severity}" aria-hidden="true">${aa[e.severity]}</span>
+        <span class="mark ${e.severity}" aria-hidden="true">${sa[e.severity]}</span>
         <span class="what">
           <span>${this.nameOf("binary_sensor", e.key)}</span>
           ${r ? w`<span class="muted small">${r}</span>` : E}
@@ -7631,7 +7654,7 @@ var ra = "vtherm-smart-boiler-status", ia = [[
       ${n.length ? w`<ul class="rows">
             ${n.map((e) => w`<li>
                 <button class="row action" @click=${() => this.moreInfo(this.installation?.signals[e.signal])}>
-                  <span class="mark ${e.status}" aria-hidden="true">${aa[e.status]}</span>
+                  <span class="mark ${e.status}" aria-hidden="true">${sa[e.status]}</span>
                   <span class="what"><span>${i(e.signal)}</span></span>
                   <span class="chip ${e.status}">${this.t(`checks.signal_${e.status}`)}</span>
                 </button>
@@ -7676,7 +7699,7 @@ var ra = "vtherm-smart-boiler-status", ia = [[
 		return w`<section class="card">
       <div class="head"><h3>${this.t("checks.building")}</h3></div>
       <p class="muted small">${this.t("checks.building_hint")}</p>
-      <div class="buildings">${ia.map((e) => this.buildingRow(e))}</div>
+      <div class="buildings">${oa.map((e) => this.buildingRow(e))}</div>
       ${this.isAdmin ? E : w`<p class="muted small">${this.t("checks.admin_only")}</p>`}
       ${this.error ? w`<p class="error" role="alert">${this.error}</p>` : E}
     </section>`;
@@ -8018,9 +8041,9 @@ var ra = "vtherm-smart-boiler-status", ia = [[
   `;
 	}
 };
-customElements.get("vtherm-smart-boiler-status") || customElements.define(ra, oa);
+customElements.get("vtherm-smart-boiler-status") || customElements.define(aa, ca);
 // src/use.ts
-function sa(e) {
+function la(e) {
 	let t = (e) => e == null ? e : e * pt(1);
 	return {
 		...e,
@@ -8030,28 +8053,28 @@ function sa(e) {
 		high: t(e.high)
 	};
 }
-function ca(e) {
+function ua(e) {
 	return e.per_degree_day != null && e.low != null && e.high != null ? [e.low, e.high] : null;
 }
-var la = 7;
-function ua(e) {
-	return e ? e.per_degree_day == null ? e.days < la ? "days" : e.gas == null ? "gas" : e.degree_days == null ? "degree_days" : "mild" : null : "no_week";
+var da = 7;
+function fa(e) {
+	return e ? e.per_degree_day == null ? e.days < da ? "days" : e.gas == null ? "gas" : e.degree_days == null ? "degree_days" : "mild" : null : "no_week";
 }
-function da(e) {
-	return e ? e.degree_days == null ? e.days < la ? "days" : "degree_days" : null : "no_week";
+function pa(e) {
+	return e ? e.degree_days == null ? e.days < da ? "days" : "degree_days" : null : "no_week";
 }
-var fa = [
+var ma = [
 	"weather",
 	"dhw",
 	"settings",
 	"other"
 ];
-function pa(e) {
-	let t = e.contributions ?? {}, n = Array.isArray(e.not_judged) ? e.not_judged : [], r = fa.map((e) => {
+function ha(e) {
+	let t = e.contributions ?? {}, n = Array.isArray(e.not_judged) ? e.not_judged : [], r = ma.map((e) => {
 		let n = t[e];
 		return typeof n == "number" && Number.isFinite(n) ? n : null;
 	}), i = Math.max(0, ...r.map((e) => Math.abs(e ?? 0)));
-	return fa.map((t, a) => {
+	return ma.map((t, a) => {
 		let o = r[a];
 		return {
 			cause: t,
@@ -8063,18 +8086,18 @@ function pa(e) {
 		};
 	});
 }
-function ma(e) {
-	let t = Math.max(0, ...e.map((e) => ca(e)?.[1] ?? e.per_degree_day ?? 0));
+function ga(e) {
+	let t = Math.max(0, ...e.map((e) => ua(e)?.[1] ?? e.per_degree_day ?? 0));
 	if (t <= 0) return 1;
 	let n = t > 5 ? 2 : t > 1 ? 1 : .2;
 	return Math.ceil(t * 1.1 / n) * n;
 }
 // src/use-view.ts
-var ha = "vtherm-smart-boiler-use";
-function ga(e) {
+var _a = "vtherm-smart-boiler-use";
+function va(e) {
 	return Math.abs(e) < 1 ? 2 : 1;
 }
-var _a = 18e5, va = class extends k {
+var ya = 18e5, ba = class extends k {
 	static {
 		this.properties = {
 			hass: { attribute: !1 },
@@ -8088,7 +8111,7 @@ var _a = 18e5, va = class extends k {
 		super(), this.weeks = null, this.error = "", this.hovered = "";
 	}
 	connectedCallback() {
-		super.connectedCallback(), this.timer = window.setInterval(() => void this.fetchWeeks(), _a);
+		super.connectedCallback(), this.timer = window.setInterval(() => void this.fetchWeeks(), ya);
 	}
 	disconnectedCallback() {
 		super.disconnectedCallback(), window.clearInterval(this.timer);
@@ -8102,7 +8125,7 @@ var _a = 18e5, va = class extends k {
 				type: "vtherm_smart_boiler/days",
 				since: Date.now() / 1e3
 			});
-			this.weeks = e.weeks.map(sa), this.error = "";
+			this.weeks = e.weeks.map(la), this.error = "";
 		} catch (e) {
 			let t = e?.message;
 			this.error = this.t("use.error", { message: typeof t == "string" ? t : String(e) });
@@ -8139,9 +8162,9 @@ var _a = 18e5, va = class extends k {
         <div class="tile-value">${a == null ? "—" : R(a, e, n)}${a != null && typeof s == "string" ? w` <span class="unit">${s}</span>` : E}</div>
         <div class="muted small">${o || this.t(`use.${t}_detail`)}</div>
       </div>`;
-		}, r = this.entity("gas_per_degree_day"), i = typeof r?.attributes.unit_of_measurement == "string" ? r.attributes.unit_of_measurement : "", a = this.weeks ?? [], o = ma(a), s = this.entity("change_report"), c = s?.attributes ?? {}, l = pa(c), u = typeof c.previous == "number" ? c.previous : null, d = typeof c.current == "number" ? c.current : null, f = typeof c.unit == "string" ? c.unit : "", p = L(s?.state);
+		}, r = this.entity("gas_per_degree_day"), i = typeof r?.attributes.unit_of_measurement == "string" ? r.attributes.unit_of_measurement : "", a = this.weeks ?? [], o = ga(a), s = this.entity("change_report"), c = s?.attributes ?? {}, l = ha(c), u = typeof c.previous == "number" ? c.previous : null, d = typeof c.current == "number" ? c.current : null, f = typeof c.unit == "string" ? c.unit : "", p = L(s?.state);
 		return w`
-      <section class="tiles">${n("gas_per_degree_day", 2, ua(t))}${n("degree_days", 0, da(t))}</section>
+      <section class="tiles">${n("gas_per_degree_day", 2, fa(t))}${n("degree_days", 0, pa(t))}</section>
       <div class="row">
         <section class="card wide">
           <h3>${this.t("use.weeks")}</h3>
@@ -8149,7 +8172,7 @@ var _a = 18e5, va = class extends k {
           ${this.error ? w`<p class="error" role="alert">${this.error}</p>` : a.length ? a.some((e) => e.per_degree_day != null) ? w`
                   <div class="bars" role="img" aria-label=${a.map((e) => this.weekText(e, i)).join("; ")}>
                     ${a.map((t, n) => {
-			let r = t.per_degree_day, s = r == null ? 0 : r / o * 100, c = ca(t);
+			let r = t.per_degree_day, s = r == null ? 0 : r / o * 100, c = ua(t);
 			return w`<div
                         class="bar-cell"
                         @mouseenter=${() => this.hovered = this.weekText(t, i)}
@@ -8169,7 +8192,7 @@ var _a = 18e5, va = class extends k {
                     ${a.map((e, t) => w`<span>${t % 2 == a.length % 2 || t === a.length - 1 ? this.date(e.start) : ""}</span>`)}
                   </div>
                   <p class="muted small hover" aria-live="polite">${this.hovered || i}</p>
-                ` : w`<p class="muted why">${this.t(`use.why.${ua(t) ?? "other"}`)}</p>` : w`<p class="muted">${this.t("use.weeks_none")}</p>`}
+                ` : w`<p class="muted why">${this.t(`use.why.${fa(t) ?? "other"}`)}</p>` : w`<p class="muted">${this.t("use.weeks_none")}</p>`}
         </section>
         <section class="card side">
           <h3>${this.t("use.change")}</h3>
@@ -8177,7 +8200,7 @@ var _a = 18e5, va = class extends k {
                 <p class="big">
                   ${this.t("use.total", {
 			sign: d - u > 0 ? "+" : d - u < 0 ? "−" : "±",
-			value: R(Math.abs(d - u), e, ga(d - u)),
+			value: R(Math.abs(d - u), e, va(d - u)),
 			unit: f,
 			percent: p == null ? "—" : `${p > 0 ? "+" : ""}${R(p, e, 0)} %`
 		})}
@@ -8189,7 +8212,7 @@ var _a = 18e5, va = class extends k {
                       <span>${this.t(`use.${t.cause}`)}
                         ${t.normal ? w`<span class="muted small"> · ${this.t("use.normal")}</span>` : E}
                         ${t.judged ? E : w`<span class="muted small"> · ${this.t("use.not_judged")}</span>`}</span>
-                      <b>${t.amount == null ? "—" : `${t.amount > 0 ? "+" : t.amount < 0 ? "−" : "±"}${R(Math.abs(t.amount), e, ga(t.amount))} ${f}`}</b>
+                      <b>${t.amount == null ? "—" : `${t.amount > 0 ? "+" : t.amount < 0 ? "−" : "±"}${R(Math.abs(t.amount), e, va(t.amount))} ${f}`}</b>
                     </div>
                     <div class="track">
                       <span class="zero"></span>
@@ -8209,9 +8232,9 @@ var _a = 18e5, va = class extends k {
 		let n = this.date(e.start);
 		if (e.per_degree_day == null) return this.t("use.week_none", {
 			date: n,
-			why: this.t(`use.why.${ua(e) ?? "other"}`)
+			why: this.t(`use.why.${fa(e) ?? "other"}`)
 		});
-		let r = `${R(e.per_degree_day, this.language, 2)} ${t}`.trim(), i = ca(e);
+		let r = `${R(e.per_degree_day, this.language, 2)} ${t}`.trim(), i = ua(e);
 		return i ? this.t("use.week_band", {
 			date: n,
 			value: r,
@@ -8440,9 +8463,9 @@ var _a = 18e5, va = class extends k {
   `;
 	}
 };
-customElements.get("vtherm-smart-boiler-use") || customElements.define(ha, va);
+customElements.get("vtherm-smart-boiler-use") || customElements.define(_a, ba);
 // src/panel.ts
-var ya = "vtherm-smart-boiler-panel", ba = [
+var xa = "vtherm-smart-boiler-panel", Sa = [
 	"overview",
 	"burner",
 	"use",
@@ -8450,11 +8473,11 @@ var ya = "vtherm-smart-boiler-panel", ba = [
 	"journal",
 	"status"
 ];
-function xa(e) {
+function Ca(e) {
 	let t = e.replace(/^#/, "");
-	return ba.includes(t) ? t : "overview";
+	return Sa.includes(t) ? t : "overview";
 }
-var Sa = class extends k {
+var wa = class extends k {
 	static {
 		this.properties = {
 			hass: { attribute: !1 },
@@ -8466,7 +8489,7 @@ var Sa = class extends k {
 		};
 	}
 	constructor() {
-		super(), this.requested = !1, this.textsFor = "", this.narrow = !1, this.load = { kind: "loading" }, this.tab = xa(location.hash), this.texts = null;
+		super(), this.requested = !1, this.textsFor = "", this.narrow = !1, this.load = { kind: "loading" }, this.tab = Ca(location.hash), this.texts = null;
 	}
 	choose(e) {
 		this.tab = e, history.replaceState(history.state, "", e === "overview" ? location.pathname : `#${e}`);
@@ -8567,7 +8590,7 @@ var Sa = class extends k {
         <h1>${this.t("panel.title")}</h1>
       </header>
       <nav class="tabs" aria-label=${this.t("tabs.label")}>
-        ${ba.map((e) => w`<button
+        ${Sa.map((e) => w`<button
             class="tab ${this.tab === e ? "on" : ""}"
             aria-current=${this.tab === e ? "page" : "false"}
             @click=${() => this.choose(e)}
@@ -8648,5 +8671,5 @@ var Sa = class extends k {
   `;
 	}
 };
-customElements.get("vtherm-smart-boiler-panel") || customElements.define(ya, Sa);
-export { ya as PANEL_TAG, Sa as SmartBoilerPanel };
+customElements.get("vtherm-smart-boiler-panel") || customElements.define(xa, wa);
+export { xa as PANEL_TAG, wa as SmartBoilerPanel };

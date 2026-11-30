@@ -234,8 +234,7 @@ def _register_heat_now(hass: HomeAssistant, entry: SmartBoilerConfigEntry) -> No
     from homeassistant.exceptions import ServiceValidationError
     from homeassistant.helpers import config_validation as cv
     from homeassistant.helpers.service import async_register_admin_service
-
-    from .core.heat_now import RUNS_PER_DAY, Refusal
+    from homeassistant.util import dt as dt_util
 
     async def heat_now(call: ServiceCall) -> None:
         target = hass.config_entries.async_get_entry(call.data["config_entry_id"])
@@ -256,9 +255,7 @@ def _register_heat_now(hass: HomeAssistant, entry: SmartBoilerConfigEntry) -> No
             raise ServiceValidationError(
                 translation_domain=DOMAIN,
                 translation_key=f"heat_now_{refused.value}",
-                translation_placeholders=(
-                    {"limit": str(RUNS_PER_DAY)} if refused is Refusal.LIMIT else None
-                ),
+                translation_placeholders=runner.placeholders(refused, dt_util.utcnow().timestamp()),
             )
 
     async_register_admin_service(

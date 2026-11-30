@@ -632,7 +632,9 @@ temperature and whether the boiler heats hot water are all known and fresh; hot 
 on, where you picked **Hot water enabled**; your entity shows what the boiler confirms; no charge
 runs; the tank is below its setpoint; and the raise fits below your entity's maximum. Otherwise
 the tile says why. At most 5 runs in 24 hours, counted through restarts: a gateway stores the
-setpoint in its memory at each write, and a run writes twice.
+setpoint in its memory at each write, and a run writes twice. After a run ends, however it ended,
+the next waits at least 30 minutes, also through restarts. While a run waits for either, the tile
+and the action say when it is possible again, on Home Assistant's clock.
 
 The setpoint surely goes back:
 
@@ -642,8 +644,13 @@ The setpoint surely goes back:
   left as it is, and the log says so;
 - when Home Assistant stops, or the integration is reloaded, disabled or removed, the setpoint is
   put back at once;
-- a return that fails is tried again every minute. After 5 minutes a repair issue names the value
-  to set by hand; it goes once the value is back.
+- a return that fails is tried again 3 minutes later. That is longer than the 2 minutes a try
+  waits for the boiler, so a slow boiler is not taken for a failure. The tile says when the next
+  try comes;
+- the plugin tries at most 3 times in all, a restart or a stop included, so as not to wear the
+  gateway's memory. After the third try it writes nothing more. A repair issue names the value to
+  set by hand, in your entity's unit, and the tile says so too. Set it on the tile, through your
+  entity, or at the boiler. The issue goes once the value is back. Until then no new run starts.
 
 An automation starts a run with the action `vtherm_smart_boiler.heat_hot_water_now`
 ([13](#13-automation-examples)). Called by a person, it needs an administrator. A run that cannot
@@ -1100,9 +1107,9 @@ The plugin writes only values that expire or that the device holds in working me
 declared persistent, or of unknown type, is never written: control stays off and says why. Curve
 parameters stored in the boiler are never written. The plugin also leaves the boiler's hot-water
 enable as it is. One exception: a "heat now" you start writes the hot-water setpoint twice —
-raised, then put back — through your own entity, at most 5 runs in 24 hours
-([4.8](#heat-now)). A change you make from the Boiler page's **Hot water** tile is your own
-action on your own entity ([4.8](#48-hot-water)).
+raised, then put back — through your own entity, at most 5 runs in 24 hours, at least 30 minutes
+apart, and at most 3 tries to put it back ([4.8](#heat-now)). A change you make from the Boiler
+page's **Hot water** tile is your own action on your own entity ([4.8](#48-hot-water)).
 
 ### 5.7 ESPHome OpenTherm
 
@@ -1488,7 +1495,7 @@ When "Signals" is off, its attributes name the signal with the problem.
 | The plugin cannot save its memory of the boiler | full disk or read-only storage |
 | The boiler may still hold a value from Smart Boiler for Versatile Thermostat | hand back by hand |
 | Hot water and heating may be told apart wrongly | the gas counted as hot water follows the outdoor temperature; check the hot-water and heating signals. Information only |
-| The hot-water setpoint has not been put back yet | "heat now" could not put it back for 5 minutes; it keeps trying every minute. Set the value it names yourself if it stays |
+| The hot-water setpoint has not been put back yet | "heat now" could not put it back for 5 minutes, or its 3 tries are spent; it tries at most 3 times, 3 minutes apart, then writes nothing more. Set the value it names yourself |
 | The hot-water setpoint may still be raised | the integration was removed before "heat now" could put it back: set the value it names yourself |
 
 "The boiler may still hold a value" and "may still be raised" appear after the integration was

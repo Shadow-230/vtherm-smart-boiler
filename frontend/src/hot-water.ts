@@ -208,29 +208,52 @@ export function heatNowBusy(view: HeatNowView | null): boolean {
   return view != null && BUSY.has(view.phase);
 }
 
+/** The plugin's return tries when its answer does not say (the owner's limit of 2026-11-30). */
+const TRIES_MAX = 3;
+
 /** What the tile says of the built-in run: a key under `hot_water.heat_now_state`, the value it
- * names (the original setpoint, in the entity's unit) and when the last run ended; `alert` where
- * the setpoint is not back yet after a failed return. `null`: nothing to say (no run yet). */
-export function heatNowStatus(
-  view: HeatNowView | null,
-): { key: string; value: number | null; unit: string | null; at: number | null; alert: boolean } | null {
+ * names (the original setpoint, in the entity's unit), when the last run ended — or, while a
+ * failed return waits, when it is tried again —, and the return's tries `left` of `max`; `alert`
+ * where the setpoint is not back yet after a failed return, or its tries are spent. `null`:
+ * nothing to say (no run yet). */
+export function heatNowStatus(view: HeatNowView | null): {
+  key: string;
+  value: number | null;
+  unit: string | null;
+  at: number | null;
+  alert: boolean;
+  left: number | null;
+  max: number;
+} | null {
   if (!view) return null;
   const run = view.run;
-  if (BUSY.has(view.phase)) {
-    return { key: view.phase, value: run?.original ?? null, unit: run?.unit ?? null, at: null, alert: view.phase === "retrying" };
+  const max = view.tries_max ?? TRIES_MAX;
+  if (BUSY.has(view.phase) || view.phase === "not_returned") {
+    const retrying = view.phase === "retrying";
+    return {
+      key: view.phase,
+      value: run?.original ?? null,
+      unit: run?.unit ?? null,
+      at: retrying ? (view.next_try_at ?? null) : null,
+      alert: retrying || view.phase === "not_returned",
+      left: run ? Math.max(0, max - (run.tries ?? 0)) : null,
+      max,
+    };
   }
   const outcome = view.outcome;
   if (view.phase !== "done" || !outcome) return null;
   const key = outcome.left
     ? "done_left"
-    : outcome.recovered
-      ? "done_recovered"
-      : outcome.started
-        ? "done_started"
-        : outcome.raise_confirmed === false
-          ? "done_not_taken"
-          : "done_no_charge";
-  return { key, value: outcome.original, unit: outcome.unit, at: outcome.at, alert: false };
+    : outcome.seen_back
+      ? "done_seen_back"
+      : outcome.recovered
+        ? "done_recovered"
+        : outcome.started
+          ? "done_started"
+          : outcome.raise_confirmed === false
+            ? "done_not_taken"
+            : "done_no_charge";
+  return { key, value: outcome.original, unit: outcome.unit, at: outcome.at, alert: false, left: null, max };
 }
 
 /** Home Assistant's own action that runs the user's "heat now" script or presses its button. */

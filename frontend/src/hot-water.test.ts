@@ -202,17 +202,22 @@ const VIEW: HeatNowView = {
   phase: "idle",
   runs_left: 5,
   runs_max: 5,
+  possible_at: null,
+  cooldown_s: 1800,
   wait_s: 180,
   pause_s: 15,
+  tries_max: 3,
+  retry_s: 180,
   difference: { kelvin: 5, source: "default" },
   plan: { original: 55, raised: 61, unit: "°C" },
   run: null,
+  next_try_at: null,
   failed_since: null,
   outcome: null,
 };
-const RUN = { original: 55, raised: 61, unit: "°C", started_at: 1000 };
+const RUN = { original: 55, raised: 61, unit: "°C", started_at: 1000, tries: 0 };
 const OUTCOME: NonNullable<HeatNowView["outcome"]> = {
-  at: 1200, started: true, raise_confirmed: true, left: false, recovered: false, original: 55, unit: "°C",
+  at: 1200, started: true, raise_confirmed: true, left: false, recovered: false, seen_back: false, original: 55, unit: "°C",
 };
 
 describe("the built-in heat now", () => {
@@ -231,16 +236,29 @@ describe("the built-in heat now", () => {
     }
     expect(heatNowBusy(VIEW)).toBe(false);
     expect(heatNowBusy({ ...VIEW, phase: "done", outcome: OUTCOME })).toBe(false);
+    // The tries spent: no run under way — the setpoint's own form is the user's to set it back.
+    expect(heatNowBusy({ ...VIEW, phase: "not_returned", run: { ...RUN, tries: 3 } })).toBe(false);
   });
 
   it("says where a run stands and how the last one ended", () => {
     expect(heatNowStatus(null)).toBeNull();
     expect(heatNowStatus(VIEW)).toBeNull();
     expect(heatNowStatus({ ...VIEW, phase: "waiting", run: RUN })).toEqual({
-      key: "waiting", value: 55, unit: "°C", at: null, alert: false,
+      key: "waiting", value: 55, unit: "°C", at: null, alert: false, left: 3, max: 3,
     });
-    expect(heatNowStatus({ ...VIEW, phase: "retrying", run: RUN })?.alert).toBe(true);
-    expect(heatNowStatus({ ...VIEW, phase: "returning", run: null })?.value).toBeNull();
+    // A failed return: the next try's time, and the tries left of the three.
+    expect(heatNowStatus({ ...VIEW, phase: "retrying", run: { ...RUN, tries: 1 }, next_try_at: 1500 })).toEqual({
+      key: "retrying", value: 55, unit: "°C", at: 1500, alert: true, left: 2, max: 3,
+    });
+    expect(heatNowStatus({ ...VIEW, phase: "not_returned", run: { ...RUN, tries: 3 } })).toMatchObject({
+      key: "not_returned", value: 55, at: null, alert: true, left: 0,
+    });
+    expect(heatNowStatus({ ...VIEW, phase: "returning", run: null })).toMatchObject({ value: null, left: null });
+    // An older answer without the limits: three tries all the same.
+    const older = { ...VIEW, phase: "retrying" as const, run: { original: 55, raised: 61, unit: "°C", started_at: 1 } };
+    delete older.tries_max;
+    delete older.next_try_at;
+    expect(heatNowStatus(older)).toMatchObject({ at: null, left: 3, max: 3 });
     const done = (changes: Partial<typeof OUTCOME>) =>
       heatNowStatus({ ...VIEW, phase: "done", outcome: { ...OUTCOME, ...changes } })?.key;
     expect(done({})).toBe("done_started");
@@ -248,20 +266,28 @@ describe("the built-in heat now", () => {
     expect(done({ started: false, raise_confirmed: false })).toBe("done_not_taken");
     expect(done({ left: true, recovered: true })).toBe("done_left");
     expect(done({ recovered: true, started: null })).toBe("done_recovered");
+    expect(done({ seen_back: true, recovered: true, started: null })).toBe("done_seen_back");
+    expect(done({ seen_back: true, left: true })).toBe("done_left");
     expect(heatNowStatus({ ...VIEW, phase: "done", outcome: OUTCOME })).toMatchObject({ value: 55, at: 1200 });
     expect(heatNowStatus({ ...VIEW, phase: "done" })).toBeNull();
   });
 
   it("has every text it names, in every language", () => {
     const keys = [
-      "raising", "waiting", "started", "returning", "retrying",
-      "done_started", "done_no_charge", "done_not_taken", "done_left", "done_recovered",
+      "raising", "waiting", "started", "returning", "retrying", "not_returned",
+      "done_started", "done_no_charge", "done_not_taken", "done_left", "done_recovered", "done_seen_back",
     ];
     for (const language of Object.keys(LANGUAGES)) {
       for (const key of keys) {
-        const text = localize(language, `hot_water.heat_now_state.${key}`, { value: "55 °C", time: "10:00" });
+        const text = localize(language, `hot_water.heat_now_state.${key}`, { value: "55 °C", time: "10:00", left: "2", max: "3" });
         expect(text).not.toContain("hot_water.");
         expect(text).not.toContain("{");
+      }
+      // Why a run cannot start: the limit and the time between runs say when it can again.
+      for (const key of ["limit", "cooldown", "not_back"]) {
+        const text = localize(language, `hot_water.heat_now_refusal.${key}`, { max: "5", minutes: "30", time: "14:30" });
+        expect(text).not.toContain("{");
+        if (key !== "not_back") expect(text).toContain("14:30");
       }
     }
   });

@@ -198,8 +198,11 @@ ROWS: list[tuple[str, Any, Any]] = [
     ("heat now: 5 runs in 24 h", core_heat_now.RUNS_PER_DAY, 5),
     ("heat now: confirmed within 0.5 K", core_heat_now.TOLERANCE_K, 0.5),
     ("heat now: confirmed within 2 min", core_heat_now.CONFIRM_WAIT_S, 120.0),
-    ("heat now: a return retried every 60 s", core_heat_now.RETRY_S, 60.0),
+    # The owner's limits of 2026-11-30: "the heat-now limit must be there, and with a delay".
+    ("heat now: a return tried at most 3 times", core_heat_now.RETURN_TRIES, 3),
+    ("heat now: 3 min between tries, past the 2 min", core_heat_now.RETURN_DELAY_S, 180.0),
     ("heat now: its issue after 5 min", core_heat_now.ISSUE_AFTER_S, 300.0),
+    ("heat now: 30 min between runs", core_heat_now.COOLDOWN_S, 1800.0),
     ("heat now: the stop's write capped at 5 s", heat_now.STOP_WRITE_TIMEOUT_S, 5.0),
 ]
 
