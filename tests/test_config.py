@@ -400,9 +400,10 @@ def test_a_broken_control_section_keeps_the_monitor_at_setup() -> None:
 
 def test_the_monitors_judgements_have_their_values_in_the_code() -> None:
     """I14.14: the verdict covers the latest 28 days with data and needs 7; the short burn is
-    10 minutes; the condensing return is the fuel's dew point — fuel oil's 47.0 °C, else natural
-    gas's 55 °C (a boiler whose fuel is not said, or LPG, which "gas" does not tell apart).
-    Values stored for them from before change nothing."""
+    10 minutes; the condensing return is the fuel's dew point — fuel oil's 47.0 °C, LPG's 51 °C,
+    else natural gas's 55 °C (also a boiler whose fuel is not said) — and "good condensing" the
+    fuel's share (Butcher 2004): 90 % gas or a fuel not said, 85 % LPG, 75 % oil. Values stored
+    for them from before change nothing."""
     options = {
         "signals": {"flame": "binary_sensor.flame", "flow": "sensor.flow"},
         "monitor": {"monitoring_days": 14, "verdict_window_days": 7, "condensing_return": 40},
@@ -411,8 +412,13 @@ def test_the_monitors_judgements_have_their_values_in_the_code() -> None:
     assert (monitor.monitoring_days, monitor.monitor.verdict_window_days) == (7.0, 28)
     assert monitor.monitor.short_burn_s == 600.0
     assert monitor.monitor.condensing_return == 55.0
-    oil = EntryConfig.from_options(options | {"boiler": {"heat_source": "oil"}})
-    assert oil.monitor.monitor.condensing_return == 47.0
+    assert monitor.monitor.verdict.good_condensing_share == 0.9
+    for source, line, good in (("oil", 47.0, 0.75), ("lpg", 51.0, 0.85), ("gas", 55.0, 0.9)):
+        fuel = EntryConfig.from_options(options | {"boiler": {"heat_source": source}}).monitor
+        assert (fuel.monitor.condensing_return, fuel.monitor.verdict.good_condensing_share) == (
+            line,
+            good,
+        )
 
 
 def test_the_verdict_knows_whether_the_boiler_condenses() -> None:
