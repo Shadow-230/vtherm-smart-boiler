@@ -524,6 +524,14 @@ write, 5 s) and the unload put it back; a failed or unconfirmed return is tried 
 minute, a repair issue `heat_now_not_returned` after 5 minutes. The admin action
 `vtherm_smart_boiler.heat_hot_water_now`; the page's commands `heat_now`, `heat_now/start`.
 
+Limits (the owner, 2026-11-30: "the limit must be there, and with a delay"; "at most 3 tries and
+it stops"; "no stepping, one timeout"; "3 min"): the return is tried at most 3 times in all
+(`RETURN_TRIES`), the run's own, a start's and a stop's alike, the count stored before each write
+so a restart gives none back, 3 minutes apart (`RETURN_DELAY_S`, longer than the 2-minute
+confirmation); after the third, nothing is written, no new run is offered (`not_back`) and the
+repair issue names the value, gone once the value is seen back. 30 minutes from the end of a run
+to the next (`COOLDOWN_S`, through restarts, refusal `cooldown` with "possible again at HH:MM").
+
 #### I14.22 The Boiler page's sidebar settings (the owner, 2026-11-30) ✅
 
 Home Assistant's Dashboards page lists only its own built-in panels (the frontend's
