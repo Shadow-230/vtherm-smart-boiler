@@ -13,6 +13,7 @@ from custom_components.vtherm_smart_boiler.core.alarms import (
     DEFAULT_FLUE_RISE_K,
     DEFAULT_HYSTERESIS_DRIFT_K,
     DEFAULT_PRESSURE_DROP_BAR,
+    FLUE_RISE_UNKNOWN_POWER_K,
     HELD,
     LAST_DAY,
     NO_ZONE_DATA,
@@ -143,11 +144,11 @@ def trends_of(
     return _trends(history, full, NOW, condensing, previous)
 
 
-# The flue gas rose 3 K (less than its 5 K); the hysteresis fell from 10 K to 5 K (more than 3 K
-# either way): each judged now.
+# The flue gas rose 3 K (less than its 10 K with the modulation not mapped); the hysteresis fell
+# from 10 K to 5 K (more than 3 K either way): each judged now.
 JUDGED = {
     AlarmKind.FLUE_GAS_RISING: Alarm(
-        AlarmKind.FLUE_GAS_RISING, False, None, 3.0, DEFAULT_FLUE_RISE_K, known_at=NOW
+        AlarmKind.FLUE_GAS_RISING, False, None, 3.0, FLUE_RISE_UNKNOWN_POWER_K, known_at=NOW
     ),
     AlarmKind.HYSTERESIS_DRIFT: Alarm(
         AlarmKind.HYSTERESIS_DRIFT,
@@ -178,10 +179,19 @@ NO_ZONES_HYSTERESIS = Alarm(
 
 def test_the_flue_gas_and_hysteresis_trends_compare_the_baseline_with_the_last_day() -> None:
     """The baseline's last day against the last day: a flue gas 3 K warmer over the return is
-    no warning — only a rise over 5 K is; a hysteresis 5 K smaller is one — a drift either way
-    over 3 K. Ten pauses in the last day are just enough; the first burn there starts at the
-    window's very start and counts."""
+    no warning — with the modulation not mapped, only a rise over 10 K is; a hysteresis 5 K
+    smaller is one — a drift either way over 3 K. Ten pauses in the last day are just enough; the
+    first burn there starts at the window's very start and counts."""
     assert trends_of(trend_history([*BASELINE, *RECENT])) == JUDGED
+
+
+def test_with_the_modulation_mapped_the_flue_gas_is_compared_at_like_power() -> None:
+    """The owner's decision of 2026-11-30 (DOE: trend the flue gas at a constant firing rate):
+    with the modulation mapped, the samples of one band are compared, against 5 K."""
+    found = trend_history([*BASELINE, *RECENT])
+    found.signals[Signal.MODULATION] = Series([(0, 40.0)])
+    rising = trends_of(found)[AlarmKind.FLUE_GAS_RISING]
+    assert (rising.active, rising.value, rising.limit) == (False, 3.0, DEFAULT_FLUE_RISE_K)
 
 
 def test_the_hysteresis_drift_is_judged_from_vts_call_alone() -> None:

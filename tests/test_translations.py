@@ -366,7 +366,7 @@ def test_x6_texts_are_translated() -> None:
     assert switch["state_attributes"]["wall_thermostat_setpoint"]["name"]
     assert _values(switch, "wall_thermostat_warning") == {w.value for w in WallWarning}
     wall = SOURCE["issues"]["wall_thermostat_fallback"]
-    assert set(PLACEHOLDER.findall(wall["description"])) == {"value"}
+    assert set(PLACEHOLDER.findall(wall["description"])) == {"value", "limit"}
     unknown = SOURCE["issues"]["wall_thermostat_fallback_unknown"]
     assert not PLACEHOLDER.findall(unknown["description"])
     sensor = SOURCE["entity"]["sensor"]["lowest_water_suggestion"]
@@ -1451,3 +1451,21 @@ def test_i14_21_heat_now_texts_are_translated() -> None:
             "value",
         }
     assert set(SOURCE["services"]["heat_hot_water_now"]["fields"]) == {"config_entry_id"}
+
+
+@pytest.mark.parametrize("language", ["en.json", *LANGUAGES])
+def test_the_ignition_alarms_basis_is_translated(language: str) -> None:
+    """The owner's decision of 2026-11-30: unstable ignition says what it judged — burns under a
+    minute in one call, the boiler's counts over a day, or the days of the last 7 with a rise —
+    and the boiler's two facts its alarms follow have their texts."""
+    from custom_components.vtherm_smart_boiler.core.alarms import CALL, LAST_DAY, WEEK
+
+    texts = json.loads((TRANSLATIONS / language).read_text(encoding="utf-8"))
+    ignition = texts["entity"]["binary_sensor"]["alarm_unstable_ignition"]["state_attributes"]
+    assert ignition["basis"]["name"]
+    assert set(ignition["basis"]["state"]) == {CALL, LAST_DAY, WEEK}
+    for flow in ("config", "options"):
+        boiler = texts[flow]["step"]["boiler"]
+        for key in ("anti_cycling_min", "ignition_tries"):
+            assert boiler["data"][key], (flow, key)
+            assert boiler["data_description"][key], (flow, key)

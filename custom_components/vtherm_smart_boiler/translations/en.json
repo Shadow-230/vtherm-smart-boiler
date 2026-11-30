@@ -145,14 +145,14 @@
           "ch_active": "On while the boiler heats the rooms. Helps tell DHW from heating when there is no DHW signal.",
           "pump_running": "Optional, where your boiler or interface reports it: on while the heating pump runs (OpenTherm has no standard pump bit, so many boilers do not). Enables the low-flow warning: every valve closed while the pump runs.",
           "flue_gas": "Enables the flue gas alarm and the early warning of a fouling heat exchanger.",
-          "room_setpoint": "The setpoint of a thermostat wired to the boiler or its interface, from the thermostat's side. Shown as what it keeps after a hand-back. Not asked where the gateway's terminals hold nothing.",
+          "room_setpoint": "The setpoint of a thermostat wired to the boiler or its interface, from the thermostat's side. Shown as what it keeps after a hand-back; below {wall_thermostat_low} — the lowest the WHO advises indoors in the cold season — you are warned. Not asked where the gateway's terminals hold nothing.",
           "room_temperature": "The room temperature a thermostat connected to the boiler or its interface sends to the boiler, if there is one. Recorded for the assessment.",
           "weather": "Its forecasts are recorded for later features; its temperature stands in for a missing or suspect outdoor sensor. No data leaves Home Assistant.",
           "boiler_power": "Optional: the boiler's electric power, e.g. from a plug that measures it; used only as proof that a relay-driven boiler heats.",
           "low_pressure_fault": "Optional: the boiler's own low-water-pressure fault. On for 5 minutes: control switches heating off, without a hand-back, until it clears. A wrong pick stops heating needlessly.",
           "boiler_lockout": "Optional: a fault your boiler's manual says stops it (a lockout), not a service flag. On for 5 minutes: control switches heating off, without a hand-back, until it clears.",
           "fault_indication": "Optional: the boiler's general fault indication. It stops nothing itself.",
-          "failed_ignitions": "Optional: the boiler's own count of unsuccessful burner starts (OpenTherm ID 113; on the OTGW firmware \"BurnerUnsuccessfulStarts\"), where your boiler reports it. With it, or the next one, unstable ignition is judged by the boiler's counts — more than 2 a day on either warns — instead of burns under a minute.",
+          "failed_ignitions": "Optional: the boiler's own count of unsuccessful burner starts (OpenTherm ID 113; on the OTGW firmware \"BurnerUnsuccessfulStarts\"), where your boiler reports it. With it, or the next one, unstable ignition is judged by the boiler's counts instead of burns under a minute: a rise of 3 or more in a day on either is an alarm — one lockout's tries (or your boiler's own tries, given in the boiler's section) — and a rise on 2 of the last 7 days a warning.",
           "flame_losses": "Optional: the boiler's own count of a flame signal too low (OpenTherm ID 114; on the OTGW firmware \"FlameSignalTooLow\"), where your boiler reports it. A reset or a restart of the count counts nothing."
         }
       },
@@ -169,6 +169,8 @@
           "gas_at_max_power": "Gas at maximum power",
           "modulation_scale": "Modulation means",
           "bypass": "Bypass or low-loss header",
+          "anti_cycling_min": "Anti-cycling time",
+          "ignition_tries": "Ignition tries before a lockout",
           "add_water_below": "Add water below",
           "pressure_high_warning": "High pressure warning",
           "pressure_high_alarm": "High pressure alarm"
@@ -183,6 +185,8 @@
           "gas_at_max_power": "Gas per hour at maximum power, from the same technical data and in the same unit; a wrong value skews the gas estimates.",
           "modulation_scale": "Whether 0 % is the minimum power (the OpenTherm definition) or the value is a percentage of maximum power. The wrong choice skews heat and gas estimates.",
           "bypass": "Tick with an automatic bypass valve or a low-loss header: closed valves cannot stop the flow, so the low-flow warning is off. A wrong tick gives false warnings, or leaves a real dead-end unwarned.",
+          "anti_cycling_min": "Optional: how long the boiler waits after a heating burn before it may start again, in minutes — set in its installer menu (often 3 min; some makers use 5 to 20). Where it shortens as the water gets hotter, enter the shortest. With it, the frequent-starts alarm comes above 60 ÷ (this + 2) starts in an hour, never above 12; empty (default): above 12. A time longer than the boiler's own gives false alarms.",
+          "ignition_tries": "Optional: how many times the boiler tries to light before it locks out, from its manual (often 3 to 5). With it, the unstable-ignition alarm comes once the boiler's counts rise by that many in a day — one lockout's worth; empty (default): by 3. Too many lets a lockout pass unreported.",
           "add_water_below": "Optional: below this pressure, in bar, you are told to add water — the boiler's minimum operating pressure from its manual. Empty by default: no notification. It only informs.",
           "pressure_high_warning": "Optional: a warning above this pressure, in bar; empty (default): none. Keep it below the safety valve's rating (on the valve; often 3 bar in Europe) and below the alarm. It only informs.",
           "pressure_high_alarm": "Optional: an alarm above this pressure, in bar, and a notification after 5 minutes; empty (default): none. Below the safety valve's rating, read on the valve (often 3 bar in Europe), above the warning. Too high tells you only after the valve has let water out."
@@ -234,13 +238,13 @@
       },
       "monitor": {
         "title": "Monitor",
-        "description": "The flue-gas limits, for a condensing boiler with a flue-gas sensor. Every other judgement of the monitor has its value in the plugin: the condensing return from the fuel, the short burn, the days of data and the verdict's window, the start and ignition limits.",
+        "description": "The flue-gas limits, for a condensing boiler with a flue-gas sensor. Every other judgement of the monitor has its value in the plugin: the condensing return from the fuel, the short burn, the days of data and the verdict's window; the start and ignition limits follow the boiler's anti-cycling time and ignition tries where you give them in the boiler's section.",
         "data": {
           "flue_gas_warning": "Flue gas warning",
           "flue_gas_alarm": "Flue gas alarm"
         },
         "data_description": {
-          "flue_gas_warning": "Flue gas above this raises a warning on a condensing boiler. Default {flue_gas_warning_default}. Too high warns too late.",
+          "flue_gas_warning": "Flue gas above this raises a warning on a condensing boiler. Best: the flue-gas temperature in the boiler's technical data at full power with water at {datasheet_flow} flow and {datasheet_return} return, plus {flue_gas_datasheet_margin}. Default {flue_gas_warning_default}: a healthy boiler stays below it at full power. Too high warns too late; too low warns on a healthy boiler.",
           "flue_gas_alarm": "Flue gas above this raises an alarm. Default {flue_gas_alarm_default}. A limit set too high warns too late for plastic flue pipes."
         }
       },
@@ -628,14 +632,14 @@
           "ch_active": "On while the boiler heats the rooms. Helps tell DHW from heating when there is no DHW signal.",
           "pump_running": "Optional, where your boiler or interface reports it: on while the heating pump runs (OpenTherm has no standard pump bit, so many boilers do not). Enables the low-flow warning: every valve closed while the pump runs.",
           "flue_gas": "Enables the flue gas alarm and the early warning of a fouling heat exchanger.",
-          "room_setpoint": "The setpoint of a thermostat wired to the boiler or its interface, from the thermostat's side. Shown as what it keeps after a hand-back. Not asked where the gateway's terminals hold nothing.",
+          "room_setpoint": "The setpoint of a thermostat wired to the boiler or its interface, from the thermostat's side. Shown as what it keeps after a hand-back; below {wall_thermostat_low} — the lowest the WHO advises indoors in the cold season — you are warned. Not asked where the gateway's terminals hold nothing.",
           "room_temperature": "The room temperature a thermostat connected to the boiler or its interface sends to the boiler, if there is one. Recorded for the assessment.",
           "weather": "Its forecasts are recorded for later features; its temperature stands in for a missing or suspect outdoor sensor. No data leaves Home Assistant.",
           "boiler_power": "Optional: the boiler's electric power, e.g. from a plug that measures it; used only as proof that a relay-driven boiler heats.",
           "low_pressure_fault": "Optional: the boiler's own low-water-pressure fault. On for 5 minutes: control switches heating off, without a hand-back, until it clears. A wrong pick stops heating needlessly.",
           "boiler_lockout": "Optional: a fault your boiler's manual says stops it (a lockout), not a service flag. On for 5 minutes: control switches heating off, without a hand-back, until it clears.",
           "fault_indication": "Optional: the boiler's general fault indication. It stops nothing itself.",
-          "failed_ignitions": "Optional: the boiler's own count of unsuccessful burner starts (OpenTherm ID 113; on the OTGW firmware \"BurnerUnsuccessfulStarts\"), where your boiler reports it. With it, or the next one, unstable ignition is judged by the boiler's counts — more than 2 a day on either warns — instead of burns under a minute.",
+          "failed_ignitions": "Optional: the boiler's own count of unsuccessful burner starts (OpenTherm ID 113; on the OTGW firmware \"BurnerUnsuccessfulStarts\"), where your boiler reports it. With it, or the next one, unstable ignition is judged by the boiler's counts instead of burns under a minute: a rise of 3 or more in a day on either is an alarm — one lockout's tries (or your boiler's own tries, given in the boiler's section) — and a rise on 2 of the last 7 days a warning.",
           "flame_losses": "Optional: the boiler's own count of a flame signal too low (OpenTherm ID 114; on the OTGW firmware \"FlameSignalTooLow\"), where your boiler reports it. A reset or a restart of the count counts nothing."
         }
       },
@@ -710,6 +714,8 @@
           "gas_at_max_power": "Gas at maximum power",
           "modulation_scale": "Modulation means",
           "bypass": "Bypass or low-loss header",
+          "anti_cycling_min": "Anti-cycling time",
+          "ignition_tries": "Ignition tries before a lockout",
           "add_water_below": "Add water below",
           "pressure_high_warning": "High pressure warning",
           "pressure_high_alarm": "High pressure alarm"
@@ -724,6 +730,8 @@
           "gas_at_max_power": "Gas per hour at maximum power, from the same technical data and in the same unit; a wrong value skews the gas estimates.",
           "modulation_scale": "Whether 0 % is the minimum power (the OpenTherm definition) or the value is a percentage of maximum power. The wrong choice skews heat and gas estimates.",
           "bypass": "Tick with an automatic bypass valve or a low-loss header: closed valves cannot stop the flow, so the low-flow warning is off. A wrong tick gives false warnings, or leaves a real dead-end unwarned.",
+          "anti_cycling_min": "Optional: how long the boiler waits after a heating burn before it may start again, in minutes — set in its installer menu (often 3 min; some makers use 5 to 20). Where it shortens as the water gets hotter, enter the shortest. With it, the frequent-starts alarm comes above 60 ÷ (this + 2) starts in an hour, never above 12; empty (default): above 12. A time longer than the boiler's own gives false alarms.",
+          "ignition_tries": "Optional: how many times the boiler tries to light before it locks out, from its manual (often 3 to 5). With it, the unstable-ignition alarm comes once the boiler's counts rise by that many in a day — one lockout's worth; empty (default): by 3. Too many lets a lockout pass unreported.",
           "add_water_below": "Optional: below this pressure, in bar, you are told to add water — the boiler's minimum operating pressure from its manual. Empty by default: no notification. It only informs.",
           "pressure_high_warning": "Optional: a warning above this pressure, in bar; empty (default): none. Keep it below the safety valve's rating (on the valve; often 3 bar in Europe) and below the alarm. It only informs.",
           "pressure_high_alarm": "Optional: an alarm above this pressure, in bar, and a notification after 5 minutes; empty (default): none. Below the safety valve's rating, read on the valve (often 3 bar in Europe), above the warning. Too high tells you only after the valve has let water out."
@@ -775,13 +783,13 @@
       },
       "monitor": {
         "title": "Monitor",
-        "description": "The flue-gas limits, for a condensing boiler with a flue-gas sensor. Every other judgement of the monitor has its value in the plugin: the condensing return from the fuel, the short burn, the days of data and the verdict's window, the start and ignition limits.",
+        "description": "The flue-gas limits, for a condensing boiler with a flue-gas sensor. Every other judgement of the monitor has its value in the plugin: the condensing return from the fuel, the short burn, the days of data and the verdict's window; the start and ignition limits follow the boiler's anti-cycling time and ignition tries where you give them in the boiler's section.",
         "data": {
           "flue_gas_warning": "Flue gas warning",
           "flue_gas_alarm": "Flue gas alarm"
         },
         "data_description": {
-          "flue_gas_warning": "Flue gas above this raises a warning on a condensing boiler. Default {flue_gas_warning_default}. Too high warns too late.",
+          "flue_gas_warning": "Flue gas above this raises a warning on a condensing boiler. Best: the flue-gas temperature in the boiler's technical data at full power with water at {datasheet_flow} flow and {datasheet_return} return, plus {flue_gas_datasheet_margin}. Default {flue_gas_warning_default}: a healthy boiler stays below it at full power. Too high warns too late; too low warns on a healthy boiler.",
           "flue_gas_alarm": "Flue gas above this raises an alarm. Default {flue_gas_alarm_default}. A limit set too high warns too late for plastic flue pipes."
         }
       },
@@ -2424,8 +2432,16 @@
               "unknown_input": "Unknown: its input is missing or not enough"
             }
           },
+          "basis": {
+            "name": "Judged by",
+            "state": {
+              "call": "Burns under a minute in one call for heat",
+              "last_day": "The boiler's counts: their rise over the last day",
+              "week": "The boiler's counts: days with a rise in the last 7"
+            }
+          },
           "limit": {
-            "name": "Limit (short burns, or the count's rise, per day)"
+            "name": "Limit (burns in one call, rises in a day, or days of the last 7)"
           }
         }
       },
@@ -3176,7 +3192,7 @@
     },
     "wall_thermostat_fallback": {
       "title": "The wall thermostat would keep the house cool after a hand-back",
-      "description": "The wall thermostat on the gateway is set to {value}. After a hand-back, or while Home Assistant is down, it heats the house by this setting and its own program. Set it to what the house should get."
+      "description": "The wall thermostat on the gateway is set to {value}, below {limit} — the lowest the WHO advises indoors in the cold season. After a hand-back, or while Home Assistant is down, it heats the house by this setting and its own program. Set it to what the house should get."
     },
     "wall_thermostat_fallback_unknown": {
       "title": "The wall thermostat reports no setpoint",

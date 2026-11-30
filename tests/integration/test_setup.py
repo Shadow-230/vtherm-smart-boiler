@@ -2686,7 +2686,8 @@ async def test_short_hot_water_draws_are_no_ignition_problem(
     hass: HomeAssistant, freezer, hot_water: bool, alarm: str
 ) -> None:
     """P47: a combi boiler's short draws are hot water, not flames lost after ignition; the
-    same short burns for heating are."""
+    same short burns for heating are — 3 or more within 15 min, the call for heat not known (the
+    owner's decision of 2026-11-30)."""
     freezer.move_to(datetime(2026, 1, 10, 6, tzinfo=UTC))
     boiler = FakeBoiler(hass, (Signal.FLAME, Signal.FLOW, Signal.DHW_ACTIVE))
     boiler.set_many({Signal.FLAME: False, Signal.FLOW: 30.0, Signal.DHW_ACTIVE: False})
@@ -2695,9 +2696,9 @@ async def test_short_hot_water_draws_are_no_ignition_problem(
     entry = MockConfigEntry(domain=DOMAIN, title="Boiler", data={}, options=options)
     await setup(hass, entry)
     # Y1: a count is judged with the flame known for half its window at least (12 h a day).
-    freezer.tick(timedelta(hours=7))
-    for _ in range(12):  # twelve 40-second burns
-        freezer.tick(timedelta(minutes=30))
+    freezer.tick(timedelta(hours=12))
+    for _ in range(12):  # twelve 40-second burns, 4 minutes apart
+        freezer.tick(timedelta(minutes=4))
         boiler.set_many({Signal.DHW_ACTIVE: hot_water, Signal.FLAME: True})
         await hass.async_block_till_done()
         freezer.tick(timedelta(seconds=40))
@@ -2741,14 +2742,62 @@ async def test_the_boilers_own_failed_start_count_judges_unstable_ignition(
     assert ignition.state == alarm
 
 
+async def test_the_boilers_anti_cycling_time_and_tries_set_the_alarms_limits(
+    hass: HomeAssistant, freezer
+) -> None:
+    """The owner's decision of 2026-11-30: a boiler whose anti-cycling time is 7 min can start
+    at most 6.7 times an hour — 7 starts are the alarm, below the default 12; with 5 tries before
+    a lockout, 3 failed starts in a day are not."""
+    freezer.move_to(datetime(2026, 1, 10, 6, tzinfo=UTC))
+    boiler = FakeBoiler(hass, (Signal.FLAME, Signal.FLOW))
+    boiler.set_many({Signal.FLAME: False, Signal.FLOW: 30.0})
+    counter = "sensor.fake_boiler_failed_starts"
+    hass.states.async_set(counter, "40")
+    entry = entry_for(boiler)
+    options = {
+        **entry.options,
+        "signals": {**entry.options["signals"], "failed_ignitions": counter},
+        # No hot water: every burn heats.
+        "boiler": {"dhw": "none", "anti_cycling_min": 7.0, "ignition_tries": 5.0},
+    }
+    entry = MockConfigEntry(domain=DOMAIN, title="Boiler", data={}, options=options)
+    await setup(hass, entry)
+    freezer.tick(timedelta(hours=13))
+    for count in range(41, 44):
+        freezer.tick(timedelta(minutes=30))
+        hass.states.async_set(counter, str(count))
+        await hass.async_block_till_done()
+    for _ in range(7):  # seven 2-minute burns within the hour
+        freezer.tick(timedelta(minutes=6))
+        boiler.set(Signal.FLAME, True)
+        await hass.async_block_till_done()
+        freezer.tick(timedelta(minutes=2))
+        boiler.set(Signal.FLAME, False)
+        await hass.async_block_till_done()
+    freezer.tick(timedelta(minutes=1))
+    await analyse_now(entry.runtime_data)
+    await entry.runtime_data.async_refresh()  # the monitor's next run judges the alarms
+    await hass.async_block_till_done()
+    starts = hass.states.get(entity_id(hass, entry, "binary_sensor", "alarm_frequent_starts"))
+    assert (starts.state, starts.attributes["level"], starts.attributes["limit"]) == (
+        "on",
+        "alarm",
+        6.7,
+    )
+    ignition = hass.states.get(entity_id(hass, entry, "binary_sensor", "alarm_unstable_ignition"))
+    assert (ignition.state, ignition.attributes["limit"]) == ("off", 4.0)
+    assert ignition.attributes["basis"] == "last_day"
+
+
 @pytest.mark.parametrize(("lost", "alarm"), [(False, "off"), (True, "on")])
 async def test_a_tpi_zones_short_pulses_are_no_ignition_problem(
     hass: HomeAssistant, freezer, zones: FakeZones, lost: bool, alarm: str
 ) -> None:
     """R6, A2: a TPI zone at 10 % keeps its duty cycle through the cycle while its relay pulses.
-    Burns that follow the relay — lit after it closes, out after it opens — lost no flame; the
-    same short burns going out while the relay is still closed are flames lost. The room enters
-    the history as the refresh that follows its change reads it (I12.7b)."""
+    Burns that follow the relay — lit after it closes, out after it opens — lost no flame; short
+    burns going out while the relay is still closed, three in one call for heat, are flames lost
+    (the owner's decision of 2026-11-30). The room enters the history as the refresh that follows
+    its change reads it (I12.7b)."""
     freezer.move_to(datetime(2026, 1, 10, 6, tzinfo=UTC))
     boiler = FakeBoiler(hass, (Signal.FLAME, Signal.FLOW))
     boiler.set_many({Signal.FLAME: False, Signal.FLOW: 30.0})
@@ -2768,8 +2817,15 @@ async def test_a_tpi_zones_short_pulses_are_no_ignition_problem(
         boiler.set(Signal.FLAME, True)
         await hass.async_block_till_done()
         if lost:
+            for _ in range(2):  # lit again twice in the same call
+                freezer.tick(timedelta(seconds=15))
+                boiler.set(Signal.FLAME, False)  # out while the relay is still closed
+                await hass.async_block_till_done()
+                freezer.tick(timedelta(seconds=10))
+                boiler.set(Signal.FLAME, True)
+                await hass.async_block_till_done()
             freezer.tick(timedelta(seconds=15))
-            boiler.set(Signal.FLAME, False)  # out while the relay is still closed
+            boiler.set(Signal.FLAME, False)
             freezer.tick(timedelta(seconds=5))
             await relay("idle")
         else:
@@ -2778,7 +2834,7 @@ async def test_a_tpi_zones_short_pulses_are_no_ignition_problem(
             freezer.tick(timedelta(seconds=2))
             boiler.set(Signal.FLAME, False)  # out once the relay has opened
         await hass.async_block_till_done()
-        freezer.tick(timedelta(seconds=268))
+        freezer.tick(timedelta(seconds=218 if lost else 268))
     # P-80: the count comes from the analysis' burns, as of its last run.
     await analyse_now(entry.runtime_data)
     await hass.async_block_till_done()

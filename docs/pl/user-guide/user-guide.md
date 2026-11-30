@@ -244,6 +244,14 @@ palenie, powrót dla kondensacji (z paliwa: 55 °C dla gazu, 47 °C dla oleju), 
 i niestabilny zapłon — są we wtyczce, bez pól; Twoje są tylko granice spalin, bo zależą od
 kotła.
 
+Dwa fakty o Twoim kotle, oba opcjonalne, na poziomie zaawansowanym w sekcji **Kocioł**, sprawiają,
+że dwie z tych ocen idą za nim. Jego **czas blokady taktowania** — ile czeka po paleniu na
+ogrzewanie, zanim może znów wystartować, ustawiany w menu instalatora: z nim alarm częstych
+startów pojawia się powyżej 60 ÷ (ten czas + 2 min) startów na godzinę, nigdy powyżej 12. Jego
+**próby zapłonu przed blokadą**, z instrukcji, o które pytamy, gdy wskażesz jeden z jego
+liczników zapłonu: z nimi liczniki dają alarm przy tylu wzrostach w ciągu doby. Jeśli kocioł
+skraca czas blokady taktowania przy cieplejszej wodzie, wpisz najkrótszy.
+
 **Skąd bierze się przeszłość.** Sygnały kotła są odczytywane z rejestratora Home Assistant:
 ostatnie 8 dni i starsze dni tak daleko, jak sięga rejestrator, do roku wstecz. Liczba jest
 zapisywana dopiero, gdy zmieni się o więcej niż mały próg (0,1 °C, 0,02 bar, 1 punkt), więc drobne
@@ -1108,8 +1116,8 @@ Co warto wiedzieć przy bramce:
   własnej ochrony kotła, jeśli ją ma.
 - **Z termostatem:** gdy steruje wtyczka, ustawienie grzania termostatu ściennego i jego
   wyłącznik nic nie robią (jego ustawienia ciepłej wody dalej działają). Po oddaniu sterowania
-  grzeje według własnego ustawienia i programu. Wtyczka ostrzega, gdy nastawa termostatu ściennego jest nieznana albo niższa niż 15 °C
-  (jeśli wskażesz ten sygnał).
+  grzeje według własnego ustawienia i programu. Wtyczka ostrzega, gdy nastawa termostatu ściennego jest nieznana albo niższa niż 18 °C,
+  najniższa temperatura, jaką WHO zaleca w domu w sezonie grzewczym (jeśli wskażesz ten sygnał).
 - Strefa VT zbudowana na własnej encji termostatu bramki jest odrzucana.
 
 ### 5.4 Przekaźnik (kocioł wł./wył.)
@@ -1434,15 +1442,15 @@ Alarmy monitora. Informują; wtyczka dalej grzeje.
 | Niskie ciśnienie wody | poniżej ustawionego poziomu „uzupełnij wodę” | uzupełnij wodę zgodnie z instrukcją |
 | Wysokie ciśnienie wody | powyżej ustawionego limitu | zobacz zgłoszenie w Naprawach niżej |
 | Spadające ciśnienie wody | spada przez kilka dni, z uwzględnieniem temperatury wody | szukaj wycieku |
-| Za gorące spaliny | powyżej ustawionego limitu | umów serwis kotła |
-| Spaliny coraz cieplejsze od powrotu | spaliny cieplejsze od powrotu bardziej niż wcześniej | umów serwis |
-| Częste starty | alarm: więcej startów w ostatniej godzinie niż limit (12); ostrzeżenie: ponad 6 na godzinę przez ostatnie 3 godziny | sprawdź cykl w VT (10–15 min), krzywą i limity |
-| Niestabilny zapłon | w ciągu doby ponad 10 cykli palnika gaśnie w ciągu minuty od zapłonu, bez poborów ciepłej wody; gdy wskazano liczniki kotła nieudanych startów albo za słabego sygnału płomienia (zaawansowane, Sygnały kotła) — ponad 2 na którymkolwiek w ciągu doby | zleć sprawdzenie |
+| Za gorące spaliny | powyżej ustawionych limitów — domyślnie ostrzeżenie powyżej 90 °C, poniżej czego sprawny kocioł kondensacyjny zostaje przy pełnej mocy, i alarm powyżej 100 °C, poniżej 120 °C, na które są plastikowe przewody spalinowe; dla ostrzeżenia najlepiej pasuje temperatura spalin z danych technicznych kotła przy pełnej mocy i wodzie 80/60 °C, plus 5 °C | umów serwis kotła |
+| Spaliny coraz cieplejsze od powrotu | spaliny cieplejsze od powrotu bardziej niż wcześniej: ostatnia doba wobec dni 4–8 wcześniej, przy podobnej mocy — w jednym paśmie 10 punktów modulacji wzrost o ponad 5 °C; bez sygnału modulacji ponad 10 °C, bo sama moc zmienia tę różnicę o 10–23 °C | umów serwis |
+| Częste starty | alarm: więcej startów w ostatniej godzinie niż limit — 12 albo 60 ÷ (czas blokady taktowania kotła + 2 min), gdy podasz ten czas, nigdy powyżej 12; ostrzeżenie: ponad 6 na godzinę przez ostatnie 3 godziny | sprawdź cykl w VT (10–15 min), krzywą i limity |
+| Niestabilny zapłon | 3 lub więcej paleń na ogrzewanie gaśnie w ciągu minuty od zapłonu w jednym wezwaniu do grzania (w ciągu 15 minut, gdy wezwanie nie jest znane), bez poborów ciepłej wody — dowody dla tej reguły są słabe; gdy wskazano liczniki kotła nieudanych startów albo za słabego sygnału płomienia (zaawansowane, Sygnały kotła), zamiast tego: alarm przy wzroście o 3 lub więcej na którymkolwiek w ciągu doby — albo o liczbę prób zapłonu kotła, gdy ją podasz — i ostrzeżenie przy wzroście w 2 lub więcej z ostatnich 7 dni | zleć sprawdzenie |
 | Dryf histerezy c.o. | pasmo wł./wył. kotła z czasem się przesuwa: o więcej niż 3 °C od ostatniego dnia do dni 4–8 wcześniej (usterka) albo w ciągu tygodni — mediany dzienne z ostatniego tygodnia wobec tych z 3 tygodni kończących się 3 tygodnie wcześniej, o więcej niż 3 °C albo dwa razy zwykły rozrzut z dnia na dzień (powolny dryf, widać już około 1 °C na tydzień). Jego atrybut mówi, które | zleć sprawdzenie |
 | Brak przepływu: wszystkie zawory zamknięte przy pracującej pompie | woda nie ma którędy płynąć | sprawdź zawory albo obejście (bypass) |
 | Za gorąca woda w obiegu | zasilanie powyżej temperatury alarmowej obiegu przez jego czas (obieg prosto z kotła: nie podczas grzania ciepłej wody) | sprawdź jego maksimum |
 | Długie palenie bez nagrzewania | palnik pracuje 3 h — razem z przerwami do 30 min, więc liczy się też kocioł, który ciągle gaśnie i startuje — a pomieszczenia się nie nagrzewają: przyczyna mówi, czy woda jest za chłodna dla niedogrzanych pomieszczeń (woda choć raz w ostatnich 30 minutach doszła do nastawy albo jest ponad nią, bo kocioł pracuje na minimum), kocioł na granicy mocy (płomień cały czas, poniżej nastawy przy wysokiej modulacji), czy woda za ciepła | woda za chłodna: podnieś krzywą (korekta, gdy jest włączona, ją podnosi); za ciepła: obniż ją — krzywą, a w kotle wł./wył. jego własną nastawę wody |
-| Pokoje wciąż wołają | kocioł bez zatrzymania (przerwy 30 min lub dłuższej) przez 6 h, a te same pokoje przez cały ten czas poniżej nastaw o 0,2 °C lub więcej albo otwarte na całość — pokoje wołające na zmianę się nie liczą; atrybuty wymieniają pokoje | woda dla nich za chłodna albo ich własne regulatory; zobacz przyczynę długiego palenia |
+| Pokoje wciąż wołają | kocioł bez zatrzymania (przerwy 30 min lub dłuższej) przez 6 h, a te same pokoje przez cały ten czas poniżej nastaw o 0,5 °C lub więcej — więcej niż zwykłe wahanie regulatora pokoju — albo przy pełnym zapotrzebowaniu w VT — pokoje wołające na zmianę się nie liczą; atrybuty wymieniają pokoje | woda dla nich za chłodna albo ich własne regulatory; zobacz przyczynę długiego palenia |
 
 Zgłoszenia w Naprawach:
 
@@ -1719,6 +1727,8 @@ Najważniejsze — opisane, nie doradzane:
 | Opcja | Domyślnie | Co robi i czym ryzykuje |
 |---|---|---|
 | Szacowanie zużycia gazu (zaawansowane, **Kocioł**) | wyłączone; włączone dla wpisu sprzed tej opcji, który ma licznik gazu albo zużycie gazu kotła | włączone: gaz na stopniodzień, mierzony licznikiem gazu albo szacowany z zużycia gazu kotła, oraz zmiana zużycia; wyłączone: żadnych pytań o gaz i żadnych wskaźników gazu — nic innego się nie zmienia |
+| Czas blokady taktowania kotła (zaawansowane, **Kocioł**) | puste: alarm częstych startów powyżej 12 na godzinę | z menu instalatora; alarm idzie za nim, 60 ÷ (ten czas + 2 min), nigdy powyżej 12; czas dłuższy niż w kotle daje fałszywe alarmy |
+| Próby zapłonu kotła przed blokadą (zaawansowane, **Kocioł**) | puste: liczniki dają alarm przy wzroście o 3 na dobę | z instrukcji (często 3 do 5); alarm pojawia się przy próbach jednej blokady; za duża liczba przepuszcza blokadę bez zgłoszenia |
 | Twoje encje ciepłej wody (**Sygnały kotła**) | brak | administrator ustawia zadaną, włącza ciepłą wodę lub uruchamia „grzej teraz” ze strony, przez Twoje własne encje; za wysoka parzy w kranie, zostawione wyłączenie oznacza brak ciepłej wody, a kocioł może trzymać zadaną w pamięci, która zużywa się przy wielu zapisach ([4.8](#48-ciepła-woda)) |
 | Sterowanie włączone (w **Trybie sterowania**) | wyłączone | włączone: wtyczka zapisuje do kotła; wyłączone: kocioł pracuje jak dotąd |
 | Tylko administratorzy (**Strona Kocioł w menu bocznym**) | wyłączone | włączone: użytkownicy, którzy nie są administratorami, przestają widzieć stronę „Kocioł” i nie mogą jej otworzyć, więc tracą szybki podgląd stanu kotła; karty zostają dla wszystkich ([4.12](#412-strona-kocioł-i-karty)) |

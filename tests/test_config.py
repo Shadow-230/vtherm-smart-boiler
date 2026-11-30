@@ -327,6 +327,37 @@ def test_alarm_thresholds_default_and_options() -> None:
     assert not hasattr(alarms, "starts_per_hour")
 
 
+def test_the_boilers_anti_cycling_time_and_ignition_tries_are_read() -> None:
+    """The owner's decision of 2026-11-30: two optional facts in the boiler section — none by
+    default — which the starts and ignition alarms follow."""
+    defaults = EntryConfig.from_options(MINIMAL).monitor.alarms
+    assert (defaults.anti_cycling_min, defaults.ignition_tries) == (None, None)
+    options = MINIMAL | {"boiler": {"anti_cycling_min": 7.0, "ignition_tries": 5.0}}
+    alarms = EntryConfig.from_options(options).monitor.alarms
+    assert (alarms.anti_cycling_min, alarms.ignition_tries) == (7.0, 5)
+    assert isinstance(alarms.ignition_tries, int)
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [
+        ("anti_cycling_min", -1),
+        ("anti_cycling_min", 61),
+        ("anti_cycling_min", "soon"),
+        ("anti_cycling_min", True),
+        ("ignition_tries", 0),
+        ("ignition_tries", 11),
+        ("ignition_tries", 3.5),
+    ],
+)
+def test_a_boiler_fact_outside_its_bounds_cannot_be_used(key: str, value: object) -> None:
+    """PB-24: a hand edit outside 0–60 min or 1–10 whole tries is refused, named on the
+    boiler step."""
+    with pytest.raises(ConfigError) as err:
+        EntryConfig.from_options(MINIMAL | {"boiler": {key: value}})
+    assert (err.value.code, err.value.subject) == ("invalid_boiler", key)
+
+
 def test_the_old_low_pressure_limits_are_no_longer_read() -> None:
     """Y1: 0.2.1's warning and alarm below 1.0 / 0.7 bar are gone — stored ones (the entry
     migration drops them) give no low-pressure alarm."""

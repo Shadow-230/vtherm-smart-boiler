@@ -229,6 +229,14 @@ the short burn, the condensing return (from the fuel: 55 °C for gas, 47 °C for
 starts and unstable ignition — have their values in the plugin, with no field; only the flue-gas
 limits are yours, as they depend on the boiler.
 
+Two facts about your boiler, both optional, at the advanced level in **Boiler**, make two of those
+judgements follow it. Its **anti-cycling time** — how long it waits after a heating burn before it
+may start again, set in its installer menu: with it, frequent starts alarm above 60 ÷ (that time +
+2 min) starts an hour, never above 12. Its **ignition tries before a lockout**, from its manual,
+asked where you map one of its ignition counters: with it, the counters alarm at that many rises
+in a day. Where a boiler shortens its anti-cycling time as the water gets hotter, enter the
+shortest.
+
 **Where the past comes from.** The boiler's signals are read back from Home Assistant's recorder:
 the last 8 days, and older days as far back as the recorder reaches, up to a year. A number is kept
 only once it moves past a small band (0.1 °C, 0.02 bar, 1 point), so a gateway's tiny jitter does not
@@ -1058,7 +1066,7 @@ Things to know with a gateway:
 - **With a thermostat:** while the plugin controls, the wall thermostat's heating setting and its
   off switch do nothing (its hot-water settings still work). After a hand-back it heats by its own
   setting and program. The plugin warns when the wall thermostat's setpoint is unknown or below
-  15 °C (if you map that signal).
+  18 °C, the lowest the WHO advises indoors in the cold season (if you map that signal).
 - A VT zone built on the gateway's own thermostat entity is refused.
 
 ### 5.4 The relay (on/off boiler)
@@ -1363,15 +1371,15 @@ Alarms from the monitor. They inform; the plugin keeps heating.
 | Water pressure low | below the "add water" level you set | add water as the manual says |
 | Water pressure high | above the limit you set | see the repair issue below |
 | Water pressure falling | falling over days, water temperature allowed for | look for a leak |
-| Flue gas too hot | above the limit you set | book a boiler service |
-| Flue gas rising above return | flue gas hotter above the return than before | book a service |
-| Frequent starts | the alarm: more starts in the last hour than the limit (12); a warning: more than 6 an hour over the last 3 hours | check VT's cycle (10–15 min), the curve and the limits |
-| Unstable ignition | more than 10 burns lost within a minute of ignition in a day, hot-water draws not counted; where you map the boiler's own counts of failed starts or of a flame signal too low (advanced, Boiler signals), more than 2 on either in a day | have it checked |
+| Flue gas too hot | above the limits you set — by default a warning above 90 °C, which a healthy condensing boiler stays below at full power, and an alarm above 100 °C, below plastic flues' 120 °C rating; for the warning, the flue-gas temperature in the boiler's technical data at full power with 80/60 °C water, plus 5 °C, fits it best | book a boiler service |
+| Flue gas rising above return | flue gas hotter above the return than before: the last day against days 4 to 8 before, at like power — within one band of 10 modulation points, a rise of more than 5 °C; with no modulation signal, more than 10 °C, as power alone moves the difference by 10–23 °C | book a service |
+| Frequent starts | the alarm: more starts in the last hour than the limit — 12, or 60 ÷ (your boiler's anti-cycling time + 2 min) where you give that time, never above 12; a warning: more than 6 an hour over the last 3 hours | check VT's cycle (10–15 min), the curve and the limits |
+| Unstable ignition | 3 or more heating burns lost within a minute of ignition in one call for heat (within 15 minutes where the call is not known), hot-water draws not counted — the evidence for this rule is weak; where you map the boiler's own counts of failed starts or of a flame signal too low (advanced, Boiler signals), instead: an alarm at a rise of 3 or more on either in a day — or your boiler's ignition tries, where you give them — and a warning for a rise on 2 or more of the last 7 days | have it checked |
 | Heating hysteresis drifting | the boiler's on/off band drifts over time: by more than 3 °C from the last day to days 4–8 before (a fault), or over weeks — the last week's daily medians against those of the 3 weeks ending 3 weeks before, by more than 3 °C or twice the usual day-to-day scatter (a slow drift, about 1 °C a week shows). Its attribute says which | have it checked |
 | Low flow: all valves closed while the pump runs | no path for the water | check valves or bypass |
 | Circuit water too hot | flow above the circuit's alarm temperature for its time (a circuit fed straight from the boiler: not while hot water is heated) | check its maximum |
 | Long burn without warming | the burner on for 3 h — gaps of up to 30 min included, so a boiler that keeps stopping and starting counts too — and the rooms not warming: its reason says the water too cool for the rooms short (the flow reached its setpoint at least once in the last half hour, or stays above it with the boiler at its minimum), the boiler at its power limit (the flame on throughout, below its setpoint at high modulation), or the water too hot | water too cool: raise the curve (the correction, where on, raises it); too hot: lower it — the curve, or on an on/off boiler its own water setting |
-| Rooms keep calling | the boiler without a stop (a pause of 30 min or more) for 6 h, and the same rooms below their setpoints by 0.2 °C or more, or fully open, all that time — rooms taking turns do not count; its attributes name the rooms | the water too cool for them, or their own controllers; see the long burn's reason |
+| Rooms keep calling | the boiler without a stop (a pause of 30 min or more) for 6 h, and the same rooms below their setpoints by 0.5 °C or more — more than a room controller's normal swing — or at VT's full demand, all that time — rooms taking turns do not count; its attributes name the rooms | the water too cool for them, or their own controllers; see the long burn's reason |
 
 Repair issues:
 
@@ -1646,6 +1654,8 @@ risks. The main ones — described, not advised:
 | Option | Default | What it does, and what it risks |
 |---|---|---|
 | Gas use estimates (advanced, **Boiler**) | off; on for an entry from before that has a gas meter or gas rates | on: gas per degree-day, measured with the gas meter or estimated from the gas rates, and the change in use; off: no gas question and no gas figure — nothing else changes |
+| The boiler's anti-cycling time (advanced, **Boiler**) | empty: frequent starts alarm above 12 an hour | from the installer menu; the alarm follows it, 60 ÷ (the time + 2 min), never above 12; a time longer than the boiler's own gives false alarms |
+| The boiler's ignition tries before a lockout (advanced, **Boiler**) | empty: the counters alarm at a rise of 3 a day | from the manual (often 3 to 5); the alarm comes at one lockout's tries; too many lets a lockout pass unreported |
 | Your hot-water entities (**Boiler signals**) | none | an administrator sets the setpoint, switches hot water or runs "heat now" from the page, through your own entities; too high scalds at the tap, hot water left off means none, and the boiler may keep the setpoint in memory that wears with many writes ([4.8](#48-hot-water)) |
 | Control on (in **Control mode**) | off | on, the plugin writes to the boiler; off, the boiler runs as before |
 | Administrators only (**Boiler page in the sidebar**) | off | on, users who are not administrators no longer see the Boiler page or open it, and lose the boiler's status at a glance; the cards stay for everyone ([4.12](#412-the-boiler-page-and-cards)) |

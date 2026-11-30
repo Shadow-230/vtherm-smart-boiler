@@ -52,6 +52,8 @@ from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util import dt as dt_util
 
 from .config import (
+    ANTI_CYCLING,
+    BOILER_FACT_BOUNDS,
     CIRCUIT_BOUNDS,
     CIRCUIT_DEVICES,
     CIRCUIT_EMITTERS,
@@ -59,6 +61,7 @@ from .config import (
     FRESHNESS_BOUNDS_MIN,
     GAS_METER_KEY,
     GAS_USE,
+    IGNITION_TRIES,
     MONITOR_BOUNDS,
     NEEDED_ENTITY,
     NEEDED_TEMPERATURE,
@@ -69,6 +72,7 @@ from .config import (
     UNMIXED_UNDERFLOOR_ANSWERS,
     ConfigError,
     EntryConfig,
+    boiler_fact,
     circuit_label,
     rooms_from_vt,
     section_fits,
@@ -1172,7 +1176,35 @@ def boiler_schema(options: dict[str, Any], answers: Mapping[str, Any] | None = N
         fields[vol.Required("bypass", default=boiler.get("bypass", False))] = (
             selector.BooleanSelector()
         )
+    facts = boiler_facts_shown(options)
+    if ANTI_CYCLING in facts:  # the owner's decision of 2026-11-30: the starts alarm follows it
+        fields[_optional(ANTI_CYCLING, boiler)] = _number(
+            *BOILER_FACT_BOUNDS[ANTI_CYCLING], 0.5, "min"
+        )
+    if IGNITION_TRIES in facts:  # the ignition alarm follows it
+        fields[_optional(IGNITION_TRIES, boiler)] = _number(*BOILER_FACT_BOUNDS[IGNITION_TRIES], 1)
     return vol.Schema(fields)
+
+
+def boiler_facts_shown(options: Mapping[str, Any]) -> set[str]:
+    """The owner's decision of 2026-11-30: the boiler's anti-cycling time at the advanced level
+    with the flame mapped on a boiler that burns fuel — the starts alarm counts the flame's
+    starts; its ignition tries with one of its own ignition counters mapped, which the alarm
+    judges by. A stored value the options cannot read is shown wherever it is, to be fixed."""
+    shown: set[str] = set()
+    signals = _stored_signals(options)
+    burns_fuel = stored_heat_source(options) is not HeatSource.ELECTRIC
+    if _advanced(options) and "flame" in signals and burns_fuel:
+        shown.add(ANTI_CYCLING)
+    if _advanced(options) and ("failed_ignitions" in signals or "flame_losses" in signals):
+        shown.add(IGNITION_TRIES)
+    stored = _stored_boiler(options)
+    for key in BOILER_FACT_KEYS:
+        try:
+            boiler_fact(stored, key)
+        except ConfigError:
+            shown.add(key)
+    return shown
 
 
 def boiler_parameters_shown(
@@ -2801,6 +2833,8 @@ def _outside(value: Any, bounds: tuple[float | None, float | None]) -> bool:
 # --- applying user input ----------------------------------------------------------------------
 
 BOILER_KEYS = ("class", "dhw", "condensing", "modulation_scale", "bypass")
+# The owner's decision of 2026-11-30: the boiler's facts the monitor's alarms follow, each optional.
+BOILER_FACT_KEYS = (ANTI_CYCLING, IGNITION_TRIES)
 BOILER_PARAMETER_KEYS = (
     "boiler_min_power",
     "boiler_max_power",
@@ -2907,6 +2941,10 @@ def apply_boiler(options: dict[str, Any], user_input: dict[str, Any]) -> None:
             else:
                 signals.pop(GAS_METER_KEY, None)
             options[SIGNALS] = signals
+    # The boiler's facts it shows (the owner's decision of 2026-11-30): set, or dropped where
+    # left empty; a hidden one kept (A3).
+    facts = boiler_facts_shown(options)
+    _set_or_drop(boiler, user_input, tuple(k for k in BOILER_FACT_KEYS if k in facts))
     options[BOILER] = boiler
     params = dict(options.get(PARAMETERS, {}))
     _set_or_drop(params, user_input, tuple(k for k in BOILER_PARAMETER_KEYS if k in shown))
@@ -3093,6 +3131,8 @@ def has_hidden_advanced(options: dict[str, Any]) -> bool:
         # PB-71: a fact about the boiler the user gave at the advanced level; "restore
         # defaults" keeps it, as it keeps the other facts.
         or HEATS_ABOVE in control
+        # So are the boiler's anti-cycling time and ignition tries (2026-11-30).
+        or any(key in options.get(BOILER, {}) for key in BOILER_FACT_KEYS)
     )
 
 
