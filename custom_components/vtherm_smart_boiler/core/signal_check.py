@@ -92,8 +92,9 @@ class Feature(StrEnum):
     PRESSURE_TREND = "pressure_trend"
     UNSTABLE_IGNITION = "unstable_ignition"
     HYSTERESIS_DRIFT = "hysteresis_drift"
-    # Y4: the verdict, and the features of phase X — the comfort correction and VT's activation
-    # delay (X4), the circuit's too-hot alarm (X4, decision 10), the lowest
+    # Y4: the boiler diagnosis (its code still "verdict", its sensor's key; I15.3), and the
+    # features of phase X — the comfort correction and VT's activation delay (X4), the
+    # circuit's too-hot alarm (X4, decision 10), the lowest
     # water temperature's suggestion and the wall thermostat after a hand-back (X6), the relay's
     # proof that the boiler heats (X8; on the water paths too, decision 2 of 0.2.3) — and the
     # forecast snapshots.

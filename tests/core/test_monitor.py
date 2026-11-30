@@ -8,13 +8,17 @@ from typing import Any
 import pytest
 
 from custom_components.vtherm_smart_boiler.core.cycles import BurnKind
+from custom_components.vtherm_smart_boiler.core.diagnosis import (
+    Diagnosis,
+    ReasonCode,
+)
 from custom_components.vtherm_smart_boiler.core.history import History, ZoneSeries, combine
 from custom_components.vtherm_smart_boiler.core.metrics import Consumption, ModulationScale
 from custom_components.vtherm_smart_boiler.core.monitor import (
     GasSource,
     MonitorOptions,
+    diagnosis,
     summarize,
-    verdict,
 )
 from custom_components.vtherm_smart_boiler.core.parameters import (
     Estimate,
@@ -24,7 +28,6 @@ from custom_components.vtherm_smart_boiler.core.parameters import (
 )
 from custom_components.vtherm_smart_boiler.core.series import Series
 from custom_components.vtherm_smart_boiler.core.signals import Signal
-from custom_components.vtherm_smart_boiler.core.verdict import ReasonCode, Verdict, VerdictOptions
 
 MIN = 60.0
 HOUR = 3600.0
@@ -154,11 +157,11 @@ def test_summary_of_a_cycling_boiler() -> None:
     assert summary.mean_return == pytest.approx(45.0)
     # The 4 kW minimum against a 7 kW design load (0.2 kW/K over 35 K): 0.57, a large boiler.
     assert summary.min_to_design == pytest.approx(4.0 / 7.0)
-    result = verdict(summary)
-    # The load below the minimum power is a problem 0.2.2's control does not change (answer K).
-    assert result.verdict is Verdict.NOT_WORTH_IT
+    result = diagnosis(summary)
+    # The load below the minimum power with a boiler this large: worth a look.
+    assert result.diagnosis is Diagnosis.WORTH_A_LOOK
     [load] = [r for r in result.reasons if r.code.value == "load_below_min_large_boiler"]
-    assert load.changed_by_control is False
+    assert load.kind.value == "problem"
     [loss] = [r for r in result.reasons if r.code.value == "start_loss_low"]
     assert loss.value == pytest.approx(3.2 / (350.0 + 17.0))
 
@@ -174,7 +177,7 @@ def test_summary_with_minimal_mapping() -> None:
     assert summary.heat_output_kwh is None
     assert summary.load_below_min is None
     assert summary.by_outdoor == {}
-    assert verdict(summary).verdict is Verdict.NOT_ENOUGH_DATA
+    assert diagnosis(summary).diagnosis is Diagnosis.NOT_ENOUGH_DATA
 
 
 def test_meter_wins_over_the_modulation_estimate() -> None:
@@ -468,7 +471,7 @@ def test_gas_with_the_flame_unknown_counts_as_before() -> None:
     assert estimated.other_gas is None
 
 
-# --- Mutation testing (2026-10-12): burn-kind inputs, window edges, estimates, gas, verdict ---
+# --- Mutation testing (2026-10-12): burn-kind inputs, window edges, estimates, gas, diagnosis ---
 
 
 @pytest.mark.parametrize(
@@ -551,29 +554,28 @@ def test_the_summary_carries_its_window_and_the_flame_time_of_each_kind() -> Non
     assert [s.observed_s for s in stats] == [2.5 * HOUR] * 3
 
 
-def test_no_burner_signal_is_named_in_the_verdict() -> None:
-    """Negative (S-43): without a flame signal mapped, the summary says so and the verdict names
+def test_no_burner_signal_is_named_in_the_diagnosis() -> None:
+    """Negative (S-43): without a flame signal mapped, the summary says so and the diagnosis names
     the missing burner signal, not merely too few days."""
     summary = summarize(History(), ParameterSet(), 0, DAY)
     assert summary.burner_signal is False
-    result = verdict(summary)
-    assert result.verdict is Verdict.NOT_ENOUGH_DATA
+    result = diagnosis(summary)
+    assert result.diagnosis is Diagnosis.NOT_ENOUGH_DATA
     assert [r.code for r in result.reasons] == [ReasonCode.NO_BURNER_SIGNAL]
 
 
-def test_the_verdict_uses_the_condensing_share_and_the_options_given() -> None:
-    """A return above the user's condensing threshold all the time is low condensing — a
-    problem the control changes where it sets the water (S-22): worth it under those options,
-    not under the defaults."""
+def test_the_diagnosis_uses_the_condensing_share_and_the_options_given() -> None:
+    """A return above the condensing return the options give, all the time, is low condensing —
+    a problem, so worth a look — and its row carries that return."""
     history = cycling_history()  # the return at 45 °C throughout
-    options = MonitorOptions(
-        condensing_return=40.0, verdict=VerdictOptions(control_sets_water=True)
-    )
+    options = MonitorOptions(condensing_return=40.0)
     summary = summarize(history, ParameterSet(), 0, 8 * DAY, options)
     assert summary.condensing is not None
     assert summary.condensing.value == 0.0
-    assert verdict(summary, options).verdict is Verdict.WORTH_IT
-    assert verdict(summary).verdict is not Verdict.WORTH_IT
+    result = diagnosis(summary, options)
+    assert result.diagnosis is Diagnosis.WORTH_A_LOOK
+    [low] = [r for r in result.reasons if r.code is ReasonCode.LOW_CONDENSING]
+    assert low.condensing_return == 40.0
 
 
 def test_heat_output_is_split_by_kind_whatever_comes_first() -> None:
@@ -747,13 +749,13 @@ def test_the_full_rate_time_weighs_heating_burns_by_the_burners_share() -> None:
     assert summarize(history, powers, 0, DAY).heating.full_rate_s is None
 
 
-def test_the_summary_gives_the_mean_return_and_the_verdict_takes_it() -> None:
+def test_the_summary_gives_the_mean_return_and_the_diagnosis_takes_it() -> None:
     """The mean return during heating burns sits beside the condensing share in the summary and
-    in the verdict's condensing reason; without a return mapped there is none."""
+    in the diagnosis's condensing reason; without a return mapped there is none."""
     history = cycling_history()
     summary = summarize(history, ParameterSet(), 0, 8 * DAY)
     assert summary.mean_return == pytest.approx(45.0)
-    [good] = [r for r in verdict(summary).reasons if r.code is ReasonCode.GOOD_CONDENSING]
+    [good] = [r for r in diagnosis(summary).reasons if r.code is ReasonCode.GOOD_CONDENSING]
     assert good.mean_return == pytest.approx(45.0)
     del history.signals[Signal.RETURN]
     assert summarize(history, ParameterSet(), 0, 8 * DAY).mean_return is None

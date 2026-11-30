@@ -1,4 +1,4 @@
-"""The monitor: from recorded history to burns, metrics and the verdict."""
+"""The monitor: from recorded history to burns, metrics and the boiler diagnosis."""
 
 from __future__ import annotations
 
@@ -8,6 +8,13 @@ from enum import StrEnum
 from typing import Any
 
 from .cycles import Burn, BurnKind, ClassifiedBurn, DhwInputs, classify_burns, find_burns
+from .diagnosis import (
+    DiagnosisOptions,
+    DiagnosisResult,
+    LoadBasis,
+    assess,
+    load_below_min_share,
+)
 from .history import History
 from .metrics import (
     CH_KINDS,
@@ -33,7 +40,6 @@ from .metrics import (
 from .parameters import ParameterKey, ParameterSet
 from .series import Series, known_duration
 from .signals import Signal
-from .verdict import LoadBasis, VerdictOptions, VerdictResult, assess, load_below_min_share
 
 
 @dataclass(frozen=True, slots=True)
@@ -44,9 +50,9 @@ class MonitorOptions:
     bin_width: float = 5.0
     setpoint_margin: float = 5.0
     has_dhw: bool = True  # False: the boiler heats no hot water, so every burn heats
-    verdict: VerdictOptions = field(default_factory=VerdictOptions)
-    # I14.14: the latest days with data the verdict covers — no field; ``None``: every day kept.
-    verdict_window_days: int | None = None
+    diagnosis: DiagnosisOptions = field(default_factory=DiagnosisOptions)
+    # I14.14: the latest days with data the diagnosis covers — no field; ``None``: every day kept.
+    diagnosis_window_days: int | None = None
 
 
 HOUR = 3600.0
@@ -358,16 +364,17 @@ def summarize(
     )
 
 
-def verdict(summary: MonitorSummary, options: MonitorOptions | None = None) -> VerdictResult:
+def diagnosis(summary: MonitorSummary, options: MonitorOptions | None = None) -> DiagnosisResult:
     opts = options or MonitorOptions()
     return assess(
         summary.observed_s,
         summary.heating,
         summary.condensing,
         summary.load_below_min,
-        opts.verdict,
+        opts.diagnosis,
         load_estimate_only=summary.load_estimate_only,
         burner_signal=summary.burner_signal,
         mean_return=summary.mean_return,
         min_to_design=summary.min_to_design,
+        condensing_return=opts.condensing_return,
     )

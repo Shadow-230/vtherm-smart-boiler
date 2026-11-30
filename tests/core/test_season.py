@@ -1,4 +1,4 @@
-"""The verdict's outdoor bands, weighed to a reference season (the owner's decision of
+"""The diagnosis's outdoor bands, weighed to a reference season (the owner's decision of
 2026-11-30)."""
 
 from __future__ import annotations
@@ -38,7 +38,7 @@ def figures(starts: int, burn_s: float, **more: float | None) -> BandFigures:
 
 def test_the_average_season_is_the_regulations_table() -> None:
     """Reg. 811/2013, Annex VII, Table 12, the average climate: 4,910 hours from −10 to +15 °C;
-    in 5 K bands as the verdict weighs them."""
+    in 5 K bands as the diagnosis weighs them."""
     assert sum(AVERAGE_SEASON.values()) == 4910
     assert (min(AVERAGE_SEASON), max(AVERAGE_SEASON)) == (-10, 15)
     weights, reference = reference_weights([])
