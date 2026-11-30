@@ -137,6 +137,16 @@ def test_a_gateway_temperature_of_zero_is_unknown(signal: Signal) -> None:
     assert signal_value(signal, None, "°C", zero_is_unknown=True) is None
 
 
+@pytest.mark.parametrize("signal", [Signal.FAILED_IGNITIONS, Signal.FLAME_LOSSES])
+def test_a_gateway_counter_at_zero_is_a_reading(signal: Signal) -> None:
+    """A boiler's ignition count at 0 is a true count, from a gateway too (the owner's ID 114,
+    2026-11-30): it was read as unknown, which left the signal unavailable and counted as a
+    signal problem for good."""
+    assert signal_value(signal, "0", None, zero_is_unknown=True) == 0.0
+    assert signal_value(signal, "57", None, zero_is_unknown=True) == 57.0
+    assert signal_value(signal, "unavailable", None, zero_is_unknown=True) is None
+
+
 def test_a_gas_meter_at_zero_is_unknown() -> None:
     """A7: a cumulative meter reading 0 for a moment — before its value is known after a
     restart — would count its whole reading again when it comes back: the gas of years at once."""
