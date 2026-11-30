@@ -36,6 +36,7 @@ from page_checks import (
     curve_problems,
     days_problems,
     draft_problems,
+    heat_now_problems,
     hot_water_problems,
     installation_problems,
 )
@@ -2140,8 +2141,9 @@ async def I2(r: Run):
 
 async def P2(r: Run):
     """what the Boiler page reads on a real Home Assistant: the installation, the curve and a
-    draft of it that saves nothing, the days, the burns and the hot-water charges (J4 of
-    2026-11-18: the pack read only the journal; the checks are in page_checks.py)"""
+    draft of it that saves nothing, the days, the burns, the hot-water charges and the built-in
+    "heat now", read only (J4 of 2026-11-18: the pack read only the journal; the checks are in
+    page_checks.py)"""
 
     async def ask(command: str, **fields) -> dict:
         return await r.ha.ws_cmd({"type": f"vtherm_smart_boiler/{command}", **fields})
@@ -2162,6 +2164,7 @@ async def P2(r: Run):
     told("the days", days_problems(await ask("days")))
     told("the burns", burns_problems(await ask("burns")))
     told("the hot-water charges", hot_water_problems(await ask("hot_water")))  # I14.20
+    told("heat now", heat_now_problems(await ask("heat_now")))  # I14.21: read, never started
 
 
 SCENARIOS.update(
