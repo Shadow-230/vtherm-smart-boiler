@@ -84,12 +84,33 @@ const VIEWS = [
   { name: "desktop-en-fahrenheit-heat-now", width: 1280, height: 900, query: "?lang=en&f=1&heatnow=1", scale: 1, heatNow: true },
   { name: "phone-en-fahrenheit-dark", width: 390, height: 844, query: "?lang=en&f=1&dark=1", scale: 1 },
   { name: "desktop-en-fahrenheit-status", width: 1280, height: 720, query: "?lang=en&f=1#status", scale: 1 },
+  // The owner's report of 2026-11-30: on a phone, the status tab opened as the connection drops —
+  // it waits for the connection, then shows; no error in red.
+  { name: "phone-pl-status-reconnect", width: 390, height: 844, query: "?drop=1#status", scale: 1, drop: true },
 ];
 
 // The boiler's body and the tank in the drawing's units (schematic.ts, `drawSchematic`; the view box
 // starts at y 70 and is 1000 wide).
 const BOILER = { x1: 60, y1: 110, x2: 210, y2: 360 };
 const TANK = { x1: 255, y1: 195, x2: 345, y2: 415 };
+
+/** The texts in red the page shows ("[role=alert]"), through every shadow root; and whether
+ * "[object Object]" shows anywhere. */
+function alertsShown() {
+  const alerts = [];
+  let objectText = false;
+  const walk = (root) => {
+    for (const element of root.querySelectorAll("*")) {
+      if (element.getAttribute("role") === "alert") alerts.push(element.textContent.trim());
+      if (element.shadowRoot) {
+        if (element.shadowRoot.textContent.includes("[object Object]")) objectText = true;
+        walk(element.shadowRoot);
+      }
+    }
+  };
+  walk(document);
+  return { alerts, objectText };
+}
 
 // Every schematic on the page: no two labels overlap, the boiler's state stays inside its body and
 // clear of the flame, the words beside the drawing stay off the boiler and the tank, and none leaves
@@ -176,6 +197,13 @@ for (const view of VIEWS) {
     return route.fulfill({ path: file, contentType });
   });
   await page.goto(`http://preview.local/index.html${view.query}`);
+  if (view.drop) {
+    await page.getByText("Ponowne łączenie z Home Assistant…").waitFor();
+    await page.screenshot({ path: join(out, `${view.name}-waiting.png`), fullPage: true });
+    const waiting = await page.evaluate(alertsShown);
+    if (waiting.alerts.length || waiting.objectText) errors.push(`in red while reconnecting: ${JSON.stringify(waiting)}`);
+    await page.evaluate(() => window.reconnect());
+  }
   await page
     .locator(
       view.query.includes("#burner")
@@ -199,6 +227,11 @@ for (const view of VIEWS) {
     await page.locator("vtherm-smart-boiler-schematic-card").screenshot({ path: join(out, `${view.name}-schematic.png`) });
   }
   for (const problem of await page.evaluate(schematicProblems, { BOILER, TANK })) errors.push(`schematic: ${problem}`);
+  if (view.drop) {
+    const shown = await page.evaluate(alertsShown);
+    if (shown.alerts.length || shown.objectText) errors.push(`in red after reconnecting: ${JSON.stringify(shown)}`);
+    if (await page.getByText("Ponowne łączenie z Home Assistant…").count()) errors.push("still reconnecting");
+  }
   const pageWidth = await page.evaluate(() => document.documentElement.scrollWidth);
   if (pageWidth > view.width) errors.push(`the page is ${pageWidth} px wide on a ${view.width} px screen`);
   if (view.settings) {
