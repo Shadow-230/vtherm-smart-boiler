@@ -170,11 +170,20 @@ docs/                                     the documentation, one folder per lang
   monitor's own; `vtherm_smart_boiler/journal` — the journal (see
   [Persistent state](#6-persistent-state)), from a moment on where one is given; and one write,
   for an administrator only:
-  `vtherm_smart_boiler/curve/save` saves the curve's design point and, at the advanced level, its
-  offset **through the plugin's own options flow** — its "Heating curve" form filled with the
-  stored values and the changes, then "Save and finish" — so every check and the save with its
-  reload are the settings' own; a refusal comes back by its field and translation key, and a save
-  the settings would stop for (a confirmation, another section) is not made. Their schemas use
+  `vtherm_smart_boiler/curve/save` saves the curve's slope and shift and, at the advanced level,
+  the ramp and the decision interval (I14.12) **through the plugin's own options flow** — started
+  with the page's data, it opens the page's own form, which no menu shows, filled with the stored
+  values and the changes, then "Save and finish" — so every check and the save with its reload
+  are the settings' own; a value the form does not take now is `not_available`, a refusal comes
+  back by its field and translation key, and a save the settings would stop for (a confirmation,
+  another section) is not made. The installation view names what the page may change, with the
+  form's bounds, and VT's two threshold entities for the page's tile. The curve always has a
+  slope: a save that leaves a control section setting the water without one — the setup's
+  "Create", the options' "Save and finish" — stores the default (`config.with_default_curve`:
+  0.5 where every room the curve serves is underfloor, by the rooms VT hands over then, else
+  1.2), and so does the entry migration to minor version 29; it is never computed again, so a
+  change of the rooms never moves the water (I14.12, the owner's decision of 2026-11-30). Their
+  schemas use
   `probatio`, as Home Assistant's own commands do since 2026.10. The tab "Status and alarms"
   forgets a measured building value with the plugin's own buttons (`button.press`), offered to an
   administrator only, after confirming.

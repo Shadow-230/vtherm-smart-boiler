@@ -44,12 +44,14 @@ from .control_config import (
     ControlOptions,
     WritePath,
     boiler_class_for,
+    curve_emitters,
     exponent_before,
     map_control_entities,
     mqtt_topic_valid,
     parse_control,
     vt_helper_valid,
     with_boiler_inputs,
+    with_default_slope,
 )
 from .core.alarms import (
     ADD_WATER_RANGE_BAR,
@@ -833,6 +835,24 @@ def curve_exponent_before(options: Mapping[str, Any]) -> float:
     except ConfigError:
         circuits, zones = (), ()
     return exponent_before(circuits, zones)
+
+
+def with_default_curve(options: Mapping[str, Any], rooms: Sequence[str]) -> dict[str, Any]:
+    """I14.12 (the owner's decision of 2026-11-30): the options with the default slope stored in
+    a control section that sets the water and holds none (``control_config.with_default_slope``),
+    from the rooms the curve serves — the circuits as stored, with the rooms VT hands over now
+    (``rooms``); none known where the options cannot be read. Anything else as it is."""
+    result = dict(options)
+    control = result.get(CONTROL)
+    if not isinstance(control, Mapping):
+        return result
+    try:
+        installation = EntryConfig.from_options(options, strict_control=False).installation
+        emitters = curve_emitters(installation.with_rooms(rooms))
+    except AttributeError, KeyError, TypeError, ValueError:  # ConfigError among them
+        emitters = frozenset()
+    result[CONTROL] = with_default_slope(control, emitters)
+    return result
 
 
 def _device_lists(

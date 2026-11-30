@@ -352,7 +352,21 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         _migrate_monitor_values(hass, entry)
     if entry.minor_version < 28:
         _migrate_curve_slope(hass, entry)
+    if entry.minor_version < 29:
+        _migrate_default_slope(hass, entry)
     return True
+
+
+def _migrate_default_slope(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """I14.12 (minor version 29, the owner's decision of 2026-11-30): the curve has a default. A
+    control section that sets the water and holds no slope — its curve never entered — gets the
+    default its rooms give, stored now (``config.with_default_curve``), so it never moves later;
+    an entry that holds a slope keeps it."""
+    from .config import with_default_curve
+    from .vtherm_link import rooms
+
+    options = with_default_curve(entry.options, rooms(hass))
+    hass.config_entries.async_update_entry(entry, options=options, minor_version=29)
 
 
 def _migrate_monitor_values(hass: HomeAssistant, entry: ConfigEntry) -> None:

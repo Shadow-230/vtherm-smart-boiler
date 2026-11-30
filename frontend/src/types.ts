@@ -46,7 +46,6 @@ export interface CircuitInfo {
 }
 
 export interface CurveSettings {
-  entered: boolean;
   /** I14.11: the curve as boiler makers set it — water at `room` + `shift` at 20 °C outdoors,
    * rising by `slope` per degree colder. */
   slope: number;
@@ -63,6 +62,21 @@ export interface CurveSettings {
   comfort_correction: boolean;
   correction_max_k: number;
   advanced: boolean;
+  /** I14.12: control's pace — the fastest setpoint change (K/min) and how often the water is
+   * decided (min). Missing from an older plugin. */
+  ramp_k_per_min?: number | null;
+  decision_interval_min?: number;
+  /** I14.12: what the page may change now, each with the settings' bounds. Missing from an
+   * older plugin. */
+  page?: Record<string, PageBound>;
+}
+
+/** A number the page may change, with the settings' own bounds, step and unit (I14.12). */
+export interface PageBound {
+  min: number;
+  max: number;
+  step: number;
+  unit: string | null;
 }
 
 export interface Installation {
@@ -84,4 +98,8 @@ export interface Installation {
   /** Each room's name as the plugin gives it, by its thermostat — one a parent drives by the
    * parent's (I14.8). Missing from an older plugin. */
   room_names?: Record<string, string>;
+  /** VT's central boiler's two thresholds as the user picked them in the settings (I14.12, N30):
+   * the page reads their states itself. `null` where the settings do not ask them (no control);
+   * missing from an older plugin. */
+  vt_thresholds?: { devices: string | null; power: string | null } | null;
 }

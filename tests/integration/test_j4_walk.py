@@ -28,6 +28,8 @@ from .test_acceptance import (  # the rig fixture comes with them
     start,
     start_relay,
 )
+from .test_j4_page import OverWebSocket
+from .test_websocket import connect
 
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
 
@@ -51,7 +53,10 @@ j4_options = _module("options")
 
 async def _rest(rig: Rig, hass_client: Any) -> Any:
     """The runner's ``rest``, on Home Assistant's own HTTP API; the instances' helper of VT's
-    central boiler there (I12.8)."""
+    central boiler there (I12.8). The WebSocket API is set up first, for the page's command
+    (``_page``): the test client starts the web server, whose routes then freeze (Home Assistant
+    2026.10 refuses a view registered after)."""
+    assert await async_setup_component(rig.hass, "websocket_api", {})
     assert await async_setup_component(rig.hass, "config", {})
     rig.hass.states.async_set(j4_options.VT_HELPER, "off")
     client = await hass_client()
@@ -64,6 +69,12 @@ async def _rest(rig: Rig, hass_client: Any) -> Any:
             return response.status, await response.text()
 
     return rest
+
+
+async def _page(rig: Rig, hass_ws_client: Any) -> Any:
+    """The runner's WebSocket command (``HA.ws_cmd``), on the plugin's real commands: what the
+    Boiler page saves goes there (I14.12)."""
+    return OverWebSocket(await connect(rig.hass, hass_ws_client)).ws_cmd
 
 
 def _entry_id(rig: Rig) -> str:
@@ -79,11 +90,19 @@ def _control(rig: Rig) -> dict[str, Any]:
 ONE_CIRCUIT = {"level": "advanced", "circuits": [{"id": "main", "control": "unmixed_shared"}]}
 
 
+def test_the_runner_saves_on_the_page_what_the_page_saves() -> None:
+    """I14.12: the runner's list of the page's numbers is the plugin's own."""
+    from custom_components.vtherm_smart_boiler.config_flow import PAGE_KEYS
+
+    assert walk.PAGE_KEYS == PAGE_KEYS
+
+
 @pytest.mark.parametrize("connected", [False, True], ids=["before_connection", "connected"])
 async def test_instance_1_base_is_asked_and_saved(
-    rig: Rig, hass_client: Any, connected: bool
+    rig: Rig, hass_client: Any, hass_ws_client: Any, connected: bool
 ) -> None:
-    """Every key of instance 1's base is asked by a form — those asked only in some
+    """Every key of instance 1's base is asked by a form or the Boiler page (I14.12: the curve's
+    slope and shift, the ramp and the decision interval) — those asked only in some
     installations aside — and saved where the plugin keeps it: the read-backs among the
     signals, the curve's values in its section, the circuit without a maximum of its own. An
     entry made before the connection question picks its path in the control device; one with
@@ -95,8 +114,9 @@ async def test_instance_1_base_is_asked_and_saved(
     rest = await _rest(rig, hass_client)
     base = j4_options.BASE_GATEWAY
     required = set(base) - j4_options.ASKED_SOMETIMES
+    page = await _page(rig, hass_ws_client)
     result = await walk.save_options(
-        rest, _entry_id(rig), base, j4_options.GATEWAY_ITEMS, required=required
+        rest, _entry_id(rig), base, j4_options.GATEWAY_ITEMS, required=required, page=page
     )
     await rig.hass.async_block_till_done()
     assert result["type"] == "create_entry"
@@ -107,8 +127,10 @@ async def test_instance_1_base_is_asked_and_saved(
     control = _control(rig)
     assert control["topology"] == "gateway_with_thermostat"
     assert control["thermostat_kind"] == "opentherm"
-    assert control["curve"] == {"slope": 0.96, "shift": 1.5}  # I14.11
+    assert control["curve"] == {"slope": 0.96, "shift": 1.5}  # I14.11, saved on the page
     assert control["hard_min"] == 20.0
+    # I14.12: the base's ramp and interval are the defaults the page shows: nothing to save.
+    assert (await walk.save_page(page, base)) == {"type": "unchanged"}
     assert control["comfort_correction"] is False
     assert control["vt_boiler_helper"] == j4_options.VT_HELPER
     assert "activation_delay_s" not in control
@@ -120,26 +142,29 @@ async def test_instance_1_base_is_asked_and_saved(
 
 
 async def test_a_circuit_maximum_is_set_then_the_base_puts_it_back(
-    rig: Rig, hass_client: Any
+    rig: Rig, hass_client: Any, hass_ws_client: Any
 ) -> None:
     """E1: the curve's former hard maximum is the circuit's now — 48 °C set with a curve above
-    it, and the base takes the maximum away again, with its too-hot alarm."""
+    it (its slope saved on the Boiler page, I14.12), and the base takes the maximum away again,
+    with its too-hot alarm."""
     await start(rig, entry_options=ONE_CIRCUIT)
     rest = await _rest(rig, hass_client)
+    page = await _page(rig, hass_ws_client)
     base = j4_options.BASE_GATEWAY
     change = {"max_flow": 48.0, "slope": 0.8}
     await walk.save_options(
-        rest, _entry_id(rig), base | change, j4_options.GATEWAY_ITEMS, required=change
+        rest, _entry_id(rig), base | change, j4_options.GATEWAY_ITEMS, required=change, page=page
     )
     await rig.hass.async_block_till_done()
     assert rig.entry is not None
     assert rig.entry.options["circuits"][0]["max_flow"] == 48.0
     assert _control(rig)["curve"]["slope"] == 0.8
-    await walk.save_options(rest, _entry_id(rig), base, j4_options.GATEWAY_ITEMS)
+    await walk.save_options(rest, _entry_id(rig), base, j4_options.GATEWAY_ITEMS, page=page)
     await rig.hass.async_block_till_done()
     circuit = rig.entry.options["circuits"][0]
     assert circuit.get("max_flow") is None
     assert circuit.get("max_flow_alarm") is None
+    assert _control(rig)["curve"]["slope"] == 0.96
 
 
 async def test_a_field_no_form_asks_saves_nothing(rig: Rig, hass_client: Any) -> None:
@@ -167,20 +192,42 @@ async def test_a_field_no_form_asks_saves_nothing(rig: Rig, hass_client: Any) ->
     assert not rig.hass.config_entries.options.async_progress()
 
 
-async def test_a_refused_answer_comes_back_with_its_errors(rig: Rig, hass_client: Any) -> None:
+async def test_a_refused_answer_comes_back_with_its_errors(
+    rig: Rig, hass_client: Any, hass_ws_client: Any
+) -> None:
     """A form that refuses its answer — the lowest water above the water at the hardest frost —
-    comes back with its errors, and a strict save raises. G3: an on/off contact on the gateway's
-    thermostat terminals is taken by the form (the switch refuses it) or refused there; the
-    runner sees which."""
+    comes back with its errors, and a strict save raises; so does the Boiler page's save
+    (I14.12), before any form is saved, and one the page does not offer. G3: an on/off contact
+    on the gateway's thermostat terminals is taken by the form (the switch refuses it) or
+    refused there; the runner sees which."""
     await start(rig, entry_options=ONE_CIRCUIT)
     rest = await _rest(rig, hass_client)
-    change = j4_options.BASE_GATEWAY | {"hard_min": 50.0, "slope": 0.6}  # 42.5 °C at −15 °C
+    page = await _page(rig, hass_ws_client)
+    assert (await walk.save_page(page, {"slope": 0.6}))["type"] == "saved"  # 41 °C at −15 °C
+    await rig.hass.async_block_till_done()
+    change = j4_options.BASE_GATEWAY | {"hard_min": 50.0}
     result = await walk.save_options(
         rest, _entry_id(rig), change, j4_options.GATEWAY_ITEMS, strict=False
     )
     assert result["errors"]
     with pytest.raises(walk.OptionsNotSaved):
         await walk.save_options(rest, _entry_id(rig), change, j4_options.GATEWAY_ITEMS)
+    before = _control(rig)
+    # 20 + 0.2 · 35 − 15 = 12 °C at −15 °C: below the lowest 20 °C, refused on the page.
+    steep = j4_options.BASE_GATEWAY | {"slope": 0.2, "shift": -15.0}
+    result = await walk.save_options(
+        rest, _entry_id(rig), steep, j4_options.GATEWAY_ITEMS, strict=False, page=page
+    )
+    assert result["errors"] == {"hard_min": "hard_min_not_below_design_flow"}
+    with pytest.raises(walk.OptionsNotSaved, match="hard_min"):
+        await walk.save_page(page, {"slope": 0.2, "shift": -15.0})
+    assert _control(rig) == before
+    simple = {**rig.entry.options, "level": "simple"} if rig.entry is not None else {}
+    rig.hass.config_entries.async_update_entry(rig.entry, options=simple)
+    await rig.hass.async_block_till_done()
+    pace = {"ramp_k_per_min": 0.5}
+    result = await walk.save_page(page, pace, required=pace, strict=False)
+    assert result["missing"] == ["ramp_k_per_min"]  # the advanced level's only
     result = await walk.save_options(
         rest,
         _entry_id(rig),

@@ -9,7 +9,8 @@ low setpoint). The hand-back value is bound by the highest water temperature, ne
 lowest water temperature, or the boiler would not see a change (P-43). Provisional
 decisions of phase F (to be confirmed at the review, `docs/en/development/plans/plan-0.2.md` K4):
 control only for an installation with one circuit fed by the boiler flow (unmixed, or passive
-fixed); the curve must be entered, never silently defaulted. VT's central boiler decides whether
+fixed); the curve starts from a default slope by the rooms it serves, stored once (I14.12, the
+owner's decision of 2026-11-30, ``with_default_slope``). VT's central boiler decides whether
 the boiler heats (I12): its command switches a helper (an ``input_boolean``) the user picks here,
 never the boiler; without the helper control does not start.
 
@@ -54,6 +55,7 @@ from .core.curve import (
     SLOPE_BOUNDS,
     HeatingCurve,
     curve_of,
+    default_slope,
     fit_slope_shift,
     outdoor_time_constant,
 )
@@ -338,7 +340,6 @@ CONFIG_BLOCKERS = (
     "no_confirmed_setpoint",
     "thermostat_setpoint_same_as_read_back",  # PB-70
     "no_topology",
-    "curve_not_entered",
     "one_direct_circuit_only",
     "underfloor_without_max_flow",
     # I14.1: whether the straight circuit feeds underfloor loops without a mixer, not answered.
@@ -583,7 +584,6 @@ class ControlOptions:
     # What is wired to the gateway's thermostat terminals (decision 1); ``None``: no answer
     # stored, or one this version cannot read. Only a gateway topology reads it.
     thermostat_kind: ThermostatKind | None = None
-    curve_entered: bool = False
     loop: LoopConfig = field(default_factory=lambda: LoopConfig(ControlConfig(HeatingCurve())))
     alarm_reactions: Mapping[str, AlarmReaction] = field(default_factory=dict)
     # After stepping aside from another controller, take the boiler back by itself once nothing
@@ -946,7 +946,7 @@ def curve_as_slope(
     rooms' setpoints at run time: the stored value is the nearest the migration knows); its
     exponent as entered, else ``exponent`` — the one its rooms gave it (``exponent_before``);
     its offset, else none. A curve with no design flow, or one that cannot be read, gives nothing:
-    the curve is not entered, and control waits for a slope. One already a slope and shift
+    the default slope is then stored (I14.12, minor version 29). One already a slope and shift
     stays as it is."""
     if not isinstance(curve, Mapping):
         return {}
@@ -1072,10 +1072,33 @@ def _curve_circuit_of(circuits: Sequence[Circuit]) -> Circuit | None:
     return direct[0] if direct else (circuits[0] if circuits else None)
 
 
-def _curve_emitters(installation: Installation) -> frozenset[EmitterType]:
+def curve_emitters(installation: Installation) -> frozenset[EmitterType]:
     """The emitters of the rooms on the circuit the curve serves; none without a circuit."""
     circuit = curve_circuit(installation)
     return installation.emitters_in(circuit.circuit_id) if circuit is not None else frozenset()
+
+
+def with_default_slope(
+    section: Mapping[str, Any], emitters: Collection[EmitterType]
+) -> dict[str, Any]:
+    """I14.12 (the owner's decision of 2026-11-30): a control section that sets the water — a
+    write path, not the relay's — and holds no slope gets the default one its curve's rooms give
+    (``core.curve.default_slope``: 0.5 where all are underfloor, else 1.2), with the shift it
+    holds, else 0. Stored once — at the save that first leaves such a section, or the entry
+    migration —, so a later change of the rooms never moves the water. A slope held stays."""
+    result = dict(section)
+    path = section.get("write_path")
+    if not path or path == WritePath.RELAY.value:
+        return result
+    raw = section.get("curve")
+    curve = dict(raw) if isinstance(raw, Mapping) else {}
+    if curve.get("slope") not in (None, ""):
+        return result
+    result["curve"] = {
+        "slope": default_slope(emitters),
+        "shift": curve.get("shift", CURVE_DEFAULTS["shift"]),
+    }
+    return result
 
 
 def with_rooms_curve(control: ControlOptions, installation: Installation) -> ControlOptions:
@@ -1090,7 +1113,7 @@ def with_rooms_curve(control: ControlOptions, installation: Installation) -> Con
     if circuit is None or not installation.zones_in(circuit.circuit_id):
         return control
     config = control.loop.control
-    time_constant = outdoor_time_constant(_curve_emitters(installation))
+    time_constant = outdoor_time_constant(curve_emitters(installation))
     if config.outdoor_time_constant_s == time_constant:
         return control
     now = replace(config, outdoor_time_constant_s=time_constant)
@@ -1108,8 +1131,9 @@ def parse_control(
 ) -> ControlOptions:
     """The control options; an empty section means control is not configured. ``connection``,
     ``control_mode``: the setup's first answers (I6), ``None`` for an entry made before them.
-    The curve is its slope and shift (I14.11); without a slope it is not entered, and a curve
-    stands in that control never runs on ("curve_not_entered")."""
+    The curve is its slope and shift (I14.11). Every save and the entry migration store a slope
+    (I14.12, ``with_default_slope``); a section that reaches the parser without one (a hand
+    edit) runs on the default its curve's rooms give, as a save would store it."""
     data = data or {}
     if not data.get("write_path"):
         return ControlOptions(connection=connection, control_mode=control_mode)
@@ -1119,7 +1143,9 @@ def parse_control(
     curve_value = {**CURVE_DEFAULTS, **curve_data}
     slope = _checked(curve_value, "slope", CURVE_BOUNDS)
     shift = _required(curve_value, "shift", CURVE_BOUNDS)
-    curve = HeatingCurve() if slope is None else curve_of(slope, shift)
+    if slope is None:
+        slope = default_slope(curve_emitters(installation))
+    curve = curve_of(slope, shift)
     value = {**CONTROL_DEFAULTS, **{k: v for k, v in data.items() if v is not None}}
     relay = parse_relay(data) if path is WritePath.RELAY else RelayOptions()
     on_off = path is WritePath.RELAY
@@ -1183,7 +1209,7 @@ def parse_control(
         on_off=on_off,
         stale_hand_back_s=None if on_off else OUTAGE_LOST_S,
         # I13.8: a slower outdoor mean where the curve's circuit has underfloor heating.
-        outdoor_time_constant_s=outdoor_time_constant(_curve_emitters(installation)),
+        outdoor_time_constant_s=outdoor_time_constant(curve_emitters(installation)),
     )
     loop = LoopConfig(
         control=control,
@@ -1239,7 +1265,6 @@ def parse_control(
         ch_confirmed_entity=data.get("ch_confirmed_entity") or None,
         topology=Topology(data["topology"]) if data.get("topology") else None,
         thermostat_kind=parse_thermostat_kind(data.get("thermostat_kind")),
-        curve_entered=slope is not None,
         loop=loop,
         alarm_reactions=reactions,
         # Decision 6: the return by itself is not offered for relays.
@@ -1692,8 +1717,7 @@ def curve_problems(curve: HeatingCurve | None, hard_min: float) -> list[tuple[st
     fit together in it and its limits, as (field, translation key) — the lowest water
     temperature at or above the curve even at its design point, where the curve would never
     count. A curve steeper than the highest water temperature is no problem: the limits hold it,
-    as a boiler's own limit holds its curve. Nothing is checked before a slope is entered
-    ("curve_not_entered")."""
+    as a boiler's own limit holds its curve. Nothing is checked without a curve."""
     if curve is None:
         return []
     if hard_min >= curve.flow(curve.design_outdoor):
@@ -1939,9 +1963,7 @@ def _topology_blockers(control: ControlOptions) -> list[str]:
 
 
 def _curve_blockers(control: ControlOptions) -> list[str]:
-    """The curve entered, never silently defaulted, and its values fitting together (P-68)."""
-    if not control.curve_entered:
-        return ["curve_not_entered"]
+    """The curve's values fitting together (P-68); it always has a slope (I14.12)."""
     curve, limits = control.loop.control.curve, control.loop.control.limits
     found = [key for _field, key in curve_problems(curve, limits.hard_min)]
     if lowest_above_max(control.loop.control):

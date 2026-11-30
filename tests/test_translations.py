@@ -618,9 +618,15 @@ def test_y3_texts_are_translated() -> None:
         # I14.11 (the owner's note 8): no Building section; the curve as boiler makers set it.
         assert "building" not in SOURCE[flow]["step"]
         curve = SOURCE[flow]["step"]["control_curve"]["data"]
-        assert set(curve) >= {"slope", "shift"}
         assert not set(curve) & {"design_outdoor", "design_flow", "room", "exponent", "offset"}
         assert "fallback_setpoint" not in curve
+        # I14.12 (the owner's decision 1): the curve's slope and shift, the ramp and the
+        # decision interval are the Boiler page's — no settings form asks them; VT's two
+        # thresholds are picked beside its helper.
+        assert not set(curve) & {"slope", "shift"}
+        behaviour = SOURCE[flow]["step"]["control_behaviour"]["data"]
+        assert not set(behaviour) & {"ramp_k_per_min", "decision_interval_min"}
+        assert {"vt_device_threshold_entity", "vt_power_threshold_entity"} <= set(behaviour)
         # I14.14: the days of data for the verdict have no field; the monitor's step says so.
         monitor = SOURCE[flow]["step"]["monitor"]
         assert "monitoring_days" not in monitor["data"]
@@ -1301,7 +1307,6 @@ def test_sb10_texts_are_translated() -> None:
 # Step 3.1's specification points that are texts: each option description named here says it,
 # wherever the option is asked (``data_description``), and the issue is worded as settled.
 SAID: list[tuple[str, str, str]] = [
-    ("SB-12", "slope", "Too steep wastes gas"),  # I14.9, I14.11: what the house needs, no more
     ("SB-35", "max_flow", "own maximum is the only one"),
     ("SB-35", "topology", "own maximum, not the plugin's"),
     ("SB-35", "hand_back", "own maximum is the only one"),

@@ -83,7 +83,7 @@
           "add_circuit": "Dodaj obieg",
           "monitor": "Progi monitora",
           "control": "Urządzenie sterujące (eksperymentalne)",
-          "control_curve": "Krzywa grzewcza",
+          "control_curve": "Najniższa woda i korekta komfortu",
           "control_behaviour": "Zachowanie sterowania",
           "control_alarms": "Reakcje na alarmy",
           "finish": "Utwórz",
@@ -301,18 +301,14 @@
         }
       },
       "control_curve": {
-        "title": "Krzywa grzewcza",
-        "description": "Krzywa tak, jak ustawiają ją producenci kotłów: jej nachylenie i przesunięcie, od stałego punktu odniesienia 20 °C w pokoju. Dalej najniższa temperatura wody i korekta komfortu. Wodę ogranicza najwyższa temperatura wody obiegów zasilanych prosto z kotła ({circuit_max}, formularze obiegów; 70 °C, gdy brak) i maksymalna nastawa c.o. kotła ({boiler_max}, krok kotła): obowiązuje niższa.",
+        "title": "Najniższa woda i korekta komfortu",
+        "description": "Najniższa temperatura wody i korekta komfortu. Samą krzywą grzewczą — jej nachylenie i przesunięcie — ustawiasz na stronie Kocioł, która pokazuje ją przed zapisem. Wodę ogranicza najwyższa temperatura wody obiegów zasilanych prosto z kotła ({circuit_max}, formularze obiegów; 70 °C, gdy brak) i maksymalna nastawa c.o. kotła ({boiler_max}, krok kotła): obowiązuje niższa.",
         "data": {
-          "slope": "Nachylenie krzywej",
-          "shift": "Przesunięcie krzywej",
           "hard_min": "Najniższa temperatura wody",
           "comfort_correction": "Korekta komfortu",
           "comfort_correction_max_k": "Największa korekta komfortu"
         },
         "data_description": {
-          "slope": "O ile średnio rośnie woda na każdy stopień chłodniej na zewnątrz, aż do −15 °C, od 0,2 do 4,0 (krzywa lekko się wygina: przy łagodnej pogodzie jest nieco bardziej stroma) — „nachylenie” albo „stromość” w instrukcji kotła. Wymagane, bez wartości domyślnej: 1,0 daje 55 °C przy −15 °C na zewnątrz. Grzejniki zwykle potrzebują 1,0 do 1,6, podłogówka 0,3 do 0,7. Za strome marnuje gaz i każe palnikowi taktować; za płaskie zostawia pokoje zimne w mrozy. Strona Kocioł pokazuje krzywą przed zapisem.",
-          "shift": "Przesuwa całą krzywą w górę albo w dół, w °C — „poziom” albo „przesunięcie równoległe” w instrukcji kotła. Domyślnie 0: przy 20 °C na zewnątrz woda ma 20 °C plus przesunięcie. Podnieś, gdy pokojom brakuje ciepła w łagodne dni; obniż, gdy się przegrzewają. W górę marnuje gaz; w dół zostawia pokoje zimne.",
           "hard_min": "Najniższa temperatura wody, jaką ustawia wtyczka, w °C. Domyślnie 20 °C. Za niska: przy łagodnej pogodzie kocioł raz po raz się wyłącza, a kocioł niekondensacyjny kondensuje w kominie — weź ją z instrukcji. Wtyczka może zaproponować wartość; sama nigdy jej nie zmienia.",
           "comfort_correction": "Domyślnie wyłączona. Włączona: gdy pokój przez godzinę (i dwa swoje cykle VT) nie dochodzi do nastawy przy całkiem otwartym zaworze, woda rośnie ponad krzywą — najwyżej 1 K na cztery cykle najwolniejszego pokoju, nigdy szybciej niż 1 K na 30 min, 3 K na dobę, do limitu — i spada dwa razy szybciej; nie, gdy inna strefa jest za ciepła, pokój jeszcze się nagrzewa po podniesieniu nastawy albo rosną starty. Gdy każdy pokój jest otwarty poniżej 70 %, obniża wodę pod krzywą, powoli (najwyżej 1 K na 2 h) i najwyżej o 3 K, nigdy poniżej najniższej temperatury wody. Koszt: ponad krzywą więcej gazu i więcej startów; pod nią pokój może wolniej się nagrzewać. Przy strefach TPI w VT może stać na limicie: w symulacji do około 1,3 razy więcej startów za mniej niż 0,15 K komfortu. Gdy pokój zostaje zimny, najpierw podnieś krzywą.",
           "comfort_correction_max_k": "O ile ponad krzywą korekta może podnieść wodę, w K. Domyślnie 3 K, od 0,5 do 10; rośnie najwyżej 3 K na dobę. To jedyne ograniczenie ponad krzywą. Pod krzywą obniża wodę najwyżej o 3 K i nigdy o więcej niż ten limit. Wyżej: więcej gazu i cieplejsza woda dla pokoi, które jej nie potrzebują; korekta stojąca na limicie znaczy, że krzywa jest za niska."
@@ -320,17 +316,17 @@
       },
       "control_behaviour": {
         "title": "Zachowanie sterowania",
-        "description": "Kocioł centralny Versatile Thermostat decyduje, czy kocioł grzeje, według własnych progów i opóźnienia włączenia: wybierz pomocnika, którego przełącza. Na poziomie zaawansowanym przy pełnym sterowaniu: rampa, odstęp decyzji oraz, bez przełącznika grzania, nastawa „wyłączone”.",
+        "description": "Kocioł centralny Versatile Thermostat decyduje, czy kocioł grzeje, według własnych progów i opóźnienia włączenia: wybierz pomocnika, którego przełącza. Możesz też wybrać dwa progi VT, by widzieć je i zmieniać na stronie Kocioł. Na poziomie zaawansowanym przy pełnym sterowaniu i bez przełącznika grzania: nastawa „wyłączone”. Rampę i odstęp decyzji ustawiasz na stronie Kocioł.",
         "data": {
           "vt_boiler_helper": "Pomocnik przełączany przez kocioł centralny VT",
-          "ramp_k_per_min": "Rampa nastawy",
-          "decision_interval_min": "Odstęp decyzji",
+          "vt_device_threshold_entity": "Próg liczby urządzeń VT",
+          "vt_power_threshold_entity": "Próg mocy VT",
           "off_setpoint": "Nastawa „wyłączone”"
         },
         "data_description": {
           "vt_boiler_helper": "Pomocnik wł./wył. (input_boolean), którego kocioł centralny Versatile Thermostat włącza i wyłącza. VT decyduje, czy kocioł grzeje, według własnych progów i opóźnienia włączenia; wtyczka idzie za tym pomocnikiem i ustala temperaturę wody. Utwórz pomocnika, daj kotłowi centralnemu VT polecenia input_boolean.turn_on i input_boolean.turn_off na nim i wybierz go tutaj. Nigdy nie kieruj poleceń VT na sam kocioł: dwa sterowniki by się kłóciły. Brak wartości domyślnej: sterowanie czeka, aż go wybierzesz.",
-          "ramp_k_per_min": "Najszybsza zmiana nastawy, w K na minutę. Domyślnie 1. Szybsze zmiany obciążają kocioł i powodują przegrzewanie stref.",
-          "decision_interval_min": "Jak często temperatura wody jest ustalana od nowa, w minutach; domyślnie 5. Włączanie grzania i tak idzie od razu za kotłem centralnym VT. Krócej: szybciej za pogodą, ale woda częściej się zmienia pod algorytmami stref.",
+          "vt_device_threshold_entity": "Opcjonalne. Encja liczbowa kotła centralnego VT dla liczby włączonych urządzeń grzewczych: kocioł startuje, gdy liczba ją osiągnie. Wtyczka podpowiada encję VT; zostaw ją albo wybierz inną. Strona Kocioł ją pokazuje i pozwala administratorowi ją zmienić. Wtyczka nigdy nie czyta jej do swoich decyzji.",
+          "vt_power_threshold_entity": "Opcjonalne. Encja liczbowa kotła centralnego VT dla łącznej mocy włączonych urządzeń grzewczych: kocioł startuje, gdy suma ją osiągnie. Wtyczka podpowiada encję VT; zostaw ją albo wybierz inną. Strona Kocioł ją pokazuje i pozwala administratorowi ją zmienić. Wtyczka nigdy nie czyta jej do swoich decyzji.",
           "off_setpoint": "Nastawa zapisywana dla „wyłączone” bez przełącznika grzania, w °C. Domyślnie 10, poniżej najniższej temperatury wody. Niska nastawa może nie wyłączyć grzania w kotle — pompa może dalej pracować. Sterowanie bez przełącznika grzania jest w tej wersji zablokowane, więc nie jest jeszcze zapisywana."
         }
       },
@@ -473,7 +469,7 @@
           "level": "Poziom szczegółowości",
           "level_hidden": "Poziom szczegółowości (aktywne są ukryte ustawienia zaawansowane)",
           "control": "Urządzenie sterujące (eksperymentalne)",
-          "control_curve": "Krzywa grzewcza",
+          "control_curve": "Najniższa woda i korekta komfortu",
           "control_behaviour": "Zachowanie sterowania",
           "control_alarms": "Reakcje na alarmy",
           "save": "Zapisz i zakończ"
@@ -778,18 +774,14 @@
         }
       },
       "control_curve": {
-        "title": "Krzywa grzewcza",
-        "description": "Krzywa tak, jak ustawiają ją producenci kotłów: jej nachylenie i przesunięcie, od stałego punktu odniesienia 20 °C w pokoju. Dalej najniższa temperatura wody i korekta komfortu. Wodę ogranicza najwyższa temperatura wody obiegów zasilanych prosto z kotła ({circuit_max}, formularze obiegów; 70 °C, gdy brak) i maksymalna nastawa c.o. kotła ({boiler_max}, krok kotła): obowiązuje niższa.",
+        "title": "Najniższa woda i korekta komfortu",
+        "description": "Najniższa temperatura wody i korekta komfortu. Samą krzywą grzewczą — jej nachylenie i przesunięcie — ustawiasz na stronie Kocioł, która pokazuje ją przed zapisem. Wodę ogranicza najwyższa temperatura wody obiegów zasilanych prosto z kotła ({circuit_max}, formularze obiegów; 70 °C, gdy brak) i maksymalna nastawa c.o. kotła ({boiler_max}, krok kotła): obowiązuje niższa.",
         "data": {
-          "slope": "Nachylenie krzywej",
-          "shift": "Przesunięcie krzywej",
           "hard_min": "Najniższa temperatura wody",
           "comfort_correction": "Korekta komfortu",
           "comfort_correction_max_k": "Największa korekta komfortu"
         },
         "data_description": {
-          "slope": "O ile średnio rośnie woda na każdy stopień chłodniej na zewnątrz, aż do −15 °C, od 0,2 do 4,0 (krzywa lekko się wygina: przy łagodnej pogodzie jest nieco bardziej stroma) — „nachylenie” albo „stromość” w instrukcji kotła. Wymagane, bez wartości domyślnej: 1,0 daje 55 °C przy −15 °C na zewnątrz. Grzejniki zwykle potrzebują 1,0 do 1,6, podłogówka 0,3 do 0,7. Za strome marnuje gaz i każe palnikowi taktować; za płaskie zostawia pokoje zimne w mrozy. Strona Kocioł pokazuje krzywą przed zapisem.",
-          "shift": "Przesuwa całą krzywą w górę albo w dół, w °C — „poziom” albo „przesunięcie równoległe” w instrukcji kotła. Domyślnie 0: przy 20 °C na zewnątrz woda ma 20 °C plus przesunięcie. Podnieś, gdy pokojom brakuje ciepła w łagodne dni; obniż, gdy się przegrzewają. W górę marnuje gaz; w dół zostawia pokoje zimne.",
           "hard_min": "Najniższa temperatura wody, jaką ustawia wtyczka, w °C. Domyślnie 20 °C. Za niska: przy łagodnej pogodzie kocioł raz po raz się wyłącza, a kocioł niekondensacyjny kondensuje w kominie — weź ją z instrukcji. Wtyczka może zaproponować wartość; sama nigdy jej nie zmienia.",
           "comfort_correction": "Domyślnie wyłączona. Włączona: gdy pokój przez godzinę (i dwa swoje cykle VT) nie dochodzi do nastawy przy całkiem otwartym zaworze, woda rośnie ponad krzywą — najwyżej 1 K na cztery cykle najwolniejszego pokoju, nigdy szybciej niż 1 K na 30 min, 3 K na dobę, do limitu — i spada dwa razy szybciej; nie, gdy inna strefa jest za ciepła, pokój jeszcze się nagrzewa po podniesieniu nastawy albo rosną starty. Gdy każdy pokój jest otwarty poniżej 70 %, obniża wodę pod krzywą, powoli (najwyżej 1 K na 2 h) i najwyżej o 3 K, nigdy poniżej najniższej temperatury wody. Koszt: ponad krzywą więcej gazu i więcej startów; pod nią pokój może wolniej się nagrzewać. Przy strefach TPI w VT może stać na limicie: w symulacji do około 1,3 razy więcej startów za mniej niż 0,15 K komfortu. Gdy pokój zostaje zimny, najpierw podnieś krzywą.",
           "comfort_correction_max_k": "O ile ponad krzywą korekta może podnieść wodę, w K. Domyślnie 3 K, od 0,5 do 10; rośnie najwyżej 3 K na dobę. To jedyne ograniczenie ponad krzywą. Pod krzywą obniża wodę najwyżej o 3 K i nigdy o więcej niż ten limit. Wyżej: więcej gazu i cieplejsza woda dla pokoi, które jej nie potrzebują; korekta stojąca na limicie znaczy, że krzywa jest za niska."
@@ -797,17 +789,17 @@
       },
       "control_behaviour": {
         "title": "Zachowanie sterowania",
-        "description": "Kocioł centralny Versatile Thermostat decyduje, czy kocioł grzeje, według własnych progów i opóźnienia włączenia: wybierz pomocnika, którego przełącza. Na poziomie zaawansowanym przy pełnym sterowaniu: rampa, odstęp decyzji oraz, bez przełącznika grzania, nastawa „wyłączone”.",
+        "description": "Kocioł centralny Versatile Thermostat decyduje, czy kocioł grzeje, według własnych progów i opóźnienia włączenia: wybierz pomocnika, którego przełącza. Możesz też wybrać dwa progi VT, by widzieć je i zmieniać na stronie Kocioł. Na poziomie zaawansowanym przy pełnym sterowaniu i bez przełącznika grzania: nastawa „wyłączone”. Rampę i odstęp decyzji ustawiasz na stronie Kocioł.",
         "data": {
           "vt_boiler_helper": "Pomocnik przełączany przez kocioł centralny VT",
-          "ramp_k_per_min": "Rampa nastawy",
-          "decision_interval_min": "Odstęp decyzji",
+          "vt_device_threshold_entity": "Próg liczby urządzeń VT",
+          "vt_power_threshold_entity": "Próg mocy VT",
           "off_setpoint": "Nastawa „wyłączone”"
         },
         "data_description": {
           "vt_boiler_helper": "Pomocnik wł./wył. (input_boolean), którego kocioł centralny Versatile Thermostat włącza i wyłącza. VT decyduje, czy kocioł grzeje, według własnych progów i opóźnienia włączenia; wtyczka idzie za tym pomocnikiem i ustala temperaturę wody. Utwórz pomocnika, daj kotłowi centralnemu VT polecenia input_boolean.turn_on i input_boolean.turn_off na nim i wybierz go tutaj. Nigdy nie kieruj poleceń VT na sam kocioł: dwa sterowniki by się kłóciły. Brak wartości domyślnej: sterowanie czeka, aż go wybierzesz.",
-          "ramp_k_per_min": "Najszybsza zmiana nastawy, w K na minutę. Domyślnie 1. Szybsze zmiany obciążają kocioł i powodują przegrzewanie stref.",
-          "decision_interval_min": "Jak często temperatura wody jest ustalana od nowa, w minutach; domyślnie 5. Włączanie grzania i tak idzie od razu za kotłem centralnym VT. Krócej: szybciej za pogodą, ale woda częściej się zmienia pod algorytmami stref.",
+          "vt_device_threshold_entity": "Opcjonalne. Encja liczbowa kotła centralnego VT dla liczby włączonych urządzeń grzewczych: kocioł startuje, gdy liczba ją osiągnie. Wtyczka podpowiada encję VT; zostaw ją albo wybierz inną. Strona Kocioł ją pokazuje i pozwala administratorowi ją zmienić. Wtyczka nigdy nie czyta jej do swoich decyzji.",
+          "vt_power_threshold_entity": "Opcjonalne. Encja liczbowa kotła centralnego VT dla łącznej mocy włączonych urządzeń grzewczych: kocioł startuje, gdy suma ją osiągnie. Wtyczka podpowiada encję VT; zostaw ją albo wybierz inną. Strona Kocioł ją pokazuje i pozwala administratorowi ją zmienić. Wtyczka nigdy nie czyta jej do swoich decyzji.",
           "off_setpoint": "Nastawa zapisywana dla „wyłączone” bez przełącznika grzania, w °C. Domyślnie 10, poniżej najniższej temperatury wody. Niska nastawa może nie wyłączyć grzania w kotle — pompa może dalej pracować. Sterowanie bez przełącznika grzania jest w tej wersji zablokowane, więc nie jest jeszcze zapisywana."
         }
       },
@@ -1545,7 +1537,6 @@
               "no_confirmed_setpoint": "Nie wybrano odczytu zwrotnego nastawy",
               "thermostat_setpoint_same_as_read_back": "Własna nastawa termostatu to odczyt zwrotny nastawy",
               "no_topology": "Nie zadeklarowano podłączenia bramki",
-              "curve_not_entered": "Nie wpisano krzywej grzewczej",
               "one_direct_circuit_only": "Sterować można najwyżej jednym obiegiem zasilanym wprost z kotła i żadnym mieszanym przez kocioł",
               "underfloor_without_max_flow": "Ogrzewanie podłogowe na obiegu bez mieszania nie ma ustawionego maksimum",
               "underfloor_not_answered": "Brak odpowiedzi o podłogówce bez mieszacza na obiegu prosto z kotła",
@@ -2220,7 +2211,6 @@
               "no_confirmed_setpoint": "Nie wybrano odczytu zwrotnego nastawy",
               "thermostat_setpoint_same_as_read_back": "Własna nastawa termostatu to odczyt zwrotny nastawy",
               "no_topology": "Nie zadeklarowano podłączenia bramki",
-              "curve_not_entered": "Nie wpisano krzywej grzewczej",
               "one_direct_circuit_only": "Sterować można najwyżej jednym obiegiem zasilanym wprost z kotła i żadnym mieszanym przez kocioł",
               "underfloor_without_max_flow": "Ogrzewanie podłogowe na obiegu bez mieszania nie ma ustawionego maksimum",
               "underfloor_not_answered": "Brak odpowiedzi o podłogówce bez mieszacza na obiegu prosto z kotła",
@@ -2779,9 +2769,6 @@
     "blocked_no_topology": {
       "message": "Określ, jak podłączona jest bramka. Inne powody: {count} (wszystkie są wymienione w stanie sterowania)."
     },
-    "blocked_curve_not_entered": {
-      "message": "Wpisz krzywą grzewczą, co najmniej projektową temperaturę zasilania. Inne powody: {count} (wszystkie są wymienione w stanie sterowania)."
-    },
     "blocked_one_direct_circuit_only": {
       "message": "Ta wersja steruje najwyżej jednym obiegiem zasilanym wprost z kotła, razem z obiegami za termostatycznym zaworem mieszającym albo sterowanymi przez inną automatykę — nie drugim obiegiem wprost z kotła ani obiegiem mieszanym przez kocioł (CH2). Inne powody: {count} (wszystkie są wymienione w stanie sterowania)."
     },
@@ -3263,7 +3250,7 @@
     },
     "curve_too_low": {
       "title": "Krzywa grzewcza wygląda na za niską dla: {zones}",
-      "description": "Od trzech godzin korekta komfortu jest tak wysoko, jak może (na limicie {limit} K albo po 3 K, o które może wzrosnąć w ciągu doby), a większość pokoi — {zones} — dalej nie dochodzi do nastaw przy całkiem otwartych zaworach. Możliwe przyczyny, od najbardziej prawdopodobnej: za niska krzywa grzewcza (jej projektowe zasilanie, w Krzywej grzewczej); za mały grzejnik w pokoju; pokój tracący ciepło (okno, nieszczelności). Korekta dalej nie rośnie: ani ponad limit, ani o więcej niż 3 K na dobę."
+      "description": "Od trzech godzin korekta komfortu jest tak wysoko, jak może (na limicie {limit} K albo po 3 K, o które może wzrosnąć w ciągu doby), a większość pokoi — {zones} — dalej nie dochodzi do nastaw przy całkiem otwartych zaworach. Możliwe przyczyny, od najbardziej prawdopodobnej: za niska krzywa grzewcza (jej nachylenie albo przesunięcie, na stronie Kocioł); za mały grzejnik w pokoju; pokój tracący ciepło (okno, nieszczelności). Korekta dalej nie rośnie: ani ponad limit, ani o więcej niż 3 K na dobę."
     },
     "room_short_at_limit": {
       "title": "{zones} nie dochodzi do nastawy",

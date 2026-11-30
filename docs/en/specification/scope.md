@@ -163,18 +163,20 @@ a heat pump controller (excluded), or anything that sends data outside.
     12): VT counts a valve held part open as an active device, so with a threshold of one device
     the boiler hardly stops — the plugin shows how long since the boiler last stopped (a pause of
     30 min or more), and how much of the last day some room was active and VT called. VT's own
-    thresholds and count are not in `vtherm_api`; they are asked of VT's author (I14.15).
+    thresholds and count are not in `vtherm_api`, and the plugin never reads them: the Boiler page
+    shows VT's two threshold entities, picked in the settings, and lets an administrator change
+    them through Home Assistant's own `number.set_value` (I14.12, the owner's note 30).
 
 ## 4. User levels
 
 | Area | Regular user | Power user |
 |---|---|---|
-| Wizard | first, how the boiler is connected (the boiler class follows from it), the control mode (no default), the heat source and the boiler type with condensing and the hot-water priority (I6, `docs/en/development/plans/plan-0.2-i6.md`); with full or on/off control the control items in the setup too — the control device, the heating curve, the control behaviour, the alarm reactions, each one form shown where it applies (I8 H) —, control still off (decision 11 of I6; switched later in "Control mode", I11); the "Boiler interface" item — the MQTT topics, the gateway where more than one is set up, the gateway topology and what is wired to the gateway's thermostat terminals (decision 1), the restart indicator, only what the connection and the mode use (I8 D2) —; the read-backs among the boiler signals (I8 D3); circuits — each its own menu item, named, up to four, removed by a tick; with one circuit every room VT marks is in it, and its form asks only which rooms have underfloor or convectors; with several, each lists the rooms it feeds and of them those with underfloor and convectors, and of a room it feeds only in part that room's devices — a room in two circuits is in each by its devices (I8 F1, F2, F4; I8.8c; I12.11) —, the outdoor temperature at the hardest frost (the curve's point with a curve; with the design load otherwise, I8 E3) and the water-pressure limits from the boiler's manual; on the entity and relay paths the tick "the boiler has its own room controller" (answers F, M); on the relay path the relay's own settings and the tick "this is a separate relay contact, not a setting stored in the boiler's memory" (answer G); on ESPHome the tick "safe start values and a short API `reboot_timeout`" (decision 3 of I6) | every profile field, measured values, building load from own calculation |
+| Wizard | first, how the boiler is connected (the boiler class follows from it), the control mode (no default), the heat source and the boiler type with condensing and the hot-water priority (I6, `docs/en/development/plans/plan-0.2-i6.md`); with full or on/off control the control items in the setup too — the control device, the lowest water and comfort correction, the control behaviour, the alarm reactions, each one form shown where it applies (I8 H); the curve's slope and shift are changed on the Boiler page, starting from a default (I14.12) —, control still off (decision 11 of I6; switched later in "Control mode", I11); the "Boiler interface" item — the MQTT topics, the gateway where more than one is set up, the gateway topology and what is wired to the gateway's thermostat terminals (decision 1), the restart indicator, only what the connection and the mode use (I8 D2) —; the read-backs among the boiler signals (I8 D3); circuits — each its own menu item, named, up to four, removed by a tick; with one circuit every room VT marks is in it, and its form asks only which rooms have underfloor or convectors; with several, each lists the rooms it feeds and of them those with underfloor and convectors, and of a room it feeds only in part that room's devices — a room in two circuits is in each by its devices (I8 F1, F2, F4; I8.8c; I12.11) —, the outdoor temperature at the hardest frost (the curve's point with a curve; with the design load otherwise, I8 E3) and the water-pressure limits from the boiler's manual; on the entity and relay paths the tick "the boiler has its own room controller" (answers F, M); on the relay path the relay's own settings and the tick "this is a separate relay contact, not a setting stored in the boiler's memory" (answer G); on ESPHome the tick "safe start values and a short API `reboot_timeout`" (decision 3 of I6) | every profile field, measured values, building load from own calculation |
 | Assessment | a verdict: control is worth enabling or not, and why | all metrics, per outdoor-temperature range, raw cycle data |
 | Control | off by default; once enabled, control runs automatically in the chosen mode; curve changes: suggestions (default) or automatic within a preset band (Low / Medium / High) | Custom band, per-parameter overrides, manual edits of learned values, reset to profile |
 | Alarms | sensible default reactions | thresholds per alarm; a reaction only where decision 7 allows one (§7) |
 | Diagnostics | hidden | model parameters, confidence, sample rejection reasons |
-| The Boiler page and cards | the page in the sidebar (on by default, a switch hides it) and four cards — status, schematic, curve, the last 24 h; everyone sees them, only an administrator changes anything there, after confirming, through the settings' own checks (I10, the user's decisions of 2026-11-18) | the same; the curve's offset is saved from the page at the advanced level only |
+| The Boiler page and cards | the page in the sidebar (on by default, a switch hides it) and four cards — status, schematic, curve, the last 24 h; everyone sees them, only an administrator changes anything there, after confirming, through the settings' own checks (I10, the user's decisions of 2026-11-18) | the same; the ramp and the decision interval are changed from the page at the advanced level only (I14.12) |
 | Learning | the comfort correction, so far the only learning under control, is off by default and shown at both levels (K4, the user's decision of 2026-11-17, reversing that of 2026-10-10 — an entry keeps what it stored; `docs/en/development/plans/plan-0.2-g11.md`); its limit the user's, at the advanced level; later learning on within safe bounds | pause and resume, the comfort correction, the tuning band (principle 13), learning windows |
 
 Switching advanced → simple offers "restore advanced settings to defaults" (unchecked by
@@ -622,9 +624,15 @@ entry that chose "room temperature only" before reads as monitoring only (I8.4a,
   are", the last 24 h replayable), Burner, Use, Analyses (the energy signature, the starts by
   hour), Journal (what the plugin decided and why, 14 days) and Status and alarms; the
   overview's parts are also cards. Every law it shows is the plugin's own, sent to it — the page
-  keeps no copy. Changes from it (the curve, forgetting a measured building value) go through
-  the plugin's own settings and buttons, an administrator only, after confirming; control is
-  switched in the settings, where the page leads an administrator (I11).
+  keeps no copy. Changes from it (the numbers that tune control — the curve's slope and shift,
+  and at the advanced level the ramp and the decision interval, which no settings form asks
+  (I14.12, the owner's decisions 1 and 8) —, forgetting a measured building value) go through
+  the plugin's own settings and buttons, an administrator only, after confirming; each number
+  has one control and a short text on what it does and what it risks, and the slope and shift
+  are drawn on the curve before saving. The settings keep the installation's facts and the
+  limits that protect it. VT's two thresholds, picked in the settings, are shown on a tile and
+  changed there through Home Assistant's own `number.set_value`; the plugin never reads them.
+  Control is switched in the settings, where the page leads an administrator (I11).
 
 **Control base — from the first control release**
 
@@ -840,10 +848,13 @@ How control decides (principle 12):
   warning at its edge. In the simulation it seldom acts: the simulated rooms are rarely all under
   70 % open while heat flows (−0.7 K at most, with thermostatic heads and a curve 10 K too high).
 - **The heating curve by slope and shift** (I14.11; the owner's notes 14, 16, 17, after I14.10's
-  look at boiler makers' curves). From a fixed room reference of 20 °C: water = 20 °C + shift +
+  look at boiler makers' curves), changed on the Boiler page (I14.12). From a fixed room reference of 20 °C: water = 20 °C + shift +
   35 K × slope × ((20 °C − outdoor) / 35 K)^(1/1.2) below 20 °C outdoors, 20 °C + shift above —
-  the slope is the mean rise per degree down to −15 °C. The slope 0.2–4.0 (no default), the
-  shift −15 to +15 K (0). The bend is one constant in the core, 1.2 — a fixed mild bend between
+  the slope is the mean rise per degree down to −15 °C. The slope 0.2–4.0, by default 0.5
+  where every room the curve serves is underfloor, else 1.2 (I14.12, the owner's decision of
+  2026-11-30: the makers' usual starting values), stored once at the first save of the control
+  section or at the upgrade (minor version 29) — never computed later, so the rooms changing
+  never moves the water; the shift −15 to +15 K (0). The bend is one constant in the core, 1.2 — a fixed mild bend between
   underfloor 1.1 and radiators 1.3, so the emitters do not decide it (the owner's answer 1b,
   decision 2, 2026-11-29) — with no field. No room temperature is asked — Auto, Manual and the rooms Auto left
   out (G11 D) went — and the rooms no longer bend it. A curve above the highest water temperature
@@ -1181,8 +1192,10 @@ in K):
   (I12.8). When to heat — VT's thresholds and its activation delay — is set in VT's central
   boiler, not in the plugin.
 - Ramp: how fast the water temperature may change, in K per minute, so the boiler does not
-  overshoot a setpoint step and zone algorithms follow.
-- Decision interval for the water temperature.
+  overshoot a setpoint step and zone algorithms follow (advanced, on the Boiler page, I14.12).
+- Decision interval for the water temperature (advanced, on the Boiler page, I14.12).
+- VT's two thresholds, optional, in **Control behaviour**: VT's own `number` entities, suggested
+  from Home Assistant's entity registry, for the Boiler page's tile only (I14.12).
 - The lowest water temperature (decision 2), the highest water temperature, the circuit maximum
   and its alarm temperature and time (decision 10), and, from 0.3, the thermostat-like mode's
   bounds. The plugin's
@@ -1209,7 +1222,8 @@ in K):
   stops in steady weather).
 - Comfort correction on or off (default off, K4); its limit (default 3 K, up to 10 K);
   the rise at most 3 K a day, fixed (principle 13).
-- The heating curve's slope (no default) and shift (0), at both levels.
+- The heating curve's slope and shift, at both levels, on the Boiler page (I14.12): the slope
+  1.2, or 0.5 where every room the curve serves is underfloor; the shift 0.
 - The reactions decision 7 allows.
 - The two boiler-fault signals, the gateway's "Fault indication", the "add water" threshold and
   the high-pressure warning and alarm (none by default).
@@ -1230,7 +1244,7 @@ Defaults of the safety options and why (the user reviews them at K4):
 | Option | Default | Why |
 |---|---|---|
 | Control | off; may be switched on from the first day; the verdict after 7 days of data | control is experimental and opt-in; it moves nothing beyond firm bounds, so a wait protects nothing — until it is on, the boiler runs as before (the user's decision, 2026-10-08) |
-| Heating curve | none — the slope is entered; the shift 0 | a wrong curve under-heats or wastes gas; no silent default |
+| Heating curve | slope 1.2, 0.5 where every room the curve serves is underfloor; shift 0 — stored once, at the first save of the control section (I14.12) | the boiler makers' usual starting values (about 1.0–1.5 radiators, 0.3–0.5 underfloor); a wrong curve under-heats or wastes gas, and the circuit's and the boiler's maxima cap the water as always (the owner's decision of 2026-11-30) |
 | Emitter type | radiator — unless the circuit lists the zone as underfloor or convectors (I8 F2) | underfloor needs its own highest water temperature; a zone not listed is read as a radiator |
 | Lowest / highest water temperature | 20 °C (provisional, K4) / 70 °C where the circuit gives none (its highest water temperature, the curve's former maximum merged in — I8 F2) | the lowest bounds the curve from below — too low, the boiler stops by itself again and again in mild weather and a non-condensing boiler condenses in its flue (take the value from its manual); too high, warmer water than the rooms need (decision 2); 70 °C covers the usual radiator design points and stays under boilers' maximum |
 | Ramp | 1 K per minute | a setpoint step small enough that the boiler does not overshoot it; zone algorithms follow (S-47) |
@@ -1644,8 +1658,8 @@ Starts per hour count the hours with heating.
   from the start blocks control and hands back.
 - Provisional control decisions (K4): control for at most one circuit fed straight from the
   boiler, with circuits behind a fixed valve or run by other automation beside it (the latter
-  holding the water at its need while it asks), and a boiler of the class "flow setpoint" or "on/off" (a relay); the curve's slope is entered,
-  never defaulted; control refused while VT's own central boiler is configured (reversed at
+  holding the water at its need while it asks), and a boiler of the class "flow setpoint" or "on/off" (a relay); the curve's slope has a default (I14.12, the owner's
+  decision of 2026-11-30, reversing "entered, never defaulted"); control refused while VT's own central boiler is configured (reversed at
   I12.8: VT's central boiler, its commands on the helper, is required); no monitoring period
   holds control (2026-10-08); the first setpoint of a session is the curve's value, not ramped
   from the current flow; alarm reactions as decision 7; frost protection during the recognition

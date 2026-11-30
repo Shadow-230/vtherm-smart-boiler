@@ -1,30 +1,41 @@
 // The heating curve card (docs/en/development/plans/plan-0.2-i10.md, I10.3c and I10.4): the curve
 // as the plugin decides the water, "where we are" on it, the last 7 days' decisions, the curve's
-// settings, and a preview of changes — its slope and shift (I14.11) — that asks the
-// plugin for the points and its checks. An administrator can save it, after confirming: the
-// plugin's own settings save it, with their checks; the page writes nothing itself.
+// settings, and the panel that changes what the page may change (plan-0.2-i14.md, I14.12): the
+// curve's slope and shift — each change drawn on the chart before saving, the plugin giving the
+// points and its checks — and at the advanced level control's ramp and decision interval, each with
+// a short text on what it does and what it risks. An administrator saves them, after confirming:
+// the plugin's own settings save them, with their checks and their error texts; the page writes
+// nothing itself. The curve always has a slope: its default until changed here (I14.12).
 import { LitElement, css, html, nothing, svg } from "lit";
 import {
-  SHIFT,
+  CURVE_PARAMETERS,
   SLOPE,
+  boundOf,
   chartFor,
   designWater,
+  draftChanges,
+  draftOf,
   dragTo,
-  steppedSlope,
+  pageParameters,
   pastDecisions,
   pathOf,
   place,
+  savedValue,
+  stepped,
+  steppedSlope,
   ticks,
   waterAt,
   waterBounds,
   whereNow,
   type Chart,
   type Draft,
+  type Parameter,
   type Point,
   type Recorded,
 } from "./curve";
 import { formatNumber, formatTemperature } from "./format";
 import { localize } from "./localize";
+import { DOMAIN } from "./status";
 import type { CurveSettings, HomeAssistant, Installation } from "./types";
 
 export const CURVE_TAG = "vtherm-smart-boiler-curve";
@@ -32,6 +43,8 @@ export const CURVE_TAG = "vtherm-smart-boiler-curve";
 const W = 1000;
 const H = 280;
 const DAY_MS = 86400000;
+/** Each parameter's decimals as the page shows it. */
+const DIGITS: Record<Parameter, number> = { slope: 2, shift: 1, ramp_k_per_min: 1, decision_interval_min: 0 };
 
 interface CurveAnswer {
   points: Point[];
@@ -50,6 +63,7 @@ export class SmartBoilerCurve extends LitElement {
     confirmSave: { state: true },
     saving: { state: true },
     saveNote: { state: true },
+    settingsTexts: { state: true },
   };
 
   declare hass?: HomeAssistant;
@@ -63,10 +77,13 @@ export class SmartBoilerCurve extends LitElement {
   declare saving: boolean;
   /** What the last save said: saved, or why not. */
   declare saveNote: string;
+  /** The plugin's settings' own texts in the user's language, for their error texts. */
+  declare settingsTexts: ((key: string) => string) | null;
   private savedKey: string | undefined = undefined;
   private historyAsked = false;
   private asking = false;
   private askAgain = false;
+  private textsFor = "";
 
   constructor() {
     super();
@@ -78,6 +95,7 @@ export class SmartBoilerCurve extends LitElement {
     this.confirmSave = false;
     this.saving = false;
     this.saveNote = "";
+    this.settingsTexts = null;
   }
 
   private t(key: string, values?: Record<string, string>): string {
@@ -98,8 +116,16 @@ export class SmartBoilerCurve extends LitElement {
   }
 
   protected willUpdate(): void {
+    const hass = this.hass;
+    if (hass?.loadBackendTranslation && this.textsFor !== hass.language) {
+      this.textsFor = hass.language;
+      hass.loadBackendTranslation("options", DOMAIN).then(
+        (texts) => (this.settingsTexts = texts),
+        () => (this.settingsTexts = null),
+      );
+    }
     const settings = this.settings;
-    if (!this.hass || !settings?.entered) return;
+    if (!hass || !settings) return;
     const key = `${settings.slope}:${settings.shift}:${settings.hard_min}:${settings.hard_max}`;
     if (key !== this.savedKey) {
       this.savedKey = key;
@@ -174,10 +200,12 @@ export class SmartBoilerCurve extends LitElement {
     }
   }
 
+  /** A change to the draft: the curve's own asks the plugin for the new curve; the pace does not
+   * move it. */
   private setDraft(change: Partial<Draft>): void {
     if (!this.draft) return;
     this.draft = { ...this.draft, ...change };
-    void this.askDraft();
+    if (CURVE_PARAMETERS.some((key) => key in change)) void this.askDraft();
   }
 
   private togglePreview(): void {
@@ -187,7 +215,7 @@ export class SmartBoilerCurve extends LitElement {
       this.draftAnswer = null;
       return;
     }
-    this.draft = { slope: settings.slope, shift: settings.shift };
+    this.draft = draftOf(settings);
     void this.askDraft();
   }
 
@@ -220,19 +248,26 @@ export class SmartBoilerCurve extends LitElement {
     return this.hass?.user?.is_admin === true;
   }
 
-  /** The draft differs from the saved curve, the plugin's checks find nothing, and nothing is
-   * being saved: an administrator may save it. */
+  /** The draft changes something, the plugin's checks find nothing, and nothing is being saved:
+   * an administrator may save it. */
   private canSave(settings: CurveSettings): boolean {
     const draft = this.draft;
     if (!draft || !this.isAdmin || this.saving || this.asking) return false;
     if (this.draftAnswer == null || this.draftAnswer.problems.length) return false;
-    return draft.slope !== settings.slope || draft.shift !== settings.shift;
+    return Object.keys(draftChanges(settings, draft)).length > 0;
+  }
+
+  /** A check's text: the settings' own where they have one (the form's error), else the
+   * page's. */
+  private problemText(key: string): string {
+    const own = this.settingsTexts?.(`component.${DOMAIN}.options.error.${key}`);
+    if (own) return own;
+    const page = this.t(`curve.problem.${key}`);
+    return page === `curve.problem.${key}` ? this.t("curve.problem.other", { key }) : page;
   }
 
   private reason(errors: Record<string, string>): string {
-    const key = Object.values(errors)[0] ?? "";
-    const known = this.t(`curve.problem.${key}`);
-    return known === `curve.problem.${key}` ? this.t("curve.problem.other", { key }) : known;
+    return this.problemText(Object.values(errors)[0] ?? "");
   }
 
   private async save(go: boolean): Promise<void> {
@@ -245,8 +280,7 @@ export class SmartBoilerCurve extends LitElement {
     try {
       const answer = await this.hass.callWS<{ saved: boolean; errors: Record<string, string> }>({
         type: "vtherm_smart_boiler/curve/save",
-        slope: draft.slope,
-        shift: draft.shift,
+        ...draftChanges(settings, draft),
       });
       if (answer.saved) {
         this.saveNote = this.t("curve.saved");
@@ -270,16 +304,45 @@ export class SmartBoilerCurve extends LitElement {
     if (!this.confirmSave && dialog.open) dialog.close();
   }
 
+  /** A parameter's value as the page shows it, with its unit. */
+  private valueText(settings: CurveSettings, key: Parameter, value: number | null): string {
+    const unit = boundOf(settings, key).unit;
+    return `${formatNumber(value, this.language, DIGITS[key])}${unit && value != null ? ` ${unit}` : ""}`;
+  }
+
+  /** One parameter, one control: its slider on the settings' bounds and steps, with what it
+   * does and what it risks. */
+  private control(settings: CurveSettings, draft: Draft, key: Parameter) {
+    const bound = boundOf(settings, key);
+    const value = draft[key] ?? savedValue(settings, key) ?? bound.min;
+    const help = `help-${key}`;
+    return html`<div class="param">
+      <label class="field">
+        <span>${this.t(`curve.param.${key}`)} <b>${this.valueText(settings, key, value)}</b></span>
+        <input
+          type="range"
+          min=${bound.min}
+          max=${bound.max}
+          step=${bound.step}
+          .value=${String(value)}
+          aria-describedby=${help}
+          @input=${(e: Event) =>
+            this.setDraft({ [key]: stepped(Number((e.target as HTMLInputElement).value), bound) })}
+        />
+      </label>
+      <p class="muted small" id=${help}>${this.t(`curve.help.${key}`)}</p>
+    </div>`;
+  }
+
   render() {
     const settings = this.settings;
     if (!this.hass || !this.installation) return nothing;
     if (!settings) return this.frame(html`<p class="muted">${this.t("curve.no_curve")}</p>`);
-    if (!settings.entered) return this.frame(html`<p class="muted">${this.t("curve.not_entered")}</p>`);
+    const draft = this.draft;
     const chart = chartFor(settings);
     const where = whereNow(this.controlState());
     const lang = this.language;
     const t = (v: number | null) => formatTemperature(v, lang);
-    const draft = this.draft;
     const draftPoints = draft ? (this.draftAnswer?.points ?? null) : null;
     const pct = (outdoor: number, water: number) => {
       const p = place(chart, outdoor, water);
@@ -299,6 +362,9 @@ export class SmartBoilerCurve extends LitElement {
     const effectAt = where?.outdoor ?? 0;
     const savedAt = this.saved ? waterAt(this.saved, effectAt) : null;
     const draftAt = draftPoints ? waterAt(draftPoints, effectAt) : null;
+    const parameters = pageParameters(settings);
+    const pace = parameters.filter((key) => !CURVE_PARAMETERS.includes(key));
+    const changes = draft ? draftChanges(settings, draft) : {};
     return this.frame(html`
       <div class="where">
         <div class="muted small">${this.t("curve.where")}</div>
@@ -369,34 +435,17 @@ export class SmartBoilerCurve extends LitElement {
       ${draft
         ? html`<div class="preview">
             <p class="muted small">${this.t("curve.preview_hint")}</p>
-            <label class="field">
-              <span>${this.t("curve.slope")} <b>${formatNumber(draft.slope, lang, 2)}</b></span>
-              <input
-                type="range"
-                min=${SLOPE.min}
-                max=${SLOPE.max}
-                step=${SLOPE.step}
-                .value=${String(draft.slope)}
-                @input=${(e: Event) => this.setDraft({ slope: steppedSlope(Number((e.target as HTMLInputElement).value)) })}
-              />
-            </label>
-            <label class="field">
-              <span>${this.t("curve.shift")} <b>${formatNumber(draft.shift, lang, 1)} K</b></span>
-              <input
-                type="range"
-                min=${SHIFT.min}
-                max=${SHIFT.max}
-                step=${SHIFT.step}
-                .value=${String(draft.shift)}
-                @input=${(e: Event) => this.setDraft({ shift: Number((e.target as HTMLInputElement).value) })}
-              />
-            </label>
+            ${parameters.filter((key) => CURVE_PARAMETERS.includes(key)).map((key) => this.control(settings, draft, key))}
             ${savedAt != null && draftAt != null
               ? html`<p>${this.t("curve.preview_effect", { outdoor: t(effectAt), saved: t(savedAt), draft: t(draftAt) })}</p>`
               : nothing}
             ${(this.draftAnswer?.problems ?? []).map(
-              (key) => html`<p class="problem" role="alert">${this.t(`curve.problem.${key}`)}</p>`,
+              (key) => html`<p class="problem" role="alert">${this.problemText(key)}</p>`,
             )}
+            ${pace.length
+              ? html`<h4>${this.t("curve.pace")}</h4>
+                  ${pace.map((key) => this.control(settings, draft, key))}`
+              : nothing}
             <div class="actions">
               <button
                 class="primary"
@@ -408,7 +457,7 @@ export class SmartBoilerCurve extends LitElement {
               >
                 ${this.saving ? this.t("curve.saving") : this.t("curve.save")}
               </button>
-              <button class="text" @click=${() => this.setDraft({ slope: settings.slope, shift: settings.shift })}>
+              <button class="text" @click=${() => this.setDraft(draftOf(settings))}>
                 ${this.t("curve.reset")}
               </button>
             </div>
@@ -417,12 +466,19 @@ export class SmartBoilerCurve extends LitElement {
             <dialog aria-labelledby="save-title" @cancel=${() => (this.confirmSave = false)}>
               <h2 id="save-title">${this.t("curve.save_title")}</h2>
               <dl>
-                <dt>${this.t("curve.slope")}</dt>
-                <dd>${formatNumber(settings.slope, lang, 2)} → ${formatNumber(draft.slope, lang, 2)}</dd>
-                <dt>${this.t("curve.shift")}</dt>
-                <dd>${formatNumber(settings.shift, lang, 1)} K → ${formatNumber(draft.shift, lang, 1)} K</dd>
-                <dt>${this.t("curve.save_point")}</dt>
-                <dd>${t(settings.design_flow)} → ${t(designWater(settings, draft))}</dd>
+                ${parameters
+                  .filter((key) => key in changes)
+                  .map(
+                    (key) => html`<dt>${this.t(`curve.param.${key}`)}</dt>
+                      <dd>
+                        ${this.valueText(settings, key, savedValue(settings, key))}
+                        → ${this.valueText(settings, key, changes[key] ?? null)}
+                      </dd>`,
+                  )}
+                ${CURVE_PARAMETERS.some((key) => key in changes)
+                  ? html`<dt>${this.t("curve.save_point")}</dt>
+                      <dd>${t(settings.design_flow)} → ${t(designWater(settings, draft))}</dd>`
+                  : nothing}
               </dl>
               <p class="muted">${this.t("curve.save_body")}</p>
               <div class="actions end">
@@ -432,10 +488,10 @@ export class SmartBoilerCurve extends LitElement {
             </dialog>
           </div>`
         : html`<dl>
-            <dt>${this.t("curve.slope")}</dt>
-            <dd>${formatNumber(settings.slope, lang, 2)}</dd>
-            <dt>${this.t("curve.shift")}</dt>
-            <dd>${formatNumber(settings.shift, lang, 1)} K</dd>
+            <dt>${this.t("curve.param.slope")}</dt>
+            <dd>${this.valueText(settings, "slope", settings.slope)}</dd>
+            <dt>${this.t("curve.param.shift")}</dt>
+            <dd>${this.valueText(settings, "shift", settings.shift)}</dd>
             <dt>${this.t("curve.design_point")}</dt>
             <dd>${t(settings.design_outdoor)} → ${t(settings.design_flow)}</dd>
             <dt>${this.t("curve.limits")}</dt>
@@ -446,6 +502,10 @@ export class SmartBoilerCurve extends LitElement {
                 ? this.t("curve.correction_on", { value: formatNumber(settings.correction_max_k, lang, 0) })
                 : this.t("curve.correction_off")}
             </dd>
+            ${pace.map(
+              (key) => html`<dt>${this.t(`curve.param.${key}`)}</dt>
+                <dd>${this.valueText(settings, key, savedValue(settings, key))}</dd>`,
+            )}
           </dl>`}
       ${this.saveNote ? html`<p class="note" role="status">${this.saveNote}</p>` : nothing}
       ${this.error ? html`<p class="problem" role="alert">${this.error}</p>` : nothing}
@@ -455,12 +515,15 @@ export class SmartBoilerCurve extends LitElement {
 
   private frame(body: unknown) {
     const settings = this.settings;
+    // The panel opens for anyone to preview; only an administrator saves.
+    const offered = settings != null;
+    const label = this.draft ? this.t("curve.preview_close") : this.t("curve.preview");
     return html`<section class="card">
       <div class="head">
         <h3>${this.t("curve.title")}</h3>
-        ${settings?.entered
+        ${offered
           ? html`<button class="outline" aria-pressed=${this.draft ? "true" : "false"} @click=${() => this.togglePreview()}>
-              ${this.draft ? this.t("curve.preview_close") : this.t("curve.preview")}
+              ${label}
             </button>`
           : nothing}
       </div>
@@ -701,6 +764,16 @@ export class SmartBoilerCurve extends LitElement {
       width: 100%;
       accent-color: var(--primary-color);
     }
+    .param {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .preview h4 {
+      margin: 8px 0 0;
+      font-size: 14px;
+      font-weight: 600;
+    }
     .problem {
       color: var(--error-color, #db4437);
       font-size: 13px;
@@ -767,6 +840,7 @@ export class SmartBoilerCurve extends LitElement {
       border: 0;
       border-radius: var(--ha-dialog-border-radius, 16px);
       padding: 24px;
+      box-sizing: border-box; /* within a phone's width, padding included */
       max-width: 440px;
       width: calc(100% - 32px);
       background: var(--card-background-color, #fff);
@@ -780,7 +854,7 @@ export class SmartBoilerCurve extends LitElement {
       margin: 0 0 12px;
       font-size: 20px;
     }
-    dialog p {
+    .preview dialog p {
       margin: 12px 0 0;
     }
   `;

@@ -13,6 +13,8 @@ from custom_components.vtherm_smart_boiler.core.curve import (
     DAY_MEAN_MIN_S,
     DAY_MEAN_WINDOW_S,
     DEFAULT_HOLD_S,
+    DEFAULT_SLOPE,
+    DEFAULT_SLOPE_UNDERFLOOR,
     DEFAULT_TIME_CONSTANT_S,
     HOUR,
     SHIFT_BOUNDS,
@@ -23,6 +25,7 @@ from custom_components.vtherm_smart_boiler.core.curve import (
     OutdoorState,
     curve_of,
     day_mean,
+    default_slope,
     fit_error,
     fit_slope_shift,
     last_known_at,
@@ -391,3 +394,25 @@ def test_a_changed_time_constant_carries_the_mean_on() -> None:
     )
     expected = fast.average + (10.0 - fast.average) * (1 - math.exp(-1 / 12))
     assert slow.average == pytest.approx(expected)
+
+
+# I14.12 (the owner's decision of 2026-11-30): the curve starts from the boiler makers' usual
+# slope — 0.5 where every room it serves is underfloor heating, else 1.2.
+@pytest.mark.parametrize(
+    ("emitters", "expected"),
+    [
+        ({EmitterType.UNDERFLOOR}, 0.5),
+        ({EmitterType.RADIATOR}, 1.2),
+        ({EmitterType.CONVECTOR}, 1.2),
+        ({EmitterType.UNDERFLOOR, EmitterType.RADIATOR}, 1.2),  # a mix: the warmer
+        (set(), 1.2),  # rooms not known: the warmer
+    ],
+)
+def test_the_default_slope_follows_the_curves_rooms(
+    emitters: set[EmitterType], expected: float
+) -> None:
+    assert default_slope(frozenset(emitters)) == expected
+    assert (DEFAULT_SLOPE, DEFAULT_SLOPE_UNDERFLOOR) == (1.2, 0.5)
+    assert SLOPE_BOUNDS[0] <= default_slope(frozenset(emitters)) <= SLOPE_BOUNDS[1]
+    # At −15 °C outdoors: 62 °C at 1.2, 37.5 °C at 0.5 (the maxima cap the water as always).
+    assert curve_of(DEFAULT_SLOPE_UNDERFLOOR, 0.0).flow(-15.0) == pytest.approx(37.5)

@@ -40,7 +40,9 @@ async def main(argv: list[str]) -> int:
             print("control is on: switch it off and let the hand-back finish first")
             return 1
         entry = await ha.entry("vtherm_smart_boiler")
-        result = await save_options(ha.rest, entry["entry_id"], changes, GATEWAY_ITEMS, note=print)
+        result = await save_options(
+            ha.rest, entry["entry_id"], changes, GATEWAY_ITEMS, note=print, page=ha.ws_cmd
+        )
     print(f"{name}: {result.get('type')} {result.get('errors') or ''}".rstrip())
     return 0 if not result.get("errors") else 1
 

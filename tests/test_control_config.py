@@ -22,9 +22,10 @@ from custom_components.vtherm_smart_boiler.control_config import (
     connection_suggested_by,
     fixed_keys,
     parse_control,
+    with_default_slope,
     with_rooms_curve,
 )
-from custom_components.vtherm_smart_boiler.core.curve import HOUR
+from custom_components.vtherm_smart_boiler.core.curve import HOUR, curve_of
 from custom_components.vtherm_smart_boiler.core.guards import WriteType
 from custom_components.vtherm_smart_boiler.core.installation import (
     Boiler,
@@ -202,7 +203,6 @@ def test_a_floor_behind_a_mixer_leaves_the_curve_on_the_three_hour_mean(floor: C
         ({"write_path": "otgw_mqtt"}, "no_mqtt_topic"),
         ({"confirmed_entity": ""}, "no_confirmed_setpoint"),
         ({"topology": ""}, "no_topology"),
-        ({"curve": {}}, "curve_not_entered"),
     ],
 )
 def test_blockers(changes: dict, blocker: str) -> None:
@@ -1390,11 +1390,37 @@ def test_the_lowest_water_at_or_above_the_curve_is_a_blocker() -> None:
 
 
 def test_the_curve_defaults_pass_the_cross_field_checks() -> None:
-    """Negative: a slope of 1 with the defaults passes every check; a curve without a slope
-    keeps "curve_not_entered" alone."""
+    """Negative: a slope of 1 with the defaults passes every check. I14.12: a curve without a
+    slope (a hand edit, never a save) runs on the default its rooms give — 1.2 for radiators —
+    and blocks nothing."""
     assert config_blockers(parse_control(OTGW, RADIATORS, None), RADIATORS) == []
-    unset = config_blockers(parse_control(OTGW | {"curve": {}}, RADIATORS, None), RADIATORS)
-    assert unset == ["curve_not_entered"]
+    unset = parse_control(OTGW | {"curve": {}}, RADIATORS, None)
+    assert config_blockers(unset, RADIATORS) == []
+    assert unset.loop.control.curve == curve_of(1.2, 0.0)
+
+
+def test_the_default_slope_is_stored_where_the_curve_sets_the_water() -> None:
+    """I14.12 (the owner's decision of 2026-11-30): a section that sets the water and holds no
+    slope gets the default its curve's rooms give — 0.5 all underfloor, else 1.2 —, with the
+    shift it holds; a slope held stays; nothing for the relay or a section with no path."""
+    underfloor = frozenset({EmitterType.UNDERFLOOR})
+    fresh = with_default_slope({"write_path": "opentherm_gw"}, underfloor)
+    assert fresh["curve"] == {"slope": 0.5, "shift": 0.0}
+    shifted = with_default_slope({"write_path": "entity", "curve": {"shift": 2.0}}, frozenset())
+    assert shifted["curve"] == {"slope": 1.2, "shift": 2.0}
+    odd = with_default_slope({"write_path": "otgw_mqtt", "curve": "steep"}, underfloor)
+    assert odd["curve"] == {"slope": 0.5, "shift": 0.0}
+    held = {"write_path": "opentherm_gw", "curve": {"slope": 0.9, "shift": 1.0}}
+    assert with_default_slope(held, underfloor) == held
+    for section in ({}, {"write_path": "relay"}, {"write_path": ""}):
+        assert "curve" not in with_default_slope(section, underfloor), section
+    # A section the parser gets without a slope (a hand edit) runs on the same default.
+    floor = Installation(
+        Boiler(BoilerClass.FLOW_SETPOINT),
+        (MAIN,),
+        (Zone("climate.a", "main", EmitterType.UNDERFLOOR),),
+    )
+    assert parse_control(OTGW | {"curve": {}}, floor, None).loop.control.curve == curve_of(0.5, 0)
 
 
 def test_a_passive_fixed_circuit_needs_its_temperature() -> None:
@@ -2069,7 +2095,6 @@ BLOCKER_PRECEDENCE = [
             "no_hand_back",
             "no_confirmed_setpoint",
             "no_topology",
-            "curve_not_entered",
             "underfloor_not_answered",
             "no_vt_boiler_helper",
         ],
@@ -2127,7 +2152,6 @@ BLOCKER_PRECEDENCE = [
             "no_gateway",
             "no_confirmed_setpoint",
             "no_topology",
-            "curve_not_entered",
             "no_vt_boiler_helper",
         ],
     ),

@@ -32,6 +32,19 @@ are GitHub pre-releases.
 
 ### Added
 
+- **The curve and control's pace on the Boiler page.** The curve's slope and shift, and at the
+  advanced level the ramp and the decision interval, leave the settings and are changed on the
+  page — each with a short text on what it does and what it risks, and the curve drawn before and
+  after the change. An administrator saves them through the settings' own checks. The curve has a
+  default, stored once when the settings are first saved (or at the update, where no curve was
+  entered): a slope of 1.2, or 0.5 where every room the curve serves is underfloor heating, and a
+  shift of 0 — the boiler makers' usual starting values; control no longer waits for the curve to
+  be entered. The settings' item that held the curve now holds the lowest water and the comfort
+  correction.
+- **VT's thresholds on the Boiler page:** two optional fields in "Control behaviour" — VT's device
+  threshold and power threshold, suggested from Versatile Thermostat's own entities — and a tile
+  that shows both and lets an administrator change them through Home Assistant's own
+  `number.set_value`, as a dashboard card would. The plugin never reads them for its own logic.
 - **Burner modulation**, a card on the Boiler page and in the dashboard's card picker: the
   modulation now — **Burner off** while the flame signal says so, not 0 % —, the day's highest and
   the mean while burning, and the last 24 h on a 0–100 % chart, its highest point marked and the

@@ -1,10 +1,10 @@
 // The overview (docs/en/development/plans/plan-0.2-i10.md, I10.3): the status with its reasons
-// and whether control is on, the tiles, the schematic and the burner's modulation beside the
-// curve, and the last 24 h, whose scrubber shows any moment of the day in every part above.
-// Control is switched in the plugin's settings, by an administrator (plan-0.2-i11.md, the user's
-// decisions of 2026-11-22): the page shows its state and leads an administrator there. The rooms
-// are VT's: the page counts them and leads an administrator to VT's page (plan-0.2-i12.md,
-// decision 6).
+// and whether control is on, the tiles — VT's thresholds among them (I14.12) —, the schematic
+// and the burner's modulation beside the curve, and the last 24 h, whose scrubber shows any
+// moment of the day in every part above. Control is switched in the plugin's settings, by an
+// administrator (plan-0.2-i11.md, the user's decisions of 2026-11-22): the page shows its state
+// and leads an administrator there. The rooms are VT's: the page counts them and leads an
+// administrator to VT's page (plan-0.2-i12.md, decision 6).
 import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 import { liveView, type LiveView } from "./live";
 import { localize } from "./localize";
@@ -13,6 +13,7 @@ import { profileZone } from "./time";
 import "./curve-card";
 import "./modulation-card";
 import "./schematic-card";
+import "./thresholds-tile";
 import "./timeline-card";
 import {
   WINDOW_MS,
@@ -308,6 +309,10 @@ export class SmartBoilerOverview extends LitElement {
                 ${tile.link && this.isAdmin ? this.link(tile.link) : nothing}
               </div>`,
             )}
+            <vtherm-smart-boiler-vt-thresholds
+              .hass=${this.hass}
+              .installation=${this.installation}
+            ></vtherm-smart-boiler-vt-thresholds>
           </section>`
         : nothing}
     `;

@@ -164,19 +164,21 @@ sterownikiem pompy ciepła (wykluczona) ani niczym, co wysyła dane na zewnątrz
     centralny VT (zasada 12): VT liczy zawór trzymany częściowo otwarty jako aktywne urządzenie,
     więc przy progu jednego urządzenia kocioł prawie nie staje — wtyczka pokazuje, ile czasu minęło
     od ostatniego zatrzymania kotła (przerwa 30 min lub dłuższa) oraz jaką część ostatniej doby
-    któryś pokój był aktywny, a VT wołał kocioł. Progów i licznika VT nie ma w `vtherm_api`; zostaną
-    o nie poproszeni autorzy VT (I14.15).
+    któryś pokój był aktywny, a VT wołał kocioł. Progów i licznika VT nie ma w `vtherm_api`, a
+    wtyczka nigdy ich nie czyta: strona Kocioł pokazuje dwie encje progów VT wybrane w
+    ustawieniach i pozwala administratorowi je zmienić przez własne `number.set_value` Home
+    Assistanta (I14.12, uwaga 30 właściciela).
 
 ## 4. Poziomy użytkowników
 
 | Obszar | Zwykły użytkownik | Zaawansowany użytkownik |
 |---|---|---|
-| Kreator | najpierw sposób podłączenia kotła (z niego wynika klasa kotła), tryb sterowania (bez wartości domyślnej), źródło ciepła i typ kotła z kondensacją i priorytetem c.w.u. (I6, `docs/en/development/plans/plan-0.2-i6.md`); przy pełnym sterowaniu lub sterowaniu włącz/wyłącz także pozycje sterowania w konfiguracji — urządzenie sterujące, krzywa grzewcza, zachowanie sterowania, reakcje alarmów, każda jako jeden formularz pokazywany tam, gdzie ma zastosowanie (I8 H) —, sterowanie nadal wyłączone (decyzja 11 z I6; włączane potem w „Trybie sterowania”, I11); pozycja „Interfejs kotła” — tematy MQTT, bramka tam, gdzie skonfigurowano więcej niż jedną, topologia bramki i to, co jest podłączone do zacisków termostatu bramki (decyzja 1), wskaźnik restartu, tylko to, czego używa połączenie i tryb (I8 D2) —; odczyty zwrotne wśród sygnałów kotła (I8 D3); obiegi — każdy jako osobna pozycja menu, z nazwą, do czterech, usuwany zaznaczeniem pola; przy jednym obiegu każdy pokój oznaczony w VT jest w nim, a jego formularz pyta tylko, które pokoje mają ogrzewanie podłogowe albo konwektory; przy kilku każdy obieg ma listę pokoi, które zasila, a spośród nich tych z ogrzewaniem podłogowym i konwektorami, a dla pokoju, który zasila tylko w części — urządzeniami tego pokoju — pokój w dwóch obiegach należy do każdego przez swoje urządzenia (I8 F1, F2, F4; I8.8c; I12.11) —, temperatura zewnętrzna przy najsilniejszym mrozie (punkt krzywej, gdy jest krzywa; w innym razie z obciążeniem projektowym, I8 E3) i limity ciśnienia wody z instrukcji kotła; na drogach zapisu przez encję i przez przekaźnik pole wyboru „kocioł ma własny sterownik pokojowy” (odpowiedzi F, M); na drodze przez przekaźnik własne ustawienia przekaźnika i pole wyboru „to jest osobny styk przekaźnika, a nie ustawienie zapisane w pamięci kotła” (odpowiedź G); w ESPHome pole wyboru „bezpieczne wartości startowe i krótki `reboot_timeout` API” (decyzja 3 z I6) | każde pole profilu, wartości zmierzone, obciążenie budynku z własnych obliczeń |
+| Kreator | najpierw sposób podłączenia kotła (z niego wynika klasa kotła), tryb sterowania (bez wartości domyślnej), źródło ciepła i typ kotła z kondensacją i priorytetem c.w.u. (I6, `docs/en/development/plans/plan-0.2-i6.md`); przy pełnym sterowaniu lub sterowaniu włącz/wyłącz także pozycje sterowania w konfiguracji — urządzenie sterujące, najniższa woda i korekta komfortu, zachowanie sterowania, reakcje alarmów, każda jako jeden formularz pokazywany tam, gdzie ma zastosowanie (I8 H); nachylenie i przesunięcie krzywej zmienia się na stronie Kocioł, zaczynając od wartości domyślnej (I14.12) —, sterowanie nadal wyłączone (decyzja 11 z I6; włączane potem w „Trybie sterowania”, I11); pozycja „Interfejs kotła” — tematy MQTT, bramka tam, gdzie skonfigurowano więcej niż jedną, topologia bramki i to, co jest podłączone do zacisków termostatu bramki (decyzja 1), wskaźnik restartu, tylko to, czego używa połączenie i tryb (I8 D2) —; odczyty zwrotne wśród sygnałów kotła (I8 D3); obiegi — każdy jako osobna pozycja menu, z nazwą, do czterech, usuwany zaznaczeniem pola; przy jednym obiegu każdy pokój oznaczony w VT jest w nim, a jego formularz pyta tylko, które pokoje mają ogrzewanie podłogowe albo konwektory; przy kilku każdy obieg ma listę pokoi, które zasila, a spośród nich tych z ogrzewaniem podłogowym i konwektorami, a dla pokoju, który zasila tylko w części — urządzeniami tego pokoju — pokój w dwóch obiegach należy do każdego przez swoje urządzenia (I8 F1, F2, F4; I8.8c; I12.11) —, temperatura zewnętrzna przy najsilniejszym mrozie (punkt krzywej, gdy jest krzywa; w innym razie z obciążeniem projektowym, I8 E3) i limity ciśnienia wody z instrukcji kotła; na drogach zapisu przez encję i przez przekaźnik pole wyboru „kocioł ma własny sterownik pokojowy” (odpowiedzi F, M); na drodze przez przekaźnik własne ustawienia przekaźnika i pole wyboru „to jest osobny styk przekaźnika, a nie ustawienie zapisane w pamięci kotła” (odpowiedź G); w ESPHome pole wyboru „bezpieczne wartości startowe i krótki `reboot_timeout` API” (decyzja 3 z I6) | każde pole profilu, wartości zmierzone, obciążenie budynku z własnych obliczeń |
 | Ocena | werdykt: warto włączyć sterowanie albo nie, i dlaczego | wszystkie metryki, na zakres temperatury zewnętrznej, surowe dane cykli |
 | Sterowanie | domyślnie wyłączone; po włączeniu sterowanie działa automatycznie w wybranym trybie; zmiany krzywej: podpowiedzi (domyślnie) albo automatycznie w ustawionym paśmie (Niskie / Średnie / Wysokie) | pasmo własne, nadpisania pojedynczych parametrów, ręczna edycja wyuczonych wartości, reset do profilu |
 | Alarmy | rozsądne reakcje domyślne | progi dla każdego alarmu; reakcja tylko tam, gdzie pozwala na nią decyzja 7 (§7) |
 | Diagnostyka | ukryta | parametry modelu, pewność, powody odrzucenia próbek |
-| Strona „Kocioł” i karty | strona w menu bocznym (domyślnie włączona, przełącznik ją ukrywa) i cztery karty — stan, schemat, krzywa, ostatnie 24 h; widzi je każdy, zmienia coś tylko administrator, po potwierdzeniu, przez sprawdzenia samych ustawień (I10, decyzje użytkownika z 2026-11-18) | to samo; przesunięcie krzywej zapisuje się ze strony tylko na poziomie zaawansowanym |
+| Strona „Kocioł” i karty | strona w menu bocznym (domyślnie włączona, przełącznik ją ukrywa) i cztery karty — stan, schemat, krzywa, ostatnie 24 h; widzi je każdy, zmienia coś tylko administrator, po potwierdzeniu, przez sprawdzenia samych ustawień (I10, decyzje użytkownika z 2026-11-18) | to samo; rampę i odstęp decyzji zmienia się ze strony tylko na poziomie zaawansowanym (I14.12) |
 | Nauka | korekta komfortu, dotąd jedyna nauka przy sterowaniu, jest domyślnie wyłączona i pokazana na obu poziomach (K4, decyzja użytkownika z 2026-11-17, odwracająca decyzję z 2026-10-10 — wpis zachowuje to, co zapisał; `docs/en/development/plans/plan-0.2-g11.md`); jej limit ustawia użytkownik, na poziomie zaawansowanym; późniejsza nauka włączana w bezpiecznych granicach | wstrzymanie i wznowienie, korekta komfortu, pasmo strojenia (zasada 13), okna nauki |
 
 Przejście z zaawansowanego na proste oferuje „przywróć ustawienia zaawansowane do wartości domyślnych” (domyślnie
@@ -652,9 +654,15 @@ wersja podrzędna 14), co właśnie robił.
   Zużycie, Analizy (sygnatura energetyczna, starty według godzin), Dziennik (co wtyczka
   zdecydowała i dlaczego, 14 dni) oraz Stan i alarmy; części przeglądu są też kartami. Każde
   prawo, które pokazuje, jest własnym prawem wtyczki, przysłanym do strony — strona nie trzyma
-  jego kopii. Zmiany z niej (krzywa, zapomnienie zmierzonej wartości budynku) idą przez własne
-  ustawienia i przyciski wtyczki, tylko dla administratora, po potwierdzeniu; sterowanie
-  przełącza się w ustawieniach, dokąd strona prowadzi administratora (I11).
+  jego kopii. Zmiany z niej (liczby, które stroją sterowanie — nachylenie i przesunięcie
+  krzywej, a na poziomie zaawansowanym rampa i odstęp decyzji, o które nie pyta żaden
+  formularz ustawień (I14.12, decyzje 1 i 8 właściciela) —, zapomnienie zmierzonej wartości
+  budynku) idą przez własne ustawienia i przyciski wtyczki, tylko dla administratora, po
+  potwierdzeniu; każda liczba ma jedną kontrolkę i krótki tekst o tym, co robi i czym ryzykuje,
+  a nachylenie i przesunięcie są rysowane na krzywej przed zapisem. Ustawienia zostawiają fakty
+  o instalacji i granice, które ją chronią. Dwa progi VT, wybrane w ustawieniach, są pokazane na
+  kafelku i zmieniane tam przez własne `number.set_value` Home Assistanta; wtyczka nigdy ich nie
+  czyta. Sterowanie przełącza się w ustawieniach, dokąd strona prowadzi administratora (I11).
 
 **Podstawa sterowania — od pierwszego wydania ze sterowaniem**
 
@@ -880,11 +888,14 @@ Jak sterowanie podejmuje decyzje (zasada 12):
   krawędzi. W symulacji działa rzadko: symulowane pokoje rzadko są wszystkie otwarte poniżej 70 %,
   gdy płynie ciepło (najwyżej −0,7 K, przy głowicach termostatycznych i krzywej o 10 K za wysokiej).
 - **Krzywa grzewcza przez nachylenie i przesunięcie** (I14.11; uwagi 14, 16, 17 właściciela, po
-  przeglądzie krzywych producentów kotłów w I14.10). Od stałej temperatury odniesienia 20 °C:
+  przeglądzie krzywych producentów kotłów w I14.10), zmieniana na stronie Kocioł (I14.12). Od stałej temperatury odniesienia 20 °C:
   woda = 20 °C + przesunięcie + 35 K × nachylenie × ((20 °C − temperatura zewnętrzna) / 35 K)^(1/1,2)
   poniżej 20 °C na zewnątrz, 20 °C + przesunięcie powyżej — nachylenie to średni przyrost na
-  stopień aż do −15 °C. Nachylenie 0,2–4,0 (bez wartości domyślnej), przesunięcie od −15 do
-  +15 K (0). Wygięcie to jedna stała w rdzeniu, 1,2 — stałe, łagodne wygięcie pomiędzy
+  stopień aż do −15 °C. Nachylenie 0,2–4,0, domyślnie 0,5, gdy każdy pokój krzywej ma
+  podłogówkę, a w innych przypadkach 1,2 (I14.12, decyzja właściciela z 2026-11-30: zwykłe
+  wartości startowe producentów), zapisane raz przy pierwszym zapisie sekcji sterowania albo przy
+  aktualizacji (wersja pomocnicza 29) — nigdy liczone później, więc zmiana pokoi nie przesuwa
+  wody; przesunięcie od −15 do +15 K (0). Wygięcie to jedna stała w rdzeniu, 1,2 — stałe, łagodne wygięcie pomiędzy
   podłogówką 1,1 a grzejnikami 1,3, więc nie decydują o nim odbiorniki (odpowiedź 1b
   właściciela, decyzja 2, 2026-11-29) — bez pola. Nie pyta się o temperaturę pokojową — Auto, Ręczna i pokoje pomijane przez Auto
   (G11 D) zniknęły — a pokoje już nie wyginają krzywej. Krzywa powyżej najwyższej temperatury
@@ -1255,8 +1266,11 @@ Opcje, każda z ostrożną wartością domyślną i opisem ryzyka (temperatury w
   sterowania (I12.8). Kiedy grzać — progi VT i jego opóźnienie włączenia — ustawia się w kotle
   centralnym VT, nie we wtyczce.
 - Rampa: jak szybko może zmieniać się temperatura wody, w K na minutę, aby kocioł nie
-  przekroczył nastawy po jej skoku, a algorytmy stref nadążały.
-- Odstęp decyzji dla temperatury wody.
+  przekroczył nastawy po jej skoku, a algorytmy stref nadążały (zaawansowane, na stronie Kocioł,
+  I14.12).
+- Odstęp decyzji dla temperatury wody (zaawansowane, na stronie Kocioł, I14.12).
+- Dwa progi VT, opcjonalne, w **Zachowaniu sterowania**: własne encje `number` VT, podpowiadane
+  z rejestru encji Home Assistanta, tylko dla kafelka strony Kocioł (I14.12).
 - Najniższa temperatura wody (decyzja 2), najwyższa temperatura wody, maksimum obiegu oraz jego
   temperatura i czas alarmu (decyzja 10) i, od 0.3, granice trybu na wzór termostatu. Limity
   wtyczki obowiązują tylko wtedy, gdy ona steruje; po oddaniu sterowania lub po awarii Home
@@ -1284,7 +1298,8 @@ Opcje, każda z ostrożną wartością domyślną i opisem ryzyka (temperatury w
   raportowania źródła sterowanie zatrzymuje się przy niezmiennej pogodzie).
 - Korekta komfortu włączona lub wyłączona (domyślnie wyłączona, K4); jej limit (domyślnie
   3 K, do 10 K); wzrost najwyżej 3 K dziennie, stały (zasada 13).
-- Nachylenie krzywej grzewczej (bez wartości domyślnej) i przesunięcie (0), na obu poziomach.
+- Nachylenie i przesunięcie krzywej grzewczej, na obu poziomach, na stronie Kocioł (I14.12):
+  nachylenie 1,2 albo 0,5, gdy każdy pokój krzywej ma podłogówkę; przesunięcie 0.
 - Reakcje, na które pozwala decyzja 7.
 - Dwa sygnały usterki kotła, „Fault indication” bramki, próg „dolej wody” oraz ostrzeżenie i alarm
   wysokiego ciśnienia (domyślnie brak).
@@ -1307,7 +1322,7 @@ Wartości domyślne opcji bezpieczeństwa i dlaczego (użytkownik przegląda je 
 | Opcja | Domyślnie | Dlaczego |
 |---|---|---|
 | Sterowanie | wyłączone; można włączyć od pierwszego dnia; werdykt po 7 dniach danych | sterowanie jest eksperymentalne i dobrowolne; nie rusza niczego poza twardymi granicami, więc czekanie niczego nie chroni — dopóki nie jest włączone, kocioł działa jak dotąd (decyzja użytkownika z 2026-10-08) |
-| Krzywa grzewcza | brak — wpisuje się nachylenie; przesunięcie 0 | zła krzywa niedogrzewa lub marnuje gaz; żadnej cichej wartości domyślnej |
+| Krzywa grzewcza | nachylenie 1,2, 0,5 gdy każdy pokój krzywej ma podłogówkę; przesunięcie 0 — zapisane raz, przy pierwszym zapisie sekcji sterowania (I14.12) | zwykłe wartości startowe producentów kotłów (około 1,0–1,5 grzejniki, 0,3–0,5 podłogówka); zła krzywa niedogrzewa lub marnuje gaz, a maksima obiegu i kotła jak zawsze ograniczają wodę (decyzja właściciela z 2026-11-30) |
 | Typ odbiornika ciepła | grzejnik — chyba że obieg wymienia strefę jako podłogową lub z konwektorami (I8 F2) | podłogówka potrzebuje własnej najwyższej temperatury wody; strefa, której nie ma na liście, jest traktowana jak grzejnik |
 | Najniższa / najwyższa temperatura wody | 20 °C (tymczasowe, K4) / 70 °C tam, gdzie obieg żadnej nie podaje (jego najwyższa temperatura wody, z włączonym dawnym maksimum krzywej — I8 F2) | najniższa ogranicza krzywą od dołu — gdy jest za niska, kocioł co chwilę sam się zatrzymuje w łagodną pogodę, a kocioł niekondensacyjny ma skropliny w kominie (wartość weź z jego instrukcji); gdy jest za wysoka, woda jest cieplejsza, niż potrzebują pokoje (decyzja 2); 70 °C obejmuje typowe punkty projektowe grzejników i mieści się poniżej maksimum kotłów |
 | Rampa | 1 K na minutę | skok nastawy na tyle mały, że kocioł go nie przekracza; algorytmy stref nadążają (S-47) |
@@ -1731,8 +1746,8 @@ liczone po godzinach, w których było ogrzewanie.
 - Tymczasowe decyzje o sterowaniu (K4): sterowanie dla co najwyżej jednego obiegu zasilanego prosto
   z kotła, z obiegami za stałym zaworem albo sterowanymi przez inną automatykę obok niego (przy tych
   drugich woda jest trzymana na poziomie ich potrzeby, gdy o nią proszą), i kocioł klasy „nastawa
-  zasilania” albo „włącz/wyłącz” (przekaźnik); nachylenie krzywej jest
-  wpisywane, nigdy domyślne; sterowanie jest odrzucane, gdy skonfigurowano własny centralny kocioł VT
+  zasilania” albo „włącz/wyłącz” (przekaźnik); nachylenie krzywej ma wartość
+  domyślną (I14.12, decyzja właściciela z 2026-11-30, odwracająca „wpisywane, nigdy domyślne”); sterowanie jest odrzucane, gdy skonfigurowano własny centralny kocioł VT
   (odwrócone w I12.8: kocioł centralny VT, z poleceniami na pomocniku, jest wymagany); żaden okres
   monitorowania nie wstrzymuje sterowania (2026-10-08); pierwsza nastawa sesji to wartość krzywej,
   a nie rampa od bieżącego zasilania; reakcje na alarmy jak w decyzji 7; ochrona przed mrozem

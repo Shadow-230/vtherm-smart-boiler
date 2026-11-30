@@ -70,6 +70,7 @@ from .config import (
     circuit_label,
     rooms_from_vt,
     section_fits,
+    with_default_curve,
     zones_on_circuits,
 )
 from .config import gas_use as stored_gas_use
@@ -92,6 +93,7 @@ from .const import (
     RELAY_SIGNALS,
     SETUP_LEFT,
     SIGNALS,
+    VT_DOMAIN,
     WEATHER,
 )
 from .control_config import (
@@ -149,7 +151,7 @@ from .core.alarms import (
     CIRCUIT_ALARM_RISE_K,
     FLUE_GAS_CONDENSING_BAND,
 )
-from .core.curve import curve_of
+from .core.curve import HeatingCurve, curve_of
 from .core.guards import WriteType
 from .core.installation import BoilerClass, BoilerType, CircuitControl, HeatSource
 from .core.metrics import ModulationScale
@@ -184,6 +186,7 @@ from .vtherm_link import (
     rooms,
     rooms_in_area,
     vt_climates_registered,
+    vt_threshold_entities,
     zones_on_boiler_thermostat,
 )
 
@@ -1524,7 +1527,8 @@ _RESTART_ENTITY = {"domain": "sensor"}
 # the monitor failing and heating off ignored from the start always hand back; every other alarm
 # informs.
 REACTION_ALARMS = ("write_ignored",)
-# Control fields only the advanced level shows; at the simple level they keep their defaults.
+# Control fields only the advanced level shows — the ramp and the interval on the Boiler page
+# (I14.12); at the simple level they keep their defaults.
 CONTROL_ADVANCED_KEYS = (
     "ramp_k_per_min",
     "decision_interval_min",
@@ -1535,6 +1539,17 @@ CONTROL_ADVANCED_KEYS = (
 )
 # I14.11: the curve as boiler makers set it, at both levels.
 CURVE_KEYS = ("slope", "shift")
+# I14.12 (the owner's decisions 1 and 8; notes 12 and 18): the numbers that tune control — the
+# curve's slope and shift, the ramp and the decision interval — are changed on the Boiler page,
+# never in a settings form. The page's save opens this flow at its own step (``PAGE_STEP``, off
+# the menu: ``PAGE_START`` is the data it starts the flow with), so the checks and the save are
+# the settings' own (I10.4). The ramp and the interval stay the advanced level's, as they were in
+# "Control behaviour"; each keeps its cautious default until the page changes it. They stay
+# stored where they were, in the control section: no migration.
+PAGE_STEP = "page"
+PAGE_START = {"source": "boiler_page"}
+PACE_KEYS = ("ramp_k_per_min", "decision_interval_min")
+PAGE_KEYS = (*CURVE_KEYS, *PACE_KEYS)
 OWN_ROOM_CONTROLLER = "own_room_controller"
 HAND_BACK_TIMEOUT = "hand_back_timeout_min"
 # What an absent hand-back answer means: the form fills in this default (an entry saved before
@@ -1919,6 +1934,36 @@ def vt_helper_field(control: Mapping[str, Any]) -> dict[Any, Any]:
     return {vol.Required(VT_HELPER, default=stored or vol.UNDEFINED): _entity(_VT_HELPER_ENTITY)}
 
 
+# I14.12 (N30): VT's central boiler's two thresholds — the count of active heating devices and
+# their total power that start the boiler — as VT's own ``number`` entities, picked here only for
+# the Boiler page, which shows them and lets an administrator change them through Home
+# Assistant's ``number.set_value``. The plugin never reads them nor uses them.
+VT_DEVICE_THRESHOLD = "vt_device_threshold_entity"
+VT_POWER_THRESHOLD = "vt_power_threshold_entity"
+VT_THRESHOLD_FIELDS = {VT_DEVICE_THRESHOLD: "devices", VT_POWER_THRESHOLD: "power"}
+_VT_NUMBER = {"domain": "number", "integration": VT_DOMAIN}
+
+
+def vt_threshold_fields(
+    control: Mapping[str, Any], suggested: Mapping[str, str] | None = None
+) -> dict[Any, Any]:
+    """I14.12: VT's two thresholds, optional, at every level and on every path: each the entity
+    stored, else the one Home Assistant's registry holds for it (``suggested``, by
+    ``VT_THRESHOLD_FIELDS``' names) — the user confirms or changes it; empty where there is
+    none."""
+    fields: dict[Any, Any] = {}
+    for key, name in VT_THRESHOLD_FIELDS.items():
+        value = control.get(key) or (suggested or {}).get(name)
+        fields[_optional(key, {key: value or None})] = _entity(_VT_NUMBER)
+    return fields
+
+
+def vt_threshold_errors(hass: HomeAssistant, user_input: Mapping[str, Any]) -> dict[str, str]:
+    """I14.12, checked again on submit (P-79): each picked threshold one of VT's ``number``
+    entities, as the form offers them."""
+    return entity_errors(hass, user_input, dict.fromkeys(VT_THRESHOLD_FIELDS, _VT_NUMBER))
+
+
 def vt_helper_error(hass: HomeAssistant, entity: object) -> str | None:
     """I12, in the form: the helper is an ``input_boolean`` that exists. The error key, or
     ``None``."""
@@ -1930,24 +1975,16 @@ def vt_helper_error(hass: HomeAssistant, entity: object) -> str | None:
 
 
 def control_curve_schema(options: dict[str, Any]) -> vol.Schema:
-    """The "Heating curve" item (I8, decision H2; I14.11): the curve as boiler makers set it —
-    its slope and shift from the 20 °C reference — and the lowest water temperature; the comfort
-    correction and its limit together; all at both levels. No room temperature, bend or
-    fallback setpoint is asked (the owner's notes 14, 16, 17)."""
+    """The "Heating curve" item (I8, decision H2): the lowest water temperature, and the comfort
+    correction and its limit together; all at both levels. The curve's slope and shift are the
+    Boiler page's (I14.12, ``page_schema``); no room temperature, bend or fallback setpoint is
+    asked (I14.11, the owner's notes 14, 16, 17)."""
     control = options.get(CONTROL, {})
-    curve = control.get("curve", {})
 
     def default(key: str) -> Any:
         return control.get(key, CONTROL_DEFAULTS[key])
 
     fields: dict[Any, Any] = {
-        # The curve is the user's to enter: no silent default for the slope.
-        vol.Required("slope", default=curve.get("slope", vol.UNDEFINED)): _number(
-            *CURVE_BOUNDS["slope"], 0.05
-        ),
-        vol.Required("shift", default=curve.get("shift", CURVE_DEFAULTS["shift"])): _number(
-            *CURVE_BOUNDS["shift"], 0.5, "°C"
-        ),
         vol.Required("hard_min", default=default("hard_min")): _number(
             *CONTROL_BOUNDS["hard_min"], 0.5, "°C"
         ),
@@ -1961,6 +1998,66 @@ def control_curve_schema(options: dict[str, Any]) -> vol.Schema:
         ),
     }
     return vol.Schema(fields)
+
+
+def page_fields(options: Mapping[str, Any]) -> list[str]:
+    """I14.12: what the Boiler page may change, where control sets the water (the "Heating
+    curve" item shown): the curve's slope and shift at both levels; at the advanced level also
+    the ramp and the decision interval, as "Control behaviour" asked them. Nothing on the relay
+    path, with monitoring only, or before a write path is known."""
+    if not section_shown(options, "control_curve"):
+        return []
+    return [*CURVE_KEYS, *(PACE_KEYS if _advanced(options) else ())]
+
+
+def page_schema(options: Mapping[str, Any]) -> vol.Schema:
+    """I14.12: the page's own form, which no menu shows — each number it may change with the
+    settings' bounds and steps, filled from the options. The slope stored is suggested — every
+    save stores one, the default where none was set (``with_default_curve``) —, so a save that
+    leaves it alone keeps it."""
+    control = _mapping(options.get(CONTROL))
+    curve = _mapping(control.get("curve"))
+    shown = page_fields(options)
+    fields: dict[Any, Any] = {}
+    if "slope" in shown:
+        fields[_optional("slope", dict(curve))] = _number(*CURVE_BOUNDS["slope"], 0.05)
+        fields[vol.Required("shift", default=curve.get("shift", CURVE_DEFAULTS["shift"]))] = (
+            _number(*CURVE_BOUNDS["shift"], 0.5, "°C")
+        )
+    if "ramp_k_per_min" in shown:
+        for key, step, unit in (
+            ("ramp_k_per_min", 0.1, "K/min"),
+            ("decision_interval_min", 1, "min"),
+        ):
+            default = control.get(key, CONTROL_DEFAULTS[key])
+            fields[vol.Required(key, default=default)] = _number(*CONTROL_BOUNDS[key], step, unit)
+    return vol.Schema(fields)
+
+
+def apply_page(options: dict[str, Any], user_input: Mapping[str, Any]) -> None:
+    """I14.12: the page's answers — each field its form showed, as answered: the curve's in its
+    section, the ramp and the interval in the control section, where the settings kept them."""
+    shown = {str(marker) for marker in page_schema(options).schema}
+    control = dict(_mapping(options.get(CONTROL)))
+    if "slope" in shown:
+        control["curve"] = {
+            key: user_input[key] for key in CURVE_KEYS if user_input.get(key) not in (None, "")
+        }
+    _set_or_drop(control, dict(user_input), tuple(key for key in PACE_KEYS if key in shown))
+    options[CONTROL] = control
+
+
+def stored_curve(options: Mapping[str, Any]) -> HeatingCurve | None:
+    """The curve the options' slope and shift set (I14.11); ``None`` before a slope is entered,
+    or where the stored values make no curve — the save's own check names that."""
+    curve = _mapping(_mapping(options.get(CONTROL)).get("curve"))
+    slope = curve.get("slope")
+    if slope in (None, ""):
+        return None
+    try:
+        return curve_of(float(slope), float(curve.get("shift", CURVE_DEFAULTS["shift"])))
+    except TypeError, ValueError:
+        return None
 
 
 # --- the relay path (X8) ------------------------------------------------------------------------
@@ -2076,14 +2173,18 @@ def apply_control_relay(options: dict[str, Any], user_input: dict[str, Any]) -> 
     options[CONTROL] = control
 
 
-def control_behaviour_schema(options: dict[str, Any]) -> vol.Schema:
+def control_behaviour_schema(
+    options: dict[str, Any], suggested: Mapping[str, str] | None = None
+) -> vol.Schema:
     """The "Control behaviour" item (I8, decision H3), one form for both modes: the helper VT's
-    central boiler switches at every level (I12); at the advanced level with full control also
-    the ramp, the decision interval and the "off" setpoint where "off" is written as a low
-    setpoint — not with a heating switch, nor where "off" is the connection's own, as EMS-ESP's 0
-    (I8, decision H3) — and the modulation cap where the path can set it (I13.7)."""
+    central boiler switches at every level (I12), with VT's two thresholds the Boiler page shows
+    (I14.12, ``vt_threshold_fields``; ``suggested``: the entities Home Assistant's registry
+    holds); at the advanced level with full control also the "off" setpoint where "off" is
+    written as a low setpoint — not with a heating switch, nor where "off" is the connection's
+    own, as EMS-ESP's 0 (I8, decision H3). The ramp and the decision interval are the Boiler
+    page's (I14.12, ``page_schema``)."""
     control = options.get(CONTROL, {})
-    fields: dict[Any, Any] = {**vt_helper_field(control)}
+    fields: dict[Any, Any] = {**vt_helper_field(control), **vt_threshold_fields(control, suggested)}
 
     def required(key: str, field: Any) -> dict[Any, Any]:
         return {vol.Required(key, default=control.get(key, CONTROL_DEFAULTS[key])): field}
@@ -2099,12 +2200,6 @@ def control_behaviour_schema(options: dict[str, Any]) -> vol.Schema:
 
     if _relay_path(options):
         return vol.Schema(fields)
-    fields |= {
-        **required("ramp_k_per_min", _number(*CONTROL_BOUNDS["ramp_k_per_min"], 0.1, "K/min")),
-        **required(
-            "decision_interval_min", _number(*CONTROL_BOUNDS["decision_interval_min"], 1, "min")
-        ),
-    }
     if not fixed_off(options) and not heating_writes(control):
         fields |= required("off_setpoint", _number(*CONTROL_BOUNDS["off_setpoint"], 0.5, "°C"))
     return vol.Schema(fields)
@@ -2287,11 +2382,9 @@ def _degrees(value: object) -> str:
 
 
 def apply_control_curve(options: dict[str, Any], user_input: dict[str, Any]) -> None:
-    """The curve's answers (I14.11): its slope and shift — the curve's section holds nothing
-    else now —, the lowest water temperature and the comfort correction."""
+    """The "Heating curve" item's answers: the lowest water temperature and the comfort
+    correction. The curve's own slope and shift stay as stored — the Boiler page's (I14.12)."""
     control = dict(options.get(CONTROL, {}))
-    curve = {key: user_input[key] for key in CURVE_KEYS if user_input.get(key) not in (None, "")}
-    control["curve"] = curve
     keys = ("hard_min", "comfort_correction", "comfort_correction_max_k")
     _set_or_drop(control, user_input, keys)
     options[CONTROL] = control
@@ -2822,6 +2915,8 @@ def has_hidden_advanced(options: dict[str, Any]) -> bool:
     control_defaults = (
         curve_defaults
         | _schema_defaults(control_behaviour_schema(advanced))
+        # I14.12: the ramp and the interval, the Boiler page's at the advanced level.
+        | {key: CONTROL_DEFAULTS[key] for key in PACE_KEYS}
         | {RETURN_KEY: alarm_defaults[RETURN_KEY], RETURN_SWITCH_KEY: False}
     )
     return bool(
@@ -3850,7 +3945,7 @@ class _ControlSteps(_Steps):
         if (elsewhere := await self._control_path()) is not None:
             return elsewhere
         errors: dict[str, str] = {}
-        schema = control_behaviour_schema(self.options)
+        schema = control_behaviour_schema(self.options, vt_threshold_entities(self.hass))
         shown = {str(marker) for marker in schema.schema}
         if user_input is not None:
             hard_min = float(
@@ -3864,6 +3959,8 @@ class _ControlSteps(_Steps):
             )
             if (helper := vt_helper_error(self.hass, user_input.get(VT_HELPER))) is not None:
                 errors[VT_HELPER] = helper
+            elif thresholds := vt_threshold_errors(self.hass, user_input):
+                errors = thresholds
             elif as_setpoint and _outside(user_input.get("off_setpoint"), self._setpoint_bounds()):
                 errors["off_setpoint"] = "off_setpoint_outside_entity_range"
             elif as_setpoint and off_too_close_to_lowest(off, hard_min):
@@ -3880,16 +3977,18 @@ class _ControlSteps(_Steps):
         )
 
     def _curve_problems(self, user_input: dict[str, Any]) -> list[tuple[str, str]]:
-        """X5.8 (P-68) at both levels, on the curve the answers' slope and shift set (I14.11)."""
-        slope = user_input.get("slope")
-        curve = None if slope is None else curve_of(float(slope), float(user_input["shift"]))
-        return curve_problems(curve, float(user_input["hard_min"]))
+        """X5.8 (P-68) at both levels, on the stored curve (its slope and shift the Boiler
+        page's, I14.12) with the lowest water temperature as entered."""
+        return curve_problems(stored_curve(self.options), float(user_input["hard_min"]))
 
-    def _lowest_above_max(self, user_input: dict[str, Any]) -> bool:
-        """PB-26: the lowest water temperature as entered above a circuit's or the boiler's
-        maximum, which the hand-back would send first; the options as they stand otherwise."""
+    def _lowest_above_max(
+        self, user_input: dict[str, Any], apply: Any = apply_control_curve
+    ) -> bool:
+        """PB-26: the lowest water temperature above a circuit's or the boiler's maximum, which
+        the hand-back would send first — with the answers ``apply`` takes, the options as they
+        stand otherwise."""
         candidate = copy.deepcopy(self.options)
-        apply_control_curve(candidate, user_input)
+        apply(candidate, user_input)
         control = control_of(candidate)
         return control is not None and lowest_above_max(control.loop.control)
 
@@ -3966,7 +4065,8 @@ class SmartBoilerConfigFlow(_ControlSteps, ConfigFlow, domain=DOMAIN):
     # every room (I12.11: the rooms are VT's); 26: the modulation cap's tick and value go (I14.3);
     # 27: the monitor's values that lost their fields go (I14.14).
     # 28: the curve is its slope and shift, the building and the fallback setpoint go (I14.11).
-    MINOR_VERSION = 28
+    # 29: a control section that sets the water and holds no slope gets the default (I14.12).
+    MINOR_VERSION = 29
 
     def __init__(self) -> None:
         self.options: dict[str, Any] = {}
@@ -4077,11 +4177,12 @@ class SmartBoilerConfigFlow(_ControlSteps, ConfigFlow, domain=DOMAIN):
     async def async_step_finish(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """The entry, made (I14.4): the sections left for later kept, so a repair leads to them;
         where VT runs already, the dialog says to reload it (VT hands its thermostats over only
-        when it starts them)."""
+        when it starts them). A control section that sets the water gets its default slope
+        stored (I14.12)."""
         problem = validate_problem(self.options)
         if problem is not None:
             return await self._back_to_problem(*problem)
-        options = dict(self.options)
+        options = with_default_curve(self.options, rooms(self.hass))
         if later := self._later():
             options[SETUP_LEFT] = later
         return self.async_create_entry(
@@ -4206,7 +4307,10 @@ class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """The menu (I7): the sections that apply, then "Save and finish"; the description names
-        the sections changed in this flow — closing the window discards them."""
+        the sections changed in this flow — closing the window discards them. Started by the
+        Boiler page's save (``PAGE_START``), the page's own form instead (I14.12)."""
+        if user_input == PAGE_START:
+            return await self.async_step_page()
         menu = [
             item
             for section in (
@@ -4231,6 +4335,30 @@ class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
             menu_options=menu,
             description_placeholders={"changes": changes, **circuit_placeholders(self.options)},
         )
+
+    async def async_step_page(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """I14.12: the numbers the Boiler page changes — no menu offers this form; the page's
+        save fills it with the stored values and its changes, then saves as "Save and finish"
+        does. The checks are the settings' own: the bounds in the form, then the curve against
+        the lowest water temperature and the circuits' and the boiler's maxima."""
+        if (elsewhere := await self._control_path()) is not None:
+            return elsewhere
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            candidate = copy.deepcopy(self.options)
+            apply_page(candidate, user_input)
+            hard_min = _mapping(candidate.get(CONTROL)).get(
+                "hard_min", CONTROL_DEFAULTS["hard_min"]
+            )
+            if problems := curve_problems(stored_curve(candidate), float(hard_min)):
+                field, key = problems[0]
+                errors[field] = key
+            elif self._lowest_above_max(user_input, apply_page):
+                errors["hard_min"] = "hard_min_above_max"
+            else:
+                apply_page(self.options, user_input)
+                return await self._after(PAGE_STEP)
+        return self._form(step_id=PAGE_STEP, data_schema=page_schema(self.options), errors=errors)
 
     async def async_step_level_hidden(
         self, user_input: dict[str, Any] | None = None
@@ -4349,8 +4477,11 @@ class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
         ]
 
     def _with_left(self) -> dict[str, Any]:
-        """The options saved: the sections left since the setup that are still left."""
-        options = {key: value for key, value in self.options.items() if key != SETUP_LEFT}
+        """The options saved: the sections left since the setup that are still left; a control
+        section that sets the water and holds no slope gets its default one, stored once
+        (I14.12, the owner's decision of 2026-11-30)."""
+        stored = with_default_curve(self.options, rooms(self.hass))
+        options = {key: value for key, value in stored.items() if key != SETUP_LEFT}
         if left := self._left():
             options[SETUP_LEFT] = left
         return options

@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
-  chartFor, designWater, dragTo, pastDecisions, pathOf, place, steppedSlope, ticks, waterAt, waterBounds, whereNow,
+  boundOf, chartFor, designWater, draftChanges, draftOf, dragTo, pageParameters, pastDecisions, pathOf, place,
+  savedValue, stepped, steppedSlope, ticks, waterAt, waterBounds, whereNow,
 } from "./curve";
 import type { CurveSettings, HassEntity } from "./types";
 
 const SETTINGS: CurveSettings = {
-  entered: true, slope: 1, shift: 0, room: 20, design_outdoor: -15, design_flow: 55,
+  slope: 1, shift: 0, room: 20, design_outdoor: -15, design_flow: 55,
   hard_min: 20, hard_max: 70, circuit_max: null, boiler_max: null,
   comfort_correction: false, correction_max_k: 3, advanced: false,
 };
@@ -106,5 +107,52 @@ describe("reading the water off the points", () => {
     expect(waterAt(points, 15)).toBeNull();
     expect(waterAt([], 0)).toBeNull();
     expect(waterAt([[0, 40], [0, 40]], 0)).toBe(40);
+  });
+});
+
+// I14.12: the page changes the curve's slope and shift, and at the advanced level control's ramp
+// and decision interval — what the plugin's view offers, on the settings' bounds and steps.
+describe("the page's numbers (I14.12)", () => {
+  const PAGE = {
+    slope: { min: 0.2, max: 4, step: 0.05, unit: null },
+    shift: { min: -15, max: 15, step: 0.5, unit: "°C" },
+    ramp_k_per_min: { min: 0.1, max: 10, step: 0.1, unit: "K/min" },
+    decision_interval_min: { min: 1, max: 30, step: 1, unit: "min" },
+  };
+  const ADVANCED = { ...SETTINGS, page: PAGE, ramp_k_per_min: 1, decision_interval_min: 5 };
+
+  it("offers what the plugin's view names, in the page's order", () => {
+    expect(pageParameters(ADVANCED)).toEqual(["slope", "shift", "ramp_k_per_min", "decision_interval_min"]);
+    const simple = { ...ADVANCED, page: { shift: PAGE.shift, slope: PAGE.slope } };
+    expect(pageParameters(simple)).toEqual(["slope", "shift"]);
+    expect(pageParameters(SETTINGS)).toEqual(["slope", "shift"]); // an older plugin: the curve's
+  });
+  it("takes each parameter's bounds from the settings, the curve's own for an older plugin", () => {
+    expect(boundOf(ADVANCED, "ramp_k_per_min")).toEqual(PAGE.ramp_k_per_min);
+    expect(boundOf(SETTINGS, "slope")).toEqual({ min: 0.2, max: 4, step: 0.05, unit: null });
+    expect(boundOf(SETTINGS, "shift")).toEqual({ min: -15, max: 15, step: 0.5, unit: "°C" });
+  });
+  it("puts a value on its step, within its bounds", () => {
+    expect(stepped(1.234, PAGE.slope)).toBe(1.25);
+    expect(stepped(0.36, PAGE.ramp_k_per_min)).toBe(0.4);
+    expect(stepped(-20, PAGE.shift)).toBe(-15);
+    expect(stepped(7.6, PAGE.decision_interval_min)).toBe(8);
+    expect(stepped(99, PAGE.decision_interval_min)).toBe(30);
+  });
+  it("drafts from the saved values and sends only what changed", () => {
+    const draft = draftOf(ADVANCED);
+    expect(draft).toEqual({ slope: 1, shift: 0, ramp_k_per_min: 1, decision_interval_min: 5 });
+    expect(draftChanges(ADVANCED, draft)).toEqual({});
+    expect(draftChanges(ADVANCED, { ...draft, shift: 1.5, ramp_k_per_min: 0.5 })).toEqual({
+      shift: 1.5,
+      ramp_k_per_min: 0.5,
+    });
+    // At the simple level the pace is not the page's: never sent, even if a draft held it.
+    expect(draftChanges({ ...ADVANCED, page: { slope: PAGE.slope, shift: PAGE.shift } }, draft)).toEqual({});
+  });
+  it("reads a value the settings hold, none where they hold none", () => {
+    expect(savedValue(ADVANCED, "ramp_k_per_min")).toBe(1);
+    expect(savedValue({ ...ADVANCED, ramp_k_per_min: null }, "ramp_k_per_min")).toBeNull();
+    expect(savedValue(SETTINGS, "decision_interval_min")).toBeNull();
   });
 });

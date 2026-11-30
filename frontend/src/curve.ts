@@ -2,7 +2,7 @@
 // fall on the chart, "where we are" from the control state, and the last days' decisions from the
 // recorder. The curve's points themselves come from the plugin (vtherm_smart_boiler/curve): the
 // page never computes a curve of its own — only where a draft's handle sits at the design point.
-import type { CurveSettings, HassEntity } from "./types";
+import type { CurveSettings, HassEntity, PageBound } from "./types";
 
 export type Point = [outdoor: number, water: number];
 
@@ -108,17 +108,76 @@ export function pastDecisions(states: Recorded[]): Point[] {
   return out;
 }
 
-/** A draft of the curve: its slope and shift (I14.11). */
+/** A draft of what the page changes: the curve's slope and shift (I14.11), and where the page
+ * offers them, control's ramp and decision interval (I14.12). */
 export interface Draft {
   slope: number;
   shift: number;
+  ramp_k_per_min?: number;
+  decision_interval_min?: number;
 }
 
 /** The settings' own bounds and steps (the plugin's `core/curve.py`, the curve's form). */
 export const SLOPE = { min: 0.2, max: 4, step: 0.05 };
 export const SHIFT = { min: -15, max: 15, step: 0.5 };
 
+/** What the page may change, in the page's order: the curve's two, then control's pace. */
+export const PARAMETERS = ["slope", "shift", "ramp_k_per_min", "decision_interval_min"] as const;
+export type Parameter = (typeof PARAMETERS)[number];
+/** The parameters that change the curve itself — the others do not move it. */
+export const CURVE_PARAMETERS: readonly Parameter[] = ["slope", "shift"];
+
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+/** The parameters the plugin lets the page change now, in the page's order: what its view
+ * names; an older plugin, which names none, the curve's two. */
+export function pageParameters(settings: CurveSettings): Parameter[] {
+  const page = settings.page;
+  return page ? PARAMETERS.filter((key) => key in page) : [...CURVE_PARAMETERS];
+}
+
+/** A parameter's bounds, step and unit as the settings give them; the curve's own where an
+ * older plugin sends none. */
+export function boundOf(settings: CurveSettings, key: Parameter): PageBound {
+  const sent = settings.page?.[key];
+  if (sent) return sent;
+  return key === "slope" ? { ...SLOPE, unit: null } : { ...SHIFT, unit: "°C" };
+}
+
+/** A value on its parameter's step, within its bounds. */
+export function stepped(value: number, bound: PageBound): number {
+  const decimals = Math.max(0, -Math.floor(Math.log10(bound.step)) + 1);
+  const onStep = Math.round((value - bound.min) / bound.step) * bound.step + bound.min;
+  return clamp(Number(onStep.toFixed(decimals)), bound.min, bound.max);
+}
+
+/** The value the settings hold for a parameter; `null` for one they hold none of. */
+export function savedValue(settings: CurveSettings, key: Parameter): number | null {
+  const value = settings[key];
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+/** A draft from the settings, each parameter the page offers at its saved value. */
+export function draftOf(settings: CurveSettings): Draft {
+  const draft: Draft = { slope: settings.slope, shift: settings.shift };
+  for (const key of pageParameters(settings)) {
+    const value = savedValue(settings, key);
+    if (value != null) draft[key] = value;
+  }
+  return draft;
+}
+
+/** What a draft changes, parameter by parameter. The curve always has a slope: the default
+ * until an administrator changes it (I14.12). */
+export function draftChanges(settings: CurveSettings, draft: Draft): Partial<Record<Parameter, number>> {
+  const out: Partial<Record<Parameter, number>> = {};
+  for (const key of pageParameters(settings)) {
+    const value = draft[key];
+    if (value == null) continue;
+    if (value !== savedValue(settings, key)) out[key] = value;
+  }
+  return out;
+}
 
 /** A slope on the form's steps, within its bounds. */
 export function steppedSlope(slope: number): number {

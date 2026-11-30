@@ -110,7 +110,9 @@ async def through_menu(hass: HomeAssistant, result: dict[str, Any]) -> dict[str,
         menu = list(result["menu_options"])
         choice = "incomplete" if "incomplete" in menu else "finish"
         result = await flow.async_configure(result["flow_id"], {"next_step_id": choice})
-        if control_chain.is_control_form(result) and control_chain.no_step_of_its_own(result, menu):
+        if control_chain.is_control_form(result) and control_chain.no_step_of_its_own(
+            result, menu, flow
+        ):
             # I8 (H): a control item the chain had no step for, answered as the chain did.
             result = await control_chain.answer_shown(flow, result)
             continue
@@ -809,6 +811,26 @@ async def open_control(hass: HomeAssistant, entry_id: str) -> dict[str, Any]:
     return await options_step(hass, menu, {"next_step_id": first})
 
 
+async def page_save(hass: HomeAssistant, entry_id: str, changes: dict[str, Any]) -> dict[str, Any]:
+    """I14.12: the Boiler page's save as its command makes it — the page's own form, which no
+    menu shows, answered with what it shows and the changes, then "Save and finish". Returns
+    the flow's last answer; a refusing form comes back with its errors."""
+    from custom_components.vtherm_smart_boiler.config_flow import PAGE_START, PAGE_STEP
+
+    manager = hass.config_entries.options
+    form = await manager.async_init(entry_id, data=PAGE_START)
+    assert form["step_id"] == PAGE_STEP, form
+    result = await manager.async_configure(
+        form["flow_id"], control_chain.form_values(form) | changes
+    )
+    if result["type"] is FlowResultType.MENU:
+        result = await manager.async_configure(result["flow_id"], {"next_step_id": "save"})
+    else:
+        manager.async_abort(result["flow_id"])
+    await hass.async_block_till_done()
+    return result
+
+
 async def test_control_through_the_gateway_at_the_simple_level(
     hass: HomeAssistant, entities: dict[str, str]
 ) -> None:
@@ -832,12 +854,11 @@ async def test_control_through_the_gateway_at_the_simple_level(
     assert result["step_id"] == "control_curve"  # the gateway is the interface's (I8, D2)
     result = await options_step(hass, result, {"gateway_id": "living_room_gw"})
     assert result["step_id"] == "control_curve"
-    # I14.11: the slope and shift at both levels — no room, bend or design point asked.
-    assert {"slope", "shift"} <= {str(marker) for marker in result["data_schema"].schema}
-    assert not {"exponent", "room", "design_flow", "design_outdoor"} & {
+    # I14.12: the slope and shift are the Boiler page's — no room, bend or design point either.
+    assert not {"slope", "shift", "exponent", "room", "design_flow", "design_outdoor"} & {
         str(marker) for marker in result["data_schema"].schema
     }
-    result = await options_step(hass, result, {"slope": 0.9, "hard_min": 25, "hard_max": 65})
+    result = await options_step(hass, result, {"hard_min": 25, "hard_max": 65})
     # Y1 (decision 7): with a thermostat to take over, the reaction to an ignored write is
     # offered at the simple level too — alone: the return by itself is advanced.
     assert result["step_id"] == "control_alarms"
@@ -846,6 +867,8 @@ async def test_control_through_the_gateway_at_the_simple_level(
     result = await options_step(hass, result, {"write_ignored": "hand_back"})
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
+    result = await page_save(hass, entry_id, {"slope": 0.9})  # I14.12: entered on the page
+    assert result["type"] is FlowResultType.CREATE_ENTRY
     control = hass.config_entries.async_get_entry(entry_id).options["control"]
     assert control == {
         "write_path": "opentherm_gw",
@@ -919,7 +942,7 @@ async def test_control_with_an_entity_checks_the_hand_back(
         | {"hand_back": "value", "hand_back_value": 0, "hand_back_value_effect": "own_control"},
     )
     assert result["step_id"] == "control_curve"
-    result = await options_step(hass, result, {"slope": 0.85, "hard_min": 25})
+    result = await options_step(hass, result, {"hard_min": 25})
     assert result["step_id"] == "control_alarms"  # a value declared "own control" (Y1)
     result = await options_step(hass, result, {"write_ignored": "info"})
     assert result["type"] is FlowResultType.CREATE_ENTRY
@@ -949,15 +972,13 @@ async def test_control_at_the_advanced_level_and_back(
     assert result["step_id"] == "control_curve"  # the topics are the interface's (I8, D2)
     result = await options_step(hass, result, {"mqtt_top": "OTGW", "mqtt_node": "otgw-1"})
     assert result["step_id"] == "control_curve"
-    result = await options_step(
-        hass,
-        result,
-        {"slope": 1.0, "shift": 1.0, "hard_min": 25, "hard_max": 70},
-    )
+    result = await options_step(hass, result, {"hard_min": 25, "hard_max": 70})
     assert result["step_id"] == "control_behaviour"
     shown = {str(marker) for marker in result["data_schema"].schema}
     assert not {"count_threshold", "count_by", "power_threshold_kw"} & shown  # VT's (I12)
-    result = await options_step(hass, result, {"ramp_k_per_min": 0.5, "off_setpoint": 12})
+    # I14.12: the ramp and the decision interval are the Boiler page's, even at this level.
+    assert not {"ramp_k_per_min", "decision_interval_min"} & shown
+    result = await options_step(hass, result, {"off_setpoint": 12})
     assert result["step_id"] == "control_alarms"
     # Another controller always makes the plugin step aside: no reaction to choose (S-11); and
     # stand-alone an ignored write only informs (decision 7): the return by itself alone.
@@ -967,6 +988,8 @@ async def test_control_at_the_advanced_level_and_back(
     result = await options_step(hass, result, {"return_after_outside_change": False})
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
+    page = {"slope": 1.0, "shift": 1.0, "ramp_k_per_min": 0.5}
+    assert (await page_save(hass, entry_id, page))["type"] is FlowResultType.CREATE_ENTRY
     entry = hass.config_entries.async_get_entry(entry_id)
     control = entry.options["control"]
     assert control["curve"] == {"slope": 1.0, "shift": 1.0}  # I14.11: no room, bend or point
@@ -1072,7 +1095,8 @@ MQTT_CONTROL = {
     "thermostat_kind": "none",
     "confirmed_entity": "sensor.fake_boiler_ch_setpoint",
 }
-ADVANCED_CURVE = {"slope": 1.0, "shift": 0, "hard_min": 25, "hard_max": 70}
+# I14.12: the curve's slope and shift are the Boiler page's (``page_save``), not this form's.
+ADVANCED_CURVE = {"hard_min": 25, "hard_max": 70}
 
 
 async def to_control_behaviour(hass: HomeAssistant, entry_id: str) -> dict[str, Any]:
@@ -2260,7 +2284,7 @@ def gateway(hass: HomeAssistant) -> None:
     hass.states.async_set("sensor.gw_control_setpoint", "40", {"unit_of_measurement": "°C"})
 
 
-CURVE_ANSWERS = {"slope": 1.0, "hard_min": 25, "hard_max": 70}
+CURVE_ANSWERS = {"hard_min": 25, "hard_max": 70}
 
 
 @pytest.mark.usefixtures("gateway")
@@ -2268,11 +2292,14 @@ async def test_the_helper_is_asked_at_the_simple_level_and_checked(
     hass: HomeAssistant, entities: dict[str, str]
 ) -> None:
     """I12: the behaviour item — shown at the simple level, VT's central boiler's helper its one
-    field there — has no default: the user picks it. One that does not exist, or that is no
-    input_boolean, is refused; the one picked is stored, and offered afterwards."""
+    required field there, VT's two thresholds beside it (I14.12) — has no default: the user
+    picks it. One that does not exist, or that is no input_boolean, is refused; the one picked
+    is stored, and offered afterwards."""
     entry_id = await create_entry(hass, entities, "simple", ("living",))
     result = await to_gateway_item(hass, entry_id)
-    assert {str(marker) for marker in result["data_schema"].schema} == {"vt_boiler_helper"}
+    assert {str(marker) for marker in result["data_schema"].schema} == {
+        "vt_boiler_helper", "vt_device_threshold_entity", "vt_power_threshold_entity",
+    }  # fmt: skip
     assert form_default(result, "vt_boiler_helper") is None
     result = await options_step(hass, result, {"vt_boiler_helper": "input_boolean.not_there"})
     assert result["errors"] == {"vt_boiler_helper": "vt_helper_missing"}
@@ -2883,16 +2910,13 @@ async def test_entities_are_checked_on_the_server(
 
 
 @pytest.mark.parametrize(
-    ("answers", "errors"),
+    ("page", "errors"),
     [
         # 20 + 0.4 · 35 = 34 °C at −15 °C, the shift −5: 29 °C — the lowest 30 never counts.
-        (
-            {"slope": 0.4, "shift": -5, "hard_min": 30},
-            {"hard_min": "hard_min_not_below_design_flow"},
-        ),
-        ({"slope": 0.4, "shift": -3.5, "hard_min": 30}, None),  # 30.5 °C: above it, passes
+        ({"slope": 0.4, "shift": -5}, {"hard_min": "hard_min_not_below_design_flow"}),
+        ({"slope": 0.4, "shift": -3.5}, None),  # 30.5 °C: above it, passes
         ({"slope": 3.0}, None),  # 125 °C at −15 °C: the circuit's 70 °C holds it
-        ({}, None),  # the defaults with a slope of 1 pass
+        ({"slope": 1.0}, None),  # the defaults with a slope of 1 pass
     ],
     ids=["min_at_curve", "min_below_curve", "steep", "defaults"],
 )  # fmt: skip
@@ -2900,19 +2924,38 @@ async def test_entities_are_checked_on_the_server(
 async def test_curve_cross_field_checks(
     hass: HomeAssistant,
     entities: dict[str, str],
-    answers: dict[str, Any],
+    page: dict[str, Any],
     errors: dict[str, str] | None,
 ) -> None:
     """P-68 (provisional, K4), for the curve by slope and shift (I14.11): the lowest water
     temperature below the curve at its design point, or the curve would never count; a curve
-    above the highest water temperature is held by it, no problem."""
+    above the highest water temperature is held by it, no problem. I14.12: the slope and shift
+    come from the Boiler page, checked there against the lowest water temperature stored — and
+    the lowest, in its own form, against the curve stored."""
     entry_id = await create_entry(hass, entities, "advanced", ("living",))
     result = await to_control_curve(hass, entry_id)
-    result = await options_step(hass, result, ADVANCED_CURVE | answers)
-    if errors is None:
-        assert result["step_id"] == "control_behaviour"
-    else:
+    result = await options_step(hass, result, ADVANCED_CURVE | {"hard_min": 30})
+    assert result["step_id"] == "control_behaviour"  # no curve entered yet: nothing to check
+    result = await options_step(hass, result, {})
+    result = await options_step(hass, result, {"return_after_outside_change": False})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    result = await page_save(hass, entry_id, page)
+    if errors is not None:
         assert result["errors"] == errors
+        return
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    # The lowest raised past the stored curve's water at the hardest frost is refused in its
+    # own form: 50 °C is above 30.5 °C, not above 55 °C.
+    result = await to_control_curve(hass, entry_id)
+    result = await options_step(hass, result, {"hard_min": 50})
+    refused = page["slope"] < 1.0
+    expected = {"hard_min": "hard_min_not_below_design_flow"} if refused else {}
+    assert (result["step_id"], result["errors"]) == (
+        "control_curve" if refused else "control_behaviour",
+        expected,
+    )
+    hass.config_entries.options.async_abort(result["flow_id"])
 
 
 @pytest.mark.parametrize(
@@ -3728,7 +3771,8 @@ async def test_the_relay_path_asks_the_helper(
     result = await options_step(hass, result, RELAY_ANSWERS)
     assert result["step_id"] == "control_behaviour"
     fields = {str(marker) for marker in result["data_schema"].schema}
-    assert fields == {"vt_boiler_helper"}
+    # I14.12: VT's two thresholds beside it, for the Boiler page.
+    assert fields == {"vt_boiler_helper", "vt_device_threshold_entity", "vt_power_threshold_entity"}
     result = await options_step(hass, result, {"vt_boiler_helper": VT_HELPER})
     assert result["type"] is FlowResultType.CREATE_ENTRY  # no alarm step for relays (Y1)
 
@@ -4518,7 +4562,7 @@ async def test_the_behaviour_step_follows_the_allow_list_to_the_save(
     result = await to_control_curve(hass, entry_id)
     result = await options_step(hass, result, ADVANCED_CURVE)
     assert result["step_id"] == "control_behaviour"
-    behaviour = {"ramp_k_per_min": 0.5}
+    behaviour = {"vt_boiler_helper": VT_HELPER}  # I14.12: the ramp is the Boiler page's
     shown = await options_step(hass, result, behaviour)
     assert shown["step_id"] == "control_alarms"
     monkeypatch.setattr(flow_module, "alarm_step_offered", lambda _options: False)
@@ -4528,7 +4572,7 @@ async def test_the_behaviour_step_follows_the_allow_list_to_the_save(
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
     control = hass.config_entries.async_get_entry(entry_id).options["control"]
-    assert (control["topology"], control["ramp_k_per_min"]) == ("gateway_standalone", 0.5)
+    assert (control["topology"], control["vt_boiler_helper"]) == ("gateway_standalone", VT_HELPER)
 
 
 # --- I6.1: the setup opens with how the boiler is connected -----------------------------------
@@ -5706,7 +5750,7 @@ async def test_full_control_is_set_up_in_the_setup_and_starts_off(
     signals = {"flame": entities["flame"], "flow": entities["flow"]}
     for data in (
         signals | {"ch_setpoint": "sensor.gw_control_setpoint"},
-        {"slope": 0.9, "hard_min": 25, "hard_max": 65},
+        {"hard_min": 25, "hard_max": 65},
         {"write_ignored": "info"},
     ):
         result = await step(hass, result, data)
@@ -5716,7 +5760,9 @@ async def test_full_control_is_set_up_in_the_setup_and_starts_off(
     assert entry.options["control"]["write_path"] == "opentherm_gw"
     assert entry.options["control"]["gateway_id"] == "living_room_gw"
     assert entry.options["control"]["topology"] == "gateway_with_thermostat"
-    assert entry.options["control"]["curve"] == {"slope": 0.9, "shift": 0.0}
+    # I14.12 (the owner's decision of 2026-11-30): the curve's default, stored at the entry's
+    # making — radiators here: 1.2; the Boiler page changes it.
+    assert entry.options["control"]["curve"] == {"slope": 1.2, "shift": 0.0}
     assert "design_outdoor" not in entry.options.get("parameters", {})  # I14.11: none asked
     switch = control_switch(hass, entry.entry_id)
     assert switch is not None
@@ -5748,16 +5794,18 @@ async def test_monitoring_only_skips_the_control_steps(hass: HomeAssistant) -> N
 async def control_entry(
     hass: HomeAssistant, entities: dict[str, str], level: str, **curve: float
 ) -> str:
-    """An entry with the gateway's control set up through the options, its curve entered."""
+    """An entry with the gateway's control set up through the options, its curve entered on
+    the Boiler page (I14.12)."""
     loaded_gateway(hass, "living_room_gw")
     hass.states.async_set("sensor.gw_control_setpoint", "40", {"unit_of_measurement": "°C"})
     entry_id = await create_entry(hass, entities, level, ("living",))
     result = await to_control_curve(hass, entry_id)
-    answers = {"slope": 0.9, "hard_min": 25, "hard_max": 65}
-    result = await options_step(hass, result, answers | curve)
+    result = await options_step(hass, result, {"hard_min": 25, "hard_max": 65})
     while result["type"] is not FlowResultType.CREATE_ENTRY:  # the advanced level's steps
         result = await options_step(hass, result, {})
     await hass.async_block_till_done()
+    result = await page_save(hass, entry_id, {"slope": 0.9, **curve})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
     return entry_id
 
 
@@ -5765,11 +5813,12 @@ async def control_entry(
 async def test_the_curve_is_its_slope_and_shift(
     hass: HomeAssistant, entities: dict[str, str], level: str
 ) -> None:
-    """I14.11 (the owner's notes 14, 16, 17): the curve step asks the slope and the shift, at
-    both levels — no design point, room temperature, bend or fallback setpoint; the slope has no
-    default, the shift none but 0; stored as asked, and what control's curve is: the water at
-    20 °C outdoors is 20 °C plus the shift, rising by the slope per degree colder on average
-    down to −15 °C, gently bent (``CURVE_BEND``)."""
+    """I14.11 (the owner's notes 14, 16, 17): the curve is its slope and shift, at both levels —
+    no design point, room temperature, bend or fallback setpoint; the slope has no default, the
+    shift none but 0; stored as asked, and what control's curve is: the water at 20 °C outdoors
+    is 20 °C plus the shift, rising by the slope per degree colder on average down to −15 °C,
+    gently bent (``CURVE_BEND``). I14.12: the Boiler page's form asks them — the settings'
+    "Heating curve" item no longer does."""
     from custom_components.vtherm_smart_boiler.core.curve import curve_of
 
     entry_id = await control_entry(hass, entities, level, shift=-2.5)
@@ -5784,17 +5833,20 @@ async def test_the_curve_is_its_slope_and_shift(
     assert curve.flow(0.0) == pytest.approx(37.26, abs=0.01)
     result = await to_control_curve(hass, entry_id)
     fields = {str(m) for m in result["data_schema"].schema}
-    assert {"slope", "shift", "hard_min", "comfort_correction"} <= fields
+    assert {"hard_min", "comfort_correction"} <= fields
     gone = {"design_outdoor", "design_flow", "room", "room_mode", "room_excluded", "exponent"}
-    assert not (gone | {"offset", "fallback_setpoint"}) & fields
-    assert form_default(result, "slope") == 0.9  # as stored
-    assert form_default(result, "shift") == -2.5
+    assert not (gone | {"offset", "fallback_setpoint", "slope", "shift"}) & fields
     hass.config_entries.options.async_abort(result["flow_id"])
     from custom_components.vtherm_smart_boiler import config_flow as flow
 
-    empty = flow.control_curve_schema({})
-    assert flow._schema_defaults(empty).get("slope") is None  # entered, never assumed
-    assert flow._schema_defaults(empty)["shift"] == 0
+    page = flow.page_schema(entry.options)
+    assert {"slope", "shift"} <= {str(m) for m in page.schema}
+    assert control_chain.form_values({"data_schema": page}) | {} == {
+        "slope": 0.9, "shift": -2.5,  # as stored
+        **({"ramp_k_per_min": 1.0, "decision_interval_min": 5.0} if level == "advanced" else {}),
+    }  # fmt: skip
+    empty = flow.page_schema({**entry.options, "control": {"write_path": "opentherm_gw"}})
+    assert flow._schema_defaults(empty)["shift"] == 0  # the slope: the one a save stored
 
 
 async def test_there_is_no_building_section(hass: HomeAssistant, entities: dict[str, str]) -> None:
@@ -5846,11 +5898,18 @@ async def test_the_curve_step_names_the_other_water_limits(
 def test_the_curve_section_holds_its_slope_and_shift_only() -> None:
     """I14.11: the curve's answers store its slope and shift, nothing else — no room, Auto or
     Manual, nor the rooms Auto left out (G11 D, gone); none of them is a hidden advanced
-    setting, the same at both levels."""
+    setting, the same at both levels. I14.12: the Boiler page's form stores them; the
+    "Heating curve" item keeps the stored curve as it is."""
     from custom_components.vtherm_smart_boiler import config_flow as flow
 
-    options: dict[str, Any] = {"level": "advanced", "control": {"curve": {"room_mode": "auto"}}}
-    flow.apply_control_curve(options, {"slope": 1.2, "shift": 0.5, "hard_min": 25, "room": 21})
+    options: dict[str, Any] = {
+        "level": "advanced",
+        "boiler": {"connection": "opentherm_gw", "control_mode": "full"},
+        "control": {"write_path": "opentherm_gw", "curve": {"room_mode": "auto"}},
+    }
+    flow.apply_page(options, {"slope": 1.2, "shift": 0.5, "room": 21})
+    assert options["control"]["curve"] == {"slope": 1.2, "shift": 0.5}
+    flow.apply_control_curve(options, {"slope": 2.0, "hard_min": 25})
     assert options["control"]["curve"] == {"slope": 1.2, "shift": 0.5}
     assert options["control"]["hard_min"] == 25
     stored = {"level": "simple", "control": {"write_path": "opentherm_gw", **options["control"]}}
@@ -6225,3 +6284,145 @@ def test_an_implausible_stored_parameter_is_fixed_on_the_boiler_step() -> None:
 
     for subject in ("boiler_min_power", "gas_at_max_power", None):
         assert problem_step("implausible_parameter", subject) == "boiler"
+
+
+# --- I14.12: the settings' numbers on the Boiler page; VT's thresholds --------------------------
+
+
+@pytest.mark.parametrize("level", ["simple", "advanced"])
+async def test_the_pages_numbers_are_in_no_settings_form(
+    hass: HomeAssistant, entities: dict[str, str], level: str
+) -> None:
+    """I14.12 (the owner's decision 1): the curve's slope and shift, the ramp and the decision
+    interval are in no settings form and on no menu. The page's own form, opened only by the
+    page's save, asks the slope and the shift at both levels, and the ramp and the interval at
+    the advanced one — as "Control behaviour" asked them."""
+    from custom_components.vtherm_smart_boiler import config_flow as flow
+
+    entry_id = await control_entry(hass, entities, level)
+    options = hass.config_entries.options
+    for item in ("control_curve", "control_behaviour"):
+        menu = await options.async_init(entry_id)
+        assert flow.PAGE_STEP not in menu["menu_options"]
+        form = await options.async_configure(menu["flow_id"], {"next_step_id": item})
+        assert not set(flow.PAGE_KEYS) & {str(m) for m in form["data_schema"].schema}, item
+        options.async_abort(form["flow_id"])
+    menu = await options.async_init(entry_id)
+    with pytest.raises(InvalidData):  # no menu leads to the page's form
+        await options.async_configure(menu["flow_id"], {"next_step_id": flow.PAGE_STEP})
+    options.async_abort(menu["flow_id"])
+    form = await options.async_init(entry_id, data=flow.PAGE_START)
+    pace = {"ramp_k_per_min", "decision_interval_min"} if level == "advanced" else set()
+    assert {str(m) for m in form["data_schema"].schema} == {"slope", "shift"} | pace
+    options.async_abort(form["flow_id"])
+
+
+async def test_the_page_saves_the_pace_with_the_settings_checks(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    """I14.12: the ramp and the decision interval saved from the page, and control runs them;
+    the curve kept as it was. The settings' checks refuse what they refused in the forms: a
+    value outside the form's bounds, a curve whose water at the hardest frost is not above the
+    lowest water temperature, the lowest above a circuit's maximum (a hand edit). Back to the
+    simple level with the defaults, the ramp and the interval are the defaults again."""
+    from custom_components.vtherm_smart_boiler import config_flow as flow
+
+    entry_id = await control_entry(hass, entities, "advanced")
+    result = await page_save(hass, entry_id, {"ramp_k_per_min": 0.5, "decision_interval_min": 10})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    entry = hass.config_entries.async_get_entry(entry_id)
+    control = entry.options["control"]
+    assert (control["ramp_k_per_min"], control["decision_interval_min"]) == (0.5, 10)
+    assert control["curve"] == {"slope": 0.9, "shift": 0.0}
+    loop = entry.runtime_data.config.control.loop.control
+    assert (loop.ramp_k_per_min, loop.decision_interval_s) == (0.5, 600.0)
+    assert flow.has_hidden_advanced({**entry.options, "level": "simple"})
+
+    options = hass.config_entries.options
+    form = await options.async_init(entry_id, data=flow.PAGE_START)
+    with pytest.raises(InvalidData):  # the form's own bounds, 0.1 to 10 K/min
+        await options.async_configure(
+            form["flow_id"], control_chain.form_values(form) | {"ramp_k_per_min": 20}
+        )
+    options.async_abort(form["flow_id"])
+    # 20 + 0.2 · 35 − 5 = 22 °C at −15 °C: not above the lowest 25 °C.
+    result = await page_save(hass, entry_id, {"slope": 0.2, "shift": -5})
+    assert result["errors"] == {"hard_min": "hard_min_not_below_design_flow"}
+    circuits = [{**entry.options["circuits"][0], "max_flow": 40}]
+    edited = {"control": {**entry.options["control"], "hard_min": 45}, "circuits": circuits}
+    hass.config_entries.async_update_entry(entry, options={**entry.options, **edited})
+    await hass.async_block_till_done()
+    result = await page_save(hass, entry_id, {"shift": 1.0})
+    assert result["errors"] == {"hard_min": "hard_min_above_max"}
+    assert hass.config_entries.async_get_entry(entry_id).options["control"]["curve"]["shift"] == 0
+    assert options.async_progress() == []
+
+    restored = {**entry.options, "level": "simple", "control": dict(entry.options["control"])}
+    flow.restore_advanced_defaults(restored)
+    assert not {"ramp_k_per_min", "decision_interval_min"} & set(restored["control"])
+
+
+def test_a_stored_curve_is_its_slope_and_shift() -> None:
+    """I14.12: the curve the forms check against is the one stored — none before a slope is
+    entered, nor where the stored values make no curve (a hand edit: the save's own check
+    names it). Nothing the page may change on the relay path: its answers change nothing."""
+    from custom_components.vtherm_smart_boiler import config_flow as flow
+    from custom_components.vtherm_smart_boiler.core.curve import curve_of
+
+    assert flow.stored_curve({}) is None
+    assert flow.stored_curve({"control": {"curve": {"shift": 2.0}}}) is None
+    assert flow.stored_curve({"control": {"curve": {"slope": "steep"}}}) is None
+    assert flow.stored_curve({"control": {"curve": {"slope": 1.0}}}) == curve_of(1.0, 0.0)
+    relay = {"boiler": {"connection": "relay", "control_mode": "on_off"}}
+    options = relay | {"control": {"write_path": "relay", "curve": {"slope": 1.0}}}
+    assert flow.page_fields(options) == []
+    flow.apply_page(options, {"slope": 2.0, "ramp_k_per_min": 3.0})
+    assert options["control"] == {"write_path": "relay", "curve": {"slope": 1.0}}
+
+
+async def test_vt_thresholds_are_suggested_from_the_registry(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    """I14.12 (N30): VT's two threshold entities, in "Control behaviour" at every level, are
+    suggested from Home Assistant's entity registry — VT's own unique IDs; empty where it holds
+    none. The user keeps them or picks others; one that is not VT's ``number`` is refused, and
+    one left out is not stored."""
+    from homeassistant.helpers import entity_registry as er
+
+    from custom_components.vtherm_smart_boiler.vtherm_link import VT_THRESHOLD_IDS
+
+    entry_id = await control_entry(hass, entities, "simple")
+    result = await to_gateway_item(hass, entry_id)
+    assert form_default(result, "vt_device_threshold_entity") is None
+    assert form_default(result, "vt_power_threshold_entity") is None
+    hass.config_entries.options.async_abort(result["flow_id"])
+
+    registry = er.async_get(hass)
+    found = {
+        name: registry.async_get_or_create("number", "versatile_thermostat", unique_id).entity_id
+        for name, unique_id in VT_THRESHOLD_IDS.items()
+    }
+    result = await to_gateway_item(hass, entry_id)
+    assert form_default(result, "vt_device_threshold_entity") == found["devices"]
+    assert form_default(result, "vt_power_threshold_entity") == found["power"]
+    hass.states.async_set("number.not_vts", "1")
+    picked = {"vt_boiler_helper": VT_HELPER, "vt_device_threshold_entity": "number.not_vts"}
+    result = await options_step(hass, result, picked)
+    assert result["errors"] == {"vt_device_threshold_entity": "entity_not_suitable"}
+    picked = {
+        "vt_boiler_helper": VT_HELPER,
+        "vt_device_threshold_entity": found["devices"],
+        "vt_power_threshold_entity": found["power"],
+    }
+    result = await options_step(hass, result, picked)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    control = hass.config_entries.async_get_entry(entry_id).options["control"]
+    assert control["vt_device_threshold_entity"] == found["devices"]
+    assert control["vt_power_threshold_entity"] == found["power"]
+    result = await to_gateway_item(hass, entry_id)
+    result = await options_step(hass, result, {"vt_boiler_helper": VT_HELPER})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    control = hass.config_entries.async_get_entry(entry_id).options["control"]
+    assert not {"vt_device_threshold_entity", "vt_power_threshold_entity"} & set(control)

@@ -2463,7 +2463,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         boiler_max = self.parameters.value(ParameterKey.MAX_CH_SETPOINT)
         if boiler_max is not None:
             caps.append(boiler_max)
-        curve = limits.curve if control.configured and control.curve_entered else None
+        curve = limits.curve if control.configured else None
         estimate = estimate_from_power(
             entered_min_power(self.parameters),
             None if curve is None else design_load_kw(self.parameters, curve),

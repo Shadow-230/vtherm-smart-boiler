@@ -8,7 +8,10 @@ its device threshold at 1 (VT's thresholds are 0 by default, and 0 turns a thres
 on the gateway role, whose bedroom uses it. The three VT zones, each counted by VT's central
 boiler; the bath reads its window sensor (W2). The simulated gateway. Smart Boiler's entry for the
 role — the gateway roles with the base the flow asks first (``base.py`` walks the rest), the relay
-and entity paths in full. Each part is skipped where its entry exists.
+and entity paths in full; VT's two thresholds as the plugin suggests them (I14.12). Each part is
+skipped where its entry exists. Once Home Assistant is back, the base's curve is set as the
+Boiler page sets it, for every role but the relay's: the entry holds the default (I14.12, 1.2 for
+the radiators), and no settings form asks the curve.
 
 Home Assistant then restarts once — VT's central configuration made while it runs blocks control
 until it has (``vt_central_boiler_active``) — and the script waits for it to go down, then to come
@@ -27,8 +30,8 @@ from collections.abc import Awaitable, Callable, Sequence
 from typing import Any
 
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
-from options import VT_HELPER
-from walk import shown
+from options import BASE_GATEWAY, VT_HELPER
+from walk import WsCmd, save_page, shown
 
 Rest = Callable[[str, str, dict[str, Any] | None], Awaitable[tuple[int, Any]]]
 State = Callable[[str], Awaitable[dict[str, Any] | None]]
@@ -71,8 +74,12 @@ GATEWAY_READ_BACKS = {
     "ch_enabled": "binary_sensor.otgw_sim_boiler_master_ch_enabled",
 }
 # Instance 1's base as the flow first asks it (options.py BASE_GATEWAY); base.py walks the rest.
-CURVE = {"slope": 0.96, "shift": 1.5, "hard_min": 20.0, "comfort_correction": False}
-BEHAVIOUR = {"vt_boiler_helper": VT_HELPER, "ramp_k_per_min": 1.0, "decision_interval_min": 5.0}
+# I14.12: the curve's slope and shift, the ramp and the decision interval are the Boiler page's —
+# the entry made with the default curve, the base's set there once the entry runs
+# (``enter_curve``), the pace left at its defaults.
+CURVE = {"hard_min": 20.0, "comfort_correction": False}
+BEHAVIOUR = {"vt_boiler_helper": VT_HELPER}
+PAGE_CURVE = {key: BASE_GATEWAY[key] for key in ("slope", "shift")}
 
 
 class FlowError(RuntimeError):
@@ -342,6 +349,16 @@ async def set_up(rest: Rest, state: State, role: str) -> list[str]:
     return made
 
 
+async def enter_curve(page: WsCmd, role: str) -> bool:
+    """I14.12: the base's curve set as the Boiler page sets it — the plugin's own command, which
+    saves through the settings' form for the page — in place of the default the entry was made
+    with, for every role but the relay's, which has none; whether it was saved (the base's
+    curve already there is not saved again)."""
+    if role == "relay":
+        return False
+    return (await save_page(page, PAGE_CURVE)).get("type") == "saved"
+
+
 async def vt_threshold(ws_cmd: Callable[[dict[str, Any]], Awaitable[Any]]) -> str | None:
     """The entity of VT's device threshold, from the entity registry; ``None`` before VT's
     central configuration has made it."""
@@ -396,6 +413,8 @@ async def main(argv: Sequence[str]) -> None:
             raise SystemExit("VT shows no device threshold")
         await ha.call("number", "set_value", entity_id=threshold, value=1)
         print(f"Home Assistant back in {round(up)} s; VT's device threshold {threshold} at 1")
+        if await enter_curve(ha.ws_cmd, role):
+            print(f"the base's curve set on the Boiler page: {PAGE_CURVE}")
 
 
 if __name__ == "__main__":
