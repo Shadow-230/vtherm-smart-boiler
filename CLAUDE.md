@@ -155,9 +155,10 @@ Each topic lives only in its file; do not copy it here.
   `gh auth status` after, and never keeps or asks for the scope otherwise.
   The early warnings (the newest VT, SmartPI and `vtherm_api`) do not run on their weekly
   schedule — GitHub runs a schedule only from `main` — so Claude starts them by hand on `dev`
-  (`gh workflow run tests.yml --ref dev`): at a session's start when the last such run on `dev` is
-  over 7 days old, and before every pull request from `dev` to `qas`; their result goes into the
-  report (the user's decision, 2026-10-13).
+  (`gh workflow run tests.yml --ref dev`) at a session's start when the last such run on `dev` is
+  over 7 days old; their result goes into the report (the user's decision, 2026-10-13). A pull
+  request to `qas` or `main` runs them itself, with all the other tests, so none is started by
+  hand before it (the user, 2026-11-30).
 - Autonomous work: phases run in order without waiting; work stops at every 🔒 step; the user
   reviews before anything reaches a real boiler (`docs/en/development/plans/plan-0.2.md`, K4); each finished step
   is marked ✅ in its plan and committed, so the next session knows where to continue; a step
