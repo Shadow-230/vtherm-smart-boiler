@@ -4426,35 +4426,34 @@ class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
             errors=errors,
         )
 
-    def _sidebar_switch(self) -> str | None:
-        """The switch "Page in the sidebar" of the running entry, where it runs; else ``None``
-        — the entry not running, the switch disabled."""
+    def _sidebar_switch(self) -> tuple[str, bool] | None:
+        """The plugin's own switch "Page in the sidebar" of the running entry and whether it is
+        on, where it runs; else ``None`` — the entry not running, the switch disabled."""
         if getattr(self.config_entry, "runtime_data", None) is None:
             return None
         hass: HomeAssistant = self.hass
         unique_id = f"{self.config_entry.entry_id}_{SIDEBAR_SWITCH_KEY}"
         entity_id = er.async_get(hass).async_get_entity_id("switch", DOMAIN, unique_id)
         state = None if entity_id is None else hass.states.get(entity_id)
-        return entity_id if state is not None and state.state in (STATE_ON, STATE_OFF) else None
-
-    def _switch_on(self, entity_id: str) -> bool:
-        state = self.hass.states.get(entity_id)
-        return state is not None and state.state == STATE_ON
+        if entity_id is None or state is None or state.state not in (STATE_ON, STATE_OFF):
+            return None
+        return entity_id, state.state == STATE_ON
 
     def _shown_in_form(self) -> bool | None:
-        entity_id = self._sidebar_switch()
-        if entity_id is None:
+        switch = self._sidebar_switch()
+        if switch is None:
             return None
-        return self._switch_on(entity_id) if self._shown_wish is None else self._shown_wish
+        return switch[1] if self._shown_wish is None else self._shown_wish
 
     async def _async_apply_shown(self) -> None:
         """The page put in the sidebar or taken out as answered, through its switch — as the
         switch itself does; nothing where the answer is its state, or the switch no longer runs.
         Its new settings follow once the options are saved."""
         wish, self._shown_wish = self._shown_wish, None
-        entity_id = self._sidebar_switch()
-        if wish is None or entity_id is None or wish == self._switch_on(entity_id):
+        switch = self._sidebar_switch()
+        if wish is None or switch is None or wish == switch[1]:
             return
+        entity_id = switch[0]
         service = "turn_on" if wish else "turn_off"
         await self.hass.services.async_call(
             "switch", service, {"entity_id": entity_id}, blocking=True

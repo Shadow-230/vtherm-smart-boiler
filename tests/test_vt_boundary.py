@@ -102,6 +102,9 @@ READS: dict[tuple[str, str], str] = {
     ("config_flow.py", "unitless_temperature_errors"): (
         "the temperature entities the user picks as signals, whether they state a unit (I14.2)"
     ),
+    ("config_flow.py", "SmartBoilerOptionsFlow._sidebar_switch"): (
+        'the plugin\'s own switch "Page in the sidebar", by its unique ID (I14.22)'
+    ),
     # control.py
     ("control.py", "ControlUnit._vt_boiler_blockers"): _HELPER + ", whether it exists",
     ("control.py", "ControlUnit._vt_heat"): _HELPER,
