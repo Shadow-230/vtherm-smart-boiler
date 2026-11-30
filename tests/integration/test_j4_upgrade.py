@@ -16,6 +16,7 @@ import sys
 from typing import Any
 
 import pytest
+from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
 
 from .harness import VT_HELPER
@@ -75,6 +76,9 @@ async def test_the_upgrade_scenarios_pass_on_the_plugin(
     assert left == found  # the instance's own entry back
     (entry,) = rig.hass.config_entries.async_entries("vtherm_smart_boiler")
     assert entry.minor_version == sys.modules["upgrade_stores"].CURRENT_MINOR
+    leftover = "number.smart_boiler_hot_water_setpoint"
+    assert er.async_get(rig.hass).async_get(leftover) is None  # the leftover gone with it
+    assert rig.hass.states.get(leftover) is None
 
 
 def test_the_checks_know_what_the_plugin_migrates_away(runner: Any) -> None:
