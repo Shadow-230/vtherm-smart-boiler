@@ -190,11 +190,11 @@ brakuje z punktów 1 do 5, raz restartuje instancję i ustawia próg urządzeń 
    nadpisuje tylko w tej instancji (`scripts/deploy_test.sh` nigdzie indziej go nie wdraża).
 5. **Sterowanie** (menu opcji, I8): **Interfejs kotła** — połączenie bramki „Bramka z termostatem”,
    zaciski termostatu „Termostat OpenTherm” (identyfikator bramki `sim` jest pytany tylko tam, gdzie
-   bramek jest kilka); **Sygnały kotła** — odczyty zwrotne
+   bramek jest kilka); **Ogrzewanie** — odczyty zwrotne
    `sensor.otgw_sim_boiler_control_setpoint` (nastawa grzania, którą dostał kocioł) i
    `binary_sensor.otgw_sim_boiler_master_ch_enabled` (grzanie włączone/wyłączone); **Urządzenie sterujące** —
    ścieżka zapisu „OpenTherm Gateway”, tylko dla wpisu utworzonego przed pytaniem o połączenie;
-   **Krzywa grzewcza** — projektowa temperatura zasilania 55 °C; **Zachowanie sterowania** —
+   **Krzywa grzewcza** — projektowa temperatura zasilania 55 °C; **Połączenie z Versatile Thermostat** —
    pomocnik `input_boolean.j4_vt_central_boiler`. Program uruchamiający przywraca ten stan
    bazowy po każdym scenariuszu, który go zmienia (`devenv/j4/options.py`, zapisywany pozycja po pozycji
    w menu przez `devenv/j4/walk.py`; `tests/integration/test_j4_walk.py` przeprowadza ten sam stan
@@ -321,9 +321,9 @@ identyfikatorach encji z polecenia instalacji strony kotła, a oznaczenie obiegu
 formularza — diagnostyka ukrywa identyfikatory encji (L28) — i porównują z nimi liczby z
 diagnostyki.
 P2 czyta to, co czyta strona kotła: instalację, krzywą ze szkicem, który niczego nie zapisuje, dni
-i palenia (`devenv/j4/page_checks.py`); P3 zapisuje ustawienia strony na pasku bocznym przy
-włączonym sterowaniu i odczytuje je z listy paneli Home Assistanta (I14.22,
-`devenv/j4/sidebar.py`). Ich wyniki biorą się
+i palenia (`devenv/j4/page_checks.py`); P3 przełącza przełącznik strony przy
+włączonym sterowaniu i odczytuje wynik z listy paneli Home Assistanta
+(`devenv/j4/sidebar.py`). Ich wyniki biorą się
 ze stanów encji i liczników poleceń symulatora (atrybuty
 `sensor.boiler_sim_persistent_writes`: polecenia na ścieżkę, `ch_writes`, `relay_commands`,
 `dhw_enable_writes`, a przy zasobniku `dhw_setpoint_writes` i `dhw_setpoint_log` — zapisy jego

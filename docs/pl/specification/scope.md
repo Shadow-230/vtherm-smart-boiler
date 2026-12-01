@@ -1219,8 +1219,8 @@ Cztery klasy zmiany widocznej w odczycie zwrotnym:
   użytkownika z 2026-10-13).
 - **Ignorowane od początku** — kocioł nigdy nie przyjmuje wartości: nigdy nie odczytano jej zwrotnie
   jako wartości wtyczki przez dłużej niż 120 s po każdym z pierwszych 3 wysłań w sesji (tymczasowo,
-  K4). Wtyczka przestaje ją wysyłać do końca sesji i mówi „kocioł nie przyjmuje polecenia — sprawdź
-  ustawienia”; drugi cel działa dalej; bez blokady, bez zatrzasku; próba jest
+  K4). Wtyczka przestaje ją wysyłać do końca sesji i zgłasza alarm „Sterowanie: kocioł ignoruje
+  polecenie”; drugi cel działa dalej; bez blokady, bez zatrzasku; próba jest
   ponawiana w następnej sesji. Tam, gdzie oddanie sterowania zatrzymuje grzanie — przy pracy
   samodzielnej wartość zadeklarowana jako „grzanie się zatrzymuje” — dom nie jest wtedy ogrzewany i
   mówi o tym zgłoszenie naprawy na poziomie błędu; próba jest ponawiana w następnej sesji (Z4-11).
@@ -1377,13 +1377,13 @@ Które alarmy mogą oddać sterowanie (decyzja 7):
 Opcje, każda z ostrożną wartością domyślną i opisem ryzyka (temperatury w °C, różnice w K, tak
 jak zapisane; pokazywane w jednostce Home Assistanta, I14.13):
 
-- Pomocnik przełączany przez kocioł centralny VT (**Zachowanie sterowania**), wymagany do
+- Pomocnik przełączany przez kocioł centralny VT (**Połączenie z Versatile Thermostat**), wymagany do
   sterowania (I12.8). Kiedy grzać — progi VT i jego opóźnienie włączenia — ustawia się w kotle
   centralnym VT, nie we wtyczce.
 - Rampa: jak szybko może się zmieniać temperatura wody, w górę i w dół, w K na minutę, przeciw
   nagłym skokom mocy palnika i hałasowi w rurach (zaawansowane, na stronie Kocioł, I14.12).
 - Odstęp decyzji dla temperatury wody (zaawansowane, na stronie Kocioł, I14.12).
-- Dwa progi VT, opcjonalne, w **Zachowaniu sterowania**: własne encje `number` VT, podpowiadane
+- Dwa progi VT, opcjonalne, w **Połączeniu z Versatile Thermostat**: własne encje `number` VT, podpowiadane
   z rejestru encji Home Assistanta, tylko dla kafelka strony Kocioł (I14.12).
 - Najniższa temperatura wody (decyzja 2), najwyższa temperatura wody, maksimum obiegu oraz jego
   temperatura i czas alarmu (decyzja 10) i, od 0.3, granice trybu na wzór termostatu. Limity

@@ -128,11 +128,8 @@ docs/                                     dokumentacja, osobny katalog na każdy
   przełącznik „Strona w menu bocznym” ją zabiera i przywraca. Strona zostaje na czas
   przeładowania — zabrana, wyrzuciłaby oglądającego ją użytkownika z błędem; start rejestruje ją
   ponownie w jednym kroku — i znika z wyłączonym albo usuniętym wpisem albo z wyłączonym tym
-  przełącznikiem (F17 z J4). Jej tytuł, ikona i „tylko administratorzy” to sekcja opcji
-  `sidebar`, zapisywana tylko tam, gdzie różnią się od domyślnych, i trafiają do własnych
-  parametrów `panel_custom`: `sidebar_title`, `sidebar_icon` i `require_admin` (I14.22). Ich
-  zapis, tak jak zapis poziomu, nie przeładowuje wpisu: nasłuch opcji rejestruje stronę ponownie
-  z nimi, w tym samym jednym kroku, jeśli jest w menu bocznym. Nadpisania zapisane przez
+  przełącznikiem (F17 z J4). Jej nazwa i ikona są stałe (I15.4): bez
+  ustawienia, kolejność i ukrywanie należą do Home Assistanta. Nadpisania zapisane przez
   `frontend/update_panel` Home Assistanta wygrywają z nimi, klucz po kluczu. Póki wpis działa,
   `panel.py` każe
   też Home Assistantowi wczytywać ten sam moduł na każdej stronie (`frontend.add_extra_js_url`,
@@ -342,8 +339,8 @@ zapisuje.
 **Konfiguracja (`config_flow.py`, `config.py`, `control_config.py`).** Formularze konfiguracji
 i opcji oraz opcje sterowania jako obiekty rdzenia, z blokadami, które nie pozwalają ruszyć
 sterowaniu. Oba przepływy to jedno menu sekcji; sterowanie to cztery jego pozycje, każda jako
-jeden formularz — urządzenie sterujące, krzywa grzewcza, zachowanie sterowania, reakcje na alarmy
-(`CONTROL_ITEMS`) —, każda pokazana tam, gdzie ma zastosowanie, i otwierana
+jeden formularz — urządzenie sterujące, najniższa woda i korekta komfortu, połączenie z
+Versatile Thermostat, ustawienia na kocioł, który nie słucha (`CONTROL_ITEMS`) —, każda pokazana tam, gdzie ma zastosowanie, i otwierana
 po sprawdzeniu ścieżki zapisu (`_control_path`). Formularz pokazuje się ponownie z polami, które
 odsłoniła odpowiedź (`entity_form_fields`, `relay_form_fields`); wartość ukrytego pola zostaje. Sterowanie czyta swoją sekcję z dołożonymi tematami MQTT połączenia i odczytami
 zwrotnymi z sygnałów (`with_boiler_inputs`): każda wartość jest zapisana raz. Pokoje są z VT
@@ -436,7 +433,7 @@ jako „brak zapotrzebowania”.
 **Przeładowanie.** Zapisanie opcji przeładowuje integrację: jeśli sterowanie trzyma kocioł, jest
 on oddawany i przejmowany ponownie (przekaźnik przechodzi w stan spoczynkowy i z powrotem).
 Wyładowanie zapisuje kopię historii, więc następna konfiguracja czyta z rejestratora tylko sekundy
-pomiędzy. Zapis samego poziomu albo ustawień strony w menu bocznym niczego nie przeładowuje
+pomiędzy. Zapis samego poziomu niczego nie przeładowuje
 (`NOT_RELOADED`) i historia nie jest wtedy czytana wcale.
 
 **Grzej teraz** (I14.21, `heat_now.py`, jego zasady w `core/heat_now.py`). Tam, gdzie kocioł ma

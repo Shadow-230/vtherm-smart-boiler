@@ -236,7 +236,7 @@ oleju; 55 °C, gdy paliwo nie jest podane), częste starty i niestabilny zapłon
 pól; Twoje są tylko granice spalin, bo zależą od kotła. Źródło każdej wartości jest w tabeli
 wartości stałych w specyfikacji.
 
-Dwa fakty o Twoim kotle, oba opcjonalne, na poziomie zaawansowanym w sekcji **Kocioł**, sprawiają,
+Dwa fakty o Twoim kotle, oba opcjonalne, na poziomie zaawansowanym w kroku **Usterki i bezpieczeństwo**, sprawiają,
 że dwie z tych ocen idą za nim. Jego **czas blokady taktowania** — ile czeka po paleniu na
 ogrzewanie, zanim może znów wystartować, ustawiany w menu instalatora: z nim alarm częstych
 startów pojawia się powyżej 60 ÷ (ten czas + 2 min) startów na godzinę, nigdy powyżej 12. Jego
@@ -367,7 +367,7 @@ wymagane ustawienia, na przykład:
   termostatycznym zaworem mieszającym albo sterowane przez inną automatykę. Obiegu mieszanego
   przez sam kocioł (drugiego obiegu grzewczego kotła) sterowanie jeszcze nie obsługuje;
 - kocioł centralny VT ustawiony z oboma poleceniami na pomocniku wł./wył., a ten pomocnik wybrany
-  w **Zachowaniu sterowania** (zobacz
+  w **Połączeniu z Versatile Thermostat** (zobacz
   [Kiedy grzanie się włącza i wyłącza](#43-kiedy-grzanie-się-włącza-i-wyłącza)).
 
 Gdy czegoś brakuje, **Sterowanie (eksperymentalne)** mówi czego. Monitor dalej działa, a kocioł zostaje
@@ -380,7 +380,7 @@ centralnej VT, tak jak opisuje dokumentacja VT: jego progi (ile urządzeń woła
 opóźnienie włączenia i oba polecenia na pomocniku wł./wył. (`input_boolean`), którego tworzysz —
 nigdy na samym kotle. Co najmniej jeden próg musi być powyżej 0: oba mają domyślnie 0, a próg 0
 jest wyłączony, więc VT nigdy nie przełącza pomocnika i nic nie grzeje. Potem wybierz tego
-pomocnika w **Zachowaniu sterowania** wtyczki. W tej samej pozycji możesz wybrać dwa progi VT:
+pomocnika w **Połączeniu z Versatile Thermostat** wtyczki. W tej samej pozycji możesz wybrać dwa progi VT:
 wtyczka podpowiada encje VT, a ty je zostawiasz albo wybierasz inne. Strona Kocioł pokazuje je
 wtedy na kafelku **Progi VT**, gdzie administrator może je zmienić. Wtyczka nigdy nie czyta ich do
 swoich decyzji. Wtyczka
@@ -935,35 +935,32 @@ i podaje ją w atrybucie `room_sensor_lost_zones` encji **Stan sterowania**.
 
 ### 4.12 Strona „Kocioł” i karty
 
-Wtyczka dodaje stronę **Kocioł** do menu bocznego Home Assistanta, dla każdego użytkownika;
-przełącznik **Strona w menu bocznym** na urządzeniu wtyczki ją zabiera i przywraca. Stronę widzi
-każdy. Zmienić coś na niej może tylko administrator, a każda zmiana najpierw prosi o
-potwierdzenie.
+Wtyczka dodaje stronę **Kocioł** do menu bocznego Home Assistanta, dla każdego użytkownika.
+Stronę widzi każdy. Zmienić coś na niej może tylko administrator, a każda zmiana najpierw prosi
+o potwierdzenie.
 
-**Strona w menu bocznym.** Ustawienia wtyczki mają pozycję **Strona Kocioł w menu bocznym**,
-z czterema ustawieniami:
+**Strona w menu bocznym.** Strona ma stałą nazwę i ikonę. Przełącznik **Strona w menu bocznym**
+na urządzeniu wtyczki ją pokazuje albo ukrywa; wyłączona, strony nie ma, a jej adres już jej nie
+otwiera, ale karty zostają. Nie ma ustawienia nazwy, ikony ani odbiorców. Kolejność w menu
+bocznym i to, co każdy w nim widzi, należą do Home Assistanta: każdy użytkownik może zmieniać
+kolejność i ukrywać pozycje we własnym menu bocznym (tryb edycji menu). Własna strona pulpitów
+w ustawieniach Home Assistanta (Ustawienia → Pulpity) nie może pokazać tej strony: pokazuje tylko
+pulpity, które zrobisz, nigdy strony dodanej przez integrację.
 
-- **Pokaż w menu bocznym** — to samo co przełącznik **Strona w menu bocznym**. Wyłączone: strony
-  nie ma, a jej adres już jej nie otwiera; karty zostają.
-- **Tytuł** — puste (domyślnie): „Kocioł”, w języku Home Assistanta.
-- **Ikona** — domyślnie `mdi:water-boiler`.
-- **Tylko administratorzy** — wyłączone (domyślnie): stronę widzi każdy. Włączone: użytkownicy,
-  którzy nie są administratorami, przestają widzieć stronę i nie mogą jej otworzyć; karty zostają
-  dla wszystkich.
+**Własny pulpit z kart.** Jeśli chcesz inną nazwę, ikonę albo miejsce, zbuduj pulpit z kart
+wtyczki:
 
-**Zapisz i zakończ** stosuje je od razu. Wtyczka nie jest przeładowywana, więc sterowanie działa
-dalej jak przedtem. Własna strona pulpitów w ustawieniach Home Assistanta nie może
-pokazać tej strony: pokazuje tylko pulpity Home Assistanta i te, które zrobisz, nigdy strony
-dodanej przez integrację. Dlatego te ustawienia są we wtyczce. Każdy użytkownik może też ukryć
-stronę w swoim menu bocznym, jak każdą inną pozycję, w swoim profilu Home Assistanta. Jeśli jakieś
-narzędzie ustawiło tytuł, ikonę, odbiorców albo miejsce strony w menu przez własne ustawienia
-paneli Home Assistanta (polecenie `frontend/update_panel`), to, co ustawiło, wygrywa z
-ustawieniem wtyczki, każde osobno; żeby wrócić do ustawień wtyczki, wyczyść je tym samym
-narzędziem.
+1. Otwórz Ustawienia → Pulpity, dodaj pulpit i nadaj mu nazwę i ikonę.
+2. Otwórz go, włącz edycję i dodaj kartę. Wybierak kart pokazuje karty wtyczki pod hasłem
+   „Kocioł” (karty są wymienione niżej).
+3. Dodaj karty, które chcesz, w kolejności, jaką chcesz, i zapisz.
+
+Odtąd nazwa, ikona, kolejność i widoczność tego pulpitu należą do Home Assistanta, w Ustawienia →
+Pulpity. Własną stronę wtyczki możesz wyłączyć przełącznikiem opisanym wyżej.
 
 | Zakładka | Co pokazuje |
 |---|---|
-| Przegląd | Stan z przyczynami i to, czy **Sterowanie** jest włączone — administrator dostaje **Zmień w ustawieniach**, co otwiera stronę wtyczki w ustawieniach Home Assistanta, gdzie przełącza się sterowanie; jego płomień jest wypełniony, gdy palnik pali, a obrysowany w kolorze grzania, gdy kocioł jest wezwany do grzania między paleniami. Kafelki z wodą, o którą prosi wtyczka, zasilaniem, powrotem, temperaturą zewnętrzną, płomieniem i liczbą wołających pokoi, tak jak liczy je wtyczka — każdy pokój raz, nazwany tak, jak nazywa go wtyczka: dwa termostaty, którymi steruje termostat nadrzędny, to jeden pokój pod nazwą nadrzędnego. Dopóki Versatile Thermostat nie przekazał żadnego pokoju, kafelek mówi, by raz go przeładować. Administrator dostaje też odnośnik do strony Versatile Thermostat, gdzie są pokoje. Instalację narysowaną z ustawień, z obiegami, które teraz biorą wodę: tymi z wołającym pokojem, gdy wtyczka wzywa kocioł albo palnik pali na grzanie — a jedyny obieg zawsze wtedy. Obieg, który zasila i grzejniki, i podłogówkę, rozgałęzia się pod pompą na dwie gałęzie: grzejnik i pętlę podłogówki, osobno, każde podpisane pod spodem w szerokiej karcie. W wąskiej karcie obiegi są wymienione z nazwy pod rysunkiem. Modulację palnika: jej wartość teraz — **Palnik nie pali**, gdy sygnał płomienia mówi, że palnik nie pali, a nie 0 % —, najwyższą w dobie i średnią przy paleniu, ważoną czasem i liczoną tylko z czasu, gdy płomień palił; pod nimi ostatnie 24 h na wykresie 0–100 % z zaznaczonym najwyższym punktem. Linia urywa się, gdy palnik nie pali, więc kocioł, który podaje wtedy 0 %, nie pokazuje spadku do 0. Bez sygnału płomienia linia pokazuje wartości tak, jak je podaje kocioł, a średnia nie jest znana. Bez sygnału modulacji karta mówi, gdzie go przypisać: w ustawieniach wtyczki, **Sygnały kotła**, **Modulacja**. Krzywą grzewczą z „gdzie jesteśmy”, decyzjami z ostatnich 7 dni i podglądem zmian jej nachylenia i przesunięcia, rysowaną jak w instrukcjach kotłów: cieplej po lewej, zimniej po prawej; jej linie wyznaczają najniższą wodę i najwyższą, jaką przepuszcza instalacja — najniższą z maksimum obiegu (70 °C, gdy go nie ma), maksimum kotła i sterowania. Gdy najniższej wody nie wpisano — kocioł standardowy albo zapisany jako niekondensacyjny przed tym pytaniem — strona pokazuje „—” i prosi o wartość z instrukcji kotła, nigdy 20 °C, które tylko zastępuje ją, gdy sterowanie czeka. Pod wykresem panel zmienia to, co może zmienić strona — nachylenie i przesunięcie, a na poziomie zaawansowanym rampę i odstęp decyzji — każde własną kontrolką, z krótkim tekstem o tym, co robi i czym ryzykuje; nachylenie i przesunięcie są rysowane na wykresie, przed i po — przerywana linia to zapisana krzywa, ciągła to nowa — aż do zapisu; nachylenie można też zmienić, przeciągając niebieski punkt przy największym mrozie albo strzałkami w górę i w dół. Kafelek **Progi VT** pokazuje dwa progi VT, jeśli wybrałeś je w **Zachowaniu sterowania**, z ich jednostkami; administrator zmienia je tam, przez własne `number.set_value` Home Assistanta. Przy progu urządzeń 1 jeden zawór lekko uchylony przy nastawie podtrzymuje pracę kotła. Tam, gdzie kocioł grzeje ciepłą wodę, kafelek **Ciepła woda** ([4.8](#48-ciepła-woda)). Ostatnie 24 h z recordera: woda, ciepła woda i jej zadana (przerywana), gdy są wskazane, i, każde na swoim pasku, kiedy VT wołał o ciepło (pomocnik, który przełącza jego kocioł centralny), płomień, ogrzewanie i ciepła woda — te, których encje są wskazane; wybierz albo odtwórz dowolną chwilę, a kafelki, schemat, krzywa i modulacja ją pokażą — modulacja ze znacznikiem w tej chwili i wartością z niej |
+| Przegląd | Stan z przyczynami i to, czy **Sterowanie** jest włączone — administrator dostaje **Zmień w ustawieniach**, co otwiera stronę wtyczki w ustawieniach Home Assistanta, gdzie przełącza się sterowanie; jego płomień jest wypełniony, gdy palnik pali, a obrysowany w kolorze grzania, gdy kocioł jest wezwany do grzania między paleniami. Kafelki z wodą, o którą prosi wtyczka, zasilaniem, powrotem, temperaturą zewnętrzną, płomieniem i liczbą wołających pokoi, tak jak liczy je wtyczka — każdy pokój raz, nazwany tak, jak nazywa go wtyczka: dwa termostaty, którymi steruje termostat nadrzędny, to jeden pokój pod nazwą nadrzędnego. Dopóki Versatile Thermostat nie przekazał żadnego pokoju, kafelek mówi, by raz go przeładować. Administrator dostaje też odnośnik do strony Versatile Thermostat, gdzie są pokoje. Instalację narysowaną z ustawień, z obiegami, które teraz biorą wodę: tymi z wołającym pokojem, gdy wtyczka wzywa kocioł albo palnik pali na grzanie — a jedyny obieg zawsze wtedy. Obieg, który zasila i grzejniki, i podłogówkę, rozgałęzia się pod pompą na dwie gałęzie: grzejnik i pętlę podłogówki, osobno, każde podpisane pod spodem w szerokiej karcie. W wąskiej karcie obiegi są wymienione z nazwy pod rysunkiem. Modulację palnika: jej wartość teraz — **Palnik nie pali**, gdy sygnał płomienia mówi, że palnik nie pali, a nie 0 % —, najwyższą w dobie i średnią przy paleniu, ważoną czasem i liczoną tylko z czasu, gdy płomień palił; pod nimi ostatnie 24 h na wykresie 0–100 % z zaznaczonym najwyższym punktem. Linia urywa się, gdy palnik nie pali, więc kocioł, który podaje wtedy 0 %, nie pokazuje spadku do 0. Bez sygnału płomienia linia pokazuje wartości tak, jak je podaje kocioł, a średnia nie jest znana. Bez sygnału modulacji karta mówi, gdzie go przypisać: w ustawieniach wtyczki, **Ogrzewanie**, **Modulacja**. Krzywą grzewczą z „gdzie jesteśmy”, decyzjami z ostatnich 7 dni i podglądem zmian jej nachylenia i przesunięcia, rysowaną jak w instrukcjach kotłów: cieplej po lewej, zimniej po prawej; jej linie wyznaczają najniższą wodę i najwyższą, jaką przepuszcza instalacja — najniższą z maksimum obiegu (70 °C, gdy go nie ma), maksimum kotła i sterowania. Gdy najniższej wody nie wpisano — kocioł standardowy albo zapisany jako niekondensacyjny przed tym pytaniem — strona pokazuje „—” i prosi o wartość z instrukcji kotła, nigdy 20 °C, które tylko zastępuje ją, gdy sterowanie czeka. Przy wyłączonym sterowaniu karta krzywej pokazuje, gdzie krzywa jest teraz — przy temperaturze zewnętrznej, której by teraz użyła, wartość tylko do odczytu (atrybut `curve_outdoor_now` **Stanu sterowania**) — oraz, jako osobny znacznik, własną wodę kotła teraz; kropki z ostatnich 7 dni to własna woda kotła na tle temperatury zewnętrznej, godzina po godzinie. Pod wykresem panel zmienia to, co może zmienić strona — nachylenie i przesunięcie, a na poziomie zaawansowanym rampę i odstęp decyzji — każde własną kontrolką, z krótkim tekstem o tym, co robi i czym ryzykuje; nachylenie i przesunięcie są rysowane na wykresie, przed i po — przerywana linia to zapisana krzywa, ciągła to nowa — aż do zapisu; nachylenie można też zmienić, przeciągając niebieski punkt przy największym mrozie albo strzałkami w górę i w dół. Kafelek **Progi VT** pokazuje dwa progi VT, jeśli wybrałeś je w **Połączeniu z Versatile Thermostat**, z ich jednostkami; administrator zmienia je tam, przez własne `number.set_value` Home Assistanta. Przy progu urządzeń 1 jeden zawór lekko uchylony przy nastawie podtrzymuje pracę kotła. Tam, gdzie kocioł grzeje ciepłą wodę, kafelek **Ciepła woda** ([4.8](#48-ciepła-woda)). Ostatnie 24 h z recordera: woda, ciepła woda i jej zadana (przerywana), gdy są wskazane, i, każde na swoim pasku, kiedy VT wołał o ciepło (pomocnik, który przełącza jego kocioł centralny), płomień, ogrzewanie i ciepła woda — te, których encje są wskazane; wybierz albo odtwórz dowolną chwilę, a kafelki, schemat, krzywa i modulacja ją pokażą — modulacja ze znacznikiem w tej chwili i wartością z niej |
 | Palnik | Metryki palnika, krótkie palenia z udziałem tych poniżej 3 minut obok; palenia z ostatnich 24 h tak, jak widzi je monitor (ogrzewanie, ciepła woda, nieznane); jak długo trwały palenia ogrzewania, z wyróżnionymi krótkimi |
 | Zużycie | Gaz na stopniodzień i stopniodni; gaz na stopniodzień z ostatnich 12 tygodni — pogoda wyrównuje się na stopień chłodu, więc tygodnie da się porównać, a niżej znaczy lepiej — każdy tydzień od 14 stopniodni i z prawdopodobnym pasmem z rozrzutu dni tego domu; zmianę wobec przedwczoraj według przyczyn. Przy nieznanej wartości mówi, dlaczego |
 | Analizy | Sygnaturę energetyczną: gaz na grzanie każdego dnia wobec średniej temperatury zewnętrznej — zimniejsze dni biorą więcej, a linia mówi, o ile więcej na każdy stopień; bez wybranego licznika gazu gaz jest oszacowany z modulacji, w jednostce danych gazu kotła —, osobno dni tylko obserwowane i dni pod sterowaniem, każde z dopasowaną linią, i obie porównane przy tej samej temperaturze, każda z prawdopodobnym zakresem; gdy oba zakresy na siebie zachodzą, mówi, że różnicy nie widać. Starty grzania palnika według godzin z ostatnich 4 tygodni, ciemniej znaczy więcej, dolny wiersz to średnia każdej godziny: wiele godzin z rzędu ze startami to taktowanie kotła |
@@ -1475,19 +1472,18 @@ Sygnał jest świeży, gdy jego encja jest dostępna i — jeśli ma limit wieku
 zgłoszenie mieści się w tym limicie. Bez świeżego płomienia i temperatury zasilania sterowanie nic
 nie zapisuje i po pięciu minutach oddaje kocioł
 ([Utrata łączności z kotłem](#63-utrata-łączności-z-kotłem)); przy przekaźniku limity oceniają
-tylko monitor, bo sterowanie przełącza przekaźnik według jego własnego stanu. Limity ustawia się
-w opcjach, w **Limity świeżości**, w minutach, osobno dla każdego wskazanego sygnału i dla encji
-pogody; sygnał usunięty z **Sygnałów kotła** zabiera swój limit ze sobą:
+tylko monitor, bo sterowanie przełącza przekaźnik według jego własnego stanu. Limity są
+własne wtyczki: nie ma na nie formularza i nie można ich zmienić. Limit powstaje dla każdego
+wskazanego sygnału i dla encji pogody, z tego, co wtyczka widzi u tego źródła, gdy działa:
 
-- **Puste (domyślnie): automatycznie.** Bez limitu, dopóki źródło nie powtórzy niezmienionej
-  wartości co najmniej cztery razy w tym uruchomieniu; potem pięciokrotność jego własnego rytmu i
-  co najmniej dwukrotność jego drugiej najdłuższej przerwy,
+- **Na początku: bez limitu.** Liczy się tylko, czy encja jest dostępna, dopóki źródło nie
+  powtórzy niezmienionej wartości co najmniej cztery razy w tym uruchomieniu. Potem limit to
+  pięciokrotność jego własnego rytmu i co najmniej dwukrotność jego drugiej najdłuższej przerwy,
   od 10 do 30 minut dla sygnałów kotła i od 3 do 12 godzin dla encji pogody. Źródło, które
   zgłasza tylko zmiany, nigdy go nie dostaje: stała wartość nie jest nieświeża, a limit
   zatrzymałby sterowanie przy stałej pogodzie.
-- **0: bez limitu** — liczy się tylko, czy encja jest dostępna.
-- **Liczba: ten limit.** Krótszy niż odstęp, w jakim źródło zgłasza wartości, robi ze stałej
-  wartości nieświeżą.
+- **Po restarcie** źródło zdobywa limit od nowa.
+- **Limit zapisany przez wcześniejszą wersję** jest usuwany przy aktualizacji.
 
 Home Assistant zapisuje wartość encji MQTT i ESPHome tylko wtedy, gdy się zmienia, więc jej własny
 czas zgłoszenia nic nie mówi o stałej wartości. Interfejsy same powtarzają swoje wartości —
@@ -1786,7 +1782,7 @@ domyślnie wyłączone.
 
 | Encja | Co robi |
 |---|---|
-| Strona w menu bocznym | dodaje stronę „Kocioł” do menu bocznego Home Assistanta, dla każdego użytkownika, i ją zabiera; domyślnie włączona. Jej tytuł, ikona i kto ją widzi: pozycja ustawień **Strona Kocioł w menu bocznym**. Co pokazują strona i jej karty: [Strona „Kocioł” i karty](#412-strona-kocioł-i-karty) |
+| Strona w menu bocznym | dodaje stronę „Kocioł” do menu bocznego Home Assistanta, dla każdego użytkownika, i ją zabiera; domyślnie włączona. Nazwa i ikona strony są stałe; kolejność i ukrywanie należą do Home Assistanta. Co pokazują strona i jej karty: [Strona „Kocioł” i karty](#412-strona-kocioł-i-karty) |
 
 Problemy, które wymagają twojej uwagi, pojawiają się też jako zgłoszenia w Ustawienia → Naprawy.
 

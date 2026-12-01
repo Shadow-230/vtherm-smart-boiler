@@ -124,13 +124,9 @@ docs/                                     the documentation, one folder per lang
   files and puts the page in the sidebar through Home Assistant's `panel_custom`; the switch
   "Page in the sidebar" takes it away and puts it back. The page stays through a reload — taken
   away, it would throw a user on it off with an error; the start registers it again in one step
-  — and goes with the entry disabled or removed, or that switch disabled (J4's F17). Its title,
-  icon and "administrators only" are the options' section `sidebar`, stored only where they
-  differ from the defaults, and go to `panel_custom`'s own `sidebar_title`, `sidebar_icon` and
-  `require_admin` (I14.22). A save of them, or of the level, does not reload the entry: the
-  options' listener registers the page again with them, in the same one step, where it is in
-  the sidebar. Overrides stored through Home Assistant's `frontend/update_panel` win over them,
-  key by key. While the
+  — and goes with the entry disabled or removed, or that switch disabled (J4's F17). Its name and
+  icon are fixed (I15.4): no setting, the order and hiding are Home Assistant's own. Overrides
+  stored through Home Assistant's `frontend/update_panel` win over them, key by key. While the
   entry runs, `panel.py` also
   has Home Assistant load the same module on every page (`frontend.add_extra_js_url`, taken
   back at unload, an older address replaced after an update), so the overview's parts are in the
@@ -333,8 +329,8 @@ never assumed applied. Reading the boiler is in `transport/entities.py`, which w
 **Configuration (`config_flow.py`, `config.py`, `control_config.py`).** The setup and options
 forms, and the control options as core objects with the blockers that keep control from
 starting. Both flows are one menu of sections; control is four of its items, each one form —
-the control device, the heating curve, the control behaviour, the alarm reactions
-(`CONTROL_ITEMS`) —, each shown where it applies and opened with the write path's
+the control device, the lowest water and comfort correction, the link with
+Versatile Thermostat, the settings for a boiler that does not listen (`CONTROL_ITEMS`) —, each shown where it applies and opened with the write path's
 own checks (`_control_path`). A form shows itself again with the fields an answer reveals
 (`entity_form_fields`, `relay_form_fields`); a value whose field is hidden is kept. Control reads its section with the connection's MQTT topics and the signals'
 read-backs put in (`with_boiler_inputs`): each value is stored once. The rooms are VT's
@@ -420,7 +416,7 @@ read as "no demand".
 **Reload.** Saving the options reloads the integration: while control holds the boiler, it is
 handed back and taken again (a relay goes to its rest state and back). The unload writes the
 history's copy, so the setup that follows reads the recorder only for the seconds between. A
-save of only the level or the page's sidebar settings reloads nothing (`NOT_RELOADED`), and the
+save of only the level reloads nothing (`NOT_RELOADED`), and the
 history is not read again at all.
 
 **Heat now** (I14.21, `heat_now.py`, its rules in `core/heat_now.py`). Where the boiler has a

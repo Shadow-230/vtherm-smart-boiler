@@ -220,7 +220,7 @@ the short burn, the condensing return (from the fuel: 55 °C for natural gas, 51
 their values in the plugin, with no field; only the flue-gas limits are yours, as they depend on
 the boiler. Each value's source is in the specification's table of fixed values.
 
-Two facts about your boiler, both optional, at the advanced level in **Boiler**, make two of those
+Two facts about your boiler, both optional, at the advanced level in **Faults and safety**, make two of those
 judgements follow it. Its **anti-cycling time** — how long it waits after a heating burn before it
 may start again, set in its installer menu: with it, frequent starts alarm above 60 ÷ (that time +
 2 min) starts an hour, never above 12. Its **ignition tries before a lockout**, from its manual,
@@ -348,7 +348,7 @@ example:
   thermostatic mixing valve or controlled by other automation. A circuit the boiler mixes itself
   (a second heating circuit of the boiler) is not controlled yet;
 - VT's central boiler set up with its two commands on an on/off helper, and that helper picked in
-  **Control behaviour** (see [When heating goes on and off](#43-when-heating-goes-on-and-off)).
+  **Link with Versatile Thermostat** (see [When heating goes on and off](#43-when-heating-goes-on-and-off)).
 
 When something is missing, **Control (experimental)** says what. The monitor keeps running, and the
 boiler stays with its own control or its thermostat.
@@ -360,7 +360,7 @@ configuration, as VT's documentation describes: its thresholds (how many devices
 power), its activation delay, and its two commands on an on/off helper (`input_boolean`) you
 create — never on the boiler itself. At least one threshold must be above 0: both are 0 by
 default, and a threshold at 0 is off, so VT never switches the helper and nothing heats. Then pick
-that helper in the plugin's **Control behaviour**. In the same item you may pick VT's two thresholds:
+that helper in the plugin's **Link with Versatile Thermostat**. In the same item you may pick VT's two thresholds:
 the plugin suggests VT's own entities, and you keep them or pick others. The Boiler page then shows
 them in its **VT thresholds** tile, where an administrator can change them. The plugin never reads
 them to decide anything.
@@ -885,32 +885,32 @@ its temperature, and lists it in the attribute `room_sensor_lost_zones` of **Con
 
 ### 4.12 The Boiler page and cards
 
-The plugin adds a page **Boiler** to Home Assistant's sidebar, for every user; the switch **Page
-in the sidebar** on the plugin's device takes it away and puts it back. Everyone sees the page.
-Only an administrator can change anything on it, and every change asks for confirmation first.
+The plugin adds a page **Boiler** to Home Assistant's sidebar, for every user. Everyone sees the
+page. Only an administrator can change anything on it, and every change asks for confirmation
+first.
 
-**The page in the sidebar.** The plugin's settings have an item **Boiler page in the sidebar**,
-with four settings:
+**The page in the sidebar.** The page has a fixed name and icon. The switch **Page in the
+sidebar** on the plugin's device shows it or hides it; off, the page is gone, and its address no
+longer opens it, but the cards stay. There is no setting for the name, the icon or the audience.
+The order of the sidebar and what each person sees in it are Home Assistant's own: every user
+can reorder and hide items in their own sidebar (open the sidebar's edit mode). Home Assistant's
+own **Dashboards** page (Settings → Dashboards) cannot list this page: it lists only the
+dashboards you made, never a page an integration adds.
 
-- **Show in the sidebar** — the same as the switch **Page in the sidebar**. Off, the page is
-  gone, and its address no longer opens it; the cards stay.
-- **Title** — empty (default): "Boiler", in Home Assistant's language.
-- **Icon** — default `mdi:water-boiler`.
-- **Administrators only** — off (default): everyone sees the page. On: users who are not
-  administrators no longer see the page or open it; the cards stay for everyone.
+**Your own dashboard from the cards.** If you want another name, icon or place, build a
+dashboard from the plugin's cards:
 
-**Save and finish** applies them at once. The plugin is not reloaded, so control goes on as
-before. Home Assistant's own **Dashboards** page (Settings → Dashboards) cannot list this page:
-it lists only Home Assistant's own dashboards and the ones you made, never a page an integration
-adds. That is why these settings are in the plugin. Each user can still hide the page from their
-own sidebar, as any other item, in their Home Assistant profile. If a tool has set the page's
-title, icon, audience or place in the sidebar through Home Assistant's own panel settings (the
-`frontend/update_panel` command), what it set wins over the plugin's setting, one by one; to
-come back to the plugin's settings, clear it with the same tool.
+1. Open Settings → Dashboards, add a dashboard, and give it a name and an icon.
+2. Open it, switch on editing and add a card. The card picker lists the plugin's cards under
+   "Boiler" (the cards are listed below).
+3. Add the cards you want, in the order you want, and save.
+
+From then on, that dashboard's name, icon, order and who sees it are Home Assistant's own, in
+Settings → Dashboards. You may switch the plugin's own page off with the switch above.
 
 | Tab | What it shows |
 |---|---|
-| Overview | The status with its reasons and whether **Control** is on — an administrator gets **Change in settings**, which opens the plugin's page in Home Assistant's settings, where control is switched; its flame is filled while the burner burns, and outlined in the heating colour while the boiler is called for heat between burns. Tiles for the water the plugin asks, flow, return, outdoor, flame and how many rooms call, as the plugin counts them — each room once, named as the plugin names it: two thermostats a parent thermostat drives are one room, under the parent's name. While Versatile Thermostat has handed no room over, the tile says to reload it once. An administrator also gets a link to Versatile Thermostat's page, where the rooms are. The installation drawn from the settings, with the circuits taking water now: those with a room calling, while the plugin calls the boiler or the burner burns for heating — the only circuit whenever it does. A circuit that feeds both radiators and underfloor rooms splits below its pump into two branches, a radiator and a floor loop apart, each named under it in a wide card. In a narrow card the circuits are listed by name below the drawing. The burner's modulation: its value now — **Burner off** while the flame signal says the burner is off, not 0 % —, the day's highest and the mean while burning, weighted by time and counting only the time the flame was on; below them the last 24 h on a 0–100 % chart, its highest point marked. The line breaks while the burner is off, so a boiler that reports 0 % when off shows no dive to 0. Without a flame signal the line shows the values as reported, and the mean is not known. Without the modulation signal the card says where to map it: the plugin's settings, **Boiler signals**, **Modulation**. The heating curve with "where we are", the last 7 days' decisions and a preview of changes to its slope and shift, drawn as boiler manuals draw it: warmer on the left, colder on the right; its lines mark the lowest water and the highest the installation lets through — the lowest of the circuit's maximum (70 °C where it has none), the boiler's own and control's. Where no lowest water is entered — a standard boiler, or one stored as not condensing before the question — the page shows "—" and asks for the value from the boiler's manual, never the 20 °C that only stands in while control waits. Below the chart, a panel changes what the page may change — the slope and the shift, and at the advanced level the ramp and the decision interval — one control each, with a short text on what it does and what it risks; the slope and the shift are drawn on the chart, before and after — dashed the saved curve, solid the new one — until you save; you can also drag the blue point at the hardest frost, or use the up and down arrow keys, to change the slope. The **VT thresholds** tile shows VT's two thresholds, if you picked them in **Control behaviour**, with their units; an administrator changes them there, through Home Assistant's own `number.set_value`. With a device threshold of 1, a single valve held slightly open at its setpoint keeps the boiler running. Where the boiler heats hot water, the **Hot water** tile ([4.8](#48-hot-water)). The last 24 h from the recorder: the water, the hot water and its setpoint (dashed) where picked, and, one lane each, when VT asked for heat (the helper its central boiler switches), the flame, central heating and hot water — those whose entities are picked; pick or play any moment, and the tiles, the schematic, the curve and the modulation show it — the modulation with a mark at that time and the value then |
+| Overview | The status with its reasons and whether **Control** is on — an administrator gets **Change in settings**, which opens the plugin's page in Home Assistant's settings, where control is switched; its flame is filled while the burner burns, and outlined in the heating colour while the boiler is called for heat between burns. Tiles for the water the plugin asks, flow, return, outdoor, flame and how many rooms call, as the plugin counts them — each room once, named as the plugin names it: two thermostats a parent thermostat drives are one room, under the parent's name. While Versatile Thermostat has handed no room over, the tile says to reload it once. An administrator also gets a link to Versatile Thermostat's page, where the rooms are. The installation drawn from the settings, with the circuits taking water now: those with a room calling, while the plugin calls the boiler or the burner burns for heating — the only circuit whenever it does. A circuit that feeds both radiators and underfloor rooms splits below its pump into two branches, a radiator and a floor loop apart, each named under it in a wide card. In a narrow card the circuits are listed by name below the drawing. The burner's modulation: its value now — **Burner off** while the flame signal says the burner is off, not 0 % —, the day's highest and the mean while burning, weighted by time and counting only the time the flame was on; below them the last 24 h on a 0–100 % chart, its highest point marked. The line breaks while the burner is off, so a boiler that reports 0 % when off shows no dive to 0. Without a flame signal the line shows the values as reported, and the mean is not known. Without the modulation signal the card says where to map it: the plugin's settings, **Heating**, **Modulation**. The heating curve with "where we are", the last 7 days' decisions and a preview of changes to its slope and shift, drawn as boiler manuals draw it: warmer on the left, colder on the right; its lines mark the lowest water and the highest the installation lets through — the lowest of the circuit's maximum (70 °C where it has none), the boiler's own and control's. Where no lowest water is entered — a standard boiler, or one stored as not condensing before the question — the page shows "—" and asks for the value from the boiler's manual, never the 20 °C that only stands in while control waits. With control off, the curve card shows where the curve is now — at the outdoor temperature it would use now, a read-only value (the attribute `curve_outdoor_now` of **Control state**) — and, as its own mark, the boiler's own water now; the dots of the last 7 days are the boiler's own water against the outdoor temperature, by the hour. Below the chart, a panel changes what the page may change — the slope and the shift, and at the advanced level the ramp and the decision interval — one control each, with a short text on what it does and what it risks; the slope and the shift are drawn on the chart, before and after — dashed the saved curve, solid the new one — until you save; you can also drag the blue point at the hardest frost, or use the up and down arrow keys, to change the slope. The **VT thresholds** tile shows VT's two thresholds, if you picked them in **Link with Versatile Thermostat**, with their units; an administrator changes them there, through Home Assistant's own `number.set_value`. With a device threshold of 1, a single valve held slightly open at its setpoint keeps the boiler running. Where the boiler heats hot water, the **Hot water** tile ([4.8](#48-hot-water)). The last 24 h from the recorder: the water, the hot water and its setpoint (dashed) where picked, and, one lane each, when VT asked for heat (the helper its central boiler switches), the flame, central heating and hot water — those whose entities are picked; pick or play any moment, and the tiles, the schematic, the curve and the modulation show it — the modulation with a mark at that time and the value then |
 | Burner | The burner's metrics, the short burns with the share under 3 minutes beside them; the monitor's burns of the last 24 h (heating, hot water, unknown); how long the heating burns lasted, the short ones marked |
 | Use | Gas per degree-day and the degree-days; the last 12 weeks' gas per degree-day — the weather evens out per degree of cold, so the weeks compare, and lower is better — each week from 14 degree-days and with its likely band from the house's own day-to-day scatter; the change against yesterday, cause by cause. A value not known says why |
 | Analyses | The energy signature: each day's heating gas against its mean outdoor temperature — colder days take more, and the line says how much more per degree; where no gas meter is picked, the gas is estimated from the modulation, in the unit of the boiler's gas figures —, the days the plugin only watched and the days under control apart, each with its fitted line, and the two compared at the same temperature, each with its likely range; where the two ranges overlap, it says that no difference is shown. The burner's heating starts by hour over the last 4 weeks, darker for more, the bottom row each hour's mean: many hours in a row with starts mean the boiler cycles |
@@ -1403,17 +1403,17 @@ A signal is fresh while its entity is available and, where it has an age limit, 
 report is within that limit. Without a fresh flame and flow, control writes nothing and hands
 back after five minutes ([A lost boiler link](#63-a-lost-boiler-link)); on a relay the limits
 judge the monitor only, as control switches the relay by the relay's own state. The limits are
-set in the options under **Freshness limits**, in minutes, one per mapped signal and one for the
-weather entity; a signal removed from **Boiler signals** takes its limit with it:
+the plugin's own: there is no form for them, and you cannot change them. A limit is set for each
+mapped signal and for the weather entity, from what the plugin sees of that source while it runs:
 
-- **Empty (default): automatic.** No limit until the source is seen repeating an unchanged value
-  at least four times in the run; then five times its own rhythm and at least twice its
-  second-longest pause, 10 to 30 minutes for the boiler's
-  signals and 3 to 12 hours for the weather entity. A source that reports only changes never gets
-  one: a steady value is not a stale one, and a limit would stop control in steady weather.
-- **0: no limit** — only whether the entity is available counts.
-- **A number: that limit.** Shorter than the source's reporting interval, it makes a steady value
-  stale.
+- **At first: no limit.** Only whether the entity is available counts, until the source is seen
+  repeating an unchanged value at least four times in the run. Then the limit is five times its
+  own rhythm and at least twice its second-longest pause, from 10 to 30 minutes for the boiler's
+  signals and from 3 to 12 hours for the weather entity. A source that reports only changes
+  never gets one: a steady value is not a stale one, and a limit would stop control in steady
+  weather.
+- **After a restart** a source earns its limit again.
+- **A limit stored by an earlier version** is dropped at the update.
 
 Home Assistant writes an MQTT or ESPHome entity's value only when it changes, so its own report
 time says nothing about a steady value. The interfaces repeat their values themselves — the OTGW
@@ -1707,7 +1707,7 @@ disabled by default.
 
 | Entity | What it does |
 |---|---|
-| Page in the sidebar | puts the page "Boiler" in Home Assistant's sidebar, for every user, and takes it away; on by default. Its title, icon and who sees it: the settings' **Boiler page in the sidebar**. What the page and its cards show: [The Boiler page and cards](#412-the-boiler-page-and-cards) |
+| Page in the sidebar | puts the page "Boiler" in Home Assistant's sidebar, for every user, and takes it away; on by default. The page's name and icon are fixed; the order and hiding are Home Assistant's own. What the page and its cards show: [The Boiler page and cards](#412-the-boiler-page-and-cards) |
 
 Problems that need you also show as repair issues under Settings → Repairs.
 

@@ -1296,13 +1296,13 @@ Which alarms may hand back (decision 7):
 Options, each with a cautious default and its risks described (temperatures in °C, differences
 in K, as stored; shown in Home Assistant's unit, I14.13):
 
-- The helper VT's central boiler switches (**Control behaviour**), required for control
+- The helper VT's central boiler switches (**Link with Versatile Thermostat**), required for control
   (I12.8). When to heat — VT's thresholds and its activation delay — is set in VT's central
   boiler, not in the plugin.
 - Ramp: how fast the water temperature may change, up and down, in K per minute, against sudden
   jumps of the burner's power and noise in the pipes (advanced, on the Boiler page, I14.12).
 - Decision interval for the water temperature (advanced, on the Boiler page, I14.12).
-- VT's two thresholds, optional, in **Control behaviour**: VT's own `number` entities, suggested
+- VT's two thresholds, optional, in **Link with Versatile Thermostat**: VT's own `number` entities, suggested
   from Home Assistant's entity registry, for the Boiler page's tile only (I14.12).
 - The lowest water temperature (decision 2), the highest water temperature, the circuit maximum
   and its alarm temperature and time (decision 10), and, from 0.3, the thermostat-like mode's

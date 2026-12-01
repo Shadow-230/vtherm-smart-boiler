@@ -188,11 +188,11 @@ restarts the instance once, and sets VT's device threshold at 1:
    overrides in this instance only (`scripts/deploy_test.sh` deploys it nowhere else).
 5. **Control** (the options' menu, I8): **Boiler interface** — gateway connection "Gateway with a
    thermostat", thermostat terminals "OpenTherm thermostat" (the gateway ID `sim` is asked only
-   where there are several gateways); **Boiler signals** — the read-backs
+   where there are several gateways); **Heating** — the read-backs
    `sensor.otgw_sim_boiler_control_setpoint` (heating setpoint the boiler received) and
    `binary_sensor.otgw_sim_boiler_master_ch_enabled` (heating on/off); **Control device** — the
    write path "OpenTherm Gateway", only for an entry made before the connection question;
-   **Heating curve** — design flow 55 °C; **Control behaviour** — the helper
+   **Heating curve** — design flow 55 °C; **Link with Versatile Thermostat** — the helper
    `input_boolean.j4_vt_central_boiler`. The runner puts this base back after each scenario
    that changes it (`devenv/j4/options.py`, saved item by item through the menu by
    `devenv/j4/walk.py`; `tests/integration/test_j4_walk.py` walks the same base through the
@@ -317,8 +317,8 @@ both at its end; T5 leaves the bath outside the boiler through the plugin's repa
 installation command, and the circuit's mark from its own form — the diagnostics redact entity
 IDs (L28) — and compare the diagnostics' counts with them. P2 reads what the Boiler page
 reads: the installation, the curve with a draft that saves nothing, the days and the burns
-(`devenv/j4/page_checks.py`); P3 saves the page's sidebar settings with control on and reads them
-back from Home Assistant's list of panels (I14.22, `devenv/j4/sidebar.py`). Their results come
+(`devenv/j4/page_checks.py`); P3 switches the page's switch with control on and reads the result
+from Home Assistant's list of panels (`devenv/j4/sidebar.py`). Their results come
 from entity states and the simulator's command counters (attributes of
 `sensor.boiler_sim_persistent_writes`: commands per path, `ch_writes`, `relay_commands`,
 `dhw_enable_writes`, and with the tank `dhw_setpoint_writes` and `dhw_setpoint_log`, the writes
