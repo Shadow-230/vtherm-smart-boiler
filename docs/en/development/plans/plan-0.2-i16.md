@@ -62,10 +62,10 @@ The reports and the session's notes: `research/2026-11-30-settings-rework-decisi
 
 | Step | What | Proof |
 |---|---|---|
-| **I16.1** | The long burn's rule (decisions 1–3) in `core/long_run.py`, with the tolerance where `core/controller.py` compares a room with its thresholds | core tests replaying the analysis's cases: the 0.2 rise, the 0.3 deficit, a raised target, a neighbour's window (with and without relations known), one room against a satisfied house, a slow underfloor recovery, request cycles stitched by the gap, a tank charge, a flicker counted once |
-| **I16.2** | The why (decision 4): the snapshot, kept with the journal's entry, the page's unfolding and "show on the chart", the diagnostics; the long burn and "rooms keep calling" first | core and integration tests; vitest; the screenshots |
-| **I16.3** | The zones that cannot call (decisions 6, 7): the thresholds read from the picked entities, each zone's power from what VT hands over; a per-zone answer and the wait; shown on the page | core and integration tests; vitest |
-| **I16.4** | Frequent starts by their trigger (decision 5), on the why of I16.2 and the thresholds of I16.3 | core tests per trigger; integration tests |
+| **I16.1** ✅ | The long burn's rule (decisions 1–3) in `core/long_run.py`, with the tolerance where `core/controller.py` compares a room with its thresholds | core tests replaying the analysis's cases: the 0.2 rise, the 0.3 deficit, a raised target, a neighbour's window (with and without relations known), one room against a satisfied house, a slow underfloor recovery, request cycles stitched by the gap, a tank charge, a flicker counted once |
+| **I16.2** ✅ | The why (decision 4): the snapshot, kept with the journal's entry, the page's unfolding and "show on the chart", the diagnostics; the long burn and "rooms keep calling" first | core and integration tests; vitest; the screenshots |
+| **I16.3** ✅ | The zones that cannot call (decisions 6, 7): the thresholds read from the picked entities, each zone's power from what VT hands over; a per-zone answer and the wait; shown on the page | core and integration tests; vitest |
+| **I16.4** ✅ | Frequent starts by their trigger (decision 5), on the why of I16.2 and the thresholds of I16.3 | core tests per trigger; integration tests |
 | **I16.5** | The documents, English and Polish: the user guide, the scope; `CLAUDE.md`'s exception (decision 6); the changelog under `[Unreleased]` | — |
 
 One pull request to `dev` at the end, as I15. Its "J4 impact" is named from the runner's code.
