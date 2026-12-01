@@ -2350,6 +2350,17 @@ def vt_threshold_fields(
     return fields
 
 
+def picked_vt_thresholds(options: Mapping[str, Any]) -> dict[str, str | None] | None:
+    """VT's two threshold entities the settings name, by ``VT_THRESHOLD_FIELDS``' names;
+    ``None`` where the settings do not ask them ("Control behaviour" not shown: no control) —
+    for the Boiler page's tile (I14.12) and the zones that cannot call the boiler alone
+    (I16.3)."""
+    if not section_shown(options, "control_behaviour"):
+        return None
+    stored = _mapping(options.get(CONTROL))
+    return {name: stored.get(key) or None for key, name in VT_THRESHOLD_FIELDS.items()}
+
+
 def vt_threshold_errors(hass: HomeAssistant, user_input: Mapping[str, Any]) -> dict[str, str]:
     """I14.12, checked again on submit (P-79): each picked threshold one of VT's ``number``
     entities, as the form offers them."""

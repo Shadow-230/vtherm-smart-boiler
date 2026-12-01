@@ -22,7 +22,10 @@ from custom_components.vtherm_smart_boiler.core.curve import HeatingCurve, curve
 from custom_components.vtherm_smart_boiler.core.daily import DaySummary
 from custom_components.vtherm_smart_boiler.core.limits import FlowLimits, limit_flow
 from custom_components.vtherm_smart_boiler.core.signals import Signal
-from custom_components.vtherm_smart_boiler.websocket_api import async_setup_websocket
+from custom_components.vtherm_smart_boiler.websocket_api import (
+    async_setup_websocket,
+    installation_view,
+)
 
 from .harness import FakeBoiler
 from .test_control import (  # the rig fixture comes with them
@@ -105,6 +108,7 @@ async def test_the_installation_of_a_monitor_only_entry(
     assert view["short_burn_min"] == 10.0  # the monitor's default
     assert view["vt_reload_needed"] is False  # I14.4: VT handed its rooms over
     assert view["vt_thresholds"] is None  # I14.12: not asked without control, no tile
+    assert view["zones_call"] is None  # I16.3: no thresholds, no helper: nothing to judge
     for circuit in view["circuits"]:
         assert set(circuit) == {
             "id", "name", "control", "fixed_temperature", "max_flow", "needed", "zones",
@@ -571,7 +575,8 @@ async def test_a_curve_without_a_slope_shows_its_default(rig: Rig, hass_ws_clien
 
 async def test_the_view_names_vts_thresholds_as_picked(rig: Rig, hass_ws_client: Any) -> None:
     """I14.12 (N30): the entities the settings name for VT's two thresholds, for the page's
-    tile, which reads their states itself — the plugin reads nothing of them."""
+    tile, which reads their states itself. I16.3: one picked but not there, the other not
+    picked — neither is known, so no room is judged."""
     await start(rig)
     entry = rig.entry
     picked = {"vt_device_threshold_entity": "number.vt_devices"}
@@ -581,6 +586,78 @@ async def test_the_view_names_vts_thresholds_as_picked(rig: Rig, hass_ws_client:
     client = await connect(rig.hass, hass_ws_client)
     view = (await client.ask("installation"))["result"]
     assert view["vt_thresholds"] == {"devices": "number.vt_devices", "power": None}
+    found = view["zones_call"]
+    assert (found["devices"], found["power_w"]) == (None, None)
+    assert [zone["answer"] for zone in found["zones"]] == ["unknown"]
+
+
+async def test_the_rooms_that_cannot_call_the_boiler_alone_and_their_wait(rig: Rig) -> None:
+    """I16.3 (the owner's decision 7 of 2026-12-01): each room against VT's thresholds as the
+    plugin reads them from the entities picked — a 300 W floor loop never reaches 800 W alone, a
+    1500 W room does from 54 % of its demand — and how long the floor loop waited at full demand
+    while VT's helper was off: an hour of its two at full demand. A parent over another
+    thermostat is left out; a child is named by its parent and itself."""
+    zones = rig.zones
+    zones.configure(
+        "living",
+        thermostat_type="thermostat_over_switch",
+        underlying_entity_ids=["switch.living_heater"],
+        device_power=1500.0,
+    )
+    zones.add("floor", hvac_action="heating", on_percent=1.0)
+    zones.configure(
+        "floor",
+        thermostat_type="thermostat_over_switch",
+        underlying_entity_ids=["switch.floor_pump"],
+        device_power=0.3,
+        power_unit="kw",
+    )
+    zones.add("hall")
+    zones.thermostats["hall"].name = "Hall"
+    zones.configure(
+        "hall",
+        thermostat_type="thermostat_over_climate",
+        underlying_entity_ids=[zones.entities["floor"]],
+        device_power=5000.0,
+    )
+    rig.hass.states.async_set("number.vt_devices", "2")
+    rig.hass.states.async_set("number.vt_power", "800", {"unit_of_measurement": "W"})
+    zones.set_helper("off")
+    await start(
+        rig,
+        vt_device_threshold_entity="number.vt_devices",
+        vt_power_threshold_entity="number.vt_power",
+    )
+    await rig.advance(3600, step=300)
+    zones.set_helper("on")
+    await rig.advance(3600, step=300)
+    # The view as the installation command answers it (two hours on, a sign-in has lapsed).
+    assert rig.entry is not None
+    coordinator = rig.entry.runtime_data
+    found = installation_view(rig.hass, coordinator)["zones_call"]
+    assert (found["devices"], found["power_w"]) == (2, 800.0)
+    by_room = {zone["entity_id"]: zone for zone in found["zones"]}
+    assert set(by_room) == {zones.entities["living"], zones.entities["floor"]}
+    floor = by_room[zones.entities["floor"]]
+    assert (floor["name"], floor["answer"], floor["from_percent"]) == (
+        "Hall (fake floor)",
+        "never",
+        None,
+    )
+    assert (floor["decided_by"], floor["partial"]) == (None, False)
+    assert floor["day"]["full_s"] == pytest.approx(7200, abs=600)
+    assert floor["day"]["waiting_s"] == pytest.approx(3600, abs=600)
+    assert floor["week"] == floor["day"]
+    living = by_room[zones.entities["living"]]
+    assert (living["answer"], living["from_percent"], living["decided_by"]) == (
+        "from",
+        54,
+        "power",
+    )
+    assert living["day"]["full_s"] == 0.0  # at 60 % all along
+    rig.hass.states.async_set("number.vt_devices", "1")  # changed on the page: read anew
+    found = installation_view(rig.hass, coordinator)["zones_call"]
+    assert {zone["answer"] for zone in found["zones"]} == {"yes"}
 
 
 async def test_no_curve_to_save_without_control(hass: HomeAssistant, hass_ws_client: Any) -> None:

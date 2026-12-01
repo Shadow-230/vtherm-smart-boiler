@@ -231,6 +231,7 @@ from .core.signal_check import (
 from .core.signals import SIGNAL_SPECS, GatewayOutdoor, Signal, SignalKind, history_band
 from .core.stops import StopsLook, look_at_stops
 from .core.supply import circuit_return, circuit_supply
+from .core.zone_call import VtThresholds, ZoneCallView, zones_call
 from .core.zone_watch import every_zone_unknown_since, issue_due
 from .forecasts import ForecastRecorder
 from .transport.entities import (
@@ -249,7 +250,13 @@ from .units import (
     system_unit,
     to_shown,
 )
-from .vtherm_link import VtCapabilities, VThermLink, ZoneAlgorithm, holds_thermostats
+from .vtherm_link import (
+    VtCapabilities,
+    VThermLink,
+    ZoneAlgorithm,
+    holds_thermostats,
+    read_vt_thresholds,
+)
 
 if TYPE_CHECKING:
     from .control import ControlUnit
@@ -2242,6 +2249,17 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         if analysed is None or now - analysed.at > ANALYSIS_BURNS_MAX_AGE_S:
             return None
         return heating_starts(analysed.day.burns, now)
+
+    def zones_call(
+        self, picked: Mapping[str, str | None] | None, now: float
+    ) -> tuple[VtThresholds, tuple[ZoneCallView, ...]]:
+        """I16.3: VT's two thresholds as read from the entities ``picked`` (by
+        ``VT_THRESHOLD_FIELDS``' names: "devices", "power"), and each room's answer — can it call
+        the boiler by itself — with its wait at full demand over the day and the week, from the
+        history kept. Information only, worked out when asked (the page, the diagnostics)."""
+        picked = picked or {}
+        thresholds = read_vt_thresholds(self.hass, picked.get("devices"), picked.get("power"))
+        return thresholds, zones_call(self.link.zone_loads(), thresholds, self.history, now)
 
     def control_now(self) -> ControlOptions:
         """The control options as they apply now: the curve's outdoor mean (I13.8) from the rooms

@@ -14,8 +14,10 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
 
 from . import feature_manager
+from .config_flow import picked_vt_thresholds
 from .coordinator import SmartBoilerCoordinator, async_read_control_state
 from .core.history import history_size
 from .core.parameters import ParameterKey, Source
@@ -78,6 +80,24 @@ def _control(coordinator: SmartBoilerCoordinator) -> dict[str, Any] | None:
         # The value the session learned (P-38), in K; the status carries it too.
         "comfort_correction": status.correction,
         "stored": control.stored(),
+    }
+
+
+def _zones_call(coordinator: SmartBoilerCoordinator, entry: ConfigEntry) -> dict[str, Any] | None:
+    picked = picked_vt_thresholds(entry.options)
+    if picked is None:
+        return None
+    thresholds, views = coordinator.zones_call(picked, dt_util.utcnow().timestamp())
+    return {
+        "thresholds": asdict(thresholds),
+        "zones": {
+            view.zone_id: {
+                "call": asdict(view.call),
+                "day": None if view.day is None else asdict(view.day),
+                "week": None if view.week is None else asdict(view.week),
+            }
+            for view in views
+        },
     }
 
 
@@ -196,6 +216,9 @@ async def async_get_config_entry_diagnostics(
                 }
                 for zone_id, view in data.zones.items()
             },
+            # I16.3: VT's thresholds as read now, and each room's answer — can it call the
+            # boiler by itself — with its wait at full demand; ``None`` without control.
+            "zones_call": _zones_call(coordinator, entry),
             "critical": {cid: asdict(c) for cid, c in data.critical.items()},
             "alarms": {kind.value: asdict(alarm) for kind, alarm in data.alarms.items()},
             "analysis": summary,
