@@ -18,6 +18,7 @@ from __future__ import annotations
 import copy
 import dataclasses
 import difflib
+import functools
 import json
 import math
 import os
@@ -650,21 +651,22 @@ def _selector(validator: Any) -> str:
     return type(validator).__name__
 
 
-_HINTS: dict[str, str] | None = None
+@functools.cache
+def _hints() -> dict[str, str]:
+    """The hint texts by translation key, in English (Home Assistant's language here)."""
+    path = Path(config_flow.__file__).parent / "translations" / "en.json"
+    selectors = json.loads(path.read_text(encoding="utf-8"))["selector"]
+    return {
+        f"{group}.{key}": value
+        for group in ("signal_hint", "source_hint")
+        for key, value in selectors[group]["options"].items()
+    }
 
 
 def _hint_keys(text: str) -> list[str]:
-    """The translation keys whose texts make up a panel's hint."""
-    global _HINTS
-    if _HINTS is None:
-        path = Path(config_flow.__file__).parent / "translations" / "en.json"
-        selectors = json.loads(path.read_text(encoding="utf-8"))["selector"]
-        _HINTS = {
-            f"{group}.{key}": value
-            for group in ("signal_hint", "source_hint")
-            for key, value in selectors[group]["options"].items()
-        }
-    return sorted((key for key, value in _HINTS.items() if value in text), key=text.find)
+    """The translation keys whose texts make up a panel's hint, in the hint's order."""
+    found = [(text.find(value), key) for key, value in _hints().items() if value and value in text]
+    return [key for _at, key in sorted(found)]
 
 
 # --- control as it runs: what it reads, and what its writer calls --------------------------
