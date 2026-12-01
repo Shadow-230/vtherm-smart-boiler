@@ -1,0 +1,243 @@
+"""The zones that cannot call the boiler by themselves (I16.3, the owner's decision 7 of
+2026-12-01). Information only: nothing here decides heating, which stays VT's (principle 12).
+
+VT's rule, as VT 10.6.5 judges it (verified in its source, ``vendor/``):
+
+- VT's central boiler calls when the count of active devices reaches the device threshold
+  **or** the summed active power reaches the power threshold
+  (``feature_central_boiler_manager.py`` 234); each comparison is ``>=`` (517, 538).
+- A threshold of 0 is off: it never lets anything call (514, 523).
+- Both thresholds are VT's own ``number`` entities; VT reads each with ``int()`` (491, 508), so a
+  power threshold in kW loses its decimals; it is turned into watts by its unit — only kW is
+  converted (``const.py`` 678-687).
+- The count is each counted thermostat's devices that are active now (``sensor.py`` 921-934,
+  ``base_thermostat.py`` 1213-1219): a switch while on, a valve open beyond its minimum, a
+  climate while it heats. VT spreads a switch zone's devices over its cycle, each starting a
+  ``cycle / n`` later (``cycle_scheduler.py``, ``cycle_tick_logic.py`` 15-25), so ``k`` of its
+  ``n`` switches are on at once only above ``(k − 1) / n`` of demand. Valves and climates are not
+  spread.
+- The power is each counted thermostat's mean power over its cycle, skipped where none or 0
+  (``sensor.py`` 1080-1096): its configured power times its duty (``on_percent``) where VT runs a
+  proportional algorithm — over_switch, over_valve, over_climate regulated by valve —, else all
+  of its configured power while its device is active (``feature_power_manager.py`` 389-403). The
+  configured power is ``device_power`` in ``power_unit`` (``feature_power_manager.py`` 57-70).
+- Once a threshold is reached VT waits its activation delay before it switches the helper on, and
+  checks again at the end (255-256, 190): a zone can wait that long whatever its answer.
+
+VT's duty cap (``max_on_percent``, in VT's YAML) can keep a zone below the share found here; it
+is not in what VT hands over and is not seen.
+
+So for each zone: "yes" (it calls the boiler whenever it heats), "from X %" of its demand, "never"
+(it waits for other rooms) or "unknown", with which threshold decides; a threshold not known is
+not judged — the answer then rests on the other and says so (``partial``). And the wait: the time
+the zone spends at full demand while VT's helper is off, over the last day and week, from the
+history the monitor keeps. No Home Assistant imports.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass, field
+from enum import StrEnum
+from typing import Any
+
+from .history import History, ZoneSeries, combine
+from .readings import ZONE_SATURATED
+from .series import Series, duration_where, known_duration
+
+DAY_S = 24 * 3600.0
+WEEK_S = 7 * DAY_S
+FULL_DEMAND = ZONE_SATURATED  # one meaning of "full demand" in the plugin: 95 % open or more
+DEVICES = "devices"
+POWER = "power"
+
+
+class CallAnswer(StrEnum):
+    """Whether a zone calls the boiler by itself."""
+
+    YES = "yes"  # whenever it heats
+    FROM = "from"  # from a share of its demand on
+    NEVER = "never"  # never: it waits for other rooms
+    UNKNOWN = "unknown"  # the threshold or the zone's settings are not known
+
+
+@dataclass(frozen=True, slots=True)
+class VtThresholds:
+    """VT's two thresholds as VT judges them: the device count, and the power in watts. 0 is
+    off; ``None``: not known (not picked, or not readable now)."""
+
+    devices: int | None = None
+    power_w: float | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ZoneLoad:
+    """What VT counts of one zone, from its thermostat's settings: how many devices it drives,
+    its configured power in watts (``None`` or 0: none), whether VT spreads its devices over its
+    cycle (switches), and whether its power follows its demand (``False``: all of it while
+    active, a plain over_climate). ``known``: VT has handed its settings over."""
+
+    zone_id: str
+    known: bool = False
+    devices: int | None = None
+    power_w: float | None = None
+    staggered: bool = False
+    follows_demand: bool = True
+
+
+@dataclass(frozen=True, slots=True)
+class ThresholdCall:
+    """One threshold's answer for a zone: ``from_demand`` (0 to 1) with ``FROM``; ``off``: the
+    threshold is 0."""
+
+    answer: CallAnswer
+    from_demand: float | None = None
+    off: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class ZoneCall:
+    """A zone's answer: the best its two thresholds give, the threshold that gives it
+    (``decided_by``: ``"devices"`` or ``"power"``; ``None`` where none lets it call), and
+    ``partial`` where one threshold is not known and the other does not let it call."""
+
+    answer: CallAnswer
+    from_demand: float | None = None
+    decided_by: str | None = None
+    partial: bool = False
+    devices: ThresholdCall = field(default_factory=lambda: ThresholdCall(CallAnswer.UNKNOWN))
+    power: ThresholdCall = field(default_factory=lambda: ThresholdCall(CallAnswer.UNKNOWN))
+
+
+def by_devices(zone: ZoneLoad, threshold: int | None) -> ThresholdCall:
+    """The device threshold for one zone: its devices on at once against it."""
+    if threshold is None or not zone.known or zone.devices is None:
+        return ThresholdCall(CallAnswer.UNKNOWN)
+    if threshold <= 0:
+        return ThresholdCall(CallAnswer.NEVER, off=True)
+    if zone.devices < threshold:
+        return ThresholdCall(CallAnswer.NEVER)
+    if threshold == 1 or not zone.staggered:
+        return ThresholdCall(CallAnswer.YES)
+    # Spread switches: ``threshold`` of them are on at once above this share of demand.
+    return ThresholdCall(CallAnswer.FROM, (threshold - 1) / zone.devices)
+
+
+def by_power(zone: ZoneLoad, threshold_w: float | None) -> ThresholdCall:
+    """The power threshold for one zone: its power times its demand against it."""
+    if threshold_w is None or not zone.known:
+        return ThresholdCall(CallAnswer.UNKNOWN)
+    if threshold_w <= 0:
+        return ThresholdCall(CallAnswer.NEVER, off=True)
+    power = zone.power_w
+    if power is None or power <= 0 or power < threshold_w:
+        return ThresholdCall(CallAnswer.NEVER)
+    if not zone.follows_demand:
+        return ThresholdCall(CallAnswer.YES)
+    return ThresholdCall(CallAnswer.FROM, threshold_w / power)
+
+
+def _rank(found: ThresholdCall) -> float:
+    """Lower calls more readily: yes, then the lower share."""
+    if found.answer is CallAnswer.YES:
+        return 0.0
+    if found.answer is CallAnswer.FROM and found.from_demand is not None:
+        return found.from_demand
+    return 2.0
+
+
+def zone_call(zone: ZoneLoad, thresholds: VtThresholds) -> ZoneCall:
+    """A zone's answer from both thresholds: VT calls when either is reached."""
+    devices = by_devices(zone, thresholds.devices)
+    power = by_power(zone, thresholds.power_w)
+    judged = {DEVICES: devices, POWER: power}
+    calling = {
+        name: found
+        for name, found in judged.items()
+        if found.answer in (CallAnswer.YES, CallAnswer.FROM)
+    }
+    unknown = [name for name, found in judged.items() if found.answer is CallAnswer.UNKNOWN]
+    if calling:
+        name = min(calling, key=lambda key: _rank(calling[key]))
+        best = calling[name]
+        partial = bool(unknown) and best.answer is not CallAnswer.YES
+        return ZoneCall(best.answer, best.from_demand, name, partial, devices, power)
+    if len(unknown) == len(judged):
+        return ZoneCall(CallAnswer.UNKNOWN, devices=devices, power=power)
+    return ZoneCall(CallAnswer.NEVER, partial=bool(unknown), devices=devices, power=power)
+
+
+@dataclass(frozen=True, slots=True)
+class Wait:
+    """Over a window: the time the zone's demand and VT's call were both known, the time of it
+    at full demand, and of that the time VT did not call the boiler — seconds."""
+
+    known_s: float
+    full_s: float
+    waiting_s: float
+
+    @property
+    def share(self) -> float | None:
+        """The share of its full-demand time the zone waited; ``None`` without any."""
+        return self.waiting_s / self.full_s if self.full_s > 0 else None
+
+
+_NOT_FULL, _FULL_CALLED, _FULL_WAITING = 0, 1, 2
+
+
+def _demand(valve: float | None, on_percent: float | None) -> float | None:
+    """A zone's demand as ``ZoneState.demand`` reads it: its valve's opening, else its duty."""
+    return valve if valve is not None else on_percent
+
+
+def _moment(values: Sequence[Any]) -> int | None:
+    valve, on_percent, call = values
+    demand = _demand(valve, on_percent)
+    if demand is None or call is None:
+        return None
+    if demand < FULL_DEMAND:
+        return _NOT_FULL
+    return _FULL_CALLED if call else _FULL_WAITING
+
+
+def wait_at_full_demand(
+    zone: ZoneSeries, called: Series[bool], start: float, end: float
+) -> Wait | None:
+    """How long the zone waited at full demand while VT's helper was off, within ``[start,
+    end)``; ``None`` without VT's call (no helper: monitoring only), or with nothing known of
+    both. A stretch with either unknown — the plugin not running, the helper unavailable —
+    counts nothing."""
+    if not len(called) or not (len(zone.valve_open) or len(zone.on_percent)):
+        return None
+    moments = combine([zone.valve_open, zone.on_percent, called], start, end, _moment)
+    known = known_duration(moments, start, end)
+    if known <= 0:
+        return None
+    full = duration_where(moments, start, end, lambda value: value != _NOT_FULL)
+    waiting = duration_where(moments, start, end, lambda value: value == _FULL_WAITING)
+    return Wait(known, full, waiting)
+
+
+@dataclass(frozen=True, slots=True)
+class ZoneCallView:
+    """One zone's answer with its wait over the last day and the last week."""
+
+    zone_id: str
+    call: ZoneCall
+    day: Wait | None
+    week: Wait | None
+
+
+def zones_call(
+    zones: Iterable[ZoneLoad], thresholds: VtThresholds, history: History, now: float
+) -> tuple[ZoneCallView, ...]:
+    """Each zone's answer and wait, in the order given."""
+    found: list[ZoneCallView] = []
+    for zone in zones:
+        series = history.zones.get(zone.zone_id)
+        day = week = None
+        if series is not None:
+            day = wait_at_full_demand(series, history.vt_called, now - DAY_S, now)
+            week = wait_at_full_demand(series, history.vt_called, now - WEEK_S, now)
+        found.append(ZoneCallView(zone.zone_id, zone_call(zone, thresholds), day, week))
+    return tuple(found)
