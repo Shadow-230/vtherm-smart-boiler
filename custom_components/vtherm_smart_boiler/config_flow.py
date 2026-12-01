@@ -1684,6 +1684,20 @@ def circuit_placeholders(options: Mapping[str, Any]) -> dict[str, str]:
     }
 
 
+# I15.5 (the owner's decision 9): the forms say what a field does and risks; its detail is in the
+# user guide's "Options and risks", which the menus link — in Home Assistant's language where the
+# guide has one, else in English. A URL is a placeholder: hassfest refuses one in a text.
+GUIDE = "https://github.com/Shadow-230/vtherm-smart-boiler/blob/main/docs/{}/user-guide/user-guide.md#{}"
+GUIDE_SECTIONS = {"en": "12-options-and-risks", "pl": "12-opcje-i-ryzyko"}
+
+
+def guide_link(language: str) -> str:
+    """The user guide's section on the settings, in ``language`` where it has one."""
+    code = language.split("-")[0].lower()
+    lang = code if code in GUIDE_SECTIONS else "en"
+    return GUIDE.format(lang, GUIDE_SECTIONS[lang])
+
+
 def _new_circuit_id(circuits: Sequence[Any]) -> str:
     """The internal ID of a circuit added: ``main`` for the first, else the first free number."""
     used = {str(c.get("id")) for c in circuits if isinstance(c, Mapping)}
@@ -4597,7 +4611,11 @@ class SmartBoilerConfigFlow(_ControlSteps, ConfigFlow, domain=DOMAIN):
         return self.async_show_menu(
             step_id="menu",
             menu_options=[*shown, *last],
-            description_placeholders={"state": state, **circuit_placeholders(self.options)},
+            description_placeholders={
+                "state": state,
+                "guide": guide_link(self.hass.config.language),
+                **circuit_placeholders(self.options),
+            },
         )
 
     async def async_step_incomplete(
@@ -4771,7 +4789,11 @@ class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
         return self.async_show_menu(
             step_id="init",
             menu_options=menu,
-            description_placeholders={"changes": changes, **circuit_placeholders(self.options)},
+            description_placeholders={
+                "changes": changes,
+                "guide": guide_link(self.hass.config.language),
+                **circuit_placeholders(self.options),
+            },
         )
 
     async def _async_now(self, step_id: str) -> str:

@@ -370,10 +370,12 @@ def test_x6_texts_are_translated() -> None:
         issue = SOURCE["issues"][key]
         assert issue["title"], key
         assert set(PLACEHOLDER.findall(issue["description"])) == placeholders, key
-    held = "the plugin sends it again with the control setpoint, every 30 s"  # the follow-up
+    # I15.5: the gateway's or topic's risk stays in the form; the repeat every 30 s is the user
+    # guide's (5.1).
     interface = SOURCE["options"]["step"]["interface"]["data_description"]  # I8 (decision D2)
-    assert held in interface["gateway_id"]
-    assert held in interface["mqtt_top"]
+    assert "another one would get the plugin's commands" in interface["gateway_id"]
+    assert "its commands go nowhere" in interface["mqtt_top"]
+    assert "its commands go nowhere" in interface["mqtt_node"]
     labels = SOURCE["options"]["step"]["control_curve"]["data"]
     assert labels["hard_min"] == "Lowest water temperature"  # the carry-over from X5
     circuit = SOURCE["options"]["step"]["circuit"]["data"]  # I8 (F2): the curve's merged in
@@ -474,7 +476,9 @@ def test_x8_texts_are_translated() -> None:
         assert set(PLACEHOLDER.findall(issue["description"])) == {"relay"}, key
     step = SOURCE["options"]["step"]
     timer = step["control_relay"]["data_description"]["relay_off_timer"]
-    assert 'whether a Shelly restarts it on a repeated "on" is not documented' in timer
+    # I15.5: the timer names a Shelly's; that a repeated "on" may not restart it is the user
+    # guide's (5.4, 12.10).
+    assert "Shelly" in timer
     assert "control_relay_from_vt" not in step  # I12: no moving over from VT's central boiler
     assert SOURCE["options"]["error"]["relay_off_timer_min_missing"]
     assert "blocked_boiler_not_flow_setpoint" not in SOURCE["exceptions"]
@@ -529,7 +533,11 @@ def test_y1_texts_are_translated() -> None:
         faults = steps["faults"]  # I15.4: the faults and the pressure's limits together
         for key in ("low_pressure_fault", "boiler_lockout", "fault_indication"):
             assert faults["data"][key], key
-            assert "Optional" in faults["data_description"][key], key
+        # I15.5: each says what it does to heating — the two faults stop it, the indication not.
+        for key in ("low_pressure_fault", "boiler_lockout"):
+            assert "switch heating off" in faults["data_description"][key], key
+            assert "stops heating for nothing" in faults["data_description"][key], key
+        assert "stops nothing" in faults["data_description"]["fault_indication"]
         assert "Empty by default" in faults["data_description"]["add_water_below"]
         assert "pressure_low_warning" not in faults["data"]
 
@@ -1120,12 +1128,12 @@ def test_y4_texts_are_translated() -> None:
 
 
 def test_the_unknown_relay_timer_says_what_it_costs() -> None:
-    """Z4-02: the relay timer's "I don't know" says that a switch-off after the repeat interval
-    counts like an unreported restart, the fourth in a day stepping aside, and to declare the
-    timer's length."""
+    """Z4-02: the relay timer's "I don't know" says that its switch-offs may make control step
+    aside, and to declare the timer (I15.5: how they count — the fourth in a day — is the user
+    guide's, 12.10)."""
     timer = SOURCE["options"]["step"]["control_relay"]["data_description"]["relay_off_timer"]
-    assert "the fourth within a day makes the plugin step aside" in timer
-    assert "declare its length" in timer
+    assert "may make control step aside" in timer
+    assert "declare it" in timer
 
 
 def test_the_read_back_waiting_issue_is_translated() -> None:
@@ -1178,8 +1186,8 @@ def test_the_ignored_command_without_heat_issue_is_translated() -> None:
 def test_the_relay_timer_seen_issue_is_translated() -> None:
     """Z4R-02: the warning issue asking to declare the relay's own timer, naming the relay and
     the minutes, in every language — read in the relay's own settings, as the time seen may be a
-    whole multiple of it; the timer option's "I don't know" says that switch-offs recurring the
-    same time after "on" are taken for the relay's own timer."""
+    whole multiple of it. That switch-offs recurring the same time after "on" are taken for the
+    relay's own timer is the user guide's (I15.5, 12.10)."""
     from custom_components.vtherm_smart_boiler.control import RELAY_TIMER_ISSUE
 
     for language in ALL_LANGUAGES:
@@ -1189,9 +1197,9 @@ def test_the_relay_timer_seen_issue_is_translated() -> None:
     issue = SOURCE["issues"][RELAY_TIMER_ISSUE]["description"]
     assert "read its length in the relay's own settings" in issue  # not the number seen
     assert "or an automation" in issue  # an automation looks the same (Z4R2-05)
-    # I15.5: the renewal at least every half of that time is the user guide's (§7.4).
+    # I15.5: the renewal at half of a declared time is said by the field; the rest is the guide's.
     timer = SOURCE["options"]["step"]["control_relay"]["data_description"]["relay_off_timer"]
-    assert "the same time after" in timer
+    assert "repeated at half of it" in timer
 
 
 def test_the_short_relay_timer_texts_are_translated() -> None:
@@ -1217,8 +1225,7 @@ def test_the_short_relay_timer_texts_are_translated() -> None:
         assert "at least 30 min, or switch the timer off" in text
     on = SOURCE["issues"]["control_latched_relay_short_timer_on"]["description"]
     assert "switches it off again" in on  # the rest state "on" does not hold
-    timer = SOURCE["options"]["step"]["control_relay"]["data_description"]["relay_off_timer"]
-    assert "9 min or more (a 10-min timer measured up to a minute short)" in timer  # KD-02
+    # KD-02's 9 minutes (a 10-min timer measured up to a minute short): the user guide's (I15.5).
 
 
 def test_the_relay_not_taking_texts_count_through_command_changes() -> None:
@@ -1234,16 +1241,15 @@ def test_the_relay_not_taking_texts_count_through_command_changes() -> None:
 
 def test_the_heating_read_back_says_how_soon_it_must_report() -> None:
     """K4.3 (decided by the user 2026-10-03; Z4R3-03): the heating read-back field says to pick an
-    entity that reports a change within about a minute — a slower one delays noticing a change,
-    one slower than 5 min can make the plugin wrongly step aside — in every language. I8.5b:
-    a boiler signal now."""
+    entity that reports a change within about a minute — one slower than 5 min can make the
+    plugin wrongly step aside — in every language. I8.5b: a boiler signal now. I15.5: that a
+    slower one delays noticing a change is the user guide's."""
     for language in ALL_LANGUAGES:
         step = _texts(language)["options"]["step"]["heating"]
         text = step["data_description"]["ch_enabled"]
         assert "5 min" in text, language
     text = SOURCE["options"]["step"]["heating"]["data_description"]["ch_enabled"]
     assert "reports a change within about a minute" in text
-    assert "a slower one delays noticing a change" in text
     assert "one slower than 5 min can make the plugin wrongly step aside" in text
 
 
@@ -1280,29 +1286,26 @@ def test_the_no_sign_the_boiler_heats_issue_is_translated() -> None:
 
 def test_the_comfort_correction_says_it_is_off_and_what_it_costs() -> None:
     """K4 (2026-11-17): the comfort correction's description says it is off by default, what it
-    costs — more gas, more starts — and the risk with VT's TPI zones: in the simulation up to
-    about 1.3 times the starts for under 0.15 K of comfort since I12.23's hold on VT's "off"
-    (about 3.5 since I13.3, about 2 to 6 before), so a cold room's first step is the curve — in
-    the curve step — its one place at
-    both levels (I8, decision H2) —, in every language; it names its wait of an hour and its trim
-    below the curve (I13.3); its limit and the "curve too low" issue have their texts."""
+    costs — more gas, more starts — and the risk with VT's TPI zones, so a cold room's first
+    step is the curve — in the curve step, its one place at both levels (I8, decision H2) —, in
+    every language; its limit and the "curve too low" issue have their texts. I15.5 (the
+    owner's decision 9): the figures — about 1.3 times the starts for under 0.15 K of comfort in
+    the simulation, the wait of an hour, the trim below the curve while every room is under
+    70 % open — are the user guide's (12.12); the form keeps the risk and the advice."""
     for step in ("control_curve",):
         text = SOURCE["options"]["step"][step]["data_description"]["comfort_correction"]
         assert text.startswith("Off by default."), step
         assert "more gas" in text, step
         assert "TPI" in text, step
-        assert "up to about 1.3 times the starts for under {comfort_gain}" in text, step
+        assert "more starts" in text, step
         assert "raise the curve first" in text, step
-        assert "for an hour" in text, step
-        assert "under 70 % open" in text, step
         assert "SmartPI" not in text, step  # I12.9: no learning band any more (G11 C removed)
         for language in LANGUAGES:
             translated = _texts(language)["options"]["step"][step]["data_description"]
-            assert "1,3 razy" in translated["comfort_correction"], (language, step)
-            assert "{comfort_gain}" in translated["comfort_correction"], (language, step)
+            assert "TPI" in translated["comfort_correction"], (language, step)
+            assert "podnieś krzywą" in translated["comfort_correction"], (language, step)
     curve = SOURCE["options"]["step"]["control_curve"]["data_description"]
     assert "{correction_day} a day" in curve["comfort_correction_max_k"]
-    assert TEXT_VALUES["comfort_gain"] == ("K", 0.15)
     for key in ("curve_too_low", "room_short_at_limit"):  # additions 2 and 3: the causes
         issue = SOURCE["issues"][key]
         assert set(PLACEHOLDER.findall(issue["title"] + issue["description"])) == {

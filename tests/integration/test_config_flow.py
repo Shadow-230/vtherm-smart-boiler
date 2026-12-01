@@ -791,6 +791,10 @@ async def test_options_flow_edits_one_section(
     assert result["menu_options"][0] == "level"  # I15.4: "General" first
     assert result["menu_options"][-1] == "save"
     assert result["description_placeholders"]["changes"] == "No unsaved changes."
+    # I15.5: the menu links the user guide's settings, in Home Assistant's language.
+    assert result["description_placeholders"]["guide"].endswith(
+        "/docs/en/user-guide/user-guide.md#12-options-and-risks"
+    )
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {"next_step_id": "faults"}
     )
@@ -1290,18 +1294,16 @@ async def test_the_form_no_longer_offers_a_reaction_to_outside_changes(
         (
             "en",
             (
-                "Another controller writing to the boiler always makes the plugin step aside; "
-                "it never fights it.",
-                "Other alarms only inform; the plugin stops heating only while the boiler "
-                "itself reports a fault that stops it.",
+                "Control never fights another controller but steps aside",
+                "other alarms only inform, and only the boiler's own fault stops heating.",
             ),
         ),
         (
             "pl",
             (
-                "Inny sterownik piszący do kotła zawsze sprawia, że wtyczka ustępuje; nigdy z "
-                "nim nie walczy.",
-                "Pozostałe alarmy tylko informują;",
+                "Sterowanie nigdy nie walczy z innym sterownikiem, tylko ustępuje",
+                "pozostałe alarmy tylko informują, a grzanie zatrzymuje wyłącznie usterka "
+                "samego kotła.",
             ),
         ),
     ):
@@ -6308,6 +6310,7 @@ async def test_the_setup_menu_shows_what_applies_and_creates_once_all_is_confirm
     assert result["description_placeholders"]["state"] == (
         "Still to confirm: Heating, Faults and safety, Gas and power."
     )
+    assert result["description_placeholders"]["guide"].endswith("#12-options-and-risks")  # I15.5
     result = await configure(hass, result, {"next_step_id": "circuit_1"})  # in any order
     result = await configure(hass, result, {"control": "unmixed_shared"})
     assert result["type"] is FlowResultType.MENU
@@ -6489,12 +6492,16 @@ async def test_the_setup_menu_names_a_problem_to_fix(
 
 
 async def test_the_menu_speaks_home_assistants_language(hass: HomeAssistant) -> None:
-    """I7: the menu names the sections left in Home Assistant's language."""
+    """I7: the menu names the sections left in Home Assistant's language; I15.5: it links the
+    user guide in that language."""
     hass.config.language = "pl"
     result = await start_setup(hass)
     result = await configure(hass, result, {"name": "Kocioł", "level": "simple"})
     assert result["description_placeholders"]["state"] == (
         "Do zatwierdzenia: Ogrzewanie, Usterki i bezpieczeństwo, Gaz i moc."
+    )
+    assert result["description_placeholders"]["guide"].endswith(
+        "/docs/pl/user-guide/user-guide.md#12-opcje-i-ryzyko"
     )
 
 
