@@ -3573,9 +3573,8 @@ async def test_the_confirmation_text_is_the_blockers_own(hass: HomeAssistant) ->
     flow.hass = hass
     text = await flow._async_blocker_text("underfloor_without_max_flow")
     assert text == (
-        "Underfloor heating on an unmixed circuit needs a maximum flow temperature for that "
-        "circuit. It only caps what the plugin sends; a separate temperature limiter protects "
-        "the floor."
+        "Underfloor heating fed straight from the boiler needs its highest water temperature: "
+        "enter it in the circuit's settings."
     )
     assert await flow._async_blocker_text("not_a_blocker") == "not_a_blocker"
     assert await flow._async_blocker_text("no_zones") == "no_zones"  # gone with I12.11
@@ -3585,9 +3584,8 @@ async def test_the_confirmation_text_is_the_blockers_own(hass: HomeAssistant) ->
 
 
 PL_UNDERFLOOR = (
-    "Ogrzewanie podłogowe na obiegu bez mieszania wymaga maksymalnej temperatury zasilania tego "
-    "obiegu. Ogranicza ona tylko to, co wysyła wtyczka; podłogę chroni osobny ogranicznik "
-    "temperatury."
+    "Podłogówka zasilana wprost z kotła potrzebuje swojej najwyższej temperatury wody: wpisz ją "
+    "w ustawieniach obiegu."
 )
 RELOAD_SENTENCE = {
     "en": (

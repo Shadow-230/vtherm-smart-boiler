@@ -3314,19 +3314,19 @@
     },
     "relay_rests_off": {
       "title": "The boiler does not heat while control is off",
-      "description": "Control is off and the relay rests off while {zones} ask for heat or are near freezing: the boiler heats only through a thermostat wired to it, if any. Switch control on again, or change the relay's state after hand-back (Relay); you can also switch the relay in its own app."
+      "description": "Control is off and the relay rests off while {zones} ask for heat or are near freezing: the boiler heats only through a thermostat wired to it, if any. Switch control on again, or change the relay's state after hand-back under “Relay”; you can also switch the relay in its own app."
     },
     "relay_timer_seen": {
       "title": "The relay keeps switching off a fixed time after “on”",
-      "description": "{relay} switches off about {minutes} min after “on”, by its own timer or an automation; the plugin switches it on again each time. If it is the relay's timer, read its length in the relay's own settings and declare it (Relay); if an automation, change it."
+      "description": "{relay} switches off about {minutes} min after “on”, by its own timer or an automation; the plugin switches it on again each time. If it is the relay's timer, read its length in the relay's own settings and declare it under “Relay”; if an automation, change it."
     },
     "control_latched_relay_off": {
       "title": "Something else switches the relay: control stepped aside",
-      "description": "Something else keeps switching {relay} (an automation, its button, a person), so the plugin switched it off once and leaves it alone; without a thermostat wired to the boiler, heating stops. Declare the relay's state after a power cut and its timer (Relay), then switch control off and on."
+      "description": "Something else keeps switching {relay} (an automation, its button, a person), so the plugin switched it off once and leaves it alone; without a thermostat wired to the boiler, heating stops. Declare the relay's state after a power cut and its timer under “Relay”, then switch control off and on."
     },
     "control_latched_relay_on": {
       "title": "Something else switches the relay: control stepped aside",
-      "description": "Something else keeps switching {relay} (an automation, its button, a person), so the plugin switched it on once and leaves it alone: the boiler heats by its own setting, without room control. Declare the relay's state after a power cut and its timer (Relay), then switch control off and on."
+      "description": "Something else keeps switching {relay} (an automation, its button, a person), so the plugin switched it on once and leaves it alone: the boiler heats by its own setting, without room control. Declare the relay's state after a power cut and its timer under “Relay”, then switch control off and on."
     },
     "control_latched_relay_short_timer_off": {
       "title": "The relay switches itself off every few minutes: control stepped aside",

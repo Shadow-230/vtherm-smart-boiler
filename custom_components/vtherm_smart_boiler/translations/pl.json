@@ -3314,19 +3314,19 @@
     },
     "relay_rests_off": {
       "title": "Kocioł nie grzeje, gdy sterowanie jest wyłączone",
-      "description": "Sterowanie jest wyłączone, a przekaźnik spoczywa wyłączony, gdy {zones} proszą o ciepło albo grozi im mróz: kocioł grzeje tylko przez podłączony do niego termostat, jeśli jest. Włącz znów sterowanie albo zmień stan przekaźnika po oddaniu sterowania (Przekaźnik); możesz też przełączyć przekaźnik w jego własnej aplikacji."
+      "description": "Sterowanie jest wyłączone, a przekaźnik spoczywa wyłączony, gdy {zones} proszą o ciepło albo grozi im mróz: kocioł grzeje tylko przez podłączony do niego termostat, jeśli jest. Włącz znów sterowanie albo zmień stan przekaźnika po oddaniu sterowania w „Przekaźnik”; możesz też przełączyć przekaźnik w jego własnej aplikacji."
     },
     "relay_timer_seen": {
       "title": "Przekaźnik raz po raz wyłącza się po stałym czasie od „włącz”",
-      "description": "{relay} wyłącza się około {minutes} min po „włącz”, przez własny wyłącznik czasowy albo automatyzację; wtyczka za każdym razem włącza go znowu. Jeśli to wyłącznik czasowy przekaźnika, odczytaj jego długość we własnych ustawieniach przekaźnika i podaj ją (Przekaźnik); jeśli automatyzacja, zmień ją."
+      "description": "{relay} wyłącza się około {minutes} min po „włącz”, przez własny wyłącznik czasowy albo automatyzację; wtyczka za każdym razem włącza go znowu. Jeśli to wyłącznik czasowy przekaźnika, odczytaj jego długość we własnych ustawieniach przekaźnika i podaj ją w „Przekaźnik”; jeśli automatyzacja, zmień ją."
     },
     "control_latched_relay_off": {
       "title": "Coś innego przełącza przekaźnik: sterowanie się wycofało",
-      "description": "Coś innego raz po raz przełącza {relay} (automatyzacja, jego przycisk, człowiek), więc wtyczka raz go wyłączyła i zostawia w spokoju; bez termostatu podłączonego do kotła grzanie staje. Podaj stan przekaźnika po zaniku zasilania i jego wyłącznik czasowy (Przekaźnik), potem wyłącz i włącz sterowanie."
+      "description": "Coś innego raz po raz przełącza {relay} (automatyzacja, jego przycisk, człowiek), więc wtyczka raz go wyłączyła i zostawia w spokoju; bez termostatu podłączonego do kotła grzanie staje. Podaj stan przekaźnika po zaniku zasilania i jego wyłącznik czasowy w „Przekaźnik”, potem wyłącz i włącz sterowanie."
     },
     "control_latched_relay_on": {
       "title": "Coś innego przełącza przekaźnik: sterowanie się wycofało",
-      "description": "Coś innego raz po raz przełącza {relay} (automatyzacja, jego przycisk, człowiek), więc wtyczka raz go włączyła i zostawia w spokoju: kocioł grzeje według własnego ustawienia, bez sterowania pokojami. Podaj stan przekaźnika po zaniku zasilania i jego wyłącznik czasowy (Przekaźnik), potem wyłącz i włącz sterowanie."
+      "description": "Coś innego raz po raz przełącza {relay} (automatyzacja, jego przycisk, człowiek), więc wtyczka raz go włączyła i zostawia w spokoju: kocioł grzeje według własnego ustawienia, bez sterowania pokojami. Podaj stan przekaźnika po zaniku zasilania i jego wyłącznik czasowy w „Przekaźnik”, potem wyłącz i włącz sterowanie."
     },
     "control_latched_relay_short_timer_off": {
       "title": "Przekaźnik sam wyłącza się co kilka minut: sterowanie się wycofało",

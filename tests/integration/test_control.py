@@ -11162,7 +11162,7 @@ async def test_a_boiler_ignoring_heating_off_shows_the_blocker_until_off_and_on(
     with pytest.raises(ServiceValidationError) as err:
         await rig.switch(True)  # on already: refused, with the reason
     assert err.value.translation_key == "blocked_heating_off_ignored"
-    assert str(err.value).startswith("From the start of the session the boiler did not take")
+    assert str(err.value).startswith("The boiler (or the relay) did not take “heating off”")
     assert rig.gateway.setpoints() == []  # nothing written
     await rig.switch(False)
     await rig.switch(True)
