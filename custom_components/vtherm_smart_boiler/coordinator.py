@@ -194,6 +194,7 @@ from .core.long_run import (
     RoomLook,
     asks_for_heat,
     follow_long_run,
+    long_run_why,
     tally,
 )
 from .core.lowest_water import (
@@ -230,8 +231,9 @@ from .core.signal_check import (
     link_connected,
 )
 from .core.signals import SIGNAL_SPECS, GatewayOutdoor, Signal, SignalKind, history_band
-from .core.stops import StopsLook, look_at_stops
+from .core.stops import StopsLook, keep_calling_why, look_at_stops
 from .core.supply import circuit_return, circuit_supply
+from .core.why import Why
 from .core.zone_call import VtThresholds, ZoneCallView
 from .core.zone_call import zones_call as judge_zones
 from .core.zone_watch import every_zone_unknown_since, issue_due
@@ -545,6 +547,9 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         self.long_run = LongRun()
         self.long_run_totals: dict[str, float] = {}
         self._long_run_at: float | None = None
+        # I16.2: each event's evidence by the journal's subject, taken as it came on; the journal
+        # keeps it with the event's entry (live only: the journal's store keeps what was taken).
+        self.whys: dict[str, Why] = {}
         self._critical: dict[str, CriticalZone] = {}
         # I12.10: the critical zone's window rule — each room's own recent readings and where its
         # window stands (live only: empty after a restart).
@@ -1841,7 +1846,8 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         temperature is not trusted is not judged (I12, decision 8). I16.1: a room VT holds off —
         for its window, say — is watched for its window only; an underfloor room as its circuit
         lists it; whether anything asks for heat — VT's call as its helper shows it, the setpoint —
-        and whether the tank charges."""
+        and whether the tank charges. I16.2: as a class comes on, its evidence is taken for the
+        journal."""
         underfloor = {z.zone_id for z in installation.zones if z.emitter is EmitterType.UNDERFLOOR}
         # A room whose window hold runs is kept watched, though VT has not turned it back on yet.
         holding = {zone for zone, watch in self.long_run.watch if watch.window}
@@ -1855,6 +1861,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 window_since=zone.window_since,
                 underfloor=zone.zone_id in underfloor,
                 judged=zone.heating_enabled is True and not zone.room_sensor_lost,
+                demand=zone.demand,
             )
             for zone in zones.values()
             if zone.is_known(now, ZONE_MAX_AGE_S)
@@ -1899,6 +1906,17 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                     ", ".join(self.link.zone_names(self.long_run.rooms_named)),
                 )
             self._show_power_limit(found is LongRunClass.POWER_LIMIT)
+            run = self.long_run
+            self._keep_why(
+                "long_burn",
+                lambda: long_run_why(
+                    run,
+                    rooms,
+                    {room.zone_id: self.link.zone_name(room.zone_id) for room in rooms},
+                    _emitters(installation),
+                    self._outdoor_now(snapshot),
+                ),
+            )
         paused = self.long_run.paused_by
         if bool(paused) is not bool(before.paused_by):
             if paused:
@@ -1908,6 +1926,26 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 )
             else:
                 _LOGGER.info("The long burn's 'water too cool' judged again")
+
+    def _keep_why(self, subject: str, take: Callable[[], Why | None]) -> None:
+        """I16.2: an event's evidence, taken as it comes on — or none as it goes — for the
+        journal's entry; a failure to take it is logged and changes nothing else."""
+        self.whys.pop(subject, None)
+        try:
+            why = take()
+        except Exception:  # the why only tells: it never disturbs the monitor
+            _LOGGER.exception("The evidence of %s could not be taken", subject)
+            return
+        if why is not None:
+            self.whys[subject] = why
+
+    def _outdoor_now(self, snapshot: BoilerSnapshot) -> float | None:
+        """The outdoor temperature now, for an event's evidence (I16.2): the boiler's outdoor
+        sensor, else the weather entity's."""
+        outdoor = snapshot.number(Signal.OUTDOOR, self._max_age(Signal.OUTDOOR))
+        if outdoor is None and self.config.weather:
+            outdoor = weather_from_state(self.hass.states.get(self.config.weather)).value
+        return outdoor
 
     def _follow_windows(self, zones: Mapping[str, ZoneState], now: float) -> set[str]:
         """I12.10: each room's readings kept and its window followed at every look (the critical
@@ -2081,6 +2119,25 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         alarms.update(self.trends(now))
         self._follow_notices(snapshot, alarms, now)
         wall = self._follow_wall_thermostat(snapshot, now)
+        start = now - HISTORY_DAYS * DAY
+        stops = look_at_stops(self.history, now, start)
+        before = self.data.stops if self.data is not None else StopsLook()
+        if bool(stops.rooms_keep_calling) is not bool(before.rooms_keep_calling):
+            self._keep_why(
+                "rooms_keep_calling",
+                lambda: keep_calling_why(
+                    self.history,
+                    stops,
+                    now,
+                    start,
+                    zone_states,
+                    {zone: self.link.zone_name(zone) for zone in stops.rooms_keep_calling},
+                    _emitters(installation),
+                    self._outdoor_now(snapshot),
+                    snapshot.number(Signal.FLOW, self._max_age(Signal.FLOW)),
+                    self._water_setpoint(snapshot),
+                ),
+            )
         return MonitorData(
             now=now,
             snapshot=snapshot,
@@ -2098,7 +2155,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             lowest_water=self.lowest_water,
             wall_thermostat=wall,
             features_now=features_now,
-            stops=look_at_stops(self.history, now, now - HISTORY_DAYS * DAY),
+            stops=stops,
         )
 
     def configured_features(self) -> dict[Feature, FeatureState]:
@@ -3302,6 +3359,11 @@ def _mapping(value: object) -> dict[str, Any]:
 def _vt_call(state: State | None) -> bool | None:
     """VT's call as its helper shows it: on, off, or not known."""
     return None if state is None else {"on": True, "off": False}.get(state.state)
+
+
+def _emitters(installation: Installation) -> dict[str, str]:
+    """Each room's emitter as its circuit lists it, for an event's evidence (I16.2)."""
+    return {zone.zone_id: zone.emitter.value for zone in installation.zones}
 
 
 def _append(series: Series[Any], t: float, value: object, band: float = 0.0) -> None:

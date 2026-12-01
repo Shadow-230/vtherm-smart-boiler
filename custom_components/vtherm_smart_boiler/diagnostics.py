@@ -20,7 +20,9 @@ from . import feature_manager
 from .config_flow import picked_vt_thresholds
 from .coordinator import SmartBoilerCoordinator, async_read_control_state
 from .core.history import history_size
+from .core.journal import Kind
 from .core.parameters import ParameterKey, Source
+from .core.why import why_to_stored, without_names
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -99,6 +101,23 @@ def _zones_call(coordinator: SmartBoilerCoordinator, entry: ConfigEntry) -> dict
             for view in views
         },
     }
+
+
+def _whys(coordinator: SmartBoilerCoordinator) -> dict[str, Any]:
+    """I16.2: the last evidence the journal keeps of each kind of event — when it came on, what
+    it found and why — its rooms by their zones only, as everywhere here."""
+    journal = coordinator.journal
+    found: dict[str, Any] = {}
+    for entry in reversed(journal.entries if journal is not None else ()):
+        subject = entry.subject
+        if entry.kind is not Kind.ALARM_ON or entry.why is None or subject is None:
+            continue
+        found.setdefault(
+            subject,
+            {"at": entry.at, "reasons": list(entry.reasons)}
+            | why_to_stored(without_names(entry.why)),
+        )
+    return found
 
 
 def _parameters(coordinator: SmartBoilerCoordinator) -> dict[str, Any]:
@@ -209,6 +228,8 @@ async def async_get_config_entry_diagnostics(
                 "burning_s": coordinator.long_run.burning_s,
                 "kept": dict(coordinator.long_run_totals),
             },
+            # I16.2: the last evidence of each kind of event the journal keeps.
+            "why": _whys(coordinator),
             # P-90: where the user reset a measured building value, the moment it happened.
             "fit_since": {key.value: at for key, at in coordinator.fit_since.items()},
             "zones": {

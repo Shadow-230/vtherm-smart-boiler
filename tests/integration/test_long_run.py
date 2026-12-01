@@ -2,17 +2,21 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 
 import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
-from pytest_homeassistant.common import MockConfigEntry
+from homeassistant.setup import async_setup_component
+from pytest_homeassistant.common import CLIENT_ID, MockConfigEntry
 
 from custom_components.vtherm_smart_boiler.const import DOMAIN
 from custom_components.vtherm_smart_boiler.core.signals import Signal
+from custom_components.vtherm_smart_boiler.diagnostics import async_get_config_entry_diagnostics
 
 from .harness import FakeBoiler, FakeZones
+from .test_websocket import Client
 
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
 
@@ -277,3 +281,82 @@ async def test_a_room_vt_holds_off_for_its_window_still_pauses(
     state = sensor(hass)
     assert state.attributes["paused_by"] == []
     assert state.attributes["reason"] == "water_too_cool"
+
+
+def facts(raw: list[list[Any]]) -> dict[str, Any]:
+    return {key: value for key, value, _unit in raw}
+
+
+async def page(hass: HomeAssistant, hass_ws_client: Any, user: Any, credential: Any) -> Client:
+    """The page's connection, signed in now: a token made at the test's start has run out after
+    hours of frozen time."""
+    assert await async_setup_component(hass, "websocket_api", {})
+    refresh = await hass.auth.async_create_refresh_token(user, CLIENT_ID, credential=credential)
+    token = hass.auth.async_create_access_token(refresh)
+    return Client(await hass_ws_client(hass, access_token=token))
+
+
+async def test_the_why_of_a_long_burn_is_kept_with_its_journal_entry(
+    hass: HomeAssistant,
+    zones: FakeZones,
+    freezer: Any,
+    rig: Any,
+    hass_ws_client: Any,
+    hass_admin_user: Any,
+    hass_admin_credential: Any,
+) -> None:
+    """I16.2: as the long burn comes on, what the rule saw is kept with the journal's entry —
+    its class, the water's means, each room — and read by the page; a new class while it stays
+    on is an entry of its own, with its own. Both kept through a reload; the diagnostics carry
+    the last, without the rooms' names or their IDs."""
+    entry, boiler = rig
+    await burn(hass, entry, freezer, boiler, zones, 3.25, HOLDING)
+    client = await page(hass, hass_ws_client, hass_admin_user, hass_admin_credential)
+
+    async def raised() -> list[dict[str, Any]]:
+        reply = await client.ask("journal")
+        return [
+            e
+            for e in reply["result"]["entries"]
+            if e["kind"] == "alarm_on" and e["subject"] == "long_burn"
+        ]
+
+    (on,) = await raised()
+    assert (on["level"], on["reasons"]) == ("warning", ["room_not_warming"])
+    found = facts(on["why"]["facts"])
+    assert found["finding"] == "room_not_warming"
+    assert (found["flow_mean"], found["setpoint_mean"], found["modulation_mean"]) == (45, 45, 60)
+    assert found["run_length"] >= 3 * 3600
+    rows = {row["key"]: row for row in on["why"]["rows"]}
+    living = rows[zones.entities["living"]]
+    assert living["label"] == "fake living"
+    assert facts(living["facts"]) == {
+        "emitter": "radiator",
+        "deficit": 2.0,
+        "demand": 100.0,
+        "rise": 0.0,
+        "over": 10800.0,
+        "status": "short_not_warming",
+    }
+    assert facts(rows[zones.entities["bedroom"]]["facts"])["status"] == "fine"
+    assert on["why"]["rows"][0]["key"] == zones.entities["living"]  # the room named first
+
+    await burn(hass, entry, freezer, boiler, zones, 0.1, HOLDING, bedroom=20.0, bedroom_valve=100)
+    client = await page(hass, hass_ws_client, hass_admin_user, hass_admin_credential)
+    first, second = await raised()
+    assert second["reasons"] == ["water_too_cool"]
+    assert facts(second["why"]["facts"])["finding"] == "water_too_cool"
+    assert first == on
+
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert await raised() == [first, second]  # read back from the journal's store
+
+    result = await async_get_config_entry_diagnostics(hass, entry)
+    why = result["why"]["long_burn"]
+    assert why["reasons"] == ["water_too_cool"]
+    assert facts(why["facts"])["finding"] == "water_too_cool"
+    assert all("label" not in row for row in why["rows"])
+    text = json.dumps(result["why"])
+    for gone in (*zones.entities.values(), "fake living", "fake bedroom"):
+        assert gone not in text
