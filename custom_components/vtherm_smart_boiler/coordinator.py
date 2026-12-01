@@ -231,7 +231,8 @@ from .core.signal_check import (
 from .core.signals import SIGNAL_SPECS, GatewayOutdoor, Signal, SignalKind, history_band
 from .core.stops import StopsLook, look_at_stops
 from .core.supply import circuit_return, circuit_supply
-from .core.zone_call import VtThresholds, ZoneCallView, zones_call
+from .core.zone_call import VtThresholds, ZoneCallView
+from .core.zone_call import zones_call as judge_zones
 from .core.zone_watch import every_zone_unknown_since, issue_due
 from .forecasts import ForecastRecorder
 from .transport.entities import (
@@ -2259,7 +2260,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         history kept. Information only, worked out when asked (the page, the diagnostics)."""
         picked = picked or {}
         thresholds = read_vt_thresholds(self.hass, picked.get("devices"), picked.get("power"))
-        return thresholds, zones_call(self.link.zone_loads(), thresholds, self.history, now)
+        return thresholds, judge_zones(self.link.zone_loads(), thresholds, self.history, now)
 
     def control_now(self) -> ControlOptions:
         """The control options as they apply now: the curve's outdoor mean (I13.8) from the rooms

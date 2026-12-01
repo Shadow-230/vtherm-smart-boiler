@@ -138,12 +138,9 @@ def by_power(zone: ZoneLoad, threshold_w: float | None) -> ThresholdCall:
 
 
 def _rank(found: ThresholdCall) -> float:
-    """Lower calls more readily: yes, then the lower share."""
-    if found.answer is CallAnswer.YES:
-        return 0.0
-    if found.answer is CallAnswer.FROM and found.from_demand is not None:
-        return found.from_demand
-    return 2.0
+    """Of the thresholds that let a zone call, lower calls more readily: yes (at any demand),
+    then the lower share."""
+    return 0.0 if found.from_demand is None else found.from_demand
 
 
 def zone_call(zone: ZoneLoad, thresholds: VtThresholds) -> ZoneCall:
