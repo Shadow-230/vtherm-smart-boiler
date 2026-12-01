@@ -33,13 +33,16 @@ from typing import Any
 
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
 from options import BASE_GATEWAY, VT_HELPER
-from walk import WsCmd, save_page, shown
+from walk import MAX_SHOWINGS, WsCmd, save_page, shown
 
 Rest = Callable[[str, str, dict[str, Any] | None], Awaitable[tuple[int, Any]]]
 State = Callable[[str], Awaitable[dict[str, Any] | None]]
 # ("menu", option), ("form", step_id, answers), or ("form?", step_id, answers) for a form shown
-# again only where an answer revealed more of it; a form's other fields keep what it shows.
+# again only where an answer revealed more of it; a form's other fields keep what it shows. I15.4:
+# ("panels", answers) — the boiler's panels on the menu, each with the answers it asks.
 Step = tuple[Any, ...]
+# I15.4: the boiler's panels, in the menu's order (the plugin's ``config_flow.PANELS``).
+PANELS = ("heating", "hot_water", "faults", "gas_power", "wired_thermostat")
 
 FLOW = "/api/config/config_entries/flow"
 ENTRIES = "/api/config/config_entries/entry"
@@ -123,6 +126,9 @@ async def run_flow(
     try:
         for step in steps:
             kind, name = step[0], step[1]
+            if kind == "panels":
+                d = await answer_panels(rest, handler, d, dict(name))
+                continue
             if kind == "form?":
                 if d.get("type") != "form" or d.get("step_id") != name:
                     continue
@@ -150,6 +156,35 @@ async def run_flow(
         if d.get("type") in ("form", "menu") and d.get("flow_id"):
             await rest("DELETE", f"{FLOW}/{d['flow_id']}", None)
         raise
+
+
+async def answer_panels(
+    rest: Rest, handler: str, d: dict[str, Any], answers: dict[str, Any]
+) -> dict[str, Any]:
+    """I15.4: the boiler's panels the menu offers, in its order, each answered with what it shows
+    and the ``answers`` it asks — shown again where an answer revealed more of it. Every answer
+    must be asked by one of them."""
+    asked: set[str] = set()
+    for panel in PANELS:
+        if d.get("type") != "menu" or panel not in (d.get("menu_options") or []):
+            continue
+        _status, d = await rest("POST", f"{FLOW}/{d['flow_id']}", {"next_step_id": panel})
+        for _showing in range(MAX_SHOWINGS):
+            if d.get("type") != "form" or d.get("step_id") != panel:
+                break
+            here = {k: v for k, v in answers.items() if k in {f["name"] for f in d["data_schema"]}}
+            asked |= here.keys()
+            flow_id = d["flow_id"]
+            _status, d = await rest("POST", f"{FLOW}/{flow_id}", shown(d) | here)
+            if d.get("errors"):
+                d.setdefault("flow_id", flow_id)
+                raise FlowError(f"{handler}: panel {panel} refused: {_where(d)}")
+        if d.get("type") != "menu":
+            raise FlowError(f"{handler}: panel {panel} did not return to the menu: {_where(d)}")
+    missing = sorted(set(answers) - asked)
+    if missing:
+        raise FlowError(f"{handler}: no panel asked {missing}: {_where(d)}")
+    return d
 
 
 def vt_central() -> list[Step]:
@@ -265,18 +300,27 @@ def _sb_common(connection: str, mode: str, boiler_type: str = "combi") -> list[S
         (
             "form",
             "connection",
-            {"connection": connection, "heat_source": "gas", "type": boiler_type},
+            # The boiler's technology (the owner's decision of 2026-11-30; "condensing" before),
+            # beside its type since I15.4.
+            {
+                "connection": connection,
+                "heat_source": "gas",
+                "type": boiler_type,
+                "technology": "condensing",
+            },
         ),
-        # The boiler's technology (the owner's decision of 2026-11-30; "condensing" before).
-        ("form", "mode", {"control_mode": mode, "technology": "condensing", "dhw_priority": True}),
+        ("form", "mode", {"control_mode": mode}),
         ("form", "name", {"name": "Smart Boiler", "level": "advanced"}),
     ]
 
 
+# I15.4: hot water's priority, the mode panel's before, in "Hot water" — every role's boiler
+# heats hot water.
+HOT_WATER = {"dhw_priority": True}
+
+
 def _sb_circuit() -> list[Step]:
     return [
-        ("menu", "boiler"),
-        ("form", "boiler", {}),
         ("menu", "circuit_1"),
         # I14.1: the simulator's circuit feeds no underfloor loops without a mixer.
         ("form", "circuit", {"control": "unmixed_shared", "unmixed_underfloor": "no"}),
@@ -304,8 +348,7 @@ def sb_gateway(role: str, wall_setpoint: bool) -> list[Step]:
         ("menu", "interface"),
         ("form", "interface", interface),
         ("form?", "interface", interface),  # with a thermostat its own setpoint, shown again
-        ("menu", "signals"),
-        ("form", "signals", signals),
+        ("panels", signals | HOT_WATER),
         *_sb_circuit(),
         ("menu", "control_curve"),
         ("form", "control_curve", CURVE),
@@ -324,8 +367,7 @@ def sb_relay() -> list[Step]:
         *_sb_common("relay", "on_off"),
         ("menu", "interface"),
         ("form", "interface", {}),
-        ("menu", "signals"),
-        ("form", "signals", {"relay_reads_boiler": False, **reads}),
+        ("panels", {"relay_reads_boiler": False, **reads} | HOT_WATER),
         *_sb_circuit(),
         ("menu", "control"),
         (
@@ -365,8 +407,7 @@ def sb_entity() -> list[Step]:
         *_sb_common("other_entity", "full"),
         ("menu", "interface"),
         ("form", "interface", {"topology": "virtual"}),
-        ("menu", "signals"),
-        ("form", "signals", SIGNALS | {"ch_setpoint": "sensor.boiler_sim_ch_setpoint"}),
+        ("panels", SIGNALS | {"ch_setpoint": "sensor.boiler_sim_ch_setpoint"} | HOT_WATER),
         *_sb_circuit(),
         ("menu", "control"),
         ("form", "control_entity", control),

@@ -41,8 +41,8 @@ steruje zaworami ani pompami ciepła i nie wysyła żadnych danych poza twój Ho
 
 - **Monitorowanie, a sterowanie, kiedy zechcesz.** Obserwuje kocioł — cykle pracy palnika i ich
   długość, kondensację, pobory ciepłej wody, gaz na stopniodzień, problemy z sygnałami — a po
-  7 dniach danych daje werdykt, czy sterowanie się opłaca. Dopóki nie włączysz sterowania, kocioł
-  pracuje jak dotąd; włączyć je możesz od pierwszego dnia.
+  7 dniach danych stawia mu diagnozę: w porządku albo warto się przyjrzeć i dlaczego. Dopóki nie
+  włączysz sterowania, kocioł pracuje jak dotąd; włączyć je możesz od pierwszego dnia.
 - **Temperatura wody zależna od pogody** według krzywej, którą wpisujesz, ograniczona najniższą
   i najwyższą temperaturą wody oraz maksimum każdego obiegu.
 - **Grzanie włącza się i wyłącza tak, jak decyduje VT:** kocioł centralny VT, z własnymi progami
@@ -66,7 +66,7 @@ steruje zaworami ani pompami ciepła i nie wysyła żadnych danych poza twój Ho
 
 - **Czy mój kocioł taktuje?** Wskaż sygnały kotła i zostaw sterowanie wyłączone: monitor liczy
   starty na godzinę, długość cykli pracy palnika, udział kondensacji i gaz na stopniodzień, a jego
-  werdykt mówi, czy warto włączyć sterowanie. Nic nie trafia do kotła.
+  diagnoza mówi prostymi słowami, co znaczy każda liczba. Nic nie trafia do kotła.
 - **Kocioł OpenTherm i VT w każdym pomieszczeniu.** Wtyczka ustawia temperaturę wody według
   temperatury na zewnątrz i włącza oraz wyłącza grzanie tak, jak decyduje kocioł centralny VT —
   przez OpenTherm Gateway, ESPHome OpenTherm albo EMS-ESP. Z termostatem ściennym na bramce kocioł
@@ -115,7 +115,7 @@ użytkownika][guide] · 🇬🇧 [User guide][guide-en]:
 | Co chcesz wiedzieć | Gdzie w przewodniku |
 |---|---|
 | Co jest potrzebne, jak zainstalować, pierwsze ustawienia | [1–3][guide] |
-| Jak to działa: werdykt, włączanie i wyłączanie grzania, temperatura wody, mróz (po stronie VT), obiegi, algorytmy stref | [4][guide-how] |
+| Jak to działa: diagnoza kotła, włączanie i wyłączanie grzania, temperatura wody, mróz (po stronie VT), obiegi, algorytmy stref | [4][guide-how] |
 | Jak podłączyć kocioł i co robi oddanie sterowania przy każdym połączeniu | [5][guide-connect] |
 | Bezpieczeństwo: oddanie sterowania, inne sterowniki, utrata łączności, świeżość danych | [6][guide-safety] |
 | Co znaczy każdy alarm i zgłoszenie w Naprawach | [7][guide-alarms] |

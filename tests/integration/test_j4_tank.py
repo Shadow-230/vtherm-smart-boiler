@@ -422,6 +422,95 @@ async def test_z4_fails_on_a_fourth_try(bench: Bench, monkeypatch: pytest.Monkey
     assert any(n.startswith("FAIL the raise and three returns") for n in r.notes), r.notes
 
 
+async def test_z6_finds_a_late_raise_apart_from_its_wait(
+    bench: Bench, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """L29 (J4 on qas 65d4f8d): the raise written 30 s after the run was taken. The runner's
+    90-s wait reads it — no failure of its own —, and the raise's delay fails alone, with the
+    times of the action's dispatch, the raise's call and the answer."""
+    from homeassistant.core import callback
+    from homeassistant.helpers.event import async_call_later
+
+    from custom_components.vtherm_smart_boiler.heat_now import HeatNow, Pending
+
+    run = HeatNow._async_run
+
+    async def late(self: HeatNow, pending: Pending) -> None:
+        due = asyncio.Event()
+
+        @callback
+        def now(_at: datetime) -> None:
+            due.set()
+
+        async_call_later(self._hass, 30, now)
+        await due.wait()
+        await run(self, pending)
+
+    monkeypatch.setattr(HeatNow, "_async_run", late)
+
+    async def restart(r: Any) -> None:
+        await bench.restart(crash=True)
+
+    monkeypatch.setattr(bench.tank, "restart_killed", restart)
+    r = await bench.scenario("Z6")
+    failed = [n for n in r.notes if n.startswith("FAIL ")]
+    assert len(failed) == 1, r.notes
+    assert failed[0].startswith("FAIL the raise written in time (at most 10 s): 30.0 s after"), (
+        failed
+    )
+    assert "the action dispatched +0.0 s, the raise called +30.0 s" in failed[0], failed
+    assert any(n.startswith("ok   raised to 56.0 °C (30 s after the answer)") for n in r.notes)
+
+
+async def test_the_raise_is_written_before_the_action_answers(
+    bench: Bench, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The bound L29's check holds the raise to rests on this: the run's first step is the
+    write, started at once, so the simulator has logged the raise once the action has answered
+    — the clock not moved, nothing else run —, at the time the plugin took the run; and the
+    plugin's line for it is one the diagnosis keeps."""
+    import logging
+    import re
+
+    caplog.set_level(logging.INFO, logger="custom_components.vtherm_smart_boiler")
+    r = bench.runner()
+    await bench.tank.tank_base(r)
+    tank = bench.hass.data["boiler_sim"].sim.tank
+    count = tank.write_count
+    await bench.hass.services.async_call(
+        DOMAIN, bench.tank.SERVICE, {"config_entry_id": bench.entry.entry_id}, blocking=True
+    )
+    pending = bench.entry.runtime_data.heat_now.pending
+    assert tank.write_count == count + 1
+    assert tank.writes[-1] == (pending.started_at, bench.tank.RAISED)
+    raising = [rec.getMessage() for rec in caplog.records if "raising" in rec.getMessage()]
+    assert len(raising) == 1
+    assert re.search(bench.tank.HEAT_NOW_LOG, raising[0])
+    assert await bench.ha.until(lambda: bench.tank.phase_is(r, "done"), 600, 5) is not None
+
+
+def test_a_failed_heat_now_scenario_keeps_the_plugins_heat_now_lines(j4: Any) -> None:
+    """L29: Z1, Z4, Z5 and Z6 keep the plugin's "Heat now:" lines in their diagnosis, besides
+    its warnings and errors; the other scenarios keep these alone."""
+    from datetime import UTC
+
+    run, tank, _setup = j4
+    assert {sid for sid, kept in run.DIAGNOSIS_LINES.items() if kept == tank.HEAT_NOW_LOG} == {
+        "Z1",
+        "Z4",
+        "Z5",
+        "Z6",
+    }
+    since = datetime(2026, 11, 30, 20, 2, 5, tzinfo=UTC)
+    kept = run.diagnosis_log(since, "ha-test-6", run.DIAGNOSIS_LINES.get("Z6"))
+    assert kept == (
+        "docker logs --since 2026-11-30T20:02:05Z ha-test-6 2>&1 | grep -a vtherm_smart_boiler"
+        " | grep -a -E 'WARNING|ERROR|Heat now:|heat-now run' | cut -c1-240 | tail -40"
+    )
+    plain = run.diagnosis_log(since, "ha-test-6", run.DIAGNOSIS_LINES.get("Z7"))
+    assert plain.endswith("| grep -a -E 'WARNING|ERROR' | cut -c1-240 | tail -12")
+
+
 async def test_z7_fails_where_a_gateways_true_0_is_unknown(
     bench: Bench, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -467,8 +556,15 @@ def test_the_runners_numbers_are_the_plugins_and_the_simulators(j4: Any) -> None
 
     from custom_components.vtherm_smart_boiler.core import alarms
     from custom_components.vtherm_smart_boiler.core import heat_now as law
+    from custom_components.vtherm_smart_boiler.heat_now import SERVICE
+    from custom_components.vtherm_smart_boiler.transport.writers import WRITE_TIMEOUT_S
 
     _run, tank, _setup = j4
+    assert tank.SERVICE == SERVICE
+    # L29: the raise's bound is the plugin's write timeout; the runner reads the raise while the
+    # held run still waits for its charge.
+    assert tank.RAISE_WITHIN_S == WRITE_TIMEOUT_S
+    assert tank.RAISE_WITHIN_S < tank.RAISE_WAIT_S < law.WAIT_FOR_CHARGE_S
     assert tank.RUNS_PER_DAY == law.RUNS_PER_DAY
     assert tank.DAY == law.WINDOW_S
     assert tank.COOLDOWN_S == law.COOLDOWN_S

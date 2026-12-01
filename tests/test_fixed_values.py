@@ -29,10 +29,12 @@ from custom_components.vtherm_smart_boiler.core import (
     critical_zone,
     curve,
     daily,
+    diagnosis,
     guards,
     hand_back,
     heat,
     limits,
+    long_run,
     lowest_water,
     metrics,
     readings,
@@ -40,7 +42,6 @@ from custom_components.vtherm_smart_boiler.core import (
     season,
     signal_check,
     stops,
-    verdict,
     zone_watch,
 )
 from custom_components.vtherm_smart_boiler.core import heat_now as core_heat_now
@@ -185,6 +186,12 @@ ROWS: list[tuple[str, Any, Any]] = [
     ("a room short by 0.5 K or more", stops.BELOW_K, 0.5),
     ("the shares over the last day", stops.SHARE_S, 24 * H),
     ("a share rests on 1 h known at least", stops.MIN_KNOWN_S, H),
+    # I16.1: the long burn put right (the scope's table with I16.5).
+    ("readings meet a threshold within 0.005 K", readings.READING_TOLERANCE_K, 0.005),
+    ("long burn: an underfloor room judged over 6 h", long_run.UNDERFLOOR_RUN_S, 6 * H),
+    ("long burn: a window open over 10 min pauses it", long_run.WINDOW_PAUSE_S, 600.0),
+    ("long burn: the window's hold at most 1 h", long_run.WINDOW_HOLD_S, H),
+    ("long burn: 6 h for an underfloor room", long_run.UNDERFLOOR_WINDOW_HOLD_S, 6 * H),
     # I14.14: the monitor's judgements, with no field.
     ("frequent starts: the alarm above 12 in an hour", alarms.DEFAULT_FREQUENT_STARTS_PER_HOUR, 12),
     # The owner's decision of 2026-11-30: the monitor on the published evidence.
@@ -215,56 +222,56 @@ ROWS: list[tuple[str, Any, Any]] = [
     ("VT's minimal activation 60 s for gas", metrics.GAS_CYCLE_ADVICE.min_on_s, 60.0),
     ("a VT cycle under 20 min warned for oil", metrics.OIL_CYCLE_ADVICE.shortest_cycle_min, 20.0),
     ("VT's minimal activation 240 s for oil", metrics.OIL_CYCLE_ADVICE.min_on_s, 240.0),
-    ("the verdict: 7 days of data first", config.MONITORING_DAYS, 7.0),
-    ("the verdict: then the latest 28 days", config.VERDICT_WINDOW_DAYS, 28),
-    # 2026-11-30, the verdict on the published evidence (scope.md's rows; literature.md).
+    ("the diagnosis: 7 days of data first", config.MONITORING_DAYS, 7.0),
+    ("the diagnosis: then the latest 28 days", config.DIAGNOSIS_WINDOW_DAYS, 28),
+    # 2026-11-30, the checks on the published evidence (scope.md's rows; literature.md).
     # The TEST trial of heat-loss meters: 7 days ±33 %, 21 days 15-28 %; Annex 71's 3 weeks.
-    ("the verdict: firm from 21 days with heating", verdict.FIRM_HEATING_DAYS, 21),
+    ("the diagnosis: firm from 21 days with heating", diagnosis.FIRM_HEATING_DAYS, 21),
     # The owner's decision of 2026-11-30: by outdoor band to a reference season (Landry et al.
     # 2016's bins); the average season of Reg. 811/2013, Annex VII, Table 12, until 52 weeks of
     # days are kept, then the house's own year up to 15 C; 60 % seen the plugin's choice.
-    ("the verdict's outdoor bands: 5 K", season.BAND_K, 5),
+    ("the diagnosis's outdoor bands: 5 K", season.BAND_K, 5),
     ("the average season: 4,910 hours", sum(season.AVERAGE_SEASON.values()), 4910),
     ("the house's own year from 52 weeks kept", season.FULL_YEAR_S, 364 * DAY),
     ("the house's own year up to 15 C", season.SEASON_TOP, 15),
-    ("the verdict: firm from 60 % of the season seen", season.FIRM_SEASON_SEEN, 0.6),
+    ("the diagnosis: firm from 60 % of the season seen", season.FIRM_SEASON_SEEN, 0.6),
     # The plugin's own (searched, nothing found): the 3-of-4 rule.
-    ("not worth it: 3 of 4 criteria judged", verdict.CRITERIA_JUDGED_CONDENSING, 3),
-    ("not worth it: 2 of 3 without condensing", verdict.CRITERIA_JUDGED_NON_CONDENSING, 2),
+    ("fine: 3 of 4 checks made", diagnosis.CHECKS_NEEDED_CONDENSING, 3),
+    ("fine: 2 of 3 without condensing", diagnosis.CHECKS_NEEDED_NON_CONDENSING, 2),
     # ASHRAE 103: 1.3-1.4 starts an hour over a season, 2 at most (NISTIR 6913; DOE 1997).
     (
-        "the verdict: few starts up to 1.5 an hour",
-        verdict.VerdictOptions().few_starts_per_hour,
+        "the diagnosis: few starts up to 1.5 an hour",
+        diagnosis.DiagnosisOptions().few_starts_per_hour,
         1.5,
     ),
     (
-        "the verdict: frequent starts above 3",
-        verdict.VerdictOptions().frequent_starts_per_hour,
+        "the diagnosis: frequent starts above 3",
+        diagnosis.DiagnosisOptions().frequent_starts_per_hour,
         3.0,
     ),
     # EST/GASTEC 2009, Appendix B: 322 %·s per start, the 17 s of cross-light and stabilising.
     ("the start loss: 3.2 s of full input a start", metrics.START_LOSS_S, 3.2),
     ("the start loss: and 17 s of light-up", metrics.START_LIGHT_UP_S, 17.0),
     # About what a controls upgrade gains (CEE 2018: 1.9 %; control classes 1-4 %, BRE 2017).
-    ("the start loss: a problem from 1 %", verdict.VerdictOptions().start_loss_limit, 0.01),
+    ("the start loss: a problem from 1 %", diagnosis.DiagnosisOptions().start_loss_limit, 0.01),
     # The EST/GASTEC trial's Table 3: 1.5 % lost at 3 minutes (Bennett et al. 2019).
     ("burns under 3 minutes shown apart", metrics.VERY_SHORT_BURN_S, 180.0),
     # Below the dew point "for the majority of the year" (BEIS 2022).
-    ("little condensing: under half", verdict.VerdictOptions().low_condensing_share, 0.5),
+    ("little condensing: under half", diagnosis.DiagnosisOptions().low_condensing_share, 0.5),
     # About 6 points under outdoor reset's 96 / 90 / 80 % (Butcher 2004).
-    ("good condensing: 90 % for gas", verdict.good_condensing_for("gas"), 0.9),
-    ("good condensing: 85 % for LPG", verdict.good_condensing_for("lpg"), 0.85),
-    ("good condensing: 75 % for oil", verdict.good_condensing_for("oil"), 0.75),
-    ("good condensing: gas's for a fuel not said", verdict.good_condensing_for(None), 0.9),
+    ("good condensing: 90 % for gas", diagnosis.good_condensing_for("gas"), 0.9),
+    ("good condensing: 85 % for LPG", diagnosis.good_condensing_for("lpg"), 0.85),
+    ("good condensing: 75 % for oil", diagnosis.good_condensing_for("oil"), 0.75),
+    ("good condensing: gas's for a fuel not said", diagnosis.good_condensing_for(None), 0.9),
     # A minimum of about 0.3 / 0.15 times the design load over a reference season (Ecodesign,
     # derived); 0.5: a plant size ratio above 3 at a 1:6 turndown (Bennett and Elwell 2020).
-    ("the load: often below from 30 %", verdict.VerdictOptions().below_min_power_share, 0.3),
+    ("the load: often below from 30 %", diagnosis.DiagnosisOptions().below_min_power_share, 0.3),
     (
         "the load: rarely below under 10 %",
-        verdict.VerdictOptions().rarely_below_min_power_share,
+        diagnosis.DiagnosisOptions().rarely_below_min_power_share,
         0.1,
     ),
-    ("the load: a large boiler from half", verdict.VerdictOptions().large_min_power, 0.5),
+    ("the load: a large boiler from half", diagnosis.DiagnosisOptions().large_min_power, 0.5),
     # I14.21: the built-in "heat now" (the owner's script of 2026-11-30).
     ("heat now: the switch-on difference + 1 K", core_heat_now.STEP_K, 1.0),
     ("heat now: 5 K where no difference is known", core_heat_now.DEFAULT_DIFFERENCE_K, 5.0),

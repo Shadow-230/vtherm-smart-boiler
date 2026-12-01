@@ -1,6 +1,7 @@
-// What the Status and alarms tab shows, read from the plugin's own entities: the verdict's
-// reasons in order, the alarms with the active ones first, the signals' health and the building
-// values with where they come from. Nothing is judged here: the plugin's entities say it all.
+// What the Status and alarms tab shows, read from the plugin's own entities: the boiler
+// diagnosis's reasons in order and what each means, the alarms with the active ones first, the
+// signals' health and the building values with where they come from. Nothing is judged here:
+// the plugin's entities say it all; the page only puts their figures into words.
 import { numberOf } from "./format";
 import type { HassEntity } from "./types";
 
@@ -23,7 +24,7 @@ export function entityText(
   return text || fallback;
 }
 
-// ---------------------------------------------------------------------------------- the verdict
+// ------------------------------------------------------------------------- the boiler diagnosis
 
 export type ReasonKind = "problem" | "info" | "missing" | "data" | "fine";
 
@@ -32,7 +33,8 @@ export interface ReasonInfo {
   kind: ReasonKind;
   value: number | null;
   limit: number | null;
-  changed_by_control?: boolean;
+  /** For a value between two limits, the upper one (the lower one is `limit`). */
+  upper?: number;
   detail?: string;
   /** I13.5: beside the start loss, the share of burns under 3 minutes (0–1). */
   very_short_share?: number;
@@ -40,21 +42,64 @@ export interface ReasonInfo {
   short_share?: number;
   /** Beside the condensing share, the mean return during heating burns, in the system's unit. */
   mean_return?: number;
+  /** Beside the condensing share, the return below which the boiler condenses, in the system's
+   * unit. */
+  condensing_return?: number;
   /** Beside the load, the boiler's lowest output against the house's design load (0–1). */
   min_to_design?: number;
+  /** Beside the load, the outdoor temperature above which the house needs less than the
+   * boiler's lowest output, in the system's unit. */
+  crossover?: number;
+  /** Beside the load, the boiler's lowest output (kW). */
+  min_power_kw?: number;
+  /** Beside the load, the heating burn time a start, on average (minutes). */
+  mean_burn_min?: number;
+  /** I16.4: beside the starts, the window's starts by trigger. */
+  triggers?: StartSplit;
+  /** ... and, where frequent or in between, their likely cause (`core/starts.py`'s `Cause`). */
+  cause?: string;
+}
+
+/** The starts of a window by trigger (`core/starts.py`'s `StartSplit`): VT's call, the burner's
+ * own restart, right after hot water, not told; and the short calls from one or two rooms. */
+export interface StartSplit {
+  call: number;
+  restart: number;
+  hot_water: number;
+  unknown: number;
+  short_calls: number;
+}
+
+function startSplit(raw: unknown): StartSplit | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const r = raw as Record<string, unknown>;
+  const keys = ["call", "restart", "hot_water", "unknown", "short_calls"] as const;
+  if (!keys.every((key) => typeof r[key] === "number")) return null;
+  return Object.fromEntries(keys.map((key) => [key, r[key]])) as unknown as StartSplit;
 }
 
 const KIND_ORDER: ReasonKind[] = ["problem", "info", "missing", "data", "fine"];
-const FIGURES = ["very_short_share", "short_share", "mean_return", "min_to_design"] as const;
+const FIGURES = [
+  "upper",
+  "very_short_share",
+  "short_share",
+  "mean_return",
+  "condensing_return",
+  "min_to_design",
+  "crossover",
+  "min_power_kw",
+  "mean_burn_min",
+] as const;
 
-/** How a reason's value and limit read: days, a count, starts per hour, a share (0–1) shown as
+/** How a reason's value and limits read: days, a count, starts per hour, a share (0–1) shown as
  * a percentage, or the fuel lost to starts (0–1) as a percentage with a decimal — the codes of
- * `core/verdict.py`. */
+ * `core/diagnosis.py`. */
 export const REASON_UNITS: Record<string, "days" | "count" | "per_hour" | "share" | "loss"> = {
   monitored_days: "days",
   heating_burns: "count",
-  criteria_judged: "count",
+  checks_made: "count",
   frequent_starts: "per_hour",
+  some_starts: "per_hour",
   few_starts: "per_hour",
   start_loss_high: "loss",
   start_loss_low: "loss",
@@ -64,58 +109,69 @@ export const REASON_UNITS: Record<string, "days" | "count" | "per_hour" | "share
   load_often_below_min_power: "share",
   load_below_min_fast_cycles: "share",
   load_below_min_large_boiler: "share",
+  load_sometimes_below_min_power: "share",
   load_rarely_below_min_power: "share",
 };
 
-/** The verdict's reasons from its sensor's attributes, problems first, then information, what
- * could not be judged, what data is missing, and what is fine — each kind in the plugin's own
+/** The diagnosis's reasons from its sensor's attributes, problems first, then information, what
+ * could not be checked, what data is missing, and what is fine — each kind in the plugin's own
  * order — each with the figures beside it that its sensor gives. */
-export function verdictReasons(entity: HassEntity | undefined): ReasonInfo[] {
+export function diagnosisReasons(entity: HassEntity | undefined): ReasonInfo[] {
   const reasons = entity?.attributes.reasons;
   if (!Array.isArray(reasons)) return [];
   const read = reasons.flatMap((reason): ReasonInfo[] => {
     if (typeof reason !== "object" || reason === null) return [];
     const r = reason as Record<string, unknown>;
     if (typeof r.code !== "string" || !KIND_ORDER.includes(r.kind as ReasonKind)) return [];
+    const triggers = startSplit(r.triggers);
     return [
       {
         code: r.code,
         kind: r.kind as ReasonKind,
         value: typeof r.value === "number" ? r.value : null,
         limit: typeof r.limit === "number" ? r.limit : null,
-        ...(typeof r.changed_by_control === "boolean" ? { changed_by_control: r.changed_by_control } : {}),
         ...(typeof r.detail === "string" ? { detail: r.detail } : {}),
         ...Object.fromEntries(FIGURES.flatMap((key) => (typeof r[key] === "number" ? [[key, r[key]]] : []))),
+        ...(triggers ? { triggers } : {}),
+        ...(typeof r.cause === "string" ? { cause: r.cause } : {}),
       },
     ];
   });
   return KIND_ORDER.flatMap((kind) => read.filter((r) => r.kind === kind));
 }
 
-/** What the verdict rests on: whether it is provisional — on fewer than 21 days with heating,
+/** What the diagnosis rests on: whether it is provisional — on fewer than 21 days with heating,
  * or less than 60 % of its reference season seen — its days with heating, the share of the
- * season not seen yet (0–1) and which season that is; `null` where its sensor says none of it. */
-export interface VerdictSeason {
+ * season not seen yet (0–1) and which season that is, the days under control it covers (I15.3),
+ * and whether the hot-water split of the burns is a guess; `null` where its sensor says none of
+ * it. */
+export interface DiagnosisBasis {
   provisional: boolean;
   heatingDays: number | null;
   unseen: number | null;
   reference: string | null;
+  underControl: number | null;
+  splitGuessed: boolean;
 }
 
-export function verdictSeason(entity: HassEntity | undefined): VerdictSeason | null {
+export function diagnosisBasis(entity: HassEntity | undefined): DiagnosisBasis | null {
   const attributes = entity?.attributes;
   if (!attributes) return null;
-  const found: VerdictSeason = {
+  const found: DiagnosisBasis = {
     provisional: attributes.provisional === true,
     heatingDays: numberAttribute(attributes.heating_days),
     unseen: numberAttribute(attributes.season_unseen),
     reference: typeof attributes.season_reference === "string" ? attributes.season_reference : null,
+    underControl: numberAttribute(attributes.days_under_control),
+    splitGuessed: attributes.burn_split_guessed === true,
   };
-  return found.provisional || found.heatingDays != null || found.unseen != null ? found : null;
+  const known = found.heatingDays != null || found.unseen != null || found.underControl != null;
+  return found.provisional || found.splitGuessed || known ? found : null;
 }
 
 /** I13.4: the boiler's lowest and highest output against the house's design load, as the
- * verdict's sensor gives them; `null` where it gives none. */
+ * diagnosis's sensor gives them, with the share of the design load from which the lowest output
+ * is too large and whether it is; `null` where it gives none. */
 export interface Sizing {
   minPower: number | null;
   maxPower: number | null;
@@ -123,9 +179,12 @@ export interface Sizing {
   designOutdoor: number | null;
   /** The lowest output against the design load (0–1). */
   minToDesign: number | null;
+  /** The lowest output's share of the design load from which the boiler is too large (0–1). */
+  largeFrom: number | null;
+  tooLarge: boolean | null;
 }
 
-export function verdictSizing(entity: HassEntity | undefined): Sizing | null {
+export function diagnosisSizing(entity: HassEntity | undefined): Sizing | null {
   const sizing = entity?.attributes.sizing;
   if (typeof sizing !== "object" || sizing === null) return null;
   const s = sizing as Record<string, unknown>;
@@ -135,8 +194,86 @@ export function verdictSizing(entity: HassEntity | undefined): Sizing | null {
     designLoad: numberAttribute(s.design_load_kw),
     designOutdoor: numberAttribute(s.design_outdoor),
     minToDesign: numberAttribute(s.min_to_design),
+    largeFrom: numberAttribute(s.large_from),
+    tooLarge: typeof s.too_large === "boolean" ? s.too_large : null,
   };
   return found.minPower == null && found.maxPower == null && found.designLoad == null ? null : found;
+}
+
+/** How the page writes a reason's figures: its texts with values put in, a number in the
+ * user's language, and a temperature attribute (in Home Assistant's unit) as the page shows
+ * it. */
+export interface ReasonFormat {
+  t: (key: string, values?: Record<string, string>) => string;
+  number: (value: number, digits: number) => string;
+  temperature: (value: number) => string;
+}
+
+const NONE = "—";
+
+/** I15.3: what a reason's figure means, in plain words, with its numbers filled in — the
+ * page's `checks.why_<code>` text; a load reason first says above which outdoor temperature the
+ * house needs less than the boiler's smallest flame, and for how much of the heating time. A
+ * figure the sensor does not give reads "—". */
+export function reasonSentence(reason: ReasonInfo, sizing: Sizing | null, f: ReasonFormat): string {
+  const unit = REASON_UNITS[reason.code];
+  const percent = (v: number | null | undefined) => (v == null ? NONE : `${f.number(v * 100, 0)} %`);
+  const shown = (v: number | null | undefined): string => {
+    if (v == null) return NONE;
+    if (unit === "share") return percent(v);
+    if (unit === "loss") return `${f.number(v * 100, 1)} %`;
+    if (unit === "per_hour" || unit === "days") return f.number(v, 1);
+    return f.number(v, 0);
+  };
+  const values: Record<string, string> = {
+    value: shown(reason.value),
+    limit: shown(reason.limit),
+    upper: shown(reason.upper),
+    line: reason.condensing_return == null ? NONE : f.temperature(reason.condensing_return),
+    crossover: reason.crossover == null ? NONE : f.temperature(reason.crossover),
+    power: reason.min_power_kw == null ? NONE : `${f.number(reason.min_power_kw, 1)} kW`,
+    burn: reason.mean_burn_min == null ? NONE : `${f.number(reason.mean_burn_min, 0)} min`,
+    ratio: percent(reason.min_to_design),
+    outdoor: sizing?.designOutdoor == null ? NONE : f.temperature(sizing.designOutdoor),
+    large: percent(sizing?.largeFrom),
+  };
+  const own = f.t(`checks.why_${reason.code}`, values);
+  const judged = reason.code.startsWith("load_") && reason.code !== "load_unknown";
+  return judged ? `${f.t("checks.why_load_rounds", values)} ${own}` : own;
+}
+
+/** The figures shown beside a reason's sentence: the shares of burns under 10 and 3 minutes
+ * beside the start loss (I13.5), the mean return beside the condensing share; I16.4: the starts
+ * by trigger beside the starts. */
+export function reasonFigures(reason: ReasonInfo, f: ReasonFormat): string[] {
+  const percent = (v: number) => `${f.number(v * 100, 0)} %`;
+  const figures: string[] = [];
+  if (reason.short_share != null) figures.push(f.t("checks.under_10_min", { value: percent(reason.short_share) }));
+  if (reason.very_short_share != null)
+    figures.push(f.t("checks.under_3_min", { value: percent(reason.very_short_share) }));
+  if (reason.mean_return != null) figures.push(f.t("checks.mean_return", { value: f.temperature(reason.mean_return) }));
+  const split = reason.triggers;
+  if (split && split.call + split.restart + split.hot_water + split.unknown > 0) {
+    const count = (v: number) => f.number(v, 0);
+    figures.push(
+      f.t("checks.by_trigger", {
+        call: count(split.call),
+        restart: count(split.restart),
+        hot_water: count(split.hot_water),
+        unknown: count(split.unknown),
+      }),
+    );
+  }
+  return figures;
+}
+
+/** I16.4: the starts' likely cause and what to look at, in plain words; "" where none is named. */
+export function reasonCause(reason: ReasonInfo, f: ReasonFormat): string {
+  if (!reason.cause) return "";
+  return f.t("checks.cause", {
+    cause: f.t(`why.finding_${reason.cause}`),
+    advice: f.t(`why.advice_${reason.cause}`),
+  });
 }
 
 // ----------------------------------------------------------------------------------- the alarms
@@ -156,6 +293,8 @@ export interface AlarmInfo {
   reason: string | null;
   /** The limit an alarm compares with, in the alarm's own unit. */
   limit: number | null;
+  /** I16.4: frequent starts' likely cause while raised (`core/starts.py`'s `Cause`); else `null`. */
+  cause: string | null;
 }
 
 const SEVERITY_ORDER: Severity[] = ["alarm", "warning", "unknown", "clear"];
@@ -195,6 +334,7 @@ export function alarmList(entities: Record<string, string>, states: Record<strin
         severity: severityOf(key, entity),
         reason,
         limit: typeof attributes.limit === "number" ? attributes.limit : null,
+        cause: typeof attributes.cause === "string" ? attributes.cause : null,
       },
     ];
   });

@@ -1602,12 +1602,14 @@ async def test_options_flow_configures_control_on_the_simulator(rig: Rig) -> Non
     result = await options_step(rig, result, interface)
     assert result["type"] == "menu"
     # The read-backs are boiler signals (I8.5b, decision D3): the gateway's, in place of the
-    # boiler's own CH setpoint.
-    result = await options_step(rig, result, {"next_step_id": "signals"})
+    # boiler's own CH setpoint — in Heating (I15.4).
+    result = await options_step(rig, result, {"next_step_id": "heating"})
     shown = {str(m) for m in result["data_schema"].schema}
     signals = {k: v for k, v in SIGNALS.items() if k in shown}
     read_backs = {"ch_setpoint": CONFIRMED, "ch_enabled": CH_ENABLED}
     result = await options_step(rig, result, signals | read_backs)
+    if result["type"] == "form":  # heating active revealed the bypass (I8, E1): shown again
+        result = await options_step(rig, result, signals | read_backs)
     assert result["type"] == "menu"
     # The write path follows the connection (I8, decision B7): the control device asks
     # nothing, and its item is not on the menu (I8, decision H) — the curve's item is.

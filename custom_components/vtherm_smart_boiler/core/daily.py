@@ -1,9 +1,9 @@
-"""Daily summaries: what the verdict needs from each local day, kept for up to a year.
+"""Daily summaries: what the boiler diagnosis needs from each local day, kept for up to a year.
 
 A day's summary holds only amounts that add up across days — known time, heating starts and
 burns, the hours with heating, the condensing share as its parts, degree-days, heating gas and
 the gas other consumers used, the time under control, the seconds per whole °C of outdoor
-temperature and the heating starts hour by hour — so the verdict over any window is built from
+temperature and the heating starts hour by hour — so the diagnosis over any window is built from
 its days, and the Boiler page draws the starts by hour (I10.7). The load share is not
 kept: it is computed from the days' outdoor temperatures with the building model of now (P-91),
 so stored days never mix load models. The raw history is kept for a few days only; the
@@ -14,10 +14,11 @@ the day it started in, its time split at midnight, and a day waits for such a bu
 before it is summarised (P-83). A day checks the boiler's outdoor sensor against the weather
 over that day and leaves a stuck one out (P-86). I13.5 adds three figures each day keeps: its
 burns under 3 minutes, the gas counted as hot water (the hot-water self-check) and the median of
-its hysteresis samples (the drift over weeks). The verdict's evidence of 2026-11-30 adds two: the
+its hysteresis samples (the drift over weeks). The evidence of 2026-11-30 adds two: the
 heating burn time at full rate (the fuel each start costs) and the return's time integral over
 the condensing share's basis (the mean return); and its heating per 5 K outdoor band, so the
-verdict can weigh each band to a reference season (``core.season``).
+diagnosis can weigh each band to a reference season (``core.season``). I16.4 adds its heating
+starts split by their trigger (``core.starts``), shown beside the diagnosis's starts.
 """
 
 from __future__ import annotations
@@ -34,26 +35,34 @@ from .alarms import day_median, hysteresis_samples
 from .building import DayPoint, LoadFit, fit_daily_load
 from .controller import ControlMode
 from .cycles import ClassifiedBurn, find_burns
+from .diagnosis import (
+    DiagnosisOptions,
+    DiagnosisResult,
+    LoadBasis,
+    assess,
+)
 from .history import History
-from .metrics import CH_KINDS, CycleStats, Share, cycle_stats, return_stats
+from .metrics import (
+    CH_KINDS,
+    DEFAULT_CONDENSING_RETURN,
+    CycleStats,
+    Share,
+    cycle_stats,
+    return_stats,
+)
 from .monitor import MonitorOptions, full_rate_s, summarize
 from .parameters import Estimate, ParameterKey, ParameterSet
 from .season import BandFigures, band_of, banded_load_share, reference_weights, weigh
 from .series import Series, duration_where, time_weighted_mean
 from .signal_check import OutdoorStatus, check_outdoor
 from .signals import Signal
-from .verdict import (
-    LoadBasis,
-    VerdictOptions,
-    VerdictResult,
-    assess,
-)
+from .starts import StartSplit, classify_starts, split_starts
 
 HOUR = 3600.0
 DAY = 86400.0
 KEEP_DAYS = 365
 # I14.19: a day summarised under other settings is summarised again only this far back — the
-# verdict's reach (four weeks: research/2026-11-29-i14-curves-and-thresholds.md); an older day
+# diagnosis's reach (four weeks: research/2026-11-29-i14-curves-and-thresholds.md); an older day
 # keeps its summary, so a settings change does not read the recorder a year back.
 RESUMMARISE_DAYS = 28
 FIT_COVERAGE = 0.9  # a day the fit uses is known for this much of it
@@ -63,7 +72,8 @@ FIT_COVERAGE = 0.9  # a day the fit uses is known for this much of it
 DAY_MARGIN_S = 12 * HOUR
 DAY_SETTLE_S = 6 * HOUR
 # P-96 (A12): the control states in which the plugin controls the boiler, and the time under
-# control from which a day is left out of the verdict (provisional, K4). "frost": the plugin's own
+# control from which a day counts as under control — in the diagnosis's count (I15.3) and the
+# signature's own days (provisional, K4). "frost": the plugin's own
 # frost heating, gone with I12.10 (decision 4), as the control-state history from before keeps it.
 CONTROLLED_MODES = frozenset(
     {
@@ -132,6 +142,8 @@ class DaySummary:
     # The heating per outdoor band, by each burn's outdoor temperature at its start; ``None``:
     # that temperature not known for every heating burn, or stored before bands were kept.
     bands: tuple[tuple[int, BandFigures], ...] | None = None
+    # I16.4: the day's heating starts by their trigger; ``None``: stored before it was kept.
+    start_split: StartSplit | None = None
 
     @classmethod
     def empty(cls, start: float, end: float) -> DaySummary:
@@ -157,7 +169,8 @@ class DaySummary:
 
     @property
     def under_control(self) -> bool:
-        """P-96: controlled for ``CONTROLLED_DAY_S`` or more: left out of the verdict."""
+        """P-96: controlled for ``CONTROLLED_DAY_S`` or more — counted by the diagnosis, which
+        covers it all the same (I15.3)."""
         return self.controlled_s is not None and self.controlled_s >= CONTROLLED_DAY_S
 
     def to_dict(self) -> dict[str, Any]:
@@ -199,6 +212,10 @@ class DaySummary:
                 return None
             return tuple((int(band), BandFigures.from_dict(figures)) for band, figures in raw)
 
+        def split() -> StartSplit | None:
+            raw = data.get("start_split")
+            return None if raw is None else StartSplit.from_dict(raw)
+
         return cls(
             start=number("start"),
             end=number("end"),
@@ -225,6 +242,7 @@ class DaySummary:
             full_rate_s=optional("full_rate_s"),
             return_degree_s=optional("return_degree_s"),
             bands=bands(),
+            start_split=split(),
         )
 
 
@@ -250,6 +268,7 @@ def summarize_day(
     Burns are found ``DAY_MARGIN_S`` on each side of the day, up to ``known_until`` — the moment
     the history reaches (the analysis' now): a burn still running then is not followed into the
     future (P-83)."""
+    opts = options or MonitorOptions()
     until = end + DAY_MARGIN_S
     if known_until is not None:
         until = max(end, min(until, known_until))
@@ -297,6 +316,12 @@ def summarize_day(
             None if condensing is None else (summary.mean_return or 0.0) * condensing.basis_s
         ),
         bands=day_bands(history, parameters, summary.burns, outdoor_series, (start, end), options),
+        start_split=split_starts(
+            classify_starts(
+                history, summary.burns, start, end, opts.start_link_s, until, opts.vt_delay_s
+            ),
+            opts.short_burn_s,
+        ),
     )
 
 
@@ -470,41 +495,39 @@ def _part(share: Share | None) -> float:
     return share.value * share.basis_s
 
 
-def verdict_over_days(
+def diagnosis_over_days(
     days: Sequence[DaySummary],
-    options: VerdictOptions | None = None,
+    options: DiagnosisOptions | None = None,
     window_days: int | None = None,
     current: DaySummary | None = None,
     *,
     load: LoadBasis | None = None,
     burner_signal: bool = True,
-) -> VerdictResult:
-    """The verdict over the latest ``window_days`` complete days with data (all of them by
+    condensing_return: float = DEFAULT_CONDENSING_RETURN,
+) -> DiagnosisResult:
+    """The diagnosis over the latest ``window_days`` complete days with data (all of them by
     default), and ``current``, the day under way, on top: its first hours must not take one of
-    the window's days, which left the verdict short every night. Days under control — an hour
-    or more of it, today's too — are left out before the window is taken, and counted (P-96):
-    the verdict is the installation's own, without control. The load share comes from every
-    day's outdoor temperatures — the stored season, not the window: one month's share can
-    differ from the season's by a factor of 2 (the Ecodesign reference seasons), and control
-    does not change the weather — with ``load``, the model and minimum power of now (P-91);
-    days kept before the temperatures were leave the load criterion. The start loss uses each
-    day's burn time at full rate where it was kept, else its burn time; the mean return the days
-    that kept its integral. Where every day of the window kept its bands, the starts, the start
-    loss, the condensing share and the mean return are weighed by outdoor band to the reference
-    season, and the load always (``core.season``). The verdict is provisional on fewer than 21
-    days with heating in the window, or on less than 60 % of the season seen, or without bands.
-    ``burner_signal``: whether a flame signal is mapped (S-43)."""
+    the window's days, which left the diagnosis short every night. Every day counts, with or
+    without control — the diagnosis shows the boiler's state now, which control would leave
+    stale otherwise — and the days of the window under control an hour or more, today's too,
+    are counted (P-96, I15.3). The load share comes from every day's outdoor temperatures — the
+    stored season, not the window: one month's share can differ from the season's by a factor
+    of 2 (the Ecodesign reference seasons) — with ``load``, the model and minimum power of now
+    (P-91); days kept before the temperatures were leave the load check. The start loss uses
+    each day's burn time at full rate where it was kept, else its burn time; the mean return the
+    days that kept its integral; ``condensing_return`` is the return below which the boiler
+    condenses, shown beside the share. Where every day of the window kept its bands, the
+    starts, the start loss, the condensing share and the mean return are weighed by outdoor
+    band to the reference season, and the load always (``core.season``). The diagnosis is
+    provisional on fewer than 21 days with heating in the window, or on less than 60 % of the
+    season seen, or without bands. ``burner_signal``: whether a flame signal is mapped
+    (S-43)."""
     with_data = sorted((d for d in days if d.has_data), key=lambda d: d.start)
-    uncontrolled = [d for d in with_data if not d.under_control]
-    left_out = len(with_data) - len(uncontrolled)
-    chosen = uncontrolled if window_days is None else uncontrolled[-window_days:]
+    chosen = with_data if window_days is None else with_data[-window_days:]
     kept = with_data
     if current is not None and current.has_data:
         kept = [*with_data, current]
-        if current.under_control:
-            left_out += 1
-        else:
-            chosen = [*chosen, current]
+        chosen = [*chosen, current]
     observed = sum(d.observed_s for d in chosen)
     scaled = any(d.full_rate_s is not None for d in chosen)
     heating = CycleStats(
@@ -556,6 +579,7 @@ def verdict_over_days(
         if rests_on.model is not None and rests_on.min_power_kw is not None and distributions
         else None
     )
+    splits = [d.start_split for d in chosen if d.start_split is not None]
     result = assess(
         observed,
         heating,
@@ -569,18 +593,23 @@ def verdict_over_days(
         min_to_design=rests_on.min_to_design,
         heating_days=sum(1 for d in chosen if d.burn_s > 0),
         season=season,
+        condensing_return=condensing_return,
+        crossover=rests_on.crossover,
+        min_power_kw=rests_on.min_power_kw,
+        # I16.4: the starts by trigger, over the days that kept them.
+        start_split=sum(splits, StartSplit()) if splits else None,
     )
-    return replace(result, days_left_out=left_out)
+    return replace(result, days_under_control=sum(1 for d in chosen if d.under_control))
 
 
 __all__ = [
     "CH_KINDS",
     "KEEP_DAYS",
     "DaySummary",
+    "diagnosis_over_days",
     "fit_building",
     "outdoor_distribution",
     "summarize_day",
-    "verdict_over_days",
 ]
 
 

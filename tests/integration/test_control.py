@@ -607,8 +607,8 @@ async def test_control_is_off_by_default(rig: Rig) -> None:
 @pytest.mark.usefixtures("seven_days_of_data")
 async def test_control_is_not_held_back_on_the_first_day(rig: Rig) -> None:
     """The user's decision of 2026-10-08: no monitoring period holds control back. The entry is
-    created now, its verdict needing 7 days of data; switching on works at once, control heats
-    and writes, and the switch shows that there is no verdict yet. One entry per test of this
+    created now, its diagnosis needing 7 days of data; switching on works at once, control heats
+    and writes; the switch shows nothing of the diagnosis (I15.3). One entry per test of this
     single-entry integration (P-125, T11)."""
     await set_up(rig, add_entry(rig, options(rig.zones)))
     await rig.switch(True)
@@ -616,7 +616,8 @@ async def test_control_is_not_held_back_on_the_first_day(rig: Rig) -> None:
     switch = rig.state("binary_sensor", "control")
     assert switch.state == "on"
     assert switch.attributes["blockers"] == []
-    assert switch.attributes["verdict"] == "not_enough_data"
+    assert "verdict" not in switch.attributes
+    assert rig.state("sensor", "verdict").state == "not_enough_data"
     assert rig.state("sensor", "control_state").state == "heating"
     assert rig.gateway.calls
 
@@ -2558,17 +2559,18 @@ def control_answer(answer: dict[str, Any]) -> dict[str, Any]:
 
 async def _signals_step(rig: Rig, read_backs: dict[str, Any]) -> Any:
     """I8.5b (decision D3): the read-backs, by the control options' names, answered as boiler
-    signals in the options — an emptied one unmapped, every other signal as stored."""
+    signals in the options — Heating's since I15.4 — an emptied one unmapped, every other field
+    as it shows."""
     from custom_components.vtherm_smart_boiler.const import READ_BACK_SIGNALS
 
     assert rig.entry is not None
     flow = await rig.hass.config_entries.options.async_init(rig.entry.entry_id)
     flow = await control_chain.chained(rig.hass.config_entries.options)(
-        flow["flow_id"], {"next_step_id": "signals"}
+        flow["flow_id"], {"next_step_id": "heating"}
     )
     shown = {str(marker) for marker in flow["data_schema"].schema}
-    stored = {**rig.entry.options["signals"], "weather": rig.entry.options.get("weather")}
-    given = {key: value for key, value in stored.items() if key in shown and value}
+    as_shown = control_chain.form_values(flow).items()
+    given = {key: value for key, value in as_shown if value is not None}
     for signal, key in READ_BACK_SIGNALS.items():
         if key in read_backs:
             assert signal in shown, signal
@@ -2736,11 +2738,11 @@ async def test_with_control_taken_out_the_read_back_may_change(rig: Rig) -> None
     flow = await _first_control_step(rig, {"write_path": "none"})
     assert flow["type"] == "menu"
     flow = await control_chain.chained(rig.hass.config_entries.options)(
-        flow["flow_id"], {"next_step_id": "signals"}
+        flow["flow_id"], {"next_step_id": "heating"}
     )
     assert rig.entry is not None
-    shown = {str(marker) for marker in flow["data_schema"].schema}
-    given = {k: v for k, v in rig.entry.options["signals"].items() if k in shown}
+    as_shown = control_chain.form_values(flow).items()
+    given = {key: value for key, value in as_shown if value is not None}
     flow = await control_chain.chained(rig.hass.config_entries.options)(
         flow["flow_id"], given | {"ch_setpoint": other}
     )
@@ -3757,10 +3759,11 @@ async def test_a_failed_outdoor_sensor_is_not_a_lost_link(rig: Rig) -> None:
     issue = outdoor_lost_issue(rig)
     assert issue is not None
     assert issue.translation_key == "outdoor_lost_cold_day"
-    # Most makers' stand-in named beside the plugin's colder one (the owner's decision of
-    # 2026-11-30): 0 °C in Home Assistant's unit.
+    # The cold day's outdoor temperature in Home Assistant's unit; the makers' stand-in is the
+    # user guide's (I15.5).
     assert issue.translation_placeholders is not None
-    assert issue.translation_placeholders["makers_outdoor"] == "0 °C"
+    assert issue.translation_placeholders["cold_day_outdoor"] == "−15 °C"
+    assert "makers_outdoor" not in issue.translation_placeholders
     rig.outdoor = 5.0
     await rig.advance(30)
     assert outdoor_lost_issue(rig) is None
@@ -4114,14 +4117,25 @@ async def test_a_room_with_its_window_open_is_not_the_critical_zone(rig: Rig, so
     assert critical(rig).attributes["zone"] == living  # flat: no longer warming
 
 
-async def test_a_user_freshness_limit_stops_writes_on_a_frozen_source(rig: Rig) -> None:
+def earned(entry: MockConfigEntry, limits: dict[str, float]) -> None:
+    """I15.4 (the owner's decision 4 of 2026-11-30): the age limits the sources are taken to
+    have earned — the user sets none; how a source earns one is ``core.freshness``'s, tested
+    there and in ``test_freshness.py``."""
+    coordinator = entry.runtime_data
+    signals = {Signal(key): value for key, value in limits.items() if key != "weather"}
+    coordinator.max_age = signals.get
+    if "weather" in limits:
+        coordinator.weather_max_age = lambda: limits["weather"]
+
+
+async def test_an_earned_freshness_limit_stops_writes_on_a_frozen_source(rig: Rig) -> None:
     """The flow stops reporting while its entity stays available (MQTT without availability):
-    with a limit of ten minutes set, nothing is written after it, and control hands back."""
-    entry_options = options(rig.zones) | {"freshness": {"flow": 600.0}}
-    entry = add_entry(rig, entry_options)
+    with a limit of ten minutes earned, nothing is written after it, and control hands back."""
+    entry = add_entry(rig, options(rig.zones))
     assert await rig.hass.config_entries.async_setup(entry.entry_id)
     await rig.hass.async_block_till_done()
     rig.entry = entry
+    earned(entry, {"flow": 600.0})
     await rig.switch(True)
     rig.flow_reported = False
     await rig.advance(660)
@@ -5308,15 +5322,16 @@ async def test_options_saved_in_setup_error_reload_the_entry(
     assert not hasattr(entry, "runtime_data")  # nothing of the failed setup is left
     flow = await rig.hass.config_entries.options.async_init(entry.entry_id)
     flow = await control_chain.chained(rig.hass.config_entries.options)(
-        flow["flow_id"], {"next_step_id": "freshness"}
+        flow["flow_id"], {"next_step_id": "gas_power"}
     )
     chained = control_chain.chained(rig.hass.config_entries.options)
-    flow = await chained(flow["flow_id"], {"flow": 30})
+    as_shown = {k: v for k, v in control_chain.form_values(flow).items() if v is not None}
+    flow = await chained(flow["flow_id"], as_shown | {"boiler_min_power": 3.0})
     flow = await _saved(rig, flow)
     assert flow["type"] == "create_entry"
     await rig.hass.async_block_till_done()
     assert entry.state is ConfigEntryState.LOADED
-    assert entry.runtime_data.options["freshness"] == {"flow": 1800.0}
+    assert entry.runtime_data.options["parameters"]["boiler_min_power"] == 3.0
 
 
 async def test_options_changed_without_a_running_entry_reload_it(
@@ -6186,7 +6201,7 @@ async def test_the_gateways_read_back_cannot_change_at_the_save(rig: Rig) -> Non
     rig.live()
     await rig.switch(False)
     flow = await _saved(rig, flow)
-    assert flow["step_id"] == "signals"
+    assert flow["step_id"] == "heating"  # I15.4: the read-backs are Heating's
     assert flow["errors"] == {"base": "hand_back_pending"}
     assert rig.entry.options["signals"]["ch_setpoint"] == CONFIRMED
     rig.hass.config_entries.options.async_abort(flow["flow_id"])
@@ -7478,18 +7493,21 @@ async def test_off_near_an_own_control_hand_back_value_is_refused(
     manager = rig.hass.config_entries.options
     configure = control_chain.chained(manager)
     flow = await configure(flow["flow_id"], answer)
-    # The curve saved to the menu without a look at the behaviour, then the save: back to the
-    # behaviour item, "off" shown there at the simple level while it is refused (I8.9a).
+    # The curve saved to the menu, then the save: back to the control mode — "off" is its
+    # since I15.4 —, shown there at the simple level while it is refused (I8.9a).
     flow = await manager.async_configure(flow["flow_id"], CURVE_ANSWER)
     flow = await _saved(rig, flow)
-    assert flow["step_id"] == "control_behaviour"
+    assert flow["step_id"] == "mode"
     assert flow["errors"] == {"base": "off_setpoint_near_hand_back_value"}
     assert "off_setpoint" in {str(marker) for marker in flow["data_schema"].schema}
-    helper = {"vt_boiler_helper": rig.zones.helper}
-    flow = await configure(flow["flow_id"], helper | {"off_setpoint": 10.5})
+    mode = control_chain.form_values(flow)
+    flow = await configure(flow["flow_id"], mode | {"off_setpoint": 10.5})
     assert flow["errors"] == {"off_setpoint": "off_setpoint_near_hand_back_value"}
-    flow = await configure(flow["flow_id"], helper | {"off_setpoint": 5})
-    assert flow["step_id"] == "control_alarms"
+    flow = await configure(flow["flow_id"], mode | {"off_setpoint": 5})
+    assert flow["type"] == "menu"
+    flow = await _saved(rig, flow)
+    if flow.get("step_id") == "control_behaviour":  # VT's helper, not given yet
+        flow = await configure(flow["flow_id"], {"vt_boiler_helper": rig.zones.helper})
     flow = await _through_alarms(rig, flow)
     assert flow["type"] == "create_entry"
     await rig.hass.async_block_till_done()  # the entry reloads with the options
@@ -9696,8 +9714,9 @@ async def test_a_stale_flame_counts_by_its_own_limit(rig: Rig, limit: float | No
     with the alarm. Negative: without a limit a steady flame is not a stale one — control goes
     on, its keep-alives with it."""
     freshness = {} if limit is None else {"flame": limit}
-    entry = add_entry(rig, options(rig.zones) | {"freshness": freshness})
+    entry = add_entry(rig, options(rig.zones))
     await set_up(rig, entry)
+    earned(entry, freshness)
     await rig.switch(True)
     rig.flame_reported = False  # its last report: now
     await rig.advance(600)  # the limit reached, not passed
@@ -9761,8 +9780,9 @@ async def test_the_weather_entity_uses_its_own_age_limit(
     attributes = {"temperature": 0.0, "temperature_unit": "°C"} if weather == "cloudy" else {}
     rig.hass.states.async_set(WEATHER_ENTITY, weather, attributes)
     freshness = {"outdoor": 600.0} | ({} if limit is None else {"weather": limit})
-    entry = add_entry(rig, options(rig.zones) | {"weather": WEATHER_ENTITY, "freshness": freshness})
+    entry = add_entry(rig, options(rig.zones) | {"weather": WEATHER_ENTITY})
     await set_up(rig, entry)
+    earned(entry, freshness)
     await rig.switch(True)
     rig.outdoor_reported = False
     await rig.advance(20 * 60, step=60.0)  # the sensor stale for ten minutes
@@ -9785,8 +9805,9 @@ async def test_hot_water_flags_count_by_their_own_limits(rig: Rig, limits: bool)
     base = options(rig.zones)
     # I8 (decision D7): a limit belongs to a mapped signal — heating active mapped too.
     signals = base["signals"] | {"ch_active": BOILER_ENTITIES[Signal.CH_ACTIVE]}
-    entry = add_entry(rig, base | {"signals": signals, "freshness": freshness})
+    entry = add_entry(rig, base | {"signals": signals})
     await set_up(rig, entry)
+    earned(entry, freshness)
     coordinator = entry.runtime_data
     now = START.timestamp()
     old, new = now - 700.0, now - 10.0
@@ -10861,6 +10882,37 @@ async def test_the_control_state_shows_the_outdoor_temperature_of_the_curve(rig:
     )
 
 
+async def test_the_control_state_shows_the_curves_outdoor_temperature_with_control_off(
+    rig: Rig,
+) -> None:
+    """I15.2: the outdoor temperature the curve would use now, followed with control switched
+    off too, so the Boiler page shows where the curve stands while the boiler sets its own water;
+    the decided water and its outdoor temperature stay empty, as automations read them."""
+    heated(rig, "living", 21.0)
+    await start(rig)
+    await rig.advance(60)
+
+    def attributes() -> Any:
+        return rig.state("sensor", "control_state").attributes
+
+    assert attributes()["curve_outdoor_now"] == round(OUTDOOR, 1)
+    assert attributes()["curve_outdoor"] is None
+    assert attributes()["target"] is None
+    rig.outdoor = OUTDOOR - 6.0  # a cold snap is followed at once, control off
+    await rig.advance(60)
+    assert attributes()["curve_outdoor_now"] == round(OUTDOOR - 6.0, 1)
+    assert attributes()["target"] is None
+    await rig.switch(True)
+    await rig.advance(60)
+    assert attributes()["curve_outdoor_now"] == attributes()["curve_outdoor"]
+    assert attributes()["target"] is not None
+    await rig.switch(False)
+    await rig.advance(60)
+    assert attributes()["curve_outdoor_now"] == round(OUTDOOR - 6.0, 1)
+    assert attributes()["curve_outdoor"] is None
+    assert attributes()["target"] is None
+
+
 async def test_the_reset_button_exists_only_with_control_configured(rig: Rig) -> None:
     """Without control, no button; with control switched off (the correction already 0) a
     press changes nothing and raises no error."""
@@ -11110,7 +11162,7 @@ async def test_a_boiler_ignoring_heating_off_shows_the_blocker_until_off_and_on(
     with pytest.raises(ServiceValidationError) as err:
         await rig.switch(True)  # on already: refused, with the reason
     assert err.value.translation_key == "blocked_heating_off_ignored"
-    assert str(err.value).startswith("From the start of the session the boiler did not take")
+    assert str(err.value).startswith("The boiler (or the relay) did not take “heating off”")
     assert rig.gateway.setpoints() == []  # nothing written
     await rig.switch(False)
     await rig.switch(True)
@@ -13212,24 +13264,26 @@ async def test_the_relays_own_timer_is_stored_and_read_cautiously(
 # --- Y2: the days under control (P-96, A12) --------------------------------------------------
 
 
-async def test_the_time_under_control_is_recorded_for_the_verdict(rig: Rig) -> None:
+async def test_the_time_under_control_is_recorded_for_the_diagnosis(rig: Rig) -> None:
     """P-96 (A12): the control state goes into the history from the unit itself, as its
     control-state sensor shows it — from the first start on, before the sensor is in the
-    registry. A day with an hour of control or more is left out of the verdict, and the verdict
-    says how many days it left out."""
+    registry. I15.3: a day with an hour of control or more counts in the diagnosis like any
+    other, and the diagnosis says how many such days it covers."""
     await start(rig)
     assert rig.entry is not None
     coordinator = rig.entry.runtime_data
     assert [s.value for s in coordinator.history.control_state] == ["disabled"]
     await analyse_now(coordinator)
-    assert rig.state("sensor", "verdict").attributes["days_left_out"] == 0
+    attributes = rig.state("sensor", "verdict").attributes
+    assert attributes["days_under_control"] == 0
+    assert "days_left_out" not in attributes
     await rig.switch(True)
     await rig.advance(3700, step=60.0)
     modes = {s.value for s in coordinator.history.control_state}
     assert modes & {"heating", "idle"}
     await analyse_now(coordinator)
-    # Today — under control for more than an hour — is left out.
-    assert rig.state("sensor", "verdict").attributes["days_left_out"] == 1
+    # Today — under control for more than an hour — is counted.
+    assert rig.state("sensor", "verdict").attributes["days_under_control"] == 1
 
 
 async def test_days_under_control_are_read_back_from_the_control_state_sensor(
@@ -13422,21 +13476,22 @@ async def test_coded_lists_come_with_their_text(
     assert state.attributes["blockers_text"] == ""  # nothing blocks: an empty text
 
 
-async def test_the_verdict_reasons_come_with_their_text(
+async def test_the_diagnosis_reasons_come_with_their_text(
     rig: Rig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """P-39 and the Y3 carry-over: each verdict reason with its text; low condensing where
-    control does not set the water temperature says so, not "anti-cycling is planned"."""
+    """P-39: each diagnosis reason with its text, a detail in parentheses — no word on control
+    (I15.3); the figures its text on the page needs, rounded, temperatures in °C here."""
     from dataclasses import replace
 
-    from custom_components.vtherm_smart_boiler.core.verdict import (
-        WATER_NOT_CONTROLLED,
+    from custom_components.vtherm_smart_boiler.core.diagnosis import (
+        ESTIMATE_ONLY,
+        Diagnosis,
+        DiagnosisResult,
         Reason,
         ReasonCode,
         ReasonKind,
-        Verdict,
-        VerdictResult,
     )
+    from custom_components.vtherm_smart_boiler.core.starts import Cause, StartSplit
 
     await start(rig)
     assert rig.entry is not None
@@ -13447,45 +13502,76 @@ async def test_the_verdict_reasons_come_with_their_text(
     assert analysis is not None
 
     async def no_analysis(*_args: Any) -> None:
-        return None  # the monitor's own analysis would replace the verdict meanwhile
+        return None  # the monitor's own analysis would replace the diagnosis meanwhile
 
     monkeypatch.setattr(coordinator, "async_run_analysis", no_analysis)
+    split = StartSplit(call=60, restart=10, hot_water=5, unknown=5, short_calls=40)
     reasons = (
-        Reason(ReasonCode.FREQUENT_STARTS, ReasonKind.PROBLEM, 4.0, 3.0, changed_by_control=False),
         Reason(
-            ReasonCode.LOW_CONDENSING,
+            ReasonCode.FREQUENT_STARTS,
             ReasonKind.PROBLEM,
-            0.2,
+            4.0,
+            3.0,
+            triggers=split,
+            cause=Cause.VT_SETUP,
+        ),
+        Reason(
+            ReasonCode.SOME_CONDENSING,
+            ReasonKind.INFO,
+            0.7,
             0.5,
-            changed_by_control=False,
-            detail=WATER_NOT_CONTROLLED,
-            mean_return=58.04,
+            upper=0.9,
+            mean_return=48.04,
+            condensing_return=55.0,
         ),
         Reason(
             ReasonCode.LOAD_OFTEN_BELOW_MIN_POWER,
             ReasonKind.INFO,
-            0.35,
+            0.54,
             0.3,
-            min_to_design=0.2617,
+            min_to_design=0.2961,
+            crossover=4.04,
+            min_power_kw=3.0,
+            mean_burn_s=1150.0,
         ),
+        Reason(ReasonCode.LOAD_UNKNOWN, ReasonKind.MISSING, detail=ESTIMATE_ONLY),
     )
-    coordinator.analysis = replace(analysis, verdict=VerdictResult(Verdict.NOT_WORTH_IT, reasons))
+    found = DiagnosisResult(Diagnosis.WORTH_A_LOOK, reasons, days_under_control=2)
+    coordinator.analysis = replace(analysis, diagnosis=found)
     await coordinator.async_refresh()
     await rig.hass.async_block_till_done()
-    attributes = rig.state("sensor", "verdict").attributes
+    state = rig.state("sensor", "verdict")
+    assert state.state == "worth_a_look"
+    attributes = state.attributes
     text = attributes["reasons_text"]
     starts = _attribute_text("sensor", "verdict", "reasons", "frequent_starts")
-    not_yet = _attribute_text("sensor", "verdict", "changed_by_control", "false")
-    low = _attribute_text("sensor", "verdict", "reasons", "low_condensing")
-    water = _attribute_text("sensor", "verdict", "detail", WATER_NOT_CONTROLLED)
+    some = _attribute_text("sensor", "verdict", "reasons", "some_condensing")
     load = _attribute_text("sensor", "verdict", "reasons", "load_often_below_min_power")
-    assert text == f"{starts} ({not_yet}), {low} ({water}), {load}"
-    assert "anti-cycling" not in text.split(", ", 1)[1]
-    # The figures beside: the mean return and the minimum against the design load, rounded;
-    # a verdict without its days counted is not provisional by default.
-    assert attributes["reasons"][1]["mean_return"] == 58.0
-    assert attributes["reasons"][2]["min_to_design"] == 0.26
+    unknown = _attribute_text("sensor", "verdict", "reasons", "load_unknown")
+    estimate = _attribute_text("sensor", "verdict", "detail", ESTIMATE_ONLY)
+    cause = _attribute_text("sensor", "verdict", "cause", "vt_setup")
+    assert text == f"{starts} ({cause}), {some}, {load}, {unknown} ({estimate})"
+    assert "control" not in text.lower()
+    # The figures beside, rounded; a diagnosis without its days counted is not provisional by
+    # default. I16.4: the starts by trigger, and their likely cause.
+    assert attributes["reasons"][0] == {
+        "code": "frequent_starts",
+        "kind": "problem",
+        "value": 4.0,
+        "limit": 3.0,
+        "triggers": {"call": 60, "restart": 10, "hot_water": 5, "unknown": 5, "short_calls": 40},
+        "cause": "vt_setup",
+    }
+    assert {k: attributes["reasons"][1][k] for k in ("upper", "mean_return")} == {
+        "upper": 0.9,
+        "mean_return": 48.0,
+    }
+    assert attributes["reasons"][1]["condensing_return"] == 55.0
+    shown = attributes["reasons"][2]
+    assert (shown["min_to_design"], shown["crossover"], shown["min_power_kw"]) == (0.3, 4.0, 3.0)
+    assert shown["mean_burn_min"] == pytest.approx(19.2)
     assert (attributes["provisional"], attributes["heating_days"]) == (False, None)
+    assert attributes["days_under_control"] == 2
 
 
 # --- P-115: the precedence of a control step, as a table -----------------------------------------

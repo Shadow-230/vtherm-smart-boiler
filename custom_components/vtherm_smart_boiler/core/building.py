@@ -8,7 +8,7 @@ note 8): the design load, the design outdoor temperature and the threshold left 
 the Building section. Floor area, insulation and thermal mass gave only rules of thumb no
 function needed, and went in I8 (decision B5).
 
-The building model feeds the monitor only — the verdict's load criterion, degree-days, the
+The building model feeds the monitor only — the boiler diagnosis's load check, degree-days, the
 lowest water temperature's "about" estimate; control never reads it (review question 11). The
 measured values are shown with their source and confidence — the loss with its likely range from
 the fit (I13.4) — and each can be reset: it is then fitted again from later days only (P-90).

@@ -103,7 +103,7 @@ def test_report_runs_the_core(recorder: Path) -> None:
     assert "starts per hour     2.00" in text
     assert "median burn (min)   20.00" in text
     assert "Condensing share:    1.00" in text
-    assert "Verdict: not_enough_data" in text
+    assert "Boiler diagnosis: not_enough_data" in text
 
 
 def test_local_days_are_whole_days_inside_the_window() -> None:
@@ -150,7 +150,7 @@ def test_cli(recorder: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str])
     )
     assert main(["--db", str(recorder), "--mapping", str(mapping_file)]) == 0
     captured = capsys.readouterr()
-    assert "Verdict:" in captured.out
+    assert "Boiler diagnosis:" in captured.out
     assert "not in the database: sensor.not_recorded" in captured.err
 
 
@@ -257,7 +257,7 @@ def test_the_cli_with_a_time_zone_and_dates(
     assert main(["--db", str(recorder), "--mapping", str(_mapping_file(tmp_path)), *args]) == 0
     out = capsys.readouterr().out
     assert "Window: 2026-05-29 00:00 – 2026-05-30 00:00 (1.0 days)" in out
-    assert "Verdict:" in out
+    assert "Boiler diagnosis:" in out
 
 
 def test_local_days_follow_the_autumn_clock_change() -> None:

@@ -29,7 +29,7 @@ when the boiler heats, through a helper the plugin follows; the plugin decides h
 is, writes that to the boiler and hands the boiler back on every exit.
 
 - **Pure logic in `core/`.** Every control and learning law, the monitor's analysis and the
-  verdict are pure Python with no HA imports — a test parses the imports of `core/` to enforce
+  boiler diagnosis are pure Python with no HA imports — a test parses the imports of `core/` to enforce
   it. The same core runs in the unit tests, in the simulator and in HA.
 - **The HA side** around it gathers inputs from the entities the user picked, runs the core on
   timers and state changes, carries out its writes, and publishes sensors, binary sensors,
@@ -58,7 +58,23 @@ is, writes that to the boiler and hands the boiler back on every exit.
   climate entities (the reload repair below) and an entity's area (a circuit's area shortcut).
   It reads nothing of SmartPI. No other module looks up a zone's state by entity name, and a
   test (`tests/test_vt_boundary.py`) lists every place in the integration that reads a state, a
-  state's history or a config entry, with whose entity it is: none is VT's.
+  state's history or a config entry, with whose entity it is: none is VT's, with the one exception below.
+- **What the analyses read beyond that** (I16, the owner's decisions of 2026-12-01). From each
+  thermostat's `entry_infos`, for the analyses and the advice only: the device power and its unit
+  (`device_power`, `power_unit`), the entities it drives (`underlying_entity_ids`), its type
+  (`thermostat_type`), its auto regulation mode (`auto_regulation_mode`), its minimal activation
+  delay (`minimal_activation_delay`) and, from the central entry's part of it, the central
+  boiler's activation delay (`central_boiler_activation_delay_sec`). They give each room's load
+  and its place in VT's rule (`ZoneLoad`, `core/zone_call.py`) and the wait VT adds before a
+  call (`core/starts.py`). The window of a room is read from VT holding the zone off
+  (`hvac_off_reason`), from VT's automatic window detection (its event) and from the window sensor
+  its `entry_infos` names — the user's own device, whose state is read from Home Assistant, as
+  its last change tells since when it is open. **The exception:** VT's two central-boiler
+  thresholds (devices, power) are read from the `number` entities the user picks in **Link with
+  Versatile Thermostat** (I14.12), because `vtherm_api` 0.13.1 carries neither them nor a window
+  state. They feed the analyses and the advice only (`core/zone_call.py`, `core/starts.py`),
+  never control. The request to VT's author asks for both in the API; the exception goes once
+  it has them.
 - **A feature manager registered with VT** (`feature_manager.py`, through `vtherm_api`'s
   `register_feature_manager`) is the channel VT hands each thermostat through. It keeps what VT
   tells it — its `refresh_state` and its power hook `async_on_underlying_power` — and publishes
@@ -117,20 +133,16 @@ docs/                                     the documentation, one folder per lang
   into it. Those files are committed, so HACS installs them; CI builds them again and fails where
   they differ. The page's texts live there too (`frontend/translations/`, English the source):
   the page reads them, and `panel.py` takes the sidebar title from them. What the plugin's
-  entities already say — the alarms' and the signals' names, the verdict's reasons, where a
+  entities already say — the alarms' and the signals' names, the diagnosis's reasons, where a
   building value comes from — the page takes from the plugin's own translations
   (`translations/`), which Home Assistant hands it in the user's language
   (`hass.loadBackendTranslation("entity", …)`), so each is written once. `panel.py` serves the
   files and puts the page in the sidebar through Home Assistant's `panel_custom`; the switch
   "Page in the sidebar" takes it away and puts it back. The page stays through a reload — taken
   away, it would throw a user on it off with an error; the start registers it again in one step
-  — and goes with the entry disabled or removed, or that switch disabled (J4's F17). Its title,
-  icon and "administrators only" are the options' section `sidebar`, stored only where they
-  differ from the defaults, and go to `panel_custom`'s own `sidebar_title`, `sidebar_icon` and
-  `require_admin` (I14.22). A save of them, or of the level, does not reload the entry: the
-  options' listener registers the page again with them, in the same one step, where it is in
-  the sidebar. Overrides stored through Home Assistant's `frontend/update_panel` win over them,
-  key by key. While the
+  — and goes with the entry disabled or removed, or that switch disabled (J4's F17). Its name and
+  icon are fixed (I15.4): no setting, the order and hiding are Home Assistant's own. Overrides
+  stored through Home Assistant's `frontend/update_panel` win over them, key by key. While the
   entry runs, `panel.py` also
   has Home Assistant load the same module on every page (`frontend.add_extra_js_url`, taken
   back at unload, an older address replaced after an update), so the overview's parts are in the
@@ -240,16 +252,21 @@ records of VT's climates (I12.7b). "Was the boiler called for heat" (`History.zo
 thresholds — and the rooms only where it is not, or where no helper is set (monitoring only);
 a circuit run by other automation asking through its request entity (`History.circuits_asking`,
 the user's entity, from the recorder and live) counts as a call whatever VT's (I12.18).
-It tells heating burns from hot water (every day summary, the verdict, the building fit), the
+It tells heating burns from hot water (every day summary, the diagnosis, the building fit), the
 pauses the hysteresis drift may judge, the short burns unstable ignition counts and the burns the
 lowest water temperature's evidence takes. The rooms' own details — the mean target of the
 report, the valve openings of that evidence — come from the rooms' store alone, so they start
 from the installation.
 
-**Monitor and analysis (`core/monitor.py`, `core/analysis.py`, `core/verdict.py`).** From the
-history to burns, metrics, trend warnings, a report and the control verdict, always with its
-reasons; beside them, the boiler's lowest and highest output against the house's design load
-(`Sizing`, the verdict sensor's `sizing`). `core/alarms.py` holds the monitor's alarms, with
+**Monitor and analysis (`core/monitor.py`, `core/analysis.py`, `core/diagnosis.py`).** From the
+history to burns, metrics, trend warnings, a report and the boiler diagnosis — fine, worth a
+look or not enough data, always with its reasons and the figures their texts need; beside
+them, the boiler's lowest and highest output against the house's design load (`Sizing`, the
+diagnosis sensor's `sizing`). The diagnosis replaced the control verdict in I15.3: it keeps
+the verdict's sensor (key `verdict`, its unique ID and history), says nothing on control and
+is read by no control code; it covers every day, with or without control, and counts the days
+under control (`days_under_control`); the page puts each reason into words
+(`frontend/src/status.ts`, `reasonSentence`). `core/alarms.py` holds the monitor's alarms, with
 hysteresis so they do not flap. `core/building.py` fits the house's heat loss to the kept days:
 the heating days are those below the change point the days show once a week of them lies on
 each side of the threshold in use, else below that threshold; the loss carries its 95 % range
@@ -262,12 +279,12 @@ burns under 3 minutes (`very_short_burns`), the gas of its hot-water burns (`dhw
 median of its hysteresis samples (`hysteresis_median`, from 5 pauses), its heating burn time
 at the boiler's full rate (`full_rate_s`, from the modulation and both outputs) and the return's
 time integral over its condensing basis (`return_degree_s`); days kept before have none and
-still read. The verdict (`verdict_over_days`) judges the fuel lost to starts from them
+still read. The diagnosis (`diagnosis_over_days`) judges the fuel lost to starts from them
 (`CycleStats.start_loss`, the EST/GASTEC model), shows the mean return beside the condensing
 share, takes the load share from every kept day's outdoor temperatures, and is provisional on
 fewer than 21 days with heating in its window (`FIRM_HEATING_DAYS`). Each day also keeps its
 heating per 5 K outdoor band (`bands`, `core/season.py`'s `BandFigures`); where every day of the
-window has them, the verdict weighs each band to a reference season (`reference_weights`: the
+window has them, the diagnosis weighs each band to a reference season (`reference_weights`: the
 Ecodesign average season, or the house's own year once the kept days reach back 52 weeks;
 `weigh`, `banded_load_share`) and is provisional below 60 % of it seen (`FIRM_SEASON_SEEN`).
 `core/dhw_check.py` fits the kept days' hot-water gas against their mean outdoor temperature
@@ -328,8 +345,8 @@ never assumed applied. Reading the boiler is in `transport/entities.py`, which w
 **Configuration (`config_flow.py`, `config.py`, `control_config.py`).** The setup and options
 forms, and the control options as core objects with the blockers that keep control from
 starting. Both flows are one menu of sections; control is four of its items, each one form —
-the control device, the heating curve, the control behaviour, the alarm reactions
-(`CONTROL_ITEMS`) —, each shown where it applies and opened with the write path's
+the control device, the lowest water and comfort correction, the link with
+Versatile Thermostat, the settings for a boiler that does not listen (`CONTROL_ITEMS`) —, each shown where it applies and opened with the write path's
 own checks (`_control_path`). A form shows itself again with the fields an answer reveals
 (`entity_form_fields`, `relay_form_fields`); a value whose field is hidden is kept. Control reads its section with the connection's MQTT topics and the signals'
 read-backs put in (`with_boiler_inputs`): each value is stored once. The rooms are VT's
@@ -415,7 +432,7 @@ read as "no demand".
 **Reload.** Saving the options reloads the integration: while control holds the boiler, it is
 handed back and taken again (a relay goes to its rest state and back). The unload writes the
 history's copy, so the setup that follows reads the recorder only for the seconds between. A
-save of only the level or the page's sidebar settings reloads nothing (`NOT_RELOADED`), and the
+save of only the level reloads nothing (`NOT_RELOADED`), and the
 history is not read again at all.
 
 **Heat now** (I14.21, `heat_now.py`, its rules in `core/heat_now.py`). Where the boiler has a
@@ -485,7 +502,10 @@ control taking the boiler and handing it back, the heat call on and off, the wat
 written — its first value, then each change of at least 1 K from the value last journaled — a
 circuit's need holding the water, an alarm raised (or its level raised) and cleared, and each
 settings save, from the page (naming what it changed) or from the settings (naming the sections
-that changed); each with the reasons control gave. It only watches — it listens to control's
+that changed); each with the reasons control gave. An entry for a long burn, "rooms keep calling" or frequent starts also keeps the
+evidence of its moment (`core/why.py`: the facts the rule saw and one row per room or start,
+all bounded — 20 facts, 24 rows, 24 starts, 8 facts a row, texts of 64 characters), on the newest 100
+entries; it is taken at the event only, never at a look. It only watches — it listens to control's
 state and the monitor's updates and changes nothing; a failure in it is logged once. The first
 look after a start journals control taking the boiler again — a restart's or a reload's
 takeover, with the heat call, the water and a circuit's need — and the stop journals the stop's

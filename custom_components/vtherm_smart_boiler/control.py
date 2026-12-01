@@ -426,9 +426,6 @@ READ_BACK_WAIT_S = 300.0
 # sensor's fault is shown at once (research/2026-11-30-deep-control-values.md, 1c).
 OUTDOOR_LOST_ISSUE = "outdoor_lost"
 OUTDOOR_LOST_ISSUE_S = 900.0
-# Most boiler makers' stand-in for a lost outdoor temperature (Viessmann, Danfoss ECL, tekmar,
-# Siemens RVL470), named in the cold-day issue beside the plugin's colder one.
-MAKERS_LOST_OUTDOOR_C = 0.0
 _OUTDOOR_STAND_INS = frozenset({OutdoorSource.HELD, OutdoorSource.AVERAGE, OutdoorSource.COLD_DAY})
 # Where a hand-back stops heating, the boiler not taking the water temperature from the start of
 # the session leaves the house unheated: decision 6's information alarm, and a repair issue at
@@ -795,6 +792,10 @@ class ControlStatus:
     outdoor_now: float | None = None
     outdoor_source: str | None = None
     outdoor_mean_hours: float | None = None
+    # I15.2: the outdoor temperature the curve would use now, whether control decides or not —
+    # followed at every step, control off too — for the Boiler page's "where we are" while
+    # control does not set the water, °C.
+    outdoor_effective: float | None = None
     activation_at: float | None = None  # when VT's central boiler's activation delay ends
     # X8, the relay path (R15): the relay as seen ("on", "off", "other", "unreachable"), where
     # the command stands with it (``core.relay.RelayCheck``), whether the boiler shows it heats
@@ -1628,7 +1629,7 @@ class ControlUnit:
         thermostat, Home Assistant starting, VT's central boiler and its helper (I12). The rooms
         are VT's own (I12.11), so none can be of another kind. The monitoring period holds
         nothing back: control may be switched on from the first day (the user's decision of
-        2026-10-08); the monitor's verdict is advice shown beside it."""
+        2026-10-08); the boiler diagnosis is not read here (I15.3)."""
         config = self._coordinator.config
         found: list[str] = []
         link = self._coordinator.link
@@ -2139,6 +2140,7 @@ class ControlUnit:
             outdoor_now=session.loop.control.outdoor.current,
             outdoor_source=session.loop.control.outdoor.source.value,
             outdoor_mean_hours=self._outdoor_hours,
+            outdoor_effective=session.loop.control.outdoor.effective,
             activation_at=self._vt_delay_end(now),
             relay_state=relay_state,
             relay_check=relay_shown,
@@ -2508,10 +2510,9 @@ class ControlUnit:
             translation_key=f"{OUTDOOR_LOST_ISSUE}_{source.value}",
             translation_placeholders={
                 **({"until": until} if until is not None else {}),
-                # I14.13: the cold day's outdoor temperature in Home Assistant's unit, and the
-                # makers' usual stand-in beside it (research/2026-11-30-deep-control-values.md, 6).
+                # I14.13: the cold day's outdoor temperature in Home Assistant's unit; the makers'
+                # usual stand-in (0 °C) is in the user guide (I15.5).
                 "cold_day_outdoor": format_temperature(CURVE_REFERENCE_OUTDOOR_C, self._system),
-                "makers_outdoor": format_temperature(MAKERS_LOST_OUTDOOR_C, self._system),
             },
         )
 
@@ -3212,7 +3213,7 @@ class ControlUnit:
         one: without a limit only availability counts. The OTGW firmware over MQTT turns every
         entity unavailable within about 90 s of dropping off (its availability topic); a broken
         link between its ESP and its PIC is not seen through Home Assistant at all — its values
-        only freeze (Q3.6), which the freshness option's text says.
+        only freeze (Q3.6).
         """
         if self._relay_path:
             return True

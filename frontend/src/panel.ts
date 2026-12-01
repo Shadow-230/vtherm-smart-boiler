@@ -9,7 +9,7 @@ import { askUntilRunning } from "./refetch";
 import "./analyses-view";
 import "./burner-view";
 import "./cards";
-import "./overview";
+import { OVERVIEW_TAG, type SmartBoilerOverview } from "./overview";
 import "./journal-view";
 import { DOMAIN, type Localize } from "./status";
 import "./status-view";
@@ -67,6 +67,13 @@ export class SmartBoilerPanel extends LitElement {
   private choose(tab: Tab): void {
     this.tab = tab;
     history.replaceState(history.state, "", tab === "overview" ? location.pathname : `#${tab}`);
+  }
+
+  /** I16.2, "Show on the chart" in the journal: the overview, its last 24 h at that moment. */
+  async showMoment(at: number): Promise<void> {
+    this.choose("overview");
+    await this.updateComplete;
+    this.renderRoot.querySelector<SmartBoilerOverview>(OVERVIEW_TAG)?.showMoment(at);
   }
 
   private t(key: string, values?: Record<string, string>): string {
@@ -169,6 +176,7 @@ export class SmartBoilerPanel extends LitElement {
             .hass=${this.hass}
             .installation=${this.load.installation}
             .texts=${this.texts}
+            @show-moment=${(e: CustomEvent<number>) => void this.showMoment(e.detail)}
           ></vtherm-smart-boiler-journal>
           <vtherm-smart-boiler-status
             ?hidden=${this.tab !== "status"}

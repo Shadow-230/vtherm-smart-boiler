@@ -41,6 +41,13 @@ UNKNOWN = Reading()
 ZONE_OPEN = 0.05  # above this the zone takes heat: it calls, it heats
 ZONE_SATURATED = 0.95  # this open, the zone cannot give its room more
 
+# I16.1: how far a difference of two readings may miss a threshold and still meet it. Readings come
+# in steps of 0.1 (a room's are taken to a tenth, ``vtherm_attributes.live_zone``), which binary
+# floating point cannot hold exactly: 19.2 − 19.0 is 0.19999…, 21.2 − 20.9 is 0.29999… — a rise of
+# 0.2 or a deficit of 0.3 as read must count as one. The plugin's own choice: half of 0.01, the
+# finest step a reading it compares is shown in — far above the rounding, below any real step.
+READING_TOLERANCE_K = 0.005
+
 
 @dataclass(frozen=True, slots=True)
 class BoilerSnapshot:
@@ -94,9 +101,11 @@ class ZoneState:
     room's temperature is not trusted now (I12, decision 8; ``core.zones.room_trusted``) — VT
     runs it in safety mode, its thermometer is unavailable, or VT has not measured it since the
     plugin started — so it judges nothing of the curve. ``window_open``: VT holds the zone off
-    for a window, its automatic window detection says open, or the window sensor VT reads is on.
-    ``cycle_s``: the zone's cycle in seconds, VT's ``cycle_min`` in its ``entry_infos``; ``None``
-    where not known — the comfort correction's pace then takes a cautious default (I13.3).
+    for a window, its automatic window detection says open, or the window sensor VT reads is on;
+    ``window_since``: since when that sensor has read on — its state's last change (I16.1);
+    ``None`` where it does not, or VT names none. ``cycle_s``: the zone's cycle in seconds, VT's
+    ``cycle_min`` in its ``entry_infos``; ``None`` where not known — the comfort correction's
+    pace then takes a cautious default (I13.3).
     """
 
     zone_id: str
@@ -114,6 +123,7 @@ class ZoneState:
     room_sensor_lost: bool = False
     window_open: bool = False
     cycle_s: float | None = None
+    window_since: float | None = None
 
     @property
     def deficit(self) -> float | None:

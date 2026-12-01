@@ -141,7 +141,7 @@ from .curve import (
 )
 from .demand import Demand, boiler_demand, zone_wants_heat
 from .limits import FlowLimits, LimitCode, install_cap, limit_flow
-from .readings import ZONE_OPEN, ZoneState
+from .readings import READING_TOLERANCE_K, ZONE_OPEN, ZoneState
 from .zone_watch import ZoneWatch, follow_zones, graced, in_recognition, unjudged_since
 
 HOUR = 3600.0
@@ -1083,9 +1083,10 @@ def _judged(inputs: ControlInputs, config: ControlConfig) -> list[ZoneState]:
 
 
 def is_short(zone: ZoneState) -> bool:
-    """Fully open and short of VT's setpoint by at least ``SHORT_K``."""
+    """Fully open and short of VT's setpoint by at least ``SHORT_K``, as read: a deficit of 0.3
+    in readings of a tenth counts, whatever the rounding (``READING_TOLERANCE_K``, I16.1)."""
     deficit = zone.deficit
-    return _saturated(zone) and deficit is not None and deficit >= SHORT_K
+    return _saturated(zone) and deficit is not None and deficit >= SHORT_K - READING_TOLERANCE_K
 
 
 def _short_zones(inputs: ControlInputs, config: ControlConfig) -> tuple[str, ...]:
@@ -1224,7 +1225,8 @@ def _above(
     now = inputs.now
     correction = state.correction
     too_warm = any(
-        _taking_heat(z) and z.deficit is not None and z.deficit < -OVERHEAT_K for z in found.judged
+        _taking_heat(z) and z.deficit is not None and z.deficit < -OVERHEAT_K - READING_TOLERANCE_K
+        for z in found.judged
     )
     opened = [z for z in found.known if z.demand is not None]  # no opening: never blocks the fall
     satisfied = bool(opened) and all(z.demand is not None and z.demand < SATISFIED for z in opened)

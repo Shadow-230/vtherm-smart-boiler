@@ -1,4 +1,4 @@
-"""Daily summaries: what the verdict needs from each day, adding up across days."""
+"""Daily summaries: what the diagnosis needs from each day, adding up across days."""
 
 from __future__ import annotations
 
@@ -10,12 +10,19 @@ import pytest
 from custom_components.vtherm_smart_boiler.core.building import LoadFit
 from custom_components.vtherm_smart_boiler.core.daily import (
     DaySummary,
+    diagnosis_over_days,
     fit_building,
     fit_points,
     outdoor_distribution,
     settings_key,
     summarize_day,
-    verdict_over_days,
+)
+from custom_components.vtherm_smart_boiler.core.diagnosis import (
+    ESTIMATE_ONLY,
+    Diagnosis,
+    DiagnosisOptions,
+    LoadBasis,
+    ReasonCode,
 )
 from custom_components.vtherm_smart_boiler.core.history import History
 from custom_components.vtherm_smart_boiler.core.parameters import (
@@ -32,13 +39,7 @@ from custom_components.vtherm_smart_boiler.core.season import (
 )
 from custom_components.vtherm_smart_boiler.core.series import Series
 from custom_components.vtherm_smart_boiler.core.signals import Signal
-from custom_components.vtherm_smart_boiler.core.verdict import (
-    ESTIMATE_ONLY,
-    LoadBasis,
-    ReasonCode,
-    Verdict,
-    VerdictOptions,
-)
+from custom_components.vtherm_smart_boiler.core.starts import Cause, StartSplit
 
 MIN = 60.0
 HOUR = 3600.0
@@ -109,21 +110,64 @@ def test_a_day_stored_before_its_hours_were_kept_reads_without_them() -> None:
     assert DaySummary.from_dict(stored).hourly_starts is None
 
 
-def test_the_verdict_is_reached_despite_short_gaps() -> None:
-    """P17: seconds of unknown flame after a restart no longer keep the verdict away."""
+def test_a_day_keeps_its_starts_by_trigger() -> None:
+    """I16.4: a day keeps its heating starts split by trigger — here VT's helper on 2 min before
+    each burn and off as it ends: every start VT's call, each call 12 min long (not short) —
+    and a day stored before reads without it."""
+    history = cycling(1)
+    called = Series[bool]([(0, False)])
+    for k in range(48):
+        t = k * 30 * MIN
+        called.append(t + 3 * MIN, True)
+        called.append(t + 15 * MIN, False)
+    history.vt_called = called
+    [day] = days_of(history, 1)
+    assert day.start_split == StartSplit(call=48)
+    stored = day.to_dict()
+    assert stored["start_split"] == {
+        "call": 48,
+        "restart": 0,
+        "hot_water": 0,
+        "unknown": 0,
+        "short_calls": 0,
+    }
+    del stored["start_split"]
+    assert DaySummary.from_dict(stored).start_split is None
+    [plain] = days_of(cycling(1), 1)  # no call known: not told
+    assert plain.start_split == StartSplit(unknown=48)
+
+
+def test_the_diagnosis_adds_up_the_days_splits() -> None:
+    """The window's starts by trigger, over the days that kept them; with none, none."""
+    days = days_of(cycling(10), 10)
+    kept = [
+        replace(day, start_split=StartSplit(call=40, restart=8, short_calls=30)) for day in days
+    ]
+    kept[0] = replace(kept[0], start_split=None)  # stored before the split was kept
+    result = diagnosis_over_days(kept, WEEK)
+    starts = next(r for r in result.reasons if r.code.value.endswith("starts"))
+    assert starts.triggers == StartSplit(call=360, restart=72, short_calls=270)
+    assert starts.cause is Cause.VT_SETUP
+    none = diagnosis_over_days([replace(day, start_split=None) for day in days], WEEK)
+    starts = next(r for r in none.reasons if r.code.value.endswith("starts"))
+    assert starts.triggers is None
+
+
+def test_the_diagnosis_is_reached_despite_short_gaps() -> None:
+    """P17: seconds of unknown flame after a restart no longer keep the diagnosis away."""
     days = days_of(cycling(7, gaps=True), 7)
     assert all(d.observed_s < DAY for d in days)
-    result = verdict_over_days(days, VerdictOptions(min_days=7.0))
-    assert result.verdict is not Verdict.NOT_ENOUGH_DATA
+    result = diagnosis_over_days(days, DiagnosisOptions(min_days=7.0))
+    assert result.diagnosis is not Diagnosis.NOT_ENOUGH_DATA
 
 
 def test_a_monitoring_period_longer_than_a_week_is_reachable() -> None:
     days = days_of(cycling(14), 14)
-    assert verdict_over_days(days[:7], VerdictOptions(min_days=14.0)).verdict is (
-        Verdict.NOT_ENOUGH_DATA
+    assert diagnosis_over_days(days[:7], DiagnosisOptions(min_days=14.0)).diagnosis is (
+        Diagnosis.NOT_ENOUGH_DATA
     )
-    assert verdict_over_days(days, VerdictOptions(min_days=14.0)).verdict is not (
-        Verdict.NOT_ENOUGH_DATA
+    assert diagnosis_over_days(days, DiagnosisOptions(min_days=14.0)).diagnosis is not (
+        Diagnosis.NOT_ENOUGH_DATA
     )
 
 
@@ -136,11 +180,11 @@ def test_the_window_takes_the_latest_days_with_data() -> None:
         for d in range(3, 10)
     ]
     empty = DaySummary.empty(10 * DAY, 11 * DAY)
-    options = VerdictOptions(min_days=7.0)
-    window = verdict_over_days([*busy, *calm, empty], options, window_days=7)
+    options = DiagnosisOptions(min_days=7.0)
+    window = diagnosis_over_days([*busy, *calm, empty], options, window_days=7)
     codes = {r.code.value: r.value for r in window.reasons}
     assert codes["few_starts"] == pytest.approx(1.0)
-    everything = verdict_over_days([*busy, *calm, empty], options)
+    everything = diagnosis_over_days([*busy, *calm, empty], options)
     assert "few_starts" not in {r.code.value for r in everything.reasons}
 
 
@@ -206,15 +250,15 @@ def test_days_summarised_with_other_settings_are_left_out_and_redone() -> None:
     assert again.new_days == ()  # nothing to redo
 
 
-def test_today_does_not_take_a_place_in_the_verdict_window() -> None:
+def test_today_does_not_take_a_place_in_the_diagnosis_window() -> None:
     """A5: with a window as long as the monitoring period, today's first hours took one of its
     days: "not enough data" every night until morning, weeks of data kept."""
     history = cycling(31)
     days = days_of(history, 30)
     today = summarize_day(history, PARAMETERS, 30 * DAY, 30 * DAY + HOUR)  # one hour in
-    options = VerdictOptions(min_days=7.0)
-    result = verdict_over_days(days, options, window_days=7, current=today)
-    assert result.verdict is not Verdict.NOT_ENOUGH_DATA
+    options = DiagnosisOptions(min_days=7.0)
+    result = diagnosis_over_days(days, options, window_days=7, current=today)
+    assert result.diagnosis is not Diagnosis.NOT_ENOUGH_DATA
 
 
 def midnight_burn(end_min: float | None = 20.0) -> History:
@@ -287,7 +331,7 @@ def test_a_day_waits_for_a_burn_still_running() -> None:
     assert day_settled(running, 0, DAY, DAY + 6 * HOUR)  # six hours: summarised all the same
     result = analyse(running, POWER, MonitorOptions(), DAY + 3 * MIN, [(0, DAY)])
     assert result.new_days == ()  # not kept yet …
-    [monitored] = [r for r in result.verdict.reasons if r.code.value == "monitored_days"]
+    [monitored] = [r for r in result.diagnosis.reasons if r.code.value == "monitored_days"]
     assert monitored.value == pytest.approx(1.0 + 3 / 1440)  # … but counted as it stands
     ended = midnight_burn(end_min=20.0)
     assert day_settled(ended, 0, DAY, DAY + 25 * MIN)
@@ -310,7 +354,7 @@ def test_a_day_does_not_wait_for_a_flame_it_cannot_see() -> None:
 def test_days_under_control_carry_controlled_s() -> None:
     """P-96 (A12): each day keeps its time under control — the control state heating, idle,
     frost, fallback or the boiler's own fault — from the plugin's own control-state history.
-    The verdict leaves out days with an hour of it or more, and says how many."""
+    The diagnosis counts the days with an hour of it or more (I15.3)."""
     history = cycling(1)
     history.control_state = Series(
         [
@@ -351,30 +395,33 @@ def test_days_without_a_control_history_are_uncontrolled() -> None:
     assert not stored.under_control
 
 
-def test_the_verdict_leaves_out_days_under_control() -> None:
-    """P-96: the verdict is the installation's own, without control: days with an hour of
-    control or more are left out — today's too — and their number is given."""
+def test_the_diagnosis_covers_days_under_control_and_counts_them() -> None:
+    """P-96, I15.3: the diagnosis shows the boiler's state now, with or without control: days
+    with an hour of control or more count like any other — today's too — and how many of the
+    window's days were under control is given."""
     from dataclasses import replace
 
-    options = VerdictOptions(min_days=7.0)
+    options = DiagnosisOptions(min_days=7.0)
     baseline = days_of(cycling(7, every_min=12.0), 7)  # five starts an hour
     controlled = [
         replace(day, start=day.start + 7 * DAY, end=day.end + 7 * DAY, controlled_s=2 * HOUR)
         for day in days_of(cycling(3, every_min=60.0), 3)
     ]
-    today = replace(controlled[0], start=10 * DAY, end=10 * DAY + HOUR)
-    result = verdict_over_days([*baseline, *controlled], options, window_days=7, current=today)
-    # Frequent starts found: a problem 0.2.2's control does not change (answer K).
-    assert result.verdict is Verdict.NOT_WORTH_IT
-    assert result.days_left_out == 4
+    result = diagnosis_over_days([*baseline, *controlled], options, window_days=7)
+    assert result.diagnosis is Diagnosis.WORTH_A_LOOK  # frequent starts found
+    assert result.days_under_control == 3
     codes = {r.code.value: r.value for r in result.reasons}
-    assert codes["frequent_starts"] == pytest.approx(5.0)
-    # Without the tag the calm controlled days would take the window's place.
+    assert codes["frequent_starts"] == pytest.approx((4 * 120 + 3 * 24) / (7 * 24))
+    today = replace(controlled[0], start=10 * DAY, end=10 * DAY + HOUR)
+    with_today = diagnosis_over_days(
+        [*baseline, *controlled], options, window_days=7, current=today
+    )
+    assert with_today.days_under_control == 4
+    # The same days without the tag: the same figures, none counted under control.
     untagged = [replace(day, controlled_s=None) for day in controlled]
-    mixed = verdict_over_days([*baseline, *untagged], options, window_days=7)
-    assert mixed.days_left_out == 0
-    mixed_codes = {r.code.value: r.value for r in mixed.reasons}
-    assert mixed_codes["frequent_starts"] == pytest.approx((4 * 120 + 3 * 24) / (7 * 24))
+    plain = diagnosis_over_days([*baseline, *untagged], options, window_days=7)
+    assert plain.days_under_control == 0
+    assert plain.reasons == result.reasons
 
 
 def test_a_stuck_outdoor_sensor_gives_way_to_the_weather_in_a_day() -> None:
@@ -466,20 +513,20 @@ def test_a_reset_value_is_fitted_from_later_days_only() -> None:
     assert fit_building(days, threshold, 50 * DAY, both_now) is None
 
 
-def test_the_analysis_gives_no_verdict_without_a_flame_signal() -> None:
+def test_the_analysis_gives_no_diagnosis_without_a_flame_signal() -> None:
     """S-43: a history with no flame signal mapped — a relay without one, say — gets "not
     enough data" with the reason ``no_burner_signal``, whatever else it holds."""
     from custom_components.vtherm_smart_boiler.core.analysis import analyse
+    from custom_components.vtherm_smart_boiler.core.diagnosis import Reason, ReasonCode, ReasonKind
     from custom_components.vtherm_smart_boiler.core.monitor import MonitorOptions
-    from custom_components.vtherm_smart_boiler.core.verdict import Reason, ReasonCode, ReasonKind
 
     history = History(signals={Signal.FLOW: Series([(0, 40.0)])}, weather=Series([(0, 5.0)]))
     days = [(d * DAY, (d + 1) * DAY) for d in range(8)]
     result = analyse(history, PARAMETERS, MonitorOptions(), 8 * DAY, days)
-    assert result.verdict.verdict is Verdict.NOT_ENOUGH_DATA
-    assert result.verdict.reasons == (Reason(ReasonCode.NO_BURNER_SIGNAL, ReasonKind.DATA),)
+    assert result.diagnosis.diagnosis is Diagnosis.NOT_ENOUGH_DATA
+    assert result.diagnosis.reasons == (Reason(ReasonCode.NO_BURNER_SIGNAL, ReasonKind.DATA),)
     mapped = analyse(cycling(8), PARAMETERS, MonitorOptions(), 8 * DAY, days)
-    assert ReasonCode.NO_BURNER_SIGNAL not in {r.code for r in mapped.verdict.reasons}
+    assert ReasonCode.NO_BURNER_SIGNAL not in {r.code for r in mapped.diagnosis.reasons}
 
 
 def test_a_stuck_outdoor_sensor_is_left_out_of_the_whole_analysis() -> None:
@@ -579,6 +626,7 @@ def test_every_stored_field_round_trips_through_json() -> None:
         very_short_burns=2, dhw_gas=1.5, hysteresis_median=9.5, full_rate_s=0.6 * HOUR,
         return_degree_s=45.0 * HOUR,
         bands=((5, BandFigures(10, 10 * HOUR, HOUR, None, 0.5 * HOUR, HOUR, 45.0 * HOUR)),),
+        start_split=StartSplit(6, 2, 1, 1, 4),
     )  # fmt: skip
     stored = day.to_dict()
     assert set(stored) == {field.name for field in fields(DaySummary)}
@@ -697,20 +745,20 @@ def test_a_burn_from_the_day_before_does_not_hold_a_day_back() -> None:
     assert day_settled(history, DAY, 2 * DAY, 2 * DAY + 3 * MIN)
 
 
-WEEK = VerdictOptions(min_days=7.0)
+WEEK = DiagnosisOptions(min_days=7.0)
 
 
-def test_the_verdict_counts_starts_per_hour_with_heating_and_the_condensing_share() -> None:
+def test_the_diagnosis_counts_starts_per_hour_with_heating_and_the_condensing_share() -> None:
     """Starts per hour count the hours with heating, not every hour seen: a burn every two
     hours is one start per hour with heating. The condensing share is the condensing time over
     its basis — here over days kept before bands, so not weighed by the season."""
     days = days_of(cycling(7, every_min=120.0), 7)
     assert days[0].heating_s == 12 * HOUR
-    codes = {r.code.value: r.value for r in verdict_over_days(days, WEEK).reasons}
+    codes = {r.code.value: r.value for r in diagnosis_over_days(days, WEEK).reasons}
     assert codes["few_starts"] == pytest.approx(1.0)
     assert codes["good_condensing"] == pytest.approx(1.0)
     quarter = [replace(day, condensing_s=day.condensing_basis_s / 4, bands=None) for day in days]
-    low = {r.code.value: r.value for r in verdict_over_days(quarter, WEEK).reasons}
+    low = {r.code.value: r.value for r in diagnosis_over_days(quarter, WEEK).reasons}
     assert low["low_condensing"] == pytest.approx(0.25)
 
 
@@ -730,7 +778,7 @@ def test_the_load_is_estimate_only_where_only_the_model_was_lacking(
     days = days_of(cycling(7), 7)
     if not with_temperatures:
         days = [replace(day, outdoor_s=None) for day in days]
-    result = verdict_over_days(days, WEEK, load=LoadBasis(estimate_only=estimate_only))
+    result = diagnosis_over_days(days, WEEK, load=LoadBasis(estimate_only=estimate_only))
     [load] = [r for r in result.reasons if r.code is ReasonCode.LOAD_UNKNOWN]
     assert load.detail == detail
 
@@ -802,12 +850,12 @@ def test_a_day_keeps_its_burns_under_three_minutes() -> None:
     assert summarize_day(cycling(1), PARAMETERS, 0, DAY).very_short_burns == 0  # 10 minutes
 
 
-def test_the_verdict_counts_burns_under_three_minutes_over_the_days_that_kept_them() -> None:
+def test_the_diagnosis_counts_burns_under_three_minutes_over_the_days_that_kept_them() -> None:
     """A day kept before I13.5 has no count: the share rests on the days that have one."""
     [new] = days_of(cycling(1), 1)
     new = replace(new, very_short_burns=12)
     old = replace(new, start=DAY, end=2 * DAY, very_short_burns=None)
-    result = verdict_over_days([new, old], VerdictOptions(min_days=2.0))
+    result = diagnosis_over_days([new, old], DiagnosisOptions(min_days=2.0))
     burns = next(
         r
         for r in result.reasons
@@ -835,7 +883,7 @@ def test_a_day_keeps_the_metered_gas_of_its_hot_water() -> None:
 
 def test_only_days_without_a_summary_or_recent_ones_are_read_again() -> None:
     """I14.19: a day with no summary is read; one summarised under other settings only within the
-    verdict's reach (``again_from``); one under these settings never — a settings change does
+    diagnosis's reach (``again_from``); one under these settings never — a settings change does
     not read a year back."""
     from types import SimpleNamespace
 
@@ -851,7 +899,7 @@ def test_only_days_without_a_summary_or_recent_ones_are_read_again() -> None:
     assert days_to_summarise(windows, kept, "now", 2 * day) == [windows[2], windows[3]]
 
 
-# --- 2026-11-30: the verdict on the published evidence ------------------------------------------
+# --- 2026-11-30: the diagnosis on the published evidence ------------------------------------------
 
 
 def test_a_day_keeps_its_burn_time_at_full_rate_and_its_return_integral() -> None:
@@ -893,7 +941,7 @@ def test_the_start_loss_and_the_mean_return_add_up_over_the_days_that_kept_them(
     mixed = [*warmer, *(replace(day, return_degree_s=None) for day in days[2:])]
 
     def found(kept: list[DaySummary], code: ReasonCode):
-        return next(r for r in verdict_over_days(kept, WEEK).reasons if r.code is code)
+        return next(r for r in diagnosis_over_days(kept, WEEK).reasons if r.code is code)
 
     plain = found(days, ReasonCode.START_LOSS_LOW)
     assert plain.value == pytest.approx(3.2 / (600.0 + 17.0))
@@ -923,42 +971,42 @@ def test_the_load_share_is_judged_over_the_stored_season() -> None:
         for day in days_of(cycling(7), 7)
     ]
     controlled = replace(cold[-1], start=28 * DAY, end=29 * DAY, controlled_s=2 * HOUR)
-    result = verdict_over_days([*mild, *cold, controlled], WEEK, window_days=7, load=basis)
+    result = diagnosis_over_days([*mild, *cold, controlled], WEEK, window_days=7, load=basis)
     load = next(r for r in result.reasons if r.code is ReasonCode.LOAD_OFTEN_BELOW_MIN_POWER)
     assert load.value == pytest.approx(955 / (1553 + 955))
-    alone = verdict_over_days(cold, WEEK, window_days=7, load=basis)
+    alone = diagnosis_over_days(cold, WEEK, window_days=7, load=basis)
     rarely = next(r for r in alone.reasons if r.code is ReasonCode.LOAD_RARELY_BELOW_MIN_POWER)
     assert rarely.value == 0.0
     today = replace(cold[0], start=29 * DAY, end=29 * DAY + HOUR, outdoor_s=((10, HOUR),))
-    with_today = verdict_over_days(cold, WEEK, window_days=7, current=today, load=basis)
+    with_today = diagnosis_over_days(cold, WEEK, window_days=7, current=today, load=basis)
     share = next(r for r in with_today.reasons if r.code is ReasonCode.LOAD_OFTEN_BELOW_MIN_POWER)
     assert share.value == pytest.approx(955 / (1553 + 955))  # today's hour at 10 °C in it
 
 
-def test_the_verdict_is_provisional_until_21_days_with_heating_in_its_window() -> None:
+def test_the_diagnosis_is_provisional_until_21_days_with_heating_in_its_window() -> None:
     """The TEST trial (2022): 21 days of data, not 7, for a firm figure. A day without heating
     burns does not count. And 60 % of the season seen: days at 8 °C alone are the 5…9 °C band,
     a third of the average season — provisional however many; spread over 0 to 14 °C, 84 %."""
     plain = days_of(cycling(28), 28)
-    one_band = verdict_over_days(plain, WEEK, window_days=28)
+    one_band = diagnosis_over_days(plain, WEEK, window_days=28)
     assert (one_band.provisional, one_band.season_unseen) == (True, pytest.approx(1 - 1642 / 4910))
     assert one_band.season_reference is SeasonReference.AVERAGE_CLIMATE
     days = [spread(day) for day in plain]
-    firm = verdict_over_days(days, WEEK, window_days=28)
+    firm = diagnosis_over_days(days, WEEK, window_days=28)
     assert firm.season_unseen == pytest.approx(1 - (1553 + 1642 + 955) / 4910)
-    assert (firm.verdict, firm.provisional, firm.heating_days) == (
-        Verdict.NOT_WORTH_IT,
+    assert (firm.diagnosis, firm.provisional, firm.heating_days) == (
+        Diagnosis.FINE,
         False,
         28,
     )
-    week = verdict_over_days(days, WEEK, window_days=7)
+    week = diagnosis_over_days(days, WEEK, window_days=7)
     assert (week.provisional, week.heating_days) == (True, 7)
     idle = [replace(day, burn_s=0.0) for day in days[:8]] + days[8:]
-    assert verdict_over_days(idle, WEEK, window_days=28).heating_days == 20
-    assert verdict_over_days(idle, WEEK, window_days=28).provisional is True
+    assert diagnosis_over_days(idle, WEEK, window_days=28).heating_days == 20
+    assert diagnosis_over_days(idle, WEEK, window_days=28).provisional is True
 
 
-# --- 2026-11-30: the verdict by outdoor band, weighed to a reference season ---------------------
+# --- 2026-11-30: the diagnosis by outdoor band, weighed to a reference season ---------------------
 
 
 def spread(day: DaySummary) -> DaySummary:
@@ -996,7 +1044,7 @@ def band_day(index: int, temperature: int, per_hour: int) -> DaySummary:
 def test_a_day_keeps_its_heating_by_outdoor_band() -> None:
     """Each heating burn in the band of the outdoor temperature at its start — here 8 °C all day:
     48 starts, 8 hours of burns in every hour of the day, the return at 45 °C throughout. A burn
-    starting while the outdoor temperature is unknown leaves the day without bands: the verdict
+    starting while the outdoor temperature is unknown leaves the day without bands: the diagnosis
     then judges it as days kept before. A day stored before bands reads none."""
     [day] = days_of(cycling(1), 1)
     eight = 8 * HOUR
@@ -1009,18 +1057,18 @@ def test_a_day_keeps_its_heating_by_outdoor_band() -> None:
     assert summarize_day(history, PARAMETERS, 0, DAY).bands is None
 
 
-def test_the_verdict_weighs_each_band_to_the_season() -> None:
+def test_the_diagnosis_weighs_each_band_to_the_season() -> None:
     """Two days at 0 °C with a start an hour and five at 10 °C with four: as measured, 3.1
     starts an hour — "frequent"; over the average season, where 0…4 °C holds 1,553 hours and
     10…14 °C 955, 2.1 — neither frequent nor few. The days kept before bands are judged as
-    measured, and the verdict cannot say how much of the season it has seen."""
+    measured, and the diagnosis cannot say how much of the season it has seen."""
     days = [band_day(i, 0, 1) for i in range(2)] + [band_day(i, 10, 4) for i in range(2, 7)]
-    weighed = verdict_over_days(days, WEEK)
+    weighed = diagnosis_over_days(days, WEEK)
     assert ReasonCode.FREQUENT_STARTS not in {r.code for r in weighed.reasons}
     assert weighed.season_unseen == pytest.approx(1 - (1553 + 955) / 4910)
     good = next(r for r in weighed.reasons if r.code is ReasonCode.GOOD_CONDENSING)
     assert good.mean_return == pytest.approx(40.0)
-    measured = verdict_over_days([replace(day, bands=None) for day in days], WEEK)
+    measured = diagnosis_over_days([replace(day, bands=None) for day in days], WEEK)
     frequent = next(r for r in measured.reasons if r.code is ReasonCode.FREQUENT_STARTS)
     assert frequent.value == pytest.approx((2 * 24 + 5 * 96) / (7 * 24))
     assert (measured.season_unseen, measured.provisional) == (None, True)
@@ -1033,6 +1081,6 @@ def test_the_houses_own_year_once_a_year_is_kept() -> None:
         for i in range(-358, 0)
     ]
     days = [band_day(i, 5, 1) for i in range(7)]
-    assert verdict_over_days(days, WEEK).season_reference is SeasonReference.AVERAGE_CLIMATE
-    own = verdict_over_days([*year, *days], WEEK, window_days=7)
+    assert diagnosis_over_days(days, WEEK).season_reference is SeasonReference.AVERAGE_CLIMATE
+    own = diagnosis_over_days([*year, *days], WEEK, window_days=7)
     assert (own.season_reference, own.season_unseen) == (SeasonReference.OWN_YEAR, 0.0)

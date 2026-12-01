@@ -1,4 +1,4 @@
-"""The periodic analysis: the windows it summarises, its verdict, trends, report and fit."""
+"""The periodic analysis: the windows it summarises, its diagnosis, trends, report and fit."""
 
 from __future__ import annotations
 
@@ -31,11 +31,19 @@ from custom_components.vtherm_smart_boiler.core.analysis import (
     _report,
     _trends,
     analyse,
+    burn_split_guessed,
 )
 from custom_components.vtherm_smart_boiler.core.daily import (
     DaySummary,
     fit_building,
     summarize_day,
+)
+from custom_components.vtherm_smart_boiler.core.diagnosis import (
+    ESTIMATE_ONLY,
+    DiagnosisOptions,
+    Reason,
+    ReasonCode,
+    ReasonKind,
 )
 from custom_components.vtherm_smart_boiler.core.history import History, ZoneSeries
 from custom_components.vtherm_smart_boiler.core.monitor import MonitorOptions, summarize
@@ -48,13 +56,7 @@ from custom_components.vtherm_smart_boiler.core.parameters import (
 from custom_components.vtherm_smart_boiler.core.report import Cause, PeriodSummary
 from custom_components.vtherm_smart_boiler.core.series import Series
 from custom_components.vtherm_smart_boiler.core.signals import Signal
-from custom_components.vtherm_smart_boiler.core.verdict import (
-    ESTIMATE_ONLY,
-    Reason,
-    ReasonCode,
-    ReasonKind,
-    VerdictOptions,
-)
+from custom_components.vtherm_smart_boiler.core.starts import Trigger
 
 MIN = 60.0
 HOUR = 3600.0
@@ -304,11 +306,11 @@ def test_a_trend_that_cannot_be_judged_keeps_its_last_state_for_an_hour() -> Non
     assert analyse(history, PARAMETERS, MonitorOptions(), NOW).trends == {kind: NO_ZONES_HYSTERESIS}
 
 
-# --- The analysis: its windows, days, verdict and options ---
+# --- The analysis: its windows, days, diagnosis and options ---
 
 
 def test_every_window_of_the_analysis_uses_its_options() -> None:
-    """The last 24 hours, the last 7 days, each day summarised now, today in the verdict and
+    """The last 24 hours, the last 7 days, each day summarised now, today in the diagnosis and
     the change report all tell burns with the options: declared without hot water, every burn
     heats. A day kept with the current settings is not summarised again."""
     options = MonitorOptions(has_dhw=False)
@@ -320,7 +322,7 @@ def test_every_window_of_the_analysis_uses_its_options() -> None:
     assert (result.day.start, result.day.heating.starts) == (2 * DAY, 48)
     assert (result.week.start, result.week.heating.starts) == (-4 * DAY, 144)
     assert [(day.start, day.starts) for day in result.new_days] == [(DAY, 48)]
-    assert result.verdict.reasons == (
+    assert result.diagnosis.reasons == (
         Reason(ReasonCode.MONITORED_DAYS, ReasonKind.DATA, 3.0, 7.0),
         Reason(ReasonCode.HEATING_BURNS, ReasonKind.DATA, 144, 20),
     )
@@ -334,34 +336,53 @@ def test_every_window_of_the_analysis_uses_its_options() -> None:
 
 
 def test_without_complete_days_today_is_the_last_24_hours() -> None:
-    """With no complete day yet, today is the last 24 hours, and counts in the verdict."""
+    """With no complete day yet, today is the last 24 hours, and counts in the diagnosis."""
     result = analyse(cycling(1), PARAMETERS, MonitorOptions(), DAY)
     assert result.new_days == ()
-    assert result.verdict.reasons[0] == Reason(ReasonCode.MONITORED_DAYS, ReasonKind.DATA, 1.0, 7.0)
+    assert result.diagnosis.reasons[0] == Reason(
+        ReasonCode.MONITORED_DAYS, ReasonKind.DATA, 1.0, 7.0
+    )
 
 
-def test_the_verdict_takes_its_options_and_window() -> None:
-    """The verdict's own options and window: of three days the last one and today, two days of
+def test_the_diagnosis_takes_its_options_and_window() -> None:
+    """The diagnosis's own options and window: of three days the last one and today, two days of
     the three needed. Negative: the days before the window do not make up the difference."""
-    options = MonitorOptions(verdict=VerdictOptions(min_days=3.0), verdict_window_days=1)
+    options = MonitorOptions(diagnosis=DiagnosisOptions(min_days=3.0), diagnosis_window_days=1)
     days = [(d * DAY, (d + 1) * DAY) for d in range(3)]
     result = analyse(cycling(4), PARAMETERS, options, 4 * DAY, days)
-    assert result.verdict.reasons == (
+    assert result.diagnosis.reasons == (
         Reason(ReasonCode.MONITORED_DAYS, ReasonKind.DATA, 2.0, 3.0),
         Reason(ReasonCode.HEATING_BURNS, ReasonKind.DATA, 96, 20),
     )
 
 
-def test_the_verdict_names_a_load_model_from_defaults_only() -> None:
+def test_the_diagnosis_names_a_load_model_from_defaults_only() -> None:
     """S-17: with the minimum power known and the threshold only the default, the load is not
-    judged — and the verdict says the model is an estimate only."""
+    judged — and the diagnosis says the model is an estimate only."""
     parameters = PARAMETERS.with_estimate(
         ParameterKey.BOILER_MIN_POWER, Estimate(4.0, Source.ENTERED)
     )
-    options = MonitorOptions(verdict=VerdictOptions(min_days=1.0))
+    options = MonitorOptions(diagnosis=DiagnosisOptions(min_days=1.0))
     result = analyse(cycling(2), parameters, options, 2 * DAY, [(0.0, DAY)])
     missing = Reason(ReasonCode.LOAD_UNKNOWN, ReasonKind.MISSING, detail=ESTIMATE_ONLY)
-    assert missing in result.verdict.reasons
+    assert missing in result.diagnosis.reasons
+
+
+def test_the_diagnosis_says_where_the_hot_water_split_is_a_guess() -> None:
+    """Decision 13 of I15: only heating burns count; for a boiler that heats hot water, which
+    burns were hot water is a guess without a hot-water or heating signal, and the diagnosis
+    says so. Negative: with either signal mapped, or a boiler declared without hot water, it is
+    no guess."""
+    flame = Series([(0, False), (HOUR, True), (2 * HOUR, False)])
+    flame_only = History(signals={Signal.FLAME: flame})
+    assert burn_split_guessed(flame_only, MonitorOptions())
+    assert not burn_split_guessed(flame_only, MonitorOptions(has_dhw=False))
+    for signal in (Signal.DHW_ACTIVE, Signal.CH_ACTIVE):
+        mapped = History(signals={Signal.FLAME: flame, signal: Series([(0, False)])})
+        assert not burn_split_guessed(mapped, MonitorOptions())
+    assert analyse(flame_only, PARAMETERS, MonitorOptions(), DAY).diagnosis.burn_split_guessed
+    told = analyse(cycling(1), PARAMETERS, MonitorOptions(), DAY)
+    assert told.diagnosis.burn_split_guessed is False
 
 
 def test_a_burn_still_running_is_judged_on_what_was_seen() -> None:
@@ -375,12 +396,12 @@ def test_a_burn_still_running_is_judged_on_what_was_seen() -> None:
         },
         weather=Series([(0, 8.0)]),
     )
-    options = MonitorOptions(verdict=VerdictOptions(min_days=0.5, min_heating_burns=0))
+    options = MonitorOptions(diagnosis=DiagnosisOptions(min_days=0.5, min_heating_burns=0))
     result = analyse(history, PARAMETERS, options, DAY + 3 * MIN, [(0.0, DAY)])
     assert result.new_days == ()  # the day waits for the burn's end
-    codes = {reason.code for reason in result.verdict.reasons}
+    codes = {reason.code for reason in result.diagnosis.reasons}
     assert not codes & {ReasonCode.FEW_STARTS, ReasonCode.FREQUENT_STARTS}
-    assert result.verdict.reasons[0] == Reason(ReasonCode.CRITERIA_JUDGED, ReasonKind.DATA, 0, 3)
+    assert result.diagnosis.reasons[0] == Reason(ReasonCode.CHECKS_MADE, ReasonKind.DATA, 0, 3)
 
 
 # --- The building fit ---
@@ -591,3 +612,20 @@ def test_the_analysis_passes_its_kept_days_to_the_slow_check() -> None:
     result = analyse(history, PARAMETERS, MonitorOptions(), now, kept=kept)
     alarm = result.trends[AlarmKind.HYSTERESIS_DRIFT]
     assert (alarm.active, alarm.basis) == (False, WEEKS)
+
+
+def test_the_analysis_classes_the_last_days_starts() -> None:
+    """I16.4: the analysis classes the last day's heating starts by their trigger, for the
+    frequent-starts alarm and its why — here VT's helper on 2 min before each burn."""
+    history = cycling(1)
+    called = Series[bool]([(0, False)])
+    for k in range(48):
+        called.append(k * 30 * MIN + 3 * MIN, True)
+        called.append(k * 30 * MIN + 15 * MIN, False)
+    history.vt_called = called
+    now = DAY + 6 * HOUR
+    result = analyse(history, PARAMETERS, MonitorOptions(), now)
+    assert len(result.starts) == 36  # the history's burns end at a day
+    assert all(found.trigger is Trigger.CALL for found in result.starts)
+    assert all(now - DAY <= found.at < now for found in result.starts)
+    assert result.starts[0].call_s == 12 * MIN

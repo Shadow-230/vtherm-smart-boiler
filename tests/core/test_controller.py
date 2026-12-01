@@ -36,6 +36,7 @@ from custom_components.vtherm_smart_boiler.core.controller import (
     OUTAGE_LOST_S,
     OUTAGE_REPEAT_S,
     OUTAGE_WINDOW_S,
+    SHORT_K,
     VT_OFF_HOLD_S,
     BoilerCommand,
     ControlConfig,
@@ -3084,8 +3085,10 @@ def test_the_correction_stays_while_the_boilers_maximum_holds_the_setpoint() -> 
     [
         ZoneState("b", 22.0, 21.0, True, valve_open=0.3, cycle_s=VT_CYCLE_S),
         ZoneState("b", 22.5, 21.0, True, valve_open=0.05, cycle_s=VT_CYCLE_S),
+        # I16.1: 16.1 − 15.1 is 1.0000000000000018 in binary; as read it is exactly 1 K.
+        ZoneState("b", 16.1, 15.1, True, valve_open=0.3, cycle_s=VT_CYCLE_S),
     ],
-    ids=["one_kelvin_over", "open_five_percent"],
+    ids=["one_kelvin_over", "open_five_percent", "one_kelvin_over_as_read"],
 )
 def test_a_zone_at_the_edge_of_too_warm_does_not_stop_the_rise(other: ZoneState) -> None:
     """S-08, negative: the rise stops for a zone more than 1 K over its setpoint that takes heat
@@ -3115,6 +3118,14 @@ def test_a_room_exactly_0_3_k_short_counts_as_short() -> None:
     binary). Negative: 0.2 K does not."""
     assert is_short(ZoneState("z", 0.2, 0.5, True, valve_open=1.0))
     assert not is_short(ZoneState("z", 0.3, 0.5, True, valve_open=1.0))
+
+
+def test_a_deficit_of_0_3_as_read_counts_whatever_the_rounding() -> None:
+    """I16.1: readings come in tenths, and 20.9 − 20.6 is 0.29999… in binary — a deficit of 0.3
+    as read is short (``READING_TOLERANCE_K``). Negative: 0.29 is not."""
+    assert 20.9 - 20.6 < SHORT_K
+    assert is_short(ZoneState("z", 20.6, 20.9, True, valve_open=1.0))
+    assert not is_short(ZoneState("z", 20.61, 20.9, True, valve_open=1.0))
 
 
 def test_the_days_rise_counts_on_a_wall_clock_of_today() -> None:

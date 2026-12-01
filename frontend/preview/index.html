@@ -13,7 +13,13 @@
   ready, a run waiting for the charge, the last run done 25 minutes ago and the next waiting the
   30 minutes between runs, the runs of the day used, a failed return waiting for its next try, the
   return's three tries spent), ?f=1 (Home Assistant in °F: its
-  converted states and the plugin's attributes in °F, the boiler's own sensors in their °C).
+  converted states and the plugin's attributes in °F, the boiler's own sensors in their °C),
+  ?separate=1 (radiators and underfloor on two circuits straight from the boiler), ?mixed=1 (the
+  same two each behind a mixer the boiler drives), ?off=1 (control switched off: the boiler sets
+  its own water, a little above the curve, and the week's dots are its own setpoints),
+  ?alone=1|partial (I16.3: a device threshold of 2, and rooms that cannot start the boiler by
+  themselves under VT's thresholds, with their waits; "partial": the power threshold not read).
+  The journal holds a long burn and "rooms keep calling" with their evidence (I16.2).
 -->
 <html lang="en">
 <head>
@@ -59,16 +65,28 @@
   const zones = ["climate.living_room", "climate.bedroom", "climate.kids_room", "climate.kitchen", "climate.bathroom"];
   const circuitOf = { [zones[0]]: "floor", [zones[3]]: "floor" };
   const circuitsOf = (calls) => ["radiators", "floor"].filter((c) => calls.some((z) => (circuitOf[z] ?? "radiators") === c));
+  // ?off=1: control switched off — no water decided; the outdoor temperature the curve would use
+  // now (I15.2), and the boiler's own setpoint, which it reports and control reads back.
+  const off = query.get("off");
+  const alone = query.get("alone");
   const states = Object.fromEntries([
-    entity("sensor.control_state", "heating", {
-      reasons_text: lang === "pl" ? "pokoje wołają o ciepło, woda według krzywej" : "rooms call for heat, water from the curve",
-      target: T(41.1), curve_outdoor: T(3.8), curve_room: 21,
-    }),
-    entity("switch.control", "on"),
+    off
+      ? entity("sensor.control_state", "disabled", {
+          reasons_text: lang === "pl" ? "sterowanie wyłączone" : "control is off",
+          target: null, curve_outdoor: null, curve_outdoor_now: T(3.4),
+        })
+      : entity("sensor.control_state", "heating", {
+          reasons_text: lang === "pl" ? "pokoje wołają o ciepło, woda według krzywej" : "rooms call for heat, water from the curve",
+          target: T(41.1), curve_outdoor: T(3.8), curve_outdoor_now: T(3.8), curve_room: 21,
+        }),
+    entity("switch.control", off ? "off" : "on"),
+    entity("sensor.ch_setpoint", "42.0", { unit_of_measurement: "°C" }),
     // VT's central boiler's two thresholds (I14.12): VT's own number entities.
-    entity("number.vt_devices", "1", { min: 0, max: 9, step: 1, mode: "box" }),
+    entity("number.vt_devices", alone ? "2" : "1", { min: 0, max: 9, step: 1, mode: "box" }),
     entity("number.vt_power", "4.0", { min: 0, max: 10000, step: 0.1, unit_of_measurement: "kW" }),
-    entity("sensor.control_setpoint", String(T(41.0)), { unit_of_measurement: U, requested: T(41.0), read_back: T(41.0) }),
+    off
+      ? entity("sensor.control_setpoint", "unknown", { unit_of_measurement: U, requested: null, read_back: T(42.0) })
+      : entity("sensor.control_setpoint", String(T(41.0)), { unit_of_measurement: U, requested: T(41.0), read_back: T(41.0) }),
     entity("binary_sensor.boiler_called", "on"),
     entity("sensor.flow", "40.6", { unit_of_measurement: "°C" }),
     entity("sensor.return", "34.2", { unit_of_measurement: "°C" }),
@@ -101,20 +119,31 @@
       contributions: { weather: 0.41, dhw: -0.08, settings: 0.09, other: 0.04 },
       not_judged: [], other_within_normal: true,
     }),
-    entity("sensor.verdict", "not_worth_it", {
-      monitoring_since: "2026-10-02T06:00:00+00:00", days_left_out: 3, provisional: true, heating_days: 12,
-      season_unseen: 0.48, season_reference: "average_climate",
+    entity("sensor.verdict", "worth_a_look", {
+      monitoring_since: "2026-10-02T06:00:00+00:00", days_under_control: 3, provisional: true, heating_days: 12,
+      season_unseen: 0.48, season_reference: "average_climate", burn_split_guessed: false,
       reasons: [
         {
-          code: "start_loss_high", kind: "problem", value: 0.012, limit: 0.01, changed_by_control: false,
+          code: "start_loss_high", kind: "problem", value: 0.012, limit: 0.01,
           short_share: 0.46, very_short_share: 0.18,
         },
-        { code: "load_often_below_min_power", kind: "info", value: 0.34, limit: 0.3, min_to_design: 0.35 },
-        { code: "few_starts", kind: "fine", value: 1.2, limit: 1.5 },
-        { code: "good_condensing", kind: "fine", value: 0.96, limit: 0.9, mean_return: f ? 106 : 41 },
+        {
+          code: "load_often_below_min_power", kind: "info", value: 0.54, limit: 0.3, min_to_design: 0.35,
+          crossover: f ? 39 : 4, min_power_kw: 3.5, mean_burn_min: 19.2,
+        },
+        // I16.4: the starts by trigger, and their likely cause.
+        {
+          code: "some_starts", kind: "info", value: 2.4, limit: 1.5, upper: 3,
+          triggers: { call: 41, restart: 9, hot_water: 4, unknown: 2, short_calls: 30 }, cause: "vt_setup",
+        },
+        {
+          code: "good_condensing", kind: "fine", value: 0.96, limit: 0.9, mean_return: f ? 106 : 41,
+          condensing_return: f ? 131 : 55,
+        },
       ],
       sizing: {
         min_power_kw: 3.5, max_power_kw: 28, design_load_kw: 10, design_outdoor: f ? 5 : -15, min_to_design: 0.35,
+        large_from: 0.5, too_large: false,
       },
     }),
     entity("sensor.signal_problems", "1", {
@@ -124,7 +153,10 @@
       },
     }),
     entity("binary_sensor.signals", "on", { problems: [] }),
-    entity("binary_sensor.frequent_starts", "on", { level: "warning", limit: 3 }),
+    entity("binary_sensor.frequent_starts", "on", {
+      level: "warning", limit: 3, window_h: 3, short_calls: 15, cause: "vt_setup",
+      starts_by_trigger: { call: 18, restart: 2, hot_water: 1, unknown: 0 },
+    }),
     entity("binary_sensor.pressure_low", "off", { level: null, limit: 0.8 }),
     entity("binary_sensor.flue_gas_high", "unknown", { reason: "unknown_input" }),
     entity("binary_sensor.write_failed", "off"),
@@ -161,12 +193,16 @@
   });
   const fresh = query.get("fresh");
   const heatnow = query.get("heatnow");
+  // I15 (the pumps): ?separate=1, radiators and underfloor on two circuits straight from the
+  // boiler; ?mixed=1, the same two each behind a mixer the boiler drives.
+  const separate = query.get("separate");
+  const mixed = query.get("mixed");
   const installation = {
     entry_id: "sample", title: "Boiler",
     boiler: combi ? { type: "combi", dhw: "combi", condensing: true, dhw_priority: true } : { type: "single_tank", dhw: "storage", condensing: true, dhw_priority: true },
     circuits: [
       {
-        id: "radiators", name: lang === "pl" ? "Grzejniki" : "Radiators", control: "unmixed_shared",
+        id: "radiators", name: lang === "pl" ? "Grzejniki" : "Radiators", control: mixed ? "through_boiler" : "unmixed_shared",
         fixed_temperature: null, max_flow: null, needed: null,
         zones: [
           ...[zones[1], zones[2], zones[4]].map((z) => ({ entity_id: z, emitter: "radiator" })),
@@ -174,8 +210,9 @@
         ],
       },
       {
-        id: "floor", name: lang === "pl" ? "Podłogówka" : "Underfloor", control: "passive_fixed",
-        fixed_temperature: 35, max_flow: 45, needed: null,
+        id: "floor", name: lang === "pl" ? "Podłogówka" : "Underfloor",
+        control: separate ? "unmixed_shared" : mixed ? "through_boiler" : "passive_fixed",
+        fixed_temperature: separate || mixed ? null : 35, max_flow: 45, needed: null,
         zones: [zones[0], zones[3]].map((z) => ({ entity_id: z, emitter: "underfloor" })),
       },
     ].slice(0, one || many ? 1 : 2).concat(many ? [
@@ -190,6 +227,7 @@
       ch_active: "binary_sensor.ch",
       dhw_temperature: "sensor.dhw_temperature", dhw_setpoint: "sensor.dhw_setpoint",
       dhw_enabled: "binary_sensor.dhw_enabled",
+      ...(off ? { ch_setpoint: "sensor.ch_setpoint" } : {}),
     },
     hot_water_controls: {
       dhw_setpoint_control: "number.dhw_setpoint", dhw_enable_control: "switch.dhw_enable",
@@ -235,7 +273,36 @@
       },
     },
     vt_thresholds: fresh ? { devices: null, power: null } : { devices: "number.vt_devices", power: "number.vt_power" },
+    // I16.3: the rooms against VT's thresholds, as the plugin judged them — sample values.
+    zones_call: fresh ? { devices: null, power_w: null, zones: [] } : sampleZonesCall(),
   };
+  function sampleZonesCall() {
+    const H = 3600;
+    const wait = (dayMin, weekMin) => [
+      { known_s: 24 * H, full_s: 6 * H, waiting_s: dayMin * 60 },
+      { known_s: 7 * 24 * H, full_s: 40 * H, waiting_s: weekMin * 60 },
+    ];
+    const room = (entity_id, pl, en, answer, from_percent, waits) => ({
+      entity_id, name: lang === "pl" ? pl : en, answer, from_percent,
+      decided_by: answer === "yes" || answer === "above" ? "devices" : answer === "from" ? "power" : null,
+      partial: alone === "partial" && answer === "never",
+      day: waits ? waits[0] : null, week: waits ? waits[1] : null,
+    });
+    if (!alone) {
+      return { devices: 1, power_w: 4000, zones: zones.map((z) => room(z, z, z, "yes", null, null)) };
+    }
+    return {
+      devices: 2,
+      power_w: alone === "partial" ? null : 4000,
+      zones: [
+        room(zones[0], "Salon (podłogówka przy oknie tarasowym)", "Living room (underfloor by the patio door)", "never", null, wait(100, 555)),
+        room(zones[1], "Sypialnia", "Bedroom", "yes", null, wait(0, 0)),
+        room(zones[2], "Pokój dziecka", "Kids' room", "above", 50, wait(12, 70)),
+        room(zones[3], "Kuchnia", "Kitchen", "never", null, wait(125, 690)),
+        room(zones[4], "Łazienka", "Bathroom", "from", 80, null),
+      ],
+    };
+  }
   if (query.get("nomod")) delete installation.signals.modulation;
   // Stand-ins for the plugin's curve and the recorder's history — sample arithmetic only.
   // I14.11: the water at 20 °C outdoors is 20 °C plus the shift, rising by the slope per degree
@@ -252,15 +319,35 @@
     const problems = 20 + shift + slope * 35 <= settings.hard_min ? ["hard_min_not_below_design_flow"] : [];
     return { points, problems };
   };
-  const sampleHistory = () => {
-    const out = [];
+  // The last 7 days for the curve's dots, every 2 hours, a 20-minute heating burn each time: under
+  // control, its decisions — the outdoor temperature on the control state and the setpoint the
+  // boiler confirmed, as the recorder keeps them; with ?off=1, the boiler's own setpoint, a little
+  // above the curve, and the outdoor sensor (I15.2).
+  const sampleWeek = (m) => {
+    const out = Object.fromEntries(m.entity_ids.map((id) => [id, []]));
+    const push = (id, s, a, lu) => out[id] && out[id].push(a ? { s, a, lu } : { s, lu });
     const now = Date.now() / 1000;
     for (let h = 168; h > 0; h -= 2) {
+      const lu = now - h * 3600;
+      const first = h === 168;
       const outdoor = 1.5 + 3.5 * Math.cos((2 * Math.PI * ((h % 24) - 9)) / 24) - 2 * Math.sin(h / 30);
       const room = h % 24 < 7 ? 19 : 21;
-      out.push({ s: "heating", lu: now - h * 3600, a: { curve_outdoor: T(outdoor), target: T(sampleCurve({ room, outdoor_from: outdoor, outdoor_to: outdoor, step: 1 }).points[0][1] + (Math.sin(h) - 0.5)) } });
+      const curve = sampleCurve({ room, outdoor_from: outdoor, outdoor_to: outdoor, step: 1 }).points[0][1];
+      if (off) {
+        push("sensor.control_state", "disabled", { curve_outdoor: null }, lu);
+        push("sensor.ch_setpoint", (curve + 2.5 + 0.8 * Math.sin(h)).toFixed(1), first ? { unit_of_measurement: "°C" } : null, lu);
+      } else {
+        push("sensor.control_state", "heating", { curve_outdoor: T(outdoor) }, lu);
+        push("sensor.control_setpoint", String(T(Math.round((curve + Math.sin(h) - 0.5) * 10) / 10)), first ? { unit_of_measurement: U } : null, lu);
+      }
+      push("sensor.outdoor", outdoor.toFixed(1), first ? { unit_of_measurement: "°C" } : null, lu);
+      for (const id of ["binary_sensor.flame", "binary_sensor.ch"]) {
+        push(id, "on", null, lu);
+        push(id, "off", null, lu + 1200);
+      }
+      push("binary_sensor.dhw", "off", null, lu);
     }
-    return { "sensor.control_state": out };
+    return out;
   };
   // A sample day for the last 24 h, every 10 minutes — stand-in arithmetic, not a real house.
   const sampleDay = (m) => {
@@ -301,10 +388,12 @@
       push("binary_sensor.ch", on && !dhw ? "on" : "off", null, lu);
       // The rooms calling are not recorded; the circuits they are on are.
       push("sensor.calling", String(calls.length), { calling_circuits: circuitsOf(calls) }, lu);
-      push("sensor.control_setpoint", calls.length ? String(T(sp)) : "unknown", { unit_of_measurement: U, requested: calls.length ? T(sp) : null, read_back: calls.length ? T(sp) : null }, lu);
-      push("sensor.control_state", calls.length ? "heating" : "idle", {
+      const decides = calls.length && !off; // ?off=1: control decides nothing
+      // As the recorder keeps it: the confirmed setpoint, without `requested` and `read_back`.
+      push("sensor.control_setpoint", decides ? String(T(sp)) : "unknown", { unit_of_measurement: U }, lu);
+      push("sensor.control_state", off ? "disabled" : calls.length ? "heating" : "idle", {
         reasons_text: calls.length ? (lang === "pl" ? "pokoje wołają o ciepło" : "rooms call for heat") : (lang === "pl" ? "żaden pokój nie woła" : "no room calls"),
-        target: calls.length ? sp : null, curve_outdoor: o, curve_room: room,
+        target: decides ? sp : null, curve_outdoor: off ? null : o, curve_room: room,
       }, lu);
     }
     return out;
@@ -415,9 +504,89 @@
     add(now - 2.1 * 86400 + 5, "stopped"); add(now - 2.1 * 86400 + 20, "started");
     add(now - 2.1 * 86400 + 25, "took_over", { reasons: ["no_demand"] });
     add(now - 6.5 * 86400, "settings", { subject: "settings", reasons: ["signals", "monitor"] });
-    add(now - 3 * 3600, "alarm_on", { subject: "alarm_frequent_starts", level: "warning" });
     add(now - 9 * 3600, "circuit_need", { value: 52, reasons: ["circuit_asks", "limit_circuit_need"] });
     add(now - 8 * 3600, "circuit_need_end", { value: 44, reasons: ["demand"] });
+    // I16.2: the long burn and "rooms keep calling" with the evidence kept as they came on — one
+    // within the last 24 h, one days ago; the rooms by the names the installation gives them.
+    const H = 3600;
+    const named = (k, pl, en) => ({ key: zones[k], label: lang === "pl" ? pl : en });
+    const living = () => named(0, "Salon (podłogówka przy oknie tarasowym)", "Living room (underfloor by the patio door)");
+    const kitchen = () => named(3, "Kuchnia", "Kitchen");
+    const burnAt = now - 5 * H;
+    add(burnAt, "alarm_on", {
+      subject: "long_burn", level: "warning", reasons: ["room_not_warming"],
+      why: {
+        facts: [
+          ["finding", "room_not_warming", "code"], ["run_start", burnAt - 3.2 * H, "moment"],
+          ["run_length", 3.2 * H, "duration"], ["flame_on", 2.1 * H, "duration"],
+          ["outdoor", -4.5, "temperature"], ["flow_mean", 41.8, "temperature"],
+          ["setpoint_mean", 42.0, "temperature"], ["flow_under_closest", 0.2, "difference"],
+          ["modulation_mean", 38, "percent"], ["rule_run", 3 * H, "duration"],
+          ["rule_rise", 0.2, "difference"], ["rule_reached", 1.0, "difference"],
+        ],
+        rows: [
+          { ...living(), facts: [["emitter", "underfloor", "code"], ["deficit", 0.6, "difference"], ["demand", 100, "percent"], ["rise", 0.1, "difference"], ["over", 6 * H, "duration"], ["status", "short_not_warming", "code"]] },
+          { ...named(2, "Pokój dziecka", "Kids' room"), facts: [["emitter", "radiator", "code"], ["deficit", 0.4, "difference"], ["demand", 100, "percent"], ["rise", 0.5, "difference"], ["over", 3 * H, "duration"], ["status", "short_warming", "code"]] },
+          { ...named(1, "Sypialnia", "Bedroom"), facts: [["emitter", "radiator", "code"], ["deficit", 0.1, "difference"], ["demand", 45, "percent"], ["rise", 0.2, "difference"], ["over", 3 * H, "duration"], ["status", "fine", "code"]] },
+          { ...named(4, "Łazienka", "Bathroom"), facts: [["emitter", "radiator", "code"], ["deficit", -0.2, "difference"], ["demand", 20, "percent"], ["rise", 0.0, "difference"], ["over", 3 * H, "duration"], ["status", "fine", "code"]] },
+          { ...kitchen(), facts: [["emitter", "underfloor", "code"], ["deficit", 1.1, "difference"], ["demand", 100, "percent"], ["rise", -0.9, "difference"], ["over", 6 * H, "duration"], ["status", "window_hold", "code"]] },
+        ],
+      },
+    });
+    add(now - 2 * H, "alarm_off", { subject: "long_burn" });
+    const callingAt = now - 3.5 * 86400;
+    add(callingAt, "alarm_on", {
+      subject: "rooms_keep_calling", level: "warning",
+      why: {
+        facts: [
+          ["run_start", callingAt - 6.1 * H, "moment"], ["run_length", 6.1 * H, "duration"],
+          ["outdoor", -7.2, "temperature"], ["flow", 47.5, "temperature"], ["setpoint", 48.0, "temperature"],
+          ["rule_calling", 6 * H, "duration"], ["rule_below", 0.5, "difference"],
+        ],
+        rows: [
+          { ...living(), facts: [["emitter", "underfloor", "code"], ["deficit", 0.8, "difference"], ["demand", 100, "percent"], ["since", callingAt - 7.5 * H, "moment"]] },
+          { ...kitchen(), facts: [["emitter", "underfloor", "code"], ["deficit", 0.6, "difference"], ["demand", 100, "percent"], ["since", callingAt - 6.4 * H, "moment"]] },
+        ],
+      },
+    });
+    add(callingAt + 2.5 * H, "alarm_off", { subject: "rooms_keep_calling" });
+    // I16.4: frequent starts with their evidence — short calls from the bathroom under VT's
+    // device threshold of 1 — the 3 h of the warning, its starts by trigger, the rooms in the calls.
+    const startsAt = now - 6.5 * H;
+    const starts = [];
+    for (let k = 0; k < 21; k++) {
+      const at = startsAt - (20 - k) * 510;
+      const trigger = k === 6 || k === 13 ? "restart" : k === 9 ? "hot_water" : "call";
+      const facts = [["at", at, "moment"], ["trigger", trigger, "code"]];
+      if (trigger === "call") {
+        const two = k % 5 === 4;
+        facts.push(["call", two ? 780 : 150 + (k % 3) * 40, "duration"], ["rooms", two ? 2 : 1, "count"], ["demand", two ? 35 : 22, "percent"]);
+      } else if (trigger === "restart") {
+        facts.push(["pause", 240, "duration"], ["flow_over", 4.5, "difference"], ["modulation", 0, "percent"]);
+      } else {
+        facts.push(["after", 40, "duration"]);
+      }
+      starts.push({ key: String(Math.round(at)), facts });
+    }
+    const vtRoom = (k, pl, en, cells) => ({ ...named(k, pl, en), facts: cells });
+    add(startsAt, "alarm_on", {
+      subject: "alarm_frequent_starts", level: "warning", reasons: ["vt_setup"],
+      why: {
+        facts: [
+          ["finding", "vt_setup", "code"], ["advice", "vt_setup", "code"], ["window", 3 * H, "duration"],
+          ["starts", 21, "count"], ["by_call", 18, "count"], ["by_restart", 2, "count"], ["by_hot_water", 1, "count"],
+          ["by_unknown", 0, "count"], ["short_calls", 15, "count"], ["vt_devices", 1, "count"], ["vt_power", 800, "power"],
+          ["vt_delay", 0, "duration"], ["rule_link", 300, "duration"], ["rule_short_call", 600, "duration"],
+          ["rule_few_rooms", 2, "count"], ["rule_dominant", 50, "percent"],
+        ],
+        rows: [
+          vtRoom(4, "Łazienka", "Bathroom", [["calls", 18, "count"], ["alone", 14, "count"], ["demand", 24, "percent"], ["answer", "yes", "code"], ["from", null, "percent"], ["cycle", 300, "duration"], ["min_on", 10, "duration"]]),
+          vtRoom(2, "Pokój dziecka", "Kids' room", [["calls", 4, "count"], ["alone", 0, "count"], ["demand", 48, "percent"], ["answer", "from", "code"], ["from", 53, "percent"], ["cycle", 300, "duration"], ["min_on", 10, "duration"]]),
+          { ...living(), facts: [["calls", 0, "count"], ["alone", 0, "count"], ["demand", null, "percent"], ["answer", "never", "code"], ["from", null, "percent"], ["cycle", 900, "duration"], ["min_on", null, "duration"]] },
+        ],
+        starts,
+      },
+    });
     entries.sort((a, b) => a.at - b.at);
     return { entries, days: 14, max: 2000 };
   };
@@ -478,7 +647,8 @@
       : m.type === "vtherm_smart_boiler/heat_now/start"
         ? ((window.lastStart = m), { ...sampleHeatNow("waiting"), refused: null })
       : m.type === "history/history_during_period"
-        ? (m.entity_ids.length > 1 ? sampleDay(m) : sampleHistory())
+        // The curve's week, or the overview's day.
+        ? (Date.parse(m.end_time) - Date.parse(m.start_time) > 2 * 86400000 ? sampleWeek(m) : sampleDay(m))
       : installation,
     callService: async (domain, service, data) => { window.lastCall = [domain, service, data]; },
     formatEntityState: (e) => stateText[e.state]?.[lang] ?? e.state,

@@ -1,8 +1,8 @@
-"""J4's P3 (``devenv/j4/sidebar.py``, I14.22): the Boiler page's sidebar settings saved with
-control on. The scenario runs here as written, on the runner's ``HA`` in-process
-(``j4_inprocess.py``): through the plugin's real options flow over Home Assistant's REST API, with
-the simulator's gateway, the page's registrations recorded as Home Assistant's panel list. It
-passes on the plugin as it is, and fails where a save of these settings reloads the entry."""
+"""J4's P3 (``devenv/j4/sidebar.py``, I14.22; I15.4): the Boiler page's switch alone takes the
+page out of the sidebar and puts it back with control on. The scenario runs here as written, on
+the runner's ``HA`` in-process (``j4_inprocess.py``): the plugin's real switch, with the
+simulator's gateway, the page's registrations recorded as Home Assistant's panel list. It passes
+on the plugin as it is, and fails where the switch does not take the page away."""
 
 # The fixtures ``rig`` and ``runner`` are imported by name: each test's parameter of that name is
 # the fixture pytest injects, not a redefinition.
@@ -48,9 +48,8 @@ async def test_p3_passes_on_the_plugin(
     hass_admin_user: Any,
     hass_admin_credential: Any,
 ) -> None:
-    """Saved with control on: the page listed with the new title, icon and audience, the entry
-    not reloaded, nothing handed back; back to the defaults the same way, the options keeping
-    nothing of them."""
+    """Switched with control on: the page out of the sidebar, then back with its own name and
+    icon, for everyone; the entry not reloaded, nothing handed back."""
     r, panels = await _p3(
         rig,
         runner,
@@ -59,13 +58,12 @@ async def test_p3_passes_on_the_plugin(
         (hass_admin_user, hass_admin_credential),
     )
     assert r.ok, r.notes
-    assert any("the page as saved: ('J4 Boiler', 'mdi:fire', True)" in n for n in r.notes)
-    assert rig.entry is not None
-    assert "sidebar" not in rig.entry.options
-    assert panels.panels["vtherm-smart-boiler"]["require_admin"] is False
+    assert any("the page out of the sidebar: (None, None, None)" in n for n in r.notes)
+    page = panels.panels["vtherm-smart-boiler"]
+    assert (page["icon"], page["require_admin"]) == ("mdi:water-boiler", False)
 
 
-async def test_p3_fails_where_the_save_reloads_the_entry(
+async def test_p3_fails_where_the_switch_keeps_the_page(
     rig: Rig,
     runner: Any,
     monkeypatch: pytest.MonkeyPatch,
@@ -74,11 +72,10 @@ async def test_p3_fails_where_the_save_reloads_the_entry(
     hass_admin_user: Any,
     hass_admin_credential: Any,
 ) -> None:
-    """The sidebar settings no longer among the options saved without a reload: the save
-    reloads the entry, which hands the boiler back — P3 says so."""
-    from custom_components.vtherm_smart_boiler import const
+    """The switch turned off without taking the page away: P3 says so."""
+    from custom_components.vtherm_smart_boiler import switch
 
-    monkeypatch.setattr(const, "NOT_RELOADED", frozenset({const.LEVEL}))
+    monkeypatch.setattr(switch, "async_hide_panel", lambda _hass: None)
     r, _panels = await _p3(
         rig,
         runner,
@@ -88,8 +85,7 @@ async def test_p3_fails_where_the_save_reloads_the_entry(
     )
     assert not r.ok
     failed = [n for n in r.notes if n.startswith("FAIL")]
-    assert any("saved: no reload, no hand-back in the journal" in n for n in failed), failed
-    assert any("saved: nothing handed back" in n for n in failed), failed
+    assert any("the page out of the sidebar" in n for n in failed), failed
 
 
 def test_p3_is_registered_once_for_the_gateway(runner: Any) -> None:

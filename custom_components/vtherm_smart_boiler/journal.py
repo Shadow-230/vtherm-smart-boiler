@@ -32,6 +32,7 @@ from .core.journal import (
     settings_saved,
 )
 from .core.signal_check import OutdoorStatus
+from .core.why import Why
 
 if TYPE_CHECKING:
     from .coordinator import SmartBoilerCoordinator
@@ -52,8 +53,12 @@ def journal_store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
 
 def observed(coordinator: SmartBoilerCoordinator) -> Observed:
     """One look at control and the alarms, as their entities show them: each alarm by the key of
-    its entity, with its level while active, ``None`` while it cannot be judged."""
+    its entity, with its level while active, ``None`` while it cannot be judged. I16.2: what the
+    long burn found (its class), "rooms keep calling" as an event too, and each event's
+    evidence taken as it came on; I16.4: frequent starts' likely cause as what they found."""
     alarms: dict[str, str | None] = {}
+    findings: dict[str, str] = {}
+    whys: dict[str, Why] = {}
     data = coordinator.data
     if data is not None:
         for kind, alarm in data.alarms.items():
@@ -62,8 +67,18 @@ def observed(coordinator: SmartBoilerCoordinator) -> Observed:
             elif alarm.active:
                 level = "alarm" if alarm.level is None else alarm.level.value
                 alarms[f"alarm_{kind.value}"] = level
-        if coordinator.long_run.found is not None:
+        found = coordinator.long_run.found
+        if found is not None:
             alarms["long_burn"] = "warning"
+            findings["long_burn"] = found.value
+        stops = data.stops
+        if stops.stop.since_s is None:  # the flame unknown: as its binary sensor shows it
+            alarms["rooms_keep_calling"] = None
+        elif stops.rooms_keep_calling:
+            alarms["rooms_keep_calling"] = "warning"
+        whys = dict(coordinator.whys)
+        # I16.4: frequent starts' likely cause, as taken when they came on or changed level.
+        findings.update((k, v) for k, v in coordinator.findings.items() if k in alarms)
         check = coordinator.outdoor_check(data.now)
         if check is None or check.status is OutdoorStatus.UNKNOWN:
             alarms["outdoor_sensor_problem"] = None
@@ -71,7 +86,7 @@ def observed(coordinator: SmartBoilerCoordinator) -> Observed:
             alarms["outdoor_sensor_problem"] = "warning"
     control = coordinator.control
     if control is None:
-        return Observed(False, None, None, None, (), alarms)
+        return Observed(False, None, None, None, (), alarms, findings, whys)
     status = control.status
     for raised in status.alarms:
         alarms[f"alarm_{raised.value}"] = "alarm"
@@ -85,6 +100,8 @@ def observed(coordinator: SmartBoilerCoordinator) -> Observed:
         water=None if status.requested is None else round(status.requested, 1),
         reasons=tuple(status.reasons),
         alarms=alarms,
+        findings=findings,
+        whys=whys,
     )
 
 

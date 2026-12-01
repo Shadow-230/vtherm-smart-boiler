@@ -5,21 +5,30 @@
 // points and its checks — and at the advanced level control's ramp and decision interval, each with
 // a short text on what it does and what it risks. An administrator saves them, after confirming:
 // the plugin's own settings save them, with their checks and their error texts; the page writes
-// nothing itself. The curve always has a slope: its default until changed here (I14.12).
+// nothing itself. The curve always has a slope: its default until changed here (I14.12). With
+// control not setting the water (I15.2): "where we are" at the outdoor temperature the curve would
+// use now, the boiler's own water beside it, and with control off the boiler's own setpoints as the
+// last 7 days' dots.
 import { LitElement, css, html, nothing, svg } from "lit";
 import {
   CURVE_PARAMETERS,
   SLOPE,
   axisTicks,
+  boilerWaterNow,
   boundOf,
   chartFor,
+  curveOff,
+  curveOutdoorNow,
   designWater,
   draftChanges,
   draftOf,
   dragTo,
   fromBound,
   pageParameters,
+  pastBoiler,
   pastDecisions,
+  pastEntities,
+  pastSources,
   pathOf,
   place,
   savedChanges,
@@ -31,16 +40,17 @@ import {
   waterBounds,
   whereNow,
   type Chart,
+  type CurveOff,
   type Draft,
   type Parameter,
   type Point,
-  type Recorded,
 } from "./curve";
 import { errorText } from "./errors";
 import { formatDifference, formatNumber, formatTemperature } from "./format";
 import { localize } from "./localize";
 import { Reconnect } from "./reconnect";
 import { DOMAIN } from "./status";
+import { parseHistory, type RecordedState } from "./timeline";
 import type { CurveSettings, HomeAssistant, Installation } from "./types";
 import { temperatureUnit } from "./units";
 
@@ -65,6 +75,7 @@ export class SmartBoilerCurve extends LitElement {
     draft: { state: true },
     draftAnswer: { state: true },
     past: { state: true },
+    pastOwn: { state: true },
     error: { state: true },
     confirmSave: { state: true },
     saving: { state: true },
@@ -77,7 +88,10 @@ export class SmartBoilerCurve extends LitElement {
   declare saved: Point[] | null;
   declare draft: Draft | null;
   declare draftAnswer: CurveAnswer | null;
+  /** Control's decisions of the last days, and the boiler's own setpoints while control left the
+   * water to it (I15.2). */
   declare past: Point[];
+  declare pastOwn: Point[];
   declare error: string;
   declare confirmSave: boolean;
   declare saving: boolean;
@@ -98,6 +112,7 @@ export class SmartBoilerCurve extends LitElement {
     this.draft = null;
     this.draftAnswer = null;
     this.past = [];
+    this.pastOwn = [];
     this.error = "";
     this.confirmSave = false;
     this.saving = false;
@@ -168,27 +183,61 @@ export class SmartBoilerCurve extends LitElement {
     }
   }
 
+  /** The last 7 days from the recorder, once: control's decisions, and the boiler's own setpoints
+   * while control left the water to it (I15.2) — both, as control may be switched either way
+   * while the card is open. */
   private async askHistory(): Promise<void> {
-    const entityId = this.installation?.entities.control_state;
-    if (!entityId || !this.hass) return;
+    const sources = this.installation ? pastSources(this.installation) : {};
+    const entityIds = pastEntities(sources);
+    if (!sources.control || !this.hass) return;
     const end = new Date();
     try {
-      const answer = await this.hass.callWS<Record<string, Recorded[]>>({
+      const answer = await this.hass.callWS<Record<string, RecordedState[]>>({
         type: "history/history_during_period",
         start_time: new Date(end.getTime() - 7 * DAY_MS).toISOString(),
         end_time: end.toISOString(),
-        entity_ids: [entityId],
+        entity_ids: entityIds,
         include_start_time_state: true,
         significant_changes_only: false,
         minimal_response: false,
         no_attributes: false,
       });
-      this.past = pastDecisions(answer[entityId] ?? []);
+      const history = parseHistory(answer);
+      this.past = pastDecisions(history, sources);
+      this.pastOwn = pastBoiler(history, sources);
       this.retry.done("past");
     } catch (err) {
       if (this.retry.dropped(err, "past", () => this.askHistory())) return; // the dots shown stay
-      this.past = []; // the dots are a help, not a must: without the recorder there are none
+      // The dots are a help, not a must: without the recorder there are none.
+      this.past = [];
+      this.pastOwn = [];
     }
+  }
+
+  /** I15.2: where the curve stands while control does not set the water, beside the boiler's own
+   * water now; `null` while control decides. */
+  private offNow(): CurveOff | null {
+    const installation = this.installation;
+    const states = this.hass?.states ?? {};
+    if (!installation) return null;
+    const own = (key: string) => states[installation.entities[key] ?? ""];
+    const boiler = boilerWaterNow(states[installation.signals.ch_setpoint ?? ""], own("control_setpoint"));
+    return curveOff(curveOutdoorNow(this.controlState()), this.saved, boiler);
+  }
+
+  /** The one line under "where we are" with control not setting the water: why, where the curve
+   * stands, and what the boiler sets itself — each part where it is known. */
+  private offText(off: CurveOff): string {
+    // Each value keeps its unit on its line.
+    const t = (v: number | null) => formatTemperature(v, this.language).replace(/ (?=°)/g, " ");
+    const parts = [
+      ...(off.outdoor != null && off.water != null
+        ? [this.t("curve.where_curve", { water: t(off.water), outdoor: t(off.outdoor) })]
+        : []),
+      ...(off.boiler != null ? [this.t("curve.where_boiler", { water: t(off.boiler) })] : []),
+    ];
+    const switchedOff = this.hass?.states[this.installation?.entities.control ?? ""]?.state === "off";
+    return this.t(switchedOff ? "curve.where_off" : "curve.where_not_setting", { text: parts.join("; ") });
   }
 
   private async askDraft(): Promise<void> {
@@ -348,10 +397,7 @@ export class SmartBoilerCurve extends LitElement {
         />
       </label>
       <p class="muted small" id=${help}>
-        ${this.t(`curve.help.${key}`, {
-          reference: formatTemperature(settings.room, this.language, 0),
-          unit: temperatureUnit(),
-        })}
+        ${this.t(`curve.help.${key}`, { unit: temperatureUnit() })}
       </p>
     </div>`;
   }
@@ -363,6 +409,13 @@ export class SmartBoilerCurve extends LitElement {
     const draft = this.draft;
     const chart = chartFor(settings);
     const where = whereNow(this.controlState());
+    // I15.2: control not setting the water — switched off, or on but not deciding: the curve at
+    // the outdoor temperature it would use now, with the boiler's own water beside it as a mark of
+    // its own; and with control switched off, the boiler's own setpoints as the last days' dots.
+    const off = where ? null : this.offNow();
+    const shown = where ?? (off?.outdoor != null && off.water != null ? { outdoor: off.outdoor, water: off.water } : null);
+    const switchedOff = this.hass.states[this.installation.entities.control ?? ""]?.state === "off";
+    const past = switchedOff ? this.pastOwn : this.past;
     const lang = this.language;
     const t = (v: number | null) => formatTemperature(v, lang);
     const draftPoints = draft ? (this.draftAnswer?.points ?? null) : null;
@@ -380,9 +433,13 @@ export class SmartBoilerCurve extends LitElement {
       .filter((v): v is number => v !== null)
       .map((v) => `M0 ${(place(chart, 0, v).y * H).toFixed(1)}H${W}`)
       .join("");
-    const now = where ? pct(where.outdoor, where.water) : null;
+    const now = shown ? pct(shown.outdoor, shown.water) : null;
+    const boilerNow = off?.outdoor != null && off.boiler != null ? pct(off.outdoor, off.boiler) : null;
     const handle = draft ? pct(settings.design_outdoor, designWater(settings, draft)) : null;
-    const effectAt = where?.outdoor ?? 0;
+    const effectAt = shown?.outdoor ?? 0;
+    const label = shown
+      ? `${this.t("curve.where")}: ${t(shown.outdoor)} → ${t(shown.water)}${off ? `. ${this.offText(off)}` : ""}`
+      : this.t("curve.title");
     const savedAt = this.saved ? waterAt(this.saved, effectAt) : null;
     const draftAt = draftPoints ? waterAt(draftPoints, effectAt) : null;
     const parameters = pageParameters(settings);
@@ -391,17 +448,19 @@ export class SmartBoilerCurve extends LitElement {
     return this.frame(html`
       <div class="where">
         <div class="muted small">${this.t("curve.where")}</div>
+        ${shown ? html`<div class="big">${t(shown.outdoor)} → ${t(shown.water)}</div>` : nothing}
         ${where
-          ? html`<div class="big">${t(where.outdoor)} → ${t(where.water)}</div>
-              <div class="muted small">${this.t("curve.where_detail")}</div>`
-          : html`<div class="muted">${this.t("curve.where_none")}</div>`}
+          ? html`<div class="muted small">${this.t("curve.where_detail")}</div>`
+          : off
+            ? html`<div class="off">${this.offText(off)}</div>`
+            : html`<div class="muted">${this.t("curve.where_none")}</div>`}
       </div>
       <div class="chart">
         <div class="yaxis" aria-hidden="true">
           ${waterTicks.map((v) => html`<span style="top: ${pct(0, v.at).top}">${v.label}</span>`)}
         </div>
         <div class="plot-wrap">
-          <div class="plot" role="img" aria-label=${where ? `${this.t("curve.where")}: ${t(where.outdoor)} → ${t(where.water)}` : this.t("curve.title")}>
+          <div class="plot" role="img" aria-label=${label}>
             <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
               ${svg`
                 <path class="grid" d=${gridLines + `M${zero.toFixed(1)} 0V${H}`}></path>
@@ -410,7 +469,7 @@ export class SmartBoilerCurve extends LitElement {
                 <path class="line" d=${draftPoints ? pathOf(chart, draftPoints, W, H) : ""}></path>
               `}
             </svg>
-            ${this.past.map((p) => {
+            ${past.map((p) => {
               const at = pct(p[0], p[1]);
               return html`<span class="past" style="left: ${at.left}; top: ${at.top}"></span>`;
             })}
@@ -423,6 +482,7 @@ export class SmartBoilerCurve extends LitElement {
                 : this.t("curve.lowest", { value: t(bounds.lowest) })}</span
             >
             ${now ? html`<span class="now" style="left: ${now.left}; top: ${now.top}"></span>` : nothing}
+            ${boilerNow ? html`<span class="boiler" style="left: ${boilerNow.left}; top: ${boilerNow.top}"></span>` : nothing}
             ${handle && draft
               ? html`<button
                   class="handle"
@@ -440,16 +500,25 @@ export class SmartBoilerCurve extends LitElement {
               : nothing}
           </div>
           <div class="xaxis" aria-hidden="true">
-            ${axisTicks(chart.outdoorFrom, chart.outdoorTo, 10).map(
-              (v) => html`<span style="left: ${pct(v.at, chart.waterFrom).left}">${formatNumber(v.label, lang, 0)}</span>`,
-            )}
+            ${axisTicks(chart.outdoorFrom, chart.outdoorTo, 10).map((v) => {
+              // I15.2: a label at either end of the axis ends there, inside the chart, instead of
+              // centring on its tick — centred, the last one (−20) was cut at the card's edge.
+              const x = place(chart, v.at, chart.waterFrom).x;
+              const edge = x < 0.04 ? "first" : x > 0.96 ? "last" : "";
+              return html`<span class=${edge} style="left: ${pct(v.at, chart.waterFrom).left}">${formatNumber(v.label, lang, 0)}</span>`;
+            })}
           </div>
           <div class="muted small center">${this.t("curve.axis", { unit: temperatureUnit() })}</div>
         </div>
       </div>
       <div class="legend">
         <span><i class="dot now-dot"></i>${this.t("curve.legend_now")}</span>
-        <span><i class="dot past-dot"></i>${this.t("curve.legend_days")}</span>
+        ${boilerNow ? html`<span><i class="diamond"></i>${this.t("curve.legend_boiler")}</span>` : nothing}
+        ${switchedOff
+          ? past.length
+            ? html`<span><i class="dot past-dot"></i>${this.t("curve.legend_days_boiler")}</span>`
+            : nothing
+          : html`<span><i class="dot past-dot"></i>${this.t("curve.legend_days")}</span>`}
         ${draft
           ? html`<span><i class="dash"></i>${this.t("curve.legend_saved")}</span>
               <span><i class="solid"></i>${this.t("curve.legend_draft")}</span>`
@@ -566,6 +635,7 @@ export class SmartBoilerCurve extends LitElement {
       --sb-curve: #2a78d6;
       --sb-now: #eb6834;
       --sb-past: #9c9a93;
+      --sb-boiler: var(--primary-text-color, #212121);
     }
     .card {
       background: var(--card-background-color, #fff);
@@ -607,6 +677,11 @@ export class SmartBoilerCurve extends LitElement {
       font-size: 22px;
       font-weight: 700;
       font-variant-numeric: tabular-nums;
+    }
+    /* I15.2: with control not setting the water, one plain line on the curve and the boiler. */
+    .off {
+      font-size: 13px;
+      margin-top: 2px;
     }
     .chart {
       display: flex;
@@ -687,6 +762,18 @@ export class SmartBoilerCurve extends LitElement {
       box-shadow: 0 0 0 3px var(--card-background-color, #fff), 0 0 0 4px var(--sb-now);
       pointer-events: none;
     }
+    /* I15.2: the boiler's own water now, with control not setting it: a diamond, apart from
+       "where we are" on the curve. */
+    .boiler {
+      position: absolute;
+      width: 11px;
+      height: 11px;
+      margin: -5.5px 0 0 -5.5px;
+      transform: rotate(45deg);
+      background: var(--sb-boiler);
+      box-shadow: 0 0 0 2px var(--card-background-color, #fff);
+      pointer-events: none;
+    }
     .handle {
       position: absolute;
       width: 28px;
@@ -724,6 +811,12 @@ export class SmartBoilerCurve extends LitElement {
       font-size: 11px;
       color: var(--secondary-text-color);
     }
+    .xaxis span.first {
+      transform: none;
+    }
+    .xaxis span.last {
+      transform: translateX(-100%);
+    }
     .legend {
       display: flex;
       flex-wrap: wrap;
@@ -748,6 +841,14 @@ export class SmartBoilerCurve extends LitElement {
     }
     .past-dot {
       background: var(--sb-past);
+    }
+    .diamond {
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      margin: 0 1px;
+      transform: rotate(45deg);
+      background: var(--sb-boiler);
     }
     .dash,
     .solid {

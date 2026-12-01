@@ -149,6 +149,18 @@ export class SmartBoilerOverview extends LitElement {
     if (at == null && Date.now() - this.window[1] > 5 * 60000) void this.askHistory();
   }
 
+  /** I16.2: a moment the journal points to, shown in every part as the last 24 h's scrubber
+   * shows one, and the last 24 h brought into view — where it lies within them; whether it did. */
+  showMoment(at: number): boolean {
+    const now = Date.now();
+    if (!this.parts.includes("timeline") || !(at >= now - WINDOW_MS && at <= now)) return false;
+    this.moveTo(Math.max(at, this.window[0]));
+    void this.updateComplete.then(() =>
+      this.renderRoot?.querySelector("vtherm-smart-boiler-timeline")?.scrollIntoView?.({ block: "center" }),
+    );
+    return true;
+  }
+
   private t(key: string, values?: Record<string, string>): string {
     return localize(this.hass?.language, key, values);
   }

@@ -1,12 +1,23 @@
 // The "VT thresholds" tile (docs/en/development/plans/plan-0.2-i14.md, I14.12; the owner's note
 // 30): VT's central boiler's two thresholds, read from Home Assistant's states, each with its
 // unit; an administrator changes one through Home Assistant's own `number.set_value` — the plugin
-// writes nothing. With none picked, the tile says where to pick them.
+// writes nothing. With none picked, the tile says where to pick them. Under them, the rooms that
+// cannot start the boiler by themselves, each with how long it waited at full demand (I16.3):
+// information only, no alarm. A value set here asks the plugin to judge the rooms again.
 import { LitElement, css, html, nothing } from "lit";
 import { errorText } from "./errors";
 import { formatNumber } from "./format";
+import { minutes } from "./hot-water";
 import { localize } from "./localize";
-import { thresholdRows, valueToSet, type ThresholdKey, type ThresholdRow } from "./thresholds";
+import {
+  roomsNotAlone,
+  thresholdRows,
+  unjudgedThreshold,
+  valueToSet,
+  type AloneRow,
+  type ThresholdKey,
+  type ThresholdRow,
+} from "./thresholds";
 import type { HomeAssistant, Installation } from "./types";
 
 export const THRESHOLDS_TAG = "vtherm-smart-boiler-vt-thresholds";
@@ -63,6 +74,8 @@ export class SmartBoilerThresholds extends LitElement {
     try {
       await this.hass.callService("number", "set_value", { entity_id: row.entityId, value });
       this.typed = { ...this.typed, [row.key]: undefined };
+      // I16.3: the rooms are judged against the thresholds as the plugin reads them.
+      this.dispatchEvent(new CustomEvent("installation-changed", { bubbles: true, composed: true }));
     } catch (err) {
       this.note = this.t("vt_thresholds.failed", { message: errorText(err, this.hass?.language) });
     } finally {
@@ -88,12 +101,58 @@ export class SmartBoilerThresholds extends LitElement {
             <p class="muted small">${this.t("vt_thresholds.hint")}</p>`
         : html`<p class="muted small">${this.t("vt_thresholds.none")}</p>`}
       ${this.note ? html`<p class="problem small" role="alert">${this.note}</p>` : nothing}
+      ${this.alone(installation)}
       ${this.isAdmin && !rows.length
         ? html`<a class="small" href=${SETTINGS_PATH} @click=${(e: MouseEvent) => this.open(e)}
             >${this.t("vt_thresholds.settings")}</a
           >`
         : nothing}
     </section>`;
+  }
+
+  /** A wait, kept on one line ("11 h 30 min" never split). */
+  private duration(seconds: number | null): string {
+    if (seconds == null) return "—";
+    const { hours, minutes: m } = minutes(seconds);
+    const text = hours
+      ? this.t("vt_thresholds.hours", { hours: String(hours), minutes: String(m).padStart(2, "0") })
+      : this.t("vt_thresholds.minutes", { minutes: String(m) });
+    return text.replace(/ /g, " ");
+  }
+
+  /** I16.3: the rooms that cannot start the boiler by themselves, one line each. */
+  private alone(installation: Installation) {
+    const rows = roomsNotAlone(installation);
+    if (!rows.length) return nothing;
+    const unjudged = unjudgedThreshold(installation);
+    return html`<div class="alone">
+      <div class="label">${this.t("vt_thresholds.alone_title")}</div>
+      <ul>
+        ${rows.map((row) => this.aloneRow(row))}
+      </ul>
+      <p class="muted small">${this.t("vt_thresholds.alone_hint")}</p>
+      ${unjudged ? html`<p class="muted small">${this.t(`vt_thresholds.alone_partial_${unjudged}`)}</p>` : nothing}
+    </div>`;
+  }
+
+  private aloneRow(row: AloneRow) {
+    // "from X %": that share included (VT's >=); "above X %": only above it (spread switches).
+    const answer =
+      row.answer === "never"
+        ? this.t("vt_thresholds.alone_never")
+        : this.t(`vt_thresholds.alone_${row.answer}`, { percent: String(row.fromPercent ?? "—") });
+    const wait =
+      row.daySeconds == null && row.weekSeconds == null
+        ? this.t("vt_thresholds.alone_wait_unknown")
+        : this.t("vt_thresholds.alone_wait", {
+            day: this.duration(row.daySeconds),
+            week: this.duration(row.weekSeconds),
+          });
+    return html`<li>
+      <span class="name">${row.name}</span>
+      <span>${answer}</span>
+      <span class="muted small wait">${wait}</span>
+    </li>`;
   }
 
   private row(row: ThresholdRow) {
@@ -206,6 +265,33 @@ export class SmartBoilerThresholds extends LitElement {
     button.set:focus-visible {
       outline: 2px solid var(--primary-color);
       outline-offset: 2px;
+    }
+    .alone {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      border-top: 1px solid var(--divider-color, rgba(0, 0, 0, 0.12));
+      padding-top: 10px;
+      min-width: 0;
+    }
+    ul {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    li {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 2px 10px;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    .name {
+      font-weight: 600;
     }
     .muted {
       color: var(--secondary-text-color);

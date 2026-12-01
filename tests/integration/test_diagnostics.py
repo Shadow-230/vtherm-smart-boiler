@@ -66,9 +66,12 @@ async def test_diagnostics_are_redacted(
     assert result["parameters"]["boiler_min_power"]["effective"] == 4.0
     # The installed one: the pinned version, or the newest in the early warnings.
     assert result["capabilities"]["vtherm_api_version"] == version("vtherm_api")
-    assert result["analysis"]["verdict"] == "not_enough_data"
+    assert result["analysis"]["diagnosis"] == "not_enough_data"  # I15.3: the verdict went
+    assert result["analysis"]["days_under_control"] == 0
+    assert isinstance(result["analysis"]["burn_split_guessed"], bool)
     assert len(result["zones"]) == 1
     assert result["forecasts"]["snapshots"] >= 1
+    assert result["zones_call"] is None  # I16.3: monitoring only — no thresholds, no helper
 
 
 async def test_diagnostics_before_the_first_analysis_leave_its_summary_out(
@@ -104,7 +107,7 @@ async def test_diagnostics_before_the_first_analysis_leave_its_summary_out(
     release.set()
     await hass.async_block_till_done(wait_background_tasks=True)
     result = await async_get_config_entry_diagnostics(hass, entry)
-    assert result["analysis"]["verdict"] == "not_enough_data"
+    assert result["analysis"]["diagnosis"] == "not_enough_data"
 
 
 async def test_the_control_section_keeps_what_is_not_personal(
@@ -115,7 +118,13 @@ async def test_the_control_section_keeps_what_is_not_personal(
     boiler = FakeBoiler(hass, (Signal.FLAME, Signal.FLOW))
     boiler.set_many({Signal.FLAME: True, Signal.FLOW: 45.0})
     living = zones.add("living", hvac_action="heating", valve_open_percent=40)
+    zones.configure(
+        "living",
+        thermostat_type="thermostat_over_switch",
+        underlying_entity_ids=["switch.living_a", "switch.living_b"],
+    )
     hass.states.async_set("sensor.gw_control_setpoint", "40", {"unit_of_measurement": "°C"})
+    hass.states.async_set("number.vt_devices", "2")
     entry = MockConfigEntry(
         domain=DOMAIN,
         title="Boiler",
@@ -129,6 +138,7 @@ async def test_the_control_section_keeps_what_is_not_personal(
                 "confirmed_entity": "sensor.gw_control_setpoint",
                 "topology": "gateway_with_thermostat",
                 "curve": {"design_outdoor": -15, "design_flow": 55},
+                "vt_device_threshold_entity": "number.vt_devices",
             },
         },
     )
@@ -145,6 +155,18 @@ async def test_the_control_section_keeps_what_is_not_personal(
     assert "gw-in-the-cellar" not in text
     assert "sensor.gw_control_setpoint" not in text
     assert living not in text
+    # I16.3: VT's thresholds as read, and each room's answer by a placeholder — two switches VT
+    # spreads over the cycle reach a device threshold of 2 only above 50 % (strictly: "above");
+    # the power threshold not picked is not judged.
+    called = result["zones_call"]
+    assert called["thresholds"] == {"devices": 2, "power_w": None}
+    (zone,) = called["zones"].values()
+    assert (zone["call"]["answer"], zone["call"]["decided_by"]) == ("above", "devices")
+    assert zone["call"]["from_demand"] == pytest.approx(0.5)
+    assert zone["call"]["partial"] is True
+    assert zone["call"]["power"]["answer"] == "unknown"
+    assert zone["day"] is None  # no helper picked: VT's call is not known
+    assert "number.vt_devices" not in text
 
 
 async def test_diagnostics_redact_an_entity_that_is_away(

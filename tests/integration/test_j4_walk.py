@@ -268,10 +268,13 @@ async def test_monitoring_only_refuses_the_control_switch(rig: Rig, hass_client:
 async def test_control_is_switched_through_the_settings(rig: Rig, hass_client: Any) -> None:
     """I11.5: J4's runner switches control as an administrator does — "Control mode", "Control
     on", saved (plan-0.2-i11.md) — on, then off with the hand-back; with monitoring only, on is
-    refused with the blocker's own text and nothing changes."""
+    refused with the blocker's own text and nothing changes. The circuit answered as the
+    instances' (I14.1): only monitoring only blocks control — the save changes nothing else
+    (I15.4: the mode panel asks no technology), so "on" is taken at once."""
     boiler = {"class": "flow_setpoint", "dhw": "combi", "connection": "opentherm_gw"}
     boiler |= {"control_mode": "full", "heat_source": "gas"}
-    await start(rig, entry_options=ONE_CIRCUIT | {"boiler": boiler})
+    circuit = {"id": "main", "control": "unmixed_shared", "unmixed_underfloor": "no"}
+    await start(rig, entry_options=ONE_CIRCUIT | {"boiler": boiler, "circuits": [circuit]})
     rest = await _rest(rig, hass_client)
     entry_id = _entry_id(rig)
 

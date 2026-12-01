@@ -149,20 +149,18 @@ def test_a_form_in_celsius_changes_only_the_unit_of_a_difference() -> None:
 
 def test_every_form_with_a_temperature_converts_its_answers() -> None:
     """Each step whose form asks a temperature or a difference converts its answers before
-    anything reads them — the boiler's maximum, a circuit's temperatures, the flue-gas limits,
-    the hand-back value, the curve item, the "off" setpoint and the page's form."""
-    for step in (
-        "boiler",
-        "circuit",
-        "monitor",
-        "control_entity",
-        "control_curve",
-        "control_behaviour",
-        "page",
-    ):
+    anything reads them — the boiler's panels (its maximum, the flue-gas limits, the circuits'
+    too-hot alarms; I15.4), a circuit's temperatures, the hand-back value, the curve item, the
+    control mode's "off" setpoint and the page's form."""
+    for step in ("circuit", "control_entity", "control_curve", "mode", "page"):
         method = getattr(flow.SmartBoilerOptionsFlow, f"async_step_{step}")
         source = inspect.getsource(method)
         assert "user_input = self._own_units(user_input)" in source, step
+    panels = inspect.getsource(flow.SmartBoilerOptionsFlow._async_panel)
+    assert "user_input = self._own_units(user_input)" in panels
+    for panel in flow.PANELS:
+        method = getattr(flow.SmartBoilerOptionsFlow, f"async_step_{panel}")
+        assert "self._async_panel(" in inspect.getsource(method), panel
 
 
 # --- the forms in Home Assistant, end to end ----------------------------------------------------
@@ -264,7 +262,7 @@ async def test_the_off_setpoint_and_its_texts_are_in_fahrenheit(
     """On the entity path without a heating switch: the hand-back value and the "off"
     setpoint in °F — "off" by default 10 °C as 50 °F —, checked in °C: 76 °F (24.4 °C) is
     within 1 °C of a lowest water of 77 °F (25 °C) and refused, the error naming "1.8 °F"; 75 °F
-    passes. All stored in °C."""
+    passes. All stored in °C. I15.4: "off" in the control mode's form."""
     hass.states.async_set("number.boiler_flow", "45", {"unit_of_measurement": "°C"})
     entry_id = await create_entry(hass, entities, "advanced", ("living",))
     result = await open_control(hass, entry_id)
@@ -291,6 +289,15 @@ async def test_the_off_setpoint_and_its_texts_are_in_fahrenheit(
     result = await options_step(hass, result, details | {"hand_back_value": 104})  # 40 °C
     result = await options_step(hass, result, {"hard_min": 77})  # 25 °C
     assert result["step_id"] == "control_behaviour"
+    result = await options_step(hass, result, {})  # VT's helper, as the chain gives it
+    result = await options_step(hass, result, {})  # the alarms, then saved
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    menu = await hass.config_entries.options.async_init(entry_id)
+    result = await hass.config_entries.options.async_configure(
+        menu["flow_id"], {"next_step_id": "mode"}
+    )
+    mode = {"control_mode": "full"}
     assert number(result, "off_setpoint") == {
         "min": 32.0,
         "max": 86.0,
@@ -300,13 +307,12 @@ async def test_the_off_setpoint_and_its_texts_are_in_fahrenheit(
     assert form_default(result, "off_setpoint") == 50.0
     placeholders = result["description_placeholders"]
     assert placeholders["off_setpoint_default"] == "50 °F"
-    result = await options_step(hass, result, {"off_setpoint": 76})
+    result = await options_step(hass, result, mode | {"off_setpoint": 76})
     assert result["errors"] == {"off_setpoint": "off_setpoint_not_below_hard_min"}
     placeholders = result["description_placeholders"]
     assert (placeholders["off_gap"], placeholders["hand_back_gap"]) == ("1.8 °F", "0.9 °F")
-    result = await options_step(hass, result, {"off_setpoint": 75})
-    assert result["step_id"] == "control_alarms"
-    result = await options_step(hass, result, {})
+    result = await options_step(hass, result, mode | {"off_setpoint": 75})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
     entry = hass.config_entries.async_get_entry(entry_id)
     assert entry is not None
@@ -420,7 +426,7 @@ async def test_a_refusal_names_its_degrees_in_fahrenheit(
 async def test_the_monitors_figures_are_in_fahrenheit(
     hass: HomeAssistant, hass_storage: dict[str, Any], freezer: Any
 ) -> None:
-    """The building's loss per °F (kW/°F, its likely range too), the verdict's design point in
+    """The building's loss per °F (kW/°F, its likely range too), the diagnosis's design point in
     °F, the hot-water split per °F warmer and the hysteresis drift's limit in °F — the plugin's
     own figures, per kelvin and in °C, converted where they are shown."""
     from dataclasses import replace
@@ -466,15 +472,15 @@ async def test_the_monitors_figures_are_in_fahrenheit(
     loss = hass.states.get(entity_id(hass, entry, "sensor", "loss_coefficient"))
     assert loss is not None
     assert loss.attributes["measured_range"] == pytest.approx([0.165, 0.224], abs=2e-3)
-    verdict = hass.states.get(entity_id(hass, entry, "sensor", "verdict"))
-    assert verdict is not None
-    assert verdict.attributes["sizing"]["design_outdoor"] == 5.0  # −15 °C
+    diagnosis = hass.states.get(entity_id(hass, entry, "sensor", "verdict"))
+    assert diagnosis is not None
+    assert diagnosis.attributes["sizing"]["design_outdoor"] == 5.0  # −15 °C
     # The mean return beside the condensing share, in °F like every temperature it shows; 28
     # days with heating, but days kept without bands: the share of the season seen is not known,
-    # so the verdict stays provisional.
-    [good] = [r for r in verdict.attributes["reasons"] if r["code"] == "good_condensing"]
-    assert good["mean_return"] == 104.0  # 40 °C
-    attributes = verdict.attributes
+    # so the diagnosis stays provisional.
+    [good] = [r for r in diagnosis.attributes["reasons"] if r["code"] == "good_condensing"]
+    assert (good["mean_return"], good["condensing_return"]) == (104.0, 131.0)  # 40 °C, 55 °C
+    attributes = diagnosis.attributes
     assert (attributes["provisional"], attributes["heating_days"]) == (True, 28)
     assert (attributes["season_unseen"], attributes["season_reference"]) == (None, None)
     check = check_dhw_split(coordinator.daily.values())

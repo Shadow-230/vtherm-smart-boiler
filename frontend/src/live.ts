@@ -143,10 +143,15 @@ function tiles(inputs: LiveInputs): Tile[] {
 
   const setpoint = plugin(inputs, "control_setpoint");
   if (setpoint) {
-    // I14.13: the plugin's attributes are in Home Assistant's unit; compared in °C.
-    const requested = attributeCelsius(setpoint.attributes.requested);
+    // I14.13: the plugin's attributes are in Home Assistant's unit; compared in °C. A past moment
+    // of the last 24 h holds the state as the recorder keeps it, without `requested` and
+    // `read_back` (they change with every write): there the state, the setpoint the boiler
+    // confirmed, is the water asked for, confirmed (I15.2).
+    const recorded = !("requested" in setpoint.attributes);
+    const requested = recorded ? entityCelsius(setpoint) : attributeCelsius(setpoint.attributes.requested);
     const readBack = attributeCelsius(setpoint.attributes.read_back);
-    const confirmed = requested != null && readBack != null && Math.abs(requested - readBack) < 0.5;
+    const confirmed =
+      requested != null && (recorded || (readBack != null && Math.abs(requested - readBack) < 0.5));
     out.push({
       key: "water",
       label: t("tiles.water"),

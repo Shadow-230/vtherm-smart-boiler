@@ -386,7 +386,8 @@ async def test_every_feature_names_its_missing_input(
     assert missing_text(code, "en") in attributes[f"{feature}_missing_text"]
     assert missing_text(code, "pl")
     if status == "inactive" and feature != "verdict" and code not in RUN_TIME_CODES:
-        # The verdict says it itself (S-43); the rooms are known at run time only (I12.11).
+        # The diagnosis (code "verdict") says it itself (S-43); the rooms are known at run time
+        # only (I12.11).
         keys = created(hass, entry)
         for key in FEATURE_ENTITIES.get(_feature(feature), ()):
             assert not any(k == key or k.startswith(f"{key}_") for k in keys), key
@@ -456,7 +457,7 @@ async def test_a_signal_whose_entity_feeds_an_earlier_one_is_named_so(
     attributes = features_state(hass, entry).attributes
     assert attributes["condensing"] == "inactive"
     assert attributes["condensing_missing"] == ["entity_for_two_signals"]
-    labels = TEXTS["en"]["options"]["step"]["freshness"]["data"]
+    labels = TEXTS["en"]["options"]["step"]["heating"]["data"]
     text = attributes["condensing_missing_text"]
     assert labels["return"] in text
     assert labels["flow"] in text
@@ -493,7 +494,7 @@ async def test_an_input_unavailable_now_shows_its_feature_inactive(
     attributes = state.attributes
     assert attributes["heat_available"] == "inactive"
     assert attributes["heat_available_missing"] == ["flow"]
-    flow = TEXTS["en"]["options"]["step"]["freshness"]["data"]["flow"]
+    flow = TEXTS["en"]["options"]["step"]["heating"]["data"]["flow"]
     now = missing_text("unavailable_now", "en")
     assert attributes["heat_available_missing_text"] == f"{flow} ({now})"
     assert attributes["forecasts"] == "inactive"
