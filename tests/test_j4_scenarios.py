@@ -174,13 +174,15 @@ SATISFIED = {"zone_living": (0.3, 20.6, 20.7), "zone_bedroom": (0.2, 19.5, 19.6)
     [
         pytest.param((0.4, 21.0, 21.2), None, id="holds"),
         pytest.param((0.7, 21.0, 21.2), "zone_bath 70 % open", id="open"),
-        pytest.param((0.4, 20.8, 21.2), "zone_bath short", id="short"),
+        pytest.param((0.4, 20.8, 21.2), None, id="under_its_setpoint_under_70_percent"),
+        pytest.param((1.0, 20.8, 21.2), "zone_bath 100 % open", id="short"),
         pytest.param((None, 21.0, 21.2), "zone_bath not shown", id="no_duty"),
     ],
 )
 async def test_q6s_precondition_is_the_trims(j4, bath: tuple, blocked: str | None) -> None:
-    """I12.30 (L23): the trim acts only while every room is under 70 % open and none is 0.3 K
-    or more under its setpoint; Q6 checks that before it waits for a trim."""
+    """I12.30 (L23), L30: the trim acts only while every room is under 70 % open — a room the
+    plugin counts short is fully open, 70 % open already; one under its setpoint and under 70 %
+    open does not stop it; Q6 checks that before it waits for a trim."""
     run, _vt_boiler = j4
     corrections = importlib.import_module("corrections")
     r = run.Run(FakeZonesHA({**SATISFIED, "zone_bath": bath}), {})

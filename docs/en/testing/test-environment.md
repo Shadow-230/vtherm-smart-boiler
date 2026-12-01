@@ -303,7 +303,17 @@ up to 90 s for it, and checks apart that it was written within 10 s of the ask �
 write timeout — naming the delay; a failure's diagnosis keeps the plugin's "Heat now:" lines.
 Z7 checks the ignition counts: a true 0 reads as 0, more
 than 2 rises in a day raise the alarm, and a reset counts nothing; Z8, run a day after Z7, checks
-the week's warning. Instance 1's
+the week's warning. Q6 (`devenv/j4/corrections.py`) sets up its own house for the comfort
+correction's trim below the curve: the curve at 46.2 °C at +3 °C (slope 1.3) with the correction
+on, every room put at 17.6 °C — about where VT's TPI holds it under its setpoint, so its valve
+opens long enough from the first cycle —, then each room's setpoint set to 18 °C a third of VT's
+cycle after the one before (100 s with VT's 5 min). VT starts a thermostat's cycle anew when its
+setpoint changes, so the valves open in turn and one is always open: VT's central boiler stays on
+and the burner burns without a break. Set at once, the three valves shut together for most of
+each cycle, the burner starts once a cycle, and the trim, which waits while the boiler starts more
+often than before it, barely moves (L30). Q6 waits for every room under 70 % open — the plugin
+counts a room short only fully open — and notes each room's duty and temperature;
+`tests/test_j4_q6.py` shows the house in the simulator with the plugin's own control. Instance 1's
 `configuration.yaml` also holds `input_boolean.j4_circuit_asks`, the switch through which E7's
 circuit run by other automation asks for heat; E7 adds that circuit through "Add circuit" and
 removes it at its end. Its `input_boolean.j4_set_control` drives the automation "J4 set
