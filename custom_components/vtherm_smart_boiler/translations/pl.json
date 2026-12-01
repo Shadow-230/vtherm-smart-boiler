@@ -79,7 +79,7 @@
           "return": "Woda wracająca do kotła. Daje udział kondensacji i razem z zasilaniem pokazuje, czy ciepło dociera do pokoi.",
           "modulation": "Moc palnika w procentach. Z zakresem mocy kotła szacuje ciepło i gaz. Czujnik w innej jednostce niż % jest odrzucany.",
           "modulation_scale": "Czy 0 % to najmniejsza moc kotła (OpenTherm), czy wartość to część mocy największej. Zły wybór wypacza szacunki ciepła i gazu.",
-          "ch_setpoint": "Nastawa odebrana przez kocioł, np. „Control setpoint 1” bramki na urządzeniu kotła. Sterowanie temperaturą wody sprawdza z nią każdy zapis; encja, do której piszesz, niczego nie dowodzi.",
+          "ch_setpoint": "Nastawa odebrana przez kocioł, np. „Control setpoint 1” bramki na urządzeniu kotła. Sterowanie temperaturą wody sprawdza z nią każdy zapis; encja, do której pisze sterowanie, niczego nie dowodzi.",
           "ch_enabled": "Czy kocioł odebrał włączone grzanie, np. „Central heating 1” bramki (Wł./Wył., nie „Pracuje”). Wybierz taką, która zgłasza zmianę w ciągu około minuty: wolniejsza niż 5 min może sprawić, że wtyczka niesłusznie ustąpi.",
           "ch_active": "Włączone, gdy kocioł grzeje pokoje. Pomaga odróżnić ciepłą wodę od ogrzewania, gdy nie ma sygnału ciepłej wody.",
           "pump_running": "Włączone, gdy pracuje pompa c.o., jeśli kocioł to podaje (wiele nie podaje). Włącza ostrzeżenie o małym przepływie: wszystkie zawory zamknięte przy pracującej pompie.",
@@ -360,7 +360,7 @@
         },
         "data_description": {
           "hard_min": "Najzimniejsza woda, jaką ustawia wtyczka; domyślna zależy od technologii kotła ({hard_min_default} dla kondensacyjnego). Za niska: przy łagodnej pogodzie kocioł staje raz za razem, a ten, który nie kondensuje, kondensuje w kominie.",
-          "comfort_correction": "Domyślnie wyłączona. Włączona: woda rośnie ponad krzywą, gdy pokój zostaje chłodny przy w pełni otwartym zaworze, i spada poniżej, gdy wszystkie pokoje mają dość. Kosztuje więcej gazu, a z pokojami TPI w VT więcej startów: najpierw podnieś krzywą.",
+          "comfort_correction": "Domyślnie wyłączona. Włączona: woda rośnie ponad krzywą, gdy pokój mimo otwartego zaworu zostaje chłodny, i spada poniżej, gdy wszystkie pokoje mają dość. Kosztuje więcej gazu, a z pokojami TPI w VT więcej startów: najpierw podnieś krzywą.",
           "comfort_correction_max_k": "O ile ponad krzywą korekta może podnieść wodę. Domyślnie {correction_default}, najwyżej o {correction_day} na dobę; to jedyna granica ponad krzywą. Gdy stoi na granicy, krzywa jest za nisko."
         }
       },
@@ -604,7 +604,7 @@
           "return": "Woda wracająca do kotła. Daje udział kondensacji i razem z zasilaniem pokazuje, czy ciepło dociera do pokoi.",
           "modulation": "Moc palnika w procentach. Z zakresem mocy kotła szacuje ciepło i gaz. Czujnik w innej jednostce niż % jest odrzucany.",
           "modulation_scale": "Czy 0 % to najmniejsza moc kotła (OpenTherm), czy wartość to część mocy największej. Zły wybór wypacza szacunki ciepła i gazu.",
-          "ch_setpoint": "Nastawa odebrana przez kocioł, np. „Control setpoint 1” bramki na urządzeniu kotła. Sterowanie temperaturą wody sprawdza z nią każdy zapis; encja, do której piszesz, niczego nie dowodzi.",
+          "ch_setpoint": "Nastawa odebrana przez kocioł, np. „Control setpoint 1” bramki na urządzeniu kotła. Sterowanie temperaturą wody sprawdza z nią każdy zapis; encja, do której pisze sterowanie, niczego nie dowodzi.",
           "ch_enabled": "Czy kocioł odebrał włączone grzanie, np. „Central heating 1” bramki (Wł./Wył., nie „Pracuje”). Wybierz taką, która zgłasza zmianę w ciągu około minuty: wolniejsza niż 5 min może sprawić, że wtyczka niesłusznie ustąpi.",
           "ch_active": "Włączone, gdy kocioł grzeje pokoje. Pomaga odróżnić ciepłą wodę od ogrzewania, gdy nie ma sygnału ciepłej wody.",
           "pump_running": "Włączone, gdy pracuje pompa c.o., jeśli kocioł to podaje (wiele nie podaje). Włącza ostrzeżenie o małym przepływie: wszystkie zawory zamknięte przy pracującej pompie.",
@@ -830,7 +830,7 @@
         },
         "data_description": {
           "hard_min": "Najzimniejsza woda, jaką ustawia wtyczka; domyślna zależy od technologii kotła ({hard_min_default} dla kondensacyjnego). Za niska: przy łagodnej pogodzie kocioł staje raz za razem, a ten, który nie kondensuje, kondensuje w kominie.",
-          "comfort_correction": "Domyślnie wyłączona. Włączona: woda rośnie ponad krzywą, gdy pokój zostaje chłodny przy w pełni otwartym zaworze, i spada poniżej, gdy wszystkie pokoje mają dość. Kosztuje więcej gazu, a z pokojami TPI w VT więcej startów: najpierw podnieś krzywą.",
+          "comfort_correction": "Domyślnie wyłączona. Włączona: woda rośnie ponad krzywą, gdy pokój mimo otwartego zaworu zostaje chłodny, i spada poniżej, gdy wszystkie pokoje mają dość. Kosztuje więcej gazu, a z pokojami TPI w VT więcej startów: najpierw podnieś krzywą.",
           "comfort_correction_max_k": "O ile ponad krzywą korekta może podnieść wodę. Domyślnie {correction_default}, najwyżej o {correction_day} na dobę; to jedyna granica ponad krzywą. Gdy stoi na granicy, krzywa jest za nisko."
         }
       },
