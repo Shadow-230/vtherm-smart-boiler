@@ -3330,11 +3330,11 @@
     },
     "control_latched_relay_short_timer_off": {
       "title": "Przekaźnik sam wyłącza się co kilka minut: sterowanie się wycofało",
-      "description": "{relay} sam wyłączał się mniej więcej co {minutes} min po „włącz”, za każdym razem znów uruchamiając kocioł, więc wtyczka zostawiła go wyłączonego; bez termostatu podłączonego do kotła grzanie staje. Ustaw wyłącznik czasowy przekaźnika na co najmniej 30 min albo go wyłącz i podaj to (albo zmień automatyzację); potem wyłącz i włącz sterowanie."
+      "description": "{relay} sam wyłączał się mniej więcej co {minutes} min po „włącz”, więc wtyczka zostawiła go wyłączonego; bez termostatu podłączonego do kotła grzanie staje. Ustaw wyłącznik czasowy przekaźnika na co najmniej 30 min albo go wyłącz i podaj to (albo zmień automatyzację); potem wyłącz i włącz sterowanie."
     },
     "control_latched_relay_short_timer_on": {
       "title": "Przekaźnik sam wyłącza się co kilka minut: sterowanie się wycofało",
-      "description": "{relay} sam wyłączał się mniej więcej co {minutes} min po „włącz”, za każdym razem znów uruchamiając kocioł; wtyczka go włączyła i zostawiła, ale jego wyłącznik czasowy znów go wyłącza po kilku minutach, więc kocioł może wcale nie grzać. Ustaw wyłącznik czasowy przekaźnika na co najmniej 30 min albo go wyłącz i podaj to (albo zmień automatyzację); potem wyłącz i włącz sterowanie."
+      "description": "{relay} sam wyłączał się mniej więcej co {minutes} min po „włącz”; wtyczka go włączyła i zostawiła, ale jego wyłącznik czasowy znów go wyłącza po kilku minutach, więc kocioł może wcale nie grzać. Ustaw wyłącznik czasowy przekaźnika na co najmniej 30 min albo go wyłącz i podaj to (albo zmień automatyzację); potem wyłącz i włącz sterowanie."
     },
     "control_latched_relay_heating_off_ignored": {
       "title": "Sterowanie zatrzymane: przekaźnik nie przyjmuje „wyłącz”",
@@ -3409,15 +3409,15 @@
     },
     "curve_too_low": {
       "title": "Krzywa grzewcza wygląda na za niską dla: {zones}",
-      "description": "Od trzech godzin większość pokoi ({zones}) zostaje poniżej nastaw przy w pełni otwartych zaworach, a korekta komfortu nie rośnie już dalej (najwyżej {limit} i {correction_day}, o ile może wzrosnąć w ciągu doby). Najpierw podnieś krzywą grzewczą na stronie Kocioł; potem sprawdź, czy grzejniki nie są za małe i czy pokoje nie tracą ciepła (okno, nieszczelności)."
+      "description": "Od trzech godzin większość pokoi ({zones}) zostaje poniżej nastaw przy w pełni otwartych zaworach, a korekta komfortu nie rośnie już dalej (najwyżej {limit}, a w ciągu doby może wzrosnąć o {correction_day}). Najpierw podnieś krzywą grzewczą na stronie Kocioł; potem sprawdź, czy grzejniki nie są za małe i czy pokoje nie tracą ciepła (okno, nieszczelności)."
     },
     "room_short_at_limit": {
-      "title": "{zones}: pokój nie dochodzi do nastawy",
-      "description": "Od trzech godzin {zones} zostaje poniżej nastawy przy w pełni otwartym zaworze, choć inne pokoje są w porządku, a korekta komfortu nie rośnie już dalej (najwyżej {limit} i {correction_day}, o ile może wzrosnąć w ciągu doby). Najpierw sprawdź jego grzejnik (za mały na ten pokój?), zawór i okna, potem krzywą grzewczą."
+      "title": "{zones} nie dochodzi do nastawy",
+      "description": "Od trzech godzin {zones} zostaje poniżej nastawy przy w pełni otwartym zaworze, choć inne pokoje są w porządku, a korekta komfortu nie rośnie już dalej (najwyżej {limit}, a w ciągu doby może wzrosnąć o {correction_day}). Najpierw sprawdź grzejnik w tym pokoju (czy nie za mały), zawór i okna, potem krzywą grzewczą."
     },
     "boiler_power_limit": {
       "title": "Kocioł jest na granicy mocy dla: {zones}",
-      "description": "Od trzech godzin palnik pracuje bez przerwy na 90 % lub więcej, a {zones} zostaje niedogrzany i woda jest ponad {gap} poniżej nastawy. Sprawdź, czy kocioł jest ustawiony na pełną moc grzania i czy dom nie traci więcej ciepła, niż przewidziano, dobierając kocioł."
+      "description": "Od trzech godzin palnik pracuje bez przerwy na 90 % lub więcej, {zones} nie dochodzi do nastawy, a woda jest ponad {gap} poniżej nastawy. Sprawdź, czy kocioł jest ustawiony na pełną moc grzania i czy dom nie traci więcej ciepła, niż przewidziano, dobierając kocioł."
     },
     "vt_command_not_helper": {
       "title": "Kocioł centralny Versatile Thermostat przełącza coś innego niż pomocnika",

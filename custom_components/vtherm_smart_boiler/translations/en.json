@@ -3330,11 +3330,11 @@
     },
     "control_latched_relay_short_timer_off": {
       "title": "The relay switches itself off every few minutes: control stepped aside",
-      "description": "{relay} switched itself off about every {minutes} min after “on”, starting the boiler again each time, so the plugin left it off; without a thermostat wired to the boiler, heating stops. Set the relay's timer to at least 30 min, or switch the timer off, and declare it (or change the automation); then switch control off and on."
+      "description": "{relay} switched itself off about every {minutes} min after “on”, so the plugin left it off; without a thermostat wired to the boiler, heating stops. Set the relay's timer to at least 30 min, or switch the timer off, and declare it (or change the automation); then switch control off and on."
     },
     "control_latched_relay_short_timer_on": {
       "title": "The relay switches itself off every few minutes: control stepped aside",
-      "description": "{relay} switched itself off about every {minutes} min after “on”, starting the boiler again each time; the plugin switched it on and left it, but its timer switches it off again within minutes, so the boiler may not heat at all. Set the relay's timer to at least 30 min, or switch the timer off, and declare it (or change the automation); then switch control off and on."
+      "description": "{relay} switched itself off about every {minutes} min after “on”; the plugin switched it on and left it, but its timer switches it off again within minutes, so the boiler may not heat at all. Set the relay's timer to at least 30 min, or switch the timer off, and declare it (or change the automation); then switch control off and on."
     },
     "control_latched_relay_heating_off_ignored": {
       "title": "Control stopped: the relay does not take “off”",
