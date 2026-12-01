@@ -164,3 +164,15 @@ async def test_no_starts_look_while_frequent_starts_are_not_raised(rig: Rig) -> 
     assert rig.entry is not None
     diagnostics = await async_get_config_entry_diagnostics(rig.hass, rig.entry)
     assert diagnostics["frequent_starts"] is None
+
+
+async def test_the_analysis_takes_vts_activation_delay_as_vt_gives_it(rig: Rig) -> None:
+    """VT's activation delay, as VT's settings give it now, goes to the analysis's options: where
+    the rooms' call stands in for VT's helper, a start's "shortly before" reaches that far."""
+    await start(rig)
+    assert rig.entry is not None
+    coordinator = rig.entry.runtime_data
+    assert coordinator.monitor_options().vt_delay_s == 0.0  # VT's default
+    rig.zones.stand_in.entry_infos["central_boiler_activation_delay_sec"] = 120
+    assert coordinator.monitor_options().vt_delay_s == 120.0
+    assert coordinator.config.monitor.monitor.vt_delay_s is None  # the settings untouched

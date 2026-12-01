@@ -151,7 +151,14 @@ def analyse(
         outdoor=check,
         fit=fit,
         new_days=tuple(day for day in new_days if day.has_data),
-        starts=classify_starts(history, day.burns, now - DAY, now, options.start_link_s),
+        starts=classify_starts(
+            history,
+            day.burns,
+            now - DAY,
+            now,
+            options.start_link_s,
+            delay_s=options.vt_delay_s,
+        ),
     )
 
 

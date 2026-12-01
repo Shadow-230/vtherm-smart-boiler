@@ -317,7 +317,9 @@ def summarize_day(
         ),
         bands=day_bands(history, parameters, summary.burns, outdoor_series, (start, end), options),
         start_split=split_starts(
-            classify_starts(history, summary.burns, start, end, opts.start_link_s, until),
+            classify_starts(
+                history, summary.burns, start, end, opts.start_link_s, until, opts.vt_delay_s
+            ),
             opts.short_burn_s,
         ),
     )

@@ -59,7 +59,7 @@ import math
 import time as monotonic_clock
 import uuid
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, time, timedelta
 from typing import TYPE_CHECKING, Any
 
@@ -217,6 +217,7 @@ from .core.lowest_water import (
     wall_warning_since,
 )
 from .core.metrics import CH_KINDS, cycle_advice_for
+from .core.monitor import MonitorOptions
 from .core.parameters import Estimate, ParameterKey, ParameterSet, Source
 from .core.readings import BoilerSnapshot, ZoneState
 from .core.series import Series, known_duration
@@ -1169,6 +1170,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         # diagnosis's reach; an older day keeps the summary it has — a settings change no longer
         # reads a year back.
         again_from = now - RESUMMARISE_DAYS * DAY
+        options = self.monitor_options()  # read here, on the event loop
         oldest: float | None = None  # the oldest day with data among the weeks walked
         while windows and flame is not None and not self._stopped:
             chunk, windows = windows[-7:], windows[:-7]
@@ -1202,7 +1204,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                         self.parameters,
                         a,
                         b,
-                        self.config.monitor.monitor,
+                        options,
                         self.settings_key,
                         known_until=end,
                     )
@@ -1966,6 +1968,12 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         return outdoor
 
     # --- I16.4: frequent starts by their trigger -----------------------------------------
+
+    def monitor_options(self) -> MonitorOptions:
+        """The monitor's options with VT's activation delay as VT's settings give it now: where
+        the rooms' call stands in for VT's helper, a heating start's "shortly before" reaches that
+        much further (``core.starts``). Read on the event loop."""
+        return replace(self.config.monitor.monitor, vt_delay_s=self.link.activation_delay())
 
     def _boiler_load(self, snapshot: BoilerSnapshot) -> BoilerLoad:
         """The boiler's lowest output against the house's load now (``core.starts``): the
@@ -3081,7 +3089,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 analyse,
                 copy,
                 self.parameters,
-                self.config.monitor.monitor,
+                self.monitor_options(),
                 now,
                 days,
                 tuple(self.daily.values()),

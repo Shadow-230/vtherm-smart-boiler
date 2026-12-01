@@ -7,7 +7,8 @@ From the history the monitor keeps — the flame's burns, hot water (its own sig
 found to heat it), the call for heat (VT's helper where its state is known, the rooms VT hands
 over elsewhere: ``History.zone_calling``) and each room's demand — each heating start seen is:
 
-- **VT called** (``CALL``): the call came on at most ``link_s`` before the flame, with no burn
+- **VT called** (``CALL``): the call came on at most ``link_s`` before the flame (VT's activation
+  delay more for the rooms' call, below), with no burn
   between — the call's first start. Kept: when the call came, how long it lasted, and the rooms
   calling from the call to the flame (a relay's room may pulse off again before the flame), each
   with its demand.
@@ -28,7 +29,11 @@ along, and the draw is what stopped the burner.
 A boiler waits out its anti-cycling time after a burn before it lights again — 3 min with most
 makers, the frequent-starts alarm's own figure (``core.alarms``) — then needs the control's write,
 its fan's purge and its ignition: 2 min for those (``LINK_MARGIN_S``). Where the user gives the
-boiler's own anti-cycling time, that time and the same 2 min, never under 5 min.
+boiler's own anti-cycling time, that time and the same 2 min, never under 5 min. VT waits its
+activation delay between the rooms reaching its threshold and its command, which switches its
+helper (VT 10.6.5 ``feature_central_boiler_manager.py`` 255-256): where the rooms' call stands in
+for the helper, "shortly before" is that delay (``delay_s``, where known; else 0) and ``link_s``;
+the helper itself comes on once the delay is over, and is judged by ``link_s`` alone.
 
 **The cause**, over a window (the alarm's hour or 3 h, the diagnosis's days): the trigger with
 more than half of the starts (``DOMINANT_SHARE``: a majority, the plugin's choice) dominates;
@@ -151,10 +156,12 @@ def classify_starts(
     end: float,
     link_s: float = LINK_S,
     until: float | None = None,
+    delay_s: float | None = None,
 ) -> tuple[Start, ...]:
     """Each heating burn seen to start within ``[start, end)``, by its trigger; ``burns`` all the
     burns found around it — of every kind — so the burn before a start is known. ``until``: how
-    far the history reaches (now; ``end`` by default): a call still on then has no length yet."""
+    far the history reaches (now; ``end`` by default): a call still on then has no length yet.
+    ``delay_s``: VT's activation delay, where known — added to ``link_s`` for the rooms' call."""
     horizon = max(end, end if until is None else until)
     ordered = sorted(burns, key=lambda b: b.burn.start)
     picked = [
@@ -165,8 +172,9 @@ def classify_starts(
     if not picked:
         return ()
     first = picked[0][0]
-    low = min(start, ordered[first - 1].burn.end if first > 0 else start) - link_s
-    context = _Context(history, ordered, low, horizon, link_s)
+    delay = max(0.0, delay_s or 0.0)
+    low = min(start, ordered[first - 1].burn.end if first > 0 else start) - link_s - delay
+    context = _Context(history, ordered, low, horizon, link_s, delay)
     return tuple(context.start(index, b.burn.start) for index, b in picked)
 
 
@@ -180,8 +188,10 @@ class _Context:
         low: float,
         end: float,
         link_s: float,
+        delay_s: float = 0.0,
     ) -> None:
         self.history = history
+        self.delay_s = delay_s
         self.burns = burns
         self.low = low
         self.end = end
@@ -201,14 +211,17 @@ class _Context:
         pause_from = None if before is None else before.burn.end
         hot = self._hot_water_end(t)
         call = self.call
-        since = None if call is None else _on_since(call, t, pause_from, self.link_s)
+        # VT's own helper comes on after VT's delay; the rooms' call, before it.
+        helper = self.history.vt_called.value_at(t) is not None
+        window = self.link_s + (0.0 if helper else self.delay_s)
+        since = None if call is None else _on_since(call, t, pause_from, window)
         came = None if since is None or not since[1] else since[0]
         if hot is not None and (came is None or came <= hot):
             return Start(t, Trigger.HOT_WATER, hot_water_at=hot)
         if call is None or since is None:
             return Start(t, Trigger.UNKNOWN)
         on_from, seen = since
-        if seen and t - on_from <= self.link_s and (pause_from is None or on_from >= pause_from):
+        if seen and t - on_from <= window and (pause_from is None or on_from >= pause_from):
             return self._called(call, t, on_from)
         if before is not None and on_from <= before.burn.end:
             return self._restarted(t, before)
@@ -274,9 +287,9 @@ def _on_since(
     call: Series[bool], t: float, pause_from: float | None, link_s: float
 ) -> tuple[float, bool] | None:
     """The call on at ``t``: since when without a break, looked for back to the burn before or
-    ``link_s``, whichever is earlier — and whether it was seen to come on then (off right before)
-    rather than held from before that reach or after an unknown stretch. ``None`` while the call
-    is not on at ``t``."""
+    ``link_s`` (the window), whichever is earlier — and whether it was seen to come on then (off
+    right before) rather than held from before that reach or after an unknown stretch. ``None``
+    while the call is not on at ``t``."""
     if call.value_at(t) is not True:
         return None
     reach = t - link_s if pause_from is None else min(pause_from, t - link_s)

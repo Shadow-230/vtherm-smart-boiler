@@ -58,6 +58,9 @@ class MonitorOptions:
     # from the boiler's anti-cycling time where given. Not in a day's settings key: it only tells
     # the starts' triggers, and a day kept keeps its split.
     start_link_s: float = LINK_S
+    # VT's activation delay as last read (``core.starts``): where the rooms' call stands in for
+    # VT's helper, a call is "shortly before" this much earlier too; ``None``: not known.
+    vt_delay_s: float | None = None
 
 
 HOUR = 3600.0

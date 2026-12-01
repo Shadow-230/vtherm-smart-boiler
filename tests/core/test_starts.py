@@ -158,6 +158,41 @@ def test_a_call_long_before_its_first_flame_is_not_told() -> None:
     assert only(history, burns, link_window(20.0)).trigger is Trigger.CALL
 
 
+@pytest.mark.parametrize(
+    ("delay_s", "before_s", "trigger"),
+    [
+        (120.0, 120.0 + 4 * MIN, Trigger.CALL),  # within the delay and the window
+        (120.0, 120.0 + 6 * MIN, Trigger.UNKNOWN),  # earlier than both
+        (300.0, 300.0 + 4 * MIN, Trigger.CALL),
+        (300.0, 300.0 + 6 * MIN, Trigger.UNKNOWN),
+        (None, 4 * MIN, Trigger.CALL),  # the delay unknown: the window alone
+        (None, 120.0 + 4 * MIN, Trigger.UNKNOWN),
+    ],
+)
+def test_vts_activation_delay_widens_the_rooms_call(
+    delay_s: float | None, before_s: float, trigger: Trigger
+) -> None:
+    """VT waits its activation delay between the rooms reaching its threshold and its command
+    (VT 10.6.5 ``feature_central_boiler_manager.py`` 255-256): where the rooms' call stands in
+    for VT's helper, "shortly before" is that delay and the window; a call earlier than both,
+    with no burn between, stays not told."""
+    t = T0 + HOUR
+    history = house(None, (room("climate.bath", (t - before_s, True, 0.6)),))
+    burns = [burn(T0 + MIN, T0 + 5 * MIN), burn(t, t + 3 * MIN)]
+    found = classify_starts(history, burns, T0, NOW, LINK_S, delay_s=delay_s)
+    assert found[-1].trigger is trigger
+
+
+def test_vts_helper_comes_on_after_its_delay() -> None:
+    """VT's helper is VT's command, switched once its delay is over: a helper's call is judged by
+    the window alone, whatever the delay."""
+    t = T0 + HOUR
+    history = house(flags((t - (120.0 + 4 * MIN), True)))
+    burns = [burn(T0 + MIN, T0 + 5 * MIN), burn(t, t + 3 * MIN)]
+    found = classify_starts(history, burns, T0, NOW, LINK_S, delay_s=120.0)
+    assert found[-1].trigger is Trigger.UNKNOWN
+
+
 def test_the_burner_restarting_while_vt_keeps_calling() -> None:
     """VT calls from 06:00; the first burn is VT's call, the second — after a 4-min pause with VT
     still calling — the burner's own restart. Kept: the pause, the flow over its setpoint and the
