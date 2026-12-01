@@ -19,6 +19,7 @@
   its own water, a little above the curve, and the week's dots are its own setpoints),
   ?alone=1|partial (I16.3: a device threshold of 2, and rooms that cannot start the boiler by
   themselves under VT's thresholds, with their waits; "partial": the power threshold not read).
+  The journal holds a long burn and "rooms keep calling" with their evidence (I16.2).
 -->
 <html lang="en">
 <head>
@@ -499,6 +500,50 @@
     add(now - 3 * 3600, "alarm_on", { subject: "alarm_frequent_starts", level: "warning" });
     add(now - 9 * 3600, "circuit_need", { value: 52, reasons: ["circuit_asks", "limit_circuit_need"] });
     add(now - 8 * 3600, "circuit_need_end", { value: 44, reasons: ["demand"] });
+    // I16.2: the long burn and "rooms keep calling" with the evidence kept as they came on — one
+    // within the last 24 h, one days ago; the rooms by the names the installation gives them.
+    const H = 3600;
+    const named = (k, pl, en) => ({ key: zones[k], label: lang === "pl" ? pl : en });
+    const living = () => named(0, "Salon (podłogówka przy oknie tarasowym)", "Living room (underfloor by the patio door)");
+    const kitchen = () => named(3, "Kuchnia", "Kitchen");
+    const burnAt = now - 5 * H;
+    add(burnAt, "alarm_on", {
+      subject: "long_burn", level: "warning", reasons: ["room_not_warming"],
+      why: {
+        facts: [
+          ["finding", "room_not_warming", "code"], ["run_start", burnAt - 3.2 * H, "moment"],
+          ["run_length", 3.2 * H, "duration"], ["flame_on", 2.1 * H, "duration"],
+          ["outdoor", -4.5, "temperature"], ["flow_mean", 41.8, "temperature"],
+          ["setpoint_mean", 42.0, "temperature"], ["flow_under_closest", 0.2, "difference"],
+          ["modulation_mean", 38, "percent"], ["rule_run", 3 * H, "duration"],
+          ["rule_rise", 0.2, "difference"], ["rule_reached", 1.0, "difference"],
+        ],
+        rows: [
+          { ...living(), facts: [["emitter", "underfloor", "code"], ["deficit", 0.6, "difference"], ["demand", 100, "percent"], ["rise", 0.1, "difference"], ["over", 6 * H, "duration"], ["status", "short_not_warming", "code"]] },
+          { ...named(2, "Pokój dziecka", "Kids' room"), facts: [["emitter", "radiator", "code"], ["deficit", 0.4, "difference"], ["demand", 100, "percent"], ["rise", 0.5, "difference"], ["over", 3 * H, "duration"], ["status", "short_warming", "code"]] },
+          { ...named(1, "Sypialnia", "Bedroom"), facts: [["emitter", "radiator", "code"], ["deficit", 0.1, "difference"], ["demand", 45, "percent"], ["rise", 0.2, "difference"], ["over", 3 * H, "duration"], ["status", "fine", "code"]] },
+          { ...named(4, "Łazienka", "Bathroom"), facts: [["emitter", "radiator", "code"], ["deficit", -0.2, "difference"], ["demand", 20, "percent"], ["rise", 0.0, "difference"], ["over", 3 * H, "duration"], ["status", "fine", "code"]] },
+          { ...kitchen(), facts: [["emitter", "underfloor", "code"], ["deficit", 1.1, "difference"], ["demand", 100, "percent"], ["rise", -0.9, "difference"], ["over", 6 * H, "duration"], ["status", "window_hold", "code"]] },
+        ],
+      },
+    });
+    add(now - 2 * H, "alarm_off", { subject: "long_burn" });
+    const callingAt = now - 3.5 * 86400;
+    add(callingAt, "alarm_on", {
+      subject: "rooms_keep_calling", level: "warning",
+      why: {
+        facts: [
+          ["run_start", callingAt - 6.1 * H, "moment"], ["run_length", 6.1 * H, "duration"],
+          ["outdoor", -7.2, "temperature"], ["flow", 47.5, "temperature"], ["setpoint", 48.0, "temperature"],
+          ["rule_calling", 6 * H, "duration"], ["rule_below", 0.5, "difference"],
+        ],
+        rows: [
+          { ...living(), facts: [["emitter", "underfloor", "code"], ["deficit", 0.8, "difference"], ["demand", 100, "percent"], ["since", callingAt - 7.5 * H, "moment"]] },
+          { ...kitchen(), facts: [["emitter", "underfloor", "code"], ["deficit", 0.6, "difference"], ["demand", 100, "percent"], ["since", callingAt - 6.4 * H, "moment"]] },
+        ],
+      },
+    });
+    add(callingAt + 2.5 * H, "alarm_off", { subject: "rooms_keep_calling" });
     entries.sort((a, b) => a.at - b.at);
     return { entries, days: 14, max: 2000 };
   };
