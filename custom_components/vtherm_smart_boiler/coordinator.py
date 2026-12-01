@@ -85,6 +85,7 @@ from homeassistant.util import dt as dt_util
 
 from . import const, feature_manager
 from .config import EntryConfig
+from .config_flow import picked_vt_thresholds
 from .const import (
     ALIVE_STORE_VERSION,
     CONTROL_STORE_MARKER,
@@ -165,6 +166,7 @@ from .core.daily import (
     summarize_day,
 )
 from .core.dhw_check import check_dhw_split
+from .core.diagnosis import LoadBasis
 from .core.freshness import Rhythm, automatic_limit, observe
 from .core.heat import Heat, heat_available, heat_through_any
 from .core.history import (
@@ -231,10 +233,18 @@ from .core.signal_check import (
     link_connected,
 )
 from .core.signals import SIGNAL_SPECS, GatewayOutdoor, Signal, SignalKind, history_band
+from .core.starts import (
+    BoilerLoad,
+    StartsLook,
+    VtSetup,
+    alarm_window,
+    look_at_starts,
+    starts_why,
+)
 from .core.stops import StopsLook, keep_calling_why, look_at_stops
 from .core.supply import circuit_return, circuit_supply
 from .core.why import Why
-from .core.zone_call import VtThresholds, ZoneCallView
+from .core.zone_call import VtThresholds, ZoneCallView, zone_call
 from .core.zone_call import zones_call as judge_zones
 from .core.zone_watch import every_zone_unknown_since, issue_due
 from .forecasts import ForecastRecorder
@@ -458,6 +468,9 @@ class MonitorData:
     # I14.15: since the boiler last stopped, the rooms that keep calling while it never stops,
     # and how much of the day some room was active and VT called (``core.stops``).
     stops: StopsLook = field(default_factory=StopsLook)
+    # I16.4: while frequent starts are raised, the starts of their window by trigger, with
+    # their likely cause (``core.starts``); ``None`` otherwise.
+    starts: StartsLook | None = None
 
 
 class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
@@ -551,6 +564,10 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         # I16.2: each event's evidence by the journal's subject, taken as it came on; the journal
         # keeps it with the event's entry (live only: the journal's store keeps what was taken).
         self.whys: dict[str, Why] = {}
+        # I16.4: what an event found, by its journal key, beside its why — frequent starts'
+        # likely cause, taken as the event comes on or changes its level.
+        self.findings: dict[str, str] = {}
+        self._starts_look: StartsLook | None = None
         self._critical: dict[str, CriticalZone] = {}
         # I12.10: the critical zone's window rule — each room's own recent readings and where its
         # window stands (live only: empty after a restart).
@@ -1948,6 +1965,70 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             outdoor = read_weather_temperature(self.hass, self.config.weather).value
         return outdoor
 
+    # --- I16.4: frequent starts by their trigger -----------------------------------------
+
+    def _boiler_load(self, snapshot: BoilerSnapshot) -> BoilerLoad:
+        """The boiler's lowest output against the house's load now (``core.starts``): the
+        output, the outdoor temperature from which the house needs less (a trusted building
+        model's), the outdoor now."""
+        basis = LoadBasis.from_parameters(self.parameters)
+        return BoilerLoad(basis.min_power_kw, basis.crossover, self._outdoor_now(snapshot))
+
+    def _look_at_starts(
+        self, alarm: Alarm, analysed: Analysis | None, snapshot: BoilerSnapshot, now: float
+    ) -> StartsLook | None:
+        """While frequent starts are raised, the starts of their window — the last hour for the
+        alarm, the last 3 h for the warning — by trigger, as the last analysis classed them,
+        with their likely cause; ``None`` otherwise."""
+        window = alarm_window(alarm.level) if alarm.active else None
+        if window is None or analysed is None:
+            return None
+        load = self._boiler_load(snapshot)
+        short = self.config.monitor.monitor.short_burn_s
+        return look_at_starts(analysed.starts, now, window, load.minimum_above_load, short)
+
+    def _follow_starts(self, before: Alarm | None, snapshot: BoilerSnapshot, now: float) -> None:
+        """I16.4: as frequent starts come on or change their level, the evidence and the likely
+        cause, for the journal's entry; as they clear, none. While they cannot be judged, what
+        was kept stays, as the journal keeps the event."""
+        key = f"alarm_{AlarmKind.FREQUENT_STARTS.value}"
+        alarm = self._alarms.get(AlarmKind.FREQUENT_STARTS)
+        if alarm is None or alarm.active is None:
+            return
+        if not alarm.active:
+            self.whys.pop(key, None)
+            self.findings.pop(key, None)
+            return
+        if before is not None and before.active and before.level is alarm.level:
+            return
+        look = self._starts_look
+        self.findings.pop(key, None)
+        if look is not None and look.cause is not None:
+            self.findings[key] = look.cause.value
+        self._keep_why(key, lambda: None if look is None else self._starts_why(look, snapshot, now))
+
+    def _starts_why(self, look: StartsLook, snapshot: BoilerSnapshot, now: float) -> Why | None:
+        """The evidence of frequent starts (``core.starts.starts_why``): VT's two thresholds as
+        read from the entities the user picked — the owner's exception, for the analyses and
+        the advice only (I16.3) — its activation delay, each room's load and answer."""
+        picked = picked_vt_thresholds(self.config_entry.options) or {}
+        thresholds = read_vt_thresholds(self.hass, picked.get("devices"), picked.get("power"))
+        rooms = {
+            load.zone_id: (load, zone_call(load, thresholds)) for load in self.link.zone_loads()
+        }
+        setup = VtSetup(thresholds, self.link.activation_delay(), rooms)
+        zones = {room.zone_id for start in look.starts for room in start.rooms} | set(rooms)
+        options = self.config.monitor.monitor
+        return starts_why(
+            look.starts,
+            look.window_s,
+            setup=setup,
+            load=self._boiler_load(snapshot),
+            names={zone: self.link.zone_name(zone) for zone in sorted(zones)},
+            link_s=options.start_link_s,
+            short_s=options.short_burn_s,
+        )
+
     def _follow_windows(self, zones: Mapping[str, ZoneState], now: float) -> set[str]:
         """I12.10: each room's readings kept and its window followed at every look (the critical
         zone's window rule, ``core.critical_zone``); the rooms it holds off now."""
@@ -2103,7 +2184,9 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             zone_data=bool(known_zones),
             read_back=self._read_back_serves(),
         )
+        raised_before = self._alarms.get(AlarmKind.FREQUENT_STARTS)
         self._alarms = self._current_alarms(snapshot, now, list(zone_states.values()))
+        self._follow_starts(raised_before, snapshot, now)
         # No zone known while Home Assistant starts is VT not started yet (PB-53).
         self._zones_unknown_since = (
             every_zone_unknown_since(
@@ -2157,6 +2240,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             wall_thermostat=wall,
             features_now=features_now,
             stops=stops,
+            starts=self._starts_look,
         )
 
     def configured_features(self) -> dict[Feature, FeatureState]:
@@ -2429,6 +2513,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 known_duration(flame, now - SUSTAINED_S, now) if analysed is not None else 0.0
             ),
         )
+        self._starts_look = self._look_at_starts(alarms[kind], analysed, snapshot, now)
         kind = AlarmKind.UNSTABLE_IGNITION
         alarms[kind] = unstable_ignition(
             burns,

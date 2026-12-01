@@ -97,6 +97,7 @@ from .core.metrics import DEFAULT_SHORT_BURN_S, ModulationScale, condensing_retu
 from .core.monitor import MonitorOptions
 from .core.parameters import Estimate, ParameterKey, ParameterSet, Source
 from .core.signals import SIGNAL_PRECEDENCE, Signal
+from .core.starts import link_window
 from .units import format_difference, format_temperature
 
 _LOGGER = logging.getLogger(__name__)
@@ -1037,8 +1038,10 @@ def _monitor(data: Mapping[str, Any], boiler: Mapping[str, Any]) -> MonitorConfi
     """The monitor's settings: the flue-gas and pressure limits the user enters; the rest in the
     code (I14.14) — the condensing return and the "good condensing" share from the heat source
     (a fuel not said is judged as natural gas), the short burn, the days of data and the
-    diagnosis's window. A value from before stored for them is not read."""
+    diagnosis's window; "shortly before" a heating start from the boiler's anti-cycling time
+    (I16.4). A value from before stored for them is not read."""
     monitoring_days = MONITORING_DAYS
+    alarms = _alarm_thresholds(data, boiler)
     return MonitorConfig(
         monitor=MonitorOptions(
             condensing_return=condensing_return_for(boiler.get("heat_source")),
@@ -1055,9 +1058,11 @@ def _monitor(data: Mapping[str, Any], boiler: Mapping[str, Any]) -> MonitorConfi
             ),
             # Never shorter than the monitoring period: the diagnosis could not be reached.
             diagnosis_window_days=max(DIAGNOSIS_WINDOW_DAYS, math.ceil(monitoring_days)),
+            # I16.4: "shortly before" a heating start follows the boiler's anti-cycling time.
+            start_link_s=link_window(alarms.anti_cycling_min),
         ),
         monitoring_days=monitoring_days,
-        alarms=_alarm_thresholds(data, boiler),
+        alarms=alarms,
     )
 
 

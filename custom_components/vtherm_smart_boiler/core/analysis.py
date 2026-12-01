@@ -14,7 +14,6 @@ from .alarms import (
     DEFAULT_HYSTERESIS_DRIFT_K,
     LAST_DAY,
     NO_ZONE_DATA,
-    SUSTAINED_S,
     Alarm,
     AlarmKind,
     compare_windows,
@@ -67,8 +66,8 @@ class Analysis:
     outdoor: OutdoorCheck | None
     fit: LoadFit | None
     new_days: tuple[DaySummary, ...] = ()  # complete days summarised now, to keep
-    # I16.4: the heating starts of the frequent-starts warning's window (the last 3 h) by their
-    # trigger, for the alarm and its why.
+    # I16.4: the heating starts of the last day by their trigger, for the frequent-starts alarm
+    # and its why — whose windows, up to 3 h, it judges up to a few analyses later.
     starts: tuple[Start, ...] = ()
 
 
@@ -152,7 +151,7 @@ def analyse(
         outdoor=check,
         fit=fit,
         new_days=tuple(day for day in new_days if day.has_data),
-        starts=classify_starts(history, day.burns, now - SUSTAINED_S, now, options.start_link_s),
+        starts=classify_starts(history, day.burns, now - DAY, now, options.start_link_s),
     )
 
 

@@ -505,8 +505,8 @@ def starts_why(
             Fact("min_power", None if power is None else 1000.0 * power, Unit.POWER),
             Fact("crossover", load.crossover, Unit.TEMPERATURE),
             Fact("outdoor", load.outdoor, Unit.TEMPERATURE),
-            Fact("flow_over", _mean(r.flow_over_k for r in restarts), Unit.DIFFERENCE),
-            Fact("modulation", _mean(r.modulation for r in restarts), Unit.PERCENT),
+            Fact("stop_flow_over", _mean(r.flow_over_k for r in restarts), Unit.DIFFERENCE),
+            Fact("stop_modulation", _mean(r.modulation for r in restarts), Unit.PERCENT),
         ]
     facts += [
         Fact("rule_link", link_s, Unit.DURATION),

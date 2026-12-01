@@ -22,6 +22,7 @@ from .coordinator import SmartBoilerCoordinator, async_read_control_state
 from .core.history import history_size
 from .core.journal import Kind
 from .core.parameters import ParameterKey, Source
+from .core.starts import StartsLook, split_starts
 from .core.why import why_to_stored, without_names
 
 _LOGGER = logging.getLogger(__name__)
@@ -103,6 +104,19 @@ def _zones_call(coordinator: SmartBoilerCoordinator, entry: ConfigEntry) -> dict
     }
 
 
+def _starts(look: StartsLook | None) -> dict[str, Any] | None:
+    """I16.4: the window's starts — each with its trigger and what is kept of it, its rooms by
+    their zones only — split, with their likely cause; ``None`` while not raised."""
+    if look is None:
+        return None
+    return {
+        "window_s": look.window_s,
+        "cause": None if look.cause is None else look.cause.value,
+        "split": look.split.to_dict(),
+        "starts": [asdict(start) for start in look.starts],
+    }
+
+
 def _whys(coordinator: SmartBoilerCoordinator) -> dict[str, Any]:
     """I16.2: the last evidence the journal keeps of each kind of event — when it came on, what
     it found and why — its rooms by their zones only, as everywhere here."""
@@ -178,6 +192,10 @@ async def async_get_config_entry_diagnostics(
             },
             "trends": {kind.value: asdict(alarm) for kind, alarm in analysis.trends.items()},
             "fit": None if analysis.fit is None else asdict(analysis.fit),
+            # I16.4: the last day's heating starts by trigger, as the analysis classed them.
+            "starts_by_trigger": split_starts(
+                analysis.starts, coordinator.config.monitor.monitor.short_burn_s
+            ).to_dict(),
         }
     document: dict[str, Any] = redact(
         {
@@ -230,6 +248,8 @@ async def async_get_config_entry_diagnostics(
             },
             # I16.2: the last evidence of each kind of event the journal keeps.
             "why": _whys(coordinator),
+            # I16.4: while frequent starts are raised, the starts of their window by trigger.
+            "frequent_starts": _starts(data.starts),
             # P-90: where the user reset a measured building value, the moment it happened.
             "fit_since": {key.value: at for key, at in coordinator.fit_since.items()},
             "zones": {

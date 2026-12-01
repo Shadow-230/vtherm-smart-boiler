@@ -143,6 +143,12 @@ DEVICE_POWER = "device_power"
 POWER_UNIT = "power_unit"
 AUTO_REGULATION_MODE = "auto_regulation_mode"
 AUTO_REGULATION_VALVE = "auto_regulation_valve"
+# I16.4: what the why of frequent starts tells of VT's set-up (VT 10.6.5 ``const.py`` 104, 237): a
+# zone's minimal activation — the shortest "on" VT gives its devices, in seconds
+# (``prop_handler_tpi.py`` 94) — and VT's central boiler activation delay, in seconds, from VT's
+# central entry (``feature_central_boiler_manager.py`` 82).
+MINIMAL_ACTIVATION = "minimal_activation_delay"
+ACTIVATION_DELAY = "central_boiler_activation_delay_sec"
 # VT turns a power into watts by its unit: only kW is converted (``const.py`` 678-712, its own
 # selector key or Home Assistant's unit); any other unit is taken as watts.
 _KILOWATT = frozenset({"kw", "kW"})
@@ -659,6 +665,25 @@ def _cycle_min(infos: Mapping[str, Any]) -> float | None:
     return None
 
 
+def _seconds(raw: object) -> float | None:
+    """A number of seconds from a thermostat's settings; ``None`` where missing, not a finite
+    number or below 0."""
+    if isinstance(raw, int | float) and not isinstance(raw, bool) and math.isfinite(raw):
+        return float(raw) if raw >= 0 else None
+    return None
+
+
+def vt_activation_delay(hass: HomeAssistant) -> float | None:
+    """I16.4: VT's central boiler activation delay in seconds, from the ``entry_infos`` of the
+    newest thermostat VT handed over that gives it — VT's central entry's, merged into each;
+    ``None`` while none does."""
+    for kept in reversed(_handed_over(hass)):
+        delay = _seconds(_entry_infos(kept.thermostat).get(ACTIVATION_DELAY))
+        if delay is not None:
+            return delay
+    return None
+
+
 def _entry_infos(thermostat: Any) -> Mapping[str, Any]:
     """A thermostat's ``entry_infos``; empty where it is missing, fails or is not a mapping."""
     infos = runtime_readings(thermostat, ("entry_infos",)).get("entry_infos")
@@ -965,7 +990,8 @@ class VThermLink:
         """I16.3: what VT's central boiler counts of a zone, from its thermostat's ``entry_infos``
         (VT 10.6.5): the devices it drives, its configured power in watts, whether VT spreads
         its devices over its cycle (an over_switch's switches) and whether its power follows its
-        demand (all but a plain over_climate). Not known while VT has not handed it over."""
+        demand (all but a plain over_climate); I16.4: its cycle and its minimal activation, in
+        seconds. Not known while VT has not handed it over."""
         thermostat = vt_thermostat(self._hass, entity_id)
         infos = {} if thermostat is None else _entry_infos(thermostat)
         if not infos:
@@ -973,6 +999,7 @@ class VThermLink:
         devices = _underlying(thermostat)
         kind = infos.get(THERMOSTAT_TYPE)
         by_valve = infos.get(AUTO_REGULATION_MODE) == AUTO_REGULATION_VALVE
+        cycle = _cycle_min(infos)
         return ZoneLoad(
             entity_id,
             known=True,
@@ -980,7 +1007,13 @@ class VThermLink:
             power_w=power_in_watts(infos.get(DEVICE_POWER), infos.get(POWER_UNIT)),
             staggered=kind == OVER_SWITCH,
             follows_demand=kind != OVER_CLIMATE or by_valve,
+            cycle_s=None if cycle is None else cycle * 60.0,
+            min_on_s=_seconds(infos.get(MINIMAL_ACTIVATION)),
         )
+
+    def activation_delay(self) -> float | None:
+        """I16.4: VT's central boiler activation delay in seconds (``vt_activation_delay``)."""
+        return vt_activation_delay(self._hass)
 
     def zone_loads(self) -> list[ZoneLoad]:
         """I16.3: each room's ``zone_load``, a parent over other VT thermostats left out

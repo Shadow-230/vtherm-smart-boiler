@@ -1325,6 +1325,22 @@
           },
           "days_under_control": {
             "name": "Days under control"
+          },
+          "triggers": {
+            "name": "Starts by trigger"
+          },
+          "cause": {
+            "name": "Likely cause of the starts",
+            "state": {
+              "vt_setup": "likely VT's set-up: short calls from one or two rooms",
+              "vt_calls": "likely VT's frequent calls",
+              "boiler_minimum": "likely the boiler's smallest flame above the house's need",
+              "water": "likely the water warmer than the rooms take",
+              "restarts": "likely the boiler's own restarts",
+              "hot_water": "mostly right after hot water",
+              "unknown": "cause not told",
+              "mixed": "no one cause"
+            }
           }
         }
       },
@@ -2438,6 +2454,28 @@
           },
           "limit": {
             "name": "Limit (starts per hour)"
+          },
+          "window_h": {
+            "name": "Window (hours)"
+          },
+          "starts_by_trigger": {
+            "name": "Starts by trigger"
+          },
+          "short_calls": {
+            "name": "Short calls from one or two rooms"
+          },
+          "cause": {
+            "name": "Likely cause",
+            "state": {
+              "vt_setup": "VT's set-up: short calls from one or two rooms start the boiler. Raise VT's device or power threshold, set its activation delay, or lengthen the rooms' cycle (the VT thresholds tile on the Boiler page)",
+              "vt_calls": "VT's calls: VT starts the boiler often, with more rooms or for longer. Set VT's activation delay or lengthen the rooms' cycle (the VT thresholds tile on the Boiler page)",
+              "boiler_minimum": "The boiler restarts on its own: its smallest flame gives more than the house needs now, so it can only switch on and off. Nothing to change in VT",
+              "water": "The boiler restarts on its own: the water gets warmer than the rooms take, and the burner stops by itself. The heating curve may be set too high",
+              "restarts": "The boiler restarts on its own: its smallest flame is above what the house needs, or the water is warmer than the rooms take. The house's heat loss, once known, tells which",
+              "hot_water": "Hot water: the starts come right after a tank charge or a draw. Nothing to change for heating",
+              "unknown": "Not told: VT's call or hot water was not seen around most starts",
+              "mixed": "No one cause: VT's calls, the boiler's own restarts and hot water share the starts"
+            }
           }
         }
       },

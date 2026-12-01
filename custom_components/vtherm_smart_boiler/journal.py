@@ -55,7 +55,7 @@ def observed(coordinator: SmartBoilerCoordinator) -> Observed:
     """One look at control and the alarms, as their entities show them: each alarm by the key of
     its entity, with its level while active, ``None`` while it cannot be judged. I16.2: what the
     long burn found (its class), "rooms keep calling" as an event too, and each event's
-    evidence taken as it came on."""
+    evidence taken as it came on; I16.4: frequent starts' likely cause as what they found."""
     alarms: dict[str, str | None] = {}
     findings: dict[str, str] = {}
     whys: dict[str, Why] = {}
@@ -77,6 +77,8 @@ def observed(coordinator: SmartBoilerCoordinator) -> Observed:
         elif stops.rooms_keep_calling:
             alarms["rooms_keep_calling"] = "warning"
         whys = dict(coordinator.whys)
+        # I16.4: frequent starts' likely cause, as taken when they came on or changed level.
+        findings.update((k, v) for k, v in coordinator.findings.items() if k in alarms)
         check = coordinator.outdoor_check(data.now)
         if check is None or check.status is OutdoorStatus.UNKNOWN:
             alarms["outdoor_sensor_problem"] = None

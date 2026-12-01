@@ -483,8 +483,8 @@ def test_the_why_of_restarts_carries_the_load_and_the_water() -> None:
     told = facts(why.facts)
     assert told["finding"] == Cause.BOILER_MINIMUM.value
     assert (told["min_power"], told["crossover"], told["outdoor"]) == (4800.0, 9.5, 11.0)
-    assert told["flow_over"] == pytest.approx(2.0)
-    assert told["modulation"] == pytest.approx(5.0)
+    assert told["stop_flow_over"] == pytest.approx(2.0)
+    assert told["stop_modulation"] == pytest.approx(5.0)
     assert "vt_devices" not in told
     assert why.rows == ()
     assert len(why.facts) <= 20

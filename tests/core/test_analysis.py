@@ -614,19 +614,18 @@ def test_the_analysis_passes_its_kept_days_to_the_slow_check() -> None:
     assert (alarm.active, alarm.basis) == (False, WEEKS)
 
 
-def test_the_analysis_classes_the_last_three_hours_starts() -> None:
-    """I16.4: the analysis classes the heating starts of the frequent-starts warning's 3 h by
-    their trigger, for the alarm and its why — here VT's helper on 2 min before each burn; the
-    window's "shortly before" follows the boiler's anti-cycling time where given."""
+def test_the_analysis_classes_the_last_days_starts() -> None:
+    """I16.4: the analysis classes the last day's heating starts by their trigger, for the
+    frequent-starts alarm and its why — here VT's helper on 2 min before each burn."""
     history = cycling(1)
     called = Series[bool]([(0, False)])
     for k in range(48):
         called.append(k * 30 * MIN + 3 * MIN, True)
         called.append(k * 30 * MIN + 15 * MIN, False)
     history.vt_called = called
-    now = DAY
+    now = DAY + 6 * HOUR
     result = analyse(history, PARAMETERS, MonitorOptions(), now)
-    assert len(result.starts) == 6
+    assert len(result.starts) == 36  # the history's burns end at a day
     assert all(found.trigger is Trigger.CALL for found in result.starts)
-    assert all(now - 3 * HOUR <= found.at < now for found in result.starts)
+    assert all(now - DAY <= found.at < now for found in result.starts)
     assert result.starts[0].call_s == 12 * MIN

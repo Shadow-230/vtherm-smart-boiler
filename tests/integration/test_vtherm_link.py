@@ -39,6 +39,7 @@ from .harness import (
     VT_PLATFORM,
     FakeVtThermostat,
     FakeZones,
+    vt_central_settings,
     vt_central_unticked,
 )
 
@@ -681,6 +682,27 @@ async def test_vts_central_boiler_settings_come_from_the_newest_thermostat(
 
 
 @pytest.mark.parametrize(
+    ("delay", "read"),
+    [(0, 0.0), (120, 120.0), (90.0, 90.0), (-10, None), ("60", None), (True, None), (None, None)],
+)
+async def test_vts_activation_delay_is_read_from_its_settings(
+    hass: HomeAssistant, delay: object, read: float | None
+) -> None:
+    """I16.4: VT's central boiler activation delay, from the newest thermostat VT handed over
+    that gives it (VT 10.6.5 ``const.py`` 237); none handed over: not known."""
+    from custom_components.vtherm_smart_boiler.vtherm_link import VThermLink, vt_activation_delay
+
+    assert vt_activation_delay(hass) is None
+    thermostat = FakeVtThermostat(
+        entry_infos=vt_central_settings(central_boiler_activation_delay_sec=delay)
+    )
+    register_thermostat(hass, thermostat)
+    assert vt_activation_delay(hass) == read
+    assert VThermLink(hass).activation_delay() == read
+    unregister_thermostat(hass, thermostat)
+
+
+@pytest.mark.parametrize(
     ("data", "said"),
     [
         ({"central_boiler": True}, (True, None)),
@@ -1056,6 +1078,13 @@ async def test_what_vts_central_boiler_counts_of_each_zone(
     assert loads == sorted([floor, bath, head, plain])  # not "late": no room of the link's yet
     zones.configure("floor", underlying_entity_ids=None, power_unit="auto")  # VT's central "auto"
     assert link.zone_load(floor) == ZoneLoad(floor, True, None, 300.0, staggered=True)
+    # I16.4: its cycle and its minimal activation in seconds, where its settings give them.
+    zones.configure("floor", cycle_min=15, minimal_activation_delay=30)
+    found = link.zone_load(floor)
+    assert (found.cycle_s, found.min_on_s) == (900.0, 30.0)
+    zones.configure("floor", minimal_activation_delay=-1)
+    assert link.zone_load(floor).min_on_s is None
+    zones.configure("floor", cycle_min=None, minimal_activation_delay=None)
     assert link.thermostat_name(floor) == "fake floor"
     assert link.thermostat_name(late) == late  # VT holds no thermostat for it
     zones.stand_in.entry_infos = None  # VT's settings cannot be read

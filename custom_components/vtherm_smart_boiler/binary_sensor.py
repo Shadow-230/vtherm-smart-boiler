@@ -20,6 +20,7 @@ from .coordinator import SmartBoilerConfigEntry, SmartBoilerCoordinator
 from .core.alarms import AlarmKind
 from .core.signal_check import OutdoorStatus, link_problems
 from .core.signals import Signal
+from .core.starts import StartsLook
 from .entity import (
     DEMAND_ATTRIBUTES,
     ControlEntity,
@@ -238,8 +239,30 @@ class AlarmSensor(SmartBoilerEntity, BinarySensorEntity):
         }
         if alarm.basis is not None:  # I13.5: the hysteresis drift's last day, or its weeks
             shown["basis"] = alarm.basis
+        if self.kind is AlarmKind.FREQUENT_STARTS:
+            shown |= starts_attributes(self.coordinator.data.starts)
         unit = ALARM_LIMIT_UNITS.get(self.kind)
         return shown if unit is None else in_system_units(shown, {"limit": unit}, self.system)
+
+
+def starts_attributes(look: StartsLook | None) -> dict[str, Any]:
+    """I16.4: while frequent starts are raised, the starts of their window (in hours: 1 for the
+    alarm, 3 for the warning) by trigger, the short calls from one or two rooms among VT's calls,
+    and the likely cause — its text says what to look at; each ``None`` otherwise."""
+    if look is None:
+        return dict.fromkeys(("window_h", "starts_by_trigger", "short_calls", "cause"))
+    split = look.split
+    return {
+        "window_h": round(look.window_s / 3600.0),
+        "starts_by_trigger": {
+            "call": split.call,
+            "restart": split.restart,
+            "hot_water": split.hot_water,
+            "unknown": split.unknown,
+        },
+        "short_calls": split.short_calls,
+        "cause": None if look.cause is None else look.cause.value,
+    }
 
 
 class LongBurnSensor(SmartBoilerEntity, BinarySensorEntity):
