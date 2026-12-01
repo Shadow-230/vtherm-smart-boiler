@@ -244,9 +244,11 @@ class AlarmSensor(SmartBoilerEntity, BinarySensorEntity):
 
 class LongBurnSensor(SmartBoilerEntity, BinarySensorEntity):
     """G11 E: a long burn without warming — on while the flame has burnt 3 h with the rooms not
-    warming as they should: the water too cool for the rooms short, the boiler at its power
-    limit (a warning issue too), or the water too hot. Information only: control changes
-    nothing for it beyond the comfort correction. The counts kept for 0.4's tuning show here."""
+    warming as they should: the water too cool for the rooms short, one room not warming in an
+    otherwise satisfied house (I16.1), the boiler at its power limit (a warning issue too), or
+    the water too hot. Information only: control changes nothing for it beyond the comfort
+    correction. The rooms perhaps cooled by a neighbour's window, and the windows pausing "the
+    water too cool" (I16.1), show here, and the counts kept for 0.4's tuning."""
 
     _attr_device_class = BinarySensorDeviceClass.PROBLEM
 
@@ -259,13 +261,17 @@ class LongBurnSensor(SmartBoilerEntity, BinarySensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
+        link = self.coordinator.link
         run = self.coordinator.long_run
         named = run.rooms_named
         burning = run.burning_s
         return {
             "reason": None if run.found is None else run.found.value,
-            "rooms": self.coordinator.link.zone_names(named),
+            "rooms": link.zone_names(named),
             "zones": list(named),
+            "neighbour_window": link.zone_names(run.neighbour_window),
+            "paused": bool(run.paused_by),
+            "paused_by": link.zone_names(run.paused_by),
             "burning_hours": None if burning is None else round(burning / 3600.0, 1),
             "kept": {
                 key: round(value, 2) for key, value in self.coordinator.long_run_totals.items()

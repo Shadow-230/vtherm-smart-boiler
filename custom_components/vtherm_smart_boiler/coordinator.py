@@ -186,12 +186,13 @@ from .core.history_store import (
     recorder_covers,
     seeded_history,
 )
-from .core.installation import CircuitControl, IssueCode, Severity
+from .core.installation import CircuitControl, EmitterType, Installation, IssueCode, Severity
 from .core.long_run import (
     HOLDING_K,
     LongRun,
     LongRunClass,
     RoomLook,
+    asks_for_heat,
     follow_long_run,
     tally,
 )
@@ -1831,33 +1832,58 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         zones: Mapping[str, ZoneState],
         flame: bool | None,
         now: float,
+        installation: Installation,
     ) -> None:
         """G11 E, a look at every refresh: the rooms counted — heating, known — against the flow,
         the setpoint (control's written one, else the boiler's CH setpoint) and the modulation.
         Information on its binary sensor; the power limit a warning repair issue too. The counts
         kept for 0.4's tuning, the correction's hours at its limit among them. A room whose
-        temperature is not trusted is left out (I12, decision 8)."""
+        temperature is not trusted is not judged (I12, decision 8). I16.1: a room VT holds off —
+        for its window, say — is watched for its window only; an underfloor room as its circuit
+        lists it; whether anything asks for heat — VT's call as its helper shows it, the setpoint,
+        the boiler's CH active — and whether the tank charges."""
+        underfloor = {z.zone_id for z in installation.zones if z.emitter is EmitterType.UNDERFLOOR}
+        # A room whose window hold runs is kept watched, though VT has not turned it back on yet.
+        holding = {zone for zone, watch in self.long_run.watch if watch.window}
         rooms = [
-            RoomLook(zone.zone_id, zone.temperature, zone.target, is_short(zone))
+            RoomLook(
+                zone.zone_id,
+                None if zone.room_sensor_lost else zone.temperature,
+                zone.target,
+                is_short(zone),
+                window_open=zone.window_open,
+                window_since=zone.window_since,
+                underfloor=zone.zone_id in underfloor,
+                judged=zone.heating_enabled is True and not zone.room_sensor_lost,
+            )
             for zone in zones.values()
-            if zone.heating_enabled is True
-            and zone.is_known(now, ZONE_MAX_AGE_S)
-            and not zone.room_sensor_lost
+            if zone.is_known(now, ZONE_MAX_AGE_S)
+            and (zone.heating_enabled is True or zone.window_open or zone.zone_id in holding)
         ]
+        setpoint = self._water_setpoint(snapshot)
+        helper = self.config.vt_boiler_helper
+        asking = asks_for_heat(
+            None if helper is None else _vt_call(self.hass.states.get(helper)),
+            setpoint,
+            snapshot.flag(Signal.CH_ACTIVE, self._max_age(Signal.CH_ACTIVE)),
+            [room.target for room in rooms],
+        )
         before = self.long_run
         self.long_run = follow_long_run(
             before,
             now,
             flame,
             snapshot.number(Signal.FLOW, self._max_age(Signal.FLOW)),
-            self._water_setpoint(snapshot),
+            setpoint,
             snapshot.number(Signal.MODULATION, self._max_age(Signal.MODULATION)),
             rooms,
+            asking,
+            self.dhw_now(snapshot),
         )
         step = 0.0 if self._long_run_at is None else min(max(0.0, now - self._long_run_at), 600.0)
         self._long_run_at = now
         found = self.long_run.found
-        totals = tally(self.long_run_totals, before.found, found, step)
+        totals = tally(self.long_run_totals, before, self.long_run, step)
         if self._correction_at_limit():
             key = "correction_at_limit_hours"
             totals[key] = totals.get(key, 0.0) + step / 3600.0
@@ -1874,6 +1900,15 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                     ", ".join(self.link.zone_names(self.long_run.rooms_named)),
                 )
             self._show_power_limit(found is LongRunClass.POWER_LIMIT)
+        paused = self.long_run.paused_by
+        if bool(paused) is not bool(before.paused_by):
+            if paused:
+                _LOGGER.info(
+                    "The long burn's 'water too cool' paused for a window: %s",
+                    ", ".join(self.link.zone_names(paused)),
+                )
+            else:
+                _LOGGER.info("The long burn's 'water too cool' judged again")
 
     def _follow_windows(self, zones: Mapping[str, ZoneState], now: float) -> set[str]:
         """I12.10: each room's readings kept and its window followed at every look (the critical
@@ -1955,7 +1990,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         zone_states = {room: self.link.zone(room) for room in rooms}
         self.record_rooms(zone_states.values(), now)
         flame = snapshot.flag(Signal.FLAME, self._max_age(Signal.FLAME))
-        self._follow_long_run(snapshot, zone_states, flame, now)
+        self._follow_long_run(snapshot, zone_states, flame, now, installation)
         heats: dict[str, list[Heat]] = {room: [] for room in rooms}
         circuits_of: dict[str, list[str]] = {room: [] for room in rooms}
         for zone in installation.zones:

@@ -32,8 +32,14 @@ async def set_up(hass: HomeAssistant, boiler: FakeBoiler, zones: FakeZones) -> M
     return entry
 
 
-def rooms(zones: FakeZones, living: float, bedroom: float, living_valve: int = 100) -> None:
-    """Both rooms heating to 21 °C; the bedroom's valve part open, the living room's as given."""
+def rooms(
+    zones: FakeZones,
+    living: float,
+    bedroom: float,
+    living_valve: int = 100,
+    bedroom_valve: int = 30,
+) -> None:
+    """Both rooms heating to 21 °C, their valves open as given."""
     zones.set(
         "living",
         current_temperature=living,
@@ -47,8 +53,8 @@ def rooms(zones: FakeZones, living: float, bedroom: float, living_valve: int = 1
         current_temperature=bedroom,
         temperature=21.0,
         hvac_action="heating",
-        valve_open_percent=30,
-        on_percent=0.3,
+        valve_open_percent=bedroom_valve,
+        on_percent=bedroom_valve / 100.0,
     )
 
 
@@ -62,12 +68,13 @@ async def burn(
     water: dict[Signal, float],
     living: Any = 19.0,
     bedroom: float = 21.0,
+    bedroom_valve: int = 30,
 ) -> None:
     """The flame on for ``hours``, a look every five minutes; ``living`` a temperature or a
     function of the hours burnt."""
     for i in range(round(hours * 3600 / STEP) + 1):
         temperature = living(i * STEP / 3600) if callable(living) else living
-        rooms(zones, temperature, bedroom)
+        rooms(zones, temperature, bedroom, bedroom_valve=bedroom_valve)
         boiler.set_many({Signal.FLAME: True, **water})
         await entry.runtime_data.async_refresh()
         await hass.async_block_till_done()
@@ -105,21 +112,81 @@ def sensor(hass: HomeAssistant) -> Any:
 async def test_a_room_short_for_three_hours_with_the_water_at_its_setpoint(
     hass: HomeAssistant, zones: FakeZones, freezer: Any, rig: Any
 ) -> None:
-    """Three hours of flame, the living room short and not warming, the flow at its setpoint:
-    the water is too cool for it — one room counts like any other (addition 2). Information
-    only: no repair issue. Before three hours, nothing."""
+    """Three hours of flame, the living room short and not warming, the flow at its setpoint,
+    the bedroom at its setpoint: that room's own finding, not the curve's (I16.1, the owner's
+    decision 3) — information only: no repair issue. Before three hours, nothing."""
     entry, boiler = rig
     await burn(hass, entry, freezer, boiler, zones, 2.75, HOLDING)
     assert sensor(hass).state == "off"
     await burn(hass, entry, freezer, boiler, zones, 0.5, HOLDING)
     state = sensor(hass)
     assert state.state == "on"
-    assert state.attributes["reason"] == "water_too_cool"
+    assert state.attributes["reason"] == "room_not_warming"
     assert state.attributes["zones"] == [zones.entities["living"]]
-    assert state.attributes["kept"]["water_too_cool_runs"] == 1
+    assert state.attributes["rooms"] == ["fake living"]
+    assert state.attributes["neighbour_window"] == []
+    assert state.attributes["paused"] is False
+    assert state.attributes["kept"]["room_not_warming_runs"] == 1
     assert (
         ir.async_get(hass).async_get_issue(DOMAIN, f"boiler_power_limit_{entry.entry_id}") is None
     )
+
+
+async def test_both_rooms_short_have_the_water_too_cool(
+    hass: HomeAssistant, zones: FakeZones, freezer: Any, rig: Any
+) -> None:
+    """The shortness spread over the house — both rooms short and not warming, the flow at its
+    setpoint: the water too cool for them, counted once for the run."""
+    entry, boiler = rig
+    await burn(hass, entry, freezer, boiler, zones, 3.25, HOLDING, bedroom=20.0, bedroom_valve=100)
+    state = sensor(hass)
+    assert state.attributes["reason"] == "water_too_cool"
+    assert state.attributes["zones"] == sorted(zones.entities[z] for z in ("living", "bedroom"))
+    assert state.attributes["kept"]["water_too_cool_runs"] == 1
+
+
+async def test_a_window_open_long_pauses_the_water_too_cool(
+    hass: HomeAssistant, zones: FakeZones, freezer: Any, rig: Any
+) -> None:
+    """I16.1: the bedroom's window sensor — the one its thermostat's ``entry_infos`` names — on
+    for the whole run: the bedroom is left out, and the living room's shortness is not told as
+    the water too cool; the sensor says the judgement is paused, and by which room. The window
+    closed, the bedroom not back near its temperature before the opening: the pause holds, at
+    most an hour; then it is told."""
+    entry, boiler = rig
+    window = zones.thermostats["bedroom"].window_sensor
+    hass.states.async_set(window, "on")
+    await burn(hass, entry, freezer, boiler, zones, 3.25, HOLDING, bedroom=20.0, bedroom_valve=100)
+    state = sensor(hass)
+    assert state.state == "off"
+    assert state.attributes["paused"] is True
+    assert state.attributes["paused_by"] == ["fake bedroom"]
+    hass.states.async_set(window, "off")
+    await burn(hass, entry, freezer, boiler, zones, 0.5, HOLDING, bedroom=20.0, bedroom_valve=100)
+    assert sensor(hass).attributes["paused"] is True
+    await burn(hass, entry, freezer, boiler, zones, 0.5, HOLDING, bedroom=20.0, bedroom_valve=100)
+    state = sensor(hass)
+    assert state.attributes["paused"] is False
+    assert state.attributes["reason"] == "water_too_cool"
+
+
+async def test_a_flame_off_while_vt_does_not_call_ends_the_run(
+    hass: HomeAssistant, zones: FakeZones, freezer: Any, rig: Any
+) -> None:
+    """I16.1: the boiler asked for heat 15 min, then 10 min not — its CH setpoint down to 10 °C,
+    under the rooms' targets, as the owner's own automation sets it, the flame off — and again:
+    each request is a run of its own, never three hours; the 30-min bridge is for a boiler
+    cycling under a standing request. Negative: the setpoint kept up, the gaps are bridged."""
+    entry, boiler = rig
+    for setpoint_off, told in ((10.0, "off"), (45.0, "on")):
+        for _cycle in range(9):
+            await burn(hass, entry, freezer, boiler, zones, 0.25, HOLDING, bedroom=20.0)
+            boiler.set_many({Signal.FLAME: False, Signal.CH_SETPOINT: setpoint_off})
+            for _look in range(2):
+                await entry.runtime_data.async_refresh()
+                await hass.async_block_till_done()
+                freezer.tick(STEP)
+        assert sensor(hass).state == told
 
 
 async def test_the_boiler_at_its_power_limit_is_a_warning(
@@ -159,3 +226,54 @@ async def test_a_room_that_warms_is_no_case(
     entry, boiler = rig
     await burn(hass, entry, freezer, boiler, zones, 3.25, HOLDING, living=lambda h: 19.0 + 0.2 * h)
     assert sensor(hass).state == "off"
+
+
+async def look_with_bedroom_off(
+    hass: HomeAssistant,
+    entry: MockConfigEntry,
+    freezer: Any,
+    boiler: FakeBoiler,
+    zones: FakeZones,
+    hours: float,
+    off_reason: str,
+) -> None:
+    """The flame on, the living room short, VT holding the bedroom off for ``off_reason``."""
+    for _i in range(round(hours * 3600 / STEP) + 1):
+        zones.set(
+            "living",
+            current_temperature=19.0,
+            temperature=21.0,
+            hvac_action="heating",
+            valve_open_percent=100,
+            on_percent=1.0,
+        )
+        reason = {"hvac_off_reason": off_reason}
+        zones.set(
+            "bedroom", "off", current_temperature=17.0, hvac_action="off", specific_states=reason
+        )
+        boiler.set_many({Signal.FLAME: True, **HOLDING})
+        await entry.runtime_data.async_refresh()
+        await hass.async_block_till_done()
+        freezer.tick(STEP)
+
+
+async def test_a_room_vt_holds_off_for_its_window_still_pauses(
+    hass: HomeAssistant, zones: FakeZones, freezer: Any, rig: Any
+) -> None:
+    """I16.1: VT holding the bedroom off for its window (``hvac_off_reason``) for the whole run:
+    the bedroom is not judged, but its window pauses "the water too cool" for the living room
+    alone. Its window closed, VT not yet turning it back on: still watched — the hold runs while
+    it is not back near its temperature before the opening, at most an hour."""
+    entry, boiler = rig
+    await look_with_bedroom_off(
+        hass, entry, freezer, boiler, zones, 3.25, "hvac_off_window_detection"
+    )
+    state = sensor(hass)
+    assert state.state == "off"
+    assert state.attributes["paused_by"] == ["fake bedroom"]
+    await look_with_bedroom_off(hass, entry, freezer, boiler, zones, 0.75, "hvac_off_manual")
+    assert sensor(hass).attributes["paused_by"] == ["fake bedroom"]
+    await look_with_bedroom_off(hass, entry, freezer, boiler, zones, 0.5, "hvac_off_manual")
+    state = sensor(hass)
+    assert state.attributes["paused_by"] == []
+    assert state.attributes["reason"] == "water_too_cool"

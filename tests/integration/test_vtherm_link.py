@@ -429,6 +429,11 @@ async def test_a_rooms_window_is_open_by_vt_or_by_its_sensor(
     else:
         zones.set("living", "off", specific_states={"hvac_off_reason": "hvac_off_manual"})
     assert link.zone(living).window_open is (source != "none")
+    # I16.1: since when the window is open, where its sensor tells: its last change.
+    sensor = hass.states.get(zones.thermostats["living"].window_sensor)
+    assert sensor is not None
+    since = sensor.last_changed.timestamp() if source == "sensor" else None
+    assert link.zone(living).window_since == since
     if source == "vt_event":
         zones.vt_event("living", "window_auto", start=False)
         await hass.async_block_till_done()

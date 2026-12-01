@@ -2746,6 +2746,7 @@
             "state": {
               "power_limit": "Kocioł na granicy mocy",
               "water_too_cool": "Woda za chłodna dla pokoi: podnieś krzywą",
+              "room_not_warming": "Jeden pokój się nie nagrzewa: sprawdź jego grzejnik lub podłogę, zawór i okno",
               "water_too_hot": "Woda za ciepła: obniż krzywą albo nastawę kotła"
             }
           },
@@ -2754,6 +2755,15 @@
           },
           "zones": {
             "name": "Strefy"
+          },
+          "neighbour_window": {
+            "name": "Może otwarte okno w sąsiednim pokoju"
+          },
+          "paused": {
+            "name": "„Woda za chłodna” wstrzymane: otwarte okno"
+          },
+          "paused_by": {
+            "name": "Otwarte okno w"
           },
           "burning_hours": {
             "name": "Przebieg (h), z krótkimi przerwami płomienia"

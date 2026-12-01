@@ -101,9 +101,11 @@ class ZoneState:
     room's temperature is not trusted now (I12, decision 8; ``core.zones.room_trusted``) — VT
     runs it in safety mode, its thermometer is unavailable, or VT has not measured it since the
     plugin started — so it judges nothing of the curve. ``window_open``: VT holds the zone off
-    for a window, its automatic window detection says open, or the window sensor VT reads is on.
-    ``cycle_s``: the zone's cycle in seconds, VT's ``cycle_min`` in its ``entry_infos``; ``None``
-    where not known — the comfort correction's pace then takes a cautious default (I13.3).
+    for a window, its automatic window detection says open, or the window sensor VT reads is on;
+    ``window_since``: since when that sensor has read on — its state's last change (I16.1);
+    ``None`` where it does not, or VT names none. ``cycle_s``: the zone's cycle in seconds, VT's
+    ``cycle_min`` in its ``entry_infos``; ``None`` where not known — the comfort correction's
+    pace then takes a cautious default (I13.3).
     """
 
     zone_id: str
@@ -121,6 +123,7 @@ class ZoneState:
     room_sensor_lost: bool = False
     window_open: bool = False
     cycle_s: float | None = None
+    window_since: float | None = None
 
     @property
     def deficit(self) -> float | None:

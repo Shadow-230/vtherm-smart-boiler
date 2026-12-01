@@ -34,6 +34,7 @@ from custom_components.vtherm_smart_boiler.core import (
     hand_back,
     heat,
     limits,
+    long_run,
     lowest_water,
     metrics,
     readings,
@@ -185,6 +186,12 @@ ROWS: list[tuple[str, Any, Any]] = [
     ("a room short by 0.5 K or more", stops.BELOW_K, 0.5),
     ("the shares over the last day", stops.SHARE_S, 24 * H),
     ("a share rests on 1 h known at least", stops.MIN_KNOWN_S, H),
+    # I16.1: the long burn put right (the scope's table with I16.5).
+    ("readings meet a threshold within 0.005 K", readings.READING_TOLERANCE_K, 0.005),
+    ("long burn: an underfloor room judged over 6 h", long_run.UNDERFLOOR_RUN_S, 6 * H),
+    ("long burn: a window open over 10 min pauses it", long_run.WINDOW_PAUSE_S, 600.0),
+    ("long burn: the window's hold at most 1 h", long_run.WINDOW_HOLD_S, H),
+    ("long burn: 6 h for an underfloor room", long_run.UNDERFLOOR_WINDOW_HOLD_S, 6 * H),
     # I14.14: the monitor's judgements, with no field.
     ("frequent starts: the alarm above 12 in an hour", alarms.DEFAULT_FREQUENT_STARTS_PER_HOUR, 12),
     # The owner's decision of 2026-11-30: the monitor on the published evidence.

@@ -2746,6 +2746,7 @@
             "state": {
               "power_limit": "The boiler at its power limit",
               "water_too_cool": "Water too cool for the rooms: raise the curve",
+              "room_not_warming": "One room not warming: check its radiator or floor, its valve and its window",
               "water_too_hot": "Water too hot: lower the curve or the boiler's own setting"
             }
           },
@@ -2754,6 +2755,15 @@
           },
           "zones": {
             "name": "Zones"
+          },
+          "neighbour_window": {
+            "name": "Perhaps a neighbour's open window"
+          },
+          "paused": {
+            "name": "\"Water too cool\" paused: a window open"
+          },
+          "paused_by": {
+            "name": "Window open in"
           },
           "burning_hours": {
             "name": "Run (h), short flame gaps included"

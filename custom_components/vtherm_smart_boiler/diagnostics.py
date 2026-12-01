@@ -203,6 +203,9 @@ async def async_get_config_entry_diagnostics(
                 if coordinator.long_run.found is None
                 else coordinator.long_run.found.value,
                 "rooms": list(coordinator.long_run.rooms_named),
+                # I16.1: the rooms perhaps cooled by a neighbour's window, the windows pausing.
+                "neighbour_window": list(coordinator.long_run.neighbour_window),
+                "paused_by": list(coordinator.long_run.paused_by),
                 "burning_s": coordinator.long_run.burning_s,
                 "kept": dict(coordinator.long_run_totals),
             },

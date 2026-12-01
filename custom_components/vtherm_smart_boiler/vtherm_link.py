@@ -859,7 +859,20 @@ class VThermLink:
             window_open=window,
             # I13.3: the comfort correction's pace follows the rooms' own cycles.
             cycle_s=None if cycle is None else cycle * 60.0,
+            # I16.1: since when the window sensor has read on, for the long burn's window rule.
+            window_since=self._on_since(infos.get(WINDOW_SENSOR)),
         )
+
+    def _on_since(self, entity_id: object) -> float | None:
+        """Since when a device of the user's that VT names for a room — its window sensor —
+        has read "on": its state's last change, read from Home Assistant; ``None`` where it does
+        not read on, or VT names none."""
+        if not isinstance(entity_id, str) or not entity_id:
+            return None
+        state = self._hass.states.get(entity_id)
+        if state is None or state.state != "on":
+            return None
+        return state.last_changed.timestamp()
 
     def _device_state(self, entity_id: object) -> str | None:
         """The state of a device of the user's that VT names for a room — its thermometer, its
