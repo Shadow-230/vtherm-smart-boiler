@@ -6,7 +6,10 @@ Assistant is none of them (``plan-0.2-i12.md``, second part): entities its own s
 (the user picks them for the boiler's side: the signals, the write targets, the relay, the
 weather, the gas meter, the helper VT's central boiler switches), the two devices of the user's
 that VT names in ``entry_infos`` (the room thermometer, the window sensor), and Home Assistant's
-information about integrations and entries (VT loaded or not).
+information about integrations and entries (VT loaded or not). One exception reads VT's own
+entities: its central boiler's two thresholds, the ``number`` entities the user picks (I14.12),
+for the analyses and the advice only, never for control (the owner's of 2026-12-01,
+``plan-0.2-i16.md`` decision 6).
 
 A read cannot tell by itself whose entity it gets, so the guard pins every place that reads, and
 says there whose entity it is:
@@ -79,6 +82,11 @@ READS: dict[tuple[str, str], str] = {
         "VT loaded: the state of VT's config entries, nothing in them (gap 19)"
     ),
     ("vtherm_link.py", "VThermLink.start"): "VT's safety and window events (decision 8)",
+    ("vtherm_link.py", "_threshold"): (
+        "VT's two central-boiler thresholds, the number entities the user picks (I14.12): the "
+        "owner's exception of 2026-12-01 (plan-0.2-i16.md decision 6), for the analyses and the "
+        "advice only, never for control"
+    ),
     # feature_manager.py: finding VT's API without creating a bare one.
     ("feature_manager.py", "_stored_api"): "VT's API instance where VT keeps it: the API itself",
     ("feature_manager.py", "FeatureRegistration.start"): (

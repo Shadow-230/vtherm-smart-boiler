@@ -2326,9 +2326,10 @@ def vt_helper_field(control: Mapping[str, Any]) -> dict[Any, Any]:
 
 
 # I14.12 (N30): VT's central boiler's two thresholds — the count of active heating devices and
-# their total power that start the boiler — as VT's own ``number`` entities, picked here only for
-# the Boiler page, which shows them and lets an administrator change them through Home
-# Assistant's ``number.set_value``. The plugin never reads them nor uses them.
+# their total power that start the boiler — as VT's own ``number`` entities, picked here for the
+# Boiler page, which shows them and lets an administrator change them through Home Assistant's
+# ``number.set_value``. The plugin reads their states for the analyses and the advice only — the
+# zones that cannot call the boiler by themselves (I16.3) —, never for control.
 VT_DEVICE_THRESHOLD = "vt_device_threshold_entity"
 VT_POWER_THRESHOLD = "vt_power_threshold_entity"
 VT_THRESHOLD_FIELDS = {VT_DEVICE_THRESHOLD: "devices", VT_POWER_THRESHOLD: "power"}

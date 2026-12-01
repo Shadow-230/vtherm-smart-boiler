@@ -15,6 +15,7 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util.unit_system import US_CUSTOMARY_SYSTEM
 
 from custom_components.vtherm_smart_boiler.core.readings import ZoneState
+from custom_components.vtherm_smart_boiler.core.zone_call import VtThresholds, ZoneLoad
 from custom_components.vtherm_smart_boiler.vtherm_link import (
     VT_OLDEST,
     VThermLink,
@@ -23,6 +24,8 @@ from custom_components.vtherm_smart_boiler.vtherm_link import (
     holds_thermostats,
     not_counted,
     parents,
+    power_in_watts,
+    read_vt_thresholds,
     register_thermostat,
     room_name,
     rooms,
@@ -987,3 +990,119 @@ async def test_a_zone_outside_the_boiler_on_purpose_is_not_listed_as_uncounted(
     assert not_counted(hass, outside=[stairs]) == sorted([garage, zones.stand_in.entity_id])
     assert VThermLink(hass).not_counted([stairs]) == not_counted(hass, outside=[stairs])
     assert stairs not in rooms(hass)
+
+
+async def test_what_vts_central_boiler_counts_of_each_zone(
+    hass: HomeAssistant, zones: FakeZones
+) -> None:
+    """I16.3: each zone's devices, its power in watts and how VT counts them, from its
+    thermostat's ``entry_infos`` (VT 10.6.5 ``const.py`` 63, 74-75, 111-128): a switch zone's
+    devices spread over its cycle; a valve's and a valve-regulated over_climate's power follows
+    their demand, a plain over_climate's does not; kW turned into watts as VT does. Not known for
+    a zone VT has not handed over; a parent over other thermostats is left out (I14.8)."""
+    floor = zones.add("floor")
+    zones.configure(
+        "floor",
+        thermostat_type="thermostat_over_switch",
+        underlying_entity_ids=["switch.floor_pump"],
+        device_power=300.0,
+        power_unit="w",
+    )
+    bath = zones.add("bath")
+    zones.configure(
+        "bath",
+        thermostat_type="thermostat_over_valve",
+        underlying_entity_ids=["number.bath_a", "number.bath_b"],
+        device_power=1.5,
+        power_unit="kw",
+    )
+    head = zones.add("head")
+    zones.configure(
+        "head",
+        thermostat_type="thermostat_over_climate",
+        underlying_entity_ids=["climate.head_trv"],
+        device_power="900",
+        power_unit="kW",
+        auto_regulation_mode="auto_regulation_valve",
+    )
+    plain = zones.add("plain")
+    zones.configure(
+        "plain",
+        thermostat_type="thermostat_over_climate",
+        underlying_entity_ids=["climate.plain_trv"],
+        device_power=True,  # no number
+    )
+    late = zones.add("late", handed_over=False)
+    parent = zones.add("parent")
+    zones.configure(
+        "parent",
+        thermostat_type="thermostat_over_climate",
+        underlying_entity_ids=[floor],
+        device_power=2000.0,
+    )
+    link = VThermLink(hass)
+    assert link.zone_load(floor) == ZoneLoad(floor, True, 1, 300.0, staggered=True)
+    assert link.zone_load(bath) == ZoneLoad(bath, True, 2, 1500.0)
+    assert link.zone_load(head) == ZoneLoad(head, True, 1, 900_000.0)
+    assert link.zone_load(plain) == ZoneLoad(plain, True, 1, None, follows_demand=False)
+    assert link.zone_load(late) == ZoneLoad(late)
+    assert parent in link.rooms()  # marked, as a user may leave it — still no zone of its own
+    loads = [load.zone_id for load in link.zone_loads()]
+    assert loads == sorted([floor, bath, head, plain])  # not "late": no room of the link's yet
+    zones.configure("floor", underlying_entity_ids=None, power_unit="auto")  # VT's central "auto"
+    assert link.zone_load(floor) == ZoneLoad(floor, True, None, 300.0, staggered=True)
+    assert link.thermostat_name(floor) == "fake floor"
+    assert link.thermostat_name(late) == late  # VT holds no thermostat for it
+    zones.stand_in.entry_infos = None  # VT's settings cannot be read
+    assert link.zone_load(floor) == ZoneLoad(floor)
+
+
+@pytest.mark.parametrize(
+    ("devices", "power", "expected"),
+    [
+        (("2", {}), ("800", {"unit_of_measurement": "W"}), VtThresholds(2, 800.0)),
+        (("2.0", {}), ("1.5", {"unit_of_measurement": "kW"}), VtThresholds(2, 1000.0)),
+        # VT's int(): 0.8 kW is 0 — off.
+        (("0", {}), ("0.8", {"unit_of_measurement": "kW"}), VtThresholds(0, 0.0)),
+        (("unavailable", {}), ("unknown", {}), VtThresholds()),
+        (("-1", {}), ("nan", {}), VtThresholds()),
+        (None, ("800", {}), VtThresholds(None, 800.0)),  # gone, and a unit not said: watts
+    ],
+)
+async def test_vts_thresholds_are_read_as_vt_reads_them(
+    hass: HomeAssistant,
+    devices: tuple[str, dict[str, Any]] | None,
+    power: tuple[str, dict[str, Any]],
+    expected: VtThresholds,
+) -> None:
+    """I16.3 (the owner's exception of 2026-12-01): VT's two thresholds from the number entities
+    the user picked, each as VT judges it — ``int()`` of the value, the power in watts by its
+    unit; unknown where the state is no number or the entity is gone."""
+    if devices is not None:
+        hass.states.async_set("number.vt_devices", *devices)
+    hass.states.async_set("number.vt_power", *power)
+    assert read_vt_thresholds(hass, "number.vt_devices", "number.vt_power") == expected
+
+
+async def test_no_threshold_is_read_where_none_is_picked(hass: HomeAssistant) -> None:
+    hass.states.async_set("number.vt_devices", "1")
+    assert read_vt_thresholds(hass, None, "") == VtThresholds()
+
+
+@pytest.mark.parametrize(
+    ("value", "unit", "watts"),
+    [
+        (300, "w", 300.0),
+        (1.5, "kw", 1500.0),
+        (2, "kW", 2000.0),
+        ("4", "W", 4.0),
+        ("x", "W", None),
+        (None, "W", None),
+        (float("inf"), "W", None),
+        (5, None, 5.0),
+    ],
+)
+def test_a_power_is_turned_into_watts_as_vt_does(
+    value: object, unit: object, watts: object
+) -> None:
+    assert power_in_watts(value, unit) == watts

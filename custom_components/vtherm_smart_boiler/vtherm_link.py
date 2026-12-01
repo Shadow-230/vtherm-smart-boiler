@@ -24,8 +24,11 @@ about VT is Home Assistant's own information, not VT's data (gap 19): VT's versi
 is loaded (its integrations and config entries), and its entity registry — whether VT has climate
 entities at all (the first installation's reload repair, ``vt_climates_registered``) and an
 entity's area (a circuit's area shortcut, ``rooms_in_area``) and the entities of VT's central
-boiler's two thresholds, only suggested in the settings for the Boiler page (I14.12,
-``vt_threshold_entities``).
+boiler's two thresholds, suggested in the settings for the Boiler page (I14.12,
+``vt_threshold_entities``). Their states are read — the one exception to "VT's data only through
+``vtherm_api``" (the owner's, 2026-12-01, ``plan-0.2-i16.md`` decision 6: ``vtherm_api`` 0.13.1
+has neither) — for the analyses and the advice only, never for control: the zones that cannot
+call the boiler by themselves (I16.3, ``read_vt_thresholds``, ``VThermLink.zone_loads``).
 
 VT's central boiler decides whether the boiler heats (I12): its settings reach the plugin in each
 handed-over thermostat's ``entry_infos``, read here only to check that its commands switch the
@@ -67,6 +70,7 @@ from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, OPENTHERM_GW_DOMAIN, VT_DOMAIN
 from .core.readings import ZoneState
+from .core.zone_call import VtThresholds, ZoneLoad
 from .core.zones import room_trusted
 from .vtherm_attributes import RUNTIME_MEMBERS, live_zone
 
@@ -132,6 +136,16 @@ USED_BY_CENTRAL_BOILER = "used_by_controls_central_boiler"
 # ``UnderlyingPowerCommand.underlying_type``: "switch", "valve" or "valve_regulation"): for a
 # valve, the applied value is its opening.
 VALVE_DEVICES = frozenset({"valve", "valve_regulation"})
+# I16.3: what VT's central boiler counts of a zone (VT 10.6.5 ``const.py`` 74-75, 126-128): its
+# configured power and that power's unit, and whether an over_climate is regulated by valve —
+# then VT runs a proportional algorithm on it, its power following its demand.
+DEVICE_POWER = "device_power"
+POWER_UNIT = "power_unit"
+AUTO_REGULATION_MODE = "auto_regulation_mode"
+AUTO_REGULATION_VALVE = "auto_regulation_valve"
+# VT turns a power into watts by its unit: only kW is converted (``const.py`` 678-712, its own
+# selector key or Home Assistant's unit); any other unit is taken as watts.
+_KILOWATT = frozenset({"kw", "kW"})
 # A device of the user's that has no state at all: removed, or not set up yet.
 _MISSING = "missing"
 # The room thermometer's states that leave the room's temperature out (I12, decision 8): gone too,
@@ -339,9 +353,9 @@ def vt_climates_registered(hass: HomeAssistant) -> bool:
 # I14.12 (N30, the owner's decision of 2026-11-29): VT's central boiler starts the boiler when its
 # count of active heating devices, or their total power, reaches one of two thresholds — VT's own
 # ``number`` entities, by their unique IDs (the same in VT 10.4.0, 10.5.1 and 10.6.5,
-# ``number.py`` 180 and 246). The settings only suggest them, from Home Assistant's entity
-# registry; the Boiler page shows and changes them as a dashboard card would. The plugin never
-# reads their states nor uses them.
+# ``number.py`` 180 and 246). The settings suggest them, from Home Assistant's entity registry;
+# the Boiler page shows and changes them as a dashboard card would. The plugin reads their states
+# for the analyses and the advice only (I16.3, ``read_vt_thresholds``), never for control.
 VT_THRESHOLD_IDS = {
     "devices": "boiler_activation_threshold",
     "power": "boiler_power_activation_threshold",
@@ -359,6 +373,53 @@ def vt_threshold_entities(hass: HomeAssistant) -> dict[str, str]:
         if entity_id:
             found[name] = entity_id
     return found
+
+
+def power_in_watts(value: object, unit: object) -> float | None:
+    """A power as VT turns it into watts (``const.py`` 678-687): kW times 1000, any other unit
+    as it is; ``None`` for no number."""
+    if isinstance(value, bool) or not isinstance(value, int | float | str):
+        return None
+    try:
+        number = float(value)
+    except ValueError:
+        return None
+    if not math.isfinite(number):
+        return None
+    return number * 1000.0 if unit in _KILOWATT else number
+
+
+def _threshold(hass: HomeAssistant, entity_id: str | None) -> tuple[int, object] | None:
+    """A threshold entity's value as VT reads it — ``int()`` of it (VT 10.6.5
+    ``feature_central_boiler_manager.py`` 491, 508) — with its unit; ``None`` where none is
+    picked, or its state is no number (unavailable, unknown, gone)."""
+    if not entity_id:
+        return None
+    state = hass.states.get(entity_id)
+    if state is None:
+        return None
+    try:
+        value = float(state.state)
+    except ValueError:
+        return None
+    if not math.isfinite(value) or value < 0:
+        return None
+    return int(value), state.attributes.get("unit_of_measurement")
+
+
+def read_vt_thresholds(
+    hass: HomeAssistant, devices_entity: str | None, power_entity: str | None
+) -> VtThresholds:
+    """I16.3: VT's two thresholds from the number entities the user picked (I14.12) — the
+    owner's exception of 2026-12-01, for the analyses and the advice only, never for control.
+    Each as VT judges it: the device count; the power in watts, from VT's ``int()`` of the
+    value in its unit. ``None`` where not picked or not readable now."""
+    devices = _threshold(hass, devices_entity)
+    power = _threshold(hass, power_entity)
+    return VtThresholds(
+        devices=None if devices is None else devices[0],
+        power_w=None if power is None else power_in_watts(*power),
+    )
 
 
 def room_devices(hass: HomeAssistant) -> dict[str, str]:
@@ -886,6 +947,45 @@ class VThermLink:
             cycle_min=_cycle_min(infos),
             known=bool(infos),
         )
+
+    def zone_load(self, entity_id: str) -> ZoneLoad:
+        """I16.3: what VT's central boiler counts of a zone, from its thermostat's ``entry_infos``
+        (VT 10.6.5): the devices it drives, its configured power in watts, whether VT spreads
+        its devices over its cycle (an over_switch's switches) and whether its power follows its
+        demand (all but a plain over_climate). Not known while VT has not handed it over."""
+        thermostat = vt_thermostat(self._hass, entity_id)
+        infos = {} if thermostat is None else _entry_infos(thermostat)
+        if not infos:
+            return ZoneLoad(entity_id)
+        devices = _underlying(thermostat)
+        kind = infos.get(THERMOSTAT_TYPE)
+        by_valve = infos.get(AUTO_REGULATION_MODE) == AUTO_REGULATION_VALVE
+        return ZoneLoad(
+            entity_id,
+            known=True,
+            devices=None if devices is None else len(devices),
+            power_w=power_in_watts(infos.get(DEVICE_POWER), infos.get(POWER_UNIT)),
+            staggered=kind == OVER_SWITCH,
+            follows_demand=kind != OVER_CLIMATE or by_valve,
+        )
+
+    def zone_loads(self) -> list[ZoneLoad]:
+        """I16.3: each room's ``zone_load``, a parent over other VT thermostats left out
+        (I14.8): VT's central boiler counts its children."""
+        parent_rooms = set(parents(self._hass))
+        return [self.zone_load(room) for room in self.rooms() if room not in parent_rooms]
+
+    def thermostat_name(self, entity_id: str) -> str:
+        """A thermostat's own declared ``name`` — a child's under a parent too (I14.8) —; its
+        entity ID where VT holds none for it or the name cannot be read."""
+        thermostat = vt_thermostat(self._hass, entity_id)
+        if thermostat is None:
+            return entity_id
+        try:
+            name = thermostat.name
+        except Exception:  # VT's property failed
+            return entity_id
+        return name if isinstance(name, str) and name else entity_id
 
     def capabilities(self) -> VtCapabilities:
         """VT loaded and its version, and the installed ``vtherm_api``: Home Assistant's
