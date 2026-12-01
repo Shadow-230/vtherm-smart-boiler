@@ -8,6 +8,41 @@ are GitHub pre-releases.
 
 ## [Unreleased]
 
+### Changed
+
+- **The settings, regrouped.** The level of detail comes first. The boiler's signals are split
+  into panels by what they serve: Heating, Hot water, Faults and safety, Gas and power, and the
+  wired thermostat. Each panel shows only where it can work. The Boiler section is gone: each of
+  its fields moved to the panel it belongs to. "Boiler technology" moved to the connection, beside
+  the boiler type; "Hot water has priority" to Hot water. The flue-gas limits and each circuit's
+  "too hot" alarm moved to Faults and safety. "Control behaviour" is now "Link with Versatile
+  Thermostat"; the "off" setpoint moved to the control mode. Every screen opens with one line of
+  what the plugin sees now. Nothing you stored changes, except what is removed below.
+- **The control verdict is now the boiler diagnosis.** It no longer says whether control is worth
+  enabling. It says how the boiler itself is doing: fine, worth a look, or not enough data yet.
+  It counts every day, with or without control, and says how many were under control. Each figure
+  comes with a plain sentence of what it means, with your numbers. The sensor keeps its entity ID
+  and history; the control switch's "verdict" attribute is gone.
+- **The Boiler page's schematic:** the boiler's pump sits between the boiler and the hot-water
+  valve. A circuit gets its own pump only behind a mixer, or as a separate underfloor circuit.
+- **The curve card with control off** shows where the curve is now and the water the boiler sets
+  itself, and the last 7 days of the boiler's own water against the outdoor temperature.
+
+### Removed
+
+- **The freshness limits' settings.** The plugin sets them itself, as it did by default. A limit
+  you entered is dropped at the update.
+- **The Boiler page's sidebar settings** (title, icon, administrators only). The page has a fixed
+  name and icon; the switch "Page in the sidebar" on the plugin's device still shows or hides it.
+  The order and hiding in the sidebar are Home Assistant's own. For your own name or icon, build a
+  dashboard from the plugin's cards.
+
+### Fixed
+
+- The curve card's dots of the last 7 days under control, and the 24 h chart's "requested water"
+  line, now come from what Home Assistant records: before, they showed only while the page was
+  open.
+
 ## [0.2.3-beta.3] — 2026-11-30 — beta
 
 The third beta: the rest of the corrections after the owner's first configuration — the heating
