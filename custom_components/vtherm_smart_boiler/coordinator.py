@@ -242,6 +242,7 @@ from .transport.entities import (
     EntityTransport,
     gateway_signals,
     read_temperature,
+    read_weather_temperature,
     reading_from_state,
     unitless,
     weather_from_state,
@@ -1944,7 +1945,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         sensor, else the weather entity's."""
         outdoor = snapshot.number(Signal.OUTDOOR, self._max_age(Signal.OUTDOOR))
         if outdoor is None and self.config.weather:
-            outdoor = weather_from_state(self.hass.states.get(self.config.weather)).value
+            outdoor = read_weather_temperature(self.hass, self.config.weather).value
         return outdoor
 
     def _follow_windows(self, zones: Mapping[str, ZoneState], now: float) -> set[str]:
