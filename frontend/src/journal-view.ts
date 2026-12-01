@@ -4,7 +4,8 @@
 // the 14 days kept; a drag across them zooms in. The list below tells each entry with its reasons,
 // filtered by group. The reasons and names are the plugin's own texts. I16.2: an event the plugin
 // kept its evidence for unfolds, on a tap or a key, into a compact table of it, with "Show on the
-// chart" where its moment lies within the overview's last 24 h.
+// chart" where its moment lies within the overview's last 24 h; I16.4: frequent starts with a
+// table of their starts too.
 import { LitElement, css, html, nothing, svg, type TemplateResult } from "lit";
 import { formatNumber, formatTemperature } from "./format";
 import { toShown } from "./units";
@@ -41,6 +42,8 @@ import {
   onChart,
   rowFact,
   splitFacts,
+  startColumns,
+  startTime,
   whyColumns,
   type Why,
   type WhyFact,
@@ -254,6 +257,8 @@ export class SmartBoilerJournal extends LitElement {
     const words = this.words;
     const { told, rule } = splitFacts(why);
     const columns = whyColumns(why);
+    const starts = why.starts ?? [];
+    const startCols = startColumns(why);
     const facts = (list: WhyFact[]) =>
       list.map(
         (fact) => html`<tr>
@@ -294,6 +299,35 @@ export class SmartBoilerJournal extends LitElement {
           </div>`
         : nothing}
       ${why.cut ? html`<p class="muted small">${this.t("why.cut", { count: String(why.cut) })}</p>` : nothing}
+      ${starts.length
+        ? html`<div class="scroll" tabindex="0" role="region" aria-label=${this.t("why.starts")}>
+            <table class="rooms starts">
+              <caption>
+                ${this.t("why.starts")}
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">${this.t("why.at")}</th>
+                  ${startCols.map((column) => html`<th scope="col">${this.t(`why.${column}`)}</th>`)}
+                </tr>
+              </thead>
+              <tbody>
+                ${starts.map(
+                  (row) => html`<tr>
+                    <th scope="row">${startTime(row, words)}</th>
+                    ${startCols.map((column) => {
+                      const fact = rowFact(row, column);
+                      return html`<td class=${column}>${fact ? factValue(fact, words) : "—"}</td>`;
+                    })}
+                  </tr>`,
+                )}
+              </tbody>
+            </table>
+          </div>`
+        : nothing}
+      ${why.starts_cut
+        ? html`<p class="muted small">${this.t("why.starts_cut", { count: String(why.starts_cut) })}</p>`
+        : nothing}
       ${rule.length
         ? html`<table class="facts rule">
             <caption>
@@ -1042,6 +1076,10 @@ export class SmartBoilerJournal extends LitElement {
     .rooms td.status {
       white-space: normal;
       min-width: 150px;
+    }
+    .starts tbody th {
+      min-width: 0;
+      white-space: nowrap;
     }
     .rooms tr.out {
       color: var(--secondary-text-color);

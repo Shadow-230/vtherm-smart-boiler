@@ -11,9 +11,13 @@ import {
   factLabel,
   factValue,
   formatDuration,
+  formatPower,
   leftOut,
+  momentLabel,
   onChart,
   splitFacts,
+  startColumns,
+  startTime,
   whyColumns,
   type Why,
   type WhyWords,
@@ -98,6 +102,7 @@ describe("the evidence in words", () => {
 
   it("tells durations in minutes, hours, and days past two", () => {
     const en = words("en");
+    expect(formatDuration(10, en)).toBe("10 s"); // I16.4: VT's minimal activation
     expect(formatDuration(25 * 60, en)).toBe("25 min");
     expect(formatDuration(6 * 3600, en)).toBe("6 h");
     expect(formatDuration(50 * 3600, en)).toBe("2 d 2 h");
@@ -109,6 +114,24 @@ describe("the evidence in words", () => {
     expect(told).toHaveLength(8);
     expect(whyColumns(WHY)).toEqual(["emitter", "deficit", "demand", "rise", "over", "status"]);
     expect(WHY.rows.map(leftOut)).toEqual([false, true]);
+  });
+
+  it("tells a moment with its month, in the user's language", () => {
+    // I16.4: "1 gru, 04:22" rather than "wt., 1 04:22", which left the month out.
+    const at = Date.UTC(2026, 11, 1, 4, 22);
+    expect(momentLabel(at, "pl", "UTC")).toBe("1 gru, 04:22");
+    expect(momentLabel(at, "en-GB", "UTC")).toBe("1 Dec, 04:22");
+    expect(momentLabel(at, "en", "UTC")).toMatch(/^Dec 1, 04:22/);
+    expect(factValue(["run_start", at / 1000, "moment"], words("pl"))).toBe("1 gru, 04:22");
+  });
+
+  it("tells counts whole and powers in W, or kW from a kilowatt", () => {
+    const pl = words("pl");
+    expect(factValue(["starts", 21, "count"], pl)).toBe("21");
+    expect(factValue(["vt_power", 800, "power"], pl)).toBe("800 W");
+    expect(factValue(["vt_power", 1500, "power"], pl)).toBe("1,5 kW");
+    expect(formatPower(4800, "en")).toBe("4.8 kW");
+    expect(factValue(["vt_devices", null, "count"], pl)).toBe("—");
   });
 
   it("offers the chart only for a moment within the last 24 h", () => {
@@ -170,6 +193,80 @@ beforeAll(async () => {
 
 afterAll(() => void vi.unstubAllGlobals());
 
+// I16.4: frequent starts' why — VT's set-up named, its thresholds, a room, and the starts.
+const STARTS_AT = Date.UTC(2026, 11, 1, 4, 22) / 1000;
+const STARTS: Why = {
+  facts: [
+    ["finding", "vt_setup", "code"],
+    ["advice", "vt_setup", "code"],
+    ["window", 3 * 3600, "duration"],
+    ["starts", 3, "count"],
+    ["by_call", 2, "count"],
+    ["by_restart", 1, "count"],
+    ["vt_devices", 1, "count"],
+    ["vt_power", 800, "power"],
+    ["vt_delay", 0, "duration"],
+    ["stop_flow_over", -0.5, "difference"],
+    ["rule_link", 300, "duration"],
+  ],
+  rows: [
+    {
+      key: "climate.bath",
+      label: "Bathroom",
+      facts: [
+        ["calls", 2, "count"],
+        ["alone", 2, "count"],
+        ["answer", "yes", "code"],
+        ["cycle", 300, "duration"],
+        ["min_on", 10, "duration"],
+      ],
+    },
+  ],
+  starts: [
+    {
+      key: String(STARTS_AT),
+      facts: [
+        ["at", STARTS_AT, "moment"],
+        ["trigger", "call", "code"],
+        ["call", 180, "duration"],
+        ["rooms", 1, "count"],
+      ],
+    },
+    {
+      key: String(STARTS_AT + 480),
+      facts: [
+        ["at", STARTS_AT + 480, "moment"],
+        ["trigger", "restart", "code"],
+        ["pause", 240, "duration"],
+        ["flow_over", -1.5, "difference"],
+      ],
+    },
+  ],
+  starts_cut: 1,
+};
+
+describe("frequent starts' why", () => {
+  it("names the cause and what to look at, VT's thresholds and the rooms' answers", () => {
+    const en = words("en");
+    expect(factValue(STARTS.facts[0], en)).toBe("VT's set-up: short calls from one or two rooms");
+    expect(factValue(STARTS.facts[1], en)).toContain("VT thresholds tile on the Overview tab");
+    expect(factLabel(STARTS.facts[7], en)).toBe("VT's power threshold");
+    expect(factValue(STARTS.facts[8], en)).toBe("0 s");
+    expect(factLabel(STARTS.facts[9], en)).toBe("Flow under its setpoint as the burner stopped, on average");
+    expect(factValue(STARTS.rows[0].facts[2], words("pl"))).toBe("tak");
+  });
+
+  it("lists the starts by their time, with the columns they carry", () => {
+    const pl = words("pl");
+    expect(startColumns(STARTS)).toEqual(["trigger", "call", "rooms", "pause", "flow_over"]);
+    const starts = STARTS.starts ?? [];
+    expect(startTime(starts[0], pl)).toBe("04:22");
+    expect(factValue(starts[1].facts[1], pl)).toBe("zapalił się ponownie");
+    expect(factValue(starts[1].facts[3], pl)).toBe("-1,5 °C"); // a start's own: no other wording
+    expect(startColumns(WHY)).toEqual([]);
+  });
+});
+
 describe("the Journal tab", () => {
   const now = Date.now() / 1000;
   const raised: JournalEntry = {
@@ -224,6 +321,29 @@ describe("the Journal tab", () => {
     const shown = drawn(journal.render());
     expect(shown).toContain("Short by");
     expect(shown).not.toContain("Show on the chart");
+  });
+
+  it("unfolds frequent starts into their cause, their rooms and their starts", () => {
+    const journal = tab();
+    const starts: JournalEntry = {
+      at: now - 2 * 3600,
+      kind: "alarm_on",
+      subject: "alarm_frequent_starts",
+      level: "warning",
+      reasons: ["vt_setup"],
+      why: STARTS,
+    };
+    journal.answer = { entries: [starts], days: 14, max: 2000 };
+    expect(drawn(journal.render())).toContain("Warning raised · VT's set-up: short calls from one or two rooms");
+    journal.toggleWhy(starts);
+    const shown = drawn(journal.render());
+    for (const text of ["What to look at", "VT's device threshold", "800 W", "Bathroom", "Starts the boiler alone"]) {
+      expect(shown).toContain(text);
+    }
+    for (const text of ["Why it started", "VT called", "lit again", "Pause before", "1 earlier starts not shown"]) {
+      expect(shown).toContain(text);
+    }
+    expect(shown.match(/class="scroll"/g)).toHaveLength(2); // the rooms and the starts, each scrolling
   });
 
   it("tells the page which moment to show on the chart", () => {

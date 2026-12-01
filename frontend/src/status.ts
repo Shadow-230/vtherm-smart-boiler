@@ -54,6 +54,28 @@ export interface ReasonInfo {
   min_power_kw?: number;
   /** Beside the load, the heating burn time a start, on average (minutes). */
   mean_burn_min?: number;
+  /** I16.4: beside the starts, the window's starts by trigger. */
+  triggers?: StartSplit;
+  /** ... and, where frequent or in between, their likely cause (`core/starts.py`'s `Cause`). */
+  cause?: string;
+}
+
+/** The starts of a window by trigger (`core/starts.py`'s `StartSplit`): VT's call, the burner's
+ * own restart, right after hot water, not told; and the short calls from one or two rooms. */
+export interface StartSplit {
+  call: number;
+  restart: number;
+  hot_water: number;
+  unknown: number;
+  short_calls: number;
+}
+
+function startSplit(raw: unknown): StartSplit | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const r = raw as Record<string, unknown>;
+  const keys = ["call", "restart", "hot_water", "unknown", "short_calls"] as const;
+  if (!keys.every((key) => typeof r[key] === "number")) return null;
+  return Object.fromEntries(keys.map((key) => [key, r[key]])) as unknown as StartSplit;
 }
 
 const KIND_ORDER: ReasonKind[] = ["problem", "info", "missing", "data", "fine"];
@@ -101,6 +123,7 @@ export function diagnosisReasons(entity: HassEntity | undefined): ReasonInfo[] {
     if (typeof reason !== "object" || reason === null) return [];
     const r = reason as Record<string, unknown>;
     if (typeof r.code !== "string" || !KIND_ORDER.includes(r.kind as ReasonKind)) return [];
+    const triggers = startSplit(r.triggers);
     return [
       {
         code: r.code,
@@ -109,6 +132,8 @@ export function diagnosisReasons(entity: HassEntity | undefined): ReasonInfo[] {
         limit: typeof r.limit === "number" ? r.limit : null,
         ...(typeof r.detail === "string" ? { detail: r.detail } : {}),
         ...Object.fromEntries(FIGURES.flatMap((key) => (typeof r[key] === "number" ? [[key, r[key]]] : []))),
+        ...(triggers ? { triggers } : {}),
+        ...(typeof r.cause === "string" ? { cause: r.cause } : {}),
       },
     ];
   });
@@ -218,7 +243,8 @@ export function reasonSentence(reason: ReasonInfo, sizing: Sizing | null, f: Rea
 }
 
 /** The figures shown beside a reason's sentence: the shares of burns under 10 and 3 minutes
- * beside the start loss (I13.5), the mean return beside the condensing share. */
+ * beside the start loss (I13.5), the mean return beside the condensing share; I16.4: the starts
+ * by trigger beside the starts. */
 export function reasonFigures(reason: ReasonInfo, f: ReasonFormat): string[] {
   const percent = (v: number) => `${f.number(v * 100, 0)} %`;
   const figures: string[] = [];
@@ -226,7 +252,28 @@ export function reasonFigures(reason: ReasonInfo, f: ReasonFormat): string[] {
   if (reason.very_short_share != null)
     figures.push(f.t("checks.under_3_min", { value: percent(reason.very_short_share) }));
   if (reason.mean_return != null) figures.push(f.t("checks.mean_return", { value: f.temperature(reason.mean_return) }));
+  const split = reason.triggers;
+  if (split && split.call + split.restart + split.hot_water + split.unknown > 0) {
+    const count = (v: number) => f.number(v, 0);
+    figures.push(
+      f.t("checks.by_trigger", {
+        call: count(split.call),
+        restart: count(split.restart),
+        hot_water: count(split.hot_water),
+        unknown: count(split.unknown),
+      }),
+    );
+  }
   return figures;
+}
+
+/** I16.4: the starts' likely cause and what to look at, in plain words; "" where none is named. */
+export function reasonCause(reason: ReasonInfo, f: ReasonFormat): string {
+  if (!reason.cause) return "";
+  return f.t("checks.cause", {
+    cause: f.t(`why.finding_${reason.cause}`),
+    advice: f.t(`why.advice_${reason.cause}`),
+  });
 }
 
 // ----------------------------------------------------------------------------------- the alarms
@@ -246,6 +293,8 @@ export interface AlarmInfo {
   reason: string | null;
   /** The limit an alarm compares with, in the alarm's own unit. */
   limit: number | null;
+  /** I16.4: frequent starts' likely cause while raised (`core/starts.py`'s `Cause`); else `null`. */
+  cause: string | null;
 }
 
 const SEVERITY_ORDER: Severity[] = ["alarm", "warning", "unknown", "clear"];
@@ -285,6 +334,7 @@ export function alarmList(entities: Record<string, string>, states: Record<strin
         severity: severityOf(key, entity),
         reason,
         limit: typeof attributes.limit === "number" ? attributes.limit : null,
+        cause: typeof attributes.cause === "string" ? attributes.cause : null,
       },
     ];
   });

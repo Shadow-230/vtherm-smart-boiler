@@ -15,6 +15,7 @@ import {
   diagnosisReasons,
   diagnosisSizing,
   entityText,
+  reasonCause,
   reasonFigures,
   reasonSentence,
   signalList,
@@ -177,12 +178,14 @@ export class SmartBoilerStatus extends LitElement {
                 : "";
               const sentence = detail || reasonSentence(reason, sizing, format);
               const figures = reasonFigures(reason, format).join(" · ");
+              const cause = reasonCause(reason, format);
               return html`<li class="row">
                 <span class="mark ${reason.kind}" aria-hidden="true">${ICONS[reason.kind]}</span>
                 <span class="what">
                   <span>${entityText(this.texts, "sensor", "verdict", `state_attributes.reasons.state.${reason.code}`, reason.code)}</span>
                   <span class="muted small">${sentence}</span>
                   ${figures ? html`<span class="muted small value">${figures}</span>` : nothing}
+                  ${cause ? html`<span class="small cause">${cause}</span>` : nothing}
                 </span>
                 <span class="sr">${this.t(`checks.kind_${reason.kind}`)}</span>
               </li>`;
@@ -251,7 +254,9 @@ export class SmartBoilerStatus extends LitElement {
       alarm.limit != null && alarm.severity !== "clear" && limitName
         ? `${limitName}: ${this.number(alarm.limit, alarm.limit % 1 === 0 ? 0 : 1)}`
         : "";
-    const detail = [reason, limit].filter(Boolean).join(" · ");
+    // I16.4: frequent starts' likely cause, as their why names it.
+    const cause = alarm.cause && alarm.severity !== "clear" ? this.t(`why.finding_${alarm.cause}`) : "";
+    const detail = [reason, limit, cause].filter(Boolean).join(" · ");
     return html`<li>
       <button class="row action" @click=${() => this.moreInfo(alarm.entityId)}>
         <span class="mark ${alarm.severity}" aria-hidden="true">${ICONS[alarm.severity]}</span>

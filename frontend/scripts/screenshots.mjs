@@ -114,6 +114,10 @@ const VIEWS = [
   { name: "phone-en-journal-why-dark", width: 390, height: 844, query: "?lang=en&dark=1#journal", scale: 2, why: true },
   { name: "phone-pl-journal-why-calling", width: 390, height: 844, query: "#journal", scale: 2, why: true, week: true },
   { name: "desktop-en-fahrenheit-journal-why", width: 1280, height: 900, query: "?lang=en&f=1#journal", scale: 1, why: true },
+  // I16.4: frequent starts' why — VT's set-up named, the rooms in the calls, the starts by trigger —
+  // on a desktop, and on a phone in the dark where both tables scroll inside the card.
+  { name: "desktop-pl-journal-why-starts", width: 1280, height: 900, query: "#journal", scale: 1, why: "Częste starty" },
+  { name: "phone-en-journal-why-starts-dark", width: 390, height: 844, query: "?lang=en&dark=1#journal", scale: 2, why: "Frequent starts" },
 ];
 
 // The boiler's body and the tank in the drawing's units (schematic.ts, `drawSchematic`; the view box
@@ -261,9 +265,10 @@ function whyProblems() {
       if (a.rect.right > box.right + 0.5) problems.push(`"${a.text}" leaves the why`);
     });
   }
-  const scroll = why.querySelector(".scroll");
-  if (!scroll) problems.push("no rooms' table");
-  else if (scroll.getBoundingClientRect().right > box.right + 0.5) problems.push("the rooms' table leaves the why");
+  const scrolls = [...why.querySelectorAll(".scroll")];
+  if (!scrolls.length) problems.push("no rooms' table");
+  for (const scroll of scrolls)
+    if (scroll.getBoundingClientRect().right > box.right + 0.5) problems.push("a table leaves the why");
   if (document.documentElement.scrollWidth > window.innerWidth) problems.push("the page is wider than the screen");
   return problems;
 }
@@ -432,9 +437,11 @@ for (const view of VIEWS) {
     }
   }
   if (view.why) {
-    // The newest entry with a why — the long burn, or "rooms keep calling" over the week — unfolded.
+    // The newest entry with a why — the long burn, or "rooms keep calling" over the week — unfolded;
+    // or the one named (I16.4: frequent starts).
     const unfold = page.locator("vtherm-smart-boiler-journal button.unfold");
-    const which = view.week ? unfold.last() : unfold.first();
+    const named = typeof view.why === "string" ? unfold.filter({ hasText: view.why }).first() : null;
+    const which = named ?? (view.week ? unfold.last() : unfold.first());
     await which.scrollIntoViewIfNeeded();
     await which.click();
     await page.locator("vtherm-smart-boiler-journal .why").waitFor();

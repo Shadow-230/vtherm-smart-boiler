@@ -1,18 +1,28 @@
 // The why of an event (docs/en/development/plans/plan-0.2-i16.md, I16.2): the evidence the plugin
-// kept with a journal entry when the event came on — its facts and a row per room — worded for
-// the Journal tab: temperatures and differences in Home Assistant's unit, durations in hours and
-// minutes, moments by the profile's clock, codes in plain words. The evidence is the plugin's own;
+// kept with a journal entry when the event came on — its facts, a row per room and, for frequent
+// starts (I16.4), a row per start — worded for the Journal tab: temperatures and differences in
+// Home Assistant's unit, durations in hours and minutes, moments with their date by the profile's
+// clock, counts, powers in W or kW, codes in plain words. The evidence is the plugin's own;
 // nothing is decided here. Pure.
 import { formatDifference, formatNumber, formatTemperature } from "./format";
 import { DAY_MS, dayLabel, type JournalEntry } from "./journal";
 import { clock } from "./timeline";
 
-export type WhyUnit = "temperature" | "difference" | "duration" | "percent" | "moment" | "code" | "rows";
+export type WhyUnit =
+  | "temperature"
+  | "difference"
+  | "duration"
+  | "percent"
+  | "moment"
+  | "code"
+  | "rows"
+  | "count"
+  | "power";
 /** One fact as the plugin keeps it: its key, its value, its unit. */
 export type WhyFact = [string, number | string | string[] | null, WhyUnit];
 
 export interface WhyRow {
-  /** The room's zone. */
+  /** The room's zone; a start's moment (I16.4). */
   key: string;
   /** The room's name as the user knows it. */
   label?: string;
@@ -24,6 +34,10 @@ export interface Why {
   rows: WhyRow[];
   /** The rooms left out past the record's bound. */
   cut?: number;
+  /** I16.4: frequent starts' starts, each with its moment (`at`) and its trigger. */
+  starts?: WhyRow[];
+  /** The earlier starts left out past the record's bound. */
+  starts_cut?: number;
 }
 
 export interface WhyWords {
@@ -50,8 +64,10 @@ export function factLabel(fact: WhyFact, words: WhyWords): string {
   return known(words, `why.${key}`) ?? key;
 }
 
-/** A duration in hours and minutes; days and hours past two days. */
+/** A duration in hours and minutes; days and hours past two days; seconds under a minute (VT's
+ * minimal activation, its activation delay — I16.4). */
 export function formatDuration(seconds: number, words: WhyWords): string {
+  if (seconds < 60) return words.t("why.duration_s", { s: String(Math.round(seconds)) });
   const minutes = Math.round(seconds / 60);
   if (minutes < 60) return words.t("why.duration_min", { m: String(minutes) });
   const hours = Math.floor(minutes / 60);
@@ -62,6 +78,26 @@ export function formatDuration(seconds: number, words: WhyWords): string {
   return rest
     ? words.t("why.duration_h_min", { h: String(hours), m: String(rest) })
     : words.t("why.duration_h", { h: String(hours) });
+}
+
+/** A moment with its date, in the user's language — "1 gru, 04:22", "Dec 1, 04:22 AM". */
+export function momentLabel(t: number, language: string, timeZone?: string): string {
+  try {
+    return new Intl.DateTimeFormat(language, {
+      day: "numeric",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone,
+    }).format(t);
+  } catch {
+    return `${dayLabel(t, language, timeZone)} ${clock(t, language, timeZone)}`;
+  }
+}
+
+/** A power in watts: W below 1 kW, kW with a decimal from it. */
+export function formatPower(watts: number, language: string): string {
+  return watts < 1000 ? `${formatNumber(watts, language, 0)} W` : `${formatNumber(watts / 1000, language, 1)} kW`;
 }
 
 /** A fact's value in words; "—" where it is not known. `rows` names the rooms a fact names. */
@@ -82,9 +118,11 @@ export function factValue(fact: WhyFact, words: WhyWords, rows: WhyRow[] = []): 
     case "percent":
       return typeof value === "number" ? `${formatNumber(value, lang, 0)} %` : "—";
     case "moment":
-      return typeof value === "number"
-        ? `${dayLabel(value * 1000, lang, words.timeZone)} ${clock(value * 1000, lang, words.timeZone)}`
-        : "—";
+      return typeof value === "number" ? momentLabel(value * 1000, lang, words.timeZone) : "—";
+    case "count":
+      return typeof value === "number" ? formatNumber(value, lang, 0) : "—";
+    case "power":
+      return typeof value === "number" ? formatPower(value, lang) : "—";
     case "code":
       return typeof value === "string" ? (known(words, `why.${key}_${value}`) ?? value) : "—";
     case "rows": {
@@ -107,6 +145,18 @@ export function whyColumns(why: Why): string[] {
   const columns: string[] = [];
   for (const row of why.rows) for (const [key] of row.facts) if (!columns.includes(key)) columns.push(key);
   return columns;
+}
+
+/** I16.4: the starts' columns — every fact key the starts carry but their moment, which heads
+ * each row. */
+export function startColumns(why: Why): string[] {
+  return whyColumns({ facts: [], rows: why.starts ?? [] }).filter((key) => key !== "at");
+}
+
+/** A start's time of day, heading its row; its key where it has no moment. */
+export function startTime(row: WhyRow, words: WhyWords): string {
+  const at = rowFact(row, "at")?.[1];
+  return typeof at === "number" ? clock(at * 1000, words.language, words.timeZone) : row.key;
 }
 
 /** A row's fact by its key. */
