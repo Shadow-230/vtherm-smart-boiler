@@ -78,6 +78,9 @@ READS: dict[tuple[str, str], str] = {
     ("vtherm_link.py", "VThermLink._device_state"): (
         "the room thermometer and window sensor VT names in entry_infos: the user's devices"
     ),
+    ("vtherm_link.py", "VThermLink._on_since"): (
+        "the window sensor VT names in entry_infos: since when it reads on (I16.1)"
+    ),
     ("vtherm_link.py", "VThermLink.capabilities"): (
         "VT loaded: the state of VT's config entries, nothing in them (gap 19)"
     ),
@@ -163,6 +166,9 @@ READS: dict[tuple[str, str], str] = {
     ("coordinator.py", "SmartBoilerCoordinator._weather_known"): "the weather the user picks",
     ("coordinator.py", "SmartBoilerCoordinator._entity_name"): "a boiler signal the user picks",
     ("coordinator.py", "_first_start"): _OWN_ENTRY,
+    ("coordinator.py", "SmartBoilerCoordinator._follow_long_run"): (
+        _HELPER + ": whether VT calls now, so a flame-off while it does not ends a run (I16.1)"
+    ),
     # the others
     ("diagnostics.py", "_Redactor._is_entity"): (
         "whether a value is an entity, to redact it: the registry first, so a room of VT's is "
