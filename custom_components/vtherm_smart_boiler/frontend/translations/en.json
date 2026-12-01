@@ -521,6 +521,7 @@
     "alone_title": "Rooms that cannot start the boiler alone",
     "alone_never": "never alone",
     "alone_from": "alone only from {percent} % heating",
+    "alone_above": "alone only above {percent} % heating",
     "alone_wait": "waited at full heating: {day} in 24 h, {week} in 7 days",
     "alone_wait_unknown": "its waiting time is not known yet",
     "alone_hint": "VT starts the boiler only once a threshold above is reached: these rooms heat when other rooms call too. Information only.",

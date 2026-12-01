@@ -100,14 +100,27 @@ def test_a_zone_with_fewer_devices_than_the_threshold_never_calls_alone() -> Non
 
 def test_staggered_switches_reach_the_device_threshold_only_above_a_share() -> None:
     """VT spreads a switch zone's devices over its cycle (``cycle_tick_logic.py`` 15-25): with 2
-    devices, both are on at once only above 50 % demand; with 3 and a threshold of 2, above a
-    third."""
+    devices, both are on at once only above 50 % demand — strictly, not at 50 % — ; with 3 and a
+    threshold of 2, above a third."""
     two = ZoneLoad("climate.a", known=True, devices=2, power_w=0.0, staggered=True)
     three = ZoneLoad("climate.b", known=True, devices=3, power_w=0.0, staggered=True)
     found = by_devices(two, 2)
-    assert found.answer is CallAnswer.FROM
+    assert found.answer is CallAnswer.ABOVE
     assert found.from_demand == pytest.approx(0.5)
+    assert by_devices(three, 2).answer is CallAnswer.ABOVE
     assert by_devices(three, 2).from_demand == pytest.approx(1 / 3)
+
+
+def test_from_a_share_wins_over_above_the_same_share() -> None:
+    """The power threshold (``>=``) at 50 % against spread switches (``>``) above 50 %: the zone
+    calls from 50 %, by power."""
+    zone = ZoneLoad("climate.a", known=True, devices=2, power_w=1600.0, staggered=True)
+    found = zone_call(zone, VtThresholds(devices=2, power_w=800.0))
+    assert (found.answer, found.decided_by) == (CallAnswer.FROM, "power")
+    assert found.from_demand == pytest.approx(0.5)
+    above = zone_call(zone, VtThresholds(devices=2, power_w=1200.0))
+    assert (above.answer, above.decided_by) == (CallAnswer.ABOVE, "devices")
+    assert above.from_demand == pytest.approx(0.5)
 
 
 def test_valves_open_together() -> None:

@@ -1032,6 +1032,7 @@ var Re = {
 			alone_title: "Rooms that cannot start the boiler alone",
 			alone_never: "never alone",
 			alone_from: "alone only from {percent} % heating",
+			alone_above: "alone only above {percent} % heating",
 			alone_wait: "waited at full heating: {day} in 24 h, {week} in 7 days",
 			alone_wait_unknown: "its waiting time is not known yet",
 			alone_hint: "VT starts the boiler only once a threshold above is reached: these rooms heat when other rooms call too. Information only.",
@@ -1564,6 +1565,7 @@ var Re = {
 			alone_title: "Pokoje, które same nie włączą kotła",
 			alone_never: "nigdy samodzielnie",
 			alone_from: "samodzielnie dopiero od {percent} % grzania",
+			alone_above: "samodzielnie dopiero powyżej {percent} % grzania",
 			alone_wait: "czekanie przy pełnym grzaniu: {day} w 24 h, {week} w 7 dni",
 			alone_wait_unknown: "czas czekania jeszcze nieznany",
 			alone_hint: "VT włącza kocioł dopiero po osiągnięciu któregoś progu powyżej: te pokoje grzeją, gdy wołają też inne. Tylko informacja.",
@@ -6187,15 +6189,15 @@ function Ea(e) {
 }
 function Da(e) {
 	let t = e.zones_call?.zones ?? [], n = [];
-	for (let e of t) (e.answer === "never" || e.answer === "from") && n.push({
+	for (let e of t) (e.answer === "never" || e.answer === "from" || e.answer === "above") && n.push({
 		entityId: e.entity_id,
 		name: e.name,
 		answer: e.answer,
-		fromPercent: e.answer === "from" ? e.from_percent : null,
+		fromPercent: e.answer === "never" ? null : e.from_percent,
 		daySeconds: Ea(e.day),
 		weekSeconds: Ea(e.week)
 	});
-	let r = (e) => e.answer === "never" ? 101 : e.fromPercent ?? 100;
+	let r = (e) => e.answer === "never" ? 102 : (e.fromPercent ?? 100) + (e.answer === "above" ? .5 : 0);
 	return n.sort((e, t) => r(t) - r(e) || e.name.localeCompare(t.name));
 }
 function Oa(e) {
@@ -6296,7 +6298,7 @@ var Aa = "vtherm-smart-boiler-vt-thresholds", ja = "/config/integrations/integra
     </div>`;
 	}
 	aloneRow(e) {
-		let t = e.answer === "never" ? this.t("vt_thresholds.alone_never") : this.t("vt_thresholds.alone_from", { percent: String(e.fromPercent ?? "—") }), n = e.daySeconds == null && e.weekSeconds == null ? this.t("vt_thresholds.alone_wait_unknown") : this.t("vt_thresholds.alone_wait", {
+		let t = e.answer === "never" ? this.t("vt_thresholds.alone_never") : this.t(`vt_thresholds.alone_${e.answer}`, { percent: String(e.fromPercent ?? "—") }), n = e.daySeconds == null && e.weekSeconds == null ? this.t("vt_thresholds.alone_wait_unknown") : this.t("vt_thresholds.alone_wait", {
 			day: this.duration(e.daySeconds),
 			week: this.duration(e.weekSeconds)
 		});

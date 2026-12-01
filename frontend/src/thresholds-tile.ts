@@ -136,10 +136,11 @@ export class SmartBoilerThresholds extends LitElement {
   }
 
   private aloneRow(row: AloneRow) {
+    // "from X %": that share included (VT's >=); "above X %": only above it (spread switches).
     const answer =
       row.answer === "never"
         ? this.t("vt_thresholds.alone_never")
-        : this.t("vt_thresholds.alone_from", { percent: String(row.fromPercent ?? "—") });
+        : this.t(`vt_thresholds.alone_${row.answer}`, { percent: String(row.fromPercent ?? "—") });
     const wait =
       row.daySeconds == null && row.weekSeconds == null
         ? this.t("vt_thresholds.alone_wait_unknown")

@@ -594,8 +594,9 @@ async def test_the_view_names_vts_thresholds_as_picked(rig: Rig, hass_ws_client:
 async def test_the_rooms_that_cannot_call_the_boiler_alone_and_their_wait(rig: Rig) -> None:
     """I16.3 (the owner's decision 7 of 2026-12-01): each room against VT's thresholds as the
     plugin reads them from the entities picked — a 300 W floor loop never reaches 800 W alone, a
-    1500 W room does from 54 % of its demand — and how long the floor loop waited at full demand
-    while VT's helper was off: an hour of its two at full demand. A parent over another
+    1500 W room does from 54 % of its demand (``>=``), a room of two spread switches against a
+    device threshold of 2 only above 50 % (strictly) — and how long the floor loop waited at full
+    demand while VT's helper was off: an hour of its two at full demand. A parent over another
     thermostat is left out; a child is named by its parent and itself."""
     zones = rig.zones
     zones.configure(
@@ -611,6 +612,13 @@ async def test_the_rooms_that_cannot_call_the_boiler_alone_and_their_wait(rig: R
         underlying_entity_ids=["switch.floor_pump"],
         device_power=0.3,
         power_unit="kw",
+    )
+    zones.add("bath")
+    zones.configure(
+        "bath",
+        thermostat_type="thermostat_over_switch",
+        underlying_entity_ids=["switch.bath_a", "switch.bath_b"],
+        device_power=0,
     )
     zones.add("hall")
     zones.thermostats["hall"].name = "Hall"
@@ -637,7 +645,9 @@ async def test_the_rooms_that_cannot_call_the_boiler_alone_and_their_wait(rig: R
     found = installation_view(rig.hass, coordinator)["zones_call"]
     assert (found["devices"], found["power_w"]) == (2, 800.0)
     by_room = {zone["entity_id"]: zone for zone in found["zones"]}
-    assert set(by_room) == {zones.entities["living"], zones.entities["floor"]}
+    assert set(by_room) == {zones.entities[room] for room in ("living", "floor", "bath")}
+    bath = by_room[zones.entities["bath"]]
+    assert (bath["answer"], bath["from_percent"], bath["decided_by"]) == ("above", 50, "devices")
     floor = by_room[zones.entities["floor"]]
     assert (floor["name"], floor["answer"], floor["from_percent"]) == (
         "Hall (fake floor)",

@@ -118,9 +118,13 @@ async def test_the_control_section_keeps_what_is_not_personal(
     boiler = FakeBoiler(hass, (Signal.FLAME, Signal.FLOW))
     boiler.set_many({Signal.FLAME: True, Signal.FLOW: 45.0})
     living = zones.add("living", hvac_action="heating", valve_open_percent=40)
-    zones.configure("living", underlying_entity_ids=["number.living_valve"])
+    zones.configure(
+        "living",
+        thermostat_type="thermostat_over_switch",
+        underlying_entity_ids=["switch.living_a", "switch.living_b"],
+    )
     hass.states.async_set("sensor.gw_control_setpoint", "40", {"unit_of_measurement": "°C"})
-    hass.states.async_set("number.vt_devices", "1")
+    hass.states.async_set("number.vt_devices", "2")
     entry = MockConfigEntry(
         domain=DOMAIN,
         title="Boiler",
@@ -151,12 +155,15 @@ async def test_the_control_section_keeps_what_is_not_personal(
     assert "gw-in-the-cellar" not in text
     assert "sensor.gw_control_setpoint" not in text
     assert living not in text
-    # I16.3: VT's thresholds as read, and each room's answer by a placeholder — a device
-    # threshold of 1 lets any room call; the power threshold not picked is not judged.
+    # I16.3: VT's thresholds as read, and each room's answer by a placeholder — two switches VT
+    # spreads over the cycle reach a device threshold of 2 only above 50 % (strictly: "above");
+    # the power threshold not picked is not judged.
     called = result["zones_call"]
-    assert called["thresholds"] == {"devices": 1, "power_w": None}
+    assert called["thresholds"] == {"devices": 2, "power_w": None}
     (zone,) = called["zones"].values()
-    assert (zone["call"]["answer"], zone["call"]["decided_by"]) == ("yes", "devices")
+    assert (zone["call"]["answer"], zone["call"]["decided_by"]) == ("above", "devices")
+    assert zone["call"]["from_demand"] == pytest.approx(0.5)
+    assert zone["call"]["partial"] is True
     assert zone["call"]["power"]["answer"] == "unknown"
     assert zone["day"] is None  # no helper picked: VT's call is not known
     assert "number.vt_devices" not in text

@@ -100,6 +100,27 @@ describe("the rooms that cannot start the boiler alone", () => {
     expect([rows[0].daySeconds, rows[0].weekSeconds]).toEqual([null, null]);
   });
 
+  it("keeps VT's strict rule apart: above a share, after from that same share", () => {
+    const strict = [
+      zone("Study", "from", { from_percent: 50 }),
+      zone("Hall", "above", { from_percent: 50, decided_by: "devices" }),
+      zone("Porch", "from", { from_percent: 60 }),
+    ];
+    const rows = roomsNotAlone(judged({ devices: 2, power_w: 800, zones: strict }));
+    expect(rows.map((row) => [row.name, row.answer, row.fromPercent])).toEqual([
+      ["Porch", "from", 60],
+      ["Hall", "above", 50],
+      ["Study", "from", 50],
+    ]);
+    for (const language of ["en", "pl"]) {
+      const above = localize(language, "vt_thresholds.alone_above", { percent: "50" });
+      const from = localize(language, "vt_thresholds.alone_from", { percent: "50" });
+      expect(above).toContain("50 %");
+      expect(above).not.toEqual(from);
+    }
+    expect(localize("en", "vt_thresholds.alone_above", { percent: "50" })).toContain("above 50 %");
+  });
+
   it("lists nothing without control or from an older plugin", () => {
     expect(roomsNotAlone(judged(null))).toEqual([]);
     expect(roomsNotAlone(judged(undefined))).toEqual([]);

@@ -27,8 +27,10 @@ VT's rule, as VT 10.6.5 judges it (verified in its source, ``vendor/``):
 VT's duty cap (``max_on_percent``, in VT's YAML) can keep a zone below the share found here; it
 is not in what VT hands over and is not seen.
 
-So for each zone: "yes" (it calls the boiler whenever it heats), "from X %" of its demand, "never"
-(it waits for other rooms) or "unknown", with which threshold decides; a threshold not known is
+So for each zone: "yes" (it calls the boiler whenever it heats), "from X %" of its demand (VT's
+``>=``: the power threshold), "above X %" (strictly: spread switches against the device
+threshold), "never" (it waits for other rooms) or "unknown", with which threshold decides; at the
+same share "from" calls more readily than "above". A threshold not known is
 not judged — the answer then rests on the other and says so (``partial``). And the wait: the time
 the zone spends at full demand while VT's helper is off, over the last day and week, from the
 history the monitor keeps. No Home Assistant imports.
@@ -56,7 +58,8 @@ class CallAnswer(StrEnum):
     """Whether a zone calls the boiler by itself."""
 
     YES = "yes"  # whenever it heats
-    FROM = "from"  # from a share of its demand on
+    FROM = "from"  # from a share of its demand on, that share included (VT's ``>=``)
+    ABOVE = "above"  # only above a share of its demand, not at it (spread switches)
     NEVER = "never"  # never: it waits for other rooms
     UNKNOWN = "unknown"  # the threshold or the zone's settings are not known
 
@@ -87,8 +90,8 @@ class ZoneLoad:
 
 @dataclass(frozen=True, slots=True)
 class ThresholdCall:
-    """One threshold's answer for a zone: ``from_demand`` (0 to 1) with ``FROM``; ``off``: the
-    threshold is 0."""
+    """One threshold's answer for a zone: ``from_demand`` (0 to 1) with ``FROM`` and ``ABOVE``;
+    ``off``: the threshold is 0."""
 
     answer: CallAnswer
     from_demand: float | None = None
@@ -119,8 +122,8 @@ def by_devices(zone: ZoneLoad, threshold: int | None) -> ThresholdCall:
         return ThresholdCall(CallAnswer.NEVER)
     if threshold == 1 or not zone.staggered:
         return ThresholdCall(CallAnswer.YES)
-    # Spread switches: ``threshold`` of them are on at once above this share of demand.
-    return ThresholdCall(CallAnswer.FROM, (threshold - 1) / zone.devices)
+    # Spread switches: ``threshold`` of them are on at once only above this share of demand.
+    return ThresholdCall(CallAnswer.ABOVE, (threshold - 1) / zone.devices)
 
 
 def by_power(zone: ZoneLoad, threshold_w: float | None) -> ThresholdCall:
@@ -137,10 +140,14 @@ def by_power(zone: ZoneLoad, threshold_w: float | None) -> ThresholdCall:
     return ThresholdCall(CallAnswer.FROM, threshold_w / power)
 
 
-def _rank(found: ThresholdCall) -> float:
+_CALLING = (CallAnswer.YES, CallAnswer.FROM, CallAnswer.ABOVE)
+
+
+def _rank(found: ThresholdCall) -> tuple[float, bool]:
     """Of the thresholds that let a zone call, lower calls more readily: yes (at any demand),
-    then the lower share."""
-    return 0.0 if found.from_demand is None else found.from_demand
+    then the lower share — "from" before "above" at the same share."""
+    share = 0.0 if found.from_demand is None else found.from_demand
+    return share, found.answer is CallAnswer.ABOVE
 
 
 def zone_call(zone: ZoneLoad, thresholds: VtThresholds) -> ZoneCall:
@@ -148,11 +155,7 @@ def zone_call(zone: ZoneLoad, thresholds: VtThresholds) -> ZoneCall:
     devices = by_devices(zone, thresholds.devices)
     power = by_power(zone, thresholds.power_w)
     judged = {DEVICES: devices, POWER: power}
-    calling = {
-        name: found
-        for name, found in judged.items()
-        if found.answer in (CallAnswer.YES, CallAnswer.FROM)
-    }
+    calling = {name: found for name, found in judged.items() if found.answer in _CALLING}
     unknown = [name for name, found in judged.items() if found.answer is CallAnswer.UNKNOWN]
     if calling:
         name = min(calling, key=lambda key: _rank(calling[key]))

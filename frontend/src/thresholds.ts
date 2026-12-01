@@ -55,12 +55,13 @@ export function thresholdRows(installation: Installation, states: Record<string,
 }
 
 /** A room that cannot start the boiler by itself (I16.3): never, or only from a share of its
- * demand; with the seconds it waited at full demand while VT did not call the boiler, over the
- * last 24 h and 7 days (`null`: not known). */
+ * demand ("from", that share included) or above it ("above", strictly); with the seconds it
+ * waited at full demand while VT did not call the boiler, over the last 24 h and 7 days (`null`:
+ * not known). */
 export interface AloneRow {
   entityId: string;
   name: string;
-  answer: "never" | "from";
+  answer: "never" | "from" | "above";
   fromPercent: number | null;
   daySeconds: number | null;
   weekSeconds: number | null;
@@ -77,17 +78,19 @@ export function roomsNotAlone(installation: Installation): AloneRow[] {
   const zones = installation.zones_call?.zones ?? [];
   const rows: AloneRow[] = [];
   for (const zone of zones) {
-    if (zone.answer !== "never" && zone.answer !== "from") continue;
+    if (zone.answer !== "never" && zone.answer !== "from" && zone.answer !== "above") continue;
     rows.push({
       entityId: zone.entity_id,
       name: zone.name,
       answer: zone.answer,
-      fromPercent: zone.answer === "from" ? zone.from_percent : null,
+      fromPercent: zone.answer === "never" ? null : zone.from_percent,
       daySeconds: waited(zone.day),
       weekSeconds: waited(zone.week),
     });
   }
-  const rank = (row: AloneRow) => (row.answer === "never" ? 101 : (row.fromPercent ?? 100));
+  // The rooms that need most first: never, then the higher share — above it before from it.
+  const rank = (row: AloneRow) =>
+    row.answer === "never" ? 102 : (row.fromPercent ?? 100) + (row.answer === "above" ? 0.5 : 0);
   return rows.sort((a, b) => rank(b) - rank(a) || a.name.localeCompare(b.name));
 }
 

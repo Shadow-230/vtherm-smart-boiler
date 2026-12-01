@@ -276,7 +276,7 @@
     ];
     const room = (entity_id, pl, en, answer, from_percent, waits) => ({
       entity_id, name: lang === "pl" ? pl : en, answer, from_percent,
-      decided_by: answer === "yes" ? "devices" : answer === "from" ? "power" : null,
+      decided_by: answer === "yes" || answer === "above" ? "devices" : answer === "from" ? "power" : null,
       partial: alone === "partial" && answer === "never",
       day: waits ? waits[0] : null, week: waits ? waits[1] : null,
     });
@@ -289,7 +289,7 @@
       zones: [
         room(zones[0], "Salon (podłogówka przy oknie tarasowym)", "Living room (underfloor by the patio door)", "never", null, wait(100, 555)),
         room(zones[1], "Sypialnia", "Bedroom", "yes", null, wait(0, 0)),
-        room(zones[2], "Pokój dziecka", "Kids' room", "from", 67, wait(12, 70)),
+        room(zones[2], "Pokój dziecka", "Kids' room", "above", 50, wait(12, 70)),
         room(zones[3], "Kuchnia", "Kitchen", "never", null, wait(125, 690)),
         room(zones[4], "Łazienka", "Bathroom", "from", 80, null),
       ],

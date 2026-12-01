@@ -521,6 +521,7 @@
     "alone_title": "Pokoje, które same nie włączą kotła",
     "alone_never": "nigdy samodzielnie",
     "alone_from": "samodzielnie dopiero od {percent} % grzania",
+    "alone_above": "samodzielnie dopiero powyżej {percent} % grzania",
     "alone_wait": "czekanie przy pełnym grzaniu: {day} w 24 h, {week} w 7 dni",
     "alone_wait_unknown": "czas czekania jeszcze nieznany",
     "alone_hint": "VT włącza kocioł dopiero po osiągnięciu któregoś progu powyżej: te pokoje grzeją, gdy wołają też inne. Tylko informacja.",

@@ -136,12 +136,13 @@ export interface ZoneWait {
 }
 
 /** One room's answer: can it call the boiler by itself (I16.3). `from_percent`: the share of
- * its demand it calls from; `partial`: one threshold is not known and the other does not let it
- * call. */
+ * its demand it calls from ("from": that share included, VT's `>=`; "above": only above it, as
+ * for switches VT spreads over its cycle); `partial`: one threshold is not known and the other
+ * does not let it call. */
 export interface ZoneCallInfo {
   entity_id: string;
   name: string;
-  answer: "yes" | "from" | "never" | "unknown";
+  answer: "yes" | "from" | "above" | "never" | "unknown";
   from_percent: number | null;
   decided_by: "devices" | "power" | null;
   partial: boolean;
