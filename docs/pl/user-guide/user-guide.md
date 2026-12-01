@@ -125,7 +125,7 @@ temperatury projektowej starej krzywej do +15 °C na zewnątrz woda zmienia się
 0,7 °C (o 1,6 °C dla krzywej prostej, z wykładnikiem 1); w zimniejsze dni, do −25 °C, nigdy nie
 jest chłodniejsza niż wcześniej. Powyżej +15 °C, gdy ciepła potrzeba mało, różnica może być
 większa. Liczby krzywej zmienia się teraz na stronie Kocioł. Encje ciepłej wody
-kotła wybierz w **Sygnałach kotła**; encję pozostałą po nastawie ciepłej wody wtyczki można
+kotła wybierz w sekcji **Ciepła woda**; encję pozostałą po nastawie ciepłej wody wtyczki można
 usunąć. Pierwszy start po aktualizacji raz czyta całą historię. Kocioł zapisany jako „nie
 kondensacyjny” dostaje naprawę „Sterowanie czeka: czy kocioł jest niskotemperaturowy, czy
 standardowy?”, a sterowanie temperaturą wody czeka na Twoją odpowiedź. Ostrzeżenie spalin
@@ -686,7 +686,7 @@ Rozróżnianie, czy kocioł grzał dom, czy wodę, od niej nie zależy.
 załączania: zasobnik jest ładowany, gdy spadnie tyle poniżej zadanej, aż do niej dojdzie. Wtyczka
 pokazuje, jak zachowuje się kocioł. Do ciepłej wody zapisuje tylko we własnym „grzej wodę teraz”
 ([niżej](#grzej-wodę-teraz)), przez Twoją encję zadanej, i przywraca wartość. Nigdy nie włącza ani
-nie wyłącza ciepłej wody i nie ma harmonogramu. W **Sygnałach kotła** możesz wskazać, każde
+nie wyłącza ciepłej wody i nie ma harmonogramu. W sekcji **Ciepła woda** możesz wskazać, każde
 opcjonalnie i tylko tam, gdzie kocioł grzeje ciepłą wodę:
 
 - **Temperaturę ciepłej wody** — w zasobniku albo na wyjściu kotła dwufunkcyjnego (OpenTherm ID
@@ -1364,8 +1364,9 @@ Co kocioł robi po oddaniu sterowania, zależy od twojej instalacji: zobacz
 
 ### 6.2 Zmiany z zewnątrz
 
-Każdy zapis jest odczytywany z powrotem — z encji wskazanych w **Sygnałach kotła** jako **Nastawa
-c.o. odebrana przez kocioł** i, jeśli jest wskazany, **Odczyt zwrotny włączenia ogrzewania**.
+Każdy zapis jest odczytywany z powrotem — z encji wskazanych w sekcji **Ogrzewanie** jako
+**Nastawa c.o. odebrana przez kocioł** i, jeśli jest wskazane, **Włączenie grzania odebrane przez
+kocioł**.
 Wtyczka pokazuje wartość potwierdzoną przez kocioł albo
 „nieznana” — nigdy wartość, o którą prosiła. Gdy odczyt zwrotny pokazuje coś, czego wtyczka nie
 zapisała, przypisuje to do jednego z czterech rodzajów:

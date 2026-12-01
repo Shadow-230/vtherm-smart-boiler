@@ -111,7 +111,7 @@ curve's design outdoor temperature up to +15 °C the water stays within about 0.
 was (1.6 °C for a straight curve, exponent 1); on colder days, down to −25 °C, it is never lower
 than before. Above +15 °C, where little heat is needed, the difference can be larger. The curve's
 numbers are changed on the Boiler page now. Pick the boiler's own hot-water
-entities in **Boiler signals**; an entity left from the plugin's own hot-water setpoint can be
+entities in **Hot water**; an entity left from the plugin's own hot-water setpoint can be
 deleted. The first start after the update reads the history in full once. A boiler stored as "not
 condensing" gets the repair "Control waits: is the boiler low-temperature or standard?", and
 water-temperature control waits for your answer. A flue-gas warning you set yourself gets the
@@ -644,7 +644,7 @@ told apart as heating or hot water does not depend on it.
 switch-on difference: a tank is charged when it falls that far below the setpoint, until it
 reaches it. The plugin shows how the boiler behaves. It writes to hot water only in its built-in
 "heat now" ([below](#heat-now)), through your own setpoint entity, and puts the value back. It
-never switches hot water on or off, and it has no schedule. In **Boiler signals** you can pick,
+never switches hot water on or off, and it has no schedule. In **Hot water** you can pick,
 each optional and only where the boiler heats hot water:
 
 - **Hot-water temperature** — the tank's, or a combi's outlet (OpenTherm ID 26; on the OTGW
@@ -1297,8 +1297,8 @@ What the boiler does after a hand-back depends on your installation: see
 
 ### 6.2 Changes seen from outside
 
-Every write is read back — from the entities mapped in **Boiler signals** as **Heating setpoint
-the boiler received** and, if mapped, **Heating on/off read-back**. The plugin shows the value
+Every write is read back — from the entities mapped in **Heating** as **Heating setpoint the
+boiler received** and, if mapped, **Heating on/off the boiler received**. The plugin shows the value
 the boiler confirmed, or "unknown" — never
 the value it asked for. When the read-back shows something the plugin did not write, it sorts it
 into one of four kinds:
