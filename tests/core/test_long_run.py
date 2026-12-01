@@ -549,18 +549,27 @@ def airing(
 def test_a_room_falling_short_during_a_neighbours_short_airing_is_tagged() -> None:
     """The owner's corridor beside the bathroom: a room that falls short while another room's
     window is open is tagged "perhaps a neighbour's window" and does not count towards "the
-    water too cool". A 5-min airing pauses nothing: the room short all along still counts, but
-    alone it is one room's finding. Without the airing, both count: the water too cool."""
-    window = airing(HOUR, 5)
+    water too cool" — until that room's hold ends: still short then, it is judged as any other.
+    A 5-min airing pauses nothing: the room short all along still counts, but alone it is one
+    room's finding. Without the airing, both count: the water too cool."""
+    opened = 2.9 * HOUR
+    window = airing(opened, 5, back_after=20 * MIN)  # back near its temperature 25 min on
 
     def rooms(now: float) -> list[RoomLook]:
-        corridor = look("a", 20.0, short=True) if now >= HOUR + 2 * MIN else look("a", 21.0)
+        cold = now >= opened + 2 * MIN
+        corridor = look("a", 20.0, short=True) if cold else look("a", 21.0)
         return [corridor, look("b", 19.5, short=True), window(now)]
 
     state = burn(3.1, rooms)
     assert (state.found, state.rooms_named) == (NOT_WARMING, ("a", "b"))
     assert state.neighbour_window == ("a",)
     assert state.paused_by == ()
+    back = opened + 25 * MIN
+    state = burn((back - T - 2 * MIN) / HOUR, rooms, start=T + MIN, state=state)
+    assert state.neighbour_window == ("a",)  # its hold still runs
+    state = burn(2 / 60, rooms, start=back - MIN, state=state)
+    assert state.neighbour_window == ()
+    assert (state.found, state.rooms_named) == (COOL, ("a", "b"))
 
     def no_airing(now: float) -> list[RoomLook]:
         return [*rooms(now)[:2], look("c", 21.0)]
@@ -717,32 +726,35 @@ def test_request_cycles_are_separate_runs() -> None:
 
 
 @pytest.mark.parametrize(
-    ("vt_called", "setpoint", "ch_active", "asking"),
+    ("vt_called", "setpoint", "asking"),
     [
-        (False, 45.0, True, False),
-        (True, 45.0, False, False),
-        (True, 21.0, True, False),
-        (None, 20.9, None, False),
-        (True, 45.0, True, True),
-        (None, 45.0, None, True),
-        (None, None, None, None),
+        (False, 45.0, False),
+        (True, 21.0, False),
+        (None, 20.9, False),
+        (True, 45.0, True),
+        (True, None, True),
+        (None, 45.0, True),
+        (None, None, None),
     ],
     ids=[
         "vt_not_calling",
-        "ch_not_active",
         "setpoint_at_a_target",
         "setpoint_below",
-        "all_ask",
+        "both_ask",
+        "vt_calls",
         "setpoint_asks",
         "nothing_known",
     ],
 )
 def test_what_asks_for_heat(
-    vt_called: bool | None, setpoint: float | None, ch_active: bool | None, asking: bool | None
+    vt_called: bool | None, setpoint: float | None, asking: bool | None
 ) -> None:
-    """Nothing asks for heat when VT's central boiler does not call, the boiler's CH is not
-    active, or the CH setpoint is no warmer than the warmest room's target (21 °C here)."""
-    assert asks_for_heat(vt_called, setpoint, ch_active, [20.0, 21.0, None]) is asking
+    """Nothing asks for heat when VT's central boiler does not call, or the CH setpoint is no
+    warmer than the warmest room's target (21 °C here). The boiler's own "CH active" is not
+    read: on many boilers it follows the burner and falls at every flame-off — it would end
+    every run at every pause, and a boiler cycling under a standing request is the same case
+    (F10)."""
+    assert asks_for_heat(vt_called, setpoint, [20.0, 21.0, None]) is asking
 
 
 def test_a_tank_charge_inside_the_window_does_not_reach_the_setpoint_for_the_rooms() -> None:

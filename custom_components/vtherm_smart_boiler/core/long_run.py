@@ -11,8 +11,8 @@ a standing request while the rooms stay short is the same case — Salford's tes
 lost comfort at a low flow; Bennett: cycling from the minimum output against the demand). A
 flame-off while nothing asks for heat ends it, whatever its length (I16.1: the owner's house had
 eleven request cycles stitched into one run): VT's central boiler not calling, the CH setpoint no
-warmer than the warmest room's target — water that cannot warm a room asks for no heat —, or the
-boiler's CH not active (``asks_for_heat``). The flame unknown ends it too.
+warmer than the warmest room's target — water that cannot warm a room asks for no heat
+(``asks_for_heat``). The flame unknown ends it too.
 
 **The rooms** the caller counts — heating, known, not warmed by foreign heat — are each judged
 over their own window: ``LONG_RUN_S``, ``UNDERFLOOR_RUN_S`` for an underfloor room. For a while a
@@ -45,7 +45,8 @@ thresholds as read (``READING_TOLERANCE_K``): a rise of 0.2 from 19.0 to 19.2 is
      — never the curve's (the owner's decision 3 of 2026-12-01);
 
    a room that fell short while another room's window was open or in its hold is tagged "perhaps
-   a neighbour's window" and never counts towards the water too cool;
+   a neighbour's window" and does not count towards the water too cool until that room's hold
+   ends; still short then, it is judged as any other;
 3. every room over its setpoint by at least ``TOO_HOT_K`` for ``TOO_HOT_S`` → the water too hot,
    lower the curve (information);
 4. otherwise nothing — rooms at their setpoints is the aim (scope §3, principle 14); whether the
@@ -138,8 +139,8 @@ class RoomWatch:
     temperature and target; since when it warms back after its target was raised; its window
     open since ``open_since``, or closed at ``closed_at`` while the room is not back near
     ``before``, its temperature before the opening; whether this opening lasted longer than
-    ``WINDOW_PAUSE_S``; whether it is short now, and whether it fell short while another room's
-    window was open or in its hold (``neighbour``)."""
+    ``WINDOW_PAUSE_S``; whether it is short now, and the other rooms whose window was open or in
+    its hold when it fell short, while that lasts (``neighbours``)."""
 
     temperature: float | None = None
     target: float | None = None
@@ -149,7 +150,13 @@ class RoomWatch:
     closed_at: float | None = None
     long_open: bool = False
     short: bool = False
-    neighbour: bool = False
+    neighbours: tuple[str, ...] = ()
+
+    @property
+    def neighbour(self) -> bool:
+        """Perhaps a neighbour's window: it fell short while another room's window was open or
+        in its hold, and that room's hold has not ended."""
+        return bool(self.neighbours)
 
     @property
     def window(self) -> bool:
@@ -210,18 +217,18 @@ class LongRun:
 
 
 def asks_for_heat(
-    vt_called: bool | None,
-    setpoint: float | None,
-    ch_active: bool | None,
-    targets: Iterable[float | None],
+    vt_called: bool | None, setpoint: float | None, targets: Iterable[float | None]
 ) -> bool | None:
     """Whether anything asks the boiler for heat for the rooms now (I16.1): ``False`` when VT's
-    central boiler does not call (its helper off), the CH setpoint is no warmer than the warmest
-    room's target, or the boiler's CH is not active; ``True`` when one of them is known and none
-    says so; ``None`` when none is known."""
-    if vt_called is False or ch_active is False or _no_request(setpoint, targets):
+    central boiler does not call (its helper off), or the CH setpoint is no warmer than the
+    warmest room's target; ``True`` when one of them is known and neither says so; ``None``
+    when neither is known. The boiler's own "CH active" is not read: on many boilers (an
+    OpenTherm gateway's) it follows the burner and falls at every flame-off, which would end
+    every run at every pause — a boiler cycling under a standing request is the same case
+    (F10)."""
+    if vt_called is False or _no_request(setpoint, targets):
         return False
-    if vt_called is None and ch_active is None and (setpoint is None or not _known(targets)):
+    if vt_called is None and (setpoint is None or not _known(targets)):
         return None
     return True
 
@@ -336,17 +343,22 @@ def _watch_rooms(
     kept: Mapping[str, RoomWatch], now: float, rooms: Sequence[RoomLook]
 ) -> dict[str, RoomWatch]:
     """Each room's window and target after a look, then whether it fell short while another
-    room's window was open or in its hold: a room that falls short now is tagged by the others'
-    windows now, and keeps its tag while it stays short."""
+    room's window was open or in its hold: a room that falls short now is tagged by the rooms
+    whose window is open or held now, and keeps its tag while it stays short and one of them is
+    still open or held — a room no longer handed over has ended its hold."""
     own = {room.zone_id: _watch_room(kept.get(room.zone_id), now, room) for room in rooms}
+    windows = {zone for zone, watch in own.items() if watch.window}
     result: dict[str, RoomWatch] = {}
     for room in rooms:
         watch = own[room.zone_id]
         if not room.short:
-            watch = replace(watch, short=False, neighbour=False)
+            watch = replace(watch, short=False, neighbours=())
         elif not watch.short:  # it falls short now
-            others = any(other.window for zone, other in own.items() if zone != room.zone_id)
-            watch = replace(watch, short=True, neighbour=others)
+            others = tuple(sorted(windows - {room.zone_id}))
+            watch = replace(watch, short=True, neighbours=others)
+        else:
+            still = tuple(zone for zone in watch.neighbours if zone in windows)
+            watch = replace(watch, neighbours=still)
         result[room.zone_id] = watch
     return result
 

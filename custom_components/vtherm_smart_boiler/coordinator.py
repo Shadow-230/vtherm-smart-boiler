@@ -1840,8 +1840,8 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         kept for 0.4's tuning, the correction's hours at its limit among them. A room whose
         temperature is not trusted is not judged (I12, decision 8). I16.1: a room VT holds off —
         for its window, say — is watched for its window only; an underfloor room as its circuit
-        lists it; whether anything asks for heat — VT's call as its helper shows it, the setpoint,
-        the boiler's CH active — and whether the tank charges."""
+        lists it; whether anything asks for heat — VT's call as its helper shows it, the setpoint —
+        and whether the tank charges."""
         underfloor = {z.zone_id for z in installation.zones if z.emitter is EmitterType.UNDERFLOOR}
         # A room whose window hold runs is kept watched, though VT has not turned it back on yet.
         holding = {zone for zone, watch in self.long_run.watch if watch.window}
@@ -1865,7 +1865,6 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         asking = asks_for_heat(
             None if helper is None else _vt_call(self.hass.states.get(helper)),
             setpoint,
-            snapshot.flag(Signal.CH_ACTIVE, self._max_age(Signal.CH_ACTIVE)),
             [room.target for room in rooms],
         )
         before = self.long_run

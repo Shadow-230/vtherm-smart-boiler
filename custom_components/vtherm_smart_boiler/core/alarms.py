@@ -36,7 +36,7 @@ from itertools import pairwise
 from .cycles import ClassifiedBurn
 from .installation import Circuit, CircuitControl
 from .metrics import CH_KINDS
-from .readings import ZONE_OPEN, ZoneState
+from .readings import READING_TOLERANCE_K, ZONE_OPEN, ZoneState
 from .series import Series, duration_where
 
 MIN = 60.0
@@ -492,7 +492,7 @@ def _short_of_setpoint(
     water, target = flow.value_at(end), setpoint.value_at(end)
     if water is None or target is None:
         return False  # mapped but unknown at its end: not counted
-    return water < target - SETPOINT_REACHED_K
+    return water < target - SETPOINT_REACHED_K - READING_TOLERANCE_K  # as read (I16.1)
 
 
 def _asked_throughout(demand: Series[bool] | None, start: float, end: float) -> bool:
