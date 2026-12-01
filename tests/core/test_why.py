@@ -1,6 +1,7 @@
 """Why the boiler did it (I16.2, the owner's decision 4 of 2026-12-01): the evidence of an event,
-a small record any event kind can use — facts with their units, and a row per room — bounded,
-kept and read back with the journal's entry, its names left out for the diagnostics."""
+a small record any event kind can use — facts with their units, a row per room and, for frequent
+starts (I16.4), a row per start — bounded, kept and read back with the journal's entry, its names
+left out for the diagnostics."""
 
 from __future__ import annotations
 
@@ -10,6 +11,7 @@ from custom_components.vtherm_smart_boiler.core.why import (
     FACTS_MAX,
     ROW_FACTS_MAX,
     ROWS_MAX,
+    STARTS_MAX,
     TEXT_MAX,
     Fact,
     Row,
@@ -23,13 +25,13 @@ from custom_components.vtherm_smart_boiler.core.why import (
 
 
 def test_the_bounds() -> None:
-    """Provisional (K4): a record stays small whatever the house — 16 facts, 24 rooms of 8
-    facts each, texts of 64 characters."""
-    assert (FACTS_MAX, ROWS_MAX, ROW_FACTS_MAX, TEXT_MAX) == (16, 24, 8, 64)
+    """Provisional (K4): a record stays small whatever the house — 20 facts, 24 rooms and 24
+    starts of 8 facts each, texts of 64 characters."""
+    assert (FACTS_MAX, ROWS_MAX, STARTS_MAX, ROW_FACTS_MAX, TEXT_MAX) == (20, 24, 24, 8, 64)
 
 
 def test_a_record_past_its_bounds_is_cut_and_says_how_many_rooms() -> None:
-    facts = [Fact(f"f{k}", float(k), Unit.TEMPERATURE) for k in range(20)]
+    facts = [Fact(f"f{k}", float(k), Unit.TEMPERATURE) for k in range(25)]
     rows = [
         Row(f"climate.r{k}", "x" * 100, tuple(Fact(f"c{j}", 1.0, Unit.PERCENT) for j in range(9)))
         for k in range(30)
@@ -120,3 +122,60 @@ def test_the_diagnostics_leave_the_rooms_names_out() -> None:
     why = Why(rows=(Row("climate.living", "Nursery", (Fact("deficit", 0.6, Unit.DIFFERENCE),)),))
     stored = why_to_stored(without_names(why))
     assert stored["rows"] == [{"key": "climate.living", "facts": [["deficit", 0.6, "difference"]]}]
+
+
+def test_the_starts_past_their_bound_keep_the_newest_and_say_how_many() -> None:
+    """I16.4: a start per row, in time order; past ``STARTS_MAX`` the oldest are left out and
+    counted — the newest tell most of a window that is still going on."""
+    starts = tuple(
+        Row(str(1000 + k), "", (Fact("at", 1000.0 + k, Unit.MOMENT),)) for k in range(30)
+    )
+    why = bounded(Why(starts=starts))
+    assert len(why.starts) == STARTS_MAX
+    assert why.starts[0].key == "1006"
+    assert why.starts[-1].key == "1029"
+    assert why.starts_cut == 6
+    assert why.cut == 0
+
+
+def test_counts_powers_and_starts_kept_and_read_back() -> None:
+    """I16.4: a count and a power (W) kept whole; the starts as their own table, the count of
+    those left out with them; a record without starts stores none."""
+    why = Why(
+        facts=(Fact("starts", 14.0, Unit.COUNT), Fact("vt_power", 799.6, Unit.POWER)),
+        starts=(
+            Row(
+                "1000",
+                "",
+                (Fact("at", 1000.0, Unit.MOMENT), Fact("trigger", "call", Unit.CODE)),
+            ),
+        ),
+        starts_cut=3,
+    )
+    stored = why_to_stored(why)
+    assert stored["facts"] == [["starts", 14.0, "count"], ["vt_power", 800.0, "power"]]
+    assert stored["starts"] == [
+        {"key": "1000", "facts": [["at", 1000.0, "moment"], ["trigger", "call", "code"]]}
+    ]
+    assert stored["starts_cut"] == 3
+    back = why_from_stored(stored)
+    assert back is not None
+    assert back.starts == why.starts
+    assert back.starts_cut == 3
+    assert why_to_stored(back) == stored
+    plain = why_to_stored(Why())
+    assert "starts" not in plain
+    assert "starts_cut" not in plain
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        {"starts": "x"},
+        {"starts": [{"key": 1, "facts": []}]},
+        {"starts": [{"key": "1", "facts": [["at", "noon", "moment"]]}]},
+        {"starts_cut": -1},
+    ],
+)
+def test_starts_that_cannot_be_read_leave_the_record_out(raw: object) -> None:
+    assert why_from_stored(raw) is None

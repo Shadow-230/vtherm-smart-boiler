@@ -4,15 +4,16 @@ look.
 
 A small record any event kind can use: its facts — each a key, a value and its unit — and its
 rows, one per room: the room's zone, its name and its own facts. The long burn and "rooms keep
-calling" fill it (``core.long_run``, ``core.stops``); frequent starts next (I16.4). Temperatures
+calling" fill it (``core.long_run``, ``core.stops``); frequent starts too (I16.4,
+``core.starts``), with a table of its own: one row per start, its moment as its key. Temperatures
 in °C, differences in kelvin, durations in seconds, moments in seconds since the epoch, shares in
-percent; a code is worded by the page; a fact may name rows by their keys. The page shows each in
-Home Assistant's unit.
+percent, powers in watts, counts whole; a code is worded by the page; a fact may name rows by
+their keys. The page shows each in Home Assistant's unit.
 
-Bounded, whatever the house: ``FACTS_MAX`` facts, ``ROWS_MAX`` rows of ``ROW_FACTS_MAX`` facts,
-texts cut at ``TEXT_MAX``; the rows past the cap are counted (``cut``). The journal keeps it on
-its newest ``core.journal.WHY_MAX`` entries. Every value provisional (K4). No Home Assistant
-imports.
+Bounded, whatever the house: ``FACTS_MAX`` facts, ``ROWS_MAX`` rows and ``STARTS_MAX`` starts of
+``ROW_FACTS_MAX`` facts, texts cut at ``TEXT_MAX``; the rows past the cap are counted (``cut``),
+and the oldest starts past it (``starts_cut``). The journal keeps it on its newest
+``core.journal.WHY_MAX`` entries. Every value provisional (K4). No Home Assistant imports.
 """
 
 from __future__ import annotations
@@ -22,8 +23,9 @@ from dataclasses import dataclass, replace
 from enum import StrEnum
 from typing import Any
 
-FACTS_MAX = 16
+FACTS_MAX = 20  # I16.4: frequent starts tell their split, its cause and what is known of it
 ROWS_MAX = 24  # a house rarely has more rooms on VT; past it, the rest are counted
+STARTS_MAX = 24  # two an hour above the alarm's own limit; past it, the oldest are counted
 ROW_FACTS_MAX = 8
 TEXT_MAX = 64
 
@@ -36,6 +38,8 @@ class Unit(StrEnum):
     MOMENT = "moment"  # seconds since the epoch
     CODE = "code"  # a code the page words
     ROWS = "rows"  # the rows it names, by their keys
+    COUNT = "count"  # a whole number
+    POWER = "power"  # W
 
 
 type Value = float | str | tuple[str, ...] | None
@@ -47,6 +51,8 @@ _DIGITS = {
     Unit.DURATION: 0,
     Unit.PERCENT: 1,
     Unit.MOMENT: 0,
+    Unit.COUNT: 0,
+    Unit.POWER: 0,
 }
 
 
@@ -71,19 +77,26 @@ class Why:
     facts: tuple[Fact, ...] = ()
     rows: tuple[Row, ...] = ()
     cut: int = 0  # the rows left out past ``ROWS_MAX``
+    # I16.4: one row per start, in time order, its moment as its key; the oldest left out past
+    # ``STARTS_MAX``, counted.
+    starts: tuple[Row, ...] = ()
+    starts_cut: int = 0
 
 
 def bounded(why: Why) -> Why:
     """The record within its bounds."""
-    rows = tuple(
-        Row(_text(row.key), _text(row.label), tuple(_fact(f) for f in row.facts[:ROW_FACTS_MAX]))
-        for row in why.rows[:ROWS_MAX]
-    )
+    starts = why.starts[-STARTS_MAX:] if why.starts else ()
     return Why(
         tuple(_fact(fact) for fact in why.facts[:FACTS_MAX]),
-        rows,
+        tuple(_row(row) for row in why.rows[:ROWS_MAX]),
         why.cut + max(0, len(why.rows) - ROWS_MAX),
+        tuple(_row(row) for row in starts),
+        why.starts_cut + max(0, len(why.starts) - STARTS_MAX),
     )
+
+
+def _row(row: Row) -> Row:
+    return Row(_text(row.key), _text(row.label), tuple(_fact(f) for f in row.facts[:ROW_FACTS_MAX]))
 
 
 def without_names(why: Why) -> Why:
@@ -116,13 +129,22 @@ def _kept(fact: Fact) -> list[Any]:
 
 def why_to_stored(why: Why) -> dict[str, Any]:
     stored: dict[str, Any] = {"facts": [_kept(fact) for fact in why.facts]}
-    stored["rows"] = [
-        {"key": row.key, **({"label": row.label} if row.label else {}), "facts": _facts(row.facts)}
-        for row in why.rows
-    ]
+    stored["rows"] = [_kept_row(row) for row in why.rows]
     if why.cut:
         stored["cut"] = why.cut
+    if why.starts:
+        stored["starts"] = [_kept_row(row) for row in why.starts]
+    if why.starts_cut:
+        stored["starts_cut"] = why.starts_cut
     return stored
+
+
+def _kept_row(row: Row) -> dict[str, Any]:
+    return {
+        "key": row.key,
+        **({"label": row.label} if row.label else {}),
+        "facts": _facts(row.facts),
+    }
 
 
 def _facts(facts: Sequence[Fact]) -> list[list[Any]]:
@@ -134,11 +156,21 @@ def why_from_stored(raw: object) -> Why | None:
     if not isinstance(raw, Mapping):
         return None
     facts = _read_facts(raw.get("facts", []))
-    rows_raw, cut = raw.get("rows", []), raw.get("cut", 0)
-    if facts is None or not isinstance(rows_raw, list) or not _count(cut):
+    rows = _read_rows(raw.get("rows", []))
+    starts = _read_rows(raw.get("starts", []))
+    cut, starts_cut = raw.get("cut", 0), raw.get("starts_cut", 0)
+    if facts is None or rows is None or starts is None or not _count(cut):
+        return None
+    if not _count(starts_cut):
+        return None
+    return bounded(Why(facts, rows, int(cut), starts, int(starts_cut)))
+
+
+def _read_rows(raw: object) -> tuple[Row, ...] | None:
+    if not isinstance(raw, list):
         return None
     rows: list[Row] = []
-    for item in rows_raw:
+    for item in raw:
         if not isinstance(item, Mapping):
             return None
         key, label = item.get("key"), item.get("label", "")
@@ -146,7 +178,7 @@ def why_from_stored(raw: object) -> Why | None:
         if not isinstance(key, str) or not isinstance(label, str) or row_facts is None:
             return None
         rows.append(Row(key, label, row_facts))
-    return bounded(Why(facts, tuple(rows), int(cut)))
+    return tuple(rows)
 
 
 def _count(value: object) -> bool:

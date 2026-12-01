@@ -78,7 +78,9 @@ class ZoneLoad:
     """What VT counts of one zone, from its thermostat's settings: how many devices it drives,
     its configured power in watts (``None`` or 0: none), whether VT spreads its devices over its
     cycle (switches), and whether its power follows its demand (``False``: all of it while
-    active, a plain over_climate). ``known``: VT has handed its settings over."""
+    active, a plain over_climate). ``known``: VT has handed its settings over. I16.4: its cycle
+    and its minimal activation (the shortest "on" VT gives it), in seconds, where its settings
+    give them — what the why of frequent starts tells of VT's set-up."""
 
     zone_id: str
     known: bool = False
@@ -86,6 +88,8 @@ class ZoneLoad:
     power_w: float | None = None
     staggered: bool = False
     follows_demand: bool = True
+    cycle_s: float | None = None
+    min_on_s: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
