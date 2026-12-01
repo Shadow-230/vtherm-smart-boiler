@@ -194,8 +194,10 @@ export function circuitKind(circuit: CircuitInfo): CircuitKind {
  * straight from the boiler only where it feeds underfloor rooms alone — radiators, or both kinds
  * on one circuit (its tee into the two branches), take the boiler's pump only. A circuit behind a
  * fixed thermostatic valve or another automation's mixer is drawn with its mixer, and so with its
- * pump, as before. */
-export function ownPump(kind: CircuitKind, emitters: Emitter[]): boolean {
+ * pump, as before. With one circuit (`alone`) there is one pump, the boiler's, whatever the circuit
+ * (the owner, 2026-12-01). */
+export function ownPump(kind: CircuitKind, emitters: Emitter[], alone = false): boolean {
+  if (alone) return false;
   if (kind !== "direct") return true;
   return emitters.length === 1 && emitters[0] === "floor";
 }
@@ -343,8 +345,15 @@ function returnOf(c: CircuitDraw): number {
 
 /** The leftmost x a circuit's drawing reaches, its strokes included: a mixer's bypass, else its
  * emitters, or its pump where it has one, else its supply pipe. */
-function leftOf(kind: CircuitKind, emitters: Emitter[], cx: number, width: number, branches?: Branches): number {
-  const supply = ownPump(kind, emitters) ? cx - 25 - 13.75 : cx - 25 - 3.5;
+function leftOf(
+  kind: CircuitKind,
+  emitters: Emitter[],
+  cx: number,
+  width: number,
+  alone: boolean,
+  branches?: Branches,
+): number {
+  const supply = ownPump(kind, emitters, alone) ? cx - 25 - 13.75 : cx - 25 - 3.5;
   if (kind !== "direct") return bypassOf(cx, width) - 3.5;
   if (branches) return Math.min(supply, branches.radiator[0]);
   const { x, half } = emitterOf(emitters[0], kind, cx, width);
@@ -369,6 +378,7 @@ export function drawSchematic(installation: Installation, mode: Mode, active: Se
   const toTank = mode === "dhw" && tank;
   const count = Math.max(1, installation.circuits.length);
   const width = CIRCUITS_WIDTH / count;
+  const alone = installation.circuits.length === 1;
   const circuits: CircuitDraw[] = installation.circuits.map((circuit, k) => {
     const kind = circuitKind(circuit);
     const emitters = emittersOf(circuit);
@@ -378,12 +388,12 @@ export function drawSchematic(installation: Installation, mode: Mode, active: Se
       id: circuit.id,
       name: circuit.name,
       kind,
-      pump: ownPump(kind, emitters),
+      pump: ownPump(kind, emitters, alone),
       emitters,
       ...(branches ? { branches } : {}),
       active: heat && active.has(circuit.id),
       cx,
-      left: leftOf(kind, emitters, cx, width, branches),
+      left: leftOf(kind, emitters, cx, width, alone, branches),
       setting: circuit.fixed_temperature,
       need: circuit.needed,
     };

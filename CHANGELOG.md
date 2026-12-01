@@ -24,7 +24,8 @@ are GitHub pre-releases.
   comes with a plain sentence of what it means, with your numbers. The sensor keeps its entity ID
   and history; the control switch's "verdict" attribute is gone.
 - **The Boiler page's schematic:** the boiler's pump sits between the boiler and the hot-water
-  valve. A circuit gets its own pump only behind a mixer, or as a separate underfloor circuit.
+  valve. With one circuit that is the only pump; with more, a circuit gets its own pump only
+  behind a mixer, or as a separate underfloor circuit.
 - **The curve card with control off** shows where the curve is now and the water the boiler sets
   itself, and the last 7 days of the boiler's own water against the outdoor temperature.
 - **Shorter, plainer texts.** Every setting says in one sentence what it does and in one what a
