@@ -27,6 +27,12 @@ are GitHub pre-releases.
   valve. A circuit gets its own pump only behind a mixer, or as a separate underfloor circuit.
 - **The curve card with control off** shows where the curve is now and the water the boiler sets
   itself, and the last 7 days of the boiler's own water against the outdoor temperature.
+- **Shorter, plainer texts.** Every setting says in one sentence what it does and in one what a
+  wrong value risks; every repair issue what happened, what it means for the heating and what to
+  do; refusals, entity names and the page's hints likewise. The detail moved to the user guide,
+  whose "Options and risks" now goes screen by screen; the settings' menus link to it. Two alarms
+  have new names, "Control: the boiler ignores a command" and "Low flow: valves closed, pump
+  running"; their entity IDs stay.
 
 ### Removed
 
