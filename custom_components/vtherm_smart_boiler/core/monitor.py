@@ -40,6 +40,7 @@ from .metrics import (
 from .parameters import ParameterKey, ParameterSet
 from .series import Series, known_duration
 from .signals import Signal
+from .starts import LINK_S
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,6 +54,10 @@ class MonitorOptions:
     diagnosis: DiagnosisOptions = field(default_factory=DiagnosisOptions)
     # I14.14: the latest days with data the diagnosis covers — no field; ``None``: every day kept.
     diagnosis_window_days: int | None = None
+    # I16.4: "shortly before" and "right after" a heating start (``core.starts.link_window``),
+    # from the boiler's anti-cycling time where given. Not in a day's settings key: it only tells
+    # the starts' triggers, and a day kept keeps its split.
+    start_link_s: float = LINK_S
 
 
 HOUR = 3600.0

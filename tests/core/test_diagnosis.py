@@ -34,6 +34,7 @@ from custom_components.vtherm_smart_boiler.core.parameters import (
 )
 from custom_components.vtherm_smart_boiler.core.season import Season, SeasonReference
 from custom_components.vtherm_smart_boiler.core.series import Series
+from custom_components.vtherm_smart_boiler.core.starts import Cause, StartSplit
 
 OPTIONS = DiagnosisOptions()
 
@@ -86,6 +87,44 @@ def test_short_cycling_is_found_with_its_value_and_limit() -> None:
     assert frequent.kind is ReasonKind.PROBLEM
     assert frequent.value == pytest.approx(4.5)
     assert frequent.limit == 3.0
+
+
+def test_the_starts_row_carries_their_split_by_trigger_and_its_cause() -> None:
+    """I16.4: the starts row shows the window's starts by trigger; where they are frequent or
+    in between, the likely cause too — VT's set-up where short calls from one or two rooms
+    dominate."""
+    split = StartSplit(call=80, restart=10, hot_water=5, unknown=5, short_calls=60)
+    result = assess(10 * DAY, stats(4.5, 0.7), Share(0.9, DAY), None, start_split=split)
+    frequent = reason(result, ReasonCode.FREQUENT_STARTS)
+    assert (frequent.triggers, frequent.cause) == (split, Cause.VT_SETUP)
+    some = assess(10 * DAY, stats(2.0, 0.1), Share(0.9, DAY), None, start_split=split)
+    assert reason(some, ReasonCode.SOME_STARTS).cause is Cause.VT_SETUP
+    few = reason(
+        assess(10 * DAY, stats(1.0, 0.1), Share(0.9, DAY), None, start_split=split),
+        ReasonCode.FEW_STARTS,
+    )
+    assert (few.triggers, few.cause) == (split, None)  # fine: no cause to name
+    unknown = reason(assess(10 * DAY, stats(4.5, 0.7), None, None), ReasonCode.FREQUENT_STARTS)
+    assert (unknown.triggers, unknown.cause) == (None, None)  # days kept before the split
+
+
+@pytest.mark.parametrize(
+    ("load", "cause"),
+    [
+        (Share(0.6, 2 * DAY), Cause.BOILER_MINIMUM),
+        (Share(0.05, 2 * DAY), Cause.WATER),
+        (Share(0.2, 2 * DAY), Cause.RESTARTS),
+        (None, Cause.RESTARTS),
+    ],
+)
+def test_restarts_point_to_the_lowest_output_by_the_load_share(
+    load: Share | None, cause: Cause
+) -> None:
+    """The burner's own restarts dominating: the load often below the boiler's lowest output
+    points to that output, rarely to the water; in between or unknown, both are named."""
+    split = StartSplit(call=10, restart=80, hot_water=10)
+    result = assess(10 * DAY, stats(4.5, 0.7), Share(0.9, DAY), load, start_split=split)
+    assert reason(result, ReasonCode.FREQUENT_STARTS).cause is cause
 
 
 def test_low_condensing_alone_is_worth_a_look() -> None:

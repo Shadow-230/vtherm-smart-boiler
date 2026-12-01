@@ -17,7 +17,8 @@ burns under 3 minutes, the gas counted as hot water (the hot-water self-check) a
 its hysteresis samples (the drift over weeks). The evidence of 2026-11-30 adds two: the
 heating burn time at full rate (the fuel each start costs) and the return's time integral over
 the condensing share's basis (the mean return); and its heating per 5 K outdoor band, so the
-diagnosis can weigh each band to a reference season (``core.season``).
+diagnosis can weigh each band to a reference season (``core.season``). I16.4 adds its heating
+starts split by their trigger (``core.starts``), shown beside the diagnosis's starts.
 """
 
 from __future__ import annotations
@@ -55,6 +56,7 @@ from .season import BandFigures, band_of, banded_load_share, reference_weights, 
 from .series import Series, duration_where, time_weighted_mean
 from .signal_check import OutdoorStatus, check_outdoor
 from .signals import Signal
+from .starts import StartSplit, classify_starts, split_starts
 
 HOUR = 3600.0
 DAY = 86400.0
@@ -140,6 +142,8 @@ class DaySummary:
     # The heating per outdoor band, by each burn's outdoor temperature at its start; ``None``:
     # that temperature not known for every heating burn, or stored before bands were kept.
     bands: tuple[tuple[int, BandFigures], ...] | None = None
+    # I16.4: the day's heating starts by their trigger; ``None``: stored before it was kept.
+    start_split: StartSplit | None = None
 
     @classmethod
     def empty(cls, start: float, end: float) -> DaySummary:
@@ -208,6 +212,10 @@ class DaySummary:
                 return None
             return tuple((int(band), BandFigures.from_dict(figures)) for band, figures in raw)
 
+        def split() -> StartSplit | None:
+            raw = data.get("start_split")
+            return None if raw is None else StartSplit.from_dict(raw)
+
         return cls(
             start=number("start"),
             end=number("end"),
@@ -234,6 +242,7 @@ class DaySummary:
             full_rate_s=optional("full_rate_s"),
             return_degree_s=optional("return_degree_s"),
             bands=bands(),
+            start_split=split(),
         )
 
 
@@ -259,6 +268,7 @@ def summarize_day(
     Burns are found ``DAY_MARGIN_S`` on each side of the day, up to ``known_until`` — the moment
     the history reaches (the analysis' now): a burn still running then is not followed into the
     future (P-83)."""
+    opts = options or MonitorOptions()
     until = end + DAY_MARGIN_S
     if known_until is not None:
         until = max(end, min(until, known_until))
@@ -306,6 +316,10 @@ def summarize_day(
             None if condensing is None else (summary.mean_return or 0.0) * condensing.basis_s
         ),
         bands=day_bands(history, parameters, summary.burns, outdoor_series, (start, end), options),
+        start_split=split_starts(
+            classify_starts(history, summary.burns, start, end, opts.start_link_s, until),
+            opts.short_burn_s,
+        ),
     )
 
 
@@ -563,6 +577,7 @@ def diagnosis_over_days(
         if rests_on.model is not None and rests_on.min_power_kw is not None and distributions
         else None
     )
+    splits = [d.start_split for d in chosen if d.start_split is not None]
     result = assess(
         observed,
         heating,
@@ -579,6 +594,8 @@ def diagnosis_over_days(
         condensing_return=condensing_return,
         crossover=rests_on.crossover,
         min_power_kw=rests_on.min_power_kw,
+        # I16.4: the starts by trigger, over the days that kept them.
+        start_split=sum(splits, StartSplit()) if splits else None,
     )
     return replace(result, days_under_control=sum(1 for d in chosen if d.under_control))
 

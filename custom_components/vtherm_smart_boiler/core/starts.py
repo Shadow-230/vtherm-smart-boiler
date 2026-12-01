@@ -150,10 +150,12 @@ def classify_starts(
     start: float,
     end: float,
     link_s: float = LINK_S,
+    until: float | None = None,
 ) -> tuple[Start, ...]:
     """Each heating burn seen to start within ``[start, end)``, by its trigger; ``burns`` all the
-    burns found around it — of every kind, in time order — so the burn before a start is known.
-    ``end``: the history's end (now): a call still on then has no length yet."""
+    burns found around it — of every kind — so the burn before a start is known. ``until``: how
+    far the history reaches (now; ``end`` by default): a call still on then has no length yet."""
+    horizon = max(end, end if until is None else until)
     ordered = sorted(burns, key=lambda b: b.burn.start)
     picked = [
         (index, b)
@@ -164,7 +166,7 @@ def classify_starts(
         return ()
     first = picked[0][0]
     low = min(start, ordered[first - 1].burn.end if first > 0 else start) - link_s
-    context = _Context(history, ordered, low, end, link_s)
+    context = _Context(history, ordered, low, horizon, link_s)
     return tuple(context.start(index, b.burn.start) for index, b in picked)
 
 

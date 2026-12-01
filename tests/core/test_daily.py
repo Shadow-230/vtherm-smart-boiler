@@ -39,6 +39,7 @@ from custom_components.vtherm_smart_boiler.core.season import (
 )
 from custom_components.vtherm_smart_boiler.core.series import Series
 from custom_components.vtherm_smart_boiler.core.signals import Signal
+from custom_components.vtherm_smart_boiler.core.starts import Cause, StartSplit
 
 MIN = 60.0
 HOUR = 3600.0
@@ -107,6 +108,49 @@ def test_a_day_stored_before_its_hours_were_kept_reads_without_them() -> None:
     assert stored["hourly_starts"] == [2] * 24
     del stored["hourly_starts"]
     assert DaySummary.from_dict(stored).hourly_starts is None
+
+
+def test_a_day_keeps_its_starts_by_trigger() -> None:
+    """I16.4: a day keeps its heating starts split by trigger — here VT's helper on 2 min before
+    each burn and off as it ends: every start VT's call, each call 12 min long (not short) —
+    and a day stored before reads without it."""
+    history = cycling(1)
+    called = Series[bool]([(0, False)])
+    for k in range(48):
+        t = k * 30 * MIN
+        called.append(t + 3 * MIN, True)
+        called.append(t + 15 * MIN, False)
+    history.vt_called = called
+    [day] = days_of(history, 1)
+    assert day.start_split == StartSplit(call=48)
+    stored = day.to_dict()
+    assert stored["start_split"] == {
+        "call": 48,
+        "restart": 0,
+        "hot_water": 0,
+        "unknown": 0,
+        "short_calls": 0,
+    }
+    del stored["start_split"]
+    assert DaySummary.from_dict(stored).start_split is None
+    [plain] = days_of(cycling(1), 1)  # no call known: not told
+    assert plain.start_split == StartSplit(unknown=48)
+
+
+def test_the_diagnosis_adds_up_the_days_splits() -> None:
+    """The window's starts by trigger, over the days that kept them; with none, none."""
+    days = days_of(cycling(10), 10)
+    kept = [
+        replace(day, start_split=StartSplit(call=40, restart=8, short_calls=30)) for day in days
+    ]
+    kept[0] = replace(kept[0], start_split=None)  # stored before the split was kept
+    result = diagnosis_over_days(kept, WEEK)
+    starts = next(r for r in result.reasons if r.code.value.endswith("starts"))
+    assert starts.triggers == StartSplit(call=360, restart=72, short_calls=270)
+    assert starts.cause is Cause.VT_SETUP
+    none = diagnosis_over_days([replace(day, start_split=None) for day in days], WEEK)
+    starts = next(r for r in none.reasons if r.code.value.endswith("starts"))
+    assert starts.triggers is None
 
 
 def test_the_diagnosis_is_reached_despite_short_gaps() -> None:
@@ -582,6 +626,7 @@ def test_every_stored_field_round_trips_through_json() -> None:
         very_short_burns=2, dhw_gas=1.5, hysteresis_median=9.5, full_rate_s=0.6 * HOUR,
         return_degree_s=45.0 * HOUR,
         bands=((5, BandFigures(10, 10 * HOUR, HOUR, None, 0.5 * HOUR, HOUR, 45.0 * HOUR)),),
+        start_split=StartSplit(6, 2, 1, 1, 4),
     )  # fmt: skip
     stored = day.to_dict()
     assert set(stored) == {field.name for field in fields(DaySummary)}
