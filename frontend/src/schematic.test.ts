@@ -336,17 +336,19 @@ describe("a circuit that feeds one kind of emitter", () => {
   it("is drawn exactly as before the split branches, one to three of them (2026-11-30)", () => {
     // Recorded from dev's drawing before a circuit feeding both was split into two branches, the
     // circuits' own names under them left out (they wrap to their share of the width since). It
-    // read 1a822fa3 until the pumps followed the owner's rule (I15, decision 11); the drawing
-    // without its pumps did not change then (below).
-    expect(fingerprint(drawn(SINGLE_LAYOUTS.filter((l) => l.circuits.length <= 3), false))).toBe("207a46bb");
+    // read 1a822fa3 until the pumps followed the owner's rule (I15, decision 11), then 207a46bb
+    // until a lone circuit lost its own pump (the owner, 2026-12-01); the drawing without its
+    // pumps did not change either time (below).
+    expect(fingerprint(drawn(SINGLE_LAYOUTS.filter((l) => l.circuits.length <= 3), false))).toBe("38d4581f");
   });
 
   it("is drawn and named as recorded, one to five of them", () => {
     // Recorded once four and five circuits kept each inside its share of the width (2026-11-30):
     // a mixer's bypass nearer its pump, and with five its emitter moved right; and once each
     // circuit's name and how it is fed became one block wrapping to its share. Before, the whole
-    // set read 33120b0b; until the pumps followed the owner's rule (I15), 1a898fbc.
-    expect(fingerprint(drawn(SINGLE_LAYOUTS))).toBe("08c366b6");
+    // set read 33120b0b; until the pumps followed the owner's rule (I15), 1a898fbc; until a lone
+    // circuit lost its own pump (2026-12-01), 08c366b6.
+    expect(fingerprint(drawn(SINGLE_LAYOUTS))).toBe("becb0956");
   });
 });
 
@@ -410,6 +412,18 @@ describe("the pumps (I15, decision 11; the owner, 2026-11-30)", () => {
     }
   });
 
+  it("give a lone circuit no pump of its own: one circuit, one pump, the boiler's", () => {
+    for (const control of ["unmixed_shared", "through_boiler", "passive_fixed", "separate"] as const) {
+      for (const emitters of [["radiator"], ["underfloor"], ["radiator", "underfloor"]]) {
+        const own = circuit("c", control, emitters.map((e, k): [string, string] => [`climate.${k}`, e]));
+        expect(ownPump(circuitKind(own), emittersOf(own), true), `${control} ${emitters}`).toBe(false);
+        const { paths, circuits } = drawSchematic({ ...INSTALLATION, circuits: [own] }, "heat", new Set(["c"]));
+        expect(circuits[0].pump, `${control} ${emitters}`).toBe(false);
+        expect(pumpsOf(paths), `${control} ${emitters}`).toHaveLength(1); // the boiler's
+      }
+    }
+  });
+
   it("give a circuit its own pump behind a mixer, or straight from the boiler for underfloor alone", () => {
     const cases: [CircuitInfo["control"], string[], boolean][] = [
       ["unmixed_shared", ["radiator"], false],
@@ -428,7 +442,9 @@ describe("the pumps (I15, decision 11; the owner, 2026-11-30)", () => {
       const own = circuit("c", control, emitters.map((e, k): [string, string] => [`climate.${k}`, e]));
       expect(ownPump(circuitKind(own), emittersOf(own)), `${control} ${emitters}`).toBe(pump);
       for (const [mode, active] of [["heat", true], ["idle", false]] as const) {
-        const { paths, circuits } = drawSchematic({ ...INSTALLATION, circuits: [own] }, mode, new Set(active ? ["c"] : []));
+        // Beside a second circuit: a lone circuit has the boiler's pump only (the test above).
+        const other = circuit("d", "unmixed_shared", [["climate.other", "radiator"]]);
+        const { paths, circuits } = drawSchematic({ ...INSTALLATION, circuits: [own, other] }, mode, new Set(active ? ["c"] : []));
         expect(circuits[0].pump).toBe(pump);
         const sx = circuits[0].cx - 25;
         const at = pumpsOf(paths).filter((p) => p.x === sx);
@@ -561,8 +577,17 @@ describe("a circuit that feeds both, split into two branches (the owner, 2026-11
         // Just below the pump, and below a mixer's valve; straight from the boiler, where it has
         // no pump of its own (I15), just below the boiler's supply.
         const pump = boxes(paths.pumps, 0).filter((b) => Math.abs((b.x1 + b.x2) / 2 - sx) < 1);
-        expect(pump.length > 0).toBe(c.kind !== "direct");
-        const pumpBottom = pump.length ? Math.max(...pump.map((b) => b.y2)) : 153.5;
+        expect(pump.length > 0).toBe(c.pump);
+        expect(c.pump).toBe(c.kind !== "direct" && circuits.length > 1); // one circuit: the boiler's
+        // A lone circuit behind a mixer has no pump: the water passes its valve, then the tee.
+        const valve = boxes(paths.valveOn + paths.valveOff, 0).filter(
+          (b) => Math.abs((b.x1 + b.x2) / 2 - sx) < 14 && b.y1 > 153.5 && b.y2 < 290,
+        );
+        const pumpBottom = pump.length
+          ? Math.max(...pump.map((b) => b.y2))
+          : valve.length
+            ? Math.max(...valve.map((b) => b.y2))
+            : 153.5;
         const supply = pipes.at(sx, pumpBottom + 2);
         const back = pipes.group(drop);
         expect(supply).toBeGreaterThanOrEqual(0);
@@ -656,16 +681,17 @@ describe("a circuit that feeds both, split into two branches (the owner, 2026-11
         expect(gap, where).toBeGreaterThanOrEqual(36);
         expect(Math.max(barsTop, firstRow) - teeY, where).toBeLessThanOrEqual(46); // about 40
         // The pump, behind a mixer: clear of the boiler's supply pipe over it and of the tee under
-        // it, its dot included, by 4 at least. Straight from the boiler: none (I15).
+        // it, its dot included, by 4 at least. Straight from the boiler, or a lone circuit: none (I15;
+        // the owner, 2026-12-01: one circuit, one pump).
         const pump = boxes(paths.pumps, 0.75).filter((b) => Math.abs((b.x1 + b.x2) / 2 - sx) < 1);
-        expect(pump.length > 0, where).toBe(c.kind !== "direct");
+        expect(pump.length > 0, where).toBe(c.pump);
         const supply = boxes(paths.red, 3.5).find((b) => b.y1 === 146.5 && b.y2 === 153.5 && b.x1 <= sx && b.x2 >= sx)!;
         expect(supply).toBeDefined();
         const teeParts = boxes(paths.red + paths.mix, 3.5).filter(
           (b) => mine(b) && b.y1 < teeY && b.y2 > teeY && b.y2 - b.y1 <= 13 + 1e-9,
         );
         expect(teeParts.length).toBe(4); // a pipe each way, the dot's two halves
-        if (c.kind === "direct") continue;
+        if (!c.pump) continue;
         const pumpBox = {
           x1: Math.min(...pump.map((b) => b.x1)), x2: Math.max(...pump.map((b) => b.x2)),
           y1: Math.min(...pump.map((b) => b.y1)), y2: Math.max(...pump.map((b) => b.y2)),

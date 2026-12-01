@@ -5345,8 +5345,8 @@ function ta(e) {
 		default: return "direct";
 	}
 }
-function na(e, t) {
-	return e !== "direct" || t.length === 1 && t[0] === "floor";
+function na(e, t, n = !1) {
+	return n ? !1 : e !== "direct" || t.length === 1 && t[0] === "floor";
 }
 function ra(e) {
 	let t = e.zones.some((e) => e.emitter === "underfloor"), n = e.zones.some((e) => e.emitter !== "underfloor");
@@ -5461,40 +5461,40 @@ function ma(e, t, n) {
 function ha(e) {
 	return e.branches ? Math.min(e.cx + 35, e.branches.floor[1] - 3.5) : e.cx + 35;
 }
-function ga(e, t, n, r, i) {
-	let a = na(e, t) ? n - 25 - 13.75 : n - 25 - 3.5;
+function ga(e, t, n, r, i, a) {
+	let o = na(e, t, i) ? n - 25 - 13.75 : n - 25 - 3.5;
 	if (e !== "direct") return fa(n, r) - 3.5;
-	if (i) return Math.min(a, i.radiator[0]);
-	let { x: o, half: s } = pa(t[0], e, n, r);
-	return Math.min(a, t[0] === "radiator" ? o - s - .5 : o - s - 3);
+	if (a) return Math.min(o, a.radiator[0]);
+	let { x: s, half: c } = pa(t[0], e, n, r);
+	return Math.min(o, t[0] === "radiator" ? s - c - .5 : s - c - 3);
 }
 function _a(e, t, n) {
 	let r = sa(), i = (e, t, n) => {
 		r[t] += e, n && (r.flow += e);
-	}, a = t === "heat", o = ea(e.boiler), s = o === "tank", c = t === "dhw" && s, l = Ai / Math.max(1, e.circuits.length), u = e.circuits.map((e, t) => {
+	}, a = t === "heat", o = ea(e.boiler), s = o === "tank", c = t === "dhw" && s, l = Ai / Math.max(1, e.circuits.length), u = e.circuits.length === 1, d = e.circuits.map((e, t) => {
 		let r = ta(e), i = ra(e), o = ki + l * (t + .5), s = i.length > 1 ? ma(r, o, l) : void 0;
 		return {
 			id: e.id,
 			name: e.name,
 			kind: r,
-			pump: na(r, i),
+			pump: na(r, i, u),
 			emitters: i,
 			...s ? { branches: s } : {},
 			active: a && n.has(e.id),
 			cx: o,
-			left: ga(r, i, o, l, s),
+			left: ga(r, i, o, l, u, s),
 			setting: e.fixed_temperature,
 			need: e.needed
 		};
-	}), d = u.length ? u[u.length - 1].cx - 25 : 300, f = u.length ? ha(u[u.length - 1]) : 300;
+	}), f = d.length ? d[d.length - 1].cx - 25 : 300, p = d.length ? ha(d[d.length - 1]) : 300;
 	r.body += "M60 124a14 14 0 0 1 14-14h122a14 14 0 0 1 14 14v222a14 14 0 0 1-14 14h-122a14 14 0 0 1-14-14Z";
-	let p = a || c;
-	if (i(`M210 ${$}H300`, p ? "red" : "gray", p), i(`M300 ${$}H${d}`, a ? "red" : "gray", a), i(`M${f} ${ji}H300`, a ? "blue" : "gray", a), i(`M300 ${ji}H135V360`, p ? "blue" : "gray", p), r.pumps += aa(Ii, $, 13), r[p ? "pumpOn" : "pumpOff"] += `M239 143L253 ${$}L239 157Z`, s) {
+	let m = a || c;
+	if (i(`M210 ${$}H300`, m ? "red" : "gray", m), i(`M300 ${$}H${f}`, a ? "red" : "gray", a), i(`M${p} ${ji}H300`, a ? "blue" : "gray", a), i(`M300 ${ji}H135V360`, m ? "blue" : "gray", m), r.pumps += aa(Ii, $, 13), r[m ? "pumpOn" : "pumpOff"] += `M239 143L253 ${$}L239 157Z`, s) {
 		r.body += "M255 205a45 10 0 0 1 90 0V410a45 10 0 0 1-90 0Z", i("M300 161V228", c ? "red" : "gray", c);
 		let e = "M300 228H272V243H328V258H272V273H328V288H272V303H328V318H272V333H328V348H300V412";
-		c ? (r.coilOn += e, r.flow += e) : r.coilOff += e, i(`M300 412V${ji}`, c ? "blue" : "gray", c), r.tapHot += `M${Mi} ${Pi}H404`, r.arrRed += `M402 209L${Ni} ${Pi}L402 223Z`, r.tapCold += `M${Ni} ${Fi}H${Mi}`, r.arrBlue += `M408 389L394 ${Fi}L408 403Z`, r[p ? "valveOn" : "valveOff"] += oa(300, $, "left"), r[a ? "valveOn" : "valveOff"] += oa(300, $, "right"), r[c ? "valveOn" : "valveOff"] += oa(300, $, "bottom");
+		c ? (r.coilOn += e, r.flow += e) : r.coilOff += e, i(`M300 412V${ji}`, c ? "blue" : "gray", c), r.tapHot += `M${Mi} ${Pi}H404`, r.arrRed += `M402 209L${Ni} ${Pi}L402 223Z`, r.tapCold += `M${Ni} ${Fi}H${Mi}`, r.arrBlue += `M408 389L394 ${Fi}L408 403Z`, r[m ? "valveOn" : "valveOff"] += oa(300, $, "left"), r[a ? "valveOn" : "valveOff"] += oa(300, $, "right"), r[c ? "valveOn" : "valveOff"] += oa(300, $, "bottom");
 	} else o === "instant" && (i("M60 300H30", "red", t === "dhw"), r.arrRed += "M32 292L18 300L32 308Z", i("M16 330H50", "blue", t === "dhw"), r.arrBlue += "M48 322L62 330L48 338Z");
-	for (let e of u) {
+	for (let e of d) {
 		let t = e.cx - 25, n = ha(e), a = fa(e.cx, l), o = e.active, s = e.kind !== "direct", c = e.branches ? zi : 290, u = e.branches ? Bi : Li, d = e.branches ? Vi : Ri;
 		if (s) {
 			i(`M${t} ${$}V${d - 11}`, o ? "red" : "gray", o), i(`M${t} ${d + 11}V${c}`, o ? "mix" : "gray", o);
@@ -5529,7 +5529,7 @@ function _a(e, t, n) {
 	}
 	return {
 		paths: r,
-		circuits: u,
+		circuits: d,
 		hotWater: o
 	};
 }
