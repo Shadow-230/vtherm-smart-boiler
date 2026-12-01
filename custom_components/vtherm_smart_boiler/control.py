@@ -426,9 +426,6 @@ READ_BACK_WAIT_S = 300.0
 # sensor's fault is shown at once (research/2026-11-30-deep-control-values.md, 1c).
 OUTDOOR_LOST_ISSUE = "outdoor_lost"
 OUTDOOR_LOST_ISSUE_S = 900.0
-# Most boiler makers' stand-in for a lost outdoor temperature (Viessmann, Danfoss ECL, tekmar,
-# Siemens RVL470), named in the cold-day issue beside the plugin's colder one.
-MAKERS_LOST_OUTDOOR_C = 0.0
 _OUTDOOR_STAND_INS = frozenset({OutdoorSource.HELD, OutdoorSource.AVERAGE, OutdoorSource.COLD_DAY})
 # Where a hand-back stops heating, the boiler not taking the water temperature from the start of
 # the session leaves the house unheated: decision 6's information alarm, and a repair issue at
@@ -2513,10 +2510,9 @@ class ControlUnit:
             translation_key=f"{OUTDOOR_LOST_ISSUE}_{source.value}",
             translation_placeholders={
                 **({"until": until} if until is not None else {}),
-                # I14.13: the cold day's outdoor temperature in Home Assistant's unit, and the
-                # makers' usual stand-in beside it (research/2026-11-30-deep-control-values.md, 6).
+                # I14.13: the cold day's outdoor temperature in Home Assistant's unit; the makers'
+                # usual stand-in (0 °C) is in the user guide (I15.5).
                 "cold_day_outdoor": format_temperature(CURVE_REFERENCE_OUTDOOR_C, self._system),
-                "makers_outdoor": format_temperature(MAKERS_LOST_OUTDOOR_C, self._system),
             },
         )
 

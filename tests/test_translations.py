@@ -1188,8 +1188,8 @@ def test_the_relay_timer_seen_issue_is_translated() -> None:
         assert set(PLACEHOLDER.findall(issue["description"])) == {"relay", "minutes"}, language
     issue = SOURCE["issues"][RELAY_TIMER_ISSUE]["description"]
     assert "read its length in the relay's own settings" in issue  # not the number seen
-    assert 'a "maximum run time"' in issue  # an automation looks the same (Z4R2-05)
-    assert "at least every half of that time" in issue  # the renewal, as for a declared timer
+    assert "or an automation" in issue  # an automation looks the same (Z4R2-05)
+    # I15.5: the renewal at least every half of that time is the user guide's (§7.4).
     timer = SOURCE["options"]["step"]["control_relay"]["data_description"]["relay_off_timer"]
     assert "the same time after" in timer
 
@@ -1227,8 +1227,8 @@ def test_the_relay_not_taking_texts_count_through_command_changes() -> None:
     relay has shown none of the commands for about 15 minutes, and not the current one now."""
     for key, command in (("relay_not_taking", "on"), ("relay_not_taking_off", "off")):
         text = SOURCE["issues"][key]["description"]
-        assert "for about 15 minutes — three checks — it has shown none of them" in text
-        assert f'it does not show "{command}" now' in text
+        assert "For about 15 minutes — three checks — {relay} has shown none of" in text
+        assert f"and is not {command}:" in text
         assert f'has not shown "{command}" for about' not in text
 
 

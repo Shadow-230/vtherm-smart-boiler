@@ -3500,8 +3500,8 @@ async def test_an_edit_that_would_block_control_is_confirmed_first(
     assert result["step_id"] == "confirm_blocking"
     shown = result["description_placeholders"]
     assert shown["first"] == (
-        'Monitoring only is chosen under "Control mode": the plugin writes nothing to the '
-        "boiler. Choose a control mode there to set up control."
+        "“Monitoring only” is chosen, so the plugin writes nothing to the boiler: choose a "
+        "control mode under “Control mode”."
     )
     assert shown["more"] == "0"
     assert form_default(result, "save_anyway") is False
@@ -3547,16 +3547,14 @@ async def test_confirming_names_the_new_blocker_and_asks_nothing_without_control
     result = await options_step(hass, result, no_zones)
     assert result["step_id"] == "confirm_blocking"
     assert result["description_placeholders"]["more"] == "0"
-    assert result["description_placeholders"]["first"].startswith("Underfloor heating on")
+    assert result["description_placeholders"]["first"].startswith("Underfloor heating fed")
     hass.config_entries.options.async_abort(result["flow_id"])  # the window closed: nothing kept
     menu = await hass.config_entries.options.async_init(entry.entry_id)
     result = await options_step(hass, menu, {"next_step_id": "circuit_1"})
     # I8 (F6): a circuit the boiler mixes (CH2) is not controlled yet.
     result = await options_step(hass, result, {"control": "through_boiler"})
     assert result["step_id"] == "confirm_blocking"
-    assert result["description_placeholders"]["first"].startswith(
-        "This version controls at most one"
-    )
+    assert result["description_placeholders"]["first"].startswith("Control handles at most one")
     options = {k: v for k, v in controlled_options(entities).items() if k != "control"}
     hass.config_entries.async_update_entry(entry, options=options)
     menu = await hass.config_entries.options.async_init(entry.entry_id)
@@ -4260,7 +4258,7 @@ async def test_unmapping_the_flame_under_water_control_is_confirmed_first(
     result = await options_step(hass, result, {"flow": entities["flow"]})
     assert result["step_id"] == "confirm_blocking"
     assert result["description_placeholders"]["first"] == (
-        "Water-temperature control needs the flame mapped in the signals."
+        "Water-temperature control needs the flame signal: pick it under “Heating”."
     )
 
 

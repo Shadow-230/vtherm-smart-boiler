@@ -1502,7 +1502,7 @@
             "name": "Heating on/off read-back",
             "state": {
               "confirmed": "Confirmed by the device",
-              "confirmed_by_gateway": "Confirmed by the gateway (what it sends, not what the boiler accepted)",
+              "confirmed_by_gateway": "Confirmed by the gateway (what it sends, not the boiler)",
               "waiting": "Sent, waiting for the read-back",
               "not_confirmed": "Not confirmed: the boiler may ignore it",
               "changed_from_outside": "Changed by another controller: writes stopped",
@@ -1542,7 +1542,7 @@
               "confirmed": "Confirmed by the relay (not that the boiler heats)",
               "waiting": "Sent, waiting for the relay",
               "not_confirmed": "Not confirmed: sent again at the next check",
-              "not_taken": "Not shown for about 15 min: the relay has stopped taking commands",
+              "not_taken": "Not shown for 15 min: the relay stopped taking commands",
               "ignored": "Ignored from the start: not sent again this session",
               "unverified": "Controlled without confirmation: the relay reports no state",
               "changed_from_outside": "Switched by something else: the plugin stepped aside"
@@ -1561,7 +1561,7 @@
             "state": {
               "control_off": "Control is off",
               "precondition": "A blocker keeps control from running (see the blockers)",
-              "alarm_hand_back": "An alarm handed the boiler back and latched control: switch control off and on",
+              "alarm_hand_back": "An alarm handed the boiler back: switch control off and on",
               "boiler_link_stale": "The boiler's data is not fresh: nothing is written",
               "read_back_unknown": "Waiting for the read-back: a hand-back could not be seen yet",
               "outdoor_sensor": "Outdoor temperature from the boiler's sensor",
@@ -1572,7 +1572,7 @@
               "demand": "VT's central boiler asks for heat",
               "no_demand": "VT's central boiler does not ask for heat",
               "zones_unknown": "Nothing can ask for heat: no room's state is known",
-              "vt_decision_unknown": "Nothing can ask for heat: VT's decision is not known — the helper of its central boiler is unknown or unavailable",
+              "vt_decision_unknown": "Nothing can ask for heat: VT's helper is unknown",
               "zones_recognition": "The zones are still reporting: nothing new is decided",
               "ramp": "The setpoint moves step by step (ramp)",
               "limit_hard_min": "Held at the lowest water temperature",
@@ -1606,12 +1606,12 @@
               "no_confirmed_setpoint": "No setpoint read-back picked",
               "thermostat_setpoint_same_as_read_back": "The thermostat's own setpoint is the setpoint read-back",
               "no_topology": "The gateway's connection is not declared",
-              "one_direct_circuit_only": "At most one circuit fed straight from the boiler and none the boiler mixes can be controlled",
+              "one_direct_circuit_only": "At most one circuit straight from the boiler and none it mixes",
               "underfloor_without_max_flow": "Underfloor heating on an unmixed circuit without its maximum",
-              "underfloor_not_answered": "Not said whether the straight circuit feeds underfloor loops without a mixer",
+              "underfloor_not_answered": "Not said whether a straight circuit feeds underfloor loops",
               "no_vt_boiler_helper": "No helper picked for VT's central boiler",
-              "lowest_water_from_manual": "No lowest water temperature entered for a boiler that does not condense",
-              "boiler_technology_not_answered": "The boiler's technology not answered: low-temperature or standard",
+              "lowest_water_from_manual": "No lowest water temperature from the boiler's manual",
+              "boiler_technology_not_answered": "Not answered: a low-temperature or a standard boiler",
               "off_setpoint_not_below_hard_min": "\"Off\" is not below the lowest water temperature",
               "hand_back_switch_not_writable": "The external control switch's write type cannot be used",
               "hand_back_value_above_max": "The hand-back value is above a maximum",
@@ -1619,13 +1619,13 @@
               "hand_back_switch_is_heating_switch": "The external control switch also serves another role",
               "entity_for_two_signals": "One entity feeds two signals",
               "topology_not_for_path": "The gateway's connection does not suit the write path",
-              "hard_min_not_below_design_flow": "The lowest water temperature is not below the design flow temperature",
+              "hard_min_not_below_design_flow": "The lowest water is not below the curve's water on the coldest day",
               "hard_min_above_max": "The lowest water temperature is above a maximum",
               "no_heating_switch": "No heating switch the plugin may use",
               "thermostat_on_off": "An on/off contact on the gateway's thermostat terminals",
-              "thermostat_kind_unknown": "Not answered: what is wired to the gateway's thermostat terminals",
-              "thermostat_kind_dont_know": "\"I don't know\" answered: what is wired to the gateway's thermostat terminals",
-              "thermostat_kind_contradicts_topology": "The answer on the thermostat terminals does not fit the gateway's connection",
+              "thermostat_kind_unknown": "Not said what is on the gateway's thermostat terminals",
+              "thermostat_kind_dont_know": "“I don't know” what is on the gateway's thermostat terminals",
+              "thermostat_kind_contradicts_topology": "The thermostat terminals' answer does not fit the gateway connection",
               "no_flame_signal": "No flame signal",
               "no_flow_signal": "No flow temperature signal",
               "no_relay_entity": "No relay picked",
@@ -1635,7 +1635,7 @@
               "ha_starting": "Home Assistant is starting",
               "vt_boiler_helper_missing": "The helper picked for VT's central boiler does not exist",
               "vt_central_boiler_not_set": "VT's central boiler is not set up or lacks a command",
-              "vt_command_not_helper": "VT's central boiler switches something other than the helper: two controllers",
+              "vt_command_not_helper": "VT's central boiler switches more than the helper",
               "vt_central_boiler_unknown": "VT's central boiler settings are not known yet",
               "setpoint_outside_entity_range": "The setpoint entity does not take every value control may write",
               "setpoint_unit_not_supported": "The setpoint entity's unit is not a temperature unit",
@@ -1643,9 +1643,9 @@
               "control_error": "Stopped after an internal error: switch control off and on",
               "monitor_failed": "The plugin's monitor keeps failing",
               "control_state_not_saved": "The plugin cannot save its memory of the boiler",
-              "heating_off_ignored": "The boiler did not take \"heating off\": switch control off and on",
-              "heating_on_ignored": "The boiler did not take \"heating on\": switch control off and on",
-              "relay_off_not_taken": "The relay stopped taking \"off\": switch control off and on",
+              "heating_off_ignored": "The boiler did not take “heating off”: switch control off and on",
+              "heating_on_ignored": "The boiler did not take “heating on”: switch control off and on",
+              "relay_off_not_taken": "The relay stopped taking “off”: switch control off and on",
               "gateway_not_set_up": "The gateway's integration is removed or disabled",
               "mqtt_not_set_up": "The MQTT integration is removed or disabled",
               "write_through_cloud": "Control would write through a cloud service: monitoring only",
@@ -1758,7 +1758,7 @@
             "name": "Read-back",
             "state": {
               "confirmed": "Confirmed by the device",
-              "confirmed_by_gateway": "Confirmed by the gateway (what it sends, not what the boiler accepted)",
+              "confirmed_by_gateway": "Confirmed by the gateway (what it sends, not the boiler)",
               "waiting": "Sent, waiting for the read-back",
               "not_confirmed": "Not confirmed: the boiler may ignore it",
               "changed_from_outside": "Changed by another controller: writes stopped",
@@ -2146,8 +2146,8 @@
               "boiler_lockout": "Boiler lockout",
               "fault_indication": "Boiler fault indication",
               "add_water_threshold": "The \"add water\" threshold from the boiler's manual",
-              "pressure_high_threshold": "A high-pressure warning or alarm below the safety valve's rating read on the valve",
-              "condensing_boiler": "A condensing boiler as declared on the boiler's connection panel",
+              "pressure_high_threshold": "A high-pressure limit below the safety valve's rating",
+              "condensing_boiler": "A condensing boiler set under “Connection and boiler type”",
               "zone_data": "Versatile Thermostat zones with data",
               "valve_openings": "Every zone's valve opening",
               "no_bypass": "No bypass or low-loss header (one is declared)",
@@ -2210,8 +2210,8 @@
               "heating_stops": "Heating stops until control resumes",
               "device_decides": "The device's own fallback applies",
               "own_control_resumes": "The boiler's own control takes over",
-              "relay_rests_off": "The relay rests off: heat only from a thermostat wired to the boiler",
-              "relay_rests_on": "The relay rests on: the boiler heats by its own setting"
+              "relay_rests_off": "Relay off: heat only from a thermostat wired to the boiler",
+              "relay_rests_on": "Relay on: the boiler heats by its own setting"
             }
           },
           "frost_protection_by": {
@@ -2226,7 +2226,7 @@
           "outage_effect": {
             "name": "If Home Assistant is down",
             "state": {
-              "heating_stops": "Heating stops after about a minute without Home Assistant: the gateway drops the plugin's setpoint, and the boiler heats again only once control resumes"
+              "heating_stops": "Heating stops about a minute after Home Assistant stops"
             }
           },
           "off_by": {
@@ -2258,7 +2258,7 @@
           "blocked_by": {
             "name": "Blocked by",
             "state": {
-              "boiler_link_lost": "Boiler link lost: control waits until it has been back for a minute"
+              "boiler_link_lost": "Boiler link lost: control waits a minute after it returns"
             }
           },
           "blockers": {
@@ -2277,12 +2277,12 @@
               "no_confirmed_setpoint": "No setpoint read-back picked",
               "thermostat_setpoint_same_as_read_back": "The thermostat's own setpoint is the setpoint read-back",
               "no_topology": "The gateway's connection is not declared",
-              "one_direct_circuit_only": "At most one circuit fed straight from the boiler and none the boiler mixes can be controlled",
+              "one_direct_circuit_only": "At most one circuit straight from the boiler and none it mixes",
               "underfloor_without_max_flow": "Underfloor heating on an unmixed circuit without its maximum",
-              "underfloor_not_answered": "Not said whether the straight circuit feeds underfloor loops without a mixer",
+              "underfloor_not_answered": "Not said whether a straight circuit feeds underfloor loops",
               "no_vt_boiler_helper": "No helper picked for VT's central boiler",
-              "lowest_water_from_manual": "No lowest water temperature entered for a boiler that does not condense",
-              "boiler_technology_not_answered": "The boiler's technology not answered: low-temperature or standard",
+              "lowest_water_from_manual": "No lowest water temperature from the boiler's manual",
+              "boiler_technology_not_answered": "Not answered: a low-temperature or a standard boiler",
               "off_setpoint_not_below_hard_min": "\"Off\" is not below the lowest water temperature",
               "hand_back_switch_not_writable": "The external control switch's write type cannot be used",
               "hand_back_value_above_max": "The hand-back value is above a maximum",
@@ -2290,13 +2290,13 @@
               "hand_back_switch_is_heating_switch": "The external control switch also serves another role",
               "entity_for_two_signals": "One entity feeds two signals",
               "topology_not_for_path": "The gateway's connection does not suit the write path",
-              "hard_min_not_below_design_flow": "The lowest water temperature is not below the design flow temperature",
+              "hard_min_not_below_design_flow": "The lowest water is not below the curve's water on the coldest day",
               "hard_min_above_max": "The lowest water temperature is above a maximum",
               "no_heating_switch": "No heating switch the plugin may use",
               "thermostat_on_off": "An on/off contact on the gateway's thermostat terminals",
-              "thermostat_kind_unknown": "Not answered: what is wired to the gateway's thermostat terminals",
-              "thermostat_kind_dont_know": "\"I don't know\" answered: what is wired to the gateway's thermostat terminals",
-              "thermostat_kind_contradicts_topology": "The answer on the thermostat terminals does not fit the gateway's connection",
+              "thermostat_kind_unknown": "Not said what is on the gateway's thermostat terminals",
+              "thermostat_kind_dont_know": "“I don't know” what is on the gateway's thermostat terminals",
+              "thermostat_kind_contradicts_topology": "The thermostat terminals' answer does not fit the gateway connection",
               "no_flame_signal": "No flame signal",
               "no_flow_signal": "No flow temperature signal",
               "no_relay_entity": "No relay picked",
@@ -2306,7 +2306,7 @@
               "ha_starting": "Home Assistant is starting",
               "vt_boiler_helper_missing": "The helper picked for VT's central boiler does not exist",
               "vt_central_boiler_not_set": "VT's central boiler is not set up or lacks a command",
-              "vt_command_not_helper": "VT's central boiler switches something other than the helper: two controllers",
+              "vt_command_not_helper": "VT's central boiler switches more than the helper",
               "vt_central_boiler_unknown": "VT's central boiler settings are not known yet",
               "setpoint_outside_entity_range": "The setpoint entity does not take every value control may write",
               "setpoint_unit_not_supported": "The setpoint entity's unit is not a temperature unit",
@@ -2314,9 +2314,9 @@
               "control_error": "Stopped after an internal error: switch control off and on",
               "monitor_failed": "The plugin's monitor keeps failing",
               "control_state_not_saved": "The plugin cannot save its memory of the boiler",
-              "heating_off_ignored": "The boiler did not take \"heating off\": switch control off and on",
-              "heating_on_ignored": "The boiler did not take \"heating on\": switch control off and on",
-              "relay_off_not_taken": "The relay stopped taking \"off\": switch control off and on",
+              "heating_off_ignored": "The boiler did not take “heating off”: switch control off and on",
+              "heating_on_ignored": "The boiler did not take “heating on”: switch control off and on",
+              "relay_off_not_taken": "The relay stopped taking “off”: switch control off and on",
               "gateway_not_set_up": "The gateway's integration is removed or disabled",
               "mqtt_not_set_up": "The MQTT integration is removed or disabled",
               "write_through_cloud": "Control would write through a cloud service: monitoring only",
@@ -2378,7 +2378,7 @@
               "activation_delay": "VT's activation delay runs",
               "hot_water": "The boiler heats hot water",
               "boiler_fault": "The boiler reports a fault",
-              "handed_back": "The plugin cannot vouch for heat (handed back, blocked, or VT's decision unknown)"
+              "handed_back": "The plugin cannot vouch for heat now (handed back or blocked)"
             }
           }
         }
@@ -2596,7 +2596,7 @@
             "state": {
               "held": "Held: its input is unknown for now (up to an hour)",
               "unknown_input": "Unknown: its input is missing or not enough",
-              "no_zone_data": "No data on calls for heat: no helper of VT's central boiler, and no room history yet"
+              "no_zone_data": "No data on calls for heat yet: no VT helper and no room history"
             }
           },
           "basis": {
@@ -2620,7 +2620,7 @@
               "ok": "Agrees with the weather",
               "deviates": "Disagrees with the weather for long",
               "stuck": "Does not move while the weather does",
-              "follows_weather": "Shows the weather entity's own value (a template falling back to the forecast?)",
+              "follows_weather": "Shows the weather entity's own value (a template's fallback?)",
               "unknown": "Not enough data to tell"
             }
           },
@@ -2630,7 +2630,7 @@
         }
       },
       "alarm_low_flow": {
-        "name": "Low flow: all valves closed while the pump runs",
+        "name": "Low flow: valves closed, pump running",
         "state_attributes": {
           "level": {
             "name": "Level",
@@ -2671,7 +2671,7 @@
             "state": {
               "no_flow_reading": "No flow reading",
               "circuit_not_measured": "The circuit's own flow is not measured",
-              "hot_water": "Hot water is heated: the boiler's flow does not reach this circuit",
+              "hot_water": "Hot water is heated: no boiler water reaches this circuit",
               "held": "Held: its input is unknown for now (up to an hour)"
             }
           },
@@ -2684,7 +2684,7 @@
         "name": "Control: write failed"
       },
       "alarm_write_ignored": {
-        "name": "Control: the boiler does not accept a command — check the settings",
+        "name": "Control: the boiler ignores a command",
         "state_attributes": {
           "targets": {
             "name": "Targets"
@@ -2744,9 +2744,9 @@
           "reason": {
             "name": "Why",
             "state": {
-              "power_limit": "The boiler at its power limit: below its setpoint at high modulation",
-              "water_too_cool": "The water too cool for the rooms short: raise the curve (the comfort correction, where it is on, raises it)",
-              "water_too_hot": "The water too hot: lower it (the curve, or the boiler's own setting)"
+              "power_limit": "The boiler at its power limit",
+              "water_too_cool": "Water too cool for the rooms: raise the curve",
+              "water_too_hot": "Water too hot: lower the curve or the boiler's own setting"
             }
           },
           "rooms": {
@@ -2797,217 +2797,217 @@
   },
   "exceptions": {
     "hand_back_failed": {
-      "message": "Control is off, but handing the boiler back did not get through: the plugin tries again every minute. Until then the boiler may keep the last value control wrote; check its connection."
+      "message": "Control is off, but the boiler has not taken the hand-back yet and may keep the last water temperature: the plugin retries every minute, so check the boiler's connection."
     },
     "invalid_options": {
-      "message": "The configuration cannot be used ({subject}): {reason} Open the options and correct it."
+      "message": "These settings cannot be used ({subject}): {reason} Open the settings and correct them."
     },
     "blocked_no_write_path": {
-      "message": "Control is not set up: choose in the options how the plugin writes to the boiler. Other reasons: {count} (all are listed on the control state)."
+      "message": "Control is not set up: choose how the plugin writes to the boiler, under “Control device”. Other reasons: {count}; see Control state."
     },
     "blocked_no_setpoint_entity": {
-      "message": "Pick the entity that takes the flow setpoint. Other reasons: {count} (all are listed on the control state)."
+      "message": "Pick the entity that takes the water setpoint, under “Control device”. Other reasons: {count}; see Control state."
     },
     "blocked_write_type_not_supported": {
-      "message": "The setpoint entity is declared persistent or of unknown write type, and the plugin never writes to the boiler's persistent memory: declare it expiring or held in the options. Other reasons: {count} (all are listed on the control state)."
+      "message": "The plugin never writes to the boiler's permanent memory: declare the setpoint entity as expiring or held, under “Control device”. Other reasons: {count}; see Control state."
     },
     "blocked_no_hand_back": {
-      "message": "Choose how control is handed back to the boiler: a value, the device's own timeout or a switch. Other reasons: {count} (all are listed on the control state)."
+      "message": "Choose how the boiler is handed back (a value, the device's own timeout or a switch), under “Control device”. Other reasons: {count}; see Control state."
     },
     "blocked_no_gateway": {
-      "message": "Pick the OpenTherm Gateway under \"Boiler interface\". Other reasons: {count} (all are listed on the control state)."
+      "message": "Pick the OpenTherm Gateway under “Boiler interface”. Other reasons: {count}; see Control state."
     },
     "blocked_no_mqtt_topic": {
-      "message": "Enter the gateway's MQTT topic prefix and node name under \"Boiler interface\". Other reasons: {count} (all are listed on the control state)."
+      "message": "Enter the gateway's MQTT topic prefix and node name under “Boiler interface”. Other reasons: {count}; see Control state."
     },
     "blocked_mqtt_topic_invalid": {
-      "message": "Enter the gateway's MQTT topic prefix and node name as its firmware uses them, without spaces or the wildcards + and #. Other reasons: {count} (all are listed on the control state)."
+      "message": "Enter the gateway's MQTT topic prefix and node name as its firmware uses them, without spaces, + or #, under “Boiler interface”. Other reasons: {count}; see Control state."
     },
     "blocked_no_confirmed_setpoint": {
-      "message": "Map the setpoint the boiler received (the read-back) in Boiler signals. Other reasons: {count} (all are listed on the control state)."
+      "message": "Pick the heating setpoint the boiler received (the read-back), under “Heating”. Other reasons: {count}; see Control state."
     },
     "blocked_thermostat_setpoint_same_as_read_back": {
-      "message": "The thermostat's own setpoint and the setpoint read-back are one entity: the read-back shows the plugin's value, not the thermostat's request. Pick the thermostat's own entity in Boiler interface, or the boiler's setpoint in Boiler signals. Other reasons: {count} (all are listed on the control state)."
+      "message": "The thermostat's own setpoint and the read-back are one entity, so the plugin cannot see what the thermostat asks: pick the thermostat's own entity under “Boiler interface”, or the boiler's setpoint under “Heating”. Other reasons: {count}; see Control state."
     },
     "blocked_no_topology": {
-      "message": "Declare how the gateway is connected. Other reasons: {count} (all are listed on the control state)."
+      "message": "Say how the gateway is connected, under “Boiler interface”. Other reasons: {count}; see Control state."
     },
     "blocked_one_direct_circuit_only": {
-      "message": "This version controls at most one circuit fed straight from the boiler, with circuits behind a fixed thermostatic mixing valve or run by other automation — not a second straight circuit, nor one the boiler mixes (CH2). Other reasons: {count} (all are listed on the control state)."
+      "message": "Control handles at most one circuit fed straight from the boiler, and none the boiler mixes itself: change the circuits' settings. Other reasons: {count}; see Control state."
     },
     "blocked_underfloor_without_max_flow": {
-      "message": "Underfloor heating on an unmixed circuit needs a maximum flow temperature for that circuit. It only caps what the plugin sends; a separate temperature limiter protects the floor. Other reasons: {count} (all are listed on the control state)."
+      "message": "Underfloor heating fed straight from the boiler needs its highest water temperature: enter it in the circuit's settings. Other reasons: {count}; see Control state."
     },
     "blocked_underfloor_not_answered": {
-      "message": "Say in the circuit's settings whether this circuit feeds underfloor loops without their own mixer; until then control stays off, as too hot water can damage a floor. Other reasons: {count} (all are listed on the control state)."
+      "message": "Water too hot can damage a floor: say in the circuit's settings whether it feeds underfloor loops without their own mixer. Other reasons: {count}; see Control state."
     },
     "blocked_ha_starting": {
-      "message": "Home Assistant is still starting. Other reasons: {count} (all are listed on the control state)."
+      "message": "Home Assistant is still starting: wait a moment. Other reasons: {count}; see Control state."
     },
     "blocked_vt_central_boiler_unknown": {
-      "message": "Versatile Thermostat has not handed its thermostats to the plugin yet, so its central boiler settings cannot be checked. Control waits, and goes on once VT has started its thermostats (if the plugin was added while VT ran, reload VT once). Other reasons: {count} (all are listed on the control state)."
+      "message": "Versatile Thermostat has not handed its thermostats over yet: wait until it has started them, or reload VT once if the plugin was added while VT ran. Other reasons: {count}; see Control state."
     },
     "blocked_control_error": {
-      "message": "Control stopped after an internal error. Check the log, then switch control off and on again. Other reasons: {count} (all are listed on the control state)."
+      "message": "Control stopped after an error in the plugin: check the log, then switch control off and on. Other reasons: {count}; see Control state."
     },
     "blocked_monitor_failed": {
-      "message": "The plugin's monitor has failed for 5 minutes, so control handed the boiler back; it resumes on its own once the monitor works again. Check the log. Other reasons: {count} (all are listed on the control state)."
+      "message": "The plugin's monitor keeps failing (see the log), so control handed the boiler back; it resumes by itself once the monitor works. Other reasons: {count}; see Control state."
     },
     "blocked_control_state_not_saved": {
-      "message": "The plugin cannot save its memory of the boiler (see the repair issue), so control does not take the boiler; it resumes on its own once saving has worked again for a few minutes. Other reasons: {count} (all are listed on the control state)."
+      "message": "The plugin cannot save its memory of the boiler (see the repair issue), so control does not take the boiler; it resumes by itself once saving works again. Other reasons: {count}; see Control state."
     },
     "blocked_timeout_needs_expiring_writes": {
-      "message": "The device's timeout hands back only with expiring writes: choose a hand-back value or a switch in the options. Other reasons: {count} (all are listed on the control state)."
+      "message": "The device's timeout hands back only with expiring writes: choose a hand-back value or a switch, under “Control device”. Other reasons: {count}; see Control state."
     },
     "blocked_setpoint_outside_entity_range": {
-      "message": "The setpoint entity does not accept every value control may write (a limit, the \"off\" setpoint or the hand-back value): adjust them to its range in the options. Other reasons: {count} (all are listed on the control state)."
+      "message": "The setpoint entity does not take every value control may write: fit the limits, the “off” setpoint and the hand-back value to its range. Other reasons: {count}; see Control state."
     },
     "blocked_off_setpoint_not_below_hard_min": {
-      "message": "The \"off\" setpoint is not at least {off_gap} below the lowest water temperature: lower it in the options. Other reasons: {count} (all are listed on the control state)."
+      "message": "The “off” setpoint must be at least {off_gap} below the lowest water temperature: lower it under “Control mode”. Other reasons: {count}; see Control state."
     },
     "blocked_setpoint_unit_not_supported": {
-      "message": "The setpoint entity's unit is not a temperature unit, so a value written would mean something else to it: pick the boiler's flow setpoint entity in the options. Other reasons: {count} (all are listed on the control state)."
+      "message": "The setpoint entity's unit is not a temperature: pick the boiler's water setpoint entity, under “Control device”. Other reasons: {count}; see Control state."
     },
     "blocked_hand_back_switch_not_writable": {
-      "message": "Declare the external control switch expiring or held: the plugin never writes to the boiler's persistent memory. Other reasons: {count} (all are listed on the control state)."
+      "message": "The plugin never writes to the boiler's permanent memory: declare the external-control switch as expiring or held. Other reasons: {count}; see Control state."
     },
     "blocked_hand_back_value_above_max": {
-      "message": "The hand-back value is above the highest water temperature or the circuit's maximum: the boiler would get hotter water than the circuit allows. Other reasons: {count} (all are listed on the control state)."
+      "message": "The hand-back value is above the highest water temperature or the circuit's maximum: lower it. Other reasons: {count}; see Control state."
     },
     "blocked_off_setpoint_near_hand_back_value": {
-      "message": "\"Off\" is within {hand_back_gap} of the hand-back value, which returns the boiler to its own control: \"off\" would hand the boiler back instead of stopping heating. Pick another value. Other reasons: {count} (all are listed on the control state)."
+      "message": "“Off” is within {hand_back_gap} of the hand-back value, so it would hand the boiler back instead of stopping heating: pick another value. Other reasons: {count}; see Control state."
     },
     "monitor_refresh_failed": {
       "message": "The plugin's monitor could not compute its data; the log has the details."
     },
     "blocked_setpoint_step_too_coarse": {
-      "message": "The setpoint entity now takes values in steps above {step_limit}, so its read-back cannot confirm a value: pick another entity in the options. Other reasons: {count} (all are listed on the control state)."
+      "message": "The setpoint entity takes values in steps above {step_limit}, so its read-back cannot confirm a value: pick another entity. Other reasons: {count}; see Control state."
     },
     "blocked_heating_off_ignored": {
-      "message": "From the start of the session the boiler did not take \"heating off\" — or the relay its \"off\" — so control stopped and handed the boiler back. Check the heating switch or relay and the boiler's settings, then switch control off and on. Other reasons: {count} (all are listed on the control state)."
+      "message": "The boiler (or the relay) did not take “heating off”, so control stopped: check the heating switch or relay and the boiler's settings, then switch control off and on. Other reasons: {count}; see Control state."
     },
     "blocked_heating_on_ignored": {
-      "message": "From the start of the session the boiler did not take \"heating on\" — or the relay its \"on\" — so control stopped and handed the boiler back. Check the heating switch or relay, the entity that confirms it and the boiler's settings, then switch control off and on. Other reasons: {count} (all are listed on the control state)."
+      "message": "The boiler (or the relay) did not take “heating on”, so control stopped: check the heating switch or relay, the entity that confirms it and the boiler's settings, then switch control off and on. Other reasons: {count}; see Control state."
     },
     "blocked_relay_off_not_taken": {
-      "message": "The relay took commands earlier, then did not show \"off\" for about 15 minutes, so control stopped — the boiler may keep heating; the relay was set once to its state after hand-back. Check the relay, its link and the entity, then switch control off and on. Other reasons: {count} (all are listed on the control state)."
+      "message": "The relay stopped taking “off”, so control stopped and the boiler may keep heating: check the relay, its link and the entity, then switch control off and on. Other reasons: {count}; see Control state."
     },
     "blocked_hand_back_switch_is_heating_switch": {
-      "message": "The external control switch is also the heating switch or the setpoint entity: handing back would switch it on and off for ever. Pick another entity in the options. Other reasons: {count} (all are listed on the control state)."
+      "message": "The external-control switch is also the heating switch or the setpoint entity, so a hand-back would switch it on and off for ever: pick another entity. Other reasons: {count}; see Control state."
     },
     "blocked_entity_for_two_signals": {
-      "message": "One entity feeds two signals, so the later one is not used. Pick another entity for it in the signals options. Other reasons: {count} (all are listed on the control state)."
+      "message": "One entity is picked for two signals, so the second is not used: pick another for it. Other reasons: {count}; see Control state."
     },
     "blocked_topology_not_for_path": {
-      "message": "The gateway connection does not suit the write path: choose another under \"Boiler interface\". Other reasons: {count} (all are listed on the control state)."
+      "message": "The gateway connection does not suit the way control writes: choose another under “Boiler interface”. Other reasons: {count}; see Control state."
     },
     "blocked_no_heating_switch": {
-      "message": "Control needs a heating switch the boiler does not store in its memory: without one, \"off\" would be a low setpoint, and whether that stops the boiler and its pump is not known yet (EMS-ESP's own setpoint 0 aside). Other reasons: {count} (all are listed on the control state)."
+      "message": "Control needs a heating on/off switch that the boiler does not store in its memory: without one, “off” is only a low setpoint, which may not stop the boiler and its pump. Other reasons: {count}; see Control state."
     },
     "blocked_gateway_not_set_up": {
-      "message": "The OpenTherm Gateway integration of the gateway picked is removed or disabled: the commands would go nowhere. Set it up or enable it, or pick another gateway in the options. Other reasons: {count} (all are listed on the control state)."
+      "message": "The OpenTherm Gateway integration of the gateway picked is removed or disabled: set it up or enable it, or pick another gateway. Other reasons: {count}; see Control state."
     },
     "blocked_mqtt_not_set_up": {
-      "message": "The MQTT integration is removed or disabled: the commands would go nowhere. Set it up or enable it. Other reasons: {count} (all are listed on the control state)."
+      "message": "The MQTT integration is removed or disabled: set it up or enable it. Other reasons: {count}; see Control state."
     },
     "blocked_write_through_cloud": {
-      "message": "This entity works through a cloud service. Control needs a local connection: without internet the plugin could not hand the boiler back, and cloud services limit how often it may write. Use it for monitoring. Other reasons: {count} (all are listed on the control state)."
+      "message": "This entity works through a cloud service, and without internet the boiler could not be handed back: use it for monitoring, and a local connection for control. Other reasons: {count}; see Control state."
     },
     "blocked_vt_too_old": {
-      "message": "Versatile Thermostat is older than 10.6.5, the oldest the plugin supports: update it. Other reasons: {count} (all are listed on the control state)."
+      "message": "Versatile Thermostat is older than 10.6.5, the oldest the plugin supports: update it. Other reasons: {count}; see Control state."
     },
     "blocked_zone_on_boiler_thermostat": {
-      "message": "A Versatile Thermostat zone is built on the boiler's or gateway's own thermostat entity: it would ask for heat whenever the flame burns. Build the zone on a room sensor and its valves or radiator thermostats instead. Other reasons: {count} (all are listed on the control state)."
+      "message": "A Versatile Thermostat room is built on the boiler's or gateway's own thermostat, so it would ask for heat whenever the flame burns: build it on a room sensor and its valves instead. Other reasons: {count}; see Control state."
     },
     "blocked_hard_min_not_below_design_flow": {
-      "message": "The lowest water temperature must be below the design flow temperature. Correct it in the options. Other reasons: {count} (all are listed on the control state)."
+      "message": "The lowest water temperature must be below the curve's water on the coldest day: lower it, or raise the curve. Other reasons: {count}; see Control state."
     },
     "blocked_hard_min_above_max": {
-      "message": "The lowest water temperature is above the circuit's or the boiler's maximum: the hand-back would first send the boiler hotter water than they allow. Lower it in the options. Other reasons: {count} (all are listed on the control state)."
+      "message": "The lowest water temperature is above the circuit's or the boiler's maximum: lower it under “Lowest water and comfort correction”. Other reasons: {count}; see Control state."
     },
     "blocked_thermostat_on_off": {
-      "message": "An on/off contact is wired to the gateway's thermostat terminals: the gateway's \"heating off\" would block it after a Home Assistant crash, so control is not offered. The monitor keeps running. Other reasons: {count} (all are listed on the control state)."
+      "message": "Control is not offered with an on/off contact on the gateway's thermostat terminals: after a Home Assistant crash the gateway's “heating off” would block it; the monitor keeps running. Other reasons: {count}; see Control state."
     },
     "blocked_thermostat_kind_unknown": {
-      "message": "Control waits until you say, under \"Boiler interface\", what is wired to the gateway's thermostat terminals. Other reasons: {count} (all are listed on the control state)."
+      "message": "Say what is wired to the gateway's thermostat terminals, under “Boiler interface”. Other reasons: {count}; see Control state."
     },
     "blocked_thermostat_kind_dont_know": {
-      "message": "Control waits: \"Boiler interface\" says \"I don't know\" about what is wired to the gateway's thermostat terminals. Check the wiring and give the answer there. Other reasons: {count} (all are listed on the control state)."
+      "message": "“I don't know” is the answer about the gateway's thermostat terminals: check the wiring and answer under “Boiler interface”. Other reasons: {count}; see Control state."
     },
     "blocked_thermostat_kind_contradicts_topology": {
-      "message": "This answer does not fit the gateway connection: an OpenTherm thermostat means \"Gateway with a thermostat\", nothing means stand-alone. Pick the other connection. Other reasons: {count} (all are listed on the control state)."
+      "message": "This answer does not fit the gateway connection (an OpenTherm thermostat means “Gateway with a thermostat”, nothing means stand-alone): change one of them under “Boiler interface”. Other reasons: {count}; see Control state."
     },
     "blocked_boiler_class_no_control": {
-      "message": "The plugin cannot write to this boiler: it is read through an integration that only reads, or the boiler's own module with monitoring chosen. Check \"Connection and boiler type\" and \"Control mode\". Other reasons: {count} (all are listed on the control state)."
+      "message": "The plugin cannot write to this boiler (an integration that only reads, or monitoring only chosen): check “Connection and boiler type” and “Control mode”. Other reasons: {count}; see Control state."
     },
     "blocked_path_not_for_boiler_class": {
-      "message": "The write path does not suit the boiler: a relay for an on/off boiler, a setpoint path for one that takes a water temperature. Check how the boiler is connected under \"Connection and boiler type\". Other reasons: {count} (all are listed on the control state)."
+      "message": "The way control writes does not suit the boiler (a relay for an on/off boiler, a setpoint for one that takes a water temperature): check “Connection and boiler type”. Other reasons: {count}; see Control state."
     },
     "blocked_no_relay_entity": {
-      "message": "Pick the relay in the control options. Other reasons: {count} (all are listed on the control state)."
+      "message": "Pick the relay, under “Control device”. Other reasons: {count}; see Control state."
     },
     "blocked_relay_contact_not_confirmed": {
-      "message": "Control waits until you confirm, in the relay options, that the relay is a separate contact and not a setting stored in the boiler's memory. Other reasons: {count} (all are listed on the control state)."
+      "message": "Confirm, under “Relay”, that the relay is a separate contact, not a setting stored in the boiler's memory. Other reasons: {count}; see Control state."
     },
     "blocked_relay_domain_not_supported": {
-      "message": "The relay must be a switch or a boiler thermostat entity, not a helper. Other reasons: {count} (all are listed on the control state)."
+      "message": "The relay must be a switch or a boiler thermostat entity, not a helper: pick another. Other reasons: {count}; see Control state."
     },
     "blocked_relay_climate_modes": {
-      "message": "This thermostat entity cannot be set to both heat and off. Other reasons: {count} (all are listed on the control state)."
+      "message": "This thermostat entity cannot be set to both heat and off: pick another relay. Other reasons: {count}; see Control state."
     },
     "blocked_relay_used_by_zone": {
-      "message": "A Versatile Thermostat zone already switches this entity. Other reasons: {count} (all are listed on the control state)."
+      "message": "A Versatile Thermostat room already switches this entity: pick another relay. Other reasons: {count}; see Control state."
     },
     "blocked_entity_used_by_zone": {
-      "message": "A Versatile Thermostat zone drives the setpoint entity, the heating switch or the external-control switch: pick entities the zones do not drive. Other reasons: {count} (all are listed on the control state)."
+      "message": "A Versatile Thermostat room drives the setpoint entity, the heating switch or the external-control switch: pick entities the rooms do not drive. Other reasons: {count}; see Control state."
     },
     "blocked_relay_of_boiler_interface": {
-      "message": "This entity belongs to the boiler's or VT's own integration, not to a relay. Other reasons: {count} (all are listed on the control state)."
+      "message": "This entity belongs to the boiler's or VT's own integration, not to a relay: pick the relay itself. Other reasons: {count}; see Control state."
     },
     "blocked_relay_in_another_role": {
-      "message": "The relay is an entity the options already use in another role or as a signal. Other reasons: {count} (all are listed on the control state)."
+      "message": "The relay is already used in another role or as a signal: pick another entity. Other reasons: {count}; see Control state."
     },
     "blocked_no_flame_signal": {
-      "message": "Water-temperature control needs the flame mapped in the signals. Other reasons: {count} (all are listed on the control state)."
+      "message": "Water-temperature control needs the flame signal: pick it under “Heating”. Other reasons: {count}; see Control state."
     },
     "blocked_no_flow_signal": {
-      "message": "Water-temperature control needs the flow temperature mapped in the signals. Other reasons: {count} (all are listed on the control state)."
+      "message": "Water-temperature control needs the flow temperature: pick it under “Heating”. Other reasons: {count}; see Control state."
     },
     "blocked_control_mode_monitor": {
-      "message": "Monitoring only is chosen under \"Control mode\": the plugin writes nothing to the boiler. Choose a control mode there to set up control. Other reasons: {count} (all are listed on the control state)."
+      "message": "“Monitoring only” is chosen, so the plugin writes nothing to the boiler: choose a control mode under “Control mode”. Other reasons: {count}; see Control state."
     },
     "blocked_connection_not_for_path": {
-      "message": "The control set up writes through another path than the boiler's connection now: answer the control items again for the connection chosen under \"Connection and boiler type\". Other reasons: {count} (all are listed on the control state)."
+      "message": "Control is set up for another connection than the boiler's: answer “Control device” again for the connection chosen. Other reasons: {count}; see Control state."
     },
     "blocked_topology_not_for_connection": {
-      "message": "ESPHome OpenTherm and EMS-ESP are controllers on Home Assistant's side: the topology under \"Boiler interface\" must be virtual. Other reasons: {count} (all are listed on the control state)."
+      "message": "ESPHome OpenTherm and EMS-ESP run on Home Assistant's side: choose the virtual topology under “Boiler interface”. Other reasons: {count}; see Control state."
     },
     "blocked_esphome_start_not_confirmed": {
-      "message": "Not confirmed that the ESP starts at safe values with a short API reboot_timeout: it would keep the last setpoint and heating for up to 15 minutes if Home Assistant stopped. Tick it in Control device once the ESP is set so. Other reasons: {count} (all are listed on the control state)."
+      "message": "If Home Assistant stopped, the ESP would keep its last setpoint and heating for up to 15 minutes: set it to start at safe values with a short API reboot_timeout, then tick it under “Control device”. Other reasons: {count}; see Control state."
     },
     "control_in_settings": {
-      "message": "Control is switched in the plugin's settings, by an administrator: Control mode, Control on. This action is for automations."
+      "message": "Control is switched by an administrator in the plugin's settings (Control mode, Control on); this action is for automations."
     },
     "control_not_running": {
       "message": "The plugin does not control a boiler now: control is not set up, or the plugin is not running."
     },
     "blocked_lowest_water_from_manual": {
-      "message": "The boiler is low-temperature or standard: enter its lowest water temperature from its manual in the control options (Lowest water and comfort correction). A value kept from another answer is not used. Other reasons: {count} (all are listed on the control state)."
+      "message": "Enter the boiler's lowest water temperature from its manual, under “Lowest water and comfort correction”. Other reasons: {count}; see Control state."
     },
     "blocked_boiler_technology_not_answered": {
-      "message": "The boiler was stored as not condensing before the plugin asked its technology: say whether it is low-temperature or standard, and enter its lowest water temperature from its manual (the repair \"Is the boiler low-temperature or standard?\"). Monitoring goes on meanwhile. Other reasons: {count} (all are listed on the control state)."
+      "message": "Say whether the boiler is low-temperature or standard, with its lowest water temperature from the manual, in the repair “Is the boiler low-temperature or standard?”. Other reasons: {count}; see Control state."
     },
     "blocked_no_vt_boiler_helper": {
-      "message": "Versatile Thermostat's central boiler decides whether the boiler heats, through an on/off helper (input_boolean) it switches: create one, point VT's central boiler commands at it, and pick it in the control options (Control behaviour). Other reasons: {count} (all are listed on the control state)."
+      "message": "Create an on/off helper (input_boolean), point Versatile Thermostat's central boiler commands at it, and pick it under “Link with Versatile Thermostat”. Other reasons: {count}; see Control state."
     },
     "blocked_vt_boiler_helper_missing": {
-      "message": "The helper picked for VT's central boiler does not exist in Home Assistant: create it again, or pick another in the control options. Other reasons: {count} (all are listed on the control state)."
+      "message": "The helper picked for VT's central boiler no longer exists: create it again, or pick another under “Link with Versatile Thermostat”. Other reasons: {count}; see Control state."
     },
     "blocked_vt_central_boiler_not_set": {
-      "message": "Versatile Thermostat's central boiler is not set up: in VT's central configuration, turn its central boiler on, set its thresholds and activation delay, and give it both commands — input_boolean.turn_on and input_boolean.turn_off on the helper picked here. Other reasons: {count} (all are listed on the control state)."
+      "message": "Versatile Thermostat's central boiler is not set up: turn it on in VT's central configuration, with its thresholds and both commands on the helper picked here (input_boolean.turn_on and input_boolean.turn_off). Other reasons: {count}; see Control state."
     },
     "blocked_vt_command_not_helper": {
-      "message": "Versatile Thermostat's central boiler commands switch something other than the helper picked here, so two controllers would drive the boiler. Point both commands at the helper — a repair issue names what they switch now. Other reasons: {count} (all are listed on the control state)."
+      "message": "Versatile Thermostat's central boiler switches something other than the helper picked here, so two controllers would drive the boiler: point both its commands at the helper. Other reasons: {count}; see Control state."
     },
     "heat_now_not_running": {
       "message": "Smart Boiler is not running, so it cannot heat hot water now."
@@ -3016,19 +3016,19 @@
       "message": "“Heat now” works only for a boiler with a hot-water tank."
     },
     "heat_now_no_control": {
-      "message": "“Heat now” needs your entity that changes the hot-water setpoint. Pick it in the settings, with the boiler's signals."
+      "message": "“Heat now” needs your entity that changes the hot-water setpoint: pick it under “Hot water”."
     },
     "heat_now_busy": {
       "message": "“Heat now” is already running, or the last run is still putting the setpoint back."
     },
     "heat_now_not_back": {
-      "message": "“Heat now” could not put the hot-water setpoint back after its last run, and has stopped trying. Set it back yourself first: the repair issue names the value."
+      "message": "“Heat now” could not put the hot-water setpoint back after its last run: set it back yourself first (the repair issue names the value)."
     },
     "heat_now_limit": {
-      "message": "“Heat now” ran {limit} times in the last 24 hours. A gateway stores the setpoint in its memory at each write, so no more runs for now. Possible again at {time}."
+      "message": "“Heat now” ran {limit} times in the last 24 hours, the most allowed: try again at {time}."
     },
     "heat_now_cooldown": {
-      "message": "“Heat now” ran less than {minutes} minutes ago. To spare the gateway's memory and avoid runs one after another, it is possible again at {time}."
+      "message": "“Heat now” ran less than {minutes} minutes ago: try again at {time}."
     },
     "heat_now_control_unavailable": {
       "message": "Your entity that changes the hot-water setpoint is unavailable, or its value, range or unit is not known."
@@ -3066,50 +3066,50 @@
   },
   "issues": {
     "hand_back_owed": {
-      "title": "Handing the boiler back has not got through",
+      "title": "The boiler could not be handed back yet",
       "fix_flow": {
         "step": {
           "confirm": {
-            "title": "Handing the boiler back has not got through",
-            "description": "The plugin cannot hand the boiler back: its setpoint entity, heating switch or gateway does not take it. It retries every minute; until it gets through, the boiler may keep the last value the plugin wrote. Check that the device is available.\n\nIf you have returned the boiler to its own control by hand — or the device is gone for good — confirm here: the plugin stops retrying and forgets what it owed, and the options accept another device. Confirm only once the boiler really runs on its own."
+            "title": "The boiler could not be handed back yet",
+            "description": "Until it gets through, the boiler may keep the last water temperature the plugin set. The plugin retries every minute: check that the boiler's device is available.\n\nIf you have returned the boiler to its own control by hand, or the device is gone for good, confirm here and the plugin stops retrying. Confirm only once the boiler really runs on its own."
           }
         },
         "abort": {
-          "entry_busy": "The integration is being set up or reloaded just now, so nothing was changed. Wait a moment and confirm again."
+          "entry_busy": "The plugin is starting or reloading just now, so nothing was changed. Wait a moment and confirm again."
         }
       }
     },
     "control_options_invalid": {
-      "title": "The control options cannot be used",
-      "description": "The saved control options cannot be used, so control is off; the monitor keeps running. The log names the option; open the options and set control up again."
+      "title": "The control settings cannot be used",
+      "description": "Control is off: the plugin does not drive the boiler, and the monitor keeps watching. Open the plugin's settings and set control up again; the log names the setting."
     },
     "control_state_unreadable": {
       "title": "The plugin's memory of the boiler could not be read",
-      "description": "The file where the plugin remembers whether it holds the boiler is missing or damaged. To be safe it hands the boiler back first, where its options let it; this notice goes once the boiler shows that hand-back. Control then works as usual. While it stays, check the boiler and the Control state."
+      "description": "To be safe, the plugin hands the boiler back first, where its settings allow; this notice goes once the boiler shows that hand-back. Until then, check the boiler and Control state."
     },
     "setup_failed_not_heated": {
       "title": "The plugin did not start: the house is not heated",
-      "description": "The plugin could not start, and here a hand-back stops heating (a gateway without a thermostat, a hand-back value that stops heating, or a relay resting \"off\"): the house is not heated unless something else heats it. In Settings → Devices & services, read the entry's error, fix it and reload the entry."
+      "description": "Here the boiler does not heat without the plugin, unless something else heats the house. In Settings → Devices & services, read the plugin's error, fix it and reload the entry."
     },
     "setup_failed_may_not_be_heated": {
       "title": "The plugin did not start: the house may not be heated",
-      "description": "The plugin could not start, and its options cannot be read, so it cannot tell what the boiler does without it: where a hand-back stops heating, the house is not heated. In Settings → Devices & services, read the entry's error, fix it and reload the entry."
+      "description": "Its settings cannot be read, so it cannot tell whether the boiler heats without it. In Settings → Devices & services, read the plugin's error, fix it and reload the entry."
     },
     "control_state_not_saved": {
       "title": "The plugin cannot save its memory of the boiler",
-      "description": "Saving the plugin's memory of the boiler failed (a full disk or a read-only storage; the log has the error), so control does not take the boiler: a restart could forget what it wrote. Where a hand-back stops heating, the boiler does not heat meanwhile. The plugin tries again every minute; control resumes on its own once saving has worked for {minutes} minutes. Check Home Assistant's storage."
+      "description": "Meanwhile control does not take the boiler, and where a hand-back stops heating, the boiler does not heat. Check Home Assistant's storage (a full disk?) and the log; the plugin tries every minute, and control resumes on its own once saving has worked for {minutes} minutes."
     },
     "hand_back_owed_after_removal": {
-      "title": "The boiler may still hold a value from Smart Boiler for Versatile Thermostat",
-      "description": "The integration was removed before its hand-back reached the boiler. Return the boiler to its own control by hand — reset the setpoint entity, or clear the gateway's overrides — and then ignore this issue."
+      "title": "The boiler may still hold a value from Smart Boiler",
+      "description": "The plugin was removed before it could hand the boiler back. Return the boiler to its own control by hand (reset the setpoint entity, or clear the gateway's overrides), then ignore this notice."
     },
     "zone_cycle_short": {
-      "title": "Short cycles in VT: more boiler starts",
-      "description": "{zones}: Versatile Thermostat switches these rooms' heating on and off in cycles shorter than {shortest} minutes. The plugin starts and stops the boiler with them, so short cycles mean many short burns, which waste fuel, and many starts may wear the burner's parts. Set these rooms' cycle in VT to at least {shortest} minutes, and VT's minimal activation time to at least {min_on} seconds: boiler makers allow a gas boiler 6 cycles an hour with at least 1 minute on, an oil boiler 3 an hour with at least 4 minutes (Honeywell DT90). In the simulation a 10–15 minute cycle cut a gas boiler's starts by a third to a half in mild weather, with the rooms as warm. The plugin changes nothing in VT."
+      "title": "Short cycles in Versatile Thermostat: many boiler starts",
+      "description": "{zones}: VT switches these rooms in cycles shorter than {shortest} minutes, so the boiler starts often, which wastes gas and wears the burner. In VT, set their cycle to at least {shortest} minutes and the minimal activation time to at least {min_on} seconds."
     },
     "vt_feature_manager_unsupported": {
       "title": "Versatile Thermostat is too old for the plugin",
-      "description": "The Versatile Thermostat installed here is older than {version}, the oldest the plugin supports (it is tested with VT 10.6.5), or it cannot load the plugin's feature manager: VT cannot hand the plugin its thermostats. Update Versatile Thermostat; control is blocked while it is older than {version}."
+      "description": "The plugin cannot get the rooms from it, so control stays off. Update Versatile Thermostat to {version} or newer (the plugin is tested with VT 10.6.5)."
     },
     "vt_reload_once": {
       "title": "Reload Versatile Thermostat once",
@@ -3117,110 +3117,110 @@
         "step": {
           "done": {
             "title": "Reload Versatile Thermostat once",
-            "description": "1. Restart Home Assistant (Settings → System → Restart), or open Settings → Devices & services → Versatile Thermostat and reload its entries (⋮ → Reload).\n2. Wait a minute, come back here and submit: the plugin checks that the thermostats have come, and only then closes this notice. It also goes by itself as soon as one comes."
+            "description": "Until then the plugin knows no room, so it cannot heat them.\n\n1. Restart Home Assistant (Settings → System → Restart), or reload Versatile Thermostat's entries (Settings → Devices & services → Versatile Thermostat, ⋮ → Reload).\n2. Wait a minute, then submit here: the plugin checks that the rooms have come."
           }
         },
         "error": {
-          "no_thermostats_yet": "No thermostat has come yet. Restart Home Assistant or reload Versatile Thermostat's entries, wait a minute, and submit again."
+          "no_thermostats_yet": "No room has come yet. Reload Versatile Thermostat or restart Home Assistant, wait a minute and submit again."
         }
       }
     },
     "vt_thermostats_not_counted": {
-      "title": "Versatile Thermostat's central boiler does not count some thermostats",
+      "title": "Versatile Thermostat's central boiler leaves out some thermostats",
       "fix_flow": {
         "step": {
           "choose": {
             "title": "Left out of the central boiler on purpose?",
-            "description": "{zones}: Versatile Thermostat hands these thermostats to the plugin, but its central boiler does not count them, so they are no rooms of the plugin's and never make the boiler heat.\n\n- A forgotten tick: if the boiler heats their room and they should ask for heat, tick “Used by central boiler” in each one's settings in VT. This notice goes once VT counts them.\n- Left out on purpose — a radiator left open as the circuit's bypass, say: pick them here. They get the circuit's water and never ask for heat; the plugin names them no more, and the circuit's settings undo it.\n\nA thermostat over other VT thermostats (one setpoint over a floor loop and a radiator) is never named here: VT's central boiler counts the thermostats below it.",
+            "description": "{zones}: VT's central boiler does not count these thermostats, so they never make the boiler heat.\n\n- Forgotten: tick “Used by central boiler” in each one's settings in VT. This notice then goes by itself.\n- On purpose (a radiator left open as a bypass, say): pick them here. They get their circuit's water and never ask for heat.",
             "data": {
               "outside_boiler": "Outside the boiler on purpose",
               "circuit": "Their circuit"
             },
             "data_description": {
-              "outside_boiler": "Only those VT's central boiler should not count. A room that needs the boiler to heat is not one of them: tick it in VT.",
+              "outside_boiler": "Only those VT should not count; a room the boiler must heat is ticked in VT instead.",
               "circuit": "The circuit whose water they get."
             }
           }
         },
         "error": {
-          "nothing_picked": "Pick at least one, or close this window and tick the others in VT: this notice goes by itself once VT counts them."
+          "nothing_picked": "Pick at least one, or close this window and tick them in VT."
         },
         "abort": {
-          "not_running": "The integration is not running now: try again once it runs."
+          "not_running": "The plugin is not running now: try again once it runs."
         }
       }
     },
     "dhw_split_suspect": {
       "title": "Hot water and heating may be told apart wrongly",
-      "description": "The gas the plugin counts as hot water changes with the outdoor temperature: by {change} % of its daily mean for each degree warmer, over {days} days. Hot water is used about the same all year, so some heating burns may be counted as hot water, or the other way round. The building's heat loss and the gas per degree-day take the same error. Check that the hot-water and heating signals are mapped to the right entities and that they report. This is information only: nothing changes in control. It goes once the hot-water gas no longer follows the weather."
+      "description": "The gas counted as hot water follows the weather ({change} % per degree over {days} days), so some burns may be counted on the wrong side; control does not change. Check that the hot-water and heating signals are the right entities and that they report."
     },
     "entity_removed": {
       "title": "An entity the plugin uses is gone",
-      "description": "{field}: {entity} is no longer in Home Assistant. Pick another one in the options; until then the plugin works without it."
+      "description": "{field}: {entity} is no longer in Home Assistant, so the plugin works without it. Pick another one in the plugin's settings."
     },
     "hand_back_taken_by_other": {
-      "title": "After the hand-back another controller holds the boiler",
-      "description": "After the hand-back another controller — an automation, a device's program, another integration — holds what the plugin had set: {target}. The hand-back counts as done; the plugin does not write there again. Where a hand-back stops heating, the boiler heats only under that controller. If you expect none, find it."
+      "title": "Another controller took the boiler after the hand-back",
+      "description": "Something else (an automation, a device's program, another integration) now holds {target}; where a hand-back stops heating, the boiler heats only under it. If you expect no such controller, find it."
     },
     "monitor_failed": {
-      "title": "Control handed the boiler back: the plugin's monitor keeps failing",
-      "description": "The plugin's monitor has failed for 5 minutes — an error in the plugin; the log has the details — so control handed the boiler back. It resumes by itself once the monitor works again. Meanwhile a thermostat or the boiler's own control heats where your installation has one; where a hand-back stops heating, the boiler does not heat until control resumes."
+      "title": "The plugin's monitor keeps failing: control handed the boiler back",
+      "description": "A thermostat or the boiler's own control heats now, where there is one; otherwise the boiler does not heat until control resumes. Control resumes by itself once the monitor works again; the log has the error."
     },
     "monitor_recovered": {
-      "title": "The plugin's monitor failed for a while; control has resumed",
-      "description": "The plugin's monitor failed from {since} to {until}, so control handed the boiler back meanwhile. The monitor works again and control has resumed by itself. The log has the error; if this happens again, report it."
+      "title": "The plugin's monitor failed for a while; control is back",
+      "description": "From {since} to {until} control had handed the boiler back; all works again. If it happens again, report it with the log."
     },
     "control_stopped_heating": {
       "title": "Control stopped and the boiler does not heat",
-      "description": "Control handed the boiler back because something now blocks it (the Control state lists what). With this installation a hand-back stops heating: the boiler heats again when control resumes once the blocker is gone, or when you return it to its own control. Frost protection now rests on the boiler's own, if it has one."
+      "description": "Something blocks control (Control state lists what), and here a hand-back stops heating: frost protection rests on the boiler's own, if any. Fix what blocks control, or return the boiler to its own control."
     },
     "control_latched": {
-      "title": "Control stepped aside: another controller writes to the boiler",
-      "description": "Another controller changed what the plugin writes again after the plugin wrote it back once — {value} on {target} — so the plugin stepped aside and handed the boiler back. With a thermostat or the boiler's own control it keeps heating; without one, only under that controller. Stop it, then switch control off and on; with \"Return by itself\" on, control also returns after an hour without other writes."
+      "title": "Another controller writes to the boiler: control stepped aside",
+      "description": "Something else wrote {value} to {target} again, so the plugin handed the boiler back: a thermostat, its own control or that controller now heats, if any. Stop the other controller, then switch control off and on."
     },
     "control_latched_switch": {
-      "title": "Control stepped aside: another controller switches the boiler",
-      "description": "Another controller switched {target}, which the plugin had not done, so the plugin stepped aside and handed the boiler back. With a thermostat or the boiler's own control it keeps heating; without one, only under that controller. Stop it, then switch control off and on; with \"Return by itself\" on, control also returns after an hour without other writes."
+      "title": "Another controller switches the boiler: control stepped aside",
+      "description": "Something else switched {target}, so the plugin handed the boiler back: a thermostat, its own control or that controller now heats, if any. Stop the other controller, then switch control off and on."
     },
     "control_latched_heating_off_ignored": {
-      "title": "Control stopped: the boiler does not take \"heating off\"",
-      "description": "From the start of the session the boiler did not take \"heating off\", so the plugin handed it back. Where a hand-back stops heating, the boiler does not heat until control resumes. Check the heating switch picked in the options and the boiler's settings, then switch control off and on."
+      "title": "Control stopped: the boiler does not take “heating off”",
+      "description": "The plugin handed the boiler back; where a hand-back stops heating, the boiler does not heat until control resumes. Check the heating switch picked in the settings and the boiler's own settings, then switch control off and on."
     },
     "control_latched_heating_on_ignored": {
-      "title": "Control stopped: the boiler does not take \"heating on\"",
-      "description": "From the start of the session the boiler did not take \"heating on\" — or its confirming entity never showed it — so the plugin handed it back. Until control resumes it does not heat the house, frost protection included. Check the heating switch, its confirming entity (not a status of whether the boiler heats now) and the boiler's settings, then switch control off and on."
+      "title": "Control stopped: the boiler does not take “heating on”",
+      "description": "The plugin handed the boiler back, and it does not heat the house until control resumes, frost protection included. Check the heating switch, the entity that confirms it and the boiler's own settings, then switch control off and on."
     },
     "control_latched_write_ignored": {
-      "title": "Control handed back: the boiler ignores a value the plugin writes",
-      "description": "The boiler did not take a value the plugin wrote (the alarm \"Control: the boiler does not accept a command\" names it), and \"Boiler ignores a value\" is set to hand back, so control handed the boiler back; the thermostat or its own control heats now. Check the entity and the boiler's settings, then switch control off and on."
+      "title": "The boiler ignores a value: control handed it back",
+      "description": "As your settings say, the plugin handed the boiler back: a thermostat or its own control heats now. Check the entity named by the alarm “Control: the boiler ignores a command” and the boiler's settings, then switch control off and on."
     },
     "control_latched_other": {
       "title": "Control stays handed back after an earlier alarm",
-      "description": "An earlier version handed the boiler back for an alarm that now only informs ({alarm}); control stays handed back until you switch it off and on. Where a hand-back stops heating, the boiler does not heat meanwhile."
+      "description": "An earlier version handed the boiler back for an alarm that now only informs ({alarm}); where a hand-back stops heating, the boiler does not heat meanwhile. Switch control off and on."
     },
     "hand_back_boiler_link_lost": {
-      "title": "Control handed the boiler back: its data is lost",
-      "description": "The boiler's flame or flow was not fresh for 5 minutes within 10, so control handed the boiler back — nothing is written without fresh data. Where a hand-back stops heating, the boiler does not heat meanwhile. Control resumes once the data is fresh for a minute. Check the device, its link and the flame and flow entities."
+      "title": "The boiler's data is lost: control handed it back",
+      "description": "Without fresh flame and flow data the plugin writes nothing; where a hand-back stops heating, the boiler does not heat meanwhile. Check the boiler's device, its link and the flame and flow entities; control resumes once the data is back for a minute."
     },
     "hand_back_control_error": {
-      "title": "Control stopped after an internal error",
-      "description": "An error in the plugin stopped control, and it handed the boiler back (the log has the details). Where a hand-back stops heating, the boiler does not heat meanwhile. Control stays stopped until you switch it off and on; if the error comes back, report it with the log."
+      "title": "Control stopped after an error in the plugin",
+      "description": "The plugin handed the boiler back; where a hand-back stops heating, the boiler does not heat meanwhile. Switch control off and on; if the error comes back, report it with the log."
     },
     "no_zone_known_off": {
-      "title": "Versatile Thermostat gives no answer: the boiler is not heating",
-      "description": "None of the zones answers ({zones}), so nothing can ask for heat. The plugin keeps the boiler's heating off and resumes as soon as a zone answers. Check that Versatile Thermostat is loaded, its thermostats are enabled and their entity IDs are the ones in the plugin's options."
+      "title": "Versatile Thermostat gives no answer: the boiler does not heat",
+      "description": "No room answers ({zones}), so nothing can ask for heat, and the plugin keeps heating off until one does. Check that Versatile Thermostat is loaded, its thermostats are on, and they are the ones in the plugin's settings."
     },
     "no_zone_known_handed_back": {
-      "title": "Versatile Thermostat gives no answer: the boiler is back on its thermostat or its own room controller",
-      "description": "None of the zones answers ({zones}), so nothing can ask for heat. The plugin handed the boiler back to the thermostat on the gateway, or to the boiler's own room controller, and takes it again as soon as a zone answers. Check that Versatile Thermostat is loaded, its thermostats are enabled and their entity IDs are the ones in the plugin's options."
+      "title": "Versatile Thermostat gives no answer: the boiler is back on its own control",
+      "description": "No room answers ({zones}), so the plugin handed the boiler back to its thermostat or its own room controller until one does. Check that Versatile Thermostat is loaded, its thermostats are on, and they are the ones in the plugin's settings."
     },
     "no_zone_known_monitor": {
       "title": "Versatile Thermostat gives no answer",
-      "description": "None of the zones answers ({zones}); the monitor cannot judge them. Check that Versatile Thermostat is loaded, its thermostats are enabled and their entity IDs are the ones in the plugin's options."
+      "description": "No room answers ({zones}), so the monitor cannot judge them; heating is not touched. Check that Versatile Thermostat is loaded, its thermostats are on, and they are the ones in the plugin's settings."
     },
     "thermostat_kind_missing": {
       "title": "Say what is wired to the gateway's thermostat terminals",
-      "description": "Control of the boiler waits for the answer to a question under \"Boiler interface\": what is wired to the gateway's thermostat terminals. Without a thermostat (stand-alone) the boiler does not heat meanwhile."
+      "description": "Control waits for this answer; without a thermostat on the gateway, the boiler does not heat meanwhile. Answer it in the plugin's settings, under “Boiler interface”."
     },
     "boiler_technology_missing": {
       "title": "Control waits: is the boiler low-temperature or standard?",
@@ -3228,137 +3228,137 @@
         "step": {
           "answer": {
             "title": "Is the boiler low-temperature or standard?",
-            "description": "Your settings say the boiler does not condense, but not which kind it is. The plugin now sets the lowest water temperature by the boiler's technology, so control waits for two answers from the data plate or the manual. Monitoring goes on meanwhile.\n\n- Low-temperature: EU Directive 92/42 defines it as a boiler that runs continuously at {low_temperature_from}–{hard_min_low_temperature}.\n- Standard: any other boiler that does not condense; it often needs far warmer water (ASHRAE Guideline 36: {standard_supply_g36}).\n\nThe value you stored before is not used until you confirm it here.",
+            "description": "Control waits for two answers from the data plate or the manual; monitoring goes on. The lowest water temperature stored before is used only once you confirm it here.\n\n- Low-temperature: runs all the time with water at {low_temperature_from}–{hard_min_low_temperature}.\n- Standard: any other boiler that does not condense; it often needs much warmer water ({standard_supply_g36}).",
             "data": {
               "technology": "Boiler technology",
               "hard_min": "Lowest water temperature"
             },
             "data_description": {
-              "technology": "From the data plate or the manual. A condensing boiler is set in the integration's options (Control mode).",
-              "hard_min": "The lowest flow temperature from the boiler's manual; no default. Too low: the boiler condenses in its flue and may stop again and again in mild weather. Too high: warmer water than the rooms need."
+              "technology": "From the data plate or the manual. A condensing boiler is set under “Connection and boiler type”.",
+              "hard_min": "The lowest flow temperature in the boiler's manual. Too low: the boiler may condense in its flue and stop again and again; too high: warmer water than the rooms need."
             }
           }
         },
         "error": {
-          "hard_min_not_below_design_flow": "The lowest water temperature must stay below the curve's water at the coldest outdoor temperature. Lower it, or raise the curve on the Boiler page first.",
-          "hard_min_above_max": "The lowest water temperature is above the circuit's or the boiler's maximum. Lower it, or raise the maximum in the integration's options first."
+          "hard_min_not_below_design_flow": "It must stay below the curve's water at the coldest outdoor temperature: lower it, or raise the curve on the Boiler page first.",
+          "hard_min_above_max": "It is above the circuit's or the boiler's highest water temperature: lower it, or raise that maximum in the settings first."
         },
         "abort": {
-          "not_running": "The integration's entry is gone, so nothing was changed."
+          "not_running": "The plugin's entry is gone, so nothing was changed."
         }
       }
     },
     "wall_thermostat_fallback": {
       "title": "The wall thermostat would keep the house cool after a hand-back",
-      "description": "The wall thermostat on the gateway is set to {value}, below {limit} — the lowest the WHO advises indoors in the cold season. After a hand-back, or while Home Assistant is down, it heats the house by this setting and its own program. Set it to what the house should get."
+      "description": "After a hand-back, or while Home Assistant is down, it heats the house to its own setting, now {value}: below {limit}, the lowest advised indoors in winter. Set it to what the house should get."
     },
     "wall_thermostat_fallback_unknown": {
       "title": "The wall thermostat reports no setpoint",
-      "description": "The wall thermostat on the gateway reports no setpoint. After a hand-back, or while Home Assistant is down, it heats the house by its own setting and program. Check that they are what the house should get, and that the wall thermostat's setpoint picked among the signals reports."
+      "description": "After a hand-back, or while Home Assistant is down, it heats the house by its own setting and program. Check them on the thermostat, and that its setpoint, picked under “Wired thermostat”, reports."
     },
     "lowest_water_suggestion": {
       "title": "The boiler keeps stopping at the lowest water temperature",
-      "description": "In the last {days} days, {short} of {burns} heating burns at about {reference} were shorter than {limit} min and ended because the water was warm enough, while rooms still asked for heat. Consider raising the lowest water temperature to about {value} in the control options. Longer burns are likely; fewer starts are not guaranteed. Nothing changes until you do."
+      "description": "In {days} days, {short} of {burns} heating burns at about {reference} stopped within {limit} min because the water got warm enough, while rooms still wanted heat. Consider raising the lowest water temperature to about {value} under “Lowest water and comfort correction”; nothing changes until you do."
     },
     "lowest_water_suggestion_boiler": {
       "title": "The boiler keeps stopping at its lowest water temperature",
-      "description": "In the last {days} days, {short} of {burns} heating burns at about {reference} were shorter than {limit} min and ended because the water was warm enough, while rooms still asked for heat. Raising the minimum flow temperature (or the curve's foot point) of the device that sets your water to about {value} lengthens burns; the plugin changes nothing there."
+      "description": "In {days} days, {short} of {burns} heating burns at about {reference} stopped within {limit} min because the water got warm enough, while rooms still wanted heat. Raise the lowest flow temperature (or the curve's foot point) to about {value} on the device that sets the water; the plugin changes nothing there."
     },
     "read_back_waiting": {
       "title": "Control waits for the gateway's confirmation",
-      "description": "Control is on, but the setpoint read-back (in Boiler signals, the heating setpoint the boiler received) has shown no value for 5 minutes, so the plugin does not take the boiler: it could never see a hand-back get through. Where a hand-back stops heating, the boiler does not heat meanwhile. Check the gateway and that entity (its \"Control setpoint 1\")."
+      "description": "The heating setpoint the boiler received shows no value, so the plugin does not take the boiler; where a hand-back stops heating, the boiler does not heat meanwhile. Check the gateway and that entity (its “Control setpoint 1”), picked under “Heating”."
     },
     "write_ignored_no_heat": {
       "title": "The boiler does not accept the command: the house is not heated",
-      "description": "From the start of the session the boiler has not taken the water temperature the plugin writes (the alarm \"Control: the boiler does not accept a command\" names it), and here nothing else heats: the house is not heated, frost protection included. The plugin keeps control and tries again at the next session — when you switch control off and on, or after a restart. Check the boiler's settings and the entities picked."
+      "description": "The boiler ignores the water temperature the plugin writes, and nothing else heats here, frost protection included. Check the boiler's settings and the entities picked; the plugin tries again at the next session, when you switch control off and on, or after a restart."
     },
     "setpoint_not_shown": {
       "title": "The boiler does not show the plugin's water temperature",
-      "description": "For 5 minutes the setpoint read-back has shown another water temperature than the plugin's. The plugin keeps control and does not hand the boiler back for this: the boiler may keep its own value (a limit, a lock), or the read-back may be late or wrong. Check the boiler's maximum and the heating setpoint mapped in Boiler signals."
+      "description": "The boiler shows another water temperature than the plugin's; control goes on and does not hand the boiler back for this. Check the boiler's highest water temperature (a limit or a lock) and the heating setpoint picked under “Heating”."
     },
     "no_sign_boiler_heats": {
       "title": "No sign the boiler heats",
-      "description": "For {minutes} minutes heating has been on while a room asks for heat, and the boiler has shown no sign of heating (no flame, or no rise in flow) with the water below the setpoint. It may be locked out after a fault, in summer mode, switched off on its panel or in the maker's app, or without gas: check its display and its gas. Control goes on and does not hand the boiler back for this."
+      "description": "Rooms have asked for heat for {minutes} minutes with heating on, but there is no flame and no rise in the water; control goes on and does not hand the boiler back for this. Check whether the boiler is locked out after a fault, in summer mode, switched off on its panel or in its app, or without gas."
     },
     "relay_unreachable_off": {
       "title": "The relay cannot be reached",
-      "description": "{relay} has been out of reach for 5 minutes. The plugin cannot switch the boiler and sends its command again as soon as the relay returns; you can switch it by hand in its own app or page. Until then it stays as it was, or does what its own settings say: after a power cut it starts off, as you declared, so the boiler waits off."
+      "description": "{relay} has been out of reach for 5 minutes, so the plugin cannot switch the boiler; after a power cut the relay starts off, so the boiler waits off. Check the relay and its link, or switch it in its own app; the plugin sends its command again once it is back."
     },
     "relay_unreachable_on": {
       "title": "The relay cannot be reached",
-      "description": "{relay} has been out of reach for 5 minutes. The plugin cannot switch the boiler and sends its command again as soon as the relay returns; you can switch it by hand in its own app or page. Until then it stays as it was, or does what its own settings say: after a power cut it starts on, as you declared, so the boiler may heat without control."
+      "description": "{relay} has been out of reach for 5 minutes, so the plugin cannot switch the boiler; after a power cut the relay starts on, so the boiler may heat without control. Check the relay and its link, or switch it in its own app; the plugin sends its command again once it is back."
     },
     "relay_unreachable_last": {
       "title": "The relay cannot be reached",
-      "description": "{relay} has been out of reach for 5 minutes. The plugin cannot switch the boiler and sends its command again as soon as the relay returns; you can switch it by hand in its own app or page. Until then it stays as it was, or does what its own settings say: after a power cut it returns to its last state, as you declared, so the boiler may heat without control."
+      "description": "{relay} has been out of reach for 5 minutes, so the plugin cannot switch the boiler; after a power cut the relay returns to its last state, so the boiler may heat without control. Check the relay and its link, or switch it in its own app; the plugin sends its command again once it is back."
     },
     "relay_unreachable_unknown": {
       "title": "The relay cannot be reached",
-      "description": "{relay} has been out of reach for 5 minutes. The plugin cannot switch the boiler and sends its command again as soon as the relay returns; you can switch it by hand in its own app or page. Until then it stays as it was, or does what its own settings say: what it does after a power cut is not known, so the boiler may heat without control."
+      "description": "{relay} has been out of reach for 5 minutes, so the plugin cannot switch the boiler; what the relay does after a power cut is not known, so the boiler may heat without control. Check the relay and its link, or switch it in its own app; the plugin sends its command again once it is back."
     },
     "relay_ignored": {
-      "title": "The relay does not accept the command — check it",
-      "description": "{relay} did not take the plugin's command after three tries this session. Nothing else controls the boiler now: check the relay and the entity picked in the options. The plugin tries again when control next takes the boiler. Control stays stopped until you switch it off and on."
+      "title": "The relay does not take the command",
+      "description": "{relay} did not take the plugin's command after three tries, so control stopped, and nothing else controls the boiler now. Check the relay and the entity picked in the settings, then switch control off and on."
     },
     "relay_ignored_off": {
-      "title": "The relay does not accept the command — check it",
-      "description": "{relay} did not take the plugin's command after three tries this session. Nothing else controls the boiler now: check the relay and the entity picked in the options. The plugin tries again when control next takes the boiler. The boiler may keep heating: the relay does not switch off. Control stays stopped until you switch it off and on."
+      "title": "The relay does not take the command",
+      "description": "{relay} did not take the plugin's command after three tries, so control stopped; the boiler may keep heating, as the relay does not switch off. Check the relay and the entity picked in the settings, then switch control off and on."
     },
     "relay_not_taking": {
       "title": "The relay has stopped taking commands: the house is not heated",
-      "description": "{relay} took the plugin's commands earlier, but for about 15 minutes — three checks — it has shown none of them, and it does not show \"on\" now: the boiler gets no heat demand, so the house is not heated, frost protection included. The plugin sends \"on\" again at every check. Check the relay, its link and the entity picked."
+      "description": "For about 15 minutes — three checks — {relay} has shown none of the plugin's commands and is not on: the boiler gets no call for heat, so the house is not heated, frost protection included. Check the relay, its link and the entity picked; the plugin sends “on” again at every check."
     },
     "relay_not_taking_off": {
       "title": "The relay has stopped taking commands: the boiler may keep heating",
-      "description": "{relay} took the plugin's commands earlier, but for about 15 minutes — three checks — it has shown none of them, and it does not show \"off\" now: the boiler may keep heating, as the relay does not switch off. Control stopped; the relay was set once to its state after hand-back, which cannot be relied on either. Check the relay, its link and the entity, then switch control off and on."
+      "description": "For about 15 minutes — three checks — {relay} has shown none of the plugin's commands and is not off: the boiler may keep heating, as the relay does not switch off, and control stopped. Check the relay, its link and the entity, then switch control off and on."
     },
     "relay_rests_off": {
       "title": "The boiler does not heat while control is off",
-      "description": "Control of the boiler is off and the relay rests off, while {zones} ask for heat or are near freezing. The boiler now heats only through a thermostat wired to it, if there is one; you can also switch the relay by hand in its own app or page. Switch control on again, or change the relay's state after hand-back in the options."
+      "description": "Control is off and the relay rests off while {zones} ask for heat or are near freezing: the boiler heats only through a thermostat wired to it, if any. Switch control on again, or change the relay's state after hand-back (Relay); you can also switch the relay in its own app."
     },
     "relay_timer_seen": {
-      "title": "The relay keeps switching off a fixed time after \"on\"",
-      "description": "{relay} keeps switching off about {minutes} min after \"on\" (or a whole multiple of it) while its timer is \"I don't know\" — the relay's own timer, or an automation such as a \"maximum run time\", which looks the same. The plugin switches it on again at once, no longer counts these, and repeats \"on\" at least every half of that time. If it is the relay's timer, read its length in the relay's own settings and declare it; if an automation, change it."
+      "title": "The relay keeps switching off a fixed time after “on”",
+      "description": "{relay} switches off about {minutes} min after “on”, by its own timer or an automation; the plugin switches it on again each time. If it is the relay's timer, read its length in the relay's own settings and declare it (Relay); if an automation, change it."
     },
     "control_latched_relay_off": {
-      "title": "Control stepped aside: something else switches the relay",
-      "description": "Something else keeps switching {relay} — an automation, its button, a person, or restarts it does not report — so the plugin stepped aside: it switched the relay off once, its state after hand-back, and leaves it alone. Without a thermostat wired to the boiler, heating stops. Declare the relay's state after a power cut and its timer in the options, then switch control off and on."
+      "title": "Something else switches the relay: control stepped aside",
+      "description": "Something else keeps switching {relay} (an automation, its button, a person), so the plugin switched it off once and leaves it alone; without a thermostat wired to the boiler, heating stops. Declare the relay's state after a power cut and its timer (Relay), then switch control off and on."
     },
     "control_latched_relay_on": {
-      "title": "Control stepped aside: something else switches the relay",
-      "description": "Something else keeps switching {relay} — an automation, its button, a person, or restarts it does not report — so the plugin stepped aside: it switched the relay on once, its state after hand-back, and leaves it alone: the boiler heats by its own setting, without room control. Declare the relay's state after a power cut and its timer in the options, then switch control off and on."
+      "title": "Something else switches the relay: control stepped aside",
+      "description": "Something else keeps switching {relay} (an automation, its button, a person), so the plugin switched it on once and leaves it alone: the boiler heats by its own setting, without room control. Declare the relay's state after a power cut and its timer (Relay), then switch control off and on."
     },
     "control_latched_relay_short_timer_off": {
-      "title": "Control stepped aside: the relay switches itself off every few minutes",
-      "description": "{relay} switched itself off about every {minutes} min after \"on\" — its own timer (auto-off, \"inching\") or an automation. A timer that short starts the boiler again each time, so at the fourth within a day the plugin stepped aside: the relay is off, its state after hand-back. Without a thermostat wired to the boiler, heating stops. Set the relay's timer to at least 30 min, or switch the timer off, and declare it — or change the automation; then switch control off and on."
+      "title": "The relay switches itself off every few minutes: control stepped aside",
+      "description": "{relay} switched itself off about every {minutes} min after “on”, starting the boiler again each time, so the plugin left it off; without a thermostat wired to the boiler, heating stops. Set the relay's timer to at least 30 min, or switch the timer off, and declare it (or change the automation); then switch control off and on."
     },
     "control_latched_relay_short_timer_on": {
-      "title": "Control stepped aside: the relay switches itself off every few minutes",
-      "description": "{relay} switched itself off about every {minutes} min after \"on\" — its own timer (auto-off, \"inching\") or an automation. A timer that short starts the boiler again each time, so at the fourth within a day the plugin stepped aside: it switched the relay on, its state after hand-back — but its timer switches it off again within minutes, so the boiler may not heat at all. Set the relay's timer to at least 30 min, or switch the timer off, and declare it — or change the automation; then switch control off and on."
+      "title": "The relay switches itself off every few minutes: control stepped aside",
+      "description": "{relay} switched itself off about every {minutes} min after “on”, starting the boiler again each time; the plugin switched it on and left it, but its timer switches it off again within minutes, so the boiler may not heat at all. Set the relay's timer to at least 30 min, or switch the timer off, and declare it (or change the automation); then switch control off and on."
     },
     "control_latched_relay_heating_off_ignored": {
-      "title": "Control stopped: the relay does not take \"off\"",
-      "description": "From the start of the session {relay} did not take the plugin's \"off\": the boiler may keep heating, as the relay does not switch off. Control stopped; the relay was set once to its state after hand-back, which cannot be relied on either. Check the relay and the entity picked in the options, then switch control off and on. The monitor keeps running."
+      "title": "Control stopped: the relay does not take “off”",
+      "description": "{relay} did not take the plugin's “off”, so the boiler may keep heating, as the relay does not switch off. Check the relay and the entity picked in the settings, then switch control off and on."
     },
     "control_latched_relay_heating_on_ignored": {
-      "title": "Control stopped: the relay does not take \"on\"",
-      "description": "From the start of the session {relay} did not take the plugin's \"on\": the boiler gets no heat demand from the plugin, so the house is not heated, frost protection included. Control stopped; the relay was set once to its state after hand-back, which cannot be relied on either. Check the relay and the entity picked in the options, then switch control off and on. The monitor keeps running."
+      "title": "Control stopped: the relay does not take “on”",
+      "description": "{relay} did not take the plugin's “on”, so the boiler gets no call for heat and the house is not heated, frost protection included. Check the relay and the entity picked in the settings, then switch control off and on."
     },
     "control_latched_relay_off_not_taken": {
-      "title": "Control stopped: the relay stopped taking \"off\"",
-      "description": "{relay} took the plugin's commands earlier in this session, then did not show \"off\" for about 15 minutes: the boiler may keep heating, as the relay does not switch off. Control stopped; the relay was set once to its state after hand-back, which cannot be relied on either. Check the relay, its connection and the entity picked in the options, then switch control off and on. The monitor keeps running."
+      "title": "Control stopped: the relay stopped taking “off”",
+      "description": "{relay} took the plugin's commands earlier, then did not show “off” for about 15 minutes, so the boiler may keep heating, as the relay does not switch off. Check the relay, its link and the entity picked in the settings, then switch control off and on."
     },
     "add_water": {
-      "title": "Heating water pressure is low — add water",
-      "description": "The pressure is {value} bar, below the {threshold} bar you set from the boiler's manual. Add water with the filling tap as the manual describes, watching the boiler's gauge, then close the tap. If it keeps falling, look for a leak. Heating carries on; the boiler stops by itself if the pressure falls too far."
+      "title": "Heating water pressure is low: add water",
+      "description": "The pressure is {value} bar, below your {threshold} bar: heating goes on, but the boiler stops by itself if it falls too far. Add water with the filling tap as the boiler's manual says, watching the gauge, then close the tap; if it keeps falling, look for a leak."
     },
     "pressure_high": {
       "title": "Heating water pressure is high",
-      "description": "The pressure is {value} bar, above your alarm limit of {limit} bar (keep it below the safety valve's rating, printed on the valve). Check that the filling tap is closed; to lower it, let the system cool and let a little water out at a radiator's bleed valve until the gauge shows the cold pressure from the manual. A pressure that jumps when heating runs points to the expansion vessel. Heating carries on."
+      "description": "The pressure is {value} bar, above your limit of {limit} bar; heating goes on. Check that the filling tap is closed; to lower it, let the system cool and let a little water out at a radiator's bleed valve until the gauge shows the cold pressure from the manual."
     },
     "flue_gas_high": {
       "title": "Flue gas too hot",
-      "description": "The flue gas is {value}, above your alarm limit of {limit}. Book a boiler service: heat exchanger, flue and condensate pipe, water circulation. The boiler's own flue protection may turn it down or lock it out. Heating carries on."
+      "description": "The flue gas is {value}, above your limit of {limit}: heating goes on, but the boiler's own protection may turn it down or lock it out. Book a boiler service (heat exchanger, flue, condensate pipe, water circulation)."
     },
     "changed_default_flue_gas_warning": {
       "title": "Check your flue-gas warning: its default changed",
@@ -3366,7 +3366,7 @@
         "step": {
           "init": {
             "title": "Check your flue-gas warning",
-            "description": "The default flue-gas warning is now {new}, not {old}: a healthy condensing boiler's flue gas reaches {healthy_low} to {healthy_high} at full power, so {old} warned on a sound boiler. Yours is {value}, a value you chose, so it was kept.\n\nCheck it against the boiler's technical data: the flue-gas temperature at full power with water at {datasheet_flow} flow and {datasheet_return} return, plus {margin}. Then keep your value, or use {new}. You can also change it later in the integration's options (Monitor).",
+            "description": "The default warning is now {new}, not {old}, as a healthy condensing boiler's flue gas reaches {healthy_low}–{healthy_high} at full power. Yours, {value}, was kept.\n\nCompare it with the boiler's technical data: the flue-gas temperature at full power with {datasheet_flow} flow and {datasheet_return} return, plus {margin}. Then keep your value or use {new}.",
             "menu_options": {
               "keep": "Keep my value",
               "use_default": "Use the new default"
@@ -3374,114 +3374,114 @@
           }
         },
         "abort": {
-          "not_running": "The integration's entry is gone, so nothing was changed.",
-          "default_does_not_fit": "Your flue-gas alarm limit is not above the new default, so the warning cannot use it. Change both in the integration's options (Monitor)."
+          "not_running": "The plugin's entry is gone, so nothing was changed.",
+          "default_does_not_fit": "Your flue-gas alarm is not above the new default, so the warning cannot use it. Change both under “Faults and safety”."
         }
       }
     },
     "pressure_falling": {
       "title": "Heating water pressure keeps falling",
-      "description": "Your pressure keeps falling — there is a risk of a leak. Over the last days it fell by {change} bar, with the water temperature taken into account. Look for drips at radiators, valves and the boiler, and at the safety valve's outlet; if you find none, have the system checked."
+      "description": "It fell by {change} bar over the last days, the water's temperature allowed for: there is a risk of a leak. Look for drips at radiators, valves, the boiler and the safety valve's outlet; if you find none, have the system checked."
     },
     "boiler_fault": {
       "title": "The boiler reports a fault that stops it",
-      "description": "The boiler reports a fault that stops it ({entity}). The plugin keeps heating off while it does and switches it on again when the boiler clears it. Read the fault on the boiler and follow its manual."
+      "description": "While the boiler reports it ({entity}), the plugin keeps heating off, and switches it on again once the fault clears. Read the fault on the boiler and follow its manual."
     },
     "reactions_removed": {
-      "title": "Alarm reactions no longer offered",
-      "description": "These alarm reactions are no longer offered and now only inform: {alarms}. The plugin stops heating only while the boiler itself reports a fault that stops it; the other alarms tell you what to do."
+      "title": "Some alarm reactions are no longer offered",
+      "description": "These alarms now only inform: {alarms}. The plugin stops heating only while the boiler itself reports a fault that stops it; nothing to do here."
     },
     "installation_empty_circuit": {
       "title": "A heating circuit has no rooms",
-      "description": "No Versatile Thermostat zone is assigned to these circuits: {circuits}. The plugin cannot tell when they need heat, and shows no critical room for them. Add their rooms in the integration's options, or remove the circuits."
+      "description": "No room is assigned to these circuits, so the plugin cannot tell when they need heat: {circuits}. Add their rooms in each circuit's settings, or remove the circuits."
     },
     "installation_underfloor_without_max_flow": {
       "title": "Underfloor heating without a water limit",
-      "description": "These circuits feed underfloor heating straight from the boiler, without a mixing valve, and have no maximum flow temperature: {circuits}. Water that is too hot can damage a floor. Enter each circuit's maximum flow temperature — the floor's limit from its installer or manual (EN 1264) — in the integration's options; until then control stays blocked. That limit only caps what the plugin sends and cuts nothing: fit a separate temperature limiter on the floor's supply, as floor-heating makers require."
+      "description": "These circuits feed underfloor loops straight from the boiler without a highest water temperature, and water too hot can damage a floor, so control stays off: {circuits}. Enter each one's highest water temperature in its settings, from the floor's installer or manual, and fit a separate temperature limiter on the floor's supply."
     },
     "installation_underfloor_not_answered": {
       "title": "Underfloor heating without a mixer: not answered",
-      "description": "These circuits get their water straight from the boiler, and their settings do not say whether they feed underfloor loops without their own mixer: {circuits}. Answer \"Yes\" or \"No\" in each circuit's settings, and with \"Yes\" enter its highest water temperature. Until then control stays off."
+      "description": "These circuits get water straight from the boiler, and it is not said whether they feed underfloor loops without a mixer; water too hot can damage a floor, so control stays off: {circuits}. Answer in each circuit's settings, and with “Yes” enter its highest water temperature."
     },
     "esphome_no_repeats": {
       "title": "ESPHome sensors do not repeat unchanged values",
-      "description": "{entity} did not report an unchanged value again in six hours: Home Assistant writes an ESPHome sensor only on a change, unless the ESP sends it with force_update: true. Without it a steady value cannot be told from a frozen one, and these sensors are judged by availability alone. Add force_update: true to them in the ESP's configuration."
+      "description": "{entity} sent no unchanged value in six hours, so a steady value cannot be told from a frozen one, and these sensors are judged only by whether they are available. Add force_update: true to them in the ESP's configuration."
     },
     "curve_too_low": {
       "title": "The heating curve looks too low for {zones}",
-      "description": "For three hours the comfort correction has been as high as it may go (its limit of {limit}, or the {correction_day} it may rise in a day), and most rooms — {zones} — still do not reach their setpoints with valves fully open. Possible causes, the likeliest first: the heating curve is too low (its slope or shift, on the Boiler page); a room's radiator too small for it; a room losing heat (a window, leaks). The correction climbs no further: not past its limit, nor by more than {correction_day} a day."
+      "description": "For three hours most rooms ({zones}) have stayed below their setpoints with valves fully open, and the comfort correction climbs no further (at most {limit}, and {correction_day} it may rise in a day). Raise the heating curve on the Boiler page first; then check for radiators too small and rooms that lose heat (a window, leaks)."
     },
     "room_short_at_limit": {
-      "title": "{zones} stays short of its setpoint",
-      "description": "For three hours the comfort correction has been as high as it may go (its limit of {limit}, or the {correction_day} it may rise in a day), and {zones} still does not reach its setpoint with its valve fully open, while the other rooms do. Possible causes, the likeliest first: its radiator is too small for it; it loses heat (a window, its valve, leaks); the heating curve is too low for it. The correction climbs no further: not past its limit, nor by more than {correction_day} a day."
+      "title": "{zones} stays below its setpoint",
+      "description": "For three hours {zones} has stayed below its setpoint with its valve fully open while the other rooms are fine, and the comfort correction climbs no further (at most {limit}, and {correction_day} it may rise in a day). Check its radiator (too small for the room?), its valve and its windows first; then the heating curve."
     },
     "boiler_power_limit": {
       "title": "The boiler is at its power limit for {zones}",
-      "description": "For three hours the burner has run without a break while {zones} stays short, and the water stays over {gap} below the setpoint at 90 % modulation or more: the boiler cannot give more. Check that it is set to its full heating power, and whether the house loses more heat than the boiler was sized for. Control changes nothing."
+      "description": "For three hours the burner has run without a break at 90 % or more while {zones} stays short and the water stays over {gap} below its setpoint. Check that the boiler is set to its full heating power, and whether the house loses more heat than the boiler was sized for."
     },
     "vt_command_not_helper": {
       "title": "Versatile Thermostat's central boiler switches something other than the helper",
-      "description": "VT's central boiler commands switch {entity}, but they must switch only the helper picked in the plugin ({helper}): the activation command turning it on, the deactivation command turning it off. Two controllers must never drive the boiler, so control waits. If {entity} is the boiler's relay, pick it as the relay in the plugin's control options, and point VT's commands at the helper."
+      "description": "VT's central boiler commands switch {entity}, not only the helper {helper}; two controllers must never drive the boiler, so control waits. Point both commands at the helper. If {entity} is the boiler's relay, pick it as the relay in the plugin's control settings."
     },
     "vt_decision_unknown_off": {
-      "title": "VT's decision is unknown: the boiler is not heating",
-      "description": "The helper {helper} that Versatile Thermostat's central boiler switches has been neither on nor off for ten minutes, so the plugin cannot tell whether VT wants heat, and keeps heating off. Check that the helper exists and works, and that VT's central boiler switches it."
+      "title": "Versatile Thermostat's decision is unknown: the boiler does not heat",
+      "description": "The helper {helper} that VT's central boiler switches has been neither on nor off for ten minutes, so the plugin keeps heating off. Check that the helper exists and that VT's central boiler switches it."
     },
     "vt_decision_unknown_handed_back": {
-      "title": "VT's decision is unknown: the boiler is back on its thermostat or its own room controller",
-      "description": "The helper {helper} that Versatile Thermostat's central boiler switches has been neither on nor off for ten minutes, so the plugin cannot tell whether VT wants heat: it handed the boiler back to the thermostat or its own room controller, and takes it again once the helper is on or off. Check that the helper exists and works, and that VT's central boiler switches it."
+      "title": "Versatile Thermostat's decision is unknown: the boiler is back on its own control",
+      "description": "The helper {helper} that VT's central boiler switches has been neither on nor off for ten minutes, so the plugin handed the boiler back to its thermostat or its own room controller until it is. Check that the helper exists and that VT's central boiler switches it."
     },
     "vt_settings_moved": {
-      "title": "Set the heat-call thresholds in VT's central boiler",
-      "description": "Versatile Thermostat's central boiler now decides whether the boiler heats, so the plugin's own heat-call settings are gone. Some of them were set: rooms calling {count}, power {power} kW, valve opening {opening} %, activation delay {delay} s (\"-\": not set). Set what VT offers in its central boiler — its device-count and power thresholds and its activation delay; VT has no valve-opening threshold — and point its commands at a helper you pick in the plugin."
+      "title": "Set the heat-call thresholds in Versatile Thermostat",
+      "description": "VT's central boiler now decides when the boiler heats, and the plugin's own settings for it are gone; yours were rooms calling {count}, power {power} kW, valve opening {opening} %, delay {delay} s (“-”: not set). Set the rooms, the power and the delay in VT's central boiler (VT has no valve-opening threshold), and point its commands at a helper you pick in the plugin."
     },
     "frost_moved_to_vt": {
       "title": "Frost protection is now Versatile Thermostat's alone",
-      "description": "The plugin no longer heats on its own against frost. Versatile Thermostat does it: give every thermostat a frost preset, or set VT's central mode to \"Frost protection\", and keep VT's central boiler's two commands on the helper picked in the plugin. In VT, \"Stopped\" means nothing heats, not even against frost."
+      "description": "The plugin no longer heats against frost on its own. In VT, give every thermostat a frost preset or set the central mode to “Frost protection”, and keep its central boiler's commands on the helper picked in the plugin; VT's “Stopped” heats nothing, not even against frost."
     },
     "modulation_cap_not_released": {
       "title": "A modulation cap may still limit the boiler",
-      "description": "An earlier version of the plugin may have left a cap on the boiler's maximum modulation, and it could not be released: its write fails, or the boiler's entity does not show it. The plugin keeps trying every minute. The cap is gone from the plugin; check the boiler's maximum modulation in its gateway or device, and set it back to the boiler's own (usually 100 %) if it is still lower."
+      "description": "An earlier version may have left a lower maximum modulation in the boiler, so it may not reach its full power, and the plugin cannot release it. Check the boiler's maximum modulation on its gateway or device, and set it back to its own (usually 100 %)."
     },
     "setup_unfinished": {
       "title": "Smart Boiler's setup is not finished",
-      "description": "Some sections were left for later when the entry was made. Open Settings → Devices & services → Smart Boiler → Configure: the menu names them; confirm each and choose “Save and finish”. Until then they run with their defaults, and control stays off where they are needed. A circuit's rooms can be picked once Versatile Thermostat has handed them over."
+      "description": "Some sections were left for later: they run with their defaults, and control stays off where they are needed. Open Settings → Devices & services → Smart Boiler → Configure, confirm each section the menu names, and choose “Save and finish”."
     },
     "outdoor_lost_held": {
       "title": "No outdoor temperature: the water follows the last reading until {until}",
-      "description": "Neither the boiler's outdoor sensor nor the weather entity has given a temperature for 15 minutes. The heating curve keeps the last outdoor temperature until {until}; after that it uses the average outdoor temperature of the last 24 hours the plugin recorded, or, with too little recorded, the cold-day value. Check the outdoor sensor and the weather entity. This message goes once a reading returns."
+      "description": "Neither the outdoor sensor nor the weather entity has given a temperature for 15 minutes, so the heating curve keeps the last one until {until}, then the last day's average. Check both; this notice goes once a reading returns."
     },
     "outdoor_lost_average_24h": {
       "title": "No outdoor temperature: the water follows the last day's average",
-      "description": "Neither the boiler's outdoor sensor nor the weather entity has given a temperature for some time. Until one comes back, the heating curve uses the average outdoor temperature of the last 24 hours the plugin recorded. Check the outdoor sensor and the weather entity. This message goes once a reading returns."
+      "description": "Neither the outdoor sensor nor the weather entity gives a temperature, so the heating curve uses the average of the last 24 hours. Check both; this notice goes once a reading returns."
     },
     "outdoor_lost_cold_day": {
       "title": "No outdoor temperature: the water follows the cold-day value",
-      "description": "Neither the boiler's outdoor sensor nor the weather entity has given a temperature for some time, and the plugin has recorded too little of the last day for an average. Until a reading comes back, the water follows the heating curve at {cold_day_outdoor} outdoors, never above the circuit's highest water temperature; the room valves keep the rooms from overheating. Many boiler makers assume {makers_outdoor} outdoors instead, which leaves the rooms cold on a frosty day; the plugin takes the cold side. Check the outdoor sensor and the weather entity. This message goes once a reading returns."
+      "description": "Neither the outdoor sensor nor the weather entity gives a temperature, and too little is recorded for an average, so the water follows the curve at {cold_day_outdoor} outdoors; the room valves keep rooms from overheating. Check both; this notice goes once a reading returns."
     },
     "heat_now_not_returned": {
       "title": "The hot-water setpoint has not been put back yet",
-      "description": "“Heat now” raised the hot-water setpoint through {entity} and could not put it back to {value} yet. The plugin tries at most 3 times, 3 minutes apart, and then writes nothing more. Set {entity} back to {value} yourself, or set the setpoint at the boiler. The issue goes once the value is back."
+      "description": "“Heat now” raised the hot-water setpoint through {entity} and could not put it back to {value}, so the tank may stay hotter than you set. Set {entity} back to {value} yourself, or set it at the boiler; this notice goes once the value is back."
     },
     "heat_now_not_returned_after_removal": {
       "title": "The hot-water setpoint may still be raised",
-      "description": "The integration was removed while “heat now” still had to put the hot-water setpoint back. Set {entity} back to {value} yourself, or set the setpoint at the boiler, and then ignore this issue."
+      "description": "The plugin was removed before “heat now” put the hot-water setpoint back. Set {entity} back to {value} yourself, or set it at the boiler, then ignore this notice."
     }
   },
   "services": {
     "set_control": {
       "name": "Set control",
-      "description": "Switches control on or off, for automations. A person switches control in the plugin's settings (Control mode, Control on); called by a person, this action is refused.",
+      "description": "Switches control on or off, for automations only: a person switches control in the plugin's settings (Control mode, Control on).",
       "fields": {
         "enabled": {
           "name": "On",
-          "description": "On: control on, refused while something that needs you blocks it. Off: the boiler is handed back at once."
+          "description": "On: control on, unless something blocks it. Off: the boiler is handed back at once."
         }
       }
     },
     "heat_hot_water_now": {
       "name": "Heat hot water now",
-      "description": "Makes the boiler charge its hot-water tank now: raises the setpoint through your entity for a moment, waits for the charge to start (at most 3 minutes), and puts the setpoint back. At most 5 runs in 24 hours, at least 30 minutes apart. Refused, with the reason, when a run cannot start. An administrator's action when called by a person.",
+      "description": "Makes the boiler heat its hot-water tank now: raises the setpoint for a moment, then puts it back. At most 5 runs a day, 30 minutes apart; for automations and administrators.",
       "fields": {
         "config_entry_id": {
           "name": "Smart Boiler",

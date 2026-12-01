@@ -3759,10 +3759,11 @@ async def test_a_failed_outdoor_sensor_is_not_a_lost_link(rig: Rig) -> None:
     issue = outdoor_lost_issue(rig)
     assert issue is not None
     assert issue.translation_key == "outdoor_lost_cold_day"
-    # Most makers' stand-in named beside the plugin's colder one (the owner's decision of
-    # 2026-11-30): 0 °C in Home Assistant's unit.
+    # The cold day's outdoor temperature in Home Assistant's unit; the makers' stand-in is the
+    # user guide's (I15.5).
     assert issue.translation_placeholders is not None
-    assert issue.translation_placeholders["makers_outdoor"] == "0 °C"
+    assert issue.translation_placeholders["cold_day_outdoor"] == "−15 °C"
+    assert "makers_outdoor" not in issue.translation_placeholders
     rig.outdoor = 5.0
     await rig.advance(30)
     assert outdoor_lost_issue(rig) is None

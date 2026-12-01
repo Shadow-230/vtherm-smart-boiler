@@ -397,10 +397,7 @@ export class SmartBoilerCurve extends LitElement {
         />
       </label>
       <p class="muted small" id=${help}>
-        ${this.t(`curve.help.${key}`, {
-          reference: formatTemperature(settings.room, this.language, 0),
-          unit: temperatureUnit(),
-        })}
+        ${this.t(`curve.help.${key}`, { unit: temperatureUnit() })}
       </p>
     </div>`;
   }
