@@ -359,7 +359,7 @@
           "comfort_correction_max_k": "Największa korekta komfortu"
         },
         "data_description": {
-          "hard_min": "Najzimniejsza woda, jaką ustawia wtyczka; domyślna zależy od technologii kotła. Za niska: przy łagodnej pogodzie kocioł staje raz za razem, a ten, który nie kondensuje, kondensuje w kominie.",
+          "hard_min": "Najzimniejsza woda, jaką ustawia wtyczka; domyślna zależy od technologii kotła ({hard_min_default} dla kondensacyjnego). Za niska: przy łagodnej pogodzie kocioł staje raz za razem, a ten, który nie kondensuje, kondensuje w kominie.",
           "comfort_correction": "Domyślnie wyłączona. Włączona: woda rośnie ponad krzywą, gdy pokój zostaje chłodny przy w pełni otwartym zaworze, i spada poniżej, gdy wszystkie pokoje mają dość. Kosztuje więcej gazu, a z pokojami TPI w VT więcej startów: najpierw podnieś krzywą.",
           "comfort_correction_max_k": "O ile ponad krzywą korekta może podnieść wodę. Domyślnie {correction_default}, najwyżej o {correction_day} na dobę; to jedyna granica ponad krzywą. Gdy stoi na granicy, krzywa jest za nisko."
         }
@@ -422,7 +422,7 @@
       "temperature_without_unit": "Home Assistant działa w °F, a ten czujnik nie podaje jednostki, więc jego wartość może być w °C albo °F. Nadaj encji jednostkę albo wybierz taką, która ją ma.",
       "max_flow_alarm_not_above_max": "Alarm za gorącej wody obiegu, w „Usterki i bezpieczeństwo”, musi być wyższy niż maksimum obiegu.",
       "entity_not_suitable": "Ta encja nie jest rodzaju, który przyjmuje to pole.",
-      "zone_not_room": "{zone}: to nie pokój. Pokoje to termostaty VT z zaznaczonym „Used by central boiler”.",
+      "zone_not_room": "{zone}: to nie pokój. Pokoje to termostaty VT z zaznaczonym „Używane przez kocioł centralny”.",
       "entity_for_two_signals": "Ta encja zasila już „{other_signal}”: jedna encja może zasilać tylko jeden sygnał. Wybierz tu inną encję albo wyczyść „{other_signal}”.",
       "zone_on_boiler_thermostat": "Strefa Versatile Thermostat {zone} jest zbudowana na termostacie samego kotła albo bramki: prosiłaby o ciepło zawsze, gdy pali się płomień. Zbuduj ją na czujniku pokoju i jego zaworach.",
       "invalid_boiler": "Zapisanej wartości nie da się użyć: ta wersja jej nie zna, jest poza zakresem albo sekcja ma inny kształt. Wpisz ją ponownie.",
@@ -829,7 +829,7 @@
           "comfort_correction_max_k": "Największa korekta komfortu"
         },
         "data_description": {
-          "hard_min": "Najzimniejsza woda, jaką ustawia wtyczka; domyślna zależy od technologii kotła. Za niska: przy łagodnej pogodzie kocioł staje raz za razem, a ten, który nie kondensuje, kondensuje w kominie.",
+          "hard_min": "Najzimniejsza woda, jaką ustawia wtyczka; domyślna zależy od technologii kotła ({hard_min_default} dla kondensacyjnego). Za niska: przy łagodnej pogodzie kocioł staje raz za razem, a ten, który nie kondensuje, kondensuje w kominie.",
           "comfort_correction": "Domyślnie wyłączona. Włączona: woda rośnie ponad krzywą, gdy pokój zostaje chłodny przy w pełni otwartym zaworze, i spada poniżej, gdy wszystkie pokoje mają dość. Kosztuje więcej gazu, a z pokojami TPI w VT więcej startów: najpierw podnieś krzywą.",
           "comfort_correction_max_k": "O ile ponad krzywą korekta może podnieść wodę. Domyślnie {correction_default}, najwyżej o {correction_day} na dobę; to jedyna granica ponad krzywą. Gdy stoi na granicy, krzywa jest za nisko."
         }
@@ -959,7 +959,7 @@
       "setpoint_step_too_coarse": "Ta encja przyjmuje wartości co ponad {step_limit}: zaokrąglona wartość wyglądałaby na zignorowaną. Wybierz encję o drobniejszym kroku.",
       "max_flow_alarm_not_above_max": "Alarm za gorącej wody obiegu, w „Usterki i bezpieczeństwo”, musi być wyższy niż maksimum obiegu.",
       "entity_not_suitable": "Ta encja nie jest rodzaju, który przyjmuje to pole.",
-      "zone_not_room": "{zone}: to nie pokój. Pokoje to termostaty VT z zaznaczonym „Used by central boiler”.",
+      "zone_not_room": "{zone}: to nie pokój. Pokoje to termostaty VT z zaznaczonym „Używane przez kocioł centralny”.",
       "entity_for_two_signals": "Ta encja zasila już „{other_signal}”: jedna encja może zasilać tylko jeden sygnał. Wybierz tu inną encję albo wyczyść „{other_signal}”.",
       "zone_on_boiler_thermostat": "Strefa Versatile Thermostat {zone} jest zbudowana na termostacie samego kotła albo bramki: prosiłaby o ciepło zawsze, gdy pali się płomień. Zbuduj ją na czujniku pokoju i jego zaworach.",
       "invalid_boiler": "Zapisanej wartości nie da się użyć: ta wersja jej nie zna, jest poza zakresem albo sekcja ma inny kształt. Wpisz ją ponownie.",

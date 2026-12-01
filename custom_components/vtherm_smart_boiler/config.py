@@ -68,11 +68,9 @@ from .core.alarms import (
     add_water_band,
     pressure_high_band,
 )
-from .core.comfort_rules import TRIM_MAX_K
 from .core.controller import CORRECTION_DAY_K, CORRECTION_MAX_K
 from .core.curve import CURVE_REFERENCE_OUTDOOR_C
 from .core.diagnosis import DiagnosisOptions, good_condensing_for
-from .core.heat_now import DEFAULT_DIFFERENCE_K
 from .core.heat_now import STEP_K as HEAT_NOW_STEP_K
 from .core.installation import (
     Boiler,
@@ -190,26 +188,15 @@ TEXT_VALUES: Mapping[str, tuple[str, float | None]] = MappingProxyType(
         "hard_min_low_temperature": ("°C", LOWEST_WATER_LOW_TEMPERATURE),
         "low_temperature_from": ("°C", 35.0),
         "standard_supply_g36": ("°C", 68.0),
-        "one_degree": ("K", 1.0),  # the comfort correction's steps
         "correction_day": ("K", CORRECTION_DAY_K),
         "correction_default": ("K", CORRECTION_MAX_K),
-        "trim_max": ("K", TRIM_MAX_K),
-        "comfort_gain": ("K", 0.15),  # the simulation's comfort at the limit (I13.3)
         "off_setpoint_default": ("°C", DEFAULT_OFF_SETPOINT),
         "off_gap": ("K", OFF_BELOW_LOWEST_K),
         "hand_back_gap": ("K", OFF_NEAR_HAND_BACK_K),
         "step_limit": ("K", MAX_STEP_K),
         "cold_day_outdoor": ("°C", CURVE_REFERENCE_OUTDOOR_C),
-        # The owner's decision of 2026-11-30: an unmixed floor's texts name EN 1264's surface
-        # limits (Danfoss's underfloor handbook) and the supply at which a typical floor reaches
-        # them (Uponor: 29 °C passed above about 54 °C) — words only; control is unchanged.
-        "floor_surface_max": ("°C", 29.0),
-        "floor_edge_max": ("°C", 35.0),
-        "floor_bathroom_max": ("°C", 33.0),
-        "floor_supply_typical": ("°C", 54.0),
-        # I14.21's raise: the switch-on difference + a step, a cautious difference without one.
+        # I14.21's raise: the switch-on difference + a step.
         "heat_now_step": ("K", HEAT_NOW_STEP_K),
-        "heat_now_default": ("K", DEFAULT_DIFFERENCE_K),
     }
 )
 

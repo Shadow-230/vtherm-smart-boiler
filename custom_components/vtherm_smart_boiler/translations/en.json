@@ -359,7 +359,7 @@
           "comfort_correction_max_k": "Highest comfort correction"
         },
         "data_description": {
-          "hard_min": "The coldest water the plugin sets; its default follows the boiler technology. Too low: the boiler stops again and again in mild weather, and one that does not condense condenses in its flue.",
+          "hard_min": "The coldest water the plugin sets; its default follows the boiler technology ({hard_min_default} for condensing). Too low: the boiler stops again and again in mild weather, and one that does not condense condenses in its flue.",
           "comfort_correction": "Off by default. On: the water rises above the curve while a room stays cold with its valve wide open, and dips below it while all rooms are well served. It costs more gas and, with VT's TPI rooms, more starts: raise the curve first.",
           "comfort_correction_max_k": "How far above the curve the correction may raise the water. Default {correction_default}, rising at most {correction_day} a day; it is the only bound above the curve. Stuck at its limit: the curve is too low."
         }
@@ -829,7 +829,7 @@
           "comfort_correction_max_k": "Highest comfort correction"
         },
         "data_description": {
-          "hard_min": "The coldest water the plugin sets; its default follows the boiler technology. Too low: the boiler stops again and again in mild weather, and one that does not condense condenses in its flue.",
+          "hard_min": "The coldest water the plugin sets; its default follows the boiler technology ({hard_min_default} for condensing). Too low: the boiler stops again and again in mild weather, and one that does not condense condenses in its flue.",
           "comfort_correction": "Off by default. On: the water rises above the curve while a room stays cold with its valve wide open, and dips below it while all rooms are well served. It costs more gas and, with VT's TPI rooms, more starts: raise the curve first.",
           "comfort_correction_max_k": "How far above the curve the correction may raise the water. Default {correction_default}, rising at most {correction_day} a day; it is the only bound above the curve. Stuck at its limit: the curve is too low."
         }
