@@ -56,6 +56,7 @@ from custom_components.vtherm_smart_boiler.core.parameters import (
 from custom_components.vtherm_smart_boiler.core.report import Cause, PeriodSummary
 from custom_components.vtherm_smart_boiler.core.series import Series
 from custom_components.vtherm_smart_boiler.core.signals import Signal
+from custom_components.vtherm_smart_boiler.core.starts import Trigger
 
 MIN = 60.0
 HOUR = 3600.0
@@ -611,3 +612,20 @@ def test_the_analysis_passes_its_kept_days_to_the_slow_check() -> None:
     result = analyse(history, PARAMETERS, MonitorOptions(), now, kept=kept)
     alarm = result.trends[AlarmKind.HYSTERESIS_DRIFT]
     assert (alarm.active, alarm.basis) == (False, WEEKS)
+
+
+def test_the_analysis_classes_the_last_days_starts() -> None:
+    """I16.4: the analysis classes the last day's heating starts by their trigger, for the
+    frequent-starts alarm and its why — here VT's helper on 2 min before each burn."""
+    history = cycling(1)
+    called = Series[bool]([(0, False)])
+    for k in range(48):
+        called.append(k * 30 * MIN + 3 * MIN, True)
+        called.append(k * 30 * MIN + 15 * MIN, False)
+    history.vt_called = called
+    now = DAY + 6 * HOUR
+    result = analyse(history, PARAMETERS, MonitorOptions(), now)
+    assert len(result.starts) == 36  # the history's burns end at a day
+    assert all(found.trigger is Trigger.CALL for found in result.starts)
+    assert all(now - DAY <= found.at < now for found in result.starts)
+    assert result.starts[0].call_s == 12 * MIN

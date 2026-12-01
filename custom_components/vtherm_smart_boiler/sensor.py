@@ -166,7 +166,8 @@ def _reason(reason: Reason) -> dict[str, Any]:
     10 and 3 minutes beside the start loss; the mean return and the return below which the
     boiler condenses beside the condensing share; beside the load the boiler's lowest output
     against the design load, the outdoor temperature above which the house needs less than that
-    output, the output, and the heating burn time a start on average, in minutes."""
+    output, the output, and the heating burn time a start on average, in minutes; beside the
+    starts their split by trigger and, where frequent or in between, their likely cause (I16.4)."""
     shown: dict[str, Any] = {
         "code": reason.code.value,
         "kind": reason.kind.value,
@@ -189,6 +190,10 @@ def _reason(reason: Reason) -> dict[str, Any]:
     shown.update(
         {key: round(value, digits) for key, (value, digits) in figures.items() if value is not None}
     )
+    if reason.triggers is not None:  # I16.4: beside the starts, their split by trigger
+        shown["triggers"] = reason.triggers.to_dict()
+    if reason.cause is not None:  # ... and their likely cause
+        shown["cause"] = reason.cause.value
     return shown
 
 
@@ -640,7 +645,8 @@ def _gas_unit(coordinator: SmartBoilerCoordinator) -> str | None:
 
 def _reasons_text(coordinator: SmartBoilerCoordinator, reasons: list[dict[str, Any]]) -> str:
     """P-39: the diagnosis's reasons as one text — each reason's own, with why it was not
-    checked where a detail says so. The Boiler page says each with its figures."""
+    checked where a detail says so, and the starts' likely cause where one is named (I16.4).
+    The Boiler page says each with its figures."""
 
     def text(attribute: str, code: str) -> str:
         return code_text(coordinator, "sensor", "verdict", attribute, code)
@@ -651,6 +657,9 @@ def _reasons_text(coordinator: SmartBoilerCoordinator, reasons: list[dict[str, A
         detail = reason.get("detail")
         if detail is not None:
             part += f" ({text('detail', detail)})"
+        cause = reason.get("cause")
+        if cause is not None:
+            part += f" ({text('cause', cause)})"
         shown.append(part)
     return ", ".join(shown)
 

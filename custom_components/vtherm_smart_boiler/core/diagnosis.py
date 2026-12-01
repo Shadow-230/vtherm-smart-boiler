@@ -27,6 +27,12 @@ is half the design load or more (Bennett and Elwell 2020) or the boiler cycles f
 a diagnosis on fewer than 21 heating days is provisional (the TEST trial of heat-loss meters). The
 checks that depend on the weather are weighed to a reference season by outdoor band
 (``core.season``), and a diagnosis that has not seen enough of that season is provisional too.
+
+I16.4 (the owner's decision 5 of 2026-12-01): the starts row carries the window's starts split by
+their trigger (``core.starts``), over the days that kept it; where the starts are frequent or in
+between, their likely cause — the burner's own restarts read against the load share: often
+below the boiler's lowest output points to that output, rarely to the water, in between or
+unknown both.
 """
 
 from __future__ import annotations
@@ -39,6 +45,7 @@ from .metrics import DEFAULT_CONDENSING_RETURN, CycleStats, Share
 from .parameters import ParameterKey, ParameterSet
 from .season import FIRM_SEASON_SEEN, Season, SeasonReference
 from .series import Series
+from .starts import Cause, StartSplit, starts_cause
 
 DAY = 86400.0
 # Share of the monitoring days that must hold known data: a restart's seconds of unknown state
@@ -139,6 +146,10 @@ class Reason:
     crossover: float | None = None
     min_power_kw: float | None = None
     mean_burn_s: float | None = None
+    # I16.4: beside the starts, the window's starts by trigger, where its days kept them; and
+    # where they are frequent or in between, their likely cause.
+    triggers: StartSplit | None = None
+    cause: Cause | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -313,6 +324,7 @@ def assess(
     condensing_return: float = DEFAULT_CONDENSING_RETURN,
     crossover: float | None = None,
     min_power_kw: float | None = None,
+    start_split: StartSplit | None = None,
 ) -> DiagnosisResult:
     """The diagnosis from the monitoring period's metrics.
 
@@ -369,7 +381,9 @@ def assess(
         if condensing is not None:
             condensing = Share(season.condensing, condensing.basis_s)
 
-    starts_made, starts = _starts_check(starts_per_hour, opts)
+    starts_made, starts = _starts_check(
+        starts_per_hour, opts, start_split, _minimum_above_load(load_below_min, opts)
+    )
     burns_made, burns = _burns_check(loss, heating, opts)
     # HEM-VAL-05: below the minimum the cost is large only where the boiler cycles fast — the
     # diagnosis's own start and burn figures say whether it does.
@@ -416,29 +430,55 @@ def assess(
     return result
 
 
-def _starts_check(starts: float | None, opts: DiagnosisOptions) -> tuple[int, list[Reason]]:
+def _starts_check(
+    starts: float | None,
+    opts: DiagnosisOptions,
+    split: StartSplit | None = None,
+    minimum_above_load: bool | None = None,
+) -> tuple[int, list[Reason]]:
     """Heating starts per hour: checked when known; frequent is a problem, few is fine, in
-    between information with both limits."""
+    between information with both limits. Each with the starts by trigger (``split``), and
+    beside frequent or in-between starts their likely cause (I16.4)."""
     if starts is None:
         return 0, []
+    cause = None if split is None else starts_cause(split, minimum_above_load)
     if starts > opts.frequent_starts_per_hour:
         problem = Reason(
             ReasonCode.FREQUENT_STARTS,
             ReasonKind.PROBLEM,
             starts,
             opts.frequent_starts_per_hour,
+            triggers=split,
+            cause=cause,
         )
         return 1, [problem]
     if starts <= opts.few_starts_per_hour:
-        return 1, [Reason(ReasonCode.FEW_STARTS, ReasonKind.FINE, starts, opts.few_starts_per_hour)]
+        fine = Reason(
+            ReasonCode.FEW_STARTS, ReasonKind.FINE, starts, opts.few_starts_per_hour, triggers=split
+        )
+        return 1, [fine]
     between = Reason(
         ReasonCode.SOME_STARTS,
         ReasonKind.INFO,
         starts,
         opts.few_starts_per_hour,
         upper=opts.frequent_starts_per_hour,
+        triggers=split,
+        cause=cause,
     )
     return 1, [between]
+
+
+def _minimum_above_load(load_below_min: Share | None, opts: DiagnosisOptions) -> bool | None:
+    """Whether the boiler's lowest output stands above the house's load, from the load share:
+    often below it, yes; rarely, no; in between or unknown, not told."""
+    if load_below_min is None or load_below_min.value is None:
+        return None
+    if load_below_min.value >= opts.below_min_power_share:
+        return True
+    if load_below_min.value < opts.rarely_below_min_power_share:
+        return False
+    return None
 
 
 def _burns_check(

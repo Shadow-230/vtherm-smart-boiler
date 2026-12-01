@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { thresholdRows, valueToSet } from "./thresholds";
-import type { HassEntity, Installation } from "./types";
+import { localize } from "./localize";
+import { roomsNotAlone, thresholdRows, unjudgedThreshold, valueToSet } from "./thresholds";
+import type { HassEntity, Installation, ZoneCallInfo, ZonesCall } from "./types";
 
 function entity(entity_id: string, state: string, attributes: Record<string, unknown> = {}): HassEntity {
   return { entity_id, state, attributes, last_changed: "", last_updated: "" };
@@ -18,7 +19,7 @@ const STATES = {
   "number.vt_gone": entity("number.vt_gone", "unavailable"),
 };
 
-// I14.12 (N30): VT's two thresholds, read from Home Assistant's states — the plugin reads neither.
+// I14.12 (N30): VT's two thresholds, read from Home Assistant's states by the page itself.
 describe("VT's thresholds", () => {
   it("reads each picked entity's value, unit and bounds", () => {
     const rows = thresholdRows(installation({ devices: "number.vt_devices", power: "number.vt_power" }), STATES);
@@ -51,5 +52,95 @@ describe("VT's thresholds", () => {
     expect(valueToSet(power, "lots")).toBeNull();
     const unbounded = { ...power, min: null, max: null };
     expect(valueToSet(unbounded, "123456")).toBe(123456);
+  });
+});
+
+function zone(name: string, answer: ZoneCallInfo["answer"], extra: Partial<ZoneCallInfo> = {}): ZoneCallInfo {
+  return {
+    entity_id: `climate.${name.toLowerCase()}`,
+    name,
+    answer,
+    from_percent: null,
+    decided_by: null,
+    partial: false,
+    day: null,
+    week: null,
+    ...extra,
+  };
+}
+
+function judged(zones_call: ZonesCall | null | undefined): Installation {
+  return { ...installation({ devices: "number.vt_devices", power: "number.vt_power" }), zones_call };
+}
+
+// I16.3: the rooms that cannot start the boiler by themselves, as the plugin judged them.
+describe("the rooms that cannot start the boiler alone", () => {
+  const wait = { known_s: 86400, full_s: 20000, waiting_s: 4000 };
+  const zones = [
+    zone("Office", "yes", { decided_by: "devices" }),
+    zone("Bath", "from", { from_percent: 54, decided_by: "power", day: wait, week: wait }),
+    zone("Floor", "never", { day: wait, week: { known_s: 7 * 86400, full_s: 90000, waiting_s: 20000 } }),
+    zone("Attic", "never", { day: { known_s: 0, full_s: 0, waiting_s: 0 } }),
+    zone("Hall", "unknown"),
+  ];
+
+  it("lists only those that never or only partly call alone, never first, with their wait", () => {
+    const rows = roomsNotAlone(judged({ devices: 2, power_w: 800, zones }));
+    expect(rows.map((row) => row.name)).toEqual(["Attic", "Floor", "Bath"]);
+    expect(rows[1]).toEqual({
+      entityId: "climate.floor",
+      name: "Floor",
+      answer: "never",
+      fromPercent: null,
+      daySeconds: 4000,
+      weekSeconds: 20000,
+    });
+    expect(rows[2].fromPercent).toBe(54);
+    // Nothing known of its wait: not a wait of 0.
+    expect([rows[0].daySeconds, rows[0].weekSeconds]).toEqual([null, null]);
+  });
+
+  it("keeps VT's strict rule apart: above a share, after from that same share", () => {
+    const strict = [
+      zone("Study", "from", { from_percent: 50 }),
+      zone("Hall", "above", { from_percent: 50, decided_by: "devices" }),
+      zone("Porch", "from", { from_percent: 60 }),
+    ];
+    const rows = roomsNotAlone(judged({ devices: 2, power_w: 800, zones: strict }));
+    expect(rows.map((row) => [row.name, row.answer, row.fromPercent])).toEqual([
+      ["Porch", "from", 60],
+      ["Hall", "above", 50],
+      ["Study", "from", 50],
+    ]);
+    for (const language of ["en", "pl"]) {
+      const above = localize(language, "vt_thresholds.alone_above", { percent: "50" });
+      const from = localize(language, "vt_thresholds.alone_from", { percent: "50" });
+      expect(above).toContain("50 %");
+      expect(above).not.toEqual(from);
+    }
+    expect(localize("en", "vt_thresholds.alone_above", { percent: "50" })).toContain("above 50 %");
+  });
+
+  it("lists nothing without control or from an older plugin", () => {
+    expect(roomsNotAlone(judged(null))).toEqual([]);
+    expect(roomsNotAlone(judged(undefined))).toEqual([]);
+  });
+
+  it("says which threshold was not judged where a room rests on the other alone", () => {
+    const partial = [zone("Floor", "never", { partial: true })];
+    expect(unjudgedThreshold(judged({ devices: null, power_w: 800, zones: partial }))).toBe("devices");
+    expect(unjudgedThreshold(judged({ devices: 2, power_w: null, zones: partial }))).toBe("power");
+    expect(unjudgedThreshold(judged({ devices: 2, power_w: 800, zones }))).toBeNull();
+    expect(unjudgedThreshold(judged(null))).toBeNull();
+  });
+
+  it("has its texts in English and Polish", () => {
+    for (const language of ["en", "pl"]) {
+      const text = localize(language, "vt_thresholds.alone_from", { percent: "54" });
+      expect(text).toContain("54 %");
+      const wait = localize(language, "vt_thresholds.alone_wait", { day: "1 h 07 min", week: "5 h 33 min" });
+      expect(wait).toContain("1 h 07 min");
+      expect(wait).toContain("5 h 33 min");
+    }
   });
 });

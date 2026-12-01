@@ -2326,9 +2326,10 @@ def vt_helper_field(control: Mapping[str, Any]) -> dict[Any, Any]:
 
 
 # I14.12 (N30): VT's central boiler's two thresholds — the count of active heating devices and
-# their total power that start the boiler — as VT's own ``number`` entities, picked here only for
-# the Boiler page, which shows them and lets an administrator change them through Home
-# Assistant's ``number.set_value``. The plugin never reads them nor uses them.
+# their total power that start the boiler — as VT's own ``number`` entities, picked here for the
+# Boiler page, which shows them and lets an administrator change them through Home Assistant's
+# ``number.set_value``. The plugin reads their states for the analyses and the advice only — the
+# zones that cannot call the boiler by themselves (I16.3) —, never for control.
 VT_DEVICE_THRESHOLD = "vt_device_threshold_entity"
 VT_POWER_THRESHOLD = "vt_power_threshold_entity"
 VT_THRESHOLD_FIELDS = {VT_DEVICE_THRESHOLD: "devices", VT_POWER_THRESHOLD: "power"}
@@ -2347,6 +2348,17 @@ def vt_threshold_fields(
         value = control.get(key) or (suggested or {}).get(name)
         fields[_optional(key, {key: value or None})] = _entity(_VT_NUMBER)
     return fields
+
+
+def picked_vt_thresholds(options: Mapping[str, Any]) -> dict[str, str | None] | None:
+    """VT's two threshold entities the settings name, by ``VT_THRESHOLD_FIELDS``' names;
+    ``None`` where the settings do not ask them ("Control behaviour" not shown: no control) —
+    for the Boiler page's tile (I14.12) and the zones that cannot call the boiler alone
+    (I16.3)."""
+    if not section_shown(options, "control_behaviour"):
+        return None
+    stored = _mapping(options.get(CONTROL))
+    return {name: stored.get(key) or None for key, name in VT_THRESHOLD_FIELDS.items()}
 
 
 def vt_threshold_errors(hass: HomeAssistant, user_input: Mapping[str, Any]) -> dict[str, str]:

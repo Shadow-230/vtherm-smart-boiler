@@ -7,6 +7,7 @@ import {
   diagnosisReasons,
   diagnosisSizing,
   entityText,
+  reasonCause,
   reasonFigures,
   reasonSentence,
   signalList,
@@ -117,6 +118,20 @@ describe("the boiler diagnosis's reasons", () => {
     expect(diagnosisBasis(undefined)).toBeNull();
   });
 
+  it("keeps the starts by trigger and their cause beside the starts (I16.4)", () => {
+    const split = { call: 41, restart: 9, hot_water: 4, unknown: 2, short_calls: 30 };
+    const diagnosis = entity("sensor.verdict", "worth_a_look", {
+      reasons: [
+        { code: "some_starts", kind: "info", value: 2.4, limit: 1.5, upper: 3, triggers: split, cause: "vt_setup" },
+        { code: "few_starts", kind: "fine", value: 1, limit: 1.5, triggers: { call: "many" }, cause: 3 },
+      ],
+    });
+    expect(diagnosisReasons(diagnosis)).toEqual([
+      { code: "some_starts", kind: "info", value: 2.4, limit: 1.5, upper: 3, triggers: split, cause: "vt_setup" },
+      { code: "few_starts", kind: "fine", value: 1, limit: 1.5 },
+    ]);
+  });
+
   it("has none without the sensor or its reasons", () => {
     expect(diagnosisReasons(undefined)).toEqual([]);
     expect(diagnosisReasons(entity("sensor.verdict", "unknown"))).toEqual([]);
@@ -189,6 +204,27 @@ describe("what each figure means (I15.3)", () => {
       "About 0.2 % of the fuel goes on starting and stopping: little below 1.0 %. Short burns are judged by this loss.",
     );
     expect(reasonFigures(loss, EN)).toEqual(["burns under 10 min: 26 %", "under 3 min: 4 %"]);
+  });
+
+  it("splits the starts by trigger and names their likely cause, with what to look at (I16.4)", () => {
+    const some: ReasonInfo = {
+      code: "some_starts",
+      kind: "info",
+      value: 2.4,
+      limit: 1.5,
+      upper: 3,
+      triggers: { call: 41, restart: 9, hot_water: 4, unknown: 2, short_calls: 30 },
+      cause: "vt_setup",
+    };
+    expect(reasonFigures(some, EN)).toEqual(["VT called 41 · lit again 9 · after hot water 4 · not told 2"]);
+    expect(reasonCause(some, EN)).toBe(
+      "Likely cause: VT's set-up: short calls from one or two rooms. Raise VT's device or power threshold, set " +
+        "its activation delay, or lengthen the rooms' cycle — see the VT thresholds tile on the Overview tab.",
+    );
+    expect(reasonCause(some, PL)).toContain("kafelek „Progi VT” w zakładce Przegląd");
+    const none = { ...some, triggers: { call: 0, restart: 0, hot_water: 0, unknown: 0, short_calls: 0 } };
+    expect(reasonFigures({ ...none, cause: undefined }, EN)).toEqual([]);
+    expect(reasonCause({ ...none, cause: undefined }, EN)).toBe("");
   });
 
   it("says below which return the boiler condenses, and the mean return beside", () => {
@@ -342,8 +378,22 @@ describe("the alarms", () => {
         severity: "unknown",
         reason: "unknown_input",
         limit: null,
+        cause: null,
       },
     ]);
+  });
+
+  it("carries frequent starts' likely cause while they are raised (I16.4)", () => {
+    const states = {
+      "binary_sensor.frequent_starts": entity("binary_sensor.frequent_starts", "on", {
+        level: "warning",
+        limit: 3,
+        window_h: 3,
+        cause: "vt_setup",
+      }),
+    };
+    const [found] = alarmList({ alarm_frequent_starts: "binary_sensor.frequent_starts" }, states);
+    expect([found.severity, found.cause]).toEqual(["warning", "vt_setup"]);
   });
 });
 

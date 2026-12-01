@@ -43,6 +43,7 @@ from .report import ChangeReport, PeriodSummary, explain_change
 from .series import Series, duration_where, time_weighted_mean
 from .signal_check import OutdoorCheck, OutdoorStatus, check_outdoor
 from .signals import Signal
+from .starts import Start, classify_starts
 
 DAY = 86400.0
 HISTORY_DAYS = 8.0
@@ -65,6 +66,9 @@ class Analysis:
     outdoor: OutdoorCheck | None
     fit: LoadFit | None
     new_days: tuple[DaySummary, ...] = ()  # complete days summarised now, to keep
+    # I16.4: the heating starts of the last day by their trigger, for the frequent-starts alarm
+    # and its why — whose windows, up to 3 h, it judges up to a few analyses later.
+    starts: tuple[Start, ...] = ()
 
 
 def analyse(
@@ -147,6 +151,14 @@ def analyse(
         outdoor=check,
         fit=fit,
         new_days=tuple(day for day in new_days if day.has_data),
+        starts=classify_starts(
+            history,
+            day.burns,
+            now - DAY,
+            now,
+            options.start_link_s,
+            delay_s=options.vt_delay_s,
+        ),
     )
 
 

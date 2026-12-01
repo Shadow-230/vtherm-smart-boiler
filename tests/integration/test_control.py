@@ -13491,6 +13491,7 @@ async def test_the_diagnosis_reasons_come_with_their_text(
         ReasonCode,
         ReasonKind,
     )
+    from custom_components.vtherm_smart_boiler.core.starts import Cause, StartSplit
 
     await start(rig)
     assert rig.entry is not None
@@ -13504,8 +13505,16 @@ async def test_the_diagnosis_reasons_come_with_their_text(
         return None  # the monitor's own analysis would replace the diagnosis meanwhile
 
     monkeypatch.setattr(coordinator, "async_run_analysis", no_analysis)
+    split = StartSplit(call=60, restart=10, hot_water=5, unknown=5, short_calls=40)
     reasons = (
-        Reason(ReasonCode.FREQUENT_STARTS, ReasonKind.PROBLEM, 4.0, 3.0),
+        Reason(
+            ReasonCode.FREQUENT_STARTS,
+            ReasonKind.PROBLEM,
+            4.0,
+            3.0,
+            triggers=split,
+            cause=Cause.VT_SETUP,
+        ),
         Reason(
             ReasonCode.SOME_CONDENSING,
             ReasonKind.INFO,
@@ -13540,15 +13549,18 @@ async def test_the_diagnosis_reasons_come_with_their_text(
     load = _attribute_text("sensor", "verdict", "reasons", "load_often_below_min_power")
     unknown = _attribute_text("sensor", "verdict", "reasons", "load_unknown")
     estimate = _attribute_text("sensor", "verdict", "detail", ESTIMATE_ONLY)
-    assert text == f"{starts}, {some}, {load}, {unknown} ({estimate})"
+    cause = _attribute_text("sensor", "verdict", "cause", "vt_setup")
+    assert text == f"{starts} ({cause}), {some}, {load}, {unknown} ({estimate})"
     assert "control" not in text.lower()
     # The figures beside, rounded; a diagnosis without its days counted is not provisional by
-    # default.
+    # default. I16.4: the starts by trigger, and their likely cause.
     assert attributes["reasons"][0] == {
         "code": "frequent_starts",
         "kind": "problem",
         "value": 4.0,
         "limit": 3.0,
+        "triggers": {"call": 60, "restart": 10, "hot_water": 5, "unknown": 5, "short_calls": 40},
+        "cause": "vt_setup",
     }
     assert {k: attributes["reasons"][1][k] for k in ("upper", "mean_return")} == {
         "upper": 0.9,

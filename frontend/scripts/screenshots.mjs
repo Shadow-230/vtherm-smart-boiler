@@ -103,6 +103,21 @@ const VIEWS = [
   { name: "phone-en-control-off-dark", width: 390, height: 844, query: "?lang=en&off=1&dark=1", scale: 2, curve: true },
   { name: "desktop-en-fahrenheit-control-off", width: 1280, height: 900, query: "?lang=en&f=1&off=1", scale: 1, curve: true },
   { name: "desktop-en-control-on", width: 1280, height: 900, query: "?lang=en", scale: 1, curve: true },
+  // I16.3: the rooms that cannot start the boiler by themselves, under VT's thresholds — on a
+  // desktop, on a phone in the dark with a long room name, and judged by one threshold alone.
+  { name: "desktop-pl-alone", width: 1280, height: 900, query: "?alone=1", scale: 1, alone: true },
+  { name: "phone-en-alone-dark", width: 390, height: 844, query: "?lang=en&dark=1&alone=1", scale: 2, alone: true },
+  { name: "phone-pl-alone-partial", width: 390, height: 844, query: "?alone=partial", scale: 2, alone: true },
+  // I16.2: the why of an event, unfolded in the journal — on a desktop, then "Show on the chart";
+  // on a phone in the dark, where the rooms' table scrolls inside the card; in °F.
+  { name: "desktop-pl-journal-why", width: 1280, height: 900, query: "#journal", scale: 1, why: true, chart: true },
+  { name: "phone-en-journal-why-dark", width: 390, height: 844, query: "?lang=en&dark=1#journal", scale: 2, why: true },
+  { name: "phone-pl-journal-why-calling", width: 390, height: 844, query: "#journal", scale: 2, why: true, week: true },
+  { name: "desktop-en-fahrenheit-journal-why", width: 1280, height: 900, query: "?lang=en&f=1#journal", scale: 1, why: true },
+  // I16.4: frequent starts' why — VT's set-up named, the rooms in the calls, the starts by trigger —
+  // on a desktop, and on a phone in the dark where both tables scroll inside the card.
+  { name: "desktop-pl-journal-why-starts", width: 1280, height: 900, query: "#journal", scale: 1, why: "Częste starty" },
+  { name: "phone-en-journal-why-starts-dark", width: 390, height: 844, query: "?lang=en&dark=1#journal", scale: 2, why: "Frequent starts" },
 ];
 
 // The boiler's body and the tank in the drawing's units (schematic.ts, `drawSchematic`; the view box
@@ -193,6 +208,68 @@ function schematicProblems({ BOILER, TANK }) {
       }
     });
   }
+  return problems;
+}
+
+// I16.3: in the VT thresholds tile, each room that cannot start the boiler alone is listed, and
+// its name, answer and wait neither overlap one another nor leave the tile.
+function aloneProblems() {
+  const find = (root, tag) => {
+    for (const element of root.querySelectorAll("*")) {
+      if (element.localName === tag) return element;
+      const inner = element.shadowRoot && find(element.shadowRoot, tag);
+      if (inner) return inner;
+    }
+    return null;
+  };
+  const tile = find(document, "vtherm-smart-boiler-vt-thresholds");
+  if (!tile) return ["no VT thresholds tile"];
+  const card = tile.shadowRoot.querySelector("section.card").getBoundingClientRect();
+  const meets = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+  const items = [...tile.shadowRoot.querySelectorAll(".alone li")];
+  const problems = items.length ? [] : ["no room listed"];
+  for (const item of items) {
+    const parts = [...item.querySelectorAll("span")].map((span) => ({ text: span.textContent.trim(), rect: span.getBoundingClientRect() }));
+    parts.forEach((a, i) => {
+      for (const b of parts.slice(i + 1)) if (meets(a.rect, b.rect)) problems.push(`"${a.text}" overlaps "${b.text}"`);
+      if (a.rect.left < card.left - 0.5 || a.rect.right > card.right + 0.5) problems.push(`"${a.text}" leaves the tile`);
+    });
+  }
+  return problems;
+}
+
+// I16.2: the why unfolded in the journal stays inside its card — its facts' names and values side
+// by side without overlapping, the rooms' table in its own scrolling box — and the page no wider
+// than the screen.
+function whyProblems() {
+  const find = (root, tag) => {
+    for (const element of root.querySelectorAll("*")) {
+      if (element.localName === tag) return element;
+      const inner = element.shadowRoot && find(element.shadowRoot, tag);
+      if (inner) return inner;
+    }
+    return null;
+  };
+  const journal = find(document, "vtherm-smart-boiler-journal");
+  const why = journal?.shadowRoot.querySelector(".why");
+  if (!why) return ["no why unfolded"];
+  const meets = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+  const card = why.closest("section.card").getBoundingClientRect();
+  const box = why.getBoundingClientRect();
+  const problems = [];
+  if (box.left < card.left - 0.5 || box.right > card.right + 0.5) problems.push("the why leaves its card");
+  for (const row of why.querySelectorAll(".facts tr")) {
+    const cells = [...row.children].map((cell) => ({ text: cell.textContent.trim(), rect: cell.getBoundingClientRect() }));
+    cells.forEach((a, i) => {
+      for (const b of cells.slice(i + 1)) if (meets(a.rect, b.rect)) problems.push(`"${a.text}" overlaps "${b.text}"`);
+      if (a.rect.right > box.right + 0.5) problems.push(`"${a.text}" leaves the why`);
+    });
+  }
+  const scrolls = [...why.querySelectorAll(".scroll")];
+  if (!scrolls.length) problems.push("no rooms' table");
+  for (const scroll of scrolls)
+    if (scroll.getBoundingClientRect().right > box.right + 0.5) problems.push("a table leaves the why");
+  if (document.documentElement.scrollWidth > window.innerWidth) problems.push("the page is wider than the screen");
   return problems;
 }
 
@@ -358,6 +435,37 @@ for (const view of VIEWS) {
       await page.waitForTimeout(100);
       console.log(`${view.name}: VT's threshold set with`, JSON.stringify(await page.evaluate(() => window.lastCall)));
     }
+  }
+  if (view.why) {
+    // The newest entry with a why — the long burn, or "rooms keep calling" over the week — unfolded;
+    // or the one named (I16.4: frequent starts).
+    const unfold = page.locator("vtherm-smart-boiler-journal button.unfold");
+    const named = typeof view.why === "string" ? unfold.filter({ hasText: view.why }).first() : null;
+    const which = named ?? (view.week ? unfold.last() : unfold.first());
+    await which.scrollIntoViewIfNeeded();
+    await which.click();
+    await page.locator("vtherm-smart-boiler-journal .why").waitFor();
+    await page.waitForTimeout(200);
+    await page.locator("vtherm-smart-boiler-journal section.card").last().screenshot({ path: join(out, `${view.name}-list.png`) });
+    await page.locator("vtherm-smart-boiler-journal .why").screenshot({ path: join(out, `${view.name}-why.png`) });
+    for (const problem of await page.evaluate(whyProblems)) errors.push(`why: ${problem}`);
+    const expanded = await which.getAttribute("aria-expanded");
+    if (expanded !== "true") errors.push(`why: the button says aria-expanded=${expanded}`);
+    if (view.chart) {
+      await page.locator("vtherm-smart-boiler-journal button.to-chart").click();
+      await page.locator("vtherm-smart-boiler-overview .hero").waitFor();
+      await page.waitForTimeout(300);
+      await page.screenshot({ path: join(out, `${view.name}-chart.png`), fullPage: true });
+      const moment = await page.locator("vtherm-smart-boiler-timeline .time").textContent();
+      if (!moment?.trim()) errors.push("why: the last 24 h show no moment after “Show on the chart”");
+      console.log(`${view.name}: "Show on the chart" shows`, moment?.trim(), "at", await page.evaluate(() => location.hash || "#overview"));
+    }
+  }
+  if (view.alone) {
+    const tile = page.locator("vtherm-smart-boiler-vt-thresholds");
+    await tile.scrollIntoViewIfNeeded();
+    await tile.screenshot({ path: join(out, `${view.name}-vt-thresholds.png`) });
+    for (const problem of await page.evaluate(aloneProblems)) errors.push(`rooms alone: ${problem}`);
   }
   if (errors.length) {
     failed = true;

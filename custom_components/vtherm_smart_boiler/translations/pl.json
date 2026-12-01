@@ -1325,6 +1325,22 @@
           },
           "days_under_control": {
             "name": "Dni pod sterowaniem"
+          },
+          "triggers": {
+            "name": "Starty według przyczyny"
+          },
+          "cause": {
+            "name": "Prawdopodobna przyczyna startów",
+            "state": {
+              "vt_setup": "prawdopodobnie ustawienia VT: krótkie wezwania z jednego lub dwóch pomieszczeń",
+              "vt_calls": "prawdopodobnie częste wezwania VT",
+              "boiler_minimum": "prawdopodobnie najmniejszy płomień kotła ponad potrzeby domu",
+              "water": "prawdopodobnie woda cieplejsza, niż pomieszczenia odbierają",
+              "restarts": "prawdopodobnie samodzielne starty kotła",
+              "hot_water": "głównie zaraz po ciepłej wodzie",
+              "unknown": "przyczyna nieznana",
+              "mixed": "brak jednej przyczyny"
+            }
           }
         }
       },
@@ -2438,6 +2454,28 @@
           },
           "limit": {
             "name": "Próg (uruchomień na godzinę)"
+          },
+          "window_h": {
+            "name": "Okno (godziny)"
+          },
+          "starts_by_trigger": {
+            "name": "Starty według przyczyny"
+          },
+          "short_calls": {
+            "name": "Krótkie wezwania z jednego lub dwóch pomieszczeń"
+          },
+          "cause": {
+            "name": "Prawdopodobna przyczyna",
+            "state": {
+              "vt_setup": "Ustawienia VT: kocioł uruchamiają krótkie wezwania z jednego lub dwóch pomieszczeń. Podnieś w VT próg urządzeń albo mocy, ustaw opóźnienie załączenia albo wydłuż cykl pomieszczeń (kafelek „Progi VT” na stronie Kocioł)",
+              "vt_calls": "Wezwania VT: VT często uruchamia kocioł, z większą liczbą pomieszczeń albo na dłużej. Ustaw w VT opóźnienie załączenia albo wydłuż cykl pomieszczeń (kafelek „Progi VT” na stronie Kocioł)",
+              "boiler_minimum": "Kocioł sam startuje ponownie: jego najmniejszy płomień daje więcej, niż dom teraz potrzebuje, więc może tylko włączać się i wyłączać. W VT nie ma czego zmieniać",
+              "water": "Kocioł sam startuje ponownie: woda robi się cieplejsza, niż pomieszczenia odbierają, i palnik sam gaśnie. Krzywa grzewcza może być ustawiona za wysoko",
+              "restarts": "Kocioł sam startuje ponownie: jego najmniejszy płomień przewyższa potrzeby domu albo woda jest cieplejsza, niż pomieszczenia odbierają. Rozstrzygną to straty ciepła domu, gdy będą znane",
+              "hot_water": "Ciepła woda: starty przychodzą zaraz po ładowaniu zasobnika albo poborze wody. Dla ogrzewania nie ma czego zmieniać",
+              "unknown": "Nie wiadomo: przy większości startów nie było widać wezwania VT ani ciepłej wody",
+              "mixed": "Brak jednej przyczyny: starty dzielą się między wezwania VT, samodzielne starty kotła i ciepłą wodę"
+            }
           }
         }
       },
@@ -2746,6 +2784,7 @@
             "state": {
               "power_limit": "Kocioł na granicy mocy",
               "water_too_cool": "Woda za chłodna dla pokoi: podnieś krzywą",
+              "room_not_warming": "Jeden pokój się nie nagrzewa: sprawdź jego grzejnik lub podłogę, zawór i okno",
               "water_too_hot": "Woda za ciepła: obniż krzywą albo nastawę kotła"
             }
           },
@@ -2754,6 +2793,15 @@
           },
           "zones": {
             "name": "Strefy"
+          },
+          "neighbour_window": {
+            "name": "Może otwarte okno w sąsiednim pokoju"
+          },
+          "paused": {
+            "name": "„Woda za chłodna” wstrzymane: otwarte okno"
+          },
+          "paused_by": {
+            "name": "Otwarte okno w"
           },
           "burning_hours": {
             "name": "Przebieg (h), z krótkimi przerwami płomienia"

@@ -6,7 +6,10 @@ Assistant is none of them (``plan-0.2-i12.md``, second part): entities its own s
 (the user picks them for the boiler's side: the signals, the write targets, the relay, the
 weather, the gas meter, the helper VT's central boiler switches), the two devices of the user's
 that VT names in ``entry_infos`` (the room thermometer, the window sensor), and Home Assistant's
-information about integrations and entries (VT loaded or not).
+information about integrations and entries (VT loaded or not). One exception reads VT's own
+entities: its central boiler's two thresholds, the ``number`` entities the user picks (I14.12),
+for the analyses and the advice only, never for control (the owner's of 2026-12-01,
+``plan-0.2-i16.md`` decision 6).
 
 A read cannot tell by itself whose entity it gets, so the guard pins every place that reads, and
 says there whose entity it is:
@@ -75,10 +78,18 @@ READS: dict[tuple[str, str], str] = {
     ("vtherm_link.py", "VThermLink._device_state"): (
         "the room thermometer and window sensor VT names in entry_infos: the user's devices"
     ),
+    ("vtherm_link.py", "VThermLink._on_since"): (
+        "the window sensor VT names in entry_infos: since when it reads on (I16.1)"
+    ),
     ("vtherm_link.py", "VThermLink.capabilities"): (
         "VT loaded: the state of VT's config entries, nothing in them (gap 19)"
     ),
     ("vtherm_link.py", "VThermLink.start"): "VT's safety and window events (decision 8)",
+    ("vtherm_link.py", "_threshold"): (
+        "VT's two central-boiler thresholds, the number entities the user picks (I14.12): the "
+        "owner's exception of 2026-12-01 (plan-0.2-i16.md decision 6), for the analyses and the "
+        "advice only, never for control"
+    ),
     # feature_manager.py: finding VT's API without creating a bare one.
     ("feature_manager.py", "_stored_api"): "VT's API instance where VT keeps it: the API itself",
     ("feature_manager.py", "FeatureRegistration.start"): (
@@ -155,6 +166,9 @@ READS: dict[tuple[str, str], str] = {
     ("coordinator.py", "SmartBoilerCoordinator._weather_known"): "the weather the user picks",
     ("coordinator.py", "SmartBoilerCoordinator._entity_name"): "a boiler signal the user picks",
     ("coordinator.py", "_first_start"): _OWN_ENTRY,
+    ("coordinator.py", "SmartBoilerCoordinator._follow_long_run"): (
+        _HELPER + ": whether VT calls now, so a flame-off while it does not ends a run (I16.1)"
+    ),
     # the others
     ("diagnostics.py", "_Redactor._is_entity"): (
         "whether a value is an entity, to redact it: the registry first, so a room of VT's is "

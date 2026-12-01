@@ -2,7 +2,10 @@
 // why, from its own journal (vtherm_smart_boiler/journal). The lanes show when control held the
 // boiler, the heat call, the water written, the alarms and the settings saved, over a day up to
 // the 14 days kept; a drag across them zooms in. The list below tells each entry with its reasons,
-// filtered by group. The reasons and names are the plugin's own texts.
+// filtered by group. The reasons and names are the plugin's own texts. I16.2: an event the plugin
+// kept its evidence for unfolds, on a tap or a key, into a compact table of it, with "Show on the
+// chart" where its moment lies within the overview's last 24 h; I16.4: frequent starts with a
+// table of their starts too.
 import { LitElement, css, html, nothing, svg, type TemplateResult } from "lit";
 import { formatNumber, formatTemperature } from "./format";
 import { toShown } from "./units";
@@ -31,6 +34,21 @@ import { entityText, type Localize } from "./status";
 import { profileZone } from "./time";
 import { clock } from "./timeline";
 import type { HomeAssistant, Installation } from "./types";
+import {
+  entryKey,
+  factLabel,
+  factValue,
+  leftOut,
+  onChart,
+  rowFact,
+  splitFacts,
+  startColumns,
+  startTime,
+  whyColumns,
+  type Why,
+  type WhyFact,
+  type WhyWords,
+} from "./why";
 
 export const JOURNAL_TAG = "vtherm-smart-boiler-journal";
 
@@ -52,6 +70,7 @@ export class SmartBoilerJournal extends LitElement {
     hovered: { state: true },
     selection: { state: true },
     limit: { state: true },
+    unfolded: { state: true },
   };
 
   declare hass?: HomeAssistant;
@@ -70,6 +89,8 @@ export class SmartBoilerJournal extends LitElement {
   declare selection: [number, number] | null;
   /** How many entries the list shows. */
   declare limit: number;
+  /** The entries unfolded into their why, by their keys. */
+  declare unfolded: Set<string>;
   private timer: number | undefined;
   private readonly retry = new Reconnect(this, () => this.hass?.connection);
   private now = Date.now();
@@ -85,6 +106,7 @@ export class SmartBoilerJournal extends LitElement {
     this.hovered = "";
     this.selection = null;
     this.limit = LIST_PAGE;
+    this.unfolded = new Set();
   }
 
   connectedCallback(): void {
@@ -184,11 +206,16 @@ export class SmartBoilerJournal extends LitElement {
         };
       case "circuit_need":
         return { title: this.t("journal.circuit_need", { value: this.water(entry.value) }), detail: this.reasons(entry.reasons) };
-      case "alarm_on":
+      case "alarm_on": {
+        const raised = this.t(entry.level === "warning" ? "journal.raised_warning" : "journal.raised_alarm");
+        // I16.2: what the event found, as its first reason (the long burn's class).
+        const finding = entry.reasons?.[0];
+        const found = finding ? this.t(`why.finding_${finding}`) : "";
         return {
           title: this.alarmName(entry.subject),
-          detail: this.t(entry.level === "warning" ? "journal.raised_warning" : "journal.raised_alarm"),
+          detail: found && found !== `why.finding_${finding}` ? `${raised} · ${found}` : raised,
         };
+      }
       case "alarm_off":
         return { title: this.alarmName(entry.subject), detail: this.t("journal.cleared") };
       case "settings": {
@@ -204,6 +231,117 @@ export class SmartBoilerJournal extends LitElement {
       default:
         return { title: this.t(`journal.${entry.kind}`), detail: this.reasons(entry.reasons) };
     }
+  }
+
+  // ---------------------------------------------------------------------------------- the why
+
+  private get words(): WhyWords {
+    return { language: this.language, timeZone: profileZone(this.hass), t: (key, values) => this.t(key, values) };
+  }
+
+  /** Unfolds an entry into its why, or folds it. */
+  toggleWhy(entry: JournalEntry): void {
+    const key = entryKey(entry);
+    const unfolded = new Set(this.unfolded);
+    if (unfolded.has(key)) unfolded.delete(key);
+    else unfolded.add(key);
+    this.unfolded = unfolded;
+  }
+
+  /** "Show on the chart": the page shows the overview's last 24 h at the entry's moment. */
+  showOnChart(entry: JournalEntry): void {
+    this.dispatchEvent(new CustomEvent("show-moment", { detail: entry.at * 1000, bubbles: true, composed: true }));
+  }
+
+  whyPart(entry: JournalEntry, why: Why, id: string): TemplateResult {
+    const words = this.words;
+    const { told, rule } = splitFacts(why);
+    const columns = whyColumns(why);
+    const starts = why.starts ?? [];
+    const startCols = startColumns(why);
+    const facts = (list: WhyFact[]) =>
+      list.map(
+        (fact) => html`<tr>
+          <th scope="row">${factLabel(fact, words)}</th>
+          <td>${factValue(fact, words, why.rows)}</td>
+        </tr>`,
+      );
+    return html`<div class="why" id=${id}>
+      <table class="facts">
+        <tbody>
+          ${facts(told)}
+        </tbody>
+      </table>
+      ${why.rows.length
+        ? html`<div class="scroll" tabindex="0" role="region" aria-label=${this.t("why.rooms")}>
+            <table class="rooms">
+              <caption>
+                ${this.t("why.rooms")}
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">${this.t("why.room")}</th>
+                  ${columns.map((column) => html`<th scope="col">${this.t(`why.${column}`)}</th>`)}
+                </tr>
+              </thead>
+              <tbody>
+                ${why.rows.map(
+                  (row) => html`<tr class=${leftOut(row) ? "out" : ""}>
+                    <th scope="row">${row.label || row.key}</th>
+                    ${columns.map((column) => {
+                      const fact = rowFact(row, column);
+                      return html`<td class=${column}>${fact ? factValue(fact, words, why.rows) : "—"}</td>`;
+                    })}
+                  </tr>`,
+                )}
+              </tbody>
+            </table>
+          </div>`
+        : nothing}
+      ${why.cut ? html`<p class="muted small">${this.t("why.cut", { count: String(why.cut) })}</p>` : nothing}
+      ${starts.length
+        ? html`<div class="scroll" tabindex="0" role="region" aria-label=${this.t("why.starts")}>
+            <table class="rooms starts">
+              <caption>
+                ${this.t("why.starts")}
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">${this.t("why.at")}</th>
+                  ${startCols.map((column) => html`<th scope="col">${this.t(`why.${column}`)}</th>`)}
+                </tr>
+              </thead>
+              <tbody>
+                ${starts.map(
+                  (row) => html`<tr>
+                    <th scope="row">${startTime(row, words)}</th>
+                    ${startCols.map((column) => {
+                      const fact = rowFact(row, column);
+                      return html`<td class=${column}>${fact ? factValue(fact, words) : "—"}</td>`;
+                    })}
+                  </tr>`,
+                )}
+              </tbody>
+            </table>
+          </div>`
+        : nothing}
+      ${why.starts_cut
+        ? html`<p class="muted small">${this.t("why.starts_cut", { count: String(why.starts_cut) })}</p>`
+        : nothing}
+      ${rule.length
+        ? html`<table class="facts rule">
+            <caption>
+              ${this.t("why.rule")}
+            </caption>
+            <tbody>
+              ${facts(rule)}
+            </tbody>
+          </table>`
+        : nothing}
+      ${onChart(entry, Date.now())
+        ? html`<button class="link to-chart" @click=${() => this.showOnChart(entry)}>${this.t("why.show_on_chart")}</button>`
+        : nothing}
+    </div>`;
   }
 
   private when(entry: JournalEntry): string {
@@ -447,16 +585,36 @@ export class SmartBoilerJournal extends LitElement {
           : listed.length === 0
             ? html`<p class="muted">${this.t("journal.empty")}</p>`
             : html`<ol class="list">
-                ${listed.slice(0, this.limit).map((entry) => {
+                ${listed.slice(0, this.limit).map((entry, index) => {
                   const { title, detail } = this.entryText(entry);
                   const group = groupOf(entry);
                   const level = entry.kind === "alarm_on" ? (entry.level === "warning" ? "warning" : "alarm") : "";
+                  const why = entry.why;
+                  const open = why != null && this.unfolded.has(entryKey(entry));
+                  const id = `why-${index}`;
+                  const words = html`<span>${title}</span>
+                    ${detail ? html`<span class="muted small">${detail}</span>` : nothing}`;
                   return html`<li class="item">
                     <time class="muted small" datetime=${new Date(entry.at * 1000).toISOString()}>${this.when(entry)}</time>
                     <i class="dot ${group} ${level} ${entry.kind === "alarm_off" ? "cleared" : ""}" aria-hidden="true"></i>
                     <span class="what">
-                      <span>${title}</span>
-                      ${detail ? html`<span class="muted small">${detail}</span>` : nothing}
+                      ${why
+                        ? html`<button
+                            class="unfold"
+                            aria-expanded=${open ? "true" : "false"}
+                            aria-controls=${id}
+                            @click=${() => this.toggleWhy(entry)}
+                          >
+                            ${words}
+                            <span class="hint"
+                              >${this.t(open ? "why.hide" : "why.show")}<i
+                                class="chevron ${open ? "open" : ""}"
+                                aria-hidden="true"
+                              ></i
+                            ></span>
+                          </button>`
+                        : words}
+                      ${why && open ? this.whyPart(entry, why, id) : nothing}
                     </span>
                   </li>`;
                 })}
@@ -809,6 +967,128 @@ export class SmartBoilerJournal extends LitElement {
       background: var(--sb-settings);
       border-radius: 2px;
       transform: rotate(45deg) scale(0.85);
+    }
+    .unfold {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      color: inherit;
+      padding: 0;
+      margin: 0;
+      text-align: start;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      width: 100%;
+    }
+    .unfold:focus-visible,
+    .to-chart:focus-visible,
+    .scroll:focus-visible {
+      outline: 2px solid var(--primary-color);
+      outline-offset: 2px;
+      border-radius: 4px;
+    }
+    .hint {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--primary-color);
+      font-size: 12px;
+      font-weight: 500;
+    }
+    .chevron {
+      width: 6px;
+      height: 6px;
+      border-right: 1.5px solid currentColor;
+      border-bottom: 1.5px solid currentColor;
+      transform: rotate(45deg);
+      margin-top: -3px;
+    }
+    .chevron.open {
+      transform: rotate(-135deg);
+      margin-top: 3px;
+    }
+    .why {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-top: 8px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      background: color-mix(in srgb, var(--primary-text-color) 5%, transparent);
+      min-width: 0;
+      font-size: 13px;
+    }
+    .why table {
+      border-collapse: collapse;
+    }
+    .why caption {
+      text-align: start;
+      font-size: 12px;
+      font-weight: 600;
+      padding-bottom: 4px;
+    }
+    .facts {
+      max-width: 100%;
+      align-self: flex-start;
+    }
+    .facts th {
+      text-align: start;
+      font-weight: 400;
+      color: var(--secondary-text-color);
+      padding: 2px 24px 2px 0;
+      vertical-align: top;
+    }
+    .facts td {
+      padding: 2px 0;
+      font-variant-numeric: tabular-nums;
+      min-width: 5.5em;
+      overflow-wrap: break-word;
+    }
+    .scroll {
+      overflow-x: auto;
+      max-width: 100%;
+    }
+    .rooms {
+      min-width: 100%;
+    }
+    .rooms th,
+    .rooms td {
+      text-align: start;
+      padding: 4px 12px 4px 0;
+      border-top: 1px solid var(--divider-color, rgba(0, 0, 0, 0.12));
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+      vertical-align: top;
+    }
+    .rooms thead th {
+      border-top: 0;
+      color: var(--secondary-text-color);
+      font-size: 12px;
+      font-weight: 500;
+    }
+    .rooms tbody th {
+      font-weight: 500;
+      white-space: normal;
+      min-width: 7em;
+      max-width: 11em;
+    }
+    .rooms td.status {
+      white-space: normal;
+      min-width: 150px;
+    }
+    .starts tbody th {
+      min-width: 0;
+      white-space: nowrap;
+    }
+    .rooms tr.out {
+      color: var(--secondary-text-color);
+    }
+    .to-chart {
+      align-self: flex-start;
+      padding: 0;
+      font-size: 13px;
+      font-weight: 600;
     }
   `;
 }

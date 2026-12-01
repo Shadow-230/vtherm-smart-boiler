@@ -410,6 +410,19 @@ def test_a_short_burn_ending_at_its_setpoint_is_not_unstable() -> None:
     assert unstable_ignition(burns, DAY, flow=short, setpoint=no_setpoint).value == 0
 
 
+def test_a_burn_ending_2_k_under_its_setpoint_as_read_reached_it() -> None:
+    """I16.1: readings in tenths — 32.2 − 2 is 30.200000000000003 in binary: a flow of 30.2 is
+    exactly 2 K under, as read, so the burn reached its setpoint (``READING_TOLERANCE_K``).
+    Negative: 30.1 did not."""
+    assert 30.2 < 32.2 - 2.0
+    burns = [ClassifiedBurn(Burn(0.0, 40.0, True, True), BurnKind.CH, 1.0)]
+    setpoint = Series([(-HOUR, 32.2)])
+    as_read = Series([(-HOUR, 20.0), (30.0, 30.2)])
+    assert unstable_ignition(burns, DAY, flow=as_read, setpoint=setpoint).value == 0
+    under = Series([(-HOUR, 20.0), (30.0, 30.1)])
+    assert unstable_ignition(burns, DAY, flow=under, setpoint=setpoint).value == 1
+
+
 def test_unstable_ignition_without_flow_or_setpoint_counts_as_before() -> None:
     """Negative: flow and CH setpoint not mapped — every short burn counts, as before Y1, and
     the feature is degraded, naming what is missing."""

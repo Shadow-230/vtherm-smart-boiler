@@ -35,6 +35,36 @@ are GitHub pre-releases.
   have new names, "Control: the boiler ignores a command" and "Low flow: valves closed, pump
   running"; their entity IDs stay.
 
+- **The long burn judged more carefully,** after a check of real runs that were all false
+  alarms. A rise of 0.2 °C read in 0.1 °C steps now counts as 0.2. A room whose target was just
+  raised waits until it reaches it. A run ends when nothing asks for heat. Underfloor rooms are
+  judged over 6 h instead of 3 h. A tank charge no longer counts as "the water reached its
+  setpoint". One burning run counts once. "Water too cool" now needs more than one room short, or
+  more than half of them; a single room gets its own finding, "this room does not warm: check its
+  radiator or floor, its valve and its window", never "raise the curve".
+- **Windows.** A room with its window open is left out until it is back to its temperature. A
+  window open longer than 10 minutes (longer than the usual winter airing) pauses the "water too
+  cool" judgement, and for up to 1 h after it closes (6 h for an underfloor room). A room that
+  falls short meanwhile is marked "perhaps a neighbour's window". Heating and control never wait
+  on it.
+- **Why it happened, in the journal.** The long burn, "rooms keep calling" (now in the journal)
+  and frequent starts keep their evidence at the moment they come on: the rule, the water, the
+  outdoor, each room with its shortfall, demand and rise, the rooms left out and why. An entry
+  unfolds on the Boiler page; "Show on the chart" moves the last 24 h to that moment.
+- **Frequent starts by their cause.** Each start is put down to VT calling the boiler, the burner
+  restarting while VT keeps calling, or hot water. Where short calls from one or two rooms
+  dominate, the warning, the diagnosis and the journal point to VT's settings — its thresholds,
+  its activation delay, the rooms' cycle; where the burner's own restarts dominate, to the
+  boiler's lowest output or the water.
+
+### Added
+
+- **Rooms that cannot start the boiler by themselves**, beside the VT thresholds tile: each room
+  whose heating power never reaches VT's power threshold on its own (or only from a high demand),
+  with how long it waited at full demand while the boiler was not called, over the day and the
+  week. The plugin reads VT's two thresholds from the entities picked in "Link with Versatile
+  Thermostat", for this advice only.
+
 ### Removed
 
 - **The freshness limits' settings.** The plugin sets them itself, as it did by default. A limit

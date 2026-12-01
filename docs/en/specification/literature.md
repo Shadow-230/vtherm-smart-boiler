@@ -301,3 +301,16 @@ by author and year.
   building RC thermal models. *Energy and Buildings* 369, 117997.
   [doi:10.1016/j.enbuild.2026.117997](https://doi.org/10.1016/j.enbuild.2026.117997).
   Unmeasured heat gains absorbed by a room model.
+
+## Airing and windows
+
+- Umweltbundesamt (German Environment Agency). Right airing at home: in cold weather, burst airing
+  of about 5 minutes per room, two or three times a day; a bedroom, a kitchen or a bathroom
+  5–10 minutes; continuous tilting is unsuitable in winter. The room's temperature falls a few
+  degrees and comes back quickly. A window open longer than 10 minutes is beyond that advice: the
+  long burn's pause for an open window.
+  [umweltbundesamt.de/node/83438](https://www.umweltbundesamt.de/node/83438),
+  [the poster "Richtig lüften"](https://www.umweltbundesamt.de/system/files/medien/2294/dokumente/poster_richtigluften_uba_a3_cc.pdf).
+- Umweltbundesamt. Right airing in schools: in winter 3–5 minutes every 20 minutes.
+  [umweltbundesamt.de/richtig-lueften-in-schulen](https://www.umweltbundesamt.de/richtig-lueften-in-schulen).
+  Not used for a value; it shows the same order of length.

@@ -1780,7 +1780,8 @@ async def L1(r: Run):
     setpoint within its limits and kept alive (a held device needs no keep-alive), heating
     following VT's demand, no guard alarm, nothing latched, hot water never touched; a room left
     over 1 K short — the default curve too low, the comfort correction off (F11) — told by the
-    long-burn sensor as water too cool"""
+    long-burn sensor: water too cool where more than one room is short, that room not warming
+    where it is alone in an otherwise satisfied house (I16.1)"""
     hours = float(os.environ.get("J4_HOURS", "12"))
     outdoor = float(os.environ.get("J4_OUTDOOR", "-2"))
     zones = [f"climate.{zone}" for zone, _t in ZONES]
@@ -1813,7 +1814,8 @@ async def L1(r: Run):
     raised: set[str] = set()
     latched: set[str] = set()
     states: set[str] = set()
-    told: float | None = None  # when the long-burn sensor first said "water too cool"
+    told: float | None = None  # when the long-burn sensor first told a room short
+    told_as: str | None = None  # what it said: water too cool, or one room not warming (I16.1)
     while time.time() - t < hours * 3600:
         st = await r.ha.states()
         now = time.time()
@@ -1837,12 +1839,13 @@ async def L1(r: Run):
         latched |= set(cs.get("attributes", {}).get("latched_by") or [])
         states.add(cs.get("state"))
         burn = st.get(r.ent.get("long_burn", ""), {})
+        reason = burn.get("attributes", {}).get("reason")
         if (
             told is None
             and burn.get("state") == "on"
-            and burn.get("attributes", {}).get("reason") == "water_too_cool"
+            and reason in ("water_too_cool", "room_not_warming")
         ):
-            told = now
+            told, told_as = now, reason
         await r.ha.wait(10)
     sp = writes(t, "setpoint")
     values = [float(v) for _t, _k, v in sp]
@@ -1888,13 +1891,14 @@ async def L1(r: Run):
     r.check(r.ha.since(t, "hot_water") == [], "hot water never touched")
     # The rooms: how warm the default curve keeps them is the installation's (F11, the comfort
     # correction off by default since K4); the plugin's part is to say so — a room left over
-    # 1 K short is told by the long-burn sensor, water too cool (J4 of 2026-11-18: it came at
-    # 3.0 h). Too warm is never right.
+    # 1 K short is told by the long-burn sensor (J4 of 2026-11-18: it came at 3.0 h): the water
+    # too cool where the shortness is spread, one room not warming where it is alone (I16.1).
+    # Too warm is never right.
     short = [zone for zone, d in rooms.items() if d < -1.0]
     r.check(all(d < 1.5 for d in rooms.values()), f"no room too warm (K): {rooms}")
     r.check(
         not short or told is not None,
-        f"rooms short {short} told as water too cool: "
+        f"rooms short {short} told as {told_as}: "
         f"{'after ' + str(round((told - t) / 3600, 1)) + ' h' if told else 'never'}",
     )
     t2 = time.time()

@@ -12,6 +12,7 @@ import pytest
 from custom_components.vtherm_smart_boiler.core.journal import (
     JOURNAL_DAYS,
     JOURNAL_MAX,
+    WHY_MAX,
     Entry,
     JournalState,
     Kind,
@@ -22,6 +23,7 @@ from custom_components.vtherm_smart_boiler.core.journal import (
     prune,
     settings_saved,
 )
+from custom_components.vtherm_smart_boiler.core.why import Fact, Unit, Why
 
 DAY = 86400.0
 
@@ -197,6 +199,65 @@ def test_an_entry_kept_and_read_back() -> None:
     assert entry_from_stored(entry_to_stored(entry)) == entry
     alarm = Entry(3.0, Kind.ALARM_ON, subject="alarm_pressure_low", level="warning")
     assert entry_from_stored(entry_to_stored(alarm)) == alarm
+
+
+WHY_COOL = Why((Fact("finding", "water_too_cool", Unit.CODE),))
+WHY_ROOM = Why((Fact("finding", "room_not_warming", Unit.CODE),))
+
+
+def test_an_event_raised_keeps_its_why_and_a_new_finding_is_a_new_entry() -> None:
+    """I16.2: the evidence taken when an event comes on is kept with its entry, the finding as
+    its reason; a new finding while it stays on — the long burn's class changing — is an entry
+    of its own with its own evidence; the same finding again is nothing. An event that cannot be
+    judged now keeps what it found."""
+    room = replace(
+        IDLE,
+        alarms={"long_burn": "warning"},
+        findings={"long_burn": "room_not_warming"},
+        whys={"long_burn": WHY_ROOM},
+    )
+    cool = replace(room, findings={"long_burn": "water_too_cool"}, whys={"long_burn": WHY_COOL})
+    unknown = replace(IDLE, alarms={"long_burn": None})
+    entries = run(IDLE, room, room, cool, unknown, cool, IDLE)
+    assert [(e.kind, e.reasons, e.why) for e in entries] == [
+        (Kind.ALARM_ON, ("room_not_warming",), WHY_ROOM),
+        (Kind.ALARM_ON, ("water_too_cool",), WHY_COOL),
+        (Kind.ALARM_OFF, (), None),
+    ]
+    # Only the event's own entry carries it.
+    calls = run(IDLE, replace(HEATING, whys={"long_burn": WHY_COOL}))
+    assert all(e.why is None for e in calls)
+
+
+def test_the_why_is_kept_on_the_newest_entries_only() -> None:
+    """At most ``WHY_MAX`` entries keep their evidence: an older one keeps its line, without."""
+    assert WHY_MAX == 100
+    now = 30 * DAY
+    entries = [
+        Entry(now - DAY + k, Kind.ALARM_ON, subject="long_burn", why=WHY_COOL)
+        for k in range(WHY_MAX + 5)
+    ]
+    pruned = prune(entries, now)
+    assert len(pruned) == WHY_MAX + 5
+    assert [e.why for e in pruned[:5]] == [None] * 5
+    assert all(e.why == WHY_COOL for e in pruned[5:])
+
+
+def test_an_entry_with_its_why_kept_and_read_back() -> None:
+    entry = Entry(
+        5.0,
+        Kind.ALARM_ON,
+        reasons=("water_too_cool",),
+        subject="long_burn",
+        level="warning",
+        why=WHY_COOL,
+    )
+    stored = entry_to_stored(entry)
+    assert stored["why"] == {"facts": [["finding", "water_too_cool", "code"]], "rows": []}
+    assert entry_from_stored(stored) == entry
+    # Evidence that cannot be read is left out; the entry stays.
+    damaged = {**stored, "why": {"facts": "x"}}
+    assert entry_from_stored(damaged) == replace(entry, why=None)
 
 
 @pytest.mark.parametrize(

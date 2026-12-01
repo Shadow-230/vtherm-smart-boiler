@@ -363,7 +363,7 @@ default, and a threshold at 0 is off, so VT never switches the helper and nothin
 that helper in the plugin's **Link with Versatile Thermostat**. In the same item you may pick VT's two thresholds:
 the plugin suggests VT's own entities, and you keep them or pick others. The Boiler page then shows
 them in its **VT thresholds** tile, where an administrator can change them. The plugin never reads
-them to decide anything.
+them to decide anything: it reads them for its advice and analyses only (below).
 The plugin follows the helper: on, the boiler heats; off, it does not. It adds the water
 temperature and its safety rules. VT's activation delay is the heat call's on-delay: a room
 calling for a moment does not start the boiler. The plugin adds no pause of its own (a pause before
@@ -422,6 +422,54 @@ burner for nothing (provisional).
   - The event `vtherm_smart_boiler_boiler_call`, fired when the call changes and when VT's
     central boiler begins to wait its activation delay, for your automations (`boiler_called`,
     `call_reason`, `activation_at`).
+
+#### Rooms that cannot start the boiler alone
+
+VT calls the boiler when the number of heating devices reaches its **device threshold**, or their
+power reaches its **power threshold** (a threshold of 0 is off). A room with one valve and a
+device threshold of 2 can never start the boiler alone: it heats only while other rooms call too.
+Such a room may wait in the cold at full demand while the boiler stays off.
+
+With both thresholds picked (**Link with Versatile Thermostat**), the **VT thresholds** tile on
+the Boiler page's Overview lists each such room, with:
+
+- **never alone** — it cannot reach a threshold;
+- **alone only from X % heating** or **alone only above X % heating** — it can, at that share of
+  its demand (from it, or only above it: VT staggers a room's several switches over its cycle, so
+  they are never all on at once below a share);
+- how long it waited at full demand, with the boiler not called, over 24 h and over 7 days.
+
+A room that does not appear calls the boiler alone. The tile judges by one threshold if the other
+is not picked or cannot be read, and says so. It is information only: the plugin changes nothing.
+What to change is in VT: lower the threshold (or set it to 1 device), or leave such rooms to heat
+with the others. The plugin reads each room's power, power unit and devices from VT's own
+settings for it; where VT's duty cap is set in its YAML, it is not seen.
+
+#### Frequent starts, and what started them
+
+When starts come too often, the plugin says what started each one, over the last 3 hours (the
+alarm: the last hour):
+
+- **VT called** — VT's call came at most 5 minutes before the flame (longer, where the boiler's
+  own waiting time is known: that time and 2 minutes; and VT's activation delay is added where
+  the rooms' call stands in for the helper);
+- **lit again** — VT kept calling and the boiler stopped and lit again by itself;
+- **after hot water** — hot water ran just before;
+- **not told** — none of these could be seen.
+
+A trigger with more than half of the starts names the likely cause, with what to look at:
+
+| Cause | What to look at |
+|---|---|
+| VT's set-up: short calls from one or two rooms (a call under 10 minutes) | raise VT's device or power threshold, set its activation delay, or lengthen the rooms' cycle; see the **VT thresholds** tile |
+| VT's frequent calls (more rooms, or longer) | VT's activation delay and the rooms' cycle |
+| The boiler's smallest flame is above the house's need | nothing to change in VT: the boiler can only switch on and off in this weather |
+| The water warmer than the rooms take | the heating curve may be set too high |
+| The boiler's own restarts, the load not known | either of the two above; the house's heat loss, once known, tells which |
+| Right after hot water | nothing to change for heating |
+
+The journal's entry for the warning or the alarm shows it under **Why** ([4.12](#412-the-boiler-page-and-cards)),
+with each start and how it was told. The Boiler diagnosis's starts rows say the same.
 
 ### 4.4 The water temperature
 
@@ -536,8 +584,8 @@ for an hour without a break — and for two of the room's VT cycles, where they 
 an hour. Then it rises by 1 °C per four cycles of the slowest room (VT's cycle setting; 15 minutes
 where it is not known), never faster than 1 °C per 30 minutes. This keeps it much slower than the
 rooms' own control, so the two do not fight. It does not rise while a room still warms up after
-its setpoint was raised — after a night setback, say — until the room is within 0.3 °C of its new
-setpoint or has warmed less than 0.2 °C in half an hour: the same test as after an open window. It
+its setpoint was raised — after a night setback, say — until the room is less than 0.3 °C under its new
+setpoint (at exactly 0.3 °C under, it is still short) or has warmed less than 0.2 °C in half an hour: the same test as after an open window. It
 does not rise while the boiler starts more often than before. One room short counts like
 any other — the water never goes higher for one room's sake. After three hours as high as it may
 go — at its limit, or once it has risen 3 °C within a day — with a room still short, the correction
@@ -738,8 +786,21 @@ start is refused with its reason.
 
 Open windows are VT's to handle. VT's own window detection — a window sensor, or its automatic
 detection by the temperature's slope — turns the zone off or lowers its setpoint; such a zone no
-longer asks for heat. The plugin has no window handling of its own; it only keeps a room with an
-open window out of its critical zone ([Entities](#9-entities)).
+longer asks for heat. The plugin has no window handling of its own that touches heating. It only
+keeps a room with an open window out of its critical zone ([Entities](#9-entities)) and out of
+the long burn's judgement, and pauses that judgement while a window stays open long
+([7.1](#71-boiler-and-water)).
+
+**Where the plugin sees a window open.** In three places, for each room:
+
+- VT holds the zone off because of a window;
+- VT's automatic window detection says a window is open;
+- the window sensor VT names in the thermostat's settings reads "on" (your own device; the plugin
+  reads its state in Home Assistant).
+
+A room with **no window sensor and no automatic detection in VT** is not seen: its open window
+looks like a room that fails to warm. Where such a room has a window you open, **turn on VT's
+automatic window detection** for it. The plugin never turns anything on in VT.
 
 ### 4.10 Circuits and zones
 
@@ -910,11 +971,11 @@ Settings → Dashboards. You may switch the plugin's own page off with the switc
 
 | Tab | What it shows |
 |---|---|
-| Overview | The status with its reasons and whether **Control** is on — an administrator gets **Change in settings**, which opens the plugin's page in Home Assistant's settings, where control is switched; its flame is filled while the burner burns, and outlined in the heating colour while the boiler is called for heat between burns. Tiles for the water the plugin asks, flow, return, outdoor, flame and how many rooms call, as the plugin counts them — each room once, named as the plugin names it: two thermostats a parent thermostat drives are one room, under the parent's name. While Versatile Thermostat has handed no room over, the tile says to reload it once. An administrator also gets a link to Versatile Thermostat's page, where the rooms are. The installation drawn from the settings, with the circuits taking water now: those with a room calling, while the plugin calls the boiler or the burner burns for heating — the only circuit whenever it does. A circuit that feeds both radiators and underfloor rooms splits below its pump into two branches, a radiator and a floor loop apart, each named under it in a wide card. In a narrow card the circuits are listed by name below the drawing. The burner's modulation: its value now — **Burner off** while the flame signal says the burner is off, not 0 % —, the day's highest and the mean while burning, weighted by time and counting only the time the flame was on; below them the last 24 h on a 0–100 % chart, its highest point marked. The line breaks while the burner is off, so a boiler that reports 0 % when off shows no dive to 0. Without a flame signal the line shows the values as reported, and the mean is not known. Without the modulation signal the card says where to map it: the plugin's settings, **Heating**, **Modulation**. The heating curve with "where we are", the last 7 days' decisions and a preview of changes to its slope and shift, drawn as boiler manuals draw it: warmer on the left, colder on the right; its lines mark the lowest water and the highest the installation lets through — the lowest of the circuit's maximum (70 °C where it has none), the boiler's own and control's. Where no lowest water is entered — a standard boiler, or one stored as not condensing before the question — the page shows "—" and asks for the value from the boiler's manual, never the 20 °C that only stands in while control waits. With control off, the curve card shows where the curve is now — at the outdoor temperature it would use now, a read-only value (the attribute `curve_outdoor_now` of **Control state**) — and, as its own mark, the boiler's own water now; the dots of the last 7 days are the boiler's own water against the outdoor temperature, by the hour. Below the chart, a panel changes what the page may change — the slope and the shift, and at the advanced level the ramp and the decision interval — one control each, with a short text on what it does and what it risks; the slope and the shift are drawn on the chart, before and after — dashed the saved curve, solid the new one — until you save; you can also drag the blue point at the hardest frost, or use the up and down arrow keys, to change the slope. The **VT thresholds** tile shows VT's two thresholds, if you picked them in **Link with Versatile Thermostat**, with their units; an administrator changes them there, through Home Assistant's own `number.set_value`. With a device threshold of 1, a single valve held slightly open at its setpoint keeps the boiler running. Where the boiler heats hot water, the **Hot water** tile ([4.8](#48-hot-water)). The last 24 h from the recorder: the water, the hot water and its setpoint (dashed) where picked, and, one lane each, when VT asked for heat (the helper its central boiler switches), the flame, central heating and hot water — those whose entities are picked; pick or play any moment, and the tiles, the schematic, the curve and the modulation show it — the modulation with a mark at that time and the value then |
+| Overview | The status with its reasons and whether **Control** is on — an administrator gets **Change in settings**, which opens the plugin's page in Home Assistant's settings, where control is switched; its flame is filled while the burner burns, and outlined in the heating colour while the boiler is called for heat between burns. Tiles for the water the plugin asks, flow, return, outdoor, flame and how many rooms call, as the plugin counts them — each room once, named as the plugin names it: two thermostats a parent thermostat drives are one room, under the parent's name. While Versatile Thermostat has handed no room over, the tile says to reload it once. An administrator also gets a link to Versatile Thermostat's page, where the rooms are. The installation drawn from the settings, with the circuits taking water now: those with a room calling, while the plugin calls the boiler or the burner burns for heating — the only circuit whenever it does. A circuit that feeds both radiators and underfloor rooms splits below its pump into two branches, a radiator and a floor loop apart, each named under it in a wide card. In a narrow card the circuits are listed by name below the drawing. The burner's modulation: its value now — **Burner off** while the flame signal says the burner is off, not 0 % —, the day's highest and the mean while burning, weighted by time and counting only the time the flame was on; below them the last 24 h on a 0–100 % chart, its highest point marked. The line breaks while the burner is off, so a boiler that reports 0 % when off shows no dive to 0. Without a flame signal the line shows the values as reported, and the mean is not known. Without the modulation signal the card says where to map it: the plugin's settings, **Heating**, **Modulation**. The heating curve with "where we are", the last 7 days' decisions and a preview of changes to its slope and shift, drawn as boiler manuals draw it: warmer on the left, colder on the right; its lines mark the lowest water and the highest the installation lets through — the lowest of the circuit's maximum (70 °C where it has none), the boiler's own and control's. Where no lowest water is entered — a standard boiler, or one stored as not condensing before the question — the page shows "—" and asks for the value from the boiler's manual, never the 20 °C that only stands in while control waits. With control off, the curve card shows where the curve is now — at the outdoor temperature it would use now, a read-only value (the attribute `curve_outdoor_now` of **Control state**) — and, as its own mark, the boiler's own water now; the dots of the last 7 days are the boiler's own water against the outdoor temperature, by the hour. Below the chart, a panel changes what the page may change — the slope and the shift, and at the advanced level the ramp and the decision interval — one control each, with a short text on what it does and what it risks; the slope and the shift are drawn on the chart, before and after — dashed the saved curve, solid the new one — until you save; you can also drag the blue point at the hardest frost, or use the up and down arrow keys, to change the slope. The **VT thresholds** tile shows VT's two thresholds, if you picked them in **Link with Versatile Thermostat**, with their units; an administrator changes them there, through Home Assistant's own `number.set_value`; under them it lists the rooms that cannot start the boiler alone ([4.3](#43-when-heating-goes-on-and-off)). With a device threshold of 1, a single valve held slightly open at its setpoint keeps the boiler running. Where the boiler heats hot water, the **Hot water** tile ([4.8](#48-hot-water)). The last 24 h from the recorder: the water, the hot water and its setpoint (dashed) where picked, and, one lane each, when VT asked for heat (the helper its central boiler switches), the flame, central heating and hot water — those whose entities are picked; pick or play any moment, and the tiles, the schematic, the curve and the modulation show it — the modulation with a mark at that time and the value then |
 | Burner | The burner's metrics, the short burns with the share under 3 minutes beside them; the monitor's burns of the last 24 h (heating, hot water, unknown); how long the heating burns lasted, the short ones marked |
 | Use | Gas per degree-day and the degree-days; the last 12 weeks' gas per degree-day — the weather evens out per degree of cold, so the weeks compare, and lower is better — each week from 14 degree-days and with its likely band from the house's own day-to-day scatter; the change against yesterday, cause by cause. A value not known says why |
 | Analyses | The energy signature: each day's heating gas against its mean outdoor temperature — colder days take more, and the line says how much more per degree; where no gas meter is picked, the gas is estimated from the modulation, in the unit of the boiler's gas figures —, the days the plugin only watched and the days under control apart, each with its fitted line, and the two compared at the same temperature, each with its likely range; where the two ranges overlap, it says that no difference is shown. The burner's heating starts by hour over the last 4 weeks, darker for more, the bottom row each hour's mean: many hours in a row with starts mean the boiler cycles |
-| Journal | What the plugin decided and why, over the last 14 days. It shows its starts and stops, control taking the boiler and handing it back, the heat call, the water setpoint written (changes of 1 °C or more), a circuit's need, the alarms and the settings saved. You see it as lanes that zoom by dragging across them, and as a list you can filter |
+| Journal | What the plugin decided and why, over the last 14 days. It shows its starts and stops, control taking the boiler and handing it back, the heat call, the water setpoint written (changes of 1 °C or more), a circuit's need, the alarms and the settings saved. You see it as lanes that zoom by dragging across them, and as a list you can filter. **Why:** an entry for a long burn, for rooms that keep calling or for frequent starts unfolds under **Why**: what the plugin saw at that moment — its figures, each room and how it stood (short and not warming, left out for a window, a target just raised and so on), the rule's values, and for starts each start with what started it. **Show on the chart** moves the Overview's chart to that moment, within the last 24 hours. The evidence is kept at the event only, on the newest 100 entries, and is in the diagnostics too |
 | Status and alarms | The boiler diagnosis, each reason in plain words with its figures, and the boiler's outputs against what the house needs; every alarm, the active ones first, each opening its history; the signals' health; the building values with where they come from — a value you entered always wins, a measured one is fitted from the monitored days; the suggested lowest water temperature with its evidence |
 
 **Changes from the page.** An administrator, after confirming:
@@ -1448,13 +1509,13 @@ Alarms from the monitor. They inform; the plugin keeps heating.
 | Water pressure falling | falling over days, water temperature allowed for | look for a leak |
 | Flue gas too hot | above the limits you set — by default a warning above 90 °C, which a healthy condensing boiler stays below at full power, and an alarm above 100 °C, below plastic flues' 120 °C rating; for the warning, the flue-gas temperature in the boiler's technical data at full power with 80/60 °C water, plus 5 °C, fits it best | book a boiler service |
 | Flue gas rising above return | flue gas hotter above the return than before: the last day against days 4 to 8 before, at like power — within one band of 10 modulation points, a rise of more than 5 °C; with no modulation signal, more than 10 °C, as power alone moves the difference by 10–23 °C | book a service |
-| Frequent starts | the alarm: more starts in the last hour than the limit — 12, or 60 ÷ (your boiler's anti-cycling time + 2 min) where you give that time, never above 12; a warning: more than 6 an hour over the last 3 hours | check VT's cycle (10–15 min for gas, at least 20 for oil), the curve and the limits |
+| Frequent starts | the alarm: more starts in the last hour than the limit — 12, or 60 ÷ (your boiler's anti-cycling time + 2 min) where you give that time, never above 12; a warning: more than 6 an hour over the last 3 hours. It names the trigger of the starts and the likely cause ([4.3](#43-when-heating-goes-on-and-off)) | check VT's cycle (10–15 min for gas, at least 20 for oil), VT's thresholds and activation delay, the curve and the limits — as its cause says |
 | Unstable ignition | 3 or more heating burns lost within a minute of ignition in one call for heat (within 15 minutes where the call is not known), hot-water draws not counted — the evidence for this rule is weak; where you map the boiler's own counts of failed starts or of a flame signal too low (advanced, Boiler signals), instead: an alarm at a rise of 3 or more on either in a day — or your boiler's ignition tries, where you give them — and a warning for a rise on 2 or more of the last 7 days | have it checked |
 | Heating hysteresis drifting | the boiler's on/off band drifts over time: by more than 3 °C from the last day to days 4–8 before (a fault), or over weeks — the last week's daily medians against those of the 3 weeks ending 3 weeks before, by more than 3 °C or twice the usual day-to-day scatter (a slow drift, about 1 °C a week shows). Its attribute says which | have it checked |
 | Low flow: valves closed, pump running | all valves closed while the pump runs: no path for the water | check valves or bypass |
 | Circuit water too hot | flow above the circuit's alarm temperature for its time (a circuit fed straight from the boiler: not while hot water is heated) | check its maximum |
-| Long burn without warming | the burner on for 3 h — gaps of up to 30 min included, so a boiler that keeps stopping and starting counts too — and the rooms not warming: its reason says the water too cool for the rooms short (the flow reached its setpoint at least once in the last half hour, or stays above it with the boiler at its minimum), the boiler at its power limit (the flame on throughout, below its setpoint at high modulation), or the water too hot | water too cool: raise the curve (the correction, where on, raises it); too hot: lower it — the curve, or on an on/off boiler its own water setting |
-| Rooms keep calling | the boiler without a stop (a pause of 30 min or more) for 6 h, and the same rooms below their setpoints by 0.5 °C or more — more than a room controller's normal swing — or at VT's full demand, all that time — rooms taking turns do not count; its attributes name the rooms | the water too cool for them, or their own controllers; see the long burn's reason |
+| Long burn without warming | the burner on for 3 h — gaps of up to 30 min included, so a boiler that keeps stopping and starting counts too — and the rooms not warming. A run ends when the flame is off while nothing asks for heat, so one run is one request; the hours the tank charges do not count. A radiator room is judged over 3 h, an underfloor room over 6 h, as a floor answers slowly. A room whose target was just raised, or whose window is open or just closed, is left out until it is back (less than 0.3 °C under its earlier temperature, and not for more than 1 h, or 6 h for a floor). A window open more than 10 minutes in any room, longer than an ordinary airing (the Umweltbundesamt advises 5 to 10 minutes), pauses "water too cool" until it is closed and its room back; a room that fell short meanwhile is tagged "perhaps a neighbour's window". Its reason says: the water too cool for the rooms short — more than one room, or more than half of them; the flow reached its setpoint at least once in the last half hour, or stays above it with the boiler at its minimum —, one room not warming (alone in an otherwise satisfied house: check its radiator or floor loop, its valve and its window; not the curve), the boiler at its power limit (the flame on throughout, below its setpoint at high modulation), or the water too hot | water too cool: raise the curve (the correction, where on, raises it); one room: that room; too hot: lower it — the curve, or on an on/off boiler its own water setting |
+| Rooms keep calling | the boiler without a stop (a pause of 30 min or more) for 6 h, and the same rooms below their setpoints by 0.5 °C or more — more than a room controller's normal swing — or at VT's full demand, all that time — rooms taking turns do not count; its attributes name the rooms, and its journal entry shows each room and since when it called (**Why**) | the water too cool for them, or their own controllers; see the long burn's reason |
 
 Repair issues:
 
@@ -1679,10 +1740,10 @@ disabled by default.
 | Building loss coefficient, Building heating threshold *hidden* | the building values in use — measured, or the default — with their source; a measured loss with its likely range |
 | Suggested lowest water temperature | a suggestion only, never applied |
 | Forecast snapshots *disabled* | how many recorded forecasts are kept, for later releases |
-| Critical zone, circuit … | per circuit, the zone whose own controller works hardest now; never a room whose temperature is not trusted, nor one with its window open — by its sensor, VT's automatic detection or VT holding it off — nor one still warming back after the window closes, until it is within 0.3 °C of its target or has risen less than 0.2 °C in 30 minutes |
+| Critical zone, circuit … | per circuit, the zone whose own controller works hardest now; never a room whose temperature is not trusted, nor one with its window open — by its sensor, VT's automatic detection or VT holding it off — nor one still warming back after the window closes, until it is less than 0.3 °C under its target (exactly 0.3 °C under is still short) or has risen less than 0.2 °C in 30 minutes |
 | Signals | on while flame and flow (and a relay) are known and fresh |
 | Outdoor sensor problem | the boiler's outdoor sensor is stuck or disagrees with the weather entity, or shows the weather entity's own value (a template falling back to the forecast, say) |
-| Long burn without warming | the burner on for 3 h (short gaps included) without the rooms warming, with the likely reason |
+| Long burn without warming | the burner on for 3 h (short gaps included) without the rooms warming, with the likely reason ([7.1](#71-boiler-and-water)) |
 | Since the boiler last stopped | hours since the boiler last stopped — a pause of 30 min or more; 0 while stopped, "at least" where the history kept holds no stop |
 | Rooms active (24 h) | how much of the last day at least one room was active as VT shows it (its heater or valve active), and how much VT called the boiler: VT counts a valve held part open as active, so this shows why the boiler may hardly stop |
 | Rooms keep calling | the same rooms short for 6 h while the boiler never stopped |

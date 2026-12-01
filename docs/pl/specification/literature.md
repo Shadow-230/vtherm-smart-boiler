@@ -315,3 +315,16 @@ i rokiem.
   building RC thermal models. *Energy and Buildings* 369, 117997.
   [doi:10.1016/j.enbuild.2026.117997](https://doi.org/10.1016/j.enbuild.2026.117997).
   Niezmierzone zyski ciepła wchłaniane przez model pokoju.
+
+## Wietrzenie i okna
+
+- Umweltbundesamt (niemiecki Urząd Środowiska). Właściwe wietrzenie w domu: przy zimnej pogodzie
+  krótkie, intensywne wietrzenie, około 5 minut na pokój, dwa lub trzy razy dziennie; sypialnia,
+  kuchnia i łazienka 5–10 minut; stałe uchylenie okna jest zimą nieodpowiednie. Temperatura
+  pokoju spada o kilka stopni i szybko wraca. Okno otwarte dłużej niż 10 minut wykracza poza tę
+  poradę: pauza długiego palenia przy otwartym oknie.
+  [umweltbundesamt.de/node/83438](https://www.umweltbundesamt.de/node/83438),
+  [plakat „Richtig lüften”](https://www.umweltbundesamt.de/system/files/medien/2294/dokumente/poster_richtigluften_uba_a3_cc.pdf).
+- Umweltbundesamt. Właściwe wietrzenie w szkołach: zimą 3–5 minut co 20 minut.
+  [umweltbundesamt.de/richtig-lueften-in-schulen](https://www.umweltbundesamt.de/richtig-lueften-in-schulen).
+  Nie służy do żadnej wartości; pokazuje ten sam rząd wielkości.
