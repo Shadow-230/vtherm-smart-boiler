@@ -59,7 +59,23 @@ zapisuje to do kotła i oddaje kocioł przy każdym wyjściu.
   (zgłoszenie o przeładowaniu niżej) i obszar encji (skrót obszaru w obiegu). Nie czyta niczego
   ze SmartPI. Żaden inny moduł nie odczytuje stanu strefy po nazwie encji, a test
   (`tests/test_vt_boundary.py`) wymienia każde miejsce integracji, które czyta stan, historię
-  stanu albo wpis konfiguracji, i czyja to encja: żadna nie jest encją VT.
+  stanu albo wpis konfiguracji, i czyja to encja: żadna nie jest encją VT, z jednym wyjątkiem niżej.
+- **Co analizy czytają ponadto** (I16, decyzje właściciela z 2026-12-01). Z `entry_infos` każdego
+  termostatu, tylko dla analiz i porad: moc urządzenia i jej jednostkę (`device_power`,
+  `power_unit`), sterowane encje (`underlying_entity_ids`), typ (`thermostat_type`), tryb
+  automatycznej regulacji (`auto_regulation_mode`), minimalne opóźnienie aktywacji
+  (`minimal_activation_delay`) i, z części wpisu centralnego, opóźnienie aktywacji centralnego
+  kotła (`central_boiler_activation_delay_sec`). Dają obciążenie każdego pokoju i jego miejsce
+  w regule VT (`ZoneLoad`, `core/zone_call.py`) oraz czekanie, które VT dodaje przed wezwaniem
+  (`core/starts.py`). Okno pokoju jest czytane z tego, że VT trzyma strefę wyłączoną
+  (`hvac_off_reason`), z automatycznego wykrywania okna VT (jego zdarzenie) i z czujnika okna,
+  który nazywa jego `entry_infos` — własnego urządzenia użytkownika, którego stan jest czytany
+  z Home Assistanta, a jego ostatnia zmiana mówi, od kiedy okno jest otwarte. **Wyjątek:** dwa
+  progi centralnego kotła VT (urządzeń, mocy) są czytane z encji `number`, które użytkownik
+  wskazuje w **Powiązaniu z Versatile Thermostat** (I14.12), bo `vtherm_api` 0.13.1 nie niesie
+  ani ich, ani stanu okna. Służą tylko analizom i poradom (`core/zone_call.py`,
+  `core/starts.py`), nigdy sterowaniu. Prośba do autora VT dotyczy obu w API; wyjątek zniknie,
+  gdy je będzie miało.
 - **Moduł funkcji (feature manager) zarejestrowany w VT** (`feature_manager.py`, przez
   `register_feature_manager` z `vtherm_api`) to kanał, którym VT przekazuje każdy termostat.
   Zachowuje to, co mówi mu VT — jego `refresh_state` i hak mocy `async_on_underlying_power` — i
@@ -508,7 +524,12 @@ przejęcie kotła przez sterowanie i jego oddanie, włączenie i wyłączenie we
 zapisaną nastawę wody — jej pierwszą wartość, potem każdą zmianę o co najmniej 1 K od wartości
 ostatnio zapisanej w dzienniku — potrzebę obiegu, która trzyma wodę, alarm podniesiony (albo z
 podniesionym poziomem) i ustąpiony oraz każdy zapis ustawień, ze strony (z tym, co zmienił) albo
-z ustawień (z sekcjami, które się zmieniły); każde z powodami, które podało sterowanie. Tylko
+z ustawień (z sekcjami, które się zmieniły); każde z powodami, które podało sterowanie. Wpis o długim
+paleniu, o „pokojach, które ciągle wołają” albo o częstych startach trzyma też dowody swojej
+chwili (`core/why.py`: fakty, które zobaczyła reguła, i jeden wiersz na pokój albo start,
+wszystko z ograniczeniem — 20 faktów, 24 wiersze, 24 starty, 8 faktów w wierszu, teksty do 64
+znaków), na 100 najnowszych wpisach; biorą się tylko w chwili zdarzenia, nigdy przy zwykłym
+spojrzeniu. Tylko
 obserwuje — słucha stanu sterowania i odświeżeń monitora i niczego nie zmienia; jego błąd jest
 logowany raz. Pierwsze spojrzenie po starcie zapisuje ponowne przejęcie kotła przez sterowanie
 — po restarcie albo przeładowaniu, z wezwaniem ciepła, wodą i potrzebą obiegu — a zatrzymanie

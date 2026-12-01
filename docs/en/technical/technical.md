@@ -58,7 +58,23 @@ is, writes that to the boiler and hands the boiler back on every exit.
   climate entities (the reload repair below) and an entity's area (a circuit's area shortcut).
   It reads nothing of SmartPI. No other module looks up a zone's state by entity name, and a
   test (`tests/test_vt_boundary.py`) lists every place in the integration that reads a state, a
-  state's history or a config entry, with whose entity it is: none is VT's.
+  state's history or a config entry, with whose entity it is: none is VT's, with the one exception below.
+- **What the analyses read beyond that** (I16, the owner's decisions of 2026-12-01). From each
+  thermostat's `entry_infos`, for the analyses and the advice only: the device power and its unit
+  (`device_power`, `power_unit`), the entities it drives (`underlying_entity_ids`), its type
+  (`thermostat_type`), its auto regulation mode (`auto_regulation_mode`), its minimal activation
+  delay (`minimal_activation_delay`) and, from the central entry's part of it, the central
+  boiler's activation delay (`central_boiler_activation_delay_sec`). They give each room's load
+  and its place in VT's rule (`ZoneLoad`, `core/zone_call.py`) and the wait VT adds before a
+  call (`core/starts.py`). The window of a room is read from VT holding the zone off
+  (`hvac_off_reason`), from VT's automatic window detection (its event) and from the window sensor
+  its `entry_infos` names — the user's own device, whose state is read from Home Assistant, as
+  its last change tells since when it is open. **The exception:** VT's two central-boiler
+  thresholds (devices, power) are read from the `number` entities the user picks in **Link with
+  Versatile Thermostat** (I14.12), because `vtherm_api` 0.13.1 carries neither them nor a window
+  state. They feed the analyses and the advice only (`core/zone_call.py`, `core/starts.py`),
+  never control. The request to VT's author asks for both in the API; the exception goes once
+  it has them.
 - **A feature manager registered with VT** (`feature_manager.py`, through `vtherm_api`'s
   `register_feature_manager`) is the channel VT hands each thermostat through. It keeps what VT
   tells it — its `refresh_state` and its power hook `async_on_underlying_power` — and publishes
@@ -486,7 +502,10 @@ control taking the boiler and handing it back, the heat call on and off, the wat
 written — its first value, then each change of at least 1 K from the value last journaled — a
 circuit's need holding the water, an alarm raised (or its level raised) and cleared, and each
 settings save, from the page (naming what it changed) or from the settings (naming the sections
-that changed); each with the reasons control gave. It only watches — it listens to control's
+that changed); each with the reasons control gave. An entry for a long burn, "rooms keep calling" or frequent starts also keeps the
+evidence of its moment (`core/why.py`: the facts the rule saw and one row per room or start,
+all bounded — 20 facts, 24 rows, 24 starts, 8 facts a row, texts of 64 characters), on the newest 100
+entries; it is taken at the event only, never at a look. It only watches — it listens to control's
 state and the monitor's updates and changes nothing; a failure in it is logged once. The first
 look after a start journals control taking the boiler again — a restart's or a reload's
 takeover, with the heat call, the water and a circuit's need — and the stop journals the stop's
