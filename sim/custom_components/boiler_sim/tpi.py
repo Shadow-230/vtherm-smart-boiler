@@ -31,17 +31,28 @@ def on_percent(config: TpiConfig, target: float, room: float, outdoor: float) ->
 
 @dataclass
 class TpiZone:
-    """One zone's valve under TPI: its cycle and the on-percent taken at the cycle's start."""
+    """One zone's valve under TPI: its cycle and the on-percent taken at the cycle's start.
+
+    ``phase_s``: its cycles begin this long after the first look — the run starts inside a cycle
+    that began before it, at the on-percent of that look. VT starts a thermostat's cycle anew
+    when its setpoint changes (VT 10.6.5: ``async_set_temperature`` forces ``update_states``,
+    which forces ``cycle_scheduler.start_cycle``), so zones whose setpoints were set a third of a
+    cycle apart switch a third of a cycle apart; set at once, together (J4's L30)."""
 
     config: TpiConfig = field(default_factory=TpiConfig)
     cycle_start: float | None = None
     percent: float = 0.0
+    phase_s: float = 0.0
 
     def advance(self, t: float, target: float, room: float, outdoor: float) -> float:
         """The valve's opening now, 1 or 0; a new cycle takes a new on-percent."""
         cycle = self.config.cycle_s
-        if self.cycle_start is None or t < self.cycle_start:
-            self.cycle_start = t  # the first cycle, or a clock set back
+        if self.cycle_start is None:
+            phase = self.phase_s % cycle
+            self.cycle_start = t + phase - cycle if phase > 0.0 else t  # the first cycle
+            self.percent = on_percent(self.config, target, room, outdoor)
+        elif t < self.cycle_start:
+            self.cycle_start = t  # a clock set back
             self.percent = on_percent(self.config, target, room, outdoor)
         elif t >= self.cycle_start + cycle:
             self.cycle_start += math.floor((t - self.cycle_start) / cycle) * cycle

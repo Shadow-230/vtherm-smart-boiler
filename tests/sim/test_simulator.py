@@ -72,6 +72,18 @@ def test_rooms_hold_their_setpoints() -> None:
         assert max(late) < profile.target + 1.0
 
 
+def test_a_room_starts_where_the_scenario_puts_it() -> None:
+    """J4's L30: a room put under its setpoint, as ``boiler_sim.set_room_temperature`` puts it,
+    starts there; the others at their setpoints."""
+    result = simulate(scenario([3.0], days=0.01, rooms_start={"zone_living": 17.6}))
+    first = {
+        zone: series.temperature.value_at(0.0) for zone, series in result.history.zones.items()
+    }
+    assert first == {
+        z.zone_id: 17.6 if z.zone_id == "zone_living" else z.target for z in radiator_zones()
+    }
+
+
 def test_mild_weather_cycles_more_than_cold() -> None:
     params = entered_parameters(BOILERS["condensing_large"])
     mild = simulate(scenario([12.0, 12.0]))
