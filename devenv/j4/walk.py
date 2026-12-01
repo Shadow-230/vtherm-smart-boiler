@@ -5,8 +5,9 @@ changes it asks for, back to the menu, then "Save and finish".
 The changes are one flat set of field names: each goes to whichever form asks it, so a field
 that moved between forms (I8: the read-backs to the boiler signals, the gateway's questions to
 the boiler interface, the comfort correction to the curve, VT's activation delay to the
-behaviour) needs no other change here. A ``None`` value
-empties the field. Pure: the caller passes its ``rest`` — the runner's client, or a test's.
+behaviour; I15.4: the signals and the boiler's facts to the boiler's panels, the "off" setpoint
+to the control mode) needs no other change here than the items walked. A ``None`` value empties
+the field. Pure: the caller passes its ``rest`` — the runner's client, or a test's.
 
 I14.12: the curve's slope and shift, the ramp and the decision interval are in no settings form
 any more — the Boiler page saves them, through the plugin's own command (``save_page``). Given
@@ -161,6 +162,22 @@ async def save_options(
     if d.get("errors") or d.get("type") != "create_entry":
         return await refused(f"save: {d.get('errors') or str(d)[:200]}", d)
     return {**d, "seen": seen}
+
+
+async def options_shown(rest: Rest, entry_id: str, item: str) -> dict[str, Any] | None:
+    """What the options' ``item`` shows in its first form, as a user sees it before changing
+    anything (``shown``): the options opened, the item's form read, the flow closed — nothing
+    saved. ``None`` where the menu offers no such item or it opens no form. The stored options
+    as the plugin reads them, its real entity IDs too: the diagnostics redact them (L28)."""
+    _status, d = await rest("POST", FLOW, {"handler": entry_id, "show_advanced_options": True})
+    path = f"{FLOW}/{d['flow_id']}"
+    try:
+        if d.get("type") != "menu" or item not in (d.get("menu_options") or []):
+            return None
+        _status, d = await rest("POST", path, {"next_step_id": item})
+        return shown(d) if d.get("type") == "form" else None
+    finally:
+        await rest("DELETE", path, None)
 
 
 async def page_view(page: WsCmd) -> dict[str, Any]:

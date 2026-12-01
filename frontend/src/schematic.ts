@@ -26,18 +26,22 @@ const TANK_WALL = 345;
 const TAP_END = 416;
 const HOT_Y = 216;
 const COLD_Y = 396;
-// Each circuit's pump on its supply, and a mixer's three-way valve above it.
+// The boiler's own pump on its supply, between the boiler and the hot-water valve (I15, decision
+// 11; the owner, 2026-11-30): drawn for every boiler — a combi's and one without hot water too, for
+// one look — between the boiler's body (to x 210) and the valve's left port (from x 289).
+const BOILER_PUMP_X = 245;
+// A circuit's own pump on its supply, where it has one, and a mixer's three-way valve above it.
 const PUMP_Y = 252;
 const VALVE_Y = 205;
 // A circuit that feeds both radiators and underfloor rooms (I14.16, N31; the owner, 2026-11-30):
-// below its pump its supply splits at a tee into two parallel branches, a radiator on the left and
+// its supply splits at a tee into two parallel branches, a radiator on the left and
 // a floor loop on the right with a clear gap between them; each returns on its own, and the two
 // returns join the circuit's return above a mixer's bypass (y 432). The two are shorter than a
 // single emitter, so each one's name fits under it, above the returns. The tee sits well above the
 // two, 37 over where they take their water and 43 over the radiator's bars, so the water clearly
-// comes down into them (the owner's "variant B", 2026-11-30). Its pump and a mixer's valve sit
-// higher to make room, in the free space below the supply pipe; a circuit feeding one kind keeps
-// them where they were.
+// comes down into them (the owner's "variant B", 2026-11-30). Behind a mixer, its pump and its
+// valve sit higher to make room, in the free space below the supply pipe; straight from the boiler
+// it has no pump of its own (I15). A circuit feeding one kind keeps them where they were.
 const TEE_Y = 255;
 const BRANCH_PUMP_Y = 230; // 25 above the tee, as before
 const BRANCH_VALVE_Y = 185; // halfway between the supply pipe and the pump: about 20 clear of each
@@ -94,6 +98,8 @@ export interface CircuitDraw {
   id: string;
   name: string;
   kind: CircuitKind;
+  /** It has a pump of its own besides the boiler's (`ownPump`). */
+  pump: boolean;
   /** What the circuit feeds: one kind, or a radiator and a floor side by side (I14.16, N31). */
   emitters: Emitter[];
   /** A circuit feeding both: where its radiator and its floor are drawn. */
@@ -125,6 +131,9 @@ export interface Label {
   end?: boolean;
   /** Starts at `x` instead of centring on it. */
   start?: boolean;
+  /** A value standing on `y` instead of centring on it: the flow's badge over the boiler's pump,
+   * clear of it at any width (I15). */
+  above?: boolean;
   /** Smaller than the other words: an emitter's name under it, and the circuits' names with four
    * or five circuits. */
   small?: boolean;
@@ -178,6 +187,17 @@ export function circuitKind(circuit: CircuitInfo): CircuitKind {
     default:
       return "direct";
   }
+}
+
+/** Whether a circuit has a pump of its own besides the boiler's (I15, decision 11; the owner,
+ * 2026-11-30): a circuit behind a mixer has one before it, radiators and underfloor alike; one
+ * straight from the boiler only where it feeds underfloor rooms alone — radiators, or both kinds
+ * on one circuit (its tee into the two branches), take the boiler's pump only. A circuit behind a
+ * fixed thermostatic valve or another automation's mixer is drawn with its mixer, and so with its
+ * pump, as before. */
+export function ownPump(kind: CircuitKind, emitters: Emitter[]): boolean {
+  if (kind !== "direct") return true;
+  return emitters.length === 1 && emitters[0] === "floor";
 }
 
 /** What a circuit's rooms are heated by: underfloor rooms draw a floor, the others (radiators,
@@ -322,13 +342,13 @@ function returnOf(c: CircuitDraw): number {
 }
 
 /** The leftmost x a circuit's drawing reaches, its strokes included: a mixer's bypass, else its
- * emitters or its pump. */
+ * emitters, or its pump where it has one, else its supply pipe. */
 function leftOf(kind: CircuitKind, emitters: Emitter[], cx: number, width: number, branches?: Branches): number {
-  const pump = cx - 25 - 13.75;
+  const supply = ownPump(kind, emitters) ? cx - 25 - 13.75 : cx - 25 - 3.5;
   if (kind !== "direct") return bypassOf(cx, width) - 3.5;
-  if (branches) return Math.min(pump, branches.radiator[0]);
+  if (branches) return Math.min(supply, branches.radiator[0]);
   const { x, half } = emitterOf(emitters[0], kind, cx, width);
-  return Math.min(pump, emitters[0] === "radiator" ? x - half - 0.5 : x - half - 3);
+  return Math.min(supply, emitters[0] === "radiator" ? x - half - 0.5 : x - half - 3);
 }
 
 /** The pipes, the boiler, the tank, the valves, the pumps and the emitters for `mode`, with the
@@ -358,6 +378,7 @@ export function drawSchematic(installation: Installation, mode: Mode, active: Se
       id: circuit.id,
       name: circuit.name,
       kind,
+      pump: ownPump(kind, emitters),
       emitters,
       ...(branches ? { branches } : {}),
       active: heat && active.has(circuit.id),
@@ -376,6 +397,11 @@ export function drawSchematic(installation: Installation, mode: Mode, active: Se
   add(`M300 ${SUPPLY_Y}H${lastSupply}`, heat ? "red" : "gray", heat);
   add(`M${lastReturn} ${RETURN_Y}H300`, heat ? "blue" : "gray", heat);
   add(`M300 ${RETURN_Y}H135V360`, boilerFlows ? "blue" : "gray", boilerFlows);
+  // The boiler's pump over its supply: it turns while the boiler heats the rooms or charges the
+  // tank; its mark points the way the water goes.
+  p.pumps += circle(BOILER_PUMP_X, SUPPLY_Y, 13);
+  p[boilerFlows ? "pumpOn" : "pumpOff"] +=
+    `M${BOILER_PUMP_X - 6} ${SUPPLY_Y - 7}L${BOILER_PUMP_X + 8} ${SUPPLY_Y}L${BOILER_PUMP_X - 6} ${SUPPLY_Y + 7}Z`;
 
   if (tank) {
     p.body += "M255 205a45 10 0 0 1 90 0V410a45 10 0 0 1-90 0Z";
@@ -410,8 +436,8 @@ export function drawSchematic(installation: Installation, mode: Mode, active: Se
     const bx = bypassOf(c.cx, width);
     const on = c.active;
     const mixing = c.kind !== "direct";
-    // A circuit feeding both splits at a tee below its pump, its pump and valve higher than on the
-    // others, which feed their emitter at y 290.
+    // A circuit feeding both splits at a tee below its pump's place, its pump (behind a mixer) and
+    // its valve higher than on the others, which feed their emitter at y 290.
     const fed = c.branches ? TEE_Y : 290;
     const pumpY = c.branches ? BRANCH_PUMP_Y : PUMP_Y;
     const valveY = c.branches ? BRANCH_VALVE_Y : VALVE_Y;
@@ -425,8 +451,10 @@ export function drawSchematic(installation: Installation, mode: Mode, active: Se
     } else {
       add(`M${sx} ${SUPPLY_Y}V${fed}`, on ? "red" : "gray", on);
     }
-    p.pumps += circle(sx, pumpY, 13);
-    p[on ? "pumpOn" : "pumpOff"] += `M${sx - 7} ${pumpY - 6}L${sx + 7} ${pumpY - 6}L${sx} ${pumpY + 8}Z`;
+    if (c.pump) {
+      p.pumps += circle(sx, pumpY, 13);
+      p[on ? "pumpOn" : "pumpOff"] += `M${sx - 7} ${pumpY - 6}L${sx + 7} ${pumpY - 6}L${sx} ${pumpY + 8}Z`;
+    }
     const supply = on ? (mixing ? "mix" : "red") : "gray";
     const back = on ? "blue" : "gray";
     if (c.branches) {
@@ -499,7 +527,14 @@ export function schematicView(inputs: LiveInputs): Schematic {
     });
   }
   const flow = signal("flow");
-  if (flow) labels.push({ kind: "value", x: 252, y: 126, text: formatTemperature(entityCelsius(flow), language) });
+  // The water leaving the boiler, over its pump: standing 4 above the pump's top, its stroke
+  // included, so a badge that grows in a narrow card grows up, never onto the pump (I15).
+  if (flow) {
+    labels.push({
+      kind: "value", x: BOILER_PUMP_X, y: SUPPLY_Y - 13 - 0.75 - 4, above: true,
+      text: formatTemperature(entityCelsius(flow), language),
+    });
+  }
   const ret = signal("return");
   if (ret) labels.push({ kind: "value", x: 220, y: 492, text: formatTemperature(entityCelsius(ret), language) });
   const pressure = signal("pressure");

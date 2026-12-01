@@ -63,7 +63,7 @@ a heat pump controller (excluded), or anything that sends data outside.
    plugin. TPI's term is a setting; SmartPI 0.4.0 learns its own outdoor term (`u_ff1`), which
    cannot be set, and the documentation says so (S-50).
 10. **Two kinds of users** — a regular user gets working defaults, few questions and plain
-    verdicts; a power user gets every parameter, diagnostics and overrides. The level changes
+    findings; a power user gets every parameter, diagnostics and overrides. The level changes
     what is visible, never how the plugin behaves. When switching from advanced to simple, the
     user chooses whether to restore advanced settings to their defaults or keep them hidden;
     kept settings stay active, and the simple view shows that some advanced settings differ
@@ -104,7 +104,7 @@ a heat pump controller (excluded), or anything that sends data outside.
     warm the water is — the curve, the limits and the ramp. Beyond that hold, nothing the plugin
     counts or times holds heating off, or on, against VT: an old boiler with a high minimum output cycles a lot
     on its own, and blocking it would leave the house cold. Frequent starts are information — an
-    alarm with its threshold, and the verdict. (The user's decision, 2026-09-25.) The stated
+    alarm with its threshold, and the diagnosis. (The user's decision, 2026-09-25.) The stated
     exceptions, each with its reason (§7; the user's decisions of 2026-09-26/27):
     1. The recognition period, at most 10 min after Home Assistant starts or VT reloads: no new
        decision, the last command kept. Reason: the zones report one by one.
@@ -174,7 +174,7 @@ a heat pump controller (excluded), or anything that sends data outside.
 | Area | Regular user | Power user |
 |---|---|---|
 | Wizard | first, how the boiler is connected (the boiler class follows from it), the control mode (no default), the heat source and the boiler type with its technology — condensing, low-temperature or standard (the owner's decision of 2026-11-30; condensing, yes or no, before) — and the hot-water priority (I6, `docs/en/development/plans/plan-0.2-i6.md`); with full or on/off control the control items in the setup too — the control device, the lowest water and comfort correction, the control behaviour, the alarm reactions, each one form shown where it applies (I8 H); the curve's slope and shift are changed on the Boiler page, starting from a default (I14.12) —, control still off (decision 11 of I6; switched later in "Control mode", I11); the "Boiler interface" item — the MQTT topics, the gateway where more than one is set up, the gateway topology and what is wired to the gateway's thermostat terminals (decision 1), the restart indicator, only what the connection and the mode use (I8 D2) —; the read-backs among the boiler signals (I8 D3); circuits — each its own menu item, named, up to four, removed by a tick; with one circuit every room VT marks is in it, and its form asks only which rooms have underfloor or convectors; with several, each lists the rooms it feeds and of them those with underfloor and convectors, and of a room it feeds only in part that room's devices — a room in two circuits is in each by its devices (I8 F1, F2, F4; I8.8c; I12.11) —, the outdoor temperature at the hardest frost (the curve's point with a curve; with the design load otherwise, I8 E3) and the water-pressure limits from the boiler's manual; on the entity and relay paths the tick "the boiler has its own room controller" (answers F, M); on the relay path the relay's own settings and the tick "this is a separate relay contact, not a setting stored in the boiler's memory" (answer G); on ESPHome the tick "safe start values and a short API `reboot_timeout`" (decision 3 of I6) | every profile field, measured values, building load from own calculation |
-| Assessment | a verdict: control is worth enabling or not, and why | all metrics, per outdoor-temperature range, raw cycle data |
+| Assessment | a boiler diagnosis: fine, worth a look or not enough data, each reason in plain words (I15.3) | all metrics, per outdoor-temperature range, raw cycle data |
 | Control | off by default; once enabled, control runs automatically in the chosen mode; curve changes: suggestions (default) or automatic within a preset band (Low / Medium / High) | Custom band, per-parameter overrides, manual edits of learned values, reset to profile |
 | Alarms | sensible default reactions | thresholds per alarm; a reaction only where decision 7 allows one (§7) |
 | Diagnostics | hidden | model parameters, confidence, sample rejection reasons |
@@ -599,7 +599,7 @@ entry that chose "room temperature only" before reads as monitoring only (I8.4a,
   Manual entry always wins; boiler data read from the integration only suggests and waits for
   confirmation.
 - The building's heat loss and heating threshold are measured only (I14.11, the owner's note 8):
-  recorded heating days measure them; until they count, the verdict's load criterion says the
+  recorded heating days measure them; until they count, the diagnosis's load check says the
   load is unknown and the degree-days use the default threshold (15 °C). The design load, the
   design outdoor temperature and the threshold entered went with the Building section in
   I14.11; floor area, insulation and thermal mass in I8 B5. An estimate from gas bills comes
@@ -1296,13 +1296,13 @@ Which alarms may hand back (decision 7):
 Options, each with a cautious default and its risks described (temperatures in °C, differences
 in K, as stored; shown in Home Assistant's unit, I14.13):
 
-- The helper VT's central boiler switches (**Control behaviour**), required for control
+- The helper VT's central boiler switches (**Link with Versatile Thermostat**), required for control
   (I12.8). When to heat — VT's thresholds and its activation delay — is set in VT's central
   boiler, not in the plugin.
 - Ramp: how fast the water temperature may change, up and down, in K per minute, against sudden
   jumps of the burner's power and noise in the pipes (advanced, on the Boiler page, I14.12).
 - Decision interval for the water temperature (advanced, on the Boiler page, I14.12).
-- VT's two thresholds, optional, in **Control behaviour**: VT's own `number` entities, suggested
+- VT's two thresholds, optional, in **Link with Versatile Thermostat**: VT's own `number` entities, suggested
   from Home Assistant's entity registry, for the Boiler page's tile only (I14.12).
 - The lowest water temperature (decision 2), the highest water temperature, the circuit maximum
   and its alarm temperature and time (decision 10), and, from 0.3, the thermostat-like mode's
@@ -1351,7 +1351,7 @@ Defaults of the safety options and why (the user reviews them at K4):
 
 | Option | Default | Why |
 |---|---|---|
-| Control | off; may be switched on from the first day; the verdict after 7 days of data | control is experimental and opt-in; it moves nothing beyond firm bounds, so a wait protects nothing — until it is on, the boiler runs as before (the user's decision, 2026-10-08) |
+| Control | off; may be switched on from the first day; the boiler diagnosis after 7 days of data | control is experimental and opt-in; it moves nothing beyond firm bounds, so a wait protects nothing — until it is on, the boiler runs as before (the user's decision, 2026-10-08) |
 | Heating curve | slope 1.2, 0.5 where every room the curve serves is underfloor; shift 0 — stored once, at the first save of the control section (I14.12) | the boiler makers' usual starting values (about 1.0–1.5 radiators, 0.3–0.5 underfloor); a wrong curve under-heats or wastes gas, and the circuit's and the boiler's maxima cap the water as always (the owner's decision of 2026-11-30) |
 | Emitter type | radiator — unless the circuit lists the zone as underfloor or convectors (I8 F2) | underfloor needs its own highest water temperature; a zone not listed is read as a radiator |
 | Lowest / highest water temperature | by the boiler's technology: condensing 20 °C, low-temperature 40 °C, standard none — the manual's value is asked, control blocked until then (the owner's decision of 2026-11-30) / 70 °C where the circuit gives none (its highest water temperature, the curve's former maximum merged in — I8 F2) | the lowest bounds the curve from below — too low, the boiler stops by itself again and again in mild weather and a boiler that does not condense condenses in its flue; too high, warmer water than the rooms need (decision 2). Condensing: Vaillant's VRC 470 defaults its minimum flow to 15 °C (20 °C the plugin's, a little warmer); low-temperature: EU Directive 92/42, Art. 2, runs continuously at 35–40 °C — the upper end; standard: ASHRAE Guideline 36 puts non-condensing plants' lowest supply at 68 °C, and manuals differ, so none is assumed ([literature](literature.md)); 70 °C covers the usual radiator design points and stays under boilers' maximum |
@@ -1396,13 +1396,13 @@ harm thresholds the literature gives: the starts per hour (6 for the warning, 12
 10-minute short burn, unstable ignition's 10 burns under a minute a day. The underfloor exponent
 1.1 is the floor surface's; the water side is about 1.0 (Olesen 2007): the difference is under 1 K.
 
-Checked again for the control verdict on 2026-11-30 (the owner's decision: "we update according to
-the publications"; [literature](literature.md), "The control verdict"): the verdict's starts lines
-and its 10-minute short burn now rest on the US test standard; the share of short burns gave way
-to the fuel the starts cost; the load below the boiler's minimum became information; condensing
-is judged by fuel; a verdict on fewer than 21 days with heating is provisional. The plugin's own,
+Checked again for the control verdict, the boiler diagnosis since I15.3, on 2026-11-30 (the
+owner's decision: "we update according to the publications"; [literature](literature.md), "The
+boiler diagnosis"): its starts lines and its 10-minute short burn now rest on the US test standard;
+the share of short burns gave way to the fuel the starts cost; the load below the boiler's
+minimum became information; condensing is judged by fuel; a diagnosis on fewer than 21 days with heating is provisional. The plugin's own,
 searched for and not found: the 28-day window, the 3-of-4 rule and the 60 % of the season seen.
-The criteria that depend on the weather are weighed by outdoor band to a reference season.
+The checks that depend on the weather are weighed by outdoor band to a reference season.
 
 | Value | Where | Why |
 |---|---|---|
@@ -1412,13 +1412,13 @@ The criteria that depend on the weather are weighed by outdoor band to a referen
 | Rooms keep calling: a room short from 0.5 K below its setpoint, or at VT's full demand (95 % open), all through 6 h without a stop | `core/stops.py` | 0.5 K: room controllers swing more — a thermostat's dead band 0.5–1 °C (EST 2010), a radiator valve's hysteresis up to 1 K (EN 215), 0.9–1.8 K counted by EN 15316-2 (Seifert et al. 2015); the owner's decision of 2026-11-30. 6 h: the plugin's choice, provisional, K4 — no source gives a duration (searched: EN 12831's reheat tables, paid; Siemens and Honeywell optimum start, no limit; Heatmiser's FAQ, 3 h for most homes; EST 2010; BBRI 2022) |
 | The short burn: under 10 minutes | `core/metrics.py` | the US test standard's boiler on-time, 9.7 min at the season's mean load (ASHRAE 103, NISTIR 6913 p. 7); TPI needs at least 10 min (GASTEC for EST 2010 p. 63). Shown beside the fuel lost to starts, no longer a problem of its own (2026-11-30). No field since I14.14 |
 | The condensing return: 55 °C for natural gas or an unsaid fuel, 51 °C for LPG, 47 °C for fuel oil | `core/metrics.py` | the fuel's water dew point: 55.6 / 51.4 / 47.0 °C with no excess air (Bosch); 130 / 125 / 115 °F, 54.4 / 51.7 / 46.1 °C (Arena 2013); about 55 °C for gas (BEIS 2022 p. 15). A fuel not said takes gas's line, the cautious one: it reads an LPG boiler's share high, never low — LPG is its own heat source since 2026-11-30, and an entry that said "gas" keeps 55 °C; an electric boiler burns nothing and is stored as not condensing, so none is judged; underfloor loops change nothing — the dew point is the flue gas's, and the return judged the boiler's, every circuit mixed. No field since I14.14 |
-| The verdict: 7 days of data first, then the latest 28 days with data; provisional until 21 days with heating in them | `config.py`, `core/verdict.py` | 7: a week of weather; 21: the government's blind trial of heat-loss meters (7 days scattered ±33 %, 21 days 15–28 %, TEST 2022 p. 92) and the three weeks of IEA EBC Annex 71 (2026-11-30); 28: the plugin's choice, four weeks — no publication sets a window (searched: ASHRAE Guideline 14, IPMVP, TEST, the SMETER guide, Landry et al. 2016, Annex 71), provisional, K4. The criteria that depend on the weather are weighed by outdoor band to a reference season (the next row). No field since I14.14 |
-| The verdict's outdoor bands: 5 K, each heating burn in the band of the outdoor temperature at its start; each band weighed by the hours a reference season holds in it — the Ecodesign average season until the kept days reach back 52 weeks, then the house's own year up to 15 °C — a band beyond it counted as its nearest end; bands with no heating left out, their share of the season shown as not seen yet; the starts, the start loss, the condensing share, the mean return and the load weighed so; firm from 60 % of the season's weight seen | `core/season.py`, `core/daily.py` | the owner's decision of 2026-11-30: field studies judge a season or re-weight by outdoor bin (Landry et al. 2016: 5 °F bins weighted by a typical year's hours; Butcher 2004: the season by degree-hours); the average season: Reg. 811/2013, Annex VII, Table 12, 4,910 hours from −10 to +15 °C; 5 K: the monitor's own outdoor bins; 60 %: the plugin's choice — no publication sets how much of a season a verdict must have seen (searched: ASHRAE Guideline 14, IPMVP, TEST, the SMETER guide, Landry et al. 2016, Annex 71) — about the two middle bands, 0 to 9 °C, 65 % of the average season |
+| The boiler diagnosis: 7 days of data first, then the latest 28 days with data, with or without control (I15.3); provisional until 21 days with heating in them | `config.py`, `core/diagnosis.py` | 7: a week of weather; 21: the government's blind trial of heat-loss meters (7 days scattered ±33 %, 21 days 15–28 %, TEST 2022 p. 92) and the three weeks of IEA EBC Annex 71 (2026-11-30); 28: the plugin's choice, four weeks — no publication sets a window (searched: ASHRAE Guideline 14, IPMVP, TEST, the SMETER guide, Landry et al. 2016, Annex 71), provisional, K4. The checks that depend on the weather are weighed by outdoor band to a reference season (the next row). No field since I14.14 |
+| The diagnosis's outdoor bands: 5 K, each heating burn in the band of the outdoor temperature at its start; each band weighed by the hours a reference season holds in it — the Ecodesign average season until the kept days reach back 52 weeks, then the house's own year up to 15 °C — a band beyond it counted as its nearest end; bands with no heating left out, their share of the season shown as not seen yet; the starts, the start loss, the condensing share, the mean return and the load weighed so; firm from 60 % of the season's weight seen | `core/season.py`, `core/daily.py` | the owner's decision of 2026-11-30: field studies judge a season or re-weight by outdoor bin (Landry et al. 2016: 5 °F bins weighted by a typical year's hours; Butcher 2004: the season by degree-hours); the average season: Reg. 811/2013, Annex VII, Table 12, 4,910 hours from −10 to +15 °C; 5 K: the monitor's own outdoor bins; 60 %: the plugin's choice — no publication sets how much of a season a diagnosis must have seen (searched: ASHRAE Guideline 14, IPMVP, TEST, the SMETER guide, Landry et al. 2016, Annex 71) — about the two middle bands, 0 to 9 °C, 65 % of the average season |
 | Unstable ignition: more than 10 burns under a minute in a day, hot-water burns not counted; with the boiler's own counts of unsuccessful starts (OpenTherm ID 113) or of a flame signal too low (ID 114) mapped, more than 2 on either in a day | `core/alarms.py` | a combi's short draw at a tap lost no flame; the boiler's counts are its own evidence, judged by their rise, a reset counting nothing; 2 a day provisional, K4 (no harm level found). No field since I14.14 |
-| The verdict's starts per hour with heating: few up to 1.5, frequent above 3 | `core/verdict.py` | ASHRAE 103: a boiler at 2 cycles an hour at most, 1.4 at the season's mean load (NISTIR 6913 pp. 4, 7), 1.3 on average (DOE 1997); 3 is 1.5 times the test's maximum and under the UK field's median of about 4 (Bennett et al. 2019) — 2026-11-30 |
-| The fuel lost to starts: 3.2 s of the boiler's full input per start, over the burn and its 17 s of light-up — the burn counted at the burner's share of the boiler's highest output where the modulation and both outputs are known, else at full rate, which gives the lower figure; a problem from 1 % | `core/metrics.py`, `core/verdict.py` | the EST/GASTEC field trial's model (2009, Appendix B p. 89, Table 3 p. 18; for an 80/60 circuit, so on the high side); 1 %, a mean burn of about 5 min at full rate: the plugin's choice from what a controls upgrade gains (Olson and Schoenbauer 2018 p. 8: 1.9 %; control classes 1–4 %, BRE 2017 p. 26). It replaced "more than half the burns under 10 min", which no publication sets (2026-11-30) |
-| Condensing: little below 50 % of heating burn time; good from 90 % for natural gas or a fuel not said, 85 % for LPG, 75 % for oil; in between information; the mean return during heating burns shown beside | `core/verdict.py` | 50 %: the return below the dew point "for the majority of the year" (BEIS 2022 p. 15); the goals about 6 points under what outdoor reset reached — 96 / 90 / 80 % (Butcher 2004) — and under the 96 % of optimised systems (Arena 2012); the mean return, as SAP 10.2 rates a boiler's efficiency (Tables D1–D3) — 2026-11-30 |
-| The load below the boiler's minimum: often from 30 % of heating time — information, a problem where the boiler's lowest output is half the design load or more, or the boiler cycles fast (frequent starts, or 1 % lost to starts); rarely below 10 %; judged over every kept day's outdoor temperatures, weighed by band to the reference season | `core/verdict.py`, `core/daily.py` | 30 %: a minimum of about 0.3 times the design load over the Ecodesign reference seasons (Reg. 811/2013, 813/2013, derived), where the sources put the onset of a problem; 0.5: a plant size ratio above 3 at a 1:6 turndown, where oversizing costs 6–9 % (Bennett and Elwell 2020); fast cycles: HEM-VAL-05, whose large losses came with them; 10 %: about 0.15 times the design load (derived); every kept day, as one month can differ from the season by a factor of 2 — 2026-11-30 |
+| The diagnosis's starts per hour with heating: few up to 1.5, frequent above 3, in between information | `core/diagnosis.py` | ASHRAE 103: a boiler at 2 cycles an hour at most, 1.4 at the season's mean load (NISTIR 6913 pp. 4, 7), 1.3 on average (DOE 1997); 3 is 1.5 times the test's maximum and under the UK field's median of about 4 (Bennett et al. 2019) — 2026-11-30 |
+| The fuel lost to starts: 3.2 s of the boiler's full input per start, over the burn and its 17 s of light-up — the burn counted at the burner's share of the boiler's highest output where the modulation and both outputs are known, else at full rate, which gives the lower figure; a problem from 1 % | `core/metrics.py`, `core/diagnosis.py` | the EST/GASTEC field trial's model (2009, Appendix B p. 89, Table 3 p. 18; for an 80/60 circuit, so on the high side); 1 %, a mean burn of about 5 min at full rate: the plugin's choice from what a controls upgrade gains (Olson and Schoenbauer 2018 p. 8: 1.9 %; control classes 1–4 %, BRE 2017 p. 26). It replaced "more than half the burns under 10 min", which no publication sets (2026-11-30) |
+| Condensing: little below 50 % of heating burn time; good from 90 % for natural gas or a fuel not said, 85 % for LPG, 75 % for oil; in between information; the mean return during heating burns and the condensing return shown beside | `core/diagnosis.py` | 50 %: the return below the dew point "for the majority of the year" (BEIS 2022 p. 15); the goals about 6 points under what outdoor reset reached — 96 / 90 / 80 % (Butcher 2004) — and under the 96 % of optimised systems (Arena 2012); the mean return, as SAP 10.2 rates a boiler's efficiency (Tables D1–D3) — 2026-11-30 |
+| The load below the boiler's minimum: often from 30 % of heating time — information, a problem where the boiler's lowest output is half the design load or more, or the boiler cycles fast (frequent starts, or 1 % lost to starts); between 10 and 30 % information; rarely below 10 %; judged over every kept day's outdoor temperatures, weighed by band to the reference season; shown with the outdoor temperature above which the house needs less than that output, the output, and the mean burn | `core/diagnosis.py`, `core/daily.py` | 30 %: a minimum of about 0.3 times the design load over the Ecodesign reference seasons (Reg. 811/2013, 813/2013, derived), where the sources put the onset of a problem; 0.5: a plant size ratio above 3 at a 1:6 turndown, where oversizing costs 6–9 % (Bennett and Elwell 2020); fast cycles: HEM-VAL-05, whose large losses came with them; 10 %: about 0.15 times the design load (derived); every kept day, as one month can differ from the season by a factor of 2 — 2026-11-30 |
 | Control step 10 s | `const.py` | heating follows VT's decision at once |
 | Keep-alive 30 s | `control_config.py` | OTGW needs `CS` at least once a minute |
 | Lowest OTGW `CS` 8 °C | `transport/writers.py` | below 8 °C an override never lapses |
@@ -1461,7 +1461,7 @@ The criteria that depend on the weather are weighed by outdoor band to a referen
 | A timeout hand-back released within 0.5 K of the baseline, or 0.5 K away from both the plugin's last value and the lowest; "hand-back failed" 3 min after the device's timeout (asked in the form) | hand-back | provisional, K4 (S-20; decision 5 of `docs/en/development/plans/plan-0.2.3.md`) |
 | A relay's proof-of-heat window 30 min after "on" | control | longer than a common 20-min restart lockout; provisional, K4 |
 | "No sign the boiler heats" on the water-temperature paths: 30 min running of heating commanded while a zone calls, the flame known off (or, with it unknown, no 5-K rise of the flow) | control (decision 2 of 0.2.3) | longer than a common 20-min restart lockout, as the relay's window; provisional, K4 |
-| "Not worth it" only with at least 3 of 4 criteria judged (2 of 3 for a non-condensing boiler) | verdict | provisional, K4 (S-32): the plugin's choice — no publication sets one (searched: ASHRAE Guideline 14, IPMVP, TEST, the SMETER guide, Landry et al. 2016, Annex 71) |
+| "Fine" only with at least 3 of 4 checks made (2 of 3 for a non-condensing boiler) | boiler diagnosis | provisional, K4 (S-32): the plugin's choice — no publication sets one (searched: ASHRAE Guideline 14, IPMVP, TEST, the SMETER guide, Landry et al. 2016, Annex 71) |
 | "Handed back in frost" below 5 °C, cleared at 7 °C — the values the frost options had by default, fixed since I12.10 | `core/limits.py` | provisional, K4 (S-57) |
 | The lowest-water-temperature suggestion: the reference + 2 K, rounded up to 0.5 °C, below the caps | monitor | provisional, K4 |
 | J4's starts criterion: over 24 h at +8 °C and at −5 °C, each with a ±3 K daily outdoor swing, at most the boiler's own regulation's starts per hour × 1.10, or at most 6 starts an hour with a median burn of at least 10 min, with each room's mean temperature at most 0.3 K below its mean under that regulation (comfort parity); with VT's default 5-min TPI cycle the test carrying the swing stays a strict xfail, with a 15-min cycle it passes | acceptance | decided at K4 (the user, 2026-11-17): the literature measures cycling in absolute terms — 6 cycles an hour for gas boilers, burns under 10 min (S-15; decision 8 of `docs/en/development/plans/plan-0.2.3.md`) |
@@ -1612,47 +1612,51 @@ adaptive TPI authors, a wiring field for the relay.
 
 The Monitor stage lets any user assess their installation, before control or alongside it:
 cycling at low load, burn times, condensing share and the building load versus the boiler's
-minimum power. Regular users get a verdict with the reason; power users get the underlying
-metrics. Control may be switched on from the first day (the user's decision, 2026-10-08): until
+minimum power. Regular users get a boiler diagnosis with each reason in plain words; power users
+get the underlying metrics. Control may be switched on from the first day (the user's decision, 2026-10-08): until
 the user switches it on, the boiler runs as before — under VT's central boiler, a wall thermostat
 or its own regulation — and the plugin only watches; once on, nothing moves on its own beyond
 firm bounds — the water follows the user's own curve within the lowest and highest water
 temperature, and the only learning under control, the comfort correction, is off by default and,
 switched on, adds at most its limit, 3 K by default, rising at most 3 K a day (principles 8 and 13;
 the tuning band comes later) — so a week's wait protects
-nothing. The verdict needs 7 days of data, a value in the code since I14.14, counted in
+nothing. The diagnosis needs 7 days of data, a value in the code since I14.14, counted in
 calendar days from the entry's creation, so a lost store does not restart them (answer K). Until
-then, and off-season when the days pass without enough data, the Control state shows "not
-enough data" and says that control starts without a verdict (S-43). The verdict is advice; the
-user decides.
+then it says "not enough data" (S-43).
 
-The verdict rests on what was measured and on what the released control changes:
-- Control changes mainly condensing: the savings of compensation come from a lower return (BRE
-  2017 p. 10). It can also add starts where the house needs less than the boiler's lowest output
-  (the Salford test; the plugin's simulation, ×1.20 at +8 °C), and room-by-room control lowers
-  that load further (Beizaee et al. 2015). So "worth enabling" comes only from low condensing
-  where control sets the water; the other problems are shown as "not changed by control" (S-22,
-  answer K). A boiler that already condenses has about 2–3 % left to gain (Olson and
-  Schoenbauer 2018; Arena 2012): "not worth enabling".
+The boiler diagnosis (I15.3, the owner's decision of 2026-11-30, replacing the control verdict:
+"our plugin exists to control the boiler") is the boiler's own condition, a diagnostic screen:
+"fine" (no problem found, enough checks made), "worth a look" (a problem found) or "not enough
+data". It says nothing on enabling control, and control never reads it. It covers every day with
+data, with or without control — it shows the boiler as it runs now — and counts the days under
+control. Only heating burns count (`core/metrics.CH_KINDS`); without a hot-water or heating
+signal the split of the burns is a guess, and it says so. The Boiler page says each reason in
+plain words with its figures — the outdoor temperature above which the house needs less than the
+boiler's lowest output, the mean burn, the condensing return — and no source codes; the sources
+are here and in the user guide.
+- The problems: frequent starts, much fuel lost to starts, little condensing, and a load often
+  below the boiler's minimum where the boiler cycles fast or its minimum is half the design load
+  or more. A value between "fine" and a problem is information, with both limits.
 - Short burns are judged by the fuel their starts cost (the EST/GASTEC trial's model); a load
   often below the boiler's minimum is information, a problem only where the minimum is half the
-  design load or more or the boiler cycles fast; "good condensing" follows the fuel; a verdict on
-  fewer than 21 days with heating is provisional (the values and their sources: §7, fixed
-  values; the owner's decision of 2026-11-30). The load criterion counts only with an entered or
+  design load or more or the boiler cycles fast; "good condensing" follows the fuel; a diagnosis
+  on fewer than 21 days with heating is provisional (the values and their sources: §7, fixed
+  values; the owner's decision of 2026-11-30). The load check counts only with an entered or
   confidently measured building model (confidence at least 0.5); an estimate from rule-of-thumb
   defaults is marked as such and decides nothing (S-17). An entered design load always wins over
   a measured one, and the texts say so.
-- "Not worth it" only with at least 3 of 4 criteria judged — 2 of 3 for a non-condensing boiler
-  (provisional, K4); otherwise "not enough data" (S-32).
+- "Fine" only with at least 3 of 4 checks made — 2 of 3 for a non-condensing boiler
+  (provisional, K4); otherwise "not enough data", with the count (S-32). A problem found makes
+  the boiler "worth a look" however few checks were made.
 - Gas measured while the burner is off — other consumers on the meter — is reported apart, not
   counted as heating gas (S-31; provisional, K4).
 - The building model feeds the monitor only; it is visible and resettable. Bounded learning
   (principle 13) covers what control uses.
 
-The verdict covers the latest 28 days with data, a value in the code since I14.14; its load
-share covers every kept day, the season so far. The criteria that depend on the weather are
+The diagnosis covers the latest 28 days with data, a value in the code since I14.14; its load
+share covers every kept day, the season so far. The checks that depend on the weather are
 weighed by 5 K outdoor band to a reference season — the Ecodesign average season until a full
-year of days is kept, then the house's own — and the verdict says how much of that season it
+year of days is kept, then the house's own — and the diagnosis says how much of that season it
 has not seen yet; below 60 % seen it is provisional. It is built from daily summaries the plugin
 keeps for up to a year, filled at start from the recorder as far back as the recorder reaches,
 so it does not depend on the recorder's settings. Degree-days are
@@ -1756,7 +1760,7 @@ Starts per hour count the hours with heating.
   never confirmed against another steady value counts as changed from outside (2026-09-26/27:
   replaced by decision 6's four classes); with some zones unknown the known ones decide, with an
   alarm (2026-09-26/27: after a grace period of 10 min, decision 3) (§7). For the monitor: the
-  verdict's window, degree-days and starts per hour (§10); "hot water available" is unknown while
+  diagnosis's window, degree-days and starts per hour (§10); "hot water available" is unknown while
   the flow is (§5).
 - The user's decisions of 2026-09-26/27 (`docs/en/development/plans/plan-0.2.2.md`):
   1. Both gateway topologies ask what is wired to the thermostat terminals; control is blocked
@@ -1792,8 +1796,8 @@ Starts per hour count the hours with heating.
   VT's answer the boiler goes to a working thermostat, else no heating; G — the relay's "separate
   contact" tick; H — stepping aside is the full safe hand-back; I — the plugin's own monitor
   failing for 5 min hands back and resumes by itself; J — a "Reset comfort correction" button; K —
-  a lost store means "was controlling", control returns as the user left it, the verdict counts
-  only what 0.2.2 changes, lifting blocks waits for K4, a gateway entry without the terminals
+  a lost store means "was controlling", control returns as the user left it, the verdict counted
+  only what 0.2.2 changes (it went in I15.3), lifting blocks waits for K4, a gateway entry without the terminals
   answer stays stopped; L — a relay set once to its rest state at a step aside; M — the "own room
   controller" tick counts on the relay path only with the rest state "on", and is not offered on a
   gateway; N — a fourth relay restart within 24 h is another controller; O — "heating off" ignored
@@ -1829,7 +1833,7 @@ Starts per hour count the hours with heating.
   for 5 min hands back, and control resumes by itself once it works again (answer I).
 - Answers to the review's questions (provisional, K4): 3 — "heat flows" is the flame when known,
   else the command; 5 — a corrupt or lost store is unreadable: a full hand-back first, and the
-  verdict's days count from the entry's creation; 6 — control comes back as the user left
+  diagnosis's days count from the entry's creation; 6 — control comes back as the user left
   it, the wish saved at once; 8 — "pressure 0 = unknown" only for the gateway's sources; 9 — an
   alarm with an unknown input holds its state 60 min, then shows unknown; 10 — every options save
   but the level reloads the entry, which hands back, and control then restores the boiler; the

@@ -11,10 +11,10 @@ from custom_components.boiler_sim.profiles import BOILERS, HOUSES, radiator_zone
 from custom_components.vtherm_smart_boiler.core.building import fit_daily_load, measured_range
 from custom_components.vtherm_smart_boiler.core.cycles import BurnKind
 from custom_components.vtherm_smart_boiler.core.daily import fit_points, summarize_day
-from custom_components.vtherm_smart_boiler.core.monitor import summarize, verdict
+from custom_components.vtherm_smart_boiler.core.diagnosis import Diagnosis, ReasonCode
+from custom_components.vtherm_smart_boiler.core.monitor import diagnosis, summarize
 from custom_components.vtherm_smart_boiler.core.parameters import Estimate, ParameterKey, Source
 from custom_components.vtherm_smart_boiler.core.signals import Signal
-from custom_components.vtherm_smart_boiler.core.verdict import ReasonCode, Verdict
 from sim.simulator import (
     DAY,
     DEFAULT_SIGNALS,
@@ -87,13 +87,13 @@ def test_mild_weather_cycles_more_than_cold() -> None:
     assert mild_stats.burn_s < 0.6 * mild_stats.observed_s
 
 
-def test_simulated_week_gives_a_verdict_and_counts_dhw() -> None:
+def test_simulated_week_gives_a_diagnosis_and_counts_dhw() -> None:
     boiler = BOILERS["condensing_large"]
     result = simulate(scenario([10.0] * 8, dhw=DhwSchedule()))
     params = entered_parameters(boiler, heating_threshold=18.0)
-    without_building = verdict(summarize(result.history, params, 0, 8 * DAY))
+    without_building = diagnosis(summarize(result.history, params, 0, 8 * DAY))
     assert ReasonCode.LOAD_UNKNOWN in {r.code for r in without_building.reasons}
-    # The user's loss coefficient lets the verdict compare the load with the minimum power:
+    # The user's loss coefficient lets the diagnosis compare the load with the minimum power:
     # about 2 kW at 10 °C against 4 kW.
     params = params.with_estimate(
         ParameterKey.LOSS_COEFFICIENT, Estimate(HOUSES["average"].loss_kw_per_k, Source.ENTERED)
@@ -106,18 +106,15 @@ def test_simulated_week_gives_a_verdict_and_counts_dhw() -> None:
     assert summary.condensing.value > 0.5  # low water temperatures in mild weather
     assert summary.load_below_min is not None
     assert summary.load_below_min.value == pytest.approx(1.0)
-    result_verdict = verdict(summary)
-    # Answer K: a load below the minimum power is found with burns short enough to cost over
-    # 1 % of the fuel — a likely cause (HEM-VAL-05) — and 0.2.2's control does not change it:
-    # "not changed", no reason to enable control.
-    assert result_verdict.verdict is Verdict.NOT_WORTH_IT
-    loss = next(r for r in result_verdict.reasons if r.code is ReasonCode.START_LOSS_HIGH)
+    found = diagnosis(summary)
+    # A load below the minimum power is found with burns short enough to cost over 1 % of the
+    # fuel — a likely cause (HEM-VAL-05): worth a look.
+    assert found.diagnosis is Diagnosis.WORTH_A_LOOK
+    loss = next(r for r in found.reasons if r.code is ReasonCode.START_LOSS_HIGH)
     assert loss.value is not None
     assert loss.value > 0.01
-    load = next(
-        r for r in result_verdict.reasons if r.code is ReasonCode.LOAD_BELOW_MIN_FAST_CYCLES
-    )
-    assert load.changed_by_control is False
+    load = next(r for r in found.reasons if r.code is ReasonCode.LOAD_BELOW_MIN_FAST_CYCLES)
+    assert load.kind.value == "problem"
 
 
 def test_dhw_is_inferred_without_dhw_or_ch_signal() -> None:

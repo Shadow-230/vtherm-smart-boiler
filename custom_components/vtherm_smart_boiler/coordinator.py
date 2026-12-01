@@ -4,7 +4,7 @@ plugin's entities publish.
 Two paths. The quick one runs on state changes (debounced) and every 30 s: current readings,
 signal check, hot water, the heat each zone gets, critical zones,
 current alarms. The analysis runs every few minutes on a copy of the history, off the event loop:
-summaries, verdict, trend warnings, report, outdoor check and building fit. After a restart the
+summaries, diagnosis, trend warnings, report, outdoor check and building fit. After a restart the
 boiler's signals and the helper VT's central boiler switches are rebuilt from the recorder, which
 keeps these states anyway; never VT's climates (I12.7b). The rooms' history is the plugin's own:
 each room as read through ``vtherm_api`` at every refresh and control step, changes only, kept
@@ -84,7 +84,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from homeassistant.util import dt as dt_util
 
 from . import const, feature_manager
-from .config import FRESHNESS_OFF, EntryConfig
+from .config import EntryConfig
 from .const import (
     ALIVE_STORE_VERSION,
     CONTROL_STORE_MARKER,
@@ -560,7 +560,8 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         self._refreshes = OutageWindow()
         self.monitor_failed_since: float | None = None
         self._save_due: float | None = None  # when the pending delayed save runs
-        # Day summaries for the verdict, kept for up to a year (docs/en/specification/scope.md §10).
+        # Day summaries for the diagnosis, kept for up to a year (docs/en/specification/scope.md
+        # §10).
         self.daily: dict[float, DaySummary] = {}
         self._history_back = False  # the recorder's history has been read (or cannot be)
         # How far back the recorder reaches — the first day it had the flame's data — with the
@@ -1107,7 +1108,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
 
     async def _async_fill_days(self, now: float) -> None:
         """Day summaries from the recorder for the days before the rolling history, as far back
-        as the recorder reaches — a week at a time, and at most a year: the verdict does not
+        as the recorder reaches — a week at a time, and at most a year: the diagnosis does not
         then depend on how long the recorder keeps its data. Where it reaches no further is
         kept: the days before it are not asked for again — a day without data is never kept, so
         the week where the recorder's data ends would be read at every start. A change of the
@@ -1133,7 +1134,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         down = list(self.down)
         flame = self.config.signals.get(Signal.FLAME)
         # I14.19: a day summarised under other settings is summarised again only within the
-        # verdict's reach; an older day keeps the summary it has — a settings change no longer
+        # diagnosis's reach; an older day keeps the summary it has — a settings change no longer
         # reads a year back.
         again_from = now - RESUMMARISE_DAYS * DAY
         oldest: float | None = None  # the oldest day with data among the weeks walked
@@ -1770,19 +1771,14 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
 
     def max_age(self, signal: Signal) -> float | None:
         """The age limit a signal is judged by, for the monitor and control alike (one freshness
-        rule, X2): the one the user set — 0, none — else the automatic one its source has earned
-        by repeating an unchanged value (I6, decision 9), else none: availability only."""
-        set_by_user = self.config.freshness.get(signal)
-        if set_by_user is not None:
-            return None if set_by_user == FRESHNESS_OFF else set_by_user
+        rule, X2): the automatic one its source has earned by repeating an unchanged value (I6,
+        decision 9), else none — availability only. The user sets none (I15.4, the owner's
+        decision 4 of 2026-11-30)."""
         rhythm = self._rhythms.get(signal.value, Rhythm())
         return automatic_limit(rhythm, FRESHNESS_FLOOR_S, FRESHNESS_CAP_S)
 
     def weather_max_age(self) -> float | None:
         """The weather entity's own age limit, as ``max_age`` — never the outdoor sensor's."""
-        set_by_user = self.config.weather_max_age_s
-        if set_by_user is not None:
-            return None if set_by_user == FRESHNESS_OFF else set_by_user
         rhythm = self._rhythms.get(WEATHER_RHYTHM, Rhythm())
         return automatic_limit(rhythm, WEATHER_FLOOR_S, WEATHER_CAP_S)
 
@@ -2811,7 +2807,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         again from the days that start from now on only; the other value stays. An entered value
         is not touched. Nothing else changes — no option, so no reload and no hand-back:
         control never reads the building model. Saved at once and shown at once; the analysis
-        runs again so the verdict follows."""
+        runs again so the diagnosis follows."""
         if key not in RESETTABLE:
             raise ValueError(f"{key} is not a measured building value")
         now = dt_util.utcnow().timestamp()

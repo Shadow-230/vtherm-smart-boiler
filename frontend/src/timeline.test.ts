@@ -9,6 +9,7 @@ import {
   numbers,
   parseHistory,
   rangeOf,
+  requestedWater,
   sampleAt,
   statesAt,
   valueAt,
@@ -231,6 +232,33 @@ describe("the chart's series", () => {
     expect(known([[1, null]])).toBe(false);
     expect(numbers(HISTORY["sensor.state"], "target")).toEqual([[1000000, 44], [2000000, 44]]);
     expect(numbers(undefined)).toEqual([]);
+  });
+
+  // I15.2: the recorder keeps the control setpoint sensor's state — the setpoint the boiler
+  // confirmed — but not its `requested` attribute, which changes with every write: the hours
+  // before the page opened read the state; the states the open page hears, the attribute.
+  it("reads the water asked for from the recorded confirmed setpoint, then from the live states", () => {
+    const recorded = parseHistory({
+      "sensor.setpoint": [
+        { s: "unknown", a: { unit_of_measurement: "°C" }, lu: 1000 }, // control off
+        { s: "44.0", lu: 2000 },
+        { s: "45.5", lu: 3000 },
+      ],
+    })["sensor.setpoint"];
+    expect(requestedWater(recorded)).toEqual([[1000000, null], [2000000, 44], [3000000, 45.5]]);
+    // The page open: each new state Home Assistant sends carries `requested`, which leads the
+    // confirmation; one with none asked is a gap, whatever the state.
+    const live = (state: string, t: number, requested: number | null): HassEntity => ({
+      entity_id: "sensor.setpoint", state, last_changed: "", last_updated: new Date(t).toISOString(),
+      attributes: { unit_of_measurement: "°C", requested, read_back: 45.5 },
+    });
+    let history = advanceHistory({ "sensor.setpoint": recorded }, { "sensor.setpoint": live("45.5", 4000000, 47) }, ["sensor.setpoint"], 0);
+    history = advanceHistory(history, { "sensor.setpoint": live("45.5", 5000000, null) }, ["sensor.setpoint"], 0);
+    expect(requestedWater(history["sensor.setpoint"]).slice(-3)).toEqual([[3000000, 45.5], [4000000, 47], [5000000, null]]);
+    // In Home Assistant's °F: the state in its own unit.
+    const fahrenheit = parseHistory({ s: [{ s: "113.0", a: { unit_of_measurement: "°F" }, lu: 1 }] }).s;
+    expect(requestedWater(fahrenheit)[0][1]).toBeCloseTo(45);
+    expect(requestedWater(undefined)).toEqual([]);
   });
 
   it("reads a series' value at a moment", () => {

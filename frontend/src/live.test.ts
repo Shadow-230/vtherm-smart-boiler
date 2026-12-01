@@ -172,6 +172,15 @@ describe("liveView", () => {
     expect(none.tiles[0]).toMatchObject({ value: "—", detail: "nothing asked now" });
   });
 
+  // I15.2: a past moment of the last 24 h, as the recorder keeps it — the confirmed setpoint as
+  // the state, without `requested` and `read_back`.
+  it("reads the water asked for at a past moment from the recorded confirmed setpoint", () => {
+    const past = liveView(inputs([entity("sensor.setpoint", "44.5", { unit_of_measurement: "°C" })]));
+    expect(past.tiles[0]).toMatchObject({ value: "44.5 °C", detail: "confirmed by the boiler" });
+    const off = liveView(inputs([entity("sensor.setpoint", "unknown", { unit_of_measurement: "°C" })]));
+    expect(off.tiles[0]).toMatchObject({ value: "—", detail: "nothing asked now" });
+  });
+
   it("names hot water and the weather's temperature where the sensor is missing", () => {
     const view = liveView(
       inputs([

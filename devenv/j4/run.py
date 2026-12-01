@@ -1195,15 +1195,35 @@ def base_line(control: dict[str, object]) -> str:
     return ", ".join(f"{k} {control[k]!r}" for k in dict.fromkeys(keys) if k in control)
 
 
-async def diagnosis(r: Run, since: dt.datetime) -> list[str]:
-    """The evidence of a failed scenario: the plugin's warnings and errors since it began, the
-    control state, the alarms on and the repair issues."""
+# L29: the plugin's own log lines a failed scenario's diagnosis keeps besides its warnings and
+# errors, by scenario — an extended regular expression for ``grep -E``; a scenario's module adds
+# its own (tank.py: the heat-now scenarios' "Heat now:" lines, which say when the plugin took a
+# run and wrote its raise, to the millisecond).
+DIAGNOSIS_LINES: dict[str, str] = {}
+DIAGNOSIS_TAIL = 12  # the last lines kept: of the warnings and errors alone
+DIAGNOSIS_TAIL_KEPT = 40  # with a scenario's own lines
+
+
+def diagnosis_log(since: dt.datetime, container: str, keep: str | None = None) -> str:
+    """The command reading the plugin's warnings and errors in the instance's log since
+    ``since`` — and, with ``keep``, its lines matching it."""
+    wanted, tail = ("WARNING|ERROR", DIAGNOSIS_TAIL)
+    if keep:
+        wanted, tail = (f"{wanted}|{keep}", DIAGNOSIS_TAIL_KEPT)
+    return (
+        f"docker logs --since {since:%Y-%m-%dT%H:%M:%SZ} {container} 2>&1"
+        f" | grep -a vtherm_smart_boiler | grep -a -E '{wanted}' | cut -c1-240 | tail -{tail}"
+    )
+
+
+async def diagnosis(r: Run, since: dt.datetime, sid: str | None = None) -> list[str]:
+    """The evidence of a failed scenario: the plugin's warnings and errors since it began — and
+    the scenario's own lines (``DIAGNOSIS_LINES``) —, the control state, the alarms on and the
+    repair issues."""
     out: list[str] = []
     try:
         logs = await asyncio.to_thread(
-            ssh,
-            f"docker logs --since {since:%Y-%m-%dT%H:%M:%SZ} {CONTAINER} 2>&1"
-            " | grep -a vtherm_smart_boiler | grep -a -E 'WARNING|ERROR' | cut -c1-240 | tail -12",
+            ssh, diagnosis_log(since, CONTAINER, DIAGNOSIS_LINES.get(sid or ""))
         )
         out += [f"log: {line.strip()}" for line in logs.splitlines() if line.strip()]
     except Exception as err:
@@ -1297,7 +1317,7 @@ async def main(ids: list[str]) -> None:
                         traceback.print_exc()
                 verdict = "NOT RUN" if not_run else "PASS" if r.ok else "FAIL"
                 if verdict == "FAIL":
-                    r.notes += [f"diagnosis — {line}" for line in await diagnosis(r, start)]
+                    r.notes += [f"diagnosis — {line}" for line in await diagnosis(r, start, sid)]
             text = (
                 f"\n### {sid} — {verdict} ({start:%H:%M}–{dt.datetime.now(dt.UTC):%H:%M} UTC, "
                 f"code {CODE})\n{fn.__doc__.strip()}\n"
@@ -2112,16 +2132,16 @@ async def _control_is(r: Run, state: str) -> bool:
 
 
 async def I1(r: Run):
-    """I11.1: "Control on" ticked together with another change in "Control mode" (the hot-water
-    priority — the technology, "condensing" before, would block control for a lowest water not
-    entered for it since 2026-11-30): the entry reloads and the reload's new run takes the
-    boiler — the old one, its options being replaced, never takes it, so nothing is handed back
-    at its stop"""
+    """I11.1: "Control on" ticked together with another change in the same save (the hot-water
+    priority, "Hot water"'s since I15.4 — the technology, "condensing" before, would block
+    control for a lowest water not entered for it since 2026-11-30): the entry reloads and the
+    reload's new run takes the boiler — the old one, its options being replaced, never takes
+    it, so nothing is handed back at its stop"""
     entry_id = (await r.ha.entry("vtherm_smart_boiler"))["entry_id"]
-    seen = await save_options(r.ha.rest, entry_id, {}, ("mode",))
-    priority = seen["seen"]["mode"].get("dhw_priority")
+    seen = await save_options(r.ha.rest, entry_id, {}, ("hot_water",))
+    priority = seen["seen"].get("hot_water", {}).get("dhw_priority")
     if not isinstance(priority, bool):
-        raise NotRun('"Control mode" shows no hot-water priority on this instance')
+        raise NotRun('"Hot water" shows no hot-water priority on this instance')
     await r.ha.wait(30)
     t = time.time()
     try:
@@ -2129,7 +2149,7 @@ async def I1(r: Run):
             r.ha.rest,
             entry_id,
             {CONTROL_ON: True, "dhw_priority": not priority},
-            ("mode",),
+            ("hot_water", "mode"),
             required=[CONTROL_ON, "dhw_priority"],
         )
         await r.ha.wait(60)
@@ -2146,7 +2166,7 @@ async def I1(r: Run):
     finally:
         await r.switch(False)
         await r.ha.wait(10)
-        await save_options(r.ha.rest, entry_id, {"dhw_priority": priority}, ("mode",))
+        await save_options(r.ha.rest, entry_id, {"dhw_priority": priority}, ("hot_water",))
         await r.ha.wait(30)
 
 

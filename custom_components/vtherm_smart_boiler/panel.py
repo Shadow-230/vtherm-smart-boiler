@@ -9,13 +9,10 @@ plain string, so it is read here from the page's own translations, in Home Assis
 Without Home Assistant's frontend running — a minimal setup, the tests — nothing is registered,
 and nothing else depends on it: the page only shows what the plugin already exposes.
 
-I14.22 (the owner, 2026-11-30): the page's title, its icon and whether only administrators see
-it are the plugin's settings, given to the registration itself — ``panel_custom``'s own
-``sidebar_title``, ``sidebar_icon`` and ``require_admin``, in Home Assistant 2026.10.4 as in
-2026.11 — and a save applies them at once by registering the page again, as a start does. Home
-Assistant's Dashboards page lists only its own panels and the dashboards users make, so it
-cannot list this one. Overrides an administrator stored for the page through Home Assistant's
-``frontend/update_panel`` are Home Assistant's own and win over these, key by key.
+I15.4 (the owner's decision 7 of 2026-11-30): the page is no setting — it keeps its translated
+name and its icon, for every user, shown or hidden by the switch alone. Whoever wants another
+name, icon or order builds a dashboard from the plugin's cards, where all of that is Home
+Assistant's own; the order and hiding in the sidebar are Home Assistant's anyway.
 """
 
 from __future__ import annotations
@@ -23,15 +20,13 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
-from collections.abc import Mapping
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 
-from .const import DOMAIN, SIDEBAR, SIDEBAR_ADMINS_ONLY, SIDEBAR_ICON, SIDEBAR_TITLE
+from .const import DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -44,30 +39,6 @@ PANEL_ICON = "mdi:water-boiler"
 STATIC_URL = f"/{DOMAIN}_frontend"
 FALLBACK_TITLE = "Boiler"  # only where no translation file can be read
 _DATA = f"{DOMAIN}_panel"
-
-
-@dataclass(frozen=True)
-class PageSettings:
-    """The page's sidebar settings as stored (I14.22): ``title`` ``None`` for the translated
-    default name."""
-
-    title: str | None = None
-    icon: str = PANEL_ICON
-    admins_only: bool = False
-
-
-def page_settings(options: Mapping[str, Any]) -> PageSettings:
-    """The sidebar settings in ``options``; each one missing, empty or of another shape — a
-    hand edit, say — reads as its default: today's page, for everyone."""
-    stored = options.get(SIDEBAR)
-    if not isinstance(stored, Mapping):
-        return PageSettings()
-    title, icon = stored.get(SIDEBAR_TITLE), stored.get(SIDEBAR_ICON)
-    return PageSettings(
-        title=title.strip() if isinstance(title, str) and title.strip() else None,
-        icon=icon.strip() if isinstance(icon, str) and icon.strip() else PANEL_ICON,
-        admins_only=stored.get(SIDEBAR_ADMINS_ONLY) is True,
-    )
 
 
 def frontend_running(hass: HomeAssistant) -> bool:
@@ -116,42 +87,30 @@ async def _async_serve(hass: HomeAssistant) -> str:
 
 
 async def async_show_panel(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Put the page in the sidebar with the entry's sidebar settings — by default for every
-    user, under its translated name; ``False`` where the frontend is not running. A page already
-    there is replaced in one step: nothing awaits between taking the old registration away and
-    making the new one, so a user on the page stays on it (F17)."""
+    """Put the page in the sidebar for every user, under its translated name and its icon;
+    ``False`` where the frontend is not running. A page already there is replaced in one step:
+    nothing awaits between taking the old registration away and making the new one, so a user
+    on the page stays on it (F17)."""
     if not frontend_running(hass):
         _LOGGER.debug("Home Assistant's frontend is not running: no Boiler page")
         return False
     from homeassistant.components import frontend, panel_custom
 
-    settings = page_settings(entry.options)
     module_url = await _async_serve(hass)
-    title = settings.title or await hass.async_add_executor_job(sidebar_title, hass.config.language)
+    title = await hass.async_add_executor_job(sidebar_title, hass.config.language)
     frontend.async_remove_panel(hass, PANEL_URL_PATH, warn_if_unknown=False)
     await panel_custom.async_register_panel(
         hass,
         frontend_url_path=PANEL_URL_PATH,
         webcomponent_name=PANEL_ELEMENT,
         sidebar_title=title,
-        sidebar_icon=settings.icon,
+        sidebar_icon=PANEL_ICON,
         module_url=module_url,
-        # Off by default: everyone sees it; changes in it are an administrator's.
-        require_admin=settings.admins_only,
+        # Everyone sees it; changes in it are an administrator's.
+        require_admin=False,
         config={"entry_id": entry.entry_id},
     )
-    hass.data.setdefault(_DATA, {})["shown"] = settings
     return True
-
-
-async def async_apply_page_settings(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """A save changed the options without a reload (I14.22): the page, where it is in the
-    sidebar, takes its new sidebar settings at once; ``True`` where it was registered again.
-    A page the switch keeps out of the sidebar stays out: it takes them when shown."""
-    shown = hass.data.get(_DATA, {}).get("shown")
-    if shown is None or shown == page_settings(entry.options):
-        return False
-    return await async_show_panel(hass, entry)
 
 
 @callback
@@ -161,7 +120,6 @@ def async_hide_panel(hass: HomeAssistant) -> None:
         return
     from homeassistant.components import frontend
 
-    hass.data.get(_DATA, {}).pop("shown", None)
     frontend.async_remove_panel(hass, PANEL_URL_PATH, warn_if_unknown=False)
 
 

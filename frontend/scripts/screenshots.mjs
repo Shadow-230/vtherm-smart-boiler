@@ -90,6 +90,19 @@ const VIEWS = [
   // The owner's report of 2026-11-30: on a phone, the status tab opened as the connection drops —
   // it waits for the connection, then shows; no error in red.
   { name: "phone-pl-status-reconnect", width: 390, height: 844, query: "?drop=1#status", scale: 1, drop: true },
+  // I15 (decision 11, the pumps): the boiler's pump before the hot-water valve; radiators and
+  // underfloor on separate circuits straight from the boiler (a pump before the underfloor only),
+  // and each behind a mixer (a pump before each). One circuit feeding both, and a combi: above.
+  { name: "desktop-pl-separate-circuits", width: 1280, height: 900, query: "?separate=1", scale: 1 },
+  { name: "column-520-en-separate-circuits", width: 900, height: 900, query: "?lang=en&separate=1&cards=1&column=520", scale: 2, cards: true, column: true },
+  { name: "desktop-en-mixed-circuits-dark", width: 1280, height: 900, query: "?lang=en&mixed=1&dark=1", scale: 1 },
+  { name: "column-520-pl-mixed-circuits", width: 900, height: 900, query: "?mixed=1&cards=1&column=520", scale: 2, cards: true, column: true },
+  // I15 (decision 12): the curve card with control off — where the curve stands now, the boiler's
+  // own water beside it, and its own setpoints as the week's dots — and with control on.
+  { name: "desktop-pl-control-off", width: 1280, height: 900, query: "?off=1", scale: 1, curve: true },
+  { name: "phone-en-control-off-dark", width: 390, height: 844, query: "?lang=en&off=1&dark=1", scale: 2, curve: true },
+  { name: "desktop-en-fahrenheit-control-off", width: 1280, height: 900, query: "?lang=en&f=1&off=1", scale: 1, curve: true },
+  { name: "desktop-en-control-on", width: 1280, height: 900, query: "?lang=en", scale: 1, curve: true },
 ];
 
 // The boiler's body and the tank in the drawing's units (schematic.ts, `drawSchematic`; the view box
@@ -119,7 +132,8 @@ function alertsShown() {
 // clear of the flame, the words beside the drawing stay off the boiler and the tank, and none leaves
 // the card or runs below the drawing. A word is measured by its text, a value by its badge, a
 // circuit's name and how it is fed by their block, which cuts what does not fit; the badges sit on
-// the pipes, so they may touch the boiler's edge.
+// the pipes, so they may touch the boiler's edge. No label covers a pump (I15: the boiler's own
+// pump sits on its supply, under the flow's badge before).
 function schematicProblems({ BOILER, TANK }) {
   const all = (root, tag, found = []) => {
     for (const element of root.querySelectorAll("*")) {
@@ -141,6 +155,13 @@ function schematicProblems({ BOILER, TANK }) {
     const obstacles = [boiler];
     if ([...root.querySelectorAll("path.coil")].some((path) => path.getAttribute("d"))) obstacles.push(box(TANK));
     const flame = root.querySelector("svg.flame").getBoundingClientRect();
+    // Each pump's circle (schematic.ts draws each as "M<x − r> <y>a<r> …"), its stroke included.
+    const pumps = [...(root.querySelector("path.pump")?.getAttribute("d") ?? "").matchAll(/M(-?[\d.]+) (-?[\d.]+)a([\d.]+)/g)].map(
+      ([, x, y, r]) => {
+        const [cx, cy, radius] = [Number(x) + Number(r), Number(y), Number(r) + 0.75];
+        return box({ x1: cx - radius, x2: cx + radius, y1: cy - radius, y2: cy + radius });
+      },
+    );
     const host = schematic.getBoundingClientRect();
     const extent = (span) => {
       const words = span.classList.contains("text") || span.classList.contains("inside");
@@ -161,6 +182,7 @@ function schematicProblems({ BOILER, TANK }) {
       for (const b of labels.slice(i + 1)) if (meets(a.rect, b.rect)) problems.push(`"${a.text}" overlaps "${b.text}"`);
       if (a.rect.left < host.left || a.rect.right > host.right) problems.push(`"${a.text}" leaves the card`);
       if (a.rect.bottom > d.bottom + 0.5) problems.push(`"${a.text}" runs below the drawing`);
+      if (pumps.some((pump) => meets(a.rect, pump))) problems.push(`"${a.text}" covers a pump`);
       if (a.inside) {
         const r = a.rect;
         if (r.left < boiler.left || r.right > boiler.right || r.top < boiler.top || r.bottom > boiler.bottom)
@@ -312,6 +334,12 @@ for (const view of VIEWS) {
       await tile.screenshot({ path: join(out, `${view.name}-started.png`) });
       console.log(`${view.name}: heat now started with`, JSON.stringify(await page.evaluate(() => window.lastStart)));
     }
+  }
+  if (view.curve) {
+    // I15.2: the curve card alone, with control off or on.
+    const card = page.locator("vtherm-smart-boiler-curve");
+    await card.scrollIntoViewIfNeeded();
+    await card.screenshot({ path: join(out, `${view.name}-curve.png`) });
   }
   if (view.fresh) {
     // I14.12: a fresh entry's curve is the default, shown as the curve in use.

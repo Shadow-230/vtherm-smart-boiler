@@ -769,7 +769,9 @@ async def _water_set_up(
     circuits: list[dict[str, Any]] | None = None,
     freshness: dict[str, float] | None = None,
 ) -> str:
-    """The living room, heating, with the boiler's ``values``; in the last of ``circuits``."""
+    """The living room, heating, with the boiler's ``values``; in the last of ``circuits``.
+    ``freshness``: the age limits, in seconds, the sources are taken to have earned — the user
+    sets none (I15.4)."""
     living = zones.add(
         "living", current_temperature=room, hvac_action="heating", valve_open_percent=60
     )
@@ -779,12 +781,13 @@ async def _water_set_up(
     if circuits is not None:
         options["circuits"] = circuits
         options["zones"] = [{"entity_id": living, "circuit": circuits[-1]["id"]}]
-    if freshness is not None:
-        options["freshness"] = freshness
     entry = MockConfigEntry(domain=DOMAIN, title="Boiler", data={}, options=options)
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
+    if freshness is not None:
+        limits = {Signal(key): value for key, value in freshness.items()}
+        entry.runtime_data.max_age = limits.get
     return living
 
 
@@ -814,7 +817,7 @@ async def test_a_mixed_circuit_without_its_own_sensor_is_not_measured(
 async def test_a_flow_reading_too_old_is_stale(
     hass: HomeAssistant, zones: FakeZones, freezer: Any
 ) -> None:
-    """The boiler's flow older than its age limit (here set to 5 minutes) — a momentary
+    """The boiler's flow older than its age limit (here taken as earned: 5 minutes) — a momentary
     `flow_stale`, the heat unknown, never "no"; fresh again, known again."""
     living = await _water_set_up(
         hass, zones, {Signal.FLAME: True, Signal.FLOW: 45.0}, freshness={"flow": 300.0}

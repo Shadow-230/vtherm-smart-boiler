@@ -23,11 +23,12 @@ from .harness import VT_HELPER
 _KEPT: dict[str, dict[str, Any]] = {}
 _LAST: dict[str, dict[str, Any]] = {}
 # The item that asks each key that moved (I8.9a): the comfort correction to the curve, VT's
-# central boiler's helper (I12) to the behaviour.
+# central boiler's helper (I12) to the behaviour; I15.4: the "off" setpoint to the control mode.
 _HOME = {
     "comfort_correction": "control_curve",
     "comfort_correction_max_k": "control_curve",
     "vt_boiler_helper": "control_behaviour",
+    "off_setpoint": "mode",
 }
 
 

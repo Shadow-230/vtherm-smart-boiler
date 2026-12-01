@@ -420,7 +420,22 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         _migrate_default_slope(hass, entry)
     if entry.minor_version < 30:
         _migrate_changed_defaults(hass, entry)
+    if entry.minor_version < 31:
+        _migrate_settings_rework(hass, entry)
     return True
+
+
+def _migrate_settings_rework(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """I15.4 (minor version 31, the owner's decisions 4 and 7 of 2026-11-30): the freshness limits
+    the user set go — the plugin's automatic limits judge every signal —, and so do the Boiler
+    page's sidebar settings: the page keeps its own name and icon, for everyone, shown or hidden
+    by its switch. Every other stored value stays where it is."""
+    from .const import FRESHNESS, SIDEBAR
+
+    options = {
+        key: value for key, value in entry.options.items() if key not in (FRESHNESS, SIDEBAR)
+    }
+    hass.config_entries.async_update_entry(entry, options=options, minor_version=31)
 
 
 def _migrate_changed_defaults(hass: HomeAssistant, entry: ConfigEntry) -> None:
@@ -448,7 +463,7 @@ def _migrate_default_slope(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
 def _migrate_monitor_values(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """I14.14 (minor version 27): the monitor's judgements have no fields now — the condensing
-    return, the short burn, the days of data, the verdict's window, the start and ignition
+    return, the short burn, the days of data, the diagnosis's window, the start and ignition
     limits go from the monitor section; the flue-gas and pressure limits stay. A section of
     another shape is left for the reader, which names it."""
     from .config import MONITOR_REMOVED
@@ -1392,8 +1407,7 @@ def _forget_latch_issue(hass: HomeAssistant, entry: ConfigEntry) -> None:
 async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Reload for a change of the options only: a reload hands control back and starts a new
     session, which a new title or preference — the options' level of detail too, which changes
-    only what they show — must not cause. The Boiler page's sidebar settings are applied at once
-    instead, without a reload (I14.22)."""
+    only what they show — must not cause."""
     from .const import NOT_RELOADED
 
     def meaningful(options: Mapping[str, Any]) -> dict[str, Any]:
@@ -1413,13 +1427,6 @@ async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> Non
                 )
         # Not running (its setup failed): whatever changed, it is set up again.
         await hass.config_entries.async_reload(entry.entry_id)
-        return
-    from .panel import async_apply_page_settings
-
-    try:
-        await async_apply_page_settings(hass, entry)
-    except Exception:  # a display's matter: the save is made all the same
-        logging.getLogger(__name__).exception("The Boiler page's sidebar settings failed")
 
 
 def _remove_stale_entities(

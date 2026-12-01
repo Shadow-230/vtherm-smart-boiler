@@ -234,6 +234,11 @@ boilers use OpenTherm IDs 16 and 24 (the thermostat-like mode).
   stopping once the rooms are warm, the boiler's states on the page; hot water as the boiler does
   it; the plugin's memory (the owner's decisions of 2026-11-29/30; its first part released as
   0.2.3-beta.2, the rest as 0.2.3-beta.3, before the device templates)
+- 0.2, step I15 — `docs/en/development/plans/plan-0.2-i15.md`: the settings and the Boiler page
+  after the owner's look at the beta — the boiler's signals in panels, the Boiler section and the
+  freshness limits gone, the level of detail first, every screen its state first, short texts, a
+  diagnostic screen instead of the verdict, the schematic's pumps, the curve with control off, the
+  test pack's fixes (the owner's decisions of 2026-11-30, before the device templates)
 - Device templates, the first plan — `docs/en/development/plans/plan-device-templates.md`: one
   parameter file per boiler device, after the first release (the user's decisions of 2026-11-22);
   replaced by the plan below

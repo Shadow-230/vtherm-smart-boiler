@@ -1,12 +1,17 @@
 import { describe, expect, it } from "vitest";
+import { localize } from "./localize";
 import {
   alarmList,
   buildingValue,
+  diagnosisBasis,
+  diagnosisReasons,
+  diagnosisSizing,
   entityText,
+  reasonFigures,
+  reasonSentence,
   signalList,
-  verdictReasons,
-  verdictSeason,
-  verdictSizing,
+  type ReasonFormat,
+  type ReasonInfo,
 } from "./status";
 import type { HassEntity } from "./types";
 
@@ -21,100 +26,267 @@ const entity = (entity_id: string, state: string, attributes: Record<string, unk
 describe("the plugin's own texts", () => {
   it("reads a key from the plugin's translations, else the fallback", () => {
     const texts: Record<string, string> = {
-      "component.vtherm_smart_boiler.entity.sensor.verdict.state.worth_it": "Worth enabling",
+      "component.vtherm_smart_boiler.entity.sensor.verdict.state.fine": "Fine",
     };
     const localize = (key: string) => texts[key] ?? "";
-    expect(entityText(localize, "sensor", "verdict", "state.worth_it", "worth_it")).toBe("Worth enabling");
+    expect(entityText(localize, "sensor", "verdict", "state.fine", "fine")).toBe("Fine");
     expect(entityText(localize, "sensor", "verdict", "state.other", "other")).toBe("other");
-    expect(entityText(null, "sensor", "verdict", "state.worth_it", "worth_it")).toBe("worth_it");
+    expect(entityText(null, "sensor", "verdict", "state.fine", "fine")).toBe("fine");
   });
 });
 
-describe("the verdict's reasons", () => {
+describe("the boiler diagnosis's reasons", () => {
   it("puts problems first, then information, what is missing, the data and what is fine", () => {
-    const verdict = entity("sensor.verdict", "not_worth_it", {
+    const diagnosis = entity("sensor.verdict", "worth_a_look", {
       reasons: [
         { code: "start_loss_low", kind: "fine", value: 0.004, limit: 0.01 },
         { code: "load_unknown", kind: "missing", value: null, limit: null, detail: "estimate_only" },
-        { code: "some_condensing", kind: "info", value: 0.7, limit: 0.9 },
-        { code: "frequent_starts", kind: "problem", value: 4.2, limit: 3, changed_by_control: false },
+        { code: "some_condensing", kind: "info", value: 0.7, limit: 0.5, upper: 0.9 },
+        { code: "frequent_starts", kind: "problem", value: 4.2, limit: 3 },
         { code: "odd", kind: "something else" },
         "not a reason",
       ],
     });
-    expect(verdictReasons(verdict)).toEqual([
-      { code: "frequent_starts", kind: "problem", value: 4.2, limit: 3, changed_by_control: false },
-      { code: "some_condensing", kind: "info", value: 0.7, limit: 0.9 },
+    expect(diagnosisReasons(diagnosis)).toEqual([
+      { code: "frequent_starts", kind: "problem", value: 4.2, limit: 3 },
+      { code: "some_condensing", kind: "info", value: 0.7, limit: 0.5, upper: 0.9 },
       { code: "load_unknown", kind: "missing", value: null, limit: null, detail: "estimate_only" },
       { code: "start_loss_low", kind: "fine", value: 0.004, limit: 0.01 },
     ]);
   });
 
-  it("keeps the figures beside a reason: the shares under 10 and 3 minutes, the mean return, the ratio", () => {
-    const verdict = entity("sensor.verdict", "worth_it", {
+  it("keeps the figures beside a reason, numbers only", () => {
+    const diagnosis = entity("sensor.verdict", "worth_a_look", {
       reasons: [
         { code: "start_loss_high", kind: "problem", value: 0.012, limit: 0.01, short_share: 0.6, very_short_share: 0.2 },
-        { code: "good_condensing", kind: "fine", value: 0.95, limit: 0.9, mean_return: 41.5 },
-        { code: "load_often_below_min_power", kind: "info", value: 0.35, limit: 0.3, min_to_design: "x" },
+        { code: "good_condensing", kind: "fine", value: 0.95, limit: 0.9, mean_return: 41.5, condensing_return: 55 },
+        {
+          code: "load_often_below_min_power",
+          kind: "info",
+          value: 0.35,
+          limit: 0.3,
+          min_to_design: "x",
+          crossover: 4,
+          min_power_kw: 3,
+          mean_burn_min: 19.2,
+        },
       ],
     });
-    expect(verdictReasons(verdict)).toEqual([
+    expect(diagnosisReasons(diagnosis)).toEqual([
       { code: "start_loss_high", kind: "problem", value: 0.012, limit: 0.01, short_share: 0.6, very_short_share: 0.2 },
-      { code: "load_often_below_min_power", kind: "info", value: 0.35, limit: 0.3 },
-      { code: "good_condensing", kind: "fine", value: 0.95, limit: 0.9, mean_return: 41.5 },
+      {
+        code: "load_often_below_min_power",
+        kind: "info",
+        value: 0.35,
+        limit: 0.3,
+        crossover: 4,
+        min_power_kw: 3,
+        mean_burn_min: 19.2,
+      },
+      { code: "good_condensing", kind: "fine", value: 0.95, limit: 0.9, mean_return: 41.5, condensing_return: 55 },
     ]);
   });
 
-  it("says whether a verdict is provisional, its days with heating and the season not seen yet", () => {
-    const seen = { provisional: true, heating_days: 9, season_unseen: 0.45, season_reference: "average_climate" };
-    expect(verdictSeason(entity("sensor.verdict", "worth_it", seen))).toEqual({
+  it("says what it rests on: provisional, its days, the days under control, the hot-water guess", () => {
+    const seen = {
+      provisional: true,
+      heating_days: 9,
+      season_unseen: 0.45,
+      season_reference: "average_climate",
+      days_under_control: 3,
+      burn_split_guessed: true,
+    };
+    expect(diagnosisBasis(entity("sensor.verdict", "fine", seen))).toEqual({
       provisional: true,
       heatingDays: 9,
       unseen: 0.45,
       reference: "average_climate",
+      underControl: 3,
+      splitGuessed: true,
     });
-    expect(verdictSeason(entity("sensor.verdict", "worth_it", { provisional: false, heating_days: 25 }))).toEqual({
+    expect(diagnosisBasis(entity("sensor.verdict", "fine", { provisional: false, heating_days: 25 }))).toEqual({
       provisional: false,
       heatingDays: 25,
       unseen: null,
       reference: null,
+      underControl: null,
+      splitGuessed: false,
     });
-    expect(verdictSeason(entity("sensor.verdict", "worth_it", { provisional: false }))).toBeNull();
-    expect(verdictSeason(undefined)).toBeNull();
+    expect(diagnosisBasis(entity("sensor.verdict", "fine", { burn_split_guessed: true }))?.splitGuessed).toBe(true);
+    expect(diagnosisBasis(entity("sensor.verdict", "fine", { provisional: false }))).toBeNull();
+    expect(diagnosisBasis(undefined)).toBeNull();
   });
 
   it("has none without the sensor or its reasons", () => {
-    expect(verdictReasons(undefined)).toEqual([]);
-    expect(verdictReasons(entity("sensor.verdict", "unknown"))).toEqual([]);
+    expect(diagnosisReasons(undefined)).toEqual([]);
+    expect(diagnosisReasons(entity("sensor.verdict", "unknown"))).toEqual([]);
+  });
+});
+
+/** The page's English and Polish texts, numbers as the page writes them, °C. */
+const formatIn = (language: string): ReasonFormat => ({
+  t: (key, values) => localize(language, key, values),
+  number: (value, digits) =>
+    new Intl.NumberFormat(language, { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value),
+  temperature: (value) => `${Math.round(value)} °C`,
+});
+const EN = formatIn("en");
+const PL = formatIn("pl");
+const SIZING = {
+  minPower: 3,
+  maxPower: 24,
+  designLoad: 10.1,
+  designOutdoor: -15,
+  minToDesign: 0.3,
+  largeFrom: 0.5,
+  tooLarge: false,
+};
+
+describe("what each figure means (I15.3)", () => {
+  const load: ReasonInfo = {
+    code: "load_often_below_min_power",
+    kind: "info",
+    value: 0.54,
+    limit: 0.3,
+    min_to_design: 0.3,
+    crossover: 4.2,
+    min_power_kw: 3,
+    mean_burn_min: 19.2,
+  };
+
+  it("says above which outdoor temperature the boiler heats in rounds, and why that is fine", () => {
+    expect(reasonSentence(load, SIZING, EN)).toBe(
+      "Above about 4 °C the house needs less than the boiler's smallest flame (3.0 kW), so the boiler heats " +
+        "in rounds: 54 % of the heating time. Fine while the rounds are long: here about 19 min each on average.",
+    );
+    expect(reasonSentence(load, SIZING, PL)).toContain("Powyżej około 4 °C dom potrzebuje mniej");
+  });
+
+  it("says a boiler too large with its share of the design load, from the sizing", () => {
+    const large = { ...load, code: "load_below_min_large_boiler", kind: "problem" as const, min_to_design: 0.6 };
+    expect(reasonSentence(large, { ...SIZING, tooLarge: true }, EN)).toContain(
+      "Its smallest output is 60 % of what the house needs at -15 °C: too large for mild days (from 50 %).",
+    );
+  });
+
+  it("gives a few starts' limit as a band, not as a limit close by", () => {
+    const few: ReasonInfo = { code: "few_starts", kind: "fine", value: 1.16, limit: 1.5 };
+    expect(reasonSentence(few, null, EN)).toBe("1.2 starts an hour of heating: few up to 1.5.");
+    const some: ReasonInfo = { code: "some_starts", kind: "info", value: 2, limit: 1.5, upper: 3 };
+    expect(reasonSentence(some, null, EN)).toBe("2.0 starts an hour of heating: few up to 1.5, frequent above 3.0.");
+  });
+
+  it("judges short burns by the fuel their starts cost, with the burns under 10 and 3 minutes beside", () => {
+    const loss: ReasonInfo = {
+      code: "start_loss_low",
+      kind: "fine",
+      value: 0.0018,
+      limit: 0.01,
+      short_share: 0.26,
+      very_short_share: 0.04,
+    };
+    expect(reasonSentence(loss, null, EN)).toBe(
+      "About 0.2 % of the fuel goes on starting and stopping: little below 1.0 %. Short burns are judged by this loss.",
+    );
+    expect(reasonFigures(loss, EN)).toEqual(["burns under 10 min: 26 %", "under 3 min: 4 %"]);
+  });
+
+  it("says below which return the boiler condenses, and the mean return beside", () => {
+    const good: ReasonInfo = {
+      code: "good_condensing",
+      kind: "fine",
+      value: 0.998,
+      limit: 0.9,
+      mean_return: 45.4,
+      condensing_return: 55,
+    };
+    expect(reasonSentence(good, null, EN)).toBe(
+      "The water came back below 55 °C, cool enough for the boiler to condense, for 100 % of the burn time: " +
+        "good from 90 % for this fuel.",
+    );
+    expect(reasonFigures(good, EN)).toEqual(["mean return 45 °C"]);
+  });
+
+  it("counts the checks made, and a figure the sensor does not give reads as a dash", () => {
+    const checks: ReasonInfo = { code: "checks_made", kind: "data", value: 2, limit: 3 };
+    expect(reasonSentence(checks, null, EN)).toBe(
+      "Only 2 of the checks below could be made; 3 are needed to call the boiler fine.",
+    );
+    const bare: ReasonInfo = { code: "load_rarely_below_min_power", kind: "fine", value: 0.05, limit: 0.1 };
+    expect(reasonSentence(bare, null, EN)).toContain("Above about — the house needs less");
+  });
+
+  it("has a text for every reason the plugin gives, in every language, without a source code", () => {
+    const codes = [
+      "monitored_days",
+      "heating_burns",
+      "no_burner_signal",
+      "checks_made",
+      "frequent_starts",
+      "some_starts",
+      "few_starts",
+      "start_loss_high",
+      "start_loss_low",
+      "low_condensing",
+      "some_condensing",
+      "good_condensing",
+      "condensing_unknown",
+      "load_often_below_min_power",
+      "load_below_min_fast_cycles",
+      "load_below_min_large_boiler",
+      "load_sometimes_below_min_power",
+      "load_rarely_below_min_power",
+      "load_unknown",
+    ];
+    for (const format of [EN, PL]) {
+      for (const code of codes) {
+        const text = reasonSentence({ code, kind: "info", value: 0.5, limit: 0.3 }, SIZING, format);
+        expect(text, code).not.toContain("checks.");
+        expect(text, code).not.toMatch(/HEM-VAL|GASTEC|Butcher|Bennett|\{\w+\}/);
+        expect(text.toLowerCase(), code).not.toMatch(/enabl|włącz sterowani|verdict|werdykt/);
+      }
+    }
   });
 });
 
 describe("the boiler against the house (I13.4)", () => {
-  it("reads the outputs and the design load where known", () => {
-    const verdict = entity("sensor.verdict", "not_worth_it", {
-      sizing: { min_power_kw: 4, max_power_kw: 25, design_load_kw: 8.8, design_outdoor: -15, min_to_design: 0.45 },
+  it("reads the outputs and the design load where known, and whether it is too large", () => {
+    const diagnosis = entity("sensor.verdict", "fine", {
+      sizing: {
+        min_power_kw: 4,
+        max_power_kw: 25,
+        design_load_kw: 8.8,
+        design_outdoor: -15,
+        min_to_design: 0.45,
+        large_from: 0.5,
+        too_large: false,
+      },
     });
-    expect(verdictSizing(verdict)).toEqual({
+    expect(diagnosisSizing(diagnosis)).toEqual({
       minPower: 4,
       maxPower: 25,
       designLoad: 8.8,
       designOutdoor: -15,
       minToDesign: 0.45,
+      largeFrom: 0.5,
+      tooLarge: false,
     });
-    const partial = entity("sensor.verdict", "not_worth_it", { sizing: { min_power_kw: 4, max_power_kw: "x" } });
-    expect(verdictSizing(partial)).toEqual({
+    const partial = entity("sensor.verdict", "fine", { sizing: { min_power_kw: 4, max_power_kw: "x" } });
+    expect(diagnosisSizing(partial)).toEqual({
       minPower: 4,
       maxPower: null,
       designLoad: null,
       designOutdoor: null,
       minToDesign: null,
+      largeFrom: null,
+      tooLarge: null,
     });
   });
 
   it("has none without any of them", () => {
-    expect(verdictSizing(undefined)).toBeNull();
-    expect(verdictSizing(entity("sensor.verdict", "unknown", { sizing: null }))).toBeNull();
-    expect(verdictSizing(entity("sensor.verdict", "unknown", { sizing: { design_outdoor: -15 } }))).toBeNull();
+    expect(diagnosisSizing(undefined)).toBeNull();
+    expect(diagnosisSizing(entity("sensor.verdict", "unknown", { sizing: null }))).toBeNull();
+    expect(diagnosisSizing(entity("sensor.verdict", "unknown", { sizing: { design_outdoor: -15 } }))).toBeNull();
   });
 });
 

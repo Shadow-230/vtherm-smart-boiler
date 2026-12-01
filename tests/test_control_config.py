@@ -2657,8 +2657,8 @@ def test_each_connection_offers_the_modes_it_can_do() -> None:
 @pytest.mark.parametrize(
     ("connection", "mode", "expected"),
     [
-        # What the connection can do, whatever the user wants now: the verdict can still say
-        # "worth enabling" for a gateway that only monitors.
+        # What the connection can do, whatever the user wants now: a gateway that only
+        # monitors is still a flow-setpoint boiler.
         (Connection.OPENTHERM_GW, ControlMode.FULL, BoilerClass.FLOW_SETPOINT),
         (Connection.OPENTHERM_GW, ControlMode.MONITOR, BoilerClass.FLOW_SETPOINT),
         (Connection.OTGW_MQTT, ControlMode.MONITOR, BoilerClass.FLOW_SETPOINT),

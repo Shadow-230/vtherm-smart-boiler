@@ -80,7 +80,7 @@ repository. Each line says what the plugin takes from the source.
 - Bennett, G., Elwell, C. (2020). Effect of boiler oversizing on efficiency: a dynamic simulation
   study. *Building Services Engineering Research and Technology* 41(6), 709–726.
   [doi:10.1177/0143624420927352](https://doi.org/10.1177/0143624420927352). Oversizing and
-  efficiency in UK houses: the verdict's wording.
+  efficiency in UK houses: the diagnosis's wording.
 - Department for Energy Security and Net Zero (2023). *Lab testing – boiler cycling*, Home Energy
   Model validation HEM-VAL-05.
   [GOV.UK](https://assets.publishing.service.gov.uk/media/65785a000467eb000d55f5ce/hem-val-05-lab-testing-boiler-cycling.pdf).
@@ -180,10 +180,11 @@ Read for the owner's decision of 2026-11-30, "we update according to the publica
   NBK535294). Indoors at least 18 °C in the cold season, a strong recommendation; warmer for the
   old and the ill. *Read online (search extract).* The wall-thermostat warning below 18 °C.
 
-## The control verdict
+## The boiler diagnosis
 
-The sources of the verdict's values (the owner's decision of 2026-11-30, "we update according to
-the publications"). Works listed above are named by author and year.
+The sources of the diagnosis's values — the control verdict's until I15.3 (the owner's
+decision of 2026-11-30, "we update according to the publications"). Works listed above are named
+by author and year.
 
 - GASTEC at CRE for the Energy Saving Trust (2009). *In-situ monitoring of efficiencies of
   condensing boilers and use of secondary heating*, final report GaC3563. Table 3 (p. 18) and its
@@ -222,7 +223,7 @@ the publications"). Works listed above are named by author and year.
 - Olson, R., Schoenbauer, B. (2018). *Quality installation and retrocommissioning of
   high-efficiency condensing boilers*. Center for Energy and Environment, for the Minnesota
   Department of Commerce. Tuning boilers that already condensed gained 1.9 % (p. 8), "not
-  justified": "not worth enabling" for a boiler that condenses well; about the 1 % line.
+  justified"; about the 1 % line.
 - Arena, L. (2012). *In-field performance of condensing boilers*. Steven Winter Associates, US
   DOE Building America meeting. Condensing 59–69 % of the time with outdoor reset, over 96 % when
   optimised, about 3 % gained: little left to gain for a boiler that condenses.
@@ -244,16 +245,16 @@ the publications"). Works listed above are named by author and year.
   the condensing share.
 - Loughborough University et al. for the Department for Business, Energy and Industrial Strategy
   (2022). *Technical Evaluation of SMETER Technologies (TEST)*. In a blind trial of heat-loss
-  meters, the 7-day method scattered ±33 %, the 21-day ones 15–28 % (p. 92): a verdict on fewer
+  meters, the 7-day method scattered ±33 %, the 21-day ones 15–28 % (p. 92): a diagnosis on fewer
   than 21 days with heating is provisional.
 - Landry, R., Sui, D., Quinnell, J., Lutz, A. (2016). *Commercial condensing boiler
   optimization*. Center for Energy and Environment, for the Minnesota Department of Commerce.
-  Results by 5 °F outdoor bins, weighted by a typical year's hours (p. 21): the verdict's
+  Results by 5 °F outdoor bins, weighted by a typical year's hours (p. 21): the diagnosis's
   outdoor bands, each weighed to a season's hours.
 - Commission Delegated Regulation (EU) No 811/2013, Annex VII, Table 12, "European reference
   heating season under average, colder and warmer climate conditions", and Commission Regulation
   (EU) No 813/2013, Annex I. The average climate's 4,910 hours from −10 to +15 °C: the season the
-  verdict weighs its outdoor bands to until a full year of days is kept. With the part-load
+  diagnosis weighs its outdoor bands to until a full year of days is kept. With the part-load
   ratio: over a season, 30 % of heating time below the boiler's minimum matches a minimum of about
   0.3 times the design load (derived); one month's share can differ from the season's by a
   factor of 2, so the load is judged over every kept day.

@@ -43,7 +43,7 @@ from homeassistant.config_entries import (
     ConfigFlowResult,
     OptionsFlow,
 )
-from homeassistant.const import STATE_OFF, STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN
+from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import entity_registry as er
@@ -58,7 +58,6 @@ from .config import (
     CIRCUIT_DEVICES,
     CIRCUIT_EMITTERS,
     CIRCUIT_ZONES,
-    FRESHNESS_BOUNDS_MIN,
     GAS_METER_KEY,
     GAS_USE,
     IGNITION_TRIES,
@@ -92,7 +91,6 @@ from .const import (
     DHW_HEAT_NOW,
     DHW_SETPOINT_CONTROL,
     DOMAIN,
-    FRESHNESS,
     HOT_WATER_CONTROLS,
     LEVEL,
     LEVEL_ADVANCED,
@@ -100,17 +98,12 @@ from .const import (
     MONITOR,
     MQTT_DOMAIN,
     NOT_RELOADED,
-    NOT_SIGNALS,
     OPENTHERM_GW_DOMAIN,
     PARAMETERS,
     READ_BACK_SIGNALS,
     RELAY_READS,
     RELAY_SIGNALS,
     SETUP_LEFT,
-    SIDEBAR,
-    SIDEBAR_ADMINS_ONLY,
-    SIDEBAR_ICON,
-    SIDEBAR_TITLE,
     SIGNALS,
     VT_DOMAIN,
     WEATHER,
@@ -184,7 +177,6 @@ from .core.metrics import ModulationScale
 from .core.parameters import Estimate, ParameterKey, ParameterSet, Source
 from .core.relay import TIMER_MIN_S, RelayPowerOn, RelayReports, RelayRest, RelayTimer
 from .core.signals import SIGNAL_SPECS, Signal, SignalKind
-from .panel import PANEL_ICON, page_settings
 from .transport.entities import (
     read_bounds,
     read_grid,
@@ -392,6 +384,11 @@ def answers_in_own_units(
     return answers
 
 
+def _fields_of(schema: vol.Schema) -> set[str]:
+    """The fields a form's schema asks, by key."""
+    return {str(marker) for marker in schema.schema}
+
+
 def _optional(key: str, current: dict[str, Any]) -> vol.Optional:
     value = current.get(key)
     return vol.Optional(key, description={"suggested_value": value} if value is not None else None)
@@ -518,54 +515,6 @@ def level_schema(options: dict[str, Any]) -> vol.Schema:
     )
 
 
-# I14.22: the switch "Page in the sidebar", shown in the Boiler page's sidebar settings where it
-# runs and applied at "Save and finish" — its state, never stored in the options.
-SIDEBAR_SHOWN = "shown"
-SIDEBAR_SWITCH_KEY = "sidebar_page"  # the switch's key in its unique ID (``switch.py``)
-
-
-def sidebar_schema(options: Mapping[str, Any], shown: bool | None = None) -> vol.Schema:
-    """I14.22 (the owner, 2026-11-30): the Boiler page's sidebar settings — whether it is in the
-    sidebar (the switch, where it runs; ``None``: not shown), its title (empty: its translated
-    name), its icon and whether only administrators see it (off: everyone, as before)."""
-    settings = page_settings(options)
-    fields: dict[Any, Any] = {}
-    if shown is not None:
-        fields[vol.Required(SIDEBAR_SHOWN, default=shown)] = selector.BooleanSelector()
-    fields[_optional(SIDEBAR_TITLE, {SIDEBAR_TITLE: settings.title})] = selector.TextSelector()
-    fields[_optional(SIDEBAR_ICON, {SIDEBAR_ICON: settings.icon})] = selector.IconSelector(
-        selector.IconSelectorConfig(placeholder=PANEL_ICON)
-    )
-    fields[vol.Required(SIDEBAR_ADMINS_ONLY, default=settings.admins_only)] = (
-        selector.BooleanSelector()
-    )
-    return vol.Schema(fields)
-
-
-def sidebar_problem(user_input: Mapping[str, Any]) -> str | None:
-    """An icon Home Assistant cannot draw: one named without its set ("mdi:…")."""
-    icon = str(user_input.get(SIDEBAR_ICON) or "").strip()
-    return "invalid_icon" if icon and ":" not in icon else None
-
-
-def apply_sidebar(options: dict[str, Any], user_input: Mapping[str, Any]) -> None:
-    """The sidebar settings answered, each stored only where it is not the default — so an entry
-    keeps no section of them until one is changed."""
-    title = str(user_input.get(SIDEBAR_TITLE) or "").strip()
-    icon = str(user_input.get(SIDEBAR_ICON) or "").strip()
-    stored: dict[str, Any] = {}
-    if title:
-        stored[SIDEBAR_TITLE] = title
-    if icon and icon != PANEL_ICON:
-        stored[SIDEBAR_ICON] = icon
-    if user_input.get(SIDEBAR_ADMINS_ONLY) is True:
-        stored[SIDEBAR_ADMINS_ONLY] = True
-    if stored:
-        options[SIDEBAR] = stored
-    else:
-        options.pop(SIDEBAR, None)
-
-
 # --- the first panels: how the boiler is connected, and the control mode (I6) ----------------
 
 CONNECTION = "connection"
@@ -577,11 +526,13 @@ HEAT_SOURCE = "heat_source"
 BOILER_TYPE = "type"
 DHW_PRIORITY = "dhw_priority"
 CONNECTION_STEP_KEYS = (CONNECTION, HEAT_SOURCE, BOILER_TYPE)
-# The boiler's keys the panels write: a stored value of them this version cannot read is fixed
+# The boiler's keys the connection's form writes — I15.4: the technology beside the boiler type
+# (the owner's decision 2 of 2026-11-30): a stored value of them this version cannot read is fixed
 # there (P-70).
 PANEL_BOILER_KEYS = ("class", "dhw", "condensing", TECHNOLOGY)
 # What the mode panel asks (I8, decision D1): a stored value of it is fixed there.
-MODE_STEP_SUBJECTS = (CONTROL_MODE, "condensing", TECHNOLOGY, DHW_PRIORITY)
+MODE_STEP_SUBJECTS = (CONTROL_MODE,)
+OFF_SETPOINT = "off_setpoint"
 
 
 def _stored_boiler(options: Mapping[str, Any]) -> Mapping[str, Any]:
@@ -609,29 +560,51 @@ def _suggested_connection(options: Mapping[str, Any]) -> Any:
     return vol.UNDEFINED if suggested is None else suggested.value
 
 
-def connection_schema(options: dict[str, Any]) -> vol.Schema:
+def technology_asked(options: Mapping[str, Any], answers: Mapping[str, Any] | None = None) -> bool:
+    """I15.4: the boiler's technology is asked beside the heat source (the owner's decision 2 of
+    2026-11-30) for a boiler that burns fuel — the heat source as the form answers it, else as
+    stored; one not said yet too."""
+    raw = (answers or {}).get(HEAT_SOURCE) or _stored_boiler(options).get(HEAT_SOURCE)
+    source = _known(HeatSource, raw)
+    return source is None or source.burns_fuel
+
+
+def connection_schema(
+    options: Mapping[str, Any], answers: Mapping[str, Any] | None = None
+) -> vol.Schema:
     """The setup's first panel (decisions 1, 7, 8): how the boiler is connected, what it burns
     or uses, and its type by the standard names — each chosen on purpose, with no default; an
-    entry made before the panel is offered its type from its stored hot-water kind."""
-    boiler = _stored_boiler(options)
+    entry made before the panel is offered its type from its stored hot-water kind. I15.4: the
+    technology beside them for a boiler that burns fuel — condensing, low-temperature or
+    standard (the mode panel asked it before). ``answers``: the form's so far, shown again where
+    the heat source revealed the technology (A2)."""
+    boiler = {**_stored_boiler(options), **(answers or {})}
     if BOILER_TYPE in boiler:
         kind = _choice(boiler[BOILER_TYPE], BoilerType, vol.UNDEFINED)
     else:
         suggested = BoilerType.suggested_for(boiler.get("dhw"))
         kind = vol.UNDEFINED if suggested is None else suggested.value
-    return vol.Schema(
-        {
-            vol.Required(CONNECTION, default=_suggested_connection(options)): _select(
-                CONNECTION, [c.value for c in Connection]
-            ),
-            vol.Required(
-                HEAT_SOURCE, default=_choice(boiler.get(HEAT_SOURCE), HeatSource, vol.UNDEFINED)
-            ): _select(HEAT_SOURCE, [s.value for s in HeatSource]),
-            vol.Required(BOILER_TYPE, default=kind): _select(
-                "boiler_type", [k.value for k in BoilerType]
-            ),
-        }
+    connection = (
+        _choice(boiler[CONNECTION], Connection, vol.UNDEFINED)
+        if answers and CONNECTION in answers
+        else _suggested_connection(options)
     )
+    fields: dict[Any, Any] = {
+        vol.Required(CONNECTION, default=connection): _select(
+            CONNECTION, [c.value for c in Connection]
+        ),
+        vol.Required(
+            HEAT_SOURCE, default=_choice(boiler.get(HEAT_SOURCE), HeatSource, vol.UNDEFINED)
+        ): _select(HEAT_SOURCE, [s.value for s in HeatSource]),
+        vol.Required(BOILER_TYPE, default=kind): _select(
+            "boiler_type", [k.value for k in BoilerType]
+        ),
+    }
+    if technology_asked(options, answers):
+        fields[vol.Required(TECHNOLOGY, default=_suggested_technology(boiler))] = _select(
+            TECHNOLOGY, [t.value for t in BoilerTechnology]
+        )
+    return vol.Schema(fields)
 
 
 def modes_offered(options: Mapping[str, Any]) -> list[str]:
@@ -657,28 +630,25 @@ def _suggested_mode(options: Mapping[str, Any], modes: list[str]) -> Any:
     return suggested.value if suggested.value in modes else vol.UNDEFINED
 
 
-def mode_due(options: Mapping[str, Any], asked_before: Mapping[str, Any]) -> bool:
+def mode_due(options: Mapping[str, Any]) -> bool:
     """Whether the mode is asked at once after the connection (I8, decision D1): none stored,
-    or one the connection cannot do; or the heat source or the boiler type changed, which
-    decide what the mode panel asks (condensing, the hot-water priority)."""
-    boiler = _stored_boiler(options)
-    if boiler.get(CONTROL_MODE) not in modes_offered(options):
-        return True
-    return any(boiler.get(key) != value for key, value in asked_before.items())
+    or one the connection cannot do. The heat source and the boiler type no longer change what
+    the mode panel asks (I15.4: the technology is the connection's, the hot-water priority the
+    hot water's)."""
+    return _stored_boiler(options).get(CONTROL_MODE) not in modes_offered(options)
 
 
 def _meaningful(options: Mapping[str, Any]) -> dict[str, Any]:
     """The options a save reloads the entry for: all but the level of detail, which changes only
-    what the settings show, and the Boiler page's sidebar settings, applied without a reload
-    (I14.22; ``__init__.py`` ``_async_options_updated``)."""
+    what the settings show (``__init__.py`` ``_async_options_updated``)."""
     return {key: value for key, value in options.items() if key not in NOT_RELOADED}
 
 
 def _suggested_technology(boiler: Mapping[str, Any]) -> Any:
-    """The boiler's technology as the mode panel offers it (the owner's decision of 2026-11-30):
-    the one stored; for an entry made before the question, condensing where it said so or said
-    nothing — the earlier default —, else none: low-temperature or standard, chosen on
-    purpose."""
+    """The boiler's technology as the connection's panel offers it (the owner's decision of
+    2026-11-30): the one stored; for an entry made before the question, condensing where it said
+    so or said nothing — the earlier default —, else none: low-temperature or standard, chosen
+    on purpose."""
     if TECHNOLOGY in boiler:
         return _choice(boiler[TECHNOLOGY], BoilerTechnology, vol.UNDEFINED)
     if boiler.get("condensing", True) is False:
@@ -686,30 +656,53 @@ def _suggested_technology(boiler: Mapping[str, Any]) -> Any:
     return BoilerTechnology.CONDENSING.value
 
 
-def mode_schema(options: dict[str, Any], control_on: bool | None = None) -> vol.Schema:
-    """The second panel (decisions 6, 7, 8): the control mode the connection can do, with no
-    default; the technology for a boiler that burns fuel — condensing, low-temperature or
-    standard (the owner's decision of 2026-11-30; it was "condensing", yes or no); the hot-water
-    priority for one that heats hot water — on by default, as the plugin took it before.
+def _with_mode(options: Mapping[str, Any], answers: Mapping[str, Any] | None) -> dict[str, Any]:
+    """The options as the mode panel's answers so far would leave its mode."""
+    candidate = copy.deepcopy(dict(options))
+    if answers and CONTROL_MODE in answers:
+        candidate[BOILER] = {**_stored_boiler(options), CONTROL_MODE: answers[CONTROL_MODE]}
+    return candidate
+
+
+def off_setpoint_shown(options: Mapping[str, Any]) -> bool:
+    """I15.4 (the owner's decision 5): the "off" setpoint, in the control mode's form now —
+    where control sets the water through a known path that is no relay: at the advanced level
+    where "off" is written as a low setpoint, not with a heating switch nor where "off" is the
+    connection's own, as EMS-ESP's 0 (I8, decision H3); at the simple level only where S-49
+    refuses it, shown to be fixed."""
+    path = control_path(options)
+    if not control_offered(options) or path in (None, NO_CONTROL, WritePath.RELAY):
+        return False
+    if not _advanced(options):
+        return hand_back_value_problem(dict(options), "off_setpoint_near_hand_back_value")
+    # The path as control will run it, where the connection decides it and none is stored yet.
+    control = {**_mapping(options.get(CONTROL)), "write_path": path}
+    return not fixed_off({**options, CONTROL: control}) and not heating_writes(control)
+
+
+def mode_schema(
+    options: Mapping[str, Any],
+    control_on: bool | None = None,
+    answers: Mapping[str, Any] | None = None,
+) -> vol.Schema:
+    """The control mode (decisions 6, 8): the mode the connection can do, with no default.
     ``control_on``: the running entry's wish to control, shown first where control runs (I11.1);
-    ``None``: not shown."""
-    boiler = _stored_boiler(options)
+    ``None``: not shown. I15.4: the "off" setpoint where it applies (``off_setpoint_shown``;
+    "Control behaviour" asked it before); the technology and the hot-water priority are the
+    connection's and the hot water's now. ``answers``: the form's so far — a mode chosen may
+    reveal the "off" setpoint (A2)."""
+    given = answers or {}
     modes = modes_offered(options)
     fields: dict[Any, Any] = {}
     if control_on is not None:
-        fields[vol.Required(CONTROL_ON, default=control_on)] = selector.BooleanSelector()
-    fields[vol.Required(CONTROL_MODE, default=_suggested_mode(options, modes))] = _select(
-        CONTROL_MODE, modes
-    )
-    source = _known(HeatSource, boiler.get(HEAT_SOURCE))
-    if source is None or source.burns_fuel:
-        fields[vol.Required(TECHNOLOGY, default=_suggested_technology(boiler))] = _select(
-            TECHNOLOGY, [t.value for t in BoilerTechnology]
-        )
-    kind = _known(BoilerType, boiler.get(BOILER_TYPE))
-    if kind is None or kind.heats_hot_water:
-        fields[vol.Required(DHW_PRIORITY, default=boiler.get(DHW_PRIORITY, True))] = (
-            selector.BooleanSelector()
+        wish = given.get(CONTROL_ON, control_on)
+        fields[vol.Required(CONTROL_ON, default=wish)] = selector.BooleanSelector()
+    mode = given[CONTROL_MODE] if CONTROL_MODE in given else _suggested_mode(options, modes)
+    fields[vol.Required(CONTROL_MODE, default=mode)] = _select(CONTROL_MODE, modes)
+    if off_setpoint_shown(_with_mode(options, answers)):
+        stored = _mapping(options.get(CONTROL)).get(OFF_SETPOINT, CONTROL_DEFAULTS[OFF_SETPOINT])
+        fields[vol.Required(OFF_SETPOINT, default=given.get(OFF_SETPOINT, stored))] = _number(
+            *CONTROL_BOUNDS[OFF_SETPOINT], 0.5, "°C"
         )
     return vol.Schema(fields)
 
@@ -718,11 +711,23 @@ def apply_connection(options: dict[str, Any], user_input: dict[str, Any]) -> Non
     """The first panel's answers; the hot-water kind follows the boiler type, so a version
     without the type reads the entry the same. Topics of a connection no longer chosen go. The
     class follows the connection where the stored mode stays one it can do (I8, decision D1);
-    otherwise the mode, asked at once, sets it."""
+    otherwise the mode, asked at once, sets it. I15.4: the technology is stored with
+    "condensing" beside it, which the monitor and a version without the question read; a boiler
+    that burns nothing does not condense and has none. One without hot water keeps no hot-water
+    priority."""
     boiler = dict(_stored_boiler(options))
     for key in CONNECTION_STEP_KEYS:
         boiler[key] = user_input[key]
-    boiler["dhw"] = BoilerType(user_input[BOILER_TYPE]).dhw.value
+    kind = BoilerType(user_input[BOILER_TYPE])
+    boiler["dhw"] = kind.dhw.value
+    technology = user_input.get(TECHNOLOGY) if technology_asked(options, user_input) else None
+    boiler["condensing"] = technology == BoilerTechnology.CONDENSING.value
+    if technology is None:
+        boiler.pop(TECHNOLOGY, None)  # it burns nothing
+    else:
+        boiler[TECHNOLOGY] = technology
+    if not kind.heats_hot_water:
+        boiler.pop(DHW_PRIORITY, None)
     connection = Connection(user_input[CONNECTION])
     mode = _known(ControlMode, boiler.get(CONTROL_MODE))
     if mode is not None and mode in CONNECTION_MODES[connection]:
@@ -952,28 +957,20 @@ def apply_interface(
 
 
 def apply_mode(options: dict[str, Any], user_input: dict[str, Any]) -> None:
-    """The second panel's answers; the class follows the connection and the mode (decision 2) —
+    """The mode panel's answers; the class follows the connection and the mode (decision 2) —
     an entry made before the connection question keeps the class it has, which no connection
-    decides. The technology is stored with "condensing" beside it, which the monitor and a
-    version without the question read; an electric boiler does not condense and has none. One
-    without hot water keeps no priority."""
+    decides. I15.4: the "off" setpoint where the form shows it, in the control section as
+    before; hidden, the one stored is kept (A3)."""
     boiler = dict(_stored_boiler(options))
     boiler[CONTROL_MODE] = user_input[CONTROL_MODE]
-    technology = user_input.get(TECHNOLOGY)
-    boiler["condensing"] = technology == BoilerTechnology.CONDENSING.value
-    if technology is None:
-        boiler.pop(TECHNOLOGY, None)  # not shown: it burns nothing
-    else:
-        boiler[TECHNOLOGY] = technology
-    if DHW_PRIORITY in user_input:
-        boiler[DHW_PRIORITY] = user_input[DHW_PRIORITY]
-    else:
-        boiler.pop(DHW_PRIORITY, None)  # not shown: no hot water
     connection = stored_connection(options)
     if connection is not None:
         mode = ControlMode(user_input[CONTROL_MODE])
         boiler["class"] = boiler_class_for(connection, mode).value
     options[BOILER] = boiler
+    if OFF_SETPOINT in user_input and off_setpoint_shown(options):
+        control = _mapping(options.get(CONTROL))
+        options[CONTROL] = {**control, OFF_SETPOINT: user_input[OFF_SETPOINT]}
 
 
 # The OpenTherm Gateway integration's own entities, by its unique IDs ``<gateway>-boiler-<key>``
@@ -1046,9 +1043,8 @@ def mqtt_entities(hass: HomeAssistant, top: object, node: object) -> dict[str, s
     return found
 
 
-# The texts the signals step reads into its description, one per connection (I6, decision 2).
+# The texts the heating panel reads into its description, one per connection (I6, decision 2).
 SIGNAL_HINT = "signal_hint"
-FRESHNESS_NOTE = "freshness_note"  # what the age limits judge, by the connection (I8, D7)
 SOURCE_HINT = "source_hint"  # and one per heat source that changes what to pick (I6)
 
 
@@ -1092,127 +1088,321 @@ def gateway_entities(hass: HomeAssistant, wanted: Mapping[str, tuple[str, str]])
     return found
 
 
+# --- I15.4: the boiler's signals and facts in panels (the owner's decisions 1–3, 2026-11-30) ----
+# "Boiler signals" and "Boiler" became five menu items, one per set of functions, each shown only
+# where it can work. A field keeps its stored key and section: a form reads and writes its own
+# section, so nothing stored moves.
+
+HEATING = "heating"
+HOT_WATER = "hot_water"
+FAULTS = "faults"
+GAS_POWER = "gas_power"
+WIRED_THERMOSTAT = "wired_thermostat"
+PANELS = (HEATING, HOT_WATER, FAULTS, GAS_POWER, WIRED_THERMOSTAT)
+# Each panel's signals, in the order its form shows them; every signal in one panel.
+PANEL_SIGNALS: Mapping[str, tuple[str, ...]] = MappingProxyType(
+    {
+        HEATING: (
+            "flame", "flow", "return", "modulation", "ch_setpoint", CH_ENABLED, "ch_active",
+            "pump_running", "outdoor",
+        ),
+        HOT_WATER: (
+            "dhw_active", "dhw_temperature", "dhw_setpoint", DHW_SETPOINT_CONTROL, "dhw_enabled",
+            DHW_ENABLE_CONTROL, DHW_HEAT_NOW, "dhw_hysteresis",
+        ),
+        FAULTS: (
+            "pressure", "low_pressure_fault", "boiler_lockout", "fault_indication", "flue_gas",
+            "failed_ignitions", "flame_losses",
+        ),
+        GAS_POWER: (GAS_METER_KEY, "boiler_power"),
+        WIRED_THERMOSTAT: ("room_setpoint", "room_temperature"),
+    }
+)  # fmt: skip
+SIGNAL_PANEL: Mapping[str, str] = MappingProxyType(
+    {key: panel for panel, keys in PANEL_SIGNALS.items() for key in keys}
+)
+# A circuit's too-hot alarm in "Faults and safety" (the owner's decision 3): its temperature and
+# minutes, one pair per circuit, by the circuit's place in the list.
+CIRCUIT_ALARM = "circuit_{}_alarm"
+CIRCUIT_ALARM_MINUTES = "circuit_{}_alarm_min"
+# The monitor section's values the panels ask: the pressure's limits and the flue gas's.
+MONITOR_KEYS = (
+    "add_water_below",
+    "pressure_high_warning",
+    "pressure_high_alarm",
+    "flue_gas_warning",
+    "flue_gas_alarm",
+)
+
+
 def _stored_signals(options: Mapping[str, Any]) -> dict[str, Any]:
-    """The stored signals; a section of another shape entirely reads as none, so the signals
-    step can show and replace it (P-70)."""
+    """The stored signals; a section of another shape entirely reads as none, so the panels can
+    show and replace it (P-70)."""
     signals = options.get(SIGNALS)
     return dict(signals) if isinstance(signals, Mapping) else {}
 
 
-def signals_schema(
-    options: dict[str, Any],
+def _mapped_now(
+    options: Mapping[str, Any], key: str, panel: str, answers: Mapping[str, Any] | None
+) -> bool:
+    """Whether a signal is mapped as ``panel``'s form answers it so far — a field of its own,
+    left empty or not — else as stored."""
+    if answers is not None and key in PANEL_SIGNALS[panel]:
+        return answers.get(key) not in (None, "")
+    return key in _stored_signals(options)
+
+
+def panel_signals(
+    options: Mapping[str, Any], panel: str, answers: Mapping[str, Any] | None = None
+) -> list[str]:
+    """The signals ``panel`` asks at the options' level (``signal_shown``); hot water's only
+    where the boiler heats it. The gas meter is asked with gas use (``gas_power_fields``)."""
+    if panel == HOT_WATER and not heats_hot_water(options):
+        return []
+    return [
+        key
+        for key in PANEL_SIGNALS[panel]
+        if key != GAS_METER_KEY and signal_shown(options, key, SIGNAL_FIELDS[key][1], answers)
+    ]
+
+
+def heating_fields(
+    options: Mapping[str, Any], answers: Mapping[str, Any] | None = None
+) -> list[str]:
+    """Heating (decision 1): for a relay first whether the boiler is read through another
+    integration too (I8, D4) — its answer decides every panel's signals —, the heating signals,
+    the modulation's meaning with a modulation signal and the weather beside the outdoor sensor;
+    at the advanced level the boiler's highest heating setpoint but for a relay, and the bypass
+    with a pump or a heating-active signal (I8, E1). A stored value the options cannot read is
+    shown wherever it is, to be fixed. ``answers``: the form's so far, which may reveal fields."""
+    advanced = _advanced(options)
+    fields = [RELAY_READS] if stored_connection(options) is Connection.RELAY else []
+    for key in panel_signals(options, HEATING, answers):
+        fields.append(key)
+        if key == "modulation" and advanced and _mapped_now(options, key, HEATING, answers):
+            fields.append("modulation_scale")
+        if key == "outdoor":  # asked of every boiler (X2), so the weather is too
+            fields.append(WEATHER)
+    relay = interface_connection(options) is Connection.RELAY
+    if (advanced and not relay) or _parameter_unreadable(options, "max_ch_setpoint"):
+        fields.append("max_ch_setpoint")
+    if advanced and any(
+        _mapped_now(options, key, HEATING, answers) for key in ("pump_running", "ch_active")
+    ):
+        fields.append("bypass")
+    return fields
+
+
+def hot_water_fields(
+    options: Mapping[str, Any], answers: Mapping[str, Any] | None = None
+) -> list[str]:
+    """Hot water (decisions 1, 2), where the boiler heats it: its signals and the user's own
+    controls (I14.20), and whether hot water has priority — the mode panel asked it before. A
+    stored priority this version cannot read is shown to be fixed."""
+    fields = panel_signals(options, HOT_WATER, answers)
+    stored = _stored_boiler(options).get(DHW_PRIORITY)
+    if heats_hot_water(options) or not isinstance(stored, bool | None):
+        fields.append(DHW_PRIORITY)
+    return fields
+
+
+def faults_fields(
+    options: Mapping[str, Any], answers: Mapping[str, Any] | None = None
+) -> list[str]:
+    """Faults and safety (decision 3): the pressure with its limits (I7: with a pressure sensor),
+    the boiler's own faults, the flue gas with its limits (a condensing boiler's at the advanced
+    level, I7), the ignition counts with the boiler's ignition tries and its anti-cycling time
+    (the owner's decision of 2026-11-30, at the advanced level), and each circuit's too-hot
+    alarm — the circuit form asked it before. A stored value the options cannot read is shown
+    to be fixed."""
+    advanced = _advanced(options)
+    fields: list[str] = []
+    signals = panel_signals(options, FAULTS, answers)
+    for key in signals:
+        fields.append(key)
+        if key == "pressure" and _mapped_now(options, key, FAULTS, answers):
+            fields.extend(PRESSURE_KEYS)
+        if key == "flue_gas" and advanced and flue_gas_limits_shown(options, answers):
+            fields.extend(FLUE_GAS_LIMITS)
+    counters = any(
+        _mapped_now(options, key, FAULTS, answers) for key in ("failed_ignitions", "flame_losses")
+    )
+    facts = boiler_facts_shown(options)
+    if (advanced and counters) or IGNITION_TRIES in facts:
+        fields.append(IGNITION_TRIES)
+    if ANTI_CYCLING in facts:
+        fields.append(ANTI_CYCLING)
+    for index in circuit_alarms_shown(options):
+        fields += [CIRCUIT_ALARM.format(index + 1), CIRCUIT_ALARM_MINUTES.format(index + 1)]
+    return fields
+
+
+def gas_power_fields(
+    options: Mapping[str, Any], answers: Mapping[str, Any] | None = None
+) -> list[str]:
+    """Gas and power (decision 1): gas use with its meter and the gas rates (I14.7), the
+    boiler's lowest output always and its highest with a modulation signal (I8, E1), and its
+    electric power — a relay-driven boiler's proof of heat. A stored value the options cannot
+    read is shown to be fixed."""
+    fields: list[str] = []
+    if gas_offered(options):
+        fields.append(GAS_USE)
+        if gas_use_on(options, answers):
+            fields.append(GAS_METER_KEY)
+    shown = boiler_parameters_shown(options, answers)
+    fields += [key for key in _GAS_RATES if key in shown]
+    fields += [key for key in ("boiler_min_power", "boiler_max_power") if key in shown]
+    fields += panel_signals(options, GAS_POWER, answers)
+    return fields
+
+
+def wired_thermostat_fields(
+    options: Mapping[str, Any], answers: Mapping[str, Any] | None = None
+) -> list[str]:
+    """The wired thermostat (decision 1), where one may be wired (I14.6, N5): its setpoint and
+    room temperature."""
+    return panel_signals(options, WIRED_THERMOSTAT, answers)
+
+
+_PANEL_FIELDS: Mapping[str, Callable[[Mapping[str, Any], Mapping[str, Any] | None], list[str]]] = {
+    HEATING: heating_fields,
+    HOT_WATER: hot_water_fields,
+    FAULTS: faults_fields,
+    GAS_POWER: gas_power_fields,
+    WIRED_THERMOSTAT: wired_thermostat_fields,
+}
+
+
+def panel_fields(
+    options: Mapping[str, Any], panel: str, answers: Mapping[str, Any] | None = None
+) -> list[str]:
+    """What ``panel``'s form asks for the options and the answers so far."""
+    return _PANEL_FIELDS[panel](options, answers)
+
+
+def panel_shown(options: Mapping[str, Any], panel: str) -> bool:
+    """A panel is on the menu where its form asks something (decision 1: each only where it
+    makes sense)."""
+    return bool(panel_fields(options, panel))
+
+
+def circuit_alarms_shown(options: Mapping[str, Any]) -> list[int]:
+    """The circuits whose too-hot alarm "Faults and safety" asks, by index: at the advanced
+    level, each with a highest water temperature and a flow reading — its own sensor, or the
+    boiler's flow for a circuit fed straight from it (decision 10 of I8; the owner's decision 3
+    of 2026-11-30). Without a maximum a circuit keeps no alarm."""
+    if not _advanced(options):
+        return []
+    flow = "flow" in _stored_signals(options)
+    shown: list[int] = []
+    for index, circuit in enumerate(_circuit_list(options)[:CIRCUITS_MAX]):
+        if not isinstance(circuit, Mapping) or circuit.get("max_flow") in (None, ""):
+            continue
+        kind = _known(CircuitControl, circuit.get("control")) or CircuitControl.UNMIXED_SHARED
+        direct = kind is CircuitControl.UNMIXED_SHARED
+        own = not direct and circuit.get("flow_entity") not in (None, "")
+        if own or (direct and flow):
+            shown.append(index)
+    return shown
+
+
+# What each field of the panels is, where it is no signal: a number with its bounds, step and
+# unit, a choice, or a tick — and the section it is stored in.
+_PANEL_NUMBERS: Mapping[str, tuple[float, float, float, str | None]] = MappingProxyType(
+    {
+        "boiler_min_power": (0.3, 200, 0.1, "kW"),
+        "boiler_max_power": (1, 500, 0.1, "kW"),
+        "max_ch_setpoint": (20, 95, 1, "°C"),
+        "gas_at_min_power": (0, 200, 0.01, "m³/h"),
+        "gas_at_max_power": (0, 500, 0.01, "m³/h"),
+        "add_water_below": (*ADD_WATER_RANGE_BAR, 0.1, "bar"),
+        "pressure_high_warning": (*MONITOR_BOUNDS["pressure_high_warning"], 0.1, "bar"),
+        "pressure_high_alarm": (*MONITOR_BOUNDS["pressure_high_alarm"], 0.1, "bar"),
+        ANTI_CYCLING: (*BOILER_FACT_BOUNDS[ANTI_CYCLING], 0.5, "min"),
+        IGNITION_TRIES: (*BOILER_FACT_BOUNDS[IGNITION_TRIES], 1, None),
+    }
+)
+
+
+def _panel_current(
+    options: Mapping[str, Any],
+    suggested: Mapping[str, str] | None,
+    answers: Mapping[str, Any] | None,
+) -> dict[str, Any]:
+    """Each field's value as the panels show it: the entities suggested, the stored values of
+    every section the panels write, and the form's answers so far."""
+    current: dict[str, Any] = {
+        **(suggested or {}),
+        **_stored_signals(options),
+        WEATHER: options.get(WEATHER),
+        **_stored_boiler(options),
+        **_mapping(options.get(PARAMETERS)),
+        **_mapping(options.get(MONITOR)),
+    }
+    for index, circuit in enumerate(_circuit_list(options)[:CIRCUITS_MAX]):
+        if isinstance(circuit, Mapping):
+            current[CIRCUIT_ALARM.format(index + 1)] = circuit.get(MAX_FLOW_ALARM)
+            current[CIRCUIT_ALARM_MINUTES.format(index + 1)] = circuit.get(MAX_FLOW_ALARM_MIN)
+    current |= {k: v for k, v in (answers or {}).items() if v not in (None, "")}
+    return current
+
+
+def panel_schema(
+    options: Mapping[str, Any],
+    panel: str,
     suggested: Mapping[str, str] | None = None,
     answers: Mapping[str, Any] | None = None,
 ) -> vol.Schema:
-    """Every signal optional (X8): a home with only a relay is monitored too; water-temperature
-    control gets a blocker without flame and flow. ``suggested``: entities the connection names
-    for signals not mapped yet (I6, decision 2), shown for the user to check."""
-    current = {**(suggested or {}), **_stored_signals(options), WEATHER: options.get(WEATHER)}
-    current |= {k: v for k, v in (answers or {}).items() if v not in (None, "")}
+    """``panel``'s form: the fields ``panel_fields`` names, each filled from the options, every
+    one optional but the ticks and choices that have a default (I8, X8: a home with only a relay
+    is monitored too). ``suggested``: entities the connection names for signals not mapped yet
+    (I6, decision 2), shown for the user to check; ``answers``: the form's so far."""
+    current = _panel_current(options, suggested, answers)
+    boiler = _stored_boiler(options)
     fields: dict[Any, Any] = {}
-    if stored_connection(options) is Connection.RELAY:
-        fields[vol.Required(RELAY_READS, default=relay_reads_boiler(options, answers))] = (
-            selector.BooleanSelector()
-        )
-    for key, (filter_, simple) in SIGNAL_FIELDS.items():
-        if not signal_shown(options, key, simple, answers):
-            continue
-        fields[_optional(key, current)] = _entity(filter_)
-    fields[_optional(WEATHER, current)] = _entity({"domain": "weather"})
-    return vol.Schema(fields)
-
-
-def _freshness_keys(options: dict[str, Any]) -> list[str]:
-    """What may have an age limit: each mapped signal, and the weather entity when one is set —
-    its own limit, never the outdoor sensor's (X2)."""
-    # Control's own read-back (I8.5b) and the user's hot-water controls (I14.20) are no signal.
-    keys = [key for key in options.get(SIGNALS, {}) if key not in NOT_SIGNALS]
-    if options.get(WEATHER):
-        keys.append(WEATHER)
-    return keys
-
-
-def freshness_schema(options: dict[str, Any]) -> vol.Schema:
-    """An optional age limit, in minutes, for each mapped signal and the weather entity: empty,
-    the automatic one its source earns (I6, decision 9); 0, none."""
-    limits = {k: v / 60.0 for k, v in options.get(FRESHNESS, {}).items() if v is not None}
-    return vol.Schema(
-        {
-            _optional(key, limits): _number(0, FRESHNESS_BOUNDS_MIN[1], 1, "min")
-            for key in _freshness_keys(options)
-        }
-    )
-
-
-def apply_freshness(options: dict[str, Any], user_input: dict[str, Any]) -> None:
-    keys = _freshness_keys(options)
-    options[FRESHNESS] = {
-        key: float(value) * 60.0
-        for key, value in user_input.items()
-        if key in keys and value not in (None, "")
-    }
-
-
-def boiler_schema(options: dict[str, Any], answers: Mapping[str, Any] | None = None) -> vol.Schema:
-    """The boiler step's form; ``answers``: its answers so far, which may reveal fields (A2) —
-    the gas switch its meter and rates (I14.7)."""
-    boiler = options.get(BOILER, {})
-    params = options.get(PARAMETERS, {})
-    meter = {GAS_METER_KEY: _stored_signals(options).get(GAS_METER_KEY)}
-    current = {**boiler, **params, **meter, **(answers or {})}
-    # The class, the hot water and condensing are the first panels' (I6). I8 (decision E1): a
-    # field shows only where it can work, and a hidden value is kept (A3) — unless it is one the
-    # options cannot read, shown so it can be fixed.
-    shown = boiler_parameters_shown(options, answers)
-    fields: dict[Any, Any] = {
-        _optional("boiler_min_power", current): _number(0.3, 200, 0.1, "kW"),
-    }
-    if "boiler_max_power" in shown:
-        fields[_optional("boiler_max_power", current)] = _number(1, 500, 0.1, "kW")
-    if "max_ch_setpoint" in shown:
-        fields[_optional("max_ch_setpoint", current)] = _number(20, 95, 1, "°C")
-    if gas_offered(options):  # I14.7: gas use, its meter and its rates in one place
-        fields[vol.Required(GAS_USE, default=gas_use_on(options))] = selector.BooleanSelector()
-        if gas_use_on(options, answers):
-            fields[_optional(GAS_METER_KEY, current)] = _entity(SIGNAL_FIELDS[GAS_METER_KEY][0])
-    if "gas_at_min_power" in shown:
-        fields[_optional("gas_at_min_power", current)] = _number(0, 200, 0.01, "m³/h")
-        fields[_optional("gas_at_max_power", current)] = _number(0, 500, 0.01, "m³/h")
-    if pressure_limits_shown(options):
-        fields |= pressure_fields(options)
-    if _advanced(options) and _modulation_mapped(options):
-        default = _choice(
-            boiler.get("modulation_scale"), ModulationScale, ModulationScale.RANGE.value
-        )
-        fields[vol.Required("modulation_scale", default=default)] = _select(
-            "modulation_scale", [m.value for m in ModulationScale]
-        )
-    if _advanced(options) and bypass_shown(options):
-        fields[vol.Required("bypass", default=boiler.get("bypass", False))] = (
-            selector.BooleanSelector()
-        )
-    facts = boiler_facts_shown(options)
-    if ANTI_CYCLING in facts:  # the owner's decision of 2026-11-30: the starts alarm follows it
-        fields[_optional(ANTI_CYCLING, boiler)] = _number(
-            *BOILER_FACT_BOUNDS[ANTI_CYCLING], 0.5, "min"
-        )
-    if IGNITION_TRIES in facts:  # the ignition alarm follows it
-        fields[_optional(IGNITION_TRIES, boiler)] = _number(*BOILER_FACT_BOUNDS[IGNITION_TRIES], 1)
+    for key in panel_fields(options, panel, answers):
+        if key in SIGNAL_FIELDS:
+            fields[_optional(key, current)] = _entity(SIGNAL_FIELDS[key][0])
+        elif key == WEATHER:
+            fields[_optional(key, current)] = _entity({"domain": "weather"})
+        elif key == RELAY_READS:
+            fields[vol.Required(key, default=relay_reads_boiler(options, answers))] = (
+                selector.BooleanSelector()
+            )
+        elif key == "modulation_scale":
+            default = _choice(boiler.get(key), ModulationScale, ModulationScale.RANGE.value)
+            fields[vol.Required(key, default=default)] = _select(
+                key, [m.value for m in ModulationScale]
+            )
+        elif key == "bypass":
+            fields[vol.Required(key, default=boiler.get(key, False))] = selector.BooleanSelector()
+        elif key == DHW_PRIORITY:
+            stored = boiler.get(key)
+            default = stored if isinstance(stored, bool) else True  # as the plugin took it before
+            fields[vol.Required(key, default=default)] = selector.BooleanSelector()
+        elif key == GAS_USE:
+            fields[vol.Required(key, default=gas_use_on(options))] = selector.BooleanSelector()
+        elif key in FLUE_GAS_LIMITS:
+            fields |= _flue_gas_limit(_mapping(options.get(MONITOR)), key)
+        elif key in _PANEL_NUMBERS:
+            low, high, step, unit = _PANEL_NUMBERS[key]
+            fields[_optional(key, current)] = _number(low, high, step, unit)
+        elif key.endswith("_alarm_min"):
+            fields[_optional(key, current)] = _number(*CIRCUIT_BOUNDS[MAX_FLOW_ALARM_MIN], 1, "min")
+        else:  # a circuit's too-hot alarm
+            fields[_optional(key, current)] = _number(*CIRCUIT_BOUNDS[MAX_FLOW_ALARM], 1, "°C")
     return vol.Schema(fields)
 
 
 def boiler_facts_shown(options: Mapping[str, Any]) -> set[str]:
     """The owner's decision of 2026-11-30: the boiler's anti-cycling time at the advanced level
     with the flame mapped on a boiler that burns fuel — the starts alarm counts the flame's
-    starts; its ignition tries with one of its own ignition counters mapped, which the alarm
-    judges by. A stored value the options cannot read is shown wherever it is, to be fixed."""
+    starts. A stored value of either fact the options cannot read is shown wherever it is, to
+    be fixed; the ignition tries follow the boiler's ignition counters (``faults_fields``)."""
     shown: set[str] = set()
-    signals = _stored_signals(options)
     burns_fuel = stored_heat_source(options) is not HeatSource.ELECTRIC
-    if _advanced(options) and "flame" in signals and burns_fuel:
+    if _advanced(options) and "flame" in _stored_signals(options) and burns_fuel:
         shown.add(ANTI_CYCLING)
-    if _advanced(options) and ("failed_ignitions" in signals or "flame_losses" in signals):
-        shown.add(IGNITION_TRIES)
     stored = _stored_boiler(options)
     for key in BOILER_FACT_KEYS:
         try:
@@ -1225,25 +1415,20 @@ def boiler_facts_shown(options: Mapping[str, Any]) -> set[str]:
 def boiler_parameters_shown(
     options: Mapping[str, Any], answers: Mapping[str, Any] | None = None
 ) -> set[str]:
-    """The boiler step's parameters where they can work (I8, decision E1): the minimum power
-    always; the maximum with a modulation signal, which it scales; at the advanced level the
-    highest heating setpoint but for a relay, and the gas rates with gas use switched on, the
-    modulation and no gas meter — a gas boiler's, or one whose fuel is not said (I6, I14.7). A
-    stored value the options cannot read is shown wherever it is, to be fixed. ``answers``: the
-    form's so far."""
-    modulation = _modulation_mapped(options)
-    advanced = _advanced(options)
+    """The boiler's parameters "Gas and power" asks where they can work (I8, decision E1): the
+    lowest output always; the highest with a modulation signal, which it scales; at the advanced
+    level the gas rates with gas use switched on, the modulation and no gas meter — a gas
+    boiler's, or one whose fuel is not said (I6, I14.7). A stored value the options cannot read
+    is shown wherever it is, to be fixed. ``answers``: the form's so far."""
     shown = {"boiler_min_power"}
-    if modulation:
+    if _modulation_mapped(options):
         shown.add("boiler_max_power")
-    if advanced and interface_connection(options) is not Connection.RELAY:
-        shown.add("max_ch_setpoint")
-    if advanced and gas_rates_shown(options, answers):
+    if _advanced(options) and gas_rates_shown(options, answers):
         shown |= set(_GAS_RATES)
     broken = {key for key in BOILER_PARAMETER_KEYS if _parameter_unreadable(options, key)}
     if broken & set(_GAS_RATES):
         broken |= set(_GAS_RATES)  # the pair goes together
-    return shown | broken
+    return shown | (broken - {"max_ch_setpoint"})
 
 
 def _modulation_mapped(options: Mapping[str, Any]) -> bool:
@@ -1262,47 +1447,107 @@ def _parameter_unreadable(options: Mapping[str, Any], key: str) -> bool:
     return False
 
 
-def bypass_shown(options: Mapping[str, Any]) -> bool:
-    """I8 (decision E1): the bypass turns the low-flow warning off, which works from a pump or
-    a heating-active signal."""
-    signals = _stored_signals(options)
-    return "pump_running" in signals or "ch_active" in signals
-
-
 # The water pressure's limits, from the boiler's manual and the safety valve's rating: facts about
-# the boiler, asked in its step at both levels and kept by "restore defaults" (I6); stored in the
-# monitor section, whose alarms they set. Asked with a pressure sensor mapped (I7).
+# the boiler, asked with the pressure in "Faults and safety" at both levels and kept by "restore
+# defaults" (I6); stored in the monitor section, whose alarms they set. Asked with a pressure
+# sensor mapped (I7).
 PRESSURE_KEYS = ("add_water_below", "pressure_high_warning", "pressure_high_alarm")
 
 
-def pressure_limits_shown(options: Mapping[str, Any]) -> bool:
-    """I7, decision 4: the pressure limits judge the pressure sensor — asked only with one
-    mapped; without, those stored are kept and judge nothing."""
-    return "pressure" in _stored_signals(options)
-
-
-def pressure_fields(options: dict[str, Any]) -> dict[Any, Any]:
-    monitor = options.get(MONITOR, {})
-    return {
-        # Y1: one optional "add water" threshold from the boiler's manual — none by default.
-        _optional("add_water_below", monitor): _number(*ADD_WATER_RANGE_BAR, 0.1, "bar"),
-        # Decision 13 (SB-18): the high-pressure limits, from the safety valve's rating — none by
-        # default, each optional.
-        _optional("pressure_high_warning", monitor): _number(
-            *MONITOR_BOUNDS["pressure_high_warning"], 0.1, "bar"
-        ),
-        _optional("pressure_high_alarm", monitor): _number(
-            *MONITOR_BOUNDS["pressure_high_alarm"], 0.1, "bar"
-        ),
-    }
-
-
-def pressure_error(user_input: dict[str, Any]) -> dict[str, str]:
+def pressure_error(user_input: Mapping[str, Any]) -> dict[str, str]:
     """The high-pressure alarm above its warning, where both are set."""
     warning, alarm = user_input.get("pressure_high_warning"), user_input.get("pressure_high_alarm")
     if warning is None or alarm is None or alarm > warning:
         return {}
     return {"pressure_high_alarm": "alarm_limits_out_of_order"}
+
+
+def _flue_gas_limit(monitor: Mapping[str, Any], key: str) -> dict[Any, Any]:
+    """A flue-gas limit, in whole degrees, offered at its default (a condensing boiler's, I6
+    decision 7: the alarm is off for any other)."""
+    default = getattr(FLUE_GAS_CONDENSING_BAND, key.removeprefix("flue_gas_"))
+    low, high = MONITOR_BOUNDS[key]
+    return {vol.Required(key, default=monitor.get(key, default)): _number(low, high, 1.0, "°C")}
+
+
+def circuit_alarm_errors(
+    options: Mapping[str, Any], user_input: Mapping[str, Any]
+) -> dict[str, str]:
+    """A circuit's too-hot alarm must lie above its maximum (decision 10 of I8)."""
+    circuits = _circuit_list(options)
+    for index in circuit_alarms_shown(options):
+        key = CIRCUIT_ALARM.format(index + 1)
+        circuit = {**circuits[index], MAX_FLOW_ALARM: user_input.get(key)}
+        if circuit_alarm_error(circuit):
+            return {key: "max_flow_alarm_not_above_max"}
+    return {}
+
+
+def apply_panel(options: dict[str, Any], panel: str, user_input: Mapping[str, Any]) -> None:
+    """A panel's answers: each field it shows set, or dropped where left empty, in the section
+    it is stored in; a hidden one kept (I8, decision A3). A relay read through nothing else keeps
+    only what it can read (I8, D4): the other boiler signals go, whichever panel asks them."""
+    shown = set(panel_fields(options, panel, user_input))
+    signals = _stored_signals(options)
+    relay = stored_connection(options) is Connection.RELAY
+    reads = relay_reads_boiler(options, user_input if RELAY_READS in shown else None)
+    for key in SIGNAL_FIELDS:
+        if key in shown:  # one not shown keeps what is stored
+            if user_input.get(key):
+                signals[key] = user_input[key]
+            else:
+                signals.pop(key, None)
+        elif relay and not reads and key not in RELAY_SIGNALS:
+            signals.pop(key, None)
+    options[SIGNALS] = signals
+    boiler = dict(_stored_boiler(options))
+    if GAS_USE in shown and GAS_USE in user_input:  # I14.7: off, the meter is kept unasked (A3)
+        boiler[GAS_USE] = user_input[GAS_USE] is True
+    if WEATHER in shown:
+        options[WEATHER] = user_input.get(WEATHER) or None
+    if relay and RELAY_READS in shown:
+        boiler[RELAY_READS] = reads
+    boiler.update(
+        {k: user_input[k] for k in ("modulation_scale", "bypass") if k in shown and k in user_input}
+    )
+    if DHW_PRIORITY in shown:
+        boiler[DHW_PRIORITY] = user_input.get(DHW_PRIORITY) is not False
+    _set_or_drop(boiler, dict(user_input), tuple(k for k in BOILER_FACT_KEYS if k in shown))
+    options[BOILER] = boiler
+    params = dict(_mapping(options.get(PARAMETERS)))
+    _set_or_drop(params, dict(user_input), tuple(k for k in BOILER_PARAMETER_KEYS if k in shown))
+    if shown & set(BOILER_PARAMETER_KEYS) or PARAMETERS in options:
+        options[PARAMETERS] = params
+    monitor = dict(_mapping(options.get(MONITOR)))
+    _set_or_drop(monitor, dict(user_input), tuple(k for k in MONITOR_KEYS if k in shown))
+    if monitor:
+        options[MONITOR] = monitor
+    else:
+        options.pop(MONITOR, None)  # no section where nothing is set: the defaults apply
+    _apply_circuit_alarms(options, shown, user_input)
+
+
+def _apply_circuit_alarms(
+    options: dict[str, Any], shown: Collection[str], user_input: Mapping[str, Any]
+) -> None:
+    """Each circuit's too-hot alarm "Faults and safety" showed: as answered; where left empty,
+    the pre-fill — the maximum + 5 K and 10 min — as the circuit form gave it (decision 10)."""
+    circuits = _circuit_list(options)
+    changed = False
+    for index, circuit in enumerate(circuits[:CIRCUITS_MAX]):
+        key, minutes = CIRCUIT_ALARM.format(index + 1), CIRCUIT_ALARM_MINUTES.format(index + 1)
+        if key not in shown or not isinstance(circuit, Mapping):
+            continue
+        alarm, length = user_input.get(key), user_input.get(minutes)
+        maximum = circuit["max_flow"]
+        circuits[index] = {
+            **circuit,
+            MAX_FLOW_ALARM: maximum + CIRCUIT_ALARM_RISE_K if alarm in (None, "") else alarm,
+            MAX_FLOW_ALARM_MIN: CIRCUIT_ALARM_MIN if length in (None, "") else length,
+        }
+        changed = True
+    if changed:
+        options[CIRCUITS] = circuits
 
 
 def circuit_schema(
@@ -1320,16 +1565,15 @@ def circuit_schema(
     """One circuit's form (I8, decisions F1 and F2): its name — ``names`` suggested, any text
     taken; the internal ID is never shown —, its type, for one fed straight from the boiler
     whether it feeds underfloor loops without their own mixer (I14.1), and its highest water
-    temperature beside them (N11); a field
-    shows where it can work: the fixed temperature for a fixed valve; at the advanced level the
-    circuit's own flow sensor for a mixed or fixed-valve circuit, and the maximum's too-hot
-    alarm (decision 10) — its temperature and time, offered as stored, pre-filled once the
-    maximum is entered — with a flow reading. ``answers``: the form's so far, which may reveal
-    fields (A2). ``removable``: a tick that removes it — never the only one. ``current`` as the
-    form shows it (``circuit_form_view``). ``rooms``: VT's rooms now (I12.11). ``every_room``:
-    the only circuit, which every room is on — no room field, nor devices nor area, and the
-    emitter lists offer every room; else the room field offers the rooms and those it lists
-    already (one VT has not handed over yet is kept, not dropped by a save). ``devices``: the
+    temperature beside them (N11); a field shows where it can work: the fixed temperature for a
+    fixed valve; at the advanced level the circuit's own flow sensor for a mixed or fixed-valve
+    circuit. Its too-hot alarm is asked in "Faults and safety" (I15.4, the owner's decision 3).
+    ``answers``: the form's so far, which may reveal fields (A2). ``removable``: a tick that
+    removes it — never the only one. ``current`` as the form shows it (``circuit_form_view``).
+    ``rooms``: VT's rooms now (I12.11). ``every_room``: the only circuit, which every room is
+    on — no room field, nor devices nor area, and the emitter lists offer every room; else the
+    room field offers the rooms and those it lists already (one VT has not handed over yet is
+    kept, not dropped by a save). ``devices``: the
     rooms' own devices offered, each with its room (I8.8c) — at the advanced level, where there
     are any; the emitter lists offer their rooms too. ``outside``: VT's thermostats its central
     boiler leaves out that may be marked as outside the boiler on purpose here (I14.8,
@@ -1399,11 +1643,6 @@ def circuit_schema(
         fields[_optional(NEEDED_ENTITY, given)] = _entity(_NEEDED_FILTER)
     if "flow_entity" in shown:
         fields[_optional("flow_entity", given)] = _entity(_TEMPERATURE)
-    if MAX_FLOW_ALARM in shown:
-        fields[_optional(MAX_FLOW_ALARM, given)] = _number(*CIRCUIT_BOUNDS[MAX_FLOW_ALARM], 1, "°C")
-        fields[_optional(MAX_FLOW_ALARM_MIN, given)] = _number(
-            *CIRCUIT_BOUNDS[MAX_FLOW_ALARM_MIN], 1, "min"
-        )
     if removable:
         fields[vol.Required(REMOVE_CIRCUIT, default=False)] = selector.BooleanSelector()
     return vol.Schema(fields)
@@ -1443,6 +1682,20 @@ def circuit_placeholders(options: Mapping[str, Any]) -> dict[str, str]:
         )
         for index in range(CIRCUITS_MAX)
     }
+
+
+# I15.5 (the owner's decision 9): the forms say what a field does and risks; its detail is in the
+# user guide's "Options and risks", which the menus link — in Home Assistant's language where the
+# guide has one, else in English. A URL is a placeholder: hassfest refuses one in a text.
+GUIDE = "https://github.com/Shadow-230/vtherm-smart-boiler/blob/main/docs/{}/user-guide/user-guide.md#{}"
+GUIDE_SECTIONS = {"en": "12-options-and-risks", "pl": "12-opcje-i-ryzyko"}
+
+
+def guide_link(language: str) -> str:
+    """The user guide's section on the settings, in ``language`` where it has one."""
+    code = language.split("-")[0].lower()
+    lang = code if code in GUIDE_SECTIONS else "en"
+    return GUIDE.format(lang, GUIDE_SECTIONS[lang])
 
 
 def _new_circuit_id(circuits: Sequence[Any]) -> str:
@@ -1486,9 +1739,8 @@ def circuit_fields(
     shortcut where there are several circuits — the only one takes every room (I12.11) —, and
     of its rooms
     those with underfloor and convectors; the fixed temperature for a fixed valve; at the
-    advanced level the own flow sensor for a mixed or fixed-valve circuit, and the too-hot alarm
-    with a flow reading — the own sensor, or the boiler's flow for a circuit fed straight from
-    it."""
+    advanced level the own flow sensor for a mixed or fixed-valve circuit. The too-hot alarm is
+    "Faults and safety"'s (I15.4, ``circuit_alarms_shown``)."""
     kind = _known(CircuitControl, circuit.get("control")) or CircuitControl.UNMIXED_SHARED
     shown = {"control", "max_flow"}
     if kind is CircuitControl.UNMIXED_SHARED:  # I14.1: whether it feeds unmixed underfloor
@@ -1503,14 +1755,8 @@ def circuit_fields(
         shown.add("fixed_temperature")
     if kind is CircuitControl.SEPARATE:  # whether it asks, and the water it needs (I8, F3)
         shown |= {REQUEST_ENTITY, NEEDED_TEMPERATURE, NEEDED_ENTITY}
-    if not _advanced(options):
-        return shown
-    direct = kind is CircuitControl.UNMIXED_SHARED
-    if not direct:
+    if _advanced(options) and kind is not CircuitControl.UNMIXED_SHARED:
         shown.add("flow_entity")
-    own = not direct and circuit.get("flow_entity") not in (None, "")
-    if own or (direct and "flow" in _stored_signals(options)):
-        shown |= {MAX_FLOW_ALARM, MAX_FLOW_ALARM_MIN}
     return shown
 
 
@@ -1602,13 +1848,13 @@ def circuit_underfloor_error(circuit: Mapping[str, Any]) -> dict[str, str]:
     return {"max_flow": "max_flow_needed_for_underfloor"}
 
 
-def circuit_alarm_error(circuit: Mapping[str, Any], advanced: bool) -> dict[str, str]:
-    """The too-hot alarm must lie above the circuit's maximum (decision 10). At the simple level
-    its field is hidden: the maximum's field says it."""
+def circuit_alarm_error(circuit: Mapping[str, Any]) -> dict[str, str]:
+    """The too-hot alarm must lie above the circuit's maximum (decision 10). The circuit's form
+    does not show the alarm — "Faults and safety" does (I15.4) —: the maximum's field says it."""
     maximum, alarm = circuit.get("max_flow"), circuit.get(MAX_FLOW_ALARM)
     if maximum is None or alarm is None or alarm > maximum:
         return {}
-    return {MAX_FLOW_ALARM if advanced else "max_flow": "max_flow_alarm_not_above_max"}
+    return {"max_flow": "max_flow_alarm_not_above_max"}
 
 
 # I8 (decision F3): a circuit run by other automation's request — on while it asks — and the
@@ -1628,39 +1874,6 @@ _CIRCUIT_ENTITY_FIELDS: Mapping[str, EntityFilter] = {
 # convectors; the only circuit takes every room (I12.11).
 AREA = "area"
 EMITTER_LISTS = tuple(CIRCUIT_EMITTERS)
-
-
-def monitor_schema(options: dict[str, Any]) -> vol.Schema:
-    """The analysis's thresholds where they can work: the flue-gas limits as I7 has them — a
-    condensing boiler's, with a flue-gas signal. Every other judgement has its value in the code
-    (I14.14, the owner's decision of 2026-11-29). A hidden value is kept (A3)."""
-    monitor = options.get(MONITOR, {})
-    if not flue_gas_limits_shown(options):
-        return vol.Schema({})
-    # I6 (decision 7): a condensing boiler's only — the alarm is off for any other.
-    return vol.Schema(
-        _limit(
-            monitor,
-            "flue_gas_warning",
-            FLUE_GAS_CONDENSING_BAND.warning,
-            *MONITOR_BOUNDS["flue_gas_warning"],
-            "°C",
-        )
-        | _limit(
-            monitor,
-            "flue_gas_alarm",
-            FLUE_GAS_CONDENSING_BAND.alarm,
-            *MONITOR_BOUNDS["flue_gas_alarm"],
-            "°C",
-        )
-    )
-
-
-def _limit(
-    current: dict[str, Any], key: str, default: float | None, low: float, high: float, unit: str
-) -> dict[Any, Any]:
-    """A flue-gas limit, in whole degrees, offered at its default."""
-    return {vol.Required(key, default=current.get(key, default)): _number(low, high, 1.0, unit)}
 
 
 # --- control ----------------------------------------------------------------------------------
@@ -1800,9 +2013,10 @@ def signal_shown(
     simple: bool,
     answers: Mapping[str, Any] | None = None,
 ) -> bool:
-    """Whether the signals step shows a signal: by the level, by the heat source, and for a
-    relay read through nothing else, only what it can read (I8, decision D4). ``answers``: the
-    form's answers so far."""
+    """Whether a panel shows a signal: by the level, by the heat source, and for a relay read
+    through nothing else, only what it can read (I8, decision D4). ``panel_signals`` asks the
+    hot-water ones only where the boiler heats hot water (I14.20) and the gas meter with gas use
+    (I14.7). ``answers``: the form's answers so far."""
     source = stored_heat_source(options)
     if source is not None and key in _SIGNALS_NOT_FOR.get(source, ()):
         return False
@@ -1812,8 +2026,6 @@ def signal_shown(
         and key not in RELAY_SIGNALS
     ):
         return False
-    if key in HOT_WATER_FIELDS and not heats_hot_water(options):
-        return False  # I14.20: a boiler known to heat no hot water
     if key in WIRED_THERMOSTAT_SIGNALS and not thermostat_possible(options):
         return False  # I14.6 (N5): the gateway's terminals hold nothing
     if key == BOILER_POWER and stored_connection(options) not in (None, Connection.RELAY):
@@ -1822,19 +2034,7 @@ def signal_shown(
         return True  # control checks its writes against them, at any level (I8.5b)
     if key == CH_ENABLED:
         return False  # control's read-back only: a value kept where it is not asked (A3)
-    if key == GAS_METER_KEY:
-        return False  # I14.7: asked with gas use, in the boiler step; a stored one is kept
     return simple or options.get(LEVEL) == LEVEL_ADVANCED
-
-
-# I14.20: the hot-water fields, asked where the boiler may heat hot water.
-HOT_WATER_FIELDS = (
-    "dhw_temperature",
-    "dhw_setpoint",
-    "dhw_enabled",
-    "dhw_hysteresis",
-    *HOT_WATER_CONTROLS,
-)
 
 
 def heats_hot_water(options: Mapping[str, Any]) -> bool:
@@ -1940,11 +2140,14 @@ def gas_error(options: Mapping[str, Any], user_input: Mapping[str, Any]) -> dict
     return {GAS_METER_KEY: "gas_meter_in_another_role"} if meter in others else {}
 
 
-def flue_gas_limits_shown(options: Mapping[str, Any]) -> bool:
+def flue_gas_limits_shown(
+    options: Mapping[str, Any], answers: Mapping[str, Any] | None = None
+) -> bool:
     """A condensing boiler's, or one never declared otherwise (as before), with a flue-gas
-    sensor mapped — the limits judge it (I7, decision 4)."""
+    sensor mapped — the limits judge it (I7, decision 4). ``answers``: "Faults and safety"'s so
+    far."""
     condensing = _stored_boiler(options).get("condensing") is not False
-    return condensing and "flue_gas" in _stored_signals(options)
+    return condensing and _mapped_now(options, "flue_gas", FAULTS, answers)
 
 
 def stored_connection(options: Mapping[str, Any]) -> Connection | None:
@@ -2382,35 +2585,15 @@ def apply_control_relay(options: dict[str, Any], user_input: dict[str, Any]) -> 
 
 
 def control_behaviour_schema(
-    options: dict[str, Any], suggested: Mapping[str, str] | None = None
+    options: Mapping[str, Any], suggested: Mapping[str, str] | None = None
 ) -> vol.Schema:
-    """The "Control behaviour" item (I8, decision H3), one form for both modes: the helper VT's
-    central boiler switches at every level (I12), with VT's two thresholds the Boiler page shows
-    (I14.12, ``vt_threshold_fields``; ``suggested``: the entities Home Assistant's registry
-    holds); at the advanced level with full control also the "off" setpoint where "off" is
-    written as a low setpoint — not with a heating switch, nor where "off" is the connection's
-    own, as EMS-ESP's 0 (I8, decision H3). The ramp and the decision interval are the Boiler
-    page's (I14.12, ``page_schema``)."""
-    control = options.get(CONTROL, {})
-    fields: dict[Any, Any] = {**vt_helper_field(control), **vt_threshold_fields(control, suggested)}
-
-    def required(key: str, field: Any) -> dict[Any, Any]:
-        return {vol.Required(key, default=control.get(key, CONTROL_DEFAULTS[key])): field}
-
-    if not _advanced(options):
-        # S-49 at the simple level: "off" next to a hand-back value that returns the boiler to
-        # its own control is refused at the save, which comes back here — shown, to be fixed.
-        if not _relay_path(options) and hand_back_value_problem(
-            options, "off_setpoint_near_hand_back_value"
-        ):
-            fields |= required("off_setpoint", _number(*CONTROL_BOUNDS["off_setpoint"], 0.5, "°C"))
-        return vol.Schema(fields)
-
-    if _relay_path(options):
-        return vol.Schema(fields)
-    if not fixed_off(options) and not heating_writes(control):
-        fields |= required("off_setpoint", _number(*CONTROL_BOUNDS["off_setpoint"], 0.5, "°C"))
-    return vol.Schema(fields)
+    """The "Link with Versatile Thermostat" item (I8, decision H3; I15.4, the owner's decision
+    5): the helper VT's central boiler switches, at every level and on every path (I12), with
+    VT's two thresholds the Boiler page shows (I14.12, ``vt_threshold_fields``; ``suggested``:
+    the entities Home Assistant's registry holds). The "off" setpoint is the control mode's now
+    (``mode_schema``); the ramp and the decision interval are the Boiler page's (I14.12)."""
+    control = _mapping(options.get(CONTROL))
+    return vol.Schema({**vt_helper_field(control), **vt_threshold_fields(control, suggested)})
 
 
 RETURN_KEY = "return_after_outside_change"
@@ -2474,8 +2657,8 @@ def confirm_blocking_schema() -> vol.Schema:
 CONTROL_STEP_KEYS = ("write_path",)
 # Where a problem the first control step finds is fixed, when it asks nothing (I8.5b).
 _CONTROL_PROBLEM_STEPS = {
-    "confirmed_entity_missing": "signals",
-    "thermostat_setpoint_same_as_read_back": "signals",
+    "confirmed_entity_missing": HEATING,
+    "thermostat_setpoint_same_as_read_back": HEATING,
     "interface_not_answered": INTERFACE,
 }
 
@@ -2874,7 +3057,6 @@ def _outside(value: Any, bounds: tuple[float | None, float | None]) -> bool:
 
 # --- applying user input ----------------------------------------------------------------------
 
-BOILER_KEYS = ("class", "dhw", "condensing", "modulation_scale", "bypass")
 # The owner's decision of 2026-11-30: the boiler's facts the monitor's alarms follow, each optional.
 BOILER_FACT_KEYS = (ANTI_CYCLING, IGNITION_TRIES)
 BOILER_PARAMETER_KEYS = (
@@ -2886,31 +3068,6 @@ BOILER_PARAMETER_KEYS = (
 )
 
 
-def apply_signals(options: dict[str, Any], user_input: dict[str, Any]) -> None:
-    """The signals step's answers. A relay read through nothing else keeps only what it can read
-    (I8, decision D4): the other boiler signals go. A signal no longer mapped takes its age limit
-    with it (D7)."""
-    signals = _stored_signals(options)
-    relay = stored_connection(options) is Connection.RELAY
-    reads = relay_reads_boiler(options, user_input)
-    for key, (_filter, simple) in SIGNAL_FIELDS.items():
-        if signal_shown(options, key, simple, user_input):  # one not shown keeps what is stored
-            if user_input.get(key):
-                signals[key] = user_input[key]
-            else:
-                signals.pop(key, None)
-        elif relay and not reads and key not in RELAY_SIGNALS:
-            signals.pop(key, None)
-    options[SIGNALS] = signals
-    options[WEATHER] = user_input.get(WEATHER) or None
-    if relay:
-        options[BOILER] = {**_stored_boiler(options), RELAY_READS: reads}
-    freshness = options.get(FRESHNESS)
-    if isinstance(freshness, Mapping):
-        kept = set(_freshness_keys(options))
-        options[FRESHNESS] = {k: v for k, v in freshness.items() if k in kept}
-
-
 def read_back_error(options: Mapping[str, Any], user_input: Mapping[str, Any]) -> dict[str, str]:
     """The setpoint the boiler received is not the thermostat's own request (PB-70): with a
     gateway's thermostat, its own entity is the "Boiler interface"'s (I8.5b)."""
@@ -2920,84 +3077,67 @@ def read_back_error(options: Mapping[str, Any], user_input: Mapping[str, Any]) -
     return {}
 
 
-def signal_fields(
-    options: dict[str, Any], answers: Mapping[str, Any] | None = None
+def panel_entity_fields(
+    options: Mapping[str, Any], panel: str, answers: Mapping[str, Any] | None = None
 ) -> dict[str, EntityFilter]:
-    """The signals step's entity fields at the options' level, and what each takes."""
-    fields: dict[str, EntityFilter] = {
-        key: filter_
-        for key, (filter_, simple) in SIGNAL_FIELDS.items()
-        if signal_shown(options, key, simple, answers)
-    }
-    fields[WEATHER] = {"domain": "weather"}  # no signal: it may be any weather entity
+    """A panel's entity fields as its form shows them, and what each takes (P-79) — the
+    weather any weather entity: it is no signal."""
+    fields: dict[str, EntityFilter] = {}
+    for key in panel_fields(options, panel, answers):
+        if key in SIGNAL_FIELDS:
+            fields[key] = SIGNAL_FIELDS[key][0]
+        elif key == WEATHER:
+            fields[key] = {"domain": "weather"}
     return fields
 
 
-def shared_signal_error(options: dict[str, Any], user_input: dict[str, Any]) -> dict[str, str]:
-    """X5.2 (P-16, T-32): one entity feeds one signal — no pair may share one in 0.2.2
-    (provisional, K4). Refused on the later field in the form's order; where that field is not
-    shown at this level (a stored advanced signal), on the earlier one, which is. A field left
-    empty is never a duplicate. The other field of the pair is ``shared_with``'s."""
-    candidate = copy.deepcopy(options)
-    apply_signals(candidate, user_input)
-    shown = set(signal_fields(options, user_input))
+def _shared_pair(
+    options: Mapping[str, Any], panel: str, user_input: Mapping[str, Any]
+) -> tuple[str, str] | None:
+    """The first two signals, in the signals' precedence, that one entity would feed with
+    ``panel``'s answers, one of them the panel's own; ``None`` without such a pair."""
+    candidate = copy.deepcopy(dict(options))
+    apply_panel(candidate, panel, user_input)
+    own = set(PANEL_SIGNALS[panel])
     owner: dict[str, str] = {}
     for key in SIGNAL_FIELDS:
         entity = candidate[SIGNALS].get(key)
         if not entity:
             continue
         first = owner.setdefault(str(entity), key)
-        if first != key:
-            field = key if key in shown else first if first in shown else "base"
-            return {field: "entity_for_two_signals"}
-    return {}
+        if first != key and own & {first, key}:
+            return first, key
+    return None
 
 
-def shared_with(options: dict[str, Any], user_input: dict[str, Any]) -> str | None:
+def shared_signal_error(
+    options: Mapping[str, Any], user_input: Mapping[str, Any], panel: str
+) -> dict[str, str]:
+    """X5.2 (P-16, T-32): one entity feeds one signal — no pair may share one in 0.2.2
+    (provisional, K4). Refused on the later field in the signals' order; where that field is
+    not shown in this panel (a stored advanced signal, another panel's), on the earlier one,
+    which is. A field left empty is never a duplicate. I15.4: a pair of other panels' signals
+    is theirs to refuse. The other field of the pair is ``shared_with``'s."""
+    pair = _shared_pair(options, panel, user_input)
+    if pair is None:
+        return {}
+    first, later = pair
+    shown = set(panel_entity_fields(options, panel, user_input))
+    field = later if later in shown else first if first in shown else "base"
+    return {field: "entity_for_two_signals"}
+
+
+def shared_with(
+    options: Mapping[str, Any], user_input: Mapping[str, Any], panel: str
+) -> str | None:
     """I14.6 (N21): of the pair ``shared_signal_error`` refuses, the field the error does not
     stand on — the one its text names; ``None`` without a pair."""
-    candidate = copy.deepcopy(options)
-    apply_signals(candidate, user_input)
-    errors = shared_signal_error(options, user_input)
-    if not errors:
+    pair = _shared_pair(options, panel, user_input)
+    if pair is None:
         return None
-    on = next(iter(errors))
-    entity = candidate[SIGNALS].get(on) if on != "base" else None
-    pair = [key for key in SIGNAL_FIELDS if entity and candidate[SIGNALS].get(key) == entity]
+    on = next(iter(shared_signal_error(options, user_input, panel)))
     others = [key for key in pair if key != on]
-    return others[0] if others else None
-
-
-def apply_boiler(options: dict[str, Any], user_input: dict[str, Any]) -> None:
-    """The boiler step's answers: each parameter it shows set, or dropped where left empty; a
-    hidden one kept (I8, decision A3)."""
-    shown = boiler_parameters_shown(options, user_input)
-    boiler = dict(options.get(BOILER, {}))
-    boiler.update({k: user_input[k] for k in BOILER_KEYS if k in user_input})
-    if GAS_USE in user_input and gas_offered(options):  # I14.7: off keeps what is stored (A3)
-        boiler[GAS_USE] = user_input[GAS_USE] is True
-        if boiler[GAS_USE]:
-            signals = _stored_signals(options)
-            if user_input.get(GAS_METER_KEY):
-                signals[GAS_METER_KEY] = user_input[GAS_METER_KEY]
-            else:
-                signals.pop(GAS_METER_KEY, None)
-            options[SIGNALS] = signals
-    # The boiler's facts it shows (the owner's decision of 2026-11-30): set, or dropped where
-    # left empty; a hidden one kept (A3).
-    facts = boiler_facts_shown(options)
-    _set_or_drop(boiler, user_input, tuple(k for k in BOILER_FACT_KEYS if k in facts))
-    options[BOILER] = boiler
-    params = dict(options.get(PARAMETERS, {}))
-    _set_or_drop(params, user_input, tuple(k for k in BOILER_PARAMETER_KEYS if k in shown))
-    options[PARAMETERS] = params
-    monitor = dict(options.get(MONITOR, {}))
-    if pressure_limits_shown(options):  # not shown: kept (I7)
-        _set_or_drop(monitor, user_input, PRESSURE_KEYS)
-    if monitor:
-        options[MONITOR] = monitor
-    else:
-        options.pop(MONITOR, None)  # no section where nothing is set: the defaults apply
+    return others[0] if len(others) == 1 else None
 
 
 def circuit_from_input(
@@ -3008,9 +3148,9 @@ def circuit_from_input(
 ) -> dict[str, Any]:
     """A circuit as the options store it: each field ``shown`` (all where ``None``) as answered,
     a hidden one as stored (I8, decision A3). With a maximum, its too-hot alarm (decision 10):
-    as entered where shown, else as stored; where none is given, the pre-fill — the maximum
-    + 5 K and 10 min — so never empty, and not changed by itself later. Without a maximum, no
-    alarm."""
+    as entered where shown — "Faults and safety" asks it since I15.4, so the circuit's form
+    keeps the one stored —; where none is given, the pre-fill — the maximum + 5 K and 10 min —
+    so never empty, and not changed by itself later. Without a maximum, no alarm."""
     current = current or {}
     circuit: dict[str, Any] = {"id": circuit_id, "control": user_input["control"]}
     for key in (
@@ -3066,19 +3206,6 @@ def _circuit_alarm_hidden(circuit: Mapping[str, Any]) -> bool:
     )
 
 
-def apply_monitor(options: dict[str, Any], user_input: dict[str, Any]) -> None:
-    """The monitor step's answers; what it does not show is kept — the thresholds that cannot
-    work now (I8, A3), and the pressure limits the boiler step asks (I6)."""
-    stored = options.get(MONITOR)
-    shown = {str(marker) for marker in monitor_schema(options).schema}
-    kept = (
-        {key: value for key, value in stored.items() if key not in shown}
-        if isinstance(stored, Mapping)
-        else {}
-    )
-    options[MONITOR] = {**kept, **user_input}
-
-
 # The pressure limits, facts about the boiler (I6): "restore defaults" keeps them, as it keeps the
 # facts (P-65).
 MONITOR_KEPT = PRESSURE_KEYS
@@ -3117,9 +3244,9 @@ def _differ(values: dict[str, Any], defaults: dict[str, Any], keys: Any) -> bool
     return any(key in values and values[key] != defaults.get(key, _MISSING) for key in keys)
 
 
-# The signals that show every boiler and monitor field but the flue-gas limits, whose stored
-# values count as set (I8, decisions E1 and E4).
-_SHOWING_EVERY_FIELD = dict.fromkeys(("flame", "return", "modulation", "pump_running"), "-")
+# The advanced fields' defaults in the boiler section: the modulation's meaning and the bypass
+# (Heating). The flue-gas limits stored count as set, whatever their value (I8, E4).
+_BOILER_DEFAULTS = {"modulation_scale": ModulationScale.RANGE.value, "bypass": False}
 
 
 def has_hidden_advanced(options: dict[str, Any]) -> bool:
@@ -3136,19 +3263,14 @@ def has_hidden_advanced(options: dict[str, Any]) -> bool:
     alarm_defaults = _schema_defaults(control_alarms_schema(advanced))
     control_defaults = (
         curve_defaults
-        | _schema_defaults(control_behaviour_schema(advanced))
+        | {OFF_SETPOINT: CONTROL_DEFAULTS[OFF_SETPOINT]}
         # I14.12: the ramp and the interval, the Boiler page's at the advanced level.
         | {key: CONTROL_DEFAULTS[key] for key in PACE_KEYS}
         | {RETURN_KEY: alarm_defaults[RETURN_KEY], RETURN_SWITCH_KEY: False}
     )
     return bool(
         any(key in options.get(SIGNALS, {}) for key in ADVANCED_SIGNALS)
-        or _differ(
-            options.get(BOILER, {}),
-            # Every field's default: with the signals that show them (I8, decision E1).
-            _schema_defaults(boiler_schema(advanced | {SIGNALS: _SHOWING_EVERY_FIELD})),
-            ("modulation_scale", "bypass"),
-        )
+        or _differ(options.get(BOILER, {}), _BOILER_DEFAULTS, _BOILER_DEFAULTS)
         or any(
             key in params
             for key in (
@@ -3160,11 +3282,7 @@ def has_hidden_advanced(options: dict[str, Any]) -> bool:
         or len(circuits) > 1
         or any("flow_entity" in c for c in circuits)
         or any(_circuit_alarm_hidden(c) for c in circuits)
-        or _differ(
-            monitor,
-            _schema_defaults(monitor_schema({SIGNALS: _SHOWING_EVERY_FIELD})),
-            [key for key in monitor if key not in PRESSURE_KEYS],  # the boiler step's (I6)
-        )
+        or any(key not in PRESSURE_KEYS for key in monitor)  # the flue gas's (Faults and safety)
         or _differ(
             control, control_defaults, [k for k in CONTROL_ADVANCED_KEYS if k != "alarm_reactions"]
         )
@@ -3192,22 +3310,21 @@ def validate_problem(options: dict[str, Any]) -> tuple[str, str | None] | None:
 
 
 _PROBLEM_STEPS = {
-    "missing_signal": "signals",
+    "missing_signal": HEATING,
     "no_circuit": "circuit",
     "duplicate_circuit": "circuit",
     "unknown_circuit": "circuit",
     "fixed_temperature_missing": "circuit",
     "duplicate_zone": "circuit",
     "duplicate_device": "circuit",
-    "alarm_limits_out_of_order": "monitor",
+    "alarm_limits_out_of_order": FAULTS,  # I15.4: every limit of the monitor's is there
     # A stored value this version does not know: its section's step (P-70).
-    "invalid_boiler": "boiler",
+    "invalid_boiler": HEATING,
     "invalid_circuit": "circuit",
-    "invalid_monitor": "monitor",
-    "invalid_freshness": "freshness",
-    "invalid_signals": "signals",
-    "invalid_parameters": "boiler",
-    "unreadable_options": "signals",
+    "invalid_monitor": FAULTS,
+    "invalid_signals": HEATING,
+    "invalid_parameters": GAS_POWER,
+    "unreadable_options": HEATING,
     "invalid_control": "control",
     # I6 (decision 12): an answer of the first panels this version cannot read.
     "invalid_connection": "connection",
@@ -3216,9 +3333,20 @@ _PROBLEM_STEPS = {
     "hand_back_pending": "control",
     "control_holds_boiler": "control",
     # Found at the save: a later step lowered a maximum under the hand-back value, or moved
-    # "off" next to it.
+    # "off" next to it — the control mode's since I15.4.
     "hand_back_value_above_max": "control_entity",
-    "off_setpoint_near_hand_back_value": "control_behaviour",
+    "off_setpoint_near_hand_back_value": "mode",
+}
+# I15.4: where each of the boiler section's values is asked now, where it is not the connection's
+# or the mode's.
+_BOILER_KEY_STEPS = {
+    "modulation_scale": HEATING,
+    "bypass": HEATING,
+    RELAY_READS: HEATING,
+    DHW_PRIORITY: HOT_WATER,
+    ANTI_CYCLING: FAULTS,
+    IGNITION_TRIES: FAULTS,
+    GAS_USE: GAS_POWER,
 }
 
 
@@ -3239,36 +3367,49 @@ def _hand_back_answer(data: Mapping[str, Any], key: str) -> Any:
 
 def problem_step(code: str, subject: str | None) -> str:
     """The step where the user can fix a problem the last check found."""
-    if code == "implausible_parameter":
-        return "boiler"  # the boiler's are the only parameters entered (I14.11)
+    if code in ("implausible_parameter", "invalid_parameters"):
+        # The boiler's are the only parameters entered (I14.11): the highest heating setpoint
+        # is Heating's, the others Gas and power's (I15.4).
+        return HEATING if subject == "max_ch_setpoint" else GAS_POWER
     if subject in MODE_STEP_SUBJECTS and code in ("invalid_boiler", "invalid_connection"):
         return "mode"  # I8 (decision D1): the mode panel is a menu item of its own
-    if code == "invalid_boiler" and subject in PANEL_BOILER_KEYS:
-        return "connection"  # I6: the class and the hot water follow the connection's panel
-    if code in ("invalid_monitor", "alarm_limits_out_of_order") and subject in (
-        *PRESSURE_KEYS,
-        "pressure_high",
-    ):
-        return "boiler"  # I6: the pressure limits are the boiler step's
-    return _PROBLEM_STEPS.get(code, "signals")
+    if code in ("invalid_boiler", "invalid_connection") and subject in PANEL_BOILER_KEYS:
+        return "connection"  # I6: the class and the hot water follow it; I15.4: the technology
+    if code in ("invalid_boiler", "invalid_connection") and subject in _BOILER_KEY_STEPS:
+        return _BOILER_KEY_STEPS[subject]
+    return _PROBLEM_STEPS.get(code, HEATING)
 
 
 # --- the menu (I7) ------------------------------------------------------------------------------
 
 # The texts the menu reads into its description: what is left, what to fix, what changed.
 MENU_STATE = "menu_state"
+# I15.4 (the owner's decision 8): the placeholder that opens each form's description with what
+# the plugin sees now (``settings_state``).
+NOW = "now"
 # I14.4: the setup in two parts — these sections, where shown, make the entry; the others may
 # wait, and the options' sections left since the setup are kept here until confirmed there.
-SETUP_FIRST = ("connection", "mode", "name", INTERFACE, "signals", "boiler")
+# I15.4: the boiler's panels are the first part, as "Boiler signals" and "Boiler" were.
+SETUP_FIRST = ("name", "connection", "mode", INTERFACE, *PANELS)
+# I15.4: a section an earlier version left for later, as this one names it; one it no longer has
+# is not named.
+_LEFT_RENAMED = {"monitor": FAULTS}
 _SECTION_OF_STEP = {
     "level_hidden": "level",
 }
 
 
 # I8 (decision H): control's menu items, each one form, in the menu's order — the control
-# device, the heating curve, the control behaviour, the alarm reactions. Frost protection is VT's
-# (I12.10, decision 4): its item went.
+# device, the heating curve, the link with VT, what happens when the boiler does not listen or
+# another controller drives it. Frost protection is VT's (I12.10, decision 4): its item went.
 CONTROL_ITEMS = ("control", "control_curve", "control_behaviour", "control_alarms")
+# I15.4: the menu, in its order (the owner's decisions 1–8 of 2026-11-30) — the level of detail
+# ("General") first, then how the boiler is connected, the boiler's panels, the circuits, and
+# control, its mode among its items. The setup asks its name with the level.
+SECTIONS = (
+    "connection", INTERFACE, *PANELS, "circuit",
+    "control", "mode", "control_curve", "control_behaviour", "control_alarms",
+)  # fmt: skip
 # The forms an item opens after its first: the device's, by the write path; the alarms' second
 # confirmation.
 _CONTROL_ITEM_OF_STEP = {
@@ -3317,11 +3458,10 @@ def control_offered(options: Mapping[str, Any]) -> bool:
 
 
 def section_shown(options: Mapping[str, Any], section: str) -> bool:
-    """A section that does not apply is not on the menu (decision 2): the monitor's thresholds
-    at the simple level (I8, decision E2) and where no flue-gas limit is asked (I14.14), the
-    interface where it asks nothing, control as above."""
-    if section == "monitor":  # I14.14: only the flue-gas limits are asked
-        return options.get(LEVEL) == LEVEL_ADVANCED and flue_gas_limits_shown(options)
+    """A section that does not apply is not on the menu (decision 2): a panel of the boiler's
+    that asks nothing (I15.4), the interface where it asks nothing, control as above."""
+    if section in PANELS:
+        return panel_shown(options, section)
     if section == INTERFACE:
         return bool(interface_fields(options))  # where there is something to ask (I8, D2)
     if section in CONTROL_ITEMS:
@@ -3352,8 +3492,9 @@ class _Steps:
     _confirmed: set[str]  # the sections confirmed in this flow
     _mode_due = False  # the mode must be answered again after the connection (I8, D1)
     _interface_draft: dict[str, Any] | None = None  # the interface form's answers so far (A2)
-    _signals_draft: dict[str, Any] | None = None  # the signals form's answers so far (A2)
-    _boiler_draft: dict[str, Any] | None = None  # the boiler form's answers so far (I14.7)
+    _connection_draft: dict[str, Any] | None = None  # the connection's answers so far (I15.4)
+    _mode_draft: dict[str, Any] | None = None  # the mode's answers so far (I15.4)
+    _panel_drafts: dict[str, dict[str, Any]]  # each panel's answers so far (A2, I15.4)
     _shared_with: str | None = None  # I14.6: the other field of a pair sharing an entity
     _circuit_draft: dict[str, Any] | None = None  # the circuit form's answers so far (A2)
     _circuit_warned: dict[str, Any] | None = None  # the circuit last warned of, as answered
@@ -3392,7 +3533,12 @@ class _Steps:
             None,
         )
 
-    def _form(
+    async def _async_now(self, step_id: str) -> str:
+        """I15.4 (the owner's decision 8): the line of what the plugin sees now that opens the
+        form ``step_id``; the setup has none — the plugin is not running yet."""
+        return ""
+
+    async def _async_form(
         self,
         step_id: str,
         data_schema: vol.Schema,
@@ -3407,7 +3553,11 @@ class _Steps:
         # text names (its description, a field's, an error) as a placeholder in it.
         system = self._system_unit()
         data_schema, self._shown = in_system_unit(data_schema, system)
-        placeholders = {**text_placeholders(system), **kwargs.pop("description_placeholders", {})}
+        placeholders = {
+            **text_placeholders(system),
+            NOW: await self._async_now(step_id),
+            **kwargs.pop("description_placeholders", {}),
+        }
         result: ConfigFlowResult = self.async_show_form(  # type: ignore[attr-defined]
             step_id=step_id,
             data_schema=data_schema,
@@ -3432,10 +3582,7 @@ class _Steps:
         return answers_in_own_units(user_input, shown, self._system_unit())
 
     def _problem_step(self, code: str, subject: str | None) -> str:
-        step = problem_step(code, subject)
-        if not hasattr(self, f"async_step_{step}"):
-            step = "signals"  # a section this flow does not have (the setup has no freshness)
-        return step
+        return problem_step(code, subject)
 
     async def _back_to_problem(self, code: str, subject: str | None) -> ConfigFlowResult:
         """The answers stay: the step that can fix the problem is shown again, with it."""
@@ -3481,29 +3628,84 @@ class _Steps:
     async def async_step_connection(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """The first panel (I6): how the boiler is connected, the heat source, the boiler type.
-        The mode follows at once where it must be answered again (I8, decision D1;
-        ``mode_due``); the interface's own questions are an item of their own (D2)."""
+        """The first panel (I6): how the boiler is connected, the heat source, the boiler type
+        and — I15.4 — its technology, shown again where the heat source revealed it (A2). The
+        mode follows at once where it must be answered again (I8, decision D1; ``mode_due``);
+        the interface's own questions are an item of their own (D2)."""
         if user_input is not None:
-            before = _stored_boiler(self.options)
-            asked_before = {key: before.get(key) for key in (HEAT_SOURCE, BOILER_TYPE)}
+            draft, self._connection_draft = self._connection_draft, dict(user_input)
+            before = _fields_of(connection_schema(self.options, draft))
+            if _fields_of(connection_schema(self.options, user_input)) - before:
+                return await self._async_form(
+                    step_id="connection", data_schema=connection_schema(self.options, user_input)
+                )
             apply_connection(self.options, user_input)
-            self._mode_due = mode_due(self.options, asked_before)
+            self._connection_draft = None
+            self._mode_due = mode_due(self.options)
             return await self._after("connection")
-        return self._form(step_id="connection", data_schema=connection_schema(self.options))
+        return await self._async_form(
+            step_id="connection",
+            data_schema=connection_schema(self.options, self._connection_draft),
+        )
 
     async def async_step_mode(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """The second panel (I6), a menu item of its own (I8, decision D1): the control mode the
-        connection can do, condensing and the hot-water priority where they apply."""
+        """The control mode, a menu item of its own (I8, decision D1): the mode the connection
+        can do and — I15.4 — the "off" setpoint where it applies, shown again where a mode
+        revealed it (A2) and checked as "Control behaviour" checked it."""
+        user_input = self._own_units(user_input)  # I14.13
+        errors: dict[str, str] = {}
         if user_input is not None:
-            if CONTROL_ON in user_input:
-                self._note_wish(bool(user_input[CONTROL_ON]))
-            apply_mode(self.options, user_input)
-            self._mode_due = False
-            return await self._after("mode")
-        return self._form(
-            step_id="mode", data_schema=mode_schema(self.options, self._control_on_shown())
+            draft, self._mode_draft = self._mode_draft, dict(user_input)
+            before = _fields_of(mode_schema(self.options, None, draft))
+            if _fields_of(mode_schema(self.options, None, user_input)) - before:
+                return await self._async_form(
+                    step_id="mode",
+                    data_schema=mode_schema(self.options, self._control_on_shown(), user_input),
+                )
+            errors = self._off_setpoint_errors(user_input)
+            if not errors:
+                if CONTROL_ON in user_input:
+                    self._note_wish(bool(user_input[CONTROL_ON]))
+                apply_mode(self.options, user_input)
+                self._mode_due = False
+                self._mode_draft = None
+                return await self._after("mode")
+        return await self._async_form(
+            step_id="mode",
+            data_schema=mode_schema(self.options, self._control_on_shown(), self._mode_draft),
+            errors=errors,
         )
+
+    def _off_setpoint_errors(self, user_input: Mapping[str, Any]) -> dict[str, str]:
+        """The "off" setpoint as answered (I15.4: "Control behaviour" checked it before): within
+        what the setpoint entity takes and at least 1 K below the lowest water temperature where
+        it is written as a setpoint (P-43; PB-69: with a heating switch it is never written as
+        one); never next to a hand-back value that returns the boiler to its own control
+        (S-49)."""
+        if OFF_SETPOINT not in user_input:
+            return {}
+        control = _mapping(self.options.get(CONTROL))
+        off = float(user_input[OFF_SETPOINT])
+        hard_min = float(control.get("hard_min", CONTROL_DEFAULTS["hard_min"]))
+        as_setpoint = not heating_writes(control)
+        if as_setpoint and _outside(off, self._setpoint_bounds()):
+            return {OFF_SETPOINT: "off_setpoint_outside_entity_range"}
+        if as_setpoint and off_too_close_to_lowest(off, hard_min):
+            return {OFF_SETPOINT: "off_setpoint_not_below_hard_min"}
+        candidate = copy.deepcopy(self.options)
+        apply_mode(candidate, dict(user_input))
+        if hand_back_value_problem(candidate, "off_setpoint_near_hand_back_value"):
+            return {OFF_SETPOINT: "off_setpoint_near_hand_back_value"}
+        return {}
+
+    def _setpoint_bounds(self) -> tuple[float | None, float | None]:
+        """What the picked setpoint entity accepts; nothing to check on the gateway paths."""
+        hass: HomeAssistant = self.hass  # type: ignore[attr-defined]
+        control = _mapping(self.options.get(CONTROL))
+        entity = control.get("setpoint_entity")
+        if control.get("write_path") != WritePath.ENTITY or not entity:
+            return None, None
+        return read_bounds(hass, entity)
 
     def _control_on_shown(self) -> bool | None:
         """The wish to control the "Control mode" item shows; ``None``: not shown (I11.1)."""
@@ -3512,74 +3714,140 @@ class _Steps:
     def _note_wish(self, wish: bool) -> None:
         """The wish answered in "Control mode", applied at "Save and finish" (I11.1)."""
 
-    async def async_step_signals(
+    # --- I15.4: the boiler's panels, each one form saved to the menu
+
+    async def async_step_heating(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
+        return await self._async_panel(HEATING, user_input)
+
+    async def async_step_hot_water(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        return await self._async_panel(HOT_WATER, user_input)
+
+    async def async_step_faults(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._async_panel(FAULTS, user_input)
+
+    async def async_step_gas_power(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        return await self._async_panel(GAS_POWER, user_input)
+
+    async def async_step_wired_thermostat(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        return await self._async_panel(WIRED_THERMOSTAT, user_input)
+
+    async def _async_panel(self, panel: str, user_input: dict[str, Any] | None) -> ConfigFlowResult:
+        """One of the boiler's panels (I15.4): its form shows itself again with the fields an
+        answer revealed (A2) — a relay read through another integration, a modulation, a pressure
+        sensor, gas use —; its answers are checked as the signals and the boiler steps checked
+        theirs (P-79), and saved to the menu."""
+        user_input = self._own_units(user_input)  # I14.13
         errors: dict[str, str] = {}
-        draft = self._signals_draft
+        draft = self._panel_drafts.get(panel)
         if user_input is not None:
-            shown = set(signal_fields(self.options, draft))
-            self._signals_draft = dict(user_input)
-            if set(signal_fields(self.options, user_input)) - shown:
-                # The relay's answer revealed fields: shown again with them (I8, A2, D4).
-                return self._form(
-                    step_id="signals",
-                    data_schema=signals_schema(self.options, None, user_input),
-                    description_placeholders=await self._async_signal_placeholders(),
-                )
-            modulation = user_input.get("modulation")
-            state = self.hass.states.get(modulation) if modulation else None  # type: ignore[attr-defined]
-            errors = entity_errors(self.hass, user_input, signal_fields(self.options, user_input))  # type: ignore[attr-defined]
-            unit = None if state is None else state.attributes.get("unit_of_measurement")
-            if not errors and unit not in (None, "%"):
-                errors = {"modulation": "modulation_not_percent"}  # e.g. a power sensor
+            shown = set(panel_fields(self.options, panel, draft))
+            self._panel_drafts[panel] = dict(user_input)
+            if set(panel_fields(self.options, panel, user_input)) - shown:
+                return await self._async_panel_form(panel, user_input)
+            errors = await self._async_panel_errors(panel, user_input)
             if not errors:
-                errors = unitless_temperature_errors(self.hass, user_input)  # type: ignore[attr-defined]
-            if not errors:
-                errors = (
-                    shared_signal_error(self.options, user_input)
-                    or read_back_error(self.options, user_input)
-                    or hot_water_control_error(self.hass, self.options, user_input)  # type: ignore[attr-defined]
-                )
-                self._shared_with = shared_with(self.options, user_input)
-            if not errors and (blocker := await self._async_hand_back_blocker()):
-                # What judges a hand-back's release cannot change now (PB-09, I8.5b).
-                candidate = copy.deepcopy(self.options)
-                apply_signals(candidate, user_input)
-                if key := self._changed_read_back(candidate, blocker):
-                    errors = {key: blocker}
-            if not errors:
-                apply_signals(self.options, user_input)
-                self._signals_draft = None
-                return await self._after("signals")
-        connection = stored_connection(self.options)
-        suggested: dict[str, str] = {}
-        boiler = _stored_boiler(self.options)
-        # Only where nothing is mapped yet: a signal the user cleared is not offered again.
-        if connection is Connection.OPENTHERM_GW and not _stored_signals(self.options):
-            suggested = gateway_entities(self.hass, GATEWAY_SIGNALS)  # type: ignore[attr-defined]
-        elif connection is Connection.OTGW_MQTT and not _stored_signals(self.options):
-            top, node = boiler.get("mqtt_top"), boiler.get("mqtt_node")
-            suggested = mqtt_entities(self.hass, top, node)  # type: ignore[attr-defined]
-        return self._form(
-            step_id="signals",
-            data_schema=signals_schema(self.options, suggested, user_input or draft),
+                apply_panel(self.options, panel, user_input)
+                self._panel_drafts.pop(panel, None)
+                return await self._after(panel)
+        return await self._async_panel_form(panel, user_input or draft, errors)
+
+    async def _async_panel_form(
+        self,
+        panel: str,
+        answers: Mapping[str, Any] | None,
+        errors: dict[str, str] | None = None,
+    ) -> ConfigFlowResult:
+        """A panel's form; the connection's entities suggested only when it is first shown."""
+        suggested = self._suggested(panel) if answers is None else None
+        return await self._async_form(
+            step_id=panel,
+            data_schema=panel_schema(self.options, panel, suggested, answers),
             errors=errors,
-            description_placeholders=await self._async_signal_placeholders(),
+            description_placeholders=await self._async_panel_placeholders(),
         )
 
-    async def _async_signal_placeholders(self) -> dict[str, str]:
-        """The signals form's description and its errors' words: the hint, and the other field
-        of a pair sharing an entity, by its label (I14.6, N21)."""
+    async def _async_panel_errors(
+        self, panel: str, user_input: Mapping[str, Any]
+    ) -> dict[str, str]:
+        """What a panel's answers need: each entity of the kind its field takes (P-79), the
+        modulation in percent, the lowest output below the highest, a temperature with its unit
+        in °F (I14.2), one entity for one signal (X5.2), the read-back not the thermostat's own
+        request (PB-70), a hot-water control no entity control uses nor VT's (I14.20), the
+        limits in order, the gas meter in no other role (I14.7), a circuit's too-hot alarm above
+        its maximum; and what judges a hand-back's release unchanged while one is owed or control
+        holds the boiler (PB-09, I8.5b)."""
+        hass: HomeAssistant = self.hass  # type: ignore[attr-defined]
+        modulation = user_input.get("modulation")
+        state = hass.states.get(modulation) if modulation else None
+        unit = None if state is None else state.attributes.get("unit_of_measurement")
+        low, high = user_input.get("boiler_min_power"), user_input.get("boiler_max_power")
+        fields = panel_entity_fields(self.options, panel, user_input)
+        errors = entity_errors(hass, user_input, fields)
+        if not errors and unit not in (None, "%"):
+            errors = {"modulation": "modulation_not_percent"}  # e.g. a power sensor
+        if not errors and low is not None and high is not None and low >= high:
+            errors = {"base": "min_power_not_below_max"}
+        errors = errors or (
+            unitless_temperature_errors(hass, user_input)
+            or shared_signal_error(self.options, user_input, panel)
+            or read_back_error(self.options, user_input)
+            or hot_water_control_error(hass, self.options, user_input)
+            or pressure_error(user_input)
+            or gas_error(self.options, user_input)
+            or circuit_alarm_errors(self.options, user_input)
+        )
+        self._shared_with = shared_with(self.options, user_input, panel)
+        if not errors and (blocker := await self._async_hand_back_blocker()):
+            # What judges a hand-back's release cannot change now (PB-09, I8.5b).
+            candidate = copy.deepcopy(self.options)
+            apply_panel(candidate, panel, user_input)
+            if key := self._changed_read_back(candidate, blocker):
+                errors = {key: blocker}
+        return errors
+
+    def _suggested(self, panel: str) -> dict[str, str]:
+        """The entities the connection names for a panel's signals (I6, decision 2): only where
+        none of the panel's own is mapped yet — one the user cleared beside another is not offered
+        again."""
+        hass: HomeAssistant = self.hass  # type: ignore[attr-defined]
+        stored = _stored_signals(self.options)
+        if any(key in stored for key in PANEL_SIGNALS[panel]):
+            return {}
+        connection = stored_connection(self.options)
+        found: dict[str, str] = {}
+        if connection is Connection.OPENTHERM_GW:
+            found = gateway_entities(hass, GATEWAY_SIGNALS)
+        elif connection is Connection.OTGW_MQTT:
+            boiler = _stored_boiler(self.options)
+            found = mqtt_entities(hass, boiler.get("mqtt_top"), boiler.get("mqtt_node"))
+        return {key: entity for key, entity in found.items() if SIGNAL_PANEL[key] == panel}
+
+    async def _async_panel_placeholders(self) -> dict[str, str]:
+        """A panel's description and its errors' words: Heating's hint, the other field of a
+        pair sharing an entity by its label (I14.6, N21) — in the panel that asks it — and each
+        circuit's name for its too-hot alarm."""
         other = ""
         if self._shared_with is not None:
             hass: HomeAssistant = self.hass  # type: ignore[attr-defined]
             labels = await async_get_translations(
                 hass, hass.config.language, self._CATEGORY, [DOMAIN]
             )
-            key = f"component.{DOMAIN}.{self._CATEGORY}.step.signals.data.{self._shared_with}"
+            home = SIGNAL_PANEL[self._shared_with]
+            key = f"component.{DOMAIN}.{self._CATEGORY}.step.{home}.data.{self._shared_with}"
             other = labels.get(key, self._shared_with)
-        return {"hint": await self._async_signal_hint(), "other_signal": other}
+        return {
+            "hint": await self._async_signal_hint(),
+            "other_signal": other,
+            **circuit_placeholders(self.options),
+        }
 
     async def _async_signal_hint(self) -> str:
         """What to pick for the connection, then for the heat source, in Home Assistant's
@@ -3600,37 +3868,6 @@ class _Steps:
             else "",
         ]
         return " ".join(text for text in found if text)
-
-    async def async_step_boiler(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        user_input = self._own_units(user_input)  # I14.13
-        errors: dict[str, str] = {}
-        if user_input is not None:
-            draft, self._boiler_draft = self._boiler_draft, dict(user_input)
-            before = set(boiler_schema(self.options, draft).schema)
-            if set(boiler_schema(self.options, user_input).schema) - before:
-                # I14.7: the gas switch revealed its fields: shown again with them (A2).
-                return self._form(
-                    step_id="boiler", data_schema=boiler_schema(self.options, user_input)
-                )
-            low, high = user_input.get("boiler_min_power"), user_input.get("boiler_max_power")
-            gas_meter = {GAS_METER_KEY: SIGNAL_FIELDS[GAS_METER_KEY][0]}
-            if low is not None and high is not None and low >= high:
-                errors["base"] = "min_power_not_below_max"
-            elif found := (
-                pressure_error(user_input)
-                or entity_errors(self.hass, user_input, gas_meter)  # type: ignore[attr-defined]
-                or gas_error(self.options, user_input)
-            ):
-                errors = found
-            else:
-                apply_boiler(self.options, user_input)
-                self._boiler_draft = None
-                return await self._after("boiler")
-        return self._form(
-            step_id="boiler",
-            data_schema=boiler_schema(self.options, user_input or self._boiler_draft),
-            errors=errors,
-        )
 
     async def async_step_circuit_1(
         self, user_input: dict[str, Any] | None = None
@@ -3703,7 +3940,6 @@ class _Steps:
             self._circuit_index = self._circuit_draft = None
             return await self._after("circuit")
         elif user_input is not None:
-            advanced = _advanced(self.options)
             draft = {**view, **(self._circuit_draft or {})}
             shown = circuit_fields(self.options, draft, every_room=every_room)
             self._circuit_draft = dict(user_input)
@@ -3735,7 +3971,7 @@ class _Steps:
             )
             if not flow and not zone_error and (revealed or added):
                 # The type or the flow sensor revealed fields: shown again with them (I8, A2).
-                return self._form(
+                return await self._async_form(
                     step_id="circuit",
                     data_schema=circuit_schema(
                         self.options,
@@ -3768,7 +4004,7 @@ class _Steps:
                 errors["fixed_temperature"] = "fixed_temperature_missing"
             elif underfloor_error := circuit_underfloor_error(circuit):
                 errors = underfloor_error
-            elif alarm_error := circuit_alarm_error(circuit, advanced):
+            elif alarm_error := circuit_alarm_error(circuit):
                 errors = alarm_error
             elif (warning := circuit_need_warning(circuit)) and self._circuit_warned != circuit:
                 # A warning, not a refusal: the same answer submitted again is saved.
@@ -3784,7 +4020,7 @@ class _Steps:
                 self.options[CIRCUITS] = circuits
                 self._circuit_index = self._circuit_draft = None
                 return await self._after("circuit")
-        return self._form(
+        return await self._async_form(
             step_id="circuit",
             data_schema=circuit_schema(
                 self.options,
@@ -3886,15 +4122,6 @@ class _Steps:
         areas = [area.name for area in ar.async_get(hass).async_list_areas()]
         return [*areas, *(room_name(hass, room) for room in rooms(hass))]
 
-    async def async_step_monitor(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        user_input = self._own_units(user_input)  # I14.13
-        if user_input is not None:
-            apply_monitor(self.options, user_input)
-            return await self._after("monitor")
-        return self._form(step_id="monitor", data_schema=monitor_schema(self.options))
-
 
 class _ControlSteps(_Steps):
     """The control steps, shared by the setup — where control is set up in the wizard (I6,
@@ -3924,7 +4151,7 @@ class _ControlSteps(_Steps):
             revealed = set(interface_fields(self.options, user_input, gateways=len(gateways)))
             self._interface_draft = dict(user_input)
             if revealed - set(shown):
-                return self._form(
+                return await self._async_form(
                     step_id=INTERFACE,
                     data_schema=interface_schema(self.options, user_input, gateways),
                 )
@@ -3938,7 +4165,7 @@ class _ControlSteps(_Steps):
                 apply_interface(self.options, user_input, gateways)
                 self._interface_draft = None
                 return await self._after(INTERFACE)
-        return self._form(
+        return await self._async_form(
             step_id=INTERFACE,
             data_schema=interface_schema(self.options, user_input or draft, gateways),
             errors=errors,
@@ -4018,7 +4245,7 @@ class _ControlSteps(_Steps):
                     return await self._goto(target)
                 errors = {"base": code}
             if errors:
-                return self._form(
+                return await self._async_form(
                     step_id="control", data_schema=control_schema(self.options), errors=errors
                 )
             apply_control(self.options, user_input)
@@ -4034,7 +4261,7 @@ class _ControlSteps(_Steps):
             if problem is not None and _problem_shown_on(problem[0], "control_curve"):
                 return await self._goto("control_curve")
             return await self._after("control")
-        return self._form(step_id="control", data_schema=control_schema(self.options))
+        return await self._async_form(step_id="control", data_schema=control_schema(self.options))
 
     async def async_step_control_entity(
         self, user_input: dict[str, Any] | None = None
@@ -4065,7 +4292,7 @@ class _ControlSteps(_Steps):
                 errors = {"setpoint_entity": "setpoint_step_too_coarse"}
             elif entity_form_fields(self.options, user_input) - shown:
                 # Fields the answer revealed: shown again with them, nothing saved (A2).
-                return self._form(
+                return await self._async_form(
                     step_id="control_entity",
                     data_schema=control_entity_schema(self.options, user_input),
                 )
@@ -4092,7 +4319,7 @@ class _ControlSteps(_Steps):
                 apply_control_details(self.options, user_input)
                 self._entity_draft = None
                 return await self._after("control")
-        return self._form(
+        return await self._async_form(
             step_id="control_entity",
             data_schema=control_entity_schema(self.options, user_input or self._entity_draft),
             errors=errors,
@@ -4119,7 +4346,7 @@ class _ControlSteps(_Steps):
                 errors = {RELAY_ENTITY: problem}
             elif relay_form_fields(self.options, user_input) - shown:
                 # Fields the answer revealed: shown again with them, nothing saved (A2).
-                return self._form(step_id=step_id, data_schema=schema)
+                return await self._async_form(step_id=step_id, data_schema=schema)
             elif self._contact_to_confirm(user_input):
                 errors = {"relay_is_separate_contact": "relay_contact_confirm_again"}
             elif user_input.get("relay_off_timer") == RelayTimer.MINUTES:
@@ -4137,7 +4364,7 @@ class _ControlSteps(_Steps):
                 apply_control_relay(self.options, user_input)
                 self._relay_draft = None
                 return await self._after("control")
-        return self._form(step_id=step_id, data_schema=schema, errors=errors)
+        return await self._async_form(step_id=step_id, data_schema=schema, errors=errors)
 
     def _contact_to_confirm(self, user_input: Mapping[str, Any]) -> bool:
         """PB-45: the separate-contact tick declares one entity's contact. Where the relay
@@ -4183,7 +4410,7 @@ class _ControlSteps(_Steps):
             else:
                 apply_control_curve(self.options, user_input)
                 return await self._after("control_curve")
-        return self._form(
+        return await self._async_form(
             step_id="control_curve",
             data_schema=control_curve_schema(self.options),
             errors=errors,
@@ -4193,37 +4420,21 @@ class _ControlSteps(_Steps):
     async def async_step_control_behaviour(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """The "Control behaviour" item (I8, decision H3), one form for both modes."""
-        user_input = self._own_units(user_input)  # I14.13
+        """The "Link with Versatile Thermostat" item (I8, decision H3; I15.4): VT's helper and
+        its two thresholds."""
         if (elsewhere := await self._control_path()) is not None:
             return elsewhere
         errors: dict[str, str] = {}
         schema = control_behaviour_schema(self.options, vt_threshold_entities(self.hass))
-        shown = {str(marker) for marker in schema.schema}
         if user_input is not None:
-            hard_min = float(
-                self.options.get(CONTROL, {}).get("hard_min", CONTROL_DEFAULTS["hard_min"])
-            )
-            off = float(user_input.get("off_setpoint", CONTROL_DEFAULTS["off_setpoint"]))
-            # PB-69: with a heating switch "off" is never written as a setpoint, so neither its
-            # range nor its distance to the lowest is checked (as ``off_too_close_in``).
-            as_setpoint = "off_setpoint" in shown and not heating_writes(
-                self.options.get(CONTROL, {})
-            )
             if (helper := vt_helper_error(self.hass, user_input.get(VT_HELPER))) is not None:
                 errors[VT_HELPER] = helper
             elif thresholds := vt_threshold_errors(self.hass, user_input):
                 errors = thresholds
-            elif as_setpoint and _outside(user_input.get("off_setpoint"), self._setpoint_bounds()):
-                errors["off_setpoint"] = "off_setpoint_outside_entity_range"
-            elif as_setpoint and off_too_close_to_lowest(off, hard_min):
-                errors["off_setpoint"] = "off_setpoint_not_below_hard_min"  # 1 K below (P-43)
-            elif "off_setpoint" in shown and self._off_near_hand_back_value(user_input):
-                errors["off_setpoint"] = "off_setpoint_near_hand_back_value"
-            if not errors:
+            else:
                 apply_control_behaviour(self.options, user_input)
                 return await self._after("control_behaviour")
-        return self._form(
+        return await self._async_form(
             step_id="control_behaviour",
             data_schema=schema,
             errors=errors,
@@ -4245,21 +4456,6 @@ class _ControlSteps(_Steps):
         control = control_of(candidate)
         return control is not None and lowest_above_max(control.loop.control)
 
-    def _off_near_hand_back_value(self, user_input: dict[str, Any]) -> bool:
-        """S-49: "off" sent as a low setpoint next to a hand-back value that returns the boiler
-        to its own control would hand the boiler back instead of stopping heating."""
-        candidate = copy.deepcopy(self.options)
-        apply_control_behaviour(candidate, user_input)
-        return hand_back_value_problem(candidate, "off_setpoint_near_hand_back_value")
-
-    def _setpoint_bounds(self) -> tuple[float | None, float | None]:
-        """What the picked setpoint entity accepts; nothing to check on the gateway paths."""
-        control = self.options.get(CONTROL, {})
-        entity = control.get("setpoint_entity")
-        if control.get("write_path") != WritePath.ENTITY or not entity:
-            return None, None
-        return read_bounds(self.hass, entity)
-
     async def async_step_control_alarms(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
@@ -4278,7 +4474,9 @@ class _ControlSteps(_Steps):
                 return await self.async_step_control_return_confirm()
             apply_control_alarms(self.options, user_input)
             return await self._after("control_alarms")
-        return self._form(step_id="control_alarms", data_schema=control_alarms_schema(self.options))
+        return await self._async_form(
+            step_id="control_alarms", data_schema=control_alarms_schema(self.options)
+        )
 
     async def async_step_control_return_confirm(
         self, user_input: dict[str, Any] | None = None
@@ -4291,7 +4489,7 @@ class _ControlSteps(_Steps):
                 self._alarms_answer = None
                 return await self._after("control_alarms")
             errors = {"understood": "return_needs_confirmation"}
-        return self._form(
+        return await self._async_form(
             step_id="control_return_confirm",
             data_schema=control_return_confirm_schema(),
             errors=errors,
@@ -4319,7 +4517,9 @@ class SmartBoilerConfigFlow(_ControlSteps, ConfigFlow, domain=DOMAIN):
     # 27: the monitor's values that lost their fields go (I14.14).
     # 28: the curve is its slope and shift, the building and the fallback setpoint go (I14.11).
     # 29: a control section that sets the water and holds no slope gets the default (I14.12).
-    MINOR_VERSION = 30
+    # 30: each default the evidence changed moves where the entry kept the old one.
+    # 31: the freshness limits and the Boiler page's sidebar settings go (I15.4).
+    MINOR_VERSION = 31
 
     def __init__(self) -> None:
         self.options: dict[str, Any] = {}
@@ -4327,18 +4527,17 @@ class SmartBoilerConfigFlow(_ControlSteps, ConfigFlow, domain=DOMAIN):
         self._confirmed = set()
         self._changed = []
         self._at_menu = None
+        self._panel_drafts = {}
 
     @staticmethod
     @callback
     def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
         return SmartBoilerOptionsFlow()
 
-    # I7: the first panels, the name and the level come first — they decide what follows; then
-    # the menu, in this order, each section shown where it applies.
-    SECTIONS = (
-        "connection", "mode", "name", INTERFACE, "signals", "boiler", "circuit",
-        "monitor", *CONTROL_ITEMS,
-    )  # fmt: skip
+    # I7: the connection, the mode, the name and the level come first — they decide what follows;
+    # then the menu, in this order (I15.4: "General" — the name and the level — first), each
+    # section shown where it applies.
+    SECTIONS = ("name", *SECTIONS)
 
     def _next_after(self, step: str) -> str:
         if step == "connection" and self._mode_due:
@@ -4412,7 +4611,11 @@ class SmartBoilerConfigFlow(_ControlSteps, ConfigFlow, domain=DOMAIN):
         return self.async_show_menu(
             step_id="menu",
             menu_options=[*shown, *last],
-            description_placeholders={"state": state, **circuit_placeholders(self.options)},
+            description_placeholders={
+                "state": state,
+                "guide": guide_link(self.hass.config.language),
+                **circuit_placeholders(self.options),
+            },
         )
 
     async def async_step_incomplete(
@@ -4470,9 +4673,7 @@ class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
         self._unreadable: list[str] = []
         # The new relay whose separate-contact tick was asked again (PB-45).
         self._contact_asked_for: str | None = None
-        # I14.22: whether the Boiler page is in the sidebar, answered in its settings and
-        # applied at "Save and finish" through its switch; ``None``: as it is.
-        self._shown_wish: bool | None = None
+        self._panel_drafts = {}
 
     @property
     def options(self) -> dict[str, Any]:  # type: ignore[override]
@@ -4562,22 +4763,21 @@ class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
         )
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """The menu (I7): the sections that apply, then "Save and finish"; the description names
-        the sections changed in this flow — closing the window discards them. Started by the
-        Boiler page's save (``PAGE_START``), the page's own form instead (I14.12)."""
+        """The menu (I7): "General" first — the level of detail (I15.4, the owner's decision
+        6) —, the sections that apply in their order (``SECTIONS``), then "Save and finish"; the
+        description names the sections changed in this flow — closing the window discards them.
+        Started by the Boiler page's save (``PAGE_START``), the page's own form instead
+        (I14.12)."""
         if user_input == PAGE_START:
             return await self.async_step_page()
-        menu = [
+        # At the simple level, say when hidden advanced settings are still active.
+        menu = ["level_hidden" if has_hidden_advanced(self.options) else "level"]
+        menu += [
             item
-            for section in (
-                "connection", "mode", INTERFACE, "signals", "freshness", "boiler", "circuit",
-                *CONTROL_ITEMS, "monitor", "sidebar",
-            )
+            for section in SECTIONS
             if section_shown(self.options, section)
             for item in menu_items(self.options, section)
-        ]  # fmt: skip
-        # At the simple level, say when hidden advanced settings are still active.
-        menu.append("level_hidden" if has_hidden_advanced(self.options) else "level")
+        ]
         menu.append("save")
         if self._changed and self.options != self._first:
             changes = await self._async_menu_text("changed", self._changed)
@@ -4589,8 +4789,23 @@ class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
         return self.async_show_menu(
             step_id="init",
             menu_options=menu,
-            description_placeholders={"changes": changes, **circuit_placeholders(self.options)},
+            description_placeholders={
+                "changes": changes,
+                "guide": guide_link(self.hass.config.language),
+                **circuit_placeholders(self.options),
+            },
         )
+
+    async def _async_now(self, step_id: str) -> str:
+        """I15.4 (the owner's decision 8): what the running plugin sees now, for the form
+        ``step_id`` — one line, in Home Assistant's language and unit; nothing while it does not
+        run, or for a form that only confirms."""
+        from .settings_state import async_state_line
+
+        coordinator = getattr(self.config_entry, "runtime_data", None)
+        if coordinator is None:
+            return ""
+        return await async_state_line(self.hass, coordinator, step_id, self._circuit_index)
 
     async def async_step_page(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """I14.12: the numbers the Boiler page changes — no menu offers this form; the page's
@@ -4615,63 +4830,8 @@ class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
             else:
                 apply_page(self.options, user_input)
                 return await self._after(PAGE_STEP)
-        return self._form(step_id=PAGE_STEP, data_schema=page_schema(self.options), errors=errors)
-
-    async def async_step_sidebar(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        """I14.22: the Boiler page's sidebar settings (the owner, 2026-11-30), saved with the
-        others at "Save and finish" and applied at once, without a reload — so a new title
-        never hands control back. Whether the page is in the sidebar is its switch's, shown
-        here where it runs and switched at the save."""
-        errors: dict[str, str] = {}
-        options = self.options
-        if user_input is not None:
-            if SIDEBAR_SHOWN in user_input:
-                self._shown_wish = bool(user_input[SIDEBAR_SHOWN])
-            if (problem := sidebar_problem(user_input)) is None:
-                apply_sidebar(options, user_input)
-                return await self._after("sidebar")
-            errors[SIDEBAR_ICON] = problem
-            options = copy.deepcopy(options)  # the answers shown again, not stored
-            apply_sidebar(options, user_input)
-        return self._form(
-            step_id="sidebar",
-            data_schema=sidebar_schema(options, self._shown_in_form()),
-            errors=errors,
-        )
-
-    def _sidebar_switch(self) -> tuple[str, bool] | None:
-        """The plugin's own switch "Page in the sidebar" of the running entry and whether it is
-        on, where it runs; else ``None`` — the entry not running, the switch disabled."""
-        if getattr(self.config_entry, "runtime_data", None) is None:
-            return None
-        hass: HomeAssistant = self.hass
-        unique_id = f"{self.config_entry.entry_id}_{SIDEBAR_SWITCH_KEY}"
-        entity_id = er.async_get(hass).async_get_entity_id("switch", DOMAIN, unique_id)
-        state = None if entity_id is None else hass.states.get(entity_id)
-        if entity_id is None or state is None or state.state not in (STATE_ON, STATE_OFF):
-            return None
-        return entity_id, state.state == STATE_ON
-
-    def _shown_in_form(self) -> bool | None:
-        switch = self._sidebar_switch()
-        if switch is None:
-            return None
-        return switch[1] if self._shown_wish is None else self._shown_wish
-
-    async def _async_apply_shown(self) -> None:
-        """The page put in the sidebar or taken out as answered, through its switch — as the
-        switch itself does; nothing where the answer is its state, or the switch no longer runs.
-        Its new settings follow once the options are saved."""
-        wish, self._shown_wish = self._shown_wish, None
-        switch = self._sidebar_switch()
-        if wish is None or switch is None or wish == switch[1]:
-            return
-        entity_id = switch[0]
-        service = "turn_on" if wish else "turn_off"
-        await self.hass.services.async_call(
-            "switch", service, {"entity_id": entity_id}, blocking=True
+        return await self._async_form(
+            step_id=PAGE_STEP, data_schema=page_schema(self.options), errors=errors
         )
 
     async def async_step_level_hidden(
@@ -4680,6 +4840,8 @@ class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
         return await self.async_step_level(user_input)
 
     async def async_step_level(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """ "General" (I15.4, the owner's decision 6): the level of detail, first on the menu;
+        switching to simple may restore the advanced defaults."""
         errors: dict[str, str] = {}
         if user_input is not None:
             candidate = copy.deepcopy(self.options)
@@ -4693,26 +4855,8 @@ class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
                 self._options = candidate
                 self.options[LEVEL] = user_input[LEVEL]
                 return await self._after("level")
-        return self.async_show_form(
+        return await self._async_form(
             step_id="level", data_schema=level_schema(self.options), errors=errors
-        )
-
-    async def async_step_freshness(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        if user_input is not None:
-            apply_freshness(self.options, user_input)
-            return await self._after("freshness")
-        hass: HomeAssistant = self.hass
-        texts = await async_get_translations(hass, hass.config.language, "selector", [DOMAIN])
-        # I8 (decision D7): what the limits judge follows the connection — for an entry made
-        # before the question, the one its write path stands for.
-        kind = "relay" if interface_connection(self.options) is Connection.RELAY else "water"
-        note = texts.get(f"component.{DOMAIN}.selector.{FRESHNESS_NOTE}.options.{kind}", "")
-        return self._form(
-            step_id="freshness",
-            data_schema=freshness_schema(self.options),
-            description_placeholders={"judged": note},
         )
 
     async def async_step_save(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
@@ -4746,9 +4890,9 @@ class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
                     self._problem = (INTERFACE, {"base": blocker})
                     return await self._goto(INTERFACE)
                 if changed in READ_BACK_SIGNALS.values():
-                    # A read-back is a boiler signal (I8.5b): that step says why.
-                    self._problem = ("signals", {"base": blocker})
-                    return await self._goto("signals")
+                    # A read-back is a boiler signal (I8.5b), Heating's (I15.4): it says why.
+                    self._problem = (HEATING, {"base": blocker})
+                    return await self._goto(HEATING)
                 return await self._back_to_problem(blocker, None)
         if not confirmed and (blocking := self._new_blockers()):
             # Open after R6 #3: an edit that would keep control from running is confirmed first.
@@ -4756,7 +4900,6 @@ class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
             return await self.async_step_confirm_blocking()
         if (refused := await self._async_apply_wish()) is not None:
             return refused
-        await self._async_apply_shown()
         entry = self.config_entry
         if entry.state in (ConfigEntryState.SETUP_ERROR, ConfigEntryState.SETUP_RETRY):
             # The failed setup left no update listener to reload it (H9): the new options are
@@ -4766,12 +4909,17 @@ class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
         return self.async_create_entry(data=self._with_left())
 
     def _left(self) -> list[str]:
-        """I14.4: the sections left since the setup, shown and not confirmed in this flow."""
-        left = self.options.get(SETUP_LEFT)
+        """I14.4: the sections left since the setup, shown and not confirmed in this flow — one
+        an earlier version named otherwise under its name now (I15.4), one it no longer has not
+        at all."""
+        stored = self.options.get(SETUP_LEFT)
+        named = [str(section) for section in (stored if isinstance(stored, list) else [])]
         return [
-            str(section)
-            for section in (left if isinstance(left, list) else [])
-            if section_shown(self.options, str(section)) and section not in self._confirmed
+            section
+            for section in dict.fromkeys(_LEFT_RENAMED.get(name, name) for name in named)
+            if section in SECTIONS
+            and section_shown(self.options, section)
+            and section not in self._confirmed
         ]
 
     def _with_left(self) -> dict[str, Any]:

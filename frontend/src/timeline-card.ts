@@ -12,6 +12,7 @@ import {
   hotWaterSeries,
   hourTicks,
   rangeOf,
+  requestedWater,
   shownSeries,
   stateLanes,
   stepPath,
@@ -181,9 +182,10 @@ export class SmartBoilerTimeline extends LitElement {
     const { from, to } = this;
     const signal = (name: string) => history[installation.signals[name] ?? ""];
     const own = (key: string) => history[installation.entities[key] ?? ""];
-    // I14.13: each in °C, read in its own unit; drawn in Home Assistant's.
+    // I14.13: each in °C, read in its own unit; drawn in Home Assistant's. The water asked for:
+    // as the open page hears it, and before, the confirmed setpoint the recorder keeps (I15.2).
     const requested = own("control_setpoint")
-      ? temperatures(own("control_setpoint"), "requested")
+      ? requestedWater(own("control_setpoint"))
       : temperatures(own("control_state"), "target");
     const flow = temperatures(signal("flow"));
     const ret = temperatures(signal("return"));

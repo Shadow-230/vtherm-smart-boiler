@@ -1,9 +1,9 @@
-"""The verdict's outdoor bands: each criterion that depends on the weather weighed to a season.
+"""The diagnosis's outdoor bands: each check that depends on the weather weighed to a season.
 
 A month in midwinter and one in spring give a boiler different starts, burns and condensing, so
 field studies judge a whole season or re-weight by outdoor temperature (Landry et al. 2016:
 outdoor bins weighted by a typical year's hours). The owner's decision of 2026-11-30: each day
-keeps its heating per 5 K outdoor band; the verdict scales each band to the hours a reference
+keeps its heating per 5 K outdoor band; the diagnosis scales each band to the hours a reference
 season holds in it — the house's own kept year once a full year is kept, the Ecodesign average
 climate until then (Reg. 811/2013, Annex VII, Table 12) — leaves out the bands the window has
 not seen, spreading the weight over those it has, and says which share of the season it has
@@ -37,8 +37,8 @@ AVERAGE_SEASON: Mapping[int, float] = MappingProxyType(
 SEASON_TOP = 15  # the house's own year counts its time up to here, as the Ecodesign seasons do
 # The house's own year once the kept days reach back 52 weeks (they are kept for 365 days).
 FULL_YEAR_S = 364 * DAY
-# The plugin's choice: no publication sets how much of a season a verdict must have seen
-# (searched with the verdict's window: ASHRAE Guideline 14, IPMVP, TEST, the SMETER guide,
+# The plugin's choice: no publication sets how much of a season a diagnosis must have seen
+# (searched with the diagnosis's window: ASHRAE Guideline 14, IPMVP, TEST, the SMETER guide,
 # Landry et al. 2016, IEA EBC Annex 71). 60 %: about the two middle bands, 0 to 9 °C, which hold
 # 65 % of the average season.
 FIRM_SEASON_SEEN = 0.6

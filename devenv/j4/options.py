@@ -8,12 +8,14 @@ from __future__ import annotations
 # I12.8: the helper VT's central boiler switches (every configuration in devenv/config/).
 VT_HELPER = "input_boolean.j4_vt_central_boiler"
 
-# The menu items instance 1's options live in, in the menu's order.
+# The menu items instance 1's options live in, in the menu's order (I15.4: the read-backs in
+# Heating, the "off" setpoint in the control mode).
 GATEWAY_ITEMS = (
     "interface",
-    "signals",
+    "heating",
     "circuit_1",
     "control",
+    "mode",
     "control_curve",
     "control_behaviour",
     "control_alarms",
@@ -29,15 +31,14 @@ BASE_GATEWAY: dict[str, object] = {
     "gateway_id": "sim",
     "topology": "gateway_with_thermostat",
     "thermostat_kind": "opentherm",
-    # Boiler signals: the read-backs (I8.5b).
+    # Heating: the read-backs (I8.5b; I15.4).
     "ch_setpoint": "sensor.otgw_sim_boiler_control_setpoint",
     "ch_enabled": "binary_sensor.otgw_sim_boiler_master_ch_enabled",
     # Circuit 1: whether it feeds underfloor loops without a mixer (I14.1), its highest water
-    # temperature (the curve's former hard maximum, I8 F2).
+    # temperature (the curve's former hard maximum, I8 F2) — none: no too-hot alarm, which
+    # "Faults and safety" asks (I15.4).
     "unmixed_underfloor": "no",
     "max_flow": None,
-    "max_flow_alarm": None,
-    "max_flow_alarm_min": None,
     # Heating curve (I14.11): the slope and shift the migration fits to the earlier base — 55 °C
     # at −15 °C on the radiators' exponent 1.3, 40.1 °C at +3 °C — within 0.25 K, never colder on
     # the coldest days (J4 F26). I14.12: saved on the Boiler page (``walk.save_page``), as are the
@@ -46,15 +47,16 @@ BASE_GATEWAY: dict[str, object] = {
     "shift": 1.3,
     "hard_min": 20.0,
     "comfort_correction": False,
-    # Control behaviour; "off" is asked only at the simple level, where S-49 refuses it. VT's
-    # central boiler decides whether the boiler heats, through its helper (I12.8). The ramp and
-    # the decision interval: the Boiler page's (I14.12).
+    # Link with VT: VT's central boiler decides whether the boiler heats, through its helper
+    # (I12.8). The control mode's "off" is asked only at the simple level, where S-49 refuses it
+    # (I15.4: "Control behaviour" asked it before). The ramp and the decision interval: the
+    # Boiler page's (I14.12).
     "vt_boiler_helper": VT_HELPER,
     "ramp_k_per_min": 1.0,
     "decision_interval_min": 5.0,
     "off_setpoint": 10.0,
     # No frost protection of the plugin's since I12.10: VT's frost preset and central mode.
-    # Alarm reactions.
+    # When the boiler does not listen or another controller drives it.
     "write_ignored": "info",
     "return_after_outside_change": False,
 }

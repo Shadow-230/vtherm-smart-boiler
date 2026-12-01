@@ -216,6 +216,19 @@ export function temperatures(samples: Sample[] | undefined, attribute?: string):
   });
 }
 
+/** The water the plugin asks for over time, in °C, from its control setpoint sensor: the
+ * `requested` attribute where a sample holds it — the states Home Assistant sends the open page —
+ * else the sensor's state, the setpoint the boiler confirmed. The recorder keeps no `requested`
+ * (it changes with every write), only the state, so the hours before the page opened read the
+ * confirmed setpoint: the same water, once the boiler took it (I15.2: the line was empty there
+ * before). `null` where unknown: control off, or not confirmed yet. */
+export function requestedWater(samples: Sample[] | undefined): Series {
+  return (samples ?? []).map((sample) => {
+    if ("requested" in sample.attributes) return [sample.t, attributeCelsius(sample.attributes.requested)];
+    return [sample.t, celsiusOf(numberOf(sample.state), sample.attributes.unit_of_measurement)];
+  });
+}
+
 /** A series in °C as the chart draws it: in Home Assistant's unit. */
 export function shownSeries(series: Series): Series {
   return series.map(([t, v]) => [t, v == null ? null : toShown(v)]);

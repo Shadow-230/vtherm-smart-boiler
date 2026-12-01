@@ -74,7 +74,7 @@ def _one_entry_at_a_time(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture(autouse=True)
 def _monitoring_period_skippable(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The days of data the verdict needs (2026-10-08: they hold nothing back) are the plugin's
+    """The days of data the diagnosis needs (2026-10-08: they hold nothing back) are the plugin's
     own, 7, with no field since I14.14: the integration tests judge at once — the value is
     lowered in its one place for them, as ``low_setpoint_off`` lifts decision 11's block; a test
     of the 7 days sets it back (``seven_days_of_data``)."""
@@ -85,7 +85,7 @@ def _monitoring_period_skippable(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture
 def seven_days_of_data(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The verdict's 7 days of data, as the plugin has them, for a test of that wait."""
+    """The diagnosis's 7 days of data, as the plugin has them, for a test of that wait."""
     from custom_components.vtherm_smart_boiler import config
 
     monkeypatch.setattr(config, "MONITORING_DAYS", 7.0)

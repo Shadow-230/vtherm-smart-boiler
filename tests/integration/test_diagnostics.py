@@ -66,7 +66,9 @@ async def test_diagnostics_are_redacted(
     assert result["parameters"]["boiler_min_power"]["effective"] == 4.0
     # The installed one: the pinned version, or the newest in the early warnings.
     assert result["capabilities"]["vtherm_api_version"] == version("vtherm_api")
-    assert result["analysis"]["verdict"] == "not_enough_data"
+    assert result["analysis"]["diagnosis"] == "not_enough_data"  # I15.3: the verdict went
+    assert result["analysis"]["days_under_control"] == 0
+    assert isinstance(result["analysis"]["burn_split_guessed"], bool)
     assert len(result["zones"]) == 1
     assert result["forecasts"]["snapshots"] >= 1
 
@@ -104,7 +106,7 @@ async def test_diagnostics_before_the_first_analysis_leave_its_summary_out(
     release.set()
     await hass.async_block_till_done(wait_background_tasks=True)
     result = await async_get_config_entry_diagnostics(hass, entry)
-    assert result["analysis"]["verdict"] == "not_enough_data"
+    assert result["analysis"]["diagnosis"] == "not_enough_data"
 
 
 async def test_the_control_section_keeps_what_is_not_personal(

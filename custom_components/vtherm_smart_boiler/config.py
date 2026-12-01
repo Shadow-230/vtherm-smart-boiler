@@ -27,7 +27,6 @@ from .const import (
     CIRCUITS,
     CONTROL,
     DHW_SETPOINT_CONTROL,
-    FRESHNESS,
     HOT_WATER_CONTROLS,
     LEVEL,
     LEVEL_SIMPLE,
@@ -47,7 +46,6 @@ from .control_config import (
     Connection,
     ControlMode,
     ControlOptions,
-    WritePath,
     boiler_class_for,
     curve_emitters,
     exponent_before,
@@ -70,10 +68,9 @@ from .core.alarms import (
     add_water_band,
     pressure_high_band,
 )
-from .core.comfort_rules import TRIM_MAX_K
 from .core.controller import CORRECTION_DAY_K, CORRECTION_MAX_K
 from .core.curve import CURVE_REFERENCE_OUTDOOR_C
-from .core.heat_now import DEFAULT_DIFFERENCE_K
+from .core.diagnosis import DiagnosisOptions, good_condensing_for
 from .core.heat_now import STEP_K as HEAT_NOW_STEP_K
 from .core.installation import (
     Boiler,
@@ -100,7 +97,6 @@ from .core.metrics import DEFAULT_SHORT_BURN_S, ModulationScale, condensing_retu
 from .core.monitor import MonitorOptions
 from .core.parameters import Estimate, ParameterKey, ParameterSet, Source
 from .core.signals import SIGNAL_PRECEDENCE, Signal
-from .core.verdict import VerdictOptions, good_condensing_for
 from .units import format_difference, format_temperature
 
 _LOGGER = logging.getLogger(__name__)
@@ -134,14 +130,14 @@ CIRCUIT_BOUNDS: Mapping[str, tuple[float, float]] = MappingProxyType(
     }
 )
 # I14.14: the monitor's judgements have no fields (the owner's decision of 2026-11-29); their
-# values live in the code. The days of data the verdict needs: 7, the shortest a week of weather
-# gives (the integration tests lower it in their one place, to judge at once). The days the
-# verdict covers: the latest 28 with data — four weeks, longer than the three a heat-loss
-# signature needs (Annex 71); no standard sets one (provisional, K4;
+# values live in the code. The days of data the boiler diagnosis needs: 7, the shortest a week
+# of weather gives (the integration tests lower it in their one place, to judge at once). The
+# days the diagnosis covers: the latest 28 with data — four weeks, longer than the three a
+# heat-loss signature needs (Annex 71); no standard sets one (provisional, K4;
 # research/2026-11-29-i14-curves-and-thresholds.md). Stored values from before go at minor
-# version 27.
+# version 27 ("verdict_window_days" below: the key the diagnosis had as the control verdict).
 MONITORING_DAYS = 7.0
-VERDICT_WINDOW_DAYS = 28
+DIAGNOSIS_WINDOW_DAYS = 28
 MONITOR_REMOVED = (
     "condensing_return",
     "short_burn_min",
@@ -169,9 +165,6 @@ BOILER_FACT_BOUNDS: Mapping[str, tuple[float, float]] = MappingProxyType(
         IGNITION_TRIES: (float(IGNITION_TRIES_RANGE[0]), float(IGNITION_TRIES_RANGE[1])),
     }
 )
-FRESHNESS_BOUNDS_MIN = (1.0, 1440.0)
-# A freshness limit the user switched off (a stored 0): availability only (I6, decision 9).
-FRESHNESS_OFF = 0.0
 
 # I14.13: each temperature (°C) and difference (K) the settings' and messages' texts name, a
 # placeholder shown in Home Assistant's unit (``text_placeholders``) — no text holds a degree of
@@ -195,26 +188,15 @@ TEXT_VALUES: Mapping[str, tuple[str, float | None]] = MappingProxyType(
         "hard_min_low_temperature": ("°C", LOWEST_WATER_LOW_TEMPERATURE),
         "low_temperature_from": ("°C", 35.0),
         "standard_supply_g36": ("°C", 68.0),
-        "one_degree": ("K", 1.0),  # the comfort correction's steps
         "correction_day": ("K", CORRECTION_DAY_K),
         "correction_default": ("K", CORRECTION_MAX_K),
-        "trim_max": ("K", TRIM_MAX_K),
-        "comfort_gain": ("K", 0.15),  # the simulation's comfort at the limit (I13.3)
         "off_setpoint_default": ("°C", DEFAULT_OFF_SETPOINT),
         "off_gap": ("K", OFF_BELOW_LOWEST_K),
         "hand_back_gap": ("K", OFF_NEAR_HAND_BACK_K),
         "step_limit": ("K", MAX_STEP_K),
         "cold_day_outdoor": ("°C", CURVE_REFERENCE_OUTDOOR_C),
-        # The owner's decision of 2026-11-30: an unmixed floor's texts name EN 1264's surface
-        # limits (Danfoss's underfloor handbook) and the supply at which a typical floor reaches
-        # them (Uponor: 29 °C passed above about 54 °C) — words only; control is unchanged.
-        "floor_surface_max": ("°C", 29.0),
-        "floor_edge_max": ("°C", 35.0),
-        "floor_bathroom_max": ("°C", 33.0),
-        "floor_supply_typical": ("°C", 54.0),
-        # I14.21's raise: the switch-on difference + a step, a cautious difference without one.
+        # I14.21's raise: the switch-on difference + a step.
         "heat_now_step": ("K", HEAT_NOW_STEP_K),
-        "heat_now_default": ("K", DEFAULT_DIFFERENCE_K),
     }
 )
 
@@ -239,7 +221,6 @@ SECTION_CODES: Mapping[str, str] = MappingProxyType(
         CIRCUITS: "invalid_circuit",
         PARAMETERS: "invalid_parameters",
         MONITOR: "invalid_monitor",
-        FRESHNESS: "invalid_freshness",
         CONTROL: "invalid_control",
     }
 )
@@ -430,12 +411,8 @@ class EntryConfig:
     parameters: ParameterSet
     circuit_flow_entities: dict[str, str]
     monitor: MonitorConfig
-    freshness: dict[Signal, float | None]
     control: ControlOptions = field(default_factory=ControlOptions)
     control_problem: str | None = None  # why control was left out (non-strict parsing only)
-    # The weather entity's own age limit (X2): none by default — availability only; never the
-    # outdoor sensor's.
-    weather_max_age_s: float | None = None
     # Signals dropped because their entity feeds an earlier signal, each with the signal that
     # kept it (X5.2): inactive and named; control is blocked.
     shared_signals: Mapping[Signal, Signal] = field(default_factory=dict)
@@ -520,12 +497,7 @@ class EntryConfig:
                 k: v for k, v in stored_parameters.items() if k not in GAS_RATE_KEYS
             }
         parameters = _parameters(stored_parameters)
-        freshness, weather_max_age = _freshness(_section(options, FRESHNESS))
-        monitor = _monitor(
-            _section(options, MONITOR),
-            boiler_data,
-            control_sets_water(boiler, options.get(CONTROL)),
-        )
+        monitor = _monitor(_section(options, MONITOR), boiler_data)
         control_problem: str | None = None
         try:
             control = _control(
@@ -553,10 +525,8 @@ class EntryConfig:
             circuit_names=circuit_names(options),
             circuit_need_entities=circuit_entities.needs,
             monitor=monitor,
-            freshness=freshness,
             control=control,
             control_problem=control_problem,
-            weather_max_age_s=weather_max_age,
             shared_signals=shared,
             panel=panel,
             gas_use=gas,
@@ -1063,23 +1033,11 @@ def _monitor_value(data: Mapping[str, Any], key: str, default: float | None) -> 
     return value
 
 
-def control_sets_water(boiler: Boiler, control: Any) -> bool:
-    """S-22: whether 0.2.2's control sets the water temperature here — a flow-setpoint boiler
-    whose control section, where there is one, does not switch a relay. Then low condensing is
-    a problem control changes; through a relay (X8), or for a boiler control is not offered
-    for, no problem the verdict finds is."""
-    if boiler.boiler_class is not BoilerClass.FLOW_SETPOINT:
-        return False
-    return not (isinstance(control, Mapping) and control.get("write_path") == WritePath.RELAY)
-
-
-def _monitor(
-    data: Mapping[str, Any], boiler: Mapping[str, Any], sets_water: bool = False
-) -> MonitorConfig:
+def _monitor(data: Mapping[str, Any], boiler: Mapping[str, Any]) -> MonitorConfig:
     """The monitor's settings: the flue-gas and pressure limits the user enters; the rest in the
     code (I14.14) — the condensing return and the "good condensing" share from the heat source
     (a fuel not said is judged as natural gas), the short burn, the days of data and the
-    verdict's window. A value from before stored for them is not read."""
+    diagnosis's window. A value from before stored for them is not read."""
     monitoring_days = MONITORING_DAYS
     return MonitorConfig(
         monitor=MonitorOptions(
@@ -1090,14 +1048,13 @@ def _monitor(
             ),
             # Declared without hot water: every burn heats. Never declared: burns are told apart.
             has_dhw=boiler.get("dhw") != DhwType.NONE,
-            verdict=VerdictOptions(
+            diagnosis=DiagnosisOptions(
                 min_days=monitoring_days,
                 condensing_boiler=_flag("invalid_boiler", boiler, "condensing", True),
                 good_condensing_share=good_condensing_for(boiler.get("heat_source")),
-                control_sets_water=sets_water,
             ),
-            # Never shorter than the monitoring period: the verdict could not be reached.
-            verdict_window_days=max(VERDICT_WINDOW_DAYS, math.ceil(monitoring_days)),
+            # Never shorter than the monitoring period: the diagnosis could not be reached.
+            diagnosis_window_days=max(DIAGNOSIS_WINDOW_DAYS, math.ceil(monitoring_days)),
         ),
         monitoring_days=monitoring_days,
         alarms=_alarm_thresholds(data, boiler),
@@ -1204,32 +1161,6 @@ def _alarm_thresholds(data: Mapping[str, Any], boiler: Mapping[str, Any]) -> Ala
         anti_cycling_min=boiler_fact(boiler, ANTI_CYCLING),
         ignition_tries=None if tries is None else int(tries),
     )
-
-
-def _freshness(data: Mapping[str, Any]) -> tuple[dict[Signal, float | None], float | None]:
-    """The age limit the user set for each signal, and the weather entity's own, stored under
-    ``weather`` beside them and taken out first: it is no signal. A signal not stored — and the
-    weather as ``None`` — takes its automatic limit, earned by its source (I6, decision 9);
-    ``FRESHNESS_OFF`` (a stored 0): no limit, availability only, as the user chose."""
-
-    low, high = FRESHNESS_BOUNDS_MIN
-
-    def limit(key: str, value: Any) -> float | None:
-        if value == 0 and not isinstance(value, bool):
-            return FRESHNESS_OFF
-        return _bounded("invalid_freshness", {key: value}, key, (low * 60.0, high * 60.0))
-
-    result: dict[Signal, float | None] = {}
-    for key, value in data.items():
-        if key == WEATHER:
-            continue
-        try:
-            signal = Signal(key)
-        except ValueError:
-            _ignore_unknown("freshness", key)
-            continue
-        result[signal] = limit(key, value)
-    return result, limit(WEATHER, data.get(WEATHER))
 
 
 def _control(

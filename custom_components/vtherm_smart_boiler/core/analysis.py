@@ -1,4 +1,4 @@
-"""The periodic analysis: summaries, verdict, trend warnings, report, outdoor check, building fit.
+"""The periodic analysis: summaries, diagnosis, trend warnings, report, outdoor check, building fit.
 
 It runs every few minutes on a copy of the rolling history, off the event loop. Local day
 boundaries come from the caller: the core knows no time zones.
@@ -30,11 +30,12 @@ from .cycles import ClassifiedBurn
 from .daily import (
     DaySummary,
     day_settled,
+    diagnosis_over_days,
     fit_building,
     keep_known_control,
     summarize_day,
-    verdict_over_days,
 )
+from .diagnosis import DiagnosisResult, LoadBasis, Sizing
 from .history import History
 from .monitor import MonitorOptions, MonitorSummary, summarize
 from .parameters import ParameterKey, ParameterSet
@@ -42,7 +43,6 @@ from .report import ChangeReport, PeriodSummary, explain_change
 from .series import Series, duration_where, time_weighted_mean
 from .signal_check import OutdoorCheck, OutdoorStatus, check_outdoor
 from .signals import Signal
-from .verdict import LoadBasis, Sizing, VerdictResult
 
 DAY = 86400.0
 HISTORY_DAYS = 8.0
@@ -58,7 +58,7 @@ class Analysis:
     at: float
     day: MonitorSummary
     week: MonitorSummary
-    verdict: VerdictResult
+    diagnosis: DiagnosisResult
     trends: dict[AlarmKind, Alarm]
     report: ChangeReport | None
     report_unit: ReportUnit | None
@@ -79,11 +79,11 @@ def analyse(
     fit_since: Mapping[ParameterKey, float] | None = None,
 ) -> Analysis:
     """``days``: the complete local days of the history; ``kept``: the day summaries kept from
-    earlier. The verdict covers the kept days, the history's days not kept yet and today. Only
+    earlier. The diagnosis covers the kept days, the history's days not kept yet and today. Only
     days summarised with ``settings`` count (the key of the current settings); the history's
     days summarised with others are summarised again, keeping the time under control they
     found. A day with a burn that started in it still running is not kept yet (P-83): it counts
-    in this verdict as it stands, and is summarised whole once the burn ends. ``previous``: the
+    in this diagnosis as it stands, and is summarised whole once the burn ends. ``previous``: the
     trends of the last analysis — a trend that cannot be judged now keeps its state for an hour
     (S-16). The building fit gets the heating threshold in use with its source (P-32);
     ``fit_since``: a measured value the user reset is fitted from the days after the reset
@@ -121,22 +121,24 @@ def analyse(
         at=now,
         day=day,
         week=week,
-        verdict=replace(
-            verdict_over_days(
+        diagnosis=replace(
+            diagnosis_over_days(
                 [*kept, *new_days, *waiting],
-                options.verdict,
-                options.verdict_window_days,
+                options.diagnosis,
+                options.diagnosis_window_days,
                 today,
                 load=LoadBasis.from_parameters(parameters),
                 burner_signal=history.is_mapped(Signal.FLAME),
+                condensing_return=options.condensing_return,
             ),
-            sizing=Sizing.from_parameters(parameters),
+            sizing=Sizing.from_parameters(parameters, options.diagnosis.large_min_power),
+            burn_split_guessed=burn_split_guessed(history, options),
         ),
         trends=_trends(
             history,
             full,
             now,
-            options.verdict.condensing_boiler,
+            options.diagnosis.condensing_boiler,
             previous or {},
             [*kept, *new_days],
         ),
@@ -146,6 +148,15 @@ def analyse(
         fit=fit,
         new_days=tuple(day for day in new_days if day.has_data),
     )
+
+
+def burn_split_guessed(history: History, options: MonitorOptions) -> bool:
+    """Decision 13 of I15: only heating burns count; for a boiler that heats hot water, which
+    burns were hot water is a guess without a hot-water or heating signal — the burns are then
+    told apart from the flow, the setpoint and the rooms' demand (``cycles.classify_burn``)."""
+    if not options.has_dhw:
+        return False
+    return not (history.is_mapped(Signal.DHW_ACTIVE) or history.is_mapped(Signal.CH_ACTIVE))
 
 
 def _trends(

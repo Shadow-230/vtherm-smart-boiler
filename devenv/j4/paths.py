@@ -939,12 +939,9 @@ async def U1(r: Run, outdoor: float = -5.0, emitters: tuple[str, ...] = ("underf
         await options_walk(
             r,
             {
-                "circuit": {
-                    "max_flow": None,
-                    "max_flow_alarm": None,
-                    "max_flow_alarm_min": None,
-                    "underfloor": [],
-                }
+                # Without a maximum the circuit keeps no too-hot alarm (I15.4: "Faults and
+                # safety" asks it).
+                "circuit": {"max_flow": None, "underfloor": []}
             },
         )
 

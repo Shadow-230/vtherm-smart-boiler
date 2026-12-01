@@ -21,7 +21,9 @@ listed there too; step I13, the corrections from the literature (the user's deci
 2026-11-26), in [`plan-0.2-i13.md`][plan-0.2-i13], before the test environment's move and J4; step
 I14, the corrections after the owner's first configuration of the beta (the owner's decisions of
 2026-11-29/30), in [`plan-0.2-i14.md`][plan-0.2-i14] — its first part released as 0.2.3-beta.2,
-the rest as 0.2.3-beta.3 (its "Releases" note) — listed there too; the device
+the rest as 0.2.3-beta.3 (its "Releases" note) — listed there too; step I15, the settings and
+the Boiler page after the owner's look at the beta (the owner's decisions of 2026-11-30), in
+[`plan-0.2-i15.md`][plan-0.2-i15], listed there too; the device
 templates (the owner's decisions of 2026-11-22 and 2026-11-30), after the current changes that rest
 the plugin's values on published evidence and before 0.3, in
 [`plan-device-templates-2.md`][plan-device-templates-2] — it replaces
@@ -44,6 +46,7 @@ go; the first published version is a beta, 0.2.3-beta.1, a GitHub pre-release; l
 [plan-0.2-i12]: docs/en/development/plans/plan-0.2-i12.md
 [plan-0.2-i13]: docs/en/development/plans/plan-0.2-i13.md
 [plan-0.2-i14]: docs/en/development/plans/plan-0.2-i14.md
+[plan-0.2-i15]: docs/en/development/plans/plan-0.2-i15.md
 [plan-device-templates]: docs/en/development/plans/plan-device-templates.md
 [plan-device-templates-2]: docs/en/development/plans/plan-device-templates-2.md
 [plan-0.2.1]: docs/en/development/plans/plan-0.2.1.md

@@ -13,9 +13,9 @@ valves as an input — where a zone calling during it reports its opening, one s
 least ``OPEN_ENOUGH`` open throughout it (zones that report no opening exclude nothing). The
 reference: where the plugin sets the water, the lowest water temperature set; where the boiler's
 own curve, a thermostat or another device sets it, the lowest setpoint the source showed at the
-start of the burns that count otherwise. With at least the verdict's number of counted burns
-(20) and more than ``SHORT_SHARE`` (0.5, the verdict's share until it judged the fuel the starts
-cost instead) of them shorter than the monitor's short burn (10 min), the suggestion is the
+start of the burns that count otherwise. With at least the diagnosis's number of counted burns
+(20) and more than ``SHORT_SHARE`` (0.5, the former verdict's share until it judged the fuel the
+starts cost instead) of them shorter than the monitor's short burn (10 min), the suggestion is the
 reference + ``RAISE_K``, rounded up to 0.5 °C, never above the lowest of the caps −
 ``UNDER_CAPS_K`` nor above ``SUGGESTION_CEILING``. Nothing heats while a stand-alone gateway is
 handed back: no suggestion then.
@@ -264,8 +264,8 @@ def suggest_lowest_water(
     ]
     short = sum(1 for duration in counted if duration < options.short_burn_s)
     found = _with(base, counted=len(counted), short=short, reference=reference)
-    verdict = options.verdict
-    if reference is None or len(counted) < verdict.min_heating_burns:
+    diagnosis = options.diagnosis
+    if reference is None or len(counted) < diagnosis.min_heating_burns:
         return _with(found, state=SuggestionState.NO_DATA)
     if short / len(counted) <= SHORT_SHARE:
         return _with(found, state=SuggestionState.GOOD_ENOUGH)

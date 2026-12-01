@@ -1,13 +1,31 @@
-"""Verdict: enough data, problems and fine findings, load against the boiler's minimum power."""
+"""The boiler diagnosis: enough data, problems and fine findings, load against the boiler's
+minimum power — fine, worth a look or not enough data, never a word on control (I15.3)."""
 
 from __future__ import annotations
 
-from dataclasses import replace
+from dataclasses import fields, replace
 
 import pytest
 
 from custom_components.vtherm_smart_boiler.core.building import LoadModel
-from custom_components.vtherm_smart_boiler.core.metrics import CycleStats, Share
+from custom_components.vtherm_smart_boiler.core.diagnosis import (
+    ESTIMATE_ONLY,
+    LARGE_MIN_POWER,
+    Diagnosis,
+    DiagnosisOptions,
+    LoadBasis,
+    Reason,
+    ReasonCode,
+    ReasonKind,
+    Sizing,
+    assess,
+    load_below_min_share,
+)
+from custom_components.vtherm_smart_boiler.core.metrics import (
+    DEFAULT_CONDENSING_RETURN,
+    CycleStats,
+    Share,
+)
 from custom_components.vtherm_smart_boiler.core.parameters import (
     Estimate,
     ParameterKey,
@@ -16,22 +34,8 @@ from custom_components.vtherm_smart_boiler.core.parameters import (
 )
 from custom_components.vtherm_smart_boiler.core.season import Season, SeasonReference
 from custom_components.vtherm_smart_boiler.core.series import Series
-from custom_components.vtherm_smart_boiler.core.verdict import (
-    ESTIMATE_ONLY,
-    WATER_NOT_CONTROLLED,
-    Reason,
-    ReasonCode,
-    ReasonKind,
-    Sizing,
-    Verdict,
-    VerdictOptions,
-    assess,
-    load_below_min_share,
-)
 
-# The water-temperature path (a flow-setpoint boiler) and the relay path (an on/off boiler).
-FLOW_SETPOINT = VerdictOptions(control_sets_water=True)
-RELAY = VerdictOptions(control_sets_water=False)
+OPTIONS = DiagnosisOptions()
 
 DAY = 86400.0
 HOUR = 3600.0
@@ -63,10 +67,10 @@ def codes(result) -> set[ReasonCode]:
 
 def test_not_enough_days_or_burns() -> None:
     result = assess(3 * DAY, stats(5.0, 0.9), Share(0.1, DAY), Share(0.9, DAY))
-    assert result.verdict is Verdict.NOT_ENOUGH_DATA
+    assert result.diagnosis is Diagnosis.NOT_ENOUGH_DATA
     assert result.reasons[0] == Reason(ReasonCode.MONITORED_DAYS, ReasonKind.DATA, 3.0, 7.0)
     few = assess(10 * DAY, stats(5.0, 0.9, burns=5), None, None)
-    assert few.verdict is Verdict.NOT_ENOUGH_DATA
+    assert few.diagnosis is Diagnosis.NOT_ENOUGH_DATA
     assert Reason(ReasonCode.HEATING_BURNS, ReasonKind.DATA, 5, 20) in few.reasons
 
 
@@ -75,7 +79,8 @@ def reason(result, code: ReasonCode) -> Reason:
 
 
 def test_short_cycling_is_found_with_its_value_and_limit() -> None:
-    result = assess(10 * DAY, stats(4.5, 0.7), Share(0.9, DAY), Share(0.05, DAY), FLOW_SETPOINT)
+    result = assess(10 * DAY, stats(4.5, 0.7), Share(0.9, DAY), Share(0.05, DAY))
+    assert result.diagnosis is Diagnosis.WORTH_A_LOOK
     assert {ReasonCode.FREQUENT_STARTS, ReasonCode.START_LOSS_HIGH} <= codes(result)
     frequent = reason(result, ReasonCode.FREQUENT_STARTS)
     assert frequent.kind is ReasonKind.PROBLEM
@@ -83,26 +88,29 @@ def test_short_cycling_is_found_with_its_value_and_limit() -> None:
     assert frequent.limit == 3.0
 
 
-def test_low_condensing_alone_is_worth_it_where_control_sets_the_water() -> None:
-    result = assess(10 * DAY, stats(1.0, 0.1), Share(0.2, DAY), Share(0.05, DAY), FLOW_SETPOINT)
-    assert result.verdict is Verdict.WORTH_IT
+def test_low_condensing_alone_is_worth_a_look() -> None:
+    result = assess(10 * DAY, stats(1.0, 0.1), Share(0.2, DAY), Share(0.05, DAY))
+    assert result.diagnosis is Diagnosis.WORTH_A_LOOK
     assert ReasonCode.LOW_CONDENSING in codes(result)
 
 
 def test_load_often_below_min_power_is_information_where_the_burns_are_fine() -> None:
     """The owner's decision of 2026-11-30: with few starts and long burns, a load often below the
     boiler's minimum is information, not a problem — the cost below the minimum is large only
-    where the boiler cycles fast (HEM-VAL-05)."""
-    result = assess(10 * DAY, stats(1.0, 0.1), Share(0.9, DAY), Share(0.6, DAY), FLOW_SETPOINT)
-    assert result.verdict is Verdict.NOT_WORTH_IT
+    where the boiler cycles fast (HEM-VAL-05). Its row says above which outdoor temperature, the
+    boiler's lowest output and how long a burn lasts on average."""
+    result = assess(
+        10 * DAY, stats(1.0, 0.1), Share(0.9, DAY), Share(0.6, DAY), crossover=4.2, min_power_kw=3.0
+    )
+    assert result.diagnosis is Diagnosis.FINE
     load = reason(result, ReasonCode.LOAD_OFTEN_BELOW_MIN_POWER)
     assert load.kind is ReasonKind.INFO
-    assert load.changed_by_control is None
+    assert (load.crossover, load.min_power_kw, load.mean_burn_s) == (4.2, 3.0, 1200.0)
 
 
-def test_well_behaved_boiler_is_not_worth_it() -> None:
+def test_a_well_behaved_boiler_is_fine() -> None:
     result = assess(10 * DAY, stats(1.0, 0.1), Share(0.9, DAY), Share(0.05, DAY))
-    assert result.verdict is Verdict.NOT_WORTH_IT
+    assert result.diagnosis is Diagnosis.FINE
     assert codes(result) == {
         ReasonCode.FEW_STARTS,
         ReasonCode.START_LOSS_LOW,
@@ -113,13 +121,13 @@ def test_well_behaved_boiler_is_not_worth_it() -> None:
 
 
 def test_missing_inputs_are_named() -> None:
-    """Only the starts and the burn length judged, 2 of 4: not enough to say "not worth it"
-    (S-32) — and the two missing inputs are named."""
-    result = assess(10 * DAY, stats(2.0, 0.3), None, None)
-    assert result.verdict is Verdict.NOT_ENOUGH_DATA
+    """Only the starts and the fuel lost to starts checked, 2 of 4: not enough to call the
+    boiler fine (S-32) — the checks made are counted, and the two missing inputs named."""
+    result = assess(10 * DAY, stats(1.0, 0.1), None, None)
+    assert result.diagnosis is Diagnosis.NOT_ENOUGH_DATA
     assert {ReasonCode.CONDENSING_UNKNOWN, ReasonCode.LOAD_UNKNOWN} <= codes(result)
-    assert reason(result, ReasonCode.CRITERIA_JUDGED) == Reason(
-        ReasonCode.CRITERIA_JUDGED, ReasonKind.DATA, 2, 3
+    assert reason(result, ReasonCode.CHECKS_MADE) == Reason(
+        ReasonCode.CHECKS_MADE, ReasonKind.DATA, 2, 3
     )
 
 
@@ -133,11 +141,11 @@ def test_load_below_min_share_over_heating_season_time() -> None:
 
 
 def test_a_non_condensing_boiler_is_not_judged_on_condensing() -> None:
-    """A1: a boiler not built to condense runs its return hot on purpose — no reason to enable
-    control — and one that condenses often is no merit either."""
-    options = replace(FLOW_SETPOINT, condensing_boiler=False)
+    """A1: a boiler not built to condense runs its return hot on purpose — nothing to look at
+    — and one that condenses often is no merit either."""
+    options = DiagnosisOptions(condensing_boiler=False)
     hot_return = assess(10 * DAY, stats(1.0, 0.1), Share(0.0, DAY), Share(0.05, DAY), options)
-    assert hot_return.verdict is Verdict.NOT_WORTH_IT
+    assert hot_return.diagnosis is Diagnosis.FINE
     condensing = assess(10 * DAY, stats(1.0, 0.1), Share(0.95, DAY), Share(0.05, DAY), options)
     assert not {
         ReasonCode.LOW_CONDENSING,
@@ -148,28 +156,22 @@ def test_a_non_condensing_boiler_is_not_judged_on_condensing() -> None:
 
 def test_shares_on_minutes_of_data_decide_nothing() -> None:
     """A6: the burn statistics need twenty complete burns; the condensing and load shares
-    decided from any basis at all — five minutes of a known return made a verdict."""
+    decided from any basis at all — five minutes of a known return made a diagnosis."""
     minutes = assess(10 * DAY, stats(1.0, 0.1), Share(0.0, 300.0), Share(0.9, 600.0))
     assert ReasonCode.CONDENSING_UNKNOWN in codes(minutes)
     assert ReasonCode.LOAD_UNKNOWN in codes(minutes)
-    assert minutes.verdict is Verdict.NOT_ENOUGH_DATA  # 2 criteria of 4 judged (S-32)
+    assert minutes.diagnosis is Diagnosis.NOT_ENOUGH_DATA  # 2 checks of 4 made (S-32)
     hours = assess(10 * DAY, stats(1.0, 0.1), Share(0.0, 20 * HOUR), Share(0.05, 3 * DAY))
     assert ReasonCode.LOW_CONDENSING in codes(hours)
 
 
-def test_the_verdict_load_criterion_needs_a_confident_model() -> None:
+def test_the_load_check_needs_a_confident_model() -> None:
     """T-43 (S-17): only rough answers — a default loss (0.3, as the floor area's estimate gave
     up to I8), the class default threshold — and a minimum power: the load is not judged, and
-    the reason says the model is an estimate only; nothing of it can make the verdict. Entered
-    values judge it."""
+    the reason says the model is an estimate only; nothing of it can make the diagnosis.
+    Entered values judge it."""
     from custom_components.vtherm_smart_boiler.core.history import History
-    from custom_components.vtherm_smart_boiler.core.monitor import summarize, verdict
-    from custom_components.vtherm_smart_boiler.core.parameters import (
-        Estimate,
-        ParameterKey,
-        ParameterSet,
-        Source,
-    )
+    from custom_components.vtherm_smart_boiler.core.monitor import diagnosis, summarize
     from custom_components.vtherm_smart_boiler.core.signals import Signal
 
     flame = Series[bool]([(0, False)])
@@ -194,96 +196,76 @@ def test_the_verdict_load_criterion_needs_a_confident_model() -> None:
     )
     summary = summarize(history, rough, 0, 8 * DAY)
     assert summary.load_below_min is None
-    result = verdict(summary)
+    result = diagnosis(summary)
     load = reason(result, ReasonCode.LOAD_UNKNOWN)
     assert load.kind is ReasonKind.MISSING
     assert load.detail == ESTIMATE_ONLY
     assert not any(r.code is ReasonCode.LOAD_OFTEN_BELOW_MIN_POWER for r in result.reasons)
     # The user's own loss with the default threshold is half a model: an estimate still.
     half = rough.with_estimate(ParameterKey.LOSS_COEFFICIENT, Estimate(0.2, Source.ENTERED))
-    assert reason(verdict(summarize(history, half, 0, 8 * DAY)), ReasonCode.LOAD_UNKNOWN).detail
+    assert reason(diagnosis(summarize(history, half, 0, 8 * DAY)), ReasonCode.LOAD_UNKNOWN).detail
     # Both entered: judged — 1.4 kW at 8 °C, below the 4 kW minimum all the time.
     entered = half.with_estimate(ParameterKey.HEATING_THRESHOLD, Estimate(15.0, Source.ENTERED))
-    judged = verdict(summarize(history, entered, 0, 8 * DAY))
+    judged = diagnosis(summarize(history, entered, 0, 8 * DAY))
     # The 4 kW minimum is 0.57 of the 7 kW design load (0.2 kW/K over 35 K): a large boiler.
     assert ReasonCode.LOAD_BELOW_MIN_LARGE_BOILER in codes(judged)
     # Without a minimum power, or without any outdoor temperature, the load is unknown, but
     # not for the model's sake.
     no_power = rough.without(ParameterKey.BOILER_MIN_POWER, Source.ENTERED)
-    missing = reason(verdict(summarize(history, no_power, 0, 8 * DAY)), ReasonCode.LOAD_UNKNOWN)
+    missing = reason(diagnosis(summarize(history, no_power, 0, 8 * DAY)), ReasonCode.LOAD_UNKNOWN)
     assert missing.detail is None
     history.weather = Series()
-    no_outdoor = reason(verdict(summarize(history, rough, 0, 8 * DAY)), ReasonCode.LOAD_UNKNOWN)
+    no_outdoor = reason(diagnosis(summarize(history, rough, 0, 8 * DAY)), ReasonCode.LOAD_UNKNOWN)
     assert no_outdoor.detail is None
 
 
-def test_not_worth_it_needs_three_of_four_criteria_judged() -> None:
-    """S-32: "not worth it" rests on at least 3 of the 4 criteria — starts, burn length,
+def test_fine_needs_three_of_four_checks_made() -> None:
+    """S-32: "fine" rests on at least 3 of the 4 checks — starts, the fuel lost to starts,
     condensing, load — with a known input; with 2 it is "not enough data", saying how many were
-    judged. A non-condensing boiler has 3 criteria and needs 2."""
-    two = assess(10 * DAY, stats(1.0, 0.1), None, None, FLOW_SETPOINT)
-    assert two.verdict is Verdict.NOT_ENOUGH_DATA
-    assert reason(two, ReasonCode.CRITERIA_JUDGED).value == 2
-    assert reason(two, ReasonCode.CRITERIA_JUDGED).limit == 3
+    made. A non-condensing boiler has 3 checks and needs 2."""
+    two = assess(10 * DAY, stats(1.0, 0.1), None, None)
+    assert two.diagnosis is Diagnosis.NOT_ENOUGH_DATA
+    assert reason(two, ReasonCode.CHECKS_MADE).value == 2
+    assert reason(two, ReasonCode.CHECKS_MADE).limit == 3
     for condensing, load in ((Share(0.9, DAY), None), (None, Share(0.05, DAY))):
-        three = assess(10 * DAY, stats(1.0, 0.1), condensing, load, FLOW_SETPOINT)
-        assert three.verdict is Verdict.NOT_WORTH_IT
-        assert ReasonCode.CRITERIA_JUDGED not in codes(three)
-    # A value between "fine" and "problem" is judged all the same: 2.0 starts an hour, 65 %.
-    between = assess(10 * DAY, stats(2.0, 0.1), Share(0.65, DAY), None, FLOW_SETPOINT)
-    assert between.verdict is Verdict.NOT_WORTH_IT
-    non_condensing = replace(FLOW_SETPOINT, condensing_boiler=False)
+        three = assess(10 * DAY, stats(1.0, 0.1), condensing, load)
+        assert three.diagnosis is Diagnosis.FINE
+        assert ReasonCode.CHECKS_MADE not in codes(three)
+    # A value between "fine" and "problem" is checked all the same: 2.0 starts an hour, 65 %.
+    between = assess(10 * DAY, stats(2.0, 0.1), Share(0.65, DAY), None)
+    assert between.diagnosis is Diagnosis.FINE
+    non_condensing = DiagnosisOptions(condensing_boiler=False)
     enough = assess(10 * DAY, stats(1.0, 0.1), None, None, non_condensing)
-    assert enough.verdict is Verdict.NOT_WORTH_IT  # starts and burn length: 2 of 3
+    assert enough.diagnosis is Diagnosis.FINE  # starts and the fuel lost to starts: 2 of 3
     assert reason(enough, ReasonCode.LOAD_UNKNOWN).kind is ReasonKind.MISSING
 
 
-def test_each_problem_reason_says_whether_this_release_changes_it() -> None:
-    """S-22: every problem carries ``changed_by_control``: low condensing is changed where
-    control sets the water temperature, not through a relay; frequent starts, the fuel lost to
-    starts and a load below the minimum power with the boiler cycling fast are not improved by
-    0.2.2's control. Other reasons carry nothing."""
-    problems = (stats(4.5, 0.7), Share(0.2, DAY), Share(0.6, DAY))
-    for options, condensing_changed in ((FLOW_SETPOINT, True), (RELAY, False)):
-        result = assess(10 * DAY, *problems, options)
-        changed = {r.code: r.changed_by_control for r in result.reasons}
-        assert changed == {
-            ReasonCode.FREQUENT_STARTS: False,
-            ReasonCode.START_LOSS_HIGH: False,
-            ReasonCode.LOW_CONDENSING: condensing_changed,
-            ReasonCode.LOAD_BELOW_MIN_FAST_CYCLES: False,
-        }
-    fine = assess(10 * DAY, stats(1.0, 0.1), Share(0.9, DAY), Share(0.05, DAY), FLOW_SETPOINT)
-    assert all(r.changed_by_control is None for r in fine.reasons)
+def test_any_problem_found_is_worth_a_look() -> None:
+    """I15.3 (decision 10): a problem found makes the boiler worth a look, whatever it is and
+    however few checks were made; nothing says whether control would change it — the
+    diagnosis is the boiler's own condition, not advice on control."""
+    for heating, condensing, load in (
+        (stats(4.5, 0.1), None, None),  # frequent starts alone
+        (stats(1.0, 0.9), None, None),  # much fuel lost to starts alone
+        (stats(1.0, 0.1), Share(0.2, DAY), None),  # little condensing
+        (stats(1.0, 0.1), Share(0.9, DAY), Share(0.6, DAY)),  # a large boiler, below
+    ):
+        result = assess(10 * DAY, heating, condensing, load, min_to_design=0.6)
+        assert result.diagnosis is Diagnosis.WORTH_A_LOOK
+        assert any(r.kind is ReasonKind.PROBLEM for r in result.reasons)
+        assert ReasonCode.CHECKS_MADE not in codes(result)
+    names = {field.name for field in fields(Reason)}
+    assert not {"changed_by_control", "control"} & names
+    assert {d.value for d in Diagnosis} == {"fine", "worth_a_look", "not_enough_data"}
 
 
-def test_worth_it_only_from_a_problem_control_changes() -> None:
-    """Answer K: "worth it" only from a problem 0.2.2's control changes. Frequent starts and
-    costly starts alone: not worth it, both kept as "not changed". Low condensing on a
-    flow-setpoint path: worth it; on the relay path: not."""
-    cycling = assess(10 * DAY, stats(4.5, 0.7), Share(0.9, DAY), Share(0.05, DAY), FLOW_SETPOINT)
-    assert cycling.verdict is Verdict.NOT_WORTH_IT
-    for code in (ReasonCode.FREQUENT_STARTS, ReasonCode.START_LOSS_HIGH):
-        found = reason(cycling, code)
-        assert found.kind is ReasonKind.PROBLEM
-        assert found.changed_by_control is False
-    low = (stats(1.0, 0.1), Share(0.2, DAY), Share(0.05, DAY))
-    assert assess(10 * DAY, *low, FLOW_SETPOINT).verdict is Verdict.WORTH_IT
-    relay = assess(10 * DAY, *low, RELAY)
-    assert relay.verdict is Verdict.NOT_WORTH_IT
-    assert reason(relay, ReasonCode.LOW_CONDENSING).changed_by_control is False
-    # Without knowing what control sets (the default), nothing is claimed changed.
-    assert assess(10 * DAY, *low).verdict is Verdict.NOT_WORTH_IT
-
-
-def test_without_a_flame_signal_the_verdict_says_so() -> None:
-    """S-43: no burner signal mapped — the verdict stays "not enough data", with that reason,
+def test_without_a_flame_signal_the_diagnosis_says_so() -> None:
+    """S-43: no burner signal mapped — the diagnosis stays "not enough data", with that reason,
     whatever else is known."""
     result = assess(
-        10 * DAY, stats(4.5, 0.7), Share(0.2, DAY), Share(0.6, DAY), FLOW_SETPOINT,
-        burner_signal=False,
-    )  # fmt: skip
-    assert result.verdict is Verdict.NOT_ENOUGH_DATA
+        10 * DAY, stats(4.5, 0.7), Share(0.2, DAY), Share(0.6, DAY), burner_signal=False
+    )
+    assert result.diagnosis is Diagnosis.NOT_ENOUGH_DATA
     assert result.reasons == (Reason(ReasonCode.NO_BURNER_SIGNAL, ReasonKind.DATA),)
 
 
@@ -291,19 +273,12 @@ def test_the_load_share_uses_the_current_model_on_stored_days() -> None:
     """P-91: each day keeps seconds per whole °C of outdoor temperature (−30…+30 °C, the ends
     clamped), not a share computed with the model of its day; the load share is computed from
     them with the model and minimum power of now — a later measured loss changes it for every
-    stored day. Days stored before, without it, are left out of the load criterion."""
+    stored day. Days stored before, without it, are left out of the load check."""
     from custom_components.vtherm_smart_boiler.core.daily import (
         DaySummary,
+        diagnosis_over_days,
         outdoor_distribution,
-        verdict_over_days,
     )
-    from custom_components.vtherm_smart_boiler.core.parameters import (
-        Estimate,
-        ParameterKey,
-        ParameterSet,
-        Source,
-    )
-    from custom_components.vtherm_smart_boiler.core.verdict import LoadBasis
 
     outdoor = Series([(0, -35.2), (HOUR, 2.4), (2 * HOUR, 2.6), (3 * HOUR, 41.0), (4 * HOUR, None)])
     assert outdoor_distribution(outdoor, 0, 5 * HOUR) == (
@@ -333,26 +308,28 @@ def test_the_load_share_uses_the_current_model_on_stored_days() -> None:
             .with_estimate(ParameterKey.BOILER_MIN_POWER, Estimate(2.5, Source.ENTERED))
         )
 
-    def verdict_with(loss: float, kept: list[DaySummary]):
+    def diagnosis_with(loss: float, kept: list[DaySummary]):
         basis = LoadBasis.from_parameters(parameters(loss))
-        return verdict_over_days(kept, FLOW_SETPOINT, load=basis)
+        return diagnosis_over_days(kept, OPTIONS, load=basis)
 
     # 0.2 kW/K: 3 kW at 0 °C, 1 kW at 10 °C — below the 2.5 kW minimum at 10 °C, the band the
     # average season holds 955 hours in against 1,553 at 0 °C; the minimum is 2.5 / 7 of the
-    # design load (0.2 kW/K over 20 − (−15) K).
-    below = reason(verdict_with(0.2, days), ReasonCode.LOAD_OFTEN_BELOW_MIN_POWER)
+    # design load (0.2 kW/K over 20 − (−15) K). The house needs 2.5 kW at 15 − 2.5 / 0.2 °C.
+    below = reason(diagnosis_with(0.2, days), ReasonCode.LOAD_OFTEN_BELOW_MIN_POWER)
     assert below.min_to_design == pytest.approx(2.5 / 7)
     assert below.value == pytest.approx(955 / (1553 + 955))
+    assert (below.crossover, below.min_power_kw) == (pytest.approx(2.5), 2.5)
+    assert below.mean_burn_s == pytest.approx(15 * 60)  # 6 hours over 24 starts
     # The same stored days with a larger loss: 5 kW at 10 °C, never below.
-    rarely = reason(verdict_with(0.5, days), ReasonCode.LOAD_RARELY_BELOW_MIN_POWER)
+    rarely = reason(diagnosis_with(0.5, days), ReasonCode.LOAD_RARELY_BELOW_MIN_POWER)
     assert rarely.value == pytest.approx(0.0)
     # Days stored before the distribution was kept count for everything but the load.
     old = [replace(d, outdoor_s=None) for d in days]
-    unknown = verdict_with(0.2, old)
+    unknown = diagnosis_with(0.2, old)
     assert reason(unknown, ReasonCode.LOAD_UNKNOWN).kind is ReasonKind.MISSING
-    assert unknown.verdict is Verdict.NOT_WORTH_IT  # starts, start loss, condensing: 3 judged
+    assert unknown.diagnosis is Diagnosis.FINE  # starts, start loss, condensing: 3 checked
     mixed = [*old[:5], *days[5:]]
-    assert reason(verdict_with(0.2, mixed), ReasonCode.LOAD_OFTEN_BELOW_MIN_POWER).value == (
+    assert reason(diagnosis_with(0.2, mixed), ReasonCode.LOAD_OFTEN_BELOW_MIN_POWER).value == (
         pytest.approx(955 / (1553 + 955))
     )
     # A stored day round-trips its distribution; an old stored day reads none.
@@ -361,33 +338,29 @@ def test_the_load_share_uses_the_current_model_on_stored_days() -> None:
     assert DaySummary.from_dict(legacy).outdoor_s is None
 
 
-def test_low_condensing_not_changed_says_why_for_the_path() -> None:
-    """Y4 (the Y3 carry-over): where control does not set the water temperature — a relay, or
-    no water-temperature control — low condensing is "not changed" for that reason, not for
-    anything planned later: its ``detail`` says so. Where control sets the water, and for
-    the cycling problems, no such detail."""
-    low = (stats(1.0, 0.1), Share(0.2, DAY), Share(0.05, DAY))
-    relay = reason(assess(10 * DAY, *low, RELAY), ReasonCode.LOW_CONDENSING)
-    assert (relay.changed_by_control, relay.detail) == (False, WATER_NOT_CONTROLLED)
-    unknown = reason(assess(10 * DAY, *low), ReasonCode.LOW_CONDENSING)
-    assert unknown.detail == WATER_NOT_CONTROLLED
-    water = reason(assess(10 * DAY, *low, FLOW_SETPOINT), ReasonCode.LOW_CONDENSING)
-    assert (water.changed_by_control, water.detail) == (True, None)
-    cycling = assess(10 * DAY, stats(4.5, 0.7), Share(0.9, DAY), Share(0.05, DAY), RELAY)
-    assert reason(cycling, ReasonCode.FREQUENT_STARTS).detail is None
+def test_the_condensing_rows_carry_the_return_they_are_judged_by() -> None:
+    """Each condensing row carries the return below which the boiler condenses — the fuel's, as
+    the caller gives it — and the mean return, so its text can say what the share means."""
+    low = assess(10 * DAY, stats(1.0, 0.1), Share(0.2, DAY), None, mean_return=58.0)
+    found = reason(low, ReasonCode.LOW_CONDENSING)
+    assert (found.condensing_return, found.mean_return) == (DEFAULT_CONDENSING_RETURN, 58.0)
+    assert found.detail is None
+    lpg = assess(10 * DAY, stats(1.0, 0.1), Share(0.95, DAY), None, condensing_return=51.0)
+    assert reason(lpg, ReasonCode.GOOD_CONDENSING).condensing_return == 51.0
+    assert reason(lpg, ReasonCode.FEW_STARTS).condensing_return is None
 
 
-# --- P-115: the verdict's precedence, as a table -------------------------------------------------
-# Several findings at once, and what wins: no flame signal, then too little data, then a problem
-# control changes, then too few criteria judged, then "not worth it". The table the split of
-# ``assess`` must keep green; each reason as (code, kind, changed by control, detail), in order.
+# --- P-115: the diagnosis's precedence, as a table -----------------------------------------------
+# Several findings at once, and what wins: no flame signal, then too little data, then any
+# problem found, then too few checks made, then "fine". The table the split of ``assess`` must
+# keep green; each reason as (code, kind, detail), in order.
 
-_NON_CONDENSING = VerdictOptions(condensing_boiler=False, control_sets_water=True)
+_NON_CONDENSING = DiagnosisOptions(condensing_boiler=False)
 P, F, M, D = ReasonKind.PROBLEM, ReasonKind.FINE, ReasonKind.MISSING, ReasonKind.DATA
 I = ReasonKind.INFO  # noqa: E741
 C = ReasonCode
 
-VERDICT_PRECEDENCE = [
+PRECEDENCE = [
     (
         "no flame signal beats short monitoring and problems",
         {
@@ -397,69 +370,60 @@ VERDICT_PRECEDENCE = [
             "load": 0.9,
             "burner": False,
         },
-        Verdict.NOT_ENOUGH_DATA,
-        [(C.NO_BURNER_SIGNAL, D, None, None)],
+        Diagnosis.NOT_ENOUGH_DATA,
+        [(C.NO_BURNER_SIGNAL, D, None)],
     ),
     (
-        "too few days beat a problem control changes",
+        "too few days beat a problem",
         {"days": 3, "heating": stats(5.0, 0.9), "condensing": 0.1, "load": 0.9},
-        Verdict.NOT_ENOUGH_DATA,
-        [(C.MONITORED_DAYS, D, None, None), (C.HEATING_BURNS, D, None, None)],
+        Diagnosis.NOT_ENOUGH_DATA,
+        [(C.MONITORED_DAYS, D, None), (C.HEATING_BURNS, D, None)],
     ),
     (
         "too few burns, the days enough",
         {"days": 10, "heating": stats(5.0, 0.9, burns=5), "condensing": 0.1},
-        Verdict.NOT_ENOUGH_DATA,
-        [(C.MONITORED_DAYS, D, None, None), (C.HEATING_BURNS, D, None, None)],
+        Diagnosis.NOT_ENOUGH_DATA,
+        [(C.MONITORED_DAYS, D, None), (C.HEATING_BURNS, D, None)],
     ),
     (
-        "a problem control changes beats too few criteria judged",
+        "a problem beats too few checks made",
         {"days": 10, "heating": stats(2.0, 0.3), "condensing": 0.1},
-        Verdict.WORTH_IT,
+        Diagnosis.WORTH_A_LOOK,
         [
-            (C.START_LOSS_LOW, F, None, None),
-            (C.LOW_CONDENSING, P, True, None),
-            (C.LOAD_UNKNOWN, M, None, None),
+            (C.SOME_STARTS, I, None),
+            (C.START_LOSS_LOW, F, None),
+            (C.LOW_CONDENSING, P, None),
+            (C.LOAD_UNKNOWN, M, None),
         ],
     ),
     (
-        "problems control does not change, enough criteria judged",
+        "several problems, enough checks made",
         {"days": 10, "heating": stats(5.0, 0.9), "condensing": 0.9, "load": 0.5},
-        Verdict.NOT_WORTH_IT,
+        Diagnosis.WORTH_A_LOOK,
         [
-            (C.FREQUENT_STARTS, P, False, None),
-            (C.START_LOSS_HIGH, P, False, None),
-            (C.GOOD_CONDENSING, F, None, None),
-            (C.LOAD_BELOW_MIN_FAST_CYCLES, P, False, None),
+            (C.FREQUENT_STARTS, P, None),
+            (C.START_LOSS_HIGH, P, None),
+            (C.GOOD_CONDENSING, F, None),
+            (C.LOAD_BELOW_MIN_FAST_CYCLES, P, None),
         ],
     ),
     (
-        "low condensing on the relay path is not control's to change",
-        {"days": 10, "heating": stats(1.0, 0.1), "condensing": 0.1, "load": 0.05, "options": RELAY},
-        Verdict.NOT_WORTH_IT,
-        [
-            (C.FEW_STARTS, F, None, None),
-            (C.START_LOSS_LOW, F, None, None),
-            (C.LOW_CONDENSING, P, False, WATER_NOT_CONTROLLED),
-            (C.LOAD_RARELY_BELOW_MIN_POWER, F, None, None),
-        ],
-    ),
-    (
-        "too few criteria judged: named first",
+        "too few checks made: named first",
         {"days": 10, "heating": stats(2.0, 0.3)},
-        Verdict.NOT_ENOUGH_DATA,
+        Diagnosis.NOT_ENOUGH_DATA,
         [
-            (C.CRITERIA_JUDGED, D, None, None),
-            (C.START_LOSS_LOW, F, None, None),
-            (C.CONDENSING_UNKNOWN, M, None, None),
-            (C.LOAD_UNKNOWN, M, None, None),
+            (C.CHECKS_MADE, D, None),
+            (C.SOME_STARTS, I, None),
+            (C.START_LOSS_LOW, F, None),
+            (C.CONDENSING_UNKNOWN, M, None),
+            (C.LOAD_UNKNOWN, M, None),
         ],
     ),
     (
-        "a boiler not built to condense: two of three criteria",
+        "a boiler not built to condense: two of three checks",
         {"days": 10, "heating": stats(2.0, 0.3), "condensing": 0.1, "options": _NON_CONDENSING},
-        Verdict.NOT_WORTH_IT,
-        [(C.START_LOSS_LOW, F, None, None), (C.LOAD_UNKNOWN, M, None, None)],
+        Diagnosis.FINE,
+        [(C.SOME_STARTS, I, None), (C.START_LOSS_LOW, F, None), (C.LOAD_UNKNOWN, M, None)],
     ),
     (
         "minutes of a known return decide nothing",
@@ -470,70 +434,76 @@ VERDICT_PRECEDENCE = [
             "condensing_s": 600.0,
             "load": 0.5,
         },
-        Verdict.NOT_WORTH_IT,
+        Diagnosis.FINE,
         [
-            (C.START_LOSS_LOW, F, None, None),
-            (C.CONDENSING_UNKNOWN, M, None, None),
-            (C.LOAD_OFTEN_BELOW_MIN_POWER, I, None, None),
+            (C.SOME_STARTS, I, None),
+            (C.START_LOSS_LOW, F, None),
+            (C.CONDENSING_UNKNOWN, M, None),
+            (C.LOAD_OFTEN_BELOW_MIN_POWER, I, None),
         ],
     ),
     (
         "a load model from rule-of-thumb values only is named",
         {"days": 10, "heating": stats(1.0, 0.1), "condensing": 0.9, "estimate_only": True},
-        Verdict.NOT_WORTH_IT,
+        Diagnosis.FINE,
         [
-            (C.FEW_STARTS, F, None, None),
-            (C.START_LOSS_LOW, F, None, None),
-            (C.GOOD_CONDENSING, F, None, None),
-            (C.LOAD_UNKNOWN, M, None, ESTIMATE_ONLY),
+            (C.FEW_STARTS, F, None),
+            (C.START_LOSS_LOW, F, None),
+            (C.GOOD_CONDENSING, F, None),
+            (C.LOAD_UNKNOWN, M, ESTIMATE_ONLY),
         ],
     ),
     (
-        "a load between rarely and often: judged, no reason",
+        "a load between rarely and often: information",
         {"days": 10, "heating": stats(1.0, 0.1), "condensing": 0.9, "load": 0.2},
-        Verdict.NOT_WORTH_IT,
+        Diagnosis.FINE,
         [
-            (C.FEW_STARTS, F, None, None),
-            (C.START_LOSS_LOW, F, None, None),
-            (C.GOOD_CONDENSING, F, None, None),
+            (C.FEW_STARTS, F, None),
+            (C.START_LOSS_LOW, F, None),
+            (C.GOOD_CONDENSING, F, None),
+            (C.LOAD_SOMETIMES_BELOW_MIN_POWER, I, None),
         ],
     ),
     (
-        "the starts unknown: not judged, three of four enough",
+        "the starts unknown: not checked, three of four enough",
         {
             "days": 10,
             "heating": replace(stats(1.0, 0.1), active_s=0.0),
             "condensing": 0.9,
             "load": 0.05,
         },
-        Verdict.NOT_WORTH_IT,
+        Diagnosis.FINE,
         [
-            (C.START_LOSS_LOW, F, None, None),
-            (C.GOOD_CONDENSING, F, None, None),
-            (C.LOAD_RARELY_BELOW_MIN_POWER, F, None, None),
+            (C.START_LOSS_LOW, F, None),
+            (C.GOOD_CONDENSING, F, None),
+            (C.LOAD_RARELY_BELOW_MIN_POWER, F, None),
         ],
     ),
     (
         "all fine",
         {"days": 10, "heating": stats(1.0, 0.1), "condensing": 0.9, "load": 0.05},
-        Verdict.NOT_WORTH_IT,
+        Diagnosis.FINE,
         [
-            (C.FEW_STARTS, F, None, None),
-            (C.START_LOSS_LOW, F, None, None),
-            (C.GOOD_CONDENSING, F, None, None),
-            (C.LOAD_RARELY_BELOW_MIN_POWER, F, None, None),
+            (C.FEW_STARTS, F, None),
+            (C.START_LOSS_LOW, F, None),
+            (C.GOOD_CONDENSING, F, None),
+            (C.LOAD_RARELY_BELOW_MIN_POWER, F, None),
         ],
     ),
 ]
 
 
 @pytest.mark.parametrize(
-    ("given", "verdict", "reasons"),
-    [row[1:] for row in VERDICT_PRECEDENCE],
-    ids=[row[0] for row in VERDICT_PRECEDENCE],
+    ("given", "diagnosis", "reasons"),
+    [row[1:] for row in PRECEDENCE],
+    ids=[row[0] for row in PRECEDENCE],
 )
-def test_the_precedence_of_the_verdict(given: dict, verdict: Verdict, reasons: list[tuple]) -> None:
-    """P-115: the verdict and exactly these reasons, in this order, for each set of findings."""
+def test_the_precedence_of_the_diagnosis(
+    given: dict, diagnosis: Diagnosis, reasons: list[tuple]
+) -> None:
+    """P-115: the diagnosis and exactly these reasons, in this order, for each set of findings —
+    the checks' own order: the starts, the fuel lost to starts, condensing, the load (the page
+    sorts them by kind)."""
     condensing = given.get("condensing")
     load = given.get("load")
     result = assess(
@@ -541,12 +511,12 @@ def test_the_precedence_of_the_verdict(given: dict, verdict: Verdict, reasons: l
         given["heating"],
         None if condensing is None else Share(condensing, given.get("condensing_s", DAY)),
         None if load is None else Share(load, DAY),
-        given.get("options", FLOW_SETPOINT),
+        given.get("options", OPTIONS),
         load_estimate_only=given.get("estimate_only", False),
         burner_signal=given.get("burner", True),
     )
-    assert result.verdict is verdict
-    assert [(r.code, r.kind, r.changed_by_control, r.detail) for r in result.reasons] == reasons
+    assert result.diagnosis is diagnosis
+    assert [(r.code, r.kind, r.detail) for r in result.reasons] == reasons
 
 
 def test_the_stored_load_share_counts_heating_season_time_only() -> None:
@@ -566,7 +536,7 @@ def test_the_stored_load_share_counts_heating_season_time_only() -> None:
     assert banded_load_share(((15, HOUR),), model, 1.5, weights).value is None
 
 
-# --- Mutation testing (2026-10-12): exact limits, criteria counted once, data limits --------------
+# --- Mutation testing (2026-10-12): exact limits, checks counted once, data limits ---------------
 
 
 def test_the_load_share_at_its_exact_bounds() -> None:
@@ -593,47 +563,45 @@ def test_the_load_share_at_its_exact_bounds() -> None:
 
 def test_exactly_enough_data_is_enough() -> None:
     """Negative: exactly 90 % of the monitoring days, exactly the burns needed and exactly ten
-    hours of a known return are enough — the verdict is not held back at its own limits."""
-    options = replace(RELAY, min_days=10.0)  # 90 % of it: 9 days
+    hours of a known return are enough — the diagnosis is not held back at its own limits."""
+    options = DiagnosisOptions(min_days=10.0)  # 90 % of it: 9 days
     result = assess(
         9 * DAY, stats(1.0, 0.1, burns=20), Share(0.2, 10 * HOUR), Share(0.05, DAY), options
     )
-    assert result.verdict is Verdict.NOT_WORTH_IT
+    assert result.diagnosis is Diagnosis.WORTH_A_LOOK
     assert ReasonCode.LOW_CONDENSING in codes(result)
 
 
 _UNKNOWN_STARTS = replace(stats(1.0, 0.1), active_s=0.0)  # no heating hour: starts unknown
-_RELAY_NON_CONDENSING = replace(RELAY, condensing_boiler=False)
 
-CRITERIA_COUNTED = [
-    ("the starts unknown", _UNKNOWN_STARTS, None, None, RELAY, 1, 3),
-    ("frequent starts, costly starts", stats(5.0, 0.9), None, None, RELAY, 2, 3),
-    ("low condensing", _UNKNOWN_STARTS, 0.2, None, RELAY, 2, 3),
-    ("good condensing", _UNKNOWN_STARTS, 0.9, None, RELAY, 2, 3),
-    ("condensing in between", _UNKNOWN_STARTS, 0.6, None, RELAY, 2, 3),
-    ("load often below", _UNKNOWN_STARTS, None, 0.5, RELAY, 2, 3),
-    ("load rarely below", _UNKNOWN_STARTS, None, 0.05, RELAY, 2, 3),
-    ("load in between", _UNKNOWN_STARTS, None, 0.2, RELAY, 2, 3),
-    ("not built to condense", _UNKNOWN_STARTS, 0.2, None, _RELAY_NON_CONDENSING, 1, 2),
+CHECKS_COUNTED = [
+    ("the starts unknown", _UNKNOWN_STARTS, None, None, OPTIONS, 1, 3),
+    ("starts in between, cheap starts", stats(2.0, 0.1), None, None, OPTIONS, 2, 3),
+    ("good condensing", _UNKNOWN_STARTS, 0.9, None, OPTIONS, 2, 3),
+    ("condensing in between", _UNKNOWN_STARTS, 0.6, None, OPTIONS, 2, 3),
+    ("load often below", _UNKNOWN_STARTS, None, 0.5, OPTIONS, 2, 3),
+    ("load rarely below", _UNKNOWN_STARTS, None, 0.05, OPTIONS, 2, 3),
+    ("load in between", _UNKNOWN_STARTS, None, 0.2, OPTIONS, 2, 3),
+    ("not built to condense", _UNKNOWN_STARTS, 0.2, None, _NON_CONDENSING, 1, 2),
 ]
 
 
 @pytest.mark.parametrize(
-    ("heating", "condensing", "load", "options", "judged", "needed"),
-    [row[1:] for row in CRITERIA_COUNTED],
-    ids=[row[0] for row in CRITERIA_COUNTED],
+    ("heating", "condensing", "load", "options", "made", "needed"),
+    [row[1:] for row in CHECKS_COUNTED],
+    ids=[row[0] for row in CHECKS_COUNTED],
 )
-def test_each_criterion_judged_counts_once(
+def test_each_check_made_counts_once(
     heating: CycleStats,
     condensing: float | None,
     load: float | None,
-    options: VerdictOptions,
-    judged: int,
+    options: DiagnosisOptions,
+    made: int,
     needed: int,
 ) -> None:
-    """Negative (S-32): a criterion judged counts once, whatever it found; an unknown one, or
-    condensing on a boiler not built to condense, not at all — one too many and "not worth it"
-    would rest on too few criteria."""
+    """Negative (S-32): a check made counts once, whatever it found; an unknown one, or
+    condensing on a boiler not built to condense, not at all — one too many and "fine" would
+    rest on too few checks."""
     result = assess(
         10 * DAY,
         heating,
@@ -642,39 +610,46 @@ def test_each_criterion_judged_counts_once(
         options,
         load_estimate_only=False,
     )
-    assert result.verdict is Verdict.NOT_ENOUGH_DATA
-    assert result.reasons[0] == Reason(ReasonCode.CRITERIA_JUDGED, ReasonKind.DATA, judged, needed)
+    assert result.diagnosis is Diagnosis.NOT_ENOUGH_DATA
+    assert result.reasons[0] == Reason(ReasonCode.CHECKS_MADE, ReasonKind.DATA, made, needed)
 
 
-CRITERIA_LIMITS = [
+CHECK_LIMITS = [
     (
         "starts at 3 and condensing at its low limit not problems; the loss and the load are",
         stats(3.0, 0.5, mean_burn_s=303.0),  # 3.2 s per start over 303 + 17 s: exactly 1 %
         0.5,
         0.3,
         (
+            Reason(ReasonCode.SOME_STARTS, ReasonKind.INFO, 3.0, 1.5, upper=3.0),
             Reason(
                 ReasonCode.START_LOSS_HIGH,
                 ReasonKind.PROBLEM,
                 0.01,
                 0.01,
-                changed_by_control=False,
                 very_short_share=0.0,
                 short_share=0.5,
             ),
-            Reason(ReasonCode.SOME_CONDENSING, ReasonKind.INFO, 0.5, 0.9),
+            Reason(
+                ReasonCode.SOME_CONDENSING,
+                ReasonKind.INFO,
+                0.5,
+                0.5,
+                upper=0.9,
+                condensing_return=DEFAULT_CONDENSING_RETURN,
+            ),
             Reason(
                 ReasonCode.LOAD_BELOW_MIN_FAST_CYCLES,
                 ReasonKind.PROBLEM,
                 0.3,
                 0.3,
-                changed_by_control=False,
+                mean_burn_s=303.0,
             ),
         ),
     ),
     (
         "few starts, the loss just under its limit and good condensing at the limit fine; load "
-        "at the rare limit not",
+        "at the rare limit in between",
         stats(1.5, 0.6, mean_burn_s=304.0),
         0.9,
         0.1,
@@ -688,7 +663,21 @@ CRITERIA_LIMITS = [
                 very_short_share=0.0,  # I13.5: none of them under 3 minutes
                 short_share=0.6,
             ),
-            Reason(ReasonCode.GOOD_CONDENSING, ReasonKind.FINE, 0.9, 0.9),
+            Reason(
+                ReasonCode.GOOD_CONDENSING,
+                ReasonKind.FINE,
+                0.9,
+                0.9,
+                condensing_return=DEFAULT_CONDENSING_RETURN,
+            ),
+            Reason(
+                ReasonCode.LOAD_SOMETIMES_BELOW_MIN_POWER,
+                ReasonKind.INFO,
+                0.1,
+                0.1,
+                upper=0.3,
+                mean_burn_s=304.0,
+            ),
         ),
     ),
     (
@@ -697,6 +686,7 @@ CRITERIA_LIMITS = [
         0.2,
         0.05,
         (
+            Reason(ReasonCode.SOME_STARTS, ReasonKind.INFO, 2.0, 1.5, upper=3.0),
             Reason(
                 ReasonCode.START_LOSS_LOW,
                 ReasonKind.FINE,
@@ -710,10 +700,15 @@ CRITERIA_LIMITS = [
                 ReasonKind.PROBLEM,
                 0.2,
                 0.5,
-                changed_by_control=False,
-                detail=WATER_NOT_CONTROLLED,
+                condensing_return=DEFAULT_CONDENSING_RETURN,
             ),
-            Reason(ReasonCode.LOAD_RARELY_BELOW_MIN_POWER, ReasonKind.FINE, 0.05, 0.1),
+            Reason(
+                ReasonCode.LOAD_RARELY_BELOW_MIN_POWER,
+                ReasonKind.FINE,
+                0.05,
+                0.1,
+                mean_burn_s=1200.0,
+            ),
         ),
     ),
 ]
@@ -721,23 +716,22 @@ CRITERIA_LIMITS = [
 
 @pytest.mark.parametrize(
     ("heating", "condensing", "load", "reasons"),
-    [row[1:] for row in CRITERIA_LIMITS],
-    ids=[row[0] for row in CRITERIA_LIMITS],
+    [row[1:] for row in CHECK_LIMITS],
+    ids=[row[0] for row in CHECK_LIMITS],
 )
-def test_each_criterion_at_its_exact_limit(
+def test_each_check_at_its_exact_limit(
     heating: CycleStats, condensing: float, load: float, reasons: tuple[Reason, ...]
 ) -> None:
     """Negative: at exactly its limit a value falls on the documented side — starts above 3 an
     hour, a start loss from 1 %, a load from 30 % on are problems (the load because the boiler
     cycles fast); few starts up to 1.5, good condensing from 90 % (gas), a load below 10 % fine;
-    condensing between 50 % and the goal is information — and every reason carries value and
-    limit."""
-    result = assess(10 * DAY, heating, Share(condensing, DAY), Share(load, DAY), RELAY)
-    assert result.verdict is Verdict.NOT_WORTH_IT
+    starts, condensing and the load between their two limits are information, with both
+    limits — and every reason carries value and limit."""
+    result = assess(10 * DAY, heating, Share(condensing, DAY), Share(load, DAY))
     assert result.reasons == reasons
 
 
-# --- 2026-11-30: the verdict on the published evidence -----------------------------------------
+# --- 2026-11-30: the checks on the published evidence ------------------------------------------
 
 
 def test_the_start_loss_follows_the_field_trials_model() -> None:
@@ -757,30 +751,27 @@ def test_the_start_loss_follows_the_field_trials_model() -> None:
 
 def test_a_load_below_the_minimum_is_a_problem_only_for_a_large_boiler_or_fast_cycles() -> None:
     """Often below the boiler's minimum: information with long burns and few starts; a problem
-    control does not improve where the minimum is half the design load or more (Bennett and
-    Elwell 2020: a plant size ratio above 3) — named first — or where the boiler starts often or
-    its starts cost much (HEM-VAL-05). The minimum against the design load is shown beside."""
+    where the minimum is half the design load or more (Bennett and Elwell 2020: a plant size
+    ratio above 3) — named first — or where the boiler starts often or its starts cost much
+    (HEM-VAL-05). The minimum against the design load is shown beside."""
     calm = stats(1.0, 0.1)
     fine = (Share(0.9, DAY), Share(0.4, DAY))
-    info = reason(
-        assess(10 * DAY, calm, *fine, RELAY, min_to_design=0.3), C.LOAD_OFTEN_BELOW_MIN_POWER
-    )
-    assert (info.kind, info.min_to_design, info.changed_by_control) == (I, 0.3, None)
-    large = assess(10 * DAY, calm, *fine, RELAY, min_to_design=0.5)
+    info = reason(assess(10 * DAY, calm, *fine, min_to_design=0.3), C.LOAD_OFTEN_BELOW_MIN_POWER)
+    assert (info.kind, info.min_to_design) == (I, 0.3)
+    large = assess(10 * DAY, calm, *fine, min_to_design=0.5)
     found = reason(large, C.LOAD_BELOW_MIN_LARGE_BOILER)
-    assert (found.kind, found.value, found.limit) == (P, 0.4, 0.3)
-    assert (found.changed_by_control, found.min_to_design) == (False, 0.5)
-    assert large.verdict is Verdict.NOT_WORTH_IT
+    assert (found.kind, found.value, found.limit, found.min_to_design) == (P, 0.4, 0.3, 0.5)
+    assert large.diagnosis is Diagnosis.WORTH_A_LOOK
     for cycling in (stats(3.5, 0.1), stats(1.0, 0.9)):
-        fast = assess(10 * DAY, cycling, *fine, RELAY, min_to_design=0.3)
+        fast = assess(10 * DAY, cycling, *fine, min_to_design=0.3)
         assert reason(fast, C.LOAD_BELOW_MIN_FAST_CYCLES).kind is P
-    both = assess(10 * DAY, stats(3.5, 0.9), *fine, RELAY, min_to_design=0.6)
+    both = assess(10 * DAY, stats(3.5, 0.9), *fine, min_to_design=0.6)
     assert C.LOAD_BELOW_MIN_LARGE_BOILER in codes(both)
     assert C.LOAD_BELOW_MIN_FAST_CYCLES not in codes(both)
     # Rarely below: fine whatever the ratio; the ratio unknown: information only.
-    rarely = assess(10 * DAY, calm, Share(0.9, DAY), Share(0.05, DAY), RELAY, min_to_design=0.6)
+    rarely = assess(10 * DAY, calm, Share(0.9, DAY), Share(0.05, DAY), min_to_design=0.6)
     assert reason(rarely, C.LOAD_RARELY_BELOW_MIN_POWER).min_to_design == 0.6
-    unknown = assess(10 * DAY, calm, *fine, RELAY)
+    unknown = assess(10 * DAY, calm, *fine)
     assert reason(unknown, C.LOAD_OFTEN_BELOW_MIN_POWER).min_to_design is None
 
 
@@ -788,7 +779,7 @@ def test_good_condensing_follows_the_fuel_and_shows_the_mean_return() -> None:
     """Butcher 2004 (BNL): good condensing from 90 % on gas — and where the fuel is not said —
     85 % on LPG, 75 % on oil. The mean return during heating burns beside each condensing
     reason (SAP 10.2, Tables D1–D3)."""
-    from custom_components.vtherm_smart_boiler.core.verdict import good_condensing_for
+    from custom_components.vtherm_smart_boiler.core.diagnosis import good_condensing_for
 
     assert good_condensing_for("gas") == 0.9
     assert good_condensing_for("lpg") == 0.85
@@ -796,23 +787,24 @@ def test_good_condensing_follows_the_fuel_and_shows_the_mean_return() -> None:
     for source in ("other", None, "electric"):
         assert good_condensing_for(source) == 0.9
     calm = stats(1.0, 0.1)
-    oil = replace(RELAY, good_condensing_share=good_condensing_for("oil"))
-    for share, options, code, kind in (
-        (0.8, RELAY, C.SOME_CONDENSING, I),
-        (0.8, oil, C.GOOD_CONDENSING, F),
-        (0.3, RELAY, C.LOW_CONDENSING, P),
+    oil = DiagnosisOptions(good_condensing_share=good_condensing_for("oil"))
+    for share, options, code, kind, limit, upper in (
+        (0.8, OPTIONS, C.SOME_CONDENSING, I, 0.5, 0.9),
+        (0.8, oil, C.GOOD_CONDENSING, F, 0.75, None),
+        (0.3, OPTIONS, C.LOW_CONDENSING, P, 0.5, None),
     ):
         result = assess(10 * DAY, calm, Share(share, DAY), None, options, mean_return=47.5)
         found = reason(result, code)
         assert (found.kind, found.mean_return) == (kind, 47.5)
-        assert found.limit == (0.5 if kind is P else options.good_condensing_share)
+        assert (found.limit, found.upper) == (limit, upper)
 
 
-def test_a_verdict_is_provisional_until_21_heating_days() -> None:
+def test_a_diagnosis_is_provisional_until_21_heating_days() -> None:
     """The TEST trial of heat-loss meters (2022): 7 days of data scatter ±33 %, 21 about 15 %;
-    a verdict on fewer than 21 days with heating is provisional, and so is one whose days were
-    not counted; and one that has seen less than 60 % of its reference season, or no season at
-    all (the owner's decision of 2026-11-30). "Not enough data" is never provisional."""
+    a diagnosis on fewer than 21 days with heating is provisional, and so is one whose days
+    were not counted; and one that has seen less than 60 % of its reference season, or no
+    season at all (the owner's decision of 2026-11-30). "Not enough data" is never
+    provisional."""
     good = (stats(1.0, 0.1), Share(0.9, DAY), Share(0.05, DAY))
     seen = Season(SeasonReference.AVERAGE_CLIMATE, 0.4, 1.0, 0.003, 0.9, 40.0)  # 60 % seen
     for days, season, provisional in (
@@ -824,35 +816,35 @@ def test_a_verdict_is_provisional_until_21_heating_days() -> None:
         (21, replace(seen, unseen=0.41), True),
     ):
         result = assess(10 * DAY, *good, heating_days=days, season=season)
-        assert result.verdict is Verdict.NOT_WORTH_IT
+        assert result.diagnosis is Diagnosis.FINE
         assert (result.provisional, result.heating_days) == (provisional, days)
     assert (result.season_unseen, result.season_reference) == (0.41, "average_climate")
-    worth = assess(10 * DAY, stats(1.0, 0.1), Share(0.2, DAY), None, FLOW_SETPOINT, heating_days=9)
-    assert (worth.verdict, worth.provisional) == (Verdict.WORTH_IT, True)
+    worth = assess(10 * DAY, stats(1.0, 0.1), Share(0.2, DAY), None, heating_days=9)
+    assert (worth.diagnosis, worth.provisional) == (Diagnosis.WORTH_A_LOOK, True)
     short = assess(3 * DAY, *good, heating_days=3, season=seen)
-    assert (short.verdict, short.provisional, short.heating_days, short.season_unseen) == (
-        Verdict.NOT_ENOUGH_DATA,
+    assert (short.diagnosis, short.provisional, short.heating_days, short.season_unseen) == (
+        Diagnosis.NOT_ENOUGH_DATA,
         False,
         3,
         0.4,
     )
     judged = assess(10 * DAY, stats(1.0, 0.1), None, None, heating_days=25, season=seen)
-    assert (judged.verdict, judged.provisional) == (Verdict.NOT_ENOUGH_DATA, False)
+    assert (judged.diagnosis, judged.provisional) == (Diagnosis.NOT_ENOUGH_DATA, False)
 
 
-def test_the_weathers_criteria_are_judged_as_over_the_season() -> None:
+def test_the_weathers_checks_are_judged_as_over_the_season() -> None:
     """With a season, the starts, the start loss, the condensing share and the mean return are
     the season's; the data's sufficiency and the shares beside the loss stay the window's; the
     condensing share keeps the window's basis (10 hours at least)."""
     window = stats(1.0, 0.1)  # few starts, cheap starts, as measured
     season = Season(SeasonReference.OWN_YEAR, 0.1, 3.5, 0.015, 0.3, 58.0)
-    result = assess(10 * DAY, window, Share(0.95, DAY), None, RELAY, heating_days=25, season=season)
+    result = assess(10 * DAY, window, Share(0.95, DAY), None, heating_days=25, season=season)
     assert reason(result, C.FREQUENT_STARTS).value == 3.5
     loss = reason(result, C.START_LOSS_HIGH)
     assert (loss.value, loss.short_share) == (0.015, 0.1)
     low = reason(result, C.LOW_CONDENSING)
     assert (low.value, low.mean_return) == (0.3, 58.0)
-    hours = assess(10 * DAY, window, Share(0.95, HOUR), None, RELAY, season=season)
+    hours = assess(10 * DAY, window, Share(0.95, HOUR), None, season=season)
     assert C.CONDENSING_UNKNOWN in codes(hours)
 
 
@@ -868,7 +860,8 @@ def _with(**values: Estimate) -> ParameterSet:
 
 def test_the_sizing_shows_both_outputs_and_the_design_load() -> None:
     """The boiler's 4 and 25 kW against a design load of 0.25 kW/K over 20 − (−15) K: 8.75 kW
-    at −15 °C, the defaults of the design and indoor temperatures."""
+    at −15 °C, the defaults of the design and indoor temperatures. Its lowest output, 46 % of
+    the design load, is not too large: too large from half of it (Bennett and Elwell 2020)."""
     sizing = Sizing.from_parameters(
         _with(
             boiler_min_power=Estimate(4.0, Source.ENTERED),
@@ -879,6 +872,9 @@ def test_the_sizing_shows_both_outputs_and_the_design_load() -> None:
     assert sizing == Sizing(4.0, 25.0, pytest.approx(8.75), -15.0)
     assert sizing is not None
     assert sizing.min_to_design == pytest.approx(4.0 / 8.75)
+    assert (sizing.large_from, sizing.too_large) == (LARGE_MIN_POWER, False)
+    assert Sizing(4.0, None, 8.0, -15.0).too_large is True  # exactly half: too large
+    assert Sizing(4.0, None, 8.0, -15.0, large_from=0.6).too_large is False
 
 
 def test_the_design_load_takes_the_users_temperatures() -> None:
@@ -895,7 +891,7 @@ def test_the_design_load_takes_the_users_temperatures() -> None:
 
 def test_an_untrusted_loss_gives_no_design_load() -> None:
     """A measured loss without the confidence the plugin counts gives no design load (S-17); the
-    boiler's output is shown alone."""
+    boiler's output is shown alone, and nothing said about its size."""
     sizing = Sizing.from_parameters(
         _with(
             boiler_min_power=Estimate(4.0, Source.ENTERED),
@@ -905,6 +901,7 @@ def test_an_untrusted_loss_gives_no_design_load() -> None:
     assert sizing == Sizing(4.0, None, None, None)
     assert sizing is not None
     assert sizing.min_to_design is None
+    assert sizing.too_large is None
     assert Sizing(4.0, None, 0.0, -15.0).min_to_design is None  # no load to compare with
 
 

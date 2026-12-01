@@ -92,9 +92,9 @@ class ControlStateSensor(ControlEntity, BinarySensorEntity):
     dashboard switches it (the user's decisions of 2026-11-22). After a restart the wish comes
     back as the control store kept it; control then waits for its blockers (Home Assistant
     starting, missing data) to clear. No monitoring period holds it back (the user's decision
-    of 2026-10-08): control may start from the first day, and the entity shows the monitor's
-    verdict — "not enough data" until it has one (S-43). Its blockers, and the alarm that keeps
-    it from writing, come with their text (P-39).
+    of 2026-10-08): control may start from the first day. Nothing of the boiler diagnosis is
+    shown here or read by control (I15.3). Its blockers, and the alarm that keeps it from
+    writing, come with their text (P-39).
     """
 
     _unrecorded_attributes = frozenset({"blockers_text", "blocked_by_text"})
@@ -144,18 +144,10 @@ class ControlStateSensor(ControlEntity, BinarySensorEntity):
                 else {}
             ),
             **self._wall_thermostat(),
-            # S-43: the monitor's verdict; "not enough data" says control starts without one.
-            "verdict": self._verdict(),
         }
 
     def _text(self, attribute: str, codes: tuple[str, ...]) -> str:
         return coded_text(self.coordinator, "binary_sensor", "control", attribute, codes)
-
-    def _verdict(self) -> str | None:
-        """The verdict of the last analysis; ``None`` before the first."""
-        data = self.coordinator.data
-        analysis = None if data is None else data.analysis
-        return None if analysis is None else analysis.verdict.verdict.value
 
     def _wall_thermostat(self) -> dict[str, Any]:
         """With an OpenTherm thermostat on the gateway: the temperature it keeps after a

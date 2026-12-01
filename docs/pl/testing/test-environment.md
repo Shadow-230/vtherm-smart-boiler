@@ -190,11 +190,11 @@ brakuje z punktów 1 do 5, raz restartuje instancję i ustawia próg urządzeń 
    nadpisuje tylko w tej instancji (`scripts/deploy_test.sh` nigdzie indziej go nie wdraża).
 5. **Sterowanie** (menu opcji, I8): **Interfejs kotła** — połączenie bramki „Bramka z termostatem”,
    zaciski termostatu „Termostat OpenTherm” (identyfikator bramki `sim` jest pytany tylko tam, gdzie
-   bramek jest kilka); **Sygnały kotła** — odczyty zwrotne
+   bramek jest kilka); **Ogrzewanie** — odczyty zwrotne
    `sensor.otgw_sim_boiler_control_setpoint` (nastawa grzania, którą dostał kocioł) i
    `binary_sensor.otgw_sim_boiler_master_ch_enabled` (grzanie włączone/wyłączone); **Urządzenie sterujące** —
    ścieżka zapisu „OpenTherm Gateway”, tylko dla wpisu utworzonego przed pytaniem o połączenie;
-   **Krzywa grzewcza** — projektowa temperatura zasilania 55 °C; **Zachowanie sterowania** —
+   **Krzywa grzewcza** — projektowa temperatura zasilania 55 °C; **Połączenie z Versatile Thermostat** —
    pomocnik `input_boolean.j4_vt_central_boiler`. Program uruchamiający przywraca ten stan
    bazowy po każdym scenariuszu, który go zmienia (`devenv/j4/options.py`, zapisywany pozycja po pozycji
    w menu przez `devenv/j4/walk.py`; `tests/integration/test_j4_walk.py` przeprowadza ten sam stan
@@ -214,14 +214,15 @@ brakuje z punktów 1 do 5, raz restartuje instancję i ustawia próg urządzeń 
    „uruchomiono” — po zabiciu bez oddania. B1, B3, B5 i B6 sprawdzają też kopię historii
    (I14.23): start odczytał kopię, a potem rejestrator tylko od jej końca (diagnostyka wtyczki,
    `history_start`, i jej wiersz w logu), a dni i palenia na stronie kotła po starcie są takie
-   same jak przed zatrzymaniem (`devenv/j4/history_copy.py`). E4 i Q1 sprawdzają, że granica
+   same jak przed zatrzymaniem, końce palenia z dokładnością do sekundy — kopia trzyma pełne
+   sekundy (F28) — (`devenv/j4/history_copy.py`). E4 i Q1 sprawdzają, że granica
    korekty komfortu jest zapisana dokładnie (L12).
    - Na poziomie zaawansowanym sygnał „Nastawa termostatu przewodowego”
      `sensor.otgw_sim_thermostat_room_setpoint` (własne ustawienie termostatu ściennego, 21 °C w godzinach 06:00–22:00
      i 17 °C poza tym czasem, UTC).
 
 Żaden okres monitorowania nie wstrzymuje sterowania (decyzja użytkownika z 2026-10-08): sterowanie można
-włączyć, gdy tylko instalacja jest skonfigurowana; werdykt przychodzi po 7 dniach danych.
+włączyć, gdy tylko instalacja jest skonfigurowana; diagnoza kotła przychodzi po 7 dniach danych.
 
 Inne ścieżki zapisu: ustaw `write_type: held` (lub `persistent`) i `ch_write_type` w
 `configuration.yaml` i użyj ścieżki przez encje z `number.boiler_sim_flow_setpoint` i
@@ -302,7 +303,9 @@ przebiegami (Z2), jego limit 5 przebiegów na dobę (Z3), kocioł, który przest
 nastawę — trzy próby co 3 minuty, potem żadnej, i zgłoszenie naprawy (Z4) —, oraz przebieg
 przerwany czystym restartem (Z5) albo awarią (Z6). Każdy zaczyna od magazynu „grzej teraz” wtyczki
 opróżnionego przez `restart_with_stores`, więc przebiegi wcześniejszego scenariusza żadnego nie
-blokują. Z7 sprawdza liczniki zapłonów: prawdziwe 0 czyta się jako 0, więcej niż 2 wzrosty w ciągu
+blokują. Z1, Z4, Z5 i Z6 mierzą czas podniesienia nastawy (L29): runner czeka na nie do 90 s, a
+osobno sprawdza, że zapis przyszedł najpóźniej 10 s po prośbie — tyle, ile wtyczka czeka na
+zapis — i podaje opóźnienie; po porażce diagnoza zachowuje wiersze wtyczki „Heat now:”. Z7 sprawdza liczniki zapłonów: prawdziwe 0 czyta się jako 0, więcej niż 2 wzrosty w ciągu
 doby dają alarm, a zerowanie niczego nie liczy; Z8, uruchomiony dobę po Z7, sprawdza ostrzeżenie
 tygodniowe. `configuration.yaml`
 instancji 1 zawiera też `input_boolean.j4_circuit_asks`, przełącznik, przez który obieg sterowany przez
@@ -313,11 +316,14 @@ wywołana tokenem runnera — osoby — jest odrzucana; I1 zaznacza „Sterowani
 inną zmianą w „Trybie sterowania” (I11). Jej `input_boolean.j4_living_heater` to drugie urządzenie
 w salonie: T4 robi dla niego termostat VT i termostat nadrzędny VT nad nim i nad termostatem zaworu
 pokoju, przez własny kreator VT, i usuwa oba na końcu; T5 zostawia łazienkę poza kotłem przez
-naprawę wtyczki i to cofa (I14.8, `devenv/j4/rooms.py`).
+naprawę wtyczki i to cofa (I14.8, `devenv/j4/rooms.py`). Oba czytają pokoje po ich prawdziwych
+identyfikatorach encji z polecenia instalacji strony kotła, a oznaczenie obiegu z jego własnego
+formularza — diagnostyka ukrywa identyfikatory encji (L28) — i porównują z nimi liczby z
+diagnostyki.
 P2 czyta to, co czyta strona kotła: instalację, krzywą ze szkicem, który niczego nie zapisuje, dni
-i palenia (`devenv/j4/page_checks.py`); P3 zapisuje ustawienia strony na pasku bocznym przy
-włączonym sterowaniu i odczytuje je z listy paneli Home Assistanta (I14.22,
-`devenv/j4/sidebar.py`). Ich wyniki biorą się
+i palenia (`devenv/j4/page_checks.py`); P3 przełącza przełącznik strony przy
+włączonym sterowaniu i odczytuje wynik z listy paneli Home Assistanta
+(`devenv/j4/sidebar.py`). Ich wyniki biorą się
 ze stanów encji i liczników poleceń symulatora (atrybuty
 `sensor.boiler_sim_persistent_writes`: polecenia na ścieżkę, `ch_writes`, `relay_commands`,
 `dhw_enable_writes`, a przy zasobniku `dhw_setpoint_writes` i `dhw_setpoint_log` — zapisy jego
