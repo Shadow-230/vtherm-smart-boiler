@@ -517,6 +517,16 @@
     "missing": "nie znaleziono",
     "new_value": "Nowa wartość: {name}",
     "set": "Ustaw",
-    "failed": "Nie zmieniono: {message}"
+    "failed": "Nie zmieniono: {message}",
+    "alone_title": "Pokoje, które same nie włączą kotła",
+    "alone_never": "nigdy samodzielnie",
+    "alone_from": "samodzielnie dopiero od {percent} % grzania",
+    "alone_wait": "czekanie przy pełnym grzaniu: {day} w 24 h, {week} w 7 dni",
+    "alone_wait_unknown": "czas czekania jeszcze nieznany",
+    "alone_hint": "VT włącza kocioł dopiero po osiągnięciu któregoś progu powyżej: te pokoje grzeją, gdy wołają też inne. Tylko informacja.",
+    "alone_partial_devices": "Ocena tylko według progu mocy: progu urządzeń nie wybrano albo nie da się go odczytać.",
+    "alone_partial_power": "Ocena tylko według progu urządzeń: progu mocy nie wybrano albo nie da się go odczytać.",
+    "hours": "{hours} h {minutes} min",
+    "minutes": "{minutes} min"
   }
 }

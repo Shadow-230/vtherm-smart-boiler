@@ -16,7 +16,9 @@
   converted states and the plugin's attributes in °F, the boiler's own sensors in their °C),
   ?separate=1 (radiators and underfloor on two circuits straight from the boiler), ?mixed=1 (the
   same two each behind a mixer the boiler drives), ?off=1 (control switched off: the boiler sets
-  its own water, a little above the curve, and the week's dots are its own setpoints).
+  its own water, a little above the curve, and the week's dots are its own setpoints),
+  ?alone=1|partial (I16.3: a device threshold of 2, and rooms that cannot start the boiler by
+  themselves under VT's thresholds, with their waits; "partial": the power threshold not read).
 -->
 <html lang="en">
 <head>
@@ -65,6 +67,7 @@
   // ?off=1: control switched off — no water decided; the outdoor temperature the curve would use
   // now (I15.2), and the boiler's own setpoint, which it reports and control reads back.
   const off = query.get("off");
+  const alone = query.get("alone");
   const states = Object.fromEntries([
     off
       ? entity("sensor.control_state", "disabled", {
@@ -78,7 +81,7 @@
     entity("switch.control", off ? "off" : "on"),
     entity("sensor.ch_setpoint", "42.0", { unit_of_measurement: "°C" }),
     // VT's central boiler's two thresholds (I14.12): VT's own number entities.
-    entity("number.vt_devices", "1", { min: 0, max: 9, step: 1, mode: "box" }),
+    entity("number.vt_devices", alone ? "2" : "1", { min: 0, max: 9, step: 1, mode: "box" }),
     entity("number.vt_power", "4.0", { min: 0, max: 10000, step: 0.1, unit_of_measurement: "kW" }),
     off
       ? entity("sensor.control_setpoint", "unknown", { unit_of_measurement: U, requested: null, read_back: T(42.0) })
@@ -262,7 +265,36 @@
       },
     },
     vt_thresholds: fresh ? { devices: null, power: null } : { devices: "number.vt_devices", power: "number.vt_power" },
+    // I16.3: the rooms against VT's thresholds, as the plugin judged them — sample values.
+    zones_call: fresh ? { devices: null, power_w: null, zones: [] } : sampleZonesCall(),
   };
+  function sampleZonesCall() {
+    const H = 3600;
+    const wait = (dayMin, weekMin) => [
+      { known_s: 24 * H, full_s: 6 * H, waiting_s: dayMin * 60 },
+      { known_s: 7 * 24 * H, full_s: 40 * H, waiting_s: weekMin * 60 },
+    ];
+    const room = (entity_id, pl, en, answer, from_percent, waits) => ({
+      entity_id, name: lang === "pl" ? pl : en, answer, from_percent,
+      decided_by: answer === "yes" ? "devices" : answer === "from" ? "power" : null,
+      partial: alone === "partial" && answer === "never",
+      day: waits ? waits[0] : null, week: waits ? waits[1] : null,
+    });
+    if (!alone) {
+      return { devices: 1, power_w: 4000, zones: zones.map((z) => room(z, z, z, "yes", null, null)) };
+    }
+    return {
+      devices: 2,
+      power_w: alone === "partial" ? null : 4000,
+      zones: [
+        room(zones[0], "Salon (podłogówka przy oknie tarasowym)", "Living room (underfloor by the patio door)", "never", null, wait(100, 555)),
+        room(zones[1], "Sypialnia", "Bedroom", "yes", null, wait(0, 0)),
+        room(zones[2], "Pokój dziecka", "Kids' room", "from", 67, wait(12, 70)),
+        room(zones[3], "Kuchnia", "Kitchen", "never", null, wait(125, 690)),
+        room(zones[4], "Łazienka", "Bathroom", "from", 80, null),
+      ],
+    };
+  }
   if (query.get("nomod")) delete installation.signals.modulation;
   // Stand-ins for the plugin's curve and the recorder's history — sample arithmetic only.
   // I14.11: the water at 20 °C outdoors is 20 °C plus the shift, rising by the slope per degree

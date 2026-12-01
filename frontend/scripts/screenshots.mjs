@@ -103,6 +103,11 @@ const VIEWS = [
   { name: "phone-en-control-off-dark", width: 390, height: 844, query: "?lang=en&off=1&dark=1", scale: 2, curve: true },
   { name: "desktop-en-fahrenheit-control-off", width: 1280, height: 900, query: "?lang=en&f=1&off=1", scale: 1, curve: true },
   { name: "desktop-en-control-on", width: 1280, height: 900, query: "?lang=en", scale: 1, curve: true },
+  // I16.3: the rooms that cannot start the boiler by themselves, under VT's thresholds — on a
+  // desktop, on a phone in the dark with a long room name, and judged by one threshold alone.
+  { name: "desktop-pl-alone", width: 1280, height: 900, query: "?alone=1", scale: 1, alone: true },
+  { name: "phone-en-alone-dark", width: 390, height: 844, query: "?lang=en&dark=1&alone=1", scale: 2, alone: true },
+  { name: "phone-pl-alone-partial", width: 390, height: 844, query: "?alone=partial", scale: 2, alone: true },
 ];
 
 // The boiler's body and the tank in the drawing's units (schematic.ts, `drawSchematic`; the view box
@@ -191,6 +196,33 @@ function schematicProblems({ BOILER, TANK }) {
       } else if (a.word && obstacles.some((o) => meets(a.rect, o))) {
         problems.push(`"${a.text}" overlaps the boiler or the tank`);
       }
+    });
+  }
+  return problems;
+}
+
+// I16.3: in the VT thresholds tile, each room that cannot start the boiler alone is listed, and
+// its name, answer and wait neither overlap one another nor leave the tile.
+function aloneProblems() {
+  const find = (root, tag) => {
+    for (const element of root.querySelectorAll("*")) {
+      if (element.localName === tag) return element;
+      const inner = element.shadowRoot && find(element.shadowRoot, tag);
+      if (inner) return inner;
+    }
+    return null;
+  };
+  const tile = find(document, "vtherm-smart-boiler-vt-thresholds");
+  if (!tile) return ["no VT thresholds tile"];
+  const card = tile.shadowRoot.querySelector("section.card").getBoundingClientRect();
+  const meets = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+  const items = [...tile.shadowRoot.querySelectorAll(".alone li")];
+  const problems = items.length ? [] : ["no room listed"];
+  for (const item of items) {
+    const parts = [...item.querySelectorAll("span")].map((span) => ({ text: span.textContent.trim(), rect: span.getBoundingClientRect() }));
+    parts.forEach((a, i) => {
+      for (const b of parts.slice(i + 1)) if (meets(a.rect, b.rect)) problems.push(`"${a.text}" overlaps "${b.text}"`);
+      if (a.rect.left < card.left - 0.5 || a.rect.right > card.right + 0.5) problems.push(`"${a.text}" leaves the tile`);
     });
   }
   return problems;
@@ -358,6 +390,12 @@ for (const view of VIEWS) {
       await page.waitForTimeout(100);
       console.log(`${view.name}: VT's threshold set with`, JSON.stringify(await page.evaluate(() => window.lastCall)));
     }
+  }
+  if (view.alone) {
+    const tile = page.locator("vtherm-smart-boiler-vt-thresholds");
+    await tile.scrollIntoViewIfNeeded();
+    await tile.screenshot({ path: join(out, `${view.name}-vt-thresholds.png`) });
+    for (const problem of await page.evaluate(aloneProblems)) errors.push(`rooms alone: ${problem}`);
   }
   if (errors.length) {
     failed = true;

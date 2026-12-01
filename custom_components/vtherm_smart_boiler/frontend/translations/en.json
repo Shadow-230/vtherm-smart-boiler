@@ -517,6 +517,16 @@
     "missing": "not found",
     "new_value": "New value for {name}",
     "set": "Set",
-    "failed": "Not changed: {message}"
+    "failed": "Not changed: {message}",
+    "alone_title": "Rooms that cannot start the boiler alone",
+    "alone_never": "never alone",
+    "alone_from": "alone only from {percent} % heating",
+    "alone_wait": "waited at full heating: {day} in 24 h, {week} in 7 days",
+    "alone_wait_unknown": "its waiting time is not known yet",
+    "alone_hint": "VT starts the boiler only once a threshold above is reached: these rooms heat when other rooms call too. Information only.",
+    "alone_partial_devices": "Judged by the power threshold alone: the device threshold is not picked or cannot be read.",
+    "alone_partial_power": "Judged by the device threshold alone: the power threshold is not picked or cannot be read.",
+    "hours": "{hours} h {minutes} min",
+    "minutes": "{minutes} min"
   }
 }
