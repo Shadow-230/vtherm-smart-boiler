@@ -197,6 +197,9 @@ class Scenario:
     # set that much later than another's); a zone not named begins its cycles with the run.
     tpi_phases: Mapping[str, float] = field(default_factory=dict)
     learning: frozenset[str] = frozenset()  # zones on SmartPI's learning from scratch
+    # A room's temperature at the start where it is not its setpoint, as J4 puts one with
+    # ``boiler_sim.set_room_temperature``; its emitter starts neutral for it (``Plant.settle``).
+    rooms_start: Mapping[str, float] = field(default_factory=dict)
 
 
 @dataclass
@@ -250,6 +253,8 @@ def simulate(scenario: Scenario) -> SimResult:
         override_expires_s=scenario.override_expires_s,
         without_override=scenario.without_override,
     )
+    for i, z in enumerate(zones):
+        plant.room[i] = scenario.rooms_start.get(z.zone_id, plant.room[i])
     plant.settle(scenario.outdoor(0.0))
     tpi = (
         None
