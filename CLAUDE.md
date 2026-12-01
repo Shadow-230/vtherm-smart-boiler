@@ -256,7 +256,9 @@ Each topic lives only in its file; do not copy it here.
   user's rule, 2026-11-24/25). Read from Home Assistant, as none of VT's data: VT's version and
   whether it is loaded, the user's own devices VT names through `entry_infos` (the room
   thermometer, the window sensor), the helper VT's central boiler commands, and Home Assistant's
-  registries (an entity's area, a relay's platform). What the API lacks is asked of VT's author,
+  registries (an entity's area, a relay's platform); and VT's two central-boiler thresholds from
+  the number entities the user picks (I14.12), for the analyses and the advice only, never for
+  control (the owner's exception of 2026-12-01, `plan-0.2-i16.md`). What the API lacks is asked of VT's author,
   not worked round (`docs/en/development/plans/plan-0.2-i12.md`, second part). Nothing is kept
   that nothing uses.
 - Detect capabilities (`hasattr`, import in `try`); VT, `vtherm_api` and SmartPI change fast and
