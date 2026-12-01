@@ -30,7 +30,7 @@ from dataclasses import dataclass
 
 from .history import History, ZoneSeries, combine
 from .long_run import GAP_S
-from .readings import ZoneState
+from .readings import READING_TOLERANCE_K, ZoneState
 from .series import Series, duration_where, known_duration
 from .signals import Signal
 
@@ -108,7 +108,7 @@ def _calling(state: ZoneState) -> bool:
     if state.heating_enabled is not True:
         return False
     deficit = state.deficit
-    return (deficit is not None and deficit >= BELOW_K) or state.fully_open
+    return (deficit is not None and deficit >= BELOW_K - READING_TOLERANCE_K) or state.fully_open
 
 
 def calling_throughout(zone: ZoneSeries, start: float, end: float) -> bool:

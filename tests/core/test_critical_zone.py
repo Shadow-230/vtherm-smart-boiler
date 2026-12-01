@@ -249,6 +249,19 @@ def test_the_hold_off_ends_once_the_room_stops_warming() -> None:
     assert not hold.held
 
 
+def test_back_and_warming_are_read_as_the_readings_show_them() -> None:
+    """I16.1: readings come in tenths, which binary floating point cannot hold — 20.9 − 20.6 is
+    0.29999… and 17.0 − 16.8 is 0.19999… Closed at 0 s: 0.3 K under its target as read is still
+    short, so not back, 0.29 K is back; a rise of 0.2 K over the last half hour as read is still
+    warming (``READING_TOLERANCE_K``)."""
+    assert 20.9 - 20.6 < BACK_K
+    assert 17.0 - 16.8 < WARMING_K
+    assert follow_window(WindowHold(closed_at=0.0), False, 600.0, (), 20.6, 20.9).held
+    assert follow_window(WindowHold(closed_at=0.0), False, 600.0, (), 20.61, 20.9) == WindowHold()
+    readings = tuple((float(t), 16.8 if t < 1800 else 17.0) for t in range(0, 2401, 60))
+    assert follow_window(WindowHold(closed_at=0.0), False, 2400.0, readings, 17.0, 21.0).held
+
+
 def test_before_half_an_hour_closed_or_without_readings_the_hold_off_stays() -> None:
     """Warming cannot be told yet: closed 20 minutes, a flat room stays held; so does one whose
     readings do not reach half an hour back, or whose temperature is unknown."""

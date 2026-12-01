@@ -109,6 +109,17 @@ def test_the_same_rooms_calling_without_a_break_while_the_boiler_never_stops() -
     assert look.rooms_keep_calling == ("a", "b")
 
 
+def test_a_room_0_5_k_short_as_read_is_calling_whatever_the_rounding() -> None:
+    """I16.1: readings come in tenths, and 16.4 − 15.9 is 0.49999… in binary — a room 0.5 K
+    short as read is calling (``READING_TOLERANCE_K``). Negative: 0.49 is not."""
+    assert 16.4 - 15.9 < BELOW_K
+    burning = flame((10 * H, True))
+    as_read = room(15.9, 16.4, open_=0.4)
+    under = room(15.91, 16.4, open_=0.4)
+    look = look_at_stops(history({"a": as_read, "b": under}, burning), NOW, START)
+    assert look.rooms_keep_calling == ("a",)
+
+
 def test_rooms_taking_turns_or_a_boiler_that_stopped_name_nothing() -> None:
     """Rooms that reach their setpoints in turn are fine, and so is a boiler that stopped within
     the 6 hours; a room off, or with its temperature unknown, is not counted as calling."""

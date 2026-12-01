@@ -41,6 +41,13 @@ UNKNOWN = Reading()
 ZONE_OPEN = 0.05  # above this the zone takes heat: it calls, it heats
 ZONE_SATURATED = 0.95  # this open, the zone cannot give its room more
 
+# I16.1: how far a difference of two readings may miss a threshold and still meet it. Readings come
+# in steps of 0.1 (a room's are taken to a tenth, ``vtherm_attributes.live_zone``), which binary
+# floating point cannot hold exactly: 19.2 − 19.0 is 0.19999…, 21.2 − 20.9 is 0.29999… — a rise of
+# 0.2 or a deficit of 0.3 as read must count as one. The plugin's own choice: half of 0.01, the
+# finest step a reading it compares is shown in — far above the rounding, below any real step.
+READING_TOLERANCE_K = 0.005
+
 
 @dataclass(frozen=True, slots=True)
 class BoilerSnapshot:

@@ -8,7 +8,7 @@ furthest below its setpoint wins. A critical zone that is fully open and still t
 
 The window rule (I12, decision 8; the user's decision of 2026-11-25): no room is the critical
 zone, nor saturated, while its window is open, nor after it closes while it warms back. The
-hold-off ends at the first of: the room back within ``BACK_K`` of its target, or no longer
+hold-off ends at the first of: the room back less than ``BACK_K`` under its target, or no longer
 warming — risen less than ``WARMING_K`` over the last ``WARMING_S``, from its own readings the
 plugin keeps. Until it has been closed that long, warming cannot be told and the hold-off stays.
 The same "still warming" test (``still_warming``) holds the comfort correction's rise while a room
@@ -20,7 +20,7 @@ from __future__ import annotations
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 
-from .readings import ZoneState
+from .readings import READING_TOLERANCE_K, ZoneState
 from .zones import SelectionStatus, eligible_zones
 
 DEFAULT_DEMAND_MARGIN = 0.1
@@ -28,7 +28,7 @@ DEFAULT_DEFICIT_MARGIN_K = 0.3
 # The window rule (decided, the user's decision of 2026-11-25).
 WARMING_K = 0.2  # a room that rose less over ``WARMING_S`` is not warming
 WARMING_S = 30 * 60.0
-BACK_K = 0.3  # a room this close below its target, or above it, is back
+BACK_K = 0.3  # a room less than this below its target, or above it, is back
 READING_S = 60.0  # a room's reading kept at most this often
 
 type RoomReadings = tuple[tuple[float, float], ...]  # (time, °C), oldest first
@@ -77,14 +77,21 @@ def still_warming(
     target: float | None,
 ) -> bool:
     """A room warming back since ``since`` — its window closed, its setpoint raised — still is:
-    not yet within ``BACK_K`` of its ``target``, and not seen to stop warming (``rise`` below
-    ``WARMING_K``). Warming is told only ``WARMING_S`` after ``since`` with a reading that old;
-    until then, or while the room's temperature is not known, it still is."""
-    if temperature is not None and target is not None and target - temperature <= BACK_K:
+    not yet back near its ``target`` (less than ``BACK_K`` under it, or over it), and not seen to
+    stop warming (``rise`` below ``WARMING_K``). Warming is told only ``WARMING_S`` after
+    ``since`` with a reading that old; until then, or while the room's temperature is not known,
+    it still is. As read (I16.1, ``READING_TOLERANCE_K``): a rise of 0.2 is warming, and a room
+    0.3 under its target is still short (``core.controller.SHORT_K``), so not back — the comfort
+    correction never rises the moment a raised setpoint's recovery ends."""
+    if (
+        temperature is not None
+        and target is not None
+        and target - temperature < BACK_K - READING_TOLERANCE_K
+    ):
         return False
     if now - since >= WARMING_S:
         risen = rise(readings, now, temperature)
-        if risen is not None and risen < WARMING_K:
+        if risen is not None and risen < WARMING_K - READING_TOLERANCE_K:
             return False
     return True
 
