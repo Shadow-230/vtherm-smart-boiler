@@ -23,7 +23,9 @@ I14, the corrections after the owner's first configuration of the beta (the owne
 2026-11-29/30), in [`plan-0.2-i14.md`][plan-0.2-i14] — its first part released as 0.2.3-beta.2,
 the rest as 0.2.3-beta.3 (its "Releases" note) — listed there too; step I15, the settings and
 the Boiler page after the owner's look at the beta (the owner's decisions of 2026-11-30), in
-[`plan-0.2-i15.md`][plan-0.2-i15], listed there too; the device
+[`plan-0.2-i15.md`][plan-0.2-i15], listed there too; step I16, why the boiler did it — the long
+burn put right, its evidence, the starts and the zones that cannot call (the owner's decisions of
+2026-12-01), in [`plan-0.2-i16.md`][plan-0.2-i16], listed there too; the device
 templates (the owner's decisions of 2026-11-22 and 2026-11-30), after the current changes that rest
 the plugin's values on published evidence and before 0.3, in
 [`plan-device-templates-2.md`][plan-device-templates-2] — it replaces
@@ -47,6 +49,7 @@ go; the first published version is a beta, 0.2.3-beta.1, a GitHub pre-release; l
 [plan-0.2-i13]: docs/en/development/plans/plan-0.2-i13.md
 [plan-0.2-i14]: docs/en/development/plans/plan-0.2-i14.md
 [plan-0.2-i15]: docs/en/development/plans/plan-0.2-i15.md
+[plan-0.2-i16]: docs/en/development/plans/plan-0.2-i16.md
 [plan-device-templates]: docs/en/development/plans/plan-device-templates.md
 [plan-device-templates-2]: docs/en/development/plans/plan-device-templates-2.md
 [plan-0.2.1]: docs/en/development/plans/plan-0.2.1.md

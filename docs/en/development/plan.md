@@ -239,6 +239,10 @@ boilers use OpenTherm IDs 16 and 24 (the thermostat-like mode).
   freshness limits gone, the level of detail first, every screen its state first, short texts, a
   diagnostic screen instead of the verdict, the schematic's pumps, the curve with control off, the
   test pack's fixes (the owner's decisions of 2026-11-30, before the device templates)
+- 0.2, step I16 — `docs/en/development/plans/plan-0.2-i16.md`: why the boiler did it — the long
+  burn's rule put right after the analysis of real runs, the evidence of an event in the journal,
+  frequent starts by their trigger with VT's thresholds, the zones that cannot call the boiler by
+  themselves (the owner's decisions of 2026-12-01)
 - Device templates, the first plan — `docs/en/development/plans/plan-device-templates.md`: one
   parameter file per boiler device, after the first release (the user's decisions of 2026-11-22);
   replaced by the plan below
