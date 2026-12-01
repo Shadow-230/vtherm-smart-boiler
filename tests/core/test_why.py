@@ -1,0 +1,122 @@
+"""Why the boiler did it (I16.2, the owner's decision 4 of 2026-12-01): the evidence of an event,
+a small record any event kind can use — facts with their units, and a row per room — bounded,
+kept and read back with the journal's entry, its names left out for the diagnostics."""
+
+from __future__ import annotations
+
+import pytest
+
+from custom_components.vtherm_smart_boiler.core.why import (
+    FACTS_MAX,
+    ROW_FACTS_MAX,
+    ROWS_MAX,
+    TEXT_MAX,
+    Fact,
+    Row,
+    Unit,
+    Why,
+    bounded,
+    why_from_stored,
+    why_to_stored,
+    without_names,
+)
+
+
+def test_the_bounds() -> None:
+    """Provisional (K4): a record stays small whatever the house — 16 facts, 24 rooms of 8
+    facts each, texts of 64 characters."""
+    assert (FACTS_MAX, ROWS_MAX, ROW_FACTS_MAX, TEXT_MAX) == (16, 24, 8, 64)
+
+
+def test_a_record_past_its_bounds_is_cut_and_says_how_many_rooms() -> None:
+    facts = [Fact(f"f{k}", float(k), Unit.TEMPERATURE) for k in range(20)]
+    rows = [
+        Row(f"climate.r{k}", "x" * 100, tuple(Fact(f"c{j}", 1.0, Unit.PERCENT) for j in range(9)))
+        for k in range(30)
+    ]
+    why = bounded(Why(tuple(facts), tuple(rows)))
+    assert len(why.facts) == FACTS_MAX
+    assert len(why.rows) == ROWS_MAX
+    assert why.cut == 6
+    assert all(len(row.facts) == ROW_FACTS_MAX for row in why.rows)
+    assert all(len(row.label) == TEXT_MAX for row in why.rows)
+    assert bounded(Why(cut=2)).cut == 2
+
+
+def test_kept_and_read_back() -> None:
+    """Each fact as [key, value, unit]: numbers rounded as they are shown, codes and the rooms a
+    fact names kept as they are."""
+    why = Why(
+        facts=(
+            Fact("finding", "water_too_cool", Unit.CODE),
+            Fact("run_start", 1_000.04, Unit.MOMENT),
+            Fact("run_length", 11_000.4, Unit.DURATION),
+            Fact("flow", 44.876, Unit.TEMPERATURE),
+            Fact("gap_min", -0.234, Unit.DIFFERENCE),
+            Fact("modulation", 61.27, Unit.PERCENT),
+            Fact("outdoor", None, Unit.TEMPERATURE),
+            Fact("paused_by", ("climate.kitchen",), Unit.ROWS),
+        ),
+        rows=(
+            Row(
+                "climate.living",
+                "Living",
+                (Fact("deficit", 0.6, Unit.DIFFERENCE), Fact("status", "fine", Unit.CODE)),
+            ),
+        ),
+        cut=1,
+    )
+    stored = why_to_stored(why)
+    assert stored["facts"][1] == ["run_start", 1000.0, "moment"]
+    assert stored["facts"][2] == ["run_length", 11000.0, "duration"]
+    assert stored["facts"][3] == ["flow", 44.88, "temperature"]
+    assert stored["facts"][4] == ["gap_min", -0.23, "difference"]
+    assert stored["facts"][5] == ["modulation", 61.3, "percent"]
+    assert stored["facts"][7] == ["paused_by", ["climate.kitchen"], "rows"]
+    assert stored["rows"][0] == {
+        "key": "climate.living",
+        "label": "Living",
+        "facts": [["deficit", 0.6, "difference"], ["status", "fine", "code"]],
+    }
+    assert stored["cut"] == 1
+    back = why_from_stored(stored)
+    assert back is not None
+    assert back.facts[3] == Fact("flow", 44.88, Unit.TEMPERATURE)
+    assert back.facts[7] == Fact("paused_by", ("climate.kitchen",), Unit.ROWS)
+    assert back.rows == why.rows
+    assert why_to_stored(back) == stored
+    assert "cut" not in why_to_stored(Why())
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        None,
+        "x",
+        {"facts": "x"},
+        {"facts": [["flow", 40.0, "furlongs"]]},
+        {"facts": [["flow", "hot", "temperature"]]},
+        {"facts": [["flow", 40.0]]},
+        {"rows": [{"key": 1, "facts": []}]},
+        {"rows": [{"key": "a", "label": "A", "facts": [["status", 1.0, "code"]]}]},
+        {"facts": [["paused_by", ["a", 2], "rows"]]},
+        {"cut": "many"},
+    ],
+)
+def test_a_record_that_cannot_be_read_is_left_out(raw: object) -> None:
+    assert why_from_stored(raw) is None
+
+
+def test_a_record_read_back_is_bounded() -> None:
+    raw = {"facts": [[f"f{k}", 1.0, "percent"] for k in range(40)]}
+    read = why_from_stored(raw)
+    assert read is not None
+    assert len(read.facts) == FACTS_MAX
+
+
+def test_the_diagnostics_leave_the_rooms_names_out() -> None:
+    """The diagnostics name rooms by their zones only, as everywhere in them (their IDs are
+    replaced there): the room's name the user gave is left out."""
+    why = Why(rows=(Row("climate.living", "Nursery", (Fact("deficit", 0.6, Unit.DIFFERENCE),)),))
+    stored = why_to_stored(without_names(why))
+    assert stored["rows"] == [{"key": "climate.living", "facts": [["deficit", 0.6, "difference"]]}]

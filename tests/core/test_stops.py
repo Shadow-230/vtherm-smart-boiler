@@ -14,6 +14,8 @@ from custom_components.vtherm_smart_boiler.core.stops import (
     KEEP_CALLING_S,
     SHARE_S,
     STOP_S,
+    StopsLook,
+    keep_calling_why,
     look_at_stops,
     since_last_stop,
 )
@@ -150,3 +152,51 @@ def test_the_share_of_the_day_some_room_was_active() -> None:
     assert look.room_active_share == pytest.approx(0.75)
     assert look.vt_call_share == pytest.approx(21 / 24)
     assert look_at_stops(History(), NOW, START).room_active_share is None
+
+
+def test_the_why_of_rooms_that_keep_calling() -> None:
+    """I16.2, when "rooms keep calling" comes on: the rooms with their deficit and demand now
+    and since when each has called without a break, since when the boiler has not stopped, the
+    outdoor and the water, and the rule's own numbers. A room that stopped calling for a while
+    calls since it began again."""
+    burning = flame((10 * H, True))
+    cold = room(20.5, 21.0)
+    turns = room(19.0, 21.0, open_=1.0)
+    turns.record(ZoneState("climate.x", 21.1, 21.0, True, True, valve_open=0.2), NOW - 8 * H)
+    turns.record(ZoneState("climate.x", 20.0, 21.0, True, True, valve_open=1.0), NOW - 7 * H)
+    found = history({"a": cold, "b": turns}, burning)
+    look = look_at_stops(found, NOW, START)
+    assert look.rooms_keep_calling == ("a", "b")
+    now = {
+        "a": ZoneState("a", 20.4, 21.0, True, True, valve_open=0.8),
+        "b": ZoneState("b", 20.1, 21.0, True, True, on_percent=1.0),
+    }
+    why = keep_calling_why(
+        found, look, NOW, START, now, {"a": "Living"}, {"a": "underfloor"}, -2.0, 41.0, 42.0
+    )
+    assert why is not None
+    assert {f.key: f.value for f in why.facts} == {
+        "run_start": NOW - 10 * H,
+        "run_length": 10 * H,
+        "outdoor": -2.0,
+        "flow": 41.0,
+        "setpoint": 42.0,
+        "rule_calling": KEEP_CALLING_S,
+        "rule_below": BELOW_K,
+    }
+    rows = {row.key: (row.label, {f.key: f.value for f in row.facts}) for row in why.rows}
+    assert rows["a"] == (
+        "Living",
+        {
+            "emitter": "underfloor",
+            "deficit": pytest.approx(0.6),
+            "demand": 80.0,
+            "since": NOW - 10 * H,
+        },
+    )
+    assert rows["b"][0] == "b"  # no name known: its zone
+    assert rows["b"][1]["since"] == NOW - 7 * H
+    assert rows["b"][1]["demand"] == 100.0
+    assert rows["b"][1]["emitter"] is None
+    # Nothing named, nothing kept.
+    assert keep_calling_why(found, StopsLook(), NOW, START, now, {}, {}, None, None, None) is None

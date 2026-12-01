@@ -61,7 +61,11 @@ The flow, setpoint and modulation are averaged over the last ``AVERAGE_S`` so th
 flicker with the burner's own swings; without them classes 1 and 2 are not judged. Samples taken
 while the tank charges, or while the CH setpoint asks for no heat, are left out: the flow then
 reads the tank's water, which reaches any setpoint by itself (I16.1). Each class's runs are
-counted once per run (``tally``). Every value provisional (K4); G11's in
+counted once per run (``tally``).
+
+**The why** (I16.2): when a class comes on, ``long_run_why`` takes what the rule saw — its
+numbers, the water's means, each room and how it stood, the windows pausing — for the journal's
+entry; never at any other look. Every value provisional (K4); G11's in
 ``docs/en/development/plans/plan-0.2-g11.md`` E, I16.1's beside them here.
 """
 
@@ -74,6 +78,7 @@ from statistics import fmean
 
 from .critical_zone import BACK_K
 from .readings import READING_TOLERANCE_K
+from .why import Fact, Row, Unit, Why, bounded
 
 HOUR = 3600.0
 LONG_RUN_S = 3 * HOUR  # a run this long is judged; a radiator room's window
@@ -131,6 +136,7 @@ class RoomLook:
     window_since: float | None = None
     underfloor: bool = False
     judged: bool = True
+    demand: float | None = None  # how hard its own controller works, 0 to 1: for the why only
 
 
 @dataclass(frozen=True, slots=True)
@@ -436,12 +442,41 @@ def _over(room: RoomLook) -> bool:
     )
 
 
-def _not_rising(samples: Samples, now: float, room: RoomLook) -> bool | None:
-    """Rose less than ``NOT_RISING_K`` since about its window ago; ``None``: not known."""
+def _rise(samples: Samples, now: float, room: RoomLook) -> float | None:
+    """How much it rose since about its window ago; ``None``: not known."""
     old = [value for t, value in samples if now - t >= window_of(room) - SAMPLE_S]
     if not old or room.temperature is None:
         return None
-    return room.temperature - old[0] < NOT_RISING_K - READING_TOLERANCE_K
+    return room.temperature - old[0]
+
+
+def _not_rising(samples: Samples, now: float, room: RoomLook) -> bool | None:
+    """Rose less than ``NOT_RISING_K`` since about its window ago; ``None``: not known."""
+    rise = _rise(samples, now, room)
+    return None if rise is None else rise < NOT_RISING_K - READING_TOLERANCE_K
+
+
+@dataclass(frozen=True, slots=True)
+class _Water:
+    """The water's last ``AVERAGE_S`` while the flame burnt for the rooms: the setpoint minus the
+    flow at each look (``gaps``) and the modulation's."""
+
+    flows: tuple[float, ...]
+    setpoints: tuple[float, ...]
+    gaps: tuple[float, ...]
+    levels: tuple[float, ...]
+
+
+def _water(water: Sequence[WaterSample]) -> _Water:
+    burning = [w for w in water if w[4]]
+    return _Water(
+        tuple(flow for _t, flow, _sp, _m, _on in burning if flow is not None),
+        tuple(sp for _t, _f, sp, _m, _on in burning if sp is not None),
+        tuple(
+            sp - flow for _t, flow, sp, _m, _on in burning if flow is not None and sp is not None
+        ),
+        tuple(m for _t, _f, _s, m, _on in burning if m is not None),
+    )
 
 
 def _classify(
@@ -462,9 +497,8 @@ def _classify(
     }
     short = tuple(sorted(zone for zone, not_rising in rising.items() if not_rising))
     told = len(judged) - sum(1 for not_rising in rising.values() if not_rising is None)
-    burning = [w for w in water if w[4]]
-    gaps = [sp - flow for _t, flow, sp, _m, _on in burning if flow is not None and sp is not None]
-    levels = [m for _t, _f, _s, m, _on in burning if m is not None]
+    means = _water(water)
+    gaps, levels = means.gaps, means.levels
     if short and gaps:
         if unbroken:  # the flame on without a break: the power limit can be told
             level = fmean(levels) if levels else None
@@ -499,3 +533,144 @@ def tally(
     hours = f"{after.found.value}_hours"
     result[hours] = result.get(hours, 0.0) + max(0.0, step_s) / HOUR
     return result
+
+
+class RoomStatus(StrEnum):
+    """How a room stood at the judgement (I16.2): counted, or left out and why."""
+
+    SHORT_NOT_WARMING = "short_not_warming"
+    SHORT_WARMING = "short_warming"
+    SHORT = "short"  # short, its rise not known yet
+    NEIGHBOUR_WINDOW = "neighbour_window"  # short while a neighbour's window was open or held
+    FINE = "fine"
+    TOO_WARM = "too_warm"
+    WINDOW = "window"
+    WINDOW_PAUSING = "window_pausing"
+    WINDOW_HOLD = "window_hold"
+    WINDOW_HOLD_PAUSING = "window_hold_pausing"
+    RAISED = "raised"
+    NOT_TRUSTED = "not_trusted"
+
+
+def _status(room: RoomLook, watch: RoomWatch, rise: float | None) -> RoomStatus:
+    if watch.open_since is not None:
+        return RoomStatus.WINDOW_PAUSING if watch.long_open else RoomStatus.WINDOW
+    if watch.closed_at is not None:
+        return RoomStatus.WINDOW_HOLD_PAUSING if watch.long_open else RoomStatus.WINDOW_HOLD
+    if watch.raised_at is not None:
+        return RoomStatus.RAISED
+    if not room.judged or room.temperature is None:
+        return RoomStatus.NOT_TRUSTED
+    if room.short:
+        if watch.neighbour:
+            return RoomStatus.NEIGHBOUR_WINDOW
+        if rise is None:
+            return RoomStatus.SHORT
+        warming = rise >= NOT_RISING_K - READING_TOLERANCE_K
+        return RoomStatus.SHORT_WARMING if warming else RoomStatus.SHORT_NOT_WARMING
+    return RoomStatus.TOO_WARM if _over(room) else RoomStatus.FINE
+
+
+_LEFT_OUT = frozenset(
+    {
+        RoomStatus.WINDOW,
+        RoomStatus.WINDOW_PAUSING,
+        RoomStatus.WINDOW_HOLD,
+        RoomStatus.WINDOW_HOLD_PAUSING,
+        RoomStatus.RAISED,
+        RoomStatus.NOT_TRUSTED,
+    }
+)
+
+
+def long_run_why(
+    run: LongRun,
+    rooms: Sequence[RoomLook],
+    names: Mapping[str, str],
+    emitters: Mapping[str, str],
+    outdoor: float | None,
+) -> Why | None:
+    """The evidence of the class found at the run's last look (I16.2), taken when it comes on:
+    the class and the rule's own numbers, the run's start and length, the outdoor, the 30-min
+    means of the flow, its setpoint and the modulation the rule used, the windows that pause
+    "the water too cool"; and each room of that look (``rooms``) — its name, emitter, deficit,
+    demand, rise over its window and how it stood — the rooms the class names first, then those
+    counted, then those left out. ``None`` while nothing is found."""
+    found, now = run.found, run.looked_at
+    if found is None or now is None:
+        return None
+    means = _water(run.water)
+    facts = [
+        Fact("finding", found.value, Unit.CODE),
+        Fact("run_start", run.burning_since, Unit.MOMENT),
+        Fact("run_length", run.burning_s, Unit.DURATION),
+        Fact("flame_on", None if run.flame_since is None else now - run.flame_since, Unit.DURATION),
+        Fact("outdoor", outdoor, Unit.TEMPERATURE),
+        Fact("flow_mean", _mean(means.flows), Unit.TEMPERATURE),
+        Fact("setpoint_mean", _mean(means.setpoints), Unit.TEMPERATURE),
+    ]
+    if found is LongRunClass.POWER_LIMIT:
+        facts.append(Fact("flow_under_mean", _mean(means.gaps), Unit.DIFFERENCE))
+    elif found is not LongRunClass.WATER_TOO_HOT:
+        closest = min(means.gaps) if means.gaps else None
+        facts.append(Fact("flow_under_closest", closest, Unit.DIFFERENCE))
+    facts += [
+        Fact("modulation_mean", _mean(means.levels), Unit.PERCENT),
+        Fact("rule_run", LONG_RUN_S, Unit.DURATION),
+    ]
+    if found is LongRunClass.WATER_TOO_HOT:
+        facts += [
+            Fact("hot_since", run.hot_since, Unit.MOMENT),
+            Fact("rule_too_hot", TOO_HOT_K, Unit.DIFFERENCE),
+            Fact("rule_too_hot_for", TOO_HOT_S, Unit.DURATION),
+        ]
+    else:
+        facts += [
+            Fact("rule_rise", NOT_RISING_K, Unit.DIFFERENCE),
+            Fact("rule_reached", HOLDING_K, Unit.DIFFERENCE),
+        ]
+        if found is LongRunClass.POWER_LIMIT:
+            facts.append(Fact("rule_modulation", HIGH_MODULATION, Unit.PERCENT))
+    if run.paused_by:
+        facts.append(Fact("paused_by", run.paused_by, Unit.ROWS))
+    return bounded(Why(tuple(facts), _room_rows(run, now, rooms, names, emitters)))
+
+
+def _room_rows(
+    run: LongRun,
+    now: float,
+    rooms: Sequence[RoomLook],
+    names: Mapping[str, str],
+    emitters: Mapping[str, str],
+) -> tuple[Row, ...]:
+    samples, watch = dict(run.rooms), dict(run.watch)
+    named = {zone: k for k, zone in enumerate(run.rooms_named)}
+    rows: list[tuple[tuple[int, int, str], Row]] = []
+    for room in rooms:
+        rise = _rise(samples.get(room.zone_id, ()), now, room)
+        status = _status(room, watch.get(room.zone_id, RoomWatch()), rise)
+        label = names.get(room.zone_id, room.zone_id)
+        deficit = (
+            None
+            if room.temperature is None or room.target is None
+            else room.target - room.temperature
+        )
+        row = Row(
+            room.zone_id,
+            label,
+            (
+                Fact("emitter", emitters.get(room.zone_id), Unit.CODE),
+                Fact("deficit", deficit, Unit.DIFFERENCE),
+                Fact("demand", None if room.demand is None else 100.0 * room.demand, Unit.PERCENT),
+                Fact("rise", rise, Unit.DIFFERENCE),
+                Fact("over", window_of(room), Unit.DURATION),
+                Fact("status", status.value, Unit.CODE),
+            ),
+        )
+        group = 0 if room.zone_id in named else 2 if status in _LEFT_OUT else 1
+        rows.append(((group, named.get(room.zone_id, 0), label), row))
+    return tuple(row for _key, row in sorted(rows, key=lambda item: item[0]))
+
+
+def _mean(values: Sequence[float]) -> float | None:
+    return fmean(values) if values else None

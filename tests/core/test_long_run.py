@@ -25,9 +25,11 @@ from custom_components.vtherm_smart_boiler.core.long_run import (
     RoomLook,
     asks_for_heat,
     follow_long_run,
+    long_run_why,
     tally,
 )
 from custom_components.vtherm_smart_boiler.core.readings import READING_TOLERANCE_K
+from custom_components.vtherm_smart_boiler.core.why import ROWS_MAX, Row, Value, Why
 
 MIN = 60.0
 HOUR = 3600.0
@@ -800,3 +802,187 @@ def test_a_class_that_flickers_within_a_run_counts_once() -> None:
     again = burn(3.1, short_rooms, start=5 * HOUR, state=off)
     totals = tally(totals, off, again, MIN)
     assert totals["water_too_cool_runs"] == 2
+
+
+# I16.2: the why of a long burn — its evidence, taken when its class comes on.
+
+NAMES = {zone: f"Room {zone.upper()}" for zone in "abcdefgh"}
+EMITTERS = dict.fromkeys("abcdefgh", "radiator") | {"d": "underfloor"}
+
+
+def facts(item: Why | Row) -> dict[str, Value]:
+    return {fact.key: fact.value for fact in item.facts}
+
+
+def statuses(why: Why) -> dict[str, Value]:
+    return {row.key: facts(row)["status"] for row in why.rows}
+
+
+def test_the_why_of_water_too_cool() -> None:
+    """At the moment of judgement: the class and the rule's own numbers, the run's start and
+    length, the outdoor, the flow against its setpoint and the modulation — the 30-min means the
+    rule used —, and each room counted with its name, emitter, deficit, demand, its rise over its
+    window and how it was: the rooms the class names first."""
+
+    def rooms(_now: float) -> list[RoomLook]:
+        return [
+            look("a", 20.0, short=True, demand=1.0),
+            look("b", 19.5, short=True, demand=1.0),
+            look("c", 21.0, demand=0.4),
+        ]
+
+    state = burn(3.1, rooms)
+    assert state.found is COOL
+    why = long_run_why(state, rooms(T), NAMES, EMITTERS, -3.0)
+    assert why is not None
+    assert facts(why) == {
+        "finding": "water_too_cool",
+        "run_start": 0.0,
+        "run_length": pytest.approx(T),
+        "flame_on": pytest.approx(T),
+        "outdoor": -3.0,
+        "flow_mean": 45.0,
+        "setpoint_mean": 45.0,
+        "flow_under_closest": 0.0,
+        "modulation_mean": 60.0,
+        "rule_run": LONG_RUN_S,
+        "rule_rise": NOT_RISING_K,
+        "rule_reached": HOLDING_K,
+    }
+    assert [row.key for row in why.rows] == ["a", "b", "c"]
+    assert [row.label for row in why.rows] == ["Room A", "Room B", "Room C"]
+    assert facts(why.rows[0]) == {
+        "emitter": "radiator",
+        "deficit": 1.0,
+        "demand": 100.0,
+        "rise": 0.0,
+        "over": LONG_RUN_S,
+        "status": "short_not_warming",
+    }
+    assert facts(why.rows[2])["status"] == "fine"
+    assert facts(why.rows[2])["demand"] == 40.0
+    # Nothing found, nothing kept.
+    assert long_run_why(burn(2.0, rooms), rooms(2 * HOUR), NAMES, EMITTERS, None) is None
+
+
+def test_the_why_names_a_room_of_each_status() -> None:
+    """Short and not warming, short and warming, short with its rise not known yet, fine, too
+    warm; left out: the thermometer not trusted, its window open, its target just raised. An
+    underfloor room is judged over 6 h."""
+    raise_at = T - MIN
+
+    def rooms(now: float) -> list[RoomLook]:
+        found = [
+            look("a", 20.0, short=True),
+            look("b", 19.0 if now < HOUR else 19.5, short=True),
+            look("d", 21.0, underfloor=True),
+            look("e", 21.5),
+            RoomLook("f", None, 21.0, False, judged=False),
+            look("g", 21.0 if now < 3.0 * HOUR else 19.0, window_open=now >= 3.0 * HOUR),
+            look("h", 19.0, 21.0 if now >= raise_at else 19.0, short=now >= raise_at),
+        ]
+        if now >= 2.5 * HOUR:  # known only for the last 36 minutes
+            found.append(look("c", 20.0, short=True))
+        return found
+
+    state = burn(3.1, rooms)
+    assert (state.found, state.rooms_named) == (NOT_WARMING, ("a",))
+    why = long_run_why(state, rooms(T), NAMES, EMITTERS, None)
+    assert why is not None
+    assert statuses(why) == {
+        "a": "short_not_warming",
+        "b": "short_warming",
+        "c": "short",
+        "d": "fine",
+        "e": "too_warm",
+        "f": "not_trusted",
+        "g": "window",
+        "h": "raised",
+    }
+    assert [row.key for row in why.rows][:1] == ["a"]  # named first
+    rows = {row.key: facts(row) for row in why.rows}
+    assert rows["b"]["rise"] == pytest.approx(0.5)
+    assert rows["c"]["rise"] is None
+    assert rows["d"]["over"] == UNDERFLOOR_RUN_S
+    assert rows["d"]["emitter"] == "underfloor"
+    assert rows["f"]["deficit"] is None
+
+
+def test_the_why_tells_the_window_that_pauses_and_the_holds() -> None:
+    """The boiler at its power limit while a window opened 42 min is in its hold: that window
+    pauses "the water too cool" and the why names it; a short airing's hold and a window open
+    now leave their rooms out without pausing."""
+
+    def rooms(now: float) -> list[RoomLook]:
+        long_open = 1.8 * HOUR <= now < 2.5 * HOUR
+        airing_now = 2.95 * HOUR <= now < 3.0 * HOUR
+        return [
+            look("a", 20.0, short=True),
+            look("b", 19.5, short=True),
+            look("c", 21.0 if now < 1.8 * HOUR else 18.0, window_open=long_open),
+            look("d", 21.0 if now < 2.95 * HOUR else 18.0, window_open=airing_now),
+            look("e", 21.0 if now < 3.05 * HOUR else 19.0, window_open=now >= 3.05 * HOUR),
+        ]
+
+    state = burn(3.1, rooms, flow=40.0, setpoint=45.0, modulation=95.0)
+    assert state.found is LongRunClass.POWER_LIMIT
+    assert state.paused_by == ("c",)
+    why = long_run_why(state, rooms(T), NAMES, EMITTERS, 2.0)
+    assert why is not None
+    found = facts(why)
+    assert found["finding"] == "power_limit"
+    assert found["flow_under_mean"] == 5.0
+    assert found["modulation_mean"] == 95.0
+    assert found["rule_modulation"] == HIGH_MODULATION
+    assert found["paused_by"] == ("c",)
+    assert statuses(why) == {
+        "a": "short_not_warming",
+        "b": "short_not_warming",
+        "c": "window_hold_pausing",
+        "d": "window_hold",
+        "e": "window",
+    }
+
+
+def test_the_why_tells_a_neighbours_window() -> None:
+    """A room that fell short during a neighbour's airing: "perhaps a neighbour's window"."""
+    opened = 2.9 * HOUR
+    window = airing(opened, 5, back_after=20 * MIN)
+
+    def rooms(now: float) -> list[RoomLook]:
+        cold = now >= opened + 2 * MIN
+        corridor = look("a", 20.0, short=True) if cold else look("a", 21.0)
+        return [corridor, look("b", 19.5, short=True), window(now)]
+
+    state = burn(3.1, rooms)
+    why = long_run_why(state, rooms(T), NAMES, EMITTERS, None)
+    assert why is not None
+    assert statuses(why) == {"a": "neighbour_window", "b": "short_not_warming", "c": "window_hold"}
+    assert "paused_by" not in facts(why)  # a short airing pauses nothing
+
+
+def test_the_why_of_water_too_hot_and_its_numbers() -> None:
+    hot = [look("a", 21.5), look("b", 21.4)]
+    state = burn(3.1, lambda _now: hot)
+    assert state.found is LongRunClass.WATER_TOO_HOT
+    why = long_run_why(state, hot, NAMES, EMITTERS, None)
+    assert why is not None
+    found = facts(why)
+    assert (found["rule_too_hot"], found["rule_too_hot_for"]) == (TOO_HOT_K, TOO_HOT_S)
+    assert found["hot_since"] == 0.0
+    assert set(statuses(why).values()) == {"too_warm"}
+
+
+def test_the_why_of_a_large_house_is_bounded() -> None:
+    """30 rooms: the 24 kept, the named first; the rest counted."""
+    many = [look("a", 20.0, short=True), look("b", 20.0, short=True)] + [
+        look(f"z{k:02}", 21.0) for k in range(28)
+    ]
+    state = burn(3.1, lambda _now: many)
+    assert state.found is COOL
+    why = long_run_why(state, many, {}, {}, None)
+    assert why is not None
+    assert len(why.rows) == ROWS_MAX
+    assert why.cut == 6
+    assert [row.key for row in why.rows][:2] == ["a", "b"]
+    assert why.rows[0].label == "a"  # no name known: its zone

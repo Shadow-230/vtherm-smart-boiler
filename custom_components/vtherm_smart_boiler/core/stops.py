@@ -20,6 +20,10 @@ stays VT's (principle 12).
   and how much of it VT called the boiler, where its helper is kept. VT's own thresholds and
   count are not in ``vtherm_api`` (0.9.0).
 
+**The why** (I16.2): when "rooms keep calling" comes on, ``keep_calling_why`` takes the rooms
+with their deficit and demand and since when each has called, the run, the outdoor and the
+water, for the journal's entry; never at any other look.
+
 Every value provisional (K4); where each comes from, beside it. No Home Assistant imports.
 """
 
@@ -33,6 +37,7 @@ from .long_run import GAP_S
 from .readings import READING_TOLERANCE_K, ZoneState
 from .series import Series, duration_where, known_duration
 from .signals import Signal
+from .why import Fact, Row, Unit, Why, bounded
 
 HOUR = 3600.0
 STOP_S = GAP_S  # the flame not on this long is a stop; shorter, the burner cycling (K4)
@@ -156,3 +161,68 @@ def look_at_stops(history: History, now: float, start: float) -> StopsLook:
     active = combine(list(per_room.values()), day, now, _any) if per_room else None
     called = history.vt_called if len(history.vt_called) else None
     return StopsLook(stop, rooms, _share(active, day, now), _share(called, day, now))
+
+
+def calling_since(zone: ZoneSeries, start: float, end: float) -> float | None:
+    """Since when the room has called without a break up to ``end``, within ``[start, end)``;
+    ``None`` while it does not call."""
+    times = sorted({start, *(t for s in zone.series() for t in s.times_between(start, end))})
+    since: float | None = None
+    for t in reversed(times):
+        if not _calling(zone.state_at(t)):
+            break
+        since = t
+    return since
+
+
+def keep_calling_why(
+    history: History,
+    look: StopsLook,
+    now: float,
+    start: float,
+    zones: Mapping[str, ZoneState],
+    names: Mapping[str, str],
+    emitters: Mapping[str, str],
+    outdoor: float | None,
+    flow: float | None,
+    setpoint: float | None,
+) -> Why | None:
+    """The evidence when "rooms keep calling" comes on (I16.2): since when the boiler has not
+    stopped, the outdoor, the water now (``flow``, ``setpoint``) and the rule's own numbers; each
+    room named with its name, emitter, deficit and demand now (``zones``, else as the history
+    kept it) and since when it has called without a break, within the history kept since
+    ``start``. ``None`` while no room is named."""
+    if not look.rooms_keep_calling:
+        return None
+    since = look.stop.since_s
+    facts = (
+        Fact("run_start", None if since is None else now - since, Unit.MOMENT),
+        Fact("run_length", since, Unit.DURATION),
+        Fact("outdoor", outdoor, Unit.TEMPERATURE),
+        Fact("flow", flow, Unit.TEMPERATURE),
+        Fact("setpoint", setpoint, Unit.TEMPERATURE),
+        Fact("rule_calling", KEEP_CALLING_S, Unit.DURATION),
+        Fact("rule_below", BELOW_K, Unit.DIFFERENCE),
+    )
+    rows: list[Row] = []
+    for zone_id in look.rooms_keep_calling:
+        series = history.zones.get(zone_id)
+        state = zones.get(zone_id) or (series.state_at(now) if series is not None else None)
+        demand = None if state is None else state.demand
+        rows.append(
+            Row(
+                zone_id,
+                names.get(zone_id, zone_id),
+                (
+                    Fact("emitter", emitters.get(zone_id), Unit.CODE),
+                    Fact("deficit", None if state is None else state.deficit, Unit.DIFFERENCE),
+                    Fact("demand", None if demand is None else 100.0 * demand, Unit.PERCENT),
+                    Fact(
+                        "since",
+                        None if series is None else calling_since(series, start, now),
+                        Unit.MOMENT,
+                    ),
+                ),
+            )
+        )
+    return bounded(Why(facts, tuple(rows)))
