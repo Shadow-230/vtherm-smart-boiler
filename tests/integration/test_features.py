@@ -457,7 +457,7 @@ async def test_a_signal_whose_entity_feeds_an_earlier_one_is_named_so(
     attributes = features_state(hass, entry).attributes
     assert attributes["condensing"] == "inactive"
     assert attributes["condensing_missing"] == ["entity_for_two_signals"]
-    labels = TEXTS["en"]["options"]["step"]["freshness"]["data"]
+    labels = TEXTS["en"]["options"]["step"]["heating"]["data"]
     text = attributes["condensing_missing_text"]
     assert labels["return"] in text
     assert labels["flow"] in text
@@ -494,7 +494,7 @@ async def test_an_input_unavailable_now_shows_its_feature_inactive(
     attributes = state.attributes
     assert attributes["heat_available"] == "inactive"
     assert attributes["heat_available_missing"] == ["flow"]
-    flow = TEXTS["en"]["options"]["step"]["freshness"]["data"]["flow"]
+    flow = TEXTS["en"]["options"]["step"]["heating"]["data"]["flow"]
     now = missing_text("unavailable_now", "en")
     assert attributes["heat_available_missing_text"] == f"{flow} ({now})"
     assert attributes["forecasts"] == "inactive"

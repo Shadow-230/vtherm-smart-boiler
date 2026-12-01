@@ -102,12 +102,9 @@ READS: dict[tuple[str, str], str] = {
     ("config_flow.py", "gateway_entities"): "the OpenTherm Gateway integration's entries",
     ("config_flow.py", "vt_helper_error"): _HELPER + ", whether it exists",
     ("config_flow.py", "mqtt_set_up"): "the MQTT integration's entries",
-    ("config_flow.py", "_Steps.async_step_signals"): "the modulation entity the user picks",
+    ("config_flow.py", "_Steps._async_panel_errors"): "the modulation entity the user picks",
     ("config_flow.py", "unitless_temperature_errors"): (
         "the temperature entities the user picks as signals, whether they state a unit (I14.2)"
-    ),
-    ("config_flow.py", "SmartBoilerOptionsFlow._sidebar_switch"): (
-        'the plugin\'s own switch "Page in the sidebar", by its unique ID (I14.22)'
     ),
     # control.py
     ("control.py", "ControlUnit._vt_boiler_blockers"): _HELPER + ", whether it exists",
@@ -176,6 +173,9 @@ READS: dict[tuple[str, str], str] = {
     ("repairs.py", "ChangedDefaultFlow._store"): _OWN_ENTRY,
     ("repairs.py", "BoilerTechnologyFlow.async_step_answer"): _OWN_ENTRY,
     ("sensor.py", "_gas_unit"): "the gas meter the user picks",
+    # I15.4: the settings' line of what the plugin sees now.
+    ("settings_state.py", "_gas_power"): "the gas meter the user picks",
+    ("settings_state.py", "_circuit"): "a circuit's own flow sensor the user picks",
     ("transport/entities.py", "EntityTransport.reading"): "a boiler signal the user picks",
     ("transport/entities.py", "read_temperature"): "a water temperature the user picks",
     ("transport/entities.py", "read_on_off"): _USER,

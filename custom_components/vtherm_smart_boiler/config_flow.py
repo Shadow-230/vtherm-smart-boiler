@@ -1447,24 +1447,11 @@ def _parameter_unreadable(options: Mapping[str, Any], key: str) -> bool:
     return False
 
 
-def bypass_shown(options: Mapping[str, Any]) -> bool:
-    """I8 (decision E1): the bypass turns the low-flow warning off, which works from a pump or
-    a heating-active signal."""
-    signals = _stored_signals(options)
-    return "pump_running" in signals or "ch_active" in signals
-
-
 # The water pressure's limits, from the boiler's manual and the safety valve's rating: facts about
 # the boiler, asked with the pressure in "Faults and safety" at both levels and kept by "restore
 # defaults" (I6); stored in the monitor section, whose alarms they set. Asked with a pressure
 # sensor mapped (I7).
 PRESSURE_KEYS = ("add_water_below", "pressure_high_warning", "pressure_high_alarm")
-
-
-def pressure_limits_shown(options: Mapping[str, Any]) -> bool:
-    """I7, decision 4: the pressure limits judge the pressure sensor — asked only with one
-    mapped; without, those stored are kept and judge nothing."""
-    return "pressure" in _stored_signals(options)
 
 
 def pressure_error(user_input: Mapping[str, Any]) -> dict[str, str]:
@@ -2012,9 +1999,10 @@ def signal_shown(
     simple: bool,
     answers: Mapping[str, Any] | None = None,
 ) -> bool:
-    """Whether the signals step shows a signal: by the level, by the heat source, and for a
-    relay read through nothing else, only what it can read (I8, decision D4). ``answers``: the
-    form's answers so far."""
+    """Whether a panel shows a signal: by the level, by the heat source, and for a relay read
+    through nothing else, only what it can read (I8, decision D4). ``panel_signals`` asks the
+    hot-water ones only where the boiler heats hot water (I14.20) and the gas meter with gas use
+    (I14.7). ``answers``: the form's answers so far."""
     source = stored_heat_source(options)
     if source is not None and key in _SIGNALS_NOT_FOR.get(source, ()):
         return False
@@ -2024,8 +2012,6 @@ def signal_shown(
         and key not in RELAY_SIGNALS
     ):
         return False
-    if key in HOT_WATER_FIELDS and not heats_hot_water(options):
-        return False  # I14.20: a boiler known to heat no hot water
     if key in WIRED_THERMOSTAT_SIGNALS and not thermostat_possible(options):
         return False  # I14.6 (N5): the gateway's terminals hold nothing
     if key == BOILER_POWER and stored_connection(options) not in (None, Connection.RELAY):
@@ -2034,19 +2020,7 @@ def signal_shown(
         return True  # control checks its writes against them, at any level (I8.5b)
     if key == CH_ENABLED:
         return False  # control's read-back only: a value kept where it is not asked (A3)
-    if key == GAS_METER_KEY:
-        return False  # I14.7: asked with gas use, in the boiler step; a stored one is kept
     return simple or options.get(LEVEL) == LEVEL_ADVANCED
-
-
-# I14.20: the hot-water fields, asked where the boiler may heat hot water.
-HOT_WATER_FIELDS = (
-    "dhw_temperature",
-    "dhw_setpoint",
-    "dhw_enabled",
-    "dhw_hysteresis",
-    *HOT_WATER_CONTROLS,
-)
 
 
 def heats_hot_water(options: Mapping[str, Any]) -> bool:

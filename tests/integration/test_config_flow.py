@@ -1347,6 +1347,41 @@ async def test_off_must_be_at_least_1k_below_the_hard_minimum(
 
     gateway = {"level": "advanced", "boiler": {"connection": "otgw_mqtt", "control_mode": "full"}}
     assert not off_setpoint_shown(gateway)  # the gateway's CH: "off" is no setpoint
+    entry_id = await entity_path_entry(hass, entities)
+    result = await open_item(hass, entry_id, "mode")
+    result = await options_step(hass, result, {"control_mode": "full", "off_setpoint": 24.5})
+    assert result["errors"] == {"off_setpoint": "off_setpoint_not_below_hard_min"}
+    result = await options_step(hass, result, {"control_mode": "full", "off_setpoint": 24})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+
+
+async def test_a_mode_that_controls_shows_the_off_setpoint_again(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    """I15.4 (A2): "monitoring only" asks no "off" setpoint; a mode that controls, chosen in the
+    same form, shows the form again with it, as stored, before anything is saved."""
+    entry_id = await entity_path_entry(hass, entities)
+    result = await open_item(hass, entry_id, "mode")
+    await saved_after(hass, await options_step(hass, result, {"control_mode": "monitor"}))
+    result = await open_item(hass, entry_id, "mode")
+    assert "off_setpoint" not in {str(m) for m in result["data_schema"].schema}
+    result = await options_step(hass, result, {"control_mode": "full"})
+    assert result["step_id"] == "mode"
+    assert result["errors"] == {}
+    assert form_default(result, "off_setpoint") == 24
+    assert hass.config_entries.async_get_entry(entry_id).options["boiler"]["control_mode"] == (
+        "monitor"
+    )
+    result = await options_step(hass, result, {"control_mode": "full", "off_setpoint": 20})
+    await saved_after(hass, result)  # the control items follow, as they stand
+    options = hass.config_entries.async_get_entry(entry_id).options
+    assert options["boiler"]["control_mode"] == "full"
+    assert options["control"]["off_setpoint"] == 20
+
+
+async def entity_path_entry(hass: HomeAssistant, entities: dict[str, str]) -> str:
+    """An advanced entry that controls through a setpoint entity with no heating switch, "off"
+    stored at 24 °C below a lowest water temperature of 25 °C."""
     entry_id = await create_entry(hass, entities, "advanced", ("living",))
     hass.states.async_set("number.boiler_flow", "45", {"unit_of_measurement": "°C"})
     result = await open_control(hass, entry_id)
@@ -1370,10 +1405,10 @@ async def test_off_must_be_at_least_1k_below_the_hard_minimum(
     assert result["step_id"] == "control_behaviour"
     await saved_after(hass, result)
     result = await open_item(hass, entry_id, "mode")
-    result = await options_step(hass, result, {"control_mode": "full", "off_setpoint": 24.5})
-    assert result["errors"] == {"off_setpoint": "off_setpoint_not_below_hard_min"}
     result = await options_step(hass, result, {"control_mode": "full", "off_setpoint": 24})
     assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    return entry_id
 
 
 async def saved_after(hass: HomeAssistant, result: dict[str, Any]) -> None:
@@ -2662,6 +2697,31 @@ async def test_the_circuit_alarm_is_pre_filled_and_must_be_above_the_maximum(
     await options_step(hass, result, answer)
     await hass.async_block_till_done()
     assert circuits_of(hass, entry_id)[0] == {"id": "main", "control": "unmixed_shared"}
+
+
+def test_the_too_hot_alarm_is_asked_only_of_a_circuit_whose_water_is_read() -> None:
+    """I15.4 (the owner's decision 3): "Faults and safety" asks a circuit's too-hot alarm at the
+    advanced level only where its water is read — its own sensor, or the boiler's flow for a
+    circuit fed straight from it; a stored circuit this version cannot read asks nothing."""
+    from custom_components.vtherm_smart_boiler.config_flow import (
+        FAULTS,
+        circuit_alarms_shown,
+        panel_schema,
+    )
+
+    advanced: dict[str, Any] = {"level": "advanced", "signals": {}}
+    direct = {"control": "unmixed_shared", "max_flow": 40}
+    mixed = {"control": "separate", "max_flow": 40}
+    read = mixed | {"flow_entity": "sensor.mixed"}
+    assert circuit_alarms_shown(advanced | {"circuits": [direct, mixed]}) == []  # nothing read
+    assert circuit_alarms_shown(advanced | {"circuits": [direct, read]}) == [1]
+    flow = advanced | {"signals": {"flow": "sensor.flow"}}
+    assert circuit_alarms_shown(flow | {"circuits": [direct, mixed]}) == [0]
+    broken = advanced | {"circuits": ["broken", read]}
+    assert circuit_alarms_shown(broken) == [1]
+    fields = {str(marker) for marker in panel_schema(broken, FAULTS).schema}
+    assert {"circuit_2_alarm", "circuit_2_alarm_min"} <= fields
+    assert "circuit_1_alarm" not in fields
 
 
 async def test_the_simple_level_pre_fills_the_circuit_alarm_it_does_not_show(
@@ -5079,6 +5139,42 @@ async def test_an_answer_this_version_cannot_read_is_shown_on_the_first_panel(
     result = await options_step(hass, result, {"control_mode": "monitor"})
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert entry.options["boiler"]["connection"] == "read_only"
+
+
+async def test_a_heat_source_that_burns_fuel_shows_the_connection_again_with_the_technology(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    """I15.4 (A2, the owner's decision 2): an electric boiler is asked no technology; a heat
+    source that burns fuel, chosen in the same form, shows it again with the technology before
+    anything is stored."""
+    options = {
+        "level": "simple",
+        "signals": {"flame": entities["flame"], "flow": entities["flow"]},
+        "boiler": {
+            "class": "read_only",
+            "dhw": "none",
+            "connection": "read_only",
+            "heat_source": "electric",
+            "type": "single",
+            "control_mode": "monitor",
+        },
+    }
+    entry = MockConfigEntry(domain=DOMAIN, title="Boiler", data={}, options=options)
+    entry.add_to_hass(hass)
+    result = await open_item(hass, entry.entry_id, "connection")
+    assert "technology" not in {str(m) for m in result["data_schema"].schema}
+    answer = {"connection": "read_only", "heat_source": "gas", "type": "single"}
+    result = await options_step(hass, result, answer)
+    assert result["step_id"] == "connection"
+    assert result["errors"] == {}
+    assert "technology" in {str(m) for m in result["data_schema"].schema}
+    assert entry.options["boiler"]["heat_source"] == "electric"  # nothing stored yet
+    result = await options_step(hass, result, answer | {"technology": "low_temperature"})
+    if result["type"] is FlowResultType.MENU:
+        result = await options_step(hass, result, {"next_step_id": "save"})
+    assert result["type"] is FlowResultType.CREATE_ENTRY, result
+    assert entry.options["boiler"]["technology"] == "low_temperature"
+    assert entry.options["boiler"]["condensing"] is False
 
 
 def test_a_stored_answer_this_version_cannot_read_offers_everything_and_blocks_nothing() -> None:

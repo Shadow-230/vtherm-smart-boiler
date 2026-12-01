@@ -456,7 +456,8 @@ async def test_control_starts_on_the_first_day_whatever_the_diagnosis(rig: Rig) 
     assert "Until you switch control on, nothing changes" in control_step
     assert "from the first day" in control_step
     for flow in ("config", "options"):  # I14.14: the days of data have no field
-        assert "monitoring_days" not in SOURCE_EN[flow]["step"]["monitor"]["data"]
+        for step in SOURCE_EN[flow]["step"].values():
+            assert "monitoring_days" not in step.get("data", {})
 
 
 async def test_without_a_flame_signal_the_diagnosis_names_it(rig: Rig) -> None:
