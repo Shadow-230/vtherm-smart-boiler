@@ -428,9 +428,16 @@ def _register_scenario_services(hass: HomeAssistant, hub: SimHub) -> None:
         hub.refresh()
 
     async def set_wall_setpoint(call: ServiceCall) -> None:
+        """Without a temperature, the thermostat back on its program; ``hold``: the setting
+        held through the program's switches (L34)."""
         if sim.wall is None:
             raise ServiceValidationError("no wall thermostat in this installation")
-        sim.wall.set_manual(hub.now(), float(call.data["temperature"]))
+        if "temperature" not in call.data:
+            sim.wall.resume_program()
+        else:
+            sim.wall.set_manual(
+                hub.now(), float(call.data["temperature"]), bool(call.data.get("hold", False))
+            )
         hub.refresh()
 
     async def set_fault(call: ServiceCall) -> None:
@@ -576,7 +583,10 @@ def _register_scenario_services(hass: HomeAssistant, hub: SimHub) -> None:
         ),
         "set_wall_setpoint": (
             set_wall_setpoint,
-            {vol.Required("temperature"): vol.All(vol.Coerce(float), vol.Range(min=5, max=30))},
+            {
+                vol.Optional("temperature"): vol.All(vol.Coerce(float), vol.Range(min=5, max=30)),
+                vol.Optional("hold"): cv.boolean,
+            },
         ),
         "set_fault": (
             set_fault,

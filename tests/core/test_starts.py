@@ -9,6 +9,7 @@ from __future__ import annotations
 import pytest
 
 from custom_components.vtherm_smart_boiler.core.alarms import HOUR, SUSTAINED_S, Level
+from custom_components.vtherm_smart_boiler.core.controller import VT_OFF_HOLD_S
 from custom_components.vtherm_smart_boiler.core.cycles import Burn, BurnKind, ClassifiedBurn
 from custom_components.vtherm_smart_boiler.core.history import History, ZoneSeries
 from custom_components.vtherm_smart_boiler.core.metrics import DEFAULT_SHORT_BURN_S
@@ -211,6 +212,59 @@ def test_the_burner_restarting_while_vt_keeps_calling() -> None:
     assert second.pause_s == 4 * MIN
     assert second.flow_over_k == pytest.approx(2.5)
     assert second.modulation == 0.0
+
+
+def held_off(
+    off_s: float, control: str | None, relit_s: float
+) -> tuple[History, list[ClassifiedBurn], float]:
+    """VT calls from 06:00, the burner stops on its own 5 min in; VT's helper goes off 8 min in
+    for ``off_s`` — at a TPI cycle's boundary — and the burner lights again ``relit_s`` after the
+    off began. ``control``: control's state all along (``None``: none recorded). Also: when the
+    first burn ended."""
+    c = T0 + HOUR
+    off = c + 8 * MIN
+    history = house(flags((c, True), (off, False), (off + off_s, True)))
+    if control is not None:
+        history.control_state = Series([(T0, control)])
+    burns = [burn(c + MIN, c + 5 * MIN), burn(off + relit_s, off + relit_s + 10 * MIN)]
+    return history, burns, c + 5 * MIN
+
+
+@pytest.mark.parametrize("relit_s", [50.0, 120.0], ids=["inside_the_off", "after_it"])
+@pytest.mark.parametrize("control", ["heating", "fallback"])
+def test_a_restart_through_an_off_control_bridged_is_the_burners(
+    control: str, relit_s: float
+) -> None:
+    """I17.1 (the owner's decision of 2026-12-03): while control ran, VT's "off" shorter than the
+    hold it gets (``VT_OFF_HOLD_S``) did not end the boiler's call — the boiler was never told to
+    stop. A burner lighting again inside such an off, or right after it, is the burner's own
+    restart, the pause counted from the burn before; not VT's call."""
+    history, burns, stopped = held_off(90.0, control, relit_s)
+    found = only(history, burns)
+    assert found.trigger is Trigger.RESTART
+    assert found.pause_s == pytest.approx(8 * MIN + relit_s - (stopped - T0 - HOUR))
+
+
+@pytest.mark.parametrize(
+    ("off_s", "control", "relit_s", "trigger"),
+    [
+        (90.0, None, 120.0, Trigger.CALL),  # no control recorded: every off counts, as before
+        (90.0, "disabled", 120.0, Trigger.CALL),
+        (90.0, "handed_back", 120.0, Trigger.CALL),
+        (90.0, "idle", 120.0, Trigger.CALL),  # control did not heat: nothing held
+        (90.0, None, 50.0, Trigger.UNKNOWN),  # inside the off: no call then
+        (VT_OFF_HOLD_S, "heating", VT_OFF_HOLD_S + 30.0, Trigger.CALL),  # as long as the hold
+    ],
+    ids=["no_control", "disabled", "handed_back", "idle", "inside_no_control", "not_shorter"],
+)
+def test_an_off_control_did_not_bridge_breaks_the_call(
+    off_s: float, control: str | None, relit_s: float, trigger: Trigger
+) -> None:
+    """Negative: where control was not running or did not heat, or the off lasted the hold or
+    longer, VT's "off" ended the call — today's reading: a start after it is VT's call, one
+    inside it not told."""
+    history, burns, _stopped = held_off(off_s, control, relit_s)
+    assert only(history, burns).trigger is trigger
 
 
 def test_a_restart_after_a_hot_water_burn_keeps_no_heating_stop() -> None:

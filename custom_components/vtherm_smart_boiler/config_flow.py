@@ -49,7 +49,6 @@ from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import selector
 from homeassistant.helpers.translation import async_get_translations
-from homeassistant.util import dt as dt_util
 
 from .config import (
     ANTI_CYCLING,
@@ -87,6 +86,7 @@ from .const import (
     CH_ENABLED,
     CIRCUITS,
     CONTROL,
+    CONTROL_RESTARTING,
     DHW_ENABLE_CONTROL,
     DHW_HEAT_NOW,
     DHW_SETPOINT_CONTROL,
@@ -97,7 +97,6 @@ from .const import (
     LEVEL_SIMPLE,
     MONITOR,
     MQTT_DOMAIN,
-    NOT_RELOADED,
     OPENTHERM_GW_DOMAIN,
     PARAMETERS,
     READ_BACK_SIGNALS,
@@ -636,12 +635,6 @@ def mode_due(options: Mapping[str, Any]) -> bool:
     the mode panel asks (I15.4: the technology is the connection's, the hot-water priority the
     hot water's)."""
     return _stored_boiler(options).get(CONTROL_MODE) not in modes_offered(options)
-
-
-def _meaningful(options: Mapping[str, Any]) -> dict[str, Any]:
-    """The options a save reloads the entry for: all but the level of detail, which changes only
-    what the settings show (``__init__.py`` ``_async_options_updated``)."""
-    return {key: value for key, value in options.items() if key not in NOT_RELOADED}
 
 
 def _suggested_technology(boiler: Mapping[str, Any]) -> Any:
@@ -4951,37 +4944,56 @@ class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
         return None if unit is None or unit.hand_back_only else unit
 
     def _control_on_shown(self) -> bool | None:
+        """The wish as it stands — one kept for the reload's run too (I17.3)."""
         unit = self._control_unit()
         if unit is None:
             return None
-        return unit.enabled if self._wish is None else self._wish
+        return unit.wish if self._wish is None else self._wish
 
     def _note_wish(self, wish: bool) -> None:
         unit = self._control_unit()
-        self._wish = None if unit is None or wish == unit.enabled else wish
+        self._wish = None if unit is None or wish == unit.wish else wish
 
     async def _async_apply_wish(self) -> ConfigFlowResult | None:
         """I11.1: the wish to control, applied as the switch applied it — off at once, with the
         safe hand-back (where the boiler does not take it, its alarm and repair issue say so);
-        on refused while a blocker that needs the user remains, its text shown. Saved with other
-        changes, on is kept for the reload's run, which waits for its blockers as after a
-        restart: this run, its options being replaced, does not take the boiler."""
+        on refused while a blocker that needs the user remains, its text shown. O1 (I17.3): on
+        is judged against the options as this save stores them — saved with other changes, or
+        while an earlier save has not reloaded the entry yet, by the same blockers for them,
+        then kept for the reload's run, which judges again before it takes the boiler: this
+        run, its options being replaced, does not take it. Off is never lost: while the run
+        ends, or with the entry between two runs, the next run starts off."""
         wish, self._wish = self._wish, None
+        if wish is None:
+            return None
         unit = self._control_unit()
-        if wish is None or unit is None or wish == unit.enabled:
+        if unit is None:
+            # Shown while a run ran, which has ended since (a reload under way).
+            if wish:
+                self._on_refused = [CONTROL_RESTARTING]
+                return await self.async_step_control_blocked()
+            await self._async_hand_over_off()
+            return None
+        if wish == unit.wish:
             return None
         if not wish:
             await unit.async_set_enabled(False)
             return None
-        if _meaningful(self.options) != _meaningful(self.config_entry.options):
-            await unit.async_keep_wish(True)
-            return None
-        refused = unit.blockers_for_on(dt_util.utcnow().timestamp())
+        refused = await unit.async_switch_on(self._with_left())
         if refused:
             self._on_refused = refused
             return await self.async_step_control_blocked()
-        await unit.async_set_enabled(True)
         return None
+
+    async def _async_hand_over_off(self) -> None:
+        """O1 (I17.3): control switched off with no run to take it — the entry's next run starts
+        off."""
+        from homeassistant.helpers.importlib import async_import_module
+
+        await async_import_module(self.hass, f"{__package__}.coordinator")
+        from .coordinator import hand_over_wish
+
+        hand_over_wish(self.hass, self.config_entry.entry_id, False)
 
     async def async_step_control_blocked(
         self, user_input: dict[str, Any] | None = None

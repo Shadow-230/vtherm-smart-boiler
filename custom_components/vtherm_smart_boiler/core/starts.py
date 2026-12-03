@@ -25,6 +25,12 @@ over elsewhere: ``History.zone_calling``) and each room's demand — each heatin
 Hot water is looked at first: a combi's heating start after a draw comes with the call held all
 along, and the draw is what stopped the burner.
 
+While control ran and heated (its recorded state ``heating`` or ``fallback``), VT's "off" shorter
+than the hold control gives it (``core.controller.VT_OFF_HOLD_S``, I12.23, I17.1) did not end
+the boiler's call — the boiler was never told to stop — so it does not break the call here either:
+the flame coming back inside such an off, or after it, is the burner's own restart. Where control
+did not run or did not heat, or its state is not recorded, every "off" ends the call.
+
 ``link_s`` — "shortly before" and "right after" — is the plugin's own choice: ``LINK_S``, 5 min.
 A boiler waits out its anti-cycling time after a burn before it lights again — 3 min with most
 makers, the frequent-starts alarm's own figure (``core.alarms``) — then needs the control's write,
@@ -68,6 +74,7 @@ from statistics import fmean
 from typing import Any
 
 from .alarms import HOUR, SUSTAINED_S, Level
+from .controller import VT_OFF_HOLD_S, ControlMode
 from .cycles import ClassifiedBurn
 from .history import History
 from .metrics import CH_KINDS, DEFAULT_SHORT_BURN_S, DHW_KINDS
@@ -80,6 +87,9 @@ MIN = 60.0
 LINK_S = 5 * MIN  # "shortly before" and "right after": the plugin's choice (above)
 LINK_MARGIN_S = 2 * MIN  # the control's write, the fan's purge and the ignition
 FEW_ROOMS = 2  # "one or few" rooms: the plugin's choice
+# Control's states in which it holds VT's "off" (``core.controller.follow_vt``: the last step
+# heated).
+HOLDING = frozenset({ControlMode.HEATING, ControlMode.FALLBACK})
 DOMINANT_SHARE = 0.5  # a trigger with more than this share of the starts dominates
 
 
@@ -196,7 +206,8 @@ class _Context:
         self.low = low
         self.end = end
         self.link_s = link_s
-        self.call = history.zone_calling(low, end)
+        call = history.zone_calling(low, end)
+        self.call = None if call is None else held_through(call, history.control_state, low, end)
         self.dhw = history.signals.get(Signal.DHW_ACTIVE)
         self.flow = history.signals.get(Signal.FLOW)
         setpoint = history.signals.get(Signal.CH_SETPOINT)
@@ -281,6 +292,32 @@ class _Context:
         zone = self.history.zones[zone_id]
         valve = zone.valve_open.value_at(t)
         return valve if valve is not None else zone.on_percent.value_at(t)
+
+
+def held_through(
+    call: Series[bool], control: Series[str], start: float, end: float
+) -> Series[bool]:
+    """The call over ``[start, end)`` as the boiler got it (I17.1): an "off" between two "on"s,
+    shorter than ``VT_OFF_HOLD_S``, that began while control's recorded state was one that holds
+    it (``HOLDING``) did not end the call — it stays on through it. Every other stretch as it
+    was; without control's state recorded, the call itself."""
+    if not len(control):
+        return call
+    parts = list(call.segments(start, end))
+    held: Series[bool] = Series()
+    for index, part in enumerate(parts):
+        value = part.value
+        if (
+            value is False
+            and 0 < index < len(parts) - 1
+            and parts[index - 1].value is True
+            and parts[index + 1].value is True
+            and part.duration < VT_OFF_HOLD_S
+            and control.value_before(part.start) in HOLDING
+        ):
+            value = True
+        held.append(part.start, value)
+    return held
 
 
 def _on_since(

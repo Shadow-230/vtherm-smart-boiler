@@ -10,6 +10,11 @@ are GitHub pre-releases.
 
 ### Changed
 
+- **VT's "off" is followed after 2 minutes, not 30 s.** On the test bench most burner stops under
+  control came from VT's short pauses of 30 s to 2 min at the end of the rooms' cycles; 2 minutes
+  bridges most of them, so the boiler starts far less often. "On" still applies at once; a boiler
+  fault, a lost link, control switched off and an unknown VT decision are never held. The starts'
+  analysis no longer counts a pause control bridged as a new call.
 - **The settings, regrouped.** The level of detail comes first. The boiler's signals are split
   into panels by what they serve: Heating, Hot water, Faults and safety, Gas and power, and the
   wired thermostat. Each panel shows only where it can work. The Boiler section is gone: each of
@@ -59,6 +64,8 @@ are GitHub pre-releases.
 
 ### Added
 
+- The diagnostics show when control last used its one daily rewrite against another controller,
+  and from when the next is allowed, for the setpoint, the heating switch and the relay.
 - **Rooms that cannot start the boiler by themselves**, beside the VT thresholds tile: each room
   whose heating power never reaches VT's power threshold on its own (or only from a high demand),
   with how long it waited at full demand while the boiler was not called, over the day and the
@@ -76,6 +83,16 @@ are GitHub pre-releases.
 
 ### Fixed
 
+- After Home Assistant's units were switched (°C to °F) and back, a later full read of the history
+  took the recorded readings in the new unit: the outdoor sensor looked wrong for about half an
+  hour and control used the weather instead (pressure could be misread too). The plugin now
+  remembers each signal's unit over time and converts every reading as it was recorded.
+- "Control on" could be saved while the same save brought a blocker (for example, removing the
+  heating switch), and control then took the boiler later without being switched on again; and
+  a switch made while a save was still settling was judged against the old settings. "On" is now
+  judged against the settings being stored, including what Home Assistant and VT say about them,
+  and control writes nothing until its new settings' blockers are judged. "Off" is never lost,
+  even during a restart. A switch while the plugin restarts says to try again in a minute.
 - The curve card's dots of the last 7 days under control, and the 24 h chart's "requested water"
   line, now come from what Home Assistant records: before, they showed only while the page was
   open.

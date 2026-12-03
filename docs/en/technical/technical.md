@@ -239,8 +239,12 @@ states and, after a start, from the history's copy and the recorder: the last 8 
 (`HISTORY_DAYS`) — the copy, then the recorder only since it was written, or the recorder in full
 where the copy cannot be used (see [Lifecycle](#5-lifecycle)) — and older days, up to a year, only
 to build day summaries. The recorder is read one entity at a time, without attributes but the
-weather's (a signal's unit is its entity's now), and a signal's number is kept only past its band
-(`core.signals.HISTORY_BAND`, I14.19); a day is read again only without a summary, or within
+weather's, and a signal's number is kept only past its band (`core.signals.HISTORY_BAND`,
+I14.19). A recorded state is read in the unit its entity stated at that moment, as the plugin saw
+it on the live states (`core.history.UnitsSeen`, kept in the main store; I17.2, F29: Home
+Assistant switched to US customary units and back): before anything was seen, the first unit
+seen; where the unit changed while the plugin did not run, unknown from the last moment it saw
+the old one to its start. A day is read again only without a summary, or within
 `RESUMMARISE_DAYS` after a change of settings. Where the recorder's data ends is kept with the
 settings key it was found under, so the days before it are not asked for again. The circuits'
 flow and need entities are followed but not read from the recorder: control and the alarms read

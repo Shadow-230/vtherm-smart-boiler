@@ -369,18 +369,18 @@ def test_ignored_from_the_start_keeps_the_other_target() -> None:
     events = [e for _t, out in outs for e in out.events]
     assert events == [GuardEvent.IGNORED]
     assert outs[-1][1].ignored == ("setpoint",)
-    state, outs = run(state, config, 370.0, 400.0, 0.0, opening=0.0)
+    state, outs = run(state, config, 370.0, 490.0, 0.0, opening=0.0)
     assert outs[-1][1].ch_enable is False  # heating off goes, once VT's off has held (I12.23)
     assert all(out.setpoint is None for _t, out in outs)
     # VT asks for heat again (its frost preset, say): heating goes on.
-    state, out = loop_step(state, inputs(410.0), 0.0, config)
+    state, out = loop_step(state, inputs(500.0), 0.0, config)
     assert out.decision.mode.value == "heating"
     assert out.ch_enable is True  # VT's call switches it on
     assert out.setpoint is None
     assert not out.blocked
     assert not state.control.latched
-    fresh = replace(new_session(state, 420.0), control=state.control)
-    _state, out = loop_step(fresh, inputs(420.0), 0.0, config)
+    fresh = replace(new_session(state, 510.0), control=state.control)
+    _state, out = loop_step(fresh, inputs(510.0), 0.0, config)
     assert out.setpoint is not None  # tried again
 
 
