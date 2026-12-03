@@ -1760,6 +1760,8 @@ async def E6(r: Run):
         wrong = [
             round(at - t) for at, on in ch if on is False and on_throughout(helper, at - 10, at + 2)
         ]
+        # L36 (J4 on qas 9924a54): 5 with the profile's 3-K band; with 2 K, 11 in the model's
+        # hour (tests/sim/test_control_loop.py, ``e6_starts``).
         r.check(starts >= 6, f"the boiler cycled: {starts} starts in the hour")
         r.check(any(calling for _w, calling in seen), "a zone called")
         r.check(

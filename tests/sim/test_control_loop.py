@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import importlib.util
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from functools import cache
+from pathlib import Path
 
 import pytest
+import yaml
 from custom_components.boiler_sim.plant import boiler_setpoint
 from custom_components.boiler_sim.profiles import (
     BOILERS,
@@ -16,6 +19,7 @@ from custom_components.boiler_sim.profiles import (
     radiator_zones,
     underfloor_zones,
 )
+from custom_components.boiler_sim.simulation import ZONE_LAYOUTS
 
 from custom_components.vtherm_smart_boiler.control_config import parse_control
 from custom_components.vtherm_smart_boiler.core.comfort_rules import STARTS_WINDOW_S
@@ -705,3 +709,70 @@ def test_an_underfloor_house_on_the_slower_outdoor_mean_is_no_colder() -> None:
     fast_gas, slow_gas = sum(fast_run.daily_ch_kwh[1:]), sum(slow_run.daily_ch_kwh[1:])
     assert abs(slow_gas / fast_gas - 1.0) <= 0.01
     assert starts(slow_run, DAY, 3 * DAY) / 48.0 <= 1.0
+
+
+# --- L36: E6's boiler starts often enough under control (J4 on qas 9924a54) ----------------------
+
+DEVENV = Path(__file__).resolve().parents[2] / "devenv"
+E6_OUTDOOR = 10.0  # E6 sets it (devenv/j4/run.py), from the reset's 3 °C
+E6_STARTS = 6  # the starts E6 asks of its hour for its scenario to mean anything
+
+
+def gateway_base() -> dict[str, object]:
+    """Instance 1's base (``devenv/j4/options.py``, a pure module), by its file."""
+    spec = importlib.util.spec_from_file_location("j4_options", DEVENV / "j4" / "options.py")
+    assert spec is not None
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return dict(module.BASE_GATEWAY)
+
+
+def e6_starts(boiler: BoilerProfile) -> int:
+    """E6's hour in the simulator's model: the gateway configuration's house and rooms
+    (``devenv/config/configuration.yaml``), settled at the reset's 3 °C and then at +10 °C, the
+    rooms at their setpoints under VT's TPI with its default 5-min cycle, the plugin's control
+    with instance 1's base curve, switched on at once — the burner's starts in the first hour,
+    as E6 counts them."""
+    config = yaml.safe_load((DEVENV / "config" / "configuration.yaml").read_text())["boiler_sim"]
+    zones = ZONE_LAYOUTS[config["zones"]]()
+    base = gateway_base()
+    installation = Installation(
+        Boiler(BoilerClass.FLOW_SETPOINT),
+        (Circuit("main"),),
+        tuple(Zone(z.zone_id, "main") for z in zones),
+    )
+    control = {
+        "write_path": "opentherm_gw",
+        "gateway_id": "sim",
+        "confirmed_entity": "sensor.gateway_control_setpoint",
+        "topology": "gateway_with_thermostat",
+        "thermostat_kind": "opentherm",
+        "curve": {"slope": base["slope"], "shift": base["shift"]},
+        "hard_min": base["hard_min"],
+    }
+    loop = parse_control(control, installation, None).loop
+    result = simulate(
+        Scenario(
+            boiler,
+            HOUSES[config["house"]],
+            zones,
+            lambda t: 3.0 if t <= 0.0 else E6_OUTDOOR,
+            days=1.0 / 24.0,
+            step_s=10.0,
+            control_period_s=10.0,
+            tpi=TpiConfig(cycle_s=VT_DEFAULT_CYCLE_S),
+            controller=LoopController(loop, cycle_s=VT_DEFAULT_CYCLE_S),
+        )
+    )
+    return starts(result, 0.0, HOUR)
+
+
+def test_e6s_boiler_starts_often_under_control() -> None:
+    """L36 (J4 on qas 9924a54): E6 asks the short-cycling boiler for 6 starts in its hour; with
+    its band of 3 K each side it gave 5 on the bench, twice, and 5 here — with VT's rooms at
+    their setpoints the water first cools slowly. With 2 K, 11 here: half again as many as E6
+    asks, at the least."""
+    assert e6_starts(BOILERS["short_cycling"]) >= 1.5 * E6_STARTS
+    before = replace(BOILERS["short_cycling"], hysteresis_on_k=3.0, hysteresis_off_k=3.0)
+    assert e6_starts(before) < E6_STARTS
