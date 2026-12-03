@@ -204,8 +204,9 @@ TRIM_OPEN = 0.7  # the trim acts only while every room is under 70 % open (I13.3
 # once, the precondition held, but the burner started about 12 times an hour and the trim reached
 # −0.19 K in 5 h. VT starts a thermostat's cycle anew when its setpoint changes, so the three
 # cycles ran together: each valve under 30 % open, all three shut for most of every 5-min cycle,
-# VT's central boiler off for longer than the plugin's 30 s (``VT_OFF_HOLD_S``), heating off, and
-# the burner started once a cycle. The trim moves only while the starts are no more than before it
+# VT's central boiler off for longer than the plugin's hold, then 30 s (``VT_OFF_HOLD_S``, 2 min
+# since I17.1), heating off, and the burner started once a cycle. The trim moves only while the
+# starts are no more than before it
 # began (rule 3), so it barely moved. Now each room's setpoint is set a third of VT's cycle after
 # the one before, so the valves open in turn, and the curve is lower, so each valve is open long
 # enough — 30–50 % — that one always is: VT's boiler stays on and the burner burns without a

@@ -301,6 +301,81 @@ def with_downtime[X](
         last = []
 
 
+@dataclass(frozen=True, slots=True)
+class UnitsSeen:
+    """One entity's unit over time, as the plugin saw it on its live states (I17.2, F29: J4 on
+    qas 9924a54, Home Assistant switched to US customary units and back): each change as (from
+    when, the unit its states stated — ``None`` where it is not known).
+
+    Home Assistant shows a sensor's measurement in its own unit system — °F, psi, ft³ under US
+    customary units — and a user may set an entity's unit, so a state recorded under another
+    unit than now's is in that unit, which a state read back without its attributes (I14.19) no
+    longer says. Before the first change seen, the first unit seen is taken: nothing older is
+    known, and the plugin read the recorder in the entity's unit now before I17.2."""
+
+    changes: tuple[tuple[float, str | None], ...] = ()
+
+    def note(self, t: float, unit: str | None) -> UnitsSeen:
+        """The unit ``unit`` from ``t`` on, where it is not the last one seen; never before the
+        last change (a clock set back). Two changes at one moment both stay: the earlier still
+        says what held before it."""
+        if self.changes and self.changes[-1][1] == unit:
+            return self
+        since = t if not self.changes else max(t, self.changes[-1][0])
+        return UnitsSeen((*self.changes, (since, unit)))
+
+    def resumed(self, seen_at: float | None, now: float, unit: str) -> UnitsSeen:
+        """At a start: the entity's unit now ``unit``. Where it is not the last one seen, it
+        changed while the plugin did not run — when is not known, so not known from the last
+        moment the plugin saw the old one (``seen_at``; else that one's own change) to ``now``."""
+        if not self.changes:
+            return self.note(now, unit)
+        if self.changes[-1][1] == unit:
+            return self
+        since = self.changes[-1][0] if seen_at is None else seen_at
+        return self.note(since, None).note(now, unit)
+
+    def unit_at(self, t: float) -> str | None:
+        """The unit in force at ``t`` — before the first change seen, that one's —; ``None``
+        where it is not known."""
+        found: str | None = None
+        for index, (since, unit) in enumerate(self.changes):
+            if since > t and index > 0:
+                break
+            found = unit
+        return found
+
+    def kept_from(self, start: float) -> UnitsSeen:
+        """What still matters for the states from ``start`` on: the change in force then and every
+        later one."""
+        before = [change for change in self.changes if change[0] <= start]
+        later = [change for change in self.changes if change[0] > start]
+        return UnitsSeen((*before[-1:], *later))
+
+    def to_stored(self) -> list[list[Any]]:
+        return [[since, unit] for since, unit in self.changes]
+
+    @classmethod
+    def from_stored(cls, raw: object) -> UnitsSeen:
+        """The changes as ``to_stored`` wrote them, in time order; anything else is nothing
+        seen."""
+        if not isinstance(raw, list):
+            return cls()
+        changes: list[tuple[float, str | None]] = []
+        for item in raw:
+            if not isinstance(item, list) or len(item) != 2:
+                return cls()
+            since, unit = item
+            if isinstance(since, bool) or not isinstance(since, int | float):
+                return cls()
+            if not math.isfinite(since) or (unit is not None and not isinstance(unit, str)):
+                return cls()
+            if changes and since < changes[-1][0]:
+                return cls()
+            changes.append((float(since), unit))
+        return cls(tuple(changes))
+
+
 def _zone_wants_heat(values: Sequence[object]) -> bool | None:
     valve, on_percent, calling = values
     for opening in (valve, on_percent):

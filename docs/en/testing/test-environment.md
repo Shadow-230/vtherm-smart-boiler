@@ -274,8 +274,9 @@ thermometer unavailable), `freeze_room_sensor` (a room's thermometer stuck on it
 available — T3 brings VT's safety mode about with it), `set_window` (a room's window sensor `binary_sensor.boiler_sim_<zone>_window`
 open or closed; the room loses heat five times as fast while it is open), `reset_gateway` and
 `restart_device` (a lost command with a trace), `relay_restart` (seen, or with `reported: false`
-unseen), `relay_wifi_loss`, `relay_switch` (an automation or its button), `set_wall_setpoint`,
-`set_fault`; with the tank, `draw_hot_water` (a tap runs, and the tank cools), `set_tank` (the
+unseen), `relay_wifi_loss`, `relay_switch` (an automation or its button), `set_wall_setpoint`
+(the wall thermostat's setting by hand until its program's next switch, or with `hold` through
+them; without a temperature, back on its program), `set_fault`; with the tank, `draw_hot_water` (a tap runs, and the tank cools), `set_tank` (the
 tank's temperature, or the boiler's own setpoint or difference, set at once), `hold_dhw_charge` (no
 charge, as when the boiler's hot-water timer is outside its program) and `freeze_dhw_setpoint` (the
 confirmed setpoint stops following, at once or after a few more writes); and on any
@@ -287,7 +288,8 @@ plugin's own monitor fails, or works again), `restart_with_stores` (the entry st
 replaced or removed as a crash, a lost file or another version leaves them, and started again;
 with `options`, `minor_version` and `leftovers`, the entry as an earlier version stored it and
 the entities it left, so Home Assistant runs the plugin's migrations at the start; with
-`heat_now`, the plugin's "heat now" store too), `restore_entry` (the entry's own options and minor version back, those leftovers removed),
+`heat_now`, the plugin's "heat now" store too; with `history_removed`, the history's copy, so
+the start reads the recorder in full), `restore_entry` (the entry's own options and minor version back, those leftovers removed),
 `stored_entry` (the entry's version, minor version and options, as a response) and
 `remove_options` (answers taken from its options, as an entry made before 0.2.2 lacks them). It is
 sent to the test Home Assistant only and is never part of the plugin's release. Y1 and Y2 start
@@ -303,7 +305,23 @@ up to 90 s for it, and checks apart that it was written within 10 s of the ask �
 write timeout — naming the delay; a failure's diagnosis keeps the plugin's "Heat now:" lines.
 Z7 checks the ignition counts: a true 0 reads as 0, more
 than 2 rises in a day raise the alarm, and a reset counts nothing; Z8, run a day after Z7, checks
-the week's warning. Q6 (`devenv/j4/corrections.py`) sets up its own house for the comfort
+the week's warning. The runner reads the recorder's history with its end time given: without
+one, Home Assistant answers for one day from the start, and Z8's week came back empty (L31).
+After the full J4 on `qas` 9924a54 (I17.5), each with its in-process test
+(`tests/integration/test_j4_drops.py`, `test_j4_paths.py`, `test_j4_units.py`): D1 and D2 set
+the wall thermostat 1.5 K above the living room it measures, held through its program's
+switches, and put it back on its program after — with every write dropped or ignored the
+boiler heats on the thermostat's own call, which its night's 17 °C does not make (L34); C5
+counts the setpoint sent again from the last read that still found the gateway's read-back
+unknown, as the plugin sends it in the very second the gateway is back (L35); U1 and U2 forget
+the control memory once the outdoor temperature is set, so the curve's outdoor mean — kept
+across reloads, over 12 h for an underfloor circuit — starts there, and check it at the end
+(L32); R7 waits for the relay on for good and checks VT calling and the relay on just before
+the reload (L33); E6's short-cycling boiler has a 2-K band each side, so it starts about 11
+times in E6's hour in the simulator's model, where 6 are asked (L36,
+`tests/sim/test_control_loop.py`); T1 tolerates no alarm and, back in °C, starts the entry
+again with its history's copy removed — the full read an options save makes — and watches
+10 minutes with control on for any outdoor suspicion, the curve using the sensor (F29). Q6 (`devenv/j4/corrections.py`) sets up its own house for the comfort
 correction's trim below the curve: the curve at 46.2 °C at +3 °C (slope 1.3) with the correction
 on, every room put at 17.6 °C — about where VT's TPI holds it under its setpoint, so its valve
 opens long enough from the first cycle —, then each room's setpoint set to 18 °C a third of VT's
@@ -361,8 +379,11 @@ heating whenever a zone valve is open) — with a ±3 K daily swing around the m
 | 5 | 8127 | the boiler's own regulation (control off), −5 °C ±3 K |
 
 On each: the three VT zones on TPI, heating at 20.5, 19.5 and 22 °C (the simulator's targets);
-the plugin's curve the boiler's own (design flow 55 °C at −15 °C, exponent 1, offset 5 K, lowest
-25 °C, highest 70 °C), every other option at its default — the comfort correction off; the mean
+the plugin's curve giving the boiler's own water at the criterion's outdoor temperatures — the
+boiler's curve is straight, 25 °C at +20 °C and 1 K more per degree below, the plugin's bends:
+slope 1.07 and shift 1.7 K stay within 0.23 K of it over +8 °C and −5 °C ±3 K, where slope 1
+and shift 5 K gave 2.3 K more at +8 °C and 1.4 K more at −5 °C (L37, `tests/test_j4_config.py`) —,
+lowest 25 °C, highest 70 °C, every other option at its default — the comfort correction off; the mean
 set on `input_number.j4_outdoor_mean`; control switched on on 2 and 4 only. After a day to settle,
 the next 24 h are compared: burner starts per hour (`binary_sensor.boiler_sim_flame` off → on),
 heating switchings, and each room's mean temperature (comfort parity: at most 0.3 K below the

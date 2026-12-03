@@ -172,10 +172,17 @@ class InProcessHA:
             return 200, {"time_zone": self.hass.config.time_zone, "state": "RUNNING"}
         if url.path.startswith("/api/history/period/"):
             since = datetime.fromisoformat(url.path.rsplit("/", 1)[1]).timestamp()
-            entity_id = parse_qs(url.query)["filter_entity_id"][0]
+            query = parse_qs(url.query)
+            entity_id = query["filter_entity_id"][0]
+            # Home Assistant's history API: with no end time, one day from the start (L31).
+            end = (
+                datetime.fromisoformat(query["end_time"][0]).timestamp()
+                if "end_time" in query
+                else since + 24 * 3600
+            )
             seen = self.changes.get(entity_id, [])
             before = [c for c in seen if c[0] <= since][-1:]
-            rows = [*before, *(c for c in seen if c[0] > since)]
+            rows = [*before, *(c for c in seen if since < c[0] < end)]
             return 200, [
                 [
                     {"state": state, "last_changed": dt_util.utc_from_timestamp(at).isoformat()}

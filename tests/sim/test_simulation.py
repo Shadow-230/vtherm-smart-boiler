@@ -326,6 +326,21 @@ def test_the_wall_thermostat_keeps_its_program_and_its_own_setting() -> None:
     assert wall.setpoint(START + 2 * 3600.0) == 21.0
 
 
+def test_a_held_wall_setting_lasts_through_the_program_until_it_resumes() -> None:
+    """L34 (J4's D1 and D2): a setting held by hand lasts through the program's switches, by
+    night and by day, until it is changed again or the thermostat goes back to its program."""
+    wall = WallThermostat(WallKind.OPENTHERM)
+    wall.set_manual(START + 15 * 3600.0, 22.0, hold=True)  # 21:00
+    for hours in (16.0, 20.0, 24.5, 40.0):  # 22:00, 02:00, 06:30, 22:00 the next day
+        assert wall.setpoint(START + hours * 3600.0) == 22.0
+    wall.resume_program()
+    assert wall.setpoint(START + 20 * 3600.0) == NIGHT_SETPOINT
+    assert wall.setpoint(START + 26 * 3600.0) == DAY_SETPOINT
+    wall.set_manual(START + 15 * 3600.0, 22.0, hold=True)
+    wall.set_manual(START + 15 * 3600.0, 19.0)  # changed again, not held: until the switch
+    assert wall.setpoint(START + 16 * 3600.0) == NIGHT_SETPOINT
+
+
 @pytest.mark.parametrize("kind", [WallKind.OPENTHERM, WallKind.ON_OFF])
 def test_the_wall_thermostat_has_no_effect_under_an_override_and_takes_over_after(
     kind: WallKind,

@@ -2892,6 +2892,9 @@
     "blocked_ha_starting": {
       "message": "Home Assistant jeszcze się uruchamia: odczekaj chwilę. Inne powody: {count}; zobacz Stan sterowania."
     },
+    "blocked_control_restarting": {
+      "message": "Wtyczka uruchamia się ponownie: włącz sterowanie jeszcze raz za minutę. Inne powody: {count}; zobacz Stan sterowania."
+    },
     "blocked_vt_central_boiler_unknown": {
       "message": "Versatile Thermostat nie przekazał jeszcze swoich termostatów: poczekaj, aż je uruchomi, albo przeładuj raz VT, jeśli wtyczkę dodano, gdy VT działał. Inne powody: {count}; zobacz Stan sterowania."
     },

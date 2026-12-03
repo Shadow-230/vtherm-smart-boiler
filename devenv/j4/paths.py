@@ -12,12 +12,21 @@ import asyncio
 import contextlib
 import sys
 import time
-from datetime import UTC, datetime
 from itertools import pairwise
 from typing import Any
 
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
-from run import _NO_PLUGIN_DELAY, SCENARIOS, ZONES, NotRun, Run, main
+from options import VT_HELPER, VT_OFF_HOLD_S
+from run import (
+    _NO_PLUGIN_DELAY,
+    SCENARIOS,
+    ZONES,
+    NotRun,
+    Run,
+    forget_control_memory,
+    main,
+    period_path,
+)
 from walk import save_options
 
 RELAY = "switch.boiler_sim_relay"
@@ -126,7 +135,8 @@ async def relay_is(r: Run, on: bool) -> bool:
 
 
 async def R1(r: Run):
-    """the relay follows VT's zones at once, both ways"""
+    """the relay follows VT's zones: on at once, off once VT's "off" has held 2 minutes (I12.23,
+    I17.1)"""
     t = time.time()
     await rooms_call(r, True)
     await r.switch(True)
@@ -141,7 +151,7 @@ async def R1(r: Run):
     )
     await rooms_call(r, False)
     closed = await r.ha.until(lambda: _no_valve(r), 420, 1)
-    off = await r.ha.until(lambda: relay_is(r, False), 60, 1)
+    off = await r.ha.until(lambda: relay_is(r, False), VT_OFF_HOLD_S + 60, 1)
     r.check(
         closed is not None and off is not None,
         f"relay off once the valves close ({off and round(off)} s after; the valves "
@@ -278,11 +288,19 @@ async def _any_valve(r: Run) -> bool:
 
 
 async def R7(r: Run):
-    """a planned restart (the entry reloaded): the rest state at the stop, the last command again at once"""
-    await rooms_call(r, True)
-    await r.switch(True)
-    await r.ha.until(lambda: relay_is(r, True), 120, 1)
-    await r.ha.wait(30)
+    """a planned restart (the entry reloaded) while VT calls: the rest state at the stop, the last
+    command again at once"""
+    # L33 (J4 on qas 9924a54): the reload must fall while VT calls. Once the rooms call, VT's
+    # valves may give a short pulse — they closed 51–57 s after the call on the bench — or none
+    # until its next cycle, and the relay was never on before the reload. The relay is on for
+    # good first, and on with VT calling just before the reload.
+    await relay_on_under_control(r)
+    calling = await r.s(VT_HELPER)
+    on = await relay_is(r, True)
+    r.check(
+        calling == "on" and on,
+        f"VT calling and the relay on before the reload: VT {calling}, relay {on}",
+    )
     entry = await r.ha.entry("vtherm_smart_boiler")
     t = time.time()
     await r.ha.rest("POST", f"/api/config/config_entries/entry/{entry['entry_id']}/reload")
@@ -366,11 +384,7 @@ async def relay_defaults(r: Run) -> None:
 
 async def relay_offs(r: Run, since: float) -> int:
     """How often the relay went from on to off since ``since``, as the recorder kept it."""
-    start = datetime.fromtimestamp(since, UTC).isoformat()
-    _s, h = await r.ha.rest(
-        "GET",
-        f"/api/history/period/{start}?filter_entity_id={RELAY}&minimal_response&no_attributes",
-    )
+    _s, h = await r.ha.rest("GET", period_path(RELAY, since, time.time() + 60))
     states = [x["state"] for x in (h[0] if h else [])]
     return sum(1 for a, b in pairwise(states) if a == "on" and b == "off")
 
@@ -523,7 +537,7 @@ async def R13(r: Run):
         )
         await rooms_call(r, False)
         t2 = time.time()
-        await r.ha.wait(660)
+        await r.ha.wait(630 + VT_OFF_HOLD_S)  # 660 s with the 30-s hold: VT, the hold, two repeats
         c = relay_cmds(r, t2)
         r.check(c[-3:] == [False, False, False], f'"off" repeated too: {c}')
         r.check(await r.s("alarm_outside_change") == "off", "no outside change")
@@ -890,7 +904,8 @@ async def N8(r: Run):
 async def U1(r: Run, outdoor: float = -5.0, emitters: tuple[str, ...] = ("underfloor",) * 3):
     """underfloor heating on an unmixed loop, the circuit's maximum 40 °C below what the curve
     asks at −5 °C: every setpoint held at the maximum, said so; the measured flow over it by
-    the boiler's stop hysteresis at most; the too-hot alarm (45 °C, pre-filled) stays off"""
+    the boiler's stop hysteresis at most; the too-hot alarm (45 °C, pre-filled) stays off — the
+    curve's outdoor mean starting at the scenario's temperature"""
     underfloor = [
         f"climate.{zone}"
         for (zone, _t), e in zip(ZONES, emitters, strict=True)
@@ -901,6 +916,12 @@ async def U1(r: Run, outdoor: float = -5.0, emitters: tuple[str, ...] = ("underf
         # room VT counts for its central boiler (I12.11).
         await options_walk(r, {"circuit": {"max_flow": 40, "underfloor": underfloor}})
         await r.sim("set_outdoor", temperature=outdoor)
+        # L32 (J4 on qas 9924a54): the curve follows the lower of the outdoor temperature and its
+        # mean, kept across reloads (I12.22) and over 12 h for an underfloor circuit (I13.8): U2
+        # at +5 °C after U1 at −5 °C still read 2.0–2.4 °C, and the water rightly stopped at the
+        # maximum. The control memory is forgotten with the outdoor temperature already set, so
+        # the mean starts there, whatever ran before.
+        await forget_control_memory(r)
         await rooms_call(r, True)
         await r.switch(True)
         t = time.time()
@@ -916,6 +937,11 @@ async def U1(r: Run, outdoor: float = -5.0, emitters: tuple[str, ...] = ("underf
             )
         sp = [v for k, v in entity_cmds(r, t) if k == "setpoint"]
         alarm = await r.st("alarm_circuit_too_hot")
+        mean = await r.attr("curve_outdoor", "mean")
+        r.check(
+            isinstance(mean, int | float) and abs(mean - outdoor) <= 0.5,
+            f"the curve's outdoor mean at the scenario's {outdoor} °C: {mean}",
+        )
         r.check(
             bool(sp) and max(sp) <= 40.0,
             f"setpoints within the maximum: max {max(sp, default=None)}",

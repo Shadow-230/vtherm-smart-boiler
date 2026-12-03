@@ -6,6 +6,7 @@ the control state read from its store, redacted alike (review question 20)."""
 from __future__ import annotations
 
 import logging
+import math
 import re
 from collections.abc import Mapping
 from dataclasses import asdict
@@ -19,9 +20,11 @@ from homeassistant.util import dt as dt_util
 from . import feature_manager
 from .config_flow import picked_vt_thresholds
 from .coordinator import SmartBoilerCoordinator, async_read_control_state
+from .core.guards import REWRITE_WINDOW_S
 from .core.history import history_size
 from .core.journal import Kind
 from .core.parameters import ParameterKey, Source
+from .core.relay import REWRITE_WINDOW_S as RELAY_REWRITE_WINDOW_S
 from .core.starts import StartsLook, split_starts
 from .core.why import why_to_stored, without_names
 
@@ -30,6 +33,13 @@ _LOGGER = logging.getLogger(__name__)
 ENTITY_ID = re.compile(r"^[a-z0-9_]+\.[a-z0-9_]+$")
 # Identifiers of the user's devices (an MQTT node name often holds a MAC address).
 REDACTED_KEYS = frozenset({"gateway_id", "mqtt_node", "mqtt_top"})
+# I17.4: each guard's one rewrite after another controller — its name here, its key in the
+# stored control state, and how long it is kept.
+REWRITES = (
+    ("setpoint", "rewritten_at", REWRITE_WINDOW_S),
+    ("heating", "heating_rewritten_at", REWRITE_WINDOW_S),
+    ("relay", "relay_rewritten_at", RELAY_REWRITE_WINDOW_S),
+)
 
 
 class _Redactor:
@@ -67,11 +77,31 @@ class _Redactor:
         return value
 
 
+def _rewrites(stored: Mapping[str, Any], now: float) -> dict[str, Any]:
+    """I17.4 (J4's O2): each guard's one rewrite after another controller, kept for its day
+    across sessions and restarts (decision 6) — when it was used, from when the next is allowed
+    and whether it is spent now; ``None`` where none is stored, or it cannot be read. Read only:
+    a spent one is why another change steps aside at once."""
+    found: dict[str, Any] = {}
+    for name, key, window in REWRITES:
+        used = stored.get(key)
+        if isinstance(used, bool) or not isinstance(used, int | float) or not math.isfinite(used):
+            found[name] = None
+            continue
+        found[name] = {
+            "used_at": dt_util.utc_from_timestamp(used).isoformat(),
+            "next_allowed_from": dt_util.utc_from_timestamp(used + window).isoformat(),
+            "spent": now - used < window,
+        }
+    return found
+
+
 def _control(coordinator: SmartBoilerCoordinator) -> dict[str, Any] | None:
     control = coordinator.control
     if control is None:
         return None
     status = control.status
+    stored = control.stored()
     return {
         "enabled": control.enabled,
         "allowed_services": sorted(f"{d}.{s}" for d, s in control.allowed_services),
@@ -82,7 +112,8 @@ def _control(coordinator: SmartBoilerCoordinator) -> dict[str, Any] | None:
         },
         # The value the session learned (P-38), in K; the status carries it too.
         "comfort_correction": status.correction,
-        "stored": control.stored(),
+        "stored": stored,
+        "rewrites": _rewrites(stored, dt_util.utcnow().timestamp()),
     }
 
 
@@ -296,6 +327,7 @@ async def _async_not_running(hass: HomeAssistant, entry: ConfigEntry) -> dict[st
             "state": entry.state.value,
             "control_state": state,
             "control_readable": readable,
+            "rewrites": _rewrites(state, dt_util.utcnow().timestamp()),
         }
     )
     return document

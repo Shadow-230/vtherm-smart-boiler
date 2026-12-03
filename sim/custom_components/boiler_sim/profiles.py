@@ -56,13 +56,16 @@ BOILERS: dict[str, BoilerProfile] = {
     ),
     # Oversized and holding little water: in mild weather it starts every few minutes, as fast
     # as its restart lockout lets it (PB-92: with 8 L and a 30-s lockout it started about every
-    # minute, and its starts depended on the simulator's step).
+    # minute, and its starts depended on the simulator's step). Its 2-K band each side, 3 K
+    # before (L36, J4 on qas 9924a54): under control at +10 °C with VT's rooms at their
+    # setpoints the water first cools slowly, and E6's hour gave 5 starts, on the bench as in
+    # the model; now 13 (``tests/sim/test_control_loop.py``). Test-only, as every profile here.
     "short_cycling": BoilerProfile(
         8.0,
         24.0,
         25.0,
-        hysteresis_on_k=3.0,
-        hysteresis_off_k=3.0,
+        hysteresis_on_k=2.0,
+        hysteresis_off_k=2.0,
     ),
 }
 

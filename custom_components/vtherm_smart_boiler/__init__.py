@@ -187,7 +187,6 @@ def _register_set_control(hass: HomeAssistant, entry: SmartBoilerConfigEntry) ->
     from homeassistant.core import ServiceCall
     from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
     from homeassistant.helpers import config_validation as cv
-    from homeassistant.util import dt as dt_util
 
     from .config import text_placeholders
     from .units import system_unit
@@ -204,7 +203,9 @@ def _register_set_control(hass: HomeAssistant, entry: SmartBoilerConfigEntry) ->
                 translation_domain=DOMAIN, translation_key="control_not_running"
             )
         if call.data["enabled"]:
-            refused = unit.blockers_for_on(dt_util.utcnow().timestamp())
+            # O1 (I17.3): judged against the options stored, which a reload still to come
+            # runs with where this run does not.
+            refused = await unit.async_switch_on(entry.options)
             if refused:
                 raise ServiceValidationError(
                     translation_domain=DOMAIN,
@@ -215,7 +216,6 @@ def _register_set_control(hass: HomeAssistant, entry: SmartBoilerConfigEntry) ->
                         "count": str(len(refused) - 1),
                     },
                 )
-            await unit.async_set_enabled(True)
         elif not await unit.async_set_enabled(False):
             # PB-39: control is off, but the boiler did not take the hand-back.
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="hand_back_failed")
@@ -1408,16 +1408,15 @@ async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> Non
     """Reload for a change of the options only: a reload hands control back and starts a new
     session, which a new title or preference — the options' level of detail too, which changes
     only what they show — must not cause."""
-    from .const import NOT_RELOADED
-
-    def meaningful(options: Mapping[str, Any]) -> dict[str, Any]:
-        return {key: value for key, value in options.items() if key not in NOT_RELOADED}
+    from .const import reloaded_options
 
     coordinator = getattr(entry, "runtime_data", None)
-    if coordinator is None or meaningful(entry.options) != meaningful(coordinator.options):
+    if coordinator is None or reloaded_options(entry.options) != reloaded_options(
+        coordinator.options
+    ):
         if coordinator is not None and coordinator.journal is not None:
             # The journal names the sections saved changed (I10.6), before the reload.
-            old, new = meaningful(coordinator.options), meaningful(entry.options)
+            old, new = reloaded_options(coordinator.options), reloaded_options(entry.options)
             changed = sorted(key for key in old.keys() | new.keys() if old.get(key) != new.get(key))
             try:
                 coordinator.journal.settings_saved(changed)

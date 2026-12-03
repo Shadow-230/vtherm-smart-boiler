@@ -71,6 +71,9 @@ SIDEBAR = "sidebar"
 # What a save changes without reloading the entry: the level of detail, which changes only what
 # the settings show.
 NOT_RELOADED = frozenset({LEVEL})
+# O1 (I17.3): switching control on refused because its run is ending — a reload or a stop under
+# way — and the wish could not reach the next run. Only a refusal, never a blocker.
+CONTROL_RESTARTING = "control_restarting"
 REFERENCE_ROOM = "reference_room"  # removed in I8.1; the migration drops what is stored
 MONITOR = "monitor"
 # The freshness limits the user set, gone with I15.4 (the owner's decision 4): the plugin's
@@ -157,6 +160,12 @@ def owes_hand_back(stored_control: object) -> bool:
         stored_flag(stored_control.get("hand_back_pending"))
         or stored_flag(stored_control.get("controlling"))
     )
+
+
+def reloaded_options(options: Mapping[str, object]) -> dict[str, object]:
+    """The options a save reloads the entry for: all but ``NOT_RELOADED``. Two sets of options
+    equal here run the entry the same."""
+    return {key: value for key, value in options.items() if key not in NOT_RELOADED}
 
 
 def has_control_section(options: object) -> bool:

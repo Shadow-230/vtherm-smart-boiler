@@ -240,9 +240,13 @@ wtyczki i pomocnik przełączany przez kocioł centralny VT przychodzą na żywo
 starcie z kopii historii i z rejestratora: ostatnie 8 dni (`HISTORY_DAYS`) — kopia, potem
 rejestrator tylko od jej zapisu, albo cały rejestrator, gdy kopii nie da się użyć (zobacz
 [Cykl życia](#5-cykl-życia)) — i starsze dni, do roku wstecz, tylko do budowy podsumowań dni.
-Rejestrator jest czytany po jednej encji, bez atrybutów poza pogodą (jednostka sygnału to obecna
-jednostka jego encji), a liczba sygnału jest zapisywana dopiero powyżej progu
-(`core.signals.HISTORY_BAND`, I14.19); dzień jest czytany ponownie tylko bez podsumowania albo w
+Rejestrator jest czytany po jednej encji, bez atrybutów poza pogodą, a liczba sygnału jest
+zapisywana dopiero powyżej progu (`core.signals.HISTORY_BAND`, I14.19). Zapisany stan jest
+czytany w jednostce, którą jego encja podawała w tamtej chwili, tak jak wtyczka widziała to w
+stanach na żywo (`core.history.UnitsSeen`, trzymane w głównym magazynie; I17.2, F29: Home
+Assistant przełączony na jednostki amerykańskie i z powrotem): sprzed pierwszej zobaczonej —
+pierwsza zobaczona; gdy jednostka zmieniła się, kiedy wtyczka nie działała — nieznany od ostatniej
+chwili, gdy widziała starą, do swojego startu. Dzień jest czytany ponownie tylko bez podsumowania albo w
 ciągu `RESUMMARISE_DAYS` po zmianie ustawień. Miejsce, gdzie kończą się dane rejestratora, jest
 zapamiętane razem z kluczem ustawień, przy którym je znaleziono, więc o dni sprzed niego wtyczka
 już nie pyta. Encje przepływu i potrzeby obiegów są śledzone, ale nie czytane z rejestratora:

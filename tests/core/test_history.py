@@ -12,6 +12,7 @@ from custom_components.vtherm_smart_boiler.core.cycles import BurnKind
 from custom_components.vtherm_smart_boiler.core.daily import summarize_day
 from custom_components.vtherm_smart_boiler.core.history import (
     History,
+    UnitsSeen,
     ZoneSeries,
     rooms_from_stored,
     rooms_to_stored,
@@ -599,3 +600,48 @@ def test_the_circuits_asking_are_copied_cut_and_backfilled_with_the_rest() -> No
     history.prepend(older)
     assert _samples(history.circuits_asking["a"]) == [(10.0, False), (20.0, True), (40.0, False)]
     assert _samples(history.circuits_asking["b"]) == [(12.0, True)]
+
+
+# --- I17.2 (F29): each entity's unit over time, as the plugin saw it ----------------------------
+
+
+def test_a_recorded_state_is_read_in_the_unit_its_entity_stated_then() -> None:
+    """F29 (J4 on qas 9924a54, T1): Home Assistant switched to US customary units and back. Its
+    sensors' states recorded meanwhile are in °F, and a state read back without its attributes
+    (I14.19) no longer says so: each is read in the unit its entity stated at that moment, as the
+    plugin saw it live — the first one seen before anything was seen."""
+    seen = UnitsSeen().note(100.0, "°C").note(200.0, "°F").note(300.0, "°C")
+    at = [seen.unit_at(t) for t in (50.0, 100.0, 199.0, 200.0, 299.0, 300.0, 400.0)]
+    assert at == ["°C", "°C", "°C", "°F", "°F", "°C", "°C"]
+    assert seen.note(400.0, "°C") is seen  # the same unit again changes nothing
+    assert seen.note(250.0, "°F").changes[-1] == (300.0, "°F")  # never before the last change
+    # A start and a change at one moment: the start's unit still says what held before it.
+    same_moment = UnitsSeen().note(100.0, "°C").note(100.0, "°F")
+    assert [same_moment.unit_at(t) for t in (50.0, 100.0, 150.0)] == ["°C", "°F", "°F"]
+
+
+def test_a_change_while_the_plugin_did_not_run_leaves_that_time_unknown() -> None:
+    """The unit changed while the plugin was stopped or unloaded: when is not known, so from the
+    last moment the plugin saw the old one to its start every state is unknown (``None``);
+    before, the old unit; from its start, the new one. The same unit again, or nothing seen
+    before, starts no gap."""
+    seen = UnitsSeen().note(100.0, "°C").resumed(500.0, 900.0, "°F")
+    assert [seen.unit_at(t) for t in (400.0, 600.0, 899.0, 900.0)] == ["°C", None, None, "°F"]
+    same = UnitsSeen().note(100.0, "°C")
+    assert same.resumed(500.0, 900.0, "°C") is same
+    assert UnitsSeen().resumed(None, 900.0, "°C") == UnitsSeen().note(900.0, "°C")
+    since_change = UnitsSeen().note(100.0, "°C").resumed(None, 900.0, "°F")
+    assert since_change.unit_at(150.0) is None  # no moment seen: unknown since its last change
+
+
+def test_the_units_seen_are_stored_and_kept_from_the_reach() -> None:
+    """Stored as the main store keeps them, read back alike; only the change in force at the
+    oldest moment read and the later ones are kept; anything unreadable is nothing seen."""
+    seen = UnitsSeen().note(100.0, "°C").note(200.0, "°F").resumed(250.0, 300.0, "°C")
+    assert UnitsSeen.from_stored(seen.to_stored()) == seen
+    kept = seen.kept_from(220.0)
+    assert kept == UnitsSeen(((200.0, "°F"), (250.0, None), (300.0, "°C")))
+    assert [kept.unit_at(t) for t in (230.0, 260.0, 310.0)] == ["°F", None, "°C"]
+    for raw in (None, "x", [[1.0]], [["a", "°C"]], [[1.0, 2]], [[math.nan, "°C"]]):
+        assert UnitsSeen.from_stored(raw) == UnitsSeen()
+    assert UnitsSeen.from_stored([[2.0, "°C"], [1.0, "°F"]]) == UnitsSeen()  # out of order

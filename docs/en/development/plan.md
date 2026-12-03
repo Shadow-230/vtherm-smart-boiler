@@ -243,6 +243,10 @@ boilers use OpenTherm IDs 16 and 24 (the thermostat-like mode).
   burn's rule put right after the analysis of real runs, the evidence of an event in the journal,
   frequent starts by their trigger with VT's thresholds, the zones that cannot call the boiler by
   themselves (the owner's decisions of 2026-12-01)
+- 0.2, step I17 — `docs/en/development/plans/plan-0.2-i17.md`: the fixes after the full J4 on
+  `qas` 9924a54 — VT's "off" followed after 2 min, the outdoor check after a units switch, a
+  "Control on" saved past a blocker, an early step-aside, the test pack (the owner's decision of
+  2026-12-03)
 - Device templates, the first plan — `docs/en/development/plans/plan-device-templates.md`: one
   parameter file per boiler device, after the first release (the user's decisions of 2026-11-22);
   replaced by the plan below

@@ -6,14 +6,16 @@ reach its depth (J4 on qas 478f7da, L23 again; J4 on qas 65d4f8d, L30).
 Checked against the simulator with the plugin's own control (``loop_step``, wired as in
 ``tests/sim/test_control_loop.py``) and VT's TPI in every room as VT's stand-in — the bedroom's
 SmartPI too: VT's central boiler with its count of 1 switches the helper, and the plugin follows
-its "off" once it has held 30 s. The plant is stepped every 5 s, and the plugin with it — it steps
+its "off" once it has held ``VT_OFF_HOLD_S`` (2 min since I17.1, 30 s before). The plant is
+stepped every 5 s, and the plugin with it — it steps
 at each change of VT's helper and every 10 s —, so that a valve's open time within VT's 5-min
 cycle, and the gaps between the valves, are resolved. The plugin has either seen the outdoor
 temperature for an hour, as on an instance that ran before Q6, or not yet — the trim then waits
-an hour (rule 5). The setups the bench ran fail there as they failed on the bench; the new one
-burns without a start, keeps every room under 70 % open and trims 0.5 K within an hour of the
-trim's first move. Then the scenario itself on recorded states: not run while the bedroom's
-SmartPI learns from scratch, and its first steps.
+an hour (rule 5). The setups the bench ran fail there as they failed on the bench, with the hold
+the bench ran (30 s, I12.23), and so do the steps Q6's setup was found by; the new one, with the
+plugin's hold now (2 min, I17.1), burns without a start, keeps every room under 70 % open and
+trims 0.5 K within an hour of the trim's first move. Then the scenario itself on recorded states:
+not run while the bedroom's SmartPI learns from scratch, and its first steps.
 
 The runner's ``lib.py`` reads the test instances' access data when imported, so a stand-in takes
 its place, as in ``tests/test_j4_q5.py``: nothing connects anywhere."""
@@ -33,11 +35,16 @@ import pytest
 from custom_components.boiler_sim.profiles import BOILERS, HOUSES, light_bedroom_zones
 
 from custom_components.vtherm_smart_boiler.control_config import parse_control
+from custom_components.vtherm_smart_boiler.core import controller as controller_module
 from custom_components.vtherm_smart_boiler.core.comfort_rules import (
     OUTDOOR_SAMPLE_S,
     OUTDOOR_WINDOW_S,
 )
-from custom_components.vtherm_smart_boiler.core.controller import SATISFIED, ControlState
+from custom_components.vtherm_smart_boiler.core.controller import (
+    SATISFIED,
+    VT_OFF_HOLD_S,
+    ControlState,
+)
 from custom_components.vtherm_smart_boiler.core.curve import curve_of
 from custom_components.vtherm_smart_boiler.core.cycles import find_burns
 from custom_components.vtherm_smart_boiler.core.installation import (
@@ -60,6 +67,7 @@ STEP_S = 5.0  # the default 20 s would hold a valve open up to 20 s longer each 
 VT_CYCLE_S = 300.0  # VT's default cycle, the gateway's zones'
 STARTS_TOGETHER = 10  # starts an hour at least where the cycles run together (the bench: 11–12)
 LATE_S = 5.0  # each setpoint call a little late on the bench: generous for a call over the API
+BENCH_HOLD_S = 30.0  # the plugin's hold on VT's "off" when the bench ran L23 and L30 (I12.23)
 SEEN = [True, False]  # the plugin has seen the outdoor temperature for an hour, or not yet
 SEEN_IDS = ["outdoor_seen", "outdoor_new"]
 
@@ -96,13 +104,15 @@ def q6_house(
     rooms: tuple[tuple[str, float, float], ...],
     phases: tuple[tuple[str, float], ...] = (),
     outdoor_seen: bool = True,
+    hold_s: float = VT_OFF_HOLD_S,
 ) -> House:
     """Q6 in the simulator: the gateway's house (``devenv/config/configuration.yaml``: the small
     condensing boiler, the average house, the light bedroom) at Q6's outdoor temperature, under
     the plugin's control with the curve's ``slope`` and ``shift`` and the comfort correction on.
     ``rooms``: (zone, setpoint, where the room is put); ``phases``: when each zone's TPI cycles
     begin, (zone, s) — VT starts a zone's cycle anew when its setpoint is set
-    (``TpiZone.phase_s``); ``outdoor_seen``: the plugin's outdoor readings cover the last hour."""
+    (``TpiZone.phase_s``); ``outdoor_seen``: the plugin's outdoor readings cover the last hour;
+    ``hold_s``: the plugin's hold on VT's "off" — the one the bench ran, for its runs."""
     put = {zone: (setpoint, room) for zone, setpoint, room in rooms}
     zones = tuple(
         dataclasses.replace(z, target=put[z.zone_id][0]) if z.zone_id in put else z
@@ -137,7 +147,16 @@ def q6_house(
         duties.append((t, {z.zone_id: z.on_percent or 0.0 for z in view.zones}))
         return controller(t, view)
 
-    result = simulate(
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(controller_module, "VT_OFF_HOLD_S", hold_s)
+        result = _simulate(zones, put, phases, control_step)
+    flame = result.history.signal(Signal.FLAME)
+    starts = tuple(b.start for b in find_burns(flame, 0.0, RUN_S) if b.start_seen)
+    return House(starts, tuple(controller.corrections), tuple(duties))
+
+
+def _simulate(zones: Any, put: Any, phases: Any, control_step: Any) -> Any:
+    return simulate(
         Scenario(
             BOILERS["condensing_small"],
             HOUSES["average"],
@@ -152,9 +171,6 @@ def q6_house(
             controller=control_step,
         )
     )
-    flame = result.history.signal(Signal.FLAME)
-    starts = tuple(b.start for b in find_burns(flame, 0.0, RUN_S) if b.start_seen)
-    return House(starts, tuple(controller.corrections), tuple(duties))
 
 
 def _shift() -> float:
@@ -188,10 +204,11 @@ def _held_back(house: House) -> None:
 def test_the_house_the_bench_ran_first_misses_the_precondition_in_the_model(j4) -> None:
     """L23 again (J4 on qas 478f7da): slope 1.2 (44.5 °C at +3 °C) with the rooms at their usual
     setpoints — the setpoints just above them come to the same — opens the living room and the
-    bath 70 % or more, as the bench saw (70–91 %, about 1 K short)."""
+    bath 70 % or more, as the bench saw (70–91 %, about 1 K short), with the bench's 30-s hold."""
     _run, corrections = j4
     usual = tuple((zone, target, target) for zone, target in corrections.ZONES)
-    duties = q6_house(1.2, _shift(), usual, outdoor_seen=False).highest_duty()
+    house = q6_house(1.2, _shift(), usual, outdoor_seen=False, hold_s=BENCH_HOLD_S)
+    duties = house.highest_duty()
     assert duties["zone_living"] >= SATISFIED
     assert duties["zone_bath"] >= SATISFIED
 
@@ -203,10 +220,12 @@ def test_the_house_the_bench_ran_next_starts_the_burner_once_a_cycle(
     """L30 (J4 on qas 65d4f8d): slope 2.3 (65.6 °C at +3 °C) with every room at 18 °C, its
     setpoint set at once — VT's cycles together. Every room stays under 70 % open, but all three
     valves shut together for most of each cycle: VT's boiler goes off, the plugin follows it after
-    30 s, and the burner starts once a cycle, as on the bench (about 12 an hour); the trim is
-    held back (the bench: −0.19 K in 5 h)."""
+    the bench's 30 s, and the burner starts once a cycle, as on the bench (about 12 an hour); the
+    trim is held back (the bench: −0.19 K in 5 h)."""
     _run, corrections = j4
-    house = q6_house(2.3, _shift(), _rooms(corrections), outdoor_seen=outdoor_seen)
+    house = q6_house(
+        2.3, _shift(), _rooms(corrections), outdoor_seen=outdoor_seen, hold_s=BENCH_HOLD_S
+    )
     for hour in range(round(RUN_S / HOUR)):
         assert house.starts_in(hour * HOUR, (hour + 1) * HOUR) >= STARTS_TOGETHER, hour
     assert all(duty < SATISFIED for duty in house.highest_duty().values())
@@ -215,10 +234,12 @@ def test_the_house_the_bench_ran_next_starts_the_burner_once_a_cycle(
 
 def test_the_new_curve_alone_still_starts_the_burner_once_a_cycle(j4) -> None:
     """Q6's curve and rooms with the setpoints set at once: every valve open longer, but still all
-    shut together for part of each cycle — the stagger is what keeps VT's boiler on."""
+    shut together for part of each cycle — the stagger is what keeps VT's boiler on (found with
+    the bench's 30-s hold)."""
     _run, corrections = j4
     slope = corrections.TRIM_CURVE["slope"]
-    house = q6_house(slope, _shift(), _rooms(corrections, corrections.ROOM_UNDER_K))
+    rooms = _rooms(corrections, corrections.ROOM_UNDER_K)
+    house = q6_house(slope, _shift(), rooms, hold_s=BENCH_HOLD_S)
     for hour in range(1, round(RUN_S / HOUR)):
         assert house.starts_in(hour * HOUR, (hour + 1) * HOUR) >= STARTS_TOGETHER, hour
     _held_back(house)
@@ -228,10 +249,12 @@ def test_rooms_put_at_their_setpoint_start_the_burner_in_the_first_hour(j4) -> N
     """Q6's curve and stagger with every room put at its setpoint: each valve opens 15 % at first,
     too little for one always to be open, and the burner starts in the first hour — after the
     trim's first move where the plugin has seen the outdoor temperature, so that the trim is held
-    back for an hour or more. Put under it, the rooms open their valves long enough at once."""
+    back for an hour or more. Put under it, the rooms open their valves long enough at once
+    (found with the bench's 30-s hold)."""
     _run, corrections = j4
     slope = corrections.TRIM_CURVE["slope"]
-    house = q6_house(slope, _shift(), _rooms(corrections), _phases(corrections))
+    rooms = _rooms(corrections)
+    house = q6_house(slope, _shift(), rooms, _phases(corrections), hold_s=BENCH_HOLD_S)
     began = house.trimmed_at(-0.01)
     assert began is not None
     assert house.starts_in(began, HOUR) >= 3
