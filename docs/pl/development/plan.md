@@ -244,6 +244,10 @@ kotły używają identyfikatorów OpenTherm 16 i 24 (tryb „jak termostat”).
   reguła długiego palenia poprawiona po analizie prawdziwych przebiegów, dowody zdarzenia w
   dzienniku, częste starty według ich przyczyny z progami VT, strefy, które same nie wezwą kotła
   (decyzje właściciela z 2026-12-01)
+- 0.2, krok I17 — `docs/en/development/plans/plan-0.2-i17.md`: poprawki po pełnym J4 na `qas`
+  9924a54 — „wyłącz” z VT po 2 minutach, kontrola czujnika zewnętrznego po zmianie jednostek,
+  „Sterowanie włączone” zapisane mimo blokady, zbyt wczesne ustąpienie, pakiet testów (decyzja
+  właściciela z 2026-12-03)
 - Szablony urządzeń, pierwszy plan — `docs/en/development/plans/plan-device-templates.md`: jeden
   plik parametrów na urządzenie kotła, po pierwszym wydaniu (decyzje użytkownika z 2026-11-22);
   zastąpiony planem poniżej
