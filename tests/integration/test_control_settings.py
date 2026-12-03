@@ -542,6 +542,26 @@ async def test_off_while_the_stop_begins_meanwhile_is_kept(rig: Rig) -> None:
     assert rig.gateway.calls[after:] == []
 
 
+async def test_a_wish_already_met_at_the_save_changes_nothing(rig: Rig) -> None:
+    """ "On" answered in the control mode, and an automation switches control on before the
+    save: the save finds the wish met and changes nothing — no second switching, no
+    hand-back."""
+    await started(rig)
+    assert rig.entry is not None
+    form = await mode_form(rig.hass, rig.entry.entry_id)
+    options = rig.hass.config_entries.options
+    menu = await options.async_configure(form["flow_id"], {**shown(form), "control_on": True})
+    await set_control(rig, True)
+    await rig.advance(60)
+    calls = list(rig.gateway.calls)
+    assert ("setpoint", EXPECTED) in calls
+    done = await options.async_configure(menu["flow_id"], {"next_step_id": "save"})
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    assert done["type"] is FlowResultType.CREATE_ENTRY
+    assert control_on(rig)
+    assert rig.gateway.calls == calls
+
+
 @pytest.mark.parametrize("wish", [False, True], ids=["off", "on"])
 async def test_a_save_with_no_run_left(rig: Rig, wish: bool) -> None:
     """The control mode answered while a run ran, saved once it has ended and before the next
