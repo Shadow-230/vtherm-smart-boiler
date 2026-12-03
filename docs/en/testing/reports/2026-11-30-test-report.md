@@ -57,9 +57,10 @@ The report of the tests before it is [`2026-11-29-test-report.md`](2026-11-29-te
     was handled right;
   - the test of the comfort correction lowering the water did not show its full step in either
     version. In the first, the simulated rooms did not stay warm enough; we stopped it after 5 hours.
-    In the second, the rooms stayed warm, but the very hot water made the burner start about 12
-    times an hour, and the plugin deliberately waits while the boiler starts more often. The
-    correction began (−0.19 °C), came back when a room got cool, and stayed within its limit;
+    In the second, the rooms held near their setting most of the time, but the very hot water made
+    the burner start about 12 times an hour, and the plugin deliberately waits while the boiler
+    starts more often — likely what held it. The correction began (−0.19 °C), came back when a
+    room got cool, and stayed within its limit;
   - the test of the week's ignition warning read the wrong part of the history and did not run. We
     made its steps by hand the next day, and the warning came as it should.
 - **One cosmetic difference:** after a reload, a burn on the Boiler page can move by less than a
