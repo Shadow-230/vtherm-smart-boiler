@@ -171,6 +171,7 @@ from .core.freshness import Rhythm, automatic_limit, observe
 from .core.heat import Heat, heat_available, heat_through_any
 from .core.history import (
     History,
+    UnitsSeen,
     ZoneSeries,
     rooms_from_stored,
     rooms_to_stored,
@@ -519,6 +520,10 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         self._history_store = history_store(hass, entry.entry_id)
         self._history_whole = False
         self._history_too_big = False  # told once: a copy too big is not written
+        # I17.2 (F29): each history entity's unit over time as its live states stated it, and
+        # the last moment the last run saw them — a recorded state is read back in its unit then.
+        self.units_seen: dict[str, UnitsSeen] = {}
+        self._units_seen_at: float | None = None
         self._gap_from: float | None = None  # where the recorder was read from after the copy
         # What was recorded live since setup, kept until the recorder's history is merged in
         # (``_merge_older``): each followed state — and the control unit's state — as it came.
@@ -689,6 +694,11 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         # then, the copy of it too, is what a full read gives.
         self._live = []
         for entity_id in self._history_entities():
+            unit = _stated_unit(self.hass.states.get(entity_id))
+            if unit is not None and entity_id != self.config.weather:
+                seen = self.units_seen.get(entity_id, UnitsSeen())
+                self.units_seen[entity_id] = seen.resumed(self._units_seen_at, now, unit)
+        for entity_id in self._history_entities():
             state = self.hass.states.get(entity_id)
             if state is not None:
                 at = known_again_from(state.last_updated.timestamp(), self.down)
@@ -855,6 +865,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             except KeyError, TypeError, ValueError:
                 _LOGGER.warning("Ignoring an unreadable stored value for %s", key)
         self.fit_since = _fit_since(stored.get("fit_since"), now)
+        self.units_seen, self._units_seen_at = _units_seen(stored.get("units_seen"))
         self.long_run_totals = _totals(stored.get("long_runs"))
         self._reach = _reach(stored.get("reach"))
         self._loaded = True
@@ -903,6 +914,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             "down": [[since, until] for since, until in self.down],
             "measured": measured,
             "fit_since": {key.value: at for key, at in self.fit_since.items()},
+            "units_seen": self._stored_units_seen(),
             "daily": {str(int(start)): day.to_dict() for start, day in sorted(self.daily.items())},
             # G11 E: long runs without warming and the correction at its limit, for 0.4's tuning.
             "long_runs": dict(self.long_run_totals),
@@ -913,6 +925,20 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             # A copy of the control state: the fallback, and what 0.2.1 reads after a downgrade.
             "control": control,
             CONTROL_STORE_MARKER: CONTROL_STORE_VERSION,
+        }
+
+    def _stored_units_seen(self) -> dict[str, Any]:
+        """I17.2: each history entity's units seen within the reach of the recorder's reads, and
+        now as the last moment they were seen."""
+        now = dt_util.utcnow().timestamp()
+        kept = set(self._history_entities())
+        return {
+            "seen_at": now,
+            "entities": {
+                entity_id: seen.kept_from(now - KEEP_DAYS * DAY).to_stored()
+                for entity_id, seen in sorted(self.units_seen.items())
+                if entity_id in kept
+            },
         }
 
     def provide_stored_control(self, provider: Callable[[], dict[str, Any]]) -> None:
@@ -1417,13 +1443,21 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         unit: object,
     ) -> None:
         """One entity's recorded rows into ``history``, in time order, the plugin's downtime
-        within ``[start, end)`` unknown (P-95); ``unit``: its unit where the rows lack it."""
+        within ``[start, end)`` unknown (P-95); ``unit``: its unit where the rows lack it — the
+        unit its live states stated at each row's moment where the plugin saw it, unknown where
+        that is not known (I17.2, F29: Home Assistant switched to US customary units and back,
+        its states of the meantime came back in °F taken as °C)."""
         timed = [(row.last_updated.timestamp(), row) for row in rows if isinstance(row, State)]
         # The zero rule's memory of the recorded states (M1): the last value the history holds
         # of the outdoor signal — none for a full read; the copy's for the gap after it.
         outdoor = GatewayOutdoor(self._outdoor_memory(history, entity_id))
+        seen = self.units_seen.get(entity_id) if entity_id != self.config.weather else None
         for t, state in with_downtime(timed, down, start, end):
-            self._record(entity_id, state, t, history, outdoor, unit)
+            if seen is None or not seen.changes or state is None:
+                self._record(entity_id, state, t, history, outdoor, unit)
+                continue
+            then = seen.unit_at(t)
+            self._record(entity_id, None if then is None else state, t, history, outdoor, then)
 
     def _merge_older(self, older: History, *, final: bool = True) -> None:
         """``older`` — read from the recorder, or the history's copy and the gap — put before
@@ -1710,6 +1744,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             history = self.history
             if self._live is not None:
                 self._live.append((entity_id, state, t))
+            self._note_unit(entity_id, state, t)
         signal = self.transport.signal_of(entity_id)
         if signal is not None:
             reading = self.transport.reading_of(signal, state, outdoor, unit)
@@ -1733,6 +1768,21 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             # P-96: the control state as its sensor showed it; unavailable is unknown.
             shown = None if state is None or state.state in UNAVAILABLE_STATES else state.state
             _append(history.control_state, t, shown)
+
+    def _note_unit(self, entity_id: str, state: State | None, t: float) -> None:
+        """I17.2: the unit a live state states, where it is another than the last one seen —
+        stored soon, so a reload or a restart reads the recorder by it. The weather is read
+        back with its attributes; a state stating no unit changes nothing."""
+        unit = _stated_unit(state)
+        if unit is None or entity_id == self.config.weather:
+            return
+        seen = self.units_seen.get(entity_id)
+        noted = (seen or UnitsSeen()).note(t, unit)
+        if noted is seen:
+            return
+        self.units_seen[entity_id] = noted
+        if seen is not None:
+            self.schedule_save()
 
     # --- quick path -----------------------------------------------------------------------
 
@@ -3518,6 +3568,28 @@ def _downtimes(
     if since < now and not same_run:
         down.append((since, now))
     return sorted(down)
+
+
+def _stated_unit(state: State | None) -> str | None:
+    """The unit a state states, where it is a state with a value."""
+    if state is None or state.state in UNAVAILABLE_STATES:
+        return None
+    unit = state.attributes.get("unit_of_measurement")
+    return unit if isinstance(unit, str) else None
+
+
+def _units_seen(raw: object) -> tuple[dict[str, UnitsSeen], float | None]:
+    """I17.2: the units seen as the main store keeps them, and when they were last seen; an
+    entity's that cannot be read is nothing seen."""
+    if not isinstance(raw, dict):
+        return {}, None
+    entities = raw.get("entities")
+    seen = {
+        entity_id: UnitsSeen.from_stored(changes)
+        for entity_id, changes in (entities.items() if isinstance(entities, dict) else ())
+        if isinstance(entity_id, str)
+    }
+    return seen, _timestamp(raw.get("seen_at"))
 
 
 def _timestamp(raw: object) -> float | None:

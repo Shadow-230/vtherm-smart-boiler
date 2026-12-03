@@ -225,3 +225,123 @@ async def test_after_a_restart_the_copy_and_the_gap_equal_a_full_read(
     await _set_up_again(hass, entry)
     assert entry.runtime_data.start_read["copy_used"] is False
     assert from_copy == _samples(entry)
+
+
+# --- I17.2 (F29): Home Assistant's units switched and back -------------------------------------
+
+WEATHER = "weather.home"
+
+
+def _outdoor(hass: HomeAssistant, boiler: FakeBoiler, celsius: bool) -> None:
+    """The outdoor sensor at 3 °C and the weather at 3.5 °C, as Home Assistant shows them in its
+    unit system: in °C, or in °F under US customary units (J4's T1: 37.4 °F)."""
+    unit = "°C" if celsius else "°F"
+    sensor, weather = (3.0, 3.5) if celsius else (37.4, 38.3)
+    hass.states.async_set(
+        boiler.entity(Signal.OUTDOOR),
+        str(sensor),
+        {"unit_of_measurement": unit, "device_class": "temperature"},
+    )
+    hass.states.async_set(WEATHER, "cloudy", {"temperature": weather, "temperature_unit": unit})
+
+
+async def _set_up_in_celsius(
+    hass: HomeAssistant, freezer: Any, before: timedelta
+) -> tuple[FakeBoiler, MockConfigEntry]:
+    """The outdoor sensor and the weather in °C for ``before``, then the entry set up."""
+    freezer.move_to(datetime(2026, 1, 10, tzinfo=UTC))
+    boiler = FakeBoiler(hass, (Signal.FLAME, Signal.OUTDOOR))
+    boiler.set(Signal.FLAME, False)
+    _outdoor(hass, boiler, celsius=True)
+    freezer.tick(before)
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Boiler",
+        data={},
+        options={"signals": boiler.mapping(), "weather": WEATHER},
+    )
+    entry.add_to_hass(hass)
+    await _set_up_again(hass, entry)
+    return boiler, entry
+
+
+async def _read_in_full(hass: HomeAssistant, entry: MockConfigEntry, hass_storage: Any) -> Any:
+    """The entry set up again with its copy gone: the recorder read in full."""
+    hass_storage.pop(_copy_key(entry), None)
+    await _set_up_again(hass, entry)
+    coordinator = entry.runtime_data
+    assert coordinator.start_read["copy_used"] is False
+    return coordinator
+
+
+async def test_units_switched_and_back_make_no_outdoor_sensor_suspect(
+    hass: HomeAssistant, freezer: Any, hass_storage: dict[str, Any]
+) -> None:
+    """F29 (J4 on qas 9924a54): Home Assistant in US customary units for half an hour (T1), then
+    back; a minute later an options save changed what the history is read from (E7 added a
+    circuit), so the recorder was read in full. Its states from the half hour came back without
+    their attributes, read in the entity's unit now: the outdoor sensor's 37.4 °F as 37.4 °C,
+    against the weather's 3.5 °C (read with its own). On an installation two hours old the
+    outdoor check found the sensor far off the weather — suspect for about 36 minutes — and
+    control skipped it. Now each state is read in the unit its entity stated then, as the plugin
+    saw it live: the half hour comes back as 3 °C, the check finds the sensor right, and the
+    curve takes it."""
+    from custom_components.vtherm_smart_boiler.core.signal_check import (
+        OutdoorStatus,
+        curve_sensor,
+    )
+
+    boiler, entry = await _set_up_in_celsius(hass, freezer, timedelta(minutes=90))
+    await hass.config.async_update(unit_system="us_customary")
+    _outdoor(hass, boiler, celsius=False)
+    freezer.tick(timedelta(minutes=30))
+    await hass.config.async_update(unit_system="metric")
+    _outdoor(hass, boiler, celsius=True)
+    freezer.tick(timedelta(minutes=15))
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    coordinator = await _read_in_full(hass, entry, hass_storage)
+    outdoor = [s.value for s in coordinator.history.signals[Signal.OUTDOOR]]
+    assert outdoor
+    assert all(value == pytest.approx(3.0, abs=0.01) for value in outdoor)  # 37.4 °F included
+    weather = [s.value for s in coordinator.history.weather]
+    assert all(value == pytest.approx(3.5, abs=0.01) for value in weather)  # with its own unit
+    await analyse_now(coordinator)
+    check = coordinator.outdoor_check(dt_util.utcnow().timestamp())
+    assert check is not None
+    assert check.status is OutdoorStatus.OK
+    assert curve_sensor(check, 3.0, 3.5) == 3.0  # the sensor still used
+
+
+async def test_units_changed_while_the_plugin_did_not_run_are_not_guessed(
+    hass: HomeAssistant, freezer: Any, hass_storage: dict[str, Any]
+) -> None:
+    """Home Assistant switched to US customary units while the entry was unloaded: when is not
+    known, so the states recorded from the last moment the plugin saw °C to its setup are
+    unknown — but the one still shown at the setup, read live with its unit —, those before in
+    °C as they were — none read in the wrong unit, and the sensor not taken for far off the
+    weather."""
+    from custom_components.vtherm_smart_boiler.core.signal_check import OutdoorStatus
+
+    boiler, entry = await _set_up_in_celsius(hass, freezer, timedelta(hours=3))
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    freezer.tick(timedelta(minutes=5))
+    await hass.config.async_update(unit_system="us_customary")
+    _outdoor(hass, boiler, celsius=False)
+    freezer.tick(timedelta(minutes=15))
+    hass.states.async_set(  # shown at the setup
+        boiler.entity(Signal.OUTDOOR),
+        "37.6",  # 3.11 °C
+        {"unit_of_measurement": "°F", "device_class": "temperature"},
+    )
+    freezer.tick(timedelta(minutes=15))
+    coordinator = await _read_in_full(hass, entry, hass_storage)
+    outdoor = [s.value for s in coordinator.history.signals[Signal.OUTDOOR]]
+    assert None in outdoor  # the 37.4 °F recorded while unloaded: unknown
+    known = [value for value in outdoor if value is not None]
+    assert known[0] == pytest.approx(3.0, abs=0.01)
+    assert known[-1] == pytest.approx(3.11, abs=0.01)
+    assert all(2.9 < value < 3.2 for value in known)
+    await analyse_now(coordinator)
+    check = coordinator.outdoor_check(dt_util.utcnow().timestamp())
+    assert check is not None
+    assert check.status is OutdoorStatus.OK
