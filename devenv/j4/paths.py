@@ -16,7 +16,7 @@ from itertools import pairwise
 from typing import Any
 
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
-from options import VT_OFF_HOLD_S
+from options import VT_HELPER, VT_OFF_HOLD_S
 from run import (
     _NO_PLUGIN_DELAY,
     SCENARIOS,
@@ -288,11 +288,19 @@ async def _any_valve(r: Run) -> bool:
 
 
 async def R7(r: Run):
-    """a planned restart (the entry reloaded): the rest state at the stop, the last command again at once"""
-    await rooms_call(r, True)
-    await r.switch(True)
-    await r.ha.until(lambda: relay_is(r, True), 120, 1)
-    await r.ha.wait(30)
+    """a planned restart (the entry reloaded) while VT calls: the rest state at the stop, the last
+    command again at once"""
+    # L33 (J4 on qas 9924a54): the reload must fall while VT calls. Once the rooms call, VT's
+    # valves may give a short pulse — they closed 51–57 s after the call on the bench — or none
+    # until its next cycle, and the relay was never on before the reload. The relay is on for
+    # good first, and on with VT calling just before the reload.
+    await relay_on_under_control(r)
+    calling = await r.s(VT_HELPER)
+    on = await relay_is(r, True)
+    r.check(
+        calling == "on" and on,
+        f"VT calling and the relay on before the reload: VT {calling}, relay {on}",
+    )
     entry = await r.ha.entry("vtherm_smart_boiler")
     t = time.time()
     await r.ha.rest("POST", f"/api/config/config_entries/entry/{entry['entry_id']}/reload")
