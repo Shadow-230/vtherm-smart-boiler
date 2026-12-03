@@ -368,12 +368,14 @@ The plugin follows the helper: on, the boiler heats; off, it does not. It adds t
 temperature and its safety rules. VT's activation delay is the heat call's on-delay: a room
 calling for a moment does not start the boiler. The plugin adds no pause of its own (a pause before
 the burner starts again was tried on the simulator and did not help, I13.6). It follows VT's
-"off" once it has lasted 30 seconds: between its cycles VT turns the helper off for up to a few
-seconds, as one room's valve closes just before another's opens, and following that stopped the
-burner for nothing (provisional).
+"off" once it has lasted 2 minutes: between its cycles VT turns the helper off for a moment, as
+one room's valve closes just before another's opens — a few seconds at VT's 5-minute cycle, often
+up to a minute or two at 15 minutes — and following that stopped the burner for nothing. The
+cost: up to 2 minutes of heating after the rooms stop calling, while the rooms' thermal valve
+actuators take 2–4 minutes to close anyway (provisional).
 
 - The plugin checks every 10 seconds, and at once when the helper changes: "on" heats at once,
-  "off" stops heating once it has lasted 30 seconds. A boiler fault, a lost link, control switched
+  "off" stops heating once it has lasted 2 minutes. A boiler fault, a lost link, control switched
   off and VT's decision not known are never held.
 - Control is blocked without the helper, while VT's central boiler is not set up (ticked, with
   both commands), and while its commands switch anything but the helper; a repair issue then names
@@ -543,7 +545,8 @@ reasons: fewer cracking noises in the pipes, no load peaks after a setback, and 
 of the burner's firing rate. No maker says why a fall must be immediate. Slowing the fall too is
 the plugin's own choice: in its simulation, with the comfort correction on and a daily outdoor
 swing at −5 °C, the boiler started 1.27 times as often as on its own regulation with the ramp
-both ways, and 1.46 times with the ramp on a rise only. It is re-decided every
+both ways, and 1.46 times with the ramp on a rise only (measured while the plugin followed VT's
+"off" after 30 seconds). It is re-decided every
 5 minutes by default (the decision interval). At the advanced level an administrator changes both
 on the Boiler page; at the simple level they keep their defaults.
 
@@ -602,9 +605,10 @@ temperature or a cap already holds the water. The lowest water temperature alway
 control state shows the correction with its sign: `comfort_correction` below 0 means below the
 curve.
 
-What it costs: more gas, and more burner starts — with VT's TPI zones it can sit at its limit:
-in the simulation up to about 1.3 times the starts in frost with the daily swing, for almost no
-warmth. Below the
+What it costs: more gas, and more burner starts — with VT's TPI zones it can sit at its limit,
+for almost no warmth. In the simulation it no longer adds starts since the plugin waits 2
+minutes before following VT's "off" (up to about 1.3 times the starts in frost with 30
+seconds), but where VT pauses longer between its cycles it still can. Below the
 curve, a room may warm up more slowly. That is why it is off: where a room
 stays cold, raise the curve first. A "Reset comfort correction" button sets it back to zero.
 

@@ -322,9 +322,9 @@ def test_summer_heating_follows_vt_at_the_minimum_water_temperature() -> None:
     """Summer and winter come from VT (plan 0.2.1, decisions of 2026-09-25): there is no summer
     switch of the plugin's own. A day at 24 °C outside: heating is on at every step a zone
     calls, and off by the first step ``VT_OFF_HOLD_S`` after the last call — VT's "off" held
-    (I12.23) — at the lowest water temperature the curve allows, and the warm water that brings
-    is enough: after the first hour the burner never lights (P-121: the name said "heating
-    off", the test only counted ignitions)."""
+    (I12.23; 2 min since I17.1) — at the lowest water temperature the curve allows, and the warm
+    water that brings is enough: after the first hour the burner never lights (P-121: the name
+    said "heating off", the test only counted ignitions)."""
     controller = LoopController(LOOP)
     result = simulate(scenario([24.0], controller, without_override=WithoutOverride.OWN_CURVE))
     last_call: float | None = None
@@ -540,9 +540,10 @@ def test_j4s_starts_criterion_with_the_daily_swing(mean: float) -> None:
     correction off (the defaults), VT's default cycle: at most 1.10 times the boiler's own
     regulation's starts, or at most 6 starts an hour with a median burn of 10 min, with every
     room as warm as under it (comfort parity). Since I12.23's hold on VT's "off" it passes with
-    VT's default 5-min cycle — x0.64 at +8 °C, x0.31 at −5 °C, the rooms up to 0.1 K warmer:
-    the gaps between the zones' pulses no longer stop the burner (x1.12 and x2.04 before, a
-    strict expected failure)."""
+    VT's default 5-min cycle: the gaps between the zones' pulses no longer stop the burner. With
+    I17.1's 2 minutes x0.28 at +8 °C and no start on the compared day at −5 °C, the rooms up to
+    0.16 K warmer (x0.64 and x0.31 with I12.23's 30 s; x1.12 and x2.04 before, a strict
+    expected failure)."""
     own, controlled = starts_both_ways(mean, comfort_correction=False, swing=SWING_K)
     assert controlled.override_s > 0.95 * 2 * DAY  # the control held the boiler throughout
     assert starts(own, DAY, 2 * DAY) > 0
@@ -553,8 +554,10 @@ def test_j4s_starts_criterion_with_the_daily_swing(mean: float) -> None:
 @pytest.mark.parametrize("mean", [8.0, -5.0])
 def test_j4s_starts_criterion_with_the_advised_vt_cycle(mean: float) -> None:
     """K4 (2026-11-17): the same day with the zones' TPI cycle at 15 min, as the plugin advises
-    for zones that call a boiler — at +8 °C the ratio holds (x0.98), at −5 °C the absolute
-    measure (about 2 starts an hour, the median burn about 12 min); the rooms as warm."""
+    for zones that call a boiler — the ratio holds: x0.66 at +8 °C (2.4 starts an hour, the
+    median burn 11.5 min) and no start on the compared day at −5 °C with I17.1's 2-min hold on
+    VT's "off" (x0.98 at +8 °C, and at −5 °C the absolute measure — about 2 starts an hour, the
+    median burn about 12 min — with I12.23's 30 s); the rooms as warm."""
     own, controlled = starts_both_ways(
         mean, comfort_correction=False, swing=SWING_K, cycle_s=ADVISED_CYCLE_S
     )
@@ -588,9 +591,10 @@ def test_the_starts_criterion_passes_on_either_measure() -> None:
 @pytest.mark.parametrize("mean", [8.0, -5.0], ids=["plus_8", "minus_5"])
 def test_tpi_switch_zones_starts_per_hour_with_the_correction_on(mean: float) -> None:
     """The cost the option's text names: with the comfort correction switched on, the same
-    house meets J4's criterion — x0.39 at a steady +8 °C, x1.04 at −5 °C since I12.23's hold on
-    VT's "off" (x0.99 and x3.6 before, −5 °C a strict expected failure: every zone's cycle
-    stopped the burner while the correction sat at +3 K; research/2026-10-02-z3-starts-ratio.md)."""
+    house meets J4's criterion — x0.25 at a steady +8 °C and no start on the compared day at
+    −5 °C with I17.1's 2-min hold on VT's "off" (x0.39 and x1.04 with I12.23's 30 s; x0.99 and
+    x3.6 before it, −5 °C a strict expected failure: every zone's cycle stopped the burner while
+    the correction sat at +3 K; research/2026-10-02-z3-starts-ratio.md)."""
     own, controlled = starts_both_ways(mean, comfort_correction=True)
     assert meets_starts_criterion(own, controlled)
 
@@ -609,15 +613,16 @@ def test_the_correction_buys_no_more_comfort_than_its_text_names(mean: float) ->
 @pytest.mark.parametrize(
     ("mean", "correction", "swing", "low", "high"),
     [
-        # Since I12.23's hold on VT's "off" (x1.12, x2.04, x0.99 and x3.56 before; x1.31 and x2.19
-        # with the correction on and the daily swing).
-        (8.0, False, SWING_K, 0.58, 0.7),
-        (-5.0, False, SWING_K, 0.25, 0.37),
-        (8.0, True, 0.0, 0.34, 0.43),
-        # x1.04 at a steady -5 °C — the "about 1.3 times at most" the option's text names.
-        (-5.0, True, 0.0, 0.95, 1.1),
-        (8.0, True, SWING_K, 0.55, 0.66),
-        (-5.0, True, SWING_K, 1.17, 1.37),
+        # Since I17.1's 2-min hold on VT's "off": no start on the compared day at -5 °C, the
+        # burner burning through every gap between the zones' pulses (with I12.23's 30 s x0.64,
+        # x0.31, x0.39, x1.04, x0.60 and x1.27; before it x1.12, x2.04, x0.99 and x3.56, and
+        # x1.31 and x2.19 with the correction on and the daily swing).
+        (8.0, False, SWING_K, 0.22, 0.33),
+        (-5.0, False, SWING_K, 0.0, 0.05),
+        (8.0, True, 0.0, 0.2, 0.3),
+        (-5.0, True, 0.0, 0.0, 0.05),
+        (8.0, True, SWING_K, 0.22, 0.33),
+        (-5.0, True, SWING_K, 0.0, 0.05),
     ],
     ids=[
         "swing_plus_8",
@@ -631,10 +636,11 @@ def test_the_correction_buys_no_more_comfort_than_its_text_names(mean: float) ->
 def test_the_documented_starts_ratios_hold(
     mean: float, correction: bool | None, swing: float, low: float, high: float
 ) -> None:
-    """PB-94: the starts ratios against the boiler's own regulation, pinned — since I12.23's hold
-    on VT's "off": x0.64 and x0.31 with the daily swing and the correction off, x0.39 and x1.04
-    with the correction on, x0.60 and x1.27 with both (the house of 22 h, L16) — so a far worse
-    ratio, or a crash, shows. Comfort parity holds in each (within 0.05 K)."""
+    """PB-94: the starts ratios against the boiler's own regulation, pinned — since I17.1's 2-min
+    hold on VT's "off": x0.28 at +8 °C and none at −5 °C with the daily swing and the correction
+    off, x0.25 and none with the correction on, x0.28 and none with both (the house of 22 h,
+    L16) — so a far worse ratio, or a crash, shows. Comfort parity holds in each (within
+    0.05 K)."""
     own, controlled = starts_both_ways(mean, comfort_correction=correction, swing=swing)
     ratio = starts(controlled, DAY, 2 * DAY) / starts(own, DAY, 2 * DAY)
     assert low <= ratio <= high, ratio

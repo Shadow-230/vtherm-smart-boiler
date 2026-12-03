@@ -388,12 +388,14 @@ idzie za pomocnikiem: włączony — kocioł grzeje; wyłączony — nie. Dokła
 zasady bezpieczeństwa. Opóźnienie włączenia w VT działa jak zwłoka przy wezwaniu ciepła: pokój,
 który woła tylko przez chwilę, nie uruchamia kotła. Wtyczka nie dodaje własnej przerwy (przerwę
 przed ponownym startem palnika sprawdzono na symulatorze i nie pomogła, I13.6). Za „wyłącz” VT
-idzie dopiero, gdy trwa ono 30 sekund: między swoimi cyklami VT wyłącza pomocnika na kilka sekund,
-gdy zawór jednego pokoju zamyka się tuż przed otwarciem zaworu drugiego, a pójście za tym gasiło
-palnik bez potrzeby (wartość tymczasowa).
+idzie dopiero, gdy trwa ono 2 minuty: między swoimi cyklami VT wyłącza pomocnika na chwilę, gdy
+zawór jednego pokoju zamyka się tuż przed otwarciem zaworu drugiego — na kilka sekund przy
+5-minutowym cyklu VT, często na minutę lub dwie przy 15 minutach — a pójście za tym gasiło palnik
+bez potrzeby. Koszt: do 2 minut grzania po tym, jak pokoje przestaną wołać, a termoelektryczne
+siłowniki zaworów w pokojach i tak zamykają się 2–4 minuty (wartość tymczasowa).
 
 - Wtyczka sprawdza co 10 sekund i od razu, gdy pomocnik się zmieni: „włącz” grzeje od razu,
-  „wyłącz” kończy grzanie, gdy trwa 30 sekund. Usterka kotła, utrata łączności, wyłączenie
+  „wyłącz” kończy grzanie, gdy trwa 2 minuty. Usterka kotła, utrata łączności, wyłączenie
   sterowania i nieznana decyzja VT nigdy nie są przytrzymywane.
 - Sterowanie jest zablokowane bez pomocnika, dopóki kocioł centralny VT nie jest ustawiony
   (zaznaczony, z oboma poleceniami), i dopóki jego polecenia przełączają coś innego niż pomocnika;
@@ -577,7 +579,8 @@ nadmiernej reakcji mocy palnika. Żaden producent nie podaje, dlaczego spadek mi
 natychmiastowy. Spowolnienie także spadku to wybór samej wtyczki: w jej symulacji, przy
 włączonej korekcie komfortu i dobowym wahaniu temperatury zewnętrznej przy −5 °C, kocioł
 startował 1,27 razy częściej niż na własnej regulacji z rampą w obie strony i 1,46 razy z rampą
-tylko przy wzroście. Domyślnie jest ustalana
+tylko przy wzroście (zmierzone, gdy wtyczka szła za „wyłącz” VT po 30 sekundach). Domyślnie jest
+ustalana
 na nowo co 5 minut (odstęp decyzji). Na poziomie zaawansowanym administrator zmienia oba na
 stronie Kocioł; na poziomie prostym zostają domyślne.
 
@@ -638,9 +641,10 @@ nie są znane, przy skrajnej pogodzie, podczas ciepłej wody ani gdy najniższa 
 ograniczenie już trzyma wodę. Najniższa temperatura wody zawsze obowiązuje. Stan sterowania
 pokazuje korektę ze znakiem: `comfort_correction` poniżej 0 znaczy pod krzywą.
 
-Koszt: więcej gazu i więcej startów palnika — przy strefach TPI w VT może stać na limicie: w
-symulacji do około 1,3 razy więcej startów w mrozie z dobowymi wahaniami, prawie nie dodając
-ciepła. Pod
+Koszt: więcej gazu i więcej startów palnika — przy strefach TPI w VT może stać na limicie,
+prawie nie dodając ciepła. W symulacji nie dodaje już startów, odkąd wtyczka czeka 2 minuty,
+zanim pójdzie za „wyłącz” VT (przy 30 sekundach do około 1,3 razy więcej startów w mrozie), ale
+tam, gdzie VT robi dłuższe przerwy między cyklami, wciąż może. Pod
 krzywą pomieszczenie może wolniej się nagrzewać. Dlatego jest wyłączona: gdy pokój zostaje zimny,
 najpierw podnieś krzywą. Przycisk „Wyzeruj korektę komfortu” cofa ją do zera.
 

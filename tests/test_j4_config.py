@@ -26,6 +26,17 @@ def _load(name: str) -> dict:
     return yaml.safe_load((CONFIG / f"{name}.yaml").read_text(encoding="utf-8"))
 
 
+def _options():
+    """The runner's options, by their file: a pure module, as tests/integration/test_j4_walk.py
+    loads it."""
+    spec = importlib.util.spec_from_file_location("j4_options", DEVENV / "j4" / "options.py")
+    assert spec is not None
+    assert spec.loader is not None
+    options = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(options)
+    return options
+
+
 def test_every_configuration_is_listed() -> None:
     assert {path.stem for path in CONFIG.glob("*.yaml")} == set(ROLES)
 
@@ -39,15 +50,15 @@ def test_each_configuration_names_its_role(name: str, role: str) -> None:
 def test_each_configuration_holds_vt_s_boiler_helper(name: str) -> None:
     """I12.8: without the helper VT's central boiler switches, control stays blocked in every
     role, not only the gateway's (the test session's review of 2026-11-26)."""
-    # The runner's options, by their file: a pure module, as tests/integration/test_j4_walk.py
-    # loads it.
-    spec = importlib.util.spec_from_file_location("j4_options", DEVENV / "j4" / "options.py")
-    assert spec is not None
-    assert spec.loader is not None
-    options = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(options)
-    domain, object_id = options.VT_HELPER.split(".")
+    domain, object_id = _options().VT_HELPER.split(".")
     assert object_id in _load(name)[domain]
+
+
+def test_the_runner_times_the_plugin_s_hold_on_vt_s_off() -> None:
+    """I17.1: the runner's timings after VT's "off" (L1, R1, R13, E7) wait the plugin's own hold."""
+    from custom_components.vtherm_smart_boiler.core.controller import VT_OFF_HOLD_S
+
+    assert _options().VT_OFF_HOLD_S == VT_OFF_HOLD_S == 120.0
 
 
 def test_the_gateway_configuration_switches_control_by_an_automation() -> None:

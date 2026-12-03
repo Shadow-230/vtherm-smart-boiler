@@ -17,6 +17,7 @@ from itertools import pairwise
 from typing import Any
 
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
+from options import VT_OFF_HOLD_S
 from run import _NO_PLUGIN_DELAY, SCENARIOS, ZONES, NotRun, Run, main
 from walk import save_options
 
@@ -126,7 +127,8 @@ async def relay_is(r: Run, on: bool) -> bool:
 
 
 async def R1(r: Run):
-    """the relay follows VT's zones at once, both ways"""
+    """the relay follows VT's zones: on at once, off once VT's "off" has held 2 minutes (I12.23,
+    I17.1)"""
     t = time.time()
     await rooms_call(r, True)
     await r.switch(True)
@@ -141,7 +143,7 @@ async def R1(r: Run):
     )
     await rooms_call(r, False)
     closed = await r.ha.until(lambda: _no_valve(r), 420, 1)
-    off = await r.ha.until(lambda: relay_is(r, False), 60, 1)
+    off = await r.ha.until(lambda: relay_is(r, False), VT_OFF_HOLD_S + 60, 1)
     r.check(
         closed is not None and off is not None,
         f"relay off once the valves close ({off and round(off)} s after; the valves "
@@ -523,7 +525,7 @@ async def R13(r: Run):
         )
         await rooms_call(r, False)
         t2 = time.time()
-        await r.ha.wait(660)
+        await r.ha.wait(540 + VT_OFF_HOLD_S)  # VT's valves close, the hold, then two repeats
         c = relay_cmds(r, t2)
         r.check(c[-3:] == [False, False, False], f'"off" repeated too: {c}')
         r.check(await r.s("alarm_outside_change") == "off", "no outside change")

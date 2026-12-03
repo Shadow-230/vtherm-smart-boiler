@@ -31,6 +31,7 @@ from options import (
     GATEWAY_ITEMS,
     REMOVE_CIRCUIT,
     VT_HELPER,
+    VT_OFF_HOLD_S,
 )
 from page_checks import (
     burns_problems,
@@ -1833,7 +1834,9 @@ async def L1(r: Run):
     t = time.time()
     samples: list[tuple[float, bool]] = []  # when, and whether a zone's device heated
     behind_since: float | None = None
-    behind: list[int] = []  # minutes into the run where heating stayed off VT's demand > 90 s
+    # Minutes into the run where heating stayed off VT's demand over 90 s; over 90 s past the
+    # plugin's hold where it stayed on after VT's "off" (I12.23, I17.1).
+    behind: list[int] = []
     raised: set[str] = set()
     latched: set[str] = set()
     states: set[str] = set()
@@ -1849,7 +1852,8 @@ async def L1(r: Run):
         ch = writes(t, "ch")
         if ch and bool(ch[-1][2]) is not calling:
             behind_since = behind_since or now
-            if now - behind_since > 90 and (
+            late = 90 + (VT_OFF_HOLD_S if ch[-1][2] else 0.0)
+            if now - behind_since > late and (
                 not behind or behind[-1] != round((behind_since - t) / 60)
             ):
                 behind.append(round((behind_since - t) / 60))
@@ -1875,15 +1879,17 @@ async def L1(r: Run):
     gaps = [b[0] - a[0] for a, b in pairwise(sp)]
     ch = writes(t, "ch")
     toggles = sum(1 for a, b in pairwise(ch) if bool(a[2]) != bool(b[2]))
-    # A heating write matches VT's demand as sampled from 70 s before it (the plugin's 30-s hold
-    # on VT's "off", I12.23, its step and the gateway's 30-s repeat) to 15 s after it: the runner
-    # samples every 10 s, so a change the plugin followed within seconds may be sampled only
-    # after the write. VT's drops of a few seconds at its cycles' boundaries make no write.
+    # A heating write matches VT's demand as sampled from 40 s before it plus the plugin's hold on
+    # VT's "off" (I12.23, I17.1: 2 min; 70 s in all with the 30 s before I17.1) — its step and
+    # the gateway's 30-s repeat — to 15 s after it: the runner samples every 10 s, so a change
+    # the plugin followed within seconds may be sampled only after the write. VT's drops shorter
+    # than the hold at its cycles' boundaries make no write.
+    before = 40 + VT_OFF_HOLD_S
     mismatched = [
         round((at - t) / 60)
         for at, _k, v in ch
-        if bool(v) not in {c for when, c in samples if at - 70 <= when <= at + 15}
-        and any(at - 70 <= when <= at + 15 for when, _c in samples)
+        if bool(v) not in {c for when, c in samples if at - before <= when <= at + 15}
+        and any(at - before <= when <= at + 15 for when, _c in samples)
     ]
     rooms = {}
     for zone, target in ZONES:
@@ -1907,7 +1913,10 @@ async def L1(r: Run):
     r.check(
         not mismatched, f"every heating write as VT's demand: wrong at minutes {mismatched[:10]}"
     )
-    r.check(not behind, f"never behind VT's demand over 90 s: at minutes {behind[:10]}")
+    r.check(
+        not behind,
+        f"never behind VT's demand over 90 s (past the hold on its off): at minutes {behind[:10]}",
+    )
     r.check(not raised, f"no guard alarm: {sorted(raised)}")
     r.check(not latched, f"nothing latched: {sorted(latched)}")
     r.check(states <= {"heating", "idle"}, f"states seen: {sorted(states)}")
@@ -2090,7 +2099,7 @@ async def E7(r: Run):
                 "climate", "set_temperature", entity_id=f"climate.{zone}", temperature=15.0
             )
         await r.switch(True)
-        await r.ha.wait(120)
+        await r.ha.wait(120 + VT_OFF_HOLD_S)  # VT's valves close, then the hold on its "off"
         st = await r.st("control_state")
         r.check(
             st["state"] == "idle",

@@ -7,6 +7,9 @@ from __future__ import annotations
 
 # I12.8: the helper VT's central boiler switches (every configuration in devenv/config/).
 VT_HELPER = "input_boolean.j4_vt_central_boiler"
+# I12.23, I17.1: the plugin follows VT's "off" once it has held this long (``VT_OFF_HOLD_S`` in
+# ``core/controller.py``, which ``tests/test_j4_config.py`` holds equal): 2 minutes since I17.1.
+VT_OFF_HOLD_S = 120.0
 
 # The menu items instance 1's options live in, in the menu's order (I15.4: the read-backs in
 # Heating, the "off" setpoint in the control mode).
