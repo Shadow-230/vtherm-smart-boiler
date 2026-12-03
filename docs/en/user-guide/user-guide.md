@@ -1052,6 +1052,10 @@ Inside, the plugin always works in °C, and stores its settings in °C. So switc
 Assistant between °C and °F changes nothing in the heating. The diagnostics file keeps the
 plugin's own record in °C, and says so. Each sensor you pick is read in its own unit; one
 without a unit is read as °C only where Home Assistant runs in °C (section 3, the boiler's signals).
+The plugin also remembers each signal's unit over time, so the readings Home Assistant recorded
+before a switch are converted as they were recorded. One case it cannot see: a switch and a
+switch back made entirely while the plugin was not running; the readings of that time may be
+misread for a while after its next start.
 
 The examples in this guide are in °C.
 
@@ -2147,7 +2151,10 @@ automation:
       custom_components.vtherm_smart_boiler: debug
   ```
 
-  With a problem report, attach the diagnostics download.
+  With a problem report, attach the diagnostics download. It also says when control last used
+  its one daily rewrite against another controller, and from when the next is allowed (under
+  `rewrites`): after that one rewrite, another controller's change makes control step aside at
+  once, by design.
 
 ## 15. Known limitations
 

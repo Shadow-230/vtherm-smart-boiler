@@ -1102,6 +1102,10 @@ W środku wtyczka zawsze liczy w °C i w °C zapisuje ustawienia. Dlatego przeł
 między °C a °F niczego nie zmienia w grzaniu. Plik diagnostyki zachowuje zapis wtyczki w °C i to
 mówi. Każdy wskazany czujnik jest czytany w jego własnej jednostce; czujnik bez jednostki jest
 czytany jako °C tylko tam, gdzie Home Assistant działa w °C (rozdział 3, sygnały kotła).
+Wtyczka pamięta też jednostkę każdego sygnału w czasie, więc odczyty zapisane przez Home
+Assistanta przed przełączeniem przelicza tak, jak zostały zapisane. Jednego przypadku nie widzi:
+przełączenia i powrotu wykonanych w całości, gdy wtyczka nie działała; odczyty z tego czasu mogą
+być przez chwilę po jej starcie źle odczytane.
 
 Przykłady w tym przewodniku są w °C.
 
@@ -2234,7 +2238,10 @@ automation:
       custom_components.vtherm_smart_boiler: debug
   ```
 
-  Do zgłoszenia problemu dołącz pobraną diagnostykę.
+  Do zgłoszenia problemu dołącz pobraną diagnostykę. Diagnostyka mówi też, kiedy sterowanie
+  ostatnio użyło swojego jednego dziennego ponowienia wobec innego sterownika i od kiedy
+  przysługuje następne (w `rewrites`): po tym jednym ponowieniu zmiana innego sterownika od razu
+  powoduje ustąpienie — tak ma być.
 
 ## 15. Znane ograniczenia
 
