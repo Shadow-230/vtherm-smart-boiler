@@ -64,13 +64,19 @@ BASE_GATEWAY: dict[str, object] = {
     "return_after_outside_change": False,
 }
 
-# Instances 2 to 5: the starts criterion's house (docs/en/testing/test-environment.md §5) — the plugin's curve the
-# boiler's own (slope 1, shift 5 K: 60 °C at −15 °C; lowest 25 °C, highest 70 °C),
-# the comfort correction off; a run comparing it switches it on (K4: F8). Walked back with
-# ``base.py starts`` after an instance served the other scenarios (J4 of 2026-10-14).
+# Instances 2 to 5: the starts criterion's house (docs/en/testing/test-environment.md §5) — the
+# plugin's curve giving the water of the boiler's own (the simulator's large condensing boiler: a
+# straight line, 25 °C at +20 °C rising 1 K per degree below; lowest 25 °C, highest 70 °C) at the
+# criterion's outdoor temperatures, +8 °C and −5 °C ±3 K, so that both sides of the comparison
+# run the same water; the comfort correction off; a run comparing it switches it on (K4: F8).
+# The plugin's curve bends (``CURVE_BEND``, I14.11): slope 1 and shift 5 K, the boiler's own
+# numbers, gave 2.3 K more at +8 °C and 1.4 K more at −5 °C (L37, J4 on qas 9924a54); slope
+# 1.07 and shift 1.7 K, the best on the Boiler page's steps, stay within 0.23 K of it over both
+# ranges (``tests/test_j4_config.py``). Walked back with ``base.py starts`` after an instance
+# served the other scenarios (J4 of 2026-10-14).
 BASE_STARTS: dict[str, object] = BASE_GATEWAY | {
-    "slope": 1.0,
-    "shift": 5.0,
+    "slope": 1.07,
+    "shift": 1.7,
     "hard_min": 25.0,
 }
 
