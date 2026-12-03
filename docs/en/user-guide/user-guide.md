@@ -455,7 +455,8 @@ alarm: the last hour):
 - **VT called** — VT's call came at most 5 minutes before the flame (longer, where the boiler's
   own waiting time is known: that time and 2 minutes; and VT's activation delay is added where
   the rooms' call stands in for the helper);
-- **lit again** — VT kept calling and the boiler stopped and lit again by itself;
+- **lit again** — VT kept calling and the boiler stopped and lit again by itself (while control
+  heats, a pause of VT's shorter than the 2 minutes control waits counts as calling);
 - **after hot water** — hot water ran just before;
 - **not told** — none of these could be seen.
 

@@ -480,7 +480,8 @@ Gdy starty są zbyt częste, wtyczka mówi, co wywołało każdy z nich, w ostat
 - **VT wezwał** — wezwanie VT przyszło najwyżej 5 minut przed płomieniem (dłużej, gdy znany jest
   własny czas oczekiwania kotła: ten czas i 2 minuty; do tego dochodzi opóźnienie aktywacji VT,
   gdy wezwanie pokoi zastępuje pomocnika);
-- **zapalił się znów** — VT wciąż wzywał, a kocioł zgasł i zapalił się sam;
+- **zapalił się znów** — VT wciąż wzywał, a kocioł zgasł i zapalił się sam (gdy sterowanie grzeje,
+  przerwa VT krótsza niż 2 minuty, które sterowanie odczekuje, liczy się jako wezwanie);
 - **po ciepłej wodzie** — tuż przed tym pracowała ciepła woda;
 - **nieznany** — nie dało się zobaczyć żadnej z tych przyczyn.
 
