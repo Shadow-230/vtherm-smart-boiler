@@ -43,6 +43,18 @@ restart_with_stores:
     heat_now_removed:
       selector:
         boolean:
+    history:
+      example: '{}'
+      selector:
+        object:
+    history_version:
+      selector:
+        number:
+          min: 1
+          max: 999
+    history_removed:
+      selector:
+        boolean:
     options:
       example: '{"control": {"write_path": "opentherm_gw"}}'
       selector:

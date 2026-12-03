@@ -2081,11 +2081,28 @@ async def _vt_central_temps(r: Run, tmin: float, tmax: float) -> dict:
     return d
 
 
+# F29 (J4 on qas 9924a54, I17.2): after T1, E7's options save changed what the history is read
+# from, so the plugin read the recorder in full, and the half hour recorded in °F came back as °C:
+# the outdoor sensor was taken for far off the weather for about 36 minutes and control skipped
+# it. T1 makes that read itself — the entry started again with its history's copy removed — and
+# watches this long, control on, for any outdoor suspicion.
+OUTDOOR_WATCH_S = 600
+
+
+async def _back_in_celsius(r: Run) -> None:
+    await r.ha.ws_cmd({"type": "config/core/update", "unit_system": "metric"})
+    await r.ha.wait(10)
+    await _vt_central_temps(r, 7.0, 35.0)
+    await r.zones()
+
+
 async def T1(r: Run):
     """Home Assistant in US customary units: the boiler's signals and the weather in °F, VT's
     zones set in °F; the boiler still gets what the plugin means in °C, no alarm from a reading
-    taken in the wrong unit, and the hand-back arrives"""
+    taken in the wrong unit, and the hand-back arrives; back in °C, the recorder read in full
+    (F29): no outdoor sensor suspicion, the sensor used"""
     targets_f = {zone: round(target * 9 / 5 + 32, 1) for zone, target in ZONES}
+    metric = False
     try:
         await r.ha.ws_cmd({"type": "config/core/update", "unit_system": "us_customary"})
         await r.ha.wait(10)
@@ -2115,8 +2132,9 @@ async def T1(r: Run):
         r.check(
             await r.s("control_state") in ("heating", "idle"), f"state {await r.s('control_state')}"
         )
+        # F29 fixed (I17.2): no outdoor suspicion tolerated any more.
         on = await r.alarms_on()
-        r.check(not [a for a in on if a != "alarm_outdoor_sensor_suspect"], f"alarms {on}")
+        r.check(not on, f"alarms {on}")
         r.check(
             await r.attr("control_state", "boiler_heats") in (None, "heats"),
             f"heats: {await r.attr('control_state', 'boiler_heats')}",
@@ -2125,14 +2143,29 @@ async def T1(r: Run):
         await r.switch(False)
         await r.ha.wait(20)
         r.check(bool(r.cmds(t2)), f"the hand-back: {r.cmds(t2)}")
+        await _back_in_celsius(r)
+        metric = True
+        await r.ha.call("j4_faults", "restart_with_stores", history_removed=True)
+        await r.ha.wait(30)
+        r.ent.update(await r.ha.entities())
+        await r.switch(True)
+        seen: set[str] = set()
+        watched = time.time()
+        while time.time() - watched < OUTDOOR_WATCH_S:
+            await r.ha.wait(10)
+            for key in ("alarm_outdoor_sensor_suspect", "outdoor_sensor_problem"):
+                if await r.s(key) == "on":
+                    seen.add(key)
+        r.check(not seen, f"back in °C, read in full: no outdoor sensor suspicion: {sorted(seen)}")
+        source = await r.attr("curve_outdoor", "source")
+        r.check(source == "sensor", f"the curve uses the outdoor sensor: {source}")
+        r.note(f"the outdoor check: {(await r.st('outdoor_sensor_problem'))['attributes']}")
     finally:
         if await r.s("control") == "on":
             await r.switch(False)
             await r.ha.wait(10)
-        await r.ha.ws_cmd({"type": "config/core/update", "unit_system": "metric"})
-        await r.ha.wait(10)
-        await _vt_central_temps(r, 7.0, 35.0)
-        await r.zones()
+        if not metric:
+            await _back_in_celsius(r)
 
 
 async def _circuit_options(r: Run, changes: dict, item: str) -> None:
