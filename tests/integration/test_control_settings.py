@@ -23,7 +23,11 @@ from .test_control import (  # the rig fixture comes with them
     EXPECTED,
     HAND_BACK,
     Rig,
+    add_current_entry,
+    options,
+    ran_before,
     rig,  # noqa: F401
+    set_up,
     start,
 )
 from .test_setup import entry_for, setup
@@ -318,3 +322,95 @@ async def test_the_j4_automation_switches_control(rig: Rig) -> None:
     await flip("turn_off")
     assert not control_on(rig)
     assert rig.gateway.calls[-3:] == HAND_BACK
+
+
+# --- O1 (I17.3): nothing taken before the blockers of a run's own options are judged ---------
+
+
+async def test_a_start_with_control_on_and_a_blocker_takes_nothing(rig: Rig) -> None:
+    """The control store says "on", the options carry a blocker (the gateway's thermostat
+    terminals not answered): the run's first step judges them, and nothing is written to the
+    boiler — at the setup, nor in the minutes after."""
+    entry = add_current_entry(rig, options(rig.zones, thermostat_kind=None))
+    ran_before(rig, entry, {"enabled": True})
+    await set_up(rig, entry)
+    assert rig.gateway.calls == []
+    await rig.advance(600)
+    assert control_on(rig)  # the wish, kept: control waits for the blocker
+    assert "thermostat_kind_unknown" in rig.state("binary_sensor", "control").attributes["blockers"]
+    assert rig.gateway.calls == []
+
+
+async def test_a_reload_that_brings_a_blocker_hands_back_and_takes_nothing(rig: Rig) -> None:
+    """Control holds the boiler; options that bring a blocker are stored: the run being
+    replaced hands back at its stop, and the reload's run, with the wish on, takes nothing."""
+    await started(rig)
+    await set_control(rig, True)
+    await rig.advance(60)
+    assert ("setpoint", EXPECTED) in rig.gateway.calls
+    assert rig.entry is not None
+    control = {k: v for k, v in rig.entry.options["control"].items() if k != "thermostat_kind"}
+    rig.hass.config_entries.async_update_entry(
+        rig.entry, options={**rig.entry.options, "control": control}
+    )
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    assert rig.gateway.calls[-3:] == HAND_BACK  # the stop's hand-back
+    after = len(rig.gateway.calls)
+    await rig.advance(600)
+    assert control_on(rig)
+    assert "thermostat_kind_unknown" in rig.state("binary_sensor", "control").attributes["blockers"]
+    assert rig.gateway.calls[after:] == []
+
+
+async def test_control_on_while_the_run_is_ending_is_refused(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A run whose stop has begun takes no wish — it would be lost with it: "Control on" is
+    refused in the settings and by an automation, with its own text, and nothing is written."""
+    from homeassistant.exceptions import ServiceValidationError
+
+    await started(rig)
+    assert rig.entry is not None
+    unit = rig.entry.runtime_data.control
+    form = await mode_form(rig.hass, rig.entry.entry_id)  # shown while the run still runs
+    await unit.async_stop()
+    options = rig.hass.config_entries.options
+    menu = await options.async_configure(form["flow_id"], {**shown(form), "control_on": True})
+    refused = await options.async_configure(menu["flow_id"], {"next_step_id": "save"})
+    assert refused["step_id"] == "control_blocked"
+    assert refused["description_placeholders"]["first"].startswith("The plugin is restarting")
+    options.async_abort(refused["flow_id"])
+    with pytest.raises(ServiceValidationError) as raised:
+        await set_control(rig, True)
+    assert raised.value.translation_key == "blocked_control_restarting"
+    assert not control_on(rig)
+    assert rig.gateway.calls == []
+
+
+async def test_a_wish_kept_while_the_run_stops_is_refused(rig: Rig) -> None:
+    """Options to be stored that differ from the run's: the wish waits for a control step to
+    end, and the run's stop begins meanwhile — it cannot be kept, so it is refused."""
+    import asyncio
+
+    from custom_components.vtherm_smart_boiler.control import CONTROL_RESTARTING
+
+    await started(rig)
+    assert rig.entry is not None
+    unit = rig.entry.runtime_data.control
+    boiler = {**rig.entry.options["boiler"], "dhw_priority": False}
+    changed = {**rig.entry.options, "boiler": boiler}
+    async with unit._lock:  # a control step under way
+        switching = rig.hass.async_create_task(unit.async_switch_on(changed))
+        await asyncio.sleep(0)
+        stopping = rig.hass.async_create_task(unit.async_stop())
+        await asyncio.sleep(0)
+    assert await switching == [CONTROL_RESTARTING]
+    await stopping
+    assert not unit.enabled
+    assert rig.gateway.calls == []
+
+
+def test_options_that_cannot_be_read_control_nothing() -> None:
+    from custom_components.vtherm_smart_boiler.control import configuration_blockers
+
+    assert configuration_blockers({"signals": "unreadable"}) == ["no_write_path"]

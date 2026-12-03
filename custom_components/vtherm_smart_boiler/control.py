@@ -153,12 +153,14 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util.async_ import create_eager_task
 from homeassistant.util.unit_conversion import TemperatureConverter
 
+from .config import EntryConfig
 from .const import (
     BOILER_CALL_EVENT,
     CONTROL_TICK_SECONDS,
     DOMAIN,
     MQTT_DOMAIN,
     OPENTHERM_GW_DOMAIN,
+    reloaded_options,
     stored_flag,
 )
 from .control_config import (
@@ -746,12 +748,31 @@ TRANSIENT_BLOCKERS = frozenset(
 )
 # Blockers the change of the user's wish itself clears.
 CLEARED_BY_SWITCHING = frozenset({"control_error"})
+# O1 (I17.3): switching on refused because the unit's run is ending — a reload or a stop under
+# way: neither this run nor the next would take the wish. Only a refusal, never a blocker.
+CONTROL_RESTARTING = "control_restarting"
 # Latches that switching control off and on clears (answer O; decisions 4 and 6 of 0.2.3):
 # switching on is refused, with their text, only while control is on — with control off, on is
 # the second half of "off and on", and the next off and on clears the latch as for any other.
 CLEARED_BY_OFF_AND_ON = frozenset(
     {"heating_off_ignored", "heating_on_ignored", "relay_off_not_taken"}
 )
+
+
+def configuration_blockers(options: Mapping[str, Any]) -> list[str]:
+    """O1 (I17.3): the blockers the configuration in these entry options gives control, as the
+    run they start would find them; options that cannot be read control nothing."""
+    try:
+        config = EntryConfig.from_options(options)
+    except AttributeError, KeyError, TypeError, ValueError:
+        return ["no_write_path"]
+    return config_blockers(
+        config.control,
+        config.installation,
+        config.shared_signals,
+        signals=config.signals,
+        others=config.watched_entities,
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -1914,15 +1935,44 @@ class ControlUnit:
             passing |= CLEARED_BY_OFF_AND_ON
         return [blocker for blocker in self.blockers(now) if blocker not in passing]
 
-    async def async_keep_wish(self, enabled: bool) -> None:
+    async def async_switch_on(self, options: Mapping[str, Any]) -> list[str]:
+        """Control switched on — in the settings or by an automation — judged against
+        ``options``, the entry's options as they will be stored (O1, I17.3). Where this run runs
+        with them, and they are the ones stored, its own blockers judge, the run-time ones too,
+        and control is on at once. Otherwise — the save changes them, or a save still settling
+        has not reloaded the entry yet — this run, its options being replaced, takes nothing:
+        their configuration's blockers judge, and the wish is kept for the reload's run, which
+        judges every blocker of its own options before it takes the boiler, as after a restart.
+        A run that is ending switches nothing. The blockers that refuse it, the first shown;
+        none where control was switched on or the wish kept."""
+        if self.stopping:
+            return [CONTROL_RESTARTING]
+        now = dt_util.utcnow().timestamp()
+        running = reloaded_options(self._coordinator.options)
+        stored = reloaded_options(self._coordinator.config_entry.options)
+        if reloaded_options(options) == running == stored:
+            refused = self.blockers_for_on(now)
+            if not refused:
+                await self.async_set_enabled(True, now)
+            return refused
+        refused = configuration_blockers(options)
+        if refused:
+            return refused
+        if not await self.async_keep_wish(True):
+            return [CONTROL_RESTARTING]
+        return []
+
+    async def async_keep_wish(self, enabled: bool) -> bool:
         """The settings saved with other changes switch control: the reload that follows starts
         a new run, which takes the wish from the store and waits for its blockers as after a
-        restart; this run, on the options being replaced, does not act on it (I11.1)."""
+        restart; this run, on the options being replaced, does not act on it (I11.1). ``False``
+        where this run is ending: the wish could not be kept."""
         async with self._lock:
             if self._stopped or self._stopping:
-                return
+                return False
             self._next_wish = enabled
             await self._coordinator.async_save_control_now()
+            return True
 
     async def async_set_enabled(self, enabled: bool, now: float | None = None) -> bool:
         """Switch control on or off; switching off hands back at once. ``False`` where switching

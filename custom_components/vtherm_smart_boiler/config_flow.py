@@ -49,7 +49,6 @@ from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import selector
 from homeassistant.helpers.translation import async_get_translations
-from homeassistant.util import dt as dt_util
 
 from .config import (
     ANTI_CYCLING,
@@ -97,7 +96,6 @@ from .const import (
     LEVEL_SIMPLE,
     MONITOR,
     MQTT_DOMAIN,
-    NOT_RELOADED,
     OPENTHERM_GW_DOMAIN,
     PARAMETERS,
     READ_BACK_SIGNALS,
@@ -636,12 +634,6 @@ def mode_due(options: Mapping[str, Any]) -> bool:
     the mode panel asks (I15.4: the technology is the connection's, the hot-water priority the
     hot water's)."""
     return _stored_boiler(options).get(CONTROL_MODE) not in modes_offered(options)
-
-
-def _meaningful(options: Mapping[str, Any]) -> dict[str, Any]:
-    """The options a save reloads the entry for: all but the level of detail, which changes only
-    what the settings show (``__init__.py`` ``_async_options_updated``)."""
-    return {key: value for key, value in options.items() if key not in NOT_RELOADED}
 
 
 def _suggested_technology(boiler: Mapping[str, Any]) -> Any:
@@ -4963,8 +4955,10 @@ class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
     async def _async_apply_wish(self) -> ConfigFlowResult | None:
         """I11.1: the wish to control, applied as the switch applied it — off at once, with the
         safe hand-back (where the boiler does not take it, its alarm and repair issue say so);
-        on refused while a blocker that needs the user remains, its text shown. Saved with other
-        changes, on is kept for the reload's run, which waits for its blockers as after a
+        on refused while a blocker that needs the user remains, its text shown. O1 (I17.3): on
+        is judged against the options as this save stores them — saved with other changes, or
+        while an earlier save has not reloaded the entry yet, by their configuration's blockers,
+        then kept for the reload's run, which waits for every blocker of its own as after a
         restart: this run, its options being replaced, does not take the boiler."""
         wish, self._wish = self._wish, None
         unit = self._control_unit()
@@ -4973,14 +4967,10 @@ class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
         if not wish:
             await unit.async_set_enabled(False)
             return None
-        if _meaningful(self.options) != _meaningful(self.config_entry.options):
-            await unit.async_keep_wish(True)
-            return None
-        refused = unit.blockers_for_on(dt_util.utcnow().timestamp())
+        refused = await unit.async_switch_on(self._with_left())
         if refused:
             self._on_refused = refused
             return await self.async_step_control_blocked()
-        await unit.async_set_enabled(True)
         return None
 
     async def async_step_control_blocked(

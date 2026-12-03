@@ -159,6 +159,12 @@ def owes_hand_back(stored_control: object) -> bool:
     )
 
 
+def reloaded_options(options: Mapping[str, object]) -> dict[str, object]:
+    """The options a save reloads the entry for: all but ``NOT_RELOADED``. Two sets of options
+    equal here run the entry the same."""
+    return {key: value for key, value in options.items() if key not in NOT_RELOADED}
+
+
 def has_control_section(options: object) -> bool:
     """Whether the options hold a control section: a ``control`` mapping naming a write path,
     whether or not it can be parsed. Such an entry may have held the boiler — unless it is on its

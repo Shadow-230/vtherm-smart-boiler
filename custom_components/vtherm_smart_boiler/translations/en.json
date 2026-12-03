@@ -2892,6 +2892,9 @@
     "blocked_ha_starting": {
       "message": "Home Assistant is still starting: wait a moment. Other reasons: {count}; see Control state."
     },
+    "blocked_control_restarting": {
+      "message": "The plugin is restarting: switch control on again in a minute. Other reasons: {count}; see Control state."
+    },
     "blocked_vt_central_boiler_unknown": {
       "message": "Versatile Thermostat has not handed its thermostats over yet: wait until it has started them, or reload VT once if the plugin was added while VT ran. Other reasons: {count}; see Control state."
     },
