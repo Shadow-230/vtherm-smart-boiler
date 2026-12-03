@@ -2,7 +2,8 @@
 
 One setting with a day program — 21 °C from 06:00 to 22:00 and 17 °C otherwise, on the
 simulator's clock (UTC); test-only values — which a person may change by hand until the next
-program switch. It measures one room, the first zone's, and calls for heat with a switching
+program switch, or hold through them until it is put back on its program (J4's D1 and D2, L34).
+It measures one room, the first zone's, and calls for heat with a switching
 differential around its setting. It sends its demand to the gateway:
 
 - an OpenTherm thermostat sends its own CH bit and water setpoint (the boiler's own curve while
@@ -61,19 +62,27 @@ class WallThermostat:
     zone: int = 0  # the room it measures: the first zone's
     manual: float | None = None
     manual_period: int | None = None
+    held: bool = False  # the manual setting holds through the program's switches
     calling: bool = False
     room: float | None = None  # the room temperature it measured last
 
     def setpoint(self, t: float) -> float:
-        if self.manual is not None and self.manual_period == period(t):
+        if self.manual is not None and (self.held or self.manual_period == period(t)):
             return self.manual
         self.manual = self.manual_period = None
         return program(t)
 
-    def set_manual(self, t: float, value: float) -> None:
-        """Its setting changed by hand: it holds until the next program switch."""
+    def set_manual(self, t: float, value: float, hold: bool = False) -> None:
+        """Its setting changed by hand: it holds until the next program switch — or, held (a
+        thermostat's "permanent hold"), until it is changed or put back on its program."""
         self.manual = value
         self.manual_period = period(t)
+        self.held = hold
+
+    def resume_program(self) -> None:
+        """Back on its program at once: a manual setting, held or not, is dropped."""
+        self.manual = self.manual_period = None
+        self.held = False
 
     def update(self, t: float, room: float) -> None:
         self.room = room

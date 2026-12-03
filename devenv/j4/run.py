@@ -483,43 +483,73 @@ async def _read_back_again(r: Run, within: float) -> tuple[float, float | None]:
     return gone, None
 
 
+# L34 (J4 on qas 9924a54): with every write dropped or ignored, the boiler heats on the wall
+# thermostat's own call — which its program's 17 °C at night does not make, so D1 and D2 failed
+# by night and passed by day. The thermostat is set to call throughout, its setting held through
+# the program's switches, and put back on its program after. It measures the living room, which
+# the reset puts at its setpoint: its setting 1.5 K above it, as the day's 21 °C is 0.5 K above.
+WALL_CALLING = ZONES[0][1] + 1.5
+
+
+async def wall_calling(r: Run) -> None:
+    await r.sim("set_wall_setpoint", temperature=WALL_CALLING, hold=True)
+
+
+async def wall_program(r: Run) -> None:
+    await r.sim("set_wall_setpoint")
+
+
 async def D1(r: Run):
-    """a command never taken (dropped at the gateway): ignored from the start, not fought"""
-    await r.sim("ignore_writes", enabled=True, at="gateway")
-    t = time.time()
-    await r.switch(True)
-    await r.ha.wait(240)
-    r.check(await r.s("alarm_write_ignored") == "off", "no alarm before the counted sends (4 min)")
-    await r.ha.wait(520)
-    r.check(
-        await r.s("alarm_write_ignored") == "on", "write ignored alarm after them (by 12.7 min)"
-    )
-    r.check(await r.s("alarm_outside_change") == "off", "never another controller")
-    r.check(
-        await r.s("control_state") != "handed_back",
-        f"not handed back ({await r.s('control_state')})",
-    )
-    r.check(0 not in [v for k, v in r.cmds(t, "setpoint")], "nothing handed back")
-    n = len(r.cmds(t, "setpoint"))
-    await r.ha.wait(300)
-    r.check(len(r.cmds(t, "setpoint")) == n, "not sent again this session")
+    """a command never taken (dropped at the gateway): ignored from the start, not fought — the
+    wall thermostat calling, by day and by night"""
+    await wall_calling(r)
+    try:
+        await r.sim("ignore_writes", enabled=True, at="gateway")
+        t = time.time()
+        await r.switch(True)
+        await r.ha.wait(240)
+        r.check(
+            await r.s("alarm_write_ignored") == "off", "no alarm before the counted sends (4 min)"
+        )
+        await r.ha.wait(520)
+        r.check(
+            await r.s("alarm_write_ignored") == "on",
+            "write ignored alarm after them (by 12.7 min)",
+        )
+        r.check(await r.s("alarm_outside_change") == "off", "never another controller")
+        r.check(
+            await r.s("control_state") != "handed_back",
+            f"not handed back ({await r.s('control_state')})",
+        )
+        r.check(0 not in [v for k, v in r.cmds(t, "setpoint")], "nothing handed back")
+        n = len(r.cmds(t, "setpoint"))
+        await r.ha.wait(300)
+        r.check(len(r.cmds(t, "setpoint")) == n, "not sent again this session")
+    finally:
+        await wall_program(r)
 
 
 async def D2(r: Run):
-    """the boiler ignores what the gateway sends: not seen by the read-back (the real path's limit)"""
-    await r.sim("ignore_writes", enabled=True, at="boiler")
-    t = time.time()
-    await r.switch(True)
-    await r.ha.wait(900)
-    r.check(bool(r.cmds(t, "setpoint")), "setpoints sent")
-    r.check(
-        await r.s("alarm_write_ignored") == "off" and await r.s("alarm_outside_change") == "off",
-        "no alarm",
-    )
-    r.check(await r.s("control_state") != "handed_back", "not handed back")
-    r.note(
-        f"boiler's setpoint {await r.s('sensor.boiler_sim_ch_setpoint')} (its own curve at 3 °C: 42)"
-    )
+    """the boiler ignores what the gateway sends: not seen by the read-back (the real path's
+    limit) — the wall thermostat calling, by day and by night"""
+    await wall_calling(r)
+    try:
+        await r.sim("ignore_writes", enabled=True, at="boiler")
+        t = time.time()
+        await r.switch(True)
+        await r.ha.wait(900)
+        r.check(bool(r.cmds(t, "setpoint")), "setpoints sent")
+        r.check(
+            await r.s("alarm_write_ignored") == "off"
+            and await r.s("alarm_outside_change") == "off",
+            "no alarm",
+        )
+        r.check(await r.s("control_state") != "handed_back", "not handed back")
+        r.note(
+            f"boiler's setpoint {await r.s('sensor.boiler_sim_ch_setpoint')} (its own curve at 3 °C: 42)"
+        )
+    finally:
+        await wall_program(r)
 
 
 async def forget_control_memory(r: Run) -> None:

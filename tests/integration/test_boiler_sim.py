@@ -441,6 +441,11 @@ async def test_the_wall_thermostat_is_shown_on_the_gateways_thermostat_device(
     assert value(hass, ROOM_TEMPERATURE) not in ("unknown", "unavailable")
     await scenario(hass, "set_wall_setpoint", temperature=19)
     assert float(value(hass, ROOM_SETPOINT)) == 19.0
+    # L34: held through the program's switches, then back on the program.
+    await scenario(hass, "set_wall_setpoint", temperature=22, hold=True)
+    assert float(value(hass, ROOM_SETPOINT)) == 22.0
+    await scenario(hass, "set_wall_setpoint")
+    assert float(value(hass, ROOM_SETPOINT)) == 21.0
     await scenario(hass, "fail_signal", signal="thermostat_setpoint")
     assert value(hass, ROOM_SETPOINT) == "unavailable"
     assert value(hass, READ_BACK) != "unavailable"

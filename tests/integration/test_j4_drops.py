@@ -11,7 +11,8 @@ second drop steps aside at once — the plugin's rule, and what instance 1 showe
 to it. So D5 starts from a fresh control memory (``forget_control_memory``) and passes after D4
 and C6 as on its own.
 
-I17.5: C5, the setpoint sent again as the gateway comes back from its reset (L35)."""
+I17.5: C5, the setpoint sent again as the gateway comes back from its reset (L35); D1 and D2 by
+night, the wall thermostat set to call (L34)."""
 
 # The fixtures ``rig`` and ``runner`` are imported by name: each test's parameter of that name is
 # the fixture pytest injects, not a redefinition.
@@ -21,6 +22,7 @@ from __future__ import annotations
 
 import sys
 import time
+from datetime import datetime
 from itertools import pairwise
 from typing import Any
 
@@ -28,7 +30,7 @@ import pytest
 from homeassistant.util import dt as dt_util
 
 from .j4_inprocess import InProcessHA, Runs, in_sequence, passed, runner  # noqa: F401
-from .test_acceptance import Rig, rig  # noqa: F401
+from .test_acceptance import CH_ENABLED, START, Rig, rig, start  # noqa: F401
 
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
 
@@ -290,3 +292,97 @@ async def test_c5_counted_from_the_read_misses_that_resend(
     (fail,) = [n for n in r.notes if n.startswith("FAIL")]
     assert fail.startswith("FAIL the gateway back"), r.notes
     assert "sent again 2" in fail or "sent again 3" in fail, r.notes  # the keep-alive's
+
+
+# --- L34 (I17.5): D1 and D2 by night ------------------------------------------------------------
+
+NIGHT = START.replace(hour=23)  # the wall thermostat's program at 17 °C: it does not call
+SWITCH = START.replace(hour=21, minute=55)  # five minutes before its program's switch to 17 °C
+
+
+async def _with_the_wall(
+    at: datetime,
+    rig: Rig,
+    runner: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    clients: tuple[Any, Any],
+    admin: tuple[Any, Any],
+) -> Runs:
+    """D1 then D2 on instance 1's base with its OpenTherm wall thermostat (its program 21 °C by
+    day, 17 °C by night) and the gateway's read-back of heating enabled, starting at ``at``."""
+    rig.freezer.move_to(at)
+
+    async def started(rig: Rig) -> None:
+        await start(
+            rig,
+            sim={"wall_thermostat": "opentherm"},
+            entry_options={"level": "advanced"},
+            ch_confirmed_entity=CH_ENABLED,
+            alarm_reactions={"write_ignored": "info"},
+        )
+
+    _ha, done = await in_sequence(
+        ("D1", "D2"), rig, runner, monkeypatch, clients, admin, started=started
+    )
+    return done
+
+
+@pytest.mark.parametrize("at", [NIGHT, SWITCH], ids=["night", "across_the_switch"])
+async def test_d1_and_d2_by_night_with_the_wall_thermostat_calling(
+    at: datetime,
+    rig: Rig,
+    runner: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    hass_client_no_auth: Any,
+    hass_ws_client: Any,
+    hass_admin_user: Any,
+    hass_admin_credential: Any,
+) -> None:
+    """L34 (J4 on qas 9924a54): every write dropped (D1) or ignored (D2), the boiler heats on
+    the wall thermostat's own call. D1 and D2 set it to call, held through its program's
+    switches: both pass by night and across the switch to the night's 17 °C, and the thermostat
+    is back on its program after."""
+    done = await _with_the_wall(
+        at,
+        rig,
+        runner,
+        monkeypatch,
+        (hass_client_no_auth, hass_ws_client),
+        (hass_admin_user, hass_admin_credential),
+    )
+    for sid in ("D1", "D2"):
+        passed(done, sid)
+    wall = rig.sim.wall
+    assert wall is not None
+    assert (wall.manual, wall.held) == (None, False)
+
+
+async def test_d1_and_d2_by_night_on_the_program_hand_back(
+    rig: Rig,
+    runner: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    hass_client_no_auth: Any,
+    hass_ws_client: Any,
+    hass_admin_user: Any,
+    hass_admin_credential: Any,
+) -> None:
+    """What the bench showed, and why: the wall thermostat left on its program, by night it does
+    not call; "heating on" is never taken, and decision 4 of 0.2.3 hands back — as designed."""
+    runner("run")
+    run = sys.modules["run"]
+
+    async def on_its_program(r: Any) -> None:
+        return None
+
+    monkeypatch.setattr(run, "wall_calling", on_its_program)
+    done = await _with_the_wall(
+        NIGHT,
+        rig,
+        runner,
+        monkeypatch,
+        (hass_client_no_auth, hass_ws_client),
+        (hass_admin_user, hass_admin_credential),
+    )
+    for sid in ("D1", "D2"):
+        failed = [n for n in done[sid][1].notes if n.startswith("FAIL")]
+        assert any(n.startswith("FAIL not handed back") for n in failed), (sid, failed)

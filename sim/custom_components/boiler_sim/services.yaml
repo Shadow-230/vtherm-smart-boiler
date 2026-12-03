@@ -431,12 +431,15 @@ set_lockout:
           max: 3600
 set_wall_setpoint:
   name: Set the wall thermostat by hand
-  description: The wall thermostat's setting changed by hand, as a person at the thermostat does.
+  description: >-
+    The wall thermostat's setting changed by hand, as a person at the thermostat does: until its
+    program's next switch, or held through its switches. Without a temperature, the thermostat
+    goes back to its program.
   fields:
     temperature:
       name: Temperature
-      description: The room setpoint in °C.
-      required: true
+      description: The room setpoint in °C; leave it out to go back to the program.
+      required: false
       example: 20
       selector:
         number:
@@ -444,6 +447,13 @@ set_wall_setpoint:
           max: 30
           step: 0.5
           unit_of_measurement: "°C"
+    hold:
+      name: Hold
+      description: Hold the setting through the program's switches until it is changed again.
+      required: false
+      example: true
+      selector:
+        boolean:
 set_fault:
   name: Set a boiler fault
   description: >-
