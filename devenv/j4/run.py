@@ -440,14 +440,16 @@ async def C5(r: Run):
     await r.ha.wait(TRACE)
     t = time.time()
     await r.sim("reset_gateway")
-    back = await r.ha.until(lambda: _read_back_known(r), 60, 1)
-    t_back = time.time()
+    gone, t_back = await _read_back_again(r, 60)
     await r.ha.wait(25)
-    sp = r.ha.since(t_back, "setpoint")
-    delay = sp and round(sp[0][0] - t_back, 1)
+    # L35 (J4 on qas 9924a54): the plugin sent the setpoint again in the very second the gateway
+    # came back, before the runner had read the read-back known: the sends count from the last
+    # read that still found it unknown.
+    sp = r.ha.since(gone, "setpoint") if t_back is not None else []
+    delay = sp and t_back is not None and round(sp[0][0] - t_back, 1)
     r.check(
-        bool(sp) and sp[0][0] - t_back <= 12,
-        f"the gateway back {back and round(back)} s after the reset; sent again {delay} s after it (one control step: 10 s)",
+        t_back is not None and bool(sp) and sp[0][0] - t_back <= 12,
+        f"the gateway back {t_back and round(t_back - t)} s after the reset; sent again {delay} s after it was read back (one control step: 10 s)",
     )
     r.check(await r.override(), "override held again")
     await r.ha.wait(60)
@@ -464,6 +466,21 @@ async def _read_back_known(r: Run) -> bool:
         "unavailable",
         "unknown",
     )
+
+
+async def _read_back_again(r: Run, within: float) -> tuple[float, float | None]:
+    """The gateway's read-back known again after its reset, read every second: when the last
+    read that found it unknown was asked — the gateway came back after that — and when it was
+    found known (``None`` after ``within`` seconds). A read takes its time over the network, so
+    what the plugin sent as the gateway came back can come before the read that finds it."""
+    start = gone = time.time()
+    while time.time() - start < within:
+        asked = time.time()
+        if await _read_back_known(r):
+            return gone, time.time()
+        gone = asked
+        await r.ha.wait(1)
+    return gone, None
 
 
 async def D1(r: Run):

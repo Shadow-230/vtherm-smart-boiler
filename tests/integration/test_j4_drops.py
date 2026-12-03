@@ -9,7 +9,9 @@ three times: the first is a lost command, resent; the second within the hour is 
 controller's, rewritten once; the third steps aside. After D4 the day's rewrite is spent, so D5's
 second drop steps aside at once — the plugin's rule, and what instance 1 showed. C6 adds nothing
 to it. So D5 starts from a fresh control memory (``forget_control_memory``) and passes after D4
-and C6 as on its own."""
+and C6 as on its own.
+
+I17.5: C5, the setpoint sent again as the gateway comes back from its reset (L35)."""
 
 # The fixtures ``rig`` and ``runner`` are imported by name: each test's parameter of that name is
 # the fixture pytest injects, not a redefinition.
@@ -17,54 +19,20 @@ and C6 as on its own."""
 
 from __future__ import annotations
 
-import asyncio
 import sys
 import time
 from itertools import pairwise
 from typing import Any
 
 import pytest
-from aiohttp.web import WebSocketResponse
-from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 
-from custom_components.vtherm_smart_boiler.diagnostics import async_get_config_entry_diagnostics
-
-from .harness import VT_HELPER
-from .j4_inprocess import InProcessHA, runner, set_up_api  # noqa: F401
-from .test_acceptance import Rig, rig, start  # noqa: F401
+from .j4_inprocess import InProcessHA, Runs, in_sequence, passed, runner  # noqa: F401
+from .test_acceptance import Rig, rig  # noqa: F401
 
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
 
 LOWEST = 20.0  # instance 1's lowest water: the hand-back's first value (the runner's ``SAFE``)
-
-
-class _RigAsyncio:
-    """``asyncio`` as the runner's ``run`` uses it, its sleeps on the rig's clock: on a test
-    instance the time passes while the runner waits for an entry to reload."""
-
-    def __init__(self, rig: Rig) -> None:
-        self._rig = rig
-
-    def __getattr__(self, name: str) -> Any:
-        return getattr(asyncio, name)
-
-    async def sleep(self, seconds: float) -> None:
-        await self._rig.advance(seconds)
-
-
-class _OverTheNetwork(InProcessHA):
-    """The runner's ``HA`` whose every action takes a second, as over the network: on the
-    frozen clock a moment the runner takes just after an action would be the action's own, and
-    what it set off would look later than it (D4's ``t`` after its other controller stops)."""
-
-    async def call(self, domain: str, service: str, **data: Any) -> dict | None:
-        result = await super().call(domain, service, **data)
-        await self.rig.advance(1.0, step=1.0)
-        return result
-
-
-Runs = dict[str, tuple[float, Any, dict[str, Any]]]
 
 
 async def _in_sequence(
@@ -75,38 +43,8 @@ async def _in_sequence(
     clients: tuple[Any, Any],
     admin: tuple[Any, Any],
 ) -> tuple[InProcessHA, Runs]:
-    """The scenarios one after another on one instance, each between the runner's resets, as its
-    main loop runs them — with when each began, and the day's rewrites the diagnostics show after
-    it; instance 1's base with VT's central boiler on the harness's helper. The clock moves on in
-    steps no client reads between, so the WebSocket
-    server's heartbeat would close the runner's connection for a pong never read (a real runner
-    reads all the while): none here, as in ``test_j4_tank.py``."""
-    opened = WebSocketResponse.__init__
-
-    def without_heartbeat(self: WebSocketResponse, *args: Any, **kwargs: Any) -> None:
-        opened(self, *args, **{**kwargs, "heartbeat": None})
-
-    monkeypatch.setattr(WebSocketResponse, "__init__", without_heartbeat)
-    await set_up_api(rig.hass)
-    assert await async_setup_component(rig.hass, "j4_faults", {})
-    await start(rig, entry_options={"level": "advanced"})  # as the setup script makes it
-    ha = await _OverTheNetwork(rig, *admin).open(*clients)
-    runner("run")
-    run = sys.modules["run"]
-    monkeypatch.setitem(run.BASE_GATEWAY, "vt_boiler_helper", VT_HELPER)
-    monkeypatch.setattr(run, "asyncio", _RigAsyncio(rig))
-    done: Runs = {}
-    for sid in sids:
-        r = run.Run(ha, await ha.entities())
-        await r.reset()
-        began = time.time()
-        await run.SCENARIOS[sid](r)
-        await r.zones_enabled()
-        await r.reset()
-        assert rig.entry is not None
-        shown = await async_get_config_entry_diagnostics(rig.hass, rig.entry)
-        done[sid] = (began, r, shown["control"]["rewrites"])
-    return ha, done
+    """The scenarios one after another on instance 1's base (``j4_inprocess.in_sequence``)."""
+    return await in_sequence(sids, rig, runner, monkeypatch, clients, admin)
 
 
 def _rewritten_during(done: Runs, sid: str, until: float) -> bool:
@@ -117,11 +55,6 @@ def _rewritten_during(done: Runs, sid: str, until: float) -> bool:
     used = dt_util.parse_datetime(rewrite["used_at"])
     assert used is not None
     return done[sid][0] <= used.timestamp() < until
-
-
-def _passed(done: Runs, sid: str) -> None:
-    r = done[sid][1]
-    assert r.ok, (sid, r.notes)
 
 
 async def test_d5_after_d4_and_c6_counts_its_own_drops(
@@ -147,7 +80,7 @@ async def test_d5_after_d4_and_c6_counts_its_own_drops(
         (hass_admin_user, hass_admin_credential),
     )
     for sid in ("D4", "C6", "D5"):
-        _passed(done, sid)
+        passed(done, sid)
     # D5's session, from its first command to its step aside (the hand-back's lowest water).
     sent = ha.since(done["D5"][0])
     aside = next(t for t, k, v in sent if k == "setpoint" and v == LOWEST)
@@ -185,7 +118,7 @@ async def test_d5_inherits_the_day_s_rewrite_d4_spent(
         (hass_client_no_auth, hass_ws_client),
         (hass_admin_user, hass_admin_credential),
     )
-    _passed(done, "D4")
+    passed(done, "D4")
     notes = done["D5"][1].notes
     failed = [n for n in notes if n.startswith("FAIL")]
     assert [n.split(":")[0] for n in failed] == [
@@ -218,8 +151,142 @@ async def test_d3_and_d6_after_d4_each_make_their_own_rewrite(
         (hass_admin_user, hass_admin_credential),
     )
     for sid in ("D4", "D3", "D6"):
-        _passed(done, sid)
+        passed(done, sid)
     assert _rewritten_during(done, "D4", done["D3"][0])
     assert _rewritten_during(done, "D3", done["D6"][0])
     assert _rewritten_during(done, "D6", time.time())
     assert done["D6"][2]["setpoint"]["spent"] is True
+
+
+# --- L35 (I17.5): C5, the setpoint sent again as the gateway comes back -------------------------
+
+READ_S = 0.5  # a state read's way back over the network
+
+
+class _SlowReads(InProcessHA):
+    """The runner's ``HA`` whose actions take a second and whose state reads come back half a
+    second after Home Assistant read them, as over the network."""
+
+    async def call(self, domain: str, service: str, **data: Any) -> dict | None:
+        result = await super().call(domain, service, **data)
+        await self.rig.advance(1.0, step=1.0)
+        return result
+
+    async def state(self, entity_id: str) -> dict | None:
+        found = await super().state(entity_id)
+        await self.rig.advance(READ_S, step=READ_S)
+        return found
+
+
+def _read_back_after_the_resend(rig: Rig, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The order the bench showed (09:07:02): the plugin's resend first, the runner's read that
+    finds the gateway's read-back known after it. The plugin sends at its next 10-s step once
+    the gateway is back, which here may fall in the same second or up to a step later: the
+    runner sees the read-back known only once the plugin has sent to the gateway back."""
+    from custom_components.boiler_sim.simulation import GATEWAY_RESET_S
+
+    run = sys.modules["run"]
+    known = run._read_back_known
+
+    async def after_the_resend(r: Any) -> bool:
+        resets = [t for t, kind, _v in rig.gateway() if kind == "reset"]
+        back = resets[-1] + GATEWAY_RESET_S if resets else None
+        resent = back is not None and any(t >= back for t, _k, _v in rig.gateway("setpoint"))
+        return resent and bool(await known(r))
+
+    monkeypatch.setattr(run, "_read_back_known", after_the_resend)
+
+
+async def _c5(
+    rig: Rig,
+    runner: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    clients: tuple[Any, Any],
+    admin: tuple[Any, Any],
+) -> Any:
+    """C5 on instance 1's base, its reads over the network; the run, with its notes."""
+    _ha, done = await in_sequence(
+        ("C5",), rig, runner, monkeypatch, clients, admin, ha_class=_SlowReads
+    )
+    return done["C5"][1]
+
+
+async def test_c5_on_the_gateway_reset(
+    rig: Rig,
+    runner: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    hass_client_no_auth: Any,
+    hass_ws_client: Any,
+    hass_admin_user: Any,
+    hass_admin_credential: Any,
+) -> None:
+    """C5 as written: the gateway reset, the setpoint sent again within a control step of its
+    return, the override held again, no hand-back, no alarm."""
+    r = await _c5(
+        rig,
+        runner,
+        monkeypatch,
+        (hass_client_no_auth, hass_ws_client),
+        (hass_admin_user, hass_admin_credential),
+    )
+    assert r.ok, r.notes
+
+
+async def test_c5_counts_a_resend_made_before_the_read_back_is_seen(
+    rig: Rig,
+    runner: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    hass_client_no_auth: Any,
+    hass_ws_client: Any,
+    hass_admin_user: Any,
+    hass_admin_credential: Any,
+) -> None:
+    """L35 (J4 on qas 9924a54): the plugin sent the lost setpoint again before the runner's read
+    found the gateway's read-back known. C5 counts the sends from the last read that still found
+    it unknown, so it finds that resend — before the read — and passes."""
+    runner("run")
+    _read_back_after_the_resend(rig, monkeypatch)
+    r = await _c5(
+        rig,
+        runner,
+        monkeypatch,
+        (hass_client_no_auth, hass_ws_client),
+        (hass_admin_user, hass_admin_credential),
+    )
+    assert r.ok, r.notes
+    (shown,) = [n for n in r.notes if n.startswith("ok   the gateway back")]
+    assert "; sent again -" in shown, shown
+
+
+async def test_c5_counted_from_the_read_misses_that_resend(
+    rig: Rig,
+    runner: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    hass_client_no_auth: Any,
+    hass_ws_client: Any,
+    hass_admin_user: Any,
+    hass_admin_credential: Any,
+) -> None:
+    """What the bench showed, and why: counted from the read that found the gateway back, as
+    before, that resend is missed and the next is the keep-alive's, 30 s on — "sent again within
+    12 s" fails, though the plugin sent it at once."""
+    runner("run")
+    _read_back_after_the_resend(rig, monkeypatch)
+    run = sys.modules["run"]
+    found = run._read_back_again
+
+    async def from_the_read(r: Any, within: float) -> tuple[float, float | None]:
+        _gone, back = await found(r, within)
+        return (back if back is not None else time.time()), back
+
+    monkeypatch.setattr(run, "_read_back_again", from_the_read)
+    r = await _c5(
+        rig,
+        runner,
+        monkeypatch,
+        (hass_client_no_auth, hass_ws_client),
+        (hass_admin_user, hass_admin_credential),
+    )
+    (fail,) = [n for n in r.notes if n.startswith("FAIL")]
+    assert fail.startswith("FAIL the gateway back"), r.notes
+    assert "sent again 2" in fail or "sent again 3" in fail, r.notes  # the keep-alive's
