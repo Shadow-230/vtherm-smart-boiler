@@ -558,7 +558,8 @@ async def forget_control_memory(r: Run) -> None:
     day's one rewrite after another controller across sessions and restarts (decision 6), so a
     scenario that counts up to it would inherit an earlier one's — D5 after D4 stepped aside at
     its second drop (O2, J4 of 2026-12-02) — and D3 and D6 would step aside without their
-    rewrite."""
+    rewrite. The curve's outdoor mean is kept there too (I12.22): U1 and U2 start theirs at
+    their own outdoor temperature (L32)."""
     if await r.s("control") == "on":
         await r.switch(False)
         await r.ha.wait(10)

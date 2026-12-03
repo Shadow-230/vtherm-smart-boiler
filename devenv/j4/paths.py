@@ -17,7 +17,16 @@ from typing import Any
 
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
 from options import VT_OFF_HOLD_S
-from run import _NO_PLUGIN_DELAY, SCENARIOS, ZONES, NotRun, Run, main, period_path
+from run import (
+    _NO_PLUGIN_DELAY,
+    SCENARIOS,
+    ZONES,
+    NotRun,
+    Run,
+    forget_control_memory,
+    main,
+    period_path,
+)
 from walk import save_options
 
 RELAY = "switch.boiler_sim_relay"
@@ -887,7 +896,8 @@ async def N8(r: Run):
 async def U1(r: Run, outdoor: float = -5.0, emitters: tuple[str, ...] = ("underfloor",) * 3):
     """underfloor heating on an unmixed loop, the circuit's maximum 40 °C below what the curve
     asks at −5 °C: every setpoint held at the maximum, said so; the measured flow over it by
-    the boiler's stop hysteresis at most; the too-hot alarm (45 °C, pre-filled) stays off"""
+    the boiler's stop hysteresis at most; the too-hot alarm (45 °C, pre-filled) stays off — the
+    curve's outdoor mean starting at the scenario's temperature"""
     underfloor = [
         f"climate.{zone}"
         for (zone, _t), e in zip(ZONES, emitters, strict=True)
@@ -898,6 +908,12 @@ async def U1(r: Run, outdoor: float = -5.0, emitters: tuple[str, ...] = ("underf
         # room VT counts for its central boiler (I12.11).
         await options_walk(r, {"circuit": {"max_flow": 40, "underfloor": underfloor}})
         await r.sim("set_outdoor", temperature=outdoor)
+        # L32 (J4 on qas 9924a54): the curve follows the lower of the outdoor temperature and its
+        # mean, kept across reloads (I12.22) and over 12 h for an underfloor circuit (I13.8): U2
+        # at +5 °C after U1 at −5 °C still read 2.0–2.4 °C, and the water rightly stopped at the
+        # maximum. The control memory is forgotten with the outdoor temperature already set, so
+        # the mean starts there, whatever ran before.
+        await forget_control_memory(r)
         await rooms_call(r, True)
         await r.switch(True)
         t = time.time()
@@ -913,6 +929,11 @@ async def U1(r: Run, outdoor: float = -5.0, emitters: tuple[str, ...] = ("underf
             )
         sp = [v for k, v in entity_cmds(r, t) if k == "setpoint"]
         alarm = await r.st("alarm_circuit_too_hot")
+        mean = await r.attr("curve_outdoor", "mean")
+        r.check(
+            isinstance(mean, int | float) and abs(mean - outdoor) <= 0.5,
+            f"the curve's outdoor mean at the scenario's {outdoor} °C: {mean}",
+        )
         r.check(
             bool(sp) and max(sp) <= 40.0,
             f"setpoints within the maximum: max {max(sp, default=None)}",
