@@ -503,8 +503,26 @@ async def D2(r: Run):
     )
 
 
+async def forget_control_memory(r: Run) -> None:
+    """The plugin's control memory forgotten, the rest of its stores kept: the control store
+    emptied and the entry started again (``j4_faults.restart_with_stores``). The guards keep the
+    day's one rewrite after another controller across sessions and restarts (decision 6), so a
+    scenario that counts up to it would inherit an earlier one's — D5 after D4 stepped aside at
+    its second drop (O2, J4 of 2026-12-02) — and D3 and D6 would step aside without their
+    rewrite."""
+    if await r.s("control") == "on":
+        await r.switch(False)
+        await r.ha.wait(10)
+    await r.ha.call("j4_faults", "restart_with_stores", control={})
+    await r.ha.wait(30)
+    r.ent.update(await r.ha.entities())
+
+
 async def D3(r: Run):
-    """another controller: rewritten once, then the safe hand-back and the latch, no fight"""
+    """another controller: rewritten once, then the safe hand-back and the latch, no fight — from
+    a fresh control memory, as the day's one rewrite another scenario spent (D4, D5, D6) would
+    leave none to make"""
+    await forget_control_memory(r)
     await r.switch(True)
     await r.ha.wait(60)
     await r.sim("force_setpoint", value=62)
@@ -519,20 +537,6 @@ async def D3(r: Run):
     t = time.time()
     await r.ha.wait(120)
     r.check(r.cmds(t, "setpoint") == [], "no fight")
-
-
-async def forget_control_memory(r: Run) -> None:
-    """The plugin's control memory forgotten, the rest of its stores kept: the control store
-    emptied and the entry started again (``j4_faults.restart_with_stores``). The guards keep the
-    day's one rewrite after another controller across sessions and restarts (decision 6), so a
-    scenario that counts up to it would inherit an earlier one's — D5 after D4 stepped aside at
-    its second drop (O2, J4 of 2026-12-02)."""
-    if await r.s("control") == "on":
-        await r.switch(False)
-        await r.ha.wait(10)
-    await r.ha.call("j4_faults", "restart_with_stores", control={})
-    await r.ha.wait(30)
-    r.ent.update(await r.ha.entities())
 
 
 async def D5(r: Run):
@@ -570,7 +574,9 @@ async def D5(r: Run):
 
 
 async def D6(r: Run):
-    """a flat setpoint clipped at the gateway: judged another controller"""
+    """a flat setpoint clipped at the gateway: judged another controller — from a fresh control
+    memory, as for D3"""
+    await forget_control_memory(r)
     await r.switch(True)
     await r.ha.wait(TRACE)
     await r.sim("clip_setpoint", value=38, at="gateway")

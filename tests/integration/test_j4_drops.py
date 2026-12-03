@@ -26,6 +26,9 @@ from typing import Any
 import pytest
 from aiohttp.web import WebSocketResponse
 from homeassistant.setup import async_setup_component
+from homeassistant.util import dt as dt_util
+
+from custom_components.vtherm_smart_boiler.diagnostics import async_get_config_entry_diagnostics
 
 from .harness import VT_HELPER
 from .j4_inprocess import InProcessHA, runner, set_up_api  # noqa: F401
@@ -61,7 +64,7 @@ class _OverTheNetwork(InProcessHA):
         return result
 
 
-Runs = dict[str, tuple[float, Any]]
+Runs = dict[str, tuple[float, Any, dict[str, Any]]]
 
 
 async def _in_sequence(
@@ -73,8 +76,9 @@ async def _in_sequence(
     admin: tuple[Any, Any],
 ) -> tuple[InProcessHA, Runs]:
     """The scenarios one after another on one instance, each between the runner's resets, as its
-    main loop runs them — with when each began; instance 1's base with VT's central boiler on the
-    harness's helper. The clock moves on in steps no client reads between, so the WebSocket
+    main loop runs them — with when each began, and the day's rewrites the diagnostics show after
+    it; instance 1's base with VT's central boiler on the harness's helper. The clock moves on in
+    steps no client reads between, so the WebSocket
     server's heartbeat would close the runner's connection for a pong never read (a real runner
     reads all the while): none here, as in ``test_j4_tank.py``."""
     opened = WebSocketResponse.__init__
@@ -99,8 +103,20 @@ async def _in_sequence(
         await run.SCENARIOS[sid](r)
         await r.zones_enabled()
         await r.reset()
-        done[sid] = (began, r)
+        assert rig.entry is not None
+        shown = await async_get_config_entry_diagnostics(rig.hass, rig.entry)
+        done[sid] = (began, r, shown["control"]["rewrites"])
     return ha, done
+
+
+def _rewritten_during(done: Runs, sid: str, until: float) -> bool:
+    """The setpoint's one rewrite, as the diagnostics show it after ``sid``, made during it."""
+    rewrite = done[sid][2]["setpoint"]
+    if rewrite is None:
+        return False
+    used = dt_util.parse_datetime(rewrite["used_at"])
+    assert used is not None
+    return done[sid][0] <= used.timestamp() < until
 
 
 def _passed(done: Runs, sid: str) -> None:
@@ -179,3 +195,31 @@ async def test_d5_inherits_the_day_s_rewrite_d4_spent(
     ], notes
     assert "ok   stepped aside: handed_back ['outside_change']" in notes
     assert "ok   no fight" in notes
+
+
+async def test_d3_and_d6_after_d4_each_make_their_own_rewrite(
+    rig: Rig,
+    runner: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    hass_client_no_auth: Any,
+    hass_ws_client: Any,
+    hass_admin_user: Any,
+    hass_admin_credential: Any,
+) -> None:
+    """D3 and D6 start from a fresh control memory too: after D4 has spent the day's rewrite,
+    each still writes again once before it steps aside — the diagnostics show the rewrite made
+    during it — and passes."""
+    _ha, done = await _in_sequence(
+        ("D4", "D3", "D6"),
+        rig,
+        runner,
+        monkeypatch,
+        (hass_client_no_auth, hass_ws_client),
+        (hass_admin_user, hass_admin_credential),
+    )
+    for sid in ("D4", "D3", "D6"):
+        _passed(done, sid)
+    assert _rewritten_during(done, "D4", done["D3"][0])
+    assert _rewritten_during(done, "D3", done["D6"][0])
+    assert _rewritten_during(done, "D6", time.time())
+    assert done["D6"][2]["setpoint"]["spent"] is True
