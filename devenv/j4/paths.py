@@ -525,7 +525,7 @@ async def R13(r: Run):
         )
         await rooms_call(r, False)
         t2 = time.time()
-        await r.ha.wait(540 + VT_OFF_HOLD_S)  # VT's valves close, the hold, then two repeats
+        await r.ha.wait(630 + VT_OFF_HOLD_S)  # 660 s with the 30-s hold: VT, the hold, two repeats
         c = relay_cmds(r, t2)
         r.check(c[-3:] == [False, False, False], f'"off" repeated too: {c}')
         r.check(await r.s("alarm_outside_change") == "off", "no outside change")

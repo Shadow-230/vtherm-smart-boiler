@@ -345,3 +345,26 @@ async def test_units_changed_while_the_plugin_did_not_run_are_not_guessed(
     check = coordinator.outdoor_check(dt_util.utcnow().timestamp())
     assert check is not None
     assert check.status is OutdoorStatus.OK
+
+
+async def test_an_entity_first_seen_after_the_setup_is_resumed_from_the_last_run(
+    hass: HomeAssistant, freezer: Any, hass_storage: dict[str, Any]
+) -> None:
+    """At a start an entity's integration may come up after the plugin's: its first state since
+    the setup is taken as its unit since the last run saw it — the time between unknown where
+    it changed — not as a change at that moment."""
+    boiler, entry = await _set_up_in_celsius(hass, freezer, timedelta(hours=1))
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    stopped = dt_util.utcnow().timestamp()
+    entity = boiler.entity(Signal.OUTDOOR)
+    hass.states.async_remove(entity)
+    freezer.tick(timedelta(minutes=10))
+    await _set_up_again(hass, entry)
+    freezer.tick(timedelta(minutes=5))
+    first = dt_util.utcnow().timestamp()
+    hass.states.async_set(entity, "37.4", {"unit_of_measurement": "°F"})
+    await hass.async_block_till_done()
+    seen = entry.runtime_data.units_seen[entity]
+    assert seen.unit_at(stopped - 60.0) == "°C"
+    assert seen.unit_at(stopped + 60.0) is None
+    assert seen.unit_at(first) == "°F"

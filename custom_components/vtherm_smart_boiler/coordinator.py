@@ -524,6 +524,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         # the last moment the last run saw them — a recorded state is read back in its unit then.
         self.units_seen: dict[str, UnitsSeen] = {}
         self._units_seen_at: float | None = None
+        self._units_resumed: set[str] = set()  # the entities seen since this setup
         self._gap_from: float | None = None  # where the recorder was read from after the copy
         # What was recorded live since setup, kept until the recorder's history is merged in
         # (``_merge_older``): each followed state — and the control unit's state — as it came.
@@ -694,11 +695,6 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         # then, the copy of it too, is what a full read gives.
         self._live = []
         for entity_id in self._history_entities():
-            unit = _stated_unit(self.hass.states.get(entity_id))
-            if unit is not None and entity_id != self.config.weather:
-                seen = self.units_seen.get(entity_id, UnitsSeen())
-                self.units_seen[entity_id] = seen.resumed(self._units_seen_at, now, unit)
-        for entity_id in self._history_entities():
             state = self.hass.states.get(entity_id)
             if state is not None:
                 at = known_again_from(state.last_updated.timestamp(), self.down)
@@ -866,6 +862,10 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 _LOGGER.warning("Ignoring an unreadable stored value for %s", key)
         self.fit_since = _fit_since(stored.get("fit_since"), now)
         self.units_seen, self._units_seen_at = _units_seen(stored.get("units_seen"))
+        for entity_id in self._history_entities():
+            # I17.2: each entity's unit now against the last one seen, at the same ``now`` the
+            # downtime ending now ends at; an entity with no state yet, at its first one.
+            self._note_unit(entity_id, self.hass.states.get(entity_id), now)
         self.long_run_totals = _totals(stored.get("long_runs"))
         self._reach = _reach(stored.get("reach"))
         self._loaded = True
@@ -1771,13 +1771,20 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
 
     def _note_unit(self, entity_id: str, state: State | None, t: float) -> None:
         """I17.2: the unit a live state states, where it is another than the last one seen —
-        stored soon, so a reload or a restart reads the recorder by it. The weather is read
-        back with its attributes; a state stating no unit changes nothing."""
+        stored soon, so a reload or a restart reads the recorder by it. An entity's first one
+        since this setup is taken as its unit since the last run saw it, a change in between
+        leaving that time unknown (``UnitsSeen.resumed``): its integration may come up after
+        the plugin's at a start. The weather is read back with its attributes; a state stating
+        no unit changes nothing."""
         unit = _stated_unit(state)
         if unit is None or entity_id == self.config.weather:
             return
         seen = self.units_seen.get(entity_id)
-        noted = (seen or UnitsSeen()).note(t, unit)
+        if entity_id in self._units_resumed:
+            noted = (seen or UnitsSeen()).note(t, unit)
+        else:
+            self._units_resumed.add(entity_id)
+            noted = (seen or UnitsSeen()).resumed(self._units_seen_at, t, unit)
         if noted is seen:
             return
         self.units_seen[entity_id] = noted
