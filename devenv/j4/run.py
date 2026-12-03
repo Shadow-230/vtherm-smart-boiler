@@ -20,6 +20,7 @@ import traceback
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
 import contextlib
 from itertools import pairwise
+from urllib.parse import quote
 
 import history_copy
 from lib import CONTAINER, HA, ROLE_ENTITY, ROOT, SIGNALS, ssh
@@ -1773,14 +1774,24 @@ async def E6(r: Run):
         await r.sim("set_outdoor", temperature=3.0)
 
 
-async def history(r: Run, entity_id: str, since: float) -> list[tuple[float, str]]:
-    """An entity's states since a minute before ``since``, as the recorder kept them: (when, on
-    the instance's clock; state)."""
-    start = dt.datetime.fromtimestamp(since - 60, dt.UTC).isoformat()
-    _s, h = await r.ha.rest(
-        "GET",
-        f"/api/history/period/{start}?filter_entity_id={entity_id}&minimal_response&no_attributes",
+def period_path(entity_id: str, start: float, end: float) -> str:
+    """The recorder's states of one entity from ``start`` to ``end`` (Unix times), its first the
+    state at ``start``. Home Assistant answers a period with no end time for one day from its
+    start: Z8's read of the week found nothing (L31, J4 on qas 9924a54), so the end is always
+    given — quoted, as a ``+`` in a query reads as a space."""
+    since = dt.datetime.fromtimestamp(start, dt.UTC).isoformat()
+    until = quote(dt.datetime.fromtimestamp(end, dt.UTC).isoformat(), safe="")
+    return (
+        f"/api/history/period/{since}?filter_entity_id={entity_id}&end_time={until}"
+        "&minimal_response&no_attributes"
     )
+
+
+async def history(r: Run, entity_id: str, since: float) -> list[tuple[float, str]]:
+    """An entity's states since a minute before ``since`` until now, as the recorder kept them:
+    (when, on the instance's clock; state). The end a minute after now, for the instance's
+    clock ahead of the runner's."""
+    _s, h = await r.ha.rest("GET", period_path(entity_id, since - 60, time.time() + 60))
     return [
         (dt.datetime.fromisoformat(x["last_changed"]).timestamp(), x["state"])
         for x in (h[0] if h else [])

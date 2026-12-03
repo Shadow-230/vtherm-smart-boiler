@@ -12,13 +12,12 @@ import asyncio
 import contextlib
 import sys
 import time
-from datetime import UTC, datetime
 from itertools import pairwise
 from typing import Any
 
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
 from options import VT_OFF_HOLD_S
-from run import _NO_PLUGIN_DELAY, SCENARIOS, ZONES, NotRun, Run, main
+from run import _NO_PLUGIN_DELAY, SCENARIOS, ZONES, NotRun, Run, main, period_path
 from walk import save_options
 
 RELAY = "switch.boiler_sim_relay"
@@ -368,11 +367,7 @@ async def relay_defaults(r: Run) -> None:
 
 async def relay_offs(r: Run, since: float) -> int:
     """How often the relay went from on to off since ``since``, as the recorder kept it."""
-    start = datetime.fromtimestamp(since, UTC).isoformat()
-    _s, h = await r.ha.rest(
-        "GET",
-        f"/api/history/period/{start}?filter_entity_id={RELAY}&minimal_response&no_attributes",
-    )
+    _s, h = await r.ha.rest("GET", period_path(RELAY, since, time.time() + 60))
     states = [x["state"] for x in (h[0] if h else [])]
     return sum(1 for a, b in pairwise(states) if a == "on" and b == "off")
 
