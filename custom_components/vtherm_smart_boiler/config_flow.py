@@ -86,6 +86,7 @@ from .const import (
     CH_ENABLED,
     CIRCUITS,
     CONTROL,
+    CONTROL_RESTARTING,
     DHW_ENABLE_CONTROL,
     DHW_HEAT_NOW,
     DHW_SETPOINT_CONTROL,
@@ -4943,26 +4944,37 @@ class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
         return None if unit is None or unit.hand_back_only else unit
 
     def _control_on_shown(self) -> bool | None:
+        """The wish as it stands — one kept for the reload's run too (I17.3)."""
         unit = self._control_unit()
         if unit is None:
             return None
-        return unit.enabled if self._wish is None else self._wish
+        return unit.wish if self._wish is None else self._wish
 
     def _note_wish(self, wish: bool) -> None:
         unit = self._control_unit()
-        self._wish = None if unit is None or wish == unit.enabled else wish
+        self._wish = None if unit is None or wish == unit.wish else wish
 
     async def _async_apply_wish(self) -> ConfigFlowResult | None:
         """I11.1: the wish to control, applied as the switch applied it — off at once, with the
         safe hand-back (where the boiler does not take it, its alarm and repair issue say so);
         on refused while a blocker that needs the user remains, its text shown. O1 (I17.3): on
         is judged against the options as this save stores them — saved with other changes, or
-        while an earlier save has not reloaded the entry yet, by their configuration's blockers,
-        then kept for the reload's run, which waits for every blocker of its own as after a
-        restart: this run, its options being replaced, does not take the boiler."""
+        while an earlier save has not reloaded the entry yet, by the same blockers for them,
+        then kept for the reload's run, which judges again before it takes the boiler: this
+        run, its options being replaced, does not take it. Off is never lost: while the run
+        ends, or with the entry between two runs, the next run starts off."""
         wish, self._wish = self._wish, None
+        if wish is None:
+            return None
         unit = self._control_unit()
-        if wish is None or unit is None or wish == unit.enabled:
+        if unit is None:
+            # Shown while a run ran, which has ended since (a reload under way).
+            if wish:
+                self._on_refused = [CONTROL_RESTARTING]
+                return await self.async_step_control_blocked()
+            await self._async_hand_over_off()
+            return None
+        if wish == unit.wish:
             return None
         if not wish:
             await unit.async_set_enabled(False)
@@ -4972,6 +4984,16 @@ class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
             self._on_refused = refused
             return await self.async_step_control_blocked()
         return None
+
+    async def _async_hand_over_off(self) -> None:
+        """O1 (I17.3): control switched off with no run to take it — the entry's next run starts
+        off."""
+        from homeassistant.helpers.importlib import async_import_module
+
+        await async_import_module(self.hass, f"{__package__}.coordinator")
+        from .coordinator import hand_over_wish
+
+        hand_over_wish(self.hass, self.config_entry.entry_id, False)
 
     async def async_step_control_blocked(
         self, user_input: dict[str, Any] | None = None

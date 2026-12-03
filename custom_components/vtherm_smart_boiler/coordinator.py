@@ -402,6 +402,9 @@ EDGE_S = 0.001
 # in ``hass.data``); a setup in the same run — a reload, the entry enabled again — follows no
 # stop of Home Assistant: the recorder ran through it, so no downtime is recorded.
 RUN_KEY = f"{DOMAIN}_run"
+# O1 (I17.3): the wish to control given while a run of an entry ends, by entry, handed to its next
+# run in memory: the control store's last write may land after the next run has read it.
+WISH_HANDOVER_KEY = f"{DOMAIN}_wish_handover"
 # In the states recorded live since setup: the control unit's own state (P-96), not an entity's.
 CONTROL_KEY = ""
 UNAVAILABLE_STATES = ("unavailable", "unknown")
@@ -825,6 +828,9 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             _run_token(self.hass),
         )
         self.stored_control = dict(read.state)
+        handed = self.hass.data.get(WISH_HANDOVER_KEY, {}).pop(entry.entry_id, None)
+        if handed is not None:
+            self.stored_control["enabled"] = handed  # given while the last run ended (I17.3)
         self.control_readable = read.readable
         self._main_owed = _owed_flags(stored.get("control"))
         if read.owed and not read.readable:
@@ -940,6 +946,10 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 if entity_id in kept
             },
         }
+
+    def hand_over_wish(self, wish: bool) -> None:
+        """O1 (I17.3): the entry's next run starts with this wish (``hand_over_wish``)."""
+        hand_over_wish(self.hass, self.config_entry.entry_id, wish)
 
     def provide_stored_control(self, provider: Callable[[], dict[str, Any]]) -> None:
         """What control keeps across restarts comes from the unit that runs it; kept after the
@@ -3521,6 +3531,12 @@ def _append(series: Series[Any], t: float, value: object, band: float = 0.0) -> 
     """A sample, never before the last; a number kept only past ``band`` (I14.19)."""
     last = series.last
     series.append_beyond(max(t, last.t) if last is not None else t, value, band)
+
+
+def hand_over_wish(hass: HomeAssistant, entry_id: str, wish: bool) -> None:
+    """O1 (I17.3): the next run of the entry starts with this wish, whatever its control store
+    says (``WISH_HANDOVER_KEY``)."""
+    hass.data.setdefault(WISH_HANDOVER_KEY, {})[entry_id] = wish
 
 
 def _run_token(hass: HomeAssistant) -> str:
