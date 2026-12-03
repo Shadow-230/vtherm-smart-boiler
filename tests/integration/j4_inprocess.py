@@ -26,6 +26,7 @@ from homeassistant.core import Event, HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
+from homeassistant.util import dt as dt_util
 
 J4 = Path(__file__).resolve().parents[2] / "devenv" / "j4"
 CLIENT_ID = "https://example.com/app"
@@ -141,7 +142,10 @@ class InProcessHA:
 
     def _on_call(self, event: Event) -> None:
         data = event.data
-        now = time.time()
+        # The rig's clock, as the runner's ``time.time()`` reads it: inside Home Assistant's
+        # listener ``time.time()`` read the real time, not the frozen one, so every call looked
+        # later than any moment the runner took (found with D4, C6 and D5 in sequence, I17.4).
+        now = dt_util.utcnow().timestamp()
         service_data = dict(data.get("service_data") or {})
         self.calls.append((now, data.get("domain"), data.get("service"), service_data))
         if data.get("domain") == "opentherm_gw" and data.get("service") in KINDS:
