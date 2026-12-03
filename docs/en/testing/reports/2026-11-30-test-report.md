@@ -55,9 +55,14 @@ The report of the tests before it is [`2026-11-29-test-report.md`](2026-11-29-te
     right;
   - one check before a simulated crash failed twice and is still to be explained; the crash itself
     was handled right;
-  - in the first version, the test of the comfort correction lowering the water ran 5 hours without
-    a correction: the simulated rooms did not stay warm enough. We stopped it. Its new setup was
-    still running when this was written.
+  - the test of the comfort correction lowering the water did not show its full step in either
+    version. In the first, the simulated rooms did not stay warm enough; we stopped it after 5 hours.
+    In the second, the rooms held near their setting most of the time, but the very hot water made
+    the burner start about 12 times an hour, and the plugin deliberately waits while the boiler
+    starts more often — likely what held it. The correction began (−0.19 °C), came back when a
+    room got cool, and stayed within its limit;
+  - the test of the week's ignition warning read the wrong part of the history and did not run. We
+    made its steps by hand the next day, and the warning came as it should.
 - **One cosmetic difference:** after a reload, a burn on the Boiler page can move by less than a
   second, because the copy keeps whole seconds.
 
@@ -76,14 +81,14 @@ The report of the tests before it is [`2026-11-29-test-report.md`](2026-11-29-te
 | A zone outside the boiler, a VT thermostat over two others | works as far as seen (three test checks to fix in the pack) |
 | The sidebar settings | works |
 | The wall thermostat's warning below 18 °C | works |
-| The ignition counters | works (the week's warning is checked tomorrow) |
+| The ignition counters | works (the week's warning checked by hand on 1 December) |
 | The hand-back through an entity that takes back its own value | fixed: no false error |
-| The comfort correction trimming the water below the curve | still running (first version: no correction in 5 h, stopped) |
+| The comfort correction trimming the water below the curve | begins and comes back as designed; its full step not shown (the test's setup) |
 
 ## What needs a decision
 
 - The 1-second difference in the history copy (F28): round the copy's times, or let the test
   compare within a second. Cosmetic either way.
 - These tests found nothing in the plugin that should hold a release. Still open: the comfort
-  correction's test (running), the week's ignition warning (tomorrow) and the test check before a
-  crash (to explain).
+  correction's full step (a new test setup is on `dev`) and the test check before a crash (to
+  explain).
