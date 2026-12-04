@@ -1,0 +1,22 @@
+# A relay on an on/off boiler: heating on and off only.
+# A description of what the code does today; the plugin does not use it yet.
+# Format and rules: docs/en/specification/device-connections.md.
+schema_version: 1
+id: relay
+name_key: selector.connection.options.relay
+protocol: on_off
+behaviour:
+  # The relay's timers and repeats are its own mechanism, set in the relay's form.
+  ch: {off_method: relay}
+  hand_back: {method: relay_rest, confirmed_by: relay_state}
+  on_ha_stop: {effect: stays}
+  dhw: {write: none, active_source: none, enable_kept_by: unknown, flow_during_draw: unknown}
+  fault_details: {needs_indication: false}
+access:
+  - id: relay
+    verified: simulator
+    boiler_class: on_off
+    control_modes: [on_off, monitor]
+    transport: {type: relay}
+    readings: {report_mode: unknown}
+    texts: {hint: selector.signal_hint.options.relay}

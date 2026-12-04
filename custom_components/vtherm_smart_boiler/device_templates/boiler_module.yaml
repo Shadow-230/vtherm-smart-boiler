@@ -1,0 +1,26 @@
+# The boiler's own Wi-Fi module, or its maker's integration.
+# A description of what the code does today; the plugin does not use it yet.
+# Format and rules: docs/en/specification/device-connections.md.
+schema_version: 1
+id: boiler_module
+name_key: selector.connection.options.boiler_module
+protocol: proprietary
+behaviour:
+  topologies: [gateway_standalone, gateway_with_thermostat, virtual]
+  # Nothing is known in advance: nothing is written until the user declares how the entity
+  # keeps a value. Through a cloud, an entity is monitored only.
+  setpoint: {write_type: unknown}
+  ch: {write_type: unknown, off_method: switch}
+  hand_back: {confirmed_by: entity_read_back}
+  on_ha_stop: {effect: unknown}
+  dhw: {write: none, active_source: entity, enable_kept_by: unknown, flow_during_draw: unknown}
+  fault_details: {needs_indication: false}
+access:
+  - id: boiler_module
+    verified: none
+    # It monitors, and sets the water only where full control is chosen on purpose.
+    boiler_class: by_mode
+    control_modes: [full, monitor]
+    transport: {type: entity}
+    readings: {report_mode: unknown}
+    texts: {hint: selector.signal_hint.options.boiler_module}

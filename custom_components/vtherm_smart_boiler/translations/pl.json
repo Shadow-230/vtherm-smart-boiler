@@ -1129,6 +1129,11 @@
         "read_only": "Inna integracja, tylko odczyt"
       }
     },
+    "device_template": {
+      "options": {
+        "otgw": "OpenTherm Gateway (OTGW)"
+      }
+    },
     "control_mode": {
       "options": {
         "full": "Pełne sterowanie (krzywa ustawia temperaturę wody)",
@@ -3517,6 +3522,10 @@
     "heat_now_not_returned_after_removal": {
       "title": "Zadana ciepłej wody może być nadal podniesiona",
       "description": "Wtyczkę usunięto, zanim „grzej wodę teraz” przywróciło zadaną ciepłej wody. Ustaw sam {entity} z powrotem na {value} albo ustaw ją na kotle, a potem zignoruj to zgłoszenie."
+    },
+    "device_template_invalid": {
+      "title": "Plik urządzenia wtyczki nie przeszedł sprawdzenia",
+      "description": "Plik urządzenia {file}, dostarczony z wtyczką, nie przeszedł sprawdzenia: {problem}\n\nWtyczka nie używa tego pliku. Na razie nic to nie zmienia: wtyczka jeszcze nie czyta swoich plików urządzeń. Zainstaluj wtyczkę ponownie albo ją zaktualizuj. Jeśli ten komunikat zostanie, napisz do autora wtyczki."
     }
   },
   "services": {
