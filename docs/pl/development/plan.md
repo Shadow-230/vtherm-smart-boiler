@@ -247,7 +247,7 @@ kotły używają identyfikatorów OpenTherm 16 i 24 (tryb „jak termostat”).
 - 0.2, krok I17 — `docs/en/development/plans/plan-0.2-i17.md`: poprawki po pełnym J4 na `qas`
   9924a54 — „wyłącz” z VT po 2 minutach, kontrola czujnika zewnętrznego po zmianie jednostek,
   „Sterowanie włączone” zapisane mimo blokady, zbyt wczesne ustąpienie, pakiet testów (decyzja
-  właściciela z 2026-12-03)
+  właściciela z 2026-12-03); I15, I16 i I17 wydane jako 0.2.3-beta.4
 - Szablony urządzeń, pierwszy plan — `docs/en/development/plans/plan-device-templates.md`: jeden
   plik parametrów na urządzenie kotła, po pierwszym wydaniu (decyzje użytkownika z 2026-11-22);
   zastąpiony planem poniżej
