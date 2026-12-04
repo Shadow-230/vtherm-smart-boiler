@@ -8,6 +8,36 @@ are GitHub pre-releases.
 
 ## [Unreleased]
 
+## [0.2.3-beta.4] — 2026-12-04 — beta
+
+The fourth beta: the settings and the Boiler page after the owner's look at the beta — plainer
+and shorter, the state shown first —, a boiler diagnosis instead of the control verdict, why the
+boiler did it (the long burn put right after a check of real runs, its evidence in the journal,
+frequent starts traced to their cause, the rooms that cannot start the boiler by themselves), and
+the fixes after a full run of the test pack, VT's "off" followed after 2 minutes among them.
+Control is still experimental and stays off until an administrator switches it on in the plugin's
+settings.
+
+### Upgrading from 0.2.3-beta.3
+
+- **The settings are regrouped.** The boiler's signals are in panels by what they serve
+  (Heating, Hot water, Faults and safety, Gas and power, the wired thermostat), the level of
+  detail first, the Boiler section's fields in the panels they belong to. Nothing you stored
+  moves.
+- **Two settings are gone:** the freshness limits (the plugin's own now; a limit you entered is
+  dropped) and the Boiler page's sidebar settings (the page keeps its default name and icon; the
+  switch "Page in the sidebar" still shows or hides it; build a dashboard from the cards for your
+  own name and icon).
+- **The control verdict is now the boiler diagnosis.** The sensor keeps its entity ID and
+  history, named "Diagnosis", with the states fine, worth a look and not enough data; an
+  automation that read "worth enabling" or "not worth enabling" needs the new states. The control
+  switch's "verdict" attribute is gone.
+- **The long burn** has a new reason, "this room does not warm" (`room_not_warming`), for one
+  short room; an automation on its reasons may want it.
+- **VT's "off" is followed after 2 minutes**, not 30 s; "on" at once as before.
+- **VT's two thresholds**, where picked in "Link with Versatile Thermostat", are now read for the
+  advice on rooms that cannot start the boiler alone and on frequent starts.
+
 ### Changed
 
 - **VT's "off" is followed after 2 minutes, not 30 s.** On the test bench most burner stops under
@@ -96,6 +126,15 @@ are GitHub pre-releases.
 - The curve card's dots of the last 7 days under control, and the 24 h chart's "requested water"
   line, now come from what Home Assistant records: before, they showed only while the page was
   open.
+
+### Requirements
+
+- Home Assistant 2026.10.4 or later, tested on 2026.10.4 and 2026.11.3; the whole suite also ran
+  on 2026.12.0b7 before this release.
+- Versatile Thermostat 10.6.5 or later (it shows itself as 10.6.4 in Home Assistant);
+  `vtherm_api` 0.9.0 or later. The whole suite also ran with the newest, Versatile Thermostat
+  11.0.1, SmartPI 1.0.0 and `vtherm_api` 0.14.1.
+- Translations: English and Polish.
 
 ## [0.2.3-beta.3] — 2026-11-30 — beta
 

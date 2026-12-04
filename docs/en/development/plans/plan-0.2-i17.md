@@ -2,6 +2,8 @@
 
 Status: planned 2026-12-03. History once built: only the ✅ of a finished step is added.
 
+**Release (the owner, 2026-12-04).** 0.2.3-beta.4 holds I15, I16 and I17, with the device templates' record (T2) and the test pack's fixes — `qas` 5ae24ee: J4 on `qas` 9924a54 for I15 and I16; I17 on GitHub's automated tests, the early warnings with VT 11.0.1, SmartPI 1.0.0 and `vtherm_api` 0.14.1, and a run on Home Assistant 2026.12.0b7.
+
 ## Where this comes from
 
 The whole J4 pack ran on `qas` 9924a54, which holds I15 and I16 (the testing session's report: `docs/en/testing/reports/unreleased.md` §4.15 and `2026-12-03-test-report.md`, PR #339).
