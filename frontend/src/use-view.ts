@@ -8,7 +8,7 @@ import { localize } from "./localize";
 import { Reconnect } from "./reconnect";
 import { homeZone } from "./time";
 import type { HomeAssistant, Installation } from "./types";
-import { causeBars, degreeDaysGap, shownWeek, weekBand, weekGap, weekScale, type WeekGap, type WeekUse } from "./use";
+import { causeBars, degreeDaysGap, shownWeek, thresholdText, weekBand, weekGap, weekScale, type WeekGap, type WeekUse } from "./use";
 
 export const USE_TAG = "vtherm-smart-boiler-use";
 
@@ -95,6 +95,13 @@ export class SmartBoilerUse extends LitElement {
     }
   }
 
+  /** What degree-days are, with the heating threshold they count from, where it is known. */
+  private degreeDaysDetail(): string {
+    const threshold = this.entity("heating_threshold");
+    const text = thresholdText(threshold?.state, threshold?.attributes.unit_of_measurement, this.language);
+    return text ? this.t("use.degree_days_detail_threshold", { threshold: text }) : this.t("use.degree_days_detail");
+  }
+
   render() {
     if (!this.hass || !this.installation) return nothing;
     const lang = this.language;
@@ -109,7 +116,7 @@ export class SmartBoilerUse extends LitElement {
       return html`<div class="card tile">
         <div class="tile-label">${this.t(`use.${key}`)}</div>
         <div class="tile-value">${value == null ? "—" : formatNumber(value, lang, digits)}${value != null && typeof unit === "string" ? html` <span class="unit">${unit}</span>` : nothing}</div>
-        <div class="muted small">${why || this.t(`use.${key}_detail`)}</div>
+        <div class="muted small">${why || (key === "degree_days" ? this.degreeDaysDetail() : this.t(`use.${key}_detail`))}</div>
       </div>`;
     };
     const perDegreeDay = this.entity("gas_per_degree_day");

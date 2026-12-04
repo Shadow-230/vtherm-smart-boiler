@@ -804,7 +804,8 @@ var Be = {
 			gas_per_degree_day: "Gas per degree-day",
 			gas_per_degree_day_detail: "the last 7 days — measured with a gas meter, else estimated",
 			degree_days: "Degree-days",
-			degree_days_detail: "the last 7 days, from the heating threshold",
+			degree_days_detail: "the last 7 days: how many degrees colder than the heating threshold it was outside, day by day, added up",
+			degree_days_detail_threshold: "the last 7 days: how many degrees colder than the heating threshold (now {threshold}) it was outside, day by day, added up",
 			weeks: "Gas per degree-day — 12 weeks",
 			weeks_hint: "Gas for each degree of cold, week by week; lower is better.",
 			week: "Week of {date}: {value}",
@@ -826,7 +827,7 @@ var Be = {
 			more: "more",
 			weather: "Weather",
 			dhw: "Hot water",
-			settings: "Settings",
+			settings: "Room targets",
 			other: "The rest",
 			normal: "within normal day-to-day variation",
 			not_judged: "not judged",
@@ -1462,7 +1463,8 @@ var Be = {
 			gas_per_degree_day: "Gaz na stopniodzień",
 			gas_per_degree_day_detail: "ostatnie 7 dni — z licznika gazu albo oszacowane",
 			degree_days: "Stopniodni",
-			degree_days_detail: "ostatnie 7 dni, od progu grzania",
+			degree_days_detail: "ostatnie 7 dni: o ile stopni na dworze było zimniej niż próg grzania, dzień po dniu, zsumowane",
+			degree_days_detail_threshold: "ostatnie 7 dni: o ile stopni na dworze było zimniej niż próg grzania (teraz {threshold}), dzień po dniu, zsumowane",
 			weeks: "Gaz na stopniodzień — 12 tygodni",
 			weeks_hint: "Gaz na każdy stopień chłodu, tydzień po tygodniu; niżej znaczy lepiej.",
 			week: "Tydzień od {date}: {value}",
@@ -1484,7 +1486,7 @@ var Be = {
 			more: "więcej",
 			weather: "Pogoda",
 			dhw: "Ciepła woda",
-			settings: "Ustawienia",
+			settings: "Temperatury w pokojach",
 			other: "Reszta",
 			normal: "w granicach zwykłej zmienności dzień do dnia",
 			not_judged: "nie oceniono",
@@ -9299,21 +9301,27 @@ var wo = 7;
 function To(e) {
 	return e ? e.per_degree_day == null ? e.days < wo ? "days" : e.gas == null ? "gas" : e.degree_days == null ? "degree_days" : "mild" : null : "no_week";
 }
-function Eo(e) {
+function Eo(e, t, n) {
+	let r = R(e);
+	if (r == null) return null;
+	let i = z(r, n, 1);
+	return typeof t == "string" && t ? `${i} ${t}` : i;
+}
+function Do(e) {
 	return e ? e.degree_days == null ? e.days < wo ? "days" : "degree_days" : null : "no_week";
 }
-var Do = [
+var Oo = [
 	"weather",
 	"dhw",
 	"settings",
 	"other"
 ];
-function Oo(e) {
-	let t = e.contributions ?? {}, n = Array.isArray(e.not_judged) ? e.not_judged : [], r = Do.map((e) => {
+function ko(e) {
+	let t = e.contributions ?? {}, n = Array.isArray(e.not_judged) ? e.not_judged : [], r = Oo.map((e) => {
 		let n = t[e];
 		return typeof n == "number" && Number.isFinite(n) ? n : null;
 	}), i = Math.max(0, ...r.map((e) => Math.abs(e ?? 0)));
-	return Do.map((t, a) => {
+	return Oo.map((t, a) => {
 		let o = r[a];
 		return {
 			cause: t,
@@ -9325,18 +9333,18 @@ function Oo(e) {
 		};
 	});
 }
-function ko(e) {
+function Ao(e) {
 	let t = Math.max(0, ...e.map((e) => Co(e)?.[1] ?? e.per_degree_day ?? 0));
 	if (t <= 0) return 1;
 	let n = t > 5 ? 2 : t > 1 ? 1 : .2;
 	return Math.ceil(t * 1.1 / n) * n;
 }
 // src/use-view.ts
-var Ao = "vtherm-smart-boiler-use";
-function jo(e) {
+var jo = "vtherm-smart-boiler-use";
+function Mo(e) {
 	return Math.abs(e) < 1 ? 2 : 1;
 }
-var Mo = 18e5, No = class extends D {
+var No = 18e5, Po = class extends D {
 	static {
 		this.properties = {
 			hass: { attribute: !1 },
@@ -9350,7 +9358,7 @@ var Mo = 18e5, No = class extends D {
 		super(), this.retry = new A(this, () => this.hass?.connection), this.weeks = null, this.error = "", this.hovered = "";
 	}
 	connectedCallback() {
-		super.connectedCallback(), this.timer = window.setInterval(() => void this.fetchWeeks(), Mo);
+		super.connectedCallback(), this.timer = window.setInterval(() => void this.fetchWeeks(), No);
 	}
 	disconnectedCallback() {
 		super.disconnectedCallback(), window.clearInterval(this.timer);
@@ -9390,6 +9398,10 @@ var Mo = 18e5, No = class extends D {
 			return (/* @__PURE__ */ new Date(e * 1e3)).toISOString().slice(0, 10);
 		}
 	}
+	degreeDaysDetail() {
+		let e = this.entity("heating_threshold"), t = Eo(e?.state, e?.attributes.unit_of_measurement, this.language);
+		return t ? this.t("use.degree_days_detail_threshold", { threshold: t }) : this.t("use.degree_days_detail");
+	}
 	render() {
 		if (!this.hass || !this.installation) return E;
 		let e = this.language, t = this.weeks?.[this.weeks.length - 1], n = (t, n, r) => {
@@ -9399,11 +9411,11 @@ var Mo = 18e5, No = class extends D {
 			return w`<div class="card tile">
         <div class="tile-label">${this.t(`use.${t}`)}</div>
         <div class="tile-value">${a == null ? "—" : z(a, e, n)}${a != null && typeof s == "string" ? w` <span class="unit">${s}</span>` : E}</div>
-        <div class="muted small">${o || this.t(`use.${t}_detail`)}</div>
+        <div class="muted small">${o || (t === "degree_days" ? this.degreeDaysDetail() : this.t(`use.${t}_detail`))}</div>
       </div>`;
-		}, r = this.entity("gas_per_degree_day"), i = typeof r?.attributes.unit_of_measurement == "string" ? r.attributes.unit_of_measurement : "", a = this.weeks ?? [], o = ko(a), s = this.entity("change_report"), c = s?.attributes ?? {}, l = Oo(c), u = typeof c.previous == "number" ? c.previous : null, d = typeof c.current == "number" ? c.current : null, f = typeof c.unit == "string" ? c.unit : "", p = R(s?.state);
+		}, r = this.entity("gas_per_degree_day"), i = typeof r?.attributes.unit_of_measurement == "string" ? r.attributes.unit_of_measurement : "", a = this.weeks ?? [], o = Ao(a), s = this.entity("change_report"), c = s?.attributes ?? {}, l = ko(c), u = typeof c.previous == "number" ? c.previous : null, d = typeof c.current == "number" ? c.current : null, f = typeof c.unit == "string" ? c.unit : "", p = R(s?.state);
 		return w`
-      <section class="tiles">${n("gas_per_degree_day", 2, To(t))}${n("degree_days", 0, Eo(t))}</section>
+      <section class="tiles">${n("gas_per_degree_day", 2, To(t))}${n("degree_days", 0, Do(t))}</section>
       <div class="row">
         <section class="card wide">
           <h3>${this.t("use.weeks")}</h3>
@@ -9440,7 +9452,7 @@ var Mo = 18e5, No = class extends D {
                 <p class="big">
                   ${this.t("use.total", {
 			sign: d - u > 0 ? "+" : d - u < 0 ? "−" : "±",
-			value: z(Math.abs(d - u), e, jo(d - u)),
+			value: z(Math.abs(d - u), e, Mo(d - u)),
 			unit: f,
 			percent: p == null ? "—" : `${p > 0 ? "+" : ""}${z(p, e, 0)} %`
 		})}
@@ -9452,7 +9464,7 @@ var Mo = 18e5, No = class extends D {
                       <span>${this.t(`use.${t.cause}`)}
                         ${t.normal ? w`<span class="muted small"> · ${this.t("use.normal")}</span>` : E}
                         ${t.judged ? E : w`<span class="muted small"> · ${this.t("use.not_judged")}</span>`}</span>
-                      <b>${t.amount == null ? "—" : `${t.amount > 0 ? "+" : t.amount < 0 ? "−" : "±"}${z(Math.abs(t.amount), e, jo(t.amount))} ${f}`}</b>
+                      <b>${t.amount == null ? "—" : `${t.amount > 0 ? "+" : t.amount < 0 ? "−" : "±"}${z(Math.abs(t.amount), e, Mo(t.amount))} ${f}`}</b>
                     </div>
                     <div class="track">
                       <span class="zero"></span>
@@ -9703,9 +9715,9 @@ var Mo = 18e5, No = class extends D {
   `;
 	}
 };
-customElements.get("vtherm-smart-boiler-use") || customElements.define(Ao, No);
+customElements.get("vtherm-smart-boiler-use") || customElements.define(jo, Po);
 // src/panel.ts
-var Po = "vtherm-smart-boiler-panel", Fo = [
+var Fo = "vtherm-smart-boiler-panel", Io = [
 	"overview",
 	"burner",
 	"use",
@@ -9713,11 +9725,11 @@ var Po = "vtherm-smart-boiler-panel", Fo = [
 	"journal",
 	"status"
 ];
-function Io(e) {
+function Lo(e) {
 	let t = e.replace(/^#/, "");
-	return Fo.includes(t) ? t : "overview";
+	return Io.includes(t) ? t : "overview";
 }
-var Lo = class extends D {
+var Ro = class extends D {
 	static {
 		this.properties = {
 			hass: { attribute: !1 },
@@ -9729,7 +9741,7 @@ var Lo = class extends D {
 		};
 	}
 	constructor() {
-		super(), this.requested = !1, this.textsFor = "", this.retry = new A(this, () => this.hass?.connection), this.narrow = !1, this.load = { kind: "loading" }, this.tab = Io(location.hash), this.texts = null;
+		super(), this.requested = !1, this.textsFor = "", this.retry = new A(this, () => this.hass?.connection), this.narrow = !1, this.load = { kind: "loading" }, this.tab = Lo(location.hash), this.texts = null;
 	}
 	choose(e) {
 		this.tab = e, history.replaceState(history.state, "", e === "overview" ? location.pathname : `#${e}`);
@@ -9829,7 +9841,7 @@ var Lo = class extends D {
         <h1>${this.t("panel.title")}</h1>
       </header>
       <nav class="tabs" aria-label=${this.t("tabs.label")}>
-        ${Fo.map((e) => w`<button
+        ${Io.map((e) => w`<button
             class="tab ${this.tab === e ? "on" : ""}"
             aria-current=${this.tab === e ? "page" : "false"}
             @click=${() => this.choose(e)}
@@ -9917,5 +9929,5 @@ var Lo = class extends D {
   `;
 	}
 };
-customElements.get("vtherm-smart-boiler-panel") || customElements.define(Po, Lo);
-export { Po as PANEL_TAG, Lo as SmartBoilerPanel };
+customElements.get("vtherm-smart-boiler-panel") || customElements.define(Fo, Ro);
+export { Fo as PANEL_TAG, Ro as SmartBoilerPanel };

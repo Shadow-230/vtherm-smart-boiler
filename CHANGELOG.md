@@ -15,6 +15,9 @@ are GitHub pre-releases.
   a table of what is where and what it is called, the switch **Page in the sidebar** with its
   full path among them. The note on updating from 0.2.3-beta.3 says that the page stays in the
   sidebar and how to hide it.
+- **The Use tab:** the degree-days tile says what degree-days are and names the heating threshold
+  they count from; the cause "Settings" of the change against yesterday is now **Room targets**:
+  it is the rooms' mean target temperature, set in VT, not the plugin's settings.
 - The card **Boiler: status** in the card picker says "whether control is on", not "the Control
   switch": control is switched in the plugin's settings.
 
