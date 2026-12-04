@@ -1,0 +1,590 @@
+"""T3 of the device templates (``docs/en/development/plans/plan-device-templates-2.md``): the
+shipped files in ``device_templates/`` load and pass their check, and each says what the code's
+own tables and constants say today — the ones the later steps replace —, so the two cannot drift
+apart. A file the check refuses, or cannot read, is left out and told. The cards in
+``device-connections.md``, in English and in Polish, show each file as it is."""
+
+from __future__ import annotations
+
+import json
+import re
+from collections.abc import Mapping
+from pathlib import Path
+from typing import Any
+
+import pytest
+import yaml
+
+from custom_components.vtherm_smart_boiler import config_flow as flow
+from custom_components.vtherm_smart_boiler import device_template_loader as loader
+from custom_components.vtherm_smart_boiler.const import MQTT_DOMAIN, OPENTHERM_GW_DOMAIN
+from custom_components.vtherm_smart_boiler.control_config import (
+    CONNECTION_MODES,
+    CONNECTION_PATH,
+    EMS_ESP_OFF_SETPOINT,
+    ESPHOME_SAFE_START,
+    KEEPALIVE_S,
+    OFF_AS_LOW_SETPOINT_ALLOWED,
+    OTGW_CH_REFRESH_S,
+    OTGW_PATHS,
+    PATH_TOPOLOGIES,
+    RELEASE_JUDGED_BY,
+    VIRTUAL_CONNECTIONS,
+    Connection,
+    ControlMode,
+    ControlOptions,
+    Topology,
+    WritePath,
+    _off_setpoint,
+    boiler_class_for,
+    off_as_low_setpoint_allowed,
+)
+from custom_components.vtherm_smart_boiler.coordinator import ESPHOME_REPEATS_AFTER_S
+from custom_components.vtherm_smart_boiler.core import device_template as dt
+from custom_components.vtherm_smart_boiler.core.guards import WriteType
+from custom_components.vtherm_smart_boiler.core.hand_back import DEVICE_TIMEOUT_DEFAULT_S
+from custom_components.vtherm_smart_boiler.core.installation import BoilerClass
+from custom_components.vtherm_smart_boiler.core.signals import Signal
+from custom_components.vtherm_smart_boiler.transport.mqtt_reports import (
+    EMS_ESP_TOPICS,
+    OTGW_TOPICS,
+    ems_esp_topics,
+    otgw_topics,
+)
+from custom_components.vtherm_smart_boiler.transport.writers import (
+    OTGW_MIN_SETPOINT,
+    OTGW_SERVICES,
+)
+
+ROOT = Path(__file__).resolve().parents[1]
+TRANSLATIONS = loader.FOLDER.parent / "translations"
+RECORD = json.loads(
+    (ROOT / "tests/integration/connections_record.json").read_text(encoding="utf-8")
+)
+LOADED = loader.load_templates()
+CONNECTIONS = list(Connection)
+
+
+def _route(connection: Connection) -> tuple[dt.DeviceTemplate, Mapping[str, Any]]:
+    found = LOADED.route(connection.value)
+    assert found is not None, connection
+    return found
+
+
+def _behaviour(connection: Connection, section: str) -> Mapping[str, Any]:
+    return _route(connection)[0].behaviour.get(section, {})
+
+
+def _options(connection: Connection, mode: ControlMode | None = None) -> dict[str, Any]:
+    boiler: dict[str, Any] = {"connection": connection.value}
+    if mode is not None:
+        boiler["control_mode"] = mode.value
+    return {"boiler": boiler}
+
+
+# --- The files load -----------------------------------------------------------------------------
+
+
+def test_the_shipped_files_load_and_pass() -> None:
+    """Seven devices, one file each; the OpenTherm Gateway's has two routes."""
+    assert LOADED.broken == ()
+    files = sorted(path.name for path in loader.FOLDER.iterdir())
+    assert files == sorted(f"{t.id}{loader.SUFFIX}" for t in LOADED.templates)
+    assert len(LOADED.templates) == 7
+
+
+def test_each_connection_is_one_route() -> None:
+    """Every connection an entry stores is exactly one route's ``id``: no entry moves."""
+    ids = [route for template in LOADED.templates for route in template.route_ids]
+    assert sorted(ids) == sorted(c.value for c in Connection)
+    assert LOADED.route("opentherm_gw")[0] is LOADED.route("otgw_mqtt")[0]  # type: ignore[index]
+
+
+def test_every_name_and_hint_is_translated() -> None:
+    """The keys a file names exist in every language (the key-parity test keeps them equal)."""
+    for path in sorted(TRANSLATIONS.glob("*.json")):
+        texts = json.loads(path.read_text(encoding="utf-8"))
+        for template in LOADED.templates:
+            for key in dt.text_keys(template):
+                node: Any = texts
+                for part in key.split("."):
+                    node = node[part]
+                assert isinstance(node, str), (path.name, key)
+                assert node, (path.name, key)
+
+
+def test_the_words_match_the_code() -> None:
+    """The words a file may use for what the code already names."""
+    assert dt.TOPOLOGIES == {t.value for t in Topology}
+    assert dt.CONTROL_MODES == {m.value for m in ControlMode}
+    assert {path for path in dt.TRANSPORT_PATHS.values() if path} == {p.value for p in WritePath}
+    assert dt.WRITE_TYPES == {t.value for t in WriteType}
+    assert dt.BOILER_CLASSES - {"by_mode"} <= {c.value for c in BoilerClass}
+    assert dt.SETUP_FIELDS == {*flow.ALL_TOPIC_KEYS, "gateway_id"}
+    assert dt.SIGNALS == {s.value for s in Signal}
+
+
+# --- What a connection can do (the plan's T4) ---------------------------------------------------
+
+
+@pytest.mark.parametrize("connection", CONNECTIONS)
+def test_modes_class_and_path(connection: Connection) -> None:
+    """``CONNECTION_MODES``, ``boiler_class_for``, ``CONNECTION_PATH``."""
+    _template, route = _route(connection)
+    assert tuple(route["control_modes"]) == tuple(m.value for m in CONNECTION_MODES[connection])
+    by_mode = {m: boiler_class_for(connection, m).value for m in CONNECTION_MODES[connection]}
+    if route["boiler_class"] == "by_mode":
+        assert by_mode == {ControlMode.FULL: "flow_setpoint", ControlMode.MONITOR: "read_only"}
+    else:
+        assert set(by_mode.values()) == {route["boiler_class"]}
+    path = CONNECTION_PATH[connection]
+    assert dt.TRANSPORT_PATHS[route["transport"]["type"]] == (path.value if path else None)
+    record = RECORD["connections"][connection.value]
+    assert record["write_path"] == (path.value if path else None)
+
+
+@pytest.mark.parametrize("connection", CONNECTIONS)
+def test_topologies(connection: Connection) -> None:
+    """``VIRTUAL_CONNECTIONS``, ``PATH_TOPOLOGIES``: what the form offers and the check takes."""
+    template = _route(connection)[0]
+    path = CONNECTION_PATH[connection]
+    if path is None:
+        expected: set[str] = set()
+    elif connection in VIRTUAL_CONNECTIONS:
+        expected = {Topology.VIRTUAL.value}
+    else:
+        expected = {t.value for t in PATH_TOPOLOGIES[path]}
+    assert set(template.behaviour.get("topologies", ())) == expected
+    # T2 recorded the write path's; a controller on Home Assistant's side takes one of them.
+    assert expected <= set(RECORD["connections"][connection.value]["topologies"])
+
+
+# --- Forms and suggestions (the plan's T5) ------------------------------------------------------
+
+
+@pytest.mark.parametrize("connection", CONNECTIONS)
+def test_setup_fields(connection: Connection) -> None:
+    """``TOPIC_KEYS`` and ``interface_fields``: the connection's own fields of the interface
+    form, with control wanted and two gateways set up."""
+    _template, route = _route(connection)
+    mode = CONNECTION_MODES[connection][0]
+    asked = flow.interface_fields(_options(connection, mode), gateways=2)
+    assert set(route["setup_fields"]) == set(asked) & dt.SETUP_FIELDS
+    assert set(flow.TOPIC_KEYS.get(connection, ())) <= set(route["setup_fields"])
+
+
+@pytest.mark.parametrize("connection", CONNECTIONS)
+def test_entity_defaults_and_fixed_write_types(connection: Connection) -> None:
+    """``_ENTITY_DEFAULTS`` and ``fixed_write_types``: the write types and the hand-back the
+    writable-entity form starts from, and the ones it does not ask."""
+    _template, route = _route(connection)
+    if route["transport"]["type"] != "entity":
+        assert connection not in flow._ENTITY_DEFAULTS
+        return
+    setpoint = _behaviour(connection, "setpoint")
+    ch = _behaviour(connection, "ch")
+    hand_back = _behaviour(connection, "hand_back")
+    defaults = flow._ENTITY_DEFAULTS.get(connection, flow._NO_ENTITY_DEFAULTS)
+    assert defaults == (
+        setpoint["write_type"],
+        ch["write_type"],
+        hand_back.get("method", flow.vol.UNDEFINED),
+    )
+    fixed = {
+        key: section["write_type"]
+        for key, section in (("write_type", setpoint), ("ch_write_type", ch))
+        if section["fixed"]
+    }
+    assert flow.fixed_write_types(_options(connection)) == fixed
+    assert RECORD["connections"][connection.value]["fixed_write_types"] == fixed
+
+
+def test_the_gateways_write_types() -> None:
+    """``parse_control``'s gateway branch, as T2 recorded it: ``CS`` lapses, ``CH=`` is held."""
+    for connection in (Connection.OPENTHERM_GW, Connection.OTGW_MQTT):
+        control = RECORD["walks"][f"{connection.value}/gateway_standalone/full"]["control"]
+        assert _behaviour(connection, "setpoint")["write_type"] == control["write_type"]
+        assert _behaviour(connection, "ch")["write_type"] == control["ch_write_type"]
+
+
+@pytest.mark.parametrize("connection", CONNECTIONS)
+def test_safety_ticks_and_hints(connection: Connection) -> None:
+    """``ESPHOME_SAFE_START`` and ``SIGNAL_HINT``."""
+    template, route = _route(connection)
+    must = tuple(template.behaviour.get("safety", {}).get("must_confirm", ()))
+    assert must == ((ESPHOME_SAFE_START,) if connection is Connection.ESPHOME else ())
+    hint = f"selector.{flow.SIGNAL_HINT}.options.{connection.value}"
+    assert route["texts"]["hint"] == hint
+
+
+def test_the_gateway_suggestions() -> None:
+    """``GATEWAY_SIGNALS``: the integration's entities by unique ID."""
+    _template, route = _route(Connection.OPENTHERM_GW)
+    assert route["suggest"]["by"] == "registry_unique_id"
+    keys = {field: (k["domain"], k["key"]) for field, k in route["suggest"]["keys"].items()}
+    assert keys == dict(flow.GATEWAY_SIGNALS)
+    assert set(keys) <= set(flow.SIGNAL_FIELDS)
+
+
+def test_the_otgw_firmware_suggestions_and_topics_are_one_list() -> None:
+    """``OTGW_TOPICS``, ``OTGW_MQTT_SIGNALS``, ``_SUGGESTED_LAST``: one topic list (decision 4
+    of 2026-11-30) the report times listen to and the suggestions read."""
+    _template, route = _route(Connection.OTGW_MQTT)
+    listen = dict(route["readings"]["listen"])
+    assert listen == {signal.value: label for signal, label in OTGW_TOPICS.items()}
+    assert dt.suggested_labels(route) == dict(flow.OTGW_MQTT_SIGNALS)
+    assert set(dt.suggested_labels(route)) <= set(flow.SIGNAL_FIELDS)
+    last = {field: tuple(domains) for field, domains in route["suggest"]["last_domains"].items()}
+    assert last == dict(flow._SUGGESTED_LAST)
+
+
+@pytest.mark.parametrize("connection", CONNECTIONS)
+def test_no_other_connection_suggests(connection: Connection) -> None:
+    if connection in (Connection.OPENTHERM_GW, Connection.OTGW_MQTT):
+        return
+    _template, route = _route(connection)
+    assert route.get("suggest", {}).get("by", "none") == "none"
+
+
+# --- Safety parameters (the plan's T6) ----------------------------------------------------------
+
+
+@pytest.mark.parametrize("connection", CONNECTIONS)
+def test_repeats(connection: Connection) -> None:
+    """``KEEPALIVE_S`` for a lapsing value; ``OTGW_CH_REFRESH_S`` for the gateways' ``CH=``;
+    a held one without its own repeat is refreshed by the code (``HELD_REFRESH_S``)."""
+    for name in ("setpoint", "ch"):
+        section = _behaviour(connection, name)
+        repeat = section.get("repeat_every_s")
+        if section.get("write_type") == "expiring":
+            assert repeat == KEEPALIVE_S
+        elif name == "ch" and CONNECTION_PATH[connection] in OTGW_PATHS:
+            assert repeat == OTGW_CH_REFRESH_S
+        else:
+            assert repeat is None, (connection, name)
+
+
+@pytest.mark.parametrize("connection", CONNECTIONS)
+def test_the_lowest_lapsing_setpoint(connection: Connection) -> None:
+    """``OTGW_MIN_SETPOINT``: a gateway's override between 0 and it would never lapse."""
+    setpoint = _behaviour(connection, "setpoint")
+    if CONNECTION_PATH[connection] in OTGW_PATHS:
+        assert setpoint["min_c"] == OTGW_MIN_SETPOINT
+        assert setpoint["zero_releases"] is True
+    else:
+        assert "min_c" not in setpoint
+        assert not setpoint.get("zero_releases")
+
+
+@pytest.mark.parametrize("connection", CONNECTIONS)
+def test_off_and_its_fall_back(connection: Connection) -> None:
+    """``_off_setpoint``, ``EMS_ESP_OFF_SETPOINT`` and ``off_as_low_setpoint_allowed``: "off"
+    as a setpoint only on EMS-ESP without a heating switch, the one exception to decision 11."""
+    ch = _behaviour(connection, "ch")
+    path = CONNECTION_PATH[connection]
+    if path is None:
+        assert ch == {}
+        return
+    off = _off_setpoint({"off_setpoint": 25.0}, connection, {}, path, WriteType.UNKNOWN)
+    if ch["off_method"] == "setpoint":
+        assert off == ch["off_setpoint_c"] == EMS_ESP_OFF_SETPOINT
+    else:
+        assert off == 25.0
+    assert not OFF_AS_LOW_SETPOINT_ALLOWED
+    allowed = off_as_low_setpoint_allowed(
+        ControlOptions(connection=connection, write_type=WriteType.EXPIRING)
+    )
+    assert ("falls_back_s" in ch) is allowed
+    off_method = {
+        WritePath.RELAY: "relay",
+        WritePath.OPENTHERM_GW: "gateway_flag",
+        WritePath.OTGW_MQTT: "gateway_flag",
+    }.get(path)
+    if off_method is not None:
+        assert ch["off_method"] == off_method
+
+
+@pytest.mark.parametrize("connection", CONNECTIONS)
+def test_hand_back_and_its_confirmation(connection: Connection) -> None:
+    """``DEVICE_TIMEOUT_DEFAULT_S`` and ``RELEASE_JUDGED_BY``: what confirms a release — a
+    gateway's own read-back, where the thermostat's request counts too; the user's read-back of
+    the entity; the relay's own state."""
+    hand_back = _behaviour(connection, "hand_back")
+    path = CONNECTION_PATH[connection]
+    if path is None:
+        assert hand_back == {}
+        return
+    if hand_back.get("method") == "timeout":
+        assert hand_back["timeout_s"] == DEVICE_TIMEOUT_DEFAULT_S
+    judged = RELEASE_JUDGED_BY.get(path, ())
+    expected = {
+        WritePath.OPENTHERM_GW: "separate_read_back",
+        WritePath.OTGW_MQTT: "separate_read_back",
+        WritePath.ENTITY: "entity_read_back",
+        WritePath.RELAY: "relay_state",
+    }[path]
+    assert hand_back["confirmed_by"] == expected
+    assert ("thermostat_setpoint_entity" in judged) is (expected == "separate_read_back")
+    assert ("confirmed_entity" in judged) is (expected != "relay_state")
+
+
+# --- Writing (the plan's T7) --------------------------------------------------------------------
+
+
+def _calls(walk: str, action: str) -> list[list[Any]]:
+    calls: list[list[Any]] = RECORD["walks"][walk]["writer"]["actions"][action]["calls"]
+    return calls
+
+
+def test_the_gateway_service_commands() -> None:
+    """``OTGW_SERVICES``, and each call T2 recorded."""
+    _template, route = _route(Connection.OPENTHERM_GW)
+    transport = route["transport"]
+    domain = transport["domain"]
+    assert domain == OPENTHERM_GW_DOMAIN == route["integration"]
+    assert {(domain, transport["setpoint_command"]), (domain, transport["ch_command"])} == set(
+        OTGW_SERVICES
+    )
+    walk = "opentherm_gw/gateway_standalone/full"
+    assert _calls(walk, "write_setpoint")[0][0] == f"{domain}.{transport['setpoint_command']}"
+    assert _calls(walk, "write_heating_on")[0][0] == f"{domain}.{transport['ch_command']}"
+    release = _calls(walk, "hand_back")
+    assert release[-1][1]["temperature"] == 0  # zero_releases
+    assert release[-2][1]["ch_override"] is True  # CH=1 before CS=0
+
+
+def test_the_otgw_firmware_commands() -> None:
+    """The MQTT writer's topics and payloads, as T2 recorded them."""
+    _template, route = _route(Connection.OTGW_MQTT)
+    transport = route["transport"]
+    assert route["integration"] == MQTT_DOMAIN
+    walk = "otgw_mqtt/gateway_standalone/full"
+    boiler = RECORD["walks"][walk]["stored"]["boiler"]
+    setup = {key: boiler[key] for key in route["setup_fields"]}
+    payloads = transport["payloads"]
+
+    def call(command: str, payload: str) -> list[Any]:
+        topic = transport["command_topic"].format(**setup, command=command)
+        return ["mqtt.publish", {"payload": payload, "topic": topic}]
+
+    setpoint = transport["setpoint_command"]
+    ch = transport["ch_command"]
+    decimals = payloads["setpoint_decimals"]
+    assert _calls(walk, "write_setpoint") == [call(setpoint, f"{55:.{decimals}f}")]
+    assert _calls(walk, "write_heating_on") == [call(ch, payloads["ch_on"])]
+    assert _calls(walk, "write_heating_off") == [call(ch, payloads["ch_off"])]
+    assert _calls(walk, "hand_back")[-2:] == [call(ch, payloads["ch_on"]), call(setpoint, "0")]
+
+
+@pytest.mark.parametrize("connection", CONNECTIONS)
+def test_reachable_by_read_back(connection: Connection) -> None:
+    """``_require_connected``: only a gateway's writes fail while its read-back is unavailable."""
+    _template, route = _route(connection)
+    gateway = CONNECTION_PATH[connection] in OTGW_PATHS
+    assert (route["transport"]["reachable_by"] == "read_back") is gateway
+
+
+# --- Readings (the plan's T8) -------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("connection", CONNECTIONS)
+def test_gateway_source_zero_rule_and_fault_gate(connection: Connection) -> None:
+    """``gateway_signals``: the integration's own entities by platform, the firmware's by its
+    Home Assistant device; theirs alone read 0 as unknown and need the fault indication."""
+    template, route = _route(connection)
+    source = {
+        Connection.OPENTHERM_GW: "platform",
+        Connection.OTGW_MQTT: "same_device",
+    }.get(connection, "none")
+    assert route["gateway_source"] == source
+    gateway = source != "none"
+    assert (route["readings"]["zero_rule"] == "gateway") is gateway
+    faults = template.behaviour.get("fault_details", {"needs_indication": False})
+    assert faults["needs_indication"] is gateway
+
+
+@pytest.mark.parametrize("connection", CONNECTIONS)
+def test_the_topics_listened_to(connection: Connection) -> None:
+    """``otgw_topics`` and ``ems_esp_topics``: the same topics, under the same prefix."""
+    _template, route = _route(connection)
+    signals = [signal.value for signal in Signal]
+    if connection is Connection.OTGW_MQTT:
+        setup = {"mqtt_top": "my/OTGW", "mqtt_node": "otgw-1"}
+        expected = otgw_topics("my/OTGW", "otgw-1", list(Signal))
+    elif connection is Connection.EMS_ESP:
+        setup = {"ems_esp_base": "ems-esp"}
+        expected = ems_esp_topics("ems-esp", list(Signal))
+        assert tuple(route["readings"]["listen"]["*"]) == EMS_ESP_TOPICS
+    else:
+        assert "listen" not in route["readings"]
+        return
+    found = dt.listen_topics(route, setup, signals)
+    assert found == {topic: frozenset(s.value for s in got) for topic, got in expected.items()}
+
+
+@pytest.mark.parametrize("connection", CONNECTIONS)
+def test_the_repeat_warning(connection: Connection) -> None:
+    """``_check_repeats``: on ESPHome only, after six hours."""
+    _template, route = _route(connection)
+    warning = route["readings"].get("repeat_warning")
+    if connection is Connection.ESPHOME:
+        assert dict(warning) == {"platform": "esphome", "after_s": ESPHOME_REPEATS_AFTER_S}
+    else:
+        assert warning is None
+
+
+# --- A file the check refuses -------------------------------------------------------------------
+
+
+def _shipped(name: str) -> dict[str, Any]:
+    data: dict[str, Any] = yaml.safe_load((loader.FOLDER / name).read_text(encoding="utf-8"))
+    return data
+
+
+@pytest.mark.parametrize(
+    ("where", "field", "value"),
+    [
+        # Water limits and guards are not fields.
+        (("behaviour", "setpoint"), "max_c", 90),
+        (("behaviour",), "limits", {"hard_min_c": 20}),
+        (("behaviour",), "guards", {"min_write_interval_s": 1}),
+        (("behaviour", "ch"), "min_write_interval_s", 1),
+        ((), "water_max_c", 80),
+        # A word the format does not have; a number that is not one.
+        (("behaviour", "setpoint"), "write_type", "eeprom"),
+        (("behaviour", "setpoint"), "repeat_every_s", True),
+        (("behaviour", "setpoint"), "repeat_every_s", "30"),
+        (("behaviour", "setpoint"), "min_c", -1),
+        ((), "schema_version", 2),
+        ((), "name_key", "OpenTherm Gateway"),
+    ],
+)
+def test_a_field_the_format_does_not_take_is_refused(
+    where: tuple[str, ...], field: str, value: Any
+) -> None:
+    data = _shipped("otgw.yaml")
+    node = data
+    for part in where:
+        node = node[part]
+    node[field] = value
+    with pytest.raises(loader.TemplateError):
+        loader.check_template(data, "otgw.yaml")
+
+
+def test_the_check_applies_the_rules() -> None:
+    data = _shipped("ems_esp.yaml")
+    data["behaviour"]["setpoint"]["write_type"] = "held"  # its "off" as 0 would never fall back
+    with pytest.raises(loader.TemplateError, match=dt.OFF_SETPOINT_NEEDS_FALL_BACK):
+        loader.check_template(data, "ems_esp.yaml")
+    data = _shipped("relay.yaml")
+    data["behaviour"]["dhw"]["write"] = "setpoint"
+    with pytest.raises(loader.TemplateError, match=dt.DHW_WRITE_NOT_NONE):
+        loader.check_template(data, "relay.yaml")
+
+
+def test_the_id_is_the_file_name() -> None:
+    with pytest.raises(loader.TemplateError, match=loader.ID_NOT_FILE_NAME):
+        loader.check_template(_shipped("relay.yaml"), "relays.yaml")
+
+
+def _folder(tmp_path: Path, files: Mapping[str, str]) -> Path:
+    folder = tmp_path / "device_templates"
+    folder.mkdir()
+    for name, text in files.items():
+        (folder / name).write_text(text, encoding="utf-8")
+    return folder
+
+
+def test_a_broken_file_is_left_out_and_told(tmp_path: Path) -> None:
+    """Its connections offer monitoring only; the others load."""
+    relay = (loader.FOLDER / "relay.yaml").read_text(encoding="utf-8")
+    folder = _folder(
+        tmp_path,
+        {
+            "relay.yaml": relay,
+            "otgw.yaml": "schema_version: 1\nid: [unclosed\n",  # not YAML
+            "ems_esp.yaml": "- a list\n",  # not a mapping
+            "esphome_opentherm.yaml": "",  # empty
+            "read_only.yaml": relay,  # its id is not its name
+            "notes.txt": "not a device file",
+        },
+    )
+    loaded = loader.load_templates(folder)
+    assert [t.id for t in loaded.templates] == ["relay"]
+    broken = {item.name: item.problem for item in loaded.broken}
+    names = ["ems_esp.yaml", "esphome_opentherm.yaml", "otgw.yaml", "read_only.yaml"]
+    assert sorted(broken) == names
+    assert all(broken.values())
+    assert loaded.control_modes("relay") == ("on_off", "monitor")
+    for route in ("opentherm_gw", "otgw_mqtt", "ems_esp", "esphome", "read_only"):
+        assert loaded.control_modes(route) == ("monitor",)
+
+
+def test_an_unreadable_file_is_told(tmp_path: Path) -> None:
+    folder = _folder(tmp_path, {})
+    (folder / "relay.yaml").mkdir()  # a folder by a file's name: it cannot be read
+    loaded = loader.load_templates(folder)
+    assert loaded.templates == ()
+    assert [item.name for item in loaded.broken] == ["relay.yaml"]
+
+
+def test_no_folder_is_told(tmp_path: Path) -> None:
+    loaded = loader.load_templates(tmp_path / "missing")
+    assert loaded.templates == ()
+    assert loaded.broken == (loader.BrokenFile("missing", loader.NOT_READ),)
+
+
+def test_two_files_that_give_one_route_are_both_left_out(tmp_path: Path) -> None:
+    """Which one is right is not known: the route monitors only."""
+    other = (loader.FOLDER / "other_entity.yaml").read_text(encoding="utf-8")
+    module = (loader.FOLDER / "boiler_module.yaml").read_text(encoding="utf-8")
+    folder = _folder(
+        tmp_path,
+        {
+            "other_entity.yaml": other,
+            "boiler_module.yaml": module.replace("- id: boiler_module", "- id: other_entity"),
+            "relay.yaml": (loader.FOLDER / "relay.yaml").read_text(encoding="utf-8"),
+        },
+    )
+    loaded = loader.load_templates(folder)
+    assert [t.id for t in loaded.templates] == ["relay"]
+    assert [(item.name, item.problem) for item in loaded.broken] == [
+        ("boiler_module.yaml", f"{dt.ROUTE_IDS_NOT_UNIQUE}: other_entity"),
+        ("other_entity.yaml", f"{dt.ROUTE_IDS_NOT_UNIQUE}: other_entity"),
+    ]
+    assert loaded.control_modes("other_entity") == ("monitor",)
+
+
+# --- The cards in device-connections.md (the plan's T3) -----------------------------------------
+
+CARD_DOCUMENTS = {
+    language: ROOT / f"docs/{language}/specification/device-connections.md"
+    for language in ("en", "pl")
+}
+
+
+def _cards(path: Path) -> dict[str, Any]:
+    """The YAML blocks of a document's section 5, "The cards", each by its ``id``."""
+    text = path.read_text(encoding="utf-8")
+    start = text.index("\n## 5. ")
+    end = text.index("\n## ", start + 1)
+    blocks = re.findall(r"^```yaml\n(.*?)^```$", text[start:end], flags=re.DOTALL | re.MULTILINE)
+    cards: dict[str, Any] = {}
+    for block in blocks:
+        card = yaml.safe_load(block)
+        assert card["id"] not in cards, (path.name, card["id"])
+        cards[card["id"]] = card
+    return cards
+
+
+@pytest.mark.parametrize("language", sorted(CARD_DOCUMENTS))
+def test_each_card_is_its_device_file(language: str) -> None:
+    """One card per shipped file, each with the file's fields and values exactly, in both
+    languages: a file changed without its cards, or a card without its file, fails here. Each
+    card also passes the check and gives the template the plugin loads."""
+    cards = _cards(CARD_DOCUMENTS[language])
+    assert sorted(cards) == sorted(template.id for template in LOADED.templates)
+    for template in LOADED.templates:
+        name = f"{template.id}{loader.SUFFIX}"
+        assert cards[template.id] == _shipped(name), (language, name)
+        assert loader.check_template(cards[template.id], name) == template, (language, name)

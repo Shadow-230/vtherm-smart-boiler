@@ -48,6 +48,7 @@ _RUNTIME_MODULES = (
     "config",
     "coordinator",
     "control",
+    "device_template_loader",
     "feature_manager",
     "entity",
     "heat_now",
@@ -79,6 +80,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry) 
         async_setup_websocket(hass)  # the Boiler page's commands (I10.2), once per run
     except Exception:  # the page's matter: the monitor, control and a hand-back owed go on
         logging.getLogger(__name__).exception("The Boiler page's commands could not be registered")
+    try:
+        # T3: the device files read and checked once per run, a broken one told. Nothing uses
+        # them yet: control, the forms and the readings still take the code's own tables.
+        from .device_template_loader import async_device_templates
+
+        await async_device_templates(hass)
+    except Exception:  # the files' matter: the monitor, control and a hand-back owed go on
+        logging.getLogger(__name__).exception("The device files could not be read")
     try:
         # A control section that cannot be used leaves control out, not the whole entry: the
         # monitor keeps running, and a hand-back still owed goes out.

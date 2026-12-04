@@ -1129,6 +1129,11 @@
         "read_only": "Another integration, read only"
       }
     },
+    "device_template": {
+      "options": {
+        "otgw": "OpenTherm Gateway (OTGW)"
+      }
+    },
     "control_mode": {
       "options": {
         "full": "Full control (the curve sets the water temperature)",
@@ -3517,6 +3522,10 @@
     "heat_now_not_returned_after_removal": {
       "title": "The hot-water setpoint may still be raised",
       "description": "The plugin was removed before “heat now” put the hot-water setpoint back. Set {entity} back to {value} yourself, or set it at the boiler, then ignore this notice."
+    },
+    "device_template_invalid": {
+      "title": "A device file of the plugin failed its check",
+      "description": "The device file {file} that came with the plugin failed its check: {problem}\n\nThe plugin does not use this file. For now this changes nothing: the plugin does not read its device files yet. Reinstall or update the plugin. If this notice stays, tell the plugin's author."
     }
   },
   "services": {

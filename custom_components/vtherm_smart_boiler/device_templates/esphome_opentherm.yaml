@@ -1,0 +1,38 @@
+# ESPHome's OpenTherm master: a controller on Home Assistant's side.
+# A description of what the code does today; the plugin does not use it yet.
+# Format and rules: docs/en/specification/device-connections.md.
+schema_version: 1
+id: esphome_opentherm
+name_key: selector.connection.options.esphome
+protocol: opentherm
+behaviour:
+  topologies: [virtual]
+  # The ESP keeps its last values until it restarts (by default 15 minutes without Home
+  # Assistant's API); a low setpoint leaves heating enabled, so heating stops by its switch.
+  setpoint: {write_type: held, fixed: true}
+  ch: {write_type: held, fixed: true, off_method: switch}
+  hand_back: {method: value, confirmed_by: entity_read_back}
+  on_ha_stop: {effect: held_until_restart, within_s: 900}
+  safety:
+    must_confirm: [esphome_safe_start]
+    known_limits: [low_setpoint_leaves_ch_enabled]
+  dhw:
+    write: none
+    active_source: status_bit
+    enable_kept_by: device
+    flow_during_draw: unknown
+    signals: [active, enable, setpoint, temperature]
+    setpoint_control_stored: device
+  fault_details: {needs_indication: false}
+access:
+  - id: esphome
+    integration: esphome
+    verified: documents
+    boiler_class: flow_setpoint
+    control_modes: [full, monitor]
+    transport: {type: entity}
+    readings:
+      report_mode: on_change
+      # A sensor that never repeats an unchanged value in its first six hours is named.
+      repeat_warning: {platform: esphome, after_s: 21600}
+    texts: {hint: selector.signal_hint.options.esphome}

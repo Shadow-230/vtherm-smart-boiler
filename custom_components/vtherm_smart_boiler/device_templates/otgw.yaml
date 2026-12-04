@@ -1,0 +1,119 @@
+# The OpenTherm Gateway (OTGW): one device, two routes from Home Assistant.
+# A description of what the code does today; the plugin does not use it yet.
+# Format and rules: docs/en/specification/device-connections.md.
+schema_version: 1
+id: otgw
+name_key: selector.device_template.options.otgw
+protocol: opentherm
+behaviour:
+  topologies: [gateway_standalone, gateway_with_thermostat]
+  # CS: lapses unless repeated; 0 releases it; between 0 and 8 °C it would never lapse.
+  setpoint:
+    write_type: expiring
+    fixed: true
+    expires_after_s: 60
+    repeat_every_s: 30
+    min_c: 8
+    zero_releases: true
+  # CH=0 is kept through CS=0 and the lapse, until CH=1 or a gateway reset.
+  ch:
+    write_type: held
+    fixed: true
+    repeat_every_s: 30
+    off_method: gateway_flag
+  hand_back:
+    method: gateway_release
+    confirmed_by: separate_read_back
+  on_ha_stop: {effect: setpoint_lapses, within_s: 60}
+  safety:
+    must_confirm: []
+    known_limits: [read_back_is_gateway_echo]
+  dhw:
+    write: none
+    active_source: status_bit
+    enable_kept_by: {gateway_with_thermostat: thermostat, gateway_standalone: not_kept}
+    flow_during_draw: unknown
+    signals: [active, enable, setpoint, setpoint_bounds, temperature]
+    # SW= is stored in the gateway's EEPROM.
+    setpoint_control_stored: gateway_eeprom
+  fault_details: {needs_indication: true}
+access:
+  - id: opentherm_gw
+    integration: opentherm_gw
+    verified: simulator
+    boiler_class: flow_setpoint
+    control_modes: [full, monitor]
+    setup_fields: [gateway_id]
+    transport:
+      type: service
+      domain: opentherm_gw
+      setpoint_command: set_control_setpoint
+      ch_command: set_central_heating_ovrd
+      reachable_by: read_back
+    gateway_source: platform
+    readings:
+      report_mode: periodic
+      zero_rule: gateway
+    # The integration's own entities, by their unique IDs <gateway>-boiler-<key>.
+    suggest:
+      by: registry_unique_id
+      keys:
+        flame: {domain: binary_sensor, key: slave_flame_on}
+        flow: {domain: sensor, key: ch_water_temp}
+        return: {domain: sensor, key: return_water_temp}
+        modulation: {domain: sensor, key: relative_mod_level}
+        dhw_active: {domain: binary_sensor, key: slave_dhw_active}
+        pressure: {domain: sensor, key: ch_water_pressure}
+        low_pressure_fault: {domain: binary_sensor, key: slave_low_water_pressure}
+        fault_indication: {domain: binary_sensor, key: slave_fault_indication}
+        ch_active: {domain: binary_sensor, key: slave_ch_active}
+        dhw_temperature: {domain: sensor, key: dhw_temp}
+        dhw_setpoint: {domain: sensor, key: dhw_setpoint}
+        dhw_enabled: {domain: binary_sensor, key: master_dhw_enabled}
+        ch_setpoint: {domain: sensor, key: control_setpoint}
+        ch_enabled: {domain: binary_sensor, key: master_ch_enabled}
+    texts: {hint: selector.signal_hint.options.opentherm_gw}
+  - id: otgw_mqtt
+    integration: mqtt
+    verified: documents
+    boiler_class: flow_setpoint
+    control_modes: [full, monitor]
+    setup_fields: [mqtt_top, mqtt_node]
+    transport:
+      type: mqtt
+      command_topic: "{mqtt_top}/set/{mqtt_node}/{command}"
+      setpoint_command: ctrlsetpt
+      ch_command: chenable
+      payloads: {setpoint_decimals: 1, ch_on: "1", ch_off: "0"}
+      reachable_by: read_back
+    gateway_source: same_device
+    readings:
+      report_mode: on_change
+      heartbeat_s: 60
+      zero_rule: gateway
+      # The one OTGW topic list: the report times listen to it, the suggestions read it.
+      listen_prefix: "{mqtt_top}/value/{mqtt_node}"
+      listen:
+        flame: flame
+        flow: Tboiler
+        return: Tret
+        modulation: RelModLevel
+        pressure: CHPressure
+        dhw_active: domestichotwater
+        ch_active: centralheating
+        fault_indication: fault
+        outdoor: Toutside
+        flue_gas: Texhaust
+        ch_setpoint: TSet
+        failed_ignitions: BurnerUnsuccessfulStarts
+        flame_losses: FlameSignalTooLow
+        dhw_temperature: Tdhw
+        dhw_setpoint: TdhwSet
+        dhw_enabled: dhw_enable
+    # Every signal above, and the writable hot-water setpoint by the topic of the setpoint it
+    # reads; the firmware's own climate suggested only where no other entity reads that topic.
+    suggest:
+      by: mqtt_topic
+      keys: {dhw_setpoint_control: dhw_setpoint}
+      last_domains: {dhw_setpoint_control: [climate]}
+    texts: {hint: selector.signal_hint.options.otgw_mqtt}

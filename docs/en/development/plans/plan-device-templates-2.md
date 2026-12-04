@@ -1,6 +1,6 @@
 # Device templates — the plan brought up to the code
 
-Status: planned 2026-11-30; nothing built yet. History once built: only the ✅ of a finished step is
+Status: planned 2026-11-30; T2 and T3 built, S1 passed (2026-12-04); T4 next. History once built: only the ✅ of a finished step is
 added.
 
 This plan replaces [`plan-device-templates.md`](plan-device-templates.md) of 2026-11-22, which stays
@@ -44,6 +44,22 @@ Paths are under `custom_components/vtherm_smart_boiler/` unless they start with 
    2026-11-30). The templates carry that one list.
 5. The draft's recommendations stand, as listed in "Risks and decisions" below. What the draft left
    to a stop (S1, S2) is still decided there.
+
+### 2026-12-04, stop S1
+
+The owner approved, on the files of T3 ("1 i 2 zgoda"):
+
+1. **The folder** `device_templates/` in the plugin, one YAML file per device. It joins the agreed
+   layout.
+2. **Seven files for eight routes:** one device, several routes (decision 3 of 2026-11-22). The
+   OpenTherm Gateway is one file with two routes, `opentherm_gw` and `otgw_mqtt`, so its safety
+   layer is written once. Every stored `Connection` value is exactly one route `id`: no migration.
+3. **The format** as built: `behaviour`, `access`, every text a translation key; the cards in
+   `device-connections.md` mirror the files.
+
+Carried to T4: a broken file raises its repair issue now, but control still takes the code's own
+tables. T4 makes a route no checked file gives monitoring only, and changes the issue's text, which
+says for now that nothing changes.
 
 ## 1. Where things stand
 
@@ -214,7 +230,7 @@ J4 run is started only by the user.
 |---|---|---|---|
 | **T1 🔒** — deferred: no testers yet | Ask the testers which connection, topology and Home Assistant version they use. Claude drafts the text; the owner publishes it or consents. Starts once there are testers; holds nothing up | — | none |
 | **T2** ✅ | Record today's behaviour, with no code change, once the one OTGW topic list is merged. For each connection × topology × mode: the modes, class, path, form fields, defaults, suggestions (a fake registry and fake MQTT debug data), and every call a writer makes for a setpoint, heating on and off, the repeat and the hand-back (domain, service, data; topic, payload; entity, value) | a golden file in `tests/`; it must pass unchanged in T3–T8 | none: in-process only |
-| **T3 🔒** | The format, the loader, the check and the eight files, not yet used. Loaded once at setup in an executor, with Home Assistant's own `yaml` and `voluptuous` (no new package). The cards in `device-connections.md` brought up to the code, in English and Polish, and a test keeps them equal to the files. **Stop S1:** the owner approves the folder (new, outside the agreed layout) and the format, on real files | the files equal today's tables; every check rule has a refused file; a broken file gives monitoring and a repair issue | none |
+| **T3 🔒** ✅ | The format, the loader, the check and the eight files, not yet used. Loaded once at setup in an executor, with Home Assistant's own `yaml` and `voluptuous` (no new package). The cards in `device-connections.md` brought up to the code, in English and Polish, and a test keeps them equal to the files. **Stop S1:** the owner approves the folder (new, outside the agreed layout) and the format, on real files | the files equal today's tables; every check rule has a refused file; a broken file gives monitoring and a repair issue | none |
 | **T4** | What a connection can do, from the file: modes, class, topologies, write path. Entries without `connection` keep today's mapping | T2 unchanged | none |
 | **T5** | Forms and suggestions from the file: setup fields, defaults, fixed write types, ticks, hint keys, both suggestion finders. The OTGW topics as one list | T2 unchanged; the options flow's tests unchanged | none: the J4 setup uses the forms, so a deploy that sets up passes |
 | **T6** | Safety parameters from the file: the off method and value, `falls_back_s`, `min_c`, the hand-back method and its confirmation. The code's rules refuse a file that breaks them | T2 unchanged; one refused file per rule | none |
@@ -246,7 +262,7 @@ J4 run is started only by the user.
 8. **Routes nobody uses.** Agreed: keep all eight; after T8 a route costs a file, not code.
 9. **No usage data.** T1 waits for testers (decision 2 of 2026-11-30); nothing else waits for it.
 10. **Folder and format.** Proposed: `device_templates/` in the plugin, one YAML file per device.
-    Decided at S1.
+    Decided at S1: approved, seven files for eight routes (2026-12-04).
 
 ## 6. Rough size
 

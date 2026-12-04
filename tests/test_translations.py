@@ -837,6 +837,14 @@ def _flow_fields() -> tuple[dict[str, set[str]], dict[str, set[str]]]:
     from custom_components.vtherm_smart_boiler.control_config import Connection
 
     selectors.setdefault(flow.SIGNAL_HINT, set()).update(c.value for c in Connection)
+    # T3: the names and hints the shipped device files name (``device_templates/``).
+    from custom_components.vtherm_smart_boiler.core.device_template import text_keys
+    from custom_components.vtherm_smart_boiler.device_template_loader import load_templates
+
+    for template in load_templates().templates:
+        for key in text_keys(template):
+            _section, name, _options, choice = key.split(".")
+            selectors.setdefault(name, set()).add(choice)
     # I15.4: each screen's line of what the plugin sees now, and its words.
     from custom_components.vtherm_smart_boiler import settings_state
 

@@ -1,0 +1,17 @@
+# Another integration, read only: monitoring, nothing written.
+# A description of what the code does today; the plugin does not use it yet.
+# Format and rules: docs/en/specification/device-connections.md.
+schema_version: 1
+id: read_only
+name_key: selector.connection.options.read_only
+protocol: unknown
+behaviour:
+  dhw: {write: none, active_source: entity, enable_kept_by: unknown, flow_during_draw: unknown}
+access:
+  - id: read_only
+    verified: none
+    boiler_class: read_only
+    control_modes: [monitor]
+    transport: {type: none}
+    readings: {report_mode: unknown}
+    texts: {hint: selector.signal_hint.options.read_only}

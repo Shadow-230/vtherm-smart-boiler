@@ -1,0 +1,25 @@
+# Another writable entity: any device not known in advance.
+# A description of what the code does today; the plugin does not use it yet.
+# Format and rules: docs/en/specification/device-connections.md.
+schema_version: 1
+id: other_entity
+name_key: selector.connection.options.other_entity
+protocol: unknown
+behaviour:
+  topologies: [gateway_standalone, gateway_with_thermostat, virtual]
+  # The user fills in what this file leaves unknown; until then nothing is written. Through a
+  # cloud, an entity is monitored only.
+  setpoint: {write_type: unknown}
+  ch: {write_type: unknown, off_method: switch}
+  hand_back: {confirmed_by: entity_read_back}
+  on_ha_stop: {effect: unknown}
+  dhw: {write: none, active_source: entity, enable_kept_by: unknown, flow_during_draw: unknown}
+  fault_details: {needs_indication: false}
+access:
+  - id: other_entity
+    verified: simulator
+    boiler_class: flow_setpoint
+    control_modes: [full, monitor]
+    transport: {type: entity}
+    readings: {report_mode: unknown}
+    texts: {hint: selector.signal_hint.options.other_entity}
