@@ -3065,7 +3065,8 @@ async def test_an_owed_hand_back_can_be_settled_by_hand(rig: Rig) -> None:
     assert found is not None
     assert found.is_fixable
     assert await async_setup_component(rig.hass, REPAIRS, {})
-    manager = rig.hass.data[REPAIRS]["flow_manager"]
+    repairs = rig.hass.data[REPAIRS]  # a dict up to 2026.11, a RepairsData from 2026.12
+    manager = getattr(repairs, "flow_manager", None) or repairs["flow_manager"]
     flow = await manager.async_init(DOMAIN, data={"issue_id": found.issue_id})
     assert flow["step_id"] == "confirm"
     flow = await manager.async_configure(flow["flow_id"], {})
@@ -3174,7 +3175,8 @@ async def test_disabling_the_entry_with_a_hand_back_owed_keeps_the_issue(
     assert found.is_fixable
     assert stored_control(hass_storage, rig)["hand_back_pending"] is True
     assert await async_setup_component(rig.hass, REPAIRS, {})
-    manager = rig.hass.data[REPAIRS]["flow_manager"]
+    repairs = rig.hass.data[REPAIRS]  # a dict up to 2026.11, a RepairsData from 2026.12
+    manager = getattr(repairs, "flow_manager", None) or repairs["flow_manager"]
     flow = await manager.async_init(DOMAIN, data={"issue_id": found.issue_id})
     flow = await manager.async_configure(flow["flow_id"], {})
     assert flow["type"] == "create_entry"
@@ -5110,7 +5112,8 @@ async def test_a_release_by_hand_writes_the_control_store(
     found = issue(rig, "hand_back_owed")
     assert found is not None
     assert await async_setup_component(rig.hass, REPAIRS, {})
-    manager = rig.hass.data[REPAIRS]["flow_manager"]
+    repairs = rig.hass.data[REPAIRS]  # a dict up to 2026.11, a RepairsData from 2026.12
+    manager = getattr(repairs, "flow_manager", None) or repairs["flow_manager"]
     flow = await manager.async_init(DOMAIN, data={"issue_id": found.issue_id})
     flow = await manager.async_configure(flow["flow_id"], {})
     assert flow["type"] == "create_entry"
@@ -5301,7 +5304,8 @@ async def test_an_owed_hand_back_without_its_options_raises_a_fixable_issue(
     assert _logged(caplog, logging.ERROR, "the options that took the boiler are gone") == 1
     assert rig.gateway.calls == []  # nothing to hand back through
     assert await async_setup_component(rig.hass, REPAIRS, {})
-    manager = rig.hass.data[REPAIRS]["flow_manager"]
+    repairs = rig.hass.data[REPAIRS]  # a dict up to 2026.11, a RepairsData from 2026.12
+    manager = getattr(repairs, "flow_manager", None) or repairs["flow_manager"]
     flow = await manager.async_init(DOMAIN, data={"issue_id": found.issue_id})
     flow = await manager.async_configure(flow["flow_id"], {})
     assert flow["type"] == "create_entry"
