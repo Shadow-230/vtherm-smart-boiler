@@ -1010,7 +1010,7 @@ var Be = {
 		},
 		cards: {
 			status: "Boiler: status",
-			status_detail: "Smart Boiler's status with its reasons, the Control switch and the tiles.",
+			status_detail: "Smart Boiler's status with its reasons, whether control is on, and the tiles.",
 			schematic: "Boiler: schematic",
 			schematic_detail: "The heating installation drawn from Smart Boiler's settings, with the circuits taking heat now.",
 			curve: "Boiler: heating curve",
@@ -1668,7 +1668,7 @@ var Be = {
 		},
 		cards: {
 			status: "Kocioł: stan",
-			status_detail: "Stan Smart Boilera z przyczynami, przełącznik sterowania i kafelki.",
+			status_detail: "Stan Smart Boilera z przyczynami, czy sterowanie jest włączone, i kafelki.",
 			schematic: "Kocioł: schemat",
 			schematic_detail: "Instalacja grzewcza narysowana z ustawień Smart Boilera, z obiegami, które teraz biorą ciepło.",
 			curve: "Kocioł: krzywa grzewcza",

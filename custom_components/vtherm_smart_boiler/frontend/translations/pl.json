@@ -499,7 +499,7 @@
   },
   "cards": {
     "status": "Kocioł: stan",
-    "status_detail": "Stan Smart Boilera z przyczynami, przełącznik sterowania i kafelki.",
+    "status_detail": "Stan Smart Boilera z przyczynami, czy sterowanie jest włączone, i kafelki.",
     "schematic": "Kocioł: schemat",
     "schematic_detail": "Instalacja grzewcza narysowana z ustawień Smart Boilera, z obiegami, które teraz biorą ciepło.",
     "curve": "Kocioł: krzywa grzewcza",

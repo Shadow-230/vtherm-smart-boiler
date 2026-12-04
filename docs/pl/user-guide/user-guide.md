@@ -136,7 +136,8 @@ domyślna”; ostrzeżenie wciąż na starych 85 °C samo przechodzi na 90 °C.
 (Ogrzewanie, Ciepła woda, Usterki i bezpieczeństwo, Gaz i moc, termostat przewodowy), poziom
 szczegółowości na początku; nic, co zapisałeś, się nie przenosi. Formularz limitów świeżości i
 ustawienia strony Kocioł w pasku bocznym zniknęły: limity ustala wtyczka, a strona ma domyślną
-nazwę i ikonę (własną zbudujesz jako pulpit z kart). Werdykt sterowania to teraz diagnoza kotła
+nazwę i ikonę. Strona zostaje w menu bocznym: ukrywa ją przełącznik **Strona w menu bocznym** na
+urządzeniu wtyczki, a z kart zbudujesz własny pulpit ([4.12](#412-strona-kocioł-i-karty)). Werdykt sterowania to teraz diagnoza kotła
 („Diagnoza”; w porządku, warto sprawdzić, za mało danych): automatyzacja, która czytała jego
 dawne stany, potrzebuje nowych. „Wyłącz” z VT wtyczka wykonuje po 2 minutach. Resztę zmian
 wymieniają informacje o wydaniu.
@@ -1009,15 +1010,33 @@ i podaje ją w atrybucie `room_sensor_lost_zones` encji **Stan sterowania**.
 
 ### 4.12 Strona „Kocioł” i karty
 
-Wtyczka dodaje stronę **Kocioł** do menu bocznego Home Assistanta, dla każdego użytkownika.
+Dane wtyczki widzisz na dwa sposoby. Oba pokazują te same dane, z tych samych części:
+
+- **Strona Kocioł**, gotowa do użycia: wtyczka dodaje ją do menu bocznego Home Assistanta, ze
+  stałą nazwą i ikoną.
+- **Karty wtyczki** na twoim własnym pulpicie: wybierasz karty i ich kolejność, a pulpitowi
+  nadajesz nazwę i ikonę.
+
+Używaj obu albo tylko jednego. Ukrycie strony zostawia karty.
+
+**Co, gdzie i jak się nazywa.** Nazwy samej wtyczki idą za językiem Home Assistanta; tu są
+polskie. Nazwy Home Assistanta w polskim interfejsie mogą brzmieć trochę inaczej.
+
+| Co | Gdzie | Nazwa |
+|---|---|---|
+| Gotowa strona | menu boczne Home Assistanta | **Kocioł** |
+| Pokazanie albo ukrycie strony, dla wszystkich | Ustawienia → Urządzenia oraz usługi → **Smart Boiler for Versatile Thermostat** → urządzenie wtyczki (nazwa nadana przy konfiguracji, domyślnie **Kocioł**) → część **Konfiguracja** na jego stronie | przełącznik **Strona w menu bocznym** |
+| Kolejność i ukrycie pozycji we własnym menu bocznym | twój profil (na dole menu bocznego) → zmiana kolejności i ukrywanie pozycji menu bocznego → **Edytuj**; albo przytrzymaj nagłówek menu bocznego | ustawienie Home Assistanta, osobne dla każdego użytkownika |
+| Karty | twój pulpit → edycja → **Dodaj kartę** → wyszukaj „Kocioł” | **Kocioł: stan**, **Kocioł: schemat**, **Kocioł: krzywa grzewcza**, **Kocioł: ostatnie 24 h**, **Kocioł: modulacja palnika** |
+| Własny pulpit | Ustawienia → Pulpity → **Dodaj pulpit** | nazwa i ikona, które mu nadasz |
+
 Stronę widzi każdy. Zmienić coś na niej może tylko administrator, a każda zmiana najpierw prosi
 o potwierdzenie.
 
 **Strona w menu bocznym.** Strona ma stałą nazwę i ikonę. Przełącznik **Strona w menu bocznym**
-na urządzeniu wtyczki ją pokazuje albo ukrywa; wyłączona, strony nie ma, a jej adres już jej nie
-otwiera, ale karty zostają. Nie ma ustawienia nazwy, ikony ani odbiorców. Kolejność w menu
-bocznym i to, co każdy w nim widzi, należą do Home Assistanta: każdy użytkownik może zmieniać
-kolejność i ukrywać pozycje we własnym menu bocznym (tryb edycji menu). Własna strona pulpitów
+ją pokazuje albo ukrywa; wyłączona, strony nie ma, a jej adres już jej nie otwiera, ale karty
+zostają. Nie ma ustawienia nazwy, ikony ani odbiorców. Kolejność w menu bocznym i to, co każdy w
+nim widzi, należą do Home Assistanta (tabela wyżej). Własna strona pulpitów
 w ustawieniach Home Assistanta (Ustawienia → Pulpity) nie może pokazać tej strony: pokazuje tylko
 pulpity, które zrobisz, nigdy strony dodanej przez integrację.
 
@@ -1074,11 +1093,11 @@ i starty według godzin to dni w strefie czasowej Home Assistanta; gdy strefa pr
 zakładka **Analizy** o tym mówi.
 
 **Karty.** Części przeglądu są też kartami na twoje własne pulpity: **Kocioł: stan**, **Kocioł:
-schemat**, **Kocioł: krzywa grzewcza**, **Kocioł: ostatnie 24 h** i **Kocioł: modulacja
-palnika**. Dodaj je jak każdą kartę (edytuj pulpit, dodaj kartę, wyszukaj „Kocioł”). Nie mają
-ustawień: każda sama znajduje wtyczkę, a zmiany podlegają tym samym zasadom. Są dostępne, póki
-wtyczka działa, czy strona jest w menu bocznym, czy nie. Po aktualizacji odśwież stronę
-przeglądarki, jeśli karta pokazuje jeszcze starą wersję.
+schemat**, **Kocioł: krzywa grzewcza**, **Kocioł: ostatnie 24 h** i **Kocioł: modulacja palnika**
+(gdzie je znaleźć: tabela na początku tego rozdziału). Nie mają ustawień: każda sama znajduje
+wtyczkę, a zmiany podlegają tym samym zasadom. Są dostępne, póki wtyczka działa, czy strona jest w
+menu bocznym, czy nie. Po aktualizacji odśwież stronę przeglądarki, jeśli karta pokazuje jeszcze
+starą wersję.
 
 ### 4.13 Ograniczenie modulacji (usunięte)
 

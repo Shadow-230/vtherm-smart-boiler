@@ -8,6 +8,16 @@ are GitHub pre-releases.
 
 ## [Unreleased]
 
+### Changed
+
+- **The user guide on the Boiler page and the cards:** the section opens with the two ways to see
+  the plugin's data — the ready page in the sidebar or the cards on a dashboard of your own — and
+  a table of what is where and what it is called, the switch **Page in the sidebar** with its
+  full path among them. The note on updating from 0.2.3-beta.3 says that the page stays in the
+  sidebar and how to hide it.
+- The card **Boiler: status** in the card picker says "whether control is on", not "the Control
+  switch": control is switched in the plugin's settings.
+
 ## [0.2.3-beta.4] — 2026-12-04 — beta
 
 The fourth beta: the settings and the Boiler page after the owner's look at the beta — plainer

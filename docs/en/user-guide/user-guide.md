@@ -121,8 +121,9 @@ to 90 °C by itself.
 **Updating from 0.2.3-beta.3:** the settings are regrouped — the boiler's signals in panels
 (Heating, Hot water, Faults and safety, Gas and power, the wired thermostat), the level of detail
 first; nothing you stored moves. The freshness limits' form and the Boiler page's sidebar
-settings are gone: the limits are the plugin's own, and the page keeps its default name and icon
-(build a dashboard from the cards for your own). The control verdict is now the boiler diagnosis
+settings are gone: the limits are the plugin's own, and the page keeps its default name and icon.
+The page stays in the sidebar: the switch **Page in the sidebar** on the plugin's device hides it,
+and the cards make a dashboard of your own ([4.12](#412-the-boiler-page-and-cards)). The control verdict is now the boiler diagnosis
 ("Diagnosis"; fine, worth a look, not enough data): an automation that read its old states needs
 its new ones. VT's "off" is followed after 2 minutes. The release's notes list the rest.
 
@@ -959,16 +960,34 @@ its temperature, and lists it in the attribute `room_sensor_lost_zones` of **Con
 
 ### 4.12 The Boiler page and cards
 
-The plugin adds a page **Boiler** to Home Assistant's sidebar, for every user. Everyone sees the
-page. Only an administrator can change anything on it, and every change asks for confirmation
-first.
+You see the plugin's data in two ways. Both show the same data, with the same parts:
+
+- **The Boiler page**, ready to use: the plugin adds it to Home Assistant's sidebar, with a fixed
+  name and icon.
+- **The plugin's cards** on a dashboard of your own: you pick the cards and their order, and give
+  the dashboard its name and icon.
+
+Use both, or only one. Hiding the page leaves the cards.
+
+**What is where.** The plugin's own names follow Home Assistant's language; these are the English
+ones.
+
+| What | Where | Its name |
+|---|---|---|
+| The ready page | Home Assistant's sidebar | **Boiler** |
+| Show or hide the page, for every user | Settings → Devices & services → **Smart Boiler for Versatile Thermostat** → the plugin's device (the name you gave it at setup, **Boiler** by default) → the **Configuration** part of its page | the switch **Page in the sidebar** |
+| Reorder or hide items in your own sidebar | your profile (bottom of the sidebar) → **Change the order and hide items from the sidebar** → **Edit**; or press and hold the sidebar's header | Home Assistant's own, for each user |
+| The cards | your dashboard → edit → **Add card** → search for "Boiler" | **Boiler: status**, **Boiler: schematic**, **Boiler: heating curve**, **Boiler: last 24 h**, **Boiler: burner modulation** |
+| A dashboard of your own | Settings → Dashboards → **Add dashboard** | the name and icon you give it |
+
+Everyone sees the page. Only an administrator can change anything on it, and every change asks
+for confirmation first.
 
 **The page in the sidebar.** The page has a fixed name and icon. The switch **Page in the
-sidebar** on the plugin's device shows it or hides it; off, the page is gone, and its address no
-longer opens it, but the cards stay. There is no setting for the name, the icon or the audience.
-The order of the sidebar and what each person sees in it are Home Assistant's own: every user
-can reorder and hide items in their own sidebar (open the sidebar's edit mode). Home Assistant's
-own **Dashboards** page (Settings → Dashboards) cannot list this page: it lists only the
+sidebar** shows it or hides it; off, the page is gone, and its address no longer opens it, but
+the cards stay. There is no setting for the name, the icon or the audience. The order of the
+sidebar and what each person sees in it are Home Assistant's own (the table above). Home
+Assistant's own **Dashboards** page (Settings → Dashboards) cannot list this page: it lists only the
 dashboards you made, never a page an integration adds.
 
 **Your own dashboard from the cards.** If you want another name, icon or place, build a
@@ -1023,8 +1042,8 @@ differs, **Analyses** says so.
 
 **Cards.** The overview's parts are also cards for your own dashboards: **Boiler: status**,
 **Boiler: schematic**, **Boiler: heating curve**, **Boiler: last 24 h** and **Boiler: burner
-modulation**. Add one as any card (edit the dashboard, add a card, search for "Boiler"). They
-have no settings: each finds the plugin by itself, and the same rules apply to changes. They are
+modulation** (where to find them: the table at the start of this section). They have no
+settings: each finds the plugin by itself, and the same rules apply to changes. They are
 there while the plugin runs, whether the page is in the sidebar or not. After an update, reload
 the browser page if a card still shows the old version.
 
