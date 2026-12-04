@@ -139,9 +139,11 @@ async def test_t1_finds_f29_on_the_plugin_before_its_fix(
         (hass_admin_user, hass_admin_credential),
     )
     failed = [n.split(":")[0] for n in r.notes if n.startswith("FAIL")]
-    # Both of T1's new checks find it: in °F already, where T1 tolerated the alarm before, and
-    # back in °C after the full read.
-    assert failed == [
+    # T1 always finds it back in °C, after the full read. In °F already, where T1 tolerated the
+    # alarm before, the check raises it only once its overlap has grown: in some runs, not all
+    # (CI on #343), so that one may be there or not; nothing else fails.
+    assert "FAIL back in °C, read in full" in failed, r.notes
+    assert set(failed) <= {
         "FAIL alarms ['alarm_outdoor_sensor_suspect']",
         "FAIL back in °C, read in full",
-    ], r.notes
+    }, r.notes

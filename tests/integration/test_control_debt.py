@@ -625,7 +625,8 @@ async def test_a_hand_back_whose_release_never_shows_raises_the_fixable_owed_iss
     assert sent() > before  # sent again at the minute, still not shown...
     assert issue(rig, OWED) is not None  # ...so the issue stays
     assert await async_setup_component(rig.hass, REPAIRS, {})
-    manager = rig.hass.data[REPAIRS]["flow_manager"]
+    repairs = rig.hass.data[REPAIRS]  # a dict up to 2026.11, a RepairsData from 2026.12
+    manager = getattr(repairs, "flow_manager", None) or repairs["flow_manager"]
     flow = await manager.async_init(DOMAIN, data={"issue_id": found.issue_id})
     flow = await manager.async_configure(flow["flow_id"], {})
     assert flow["type"] == "create_entry"
