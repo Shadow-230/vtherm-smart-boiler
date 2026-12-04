@@ -211,7 +211,8 @@ function schematicProblems({ BOILER, TANK }) {
   return problems;
 }
 
-// I16.3: in the VT thresholds tile, each room that cannot start the boiler alone is listed, and
+// I16.3: in the VT thresholds tile, each room that waited for the boiler is listed (the others
+// folded, the owner of 2026-12-04), and
 // its name, answer and wait neither overlap one another nor leave the tile.
 function aloneProblems() {
   const find = (root, tag) => {
