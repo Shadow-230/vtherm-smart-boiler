@@ -3,7 +3,8 @@
 
 Read-only, for any signed-in user: the installation as the settings describe it, the curve's
 points with the settings' own checks, the daily summaries, the monitor's burns, the journal and
-the boiler's hot-water charges (I14.20) and the built-in "heat now" (I14.21).
+the boiler's hot-water charges (I14.20) and the built-in "heat now" (I14.21); with the
+installation, the rooms that cannot call the boiler by themselves (I16.3).
 Two writes, for an administrator
 only: the numbers that tune control saved — the curve's slope and shift, and at the advanced
 level the ramp and the decision interval (I14.12) — through the plugin's own settings, so every
@@ -16,6 +17,7 @@ registered once per run of Home Assistant — one cannot be taken back.
 
 from __future__ import annotations
 
+import math
 from contextlib import suppress
 from dataclasses import asdict, replace
 from typing import TYPE_CHECKING, Any
@@ -38,13 +40,12 @@ from .config_flow import (
     PAGE_KEYS,
     PAGE_START,
     PAGE_STEP,
-    VT_THRESHOLD_FIELDS,
     in_system_unit,
     marker_value,
     page_schema,
-    section_shown,
+    picked_vt_thresholds,
 )
-from .const import CONTROL, DOMAIN, HISTORY_DAYS, LEVEL, LEVEL_ADVANCED
+from .const import DOMAIN, HISTORY_DAYS, LEVEL, LEVEL_ADVANCED
 from .control_config import curve_problems, lowest_above_max
 from .core.building import MIN_FIT_DAYS, MIN_OUTDOOR_SPREAD_K
 from .core.curve import curve_of, slope_of
@@ -134,6 +135,7 @@ def installation_view(hass: HomeAssistant, coordinator: SmartBoilerCoordinator) 
         if found.unique_id.startswith(prefix) and (found.domain, found.unique_id) in created
     }
     boiler = installation.boiler
+    picked = picked_vt_thresholds(entry.options)
     return {
         "entry_id": entry.entry_id,
         "title": entry.title,
@@ -179,19 +181,42 @@ def installation_view(hass: HomeAssistant, coordinator: SmartBoilerCoordinator) 
         # parent's — so the Rooms tile names each room once.
         "room_names": {room: coordinator.link.zone_name(room) for room in coordinator.link.rooms()},
         # I14.12 (N30): VT's central boiler's two thresholds as the user picked them, for the
-        # page's tile, which reads their states in the browser — the plugin never does.
-        "vt_thresholds": _vt_thresholds(entry.options),
+        # page's tile, which reads their states in the browser.
+        "vt_thresholds": picked,
+        # I16.3: each room's answer — can it call the boiler by itself — against the thresholds
+        # as the plugin read them now, with its wait at full demand; none without control.
+        "zones_call": None if picked is None else zones_call_view(coordinator, picked),
     }
 
 
-def _vt_thresholds(options: Any) -> dict[str, str | None] | None:
-    """VT's two threshold entities the settings name, by ``VT_THRESHOLD_FIELDS``' names;
-    ``None`` where the settings do not ask them ("Control behaviour" not shown: no control)."""
-    if not section_shown(options, "control_behaviour"):
-        return None
-    control = options.get(CONTROL)
-    stored = control if isinstance(control, dict) else {}
-    return {name: stored.get(key) or None for key, name in VT_THRESHOLD_FIELDS.items()}
+def zones_call_view(
+    coordinator: SmartBoilerCoordinator, picked: dict[str, str | None]
+) -> dict[str, Any]:
+    """I16.3: VT's thresholds as read now — the device count, the power in watts; ``None`` where
+    not known — and each room's answer, with its name (a thermostat under a parent by both,
+    I14.8), and its wait over the last day and week in seconds. Information only."""
+    now = dt_util.utcnow().timestamp()
+    thresholds, views = coordinator.zones_call(picked, now)
+    link = coordinator.link
+    zones = []
+    for view in views:
+        room, own = link.zone_name(view.zone_id), link.thermostat_name(view.zone_id)
+        call = view.call
+        zones.append(
+            {
+                "entity_id": view.zone_id,
+                "name": room if own in (room, view.zone_id) else f"{room} ({own})",
+                "answer": call.answer.value,
+                "from_percent": None
+                if call.from_demand is None
+                else math.ceil(round(call.from_demand * 100, 6)),
+                "decided_by": call.decided_by,
+                "partial": call.partial,
+                "day": None if view.day is None else asdict(view.day),
+                "week": None if view.week is None else asdict(view.week),
+            }
+        )
+    return {"devices": thresholds.devices, "power_w": thresholds.power_w, "zones": zones}
 
 
 def _page_bounds(options: Any, system: str) -> dict[str, dict[str, Any]]:

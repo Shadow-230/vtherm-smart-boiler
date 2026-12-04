@@ -195,6 +195,21 @@ def test_tpi_zones_open_for_their_on_percent_of_each_cycle() -> None:
     assert openings[29] == 0.0
 
 
+def test_a_tpi_zone_begun_later_switches_that_much_later() -> None:
+    """J4's L30: VT starts a thermostat's cycle anew when its setpoint changes, so a zone set a
+    third of a cycle after another opens a third of a cycle after it. Until then the zone is in
+    the tail of a cycle begun before the run, at the same on-percent — shut, under a third open."""
+    config = TpiConfig()
+    first, later = TpiZone(config), TpiZone(config, phase_s=100.0)
+    times = range(0, 600, 10)
+    a = [first.advance(t, 20.0, 19.5, 5.0) for t in times]
+    b = [later.advance(t, 20.0, 19.5, 5.0) for t in times]
+    assert b[:10] == [0.0] * 10  # 0–100 s: the tail of the cycle before
+    assert b[10:40] == a[:30]  # its cycles 100 s behind the first zone's
+    assert b[40:] == a[30:50]
+    assert TpiZone(config, phase_s=300.0).advance(0.0, 20.0, 19.5, 5.0) == 1.0  # a whole cycle
+
+
 # --- X8; rule 7: the relay --------------------------------------------------------------------
 
 
@@ -309,6 +324,21 @@ def test_the_wall_thermostat_keeps_its_program_and_its_own_setting() -> None:
     assert wall.setpoint(START + 2 * 3600.0) == 19.0
     assert wall.setpoint(START + 16 * 3600.0) == 17.0  # the program switched: the hand-set goes
     assert wall.setpoint(START + 2 * 3600.0) == 21.0
+
+
+def test_a_held_wall_setting_lasts_through_the_program_until_it_resumes() -> None:
+    """L34 (J4's D1 and D2): a setting held by hand lasts through the program's switches, by
+    night and by day, until it is changed again or the thermostat goes back to its program."""
+    wall = WallThermostat(WallKind.OPENTHERM)
+    wall.set_manual(START + 15 * 3600.0, 22.0, hold=True)  # 21:00
+    for hours in (16.0, 20.0, 24.5, 40.0):  # 22:00, 02:00, 06:30, 22:00 the next day
+        assert wall.setpoint(START + hours * 3600.0) == 22.0
+    wall.resume_program()
+    assert wall.setpoint(START + 20 * 3600.0) == NIGHT_SETPOINT
+    assert wall.setpoint(START + 26 * 3600.0) == DAY_SETPOINT
+    wall.set_manual(START + 15 * 3600.0, 22.0, hold=True)
+    wall.set_manual(START + 15 * 3600.0, 19.0)  # changed again, not held: until the switch
+    assert wall.setpoint(START + 16 * 3600.0) == NIGHT_SETPOINT
 
 
 @pytest.mark.parametrize("kind", [WallKind.OPENTHERM, WallKind.ON_OFF])

@@ -71,7 +71,7 @@ async def test_the_upgrade_scenarios_pass_on_the_plugin(
     )
     assert r.ok, r.notes
     passed = [n for n in r.notes if n.startswith("ok")]
-    assert any("migrated to minor 30" in n for n in passed)
+    assert any("migrated to minor 31" in n for n in passed)
     assert any("never colder at the cold end" in n for n in passed)
     assert left == found  # the instance's own entry back
     (entry,) = rig.hass.config_entries.async_entries("vtherm_smart_boiler")

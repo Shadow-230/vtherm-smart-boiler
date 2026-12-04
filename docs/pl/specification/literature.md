@@ -84,7 +84,7 @@ pliki nie są trzymane w repozytorium. Przy każdej pozycji: co wtyczka z niej b
 - Bennett, G., Elwell, C. (2020). Effect of boiler oversizing on efficiency: a dynamic simulation
   study. *Building Services Engineering Research and Technology* 41(6), 709–726.
   [doi:10.1177/0143624420927352](https://doi.org/10.1177/0143624420927352). Przewymiarowanie i
-  sprawność w domach brytyjskich: brzmienie werdyktu.
+  sprawność w domach brytyjskich: brzmienie diagnozy.
 - Department for Energy Security and Net Zero (2023). *Lab testing – boiler cycling*, walidacja
   Home Energy Model HEM-VAL-05.
   [GOV.UK](https://assets.publishing.service.gov.uk/media/65785a000467eb000d55f5ce/hem-val-05-lab-testing-boiler-cycling.pdf).
@@ -189,10 +189,11 @@ Przeczytane do decyzji właściciela z 2026-11-30: „aktualizujemy według publ
   dla starszych i chorych. *Czytane w sieci (wyciąg z wyszukiwania).* Ostrzeżenie o termostacie
   ściennym poniżej 18 °C.
 
-## Werdykt sterowania
+## Diagnoza kotła
 
-Źródła wartości werdyktu (decyzja właściciela z 2026-11-30: „aktualizujemy zgodnie z
-publikacjami”). Prace wymienione wyżej są podane z autorem i rokiem.
+Źródła wartości diagnozy — do I15.3 werdyktu sterowania (decyzja właściciela z
+2026-11-30: „aktualizujemy zgodnie z publikacjami”). Prace wymienione wyżej są podane z autorem
+i rokiem.
 
 - GASTEC at CRE dla Energy Saving Trust (2009). *In-situ monitoring of efficiencies of
   condensing boilers and use of secondary heating*, raport końcowy GaC3563. Tabela 3 (s. 18) i jej
@@ -233,7 +234,7 @@ publikacjami”). Prace wymienione wyżej są podane z autorem i rokiem.
 - Olson, R., Schoenbauer, B. (2018). *Quality installation and retrocommissioning of
   high-efficiency condensing boilers*. Center for Energy and Environment, dla Minnesota
   Department of Commerce. Strojenie kotłów, które już kondensowały, dało 1,9 % (s. 8), „nie
-  uzasadnione”: „nie warto włączać” przy dobrej kondensacji; w pobliżu granicy 1 %.
+  uzasadnione”; w pobliżu granicy 1 %.
 - Arena, L. (2012). *In-field performance of condensing boilers*. Steven Winter Associates,
   spotkanie US DOE Building America. Kondensacja przez 59–69 % czasu z kompensacją pogodową,
   ponad 96 % po optymalizacji, zysk około 3 %: kotłowi, który kondensuje, zostaje niewiele.
@@ -255,16 +256,16 @@ publikacjami”). Prace wymienione wyżej są podane z autorem i rokiem.
   pokazany obok udziału kondensacji.
 - Loughborough University i inni dla Department for Business, Energy and Industrial Strategy
   (2022). *Technical Evaluation of SMETER Technologies (TEST)*. W ślepej próbie mierników strat
-  ciepła metoda 7-dniowa rozrzucała się o ±33 %, 21-dniowe o 15–28 % (s. 92): werdykt z mniej niż
-  21 dni z ogrzewaniem jest wstępny.
+  ciepła metoda 7-dniowa rozrzucała się o ±33 %, 21-dniowe o 15–28 % (s. 92): diagnoza z mniej niż
+  21 dni z ogrzewaniem jest wstępna.
 - Landry, R., Sui, D., Quinnell, J., Lutz, A. (2016). *Commercial condensing boiler
   optimization*. Center for Energy and Environment, dla Minnesota Department of Commerce. Wyniki
   w pasmach temperatury zewnętrznej co 5 °F, ważone godzinami typowego roku (s. 21): pasma
-  temperatury zewnętrznej werdyktu, każde ważone godzinami sezonu.
+  temperatury zewnętrznej diagnozy, każde ważone godzinami sezonu.
 - Rozporządzenie delegowane Komisji (UE) nr 811/2013, załącznik VII, tabela 12, „European
   reference heating season under average, colder and warmer climate conditions”, i rozporządzenie
   Komisji (UE) nr 813/2013, załącznik I. 4 910 godzin klimatu przeciętnego od −10 do +15 °C:
-  sezon, do którego werdykt waży swoje pasma, dopóki nie zachowa pełnego roku dni. Z obciążeniem
+  sezon, do którego diagnoza waży swoje pasma, dopóki nie zachowa pełnego roku dni. Z obciążeniem
   częściowym: w sezonie 30 % czasu grzania poniżej mocy minimalnej odpowiada mocy minimalnej około
   0,3 obciążenia projektowego (wyliczone); udział z jednego miesiąca może różnić się od sezonowego
   dwukrotnie, więc obciążenie ocenia się ze wszystkich zachowanych dni.
@@ -314,3 +315,16 @@ publikacjami”). Prace wymienione wyżej są podane z autorem i rokiem.
   building RC thermal models. *Energy and Buildings* 369, 117997.
   [doi:10.1016/j.enbuild.2026.117997](https://doi.org/10.1016/j.enbuild.2026.117997).
   Niezmierzone zyski ciepła wchłaniane przez model pokoju.
+
+## Wietrzenie i okna
+
+- Umweltbundesamt (niemiecki Urząd Środowiska). Właściwe wietrzenie w domu: przy zimnej pogodzie
+  krótkie, intensywne wietrzenie, około 5 minut na pokój, dwa lub trzy razy dziennie; sypialnia,
+  kuchnia i łazienka 5–10 minut; stałe uchylenie okna jest zimą nieodpowiednie. Temperatura
+  pokoju spada o kilka stopni i szybko wraca. Okno otwarte dłużej niż 10 minut wykracza poza tę
+  poradę: pauza długiego palenia przy otwartym oknie.
+  [umweltbundesamt.de/node/83438](https://www.umweltbundesamt.de/node/83438),
+  [plakat „Richtig lüften”](https://www.umweltbundesamt.de/system/files/medien/2294/dokumente/poster_richtigluften_uba_a3_cc.pdf).
+- Umweltbundesamt. Właściwe wietrzenie w szkołach: zimą 3–5 minut co 20 minut.
+  [umweltbundesamt.de/richtig-lueften-in-schulen](https://www.umweltbundesamt.de/richtig-lueften-in-schulen).
+  Nie służy do żadnej wartości; pokazuje ten sam rząd wielkości.

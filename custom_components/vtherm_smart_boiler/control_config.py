@@ -231,9 +231,8 @@ NO_CONTROL_MODES = frozenset({ControlMode.MONITOR})
 
 def boiler_class_for(connection: Connection, mode: ControlMode) -> BoilerClass:
     """The boiler class, no longer asked (decision 2): what the connection can do, not what the
-    user wants now — the verdict can say "worth enabling" only for a flow-setpoint boiler. The
-    boiler's own module monitors by default and counts as able to set the water only where full
-    control is chosen on purpose (decision 5)."""
+    user wants now. The boiler's own module monitors by default and counts as able to set the
+    water only where full control is chosen on purpose (decision 5)."""
     if connection is Connection.RELAY:
         return BoilerClass.ON_OFF
     if connection is Connection.READ_ONLY:

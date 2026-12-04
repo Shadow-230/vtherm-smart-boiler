@@ -64,11 +64,11 @@ async def test_a_source_that_repeats_unchanged_values_earns_its_limit(
     assert coordinator.freshness_limits() == {Signal.FLAME: None, Signal.FLOW: 600.0}
 
 
-@pytest.mark.parametrize(("stored", "expected"), [(0, None), (300, 300.0)])
-async def test_the_users_limit_wins_and_zero_is_none(
-    hass: HomeAssistant, freezer, stored: int, expected: float | None
-) -> None:
-    """A limit the user set is used as set; 0 is "no limit", whatever the source has shown."""
+@pytest.mark.parametrize("stored", [0, 300])
+async def test_a_stored_limit_judges_nothing(hass: HomeAssistant, freezer, stored: int) -> None:
+    """I15.4 (the owner's decision 4 of 2026-11-30): the plugin decides the limits — a limit the
+    user set before (the migration drops it; a hand edit here) judges nothing: the automatic one
+    runs, none until the source has repeated a value four times."""
     boiler = FakeBoiler(hass, SIGNALS)
     boiler.set_many({Signal.FLAME: False, Signal.FLOW: 40.0})
     options = boiler_options(boiler, freshness={"flow": stored, "weather": stored})
@@ -76,8 +76,8 @@ async def test_the_users_limit_wins_and_zero_is_none(
     for _ in range(3):
         boiler.set_many({Signal.FLAME: False, Signal.FLOW: 40.0})
         await look(hass, entry, freezer, 60)
-    assert entry.runtime_data.max_age(Signal.FLOW) == expected
-    assert entry.runtime_data.weather_max_age() == expected
+    assert entry.runtime_data.max_age(Signal.FLOW) is None
+    assert entry.runtime_data.weather_max_age() is None
 
 
 async def test_the_weather_earns_its_own_longer_limit(hass: HomeAssistant, freezer) -> None:

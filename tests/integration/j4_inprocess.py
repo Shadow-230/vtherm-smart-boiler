@@ -11,21 +11,23 @@ Home Assistant has no frontend for, answers from the panels the plugin registere
 
 from __future__ import annotations
 
+import asyncio
 import importlib
 import sys
 import time
 import types
-from collections.abc import Iterator
+from collections.abc import Awaitable, Callable, Iterator
 from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock
 
 import pytest
 from homeassistant.const import EVENT_CALL_SERVICE
-from homeassistant.core import Event, HomeAssistant
+from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
+from homeassistant.util import dt as dt_util
 
 J4 = Path(__file__).resolve().parents[2] / "devenv" / "j4"
 CLIENT_ID = "https://example.com/app"
@@ -139,9 +141,17 @@ class InProcessHA:
         )
         return self.hass.auth.async_create_access_token(refresh)
 
+    @callback
     def _on_call(self, event: Event) -> None:
+        """Each call logged as Home Assistant fires it, in the event loop: in the order the
+        plugin made them. A plain function would run in Home Assistant's executor, each call
+        logged later from one of its threads, in any order — on a busy CI runner D4's hand-back
+        was logged once as ``CH=1``, ``CS=0``, ``CS=<lowest>``."""
         data = event.data
-        now = time.time()
+        # The rig's clock, as the runner's ``time.time()`` reads it: in the executor's threads
+        # ``time.time()`` read the real time, not the frozen one, so every call looked later
+        # than any moment the runner took (found with D4, C6 and D5 in sequence, I17.4).
+        now = dt_util.utcnow().timestamp()
         service_data = dict(data.get("service_data") or {})
         self.calls.append((now, data.get("domain"), data.get("service"), service_data))
         if data.get("domain") == "opentherm_gw" and data.get("service") in KINDS:
@@ -220,3 +230,107 @@ class InProcessHA:
 
     def since(self, t: float, kind: str | None = None) -> list[tuple[float, str, object]]:
         return [c for c in self.gw if c[0] >= t and (kind is None or c[1] == kind)]
+
+
+# --- scenarios one after another, as the runner's main loop runs them -------------------------
+
+
+class RigAsyncio:
+    """``asyncio`` as the runner's modules use it, its sleeps on the rig's clock: on a test
+    instance the time passes while the runner waits for an entry to reload."""
+
+    def __init__(self, rig: Any) -> None:
+        self._rig = rig
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(asyncio, name)
+
+    async def sleep(self, seconds: float) -> None:
+        await self._rig.advance(seconds)
+
+
+class OverTheNetwork(InProcessHA):
+    """The runner's ``HA`` whose every action takes a second, as over the network: on the
+    frozen clock a moment the runner takes just after an action would be the action's own, and
+    what it set off would look later than it (D4's ``t`` after its other controller stops)."""
+
+    async def call(self, domain: str, service: str, **data: Any) -> dict | None:
+        result = await super().call(domain, service, **data)
+        await self.rig.advance(1.0, step=1.0)
+        return result
+
+
+Runs = dict[str, tuple[float, Any, dict[str, Any]]]
+
+
+async def in_sequence(
+    sids: tuple[str, ...],
+    rig: Any,
+    runner: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    clients: tuple[Any, Any],
+    admin: tuple[Any, Any],
+    *,
+    started: Callable[[Any], Awaitable[None]] | None = None,
+    modules: tuple[str, ...] = ("run",),
+    ha_class: type[InProcessHA] = OverTheNetwork,
+) -> tuple[InProcessHA, Runs]:
+    """The scenarios one after another on one instance, each between the runner's resets, as its
+    main loop runs them — with when each began, and the control's rewrites the diagnostics show
+    after it. ``started``: the rig started as the instance is set up (instance 1's base with
+    VT's central boiler on the harness's helper by default); ``modules``: the runner's modules
+    whose scenarios run, each with its sleeps on the rig's clock. The clock moves on in steps no
+    client reads between, so the WebSocket server's heartbeat would close the runner's
+    connection for a pong never read (a real runner reads all the while): none here, as in
+    ``test_j4_tank.py``."""
+    from aiohttp.web import WebSocketResponse
+
+    from custom_components.vtherm_smart_boiler.diagnostics import (
+        async_get_config_entry_diagnostics,
+    )
+
+    from .harness import VT_HELPER
+    from .test_acceptance import start
+
+    opened = WebSocketResponse.__init__
+
+    def without_heartbeat(self: WebSocketResponse, *args: Any, **kwargs: Any) -> None:
+        opened(self, *args, **{**kwargs, "heartbeat": None})
+
+    monkeypatch.setattr(WebSocketResponse, "__init__", without_heartbeat)
+    await set_up_api(rig.hass)
+    assert await async_setup_component(rig.hass, "j4_faults", {})
+    if started is None:
+        await start(rig, entry_options={"level": "advanced"})  # as the setup script makes it
+    else:
+        await started(rig)
+    ha = await ha_class(rig, *admin).open(*clients)
+    for name in modules:
+        runner(name)
+        monkeypatch.setattr(sys.modules[name], "asyncio", RigAsyncio(rig))
+    run = sys.modules["run"]
+    monkeypatch.setitem(run.BASE_GATEWAY, "vt_boiler_helper", VT_HELPER)
+    done: Runs = {}
+    for sid in sids:
+        r = run.Run(ha, await ha.entities())
+        await r.reset()
+        began = time.time()
+        await run.SCENARIOS[sid](r)
+        await r.zones_enabled()
+        await r.reset()
+        assert rig.entry is not None
+        shown = await async_get_config_entry_diagnostics(rig.hass, rig.entry)
+        done[sid] = (began, r, shown["control"]["rewrites"])
+    return ha, done
+
+
+def passed(done: Runs, sid: str) -> None:
+    r = done[sid][1]
+    assert r.ok, (sid, r.notes)
+
+
+def failed(done: Runs, sid: str) -> list[str]:
+    """What failed of a scenario, each check's words before its colon."""
+    return [
+        n.removeprefix("FAIL ").split(":")[0] for n in done[sid][1].notes if n.startswith("FAIL")
+    ]

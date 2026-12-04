@@ -8,6 +8,7 @@ from typing import Any
 
 import pytest
 from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.vtherm_smart_boiler.const import DOMAIN
@@ -66,9 +67,12 @@ async def test_diagnostics_are_redacted(
     assert result["parameters"]["boiler_min_power"]["effective"] == 4.0
     # The installed one: the pinned version, or the newest in the early warnings.
     assert result["capabilities"]["vtherm_api_version"] == version("vtherm_api")
-    assert result["analysis"]["verdict"] == "not_enough_data"
+    assert result["analysis"]["diagnosis"] == "not_enough_data"  # I15.3: the verdict went
+    assert result["analysis"]["days_under_control"] == 0
+    assert isinstance(result["analysis"]["burn_split_guessed"], bool)
     assert len(result["zones"]) == 1
     assert result["forecasts"]["snapshots"] >= 1
+    assert result["zones_call"] is None  # I16.3: monitoring only — no thresholds, no helper
 
 
 async def test_diagnostics_before_the_first_analysis_leave_its_summary_out(
@@ -104,7 +108,7 @@ async def test_diagnostics_before_the_first_analysis_leave_its_summary_out(
     release.set()
     await hass.async_block_till_done(wait_background_tasks=True)
     result = await async_get_config_entry_diagnostics(hass, entry)
-    assert result["analysis"]["verdict"] == "not_enough_data"
+    assert result["analysis"]["diagnosis"] == "not_enough_data"
 
 
 async def test_the_control_section_keeps_what_is_not_personal(
@@ -115,7 +119,13 @@ async def test_the_control_section_keeps_what_is_not_personal(
     boiler = FakeBoiler(hass, (Signal.FLAME, Signal.FLOW))
     boiler.set_many({Signal.FLAME: True, Signal.FLOW: 45.0})
     living = zones.add("living", hvac_action="heating", valve_open_percent=40)
+    zones.configure(
+        "living",
+        thermostat_type="thermostat_over_switch",
+        underlying_entity_ids=["switch.living_a", "switch.living_b"],
+    )
     hass.states.async_set("sensor.gw_control_setpoint", "40", {"unit_of_measurement": "°C"})
+    hass.states.async_set("number.vt_devices", "2")
     entry = MockConfigEntry(
         domain=DOMAIN,
         title="Boiler",
@@ -129,6 +139,7 @@ async def test_the_control_section_keeps_what_is_not_personal(
                 "confirmed_entity": "sensor.gw_control_setpoint",
                 "topology": "gateway_with_thermostat",
                 "curve": {"design_outdoor": -15, "design_flow": 55},
+                "vt_device_threshold_entity": "number.vt_devices",
             },
         },
     )
@@ -145,6 +156,18 @@ async def test_the_control_section_keeps_what_is_not_personal(
     assert "gw-in-the-cellar" not in text
     assert "sensor.gw_control_setpoint" not in text
     assert living not in text
+    # I16.3: VT's thresholds as read, and each room's answer by a placeholder — two switches VT
+    # spreads over the cycle reach a device threshold of 2 only above 50 % (strictly: "above");
+    # the power threshold not picked is not judged.
+    called = result["zones_call"]
+    assert called["thresholds"] == {"devices": 2, "power_w": None}
+    (zone,) = called["zones"].values()
+    assert (zone["call"]["answer"], zone["call"]["decided_by"]) == ("above", "devices")
+    assert zone["call"]["from_demand"] == pytest.approx(0.5)
+    assert zone["call"]["partial"] is True
+    assert zone["call"]["power"]["answer"] == "unknown"
+    assert zone["day"] is None  # no helper picked: VT's call is not known
+    assert "number.vt_devices" not in text
 
 
 async def test_diagnostics_redact_an_entity_that_is_away(
@@ -257,3 +280,96 @@ async def test_diagnostics_say_when_no_feature_manager_was_registered(hass: Home
     from custom_components.vtherm_smart_boiler.diagnostics import _feature_manager
 
     assert _feature_manager(hass) == {"state": None}
+
+
+# --- the day's one rewrite (I17.4, after J4's O2) ----------------------------------------------
+
+HOUR_S = 3600.0
+DAY_S = 24 * HOUR_S
+
+
+def _at(t: float) -> str:
+    return dt_util.utc_from_timestamp(t).isoformat()
+
+
+@pytest.mark.parametrize("hours_ago", [2.0, 25.0], ids=["spent", "a_day_old"])
+async def test_diagnostics_show_the_days_one_rewrite(
+    hass: HomeAssistant, hass_storage: dict[str, Any], zones: FakeZones, hours_ago: float
+) -> None:
+    """After another controller a guard writes again once a day (decision 6), kept across
+    sessions and restarts — J4's D5 after D4 met a rewrite D4 had spent, and nothing showed it.
+    The diagnostics show, per guard that keeps one, when it was used, from when the next is
+    allowed and whether it is spent now; a guard without one shows none. Read only."""
+    boiler = FakeBoiler(hass, (Signal.FLAME, Signal.FLOW))
+    boiler.set_many({Signal.FLAME: True, Signal.FLOW: 45.0})
+    living = zones.add("living", hvac_action="heating", valve_open_percent=40)
+    hass.states.async_set("sensor.gw_control_setpoint", "40", {"unit_of_measurement": "°C"})
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Boiler",
+        options={
+            "signals": boiler.mapping(),
+            "boiler": {"class": "flow_setpoint", "dhw": "combi"},
+            "zones": [{"entity_id": living}],
+            "control": {
+                "write_path": "opentherm_gw",
+                "gateway_id": "sim",
+                "confirmed_entity": "sensor.gw_control_setpoint",
+                "topology": "gateway_with_thermostat",
+                "curve": {"design_outdoor": -15, "design_flow": 55},
+            },
+        },
+    )
+    entry.add_to_hass(hass)
+    used = dt_util.utcnow().timestamp() - hours_ago * HOUR_S
+    key = f"{DOMAIN}.{entry.entry_id}.control"
+    hass_storage[key] = {"version": 1, "key": key, "data": {"rewritten_at": used}}
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    result = await async_get_config_entry_diagnostics(hass, entry)
+    assert result["control"]["rewrites"] == {
+        "setpoint": {
+            "used_at": _at(used),
+            "next_allowed_from": _at(used + DAY_S),
+            "spent": hours_ago < 24.0,
+        },
+        "heating": None,
+        "relay": None,
+    }
+
+
+async def test_diagnostics_show_the_rewrites_a_store_holds_when_not_running(
+    hass: HomeAssistant, hass_storage: dict[str, Any]
+) -> None:
+    """An entry whose setup failed: the rewrites read from its control store, the heating
+    switch's and the relay's too; one that cannot be read shows none."""
+    from homeassistant.config_entries import ConfigEntryState
+
+    entry = MockConfigEntry(
+        domain=DOMAIN, title="Boiler", options={"boiler": {"class": "no such class"}}
+    )
+    entry.add_to_hass(hass)
+    now = dt_util.utcnow().timestamp()
+    key = f"{DOMAIN}.{entry.entry_id}.control"
+    stored = {
+        "rewritten_at": "yesterday",
+        "heating_rewritten_at": now - HOUR_S,
+        "relay_rewritten_at": now - 2 * DAY_S,
+    }
+    hass_storage[key] = {"version": 1, "key": key, "data": stored}
+    assert not await hass.config_entries.async_setup(entry.entry_id)
+    assert entry.state is ConfigEntryState.SETUP_ERROR
+    result = await async_get_config_entry_diagnostics(hass, entry)
+    assert result["rewrites"] == {
+        "setpoint": None,
+        "heating": {
+            "used_at": _at(now - HOUR_S),
+            "next_allowed_from": _at(now - HOUR_S + DAY_S),
+            "spent": True,
+        },
+        "relay": {
+            "used_at": _at(now - 2 * DAY_S),
+            "next_allowed_from": _at(now - DAY_S),
+            "spent": False,
+        },
+    }

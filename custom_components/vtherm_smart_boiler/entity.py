@@ -19,8 +19,8 @@ from .coordinator import SmartBoilerCoordinator
 from .core.signal_check import Feature, FeatureStatus
 from .units import FAHRENHEIT, system_unit, to_shown
 
-# Y4: the entities of each feature, by key. The verdict keeps its sensor without a flame signal:
-# it says itself that there is no verdict without one (S-43).
+# Y4: the entities of each feature, by key. The boiler diagnosis (key "verdict") keeps its sensor
+# without a flame signal: it says itself that there is no diagnosis without one (S-43).
 FEATURE_ENTITIES: Mapping[Feature, tuple[str, ...]] = MappingProxyType(
     {
         Feature.CYCLES: (

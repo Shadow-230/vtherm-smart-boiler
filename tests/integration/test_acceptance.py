@@ -495,7 +495,8 @@ async def test_a_thermostat_heats_again_after_a_hand_back_that_followed_off(rig:
 
 async def test_heating_follows_the_zones_at_once_both_ways(rig: Rig) -> None:
     """VT decides whether to heat: heating goes on within a step of a call, and off once the
-    rooms have been satisfied for 30 s — VT's "off" held (I12.23) — with no other hold."""
+    rooms have been satisfied for 2 minutes — VT's "off" held (I12.23, I17.1) — with no other
+    hold."""
     await start(rig)
     await rig.switch(True)
     await rig.advance(20)
@@ -509,7 +510,9 @@ async def test_heating_follows_the_zones_at_once_both_ways(rig: Rig) -> None:
     rooms(2.0)
     await rig.advance(10)
     assert rig.gateway("ch")[-1][2] is True  # held
-    await rig.advance(30)
+    await rig.advance(100)
+    assert rig.gateway("ch")[-1][2] is True  # still held, past the 30 s of I12.23
+    await rig.advance(20)
     assert rig.gateway("ch")[-1][2] is False
     rooms(-2.0)
     await rig.advance(10)
@@ -623,7 +626,7 @@ async def test_vt_stopped_means_no_demand_not_a_hand_back(rig: Rig) -> None:
     hass.states.async_set(select.entity_id, "Stopped")
     rig.vt_mode = "off"  # VT applies it to the thermostats that follow the central mode
     rig.mirror_zones()
-    await rig.advance(40)  # VT's "off" held 30 s (I12.23)
+    await rig.advance(130)  # VT's "off" held 2 min (I12.23, I17.1)
     assert rig.gateway("ch")[-1][2] is False
     assert 0.0 not in rig.setpoints()  # not handed back
     assert rig.sim.plant.override_active(rig.now())
@@ -1108,7 +1111,7 @@ async def test_zones_in_auto_or_of_the_over_climate_type_decide_as_well(
     assert rig.gateway("ch")[-1][2] is True
     assert "demand" in rig.state("sensor", "control_state").attributes["reasons"]
     rooms(2.0)
-    await rig.advance(40)  # VT's "off" held 30 s (I12.23)
+    await rig.advance(130)  # VT's "off" held 2 min (I12.23, I17.1)
     assert rig.gateway("ch")[-1][2] is False
 
 
@@ -1602,12 +1605,14 @@ async def test_options_flow_configures_control_on_the_simulator(rig: Rig) -> Non
     result = await options_step(rig, result, interface)
     assert result["type"] == "menu"
     # The read-backs are boiler signals (I8.5b, decision D3): the gateway's, in place of the
-    # boiler's own CH setpoint.
-    result = await options_step(rig, result, {"next_step_id": "signals"})
+    # boiler's own CH setpoint — in Heating (I15.4).
+    result = await options_step(rig, result, {"next_step_id": "heating"})
     shown = {str(m) for m in result["data_schema"].schema}
     signals = {k: v for k, v in SIGNALS.items() if k in shown}
     read_backs = {"ch_setpoint": CONFIRMED, "ch_enabled": CH_ENABLED}
     result = await options_step(rig, result, signals | read_backs)
+    if result["type"] == "form":  # heating active revealed the bypass (I8, E1): shown again
+        result = await options_step(rig, result, signals | read_backs)
     assert result["type"] == "menu"
     # The write path follows the connection (I8, decision B7): the control device asks
     # nothing, and its item is not on the menu (I8, decision H) — the curve's item is.
@@ -1701,8 +1706,8 @@ async def test_tpi_zones_under_control_with_the_heating_read_back(rig: Rig, outd
     on-percent of every 5-minute cycle, so VT's demand pulses — and the heating switch is read
     back from the boiler's "Central heating 1". Twelve hours, mild and cold: the plugin's own
     heating toggles are never judged an outside change or an ignored write, nothing latches,
-    and every heating write follows VT's demand as the step read it — "on" for 30 s after VT's
-    last call too, VT's "off" held (I12.23)."""
+    and every heating write follows VT's demand as the step read it — "on" for 2 minutes after
+    VT's last call too, VT's "off" held (I12.23, I17.1)."""
     await start(rig, sim={"outdoor": outdoor, "valves": "tpi"}, ch_confirmed_entity=CH_ENABLED)
     await rig.switch(True)
     mismatched: list[tuple[float, object, bool]] = []
@@ -1732,7 +1737,9 @@ async def test_tpi_zones_under_control_with_the_heating_read_back(rig: Rig, outd
         assert control_state.state in ("heating", "idle")
     writes = rig.gateway("ch")
     toggles = sum(1 for a, b in pairwise(writes) if a[2] != b[2])
-    assert toggles >= 12 * 3  # VT's demand pulses: the heating switch follows it
+    # VT's demand pulses: the heating switch follows it — less often since the 2-min hold on VT's
+    # "off" bridges the short gaps (I17.1: 22 toggles in 12 h at −5 °C, over 36 with 30 s).
+    assert toggles >= 12
     assert mismatched == []
     assert behind == []
     assert raised == set()
@@ -2400,7 +2407,7 @@ async def test_an_optimistic_relay_is_controlled_without_confirmation(rig: Rig) 
     assert relay_commands(rig)[count:] == [True]  # the blind repeat put it back
     assert relay_model(rig).on
     rooms_call(rig, False)
-    await rig.advance(660)  # VT's "off" held 30 s (I12.23), then repeated
+    await rig.advance(750)  # VT's "off" held 2 min (I12.23, I17.1), then repeated
     assert relay_commands(rig)[-3:] == [False, False, False]  # "off" repeated too
     assert alarm(rig, "outside_change") == "off"
 
@@ -2434,7 +2441,7 @@ async def test_relay_proof_of_heat_outlasts_the_restart_lockout(rig: Rig) -> Non
     await relay_on_under_control(rig)
     assert rig.sim.last.flame
     rooms_call(rig, False)
-    await rig.advance(50)  # VT's "off" held 30 s (I12.23)
+    await rig.advance(140)  # VT's "off" held 2 min (I12.23, I17.1)
     assert not relay_model(rig).on
     assert not rig.sim.last.flame
     rig.sim.plant.water = 20.0  # cooled: it would fire at once but for its lockout
@@ -2451,7 +2458,7 @@ async def test_relay_proof_of_heat_outlasts_the_restart_lockout(rig: Rig) -> Non
     assert rig.state("sensor", "control_state").attributes["boiler_heats"] == "heats"
     await rig.scenario("set_fault", fault="boiler_lockout")  # its signal unavailable all along
     rooms_call(rig, False)
-    await rig.advance(60)
+    await rig.advance(140)  # VT's "off" held 2 min (I12.23, I17.1): the relay off
     rooms_call(rig, True)
     await rig.advance(1800, step=30.0)
     assert relay_model(rig).on  # no protection stop on an unknown fault signal
@@ -2648,7 +2655,7 @@ async def test_vts_activation_delay_holds_a_start_on_both_paths(rig: Rig, path: 
     await rig.advance(30)
     rig.zones.set_helper("off")
     rooms_call(rig, False)
-    await rig.advance(40)  # VT's "off" held 30 s (I12.23)
+    await rig.advance(130)  # VT's "off" held 2 min (I12.23, I17.1)
     assert not heating()
 
 

@@ -9,6 +9,8 @@ remains, on saved with other changes taken by the reload's run."""
 
 from __future__ import annotations
 
+import asyncio
+from collections.abc import Iterator
 from typing import Any
 
 import pytest
@@ -16,14 +18,22 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.setup import async_setup_component
 
+from custom_components.vtherm_smart_boiler.const import CONTROL_RESTARTING
 from custom_components.vtherm_smart_boiler.core.signals import Signal
 
 from .harness import FakeBoiler
 from .test_control import (  # the rig fixture comes with them
     EXPECTED,
     HAND_BACK,
+    FakeNumber,
+    FakeSwitch,
     Rig,
+    add_current_entry,
+    held_entity,
+    options,
+    ran_before,
     rig,  # noqa: F401
+    set_up,
     start,
 )
 from .test_setup import entry_for, setup
@@ -138,16 +148,24 @@ async def test_blockers_that_pass_on_their_own_are_waited_for(
 async def test_the_tick_saved_with_other_changes_is_taken_by_the_next_run(rig: Rig) -> None:
     """Saved with another change, which reloads the entry: the wish is kept for the reload's
     run, which takes the boiler with the new options — this run, its options being replaced,
-    never takes it."""
+    never takes it. I15.4: the other change in another item of the same save, the hot-water
+    priority."""
+    from . import control_chain
+
     await started(rig)
     assert rig.entry is not None
     running = rig.entry.runtime_data
-    form = await mode_form(rig.hass, rig.entry.entry_id)
-    other = next(key for key in ("condensing", "dhw_priority") if key in shown(form))
-    rig.hass.config_entries.options.async_abort(form["flow_id"])
     before = len(rig.gateway.calls)
-
-    done = await save_with(rig, control_on=True, **{other: not shown(form)[other]})
+    options = rig.hass.config_entries.options
+    form = await mode_form(rig.hass, rig.entry.entry_id)
+    menu = await options.async_configure(form["flow_id"], {**shown(form), "control_on": True})
+    water = await options.async_configure(menu["flow_id"], {"next_step_id": "hot_water"})
+    answer = {k: v for k, v in control_chain.form_values(water).items() if v is not None}
+    answer["dhw_priority"] = not answer["dhw_priority"]
+    menu = await options.async_configure(water["flow_id"], answer)
+    assert menu["type"] is FlowResultType.MENU
+    done = await options.async_configure(menu["flow_id"], {"next_step_id": "save"})
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
     assert done["type"] is FlowResultType.CREATE_ENTRY
     assert rig.entry.runtime_data is not running  # reloaded
     assert control_on(rig)
@@ -310,3 +328,424 @@ async def test_the_j4_automation_switches_control(rig: Rig) -> None:
     await flip("turn_off")
     assert not control_on(rig)
     assert rig.gateway.calls[-3:] == HAND_BACK
+
+
+# --- O1 (I17.3): nothing taken before the blockers of a run's own options are judged ---------
+
+
+async def test_a_start_with_control_on_and_a_blocker_takes_nothing(rig: Rig) -> None:
+    """The control store says "on", the options carry a blocker (the gateway's thermostat
+    terminals not answered): the run's first step judges them, and nothing is written to the
+    boiler — at the setup, nor in the minutes after."""
+    entry = add_current_entry(rig, options(rig.zones, thermostat_kind=None))
+    ran_before(rig, entry, {"enabled": True})
+    await set_up(rig, entry)
+    assert rig.gateway.calls == []
+    await rig.advance(600)
+    assert control_on(rig)  # the wish, kept: control waits for the blocker
+    assert "thermostat_kind_unknown" in rig.state("binary_sensor", "control").attributes["blockers"]
+    assert rig.gateway.calls == []
+
+
+async def test_a_reload_that_brings_a_blocker_hands_back_and_takes_nothing(rig: Rig) -> None:
+    """Control holds the boiler; options that bring a blocker are stored: the run being
+    replaced hands back at its stop, and the reload's run, with the wish on, takes nothing."""
+    await started(rig)
+    await set_control(rig, True)
+    await rig.advance(60)
+    assert ("setpoint", EXPECTED) in rig.gateway.calls
+    assert rig.entry is not None
+    control = {k: v for k, v in rig.entry.options["control"].items() if k != "thermostat_kind"}
+    rig.hass.config_entries.async_update_entry(
+        rig.entry, options={**rig.entry.options, "control": control}
+    )
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    assert rig.gateway.calls[-3:] == HAND_BACK  # the stop's hand-back
+    after = len(rig.gateway.calls)
+    await rig.advance(600)
+    assert control_on(rig)
+    assert "thermostat_kind_unknown" in rig.state("binary_sensor", "control").attributes["blockers"]
+    assert rig.gateway.calls[after:] == []
+
+
+async def test_control_on_while_the_run_is_ending_is_refused(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A run whose stop has begun takes no wish — it would be lost with it: "Control on" is
+    refused in the settings and by an automation, with its own text, and nothing is written."""
+    from homeassistant.exceptions import ServiceValidationError
+
+    await started(rig)
+    assert rig.entry is not None
+    unit = rig.entry.runtime_data.control
+    form = await mode_form(rig.hass, rig.entry.entry_id)  # shown while the run still runs
+    await unit.async_stop()
+    options = rig.hass.config_entries.options
+    menu = await options.async_configure(form["flow_id"], {**shown(form), "control_on": True})
+    refused = await options.async_configure(menu["flow_id"], {"next_step_id": "save"})
+    assert refused["step_id"] == "control_blocked"
+    assert refused["description_placeholders"]["first"].startswith("The plugin is restarting")
+    options.async_abort(refused["flow_id"])
+    with pytest.raises(ServiceValidationError) as raised:
+        await set_control(rig, True)
+    assert raised.value.translation_key == "blocked_control_restarting"
+    assert not control_on(rig)
+    assert rig.gateway.calls == []
+
+
+@pytest.mark.parametrize("changed", [False, True], ids=["same_options", "options_changed"])
+async def test_on_while_the_run_stops_meanwhile_is_refused(rig: Rig, changed: bool) -> None:
+    """ "On" waits for a control step to end, and the run's stop begins meanwhile: it can
+    neither switch this run on nor be kept for the next, so it is refused — whether the options
+    stored are the run's or not."""
+    await started(rig)
+    assert rig.entry is not None
+    unit = rig.entry.runtime_data.control
+    options = dict(rig.entry.options)
+    if changed:
+        options["boiler"] = {**options["boiler"], "dhw_priority": False}
+    async with unit._lock:  # a control step under way
+        switching = rig.hass.async_create_task(unit.async_switch_on(options))
+        await asyncio.sleep(0)
+        stopping = rig.hass.async_create_task(unit.async_stop())
+        await asyncio.sleep(0)
+    assert await switching == [CONTROL_RESTARTING]
+    await stopping
+    assert not unit.enabled
+    assert rig.gateway.calls == []
+
+
+async def test_options_that_cannot_be_read_control_nothing(rig: Rig) -> None:
+    await started(rig)
+    assert rig.entry is not None
+    unit = rig.entry.runtime_data.control
+    assert await unit.async_switch_on({"signals": "unreadable"}) == ["no_write_path"]
+    assert not unit.enabled
+
+
+# --- I17.3, follow-up 1: "Control off" is never lost -----------------------------------------
+
+
+@pytest.fixture
+def gates(rig: Rig) -> Iterator[list[asyncio.Event]]:
+    """The events a test holds a reload or a hand-back with, all set at its end, before the
+    rig's: a test that fails while one is held fails rather than waits."""
+    held: list[asyncio.Event] = []
+    yield held
+    for gate in held:
+        gate.set()
+
+
+def hold_reloads(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, gates: list[asyncio.Event]
+) -> asyncio.Event:
+    """A reload waits for the event before it begins: the options stored, the run before them
+    still running."""
+    gate = asyncio.Event()
+    gates.append(gate)
+    reload = rig.hass.config_entries.async_reload
+
+    async def held(entry_id: str) -> bool:
+        await gate.wait()
+        return await reload(entry_id)
+
+    monkeypatch.setattr(rig.hass.config_entries, "async_reload", held)
+    return gate
+
+
+async def turns(rig: Rig, count: int = 20) -> None:
+    """The event loop turned over, without waiting for a held task."""
+    for _ in range(count):
+        await asyncio.sleep(0)
+
+
+def store_wish(rig: Rig) -> object:
+    assert rig.entry is not None
+    return rig.storage[f"vtherm_smart_boiler.{rig.entry.entry_id}.control"]["data"]["enabled"]
+
+
+async def switch_off_by(rig: Rig, by: str, form: dict[str, Any] | None = None) -> None:
+    """Control switched off in the settings — through ``form``, the control mode's form shown
+    earlier — or by an automation."""
+    if by == "action":
+        await set_control(rig, False)
+        return
+    assert form is not None
+    options = rig.hass.config_entries.options
+    menu = await options.async_configure(form["flow_id"], {**shown(form), "control_on": False})
+    done = await options.async_configure(menu["flow_id"], {"next_step_id": "save"})
+    assert done["type"] is FlowResultType.CREATE_ENTRY
+
+
+@pytest.mark.parametrize("by", ["settings", "action"])
+async def test_off_while_the_run_stops_is_kept_for_the_next_run(
+    rig: Rig, gates: list[asyncio.Event], by: str
+) -> None:
+    """Control holds the boiler; a save reloads the entry and the run's stop is handing back —
+    the gateway slow — when control is switched off. Never refused, never lost: the stop hands
+    back, and the next run starts off and takes nothing."""
+    await started(rig)
+    await set_control(rig, True)
+    await rig.advance(60)
+    assert ("setpoint", EXPECTED) in rig.gateway.calls
+    assert rig.entry is not None
+    running = rig.entry.runtime_data
+    unit = running.control
+    form = await mode_form(rig.hass, rig.entry.entry_id) if by == "settings" else None
+    gate = asyncio.Event()
+    gates.append(gate)
+    rig.gateway.block_hand_back = gate
+    boiler = {**rig.entry.options["boiler"], "dhw_priority": False}
+    rig.hass.config_entries.async_update_entry(
+        rig.entry, options={**rig.entry.options, "boiler": boiler}
+    )
+    await turns(rig)
+    assert unit.stopping
+    assert rig.entry.runtime_data is running
+    switching = rig.hass.async_create_task(switch_off_by(rig, by, form))
+    await turns(rig)
+    assert switching.done()  # never waits for the stop's hand-back
+    await switching
+    gate.set()
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    assert rig.entry.runtime_data is not running
+    assert rig.gateway.calls[-3:] == HAND_BACK  # the stop's
+    after = len(rig.gateway.calls)
+    await rig.advance(600)
+    assert not control_on(rig)
+    assert store_wish(rig) is False
+    assert rig.gateway.calls[after:] == []
+
+
+async def test_off_while_the_stop_begins_meanwhile_is_kept(rig: Rig) -> None:
+    """Off waits for a control step to end, and the run's stop begins meanwhile: kept for the
+    next run, which starts off."""
+    await started(rig)
+    await set_control(rig, True)
+    await rig.advance(60)
+    assert rig.entry is not None
+    unit = rig.entry.runtime_data.control
+    async with unit._lock:  # a control step under way
+        switching = rig.hass.async_create_task(unit.async_set_enabled(False))
+        await asyncio.sleep(0)
+        stopping = rig.hass.async_create_task(unit.async_stop())
+        await asyncio.sleep(0)
+    assert await switching is True
+    await stopping
+    assert unit.wish is False
+    assert rig.gateway.calls[-3:] == HAND_BACK  # the stop's
+    after = len(rig.gateway.calls)
+    assert await rig.hass.config_entries.async_reload(rig.entry.entry_id)
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    await rig.advance(600)
+    assert not control_on(rig)
+    assert rig.gateway.calls[after:] == []
+
+
+async def test_a_wish_already_met_at_the_save_changes_nothing(rig: Rig) -> None:
+    """ "On" answered in the control mode, and an automation switches control on before the
+    save: the save finds the wish met and changes nothing — no second switching, no
+    hand-back."""
+    await started(rig)
+    assert rig.entry is not None
+    form = await mode_form(rig.hass, rig.entry.entry_id)
+    options = rig.hass.config_entries.options
+    menu = await options.async_configure(form["flow_id"], {**shown(form), "control_on": True})
+    await set_control(rig, True)
+    await rig.advance(60)
+    calls = list(rig.gateway.calls)
+    assert ("setpoint", EXPECTED) in calls
+    done = await options.async_configure(menu["flow_id"], {"next_step_id": "save"})
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    assert done["type"] is FlowResultType.CREATE_ENTRY
+    assert control_on(rig)
+    assert rig.gateway.calls == calls
+
+
+@pytest.mark.parametrize("wish", [False, True], ids=["off", "on"])
+async def test_a_save_with_no_run_left(rig: Rig, wish: bool) -> None:
+    """The control mode answered while a run ran, saved once it has ended and before the next
+    starts: off is kept for the next run, which starts off; on is refused — no run can take
+    it."""
+    await started(rig)
+    if not wish:
+        await set_control(rig, True)
+        await rig.advance(60)
+    assert rig.entry is not None
+    entry = rig.entry
+    form = await mode_form(rig.hass, entry.entry_id)
+    options = rig.hass.config_entries.options
+    menu = await options.async_configure(form["flow_id"], {**shown(form), "control_on": wish})
+    assert await rig.hass.config_entries.async_unload(entry.entry_id)
+    await rig.hass.async_block_till_done()
+    done = await options.async_configure(menu["flow_id"], {"next_step_id": "save"})
+    if wish:
+        assert done["step_id"] == "control_blocked"
+        assert done["description_placeholders"]["first"].startswith("The plugin is restarting")
+        options.async_abort(done["flow_id"])
+    else:
+        assert done["type"] is FlowResultType.CREATE_ENTRY
+    after = len(rig.gateway.calls)
+    assert await rig.hass.config_entries.async_setup(entry.entry_id)
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    await rig.advance(600)
+    assert not control_on(rig)
+    assert rig.gateway.calls[after:] == []
+
+
+@pytest.mark.parametrize("by", ["settings", "action"])
+async def test_off_takes_back_an_on_kept_for_the_reload(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, gates: list[asyncio.Event], by: str
+) -> None:
+    """ "On" kept for the reload's run — a save still settling — then "off" before the reload:
+    the latest wish wins, shown so in the settings; the reload's run starts off and takes
+    nothing."""
+    await started(rig)
+    assert rig.entry is not None
+    gate = hold_reloads(rig, monkeypatch, gates)
+    boiler = {**rig.entry.options["boiler"], "dhw_priority": False}
+    rig.hass.config_entries.async_update_entry(
+        rig.entry, options={**rig.entry.options, "boiler": boiler}
+    )
+    await turns(rig)
+    await set_control(rig, True)  # kept for the reload's run
+    unit = rig.entry.runtime_data.control
+    assert unit.wish is True
+    assert not control_on(rig)  # this run, being replaced, takes nothing
+    form = await mode_form(rig.hass, rig.entry.entry_id) if by == "settings" else None
+    if form is not None:
+        assert shown(form)["control_on"] is True  # the wish as it stands
+    await switch_off_by(rig, by, form)
+    assert unit.wish is False
+    gate.set()
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    await rig.advance(600)
+    assert not control_on(rig)
+    assert store_wish(rig) is False
+    assert rig.gateway.calls == []
+
+
+# --- I17.3, follow-up 2: the run-time blockers judged for the options being stored -----------
+
+
+async def on_while_stored(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, gates: list[asyncio.Event], stored: dict[str, Any]
+) -> str | None:
+    """These options stored, their reload still to come, then "on" by an automation: the
+    refusal's key, ``None`` where none. The reload done after."""
+    from homeassistant.exceptions import ServiceValidationError
+
+    assert rig.entry is not None
+    gate = hold_reloads(rig, monkeypatch, gates)
+    rig.hass.config_entries.async_update_entry(rig.entry, options=stored)
+    await turns(rig)
+    refused: str | None = None
+    try:
+        await set_control(rig, True)
+    except ServiceValidationError as err:
+        refused = err.translation_key
+    gate.set()
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    return refused
+
+
+def with_control(rig: Rig, **control: Any) -> dict[str, Any]:
+    assert rig.entry is not None
+    return {**rig.entry.options, "control": {**rig.entry.options["control"], **control}}
+
+
+def two_targets(rig: Rig) -> tuple[FakeNumber, FakeSwitch]:
+    """A setpoint entity and a heating switch, neither driven by a zone."""
+    number = FakeNumber(rig.hass, attributes={"min": 0, "max": 100})
+    number.register()
+    switch = FakeSwitch(rig.hass)
+    switch.register()
+    return number, switch
+
+
+async def test_on_refused_for_a_gateway_the_options_being_stored_name_without_its_integration(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, gates: list[asyncio.Event]
+) -> None:
+    await start(rig)
+    stored = with_control(rig, gateway_id="another_gw")
+    refused = await on_while_stored(rig, monkeypatch, gates, stored)
+    assert refused == "blocked_gateway_not_set_up"
+    await rig.advance(60)
+    assert not control_on(rig)
+    assert "gateway_not_set_up" in rig.state("binary_sensor", "control").attributes["blockers"]
+    assert rig.gateway.calls == []
+
+
+async def test_on_refused_with_vt_too_old_whatever_the_options_being_stored(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, gates: list[asyncio.Event]
+) -> None:
+    from custom_components.vtherm_smart_boiler import vtherm_link
+
+    monkeypatch.setattr(vtherm_link, "vt_version", lambda _hass: "10.6.3")
+    await start(rig)
+    assert rig.entry is not None
+    boiler = {**rig.entry.options["boiler"], "dhw_priority": False}
+    stored = {**rig.entry.options, "boiler": boiler}
+    refused = await on_while_stored(rig, monkeypatch, gates, stored)
+    assert refused == "blocked_vt_too_old"
+    await rig.advance(60)
+    assert not control_on(rig)
+    assert rig.gateway.calls == []
+
+
+async def test_on_refused_for_a_heating_switch_a_zone_drives_in_the_options_being_stored(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, gates: list[asyncio.Event]
+) -> None:
+    number, switch = two_targets(rig)
+    driven = FakeSwitch(rig.hass, entity_id="input_boolean.fake_ch_driven")
+    driven.register()
+    await start(rig, **held_entity(number, ch_entity=switch.entity_id, ch_write_type="held"))
+    rig.zones.configure("living", underlying_entity_ids=[driven.entity_id])
+    await rig.advance(10)
+    assert "entity_used_by_zone" not in rig.state("binary_sensor", "control").attributes["blockers"]
+    stored = with_control(rig, ch_entity=driven.entity_id)
+    refused = await on_while_stored(rig, monkeypatch, gates, stored)
+    assert refused == "blocked_entity_used_by_zone"
+    await rig.advance(60)
+    assert not control_on(rig)
+    assert "entity_used_by_zone" in rig.state("binary_sensor", "control").attributes["blockers"]
+    assert (number.writes, switch.writes, driven.writes) == ([], [], [])
+
+
+@pytest.mark.parametrize("by", ["settings", "action"])
+async def test_on_refused_for_a_setpoint_entity_out_of_range_in_the_options_being_stored(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, gates: list[asyncio.Event], by: str
+) -> None:
+    """The setpoint entity of the options being stored takes at most 50 °C, below the water
+    control may write: refused with that blocker's own text, in the settings too."""
+    number, switch = two_targets(rig)
+    narrow = FakeNumber(
+        rig.hass, entity_id="input_number.fake_flow_narrow", attributes={"min": 20, "max": 50}
+    )
+    narrow.publish(narrow.value)
+    await start(rig, **held_entity(number, ch_entity=switch.entity_id, ch_write_type="held"))
+    stored = with_control(rig, setpoint_entity=narrow.entity_id, confirmed_entity=narrow.entity_id)
+    if by == "action":
+        refused = await on_while_stored(rig, monkeypatch, gates, stored)
+        assert refused == "blocked_setpoint_outside_entity_range"
+    else:
+        assert rig.entry is not None
+        gate = hold_reloads(rig, monkeypatch, gates)
+        rig.hass.config_entries.async_update_entry(rig.entry, options=stored)
+        await turns(rig)
+        form = await mode_form(rig.hass, rig.entry.entry_id)
+        options = rig.hass.config_entries.options
+        menu = await options.async_configure(form["flow_id"], {**shown(form), "control_on": True})
+        done = await options.async_configure(menu["flow_id"], {"next_step_id": "save"})
+        assert done["step_id"] == "control_blocked"
+        assert done["description_placeholders"]["first"].startswith("The setpoint entity")
+        options.async_abort(done["flow_id"])
+        gate.set()
+        await rig.hass.async_block_till_done(wait_background_tasks=True)
+    await rig.advance(60)
+    assert not control_on(rig)
+    assert (
+        "setpoint_outside_entity_range"
+        in (rig.state("binary_sensor", "control").attributes["blockers"])
+    )
+    assert (number.writes, narrow.writes, switch.writes) == ([], [], [])

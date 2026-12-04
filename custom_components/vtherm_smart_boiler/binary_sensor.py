@@ -20,6 +20,7 @@ from .coordinator import SmartBoilerConfigEntry, SmartBoilerCoordinator
 from .core.alarms import AlarmKind
 from .core.signal_check import OutdoorStatus, link_problems
 from .core.signals import Signal
+from .core.starts import StartsLook
 from .entity import (
     DEMAND_ATTRIBUTES,
     ControlEntity,
@@ -92,9 +93,9 @@ class ControlStateSensor(ControlEntity, BinarySensorEntity):
     dashboard switches it (the user's decisions of 2026-11-22). After a restart the wish comes
     back as the control store kept it; control then waits for its blockers (Home Assistant
     starting, missing data) to clear. No monitoring period holds it back (the user's decision
-    of 2026-10-08): control may start from the first day, and the entity shows the monitor's
-    verdict — "not enough data" until it has one (S-43). Its blockers, and the alarm that keeps
-    it from writing, come with their text (P-39).
+    of 2026-10-08): control may start from the first day. Nothing of the boiler diagnosis is
+    shown here or read by control (I15.3). Its blockers, and the alarm that keeps it from
+    writing, come with their text (P-39).
     """
 
     _unrecorded_attributes = frozenset({"blockers_text", "blocked_by_text"})
@@ -144,18 +145,10 @@ class ControlStateSensor(ControlEntity, BinarySensorEntity):
                 else {}
             ),
             **self._wall_thermostat(),
-            # S-43: the monitor's verdict; "not enough data" says control starts without one.
-            "verdict": self._verdict(),
         }
 
     def _text(self, attribute: str, codes: tuple[str, ...]) -> str:
         return coded_text(self.coordinator, "binary_sensor", "control", attribute, codes)
-
-    def _verdict(self) -> str | None:
-        """The verdict of the last analysis; ``None`` before the first."""
-        data = self.coordinator.data
-        analysis = None if data is None else data.analysis
-        return None if analysis is None else analysis.verdict.verdict.value
 
     def _wall_thermostat(self) -> dict[str, Any]:
         """With an OpenTherm thermostat on the gateway: the temperature it keeps after a
@@ -246,15 +239,39 @@ class AlarmSensor(SmartBoilerEntity, BinarySensorEntity):
         }
         if alarm.basis is not None:  # I13.5: the hysteresis drift's last day, or its weeks
             shown["basis"] = alarm.basis
+        if self.kind is AlarmKind.FREQUENT_STARTS:
+            shown |= starts_attributes(self.coordinator.data.starts)
         unit = ALARM_LIMIT_UNITS.get(self.kind)
         return shown if unit is None else in_system_units(shown, {"limit": unit}, self.system)
 
 
+def starts_attributes(look: StartsLook | None) -> dict[str, Any]:
+    """I16.4: while frequent starts are raised, the starts of their window (in hours: 1 for the
+    alarm, 3 for the warning) by trigger, the short calls from one or two rooms among VT's calls,
+    and the likely cause — its text says what to look at; each ``None`` otherwise."""
+    if look is None:
+        return dict.fromkeys(("window_h", "starts_by_trigger", "short_calls", "cause"))
+    split = look.split
+    return {
+        "window_h": round(look.window_s / 3600.0),
+        "starts_by_trigger": {
+            "call": split.call,
+            "restart": split.restart,
+            "hot_water": split.hot_water,
+            "unknown": split.unknown,
+        },
+        "short_calls": split.short_calls,
+        "cause": None if look.cause is None else look.cause.value,
+    }
+
+
 class LongBurnSensor(SmartBoilerEntity, BinarySensorEntity):
     """G11 E: a long burn without warming — on while the flame has burnt 3 h with the rooms not
-    warming as they should: the water too cool for the rooms short, the boiler at its power
-    limit (a warning issue too), or the water too hot. Information only: control changes
-    nothing for it beyond the comfort correction. The counts kept for 0.4's tuning show here."""
+    warming as they should: the water too cool for the rooms short, one room not warming in an
+    otherwise satisfied house (I16.1), the boiler at its power limit (a warning issue too), or
+    the water too hot. Information only: control changes nothing for it beyond the comfort
+    correction. The rooms perhaps cooled by a neighbour's window, and the windows pausing "the
+    water too cool" (I16.1), show here, and the counts kept for 0.4's tuning."""
 
     _attr_device_class = BinarySensorDeviceClass.PROBLEM
 
@@ -267,13 +284,17 @@ class LongBurnSensor(SmartBoilerEntity, BinarySensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
+        link = self.coordinator.link
         run = self.coordinator.long_run
         named = run.rooms_named
         burning = run.burning_s
         return {
             "reason": None if run.found is None else run.found.value,
-            "rooms": self.coordinator.link.zone_names(named),
+            "rooms": link.zone_names(named),
             "zones": list(named),
+            "neighbour_window": link.zone_names(run.neighbour_window),
+            "paused": bool(run.paused_by),
+            "paused_by": link.zone_names(run.paused_by),
             "burning_hours": None if burning is None else round(burning / 3600.0, 1),
             "kept": {
                 key: round(value, 2) for key, value in self.coordinator.long_run_totals.items()

@@ -625,7 +625,8 @@ async def test_a_hand_back_whose_release_never_shows_raises_the_fixable_owed_iss
     assert sent() > before  # sent again at the minute, still not shown...
     assert issue(rig, OWED) is not None  # ...so the issue stays
     assert await async_setup_component(rig.hass, REPAIRS, {})
-    manager = rig.hass.data[REPAIRS]["flow_manager"]
+    repairs = rig.hass.data[REPAIRS]  # a dict up to 2026.11, a RepairsData from 2026.12
+    manager = getattr(repairs, "flow_manager", None) or repairs["flow_manager"]
     flow = await manager.async_init(DOMAIN, data={"issue_id": found.issue_id})
     flow = await manager.async_configure(flow["flow_id"], {})
     assert flow["type"] == "create_entry"
@@ -936,10 +937,10 @@ async def test_a_control_store_failing_while_control_holds_the_boiler_hands_back
     await rig.switch(True)
     await rig.advance(20)
     with control_writes_failing(rig) as failed:
-        # VT's helper goes off with the room (I12), held 30 s (I12.23); then heating off,
-        # stored at once: the write fails; then the blocker: the safe hand-back.
+        # VT's helper goes off with the room (I12), held 2 min (I12.23, I17.1); then heating
+        # off, stored at once: the write fails; then the blocker: the safe hand-back.
         rig.zones.set("living", **NO_DEMAND)
-        await rig.advance(50)
+        await rig.advance(140)
         assert rig.gateway.calls[-3:] == HAND_BACK
         assert len(failed) >= 2  # the debt's own save, made first, failed too: made anyway
         assert "control_state_not_saved" in blockers(rig)

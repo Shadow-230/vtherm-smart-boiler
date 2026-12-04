@@ -9,7 +9,9 @@ from typing import Any
 import pytest
 from homeassistant.core import HomeAssistant
 
+from custom_components.vtherm_smart_boiler.core.journal import Kind
 from custom_components.vtherm_smart_boiler.core.signals import Signal
+from custom_components.vtherm_smart_boiler.diagnostics import async_get_config_entry_diagnostics
 
 from .harness import FakeBoiler, FakeZones
 from .test_long_run import SIGNALS, rooms, set_up
@@ -73,9 +75,30 @@ async def test_the_boiler_that_never_stops_and_the_room_that_keeps_calling(
     assert calling.attributes["zones"] == [zones.entities["living"]]
     share = state(hass, "sensor", "rooms_active_24_h")
     assert float(share.state) > 0.0
+    # I16.2: the event journaled as it came on, with its evidence: the room, its deficit and
+    # demand and since when it called, the run, the water; the diagnostics carry it.
+    (raised,) = [
+        e
+        for e in entry.runtime_data.journal.entries
+        if e.kind is Kind.ALARM_ON and e.subject == "rooms_keep_calling"
+    ]
+    assert raised.why is not None
+    found = {f.key: f.value for f in raised.why.facts}
+    assert found["run_length"] == pytest.approx(6 * 3600, abs=STEP)
+    assert (found["flow"], found["setpoint"]) == (45.0, 45.0)
+    (row,) = raised.why.rows
+    assert (row.key, row.label) == (zones.entities["living"], "fake living")
+    cells = {f.key: f.value for f in row.facts}
+    assert (cells["deficit"], cells["demand"]) == (2.0, 100.0)
+    assert cells["since"] is not None
+    assert cells["since"] <= raised.at - 7 * 3600 + STEP  # calling since before the run
+    diagnostics = await async_get_config_entry_diagnostics(hass, entry)
+    assert "rooms_keep_calling" in diagnostics["why"]
     await look(hass, entry, freezer, boiler, zones, 1.0, False, 21.5)
     assert float(state(hass, "sensor", "since_the_boiler_last_stopped").state) == 0.0
     assert state(hass, "binary_sensor", "rooms_keep_calling").state == "off"
+    told = [e for e in entry.runtime_data.journal.entries if e.subject == "rooms_keep_calling"]
+    assert told[-1].kind is Kind.ALARM_OFF
 
 
 async def test_without_a_flame_the_figures_are_not_created(

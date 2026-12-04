@@ -1,27 +1,32 @@
-// The Status and alarms tab (docs/en/development/plans/plan-0.2-i10.md, I10.5): the verdict
-// with its reasons, the alarms, the signals' health, the building values and the lowest water
-// temperature suggested — all from the plugin's own entities, in its own words (its
-// translations, loaded through Home Assistant). An administrator can forget a measured building
-// value with the plugin's own buttons, after confirming; nothing else changes here.
+// The Status and alarms tab (docs/en/development/plans/plan-0.2-i10.md, I10.5): the boiler
+// diagnosis with what each of its figures means (I15.3), the alarms, the signals' health, the
+// building values and the lowest water temperature suggested — all from the plugin's own
+// entities, in its own words (its translations, loaded through Home Assistant). An
+// administrator can forget a measured building value with the plugin's own buttons, after
+// confirming; nothing else changes here.
 import { LitElement, css, html, nothing, type TemplateResult } from "lit";
 import { errorText } from "./errors";
 import { formatNumber, formatTemperature } from "./format";
 import { localize } from "./localize";
 import {
-  REASON_UNITS,
   alarmList,
   buildingValue,
+  diagnosisBasis,
+  diagnosisReasons,
+  diagnosisSizing,
   entityText,
+  reasonCause,
+  reasonFigures,
+  reasonSentence,
   signalList,
-  verdictReasons,
-  verdictSeason,
-  verdictSizing,
   type AlarmInfo,
+  type DiagnosisBasis,
   type Localize,
+  type ReasonFormat,
   type ReasonInfo,
-  type VerdictSeason,
   type Severity,
   type SignalStatus,
+  type Sizing,
 } from "./status";
 import { profileZone } from "./time";
 import type { HassEntity, HomeAssistant, Installation } from "./types";
@@ -119,137 +124,116 @@ export class SmartBoilerStatus extends LitElement {
     return formatNumber(value, this.language, digits);
   }
 
-  // ------------------------------------------------------------------------------- the verdict
+  // ---------------------------------------------------------------------- the boiler diagnosis
 
-  private reasonValue(reason: ReasonInfo): string {
-    const unit = REASON_UNITS[reason.code];
-    if (!unit || reason.value == null) return "";
-    const shown = (v: number) =>
-      unit === "share"
-        ? `${this.number(v * 100, 0)} %`
-        : unit === "loss"
-          ? `${this.number(v * 100, 1)} %`
-          : unit === "per_hour"
-            ? `${this.number(v, 1)} /h`
-            : unit === "days"
-              ? this.t("checks.days", { value: this.number(v, 1) })
-              : this.number(v, 0);
-    const value = shown(reason.value);
-    const against = reason.limit == null ? value : this.t("checks.against", { value, limit: shown(reason.limit) });
-    return [against, ...this.reasonFigures(reason)].join(" · ");
+  /** How the page writes a reason's figures: its texts, numbers in the user's language, and
+   * temperatures in Home Assistant's unit. */
+  private get format(): ReasonFormat {
+    return {
+      t: (key, values) => this.t(key, values),
+      number: (value, digits) => this.number(value, digits),
+      temperature: (value) => formatTemperature(attributeCelsius(value), this.language, 0),
+    };
   }
 
-  /** The figures beside a reason: the shares under 10 and 3 minutes beside the start loss
-   * (I13.5), the mean return beside the condensing share, the boiler's lowest output against
-   * the design load beside the load. */
-  private reasonFigures(reason: ReasonInfo): string[] {
-    const percent = (v: number) => `${this.number(v * 100, 0)} %`;
-    const figures: string[] = [];
-    if (reason.short_share != null) figures.push(this.t("checks.under_10_min", { value: percent(reason.short_share) }));
-    if (reason.very_short_share != null)
-      figures.push(this.t("checks.under_3_min", { value: percent(reason.very_short_share) }));
-    if (reason.mean_return != null)
-      figures.push(
-        this.t("checks.mean_return", {
-          value: formatTemperature(attributeCelsius(reason.mean_return), this.language, 0),
-        }),
-      );
-    if (reason.min_to_design != null)
-      figures.push(this.t("checks.min_to_design", { value: percent(reason.min_to_design) }));
-    return figures;
-  }
-
-  private reasonNote(reason: ReasonInfo): string {
-    if (reason.detail) return entityText(this.texts, "sensor", "verdict", `state_attributes.detail.state.${reason.detail}`, "");
-    if (reason.changed_by_control == null) return "";
-    const state = reason.changed_by_control ? "true" : "false";
-    return entityText(this.texts, "sensor", "verdict", `state_attributes.changed_by_control.state.${state}`, "");
-  }
-
-  private verdictCard(): TemplateResult | typeof nothing {
+  /** I15.3: the boiler's own condition — fine, worth a look, or not enough data — with what each
+   * figure means; never a word on control. */
+  private diagnosisCard(): TemplateResult | typeof nothing {
     const sensor = this.entity("verdict");
     if (!sensor) return nothing;
     const state = sensor.state;
-    const known = ["worth_it", "not_worth_it", "not_enough_data"].includes(state);
+    const known = ["fine", "worth_a_look", "not_enough_data"].includes(state);
     const stateText = known
       ? entityText(this.texts, "sensor", "verdict", `state.${state}`, this.hass?.formatEntityState?.(sensor) ?? state)
       : this.t("checks.not_known");
-    const reasons = verdictReasons(sensor);
-    const season = known ? verdictSeason(sensor) : null;
+    const reasons = diagnosisReasons(sensor);
+    const basis = known ? diagnosisBasis(sensor) : null;
+    const sizing = diagnosisSizing(sensor);
     const since = sensor.attributes.monitoring_since;
-    const leftOut = sensor.attributes.days_left_out;
     const date = typeof since === "string" ? new Date(since) : null;
+    const format = this.format;
     return html`<section class="card">
       <div class="head">
-        <h3>${this.nameOf("sensor", "verdict")}</h3>
+        <h3>${this.t("checks.diagnosis_title")}</h3>
         <button class="link" @click=${() => this.moreInfo(sensor.entity_id)}>${this.t("checks.history")}</button>
       </div>
       <div class="verdict ${known ? state : "none"}">${stateText}</div>
-      ${season?.provisional && state !== "not_enough_data"
+      ${basis?.provisional && state !== "not_enough_data"
         ? html`<p class="muted small">${this.t("checks.provisional")}</p>`
         : nothing}
-      ${this.seasonLine(season)}
+      ${this.seasonLine(basis)}
+      ${date && !Number.isNaN(date.getTime())
+        ? html`<p class="muted small">
+            ${this.t("checks.since", { date: date.toLocaleDateString(this.language, { day: "numeric", month: "long", year: "numeric", timeZone: profileZone(this.hass) }) })}
+          </p>`
+        : nothing}
       <p class="muted small">
-        ${date && !Number.isNaN(date.getTime())
-          ? this.t("checks.since", { date: date.toLocaleDateString(this.language, { day: "numeric", month: "long", year: "numeric", timeZone: profileZone(this.hass) }) })
-          : nothing}
-        ${typeof leftOut === "number" && leftOut > 0 ? html` · ${this.t("checks.left_out", { count: String(leftOut) })}` : nothing}
+        ${this.t("checks.diagnosis_hint")}${basis?.splitGuessed ? html` ${this.t("checks.split_guessed")}` : nothing}
       </p>
-      <p class="muted small">${this.t("checks.verdict_hint")}</p>
       ${reasons.length
         ? html`<ul class="rows">
             ${reasons.map((reason) => {
-              const value = this.reasonValue(reason);
-              const note = this.reasonNote(reason);
+              const detail = reason.detail
+                ? entityText(this.texts, "sensor", "verdict", `state_attributes.detail.state.${reason.detail}`, "")
+                : "";
+              const sentence = detail || reasonSentence(reason, sizing, format);
+              const figures = reasonFigures(reason, format).join(" · ");
+              const cause = reasonCause(reason, format);
               return html`<li class="row">
                 <span class="mark ${reason.kind}" aria-hidden="true">${ICONS[reason.kind]}</span>
                 <span class="what">
                   <span>${entityText(this.texts, "sensor", "verdict", `state_attributes.reasons.state.${reason.code}`, reason.code)}</span>
-                  ${value ? html`<span class="muted small value">${value}</span>` : nothing}
-                  ${note ? html`<span class="muted small">${note}</span>` : nothing}
+                  <span class="muted small">${sentence}</span>
+                  ${figures ? html`<span class="muted small value">${figures}</span>` : nothing}
+                  ${cause ? html`<span class="small cause">${cause}</span>` : nothing}
                 </span>
                 <span class="sr">${this.t(`checks.kind_${reason.kind}`)}</span>
               </li>`;
             })}
           </ul>`
         : nothing}
-      ${this.sizingLine(sensor)}
+      ${this.sizingLine(sizing)}
     </section>`;
   }
 
-  /** The days with heating the verdict rests on and the share of the heating season it has not
-   * seen yet, with the season it weighs to. */
-  private seasonLine(season: VerdictSeason | null): TemplateResult | typeof nothing {
-    if (!season) return nothing;
+  /** The days with heating the diagnosis rests on, the days under control among them and the
+   * share of the heating season it has not seen yet, with the season it weighs to. */
+  private seasonLine(basis: DiagnosisBasis | null): TemplateResult | typeof nothing {
+    if (!basis) return nothing;
     const parts: string[] = [];
-    if (season.heatingDays != null) parts.push(this.t("checks.heating_days", { count: String(season.heatingDays) }));
-    if (season.unseen != null)
+    if (basis.heatingDays != null) parts.push(this.t("checks.heating_days", { count: String(basis.heatingDays) }));
+    if (basis.underControl) parts.push(this.t("checks.under_control", { count: String(basis.underControl) }));
+    if (basis.unseen != null)
       parts.push(
         this.t("checks.season_unseen", {
-          value: `${this.number(season.unseen * 100, 0)} %`,
-          reference: this.t(`checks.reference_${season.reference ?? "average_climate"}`),
+          value: `${this.number(basis.unseen * 100, 0)} %`,
+          reference: this.t(`checks.reference_${basis.reference ?? "average_climate"}`),
         }),
       );
     return parts.length ? html`<p class="muted small">${parts.join(" · ")}</p>` : nothing;
   }
 
-  /** I13.4: the boiler's outputs against the house's design load, each where known. */
-  private sizingLine(sensor: HassEntity): TemplateResult | typeof nothing {
-    const sizing = verdictSizing(sensor);
+  /** I13.4: the boiler's outputs against the house's design load, each where known, and whether
+   * its smallest output suits the house. */
+  private sizingLine(sizing: Sizing | null): TemplateResult | typeof nothing {
     if (!sizing) return nothing;
     const parts: string[] = [];
     if (sizing.minPower != null) parts.push(this.t("checks.sizing_min", { value: this.number(sizing.minPower, 1) }));
     if (sizing.maxPower != null) parts.push(this.t("checks.sizing_max", { value: this.number(sizing.maxPower, 1) }));
-    if (sizing.designLoad != null && sizing.designOutdoor != null)
-      parts.push(
-        this.t("checks.sizing_load", {
-          value: this.number(sizing.designLoad, 1),
-          outdoor: formatTemperature(attributeCelsius(sizing.designOutdoor), this.language, 0),
-        }),
-      );
-    if (sizing.minToDesign != null)
-      parts.push(this.t("checks.sizing_ratio", { value: `${this.number(sizing.minToDesign * 100, 0)} %` }));
-    return html`<p class="muted small"><b>${this.t("checks.sizing")}:</b> ${parts.join(" · ")}</p>`;
+    const outdoor = sizing.designOutdoor == null ? "—" : this.format.temperature(sizing.designOutdoor);
+    if (sizing.designLoad != null)
+      parts.push(this.t("checks.sizing_load", { value: this.number(sizing.designLoad, 1), outdoor }));
+    const percent = (v: number | null) => (v == null ? "—" : `${this.number(v * 100, 0)} %`);
+    const judged =
+      sizing.tooLarge == null
+        ? ""
+        : this.t(sizing.tooLarge ? "checks.sizing_too_large" : "checks.sizing_fits", {
+            ratio: percent(sizing.minToDesign),
+            outdoor,
+            large: percent(sizing.largeFrom),
+          });
+    return html`<p class="muted small"><b>${this.t("checks.sizing")}:</b> ${parts.join(" · ")}</p>
+      ${judged ? html`<p class="muted small">${judged}</p>` : nothing}`;
   }
 
   // -------------------------------------------------------------------------------- the alarms
@@ -270,7 +254,9 @@ export class SmartBoilerStatus extends LitElement {
       alarm.limit != null && alarm.severity !== "clear" && limitName
         ? `${limitName}: ${this.number(alarm.limit, alarm.limit % 1 === 0 ? 0 : 1)}`
         : "";
-    const detail = [reason, limit].filter(Boolean).join(" · ");
+    // I16.4: frequent starts' likely cause, as their why names it.
+    const cause = alarm.cause && alarm.severity !== "clear" ? this.t(`why.finding_${alarm.cause}`) : "";
+    const detail = [reason, limit, cause].filter(Boolean).join(" · ");
     return html`<li>
       <button class="row action" @click=${() => this.moreInfo(alarm.entityId)}>
         <span class="mark ${alarm.severity}" aria-hidden="true">${ICONS[alarm.severity]}</span>
@@ -467,7 +453,7 @@ export class SmartBoilerStatus extends LitElement {
     const confirming = this.confirming;
     return html`
       <div class="grid">
-        ${this.verdictCard()} ${this.alarmsCard()} ${this.signalsCard()} ${this.buildingCard()}
+        ${this.diagnosisCard()} ${this.alarmsCard()} ${this.signalsCard()} ${this.buildingCard()}
         ${this.lowestWaterCard()}
       </div>
       ${confirming
@@ -542,8 +528,8 @@ export class SmartBoilerStatus extends LitElement {
       font-weight: 600;
       margin: 4px 0;
     }
-    .verdict.worth_it {
-      color: var(--primary-color);
+    .verdict.worth_a_look {
+      color: var(--sb-warn);
     }
     .big {
       font-size: 26px;

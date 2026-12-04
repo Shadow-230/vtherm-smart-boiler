@@ -1,9 +1,9 @@
-"""Sensors: boiler metrics, verdict, critical zones, the
+"""Sensors: boiler metrics, the boiler diagnosis, critical zones, the
 building model's heat loss and heating threshold, the lowest water temperature's suggestion, the
 features and what each lacks (the missing-data rule), and the state and setpoint of control.
 
 Coded attributes stay codes, for automations; each list of codes — control's reasons, blockers
-and latch, the verdict's reasons — has a sibling ``<name>_text`` in Home Assistant's language
+and latch, the diagnosis's reasons — has a sibling ``<name>_text`` in Home Assistant's language
 (P-39), kept out of the recorder. Timestamps are ISO 8601 (P-78)."""
 
 from __future__ import annotations
@@ -32,6 +32,7 @@ from .control_config import WritePath
 from .coordinator import MonitorData, SmartBoilerConfigEntry, SmartBoilerCoordinator
 from .core.building import measured_range
 from .core.controller import ControlMode
+from .core.diagnosis import Diagnosis, Reason
 from .core.lowest_water import SuggestionState
 from .core.monitor import MonitorSummary
 from .core.parameters import ParameterKey, Source
@@ -43,7 +44,6 @@ from .core.signal_check import (
     SignalStatus,
 )
 from .core.signals import Signal
-from .core.verdict import Reason, Verdict
 from .core.weekly import MIN_WEEK_DEGREE_DAYS
 from .core.zones import SelectionStatus
 from .entity import (
@@ -155,54 +155,70 @@ def _gas_attributes(data: MonitorData) -> dict[str, Any]:
     return {"other_gas": _round(week.other_gas, 3)}
 
 
-def _verdict(data: MonitorData) -> Value:
-    return None if data.analysis is None else data.analysis.verdict.verdict.value
+def _diagnosis(data: MonitorData) -> Value:
+    return None if data.analysis is None else data.analysis.diagnosis.diagnosis.value
 
 
 def _reason(reason: Reason) -> dict[str, Any]:
-    """A verdict reason: its code, kind, value and limit; for a problem whether 0.2.2's control
-    changes it (S-22) — false is "not changed"; where one says more, why it was not judged
-    (S-17: the building model an estimate only); and the figures beside it, where known — the
-    shares of burns under 10 and 3 minutes beside the start loss, the mean return beside the
-    condensing share, the boiler's lowest output against the design load beside the load."""
+    """A diagnosis reason: its code, kind, value and limit — for a value between two limits
+    the upper one too; where one says more, why it was not checked (S-17: the building model
+    an estimate only); and the figures its text needs, where known — the shares of burns under
+    10 and 3 minutes beside the start loss; the mean return and the return below which the
+    boiler condenses beside the condensing share; beside the load the boiler's lowest output
+    against the design load, the outdoor temperature above which the house needs less than that
+    output, the output, and the heating burn time a start on average, in minutes; beside the
+    starts their split by trigger and, where frequent or in between, their likely cause (I16.4)."""
     shown: dict[str, Any] = {
         "code": reason.code.value,
         "kind": reason.kind.value,
         "value": reason.value,
         "limit": reason.limit,
     }
-    if reason.changed_by_control is not None:
-        shown["changed_by_control"] = reason.changed_by_control
+    figures: dict[str, tuple[float | None, int]] = {
+        "upper": (reason.upper, 3),
+        "very_short_share": (reason.very_short_share, 3),  # I13.5: beside the start loss
+        "short_share": (reason.short_share, 3),
+        "mean_return": (reason.mean_return, 1),
+        "condensing_return": (reason.condensing_return, 1),
+        "min_to_design": (reason.min_to_design, 2),
+        "crossover": (reason.crossover, 1),
+        "min_power_kw": (reason.min_power_kw, 1),
+        "mean_burn_min": (None if reason.mean_burn_s is None else reason.mean_burn_s / 60.0, 1),
+    }
     if reason.detail is not None:
         shown["detail"] = reason.detail
-    if reason.very_short_share is not None:  # I13.5: beside the start loss
-        shown["very_short_share"] = round(reason.very_short_share, 3)
-    if reason.short_share is not None:
-        shown["short_share"] = round(reason.short_share, 3)
-    if reason.mean_return is not None:
-        shown["mean_return"] = round(reason.mean_return, 1)
-    if reason.min_to_design is not None:
-        shown["min_to_design"] = round(reason.min_to_design, 2)
+    shown.update(
+        {key: round(value, digits) for key, (value, digits) in figures.items() if value is not None}
+    )
+    if reason.triggers is not None:  # I16.4: beside the starts, their split by trigger
+        shown["triggers"] = reason.triggers.to_dict()
+    if reason.cause is not None:  # ... and their likely cause
+        shown["cause"] = reason.cause.value
     return shown
 
 
-def _verdict_attributes(data: MonitorData) -> dict[str, Any]:
-    verdict = None if data.analysis is None else data.analysis.verdict
-    reasons = [] if verdict is None else verdict.reasons
-    sizing = None if verdict is None else verdict.sizing
+def _diagnosis_attributes(data: MonitorData) -> dict[str, Any]:
+    """I15.3: the boiler diagnosis's reasons and what it rests on — the days under control
+    counted, not left out — and the boiler against the house."""
+    diagnosis = None if data.analysis is None else data.analysis.diagnosis
+    reasons = [] if diagnosis is None else diagnosis.reasons
+    sizing = None if diagnosis is None else diagnosis.sizing
     return {
         "reasons": [_reason(r) for r in reasons],
         "monitoring_since": _time(data.monitoring_since),
-        # P-96: days left out because the plugin controlled the boiler in them.
-        "days_left_out": None if verdict is None else verdict.days_left_out,
-        # A verdict on fewer than 21 days with heating is provisional (the TEST trial), or on
+        # P-96: the days of the window the plugin controlled the boiler in.
+        "days_under_control": None if diagnosis is None else diagnosis.days_under_control,
+        # A diagnosis on fewer than 21 days with heating is provisional (the TEST trial), or on
         # less than 60 % of its reference season seen: the share not seen, and which season.
-        "provisional": None if verdict is None else verdict.provisional,
-        "heating_days": None if verdict is None else verdict.heating_days,
-        "season_unseen": None if verdict is None else _round(verdict.season_unseen, 3),
+        "provisional": None if diagnosis is None else diagnosis.provisional,
+        "heating_days": None if diagnosis is None else diagnosis.heating_days,
+        "season_unseen": None if diagnosis is None else _round(diagnosis.season_unseen, 3),
         "season_reference": None
-        if verdict is None or verdict.season_reference is None
-        else verdict.season_reference.value,
+        if diagnosis is None or diagnosis.season_reference is None
+        else diagnosis.season_reference.value,
+        # Decision 13 of I15: only heating burns count; without a hot-water or heating signal
+        # which burns were hot water is a guess.
+        "burn_split_guessed": None if diagnosis is None else diagnosis.burn_split_guessed,
         # I13.4: the boiler's lowest and highest output against the house's design load.
         "sizing": None
         if sizing is None
@@ -212,6 +228,8 @@ def _verdict_attributes(data: MonitorData) -> dict[str, Any]:
             "design_load_kw": _round(sizing.design_load_kw, 1),
             "design_outdoor": _round(sizing.design_outdoor, 1),
             "min_to_design": _round(sizing.min_to_design, 2),
+            "large_from": _round(sizing.large_from, 2),
+            "too_large": sizing.too_large,
         },
     }
 
@@ -429,11 +447,17 @@ BOILER_SENSORS: tuple[BoilerSensorDescription, ...] = (
     BoilerSensorDescription(
         key="verdict",
         device_class=SensorDeviceClass.ENUM,
-        options=[v.value for v in Verdict],
-        value_fn=_verdict,
-        attributes_fn=_verdict_attributes,
-        # Inside ``sizing``, and inside each reason.
-        attribute_units={"design_outdoor": ("°C", 1), "mean_return": ("°C", 1)},
+        options=[d.value for d in Diagnosis],
+        value_fn=_diagnosis,
+        attributes_fn=_diagnosis_attributes,
+        # I15.3: the boiler diagnosis keeps the verdict's key — its unique ID, entity ID and
+        # history. Inside ``sizing``, and inside each reason.
+        attribute_units={
+            "design_outdoor": ("°C", 1),
+            "mean_return": ("°C", 1),
+            "condensing_return": ("°C", 1),
+            "crossover": ("°C", 1),
+        },
     ),
     BoilerSensorDescription(
         key="signal_problems",
@@ -620,8 +644,9 @@ def _gas_unit(coordinator: SmartBoilerCoordinator) -> str | None:
 
 
 def _reasons_text(coordinator: SmartBoilerCoordinator, reasons: list[dict[str, Any]]) -> str:
-    """P-39: the verdict's reasons as one text — each reason's own, with why it is not judged
-    or why it is not changed where a detail says so, else whether control changes it (S-22)."""
+    """P-39: the diagnosis's reasons as one text — each reason's own, with why it was not
+    checked where a detail says so, and the starts' likely cause where one is named (I16.4).
+    The Boiler page says each with its figures."""
 
     def text(attribute: str, code: str) -> str:
         return code_text(coordinator, "sensor", "verdict", attribute, code)
@@ -630,11 +655,11 @@ def _reasons_text(coordinator: SmartBoilerCoordinator, reasons: list[dict[str, A
     for reason in reasons:
         part = text("reasons", reason["code"])
         detail = reason.get("detail")
-        changed = reason.get("changed_by_control")
         if detail is not None:
             part += f" ({text('detail', detail)})"
-        elif changed is not None:
-            part += f" ({text('changed_by_control', 'true' if changed else 'false')})"
+        cause = reason.get("cause")
+        if cause is not None:
+            part += f" ({text('cause', cause)})"
         shown.append(part)
     return ", ".join(shown)
 
@@ -751,6 +776,7 @@ class ControlStateSensor(ControlEntity, SensorEntity):
             "boiler_heats",
             "boiler_called",
             "call_reason",
+            "curve_outdoor_now",
             *DEMAND_ATTRIBUTES,
         }
     )
@@ -792,6 +818,10 @@ class ControlStateSensor(ControlEntity, SensorEntity):
             # And the outdoor temperature it was decided with, as the curve reads it — the lower
             # of the current and the averaged: the Boiler page puts "where we are" on the curve.
             "curve_outdoor": _round(status.curve_outdoor, 1),
+            # I15.2: the outdoor temperature the curve would use now, control on or off — the
+            # page's "where we are" while control does not set the water. Read only; it never
+            # fills `target`, which automations read.
+            "curve_outdoor_now": _round(status.outdoor_effective, 1),
             # I14.11: where that outdoor temperature comes from — the sensor, the weather entity,
             # the last day's mean or the cold-day value without any reading.
             "outdoor_source": status.outdoor_source,
@@ -822,6 +852,7 @@ _CONTROL_STATE_UNITS = {
     "target": ("°C", 1),
     "comfort_correction": ("K", 2),
     "curve_outdoor": ("°C", 1),
+    "curve_outdoor_now": ("°C", 1),
 }
 
 

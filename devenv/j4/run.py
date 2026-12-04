@@ -20,6 +20,7 @@ import traceback
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
 import contextlib
 from itertools import pairwise
+from urllib.parse import quote
 
 import history_copy
 from lib import CONTAINER, HA, ROLE_ENTITY, ROOT, SIGNALS, ssh
@@ -31,6 +32,7 @@ from options import (
     GATEWAY_ITEMS,
     REMOVE_CIRCUIT,
     VT_HELPER,
+    VT_OFF_HOLD_S,
 )
 from page_checks import (
     burns_problems,
@@ -438,14 +440,16 @@ async def C5(r: Run):
     await r.ha.wait(TRACE)
     t = time.time()
     await r.sim("reset_gateway")
-    back = await r.ha.until(lambda: _read_back_known(r), 60, 1)
-    t_back = time.time()
+    gone, t_back = await _read_back_again(r, 60)
     await r.ha.wait(25)
-    sp = r.ha.since(t_back, "setpoint")
-    delay = sp and round(sp[0][0] - t_back, 1)
+    # L35 (J4 on qas 9924a54): the plugin sent the setpoint again in the very second the gateway
+    # came back, before the runner had read the read-back known: the sends count from the last
+    # read that still found it unknown.
+    sp = r.ha.since(gone, "setpoint") if t_back is not None else []
+    delay = sp and t_back is not None and round(sp[0][0] - t_back, 1)
     r.check(
-        bool(sp) and sp[0][0] - t_back <= 12,
-        f"the gateway back {back and round(back)} s after the reset; sent again {delay} s after it (one control step: 10 s)",
+        t_back is not None and bool(sp) and sp[0][0] - t_back <= 12,
+        f"the gateway back {t_back and round(t_back - t)} s after the reset; sent again {delay} s after it was read back (one control step: 10 s)",
     )
     r.check(await r.override(), "override held again")
     await r.ha.wait(60)
@@ -464,47 +468,111 @@ async def _read_back_known(r: Run) -> bool:
     )
 
 
+async def _read_back_again(r: Run, within: float) -> tuple[float, float | None]:
+    """The gateway's read-back known again after its reset, read every second: when the last
+    read that found it unknown was asked — the gateway came back after that — and when it was
+    found known (``None`` after ``within`` seconds). A read takes its time over the network, so
+    what the plugin sent as the gateway came back can come before the read that finds it."""
+    start = gone = time.time()
+    while time.time() - start < within:
+        asked = time.time()
+        if await _read_back_known(r):
+            return gone, time.time()
+        gone = asked
+        await r.ha.wait(1)
+    return gone, None
+
+
+# L34 (J4 on qas 9924a54): with every write dropped or ignored, the boiler heats on the wall
+# thermostat's own call — which its program's 17 °C at night does not make, so D1 and D2 failed
+# by night and passed by day. The thermostat is set to call throughout, its setting held through
+# the program's switches, and put back on its program after. It measures the living room, which
+# the reset puts at its setpoint: its setting 1.5 K above it, as the day's 21 °C is 0.5 K above.
+WALL_CALLING = ZONES[0][1] + 1.5
+
+
+async def wall_calling(r: Run) -> None:
+    await r.sim("set_wall_setpoint", temperature=WALL_CALLING, hold=True)
+
+
+async def wall_program(r: Run) -> None:
+    await r.sim("set_wall_setpoint")
+
+
 async def D1(r: Run):
-    """a command never taken (dropped at the gateway): ignored from the start, not fought"""
-    await r.sim("ignore_writes", enabled=True, at="gateway")
-    t = time.time()
-    await r.switch(True)
-    await r.ha.wait(240)
-    r.check(await r.s("alarm_write_ignored") == "off", "no alarm before the counted sends (4 min)")
-    await r.ha.wait(520)
-    r.check(
-        await r.s("alarm_write_ignored") == "on", "write ignored alarm after them (by 12.7 min)"
-    )
-    r.check(await r.s("alarm_outside_change") == "off", "never another controller")
-    r.check(
-        await r.s("control_state") != "handed_back",
-        f"not handed back ({await r.s('control_state')})",
-    )
-    r.check(0 not in [v for k, v in r.cmds(t, "setpoint")], "nothing handed back")
-    n = len(r.cmds(t, "setpoint"))
-    await r.ha.wait(300)
-    r.check(len(r.cmds(t, "setpoint")) == n, "not sent again this session")
+    """a command never taken (dropped at the gateway): ignored from the start, not fought — the
+    wall thermostat calling, by day and by night"""
+    await wall_calling(r)
+    try:
+        await r.sim("ignore_writes", enabled=True, at="gateway")
+        t = time.time()
+        await r.switch(True)
+        await r.ha.wait(240)
+        r.check(
+            await r.s("alarm_write_ignored") == "off", "no alarm before the counted sends (4 min)"
+        )
+        await r.ha.wait(520)
+        r.check(
+            await r.s("alarm_write_ignored") == "on",
+            "write ignored alarm after them (by 12.7 min)",
+        )
+        r.check(await r.s("alarm_outside_change") == "off", "never another controller")
+        r.check(
+            await r.s("control_state") != "handed_back",
+            f"not handed back ({await r.s('control_state')})",
+        )
+        r.check(0 not in [v for k, v in r.cmds(t, "setpoint")], "nothing handed back")
+        n = len(r.cmds(t, "setpoint"))
+        await r.ha.wait(300)
+        r.check(len(r.cmds(t, "setpoint")) == n, "not sent again this session")
+    finally:
+        await wall_program(r)
 
 
 async def D2(r: Run):
-    """the boiler ignores what the gateway sends: not seen by the read-back (the real path's limit)"""
-    await r.sim("ignore_writes", enabled=True, at="boiler")
-    t = time.time()
-    await r.switch(True)
-    await r.ha.wait(900)
-    r.check(bool(r.cmds(t, "setpoint")), "setpoints sent")
-    r.check(
-        await r.s("alarm_write_ignored") == "off" and await r.s("alarm_outside_change") == "off",
-        "no alarm",
-    )
-    r.check(await r.s("control_state") != "handed_back", "not handed back")
-    r.note(
-        f"boiler's setpoint {await r.s('sensor.boiler_sim_ch_setpoint')} (its own curve at 3 °C: 42)"
-    )
+    """the boiler ignores what the gateway sends: not seen by the read-back (the real path's
+    limit) — the wall thermostat calling, by day and by night"""
+    await wall_calling(r)
+    try:
+        await r.sim("ignore_writes", enabled=True, at="boiler")
+        t = time.time()
+        await r.switch(True)
+        await r.ha.wait(900)
+        r.check(bool(r.cmds(t, "setpoint")), "setpoints sent")
+        r.check(
+            await r.s("alarm_write_ignored") == "off"
+            and await r.s("alarm_outside_change") == "off",
+            "no alarm",
+        )
+        r.check(await r.s("control_state") != "handed_back", "not handed back")
+        r.note(
+            f"boiler's setpoint {await r.s('sensor.boiler_sim_ch_setpoint')} (its own curve at 3 °C: 42)"
+        )
+    finally:
+        await wall_program(r)
+
+
+async def forget_control_memory(r: Run) -> None:
+    """The plugin's control memory forgotten, the rest of its stores kept: the control store
+    emptied and the entry started again (``j4_faults.restart_with_stores``). The guards keep the
+    day's one rewrite after another controller across sessions and restarts (decision 6), so a
+    scenario that counts up to it would inherit an earlier one's — D5 after D4 stepped aside at
+    its second drop (O2, J4 of 2026-12-02) — and D3 and D6 would step aside without their
+    rewrite. The curve's outdoor mean is kept there too (I12.22): U1 and U2 start theirs at
+    their own outdoor temperature (L32)."""
+    if await r.s("control") == "on":
+        await r.switch(False)
+        await r.ha.wait(10)
+    await r.ha.call("j4_faults", "restart_with_stores", control={})
+    await r.ha.wait(30)
+    r.ent.update(await r.ha.entities())
 
 
 async def D3(r: Run):
-    """another controller: rewritten once, then the safe hand-back and the latch, no fight"""
+    """another controller: rewritten once, then the safe hand-back and the latch, no fight — from
+    a fresh control memory, as the day's one rewrite another scenario spent (D4, D5, D6) would
+    leave none to make"""
+    await forget_control_memory(r)
     await r.switch(True)
     await r.ha.wait(60)
     await r.sim("force_setpoint", value=62)
@@ -522,7 +590,10 @@ async def D3(r: Run):
 
 
 async def D5(r: Run):
-    """overrides dropped: resent at once twice, the third within the hour steps aside"""
+    """overrides dropped: resent at once twice, the third within the hour steps aside — from a
+    fresh control memory, as the day's one rewrite another scenario spent (D3, D4, D6) would make
+    the second drop the last (O2)"""
+    await forget_control_memory(r)
     await r.switch(True)
     await r.ha.wait(TRACE)
     for wait in (0, 600):
@@ -553,7 +624,9 @@ async def D5(r: Run):
 
 
 async def D6(r: Run):
-    """a flat setpoint clipped at the gateway: judged another controller"""
+    """a flat setpoint clipped at the gateway: judged another controller — from a fresh control
+    memory, as for D3"""
+    await forget_control_memory(r)
     await r.switch(True)
     await r.ha.wait(TRACE)
     await r.sim("clip_setpoint", value=38, at="gateway")
@@ -1195,15 +1268,35 @@ def base_line(control: dict[str, object]) -> str:
     return ", ".join(f"{k} {control[k]!r}" for k in dict.fromkeys(keys) if k in control)
 
 
-async def diagnosis(r: Run, since: dt.datetime) -> list[str]:
-    """The evidence of a failed scenario: the plugin's warnings and errors since it began, the
-    control state, the alarms on and the repair issues."""
+# L29: the plugin's own log lines a failed scenario's diagnosis keeps besides its warnings and
+# errors, by scenario — an extended regular expression for ``grep -E``; a scenario's module adds
+# its own (tank.py: the heat-now scenarios' "Heat now:" lines, which say when the plugin took a
+# run and wrote its raise, to the millisecond).
+DIAGNOSIS_LINES: dict[str, str] = {}
+DIAGNOSIS_TAIL = 12  # the last lines kept: of the warnings and errors alone
+DIAGNOSIS_TAIL_KEPT = 40  # with a scenario's own lines
+
+
+def diagnosis_log(since: dt.datetime, container: str, keep: str | None = None) -> str:
+    """The command reading the plugin's warnings and errors in the instance's log since
+    ``since`` — and, with ``keep``, its lines matching it."""
+    wanted, tail = ("WARNING|ERROR", DIAGNOSIS_TAIL)
+    if keep:
+        wanted, tail = (f"{wanted}|{keep}", DIAGNOSIS_TAIL_KEPT)
+    return (
+        f"docker logs --since {since:%Y-%m-%dT%H:%M:%SZ} {container} 2>&1"
+        f" | grep -a vtherm_smart_boiler | grep -a -E '{wanted}' | cut -c1-240 | tail -{tail}"
+    )
+
+
+async def diagnosis(r: Run, since: dt.datetime, sid: str | None = None) -> list[str]:
+    """The evidence of a failed scenario: the plugin's warnings and errors since it began — and
+    the scenario's own lines (``DIAGNOSIS_LINES``) —, the control state, the alarms on and the
+    repair issues."""
     out: list[str] = []
     try:
         logs = await asyncio.to_thread(
-            ssh,
-            f"docker logs --since {since:%Y-%m-%dT%H:%M:%SZ} {CONTAINER} 2>&1"
-            " | grep -a vtherm_smart_boiler | grep -a -E 'WARNING|ERROR' | cut -c1-240 | tail -12",
+            ssh, diagnosis_log(since, CONTAINER, DIAGNOSIS_LINES.get(sid or ""))
         )
         out += [f"log: {line.strip()}" for line in logs.splitlines() if line.strip()]
     except Exception as err:
@@ -1297,7 +1390,7 @@ async def main(ids: list[str]) -> None:
                         traceback.print_exc()
                 verdict = "NOT RUN" if not_run else "PASS" if r.ok else "FAIL"
                 if verdict == "FAIL":
-                    r.notes += [f"diagnosis — {line}" for line in await diagnosis(r, start)]
+                    r.notes += [f"diagnosis — {line}" for line in await diagnosis(r, start, sid)]
             text = (
                 f"\n### {sid} — {verdict} ({start:%H:%M}–{dt.datetime.now(dt.UTC):%H:%M} UTC, "
                 f"code {CODE})\n{fn.__doc__.strip()}\n"
@@ -1715,6 +1808,8 @@ async def E6(r: Run):
         wrong = [
             round(at - t) for at, on in ch if on is False and on_throughout(helper, at - 10, at + 2)
         ]
+        # L36 (J4 on qas 9924a54): 5 with the profile's 3-K band; with 2 K, 11 in the model's
+        # hour (tests/sim/test_control_loop.py, ``e6_starts``).
         r.check(starts >= 6, f"the boiler cycled: {starts} starts in the hour")
         r.check(any(calling for _w, calling in seen), "a zone called")
         r.check(
@@ -1729,14 +1824,24 @@ async def E6(r: Run):
         await r.sim("set_outdoor", temperature=3.0)
 
 
-async def history(r: Run, entity_id: str, since: float) -> list[tuple[float, str]]:
-    """An entity's states since a minute before ``since``, as the recorder kept them: (when, on
-    the instance's clock; state)."""
-    start = dt.datetime.fromtimestamp(since - 60, dt.UTC).isoformat()
-    _s, h = await r.ha.rest(
-        "GET",
-        f"/api/history/period/{start}?filter_entity_id={entity_id}&minimal_response&no_attributes",
+def period_path(entity_id: str, start: float, end: float) -> str:
+    """The recorder's states of one entity from ``start`` to ``end`` (Unix times), its first the
+    state at ``start``. Home Assistant answers a period with no end time for one day from its
+    start: Z8's read of the week found nothing (L31, J4 on qas 9924a54), so the end is always
+    given — quoted, as a ``+`` in a query reads as a space."""
+    since = dt.datetime.fromtimestamp(start, dt.UTC).isoformat()
+    until = quote(dt.datetime.fromtimestamp(end, dt.UTC).isoformat(), safe="")
+    return (
+        f"/api/history/period/{since}?filter_entity_id={entity_id}&end_time={until}"
+        "&minimal_response&no_attributes"
     )
+
+
+async def history(r: Run, entity_id: str, since: float) -> list[tuple[float, str]]:
+    """An entity's states since a minute before ``since`` until now, as the recorder kept them:
+    (when, on the instance's clock; state). The end a minute after now, for the instance's
+    clock ahead of the runner's."""
+    _s, h = await r.ha.rest("GET", period_path(entity_id, since - 60, time.time() + 60))
     return [
         (dt.datetime.fromisoformat(x["last_changed"]).timestamp(), x["state"])
         for x in (h[0] if h else [])
@@ -1760,7 +1865,8 @@ async def L1(r: Run):
     setpoint within its limits and kept alive (a held device needs no keep-alive), heating
     following VT's demand, no guard alarm, nothing latched, hot water never touched; a room left
     over 1 K short — the default curve too low, the comfort correction off (F11) — told by the
-    long-burn sensor as water too cool"""
+    long-burn sensor: water too cool where more than one room is short, that room not warming
+    where it is alone in an otherwise satisfied house (I16.1)"""
     hours = float(os.environ.get("J4_HOURS", "12"))
     outdoor = float(os.environ.get("J4_OUTDOOR", "-2"))
     zones = [f"climate.{zone}" for zone, _t in ZONES]
@@ -1789,11 +1895,14 @@ async def L1(r: Run):
     t = time.time()
     samples: list[tuple[float, bool]] = []  # when, and whether a zone's device heated
     behind_since: float | None = None
-    behind: list[int] = []  # minutes into the run where heating stayed off VT's demand > 90 s
+    # Minutes into the run where heating stayed off VT's demand over 90 s; over 90 s past the
+    # plugin's hold where it stayed on after VT's "off" (I12.23, I17.1).
+    behind: list[int] = []
     raised: set[str] = set()
     latched: set[str] = set()
     states: set[str] = set()
-    told: float | None = None  # when the long-burn sensor first said "water too cool"
+    told: float | None = None  # when the long-burn sensor first told a room short
+    told_as: str | None = None  # what it said: water too cool, or one room not warming (I16.1)
     while time.time() - t < hours * 3600:
         st = await r.ha.states()
         now = time.time()
@@ -1804,7 +1913,8 @@ async def L1(r: Run):
         ch = writes(t, "ch")
         if ch and bool(ch[-1][2]) is not calling:
             behind_since = behind_since or now
-            if now - behind_since > 90 and (
+            late = 90 + (VT_OFF_HOLD_S if ch[-1][2] else 0.0)
+            if now - behind_since > late and (
                 not behind or behind[-1] != round((behind_since - t) / 60)
             ):
                 behind.append(round((behind_since - t) / 60))
@@ -1817,27 +1927,30 @@ async def L1(r: Run):
         latched |= set(cs.get("attributes", {}).get("latched_by") or [])
         states.add(cs.get("state"))
         burn = st.get(r.ent.get("long_burn", ""), {})
+        reason = burn.get("attributes", {}).get("reason")
         if (
             told is None
             and burn.get("state") == "on"
-            and burn.get("attributes", {}).get("reason") == "water_too_cool"
+            and reason in ("water_too_cool", "room_not_warming")
         ):
-            told = now
+            told, told_as = now, reason
         await r.ha.wait(10)
     sp = writes(t, "setpoint")
     values = [float(v) for _t, _k, v in sp]
     gaps = [b[0] - a[0] for a, b in pairwise(sp)]
     ch = writes(t, "ch")
     toggles = sum(1 for a, b in pairwise(ch) if bool(a[2]) != bool(b[2]))
-    # A heating write matches VT's demand as sampled from 70 s before it (the plugin's 30-s hold
-    # on VT's "off", I12.23, its step and the gateway's 30-s repeat) to 15 s after it: the runner
-    # samples every 10 s, so a change the plugin followed within seconds may be sampled only
-    # after the write. VT's drops of a few seconds at its cycles' boundaries make no write.
+    # A heating write matches VT's demand as sampled from 40 s before it plus the plugin's hold on
+    # VT's "off" (I12.23, I17.1: 2 min; 70 s in all with the 30 s before I17.1) — its step and
+    # the gateway's 30-s repeat — to 15 s after it: the runner samples every 10 s, so a change
+    # the plugin followed within seconds may be sampled only after the write. VT's drops shorter
+    # than the hold at its cycles' boundaries make no write.
+    before = 40 + VT_OFF_HOLD_S
     mismatched = [
         round((at - t) / 60)
         for at, _k, v in ch
-        if bool(v) not in {c for when, c in samples if at - 70 <= when <= at + 15}
-        and any(at - 70 <= when <= at + 15 for when, _c in samples)
+        if bool(v) not in {c for when, c in samples if at - before <= when <= at + 15}
+        and any(at - before <= when <= at + 15 for when, _c in samples)
     ]
     rooms = {}
     for zone, target in ZONES:
@@ -1861,20 +1974,24 @@ async def L1(r: Run):
     r.check(
         not mismatched, f"every heating write as VT's demand: wrong at minutes {mismatched[:10]}"
     )
-    r.check(not behind, f"never behind VT's demand over 90 s: at minutes {behind[:10]}")
+    r.check(
+        not behind,
+        f"never behind VT's demand over 90 s (past the hold on its off): at minutes {behind[:10]}",
+    )
     r.check(not raised, f"no guard alarm: {sorted(raised)}")
     r.check(not latched, f"nothing latched: {sorted(latched)}")
     r.check(states <= {"heating", "idle"}, f"states seen: {sorted(states)}")
     r.check(r.ha.since(t, "hot_water") == [], "hot water never touched")
     # The rooms: how warm the default curve keeps them is the installation's (F11, the comfort
     # correction off by default since K4); the plugin's part is to say so — a room left over
-    # 1 K short is told by the long-burn sensor, water too cool (J4 of 2026-11-18: it came at
-    # 3.0 h). Too warm is never right.
+    # 1 K short is told by the long-burn sensor (J4 of 2026-11-18: it came at 3.0 h): the water
+    # too cool where the shortness is spread, one room not warming where it is alone (I16.1).
+    # Too warm is never right.
     short = [zone for zone, d in rooms.items() if d < -1.0]
     r.check(all(d < 1.5 for d in rooms.values()), f"no room too warm (K): {rooms}")
     r.check(
         not short or told is not None,
-        f"rooms short {short} told as water too cool: "
+        f"rooms short {short} told as {told_as}: "
         f"{'after ' + str(round((told - t) / 3600, 1)) + ' h' if told else 'never'}",
     )
     t2 = time.time()
@@ -1964,11 +2081,28 @@ async def _vt_central_temps(r: Run, tmin: float, tmax: float) -> dict:
     return d
 
 
+# F29 (J4 on qas 9924a54, I17.2): after T1, E7's options save changed what the history is read
+# from, so the plugin read the recorder in full, and the half hour recorded in °F came back as °C:
+# the outdoor sensor was taken for far off the weather for about 36 minutes and control skipped
+# it. T1 makes that read itself — the entry started again with its history's copy removed — and
+# watches this long, control on, for any outdoor suspicion.
+OUTDOOR_WATCH_S = 600
+
+
+async def _back_in_celsius(r: Run) -> None:
+    await r.ha.ws_cmd({"type": "config/core/update", "unit_system": "metric"})
+    await r.ha.wait(10)
+    await _vt_central_temps(r, 7.0, 35.0)
+    await r.zones()
+
+
 async def T1(r: Run):
     """Home Assistant in US customary units: the boiler's signals and the weather in °F, VT's
     zones set in °F; the boiler still gets what the plugin means in °C, no alarm from a reading
-    taken in the wrong unit, and the hand-back arrives"""
+    taken in the wrong unit, and the hand-back arrives; back in °C, the recorder read in full
+    (F29): no outdoor sensor suspicion, the sensor used"""
     targets_f = {zone: round(target * 9 / 5 + 32, 1) for zone, target in ZONES}
+    metric = False
     try:
         await r.ha.ws_cmd({"type": "config/core/update", "unit_system": "us_customary"})
         await r.ha.wait(10)
@@ -1998,8 +2132,9 @@ async def T1(r: Run):
         r.check(
             await r.s("control_state") in ("heating", "idle"), f"state {await r.s('control_state')}"
         )
+        # F29 fixed (I17.2): no outdoor suspicion tolerated any more.
         on = await r.alarms_on()
-        r.check(not [a for a in on if a != "alarm_outdoor_sensor_suspect"], f"alarms {on}")
+        r.check(not on, f"alarms {on}")
         r.check(
             await r.attr("control_state", "boiler_heats") in (None, "heats"),
             f"heats: {await r.attr('control_state', 'boiler_heats')}",
@@ -2008,14 +2143,29 @@ async def T1(r: Run):
         await r.switch(False)
         await r.ha.wait(20)
         r.check(bool(r.cmds(t2)), f"the hand-back: {r.cmds(t2)}")
+        await _back_in_celsius(r)
+        metric = True
+        await r.ha.call("j4_faults", "restart_with_stores", history_removed=True)
+        await r.ha.wait(30)
+        r.ent.update(await r.ha.entities())
+        await r.switch(True)
+        seen: set[str] = set()
+        watched = time.time()
+        while time.time() - watched < OUTDOOR_WATCH_S:
+            await r.ha.wait(10)
+            for key in ("alarm_outdoor_sensor_suspect", "outdoor_sensor_problem"):
+                if await r.s(key) == "on":
+                    seen.add(key)
+        r.check(not seen, f"back in °C, read in full: no outdoor sensor suspicion: {sorted(seen)}")
+        source = await r.attr("curve_outdoor", "source")
+        r.check(source == "sensor", f"the curve uses the outdoor sensor: {source}")
+        r.note(f"the outdoor check: {(await r.st('outdoor_sensor_problem'))['attributes']}")
     finally:
         if await r.s("control") == "on":
             await r.switch(False)
             await r.ha.wait(10)
-        await r.ha.ws_cmd({"type": "config/core/update", "unit_system": "metric"})
-        await r.ha.wait(10)
-        await _vt_central_temps(r, 7.0, 35.0)
-        await r.zones()
+        if not metric:
+            await _back_in_celsius(r)
 
 
 async def _circuit_options(r: Run, changes: dict, item: str) -> None:
@@ -2043,7 +2193,7 @@ async def E7(r: Run):
                 "climate", "set_temperature", entity_id=f"climate.{zone}", temperature=15.0
             )
         await r.switch(True)
-        await r.ha.wait(120)
+        await r.ha.wait(120 + VT_OFF_HOLD_S)  # VT's valves close, then the hold on its "off"
         st = await r.st("control_state")
         r.check(
             st["state"] == "idle",
@@ -2112,16 +2262,16 @@ async def _control_is(r: Run, state: str) -> bool:
 
 
 async def I1(r: Run):
-    """I11.1: "Control on" ticked together with another change in "Control mode" (the hot-water
-    priority — the technology, "condensing" before, would block control for a lowest water not
-    entered for it since 2026-11-30): the entry reloads and the reload's new run takes the
-    boiler — the old one, its options being replaced, never takes it, so nothing is handed back
-    at its stop"""
+    """I11.1: "Control on" ticked together with another change in the same save (the hot-water
+    priority, "Hot water"'s since I15.4 — the technology, "condensing" before, would block
+    control for a lowest water not entered for it since 2026-11-30): the entry reloads and the
+    reload's new run takes the boiler — the old one, its options being replaced, never takes
+    it, so nothing is handed back at its stop"""
     entry_id = (await r.ha.entry("vtherm_smart_boiler"))["entry_id"]
-    seen = await save_options(r.ha.rest, entry_id, {}, ("mode",))
-    priority = seen["seen"]["mode"].get("dhw_priority")
+    seen = await save_options(r.ha.rest, entry_id, {}, ("hot_water",))
+    priority = seen["seen"].get("hot_water", {}).get("dhw_priority")
     if not isinstance(priority, bool):
-        raise NotRun('"Control mode" shows no hot-water priority on this instance')
+        raise NotRun('"Hot water" shows no hot-water priority on this instance')
     await r.ha.wait(30)
     t = time.time()
     try:
@@ -2129,7 +2279,7 @@ async def I1(r: Run):
             r.ha.rest,
             entry_id,
             {CONTROL_ON: True, "dhw_priority": not priority},
-            ("mode",),
+            ("hot_water", "mode"),
             required=[CONTROL_ON, "dhw_priority"],
         )
         await r.ha.wait(60)
@@ -2146,7 +2296,7 @@ async def I1(r: Run):
     finally:
         await r.switch(False)
         await r.ha.wait(10)
-        await save_options(r.ha.rest, entry_id, {"dhw_priority": priority}, ("mode",))
+        await save_options(r.ha.rest, entry_id, {"dhw_priority": priority}, ("hot_water",))
         await r.ha.wait(30)
 
 

@@ -9,13 +9,14 @@ would make the runner's saves fail fails here first, with no test Home Assistant
 
 from __future__ import annotations
 
+import asyncio
 import importlib.util
 from pathlib import Path
 from types import ModuleType
 from typing import Any
 
 import pytest
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.setup import async_setup_component
 
 from .test_acceptance import (  # the rig fixture comes with them
@@ -268,10 +269,13 @@ async def test_monitoring_only_refuses_the_control_switch(rig: Rig, hass_client:
 async def test_control_is_switched_through_the_settings(rig: Rig, hass_client: Any) -> None:
     """I11.5: J4's runner switches control as an administrator does — "Control mode", "Control
     on", saved (plan-0.2-i11.md) — on, then off with the hand-back; with monitoring only, on is
-    refused with the blocker's own text and nothing changes."""
+    refused with the blocker's own text and nothing changes. The circuit answered as the
+    instances' (I14.1): only monitoring only blocks control — the save changes nothing else
+    (I15.4: the mode panel asks no technology), so "on" is taken at once."""
     boiler = {"class": "flow_setpoint", "dhw": "combi", "connection": "opentherm_gw"}
     boiler |= {"control_mode": "full", "heat_source": "gas"}
-    await start(rig, entry_options=ONE_CIRCUIT | {"boiler": boiler})
+    circuit = {"id": "main", "control": "unmixed_shared", "unmixed_underfloor": "no"}
+    await start(rig, entry_options=ONE_CIRCUIT | {"boiler": boiler, "circuits": [circuit]})
     rest = await _rest(rig, hass_client)
     entry_id = _entry_id(rig)
 
@@ -348,6 +352,179 @@ async def test_the_entity_path_answers_a_form_shown_again(rig: Rig, hass_client:
     await rig.hass.async_block_till_done()
     control = _control(rig)
     assert (control["hand_back"], control["hand_back_value"]) == ("value", 0)
+
+
+# --- O1 (I17.3): "Control on" after a save that brings a blocker ------------------------------
+
+# The heating switch of the entity path (instance 7's), and the level the instances run at.
+CH_SWITCH = str(ENTITY_CONTROL["ch_entity"])
+ADVANCED = {"level": "advanced"}
+# The blocker's text as the window "Control not switched on" shows it.
+NO_HEATING_SWITCH_TEXT = "Control needs a heating on/off switch"
+
+
+def _boiler_writes(rig: Rig) -> list[tuple[float, str, object]]:
+    """Every command that reached the simulated boiler — through the setpoint entity and the
+    heating switch, or through the gateway — since the simulator started."""
+    return [*rig.sim.commands.entity, *rig.sim.commands.gateway]
+
+
+def _control_on(rig: Rig) -> bool:
+    return rig.state("binary_sensor", "control").state == "on"
+
+
+async def test_o1_control_on_just_after_a_save_that_brings_a_blocker_is_refused(
+    rig: Rig, hass_client: Any
+) -> None:
+    """O1 (J4 N4 on qas 9924a54, its first run), as the runner saves it: the heating switch
+    taken out ("this change stops control", saved anyway), then "Control on" at once. The
+    control mode's form then shows the "off" setpoint the switch hid, which the stored options
+    lack, so the switch's save changed them — and "on" was kept for the reload's run without
+    being judged: the run waited for its blocker, and took the boiler once the switch was put
+    back. Refused now with the blocker's own text; nothing is written to the boiler at any
+    moment, nor once the switch is put back; with no blocker left, "on" takes the boiler."""
+    await start(rig, sim={"write_type": "held"}, entry_options=ADVANCED, **ENTITY_CONTROL)
+    rest = await _rest(rig, hass_client)
+    entry_id = _entry_id(rig)
+    assert "off_setpoint" not in _control(rig)  # hidden by the heating switch, never stored
+    notes: list[str] = []
+    out = {"ch_entity": None, "ch_write_type": "unknown"}
+    saved = await walk.save_options(rest, entry_id, out, ("control",), note=notes.append)
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    assert saved["type"] == "create_entry"
+    assert any("'confirm_blocking' confirmed" in note for note in notes)
+    assert "ch_entity" not in _control(rig)
+
+    refused = await walk.save_options(
+        rest, entry_id, {"control_on": True}, ("mode",), required=["control_on"], strict=False
+    )
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    assert refused["errors"] == {"control_on": "control_blocked"}
+    assert refused["description_placeholders"]["first"].startswith(NO_HEATING_SWITCH_TEXT)
+    assert not _control_on(rig)
+    assert "off_setpoint" not in _control(rig)  # nothing saved
+    await rig.advance(120)
+    assert _boiler_writes(rig) == []
+
+    back = {"ch_entity": CH_SWITCH, "ch_write_type": "held"}
+    await walk.save_options(rest, entry_id, back, ("control",), required=list(back))
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    await rig.advance(120)
+    assert not _control_on(rig)
+    assert _boiler_writes(rig) == []  # the switch back took nothing on its own
+
+    done = await walk.save_options(
+        rest, entry_id, {"control_on": True}, ("mode",), required=["control_on"]
+    )
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    assert done["type"] == "create_entry"
+    assert _control_on(rig)
+    await rig.advance(120)
+    kinds = {kind for _t, kind, _value in rig.sim.commands.entity}
+    assert {"setpoint", "ch"} <= kinds, rig.sim.commands.entity  # the normal path takes it
+
+
+async def test_o1_control_on_saved_with_a_change_that_brings_a_blocker_is_refused(
+    rig: Rig, hass_client: Any
+) -> None:
+    """O1's other route, with another blocker (G3's): "Control on" ticked in the same save as
+    an on/off contact on the gateway's thermostat terminals. The save changes the options, so
+    "on" was kept for the reload's run unjudged. Refused now: nothing is saved — the answer
+    stays as it was — control stays off and nothing is written, nor once the answer that fits
+    is saved again."""
+    await start(rig, entry_options=ONE_CIRCUIT)
+    rest = await _rest(rig, hass_client)
+    entry_id = _entry_id(rig)
+    change = {"thermostat_kind": "on_off", "control_on": True}
+    refused = await walk.save_options(
+        rest, entry_id, change, j4_options.GATEWAY_ITEMS, required=list(change), strict=False
+    )
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    assert refused["errors"] == {"control_on": "control_blocked"}
+    assert "on/off contact" in refused["description_placeholders"]["first"]
+    assert _control(rig)["thermostat_kind"] == "opentherm"  # nothing saved
+    assert not _control_on(rig)
+    await rig.advance(120)
+    assert _boiler_writes(rig) == []
+
+    fits = {"thermostat_kind": "opentherm"}
+    await walk.save_options(rest, entry_id, fits, j4_options.GATEWAY_ITEMS, required=list(fits))
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    await rig.advance(120)
+    assert not _control_on(rig)
+    assert _boiler_writes(rig) == []
+
+
+@pytest.mark.parametrize("blocker", [True, False], ids=["no_heating_switch", "no_blocker"])
+async def test_o1_control_on_while_a_save_is_still_settling(
+    rig: Rig, hass_client: Any, monkeypatch: pytest.MonkeyPatch, blocker: bool
+) -> None:
+    """O1 with the save still settling: a save stored, its reload held — the running entry
+    still runs with the options before it — then "Control on" at once, in the settings and by
+    an automation. The run being replaced judged it against its own options and took the boiler
+    until the reload. Judged now against the options stored: with the heating switch taken out,
+    refused, and nothing is written to the boiler at any moment, before the reload or after it;
+    with a change that brings no blocker (the hot-water priority), the wish is kept for the
+    reload's run, which takes the boiler — the run being replaced writes nothing. The "off"
+    setpoint is stored already, so the switch's own save changes nothing."""
+    await start(
+        rig, sim={"write_type": "held"}, entry_options=ADVANCED, off_setpoint=10.0, **ENTITY_CONTROL
+    )
+    rest = await _rest(rig, hass_client)
+    entry_id = _entry_id(rig)
+    assert rig.entry is not None
+    running = rig.entry.runtime_data
+    gate = asyncio.Event()
+    reload = rig.hass.config_entries.async_reload
+
+    async def held(reloaded: str) -> bool:
+        await gate.wait()
+        return await reload(reloaded)
+
+    monkeypatch.setattr(rig.hass.config_entries, "async_reload", held)
+    before = dict(rig.entry.options)
+    if blocker:
+        change: dict[str, Any] = {"ch_entity": None, "ch_write_type": "unknown"}
+        await walk.save_options(rest, entry_id, change, ("control",))
+    else:
+        change = {"dhw_priority": False}
+        await walk.save_options(rest, entry_id, change, ("hot_water",), required=list(change))
+    assert rig.entry.options != before  # stored, its reload still to come
+    assert rig.entry.runtime_data is running
+
+    switched = await walk.save_options(
+        rest, entry_id, {"control_on": True}, ("mode",), required=["control_on"], strict=False
+    )
+    action: str | None = None
+    assert rig.spy is not None
+    try:  # an automation's call: the action's answer, without waiting for the held reload
+        await rig.hass.services.async_call(
+            "vtherm_smart_boiler", "set_control", {"enabled": True}, blocking=True,
+            context=rig.spy.own,
+        )  # fmt: skip
+    except ServiceValidationError as err:
+        action = err.translation_key
+    assert rig.entry.runtime_data is running  # neither started the reload
+    assert _boiler_writes(rig) == []  # the run being replaced took nothing
+    if blocker:
+        assert switched["errors"] == {"control_on": "control_blocked"}
+        assert switched["description_placeholders"]["first"].startswith(NO_HEATING_SWITCH_TEXT)
+        assert action == "blocked_no_heating_switch"
+    else:
+        assert switched["type"] == "create_entry"
+        assert action is None
+
+    gate.set()
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    assert rig.entry.runtime_data is not running  # reloaded
+    await rig.advance(120)
+    if blocker:
+        assert not _control_on(rig)
+        assert _boiler_writes(rig) == []
+    else:
+        assert _control_on(rig)  # the wish, kept for the reload's run
+        kinds = {kind for _t, kind, _value in rig.sim.commands.entity}
+        assert {"setpoint", "ch"} <= kinds, rig.sim.commands.entity
 
 
 async def test_e7_adds_a_circuit_run_by_other_automation_and_removes_it(

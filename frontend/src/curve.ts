@@ -1,9 +1,21 @@
 // The curve card's arithmetic (docs/en/development/plans/plan-0.2-i10.md, I10.3c): where things
 // fall on the chart, "where we are" from the control state, and the last days' decisions from the
-// recorder. The curve's points themselves come from the plugin (vtherm_smart_boiler/curve): the
+// recorder — with control off (I15.2), where the curve stands now beside the boiler's own water, and
+// the boiler's own setpoints of the last days. The curve's points themselves come from the plugin
+// (vtherm_smart_boiler/curve): the
 // page never computes a curve of its own — only where a draft's handle sits at the design point.
-import type { CurveSettings, HassEntity, PageBound } from "./types";
-import { attributeCelsius, differenceToShown, fromShown, temperatureUnit, toShown } from "./units";
+import { numberOf } from "./format";
+import { sampleAt, type History, type Sample } from "./timeline";
+import type { CurveSettings, HassEntity, Installation, PageBound } from "./types";
+import {
+  attributeCelsius,
+  celsiusOf,
+  differenceToShown,
+  entityCelsius,
+  fromShown,
+  temperatureUnit,
+  toShown,
+} from "./units";
 
 export type Point = [outdoor: number, water: number];
 
@@ -94,30 +106,144 @@ export function whereNow(controlState: HassEntity | undefined): Where | null {
   return { outdoor, water };
 }
 
-/** One recorded state of the control state sensor, as Home Assistant's history answers it. */
-export interface Recorded {
-  s: string;
-  a?: Record<string, unknown>;
-  lu: number;
+/** I15.2: the outdoor temperature the curve would use now, from the control state — control on
+ * or off; `null` where the plugin does not say (an older plugin, or no reading yet). */
+export function curveOutdoorNow(controlState: HassEntity | undefined): number | null {
+  const value = controlState?.attributes.curve_outdoor_now;
+  return num(value) == null ? null : attributeCelsius(value);
 }
 
-/** The decisions of the last days while heating, at most one an hour — the dots beside the
- * curve, where the water really went. */
-export function pastDecisions(states: Recorded[]): Point[] {
+/** I15.2: the boiler's own water now — the heating setpoint the boiler reports (its signal), else
+ * the setpoint control reads back from it; `null` where neither is known. */
+export function boilerWaterNow(chSetpoint: HassEntity | undefined, controlSetpoint: HassEntity | undefined): number | null {
+  return entityCelsius(chSetpoint) ?? attributeCelsius(controlSetpoint?.attributes.read_back);
+}
+
+/** I15.2: where the curve stands while control does not set the water — switched off, or on but
+ * not deciding: at the outdoor temperature it would use now, the curve's water there (`null`
+ * outside the curve's points), and the boiler's own water now. `null` where neither the curve's
+ * water nor the boiler's is known. */
+export interface CurveOff {
+  outdoor: number | null;
+  water: number | null;
+  boiler: number | null;
+}
+
+export function curveOff(outdoor: number | null, points: Point[] | null, boiler: number | null): CurveOff | null {
+  const water = outdoor == null || !points ? null : waterAt(points, outdoor);
+  if (water == null && boiler == null) return null;
+  return { outdoor, water, boiler };
+}
+
+/** I15.2: the entities the last days' dots are read from, in the recorder: the control state and
+ * its confirmed setpoint (under control), and the boiler's own heating setpoint, the outdoor
+ * temperature — the sensor, else the weather — and what tells the boiler heated the rooms (with
+ * control off). */
+export interface PastSources {
+  control?: string;
+  setpoint?: string;
+  boilerSetpoint?: string;
+  outdoor?: string;
+  weather?: string;
+  flame?: string;
+  hotWater?: string;
+  heating?: string;
+}
+
+export function pastSources(installation: Installation): PastSources {
+  const { entities, signals } = installation;
+  return {
+    control: entities.control_state,
+    setpoint: entities.control_setpoint,
+    boilerSetpoint: signals.ch_setpoint,
+    outdoor: signals.outdoor,
+    weather: installation.weather ?? undefined,
+    flame: signals.flame,
+    hotWater: signals.dhw_active,
+    heating: signals.ch_active,
+  };
+}
+
+/** The entities to ask the recorder for, each once. */
+export function pastEntities(sources: PastSources): string[] {
+  return [...new Set(Object.values(sources).filter((id): id is string => Boolean(id)))];
+}
+
+/** An entity's temperature at `t` in °C, read in its own unit; `null` where unknown then. */
+function temperatureAt(samples: Sample[] | undefined, t: number): number | null {
+  const sample = sampleAt(samples, t);
+  return sample ? celsiusOf(numberOf(sample.state), sample.attributes.unit_of_measurement) : null;
+}
+
+/** The outdoor temperature at `t`: the sensor's, else the weather's, in °C. */
+function outdoorAt(history: History, sources: PastSources, t: number): number | null {
+  const sensor = sources.outdoor ? temperatureAt(history[sources.outdoor], t) : null;
+  if (sensor != null) return sensor;
+  const weather = sources.weather ? sampleAt(history[sources.weather], t) : undefined;
+  return weather ? attributeCelsius(weather.attributes.temperature, weather.attributes.temperature_unit) : null;
+}
+
+/** One point an hour at most, at the first moment of each hour that gives one. */
+function hourly(times: number[], pointAt: (t: number) => Point | null): Point[] {
   const out: Point[] = [];
   let lastHour = Number.NEGATIVE_INFINITY;
-  let attributes: Record<string, unknown> = {};
-  for (const state of states) {
-    if (state.a) attributes = state.a;
-    if (state.s !== "heating") continue;
-    const outdoor = num(attributes.curve_outdoor) == null ? null : attributeCelsius(attributes.curve_outdoor);
-    const water = num(attributes.target) == null ? null : attributeCelsius(attributes.target);
-    const hour = Math.floor(state.lu / 3600);
-    if (outdoor == null || water == null || hour === lastHour) continue;
+  for (const t of [...new Set(times)].sort((a, b) => a - b)) {
+    const hour = Math.floor(t / 3600000);
+    if (hour === lastHour) continue;
+    const point = pointAt(t);
+    if (!point) continue;
     lastHour = hour;
-    out.push([outdoor, water]);
+    out.push(point);
   }
   return out;
+}
+
+/** Under control: its decisions of the last days while heating, at most one an hour — the dots
+ * beside the curve, where the water really went: the outdoor temperature the water was decided
+ * with, and the setpoint the boiler confirmed then; else the heating setpoint it reported, else
+ * the decided water. The recorder keeps the first two — not the decided water, which changes too
+ * often to be kept (I15.2: before, the dots read only that, and Home Assistant showed none). */
+export function pastDecisions(history: History, sources: PastSources): Point[] {
+  const states = sources.control ? (history[sources.control] ?? []) : [];
+  return hourly(
+    states.filter((s) => s.state === "heating").map((s) => s.t),
+    (t) => {
+      const attributes = sampleAt(states, t)?.attributes ?? {};
+      const outdoor = num(attributes.curve_outdoor) == null ? null : attributeCelsius(attributes.curve_outdoor);
+      const water =
+        (sources.setpoint ? temperatureAt(history[sources.setpoint], t) : null) ??
+        (sources.boilerSetpoint ? temperatureAt(history[sources.boilerSetpoint], t) : null) ??
+        (num(attributes.target) == null ? null : attributeCelsius(attributes.target));
+      return outdoor == null || water == null ? null : [outdoor, water];
+    },
+  );
+}
+
+/** Control's states in which it leaves the boiler's water to the boiler: switched off, not
+ * allowed, handed back. */
+const BOILER_OWN = new Set(["disabled", "not_allowed", "handed_back"]);
+
+/** I15.2, with control off: the boiler's own heating setpoint against the outdoor temperature in
+ * the last days, at most one an hour, only while the boiler heated the rooms and control left the
+ * water to it — a check of the curve against what the boiler does. The boiler heats the rooms
+ * while its central heating is active, where that is picked; else while its flame burns and it
+ * makes no hot water. None without the boiler's setpoint, or without either to tell it heated. */
+export function pastBoiler(history: History, sources: PastSources): Point[] {
+  const { boilerSetpoint, heating, flame, hotWater, control } = sources;
+  if (!boilerSetpoint || !(heating || flame)) return [];
+  const on = (id: string | undefined, t: number) => (id ? sampleAt(history[id], t)?.state === "on" : false);
+  const heats = (t: number) => (heating ? on(heating, t) : on(flame, t) && !on(hotWater, t));
+  const own = (t: number) => {
+    const state = control ? sampleAt(history[control], t)?.state : undefined;
+    return state != null && BOILER_OWN.has(state);
+  };
+  const times = pastEntities(sources).flatMap((id) => (history[id] ?? []).map((s) => s.t));
+  return hourly(times, (t) => {
+    if (!heats(t) || !own(t)) return null;
+    const water = temperatureAt(history[boilerSetpoint], t);
+    const outdoor = outdoorAt(history, sources, t);
+    return water == null || outdoor == null ? null : [outdoor, water];
+  });
 }
 
 /** A draft of what the page changes: the curve's slope and shift (I14.11), and where the page

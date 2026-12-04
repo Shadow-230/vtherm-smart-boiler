@@ -19,7 +19,7 @@ back safely.
 </b></p>
 
 > **Beta — for testing, not yet for a heating system you rely on.**
-> 0.2.3-beta.3 is the third public beta. Its control has run only against a simulated boiler on
+> 0.2.3-beta.4 is the fourth public beta. Its control has run only against a simulated boiler on
 > test Home Assistant instances, not yet on a real one. Monitoring only reads; control is experimental
 > and stays off until you switch it on in the plugin's settings. Please report what you see:
 > [issues][issues].
@@ -40,7 +40,7 @@ valves or heat pumps, and it sends no data outside your Home Assistant.
 
 - **Monitor, and control when you choose.** It watches the boiler — burns and their length,
   condensing, hot-water draws, gas per degree-day, signal problems — and after 7 days of data
-  gives a verdict on whether control is worth it. Until you switch control on, the boiler runs as
+  diagnoses it: fine, or worth a look and why. Until you switch control on, the boiler runs as
   before; you may switch it on from the first day.
 - **Weather-compensated water temperature** on a curve you enter, bounded by the lowest and
   highest water temperature and each circuit's maximum.
@@ -64,7 +64,7 @@ valves or heat pumps, and it sends no data outside your Home Assistant.
 
 - **Is my boiler short-cycling?** Map the boiler's signals and leave control off: the monitor
   counts starts per hour, burn lengths, the condensing share and gas per degree-day, and its
-  verdict says whether control is worth enabling. Nothing is written to the boiler.
+  diagnosis says plainly what each figure means. Nothing is written to the boiler.
 - **An OpenTherm boiler with VT in every room.** The plugin sets the water temperature from the
   outdoor temperature and switches heating on and off as VT's central boiler decides, through the
   OpenTherm Gateway, ESPHome OpenTherm or EMS-ESP. With a wall thermostat on the gateway, the boiler goes
@@ -99,7 +99,7 @@ switch pre-releases on for this repository. In short:
 1. Add `Shadow-230/vtherm-smart-boiler` from its link: in the Marketplace (Home Assistant 2026.11
    and later) or as a custom repository in HACS (2026.10 and earlier).
 2. Install it, switch on the repository's pre-release switch, then pick the version
-   `v0.2.3-beta.3`.
+   `v0.2.3-beta.4`.
 3. Restart Home Assistant.
 
 Step by step, and by hand: [user guide, section 2][guide-install]. Then the
@@ -113,7 +113,7 @@ Everything a user needs is in the **user guide** — 🇬🇧 [User guide][guide
 | What you want to know | Where in the guide |
 |---|---|
 | What you need, how to install, the first setup | [1–3][guide] |
-| How it works: the verdict, heating on and off, the water temperature, frost (VT's), circuits, the zone algorithms | [4][guide-how] |
+| How it works: the boiler diagnosis, heating on and off, the water temperature, frost (VT's), circuits, the zone algorithms | [4][guide-how] |
 | How the boiler is connected, and what a hand-back does on each connection | [5][guide-connect] |
 | Safety: the hand-back, other controllers, a lost link, fresh data | [6][guide-safety] |
 | What each alarm and repair issue means | [7][guide-alarms] |
@@ -141,6 +141,7 @@ reaches `main` with the first release.
 | First pre-release: 0.2.3-beta.1, a beta | published as a GitHub pre-release |
 | 0.2.3-beta.2: corrections after the owner's first configuration | a GitHub pre-release |
 | 0.2.3-beta.3: the curve, hot water, units, a lighter start, values on published evidence | a GitHub pre-release |
+| 0.2.3-beta.4: plainer settings, a boiler diagnosis, why the boiler did it, VT's off after 2 min | a GitHub pre-release |
 | On a real boiler | next, with the beta: the author's installation, then the testers' |
 
 # Roadmap

@@ -151,7 +151,7 @@ def suggest(
 
 @pytest.mark.parametrize(("count", "state"), [(19, "no_data"), (20, "suggestion")])
 def test_no_suggestion_without_enough_burns(count: int, state: str) -> None:
-    """Fewer than 20 counted burns (the verdict's minimum): "no data", no value. Negative: 20
+    """Fewer than 20 counted burns (the diagnosis's minimum): "no data", no value. Negative: 20
     short burns at the floor qualify."""
     plant = Plant()
     plant.burns(count, 3)

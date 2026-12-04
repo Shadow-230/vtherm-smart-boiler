@@ -235,6 +235,19 @@ kotły używają identyfikatorów OpenTherm 16 i 24 (tryb „jak termostat”).
   stający, gdy pokoje są ciepłe, stany kotła na stronie; ciepła woda tak, jak robi to kocioł;
   pamięć wtyczki (decyzje właściciela z 2026-11-29/30; pierwsza część wydana jako 0.2.3-beta.2,
   reszta jako 0.2.3-beta.3, przed szablonami urządzeń)
+- 0.2, krok I15 — `docs/en/development/plans/plan-0.2-i15.md`: ustawienia i strona Kocioł po
+  przeglądzie bety przez właściciela — sygnały kotła w panelach, bez sekcji Kocioł i bez limitów
+  świeżości, poziom szczegółowości na początku, każdy ekran najpierw ze stanem, krótkie teksty,
+  ekran diagnostyczny zamiast werdyktu, pompy na schemacie, krzywa przy wyłączonym sterowaniu,
+  poprawki pakietu testów (decyzje właściciela z 2026-11-30, przed szablonami urządzeń)
+- 0.2, krok I16 — `docs/en/development/plans/plan-0.2-i16.md`: dlaczego kocioł tak zrobił —
+  reguła długiego palenia poprawiona po analizie prawdziwych przebiegów, dowody zdarzenia w
+  dzienniku, częste starty według ich przyczyny z progami VT, strefy, które same nie wezwą kotła
+  (decyzje właściciela z 2026-12-01)
+- 0.2, krok I17 — `docs/en/development/plans/plan-0.2-i17.md`: poprawki po pełnym J4 na `qas`
+  9924a54 — „wyłącz” z VT po 2 minutach, kontrola czujnika zewnętrznego po zmianie jednostek,
+  „Sterowanie włączone” zapisane mimo blokady, zbyt wczesne ustąpienie, pakiet testów (decyzja
+  właściciela z 2026-12-03); I15, I16 i I17 wydane jako 0.2.3-beta.4
 - Szablony urządzeń, pierwszy plan — `docs/en/development/plans/plan-device-templates.md`: jeden
   plik parametrów na urządzenie kotła, po pierwszym wydaniu (decyzje użytkownika z 2026-11-22);
   zastąpiony planem poniżej

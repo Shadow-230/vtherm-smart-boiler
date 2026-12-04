@@ -65,15 +65,19 @@ ZONES = "zones"
 BUILDING = "building"
 # I14.4: the sections the setup left for later, kept in the options until confirmed there.
 SETUP_LEFT = "setup_left"
-# I14.22: the Boiler page's sidebar settings — its title, its icon and whether only
-# administrators see it; with the level, what a save applies without reloading the entry.
+# I14.22's Boiler page sidebar settings, gone with I15.4 (the owner's decision 7): the migration
+# to minor version 31 drops what is stored.
 SIDEBAR = "sidebar"
-SIDEBAR_TITLE = "title"
-SIDEBAR_ICON = "icon"
-SIDEBAR_ADMINS_ONLY = "admins_only"
-NOT_RELOADED = frozenset({LEVEL, SIDEBAR})
+# What a save changes without reloading the entry: the level of detail, which changes only what
+# the settings show.
+NOT_RELOADED = frozenset({LEVEL})
+# O1 (I17.3): switching control on refused because its run is ending — a reload or a stop under
+# way — and the wish could not reach the next run. Only a refusal, never a blocker.
+CONTROL_RESTARTING = "control_restarting"
 REFERENCE_ROOM = "reference_room"  # removed in I8.1; the migration drops what is stored
 MONITOR = "monitor"
+# The freshness limits the user set, gone with I15.4 (the owner's decision 4): the plugin's
+# automatic limits judge every signal; the migration to minor version 31 drops what is stored.
 FRESHNESS = "freshness"
 CONTROL = "control"
 # I8 (decision D4): a relay asks whether the boiler is read through another integration too;
@@ -99,7 +103,7 @@ DHW_SETPOINT_CONTROL = "dhw_setpoint_control"
 DHW_ENABLE_CONTROL = "dhw_enable_control"
 DHW_HEAT_NOW = "dhw_heat_now"
 HOT_WATER_CONTROLS = (DHW_SETPOINT_CONTROL, DHW_ENABLE_CONTROL, DHW_HEAT_NOW)
-# The signals section's fields that are no boiler signal: no age limit, nothing the monitor reads.
+# The signals section's fields that are no boiler signal: nothing the monitor reads.
 NOT_SIGNALS = frozenset({CH_ENABLED, *HOT_WATER_CONTROLS})
 
 # Clocks.
@@ -156,6 +160,12 @@ def owes_hand_back(stored_control: object) -> bool:
         stored_flag(stored_control.get("hand_back_pending"))
         or stored_flag(stored_control.get("controlling"))
     )
+
+
+def reloaded_options(options: Mapping[str, object]) -> dict[str, object]:
+    """The options a save reloads the entry for: all but ``NOT_RELOADED``. Two sets of options
+    equal here run the entry the same."""
+    return {key: value for key, value in options.items() if key not in NOT_RELOADED}
 
 
 def has_control_section(options: object) -> bool:

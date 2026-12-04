@@ -198,17 +198,29 @@ async def Q5(r: Run):
 
 
 TRIM_OPEN = 0.7  # the trim acts only while every room is under 70 % open (I13.3)
-SHORT_K = 0.3  # a room this far under its setpoint is short, exactly 0.3 K included: no trim
-# Q6's house (J4 on qas 478f7da, L23 again): with slope 1.2 — 44.5 °C at +3 °C — and the setpoints
-# just above the rooms, the precondition held for the first hour; then the living room and the
-# bath fell about 1 K short at 70–91 % open, and the trim never started. VT's TPI holds a room
-# under its setpoint by its duty over its gain, and 44.5 °C needs 80–93 % in those rooms. In the
-# simulator's model (``tests/test_j4_q6.py``), with 65.6 °C at +3 °C and every room at 18 °C, set
-# there at once, each room stays within 0.2 K of its setpoint at under 30 % open for hours — with
-# the water 3 K lower too, the trim's limit.
-TRIM_CURVE = {"slope": 2.3}  # 65.6 °C at +3 °C, under the circuit's 70 °C
-TRIM_SETPOINT = 18.0  # every room's setpoint, and where the room is put when Q6 starts
+# Q6's house. J4 on qas 478f7da (L23 again): with slope 1.2 and the setpoints just above the rooms,
+# the living room and the bath fell about 1 K short at 70–91 % open and the trim never started.
+# J4 on qas 65d4f8d (L30): with slope 2.3 — 65.6 °C at +3 °C — and every room at 18 °C, set at
+# once, the precondition held, but the burner started about 12 times an hour and the trim reached
+# −0.19 K in 5 h. VT starts a thermostat's cycle anew when its setpoint changes, so the three
+# cycles ran together: each valve under 30 % open, all three shut for most of every 5-min cycle,
+# VT's central boiler off for longer than the plugin's hold, then 30 s (``VT_OFF_HOLD_S``, 2 min
+# since I17.1), heating off, and the burner started once a cycle. The trim moves only while the
+# starts are no more than before it
+# began (rule 3), so it barely moved. Now each room's setpoint is set a third of VT's cycle after
+# the one before, so the valves open in turn, and the curve is lower, so each valve is open long
+# enough — 30–50 % — that one always is: VT's boiler stays on and the burner burns without a
+# break. Each room is put a little under its setpoint, about where VT's TPI holds it, so that its
+# valve opens that long from the first cycle: put at its setpoint, it opens 15 % at first, and the
+# first hour's starts would hold the trim back. In the simulator's model, with the plugin's own
+# control (``tests/test_j4_q6.py``): no start, every room under 70 % open throughout, the trim at
+# −0.5 K within an hour of its first move; the old set-up there starts 12 times an hour and the
+# trim is stepped back to 0.
+TRIM_CURVE = {"slope": 1.3}  # 46.2 °C at +3 °C: above what the house at 18 °C needs
+TRIM_SETPOINT = 18.0  # every room's setpoint
+ROOM_UNDER_K = 0.4  # where each room is put when Q6 starts: this far under its setpoint
 TRIMMED_K = -0.5  # a correction this far below the curve is a trim
+VT_CYCLE_S = 300.0  # VT's default cycle, where a zone shows none
 
 
 async def zone_view(r: Run, zone: str) -> tuple[float | None, float | None, float | None]:
@@ -223,16 +235,55 @@ async def zone_view(r: Run, zone: str) -> tuple[float | None, float | None, floa
 
 
 async def trim_blocked(r: Run) -> str | None:
-    """Why the trim cannot act now — a room 70 % open or more, short, or not shown — or None."""
+    """Why the trim cannot act now — a room 70 % open or more, or not shown — or None (L30). The
+    plugin counts a room short only fully open (``core/controller.py`` ``is_short``), 70 % open
+    already: a room under its setpoint and under 70 % open does not stop the trim — VT's TPI
+    holds a room under its setpoint in proportion to its duty."""
     for zone, _target in ZONES:
         duty, temperature, setpoint = await zone_view(r, zone)
         if duty is None or temperature is None or setpoint is None:
             return f"{zone} not shown (duty {duty}, {temperature} °C, setpoint {setpoint})"
         if duty >= TRIM_OPEN:
             return f"{zone} {round(duty * 100)} % open"
-        if round(setpoint - temperature, 2) >= SHORT_K:
-            return f"{zone} short: {temperature} °C against {setpoint}"
     return None
+
+
+async def rooms_shown(r: Run) -> str:
+    """Each VT zone's duty, temperature and setpoint, for the evidence."""
+    shown = []
+    for zone, _target in ZONES:
+        duty, temperature, setpoint = await zone_view(r, zone)
+        percent = None if duty is None else round(duty * 100)
+        shown.append(f"{zone} {percent} % open, {temperature} °C against {setpoint}")
+    return "; ".join(shown)
+
+
+async def vt_cycle_s(r: Run) -> float:
+    """The longest cycle VT's zones show (``configuration.cycle_min``), else VT's default."""
+    cycles = []
+    for zone, _target in ZONES:
+        attributes = (await r.ha.state(f"climate.{zone}") or {}).get("attributes") or {}
+        configuration = attributes.get("configuration")
+        minutes = configuration.get("cycle_min") if isinstance(configuration, dict) else None
+        if isinstance(minutes, (int, float)) and minutes > 0:
+            cycles.append(60.0 * minutes)
+    return max(cycles, default=VT_CYCLE_S)
+
+
+async def set_house(r: Run) -> float:
+    """Q6's house (L30): every room put ``ROOM_UNDER_K`` under ``TRIM_SETPOINT``, then each
+    room's setpoint set there a third of VT's cycle after the one before, so that VT starts their
+    cycles a third apart and their valves open in turn. The rooms first: a room above its new
+    setpoint would take no heat in its first cycle, and VT starts such an idle cycle anew at its
+    next change. The stagger, s."""
+    for zone, _target in ZONES:
+        await r.sim("set_room_temperature", zone=zone, temperature=TRIM_SETPOINT - ROOM_UNDER_K)
+    stagger = await vt_cycle_s(r) / len(ZONES)
+    for i, (zone, _target) in enumerate(ZONES):
+        if i:
+            await r.ha.wait(stagger)
+        await set_targets(r, {zone: TRIM_SETPOINT})
+    return stagger
 
 
 async def wait_trim(r: Run, within: float) -> tuple[float | None, int, list[str]]:
@@ -259,11 +310,12 @@ async def Q6(r: Run):
     """a curve too high with the correction on and every room satisfied, its valve well under
     70 % open (I13.3): the correction trims the water below the curve — at most 1 K per 2 h of
     heat flow, never more than 3 K; a room made short stops the trim, and it goes back towards 0.
-    The house is set so the precondition holds throughout (J4 on qas 478f7da, L23): 65.6 °C at
-    +3 °C, every room at 18 °C and set there at once. Not run while the bedroom's SmartPI still
-    learns from scratch (fully open, then shut), nor where the precondition still does not hold
-    after an hour. The trim also waits while the boiler starts more often than before it: a run
-    may need its whole 5 h, and how long the precondition held meanwhile is noted"""
+    The house is set so the precondition holds and the burner burns without a break (L23, L30):
+    46.2 °C at +3 °C, every room put at 17.6 °C and its setpoint set to 18 °C a third of VT's
+    cycle after the one before, so the valves open in turn and VT's boiler stays on — the trim
+    waits while the boiler starts more often than before it. Not run while the bedroom's SmartPI
+    still learns from scratch (fully open, then shut), nor where the precondition still does not
+    hold after an hour; how long it held meanwhile is noted"""
 
     async def may_trim() -> bool:
         return await trim_blocked(r) is None
@@ -279,13 +331,12 @@ async def Q6(r: Run):
         r.ent.update(await r.ha.entities())
         await r.sim("set_outdoor", temperature=3.0)
         await r.zones()
-        await set_targets(r, {zone: TRIM_SETPOINT for zone, _target in ZONES})
-        for zone, _target in ZONES:
-            await r.sim("set_room_temperature", zone=zone, temperature=TRIM_SETPOINT)
+        stagger = await set_house(r)
+        r.note(f"the setpoints set {round(stagger)} s apart")
         await r.switch(True)
         if await r.ha.until(may_trim, 3600, 60) is None:
             raise NotRun(f"the trim's precondition never held in an hour: {await trim_blocked(r)}")
-        r.note("every room under 70 % open and none short")
+        r.note(f"every room under 70 % open: {await rooms_shown(r)}")
         got, held, blocked = await wait_trim(r, 5 * 3600)
         value = await correction(r)
         r.note(f"the precondition held {held} of {held + len(blocked)} minutes: {blocked[-3:]}")
@@ -294,7 +345,7 @@ async def Q6(r: Run):
         )
         r.check(value is None or value >= -3.0, f"never more than 3 K: {value} K")
         r.check(await correction_on(r), "the reason comfort_correction shown")
-        r.note(f"precondition now: {await trim_blocked(r) or 'holds'}")
+        r.note(f"precondition now: {await trim_blocked(r) or 'holds'}; {await rooms_shown(r)}")
         living, _target = ZONES[0]
         _duty, _temperature, living_setpoint = await zone_view(r, living)
         short = (living_setpoint if living_setpoint is not None else TRIM_SETPOINT) - 1.5

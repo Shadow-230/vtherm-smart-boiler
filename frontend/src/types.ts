@@ -122,6 +122,40 @@ export interface Installation {
    * the page reads their states itself. `null` where the settings do not ask them (no control);
    * missing from an older plugin. */
   vt_thresholds?: { devices: string | null; power: string | null } | null;
+  /** The rooms against VT's thresholds as the plugin read them (I16.3); `null` without control,
+   * missing from an older plugin. */
+  zones_call?: ZonesCall | null;
+}
+
+/** Over a window, seconds: the zone's demand and VT's call both known, at full demand, and of
+ * that, VT not calling the boiler (I16.3). */
+export interface ZoneWait {
+  known_s: number;
+  full_s: number;
+  waiting_s: number;
+}
+
+/** One room's answer: can it call the boiler by itself (I16.3). `from_percent`: the share of
+ * its demand it calls from ("from": that share included, VT's `>=`; "above": only above it, as
+ * for switches VT spreads over its cycle); `partial`: one threshold is not known and the other
+ * does not let it call. */
+export interface ZoneCallInfo {
+  entity_id: string;
+  name: string;
+  answer: "yes" | "from" | "above" | "never" | "unknown";
+  from_percent: number | null;
+  decided_by: "devices" | "power" | null;
+  partial: boolean;
+  day: ZoneWait | null;
+  week: ZoneWait | null;
+}
+
+/** VT's thresholds as the plugin read them — the device count, the power in watts; `null`
+ * where not known — and each room's answer (I16.3). */
+export interface ZonesCall {
+  devices: number | null;
+  power_w: number | null;
+  zones: ZoneCallInfo[];
 }
 
 /** One run of the boiler heating hot water, as the plugin's `hot_water` command answers it:

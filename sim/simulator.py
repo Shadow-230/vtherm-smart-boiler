@@ -1,8 +1,9 @@
 """Whole scenarios on the simulated plant (``boiler_sim.plant``), producing the core's ``History``.
 
 A scenario sets the plant, the weather, hot water runs, the zone valves — thermostatic heads, or
-switches driven by a TPI stand-in for VT (on for ``on_percent`` of each cycle, P-114), and any zone
-on SmartPI's learning from scratch (``LearningZone``) — and optionally an external controller
+switches driven by a TPI stand-in for VT (on for ``on_percent`` of each cycle, P-114; each zone's
+cycles together, or a zone's begun later — ``Scenario.tpi_phases``), and any zone on SmartPI's
+learning from scratch (``LearningZone``) — and optionally an external controller
 called every control period with what it would see. The controller's commands reach the boiler
 as through a gateway: a setpoint is ``CS`` (lapsing unless repeated), heating on/off is the
 gateway's ``CH`` flag (kept until changed), a hand-back is ``CH=1`` then ``CS=0``. Without a
@@ -14,7 +15,7 @@ and the daily sums, kept whatever the step (P-112).
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from custom_components.boiler_sim.plant import (
@@ -192,7 +193,13 @@ class Scenario:
     override_expires_s: float | None = 60.0  # None: an override holds until changed
     without_override: WithoutOverride = WithoutOverride.OWN_CURVE
     tpi: TpiConfig | None = None  # switch valves driven by TPI; None: thermostatic heads
+    # A TPI zone's cycles begin this many seconds into the run (``TpiZone.phase_s``: its setpoint
+    # set that much later than another's); a zone not named begins its cycles with the run.
+    tpi_phases: Mapping[str, float] = field(default_factory=dict)
     learning: frozenset[str] = frozenset()  # zones on SmartPI's learning from scratch
+    # A room's temperature at the start where it is not its setpoint, as J4 puts one with
+    # ``boiler_sim.set_room_temperature``; its emitter starts neutral for it (``Plant.settle``).
+    rooms_start: Mapping[str, float] = field(default_factory=dict)
 
 
 @dataclass
@@ -246,8 +253,17 @@ def simulate(scenario: Scenario) -> SimResult:
         override_expires_s=scenario.override_expires_s,
         without_override=scenario.without_override,
     )
+    for i, z in enumerate(zones):
+        plant.room[i] = scenario.rooms_start.get(z.zone_id, plant.room[i])
     plant.settle(scenario.outdoor(0.0))
-    tpi = None if scenario.tpi is None else {z.zone_id: TpiZone(scenario.tpi) for z in zones}
+    tpi = (
+        None
+        if scenario.tpi is None
+        else {
+            z.zone_id: TpiZone(scenario.tpi, phase_s=scenario.tpi_phases.get(z.zone_id, 0.0))
+            for z in zones
+        }
+    )
     learning = {z.zone_id: LearningZone() for z in zones if z.zone_id in scenario.learning}
 
     record = scenario.signals

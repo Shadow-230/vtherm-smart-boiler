@@ -28,8 +28,8 @@ Integracja (domena `vtherm_smart_boiler`) jest wtyczką VT. Kocioł centralny VT
 kocioł grzeje, przez pomocnika, za którym idzie wtyczka; wtyczka decyduje, jak ciepła jest woda,
 zapisuje to do kotła i oddaje kocioł przy każdym wyjściu.
 
-- **Czysta logika w `core/`.** Każde prawo sterowania i uczenia, analiza monitora i werdykt to
-  czysty Python bez importów HA — test parsuje importy `core/`, żeby to wymusić. Ten sam rdzeń
+- **Czysta logika w `core/`.** Każde prawo sterowania i uczenia, analiza monitora i diagnoza kotła
+  to czysty Python bez importów HA — test parsuje importy `core/`, żeby to wymusić. Ten sam rdzeń
   działa w testach jednostkowych, w symulatorze i w HA.
 - **Strona HA** wokół niego zbiera dane wejściowe z encji wybranych przez użytkownika, uruchamia
   rdzeń na timerach i przy zmianach stanu, wykonuje jego zapisy i publikuje czujniki, czujniki
@@ -59,7 +59,23 @@ zapisuje to do kotła i oddaje kocioł przy każdym wyjściu.
   (zgłoszenie o przeładowaniu niżej) i obszar encji (skrót obszaru w obiegu). Nie czyta niczego
   ze SmartPI. Żaden inny moduł nie odczytuje stanu strefy po nazwie encji, a test
   (`tests/test_vt_boundary.py`) wymienia każde miejsce integracji, które czyta stan, historię
-  stanu albo wpis konfiguracji, i czyja to encja: żadna nie jest encją VT.
+  stanu albo wpis konfiguracji, i czyja to encja: żadna nie jest encją VT, z jednym wyjątkiem niżej.
+- **Co analizy czytają ponadto** (I16, decyzje właściciela z 2026-12-01). Z `entry_infos` każdego
+  termostatu, tylko dla analiz i porad: moc urządzenia i jej jednostkę (`device_power`,
+  `power_unit`), sterowane encje (`underlying_entity_ids`), typ (`thermostat_type`), tryb
+  automatycznej regulacji (`auto_regulation_mode`), minimalne opóźnienie aktywacji
+  (`minimal_activation_delay`) i, z części wpisu centralnego, opóźnienie aktywacji centralnego
+  kotła (`central_boiler_activation_delay_sec`). Dają obciążenie każdego pokoju i jego miejsce
+  w regule VT (`ZoneLoad`, `core/zone_call.py`) oraz czekanie, które VT dodaje przed wezwaniem
+  (`core/starts.py`). Okno pokoju jest czytane z tego, że VT trzyma strefę wyłączoną
+  (`hvac_off_reason`), z automatycznego wykrywania okna VT (jego zdarzenie) i z czujnika okna,
+  który nazywa jego `entry_infos` — własnego urządzenia użytkownika, którego stan jest czytany
+  z Home Assistanta, a jego ostatnia zmiana mówi, od kiedy okno jest otwarte. **Wyjątek:** dwa
+  progi centralnego kotła VT (urządzeń, mocy) są czytane z encji `number`, które użytkownik
+  wskazuje w **Powiązaniu z Versatile Thermostat** (I14.12), bo `vtherm_api` 0.13.1 nie niesie
+  ani ich, ani stanu okna. Służą tylko analizom i poradom (`core/zone_call.py`,
+  `core/starts.py`), nigdy sterowaniu. Prośba do autora VT dotyczy obu w API; wyjątek zniknie,
+  gdy je będzie miało.
 - **Moduł funkcji (feature manager) zarejestrowany w VT** (`feature_manager.py`, przez
   `register_feature_manager` z `vtherm_api`) to kanał, którym VT przekazuje każdy termostat.
   Zachowuje to, co mówi mu VT — jego `refresh_state` i hak mocy `async_on_underlying_power` — i
@@ -120,7 +136,7 @@ docs/                                     dokumentacja, osobny katalog na każdy
   nim zawartych. Te pliki są w repozytorium, więc HACS je instaluje; CI buduje je ponownie i
   zgłasza błąd, gdy się różnią. Są tam też teksty strony (`frontend/translations/`, angielski to
   źródło): czyta je strona, a `panel.py` bierze z nich nazwę w menu bocznym. To, co mówią już
-  encje wtyczki — nazwy alarmów i sygnałów, powody werdyktu, skąd pochodzi wartość budynku —
+  encje wtyczki — nazwy alarmów i sygnałów, powody diagnozy, skąd pochodzi wartość budynku —
   strona bierze z własnych tłumaczeń wtyczki (`translations/`), które Home Assistant podaje jej
   w języku użytkownika (`hass.loadBackendTranslation("entity", …)`), więc każde jest zapisane
   raz. `panel.py`
@@ -128,11 +144,8 @@ docs/                                     dokumentacja, osobny katalog na każdy
   przełącznik „Strona w menu bocznym” ją zabiera i przywraca. Strona zostaje na czas
   przeładowania — zabrana, wyrzuciłaby oglądającego ją użytkownika z błędem; start rejestruje ją
   ponownie w jednym kroku — i znika z wyłączonym albo usuniętym wpisem albo z wyłączonym tym
-  przełącznikiem (F17 z J4). Jej tytuł, ikona i „tylko administratorzy” to sekcja opcji
-  `sidebar`, zapisywana tylko tam, gdzie różnią się od domyślnych, i trafiają do własnych
-  parametrów `panel_custom`: `sidebar_title`, `sidebar_icon` i `require_admin` (I14.22). Ich
-  zapis, tak jak zapis poziomu, nie przeładowuje wpisu: nasłuch opcji rejestruje stronę ponownie
-  z nimi, w tym samym jednym kroku, jeśli jest w menu bocznym. Nadpisania zapisane przez
+  przełącznikiem (F17 z J4). Jej nazwa i ikona są stałe (I15.4): bez
+  ustawienia, kolejność i ukrywanie należą do Home Assistanta. Nadpisania zapisane przez
   `frontend/update_panel` Home Assistanta wygrywają z nimi, klucz po kluczu. Póki wpis działa,
   `panel.py` każe
   też Home Assistantowi wczytywać ten sam moduł na każdej stronie (`frontend.add_extra_js_url`,
@@ -227,9 +240,13 @@ wtyczki i pomocnik przełączany przez kocioł centralny VT przychodzą na żywo
 starcie z kopii historii i z rejestratora: ostatnie 8 dni (`HISTORY_DAYS`) — kopia, potem
 rejestrator tylko od jej zapisu, albo cały rejestrator, gdy kopii nie da się użyć (zobacz
 [Cykl życia](#5-cykl-życia)) — i starsze dni, do roku wstecz, tylko do budowy podsumowań dni.
-Rejestrator jest czytany po jednej encji, bez atrybutów poza pogodą (jednostka sygnału to obecna
-jednostka jego encji), a liczba sygnału jest zapisywana dopiero powyżej progu
-(`core.signals.HISTORY_BAND`, I14.19); dzień jest czytany ponownie tylko bez podsumowania albo w
+Rejestrator jest czytany po jednej encji, bez atrybutów poza pogodą, a liczba sygnału jest
+zapisywana dopiero powyżej progu (`core.signals.HISTORY_BAND`, I14.19). Zapisany stan jest
+czytany w jednostce, którą jego encja podawała w tamtej chwili, tak jak wtyczka widziała to w
+stanach na żywo (`core.history.UnitsSeen`, trzymane w głównym magazynie; I17.2, F29: Home
+Assistant przełączony na jednostki amerykańskie i z powrotem): sprzed pierwszej zobaczonej —
+pierwsza zobaczona; gdy jednostka zmieniła się, kiedy wtyczka nie działała — nieznany od ostatniej
+chwili, gdy widziała starą, do swojego startu. Dzień jest czytany ponownie tylko bez podsumowania albo w
 ciągu `RESUMMARISE_DAYS` po zmianie ustawień. Miejsce, gdzie kończą się dane rejestratora, jest
 zapamiętane razem z kluczem ustawień, przy którym je znaleziono, więc o dni sprzed niego wtyczka
 już nie pyta. Encje przepływu i potrzeby obiegów są śledzone, ale nie czytane z rejestratora:
@@ -242,15 +259,20 @@ pomocnik nie jest ustawiony (samo monitorowanie); obieg sterowany inną automaty
 przez swoją encję żądania (`History.circuits_asking`, encja użytkownika, z rejestratora i na
 bieżąco), liczy się jako wezwanie bez względu na VT (I12.18).
 Odróżnia palenia na grzanie od ciepłej wody
-(każde podsumowanie dnia, werdykt, dopasowanie budynku), przerwy, które może ocenić dryf
+(każde podsumowanie dnia, diagnoza, dopasowanie budynku), przerwy, które może ocenić dryf
 histerezy, krótkie palenia liczone przez niestabilny zapłon i palenia brane przez dowody
 najniższej temperatury wody. Własne szczegóły pokoi — średnia nastawa w raporcie, otwarcia
 zaworów w tych dowodach — pochodzą tylko z magazynu pokoi, więc zaczynają się od instalacji.
 
-**Monitor i analiza (`core/monitor.py`, `core/analysis.py`, `core/verdict.py`).** Od historii do
-cykli pracy palnika, metryk, ostrzeżeń o trendach, raportu i werdyktu sterowania, zawsze z
-powodami; obok nich najniższa i najwyższa moc kotła wobec obciążenia projektowego domu
-(`Sizing`, atrybut `sizing` czujnika werdyktu). `core/alarms.py` zawiera alarmy monitora,
+**Monitor i analiza (`core/monitor.py`, `core/analysis.py`, `core/diagnosis.py`).** Od historii
+do cykli pracy palnika, metryk, ostrzeżeń o trendach, raportu i diagnozy kotła — w porządku,
+warto się przyjrzeć albo za mało danych, zawsze z powodami i liczbami, których potrzebują ich
+teksty; obok nich najniższa i najwyższa moc kotła wobec obciążenia projektowego domu
+(`Sizing`, atrybut `sizing` czujnika diagnozy). Diagnoza zastąpiła werdykt sterowania w I15.3:
+zachowuje czujnik werdyktu (klucz `verdict`, jego unikalny identyfikator i historię), nie mówi
+nic o sterowaniu i nie czyta jej żaden kod sterowania; obejmuje każdy dzień, ze sterowaniem i
+bez, i liczy dni pod sterowaniem (`days_under_control`); strona opisuje każdy powód słowami
+(`frontend/src/status.ts`, `reasonSentence`). `core/alarms.py` zawiera alarmy monitora,
 z histerezą, żeby nie migotały. `core/building.py` dopasowuje straty ciepła domu do
 zapisanych dni: dniami grzania są dni poniżej punktu zmiany, który pokazują same dni, gdy po
 obu stronach progu w użyciu leży co najmniej tydzień dni, a inaczej dni poniżej tego progu;
@@ -264,14 +286,14 @@ niż 3 minuty (`very_short_burns`), gaz paleń ciepłej wody (`dhw_gas`) i media
 histerezy (`hysteresis_median`, od 5 przerw), czas paleń na c.o. przy pełnej mocy kotła
 (`full_rate_s`, z modulacji i obu mocy) i całkę temperatury powrotu po czasie, na którym opiera
 się udział kondensacji (`return_degree_s`); dni zapisane wcześniej ich nie mają i nadal się
-wczytują. Werdykt (`verdict_over_days`) ocenia z nich paliwo tracone na startach
+wczytują. Diagnoza (`diagnosis_over_days`) ocenia z nich paliwo tracone na startach
 (`CycleStats.start_loss`, model EST/GASTEC), pokazuje średni powrót obok udziału kondensacji,
-bierze udział obciążenia z temperatur zewnętrznych wszystkich zachowanych dni i jest wstępny przy
+bierze udział obciążenia z temperatur zewnętrznych wszystkich zachowanych dni i jest wstępna przy
 mniej niż 21 dniach z ogrzewaniem w swoim oknie (`FIRM_HEATING_DAYS`). Każdy dzień trzyma też
 swoje grzanie w pasmach temperatury zewnętrznej co 5 K (`bands`, `BandFigures` z
-`core/season.py`); gdy mają je wszystkie dni okna, werdykt waży każde pasmo do sezonu odniesienia
+`core/season.py`); gdy mają je wszystkie dni okna, diagnoza waży każde pasmo do sezonu odniesienia
 (`reference_weights`: przeciętny sezon Ecodesign albo własny rok domu, gdy zachowane dni sięgają
-52 tygodni wstecz; `weigh`, `banded_load_share`) i jest wstępny poniżej 60 % widzianego sezonu
+52 tygodni wstecz; `weigh`, `banded_load_share`) i jest wstępna poniżej 60 % widzianego sezonu
 (`FIRM_SEASON_SEEN`). `core/dhw_check.py`
 dopasowuje gaz ciepłej wody z zapisanych dni do ich średniej temperatury zewnętrznej i zgłasza
 informacyjne `dhw_split_suspect`, gdy nachylenie jest wyraźne (28 dni, rozrzut 8 K, co najmniej
@@ -337,8 +359,8 @@ zapisuje.
 **Konfiguracja (`config_flow.py`, `config.py`, `control_config.py`).** Formularze konfiguracji
 i opcji oraz opcje sterowania jako obiekty rdzenia, z blokadami, które nie pozwalają ruszyć
 sterowaniu. Oba przepływy to jedno menu sekcji; sterowanie to cztery jego pozycje, każda jako
-jeden formularz — urządzenie sterujące, krzywa grzewcza, zachowanie sterowania, reakcje na alarmy
-(`CONTROL_ITEMS`) —, każda pokazana tam, gdzie ma zastosowanie, i otwierana
+jeden formularz — urządzenie sterujące, najniższa woda i korekta komfortu, połączenie z
+Versatile Thermostat, ustawienia na kocioł, który nie słucha (`CONTROL_ITEMS`) —, każda pokazana tam, gdzie ma zastosowanie, i otwierana
 po sprawdzeniu ścieżki zapisu (`_control_path`). Formularz pokazuje się ponownie z polami, które
 odsłoniła odpowiedź (`entity_form_fields`, `relay_form_fields`); wartość ukrytego pola zostaje. Sterowanie czyta swoją sekcję z dołożonymi tematami MQTT połączenia i odczytami
 zwrotnymi z sygnałów (`with_boiler_inputs`): każda wartość jest zapisana raz. Pokoje są z VT
@@ -431,7 +453,7 @@ jako „brak zapotrzebowania”.
 **Przeładowanie.** Zapisanie opcji przeładowuje integrację: jeśli sterowanie trzyma kocioł, jest
 on oddawany i przejmowany ponownie (przekaźnik przechodzi w stan spoczynkowy i z powrotem).
 Wyładowanie zapisuje kopię historii, więc następna konfiguracja czyta z rejestratora tylko sekundy
-pomiędzy. Zapis samego poziomu albo ustawień strony w menu bocznym niczego nie przeładowuje
+pomiędzy. Zapis samego poziomu niczego nie przeładowuje
 (`NOT_RELOADED`) i historia nie jest wtedy czytana wcale.
 
 **Grzej teraz** (I14.21, `heat_now.py`, jego zasady w `core/heat_now.py`). Tam, gdzie kocioł ma
@@ -506,7 +528,12 @@ przejęcie kotła przez sterowanie i jego oddanie, włączenie i wyłączenie we
 zapisaną nastawę wody — jej pierwszą wartość, potem każdą zmianę o co najmniej 1 K od wartości
 ostatnio zapisanej w dzienniku — potrzebę obiegu, która trzyma wodę, alarm podniesiony (albo z
 podniesionym poziomem) i ustąpiony oraz każdy zapis ustawień, ze strony (z tym, co zmienił) albo
-z ustawień (z sekcjami, które się zmieniły); każde z powodami, które podało sterowanie. Tylko
+z ustawień (z sekcjami, które się zmieniły); każde z powodami, które podało sterowanie. Wpis o długim
+paleniu, o „pokojach, które ciągle wołają” albo o częstych startach trzyma też dowody swojej
+chwili (`core/why.py`: fakty, które zobaczyła reguła, i jeden wiersz na pokój albo start,
+wszystko z ograniczeniem — 20 faktów, 24 wiersze, 24 starty, 8 faktów w wierszu, teksty do 64
+znaków), na 100 najnowszych wpisach; biorą się tylko w chwili zdarzenia, nigdy przy zwykłym
+spojrzeniu. Tylko
 obserwuje — słucha stanu sterowania i odświeżeń monitora i niczego nie zmienia; jego błąd jest
 logowany raz. Pierwsze spojrzenie po starcie zapisuje ponowne przejęcie kotła przez sterowanie
 — po restarcie albo przeładowaniu, z wezwaniem ciepła, wodą i potrzebą obiegu — a zatrzymanie

@@ -2,7 +2,8 @@
 left it to a reader of ``docker logs``. What the start read comes from the plugin's diagnostics
 (``history_start``, the same as its one log line "The history at the start"); the Boiler page's
 days and burns are read before the stop and after the start, and must be the same where both
-cover them — the bench found them identical by hand.
+cover them — the bench found them identical by hand —, a burn's ends within a second: the copy
+keeps whole seconds (F28).
 
 The checks are pure, so the in-process test (``tests/integration/test_j4_history.py``) holds them
 against the plugin's real diagnostics and commands across a real reload; the readers take the
@@ -30,6 +31,11 @@ DAY_S = 86400.0
 # stop — the last ones may be cut off by it (a kill loses the recorder's last second).
 WINDOW_SLACK_S = 15 * 60.0
 STOP_SLACK_S = 120.0
+# A burn's two ends compared within a second (F28, the owner's decision of 2026-11-30): the copy
+# keeps each sample's time in whole seconds (``core/history_store.py``, ``math.floor``), the
+# live analysis its fractions, so a burn read from the copy may start and end up to a second
+# earlier than before the stop.
+BURN_SLACK_S = 1.0
 # The plugin's log line at each start (``coordinator._log_start_read``), and its words for a
 # start that used the copy.
 LOG_LINE = "The history at the start"
@@ -112,50 +118,83 @@ def days_problems(before: Sequence[Any], after: Sequence[Any]) -> list[str]:
     return problems
 
 
-def _burn(burn: Mapping[str, Any]) -> tuple[Any, ...]:
-    """A burn as compared: its times to the second, its kind and whether its edges were seen."""
-
-    def second(value: Any) -> Any:
-        return round(value) if isinstance(value, int | float) else value
-
-    return (
-        second(burn.get("start")),
-        second(burn.get("end")),
-        burn.get("kind"),
-        burn.get("start_seen"),
-        burn.get("end_seen"),
+def _burns(burns: Any) -> list[Mapping[str, Any]]:
+    """The burns with both times, in order."""
+    return sorted(
+        (
+            b
+            for b in burns or []
+            if isinstance(b, Mapping)
+            and isinstance(b.get("start"), int | float)
+            and isinstance(b.get("end"), int | float)
+        ),
+        key=lambda b: (b["start"], b["end"]),
     )
+
+
+def same_burn(one: Mapping[str, Any], other: Mapping[str, Any]) -> bool:
+    """The same burn: its kind and whether its edges were seen alike, both its ends within
+    ``BURN_SLACK_S`` (F28)."""
+    return (
+        all(one.get(key) == other.get(key) for key in ("kind", "start_seen", "end_seen"))
+        and abs(one["start"] - other["start"]) <= BURN_SLACK_S
+        and abs(one["end"] - other["end"]) <= BURN_SLACK_S
+    )
+
+
+def _unmatched(
+    these: Sequence[Mapping[str, Any]], others: Sequence[Mapping[str, Any]]
+) -> list[Mapping[str, Any]]:
+    """Those of ``these`` with no burn of their own among ``others``, each of ``others`` matched
+    once: a burn kept twice is one too many."""
+    left = list(others)
+    missing: list[Mapping[str, Any]] = []
+    for burn in these:
+        found = next((i for i, other in enumerate(left) if same_burn(burn, other)), None)
+        if found is None:
+            missing.append(burn)
+        else:
+            del left[found]
+    return missing
+
+
+def _shown(burns: Sequence[Mapping[str, Any]]) -> list[tuple[Any, ...]]:
+    """Burns as a problem names them: their times to a tenth of a second, kind and edges."""
+    return [
+        (
+            round(b["start"], 1),
+            round(b["end"], 1),
+            b.get("kind"),
+            b.get("start_seen"),
+            b.get("end_seen"),
+        )
+        for b in burns
+    ]
 
 
 def burns_problems(
     before: Mapping[str, Any], after: Mapping[str, Any], stopped: float
 ) -> list[str]:
-    """The burns both analyses cover are the same, burn for burn: from the later one's day back,
-    less ``WINDOW_SLACK_S``, to ``STOP_SLACK_S`` before the earlier of the first analysis and the
-    stop at ``stopped`` — a burn running at either is cut there, and not compared."""
+    """The burns both analyses cover are the same, burn for burn, each end within
+    ``BURN_SLACK_S`` (F28): from the later one's day back, less ``WINDOW_SLACK_S``, to
+    ``STOP_SLACK_S`` before the earlier of the first analysis and the stop at ``stopped`` — a
+    burn running at either is cut there, and not compared. A burn in the window on one side is
+    looked for among all the other side's, so one the second's shift moves across the window's
+    edge is still found."""
     at_before, at_after = before.get("at"), after.get("at")
     if not isinstance(at_before, int | float) or not isinstance(at_after, int | float):
         return [f"not analysed: before {at_before!r}, after {at_after!r}"]
     since = max(at_before, at_after) - DAY_S + WINDOW_SLACK_S
     until = min(at_before, stopped) - STOP_SLACK_S
+    old, new = _burns(before.get("burns")), _burns(after.get("burns"))
 
-    def covered(burns: Any) -> list[tuple[Any, ...]]:
-        return sorted(
-            _burn(b)
-            for b in burns or []
-            if isinstance(b, Mapping)
-            and isinstance(b.get("start"), int | float)
-            and isinstance(b.get("end"), int | float)
-            and b["start"] >= since
-            and b["end"] <= until
-        )
+    def covered(burns: list[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
+        return [b for b in burns if b["start"] >= since and b["end"] <= until]
 
-    old, new = covered(before.get("burns")), covered(after.get("burns"))
-    if old == new:
+    gone, extra = _unmatched(covered(old), new), _unmatched(covered(new), old)
+    if not gone and not extra:
         return []
-    return [
-        f"burns before {[b for b in old if b not in new]}, after {[b for b in new if b not in old]}"
-    ]
+    return [f"burns before {_shown(gone)}, after {_shown(extra)}"]
 
 
 def kept_problems(before: Mapping[str, Any], after: Mapping[str, Any], stopped: float) -> list[str]:

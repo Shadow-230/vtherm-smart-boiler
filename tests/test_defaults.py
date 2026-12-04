@@ -32,6 +32,12 @@ from custom_components.vtherm_smart_boiler.control_config import (
     parse_control,
     with_default_slope,
 )
+from custom_components.vtherm_smart_boiler.coordinator import (
+    FRESHNESS_CAP_S,
+    FRESHNESS_FLOOR_S,
+    WEATHER_CAP_S,
+    WEATHER_FLOOR_S,
+)
 from custom_components.vtherm_smart_boiler.core.alarms import (
     CIRCUIT_ALARM_MIN,
     CIRCUIT_ALARM_RISE_K,
@@ -50,6 +56,7 @@ from custom_components.vtherm_smart_boiler.core.curve import (
     DEFAULT_SLOPE_UNDERFLOOR,
     slope_of,
 )
+from custom_components.vtherm_smart_boiler.core.freshness import Rhythm, automatic_limit
 from custom_components.vtherm_smart_boiler.core.guards import WriteType
 from custom_components.vtherm_smart_boiler.core.installation import (
     Boiler,
@@ -123,14 +130,22 @@ PAGE_FORM = form_defaults(
         }
     )
 )
-# The pressure and flue-gas limits, asked with their sensors (I6, I7).
-MONITOR_FORM = form_defaults(config_flow.monitor_schema({"signals": {"flue_gas": "sensor.flue"}}))
-BOILER_FORM = form_defaults(config_flow.boiler_schema({"signals": {"pressure": "sensor.water"}}))
+# The pressure and flue-gas limits, asked with their sensors (I6, I7) in "Faults and safety"
+# (I15.4).
+MONITOR_FORM = form_defaults(
+    config_flow.panel_schema(
+        {**ADVANCED, "signals": {"flue_gas": "sensor.flue"}}, config_flow.FAULTS
+    )
+)
+BOILER_FORM = form_defaults(
+    config_flow.panel_schema({"signals": {"pressure": "sensor.water"}}, config_flow.FAULTS)
+)
 # The owner's decision of 2026-11-30: the boiler's two facts the alarms follow, at the advanced
 # level, with the flame and an ignition counter mapped.
 FACTS_FORM = form_defaults(
-    config_flow.boiler_schema(
-        {"level": "advanced", "signals": {"flame": "b.flame", "failed_ignitions": "s.failed"}}
+    config_flow.panel_schema(
+        {"level": "advanced", "signals": {"flame": "b.flame", "failed_ignitions": "s.failed"}},
+        config_flow.FAULTS,
     )
 )
 ENTITY_FORM = form_defaults(config_flow.control_entity_schema({}))
@@ -143,22 +158,23 @@ OWN_CONTROL_FORM = form_defaults(
 RELAY_FORM = form_defaults(config_flow.control_relay_schema({}))
 CIRCUIT_FORM = form_defaults(config_flow.circuit_schema({}, {"zones": ["c.a"]}))
 BEHAVIOUR_FORM = form_defaults(config_flow.control_behaviour_schema(ADVANCED))
-SIGNALS_FORM = form_defaults(config_flow.signals_schema({}))
+# I15.4: the boiler's own fault signals are "Faults and safety"'s.
+SIGNALS_FORM = form_defaults(config_flow.panel_schema({}, config_flow.FAULTS))
 # An entity field offers its entity as a suggested value, not a default.
 SIGNALS_SUGGESTED = {
     str(key): (key.description or {}).get("suggested_value")
-    for key in config_flow.signals_schema({}).schema
+    for key in config_flow.panel_schema({}, config_flow.FAULTS).schema
 }
 CONFIG = EntryConfig.from_options(MINIMAL_OPTIONS)
 
 # (the SCOPE §7 row, what the plugin holds, the table's value)
 ROWS: list[tuple[str, Callable[[], Any], Any]] = [
-    # Control | off; may be switched on from the first day; the verdict after 7 days of data. The
+    # Control | off; may be switched on from the first day; the diagnosis after 7 days of data. The
     # control switch's own start, off, is Home Assistant's to show: tests/integration/
     # test_control.py pins it (test_control_is_off_by_default,
     # test_control_is_not_held_back_on_the_first_day).
     ("control: not configured, nothing to switch on", lambda: ControlOptions().configured, False),
-    ("verdict: 7 days of data (parser)", lambda: CONFIG.monitor.monitoring_days, 7.0),
+    ("diagnosis: 7 days of data (parser)", lambda: CONFIG.monitor.monitoring_days, 7.0),
     # Heating curve | slope 1.2, 0.5 where every room the curve serves is underfloor; shift 0
     # (I14.12, the owner's decision of 2026-11-30): stored once, at the first save
     ("heating curve: the default slope", lambda: DEFAULT_SLOPE, 1.2),
@@ -367,13 +383,18 @@ ROWS: list[tuple[str, Callable[[], Any], Any]] = [
     ("return by itself (parser)", lambda: BARE.return_after_outside_change, False),
     # Return by itself after an external-control switch's hand-back | off — its own option
     ("return after the switch (parser)", lambda: BARE.return_after_switch_hand_back, False),
-    # Freshness age limit | none — availability only
+    # Freshness age limit | none — availability only — until a source earns its automatic
+    # one; the user sets none (I15.4, the owner's decision 4 of 2026-11-30).
     (
         "freshness age limit",
-        lambda: {signal: CONFIG.freshness.get(signal) for signal in CONFIG.signals},
-        {Signal.FLAME: None, Signal.FLOW: None},
+        lambda: automatic_limit(Rhythm(), FRESHNESS_FLOOR_S, FRESHNESS_CAP_S),
+        None,
     ),
-    ("freshness age limit: the weather", lambda: CONFIG.weather_max_age_s, None),
+    (
+        "freshness age limit: the weather",
+        lambda: automatic_limit(Rhythm(), WEATHER_FLOOR_S, WEATHER_CAP_S),
+        None,
+    ),
 ]
 
 

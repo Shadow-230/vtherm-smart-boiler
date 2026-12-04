@@ -6,6 +6,7 @@ the control state read from its store, redacted alike (review question 20)."""
 from __future__ import annotations
 
 import logging
+import math
 import re
 from collections.abc import Mapping
 from dataclasses import asdict
@@ -14,17 +15,31 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
 
 from . import feature_manager
+from .config_flow import picked_vt_thresholds
 from .coordinator import SmartBoilerCoordinator, async_read_control_state
+from .core.guards import REWRITE_WINDOW_S
 from .core.history import history_size
+from .core.journal import Kind
 from .core.parameters import ParameterKey, Source
+from .core.relay import REWRITE_WINDOW_S as RELAY_REWRITE_WINDOW_S
+from .core.starts import StartsLook, split_starts
+from .core.why import why_to_stored, without_names
 
 _LOGGER = logging.getLogger(__name__)
 
 ENTITY_ID = re.compile(r"^[a-z0-9_]+\.[a-z0-9_]+$")
 # Identifiers of the user's devices (an MQTT node name often holds a MAC address).
 REDACTED_KEYS = frozenset({"gateway_id", "mqtt_node", "mqtt_top"})
+# I17.4: each guard's one rewrite after another controller — its name here, its key in the
+# stored control state, and how long it is kept.
+REWRITES = (
+    ("setpoint", "rewritten_at", REWRITE_WINDOW_S),
+    ("heating", "heating_rewritten_at", REWRITE_WINDOW_S),
+    ("relay", "relay_rewritten_at", RELAY_REWRITE_WINDOW_S),
+)
 
 
 class _Redactor:
@@ -62,11 +77,31 @@ class _Redactor:
         return value
 
 
+def _rewrites(stored: Mapping[str, Any], now: float) -> dict[str, Any]:
+    """I17.4 (J4's O2): each guard's one rewrite after another controller, kept for its day
+    across sessions and restarts (decision 6) — when it was used, from when the next is allowed
+    and whether it is spent now; ``None`` where none is stored, or it cannot be read. Read only:
+    a spent one is why another change steps aside at once."""
+    found: dict[str, Any] = {}
+    for name, key, window in REWRITES:
+        used = stored.get(key)
+        if isinstance(used, bool) or not isinstance(used, int | float) or not math.isfinite(used):
+            found[name] = None
+            continue
+        found[name] = {
+            "used_at": dt_util.utc_from_timestamp(used).isoformat(),
+            "next_allowed_from": dt_util.utc_from_timestamp(used + window).isoformat(),
+            "spent": now - used < window,
+        }
+    return found
+
+
 def _control(coordinator: SmartBoilerCoordinator) -> dict[str, Any] | None:
     control = coordinator.control
     if control is None:
         return None
     status = control.status
+    stored = control.stored()
     return {
         "enabled": control.enabled,
         "allowed_services": sorted(f"{d}.{s}" for d, s in control.allowed_services),
@@ -77,8 +112,57 @@ def _control(coordinator: SmartBoilerCoordinator) -> dict[str, Any] | None:
         },
         # The value the session learned (P-38), in K; the status carries it too.
         "comfort_correction": status.correction,
-        "stored": control.stored(),
+        "stored": stored,
+        "rewrites": _rewrites(stored, dt_util.utcnow().timestamp()),
     }
+
+
+def _zones_call(coordinator: SmartBoilerCoordinator, entry: ConfigEntry) -> dict[str, Any] | None:
+    picked = picked_vt_thresholds(entry.options)
+    if picked is None:
+        return None
+    thresholds, views = coordinator.zones_call(picked, dt_util.utcnow().timestamp())
+    return {
+        "thresholds": asdict(thresholds),
+        "zones": {
+            view.zone_id: {
+                "call": asdict(view.call),
+                "day": None if view.day is None else asdict(view.day),
+                "week": None if view.week is None else asdict(view.week),
+            }
+            for view in views
+        },
+    }
+
+
+def _starts(look: StartsLook | None) -> dict[str, Any] | None:
+    """I16.4: the window's starts — each with its trigger and what is kept of it, its rooms by
+    their zones only — split, with their likely cause; ``None`` while not raised."""
+    if look is None:
+        return None
+    return {
+        "window_s": look.window_s,
+        "cause": None if look.cause is None else look.cause.value,
+        "split": look.split.to_dict(),
+        "starts": [asdict(start) for start in look.starts],
+    }
+
+
+def _whys(coordinator: SmartBoilerCoordinator) -> dict[str, Any]:
+    """I16.2: the last evidence the journal keeps of each kind of event — when it came on, what
+    it found and why — its rooms by their zones only, as everywhere here."""
+    journal = coordinator.journal
+    found: dict[str, Any] = {}
+    for entry in reversed(journal.entries if journal is not None else ()):
+        subject = entry.subject
+        if entry.kind is not Kind.ALARM_ON or entry.why is None or subject is None:
+            continue
+        found.setdefault(
+            subject,
+            {"at": entry.at, "reasons": list(entry.reasons)}
+            | why_to_stored(without_names(entry.why)),
+        )
+    return found
 
 
 def _parameters(coordinator: SmartBoilerCoordinator) -> dict[str, Any]:
@@ -118,9 +202,10 @@ async def async_get_config_entry_diagnostics(
         summary = {
             "at": analysis.at,
             "failing": coordinator.analysis_failing,  # its last run failed (PB-18)
-            "verdict": analysis.verdict.verdict.value,
-            "reasons": [asdict(reason) for reason in analysis.verdict.reasons],
-            "days_left_out": analysis.verdict.days_left_out,
+            "diagnosis": analysis.diagnosis.diagnosis.value,
+            "reasons": [asdict(reason) for reason in analysis.diagnosis.reasons],
+            "days_under_control": analysis.diagnosis.days_under_control,
+            "burn_split_guessed": analysis.diagnosis.burn_split_guessed,
             "day": {
                 "heating": asdict(day.heating),
                 "dhw": asdict(day.dhw),
@@ -138,6 +223,10 @@ async def async_get_config_entry_diagnostics(
             },
             "trends": {kind.value: asdict(alarm) for kind, alarm in analysis.trends.items()},
             "fit": None if analysis.fit is None else asdict(analysis.fit),
+            # I16.4: the last day's heating starts by trigger, as the analysis classed them.
+            "starts_by_trigger": split_starts(
+                analysis.starts, coordinator.config.monitor.monitor.short_burn_s
+            ).to_dict(),
         }
     document: dict[str, Any] = redact(
         {
@@ -182,9 +271,16 @@ async def async_get_config_entry_diagnostics(
                 if coordinator.long_run.found is None
                 else coordinator.long_run.found.value,
                 "rooms": list(coordinator.long_run.rooms_named),
+                # I16.1: the rooms perhaps cooled by a neighbour's window, the windows pausing.
+                "neighbour_window": list(coordinator.long_run.neighbour_window),
+                "paused_by": list(coordinator.long_run.paused_by),
                 "burning_s": coordinator.long_run.burning_s,
                 "kept": dict(coordinator.long_run_totals),
             },
+            # I16.2: the last evidence of each kind of event the journal keeps.
+            "why": _whys(coordinator),
+            # I16.4: while frequent starts are raised, the starts of their window by trigger.
+            "frequent_starts": _starts(data.starts),
             # P-90: where the user reset a measured building value, the moment it happened.
             "fit_since": {key.value: at for key, at in coordinator.fit_since.items()},
             "zones": {
@@ -195,6 +291,9 @@ async def async_get_config_entry_diagnostics(
                 }
                 for zone_id, view in data.zones.items()
             },
+            # I16.3: VT's thresholds as read now, and each room's answer — can it call the
+            # boiler by itself — with its wait at full demand; ``None`` without control.
+            "zones_call": _zones_call(coordinator, entry),
             "critical": {cid: asdict(c) for cid, c in data.critical.items()},
             "alarms": {kind.value: asdict(alarm) for kind, alarm in data.alarms.items()},
             "analysis": summary,
@@ -228,6 +327,7 @@ async def _async_not_running(hass: HomeAssistant, entry: ConfigEntry) -> dict[st
             "state": entry.state.value,
             "control_state": state,
             "control_readable": readable,
+            "rewrites": _rewrites(state, dt_util.utcnow().timestamp()),
         }
     )
     return document

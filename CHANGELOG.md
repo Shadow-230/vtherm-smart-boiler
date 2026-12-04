@@ -8,6 +8,134 @@ are GitHub pre-releases.
 
 ## [Unreleased]
 
+## [0.2.3-beta.4] — 2026-12-04 — beta
+
+The fourth beta: the settings and the Boiler page after the owner's look at the beta — plainer
+and shorter, the state shown first —, a boiler diagnosis instead of the control verdict, why the
+boiler did it (the long burn put right after a check of real runs, its evidence in the journal,
+frequent starts traced to their cause, the rooms that cannot start the boiler by themselves), and
+the fixes after a full run of the test pack, VT's "off" followed after 2 minutes among them.
+Control is still experimental and stays off until an administrator switches it on in the plugin's
+settings.
+
+### Upgrading from 0.2.3-beta.3
+
+- **The settings are regrouped.** The boiler's signals are in panels by what they serve
+  (Heating, Hot water, Faults and safety, Gas and power, the wired thermostat), the level of
+  detail first, the Boiler section's fields in the panels they belong to. Nothing you stored
+  moves.
+- **Two settings are gone:** the freshness limits (the plugin's own now; a limit you entered is
+  dropped) and the Boiler page's sidebar settings (the page keeps its default name and icon; the
+  switch "Page in the sidebar" still shows or hides it; build a dashboard from the cards for your
+  own name and icon).
+- **The control verdict is now the boiler diagnosis.** The sensor keeps its entity ID and
+  history, named "Diagnosis", with the states fine, worth a look and not enough data; an
+  automation that read "worth enabling" or "not worth enabling" needs the new states. The control
+  switch's "verdict" attribute is gone.
+- **The long burn** has a new reason, "this room does not warm" (`room_not_warming`), for one
+  short room; an automation on its reasons may want it.
+- **VT's "off" is followed after 2 minutes**, not 30 s; "on" at once as before.
+- **VT's two thresholds**, where picked in "Link with Versatile Thermostat", are now read for the
+  advice on rooms that cannot start the boiler alone and on frequent starts.
+
+### Changed
+
+- **VT's "off" is followed after 2 minutes, not 30 s.** On the test bench most burner stops under
+  control came from VT's short pauses of 30 s to 2 min at the end of the rooms' cycles; 2 minutes
+  bridges most of them, so the boiler starts far less often. "On" still applies at once; a boiler
+  fault, a lost link, control switched off and an unknown VT decision are never held. The starts'
+  analysis no longer counts a pause control bridged as a new call.
+- **The settings, regrouped.** The level of detail comes first. The boiler's signals are split
+  into panels by what they serve: Heating, Hot water, Faults and safety, Gas and power, and the
+  wired thermostat. Each panel shows only where it can work. The Boiler section is gone: each of
+  its fields moved to the panel it belongs to. "Boiler technology" moved to the connection, beside
+  the boiler type; "Hot water has priority" to Hot water. The flue-gas limits and each circuit's
+  "too hot" alarm moved to Faults and safety. "Control behaviour" is now "Link with Versatile
+  Thermostat"; the "off" setpoint moved to the control mode. Every screen opens with one line of
+  what the plugin sees now. Nothing you stored changes, except what is removed below.
+- **The control verdict is now the boiler diagnosis.** It no longer says whether control is worth
+  enabling. It says how the boiler itself is doing: fine, worth a look, or not enough data yet.
+  It counts every day, with or without control, and says how many were under control. Each figure
+  comes with a plain sentence of what it means, with your numbers. The sensor keeps its entity ID
+  and history; the control switch's "verdict" attribute is gone.
+- **The Boiler page's schematic:** the boiler's pump sits between the boiler and the hot-water
+  valve. With one circuit that is the only pump; with more, a circuit gets its own pump only
+  behind a mixer, or as a separate underfloor circuit.
+- **The curve card with control off** shows where the curve is now and the water the boiler sets
+  itself, and the last 7 days of the boiler's own water against the outdoor temperature.
+- **Shorter, plainer texts.** Every setting says in one sentence what it does and in one what a
+  wrong value risks; every repair issue what happened, what it means for the heating and what to
+  do; refusals, entity names and the page's hints likewise. The detail moved to the user guide,
+  whose "Options and risks" now goes screen by screen; the settings' menus link to it. Two alarms
+  have new names, "Control: the boiler ignores a command" and "Low flow: valves closed, pump
+  running"; their entity IDs stay.
+
+- **The long burn judged more carefully,** after a check of real runs that were all false
+  alarms. A rise of 0.2 °C read in 0.1 °C steps now counts as 0.2. A room whose target was just
+  raised waits until it reaches it. A run ends when nothing asks for heat. Underfloor rooms are
+  judged over 6 h instead of 3 h. A tank charge no longer counts as "the water reached its
+  setpoint". One burning run counts once. "Water too cool" now needs more than one room short, or
+  more than half of them; a single room gets its own finding, "this room does not warm: check its
+  radiator or floor, its valve and its window", never "raise the curve".
+- **Windows.** A room with its window open is left out until it is back to its temperature. A
+  window open longer than 10 minutes (longer than the usual winter airing) pauses the "water too
+  cool" judgement, and for up to 1 h after it closes (6 h for an underfloor room). A room that
+  falls short meanwhile is marked "perhaps a neighbour's window". Heating and control never wait
+  on it.
+- **Why it happened, in the journal.** The long burn, "rooms keep calling" (now in the journal)
+  and frequent starts keep their evidence at the moment they come on: the rule, the water, the
+  outdoor, each room with its shortfall, demand and rise, the rooms left out and why. An entry
+  unfolds on the Boiler page; "Show on the chart" moves the last 24 h to that moment.
+- **Frequent starts by their cause.** Each start is put down to VT calling the boiler, the burner
+  restarting while VT keeps calling, or hot water. Where short calls from one or two rooms
+  dominate, the warning, the diagnosis and the journal point to VT's settings — its thresholds,
+  its activation delay, the rooms' cycle; where the burner's own restarts dominate, to the
+  boiler's lowest output or the water.
+
+### Added
+
+- The diagnostics show when control last used its one daily rewrite against another controller,
+  and from when the next is allowed, for the setpoint, the heating switch and the relay.
+- **Rooms that cannot start the boiler by themselves**, beside the VT thresholds tile: each room
+  whose heating power never reaches VT's power threshold on its own (or only from a high demand),
+  with how long it waited at full demand while the boiler was not called, over the day and the
+  week. The plugin reads VT's two thresholds from the entities picked in "Link with Versatile
+  Thermostat", for this advice only.
+
+### Removed
+
+- **The freshness limits' settings.** The plugin sets them itself, as it did by default. A limit
+  you entered is dropped at the update.
+- **The Boiler page's sidebar settings** (title, icon, administrators only). The page has a fixed
+  name and icon; the switch "Page in the sidebar" on the plugin's device still shows or hides it.
+  The order and hiding in the sidebar are Home Assistant's own. For your own name or icon, build a
+  dashboard from the plugin's cards.
+
+### Fixed
+
+- After Home Assistant's units were switched (°C to °F) and back, a later full read of the history
+  took the recorded readings in the new unit: the outdoor sensor looked wrong for about half an
+  hour and control used the weather instead (pressure could be misread too). The plugin now
+  remembers each signal's unit over time and converts every reading as it was recorded.
+- "Control on" could be saved while the same save brought a blocker (for example, removing the
+  heating switch), and control then took the boiler later without being switched on again; and
+  a switch made while a save was still settling was judged against the old settings. "On" is now
+  judged against the settings being stored, including what Home Assistant and VT say about them,
+  and control writes nothing until its new settings' blockers are judged. "Off" is never lost,
+  even during a restart. A switch while the plugin restarts says to try again in a minute.
+- The curve card's dots of the last 7 days under control, and the 24 h chart's "requested water"
+  line, now come from what Home Assistant records: before, they showed only while the page was
+  open.
+
+### Requirements
+
+- Home Assistant 2026.10.4 or later, tested on 2026.10.4 and 2026.11.3; the whole suite also ran
+  on 2026.12.0b7 before this release.
+- Versatile Thermostat 10.6.5 or later (it shows itself as 10.6.4 in Home Assistant);
+  `vtherm_api` 0.9.0 or later. The whole suite also ran with the newest, Versatile Thermostat
+  11.0.1, SmartPI 1.0.0 and `vtherm_api` 0.14.1.
+- Translations: English and Polish.
+
 ## [0.2.3-beta.3] — 2026-11-30 — beta
 
 The third beta: the rest of the corrections after the owner's first configuration — the heating

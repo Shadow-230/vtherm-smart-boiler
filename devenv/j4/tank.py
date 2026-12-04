@@ -15,7 +15,9 @@ through a restart too.
 Each heat-now scenario starts from the tank's base and the plugin's heat-now store holding no run
 (``j4_faults.restart_with_stores``), so the day's limit and the cooldown of an earlier scenario
 hold none back; Z3 starts from four runs already made. Z5 restarts Home Assistant cleanly, Z6
-kills it (decision 15) — both while a run waits for a charge the simulator holds off. Z7 and Z8
+kills it (decision 15) — both while a run waits for a charge the simulator holds off. Z1, Z4, Z5
+and Z6 time the raise (L29): the runner reads it for up to 90 s, and checks apart that it was
+written within the plugin's write timeout of the ask, naming the delay. Z7 and Z8
 read the unstable-ignition alarm's count from the plugin's diagnostics, and the counts' recorded
 history for their preconditions: Z8, the week's warning, needs Z7's rises 1 to 7 days old — run
 it a day after Z7.
@@ -32,15 +34,17 @@ import shlex
 import sys
 import time
 from collections.abc import Sequence
+from dataclasses import dataclass
 from itertools import pairwise
 from typing import Any
 from zoneinfo import ZoneInfo
 
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
 import lib
-from run import SCENARIOS, NotRun, Run, history, main
+from run import DIAGNOSIS_LINES, SCENARIOS, NotRun, Run, history, main
 
 PLUGIN = "vtherm_smart_boiler"
+SERVICE = "heat_hot_water_now"
 NUMBER = "number.boiler_sim_dhw_setpoint"
 CONFIRMED = "sensor.otgw_sim_boiler_dhw_setpoint"  # ID 56, as the gateway shows it
 TEMPERATURE = "sensor.otgw_sim_boiler_dhw_temp"  # ID 26
@@ -68,6 +72,16 @@ RETURN_DELAY_S = 180.0
 CONFIRM_WAIT_S = 120.0
 # A start's return waits up to one delay where the setpoint entity was not there yet.
 START_RETURN_S = RETURN_DELAY_S + CONFIRM_WAIT_S + 60.0
+# L29 (J4 on qas 65d4f8d, Z6): the runner reads the raise on the entity for up to 90 s — its wait
+# is no finding —, and the raise's write must come within 10 s of the ask, its delay a finding of
+# its own. The 10 s are the plugin's write timeout (``transport/writers.py`` WRITE_TIMEOUT_S, which
+# ``heat_now.async_write`` uses): the run's first step is the write, at once, and a write still
+# unanswered after 10 s counts as failed — the run never reads "waiting" then. A raise written
+# later is not the run's write going through in time. The plugin's "Heat now:" log lines are kept
+# in a failed heat-now scenario's diagnosis, to the millisecond.
+RAISE_WAIT_S = 90.0
+RAISE_WITHIN_S = 10.0
+HEAT_NOW_LOG = "Heat now:|heat-now run"
 # The ignition counts: more than 2 rises on either in a day is the alarm; rises on 2 or more of
 # the last 7 days, the warning (``core.alarms``, I14.14); the gateway shows them 0 from its reset
 # for its own 10 s and its poll's 60 s.
@@ -102,7 +116,80 @@ async def ask(r: Run) -> str | None:
     """A run asked through the action, as an automation asks it: ``None`` once it has started,
     else its refusal."""
     entry = await r.ha.entry(PLUGIN)
-    return await act(r, PLUGIN, "heat_hot_water_now", config_entry_id=entry["entry_id"])
+    return await act(r, PLUGIN, SERVICE, config_entry_id=entry["entry_id"])
+
+
+@dataclass(frozen=True)
+class Asked:
+    """A run asked through the action, timed (L29): ``sent`` and ``answered`` on the runner's
+    clock; ``accepted``, when the plugin took the run, on the instance's — the tile's
+    ``run.started_at``, ``None`` where no run is pending."""
+
+    refused: str | None
+    sent: float
+    answered: float
+    accepted: float | None
+
+
+async def ask_timed(r: Run) -> Asked:
+    """``ask``, with when it was sent and answered, and when the plugin took the run."""
+    entry = await r.ha.entry(PLUGIN)
+    sent = time.time()
+    refused = await act(r, PLUGIN, SERVICE, config_entry_id=entry["entry_id"])
+    answered = time.time()
+    accepted = ((await heat_now(r)).get("run") or {}).get("started_at")
+    return Asked(
+        refused, sent, answered, float(accepted) if isinstance(accepted, int | float) else None
+    )
+
+
+def called(r: Run, since: float, domain: str, service: str, **data: Any) -> float | None:
+    """When Home Assistant fired the first call of ``domain.service`` with ``data`` since
+    ``since``, as the runner's subscription to its calls saw it (the runner's clock)."""
+    return next(
+        (
+            at
+            for at, d, s, given in r.ha.calls
+            if at >= since
+            and (d, s) == (domain, service)
+            and all(given.get(k) == v for k, v in data.items())
+        ),
+        None,
+    )
+
+
+def _is_raise(value: float) -> bool:
+    return abs(value - RAISED) < 0.05
+
+
+async def check_raise_in_time(r: Run, asked: Asked, count: int) -> None:
+    """L29: the raise written within ``RAISE_WITHIN_S`` of the ask — as the simulator logged it
+    after the plugin took the run (the instance's clock), and as Home Assistant fired its call
+    after the runner's ask (the runner's clock) —, apart from the runner's wait: a late raise
+    fails here, with its delay and when the action was dispatched, the raise called and the ask
+    answered. The raise is looked for in the simulator's log for up to ``RAISE_WAIT_S``."""
+
+    async def logged() -> bool:
+        return any(_is_raise(v) for _t, v in await writes_after(r, count))
+
+    await r.ha.until(logged, RAISE_WAIT_S, 1)
+    written = next((t for t, v in await writes_after(r, count) if _is_raise(v)), None)
+    taken = None if written is None or asked.accepted is None else written - asked.accepted
+    dispatched = called(r, asked.sent, PLUGIN, SERVICE)
+    raised = called(r, asked.sent, "number", "set_value", entity_id=NUMBER, value=RAISED)
+
+    def after_ask(at: float | None) -> str:
+        return "not seen" if at is None else f"+{at - asked.sent:.1f} s"
+
+    delays = [d for d in (taken, None if raised is None else raised - asked.sent) if d is not None]
+    r.check(
+        bool(delays) and max(delays) <= RAISE_WITHIN_S,
+        f"the raise written in time (at most {RAISE_WITHIN_S:g} s): "
+        f"{'not logged' if taken is None else f'{taken:.1f} s'} after the plugin took the run "
+        f"(the simulator's log {written}, taken at {asked.accepted}); after the ask, the action "
+        f"dispatched {after_ask(dispatched)}, the raise called {after_ask(raised)}, the ask "
+        f"answered {after_ask(asked.answered)}",
+    )
 
 
 async def phase_is(r: Run, phase: str) -> bool:
@@ -220,10 +307,15 @@ async def Z1(r: Run):
         await offered(r)
         count, _log = await tank_writes(r)
         enable_writes = (await r.st(COUNTS))["attributes"].get("dhw_enable_writes")
-        refused = await ask(r)
-        r.check(refused is None, f"the action started the run: {refused}")
-        raised = await r.ha.until(lambda: shows(r, CONFIRMED, RAISED), 30, 1)
-        r.check(raised is not None, f"the boiler confirmed the raise to {RAISED} °C")
+        asked = await ask_timed(r)
+        r.check(asked.refused is None, f"the action started the run: {asked.refused}")
+        raised = await r.ha.until(lambda: shows(r, CONFIRMED, RAISED), RAISE_WAIT_S, 1)
+        r.check(
+            raised is not None,
+            f"the boiler confirmed the raise to {RAISED} °C "
+            f"({'not' if raised is None else round(raised)} s after the answer)",
+        )
+        await check_raise_in_time(r, asked, count)
         charging = await r.ha.until(lambda: is_state(r, ACTIVE, "on"), 60, 1)
         r.check(charging is not None, "the charge started")
         back = await r.ha.until(lambda: shows(r, CONFIRMED, SETPOINT), CONFIRM_WAIT_S, 2)
@@ -357,8 +449,9 @@ async def Z4(r: Run):
         await offered(r)
         count, _log = await tank_writes(r)
         await r.sim("freeze_dhw_setpoint", after_writes=1)  # the raise confirmed, then frozen
-        refused = await ask(r)
-        r.check(refused is None, f"the run started: {refused}")
+        asked = await ask_timed(r)
+        r.check(asked.refused is None, f"the run started: {asked.refused}")
+        await check_raise_in_time(r, asked, count)
         limit = RETURN_TRIES * RETURN_DELAY_S + CONFIRM_WAIT_S + 120
         gave_up = await r.ha.until(lambda: phase_is(r, "not_returned"), limit, 10)
         writes = await writes_after(r, count)
@@ -394,17 +487,20 @@ async def Z4(r: Run):
 
 async def held_run(r: Run) -> int:
     """A run that waits for a charge the boiler holds off: the setpoint raised and left so for
-    up to 3 min; the writes counted before it."""
+    up to 3 min; the writes counted before it. The entity read for up to ``RAISE_WAIT_S``, the
+    raise's own delay checked apart (L29)."""
     await offered(r)
     count, _log = await tank_writes(r)
     await r.sim("hold_dhw_charge", held=True)
-    refused = await ask(r)
-    r.check(refused is None, f"the run started: {refused}")
-    raised = await r.ha.until(lambda: shows(r, NUMBER, RAISED), 30, 1)
+    asked = await ask_timed(r)
+    r.check(asked.refused is None, f"the run started: {asked.refused}")
+    raised = await r.ha.until(lambda: shows(r, NUMBER, RAISED), RAISE_WAIT_S, 1)
     r.check(
         raised is not None and await phase_is(r, "waiting"),
-        f"raised to {RAISED} °C, waiting for the charge: {(await heat_now(r)).get('phase')}",
+        f"raised to {RAISED} °C ({'not' if raised is None else round(raised)} s after the "
+        f"answer), waiting for the charge: {(await heat_now(r)).get('phase')}",
     )
+    await check_raise_in_time(r, asked, count)
     await r.ha.wait(5)  # the simulator has stored the raise
     return count
 
@@ -663,6 +759,8 @@ async def Z8(r: Run):
 
 
 SCENARIOS.update({f.__name__: f for f in (Z1, Z2, Z3, Z4, Z5, Z6, Z7, Z8)})
+# L29: the scenarios that wait for the raise keep the plugin's heat-now lines on a failure.
+DIAGNOSIS_LINES.update({f.__name__: HEAT_NOW_LOG for f in (Z1, Z4, Z5, Z6)})
 
 
 if __name__ == "__main__":

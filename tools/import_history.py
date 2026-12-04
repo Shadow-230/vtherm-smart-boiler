@@ -8,7 +8,7 @@ Usage (every command through scripts/env.sh):
 The mapping (see tools/mapping.example.toml) says which entity provides each signal, and the
 helper VT's central boiler switches: whether VT called for heat (I12.7b). Nothing of VT's climates
 is read — the rooms' history is the plugin's own. The database is only read. The report shows
-signal coverage, burns, metrics and the verdict.
+signal coverage, burns, metrics and the boiler diagnosis.
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ from custom_components.vtherm_smart_boiler.core.metrics import (
     HOUR,
     ModulationScale,
 )
-from custom_components.vtherm_smart_boiler.core.monitor import MonitorOptions, summarize, verdict
+from custom_components.vtherm_smart_boiler.core.monitor import MonitorOptions, diagnosis, summarize
 from custom_components.vtherm_smart_boiler.core.parameters import (
     Estimate,
     ParameterKey,
@@ -277,14 +277,12 @@ def report(
                 f"{_fmt(stats.starts_per_hour)} per h, median burn "
                 f"{_fmt(_minutes(stats.median_burn_s))} min, {stats.observed_s / HOUR:.0f} h"
             )
-    result = verdict(summary, mapping.options)
-    lines.append(f"Verdict: {result.verdict.value}")
+    result = diagnosis(summary, mapping.options)
+    lines.append(f"Boiler diagnosis: {result.diagnosis.value}")
     for reason in result.reasons:
-        # S-22: a problem 0.2.2's control does not change is shown as such.
-        unchanged = ", not changed by control" if reason.changed_by_control is False else ""
         detail = f", {reason.detail}" if reason.detail else ""
         lines.append(
-            f"  - {reason.code.value} ({reason.kind.value}{unchanged}{detail}): "
+            f"  - {reason.code.value} ({reason.kind.value}{detail}): "
             f"{_fmt(reason.value)} against {_fmt(reason.limit)}"
         )
     # P-32: the threshold in use with its source — the loss alone only through a trusted one.

@@ -19,7 +19,7 @@ bezpiecznie go oddaje.
 </b></p>
 
 > **Beta — do testów, jeszcze nie do ogrzewania, na którym polegasz.**
-> 0.2.3-beta.3 to trzecia publiczna beta. Jej sterowanie pracowało tylko z symulowanym kotłem na
+> 0.2.3-beta.4 to czwarta publiczna beta. Jej sterowanie pracowało tylko z symulowanym kotłem na
 > testowych instancjach Home Assistant, jeszcze nie z prawdziwym. Monitor tylko czyta; sterowanie jest
 > eksperymentalne i pozostaje wyłączone, dopóki nie włączysz go w ustawieniach wtyczki. Zgłaszaj,
 > co widzisz: [zgłoszenia][issues].
@@ -41,8 +41,8 @@ steruje zaworami ani pompami ciepła i nie wysyła żadnych danych poza twój Ho
 
 - **Monitorowanie, a sterowanie, kiedy zechcesz.** Obserwuje kocioł — cykle pracy palnika i ich
   długość, kondensację, pobory ciepłej wody, gaz na stopniodzień, problemy z sygnałami — a po
-  7 dniach danych daje werdykt, czy sterowanie się opłaca. Dopóki nie włączysz sterowania, kocioł
-  pracuje jak dotąd; włączyć je możesz od pierwszego dnia.
+  7 dniach danych stawia mu diagnozę: w porządku albo warto się przyjrzeć i dlaczego. Dopóki nie
+  włączysz sterowania, kocioł pracuje jak dotąd; włączyć je możesz od pierwszego dnia.
 - **Temperatura wody zależna od pogody** według krzywej, którą wpisujesz, ograniczona najniższą
   i najwyższą temperaturą wody oraz maksimum każdego obiegu.
 - **Grzanie włącza się i wyłącza tak, jak decyduje VT:** kocioł centralny VT, z własnymi progami
@@ -66,7 +66,7 @@ steruje zaworami ani pompami ciepła i nie wysyła żadnych danych poza twój Ho
 
 - **Czy mój kocioł taktuje?** Wskaż sygnały kotła i zostaw sterowanie wyłączone: monitor liczy
   starty na godzinę, długość cykli pracy palnika, udział kondensacji i gaz na stopniodzień, a jego
-  werdykt mówi, czy warto włączyć sterowanie. Nic nie trafia do kotła.
+  diagnoza mówi prostymi słowami, co znaczy każda liczba. Nic nie trafia do kotła.
 - **Kocioł OpenTherm i VT w każdym pomieszczeniu.** Wtyczka ustawia temperaturę wody według
   temperatury na zewnątrz i włącza oraz wyłącza grzanie tak, jak decyduje kocioł centralny VT —
   przez OpenTherm Gateway, ESPHome OpenTherm albo EMS-ESP. Z termostatem ściennym na bramce kocioł
@@ -101,7 +101,7 @@ ją dopiero, gdy włączysz wydania wstępne dla tego repozytorium. W skrócie:
 1. Dodaj `Shadow-230/vtherm-smart-boiler` z linku: w Marketplace (Home Assistant 2026.11 i nowszy)
    albo jako niestandardowe repozytorium w HACS (2026.10 i starszy).
 2. Zainstaluj, włącz przełącznik wydań wstępnych tego repozytorium, potem wybierz wersję
-   `v0.2.3-beta.3`.
+   `v0.2.3-beta.4`.
 3. Uruchom ponownie Home Assistant.
 
 Krok po kroku, także ręcznie: [przewodnik, część 2][guide-install]. Potem
@@ -115,7 +115,7 @@ użytkownika][guide] · 🇬🇧 [User guide][guide-en]:
 | Co chcesz wiedzieć | Gdzie w przewodniku |
 |---|---|
 | Co jest potrzebne, jak zainstalować, pierwsze ustawienia | [1–3][guide] |
-| Jak to działa: werdykt, włączanie i wyłączanie grzania, temperatura wody, mróz (po stronie VT), obiegi, algorytmy stref | [4][guide-how] |
+| Jak to działa: diagnoza kotła, włączanie i wyłączanie grzania, temperatura wody, mróz (po stronie VT), obiegi, algorytmy stref | [4][guide-how] |
 | Jak podłączyć kocioł i co robi oddanie sterowania przy każdym połączeniu | [5][guide-connect] |
 | Bezpieczeństwo: oddanie sterowania, inne sterowniki, utrata łączności, świeżość danych | [6][guide-safety] |
 | Co znaczy każdy alarm i zgłoszenie w Naprawach | [7][guide-alarms] |
@@ -143,6 +143,7 @@ z pierwszym wydaniem.
 | Pierwsze wydanie wstępne: 0.2.3-beta.1, beta | wydane na GitHubie jako pre-release |
 | 0.2.3-beta.2: poprawki po pierwszej konfiguracji u właściciela | wydanie wstępne na GitHubie |
 | 0.2.3-beta.3: krzywa, ciepła woda, jednostki, lżejszy start, wartości oparte na publikacjach | wydanie wstępne na GitHubie |
+| 0.2.3-beta.4: prostsze ustawienia, diagnoza kotła, dlaczego kocioł tak zrobił, „wyłącz” z VT po 2 minutach | wydanie wstępne na GitHubie |
 | Z prawdziwym kotłem | następny krok, z betą: instalacja autora, potem testujących |
 
 # Plan rozwoju

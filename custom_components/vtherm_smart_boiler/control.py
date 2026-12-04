@@ -153,12 +153,15 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util.async_ import create_eager_task
 from homeassistant.util.unit_conversion import TemperatureConverter
 
+from .config import EntryConfig
 from .const import (
     BOILER_CALL_EVENT,
+    CONTROL_RESTARTING,
     CONTROL_TICK_SECONDS,
     DOMAIN,
     MQTT_DOMAIN,
     OPENTHERM_GW_DOMAIN,
+    reloaded_options,
     stored_flag,
 )
 from .control_config import (
@@ -426,9 +429,6 @@ READ_BACK_WAIT_S = 300.0
 # sensor's fault is shown at once (research/2026-11-30-deep-control-values.md, 1c).
 OUTDOOR_LOST_ISSUE = "outdoor_lost"
 OUTDOOR_LOST_ISSUE_S = 900.0
-# Most boiler makers' stand-in for a lost outdoor temperature (Viessmann, Danfoss ECL, tekmar,
-# Siemens RVL470), named in the cold-day issue beside the plugin's colder one.
-MAKERS_LOST_OUTDOOR_C = 0.0
 _OUTDOOR_STAND_INS = frozenset({OutdoorSource.HELD, OutdoorSource.AVERAGE, OutdoorSource.COLD_DAY})
 # Where a hand-back stops heating, the boiler not taking the water temperature from the start of
 # the session leaves the house unheated: decision 6's information alarm, and a repair issue at
@@ -757,6 +757,15 @@ CLEARED_BY_OFF_AND_ON = frozenset(
 )
 
 
+def entry_config_of(options: Mapping[str, Any]) -> EntryConfig | None:
+    """O1 (I17.3): the configuration these entry options give, as the run they start would read
+    it; ``None`` where they cannot be read."""
+    try:
+        return EntryConfig.from_options(options)
+    except AttributeError, KeyError, TypeError, ValueError:
+        return None
+
+
 @dataclass(frozen=True, slots=True)
 class ControlStatus:
     """What the entities show about control."""
@@ -795,6 +804,10 @@ class ControlStatus:
     outdoor_now: float | None = None
     outdoor_source: str | None = None
     outdoor_mean_hours: float | None = None
+    # I15.2: the outdoor temperature the curve would use now, whether control decides or not —
+    # followed at every step, control off too — for the Boiler page's "where we are" while
+    # control does not set the water, °C.
+    outdoor_effective: float | None = None
     activation_at: float | None = None  # when VT's central boiler's activation delay ends
     # X8, the relay path (R15): the relay as seen ("on", "off", "other", "unreachable"), where
     # the command stands with it (``core.relay.RelayCheck``), whether the boiler shows it heats
@@ -1603,38 +1616,44 @@ class ControlUnit:
 
     def blockers(self, now: float) -> tuple[str, ...]:
         """Why control may not run now (translation keys); empty when it may."""
-        config = self._coordinator.config
+        return self._blockers_with(self.options, self._coordinator.config, now)
+
+    def _blockers_with(
+        self, options: ControlOptions, config: EntryConfig, now: float
+    ) -> tuple[str, ...]:
+        """Why control may not run with these options, in the entry configuration they come
+        with — this run's own, or those a save stores (O1, I17.3): the configuration's blockers,
+        what Home Assistant, VT and the devices say of them now, then this run's own."""
         found = config_blockers(
-            self.options,
+            options,
             config.installation,
             config.shared_signals,
             signals=config.signals,
             others=config.watched_entities,
         )
-        if (missing := self._integration_missing()) is not None:
+        if (missing := self._integration_missing(options)) is not None:
             found.append(missing)
-        found += self._relay_blockers()
-        if any(through_cloud(self._hass, entity) for entity in writer_entities(self.options)):
+        found += self._relay_blockers(options)
+        if any(through_cloud(self._hass, entity) for entity in writer_entities(options)):
             found.append("write_through_cloud")
-        if self._targets_used_by_zone():
+        if self._targets_used_by_zone(options):
             found.append("entity_used_by_zone")
-        found += self._vt_blockers(now)
-        found += self._setpoint_entity_blockers()
+        found += self._vt_blockers(options, config)
+        found += self._setpoint_entity_blockers(options)
         found += self._run_blockers(now)
         return tuple(found)
 
-    def _vt_blockers(self, now: float) -> list[str]:
+    def _vt_blockers(self, options: ControlOptions, config: EntryConfig) -> list[str]:
         """What VT and Home Assistant say now: VT too old, rooms that sit on the boiler's
         thermostat, Home Assistant starting, VT's central boiler and its helper (I12). The rooms
         are VT's own (I12.11), so none can be of another kind. The monitoring period holds
         nothing back: control may be switched on from the first day (the user's decision of
-        2026-10-08); the monitor's verdict is advice shown beside it."""
-        config = self._coordinator.config
+        2026-10-08); the boiler diagnosis is not read here (I15.3)."""
         found: list[str] = []
         link = self._coordinator.link
         if link.vt_too_old():
             found.append("vt_too_old")  # I12.6: update VT
-        if link.zones_on_boiler_thermostat([*config.signals.values(), *self.options.entities]):
+        if link.zones_on_boiler_thermostat([*config.signals.values(), *options.entities]):
             # X5.19: it would ask for heat whenever the flame burns; VT's entries are read at
             # every step, as VT can be reconfigured without the options changing.
             found.append("zone_on_boiler_thermostat")
@@ -1642,15 +1661,15 @@ class ControlUnit:
             # VT starts its thermostats only once Home Assistant has started; `is_running` is
             # already true while it starts.
             found.append("ha_starting")
-        return found + self._vt_boiler_blockers()
+        return found + self._vt_boiler_blockers(options)
 
-    def _vt_boiler_blockers(self) -> list[str]:
+    def _vt_boiler_blockers(self, options: ControlOptions) -> list[str]:
         """I12: the helper picked exists — whether it is an ``input_boolean`` is the
         configuration's own blocker; while Home Assistant starts, its helpers may not be set up
         yet, which "Home Assistant is starting" covers; VT's central boiler is set, its commands
         switching the helper alone (two controllers otherwise); its settings known — VT hands
         them over with its thermostats, only once it starts them (transient)."""
-        helper = self.options.vt_boiler_helper
+        helper = options.vt_boiler_helper
         found: list[str] = []
         running = self._hass.state is CoreState.running
         if helper and running and self._hass.states.get(helper) is None:
@@ -1773,17 +1792,17 @@ class ControlUnit:
             translation_placeholders={"entity": target, "helper": helper},
         )
 
-    def _setpoint_entity_blockers(self) -> list[str]:
+    def _setpoint_entity_blockers(self, options: ControlOptions) -> list[str]:
         """The setpoint entity's unit, grid and range (P-15)."""
         found: list[str] = []
-        if self._unit_not_supported():
+        if self._unit_not_supported(options):
             found.append("setpoint_unit_not_supported")  # its range cannot be checked either
         else:
-            grid = self._grid()
+            grid = self._grid(options)
             if grid is not None and grid.too_coarse:
                 # A value on so coarse a grid could read back beyond the tolerance (P-15).
                 found.append("setpoint_step_too_coarse")
-            if self._outside_entity_range(grid):
+            if self._outside_entity_range(options, grid):
                 found.append("setpoint_outside_entity_range")
         return found
 
@@ -1811,23 +1830,22 @@ class ControlUnit:
                 found.append(cause)
         return found
 
-    def _targets_used_by_zone(self) -> bool:
+    def _targets_used_by_zone(self, options: ControlOptions) -> bool:
         """PB-54: on the entity path, a setpoint entity, heating switch or external-control
         switch that a VT thermostat drives for a room (read at every step, as VT can be
         reconfigured without the options changing)."""
-        options = self.options
         if options.write_path is not WritePath.ENTITY:
             return False
         targets = (options.setpoint_entity, options.ch_entity, options.hand_back_entity)
         link = self._coordinator.link
         return any(target and link.relay_used_by_zone(target) for target in targets)
 
-    def _relay_blockers(self) -> list[str]:
+    def _relay_blockers(self, options: ControlOptions) -> list[str]:
         """R2 at run time: a relay a VT zone drives (VT can be reconfigured without the options
         changing), one of the boiler's gateway integration or of VT, and a boiler thermostat
         entity that cannot be set to both heat and off (where its modes are known)."""
-        relay = self.options.relay.entity
-        if not self._relay_path or not relay:
+        relay = options.relay.entity
+        if options.write_path is not WritePath.RELAY or not relay:
             return []
         found: list[str] = []
         if self._coordinator.link.relay_used_by_zone(relay):
@@ -1840,14 +1858,14 @@ class ControlUnit:
                 found.append("relay_climate_modes")
         return found
 
-    def _integration_missing(self) -> str | None:
+    def _integration_missing(self, options: ControlOptions) -> str | None:
         """X5.5 (P-69): the integration a gateway path writes through is gone or disabled — the
         ``opentherm_gw`` entry of the gateway picked, or every MQTT entry. One merely not loaded
         yet at a start is Home Assistant starting; one offline later fails its writes."""
-        path = self.options.write_path
+        path = options.write_path
         entries = self._hass.config_entries.async_entries
-        if path is WritePath.OPENTHERM_GW and self.options.gateway_id:
-            gateway = self.options.gateway_id
+        if path is WritePath.OPENTHERM_GW and options.gateway_id:
+            gateway = options.gateway_id
             if not any(
                 entry.disabled_by is None
                 for entry in entries(OPENTHERM_GW_DOMAIN, include_ignore=False)
@@ -1860,27 +1878,25 @@ class ControlUnit:
             return "mqtt_not_set_up"
         return None
 
-    def _grid(self) -> Grid | None:
+    def _grid(self, options: ControlOptions | None = None) -> Grid | None:
         """The setpoint entity's grid (P-15), on the entity path; ``None`` elsewhere or without
-        a step."""
-        options = self.options
+        a step. ``options``: this run's by default."""
+        options = self.options if options is None else options
         if options.write_path is not WritePath.ENTITY or not options.setpoint_entity:
             return None
         return read_grid(self._hass, options.setpoint_entity)
 
-    def _unit_not_supported(self) -> bool:
+    def _unit_not_supported(self, options: ControlOptions) -> bool:
         """A setpoint entity in a unit that is not a temperature: a value written would mean
         something else to it."""
-        options = self.options
         if options.write_path is not WritePath.ENTITY or not options.setpoint_entity:
             return False
         return temperature_unit_of(self._hass, options.setpoint_entity) is False
 
-    def _outside_entity_range(self, grid: Grid | None) -> bool:
+    def _outside_entity_range(self, options: ControlOptions, grid: Grid | None) -> bool:
         """A setpoint entity that would reject a value control may write (a limit, the low "off"
         value or the hand-back value), or has no value on its grid for it inside the limits
         (P-15): every write of it would fail."""
-        options = self.options
         if options.write_path is not WritePath.ENTITY or not options.setpoint_entity:
             return False
         low, high = read_bounds(self._hass, options.setpoint_entity)
@@ -1908,29 +1924,94 @@ class ControlUnit:
         """The blockers that refuse switching control on — in the settings, by an automation,
         by the switch: those that pass on their own are waited for instead, the change itself
         clears an internal error, and with control off, on is the second half of "off and on"."""
+        return self._refusing(self.blockers(now))
+
+    def _refusing(self, blockers: Sequence[str]) -> list[str]:
+        """Of these blockers, those that refuse switching on (``blockers_for_on``)."""
         passing = TRANSIENT_BLOCKERS | CLEARED_BY_SWITCHING
         if not self.enabled:
             passing |= CLEARED_BY_OFF_AND_ON
-        return [blocker for blocker in self.blockers(now) if blocker not in passing]
+        return [blocker for blocker in blockers if blocker not in passing]
 
-    async def async_keep_wish(self, enabled: bool) -> None:
+    async def async_switch_on(self, options: Mapping[str, Any]) -> list[str]:
+        """Control switched on — in the settings or by an automation — judged against
+        ``options``, the entry's options as they will be stored (O1, I17.3). Where this run runs
+        with them, and they are the ones stored, its own blockers judge and control is on at
+        once. Otherwise — the save changes them, or a save still settling has not reloaded the
+        entry yet — this run, its options being replaced, takes nothing: the same blockers
+        judge, for those options — their configuration's, and what Home Assistant, VT and the
+        devices say of them now — and the wish is kept for the reload's run, which judges again
+        before it takes the boiler, as after a restart. A run that is ending switches nothing.
+        The blockers that refuse it, the first shown; none where control was switched on or the
+        wish kept."""
+        if self.stopping:
+            return [CONTROL_RESTARTING]
+        now = dt_util.utcnow().timestamp()
+        running = reloaded_options(self._coordinator.options)
+        stored = reloaded_options(self._coordinator.config_entry.options)
+        if reloaded_options(options) == running == stored:
+            refused = self.blockers_for_on(now)
+            if not refused:
+                await self.async_set_enabled(True, now)
+                if not self.enabled:
+                    return [CONTROL_RESTARTING]  # its stop began while it waited
+            return refused
+        config = entry_config_of(options)
+        if config is None:
+            return ["no_write_path"]  # options that cannot be read control nothing
+        refused = self._refusing(self._blockers_with(config.control, config, now))
+        if refused:
+            return refused
+        if not await self.async_keep_wish(True):
+            return [CONTROL_RESTARTING]
+        return []
+
+    async def async_keep_wish(self, enabled: bool) -> bool:
         """The settings saved with other changes switch control: the reload that follows starts
         a new run, which takes the wish from the store and waits for its blockers as after a
-        restart; this run, on the options being replaced, does not act on it (I11.1)."""
+        restart; this run, on the options being replaced, does not act on it (I11.1). ``False``
+        where this run is ending: the wish could not be kept."""
         async with self._lock:
             if self._stopped or self._stopping:
-                return
+                return False
             self._next_wish = enabled
             await self._coordinator.async_save_control_now()
+            return True
+
+    @property
+    def wish(self) -> bool:
+        """The user's wish as it stands: one kept for the reload's run (I11.1), else whether
+        control is on."""
+        return self.enabled if self._next_wish is None else self._next_wish
+
+    async def _async_keep_off(self) -> None:
+        """O1 (I17.3): control switched off while this run is ending — a reload or a stop under
+        way, whose stop hands back what control held. The next run starts off: the wish is
+        handed to it in memory — the control store's last write may land after the next run
+        has read it — and written to the store while it still takes writes."""
+        self._next_wish = False
+        self._coordinator.hand_over_wish(False)
+        await self._coordinator.async_save_control_now()
 
     async def async_set_enabled(self, enabled: bool, now: float | None = None) -> bool:
         """Switch control on or off; switching off hands back at once. ``False`` where switching
         off made a hand-back attempt that did not get through (PB-39): it stays owed and is
-        retried every minute; ``True`` otherwise."""
+        retried every minute; ``True`` otherwise. Off while this run is ending is kept for the
+        next run, never lost; the latest wish wins over one kept for the reload's run."""
         failed_before = self._attempts_failed
+        if not enabled and self.stopping:
+            await self._async_keep_off()  # without waiting for the stop's hand-back
+            return True
         async with self._lock:
             self._restored = True
-            if self._stopped or self._stopping or enabled == self.enabled:
+            if self._stopped or self._stopping:
+                if not enabled:
+                    await self._async_keep_off()  # the stop began while this waited
+                return True
+            kept, self._next_wish = self._next_wish, None
+            if enabled == self.enabled:
+                if kept is not None and kept != enabled:
+                    await self._coordinator.async_save_control_now()  # the kept wish taken back
                 return True
             now = dt_util.utcnow().timestamp() if now is None else now
             self.enabled = enabled
@@ -2139,6 +2220,7 @@ class ControlUnit:
             outdoor_now=session.loop.control.outdoor.current,
             outdoor_source=session.loop.control.outdoor.source.value,
             outdoor_mean_hours=self._outdoor_hours,
+            outdoor_effective=session.loop.control.outdoor.effective,
             activation_at=self._vt_delay_end(now),
             relay_state=relay_state,
             relay_check=relay_shown,
@@ -2508,10 +2590,9 @@ class ControlUnit:
             translation_key=f"{OUTDOOR_LOST_ISSUE}_{source.value}",
             translation_placeholders={
                 **({"until": until} if until is not None else {}),
-                # I14.13: the cold day's outdoor temperature in Home Assistant's unit, and the
-                # makers' usual stand-in beside it (research/2026-11-30-deep-control-values.md, 6).
+                # I14.13: the cold day's outdoor temperature in Home Assistant's unit; the makers'
+                # usual stand-in (0 °C) is in the user guide (I15.5).
                 "cold_day_outdoor": format_temperature(CURVE_REFERENCE_OUTDOOR_C, self._system),
-                "makers_outdoor": format_temperature(MAKERS_LOST_OUTDOOR_C, self._system),
             },
         )
 
@@ -3212,7 +3293,7 @@ class ControlUnit:
         one: without a limit only availability counts. The OTGW firmware over MQTT turns every
         entity unavailable within about 90 s of dropping off (its availability topic); a broken
         link between its ESP and its PIC is not seen through Home Assistant at all — its values
-        only freeze (Q3.6), which the freshness option's text says.
+        only freeze (Q3.6).
         """
         if self._relay_path:
             return True

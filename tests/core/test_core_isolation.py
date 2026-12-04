@@ -87,7 +87,7 @@ def test_core_imports_without_home_assistant_in_a_fresh_process() -> None:
 # Review question 11: bounded learning (principle 13) covers what control uses — the comfort
 # correction; the building model feeds the monitor only. These core modules hold it or feed on
 # it; control's core must reach none of them, directly or through another module.
-BUILDING_MODEL = frozenset({"building", "analysis", "daily", "verdict", "monitor"})
+BUILDING_MODEL = frozenset({"building", "analysis", "daily", "diagnosis", "monitor"})
 CONTROL_CORE = ("controller", "loop", "limits", "demand")
 
 

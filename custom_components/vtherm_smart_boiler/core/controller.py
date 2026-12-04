@@ -141,7 +141,7 @@ from .curve import (
 )
 from .demand import Demand, boiler_demand, zone_wants_heat
 from .limits import FlowLimits, LimitCode, install_cap, limit_flow
-from .readings import ZONE_OPEN, ZoneState
+from .readings import READING_TOLERANCE_K, ZONE_OPEN, ZoneState
 from .zone_watch import ZoneWatch, follow_zones, graced, in_recognition, unjudged_since
 
 HOUR = 3600.0
@@ -168,13 +168,19 @@ OUTAGE_BACK_S = 60.0  # provisional, K4
 # it again every few minutes (Adnan 2013: a longer confirmation after a repeat; provisional, K4).
 OUTAGE_REPEAT_S = 3600.0
 OUTAGE_BACK_REPEAT_S = 600.0
-# I12.23 (the user's decision of 2026-11-28, from the literature; provisional, K4): VT's central
-# boiler drops for 0.1–5 s at a TPI cycle's boundary, as one room's valve closes just before
-# another's opens (J4 on qas 01ef0a6: 5 of 16 burner stops in 12 h with VT's 5-minute cycle). Its
-# "off" is followed once it has held this long — six times the longest drop seen, shorter than a
-# valve's travel, far below a boiler's anti-cycle wait; its "on" at once. A fault, a lost link,
-# control switched off and VT's decision unknown are never held.
-VT_OFF_HOLD_S = 30.0
+# I12.23, I17.1 (the owner's decision of 2026-12-03: "agreed to 2 min"; provisional, K4): VT's
+# central boiler drops at a TPI cycle's boundary, as one room's valve closes just before another's
+# opens. Its "off" is followed once it has held this long; its "on" at once.
+# - J4 on qas 01ef0a6 (F24): drops under 5 s caused 5 of 16 burner stops in 12 h at VT's 5-min
+#   cycle, and drops of 9–27 s 23 of 52 in a day at its 15-min cycle — the 30 s of I12.23.
+# - J4 on qas 9924a54 (VT's 15-min cycle): VT's helper went off 96 times a day; 75 offs lasted 30 s
+#   or more and 67 of them stopped the burner after the 30-s hold. 2 minutes would have bridged
+#   59 of those 67 stops (how many would then have burned on was not measured).
+# - The cost: up to 2 minutes of heating after the rooms stop calling, while the rooms' thermal
+#   valve actuators take 2–4 minutes to close anyway (the owner's reasoning); still below a
+#   boiler's anti-cycle wait (3 min with most makers, ``core.alarms``).
+# A boiler fault, a lost link, control switched off and VT's decision unknown are never held.
+VT_OFF_HOLD_S = 120.0
 # The blocker "Home Assistant is starting": it does not stop a command kept or restored in the
 # recognition period, which it keeps from ending (decision 3).
 HA_STARTING = "ha_starting"
@@ -1083,9 +1089,10 @@ def _judged(inputs: ControlInputs, config: ControlConfig) -> list[ZoneState]:
 
 
 def is_short(zone: ZoneState) -> bool:
-    """Fully open and short of VT's setpoint by at least ``SHORT_K``."""
+    """Fully open and short of VT's setpoint by at least ``SHORT_K``, as read: a deficit of 0.3
+    in readings of a tenth counts, whatever the rounding (``READING_TOLERANCE_K``, I16.1)."""
     deficit = zone.deficit
-    return _saturated(zone) and deficit is not None and deficit >= SHORT_K
+    return _saturated(zone) and deficit is not None and deficit >= SHORT_K - READING_TOLERANCE_K
 
 
 def _short_zones(inputs: ControlInputs, config: ControlConfig) -> tuple[str, ...]:
@@ -1224,7 +1231,8 @@ def _above(
     now = inputs.now
     correction = state.correction
     too_warm = any(
-        _taking_heat(z) and z.deficit is not None and z.deficit < -OVERHEAT_K for z in found.judged
+        _taking_heat(z) and z.deficit is not None and z.deficit < -OVERHEAT_K - READING_TOLERANCE_K
+        for z in found.judged
     )
     opened = [z for z in found.known if z.demand is not None]  # no opening: never blocks the fall
     satisfied = bool(opened) and all(z.demand is not None and z.demand < SATISFIED for z in opened)

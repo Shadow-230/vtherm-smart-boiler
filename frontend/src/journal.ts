@@ -3,6 +3,7 @@
 // axis. The entries are the plugin's own; nothing is decided here.
 import { dayOfMonth, nextMidnight } from "./time";
 import { clock } from "./timeline";
+import type { Why } from "./why";
 
 export const HOUR_MS = 3600000;
 export const DAY_MS = 24 * HOUR_MS;
@@ -32,6 +33,8 @@ export interface JournalEntry {
   previous?: number;
   subject?: string;
   level?: string;
+  /** I16.2: an event's evidence, kept when it came on. */
+  why?: Why;
 }
 
 export interface JournalAnswer {

@@ -1,8 +1,8 @@
-"""J4's scenario for the Boiler page's sidebar settings (I14.22, plan-0.2-i14.md), on the gateway
-instance: saved with control on, the page takes its new title, icon and audience at once — read
-back from Home Assistant's own list of panels (``get_panels``) — with no reload of the entry and
-no hand-back; the defaults saved back the same way. The bench did not check it (J4 on qas
-478f7da).
+"""J4's scenario for the Boiler page in the sidebar (I14.22; I15.4, the owner's decision 7 of
+2026-11-30: the page is no setting), on the gateway instance: with control on, the page's switch
+alone takes the page out of the sidebar and puts it back — as Home Assistant lists its panels
+(``get_panels``) — with no reload of the entry and no hand-back; the page keeps its own name
+and icon, for everyone.
 
 Usage: HA_INSTANCE=1 scripts/env.sh python devenv/j4/sidebar.py P3
 """
@@ -16,13 +16,11 @@ from typing import Any
 
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
 from run import SCENARIOS, Run, main
-from walk import save_options
 
 PANEL = "vtherm-smart-boiler"  # the page's address (the plugin's ``panel.PANEL_URL_PATH``)
-ITEM = ("sidebar",)  # the options' item "Boiler page in the sidebar"
-SETTINGS = {"title": "J4 Boiler", "icon": "mdi:fire", "admins_only": True}
-DEFAULTS = {"title": None, "icon": None, "admins_only": False}  # empty: the page's own
-SETTLE_S = 10.0  # the save applies the settings at once; a little for the frontend's event
+ICON = "mdi:water-boiler"  # the page's own icon (the plugin's ``panel.PANEL_ICON``)
+SWITCH = "sidebar_page"  # the switch "Page in the sidebar", by its translation key
+SETTLE_S = 10.0  # the switch applies at once; a little for the frontend's event
 
 
 async def panel(r: Run) -> dict[str, Any] | None:
@@ -38,11 +36,11 @@ def shown(found: dict[str, Any] | None) -> tuple[Any, Any, Any]:
     return found.get("title"), found.get("icon"), found.get("require_admin")
 
 
-async def _saved_without_a_reload(r: Run, entry_id: str, changes: dict[str, Any], what: str):
-    """``changes`` saved in the sidebar item while control holds the boiler; the page as listed
-    after, with what the save did to control checked: no reload, no hand-back."""
+async def _switched(r: Run, entity_id: str, on: bool, what: str) -> dict[str, Any] | None:
+    """The page's switch turned ``on`` or off while control holds the boiler; the page as
+    listed after, with what the switch did to control checked: no reload, no hand-back."""
     t = time.time()
-    await save_options(r.ha.rest, entry_id, changes, ITEM, required=list(changes))
+    await r.ha.call("switch", "turn_on" if on else "turn_off", entity_id=entity_id)
     await r.ha.wait(SETTLE_S)
     kinds = await r.journal(t)
     r.check(
@@ -58,21 +56,24 @@ async def _saved_without_a_reload(r: Run, entry_id: str, changes: dict[str, Any]
 
 
 async def P3(r: Run):
-    """I14.22: the Boiler page's sidebar settings saved with control on — the title, the icon
-    and "administrators only" taken at once, as Home Assistant lists its panels (get_panels),
-    with no reload and no hand-back; the defaults saved back the same way"""
-    entry_id = (await r.ha.entry("vtherm_smart_boiler"))["entry_id"]
+    """I15.4: the Boiler page's switch alone takes the page out of the sidebar and puts it back
+    with control on — as Home Assistant lists its panels (get_panels) — with no reload and no
+    hand-back; the page keeps its own name and icon, for everyone"""
     before = await panel(r)
     r.check(before is not None, f"the page is in the sidebar: {shown(before)}")
+    r.check(shown(before)[1:] == (ICON, False), f"its own icon, for everyone: {shown(before)}")
+    page = r.ent.get(SWITCH)
+    if page is None:
+        r.check(False, f"the switch {SWITCH} is registered")
+        return
     await r.switch(True)
     await r.ha.wait(60)
     r.check(await r.override(), "control holds the boiler")
     try:
-        after = await _saved_without_a_reload(r, entry_id, SETTINGS, "saved")
-        wanted = (SETTINGS["title"], SETTINGS["icon"], SETTINGS["admins_only"])
-        r.check(shown(after) == wanted, f"the page as saved: {shown(after)}")
+        hidden = await _switched(r, page, False, "hidden")
+        r.check(hidden is None, f"the page out of the sidebar: {shown(hidden)}")
     finally:
-        back = await _saved_without_a_reload(r, entry_id, DEFAULTS, "back to the defaults")
+        back = await _switched(r, page, True, "shown again")
         r.check(shown(back) == shown(before), f"the page as before: {shown(back)}")
         await r.switch(False)
         await r.ha.wait(10)
