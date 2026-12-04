@@ -1,11 +1,13 @@
 """T3 of the device templates (``docs/en/development/plans/plan-device-templates-2.md``): the
 shipped files in ``device_templates/`` load and pass their check, and each says what the code's
 own tables and constants say today — the ones the later steps replace —, so the two cannot drift
-apart. A file the check refuses, or cannot read, is left out and told."""
+apart. A file the check refuses, or cannot read, is left out and told. The cards in
+``device-connections.md``, in English and in Polish, show each file as it is."""
 
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -551,3 +553,38 @@ def test_two_files_that_give_one_route_are_both_left_out(tmp_path: Path) -> None
         ("other_entity.yaml", f"{dt.ROUTE_IDS_NOT_UNIQUE}: other_entity"),
     ]
     assert loaded.control_modes("other_entity") == ("monitor",)
+
+
+# --- The cards in device-connections.md (the plan's T3) -----------------------------------------
+
+CARD_DOCUMENTS = {
+    language: ROOT / f"docs/{language}/specification/device-connections.md"
+    for language in ("en", "pl")
+}
+
+
+def _cards(path: Path) -> dict[str, Any]:
+    """The YAML blocks of a document's section 5, "The cards", each by its ``id``."""
+    text = path.read_text(encoding="utf-8")
+    start = text.index("\n## 5. ")
+    end = text.index("\n## ", start + 1)
+    blocks = re.findall(r"^```yaml\n(.*?)^```$", text[start:end], flags=re.DOTALL | re.MULTILINE)
+    cards: dict[str, Any] = {}
+    for block in blocks:
+        card = yaml.safe_load(block)
+        assert card["id"] not in cards, (path.name, card["id"])
+        cards[card["id"]] = card
+    return cards
+
+
+@pytest.mark.parametrize("language", sorted(CARD_DOCUMENTS))
+def test_each_card_is_its_device_file(language: str) -> None:
+    """One card per shipped file, each with the file's fields and values exactly, in both
+    languages: a file changed without its cards, or a card without its file, fails here. Each
+    card also passes the check and gives the template the plugin loads."""
+    cards = _cards(CARD_DOCUMENTS[language])
+    assert sorted(cards) == sorted(template.id for template in LOADED.templates)
+    for template in LOADED.templates:
+        name = f"{template.id}{loader.SUFFIX}"
+        assert cards[template.id] == _shipped(name), (language, name)
+        assert loader.check_template(cards[template.id], name) == template, (language, name)
