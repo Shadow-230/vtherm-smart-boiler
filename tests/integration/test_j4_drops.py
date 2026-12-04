@@ -20,13 +20,18 @@ night, the wall thermostat set to call (L34)."""
 
 from __future__ import annotations
 
+import asyncio
 import sys
 import time
+from collections.abc import Callable
 from datetime import datetime
 from itertools import pairwise
-from typing import Any
+from types import SimpleNamespace
+from typing import Any, cast
 
 import pytest
+from homeassistant.const import EVENT_CALL_SERVICE
+from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
 from .j4_inprocess import InProcessHA, Runs, in_sequence, passed, runner  # noqa: F401
@@ -91,6 +96,39 @@ async def test_d5_after_d4_and_c6_counts_its_own_drops(
         gaps = [b - a for a, b in pairwise(times)]
         assert gaps, kind
         assert max(gaps) <= 40.0, (kind, max(gaps))
+
+
+async def test_the_runner_s_log_keeps_the_order_of_the_calls(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The gateway's commands logged as Home Assistant fires them: at once, in their order,
+    whatever its executor does. A listener Home Assistant runs in its executor logs each one
+    later, from several threads, in any order — D4's hand-back ``CS=<lowest>``, ``CH=1``,
+    ``CS=0`` was logged once as ``CH=1``, ``CS=0``, ``CS=<lowest>`` on a busy CI runner, and its
+    "last three" check failed with the plugin's own order right. Here the executor runs its jobs
+    only afterwards, the last first, as a busy machine may."""
+    ha = InProcessHA(cast(Any, SimpleNamespace(hass=hass)), None, None)
+    held: list[tuple[asyncio.Future[Any], Callable[[], Any]]] = []
+
+    def later(_executor: Any, func: Callable[..., Any], *args: Any) -> asyncio.Future[Any]:
+        future = hass.loop.create_future()
+        held.append((future, lambda: func(*args)))
+        return future
+
+    with monkeypatch.context() as patched:
+        patched.setattr(hass.loop, "run_in_executor", later)
+        for service, data in (
+            ("set_control_setpoint", {"temperature": LOWEST}),
+            ("set_central_heating_ovrd", {"ch_override": True}),
+            ("set_control_setpoint", {"temperature": 0}),
+        ):
+            hass.bus.async_fire(
+                EVENT_CALL_SERVICE,
+                {"domain": "opentherm_gw", "service": service, "service_data": data},
+            )
+    for future, job in reversed(held):
+        future.set_result(job())
+    assert [(k, v) for _t, k, v in ha.gw] == [("setpoint", LOWEST), ("ch", True), ("setpoint", 0)]
 
 
 async def test_d5_inherits_the_day_s_rewrite_d4_spent(

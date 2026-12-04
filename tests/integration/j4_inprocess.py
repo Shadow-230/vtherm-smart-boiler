@@ -23,7 +23,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 from homeassistant.const import EVENT_CALL_SERVICE
-from homeassistant.core import Event, HomeAssistant
+from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
@@ -141,11 +141,16 @@ class InProcessHA:
         )
         return self.hass.auth.async_create_access_token(refresh)
 
+    @callback
     def _on_call(self, event: Event) -> None:
+        """Each call logged as Home Assistant fires it, in the event loop: in the order the
+        plugin made them. A plain function would run in Home Assistant's executor, each call
+        logged later from one of its threads, in any order — on a busy CI runner D4's hand-back
+        was logged once as ``CH=1``, ``CS=0``, ``CS=<lowest>``."""
         data = event.data
-        # The rig's clock, as the runner's ``time.time()`` reads it: inside Home Assistant's
-        # listener ``time.time()`` read the real time, not the frozen one, so every call looked
-        # later than any moment the runner took (found with D4, C6 and D5 in sequence, I17.4).
+        # The rig's clock, as the runner's ``time.time()`` reads it: in the executor's threads
+        # ``time.time()`` read the real time, not the frozen one, so every call looked later
+        # than any moment the runner took (found with D4, C6 and D5 in sequence, I17.4).
         now = dt_util.utcnow().timestamp()
         service_data = dict(data.get("service_data") or {})
         self.calls.append((now, data.get("domain"), data.get("service"), service_data))
