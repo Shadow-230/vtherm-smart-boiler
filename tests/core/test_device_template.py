@@ -1,0 +1,442 @@
+"""T3 of the device templates: the rules a device's file must meet (``core.device_template``),
+each with a file it refuses, and the checked file as a read-only object."""
+
+from __future__ import annotations
+
+import copy
+from collections.abc import Callable
+from typing import Any
+
+import pytest
+
+from custom_components.vtherm_smart_boiler.core import device_template as dt
+
+# Files as the loader's schema hands them over (its defaults filled in), one per kind of route.
+GATEWAY: dict[str, Any] = {
+    "schema_version": 1,
+    "id": "gateway",
+    "name_key": "selector.device_template.options.gateway",
+    "protocol": "opentherm",
+    "behaviour": {
+        "topologies": ["gateway_standalone", "gateway_with_thermostat"],
+        "setpoint": {
+            "write_type": "expiring",
+            "fixed": True,
+            "expires_after_s": 60,
+            "repeat_every_s": 30,
+            "min_c": 8,
+            "zero_releases": True,
+        },
+        "ch": {"write_type": "held", "fixed": True, "repeat_every_s": 30,
+               "off_method": "gateway_flag"},
+        "hand_back": {"method": "gateway_release", "confirmed_by": "separate_read_back"},
+        "on_ha_stop": {"effect": "setpoint_lapses", "within_s": 60},
+        "dhw": {"write": "none", "active_source": "status_bit", "enable_kept_by": "unknown",
+                "flow_during_draw": "unknown"},
+    },
+    "access": [
+        {
+            "id": "by_service",
+            "verified": "documents",
+            "boiler_class": "flow_setpoint",
+            "control_modes": ["full", "monitor"],
+            "setup_fields": ["gateway_id"],
+            "transport": {
+                "type": "service",
+                "domain": "gateway",
+                "setpoint_command": "set_setpoint",
+                "ch_command": "set_heating",
+                "reachable_by": "read_back",
+            },
+            "readings": {"report_mode": "periodic", "zero_rule": "gateway"},
+            "suggest": {"by": "registry_unique_id",
+                        "keys": {"flame": {"domain": "binary_sensor", "key": "flame_on"}}},
+            "texts": {"hint": "selector.signal_hint.options.by_service"},
+        },
+        {
+            "id": "by_mqtt",
+            "verified": "none",
+            "boiler_class": "flow_setpoint",
+            "control_modes": ["full", "monitor"],
+            "setup_fields": ["mqtt_top", "mqtt_node"],
+            "transport": {
+                "type": "mqtt",
+                "command_topic": "{mqtt_top}/set/{mqtt_node}/{command}",
+                "setpoint_command": "setpoint",
+                "ch_command": "heating",
+                "payloads": {"setpoint_decimals": 1, "ch_on": "1", "ch_off": "0"},
+                "reachable_by": "read_back",
+            },
+            "readings": {
+                "report_mode": "on_change",
+                "listen_prefix": "{mqtt_top}/value/{mqtt_node}",
+                "listen": {"flow": "Tflow", "dhw_setpoint": "Tdhwset"},
+            },
+            "suggest": {"by": "mqtt_topic", "keys": {"dhw_setpoint_control": "dhw_setpoint"}},
+        },
+    ],
+}  # fmt: skip
+EXPIRING_ENTITY: dict[str, Any] = {
+    "schema_version": 1,
+    "id": "lapsing",
+    "name_key": "selector.connection.options.lapsing",
+    "protocol": "ems",
+    "behaviour": {
+        "topologies": ["virtual"],
+        "setpoint": {"write_type": "expiring", "fixed": True, "expires_after_s": 60,
+                     "repeat_every_s": 30},
+        "ch": {"write_type": "unknown", "off_method": "setpoint", "off_setpoint_c": 0,
+               "falls_back_s": 60},
+        "hand_back": {"method": "timeout", "timeout_s": 60, "confirmed_by": "entity_read_back"},
+        "on_ha_stop": {"effect": "setpoint_lapses", "within_s": 60},
+        "dhw": {"write": "none", "active_source": "entity", "enable_kept_by": "device",
+                "flow_during_draw": "unknown"},
+    },
+    "access": [
+        {
+            "id": "lapsing",
+            "verified": "documents",
+            "boiler_class": "flow_setpoint",
+            "control_modes": ["full", "monitor"],
+            "setup_fields": ["ems_esp_base"],
+            "transport": {"type": "entity"},
+            "readings": {
+                "report_mode": "periodic",
+                "listen_prefix": "{ems_esp_base}",
+                "listen": {"*": ["data", "data_dhw"]},
+            },
+        }
+    ],
+}  # fmt: skip
+ENTITY: dict[str, Any] = {
+    "schema_version": 1,
+    "id": "entity",
+    "name_key": "selector.connection.options.entity",
+    "protocol": "unknown",
+    "behaviour": {
+        "topologies": ["gateway_standalone", "gateway_with_thermostat", "virtual"],
+        "setpoint": {"write_type": "unknown"},
+        "ch": {"write_type": "unknown", "off_method": "switch"},
+        "hand_back": {"confirmed_by": "entity_read_back"},
+        "on_ha_stop": {"effect": "unknown"},
+        "dhw": {"write": "none", "active_source": "entity", "enable_kept_by": "unknown",
+                "flow_during_draw": "unknown"},
+    },
+    "access": [
+        {
+            "id": "entity",
+            "verified": "none",
+            "boiler_class": "by_mode",
+            "control_modes": ["full", "monitor"],
+            "transport": {"type": "entity"},
+            "readings": {"report_mode": "unknown"},
+        }
+    ],
+}  # fmt: skip
+RELAY: dict[str, Any] = {
+    "schema_version": 1,
+    "id": "relay",
+    "name_key": "selector.connection.options.relay",
+    "protocol": "on_off",
+    "behaviour": {
+        "ch": {"off_method": "relay"},
+        "hand_back": {"method": "relay_rest", "confirmed_by": "relay_state"},
+        "on_ha_stop": {"effect": "stays"},
+        "dhw": {"write": "none", "active_source": "none", "enable_kept_by": "unknown",
+                "flow_during_draw": "unknown"},
+    },
+    "access": [
+        {
+            "id": "relay",
+            "verified": "simulator",
+            "boiler_class": "on_off",
+            "control_modes": ["on_off", "monitor"],
+            "transport": {"type": "relay"},
+            "readings": {"report_mode": "unknown"},
+        }
+    ],
+}  # fmt: skip
+READ_ONLY: dict[str, Any] = {
+    "schema_version": 1,
+    "id": "read_only",
+    "name_key": "selector.connection.options.read_only",
+    "protocol": "unknown",
+    "behaviour": {"dhw": {"write": "none", "active_source": "entity", "enable_kept_by": "unknown",
+                          "flow_during_draw": "unknown"}},
+    "access": [
+        {
+            "id": "read_only",
+            "verified": "none",
+            "boiler_class": "read_only",
+            "control_modes": ["monitor"],
+            "transport": {"type": "none"},
+            "readings": {"report_mode": "unknown"},
+        }
+    ],
+}  # fmt: skip
+VALID = {
+    "gateway": GATEWAY,
+    "expiring_entity": EXPIRING_ENTITY,
+    "entity": ENTITY,
+    "relay": RELAY,
+    "read_only": READ_ONLY,
+}
+
+
+@pytest.mark.parametrize("name", VALID)
+def test_each_kind_of_route_passes(name: str) -> None:
+    assert dt.problems(VALID[name]) == []
+
+
+def _rules(base: dict[str, Any], change: Callable[[dict[str, Any]], None]) -> set[str]:
+    data = copy.deepcopy(base)
+    change(data)
+    return {problem.split(":")[0] for problem in dt.problems(data)}
+
+
+def _set(path: str, value: Any) -> Callable[[dict[str, Any]], None]:
+    """A change: the value at a dotted path (a number: an item of a list); ``None`` removes it."""
+
+    def change(data: dict[str, Any]) -> None:
+        *parents, last = path.split(".")
+        node: Any = data
+        for part in parents:
+            node = node[int(part)] if part.isdigit() else node[part]
+        if value is None:
+            del node[last]
+        else:
+            node[last] = value
+
+    return change
+
+
+def _both(*changes: Callable[[dict[str, Any]], None]) -> Callable[[dict[str, Any]], None]:
+    def change(data: dict[str, Any]) -> None:
+        for each in changes:
+            each(data)
+
+    return change
+
+
+BEHAVIOUR = "behaviour"
+SETPOINT = "behaviour.setpoint"
+CH = "behaviour.ch"
+HAND_BACK = "behaviour.hand_back"
+ROUTE = "access.0"
+MQTT = "access.1"
+
+# Each rule, and files it refuses: the base, the change.
+REFUSED: list[tuple[str, dict[str, Any], Callable[[dict[str, Any]], None]]] = [
+    # Write types only expiring or held: "unknown" leaves it to the user, never fixed.
+    (dt.WRITE_TYPE_NOT_ALLOWED, GATEWAY, _set(f"{SETPOINT}.write_type", "persistent")),
+    (dt.WRITE_TYPE_NOT_ALLOWED, ENTITY, _set(f"{CH}.write_type", "persistent")),
+    (dt.WRITE_TYPE_NOT_ALLOWED, ENTITY, _set(f"{SETPOINT}.fixed", True)),
+    (dt.WRITE_TYPE_NOT_ALLOWED, ENTITY, _set(f"{SETPOINT}.write_type", "stored")),
+    # A lapsing value: its lapse and repeat given, at least two repeats per lapse.
+    (dt.EXPIRING_NEEDS_TIMING, EXPIRING_ENTITY, _set(f"{SETPOINT}.expires_after_s", None)),
+    (dt.EXPIRING_NEEDS_TIMING, EXPIRING_ENTITY, _set(f"{SETPOINT}.repeat_every_s", None)),
+    (dt.REPEAT_TOO_SLOW, GATEWAY, _set(f"{SETPOINT}.repeat_every_s", 31)),
+    (dt.REPEAT_TOO_FAST, GATEWAY, _set(f"{CH}.repeat_every_s", 5)),
+    # 0 as the release: the device's lowest lapsing value given.
+    (dt.ZERO_RELEASE_NEEDS_MIN, GATEWAY, _set(f"{SETPOINT}.min_c", None)),
+    (dt.ZERO_RELEASE_NEEDS_MIN, ENTITY, _set(f"{SETPOINT}.zero_releases", True)),
+    # A timeout hand-back needs an expiring setpoint, and a timeout the code takes.
+    (dt.TIMEOUT_NEEDS_EXPIRING, ENTITY, _set(HAND_BACK, {"method": "timeout", "timeout_s": 60,
+                                                        "confirmed_by": "entity_read_back"})),
+    (dt.TIMEOUT_OUT_OF_BOUNDS, EXPIRING_ENTITY, _set(f"{HAND_BACK}.timeout_s", 30)),
+    (dt.TIMEOUT_OUT_OF_BOUNDS, EXPIRING_ENTITY, _set(f"{HAND_BACK}.timeout_s", 3601)),
+    (dt.TIMEOUT_OUT_OF_BOUNDS, EXPIRING_ENTITY, _set(f"{HAND_BACK}.timeout_s", None)),
+    # "Off" as a low setpoint only where the device falls back by itself, its setpoint lapsing.
+    (dt.OFF_SETPOINT_NEEDS_FALL_BACK, EXPIRING_ENTITY, _set(f"{CH}.falls_back_s", None)),
+    (dt.OFF_SETPOINT_NEEDS_FALL_BACK, EXPIRING_ENTITY, _set(f"{CH}.off_setpoint_c", None)),
+    (dt.OFF_SETPOINT_NEEDS_FALL_BACK, ENTITY, _set(CH, {"write_type": "unknown", "off_method":
+                                                        "setpoint", "off_setpoint_c": 0})),
+    (dt.OFF_SETPOINT_NEEDS_FALL_BACK, ENTITY, _set(f"{CH}.falls_back_s", 60)),
+    # A gateway flag as "off" needs the gateway's release and the thermostat terminals asked.
+    (dt.GATEWAY_FLAG_NEEDS_RELEASE, GATEWAY, _set(f"{HAND_BACK}.method", "value")),
+    (dt.GATEWAY_FLAG_NEEDS_TERMINALS, GATEWAY, _set(f"{BEHAVIOUR}.topologies", ["virtual"])),
+    (dt.GATEWAY_FLAG_NEEDS_TERMINALS, GATEWAY, _set(f"{BEHAVIOUR}.topologies", None)),
+    # Hot water is never written through a connection.
+    (dt.DHW_WRITE_NOT_NONE, ENTITY, _set(f"{BEHAVIOUR}.dhw.write", "setpoint")),
+    (dt.DHW_WRITE_NOT_NONE, ENTITY, _set(f"{BEHAVIOUR}.dhw", None)),
+    # What a stop of Home Assistant leads to agrees with how the setpoint is kept.
+    (dt.HA_STOP_CONTRADICTS, ENTITY, _set(f"{BEHAVIOUR}.on_ha_stop.effect", "setpoint_lapses")),
+    (dt.HA_STOP_CONTRADICTS, GATEWAY, _set(f"{BEHAVIOUR}.on_ha_stop.effect",
+                                           "held_until_restart")),
+    # One route per id.
+    (dt.ROUTE_IDS_NOT_UNIQUE, GATEWAY, _set(f"{MQTT}.id", "by_service")),
+    # Monitoring always offered; through a cloud, nothing else.
+    (dt.MONITOR_NOT_OFFERED, ENTITY, _set(f"{ROUTE}.control_modes", ["full"])),
+    (dt.CLOUD_ROUTE_CONTROLS, ENTITY, _set(f"{ROUTE}.link", "cloud")),
+    (dt.CLOUD_ROUTE_CONTROLS, READ_ONLY, _both(_set(f"{ROUTE}.link", "cloud"),
+                                               _set(f"{ROUTE}.transport.type", "entity"))),
+    # What a route offers suits how it writes.
+    (dt.MODES_NOT_FOR_TRANSPORT, READ_ONLY, _set(f"{ROUTE}.control_modes", ["full", "monitor"])),
+    (dt.MODES_NOT_FOR_TRANSPORT, RELAY, _set(f"{ROUTE}.boiler_class", "flow_setpoint")),
+    (dt.MODES_NOT_FOR_TRANSPORT, ENTITY, _set(f"{ROUTE}.control_modes", ["on_off", "monitor"])),
+    (dt.MODES_NOT_FOR_TRANSPORT, ENTITY, _set(f"{ROUTE}.boiler_class", "read_only")),
+    # Control needs its behaviour.
+    (dt.CONTROL_NEEDS_BEHAVIOUR, ENTITY, _set(HAND_BACK, None)),
+    (dt.CONTROL_NEEDS_BEHAVIOUR, ENTITY, _set(f"{BEHAVIOUR}.setpoint", None)),
+    (dt.CONTROL_NEEDS_BEHAVIOUR, RELAY, _set(f"{HAND_BACK}.method", "value")),
+    # A gateway's or a relay's own mechanism only through its own writer.
+    (dt.MECHANISM_NOT_FOR_TRANSPORT, ENTITY, _set(f"{HAND_BACK}.confirmed_by",
+                                                  "separate_read_back")),
+    (dt.MECHANISM_NOT_FOR_TRANSPORT, ENTITY, _set(f"{ROUTE}.transport.reachable_by",
+                                                  "read_back")),
+    (dt.MECHANISM_NOT_FOR_TRANSPORT, GATEWAY, _set(f"{ROUTE}.transport", {"type": "entity"})),
+    # The topologies a writer can control with (P-44).
+    (dt.TOPOLOGY_NOT_FOR_TRANSPORT, ENTITY, _set(f"{BEHAVIOUR}.topologies", [])),
+    (dt.TOPOLOGY_NOT_FOR_TRANSPORT, RELAY, _set(f"{BEHAVIOUR}.topologies", ["virtual"])),
+    # A writer's commands given, and only its own.
+    (dt.TRANSPORT_INCOMPLETE, GATEWAY, _set(f"{ROUTE}.transport.ch_command", None)),
+    (dt.TRANSPORT_INCOMPLETE, GATEWAY, _set(f"{MQTT}.transport.payloads", None)),
+    (dt.TRANSPORT_INCOMPLETE, ENTITY, _set(f"{ROUTE}.transport.domain", "number")),
+    # A topic names the route's own setup fields, and nothing else.
+    (dt.TOPIC_FIELD_UNKNOWN, GATEWAY, _set(f"{MQTT}.transport.command_topic",
+                                           "{mqtt_top}/set/{node}/{command}")),
+    (dt.TOPIC_FIELD_UNKNOWN, GATEWAY, _set(f"{MQTT}.transport.command_topic",
+                                           "{mqtt_top}/set/{mqtt_node}")),
+    (dt.TOPIC_FIELD_UNKNOWN, GATEWAY, _set(f"{MQTT}.transport.command_topic",
+                                           "{mqtt_top!r}/{command}")),
+    (dt.TOPIC_FIELD_UNKNOWN, GATEWAY, _set(f"{MQTT}.transport.command_topic",
+                                           "{mqtt_top/{command}")),
+    (dt.TOPIC_FIELD_UNKNOWN, EXPIRING_ENTITY, _set(f"{ROUTE}.readings.listen_prefix", "{base}")),
+    # What a route listens to: under a prefix, by signal, or every signal at once.
+    (dt.LISTEN_INVALID, EXPIRING_ENTITY, _set(f"{ROUTE}.readings.listen_prefix", None)),
+    (dt.LISTEN_INVALID, EXPIRING_ENTITY, _set(f"{ROUTE}.readings.listen", None)),
+    (dt.LISTEN_INVALID, EXPIRING_ENTITY, _set(f"{ROUTE}.readings.listen", {"*": "data"})),
+    (dt.LISTEN_INVALID, GATEWAY, _set(f"{MQTT}.readings.listen.flowing", "Tflow")),
+    # Suggestions by a finder the code has, from what it can read.
+    (dt.SUGGEST_INVALID, GATEWAY, _set(f"{MQTT}.suggest.keys", {"dhw_setpoint_control": "flame"})),
+    (dt.SUGGEST_INVALID, GATEWAY, _set(f"{ROUTE}.suggest.keys", {})),
+    (dt.SUGGEST_INVALID, EXPIRING_ENTITY, _set(f"{ROUTE}.suggest", {"by": "mqtt_topic"})),
+    (dt.SUGGEST_INVALID, ENTITY, _set(f"{ROUTE}.suggest", {"keys": {"flame": "flame"}})),
+    (dt.SUGGEST_INVALID, ENTITY, _set(f"{ROUTE}.suggest", {"by": "guess"})),
+]  # fmt: skip
+
+
+@pytest.mark.parametrize(("rule", "base", "change"), REFUSED)
+def test_each_rule_refuses_a_file(
+    rule: str, base: dict[str, Any], change: Callable[[dict[str, Any]], None]
+) -> None:
+    assert rule in _rules(base, change)
+
+
+def test_every_rule_has_a_refused_file() -> None:
+    assert set(dt.RULES) == {rule for rule, _base, _change in REFUSED}
+    assert len(set(dt.RULES)) == len(dt.RULES)
+
+
+def test_a_problem_says_where() -> None:
+    data = copy.deepcopy(GATEWAY)
+    data["behaviour"]["setpoint"]["write_type"] = "persistent"
+    assert "write_type_not_allowed: behaviour.setpoint.write_type" in dt.problems(data)
+
+
+def test_the_cloud_route_of_a_known_device_may_monitor() -> None:
+    """A route through a cloud is kept, for monitoring: no writer, monitoring only."""
+    data = copy.deepcopy(GATEWAY)
+    data["access"].append(
+        {
+            "id": "by_cloud",
+            "link": "cloud",
+            "verified": "none",
+            "boiler_class": "flow_setpoint",
+            "control_modes": ["monitor"],
+            "transport": {"type": "none"},
+            "readings": {"report_mode": "unknown"},
+        }
+    )
+    assert dt.problems(data) == []
+
+
+def test_the_template_is_read_only() -> None:
+    template = dt.template_from(GATEWAY)
+    assert template.id == "gateway"
+    assert template.protocol == "opentherm"
+    assert template.route_ids == ("by_service", "by_mqtt")
+    route = template.route("by_mqtt")
+    assert route is not None
+    assert route["transport"]["payloads"]["ch_on"] == "1"
+    assert template.route("nowhere") is None
+    assert template.behaviour["topologies"] == ("gateway_standalone", "gateway_with_thermostat")
+    with pytest.raises(TypeError):
+        template.behaviour["setpoint"]["min_c"] = 0  # type: ignore[index]
+    assert dt.template_from(READ_ONLY).behaviour["dhw"]["write"] == "none"
+    bare = {key: value for key, value in READ_ONLY.items() if key != "behaviour"}
+    assert dt.template_from(bare).behaviour == {}
+
+
+def test_the_texts_a_template_names() -> None:
+    assert dt.text_keys(dt.template_from(GATEWAY)) == (
+        "selector.device_template.options.gateway",
+        "selector.signal_hint.options.by_service",
+    )
+
+
+@pytest.mark.parametrize(
+    ("kind", "stored", "matches"),
+    [
+        ("service", "opentherm_gw", True),
+        ("mqtt", "otgw_mqtt", True),
+        ("entity", "entity", True),
+        ("relay", "relay", True),
+        ("entity", "opentherm_gw", False),
+        ("service", "entity", False),
+        ("none", "entity", False),
+        ("relay", None, True),
+        ("none", "", True),
+    ],
+)
+def test_a_stored_write_path_matches_the_route(kind: str, stored: object, matches: bool) -> None:
+    """One that does not leaves the entry at monitoring."""
+    assert dt.stored_path_matches({"transport": {"type": kind}}, stored) is matches
+
+
+def test_the_topics_a_route_listens_to() -> None:
+    by_signal = GATEWAY["access"][1]
+    setup = {"mqtt_top": "OTGW", "mqtt_node": "otgw-1"}
+    assert dt.listen_topics(by_signal, setup, ["flow", "flame"]) == {
+        "OTGW/value/otgw-1/Tflow": frozenset({"flow"})
+    }
+    every = EXPIRING_ENTITY["access"][0]
+    assert dt.listen_topics(every, {"ems_esp_base": "ems-esp"}, ["flow", "flame"]) == {
+        "ems-esp/data": frozenset({"flow", "flame"}),
+        "ems-esp/data_dhw": frozenset({"flow", "flame"}),
+    }
+    assert dt.listen_topics(every, {"ems_esp_base": "ems-esp"}, []) == {}
+    assert dt.listen_topics(by_signal, {"mqtt_top": "OTGW"}, ["flow"]) == {}  # no node
+    assert dt.listen_topics(GATEWAY["access"][0], setup, ["flow"]) == {}  # no prefix
+
+
+def test_the_labels_a_route_suggests_from() -> None:
+    assert dt.suggested_labels(GATEWAY["access"][1]) == {
+        "flow": "Tflow",
+        "dhw_setpoint": "Tdhwset",
+        "dhw_setpoint_control": "Tdhwset",
+    }
+    assert dt.suggested_labels(GATEWAY["access"][0]) == {}
+
+
+@pytest.mark.parametrize(
+    ("topic", "fields"),
+    [
+        ("{a}/set/{b}/{command}", frozenset({"a", "b", "command"})),
+        ("plain", frozenset()),
+        ("{a.b}", None),
+        ("{a[0]}", None),
+        ("{}", None),
+        ("{a:>5}", None),
+        ("{a!s}", None),
+        ("{a", None),
+    ],
+)
+def test_the_fields_a_topic_names(topic: str, fields: frozenset[str] | None) -> None:
+    assert dt.topic_fields(topic) == fields
+
+
+def test_a_number_is_never_a_boolean() -> None:
+    data = copy.deepcopy(EXPIRING_ENTITY)
+    data["behaviour"]["hand_back"]["timeout_s"] = True
+    assert dt.TIMEOUT_OUT_OF_BOUNDS in _rules(data, lambda _d: None)

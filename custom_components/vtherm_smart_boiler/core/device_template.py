@@ -1,0 +1,470 @@
+"""Device templates (T3 of ``docs/en/development/plans/plan-device-templates-2.md``): the rules a
+device's file must meet, and the checked file as a read-only object. Nothing uses them yet: the
+code's own tables still decide what each connection does.
+
+A file describes one device in three layers: its ``protocol``, its ``behaviour`` (how it keeps a
+setpoint, how it stops heating, how it gives the boiler back), and ``access``, the routes from Home
+Assistant to it. A route's ``id`` is the connection name an entry stores, so no entry moves. Values
+are in °C (``_c``) and seconds (``_s``); texts are translation keys, never text.
+
+The loader (``device_template_loader``) reads the YAML and checks each field's type and value with
+Home Assistant's schemas; this module applies the rules that tie fields together. A file that
+breaks one is not used. The rules never loosen a safety rule of the code: the water limits and the
+write guards are not fields, nothing is written to a boiler's memory, hot water is never written
+through a connection, and a route through a cloud monitors only.
+"""
+
+from __future__ import annotations
+
+import string
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
+from types import MappingProxyType
+from typing import Any
+
+from .guards import MIN_WRITE_INTERVAL_S
+from .hand_back import DEVICE_TIMEOUT_BOUNDS_S
+from .signals import Signal
+
+SCHEMA_VERSION = 1
+
+# The words each field may take (``docs/en/specification/device-connections.md`` §3).
+PROTOCOLS = frozenset({"opentherm", "ems", "ebus", "bsb", "on_off", "proprietary", "unknown"})
+TOPOLOGIES = frozenset({"gateway_standalone", "gateway_with_thermostat", "virtual"})
+GATEWAY_TOPOLOGIES = frozenset({"gateway_standalone", "gateway_with_thermostat"})
+WRITE_TYPES = frozenset({"expiring", "held", "persistent", "unknown"})
+# What control may write with: nothing the boiler stores in its memory.
+WRITABLE_TYPES = frozenset({"expiring", "held"})
+# What a file may declare: a writable type, or "unknown" — the user declares it, and until then
+# nothing is written.
+DECLARABLE_TYPES = WRITABLE_TYPES | {"unknown"}
+OFF_METHODS = frozenset({"switch", "gateway_flag", "setpoint", "relay"})
+HAND_BACK_METHODS = frozenset({"value", "timeout", "switch", "gateway_release", "relay_rest"})
+CONFIRMED_BY = frozenset({"separate_read_back", "entity_read_back", "relay_state", "none"})
+HA_STOP_EFFECTS = frozenset({"setpoint_lapses", "held_until_restart", "stays", "unknown"})
+DHW_WRITES = frozenset({"none"})  # the plugin never writes hot water through a connection
+DHW_ACTIVE_SOURCES = frozenset({"status_bit", "entity", "inferred", "none"})
+DHW_ENABLE_KEPT_BY = frozenset({"thermostat", "device", "not_kept", "unknown"})
+DHW_FLOW_DURING_DRAW = frozenset({"dhw_water", "ch_water", "unknown"})
+DHW_SIGNALS = frozenset(
+    {
+        "active", "enable", "setpoint", "setpoint_bounds", "temperature", "flow_rate",
+        "burner_starts", "burner_hours", "pump_starts", "pump_hours",
+    }
+)  # fmt: skip
+DHW_SETPOINT_STORED = frozenset({"gateway_eeprom", "device", "unknown"})
+LINKS = frozenset({"local", "cloud"})
+VERIFIED = frozenset({"real_device", "simulator", "documents", "none"})
+BOILER_CLASSES = frozenset({"flow_setpoint", "on_off", "read_only", "by_mode"})
+CONTROL_MODES = frozenset({"full", "on_off", "monitor"})
+MONITOR = "monitor"
+# The interface form's fields a route may ask: each one needs its field in the code's form.
+SETUP_FIELDS = frozenset({"gateway_id", "mqtt_top", "mqtt_node", "ems_esp_base"})
+TRANSPORTS = frozenset({"service", "mqtt", "entity", "relay", "none"})
+# The write path each transport writes through, as an entry stores it (``WritePath``).
+TRANSPORT_PATHS: Mapping[str, str | None] = MappingProxyType(
+    {
+        "service": "opentherm_gw",
+        "mqtt": "otgw_mqtt",
+        "entity": "entity",
+        "relay": "relay",
+        "none": None,
+    }
+)
+GATEWAY_TRANSPORTS = frozenset({"service", "mqtt"})
+WATER_TRANSPORTS = frozenset({"service", "mqtt", "entity"})
+REACHABLE_BY = frozenset({"read_back", "none"})
+GATEWAY_SOURCES = frozenset({"platform", "same_device", "none"})
+REPORT_MODES = frozenset({"periodic", "on_change", "unknown"})
+ZERO_RULES = frozenset({"gateway", "none"})
+SUGGEST_BY = frozenset({"registry_unique_id", "mqtt_topic", "none"})
+SIGNALS = frozenset(signal.value for signal in Signal)
+EVERY_SIGNAL = "*"  # a message on the topic reports every signal at once
+COMMAND = "command"  # the placeholder of a command's name in a command topic
+
+# Each rule's name, as a problem reports it.
+WRITE_TYPE_NOT_ALLOWED = "write_type_not_allowed"
+EXPIRING_NEEDS_TIMING = "expiring_needs_timing"
+REPEAT_TOO_SLOW = "repeat_too_slow"
+REPEAT_TOO_FAST = "repeat_too_fast"
+ZERO_RELEASE_NEEDS_MIN = "zero_release_needs_min"
+TIMEOUT_NEEDS_EXPIRING = "timeout_needs_expiring_setpoint"
+TIMEOUT_OUT_OF_BOUNDS = "hand_back_timeout_out_of_bounds"
+OFF_SETPOINT_NEEDS_FALL_BACK = "off_setpoint_needs_fall_back"
+GATEWAY_FLAG_NEEDS_RELEASE = "gateway_flag_needs_gateway_release"
+GATEWAY_FLAG_NEEDS_TERMINALS = "gateway_flag_needs_terminals_asked"
+DHW_WRITE_NOT_NONE = "dhw_write_not_none"
+HA_STOP_CONTRADICTS = "ha_stop_contradicts_setpoint"
+ROUTE_IDS_NOT_UNIQUE = "route_ids_not_unique"
+MONITOR_NOT_OFFERED = "monitor_not_offered"
+CLOUD_ROUTE_CONTROLS = "cloud_route_controls"
+MODES_NOT_FOR_TRANSPORT = "modes_not_for_transport"
+CONTROL_NEEDS_BEHAVIOUR = "control_needs_behaviour"
+MECHANISM_NOT_FOR_TRANSPORT = "mechanism_not_for_transport"
+TOPOLOGY_NOT_FOR_TRANSPORT = "topology_not_for_transport"
+TRANSPORT_INCOMPLETE = "transport_incomplete"
+TOPIC_FIELD_UNKNOWN = "topic_field_unknown"
+LISTEN_INVALID = "listen_invalid"
+SUGGEST_INVALID = "suggest_invalid"
+RULES = (
+    WRITE_TYPE_NOT_ALLOWED, EXPIRING_NEEDS_TIMING, REPEAT_TOO_SLOW, REPEAT_TOO_FAST,
+    ZERO_RELEASE_NEEDS_MIN, TIMEOUT_NEEDS_EXPIRING, TIMEOUT_OUT_OF_BOUNDS,
+    OFF_SETPOINT_NEEDS_FALL_BACK, GATEWAY_FLAG_NEEDS_RELEASE, GATEWAY_FLAG_NEEDS_TERMINALS,
+    DHW_WRITE_NOT_NONE, HA_STOP_CONTRADICTS, ROUTE_IDS_NOT_UNIQUE, MONITOR_NOT_OFFERED,
+    CLOUD_ROUTE_CONTROLS, MODES_NOT_FOR_TRANSPORT, CONTROL_NEEDS_BEHAVIOUR,
+    MECHANISM_NOT_FOR_TRANSPORT, TOPOLOGY_NOT_FOR_TRANSPORT, TRANSPORT_INCOMPLETE,
+    TOPIC_FIELD_UNKNOWN, LISTEN_INVALID, SUGGEST_INVALID,
+)  # fmt: skip
+
+# The mechanisms only a gateway's own writers have, and those only the relay's.
+_GATEWAY_OFF = "gateway_flag"
+_GATEWAY_RELEASE = "gateway_release"
+_GATEWAY_CONFIRM = "separate_read_back"
+_RELAY_OFF = "relay"
+_RELAY_REST = "relay_rest"
+_RELAY_CONFIRM = "relay_state"
+
+
+def _map(value: object) -> Mapping[str, Any]:
+    return value if isinstance(value, Mapping) else {}
+
+
+def _number(value: object) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    return float(value)
+
+
+def problems(data: Mapping[str, Any]) -> list[str]:
+    """Every rule the file breaks, each as ``"rule: where"``; none where it passes. ``data`` is
+    the file as the loader's schema checked it (each field's type and words)."""
+    behaviour = _map(data.get("behaviour"))
+    found = _behaviour_problems(behaviour)
+    routes = [_map(route) for route in data.get("access", ()) or ()]
+    ids = [route.get("id") for route in routes]
+    if len(set(ids)) != len(ids):
+        found.append(f"{ROUTE_IDS_NOT_UNIQUE}: access")
+    for index, route in enumerate(routes):
+        found.extend(_route_problems(route, behaviour, f"access[{index}]"))
+    return found
+
+
+def _behaviour_problems(behaviour: Mapping[str, Any]) -> list[str]:
+    found: list[str] = []
+    setpoint = _map(behaviour.get("setpoint"))
+    ch = _map(behaviour.get("ch"))
+    hand_back = _map(behaviour.get("hand_back"))
+    for name, section in (("setpoint", setpoint), ("ch", ch)):
+        where = f"behaviour.{name}"
+        write_type = section.get("write_type")
+        if write_type is not None and (
+            write_type not in DECLARABLE_TYPES
+            or (section.get("fixed") and write_type not in WRITABLE_TYPES)
+        ):
+            found.append(f"{WRITE_TYPE_NOT_ALLOWED}: {where}.write_type")
+        found.extend(_timing_problems(section, where))
+    expiring = setpoint.get("write_type") == "expiring"
+    if setpoint.get("zero_releases") and not (expiring and _number(setpoint.get("min_c"))):
+        # 0 releases the override; a value between 0 and the device's minimum would never lapse.
+        found.append(f"{ZERO_RELEASE_NEEDS_MIN}: behaviour.setpoint")
+    if hand_back.get("method") == "timeout":
+        if not expiring:
+            found.append(f"{TIMEOUT_NEEDS_EXPIRING}: behaviour.hand_back")
+        timeout = _number(hand_back.get("timeout_s"))
+        low, high = DEVICE_TIMEOUT_BOUNDS_S
+        if timeout is None or not low <= timeout <= high:
+            found.append(f"{TIMEOUT_OUT_OF_BOUNDS}: behaviour.hand_back.timeout_s")
+    off_method = ch.get("off_method")
+    falls_back = _number(ch.get("falls_back_s"))
+    if (off_method == "setpoint" or falls_back is not None) and not (
+        expiring and falls_back is not None and (off_method != "setpoint" or "off_setpoint_c" in ch)
+    ):
+        # "Off" as a low setpoint only where the device falls back by itself, within a known
+        # time, and its setpoint lapses (decision 11 of 0.2.2 and its one exception).
+        found.append(f"{OFF_SETPOINT_NEEDS_FALL_BACK}: behaviour.ch")
+    if off_method == _GATEWAY_OFF:
+        # CH=0 stays through CS=0 and the lapse: only the gateway's release (CH=1 first) undoes
+        # it, and an on/off contact on the terminals must be asked so that control can refuse it.
+        if hand_back.get("method") != _GATEWAY_RELEASE:
+            found.append(f"{GATEWAY_FLAG_NEEDS_RELEASE}: behaviour.hand_back")
+        topologies = set(behaviour.get("topologies") or ())
+        if not topologies or not topologies <= GATEWAY_TOPOLOGIES:
+            found.append(f"{GATEWAY_FLAG_NEEDS_TERMINALS}: behaviour.topologies")
+    if _map(behaviour.get("dhw")).get("write") not in DHW_WRITES:
+        found.append(f"{DHW_WRITE_NOT_NONE}: behaviour.dhw.write")
+    effect = _map(behaviour.get("on_ha_stop")).get("effect")
+    if (effect == "setpoint_lapses" and not expiring) or (
+        effect == "held_until_restart" and setpoint.get("write_type") != "held"
+    ):
+        found.append(f"{HA_STOP_CONTRADICTS}: behaviour.on_ha_stop.effect")
+    return found
+
+
+def _timing_problems(section: Mapping[str, Any], where: str) -> list[str]:
+    """A lapsing value is repeated at least twice within its lapse, so one lost repeat does not
+    let it lapse; no value is repeated faster than the guards allow a write."""
+    found: list[str] = []
+    repeat = _number(section.get("repeat_every_s"))
+    if repeat is not None and repeat <= MIN_WRITE_INTERVAL_S:
+        found.append(f"{REPEAT_TOO_FAST}: {where}.repeat_every_s")
+    if section.get("write_type") != "expiring":
+        return found
+    expires = _number(section.get("expires_after_s"))
+    if repeat is None or expires is None:
+        found.append(f"{EXPIRING_NEEDS_TIMING}: {where}")
+    elif repeat * 2 > expires:
+        found.append(f"{REPEAT_TOO_SLOW}: {where}.repeat_every_s")
+    return found
+
+
+def _route_problems(
+    route: Mapping[str, Any], behaviour: Mapping[str, Any], where: str
+) -> list[str]:
+    found: list[str] = []
+    transport = _map(route.get("transport"))
+    kind = transport.get("type")
+    modes = set(route.get("control_modes") or ())
+    boiler_class = route.get("boiler_class")
+    controls = bool(modes - {MONITOR})
+    if MONITOR not in modes:
+        found.append(f"{MONITOR_NOT_OFFERED}: {where}.control_modes")
+    if route.get("link") == "cloud" and (controls or kind != "none"):
+        found.append(f"{CLOUD_ROUTE_CONTROLS}: {where}")
+    if not _modes_fit(kind, modes, boiler_class):
+        found.append(f"{MODES_NOT_FOR_TRANSPORT}: {where}")
+    if controls:
+        found.extend(_control_problems(kind, modes, behaviour, where))
+    found.extend(_transport_problems(route, transport, where))
+    found.extend(_reading_problems(route, where))
+    return found
+
+
+def _modes_fit(kind: object, modes: set[str], boiler_class: object) -> bool:
+    """What a route offers suits how it writes: nothing without a writer; heating on and off
+    only through a relay, on an on/off boiler; the water temperature only through a setpoint."""
+    if boiler_class == "read_only" and modes != {MONITOR}:
+        return False
+    if kind == "none":
+        return modes == {MONITOR}
+    if kind == "relay":
+        return boiler_class == "on_off" and modes <= {"on_off", MONITOR}
+    return boiler_class in ("flow_setpoint", "by_mode") and modes <= {"full", MONITOR}
+
+
+def _control_problems(
+    kind: object, modes: set[str], behaviour: Mapping[str, Any], where: str
+) -> list[str]:
+    found: list[str] = []
+    setpoint = _map(behaviour.get("setpoint"))
+    ch = _map(behaviour.get("ch"))
+    hand_back = _map(behaviour.get("hand_back"))
+    confirmed_by = hand_back.get("confirmed_by")
+    if "full" in modes and not (
+        setpoint.get("write_type")
+        and ch.get("off_method") not in (None, _RELAY_OFF)
+        and confirmed_by not in (None, "none", _RELAY_CONFIRM)
+        and hand_back.get("method") != _RELAY_REST
+    ):
+        found.append(f"{CONTROL_NEEDS_BEHAVIOUR}: {where}")
+    if "on_off" in modes and not (
+        ch.get("off_method") == _RELAY_OFF
+        and hand_back.get("method") == _RELAY_REST
+        and confirmed_by == _RELAY_CONFIRM
+    ):
+        found.append(f"{CONTROL_NEEDS_BEHAVIOUR}: {where}")
+    gateway_only = (
+        ch.get("off_method") == _GATEWAY_OFF
+        or hand_back.get("method") == _GATEWAY_RELEASE
+        or confirmed_by == _GATEWAY_CONFIRM
+        or bool(setpoint.get("zero_releases"))
+    )
+    relay_only = (
+        ch.get("off_method") == _RELAY_OFF
+        or hand_back.get("method") == _RELAY_REST
+        or confirmed_by == _RELAY_CONFIRM
+    )
+    if (gateway_only and kind not in GATEWAY_TRANSPORTS) or (relay_only and kind != "relay"):
+        found.append(f"{MECHANISM_NOT_FOR_TRANSPORT}: {where}")
+    topologies = set(behaviour.get("topologies") or ())
+    if (
+        (kind in GATEWAY_TRANSPORTS and not (topologies and topologies <= GATEWAY_TOPOLOGIES))
+        or (kind == "entity" and not topologies)
+        or (kind == "relay" and topologies)
+    ):
+        # The gateways need a gateway topology, an entity one at least; the relay none (P-44).
+        found.append(f"{TOPOLOGY_NOT_FOR_TRANSPORT}: {where}")
+    return found
+
+
+def _transport_problems(
+    route: Mapping[str, Any], transport: Mapping[str, Any], where: str
+) -> list[str]:
+    found: list[str] = []
+    kind = transport.get("type")
+    needed: tuple[str, ...] = ()
+    if kind == "service":
+        needed = ("domain", "setpoint_command", "ch_command")
+    elif kind == "mqtt":
+        needed = ("command_topic", "setpoint_command", "ch_command", "payloads")
+    commands = ("domain", "setpoint_command", "ch_command", "command_topic", "payloads")
+    if any(not transport.get(key) for key in needed) or any(
+        key in transport for key in commands if key not in needed
+    ):
+        found.append(f"{TRANSPORT_INCOMPLETE}: {where}.transport")
+    if transport.get("reachable_by") == "read_back" and kind not in GATEWAY_TRANSPORTS:
+        found.append(f"{MECHANISM_NOT_FOR_TRANSPORT}: {where}.transport.reachable_by")
+    fields = set(route.get("setup_fields") or ())
+    topic = transport.get("command_topic")
+    if topic is not None:
+        named = topic_fields(topic)
+        if named is None or COMMAND not in named or not named - {COMMAND} <= fields:
+            found.append(f"{TOPIC_FIELD_UNKNOWN}: {where}.transport.command_topic")
+    return found
+
+
+def _reading_problems(route: Mapping[str, Any], where: str) -> list[str]:
+    found: list[str] = []
+    readings = _map(route.get("readings"))
+    fields = set(route.get("setup_fields") or ())
+    prefix = readings.get("listen_prefix")
+    listen = _map(readings.get("listen"))
+    if prefix is not None:
+        named = topic_fields(prefix)
+        if named is None or not named <= fields:
+            found.append(f"{TOPIC_FIELD_UNKNOWN}: {where}.readings.listen_prefix")
+    if (listen and prefix is None) or (prefix is not None and not listen):
+        found.append(f"{LISTEN_INVALID}: {where}.readings")
+    for key, topic in listen.items():
+        every = key == EVERY_SIGNAL
+        if (every and not (isinstance(topic, tuple | list) and topic)) or (
+            not every and (key not in SIGNALS or not isinstance(topic, str))
+        ):
+            found.append(f"{LISTEN_INVALID}: {where}.readings.listen.{key}")
+    suggest = _map(route.get("suggest"))
+    by = suggest.get("by", "none")
+    keys = _map(suggest.get("keys"))
+    valid = {
+        "none": not keys and not suggest.get("last_domains"),
+        "registry_unique_id": bool(keys) and all(isinstance(v, Mapping) for v in keys.values()),
+        # Each extra field reads the topic of a signal listened to: the one OTGW topic list.
+        "mqtt_topic": bool(listen)
+        and EVERY_SIGNAL not in listen
+        and all(isinstance(v, str) and v in listen for v in keys.values()),
+    }.get(str(by), False)
+    if not valid:
+        found.append(f"{SUGGEST_INVALID}: {where}.suggest")
+    return found
+
+
+def topic_fields(topic: str) -> frozenset[str] | None:
+    """The setup fields a topic names, as ``{field}``; ``None`` where it holds anything else in
+    braces (a format, a conversion, an attribute) — a topic names fields, nothing more."""
+    try:
+        parsed = list(string.Formatter().parse(topic))
+    except ValueError:
+        return None
+    names: set[str] = set()
+    for _text, name, spec, conversion in parsed:
+        if name is None:
+            continue
+        if not name.isidentifier() or spec or conversion:
+            return None
+        names.add(name)
+    return frozenset(names)
+
+
+def _frozen(value: Any) -> Any:
+    if isinstance(value, Mapping):
+        return MappingProxyType({str(key): _frozen(item) for key, item in value.items()})
+    if isinstance(value, list | tuple):
+        return tuple(_frozen(item) for item in value)
+    if isinstance(value, str):
+        return str(value)  # a plain string, not the YAML loader's own kind
+    return value
+
+
+@dataclass(frozen=True, slots=True)
+class DeviceTemplate:
+    """A checked device file, read-only: its layers as the file gives them, each mapping and
+    list frozen."""
+
+    id: str
+    name_key: str
+    protocol: str
+    behaviour: Mapping[str, Any]
+    routes: tuple[Mapping[str, Any], ...]
+
+    @property
+    def route_ids(self) -> tuple[str, ...]:
+        return tuple(str(route["id"]) for route in self.routes)
+
+    def route(self, route_id: str) -> Mapping[str, Any] | None:
+        return next((route for route in self.routes if route["id"] == route_id), None)
+
+
+def template_from(data: Mapping[str, Any]) -> DeviceTemplate:
+    """The template a checked file gives (``problems`` found none)."""
+    frozen = _frozen(data)
+    return DeviceTemplate(
+        id=frozen["id"],
+        name_key=frozen["name_key"],
+        protocol=frozen["protocol"],
+        behaviour=frozen.get("behaviour", MappingProxyType({})),
+        routes=frozen["access"],
+    )
+
+
+def text_keys(template: DeviceTemplate) -> tuple[str, ...]:
+    """Every translation key the template names: its name and each route's hint."""
+    hints = (_map(route.get("texts")).get("hint") for route in template.routes)
+    return (template.name_key, *(str(hint) for hint in hints if hint))
+
+
+def stored_path_matches(route: Mapping[str, Any], write_path: object) -> bool:
+    """Whether an entry's stored write path is the one the route's transport writes through;
+    one that is not leaves the entry at monitoring (no write path stored: nothing to match)."""
+    if write_path in (None, ""):
+        return True
+    kind = _map(route.get("transport")).get("type")
+    return TRANSPORT_PATHS.get(str(kind)) == write_path
+
+
+def listen_topics(
+    route: Mapping[str, Any], setup: Mapping[str, str], signals: Iterable[str]
+) -> dict[str, frozenset[str]]:
+    """Each topic the route's device reports on, with the mapped signals a message on it
+    reports: under the route's prefix, its setup fields filled in as given. None without a prefix
+    or a field's value."""
+    readings = _map(route.get("readings"))
+    prefix = readings.get("listen_prefix")
+    if not isinstance(prefix, str):
+        return {}
+    try:
+        base = prefix.format_map({key: str(value) for key, value in setup.items()})
+    except KeyError, ValueError:
+        return {}
+    wanted = frozenset(signals)
+    found: dict[str, frozenset[str]] = {}
+    for key, topic in _map(readings.get("listen")).items():
+        if key == EVERY_SIGNAL:
+            if wanted:
+                found.update({f"{base}/{each}": wanted for each in topic})
+        elif key in wanted:
+            found[f"{base}/{topic}"] = frozenset({key})
+    return found
+
+
+def suggested_labels(route: Mapping[str, Any]) -> dict[str, str]:
+    """For a route suggested by MQTT topic: each form field and the topic label it is suggested
+    from — every signal listened to, and each extra field by the signal whose topic it reads."""
+    suggest = _map(route.get("suggest"))
+    if suggest.get("by") != "mqtt_topic":
+        return {}
+    listen = {
+        key: str(topic)
+        for key, topic in _map(_map(route.get("readings")).get("listen")).items()
+        if key != EVERY_SIGNAL
+    }
+    keys = _map(suggest.get("keys")).items()
+    extra = {str(field): listen[str(signal)] for field, signal in keys if str(signal) in listen}
+    return listen | extra
