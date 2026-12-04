@@ -111,11 +111,13 @@ def test_each_number_the_page_changes_says_what_it_does(language: str) -> None:
 
 def test_the_curves_texts_say_what_moves_and_what_it_costs() -> None:
     """SB-12 (I14.9, I14.11), now on the page: too steep a curve wastes gas; N18: the shift says
-    what it moves and where; N30: the VT tile's one sentence."""
+    what it moves and where; N30: the VT tile's one sentence, shown at a device threshold of 1
+    only (the owner, 2026-12-04), and a threshold of 0 read as off, as VT reads it."""
     found = texts("en")
     assert "Too steep wastes gas" in found["curve.help.slope"]
     assert "same amount at every outdoor temperature" in found["curve.help.shift"]
-    assert "a single valve held slightly open" in found["vt_thresholds.hint"]
+    assert "a single valve held slightly open" in found["vt_thresholds.hint_one"]
+    assert "a threshold of 0 is off" in found["vt_thresholds.hint"]
 
 
 def test_a_missing_page_gets_a_version_anyway(tmp_path: Path, monkeypatch) -> None:

@@ -19,6 +19,10 @@ are GitHub pre-releases.
 
 ### Changed
 
+- **The VT thresholds tile:** of the rooms that cannot start the boiler alone, only those that
+  waited at full heating in the last 7 days are listed, the longest wait first; the others are
+  folded under **Show all**. A threshold of 0 shows as **off (0)**, as VT reads it, and the note
+  on a device threshold of 1 appears only when it is 1.
 - **The user guide on the Boiler page and the cards:** the section opens with the two ways to see
   the plugin's data — the ready page in the sidebar or the cards on a dashboard of your own — and
   a table of what is where and what it is called, the switch **Page in the sidebar** with its

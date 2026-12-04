@@ -94,6 +94,27 @@ export function roomsNotAlone(installation: Installation): AloneRow[] {
   return rows.sort((a, b) => rank(b) - rank(a) || a.name.localeCompare(b.name));
 }
 
+/** The owner's choice of 2026-12-04: the rooms that waited at full demand while VT did not call
+ * the boiler, in the last 7 days or 24 h, are shown, the longest week's wait first; the others —
+ * no wait, or none known yet — are folded, shown only on demand. */
+export function roomsThatWaited(rows: AloneRow[]): { waited: AloneRow[]; rest: AloneRow[] } {
+  const waited = rows.filter((row) => (row.weekSeconds ?? 0) > 0 || (row.daySeconds ?? 0) > 0);
+  waited.sort((a, b) => (b.weekSeconds ?? 0) - (a.weekSeconds ?? 0) || a.name.localeCompare(b.name));
+  return { waited, rest: rows.filter((row) => !waited.includes(row)) };
+}
+
+/** VT reads a threshold of 0 as off: it never lets anything call (VT 10.6.5,
+ * `feature_central_boiler_manager.py`; `core/zone_call.py`). */
+export function thresholdOff(row: ThresholdRow): boolean {
+  return row.found && row.value === 0;
+}
+
+/** Whether the device threshold is 1: then a single valve held slightly open keeps the boiler
+ * running, which the tile says only then. */
+export function deviceThresholdOne(rows: ThresholdRow[]): boolean {
+  return rows.some((row) => row.key === "devices" && row.value === 1);
+}
+
 /** The threshold the plugin could not read where a listed room was judged on the other alone;
  * `null` where both were read, or nothing rests on one alone. */
 export function unjudgedThreshold(installation: Installation): ThresholdKey | null {
