@@ -8,6 +8,15 @@ are GitHub pre-releases.
 
 ## [Unreleased]
 
+### Added
+
+- **Device files (not used yet):** what differs between boiler connections is described in one
+  YAML file per device, in `device_templates/` — seven files for the eight connections, the
+  OpenTherm Gateway's two routes in one. The plugin reads and checks them at start; control, the
+  forms and the readings still use the code's own tables, and nothing changes for you. A file that
+  fails its check raises a repair issue that names it. The cards in the connections document are
+  now these files.
+
 ### Changed
 
 - **The user guide on the Boiler page and the cards:** the section opens with the two ways to see
