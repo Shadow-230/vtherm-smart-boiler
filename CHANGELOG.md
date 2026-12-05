@@ -45,6 +45,16 @@ are GitHub pre-releases.
   its setpoint lapses. With
   the files that come with the plugin nothing changes. Where no checked file describes the
   connection, a hand-back still owed goes out, and is judged, the way the boiler was taken.
+- **Control writes as the device file says too:** the OpenTherm Gateway's service and commands,
+  the OTGW firmware's command topic and how its messages are written, whether a write to the
+  gateway counts only while its read-back is there, and how often each value is sent again. The
+  rules that keep this safe stay in the plugin and refuse a file that breaks them: a value that
+  lapses is sent again at least every half of its lapse, a held one at least every 5 minutes; a
+  gateway's heating command goes out at least as often as its setpoint; a gateway's writes count
+  only while its read-back is there; a gateway route asks the gateway's ID, or the MQTT topics its
+  commands go to; a setpoint is written to a tenth of a degree, and "on" and "off" differ. With
+  the files that come with the plugin nothing changes. Where no checked file describes the
+  connection, a hand-back still owed goes out through the commands the boiler was taken with.
 - **The rooms' wait for the boiler** leaves out VT's activation delay at the start of each wait:
   VT always waits that long before it starts the boiler, so that much is VT's, not the room's. The
   VT thresholds tile names the delay when it is above 0; the diagnostics show it.

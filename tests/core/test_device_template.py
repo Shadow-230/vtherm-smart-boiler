@@ -1,6 +1,8 @@
 """T3 of the device templates: the rules a device's file must meet (``core.device_template``),
 each with a file it refuses, and the checked file as a read-only object. T6: the rules that keep
-the safety layer to the code's mechanisms — each one's refused file too."""
+the safety layer to the code's mechanisms — each one's refused file too. T7: the rules that keep a
+writer's commands, payloads and repeats to what the code's writers can do — each one's refused
+file too."""
 
 from __future__ import annotations
 
@@ -239,6 +241,9 @@ REFUSED: list[tuple[str, dict[str, Any], Callable[[dict[str, Any]], None]]] = [
     (dt.EXPIRING_NEEDS_TIMING, EXPIRING_ENTITY, _set(f"{SETPOINT}.repeat_every_s", None)),
     (dt.REPEAT_TOO_SLOW, GATEWAY, _set(f"{SETPOINT}.repeat_every_s", 31)),
     (dt.REPEAT_TOO_FAST, GATEWAY, _set(f"{CH}.repeat_every_s", 5)),
+    # T7: a held value goes out again no less often than the code refreshes one.
+    (dt.REPEAT_TOO_SLOW, ENTITY, _set(SETPOINT, {"write_type": "held", "repeat_every_s": 301})),
+    (dt.REPEAT_TOO_SLOW, GATEWAY, _set(f"{CH}.repeat_every_s", 3600)),
     # 0 as the release: the device's lowest lapsing value given.
     (dt.ZERO_RELEASE_NEEDS_MIN, GATEWAY, _set(f"{SETPOINT}.min_c", None)),
     (dt.ZERO_RELEASE_NEEDS_MIN, ENTITY, _set(f"{SETPOINT}.zero_releases", True)),
@@ -325,6 +330,28 @@ REFUSED: list[tuple[str, dict[str, Any], Callable[[dict[str, Any]], None]]] = [
     (dt.TRANSPORT_INCOMPLETE, GATEWAY, _set(f"{ROUTE}.transport.ch_command", None)),
     (dt.TRANSPORT_INCOMPLETE, GATEWAY, _set(f"{MQTT}.transport.payloads", None)),
     (dt.TRANSPORT_INCOMPLETE, ENTITY, _set(f"{ROUTE}.transport.domain", "number")),
+    # T7: a gateway's own write types — CS lapses, CH= is held — and CH= goes out again with
+    # every CS repeat, so a gateway reset loses "off" for one repeat at most.
+    (dt.GATEWAY_WRITE_TYPES, GATEWAY, _set(f"{SETPOINT}.write_type", "held")),
+    (dt.GATEWAY_WRITE_TYPES, GATEWAY, _set(CH, {"write_type": "expiring", "expires_after_s": 60,
+                                                "repeat_every_s": 30,
+                                                "off_method": "gateway_flag"})),
+    (dt.GATEWAY_WRITE_TYPES, GATEWAY, _set(f"{CH}.repeat_every_s", 60)),
+    (dt.GATEWAY_WRITE_TYPES, GATEWAY, _set(f"{CH}.repeat_every_s", None)),
+    (dt.GATEWAY_WRITE_TYPES, GATEWAY, _set(f"{BEHAVIOUR}.ch", None)),
+    # T7: a gateway's writes count only while its read-back is there — its commands return
+    # proving nothing.
+    (dt.MECHANISM_NOT_FOR_TRANSPORT, GATEWAY, _set(f"{ROUTE}.transport.reachable_by", "none")),
+    (dt.MECHANISM_NOT_FOR_TRANSPORT, GATEWAY, _set(f"{MQTT}.transport.reachable_by", None)),
+    # T7: a gateway's writer has the setup fields it writes with: the gateway's ID for a
+    # service, the top topic and the node for MQTT.
+    (dt.WRITER_NEEDS_SETUP_FIELDS, GATEWAY, _set(f"{ROUTE}.setup_fields", [])),
+    (dt.WRITER_NEEDS_SETUP_FIELDS, GATEWAY, _set(f"{ROUTE}.setup_fields", ["mqtt_top"])),
+    (dt.WRITER_NEEDS_SETUP_FIELDS, GATEWAY, _set(f"{MQTT}.setup_fields", ["mqtt_top"])),
+    # T7: the payloads write every setpoint the guard allows, to a tenth of a kelvin, and tell
+    # heating on from off.
+    (dt.PAYLOADS_CANNOT_WRITE, GATEWAY, _set(f"{MQTT}.transport.payloads.setpoint_decimals", 0)),
+    (dt.PAYLOADS_CANNOT_WRITE, GATEWAY, _set(f"{MQTT}.transport.payloads.ch_off", "1")),
     # A topic names the route's own setup fields, and nothing else.
     (dt.TOPIC_FIELD_UNKNOWN, GATEWAY, _set(f"{MQTT}.transport.command_topic",
                                            "{mqtt_top}/set/{node}/{command}")),
@@ -334,6 +361,10 @@ REFUSED: list[tuple[str, dict[str, Any], Callable[[dict[str, Any]], None]]] = [
                                            "{mqtt_top!r}/{command}")),
     (dt.TOPIC_FIELD_UNKNOWN, GATEWAY, _set(f"{MQTT}.transport.command_topic",
                                            "{mqtt_top/{command}")),
+    # T7: a command topic names only the fields the MQTT writer fills in, and the command.
+    (dt.TOPIC_FIELD_UNKNOWN, GATEWAY, _both(
+        _set(f"{MQTT}.setup_fields", ["mqtt_top", "mqtt_node", "gateway_id"]),
+        _set(f"{MQTT}.transport.command_topic", "{gateway_id}/{mqtt_node}/{command}"))),
     (dt.TOPIC_FIELD_UNKNOWN, EXPIRING_ENTITY, _set(f"{ROUTE}.readings.listen_prefix", "{base}")),
     # What a route listens to: under a prefix, by signal, or every signal at once.
     (dt.LISTEN_INVALID, EXPIRING_ENTITY, _set(f"{ROUTE}.readings.listen_prefix", None)),
@@ -423,6 +454,29 @@ def test_a_route_that_only_monitors_needs_no_confirmation() -> None:
     data["behaviour"]["hand_back"]["confirmed_by"] = "none"
     data["access"][0]["control_modes"] = ["monitor"]
     assert dt.problems(data) == []
+
+
+def test_a_writer_within_the_codes_limits_passes() -> None:
+    """T7: a faster ``CH=`` than ``CS``, a held refresh up to the code's, two decimals in a
+    payload, any on and off words that differ, a gateway route that only monitors."""
+    data = copy.deepcopy(GATEWAY)
+    data["behaviour"]["ch"]["repeat_every_s"] = 20
+    data["access"][1]["transport"]["payloads"] = {
+        "setpoint_decimals": 2,
+        "ch_on": "on",
+        "ch_off": "off",
+    }
+    data["access"][0]["control_modes"] = ["monitor"]
+    assert dt.problems(data) == []
+    data = copy.deepcopy(ENTITY)
+    data["behaviour"]["setpoint"] = {"write_type": "held", "repeat_every_s": 300}
+    assert dt.problems(data) == []
+    assert dt.SETPOINT_DECIMALS == 1
+    assert dt.WRITER_SETUP_FIELDS == {
+        "service": {"gateway_id"},
+        "mqtt": {"mqtt_top", "mqtt_node"},
+    }
+    assert dt.COMMAND_TOPIC_FIELDS == dt.WRITER_SETUP_FIELDS["mqtt"]
 
 
 def test_the_mechanisms_the_code_has() -> None:
