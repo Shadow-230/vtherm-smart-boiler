@@ -136,8 +136,8 @@ domyślna”; ostrzeżenie wciąż na starych 85 °C samo przechodzi na 90 °C.
 (Ogrzewanie, Ciepła woda, Usterki i bezpieczeństwo, Gaz i moc, termostat przewodowy), poziom
 szczegółowości na początku; nic, co zapisałeś, się nie przenosi. Formularz limitów świeżości i
 ustawienia strony Kocioł w pasku bocznym zniknęły: limity ustala wtyczka, a strona ma domyślną
-nazwę i ikonę. Strona zostaje w menu bocznym: ukrywa ją przełącznik **Strona w menu bocznym** na
-urządzeniu wtyczki, a z kart zbudujesz własny pulpit ([4.12](#412-strona-kocioł-i-karty)). Werdykt sterowania to teraz diagnoza kotła
+nazwę i ikonę. Strona zostaje w menu bocznym: ukrywa ją ustawienie **Strona Kocioł w menu
+bocznym** w ustawieniach wtyczki, w **Ogólne**, a z kart zbudujesz własny pulpit ([4.12](#412-strona-kocioł-i-karty)). Werdykt sterowania to teraz diagnoza kotła
 („Diagnoza”; w porządku, warto sprawdzić, za mało danych): automatyzacja, która czytała jego
 dawne stany, potrzebuje nowych. „Wyłącz” z VT wtyczka wykonuje po 2 minutach. Resztę zmian
 wymieniają informacje o wydaniu.
@@ -168,8 +168,9 @@ Może istnieć tylko jeden wpis integracji: obsługuje jeden kocioł.
 2. **Utwórz wpis.** Ustawienia → Urządzenia i usługi → Dodaj integrację → **Smart Boiler for
    Versatile Thermostat**. Pierwsze ekrany pytają, jak kocioł jest podłączony i jaki to kocioł
    (źródło ciepła, rodzaj, a dla kotła spalającego paliwo także technologia), potem o tryb
-   sterowania — pełne sterowanie, wł./wył. albo samo monitorowanie — a na koniec o nazwę i
-   poziom szczegółowości. Nic nie jest wybierane za ciebie i nic się nie włącza.
+   sterowania — pełne sterowanie, wł./wył. albo samo monitorowanie — a na koniec o nazwę,
+   poziom szczegółowości i to, czy strona Kocioł jest w menu bocznym (domyślnie tak). Nic
+   innego nie jest wybierane za ciebie i nic się nie włącza.
 3. **Przejdź przez menu.** Każda pozycja to jeden ekran; po zatwierdzeniu wracasz do menu.
    Pozycje, które nie mają zastosowania, nie są pokazane.
    - **Interfejs kotła** — tylko tam, gdzie twoje połączenie go potrzebuje: tematy MQTT, bramka,
@@ -214,12 +215,12 @@ Może istnieć tylko jeden wpis integracji: obsługuje jeden kocioł.
    urządzeniu integracji pokazuje, czy sterowanie jest włączone; niczego nie przełącza.
 
 **Późniejsze zmiany ustawień.** Opcje integracji otwierają to samo menu, z **Ogólne** (poziom
-szczegółowości) na początku i **Zapisz i zakończ** na końcu. Nic nie jest zapisywane, dopóki tego
-nie wybierzesz: sprawdza wszystko, zapisuje i raz przeładowuje integrację — gdy sterowanie trzyma
-kocioł, oddaje go i przejmuje ponownie. Sama zmiana poziomu niczego nie przeładowuje. Każdy ekran
-zaczyna się od tego, co wtyczka widzi teraz. Menu wymienia zmienione ekrany; zamknięcie okna je
-porzuca. Problem znaleziony przy zapisie otwiera swój ekran z powodem. Zmiana, która
-zatrzymałaby sterowanie, najpierw pyta.
+szczegółowości i strona Kocioł w menu bocznym) na początku i **Zapisz i zakończ** na końcu. Nic
+nie jest zapisywane, dopóki tego nie wybierzesz: sprawdza wszystko, zapisuje i raz przeładowuje
+integrację — gdy sterowanie trzyma kocioł, oddaje go i przejmuje ponownie. Sama zmiana poziomu
+albo strony w menu bocznym niczego nie przeładowuje. Każdy ekran zaczyna się od tego, co wtyczka
+widzi teraz. Menu wymienia zmienione ekrany; zamknięcie okna je porzuca. Problem znaleziony przy
+zapisie otwiera swój ekran z powodem. Zmiana, która zatrzymałaby sterowanie, najpierw pyta.
 
 ## 4. Jak to działa
 
@@ -1032,7 +1033,7 @@ polskie. Nazwy Home Assistanta w polskim interfejsie mogą brzmieć trochę inac
 | Co | Gdzie | Nazwa |
 |---|---|---|
 | Gotowa strona | menu boczne Home Assistanta | **Kocioł** |
-| Pokazanie albo ukrycie strony, dla wszystkich | Ustawienia → Urządzenia oraz usługi → **Smart Boiler for Versatile Thermostat** → urządzenie wtyczki (nazwa nadana przy konfiguracji, domyślnie **Kocioł**) → część **Konfiguracja** na jego stronie | przełącznik **Strona w menu bocznym** |
+| Pokazanie albo ukrycie strony, dla wszystkich | Ustawienia → Urządzenia oraz usługi → **Smart Boiler for Versatile Thermostat** → **Konfiguruj** → **Ogólne** | ustawienie **Strona Kocioł w menu bocznym** |
 | Kolejność i ukrycie pozycji we własnym menu bocznym | twój profil (na dole menu bocznego) → zmiana kolejności i ukrywanie pozycji menu bocznego → **Edytuj**; albo przytrzymaj nagłówek menu bocznego | ustawienie Home Assistanta, osobne dla każdego użytkownika |
 | Karty | twój pulpit → edycja → **Dodaj kartę** → wyszukaj „Kocioł” | **Kocioł: stan**, **Kocioł: schemat**, **Kocioł: krzywa grzewcza**, **Kocioł: ostatnie 24 h**, **Kocioł: modulacja palnika** |
 | Własny pulpit | Ustawienia → Pulpity → **Dodaj pulpit** | nazwa i ikona, które mu nadasz |
@@ -1040,10 +1041,11 @@ polskie. Nazwy Home Assistanta w polskim interfejsie mogą brzmieć trochę inac
 Stronę widzi każdy. Zmienić coś na niej może tylko administrator, a każda zmiana najpierw prosi
 o potwierdzenie.
 
-**Strona w menu bocznym.** Strona ma stałą nazwę i ikonę. Przełącznik **Strona w menu bocznym**
-ją pokazuje albo ukrywa; wyłączona, strony nie ma, a jej adres już jej nie otwiera, ale karty
-zostają. Nie ma ustawienia nazwy, ikony ani odbiorców. Kolejność w menu bocznym i to, co każdy w
-nim widzi, należą do Home Assistanta (tabela wyżej). Własna strona pulpitów
+**Strona w menu bocznym.** Strona ma stałą nazwę i ikonę. Ustawienie **Strona Kocioł w menu
+bocznym** (ustawienia wtyczki, **Ogólne**; domyślnie włączone) ją pokazuje albo ukrywa, od razu
+i bez przeładowania wtyczki; gdy jest wyłączone, strony nie ma, a jej adres już jej nie
+otwiera, ale karty zostają. Nie ma ustawienia nazwy, ikony ani odbiorców. Kolejność w menu
+bocznym i to, co każdy w nim widzi, należą do Home Assistanta (tabela wyżej). Własna strona pulpitów
 w ustawieniach Home Assistanta (Ustawienia → Pulpity) nie może pokazać tej strony: pokazuje tylko
 pulpity, które zrobisz, nigdy strony dodanej przez integrację.
 
@@ -1056,7 +1058,7 @@ wtyczki:
 3. Dodaj karty, które chcesz, w kolejności, jaką chcesz, i zapisz.
 
 Odtąd nazwa, ikona, kolejność i widoczność tego pulpitu należą do Home Assistanta, w Ustawienia →
-Pulpity. Własną stronę wtyczki możesz wyłączyć przełącznikiem opisanym wyżej.
+Pulpity. Własną stronę wtyczki możesz zabrać z menu bocznego ustawieniem opisanym wyżej.
 
 | Zakładka | Co pokazuje |
 |---|---|
@@ -1925,12 +1927,6 @@ domyślnie wyłączone.
 | Wyzeruj korektę komfortu | ustawia korektę komfortu z powrotem na 0 |
 | Wyzeruj zmierzone straty ciepła, Wyzeruj zmierzony próg grzania | zapominają zmierzone wartości budynku |
 
-**Strona**
-
-| Encja | Co robi |
-|---|---|
-| Strona w menu bocznym | dodaje stronę „Kocioł” do menu bocznego Home Assistanta, dla każdego użytkownika, i ją zabiera; domyślnie włączona. Nazwa i ikona strony są stałe; kolejność i ukrywanie należą do Home Assistanta. Co pokazują strona i jej karty: [Strona „Kocioł” i karty](#412-strona-kocioł-i-karty) |
-
 Problemy, które wymagają twojej uwagi, pojawiają się też jako zgłoszenia w Ustawienia → Naprawy.
 
 ## 10. Jak często odświeżają się dane
@@ -1973,6 +1969,11 @@ bramki nic nie ma, a moc elektryczna kotła tylko przy przekaźniku.
   integrację. To, co powiedziałeś o instalacji, zostaje: sygnały, kocioł, obiegi, progi
   ciśnienia. Bez zaznaczenia ustawienia zaawansowane działają dalej, ukryte; menu pokazuje wtedy
   „Ogólne (aktywne są ukryte ustawienia zaawansowane)”.
+- **Strona Kocioł w menu bocznym** — włączona (domyślnie) albo wyłączona, dla każdego
+  użytkownika. Wyłączona, strona znika z menu bocznego Home Assistanta, a jej adres już jej nie
+  otwiera; karty zostają. Zapisana sama albo z poziomem niczego nie przeładowuje: strona
+  pojawia się albo znika od razu. Jej miejsce w menu bocznym i ukrycie tylko u siebie należą do
+  Home Assistanta ([4.12](#412-strona-kocioł-i-karty)).
 
 ### 12.2 Połączenie i typ kotła
 

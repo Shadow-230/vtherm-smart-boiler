@@ -37,6 +37,14 @@ are GitHub pre-releases.
 
 ### Changed
 
+- **The Boiler page in the sidebar is a setting now, not a switch:** **Boiler page in the
+  sidebar**, in the plugin's settings under **General** (Settings → Devices & services → **Smart
+  Boiler for Versatile Thermostat** → **Configure** → **General**), on by default; the setup asks
+  it beside the level of detail. Saved alone, it shows or hides the page at once and reloads
+  nothing: control keeps the boiler. The cards stay either way. The switch **Page in the sidebar**
+  on the plugin's device is gone. **Upgrading:** your choice is kept — a switch left off, or
+  disabled, keeps the page hidden; otherwise the page stays in the sidebar. An automation that
+  turned the switch has nothing to turn now: the page is changed in the settings only.
 - **What a boiler connection can do now comes from its device file:** its control modes, its
   boiler class, its topologies and its write path. With the files that come with the plugin
   nothing changes. Where no checked file describes your connection — its file failed its check
@@ -107,8 +115,8 @@ are GitHub pre-releases.
   on a device threshold of 1 appears only when it is 1.
 - **The user guide on the Boiler page and the cards:** the section opens with the two ways to see
   the plugin's data — the ready page in the sidebar or the cards on a dashboard of your own — and
-  a table of what is where and what it is called, the switch **Page in the sidebar** with its
-  full path among them. The note on updating from 0.2.3-beta.3 says that the page stays in the
+  a table of what is where and what it is called, the setting **Boiler page in the sidebar** with
+  its full path among them. The note on updating from 0.2.3-beta.3 says that the page stays in the
   sidebar and how to hide it.
 - **The Use tab:** the degree-days tile says what degree-days are and names the heating threshold
   they count from; the cause "Settings" of the change against yesterday is now **Room targets**:

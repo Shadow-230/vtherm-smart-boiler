@@ -137,10 +137,13 @@ docs/                                     the documentation, one folder per lang
   building value comes from — the page takes from the plugin's own translations
   (`translations/`), which Home Assistant hands it in the user's language
   (`hass.loadBackendTranslation("entity", …)`), so each is written once. `panel.py` serves the
-  files and puts the page in the sidebar through Home Assistant's `panel_custom`; the switch
-  "Page in the sidebar" takes it away and puts it back. The page stays through a reload — taken
-  away, it would throw a user on it off with an error; the start registers it again in one step
-  — and goes with the entry disabled or removed, or that switch disabled (J4's F17). Its name and
+  files and puts the page in the sidebar through Home Assistant's `panel_custom`; the setting
+  "Boiler page in the sidebar" (`sidebar_page` in the options' General, on by default; a
+  switch on the plugin's device until 2026-12-05, its choice kept by the migration to minor
+  version 32) takes it away and puts it back — saved alone, at once, with no reload
+  (`NOT_RELOADED`). The page stays through a reload — taken away, it would throw a user on it
+  off with an error; the start registers it again in one step — and goes with the entry
+  disabled or removed (J4's F17). Its name and
   icon are fixed (I15.4): no setting, the order and hiding are Home Assistant's own. Overrides
   stored through Home Assistant's `frontend/update_panel` win over them, key by key. While the
   entry runs, `panel.py` also

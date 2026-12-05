@@ -365,9 +365,9 @@ both at its end; T5 leaves the bath outside the boiler through the plugin's repa
 installation command, and the circuit's mark from its own form — the diagnostics redact entity
 IDs (L28) — and compare the diagnostics' counts with them. P2 reads what the Boiler page
 reads: the installation, the curve with a draft that saves nothing, the days and the burns
-(`devenv/j4/page_checks.py`); P3 switches the page's switch with control on and reads the result
-from Home Assistant's list of panels (`devenv/j4/sidebar.py`). Their results come
-from entity states and the simulator's command counters (attributes of
+(`devenv/j4/page_checks.py`); P3 saves the setting "Boiler page in the sidebar" alone, off and
+on again, with control on, and reads the result from Home Assistant's list of panels
+(`devenv/j4/sidebar.py`). Their results come from entity states and the simulator's command counters (attributes of
 `sensor.boiler_sim_persistent_writes`: commands per path, `ch_writes`, `relay_commands`,
 `dhw_enable_writes`, and with the tank `dhw_setpoint_writes` and `dhw_setpoint_log`, the writes
 to its setpoint, through restarts too; its state counts only writes of type persistent). The starts criterion

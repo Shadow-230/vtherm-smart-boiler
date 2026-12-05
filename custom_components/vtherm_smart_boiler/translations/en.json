@@ -203,14 +203,16 @@
       },
       "name": {
         "title": "Smart Boiler for Versatile Thermostat",
-        "description": "Pick a name and the level of detail. The plugin only watches the boiler until you switch control on.",
+        "description": "Pick a name, the level of detail and whether the Boiler page is in the sidebar. The plugin only watches the boiler until you switch control on.",
         "data": {
           "name": "Name",
-          "level": "Level of detail"
+          "level": "Level of detail",
+          "sidebar_page": "Boiler page in the sidebar"
         },
         "data_description": {
           "name": "Shown as the device's name.",
-          "level": "Simple shows the main settings, advanced all of them. It changes only what you see, never what the plugin does."
+          "level": "Simple shows the main settings, advanced all of them. It changes only what you see, never what the plugin does.",
+          "sidebar_page": "Puts the Boiler page in Home Assistant's sidebar, for every user; a change applies at once. Hidden, the page's cards stay for dashboards. The order, and hiding it for yourself, are Home Assistant's own."
         }
       },
       "menu": {
@@ -731,11 +733,13 @@
         "description": "{now}The level changes only what you see, never what the plugin does. Restoring the defaults reloads the integration at “Save and finish”.",
         "data": {
           "level": "Level of detail",
-          "restore_defaults": "Restore advanced settings to their defaults"
+          "restore_defaults": "Restore advanced settings to their defaults",
+          "sidebar_page": "Boiler page in the sidebar"
         },
         "data_description": {
           "level": "Simple shows the main settings, advanced all of them.",
-          "restore_defaults": "When you switch to simple: tick to reset the advanced tuning to its defaults; facts about your installation stay. Unticked, that tuning stays active, hidden."
+          "restore_defaults": "When you switch to simple: tick to reset the advanced tuning to its defaults; facts about your installation stay. Unticked, that tuning stays active, hidden.",
+          "sidebar_page": "Puts the Boiler page in Home Assistant's sidebar, for every user; a change applies at once. Hidden, the page's cards stay for dashboards. The order, and hiding it for yourself, are Home Assistant's own."
         }
       },
       "circuit": {
@@ -2838,11 +2842,6 @@
             "name": "Hours without a stop"
           }
         }
-      }
-    },
-    "switch": {
-      "sidebar_page": {
-        "name": "Page in the sidebar"
       }
     },
     "button": {

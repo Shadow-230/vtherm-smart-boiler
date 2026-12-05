@@ -203,14 +203,16 @@
       },
       "name": {
         "title": "Smart Boiler for Versatile Thermostat",
-        "description": "Wybierz nazwę i poziom szczegółowości. Wtyczka tylko obserwuje kocioł, dopóki nie włączysz sterowania.",
+        "description": "Wybierz nazwę, poziom szczegółowości i to, czy strona Kocioł jest w menu bocznym. Wtyczka tylko obserwuje kocioł, dopóki nie włączysz sterowania.",
         "data": {
           "name": "Nazwa",
-          "level": "Poziom szczegółowości"
+          "level": "Poziom szczegółowości",
+          "sidebar_page": "Strona Kocioł w menu bocznym"
         },
         "data_description": {
           "name": "Pokazywana jako nazwa urządzenia.",
-          "level": "Prosty pokazuje najważniejsze ustawienia, zaawansowany wszystkie. Zmienia tylko to, co widzisz, nigdy działanie wtyczki."
+          "level": "Prosty pokazuje najważniejsze ustawienia, zaawansowany wszystkie. Zmienia tylko to, co widzisz, nigdy działanie wtyczki.",
+          "sidebar_page": "Pokazuje stronę Kocioł w menu bocznym Home Assistanta, każdemu użytkownikowi; zmiana działa od razu. Ukryta strona zostawia swoje karty do pulpitów. Kolejność i ukrycie tylko u siebie ustawia się w Home Assistancie."
         }
       },
       "menu": {
@@ -731,11 +733,13 @@
         "description": "{now}Poziom zmienia tylko to, co widzisz, nigdy działanie wtyczki. Przywrócenie ustawień domyślnych przeładowuje integrację przy „Zapisz i zakończ”.",
         "data": {
           "level": "Poziom szczegółowości",
-          "restore_defaults": "Przywróć domyślne ustawienia zaawansowane"
+          "restore_defaults": "Przywróć domyślne ustawienia zaawansowane",
+          "sidebar_page": "Strona Kocioł w menu bocznym"
         },
         "data_description": {
           "level": "Prosty pokazuje najważniejsze ustawienia, zaawansowany wszystkie.",
-          "restore_defaults": "Przy przejściu na prosty: zaznacz, aby przywrócić domyślne strojenie zaawansowane; fakty o instalacji zostają. Bez zaznaczenia strojenie działa dalej, ukryte."
+          "restore_defaults": "Przy przejściu na prosty: zaznacz, aby przywrócić domyślne strojenie zaawansowane; fakty o instalacji zostają. Bez zaznaczenia strojenie działa dalej, ukryte.",
+          "sidebar_page": "Pokazuje stronę Kocioł w menu bocznym Home Assistanta, każdemu użytkownikowi; zmiana działa od razu. Ukryta strona zostawia swoje karty do pulpitów. Kolejność i ukrycie tylko u siebie ustawia się w Home Assistancie."
         }
       },
       "circuit": {
@@ -2838,11 +2842,6 @@
             "name": "Godziny bez zatrzymania"
           }
         }
-      }
-    },
-    "switch": {
-      "sidebar_page": {
-        "name": "Strona w menu bocznym"
       }
     },
     "button": {
