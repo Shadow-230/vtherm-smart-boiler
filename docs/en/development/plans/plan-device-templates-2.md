@@ -1,7 +1,9 @@
 # Device templates — the plan brought up to the code
 
-Status: planned 2026-11-30; T2 and T3 built, S1 passed (2026-12-04); T4 built (2026-12-05); T5
-next. History once built: only the ✅ of a finished step is added.
+Status: planned 2026-11-30; T2 and T3 built, S1 passed (2026-12-04); T4, T5, T6, T7 and T8 built
+(2026-12-05), the J4 runs of T7 and T8 left to the user; S2 passed (2026-12-05); T9 built
+(2026-12-05), its J4 run left to the user; T10 and T11 built (2026-12-05); T12 next: the whole J4,
+started by the user. History once built: only the ✅ of a finished step is added.
 
 This plan replaces [`plan-device-templates.md`](plan-device-templates.md) of 2026-11-22, which stays
 as history. It brings that plan up to the code on `dev` at `dab848d`. Its draft, with every line
@@ -60,6 +62,23 @@ The owner approved, on the files of T3 ("1 i 2 zgoda"):
 Carried to T4: a broken file raises its repair issue now, but control still takes the code's own
 tables. T4 makes a route no checked file gives monitoring only, and changes the issue's text, which
 says for now that nothing changes.
+
+### 2026-12-05, stop S2
+
+The owner decided T11, after T8 and without T1's answers (no testers yet):
+
+1. **`opentherm_gw` stays on its services** ("zgoda na A"). Checked on Home Assistant's `dev` that
+   day: the services `set_control_setpoint`, `set_central_heating_ovrd` and `set_max_modulation`
+   are registered with no deprecation; the entities `control_setpoint_override` and
+   `central_heating_1_override` are disabled by default and `assumed_state`, and send the gateway the
+   same commands. Going over to them would add set-up steps, raise the oldest supported Home
+   Assistant to 2026.11 and redo the gateway's J4 pack, for no change at the boiler. **Revisit
+   when** Home Assistant announces the services' deprecation: after T8 the route is a file, and the
+   entity writer exists, so the move is then a file and a small part of code.
+2. **`boiler_module` and `other_entity` merged** ("tak"): one route in the form; `boiler_module`
+   stored before stays readable as another name for it, with its class's default.
+
+T11 does the merge only.
 
 ## 1. Where things stand
 
@@ -232,14 +251,14 @@ J4 run is started only by the user.
 | **T2** ✅ | Record today's behaviour, with no code change, once the one OTGW topic list is merged. For each connection × topology × mode: the modes, class, path, form fields, defaults, suggestions (a fake registry and fake MQTT debug data), and every call a writer makes for a setpoint, heating on and off, the repeat and the hand-back (domain, service, data; topic, payload; entity, value) | a golden file in `tests/`; it must pass unchanged in T3–T8 | none: in-process only |
 | **T3 🔒** ✅ | The format, the loader, the check and the eight files, not yet used. Loaded once at setup in an executor, with Home Assistant's own `yaml` and `voluptuous` (no new package). The cards in `device-connections.md` brought up to the code, in English and Polish, and a test keeps them equal to the files. **Stop S1:** the owner approves the folder (new, outside the agreed layout) and the format, on real files | the files equal today's tables; every check rule has a refused file; a broken file gives monitoring and a repair issue | none |
 | **T4** ✅ | What a connection can do, from the file: modes, class, topologies, write path. Entries without `connection` keep today's mapping. Moved: `CONNECTION_MODES`, `CONNECTION_PATH`, `VIRTUAL_CONNECTIONS` and `boiler_class_for`'s table are gone, read from the files at each run's start (setup, forms, migration); `PATH_TOPOLOGIES` stays, the write paths' own rule and the mapping for entries without a connection; a route no checked file gives monitors only (`device_file_not_checked`) | T2 unchanged | none |
-| **T5** | Forms and suggestions from the file: setup fields, defaults, fixed write types, ticks, hint keys, both suggestion finders. The OTGW topics as one list | T2 unchanged; the options flow's tests unchanged | none: the J4 setup uses the forms, so a deploy that sets up passes |
-| **T6** | Safety parameters from the file: the off method and value, `falls_back_s`, `min_c`, the hand-back method and its confirmation. The code's rules refuse a file that breaks them | T2 unchanged; one refused file per rule | none |
-| **T7** | Writing from the file: service names, topics, payloads. The five writer mechanisms stay as they are. The cap release stays as it is | T2 unchanged; `test_writers.py` unchanged | **yes:** the write and hand-back scenarios of the gateway, relay, entity and stand-alone instances, named at the step from the runner's code |
-| **T8** | Readings from the file: listen topics, report rhythm, zero rule, gateway source, repeat warning, fault gate | T2 unchanged; the freshness and alarm tests unchanged | yes: the gateway instance's freshness and alarm scenarios, named at the step |
-| **S2 🔒** | The owner decides T11 (risks 6 and 7), with T1's answers if it has run | — | — |
-| **T9** | The simulator takes a behaviour from a template for its entity instance: a setpoint that lapses after 60 s (like EMS-ESP), one held until a reboot (like ESPHome), off as setpoint 0 | the simulator's tests in `tests/sim/` | yes: new scenarios for the lapsing and held entities |
-| **T10** | The proof: DIYLess on ESPHome (its `t_set` number exposed, no PID on the ESP) added as a file and its translated name, with no Python change | the diff touches only the files and the translations; T2's record plus the new route | none: in-process; T9's held behaviour covers it |
-| **T11** | Only if S2 says so: the `opentherm_gw` entity route, or `boiler_module` and `other_entity` merged | its own record | yes, if the gateway route is added |
+| **T5** ✅ | Forms and suggestions from the file: setup fields, defaults, fixed write types, ticks, hint keys, both suggestion finders. The OTGW topics as one list. Moved: `TOPIC_KEYS`, `_ENTITY_DEFAULTS`, the ESPHome checks, `SIGNAL_HINT`, `GATEWAY_SIGNALS`, `OTGW_MQTT_SIGNALS` and `_SUGGESTED_LAST` are gone, read from the file (`ConnectionForm`) at each run's read; the finders' mechanisms stay in code; the suggestions read the file's `readings.listen`, which `OTGW_TOPICS` equals until T8; `_PATH_SETUP_FIELDS` stays, the write path's own fields for entries without a connection; a route no checked file gives asks none of its fields and suggests nothing | T2 unchanged; the options flow's tests unchanged | none: the J4 setup uses the forms, so a deploy that sets up passes |
+| **T6** ✅ | Safety parameters from the file: the off method and value, `falls_back_s`, `min_c`, the hand-back method and its confirmation. The code's rules refuse a file that breaks them. Moved: `EMS_ESP_OFF_SETPOINT` and the EMS-ESP checks in `_off_setpoint`, `off_as_low_setpoint_allowed` and `fixed_off` are gone, read from the file (`ConnectionSafety`); the `OTGW_PATHS` branches in `control.py` read what confirms and how the boiler is handed back; `RELEASE_JUDGED_BY` is keyed by what confirms; `PATH_SAFETY`, the write paths' own, stands in for entries without a connection, a route no checked file gives and a path left from another connection; `OTGW_MIN_SETPOINT` stays the gateway writers' floor; new rules: each mechanism only with its writer, the release with `zero_releases`, a read-back for a route that controls, `min_c` at most 10 °C; a cleared timeout field stays the code's 60 s | T2 unchanged; one refused file per rule | none |
+| **T7** ✅ | Writing from the file: service names, topics, payloads. The five writer mechanisms stay as they are. The cap release stays as it is. Moved: the gateway writers' domain and command names, the MQTT command topic and payloads, `reachable_by`, the gateways' write types and each value's repeat are read from the file (`ConnectionWriting`); `PATH_WRITING`, the write paths' own (`OTGW_SERVICES`, `KEEPALIVE_S`, `OTGW_CH_REFRESH_S`), stands in where `PATH_SAFETY` does; a value written as another type than the file gives keeps the code's repeat; `expires_after_s` is used by the check only — the guards still take two repeats as the lapse, never later than the file's; the data each call carries and the release's `0` stay in code; new rules: a held repeat at most 5 minutes, a gateway's own types with `CH=` repeated with `CS`, `reachable_by: read_back` on every gateway route and no other, the writer's setup fields (`gateway_id`; `mqtt_top`, `mqtt_node`), a command topic naming only those and `{command}`, payloads to a tenth of a kelvin with on and off apart | T2 unchanged; `test_writers.py` unchanged; one refused file per rule | **yes:** the gateway's B1, B2, B4, C3, C4, C5, L1; the stand-alone S1, S2; the entity's N1, N8; the relay none |
+| **T8** ✅ | Readings from the file: listen topics, report rhythm, zero rule, gateway source, repeat warning, fault gate. Moved: the topics heard for report times (`readings.listen` under `listen_prefix`), how the gateway's MQTT entities are told (`gateway_source: same_device`), the zero and outdoor rule (`zero_rule`), the fault gate (`needs_indication`) and the repeat warning's platform and wait are read from the file (`ConnectionReadings`); `otgw_topics` and `ems_esp_topics` are gone; `CONNECTION_READINGS`, the code's own by connection (`OTGW_TOPICS`, `EMS_ESP_TOPICS`, ESPHome's six hours), stands in where no checked file gives the connection, and `PATH_READINGS` keeps a stored OTGW-MQTT path telling the gateway's entities by device; an `opentherm_gw` entity stays the gateway's on every connection (the code's rule: a file says it per route only); the report rhythm has no reader — freshness learns it — and is only checked; new rules: a gateway source only on a gateway route, the one its writer reads by; the zero rule and the fault gate exactly with it; listening only through MQTT, without wildcards, to every signal suggested, under a prefix of stored topics; a rhythm at most half the freshness cap; the warning for its route's own platform, one with a text, never sooner than the text | T2 unchanged; the freshness and alarm tests unchanged; one refused file per rule | **yes:** the gateway's F1, F2 (the boiler's own fault, through the fault gate's path). No scenario maps the gateway's own pressure, outdoor or fault flags, or uses MQTT or ESPHome: the zero and outdoor rules, the gate itself, the topics and the warning are proved in-process |
+| **S2 🔒** ✅ | The owner decides T11 (risks 6 and 7), with T1's answers if it has run | — | — |
+| **T9** ✅ | The simulator takes a behaviour from a template for its entity instance: a setpoint that lapses after 60 s (like EMS-ESP), one held until a reboot (like ESPHome), off as setpoint 0. Built: the simulator reads the plugin's own file, checked by the plugin's rules (`device:` in its configuration, `set_device` in place); N9 (EMS-ESP) and N10 (ESPHome) are modes of the entity instance, each set up through the forms and putting the base back | the simulator's tests in `tests/sim/` | yes: new scenarios for the lapsing and held entities |
+| **T10** ✅ | The proof: DIYLess on ESPHome (its `t_set` number exposed, no PID on the ESP) added as a file and its translated name, with no Python change. Built: the routes are the checked files' ids — the form offers them, an entry stores any route's id, and one no checked file gives monitors only (T4's blocker, the hand-back through the path the boiler was taken with); `Connection` keeps only the ids the code names (entries before the question, the code's own readings, the relay's forms, read only), `boiler_module` is known by its file alone. The proof is a test-only device file (`tests/integration/test_device_file_alone.py`), not a shipped DIYLess file: a DIYLess on ESPHome is the `esphome` route already (the owner, 2026-12-05) | T2's record unchanged; the test's file offered, stored and run, then monitoring only without it | none: in-process; T9's held behaviour covers it |
+| **T11** ✅ | Only if S2 says so: the `opentherm_gw` entity route, or `boiler_module` and `other_entity` merged. Built (S2: the merge only): the form offers `other_entity` alone, its file and class (`flow_setpoint`) unchanged — with monitoring only the class acts on nothing, and full control gives `flow_setpoint` on both; its name in the form names the Wi-Fi module and the maker's integration. `boiler_module.yaml` stays as the alias's own file: a stored `boiler_module` keeps its id and runs from it as before, its class `by_mode` included; the code names it as another name (`ROUTE_ALIASES`), the first panel shows it as `other_entity`, and chosen again it stays stored. No migration | T2's record: the connection selector no longer lists `boiler_module`; the `boiler_module` walks start from an entry that stored it, so only their first panel differs (shown and answered as `other_entity`); every other entry unchanged | none: no J4 scenario stores `boiler_module`; the in-process tests and T2's record cover it |
 | **T12 🔒** | The whole J4, started by the user, and the owner's decision before a release | — | full |
 
 ## 5. Risks and decisions
@@ -255,10 +274,11 @@ J4 run is started only by the user.
 5. **The legacy cap release** (≈ 350 lines). Agreed: it stays out of the templates and goes at 0.3,
    outside this plan, after a beta in which no entry still owes a release.
 6. **`opentherm_gw` by entities.** Proposed: no migration; keep the services; think again only if
-   Home Assistant deprecates them or the oldest supported version passes 2026.11. Decided at S2.
+   Home Assistant deprecates them or the oldest supported version passes 2026.11. Decided at S2:
+   the services stay; revisit when Home Assistant announces their deprecation (2026-12-05).
 7. **Fewer choices in the form.** `boiler_module` and `other_entity` differ only in the class's
    default. Proposed: merge them after T8, keeping `boiler_module` readable as another name for the
-   same route. Decided at S2.
+   same route. Decided at S2: merged, at T11 (2026-12-05).
 8. **Routes nobody uses.** Agreed: keep all eight; after T8 a route costs a file, not code.
 9. **No usage data.** T1 waits for testers (decision 2 of 2026-11-30); nothing else waits for it.
 10. **Folder and format.** Proposed: `device_templates/` in the plugin, one YAML file per device.

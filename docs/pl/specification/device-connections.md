@@ -2,12 +2,20 @@
 
 # Połączenia kotła i szablon urządzenia
 
-Status: aktualny. **Wtyczka używa tych plików w części.** Czyta je i sprawdza przy starcie. Bierze
-z nich to, co potrafi każde połączenie: jego tryby sterowania, klasę kotła, topologie i ścieżkę
-zapisu. Formularze, ustawienia bezpieczeństwa, zapis i odczyty wciąż biorą te same fakty z jej kodu,
-a test pilnuje, by każdy plik był z nimi zgodny. Ten dokument pokazuje pliki urządzenie po
-urządzeniu ([plan](../../en/development/plans/plan-device-templates-2.md)). Nazwy i wartości są po
-angielsku w każdym języku.
+Status: aktualny. **Wtyczka używa tych plików w części.** Czyta je i sprawdza przy starcie. Bierze z
+nich to, jakie są połączenia, i to, co potrafi każde z nich: jego tryby sterowania, klasę kotła,
+topologie i ścieżkę zapisu. Formularze biorą z nich to, o co pytają, i to, co podpowiadają: pola
+interfejsu, typy zapisu i oddanie kotła dla zapisywalnej encji, pola do zaznaczenia, podpowiedź w
+kroku sygnałów, znane ograniczenia urządzenia wypisane pod nią i encje podpowiadane w panelach
+sygnałów. Sterowanie bierze z nich też ustawienia
+bezpieczeństwa: jak wyłączane jest grzanie, najniższą nastawę, która wygasa, jak kocioł jest
+oddawany i co to potwierdza. Sterowanie także zapisuje tak, jak mówią pliki: polecenia, temat i
+treść poleceń bramki oraz to, jak często każda wartość jest wysyłana ponownie. Odczyty też idą za
+plikami: tematy, których wtyczka słucha, by wiedzieć, kiedy urządzenie ostatnio raportowało; to, jak
+rozpoznać encje samej bramki; ich 0 jako „jeszcze nieznane”; ich flagi usterek czekające na wskaźnik
+usterki; i ostrzeżenie o czujnikach, które nigdy nie powtarzają wartości. Ten dokument pokazuje
+pliki urządzenie po urządzeniu ([plan](../../en/development/plans/plan-device-templates-2.md)).
+Nazwy i wartości są po angielsku w każdym języku.
 
 ## 1. Trzy warstwy
 
@@ -26,7 +34,8 @@ ma trzy warstwy:
 więc przejście na szablony nie wymaga migracji.
 
 Pliki są w YAML, po jednym na urządzenie, i po przeglądzie trafiają do wydania. W pierwszej wersji
-użytkownicy nie mogą dodawać własnych, bo szablon decyduje o tym, co trafia do kotła.
+użytkownicy nie mogą dodawać własnych, bo szablon decyduje o tym, co trafia do kotła. Jak dodać
+urządzenie: [§8](#8-dodanie-urządzenia).
 
 ## 2. Czego szablon nie może
 
@@ -43,7 +52,50 @@ Te zasady zostają w kodzie i obowiązują bez względu na treść pliku:
 
 - nic nie trafia do stałej pamięci kotła, a nieznany typ zapisu nie jest zapisywany;
 - oddanie przez limit czasu wymaga nastawy, która wygasa;
-- „wyłączenie” niską nastawą tylko tam, gdzie urządzenie samo wraca do swojego sterowania;
+- „wyłączenie” niską nastawą tylko tam, gdzie urządzenie samo wraca do swojego sterowania
+  (`falls_back_s`), a jego nastawa wygasa. Wraca nie później, niż nastawa wygaśnie
+  (`expires_after_s`), a to „wyłącz” jest poniżej 10 °C, poniżej każdej wody, o którą sterowanie
+  prosi przy grzaniu;
+- każdy mechanizm tylko z tym zapisem, który go ma: bramka wyłącza grzanie swoją flagą, oddaje
+  kocioł swoim zwolnieniem, a potwierdza to jej własny odczyt zwrotny; encja i przekaźnik nigdy
+  nie używają mechanizmów bramki;
+- flaga bramki jako „wyłącz” wymaga zwolnienia bramki i pytania o zaciski termostatu: styk
+  włącz/wyłącz na nich albo „nie wiem” blokuje sterowanie;
+- zwolnienie bramki zawsze wysyła `CH=1` przed `CS=0`. Kolejność jest w kodzie: plik nie może
+  wymienić kroków, a urządzenie z takim zwolnieniem musi traktować 0 jako zwolnienie
+  (`zero_releases`);
+- oddanie kotła potwierdza tylko odczyt zwrotny, nigdy odpowiedź na polecenie: droga, która
+  steruje, musi go wskazać;
+- bramka nigdy nie dostaje nadpisania między 0 a 8 °C, bo takie nigdy by nie wygasło. Plik może
+  podnieść tę najniższą wartość (`min_c`) do 10 °C, najniższej temperatury wody, jaką sterowanie
+  może utrzymać, ale nigdy jej nie obniży;
+- wartość, która wygasa, jest wysyłana ponownie co najmniej co połowę czasu do wygaśnięcia:
+  `CS` bramki, które wygasa po minucie, co najmniej co 30 s. Wartość trzymana jest wysyłana
+  ponownie co najmniej co 5 minut;
+- bramka zapisuje swoimi typami: jej `CS` wygasa, jej `CH=` jest trzymane i wysyłane ponownie co
+  najmniej tak często jak `CS`. Reset bramki gubi wtedy „wyłącz” najwyżej na jedno powtórzenie;
+- zapis do bramki liczy się tylko wtedy, gdy jest jej odczyt zwrotny (`reachable_by: read_back`),
+  bo jej polecenia wracają, niczego nie dowodząc;
+- plik podaje polecenia bramki, nigdy danych, które niesie wywołanie, ani kroków. Droga przez
+  usługę pyta o identyfikator bramki; droga przez MQTT pyta o temat główny i węzeł, a jej temat
+  poleceń zawiera tylko te dwa pola i `{command}`. `0` przy zwolnieniu jest w kodzie;
+- treść polecenia MQTT zapisuje nastawę co najmniej z dokładnością do dziesiątej części stopnia
+  (`setpoint_decimals` 1 albo 2), a „włącz” i „wyłącz” grzania się różnią;
+- encje samej bramki są rozpoznawane tylko na drodze bramki, tak jak czyta je jej zapis: po ich
+  integracji na drodze przez usługę (`platform`), po urządzeniu Home Assistanta, do którego należy
+  odczyt zwrotny nastawy, na drodze przez MQTT (`same_device`). Tylko ich 0 znaczy „jeszcze
+  nieznane” (`zero_rule: gateway`) i tylko ich flagi usterek czekają na wskaźnik usterki
+  (`needs_indication: true`). Encja integracji OpenTherm Gateway liczy się jako encja bramki przy
+  każdym połączeniu, cokolwiek mówi plik;
+- wtyczka słucha czasów raportów tylko przez MQTT Home Assistanta (`integration: mqtt`), po
+  jednym temacie, bez symboli wieloznacznych (`+`, `#`), i każdego sygnału, który droga
+  podpowiada. Przedrostek zawiera tylko tematy, które zapisuje instalacja;
+- rytm raportów jest taki, jaki potrafi ocenić sprawdzanie świeżości: `report_every_s` tylko przy
+  `periodic`, `heartbeat_s` tylko przy `on_change`, każdy najwyżej 15 minut, połowa limitu 30
+  minut;
+- ostrzeżenie o czujnikach, które nigdy nie powtarzają wartości, wskazuje tylko własną platformę
+  drogi, taką, dla której wtyczka ma tekst (ESPHome), i nigdy wcześniej, niż mówi ten tekst
+  (sześć godzin);
 - limity temperatury wody i strażnicy zapisu nie są parametrami;
 - **nic nie jest zapisywane przez usługę w chmurze** ([rozdział 6](#6-wi-fi-i-chmura));
 - wtyczka nigdy nie zapisuje ciepłej wody przez połączenie (`dhw.write` to zawsze `none`): jej
@@ -54,9 +106,13 @@ Plik, który nie przejdzie sprawdzenia, zostawia to połączenie w samym monitor
 naprawy w Home Assistancie wskazuje ten plik. Tak samo jest z połączeniem, którego nie daje żaden
 plik albo dają je dwa pliki, i ze startem, przy którym nie dało się przeczytać plików. Sterowanie
 nie jest wtedy dostępne dla tego połączenia, a włączenie go jest odrzucane z podaniem powodu. Tam,
-gdzie sterowanie działało, oddaje kocioł. Trwa to, dopóki aktualizacja wtyczki nie przyniesie pliku,
-który przejdzie sprawdzenie. Instalacja zapisana przed pytaniem o połączenie nie ma połączenia
-i działa jak dotąd.
+gdzie sterowanie działało, oddaje kocioł tą drogą, którą go przejęło, i z jej własnymi
+ustawieniami bezpieczeństwa. Formularz interfejsu nie pyta wtedy o żadne własne pole
+tego połączenia, a zapisane wcześniej tematy zostają. Odczyty zostają takie, jak wtyczka brała je
+przed plikami: te same tematy, encje bramki rozpoznawane tak samo, to samo ostrzeżenie. Dzięki
+temu sprawdzanie świeżości i alarmy działają dalej. Trwa to, dopóki aktualizacja wtyczki nie
+przyniesie pliku, który przejdzie sprawdzenie. Instalacja zapisana przed pytaniem o połączenie nie
+ma połączenia i działa jak dotąd.
 
 ## 3. Pola
 
@@ -78,17 +134,17 @@ go nie podaje.
 | Pole | Wartości | Znaczenie |
 |---|---|---|
 | `topologies` | `gateway_standalone`, `gateway_with_thermostat`, `virtual`; pominięte: brak | jak urządzenie może stać między Home Assistantem a kotłem |
-| `setpoint.write_type`, `ch.write_type` | `expiring`, `held`, `unknown` | jak urządzenie trzyma zapisaną wartość; `unknown`: deklaruje to użytkownik, a do tego czasu nic nie jest zapisywane. Sprawdzenie odrzuca `persistent` (trzymane w pamięci kotła) |
+| `setpoint.write_type`, `ch.write_type` | `expiring`, `held`, `unknown` | jak urządzenie trzyma zapisaną wartość; `unknown`: deklaruje to użytkownik, a do tego czasu nic nie jest zapisywane. Sprawdzenie odrzuca `persistent` (trzymane w pamięci kotła). Od tej wartości zaczyna formularz zapisywalnej encji |
 | `setpoint.fixed`, `ch.fixed` | `true`, `false`; pominięte: `false` | `true`: typ zapisu ustala urządzenie, więc formularz o niego nie pyta. Tylko przy `expiring` albo `held` |
-| `setpoint.expires_after_s`, `repeat_every_s` (także w `ch`) | liczby | kiedy wartość wygasa i jak często jest powtarzana. Wygasająca wartość jest powtarzana co najmniej dwa razy, zanim wygaśnie |
-| `setpoint.min_c` | liczba | najniższa wartość, którą urządzenie traktuje jako wygasającą |
+| `setpoint.expires_after_s`, `repeat_every_s` (także w `ch`) | liczby | kiedy wartość wygasa i jak często jest powtarzana. Wygasająca wartość jest powtarzana co najmniej dwa razy, zanim wygaśnie; trzymana co najmniej co 5 minut. Sterowanie powtarza wartość tak często tam, gdzie zapisuje ją jako typ podany w pliku; w innym razie co 30 s, gdy wygasa, i co 5 minut, gdy jest trzymana |
+| `setpoint.min_c` | liczba | najniższa wartość, którą urządzenie traktuje jako wygasającą; najwyżej 10 °C. Bramka nigdy nie dostaje mniej niż 8 °C, cokolwiek mówi plik |
 | `setpoint.zero_releases` | `true`, `false`; pominięte: `false` | `true`: 0 zwalnia nadpisanie w urządzeniu. Tylko przy wygasającej nastawie i z `min_c` |
 | `ch.off_method` | `switch`, `gateway_flag`, `setpoint`, `relay` | jak wyłączane jest grzanie |
-| `ch.off_setpoint_c` | liczba | wartość oznaczająca „wyłącz” przy `off_method: setpoint` |
-| `ch.falls_back_s` | liczba | urządzenie samo wraca do swojego sterowania w tym czasie. Tylko z tym polem i przy wygasającej nastawie „wyłącz” może być nastawą |
-| `hand_back.method` | `value`, `timeout`, `switch`, `gateway_release`, `relay_rest` | jak kocioł jest oddawany |
-| `hand_back.timeout_s` | liczba | jak długo czeka metoda `timeout`, w granicach z kodu |
-| `hand_back.confirmed_by` | `separate_read_back`, `entity_read_back`, `relay_state`, `none` | co pokazuje, że kocioł został oddany: własny odczyt zwrotny bramki, przy którym liczy się też żądanie termostatu; odczyt zwrotny encji wskazanej przez użytkownika; własny stan przekaźnika; nic |
+| `ch.off_setpoint_c` | liczba | wartość oznaczająca „wyłącz” przy `off_method: setpoint`; poniżej 10 °C |
+| `ch.falls_back_s` | liczba | urządzenie samo wraca do swojego sterowania w tym czasie, najwyżej w `expires_after_s` nastawy. Tylko z tym polem i przy wygasającej nastawie „wyłącz” może być nastawą |
+| `hand_back.method` | `value`, `timeout`, `switch`, `gateway_release`, `relay_rest` | jak kocioł jest oddawany. Od tej metody zaczyna formularz zapisywalnej encji. `gateway_release` tylko z `zero_releases` |
+| `hand_back.timeout_s` | liczba | jak długo czeka metoda `timeout`, w granicach z kodu. Formularz zapisywalnej encji podsuwa go w pełnych minutach, zaokrąglony w dół. Pole wyczyszczone przez użytkownika liczy się jako najkrótszy czas z kodu, 1 minuta, cokolwiek mówi plik: nieudane oddanie kotła jest wtedy zgłaszane raczej za wcześnie niż za późno |
+| `hand_back.confirmed_by` | `separate_read_back`, `entity_read_back`, `relay_state`, `none` | co pokazuje, że kocioł został oddany: własny odczyt zwrotny bramki, przy którym liczy się też żądanie termostatu; odczyt zwrotny encji wskazanej przez użytkownika; własny stan przekaźnika; nic, tylko na drodze, która nie steruje |
 | `on_ha_stop.effect` | `setpoint_lapses`, `held_until_restart`, `stays`, `unknown` | co się dzieje, gdy Home Assistant stanie |
 | `on_ha_stop.within_s` | liczba | jak szybko, domyślnie |
 | `dhw.write` | `none` | wtyczka nigdy nie zapisuje ciepłej wody przez połączenie |
@@ -97,12 +153,20 @@ go nie podaje.
 | `dhw.flow_during_draw` | `dhw_water`, `ch_water`, `unknown` | co pokazuje temperatura zasilania podczas poboru; zależy to od kotła, więc szablon zostawia `unknown` |
 | `dhw.signals` | `active`, `enable`, `setpoint`, `setpoint_bounds`, `temperature`, `flow_rate`, `burner_starts`, `burner_hours`, `pump_starts`, `pump_hours`; pominięte: brak | co urządzenie może zgłaszać |
 | `dhw.setpoint_control_stored` | `gateway_eeprom`, `device`, `unknown`; pominięte: `unknown` | gdzie urządzenie trzyma zapisaną do niego zadaną ciepłej wody, tak jak zapisuje ją „grzej teraz” przez własną encję użytkownika. EEPROM bramki zużywa się od zapisów; limity „grzej teraz” zostają w kodzie |
-| `fault_details.needs_indication` | `true`, `false` | szczegóły usterki liczą się tylko przy włączonym ogólnym wskaźniku usterki kotła |
-| `safety.must_confirm` | nazwy ustawień; pominięte: brak | co użytkownik musi potwierdzić przed sterowaniem |
-| `safety.known_limits` | nazwy; pominięte: brak | o czym trzeba powiedzieć użytkownikowi |
+| `fault_details.needs_indication` | `true`, `false` | szczegóły usterki liczą się tylko przy włączonym ogólnym wskaźniku usterki kotła. `true` dokładnie tam, gdzie droga rozpoznaje encje samej bramki; dotyczy ich encji |
+| `safety.must_confirm` | `esphome_safe_start`; pominięte: brak | co użytkownik musi potwierdzić przed sterowaniem. Formularz zapisywalnej encji pyta o każde jako pole do zaznaczenia, nigdy nie zaznaczone za użytkownika, a sterowanie zostaje wyłączone, dopóki nie zostanie zaznaczone. Tylko na drodze, która zapisuje przez encję |
+| `safety.known_limits` | nazwy; pominięte: brak | co użytkownik powinien wiedzieć o urządzeniu. Każda nazwa to tekst pod `selector.known_limit.options.<nazwa>` w tłumaczeniach; panel Ogrzewanie wypisuje te dla wybranego połączenia pod swoją podpowiedzią. Plik, który podaje ograniczenie bez tekstu po angielsku, jest odrzucany |
 
 Typu kotła (dwufunkcyjny, z zasobnikiem) i priorytetu ciepłej wody tu nie ma: należą do instalacji,
 a nie do sposobu podłączenia.
+
+**Dostarczone znane ograniczenia.** Każde opiera się na własnej dokumentacji albo kodzie urządzenia:
+
+| Nazwa | Urządzenie | Tekst mówi | Źródło |
+|---|---|---|---|
+| `read_back_is_gateway_echo` | OpenTherm Gateway | bramka pokazuje nastawę, którą wysyła do kotła, a nie to, czy kocioł ją przyjął | dokumentacja MQTT firmware OTGW: `TSet` niesie wartość wysłaną do kotła; firmware PIC bramki |
+| `low_setpoint_leaves_ch_enabled` | ESPHome OpenTherm | niska nastawa zostawia grzanie włączone; grzanie wyłącza jego przełącznik grzania | dokumentacja OpenTherm w ESPHome |
+| `setpoint_only_below_panel_setting` | EMS-ESP | kocioł przyjmuje nastawę z EMS-ESP tylko poniżej temperatury zasilania ustawionej na jego własnym panelu, więc panel ustawia się co najmniej tak wysoko, jak najcieplejsza woda, o którą może prosić sterowanie | dokumentacja EMS-ESP („tips and tricks”) |
 
 **Każda droga w `access`**
 
@@ -114,23 +178,23 @@ a nie do sposobu podłączenia.
 | `verified` | zobacz rozdział 4 | na ile ta droga została sprawdzona |
 | `boiler_class` | `flow_setpoint`, `on_off`, `read_only`, `by_mode` | co wtyczka może zrobić z kotłem; `by_mode`: tylko odczyt, chyba że użytkownik celowo wybierze pełne sterowanie |
 | `control_modes` | `full`, `on_off`, `monitor` | co użytkownik może wybrać; `monitor` zawsze |
-| `setup_fields` | `gateway_id`, `mqtt_top`, `mqtt_node`, `ems_esp_base`; pominięte: brak | pola formularza interfejsu, których ta droga potrzebuje. Encji wskazywanych przez użytkownika tu nie ma |
+| `setup_fields` | `gateway_id`, `mqtt_top`, `mqtt_node`, `ems_esp_base`; pominięte: brak | pola formularza interfejsu, których ta droga potrzebuje: droga przez usługę `gateway_id`, droga przez MQTT `mqtt_top` i `mqtt_node`. Encji wskazywanych przez użytkownika tu nie ma |
 | `transport.type` | `service`, `mqtt`, `entity`, `relay`, `none` | którędy idą polecenia |
-| `transport.domain`, `setpoint_command`, `ch_command` | tekst | domena usługi i polecenia |
-| `transport.command_topic` | tekst z `{pole}` | temat poleceń MQTT: pola konfiguracji i `{command}` w miejscu polecenia |
-| `transport.payloads` | `setpoint_decimals` (od 0 do 2), `ch_on`, `ch_off` | jak zapisana jest treść polecenia MQTT |
-| `transport.reachable_by` | `read_back`, `none`; pominięte: `none` | `read_back`: zapis uznaje się za nieudany, gdy odczyt zwrotny bramki jest niedostępny |
-| `gateway_source` | `platform`, `same_device`, `none`; pominięte: `none` | jak rozpoznać encje samej bramki: po ich integracji albo po urządzeniu Home Assistanta, do którego należy odczyt zwrotny jej nastawy |
+| `transport.domain`, `setpoint_command`, `ch_command` | tekst | domena usługi i dwa polecenia, które wywołuje zapis. Dane w każdym wywołaniu są w kodzie |
+| `transport.command_topic` | tekst z `{pole}` | temat poleceń MQTT: `{mqtt_top}`, `{mqtt_node}` i `{command}` w miejscu polecenia |
+| `transport.payloads` | `setpoint_decimals` (1 albo 2; 0 jest odrzucane), `ch_on`, `ch_off` | jak zapisana jest treść polecenia MQTT; „włącz” i „wyłącz” się różnią. Zwolnienie to zawsze `0` |
+| `transport.reachable_by` | `read_back`, `none`; pominięte: `none` | `read_back`: zapis uznaje się za nieudany, gdy odczyt zwrotny bramki jest niedostępny. Ma to każda droga przez bramkę i żadna inna |
+| `gateway_source` | `platform`, `same_device`, `none`; pominięte: `none` | jak rozpoznać encje samej bramki: po ich integracji (droga przez usługę) albo po urządzeniu Home Assistanta, do którego należy odczyt zwrotny jej nastawy (droga przez MQTT); `none` na każdej innej drodze |
 | `readings.report_mode` | `periodic`, `on_change`, `unknown` | jak urządzenie raportuje |
-| `readings.report_every_s`, `heartbeat_s` | liczby | jego rytm |
-| `readings.zero_rule` | `gateway`, `none`; pominięte: `none` | `gateway`: z bramki 0 w ciśnieniu albo w zmierzonej temperaturze znaczy „jeszcze nieznane”, jak po resecie; 0 na zewnątrz liczy się tylko zaraz po odczycie bliskim 0 |
-| `readings.listen_prefix` | tekst z `{pole}` | temat MQTT, pod którym urządzenie raportuje |
-| `readings.listen` | sygnał: temat; albo `"*"`: lista tematów | tematy pod tym przedrostkiem, których wtyczka słucha, by wiedzieć, kiedy urządzenie ostatnio raportowało; `"*"`: jedna wiadomość zgłasza wszystkie sygnały |
-| `readings.repeat_warning` | `platform`, `after_s` | czujnik tej platformy, który nie powtarza niezmienionej wartości w ciągu `after_s`, jest wskazywany użytkownikowi |
-| `suggest.by` | `registry_unique_id`, `mqtt_topic`, `none`; pominięte: `none` | jak formularz podpowiada encje: po unikalnych ID integracji albo po temacie MQTT |
+| `readings.report_every_s`, `heartbeat_s` | liczby | jego rytm: `report_every_s` przy `periodic`, `heartbeat_s` przy `on_change`, każdy najwyżej 900 s. Wtyczka go nie używa: sprawdzanie świeżości uczy się rytmu każdego źródła z tego, co widzi |
+| `readings.zero_rule` | `gateway`, `none`; pominięte: `none` | `gateway`: z bramki 0 w ciśnieniu albo w zmierzonej temperaturze znaczy „jeszcze nieznane”, jak po resecie; 0 na zewnątrz liczy się tylko zaraz po odczycie bliskim 0. Dokładnie tam, gdzie droga rozpoznaje encje bramki |
+| `readings.listen_prefix` | tekst z `{pole}` | temat MQTT, pod którym urządzenie raportuje; zawiera tylko `mqtt_top`, `mqtt_node` albo `ems_esp_base` |
+| `readings.listen` | sygnał: temat; albo `"*"`: lista tematów | tematy pod tym przedrostkiem, których wtyczka słucha, by wiedzieć, kiedy urządzenie ostatnio raportowało; `"*"`: jedna wiadomość zgłasza wszystkie sygnały. Tylko przy `integration: mqtt`, bez symboli wieloznacznych i z każdym sygnałem, który droga podpowiada |
+| `readings.repeat_warning` | `platform`, `after_s` | czujnik tej platformy, który nie powtarza niezmienionej wartości w ciągu `after_s`, jest wskazywany użytkownikowi. Tylko własna integracja drogi, `esphome`, i co najmniej 21600 (sześć godzin, jak mówi jego tekst) |
+| `suggest.by` | `registry_unique_id`, `mqtt_topic`, `none`; pominięte: `none` | jak formularz podpowiada encje: po unikalnych ID, które integracja OpenTherm Gateway nadaje encjom swojej jednej ustawionej bramki (`<gateway>-boiler-<key>`), albo po temacie MQTT. Pole, którego formularz sygnałów nie ma, nie jest podpowiadane |
 | `suggest.keys` | pole: `{domain, key}`; albo pole: sygnał | przy `registry_unique_id`: domena encji i końcówka unikalnego ID dla każdego pola; przy `mqtt_topic`: jeszcze jedno pole, czytane z tematu tego sygnału. Każdy sygnał z `listen` jest podpowiadany po własnym temacie |
 | `suggest.last_domains` | pole: domeny | encje tych domen są podpowiadane tylko tam, gdzie żadna inna encja nie czyta tego tematu |
-| `texts.hint` | klucz tłumaczenia | podpowiedź w kroku sygnałów |
+| `texts.hint` | klucz tłumaczenia wyboru, `selector.<nazwa>.options.<wybór>` | podpowiedź w kroku sygnałów |
 
 **Co się zmieniło od wcześniejszych kart.** Karty idą teraz za plikami:
 
@@ -429,6 +493,13 @@ Z góry nic nie wiadomo, więc nic nie jest zapisywane, dopóki użytkownik nie 
 trzyma wartość. Moduł monitoruje, a temperaturę wody ustawia tylko tam, gdzie użytkownik celowo
 wybierze pełne sterowanie (`by_mode`). Przez chmurę zostaje sam monitoring.
 
+**Formularz już jej nie proponuje** (T11, decyzja właściciela z 2026-12-05). Od „Innej zapisywalnej
+encji” różniła się tylko domyślną klasą, więc tamta karta jest teraz jedyną drogą dla encji, którą
+wybiera użytkownik. Plik zostaje dla instalacji, które wybrały tę drogę wcześniej. Taka instalacja
+zachowuje swoją drogę i działa z tego pliku jak dotąd, razem z klasą zależną od trybu. Pierwszy
+panel pokazuje ją jako „Inną zapisywalną encję”; wybrana ponownie, instalacja zachowuje tę drogę.
+Kod nazywa ją inną nazwą tamtej drogi (`ROUTE_ALIASES` w `control_config.py`).
+
 ### Inna zapisywalna encja
 
 ```yaml
@@ -455,7 +526,11 @@ access:
 ```
 
 Użytkownik uzupełnia to, co ta karta zostawia jako `unknown`; do tego czasu nic nie jest
-zapisywane. Przez chmurę zostaje sam monitoring.
+zapisywane. Przez chmurę zostaje sam monitoring. Od T11 to także droga dla modułu Wi-Fi kotła i
+integracji producenta, i jej nazwa w formularzu to mówi. Jej klasa zostaje `flow_setpoint` w obu
+trybach. Przy samym monitorowaniu klasa na nic nie wpływa: sterowanie jest wyłączone przez tryb.
+Temperaturę wody wtyczka ustawia tylko tam, gdzie użytkownik celowo wybierze pełne sterowanie, jak
+na każdej drodze.
 
 ### Inna integracja, tylko odczyt
 
@@ -504,5 +579,38 @@ tam gdzie oferują zapisywalne encje:
 
 - ESPHome przez MQTT zamiast natywnego API, z własnym `reboot_timeout`;
 - interfejsy REST firmware OTGW, EMS-ESP i DIYLess;
-- DIYLess, na własnym firmware albo na ESPHome;
+- DIYLess na własnym firmware (na ESPHome to droga ESPHome OpenTherm, gdy liczba `t_set` jest
+  udostępniona);
 - inne magistrale i mosty kotłów, na przykład eBUS albo BSB-LAN.
+
+## 8. Dodanie urządzenia
+
+Nowe urządzenie to plik i jego nazwa. Kod się nie zmienia.
+
+1. Napisz jego plik w `device_templates/`, tak jak karty powyżej. `id` pliku to jego nazwa. `id`
+   drogi jest nowe: małe litery, cyfry i `_`, na początku litera.
+2. Dodaj nazwę drogi do każdego pliku tłumaczeń, pod `selector.connection.options.<id>`. Nowa
+   podpowiedź trafia pod `selector.signal_hint.options`, nowe znane ograniczenie pod
+   `selector.known_limit.options`: plik, który podaje ograniczenie bez tekstu, jest odrzucany.
+3. Plik trafia do wydania po przeglądzie. Przy starcie wtyczka sprawdza go tymi samymi regułami co
+   inne.
+
+Pierwszy panel proponuje wtedy tę drogę, przed „Inną zapisywalną encją” i „Inną integracją, tylko
+odczyt”. Wszystko, co robi, pochodzi z jej pliku: tryby, klasa, formularze, bezpieczeństwo, zapis
+i odczyty. Kod sam nazywa kilka dróg: dla instalacji sprzed pytania o połączenie i dla własnych
+odczytów; nowe urządzenie niczego z tego nie potrzebuje.
+
+Droga może zniknąć z formularza bez porzucania instalacji, które ją wybrały. Jej plik zostaje, a
+kod nazywa ją inną nazwą drogi, którą formularz proponuje (`ROUTE_ALIASES` w `control_config.py`).
+Formularz już nigdy jej nie proponuje. Instalacja, która ją zapisała, zachowuje ją i działa z jej
+pliku; pierwszy panel pokazuje ją jako drogę, którą nazywa. Od T11 jedyną taką drogą jest moduł
+Wi-Fi kotła: jego miejsce zajęła „Inna zapisywalna encja”.
+
+Jeśli jego plik później nie przejdzie sprawdzenia albo późniejsza wersja go usunie, instalacja,
+która zapisała jego drogę, nadal startuje. Tylko monitoruje, z powodem „Brak sprawdzonego pliku
+urządzenia dla połączenia kotła”, a oddanie kotła, które wciąż jest winne, idzie ścieżką zapisu,
+którą kocioł został przejęty. Zapisane połączenie, którego nie może mieć żadna droga, pierwszy
+panel pokazuje do ponownego wyboru.
+
+Dowodem jest test, a nie dołączone urządzenie: `tests/integration/test_device_file_alone.py`
+dodaje plik urządzenia i jego nazwę, a wtyczka proponuje je, zapisuje i uruchamia.

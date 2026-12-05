@@ -101,7 +101,8 @@ async def test_the_installation_of_a_monitor_only_entry(
         Signal.FLAME.value: boiler.entity(Signal.FLAME),
         Signal.FLOW.value: boiler.entity(Signal.FLOW),
     }
-    assert view["entities"]["sidebar_page"] == entity_id(hass, entry, "switch", "sidebar_page")
+    assert view["entities"]["connection"] == entity_id(hass, entry, "binary_sensor", "connection")
+    assert "sidebar_page" not in view["entities"]  # a setting since 2026-12-05, no switch
     assert set(view["boiler"]) == {"type", "dhw", "condensing", "dhw_priority"}
     assert view["hot_water_controls"] == {}  # I14.20: none picked
     assert view["curve"] is None  # monitoring only: control sets no water
@@ -717,6 +718,174 @@ async def test_the_burns_are_the_monitors_own(hass: HomeAssistant, hass_ws_clien
             {"start": 2000.0, "end": 2300.0, "kind": "dhw", "start_seen": True, "end_seen": False},
         ],
     }
+
+
+async def heating_only(hass: HomeAssistant):
+    """A monitored boiler without hot water — every burn heats — and with its return."""
+    boiler = FakeBoiler(hass, (Signal.FLAME, Signal.FLOW, Signal.RETURN))
+    boiler.set_many({Signal.FLAME: False, Signal.FLOW: 30.0, Signal.RETURN: 25.0})
+    options = {**entry_for(boiler).options, "boiler": {"dhw": "none"}}
+    entry = MockConfigEntry(domain=DOMAIN, title="Boiler", data={}, options=options)
+    await setup(hass, entry)
+    return entry
+
+
+def burning(
+    coordinator: Any, burns: list[tuple[float, float]], since: float, condensing_from: float
+) -> None:
+    """The flame of ``burns`` (start, end), off from ``since`` between them, put into the
+    coordinator's history; the return at 60 °C, then at 45 °C from ``condensing_from``."""
+    from custom_components.vtherm_smart_boiler.core.series import Series
+
+    flame: Series[bool] = Series([(since, False)])
+    for on, off in sorted(burns):
+        flame.append(on, True)
+        flame.append(off, False)
+    history = coordinator.history
+    history.signals[Signal.FLAME] = flame
+    history.signals[Signal.RETURN] = Series([(since, 60.0), (condensing_from, 45.0)])
+
+
+def sensor_value(hass: HomeAssistant, entry: Any, key: str) -> float | None:
+    state = hass.states.get(entity_id(hass, entry, "sensor", key))
+    assert state is not None, key
+    return None if state.state == "unknown" else float(state.state)
+
+
+async def test_the_burns_of_the_last_24_h_are_the_analysis_own(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    """I18.1: the window of the last 24 h holds the analysis's burns — the one across its start
+    found whole, as a day's summary finds it — and the Burner tab's tiles for it are the
+    sensors' own, computed by their own functions."""
+    from custom_components.vtherm_smart_boiler.sensor import BURNER_METRICS, burner_metrics
+
+    from .harness import analyse_now
+
+    entry = await heating_only(hass)
+    coordinator = entry.runtime_data
+    client = await connect(hass, hass_ws_client)
+    now = datetime.now(UTC).timestamp()  # the analysis reads the clock a moment later
+    minute = 60.0
+    burns = [(now - DAY - 10 * minute, now - DAY + 20 * minute)]  # across the window's start
+    burns += [
+        (now - 20 * 3600.0 + k * 7200.0, now - 20 * 3600.0 + k * 7200.0 + (k + 4) * minute)
+        for k in range(9)
+    ]
+    # The return condenses from halfway through the window's part of the first burn: the part
+    # before the window, at 60 °C, must not count in the window's condensing share.
+    burning(coordinator, burns, now - 2 * DAY, condensing_from=now - DAY + 10 * minute)
+    await analyse_now(coordinator)
+    analysed = coordinator.analysis
+    default = (await client.ask("burns"))["result"]
+    assert default["at"] == analysed.at
+    assert set(default) == {"at", "burns"}  # without a window: the answer as before
+
+    result = (await client.ask("burns", start=analysed.at - DAY, end=analysed.at))["result"]
+    assert (result["start"], result["end"]) == (analysed.at - DAY, analysed.at)
+    assert result["at"] >= analysed.at
+    first, *rest = result["burns"]
+    assert rest == default["burns"][1:]
+    # The analysis cuts the burn across its start; the window finds it whole, its start seen.
+    assert default["burns"][0]["start"] == analysed.at - DAY
+    assert default["burns"][0]["start_seen"] is False
+    assert (first["start"], first["end"], first["start_seen"]) == (*burns[0], True)
+    assert result["heating"]["starts"] == 9
+    assert result["heating"]["complete_burns"] == 9
+    assert result["heating"]["short_burns"] == 6  # 4 to 9 minutes: under the 10 of the default
+    assert result["metrics"] == burner_metrics(analysed.day)
+    for key in BURNER_METRICS:
+        assert result["metrics"][key]["value"] == sensor_value(hass, entry, key), key
+    starts = result["metrics"]["starts_per_hour"]
+    assert starts["unit"] == "/h"
+    assert starts["attributes"] == {"starts": 9, "unknown_kind_starts": 0}
+    assert result["metrics"]["median_burn"]["value"] == 8.0
+    assert result["metrics"]["short_burn_share"]["attributes"] == {"under_3_min": 0.0}
+    # 82 of the window's 92 minutes of burning below the condensing line.
+    assert result["metrics"]["condensing_share"]["value"] == pytest.approx(89.1, abs=0.1)
+
+
+async def test_a_whole_days_burns_count_as_its_day_summary(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    """I18.1: the window of a complete local day counts its heating burns as the analysis's
+    summary of that day — a burn across midnight whole, in the day it started."""
+    from custom_components.vtherm_smart_boiler.const import HISTORY_DAYS
+    from custom_components.vtherm_smart_boiler.coordinator import local_days
+
+    from .harness import analyse_now
+
+    entry = await heating_only(hass)
+    coordinator = entry.runtime_data
+    client = await connect(hass, hass_ws_client)
+    now = datetime.now(UTC).timestamp()
+    first, last = local_days(now - HISTORY_DAYS * DAY, now)[-2]  # the day before yesterday
+    minute = 60.0
+    burns = [
+        (first - 10 * minute, first + 20 * minute),  # the day before's, its time partly here
+        (first + 3600.0, first + 3600.0 + 2 * minute),
+        (first + 7200.0, first + 7200.0 + 7 * minute),
+        (first + 10 * 3600.0, first + 10 * 3600.0 + 25 * minute),
+        (last - 5 * minute, last + 15 * minute),  # this day's, its time partly the next
+    ]
+    burning(coordinator, burns, first - DAY, condensing_from=first)
+    await analyse_now(coordinator)
+    [day] = [day for day in coordinator.analysis.new_days if day.start == first]
+
+    result = (await client.ask("burns", start=first, end=last))["result"]
+    heating = result["heating"]
+    assert (
+        heating["starts"],
+        heating["complete_burns"],
+        heating["short_burns"],
+        heating["very_short_burns"],
+    ) == (day.starts, day.complete_burns, day.short_burns, day.very_short_burns)
+    assert heating["burn_s"] == pytest.approx(day.burn_s)
+    assert (day.starts, day.complete_burns, day.short_burns, day.very_short_burns) == (4, 4, 2, 1)
+    assert [(burn["start"], burn["end"]) for burn in result["burns"]] == burns
+
+
+async def test_a_window_the_history_cannot_hold_is_refused(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    """I18.1: a window that ends before it starts, one longer than the history, one wholly
+    outside it, are refused each with its own code; one only partly inside is cut to the
+    history — never before its first day, never past now. Both ends or neither."""
+    from custom_components.vtherm_smart_boiler.const import HISTORY_DAYS
+    from custom_components.vtherm_smart_boiler.websocket_api import (
+        WINDOW_OUTSIDE,
+        WINDOW_REVERSED,
+        WINDOW_TOO_LONG,
+    )
+
+    await heating_only(hass)
+    client = await connect(hass, hass_ws_client)
+    now = datetime.now(UTC).timestamp()
+    history = HISTORY_DAYS * DAY
+    for first, last, code in (
+        (now - DAY, now - 2 * DAY, WINDOW_REVERSED),
+        (now - DAY, now - DAY, WINDOW_REVERSED),
+        (now - history - 3600.0, now, WINDOW_TOO_LONG),
+        (now - history - 2 * DAY, now - history - DAY, WINDOW_OUTSIDE),
+        (now + 3600.0, now + 2 * 3600.0, WINDOW_OUTSIDE),
+        ("nan", now, WINDOW_OUTSIDE),
+    ):
+        reply = await client.ask("burns", start=first, end=last)
+        assert reply["success"] is False, (first, last)
+        assert reply["error"]["code"] == code, (first, last)
+    reply = await client.ask("burns", start=now - DAY)
+    assert reply["error"]["code"] == "invalid_format"
+    # Partly inside: cut to the history's first moment and to now.
+    result = (await client.ask("burns", start=now - history - 3600.0, end=now - DAY))["result"]
+    assert result["start"] == pytest.approx(result["at"] - history)
+    assert result["end"] == now - DAY
+    result = (await client.ask("burns", start=now - DAY, end=now + DAY))["result"]
+    assert (result["start"], result["end"]) == (now - DAY, result["at"])
+    # The whole history at once: as long as it may be.
+    result = (await client.ask("burns", start=now - history, end=now))["result"]
+    assert result["burns"] == []
+    assert result["heating"]["starts"] == 0
+    assert result["metrics"]["median_burn"]["value"] is None
 
 
 async def hot_water_entry(hass: HomeAssistant, dhw: str, **signals: str):

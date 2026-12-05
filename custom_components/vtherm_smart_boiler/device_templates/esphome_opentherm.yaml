@@ -1,6 +1,10 @@
 # ESPHome's OpenTherm master: a controller on Home Assistant's side.
 # The plugin takes from it what the connection can do: its modes, class, topologies and write
-# path. The rest describes what the code does today.
+# path; what the forms ask and suggest: their fields, defaults, ticks, hint and suggestions; its
+# safety: how heating stops, the lowest lapsing setpoint, the hand-back and what confirms it; how
+# it writes: commands, topic, payloads and repeats; and its readings: the topics heard for report
+# times, the gateway's own entities, their zero rule and fault gate, and the "never repeats"
+# warning. The rest describes the device, and the check reads it.
 # Format and rules: docs/en/specification/device-connections.md.
 schema_version: 1
 id: esphome_opentherm

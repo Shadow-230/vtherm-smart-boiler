@@ -9,17 +9,32 @@ rules in ``core``, and against the integrations Home Assistant knows: a route th
 monitors only. A file that fails is not used, and a repair issue names it. Two files that give
 the same route are both left out: which one is right is not known.
 
-What a connection can do — its control modes, its boiler class, its topologies and its write path
-— comes from its file (T4): the run's read puts it where the forms, the options and control look
-it up (``control_config.use_device_files``), before any of them does — at the setup, in the
-setup and options forms, and before an entry's migration. A route no checked file gives — its
-file failed or is missing, two files give it, or the read failed — monitors only: control is
-neither offered nor started for it, and a control that held the boiler hands it back. The rest
-is still the code's own (the plan's T5 to T8).
+Every route a checked file gives is a connection, whether or not the code names it (T10): the
+setup's first panel offers it, an entry stores its id, and all it does comes from its file — a new
+device is its file and its translated name. What a connection can do — its control modes, its boiler
+class, its topologies and its write path — comes from its file (T4): the run's read puts it where
+the forms, the options and control look it up (``control_config.use_device_files``), before any of
+them does — at the setup, in the setup and options forms, and before an entry's migration. A route
+no checked file gives — its file failed or is missing, two files give it, the read failed, or a
+later version's route an entry stored — monitors only: control is neither offered nor started for
+it, and a control that held the boiler hands it back. What the forms ask comes from the file too
+(T5): the interface's own fields, the writable entity's write types, its hand-back default and its
+ticks, the signals step's hint, and the entities the signals' panels suggest — a route no checked
+file gives suggests none. So does the safety layer control runs with (T6): how heating stops, the
+lowest lapsing setpoint, the hand-back and what confirms it — a route no checked file gives runs
+with its write path's own, so a hand-back owed still goes out, and is judged, through the path the
+boiler was taken with. So does the writing (T7): a gateway's commands, topic and payloads, and each
+value's repeat — a route no checked file gives writes as its path's writer did before the files. And
+the readings (T8): the topics heard for report times, how the gateway's own entities are told, their
+zero rule and fault gate, and the "never repeats" warning — a connection no checked file gives keeps
+the code's own readings, so the monitor's freshness and alarms do not go blind. What the user should
+know about a device — its known limits — the Heating panel shows from the file, each a text of the
+translations: a file that names a limit the English texts do not have is refused.
 """
 
 from __future__ import annotations
 
+import json
 import logging
 import math
 from collections import Counter
@@ -33,7 +48,6 @@ import probatio as vol
 
 from .const import DOMAIN
 from .control_config import (
-    Connection,
     ConnectionAbilities,
     abilities_from_file,
     use_device_files,
@@ -47,11 +61,15 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 FOLDER = Path(__file__).parent / "device_templates"
+# The English texts, the source every language copies (the key-parity test): a known limit's text
+# is looked up there.
+TEXTS = Path(__file__).parent / "translations" / "en.json"
 SUFFIX = ".yaml"
 ISSUE = "device_template_invalid"
 DATA_KEY = f"{DOMAIN}_device_templates"
 PROBLEM_LENGTH = 300  # what the repair issue shows of a problem
 ID_NOT_FILE_NAME = "id_not_file_name"
+LIMIT_WITHOUT_TEXT = "known_limit_without_text"
 NOT_READ = "not_read"
 
 
@@ -60,6 +78,13 @@ def _number(value: Any) -> float:
     if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value):
         raise vol.Invalid("expected a number")
     return float(value)
+
+
+def _route_id(value: Any) -> str:
+    """A route's id as an entry stores it (T10): every id a file gives can be read back."""
+    if not dt.is_route_id(value):
+        raise vol.Invalid("expected a route's id")
+    return str(value)
 
 
 def _words(words: Collection[str]) -> Any:
@@ -72,6 +97,8 @@ def _list_of(validator: Any) -> Any:
 
 _SLUG = vol.Match(r"^[a-z][a-z0-9_]*$")
 _KEY = vol.Match(r"^[a-z0-9_]+(\.[a-z0-9_]+)+$")  # a translation key, never a text
+# A choice's text in the translations' selectors: the signals step reads its hint from there (T5).
+_CHOICE_KEY = vol.Match(r"^selector\.[a-z0-9_]+\.options\.[a-z0-9_]+$")
 _SECONDS = vol.All(_number, vol.Range(min=1, max=86400))
 _CELSIUS = vol.All(_number, vol.Range(min=0, max=100))
 _TEXT = vol.All(str, vol.Length(min=1, max=200))
@@ -120,7 +147,8 @@ _BEHAVIOUR = {
         vol.Optional("within_s"): _SECONDS,
     },
     vol.Optional("safety"): {
-        vol.Optional("must_confirm", default=list): _list_of(_SLUG),
+        # T5: a tick the writable entity's form has, each keeping control off until ticked.
+        vol.Optional("must_confirm", default=list): _list_of(_words(dt.CONFIRMATIONS)),
         vol.Optional("known_limits", default=list): _list_of(_SLUG),
     },
     vol.Required("dhw"): _DHW,
@@ -152,14 +180,14 @@ _READINGS = {
     },
 }
 _SUGGEST = {
-    vol.Optional("by", default="none"): _words(dt.SUGGEST_BY),
+    vol.Optional("by", default=dt.NO_SUGGESTION): _words(dt.SUGGEST_BY),
     vol.Optional("keys"): {
         _SLUG: vol.Any(_SLUG, {vol.Required("domain"): _SLUG, vol.Required("key"): _TEXT})
     },
     vol.Optional("last_domains"): {_SLUG: _list_of(_SLUG)},
 }
 _ROUTE = {
-    vol.Required("id"): _SLUG,
+    vol.Required("id"): vol.All(_SLUG, _route_id),
     vol.Optional("integration"): _SLUG,
     vol.Optional("link"): _words(dt.LINKS),
     vol.Required("verified"): _words(dt.VERIFIED),
@@ -170,7 +198,7 @@ _ROUTE = {
     vol.Optional("gateway_source", default="none"): _words(dt.GATEWAY_SOURCES),
     vol.Required("readings"): _READINGS,
     vol.Optional("suggest"): _SUGGEST,
-    vol.Optional("texts"): {vol.Optional("hint"): _KEY},
+    vol.Optional("texts"): {vol.Optional("hint"): _CHOICE_KEY},
 }
 # Every field the format has; anything else — a water limit, a guard — is refused.
 TEMPLATE_SCHEMA = vol.Schema(
@@ -211,24 +239,42 @@ class LoadedTemplates:
                 return template, route
         return None
 
-    def abilities(self) -> dict[Connection, ConnectionAbilities]:
-        """What each connection can do, from the files that passed (T4); a connection none of
+    def abilities(self) -> dict[str, ConnectionAbilities]:
+        """What each connection can do, from the files that passed (T4), by each route's id —
+        every route they give, whether or not the code names it (T10); a connection none of
         them gives is left out — it monitors only."""
-        found: dict[Connection, ConnectionAbilities] = {}
-        for connection in Connection:
-            given = self.route(connection.value)
-            if given is not None:
-                found[connection] = abilities_from_file(given[0].behaviour, given[1])
-        return found
+        return {
+            str(route["id"]): abilities_from_file(template.behaviour, route)
+            for template in self.templates
+            for route in template.routes
+        }
 
 
 # Nothing read: every connection monitors only.
 NOTHING_READ = LoadedTemplates(broken=(BrokenFile(FOLDER.name, NOT_READ),))
 
 
-def check_template(data: object, name: str) -> dt.DeviceTemplate:
+def limit_texts(texts: Path = TEXTS) -> frozenset[str]:
+    """The known limits the English texts name (``dt.LIMIT_TEXTS``), each with a text. It reads
+    the disk: for the executor. No limit where they cannot be read: every file that names one
+    is then refused."""
+    try:
+        node: Any = json.loads(texts.read_text(encoding="utf-8"))
+        for part in dt.LIMIT_TEXTS.split("."):
+            node = node[part]
+    except OSError, ValueError, LookupError, TypeError:
+        return frozenset()
+    if not isinstance(node, Mapping):
+        return frozenset()
+    return frozenset(name for name, text in node.items() if isinstance(text, str) and text)
+
+
+def check_template(
+    data: object, name: str, limits: Collection[str] | None = None
+) -> dt.DeviceTemplate:
     """A file's content, checked: its fields, then the rules; ``name`` is the file's name, which
-    its ``id`` must match."""
+    its ``id`` must match; each known limit it names needs its text among ``limits`` — by
+    default the shipped English texts'."""
     try:
         checked = TEMPLATE_SCHEMA(data)
     except vol.Invalid as err:
@@ -236,24 +282,29 @@ def check_template(data: object, name: str) -> dt.DeviceTemplate:
     found = dt.problems(checked)
     if f"{checked['id']}{SUFFIX}" != name:
         found.append(f"{ID_NOT_FILE_NAME}: id")
+    named = (checked["behaviour"].get("safety") or {}).get("known_limits", ())
+    if named:
+        texts = limit_texts() if limits is None else limits
+        found.extend(f"{LIMIT_WITHOUT_TEXT}: {limit}" for limit in named if limit not in texts)
     if found:
         raise TemplateError("; ".join(found))
     return dt.template_from(checked)
 
 
-def load_templates(folder: Path = FOLDER) -> LoadedTemplates:
-    """Every file in the folder, checked, in the order of their names. It reads the disk: for
-    the executor."""
+def load_templates(folder: Path = FOLDER, texts: Path = TEXTS) -> LoadedTemplates:
+    """Every file in the folder, checked, in the order of their names — each known limit against
+    the English ``texts``. It reads the disk: for the executor."""
     from homeassistant.exceptions import HomeAssistantError
     from homeassistant.util.yaml import load_yaml_dict
 
     if not folder.is_dir():
         return LoadedTemplates(broken=(BrokenFile(folder.name, NOT_READ),))
+    limits = limit_texts(texts)
     checked: list[dt.DeviceTemplate] = []
     broken: list[BrokenFile] = []
     for path in sorted(folder.glob(f"*{SUFFIX}")):
         try:
-            checked.append(check_template(load_yaml_dict(path), path.name))
+            checked.append(check_template(load_yaml_dict(path), path.name, limits))
         except (HomeAssistantError, OSError, TemplateError) as err:
             broken.append(BrokenFile(path.name, str(err) or NOT_READ))
     return _without_clashes(checked, broken)

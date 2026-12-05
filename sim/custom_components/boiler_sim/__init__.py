@@ -15,7 +15,10 @@ Assistant (P-114). With a hot-water tank (``tank:``), its writable setpoint and 
 difference, and services that draw hot water, set the tank, hold its charge and freeze the
 setpoint the boiler confirms; the boiler's ignition counts rise and reset by services too. What a
 boiler and its gateway keep through a restart and a crash — the tank's setpoint, the ignition
-counts — is stored at each change (``boiler_sim.memory``). Set up from YAML (``boiler_sim:``).
+counts — is stored at each change (``boiler_sim.memory``). The writable setpoint's device may
+follow one of the plugin's device files (``device:``, T9): a setpoint that lapses at the file's
+time, one held until a restart, "off" as the file's setpoint; ``set_device`` changes it in place.
+Set up from YAML (``boiler_sim:``).
 """
 
 from __future__ import annotations
@@ -37,11 +40,13 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.util import dt as dt_util
 
+from .device import DeviceFileError, read_device
 from .profiles import BOILERS
 from .relay import RelayModel, StartUp
 from .simulation import (
     FAULTS,
     ZONE_LAYOUTS,
+    DeviceBehaviour,
     RelaySetup,
     SimConfig,
     Simulation,
@@ -98,6 +103,8 @@ _RELAY = vol.Schema(
     }
 )
 
+_SETPOINT = vol.All(vol.Coerce(float), vol.Range(min=0, max=90))
+
 _TANK = vol.Schema(
     {
         vol.Optional("setpoint", default=50.0): vol.Coerce(float),
@@ -144,6 +151,10 @@ CONFIG_SCHEMA = vol.Schema(
                 vol.Optional("restart_lockout_s"): vol.All(
                     vol.Coerce(float), vol.Range(min=0, max=3600)
                 ),
+                # T9: one of the plugin's device files, by name (``ems_esp``,
+                # ``esphome_opentherm``), and what the device starts from after a restart.
+                vol.Optional("device"): cv.string,
+                vol.Optional("initial_setpoint"): _SETPOINT,
             }
         )
     },
@@ -151,8 +162,9 @@ CONFIG_SCHEMA = vol.Schema(
 )
 
 
-def sim_config(conf: dict[str, Any]) -> SimConfig:
-    """The simulated installation from the component's YAML."""
+def sim_config(conf: dict[str, Any], device: DeviceBehaviour | None = None) -> SimConfig:
+    """The simulated installation from the component's YAML; ``device``: its device file, read
+    (``device.read_device``)."""
     relay_conf = conf.get("relay")
     relay = None
     if relay_conf is not None:
@@ -192,6 +204,8 @@ def sim_config(conf: dict[str, Any]) -> SimConfig:
         relay=relay,
         restart_lockout_s=conf.get("restart_lockout_s"),
         tank=tank,
+        device=device,
+        initial_setpoint=conf.get("initial_setpoint"),
     )
 
 
@@ -232,7 +246,14 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     conf = config.get(DOMAIN)
     if conf is None:
         return True
-    hub = SimHub(hass, Simulation(sim_config(conf), dt_util.utcnow().timestamp()), conf)
+    device = None
+    if conf.get("device"):
+        try:
+            device = await hass.async_add_executor_job(read_device, conf["device"])
+        except DeviceFileError as err:
+            _LOGGER.error("The simulator's device: %s", err)
+            return False
+    hub = SimHub(hass, Simulation(sim_config(conf, device), dt_util.utcnow().timestamp()), conf)
     hub.sim.restore(await hub.memory.async_load())
     hass.data[DOMAIN] = hub
     stop_clock = async_track_time_interval(
@@ -418,6 +439,22 @@ def _register_scenario_services(hass: HomeAssistant, hub: SimHub) -> None:
         sim.config = replace(sim.config, **changes)
         hub.refresh()
 
+    async def set_device(call: ServiceCall) -> None:
+        """T9: the writable setpoint's device as one of the plugin's device files describes it,
+        in place (J4: a mode of the entity instance); without ``device``, the configuration's own
+        again. ``initial_setpoint``: what it starts from after a restart, else the
+        configuration's."""
+        name = call.data.get("device")
+        configured = sim.configured
+        device = configured.device
+        if name is not None:
+            try:
+                device = await hass.async_add_executor_job(read_device, name)
+            except DeviceFileError as err:
+                raise ServiceValidationError(str(err)) from err
+        sim.set_device(device, call.data.get("initial_setpoint", configured.initial_setpoint))
+        hub.refresh()
+
     async def set_boiler(call: ServiceCall) -> None:
         """Another boiler fitted in place (J4: the short-cycling boiler on a running instance)."""
         sim.plant.boiler = BOILERS[call.data["profile"]]
@@ -575,6 +612,10 @@ def _register_scenario_services(hass: HomeAssistant, hub: SimHub) -> None:
                 vol.Optional("write_type"): vol.In([w.value for w in WriteType]),
                 vol.Optional("ch_write_type"): vol.In([w.value for w in WriteType]),
             },
+        ),
+        "set_device": (
+            set_device,
+            {vol.Optional("device"): cv.string, vol.Optional("initial_setpoint"): _SETPOINT},
         ),
         "set_boiler": (set_boiler, {vol.Required("profile"): vol.In(list(BOILERS))}),
         "set_lockout": (

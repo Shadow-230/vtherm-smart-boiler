@@ -349,12 +349,14 @@
     }
     return out;
   };
-  // A sample day for the last 24 h, every 10 minutes — stand-in arithmetic, not a real house.
+  // A sample day for the last 24 h — or any window the page's range asks (I18.3) —, every 10
+  // minutes: stand-in arithmetic, not a real house.
   const sampleDay = (m) => {
     const end = Date.parse(m.end_time) / 1000;
+    const steps = Math.round((end - Date.parse(m.start_time) / 1000) / 600);
     const out = Object.fromEntries(m.entity_ids.map((id) => [id, []]));
     const push = (id, s, a, lu) => out[id] && out[id].push(a ? { s, a, lu } : { s, lu });
-    for (let k = 144; k >= 0; k--) {
+    for (let k = steps; k >= 0; k--) {
       const lu = end - k * 600;
       const c = new Date(lu * 1000).getHours() + new Date(lu * 1000).getMinutes() / 60;
       const o = 1.5 + 3.5 * Math.cos((2 * Math.PI * (c - 15)) / 24);
@@ -367,7 +369,7 @@
       const flow = dhw ? 60 : on ? sp + 1 : room + 6;
       const ret = flow - (on ? 6.5 : 2);
       // The first state carries the attributes, as Home Assistant's history gives them.
-      const celsius = k === 144 ? { unit_of_measurement: "°C" } : null;
+      const celsius = k === steps ? { unit_of_measurement: "°C" } : null;
       push("sensor.flow", flow.toFixed(1), celsius, lu);
       push("sensor.return", ret.toFixed(1), celsius, lu);
       push("sensor.outdoor", o.toFixed(1), celsius, lu);
@@ -398,25 +400,47 @@
     }
     return out;
   };
-  // The monitor's burns of a sample day: heating every 40 minutes by day, hot water twice.
-  const sampleBurns = () => {
+  // The monitor's burns of a sample day: heating every 40 minutes by day, hot water twice. I18.1:
+  // with `start` and `end`, the burns of that window — each day a little different — with its
+  // heating counted and the Burner tab's tiles worked out from them, as the plugin answers.
+  const sampleBurns = (m = {}) => {
     const now = Date.now() / 1000;
+    const own = m.start != null;
+    const [from, to] = own ? [m.start, Math.min(m.end, now)] : [now - 86400, now];
     const burns = [];
-    let t = now - 86400 + 600;
+    let t = from + 600;
     let k = 0;
-    while (t < now) {
-      const c = new Date(t * 1000).getHours();
+    while (t < to) {
+      const at = new Date(t * 1000);
+      const c = at.getHours();
       const night = c >= 22 || c < 6;
-      const minutes = night ? 0 : [22, 18, 7, 25, 14, 9, 31, 16][k % 8];
-      if (minutes) burns.push({ start: t, end: t + minutes * 60, kind: "ch", start_seen: true, end_seen: true });
+      const minutes = night ? 0 : [22, 18, 7, 25, 14, 9, 31, 16][(k + at.getDate()) % 8];
+      if (minutes) burns.push({ start: t, end: Math.min(t + minutes * 60, to), kind: "ch", start_seen: true, end_seen: t + minutes * 60 <= to });
       if (c === 7 && k % 3 === 0) burns.push({ start: t + 1500, end: t + 1500 + 600, kind: "dhw", start_seen: true, end_seen: true });
       t += 2400;
       k += 1;
     }
-    return { at: now - 120, burns };
+    if (!own) return { at: now - 120, burns };
+    const heating = burns.filter((b) => b.kind === "ch");
+    const lengths = heating.filter((b) => b.end_seen).map((b) => (b.end - b.start) / 60).sort((a, b) => a - b);
+    const burnS = heating.reduce((sum, b) => sum + b.end - b.start, 0);
+    const short = lengths.filter((l) => l < installation.short_burn_min).length;
+    const metric = (value, unit, attributes = {}) => ({ value, unit, attributes });
+    const percent = (n) => (lengths.length ? Math.round((n / lengths.length) * 100) : null);
+    return {
+      at: now, start: from, end: to, burns,
+      heating: { starts: heating.length, complete_burns: lengths.length, short_burns: short, very_short_burns: 0, burn_s: burnS },
+      metrics: {
+        starts_per_hour: metric(Math.round((heating.length / ((to - from) / 3600)) * 100) / 100, "/h", { starts: heating.length, unknown_kind_starts: 0 }),
+        median_burn: metric(lengths.length ? lengths[Math.floor(lengths.length / 2)] : null, "min"),
+        short_burn_share: metric(percent(short), "%", { under_3_min: percent(0) }),
+        burner_hours: metric(Math.round((burnS / 3600) * 100) / 100, "h"),
+        condensing_share: metric(93, "%"),
+      },
+    };
   };
   // Twelve sample weeks of gas per degree-day; one without a value (gas missing on a day).
-  const sampleWeeks = () => {
+  const sampleWeeks = (m = {}) => {
     const end = Date.now() / 1000;
     const values = [0.51, 0.49, 0.53, 0.47, null, 0.45, 0.49, 0.46, 0.44, 0.43, 0.46, 0.44];
     // 40 sample days: starts by hour from day 31 back; before it, days kept without their hours.
@@ -426,7 +450,12 @@
       const hourly = Array.from({ length: 24 }, (_, h) =>
         h < 5 ? 0 : h < 9 ? 2 + ((k + h) % 3) : h < 16 ? (k % 4 === 0 ? 3 : 1) : h < 22 ? 2 + ((k * h) % 2) : 0);
       const kept = k >= 30;
-      return { start, end: start + 86400, starts: hourly.reduce((a, b) => a + b, 0), hourly_starts: kept ? hourly : null };
+      const starts = hourly.reduce((a, b) => a + b, 0);
+      // I18.4: each day's short burns and burn time, for the Burner tab's days.
+      return {
+        start, end: start + 86400, starts, hourly_starts: kept ? hourly : null,
+        short_burns: Math.round(starts * (0.1 + 0.08 * (k % 3))), burn_s: starts * (13 + (k % 5) * 2) * 60,
+      };
     });
     // The signature: sample days around two lines, the last 12 under control — arithmetic only.
     const wobble = (k) => Math.sin(k * 2.3) * 0.9;
@@ -457,7 +486,9 @@
     };
     return {
       signature, gas_unit: "m³",
-      days,
+      // The Burner tab's days (asked `since`): one of them kept no summary — the plugin did not
+      // run that day —, so its bars are missing.
+      days: m.since == null ? days : days.filter((day, k) => k !== 36 && day.start >= m.since),
       weeks: values.map((v, i) => ({
         start: end - (12 - i) * 7 * 86400, end: end - (11 - i) * 7 * 86400, days: 7,
         gas: v == null ? null : v * 96, degree_days: 96, per_degree_day: v,
@@ -637,9 +668,9 @@
     config: { unit_system: { temperature: U } },
     themes: { darkMode: Boolean(query.get("dark")) },
     callWS: async (m) =>
-      m.type === "vtherm_smart_boiler/burns" ? sampleBurns()
+      m.type === "vtherm_smart_boiler/burns" ? sampleBurns(m)
       : m.type === "vtherm_smart_boiler/journal" ? sampleJournal()
-      : m.type === "vtherm_smart_boiler/days" ? sampleWeeks()
+      : m.type === "vtherm_smart_boiler/days" ? sampleWeeks(m)
       : m.type === "vtherm_smart_boiler/curve/save" ? ((window.lastSave = m), { saved: true, errors: {} })
       : m.type === "vtherm_smart_boiler/curve" ? sampleCurve(m)
       : m.type === "vtherm_smart_boiler/hot_water" ? sampleHotWater(m)
@@ -647,8 +678,8 @@
       : m.type === "vtherm_smart_boiler/heat_now/start"
         ? ((window.lastStart = m), { ...sampleHeatNow("waiting"), refused: null })
       : m.type === "history/history_during_period"
-        // The curve's week, or the overview's day.
-        ? (Date.parse(m.end_time) - Date.parse(m.start_time) > 2 * 86400000 ? sampleWeek(m) : sampleDay(m))
+        // The overview's range — it reads the flow —, or the curve's week.
+        ? (m.entity_ids.includes("sensor.flow") ? sampleDay(m) : sampleWeek(m))
       : installation,
     callService: async (domain, service, data) => { window.lastCall = [domain, service, data]; },
     formatEntityState: (e) => stateText[e.state]?.[lang] ?? e.state,

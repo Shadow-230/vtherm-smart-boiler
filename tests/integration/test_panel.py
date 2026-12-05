@@ -1,23 +1,28 @@
 """The Boiler page in the sidebar (``docs/en/development/plans/plan-0.2-i10.md``, I10.1): put
-there for every user with its title in Home Assistant's language, taken away and put back by its
-switch, gone with the entry, hidden after a restart where it was left hidden, and nothing at all
-without Home Assistant's frontend. Its cards (I10.8): the module loaded on every page while the
-entry runs, whatever the switch, and no longer once it unloads. The tests have no frontend
-package, so its functions and the HTTP server are stand-ins here."""
+there for every user with its title in Home Assistant's language, taken away and put back by the
+setting "Boiler page in the sidebar" in the options' "General" — at once and with no reload where
+it is the only change (the owner, 2026-12-05: a switch on the plugin's device before) —, gone with
+the entry, and nothing at all without Home Assistant's frontend. The switch's choice is kept at
+the update, and the switch goes. Its cards (I10.8): the module loaded on every page of Home
+Assistant while the entry runs, whatever the setting, and no longer once it unloads. The tests
+have no frontend package, so its functions and the HTTP server are stand-ins here."""
 
 from __future__ import annotations
 
 from collections.abc import Iterator
 from dataclasses import dataclass
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, State
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant.common import MockConfigEntry, mock_restore_cache
 
+from custom_components.vtherm_smart_boiler.config_flow import SmartBoilerConfigFlow
 from custom_components.vtherm_smart_boiler.const import DOMAIN
 from custom_components.vtherm_smart_boiler.core.signals import Signal
 from custom_components.vtherm_smart_boiler.panel import (
@@ -30,9 +35,11 @@ from custom_components.vtherm_smart_boiler.panel import (
 )
 
 from .harness import FakeBoiler
-from .test_setup import entity_id, entry_for, setup
+from .test_setup import entry_for, setup
 
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
+
+SWITCH_ID = "switch.boiler_page"  # the retired switch, as an earlier version registered it
 
 
 @dataclass
@@ -61,12 +68,64 @@ def frontend(hass: HomeAssistant) -> Iterator[Frontend]:
         )
 
 
-async def started(hass: HomeAssistant):
+def boiler_of(hass: HomeAssistant) -> FakeBoiler:
     boiler = FakeBoiler(hass, (Signal.FLAME, Signal.FLOW))
     boiler.set_many({Signal.FLAME: False, Signal.FLOW: 30.0})
-    entry = entry_for(boiler)
+    return boiler
+
+
+def current_entry(hass: HomeAssistant, minor: int | None = None, **extra: Any) -> MockConfigEntry:
+    """An entry stored by this version (or by ``minor``), with ``extra`` options."""
+    return MockConfigEntry(
+        domain=DOMAIN,
+        title="Boiler",
+        data={},
+        options=dict(entry_for(boiler_of(hass)).options) | extra,
+        version=1,
+        minor_version=SmartBoilerConfigFlow.MINOR_VERSION if minor is None else minor,
+    )
+
+
+async def started(hass: HomeAssistant) -> MockConfigEntry:
+    entry = entry_for(boiler_of(hass))
     await setup(hass, entry)
     return entry
+
+
+async def answer_and_save(hass: HomeAssistant, form: dict[str, Any], answers: dict) -> None:
+    menu = await hass.config_entries.options.async_configure(form["flow_id"], answers)
+    assert menu["type"] is FlowResultType.MENU
+    done = await hass.config_entries.options.async_configure(
+        menu["flow_id"], {"next_step_id": "save"}
+    )
+    assert done["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+
+async def general(hass: HomeAssistant, entry: MockConfigEntry) -> dict[str, Any]:
+    """The options' "General", opened."""
+    menu = await hass.config_entries.options.async_init(entry.entry_id)
+    assert menu["menu_options"][0] == "level"  # first on the menu (I15.4)
+    return await hass.config_entries.options.async_configure(
+        menu["flow_id"], {"next_step_id": "level"}
+    )
+
+
+async def save_general(hass: HomeAssistant, entry: MockConfigEntry, **answers: Any) -> None:
+    """The options' "General" answered as it shows, with ``answers``, and saved."""
+    form = await general(hass, entry)
+    shown = {"level": entry.options.get("level", "simple"), "restore_defaults": False}
+    await answer_and_save(hass, form, shown | answers)
+
+
+def registered(frontend: Frontend) -> tuple[str, str, bool]:
+    kwargs = frontend.register.await_args.kwargs
+    return kwargs["sidebar_title"], kwargs["sidebar_icon"], kwargs["require_admin"]
+
+
+def offered(form: dict[str, Any]) -> bool:
+    """What "General" offers for the page."""
+    return bool(form["data_schema"]({"level": "simple"})["sidebar_page"])
 
 
 async def test_the_page_is_in_the_sidebar_for_everyone(
@@ -89,14 +148,12 @@ async def test_the_page_is_in_the_sidebar_for_everyone(
     # The address changes with the page's content: no browser keeps an old copy.
     assert kwargs["module_url"].startswith(f"{STATIC_URL}/{PANEL_MODULE}?v=")
     assert not kwargs["module_url"].endswith("?v=missing")
-
-    page = hass.states.get(entity_id(hass, entry, "switch", "sidebar_page"))
-    assert page is not None
-    assert page.state == "on"
-    registered = er.async_get(hass).async_get(page.entity_id)
-    assert registered is not None
-    assert registered.entity_category is not None
-    assert registered.entity_category.value == "config"
+    # On by default — the update wrote it (minor version 32) —, and no switch for it any more.
+    assert entry.options["sidebar_page"] is True
+    domains = {
+        e.domain for e in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
+    }
+    assert "switch" not in domains
 
 
 async def test_an_unknown_language_gets_the_english_title(
@@ -107,22 +164,96 @@ async def test_an_unknown_language_gets_the_english_title(
     assert frontend.register.await_args.kwargs["sidebar_title"] == "Boiler"
 
 
-async def test_the_switch_takes_the_page_away_and_back(
+async def test_the_setting_alone_hides_and_shows_the_page_at_once(
     hass: HomeAssistant, frontend: Frontend
 ) -> None:
+    """2026-12-05: "Boiler page in the sidebar" saved alone takes the page away and puts it back
+    at once, with no reload — the run goes on, and control with it; "General" offers the choice
+    saved; the files are served once, the cards left as they are."""
     entry = await started(hass)
-    page = entity_id(hass, entry, "switch", "sidebar_page")
+    running = entry.runtime_data
     frontend.remove.reset_mock()
 
-    await hass.services.async_call("switch", "turn_off", {"entity_id": page}, blocking=True)
+    assert offered(await general(hass, entry)) is True
+    hass.config_entries.options.async_abort(
+        next(iter(hass.config_entries.options.async_progress()))["flow_id"]
+    )
+    await save_general(hass, entry, sidebar_page=False)
+    assert entry.options["sidebar_page"] is False
     frontend.remove.assert_called_once_with(hass, PANEL_URL_PATH, warn_if_unknown=False)
-    assert hass.states.get(page).state == "off"
     assert frontend.register.await_count == 1
+    assert entry.runtime_data is running  # not reloaded
+    form = await general(hass, entry)
+    assert offered(form) is False
 
-    await hass.services.async_call("switch", "turn_on", {"entity_id": page}, blocking=True)
+    frontend.remove.reset_mock()
+    await answer_and_save(hass, form, {"level": "simple", "sidebar_page": True})
+    assert entry.options["sidebar_page"] is True
     assert frontend.register.await_count == 2
-    assert hass.states.get(page).state == "on"
+    assert registered(frontend) == ("Boiler", PANEL_ICON, False)
+    assert entry.runtime_data is running
     frontend.serve.assert_awaited_once()  # the files are served once per run
+    frontend.add_script.assert_called_once()  # the cards as they were
+
+
+async def test_a_save_that_changes_nothing_of_the_page_registers_nothing(
+    hass: HomeAssistant, frontend: Frontend
+) -> None:
+    """The level alone changed: no reload, and the page as it was."""
+    entry = await started(hass)
+    running = entry.runtime_data
+    frontend.register.reset_mock()
+    frontend.remove.reset_mock()
+    await save_general(hass, entry, level="advanced")
+    assert entry.options["level"] == "advanced"
+    frontend.register.assert_not_awaited()
+    frontend.remove.assert_not_called()
+    assert entry.runtime_data is running
+
+
+async def test_the_setting_with_another_change_reloads(
+    hass: HomeAssistant, frontend: Frontend
+) -> None:
+    """Saved with any other change, the entry reloads as before, and its start puts the page as
+    the setting says: hidden, it stays out of the sidebar through the reload and the next one;
+    shown again, it comes back with its own name and icon."""
+    entry = await started(hass)
+    running = entry.runtime_data
+    frontend.register.reset_mock()
+    other = {"boiler_min_power": 5.0, "boiler_max_power": 25.0}
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, "sidebar_page": False, "parameters": other}
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    reloaded = entry.runtime_data
+    assert reloaded is not running
+    frontend.register.assert_not_awaited()
+    frontend.remove.assert_called_with(hass, PANEL_URL_PATH, warn_if_unknown=False)
+
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    frontend.register.assert_not_awaited()
+
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, "sidebar_page": True, "parameters": {}}
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert entry.runtime_data is not reloaded
+    assert registered(frontend) == ("Boiler", PANEL_ICON, False)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_a_page_set_off_is_not_put_in_the_sidebar(
+    hass: HomeAssistant, frontend: Frontend
+) -> None:
+    """Set off, the start puts no page in the sidebar — one a reload kept is taken away — and
+    the cards are loaded all the same."""
+    entry = current_entry(hass, sidebar_page=False)
+    await setup(hass, entry)
+    frontend.register.assert_not_awaited()
+    frontend.remove.assert_called_once_with(hass, PANEL_URL_PATH, warn_if_unknown=False)
+    frontend.serve.assert_awaited_once()  # for the cards, which do not follow the setting
+    frontend.add_script.assert_called_once()
 
 
 async def test_the_page_stays_through_a_reload(hass: HomeAssistant, frontend: Frontend) -> None:
@@ -162,39 +293,8 @@ async def test_the_page_goes_with_the_entry(
     frontend.remove.assert_called_with(hass, PANEL_URL_PATH, warn_if_unknown=False)
 
 
-async def test_the_page_goes_with_its_switch_disabled(
-    hass: HomeAssistant, frontend: Frontend
-) -> None:
-    """The sidebar switch's entity disabled by the user: the page goes with it."""
-    entry = await started(hass)
-    page = entity_id(hass, entry, "switch", "sidebar_page")
-    frontend.remove.reset_mock()
-    er.async_get(hass).async_update_entity(page, disabled_by=er.RegistryEntryDisabler.USER)
-    await hass.async_block_till_done()
-    frontend.remove.assert_called_with(hass, PANEL_URL_PATH, warn_if_unknown=False)
-    assert await hass.config_entries.async_unload(entry.entry_id)
-
-
-async def test_a_page_left_hidden_stays_hidden_after_a_restart(
-    hass: HomeAssistant, frontend: Frontend
-) -> None:
-    boiler = FakeBoiler(hass, (Signal.FLAME, Signal.FLOW))
-    boiler.set_many({Signal.FLAME: False, Signal.FLOW: 30.0})
-    entry = entry_for(boiler)
-    er.async_get(hass).async_get_or_create(
-        "switch", DOMAIN, f"{entry.entry_id}_sidebar_page", suggested_object_id="boiler_page"
-    )
-    mock_restore_cache(hass, [State("switch.boiler_page", "off")])
-    await setup(hass, entry)
-
-    assert hass.states.get("switch.boiler_page").state == "off"
-    frontend.register.assert_not_awaited()
-    frontend.serve.assert_awaited_once()  # for the cards, which do not follow the switch
-    frontend.add_script.assert_called_once()
-
-
 async def test_without_the_frontend_nothing_is_registered(hass: HomeAssistant) -> None:
-    """A minimal setup without Home Assistant's frontend: the switch works, no page."""
+    """A minimal setup without Home Assistant's frontend: the setting is saved, no page."""
     with (
         patch("homeassistant.components.panel_custom.async_register_panel") as register,
         patch("homeassistant.components.frontend.async_remove_panel") as remove,
@@ -202,10 +302,11 @@ async def test_without_the_frontend_nothing_is_registered(hass: HomeAssistant) -
         patch("homeassistant.components.frontend.remove_extra_js_url") as remove_script,
     ):
         entry = await started(hass)
-        page = entity_id(hass, entry, "switch", "sidebar_page")
-        assert hass.states.get(page).state == "on"
-        await hass.services.async_call("switch", "turn_off", {"entity_id": page}, blocking=True)
-        await hass.services.async_call("switch", "turn_on", {"entity_id": page}, blocking=True)
+        running = entry.runtime_data
+        await save_general(hass, entry, sidebar_page=False)
+        await save_general(hass, entry, sidebar_page=True)
+        assert entry.options["sidebar_page"] is True
+        assert entry.runtime_data is running
         assert await hass.config_entries.async_unload(entry.entry_id)
     register.assert_not_called()
     remove.assert_not_called()
@@ -259,43 +360,11 @@ async def test_a_new_module_takes_the_place_of_the_old(
     assert served_version(hass) == "new"
 
 
-@pytest.mark.parametrize("home_assistant_has_it", [True, False])
-async def test_a_renamed_switch_keeps_the_page(
-    hass: HomeAssistant,
-    frontend: Frontend,
-    monkeypatch: pytest.MonkeyPatch,
-    home_assistant_has_it: bool,
-) -> None:
-    """The switch's ``async_entity_id_changed`` passes the rename on to Home Assistant's own
-    where it has one (2026.11 onward) and takes the page nowhere."""
-    from homeassistant.helpers.entity import Entity
-
-    entry = await started(hass)
-    calls: list[tuple[str, str]] = []
-    if home_assistant_has_it:
-
-        def own(self: Entity, old_entity_id: str) -> None:
-            calls.append((self.entity_id, old_entity_id))
-
-        monkeypatch.setattr(Entity, "async_entity_id_changed", own, raising=False)
-    else:
-        monkeypatch.delattr(Entity, "async_entity_id_changed", raising=False)
-    page = entity_id(hass, entry, "switch", "sidebar_page")
-    switch = hass.data["switch"].get_entity(page)
-    assert switch is not None
-    frontend.remove.reset_mock()
-    switch.async_entity_id_changed("switch.before")
-    assert calls == ([(page, "switch.before")] if home_assistant_has_it else [])
-    frontend.remove.assert_not_called()
-
-
 async def test_cards_that_cannot_be_loaded_stop_nothing(
     hass: HomeAssistant, frontend: Frontend
 ) -> None:
     """I10.10's scope check, gap 2 (b): the cards fail to load — a display's matter — and the
     entry runs all the same: the monitor, control, the page."""
-    from homeassistant.config_entries import ConfigEntryState
-
     frontend.add_script.side_effect = RuntimeError("the cards cannot be loaded")
     entry = await started(hass)
     assert entry.state is ConfigEntryState.LOADED
@@ -303,22 +372,26 @@ async def test_cards_that_cannot_be_loaded_stop_nothing(
     assert await hass.config_entries.async_unload(entry.entry_id)
 
 
-# --- I15.4: the page is no setting (the owner's decision 7 of 2026-11-30) ------------------------
+async def test_a_page_that_cannot_be_put_in_place_stops_nothing(
+    hass: HomeAssistant, frontend: Frontend, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The page fails to register — a display's matter —: the entry runs all the same, its
+    cards loaded, and a save of the setting alone is made, with no reload, the failure logged."""
+    frontend.register.side_effect = RuntimeError("the page cannot be registered")
+    entry = await started(hass)
+    assert entry.state is ConfigEntryState.LOADED
+    assert "The Boiler page could not be put in place" in caplog.text
+    frontend.add_script.assert_called_once()
+    running = entry.runtime_data
+    await save_general(hass, entry, sidebar_page=False)  # not shown: nothing to take away
+    await save_general(hass, entry, sidebar_page=True)
+    assert "The Boiler page could not be shown or hidden" in caplog.text
+    assert entry.options["sidebar_page"] is True
+    assert entry.runtime_data is running
+    assert await hass.config_entries.async_unload(entry.entry_id)
 
 
-async def answer_and_save(hass: HomeAssistant, form: dict[str, Any], answers: dict) -> None:
-    menu = await hass.config_entries.options.async_configure(form["flow_id"], answers)
-    assert menu["type"] is FlowResultType.MENU
-    done = await hass.config_entries.options.async_configure(
-        menu["flow_id"], {"next_step_id": "save"}
-    )
-    assert done["type"] is FlowResultType.CREATE_ENTRY
-    await hass.async_block_till_done()
-
-
-def registered(frontend: Frontend) -> tuple[str, str, bool]:
-    kwargs = frontend.register.await_args.kwargs
-    return kwargs["sidebar_title"], kwargs["sidebar_icon"], kwargs["require_admin"]
+# --- I15.4: the page keeps its own name and icon (the owner's decision 7 of 2026-11-30) ---------
 
 
 async def test_the_page_keeps_its_own_name_and_icon_for_everyone(
@@ -328,19 +401,8 @@ async def test_the_page_keeps_its_own_name_and_icon_for_everyone(
     the page keeps its translated name and its icon, for every user — sidebar settings still
     stored (a hand edit after the migration that drops them) are read by nothing — and the
     options have no item for it."""
-    from custom_components.vtherm_smart_boiler.config_flow import SmartBoilerConfigFlow
-
-    boiler = FakeBoiler(hass, (Signal.FLAME, Signal.FLOW))
-    boiler.set_many({Signal.FLAME: False, Signal.FLOW: 30.0})
     stored = {"sidebar": {"title": "Heating", "icon": "mdi:fire", "admins_only": True}}
-    entry = MockConfigEntry(
-        domain=DOMAIN,
-        title="Boiler",
-        data={},
-        options=dict(entry_for(boiler).options) | stored,
-        version=1,
-        minor_version=SmartBoilerConfigFlow.MINOR_VERSION,
-    )
+    entry = current_entry(hass, **stored)
     await setup(hass, entry)
     assert entry.options["sidebar"] == stored["sidebar"]  # kept as edited, read by nothing
     frontend.register.assert_awaited_once()
@@ -350,34 +412,91 @@ async def test_the_page_keeps_its_own_name_and_icon_for_everyone(
     hass.config_entries.options.async_abort(menu["flow_id"])
 
 
-async def test_a_save_that_changes_nothing_of_the_page_registers_nothing(
-    hass: HomeAssistant, frontend: Frontend
-) -> None:
-    """The level alone changed: no reload, and the page as it was."""
-    entry = await started(hass)
-    frontend.register.reset_mock()
-    menu = await hass.config_entries.options.async_init(entry.entry_id)
-    form = await hass.config_entries.options.async_configure(
-        menu["flow_id"], {"next_step_id": "level"}
-    )
-    await answer_and_save(hass, form, {"level": "advanced", "restore_defaults": False})
-    assert entry.options["level"] == "advanced"
-    frontend.register.assert_not_awaited()
+# --- 2026-12-05: the switch's choice kept at the update ------------------------------------------
 
 
-async def test_a_page_left_hidden_stays_hidden_through_a_reload(
-    hass: HomeAssistant, frontend: Frontend
+@pytest.mark.parametrize(
+    ("switch", "now", "kept", "on"),
+    [
+        ("enabled", None, "on", True),
+        ("enabled", None, "off", False),
+        ("disabled", None, "on", False),
+        (None, None, None, True),
+        ("enabled", None, None, True),
+        ("enabled", "off", None, False),
+        ("enabled", "on", "off", True),
+        ("enabled", "unavailable", "off", False),
+    ],
+    ids=[
+        "last_on",
+        "last_off",
+        "disabled",
+        "never_created",
+        "nothing_kept",
+        "known_off_now",
+        "known_now_first",
+        "placeholder_now",
+    ],
+)
+async def test_the_switchs_choice_is_kept_at_the_update(
+    hass: HomeAssistant,
+    frontend: Frontend,
+    switch: str | None,
+    now: str | None,
+    kept: str | None,
+    on: bool,
 ) -> None:
-    """The switch alone hides the page: a reload — a settings save, say — brings the switch back
-    as it was left, and the page stays out of the sidebar; switched on, it comes back."""
-    entry = await started(hass)
-    page = entity_id(hass, entry, "switch", "sidebar_page")
-    await hass.services.async_call("switch", "turn_off", {"entity_id": page}, blocking=True)
-    frontend.register.reset_mock()
-    assert await hass.config_entries.async_reload(entry.entry_id)
+    """Minor version 32: the setting takes the switch's last state — the one Home Assistant knows
+    now, else the one it kept from the last run (a placeholder such as "unavailable" is no
+    state) —: off where it was off or the switch is disabled, on otherwise, a switch never
+    created too. The switch's registry entry goes at the setup, and the page follows the
+    setting."""
+    entry = current_entry(hass, minor=31)
+    entry.add_to_hass(hass)
+    registry = er.async_get(hass)
+    if switch is not None:
+        registry.async_get_or_create(
+            "switch",
+            DOMAIN,
+            f"{entry.entry_id}_sidebar_page",
+            suggested_object_id="boiler_page",
+            config_entry=entry,
+            disabled_by=er.RegistryEntryDisabler.USER if switch == "disabled" else None,
+        )
+    if kept is not None:
+        mock_restore_cache(hass, [State(SWITCH_ID, kept)])
+    if now is not None:
+        hass.states.async_set(SWITCH_ID, now)
+    assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done(wait_background_tasks=True)
-    assert hass.states.get(page).state == "off"
-    frontend.register.assert_not_awaited()
-    await hass.services.async_call("switch", "turn_on", {"entity_id": page}, blocking=True)
-    assert registered(frontend) == ("Boiler", PANEL_ICON, False)
-    assert await hass.config_entries.async_unload(entry.entry_id)
+
+    assert entry.minor_version == 32
+    assert entry.options["sidebar_page"] is on
+    assert registry.async_get_entity_id("switch", DOMAIN, f"{entry.entry_id}_sidebar_page") is None
+    assert frontend.register.await_count == (1 if on else 0)
+
+
+async def test_the_switchs_last_state_as_home_assistant_2026_10_keeps_it(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Home Assistant 2026.10 keeps the last states by entity ID, with no lookup of its own: the
+    migration reads them there."""
+    from homeassistant.helpers import restore_state
+
+    from custom_components.vtherm_smart_boiler import async_migrate_entry
+
+    entry = current_entry(hass, minor=31)
+    entry.add_to_hass(hass)
+    er.async_get(hass).async_get_or_create(
+        "switch",
+        DOMAIN,
+        f"{entry.entry_id}_sidebar_page",
+        suggested_object_id="boiler_page",
+        config_entry=entry,
+    )
+    last = SimpleNamespace(state=State(SWITCH_ID, "off"))
+    monkeypatch.setattr(
+        restore_state, "async_get", lambda _hass: SimpleNamespace(last_states={SWITCH_ID: last})
+    )
+    assert await async_migrate_entry(hass, entry)
+    assert (entry.minor_version, entry.options["sidebar_page"]) == (32, False)

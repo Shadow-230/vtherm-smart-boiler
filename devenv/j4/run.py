@@ -227,6 +227,8 @@ class Run:
             await self.sim("ignore_writes", enabled=False, at=at)
             await self.sim("clip_setpoint", at=at)
         await self.sim("refuse_id1", enabled=False)
+        # T9: the simulator's own device again, whatever device file a scenario left it on.
+        await self.sim("set_device")
         await self.sim("force_setpoint")
         for fault in ("low_pressure_fault", "boiler_lockout"):
             await self.sim("set_fault", fault=fault, on=False)
@@ -1147,6 +1149,8 @@ BASE_EXPECT: dict[str, dict[str, object]] = {
         "curve.slope": 0.97,
     },
     "entity": {
+        # T9: N9 and N10 set the entry up as EMS-ESP and ESPHome, and put "another entity" back.
+        "boiler.connection": "other_entity",
         "write_type": "held",
         "ch_write_type": "held",
         "hand_back": "value",
@@ -1167,8 +1171,8 @@ BASE_EXPECT: dict[str, dict[str, object]] = {
 
 
 def stored_control() -> dict[str, object]:
-    """The plugin entry's stored control options, flattened, with its first circuit's — read
-    from the instance's own .storage (read only)."""
+    """The plugin entry's stored control options, flattened, with its first circuit's and the
+    boiler's connection — read from the instance's own .storage (read only)."""
     raw = json.loads(ssh(f"docker exec {CONTAINER} cat /config/.storage/core.config_entries"))
     entry = next(e for e in raw["data"]["entries"] if e["domain"] == "vtherm_smart_boiler")
     flat: dict[str, object] = {}
@@ -1179,6 +1183,9 @@ def stored_control() -> dict[str, object]:
             flat[key] = value
     circuits = entry["options"].get("circuits") or [{}]
     flat |= {f"circuit.{k}": v for k, v in circuits[0].items() if v is not None}
+    connection = (entry["options"].get("boiler") or {}).get("connection")
+    if connection is not None:
+        flat["boiler.connection"] = connection
     return flat
 
 

@@ -8,23 +8,33 @@ from typing import Any
 import pytest
 
 from custom_components.vtherm_smart_boiler.control_config import (
+    CONFIRMATION_BLOCKERS,
     DEVICE_FILE_NOT_CHECKED,
+    ESPHOME_SAFE_START,
+    ROUTE_ALIASES,
     AlarmReaction,
     Connection,
+    ConnectionForm,
     ControlMode,
     HandBack,
+    Suggestions,
     Topology,
     WritePath,
     boiler_class_for,
     cap_target,
     config_blockers,
     connection_abilities,
+    connection_form,
     connection_modes,
     connection_suggested_by,
     connection_topologies,
     connection_write_path,
     fixed_keys,
+    form_from_file,
+    heating_writes,
+    offered_connections,
     parse_control,
+    shown_as,
     technology_missing,
     use_device_files,
     with_default_slope,
@@ -2640,7 +2650,7 @@ def test_the_connection_is_carried_without_a_control_section() -> None:
         {}, RADIATORS, None, connection=Connection.ESPHOME, control_mode=ControlMode.MONITOR
     )
     assert not control.configured
-    assert control.connection is Connection.ESPHOME
+    assert control.connection == Connection.ESPHOME
 
 
 def test_each_connection_offers_the_modes_it_can_do() -> None:
@@ -2650,13 +2660,12 @@ def test_each_connection_offers_the_modes_it_can_do() -> None:
     offered."""
     assert {mode.value for mode in ControlMode} == {"full", "on_off", "monitor"}
     water = (ControlMode.FULL, ControlMode.MONITOR)
-    assert {connection: connection_modes(connection) for connection in Connection} == {
+    assert {connection: connection_modes(connection) for connection in offered_connections()} == {
         Connection.OPENTHERM_GW: water,
         Connection.OTGW_MQTT: water,
         Connection.ESPHOME: water,
         Connection.EMS_ESP: water,
         Connection.RELAY: (ControlMode.ON_OFF, ControlMode.MONITOR),
-        Connection.BOILER_MODULE: water,
         Connection.OTHER_ENTITY: water,
         Connection.READ_ONLY: (ControlMode.MONITOR,),
     }
@@ -2673,16 +2682,20 @@ def test_each_connection_offers_the_modes_it_can_do() -> None:
         (Connection.ESPHOME, ControlMode.FULL, BoilerClass.FLOW_SETPOINT),
         (Connection.EMS_ESP, ControlMode.MONITOR, BoilerClass.FLOW_SETPOINT),
         (Connection.OTHER_ENTITY, ControlMode.FULL, BoilerClass.FLOW_SETPOINT),
+        # T11: the one route for an entity the user picks keeps its own class; monitoring only
+        # is the mode's own rule (``config_blockers``), whatever the class.
+        (Connection.OTHER_ENTITY, ControlMode.MONITOR, BoilerClass.FLOW_SETPOINT),
         (Connection.RELAY, ControlMode.ON_OFF, BoilerClass.ON_OFF),
         (Connection.RELAY, ControlMode.MONITOR, BoilerClass.ON_OFF),
         (Connection.READ_ONLY, ControlMode.MONITOR, BoilerClass.READ_ONLY),
-        # Decision 5: the boiler's own module monitors by default; control only on purpose.
-        (Connection.BOILER_MODULE, ControlMode.FULL, BoilerClass.FLOW_SETPOINT),
-        (Connection.BOILER_MODULE, ControlMode.MONITOR, BoilerClass.READ_ONLY),
+        # Decision 5: the boiler's own module monitors by default; control only on purpose —
+        # kept for the entries that stored it, no longer offered (T11).
+        ("boiler_module", ControlMode.FULL, BoilerClass.FLOW_SETPOINT),
+        ("boiler_module", ControlMode.MONITOR, BoilerClass.READ_ONLY),
     ],
 )
 def test_the_boiler_class_follows_the_connection(
-    connection: Connection, mode: ControlMode, expected: BoilerClass
+    connection: str, mode: ControlMode, expected: BoilerClass
 ) -> None:
     """I6.1 (decision 2): the class is no longer asked; it is what the connection can do."""
     assert boiler_class_for(connection, mode) is expected
@@ -2714,13 +2727,14 @@ def test_each_connection_writes_through_its_path() -> None:
     """Decision 2: the write path follows the connection — the gateways their own, the relay
     its relay, every device with writable entities the entity path, a read-only integration
     none."""
-    assert {connection: connection_write_path(connection) for connection in Connection} == {
+    assert {
+        connection: connection_write_path(connection) for connection in offered_connections()
+    } == {
         Connection.OPENTHERM_GW: WritePath.OPENTHERM_GW,
         Connection.OTGW_MQTT: WritePath.OTGW_MQTT,
         Connection.ESPHOME: WritePath.ENTITY,
         Connection.EMS_ESP: WritePath.ENTITY,
         Connection.RELAY: WritePath.RELAY,
-        Connection.BOILER_MODULE: WritePath.ENTITY,
         Connection.OTHER_ENTITY: WritePath.ENTITY,
         Connection.READ_ONLY: None,
     }
@@ -2733,24 +2747,72 @@ def test_the_connections_take_the_topologies_their_files_give() -> None:
     """The virtual one alone for a controller on Home Assistant's side; none for the relay and
     the read-only route; every one its write path takes for the others."""
     gateways = {Topology.GATEWAY_STANDALONE, Topology.GATEWAY_WITH_THERMOSTAT}
-    assert {connection: connection_topologies(connection) for connection in Connection} == {
+    assert {
+        connection: connection_topologies(connection) for connection in offered_connections()
+    } == {
         Connection.OPENTHERM_GW: gateways,
         Connection.OTGW_MQTT: gateways,
         Connection.ESPHOME: {Topology.VIRTUAL},
         Connection.EMS_ESP: {Topology.VIRTUAL},
         Connection.RELAY: set(),
-        Connection.BOILER_MODULE: set(Topology),
         Connection.OTHER_ENTITY: set(Topology),
         Connection.READ_ONLY: set(),
     }
 
 
+# --- T11: the boiler module's route kept as another name -----------------------------------
+
+
+def test_a_route_kept_as_another_name_is_not_offered() -> None:
+    """T11 (the owner's decision at S2): one route in the form for an entity the user picks —
+    the boiler module's is kept only for the entries that stored it, and the first panel shows
+    it as the route it names."""
+    assert dict(ROUTE_ALIASES) == {"boiler_module": Connection.OTHER_ENTITY}
+    assert "boiler_module" not in offered_connections()
+    assert Connection.OTHER_ENTITY in offered_connections()
+    assert shown_as("boiler_module") == Connection.OTHER_ENTITY
+    for connection in offered_connections():
+        assert shown_as(connection) == connection
+
+
+def test_a_route_kept_as_another_name_runs_from_its_own_file() -> None:
+    """T11: a stored boiler module does what it did, from its own checked file — the modes, the
+    write path, the topologies, the form and the class by mode (decision 5: monitoring by
+    default, the water set only where full control is chosen on purpose). It differs from the
+    route it names only in the class and the hint, as risk 7 of the plan says."""
+    route = "boiler_module"
+    assert connection_modes(route) == (ControlMode.FULL, ControlMode.MONITOR)
+    assert connection_write_path(route) is WritePath.ENTITY
+    assert connection_topologies(route) == set(Topology)
+    hint = "selector.signal_hint.options.boiler_module"
+    assert connection_form(route) == ConnectionForm(hint=hint)
+    assert boiler_class_for(route, ControlMode.FULL) is BoilerClass.FLOW_SETPOINT
+    assert boiler_class_for(route, ControlMode.MONITOR) is BoilerClass.READ_ONLY
+    for alias, named in ROUTE_ALIASES.items():
+        own, target = connection_abilities(alias), connection_abilities(named)
+        assert own is not None
+        assert target is not None
+        assert own.boiler_class != target.boiler_class
+        same = replace(own.form, hint=target.form.hint)
+        assert replace(own, boiler_class=target.boiler_class, form=same) == target
+
+
+def test_a_route_kept_as_another_name_without_its_file_is_chosen_again() -> None:
+    """T10 holds for it: where no checked file gives it, it monitors only and is not passed off
+    as the route it names — the first panel asks again."""
+    kept = {c: connection_abilities(c) for c in (*offered_connections(), *ROUTE_ALIASES)}
+    use_device_files({c: a for c, a in kept.items() if a is not None and c != "boiler_module"})
+    assert shown_as("boiler_module") == "boiler_module"
+    assert connection_modes("boiler_module") == (ControlMode.MONITOR,)
+    assert "boiler_module" not in offered_connections()
+
+
 @pytest.fixture
 def no_gateway_file() -> Any:
     """The run's files without the OpenTherm Gateway's: as if it failed its check."""
-    kept = {c: connection_abilities(c) for c in Connection}
+    kept = {c: connection_abilities(c) for c in offered_connections()}
     use_device_files(
-        {c: a for c, a in kept.items() if a is not None and c is not Connection.OPENTHERM_GW}
+        {c: a for c, a in kept.items() if a is not None and c != Connection.OPENTHERM_GW}
     )
     yield
     use_device_files({c: a for c, a in kept.items() if a is not None})
@@ -2815,7 +2877,7 @@ def test_control_on_a_connection_no_checked_file_gives_is_blocked(
     ],
 )
 def test_a_control_section_the_connection_does_not_write_through_is_blocked(
-    data: dict, connection: Connection | None, found: bool
+    data: dict, connection: str | None, found: bool
 ) -> None:
     """Decision 2: the connection changed under a stored control section — control stays off
     with the reason, until the control steps are answered again."""
@@ -2836,7 +2898,7 @@ def test_a_control_section_the_connection_does_not_write_through_is_blocked(
     ],
 )
 def test_esphome_and_ems_esp_are_controllers_on_home_assistants_side(
-    topology: str, connection: Connection | None, found: bool
+    topology: str, connection: str | None, found: bool
 ) -> None:
     """Decision 2: an ESPHome OpenTherm master and EMS-ESP are controllers on the Home
     Assistant side — the virtual topology; a gateway topology does not fit them."""
@@ -2859,7 +2921,7 @@ def test_esphome_and_ems_esp_are_controllers_on_home_assistants_side(
     ],
 )
 def test_esphome_control_needs_the_safe_start_tick(
-    changes: dict, connection: Connection | None, found: bool
+    changes: dict, connection: str | None, found: bool
 ) -> None:
     """Decision 3: the ESP keeps the last setpoint until it restarts, then takes its own start
     values — control needs the user's tick that those are safe and the API reboot_timeout is
@@ -2878,8 +2940,9 @@ EMS_ESP = ENTITY | {"write_type": "expiring", "hand_back": "timeout"}
     [
         # EMS-ESP's "Force Heating Off": setpoint 0, expiring — no heating switch needed.
         ({}, Connection.EMS_ESP, True),
-        # Only with the setpoint lapsing: a held 0 would stay when Home Assistant stops.
-        ({"write_type": "held", "hand_back": "value"}, Connection.EMS_ESP, False),
+        # A "held" stored earlier (another connection's) runs as the expiring type EMS-ESP's
+        # file fixes: lifted all the same (the case of a held setpoint is the test below).
+        ({"write_type": "held"}, Connection.EMS_ESP, True),
         # Decision 11 holds everywhere else.
         ({}, Connection.ESPHOME, False),
         ({}, Connection.OTHER_ENTITY, False),
@@ -2887,7 +2950,7 @@ EMS_ESP = ENTITY | {"write_type": "expiring", "hand_back": "timeout"}
     ],
 )
 def test_ems_esp_switches_heating_off_with_setpoint_zero(
-    changes: dict, connection: Connection | None, lifted: bool
+    changes: dict, connection: str | None, lifted: bool
 ) -> None:
     """Decision 4 (the user, 2026-10-08): on EMS-ESP "off" is the setpoint 0, written as an
     expiring value like every setpoint on that path, with no heating switch — decision 11 lifted
@@ -2895,7 +2958,7 @@ def test_ems_esp_switches_heating_off_with_setpoint_zero(
     heating switch stays blocked, and "off" keeps its own value."""
     control = parse_control(EMS_ESP | changes, RADIATORS, None, connection=connection)
     assert not control.loop.ch_writes
-    assert (control.loop.off_setpoint == 0.0) is (connection is Connection.EMS_ESP)
+    assert (control.loop.off_setpoint == 0.0) is (connection == Connection.EMS_ESP)
     blockers = config_blockers(control, RADIATORS, signals=(Signal.FLAME, Signal.FLOW))
     assert ("no_heating_switch" not in blockers) is lifted
     if lifted:
@@ -2909,6 +2972,192 @@ def test_ems_esp_with_a_heating_switch_uses_it() -> None:
     control = parse_control(data, RADIATORS, None, connection=Connection.EMS_ESP)
     assert control.loop.ch_writes
     assert control.loop.off_setpoint == 10.0  # the default, unused with a switch
+
+
+def _ems_esp_fixing_nothing() -> None:
+    """The run's files, EMS-ESP's form fixing no write type, as a file without ``fixed`` would."""
+    kept = {c: a for c in offered_connections() if (a := connection_abilities(c)) is not None}
+    ems = kept[Connection.EMS_ESP]
+    kept[Connection.EMS_ESP] = replace(ems, form=replace(ems.form, fixed=()))
+    use_device_files(kept)
+
+
+def test_off_as_setpoint_zero_needs_the_setpoint_lapsing() -> None:
+    """Decision 4's condition, where no file fixes the setpoint's type: a held 0 would stay when
+    Home Assistant stops, so control without a heating switch stays blocked."""
+    _ems_esp_fixing_nothing()
+    data = EMS_ESP | {"write_type": "held", "hand_back": "value"}
+    control = parse_control(data, RADIATORS, None, connection=Connection.EMS_ESP)
+    assert control.write_type is WriteType.HELD  # nothing fixed: the type stored stays
+    assert "no_heating_switch" in config_blockers(control, RADIATORS)
+
+
+@pytest.mark.parametrize(
+    ("connection", "stored", "runs"),
+    [
+        # EMS-ESP fixes its setpoint as expiring: a "held" kept from "another entity" runs as
+        # expiring. Its heating switch it does not fix: the type stored stays.
+        (Connection.EMS_ESP, ("held", "held"), ("expiring", "held")),
+        (Connection.EMS_ESP, ("expiring", "expiring"), ("expiring", "expiring")),
+        # ESPHome holds both: whatever was stored, both run as held.
+        (Connection.ESPHOME, ("expiring", "expiring"), ("held", "held")),
+        (Connection.ESPHOME, ("unknown", "unknown"), ("held", "held")),
+        # "Another entity" fixes none: the user's answers stand.
+        (Connection.OTHER_ENTITY, ("held", "expiring"), ("held", "expiring")),
+        # An entry stored before the connection question: as stored.
+        (None, ("expiring", "held"), ("expiring", "held")),
+    ],
+)
+def test_a_write_type_the_device_file_fixes_wins_over_the_stored_one(
+    connection: str | None, stored: tuple[str, str], runs: tuple[str, str]
+) -> None:
+    """T5 with the bug found writing J4's N9 (T9): the form never asks a write type the
+    connection's file fixes, so one stored earlier — under another connection — was kept and
+    control ran with it. The file's type wins at run time, with no save; a type it does not fix
+    stays as stored."""
+    data = ENTITY | {
+        "ch_entity": "switch.heat",
+        "write_type": stored[0],
+        "ch_write_type": stored[1],
+    }
+    control = parse_control(data, RADIATORS, None, connection=connection)
+    assert (control.write_type.value, control.ch_write_type.value) == runs
+    loop = control.loop
+    assert (loop.setpoint_guard.write_type.value, loop.switch_guard.write_type.value) == runs
+    assert heating_writes(data, connection) is (runs[1] != "unknown")
+
+
+def test_ems_esp_runs_its_setpoint_as_expiring_whatever_was_stored() -> None:
+    """The bug found writing J4's N9 (T9): an entry switched from "another entity" to EMS-ESP
+    kept its "held" setpoint and ran with it — the timeout hand-back refused, the setpoint
+    refreshed only every 5 minutes while EMS-ESP drops it after about one. Now the file's
+    expiring type wins at once: repeated every 30 s, the timeout hand-back allowed."""
+    data = EMS_ESP | {"write_type": "held"}
+    signals = (Signal.FLAME, Signal.FLOW)
+    control = parse_control(data, RADIATORS, None, connection=Connection.EMS_ESP)
+    guard = control.loop.setpoint_guard
+    assert (guard.write_type, guard.keepalive_s) == (WriteType.EXPIRING, 30.0)
+    assert config_blockers(control, RADIATORS, signals=signals) == []
+    # The same stored answers where no file fixes the type: what the bug ran with.
+    _ems_esp_fixing_nothing()
+    held = parse_control(data, RADIATORS, None, connection=Connection.EMS_ESP)
+    guard = held.loop.setpoint_guard
+    assert (guard.write_type, guard.refresh_s) == (WriteType.HELD, 300.0)
+    assert "timeout_needs_expiring_writes" in config_blockers(held, RADIATORS, signals=signals)
+
+
+def test_a_saved_choice_that_does_not_fit_the_fixed_type_blocks_control() -> None:
+    """The other way round: a timeout hand-back saved under "another entity" with an expiring
+    setpoint, the connection then ESPHome, whose values are held — control is blocked and says
+    why, as the form refuses it: a held value would never go back by itself."""
+    data = ENTITY | {
+        "write_type": "expiring",
+        "ch_entity": "switch.heat",
+        "ch_write_type": "expiring",
+        "hand_back": "timeout",
+    }
+    control = parse_control(data, RADIATORS, None, connection=Connection.ESPHOME)
+    assert control.write_type is WriteType.HELD
+    assert "timeout_needs_expiring_writes" in config_blockers(control, RADIATORS)
+
+
+# --- T5: what the forms take from a connection's device file ------------------------------
+
+
+def test_the_forms_take_their_answers_from_the_device_files() -> None:
+    """The interface's own fields, the writable entity's write types — which are fixed — and its
+    hand-back, the ticks to confirm, the signals step's hint and how its panels suggest the
+    device's entities, and the device's known limits, as the shipped files give them. The write
+    types and the hand-back are the writable entity's form's: none for a connection that writes
+    another way."""
+    hint = "selector.signal_hint.options."
+    forms = {connection: connection_form(connection) for connection in offered_connections()}
+    # The suggestions' tables are test_device_templates.py's.
+    finders = {
+        Connection.OPENTHERM_GW: "registry_unique_id",
+        Connection.OTGW_MQTT: "mqtt_topic",
+    }
+    assert {c: form and form.suggest.by for c, form in forms.items()} == {
+        c: finders.get(c, "none") for c in offered_connections()
+    }
+    echo = ("read_back_is_gateway_echo",)
+    assert {c: form and replace(form, suggest=Suggestions()) for c, form in forms.items()} == {
+        Connection.OPENTHERM_GW: ConnectionForm(
+            ("gateway_id",), hint=f"{hint}opentherm_gw", known_limits=echo
+        ),
+        Connection.OTGW_MQTT: ConnectionForm(
+            ("mqtt_top", "mqtt_node"), hint=f"{hint}otgw_mqtt", known_limits=echo
+        ),
+        Connection.ESPHOME: ConnectionForm(
+            write_type=WriteType.HELD,
+            ch_write_type=WriteType.HELD,
+            fixed=("write_type", "ch_write_type"),
+            hand_back=HandBack.VALUE,
+            must_confirm=(ESPHOME_SAFE_START,),
+            hint=f"{hint}esphome",
+            known_limits=("low_setpoint_leaves_ch_enabled",),
+        ),
+        Connection.EMS_ESP: ConnectionForm(
+            ("ems_esp_base",),
+            write_type=WriteType.EXPIRING,
+            fixed=("write_type",),
+            hand_back=HandBack.TIMEOUT,
+            hand_back_timeout_s=60.0,
+            hint=f"{hint}ems_esp",
+            known_limits=("setpoint_only_below_panel_setting",),
+        ),
+        Connection.RELAY: ConnectionForm(hint=f"{hint}relay"),
+        Connection.OTHER_ENTITY: ConnectionForm(hint=f"{hint}other_entity"),
+        Connection.READ_ONLY: ConnectionForm(hint=f"{hint}read_only"),
+    }
+    assert ConnectionForm().write_type is ConnectionForm().ch_write_type is WriteType.UNKNOWN
+    assert set(CONFIRMATION_BLOCKERS) == {ESPHOME_SAFE_START}
+
+
+def test_the_writable_entity_form_starts_only_from_a_hand_back_it_offers() -> None:
+    """A route that only monitors may name a gateway's own hand-back (the check refuses it only
+    where the route controls): the form starts from none."""
+    behaviour = {"hand_back": {"method": "gateway_release", "confirmed_by": "entity_read_back"}}
+    route = {"control_modes": ["monitor"], "transport": {"type": "entity"}}
+    assert form_from_file(behaviour, route) == ConnectionForm()
+
+
+@pytest.mark.usefixtures("no_gateway_file")
+def test_the_forms_take_nothing_from_a_file_that_is_not_checked() -> None:
+    assert connection_form(Connection.OPENTHERM_GW) is None
+    assert connection_form(Connection.OTGW_MQTT) is not None
+
+
+def _with_form(connection: str, **changes: Any) -> None:
+    """The run's files, the connection's form changed as its file would change it (each test
+    starts again from the shipped files)."""
+    kept = {c: a for c in offered_connections() if (a := connection_abilities(c)) is not None}
+    abilities = kept[connection]
+    kept[connection] = replace(abilities, form=replace(abilities.form, **changes))
+    use_device_files(kept)
+
+
+@pytest.mark.parametrize(
+    ("connection", "must_confirm", "found"),
+    [
+        # The file no longer asks ESPHome's tick: control does not wait for it.
+        (Connection.ESPHOME, (), False),
+        # Another device's file asks it: control waits for it there too.
+        (Connection.EMS_ESP, (ESPHOME_SAFE_START,), True),
+        (Connection.OTHER_ENTITY, (ESPHOME_SAFE_START,), True),
+    ],
+)
+def test_control_waits_for_the_ticks_the_device_file_names(
+    connection: str, must_confirm: tuple[str, ...], found: bool
+) -> None:
+    """Decision 3, from the file (T5): each tick it names keeps control off until ticked."""
+    _with_form(connection, must_confirm=must_confirm)
+    control = parse_control(EMS_ESP, RADIATORS, None, connection=connection)
+    assert ("esphome_start_not_confirmed" in config_blockers(control, RADIATORS)) is found
+    ticked = parse_control(
+        EMS_ESP | {ESPHOME_SAFE_START: True}, RADIATORS, None, connection=connection
+    )
+    assert "esphome_start_not_confirmed" not in config_blockers(ticked, RADIATORS)
 
 
 # --- I13.7: the modulation cap ------------------------------------------------------------------

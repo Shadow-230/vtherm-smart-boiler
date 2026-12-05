@@ -137,10 +137,13 @@ docs/                                     the documentation, one folder per lang
   building value comes from — the page takes from the plugin's own translations
   (`translations/`), which Home Assistant hands it in the user's language
   (`hass.loadBackendTranslation("entity", …)`), so each is written once. `panel.py` serves the
-  files and puts the page in the sidebar through Home Assistant's `panel_custom`; the switch
-  "Page in the sidebar" takes it away and puts it back. The page stays through a reload — taken
-  away, it would throw a user on it off with an error; the start registers it again in one step
-  — and goes with the entry disabled or removed, or that switch disabled (J4's F17). Its name and
+  files and puts the page in the sidebar through Home Assistant's `panel_custom`; the setting
+  "Boiler page in the sidebar" (`sidebar_page` in the options' General, on by default; a
+  switch on the plugin's device until 2026-12-05, its choice kept by the migration to minor
+  version 32) takes it away and puts it back — saved alone, at once, with no reload
+  (`NOT_RELOADED`). The page stays through a reload — taken away, it would throw a user on it
+  off with an error; the start registers it again in one step — and goes with the entry
+  disabled or removed (J4's F17). Its name and
   icon are fixed (I15.4): no setting, the order and hiding are Home Assistant's own. Overrides
   stored through Home Assistant's `frontend/update_panel` win over them, key by key. While the
   entry runs, `panel.py` also
@@ -186,7 +189,14 @@ docs/                                     the documentation, one folder per lang
   their clock hours; days kept before have none and still read;
   `vtherm_smart_boiler/burns` — the burns of the monitor's
   last analysis as it classified them (heating, hot water, unknown), so the page draws the
-  monitor's own; `vtherm_smart_boiler/journal` — the journal (see
+  monitor's own; with `start` and `end` (I18.1), those of the page's time range instead, within
+  the plugin's 8 days of history and never past now, worked out off the event loop by the same
+  rules (`core/daily.py` `summarize_window`), with the window used, its heating burns counted as a
+  day's summary counts them and the Burner tab's tiles, each by its sensor's own function; a
+  window reversed, longer than the history or outside it is refused with its own code, which the
+  page tells in its own words. Over several days the Burner tab reads the day summaries
+  (`vtherm_smart_boiler/days` with `since`) and today's burns so far (I18.4);
+  `vtherm_smart_boiler/journal` — the journal (see
   [Persistent state](#6-persistent-state)), from a moment on where one is given;
   `vtherm_smart_boiler/hot_water` (I14.20) — the boiler's hot-water charges as
   `core/hot_water.py` reads them from the history of "hot water active" and the hot-water

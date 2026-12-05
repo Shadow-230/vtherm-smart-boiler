@@ -141,10 +141,12 @@ docs/                                     dokumentacja, osobny katalog na każdy
   w języku użytkownika (`hass.loadBackendTranslation("entity", …)`), więc każde jest zapisane
   raz. `panel.py`
   udostępnia pliki i dodaje stronę do menu bocznego przez `panel_custom` Home Assistanta;
-  przełącznik „Strona w menu bocznym” ją zabiera i przywraca. Strona zostaje na czas
-  przeładowania — zabrana, wyrzuciłaby oglądającego ją użytkownika z błędem; start rejestruje ją
-  ponownie w jednym kroku — i znika z wyłączonym albo usuniętym wpisem albo z wyłączonym tym
-  przełącznikiem (F17 z J4). Jej nazwa i ikona są stałe (I15.4): bez
+  ustawienie „Strona Kocioł w menu bocznym” (`sidebar_page` w Ogólne opcji, domyślnie
+  włączone; do 2026-12-05 przełącznik na urządzeniu wtyczki, którego wybór przenosi migracja
+  do wersji pomocniczej 32) ją zabiera i przywraca — zapisane samo, od razu, bez przeładowania
+  (`NOT_RELOADED`). Strona zostaje na czas przeładowania — zabrana, wyrzuciłaby oglądającego
+  ją użytkownika z błędem; start rejestruje ją ponownie w jednym kroku — i znika z wyłączonym
+  albo usuniętym wpisem (F17 z J4). Jej nazwa i ikona są stałe (I15.4): bez
   ustawienia, kolejność i ukrywanie należą do Home Assistanta. Nadpisania zapisane przez
   `frontend/update_panel` Home Assistanta wygrywają z nimi, klucz po kluczu. Póki wpis działa,
   `panel.py` każe
@@ -188,7 +190,14 @@ docs/                                     dokumentacja, osobny katalog na każdy
   i nadal są czytane;
   `vtherm_smart_boiler/burns` — palenia z ostatniej analizy monitora tak,
   jak je sklasyfikował (ogrzewanie, ciepła woda, nieznane), więc strona rysuje palenia samego
-  monitora; `vtherm_smart_boiler/journal` — dziennik (zob. [Stan trwały](#6-stan-trwały)), od
+  monitora; ze `start` i `end` (I18.1) zamiast nich palenia z zakresu czasu strony, w obrębie 8 dni
+  historii wtyczki i nigdy dalej niż teraz, wyliczone poza pętlą zdarzeń według tych samych reguł
+  (`core/daily.py` `summarize_window`), z użytym oknem, jego paleniami ogrzewania policzonymi tak,
+  jak liczy je podsumowanie dnia, i kafelkami karty Palnik, każdy funkcją własnego czujnika; okno
+  odwrócone, dłuższe niż historia albo poza nią jest odrzucane z własnym kodem, który strona podaje
+  własnymi słowami. Przy kilku dniach karta Palnik czyta podsumowania dni
+  (`vtherm_smart_boiler/days` z `since`) i dzisiejsze palenia do tej chwili (I18.4);
+  `vtherm_smart_boiler/journal` — dziennik (zob. [Stan trwały](#6-stan-trwały)), od
   podanej chwili, jeśli ją podano; `vtherm_smart_boiler/hot_water` (I14.20) — ładowania ciepłej
   wody kotła tak, jak `core/hot_water.py` czyta je z historii „ciepła woda aktywna” i temperatury
   ciepłej wody: ostatnie zakończone, trwające teraz, te od północy strony z ich czasem, a przy

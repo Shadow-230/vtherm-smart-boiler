@@ -113,10 +113,10 @@ from .const import (
     stored_flag,
 )
 from .control_config import (
-    Connection,
     ControlOptions,
     Topology,
     WritePath,
+    readings_for,
     wall_thermostat_applies,
     with_rooms_curve,
 )
@@ -259,7 +259,7 @@ from .transport.entities import (
     unitless,
     weather_from_state,
 )
-from .transport.mqtt_reports import MqttReports, ems_esp_topics, mqtt_signals, otgw_topics
+from .transport.mqtt_reports import MqttReports, mqtt_signals, report_topics
 from .units import (
     format_difference,
     format_temperature,
@@ -293,10 +293,11 @@ NO_ZONE_KNOWN_ISSUE = "no_zone_known"
 WALL_ISSUE = "wall_thermostat_fallback"
 # I6 (decision 9): an ESPHome sensor never seen repeating an unchanged value in the run's first
 # six hours — its force_update is likely off, so a steady value cannot be told from a frozen one.
+# T8: the platform and the six hours come from the connection's readings (its device file's
+# ``readings.repeat_warning``).
 ESPHOME_REPEATS_ISSUE = "esphome_no_repeats"
 # G11 E: the boiler at its power limit in a long burn without warming.
 POWER_LIMIT_ISSUE = "boiler_power_limit"
-ESPHOME_REPEATS_AFTER_S = 6 * 3600.0
 # The signals an ESP's sensors can repeat with force_update (its binary sensors cannot).
 REPEATABLE_SIGNALS = frozenset(
     {
@@ -500,15 +501,23 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         # The options this instance runs with: another value of them is what needs a reload.
         self.options: dict[str, Any] = copy.deepcopy(dict(entry.options))
         control = config.control
-        # P-17, Q3.9: the signals the OpenTherm Gateway reports, from the registries, once.
-        gateway = gateway_signals(
+        # T8: how the readings are taken — the connection's device file's, else the code's own.
+        self.readings = readings_for(config.panel.connection, control.write_path)
+        # P-17, Q3.9: the signals the OpenTherm Gateway reports, from the registries, once: its
+        # integration's on every connection, and its MQTT ones where the readings tell them by
+        # their device. Where the readings' zero rule or fault gate leaves those out, the
+        # integration's own keep them.
+        told_by_device = self.readings.told_by_device
+        gateway = gateway_signals(hass, config.signals, told_by_device, control.confirmed_entity)
+        own = gateway
+        if told_by_device and not (self.readings.zero_rule and self.readings.fault_gate):
+            own = gateway_signals(hass, config.signals)
+        self.transport = EntityTransport(
             hass,
             config.signals,
-            config.panel.connection is Connection.OTGW_MQTT
-            or control.write_path is WritePath.OTGW_MQTT,
-            control.confirmed_entity,
+            gateway if self.readings.zero_rule else own,
+            gateway if self.readings.fault_gate else own,
         )
-        self.transport = EntityTransport(hass, config.signals, gateway)
         self.reports = MqttReports()  # the interface's own MQTT messages (I6, decision 9)
         self.transport.heard = self.reports.heard
         self.link = VThermLink(hass)
@@ -792,7 +801,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             await self._store.async_save(self._stored_data())
         await self._async_save_rooms()
         # The history's copy, so the setup that follows — a reload: every options save but one of
-        # only the level or the page's sidebar settings (``NOT_RELOADED``) — reads the recorder
+        # only the level or the Boiler page in the sidebar (``NOT_RELOADED``) — reads the recorder
         # only since now.
         await self._async_save_history(at_stop=True)
         if self.forecasts is not None:
@@ -1884,16 +1893,17 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         return automatic_limit(rhythm, WEATHER_FLOOR_S, WEATHER_CAP_S)
 
     def _report_topics(self) -> dict[str, frozenset[Signal]]:
-        """The boiler interface's own MQTT topics to listen to, for its MQTT entities (I6): the
-        OTGW firmware's per signal, EMS-ESP's boiler data for all; none on any other
-        connection, or without the topics."""
+        """The boiler interface's own MQTT topics to listen to, for its MQTT entities (I6), as
+        the connection's readings give them (T8): the OTGW firmware's per signal, EMS-ESP's
+        boiler data for all; none on any other connection, or without the topics."""
         panel = self.config.panel
+        topics = {
+            "mqtt_top": panel.mqtt_top,
+            "mqtt_node": panel.mqtt_node,
+            "ems_esp_base": panel.ems_esp_base,
+        }
         signals = mqtt_signals(self.hass, self.config.signals)
-        if panel.connection is Connection.OTGW_MQTT and panel.mqtt_top and panel.mqtt_node:
-            return otgw_topics(panel.mqtt_top, panel.mqtt_node, signals)
-        if panel.connection is Connection.EMS_ESP and panel.ems_esp_base:
-            return ems_esp_topics(panel.ems_esp_base, signals)
-        return {}
+        return report_topics(self.readings, topics, signals)
 
     def freshness_limits(self) -> dict[Signal, float | None]:
         """Each mapped signal's age limit now."""
@@ -2363,7 +2373,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             bypass=config.installation.boiler.bypass,
             zone_valves=zone_valves,
             zone_data=True if zone_data is None else zone_data,
-            gateway=self.transport.gateway,
+            gateway=self.transport.gated,
             has_dhw=config.monitor.monitor.has_dhw,
             condensing=config.installation.boiler.condensing,
             # I6 (decision 7): an electric boiler has no ignition to judge.
@@ -2647,7 +2657,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         return {
             signal: fault_counts(
                 snapshot.flag(signal, self._max_age(signal)),
-                gated=signal in self.transport.gateway,
+                gated=signal in self.transport.gated,
                 gate=gate,
             )
             for signal in FAULT_SIGNALS
@@ -2880,10 +2890,13 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         """I6 (decision 9): on ESPHome, a numeric sensor that has reported in this run but never
         repeated an unchanged value within its first six hours is named in a warning — without
         ``force_update`` on the ESP, Home Assistant writes only changes, and the plugin judges it
-        by availability alone."""
-        if self.config.panel.connection is not Connection.ESPHOME or self._started_at is None:
+        by availability alone. T8: the platform and the wait are the connection's readings'
+        (``readings.repeat_warning``); none on a connection without them."""
+        platform = self.readings.repeat_platform
+        after_s = self.readings.repeat_after_s
+        if platform is None or after_s is None or self._started_at is None:
             return
-        if now - self._started_at < ESPHOME_REPEATS_AFTER_S:
+        if now - self._started_at < after_s:
             return
         registry = er.async_get(self.hass)
         silent: list[str] = []
@@ -2892,7 +2905,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             if signal not in REPEATABLE_SIGNALS or registered is None:
                 continue
             rhythm = self._rhythms.get(signal.value, Rhythm())
-            if registered.platform == "esphome" and rhythm.reported_at and not rhythm.heartbeats:
+            if registered.platform == platform and rhythm.reported_at and not rhythm.heartbeats:
                 silent.append(entity_id)
         names = ", ".join(self._entity_name(entity) for entity in silent)
         self._show_notice(

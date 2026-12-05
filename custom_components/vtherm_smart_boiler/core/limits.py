@@ -36,6 +36,11 @@ class LimitCode(StrEnum):
     CIRCUIT_NEED = "circuit_need"
 
 
+# The lowest water temperature control may hold: none below it. A device file's lowest lapsing
+# setpoint is held to it too (T6 of the device templates), so it never refuses control's writes.
+LOWEST_WATER_FLOOR = 10.0
+
+
 @dataclass(frozen=True, slots=True)
 class FlowLimits:
     """Hard limits of the flow setpoint (°C)."""
@@ -44,7 +49,7 @@ class FlowLimits:
     hard_max: float = 70.0
 
     def __post_init__(self) -> None:
-        if not 10.0 <= self.hard_min < self.hard_max <= 95.0:
+        if not LOWEST_WATER_FLOOR <= self.hard_min < self.hard_max <= 95.0:
             raise ValueError("hard limits must satisfy 10 <= minimum < maximum <= 95")
 
 

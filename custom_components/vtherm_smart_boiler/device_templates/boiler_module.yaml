@@ -1,6 +1,15 @@
 # The boiler's own Wi-Fi module, or its maker's integration.
+# Since T11 the form no longer offers it: "Another writable entity" (other_entity.yaml) is
+# the one route for both. It stays for the entries that chose it before: they keep its id and
+# run from this file as before, its class by mode among it, and the first panel shows them as
+# another writable entity (ROUTE_ALIASES in control_config.py). Do not remove it: an entry
+# whose route no checked file gives monitors only.
 # The plugin takes from it what the connection can do: its modes, class, topologies and write
-# path. The rest describes what the code does today.
+# path; what the forms ask and suggest: their fields, defaults, ticks, hint and suggestions; its
+# safety: how heating stops, the lowest lapsing setpoint, the hand-back and what confirms it; how
+# it writes: commands, topic, payloads and repeats; and its readings: the topics heard for report
+# times, the gateway's own entities, their zero rule and fault gate, and the "never repeats"
+# warning. The rest describes the device, and the check reads it.
 # Format and rules: docs/en/specification/device-connections.md.
 schema_version: 1
 id: boiler_module

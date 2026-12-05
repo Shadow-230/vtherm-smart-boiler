@@ -5,7 +5,7 @@
 // plugin's built-in "heat now" (I14.21), which the plugin runs itself. Pure: what the tile shows,
 // and which action a change calls.
 import { numberOf } from "./format";
-import { nextMidnight } from "./time";
+import { startOfDay } from "./time";
 import type { HassEntity, HeatNowView, Installation } from "./types";
 import { attributeCelsius, entityCelsius, temperatureUnit } from "./units";
 
@@ -279,9 +279,7 @@ export function roomsWait(installation: Installation): boolean {
 
 /** The first moment of the calendar day holding `now`, in `zone` (the browser's where none). */
 export function startOfToday(now: number, zone?: string): number {
-  let start = nextMidnight(now - 26 * 3600000, zone);
-  for (let next = nextMidnight(start, zone); next <= now; next = nextMidnight(start, zone)) start = next;
-  return start;
+  return startOfDay(now, zone);
 }
 
 /** A length of time in whole minutes, "1 h 05 min" from an hour on. */

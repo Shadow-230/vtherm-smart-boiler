@@ -285,12 +285,15 @@ async def test_the_default_name_is_in_home_assistants_language(
     hass.config.language = language
     result = await start_setup(hass)
     assert form_default(result, "name") == name
+    # 2026-12-05: the Boiler page in the sidebar, beside the level of detail; on by default.
+    assert form_default(result, "sidebar_page") is True
 
 
 async def test_simple_flow_creates_an_entry(hass: HomeAssistant, entities: dict[str, str]) -> None:
     result = await start_setup(hass, kind="single_tank")
     assert result["type"] is FlowResultType.FORM
-    result = await step(hass, result, {"name": "My boiler", "level": "simple"})
+    answers = {"name": "My boiler", "level": "simple", "sidebar_page": False}
+    result = await step(hass, result, answers)
     assert result["step_id"] == "heating"  # I15.4: the first of the boiler's panels
     result = await step(
         hass,
@@ -328,6 +331,7 @@ async def test_simple_flow_creates_an_entry(hass: HomeAssistant, entities: dict[
     assert result["title"] == "My boiler"
     options = result["options"]
     assert options["level"] == "simple"
+    assert options["sidebar_page"] is False  # the Boiler page left out of the sidebar
     assert options["signals"] == {
         "flame": entities["flame"],
         "flow": entities["flow"],
@@ -377,6 +381,17 @@ def test_signals_that_cannot_work_are_not_asked() -> None:
     assert "boiler_power" in asked(relay, {})
 
 
+def firmware_entities(hass: HomeAssistant, top: object, node: object) -> dict[str, str]:
+    """The entities the OTGW firmware's MQTT topics feed under the topic and node answered, as
+    its device file suggests them (T5)."""
+    from custom_components.vtherm_smart_boiler.config_flow import mqtt_entities
+    from custom_components.vtherm_smart_boiler.control_config import Connection, connection_form
+
+    form = connection_form(Connection.OTGW_MQTT)
+    assert form is not None
+    return mqtt_entities(hass, form.suggest, {"mqtt_top": top, "mqtt_node": node})
+
+
 async def test_the_firmwares_entities_are_suggested_from_its_topics(
     hass: HomeAssistant, entities: dict[str, str]
 ) -> None:
@@ -385,8 +400,6 @@ async def test_the_firmwares_entities_are_suggested_from_its_topics(
     suggests nothing. Read from MQTT's debug data: where it is not there, nothing is suggested,
     and the form opens as ever."""
     from types import SimpleNamespace
-
-    from custom_components.vtherm_smart_boiler.config_flow import mqtt_entities
 
     base = "OTGW/value/otgw-1/"
     debug = {
@@ -397,15 +410,15 @@ async def test_the_firmwares_entities_are_suggested_from_its_topics(
         "sensor.elsewhere": {"subscriptions": {"other/value/x/Toutside": 1}},
     }
     hass.data["mqtt"] = SimpleNamespace(debug_info_entities=debug)
-    assert mqtt_entities(hass, "OTGW/", "otgw-1") == {
+    assert firmware_entities(hass, "OTGW/", "otgw-1") == {
         "flow": "sensor.boiler_water",
         "flame": "binary_sensor.flame",
     }
-    assert mqtt_entities(hass, "OTGW", None) == {}  # no node answered yet
+    assert firmware_entities(hass, "OTGW", None) == {}  # no node answered yet
     hass.data["mqtt"] = SimpleNamespace()  # another version's shape
-    assert mqtt_entities(hass, "OTGW", "otgw-1") == {}
+    assert firmware_entities(hass, "OTGW", "otgw-1") == {}
     del hass.data["mqtt"]
-    assert mqtt_entities(hass, "OTGW", "otgw-1") == {}
+    assert firmware_entities(hass, "OTGW", "otgw-1") == {}
 
 
 async def test_the_firmwares_hot_water_entities_are_suggested_past_its_climates(
@@ -416,8 +429,6 @@ async def test_the_firmwares_hot_water_entities_are_suggested_past_its_climates(
     so "hot water active" is suggested beside it too; a number of the user's whose state is
     TdhwSet is the setpoint's control."""
     from types import SimpleNamespace
-
-    from custom_components.vtherm_smart_boiler.config_flow import mqtt_entities
 
     base = "OTGW/value/otgw-1/"
     climate = {f"{base}{label}": 1 for label in ("Tdhw", "TdhwSet", "domestichotwater")}
@@ -430,7 +441,7 @@ async def test_the_firmwares_hot_water_entities_are_suggested_past_its_climates(
         "binary_sensor.dhw": {"subscriptions": {f"{base}domestichotwater": 1}},
     }
     hass.data["mqtt"] = SimpleNamespace(debug_info_entities=debug)
-    assert mqtt_entities(hass, "OTGW", "otgw-1") == {
+    assert firmware_entities(hass, "OTGW", "otgw-1") == {
         "dhw_active": "binary_sensor.dhw",
         "dhw_temperature": "sensor.tdhw",
         "dhw_setpoint": "sensor.tdhwset",
@@ -439,7 +450,9 @@ async def test_the_firmwares_hot_water_entities_are_suggested_past_its_climates(
     }
     # Without a writable entity of the user's that reads TdhwSet: the firmware's own climate.
     del debug["number.dhw_setpoint"]
-    assert mqtt_entities(hass, "OTGW", "otgw-1")["dhw_setpoint_control"] == "climate.dhw_control"
+    assert (
+        firmware_entities(hass, "OTGW", "otgw-1")["dhw_setpoint_control"] == "climate.dhw_control"
+    )
 
 
 async def test_the_firmwares_flue_gas_is_suggested_too(hass: HomeAssistant) -> None:
@@ -447,11 +460,9 @@ async def test_the_firmwares_flue_gas_is_suggested_too(hass: HomeAssistant) -> N
     every other signal the firmware publishes: the form's labels are the reports' own."""
     from types import SimpleNamespace
 
-    from custom_components.vtherm_smart_boiler.config_flow import mqtt_entities
-
     debug = {"sensor.exhaust": {"subscriptions": {"OTGW/value/otgw-1/Texhaust": 1}}}
     hass.data["mqtt"] = SimpleNamespace(debug_info_entities=debug)
-    assert mqtt_entities(hass, "OTGW", "otgw-1") == {"flue_gas": "sensor.exhaust"}
+    assert firmware_entities(hass, "OTGW", "otgw-1") == {"flue_gas": "sensor.exhaust"}
 
 
 # The OTGW firmware 1.7.5's labels, as its sources spell them (research/diy/otgw-firmware/v1.7.5:
@@ -477,32 +488,43 @@ FIRMWARE_LABELS = {
 
 
 async def test_the_firmwares_labels_are_one_table(hass: HomeAssistant) -> None:
-    """The OTGW firmware's value labels are written once (``mqtt_reports.OTGW_TOPICS``), the
-    firmware's own: the report times and the signals form's suggestions read the same label for
-    every signal — the suggestions' table a view of the reports' one, the hot-water setpoint's
-    control taking the setpoint's — and no other module of the plugin spells a label, so a second
-    table cannot come back and drift from the first."""
+    """The OTGW firmware's value labels are the firmware's own, and the report times and the
+    signals form's suggestions read the same label for every signal — both the device file's
+    list (T5, T8), the code's own list (``control_config.OTGW_TOPICS``) standing in for the
+    report times where no checked file gives the connection, the hot-water setpoint's control
+    taking the setpoint's — and no other module of the plugin spells a label, so a second table
+    cannot come back and drift from the first."""
     import ast
     from pathlib import Path
 
-    from custom_components.vtherm_smart_boiler.config_flow import OTGW_MQTT_SIGNALS
+    from custom_components.vtherm_smart_boiler import control_config
     from custom_components.vtherm_smart_boiler.const import DHW_SETPOINT_CONTROL
-    from custom_components.vtherm_smart_boiler.transport import mqtt_reports
-    from custom_components.vtherm_smart_boiler.transport.mqtt_reports import (
+    from custom_components.vtherm_smart_boiler.control_config import (
+        CONNECTION_READINGS,
         OTGW_TOPICS,
-        otgw_topics,
+        Connection,
+        connection_abilities,
+        connection_form,
     )
+    from custom_components.vtherm_smart_boiler.transport.mqtt_reports import report_topics
 
+    form = connection_form(Connection.OTGW_MQTT)
+    abilities = connection_abilities(Connection.OTGW_MQTT)
+    assert form is not None
+    assert abilities is not None
+    suggested = dict(form.suggest.labels)
     assert dict(OTGW_TOPICS) == FIRMWARE_LABELS
-    heard = otgw_topics("OTGW", "otgw-1", list(Signal))
+    setup = {"mqtt_top": "OTGW", "mqtt_node": "otgw-1"}
+    heard = report_topics(abilities.readings, setup, list(Signal))
+    assert heard == report_topics(CONNECTION_READINGS[Connection.OTGW_MQTT], setup, list(Signal))
     assert len(heard) == len(OTGW_TOPICS)  # one topic per signal: no label shared
-    assert set(OTGW_MQTT_SIGNALS) == {s.value for s in OTGW_TOPICS} | {DHW_SETPOINT_CONTROL}
+    assert set(suggested) == {s.value for s in OTGW_TOPICS} | {DHW_SETPOINT_CONTROL}
     for signal, label in OTGW_TOPICS.items():
         assert heard[f"OTGW/value/otgw-1/{label}"] == {signal}
-        assert OTGW_MQTT_SIGNALS[signal.value] == label
-    assert OTGW_MQTT_SIGNALS[DHW_SETPOINT_CONTROL] == OTGW_TOPICS[Signal.DHW_SETPOINT]
+        assert suggested[signal.value] == label
+    assert suggested[DHW_SETPOINT_CONTROL] == OTGW_TOPICS[Signal.DHW_SETPOINT]
     # No label spelled anywhere else in the plugin (the flame's is its signal's name as well).
-    package = Path(mqtt_reports.__file__).parents[1]
+    package = Path(control_config.__file__).parent
     labels = set(OTGW_TOPICS.values()) - {signal.value for signal in Signal}
     found = [
         (path.relative_to(package).as_posix(), node.value)
@@ -510,7 +532,7 @@ async def test_the_firmwares_labels_are_one_table(hass: HomeAssistant) -> None:
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
         if isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value in labels
     ]
-    assert sorted(found) == sorted(("transport/mqtt_reports.py", label) for label in labels)
+    assert sorted(found) == sorted(("control_config.py", label) for label in labels)
 
 
 async def test_a_hot_water_control_is_never_an_entity_control_sets_nor_vts(
@@ -962,14 +984,11 @@ async def interface_first(
     hass.config_entries.options.async_abort(result["flow_id"])
     entry = hass.config_entries.async_get_entry(entry_id)
     assert entry is not None
-    from custom_components.vtherm_smart_boiler.control_config import (
-        Connection,
-        connection_write_path,
-    )
+    from custom_components.vtherm_smart_boiler.control_config import connection_write_path
 
     path = data["write_path"]
     stored = entry.options.get("boiler", {}).get("connection")
-    if stored is None or connection_write_path(Connection(stored)) != path:
+    if stored is None or connection_write_path(stored) != path:
         # Made before the question, or another path picked: the connection that writes it.
         await answer_panels(
             hass,
@@ -4861,9 +4880,9 @@ async def test_the_setup_opens_with_the_connection_and_asks_it_on_purpose(
     the boiler type — every answer offered, none chosen for the user."""
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
     assert result["step_id"] == "connection"
+    # T11: one route for an entity the user picks — the boiler module's is not offered.
     assert select_options(result, "connection") == [
-        "opentherm_gw", "otgw_mqtt", "esphome", "ems_esp", "relay", "boiler_module",
-        "other_entity", "read_only",
+        "opentherm_gw", "otgw_mqtt", "esphome", "ems_esp", "relay", "other_entity", "read_only",
     ]  # fmt: skip
     assert select_options(result, "heat_source") == ["gas", "lpg", "oil", "electric", "other"]
     assert select_options(result, "type") == ["single", "single_tank", "combi", "combi_tank"]
@@ -4952,8 +4971,10 @@ async def test_condensing_and_the_hot_water_priority_are_asked_where_they_apply(
 @pytest.mark.parametrize(
     ("connection", "mode", "expected"),
     [
-        ("boiler_module", "full", "flow_setpoint"),
-        ("boiler_module", "monitor", "read_only"),  # decision 5: monitoring by default
+        # T11: the one route for an entity the user picks keeps its class with either mode; a
+        # stored boiler module keeps its own (test_a_stored_boiler_module_*).
+        ("other_entity", "full", "flow_setpoint"),
+        ("other_entity", "monitor", "flow_setpoint"),
         ("relay", "on_off", "on_off"),
         ("opentherm_gw", "monitor", "flow_setpoint"),  # what it can do, not what is wanted
     ],
@@ -5030,20 +5051,316 @@ async def test_a_connection_no_checked_file_gives_offers_monitoring_only(
     await hass.async_block_till_done()
 
 
+# --- T5: what the forms ask comes from the device files ------------------------------------
+
+
+async def _device_files(
+    hass: HomeAssistant, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, change: Any
+) -> None:
+    """The run's device files: the shipped ones, as YAML reads them, ``change`` editing them by
+    file name; each passes its check. The setup and the forms read them as a run does."""
+    import yaml
+
+    from custom_components.vtherm_smart_boiler import device_template_loader as loader
+
+    files = {
+        path.name: yaml.safe_load(path.read_text(encoding="utf-8"))
+        for path in loader.FOLDER.glob("*.yaml")
+    }
+    change(files)
+    folder = tmp_path / "device_templates"
+    folder.mkdir()
+    for name, data in files.items():
+        (folder / name).write_text(yaml.safe_dump(data), encoding="utf-8")
+    read = loader.load_templates
+    assert (await hass.async_add_executor_job(read, folder)).broken == ()
+    monkeypatch.setattr(loader, "load_templates", lambda: read(folder))
+
+
+def _other_entity_as_esphome(files: dict[str, Any]) -> None:
+    """Another writable entity's file given what the forms take from ESPHome's — a held
+    setpoint the device fixes, a hand-back value, the safe-start tick, ESPHome's hint — and
+    EMS-ESP's base topic as its setup field."""
+    other = files["other_entity.yaml"]
+    other["behaviour"]["setpoint"] = {"write_type": "held", "fixed": True}
+    other["behaviour"]["hand_back"] = {"method": "value", "confirmed_by": "entity_read_back"}
+    other["behaviour"]["safety"] = {"must_confirm": ["esphome_safe_start"]}
+    route = other["access"][0]
+    route["setup_fields"] = ["ems_esp_base"]
+    route["texts"] = {"hint": "selector.signal_hint.options.esphome"}
+
+
+async def test_the_forms_follow_the_device_file(
+    hass: HomeAssistant,
+    entities: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """T5: the interface's own fields, the writable entity's fixed write type, its hand-back
+    default and its ticks, and the signals step's hint are what the connection's device file
+    says — a file changed, the forms follow it."""
+    import json
+
+    from custom_components.vtherm_smart_boiler.config_flow import fixed_write_types
+
+    await _device_files(hass, tmp_path, monkeypatch, _other_entity_as_esphome)
+    hass.states.async_set("sensor.read_back", "40", {"unit_of_measurement": "°C"})
+    entry_id = await create_entry(hass, entities, "simple", ("living",), panels=True)
+    await answer_panels(hass, entry_id, "other_entity")
+    result = await open_item(hass, entry_id, "interface")
+    assert form_default(result, "ems_esp_base") == "ems-esp"
+    hass.config_entries.options.async_abort(result["flow_id"])
+    result = await open_control(hass, entry_id)
+    result = await options_step(
+        hass,
+        result,
+        {"write_path": "entity", "topology": "virtual", "confirmed_entity": "sensor.read_back"},
+    )
+    assert result["step_id"] == "control_entity"
+    fields = [str(marker) for marker in result["data_schema"].schema]
+    assert "write_type" not in fields  # the file fixes it
+    assert form_default(result, "hand_back") == "value"
+    assert fields[-1] == "esphome_safe_start"
+    assert form_default(result, "esphome_safe_start") is False  # never ticked for the user
+    hass.config_entries.options.async_abort(result["flow_id"])
+    entry = hass.config_entries.async_get_entry(entry_id)
+    assert entry is not None
+    assert entry.options["boiler"]["ems_esp_base"] == "ems-esp"
+    assert fixed_write_types(dict(entry.options)) == {"write_type": "held"}
+    menu = await hass.config_entries.options.async_init(entry_id)
+    result = await options_step(hass, menu, {"next_step_id": "heating"})
+    path = Path(__file__).parents[2] / "custom_components/vtherm_smart_boiler/translations/en.json"
+    texts = json.loads(path.read_text(encoding="utf-8"))
+    hint = texts["selector"]["signal_hint"]["options"]["esphome"]
+    assert result["description_placeholders"]["hint"] == hint
+    hass.config_entries.options.async_abort(result["flow_id"])
+    await hass.async_block_till_done()
+
+
+def _form_changed(connection: str, **changes: Any) -> None:
+    """The run's files, a connection's forms changed as its file would change them; ``None``:
+    no checked file gives the connection (each test starts again from the shipped files)."""
+    from dataclasses import replace
+
+    from custom_components.vtherm_smart_boiler.control_config import (
+        connection_abilities,
+        offered_connections,
+        use_device_files,
+    )
+
+    kept = {c: a for c in offered_connections() if (a := connection_abilities(c)) is not None}
+    if changes.pop("gone", False):
+        del kept[connection]
+    else:
+        kept[connection] = replace(kept[connection], form=replace(kept[connection].form, **changes))
+    use_device_files(kept)
+
+
+_PANELS = {"heat_source": "gas", "type": "single", "technology": "standard"}
+
+
+@pytest.mark.parametrize(
+    ("change", "asked", "kept"),
+    [
+        # The file no longer names the base topic: not asked, and dropped as another's topic.
+        ({"setup_fields": ()}, [], []),
+        # No checked file gives the connection: nothing asked; its topics stay, unused, until a
+        # plugin update brings the file back.
+        ({"gone": True}, [], ["ems_esp_base", "mqtt_top"]),
+        # As shipped.
+        ({}, ["ems_esp_base"], ["ems_esp_base"]),
+    ],
+)
+def test_the_interface_asks_the_setup_fields_of_the_device_file(
+    change: dict[str, Any], asked: list[str], kept: list[str]
+) -> None:
+    """T5: EMS-ESP's base topic is asked where its file names it, with or without control."""
+    from custom_components.vtherm_smart_boiler.config_flow import (
+        apply_connection,
+        interface_fields,
+    )
+
+    _form_changed("ems_esp", **change)
+    ems = {"boiler": {"connection": "ems_esp", "control_mode": "monitor"}}
+    assert interface_fields(ems) == asked
+    options: dict[str, Any] = {"boiler": {"ems_esp_base": "ems-esp", "mqtt_top": "OTGW"}}
+    apply_connection(options, {"connection": "ems_esp", **_PANELS})
+    assert sorted(k for k in ("ems_esp_base", "mqtt_top") if k in options["boiler"]) == kept
+
+
+def test_an_entry_from_before_the_connection_question_asks_as_before() -> None:
+    """T5: no device file describes an entry made before the connection question: its write
+    path's own fields are asked, whatever the files — the gateway, the firmware's topics."""
+    from custom_components.vtherm_smart_boiler.config_flow import (
+        apply_interface,
+        interface_fields,
+        setup_fields,
+    )
+    from custom_components.vtherm_smart_boiler.control_config import use_device_files
+
+    use_device_files({})  # no file read at all
+    firmware = {"control": {"write_path": "otgw_mqtt"}}
+    assert setup_fields(firmware) == ("mqtt_top", "mqtt_node")
+    assert interface_fields(firmware)[:2] == ["mqtt_top", "mqtt_node"]
+    gateway: dict[str, Any] = {"control": {"write_path": "opentherm_gw"}}
+    assert "gateway_id" in interface_fields(gateway, gateways=2)
+    apply_interface(gateway, {"topology": "gateway_standalone"}, ["gw1"])
+    assert gateway["control"]["gateway_id"] == "gw1"  # the one set up, taken without asking
+    assert setup_fields({"control": {"write_path": "entity"}}) == ()
+
+
+@pytest.mark.parametrize(
+    ("connection", "change", "timeout", "tick"),
+    [
+        # The device's own timeout, in whole minutes rounded down: told rather too early.
+        ("ems_esp", {"hand_back_timeout_s": 150.0}, 2.0, False),
+        ("ems_esp", {}, 1.0, False),
+        # The safe-start tick only where the file asks it.
+        ("esphome", {"must_confirm": (), "hand_back": None}, None, False),
+        ("ems_esp", {"must_confirm": ("esphome_safe_start",)}, 1.0, True),
+        # No checked file: nothing known, the user declares it.
+        ("esphome", {"gone": True}, None, False),
+    ],
+)
+def test_the_writable_entity_form_starts_from_the_device_file(
+    connection: str, change: dict[str, Any], timeout: float | None, tick: bool
+) -> None:
+    """T5: the writable entity's form, as its connection's file gives it."""
+    from custom_components.vtherm_smart_boiler.config_flow import control_entity_schema
+
+    _form_changed(connection, **change)
+    options = {"boiler": {"connection": connection}, "control": {"write_path": "entity"}}
+    result = {"data_schema": control_entity_schema(options)}
+    fields = {str(marker) for marker in result["data_schema"].schema}
+    if timeout is None:
+        assert "hand_back_timeout_min" not in fields
+    else:
+        assert form_default(result, "hand_back_timeout_min") == timeout
+    assert ("esphome_safe_start" in fields) is tick
+    if "gone" in change:
+        assert {"write_type", "ch_write_type"} - fields == {"ch_write_type"}  # no switch yet
+        assert form_default(result, "write_type") == "unknown"
+        assert form_default(result, "hand_back") is None
+
+
+@pytest.mark.parametrize(("change", "found"), [({"hint": None}, False), ({}, True)])
+async def test_the_signals_hint_is_the_device_files(
+    hass: HomeAssistant, entities: dict[str, str], change: dict[str, Any], found: bool
+) -> None:
+    """T5: the connection's hint where its file names one; none otherwise."""
+    entry_id = await create_entry(hass, entities, "simple", panels=True)
+    await answer_panels(hass, entry_id, "other_entity", "monitor")
+    _form_changed("other_entity", **change)
+    menu = await hass.config_entries.options.async_init(entry_id)
+    result = await options_step(hass, menu, {"next_step_id": "heating"})
+    hint = result["description_placeholders"]["hint"]
+    assert hint.startswith("Pick what the device shows") is found
+    assert bool(hint) is found
+    hass.config_entries.options.async_abort(result["flow_id"])
+    await hass.async_block_till_done()
+
+
+def _gateway_suggests_otherwise(files: dict[str, Any]) -> None:
+    """The gateway's file suggests the flame by another key, and the flow water by none."""
+    keys = files["otgw.yaml"]["access"][0]["suggest"]["keys"]
+    keys["flame"] = {"domain": "binary_sensor", "key": "burner_on"}
+    del keys["flow"]
+
+
+async def test_the_suggestions_follow_the_device_file(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """T5: the signals' panels suggest the entities the connection's device file names — a key
+    changed, or a field left out, the suggestions follow; a connection no checked file gives
+    suggests nothing."""
+    await _device_files(hass, tmp_path, monkeypatch, _gateway_suggests_otherwise)
+    loaded_gateway(hass, "gw")
+    gateway_entity(hass, "gw", "binary_sensor", "slave_flame_on")
+    flame = gateway_entity(hass, "gw", "binary_sensor", "burner_on")
+    gateway_entity(hass, "gw", "sensor", "ch_water_temp")
+    returned = gateway_entity(hass, "gw", "sensor", "return_water_temp")
+    result = await start_setup(hass, "opentherm_gw", "full")
+    result = await step(hass, result, {"name": "Boiler", "level": "simple"})
+    assert result["step_id"] == "heating"
+    assert suggested(result, "flame") == flame
+    assert suggested(result, "flow") is None
+    assert suggested(result, "return") == returned
+    hass.config_entries.flow.async_abort(result["flow_id"])
+    _form_changed("opentherm_gw", gone=True)
+    result = await start_setup(hass, "opentherm_gw")
+    result = await step(hass, result, {"name": "Boiler", "level": "simple"})
+    assert result["step_id"] == "heating"
+    assert suggested(result, "flame") is suggested(result, "return") is None
+    hass.config_entries.flow.async_abort(result["flow_id"])
+
+
+def _firmware_suggests_otherwise(files: dict[str, Any]) -> None:
+    """The firmware's file listens to the flow water on another topic, and puts no domain
+    last."""
+    route = files["otgw.yaml"]["access"][1]
+    route["readings"]["listen"]["flow"] = "Tflow"
+    del route["suggest"]["last_domains"]
+
+
+async def test_the_topic_suggestions_follow_the_device_file(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """T5, decision 4 of 2026-11-30: the firmware's entities are suggested by the topics its
+    device file listens to — one changed there, the suggestion follows —, and the domains it
+    puts last are the file's: none put last, two entities reading the hot-water setpoint
+    suggest nothing."""
+    from types import SimpleNamespace
+
+    from custom_components.vtherm_smart_boiler.device_template_loader import (
+        async_read_device_files,
+    )
+
+    await _device_files(hass, tmp_path, monkeypatch, _firmware_suggests_otherwise)
+    await async_read_device_files(hass)
+    base = "OTGW/value/otgw-1/"
+    debug = {
+        "sensor.old": {"subscriptions": {f"{base}Tboiler": 1}},
+        "sensor.new": {"subscriptions": {f"{base}Tflow": 1}},
+        "climate.dhw_control": {"subscriptions": {f"{base}TdhwSet": 1}},
+        "number.dhw_setpoint": {"subscriptions": {f"{base}TdhwSet": 1}},
+    }
+    hass.data["mqtt"] = SimpleNamespace(debug_info_entities=debug)
+    assert firmware_entities(hass, "OTGW", "otgw-1") == {"flow": "sensor.new"}
+
+
+async def test_a_topic_suggestion_takes_only_the_forms_fields(hass: HomeAssistant) -> None:
+    """T5: the finder by MQTT topic is the file's, whatever the device: a fixed prefix needs no
+    answer; a field the signals' form does not have is never suggested; a prefix that names
+    anything but fields, or a field not answered, suggests nothing."""
+    from dataclasses import replace
+    from types import SimpleNamespace
+
+    from custom_components.vtherm_smart_boiler.config_flow import mqtt_entities
+    from custom_components.vtherm_smart_boiler.control_config import Suggestions
+
+    debug = {"sensor.water": {"subscriptions": {"device/one/Tw": 1}}}
+    hass.data["mqtt"] = SimpleNamespace(debug_info_entities=debug)
+    labels = (("flow", "Tw"), ("no_such_field", "Tw"))
+    suggest = Suggestions("mqtt_topic", prefix="device/{node}", labels=labels)
+    assert mqtt_entities(hass, suggest, {"node": "one"}) == {"flow": "sensor.water"}
+    fixed = replace(suggest, prefix="device/one")
+    assert mqtt_entities(hass, fixed, {}) == {"flow": "sensor.water"}
+    assert mqtt_entities(hass, suggest, {"node": ""}) == {}
+    assert mqtt_entities(hass, replace(suggest, prefix="device/{node!r}"), {"node": "one"}) == {}
+
+
 @pytest.mark.parametrize(
     ("answers", "mode_asked", "expected_class"),
     [
         # The mode kept is one the connection can do: the menu; the class follows at once.
         ({"connection": "relay", "heat_source": "gas", "type": "single"}, False, "on_off"),
-        ({"connection": "boiler_module", "heat_source": "gas", "type": "single"}, False,
-         "read_only"),
         # I15.4: the heat source or the type changed — the mode panel asks neither by them.
         ({"connection": "other_entity", "heat_source": "electric", "type": "single"}, False,
          "flow_setpoint"),
         ({"connection": "other_entity", "heat_source": "gas", "type": "combi"}, False,
          "flow_setpoint"),
     ],
-    ids=["relay_keeps_monitor", "module_keeps_monitor", "heat_source", "boiler_type"],
+    ids=["relay_keeps_monitor", "heat_source", "boiler_type"],
 )  # fmt: skip
 async def test_the_mode_is_asked_at_once_only_where_it_must_be(
     hass: HomeAssistant,
@@ -5179,7 +5496,8 @@ async def test_an_answer_this_version_cannot_read_is_shown_on_the_first_panel(
     options = {
         "level": "simple",
         "signals": {"flame": entities["flame"], "flow": entities["flow"]},
-        "boiler": {"class": "read_only", "dhw": "none", "connection": "carrier_pigeon"},
+        # T10: no route can have it (a route's id no checked file gives reads, monitoring only).
+        "boiler": {"class": "read_only", "dhw": "none", "connection": "Carrier pigeon"},
     }
     entry = MockConfigEntry(domain=DOMAIN, title="Boiler", data={}, options=options)
     entry.add_to_hass(hass)
@@ -5243,9 +5561,11 @@ def test_a_stored_answer_this_version_cannot_read_offers_everything_and_blocks_n
         modes_offered,
     )
 
-    assert modes_offered({"boiler": {"connection": "carrier_pigeon"}}) == [
+    assert modes_offered({"boiler": {"connection": "Carrier pigeon"}}) == [
         "full", "on_off", "monitor",
     ]  # fmt: skip
+    # T10: a route's id no checked file gives is a route all the same — monitoring only.
+    assert modes_offered({"boiler": {"connection": "carrier_pigeon"}}) == ["monitor"]
     assert not control_mode_off({"boiler": {"control_mode": "telepathy"}})
     unknown = {"boiler": {"heat_source": "peat", "type": "triple"}}
     assert "technology" in {str(marker) for marker in connection_schema(unknown).schema}
@@ -5309,7 +5629,6 @@ async def answer_panels(
         ("otgw_mqtt", ["none", "otgw_mqtt"]),
         ("esphome", ["none", "entity"]),
         ("ems_esp", ["none", "entity"]),
-        ("boiler_module", ["none", "entity"]),
         ("other_entity", ["none", "entity"]),
     ],
 )
@@ -5448,6 +5767,56 @@ async def test_the_writable_entity_step_offers_what_the_connection_does(
     assert set(stored) == fixed  # each fixed one stored: the connection's value
 
 
+async def test_a_switch_to_ems_esp_runs_and_saves_its_fixed_write_type(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    """The bug found writing J4's N9 (T9): set up as "another entity" with a held setpoint, then
+    switched to EMS-ESP, whose file fixes its setpoint as expiring — the form does not ask it.
+    Control runs it as expiring at once, before any save; the form takes the timeout hand-back
+    and the save stores the file's type. A type the file does not fix — the heating switch's —
+    stays as stored."""
+    from custom_components.vtherm_smart_boiler.config_flow import apply_control_details
+    from custom_components.vtherm_smart_boiler.core.guards import WriteType
+
+    hass.states.async_set("sensor.read_back", "40", {"unit_of_measurement": "°C"})
+    hass.states.async_set("number.flow", "40", {"unit_of_measurement": "°C", "min": 0, "max": 90})
+    entry_id = await create_entry(hass, entities, "simple", ("living",), panels=True)
+    await answer_panels(hass, entry_id, "other_entity")
+    path = {"write_path": "entity", "topology": "virtual", "confirmed_entity": "sensor.read_back"}
+    held = {
+        "setpoint_entity": "number.flow",
+        "write_type": "held",
+        "hand_back": "value",
+        "hand_back_value": 30,  # far from EMS-ESP's "off", its setpoint 0
+        "hand_back_value_effect": "own_control",
+    }
+    curve, alarms = {"hard_min": 20}, {"write_ignored": "info"}
+    result = await open_control(hass, entry_id)
+    for answer in (path, held, curve, alarms):
+        result = await options_step(hass, result, answer)
+    assert result["type"] is FlowResultType.CREATE_ENTRY, result
+    entry = hass.config_entries.async_get_entry(entry_id)
+    assert entry is not None
+    assert entry.options["control"]["write_type"] == "held"
+    await answer_panels(hass, entry_id, "ems_esp", confirm=True)
+    assert entry.options["control"]["write_type"] == "held"  # not asked: still stored
+    guard = EntryConfig.from_options(dict(entry.options)).control.loop.setpoint_guard
+    assert (guard.write_type, guard.keepalive_s) == (WriteType.EXPIRING, 30.0)
+    result = await open_control(hass, entry_id)
+    timeout = {"setpoint_entity": "number.flow", "hand_back": "timeout"}
+    for answer in (path, timeout, curve, alarms):
+        result = await options_step(hass, result, answer)
+        assert not result.get("errors"), result["errors"]
+    assert result["type"] is FlowResultType.CREATE_ENTRY, result
+    assert entry.options["control"]["write_type"] == "expiring"
+    assert entry.options["control"]["hand_back"] == "timeout"
+    options = copy.deepcopy(dict(entry.options))
+    options["control"] |= {"write_type": "held", "ch_write_type": "held"}
+    apply_control_details(options, {"setpoint_entity": "number.flow", "hand_back": "timeout"})
+    stored = {k: options["control"][k] for k in ("write_type", "ch_write_type")}
+    assert stored == {"write_type": "expiring", "ch_write_type": "held"}
+
+
 async def test_ems_esp_without_a_heating_switch_does_not_ask_for_off(
     hass: HomeAssistant, entities: dict[str, str]
 ) -> None:
@@ -5578,17 +5947,18 @@ def er_disabled_by_user() -> Any:
 async def test_nothing_is_suggested_without_exactly_one_gateway(hass: HomeAssistant) -> None:
     """Decision 2, negatives: no gateway, or two, suggest nothing; an entry from before the
     panels has no hint."""
-    from custom_components.vtherm_smart_boiler.config_flow import (
-        GATEWAY_SIGNALS,
-        gateway_entities,
-    )
+    from custom_components.vtherm_smart_boiler.config_flow import gateway_entities
+    from custom_components.vtherm_smart_boiler.control_config import Connection, connection_form
 
-    assert gateway_entities(hass, GATEWAY_SIGNALS) == {}
+    form = connection_form(Connection.OPENTHERM_GW)
+    assert form is not None
+    keys = dict(form.suggest.keys)  # as the gateway's device file names them (T5)
+    assert gateway_entities(hass, keys) == {}
     loaded_gateway(hass, "a")
     gateway_entity(hass, "a", "binary_sensor", "slave_flame_on")
-    assert set(gateway_entities(hass, GATEWAY_SIGNALS)) == {"flame"}
+    assert set(gateway_entities(hass, keys)) == {"flame"}
     loaded_gateway(hass, "b")
-    assert gateway_entities(hass, GATEWAY_SIGNALS) == {}
+    assert gateway_entities(hass, keys) == {}
 
 
 async def test_an_entry_from_before_the_panels_has_no_signal_hint(
@@ -5603,6 +5973,209 @@ async def test_an_entry_from_before_the_panels_has_no_signal_hint(
         "hint": "",
         "other_signal": "",
     }
+    assert placeholders["known_limits"] == ""  # no connection, no device file
+
+
+def _limit_texts(language: str = "en") -> dict[str, str]:
+    """The known limits' texts in ``language``, by name."""
+    import json
+
+    folder = Path(__file__).parents[2] / "custom_components/vtherm_smart_boiler/translations"
+    selectors = json.loads((folder / f"{language}.json").read_text(encoding="utf-8"))["selector"]
+    texts: dict[str, str] = selectors["known_limit"]["options"]
+    return texts
+
+
+def _limit_list(names: tuple[str, ...], language: str = "en") -> str:
+    """The list under Heating's hint: each limit's text a line, after an empty line."""
+    texts = _limit_texts(language)
+    return "\n\n" + "\n".join(f"- {texts[name]}" for name in names)
+
+
+@pytest.mark.parametrize(
+    ("connection", "mode", "limits"),
+    [
+        ("opentherm_gw", "monitor", ("read_back_is_gateway_echo",)),
+        ("otgw_mqtt", "full", ("read_back_is_gateway_echo",)),
+        ("esphome", "full", ("low_setpoint_leaves_ch_enabled",)),
+        ("ems_esp", "full", ("setpoint_only_below_panel_setting",)),
+        ("other_entity", "full", ()),
+        ("other_entity", "monitor", ()),
+        ("relay", "monitor", ()),
+        ("read_only", "monitor", ()),
+    ],
+)
+async def test_heating_lists_the_devices_known_limits(
+    hass: HomeAssistant,
+    entities: dict[str, str],
+    connection: str,
+    mode: str,
+    limits: tuple[str, ...],
+) -> None:
+    """The owner's choice of 2026-12-05: under Heating's hint, the known limits the connection's
+    device file names, each a line of a list; nothing for a file that names none. The other
+    panels do not list them."""
+    entry_id = await create_entry(hass, entities, "simple", panels=True)
+    await answer_panels(hass, entry_id, connection, mode)
+    result = await open_item(hass, entry_id, "heating")
+    assert result["step_id"] == "heating"
+    shown = result["description_placeholders"]["known_limits"]
+    assert shown == (_limit_list(limits) if limits else "")
+    hass.config_entries.options.async_abort(result["flow_id"])
+    result = await open_item(hass, entry_id, "gas_power")
+    assert "known_limits" not in result["description_placeholders"]
+    hass.config_entries.options.async_abort(result["flow_id"])
+    await hass.async_block_till_done()
+
+
+# --- T11: the boiler module's route, kept for the entries that chose it --------------------
+
+# The class an entry that chose the boiler module stored with each mode, before T11.
+MODULE_CLASS = {"full": "flow_setpoint", "monitor": "read_only"}
+
+
+async def stored_boiler_module(hass: HomeAssistant, entities: dict[str, str], mode: str) -> str:
+    """An entry that chose the boiler's module before T11, with ``mode``: its panels as the
+    options stored them, the route and its class as it had them."""
+    entry_id = await create_entry(hass, entities, "simple", panels=True)
+    await answer_panels(hass, entry_id, "other_entity", mode)
+    entry = hass.config_entries.async_get_entry(entry_id)
+    assert entry is not None
+    boiler = {**entry.options["boiler"], "connection": "boiler_module", "class": MODULE_CLASS[mode]}
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "boiler": boiler})
+    await hass.async_block_till_done()
+    return entry_id
+
+
+async def _first_panel_again(hass: HomeAssistant, entry_id: str, connection: str) -> None:
+    """The first panel opened and answered with ``connection``, the rest as stored; saved — the
+    mode kept, one the route can do, asks nothing more."""
+    result = await open_item(hass, entry_id, "connection")
+    answers = {"connection": connection, "heat_source": "gas", "type": "single"}
+    result = await options_step(hass, result, answers)
+    assert result["type"] is FlowResultType.CREATE_ENTRY, result
+    await hass.async_block_till_done()
+
+
+@pytest.mark.parametrize("mode", ["full", "monitor"])
+async def test_a_stored_boiler_module_reopens_as_another_writable_entity(
+    hass: HomeAssistant, entities: dict[str, str], mode: str
+) -> None:
+    """T11: the form offers one route for an entity the user picks. An entry that chose the
+    boiler's module before is shown as that route, and chosen again it keeps its own: the same
+    stored options — its class by mode among them —, write path, hint and known limits."""
+    import json
+
+    from custom_components.vtherm_smart_boiler.config_flow import connection_path
+
+    entry_id = await stored_boiler_module(hass, entities, mode)
+    entry = hass.config_entries.async_get_entry(entry_id)
+    assert entry is not None
+    before = copy.deepcopy(dict(entry.options))
+    result = await open_item(hass, entry_id, "connection")
+    assert "boiler_module" not in select_options(result, "connection")
+    assert form_default(result, "connection") == "other_entity"
+    hass.config_entries.options.async_abort(result["flow_id"])
+    await _first_panel_again(hass, entry_id, "other_entity")
+    options = dict(entry.options)
+    assert options["boiler"] == before["boiler"]
+    assert options["boiler"]["class"] == MODULE_CLASS[mode]
+    assert connection_path(options) == "entity"
+    result = await open_item(hass, entry_id, "heating")
+    path = Path(__file__).parents[2] / "custom_components/vtherm_smart_boiler/translations/en.json"
+    texts = json.loads(path.read_text(encoding="utf-8"))["selector"]["signal_hint"]["options"]
+    assert result["description_placeholders"]["hint"] == texts["boiler_module"]
+    assert result["description_placeholders"]["known_limits"] == ""
+    hass.config_entries.options.async_abort(result["flow_id"])
+    result = await open_item(hass, entry_id, "mode")
+    assert select_options(result, "control_mode") == ["full", "monitor"]
+    assert form_default(result, "control_mode") == mode
+    hass.config_entries.options.async_abort(result["flow_id"])
+    await hass.async_block_till_done()
+
+
+async def test_a_stored_boiler_module_moves_to_the_route_chosen(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    """T11: another route chosen on the first panel is stored, with its own class."""
+    entry_id = await stored_boiler_module(hass, entities, "monitor")
+    await _first_panel_again(hass, entry_id, "esphome")
+    entry = hass.config_entries.async_get_entry(entry_id)
+    assert entry is not None
+    assert entry.options["boiler"]["connection"] == "esphome"
+    assert entry.options["boiler"]["class"] == "flow_setpoint"
+
+
+async def test_a_stored_boiler_module_without_its_file_is_chosen_again(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    """T10 holds for it: where no checked file gives it, the first panel does not pass it off
+    as another writable entity — it is chosen again; another writable entity chosen is stored
+    as itself, with its own class."""
+    from custom_components.vtherm_smart_boiler.control_config import (
+        connection_abilities,
+        offered_connections,
+        use_device_files,
+    )
+
+    entry_id = await stored_boiler_module(hass, entities, "monitor")
+    kept = {c: connection_abilities(c) for c in offered_connections()}
+    use_device_files({c: a for c, a in kept.items() if a is not None})  # the module's file gone
+    result = await open_item(hass, entry_id, "connection")
+    assert form_default(result, "connection") is None
+    hass.config_entries.options.async_abort(result["flow_id"])
+    await _first_panel_again(hass, entry_id, "other_entity")
+    entry = hass.config_entries.async_get_entry(entry_id)
+    assert entry is not None
+    assert entry.options["boiler"]["connection"] == "other_entity"
+    assert entry.options["boiler"]["class"] == "flow_setpoint"
+
+
+@pytest.mark.parametrize(
+    ("change", "found"),
+    [
+        # Two limits: two lines, in the file's order.
+        (
+            {"known_limits": ("setpoint_only_below_panel_setting", "read_back_is_gateway_echo")},
+            ("setpoint_only_below_panel_setting", "read_back_is_gateway_echo"),
+        ),
+        # A limit without a text (the check refuses such a file): no line, no empty list.
+        ({"known_limits": ("no_such_limit",)}, ()),
+        ({"known_limits": ("no_such_limit", "read_back_is_gateway_echo")},
+         ("read_back_is_gateway_echo",)),
+        # No checked file gives the connection: nothing.
+        ({"gone": True}, ()),
+    ],
+)  # fmt: skip
+async def test_the_known_limits_follow_the_device_file(
+    hass: HomeAssistant,
+    entities: dict[str, str],
+    change: dict[str, Any],
+    found: tuple[str, ...],
+) -> None:
+    entry_id = await create_entry(hass, entities, "simple", panels=True)
+    await answer_panels(hass, entry_id, "other_entity", "monitor")
+    _form_changed("other_entity", **change)
+    result = await open_item(hass, entry_id, "heating")
+    shown = result["description_placeholders"]["known_limits"]
+    assert shown == (_limit_list(found) if found else "")
+    hass.config_entries.options.async_abort(result["flow_id"])
+    await hass.async_block_till_done()
+
+
+@pytest.mark.parametrize("language", ["en", "pl"])
+async def test_the_setups_heating_lists_them_in_home_assistants_language(
+    hass: HomeAssistant, language: str
+) -> None:
+    """At the setup, the panel the user confirms before the entry exists — and so before
+    control can be switched on — lists them, in Home Assistant's language."""
+    hass.config.language = language
+    result = await start_setup(hass, "esphome", "full")
+    result = await step(hass, result, {"name": "Boiler", "level": "simple"})
+    assert result["step_id"] == "heating"
+    shown = result["description_placeholders"]["known_limits"]
+    assert shown == _limit_list(("low_setpoint_leaves_ch_enabled",), language)
+    hass.config_entries.flow.async_abort(result["flow_id"])
 
 
 # --- I6.3: the heat source decides which fields apply (decision 7) -----------------------------

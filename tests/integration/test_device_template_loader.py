@@ -23,6 +23,7 @@ from custom_components.vtherm_smart_boiler.control_config import (
     ControlMode,
     connection_abilities,
     connection_modes,
+    offered_connections,
     use_device_files,
 )
 from custom_components.vtherm_smart_boiler.core import device_template as dt
@@ -131,7 +132,7 @@ async def test_a_route_through_a_cloud_is_refused(
 
 
 def _all_read() -> bool:
-    return all(connection_abilities(connection) is not None for connection in Connection)
+    return all(connection_abilities(connection) is not None for connection in offered_connections())
 
 
 async def test_the_setup_reads_the_files_before_the_options(hass: HomeAssistant) -> None:
@@ -180,7 +181,7 @@ async def test_a_read_that_fails_leaves_every_connection_monitoring(
 
     monkeypatch.setattr(loader, "async_device_templates", fails)
     assert await loader.async_read_device_files(hass) is loader.NOTHING_READ
-    assert all(connection_abilities(connection) is None for connection in Connection)
+    assert all(connection_abilities(connection) is None for connection in offered_connections())
     assert list(_template_issues(hass)) == [f"{loader.ISSUE}_device_templates"]
     monkeypatch.undo()
     loaded = await loader.async_read_device_files(hass)

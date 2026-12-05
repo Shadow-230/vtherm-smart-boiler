@@ -11,7 +11,7 @@ import pytest
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import HomeAssistantError
 
-from custom_components.vtherm_smart_boiler.control_config import parse_control
+from custom_components.vtherm_smart_boiler.control_config import Connection, parse_control
 from custom_components.vtherm_smart_boiler.core.hand_back import CheckKind, CheckSource
 from custom_components.vtherm_smart_boiler.core.installation import (
     Boiler,
@@ -31,6 +31,7 @@ from custom_components.vtherm_smart_boiler.transport.writers import (
     writer_entities,
     writer_services,
 )
+from tests.test_device_templates import set_at, use_changed_file
 
 INSTALLATION = Installation(Boiler(BoilerClass.FLOW_SETPOINT), (Circuit("main"),))
 READ_BACK = "sensor.gw_control_setpoint"
@@ -1561,3 +1562,40 @@ async def test_no_cap_writer_without_a_target(hass: HomeAssistant) -> None:
     )
     # Switched off, a writer is still made: a cap the last run left is released through it.
     assert writers.make_cap_writer(hass, options(**CAP_ENTITY_PATH)) is not None
+
+
+# --- T6: the gateway's lowest lapsing setpoint from its device file ---------------------------
+
+
+@pytest.mark.parametrize("path", list(GATEWAYS))
+@pytest.mark.parametrize(("min_c", "floor"), [(10, 10.0), (8, 8.0), (5, 8.0)])
+async def test_the_gateway_floor_is_the_files_never_below_its_own(
+    hass: HomeAssistant, path: str, min_c: float, floor: float
+) -> None:
+    """T6: a gateway writer refuses an override between 0 and the device's lowest lapsing
+    setpoint, as the device file gives it — never below its own 8 °C, whatever the file says:
+    such an override would never lapse. The release is the code's whatever the file: the
+    lowest, ``CH=1``, then ``CS=0``."""
+    use_changed_file("otgw.yaml", set_at("behaviour.setpoint.min_c", min_c))
+    calls = record(hass, *GATEWAY_SERVICES)
+    hass.states.async_set(READ_BACK, "45.0", {"unit_of_measurement": "°C"})
+    control = parse_control(
+        {**GATEWAYS[path], "confirmed_entity": READ_BACK},
+        INSTALLATION,
+        None,
+        connection=Connection(path),
+    )
+    writer = make_writer(hass, control)
+    with pytest.raises(WriteError, match="outside"):
+        await writer.write_setpoint(floor - 0.5)
+    assert calls == []
+    await writer.write_setpoint(floor)
+    await writer.hand_back()
+    sent = [
+        data.get("temperature", data.get("ch_override", data.get("payload")))
+        for _domain, _service, data in calls
+    ]
+    if path == "opentherm_gw":
+        assert sent == [floor, LOWEST, True, 0]
+    else:
+        assert sent == [f"{floor:.1f}", f"{LOWEST:.1f}", "1", "0"]
