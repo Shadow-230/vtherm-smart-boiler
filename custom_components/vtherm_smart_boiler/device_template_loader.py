@@ -27,11 +27,14 @@ boiler was taken with. So does the writing (T7): a gateway's commands, topic and
 value's repeat — a route no checked file gives writes as its path's writer did before the files. And
 the readings (T8): the topics heard for report times, how the gateway's own entities are told, their
 zero rule and fault gate, and the "never repeats" warning — a connection no checked file gives keeps
-the code's own readings, so the monitor's freshness and alarms do not go blind.
+the code's own readings, so the monitor's freshness and alarms do not go blind. What the user should
+know about a device — its known limits — the Heating panel shows from the file, each a text of the
+translations: a file that names a limit the English texts do not have is refused.
 """
 
 from __future__ import annotations
 
+import json
 import logging
 import math
 from collections import Counter
@@ -58,11 +61,15 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 FOLDER = Path(__file__).parent / "device_templates"
+# The English texts, the source every language copies (the key-parity test): a known limit's text
+# is looked up there.
+TEXTS = Path(__file__).parent / "translations" / "en.json"
 SUFFIX = ".yaml"
 ISSUE = "device_template_invalid"
 DATA_KEY = f"{DOMAIN}_device_templates"
 PROBLEM_LENGTH = 300  # what the repair issue shows of a problem
 ID_NOT_FILE_NAME = "id_not_file_name"
+LIMIT_WITHOUT_TEXT = "known_limit_without_text"
 NOT_READ = "not_read"
 
 
@@ -247,9 +254,27 @@ class LoadedTemplates:
 NOTHING_READ = LoadedTemplates(broken=(BrokenFile(FOLDER.name, NOT_READ),))
 
 
-def check_template(data: object, name: str) -> dt.DeviceTemplate:
+def limit_texts(texts: Path = TEXTS) -> frozenset[str]:
+    """The known limits the English texts name (``dt.LIMIT_TEXTS``), each with a text. It reads
+    the disk: for the executor. No limit where they cannot be read: every file that names one
+    is then refused."""
+    try:
+        node: Any = json.loads(texts.read_text(encoding="utf-8"))
+        for part in dt.LIMIT_TEXTS.split("."):
+            node = node[part]
+    except OSError, ValueError, LookupError, TypeError:
+        return frozenset()
+    if not isinstance(node, Mapping):
+        return frozenset()
+    return frozenset(name for name, text in node.items() if isinstance(text, str) and text)
+
+
+def check_template(
+    data: object, name: str, limits: Collection[str] | None = None
+) -> dt.DeviceTemplate:
     """A file's content, checked: its fields, then the rules; ``name`` is the file's name, which
-    its ``id`` must match."""
+    its ``id`` must match; each known limit it names needs its text among ``limits`` — by
+    default the shipped English texts'."""
     try:
         checked = TEMPLATE_SCHEMA(data)
     except vol.Invalid as err:
@@ -257,24 +282,29 @@ def check_template(data: object, name: str) -> dt.DeviceTemplate:
     found = dt.problems(checked)
     if f"{checked['id']}{SUFFIX}" != name:
         found.append(f"{ID_NOT_FILE_NAME}: id")
+    named = (checked["behaviour"].get("safety") or {}).get("known_limits", ())
+    if named:
+        texts = limit_texts() if limits is None else limits
+        found.extend(f"{LIMIT_WITHOUT_TEXT}: {limit}" for limit in named if limit not in texts)
     if found:
         raise TemplateError("; ".join(found))
     return dt.template_from(checked)
 
 
-def load_templates(folder: Path = FOLDER) -> LoadedTemplates:
-    """Every file in the folder, checked, in the order of their names. It reads the disk: for
-    the executor."""
+def load_templates(folder: Path = FOLDER, texts: Path = TEXTS) -> LoadedTemplates:
+    """Every file in the folder, checked, in the order of their names — each known limit against
+    the English ``texts``. It reads the disk: for the executor."""
     from homeassistant.exceptions import HomeAssistantError
     from homeassistant.util.yaml import load_yaml_dict
 
     if not folder.is_dir():
         return LoadedTemplates(broken=(BrokenFile(folder.name, NOT_READ),))
+    limits = limit_texts(texts)
     checked: list[dt.DeviceTemplate] = []
     broken: list[BrokenFile] = []
     for path in sorted(folder.glob(f"*{SUFFIX}")):
         try:
-            checked.append(check_template(load_yaml_dict(path), path.name))
+            checked.append(check_template(load_yaml_dict(path), path.name, limits))
         except (HomeAssistantError, OSError, TemplateError) as err:
             broken.append(BrokenFile(path.name, str(err) or NOT_READ))
     return _without_clashes(checked, broken)

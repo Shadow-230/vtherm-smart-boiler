@@ -1956,6 +1956,8 @@ terminals hold nothing, the boiler's electric power only for a relay.
     template sensor from its service codes.
   - An electric boiler: the heating elements' on/off (a contactor, or the boiler's own "heating"
     state) is the flame. An oil boiler: there is no gas meter, and the gas figures do not apply.
+- **Under the hint, a short list** says what to know about your device, where its file names it:
+  the gateway's read-back, ESPHome's heating switch, EMS-ESP's panel setting.
 - **Do you also read the boiler through another integration?** — only for a relay. No (default):
   only the flame, flow, return, the boiler's electric power, gas, outdoor and weather are asked;
   other signals are removed at the save. Yes: every boiler signal.

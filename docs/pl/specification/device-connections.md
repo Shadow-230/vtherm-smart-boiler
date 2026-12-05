@@ -6,7 +6,8 @@ Status: aktualny. **Wtyczka używa tych plików w części.** Czyta je i sprawdz
 nich to, jakie są połączenia, i to, co potrafi każde z nich: jego tryby sterowania, klasę kotła,
 topologie i ścieżkę zapisu. Formularze biorą z nich to, o co pytają, i to, co podpowiadają: pola
 interfejsu, typy zapisu i oddanie kotła dla zapisywalnej encji, pola do zaznaczenia, podpowiedź w
-kroku sygnałów i encje podpowiadane w panelach sygnałów. Sterowanie bierze z nich też ustawienia
+kroku sygnałów, znane ograniczenia urządzenia wypisane pod nią i encje podpowiadane w panelach
+sygnałów. Sterowanie bierze z nich też ustawienia
 bezpieczeństwa: jak wyłączane jest grzanie, najniższą nastawę, która wygasa, jak kocioł jest
 oddawany i co to potwierdza. Sterowanie także zapisuje tak, jak mówią pliki: polecenia, temat i
 treść poleceń bramki oraz to, jak często każda wartość jest wysyłana ponownie. Odczyty też idą za
@@ -154,10 +155,18 @@ go nie podaje.
 | `dhw.setpoint_control_stored` | `gateway_eeprom`, `device`, `unknown`; pominięte: `unknown` | gdzie urządzenie trzyma zapisaną do niego zadaną ciepłej wody, tak jak zapisuje ją „grzej teraz” przez własną encję użytkownika. EEPROM bramki zużywa się od zapisów; limity „grzej teraz” zostają w kodzie |
 | `fault_details.needs_indication` | `true`, `false` | szczegóły usterki liczą się tylko przy włączonym ogólnym wskaźniku usterki kotła. `true` dokładnie tam, gdzie droga rozpoznaje encje samej bramki; dotyczy ich encji |
 | `safety.must_confirm` | `esphome_safe_start`; pominięte: brak | co użytkownik musi potwierdzić przed sterowaniem. Formularz zapisywalnej encji pyta o każde jako pole do zaznaczenia, nigdy nie zaznaczone za użytkownika, a sterowanie zostaje wyłączone, dopóki nie zostanie zaznaczone. Tylko na drodze, która zapisuje przez encję |
-| `safety.known_limits` | nazwy; pominięte: brak | o czym trzeba powiedzieć użytkownikowi |
+| `safety.known_limits` | nazwy; pominięte: brak | co użytkownik powinien wiedzieć o urządzeniu. Każda nazwa to tekst pod `selector.known_limit.options.<nazwa>` w tłumaczeniach; panel Ogrzewanie wypisuje te dla wybranego połączenia pod swoją podpowiedzią. Plik, który podaje ograniczenie bez tekstu po angielsku, jest odrzucany |
 
 Typu kotła (dwufunkcyjny, z zasobnikiem) i priorytetu ciepłej wody tu nie ma: należą do instalacji,
 a nie do sposobu podłączenia.
+
+**Dostarczone znane ograniczenia.** Każde opiera się na własnej dokumentacji albo kodzie urządzenia:
+
+| Nazwa | Urządzenie | Tekst mówi | Źródło |
+|---|---|---|---|
+| `read_back_is_gateway_echo` | OpenTherm Gateway | bramka pokazuje nastawę, którą wysyła do kotła, a nie to, czy kocioł ją przyjął | dokumentacja MQTT firmware OTGW: `TSet` niesie wartość wysłaną do kotła; firmware PIC bramki |
+| `low_setpoint_leaves_ch_enabled` | ESPHome OpenTherm | niska nastawa zostawia grzanie włączone; grzanie wyłącza jego przełącznik grzania | dokumentacja OpenTherm w ESPHome |
+| `setpoint_only_below_panel_setting` | EMS-ESP | kocioł przyjmuje nastawę z EMS-ESP tylko poniżej temperatury zasilania ustawionej na jego własnym panelu, więc panel ustawia się co najmniej tak wysoko, jak najcieplejsza woda, o którą może prosić sterowanie | dokumentacja EMS-ESP („tips and tricks”) |
 
 **Każda droga w `access`**
 
@@ -570,7 +579,8 @@ Nowe urządzenie to plik i jego nazwa. Kod się nie zmienia.
 1. Napisz jego plik w `device_templates/`, tak jak karty powyżej. `id` pliku to jego nazwa. `id`
    drogi jest nowe: małe litery, cyfry i `_`, na początku litera.
 2. Dodaj nazwę drogi do każdego pliku tłumaczeń, pod `selector.connection.options.<id>`. Nowa
-   podpowiedź trafia pod `selector.signal_hint.options`.
+   podpowiedź trafia pod `selector.signal_hint.options`, nowe znane ograniczenie pod
+   `selector.known_limit.options`: plik, który podaje ograniczenie bez tekstu, jest odrzucany.
 3. Plik trafia do wydania po przeglądzie. Przy starcie wtyczka sprawdza go tymi samymi regułami co
    inne.
 

@@ -294,6 +294,73 @@ def test_safety_ticks_and_hints(connection: str) -> None:
     assert must == ((ESPHOME_SAFE_START,) if connection == Connection.ESPHOME else ())
     hint = f"selector.signal_hint.options.{connection}"
     assert form.hint == route["texts"]["hint"] == hint
+    # The device's known limits, which the Heating panel lists (the owner's choice of 2026-12-05).
+    limits = tuple(template.behaviour.get("safety", {}).get("known_limits", ()))
+    assert form.known_limits == limits == KNOWN_LIMITS.get(template.id, ())
+
+
+# What each shipped device file names as its known limits; the other files name none.
+KNOWN_LIMITS = {
+    "otgw": ("read_back_is_gateway_echo",),
+    "esphome_opentherm": ("low_setpoint_leaves_ch_enabled",),
+    "ems_esp": ("setpoint_only_below_panel_setting",),
+}
+
+
+def test_a_known_limit_without_its_text_is_refused() -> None:
+    """A file naming a limit the English texts do not have is refused, and says which; one the
+    texts have passes."""
+    data = _shipped("otgw.yaml")
+    data["behaviour"]["safety"]["known_limits"] = ["read_back_is_gateway_echo", "no_such_limit"]
+    with pytest.raises(loader.TemplateError, match=f"{loader.LIMIT_WITHOUT_TEXT}: no_such_limit"):
+        loader.check_template(data, "otgw.yaml")
+    with pytest.raises(loader.TemplateError, match=loader.LIMIT_WITHOUT_TEXT):
+        loader.check_template(_shipped("otgw.yaml"), "otgw.yaml", limits=())
+    assert loader.check_template(
+        _shipped("otgw.yaml"), "otgw.yaml", limits=("read_back_is_gateway_echo",)
+    )
+
+
+def test_the_texts_name_exactly_the_shipped_limits() -> None:
+    """Every limit the English texts have is one a shipped file names, and each one a file
+    names has its text — in every language (the key-parity test keeps them equal)."""
+    named = {limit for limits in KNOWN_LIMITS.values() for limit in limits}
+    assert loader.limit_texts() == named
+    for path in sorted(TRANSLATIONS.glob("*.json")):
+        texts = json.loads(path.read_text(encoding="utf-8"))
+        assert set(texts["selector"]["known_limit"]["options"]) == named, path.name
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        None,  # no file
+        "{not json",
+        "[]",
+        '{"selector": {}}',
+        '{"selector": {"known_limit": {"options": ["a_limit"]}}}',
+    ],
+)
+def test_texts_that_cannot_be_read_name_no_limit(tmp_path: Path, content: str | None) -> None:
+    """Without the texts, every file that names a limit is refused: its connections monitor
+    only; the others load."""
+    texts = tmp_path / "en.json"
+    if content is not None:
+        texts.write_text(content, encoding="utf-8")
+    assert loader.limit_texts(texts) == frozenset()
+    loaded = loader.load_templates(texts=texts)
+    assert sorted(item.name for item in loaded.broken) == sorted(
+        f"{name}{loader.SUFFIX}" for name in KNOWN_LIMITS
+    )
+    assert all(loader.LIMIT_WITHOUT_TEXT in item.problem for item in loaded.broken)
+    assert len(loaded.templates) == len(LOADED.templates) - len(KNOWN_LIMITS)
+
+
+def test_an_empty_text_is_no_text(tmp_path: Path) -> None:
+    texts = tmp_path / "en.json"
+    options = {"read_back_is_gateway_echo": "", "low_setpoint_leaves_ch_enabled": 1, "x": "X"}
+    texts.write_text(json.dumps({"selector": {"known_limit": {"options": options}}}))
+    assert loader.limit_texts(texts) == {"x"}
 
 
 def test_the_gateway_suggestions() -> None:

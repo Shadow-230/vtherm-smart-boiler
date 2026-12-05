@@ -55,7 +55,7 @@
       },
       "heating": {
         "title": "Heating",
-        "description": "The boiler's heating signals. Pick what Home Assistant shows and leave the rest empty; the plugin only reads them.\n\n{hint}",
+        "description": "The boiler's heating signals. Pick what Home Assistant shows and leave the rest empty; the plugin only reads them.\n\n{hint}{known_limits}",
         "data": {
           "relay_reads_boiler": "Do you also read the boiler through another integration?",
           "flame": "Flame",
@@ -580,7 +580,7 @@
       },
       "heating": {
         "title": "Heating",
-        "description": "{now}The boiler's heating signals. Pick what Home Assistant shows and leave the rest empty; the plugin only reads them.\n\n{hint}",
+        "description": "{now}The boiler's heating signals. Pick what Home Assistant shows and leave the rest empty; the plugin only reads them.\n\n{hint}{known_limits}",
         "data": {
           "relay_reads_boiler": "Do you also read the boiler through another integration?",
           "flame": "Flame",
@@ -1174,6 +1174,13 @@
       "options": {
         "electric": "Electric boiler: map the heating elements' on/off as the flame. Flue gas and the gas meter do not apply; an energy meter may stand in for the gas meter.",
         "oil": "Oil boiler: there is no gas meter, and the gas figures do not apply."
+      }
+    },
+    "known_limit": {
+      "options": {
+        "read_back_is_gateway_echo": "The gateway reports the setpoint it sends to the boiler, not whether the boiler accepted it.",
+        "low_setpoint_leaves_ch_enabled": "On the ESP, a low setpoint leaves heating enabled: heating is turned off by its heating switch.",
+        "setpoint_only_below_panel_setting": "The boiler takes a setpoint from EMS-ESP only below the flow temperature set on its own panel. Set the panel at least as high as the warmest water control may ask for."
       }
     },
     "menu_state": {

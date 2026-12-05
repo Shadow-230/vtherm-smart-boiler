@@ -2035,6 +2035,8 @@ bramki nic nie ma, a moc elektryczna kotła tylko przy przekaźniku.
     wymaga czujnika z szablonu na podstawie jego kodów serwisowych.
   - Kocioł elektryczny: płomieniem jest włączenie grzałek (stycznik albo własny stan „grzanie”
     kotła). Kocioł olejowy: nie ma licznika gazu, a liczby gazu nie mają sensu.
+- **Pod podpowiedzią krótka lista** mówi, co warto wiedzieć o twoim urządzeniu, gdy jego plik to
+  podaje: odczyt zwrotny bramki, przełącznik grzania ESPHome, ustawienie panelu przy EMS-ESP.
 - **Czy odczytujesz kocioł także przez inną integrację?** — tylko przy przekaźniku. Nie
   (domyślnie): pytamy tylko o płomień, zasilanie, powrót, moc elektryczną kotła, gaz, temperaturę
   zewnętrzną i pogodę; inne sygnały znikają przy zapisie. Tak: każdy sygnał kotła.

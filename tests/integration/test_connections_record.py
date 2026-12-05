@@ -587,7 +587,7 @@ async def _answer(
 def _form(result: dict[str, Any]) -> dict[str, Any]:
     """A form as shown: its step, each field in order — ``[name, "required" or "optional",
     default, suggested value, selector]``, ``null`` where there is none — its errors and the
-    translation keys of its hint."""
+    translation keys of its hint and of the device's known limits listed under it."""
     fields: list[list[Any]] = []
     for marker, validator in result["data_schema"].schema.items():
         default = marker.default
@@ -609,6 +609,8 @@ def _form(result: dict[str, Any]) -> dict[str, Any]:
     placeholders = dict(result.get("description_placeholders") or {})
     if hint := placeholders.pop("hint", ""):
         found["hint"] = _hint_keys(hint)
+    if limits := placeholders.pop("known_limits", ""):
+        found["known_limits"] = _hint_keys(limits)
     for name in (*text_placeholders("°C"), "now"):
         placeholders.pop(name, None)
     if shown := {k: v for k, v in placeholders.items() if v not in (None, "")}:
@@ -655,12 +657,13 @@ def _selector(validator: Any) -> str:
 
 @functools.cache
 def _hints() -> dict[str, str]:
-    """The hint texts by translation key, in English (Home Assistant's language here)."""
+    """The hint texts and the known limits' by translation key, in English (Home Assistant's
+    language here)."""
     path = Path(config_flow.__file__).parent / "translations" / "en.json"
     selectors = json.loads(path.read_text(encoding="utf-8"))["selector"]
     return {
         f"{group}.{key}": value
-        for group in ("signal_hint", "source_hint")
+        for group in ("signal_hint", "source_hint", "known_limit")
         for key, value in selectors[group]["options"].items()
     }
 

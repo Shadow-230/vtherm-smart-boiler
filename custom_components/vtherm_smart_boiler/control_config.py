@@ -306,9 +306,10 @@ class ConnectionForm:
     and those it does not ask (``fixed``: the device fixes them), the hand-back method it
     starts from and the device's timeout for the timeout method; the ticks the user must
     confirm before control (decision 3); the translation key of the signals step's hint; how
-    the signals' panels suggest the device's own entities. The write types and the hand-back
-    are the writable entity's form's: a connection that writes another way leaves them unknown.
-    The defaults: nothing known — the user declares it."""
+    the signals' panels suggest the device's own entities; the device's known limits, which the
+    Heating panel lists under the hint (the owner's choice of 2026-12-05). The write types and
+    the hand-back are the writable entity's form's: a connection that writes another way leaves
+    them unknown. The defaults: nothing known — the user declares it."""
 
     setup_fields: tuple[str, ...] = ()
     write_type: WriteType = WriteType.UNKNOWN
@@ -319,6 +320,7 @@ class ConnectionForm:
     must_confirm: tuple[str, ...] = ()
     hint: str | None = None
     suggest: Suggestions = Suggestions()
+    known_limits: tuple[str, ...] = ()  # names; each a text under ``device_template.LIMIT_TEXTS``
 
 
 @dataclass(frozen=True, slots=True)
@@ -667,18 +669,18 @@ def safety_from_file(behaviour: Mapping[str, Any]) -> ConnectionSafety:
 
 def form_from_file(behaviour: Mapping[str, Any], route: Mapping[str, Any]) -> ConnectionForm:
     """What the forms take from a route's checked device file (T5): the route's setup fields,
-    hint and suggestions, the device's ticks; and, for a route that writes through an entity,
-    the device's write types — fixed where the file says so — and its hand-back, where the form
-    offers it (the check refuses a gateway's or a relay's own hand-back on a route that
-    controls)."""
+    hint and suggestions, the device's ticks and known limits; and, for a route that writes
+    through an entity, the device's write types — fixed where the file says so — and its
+    hand-back, where the form offers it (the check refuses a gateway's or a relay's own
+    hand-back on a route that controls)."""
     texts = route.get("texts") or {}
+    safety = behaviour.get("safety") or {}
     found = ConnectionForm(
         setup_fields=tuple(str(key) for key in route.get("setup_fields", ())),
-        must_confirm=tuple(
-            str(key) for key in (behaviour.get("safety") or {}).get("must_confirm", ())
-        ),
+        must_confirm=tuple(str(key) for key in safety.get("must_confirm", ())),
         hint=None if texts.get("hint") is None else str(texts["hint"]),
         suggest=suggestions_from_file(route),
+        known_limits=tuple(str(key) for key in safety.get("known_limits", ())),
     )
     if route["transport"]["type"] != ENTITY_TRANSPORT:
         return found
