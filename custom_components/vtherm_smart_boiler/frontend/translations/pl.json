@@ -291,6 +291,24 @@
     "no_analysis": "Monitor nie przeanalizował jeszcze paleń.",
     "error": "Nie udało się odczytać paleń: {message}"
   },
+  "range": {
+    "label": "Zakres czasu",
+    "last_24h": "Ostatnie 24 h",
+    "today": "Dziś",
+    "yesterday": "Wczoraj",
+    "days_7": "7 dni",
+    "own": "Wybierz dni",
+    "from": "Od",
+    "to": "Do",
+    "show": "Pokaż",
+    "own_hint": "Dzień po dniu, do {days} dni wstecz.",
+    "live": "Na bieżąco",
+    "refused": {
+      "window_reversed": "Zakres kończy się, zanim się zaczyna.",
+      "window_too_long": "Zakres jest dłuższy niż {days} dni, które przechowuje wtyczka.",
+      "window_outside": "Zakres leży poza ostatnimi {days} dniami, które przechowuje wtyczka."
+    }
+  },
   "use": {
     "gas_per_degree_day": "Gaz na stopniodzień",
     "gas_per_degree_day_detail": "ostatnie 7 dni — z licznika gazu albo oszacowane",

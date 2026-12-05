@@ -6,6 +6,7 @@ import { histogram, minutesOf, recentBurns, veryShortShare, type BurnInfo, type 
 import { formatNumber, formatTemperature, numberOf } from "./format";
 import { errorText } from "./errors";
 import { localize } from "./localize";
+import { DEFAULT_RANGE, type Range } from "./range";
 import { Reconnect } from "./reconnect";
 import { profileZone } from "./time";
 import { clock, hourTicks } from "./timeline";
@@ -27,6 +28,7 @@ export class SmartBoilerBurner extends LitElement {
   static properties = {
     hass: { attribute: false },
     installation: { attribute: false },
+    range: { attribute: false },
     answer: { state: true },
     error: { state: true },
     hovered: { state: true },
@@ -34,6 +36,8 @@ export class SmartBoilerBurner extends LitElement {
 
   declare hass?: HomeAssistant;
   declare installation?: Installation;
+  /** I18.2: the page's time range, from the panel. Not drawn from yet (I18.4). */
+  declare range: Range;
   declare answer: BurnsAnswer | null;
   declare error: string;
   /** The burn or the bucket the pointer is on: its text. */
@@ -43,6 +47,7 @@ export class SmartBoilerBurner extends LitElement {
 
   constructor() {
     super();
+    this.range = DEFAULT_RANGE;
     this.answer = null;
     this.error = "";
     this.hovered = "";

@@ -13,9 +13,29 @@ export interface BurnInfo {
   end_seen: boolean;
 }
 
+/** A Burner tab tile for a window, as its sensor computes it for the last 24 h (I18.1). */
+export interface WindowMetric {
+  value: number | null;
+  unit: string;
+  attributes: Record<string, number | null>;
+}
+
+/** The `burns` command's answer: the monitor's last analysis, or (I18.1) the window asked for,
+ * worked out at `at` — then with the window used, cut to the history and to now, its heating
+ * burns counted as a day's summary counts them, and the tiles by their sensors' keys. */
 export interface BurnsAnswer {
   at: number | null;
   burns: BurnInfo[];
+  start?: number; // s
+  end?: number; // s
+  heating?: {
+    starts: number;
+    complete_burns: number;
+    short_burns: number;
+    very_short_burns: number;
+    burn_s: number;
+  };
+  metrics?: Record<string, WindowMetric>;
 }
 
 export interface Bucket {

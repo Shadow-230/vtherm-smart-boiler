@@ -11,6 +11,7 @@ import "./burner-view";
 import "./cards";
 import { OVERVIEW_TAG, type SmartBoilerOverview } from "./overview";
 import "./journal-view";
+import { DEFAULT_RANGE, type Range } from "./range";
 import { DOMAIN, type Localize } from "./status";
 import "./status-view";
 import { followUnit } from "./units";
@@ -46,6 +47,7 @@ export class SmartBoilerPanel extends LitElement {
     load: { state: true },
     tab: { state: true },
     texts: { state: true },
+    range: { state: true },
   };
 
   declare hass?: HomeAssistant;
@@ -53,6 +55,9 @@ export class SmartBoilerPanel extends LitElement {
   declare panel?: PanelInfo;
   declare load: Load;
   declare tab: Tab;
+  /** I18.2: the time range the Overview and the Burner tab show, one for both — the last 24 h
+   * until another is picked, kept while the page is open. */
+  declare range: Range;
   /** The plugin's own texts — its entities' names and states — in the user's language, as Home
    * Assistant hands them out; the tabs that tell what the entities say read them. */
   declare texts: Localize | null;
@@ -71,6 +76,12 @@ export class SmartBoilerPanel extends LitElement {
     this.load = { kind: "loading" };
     this.tab = tabOf(location.hash);
     this.texts = null;
+    this.range = DEFAULT_RANGE;
+  }
+
+  /** I18.2: a view picked another range (its `range-changed` event): both views follow it. */
+  pickRange(range: Range): void {
+    this.range = range;
   }
 
   private choose(tab: Tab): void {
@@ -186,12 +197,16 @@ export class SmartBoilerPanel extends LitElement {
             ?hidden=${this.tab !== "overview"}
             .hass=${this.hass}
             .installation=${this.load.installation}
+            .range=${this.range}
             @installation-changed=${() => void this.refetchSoon()}
+            @range-changed=${(e: CustomEvent<Range>) => this.pickRange(e.detail)}
           ></vtherm-smart-boiler-overview>
           <vtherm-smart-boiler-burner
             ?hidden=${this.tab !== "burner"}
             .hass=${this.hass}
             .installation=${this.load.installation}
+            .range=${this.range}
+            @range-changed=${(e: CustomEvent<Range>) => this.pickRange(e.detail)}
           ></vtherm-smart-boiler-burner>
           <vtherm-smart-boiler-use
             ?hidden=${this.tab !== "use"}

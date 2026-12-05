@@ -9,6 +9,7 @@ import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 import { errorText } from "./errors";
 import { liveView, type LiveView } from "./live";
 import { localize } from "./localize";
+import { DEFAULT_RANGE, type Range } from "./range";
 import { Reconnect } from "./reconnect";
 import { DOMAIN, entityText, type Localize } from "./status";
 import { profileZone } from "./time";
@@ -51,6 +52,7 @@ export class SmartBoilerOverview extends LitElement {
     hass: { attribute: false },
     installation: { attribute: false },
     parts: { attribute: false },
+    range: { attribute: false },
     history: { state: true },
     historyStatus: { state: true },
     at: { state: true },
@@ -61,6 +63,9 @@ export class SmartBoilerOverview extends LitElement {
   declare installation?: Installation;
   /** The parts shown: all of them on the page, one on a card. */
   declare parts: readonly Part[];
+  /** I18.2: the page's time range, from the panel; a card on a dashboard keeps the last 24 h.
+   * Not drawn from yet (I18.3). */
+  declare range: Range;
   declare history: History | null;
   declare historyStatus: string;
   /** The moment shown: `null` for now. */
@@ -79,6 +84,7 @@ export class SmartBoilerOverview extends LitElement {
     this.historyStatus = "loading";
     this.at = null;
     this.texts = null;
+    this.range = DEFAULT_RANGE;
   }
 
   protected willUpdate(changed: PropertyValues<this>): void {

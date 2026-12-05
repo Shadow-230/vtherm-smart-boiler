@@ -136,3 +136,18 @@ def test_every_reason_heat_now_is_refused_is_told_on_the_page(language: str) -> 
     found = texts(language)
     for refusal in Refusal:
         assert found[f"hot_water.heat_now_refusal.{refusal.value}"].strip(), refusal
+
+
+@pytest.mark.parametrize("language", ["en", "pl"])
+def test_every_window_the_plugin_refuses_is_told_on_the_page(language: str) -> None:
+    """I18.1: the page tells in its own words why the plugin refuses a range — for every code the
+    ``burns`` command refuses a window with, and for no other."""
+    from custom_components.vtherm_smart_boiler.websocket_api import WINDOW_REFUSALS
+
+    found = texts(language)
+    told = {key.removeprefix("range.refused.") for key in found if key.startswith("range.refused.")}
+    assert told == set(WINDOW_REFUSALS)
+    for code in WINDOW_REFUSALS:
+        assert found[f"range.refused.{code}"].strip(), code
+    page = (ROOT / "frontend" / "src" / "range.ts").read_text(encoding="utf-8")
+    assert all(f'"{code}"' in page for code in WINDOW_REFUSALS)
