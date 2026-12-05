@@ -1,6 +1,9 @@
 // The burner tab's arithmetic (docs/en/development/plans/plan-0.2-i10.md, I10.5): the burns are
 // the monitor's own, as its last analysis classified them (vtherm_smart_boiler/burns); this only
 // sorts them for drawing. Pure.
+import type { StoredDay } from "./analyses";
+import { dateKey } from "./time";
+import type { LocalDay } from "./range";
 import type { HassEntity } from "./types";
 
 export type BurnKind = "ch" | "dhw" | "unknown";
@@ -86,3 +89,43 @@ export function histogram(burns: BurnInfo[], shortMin: number): Bucket[] {
 export function minutesOf(burn: BurnInfo): number {
   return Math.max(1, Math.round((burn.end - burn.start) / 60));
 }
+
+/** A day of the Burner tab's bars (I18.4): its heating starts, its short burns and its mean burn
+ * (minutes) — `null` each where the plugin kept no summary of that day. */
+export interface DayFigures {
+  date: string;
+  start: number; // ms
+  /** Today, so far: from the window's burns, not a day's summary. */
+  today: boolean;
+  starts: number | null;
+  short: number | null;
+  meanMin: number | null;
+}
+
+/** The figures of each day of a window, from the plugin's day summaries — found by their date in
+ * Home Assistant's zone —, and today's, so far, from the `burns` command's answer for it. The
+ * mean burn is the heating burn time over the starts, as the diagnosis reckons it. */
+export function dayFigures(
+  days: LocalDay[],
+  stored: StoredDay[],
+  today: BurnsAnswer | null,
+  todayDate: string,
+  zone?: string,
+): DayFigures[] {
+  const byDate = new Map(stored.map((day) => [dateKey(day.start * 1000, zone), day]));
+  return days.map((day) => {
+    const isToday = day.date === todayDate;
+    const counts = isToday ? today?.heating : byDate.get(day.date);
+    const starts = counts?.starts ?? null;
+    const burnS = counts?.burn_s ?? null;
+    return {
+      date: day.date,
+      start: day.start,
+      today: isToday,
+      starts,
+      short: counts?.short_burns ?? null,
+      meanMin: starts && burnS != null ? burnS / starts / 60 : null,
+    };
+  });
+}
+

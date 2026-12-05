@@ -11,8 +11,9 @@ import "./burner-view";
 import "./cards";
 import { OVERVIEW_TAG, type SmartBoilerOverview } from "./overview";
 import "./journal-view";
-import { DEFAULT_RANGE, type Range } from "./range";
+import { DEFAULT_RANGE, windowOf, type Range } from "./range";
 import { DOMAIN, type Localize } from "./status";
+import { homeZone } from "./time";
 import "./status-view";
 import { followUnit } from "./units";
 import "./use-view";
@@ -89,9 +90,12 @@ export class SmartBoilerPanel extends LitElement {
     history.replaceState(history.state, "", tab === "overview" ? location.pathname : `#${tab}`);
   }
 
-  /** I16.2, "Show on the chart" in the journal: the overview, its last 24 h at that moment. */
+  /** I16.2, "Show on the chart" in the journal: the overview, its chart at that moment — back on
+   * the last 24 h, where the journal offers it, when the range shown does not hold it (I18.3). */
   async showMoment(at: number): Promise<void> {
     this.choose("overview");
+    const { start, end } = windowOf(this.range, Date.now(), homeZone(this.hass));
+    if (!(at >= start && at <= end)) this.range = DEFAULT_RANGE;
     await this.updateComplete;
     this.renderRoot.querySelector<SmartBoilerOverview>(OVERVIEW_TAG)?.showMoment(at);
   }
@@ -198,6 +202,7 @@ export class SmartBoilerPanel extends LitElement {
             .hass=${this.hass}
             .installation=${this.load.installation}
             .range=${this.range}
+            .picker=${true}
             @installation-changed=${() => void this.refetchSoon()}
             @range-changed=${(e: CustomEvent<Range>) => this.pickRange(e.detail)}
           ></vtherm-smart-boiler-overview>

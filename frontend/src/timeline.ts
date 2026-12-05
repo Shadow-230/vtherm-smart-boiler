@@ -4,12 +4,11 @@
 // calling at a moment are the plugin's own count and circuits, the call its "Heat call"
 // (plan-0.2-i12.md, decision 6).
 import { numberOf } from "./format";
-import { wallClock } from "./time";
+import { dayOfMonth, nextMidnight, wallClock } from "./time";
 import { attributeCelsius, celsiusOf, toShown } from "./units";
 import type { HassEntity, Installation } from "./types";
 
 export const HOUR_MS = 3600000;
-export const WINDOW_MS = 24 * HOUR_MS;
 
 /** One recorded state as Home Assistant's history answers it: state, attributes where they
  * changed, last updated (seconds). */
@@ -337,3 +336,48 @@ export function clock(t: number, language: string, timeZone?: string): string {
     return wallClock(t, timeZone);
   }
 }
+
+/** A day as the axes name it: the weekday, short, and the day of the month ("Thu 3"). */
+export function dayLabel(t: number, language: string, timeZone?: string): string {
+  try {
+    return new Intl.DateTimeFormat(language, { weekday: "short", day: "numeric", timeZone }).format(t);
+  } catch {
+    return String(dayOfMonth(t, timeZone));
+  }
+}
+
+/** The time axis of a window (I18.3): within a day and a half, the hours as the last 24 h always
+ * had them; over more, each midnight within it, every other one on a narrow screen past 4 days —
+ * none within 4 % of either end, where its label would leave the card (a day from midnight to
+ * midnight has a tick at both). */
+export function axisTicks(
+  from: number,
+  to: number,
+  narrow: boolean,
+  language: string,
+  timeZone?: string,
+): { t: number; label: string }[] {
+  const margin = (to - from) * 0.04;
+  const inside = (tick: { t: number }) => tick.t >= from + margin && tick.t <= to - margin;
+  if (to - from <= 36 * HOUR_MS) return hourTicks(from, to, narrow ? 8 : 4, language, timeZone).filter(inside);
+  const every = narrow && to - from > 4 * 24 * HOUR_MS ? 2 : 1;
+  const out: { t: number; label: string }[] = [];
+  let k = 0;
+  for (let t = nextMidnight(from, timeZone); t < to; t = nextMidnight(t, timeZone), k++) {
+    if (k % every === 0) out.push({ t, label: dayLabel(t, language, timeZone) });
+  }
+  return out.filter(inside);
+}
+
+/** A moment of a window, as the scrubber and the cards name it: its clock time, with its day
+ * where the window is not the day up to now — over more than a day and a half, or in the past. */
+export function momentLabel(
+  t: number,
+  window: { from: number; to: number; live: boolean },
+  language: string,
+  timeZone?: string,
+): string {
+  const time = clock(t, language, timeZone);
+  return window.live && window.to - window.from <= 36 * HOUR_MS ? time : `${dayLabel(t, language, timeZone)} ${time}`;
+}
+

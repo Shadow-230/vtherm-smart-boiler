@@ -1,18 +1,21 @@
 // The overview (docs/en/development/plans/plan-0.2-i10.md, I10.3): the status with its reasons
 // and whether control is on, the tiles — VT's thresholds among them (I14.12) —, the schematic
 // and the burner's modulation beside the curve, and the last 24 h, whose scrubber shows any
-// moment of the day in every part above. Control is switched in the plugin's settings, by an
-// administrator (plan-0.2-i11.md, the user's decisions of 2026-11-22): the page shows its state
-// and leads an administrator there. The rooms are VT's: the page counts them and leads an
+// moment of the day in every part above. I18.3: on the page, the chart and the modulation follow
+// the page's time range, picked above the chart; a card on a dashboard keeps the last 24 h.
+// Control is switched in the plugin's settings, by an administrator (plan-0.2-i11.md, the user's
+// decisions of 2026-11-22): the page shows its state and leads an administrator there. The rooms are VT's: the page counts them and leads an
 // administrator to VT's page (plan-0.2-i12.md, decision 6).
 import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 import { errorText } from "./errors";
 import { liveView, type LiveView } from "./live";
 import { localize } from "./localize";
-import { DEFAULT_RANGE, type Range } from "./range";
+import { DAY_MS, DEFAULT_RANGE, sameRange, windowOf, type Range } from "./range";
+import "./range-picker";
+import { rangeHeading } from "./range-picker";
 import { Reconnect } from "./reconnect";
 import { DOMAIN, entityText, type Localize } from "./status";
-import { profileZone } from "./time";
+import { homeZone, nextMidnight, profileZone } from "./time";
 import "./curve-card";
 import "./hot-water-card";
 import { hotWaterShown } from "./hot-water";
@@ -21,9 +24,8 @@ import "./schematic-card";
 import "./thresholds-tile";
 import "./timeline-card";
 import {
-  WINDOW_MS,
   advanceHistory,
-  clock,
+  momentLabel,
   parseHistory,
   statesAt,
   watchedEntities,
@@ -53,6 +55,7 @@ export class SmartBoilerOverview extends LitElement {
     installation: { attribute: false },
     parts: { attribute: false },
     range: { attribute: false },
+    picker: { attribute: false },
     history: { state: true },
     historyStatus: { state: true },
     at: { state: true },
@@ -63,9 +66,10 @@ export class SmartBoilerOverview extends LitElement {
   declare installation?: Installation;
   /** The parts shown: all of them on the page, one on a card. */
   declare parts: readonly Part[];
-  /** I18.2: the page's time range, from the panel; a card on a dashboard keeps the last 24 h.
-   * Not drawn from yet (I18.3). */
+  /** I18.2: the page's time range, from the panel; a card on a dashboard keeps the last 24 h. */
   declare range: Range;
+  /** I18.3: the range's picker above the chart — on the page, not on a card. */
+  declare picker: boolean;
   declare history: History | null;
   declare historyStatus: string;
   /** The moment shown: `null` for now. */
@@ -74,7 +78,14 @@ export class SmartBoilerOverview extends LitElement {
   declare texts: Localize | null;
   private textsFor = "";
   private window: [number, number] = [0, 0];
-  private historyAsked = false;
+  /** Whether the window ends now: then the states Home Assistant sends keep it current. */
+  private live = true;
+  /** Until when the start of a window that ends now holds: its next midnight. */
+  private startUntil = 0;
+  /** The range the history was read for; `null` before the first read. */
+  private askedFor: Range | null = null;
+  /** Each read's number: an answer for a range no longer shown is dropped. */
+  private asking = 0;
   private readonly retry = new Reconnect(this, () => this.hass?.connection);
 
   constructor() {
@@ -85,6 +96,7 @@ export class SmartBoilerOverview extends LitElement {
     this.at = null;
     this.texts = null;
     this.range = DEFAULT_RANGE;
+    this.picker = false;
   }
 
   protected willUpdate(changed: PropertyValues<this>): void {
@@ -96,26 +108,46 @@ export class SmartBoilerOverview extends LitElement {
         () => (this.texts = null),
       );
     }
-    // The last 24 h are read from the recorder once, where they are shown: a card of another part
-    // does not ask. From then on the states Home Assistant sends the browser keep them current —
-    // no further query —, so a card left open goes on with the day.
+    // The range's window is read from the recorder once, where it is shown: a card of another
+    // part does not ask. From then on, while the window ends now, the states Home Assistant sends
+    // the browser keep it current — no further query —, so a card left open goes on with the day;
+    // a window in the past stays as read. Another range is read anew (I18.3).
     const shown = HISTORY_PARTS.some((name) => this.parts.includes(name));
-    if (this.hass && this.installation && shown && !this.historyAsked) {
-      this.historyAsked = true;
+    if (this.hass && this.installation && shown && !(this.askedFor && sameRange(this.askedFor, this.range))) {
+      if (this.askedFor) {
+        this.history = null;
+        this.historyStatus = "loading";
+        this.at = null;
+      }
+      this.askedFor = this.range;
       void this.askHistory();
-    } else if (changed.has("hass") && this.hass && this.installation && this.history) {
-      const now = Date.now();
-      this.window = [now - WINDOW_MS, now];
+    } else if (changed.has("hass") && this.hass && this.installation && this.history && this.live) {
+      this.window = this.windowNow(Date.now());
       this.history = advanceHistory(this.history, this.hass.states, watchedEntities(this.installation), this.window[0]);
     }
   }
 
-  /** The last 24 h of every entity the overview reads, from Home Assistant's recorder. */
+  /** A window that ends now, as the clock moves on: the last 24 h roll; any other range keeps
+   * its start until the next midnight, when its days are counted again — not at every state
+   * Home Assistant sends. */
+  private windowNow(now: number): [number, number] {
+    if (sameRange(this.range, DEFAULT_RANGE)) return [now - DAY_MS, now];
+    if (now < this.startUntil) return [this.window[0], now];
+    const zone = homeZone(this.hass);
+    this.startUntil = nextMidnight(now, zone);
+    return [windowOf(this.range, now, zone).start, now];
+  }
+
+  /** The range's window of every entity the overview reads, from Home Assistant's recorder: the
+   * last 24 h unless another range is picked. */
   private async askHistory(): Promise<void> {
     const hass = this.hass as HomeAssistant;
-    const end = Date.now();
-    const start = end - WINDOW_MS;
+    const asked = ++this.asking;
+    const now = Date.now();
+    const { start, end, live } = windowOf(this.range, now, homeZone(hass));
     this.window = [start, end];
+    this.live = live;
+    this.startUntil = nextMidnight(now, homeZone(hass));
     try {
       const answer = await hass.callWS<Record<string, RecordedState[]>>({
         type: "history/history_during_period",
@@ -127,10 +159,12 @@ export class SmartBoilerOverview extends LitElement {
         minimal_response: false,
         no_attributes: false,
       });
+      if (asked !== this.asking) return; // another range was picked meanwhile: its read answers
       this.history = parseHistory(answer);
       this.historyStatus = "ready";
       this.retry.done("history");
     } catch (err) {
+      if (asked !== this.asking) return;
       // A dropped connection: the day shown stays, and it is read again once the connection is
       // back; with none read yet, the parts say they are reconnecting.
       if (this.retry.dropped(err, "history", () => this.askHistory())) {
@@ -141,7 +175,7 @@ export class SmartBoilerOverview extends LitElement {
     }
   }
 
-  /** Home Assistant as the overview shows it: now, or at the moment picked on the last 24 h. */
+  /** Home Assistant as the overview shows it: now, or at the moment picked on the chart. */
   private shown(): HomeAssistant | undefined {
     const hass = this.hass;
     if (!hass || this.at == null || !this.history) return hass;
@@ -151,16 +185,16 @@ export class SmartBoilerOverview extends LitElement {
   private moveTo(at: number | null): void {
     this.at = at;
     // Back to now after the browser heard nothing for 5 minutes (a sleeping tab, a lost link):
-    // the states it missed are read once more, as before.
-    if (at == null && Date.now() - this.window[1] > 5 * 60000) void this.askHistory();
+    // the states it missed are read once more, as before — in a window that ends now.
+    if (at == null && this.live && Date.now() - this.window[1] > 5 * 60000) void this.askHistory();
   }
 
-  /** I16.2: a moment the journal points to, shown in every part as the last 24 h's scrubber
-   * shows one, and the last 24 h brought into view — where it lies within them; whether it did. */
+  /** I16.2: a moment the journal points to, shown in every part as the chart's scrubber shows
+   * one, and the chart brought into view — where it lies within the range shown; whether it did. */
   showMoment(at: number): boolean {
-    const now = Date.now();
-    if (!this.parts.includes("timeline") || !(at >= now - WINDOW_MS && at <= now)) return false;
-    this.moveTo(Math.max(at, this.window[0]));
+    const { start, end } = windowOf(this.range, Date.now(), homeZone(this.hass));
+    if (!this.parts.includes("timeline") || !(at >= start && at <= end)) return false;
+    this.moveTo(at);
     void this.updateComplete.then(() =>
       this.renderRoot?.querySelector("vtherm-smart-boiler-timeline")?.scrollIntoView?.({ block: "center" }),
     );
@@ -169,6 +203,10 @@ export class SmartBoilerOverview extends LitElement {
 
   private t(key: string, values?: Record<string, string>): string {
     return localize(this.hass?.language, key, values);
+  }
+
+  private get language(): string {
+    return this.hass?.locale?.language ?? this.hass?.language ?? "en";
   }
 
   private view(): LiveView | null {
@@ -233,6 +271,7 @@ export class SmartBoilerOverview extends LitElement {
     const modulation = part("modulation");
     const curve = part("curve");
     const wide = schematic || modulation;
+    const heading = rangeHeading(this.range, this.language, (key, values) => this.t(key, values));
     return html`
       ${part("status") ? this.statusPart(status, control, tiles, replay, canChange, hint) : nothing}
       ${wide || curve
@@ -254,6 +293,8 @@ export class SmartBoilerOverview extends LitElement {
                         .to=${this.window[1]}
                         .at=${this.at}
                         .status=${this.historyStatus}
+                        .heading=${heading}
+                        .live=${this.live}
                       ></vtherm-smart-boiler-modulation>`
                     : nothing}
                 </div>`
@@ -267,6 +308,9 @@ export class SmartBoilerOverview extends LitElement {
               : nothing}
           </div>`
         : nothing}
+      ${this.picker && part("timeline")
+        ? html`<vtherm-smart-boiler-range .hass=${this.hass} .range=${this.range}></vtherm-smart-boiler-range>`
+        : nothing}
       ${part("timeline")
         ? html`<vtherm-smart-boiler-timeline
             .hass=${this.hass}
@@ -277,6 +321,8 @@ export class SmartBoilerOverview extends LitElement {
             .at=${this.at}
             .status=${this.historyStatus}
             .alone=${this.parts.length === 1}
+            .heading=${heading}
+            .live=${this.live}
             @at-change=${(e: CustomEvent<number | null>) => this.moveTo(e.detail)}
           ></vtherm-smart-boiler-timeline>`
         : nothing}
@@ -305,7 +351,18 @@ export class SmartBoilerOverview extends LitElement {
           <div class="words">
             <div class="title-row">
               <h2>${status.title}</h2>
-              ${replay ? html`<span class="chip">${this.t("control.replay", { time: clock(this.at as number, this.hass?.locale?.language ?? this.hass?.language ?? "en", profileZone(this.hass)) })}</span>` : nothing}
+              ${replay
+                ? html`<span class="chip"
+                    >${this.t("control.replay", {
+                      time: momentLabel(
+                        this.at as number,
+                        { from: this.window[0], to: this.window[1], live: this.live },
+                        this.language,
+                        profileZone(this.hass),
+                      ),
+                    })}</span
+                  >`
+                : nothing}
             </div>
             ${status.detail ? html`<p>${status.detail}</p>` : nothing}
           </div>

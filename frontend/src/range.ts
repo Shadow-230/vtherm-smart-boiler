@@ -113,3 +113,15 @@ export function daysIn(window: TimeWindow, zone?: string): LocalDay[] {
   }
   return days;
 }
+
+/** The range of one day: picked on a bar of the Burner tab's days (I18.4). */
+export function dayRange(date: string): Range {
+  return { kind: "days", from: date, to: date };
+}
+
+/** Whether a range is drawn day by day on the Burner tab (I18.4): a range over several local
+ * days. The last 24 h are not: they are the monitor's own analysis, as the sensors show it. */
+export function byDays(range: Range, window: TimeWindow, zone?: string): boolean {
+  if (range.kind === "preset" && range.preset === "last_24h") return false;
+  return daysIn(window, zone).length > 1;
+}

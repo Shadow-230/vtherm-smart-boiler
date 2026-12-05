@@ -58,6 +58,9 @@ export interface StoredDay {
   end: number;
   starts: number;
   hourly_starts?: number[] | null;
+  /** The day's heating burns cut short and their burn time (s): the Burner tab's days (I18.4). */
+  short_burns?: number;
+  burn_s?: number;
 }
 
 export interface DaysAnswer {

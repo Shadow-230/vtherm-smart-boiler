@@ -5,6 +5,8 @@ import {
   PRESETS,
   RANGE_DAYS,
   burnsFields,
+  byDays,
+  dayRange,
   daysIn,
   ownRange,
   pickableDays,
@@ -214,3 +216,24 @@ describe("two ranges", () => {
     expect(sameRange(preset("today"), days)).toBe(false);
   });
 });
+
+describe("the Burner tab's ranges (I18.4)", () => {
+  const now = at("2026-12-05T10:00:00Z");
+  const shown = (range: Range) => byDays(range, windowOf(range, now, WARSAW), WARSAW);
+
+  it("draws the burns for a day or less, bars day by day over several days", () => {
+    expect(shown(preset("last_24h"))).toBe(false); // two local days, but the monitor's own 24 h
+    expect(shown(preset("today"))).toBe(false);
+    expect(shown(preset("yesterday"))).toBe(false);
+    expect(shown(preset("days_7"))).toBe(true);
+    expect(shown(dayRange("2026-12-02"))).toBe(false);
+    expect(shown({ kind: "days", from: "2026-12-02", to: "2026-12-03" })).toBe(true);
+  });
+
+  it("makes a day picked on the bars a range of that one day", () => {
+    expect(dayRange("2026-12-02")).toEqual({ kind: "days", from: "2026-12-02", to: "2026-12-02" });
+    const window = windowOf(dayRange("2026-12-02"), now, WARSAW);
+    expect(window).toEqual({ start: at("2026-12-01T23:00:00Z"), end: at("2026-12-02T23:00:00Z"), live: false });
+  });
+});
+

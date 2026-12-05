@@ -1,9 +1,12 @@
 // What the Journal tab draws from the plugin's journal (vtherm_smart_boiler/journal): each entry's
 // group, the spans the heat call, control and each alarm lasted, the water's steps and the time
 // axis. The entries are the plugin's own; nothing is decided here.
-import { dayOfMonth, nextMidnight } from "./time";
-import { clock } from "./timeline";
+import { nextMidnight } from "./time";
+import { clock, dayLabel } from "./timeline";
 import type { Why } from "./why";
+
+/** A day as the axes name it: kept here for the views that read it from the journal. */
+export { dayLabel };
 
 export const HOUR_MS = 3600000;
 export const DAY_MS = 24 * HOUR_MS;
@@ -195,13 +198,6 @@ export function timeTicks(
   return out;
 }
 
-export function dayLabel(t: number, language: string, timeZone?: string): string {
-  try {
-    return new Intl.DateTimeFormat(language, { weekday: "short", day: "numeric", timeZone }).format(t);
-  } catch {
-    return String(dayOfMonth(t, timeZone));
-  }
-}
 
 /** The range of the water's values, rounded out to 5 K, at least 10 K wide. */
 export function waterRange(steps: [number, number | null][]): [number, number] {
