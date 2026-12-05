@@ -96,6 +96,8 @@ export interface PageBound {
 export interface Installation {
   entry_id: string;
   title: string;
+  /** The version of the page the plugin serves now; absent from an older plugin. */
+  page_version?: string | null;
   /** `dhw_priority`: hot water takes the rooms' heat while it runs (I14.20; missing from an
    * older plugin). */
   boiler: { type: string | null; dhw: string; condensing: boolean; dhw_priority?: boolean };

@@ -15,7 +15,11 @@ import { DOMAIN, type Localize } from "./status";
 import "./status-view";
 import { followUnit } from "./units";
 import "./use-view";
-import type { HomeAssistant, Installation, PanelInfo } from "./types";
+import type { ConnectionEvents, HomeAssistant, Installation, PanelInfo } from "./types";
+import { isStale, versionOf } from "./version";
+
+/** This page's own version, from the address Home Assistant loaded it from. */
+const OWN_VERSION = versionOf(import.meta.url);
 
 export const PANEL_TAG = "vtherm-smart-boiler-panel";
 
@@ -55,6 +59,11 @@ export class SmartBoilerPanel extends LitElement {
   private requested = false;
   private textsFor = "";
   private readonly retry = new Reconnect(this, () => this.hass?.connection);
+  /** The connection listened to for "ready": back after a drop — a restart of Home Assistant,
+   * an update among them — the installation is read again, and with it the version served. */
+  private listening?: { connection: ConnectionEvents; listener: () => void };
+  /** This page's own version (a test sets another). */
+  ownVersion: string | null = OWN_VERSION;
 
   constructor() {
     super();
@@ -94,6 +103,29 @@ export class SmartBoilerPanel extends LitElement {
         () => (this.texts = null),
       );
     }
+  }
+
+  protected updated(): void {
+    const connection = this.hass?.connection;
+    if (!connection || typeof connection.addEventListener !== "function") return;
+    if (this.listening?.connection === connection) return;
+    this.stopListening();
+    // A read the drop caught is read again by `retry` itself.
+    const listener = (): void => {
+      if (!this.retry.waiting) void this.fetchInstallation(false);
+    };
+    connection.addEventListener("ready", listener);
+    this.listening = { connection, listener };
+  }
+
+  disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this.stopListening();
+  }
+
+  private stopListening(): void {
+    this.listening?.connection.removeEventListener?.("ready", this.listening.listener);
+    this.listening = undefined;
   }
 
   private async fetchInstallation(showLoading = true): Promise<void> {
@@ -208,6 +240,12 @@ export class SmartBoilerPanel extends LitElement {
       </nav>
       <main>
         ${this.retry.waiting ? html`<p class="note reconnecting">${this.t("panel.reconnecting")}</p>` : nothing}
+        ${this.load.kind === "ready" && isStale(this.ownVersion, this.load.installation.page_version)
+          ? html`<p class="stale" role="status">
+              ${this.t("panel.stale")}
+              <button class="reload" @click=${() => location.reload()}>${this.t("panel.reload")}</button>
+            </p>`
+          : nothing}
         ${this.body()}
       </main>
     `;
@@ -282,6 +320,33 @@ export class SmartBoilerPanel extends LitElement {
     .reconnecting {
       margin: 0 0 8px;
       font-size: 14px;
+    }
+    .stale {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 12px;
+      margin: 0 0 12px;
+      padding: 10px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--warning-color, #ffa600);
+      font-size: 14px;
+    }
+    button.reload {
+      appearance: none;
+      border: 0;
+      border-radius: 10px;
+      min-height: 36px;
+      padding: 0 14px;
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+      color: var(--text-primary-color, #fff);
+      background: var(--primary-color, #03a9f4);
+    }
+    button.reload:focus-visible {
+      outline: 2px solid var(--primary-color);
+      outline-offset: 2px;
     }
   `;
 }

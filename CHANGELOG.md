@@ -10,6 +10,11 @@ are GitHub pre-releases.
 
 ### Added
 
+- **A Boiler page left open over an update says to reload:** once Home Assistant is back, the
+  page reads its data again and, where the plugin now serves a newer page, shows **Smart Boiler
+  has been updated: this page is still the old version.** with **Reload**. Before, an old page
+  stayed as it was — its curve card and its schematic from the version before.
+
 - **Device files (not used yet):** what differs between boiler connections is described in one
   YAML file per device, in `device_templates/` — seven files for the eight connections, the
   OpenTherm Gateway's two routes in one. The plugin reads and checks them at start; control, the

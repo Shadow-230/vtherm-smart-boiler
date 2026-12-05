@@ -516,6 +516,8 @@ var Re = {
 			not_running: "Smart Boiler is not running: check it under Settings → Devices & services.",
 			error: "The page could not read Smart Boiler's data: {message}",
 			reconnecting: "Reconnecting to Home Assistant…",
+			stale: "Smart Boiler has been updated: this page is still the old version.",
+			reload: "Reload",
 			connection_lost: "the connection to Home Assistant dropped; try again",
 			error_code: "error code {code}",
 			unknown_error: "no details given"
@@ -1182,6 +1184,8 @@ var Re = {
 			not_running: "Smart Boiler nie działa: sprawdź go w Ustawienia → Urządzenia oraz usługi.",
 			error: "Strona nie mogła odczytać danych Smart Boiler: {message}",
 			reconnecting: "Ponowne łączenie z Home Assistant…",
+			stale: "Smart Boiler został zaktualizowany: ta strona to jeszcze stara wersja.",
+			reload: "Odśwież",
 			connection_lost: "połączenie z Home Assistant zostało przerwane, spróbuj ponownie",
 			error_code: "błąd o kodzie {code}",
 			unknown_error: "brak szczegółów"
@@ -9771,8 +9775,19 @@ var Lo = 18e5, Ro = class extends k {
 	}
 };
 customElements.get("vtherm-smart-boiler-use") || customElements.define(Fo, Ro);
+// src/version.ts
+function zo(e) {
+	try {
+		return new URL(e).searchParams.get("v") || null;
+	} catch {
+		return null;
+	}
+}
+function Bo(e, t) {
+	return e != null && typeof t == "string" && t !== "" && t !== e;
+}
 // src/panel.ts
-var zo = "vtherm-smart-boiler-panel", Bo = [
+var Vo = zo(import.meta.url), Ho = "vtherm-smart-boiler-panel", Uo = [
 	"overview",
 	"burner",
 	"use",
@@ -9780,11 +9795,11 @@ var zo = "vtherm-smart-boiler-panel", Bo = [
 	"journal",
 	"status"
 ];
-function Vo(e) {
+function Wo(e) {
 	let t = e.replace(/^#/, "");
-	return Bo.includes(t) ? t : "overview";
+	return Uo.includes(t) ? t : "overview";
 }
-var Ho = class extends k {
+var Go = class extends k {
 	static {
 		this.properties = {
 			hass: { attribute: !1 },
@@ -9796,7 +9811,7 @@ var Ho = class extends k {
 		};
 	}
 	constructor() {
-		super(), this.requested = !1, this.textsFor = "", this.retry = new M(this, () => this.hass?.connection), this.narrow = !1, this.load = { kind: "loading" }, this.tab = Vo(location.hash), this.texts = null;
+		super(), this.requested = !1, this.textsFor = "", this.retry = new M(this, () => this.hass?.connection), this.ownVersion = Vo, this.narrow = !1, this.load = { kind: "loading" }, this.tab = Wo(location.hash), this.texts = null;
 	}
 	choose(e) {
 		this.tab = e, history.replaceState(history.state, "", e === "overview" ? location.pathname : `#${e}`);
@@ -9811,6 +9826,24 @@ var Ho = class extends k {
 		mt(this.hass), this.hass && !this.requested && (this.requested = !0, this.fetchInstallation());
 		let e = this.hass;
 		e?.loadBackendTranslation && this.textsFor !== e.language && (this.textsFor = e.language, e.loadBackendTranslation("entity", An).then((e) => this.texts = e, () => this.texts = null));
+	}
+	updated() {
+		let e = this.hass?.connection;
+		if (!e || typeof e.addEventListener != "function" || this.listening?.connection === e) return;
+		this.stopListening();
+		let t = () => {
+			this.retry.waiting || this.fetchInstallation(!1);
+		};
+		e.addEventListener("ready", t), this.listening = {
+			connection: e,
+			listener: t
+		};
+	}
+	disconnectedCallback() {
+		super.disconnectedCallback(), this.stopListening();
+	}
+	stopListening() {
+		this.listening?.connection.removeEventListener?.("ready", this.listening.listener), this.listening = void 0;
 	}
 	async fetchInstallation(e = !0) {
 		if (this.hass) {
@@ -9896,7 +9929,7 @@ var Ho = class extends k {
         <h1>${this.t("panel.title")}</h1>
       </header>
       <nav class="tabs" aria-label=${this.t("tabs.label")}>
-        ${Bo.map((e) => E`<button
+        ${Uo.map((e) => E`<button
             class="tab ${this.tab === e ? "on" : ""}"
             aria-current=${this.tab === e ? "page" : "false"}
             @click=${() => this.choose(e)}
@@ -9906,6 +9939,10 @@ var Ho = class extends k {
       </nav>
       <main>
         ${this.retry.waiting ? E`<p class="note reconnecting">${this.t("panel.reconnecting")}</p>` : O}
+        ${this.load.kind === "ready" && Bo(this.ownVersion, this.load.installation.page_version) ? E`<p class="stale" role="status">
+              ${this.t("panel.stale")}
+              <button class="reload" @click=${() => location.reload()}>${this.t("panel.reload")}</button>
+            </p>` : O}
         ${this.body()}
       </main>
     `;
@@ -9981,8 +10018,35 @@ var Ho = class extends k {
       margin: 0 0 8px;
       font-size: 14px;
     }
+    .stale {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 12px;
+      margin: 0 0 12px;
+      padding: 10px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--warning-color, #ffa600);
+      font-size: 14px;
+    }
+    button.reload {
+      appearance: none;
+      border: 0;
+      border-radius: 10px;
+      min-height: 36px;
+      padding: 0 14px;
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+      color: var(--text-primary-color, #fff);
+      background: var(--primary-color, #03a9f4);
+    }
+    button.reload:focus-visible {
+      outline: 2px solid var(--primary-color);
+      outline-offset: 2px;
+    }
   `;
 	}
 };
-customElements.get("vtherm-smart-boiler-panel") || customElements.define(zo, Ho);
-export { zo as PANEL_TAG, Ho as SmartBoilerPanel };
+customElements.get("vtherm-smart-boiler-panel") || customElements.define(Ho, Go);
+export { Ho as PANEL_TAG, Go as SmartBoilerPanel };

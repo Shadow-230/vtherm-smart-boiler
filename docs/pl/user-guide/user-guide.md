@@ -1104,7 +1104,9 @@ schemat**, **Kocioł: krzywa grzewcza**, **Kocioł: ostatnie 24 h** i **Kocioł:
 (gdzie je znaleźć: tabela na początku tego rozdziału). Nie mają ustawień: każda sama znajduje
 wtyczkę, a zmiany podlegają tym samym zasadom. Są dostępne, póki wtyczka działa, czy strona jest w
 menu bocznym, czy nie. Po aktualizacji odśwież stronę przeglądarki, jeśli karta pokazuje jeszcze
-starą wersję.
+starą wersję. Strona Kocioł otwarta podczas aktualizacji mówi to sama, gdy Home Assistant wróci:
+**Smart Boiler został zaktualizowany: ta strona to jeszcze stara wersja.**, z przyciskiem
+**Odśwież**.
 
 ### 4.13 Ograniczenie modulacji (usunięte)
 

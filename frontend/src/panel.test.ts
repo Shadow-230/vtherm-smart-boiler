@@ -63,7 +63,10 @@ async function flush(): Promise<void> {
 type PanelUnderTest = {
   hass?: HomeAssistant;
   load: { kind: string };
+  ownVersion: string | null;
   render(): unknown;
+  updated(): void;
+  disconnectedCallback(): void;
   fetchInstallation(showLoading?: boolean): Promise<void>;
 };
 
@@ -151,6 +154,38 @@ describe("the page when the connection drops", () => {
     panel.hass = hass;
     await panel.fetchInstallation();
     expect(panel.load.kind).toBe("not_running");
+  });
+});
+
+describe("the page left open over an update", () => {
+  it("reads the installation again when the connection is back, and says to reload a page the plugin no longer serves", async () => {
+    const served = { ...INSTALLATION, page_version: "new" } as Installation;
+    const { hass, asked, connection } = hassWith([{ ...INSTALLATION, page_version: "old" }, served]);
+    const panel = new Panel();
+    panel.ownVersion = "old";
+    panel.hass = hass;
+    await panel.fetchInstallation();
+    panel.updated(); // what Lit does after each render: it listens to the connection once
+    panel.updated();
+    expect(connection.listeners).toHaveLength(1);
+    expect(drawn(panel.render())).not.toContain("stara wersja");
+    connection.ready(); // Home Assistant restarted after the update, the connection back
+    await flush();
+    expect(asked).toEqual(["vtherm_smart_boiler/installation", "vtherm_smart_boiler/installation"]);
+    const shown = drawn(panel.render());
+    expect(shown).toContain("Smart Boiler został zaktualizowany: ta strona to jeszcze stara wersja.");
+    expect(shown).toContain("Odśwież");
+    panel.disconnectedCallback();
+    expect(connection.listeners).toHaveLength(0);
+  });
+
+  it("says nothing where the version is not known, as from an older plugin", async () => {
+    const { hass } = hassWith([INSTALLATION]);
+    const panel = new Panel();
+    panel.ownVersion = "old";
+    panel.hass = hass;
+    await panel.fetchInstallation();
+    expect(drawn(panel.render())).not.toContain("stara wersja");
   });
 });
 

@@ -5,6 +5,8 @@
     "not_running": "Smart Boiler is not running: check it under Settings → Devices & services.",
     "error": "The page could not read Smart Boiler's data: {message}",
     "reconnecting": "Reconnecting to Home Assistant…",
+    "stale": "Smart Boiler has been updated: this page is still the old version.",
+    "reload": "Reload",
     "connection_lost": "the connection to Home Assistant dropped; try again",
     "error_code": "error code {code}",
     "unknown_error": "no details given"

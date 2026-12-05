@@ -239,9 +239,14 @@ async def test_a_new_module_takes_the_place_of_the_old(
     hass: HomeAssistant, frontend: Frontend
 ) -> None:
     """After an update the module's address changes: the old one is taken away first."""
-    from custom_components.vtherm_smart_boiler.panel import async_add_cards
+    from custom_components.vtherm_smart_boiler.panel import (
+        async_add_cards,
+        module_version,
+        served_version,
+    )
 
     await started(hass)
+    assert served_version(hass) == module_version()  # the page served now, by its address
     (_hass, old) = frontend.add_script.call_args.args
     with patch("custom_components.vtherm_smart_boiler.panel.module_version", return_value="new"):
         assert await async_add_cards(hass)
@@ -249,6 +254,9 @@ async def test_a_new_module_takes_the_place_of_the_old(
     frontend.remove_script.assert_called_once_with(hass, old)
     assert frontend.add_script.call_args.args == (hass, f"{STATIC_URL}/{PANEL_MODULE}?v=new")
     assert frontend.add_script.call_count == 2
+    # The version served now: a page still open from before says to reload (the owner,
+    # 2026-12-05).
+    assert served_version(hass) == "new"
 
 
 @pytest.mark.parametrize("home_assistant_has_it", [True, False])

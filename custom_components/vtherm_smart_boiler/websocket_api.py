@@ -67,6 +67,7 @@ from .core.signals import Signal
 from .core.signature import Signature, SignatureFit, energy_signature
 from .core.weekly import weekly_use
 from .feature_manager import reload_needed
+from .panel import served_version
 from .units import system_unit
 
 if TYPE_CHECKING:
@@ -139,6 +140,8 @@ def installation_view(hass: HomeAssistant, coordinator: SmartBoilerCoordinator) 
     return {
         "entry_id": entry.entry_id,
         "title": entry.title,
+        # The page this run serves: one still open from before an update says to reload.
+        "page_version": served_version(hass),
         "boiler": {
             "type": None if config.panel.boiler_type is None else config.panel.boiler_type.value,
             "dhw": boiler.dhw.value,

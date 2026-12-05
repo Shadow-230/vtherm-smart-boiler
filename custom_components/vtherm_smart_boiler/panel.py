@@ -83,7 +83,16 @@ async def _async_serve(hass: HomeAssistant) -> str:
         )
         data["served"] = True
     version = await hass.async_add_executor_job(module_version)
+    data["version"] = version
     return f"{STATIC_URL}/{PANEL_MODULE}?v={version}"
+
+
+def served_version(hass: HomeAssistant) -> str | None:
+    """The version of the page this run serves, as its address carries it; ``None`` before it is
+    served. A page still open from before an update runs an older one, and says so (the owner,
+    2026-12-05)."""
+    version = hass.data.get(_DATA, {}).get("version")
+    return version if isinstance(version, str) else None
 
 
 async def async_show_panel(hass: HomeAssistant, entry: ConfigEntry) -> bool:
