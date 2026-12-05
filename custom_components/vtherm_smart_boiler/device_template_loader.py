@@ -16,8 +16,9 @@ setup and options forms, and before an entry's migration. A route no checked fil
 file failed or is missing, two files give it, or the read failed — monitors only: control is
 neither offered nor started for it, and a control that held the boiler hands it back. What the
 forms ask comes from the file too (T5): the interface's own fields, the writable entity's write
-types, its hand-back default and its ticks, the signals step's hint. The rest is still the code's
-own (the plan's T5 to T8).
+types, its hand-back default and its ticks, the signals step's hint, and the entities the signals'
+panels suggest — a route no checked file gives suggests none. The rest is still the code's own
+(the plan's T6 to T8).
 """
 
 from __future__ import annotations
@@ -157,7 +158,7 @@ _READINGS = {
     },
 }
 _SUGGEST = {
-    vol.Optional("by", default="none"): _words(dt.SUGGEST_BY),
+    vol.Optional("by", default=dt.NO_SUGGESTION): _words(dt.SUGGEST_BY),
     vol.Optional("keys"): {
         _SLUG: vol.Any(_SLUG, {vol.Required("domain"): _SLUG, vol.Required("key"): _TEXT})
     },

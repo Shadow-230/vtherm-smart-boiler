@@ -436,6 +436,12 @@ def test_the_labels_a_route_suggests_from() -> None:
     assert dt.suggested_labels(GATEWAY["access"][0]) == {}
 
 
+def test_the_keys_a_route_suggests_by() -> None:
+    assert dt.suggested_keys(GATEWAY["access"][0]) == {"flame": ("binary_sensor", "flame_on")}
+    assert dt.suggested_keys(GATEWAY["access"][1]) == {}
+    assert dt.SUGGEST_BY == {dt.BY_UNIQUE_ID, dt.BY_TOPIC, dt.NO_SUGGESTION}
+
+
 @pytest.mark.parametrize(
     ("topic", "fields"),
     [

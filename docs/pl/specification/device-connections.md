@@ -4,12 +4,12 @@
 
 Status: aktualny. **Wtyczka używa tych plików w części.** Czyta je i sprawdza przy starcie. Bierze
 z nich to, co potrafi każde połączenie: jego tryby sterowania, klasę kotła, topologie i ścieżkę
-zapisu. Formularze biorą z nich to, o co pytają: pola interfejsu, typy zapisu i oddanie kotła dla
-zapisywalnej encji, pola do zaznaczenia i podpowiedź w kroku sygnałów. Podpowiedzi encji
-w formularzach, ustawienia bezpieczeństwa, zapis i odczyty wciąż biorą te same fakty z jej kodu,
-a test pilnuje, by każdy plik był z nimi zgodny. Ten dokument pokazuje pliki urządzenie po
-urządzeniu ([plan](../../en/development/plans/plan-device-templates-2.md)). Nazwy i wartości są po
-angielsku w każdym języku.
+zapisu. Formularze biorą z nich to, o co pytają, i to, co podpowiadają: pola interfejsu, typy
+zapisu i oddanie kotła dla zapisywalnej encji, pola do zaznaczenia, podpowiedź w kroku sygnałów
+i encje podpowiadane w panelach sygnałów. Ustawienia bezpieczeństwa, zapis i odczyty wciąż biorą
+te same fakty z jej kodu, a test pilnuje, by każdy plik był z nimi zgodny. Ten dokument pokazuje
+pliki urządzenie po urządzeniu ([plan](../../en/development/plans/plan-device-templates-2.md)).
+Nazwy i wartości są po angielsku w każdym języku.
 
 ## 1. Trzy warstwy
 
@@ -130,7 +130,7 @@ a nie do sposobu podłączenia.
 | `readings.listen_prefix` | tekst z `{pole}` | temat MQTT, pod którym urządzenie raportuje |
 | `readings.listen` | sygnał: temat; albo `"*"`: lista tematów | tematy pod tym przedrostkiem, których wtyczka słucha, by wiedzieć, kiedy urządzenie ostatnio raportowało; `"*"`: jedna wiadomość zgłasza wszystkie sygnały |
 | `readings.repeat_warning` | `platform`, `after_s` | czujnik tej platformy, który nie powtarza niezmienionej wartości w ciągu `after_s`, jest wskazywany użytkownikowi |
-| `suggest.by` | `registry_unique_id`, `mqtt_topic`, `none`; pominięte: `none` | jak formularz podpowiada encje: po unikalnych ID integracji albo po temacie MQTT |
+| `suggest.by` | `registry_unique_id`, `mqtt_topic`, `none`; pominięte: `none` | jak formularz podpowiada encje: po unikalnych ID, które integracja OpenTherm Gateway nadaje encjom swojej jednej ustawionej bramki (`<gateway>-boiler-<key>`), albo po temacie MQTT. Pole, którego formularz sygnałów nie ma, nie jest podpowiadane |
 | `suggest.keys` | pole: `{domain, key}`; albo pole: sygnał | przy `registry_unique_id`: domena encji i końcówka unikalnego ID dla każdego pola; przy `mqtt_topic`: jeszcze jedno pole, czytane z tematu tego sygnału. Każdy sygnał z `listen` jest podpowiadany po własnym temacie |
 | `suggest.last_domains` | pole: domeny | encje tych domen są podpowiadane tylko tam, gdzie żadna inna encja nie czyta tego tematu |
 | `texts.hint` | klucz tłumaczenia wyboru, `selector.<nazwa>.options.<wybór>` | podpowiedź w kroku sygnałów |

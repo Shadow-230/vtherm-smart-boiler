@@ -16,6 +16,7 @@ from custom_components.vtherm_smart_boiler.control_config import (
     ConnectionForm,
     ControlMode,
     HandBack,
+    Suggestions,
     Topology,
     WritePath,
     boiler_class_for,
@@ -2921,11 +2922,20 @@ def test_ems_esp_with_a_heating_switch_uses_it() -> None:
 
 def test_the_forms_take_their_answers_from_the_device_files() -> None:
     """The interface's own fields, the writable entity's write types — which are fixed — and its
-    hand-back, the ticks to confirm and the signals step's hint, as the shipped files give them.
-    The write types and the hand-back are the writable entity's form's: none for a connection
-    that writes another way."""
+    hand-back, the ticks to confirm, the signals step's hint and how its panels suggest the
+    device's entities, as the shipped files give them. The write types and the hand-back are the
+    writable entity's form's: none for a connection that writes another way."""
     hint = "selector.signal_hint.options."
-    assert {connection: connection_form(connection) for connection in Connection} == {
+    forms = {connection: connection_form(connection) for connection in Connection}
+    # The suggestions' tables are test_device_templates.py's.
+    finders = {
+        Connection.OPENTHERM_GW: "registry_unique_id",
+        Connection.OTGW_MQTT: "mqtt_topic",
+    }
+    assert {c: form and form.suggest.by for c, form in forms.items()} == {
+        c: finders.get(c, "none") for c in Connection
+    }
+    assert {c: form and replace(form, suggest=Suggestions()) for c, form in forms.items()} == {
         Connection.OPENTHERM_GW: ConnectionForm(("gateway_id",), hint=f"{hint}opentherm_gw"),
         Connection.OTGW_MQTT: ConnectionForm(("mqtt_top", "mqtt_node"), hint=f"{hint}otgw_mqtt"),
         Connection.ESPHOME: ConnectionForm(

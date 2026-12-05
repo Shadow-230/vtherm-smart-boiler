@@ -35,9 +35,10 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 # The OTGW firmware's topic, under ``<top>/value/<node>/``, for each boiler signal it publishes:
-# an OpenTherm ID's label (``OTGW-Core.h``), or a status bit of ID 0 (``OTGW-Core.ino``). The one
-# copy of the labels: the report times here (``otgw_topics``) and the signals form's suggestions
-# (``config_flow.OTGW_MQTT_SIGNALS``, a view of it) both read it — never a second table.
+# an OpenTherm ID's label (``OTGW-Core.h``), or a status bit of ID 0 (``OTGW-Core.ino``). The report
+# times here (``otgw_topics``) read it; the signals form's suggestions read the OTGW device file's
+# ``readings.listen`` (T5), and a test keeps the two equal until the report times read the file's
+# list too (the plan's T8).
 OTGW_TOPICS: Mapping[Signal, str] = MappingProxyType(
     {
         Signal.FLAME: "flame",  # the boiler's status bit

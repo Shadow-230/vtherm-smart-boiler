@@ -4,7 +4,7 @@ own tables and constants say today — the ones the later steps replace —, so 
 apart. A file the check refuses, or cannot read, is left out and told. The cards in
 ``device-connections.md``, in English and in Polish, show each file as it is. T4: what a
 connection can do — its modes, class, topologies and write path — is the file's, as T2 recorded
-it."""
+it. T5: what the forms ask and suggest is the file's."""
 
 from __future__ import annotations
 
@@ -33,6 +33,7 @@ from custom_components.vtherm_smart_boiler.control_config import (
     Connection,
     ControlMode,
     ControlOptions,
+    Suggestions,
     Topology,
     WritePath,
     _off_setpoint,
@@ -257,24 +258,34 @@ def test_safety_ticks_and_hints(connection: Connection) -> None:
 
 
 def test_the_gateway_suggestions() -> None:
-    """``GATEWAY_SIGNALS``: the integration's entities by unique ID."""
+    """The integration's entities by unique ID: the forms find them by the file's keys (T5),
+    each a field of the signals' form."""
     _template, route = _route(Connection.OPENTHERM_GW)
-    assert route["suggest"]["by"] == "registry_unique_id"
+    form = connection_form(Connection.OPENTHERM_GW)
+    assert form is not None
+    assert route["suggest"]["by"] == form.suggest.by == "registry_unique_id"
     keys = {field: (k["domain"], k["key"]) for field, k in route["suggest"]["keys"].items()}
-    assert keys == dict(flow.GATEWAY_SIGNALS)
+    assert dict(form.suggest.keys) == keys
     assert set(keys) <= set(flow.SIGNAL_FIELDS)
 
 
 def test_the_otgw_firmware_suggestions_and_topics_are_one_list() -> None:
-    """``OTGW_TOPICS``, ``OTGW_MQTT_SIGNALS``, ``_SUGGESTED_LAST``: one topic list (decision 4
-    of 2026-11-30) the report times listen to and the suggestions read."""
+    """One topic list (decision 4 of 2026-11-30): the forms suggest by the topics the file
+    listens to (T5) — every signal by its own, the hot-water setpoint's control by the
+    setpoint's —, under the file's prefix, with the file's domains last; the report times
+    listen to the same topics (``OTGW_TOPICS`` until T8, ``test_the_topics_listened_to``)."""
     _template, route = _route(Connection.OTGW_MQTT)
+    form = connection_form(Connection.OTGW_MQTT)
+    assert form is not None
     listen = dict(route["readings"]["listen"])
     assert listen == {signal.value: label for signal, label in OTGW_TOPICS.items()}
-    assert dt.suggested_labels(route) == dict(flow.OTGW_MQTT_SIGNALS)
-    assert set(dt.suggested_labels(route)) <= set(flow.SIGNAL_FIELDS)
+    assert form.suggest.by == "mqtt_topic"
+    assert form.suggest.prefix == route["readings"]["listen_prefix"]
+    extra = {field: listen[signal] for field, signal in route["suggest"]["keys"].items()}
+    assert dict(form.suggest.labels) == listen | extra
+    assert set(dict(form.suggest.labels)) <= set(flow.SIGNAL_FIELDS)
     last = {field: tuple(domains) for field, domains in route["suggest"]["last_domains"].items()}
-    assert last == dict(flow._SUGGESTED_LAST)
+    assert dict(form.suggest.last_domains) == last
 
 
 @pytest.mark.parametrize("connection", CONNECTIONS)
@@ -283,6 +294,9 @@ def test_no_other_connection_suggests(connection: Connection) -> None:
         return
     _template, route = _route(connection)
     assert route.get("suggest", {}).get("by", "none") == "none"
+    form = connection_form(connection)
+    assert form is not None
+    assert form.suggest == Suggestions()
 
 
 # --- Safety parameters (the plan's T6) ----------------------------------------------------------

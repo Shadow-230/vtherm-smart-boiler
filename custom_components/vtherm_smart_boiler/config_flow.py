@@ -135,6 +135,7 @@ from .control_config import (
     ControlMode,
     ControlOptions,
     HandBack,
+    Suggestions,
     ThermostatKind,
     Topology,
     ValueEffect,
@@ -167,6 +168,7 @@ from .core.alarms import (
     FLUE_GAS_CONDENSING_BAND,
 )
 from .core.curve import HeatingCurve, curve_of
+from .core.device_template import BY_TOPIC, BY_UNIQUE_ID, topic_fields
 from .core.guards import WriteType
 from .core.installation import (
     BoilerClass,
@@ -188,7 +190,6 @@ from .transport.entities import (
     through_cloud,
     unitless,
 )
-from .transport.mqtt_reports import OTGW_TOPICS
 from .units import (
     FAHRENHEIT,
     format_temperature,
@@ -1036,50 +1037,20 @@ def apply_mode(options: dict[str, Any], user_input: dict[str, Any]) -> None:
         options[CONTROL] = {**control, OFF_SETPOINT: user_input[OFF_SETPOINT]}
 
 
-# The OpenTherm Gateway integration's own entities, by its unique IDs ``<gateway>-boiler-<key>``
-# (Home Assistant 2026.9.3, ``opentherm_gw/entity.py``; the keys are pyotgw's): its boiler device's,
-# never its thermostat device's, which show what the thermostat sees (I6, decision 2).
-GATEWAY_SIGNALS: Mapping[str, tuple[str, str]] = {
-    "flame": ("binary_sensor", "slave_flame_on"),
-    "flow": ("sensor", "ch_water_temp"),
-    "return": ("sensor", "return_water_temp"),
-    "modulation": ("sensor", "relative_mod_level"),
-    "dhw_active": ("binary_sensor", "slave_dhw_active"),
-    "pressure": ("sensor", "ch_water_pressure"),
-    "low_pressure_fault": ("binary_sensor", "slave_low_water_pressure"),
-    "fault_indication": ("binary_sensor", "slave_fault_indication"),
-    "ch_active": ("binary_sensor", "slave_ch_active"),
-    # I14.20: hot water — its temperature and setpoint as the boiler reports them, and hot water
-    # enabled as the gateway passes it to the boiler (pyotgw 2.2.3's keys).
-    "dhw_temperature": ("sensor", "dhw_temp"),
-    "dhw_setpoint": ("sensor", "dhw_setpoint"),
-    "dhw_enabled": ("binary_sensor", "master_dhw_enabled"),
-    # The read-backs (I8.5b): what the gateway sends the boiler, on its boiler device.
-    "ch_setpoint": ("sensor", "control_setpoint"),
-    CH_ENABLED: ("binary_sensor", "master_ch_enabled"),
-}
-# I14.6 (N4): the OTGW firmware's value label for each field, under <top>/value/<node>/ — a view
-# of the one table the report times read too (``transport.mqtt_reports.OTGW_TOPICS``), never a
-# copy: each signal's field its signal's label; and, I14.20, a writable entity that reads the
-# boiler's hot-water setpoint — the user's own, else the firmware's own "DHW Control" climate (its
-# discovery, mqtt_configuratie.cpp: TdhwSet its target, SW= its command).
-OTGW_MQTT_SIGNALS: Mapping[str, str] = MappingProxyType(
-    {signal.value: label for signal, label in OTGW_TOPICS.items()}
-    | {DHW_SETPOINT_CONTROL: OTGW_TOPICS[Signal.DHW_SETPOINT]}
-)
-# I14.20: domains suggested only where no entity of the field's other domains reads the topic —
-# the firmware's climate, where the user has no writable entity of their own.
-_SUGGESTED_LAST: Mapping[str, tuple[str, ...]] = {DHW_SETPOINT_CONTROL: ("climate",)}
-
-
-def mqtt_entities(hass: HomeAssistant, top: object, node: object) -> dict[str, str]:
-    """I14.6 (N4): the entities the OTGW firmware's value topics feed, for each field — read from
-    the MQTT integration's debug data, the only place Home Assistant keeps an entity's topics.
-    It is not a public interface: anything unexpected there gives no suggestion, never an
-    error; the user picks the entities either way. None without the topic and node."""
-    if not (isinstance(top, str) and isinstance(node, str) and top and node):
+def mqtt_entities(
+    hass: HomeAssistant, suggest: Suggestions, setup: Mapping[str, Any]
+) -> dict[str, str]:
+    """I14.6 (N4): the entities the device's MQTT topics feed, for each field — the topics its
+    device file suggests by (T5: the one list the device's reports are listened to on), under
+    the prefix its setup fields fill in — read from the MQTT integration's debug data, the only
+    place Home Assistant keeps an entity's topics. It is not a public interface: anything
+    unexpected there gives no suggestion, never an error; the user picks the entities either
+    way. None without every field the prefix names; none for a field the form does not have."""
+    named = topic_fields(suggest.prefix)
+    given = {name: setup.get(name) for name in named or ()}
+    if named is None or not all(isinstance(value, str) and value for value in given.values()):
         return {}
-    base = f"{top.strip('/')}/value/{node.strip('/')}/"
+    base = suggest.prefix.format_map({name: str(value).strip("/") for name, value in given.items()})
     try:
         entities = hass.data["mqtt"].debug_info_entities
         topics = {
@@ -1089,16 +1060,22 @@ def mqtt_entities(hass: HomeAssistant, top: object, node: object) -> dict[str, s
         }
     except Exception:  # an internal shape of another version: no suggestion
         return {}
+    # I14.20: domains suggested only where no entity of the field's other domains reads the
+    # topic — the OTGW firmware's own "DHW Control" climate, where the user has no writable
+    # entity of their own.
+    suggested_last = dict(suggest.last_domains)
     found: dict[str, str] = {}
-    for field_name, label in OTGW_MQTT_SIGNALS.items():
+    for field_name, label in suggest.labels:
+        if field_name not in SIGNAL_FIELDS:
+            continue
         # Only the entities the field takes: the firmware's climates read the same topics.
         domains = _listed(SIGNAL_FIELDS[field_name][0]["domain"])
         feeding = sorted(
             e
             for e, subscribed in topics.items()
-            if f"{base}{label}" in subscribed and e.split(".", 1)[0] in domains
+            if f"{base}/{label}" in subscribed and e.split(".", 1)[0] in domains
         )
-        last = _SUGGESTED_LAST.get(field_name, ())
+        last = suggested_last.get(field_name, ())
         first = [e for e in feeding if e.split(".", 1)[0] not in last]
         feeding = first or feeding
         if len(feeding) == 1:  # more than one: nothing to suggest
@@ -1127,8 +1104,10 @@ def gateways_set_up(hass: HomeAssistant) -> tuple[list[str], set[str]]:
 
 
 def gateway_entities(hass: HomeAssistant, wanted: Mapping[str, tuple[str, str]]) -> dict[str, str]:
-    """The entities of the one OpenTherm Gateway set up and running, for each field; none where
-    there is no gateway or more than one, and none disabled."""
+    """The entities of the one OpenTherm Gateway set up and running, for each field, by the
+    unique IDs its integration gives them, ``<gateway>-boiler-<key>`` (Home Assistant 2026.9.3,
+    ``opentherm_gw/entity.py``): the field's domain and key as its device file suggests them
+    (T5). None where there is no gateway or more than one, and none disabled."""
     gateways = [
         entry
         for entry in hass.config_entries.async_entries(
@@ -3891,21 +3870,24 @@ class _Steps:
         return errors
 
     def _suggested(self, panel: str) -> dict[str, str]:
-        """The entities the connection names for a panel's signals (I6, decision 2): only where
-        none of the panel's own is mapped yet — one the user cleared beside another is not offered
-        again."""
+        """The entities the connection names for a panel's signals (I6, decision 2), found as its
+        device file says (T5): by the OpenTherm Gateway integration's unique IDs, or by the
+        device's MQTT topics; none where no checked file gives the connection. Only where none
+        of the panel's own is mapped yet — one the user cleared beside another is not offered
+        again —, and only the panel's own fields."""
         hass: HomeAssistant = self.hass  # type: ignore[attr-defined]
         stored = _stored_signals(self.options)
         if any(key in stored for key in PANEL_SIGNALS[panel]):
             return {}
         connection = stored_connection(self.options)
+        form = None if connection is None else connection_form(connection)
+        suggest = Suggestions() if form is None else form.suggest
         found: dict[str, str] = {}
-        if connection is Connection.OPENTHERM_GW:
-            found = gateway_entities(hass, GATEWAY_SIGNALS)
-        elif connection is Connection.OTGW_MQTT:
-            boiler = _stored_boiler(self.options)
-            found = mqtt_entities(hass, boiler.get("mqtt_top"), boiler.get("mqtt_node"))
-        return {key: entity for key, entity in found.items() if SIGNAL_PANEL[key] == panel}
+        if suggest.by == BY_UNIQUE_ID:
+            found = gateway_entities(hass, dict(suggest.keys))
+        elif suggest.by == BY_TOPIC:
+            found = mqtt_entities(hass, suggest, _stored_boiler(self.options))
+        return {key: entity for key, entity in found.items() if SIGNAL_PANEL.get(key) == panel}
 
     async def _async_panel_placeholders(self) -> dict[str, str]:
         """A panel's description and its errors' words: Heating's hint, the other field of a

@@ -59,7 +59,14 @@ from .core.curve import (
     fit_slope_shift,
     outdoor_time_constant,
 )
-from .core.device_template import TRANSPORT_PATHS
+from .core.device_template import (
+    BY_TOPIC,
+    BY_UNIQUE_ID,
+    NO_SUGGESTION,
+    TRANSPORT_PATHS,
+    suggested_keys,
+    suggested_labels,
+)
 from .core.guards import HELD_REFRESH_S, GuardConfig, WriteType
 from .core.hand_back import DEVICE_TIMEOUT_BOUNDS_S, DEVICE_TIMEOUT_DEFAULT_S
 from .core.installation import (
@@ -247,15 +254,32 @@ ENTITY_TRANSPORT = "entity"  # the transport of the writable entity's form
 
 
 @dataclass(frozen=True, slots=True)
+class Suggestions:
+    """How the signals' panels find the connection's own entities to suggest (``suggest``, T5):
+    the finder (``by``) and its tables. By unique ID: each field's entity domain and the key that
+    ends its unique ID. By MQTT topic: the prefix the device reports under, its setup fields as
+    ``{field}``, and each field's topic under it — the one list the device's reports are
+    listened to on —, with the domains suggested for a field only where no entity of another
+    domain reads its topic. The default suggests nothing."""
+
+    by: str = NO_SUGGESTION
+    keys: tuple[tuple[str, tuple[str, str]], ...] = ()  # field, (domain, unique-ID key)
+    prefix: str = ""
+    labels: tuple[tuple[str, str], ...] = ()  # field, its topic under the prefix
+    last_domains: tuple[tuple[str, tuple[str, ...]], ...] = ()  # field, domains
+
+
+@dataclass(frozen=True, slots=True)
 class ConnectionForm:
     """What the setup and options forms take from a connection's checked device file (T5): the
     interface form's own fields (``setup_fields``: the gateway, the MQTT topics); on the
     writable entity's form, the write types it starts from (``write_type``, ``ch_write_type``)
     and those it does not ask (``fixed``: the device fixes them), the hand-back method it
     starts from and the device's timeout for the timeout method; the ticks the user must
-    confirm before control (decision 3); the translation key of the signals step's hint. The
-    write types and the hand-back are the writable entity's form's: a connection that writes
-    another way leaves them unknown. The defaults: nothing known — the user declares it."""
+    confirm before control (decision 3); the translation key of the signals step's hint; how
+    the signals' panels suggest the device's own entities. The write types and the hand-back
+    are the writable entity's form's: a connection that writes another way leaves them unknown.
+    The defaults: nothing known — the user declares it."""
 
     setup_fields: tuple[str, ...] = ()
     write_type: WriteType = WriteType.UNKNOWN
@@ -265,6 +289,7 @@ class ConnectionForm:
     hand_back_timeout_s: float | None = None
     must_confirm: tuple[str, ...] = ()
     hint: str | None = None
+    suggest: Suggestions = Suggestions()
 
 
 @dataclass(frozen=True, slots=True)
@@ -303,10 +328,11 @@ def abilities_from_file(
 
 
 def form_from_file(behaviour: Mapping[str, Any], route: Mapping[str, Any]) -> ConnectionForm:
-    """What the forms take from a route's checked device file (T5): the route's setup fields and
-    hint, the device's ticks; and, for a route that writes through an entity, the device's write
-    types — fixed where the file says so — and its hand-back, where the form offers it (the
-    check refuses a gateway's or a relay's own hand-back on a route that controls)."""
+    """What the forms take from a route's checked device file (T5): the route's setup fields,
+    hint and suggestions, the device's ticks; and, for a route that writes through an entity,
+    the device's write types — fixed where the file says so — and its hand-back, where the form
+    offers it (the check refuses a gateway's or a relay's own hand-back on a route that
+    controls)."""
     texts = route.get("texts") or {}
     found = ConnectionForm(
         setup_fields=tuple(str(key) for key in route.get("setup_fields", ())),
@@ -314,6 +340,7 @@ def form_from_file(behaviour: Mapping[str, Any], route: Mapping[str, Any]) -> Co
             str(key) for key in (behaviour.get("safety") or {}).get("must_confirm", ())
         ),
         hint=None if texts.get("hint") is None else str(texts["hint"]),
+        suggest=suggestions_from_file(route),
     )
     if route["transport"]["type"] != ENTITY_TRANSPORT:
         return found
@@ -381,6 +408,28 @@ def connection_topologies(connection: Connection) -> frozenset[Topology]:
     """The topologies the connection takes; none where no checked file gives it."""
     abilities = connection_abilities(connection)
     return frozenset() if abilities is None else abilities.topologies
+
+
+def suggestions_from_file(route: Mapping[str, Any]) -> Suggestions:
+    """How a route's checked device file suggests the device's entities (T5): by unique ID, its
+    keys; by MQTT topic, the topics it listens to under its prefix — every signal by its own, an
+    extra field by its signal's — and the domains suggested last; else nothing."""
+    suggest = route.get("suggest") or {}
+    by = suggest.get("by", NO_SUGGESTION)
+    if by == BY_UNIQUE_ID:
+        return Suggestions(BY_UNIQUE_ID, keys=tuple(suggested_keys(route).items()))
+    if by != BY_TOPIC:
+        return Suggestions()
+    last = suggest.get("last_domains") or {}
+    return Suggestions(
+        BY_TOPIC,
+        prefix=str((route.get("readings") or {}).get("listen_prefix", "")),
+        labels=tuple(suggested_labels(route).items()),
+        last_domains=tuple(
+            (str(field), tuple(str(domain) for domain in domains))
+            for field, domains in last.items()
+        ),
+    )
 
 
 def connection_form(connection: Connection) -> ConnectionForm | None:

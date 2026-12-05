@@ -377,6 +377,17 @@ def test_signals_that_cannot_work_are_not_asked() -> None:
     assert "boiler_power" in asked(relay, {})
 
 
+def firmware_entities(hass: HomeAssistant, top: object, node: object) -> dict[str, str]:
+    """The entities the OTGW firmware's MQTT topics feed under the topic and node answered, as
+    its device file suggests them (T5)."""
+    from custom_components.vtherm_smart_boiler.config_flow import mqtt_entities
+    from custom_components.vtherm_smart_boiler.control_config import Connection, connection_form
+
+    form = connection_form(Connection.OTGW_MQTT)
+    assert form is not None
+    return mqtt_entities(hass, form.suggest, {"mqtt_top": top, "mqtt_node": node})
+
+
 async def test_the_firmwares_entities_are_suggested_from_its_topics(
     hass: HomeAssistant, entities: dict[str, str]
 ) -> None:
@@ -385,8 +396,6 @@ async def test_the_firmwares_entities_are_suggested_from_its_topics(
     suggests nothing. Read from MQTT's debug data: where it is not there, nothing is suggested,
     and the form opens as ever."""
     from types import SimpleNamespace
-
-    from custom_components.vtherm_smart_boiler.config_flow import mqtt_entities
 
     base = "OTGW/value/otgw-1/"
     debug = {
@@ -397,15 +406,15 @@ async def test_the_firmwares_entities_are_suggested_from_its_topics(
         "sensor.elsewhere": {"subscriptions": {"other/value/x/Toutside": 1}},
     }
     hass.data["mqtt"] = SimpleNamespace(debug_info_entities=debug)
-    assert mqtt_entities(hass, "OTGW/", "otgw-1") == {
+    assert firmware_entities(hass, "OTGW/", "otgw-1") == {
         "flow": "sensor.boiler_water",
         "flame": "binary_sensor.flame",
     }
-    assert mqtt_entities(hass, "OTGW", None) == {}  # no node answered yet
+    assert firmware_entities(hass, "OTGW", None) == {}  # no node answered yet
     hass.data["mqtt"] = SimpleNamespace()  # another version's shape
-    assert mqtt_entities(hass, "OTGW", "otgw-1") == {}
+    assert firmware_entities(hass, "OTGW", "otgw-1") == {}
     del hass.data["mqtt"]
-    assert mqtt_entities(hass, "OTGW", "otgw-1") == {}
+    assert firmware_entities(hass, "OTGW", "otgw-1") == {}
 
 
 async def test_the_firmwares_hot_water_entities_are_suggested_past_its_climates(
@@ -416,8 +425,6 @@ async def test_the_firmwares_hot_water_entities_are_suggested_past_its_climates(
     so "hot water active" is suggested beside it too; a number of the user's whose state is
     TdhwSet is the setpoint's control."""
     from types import SimpleNamespace
-
-    from custom_components.vtherm_smart_boiler.config_flow import mqtt_entities
 
     base = "OTGW/value/otgw-1/"
     climate = {f"{base}{label}": 1 for label in ("Tdhw", "TdhwSet", "domestichotwater")}
@@ -430,7 +437,7 @@ async def test_the_firmwares_hot_water_entities_are_suggested_past_its_climates(
         "binary_sensor.dhw": {"subscriptions": {f"{base}domestichotwater": 1}},
     }
     hass.data["mqtt"] = SimpleNamespace(debug_info_entities=debug)
-    assert mqtt_entities(hass, "OTGW", "otgw-1") == {
+    assert firmware_entities(hass, "OTGW", "otgw-1") == {
         "dhw_active": "binary_sensor.dhw",
         "dhw_temperature": "sensor.tdhw",
         "dhw_setpoint": "sensor.tdhwset",
@@ -439,7 +446,9 @@ async def test_the_firmwares_hot_water_entities_are_suggested_past_its_climates(
     }
     # Without a writable entity of the user's that reads TdhwSet: the firmware's own climate.
     del debug["number.dhw_setpoint"]
-    assert mqtt_entities(hass, "OTGW", "otgw-1")["dhw_setpoint_control"] == "climate.dhw_control"
+    assert (
+        firmware_entities(hass, "OTGW", "otgw-1")["dhw_setpoint_control"] == "climate.dhw_control"
+    )
 
 
 async def test_the_firmwares_flue_gas_is_suggested_too(hass: HomeAssistant) -> None:
@@ -447,11 +456,9 @@ async def test_the_firmwares_flue_gas_is_suggested_too(hass: HomeAssistant) -> N
     every other signal the firmware publishes: the form's labels are the reports' own."""
     from types import SimpleNamespace
 
-    from custom_components.vtherm_smart_boiler.config_flow import mqtt_entities
-
     debug = {"sensor.exhaust": {"subscriptions": {"OTGW/value/otgw-1/Texhaust": 1}}}
     hass.data["mqtt"] = SimpleNamespace(debug_info_entities=debug)
-    assert mqtt_entities(hass, "OTGW", "otgw-1") == {"flue_gas": "sensor.exhaust"}
+    assert firmware_entities(hass, "OTGW", "otgw-1") == {"flue_gas": "sensor.exhaust"}
 
 
 # The OTGW firmware 1.7.5's labels, as its sources spell them (research/diy/otgw-firmware/v1.7.5:
@@ -477,30 +484,33 @@ FIRMWARE_LABELS = {
 
 
 async def test_the_firmwares_labels_are_one_table(hass: HomeAssistant) -> None:
-    """The OTGW firmware's value labels are written once (``mqtt_reports.OTGW_TOPICS``), the
-    firmware's own: the report times and the signals form's suggestions read the same label for
-    every signal — the suggestions' table a view of the reports' one, the hot-water setpoint's
-    control taking the setpoint's — and no other module of the plugin spells a label, so a second
-    table cannot come back and drift from the first."""
+    """The OTGW firmware's value labels are the firmware's own, and the report times and the
+    signals form's suggestions read the same label for every signal — the suggestions the
+    device file's list (T5), the one the report times listen to (``mqtt_reports.OTGW_TOPICS``
+    until T8), the hot-water setpoint's control taking the setpoint's — and no other module of
+    the plugin spells a label, so a second table cannot come back and drift from the first."""
     import ast
     from pathlib import Path
 
-    from custom_components.vtherm_smart_boiler.config_flow import OTGW_MQTT_SIGNALS
     from custom_components.vtherm_smart_boiler.const import DHW_SETPOINT_CONTROL
+    from custom_components.vtherm_smart_boiler.control_config import Connection, connection_form
     from custom_components.vtherm_smart_boiler.transport import mqtt_reports
     from custom_components.vtherm_smart_boiler.transport.mqtt_reports import (
         OTGW_TOPICS,
         otgw_topics,
     )
 
+    form = connection_form(Connection.OTGW_MQTT)
+    assert form is not None
+    suggested = dict(form.suggest.labels)
     assert dict(OTGW_TOPICS) == FIRMWARE_LABELS
     heard = otgw_topics("OTGW", "otgw-1", list(Signal))
     assert len(heard) == len(OTGW_TOPICS)  # one topic per signal: no label shared
-    assert set(OTGW_MQTT_SIGNALS) == {s.value for s in OTGW_TOPICS} | {DHW_SETPOINT_CONTROL}
+    assert set(suggested) == {s.value for s in OTGW_TOPICS} | {DHW_SETPOINT_CONTROL}
     for signal, label in OTGW_TOPICS.items():
         assert heard[f"OTGW/value/otgw-1/{label}"] == {signal}
-        assert OTGW_MQTT_SIGNALS[signal.value] == label
-    assert OTGW_MQTT_SIGNALS[DHW_SETPOINT_CONTROL] == OTGW_TOPICS[Signal.DHW_SETPOINT]
+        assert suggested[signal.value] == label
+    assert suggested[DHW_SETPOINT_CONTROL] == OTGW_TOPICS[Signal.DHW_SETPOINT]
     # No label spelled anywhere else in the plugin (the flame's is its signal's name as well).
     package = Path(mqtt_reports.__file__).parents[1]
     labels = set(OTGW_TOPICS.values()) - {signal.value for signal in Signal}
@@ -5240,6 +5250,95 @@ async def test_the_signals_hint_is_the_device_files(
     await hass.async_block_till_done()
 
 
+def _gateway_suggests_otherwise(files: dict[str, Any]) -> None:
+    """The gateway's file suggests the flame by another key, and the flow water by none."""
+    keys = files["otgw.yaml"]["access"][0]["suggest"]["keys"]
+    keys["flame"] = {"domain": "binary_sensor", "key": "burner_on"}
+    del keys["flow"]
+
+
+async def test_the_suggestions_follow_the_device_file(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """T5: the signals' panels suggest the entities the connection's device file names — a key
+    changed, or a field left out, the suggestions follow; a connection no checked file gives
+    suggests nothing."""
+    await _device_files(hass, tmp_path, monkeypatch, _gateway_suggests_otherwise)
+    loaded_gateway(hass, "gw")
+    gateway_entity(hass, "gw", "binary_sensor", "slave_flame_on")
+    flame = gateway_entity(hass, "gw", "binary_sensor", "burner_on")
+    gateway_entity(hass, "gw", "sensor", "ch_water_temp")
+    returned = gateway_entity(hass, "gw", "sensor", "return_water_temp")
+    result = await start_setup(hass, "opentherm_gw", "full")
+    result = await step(hass, result, {"name": "Boiler", "level": "simple"})
+    assert result["step_id"] == "heating"
+    assert suggested(result, "flame") == flame
+    assert suggested(result, "flow") is None
+    assert suggested(result, "return") == returned
+    hass.config_entries.flow.async_abort(result["flow_id"])
+    _form_changed("opentherm_gw", gone=True)
+    result = await start_setup(hass, "opentherm_gw")
+    result = await step(hass, result, {"name": "Boiler", "level": "simple"})
+    assert result["step_id"] == "heating"
+    assert suggested(result, "flame") is suggested(result, "return") is None
+    hass.config_entries.flow.async_abort(result["flow_id"])
+
+
+def _firmware_suggests_otherwise(files: dict[str, Any]) -> None:
+    """The firmware's file listens to the flow water on another topic, and puts no domain
+    last."""
+    route = files["otgw.yaml"]["access"][1]
+    route["readings"]["listen"]["flow"] = "Tflow"
+    del route["suggest"]["last_domains"]
+
+
+async def test_the_topic_suggestions_follow_the_device_file(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """T5, decision 4 of 2026-11-30: the firmware's entities are suggested by the topics its
+    device file listens to — one changed there, the suggestion follows —, and the domains it
+    puts last are the file's: none put last, two entities reading the hot-water setpoint
+    suggest nothing."""
+    from types import SimpleNamespace
+
+    from custom_components.vtherm_smart_boiler.device_template_loader import (
+        async_read_device_files,
+    )
+
+    await _device_files(hass, tmp_path, monkeypatch, _firmware_suggests_otherwise)
+    await async_read_device_files(hass)
+    base = "OTGW/value/otgw-1/"
+    debug = {
+        "sensor.old": {"subscriptions": {f"{base}Tboiler": 1}},
+        "sensor.new": {"subscriptions": {f"{base}Tflow": 1}},
+        "climate.dhw_control": {"subscriptions": {f"{base}TdhwSet": 1}},
+        "number.dhw_setpoint": {"subscriptions": {f"{base}TdhwSet": 1}},
+    }
+    hass.data["mqtt"] = SimpleNamespace(debug_info_entities=debug)
+    assert firmware_entities(hass, "OTGW", "otgw-1") == {"flow": "sensor.new"}
+
+
+async def test_a_topic_suggestion_takes_only_the_forms_fields(hass: HomeAssistant) -> None:
+    """T5: the finder by MQTT topic is the file's, whatever the device: a fixed prefix needs no
+    answer; a field the signals' form does not have is never suggested; a prefix that names
+    anything but fields, or a field not answered, suggests nothing."""
+    from dataclasses import replace
+    from types import SimpleNamespace
+
+    from custom_components.vtherm_smart_boiler.config_flow import mqtt_entities
+    from custom_components.vtherm_smart_boiler.control_config import Suggestions
+
+    debug = {"sensor.water": {"subscriptions": {"device/one/Tw": 1}}}
+    hass.data["mqtt"] = SimpleNamespace(debug_info_entities=debug)
+    labels = (("flow", "Tw"), ("no_such_field", "Tw"))
+    suggest = Suggestions("mqtt_topic", prefix="device/{node}", labels=labels)
+    assert mqtt_entities(hass, suggest, {"node": "one"}) == {"flow": "sensor.water"}
+    fixed = replace(suggest, prefix="device/one")
+    assert mqtt_entities(hass, fixed, {}) == {"flow": "sensor.water"}
+    assert mqtt_entities(hass, suggest, {"node": ""}) == {}
+    assert mqtt_entities(hass, replace(suggest, prefix="device/{node!r}"), {"node": "one"}) == {}
+
+
 @pytest.mark.parametrize(
     ("answers", "mode_asked", "expected_class"),
     [
@@ -5788,17 +5887,18 @@ def er_disabled_by_user() -> Any:
 async def test_nothing_is_suggested_without_exactly_one_gateway(hass: HomeAssistant) -> None:
     """Decision 2, negatives: no gateway, or two, suggest nothing; an entry from before the
     panels has no hint."""
-    from custom_components.vtherm_smart_boiler.config_flow import (
-        GATEWAY_SIGNALS,
-        gateway_entities,
-    )
+    from custom_components.vtherm_smart_boiler.config_flow import gateway_entities
+    from custom_components.vtherm_smart_boiler.control_config import Connection, connection_form
 
-    assert gateway_entities(hass, GATEWAY_SIGNALS) == {}
+    form = connection_form(Connection.OPENTHERM_GW)
+    assert form is not None
+    keys = dict(form.suggest.keys)  # as the gateway's device file names them (T5)
+    assert gateway_entities(hass, keys) == {}
     loaded_gateway(hass, "a")
     gateway_entity(hass, "a", "binary_sensor", "slave_flame_on")
-    assert set(gateway_entities(hass, GATEWAY_SIGNALS)) == {"flame"}
+    assert set(gateway_entities(hass, keys)) == {"flame"}
     loaded_gateway(hass, "b")
-    assert gateway_entities(hass, GATEWAY_SIGNALS) == {}
+    assert gateway_entities(hass, keys) == {}
 
 
 async def test_an_entry_from_before_the_panels_has_no_signal_hint(

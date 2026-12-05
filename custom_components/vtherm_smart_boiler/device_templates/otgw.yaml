@@ -1,7 +1,7 @@
 # The OpenTherm Gateway (OTGW): one device, two routes from Home Assistant.
 # The plugin takes from it what the connection can do: its modes, class, topologies and write
-# path; and what the forms ask: their fields, defaults, ticks and hint. The rest describes what
-# the code does today.
+# path; and what the forms ask and suggest: their fields, defaults, ticks, hint and suggestions.
+# The rest describes what the code does today.
 # Format and rules: docs/en/specification/device-connections.md.
 schema_version: 1
 id: otgw
@@ -56,7 +56,9 @@ access:
     readings:
       report_mode: periodic
       zero_rule: gateway
-    # The integration's own entities, by their unique IDs <gateway>-boiler-<key>.
+    # The integration's own entities, by their unique IDs <gateway>-boiler-<key> (Home Assistant
+    # 2026.9.3; the keys are pyotgw's): its boiler device's, never its thermostat device's,
+    # which show what the thermostat sees.
     suggest:
       by: registry_unique_id
       keys:
@@ -113,7 +115,8 @@ access:
         dhw_setpoint: TdhwSet
         dhw_enabled: dhw_enable
     # Every signal above, and the writable hot-water setpoint by the topic of the setpoint it
-    # reads; the firmware's own climate suggested only where no other entity reads that topic.
+    # reads; the firmware's own "DHW Control" climate (its discovery: TdhwSet its target, SW=
+    # its command) suggested only where no other entity reads that topic.
     suggest:
       by: mqtt_topic
       keys: {dhw_setpoint_control: dhw_setpoint}

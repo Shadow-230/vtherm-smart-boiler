@@ -4,12 +4,12 @@
 
 Status: current. **The plugin uses these files in part.** It reads and checks them at start. From
 them it takes what each connection can do: its control modes, its boiler class, its topologies and
-its write path. The forms take from them what they ask: the interface's fields, the writable
-entity's write types and hand-back, the ticks to confirm and the signals step's hint. The forms'
-suggestions, the safety settings, the writing and the readings still take the same facts from its
-code, and a test keeps each file equal to them. This document shows the files device by device
-([the plan](../development/plans/plan-device-templates-2.md)). Names and values are in English in
-every language.
+its write path. The forms take from them what they ask and suggest: the interface's fields, the
+writable entity's write types and hand-back, the ticks to confirm, the signals step's hint and
+the entities the signals' panels suggest. The safety settings, the writing and the readings still
+take the same facts from its code, and a test keeps each file equal to them. This document shows
+the files device by device ([the plan](../development/plans/plan-device-templates-2.md)). Names
+and values are in English in every language.
 
 ## 1. Three layers
 
@@ -128,7 +128,7 @@ installation, not to how it is connected.
 | `readings.listen_prefix` | text with `{field}` | the MQTT topic the device reports under |
 | `readings.listen` | signal: topic; or `"*"`: a list of topics | the topics under the prefix that the plugin listens to, to know when the device last reported; `"*"`: a message reports every signal |
 | `readings.repeat_warning` | `platform`, `after_s` | a sensor of that platform that does not repeat an unchanged value within `after_s` is named to the user |
-| `suggest.by` | `registry_unique_id`, `mqtt_topic`, `none`; left out: `none` | how the form suggests entities: by the integration's unique IDs, or by MQTT topic |
+| `suggest.by` | `registry_unique_id`, `mqtt_topic`, `none`; left out: `none` | how the form suggests entities: by the unique IDs the OpenTherm Gateway integration gives the entities of its one gateway set up (`<gateway>-boiler-<key>`), or by MQTT topic. A field the signals' form does not have is not suggested |
 | `suggest.keys` | field: `{domain, key}`; or field: signal | with `registry_unique_id`: each field's entity domain and unique ID ending; with `mqtt_topic`: one more field, read from that signal's topic. Every signal in `listen` is suggested by its own topic |
 | `suggest.last_domains` | field: domains | entities of these domains are suggested only where no other entity reads that topic |
 | `texts.hint` | a translation key of a choice, `selector.<name>.options.<choice>` | the hint on the signals step |
