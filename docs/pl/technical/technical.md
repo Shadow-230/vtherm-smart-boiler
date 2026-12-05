@@ -188,7 +188,14 @@ docs/                                     dokumentacja, osobny katalog na każdy
   i nadal są czytane;
   `vtherm_smart_boiler/burns` — palenia z ostatniej analizy monitora tak,
   jak je sklasyfikował (ogrzewanie, ciepła woda, nieznane), więc strona rysuje palenia samego
-  monitora; `vtherm_smart_boiler/journal` — dziennik (zob. [Stan trwały](#6-stan-trwały)), od
+  monitora; ze `start` i `end` (I18.1) zamiast nich palenia z zakresu czasu strony, w obrębie 8 dni
+  historii wtyczki i nigdy dalej niż teraz, wyliczone poza pętlą zdarzeń według tych samych reguł
+  (`core/daily.py` `summarize_window`), z użytym oknem, jego paleniami ogrzewania policzonymi tak,
+  jak liczy je podsumowanie dnia, i kafelkami karty Palnik, każdy funkcją własnego czujnika; okno
+  odwrócone, dłuższe niż historia albo poza nią jest odrzucane z własnym kodem, który strona podaje
+  własnymi słowami. Przy kilku dniach karta Palnik czyta podsumowania dni
+  (`vtherm_smart_boiler/days` z `since`) i dzisiejsze palenia do tej chwili (I18.4);
+  `vtherm_smart_boiler/journal` — dziennik (zob. [Stan trwały](#6-stan-trwały)), od
   podanej chwili, jeśli ją podano; `vtherm_smart_boiler/hot_water` (I14.20) — ładowania ciepłej
   wody kotła tak, jak `core/hot_water.py` czyta je z historii „ciepła woda aktywna” i temperatury
   ciepłej wody: ostatnie zakończone, trwające teraz, te od północy strony z ich czasem, a przy

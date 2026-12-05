@@ -186,7 +186,14 @@ docs/                                     the documentation, one folder per lang
   their clock hours; days kept before have none and still read;
   `vtherm_smart_boiler/burns` — the burns of the monitor's
   last analysis as it classified them (heating, hot water, unknown), so the page draws the
-  monitor's own; `vtherm_smart_boiler/journal` — the journal (see
+  monitor's own; with `start` and `end` (I18.1), those of the page's time range instead, within
+  the plugin's 8 days of history and never past now, worked out off the event loop by the same
+  rules (`core/daily.py` `summarize_window`), with the window used, its heating burns counted as a
+  day's summary counts them and the Burner tab's tiles, each by its sensor's own function; a
+  window reversed, longer than the history or outside it is refused with its own code, which the
+  page tells in its own words. Over several days the Burner tab reads the day summaries
+  (`vtherm_smart_boiler/days` with `since`) and today's burns so far (I18.4);
+  `vtherm_smart_boiler/journal` — the journal (see
   [Persistent state](#6-persistent-state)), from a moment on where one is given;
   `vtherm_smart_boiler/hot_water` (I14.20) — the boiler's hot-water charges as
   `core/hot_water.py` reads them from the history of "hot water active" and the hot-water

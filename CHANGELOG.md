@@ -18,6 +18,14 @@ are GitHub pre-releases.
   device, in `device_templates/` — seven files for the eight connections, the OpenTherm Gateway's
   two routes in one. The plugin reads and checks them at start. A file that fails its check raises
   a repair issue that names it. The cards in the connections document are now these files.
+- **Time ranges on the Boiler page:** above the Overview's chart and at the top of the Burner tab,
+  buttons pick the time shown — **Last 24 h** (the default, as before), **Today**, **Yesterday**,
+  **7 days**, or **Choose days**, from–to within the last 8 days, the days the plugin keeps its
+  history for. Both tabs show the same range. On the Overview, the chart and the **Burner
+  modulation** card follow it, and their titles say it. On the Burner tab, for a day or less, the
+  tiles and the burns are those of that time, worked out by the plugin with the monitor's own
+  rules; over several days, bars day by day show the heating starts, the short burns and the mean
+  burn, and a day picked shows its burns. Cards on a dashboard keep the last 24 h.
 
 ### Changed
 
