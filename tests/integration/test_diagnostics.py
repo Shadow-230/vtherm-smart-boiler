@@ -161,6 +161,7 @@ async def test_the_control_section_keeps_what_is_not_personal(
     # the power threshold not picked is not judged.
     called = result["zones_call"]
     assert called["thresholds"] == {"devices": 2, "power_w": None}
+    assert called["activation_delay_s"] == 0.0  # VT's own, left out of each wait
     (zone,) = called["zones"].values()
     assert (zone["call"]["answer"], zone["call"]["decided_by"]) == ("above", "devices")
     assert zone["call"]["from_demand"] == pytest.approx(0.5)

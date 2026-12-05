@@ -155,6 +155,9 @@ export interface ZoneCallInfo {
 export interface ZonesCall {
   devices: number | null;
   power_w: number | null;
+  /** VT's activation delay in seconds, left out of each wait (the owner, 2026-12-05); `null`
+   * where not known, absent from an older plugin. */
+  activation_delay_s?: number | null;
   zones: ZoneCallInfo[];
 }
 

@@ -8,6 +8,7 @@ import {
   thresholdRows,
   unjudgedThreshold,
   valueToSet,
+  waitDelay,
 } from "./thresholds";
 import type { HassEntity, Installation, ZoneCallInfo, ZonesCall } from "./types";
 
@@ -159,6 +160,17 @@ describe("the rooms that cannot start the boiler alone", () => {
     // A wait in the last 24 h alone counts too.
     const today = [zone("Porch", "from", { from_percent: 40, day: wait })];
     expect(roomsThatWaited(roomsNotAlone(judged({ devices: 2, power_w: 800, zones: today }))).waited).toHaveLength(1);
+  });
+
+  it("says how much of each wait VT's activation delay leaves out, only where it leaves some", () => {
+    expect(waitDelay(judged({ devices: 2, power_w: 800, activation_delay_s: 600, zones }))).toBe(600);
+    expect(waitDelay(judged({ devices: 2, power_w: 800, activation_delay_s: 0, zones }))).toBeNull();
+    expect(waitDelay(judged({ devices: 2, power_w: 800, activation_delay_s: null, zones }))).toBeNull();
+    expect(waitDelay(judged({ devices: 2, power_w: 800, zones }))).toBeNull(); // an older plugin
+    expect(waitDelay(judged(null))).toBeNull();
+    for (const language of ["en", "pl"]) {
+      expect(localize(language, "vt_thresholds.alone_delay", { delay: "10 min" })).toContain("10 min");
+    }
   });
 
   it("lists nothing without control or from an older plugin", () => {

@@ -521,6 +521,7 @@
     "alone_none_waited": "Żaden z nich ({count}) nie czekał przy pełnym grzaniu w ostatnich 7 dniach albo jego czas nie jest jeszcze znany.",
     "alone_show_all": "Pokaż wszystkie",
     "alone_show_fewer": "Pokaż mniej",
+    "alone_delay": "Każde czekanie liczone bez pierwszych {delay}: to opóźnienie aktywacji w VT, które VT zawsze odczekuje przed włączeniem kotła.",
     "none": "Wybierz dwa progi VT w ustawieniach wtyczki, w „Połączenie z Versatile Thermostat”, by widzieć je tutaj.",
     "settings": "Otwórz ustawienia wtyczki",
     "missing": "nie znaleziono",

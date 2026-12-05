@@ -2508,10 +2508,12 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         """I16.3: VT's two thresholds as read from the entities ``picked`` (by
         ``VT_THRESHOLD_FIELDS``' names: "devices", "power"), and each room's answer — can it call
         the boiler by itself — with its wait at full demand over the day and the week, from the
-        history kept. Information only, worked out when asked (the page, the diagnostics)."""
+        history kept, VT's activation delay left out of each wait (``vt_activation_delay``, 0
+        where not known). Information only, worked out when asked (the page, the diagnostics)."""
         picked = picked or {}
         thresholds = read_vt_thresholds(self.hass, picked.get("devices"), picked.get("power"))
-        return thresholds, judge_zones(self.link.zone_loads(), thresholds, self.history, now)
+        grace = self.link.activation_delay() or 0.0
+        return thresholds, judge_zones(self.link.zone_loads(), thresholds, self.history, now, grace)
 
     def control_now(self) -> ControlOptions:
         """The control options as they apply now: the curve's outdoor mean (I13.8) from the rooms

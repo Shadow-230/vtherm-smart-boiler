@@ -258,6 +258,40 @@ def test_no_wait_without_vts_call_or_the_zones_demand() -> None:
     assert wait_at_full_demand(nothing_known, called((5, False)), NOW - DAY, NOW) is None
 
 
+def test_vts_activation_delay_is_left_out_of_each_wait() -> None:
+    """The owner, 2026-12-05: VT waits its activation delay before it switches its helper on, so
+    the first ``grace_s`` of each unbroken wait is VT's own, not the room's. Two waits of 1 h and
+    10 min with a 15-min delay: 45 min counted, the short one not at all."""
+    found = wait_at_full_demand(
+        zone(on=[(10, 1.0)]),
+        called((10, False), (9, True), (5, False), (5 - 10 / 60, True)),
+        NOW - DAY,
+        NOW,
+        grace_s=15 * 60,
+    )
+    assert found == Wait(known_s=10 * H, full_s=10 * H, waiting_s=45 * 60)
+
+
+def test_a_wait_broken_by_a_gap_is_two_waits() -> None:
+    """An unknown stretch — the plugin not running — ends a wait: each part loses the delay, so
+    a gap counts less, never more."""
+    found = wait_at_full_demand(
+        zone(on=[(10, 1.0)]),
+        called((10, False), (9, None), (8, False), (7, True)),
+        NOW - DAY,
+        NOW,
+        grace_s=30 * 60,
+    )
+    assert found is not None
+    assert found.waiting_s == pytest.approx(2 * 30 * 60)
+    # Without a delay the wait is as before: both hours.
+    plain = wait_at_full_demand(
+        zone(on=[(10, 1.0)]), called((10, False), (9, None), (8, False), (7, True)), NOW - DAY, NOW
+    )
+    assert plain is not None
+    assert plain.waiting_s == 2 * H
+
+
 def test_each_zone_with_its_answer_and_its_wait_over_the_day_and_the_week() -> None:
     """Every zone given, in order, with its day and week; a zone the history does not hold has
     no wait."""
@@ -271,3 +305,7 @@ def test_each_zone_with_its_answer_and_its_wait_over_the_day_and_the_week() -> N
     assert floor.week == Wait(3 * DAY, 3 * DAY, 3 * DAY)
     assert office.call.answer is CallAnswer.FROM
     assert (office.day, office.week) == (None, None)
+    # VT's activation delay, where known, leaves its first minutes out of each wait.
+    delayed = zones_call([FLOOR], VtThresholds(devices=2, power_w=800.0), history, NOW, grace_s=600)
+    assert delayed[0].day == Wait(DAY, DAY, DAY)  # one wait, begun before the window
+    assert delayed[0].week == Wait(3 * DAY, 3 * DAY, 3 * DAY - 600)

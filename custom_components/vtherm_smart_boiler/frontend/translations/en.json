@@ -521,6 +521,7 @@
     "alone_none_waited": "None of them ({count}) waited at full heating in the last 7 days, or their wait is not known yet.",
     "alone_show_all": "Show all",
     "alone_show_fewer": "Show fewer",
+    "alone_delay": "Each wait leaves out its first {delay}: VT's activation delay, which VT always waits before it starts the boiler.",
     "none": "Pick VT's two thresholds in the plugin's settings, under “Link with Versatile Thermostat”, to see them here.",
     "settings": "Open the plugin's settings",
     "missing": "not found",

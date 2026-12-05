@@ -103,6 +103,13 @@ export function roomsThatWaited(rows: AloneRow[]): { waited: AloneRow[]; rest: A
   return { waited, rest: rows.filter((row) => !waited.includes(row)) };
 }
 
+/** VT's activation delay the waits leave out, in seconds; `null` where none is left out (not
+ * known, 0, or an older plugin). */
+export function waitDelay(installation: Installation): number | null {
+  const delay = installation.zones_call?.activation_delay_s;
+  return typeof delay === "number" && Number.isFinite(delay) && delay > 0 ? delay : null;
+}
+
 /** VT reads a threshold of 0 as off: it never lets anything call (VT 10.6.5,
  * `feature_central_boiler_manager.py`; `core/zone_call.py`). */
 export function thresholdOff(row: ThresholdRow): boolean {
