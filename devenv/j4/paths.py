@@ -19,6 +19,7 @@ sys.path.insert(0, __file__.rsplit("/", 1)[0])
 from options import VT_HELPER, VT_OFF_HOLD_S
 from run import (
     _NO_PLUGIN_DELAY,
+    LOWEST,
     SCENARIOS,
     ZONES,
     NotRun,
@@ -901,6 +902,301 @@ async def N8(r: Run):
         await r.sim("set_write_type", write_type="held")
 
 
+# --- T9: the entity instance as a device file describes its device ------------------------------
+#
+# A mode of the entity instance, not an instance of its own: the simulator follows one of the
+# plugin's device files in place (``boiler_sim.set_device``), and the entry is set up for that
+# device through the same forms (the options' "Boiler connection", "Boiler interface" and the
+# control device). Each scenario puts the instance's base back at its end, also when it stops
+# half-way (``_back_to_base``).
+
+EMS_ESP_FILE = "ems_esp"  # the plugin's device_templates/ems_esp.yaml
+ESPHOME_FILE = "esphome_opentherm"  # the plugin's device_templates/esphome_opentherm.yaml
+# What the ESPHome-like device starts from after a restart: its user's own setting (the user
+# guide's sample sets one), which no file holds — any value the plugin would not write.
+ESPHOME_INITIAL = 15.0
+READ_BACK = "sensor.boiler_sim_ch_setpoint"
+CH_ACTIVE = "binary_sensor.boiler_sim_ch_active"
+FLAME = "binary_sensor.boiler_sim_flame"
+# The entity instance's base, as setup_instance.py makes it (connection "another entity").
+BASE_ENTITY = {
+    "connection": {"connection": "other_entity"},
+    "interface": {},
+    "control_entity": {
+        "write_type": "held",
+        "ch_entity": CH_SWITCH,
+        "ch_write_type": "held",
+        "hand_back": "value",
+        "hand_back_value": 0,
+        "hand_back_value_effect": "own_control",
+        "own_room_controller": False,
+    },
+}
+SETTLE_LIMIT_S = 1200  # an owed hand-back settles within minutes; until then the form refuses
+
+
+def setpoint_writes(r: Run, since: float) -> list[tuple[float, float]]:
+    """Every write to the setpoint entity since ``since``, with its time."""
+    return [
+        (t, float(data.get("value")))
+        for t, domain, service, data in r.ha.calls
+        if t >= since
+        and domain == "number"
+        and service == "set_value"
+        and SETPOINT in _targets(data)
+    ]
+
+
+def _longest_gap(times: list[float], until: float) -> float | None:
+    """The longest time without a write, from the first one to ``until``."""
+    if not times:
+        return None
+    return max(b - a for a, b in pairwise([*times, until]))
+
+
+async def _device_file(r: Run, device: str, **data: Any) -> dict[str, Any]:
+    """The simulator's device as the plugin's file ``device`` describes it, and what its
+    setpoint entity then shows of it; not run where the simulator cannot follow the file."""
+    res = await r.sim("set_device", device=device, **data)
+    shown = (await r.st(SETPOINT))["attributes"]
+    if (isinstance(res, dict) and "error" in res) or shown.get("device") != device:
+        raise NotRun(f"the simulator does not follow {device}.yaml: {res}, shows {shown}")
+    r.note(f"the simulator follows {device}.yaml: {shown}")
+    return shown
+
+
+async def _connected_as(
+    r: Run, connection: str, control: dict[str, Any], before: dict[str, Any] | None = None
+) -> None:
+    """The entry set up for ``connection`` through its forms: "Boiler connection", "Boiler
+    interface" with what it shows, and the control device with ``control``. ``before``: the
+    control device's answers first, under the connection the entry has now — a write type the
+    new connection fixes is not asked there, and the one stored is kept (``fixed_write_types``:
+    "a value stored earlier is kept")."""
+    if before:
+        await options_walk(r, {"control_entity": before})
+    d = await options_walk(
+        r,
+        {"connection": {"connection": connection}, "interface": {}, "control_entity": control},
+    )
+    if d.get("errors"):
+        raise RuntimeError(f"options not saved: {d['errors']}")
+    entry = await r.ha.entry("vtherm_smart_boiler")
+    r.note(f"the entry set up as {connection}: {entry.get('state')}")
+
+
+async def _back_to_base(r: Run) -> None:
+    """The instance's base again: control off, the entry back on "another entity" with the base's
+    answers — once an owed hand-back has settled, which until then blocks the change (N8) —,
+    then the simulator's own device."""
+    try:
+        if await r.s("control") == "on":
+            await r.switch(False)
+            await r.ha.wait(10)
+        t = time.time()
+        while True:
+            try:
+                await options_walk(r, BASE_ENTITY)
+                break
+            except RuntimeError as err:
+                if "hand_back_pending" not in str(err) or time.time() - t > SETTLE_LIMIT_S:
+                    raise
+                await r.ha.wait(60)
+        r.note(f"the base restored {round(time.time() - t)} s after the scenario")
+    finally:
+        await r.sim("set_device")
+
+
+async def _lapsed_within(r: Run, seconds: float) -> float | None:
+    """Seconds until the simulator's override is no longer in force; ``None`` if it holds."""
+    return await r.ha.until(lambda: _no_override(r), seconds, 2)
+
+
+async def _no_override(r: Run) -> bool:
+    return not await r.override()
+
+
+async def _watch(r: Run, seconds: float) -> dict[str, int]:
+    """The simulator watched every 5 s for ``seconds``: how often its override was not in force,
+    the boiler asked for heat, and its flame burnt."""
+    seen = {"no_override": 0, "heating": 0, "flame": 0, "looks": 0}
+    start = time.time()
+    while time.time() - start < seconds:
+        seen["looks"] += 1
+        seen["no_override"] += not await r.override()
+        seen["heating"] += await r.s(CH_ACTIVE) == "on"
+        seen["flame"] += await r.s(FLAME) == "on"
+        await r.ha.wait(5)
+    return seen
+
+
+async def _written(r: Run, since: float, value: float) -> bool:
+    return any(v == value for _t, v in setpoint_writes(r, since))
+
+
+async def N9(r: Run):
+    """EMS-ESP's lapsing setpoint (T9): the simulator follows ems_esp.yaml — the setpoint lapses
+    at the file's time, "off" is its setpoint 0 — and the entry is set up as EMS-ESP through the
+    forms, no heating switch, the hand-back by timeout. Control keeps the setpoint alive (no
+    lapse while it holds it), writes "off" as 0 and repeats it while VT asks for no heat, and
+    hands back by letting the setpoint lapse within the file's time"""
+    try:
+        shown = await _device_file(r, EMS_ESP_FILE)
+        lapse, off = float(shown["expires_after_s"]), float(shown["off_setpoint"])
+        # EMS-ESP's file fixes the setpoint as expiring, but the base's "held" would be kept:
+        # declared expiring first, as "another entity" asks it.
+        await _connected_as(
+            r,
+            "ems_esp",
+            {"ch_entity": None, "hand_back": "timeout"},
+            before={"write_type": "expiring"},
+        )
+        await rooms_call(r, True)
+        t_on = time.time()
+        await r.switch(True)
+        taken = await r.ha.until(r.override, 180, 2)
+        r.check(taken is not None, f"the setpoint taken ({taken and round(taken)} s)")
+        await r.ha.wait(60)
+        t = time.time()
+        seen = await _watch(r, 300)
+        writes = [w for w, _v in setpoint_writes(r, t)]
+        gap = _longest_gap(writes, time.time())
+        r.check(
+            seen["no_override"] == 0 and gap is not None and gap < lapse,
+            f"kept alive while control holds it: {len(writes)} writes in 5 min, the longest "
+            f"gap {gap and round(gap)} s, the file's lapse {lapse:g} s; not in force at "
+            f"{seen['no_override']} of {seen['looks']} looks",
+        )
+        await rooms_call(r, False)
+        t = time.time()
+        got = await r.ha.until(lambda: _written(r, t, off), VT_OFF_HOLD_S + 600, 5)
+        r.check(
+            got is not None,
+            f'"off" written as {off:g} once VT asks for no heat ({got and round(got)} s)',
+        )
+        await r.ha.wait(30)
+        t = time.time()
+        seen = await _watch(r, 300)
+        values = [v for _w, v in setpoint_writes(r, t)]
+        gap = _longest_gap([w for w, _v in setpoint_writes(r, t)], time.time())
+        r.check(
+            set(values) == {off} and gap is not None and gap < lapse,
+            f'"off" repeated as {off:g}, never lapsing: {len(values)} writes {sorted(set(values))} in 5 min, the longest gap {gap and round(gap)} s',
+        )
+        r.check(
+            seen["no_override"] == 0 and seen["heating"] == 0 and seen["flame"] == 0,
+            f"no heat while it is repeated: {seen}, the read-back {await r.s(READ_BACK)}",
+        )
+        r.check(
+            not [c for c in entity_cmds(r, t_on) if c[0] == "ch"],
+            f"no heating switch written: {[c for c in entity_cmds(r, t_on) if c[0] == 'ch']}",
+        )
+        t = time.time()
+        await r.switch(False)
+        t_off = time.time()
+        lapsed = await _lapsed_within(r, lapse + 90)
+        gone = None if lapsed is None else t_off + lapsed
+        sp = setpoint_writes(r, t)
+        values = [v for _w, v in sp]
+        # A keep-alive may still go out while the switch-off is saved: the hand-back's own write
+        # is the lowest, once, and the last.
+        lowest_at = next((w for w, v in sp if v == LOWEST), None)
+        r.check(
+            values[-1:] == [LOWEST]
+            and values.count(LOWEST) == 1
+            and gone is not None
+            and lowest_at is not None
+            and gone - lowest_at <= lapse + 20,
+            f"handed back by the lapse: {values} since the switch-off, the override gone {gone and lowest_at and round(gone - lowest_at)} s after the lowest (the file's {lapse:g} s)",
+        )
+        await r.ha.wait(240)
+        r.check(
+            [v for _w, v in setpoint_writes(r, t)] == values,
+            f"nothing written after: {[v for _w, v in setpoint_writes(r, t)]}",
+        )
+        r.check(
+            await r.s("alarm_hand_back_failed") == "off" and not await r.override(),
+            f"released, no alarm: control state {await r.s('control_state')}",
+        )
+    finally:
+        await _back_to_base(r)
+
+
+async def _ch_written(r: Run, since: float, on: bool) -> bool:
+    return ("ch", on) in entity_cmds(r, since)
+
+
+async def _back(r: Run, entity_id: str) -> bool:
+    return await r.s(entity_id) not in (None, "unavailable")
+
+
+async def N10(r: Run):
+    """ESPHome's held setpoint (T9): the simulator follows esphome_opentherm.yaml — the setpoint
+    and the heating switch held until the device restarts, then back at its initial value — and
+    the entry is set up as ESPHome through the forms, its safe start ticked, the hand-back by
+    value. After the device's restart control writes its setpoint again — no alarm —, "off" goes
+    by the heating switch and never as 0 while control holds the boiler, and the hand-back by
+    value is confirmed"""
+    try:
+        await _device_file(r, ESPHOME_FILE, initial_setpoint=ESPHOME_INITIAL)
+        await _connected_as(r, "esphome", {"esphome_safe_start": True})
+        await rooms_call(r, True)
+        t_on = time.time()
+        await r.switch(True)
+        taken = await r.ha.until(r.override, 180, 2)
+        r.check(taken is not None, f"the setpoint taken ({taken and round(taken)} s)")
+        await r.ha.wait(120)
+        t = time.time()
+        await r.sim("restart_device", seconds=20)
+        back = await r.ha.until(lambda: _back(r, SETPOINT), 90, 1)
+        t_back = time.time()
+        r.note(f"the device back {back and round(back)} s after its restart: {await r.s(SETPOINT)}")
+        await r.ha.wait(60)
+        c = entity_cmds(r, t_back - 2)
+        sp = setpoint_writes(r, t_back - 2)
+        r.check(
+            back is not None
+            and any(k == "setpoint" for k, _v in c)
+            and any(k == "ch" for k, _v in c),
+            f"setpoint and heating switch written again once it is back: {c}",
+        )
+        read_back = await r.s(READ_BACK)
+        r.check(
+            bool(sp)
+            and read_back not in (None, "unknown", "unavailable")
+            and float(read_back) == sp[-1][1] != ESPHOME_INITIAL,
+            f"the plugin's {sp[-1][1] if sp else None} in force again, not the device's initial {ESPHOME_INITIAL:g}: the read-back {read_back}",
+        )
+        r.check(
+            [a for a in await r.alarms_on() if a in ("alarm_outside_change", "alarm_write_ignored")]
+            == [],
+            f"alarms {await r.alarms_on()}",
+        )
+        r.check(await r.s("control_state") != "handed_back", f"state {await r.s('control_state')}")
+        r.note(f"writes since the restart: {entity_cmds(r, t)}")
+        await rooms_call(r, False)
+        off = await r.ha.until(lambda: _ch_written(r, t_on, False), VT_OFF_HOLD_S + 600, 5)
+        await r.ha.wait(60)
+        r.check(
+            off is not None and ("setpoint", 0.0) not in entity_cmds(r, t_on),
+            f'"off" by the heating switch ({off and round(off)} s), never 0 while control holds the boiler: {sorted({v for k, v in entity_cmds(r, t_on) if k == "setpoint"})}',
+        )
+        t = time.time()
+        await r.switch(False)
+        handed = await r.ha.until(lambda: _handed(r, t), 60, 1)
+        await r.ha.wait(150)  # judged at the retry checks after the write (N2)
+        r.check(
+            handed is not None and not await r.override(),
+            f"handed back by value: {entity_cmds(r, t)}, the override {'in force' if await r.override() else 'released'}",
+        )
+        r.check(
+            await r.s("alarm_hand_back_failed") == "off",
+            f"the hand-back confirmed: {await r.attr('control_state', 'hand_back_confirmation')}",
+        )
+    finally:
+        await _back_to_base(r)
+
+
 async def U1(r: Run, outdoor: float = -5.0, emitters: tuple[str, ...] = ("underfloor",) * 3):
     """underfloor heating on an unmixed loop, the circuit's maximum 40 °C below what the curve
     asks at −5 °C: every setpoint held at the maximum, said so; the measured flow over it by
@@ -1108,7 +1404,7 @@ SCENARIOS.update(
         f.__name__: f
         for f in (
             *(R1, R2, R3, R4, R5, R6, R7, R8, R9, R10, R11, R12, R13, R14, R15, R16, R17, R18),
-            *(N1, N2, N3, N4, N5, N6, N7, N8, U1, U2),
+            *(N1, N2, N3, N4, N5, N6, N7, N8, N9, N10, U1, U2),
             *(S1, S2),
         )
     }

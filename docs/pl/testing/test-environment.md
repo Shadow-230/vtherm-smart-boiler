@@ -226,7 +226,11 @@ włączyć, gdy tylko instalacja jest skonfigurowana; diagnoza kotła przychodzi
 
 Inne ścieżki zapisu: ustaw `write_type: held` (lub `persistent`) i `ch_write_type` w
 `configuration.yaml` i użyj ścieżki przez encje z `number.boiler_sim_flow_setpoint` i
-`switch.boiler_sim_ch_enable`; oddanie sterowania przełącznikiem używa `switch.boiler_sim_external_control`. Przekaźnik
+`switch.boiler_sim_ch_enable`; oddanie sterowania przełącznikiem używa `switch.boiler_sim_external_control`.
+`device` w tym samym bloku sprawia, że to urządzenie zachowuje się tak, jak opisuje je jeden z
+plików urządzeń samej wtyczki (T9): `ems_esp` wygasa po czasie z pliku, a jego 0 oznacza
+wyłączenie grzania; `esphome_opentherm` trzyma to, co dostało, do swojego restartu, a potem startuje
+od `initial_setpoint` (bez niej — wartość nieznana). Przekaźnik
 (kocioł typu włącz/wyłącz): odkomentuj blok przekaźnika w `configuration.yaml` (i usuń
 `wall_thermostat`), wdróż ponownie, ustaw klasę kotła „Włącz/wyłącz” i użyj ścieżki przekaźnika z
 `switch.boiler_sim_relay`, podając jego ustawienia tak, jak daje je blok, i zaznaczając „to jest osobny
@@ -276,7 +280,9 @@ są gubione — utrata łączności; `relay`: stan przekaźnika nieznany;
 (termometr pokoju niedostępny), `freeze_room_sensor` (termometr pokoju zatrzymany na swojej
 wartości, nadal dostępny — T3 wywołuje nim tryb bezpieczeństwa VT), `set_window` (czujnik okna pokoju `binary_sensor.boiler_sim_<zone>_window`
 otwarty lub zamknięty; przy otwartym oknie pokój traci ciepło pięć razy szybciej), `reset_gateway` i
-`restart_device` (utracone polecenie ze śladem), `relay_restart` (zauważony albo, z `reported: false`,
+`restart_device` (utracone polecenie ze śladem), `set_device` (urządzenie zapisywalnej nastawy
+zachowuje się tak, jak opisuje je jeden z plików urządzeń wtyczki, zmienione na miejscu, z
+`initial_setpoint` po restarcie; bez pliku — znów tak, jak mówi konfiguracja), `relay_restart` (zauważony albo, z `reported: false`,
 niezauważony), `relay_wifi_loss`, `relay_switch` (automatyka albo jego przycisk), `set_wall_setpoint`
 (nastawa termostatu ściennego zmieniona ręcznie do najbliższej zmiany w jego programie, albo z
 `hold` — przez te zmiany; bez temperatury termostat wraca do programu), `set_fault`; przy zasobniku `draw_hot_water` (leci woda z kranu, a zasobnik stygnie), `set_tank`
@@ -310,7 +316,22 @@ osobno sprawdza, że zapis przyszedł najpóźniej 10 s po prośbie — tyle, il
 zapis — i podaje opóźnienie; po porażce diagnoza zachowuje wiersze wtyczki „Heat now:”. Z7 sprawdza liczniki zapłonów: prawdziwe 0 czyta się jako 0, więcej niż 2 wzrosty w ciągu
 doby dają alarm, a zerowanie niczego nie liczy; Z8, uruchomiony dobę po Z7, sprawdza ostrzeżenie
 tygodniowe. Runner czyta historię rejestratora z podanym końcem okresu: bez niego Home
-Assistant odpowiada za jedną dobę od początku, a tydzień Z8 wracał pusty (L31). Po pełnym J4 na
+Assistant odpowiada za jedną dobę od początku, a tydzień Z8 wracał pusty (L31).
+N9 i N10 (krok T9 planu szablonów urządzeń) działają na instancji ścieżki przez encje jako jej
+tryby i nie wymagają żadnej innej konfiguracji. Każdy przełącza urządzenie symulatora na jeden z
+plików urządzeń samej wtyczki (`set_device`), konfiguruje wpis dla tego urządzenia przez formularze
+opcji — połączenie, interfejs, urządzenie sterujące — i na końcu przywraca bazę instancji, także
+gdy zatrzyma się w połowie: połączenie „Inna encja do zapisu” z jego odpowiedziami i własne
+urządzenie symulatora. N9 korzysta z pliku EMS-ESP: nastawa wygasa po czasie z pliku, a „wyłącz”
+to nastawa 0, bez przełącznika grzania i z oddaniem sterowania przez limit czasu. Sprawdza, że
+sterowanie podtrzymuje nastawę, zapisuje „wyłącz” jako 0 i powtarza je, dopóki VT nie chce ciepła,
+oraz oddaje sterowanie, pozwalając nastawie wygasnąć w czasie z pliku. N10 korzysta z pliku
+ESPHome: nastawa i przełącznik są trzymane do restartu urządzenia, potem nastawa startuje od
+15 °C. Sprawdza, że sterowanie zapisuje je ponownie, gdy urządzenie wróci, bez alarmu, wyłącza
+grzanie przełącznikiem, a nigdy przez 0, i oddaje sterowanie wartością. Każdy ma swój test w
+jednym procesie (`tests/integration/test_j4_paths.py`). Czysty stan runnera przywraca własne
+urządzenie symulatora przed każdym scenariuszem i po nim, a sprawdzenie bazy czyta też połączenie
+wpisu: na instancji ścieżki przez encje musi to być „Inna encja do zapisu”. Po pełnym J4 na
 `qas` 9924a54 (I17.5), każdy ze swoim testem w procesie (`tests/integration/test_j4_drops.py`,
 `test_j4_paths.py`, `test_j4_units.py`): D1 i D2 ustawiają termostat ścienny 1,5 K powyżej
 salonu, który mierzy, trzymają tę nastawę przez zmiany w jego programie, a potem przywracają
