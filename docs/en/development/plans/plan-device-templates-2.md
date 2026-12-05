@@ -1,7 +1,7 @@
 # Device templates — the plan brought up to the code
 
-Status: planned 2026-11-30; T2 and T3 built, S1 passed (2026-12-04); T4 next. History once built: only the ✅ of a finished step is
-added.
+Status: planned 2026-11-30; T2 and T3 built, S1 passed (2026-12-04); T4 built (2026-12-05); T5
+next. History once built: only the ✅ of a finished step is added.
 
 This plan replaces [`plan-device-templates.md`](plan-device-templates.md) of 2026-11-22, which stays
 as history. It brings that plan up to the code on `dev` at `dab848d`. Its draft, with every line
@@ -231,7 +231,7 @@ J4 run is started only by the user.
 | **T1 🔒** — deferred: no testers yet | Ask the testers which connection, topology and Home Assistant version they use. Claude drafts the text; the owner publishes it or consents. Starts once there are testers; holds nothing up | — | none |
 | **T2** ✅ | Record today's behaviour, with no code change, once the one OTGW topic list is merged. For each connection × topology × mode: the modes, class, path, form fields, defaults, suggestions (a fake registry and fake MQTT debug data), and every call a writer makes for a setpoint, heating on and off, the repeat and the hand-back (domain, service, data; topic, payload; entity, value) | a golden file in `tests/`; it must pass unchanged in T3–T8 | none: in-process only |
 | **T3 🔒** ✅ | The format, the loader, the check and the eight files, not yet used. Loaded once at setup in an executor, with Home Assistant's own `yaml` and `voluptuous` (no new package). The cards in `device-connections.md` brought up to the code, in English and Polish, and a test keeps them equal to the files. **Stop S1:** the owner approves the folder (new, outside the agreed layout) and the format, on real files | the files equal today's tables; every check rule has a refused file; a broken file gives monitoring and a repair issue | none |
-| **T4** | What a connection can do, from the file: modes, class, topologies, write path. Entries without `connection` keep today's mapping | T2 unchanged | none |
+| **T4** ✅ | What a connection can do, from the file: modes, class, topologies, write path. Entries without `connection` keep today's mapping. Moved: `CONNECTION_MODES`, `CONNECTION_PATH`, `VIRTUAL_CONNECTIONS` and `boiler_class_for`'s table are gone, read from the files at each run's start (setup, forms, migration); `PATH_TOPOLOGIES` stays, the write paths' own rule and the mapping for entries without a connection; a route no checked file gives monitors only (`device_file_not_checked`) | T2 unchanged | none |
 | **T5** | Forms and suggestions from the file: setup fields, defaults, fixed write types, ticks, hint keys, both suggestion finders. The OTGW topics as one list | T2 unchanged; the options flow's tests unchanged | none: the J4 setup uses the forms, so a deploy that sets up passes |
 | **T6** | Safety parameters from the file: the off method and value, `falls_back_s`, `min_c`, the hand-back method and its confirmation. The code's rules refuse a file that breaks them | T2 unchanged; one refused file per rule | none |
 | **T7** | Writing from the file: service names, topics, payloads. The five writer mechanisms stay as they are. The cap release stays as it is | T2 unchanged; `test_writers.py` unchanged | **yes:** the write and hand-back scenarios of the gateway, relay, entity and stand-alone instances, named at the step from the runner's code |
