@@ -80,14 +80,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry) 
         async_setup_websocket(hass)  # the Boiler page's commands (I10.2), once per run
     except Exception:  # the page's matter: the monitor, control and a hand-back owed go on
         logging.getLogger(__name__).exception("The Boiler page's commands could not be registered")
-    try:
-        # T3: the device files read and checked once per run, a broken one told. Nothing uses
-        # them yet: control, the forms and the readings still take the code's own tables.
-        from .device_template_loader import async_device_templates
+    # The device files read and checked once per run, a broken one told (T3), before the options
+    # are read: what each connection can do comes from them (T4). A connection no checked file
+    # gives monitors only; the monitor, and a hand-back owed, go on.
+    from .device_template_loader import async_read_device_files
 
-        await async_device_templates(hass)
-    except Exception:  # the files' matter: the monitor, control and a hand-back owed go on
-        logging.getLogger(__name__).exception("The device files could not be read")
+    await async_read_device_files(hass)
     try:
         # A control section that cannot be used leaves control out, not the whole entry: the
         # monitor keeps running, and a hand-back still owed goes out.
@@ -350,6 +348,14 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     if entry.version > 1:
         return False  # from a newer version: nothing here can read it
+    # T4: the device files read first, as the setup reads them — what a connection can do
+    # comes from them.
+    from homeassistant.helpers.importlib import async_import_module
+
+    await async_import_module(hass, f"{__package__}.device_template_loader")
+    from .device_template_loader import async_read_device_files
+
+    await async_read_device_files(hass)
     if entry.minor_version < 2:
         options = dict(entry.options)
         boiler = options.get("boiler")
@@ -720,7 +726,8 @@ def _migrate_monitor_mode(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """I8.4c (minor version 16): a gateway that only listens ("monitor mode") was a topology;
     it is the control mode "monitoring only" now (`docs/en/development/plans/plan-0.2-i8.md` B7,
     Claude's call). The control section is kept, without the topology, which allowed no control; the
-    class follows the connection where one is stored."""
+    class follows the connection where one is stored, as its device file gives it — where no
+    checked file gives it, the class stored stays (T4)."""
     from .const import BOILER
     from .control_config import (
         MONITOR_MODE_FROM_BEFORE,
@@ -740,8 +747,11 @@ def _migrate_monitor_mode(hass: HomeAssistant, entry: ConfigEntry) -> None:
             connection = Connection(str(boiler.get("connection")))
         except ValueError:
             connection = None  # made before the question: its class stays
-        if connection is not None:
-            boiler["class"] = boiler_class_for(connection, ControlMode.MONITOR).value
+        boiler_class = (
+            None if connection is None else boiler_class_for(connection, ControlMode.MONITOR)
+        )
+        if boiler_class is not None:
+            boiler["class"] = boiler_class.value
         options[BOILER] = boiler
     hass.config_entries.async_update_entry(entry, options=options, minor_version=16)
 

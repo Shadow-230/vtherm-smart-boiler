@@ -14,16 +14,20 @@ are GitHub pre-releases.
   page reads its data again and, where the plugin now serves a newer page, shows **Smart Boiler
   has been updated: this page is still the old version.** with **Reload**. Before, an old page
   stayed as it was — its curve card and its schematic from the version before.
-
-- **Device files (not used yet):** what differs between boiler connections is described in one
-  YAML file per device, in `device_templates/` — seven files for the eight connections, the
-  OpenTherm Gateway's two routes in one. The plugin reads and checks them at start; control, the
-  forms and the readings still use the code's own tables, and nothing changes for you. A file that
-  fails its check raises a repair issue that names it. The cards in the connections document are
-  now these files.
+- **Device files:** what differs between boiler connections is described in one YAML file per
+  device, in `device_templates/` — seven files for the eight connections, the OpenTherm Gateway's
+  two routes in one. The plugin reads and checks them at start. A file that fails its check raises
+  a repair issue that names it. The cards in the connections document are now these files.
 
 ### Changed
 
+- **What a boiler connection can do now comes from its device file:** its control modes, its
+  boiler class, its topologies and its write path. With the files that come with the plugin
+  nothing changes. Where no checked file describes your connection — its file failed its check
+  or is missing, or the files could not be read — that connection stays at monitoring only until
+  a plugin update fixes the file: control is not offered, switching it on is refused with the
+  reason, and a control that held the boiler hands it back. The repair issue for a broken file now
+  says so. An installation set up before the connection question works as before.
 - **The rooms' wait for the boiler** leaves out VT's activation delay at the start of each wait:
   VT always waits that long before it starts the boiler, so that much is VT's, not the room's. The
   VT thresholds tile names the delay when it is above 0; the diagnostics show it.

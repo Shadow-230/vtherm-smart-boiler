@@ -39,7 +39,6 @@ from .const import (
     has_control_section,
 )
 from .control_config import (
-    CONNECTION_MODES,
     CONTROL_DEFAULTS,
     OFF_BELOW_LOWEST_K,
     OFF_NEAR_HAND_BACK_K,
@@ -47,6 +46,7 @@ from .control_config import (
     ControlMode,
     ControlOptions,
     boiler_class_for,
+    connection_abilities,
     curve_emitters,
     exponent_before,
     map_control_entities,
@@ -342,11 +342,13 @@ def _answer[E: StrEnum](kind: type[E], data: Mapping[str, Any], key: str) -> E |
 
 
 def _panel(data: Mapping[str, Any]) -> BoilerPanel:
-    """The setup's first answers from the boiler section. A mode the connection cannot do — a
-    hand edit — cannot be read either."""
+    """The setup's first answers from the boiler section. A mode the connection cannot do, as
+    its device file says — a hand edit — cannot be read either; where no checked file gives the
+    connection, the mode is read as stored: control is blocked for it, the monitor runs (T4)."""
     connection = _answer(Connection, data, "connection")
     mode = _answer(ControlMode, data, "control_mode")
-    if connection is not None and mode is not None and mode not in CONNECTION_MODES[connection]:
+    abilities = None if connection is None else connection_abilities(connection)
+    if abilities is not None and mode is not None and mode not in abilities.modes:
         raise ConfigError(INVALID_CONNECTION, "control_mode")
     return BoilerPanel(
         connection=connection,
@@ -392,10 +394,13 @@ def lowest_water_rule(options: Mapping[str, Any]) -> LowestWaterRule:
 
 def _resolved_boiler(data: Mapping[str, Any], panel: BoilerPanel) -> Mapping[str, Any]:
     """The boiler section as the analysis reads it: where the panel is answered, the class and
-    the hot-water kind follow from it, whatever a hand edit left beside them."""
+    the hot-water kind follow from it, whatever a hand edit left beside them — the class from
+    the connection's device file; where no checked file gives it, the class stored stays."""
     resolved = dict(data)
     if panel.connection is not None and panel.control_mode is not None:
-        resolved["class"] = boiler_class_for(panel.connection, panel.control_mode).value
+        boiler_class = boiler_class_for(panel.connection, panel.control_mode)
+        if boiler_class is not None:
+            resolved["class"] = boiler_class.value
     if panel.boiler_type is not None:
         resolved["dhw"] = panel.boiler_type.dhw.value
     return resolved

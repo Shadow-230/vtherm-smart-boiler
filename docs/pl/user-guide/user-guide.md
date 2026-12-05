@@ -1702,7 +1702,9 @@ Zgłoszenia w Naprawach dotyczące sterowania:
 
 **Sterowanie (eksperymentalne)** podaje też odpowiedzi z kreatora, które zostawiają sterowanie wyłączone:
 tylko monitorowanie, sterowanie albo topologia
-niepasujące do połączenia kotła, a przy ESPHome niepotwierdzony bezpieczny start.
+niepasujące do połączenia kotła, a przy ESPHome niepotwierdzony bezpieczny start. Podaje też
+połączenie z kotłem, którego nie opisuje żaden sprawdzony plik urządzenia wtyczki: to połączenie
+zostaje przy samym monitorowaniu do aktualizacji wtyczki (§7.5).
 
 ### 7.3 Strefy
 
@@ -1773,6 +1775,7 @@ Gdy „Sygnały” są wyłączone, ich atrybuty wskazują sygnał, z którym je
 | Kocioł może nadal trzymać wartość ze Smart Boiler | oddaj kocioł ręcznie: ustaw na nowo encję nastawy albo wyczyść nadpisania bramki |
 | Ciepła woda i ogrzewanie mogą być źle rozdzielone | gaz liczony jako ciepła woda zmienia się z temperaturą zewnętrzną, a ciepłej wody używa się mniej więcej tyle samo przez cały rok: część paleń na ogrzewanie może być liczona jako ciepła woda albo odwrotnie, a straty ciepła budynku i gaz na stopniodzień mają ten sam błąd. Sprawdź sygnały ciepłej wody i ogrzewania. Tylko informacja; znika, gdy gaz na ciepłą wodę przestanie iść za pogodą |
 | Ograniczenie modulacji może nadal hamować kocioł | nie udało się zwolnić ograniczenia zostawionego przez wcześniejszą wersję ([4.13](#413-ograniczenie-modulacji-usunięte)); wtyczka próbuje co minutę. Przywróć maksymalną modulację kotła do jego własnej, zwykle 100 % |
+| Plik urządzenia wtyczki nie przeszedł sprawdzenia | plik dostarczony z wtyczką, który mówi, co potrafi połączenie z kotłem, nie przeszedł sprawdzenia. Połączenia, które opisuje, zostają przy samym monitorowaniu, dopóki aktualizacja wtyczki nie naprawi pliku: sterowanie nie jest dla nich dostępne, a tam, gdzie działało, oddało kocioł. Zaktualizuj wtyczkę albo zainstaluj ją ponownie; jeśli komunikat zostanie, napisz do autora wtyczki |
 | Konfiguracja Smart Boiler nie jest skończona | sekcje zostawione na później działają z wartościami domyślnymi, a sterowanie zostaje wyłączone tam, gdzie są potrzebne: potwierdź każdą w ustawieniach i wybierz **Zapisz i zakończ**. Pomieszczenia obiegu można wybrać, gdy Versatile Thermostat je przekaże |
 | Zadana ciepłej wody nie wróciła jeszcze do swojej wartości | „grzej wodę teraz” nie mogło jej przywrócić przez 5 minut albo skończyły się jego 3 próby; próbuje najwyżej 3 razy, co 3 minuty, potem nic już nie zapisuje. Ustaw sam podaną wartość |
 | Zadana ciepłej wody może być nadal podniesiona | integrację usunięto, zanim „grzej wodę teraz” przywróciło zadaną: ustaw sam podaną wartość |

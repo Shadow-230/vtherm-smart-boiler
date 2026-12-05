@@ -108,8 +108,6 @@ from .const import (
     WEATHER,
 )
 from .control_config import (
-    CONNECTION_MODES,
-    CONNECTION_PATH,
     CONTROL_BOUNDS,
     CONTROL_DEFAULTS,
     CURVE_BOUNDS,
@@ -128,7 +126,6 @@ from .control_config import (
     RELAY_DOMAINS,
     RELAY_KEYS,
     TARGET_KEYS,
-    VIRTUAL_CONNECTIONS,
     VT_HELPER,
     VT_HELPER_DOMAIN,
     AlarmReaction,
@@ -142,7 +139,10 @@ from .control_config import (
     WritePath,
     boiler_class_for,
     config_blockers,
+    connection_modes,
     connection_suggested_by,
+    connection_topologies,
+    connection_write_path,
     curve_problems,
     fixed_keys,
     hand_back_value_problems,
@@ -176,6 +176,7 @@ from .core.metrics import ModulationScale
 from .core.parameters import Estimate, ParameterKey, ParameterSet, Source
 from .core.relay import TIMER_MIN_S, RelayPowerOn, RelayReports, RelayRest, RelayTimer
 from .core.signals import SIGNAL_SPECS, Signal, SignalKind
+from .device_template_loader import async_read_device_files
 from .transport.entities import (
     read_bounds,
     read_grid,
@@ -607,9 +608,11 @@ def connection_schema(
 
 
 def modes_offered(options: Mapping[str, Any]) -> list[str]:
-    """The control modes the stored connection can do (decision 6)."""
+    """The control modes the stored connection can do (decision 6), as its device file says —
+    monitoring only where no checked file gives it (T4); every mode for an entry made before the
+    question."""
     connection = _known(Connection, _stored_boiler(options).get(CONNECTION))
-    modes = CONNECTION_MODES[connection] if connection is not None else tuple(ControlMode)
+    modes = connection_modes(connection) if connection is not None else tuple(ControlMode)
     return [mode.value for mode in modes]
 
 
@@ -723,8 +726,8 @@ def apply_connection(options: dict[str, Any], user_input: dict[str, Any]) -> Non
         boiler.pop(DHW_PRIORITY, None)
     connection = Connection(user_input[CONNECTION])
     mode = _known(ControlMode, boiler.get(CONTROL_MODE))
-    if mode is not None and mode in CONNECTION_MODES[connection]:
-        boiler["class"] = boiler_class_for(connection, mode).value
+    if mode is not None and mode in connection_modes(connection):
+        _set_class(boiler, connection, mode)
     kept = TOPIC_KEYS.get(Connection(user_input[CONNECTION]), ())
     for keys in TOPIC_KEYS.values():
         for key in keys:
@@ -794,7 +797,7 @@ def interface_fields(
     control = {**_mapping(options.get(CONTROL)), **(answers or {})}
     if connection is Connection.OPENTHERM_GW and gateways != 1:
         fields.append("gateway_id")
-    if connection is not Connection.RELAY and connection not in VIRTUAL_CONNECTIONS:
+    if _topology_asked(options):
         fields.append("topology")
         # I14.5 (N3): the terminals asked beside the topology at once, and only where a
         # thermostat is on them — stand-alone says the terminals hold nothing.
@@ -811,12 +814,43 @@ def _mapping(raw: object) -> Mapping[str, Any]:
     return raw if isinstance(raw, Mapping) else {}
 
 
+def _interface_path(options: Mapping[str, Any]) -> WritePath | None:
+    """The write path the "Boiler interface" item follows: the stored connection's, from its
+    device file (T4); for an entry made before the question, its stored one."""
+    connection = stored_connection(options)
+    if connection is not None:
+        return connection_write_path(connection)
+    return _known(WritePath, _mapping(options.get(CONTROL)).get("write_path"))
+
+
 def interface_topologies(options: Mapping[str, Any]) -> list[str]:
     """The topologies the connection's write path can control through (P-44's table)."""
-    connection = interface_connection(options)
-    path = CONNECTION_PATH.get(connection) if connection is not None else None
+    path = _interface_path(options)
     allowed = PATH_TOPOLOGIES.get(path, frozenset()) if path is not None else frozenset()
     return [topology.value for topology in Topology if topology in allowed]
+
+
+def _own_topologies(options: Mapping[str, Any]) -> frozenset[Topology]:
+    """The topologies the connection takes: its device file's (T4) — none where no checked
+    file gives it; for an entry made before the question, its write path's, as before."""
+    connection = stored_connection(options)
+    if connection is not None:
+        return connection_topologies(connection)
+    return frozenset(Topology(topology) for topology in interface_topologies(options))
+
+
+def _topology_asked(options: Mapping[str, Any]) -> bool:
+    """Whether the form asks the topology: not where the connection decides it — the virtual
+    one alone, a controller on Home Assistant's side — nor where it takes none (the relay)."""
+    own = _own_topologies(options)
+    return bool(own) and own != {Topology.VIRTUAL}
+
+
+def offered_topologies(options: Mapping[str, Any]) -> list[str]:
+    """The topologies the form offers: those the write path can control through that the
+    connection takes."""
+    own = _own_topologies(options)
+    return [topology for topology in interface_topologies(options) if Topology(topology) in own]
 
 
 def interface_schema(
@@ -832,7 +866,7 @@ def interface_schema(
     # A control section's own topics (a hand edit) are what the writes use: shown first.
     stored = {**topics, **_mapping(options.get(CONTROL))}
     current = {**stored, **{k: v for k, v in (answers or {}).items() if v not in (None, "")}}
-    topologies = interface_topologies(options)
+    topologies = offered_topologies(options)
     fields: dict[Any, Any] = {}
     for key in interface_fields(options, answers, gateways=len(gateways)):
         if key == "mqtt_top":
@@ -934,8 +968,8 @@ def apply_interface(
     _set_or_drop(control, dict(user_input), tuple(k for k in fields if k in INTERFACE_CONTROL_KEYS))
     if connection is Connection.OPENTHERM_GW and len(gateways) == 1:
         control["gateway_id"] = gateways[0]
-    if connection in VIRTUAL_CONNECTIONS:
-        control["topology"] = Topology.VIRTUAL.value
+    if _own_topologies(options) == {Topology.VIRTUAL}:
+        control["topology"] = Topology.VIRTUAL.value  # the connection decides it
     if control.get("topology") == Topology.GATEWAY_STANDALONE.value:
         control[THERMOSTAT_KIND] = ThermostatKind.NONE.value  # I14.5: nothing on the terminals
     elif not _gateway_topology(control.get("topology")):
@@ -949,6 +983,14 @@ def apply_interface(
         options[CONTROL] = control
 
 
+def _set_class(boiler: dict[str, Any], connection: Connection, mode: ControlMode) -> None:
+    """The class the connection's device file gives with this mode (decision 2); where no
+    checked file gives the connection, the class stored stays (T4)."""
+    boiler_class = boiler_class_for(connection, mode)
+    if boiler_class is not None:
+        boiler["class"] = boiler_class.value
+
+
 def apply_mode(options: dict[str, Any], user_input: dict[str, Any]) -> None:
     """The mode panel's answers; the class follows the connection and the mode (decision 2) —
     an entry made before the connection question keeps the class it has, which no connection
@@ -958,8 +1000,7 @@ def apply_mode(options: dict[str, Any], user_input: dict[str, Any]) -> None:
     boiler[CONTROL_MODE] = user_input[CONTROL_MODE]
     connection = stored_connection(options)
     if connection is not None:
-        mode = ControlMode(user_input[CONTROL_MODE])
-        boiler["class"] = boiler_class_for(connection, mode).value
+        _set_class(boiler, connection, ControlMode(user_input[CONTROL_MODE]))
     options[BOILER] = boiler
     if OFF_SETPOINT in user_input and off_setpoint_shown(options):
         control = _mapping(options.get(CONTROL))
@@ -1966,7 +2007,7 @@ def paths_for_class(options: Mapping[str, Any]) -> list[str]:
     it — for an entry made before the connection question (I8, decision B7)."""
     connection = stored_connection(options)
     if connection is not None:
-        path = CONNECTION_PATH[connection]  # I6, decision 2
+        path = connection_write_path(connection)  # I6, decision 2; T4: from its device file
         return [NO_CONTROL] if path is None else [NO_CONTROL, path.value]
     boiler_class = _stored_boiler(options).get("class")
     return [NO_CONTROL, *_PATHS_BY_CLASS.get(str(boiler_class), ())]
@@ -2173,10 +2214,10 @@ def control_with_inputs(options: Mapping[str, Any]) -> Any:
 
 def connection_path(options: Mapping[str, Any]) -> str | None:
     """The write path the stored connection decides (I6, decision 2), no longer asked (I8,
-    decision B7); ``None`` for an entry made before the question — which still picks it — or a
-    connection that writes nothing."""
+    decision B7), as its device file says (T4); ``None`` for an entry made before the question —
+    which still picks it —, a connection that writes nothing, or one no checked file gives."""
     connection = stored_connection(options)
-    path = CONNECTION_PATH[connection] if connection is not None else None
+    path = connection_write_path(connection) if connection is not None else None
     return None if path is None else path.value
 
 
@@ -2902,8 +2943,8 @@ def interface_answers_problem(
         return "topology_missing"
     if topology not in PATH_TOPOLOGIES[path]:
         return "topology_not_for_path"
-    if connection in VIRTUAL_CONNECTIONS and topology is not Topology.VIRTUAL:
-        return "topology_not_for_connection"
+    if connection is not None and topology not in connection_topologies(connection):
+        return "topology_not_for_connection"  # T4: the topologies its device file gives
     if topology in GATEWAY_TOPOLOGIES:
         kind = parse_thermostat_kind(given.get(THERMOSTAT_KIND))
         if kind is None:
@@ -4573,7 +4614,9 @@ class SmartBoilerConfigFlow(_ControlSteps, ConfigFlow, domain=DOMAIN):
         ]
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """The setup opens with how the boiler is connected (I6)."""
+        """The setup opens with how the boiler is connected (I6) — once the device files are
+        read: what each connection can do comes from them (T4)."""
+        await async_read_device_files(self.hass)
         return await self.async_step_connection()
 
     async def async_step_name(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
@@ -4772,7 +4815,9 @@ class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
         6) —, the sections that apply in their order (``SECTIONS``), then "Save and finish"; the
         description names the sections changed in this flow — closing the window discards them.
         Started by the Boiler page's save (``PAGE_START``), the page's own form instead
-        (I14.12)."""
+        (I14.12). The device files are read first, once per run: what each connection can do
+        comes from them (T4)."""
+        await async_read_device_files(self.hass)
         if user_input == PAGE_START:
             return await self.async_step_page()
         # At the simple level, say when hidden advanced settings are still active.

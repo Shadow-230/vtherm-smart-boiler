@@ -59,6 +59,7 @@ from .core.curve import (
     fit_slope_shift,
     outdoor_time_constant,
 )
+from .core.device_template import TRANSPORT_PATHS
 from .core.guards import HELD_REFRESH_S, GuardConfig, WriteType
 from .core.hand_back import DEVICE_TIMEOUT_BOUNDS_S, DEVICE_TIMEOUT_DEFAULT_S
 from .core.installation import (
@@ -211,35 +212,8 @@ class ControlMode(StrEnum):
 
 
 ROOM_VALUES_FROM_BEFORE = "room_values"
-_WATER_MODES = (ControlMode.FULL, ControlMode.MONITOR)
-# The modes each connection can do (decision 6): monitoring always.
-CONNECTION_MODES: Mapping[Connection, tuple[ControlMode, ...]] = MappingProxyType(
-    {
-        Connection.OPENTHERM_GW: _WATER_MODES,
-        Connection.OTGW_MQTT: _WATER_MODES,
-        Connection.ESPHOME: _WATER_MODES,
-        Connection.EMS_ESP: _WATER_MODES,
-        Connection.RELAY: (ControlMode.ON_OFF, ControlMode.MONITOR),
-        Connection.BOILER_MODULE: _WATER_MODES,
-        Connection.OTHER_ENTITY: _WATER_MODES,
-        Connection.READ_ONLY: (ControlMode.MONITOR,),
-    }
-)
 # The modes that keep control off, each its own reason (decision 6).
 NO_CONTROL_MODES = frozenset({ControlMode.MONITOR})
-
-
-def boiler_class_for(connection: Connection, mode: ControlMode) -> BoilerClass:
-    """The boiler class, no longer asked (decision 2): what the connection can do, not what the
-    user wants now. The boiler's own module monitors by default and counts as able to set the
-    water only where full control is chosen on purpose (decision 5)."""
-    if connection is Connection.RELAY:
-        return BoilerClass.ON_OFF
-    if connection is Connection.READ_ONLY:
-        return BoilerClass.READ_ONLY
-    if connection is Connection.BOILER_MODULE and mode is not ControlMode.FULL:
-        return BoilerClass.READ_ONLY
-    return BoilerClass.FLOW_SETPOINT
 
 
 def connection_suggested_by(path: object) -> Connection | None:
@@ -263,21 +237,94 @@ class Topology(StrEnum):
 MONITOR_MODE_FROM_BEFORE = "monitor_mode"
 
 
-# The write path each connection writes through (I6, decision 2).
-CONNECTION_PATH: Mapping[Connection, WritePath | None] = MappingProxyType(
-    {
-        Connection.OPENTHERM_GW: WritePath.OPENTHERM_GW,
-        Connection.OTGW_MQTT: WritePath.OTGW_MQTT,
-        Connection.ESPHOME: WritePath.ENTITY,
-        Connection.EMS_ESP: WritePath.ENTITY,
-        Connection.RELAY: WritePath.RELAY,
-        Connection.BOILER_MODULE: WritePath.ENTITY,
-        Connection.OTHER_ENTITY: WritePath.ENTITY,
-        Connection.READ_ONLY: None,
-    }
-)
-# Controllers on the Home Assistant side: the virtual topology only (decision 2).
-VIRTUAL_CONNECTIONS = frozenset({Connection.ESPHOME, Connection.EMS_ESP})
+# T4 of the device templates (``docs/en/development/plans/plan-device-templates-2.md``): what a
+# connection can do — its control modes, its boiler class, its topologies and its write path —
+# comes from its device file, checked when the run reads the files (``device_template_loader``).
+# The class word ``by_mode``: the boiler's own module monitors by default and counts as able to
+# set the water only where full control is chosen on purpose (decision 5).
+BY_MODE = "by_mode"
+
+
+@dataclass(frozen=True, slots=True)
+class ConnectionAbilities:
+    """What a connection can do, as its checked device file gives it (T4): the modes offered
+    (decision 6: monitoring always), the boiler class (decision 2: what the connection can do,
+    not what the user wants now), the write path (decision 2) and the topologies the form
+    offers and the check accepts — none for the relay (X8), the virtual one alone for a
+    controller on Home Assistant's side."""
+
+    modes: tuple[ControlMode, ...]
+    boiler_class: str  # a ``BoilerClass`` value, or ``BY_MODE``
+    write_path: WritePath | None
+    topologies: frozenset[Topology]
+
+    def class_for(self, mode: ControlMode) -> BoilerClass:
+        if self.boiler_class == BY_MODE:
+            return BoilerClass.FLOW_SETPOINT if mode is ControlMode.FULL else BoilerClass.READ_ONLY
+        return BoilerClass(self.boiler_class)
+
+
+def abilities_from_file(
+    behaviour: Mapping[str, Any], route: Mapping[str, Any]
+) -> ConnectionAbilities:
+    """A route's abilities, from its checked device file (``core.device_template``): the route's
+    modes, class and transport — its write path —, the device's topologies."""
+    path = TRANSPORT_PATHS[str(route["transport"]["type"])]
+    return ConnectionAbilities(
+        modes=tuple(ControlMode(mode) for mode in route["control_modes"]),
+        boiler_class=str(route["boiler_class"]),
+        write_path=None if path is None else WritePath(path),
+        topologies=frozenset(Topology(t) for t in behaviour.get("topologies", ())),
+    )
+
+
+# What each connection can do in this run, from its checked device file: put here once the run
+# has read the files (``use_device_files``). A connection no checked file gives — its file
+# failed its check or is missing, two files give it, the files could not be read, or none has
+# been read yet — monitors only: control is neither offered nor started for it.
+_FROM_FILES: dict[Connection, ConnectionAbilities] = {}
+
+
+def use_device_files(abilities: Mapping[Connection, ConnectionAbilities]) -> None:
+    """What each connection can do from now on, as the run's checked device files give it; a
+    connection left out monitors only."""
+    _FROM_FILES.clear()
+    _FROM_FILES.update(abilities)
+
+
+def connection_abilities(connection: Connection) -> ConnectionAbilities | None:
+    """What the connection can do, from its checked device file; ``None`` where no checked file
+    gives it — it monitors only."""
+    return _FROM_FILES.get(connection)
+
+
+def connection_modes(connection: Connection) -> tuple[ControlMode, ...]:
+    """The modes the connection offers (decision 6); monitoring only where no checked file gives
+    it."""
+    abilities = connection_abilities(connection)
+    return (ControlMode.MONITOR,) if abilities is None else abilities.modes
+
+
+def boiler_class_for(connection: Connection, mode: ControlMode) -> BoilerClass | None:
+    """The boiler class, no longer asked (decision 2), from the connection's device file;
+    ``None`` where no checked file gives it — the class stored stays."""
+    abilities = connection_abilities(connection)
+    return None if abilities is None else abilities.class_for(mode)
+
+
+def connection_write_path(connection: Connection) -> WritePath | None:
+    """The write path the connection writes through (decision 2); ``None`` for one that writes
+    nothing, or that no checked file gives."""
+    abilities = connection_abilities(connection)
+    return None if abilities is None else abilities.write_path
+
+
+def connection_topologies(connection: Connection) -> frozenset[Topology]:
+    """The topologies the connection takes; none where no checked file gives it."""
+    abilities = connection_abilities(connection)
+    return frozenset() if abilities is None else abilities.topologies
+
+
 # EMS-ESP's "off" (decision 4): the setpoint 0, its own documented "Force Heating Off".
 EMS_ESP_OFF_SETPOINT = 0.0
 ESPHOME_SAFE_START = "esphome_safe_start"
@@ -324,10 +371,15 @@ class AlarmReaction(StrEnum):
     HAND_BACK = "hand_back"
 
 
+# T4: the connection's route is given by no checked device file — its file failed its check or
+# is missing, two files give it, or the files could not be read: monitoring only.
+DEVICE_FILE_NOT_CHECKED = "device_file_not_checked"
 # Everything ``config_blockers`` may report (translation keys).
 CONFIG_BLOCKERS = (
     # I6 (decision 6): monitoring only — chosen on purpose.
     "control_mode_monitor",
+    # T4: no checked device file gives the connection: monitoring only.
+    DEVICE_FILE_NOT_CHECKED,
     "no_write_path",
     # I6 (decisions 2, 3): the control section suits the connection; ESPHome's safe start.
     "connection_not_for_path",
@@ -1851,10 +1903,15 @@ def config_blockers(
     if control.control_mode in NO_CONTROL_MODES:
         # Chosen on purpose (decision 6): the one reason, whatever a stored section lacks.
         return [f"control_mode_{control.control_mode.value}"]
+    abilities = None if control.connection is None else connection_abilities(control.connection)
+    if control.connection is not None and abilities is None:
+        # T4: no checked device file gives the connection — monitoring only, until a plugin
+        # update fixes the file; nothing else can be judged.
+        return [DEVICE_FILE_NOT_CHECKED]
     if not control.configured:
         return ["no_write_path"]
     found = [
-        *_connection_blockers(control),
+        *_connection_blockers(control, abilities),
         *_class_blockers(control, installation, shared_signals),
     ]
     if control.write_path is WritePath.RELAY:
@@ -1877,24 +1934,29 @@ def config_blockers(
     ]
 
 
-def _connection_blockers(control: ControlOptions) -> list[str]:
-    """What the connection asks of the control section (I6): its write path — a section left
-    from another connection is not run until set up again; the virtual topology for the
-    controllers on Home Assistant's side; ESPHome's safe-start tick (decision 3). An entry made
-    before the question has none of them."""
-    connection = control.connection
-    if connection is None:
+def _connection_blockers(
+    control: ControlOptions, abilities: ConnectionAbilities | None
+) -> list[str]:
+    """What the connection asks of the control section (I6), as its device file gives it
+    (``abilities``, T4): its write path — a section left from another connection is not run
+    until set up again; a topology it takes, where its write path takes it (that path's own
+    blocker otherwise) — the virtual one for a controller on Home Assistant's side; ESPHome's
+    safe-start tick (decision 3). An entry made before the question (``None``) has none of
+    them."""
+    if abilities is None:
         return []
-    if CONNECTION_PATH[connection] is not control.write_path:
+    if abilities.write_path is not control.write_path:
         return ["connection_not_for_path"]
     found: list[str] = []
+    topology = control.topology
     if (
-        connection in VIRTUAL_CONNECTIONS
-        and control.topology is not None
-        and control.topology is not Topology.VIRTUAL
+        topology is not None
+        and control.write_path is not None
+        and topology in PATH_TOPOLOGIES[control.write_path]
+        and topology not in abilities.topologies
     ):
         found.append("topology_not_for_connection")
-    if connection is Connection.ESPHOME and not control.esphome_safe_start:
+    if control.connection is Connection.ESPHOME and not control.esphome_safe_start:
         found.append("esphome_start_not_confirmed")
     return found
 

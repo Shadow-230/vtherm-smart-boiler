@@ -1,9 +1,12 @@
-"""T3 of the device templates: the shipped files are read once per run at the setup, in an
-executor; a file that fails its check is left out and raises a repair issue; nothing else
-changes — nothing uses the templates yet."""
+"""The device templates in Home Assistant: the shipped files are read once per run, in an
+executor; a file that fails its check is left out and raises a repair issue (T3). What each
+connection can do comes from them (T4): the setup, the setup and options forms and an entry's
+migration read them before anything looks it up; a connection no checked file gives monitors
+only (control's side: ``test_control.py``)."""
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -15,6 +18,13 @@ from homeassistant.helpers import issue_registry as ir
 
 from custom_components.vtherm_smart_boiler import device_template_loader as loader
 from custom_components.vtherm_smart_boiler.const import DOMAIN
+from custom_components.vtherm_smart_boiler.control_config import (
+    Connection,
+    ControlMode,
+    connection_abilities,
+    connection_modes,
+    use_device_files,
+)
 from custom_components.vtherm_smart_boiler.core import device_template as dt
 from custom_components.vtherm_smart_boiler.core.signals import Signal
 
@@ -76,7 +86,10 @@ async def test_a_broken_file_raises_a_repair_issue(
     monkeypatch.setattr(loader, "load_templates", lambda: read(folder))
     loaded = await loader.async_device_templates(hass)
     assert [t.id for t in loaded.templates] == ["relay"]
-    assert loaded.control_modes("opentherm_gw") == ("monitor",)
+    assert list(loaded.abilities()) == [Connection.RELAY]
+    # T4: what the code looks up is the read's — the gateway monitors only.
+    assert connection_modes(Connection.OPENTHERM_GW) == (ControlMode.MONITOR,)
+    assert connection_modes(Connection.RELAY) == (ControlMode.ON_OFF, ControlMode.MONITOR)
     issues = _template_issues(hass)
     assert list(issues) == [f"{loader.ISSUE}_otgw"]
     issue = issues[f"{loader.ISSUE}_otgw"]
@@ -111,6 +124,80 @@ async def test_a_route_through_a_cloud_is_refused(
         ("ems_esp.yaml", dt.CLOUD_ROUTE_CONTROLS),
         ("otgw.yaml", dt.CLOUD_ROUTE_CONTROLS),
     ]
-    for route in ("opentherm_gw", "otgw_mqtt", "ems_esp"):
-        assert loaded.control_modes(route) == ("monitor",)
+    for connection in (Connection.OPENTHERM_GW, Connection.OTGW_MQTT, Connection.EMS_ESP):
+        assert connection not in loaded.abilities()
+        assert connection_abilities(connection) is None  # it monitors only
     assert sorted(_template_issues(hass)) == [f"{loader.ISSUE}_ems_esp", f"{loader.ISSUE}_otgw"]
+
+
+def _all_read() -> bool:
+    return all(connection_abilities(connection) is not None for connection in Connection)
+
+
+async def test_the_setup_reads_the_files_before_the_options(hass: HomeAssistant) -> None:
+    """T4: before the run reads its files, every connection monitors only; the setup reads them
+    first."""
+    use_device_files({})
+    assert connection_modes(Connection.OPENTHERM_GW) == (ControlMode.MONITOR,)
+    boiler = FakeBoiler(hass, (Signal.FLAME, Signal.FLOW))
+    boiler.set_many({Signal.FLAME: False, Signal.FLOW: 30.0})
+    await setup(hass, entry_for(boiler))
+    assert _all_read()
+
+
+async def test_the_setup_form_reads_the_files_first(hass: HomeAssistant) -> None:
+    """T4: a first setup, before any entry has run — the form reads the files before it asks
+    anything."""
+    use_device_files({})
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    assert result["step_id"] == "connection"
+    assert _all_read()
+
+
+async def test_the_options_form_reads_the_files_first(hass: HomeAssistant) -> None:
+    """T4: the options form reads them too, where nothing has in this run (its setup failed
+    before, say)."""
+    boiler = FakeBoiler(hass, (Signal.FLAME, Signal.FLOW))
+    boiler.set_many({Signal.FLAME: False, Signal.FLOW: 30.0})
+    entry = entry_for(boiler)
+    await setup(hass, entry)
+    hass.data.pop(loader.DATA_KEY)
+    use_device_files({})
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["step_id"] == "init"
+    assert _all_read()
+    assert loader.DATA_KEY in hass.data
+
+
+async def test_a_read_that_fails_leaves_every_connection_monitoring(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """T4: whatever fails in the read, no connection controls without a checked file, and the
+    repair issue names the folder; a later use reads again."""
+
+    async def fails(_hass: HomeAssistant) -> None:
+        raise RuntimeError("no files")
+
+    monkeypatch.setattr(loader, "async_device_templates", fails)
+    assert await loader.async_read_device_files(hass) is loader.NOTHING_READ
+    assert all(connection_abilities(connection) is None for connection in Connection)
+    assert list(_template_issues(hass)) == [f"{loader.ISSUE}_device_templates"]
+    monkeypatch.undo()
+    loaded = await loader.async_read_device_files(hass)
+    assert len(loaded.templates) == 7
+    assert _all_read()
+
+
+@pytest.mark.parametrize("language", ["en", "pl"])
+def test_the_issue_says_the_connections_stay_at_monitoring(language: str) -> None:
+    """T4: the repair issue no longer says that nothing changes — the file's connections stay
+    at monitoring only until a plugin update fixes it."""
+    path = loader.FOLDER.parent / "translations" / f"{language}.json"
+    issue = json.loads(path.read_text(encoding="utf-8"))["issues"][loader.ISSUE]
+    words = {
+        "en": ("monitoring only", "plugin update", "handed the boiler back"),
+        "pl": ("monitorowaniu", "aktualizacja wtyczki", "oddało kocioł"),
+    }[language]
+    assert all(word in issue["description"] for word in words)
+    assert "{file}" in issue["description"]
+    assert "{problem}" in issue["description"]

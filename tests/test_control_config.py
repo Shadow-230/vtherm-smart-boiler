@@ -8,8 +8,7 @@ from typing import Any
 import pytest
 
 from custom_components.vtherm_smart_boiler.control_config import (
-    CONNECTION_MODES,
-    CONNECTION_PATH,
+    DEVICE_FILE_NOT_CHECKED,
     AlarmReaction,
     Connection,
     ControlMode,
@@ -19,10 +18,15 @@ from custom_components.vtherm_smart_boiler.control_config import (
     boiler_class_for,
     cap_target,
     config_blockers,
+    connection_abilities,
+    connection_modes,
     connection_suggested_by,
+    connection_topologies,
+    connection_write_path,
     fixed_keys,
     parse_control,
     technology_missing,
+    use_device_files,
     with_default_slope,
     with_rooms_curve,
 )
@@ -354,6 +358,10 @@ def test_every_blocker_is_listed() -> None:
     for rule in (LowestWaterRule(BoilerTechnology.STANDARD), LowestWaterRule(None)):
         control = parse_control(OTGW, RADIATORS, None, lowest_water=rule)
         found |= set(config_blockers(control, RADIATORS))
+    # T4: no checked device file gives the connection (each test starts with the shipped ones).
+    use_device_files({})
+    control = parse_control(OTGW, RADIATORS, None, connection=Connection.OPENTHERM_GW)
+    found |= set(config_blockers(control, RADIATORS))
     assert found == set(CONFIG_BLOCKERS)
 
 
@@ -2642,7 +2650,7 @@ def test_each_connection_offers_the_modes_it_can_do() -> None:
     offered."""
     assert {mode.value for mode in ControlMode} == {"full", "on_off", "monitor"}
     water = (ControlMode.FULL, ControlMode.MONITOR)
-    assert dict(CONNECTION_MODES) == {
+    assert {connection: connection_modes(connection) for connection in Connection} == {
         Connection.OPENTHERM_GW: water,
         Connection.OTGW_MQTT: water,
         Connection.ESPHOME: water,
@@ -2706,7 +2714,7 @@ def test_each_connection_writes_through_its_path() -> None:
     """Decision 2: the write path follows the connection — the gateways their own, the relay
     its relay, every device with writable entities the entity path, a read-only integration
     none."""
-    assert dict(CONNECTION_PATH) == {
+    assert {connection: connection_write_path(connection) for connection in Connection} == {
         Connection.OPENTHERM_GW: WritePath.OPENTHERM_GW,
         Connection.OTGW_MQTT: WritePath.OTGW_MQTT,
         Connection.ESPHOME: WritePath.ENTITY,
@@ -2716,6 +2724,81 @@ def test_each_connection_writes_through_its_path() -> None:
         Connection.OTHER_ENTITY: WritePath.ENTITY,
         Connection.READ_ONLY: None,
     }
+
+
+# --- T4: what a connection can do comes from its device file -----------------------------
+
+
+def test_the_connections_take_the_topologies_their_files_give() -> None:
+    """The virtual one alone for a controller on Home Assistant's side; none for the relay and
+    the read-only route; every one its write path takes for the others."""
+    gateways = {Topology.GATEWAY_STANDALONE, Topology.GATEWAY_WITH_THERMOSTAT}
+    assert {connection: connection_topologies(connection) for connection in Connection} == {
+        Connection.OPENTHERM_GW: gateways,
+        Connection.OTGW_MQTT: gateways,
+        Connection.ESPHOME: {Topology.VIRTUAL},
+        Connection.EMS_ESP: {Topology.VIRTUAL},
+        Connection.RELAY: set(),
+        Connection.BOILER_MODULE: set(Topology),
+        Connection.OTHER_ENTITY: set(Topology),
+        Connection.READ_ONLY: set(),
+    }
+
+
+@pytest.fixture
+def no_gateway_file() -> Any:
+    """The run's files without the OpenTherm Gateway's: as if it failed its check."""
+    kept = {c: connection_abilities(c) for c in Connection}
+    use_device_files(
+        {c: a for c, a in kept.items() if a is not None and c is not Connection.OPENTHERM_GW}
+    )
+    yield
+    use_device_files({c: a for c, a in kept.items() if a is not None})
+
+
+@pytest.mark.usefixtures("no_gateway_file")
+def test_a_connection_no_checked_file_gives_monitors_only() -> None:
+    """T4: its file failed its check, is missing, or another file gives the same route — the
+    connection offers monitoring only, has no write path, takes no topology, and its class is
+    not known (the one stored stays)."""
+    gateway = Connection.OPENTHERM_GW
+    assert connection_abilities(gateway) is None
+    assert connection_modes(gateway) == (ControlMode.MONITOR,)
+    assert connection_write_path(gateway) is None
+    assert connection_topologies(gateway) == frozenset()
+    assert boiler_class_for(gateway, ControlMode.FULL) is None
+    assert connection_modes(Connection.OTGW_MQTT) == (ControlMode.FULL, ControlMode.MONITOR)
+
+
+@pytest.mark.usefixtures("no_gateway_file")
+@pytest.mark.parametrize(
+    ("mode", "section", "expected"),
+    [
+        # Control set up and wanted: the one reason, whatever else the section lacks.
+        (ControlMode.FULL, OTGW, [DEVICE_FILE_NOT_CHECKED]),
+        (
+            ControlMode.FULL,
+            OTGW | {"gateway_id": "", "topology": "virtual"},
+            [DEVICE_FILE_NOT_CHECKED],
+        ),
+        (ControlMode.FULL, {}, [DEVICE_FILE_NOT_CHECKED]),  # not set up yet
+        (None, OTGW, [DEVICE_FILE_NOT_CHECKED]),
+        # Monitoring only chosen on purpose: that reason first, as for any connection.
+        (ControlMode.MONITOR, OTGW, ["control_mode_monitor"]),
+    ],
+)
+def test_control_on_a_connection_no_checked_file_gives_is_blocked(
+    mode: ControlMode | None, section: dict, expected: list[str]
+) -> None:
+    """T4: a connection no checked device file gives is blocked with its own reason — "Control
+    on" is refused, and a control that held the boiler hands it back; an entry made before the
+    connection question keeps its write path's own rules."""
+    control = parse_control(
+        section, RADIATORS, None, connection=Connection.OPENTHERM_GW, control_mode=mode
+    )
+    assert config_blockers(control, RADIATORS) == expected
+    before = parse_control(OTGW, RADIATORS, None)  # no connection stored
+    assert config_blockers(before, RADIATORS) == []
 
 
 @pytest.mark.parametrize(

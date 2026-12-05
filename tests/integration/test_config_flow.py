@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
@@ -961,11 +962,14 @@ async def interface_first(
     hass.config_entries.options.async_abort(result["flow_id"])
     entry = hass.config_entries.async_get_entry(entry_id)
     assert entry is not None
-    from custom_components.vtherm_smart_boiler.control_config import CONNECTION_PATH, Connection
+    from custom_components.vtherm_smart_boiler.control_config import (
+        Connection,
+        connection_write_path,
+    )
 
     path = data["write_path"]
     stored = entry.options.get("boiler", {}).get("connection")
-    if stored is None or CONNECTION_PATH[Connection(stored)] != path:
+    if stored is None or connection_write_path(Connection(stored)) != path:
         # Made before the question, or another path picked: the connection that writes it.
         await answer_panels(
             hass,
@@ -4970,6 +4974,59 @@ async def test_the_class_follows_the_connection(
     assert entry is not None
     assert entry.options["boiler"]["class"] == expected
     assert "class" not in {str(m) for m in boiler_form(hass, entry)}
+    await hass.async_block_till_done()
+
+
+async def test_a_connection_no_checked_file_gives_offers_monitoring_only(
+    hass: HomeAssistant,
+    entities: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """T4: the relay's device file missing from the run's files — the relay is still offered,
+    but its mode panel offers monitoring only, and the class stored stays; the interface asks
+    nothing of it. The other connections are as their files say."""
+    from custom_components.vtherm_smart_boiler import device_template_loader as loader
+    from custom_components.vtherm_smart_boiler.config_flow import (
+        NO_CONTROL,
+        connection_path,
+        interface_fields,
+        interface_topologies,
+        modes_offered,
+        offered_topologies,
+        paths_for_class,
+    )
+
+    folder = tmp_path / "device_templates"
+    folder.mkdir()
+    for path in loader.FOLDER.glob("*.yaml"):
+        if path.name != "relay.yaml":
+            (folder / path.name).write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
+    read = loader.load_templates
+    monkeypatch.setattr(loader, "load_templates", lambda: read(folder))
+    entry_id = await create_entry(hass, entities, "simple", panels=True)
+    menu = await hass.config_entries.options.async_init(entry_id)
+    assert "relay" in select_options(
+        await options_step(hass, menu, {"next_step_id": "connection"}), "connection"
+    )
+    hass.config_entries.options.async_abort(menu["flow_id"])
+    await answer_panels(hass, entry_id, "relay", "monitor")
+    entry = hass.config_entries.async_get_entry(entry_id)
+    assert entry is not None
+    boiler = entry.options["boiler"]
+    assert (boiler["connection"], boiler["control_mode"]) == ("relay", "monitor")
+    assert boiler["class"] == "flow_setpoint"  # the class stored stays: no file says otherwise
+    result = await open_item(hass, entry_id, "mode")
+    assert select_options(result, "control_mode") == ["monitor"]
+    relay = {"boiler": {"connection": "relay", "control_mode": "on_off"}}
+    assert modes_offered(relay) == ["monitor"]
+    assert connection_path(relay) is None
+    assert paths_for_class(relay) == [NO_CONTROL]
+    assert interface_topologies(relay) == offered_topologies(relay) == []
+    assert interface_fields(relay) == ["restart_entity"]
+    gateway = {"boiler": {"connection": "opentherm_gw", "control_mode": "full"}}
+    assert modes_offered(gateway) == ["full", "monitor"]
+    assert offered_topologies(gateway) == ["gateway_standalone", "gateway_with_thermostat"]
     await hass.async_block_till_done()
 
 

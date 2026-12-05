@@ -1,5 +1,6 @@
 # The boiler's own Wi-Fi module, or its maker's integration.
-# A description of what the code does today; the plugin does not use it yet.
+# The plugin takes from it what the connection can do: its modes, class, topologies and write
+# path. The rest describes what the code does today.
 # Format and rules: docs/en/specification/device-connections.md.
 schema_version: 1
 id: boiler_module
