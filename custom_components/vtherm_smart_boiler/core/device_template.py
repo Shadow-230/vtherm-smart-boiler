@@ -1,6 +1,7 @@
 """Device templates (T3 of ``docs/en/development/plans/plan-device-templates-2.md``): the rules a
-device's file must meet, and the checked file as a read-only object. Nothing uses them yet: the
-code's own tables still decide what each connection does.
+device's file must meet, and the checked file as a read-only object. What a connection can do
+(T4), and what the forms ask and suggest (T5), come from the checked files; the rest is still the
+code's own.
 
 A file describes one device in three layers: its ``protocol``, its ``behaviour`` (how it keeps a
 setpoint, how it stops heating, how it gives the boiler back), and ``access``, the routes from Home
@@ -58,6 +59,9 @@ VERIFIED = frozenset({"real_device", "simulator", "documents", "none"})
 BOILER_CLASSES = frozenset({"flow_setpoint", "on_off", "read_only", "by_mode"})
 CONTROL_MODES = frozenset({"full", "on_off", "monitor"})
 MONITOR = "monitor"
+# The ticks a device may ask the user to confirm before control (T5): each is a field of the
+# writable entity's form, and control stays off until it is ticked.
+CONFIRMATIONS = frozenset({"esphome_safe_start"})
 # The interface form's fields a route may ask: each one needs its field in the code's form.
 SETUP_FIELDS = frozenset({"gateway_id", "mqtt_top", "mqtt_node", "ems_esp_base"})
 TRANSPORTS = frozenset({"service", "mqtt", "entity", "relay", "none"})
@@ -77,7 +81,12 @@ REACHABLE_BY = frozenset({"read_back", "none"})
 GATEWAY_SOURCES = frozenset({"platform", "same_device", "none"})
 REPORT_MODES = frozenset({"periodic", "on_change", "unknown"})
 ZERO_RULES = frozenset({"gateway", "none"})
-SUGGEST_BY = frozenset({"registry_unique_id", "mqtt_topic", "none"})
+# How a route's forms find the device's own entities to suggest (``suggest.by``, T5): by the
+# unique IDs its integration gives them, by the MQTT topics they read, or not at all.
+BY_UNIQUE_ID = "registry_unique_id"
+BY_TOPIC = "mqtt_topic"
+NO_SUGGESTION = "none"
+SUGGEST_BY = frozenset({BY_UNIQUE_ID, BY_TOPIC, NO_SUGGESTION})
 SIGNALS = frozenset(signal.value for signal in Signal)
 EVERY_SIGNAL = "*"  # a message on the topic reports every signal at once
 COMMAND = "command"  # the placeholder of a command's name in a command topic
@@ -285,6 +294,9 @@ def _control_problems(
     )
     if (gateway_only and kind not in GATEWAY_TRANSPORTS) or (relay_only and kind != "relay"):
         found.append(f"{MECHANISM_NOT_FOR_TRANSPORT}: {where}")
+    if _map(behaviour.get("safety")).get("must_confirm") and kind != "entity":
+        # The ticks are asked on the writable entity's form: elsewhere none could be ticked.
+        found.append(f"{MECHANISM_NOT_FOR_TRANSPORT}: behaviour.safety.must_confirm")
     topologies = set(behaviour.get("topologies") or ())
     if (
         (kind in GATEWAY_TRANSPORTS and not (topologies and topologies <= GATEWAY_TOPOLOGIES))
@@ -341,13 +353,13 @@ def _reading_problems(route: Mapping[str, Any], where: str) -> list[str]:
         ):
             found.append(f"{LISTEN_INVALID}: {where}.readings.listen.{key}")
     suggest = _map(route.get("suggest"))
-    by = suggest.get("by", "none")
+    by = suggest.get("by", NO_SUGGESTION)
     keys = _map(suggest.get("keys"))
     valid = {
-        "none": not keys and not suggest.get("last_domains"),
-        "registry_unique_id": bool(keys) and all(isinstance(v, Mapping) for v in keys.values()),
+        NO_SUGGESTION: not keys and not suggest.get("last_domains"),
+        BY_UNIQUE_ID: bool(keys) and all(isinstance(v, Mapping) for v in keys.values()),
         # Each extra field reads the topic of a signal listened to: the one OTGW topic list.
-        "mqtt_topic": bool(listen)
+        BY_TOPIC: bool(listen)
         and EVERY_SIGNAL not in listen
         and all(isinstance(v, str) and v in listen for v in keys.values()),
     }.get(str(by), False)
@@ -454,11 +466,23 @@ def listen_topics(
     return found
 
 
+def suggested_keys(route: Mapping[str, Any]) -> dict[str, tuple[str, str]]:
+    """For a route suggested by unique ID: each form field, with its entity's domain and the key
+    that ends the unique ID its integration gives it."""
+    suggest = _map(route.get("suggest"))
+    if suggest.get("by") != BY_UNIQUE_ID:
+        return {}
+    return {
+        str(field): (str(given["domain"]), str(given["key"]))
+        for field, given in _map(suggest.get("keys")).items()
+    }
+
+
 def suggested_labels(route: Mapping[str, Any]) -> dict[str, str]:
     """For a route suggested by MQTT topic: each form field and the topic label it is suggested
     from — every signal listened to, and each extra field by the signal whose topic it reads."""
     suggest = _map(route.get("suggest"))
-    if suggest.get("by") != "mqtt_topic":
+    if suggest.get("by") != BY_TOPIC:
         return {}
     listen = {
         key: str(topic)

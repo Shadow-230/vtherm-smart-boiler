@@ -14,8 +14,11 @@ What a connection can do — its control modes, its boiler class, its topologies
 it up (``control_config.use_device_files``), before any of them does — at the setup, in the
 setup and options forms, and before an entry's migration. A route no checked file gives — its
 file failed or is missing, two files give it, or the read failed — monitors only: control is
-neither offered nor started for it, and a control that held the boiler hands it back. The rest
-is still the code's own (the plan's T5 to T8).
+neither offered nor started for it, and a control that held the boiler hands it back. What the
+forms ask comes from the file too (T5): the interface's own fields, the writable entity's write
+types, its hand-back default and its ticks, the signals step's hint, and the entities the signals'
+panels suggest — a route no checked file gives suggests none. The rest is still the code's own
+(the plan's T6 to T8).
 """
 
 from __future__ import annotations
@@ -72,6 +75,8 @@ def _list_of(validator: Any) -> Any:
 
 _SLUG = vol.Match(r"^[a-z][a-z0-9_]*$")
 _KEY = vol.Match(r"^[a-z0-9_]+(\.[a-z0-9_]+)+$")  # a translation key, never a text
+# A choice's text in the translations' selectors: the signals step reads its hint from there (T5).
+_CHOICE_KEY = vol.Match(r"^selector\.[a-z0-9_]+\.options\.[a-z0-9_]+$")
 _SECONDS = vol.All(_number, vol.Range(min=1, max=86400))
 _CELSIUS = vol.All(_number, vol.Range(min=0, max=100))
 _TEXT = vol.All(str, vol.Length(min=1, max=200))
@@ -120,7 +125,8 @@ _BEHAVIOUR = {
         vol.Optional("within_s"): _SECONDS,
     },
     vol.Optional("safety"): {
-        vol.Optional("must_confirm", default=list): _list_of(_SLUG),
+        # T5: a tick the writable entity's form has, each keeping control off until ticked.
+        vol.Optional("must_confirm", default=list): _list_of(_words(dt.CONFIRMATIONS)),
         vol.Optional("known_limits", default=list): _list_of(_SLUG),
     },
     vol.Required("dhw"): _DHW,
@@ -152,7 +158,7 @@ _READINGS = {
     },
 }
 _SUGGEST = {
-    vol.Optional("by", default="none"): _words(dt.SUGGEST_BY),
+    vol.Optional("by", default=dt.NO_SUGGESTION): _words(dt.SUGGEST_BY),
     vol.Optional("keys"): {
         _SLUG: vol.Any(_SLUG, {vol.Required("domain"): _SLUG, vol.Required("key"): _TEXT})
     },
@@ -170,7 +176,7 @@ _ROUTE = {
     vol.Optional("gateway_source", default="none"): _words(dt.GATEWAY_SOURCES),
     vol.Required("readings"): _READINGS,
     vol.Optional("suggest"): _SUGGEST,
-    vol.Optional("texts"): {vol.Optional("hint"): _KEY},
+    vol.Optional("texts"): {vol.Optional("hint"): _CHOICE_KEY},
 }
 # Every field the format has; anything else — a water limit, a guard — is refused.
 TEMPLATE_SCHEMA = vol.Schema(

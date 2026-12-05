@@ -28,6 +28,12 @@ are GitHub pre-releases.
   a plugin update fixes the file: control is not offered, switching it on is refused with the
   reason, and a control that held the boiler hands it back. The repair issue for a broken file now
   says so. An installation set up before the connection question works as before.
+- **What the setup forms ask and suggest for a connection now comes from its device file too:**
+  the interface's fields, the writable entity's write types and hand-back, ESPHome's safe-start
+  tick, the signals step's hint, and the entities the signals' panels suggest — the OpenTherm
+  Gateway's own, and the OTGW firmware's by the MQTT topics the plugin listens to. With the files
+  that come with the plugin nothing changes; where no checked file describes the connection,
+  nothing is suggested.
 - **The rooms' wait for the boiler** leaves out VT's activation delay at the start of each wait:
   VT always waits that long before it starts the boiler, so that much is VT's, not the room's. The
   VT thresholds tile names the delay when it is above 0; the diagnostics show it.

@@ -1,6 +1,7 @@
 # A relay on an on/off boiler: heating on and off only.
 # The plugin takes from it what the connection can do: its modes, class, topologies and write
-# path. The rest describes what the code does today.
+# path; and what the forms ask and suggest: their fields, defaults, ticks, hint and suggestions.
+# The rest describes what the code does today.
 # Format and rules: docs/en/specification/device-connections.md.
 schema_version: 1
 id: relay

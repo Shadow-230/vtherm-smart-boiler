@@ -59,7 +59,14 @@ from .core.curve import (
     fit_slope_shift,
     outdoor_time_constant,
 )
-from .core.device_template import TRANSPORT_PATHS
+from .core.device_template import (
+    BY_TOPIC,
+    BY_UNIQUE_ID,
+    NO_SUGGESTION,
+    TRANSPORT_PATHS,
+    suggested_keys,
+    suggested_labels,
+)
 from .core.guards import HELD_REFRESH_S, GuardConfig, WriteType
 from .core.hand_back import DEVICE_TIMEOUT_BOUNDS_S, DEVICE_TIMEOUT_DEFAULT_S
 from .core.installation import (
@@ -243,6 +250,46 @@ MONITOR_MODE_FROM_BEFORE = "monitor_mode"
 # The class word ``by_mode``: the boiler's own module monitors by default and counts as able to
 # set the water only where full control is chosen on purpose (decision 5).
 BY_MODE = "by_mode"
+ENTITY_TRANSPORT = "entity"  # the transport of the writable entity's form
+
+
+@dataclass(frozen=True, slots=True)
+class Suggestions:
+    """How the signals' panels find the connection's own entities to suggest (``suggest``, T5):
+    the finder (``by``) and its tables. By unique ID: each field's entity domain and the key that
+    ends its unique ID. By MQTT topic: the prefix the device reports under, its setup fields as
+    ``{field}``, and each field's topic under it — the one list the device's reports are
+    listened to on —, with the domains suggested for a field only where no entity of another
+    domain reads its topic. The default suggests nothing."""
+
+    by: str = NO_SUGGESTION
+    keys: tuple[tuple[str, tuple[str, str]], ...] = ()  # field, (domain, unique-ID key)
+    prefix: str = ""
+    labels: tuple[tuple[str, str], ...] = ()  # field, its topic under the prefix
+    last_domains: tuple[tuple[str, tuple[str, ...]], ...] = ()  # field, domains
+
+
+@dataclass(frozen=True, slots=True)
+class ConnectionForm:
+    """What the setup and options forms take from a connection's checked device file (T5): the
+    interface form's own fields (``setup_fields``: the gateway, the MQTT topics); on the
+    writable entity's form, the write types it starts from (``write_type``, ``ch_write_type``)
+    and those it does not ask (``fixed``: the device fixes them), the hand-back method it
+    starts from and the device's timeout for the timeout method; the ticks the user must
+    confirm before control (decision 3); the translation key of the signals step's hint; how
+    the signals' panels suggest the device's own entities. The write types and the hand-back
+    are the writable entity's form's: a connection that writes another way leaves them unknown.
+    The defaults: nothing known — the user declares it."""
+
+    setup_fields: tuple[str, ...] = ()
+    write_type: WriteType = WriteType.UNKNOWN
+    ch_write_type: WriteType = WriteType.UNKNOWN
+    fixed: tuple[str, ...] = ()  # of "write_type", "ch_write_type"
+    hand_back: HandBack | None = None
+    hand_back_timeout_s: float | None = None
+    must_confirm: tuple[str, ...] = ()
+    hint: str | None = None
+    suggest: Suggestions = Suggestions()
 
 
 @dataclass(frozen=True, slots=True)
@@ -251,12 +298,13 @@ class ConnectionAbilities:
     (decision 6: monitoring always), the boiler class (decision 2: what the connection can do,
     not what the user wants now), the write path (decision 2) and the topologies the form
     offers and the check accepts — none for the relay (X8), the virtual one alone for a
-    controller on Home Assistant's side."""
+    controller on Home Assistant's side. And what the forms take from the file (T5)."""
 
     modes: tuple[ControlMode, ...]
     boiler_class: str  # a ``BoilerClass`` value, or ``BY_MODE``
     write_path: WritePath | None
     topologies: frozenset[Topology]
+    form: ConnectionForm = ConnectionForm()
 
     def class_for(self, mode: ControlMode) -> BoilerClass:
         if self.boiler_class == BY_MODE:
@@ -268,13 +316,50 @@ def abilities_from_file(
     behaviour: Mapping[str, Any], route: Mapping[str, Any]
 ) -> ConnectionAbilities:
     """A route's abilities, from its checked device file (``core.device_template``): the route's
-    modes, class and transport — its write path —, the device's topologies."""
+    modes, class and transport — its write path —, the device's topologies; and its forms."""
     path = TRANSPORT_PATHS[str(route["transport"]["type"])]
     return ConnectionAbilities(
         modes=tuple(ControlMode(mode) for mode in route["control_modes"]),
         boiler_class=str(route["boiler_class"]),
         write_path=None if path is None else WritePath(path),
         topologies=frozenset(Topology(t) for t in behaviour.get("topologies", ())),
+        form=form_from_file(behaviour, route),
+    )
+
+
+def form_from_file(behaviour: Mapping[str, Any], route: Mapping[str, Any]) -> ConnectionForm:
+    """What the forms take from a route's checked device file (T5): the route's setup fields,
+    hint and suggestions, the device's ticks; and, for a route that writes through an entity,
+    the device's write types — fixed where the file says so — and its hand-back, where the form
+    offers it (the check refuses a gateway's or a relay's own hand-back on a route that
+    controls)."""
+    texts = route.get("texts") or {}
+    found = ConnectionForm(
+        setup_fields=tuple(str(key) for key in route.get("setup_fields", ())),
+        must_confirm=tuple(
+            str(key) for key in (behaviour.get("safety") or {}).get("must_confirm", ())
+        ),
+        hint=None if texts.get("hint") is None else str(texts["hint"]),
+        suggest=suggestions_from_file(route),
+    )
+    if route["transport"]["type"] != ENTITY_TRANSPORT:
+        return found
+    setpoint = behaviour.get("setpoint") or {}
+    ch = behaviour.get("ch") or {}
+    hand_back = behaviour.get("hand_back") or {}
+    method = hand_back.get("method")
+    timeout = hand_back.get("timeout_s")
+    return replace(
+        found,
+        write_type=WriteType(setpoint.get("write_type", WriteType.UNKNOWN)),
+        ch_write_type=WriteType(ch.get("write_type", WriteType.UNKNOWN)),
+        fixed=tuple(
+            key
+            for key, section in (("write_type", setpoint), ("ch_write_type", ch))
+            if section.get("fixed")
+        ),
+        hand_back=next((each for each in HandBack if each.value == method), None),
+        hand_back_timeout_s=None if timeout is None else float(timeout),
     )
 
 
@@ -325,9 +410,45 @@ def connection_topologies(connection: Connection) -> frozenset[Topology]:
     return frozenset() if abilities is None else abilities.topologies
 
 
+def suggestions_from_file(route: Mapping[str, Any]) -> Suggestions:
+    """How a route's checked device file suggests the device's entities (T5): by unique ID, its
+    keys; by MQTT topic, the topics it listens to under its prefix — every signal by its own, an
+    extra field by its signal's — and the domains suggested last; else nothing."""
+    suggest = route.get("suggest") or {}
+    by = suggest.get("by", NO_SUGGESTION)
+    if by == BY_UNIQUE_ID:
+        return Suggestions(BY_UNIQUE_ID, keys=tuple(suggested_keys(route).items()))
+    if by != BY_TOPIC:
+        return Suggestions()
+    last = suggest.get("last_domains") or {}
+    return Suggestions(
+        BY_TOPIC,
+        prefix=str((route.get("readings") or {}).get("listen_prefix", "")),
+        labels=tuple(suggested_labels(route).items()),
+        last_domains=tuple(
+            (str(field), tuple(str(domain) for domain in domains))
+            for field, domains in last.items()
+        ),
+    )
+
+
+def connection_form(connection: Connection) -> ConnectionForm | None:
+    """What the forms take from the connection's device file (T5); ``None`` where no checked
+    file gives it — the forms then ask nothing of it they could not use."""
+    abilities = connection_abilities(connection)
+    return None if abilities is None else abilities.form
+
+
 # EMS-ESP's "off" (decision 4): the setpoint 0, its own documented "Force Heating Off".
 EMS_ESP_OFF_SETPOINT = 0.0
 ESPHOME_SAFE_START = "esphome_safe_start"
+# The ticks a device file may ask the user to confirm (``safety.must_confirm``, T5), each with
+# the blocker that keeps control off until it is ticked (decision 3): the writable entity's form
+# asks each, never ticked for the user. ESPHome's: its start values are safe and its API reboot
+# timeout is short.
+CONFIRMATION_BLOCKERS: Mapping[str, str] = MappingProxyType(
+    {ESPHOME_SAFE_START: "esphome_start_not_confirmed"}
+)
 
 
 class ThermostatKind(StrEnum):
@@ -1940,9 +2061,9 @@ def _connection_blockers(
     """What the connection asks of the control section (I6), as its device file gives it
     (``abilities``, T4): its write path — a section left from another connection is not run
     until set up again; a topology it takes, where its write path takes it (that path's own
-    blocker otherwise) — the virtual one for a controller on Home Assistant's side; ESPHome's
-    safe-start tick (decision 3). An entry made before the question (``None``) has none of
-    them."""
+    blocker otherwise) — the virtual one for a controller on Home Assistant's side; each tick
+    its file names (decision 3, T5: ESPHome's safe start). An entry made before the question
+    (``None``) has none of them."""
     if abilities is None:
         return []
     if abilities.write_path is not control.write_path:
@@ -1956,8 +2077,10 @@ def _connection_blockers(
         and topology not in abilities.topologies
     ):
         found.append("topology_not_for_connection")
-    if control.connection is Connection.ESPHOME and not control.esphome_safe_start:
-        found.append("esphome_start_not_confirmed")
+    ticked = {ESPHOME_SAFE_START: control.esphome_safe_start}
+    found.extend(
+        CONFIRMATION_BLOCKERS[tick] for tick in abilities.form.must_confirm if not ticked[tick]
+    )
     return found
 
 

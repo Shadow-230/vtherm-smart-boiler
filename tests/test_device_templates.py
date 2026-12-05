@@ -4,7 +4,7 @@ own tables and constants say today — the ones the later steps replace —, so 
 apart. A file the check refuses, or cannot read, is left out and told. The cards in
 ``device-connections.md``, in English and in Polish, show each file as it is. T4: what a
 connection can do — its modes, class, topologies and write path — is the file's, as T2 recorded
-it."""
+it. T5: what the forms ask and suggest is the file's."""
 
 from __future__ import annotations
 
@@ -21,6 +21,7 @@ from custom_components.vtherm_smart_boiler import config_flow as flow
 from custom_components.vtherm_smart_boiler import device_template_loader as loader
 from custom_components.vtherm_smart_boiler.const import MQTT_DOMAIN, OPENTHERM_GW_DOMAIN
 from custom_components.vtherm_smart_boiler.control_config import (
+    CONFIRMATION_BLOCKERS,
     EMS_ESP_OFF_SETPOINT,
     ESPHOME_SAFE_START,
     KEEPALIVE_S,
@@ -32,10 +33,12 @@ from custom_components.vtherm_smart_boiler.control_config import (
     Connection,
     ControlMode,
     ControlOptions,
+    Suggestions,
     Topology,
     WritePath,
     _off_setpoint,
     boiler_class_for,
+    connection_form,
     connection_modes,
     connection_topologies,
     connection_write_path,
@@ -128,7 +131,8 @@ def test_the_words_match_the_code() -> None:
     assert {path for path in dt.TRANSPORT_PATHS.values() if path} == {p.value for p in WritePath}
     assert dt.WRITE_TYPES == {t.value for t in WriteType}
     assert dt.BOILER_CLASSES - {"by_mode"} <= {c.value for c in BoilerClass}
-    assert dt.SETUP_FIELDS == {*flow.ALL_TOPIC_KEYS, "gateway_id"}
+    assert dt.SETUP_FIELDS == {*flow.ALL_TOPIC_KEYS, flow.GATEWAY_ID}
+    assert dt.CONFIRMATIONS == set(CONFIRMATION_BLOCKERS)
     assert dt.SIGNALS == {s.value for s in Signal}
 
 
@@ -189,37 +193,44 @@ def test_topologies(connection: Connection) -> None:
 
 @pytest.mark.parametrize("connection", CONNECTIONS)
 def test_setup_fields(connection: Connection) -> None:
-    """``TOPIC_KEYS`` and ``interface_fields``: the connection's own fields of the interface
-    form, with control wanted and two gateways set up."""
+    """The interface form's own fields are the route's setup fields (T5): with control wanted
+    and two gateways set up, all of them; as T2 recorded them, with one gateway — taken without
+    asking —, all but the gateway."""
     _template, route = _route(connection)
+    own = tuple(route["setup_fields"])
+    assert flow.setup_fields(_options(connection)) == own
     mode = connection_modes(connection)[0]
     asked = flow.interface_fields(_options(connection, mode), gateways=2)
-    assert set(route["setup_fields"]) == set(asked) & dt.SETUP_FIELDS
-    assert set(flow.TOPIC_KEYS.get(connection, ())) <= set(route["setup_fields"])
+    assert set(own) == set(asked) & dt.SETUP_FIELDS
+    for fields in RECORD["connections"][connection.value]["interface_fields"].values():
+        assert set(fields) & dt.SETUP_FIELDS == set(own) - {flow.GATEWAY_ID}
 
 
 @pytest.mark.parametrize("connection", CONNECTIONS)
 def test_entity_defaults_and_fixed_write_types(connection: Connection) -> None:
-    """``_ENTITY_DEFAULTS`` and ``fixed_write_types``: the write types and the hand-back the
-    writable-entity form starts from, and the ones it does not ask."""
+    """The write types and the hand-back the writable-entity form starts from, and the ones it
+    does not ask, are the file's (T5), as T2 recorded them; a route that writes another way
+    gives the form nothing."""
     _template, route = _route(connection)
+    form = connection_form(connection)
+    assert form is not None
+    fixed: dict[str, str] = {}
     if route["transport"]["type"] != "entity":
-        assert connection not in flow._ENTITY_DEFAULTS
-        return
-    setpoint = _behaviour(connection, "setpoint")
-    ch = _behaviour(connection, "ch")
-    hand_back = _behaviour(connection, "hand_back")
-    defaults = flow._ENTITY_DEFAULTS.get(connection, flow._NO_ENTITY_DEFAULTS)
-    assert defaults == (
-        setpoint["write_type"],
-        ch["write_type"],
-        hand_back.get("method", flow.vol.UNDEFINED),
-    )
-    fixed = {
-        key: section["write_type"]
-        for key, section in (("write_type", setpoint), ("ch_write_type", ch))
-        if section["fixed"]
-    }
+        assert (form.write_type, form.ch_write_type) == (WriteType.UNKNOWN, WriteType.UNKNOWN)
+        assert (form.fixed, form.hand_back, form.hand_back_timeout_s) == ((), None, None)
+    else:
+        setpoint = _behaviour(connection, "setpoint")
+        ch = _behaviour(connection, "ch")
+        hand_back = _behaviour(connection, "hand_back")
+        assert form.write_type.value == setpoint["write_type"]
+        assert form.ch_write_type.value == ch["write_type"]
+        assert (form.hand_back and form.hand_back.value) == hand_back.get("method")
+        assert form.hand_back_timeout_s == hand_back.get("timeout_s")
+        fixed = {
+            key: section["write_type"]
+            for key, section in (("write_type", setpoint), ("ch_write_type", ch))
+            if section["fixed"]
+        }
     assert flow.fixed_write_types(_options(connection)) == fixed
     assert RECORD["connections"][connection.value]["fixed_write_types"] == fixed
 
@@ -234,33 +245,47 @@ def test_the_gateways_write_types() -> None:
 
 @pytest.mark.parametrize("connection", CONNECTIONS)
 def test_safety_ticks_and_hints(connection: Connection) -> None:
-    """``ESPHOME_SAFE_START`` and ``SIGNAL_HINT``."""
+    """The ticks to confirm — ESPHome's safe start alone — and the signals step's hint, one per
+    connection, are the file's (T5)."""
     template, route = _route(connection)
+    form = connection_form(connection)
+    assert form is not None
     must = tuple(template.behaviour.get("safety", {}).get("must_confirm", ()))
+    assert form.must_confirm == must
     assert must == ((ESPHOME_SAFE_START,) if connection is Connection.ESPHOME else ())
-    hint = f"selector.{flow.SIGNAL_HINT}.options.{connection.value}"
-    assert route["texts"]["hint"] == hint
+    hint = f"selector.signal_hint.options.{connection.value}"
+    assert form.hint == route["texts"]["hint"] == hint
 
 
 def test_the_gateway_suggestions() -> None:
-    """``GATEWAY_SIGNALS``: the integration's entities by unique ID."""
+    """The integration's entities by unique ID: the forms find them by the file's keys (T5),
+    each a field of the signals' form."""
     _template, route = _route(Connection.OPENTHERM_GW)
-    assert route["suggest"]["by"] == "registry_unique_id"
+    form = connection_form(Connection.OPENTHERM_GW)
+    assert form is not None
+    assert route["suggest"]["by"] == form.suggest.by == "registry_unique_id"
     keys = {field: (k["domain"], k["key"]) for field, k in route["suggest"]["keys"].items()}
-    assert keys == dict(flow.GATEWAY_SIGNALS)
+    assert dict(form.suggest.keys) == keys
     assert set(keys) <= set(flow.SIGNAL_FIELDS)
 
 
 def test_the_otgw_firmware_suggestions_and_topics_are_one_list() -> None:
-    """``OTGW_TOPICS``, ``OTGW_MQTT_SIGNALS``, ``_SUGGESTED_LAST``: one topic list (decision 4
-    of 2026-11-30) the report times listen to and the suggestions read."""
+    """One topic list (decision 4 of 2026-11-30): the forms suggest by the topics the file
+    listens to (T5) — every signal by its own, the hot-water setpoint's control by the
+    setpoint's —, under the file's prefix, with the file's domains last; the report times
+    listen to the same topics (``OTGW_TOPICS`` until T8, ``test_the_topics_listened_to``)."""
     _template, route = _route(Connection.OTGW_MQTT)
+    form = connection_form(Connection.OTGW_MQTT)
+    assert form is not None
     listen = dict(route["readings"]["listen"])
     assert listen == {signal.value: label for signal, label in OTGW_TOPICS.items()}
-    assert dt.suggested_labels(route) == dict(flow.OTGW_MQTT_SIGNALS)
-    assert set(dt.suggested_labels(route)) <= set(flow.SIGNAL_FIELDS)
+    assert form.suggest.by == "mqtt_topic"
+    assert form.suggest.prefix == route["readings"]["listen_prefix"]
+    extra = {field: listen[signal] for field, signal in route["suggest"]["keys"].items()}
+    assert dict(form.suggest.labels) == listen | extra
+    assert set(dict(form.suggest.labels)) <= set(flow.SIGNAL_FIELDS)
     last = {field: tuple(domains) for field, domains in route["suggest"]["last_domains"].items()}
-    assert last == dict(flow._SUGGESTED_LAST)
+    assert dict(form.suggest.last_domains) == last
 
 
 @pytest.mark.parametrize("connection", CONNECTIONS)
@@ -269,6 +294,9 @@ def test_no_other_connection_suggests(connection: Connection) -> None:
         return
     _template, route = _route(connection)
     assert route.get("suggest", {}).get("by", "none") == "none"
+    form = connection_form(connection)
+    assert form is not None
+    assert form.suggest == Suggestions()
 
 
 # --- Safety parameters (the plan's T6) ----------------------------------------------------------
@@ -482,6 +510,9 @@ def _shipped(name: str) -> dict[str, Any]:
         (("behaviour", "setpoint"), "min_c", -1),
         ((), "schema_version", 2),
         ((), "name_key", "OpenTherm Gateway"),
+        # T5: a hint that is not a choice's text.
+        (("access", 0, "texts"), "hint", "config.step.heating.description"),
+        (("access", 0, "texts"), "hint", "selector.signal_hint.opentherm_gw"),
     ],
 )
 def test_a_field_the_format_does_not_take_is_refused(
@@ -505,6 +536,14 @@ def test_the_check_applies_the_rules() -> None:
     data["behaviour"]["dhw"]["write"] = "setpoint"
     with pytest.raises(loader.TemplateError, match=dt.DHW_WRITE_NOT_NONE):
         loader.check_template(data, "relay.yaml")
+
+
+def test_a_tick_the_form_does_not_have_is_refused() -> None:
+    """T5: the writable entity's form has a field for each tick a file may name, and no other."""
+    data = _shipped("esphome_opentherm.yaml")
+    data["behaviour"]["safety"]["must_confirm"] = ["boiler_serviced"]
+    with pytest.raises(loader.TemplateError, match="must_confirm"):
+        loader.check_template(data, "esphome_opentherm.yaml")
 
 
 def test_the_id_is_the_file_name() -> None:

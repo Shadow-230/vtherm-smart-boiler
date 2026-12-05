@@ -285,6 +285,11 @@ REFUSED: list[tuple[str, dict[str, Any], Callable[[dict[str, Any]], None]]] = [
     (dt.MECHANISM_NOT_FOR_TRANSPORT, ENTITY, _set(f"{ROUTE}.transport.reachable_by",
                                                   "read_back")),
     (dt.MECHANISM_NOT_FOR_TRANSPORT, GATEWAY, _set(f"{ROUTE}.transport", {"type": "entity"})),
+    # T5: a tick the user must confirm is asked on the writable entity's form, and only there.
+    (dt.MECHANISM_NOT_FOR_TRANSPORT, GATEWAY, _set(f"{BEHAVIOUR}.safety",
+                                                   {"must_confirm": ["esphome_safe_start"]})),
+    (dt.MECHANISM_NOT_FOR_TRANSPORT, RELAY, _set(f"{BEHAVIOUR}.safety",
+                                                 {"must_confirm": ["esphome_safe_start"]})),
     # The topologies a writer can control with (P-44).
     (dt.TOPOLOGY_NOT_FOR_TRANSPORT, ENTITY, _set(f"{BEHAVIOUR}.topologies", [])),
     (dt.TOPOLOGY_NOT_FOR_TRANSPORT, RELAY, _set(f"{BEHAVIOUR}.topologies", ["virtual"])),
@@ -349,6 +354,18 @@ def test_the_cloud_route_of_a_known_device_may_monitor() -> None:
         }
     )
     assert dt.problems(data) == []
+
+
+def test_a_tick_is_asked_where_the_route_writes_through_an_entity() -> None:
+    """T5: the writable entity's form asks each tick; a route that only monitors asks none, so
+    its ticks hold nothing up."""
+    data = copy.deepcopy(ENTITY)
+    data["behaviour"]["safety"] = {"must_confirm": sorted(dt.CONFIRMATIONS)}
+    assert dt.problems(data) == []
+    data = copy.deepcopy(READ_ONLY)
+    data["behaviour"]["safety"] = {"must_confirm": sorted(dt.CONFIRMATIONS)}
+    assert dt.problems(data) == []
+    assert dt.CONFIRMATIONS == {"esphome_safe_start"}
 
 
 def test_the_template_is_read_only() -> None:
@@ -417,6 +434,12 @@ def test_the_labels_a_route_suggests_from() -> None:
         "dhw_setpoint_control": "Tdhwset",
     }
     assert dt.suggested_labels(GATEWAY["access"][0]) == {}
+
+
+def test_the_keys_a_route_suggests_by() -> None:
+    assert dt.suggested_keys(GATEWAY["access"][0]) == {"flame": ("binary_sensor", "flame_on")}
+    assert dt.suggested_keys(GATEWAY["access"][1]) == {}
+    assert dt.SUGGEST_BY == {dt.BY_UNIQUE_ID, dt.BY_TOPIC, dt.NO_SUGGESTION}
 
 
 @pytest.mark.parametrize(

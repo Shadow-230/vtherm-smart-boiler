@@ -4,10 +4,12 @@
 
 Status: aktualny. **Wtyczka używa tych plików w części.** Czyta je i sprawdza przy starcie. Bierze
 z nich to, co potrafi każde połączenie: jego tryby sterowania, klasę kotła, topologie i ścieżkę
-zapisu. Formularze, ustawienia bezpieczeństwa, zapis i odczyty wciąż biorą te same fakty z jej kodu,
-a test pilnuje, by każdy plik był z nimi zgodny. Ten dokument pokazuje pliki urządzenie po
-urządzeniu ([plan](../../en/development/plans/plan-device-templates-2.md)). Nazwy i wartości są po
-angielsku w każdym języku.
+zapisu. Formularze biorą z nich to, o co pytają, i to, co podpowiadają: pola interfejsu, typy
+zapisu i oddanie kotła dla zapisywalnej encji, pola do zaznaczenia, podpowiedź w kroku sygnałów
+i encje podpowiadane w panelach sygnałów. Ustawienia bezpieczeństwa, zapis i odczyty wciąż biorą
+te same fakty z jej kodu, a test pilnuje, by każdy plik był z nimi zgodny. Ten dokument pokazuje
+pliki urządzenie po urządzeniu ([plan](../../en/development/plans/plan-device-templates-2.md)).
+Nazwy i wartości są po angielsku w każdym języku.
 
 ## 1. Trzy warstwy
 
@@ -54,9 +56,10 @@ Plik, który nie przejdzie sprawdzenia, zostawia to połączenie w samym monitor
 naprawy w Home Assistancie wskazuje ten plik. Tak samo jest z połączeniem, którego nie daje żaden
 plik albo dają je dwa pliki, i ze startem, przy którym nie dało się przeczytać plików. Sterowanie
 nie jest wtedy dostępne dla tego połączenia, a włączenie go jest odrzucane z podaniem powodu. Tam,
-gdzie sterowanie działało, oddaje kocioł. Trwa to, dopóki aktualizacja wtyczki nie przyniesie pliku,
-który przejdzie sprawdzenie. Instalacja zapisana przed pytaniem o połączenie nie ma połączenia
-i działa jak dotąd.
+gdzie sterowanie działało, oddaje kocioł. Formularz interfejsu nie pyta wtedy o żadne własne pole
+tego połączenia, a zapisane wcześniej tematy zostają. Trwa to, dopóki aktualizacja wtyczki nie
+przyniesie pliku, który przejdzie sprawdzenie. Instalacja zapisana przed pytaniem o połączenie nie
+ma połączenia i działa jak dotąd.
 
 ## 3. Pola
 
@@ -78,7 +81,7 @@ go nie podaje.
 | Pole | Wartości | Znaczenie |
 |---|---|---|
 | `topologies` | `gateway_standalone`, `gateway_with_thermostat`, `virtual`; pominięte: brak | jak urządzenie może stać między Home Assistantem a kotłem |
-| `setpoint.write_type`, `ch.write_type` | `expiring`, `held`, `unknown` | jak urządzenie trzyma zapisaną wartość; `unknown`: deklaruje to użytkownik, a do tego czasu nic nie jest zapisywane. Sprawdzenie odrzuca `persistent` (trzymane w pamięci kotła) |
+| `setpoint.write_type`, `ch.write_type` | `expiring`, `held`, `unknown` | jak urządzenie trzyma zapisaną wartość; `unknown`: deklaruje to użytkownik, a do tego czasu nic nie jest zapisywane. Sprawdzenie odrzuca `persistent` (trzymane w pamięci kotła). Od tej wartości zaczyna formularz zapisywalnej encji |
 | `setpoint.fixed`, `ch.fixed` | `true`, `false`; pominięte: `false` | `true`: typ zapisu ustala urządzenie, więc formularz o niego nie pyta. Tylko przy `expiring` albo `held` |
 | `setpoint.expires_after_s`, `repeat_every_s` (także w `ch`) | liczby | kiedy wartość wygasa i jak często jest powtarzana. Wygasająca wartość jest powtarzana co najmniej dwa razy, zanim wygaśnie |
 | `setpoint.min_c` | liczba | najniższa wartość, którą urządzenie traktuje jako wygasającą |
@@ -86,8 +89,8 @@ go nie podaje.
 | `ch.off_method` | `switch`, `gateway_flag`, `setpoint`, `relay` | jak wyłączane jest grzanie |
 | `ch.off_setpoint_c` | liczba | wartość oznaczająca „wyłącz” przy `off_method: setpoint` |
 | `ch.falls_back_s` | liczba | urządzenie samo wraca do swojego sterowania w tym czasie. Tylko z tym polem i przy wygasającej nastawie „wyłącz” może być nastawą |
-| `hand_back.method` | `value`, `timeout`, `switch`, `gateway_release`, `relay_rest` | jak kocioł jest oddawany |
-| `hand_back.timeout_s` | liczba | jak długo czeka metoda `timeout`, w granicach z kodu |
+| `hand_back.method` | `value`, `timeout`, `switch`, `gateway_release`, `relay_rest` | jak kocioł jest oddawany. Od tej metody zaczyna formularz zapisywalnej encji |
+| `hand_back.timeout_s` | liczba | jak długo czeka metoda `timeout`, w granicach z kodu. Formularz zapisywalnej encji podsuwa go w pełnych minutach, zaokrąglony w dół |
 | `hand_back.confirmed_by` | `separate_read_back`, `entity_read_back`, `relay_state`, `none` | co pokazuje, że kocioł został oddany: własny odczyt zwrotny bramki, przy którym liczy się też żądanie termostatu; odczyt zwrotny encji wskazanej przez użytkownika; własny stan przekaźnika; nic |
 | `on_ha_stop.effect` | `setpoint_lapses`, `held_until_restart`, `stays`, `unknown` | co się dzieje, gdy Home Assistant stanie |
 | `on_ha_stop.within_s` | liczba | jak szybko, domyślnie |
@@ -98,7 +101,7 @@ go nie podaje.
 | `dhw.signals` | `active`, `enable`, `setpoint`, `setpoint_bounds`, `temperature`, `flow_rate`, `burner_starts`, `burner_hours`, `pump_starts`, `pump_hours`; pominięte: brak | co urządzenie może zgłaszać |
 | `dhw.setpoint_control_stored` | `gateway_eeprom`, `device`, `unknown`; pominięte: `unknown` | gdzie urządzenie trzyma zapisaną do niego zadaną ciepłej wody, tak jak zapisuje ją „grzej teraz” przez własną encję użytkownika. EEPROM bramki zużywa się od zapisów; limity „grzej teraz” zostają w kodzie |
 | `fault_details.needs_indication` | `true`, `false` | szczegóły usterki liczą się tylko przy włączonym ogólnym wskaźniku usterki kotła |
-| `safety.must_confirm` | nazwy ustawień; pominięte: brak | co użytkownik musi potwierdzić przed sterowaniem |
+| `safety.must_confirm` | `esphome_safe_start`; pominięte: brak | co użytkownik musi potwierdzić przed sterowaniem. Formularz zapisywalnej encji pyta o każde jako pole do zaznaczenia, nigdy nie zaznaczone za użytkownika, a sterowanie zostaje wyłączone, dopóki nie zostanie zaznaczone. Tylko na drodze, która zapisuje przez encję |
 | `safety.known_limits` | nazwy; pominięte: brak | o czym trzeba powiedzieć użytkownikowi |
 
 Typu kotła (dwufunkcyjny, z zasobnikiem) i priorytetu ciepłej wody tu nie ma: należą do instalacji,
@@ -127,10 +130,10 @@ a nie do sposobu podłączenia.
 | `readings.listen_prefix` | tekst z `{pole}` | temat MQTT, pod którym urządzenie raportuje |
 | `readings.listen` | sygnał: temat; albo `"*"`: lista tematów | tematy pod tym przedrostkiem, których wtyczka słucha, by wiedzieć, kiedy urządzenie ostatnio raportowało; `"*"`: jedna wiadomość zgłasza wszystkie sygnały |
 | `readings.repeat_warning` | `platform`, `after_s` | czujnik tej platformy, który nie powtarza niezmienionej wartości w ciągu `after_s`, jest wskazywany użytkownikowi |
-| `suggest.by` | `registry_unique_id`, `mqtt_topic`, `none`; pominięte: `none` | jak formularz podpowiada encje: po unikalnych ID integracji albo po temacie MQTT |
+| `suggest.by` | `registry_unique_id`, `mqtt_topic`, `none`; pominięte: `none` | jak formularz podpowiada encje: po unikalnych ID, które integracja OpenTherm Gateway nadaje encjom swojej jednej ustawionej bramki (`<gateway>-boiler-<key>`), albo po temacie MQTT. Pole, którego formularz sygnałów nie ma, nie jest podpowiadane |
 | `suggest.keys` | pole: `{domain, key}`; albo pole: sygnał | przy `registry_unique_id`: domena encji i końcówka unikalnego ID dla każdego pola; przy `mqtt_topic`: jeszcze jedno pole, czytane z tematu tego sygnału. Każdy sygnał z `listen` jest podpowiadany po własnym temacie |
 | `suggest.last_domains` | pole: domeny | encje tych domen są podpowiadane tylko tam, gdzie żadna inna encja nie czyta tego tematu |
-| `texts.hint` | klucz tłumaczenia | podpowiedź w kroku sygnałów |
+| `texts.hint` | klucz tłumaczenia wyboru, `selector.<nazwa>.options.<wybór>` | podpowiedź w kroku sygnałów |
 
 **Co się zmieniło od wcześniejszych kart.** Karty idą teraz za plikami:
 
