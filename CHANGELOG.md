@@ -78,6 +78,14 @@ are GitHub pre-releases.
   files that come with the plugin nothing changes. Where no checked file describes the
   connection, the readings stay as before the files, so the freshness check and the alarms keep
   working.
+- **The connections themselves come from the device files:** the setup's first panel offers every
+  connection a checked file describes, so a new device is a file and its translated name, with
+  no change to the plugin's code. With the files that come with the plugin the panel is as
+  before. An installation whose stored connection no checked file describes — its file failed its
+  check, or a later version's connection — still starts: it stays at monitoring only, with the
+  reason, and a hand-back still owed goes out the way the boiler was taken. Before, such a
+  connection could not be read and control was left out. A DIYLess with ESPHome is the ESPHome
+  OpenTherm connection.
 - **The rooms' wait for the boiler** leaves out VT's activation delay at the start of each wait:
   VT always waits that long before it starts the boiler, so that much is VT's, not the room's. The
   VT thresholds tile names the delay when it is above 0; the diagnostics show it.

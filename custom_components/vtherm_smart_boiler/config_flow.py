@@ -156,6 +156,7 @@ from .control_config import (
     lowest_above_max,
     mqtt_topic_valid,
     off_too_close_to_lowest,
+    offered_connections,
     own_room_controller_offered,
     parse_thermostat_kind,
     safety_for,
@@ -170,7 +171,7 @@ from .core.alarms import (
     FLUE_GAS_CONDENSING_BAND,
 )
 from .core.curve import HeatingCurve, curve_of
-from .core.device_template import BY_TOPIC, BY_UNIQUE_ID, topic_fields
+from .core.device_template import BY_TOPIC, BY_UNIQUE_ID, is_route_id, topic_fields
 from .core.guards import WriteType
 from .core.installation import (
     BoilerClass,
@@ -553,12 +554,19 @@ def _known[E: StrEnum](kind: type[E], raw: object) -> E | None:
         return None
 
 
+def _offered_connection(stored: Any) -> Any:
+    """A stored connection as the first panel's default, where the panel offers it (T10); one it
+    does not — no checked file gives it — is chosen again (no default), never passed off as a
+    known one (P-70)."""
+    return stored if stored in offered_connections() else vol.UNDEFINED
+
+
 def _suggested_connection(options: Mapping[str, Any]) -> Any:
     """The stored connection; for an entry made before the question, the one its stored write
     path names (decision 12); else none — chosen on purpose."""
     boiler = _stored_boiler(options)
     if CONNECTION in boiler:
-        return _choice(boiler[CONNECTION], Connection, vol.UNDEFINED)
+        return _offered_connection(boiler[CONNECTION])
     control = options.get(CONTROL)
     suggested = connection_suggested_by(
         control.get("write_path") if isinstance(control, Mapping) else None
@@ -591,13 +599,14 @@ def connection_schema(
         suggested = BoilerType.suggested_for(boiler.get("dhw"))
         kind = vol.UNDEFINED if suggested is None else suggested.value
     connection = (
-        _choice(boiler[CONNECTION], Connection, vol.UNDEFINED)
+        _offered_connection(boiler[CONNECTION])
         if answers and CONNECTION in answers
         else _suggested_connection(options)
     )
     fields: dict[Any, Any] = {
+        # T10: every route the run's checked device files give, each its file's translated name.
         vol.Required(CONNECTION, default=connection): _select(
-            CONNECTION, [c.value for c in Connection]
+            CONNECTION, list(offered_connections())
         ),
         vol.Required(
             HEAT_SOURCE, default=_choice(boiler.get(HEAT_SOURCE), HeatSource, vol.UNDEFINED)
@@ -617,7 +626,7 @@ def modes_offered(options: Mapping[str, Any]) -> list[str]:
     """The control modes the stored connection can do (decision 6), as its device file says —
     monitoring only where no checked file gives it (T4); every mode for an entry made before the
     question."""
-    connection = _known(Connection, _stored_boiler(options).get(CONNECTION))
+    connection = stored_connection(options)
     modes = connection_modes(connection) if connection is not None else tuple(ControlMode)
     return [mode.value for mode in modes]
 
@@ -732,7 +741,7 @@ def apply_connection(options: dict[str, Any], user_input: dict[str, Any]) -> Non
         boiler[TECHNOLOGY] = technology
     if not kind.heats_hot_water:
         boiler.pop(DHW_PRIORITY, None)
-    connection = Connection(user_input[CONNECTION])
+    connection = str(user_input[CONNECTION])
     mode = _known(ControlMode, boiler.get(CONTROL_MODE))
     if mode is not None and mode in connection_modes(connection):
         _set_class(boiler, connection, mode)
@@ -759,7 +768,7 @@ INTERFACE = "interface"
 
 # For an entry made before the connection question: the connection its write path stands for in
 # the "Boiler interface" item — a writable entity of any kind asks what any of them may.
-_INTERFACE_BY_PATH: Mapping[str, Connection] = {
+_INTERFACE_BY_PATH: Mapping[str, str] = {
     WritePath.OPENTHERM_GW.value: Connection.OPENTHERM_GW,
     WritePath.OTGW_MQTT.value: Connection.OTGW_MQTT,
     WritePath.ENTITY.value: Connection.OTHER_ENTITY,
@@ -774,7 +783,7 @@ _PATH_SETUP_FIELDS: Mapping[str, tuple[str, ...]] = {
 }
 
 
-def interface_connection(options: Mapping[str, Any]) -> Connection | None:
+def interface_connection(options: Mapping[str, Any]) -> str | None:
     """The connection the "Boiler interface" item follows: the stored one; for an entry made
     before the question, the one its control section's write path stands for."""
     connection = stored_connection(options)
@@ -824,7 +833,7 @@ def interface_fields(
         return []
     own = setup_fields(options)
     fields = list(_topic_fields(own))
-    if not control_wanted(options) or connection is Connection.READ_ONLY:
+    if not control_wanted(options) or connection == Connection.READ_ONLY:
         return fields
     control = {**_mapping(options.get(CONTROL)), **(answers or {})}
     if GATEWAY_ID in own and gateways != 1:
@@ -1010,14 +1019,14 @@ def apply_interface(
         control.pop(THERMOSTAT_KIND, None)
     if control.get("topology") != Topology.GATEWAY_WITH_THERMOSTAT.value:
         control.pop("thermostat_setpoint_entity", None)
-    if connection is Connection.RELAY:
+    if connection == Connection.RELAY:
         for key in ("topology", THERMOSTAT_KIND, "thermostat_setpoint_entity"):
             control.pop(key, None)
     if control:
         options[CONTROL] = control
 
 
-def _set_class(boiler: dict[str, Any], connection: Connection, mode: ControlMode) -> None:
+def _set_class(boiler: dict[str, Any], connection: str, mode: ControlMode) -> None:
     """The class the connection's device file gives with this mode (decision 2); where no
     checked file gives the connection, the class stored stays (T4)."""
     boiler_class = boiler_class_for(connection, mode)
@@ -1222,14 +1231,14 @@ def heating_fields(
     with a pump or a heating-active signal (I8, E1). A stored value the options cannot read is
     shown wherever it is, to be fixed. ``answers``: the form's so far, which may reveal fields."""
     advanced = _advanced(options)
-    fields = [RELAY_READS] if stored_connection(options) is Connection.RELAY else []
+    fields = [RELAY_READS] if stored_connection(options) == Connection.RELAY else []
     for key in panel_signals(options, HEATING, answers):
         fields.append(key)
         if key == "modulation" and advanced and _mapped_now(options, key, HEATING, answers):
             fields.append("modulation_scale")
         if key == "outdoor":  # asked of every boiler (X2), so the weather is too
             fields.append(WEATHER)
-    relay = interface_connection(options) is Connection.RELAY
+    relay = interface_connection(options) == Connection.RELAY
     if (advanced and not relay) or _parameter_unreadable(options, "max_ch_setpoint"):
         fields.append("max_ch_setpoint")
     if advanced and any(
@@ -1535,7 +1544,7 @@ def apply_panel(options: dict[str, Any], panel: str, user_input: Mapping[str, An
     only what it can read (I8, D4): the other boiler signals go, whichever panel asks them."""
     shown = set(panel_fields(options, panel, user_input))
     signals = _stored_signals(options)
-    relay = stored_connection(options) is Connection.RELAY
+    relay = stored_connection(options) == Connection.RELAY
     reads = relay_reads_boiler(options, user_input if RELAY_READS in shown else None)
     for key in SIGNAL_FIELDS:
         if key in shown:  # one not shown keeps what is stored
@@ -2067,7 +2076,7 @@ def signal_shown(
     if source is not None and key in _SIGNALS_NOT_FOR.get(source, ()):
         return False
     if (
-        stored_connection(options) is Connection.RELAY
+        stored_connection(options) == Connection.RELAY
         and not relay_reads_boiler(options, answers)
         and key not in RELAY_SIGNALS
     ):
@@ -2196,10 +2205,12 @@ def flue_gas_limits_shown(
     return condensing and _mapped_now(options, "flue_gas", FAULTS, answers)
 
 
-def stored_connection(options: Mapping[str, Any]) -> Connection | None:
-    """How the boiler is connected, as the first panel stored it; ``None`` for an entry made
-    before the question, or an answer this version cannot read (the save names it)."""
-    return _known(Connection, _stored_boiler(options).get(CONNECTION))
+def stored_connection(options: Mapping[str, Any]) -> str | None:
+    """How the boiler is connected, as the first panel stored it: a route's id, whether or not a
+    checked device file gives it (T10) — one none gives monitors only; ``None`` for an entry
+    made before the question, or a value no route can have (the save names it)."""
+    raw = _stored_boiler(options).get(CONNECTION)
+    return str(raw) if is_route_id(raw) else None
 
 
 def control_schema(options: dict[str, Any]) -> vol.Schema:
@@ -2941,7 +2952,7 @@ def control_error(
 
 
 def interface_answers_problem(
-    given: Mapping[str, Any], path: WritePath, connection: Connection | None
+    given: Mapping[str, Any], path: WritePath, connection: str | None
 ) -> str | None:
     """What the "Boiler interface" answers lack for a water path (one table with the blockers,
     P-44): the topology, one the path can control through and the connection suits — a

@@ -729,12 +729,8 @@ def _migrate_monitor_mode(hass: HomeAssistant, entry: ConfigEntry) -> None:
     class follows the connection where one is stored, as its device file gives it — where no
     checked file gives it, the class stored stays (T4)."""
     from .const import BOILER
-    from .control_config import (
-        MONITOR_MODE_FROM_BEFORE,
-        Connection,
-        ControlMode,
-        boiler_class_for,
-    )
+    from .control_config import MONITOR_MODE_FROM_BEFORE, ControlMode, boiler_class_for
+    from .core.device_template import is_route_id
 
     options = dict(entry.options)
     control = options.get(CONTROL)
@@ -743,12 +739,10 @@ def _migrate_monitor_mode(hass: HomeAssistant, entry: ConfigEntry) -> None:
         stored = options.get(BOILER)
         boiler = dict(stored) if isinstance(stored, Mapping) else {}
         boiler["control_mode"] = ControlMode.MONITOR.value
-        try:
-            connection = Connection(str(boiler.get("connection")))
-        except ValueError:
-            connection = None  # made before the question: its class stays
+        connection = boiler.get("connection")
         boiler_class = (
-            None if connection is None else boiler_class_for(connection, ControlMode.MONITOR)
+            # Made before the question, or no route at all: its class stays (T10: any route's).
+            boiler_class_for(connection, ControlMode.MONITOR) if is_route_id(connection) else None
         )
         if boiler_class is not None:
             boiler["class"] = boiler_class.value

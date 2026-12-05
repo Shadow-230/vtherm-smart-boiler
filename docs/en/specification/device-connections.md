@@ -3,16 +3,16 @@
 # Boiler connections and the device template
 
 Status: current. **The plugin uses these files in part.** It reads and checks them at start. From
-them it takes what each connection can do: its control modes, its boiler class, its topologies and
-its write path. The forms take from them what they ask and suggest: the interface's fields, the
-writable entity's write types and hand-back, the ticks to confirm, the signals step's hint and
-the entities the signals' panels suggest. Control takes its safety settings from them too: how
-heating stops, the lowest setpoint that lapses, how the boiler is handed back and what confirms it.
-Control writes as they say too: a gateway's commands, topic and payloads, and how often each value
-is sent again. The readings follow them too: the topics the plugin listens to, to know when the
-device last reported; how the gateway's own entities are told apart; their 0 as "not known yet";
-their fault flags waiting for the fault indication; and the warning about sensors that never
-repeat a value. This document shows the files device by device
+them it takes which connections there are, and what each can do: its control modes, its boiler
+class, its topologies and its write path. The forms take from them what they ask and suggest: the
+interface's fields, the writable entity's write types and hand-back, the ticks to confirm, the
+signals step's hint and the entities the signals' panels suggest. Control takes its safety settings
+from them too: how heating stops, the lowest setpoint that lapses, how the boiler is handed back and
+what confirms it. Control writes as they say too: a gateway's commands, topic and payloads, and how
+often each value is sent again. The readings follow them too: the topics the plugin listens to, to
+know when the device last reported; how the gateway's own entities are told apart; their 0 as "not
+known yet"; their fault flags waiting for the fault indication; and the warning about sensors that
+never repeat a value. This document shows the files device by device
 ([the plan](../development/plans/plan-device-templates-2.md)). Names and values are in English in
 every language.
 
@@ -33,7 +33,8 @@ An `access` `id` is the connection name an installation stores today (`opentherm
 `otgw_mqtt` …), so moving to templates needs no migration.
 
 Files are in YAML, one per device, and ship with a release after review. Users cannot add their
-own in the first version, because a template decides what is written to a boiler.
+own in the first version, because a template decides what is written to a boiler. How a device is
+added: [§8](#8-adding-a-device).
 
 ## 2. What a template may not do
 
@@ -549,5 +550,30 @@ they offer writable entities:
 
 - ESPHome over MQTT instead of its native API, with its own `reboot_timeout`;
 - the REST interfaces of the OTGW firmware, EMS-ESP and DIYLess;
-- DIYLess, on its stock firmware or on ESPHome;
+- DIYLess on its stock firmware (on ESPHome it is the ESPHome OpenTherm route, once its `t_set`
+  number is exposed);
 - other boiler buses and bridges, such as eBUS or BSB-LAN.
+
+## 8. Adding a device
+
+A new device is a file and its name. No code changes.
+
+1. Write its file in `device_templates/`, like the cards above. The file's `id` is its file name.
+   Its route's `id` is new: lower-case letters, digits and `_`, starting with a letter.
+2. Add the route's name to every translation file, under `selector.connection.options.<id>`. A new
+   hint goes under `selector.signal_hint.options`.
+3. It ships with a release, after review. At start the plugin checks it by the same rules as the
+   others.
+
+The first panel then offers the route, before "Another writable entity" and "Another integration,
+read only". All it does comes from its file: its modes, class, forms, safety, writing and
+readings. The code names a few routes itself, for entries made before the connection question and
+for its own readings; a new device needs none of that.
+
+If its file later fails its check, or a later version drops it, an entry that stored its route
+still starts. It monitors only, with the reason "No checked device file for the boiler's
+connection", and a hand-back still owed goes out through the write path the boiler was taken with.
+A stored connection no route can have is shown on the first panel, to be chosen again.
+
+The proof is a test, not a shipped device: `tests/integration/test_device_file_alone.py` adds a
+device file and its name, and the plugin offers, stores and runs it.

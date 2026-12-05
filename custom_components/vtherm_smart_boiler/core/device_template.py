@@ -31,11 +31,12 @@ topic each, for every signal the route suggests; a rhythm is one freshness can j
 
 from __future__ import annotations
 
+import re
 import string
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
-from typing import Any
+from typing import Any, TypeIs
 
 from .freshness import PAUSE_FACTOR
 from .guards import HELD_REFRESH_S, MIN_WRITE_INTERVAL_S
@@ -646,6 +647,17 @@ def template_from(data: Mapping[str, Any]) -> DeviceTemplate:
         behaviour=frozen.get("behaviour", MappingProxyType({})),
         routes=frozen["access"],
     )
+
+
+# A route's id, as a file's must be: the connection an entry stores (T10). The code knows only the
+# routes it names itself; every other is known by its file alone, so a stored one that could be a
+# route's id is read whether or not a checked file gives it — one none gives monitors only.
+ROUTE_ID = re.compile(r"[a-z][a-z0-9_]*")
+
+
+def is_route_id(value: object) -> TypeIs[str]:
+    """Whether a stored connection is a route's id — given by a checked file or not (T10)."""
+    return isinstance(value, str) and ROUTE_ID.fullmatch(value) is not None
 
 
 def text_keys(template: DeviceTemplate) -> tuple[str, ...]:

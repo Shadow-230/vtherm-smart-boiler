@@ -26,6 +26,7 @@ from custom_components.vtherm_smart_boiler.control_config import (
     Connection,
     ConnectionReadings,
     connection_abilities,
+    offered_connections,
     use_device_files,
 )
 from custom_components.vtherm_smart_boiler.coordinator import SmartBoilerCoordinator
@@ -71,10 +72,10 @@ def _use_readings(**readings: ConnectionReadings) -> None:
     """The shipped files, with these routes' readings replaced — as no checked file gives
     them: the check would refuse a gateway route without its source, zero rule or gate."""
     abilities = {}
-    for connection in Connection:
+    for connection in offered_connections():
         found = connection_abilities(connection)
         assert found is not None
-        given = readings.get(connection.value)
+        given = readings.get(connection)
         abilities[connection] = found if given is None else replace(found, readings=given)
     use_device_files(abilities)
 

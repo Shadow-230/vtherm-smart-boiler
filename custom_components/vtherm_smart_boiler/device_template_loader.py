@@ -9,23 +9,25 @@ rules in ``core``, and against the integrations Home Assistant knows: a route th
 monitors only. A file that fails is not used, and a repair issue names it. Two files that give
 the same route are both left out: which one is right is not known.
 
-What a connection can do — its control modes, its boiler class, its topologies and its write path
-— comes from its file (T4): the run's read puts it where the forms, the options and control look
-it up (``control_config.use_device_files``), before any of them does — at the setup, in the
-setup and options forms, and before an entry's migration. A route no checked file gives — its
-file failed or is missing, two files give it, or the read failed — monitors only: control is
-neither offered nor started for it, and a control that held the boiler hands it back. What the
-forms ask comes from the file too (T5): the interface's own fields, the writable entity's write
-types, its hand-back default and its ticks, the signals step's hint, and the entities the signals'
-panels suggest — a route no checked file gives suggests none. So does the safety layer control
-runs with (T6): how heating stops, the lowest lapsing setpoint, the hand-back and what confirms
-it — a route no checked file gives runs with its write path's own, so a hand-back owed still goes
-out, and is judged, through the path the boiler was taken with. So does the writing (T7): a
-gateway's commands, topic and payloads, and each value's repeat — a route no checked file gives
-writes as its path's writer did before the files. And the readings (T8): the topics heard for
-report times, how the gateway's own entities are told, their zero rule and fault gate, and the
-"never repeats" warning — a connection no checked file gives keeps the code's own readings, so
-the monitor's freshness and alarms do not go blind.
+Every route a checked file gives is a connection, whether or not the code names it (T10): the
+setup's first panel offers it, an entry stores its id, and all it does comes from its file — a new
+device is its file and its translated name. What a connection can do — its control modes, its boiler
+class, its topologies and its write path — comes from its file (T4): the run's read puts it where
+the forms, the options and control look it up (``control_config.use_device_files``), before any of
+them does — at the setup, in the setup and options forms, and before an entry's migration. A route
+no checked file gives — its file failed or is missing, two files give it, the read failed, or a
+later version's route an entry stored — monitors only: control is neither offered nor started for
+it, and a control that held the boiler hands it back. What the forms ask comes from the file too
+(T5): the interface's own fields, the writable entity's write types, its hand-back default and its
+ticks, the signals step's hint, and the entities the signals' panels suggest — a route no checked
+file gives suggests none. So does the safety layer control runs with (T6): how heating stops, the
+lowest lapsing setpoint, the hand-back and what confirms it — a route no checked file gives runs
+with its write path's own, so a hand-back owed still goes out, and is judged, through the path the
+boiler was taken with. So does the writing (T7): a gateway's commands, topic and payloads, and each
+value's repeat — a route no checked file gives writes as its path's writer did before the files. And
+the readings (T8): the topics heard for report times, how the gateway's own entities are told, their
+zero rule and fault gate, and the "never repeats" warning — a connection no checked file gives keeps
+the code's own readings, so the monitor's freshness and alarms do not go blind.
 """
 
 from __future__ import annotations
@@ -43,7 +45,6 @@ import probatio as vol
 
 from .const import DOMAIN
 from .control_config import (
-    Connection,
     ConnectionAbilities,
     abilities_from_file,
     use_device_files,
@@ -70,6 +71,13 @@ def _number(value: Any) -> float:
     if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value):
         raise vol.Invalid("expected a number")
     return float(value)
+
+
+def _route_id(value: Any) -> str:
+    """A route's id as an entry stores it (T10): every id a file gives can be read back."""
+    if not dt.is_route_id(value):
+        raise vol.Invalid("expected a route's id")
+    return str(value)
 
 
 def _words(words: Collection[str]) -> Any:
@@ -172,7 +180,7 @@ _SUGGEST = {
     vol.Optional("last_domains"): {_SLUG: _list_of(_SLUG)},
 }
 _ROUTE = {
-    vol.Required("id"): _SLUG,
+    vol.Required("id"): vol.All(_SLUG, _route_id),
     vol.Optional("integration"): _SLUG,
     vol.Optional("link"): _words(dt.LINKS),
     vol.Required("verified"): _words(dt.VERIFIED),
@@ -224,15 +232,15 @@ class LoadedTemplates:
                 return template, route
         return None
 
-    def abilities(self) -> dict[Connection, ConnectionAbilities]:
-        """What each connection can do, from the files that passed (T4); a connection none of
+    def abilities(self) -> dict[str, ConnectionAbilities]:
+        """What each connection can do, from the files that passed (T4), by each route's id —
+        every route they give, whether or not the code names it (T10); a connection none of
         them gives is left out — it monitors only."""
-        found: dict[Connection, ConnectionAbilities] = {}
-        for connection in Connection:
-            given = self.route(connection.value)
-            if given is not None:
-                found[connection] = abilities_from_file(given[0].behaviour, given[1])
-        return found
+        return {
+            str(route["id"]): abilities_from_file(template.behaviour, route)
+            for template in self.templates
+            for route in template.routes
+        }
 
 
 # Nothing read: every connection monitors only.
