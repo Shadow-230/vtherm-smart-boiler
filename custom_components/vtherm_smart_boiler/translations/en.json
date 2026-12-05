@@ -1677,6 +1677,7 @@
               "relay_of_boiler_interface": "The relay belongs to the boiler's or VT's own integration",
               "relay_climate_modes": "The thermostat entity cannot be set to both heat and off",
               "control_mode_monitor": "Monitoring only chosen",
+              "device_file_not_checked": "No checked device file for the boiler's connection: monitoring only",
               "connection_not_for_path": "The control set up does not fit the boiler's connection",
               "topology_not_for_connection": "The topology does not fit the boiler's connection",
               "esphome_start_not_confirmed": "The ESP's safe start not confirmed"
@@ -2348,6 +2349,7 @@
               "relay_of_boiler_interface": "The relay belongs to the boiler's or VT's own integration",
               "relay_climate_modes": "The thermostat entity cannot be set to both heat and off",
               "control_mode_monitor": "Monitoring only chosen",
+              "device_file_not_checked": "No checked device file for the boiler's connection: monitoring only",
               "connection_not_for_path": "The control set up does not fit the boiler's connection",
               "topology_not_for_connection": "The topology does not fit the boiler's connection",
               "esphome_start_not_confirmed": "The ESP's safe start not confirmed"
@@ -3032,6 +3034,9 @@
     "blocked_control_mode_monitor": {
       "message": "“Monitoring only” is chosen, so the plugin writes nothing to the boiler: choose a control mode under “Control mode”. Other reasons: {count}; see Control state."
     },
+    "blocked_device_file_not_checked": {
+      "message": "The plugin's device file for this connection did not pass its check, or is missing, so the connection stays at monitoring only until a plugin update fixes the file: update or reinstall the plugin (a repair issue names the file). Other reasons: {count}; see Control state."
+    },
     "blocked_connection_not_for_path": {
       "message": "Control is set up for another connection than the boiler's: answer “Control device” again for the connection chosen. Other reasons: {count}; see Control state."
     },
@@ -3525,7 +3530,7 @@
     },
     "device_template_invalid": {
       "title": "A device file of the plugin failed its check",
-      "description": "The device file {file} that came with the plugin failed its check: {problem}\n\nThe plugin does not use this file. For now this changes nothing: the plugin does not read its device files yet. Reinstall or update the plugin. If this notice stays, tell the plugin's author."
+      "description": "The device file {file} that came with the plugin failed its check: {problem}\n\nThe plugin does not use this file. The boiler connections it describes stay at monitoring only until the file is fixed by a plugin update: control is not offered for them, and where control ran, it handed the boiler back. Update or reinstall the plugin. If this notice stays, tell the plugin's author."
     }
   },
   "services": {

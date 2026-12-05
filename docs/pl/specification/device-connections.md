@@ -2,11 +2,12 @@
 
 # Połączenia kotła i szablon urządzenia
 
-Status: aktualny. **Wtyczka jeszcze nie używa tych plików.** Czyta je i sprawdza przy starcie, ale
-sterowanie, formularze i odczyty wciąż biorą te same fakty z jej kodu, a test pilnuje, by każdy plik
-był z nimi zgodny. Ten dokument pokazuje pliki urządzenie po urządzeniu, w formacie, którego wtyczka
-będzie używać ([plan](../../en/development/plans/plan-device-templates-2.md)). Nazwy i wartości są
-po angielsku w każdym języku.
+Status: aktualny. **Wtyczka używa tych plików w części.** Czyta je i sprawdza przy starcie. Bierze
+z nich to, co potrafi każde połączenie: jego tryby sterowania, klasę kotła, topologie i ścieżkę
+zapisu. Formularze, ustawienia bezpieczeństwa, zapis i odczyty wciąż biorą te same fakty z jej kodu,
+a test pilnuje, by każdy plik był z nimi zgodny. Ten dokument pokazuje pliki urządzenie po
+urządzeniu ([plan](../../en/development/plans/plan-device-templates-2.md)). Nazwy i wartości są po
+angielsku w każdym języku.
 
 ## 1. Trzy warstwy
 
@@ -50,7 +51,12 @@ Te zasady zostają w kodzie i obowiązują bez względu na treść pliku:
   (I14.21).
 
 Plik, który nie przejdzie sprawdzenia, zostawia to połączenie w samym monitoringu, a zgłoszenie
-naprawy w Home Assistancie wskazuje ten plik.
+naprawy w Home Assistancie wskazuje ten plik. Tak samo jest z połączeniem, którego nie daje żaden
+plik albo dają je dwa pliki, i ze startem, przy którym nie dało się przeczytać plików. Sterowanie
+nie jest wtedy dostępne dla tego połączenia, a włączenie go jest odrzucane z podaniem powodu. Tam,
+gdzie sterowanie działało, oddaje kocioł. Trwa to, dopóki aktualizacja wtyczki nie przyniesie pliku,
+który przejdzie sprawdzenie. Instalacja zapisana przed pytaniem o połączenie nie ma połączenia
+i działa jak dotąd.
 
 ## 3. Pola
 

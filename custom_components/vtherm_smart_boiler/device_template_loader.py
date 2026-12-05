@@ -1,5 +1,5 @@
-"""Device templates (T3 of ``docs/en/development/plans/plan-device-templates-2.md``): the files that
-ship in ``device_templates/``, read once per run and checked; a file that fails is told.
+"""Device templates (``docs/en/development/plans/plan-device-templates-2.md``): the files that
+ship in ``device_templates/``, read once per run and checked; a file that fails is told (T3).
 
 Each file describes one device (``core.device_template``). The folder is read in an executor with
 Home Assistant's own YAML loader; each file's fields are checked with Home Assistant's schemas
@@ -9,9 +9,13 @@ rules in ``core``, and against the integrations Home Assistant knows: a route th
 monitors only. A file that fails is not used, and a repair issue names it. Two files that give
 the same route are both left out: which one is right is not known.
 
-Nothing uses the templates yet: control, the forms and the readings still take the code's own
-tables (the plan's T4 to T8). A route no checked file gives offers monitoring only
-(``LoadedTemplates.control_modes``), for when they do.
+What a connection can do — its control modes, its boiler class, its topologies and its write path
+— comes from its file (T4): the run's read puts it where the forms, the options and control look
+it up (``control_config.use_device_files``), before any of them does — at the setup, in the
+setup and options forms, and before an entry's migration. A route no checked file gives — its
+file failed or is missing, two files give it, or the read failed — monitors only: control is
+neither offered nor started for it, and a control that held the boiler hands it back. The rest
+is still the code's own (the plan's T5 to T8).
 """
 
 from __future__ import annotations
@@ -28,6 +32,12 @@ from typing import TYPE_CHECKING, Any
 import probatio as vol
 
 from .const import DOMAIN
+from .control_config import (
+    Connection,
+    ConnectionAbilities,
+    abilities_from_file,
+    use_device_files,
+)
 from .core import device_template as dt
 from .transport.entities import CLOUD_IOT_CLASSES
 
@@ -201,13 +211,19 @@ class LoadedTemplates:
                 return template, route
         return None
 
-    def control_modes(self, route_id: str) -> tuple[str, ...]:
-        """The modes a connection offers: monitoring only where no checked file gives it — a
-        file that failed its check leaves its connections at monitoring."""
-        found = self.route(route_id)
-        if found is None:
-            return (dt.MONITOR,)
-        return tuple(found[1]["control_modes"])
+    def abilities(self) -> dict[Connection, ConnectionAbilities]:
+        """What each connection can do, from the files that passed (T4); a connection none of
+        them gives is left out — it monitors only."""
+        found: dict[Connection, ConnectionAbilities] = {}
+        for connection in Connection:
+            given = self.route(connection.value)
+            if given is not None:
+                found[connection] = abilities_from_file(given[0].behaviour, given[1])
+        return found
+
+
+# Nothing read: every connection monitors only.
+NOTHING_READ = LoadedTemplates(broken=(BrokenFile(FOLDER.name, NOT_READ),))
 
 
 def check_template(data: object, name: str) -> dt.DeviceTemplate:
@@ -288,11 +304,25 @@ async def _async_cloud_routes(
     return found
 
 
-async def async_device_templates(hass: HomeAssistant) -> LoadedTemplates:
-    """The device templates, read once per run (in an executor) and checked; each file that
-    fails raises a repair issue for this run."""
-    from homeassistant.helpers import issue_registry as ir
+async def async_read_device_files(hass: HomeAssistant) -> LoadedTemplates:
+    """The device files for a use — the setup, the setup and options forms, an entry's
+    migration —, read once per run (``async_device_templates``). A read that fails leaves every
+    connection at monitoring only, told by the log and a repair issue; a later use reads
+    again."""
+    try:
+        return await async_device_templates(hass)
+    except Exception:  # whatever failed, no connection controls without a checked file
+        _LOGGER.exception("The device files could not be read: every connection monitors only")
+        use_device_files({})
+        for item in NOTHING_READ.broken:
+            _raise_issue(hass, item)
+        return NOTHING_READ
 
+
+async def async_device_templates(hass: HomeAssistant) -> LoadedTemplates:
+    """The device templates, read once per run (in an executor) and checked; what each
+    connection can do put where the code looks it up; each file that fails raises a repair
+    issue for this run."""
     loaded: LoadedTemplates | None = hass.data.get(DATA_KEY)
     if loaded is not None:
         return loaded
@@ -308,19 +338,27 @@ async def async_device_templates(hass: HomeAssistant) -> LoadedTemplates:
             ),
         )
     hass.data[DATA_KEY] = loaded
+    use_device_files(loaded.abilities())
     for item in loaded.broken:
-        _LOGGER.error("The device file %s failed its check: %s", item.name, item.problem)
-        ir.async_create_issue(
-            hass,
-            DOMAIN,
-            f"{ISSUE}_{Path(item.name).stem}",
-            is_fixable=False,
-            is_persistent=False,
-            severity=ir.IssueSeverity.ERROR,
-            translation_key=ISSUE,
-            translation_placeholders={
-                "file": item.name,
-                "problem": item.problem[:PROBLEM_LENGTH],
-            },
-        )
+        _raise_issue(hass, item)
     return loaded
+
+
+def _raise_issue(hass: HomeAssistant, item: BrokenFile) -> None:
+    """A file that failed its check, told for this run: its connections monitor only."""
+    from homeassistant.helpers import issue_registry as ir
+
+    _LOGGER.error("The device file %s failed its check: %s", item.name, item.problem)
+    ir.async_create_issue(
+        hass,
+        DOMAIN,
+        f"{ISSUE}_{Path(item.name).stem}",
+        is_fixable=False,
+        is_persistent=False,
+        severity=ir.IssueSeverity.ERROR,
+        translation_key=ISSUE,
+        translation_placeholders={
+            "file": item.name,
+            "problem": item.problem[:PROBLEM_LENGTH],
+        },
+    )

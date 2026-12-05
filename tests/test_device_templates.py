@@ -2,7 +2,9 @@
 shipped files in ``device_templates/`` load and pass their check, and each says what the code's
 own tables and constants say today — the ones the later steps replace —, so the two cannot drift
 apart. A file the check refuses, or cannot read, is left out and told. The cards in
-``device-connections.md``, in English and in Polish, show each file as it is."""
+``device-connections.md``, in English and in Polish, show each file as it is. T4: what a
+connection can do — its modes, class, topologies and write path — is the file's, as T2 recorded
+it."""
 
 from __future__ import annotations
 
@@ -19,8 +21,6 @@ from custom_components.vtherm_smart_boiler import config_flow as flow
 from custom_components.vtherm_smart_boiler import device_template_loader as loader
 from custom_components.vtherm_smart_boiler.const import MQTT_DOMAIN, OPENTHERM_GW_DOMAIN
 from custom_components.vtherm_smart_boiler.control_config import (
-    CONNECTION_MODES,
-    CONNECTION_PATH,
     EMS_ESP_OFF_SETPOINT,
     ESPHOME_SAFE_START,
     KEEPALIVE_S,
@@ -29,7 +29,6 @@ from custom_components.vtherm_smart_boiler.control_config import (
     OTGW_PATHS,
     PATH_TOPOLOGIES,
     RELEASE_JUDGED_BY,
-    VIRTUAL_CONNECTIONS,
     Connection,
     ControlMode,
     ControlOptions,
@@ -37,6 +36,9 @@ from custom_components.vtherm_smart_boiler.control_config import (
     WritePath,
     _off_setpoint,
     boiler_class_for,
+    connection_modes,
+    connection_topologies,
+    connection_write_path,
     off_as_low_setpoint_allowed,
 )
 from custom_components.vtherm_smart_boiler.coordinator import ESPHOME_REPEATS_AFTER_S
@@ -73,6 +75,12 @@ def _route(connection: Connection) -> tuple[dt.DeviceTemplate, Mapping[str, Any]
 
 def _behaviour(connection: Connection, section: str) -> Mapping[str, Any]:
     return _route(connection)[0].behaviour.get(section, {})
+
+
+def _path(connection: Connection) -> WritePath | None:
+    """The write path the route's transport writes through."""
+    path = dt.TRANSPORT_PATHS[_route(connection)[1]["transport"]["type"]]
+    return None if path is None else WritePath(path)
 
 
 def _options(connection: Connection, mode: ControlMode | None = None) -> dict[str, Any]:
@@ -129,34 +137,51 @@ def test_the_words_match_the_code() -> None:
 
 @pytest.mark.parametrize("connection", CONNECTIONS)
 def test_modes_class_and_path(connection: Connection) -> None:
-    """``CONNECTION_MODES``, ``boiler_class_for``, ``CONNECTION_PATH``."""
+    """The modes, the class by mode and the write path come from the file, as T2 recorded
+    them; the code's lookups give the file's (the run read the shipped files)."""
     _template, route = _route(connection)
-    assert tuple(route["control_modes"]) == tuple(m.value for m in CONNECTION_MODES[connection])
-    by_mode = {m: boiler_class_for(connection, m).value for m in CONNECTION_MODES[connection]}
+    abilities = LOADED.abilities()[connection]
+    record = RECORD["connections"][connection.value]
+    assert [m.value for m in abilities.modes] == list(route["control_modes"]) == record["modes"]
+    assert connection_modes(connection) == abilities.modes
+    by_mode = {m.value: abilities.class_for(m).value for m in abilities.modes}
+    assert by_mode == record["class"]
+    for mode in abilities.modes:
+        assert boiler_class_for(connection, mode) is abilities.class_for(mode)
     if route["boiler_class"] == "by_mode":
-        assert by_mode == {ControlMode.FULL: "flow_setpoint", ControlMode.MONITOR: "read_only"}
+        assert by_mode == {"full": "flow_setpoint", "monitor": "read_only"}
     else:
         assert set(by_mode.values()) == {route["boiler_class"]}
-    path = CONNECTION_PATH[connection]
-    assert dt.TRANSPORT_PATHS[route["transport"]["type"]] == (path.value if path else None)
-    record = RECORD["connections"][connection.value]
-    assert record["write_path"] == (path.value if path else None)
+    assert abilities.write_path is _path(connection) is connection_write_path(connection)
+    assert record["write_path"] == (abilities.write_path.value if abilities.write_path else None)
 
 
 @pytest.mark.parametrize("connection", CONNECTIONS)
 def test_topologies(connection: Connection) -> None:
-    """``VIRTUAL_CONNECTIONS``, ``PATH_TOPOLOGIES``: what the form offers and the check takes."""
+    """What the form offers and the check takes: the device's topologies — the virtual one
+    alone for a controller on Home Assistant's side, which the form then does not ask; none
+    for the relay and the read-only route. T2 recorded the write path's, and the topology
+    asked only where the connection does not decide it."""
     template = _route(connection)[0]
-    path = CONNECTION_PATH[connection]
-    if path is None:
-        expected: set[str] = set()
-    elif connection in VIRTUAL_CONNECTIONS:
-        expected = {Topology.VIRTUAL.value}
-    else:
-        expected = {t.value for t in PATH_TOPOLOGIES[path]}
-    assert set(template.behaviour.get("topologies", ())) == expected
-    # T2 recorded the write path's; a controller on Home Assistant's side takes one of them.
-    assert expected <= set(RECORD["connections"][connection.value]["topologies"])
+    own = {Topology(t) for t in template.behaviour.get("topologies", ())}
+    assert connection_topologies(connection) == own
+    expected = {
+        Connection.ESPHOME: {Topology.VIRTUAL},
+        Connection.EMS_ESP: {Topology.VIRTUAL},
+        Connection.RELAY: set(),
+        Connection.READ_ONLY: set(),
+    }.get(connection)
+    path = _path(connection)
+    assert path is not None or expected == set()
+    if expected is None:
+        assert path is not None
+        expected = set(PATH_TOPOLOGIES[path])
+    assert own == expected
+    record = RECORD["connections"][connection.value]
+    assert {t.value for t in own} <= set(record["topologies"])
+    for mode in record["modes"]:
+        asked = "topology" in record["interface_fields"][mode]
+        assert asked is (mode != "monitor" and bool(own) and own != {Topology.VIRTUAL})
 
 
 # --- Forms and suggestions (the plan's T5) ------------------------------------------------------
@@ -167,7 +192,7 @@ def test_setup_fields(connection: Connection) -> None:
     """``TOPIC_KEYS`` and ``interface_fields``: the connection's own fields of the interface
     form, with control wanted and two gateways set up."""
     _template, route = _route(connection)
-    mode = CONNECTION_MODES[connection][0]
+    mode = connection_modes(connection)[0]
     asked = flow.interface_fields(_options(connection, mode), gateways=2)
     assert set(route["setup_fields"]) == set(asked) & dt.SETUP_FIELDS
     assert set(flow.TOPIC_KEYS.get(connection, ())) <= set(route["setup_fields"])
@@ -258,7 +283,7 @@ def test_repeats(connection: Connection) -> None:
         repeat = section.get("repeat_every_s")
         if section.get("write_type") == "expiring":
             assert repeat == KEEPALIVE_S
-        elif name == "ch" and CONNECTION_PATH[connection] in OTGW_PATHS:
+        elif name == "ch" and _path(connection) in OTGW_PATHS:
             assert repeat == OTGW_CH_REFRESH_S
         else:
             assert repeat is None, (connection, name)
@@ -268,7 +293,7 @@ def test_repeats(connection: Connection) -> None:
 def test_the_lowest_lapsing_setpoint(connection: Connection) -> None:
     """``OTGW_MIN_SETPOINT``: a gateway's override between 0 and it would never lapse."""
     setpoint = _behaviour(connection, "setpoint")
-    if CONNECTION_PATH[connection] in OTGW_PATHS:
+    if _path(connection) in OTGW_PATHS:
         assert setpoint["min_c"] == OTGW_MIN_SETPOINT
         assert setpoint["zero_releases"] is True
     else:
@@ -281,7 +306,7 @@ def test_off_and_its_fall_back(connection: Connection) -> None:
     """``_off_setpoint``, ``EMS_ESP_OFF_SETPOINT`` and ``off_as_low_setpoint_allowed``: "off"
     as a setpoint only on EMS-ESP without a heating switch, the one exception to decision 11."""
     ch = _behaviour(connection, "ch")
-    path = CONNECTION_PATH[connection]
+    path = _path(connection)
     if path is None:
         assert ch == {}
         return
@@ -310,7 +335,7 @@ def test_hand_back_and_its_confirmation(connection: Connection) -> None:
     gateway's own read-back, where the thermostat's request counts too; the user's read-back of
     the entity; the relay's own state."""
     hand_back = _behaviour(connection, "hand_back")
-    path = CONNECTION_PATH[connection]
+    path = _path(connection)
     if path is None:
         assert hand_back == {}
         return
@@ -380,7 +405,7 @@ def test_the_otgw_firmware_commands() -> None:
 def test_reachable_by_read_back(connection: Connection) -> None:
     """``_require_connected``: only a gateway's writes fail while its read-back is unavailable."""
     _template, route = _route(connection)
-    gateway = CONNECTION_PATH[connection] in OTGW_PATHS
+    gateway = _path(connection) in OTGW_PATHS
     assert (route["transport"]["reachable_by"] == "read_back") is gateway
 
 
@@ -515,9 +540,7 @@ def test_a_broken_file_is_left_out_and_told(tmp_path: Path) -> None:
     names = ["ems_esp.yaml", "esphome_opentherm.yaml", "otgw.yaml", "read_only.yaml"]
     assert sorted(broken) == names
     assert all(broken.values())
-    assert loaded.control_modes("relay") == ("on_off", "monitor")
-    for route in ("opentherm_gw", "otgw_mqtt", "ems_esp", "esphome", "read_only"):
-        assert loaded.control_modes(route) == ("monitor",)
+    assert list(loaded.abilities()) == [Connection.RELAY]  # the others monitor only
 
 
 def test_an_unreadable_file_is_told(tmp_path: Path) -> None:
@@ -552,7 +575,7 @@ def test_two_files_that_give_one_route_are_both_left_out(tmp_path: Path) -> None
         ("boiler_module.yaml", f"{dt.ROUTE_IDS_NOT_UNIQUE}: other_entity"),
         ("other_entity.yaml", f"{dt.ROUTE_IDS_NOT_UNIQUE}: other_entity"),
     ]
-    assert loaded.control_modes("other_entity") == ("monitor",)
+    assert Connection.OTHER_ENTITY not in loaded.abilities()  # it monitors only
 
 
 # --- The cards in device-connections.md (the plan's T3) -----------------------------------------

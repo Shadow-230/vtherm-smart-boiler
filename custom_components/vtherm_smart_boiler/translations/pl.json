@@ -1677,6 +1677,7 @@
               "relay_of_boiler_interface": "Przekaźnik należy do integracji kotła lub VT",
               "relay_climate_modes": "Encji termostatu nie da się ustawić na grzanie i na wyłączenie",
               "control_mode_monitor": "Wybrano tylko monitorowanie",
+              "device_file_not_checked": "Brak sprawdzonego pliku urządzenia dla połączenia kotła: tylko monitorowanie",
               "connection_not_for_path": "Ustawione sterowanie nie pasuje do połączenia kotła",
               "topology_not_for_connection": "Topologia nie pasuje do połączenia kotła",
               "esphome_start_not_confirmed": "Nie potwierdzono bezpiecznego startu ESP"
@@ -2348,6 +2349,7 @@
               "relay_of_boiler_interface": "Przekaźnik należy do integracji kotła lub VT",
               "relay_climate_modes": "Encji termostatu nie da się ustawić na grzanie i na wyłączenie",
               "control_mode_monitor": "Wybrano tylko monitorowanie",
+              "device_file_not_checked": "Brak sprawdzonego pliku urządzenia dla połączenia kotła: tylko monitorowanie",
               "connection_not_for_path": "Ustawione sterowanie nie pasuje do połączenia kotła",
               "topology_not_for_connection": "Topologia nie pasuje do połączenia kotła",
               "esphome_start_not_confirmed": "Nie potwierdzono bezpiecznego startu ESP"
@@ -3032,6 +3034,9 @@
     "blocked_control_mode_monitor": {
       "message": "Wybrano „Tylko monitorowanie”, więc wtyczka nic nie zapisuje do kotła: wybierz tryb sterowania w „Tryb sterowania”. Inne powody: {count}; zobacz Stan sterowania."
     },
+    "blocked_device_file_not_checked": {
+      "message": "Plik urządzenia wtyczki dla tego połączenia nie przeszedł sprawdzenia albo go brak, więc połączenie zostaje przy samym monitorowaniu, dopóki aktualizacja wtyczki nie naprawi pliku: zaktualizuj wtyczkę albo zainstaluj ją ponownie (zgłoszenie naprawy podaje plik). Inne powody: {count}; zobacz Stan sterowania."
+    },
     "blocked_connection_not_for_path": {
       "message": "Sterowanie jest ustawione dla innego połączenia niż połączenie kotła: odpowiedz ponownie w „Urządzenie sterujące” dla wybranego połączenia. Inne powody: {count}; zobacz Stan sterowania."
     },
@@ -3525,7 +3530,7 @@
     },
     "device_template_invalid": {
       "title": "Plik urządzenia wtyczki nie przeszedł sprawdzenia",
-      "description": "Plik urządzenia {file}, dostarczony z wtyczką, nie przeszedł sprawdzenia: {problem}\n\nWtyczka nie używa tego pliku. Na razie nic to nie zmienia: wtyczka jeszcze nie czyta swoich plików urządzeń. Zainstaluj wtyczkę ponownie albo ją zaktualizuj. Jeśli ten komunikat zostanie, napisz do autora wtyczki."
+      "description": "Plik urządzenia {file}, dostarczony z wtyczką, nie przeszedł sprawdzenia: {problem}\n\nWtyczka nie używa tego pliku. Połączenia z kotłem, które opisuje, zostają przy samym monitorowaniu, dopóki aktualizacja wtyczki nie naprawi pliku: sterowanie nie jest dla nich dostępne, a tam, gdzie działało, oddało kocioł. Zaktualizuj wtyczkę albo zainstaluj ją ponownie. Jeśli ten komunikat zostanie, napisz do autora wtyczki."
     }
   },
   "services": {

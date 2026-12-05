@@ -47,6 +47,7 @@ from custom_components.vtherm_smart_boiler import control as control_module
 from custom_components.vtherm_smart_boiler.const import DOMAIN
 from custom_components.vtherm_smart_boiler.control_config import (
     CONTROL_DEFAULTS,
+    DEVICE_FILE_NOT_CHECKED,
     MIGRATED_HARD_MIN,
 )
 from custom_components.vtherm_smart_boiler.core.alarms import AlarmKind
@@ -13993,3 +13994,123 @@ def test_an_outdoor_state_stored_before_i14_11_reads_as_the_cold_day() -> None:
     assert (kept.source, kept.effective) == (OutdoorSource.AVERAGE, 6.5)
     with pytest.raises(ValueError, match="not an outdoor mean"):
         _outdoor([3.0])
+
+
+# --- T4 of the device templates: a connection no checked device file gives monitors only -------
+
+GATEWAY_FILE_CASES = ("broken", "missing", "given_twice", "not_read")
+
+
+def gateway_file_fails(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, case: str) -> None:
+    """The run reads device files of which no checked one gives the OpenTherm Gateway's route:
+    its file fails its check, is missing, or a second file gives the same route — or the read
+    itself fails."""
+    from custom_components.vtherm_smart_boiler import device_template_loader as loader
+
+    if case == "not_read":
+
+        async def fails(_hass: HomeAssistant) -> None:
+            raise RuntimeError("the files could not be read")
+
+        monkeypatch.setattr(loader, "async_device_templates", fails)
+        return
+    folder = tmp_path / "device_templates"
+    folder.mkdir()
+    for path in loader.FOLDER.glob("*.yaml"):
+        text = path.read_text(encoding="utf-8")
+        if path.name == "otgw.yaml":
+            if case == "missing":
+                continue
+            if case == "broken":
+                text = text.replace("min_c: 8", "max_c: 90")  # a field the format does not have
+            if case == "given_twice":
+                twin = text.replace("\nid: otgw\n", "\nid: otgw_copy\n")
+                (folder / "otgw_copy.yaml").write_text(twin, encoding="utf-8")
+        (folder / path.name).write_text(text, encoding="utf-8")
+    read = loader.load_templates
+    monkeypatch.setattr(loader, "load_templates", lambda: read(folder))
+
+
+def gateway_entry_options(rig: Rig, **control: Any) -> dict[str, Any]:
+    """Control through the gateway, its connection and full control answered (I6)."""
+    entry_options = options(rig.zones, **control)
+    entry_options["boiler"] |= {"connection": "opentherm_gw", "control_mode": "full"}
+    return entry_options
+
+
+def template_issues(rig: Rig) -> set[str]:
+    from custom_components.vtherm_smart_boiler.device_template_loader import ISSUE
+
+    return {
+        issue_id
+        for (domain, issue_id) in ir.async_get(rig.hass).issues
+        if domain == DOMAIN and issue_id.startswith(ISSUE)
+    }
+
+
+@pytest.mark.parametrize("case", GATEWAY_FILE_CASES)
+async def test_a_connection_no_checked_file_gives_refuses_control_on(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, case: str
+) -> None:
+    """T4: no checked device file gives the boiler's connection — control is blocked with its
+    own reason, switching it on is refused with that reason's text, and nothing is written; the
+    monitor runs. A file that failed its check, or a read that failed, raises the repair issue
+    naming it; a missing file has none."""
+    gateway_file_fails(monkeypatch, tmp_path, case)
+    await set_up(rig, add_entry(rig, gateway_entry_options(rig)))
+    await rig.advance(10)
+    assert blockers(rig) == [DEVICE_FILE_NOT_CHECKED]
+    with pytest.raises(ServiceValidationError) as err:
+        await rig.switch(True)
+    assert err.value.translation_key == f"blocked_{DEVICE_FILE_NOT_CHECKED}"
+    await rig.advance(60)
+    assert rig.gateway.calls == []
+    assert rig.state("binary_sensor", "control").state == "off"
+    assert rig.state("binary_sensor", "connection").state == "on"  # the monitor runs
+    expected = {
+        "broken": {"otgw"},
+        "missing": set(),
+        "given_twice": {"otgw", "otgw_copy"},
+        "not_read": {"device_templates"},
+    }[case]
+    assert template_issues(rig) == {f"device_template_invalid_{name}" for name in expected}
+
+
+async def test_the_shipped_files_let_control_start(rig: Rig) -> None:
+    """The negative: the shipped files give the gateway's route — control starts."""
+    await set_up(rig, add_entry(rig, gateway_entry_options(rig)))
+    await rig.switch(True)
+    await rig.advance(30)
+    assert blockers(rig) == []
+    assert rig.gateway.setpoints()[:1] == [EXPECTED]
+    assert template_issues(rig) == set()
+
+
+@pytest.mark.parametrize("case", GATEWAY_FILE_CASES)
+async def test_a_control_that_held_the_boiler_hands_it_back_when_no_checked_file_gives_it(
+    rig: Rig,
+    hass_storage: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    case: str,
+) -> None:
+    """T4: the last run held the boiler through the gateway (a crash, control on); this run's
+    files give no checked route for it — after an update with a broken file, say. Control does
+    not take the boiler again: the owed hand-back goes out at the start, through the write path
+    the boiler was taken with, and as a hand-back stops heating here (stand-alone), the
+    stopped-heating issue follows once the blocker has held a minute (S-10)."""
+    extra = {"topology": "gateway_standalone"}
+    gateway_file_fails(monkeypatch, tmp_path, case)
+    entry = MockConfigEntry(
+        domain=DOMAIN, title="Boiler", data={}, options=gateway_entry_options(rig, **extra)
+    )
+    entry.add_to_hass(rig.hass)
+    seed_stores(hass_storage, entry, restorable(rig, taken_with=taken_with(rig, **extra)), "0.2.2")
+    await set_up(rig, entry)
+    await rig.advance(10)
+    assert rig.gateway.calls[:3] == HAND_BACK
+    assert ("setpoint", RESTORED) not in rig.gateway.calls
+    assert not entry.runtime_data.control.holding
+    assert blockers(rig) == [DEVICE_FILE_NOT_CHECKED]
+    await rig.advance(70)
+    assert stopped_heating(rig) is not None

@@ -1709,6 +1709,42 @@ async def test_a_gateways_monitor_mode_is_monitoring_only(
     assert entry.options["control"] == through_21(expected_control)
 
 
+@pytest.mark.parametrize("file", ["read", "broken"])
+async def test_the_migration_reads_the_device_files_first(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, file: str
+) -> None:
+    """T4: an entry's migration runs before its setup, and reads the device files first — the
+    class follows the connection as its file gives it. Where no checked file gives the
+    connection, the class stored stays: control is blocked for it anyway."""
+    from custom_components.vtherm_smart_boiler import async_migrate_entry
+    from custom_components.vtherm_smart_boiler import device_template_loader as loader
+    from custom_components.vtherm_smart_boiler.control_config import use_device_files
+
+    use_device_files({})  # nothing read yet in this run
+    if file == "broken":
+        folder = tmp_path / "device_templates"
+        folder.mkdir()
+        (folder / "boiler_module.yaml").write_text("schema_version: [\n", encoding="utf-8")
+        read = loader.load_templates
+        monkeypatch.setattr(loader, "load_templates", lambda: read(folder))
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="Boiler",
+        data={},
+        options={
+            "boiler": {"connection": "boiler_module", "control_mode": "full", "class": "on_off"},
+            "control": {"write_path": "entity", "topology": "monitor_mode", "hard_min": 25.0},
+        },
+        version=1,
+        minor_version=15,
+    )
+    entry.add_to_hass(hass)
+    assert await async_migrate_entry(hass, entry)
+    expected = "read_only" if file == "read" else "on_off"
+    assert entry.options["boiler"]["class"] == expected
+    assert entry.options["boiler"]["control_mode"] == "monitor"
+
+
 @pytest.mark.parametrize(
     ("options", "expected"),
     [

@@ -2,11 +2,12 @@
 
 # Boiler connections and the device template
 
-Status: current. **The plugin does not use these files yet.** It reads and checks them at start,
-but control, the forms and the readings still take the same facts from its code, and a test keeps
-each file equal to them. This document shows the files device by device, in the format the plugin
-will use ([the plan](../development/plans/plan-device-templates-2.md)). Names and values are in
-English in every language.
+Status: current. **The plugin uses these files in part.** It reads and checks them at start. From
+them it takes what each connection can do: its control modes, its boiler class, its topologies and
+its write path. The forms, the safety settings, the writing and the readings still take the same
+facts from its code, and a test keeps each file equal to them. This document shows the files
+device by device ([the plan](../development/plans/plan-device-templates-2.md)). Names and values
+are in English in every language.
 
 ## 1. Three layers
 
@@ -50,7 +51,11 @@ These rules stay in the code and apply whatever a file says:
   (I14.21).
 
 A file that fails its check leaves that connection at monitoring only, and a repair issue in Home
-Assistant names the file.
+Assistant names the file. So does a connection no file gives, or two files give, and a start where
+the files could not be read. Control is then not offered for that connection, and switching it on
+is refused with the reason. Where control ran, it hands the boiler back. This lasts until a plugin
+update brings a file that passes. An installation stored before the connection question has no
+connection, and works as before.
 
 ## 3. The fields
 
