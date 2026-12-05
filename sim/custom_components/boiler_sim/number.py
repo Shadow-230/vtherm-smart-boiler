@@ -1,5 +1,5 @@
-"""The writable flow setpoint (its write type set in the configuration), zone targets and, with a
-hot-water tank, its writable setpoint."""
+"""The writable flow setpoint (its write type set in the configuration, or by one of the plugin's
+device files — T9), zone targets and, with a hot-water tank, its writable setpoint."""
 
 from __future__ import annotations
 
@@ -32,7 +32,8 @@ async def async_setup_platform(
 
 class FlowSetpoint(SimEntity, NumberEntity):
     """What a controller writes; the boiler's own setpoint is the control setpoint sensor. Its
-    device restarting, it is out of reach, and comes back with what it was given lost."""
+    device restarting, it is out of reach, and comes back with what it was given lost: at its
+    initial value where the configuration gives one, else unknown."""
 
     platform_domain = "number"
     _on_device = True
@@ -45,19 +46,29 @@ class FlowSetpoint(SimEntity, NumberEntity):
 
     def __init__(self, hub: SimHub) -> None:
         super().__init__(hub, "flow_setpoint", "flow setpoint")
-        self._written: float | None = None
+        self._written: float | None = hub.sim.config.initial_setpoint
         self._restarts = hub.sim.device_restarts
 
     @property
     def native_value(self) -> float | None:
         if self.hub.sim.device_restarts != self._restarts:
             self._restarts = self.hub.sim.device_restarts
-            self._written = None  # lost in the device's restart
+            self._written = self.hub.sim.config.initial_setpoint  # what it was given, lost
         return self._written
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        return {"write_type": self.hub.sim.config.write_type.value}
+        config = self.hub.sim.config
+        shown: dict[str, Any] = {"write_type": config.write_type.value}
+        device = config.device
+        if device is not None:  # T9: what the device file says, for J4's checks
+            shown |= {
+                "device": device.device,
+                "expires_after_s": device.expires_after_s,
+                "off_setpoint": device.off_setpoint,
+                "initial_setpoint": config.initial_setpoint,
+            }
+        return shown
 
     async def async_set_native_value(self, value: float) -> None:
         self._written = value

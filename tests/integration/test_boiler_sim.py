@@ -305,6 +305,67 @@ async def test_scenario_services(hass: HomeAssistant, freezer) -> None:
             await scenario(hass, service, **data)
 
 
+async def set_flow_setpoint(hass: HomeAssistant, temperature: float) -> None:
+    await hass.services.async_call(
+        "number",
+        "set_value",
+        {"entity_id": "number.boiler_sim_flow_setpoint", "value": temperature},
+        blocking=True,
+    )
+
+
+async def test_the_device_follows_a_device_file(hass: HomeAssistant, freezer) -> None:
+    """T9: the configuration's device file — EMS-ESP's: the setpoint lapses at the file's time,
+    "off" as its setpoint stops heating —; ``set_device`` changes it in place — ESPHome's: held,
+    lost at a restart, then back at its initial value —, and without a file back to the
+    configuration's; a file of no entity device is refused. The numbers are the file's, as the
+    setpoint entity shows them."""
+    number = "number.boiler_sim_flow_setpoint"
+    read_back = "sensor.boiler_sim_ch_setpoint"
+    await setup_sim(hass, freezer, gateway=False, device="ems_esp", write_type="held", outdoor=-5)
+    shown = hass.states.get(number).attributes
+    assert (shown["device"], shown["write_type"]) == ("ems_esp", "expiring")
+    lapse = shown["expires_after_s"]
+    await set_flow_setpoint(hass, 48)
+    await advance(hass, freezer, lapse - 10)
+    assert float(value(hass, read_back)) == 48.0
+    await advance(hass, freezer, 20)
+    assert float(value(hass, read_back)) != 48.0  # lapsed: the boiler's own
+    assert value(hass, "binary_sensor.boiler_sim_ch_active") == "on"
+    await set_flow_setpoint(hass, shown["off_setpoint"])
+    await advance(hass, freezer, 10)
+    assert value(hass, "binary_sensor.boiler_sim_ch_active") == "off"
+    assert float(value(hass, read_back)) == shown["off_setpoint"]
+
+    await scenario(hass, "set_device", device="esphome_opentherm", initial_setpoint=15)
+    shown = hass.states.get(number).attributes
+    assert (shown["device"], shown["write_type"], shown["initial_setpoint"]) == (
+        "esphome_opentherm",
+        "held",
+        15.0,
+    )
+    await set_flow_setpoint(hass, 48)
+    await advance(hass, freezer, 3600)
+    assert float(value(hass, read_back)) == 48.0  # held
+    await scenario(hass, "restart_device", seconds=20)
+    assert value(hass, number) == "unavailable"
+    await advance(hass, freezer, 30)
+    assert float(value(hass, number)) == 15.0
+    assert float(value(hass, read_back)) == 15.0
+
+    with pytest.raises(ServiceValidationError, match="no route through an entity"):
+        await scenario(hass, "set_device", device="otgw")
+    await scenario(hass, "set_device")  # the configuration's own: EMS-ESP's file
+    assert hass.states.get(number).attributes["device"] == "ems_esp"
+
+
+async def test_a_configuration_naming_no_entity_device_is_not_set_up(
+    hass: HomeAssistant, freezer
+) -> None:
+    freezer.move_to(START)
+    assert not await async_setup_component(hass, "boiler_sim", {"boiler_sim": {"device": "otgw"}})
+
+
 async def test_a_room_thermometer_fails_and_a_window_opens(hass: HomeAssistant, freezer) -> None:
     """I12.26: a room's thermometer made unavailable and back, the other rooms' untouched; a
     room's window sensor open and closed, the room losing heat faster while it is open."""
