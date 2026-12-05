@@ -49,6 +49,8 @@ from custom_components.vtherm_smart_boiler.control_config import (
     CONTROL_DEFAULTS,
     DEVICE_FILE_NOT_CHECKED,
     MIGRATED_HARD_MIN,
+    gateway_read_back_confirms,
+    gateway_release_hands_back,
 )
 from custom_components.vtherm_smart_boiler.core.alarms import AlarmKind
 from custom_components.vtherm_smart_boiler.core.boiler_call import NoHeat, NoHeatReason
@@ -14114,3 +14116,39 @@ async def test_a_control_that_held_the_boiler_hands_it_back_when_no_checked_file
     assert blockers(rig) == [DEVICE_FILE_NOT_CHECKED]
     await rig.advance(70)
     assert stopped_heating(rig) is not None
+
+
+@pytest.mark.parametrize("released", [True, False], ids=["released", "release_not_shown"])
+async def test_an_owed_hand_back_no_checked_file_gives_is_judged_by_the_gateways_read_back(
+    rig: Rig,
+    hass_storage: dict[str, Any],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    released: bool,
+) -> None:
+    """T6: a route no checked file gives runs with its write path's own safety layer — the
+    gateway's release, judged by the gateway's own read-back. The owed hand-back goes out
+    through the path the boiler was taken with, and its read-back showing the release ends the
+    debt. A release the gateway does not show stays owed: the retries send ``CH=1`` and
+    ``CS=0``, never the lowest again (PB-10)."""
+    extra = {"topology": "gateway_standalone"}
+    gateway_file_fails(monkeypatch, tmp_path, "broken")
+    rig.gateway.ignore_release = not released
+    entry = MockConfigEntry(
+        domain=DOMAIN, title="Boiler", data={}, options=gateway_entry_options(rig, **extra)
+    )
+    entry.add_to_hass(rig.hass)
+    seed_stores(hass_storage, entry, restorable(rig, taken_with=taken_with(rig, **extra)), "0.2.2")
+    await set_up(rig, entry)
+    await rig.advance(10)
+    assert rig.gateway.calls[:3] == HAND_BACK
+    assert blockers(rig) == [DEVICE_FILE_NOT_CHECKED]
+    unit = unit_of(rig)
+    assert gateway_read_back_confirms(unit.options)
+    assert gateway_release_hands_back(unit.options)
+    assert unit.hand_back_owed is not released
+    count = len(rig.gateway.calls)
+    await rig.advance(130)
+    retries = rig.gateway.calls[count:]
+    assert unit.hand_back_owed is not released
+    assert set(retries) == (set() if released else {("ch", True), ("setpoint", 0.0)})

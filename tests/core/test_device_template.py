@@ -1,5 +1,6 @@
 """T3 of the device templates: the rules a device's file must meet (``core.device_template``),
-each with a file it refuses, and the checked file as a read-only object."""
+each with a file it refuses, and the checked file as a read-only object. T6: the rules that keep
+the safety layer to the code's mechanisms — each one's refused file too."""
 
 from __future__ import annotations
 
@@ -10,6 +11,7 @@ from typing import Any
 import pytest
 
 from custom_components.vtherm_smart_boiler.core import device_template as dt
+from custom_components.vtherm_smart_boiler.core.limits import LOWEST_WATER_FLOOR
 
 # Files as the loader's schema hands them over (its defaults filled in), one per kind of route.
 GATEWAY: dict[str, Any] = {
@@ -240,6 +242,13 @@ REFUSED: list[tuple[str, dict[str, Any], Callable[[dict[str, Any]], None]]] = [
     # 0 as the release: the device's lowest lapsing value given.
     (dt.ZERO_RELEASE_NEEDS_MIN, GATEWAY, _set(f"{SETPOINT}.min_c", None)),
     (dt.ZERO_RELEASE_NEEDS_MIN, ENTITY, _set(f"{SETPOINT}.zero_releases", True)),
+    # T6: the device's lowest lapsing value never above the lowest water temperature control
+    # may hold, so control's own writes are never refused by it.
+    (dt.MIN_ABOVE_LOWEST_WATER, GATEWAY, _set(f"{SETPOINT}.min_c", 10.5)),
+    # T6: the gateway's release ends with CS=0, after CH=1 (the code's order): the device must
+    # take 0 as its release.
+    (dt.RELEASE_NEEDS_ZERO, GATEWAY, _set(f"{SETPOINT}.zero_releases", False)),
+    (dt.RELEASE_NEEDS_ZERO, GATEWAY, _set(f"{SETPOINT}.zero_releases", None)),
     # A timeout hand-back needs an expiring setpoint, and a timeout the code takes.
     (dt.TIMEOUT_NEEDS_EXPIRING, ENTITY, _set(HAND_BACK, {"method": "timeout", "timeout_s": 60,
                                                         "confirmed_by": "entity_read_back"})),
@@ -285,6 +294,18 @@ REFUSED: list[tuple[str, dict[str, Any], Callable[[dict[str, Any]], None]]] = [
     (dt.MECHANISM_NOT_FOR_TRANSPORT, ENTITY, _set(f"{ROUTE}.transport.reachable_by",
                                                   "read_back")),
     (dt.MECHANISM_NOT_FOR_TRANSPORT, GATEWAY, _set(f"{ROUTE}.transport", {"type": "entity"})),
+    # T6: and a gateway's writer only with its own: off by its flag, its release, its read-back.
+    (dt.MECHANISM_NOT_FOR_TRANSPORT, GATEWAY, _set(f"{CH}.off_method", "switch")),
+    (dt.MECHANISM_NOT_FOR_TRANSPORT, GATEWAY, _both(_set(f"{CH}.off_method", "setpoint"),
+                                                    _set(f"{CH}.off_setpoint_c", 0),
+                                                    _set(f"{CH}.falls_back_s", 60))),
+    (dt.MECHANISM_NOT_FOR_TRANSPORT, GATEWAY, _set(f"{HAND_BACK}.confirmed_by",
+                                                   "entity_read_back")),
+    # T6: only a read-back confirms a hand-back — a command's return proves nothing.
+    (dt.CONFIRMATION_NEEDS_READ_BACK, ENTITY, _set(f"{HAND_BACK}.confirmed_by", "none")),
+    (dt.CONFIRMATION_NEEDS_READ_BACK, EXPIRING_ENTITY, _set(f"{HAND_BACK}.confirmed_by", "none")),
+    (dt.CONFIRMATION_NEEDS_READ_BACK, GATEWAY, _set(f"{HAND_BACK}.confirmed_by", "none")),
+    (dt.CONFIRMATION_NEEDS_READ_BACK, RELAY, _set(f"{HAND_BACK}.confirmed_by", "none")),
     # T5: a tick the user must confirm is asked on the writable entity's form, and only there.
     (dt.MECHANISM_NOT_FOR_TRANSPORT, GATEWAY, _set(f"{BEHAVIOUR}.safety",
                                                    {"must_confirm": ["esphome_safe_start"]})),
@@ -366,6 +387,33 @@ def test_a_tick_is_asked_where_the_route_writes_through_an_entity() -> None:
     data["behaviour"]["safety"] = {"must_confirm": sorted(dt.CONFIRMATIONS)}
     assert dt.problems(data) == []
     assert dt.CONFIRMATIONS == {"esphome_safe_start"}
+
+
+@pytest.mark.parametrize("min_c", [5, 8, LOWEST_WATER_FLOOR])
+def test_a_lowest_lapsing_setpoint_up_to_the_lowest_water_passes(min_c: float) -> None:
+    """T6: a file gives the device's lowest lapsing setpoint up to the lowest water temperature
+    control may hold; below the gateway writers' own floor it changes nothing there (the floor
+    is the code's, ``transport.writers``)."""
+    data = copy.deepcopy(GATEWAY)
+    data["behaviour"]["setpoint"]["min_c"] = min_c
+    assert dt.problems(data) == []
+
+
+def test_a_route_that_only_monitors_needs_no_confirmation() -> None:
+    """T6: nothing is handed back where nothing is written."""
+    data = copy.deepcopy(ENTITY)
+    data["behaviour"]["hand_back"]["confirmed_by"] = "none"
+    data["access"][0]["control_modes"] = ["monitor"]
+    assert dt.problems(data) == []
+
+
+def test_the_mechanisms_the_code_has() -> None:
+    """T6: the words of the safety layer the code acts on, each one the format has."""
+    assert {dt.SWITCH_OFF, dt.GATEWAY_FLAG, dt.OFF_BY_SETPOINT, dt.RELAY_OFF} == dt.OFF_METHODS
+    assert {dt.GATEWAY_RELEASE, dt.RELAY_REST} <= dt.HAND_BACK_METHODS
+    assert {dt.SEPARATE_READ_BACK, dt.ENTITY_READ_BACK, dt.RELAY_STATE, dt.NOT_CONFIRMED} == (
+        dt.CONFIRMED_BY
+    )
 
 
 def test_the_template_is_read_only() -> None:

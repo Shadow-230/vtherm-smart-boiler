@@ -64,6 +64,7 @@ from ..control_config import (
     HandBackEffect,
     WritePath,
     cap_target,
+    control_safety,
     hand_back_effect,
     hand_back_heating_on,
     highest_water_temperature,
@@ -88,7 +89,9 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 
-OTGW_MIN_SETPOINT = 8.0  # below this (and above 0) an OTGW override never lapses
+# Below this (and above 0) an OTGW override never lapses: the gateway writers' own floor, whatever
+# a device file's lowest lapsing setpoint says — a file may raise it, never lower it (T6).
+OTGW_MIN_SETPOINT = 8.0
 MAX_SETPOINT = 90.0
 WRITE_TIMEOUT_S = 10.0  # a service call that hangs longer counts as failed
 OPENTHERM_GW = "opentherm_gw"
@@ -201,6 +204,13 @@ class Writer(Protocol):
         once and then left alone (answer L); on the entity path the heating switch's "on"
         likewise, once "heating on" was ignored (SB-03); the gateways make the whole hand-back."""
         ...
+
+
+def gateway_floor(options: ControlOptions) -> float:
+    """The lowest override a gateway writer sends, 0 aside (T6): the device file's lowest
+    lapsing setpoint (``setpoint.min_c``), never below ``OTGW_MIN_SETPOINT``."""
+    given = control_safety(options).min_c
+    return OTGW_MIN_SETPOINT if given is None else max(OTGW_MIN_SETPOINT, given)
 
 
 def _checked(value: float, low: float) -> float:
@@ -671,6 +681,7 @@ class _GatewayWriter(_ServiceWriter):
     def __init__(self, hass: HomeAssistant, options: ControlOptions) -> None:
         super().__init__(hass)
         self._reachable_by = options.confirmed_entity
+        self._floor = gateway_floor(options)
         # The hand-back's first part never above the highest water temperature (PB-26).
         control = options.loop.control
         self._lowest = min(control.limits.hard_min, highest_water_temperature(control))
@@ -740,7 +751,7 @@ class OpenthermGwWriter(_GatewayWriter):
         await self._call(
             self.DOMAIN,
             "set_control_setpoint",
-            {"gateway_id": self._gateway, "temperature": _checked(value, OTGW_MIN_SETPOINT)},
+            {"gateway_id": self._gateway, "temperature": _checked(value, self._floor)},
         )
         self._require_connected()
 
@@ -780,7 +791,7 @@ class OpenthermGwWriter(_GatewayWriter):
         lowest = (
             ()
             if self._lowest_sent(skip)
-            else (setpoint(lambda: _checked(self._lowest, OTGW_MIN_SETPOINT)),)
+            else (setpoint(lambda: _checked(self._lowest, self._floor)),)
         )
         await _all_of(
             *lowest,
@@ -820,7 +831,7 @@ class OtgwMqttWriter(_GatewayWriter):
         )
 
     async def write_setpoint(self, value: float) -> None:
-        await self._publish("ctrlsetpt", f"{_checked(value, OTGW_MIN_SETPOINT):.1f}")
+        await self._publish("ctrlsetpt", f"{_checked(value, self._floor):.1f}")
         self._require_connected()
 
     async def write_heating(self, on: bool) -> None:
@@ -843,7 +854,7 @@ class OtgwMqttWriter(_GatewayWriter):
         before = self._read_back_now()
 
         def lowest() -> str:  # checked inside its part: one refused fails alone (PB-27)
-            return f"{_checked(self._lowest, OTGW_MIN_SETPOINT):.1f}"
+            return f"{_checked(self._lowest, self._floor):.1f}"
 
         await _all_of(
             *(

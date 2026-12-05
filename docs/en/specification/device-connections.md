@@ -6,10 +6,12 @@ Status: current. **The plugin uses these files in part.** It reads and checks th
 them it takes what each connection can do: its control modes, its boiler class, its topologies and
 its write path. The forms take from them what they ask and suggest: the interface's fields, the
 writable entity's write types and hand-back, the ticks to confirm, the signals step's hint and
-the entities the signals' panels suggest. The safety settings, the writing and the readings still
-take the same facts from its code, and a test keeps each file equal to them. This document shows
-the files device by device ([the plan](../development/plans/plan-device-templates-2.md)). Names
-and values are in English in every language.
+the entities the signals' panels suggest. Control takes its safety settings from them too: how
+heating stops, the lowest setpoint that lapses, how the boiler is handed back and what confirms it.
+The writing and the readings still take the same facts from its code, and a test keeps each file
+equal to them. This document shows the files device by device
+([the plan](../development/plans/plan-device-templates-2.md)). Names and values are in English in
+every language.
 
 ## 1. Three layers
 
@@ -45,7 +47,19 @@ These rules stay in the code and apply whatever a file says:
 - nothing is written to a boiler's permanent memory, and a write type that is not known is not
   written;
 - a timeout hand-back needs a setpoint that lapses;
-- "off" as a low setpoint only where the device falls back by itself;
+- "off" as a low setpoint only where the device falls back by itself (`falls_back_s`) and its
+  setpoint lapses;
+- each mechanism only with the writer that has it: a gateway stops heating with its flag, hands
+  the boiler back with its release and is confirmed by its own read-back; an entity and a relay
+  never use the gateway's mechanisms;
+- the gateway's flag as "off" needs the gateway's release, and the question about the thermostat
+  terminals: an on/off contact there, or "I don't know", blocks control;
+- the gateway's release always sends `CH=1` before `CS=0`. The order is the code's: a file cannot
+  name the steps, and a device with this release must take 0 as its release (`zero_releases`);
+- only a read-back confirms a hand-back, never a command's reply: a route that controls names one;
+- a gateway never gets an override between 0 and 8 °C, which would never lapse. A file may raise
+  this lowest value (`min_c`) up to 10 °C, the lowest water temperature control can hold, and
+  never lower it;
 - the water temperature limits and the write guards are not parameters;
 - **nothing is written through a cloud service** ([section 6](#6-wi-fi-and-the-cloud));
 - the plugin never writes hot water through a connection (`dhw.write` is always `none`): its
@@ -55,7 +69,8 @@ These rules stay in the code and apply whatever a file says:
 A file that fails its check leaves that connection at monitoring only, and a repair issue in Home
 Assistant names the file. So does a connection no file gives, or two files give, and a start where
 the files could not be read. Control is then not offered for that connection, and switching it on
-is refused with the reason. Where control ran, it hands the boiler back. The interface form asks
+is refused with the reason. Where control ran, it hands the boiler back, through the way it took
+the boiler and with that way's own safety settings. The interface form asks
 none of the connection's own fields, and the topics stored before stay. This lasts until a plugin
 update brings a file that passes. An installation stored before the connection question has no
 connection, and works as before.
@@ -82,14 +97,14 @@ value after "left out:" in a table is the one a field takes when the file does n
 | `setpoint.write_type`, `ch.write_type` | `expiring`, `held`, `unknown` | how the device keeps a written value; `unknown`: the user declares it, and until then nothing is written. The check refuses `persistent` (kept in the boiler's memory). The writable entity's form starts from it |
 | `setpoint.fixed`, `ch.fixed` | `true`, `false`; left out: `false` | `true`: the device fixes the write type, so the form does not ask it. Only with `expiring` or `held` |
 | `setpoint.expires_after_s`, `repeat_every_s` (also under `ch`) | numbers | when the value lapses, and how often it is repeated. A lapsing value is repeated at least twice before it lapses |
-| `setpoint.min_c` | number | the lowest value the device takes as a lapsing one |
+| `setpoint.min_c` | number | the lowest value the device takes as a lapsing one; 10 °C at most. A gateway never gets less than 8 °C, whatever the file says |
 | `setpoint.zero_releases` | `true`, `false`; left out: `false` | `true`: 0 releases the device's override. Only with a lapsing setpoint and `min_c` |
 | `ch.off_method` | `switch`, `gateway_flag`, `setpoint`, `relay` | how heating is stopped |
 | `ch.off_setpoint_c` | number | the value that means "off", with `off_method: setpoint` |
 | `ch.falls_back_s` | number | the device goes back to its own control by itself within this time. Only with it, and with a lapsing setpoint, may "off" be a setpoint |
-| `hand_back.method` | `value`, `timeout`, `switch`, `gateway_release`, `relay_rest` | how the boiler is given back. The writable entity's form starts from it |
-| `hand_back.timeout_s` | number | how long the `timeout` method waits, within the code's limits. The writable entity's form suggests it in whole minutes, rounded down |
-| `hand_back.confirmed_by` | `separate_read_back`, `entity_read_back`, `relay_state`, `none` | what shows the boiler was given back: the gateway's own read-back, where the thermostat's request counts too; the read-back of the entity the user picked; the relay's own state; nothing |
+| `hand_back.method` | `value`, `timeout`, `switch`, `gateway_release`, `relay_rest` | how the boiler is given back. The writable entity's form starts from it. `gateway_release` only with `zero_releases` |
+| `hand_back.timeout_s` | number | how long the `timeout` method waits, within the code's limits. The writable entity's form suggests it in whole minutes, rounded down. A field the user clears counts as the code's shortest, 1 minute, whatever the file says: a failed hand-back is then told rather too early than too late |
+| `hand_back.confirmed_by` | `separate_read_back`, `entity_read_back`, `relay_state`, `none` | what shows the boiler was given back: the gateway's own read-back, where the thermostat's request counts too; the read-back of the entity the user picked; the relay's own state; nothing, only on a route that does not control |
 | `on_ha_stop.effect` | `setpoint_lapses`, `held_until_restart`, `stays`, `unknown` | what happens when Home Assistant stops |
 | `on_ha_stop.within_s` | number | how soon, by default |
 | `dhw.write` | `none` | the plugin never writes hot water through a connection |

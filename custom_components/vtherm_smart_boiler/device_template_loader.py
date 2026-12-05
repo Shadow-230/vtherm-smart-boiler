@@ -17,8 +17,11 @@ file failed or is missing, two files give it, or the read failed — monitors on
 neither offered nor started for it, and a control that held the boiler hands it back. What the
 forms ask comes from the file too (T5): the interface's own fields, the writable entity's write
 types, its hand-back default and its ticks, the signals step's hint, and the entities the signals'
-panels suggest — a route no checked file gives suggests none. The rest is still the code's own
-(the plan's T6 to T8).
+panels suggest — a route no checked file gives suggests none. So does the safety layer control
+runs with (T6): how heating stops, the lowest lapsing setpoint, the hand-back and what confirms
+it — a route no checked file gives runs with its write path's own, so a hand-back owed still goes
+out, and is judged, through the path the boiler was taken with. The writing and the readings are
+still the code's own (the plan's T7 and T8).
 """
 
 from __future__ import annotations
