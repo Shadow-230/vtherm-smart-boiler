@@ -27,10 +27,11 @@ Physics, deliberately simple:
 - An external controller may override the setpoint (a gateway's ``CS``, or a writable setpoint
   entity); the override lapses after ``override_expires_s`` unless repeated (``holds``: it holds
   until changed). A heating switch has a write type of its own and never renews the setpoint's
-  override (an EMS-ESP-like device; Open after R6 #2). A gateway's ``CH=0`` is a flag of its own
-  (PIC 6.6): it masks CH enable under any later override, and the demand of an on/off contact,
-  until ``CH=1`` or a gateway reset — an OpenTherm thermostat's own CH bit passes again without an
-  override.
+  override (an EMS-ESP-like device; Open after R6 #2). An override may stop heating instead: a
+  device's own "off" setpoint (EMS-ESP's 0, T9), which lapses as any override. A gateway's
+  ``CH=0`` is a flag of its own (PIC 6.6): it masks CH enable under any later override, and the
+  demand of an on/off contact, until ``CH=1`` or a gateway reset — an OpenTherm thermostat's own
+  CH bit passes again without an override.
 - Without an override the boiler follows what asks it for heat (``Request``): a wall thermostat
   through a gateway, or a contact on its room-thermostat terminals (a relay); with none, its own
   curve and the valves' demand — or, a gateway acting as master without a thermostat, no heat.
@@ -201,23 +202,28 @@ class Plant:
         self.override_setpoint: float | None = None
         self.override_at: float | None = None
         self.override_holds = False
+        self.override_stops = False  # the override is the device's own "off" (T9)
         self.heating: bool | None = None  # a heating switch's last value (its own write type)
         self.heating_at: float | None = None
         self.heating_holds = False
 
     # --- the external controller --------------------------------------------------------
 
-    def set_setpoint(self, t: float, setpoint: float, holds: bool = False) -> None:
+    def set_setpoint(
+        self, t: float, setpoint: float, holds: bool = False, stops: bool = False
+    ) -> None:
         """A setpoint override; each call renews it. ``holds``: it never lapses (a stored or held
-        value, or an OTGW control setpoint below 8 °C)."""
+        value, or an OTGW control setpoint below 8 °C). ``stops``: the device's own "off" (T9:
+        EMS-ESP's 0) — no heating while it is in force."""
         self.override_setpoint = setpoint
         self.override_at = t
         self.override_holds = holds
+        self.override_stops = stops
 
     def clear_override(self) -> None:
         """The setpoint override released (``CS=0``, a hand-back value, external control off)."""
         self.override_setpoint = self.override_at = None
-        self.override_holds = False
+        self.override_holds = self.override_stops = False
 
     def override_active(self, t: float) -> bool:
         if self.override_at is None:
@@ -284,7 +290,7 @@ class Plant:
             setpoint = self.override_setpoint
             if self.boiler_clip is not None:
                 setpoint = min(setpoint, self.boiler_clip)
-            demand = not self.gateway_ch_off
+            demand = not (self.gateway_ch_off or self.override_stops)
         elif request is not None:
             setpoint = (
                 boiler_setpoint(boiler, outdoor) if request.setpoint is None else (request.setpoint)

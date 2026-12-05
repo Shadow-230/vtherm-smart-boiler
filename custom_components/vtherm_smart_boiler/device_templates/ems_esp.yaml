@@ -1,0 +1,46 @@
+# EMS-ESP: a controller on Home Assistant's side for EMS boilers.
+# The plugin takes from it what the connection can do: its modes, class, topologies and write
+# path; what the forms ask and suggest: their fields, defaults, ticks, hint and suggestions; its
+# safety: how heating stops, the lowest lapsing setpoint, the hand-back and what confirms it; how
+# it writes: commands, topic, payloads and repeats; and its readings: the topics heard for report
+# times, the gateway's own entities, their zero rule and fault gate, and the "never repeats"
+# warning. The rest describes the device, and the check reads it.
+# Format and rules: docs/en/specification/device-connections.md.
+schema_version: 1
+id: ems_esp
+name_key: selector.connection.options.ems_esp
+protocol: ems
+behaviour:
+  topologies: [virtual]
+  # selflowtemp lapses within about a minute; 0 repeated is its own "Force Heating Off", the
+  # one place "off" may be a setpoint: the boiler falls back by itself.
+  setpoint: {write_type: expiring, fixed: true, expires_after_s: 60, repeat_every_s: 30}
+  ch: {write_type: unknown, off_method: setpoint, off_setpoint_c: 0, falls_back_s: 60}
+  hand_back: {method: timeout, timeout_s: 60, confirmed_by: entity_read_back}
+  on_ha_stop: {effect: setpoint_lapses, within_s: 60}
+  safety:
+    must_confirm: []
+    known_limits: [setpoint_only_below_panel_setting]
+  dhw:
+    write: none
+    active_source: entity
+    enable_kept_by: device
+    flow_during_draw: unknown
+    signals: [active, setpoint, temperature]
+  fault_details: {needs_indication: false}
+access:
+  - id: ems_esp
+    integration: mqtt
+    verified: documents
+    boiler_class: flow_setpoint
+    control_modes: [full, monitor]
+    setup_fields: [ems_esp_base]
+    transport: {type: entity}
+    readings:
+      report_mode: periodic
+      report_every_s: 10
+      # Its boiler data, in the nested format and in the single-topic one: each message
+      # reports every signal at once.
+      listen_prefix: "{ems_esp_base}"
+      listen: {"*": [boiler_data, boiler_data_dhw]}
+    texts: {hint: selector.signal_hint.options.ems_esp}

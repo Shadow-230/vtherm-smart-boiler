@@ -137,6 +137,23 @@ async def test_vts_entries_are_told_apart_by_their_titles(j4) -> None:
     assert [zone["title"] for zone in zones] == ["zone_living", "zone_bedroom", "zone_bath"]
 
 
+def test_the_device_file_scenarios_run_on_the_entity_instance(j4) -> None:
+    """T9: N9 (EMS-ESP's lapsing setpoint) and N10 (ESPHome's held setpoint) are modes of the
+    entity instance: registered for its role, and its base names the connection they change
+    and put back, so an instance one of them left on another connection runs nothing."""
+    run, _vt_boiler = j4
+    paths = importlib.import_module("paths")
+    for sid in ("N9", "N10"):
+        assert run.SCENARIOS[sid] is getattr(paths, sid)
+        assert run.scenario_roles(sid) == {"entity"}
+    base = {"write_path": "entity", **run.BASE_EXPECT["entity"]}
+    assert run.base_drift(base) == []
+    assert run.base_drift(base | {"boiler.connection": "esphome"}) == [
+        "boiler.connection: 'esphome', the base 'other_entity'"
+    ]
+    assert paths.BASE_ENTITY["connection"] == {"connection": "other_entity"}
+
+
 def test_the_trim_scenario_is_registered(j4) -> None:
     """Q6, the comfort correction's trim (I13.3), beside the corrections' other scenarios."""
     run, _vt_boiler = j4

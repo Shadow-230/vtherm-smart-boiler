@@ -1,7 +1,10 @@
 // The burner's modulation (plan-0.2-i14.md, the owner's request of 2026-11-29): the value now — or
 // the burner off —, the day's highest and its mean while burning, and the last 24 h on a 0–100 %
 // chart with the highest point marked. It reads the history the overview holds for the 24 h card,
-// and follows the moment its scrubber picks: a mark at that time with the value then.
+// and follows the moment its scrubber picks: a mark at that time with the value then. I18.3: the
+// chart, the highest and the mean are those of the page's time range — the last 24 h on a card.
+// A range in the past has no "now": its big number is the range's mean while burning, named so,
+// and the mean is not repeated beside it (the owner, 2026-12-05).
 import { LitElement, css, html, nothing, svg } from "lit";
 import { formatNumber } from "./format";
 import { localize } from "./localize";
@@ -14,7 +17,7 @@ import {
   shareOf,
 } from "./modulation";
 import { profileZone } from "./time";
-import { clock, hourTicks, type History } from "./timeline";
+import { axisTicks, momentLabel, type History } from "./timeline";
 import type { HomeAssistant, Installation } from "./types";
 
 export const MODULATION_TAG = "vtherm-smart-boiler-modulation";
@@ -31,6 +34,8 @@ export class SmartBoilerModulation extends LitElement {
     to: { type: Number },
     at: { attribute: false },
     status: { attribute: false },
+    heading: { attribute: false },
+    live: { attribute: false },
   };
 
   declare hass?: HomeAssistant;
@@ -43,6 +48,10 @@ export class SmartBoilerModulation extends LitElement {
   /** "loading", "reconnecting" (the connection dropped before the day was read), "ready", or an
    * error's text. */
   declare status: string;
+  /** I18.3: what the range is called, as the hint says it. */
+  declare heading: string;
+  /** I18.3: whether the window ends now; a window in the past shows its mean as the big number. */
+  declare live: boolean;
 
   constructor() {
     super();
@@ -51,6 +60,12 @@ export class SmartBoilerModulation extends LitElement {
     this.to = 0;
     this.at = null;
     this.status = "loading";
+    this.heading = "";
+    this.live = true;
+  }
+
+  private get range(): string {
+    return this.heading || this.t("range.heading.last_24h");
   }
 
   private t(key: string, values?: Record<string, string>): string {
@@ -78,26 +93,31 @@ export class SmartBoilerModulation extends LitElement {
     }
     const ready = this.status === "ready" && this.to > this.from;
     const day = ready ? modulationDay(installation, this.history ?? {}, this.from, this.to) : null;
-    const big =
-      now.kind === "off"
+    const past = !this.live;
+    const big = past
+      ? html`<span class="label">${this.t("modulation.mean")}</span>
+          <span class="big">${this.percent(day?.mean ?? null)}</span>`
+      : now.kind === "off"
         ? html`<span class="big off">${this.t("modulation.off")}</span>`
         : html`<span class="big">${this.percent(now.kind === "value" ? now.value : null)}</span>`;
     return html`<section class="card">
       <h3>${this.t("modulation.title")}</h3>
       <div class="muted small">
-        ${this.t(day && !day.byFlame ? "modulation.hint_no_flame" : "modulation.hint")}
+        ${this.t(day && !day.byFlame ? "modulation.hint_no_flame" : "modulation.hint", { range: this.range })}
       </div>
       <div class="figures">
-        <div class="now">${big}</div>
+        <div class="now ${past ? "past" : ""}">${big}</div>
         <dl>
           <div>
             <dt>${this.t("modulation.highest")}</dt>
             <dd>${this.percent(day?.highest?.value ?? null)}</dd>
           </div>
-          <div>
-            <dt>${this.t("modulation.mean")}</dt>
-            <dd>${this.percent(day?.mean ?? null)}</dd>
-          </div>
+          ${past
+            ? nothing
+            : html`<div>
+                <dt>${this.t("modulation.mean")}</dt>
+                <dd>${this.percent(day?.mean ?? null)}</dd>
+              </div>`}
         </dl>
       </div>
       ${this.status === "loading"
@@ -137,6 +157,7 @@ export class SmartBoilerModulation extends LitElement {
             class="plot"
             role="img"
             aria-label=${this.t("modulation.aria", {
+              range: this.range,
               highest: this.percent(highest?.value ?? null),
               mean: this.percent(day.mean),
             })}
@@ -162,13 +183,13 @@ export class SmartBoilerModulation extends LitElement {
                     ? html`<span class="dot now" style="left: ${share(this.at)}; top: ${height(moment.value)}"></span>`
                     : nothing}
                   <span class="moment ${side(this.at)}" style="left: ${share(this.at)}"
-                    >${clock(this.at, lang, zone)} ·
+                    >${momentLabel(this.at, { from, to, live: this.live }, lang, zone)} ·
                     ${moment.value != null ? this.percent(moment.value) : moment.off ? this.t("modulation.off") : "—"}</span
                   >`
               : nothing}
           </div>
           <div class="xaxis" aria-hidden="true">
-            ${hourTicks(from, to, this.offsetWidth < 560 ? 8 : 4, lang, zone).map(
+            ${axisTicks(from, to, this.offsetWidth < 560, lang, zone).map(
               (tick) => html`<span class=${side(tick.t)} style="left: ${share(tick.t)}">${tick.label}</span>`,
             )}
           </div>
@@ -212,6 +233,16 @@ export class SmartBoilerModulation extends LitElement {
       justify-content: space-between;
       gap: 8px 24px;
       margin: 10px 0 0;
+    }
+    /* A range in the past: its mean, named above the big number. */
+    .now.past {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .label {
+      font-size: 12px;
+      color: var(--secondary-text-color);
     }
     .big {
       font-size: 34px;

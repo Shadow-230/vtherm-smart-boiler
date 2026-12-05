@@ -55,7 +55,7 @@
       },
       "heating": {
         "title": "Heating",
-        "description": "The boiler's heating signals. Pick what Home Assistant shows and leave the rest empty; the plugin only reads them.\n\n{hint}",
+        "description": "The boiler's heating signals. Pick what Home Assistant shows and leave the rest empty; the plugin only reads them.\n\n{hint}{known_limits}",
         "data": {
           "relay_reads_boiler": "Do you also read the boiler through another integration?",
           "flame": "Flame",
@@ -203,14 +203,16 @@
       },
       "name": {
         "title": "Smart Boiler for Versatile Thermostat",
-        "description": "Pick a name and the level of detail. The plugin only watches the boiler until you switch control on.",
+        "description": "Pick a name, the level of detail and whether the Boiler page is in the sidebar. The plugin only watches the boiler until you switch control on.",
         "data": {
           "name": "Name",
-          "level": "Level of detail"
+          "level": "Level of detail",
+          "sidebar_page": "Boiler page in the sidebar"
         },
         "data_description": {
           "name": "Shown as the device's name.",
-          "level": "Simple shows the main settings, advanced all of them. It changes only what you see, never what the plugin does."
+          "level": "Simple shows the main settings, advanced all of them. It changes only what you see, never what the plugin does.",
+          "sidebar_page": "Puts the Boiler page in Home Assistant's sidebar, for every user; a change applies at once. Hidden, the page's cards stay for dashboards. The order, and hiding it for yourself, are Home Assistant's own."
         }
       },
       "menu": {
@@ -580,7 +582,7 @@
       },
       "heating": {
         "title": "Heating",
-        "description": "{now}The boiler's heating signals. Pick what Home Assistant shows and leave the rest empty; the plugin only reads them.\n\n{hint}",
+        "description": "{now}The boiler's heating signals. Pick what Home Assistant shows and leave the rest empty; the plugin only reads them.\n\n{hint}{known_limits}",
         "data": {
           "relay_reads_boiler": "Do you also read the boiler through another integration?",
           "flame": "Flame",
@@ -731,11 +733,13 @@
         "description": "{now}The level changes only what you see, never what the plugin does. Restoring the defaults reloads the integration at “Save and finish”.",
         "data": {
           "level": "Level of detail",
-          "restore_defaults": "Restore advanced settings to their defaults"
+          "restore_defaults": "Restore advanced settings to their defaults",
+          "sidebar_page": "Boiler page in the sidebar"
         },
         "data_description": {
           "level": "Simple shows the main settings, advanced all of them.",
-          "restore_defaults": "When you switch to simple: tick to reset the advanced tuning to its defaults; facts about your installation stay. Unticked, that tuning stays active, hidden."
+          "restore_defaults": "When you switch to simple: tick to reset the advanced tuning to its defaults; facts about your installation stay. Unticked, that tuning stays active, hidden.",
+          "sidebar_page": "Puts the Boiler page in Home Assistant's sidebar, for every user; a change applies at once. Hidden, the page's cards stay for dashboards. The order, and hiding it for yourself, are Home Assistant's own."
         }
       },
       "circuit": {
@@ -1125,8 +1129,13 @@
         "ems_esp": "EMS-ESP",
         "relay": "Relay (on/off boiler)",
         "boiler_module": "The boiler's Wi-Fi module or the manufacturer's integration",
-        "other_entity": "Another writable entity (advanced)",
+        "other_entity": "Another writable entity, such as the boiler's Wi-Fi module or the manufacturer's integration (advanced)",
         "read_only": "Another integration, read only"
+      }
+    },
+    "device_template": {
+      "options": {
+        "otgw": "OpenTherm Gateway (OTGW)"
       }
     },
     "control_mode": {
@@ -1169,6 +1178,13 @@
       "options": {
         "electric": "Electric boiler: map the heating elements' on/off as the flame. Flue gas and the gas meter do not apply; an energy meter may stand in for the gas meter.",
         "oil": "Oil boiler: there is no gas meter, and the gas figures do not apply."
+      }
+    },
+    "known_limit": {
+      "options": {
+        "read_back_is_gateway_echo": "The gateway reports the setpoint it sends to the boiler, not whether the boiler accepted it.",
+        "low_setpoint_leaves_ch_enabled": "On the ESP, a low setpoint leaves heating enabled: heating is turned off by its heating switch.",
+        "setpoint_only_below_panel_setting": "The boiler takes a setpoint from EMS-ESP only below the flow temperature set on its own panel. Set the panel at least as high as the warmest water control may ask for."
       }
     },
     "menu_state": {
@@ -1672,6 +1688,7 @@
               "relay_of_boiler_interface": "The relay belongs to the boiler's or VT's own integration",
               "relay_climate_modes": "The thermostat entity cannot be set to both heat and off",
               "control_mode_monitor": "Monitoring only chosen",
+              "device_file_not_checked": "No checked device file for the boiler's connection: monitoring only",
               "connection_not_for_path": "The control set up does not fit the boiler's connection",
               "topology_not_for_connection": "The topology does not fit the boiler's connection",
               "esphome_start_not_confirmed": "The ESP's safe start not confirmed"
@@ -2343,6 +2360,7 @@
               "relay_of_boiler_interface": "The relay belongs to the boiler's or VT's own integration",
               "relay_climate_modes": "The thermostat entity cannot be set to both heat and off",
               "control_mode_monitor": "Monitoring only chosen",
+              "device_file_not_checked": "No checked device file for the boiler's connection: monitoring only",
               "connection_not_for_path": "The control set up does not fit the boiler's connection",
               "topology_not_for_connection": "The topology does not fit the boiler's connection",
               "esphome_start_not_confirmed": "The ESP's safe start not confirmed"
@@ -2826,11 +2844,6 @@
         }
       }
     },
-    "switch": {
-      "sidebar_page": {
-        "name": "Page in the sidebar"
-      }
-    },
     "button": {
       "reset_comfort_correction": {
         "name": "Reset comfort correction"
@@ -3026,6 +3039,9 @@
     },
     "blocked_control_mode_monitor": {
       "message": "“Monitoring only” is chosen, so the plugin writes nothing to the boiler: choose a control mode under “Control mode”. Other reasons: {count}; see Control state."
+    },
+    "blocked_device_file_not_checked": {
+      "message": "The plugin's device file for this connection did not pass its check, or is missing, so the connection stays at monitoring only until a plugin update fixes the file: update or reinstall the plugin (a repair issue names the file). Other reasons: {count}; see Control state."
     },
     "blocked_connection_not_for_path": {
       "message": "Control is set up for another connection than the boiler's: answer “Control device” again for the connection chosen. Other reasons: {count}; see Control state."
@@ -3517,6 +3533,10 @@
     "heat_now_not_returned_after_removal": {
       "title": "The hot-water setpoint may still be raised",
       "description": "The plugin was removed before “heat now” put the hot-water setpoint back. Set {entity} back to {value} yourself, or set it at the boiler, then ignore this notice."
+    },
+    "device_template_invalid": {
+      "title": "A device file of the plugin failed its check",
+      "description": "The device file {file} that came with the plugin failed its check: {problem}\n\nThe plugin does not use this file. The boiler connections it describes stay at monitoring only until the file is fixed by a plugin update: control is not offered for them, and where control ran, it handed the boiler back. Update or reinstall the plugin. If this notice stays, tell the plugin's author."
     }
   },
   "services": {

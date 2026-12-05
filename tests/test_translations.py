@@ -833,10 +833,16 @@ def _flow_fields() -> tuple[dict[str, set[str]], dict[str, set[str]]]:
     powered = options | {"signals": {"boiler_power": "sensor.x"}}
     relay = flow.control_relay_schema(powered, {"relay_off_timer": "minutes"})
     fields["control_relay"] |= {str(m) for m in relay.schema}
-    # I6.2: the signals step reads its hint for the connection into its description.
-    from custom_components.vtherm_smart_boiler.control_config import Connection
+    # I6.2: the signals step reads its hint for the connection into its description — T5: the
+    # one the connection's device file names, as each of its names below.
+    # T3: the names and hints the shipped device files name (``device_templates/``).
+    from custom_components.vtherm_smart_boiler.core.device_template import text_keys
+    from custom_components.vtherm_smart_boiler.device_template_loader import load_templates
 
-    selectors.setdefault(flow.SIGNAL_HINT, set()).update(c.value for c in Connection)
+    for template in load_templates().templates:
+        for key in text_keys(template):
+            _section, name, _options, choice = key.split(".")
+            selectors.setdefault(name, set()).add(choice)
     # I15.4: each screen's line of what the plugin sees now, and its words.
     from custom_components.vtherm_smart_boiler import settings_state
 

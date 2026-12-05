@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { connectionDropped, errorInfo, errorText } from "./errors";
+import { RANGE_REFUSALS } from "./range";
 
 /** How home-assistant-js-websocket 9.9.0 rejects a command when the connection drops. */
 const LOST = { type: "result", success: false, error: { code: 3, message: "Connection lost" } };
@@ -66,6 +67,19 @@ describe("errorText", () => {
   it("gives a code without a message", () => {
     expect(errorText(2, "en")).toBe("error code 2");
     expect(errorText({ code: "unknown_error" }, "pl")).toBe("błąd o kodzie unknown_error");
+  });
+
+  it("tells a range the plugin refuses in the page's words, in its language", () => {
+    const refused = { code: "window_too_long", message: "The window is longer than the 8 days the plugin keeps" };
+    expect(errorText(refused, "pl")).toBe("Zakres jest dłuższy niż 8 dni, które przechowuje wtyczka.");
+    expect(errorText({ error: { code: "window_reversed" } }, "en")).toBe("The range ends before it starts.");
+    for (const code of RANGE_REFUSALS) {
+      for (const language of ["en", "pl"]) {
+        const text = errorText({ code }, language);
+        expect(text).not.toContain("range.refused");
+        expect(text).not.toContain("{");
+      }
+    }
   });
 
   it("never says [object Object]", () => {

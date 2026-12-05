@@ -30,6 +30,7 @@ from .harness import VT_HELPER, VT_PLATFORM
 from .j4_inprocess import Runs, in_sequence, passed, runner  # noqa: F401
 from .test_acceptance import (  # noqa: F401
     ENTITY_CONTROL,
+    LOWEST,
     RELAY_CONTROL,
     RELAY_SIGNALS,
     Rig,
@@ -285,3 +286,85 @@ async def test_r7_as_before_reloads_with_the_relay_never_on(
     )
     failed = [n.split(":")[0] for n in r.notes if n.startswith("FAIL")]
     assert failed == ["FAIL off at the stop, then on again", "FAIL on"], r.notes
+
+
+# --- T9: N9 and N10, the entity instance as a device file describes its device ------------------
+
+# The bench's entry, as setup_instance.py makes it: the connection "another entity" and the
+# boiler's answers the connection's form shows again.
+BENCH_BOILER = {
+    "class": "flow_setpoint",
+    "dhw": "combi",
+    "connection": "other_entity",
+    "heat_source": "gas",
+    "type": "combi",
+    "technology": "condensing",
+    "control_mode": "full",
+    "dhw_priority": True,
+}
+
+
+async def bench_entity_path(rig: Rig) -> None:
+    """Instance 7 as setup_instance.py sets it up: the entity path's held flow setpoint and
+    heating switch, through the connection "another entity", at the advanced level."""
+    bench_names(rig)
+    await start(
+        rig,
+        sim={"write_type": "held"},
+        entry_options={"level": "advanced", "boiler": BENCH_BOILER},
+        **ENTITY_CONTROL,
+    )
+
+
+@pytest.mark.parametrize("sid", ["N9", "N10"])
+async def test_the_device_file_scenarios_pass_and_leave_the_base(
+    rig: Rig,
+    runner: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    hass_client_no_auth: Any,
+    hass_ws_client: Any,
+    hass_admin_user: Any,
+    hass_admin_credential: Any,
+    sid: str,
+) -> None:
+    """T9: N9 (EMS-ESP's lapsing setpoint, "off" as 0) and N10 (ESPHome's held setpoint through
+    the device's restart) pass on the simulator following the plugin's own files, and leave the
+    entry and the simulator as the instance's base — the connection "another entity" with its
+    answers, the simulator's own device."""
+    runner("run")
+    paths = runner("paths")
+    monkeypatch.setattr(paths, "LOWEST", LOWEST)  # the harness's lowest water temperature
+    rooms_call = paths.rooms_call
+
+    async def calling(r: Any, call: bool) -> None:
+        """Here no VT takes the rooms' setpoints: their heads close with every room warmer."""
+        await rooms_call(r, call)
+        if not call:
+            for index, zone in enumerate(rig.sim.zones):
+                rig.sim.set_room(zone.zone_id, rig.sim.plant.targets[index] + 3.0)
+
+    monkeypatch.setattr(paths, "rooms_call", calling)
+    _ha, done = await in_sequence(
+        (sid,),
+        rig,
+        runner,
+        monkeypatch,
+        (hass_client_no_auth, hass_ws_client),
+        (hass_admin_user, hass_admin_credential),
+        started=bench_entity_path,
+        modules=("run", "paths"),
+    )
+    passed(done, sid)
+    assert rig.entry is not None
+    options = rig.entry.options
+    assert options["boiler"]["connection"] == "other_entity"
+    control = options["control"]
+    # The bench's base, but the helper (the harness has its own) and the connection (the boiler's).
+    base = {
+        key: value
+        for key, value in sys.modules["run"].BASE_EXPECT["entity"].items()
+        if key not in ("vt_boiler_helper", "boiler.connection")
+    }
+    assert {key: control.get(key) for key in base} == base
+    assert control["ch_entity"] == "switch.boiler_sim_ch_enable"
+    assert rig.sim.config == rig.sim.configured  # the simulator's own device again

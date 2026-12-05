@@ -11,11 +11,17 @@ import "./burner-view";
 import "./cards";
 import { OVERVIEW_TAG, type SmartBoilerOverview } from "./overview";
 import "./journal-view";
+import { DEFAULT_RANGE, windowOf, type Range } from "./range";
 import { DOMAIN, type Localize } from "./status";
+import { homeZone } from "./time";
 import "./status-view";
 import { followUnit } from "./units";
 import "./use-view";
-import type { HomeAssistant, Installation, PanelInfo } from "./types";
+import type { ConnectionEvents, HomeAssistant, Installation, PanelInfo } from "./types";
+import { isStale, versionOf } from "./version";
+
+/** This page's own version, from the address Home Assistant loaded it from. */
+const OWN_VERSION = versionOf(import.meta.url);
 
 export const PANEL_TAG = "vtherm-smart-boiler-panel";
 
@@ -42,6 +48,7 @@ export class SmartBoilerPanel extends LitElement {
     load: { state: true },
     tab: { state: true },
     texts: { state: true },
+    range: { state: true },
   };
 
   declare hass?: HomeAssistant;
@@ -49,12 +56,20 @@ export class SmartBoilerPanel extends LitElement {
   declare panel?: PanelInfo;
   declare load: Load;
   declare tab: Tab;
+  /** I18.2: the time range the Overview and the Burner tab show, one for both — the last 24 h
+   * until another is picked, kept while the page is open. */
+  declare range: Range;
   /** The plugin's own texts — its entities' names and states — in the user's language, as Home
    * Assistant hands them out; the tabs that tell what the entities say read them. */
   declare texts: Localize | null;
   private requested = false;
   private textsFor = "";
   private readonly retry = new Reconnect(this, () => this.hass?.connection);
+  /** The connection listened to for "ready": back after a drop — a restart of Home Assistant,
+   * an update among them — the installation is read again, and with it the version served. */
+  private listening?: { connection: ConnectionEvents; listener: () => void };
+  /** This page's own version (a test sets another). */
+  ownVersion: string | null = OWN_VERSION;
 
   constructor() {
     super();
@@ -62,6 +77,12 @@ export class SmartBoilerPanel extends LitElement {
     this.load = { kind: "loading" };
     this.tab = tabOf(location.hash);
     this.texts = null;
+    this.range = DEFAULT_RANGE;
+  }
+
+  /** I18.2: a view picked another range (its `range-changed` event): both views follow it. */
+  pickRange(range: Range): void {
+    this.range = range;
   }
 
   private choose(tab: Tab): void {
@@ -69,9 +90,12 @@ export class SmartBoilerPanel extends LitElement {
     history.replaceState(history.state, "", tab === "overview" ? location.pathname : `#${tab}`);
   }
 
-  /** I16.2, "Show on the chart" in the journal: the overview, its last 24 h at that moment. */
+  /** I16.2, "Show on the chart" in the journal: the overview, its chart at that moment — back on
+   * the last 24 h, where the journal offers it, when the range shown does not hold it (I18.3). */
   async showMoment(at: number): Promise<void> {
     this.choose("overview");
+    const { start, end } = windowOf(this.range, Date.now(), homeZone(this.hass));
+    if (!(at >= start && at <= end)) this.range = DEFAULT_RANGE;
     await this.updateComplete;
     this.renderRoot.querySelector<SmartBoilerOverview>(OVERVIEW_TAG)?.showMoment(at);
   }
@@ -94,6 +118,29 @@ export class SmartBoilerPanel extends LitElement {
         () => (this.texts = null),
       );
     }
+  }
+
+  protected updated(): void {
+    const connection = this.hass?.connection;
+    if (!connection || typeof connection.addEventListener !== "function") return;
+    if (this.listening?.connection === connection) return;
+    this.stopListening();
+    // A read the drop caught is read again by `retry` itself.
+    const listener = (): void => {
+      if (!this.retry.waiting) void this.fetchInstallation(false);
+    };
+    connection.addEventListener("ready", listener);
+    this.listening = { connection, listener };
+  }
+
+  disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this.stopListening();
+  }
+
+  private stopListening(): void {
+    this.listening?.connection.removeEventListener?.("ready", this.listening.listener);
+    this.listening = undefined;
   }
 
   private async fetchInstallation(showLoading = true): Promise<void> {
@@ -154,12 +201,17 @@ export class SmartBoilerPanel extends LitElement {
             ?hidden=${this.tab !== "overview"}
             .hass=${this.hass}
             .installation=${this.load.installation}
+            .range=${this.range}
+            .picker=${true}
             @installation-changed=${() => void this.refetchSoon()}
+            @range-changed=${(e: CustomEvent<Range>) => this.pickRange(e.detail)}
           ></vtherm-smart-boiler-overview>
           <vtherm-smart-boiler-burner
             ?hidden=${this.tab !== "burner"}
             .hass=${this.hass}
             .installation=${this.load.installation}
+            .range=${this.range}
+            @range-changed=${(e: CustomEvent<Range>) => this.pickRange(e.detail)}
           ></vtherm-smart-boiler-burner>
           <vtherm-smart-boiler-use
             ?hidden=${this.tab !== "use"}
@@ -208,6 +260,12 @@ export class SmartBoilerPanel extends LitElement {
       </nav>
       <main>
         ${this.retry.waiting ? html`<p class="note reconnecting">${this.t("panel.reconnecting")}</p>` : nothing}
+        ${this.load.kind === "ready" && isStale(this.ownVersion, this.load.installation.page_version)
+          ? html`<p class="stale" role="status">
+              ${this.t("panel.stale")}
+              <button class="reload" @click=${() => location.reload()}>${this.t("panel.reload")}</button>
+            </p>`
+          : nothing}
         ${this.body()}
       </main>
     `;
@@ -282,6 +340,33 @@ export class SmartBoilerPanel extends LitElement {
     .reconnecting {
       margin: 0 0 8px;
       font-size: 14px;
+    }
+    .stale {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 12px;
+      margin: 0 0 12px;
+      padding: 10px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--warning-color, #ffa600);
+      font-size: 14px;
+    }
+    button.reload {
+      appearance: none;
+      border: 0;
+      border-radius: 10px;
+      min-height: 36px;
+      padding: 0 14px;
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+      color: var(--text-primary-color, #fff);
+      background: var(--primary-color, #03a9f4);
+    }
+    button.reload:focus-visible {
+      outline: 2px solid var(--primary-color);
+      outline-offset: 2px;
     }
   `;
 }

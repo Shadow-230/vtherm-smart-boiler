@@ -53,9 +53,6 @@
       "alarm_relay_unreachable": { "default": "mdi:electric-switch", "state": { "off": "mdi:check-circle-outline" } },
       "alarm_boiler_not_responding": { "default": "mdi:fire-off", "state": { "off": "mdi:check-circle-outline" } }
     },
-    "switch": {
-      "sidebar_page": { "default": "mdi:water-boiler", "state": { "off": "mdi:water-boiler-off" } }
-    },
     "button": {
       "reset_comfort_correction": { "default": "mdi:restore" },
       "reset_loss_coefficient": { "default": "mdi:restore" },

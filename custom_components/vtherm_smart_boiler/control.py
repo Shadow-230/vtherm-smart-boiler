@@ -166,7 +166,6 @@ from .const import (
 )
 from .control_config import (
     KEEPALIVE_S,
-    OTGW_PATHS,
     AlarmReaction,
     ControlOptions,
     HandBack,
@@ -175,6 +174,8 @@ from .control_config import (
     config_blockers,
     exponent_before,
     frost_protection_by,
+    gateway_read_back_confirms,
+    gateway_release_hands_back,
     hand_back_stops_heating,
     highest_water_temperature,
     map_control_entities,
@@ -2503,7 +2504,7 @@ class ControlUnit:
         raises it again while the wait lasts."""
         waiting = (
             self.enabled
-            and self.options.write_path in OTGW_PATHS
+            and gateway_read_back_confirms(self.options)
             and not self._session.loop.control.controlling
             and self._confirmed() is None
         )
@@ -3386,7 +3387,7 @@ class ControlUnit:
     def _read_back_known(self) -> bool:
         """On a gateway path its setpoint read-back holds a value: without one, a hand-back could
         never be seen to get through, so control does not take the boiler (P-21)."""
-        return self.options.write_path not in OTGW_PATHS or self._confirmed() is not None
+        return not gateway_read_back_confirms(self.options) or self._confirmed() is not None
 
     def _outdoor_suspect(self, now: float) -> bool:
         """The monitor's check found the outdoor sensor stuck, or far from the weather — from an
@@ -3416,7 +3417,7 @@ class ControlUnit:
         if self._relay_path:
             return None, None
         loop = self._session.loop
-        gateway = options.write_path in OTGW_PATHS
+        gateway = gateway_read_back_confirms(options)
         # S-09 (PB-34): an optimistic read-back (``assumed_state``) shows what it was given, as
         # the written entity itself does: it confirms nothing.
         read_back = options.confirmed_entity
@@ -3689,7 +3690,7 @@ class ControlUnit:
         if self.options.hand_back is HandBack.TIMEOUT and self.options.setpoint_entity:
             skip.add(self.options.setpoint_entity)
         gateway = self.options.confirmed_entity
-        if self.options.write_path in OTGW_PATHS and gateway in self._targets:
+        if gateway_release_hands_back(self.options) and gateway in self._targets:
             # Its commands went through once for this debt (a gateway's target is followed only
             # then): heating on and the release again, never the lowest over the thermostat
             # (PB-10).
@@ -3925,7 +3926,7 @@ class ControlUnit:
         A timeout target only once the device's own timeout has run since its last write: before
         it the device holds the lowest, whatever its read-back shows (decision 5 of 0.2.3). A
         gateway's release also shows as the OpenTherm thermostat's own request (PB-10)."""
-        own = self._thermostat_value() if self.options.write_path in OTGW_PATHS else None
+        own = self._thermostat_value() if gateway_read_back_confirms(self.options) else None
         for target in self._targets.values():
             check = target.check
             if target.taken or (target.released and check.kind is not CheckKind.SWITCH):
@@ -4151,7 +4152,7 @@ class ControlUnit:
         or unknown, the last command stored (never a baseline), and when its read-back last
         changed — a report older than a send is never that send's read-back (Z4R3-01)."""
         options = self.options
-        gateway = options.write_path in OTGW_PATHS
+        gateway = gateway_read_back_confirms(options)
         setpoint_target = options.confirmed_entity if gateway else options.setpoint_entity
         if gateway:
             heating_target = options.ch_confirmed_entity or options.confirmed_entity
@@ -4319,7 +4320,7 @@ class ControlUnit:
         if thermostat is not None and abs(read_back - thermostat) <= TOLERANCE_K:
             return True
         expected: float | None = None
-        if options.write_path in OTGW_PATHS:
+        if gateway_release_hands_back(options):
             baseline = self._session.loop.setpoint.baseline
             if (
                 options.topology is Topology.GATEWAY_WITH_THERMOSTAT
@@ -4349,7 +4350,7 @@ class ControlUnit:
             TargetView(target.released, target.taken, target.check.source)
             for target in self._targets.values()
         ]
-        gateway = self.options.write_path in OTGW_PATHS
+        gateway = gateway_read_back_confirms(self.options)
         found = shown(views, gateway, self._hand_back_failed)
         if found is None and self._hand_back_pending:
             found = (

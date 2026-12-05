@@ -221,10 +221,12 @@ MONITOR_REMOVED = (
     "unstable_burns_limit",
 )
 CAP_REMOVED = ("modulation_cap", "modulation_cap_pct")
-CURRENT_MINOR = 31  # the plugin's ``SmartBoilerConfigFlow.MINOR_VERSION``, held there too
+CURRENT_MINOR = 32  # the plugin's ``SmartBoilerConfigFlow.MINOR_VERSION``, held there too
 # I15.4 (31): the sections the options no longer have — the freshness limits, the Boiler page's
 # sidebar settings.
 SECTIONS_REMOVED = ("freshness", "sidebar")
+# 2026-12-05 (32): the Boiler page's switch became this setting, its choice kept.
+SIDEBAR_PAGE = "sidebar_page"
 
 
 def migrated_problems(options: Mapping[str, Any], *, beta: int) -> list[str]:
@@ -232,11 +234,14 @@ def migrated_problems(options: Mapping[str, Any], *, beta: int) -> list[str]:
     design outdoor temperature nor building (28), the monitor without the values that lost their
     fields (27), no modulation cap (26); beta.1's flue-gas warning at the old default dropped for
     the new one (30), its alarm kept, nothing to review; no freshness limits nor sidebar
-    settings (31); beta.2's hot-water section left as it was — ignored, not migrated."""
+    settings (31); the Boiler page in the sidebar on, as its switch was left (32: P3 leaves it
+    on); beta.2's hot-water section left as it was — ignored, not migrated."""
     problems: list[str] = []
     found = sorted(set(options) & set(SECTIONS_REMOVED))
     if found:
         problems.append(f"the options keep {found}")
+    if options.get(SIDEBAR_PAGE) is not True:
+        problems.append(f"the Boiler page in the sidebar: {options.get(SIDEBAR_PAGE)!r}")
     control = options.get("control") or {}
     curve = control.get("curve") or {}
     if set(curve) != {"slope", "shift"}:

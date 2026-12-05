@@ -83,47 +83,92 @@ def _week(data: MonitorData) -> MonitorSummary | None:
     return data.analysis.week if data.analysis is not None else None
 
 
-def _starts(data: MonitorData) -> Value:
-    day = _day(data)
-    return None if day is None else _round(day.heating.starts_per_hour, 2)
+# The Burner tab's tiles (I10.5), each from a summary of the last 24 h — the analysis's for the
+# sensor, a window of the page's own for its ``burns`` command (I18.1) — by the same functions.
 
 
-def _starts_attributes(data: MonitorData) -> dict[str, Any]:
-    """Heating starts in the last 24 h, and apart from them those of burns that may have been
-    hot water."""
-    day = _day(data)
-    if day is None:
-        return {}
+def starts_per_hour(day: MonitorSummary) -> Value:
+    return _round(day.heating.starts_per_hour, 2)
+
+
+def starts_attributes(day: MonitorSummary) -> dict[str, Any]:
+    """Heating starts in the summary's window, and apart from them those of burns that may
+    have been hot water."""
     return {"starts": day.heating.starts, "unknown_kind_starts": day.unknown.starts}
 
 
-def _median_burn(data: MonitorData) -> Value:
-    day = _day(data)
-    if day is None or day.heating.median_burn_s is None:
-        return None
-    return round(day.heating.median_burn_s / 60.0, 1)
+def median_burn(day: MonitorSummary) -> Value:
+    median = day.heating.median_burn_s
+    return None if median is None else round(median / 60.0, 1)
 
 
-def _burner_hours(data: MonitorData) -> Value:
-    day = _day(data)
-    return None if day is None else round(day.heating.burn_s / 3600.0, 2)
+def burner_hours(day: MonitorSummary) -> Value:
+    return round(day.heating.burn_s / 3600.0, 2)
 
 
-def _short_share(data: MonitorData) -> Value:
-    day = _day(data)
-    return None if day is None else _percent(day.heating.short_burn_share)
+def short_burn_share(day: MonitorSummary) -> Value:
+    return _percent(day.heating.short_burn_share)
 
 
-def _short_attributes(data: MonitorData) -> dict[str, Any]:
+def short_attributes(day: MonitorSummary) -> dict[str, Any]:
     """I13.5: beside the short burns' share, the share under 3 minutes (%), where the
     efficiency cost of cycling sits."""
-    day = _day(data)
-    return {} if day is None else {"under_3_min": _percent(day.heating.very_short_burn_share)}
+    return {"under_3_min": _percent(day.heating.very_short_burn_share)}
 
 
-def _condensing(data: MonitorData) -> Value:
-    day = _day(data)
-    return None if day is None or day.condensing is None else _percent(day.condensing.value)
+def condensing_share(day: MonitorSummary) -> Value:
+    return None if day.condensing is None else _percent(day.condensing.value)
+
+
+type DayValue = Callable[[MonitorSummary], Value]
+type DayAttributes = Callable[[MonitorSummary], dict[str, Any]]
+
+# The Burner tab's tiles by their sensors' keys: the state's function and the attributes'.
+BURNER_METRICS: Mapping[str, tuple[DayValue, DayAttributes | None]] = {
+    "starts_per_hour": (starts_per_hour, starts_attributes),
+    "median_burn": (median_burn, None),
+    "short_burn_share": (short_burn_share, short_attributes),
+    "burner_hours": (burner_hours, None),
+    "condensing_share": (condensing_share, None),
+}
+
+
+def _of_day(value: DayValue) -> Callable[[MonitorData], Value]:
+    """A tile's state from the last analysis's day; unknown before the first analysis."""
+
+    def of_data(data: MonitorData) -> Value:
+        day = _day(data)
+        return None if day is None else value(day)
+
+    return of_data
+
+
+def _attributes_of_day(attributes: DayAttributes) -> Callable[[MonitorData], dict[str, Any]]:
+    """A tile's attributes from the last analysis's day; none before the first analysis."""
+
+    def of_data(data: MonitorData) -> dict[str, Any]:
+        day = _day(data)
+        return {} if day is None else attributes(day)
+
+    return of_data
+
+
+def burner_metrics(summary: MonitorSummary) -> dict[str, dict[str, Any]]:
+    """I18.1: the Burner tab's tiles for a summary of any window, each as its sensor computes
+    it for the last 24 h — its value, its unit and its attributes."""
+    units = {
+        description.key: description.native_unit_of_measurement
+        for description in BOILER_SENSORS
+        if description.key in BURNER_METRICS
+    }
+    return {
+        key: {
+            "value": value(summary),
+            "unit": units[key],
+            "attributes": {} if attributes is None else attributes(summary),
+        }
+        for key, (value, attributes) in BURNER_METRICS.items()
+    }
 
 
 def _degree_days(data: MonitorData) -> Value:
@@ -398,15 +443,15 @@ BOILER_SENSORS: tuple[BoilerSensorDescription, ...] = (
         key="starts_per_hour",
         native_unit_of_measurement="/h",
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=_starts,
-        attributes_fn=_starts_attributes,
+        value_fn=_of_day(starts_per_hour),
+        attributes_fn=_attributes_of_day(starts_attributes),
     ),
     BoilerSensorDescription(
         key="median_burn",
         device_class=SensorDeviceClass.DURATION,
         native_unit_of_measurement=UnitOfTime.MINUTES,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=_median_burn,
+        value_fn=_of_day(median_burn),
     ),
     BoilerSensorDescription(
         key="burner_hours",
@@ -414,21 +459,21 @@ BOILER_SENSORS: tuple[BoilerSensorDescription, ...] = (
         native_unit_of_measurement=UnitOfTime.HOURS,
         state_class=SensorStateClass.MEASUREMENT,
         entity_registry_visible_default=False,
-        value_fn=_burner_hours,
+        value_fn=_of_day(burner_hours),
     ),
     BoilerSensorDescription(
         key="short_burn_share",
         native_unit_of_measurement=UnitOfRatio.PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
         entity_registry_visible_default=False,
-        value_fn=_short_share,
-        attributes_fn=_short_attributes,
+        value_fn=_of_day(short_burn_share),
+        attributes_fn=_attributes_of_day(short_attributes),
     ),
     BoilerSensorDescription(
         key="condensing_share",
         native_unit_of_measurement=UnitOfRatio.PERCENTAGE,
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=_condensing,
+        value_fn=_of_day(condensing_share),
     ),
     BoilerSensorDescription(
         key="degree_days",

@@ -178,7 +178,7 @@ a heat pump controller (excluded), or anything that sends data outside.
 | Control | off by default; once enabled, control runs automatically in the chosen mode; curve changes: suggestions (default) or automatic within a preset band (Low / Medium / High) | Custom band, per-parameter overrides, manual edits of learned values, reset to profile |
 | Alarms | sensible default reactions | thresholds per alarm; a reaction only where decision 7 allows one (§7) |
 | Diagnostics | hidden | model parameters, confidence, sample rejection reasons |
-| The Boiler page and cards | the page in the sidebar (on by default, a switch hides it) and four cards — status, schematic, curve, the last 24 h; everyone sees them, only an administrator changes anything there, after confirming, through the settings' own checks (I10, the user's decisions of 2026-11-18) | the same; the ramp and the decision interval are changed from the page at the advanced level only (I14.12) |
+| The Boiler page and cards | the page in the sidebar (on by default, a setting hides it) and four cards — status, schematic, curve, the last 24 h; everyone sees them, only an administrator changes anything there, after confirming, through the settings' own checks (I10, the user's decisions of 2026-11-18) | the same; the ramp and the decision interval are changed from the page at the advanced level only (I14.12) |
 | Learning | the comfort correction, so far the only learning under control, is off by default and shown at both levels (K4, the user's decision of 2026-11-17, reversing that of 2026-10-10 — an entry keeps what it stored; `docs/en/development/plans/plan-0.2-g11.md`); its limit the user's, at the advanced level; later learning on within safe bounds | pause and resume, the comfort correction, the tuning band (principle 13), learning windows |
 
 Switching advanced → simple offers "restore advanced settings to defaults" (unchecked by
@@ -228,8 +228,7 @@ What the plugin can do depends on what the integration can write:
   | ESPHome OpenTherm | entity, virtual | held, held (offered) | a value (offered) | required | flow setpoint |
   | EMS-ESP | entity, virtual | setpoint expiring (offered) | the device's timeout, 1 min (offered) | not needed: "off" is its setpoint 0 | flow setpoint |
   | Relay | relay | — | its rest state | — | on/off |
-  | The boiler's Wi-Fi module or the manufacturer's integration | entity | unknown, not written | — | required | read only (offered) |
-  | Another writable entity | entity | declared by the user | chosen by the user | required | flow setpoint |
+  | Another writable entity, such as the boiler's Wi-Fi module or the manufacturer's integration | entity | declared by the user | chosen by the user | required | flow setpoint |
   | Another integration, read only | none | — | — | — | read only |
 
   - ESPHome: the ESP keeps the last setpoint and CH enable until it restarts (its API
@@ -251,6 +250,11 @@ What the plugin can do depends on what the integration can write:
   - An entry made before I6 has none of these answers and works as before: no new blocker; the
     options offer the panels, pre-filled from the stored write path where it names the
     connection.
+  - The boiler's Wi-Fi module or the manufacturer's integration (T11 of the device templates, the
+    owner's decision of 2026-12-05) is no longer a choice of its own: it differed from another
+    writable entity only in the class's default. An entry that chose it keeps it and works as
+    before: read only unless full control is chosen; the first panel shows it as another
+    writable entity.
 - **The heat source and the boiler type** (I6, decisions 7 and 8): gas (natural or LPG), oil,
   electric or other — pellet and biomass later — decide which fields, signals and alarms apply
   (an electric boiler has no flame, flue gas, condensing or gas: its flame signal reads "heating

@@ -99,6 +99,10 @@ READS: dict[tuple[str, str], str] = {
     # __init__.py
     ("__init__.py", "_follow_renames"): _OWN_ENTRY,
     ("__init__.py", "_follow_once_set_up"): "Home Assistant's component-loaded event",
+    ("__init__.py", "_migrate_sidebar_switch"): (
+        "the plugin's own retired switch for the Boiler page, by its unique ID: its last state "
+        "becomes the setting (minor version 32, 2026-12-05)"
+    ),
     # binary_sensor.py
     ("binary_sensor.py", "ConnectionSensor.extra_state_attributes"): _RELAY,
     # config_flow.py

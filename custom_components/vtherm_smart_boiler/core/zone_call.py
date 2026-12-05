@@ -33,7 +33,8 @@ threshold), "never" (it waits for other rooms) or "unknown", with which threshol
 same share "from" calls more readily than "above". A threshold not known is
 not judged — the answer then rests on the other and says so (``partial``). And the wait: the time
 the zone spends at full demand while VT's helper is off, over the last day and week, from the
-history the monitor keeps. No Home Assistant imports.
+history the monitor keeps, less VT's activation delay at the start of each wait (the owner,
+2026-12-05). No Home Assistant imports.
 """
 
 from __future__ import annotations
@@ -204,22 +205,44 @@ def _moment(values: Sequence[Any]) -> int | None:
     return _FULL_CALLED if call else _FULL_WAITING
 
 
+def _waited_beyond(moments: Series[int], start: float, end: float, grace_s: float) -> float:
+    """Seconds within ``[start, end)`` of waiting beyond the first ``grace_s`` of each unbroken
+    wait. ``moments`` must reach back ``grace_s`` before ``start``, so a wait begun before the
+    window keeps what it already waited. Anything else — called, below full demand, unknown —
+    ends a wait: a gap in the data counts less, never more."""
+    total = 0.0
+    began: float | None = None
+    for segment in moments.segments(start - grace_s, end):
+        if segment.value == _FULL_WAITING:
+            if began is None:
+                began = segment.start
+            continue
+        if began is not None:
+            total += max(0.0, min(segment.start, end) - max(began + grace_s, start))
+            began = None
+    if began is not None:
+        total += max(0.0, end - max(began + grace_s, start))
+    return total
+
+
 def wait_at_full_demand(
-    zone: ZoneSeries, called: Series[bool], start: float, end: float
+    zone: ZoneSeries, called: Series[bool], start: float, end: float, grace_s: float = 0.0
 ) -> Wait | None:
     """How long the zone waited at full demand while VT's helper was off, within ``[start,
     end)``; ``None`` without VT's call (no helper: monitoring only), or with nothing known of
     both. A stretch with either unknown — the plugin not running, the helper unavailable —
-    counts nothing."""
+    counts nothing. ``grace_s``: VT's activation delay — VT waits it before it switches its
+    helper on, so the first ``grace_s`` of each wait is VT's own and is left out (the owner,
+    2026-12-05)."""
     if not len(called) or not (len(zone.valve_open) or len(zone.on_percent)):
         return None
-    moments = combine([zone.valve_open, zone.on_percent, called], start, end, _moment)
+    grace_s = max(0.0, grace_s)
+    moments = combine([zone.valve_open, zone.on_percent, called], start - grace_s, end, _moment)
     known = known_duration(moments, start, end)
     if known <= 0:
         return None
     full = duration_where(moments, start, end, lambda value: value != _NOT_FULL)
-    waiting = duration_where(moments, start, end, lambda value: value == _FULL_WAITING)
-    return Wait(known, full, waiting)
+    return Wait(known, full, _waited_beyond(moments, start, end, grace_s))
 
 
 @dataclass(frozen=True, slots=True)
@@ -233,15 +256,20 @@ class ZoneCallView:
 
 
 def zones_call(
-    zones: Iterable[ZoneLoad], thresholds: VtThresholds, history: History, now: float
+    zones: Iterable[ZoneLoad],
+    thresholds: VtThresholds,
+    history: History,
+    now: float,
+    grace_s: float = 0.0,
 ) -> tuple[ZoneCallView, ...]:
-    """Each zone's answer and wait, in the order given."""
+    """Each zone's answer and wait, in the order given; ``grace_s``, VT's activation delay, left
+    out of each wait."""
     found: list[ZoneCallView] = []
     for zone in zones:
         series = history.zones.get(zone.zone_id)
         day = week = None
         if series is not None:
-            day = wait_at_full_demand(series, history.vt_called, now - DAY_S, now)
-            week = wait_at_full_demand(series, history.vt_called, now - WEEK_S, now)
+            day = wait_at_full_demand(series, history.vt_called, now - DAY_S, now, grace_s)
+            week = wait_at_full_demand(series, history.vt_called, now - WEEK_S, now, grace_s)
         found.append(ZoneCallView(zone.zone_id, zone_call(zone, thresholds), day, week))
     return tuple(found)

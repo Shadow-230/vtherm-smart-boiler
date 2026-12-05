@@ -1057,13 +1057,13 @@ def test_an_entry_from_before_the_panel_reads_as_before() -> None:
 def test_the_panels_answers_are_read_and_decide_the_class_and_hot_water() -> None:
     """Decisions 2, 5 and 8: where the panel is answered, the class follows the connection and
     the mode, and the hot-water kind the boiler type — whatever a hand edit stored beside them."""
-    from custom_components.vtherm_smart_boiler.control_config import Connection, ControlMode
+    from custom_components.vtherm_smart_boiler.control_config import ControlMode
     from custom_components.vtherm_smart_boiler.core.installation import BoilerType, HeatSource
 
     boiler = ANSWERED | {"class": "flow_setpoint", "dhw": "none"}
     config = EntryConfig.from_options(MINIMAL | {"boiler": boiler})
     panel = config.panel
-    assert panel.connection is Connection.BOILER_MODULE
+    assert panel.connection == "boiler_module"
     assert panel.control_mode is ControlMode.MONITOR
     assert panel.heat_source is HeatSource.GAS
     assert panel.boiler_type is BoilerType.COMBI_TANK
@@ -1071,14 +1071,16 @@ def test_the_panels_answers_are_read_and_decide_the_class_and_hot_water() -> Non
     assert config.installation.boiler.boiler_class is BoilerClass.READ_ONLY
     assert config.installation.boiler.dhw.value == "storage"
     assert config.monitor.monitor.has_dhw
-    assert config.control.connection is Connection.BOILER_MODULE
+    assert config.control.connection == "boiler_module"
     assert config.control.control_mode is ControlMode.MONITOR
 
 
 @pytest.mark.parametrize(
     ("changes", "subject"),
     [
-        ({"connection": "carrier_pigeon"}, "connection"),
+        # T10: no route can have it (a route's id is a file's: lower case, digits, "_").
+        ({"connection": "Carrier pigeon"}, "connection"),
+        ({"connection": 42}, "connection"),
         ({"control_mode": "telepathy"}, "control_mode"),
         ({"heat_source": "peat"}, "heat_source"),
         ({"type": "triple"}, "type"),
@@ -1104,6 +1106,43 @@ def test_an_answer_this_version_cannot_read(changes: dict, subject: str) -> None
     config = EntryConfig.from_options(MINIMAL | boiler, strict_control=False)
     assert config.control_problem is None
     assert config.signals  # the monitor runs
+
+
+@pytest.mark.parametrize("route", ["carrier_pigeon", "boiler_module"])
+def test_a_route_no_checked_file_gives_is_read_and_monitors_only(route: str) -> None:
+    """T10: a stored route no checked device file gives — a later version's, or one whose file
+    failed or went — is read without error, at every strictness, its mode as stored; control is
+    blocked with T4's reason, and runs with the stored write path's own safety and writing, so
+    a hand-back owed goes out as the boiler was taken."""
+    from custom_components.vtherm_smart_boiler.control_config import (
+        DEVICE_FILE_NOT_CHECKED,
+        PATH_SAFETY,
+        PATH_WRITING,
+        ControlMode,
+        WritePath,
+        config_blockers,
+        connection_abilities,
+        control_safety,
+        control_writing,
+        use_device_files,
+    )
+
+    use_device_files(
+        {c: a for c in ("opentherm_gw", "relay") if (a := connection_abilities(c)) is not None}
+    )
+    boiler = ANSWERED | {"connection": route, "control_mode": "full"}
+    options = MINIMAL | {"boiler": boiler, "control": OTGW_CONTROL}
+    for strict in (True, False):
+        config = EntryConfig.from_options(options, strict_control=strict)
+        assert config.control_problem is None
+        assert config.panel.connection == route
+        assert config.panel.control_mode is ControlMode.FULL
+        assert config.control.connection == route
+        assert config.control.write_path is WritePath.OPENTHERM_GW
+        assert config_blockers(config.control, config.installation) == [DEVICE_FILE_NOT_CHECKED]
+        assert control_safety(config.control) == PATH_SAFETY[WritePath.OPENTHERM_GW]
+        assert control_writing(config.control) == PATH_WRITING[WritePath.OPENTHERM_GW]
+        assert config.signals  # the monitor runs
 
 
 def test_monitoring_only_keeps_a_stored_control_section_from_running() -> None:

@@ -96,6 +96,8 @@ export interface PageBound {
 export interface Installation {
   entry_id: string;
   title: string;
+  /** The version of the page the plugin serves now; absent from an older plugin. */
+  page_version?: string | null;
   /** `dhw_priority`: hot water takes the rooms' heat while it runs (I14.20; missing from an
    * older plugin). */
   boiler: { type: string | null; dhw: string; condensing: boolean; dhw_priority?: boolean };
@@ -155,6 +157,9 @@ export interface ZoneCallInfo {
 export interface ZonesCall {
   devices: number | null;
   power_w: number | null;
+  /** VT's activation delay in seconds, left out of each wait (the owner, 2026-12-05); `null`
+   * where not known, absent from an older plugin. */
+  activation_delay_s?: number | null;
   zones: ZoneCallInfo[];
 }
 

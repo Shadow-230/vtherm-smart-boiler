@@ -55,7 +55,7 @@
       },
       "heating": {
         "title": "Ogrzewanie",
-        "description": "Sygnały kotła dotyczące ogrzewania. Wybierz encje, które pokazuje Home Assistant, a resztę zostaw pustą; wtyczka tylko je odczytuje.\n\n{hint}",
+        "description": "Sygnały kotła dotyczące ogrzewania. Wybierz encje, które pokazuje Home Assistant, a resztę zostaw pustą; wtyczka tylko je odczytuje.\n\n{hint}{known_limits}",
         "data": {
           "relay_reads_boiler": "Czy odczytujesz kocioł także przez inną integrację?",
           "flame": "Płomień",
@@ -203,14 +203,16 @@
       },
       "name": {
         "title": "Smart Boiler for Versatile Thermostat",
-        "description": "Wybierz nazwę i poziom szczegółowości. Wtyczka tylko obserwuje kocioł, dopóki nie włączysz sterowania.",
+        "description": "Wybierz nazwę, poziom szczegółowości i to, czy strona Kocioł jest w menu bocznym. Wtyczka tylko obserwuje kocioł, dopóki nie włączysz sterowania.",
         "data": {
           "name": "Nazwa",
-          "level": "Poziom szczegółowości"
+          "level": "Poziom szczegółowości",
+          "sidebar_page": "Strona Kocioł w menu bocznym"
         },
         "data_description": {
           "name": "Pokazywana jako nazwa urządzenia.",
-          "level": "Prosty pokazuje najważniejsze ustawienia, zaawansowany wszystkie. Zmienia tylko to, co widzisz, nigdy działanie wtyczki."
+          "level": "Prosty pokazuje najważniejsze ustawienia, zaawansowany wszystkie. Zmienia tylko to, co widzisz, nigdy działanie wtyczki.",
+          "sidebar_page": "Pokazuje stronę Kocioł w menu bocznym Home Assistanta, każdemu użytkownikowi; zmiana działa od razu. Ukryta strona zostawia swoje karty do pulpitów. Kolejność i ukrycie tylko u siebie ustawia się w Home Assistancie."
         }
       },
       "menu": {
@@ -580,7 +582,7 @@
       },
       "heating": {
         "title": "Ogrzewanie",
-        "description": "{now}Sygnały kotła dotyczące ogrzewania. Wybierz encje, które pokazuje Home Assistant, a resztę zostaw pustą; wtyczka tylko je odczytuje.\n\n{hint}",
+        "description": "{now}Sygnały kotła dotyczące ogrzewania. Wybierz encje, które pokazuje Home Assistant, a resztę zostaw pustą; wtyczka tylko je odczytuje.\n\n{hint}{known_limits}",
         "data": {
           "relay_reads_boiler": "Czy odczytujesz kocioł także przez inną integrację?",
           "flame": "Płomień",
@@ -731,11 +733,13 @@
         "description": "{now}Poziom zmienia tylko to, co widzisz, nigdy działanie wtyczki. Przywrócenie ustawień domyślnych przeładowuje integrację przy „Zapisz i zakończ”.",
         "data": {
           "level": "Poziom szczegółowości",
-          "restore_defaults": "Przywróć domyślne ustawienia zaawansowane"
+          "restore_defaults": "Przywróć domyślne ustawienia zaawansowane",
+          "sidebar_page": "Strona Kocioł w menu bocznym"
         },
         "data_description": {
           "level": "Prosty pokazuje najważniejsze ustawienia, zaawansowany wszystkie.",
-          "restore_defaults": "Przy przejściu na prosty: zaznacz, aby przywrócić domyślne strojenie zaawansowane; fakty o instalacji zostają. Bez zaznaczenia strojenie działa dalej, ukryte."
+          "restore_defaults": "Przy przejściu na prosty: zaznacz, aby przywrócić domyślne strojenie zaawansowane; fakty o instalacji zostają. Bez zaznaczenia strojenie działa dalej, ukryte.",
+          "sidebar_page": "Pokazuje stronę Kocioł w menu bocznym Home Assistanta, każdemu użytkownikowi; zmiana działa od razu. Ukryta strona zostawia swoje karty do pulpitów. Kolejność i ukrycie tylko u siebie ustawia się w Home Assistancie."
         }
       },
       "circuit": {
@@ -1125,8 +1129,13 @@
         "ems_esp": "EMS-ESP",
         "relay": "Przekaźnik (kocioł wł./wył.)",
         "boiler_module": "Moduł Wi-Fi kotła lub integracja producenta",
-        "other_entity": "Inna encja do zapisu (zaawansowane)",
+        "other_entity": "Inna encja do zapisu, np. moduł Wi-Fi kotła lub integracja producenta (zaawansowane)",
         "read_only": "Inna integracja, tylko odczyt"
+      }
+    },
+    "device_template": {
+      "options": {
+        "otgw": "OpenTherm Gateway (OTGW)"
       }
     },
     "control_mode": {
@@ -1169,6 +1178,13 @@
       "options": {
         "electric": "Kocioł elektryczny: wskaż włączenie grzałek jako płomień. Spaliny i licznik gazu nie mają sensu; licznik energii może zastąpić licznik gazu.",
         "oil": "Kocioł olejowy: nie ma licznika gazu, a wartości gazu nie dotyczą."
+      }
+    },
+    "known_limit": {
+      "options": {
+        "read_back_is_gateway_echo": "Bramka pokazuje nastawę, którą wysyła do kotła, a nie to, czy kocioł ją przyjął.",
+        "low_setpoint_leaves_ch_enabled": "Na ESP niska nastawa zostawia grzanie włączone: grzanie wyłącza jego przełącznik grzania.",
+        "setpoint_only_below_panel_setting": "Kocioł przyjmuje nastawę z EMS-ESP tylko poniżej temperatury zasilania ustawionej na jego własnym panelu. Ustaw ją na panelu co najmniej tak wysoko, jak najcieplejsza woda, o którą może prosić sterowanie."
       }
     },
     "menu_state": {
@@ -1672,6 +1688,7 @@
               "relay_of_boiler_interface": "Przekaźnik należy do integracji kotła lub VT",
               "relay_climate_modes": "Encji termostatu nie da się ustawić na grzanie i na wyłączenie",
               "control_mode_monitor": "Wybrano tylko monitorowanie",
+              "device_file_not_checked": "Brak sprawdzonego pliku urządzenia dla połączenia kotła: tylko monitorowanie",
               "connection_not_for_path": "Ustawione sterowanie nie pasuje do połączenia kotła",
               "topology_not_for_connection": "Topologia nie pasuje do połączenia kotła",
               "esphome_start_not_confirmed": "Nie potwierdzono bezpiecznego startu ESP"
@@ -2343,6 +2360,7 @@
               "relay_of_boiler_interface": "Przekaźnik należy do integracji kotła lub VT",
               "relay_climate_modes": "Encji termostatu nie da się ustawić na grzanie i na wyłączenie",
               "control_mode_monitor": "Wybrano tylko monitorowanie",
+              "device_file_not_checked": "Brak sprawdzonego pliku urządzenia dla połączenia kotła: tylko monitorowanie",
               "connection_not_for_path": "Ustawione sterowanie nie pasuje do połączenia kotła",
               "topology_not_for_connection": "Topologia nie pasuje do połączenia kotła",
               "esphome_start_not_confirmed": "Nie potwierdzono bezpiecznego startu ESP"
@@ -2826,11 +2844,6 @@
         }
       }
     },
-    "switch": {
-      "sidebar_page": {
-        "name": "Strona w menu bocznym"
-      }
-    },
     "button": {
       "reset_comfort_correction": {
         "name": "Wyzeruj korektę komfortu"
@@ -3026,6 +3039,9 @@
     },
     "blocked_control_mode_monitor": {
       "message": "Wybrano „Tylko monitorowanie”, więc wtyczka nic nie zapisuje do kotła: wybierz tryb sterowania w „Tryb sterowania”. Inne powody: {count}; zobacz Stan sterowania."
+    },
+    "blocked_device_file_not_checked": {
+      "message": "Plik urządzenia wtyczki dla tego połączenia nie przeszedł sprawdzenia albo go brak, więc połączenie zostaje przy samym monitorowaniu, dopóki aktualizacja wtyczki nie naprawi pliku: zaktualizuj wtyczkę albo zainstaluj ją ponownie (zgłoszenie naprawy podaje plik). Inne powody: {count}; zobacz Stan sterowania."
     },
     "blocked_connection_not_for_path": {
       "message": "Sterowanie jest ustawione dla innego połączenia niż połączenie kotła: odpowiedz ponownie w „Urządzenie sterujące” dla wybranego połączenia. Inne powody: {count}; zobacz Stan sterowania."
@@ -3517,6 +3533,10 @@
     "heat_now_not_returned_after_removal": {
       "title": "Zadana ciepłej wody może być nadal podniesiona",
       "description": "Wtyczkę usunięto, zanim „grzej wodę teraz” przywróciło zadaną ciepłej wody. Ustaw sam {entity} z powrotem na {value} albo ustaw ją na kotle, a potem zignoruj to zgłoszenie."
+    },
+    "device_template_invalid": {
+      "title": "Plik urządzenia wtyczki nie przeszedł sprawdzenia",
+      "description": "Plik urządzenia {file}, dostarczony z wtyczką, nie przeszedł sprawdzenia: {problem}\n\nWtyczka nie używa tego pliku. Połączenia z kotłem, które opisuje, zostają przy samym monitorowaniu, dopóki aktualizacja wtyczki nie naprawi pliku: sterowanie nie jest dla nich dostępne, a tam, gdzie działało, oddało kocioł. Zaktualizuj wtyczkę albo zainstaluj ją ponownie. Jeśli ten komunikat zostanie, napisz do autora wtyczki."
     }
   },
   "services": {

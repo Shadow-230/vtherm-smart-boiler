@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { causeBars, degreeDaysGap, weekBand, weekGap, weekScale, type WeekUse } from "./use";
+import { causeBars, degreeDaysGap, thresholdText, weekBand, weekGap, weekScale, type WeekUse } from "./use";
 
 describe("the change against yesterday", () => {
   it("lays the report's causes around zero, scaled to the largest", () => {
@@ -68,5 +68,18 @@ describe("why a week has no value (F20)", () => {
     expect(degreeDaysGap(week({ gas: null, per_degree_day: null }))).toBeNull();
     expect(degreeDaysGap(week({ days: 3, degree_days: null }))).toBe("days");
     expect(degreeDaysGap(week({ degree_days: null }))).toBe("degree_days");
+  });
+});
+
+describe("the heating threshold on the degree-days tile", () => {
+  it("shows the threshold as its sensor does, in the user's language", () => {
+    expect(thresholdText("17", "°C", "pl")).toBe("17,0 °C");
+    expect(thresholdText("62.6", "°F", "en")).toBe("62.6 °F");
+    expect(thresholdText("15.25", undefined, "en")).toBe("15.3");
+  });
+
+  it("has no text while the threshold is not known", () => {
+    expect(thresholdText("unknown", "°C", "en")).toBeNull();
+    expect(thresholdText(undefined, "°C", "en")).toBeNull();
   });
 });

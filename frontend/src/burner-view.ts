@@ -1,14 +1,40 @@
 // The Burner tab (docs/en/development/plans/plan-0.2-i10.md, I10.5): the monitor's burner
-// metrics as tiles, its burns of the last 24 h on a timeline, and how long the heating burns
-// lasted. The burns are the monitor's own (vtherm_smart_boiler/burns); nothing is judged here.
+// metrics as tiles, its burns on a timeline, and how long the heating burns lasted. The burns are
+// the monitor's own (vtherm_smart_boiler/burns); nothing is judged here. I18.4: the page's time
+// range, picked at the top — for one day or less, the burns and the tiles of that window, worked
+// out by the plugin with the monitor's own rules (the sensors' last 24 h for the default); over
+// several days, bars day by day from the plugin's day summaries (vtherm_smart_boiler/days) and,
+// for today, from its burns so far. A day picked shows its burns.
 import { LitElement, css, html, nothing } from "lit";
-import { histogram, minutesOf, recentBurns, veryShortShare, type BurnInfo, type BurnsAnswer } from "./burner";
+import type { DaysAnswer } from "./analyses";
+import {
+  dayFigures,
+  histogram,
+  minutesOf,
+  recentBurns,
+  veryShortShare,
+  type BurnInfo,
+  type BurnsAnswer,
+  type DayFigures,
+} from "./burner";
 import { formatNumber, formatTemperature, numberOf } from "./format";
 import { errorText } from "./errors";
 import { localize } from "./localize";
+import {
+  DEFAULT_RANGE,
+  burnsFields,
+  byDays,
+  dayRange,
+  daysIn,
+  sameRange,
+  windowOf,
+  type Range,
+} from "./range";
+import "./range-picker";
+import { dateText, rangeEvent, rangeHeading } from "./range-picker";
 import { Reconnect } from "./reconnect";
-import { profileZone } from "./time";
-import { clock, hourTicks } from "./timeline";
+import { dateKey, homeZone, profileZone, startOfDay } from "./time";
+import { axisTicks, clock } from "./timeline";
 import type { HomeAssistant, Installation } from "./types";
 
 export const BURNER_TAG = "vtherm-smart-boiler-burner";
@@ -22,35 +48,66 @@ const METRICS: [key: string, digits: number][] = [
   ["burner_hours", 1],
   ["condensing_share", 0],
 ];
+/** The tiles whose words name the last 24 h: over another window, "the time shown". */
+const OVER_TIME = new Set(["starts_per_hour", "burner_hours"]);
+
+/** What a tile shows: its value with its unit, and beside the short burns the share under 3 min. */
+interface Tile {
+  key: string;
+  value: number | null;
+  unit: unknown;
+  under: number | null;
+}
 
 export class SmartBoilerBurner extends LitElement {
   static properties = {
     hass: { attribute: false },
     installation: { attribute: false },
+    range: { attribute: false },
     answer: { state: true },
+    days: { state: true },
     error: { state: true },
     hovered: { state: true },
   };
 
   declare hass?: HomeAssistant;
   declare installation?: Installation;
+  /** I18.2: the page's time range, from the panel; picked at the top of the tab. */
+  declare range: Range;
+  /** The burns of one day or less: the monitor's last analysis, or the window's (I18.1). */
   declare answer: BurnsAnswer | null;
+  /** I18.4: over several days, each day's figures. */
+  declare days: DayFigures[] | null;
   declare error: string;
   /** The burn or the bucket the pointer is on: its text. */
   declare hovered: string;
+  /** The range what is shown was read for: until another range's read answers, it says so. */
+  private shownFor: Range | null = null;
+  /** The range last read; another one is read as it comes. */
+  private fetchedFor: Range | null = null;
+  /** Each read's number: an answer for a range no longer shown is dropped. */
+  private asking = 0;
+  /** Whether the range is drawn day by day, worked out once a minute: the tab draws again at
+   * every state Home Assistant sends. */
+  private known = { key: "", several: false };
   private timer: number | undefined;
   private readonly retry = new Reconnect(this, () => this.hass?.connection);
 
   constructor() {
     super();
+    this.range = DEFAULT_RANGE;
     this.answer = null;
+    this.days = null;
     this.error = "";
     this.hovered = "";
   }
 
   connectedCallback(): void {
     super.connectedCallback();
-    this.timer = window.setInterval(() => void this.fetchBurns(), REFRESH_MS);
+    // A window that ends now is read again as the monitor analyses; one in the past stays.
+    this.timer = window.setInterval(() => {
+      if (windowOf(this.range, Date.now(), homeZone(this.hass)).live) void this.fetchBurns();
+    }, REFRESH_MS);
   }
 
   disconnectedCallback(): void {
@@ -58,21 +115,66 @@ export class SmartBoilerBurner extends LitElement {
     window.clearInterval(this.timer);
   }
 
-  protected firstUpdated(): void {
-    void this.fetchBurns();
+  protected updated(): void {
+    if (this.hass && !(this.fetchedFor && sameRange(this.fetchedFor, this.range))) {
+      this.fetchedFor = this.range;
+      void this.fetchBurns();
+    }
   }
 
-  private async fetchBurns(): Promise<void> {
-    if (!this.hass) return;
+  /** What the range shows: over several days, the day summaries the plugin kept and, for today,
+   * the burns so far; else the burns of the window — the monitor's own analysis for the last
+   * 24 h, as the sensors show it. */
+  async fetchBurns(): Promise<void> {
+    const hass = this.hass;
+    if (!hass) return;
+    const range = this.range;
+    const zone = homeZone(hass);
+    const now = Date.now();
+    const window = windowOf(range, now, zone);
+    const asked = ++this.asking;
     try {
-      this.answer = await this.hass.callWS<BurnsAnswer>({ type: "vtherm_smart_boiler/burns" });
+      if (byDays(range, window, zone)) {
+        const days = daysIn(window, zone);
+        const today = dateKey(now, zone);
+        const last = days[days.length - 1];
+        const [stored, todays] = await Promise.all([
+          // An hour's margin before the first day's midnight; the days are matched by date.
+          hass.callWS<DaysAnswer>({ type: "vtherm_smart_boiler/days", since: startOfDay(window.start, zone) / 1000 - 3600 }),
+          last?.date === today
+            ? hass.callWS<BurnsAnswer>({ type: "vtherm_smart_boiler/burns", start: last.start / 1000, end: last.end / 1000 })
+            : Promise.resolve(null),
+        ]);
+        if (asked !== this.asking) return;
+        this.days = dayFigures(days, stored.days, todays, today, zone);
+        this.answer = null;
+      } else {
+        const fields = burnsFields(range, window);
+        // Today at its very first moment: an empty window holds no burns, and is not asked for.
+        const answer =
+          fields === null
+            ? { at: now / 1000, start: window.start / 1000, end: window.end / 1000, burns: [] }
+            : await hass.callWS<BurnsAnswer>({ type: "vtherm_smart_boiler/burns", ...fields });
+        if (asked !== this.asking) return;
+        this.answer = answer;
+        this.days = null;
+      }
+      this.shownFor = range;
       this.error = "";
       this.retry.done("burns");
     } catch (err) {
+      if (asked !== this.asking) return;
       // A dropped connection: the tab keeps what it shows and reads again once it is back.
       if (this.retry.dropped(err, "burns", () => this.fetchBurns())) return;
+      this.shownFor = range;
+      // A range the plugin refuses is told in its own words (errors.ts).
       this.error = this.t("burner.error", { message: errorText(err, this.hass?.language) });
     }
+  }
+
+  /** A day picked on the bars: the range becomes that day, here and on the Overview. */
+  pickDay(date: string): void {
+    this.dispatchEvent(rangeEvent(dayRange(date)));
   }
 
   private t(key: string, values?: Record<string, string>): string {
@@ -83,31 +185,52 @@ export class SmartBoilerBurner extends LitElement {
     return this.hass?.locale?.language ?? this.hass?.language ?? "en";
   }
 
-  private tiles() {
+  /** The tiles: for the last 24 h from the sensors; for another window from the plugin's
+   * answer, each worked out as its sensor works it out — none while that answer is read. */
+  private tileValues(answer: BurnsAnswer | null): Tile[] {
     const hass = this.hass as HomeAssistant;
+    const installation = this.installation as Installation;
+    const ownWindow = !sameRange(this.range, DEFAULT_RANGE);
+    return METRICS.flatMap(([key]) => {
+      const entity = hass.states[installation.entities[key] ?? ""];
+      if (!ownWindow) {
+        if (!entity) return [];
+        const under = key === "short_burn_share" ? veryShortShare(entity) : null;
+        return [{ key, value: numberOf(entity.state), unit: entity.attributes.unit_of_measurement, under }];
+      }
+      const metric = answer?.metrics?.[key];
+      if (!metric || !installation.entities[key]) return [];
+      const share = metric.attributes.under_3_min;
+      const under = key === "short_burn_share" && typeof share === "number" ? share : null;
+      return [{ key, value: metric.value, unit: metric.unit, under }];
+    });
+  }
+
+  private tiles(answer: BurnsAnswer | null) {
     const installation = this.installation as Installation;
     const lang = this.language;
     // I14.13: the return below which a boiler condenses (the user guide's metric), in Home Assistant's unit.
     const condensingReturn = formatTemperature(55, lang, 0);
     const shortMin = formatNumber(installation.short_burn_min, lang, 0);
-    return METRICS.flatMap(([key, digits]) => {
-      const entity = hass.states[installation.entities[key] ?? ""];
-      if (!entity) return [];
-      const value = numberOf(entity.state);
-      const unit = entity.attributes.unit_of_measurement;
-      const shown = value == null ? "—" : `${formatNumber(value, lang, digits)}${typeof unit === "string" && unit !== "/h" ? ` ${unit}` : ""}`;
-      // I13.5: beside the short burns' share, the share under 3 minutes.
-      const under = key === "short_burn_share" ? veryShortShare(entity) : null;
-      return [
-        html`<div class="card tile">
-          <div class="tile-label">${this.t(`burner.${key}`)}</div>
-          <div class="tile-value">${shown}</div>
-          <div class="muted small">${this.t(`burner.${key}_detail`, { value: shortMin, return: condensingReturn })}</div>
-          ${under == null
-            ? nothing
-            : html`<div class="muted small">${this.t("burner.under_3_min", { value: formatNumber(under, lang, 0) })}</div>`}
-        </div>`,
-      ];
+    const ownWindow = !sameRange(this.range, DEFAULT_RANGE);
+    const digits = new Map(METRICS);
+    return this.tileValues(answer).map(({ key, value, unit, under }) => {
+      const shown =
+        value == null
+          ? "—"
+          : `${formatNumber(value, lang, digits.get(key) ?? 0)}${typeof unit === "string" && unit !== "/h" ? ` ${unit}` : ""}`;
+      const detail =
+        ownWindow && OVER_TIME.has(key)
+          ? this.t("burner.heating_shown")
+          : this.t(`burner.${key}_detail`, { value: shortMin, return: condensingReturn });
+      return html`<div class="card tile">
+        <div class="tile-label">${this.t(`burner.${key}`)}</div>
+        <div class="tile-value">${shown}</div>
+        <div class="muted small">${detail}</div>
+        ${under == null
+          ? nothing
+          : html`<div class="muted small">${this.t("burner.under_3_min", { value: formatNumber(under, lang, 0) })}</div>`}
+      </div>`;
     });
   }
 
@@ -122,68 +245,103 @@ export class SmartBoilerBurner extends LitElement {
 
   render() {
     if (!this.hass || !this.installation) return nothing;
+    const heading = rangeHeading(this.range, this.language, (key, values) => this.t(key, values));
+    const current = this.shownFor !== null && sameRange(this.shownFor, this.range);
+    const several = this.severalDays();
+    return html`
+      <vtherm-smart-boiler-range .hass=${this.hass} .range=${this.range}></vtherm-smart-boiler-range>
+      ${several ? this.daysPart(heading, current) : this.burnsPart(heading, current)}
+    `;
+  }
+
+  private severalDays(): boolean {
+    const zone = homeZone(this.hass);
+    const now = Date.now();
+    const key = `${JSON.stringify(this.range)}|${zone}|${Math.floor(now / 60000)}`;
+    if (this.known.key !== key) this.known = { key, several: byDays(this.range, windowOf(this.range, now, zone), zone) };
+    return this.known.several;
+  }
+
+  /** What a part says while its range is read, or once it could not be. */
+  private state(current: boolean) {
+    return html`${this.retry.waiting ? html`<p class="muted small">${this.t("panel.reconnecting")}</p>` : nothing}
+    ${this.error && current
+      ? html`<p class="error" role="alert">${this.error}</p>`
+      : !current
+        ? html`<p class="muted">${this.t("burner.loading")}</p>`
+        : nothing}`;
+  }
+
+  /** One day or less: the tiles, the burns on a timeline, and how long they lasted. */
+  private burnsPart(heading: string, current: boolean) {
+    const installation = this.installation as Installation;
     const lang = this.language;
-    const answer = this.answer;
-    const now = Date.now() / 1000;
-    const from = now - DAY_S;
-    const burns = answer ? recentBurns(answer.burns, now, DAY_S) : [];
-    const buckets = histogram(burns, this.installation.short_burn_min);
+    const answer = current && !this.error ? this.answer : null;
+    const own = answer?.start != null && answer.end != null;
+    const to = own ? (answer.end as number) : Date.now() / 1000;
+    const from = own ? (answer.start as number) : to - DAY_S;
+    const span = Math.max(1, to - from);
+    const burns = answer ? recentBurns(answer.burns, to, to - from) : [];
+    const buckets = histogram(burns, installation.short_burn_min);
     const most = Math.max(4, ...buckets.map((b) => b.count));
     const shortCount = buckets.filter((b) => b.short).reduce((n, b) => n + b.count, 0);
-    const share = (t: number) => `${(((Math.max(t, from) - from) / DAY_S) * 100).toFixed(3)}%`;
+    const share = (t: number) => `${(((Math.min(Math.max(t, from), to) - from) / span) * 100).toFixed(3)}%`;
     const width = (burn: BurnInfo) =>
-      `${Math.max(0.25, ((burn.end - Math.max(burn.start, from)) / DAY_S) * 100).toFixed(3)}%`;
+      `${Math.max(0.25, ((Math.min(burn.end, to) - Math.max(burn.start, from)) / span) * 100).toFixed(3)}%`;
     const count = (kind: string) => String(burns.filter((b) => b.kind === kind).length);
     const label = (from: number, to: number) =>
       to === Number.POSITIVE_INFINITY ? `${formatNumber(from, lang, 0)}+` : `${formatNumber(from, lang, 0)}–${formatNumber(to, lang, 0)}`;
+    const ticks = axisTicks(from * 1000, to * 1000, this.offsetWidth < 560, lang, profileZone(this.hass));
+    const tiles = this.tiles(answer);
     return html`
-      <section class="tiles">${this.tiles()}</section>
+      ${tiles.length ? html`<section class="tiles">${tiles}</section>` : nothing}
       <section class="card">
         <div class="head">
-          <h3>${this.t("burner.timeline")}</h3>
+          <div>
+            <h3>${this.t("burner.timeline")}</h3>
+            <div class="muted small">${heading}</div>
+          </div>
           <div class="legend">
             <span><i class="box ch"></i>${this.t("burner.heat")}</span>
             <span><i class="box dhw"></i>${this.t("burner.dhw")}</span>
             <span><i class="box unknown"></i>${this.t("burner.unknown")}</span>
           </div>
         </div>
-        ${this.retry.waiting ? html`<p class="muted small">${this.t("panel.reconnecting")}</p>` : nothing}
-        ${this.error
-          ? html`<p class="error" role="alert">${this.error}</p>`
-          : !answer
-            ? nothing
-            : answer.at == null
-              ? html`<p class="muted">${this.t("burner.no_analysis")}</p>`
-              : html`
-                  <div
-                    class="strip"
-                    role="img"
-                    aria-label=${this.t("burner.summary", {
-                      count: String(burns.length), heat: count("ch"), dhw: count("dhw"), unknown: count("unknown"),
-                    })}
-                  >
-                    ${Array.from({ length: 5 }, (_, i) => html`<span class="hour" style="left: ${(((i + 1) * 4) / 24) * 100}%"></span>`)}
-                    ${burns.map(
-                      (burn) => html`<span
-                        class="burn ${burn.kind}"
-                        style="left: ${share(burn.start)}; width: ${width(burn)}"
-                        @mouseenter=${() => (this.hovered = this.burnText(burn, lang))}
-                        @mouseleave=${() => (this.hovered = "")}
-                      ></span>`,
-                    )}
-                  </div>
-                  <div class="xaxis" aria-hidden="true">
-                    ${hourTicks(from * 1000, now * 1000, this.offsetWidth < 560 ? 8 : 4, lang, profileZone(this.hass)).map(
-                      (tick) => html`<span style="left: ${share(tick.t / 1000)}">${tick.label}</span>`,
-                    )}
-                  </div>
-                  <p class="muted small hover" aria-live="polite">
-                    ${this.hovered ||
-                    (burns.length
-                      ? this.t("burner.as_of", { time: clock(answer.at * 1000, lang, profileZone(this.hass)) })
-                      : this.t("burner.none"))}
-                  </p>
-                `}
+        ${this.state(current)}
+        ${!answer
+          ? nothing
+          : answer.at == null
+            ? html`<p class="muted">${this.t("burner.no_analysis")}</p>`
+            : html`
+                <div
+                  class="strip"
+                  role="img"
+                  aria-label=${this.t("burner.summary", {
+                    range: heading, count: String(burns.length), heat: count("ch"), dhw: count("dhw"), unknown: count("unknown"),
+                  })}
+                >
+                  ${ticks.map((tick) => html`<span class="hour" style="left: ${share(tick.t / 1000)}"></span>`)}
+                  ${burns.map(
+                    (burn) => html`<span
+                      class="burn ${burn.kind}"
+                      style="left: ${share(burn.start)}; width: ${width(burn)}"
+                      @mouseenter=${() => (this.hovered = this.burnText(burn, lang))}
+                      @mouseleave=${() => (this.hovered = "")}
+                    ></span>`,
+                  )}
+                </div>
+                <div class="xaxis" aria-hidden="true">
+                  ${ticks.map((tick) => html`<span style="left: ${share(tick.t / 1000)}">${tick.label}</span>`)}
+                </div>
+                <p class="muted small hover" aria-live="polite">
+                  ${this.hovered ||
+                  (!burns.length
+                    ? this.t("burner.none")
+                    : answer.metrics
+                      ? this.t("burner.worked_out", { time: clock(answer.at * 1000, lang, profileZone(this.hass)) })
+                      : this.t("burner.as_of", { time: clock(answer.at * 1000, lang, profileZone(this.hass)) }))}
+                </p>
+              `}
       </section>
       ${answer?.at != null
         ? html`<section class="card">
@@ -192,7 +350,7 @@ export class SmartBoilerBurner extends LitElement {
               ${shortCount
                 ? html`<span class="chip warn">${this.t("burner.short", {
                     count: String(shortCount),
-                    value: formatNumber(this.installation.short_burn_min, lang, 0),
+                    value: formatNumber(installation.short_burn_min, lang, 0),
                   })}</span>`
                 : nothing}
             </div>
@@ -210,6 +368,75 @@ export class SmartBoilerBurner extends LitElement {
             </div>
             <div class="muted small center">${this.t("burner.minutes")}</div>
           </section>`
+        : nothing}
+    `;
+  }
+
+  /** Several days: each day's starts, short burns and mean burn as bars; a day picked opens its
+   * burns. */
+  private daysPart(heading: string, current: boolean) {
+    const figures = current && !this.error ? this.days : null;
+    return html`<section class="card">
+      <div class="head">
+        <div>
+          <h3>${this.t("burner.by_day")}</h3>
+          <div class="muted small">${heading}</div>
+        </div>
+      </div>
+      <p class="muted small">${this.t("burner.by_day_hint")}</p>
+      ${this.state(current)} ${figures ? this.dayCharts(figures) : nothing}
+    </section>`;
+  }
+
+  private dayCharts(figures: DayFigures[]) {
+    const lang = this.language;
+    const zone = homeZone(this.hass);
+    const shortMin = formatNumber((this.installation as Installation).short_burn_min, lang, 0);
+    const number = (value: number | null) => (value == null ? "—" : formatNumber(value, lang, 0));
+    const charts: [key: string, label: string, value: (day: DayFigures) => number | null][] = [
+      ["starts", this.t("burner.day_starts"), (day) => day.starts],
+      ["short", this.t("burner.day_short", { value: shortMin }), (day) => day.short],
+      ["mean", this.t("burner.day_mean"), (day) => day.meanMin],
+    ];
+    const part = (t: number, options: Intl.DateTimeFormatOptions) => {
+      try {
+        return new Intl.DateTimeFormat(lang, { ...options, timeZone: zone }).format(t);
+      } catch {
+        return "";
+      }
+    };
+    return html`
+      ${charts.map(([key, label, value]) => {
+        const most = Math.max(1, ...figures.map((day) => value(day) ?? 0));
+        return html`<div class="day-chart ${key}">
+          <div class="day-title">${label}</div>
+          <div class="day-bars" aria-hidden="true">
+            ${figures.map((day) => {
+              const v = value(day);
+              return html`<div class="day-cell ${day.today ? "today" : ""}" @click=${() => this.pickDay(day.date)}>
+                <span class="bar-count">${number(v)}</span>
+                <span class="day-bar" style="height: calc((100% - 18px) * ${v == null ? 0 : (v / most).toFixed(3)})"></span>
+              </div>`;
+            })}
+          </div>
+        </div>`;
+      })}
+      <div class="day-picks">
+        ${figures.map((day) => {
+          const name = dateText(day.date, lang);
+          const words =
+            day.starts == null
+              ? this.t("burner.day_none", { day: name })
+              : this.t("burner.day_button", {
+                  day: name, starts: number(day.starts), short: number(day.short), mean: number(day.meanMin),
+                });
+          return html`<button class="day ${day.today ? "today" : ""}" aria-label=${words} title=${words} @click=${() => this.pickDay(day.date)}>
+            <span>${part(day.start, { weekday: "short" })}</span><span class="num">${part(day.start, { day: "numeric" })}</span>
+          </button>`;
+        })}
+      </div>
+      ${figures.some((day) => day.starts == null && !day.today)
+        ? html`<p class="muted small">${this.t("burner.day_missing")}</p>`
         : nothing}
     `;
   }
@@ -399,6 +626,87 @@ export class SmartBoilerBurner extends LitElement {
       color: var(--secondary-text-color);
       text-align: center;
       margin-top: 6px;
+    }
+    .day-chart {
+      margin-top: 12px;
+    }
+    .day-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--secondary-text-color);
+      margin-bottom: 4px;
+    }
+    .day-bars,
+    .day-picks {
+      display: grid;
+      grid-auto-flow: column;
+      grid-auto-columns: minmax(0, 1fr);
+      gap: 6px;
+    }
+    .day-bars {
+      height: 96px;
+      border-bottom: 1px solid var(--divider-color, rgba(0, 0, 0, 0.2));
+    }
+    .day-cell {
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      align-items: stretch;
+      min-width: 0;
+      cursor: pointer;
+    }
+    .day-bar {
+      display: block;
+      border-radius: 4px 4px 0 0;
+      background: var(--sb-ch);
+    }
+    .short .day-bar {
+      background: var(--sb-warn);
+    }
+    /* Today, so far: the bars fainter. */
+    .day-cell.today .day-bar {
+      opacity: 0.55;
+    }
+    .day-cell .bar-count {
+      font-size: 11px;
+      height: 16px;
+      line-height: 16px;
+      margin-bottom: 2px;
+      overflow: hidden;
+    }
+    .day-picks {
+      margin-top: 8px;
+    }
+    button.day {
+      appearance: none;
+      border: 0;
+      border-radius: 8px;
+      min-width: 0;
+      min-height: 40px;
+      padding: 4px 0;
+      font: inherit;
+      font-size: 11px;
+      line-height: 1.2;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      background: var(--secondary-background-color, rgba(0, 0, 0, 0.06));
+      color: var(--primary-text-color);
+      cursor: pointer;
+    }
+    button.day .num {
+      font-size: 13px;
+      font-weight: 600;
+    }
+    button.day.today {
+      box-shadow: inset 0 0 0 1px var(--primary-color);
+    }
+    button.day:hover {
+      background: color-mix(in srgb, var(--primary-color) 18%, transparent);
+    }
+    button.day:focus-visible {
+      outline: 2px solid var(--primary-color);
+      outline-offset: 2px;
     }
   `;
 }
