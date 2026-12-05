@@ -62,7 +62,16 @@ from .core.curve import (
 from .core.device_template import (
     BY_TOPIC,
     BY_UNIQUE_ID,
+    ENTITY_READ_BACK,
+    GATEWAY_FLAG,
+    GATEWAY_RELEASE,
     NO_SUGGESTION,
+    OFF_BY_SETPOINT,
+    RELAY_OFF,
+    RELAY_REST,
+    RELAY_STATE,
+    SEPARATE_READ_BACK,
+    SWITCH_OFF,
     TRANSPORT_PATHS,
     suggested_keys,
     suggested_labels,
@@ -293,18 +302,73 @@ class ConnectionForm:
 
 
 @dataclass(frozen=True, slots=True)
+class ConnectionSafety:
+    """The safety layer control runs with (T6), as the device's checked file gives it — the
+    rules in ``core.device_template`` tie each mechanism to the writer that has it, so a file
+    only chooses among the code's: how heating stops (``off_method``: a heating switch, a
+    gateway's flag, a low setpoint, the relay) and, as a setpoint, its value and the time within
+    which the device falls back by itself; the lowest setpoint the device takes as a lapsing
+    one, and whether 0 releases its override; how the boiler is handed back where the device
+    fixes it (a gateway's release, the relay's rest state; on an entity the user picks it, the
+    form starting from the file's) and what confirms it. The water limits, the guards and the
+    gateway writers' own floor stay in the code. Nothing known by default."""
+
+    off_method: str | None = None
+    off_setpoint_c: float | None = None
+    falls_back_s: float | None = None
+    min_c: float | None = None
+    zero_releases: bool = False
+    hand_back: str | None = None
+    confirmed_by: str | None = None
+
+    @property
+    def own_off_setpoint(self) -> float | None:
+        """The value "off" is where the device's own low setpoint stops heating — it falls back
+        by itself within a known time (the check: and its setpoint lapses); ``None`` elsewhere."""
+        if self.off_method != OFF_BY_SETPOINT or self.falls_back_s is None:
+            return None
+        return self.off_setpoint_c
+
+
+# The write paths' own mechanisms — what each one's writer does (T6). Control runs with them
+# where no checked file gives the stored write path: an entry stored before the connection
+# question, a connection no checked file gives — it monitors only, and a hand-back owed still
+# goes out, and is judged, through the path the boiler was taken with —, or a path left from
+# another connection. The gateways' lowest lapsing setpoint is their writers' own floor
+# (``transport.writers.OTGW_MIN_SETPOINT``); on an entity the hand-back is the user's.
+_GATEWAY_SAFETY = ConnectionSafety(
+    off_method=GATEWAY_FLAG,
+    zero_releases=True,
+    hand_back=GATEWAY_RELEASE,
+    confirmed_by=SEPARATE_READ_BACK,
+)
+PATH_SAFETY: Mapping[WritePath, ConnectionSafety] = MappingProxyType(
+    {
+        WritePath.OPENTHERM_GW: _GATEWAY_SAFETY,
+        WritePath.OTGW_MQTT: _GATEWAY_SAFETY,
+        WritePath.ENTITY: ConnectionSafety(off_method=SWITCH_OFF, confirmed_by=ENTITY_READ_BACK),
+        WritePath.RELAY: ConnectionSafety(
+            off_method=RELAY_OFF, hand_back=RELAY_REST, confirmed_by=RELAY_STATE
+        ),
+    }
+)
+
+
+@dataclass(frozen=True, slots=True)
 class ConnectionAbilities:
     """What a connection can do, as its checked device file gives it (T4): the modes offered
     (decision 6: monitoring always), the boiler class (decision 2: what the connection can do,
     not what the user wants now), the write path (decision 2) and the topologies the form
     offers and the check accepts — none for the relay (X8), the virtual one alone for a
-    controller on Home Assistant's side. And what the forms take from the file (T5)."""
+    controller on Home Assistant's side. And what the forms take from the file (T5), and the
+    safety layer control runs with (T6)."""
 
     modes: tuple[ControlMode, ...]
     boiler_class: str  # a ``BoilerClass`` value, or ``BY_MODE``
     write_path: WritePath | None
     topologies: frozenset[Topology]
     form: ConnectionForm = ConnectionForm()
+    safety: ConnectionSafety = ConnectionSafety()
 
     def class_for(self, mode: ControlMode) -> BoilerClass:
         if self.boiler_class == BY_MODE:
@@ -324,6 +388,28 @@ def abilities_from_file(
         write_path=None if path is None else WritePath(path),
         topologies=frozenset(Topology(t) for t in behaviour.get("topologies", ())),
         form=form_from_file(behaviour, route),
+        safety=safety_from_file(behaviour),
+    )
+
+
+def _given(value: Any) -> float | None:
+    return None if value is None else float(value)
+
+
+def safety_from_file(behaviour: Mapping[str, Any]) -> ConnectionSafety:
+    """The safety layer from a device's checked file (T6): how heating stops, the lowest
+    lapsing setpoint and its release by 0, the hand-back's method and what confirms it."""
+    setpoint = behaviour.get("setpoint") or {}
+    ch = behaviour.get("ch") or {}
+    hand_back = behaviour.get("hand_back") or {}
+    return ConnectionSafety(
+        off_method=ch.get("off_method"),
+        off_setpoint_c=_given(ch.get("off_setpoint_c")),
+        falls_back_s=_given(ch.get("falls_back_s")),
+        min_c=_given(setpoint.get("min_c")),
+        zero_releases=setpoint.get("zero_releases") is True,
+        hand_back=hand_back.get("method"),
+        confirmed_by=hand_back.get("confirmed_by"),
     )
 
 
@@ -439,8 +525,44 @@ def connection_form(connection: Connection) -> ConnectionForm | None:
     return None if abilities is None else abilities.form
 
 
-# EMS-ESP's "off" (decision 4): the setpoint 0, its own documented "Force Heating Off".
-EMS_ESP_OFF_SETPOINT = 0.0
+def safety_for(connection: Connection | None, path: object) -> ConnectionSafety:
+    """The safety layer control runs with through the stored write path ``path`` (T6): the
+    connection's checked device file's, where its route writes through that path; else the
+    path's own (``PATH_SAFETY``) — an entry stored before the connection question, a connection
+    no checked file gives, or a path left from another connection: a hand-back owed goes out,
+    and is judged, through the path the boiler was taken with. Nothing known without a path."""
+    try:
+        write_path = WritePath(str(path)) if path else None
+    except ValueError:
+        write_path = None
+    if write_path is None:
+        return ConnectionSafety()
+    abilities = None if connection is None else connection_abilities(connection)
+    if abilities is not None and abilities.write_path is write_path:
+        return abilities.safety
+    return PATH_SAFETY[write_path]
+
+
+def control_safety(control: ControlOptions) -> ConnectionSafety:
+    """The safety layer the control options run with (``safety_for``)."""
+    return safety_for(control.connection, control.write_path)
+
+
+def gateway_read_back_confirms(control: ControlOptions) -> bool:
+    """The hand-back is confirmed by the gateway's own read-back, where the OpenTherm
+    thermostat's request counts too (PB-10): ``hand_back.confirmed_by: separate_read_back``. The
+    gateway's commands return proving nothing, so control takes the boiler only once that
+    read-back holds a value (P-21), and the guards follow it."""
+    return control_safety(control).confirmed_by == SEPARATE_READ_BACK
+
+
+def gateway_release_hands_back(control: ControlOptions) -> bool:
+    """The hand-back is the gateway's release — ``CS=<lowest>``, ``CH=1``, then ``CS=0``, in the
+    code's order — whose read-back shows 0 once released: ``hand_back.method:
+    gateway_release`` (the check: only with ``zero_releases``)."""
+    return control_safety(control).hand_back == GATEWAY_RELEASE
+
+
 ESPHOME_SAFE_START = "esphome_safe_start"
 # The ticks a device file may ask the user to confirm (``safety.must_confirm``, T5), each with
 # the blocker that keeps control off until it is ticked (decision 3): the writable entity's form
@@ -622,20 +744,20 @@ HAND_BACK_KEYS = (
     "hand_back_entity", "hand_back_entity_write_type", "gateway_id", "mqtt_top", "mqtt_node",
     "relay_entity", "relay_rest_state",
 )  # fmt: skip
-# What judges a hand-back's release on each write path, or shapes what it writes first (PB-09):
-# fixed as ``HAND_BACK_KEYS`` are — the read-backs, the write types, the device's timeout, and
-# on the gateways their read-back and the thermostat's request, which confirms a gateway's
-# hand-back (PB-10). The lowest water temperature and the thermostat's request only while a
-# hand-back is owed: one made after a change writes the new lowest first and is judged by it,
-# and the request judges nothing while control holds the boiler.
-RELEASE_JUDGED_BY: Mapping[WritePath, tuple[str, ...]] = MappingProxyType(
+# What judges a hand-back's release, by what confirms it (T6), or shapes what it writes first
+# (PB-09): fixed as ``HAND_BACK_KEYS`` are — the read-backs, the write types, the device's
+# timeout, and a gateway's own read-back and the thermostat's request, which confirms a
+# gateway's hand-back (PB-10). The lowest water temperature and the thermostat's request only
+# while a hand-back is owed: one made after a change writes the new lowest first and is judged
+# by it, and the request judges nothing while control holds the boiler. The relay's own state
+# is its relay's: fixed already.
+RELEASE_JUDGED_BY: Mapping[str, tuple[str, ...]] = MappingProxyType(
     {
-        WritePath.ENTITY: (
+        ENTITY_READ_BACK: (
             "confirmed_entity", "ch_confirmed_entity", "write_type", "ch_write_type",
             "hand_back_timeout_min", "hard_min",
         ),
-        WritePath.OPENTHERM_GW: ("confirmed_entity", "hard_min", "thermostat_setpoint_entity"),
-        WritePath.OTGW_MQTT: ("confirmed_entity", "hard_min", "thermostat_setpoint_entity"),
+        SEPARATE_READ_BACK: ("confirmed_entity", "hard_min", "thermostat_setpoint_entity"),
     }
 )  # fmt: skip
 FIXED_WHILE_OWED_ONLY = frozenset({"hard_min", "thermostat_setpoint_entity"})
@@ -913,9 +1035,10 @@ def _within(raw: object, bounds: tuple[float, float]) -> float | None:
 
 def _hand_back_timeout_s(data: Mapping[str, Any]) -> float:
     """The device's own timeout of the timeout hand-back, in seconds. None stored — an entry
-    from before the field — or one outside 1 to 60 min (a hand edit): the shortest, 1 min, so
-    "hand-back failed" comes rather too early than too late (decision 5 of 0.2.3; provisional,
-    K4). One outside the bounds is logged."""
+    from before the field, or a field the user cleared — or one outside 1 to 60 min (a hand
+    edit): the shortest, 1 min, whatever the device file suggests (T6) — a release is then
+    judged no later than any device lets go, so "hand-back failed" comes rather too early than
+    too late (decision 5 of 0.2.3; provisional, K4). One outside the bounds is logged."""
     raw = data.get("hand_back_timeout_min")
     minutes = _within(raw, HAND_BACK_TIMEOUT_MIN)
     if minutes is None:
@@ -1349,6 +1472,7 @@ def parse_control(
     value = {**CONTROL_DEFAULTS, **{k: v for k, v in data.items() if v is not None}}
     relay = parse_relay(data) if path is WritePath.RELAY else RelayOptions()
     on_off = path is WritePath.RELAY
+    safety = safety_for(connection, path)
     if on_off:
         # Nothing is written but the relay: no write type to declare.
         write_type = ch_write_type = WriteType.UNKNOWN
@@ -1360,6 +1484,11 @@ def parse_control(
     else:
         write_type = WriteType(data.get("write_type", WriteType.UNKNOWN))
         ch_write_type = WriteType(data.get("ch_write_type", WriteType.UNKNOWN))
+    # How "off" is written (T6): with the gateway's flag, or a heating switch picked and declared
+    # expiring or held — else as a low setpoint.
+    switches = safety.off_method == GATEWAY_FLAG or (
+        bool(data.get("ch_entity")) and ch_write_type in WRITABLE_TYPES
+    )
     # The user's answer of 2026-10-12: the circuits fed straight from the boiler cap its water —
     # each its highest water temperature, the default where empty, the default where there is
     # none; one behind a mixer or a fixed valve is guarded by it. A fixed valve sets no lower
@@ -1435,11 +1564,8 @@ def parse_control(
             refresh_s=OTGW_CH_REFRESH_S if path in OTGW_PATHS else HELD_REFRESH_S,
         ),
         # A heating switch the boiler may store is left alone: "off" is then a low setpoint.
-        ch_writes=not on_off
-        and (
-            path in OTGW_PATHS or (bool(data.get("ch_entity")) and ch_write_type in WRITABLE_TYPES)
-        ),
-        off_setpoint=_off_setpoint(value, connection, data, path, ch_write_type),
+        ch_writes=not on_off and switches,
+        off_setpoint=_off_setpoint(value, safety, switches),
         relay=relay.config if on_off else None,
     )
     reactions = {
@@ -1514,27 +1640,22 @@ def cap_target(control: ControlOptions) -> bool:
     )
 
 
-def _off_setpoint(
-    value: Mapping[str, Any],
-    connection: Connection | None,
-    data: Mapping[str, Any],
-    path: WritePath,
-    ch_write_type: WriteType,
-) -> float:
-    """What "off" writes where it is a setpoint: on EMS-ESP without a heating switch its own
-    "Force Heating Off" value, 0 (decision 4); elsewhere the option."""
-    switch = path in OTGW_PATHS or (bool(data.get("ch_entity")) and ch_write_type in WRITABLE_TYPES)
-    if connection is Connection.EMS_ESP and path is WritePath.ENTITY and not switch:
-        return EMS_ESP_OFF_SETPOINT
-    return _required(value, "off_setpoint")
+def _off_setpoint(value: Mapping[str, Any], safety: ConnectionSafety, switch: bool) -> float:
+    """What "off" writes where it is a setpoint: without a heating switch, the device's own
+    "off" its file gives (T6; EMS-ESP's "Force Heating Off", 0 — decision 4); elsewhere the
+    option."""
+    own = None if switch else safety.own_off_setpoint
+    return _required(value, "off_setpoint") if own is None else own
 
 
 def off_as_low_setpoint_allowed(control: ControlOptions) -> bool:
-    """Decision 11 of 0.2.2, and its one exception (decision 4 of I6): "off" as a low setpoint
-    is blocked, except on EMS-ESP with the setpoint declared expiring — a stopped Home Assistant
-    then leaves the boiler on its own control within about a minute."""
+    """Decision 11 of 0.2.2, and its exception (decision 4 of I6): "off" as a low setpoint is
+    blocked, except where the device's file says its own low setpoint stops heating and it
+    falls back by itself (T6: EMS-ESP), with the setpoint declared expiring — a stopped Home
+    Assistant then leaves the boiler on its own control within about a minute."""
     return OFF_AS_LOW_SETPOINT_ALLOWED or (
-        control.connection is Connection.EMS_ESP and control.write_type is WriteType.EXPIRING
+        control_safety(control).own_off_setpoint is not None
+        and control.write_type is WriteType.EXPIRING
     )
 
 
@@ -1858,11 +1979,10 @@ def highest_water_temperature(control: ControlConfig) -> float:
 def fixed_keys(path: object, *, owed: bool) -> tuple[str, ...]:
     """What cannot change while control holds the boiler through ``path`` (a stored write
     path) — and, ``owed``, while a hand-back is owed: what the hand-back goes through, and what
-    judges its release there (PB-09)."""
-    try:
-        judged = RELEASE_JUDGED_BY.get(WritePath(str(path)), ())
-    except ValueError:
-        judged = ()
+    judges its release there (PB-09), by the path's own confirmation (``PATH_SAFETY``, T6): a
+    hand-back owed goes out, and is judged, through the path the boiler was taken with, whatever
+    the files say now — the check ties a file's confirmation to its route's path."""
+    judged = RELEASE_JUDGED_BY.get(safety_for(None, path).confirmed_by or "", ())
     return (*HAND_BACK_KEYS, *(key for key in judged if owed or key not in FIXED_WHILE_OWED_ONLY))
 
 
@@ -1904,12 +2024,13 @@ def hand_back_value_problems(control: ControlOptions) -> list[str]:
     return found
 
 
-def heating_writes(data: Mapping[str, Any]) -> bool:
-    """Whether stored control options switch heating with a heating switch — the gateway paths
-    always, with CH; the entity path with a heating switch declared expiring or held — rather
-    than sending "off" as a low setpoint. A write type this version does not know counts as
-    none. The relay switches heating itself (X8)."""
-    if data.get("write_path") in (*OTGW_PATHS, WritePath.RELAY):
+def heating_writes(data: Mapping[str, Any], connection: Connection | None = None) -> bool:
+    """Whether stored control options switch heating with a heating switch — a gateway always,
+    with its flag (CH); the entity path with a heating switch declared expiring or held —
+    rather than sending "off" as a low setpoint. A write type this version does not know counts
+    as none. The relay switches heating itself (X8). How "off" is written is the safety layer
+    of ``connection`` through the stored path (``safety_for``, T6)."""
+    if safety_for(connection, data.get("write_path")).off_method in (GATEWAY_FLAG, RELAY_OFF):
         return True
     try:
         ch_write_type = WriteType(data.get("ch_write_type") or WriteType.UNKNOWN)

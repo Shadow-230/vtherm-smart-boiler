@@ -1,7 +1,8 @@
 """Device templates (T3 of ``docs/en/development/plans/plan-device-templates-2.md``): the rules a
 device's file must meet, and the checked file as a read-only object. What a connection can do
-(T4), and what the forms ask and suggest (T5), come from the checked files; the rest is still the
-code's own.
+(T4), what the forms ask and suggest (T5), and the safety layer (T6) — how heating stops, the
+lowest lapsing setpoint, the hand-back and what confirms it — come from the checked files; the
+writing and the readings are still the code's own.
 
 A file describes one device in three layers: its ``protocol``, its ``behaviour`` (how it keeps a
 setpoint, how it stops heating, how it gives the boiler back), and ``access``, the routes from Home
@@ -12,7 +13,10 @@ The loader (``device_template_loader``) reads the YAML and checks each field's t
 Home Assistant's schemas; this module applies the rules that tie fields together. A file that
 breaks one is not used. The rules never loosen a safety rule of the code: the water limits and the
 write guards are not fields, nothing is written to a boiler's memory, hot water is never written
-through a connection, and a route through a cloud monitors only.
+through a connection, and a route through a cloud monitors only. The safety layer only chooses
+among the code's mechanisms, each tied to the writer that has it: a gateway's writer stops heating
+by its flag, hands back by its release — ``CH=1``, then ``CS=0``, in the code's order — and is
+confirmed by its own read-back; only a read-back confirms a hand-back.
 """
 
 from __future__ import annotations
@@ -25,6 +29,7 @@ from typing import Any
 
 from .guards import MIN_WRITE_INTERVAL_S
 from .hand_back import DEVICE_TIMEOUT_BOUNDS_S
+from .limits import LOWEST_WATER_FLOOR
 from .signals import Signal
 
 SCHEMA_VERSION = 1
@@ -39,9 +44,21 @@ WRITABLE_TYPES = frozenset({"expiring", "held"})
 # What a file may declare: a writable type, or "unknown" — the user declares it, and until then
 # nothing is written.
 DECLARABLE_TYPES = WRITABLE_TYPES | {"unknown"}
-OFF_METHODS = frozenset({"switch", "gateway_flag", "setpoint", "relay"})
-HAND_BACK_METHODS = frozenset({"value", "timeout", "switch", "gateway_release", "relay_rest"})
-CONFIRMED_BY = frozenset({"separate_read_back", "entity_read_back", "relay_state", "none"})
+# How heating stops (``ch.off_method``), the hand-back's methods and what confirms it: the words
+# the code acts on (T6).
+SWITCH_OFF = "switch"
+GATEWAY_FLAG = "gateway_flag"  # a gateway's CH=0, kept until CH=1 or a reset
+OFF_BY_SETPOINT = "setpoint"  # a low setpoint: only where the device falls back by itself
+RELAY_OFF = "relay"
+OFF_METHODS = frozenset({SWITCH_OFF, GATEWAY_FLAG, OFF_BY_SETPOINT, RELAY_OFF})
+GATEWAY_RELEASE = "gateway_release"  # CS=<lowest>, CH=1, then CS=0
+RELAY_REST = "relay_rest"
+HAND_BACK_METHODS = frozenset({"value", "timeout", "switch", GATEWAY_RELEASE, RELAY_REST})
+SEPARATE_READ_BACK = "separate_read_back"  # a gateway's own; the thermostat's request counts too
+ENTITY_READ_BACK = "entity_read_back"
+RELAY_STATE = "relay_state"
+NOT_CONFIRMED = "none"
+CONFIRMED_BY = frozenset({SEPARATE_READ_BACK, ENTITY_READ_BACK, RELAY_STATE, NOT_CONFIRMED})
 HA_STOP_EFFECTS = frozenset({"setpoint_lapses", "held_until_restart", "stays", "unknown"})
 DHW_WRITES = frozenset({"none"})  # the plugin never writes hot water through a connection
 DHW_ACTIVE_SOURCES = frozenset({"status_bit", "entity", "inferred", "none"})
@@ -97,9 +114,13 @@ EXPIRING_NEEDS_TIMING = "expiring_needs_timing"
 REPEAT_TOO_SLOW = "repeat_too_slow"
 REPEAT_TOO_FAST = "repeat_too_fast"
 ZERO_RELEASE_NEEDS_MIN = "zero_release_needs_min"
+MIN_ABOVE_LOWEST_WATER = "min_c_above_lowest_water"
+RELEASE_NEEDS_ZERO = "gateway_release_needs_zero_release"
 TIMEOUT_NEEDS_EXPIRING = "timeout_needs_expiring_setpoint"
 TIMEOUT_OUT_OF_BOUNDS = "hand_back_timeout_out_of_bounds"
 OFF_SETPOINT_NEEDS_FALL_BACK = "off_setpoint_needs_fall_back"
+OFF_SETPOINT_TOO_HIGH = "off_setpoint_below_lowest_water"
+FALL_BACK_WITHIN_EXPIRY = "fall_back_within_expiry"
 GATEWAY_FLAG_NEEDS_RELEASE = "gateway_flag_needs_gateway_release"
 GATEWAY_FLAG_NEEDS_TERMINALS = "gateway_flag_needs_terminals_asked"
 DHW_WRITE_NOT_NONE = "dhw_write_not_none"
@@ -110,6 +131,7 @@ CLOUD_ROUTE_CONTROLS = "cloud_route_controls"
 MODES_NOT_FOR_TRANSPORT = "modes_not_for_transport"
 CONTROL_NEEDS_BEHAVIOUR = "control_needs_behaviour"
 MECHANISM_NOT_FOR_TRANSPORT = "mechanism_not_for_transport"
+CONFIRMATION_NEEDS_READ_BACK = "confirmation_needs_read_back"
 TOPOLOGY_NOT_FOR_TRANSPORT = "topology_not_for_transport"
 TRANSPORT_INCOMPLETE = "transport_incomplete"
 TOPIC_FIELD_UNKNOWN = "topic_field_unknown"
@@ -117,21 +139,14 @@ LISTEN_INVALID = "listen_invalid"
 SUGGEST_INVALID = "suggest_invalid"
 RULES = (
     WRITE_TYPE_NOT_ALLOWED, EXPIRING_NEEDS_TIMING, REPEAT_TOO_SLOW, REPEAT_TOO_FAST,
-    ZERO_RELEASE_NEEDS_MIN, TIMEOUT_NEEDS_EXPIRING, TIMEOUT_OUT_OF_BOUNDS,
-    OFF_SETPOINT_NEEDS_FALL_BACK, GATEWAY_FLAG_NEEDS_RELEASE, GATEWAY_FLAG_NEEDS_TERMINALS,
-    DHW_WRITE_NOT_NONE, HA_STOP_CONTRADICTS, ROUTE_IDS_NOT_UNIQUE, MONITOR_NOT_OFFERED,
-    CLOUD_ROUTE_CONTROLS, MODES_NOT_FOR_TRANSPORT, CONTROL_NEEDS_BEHAVIOUR,
-    MECHANISM_NOT_FOR_TRANSPORT, TOPOLOGY_NOT_FOR_TRANSPORT, TRANSPORT_INCOMPLETE,
-    TOPIC_FIELD_UNKNOWN, LISTEN_INVALID, SUGGEST_INVALID,
+    ZERO_RELEASE_NEEDS_MIN, MIN_ABOVE_LOWEST_WATER, RELEASE_NEEDS_ZERO, TIMEOUT_NEEDS_EXPIRING,
+    TIMEOUT_OUT_OF_BOUNDS, OFF_SETPOINT_NEEDS_FALL_BACK, OFF_SETPOINT_TOO_HIGH,
+    FALL_BACK_WITHIN_EXPIRY, GATEWAY_FLAG_NEEDS_RELEASE,
+    GATEWAY_FLAG_NEEDS_TERMINALS, DHW_WRITE_NOT_NONE, HA_STOP_CONTRADICTS, ROUTE_IDS_NOT_UNIQUE,
+    MONITOR_NOT_OFFERED, CLOUD_ROUTE_CONTROLS, MODES_NOT_FOR_TRANSPORT, CONTROL_NEEDS_BEHAVIOUR,
+    MECHANISM_NOT_FOR_TRANSPORT, CONFIRMATION_NEEDS_READ_BACK, TOPOLOGY_NOT_FOR_TRANSPORT,
+    TRANSPORT_INCOMPLETE, TOPIC_FIELD_UNKNOWN, LISTEN_INVALID, SUGGEST_INVALID,
 )  # fmt: skip
-
-# The mechanisms only a gateway's own writers have, and those only the relay's.
-_GATEWAY_OFF = "gateway_flag"
-_GATEWAY_RELEASE = "gateway_release"
-_GATEWAY_CONFIRM = "separate_read_back"
-_RELAY_OFF = "relay"
-_RELAY_REST = "relay_rest"
-_RELAY_CONFIRM = "relay_state"
 
 
 def _map(value: object) -> Mapping[str, Any]:
@@ -176,6 +191,15 @@ def _behaviour_problems(behaviour: Mapping[str, Any]) -> list[str]:
     if setpoint.get("zero_releases") and not (expiring and _number(setpoint.get("min_c"))):
         # 0 releases the override; a value between 0 and the device's minimum would never lapse.
         found.append(f"{ZERO_RELEASE_NEEDS_MIN}: behaviour.setpoint")
+    min_c = _number(setpoint.get("min_c"))
+    if min_c is not None and min_c > LOWEST_WATER_FLOOR:
+        # Control never writes below the lowest water temperature it may hold; a device's lowest
+        # lapsing value above that would refuse control's own writes.
+        found.append(f"{MIN_ABOVE_LOWEST_WATER}: behaviour.setpoint.min_c")
+    if hand_back.get("method") == GATEWAY_RELEASE and not setpoint.get("zero_releases"):
+        # The release ends with CS=0, after CH=1 — the code's order, never the file's: the device
+        # must take 0 as its release.
+        found.append(f"{RELEASE_NEEDS_ZERO}: behaviour.setpoint.zero_releases")
     if hand_back.get("method") == "timeout":
         if not expiring:
             found.append(f"{TIMEOUT_NEEDS_EXPIRING}: behaviour.hand_back")
@@ -185,16 +209,27 @@ def _behaviour_problems(behaviour: Mapping[str, Any]) -> list[str]:
             found.append(f"{TIMEOUT_OUT_OF_BOUNDS}: behaviour.hand_back.timeout_s")
     off_method = ch.get("off_method")
     falls_back = _number(ch.get("falls_back_s"))
-    if (off_method == "setpoint" or falls_back is not None) and not (
-        expiring and falls_back is not None and (off_method != "setpoint" or "off_setpoint_c" in ch)
+    if (off_method == OFF_BY_SETPOINT or falls_back is not None) and not (
+        expiring
+        and falls_back is not None
+        and (off_method != OFF_BY_SETPOINT or "off_setpoint_c" in ch)
     ):
         # "Off" as a low setpoint only where the device falls back by itself, within a known
         # time, and its setpoint lapses (decision 11 of 0.2.2 and its one exception).
         found.append(f"{OFF_SETPOINT_NEEDS_FALL_BACK}: behaviour.ch")
-    if off_method == _GATEWAY_OFF:
+    off_c = _number(ch.get("off_setpoint_c"))
+    if off_c is not None and off_c >= LOWEST_WATER_FLOOR:
+        # "Off" always below any water control asks for heating, or it would keep heating.
+        found.append(f"{OFF_SETPOINT_TOO_HIGH}: behaviour.ch.off_setpoint_c")
+    expires = _number(setpoint.get("expires_after_s"))
+    if falls_back is not None and (expires is None or falls_back > expires):
+        # The fall-back is the lapse: a stopped Home Assistant leaves "off" no later than the
+        # setpoint lapses (decision 4 of I6: within about a minute).
+        found.append(f"{FALL_BACK_WITHIN_EXPIRY}: behaviour.ch.falls_back_s")
+    if off_method == GATEWAY_FLAG:
         # CH=0 stays through CS=0 and the lapse: only the gateway's release (CH=1 first) undoes
         # it, and an on/off contact on the terminals must be asked so that control can refuse it.
-        if hand_back.get("method") != _GATEWAY_RELEASE:
+        if hand_back.get("method") != GATEWAY_RELEASE:
             found.append(f"{GATEWAY_FLAG_NEEDS_RELEASE}: behaviour.hand_back")
         topologies = set(behaviour.get("topologies") or ())
         if not topologies or not topologies <= GATEWAY_TOPOLOGIES:
@@ -270,29 +305,42 @@ def _control_problems(
     confirmed_by = hand_back.get("confirmed_by")
     if "full" in modes and not (
         setpoint.get("write_type")
-        and ch.get("off_method") not in (None, _RELAY_OFF)
-        and confirmed_by not in (None, "none", _RELAY_CONFIRM)
-        and hand_back.get("method") != _RELAY_REST
+        and ch.get("off_method") not in (None, RELAY_OFF)
+        and confirmed_by not in (None, NOT_CONFIRMED, RELAY_STATE)
+        and hand_back.get("method") != RELAY_REST
     ):
         found.append(f"{CONTROL_NEEDS_BEHAVIOUR}: {where}")
     if "on_off" in modes and not (
-        ch.get("off_method") == _RELAY_OFF
-        and hand_back.get("method") == _RELAY_REST
-        and confirmed_by == _RELAY_CONFIRM
+        ch.get("off_method") == RELAY_OFF
+        and hand_back.get("method") == RELAY_REST
+        and confirmed_by == RELAY_STATE
     ):
         found.append(f"{CONTROL_NEEDS_BEHAVIOUR}: {where}")
+    if confirmed_by in (None, NOT_CONFIRMED):
+        # T6: only a read-back confirms a hand-back — a command's return proves nothing.
+        found.append(f"{CONFIRMATION_NEEDS_READ_BACK}: {where}")
     gateway_only = (
-        ch.get("off_method") == _GATEWAY_OFF
-        or hand_back.get("method") == _GATEWAY_RELEASE
-        or confirmed_by == _GATEWAY_CONFIRM
+        ch.get("off_method") == GATEWAY_FLAG
+        or hand_back.get("method") == GATEWAY_RELEASE
+        or confirmed_by == SEPARATE_READ_BACK
         or bool(setpoint.get("zero_releases"))
     )
     relay_only = (
-        ch.get("off_method") == _RELAY_OFF
-        or hand_back.get("method") == _RELAY_REST
-        or confirmed_by == _RELAY_CONFIRM
+        ch.get("off_method") == RELAY_OFF
+        or hand_back.get("method") == RELAY_REST
+        or confirmed_by == RELAY_STATE
     )
-    if (gateway_only and kind not in GATEWAY_TRANSPORTS) or (relay_only and kind != "relay"):
+    # T6: and a gateway's writer has only its own: off by its flag, its release, its read-back.
+    gateway_all = (
+        ch.get("off_method") == GATEWAY_FLAG
+        and hand_back.get("method") == GATEWAY_RELEASE
+        and confirmed_by == SEPARATE_READ_BACK
+    )
+    if (
+        (gateway_only and kind not in GATEWAY_TRANSPORTS)
+        or (kind in GATEWAY_TRANSPORTS and not gateway_all)
+        or (relay_only and kind != "relay")
+    ):
         found.append(f"{MECHANISM_NOT_FOR_TRANSPORT}: {where}")
     if _map(behaviour.get("safety")).get("must_confirm") and kind != "entity":
         # The ticks are asked on the writable entity's form: elsewhere none could be ticked.

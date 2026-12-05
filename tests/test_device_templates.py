@@ -4,13 +4,14 @@ own tables and constants say today — the ones the later steps replace —, so 
 apart. A file the check refuses, or cannot read, is left out and told. The cards in
 ``device-connections.md``, in English and in Polish, show each file as it is. T4: what a
 connection can do — its modes, class, topologies and write path — is the file's, as T2 recorded
-it. T5: what the forms ask and suggest is the file's."""
+it. T5: what the forms ask and suggest is the file's. T6: the safety layer control runs with is
+the file's."""
 
 from __future__ import annotations
 
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -22,33 +23,50 @@ from custom_components.vtherm_smart_boiler import device_template_loader as load
 from custom_components.vtherm_smart_boiler.const import MQTT_DOMAIN, OPENTHERM_GW_DOMAIN
 from custom_components.vtherm_smart_boiler.control_config import (
     CONFIRMATION_BLOCKERS,
-    EMS_ESP_OFF_SETPOINT,
+    CONTROL_DEFAULTS,
     ESPHOME_SAFE_START,
     KEEPALIVE_S,
     OFF_AS_LOW_SETPOINT_ALLOWED,
     OTGW_CH_REFRESH_S,
     OTGW_PATHS,
+    PATH_SAFETY,
     PATH_TOPOLOGIES,
     RELEASE_JUDGED_BY,
     Connection,
+    ConnectionSafety,
     ControlMode,
     ControlOptions,
     Suggestions,
     Topology,
     WritePath,
     _off_setpoint,
+    abilities_from_file,
     boiler_class_for,
+    config_blockers,
     connection_form,
     connection_modes,
     connection_topologies,
     connection_write_path,
+    fixed_keys,
+    gateway_read_back_confirms,
+    gateway_release_hands_back,
+    heating_writes,
     off_as_low_setpoint_allowed,
+    parse_control,
+    safety_for,
+    safety_from_file,
+    use_device_files,
 )
 from custom_components.vtherm_smart_boiler.coordinator import ESPHOME_REPEATS_AFTER_S
 from custom_components.vtherm_smart_boiler.core import device_template as dt
 from custom_components.vtherm_smart_boiler.core.guards import WriteType
 from custom_components.vtherm_smart_boiler.core.hand_back import DEVICE_TIMEOUT_DEFAULT_S
-from custom_components.vtherm_smart_boiler.core.installation import BoilerClass
+from custom_components.vtherm_smart_boiler.core.installation import (
+    Boiler,
+    BoilerClass,
+    Circuit,
+    Installation,
+)
 from custom_components.vtherm_smart_boiler.core.signals import Signal
 from custom_components.vtherm_smart_boiler.transport.mqtt_reports import (
     EMS_ESP_TOPICS,
@@ -59,6 +77,7 @@ from custom_components.vtherm_smart_boiler.transport.mqtt_reports import (
 from custom_components.vtherm_smart_boiler.transport.writers import (
     OTGW_MIN_SETPOINT,
     OTGW_SERVICES,
+    gateway_floor,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -305,7 +324,8 @@ def test_no_other_connection_suggests(connection: Connection) -> None:
 @pytest.mark.parametrize("connection", CONNECTIONS)
 def test_repeats(connection: Connection) -> None:
     """``KEEPALIVE_S`` for a lapsing value; ``OTGW_CH_REFRESH_S`` for the gateways' ``CH=``;
-    a held one without its own repeat is refreshed by the code (``HELD_REFRESH_S``)."""
+    a held one without its own repeat is refreshed by the code (``HELD_REFRESH_S``). The
+    repeats are still the code's own."""
     for name in ("setpoint", "ch"):
         section = _behaviour(connection, name)
         repeat = section.get("repeat_every_s")
@@ -317,51 +337,93 @@ def test_repeats(connection: Connection) -> None:
             assert repeat is None, (connection, name)
 
 
+def _options_of(connection: Connection, **given: Any) -> ControlOptions:
+    """Control options through the route's write path."""
+    return ControlOptions(connection=connection, write_path=_path(connection), **given)
+
+
+@pytest.mark.parametrize("connection", CONNECTIONS)
+def test_the_safety_layer_is_the_files(connection: Connection) -> None:
+    """T6: control runs with the file's safety layer, through the route's write path. It is
+    the write path's own (``PATH_SAFETY``, for entries stored before the connection question
+    and a route no checked file gives) but for what a device adds: the gateway's lowest lapsing
+    setpoint, EMS-ESP's own "off", the hand-back an entity's form starts from."""
+    template, _route_of = _route(connection)
+    abilities = LOADED.abilities()[connection]
+    path = _path(connection)
+    assert abilities.safety == safety_from_file(template.behaviour)
+    if path is None:
+        assert safety_for(connection, path) == ConnectionSafety()
+        return
+    assert safety_for(connection, path) == abilities.safety
+    assert safety_for(connection, path.value) == abilities.safety
+    own = PATH_SAFETY[path]
+    differs = {
+        name
+        for name in ConnectionSafety.__dataclass_fields__
+        if getattr(abilities.safety, name) != getattr(own, name)
+    }
+    assert differs == {
+        Connection.OPENTHERM_GW: {"min_c"},
+        Connection.OTGW_MQTT: {"min_c"},
+        Connection.ESPHOME: {"hand_back"},
+        Connection.EMS_ESP: {"off_method", "off_setpoint_c", "falls_back_s", "hand_back"},
+    }.get(connection, set())
+
+
 @pytest.mark.parametrize("connection", CONNECTIONS)
 def test_the_lowest_lapsing_setpoint(connection: Connection) -> None:
-    """``OTGW_MIN_SETPOINT``: a gateway's override between 0 and it would never lapse."""
+    """The gateways' lowest lapsing setpoint is the file's, never below ``OTGW_MIN_SETPOINT``
+    — their writers' own floor (T6): an override between 0 and it would never lapse; 0 is the
+    release, the last part of the gateway's release."""
     setpoint = _behaviour(connection, "setpoint")
+    options = _options_of(connection)
     if _path(connection) in OTGW_PATHS:
-        assert setpoint["min_c"] == OTGW_MIN_SETPOINT
+        assert setpoint["min_c"] == OTGW_MIN_SETPOINT == gateway_floor(options)
         assert setpoint["zero_releases"] is True
+        assert gateway_release_hands_back(options)
     else:
         assert "min_c" not in setpoint
         assert not setpoint.get("zero_releases")
+        assert not gateway_release_hands_back(options)
 
 
 @pytest.mark.parametrize("connection", CONNECTIONS)
 def test_off_and_its_fall_back(connection: Connection) -> None:
-    """``_off_setpoint``, ``EMS_ESP_OFF_SETPOINT`` and ``off_as_low_setpoint_allowed``: "off"
-    as a setpoint only on EMS-ESP without a heating switch, the one exception to decision 11."""
+    """How "off" is written is the file's (T6): with the gateway's flag, the relay, a heating
+    switch, or — EMS-ESP alone, the exception to decision 11 — its own setpoint 0 without a
+    switch, allowed only with the setpoint declared expiring, as T2 recorded it."""
     ch = _behaviour(connection, "ch")
     path = _path(connection)
     if path is None:
         assert ch == {}
         return
-    off = _off_setpoint({"off_setpoint": 25.0}, connection, {}, path, WriteType.UNKNOWN)
+    safety = safety_for(connection, path)
+    assert safety.off_method == ch["off_method"]
+    off = _off_setpoint({"off_setpoint": 25.0}, safety, False)
+    assert _off_setpoint({"off_setpoint": 25.0}, safety, True) == 25.0  # with a switch
     if ch["off_method"] == "setpoint":
-        assert off == ch["off_setpoint_c"] == EMS_ESP_OFF_SETPOINT
+        assert off == ch["off_setpoint_c"] == 0.0
+        assert RECORD["walks"][f"{connection.value}/full"]["control"]["loop"]["off_setpoint"] == 0
     else:
         assert off == 25.0
     assert not OFF_AS_LOW_SETPOINT_ALLOWED
-    allowed = off_as_low_setpoint_allowed(
-        ControlOptions(connection=connection, write_type=WriteType.EXPIRING)
-    )
-    assert ("falls_back_s" in ch) is allowed
-    off_method = {
-        WritePath.RELAY: "relay",
-        WritePath.OPENTHERM_GW: "gateway_flag",
-        WritePath.OTGW_MQTT: "gateway_flag",
-    }.get(path)
-    if off_method is not None:
-        assert ch["off_method"] == off_method
+    for write_type in WriteType:
+        allowed = off_as_low_setpoint_allowed(_options_of(connection, write_type=write_type))
+        assert allowed is ("falls_back_s" in ch and write_type is WriteType.EXPIRING)
+    writes = heating_writes({"write_path": path.value}, connection)
+    assert writes is (ch["off_method"] in ("gateway_flag", "relay"))
+    assert flow.fixed_off(
+        {"boiler": {"connection": connection.value}, "control": {"write_path": path.value}}
+    ) is (ch["off_method"] == "setpoint")
 
 
 @pytest.mark.parametrize("connection", CONNECTIONS)
 def test_hand_back_and_its_confirmation(connection: Connection) -> None:
-    """``DEVICE_TIMEOUT_DEFAULT_S`` and ``RELEASE_JUDGED_BY``: what confirms a release — a
-    gateway's own read-back, where the thermostat's request counts too; the user's read-back of
-    the entity; the relay's own state."""
+    """What confirms a release is the file's (T6) — a gateway's own read-back, where the
+    thermostat's request counts too; the user's read-back of the entity; the relay's own state
+    — and what judges it (``RELEASE_JUDGED_BY``), kept while a hand-back is owed, is the stored
+    path's own, the same. The timeout method's device timeout: the code's default."""
     hand_back = _behaviour(connection, "hand_back")
     path = _path(connection)
     if path is None:
@@ -369,16 +431,217 @@ def test_hand_back_and_its_confirmation(connection: Connection) -> None:
         return
     if hand_back.get("method") == "timeout":
         assert hand_back["timeout_s"] == DEVICE_TIMEOUT_DEFAULT_S
-    judged = RELEASE_JUDGED_BY.get(path, ())
     expected = {
         WritePath.OPENTHERM_GW: "separate_read_back",
         WritePath.OTGW_MQTT: "separate_read_back",
         WritePath.ENTITY: "entity_read_back",
         WritePath.RELAY: "relay_state",
     }[path]
-    assert hand_back["confirmed_by"] == expected
-    assert ("thermostat_setpoint_entity" in judged) is (expected == "separate_read_back")
+    assert hand_back["confirmed_by"] == expected == PATH_SAFETY[path].confirmed_by
+    gateway = expected == "separate_read_back"
+    assert gateway_read_back_confirms(_options_of(connection)) is gateway
+    judged = set(fixed_keys(path, owed=True)) - set(fixed_keys(None, owed=True))
+    assert judged == set(RELEASE_JUDGED_BY.get(expected, ()))
+    assert ("thermostat_setpoint_entity" in judged) is gateway
     assert ("confirmed_entity" in judged) is (expected != "relay_state")
+
+
+def set_at(where: str, value: Any) -> Callable[[dict[str, Any]], None]:
+    """A change to a file's fields: ``value`` at the dotted path ``where``; ``None`` removes it."""
+
+    def change(data: dict[str, Any]) -> None:
+        *parents, last = where.split(".")
+        node = data
+        for part in parents:
+            node = node[part]
+        if value is None:
+            del node[last]
+        else:
+            node[last] = value
+
+    return change
+
+
+def _changed(name: str, change: Callable[[dict[str, Any]], None]) -> dict[str, Any]:
+    data: dict[str, Any] = yaml.safe_load((loader.FOLDER / name).read_text(encoding="utf-8"))
+    change(data)
+    return data
+
+
+def use_changed_file(name: str, change: Callable[[dict[str, Any]], None]) -> None:
+    """The run's device files with the shipped ``name`` changed, checked as the loader checks a
+    file and used from now on; the next test starts from the shipped files again."""
+    template = loader.check_template(_changed(name, change), name)
+    abilities = dict(LOADED.abilities())
+    for route_id in template.route_ids:
+        route = template.route(route_id)
+        assert route is not None
+        abilities[Connection(route_id)] = abilities_from_file(template.behaviour, route)
+    use_device_files(abilities)
+
+
+# Each safety rule (T6) with a shipped file that breaks it: the rule's name, or the schema's
+# word for a field the format does not have.
+SAFETY_REFUSED: list[tuple[str, str, Any, str]] = [
+    # "Off" as a low setpoint only where the device falls back by itself, its setpoint lapsing.
+    ("ems_esp.yaml", "behaviour.ch.falls_back_s", None, dt.OFF_SETPOINT_NEEDS_FALL_BACK),
+    ("ems_esp.yaml", "behaviour.setpoint", {"write_type": "held", "fixed": True},
+     dt.OFF_SETPOINT_NEEDS_FALL_BACK),
+    # That "off" stays below any water control asks for heating.
+    ("ems_esp.yaml", "behaviour.ch.off_setpoint_c", 10, dt.OFF_SETPOINT_TOO_HIGH),
+    ("ems_esp.yaml", "behaviour.ch.off_setpoint_c", 60, dt.OFF_SETPOINT_TOO_HIGH),
+    # The device leaves it by itself no later than its setpoint lapses.
+    ("ems_esp.yaml", "behaviour.ch.falls_back_s", 86400, dt.FALL_BACK_WITHIN_EXPIRY),
+    ("ems_esp.yaml", "behaviour.setpoint.expires_after_s", None, dt.FALL_BACK_WITHIN_EXPIRY),
+    # The gateway's flag as "off" needs the gateway's release, and the thermostat terminals
+    # asked so that an on/off contact, or "I don't know", blocks control.
+    ("otgw.yaml", "behaviour.hand_back.method", "value", dt.GATEWAY_FLAG_NEEDS_RELEASE),
+    ("otgw.yaml", "behaviour.topologies", ["virtual"], dt.GATEWAY_FLAG_NEEDS_TERMINALS),
+    # A timeout hand-back needs a lapsing setpoint.
+    ("esphome_opentherm.yaml", "behaviour.hand_back",
+     {"method": "timeout", "timeout_s": 60, "confirmed_by": "entity_read_back"},
+     dt.TIMEOUT_NEEDS_EXPIRING),
+    # CH=1 before CS=0: the release's steps are the code's; the device must take 0 as its
+    # release, and no file can name the steps.
+    ("otgw.yaml", "behaviour.setpoint.zero_releases", False, dt.RELEASE_NEEDS_ZERO),
+    ("otgw.yaml", "behaviour.hand_back.steps", ["cs_0", "ch_1"], "not a valid option"),
+    # Only the read-back confirms; a gateway's is its own.
+    ("esphome_opentherm.yaml", "behaviour.hand_back.confirmed_by", "none",
+     dt.CONFIRMATION_NEEDS_READ_BACK),
+    ("otgw.yaml", "behaviour.hand_back.confirmed_by", "entity_read_back",
+     dt.MECHANISM_NOT_FOR_TRANSPORT),
+    # The gateway's lowest lapsing setpoint never above the lowest water temperature.
+    ("otgw.yaml", "behaviour.setpoint.min_c", 12, dt.MIN_ABOVE_LOWEST_WATER),
+]  # fmt: skip
+
+
+@pytest.mark.parametrize(("name", "where", "value", "rule"), SAFETY_REFUSED)
+def test_a_shipped_file_that_breaks_a_safety_rule_is_refused(
+    name: str, where: str, value: Any, rule: str
+) -> None:
+    """T6: the safety rules stay in the code, and refuse a file that breaks one — the loader
+    leaves it out, so its connection monitors only (T4)."""
+    with pytest.raises(loader.TemplateError, match=rule):
+        loader.check_template(_changed(name, set_at(where, value)), name)
+
+
+_INSTALLATION = Installation(Boiler(BoilerClass.FLOW_SETPOINT), (Circuit("main"),))
+# The writable entity's answers, with no heating switch: "off" is a low setpoint.
+_ENTITY = {
+    "write_path": "entity",
+    "setpoint_entity": "number.boiler_setpoint",
+    "write_type": "expiring",
+    "confirmed_entity": "sensor.boiler_setpoint",
+    "topology": "virtual",
+    "hand_back": "timeout",
+}
+
+
+def _control(connection: Connection, **data: Any) -> ControlOptions:
+    return parse_control(
+        {**_ENTITY, **data},
+        _INSTALLATION,
+        None,
+        connection=connection,
+        control_mode=ControlMode.FULL,
+    )
+
+
+def test_the_devices_own_off_follows_its_file() -> None:
+    """T6: "off" without a heating switch is the value the device's file gives — EMS-ESP's 0
+    made 5 here —, not the option, in control and in the form alike; with a switch, the
+    switch."""
+    use_changed_file("ems_esp.yaml", set_at("behaviour.ch.off_setpoint_c", 5))
+    control = _control(Connection.EMS_ESP)
+    assert (control.loop.ch_writes, control.loop.off_setpoint) == (False, 5.0)
+    assert off_as_low_setpoint_allowed(control)
+    assert flow.fixed_off({"boiler": {"connection": "ems_esp"}, "control": _ENTITY})
+    switch = _control(Connection.EMS_ESP, ch_entity="switch.boiler_heating", ch_write_type="held")
+    assert switch.loop.ch_writes
+    assert switch.loop.off_setpoint == CONTROL_DEFAULTS["off_setpoint"]
+
+
+@pytest.mark.parametrize(("write_type", "allowed"), [("expiring", True), ("held", False)])
+def test_another_device_stops_heating_by_its_own_setpoint_where_its_file_says(
+    write_type: str, allowed: bool
+) -> None:
+    """T6: a device whose file says its own low setpoint stops heating, and that it falls back
+    by itself, controls without a heating switch — only with its setpoint declared expiring
+    (decision 11's rule, the code's). With the shipped file it needs a heating switch."""
+    assert "no_heating_switch" in config_blockers(_control(Connection.OTHER_ENTITY), _INSTALLATION)
+    setpoint = {"write_type": "expiring", "fixed": True, "expires_after_s": 60,
+                "repeat_every_s": 30}  # fmt: skip
+    ch = {"write_type": "unknown", "off_method": "setpoint", "off_setpoint_c": 3,
+          "falls_back_s": 60}  # fmt: skip
+    use_changed_file(
+        "other_entity.yaml",
+        lambda data: data["behaviour"].update(setpoint=setpoint, ch=ch),
+    )
+    control = _control(Connection.OTHER_ENTITY, write_type=write_type)
+    assert control.loop.off_setpoint == 3.0
+    assert off_as_low_setpoint_allowed(control) is allowed
+    blocked = "no_heating_switch" in config_blockers(control, _INSTALLATION)
+    assert blocked is not allowed
+
+
+def test_a_cleared_device_timeout_is_the_shortest_whatever_the_file() -> None:
+    """The first half of T5 left it to T6: the form suggests the device file's timeout; a field
+    the user cleared reads as the code's shortest, 1 min, whatever the file says — a release
+    is judged no later than any device lets go, so a failed hand-back is told rather too early
+    than too late (decision 5 of 0.2.3)."""
+    use_changed_file("ems_esp.yaml", set_at("behaviour.hand_back.timeout_s", 600))
+    form = connection_form(Connection.EMS_ESP)
+    assert form is not None
+    assert flow._hand_back_timeout_default(form) == 10.0
+    assert _control(Connection.EMS_ESP).hand_back_timeout_s == DEVICE_TIMEOUT_DEFAULT_S == 60.0
+    entered = _control(Connection.EMS_ESP, hand_back_timeout_min=10)
+    assert entered.hand_back_timeout_s == 600.0
+
+
+@pytest.mark.parametrize(
+    ("kind", "blocker"),
+    [("on_off", "thermostat_on_off"), ("unknown", "thermostat_kind_dont_know"),
+     (None, "thermostat_kind_unknown"), ("none", None)],
+)  # fmt: skip
+@pytest.mark.parametrize("connection", [Connection.OPENTHERM_GW, Connection.OTGW_MQTT])
+def test_the_gateway_flag_blocks_on_off_terminals(
+    connection: Connection, kind: str | None, blocker: str | None
+) -> None:
+    """T6: the gateways stop heating by their flag (their file's), which the gateway keeps
+    through the release's lapse: an on/off contact on the thermostat terminals, "I don't know"
+    or no answer blocks control (decision 1)."""
+    assert safety_for(connection, _path(connection)).off_method == "gateway_flag"
+    data = {"write_path": connection.value, "topology": "gateway_standalone"}
+    if kind is not None:
+        data["thermostat_kind"] = kind
+    control = parse_control(
+        data, _INSTALLATION, None, connection=connection, control_mode=ControlMode.FULL
+    )
+    blockers = config_blockers(control, _INSTALLATION)
+    kinds = {"thermostat_on_off", "thermostat_kind_dont_know", "thermostat_kind_unknown"}
+    assert kinds & set(blockers) == ({blocker} if blocker else set())
+
+
+def test_the_write_paths_own_safety_stands_in() -> None:
+    """T6: where no checked file gives the stored write path — an entry stored before the
+    connection question, a path left from another connection, a connection no checked file
+    gives —, control runs with the path's own mechanisms, so a hand-back owed goes out, and is
+    judged, through the path the boiler was taken with. Nothing without a path."""
+    gateway = PATH_SAFETY[WritePath.OPENTHERM_GW]
+    assert safety_for(None, WritePath.OPENTHERM_GW) == gateway
+    assert safety_for(Connection.EMS_ESP, WritePath.OPENTHERM_GW) == gateway
+    assert safety_for(Connection.EMS_ESP, "bus") == ConnectionSafety()
+    assert safety_for(Connection.EMS_ESP, None) == ConnectionSafety()
+    use_device_files({})
+    assert safety_for(Connection.EMS_ESP, WritePath.ENTITY) == PATH_SAFETY[WritePath.ENTITY]
+    assert safety_for(Connection.OPENTHERM_GW, "opentherm_gw") == gateway
+    stored = ControlOptions(connection=Connection.OTGW_MQTT, write_path=WritePath.OTGW_MQTT)
+    assert gateway_read_back_confirms(stored)
+    assert gateway_release_hands_back(stored)
+    assert gateway_floor(stored) == OTGW_MIN_SETPOINT
+    control = _control(Connection.EMS_ESP)
+    assert control.loop.off_setpoint == CONTROL_DEFAULTS["off_setpoint"]  # not its own 0
+    assert not off_as_low_setpoint_allowed(control)
 
 
 # --- Writing (the plan's T7) --------------------------------------------------------------------

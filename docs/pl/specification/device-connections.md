@@ -6,10 +6,12 @@ Status: aktualny. **Wtyczka używa tych plików w części.** Czyta je i sprawdz
 z nich to, co potrafi każde połączenie: jego tryby sterowania, klasę kotła, topologie i ścieżkę
 zapisu. Formularze biorą z nich to, o co pytają, i to, co podpowiadają: pola interfejsu, typy
 zapisu i oddanie kotła dla zapisywalnej encji, pola do zaznaczenia, podpowiedź w kroku sygnałów
-i encje podpowiadane w panelach sygnałów. Ustawienia bezpieczeństwa, zapis i odczyty wciąż biorą
-te same fakty z jej kodu, a test pilnuje, by każdy plik był z nimi zgodny. Ten dokument pokazuje
-pliki urządzenie po urządzeniu ([plan](../../en/development/plans/plan-device-templates-2.md)).
-Nazwy i wartości są po angielsku w każdym języku.
+i encje podpowiadane w panelach sygnałów. Sterowanie bierze z nich też ustawienia
+bezpieczeństwa: jak wyłączane jest grzanie, najniższą nastawę, która wygasa, jak kocioł jest
+oddawany i co to potwierdza. Zapis i odczyty wciąż biorą te same fakty z jej kodu, a test pilnuje,
+by każdy plik był z nimi zgodny. Ten dokument pokazuje pliki urządzenie po urządzeniu
+([plan](../../en/development/plans/plan-device-templates-2.md)). Nazwy i wartości są po angielsku
+w każdym języku.
 
 ## 1. Trzy warstwy
 
@@ -45,7 +47,23 @@ Te zasady zostają w kodzie i obowiązują bez względu na treść pliku:
 
 - nic nie trafia do stałej pamięci kotła, a nieznany typ zapisu nie jest zapisywany;
 - oddanie przez limit czasu wymaga nastawy, która wygasa;
-- „wyłączenie” niską nastawą tylko tam, gdzie urządzenie samo wraca do swojego sterowania;
+- „wyłączenie” niską nastawą tylko tam, gdzie urządzenie samo wraca do swojego sterowania
+  (`falls_back_s`), a jego nastawa wygasa. Wraca nie później, niż nastawa wygaśnie
+  (`expires_after_s`), a to „wyłącz” jest poniżej 10 °C, poniżej każdej wody, o którą sterowanie
+  prosi przy grzaniu;
+- każdy mechanizm tylko z tym zapisem, który go ma: bramka wyłącza grzanie swoją flagą, oddaje
+  kocioł swoim zwolnieniem, a potwierdza to jej własny odczyt zwrotny; encja i przekaźnik nigdy
+  nie używają mechanizmów bramki;
+- flaga bramki jako „wyłącz” wymaga zwolnienia bramki i pytania o zaciski termostatu: styk
+  włącz/wyłącz na nich albo „nie wiem” blokuje sterowanie;
+- zwolnienie bramki zawsze wysyła `CH=1` przed `CS=0`. Kolejność jest w kodzie: plik nie może
+  wymienić kroków, a urządzenie z takim zwolnieniem musi traktować 0 jako zwolnienie
+  (`zero_releases`);
+- oddanie kotła potwierdza tylko odczyt zwrotny, nigdy odpowiedź na polecenie: droga, która
+  steruje, musi go wskazać;
+- bramka nigdy nie dostaje nadpisania między 0 a 8 °C, bo takie nigdy by nie wygasło. Plik może
+  podnieść tę najniższą wartość (`min_c`) do 10 °C, najniższej temperatury wody, jaką sterowanie
+  może utrzymać, ale nigdy jej nie obniży;
 - limity temperatury wody i strażnicy zapisu nie są parametrami;
 - **nic nie jest zapisywane przez usługę w chmurze** ([rozdział 6](#6-wi-fi-i-chmura));
 - wtyczka nigdy nie zapisuje ciepłej wody przez połączenie (`dhw.write` to zawsze `none`): jej
@@ -56,7 +74,8 @@ Plik, który nie przejdzie sprawdzenia, zostawia to połączenie w samym monitor
 naprawy w Home Assistancie wskazuje ten plik. Tak samo jest z połączeniem, którego nie daje żaden
 plik albo dają je dwa pliki, i ze startem, przy którym nie dało się przeczytać plików. Sterowanie
 nie jest wtedy dostępne dla tego połączenia, a włączenie go jest odrzucane z podaniem powodu. Tam,
-gdzie sterowanie działało, oddaje kocioł. Formularz interfejsu nie pyta wtedy o żadne własne pole
+gdzie sterowanie działało, oddaje kocioł tą drogą, którą go przejęło, i z jej własnymi
+ustawieniami bezpieczeństwa. Formularz interfejsu nie pyta wtedy o żadne własne pole
 tego połączenia, a zapisane wcześniej tematy zostają. Trwa to, dopóki aktualizacja wtyczki nie
 przyniesie pliku, który przejdzie sprawdzenie. Instalacja zapisana przed pytaniem o połączenie nie
 ma połączenia i działa jak dotąd.
@@ -84,14 +103,14 @@ go nie podaje.
 | `setpoint.write_type`, `ch.write_type` | `expiring`, `held`, `unknown` | jak urządzenie trzyma zapisaną wartość; `unknown`: deklaruje to użytkownik, a do tego czasu nic nie jest zapisywane. Sprawdzenie odrzuca `persistent` (trzymane w pamięci kotła). Od tej wartości zaczyna formularz zapisywalnej encji |
 | `setpoint.fixed`, `ch.fixed` | `true`, `false`; pominięte: `false` | `true`: typ zapisu ustala urządzenie, więc formularz o niego nie pyta. Tylko przy `expiring` albo `held` |
 | `setpoint.expires_after_s`, `repeat_every_s` (także w `ch`) | liczby | kiedy wartość wygasa i jak często jest powtarzana. Wygasająca wartość jest powtarzana co najmniej dwa razy, zanim wygaśnie |
-| `setpoint.min_c` | liczba | najniższa wartość, którą urządzenie traktuje jako wygasającą |
+| `setpoint.min_c` | liczba | najniższa wartość, którą urządzenie traktuje jako wygasającą; najwyżej 10 °C. Bramka nigdy nie dostaje mniej niż 8 °C, cokolwiek mówi plik |
 | `setpoint.zero_releases` | `true`, `false`; pominięte: `false` | `true`: 0 zwalnia nadpisanie w urządzeniu. Tylko przy wygasającej nastawie i z `min_c` |
 | `ch.off_method` | `switch`, `gateway_flag`, `setpoint`, `relay` | jak wyłączane jest grzanie |
-| `ch.off_setpoint_c` | liczba | wartość oznaczająca „wyłącz” przy `off_method: setpoint` |
-| `ch.falls_back_s` | liczba | urządzenie samo wraca do swojego sterowania w tym czasie. Tylko z tym polem i przy wygasającej nastawie „wyłącz” może być nastawą |
-| `hand_back.method` | `value`, `timeout`, `switch`, `gateway_release`, `relay_rest` | jak kocioł jest oddawany. Od tej metody zaczyna formularz zapisywalnej encji |
-| `hand_back.timeout_s` | liczba | jak długo czeka metoda `timeout`, w granicach z kodu. Formularz zapisywalnej encji podsuwa go w pełnych minutach, zaokrąglony w dół |
-| `hand_back.confirmed_by` | `separate_read_back`, `entity_read_back`, `relay_state`, `none` | co pokazuje, że kocioł został oddany: własny odczyt zwrotny bramki, przy którym liczy się też żądanie termostatu; odczyt zwrotny encji wskazanej przez użytkownika; własny stan przekaźnika; nic |
+| `ch.off_setpoint_c` | liczba | wartość oznaczająca „wyłącz” przy `off_method: setpoint`; poniżej 10 °C |
+| `ch.falls_back_s` | liczba | urządzenie samo wraca do swojego sterowania w tym czasie, najwyżej w `expires_after_s` nastawy. Tylko z tym polem i przy wygasającej nastawie „wyłącz” może być nastawą |
+| `hand_back.method` | `value`, `timeout`, `switch`, `gateway_release`, `relay_rest` | jak kocioł jest oddawany. Od tej metody zaczyna formularz zapisywalnej encji. `gateway_release` tylko z `zero_releases` |
+| `hand_back.timeout_s` | liczba | jak długo czeka metoda `timeout`, w granicach z kodu. Formularz zapisywalnej encji podsuwa go w pełnych minutach, zaokrąglony w dół. Pole wyczyszczone przez użytkownika liczy się jako najkrótszy czas z kodu, 1 minuta, cokolwiek mówi plik: nieudane oddanie kotła jest wtedy zgłaszane raczej za wcześnie niż za późno |
+| `hand_back.confirmed_by` | `separate_read_back`, `entity_read_back`, `relay_state`, `none` | co pokazuje, że kocioł został oddany: własny odczyt zwrotny bramki, przy którym liczy się też żądanie termostatu; odczyt zwrotny encji wskazanej przez użytkownika; własny stan przekaźnika; nic, tylko na drodze, która nie steruje |
 | `on_ha_stop.effect` | `setpoint_lapses`, `held_until_restart`, `stays`, `unknown` | co się dzieje, gdy Home Assistant stanie |
 | `on_ha_stop.within_s` | liczba | jak szybko, domyślnie |
 | `dhw.write` | `none` | wtyczka nigdy nie zapisuje ciepłej wody przez połączenie |

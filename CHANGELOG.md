@@ -34,6 +34,17 @@ are GitHub pre-releases.
   Gateway's own, and the OTGW firmware's by the MQTT topics the plugin listens to. With the files
   that come with the plugin nothing changes; where no checked file describes the connection,
   nothing is suggested.
+- **Control takes its safety settings from the device file too:** how heating stops ("off" as
+  the device's own low setpoint, as EMS-ESP's 0, only where the file says the device falls back by
+  itself), the lowest override a gateway takes as one that lapses, how the boiler is handed back
+  and what confirms it. The rules that keep these safe stay in the plugin and refuse a file that
+  breaks them: each way of stopping heating and handing back works only with the connection that
+  has it; the gateway's release always sends heating on before it lets go; only a read-back
+  confirms a hand-back; a gateway never gets an override below 8 °C that would never lapse; a
+  device's own "off" setpoint is below 10 °C, and the device leaves it by itself no later than
+  its setpoint lapses. With
+  the files that come with the plugin nothing changes. Where no checked file describes the
+  connection, a hand-back still owed goes out, and is judged, the way the boiler was taken.
 - **The rooms' wait for the boiler** leaves out VT's activation delay at the start of each wait:
   VT always waits that long before it starts the boiler, so that much is VT's, not the room's. The
   VT thresholds tile names the delay when it is above 0; the diagnostics show it.

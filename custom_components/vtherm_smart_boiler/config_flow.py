@@ -157,6 +157,7 @@ from .control_config import (
     off_too_close_to_lowest,
     own_room_controller_offered,
     parse_thermostat_kind,
+    safety_for,
     vt_helper_valid,
     with_boiler_inputs,
     write_ignored_offered,
@@ -677,7 +678,9 @@ def off_setpoint_shown(options: Mapping[str, Any]) -> bool:
         return hand_back_value_problem(dict(options), "off_setpoint_near_hand_back_value")
     # The path as control will run it, where the connection decides it and none is stored yet.
     control = {**_mapping(options.get(CONTROL)), "write_path": path}
-    return not fixed_off({**options, CONTROL: control}) and not heating_writes(control)
+    return not fixed_off({**options, CONTROL: control}) and not heating_writes(
+        control, stored_connection(options)
+    )
 
 
 def mode_schema(
@@ -3050,15 +3053,14 @@ def control_of(options: dict[str, Any]) -> ControlOptions | None:
 
 
 def fixed_off(options: Mapping[str, Any]) -> bool:
-    """EMS-ESP without a heating switch: "off" is its own setpoint 0 (I6, decision 4), not the
-    option — neither asked nor checked."""
+    """Without a heating switch, "off" is the device's own low setpoint where its file gives one
+    (T6) — EMS-ESP's 0 (I6, decision 4) —, not the option: neither asked nor checked."""
     control = options.get(CONTROL)
-    return (
-        stored_connection(options) is Connection.EMS_ESP
-        and isinstance(control, Mapping)
-        and control.get("write_path") == WritePath.ENTITY
-        and not heating_writes(control)
-    )
+    if not isinstance(control, Mapping):
+        return False
+    connection = stored_connection(options)
+    own = safety_for(connection, control.get("write_path")).own_off_setpoint
+    return own is not None and not heating_writes(control, connection)
 
 
 def off_too_close_in(options: Mapping[str, Any], hard_min: float | None = None) -> bool:
@@ -3069,7 +3071,7 @@ def off_too_close_in(options: Mapping[str, Any], hard_min: float | None = None) 
     control = options.get(CONTROL)
     if not isinstance(control, Mapping) or not control.get("write_path"):
         return False
-    if heating_writes(control) or fixed_off(options):
+    if heating_writes(control, stored_connection(options)) or fixed_off(options):
         return False
     try:
         off = float(control.get("off_setpoint", CONTROL_DEFAULTS["off_setpoint"]))
@@ -3743,7 +3745,7 @@ class _Steps:
         control = _mapping(self.options.get(CONTROL))
         off = float(user_input[OFF_SETPOINT])
         hard_min = float(control.get("hard_min", CONTROL_DEFAULTS["hard_min"]))
-        as_setpoint = not heating_writes(control)
+        as_setpoint = not heating_writes(control, stored_connection(self.options))
         if as_setpoint and _outside(off, self._setpoint_bounds()):
             return {OFF_SETPOINT: "off_setpoint_outside_entity_range"}
         if as_setpoint and off_too_close_to_lowest(off, hard_min):
