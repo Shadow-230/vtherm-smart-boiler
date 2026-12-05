@@ -30,6 +30,7 @@ from custom_components.vtherm_smart_boiler.control_config import (
     connection_write_path,
     fixed_keys,
     form_from_file,
+    heating_writes,
     parse_control,
     technology_missing,
     use_device_files,
@@ -2884,8 +2885,9 @@ EMS_ESP = ENTITY | {"write_type": "expiring", "hand_back": "timeout"}
     [
         # EMS-ESP's "Force Heating Off": setpoint 0, expiring — no heating switch needed.
         ({}, Connection.EMS_ESP, True),
-        # Only with the setpoint lapsing: a held 0 would stay when Home Assistant stops.
-        ({"write_type": "held", "hand_back": "value"}, Connection.EMS_ESP, False),
+        # A "held" stored earlier (another connection's) runs as the expiring type EMS-ESP's
+        # file fixes: lifted all the same (the case of a held setpoint is the test below).
+        ({"write_type": "held"}, Connection.EMS_ESP, True),
         # Decision 11 holds everywhere else.
         ({}, Connection.ESPHOME, False),
         ({}, Connection.OTHER_ENTITY, False),
@@ -2915,6 +2917,93 @@ def test_ems_esp_with_a_heating_switch_uses_it() -> None:
     control = parse_control(data, RADIATORS, None, connection=Connection.EMS_ESP)
     assert control.loop.ch_writes
     assert control.loop.off_setpoint == 10.0  # the default, unused with a switch
+
+
+def _ems_esp_fixing_nothing() -> None:
+    """The run's files, EMS-ESP's form fixing no write type, as a file without ``fixed`` would."""
+    kept = {c: a for c in Connection if (a := connection_abilities(c)) is not None}
+    ems = kept[Connection.EMS_ESP]
+    kept[Connection.EMS_ESP] = replace(ems, form=replace(ems.form, fixed=()))
+    use_device_files(kept)
+
+
+def test_off_as_setpoint_zero_needs_the_setpoint_lapsing() -> None:
+    """Decision 4's condition, where no file fixes the setpoint's type: a held 0 would stay when
+    Home Assistant stops, so control without a heating switch stays blocked."""
+    _ems_esp_fixing_nothing()
+    data = EMS_ESP | {"write_type": "held", "hand_back": "value"}
+    control = parse_control(data, RADIATORS, None, connection=Connection.EMS_ESP)
+    assert control.write_type is WriteType.HELD  # nothing fixed: the type stored stays
+    assert "no_heating_switch" in config_blockers(control, RADIATORS)
+
+
+@pytest.mark.parametrize(
+    ("connection", "stored", "runs"),
+    [
+        # EMS-ESP fixes its setpoint as expiring: a "held" kept from "another entity" runs as
+        # expiring. Its heating switch it does not fix: the type stored stays.
+        (Connection.EMS_ESP, ("held", "held"), ("expiring", "held")),
+        (Connection.EMS_ESP, ("expiring", "expiring"), ("expiring", "expiring")),
+        # ESPHome holds both: whatever was stored, both run as held.
+        (Connection.ESPHOME, ("expiring", "expiring"), ("held", "held")),
+        (Connection.ESPHOME, ("unknown", "unknown"), ("held", "held")),
+        # "Another entity" fixes none: the user's answers stand.
+        (Connection.OTHER_ENTITY, ("held", "expiring"), ("held", "expiring")),
+        # An entry stored before the connection question: as stored.
+        (None, ("expiring", "held"), ("expiring", "held")),
+    ],
+)
+def test_a_write_type_the_device_file_fixes_wins_over_the_stored_one(
+    connection: Connection | None, stored: tuple[str, str], runs: tuple[str, str]
+) -> None:
+    """T5 with the bug found writing J4's N9 (T9): the form never asks a write type the
+    connection's file fixes, so one stored earlier — under another connection — was kept and
+    control ran with it. The file's type wins at run time, with no save; a type it does not fix
+    stays as stored."""
+    data = ENTITY | {
+        "ch_entity": "switch.heat",
+        "write_type": stored[0],
+        "ch_write_type": stored[1],
+    }
+    control = parse_control(data, RADIATORS, None, connection=connection)
+    assert (control.write_type.value, control.ch_write_type.value) == runs
+    loop = control.loop
+    assert (loop.setpoint_guard.write_type.value, loop.switch_guard.write_type.value) == runs
+    assert heating_writes(data, connection) is (runs[1] != "unknown")
+
+
+def test_ems_esp_runs_its_setpoint_as_expiring_whatever_was_stored() -> None:
+    """The bug found writing J4's N9 (T9): an entry switched from "another entity" to EMS-ESP
+    kept its "held" setpoint and ran with it — the timeout hand-back refused, the setpoint
+    refreshed only every 5 minutes while EMS-ESP drops it after about one. Now the file's
+    expiring type wins at once: repeated every 30 s, the timeout hand-back allowed."""
+    data = EMS_ESP | {"write_type": "held"}
+    signals = (Signal.FLAME, Signal.FLOW)
+    control = parse_control(data, RADIATORS, None, connection=Connection.EMS_ESP)
+    guard = control.loop.setpoint_guard
+    assert (guard.write_type, guard.keepalive_s) == (WriteType.EXPIRING, 30.0)
+    assert config_blockers(control, RADIATORS, signals=signals) == []
+    # The same stored answers where no file fixes the type: what the bug ran with.
+    _ems_esp_fixing_nothing()
+    held = parse_control(data, RADIATORS, None, connection=Connection.EMS_ESP)
+    guard = held.loop.setpoint_guard
+    assert (guard.write_type, guard.refresh_s) == (WriteType.HELD, 300.0)
+    assert "timeout_needs_expiring_writes" in config_blockers(held, RADIATORS, signals=signals)
+
+
+def test_a_saved_choice_that_does_not_fit_the_fixed_type_blocks_control() -> None:
+    """The other way round: a timeout hand-back saved under "another entity" with an expiring
+    setpoint, the connection then ESPHome, whose values are held — control is blocked and says
+    why, as the form refuses it: a held value would never go back by itself."""
+    data = ENTITY | {
+        "write_type": "expiring",
+        "ch_entity": "switch.heat",
+        "ch_write_type": "expiring",
+        "hand_back": "timeout",
+    }
+    control = parse_control(data, RADIATORS, None, connection=Connection.ESPHOME)
+    assert control.write_type is WriteType.HELD
+    assert "timeout_needs_expiring_writes" in config_blockers(control, RADIATORS)
 
 
 # --- T5: what the forms take from a connection's device file ------------------------------

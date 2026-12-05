@@ -965,16 +965,10 @@ async def _device_file(r: Run, device: str, **data: Any) -> dict[str, Any]:
     return shown
 
 
-async def _connected_as(
-    r: Run, connection: str, control: dict[str, Any], before: dict[str, Any] | None = None
-) -> None:
+async def _connected_as(r: Run, connection: str, control: dict[str, Any]) -> None:
     """The entry set up for ``connection`` through its forms: "Boiler connection", "Boiler
-    interface" with what it shows, and the control device with ``control``. ``before``: the
-    control device's answers first, under the connection the entry has now — a write type the
-    new connection fixes is not asked there, and the one stored is kept (``fixed_write_types``:
-    "a value stored earlier is kept")."""
-    if before:
-        await options_walk(r, {"control_entity": before})
+    interface" with what it shows, and the control device with ``control`` — a write type the
+    connection fixes is not asked there, and the device's wins over the one stored."""
     d = await options_walk(
         r,
         {"connection": {"connection": connection}, "interface": {}, "control_entity": control},
@@ -1043,14 +1037,8 @@ async def N9(r: Run):
     try:
         shown = await _device_file(r, EMS_ESP_FILE)
         lapse, off = float(shown["expires_after_s"]), float(shown["off_setpoint"])
-        # EMS-ESP's file fixes the setpoint as expiring, but the base's "held" would be kept:
-        # declared expiring first, as "another entity" asks it.
-        await _connected_as(
-            r,
-            "ems_esp",
-            {"ch_entity": None, "hand_back": "timeout"},
-            before={"write_type": "expiring"},
-        )
+        # The base's "held" setpoint gives way to the expiring type EMS-ESP's file fixes.
+        await _connected_as(r, "ems_esp", {"ch_entity": None, "hand_back": "timeout"})
         await rooms_call(r, True)
         t_on = time.time()
         await r.switch(True)

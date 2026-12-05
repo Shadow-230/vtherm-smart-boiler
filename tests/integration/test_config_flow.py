@@ -5765,6 +5765,56 @@ async def test_the_writable_entity_step_offers_what_the_connection_does(
     assert set(stored) == fixed  # each fixed one stored: the connection's value
 
 
+async def test_a_switch_to_ems_esp_runs_and_saves_its_fixed_write_type(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    """The bug found writing J4's N9 (T9): set up as "another entity" with a held setpoint, then
+    switched to EMS-ESP, whose file fixes its setpoint as expiring — the form does not ask it.
+    Control runs it as expiring at once, before any save; the form takes the timeout hand-back
+    and the save stores the file's type. A type the file does not fix — the heating switch's —
+    stays as stored."""
+    from custom_components.vtherm_smart_boiler.config_flow import apply_control_details
+    from custom_components.vtherm_smart_boiler.core.guards import WriteType
+
+    hass.states.async_set("sensor.read_back", "40", {"unit_of_measurement": "°C"})
+    hass.states.async_set("number.flow", "40", {"unit_of_measurement": "°C", "min": 0, "max": 90})
+    entry_id = await create_entry(hass, entities, "simple", ("living",), panels=True)
+    await answer_panels(hass, entry_id, "other_entity")
+    path = {"write_path": "entity", "topology": "virtual", "confirmed_entity": "sensor.read_back"}
+    held = {
+        "setpoint_entity": "number.flow",
+        "write_type": "held",
+        "hand_back": "value",
+        "hand_back_value": 30,  # far from EMS-ESP's "off", its setpoint 0
+        "hand_back_value_effect": "own_control",
+    }
+    curve, alarms = {"hard_min": 20}, {"write_ignored": "info"}
+    result = await open_control(hass, entry_id)
+    for answer in (path, held, curve, alarms):
+        result = await options_step(hass, result, answer)
+    assert result["type"] is FlowResultType.CREATE_ENTRY, result
+    entry = hass.config_entries.async_get_entry(entry_id)
+    assert entry is not None
+    assert entry.options["control"]["write_type"] == "held"
+    await answer_panels(hass, entry_id, "ems_esp", confirm=True)
+    assert entry.options["control"]["write_type"] == "held"  # not asked: still stored
+    guard = EntryConfig.from_options(dict(entry.options)).control.loop.setpoint_guard
+    assert (guard.write_type, guard.keepalive_s) == (WriteType.EXPIRING, 30.0)
+    result = await open_control(hass, entry_id)
+    timeout = {"setpoint_entity": "number.flow", "hand_back": "timeout"}
+    for answer in (path, timeout, curve, alarms):
+        result = await options_step(hass, result, answer)
+        assert not result.get("errors"), result["errors"]
+    assert result["type"] is FlowResultType.CREATE_ENTRY, result
+    assert entry.options["control"]["write_type"] == "expiring"
+    assert entry.options["control"]["hand_back"] == "timeout"
+    options = copy.deepcopy(dict(entry.options))
+    options["control"] |= {"write_type": "held", "ch_write_type": "held"}
+    apply_control_details(options, {"setpoint_entity": "number.flow", "hand_back": "timeout"})
+    stored = {k: options["control"][k] for k in ("write_type", "ch_write_type")}
+    assert stored == {"write_type": "expiring", "ch_write_type": "held"}
+
+
 async def test_ems_esp_without_a_heating_switch_does_not_ask_for_off(
     hass: HomeAssistant, entities: dict[str, str]
 ) -> None:
