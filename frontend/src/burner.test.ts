@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { histogram, minutesOf, recentBurns, veryShortShare, type BurnInfo } from "./burner";
+import { dayFigures, histogram, minutesOf, recentBurns, veryShortShare, type BurnInfo } from "./burner";
+import { daysIn } from "./range";
 
 const burn = (start: number, minutes: number, kind: BurnInfo["kind"] = "ch"): BurnInfo => ({
   start, end: start + minutes * 60, kind, start_seen: true, end_seen: true,
@@ -50,3 +51,36 @@ describe("the share under 3 minutes (I13.5)", () => {
     expect(veryShortShare(sensor({}))).toBeNull();
   });
 });
+
+describe("the days of several (I18.4)", () => {
+  const at = (iso: string) => Date.parse(iso);
+  const window = { start: at("2026-12-02T00:00:00Z"), end: at("2026-12-05T10:00:00Z"), live: true };
+  const days = daysIn(window, "UTC");
+  const stored = (iso: string, starts: number, short: number, burnS: number) => ({
+    start: at(iso) / 1000, end: at(iso) / 1000 + 86400, starts, short_burns: short, burn_s: burnS,
+  });
+
+  it("takes each past day from its summary, by its date, and today from its burns so far", () => {
+    const figures = dayFigures(
+      days,
+      // Oldest first as the plugin answers; one day the plugin kept no summary of.
+      [stored("2026-12-01T00:00:00Z", 99, 9, 9999), stored("2026-12-02T00:00:00Z", 24, 6, 24 * 900), stored("2026-12-04T00:00:00Z", 0, 0, 0)],
+      { at: 0, burns: [], heating: { starts: 5, complete_burns: 4, short_burns: 1, very_short_burns: 0, burn_s: 3000 } },
+      "2026-12-05",
+      "UTC",
+    );
+    expect(figures).toEqual([
+      { date: "2026-12-02", start: at("2026-12-02T00:00:00Z"), today: false, starts: 24, short: 6, meanMin: 15 },
+      { date: "2026-12-03", start: at("2026-12-03T00:00:00Z"), today: false, starts: null, short: null, meanMin: null },
+      // No start: no mean burn.
+      { date: "2026-12-04", start: at("2026-12-04T00:00:00Z"), today: false, starts: 0, short: 0, meanMin: null },
+      { date: "2026-12-05", start: at("2026-12-05T00:00:00Z"), today: true, starts: 5, short: 1, meanMin: 10 },
+    ]);
+  });
+
+  it("knows nothing of today before its burns are read", () => {
+    const figures = dayFigures(days, [], null, "2026-12-05", "UTC");
+    expect(figures.at(-1)).toMatchObject({ today: true, starts: null, short: null, meanMin: null });
+  });
+});
+

@@ -2,7 +2,8 @@
 (``docs/en/development/plans/plan-0.2-i10.md``, I10.2, I10.4 and I10.6).
 
 Read-only, for any signed-in user: the installation as the settings describe it, the curve's
-points with the settings' own checks, the daily summaries, the monitor's burns, the journal and
+points with the settings' own checks, the daily summaries, the monitor's burns — of its last
+analysis, or of a window of the page's own within the history (I18.1) —, the journal and
 the boiler's hot-water charges (I14.20) and the built-in "heat now" (I14.21); with the
 installation, the rooms that cannot call the boiler by themselves (I16.3).
 Two writes, for an administrator
@@ -18,6 +19,7 @@ registered once per run of Home Assistant — one cannot be taken back.
 from __future__ import annotations
 
 import math
+from collections.abc import Iterable
 from contextlib import suppress
 from dataclasses import asdict, replace
 from typing import TYPE_CHECKING, Any
@@ -50,7 +52,8 @@ from .control_config import curve_problems, lowest_above_max
 from .core.building import MIN_FIT_DAYS, MIN_OUTDOOR_SPREAD_K
 from .core.curve import curve_of, slope_of
 from .core.curve_view import curve_points
-from .core.daily import DAY
+from .core.cycles import ClassifiedBurn
+from .core.daily import DAY, burn_search, summarize_window
 from .core.hot_water import (
     MIN_CHARGES,
     Charge,
@@ -68,6 +71,7 @@ from .core.signature import Signature, SignatureFit, energy_signature
 from .core.weekly import weekly_use
 from .feature_manager import reload_needed
 from .panel import served_version
+from .sensor import burner_metrics
 from .units import system_unit
 
 if TYPE_CHECKING:
@@ -80,6 +84,15 @@ INVALID_RANGE = "invalid_range"
 INVALID_CURVE = "invalid_curve"  # the values cannot make a curve at all
 CURVE_KEYS = ("slope", "shift")  # I14.11: the curve as boiler makers set it
 LIMIT_KEYS = ("hard_min", "hard_max")
+# I18.1: why a window of the page's is refused; the page shows each in the user's language.
+WINDOW_REVERSED = "window_reversed"
+WINDOW_TOO_LONG = "window_too_long"
+WINDOW_OUTSIDE = "window_outside"
+WINDOW_REFUSALS = {
+    WINDOW_REVERSED: "The window ends before it starts",
+    WINDOW_TOO_LONG: f"The window is longer than the {HISTORY_DAYS} days the plugin keeps",
+    WINDOW_OUTSIDE: f"The window lies outside the last {HISTORY_DAYS} days the plugin keeps",
+}
 _DATA = f"{DOMAIN}_websocket"
 
 
@@ -418,34 +431,102 @@ def _signature(signature: Signature) -> dict[str, Any]:
     }
 
 
-@websocket_command({vol.Required("type"): f"{DOMAIN}/burns"})
-@callback
-def ws_burns(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+def _burns(burns: Iterable[ClassifiedBurn]) -> list[dict[str, Any]]:
+    return [
+        {
+            "start": classified.burn.start,
+            "end": classified.burn.end,
+            "kind": classified.kind.value,
+            "start_seen": classified.burn.start_seen,
+            "end_seen": classified.burn.end_seen,
+        }
+        for classified in burns
+    ]
+
+
+def history_window(start: float, end: float, now: float) -> tuple[float, float] | str:
+    """I18.1: a window of the page's within the plugin's history — its last ``HISTORY_DAYS``,
+    never past now — or the code it is refused with: one that ends before it starts (or as it
+    starts), one longer than the history, one with no part in it."""
+    floor = now - HISTORY_DAYS * DAY
+    if not (math.isfinite(start) and math.isfinite(end)):
+        return WINDOW_OUTSIDE
+    if end <= start:
+        return WINDOW_REVERSED
+    if end - start > HISTORY_DAYS * DAY:
+        return WINDOW_TOO_LONG
+    if end <= floor or start >= now:
+        return WINDOW_OUTSIDE
+    return max(start, floor), min(end, now)
+
+
+@websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/burns",
+        # I18.1: a window of the page's own, both or neither (Unix times).
+        vol.Inclusive("start", "window"): vol.Coerce(float),
+        vol.Inclusive("end", "window"): vol.Coerce(float),
+    }
+)
+@async_response
+async def ws_burns(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
     """The burns of the monitor's last analysis, as it classified them — heating, hot water or
     unknown — with when that analysis ran: the page draws the monitor's own burns and judges
-    none itself. None before the first analysis."""
+    none itself. None before the first analysis.
+
+    I18.1: with ``start`` and ``end``, the burns of that window instead, worked out now by the
+    monitor's own rules (``core.daily.summarize_window``) on a copy of the history, off the
+    event loop — and with them the window used (within the history, never past now), the
+    heating burns counted as a day's summary counts them and the Burner tab's tiles for it,
+    each as its sensor computes it for the last 24 h (``sensor.burner_metrics``). A window the
+    history cannot hold is refused with its own code (``history_window``)."""
     coordinator = _coordinator(hass)
     if coordinator is None:
         _not_running(connection, msg)
         return
-    analysed = coordinator.analysis
-    if analysed is None:
-        connection.send_result(msg["id"], {"at": None, "burns": []})
+    if "start" not in msg:
+        analysed = coordinator.analysis
+        connection.send_result(
+            msg["id"],
+            {"at": None, "burns": []}
+            if analysed is None
+            else {"at": analysed.at, "burns": _burns(analysed.day.burns)},
+        )
         return
+    now = dt_util.utcnow().timestamp()
+    window = history_window(msg["start"], msg["end"], now)
+    if isinstance(window, str):
+        connection.send_error(msg["id"], window, WINDOW_REFUSALS[window])
+        return
+    start, end = window
+    low, high = burn_search(start, end, now)
+    # Only what the search reads, cut where the analysis cuts its own copy.
+    copy = coordinator.history.copy_window(max(low, now - HISTORY_DAYS * DAY), high)
+    summary = await hass.async_add_executor_job(
+        summarize_window,
+        copy,
+        coordinator.parameters,
+        start,
+        end,
+        coordinator.monitor_options(),
+        now,
+    )
+    heating = summary.heating
     connection.send_result(
         msg["id"],
         {
-            "at": analysed.at,
-            "burns": [
-                {
-                    "start": classified.burn.start,
-                    "end": classified.burn.end,
-                    "kind": classified.kind.value,
-                    "start_seen": classified.burn.start_seen,
-                    "end_seen": classified.burn.end_seen,
-                }
-                for classified in analysed.day.burns
-            ],
+            "at": now,
+            "start": start,
+            "end": end,
+            "burns": _burns(summary.burns),
+            "heating": {
+                "starts": heating.starts,
+                "complete_burns": heating.complete_burns,
+                "short_burns": heating.short_burns,
+                "very_short_burns": heating.very_short_burns,
+                "burn_s": heating.burn_s,
+            },
+            "metrics": burner_metrics(summary),
         },
     )
 

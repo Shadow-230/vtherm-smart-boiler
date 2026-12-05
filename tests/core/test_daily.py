@@ -745,6 +745,76 @@ def test_a_burn_from_the_day_before_does_not_hold_a_day_back() -> None:
     assert day_settled(history, DAY, 2 * DAY, 2 * DAY + 3 * MIN)
 
 
+def test_burns_are_looked_for_beyond_a_window_up_to_what_the_history_knows() -> None:
+    """P-83's margin on each side of a window, cut where the history stops — never before the
+    window's own end."""
+    from custom_components.vtherm_smart_boiler.core.daily import DAY_MARGIN_S, burn_search
+
+    assert burn_search(0, DAY, None) == (-DAY_MARGIN_S, DAY + DAY_MARGIN_S)
+    assert burn_search(0, DAY, 2 * DAY) == (-DAY_MARGIN_S, DAY + DAY_MARGIN_S)
+    assert burn_search(0, DAY, DAY + HOUR) == (-DAY_MARGIN_S, DAY + HOUR)
+    assert burn_search(0, DAY, DAY - HOUR) == (-DAY_MARGIN_S, DAY)
+
+
+def test_a_window_of_a_whole_day_counts_as_that_days_summary() -> None:
+    """I18.1: a window of the page's that is a complete day finds its burns as the day's summary
+    does — the burn across midnight whole, counted in the day it started, its time split at
+    midnight — so the day's counts are its summary's."""
+    from custom_components.vtherm_smart_boiler.core.daily import summarize_window
+    from custom_components.vtherm_smart_boiler.core.monitor import MonitorOptions
+
+    history = midnight_burn()
+    options = MonitorOptions(short_burn_s=31 * MIN)
+    for start, end in ((0, DAY), (DAY, 2 * DAY)):
+        window = summarize_window(history, POWER, start, end, options, known_until=2 * DAY)
+        day = summarize_day(history, POWER, start, end, options, known_until=2 * DAY)
+        heating = window.heating
+        assert (
+            heating.starts,
+            heating.complete_burns,
+            heating.short_burns,
+            heating.very_short_burns,
+        ) == (day.starts, day.complete_burns, day.short_burns, day.very_short_burns)
+        assert heating.burn_s == pytest.approx(day.burn_s)
+    # The next day holds the same burn, whole: it started the day before, seen.
+    [burn] = summarize_window(history, POWER, DAY, 2 * DAY, known_until=2 * DAY).burns
+    assert (burn.burn.start, burn.burn.end) == (DAY - 10 * MIN, DAY + 20 * MIN)
+    assert (burn.burn.start_seen, burn.burn.end_seen) == (True, True)
+
+
+def test_a_window_of_hours_counts_the_burns_that_start_in_it() -> None:
+    """I18.1: three hours of a burn every half hour — six starts, each burn of 10 minutes
+    whole; a burn across either edge of the window is found whole, counted where it starts."""
+    from custom_components.vtherm_smart_boiler.core.daily import summarize_window
+
+    history = cycling(1)
+    # From 6:10 to 9:10: the burn of 6:05 runs across the start, that of 9:05 across the end.
+    start, end = 6 * HOUR + 10 * MIN, 9 * HOUR + 10 * MIN
+    window = summarize_window(history, PARAMETERS, start, end, known_until=DAY)
+    assert window.heating.starts == 6  # 6:35 … 9:05
+    assert window.heating.complete_burns == 6
+    assert window.heating.burn_s == pytest.approx(5 * MIN + 5 * 10 * MIN + 5 * MIN)
+    first, *_middle, last = window.burns
+    assert (first.burn.start, first.burn.end) == (6 * HOUR + 5 * MIN, 6 * HOUR + 15 * MIN)
+    assert (last.burn.start, last.burn.end) == (9 * HOUR + 5 * MIN, 9 * HOUR + 15 * MIN)
+    assert len(window.burns) == 7
+
+
+def test_a_window_is_not_followed_past_what_the_history_knows() -> None:
+    """I18.1, P-83: a window up to now ends its search at now — a burn still running is not
+    taken to last any longer, and its end is not seen."""
+    from custom_components.vtherm_smart_boiler.core.daily import summarize_window
+
+    history = midnight_burn(end_min=None)
+    now = DAY + 3 * MIN
+    window = summarize_window(history, POWER, now - HOUR, now, known_until=now)
+    [burn] = window.burns
+    assert (burn.burn.start, burn.burn.end) == (DAY - 10 * MIN, now)
+    assert (burn.burn.start_seen, burn.burn.end_seen) == (True, False)
+    assert (window.heating.starts, window.heating.complete_burns) == (1, 0)
+    assert window.heating.burn_s == pytest.approx(13 * MIN)
+
+
 WEEK = DiagnosisOptions(min_days=7.0)
 
 

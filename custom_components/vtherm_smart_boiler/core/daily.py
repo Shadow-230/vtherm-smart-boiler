@@ -18,7 +18,8 @@ its hysteresis samples (the drift over weeks). The evidence of 2026-11-30 adds t
 heating burn time at full rate (the fuel each start costs) and the return's time integral over
 the condensing share's basis (the mean return); and its heating per 5 K outdoor band, so the
 diagnosis can weigh each band to a reference season (``core.season``). I16.4 adds its heating
-starts split by their trigger (``core.starts``), shown beside the diagnosis's starts.
+starts split by their trigger (``core.starts``), shown beside the diagnosis's starts. I18.1:
+the Boiler page's own windows find their burns the same way (``summarize_window``).
 """
 
 from __future__ import annotations
@@ -50,7 +51,7 @@ from .metrics import (
     cycle_stats,
     return_stats,
 )
-from .monitor import MonitorOptions, full_rate_s, summarize
+from .monitor import MonitorOptions, MonitorSummary, full_rate_s, summarize
 from .parameters import Estimate, ParameterKey, ParameterSet
 from .season import BandFigures, band_of, banded_load_share, reference_weights, weigh
 from .series import Series, duration_where, time_weighted_mean
@@ -254,6 +255,39 @@ def settings_key(settings: Mapping[str, Any]) -> str:
     return hashlib.sha256(text.encode()).hexdigest()[:16]
 
 
+def burn_search(start: float, end: float, known_until: float | None) -> tuple[float, float]:
+    """Where the burns of ``[start, end)`` are looked for (P-83): ``DAY_MARGIN_S`` on each side,
+    so a burn across an edge is whole, up to ``known_until`` — the moment the history reaches —
+    and never short of ``end``."""
+    until = end + DAY_MARGIN_S
+    if known_until is not None:
+        until = max(end, min(until, known_until))
+    return start - DAY_MARGIN_S, until
+
+
+def summarize_window(
+    history: History,
+    parameters: ParameterSet,
+    start: float,
+    end: float,
+    options: MonitorOptions | None = None,
+    known_until: float | None = None,
+) -> MonitorSummary:
+    """I18.1: what the monitor reports for a window of the Boiler page's own — a few hours, a
+    day, a week. Its burns are found as a day's are (``burn_search``): one across an edge is
+    whole and counts where it starts, so a window that is a complete day counts as that day's
+    summary; the outdoor temperature is the one a day's summary uses (``day_outdoor``)."""
+    return summarize(
+        history,
+        parameters,
+        start,
+        end,
+        options,
+        search=burn_search(start, end, known_until),
+        outdoor=day_outdoor(history, start, end),
+    )
+
+
 def summarize_day(
     history: History,
     parameters: ParameterSet,
@@ -269,18 +303,11 @@ def summarize_day(
     the history reaches (the analysis' now): a burn still running then is not followed into the
     future (P-83)."""
     opts = options or MonitorOptions()
-    until = end + DAY_MARGIN_S
-    if known_until is not None:
-        until = max(end, min(until, known_until))
+    search = burn_search(start, end, known_until)
+    until = search[1]
     outdoor_series = day_outdoor(history, start, end)
     summary = summarize(
-        history,
-        parameters,
-        start,
-        end,
-        options,
-        search=(start - DAY_MARGIN_S, until),
-        outdoor=outdoor_series,
+        history, parameters, start, end, options, search=search, outdoor=outdoor_series
     )
     heating = summary.heating
     outdoor = time_weighted_mean(outdoor_series, start, end)
@@ -310,7 +337,7 @@ def summarize_day(
         hourly_starts=hourly_starts(summary.burns, start, end),
         very_short_burns=heating.very_short_burns,
         dhw_gas=summary.dhw_gas,
-        hysteresis_median=_hysteresis_median(history, summary.burns, start - DAY_MARGIN_S, until),
+        hysteresis_median=_hysteresis_median(history, summary.burns, *search),
         full_rate_s=heating.full_rate_s,
         return_degree_s=(
             None if condensing is None else (summary.mean_return or 0.0) * condensing.basis_s

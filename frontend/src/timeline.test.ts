@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   HOUR_MS,
   advanceHistory,
+  axisTicks,
   clock,
   hotWaterSeries,
   hourTicks,
   known,
+  momentLabel,
   numbers,
   parseHistory,
   rangeOf,
@@ -311,3 +313,49 @@ describe("the time axis", () => {
     expect(clock(Date.UTC(2026, 0, 1, 6, 5), "xx-not-a-language-%%")).toMatch(/^\d{2}:05$/);
   });
 });
+
+describe("the time axis of a range (I18.3)", () => {
+  const day = (iso: string) => Date.parse(iso);
+
+  it("keeps the hours of the last 24 h within a day and a half", () => {
+    const from = Date.UTC(2026, 10, 18, 13, 30);
+    const to = from + 24 * HOUR_MS;
+    expect(axisTicks(from, to, false, "en-GB", "UTC")).toEqual(hourTicks(from, to, 4, "en-GB", "UTC"));
+    expect(axisTicks(from, to, true, "en-GB", "UTC")).toEqual(hourTicks(from, to, 8, "en-GB", "UTC"));
+  });
+
+  it("puts no hour at the very ends of a day from midnight to midnight", () => {
+    const from = day("2026-12-04T00:00:00Z");
+    const ticks = axisTicks(from, from + 24 * HOUR_MS, false, "en-GB", "UTC");
+    expect(ticks.map((tick) => tick.label)).toEqual(["04:00", "08:00", "12:00", "16:00", "20:00"]);
+  });
+
+  it("puts each midnight over more, none at the window's very end", () => {
+    const from = day("2026-11-29T00:00:00Z");
+    const to = day("2026-12-05T00:00:00Z"); // six whole days, in the past
+    const ticks = axisTicks(from, to, false, "en-GB", "UTC");
+    expect(ticks.map((tick) => new Date(tick.t).toISOString().slice(0, 10))).toEqual([
+      "2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04",
+    ]);
+    expect(ticks[0].label).toBe("Mon 30");
+    // On a phone, every other one past 4 days.
+    expect(axisTicks(from, to, true, "en-GB", "UTC").map((tick) => tick.label)).toEqual(["Mon 30", "Wed 2", "Fri 4"]);
+  });
+
+  it("follows the zone's midnights", () => {
+    const ticks = axisTicks(day("2026-12-01T00:00:00Z"), day("2026-12-04T12:00:00Z"), false, "en-GB", "Europe/Warsaw");
+    expect(ticks.map((tick) => tick.t)).toEqual([
+      day("2026-12-01T23:00:00Z"), day("2026-12-02T23:00:00Z"), day("2026-12-03T23:00:00Z"),
+    ]);
+  });
+
+  it("names a moment with its day where the window is not the day up to now", () => {
+    const t = day("2026-12-03T14:05:00Z");
+    const now = day("2026-12-05T10:00:00Z");
+    expect(momentLabel(t, { from: now - 24 * HOUR_MS, to: now, live: true }, "en-GB", "UTC")).toBe("14:05");
+    expect(momentLabel(t, { from: now - 7 * 24 * HOUR_MS, to: now, live: true }, "en-GB", "UTC")).toBe("Thu 3 14:05");
+    const yesterday = { from: day("2026-12-04T00:00:00Z"), to: day("2026-12-05T00:00:00Z"), live: false };
+    expect(momentLabel(day("2026-12-04T09:30:00Z"), yesterday, "en-GB", "UTC")).toBe("Fri 4 09:30");
+  });
+});
+

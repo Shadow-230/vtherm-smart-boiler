@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { dayLabel, timeTicks } from "./journal";
 import { hourRows, type StoredDay } from "./analyses";
-import { dayOfMonth, homeZone, hourOf, nextMidnight, profileZone, wallClock, zonesDiffer } from "./time";
+import { dateKey, dayOfMonth, homeZone, hourOf, nextMidnight, profileZone, startOfDay, wallClock, zonesDiffer } from "./time";
 import { clock } from "./timeline";
 import type { HomeAssistant } from "./types";
 
@@ -51,6 +51,24 @@ describe("the profile's time zone (F20)", () => {
     ["clocks that skip midnight", "America/Havana", Date.UTC(2026, 2, 7, 20), Date.UTC(2026, 2, 8, 5)],
   ])("finds the next day's start: %s", (_name, zone, from, expected) => {
     expect(nextMidnight(from, zone)).toBe(expected);
+  });
+
+  it.each([
+    ["an ordinary day", "Europe/Warsaw", Date.UTC(2026, 0, 10, 12), Date.UTC(2026, 0, 9, 23)],
+    ["a day an hour short", "Europe/Warsaw", Date.UTC(2026, 2, 29, 12), Date.UTC(2026, 2, 28, 23)],
+    ["a day an hour long", "Europe/Warsaw", Date.UTC(2026, 9, 25, 12), Date.UTC(2026, 9, 24, 22)],
+    ["the very moment of midnight", "Asia/Tokyo", Date.UTC(2026, 0, 9, 15), Date.UTC(2026, 0, 9, 15)],
+    ["a moment before midnight", "Asia/Tokyo", Date.UTC(2026, 0, 9, 15) - 1, Date.UTC(2026, 0, 8, 15)],
+    ["clocks that skip midnight", "America/Havana", Date.UTC(2026, 2, 8, 12), Date.UTC(2026, 2, 8, 5)],
+  ])("finds the day's own start: %s", (_name, zone, t, expected) => {
+    expect(startOfDay(t, zone)).toBe(expected);
+  });
+
+  it("names a day by its date in the zone, in an order that sorts", () => {
+    expect(dateKey(Date.UTC(2026, 2, 8, 12), "UTC")).toBe("2026-03-08");
+    expect(dateKey(Date.UTC(2026, 11, 31, 16), "Asia/Tokyo")).toBe("2027-01-01");
+    expect(dateKey(Date.UTC(2026, 0, 1, 3), "America/New_York")).toBe("2025-12-31");
+    expect(["2026-10-09", "2026-09-30"].sort()).toEqual(["2026-09-30", "2026-10-09"]);
   });
 
   it("marks the days on the time axis at the zone's midnights", () => {

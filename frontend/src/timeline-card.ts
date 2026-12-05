@@ -2,15 +2,16 @@
 // asked, flow and return, the hot water and its setpoint (plan-0.2-i14.md, I14.20), the boiler's states one lane each — heat demand, flame, heating, hot
 // water (plan-0.2-i14.md, I14.16) —, and a scrubber with play that picks the moment the whole
 // overview shows. It tells the overview the moment with an `at-change` event: a time, or `null`
-// for now.
+// for now. I18.3: it draws the window of the page's time range — the last 24 h on a card —, its
+// title the range's; a window in the past has no "now" on it.
 import { LitElement, css, html, nothing, svg } from "lit";
 import { formatTemperature } from "./format";
 import { localize } from "./localize";
 import { profileZone } from "./time";
 import {
-  clock,
+  axisTicks,
   hotWaterSeries,
-  hourTicks,
+  momentLabel,
   rangeOf,
   requestedWater,
   shownSeries,
@@ -28,7 +29,7 @@ export const TIMELINE_TAG = "vtherm-smart-boiler-timeline";
 
 const W = 1000;
 const H = 170;
-const STEPS = 720; // the scrubber's steps over the day: two minutes each
+const STEPS = 720; // the scrubber's steps over the window: two minutes each over a day
 const TICK_MS = 100;
 
 export class SmartBoilerTimeline extends LitElement {
@@ -41,6 +42,8 @@ export class SmartBoilerTimeline extends LitElement {
     at: { attribute: false },
     status: { attribute: false },
     alone: { attribute: false },
+    heading: { attribute: false },
+    live: { attribute: false },
     playing: { state: true },
     speed: { state: true },
   };
@@ -56,6 +59,10 @@ export class SmartBoilerTimeline extends LitElement {
   declare status: string;
   /** Shown on its own, as a card: the moment picked shows here only. */
   declare alone: boolean;
+  /** I18.3: what the range is called — the card's title. */
+  declare heading: string;
+  /** I18.3: whether the window ends now; one in the past has no "now" on it. */
+  declare live: boolean;
   declare playing: boolean;
   declare speed: number;
   private timer: number | undefined;
@@ -68,6 +75,8 @@ export class SmartBoilerTimeline extends LitElement {
     this.at = null;
     this.status = "loading";
     this.alone = false;
+    this.heading = "";
+    this.live = true;
     this.playing = false;
     this.speed = 1;
   }
@@ -94,8 +103,14 @@ export class SmartBoilerTimeline extends LitElement {
     return Math.round(((at - this.from) / (this.to - this.from)) * STEPS);
   }
 
+  /** The moment of a step; the last is now — or, in a window in the past, its end. */
   private timeOf(step: number): number | null {
-    return step >= STEPS ? null : this.from + ((this.to - this.from) * step) / STEPS;
+    if (step >= STEPS) return this.live ? null : this.to;
+    return this.from + ((this.to - this.from) * step) / STEPS;
+  }
+
+  private moment(at: number, lang: string): string {
+    return momentLabel(at, { from: this.from, to: this.to, live: this.live }, lang, profileZone(this.hass));
   }
 
   private stop(): void {
@@ -116,7 +131,7 @@ export class SmartBoilerTimeline extends LitElement {
       step += this.speed;
       if (step >= STEPS) {
         this.stop();
-        this.emit(null);
+        this.emit(this.timeOf(STEPS));
       } else {
         this.emit(this.timeOf(step));
       }
@@ -137,11 +152,11 @@ export class SmartBoilerTimeline extends LitElement {
     return html`<section class="card">
       <div class="head">
         <div>
-          <h3>${this.t("timeline.title")}</h3>
+          <h3>${this.heading || this.t("range.heading.last_24h")}</h3>
           <div class="muted small">${this.t(this.alone ? "timeline.hint_alone" : "timeline.hint")}</div>
         </div>
         <div class="controls">
-          <span class="time">${this.at == null ? "" : clock(this.at, lang, profileZone(this.hass))}</span>
+          <span class="time">${this.at == null ? "" : this.moment(this.at, lang)}</span>
           <button
             class="play"
             aria-label=${this.playing ? this.t("timeline.pause") : this.t("timeline.play")}
@@ -201,6 +216,8 @@ export class SmartBoilerTimeline extends LitElement {
     const grid: string[] = [];
     for (let v = low; v <= high; v += 10) grid.push(`M0 ${(((high - v) / (high - low)) * H).toFixed(1)}H${W}`);
     const cursor = share(this.at ?? to);
+    // A window in the past: no cursor until a moment is picked, the legend at its end.
+    const cursorShown = this.at != null || this.live;
     const moment = this.at ?? to;
     const last = (series: Series) => valueAt(series, moment);
     const lanes = stateLanes(installation, history, from, to, moment);
@@ -219,7 +236,7 @@ export class SmartBoilerTimeline extends LitElement {
           )}
         </div>
         <div class="plot-wrap">
-          <div class="plot" role="img" aria-label=${this.t("timeline.title")}>
+          <div class="plot" role="img" aria-label=${this.heading || this.t("range.heading.last_24h")}>
             <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
               ${svg`
                 <path class="grid" d=${grid.join("")}></path>
@@ -230,7 +247,7 @@ export class SmartBoilerTimeline extends LitElement {
                 <path class="requested" d=${path(requested)}></path>
               `}
             </svg>
-            <span class="cursor" style="left: ${cursor}"></span>
+            ${cursorShown ? html`<span class="cursor" style="left: ${cursor}"></span>` : nothing}
           </div>
           ${lanes.map((lane) => {
             const name = this.t(`timeline.lane_${lane.key}`);
@@ -243,7 +260,7 @@ export class SmartBoilerTimeline extends LitElement {
                 ${lane.stretches.map(
                   ([a, b]) => html`<span class="burn" style="left: ${share(a)}; width: ${width(a, b)}"></span>`,
                 )}
-                <span class="cursor" style="left: ${cursor}"></span>
+                ${cursorShown ? html`<span class="cursor" style="left: ${cursor}"></span>` : nothing}
               </div>
             </div>`;
           })}
@@ -255,14 +272,14 @@ export class SmartBoilerTimeline extends LitElement {
             step="1"
             .value=${String(this.stepOf(this.at))}
             aria-label=${this.t("timeline.slider")}
-            aria-valuetext=${this.at == null ? this.t("timeline.now") : clock(this.at, lang, profileZone(this.hass))}
+            aria-valuetext=${this.at == null ? this.t("timeline.now") : this.moment(this.at, lang)}
             @input=${(e: Event) => {
               this.stop();
               this.emit(this.timeOf(Number((e.target as HTMLInputElement).value)));
             }}
           />
           <div class="xaxis" aria-hidden="true">
-            ${hourTicks(from, to, this.offsetWidth < 560 ? 8 : 4, lang, profileZone(this.hass)).map(
+            ${axisTicks(from, to, this.offsetWidth < 560, lang, profileZone(this.hass)).map(
               (tick) => html`<span style="left: ${share(tick.t)}">${tick.label}</span>`,
             )}
           </div>

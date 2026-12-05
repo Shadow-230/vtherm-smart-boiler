@@ -63,6 +63,8 @@ async function flush(): Promise<void> {
 type PanelUnderTest = {
   hass?: HomeAssistant;
   load: { kind: string };
+  range: unknown;
+  pickRange(range: unknown): void;
   ownVersion: string | null;
   render(): unknown;
   updated(): void;
@@ -154,6 +156,38 @@ describe("the page when the connection drops", () => {
     panel.hass = hass;
     await panel.fetchInstallation();
     expect(panel.load.kind).toBe("not_running");
+  });
+});
+
+/** What a template binds, by the binding's name (".range", "@range-changed"), in every template
+ * inside it, in order. */
+function bindings(value: unknown, name: string): unknown[] {
+  if (Array.isArray(value)) return value.flatMap((item) => bindings(item, name));
+  const template = value as Template | null;
+  if (!template || !Array.isArray(template.strings) || !Array.isArray(template.values)) return [];
+  return template.values.flatMap((bound, i) => [
+    ...(template.strings[i].trimEnd().endsWith(`${name}=`) ? [bound] : []),
+    ...bindings(bound, name),
+  ]);
+}
+
+describe("the page's time range", () => {
+  it("is the last 24 h until another is picked, one for the overview and the burner tab", async () => {
+    const { hass } = hassWith([INSTALLATION]);
+    const panel = new Panel();
+    panel.hass = hass;
+    await panel.fetchInstallation();
+    expect(panel.range).toEqual({ kind: "preset", preset: "last_24h" });
+    expect(bindings(panel.render(), ".range")).toEqual([panel.range, panel.range]);
+    // The burner tab picks yesterday: both views follow.
+    const [, burnerPicks] = bindings(panel.render(), "@range-changed") as Array<(e: { detail: unknown }) => void>;
+    const yesterday = { kind: "preset", preset: "yesterday" };
+    burnerPicks({ detail: yesterday });
+    expect(panel.range).toEqual(yesterday);
+    expect(bindings(panel.render(), ".range")).toEqual([yesterday, yesterday]);
+    const days = { kind: "days", from: "2026-12-01", to: "2026-12-03" };
+    panel.pickRange(days as never);
+    expect(bindings(panel.render(), ".range")).toEqual([days, days]);
   });
 });
 
