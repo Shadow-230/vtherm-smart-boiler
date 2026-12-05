@@ -48,7 +48,9 @@ Te zasady zostają w kodzie i obowiązują bez względu na treść pliku:
 - nic nie trafia do stałej pamięci kotła, a nieznany typ zapisu nie jest zapisywany;
 - oddanie przez limit czasu wymaga nastawy, która wygasa;
 - „wyłączenie” niską nastawą tylko tam, gdzie urządzenie samo wraca do swojego sterowania
-  (`falls_back_s`), a jego nastawa wygasa;
+  (`falls_back_s`), a jego nastawa wygasa. Wraca nie później, niż nastawa wygaśnie
+  (`expires_after_s`), a to „wyłącz” jest poniżej 10 °C, poniżej każdej wody, o którą sterowanie
+  prosi przy grzaniu;
 - każdy mechanizm tylko z tym zapisem, który go ma: bramka wyłącza grzanie swoją flagą, oddaje
   kocioł swoim zwolnieniem, a potwierdza to jej własny odczyt zwrotny; encja i przekaźnik nigdy
   nie używają mechanizmów bramki;
@@ -104,8 +106,8 @@ go nie podaje.
 | `setpoint.min_c` | liczba | najniższa wartość, którą urządzenie traktuje jako wygasającą; najwyżej 10 °C. Bramka nigdy nie dostaje mniej niż 8 °C, cokolwiek mówi plik |
 | `setpoint.zero_releases` | `true`, `false`; pominięte: `false` | `true`: 0 zwalnia nadpisanie w urządzeniu. Tylko przy wygasającej nastawie i z `min_c` |
 | `ch.off_method` | `switch`, `gateway_flag`, `setpoint`, `relay` | jak wyłączane jest grzanie |
-| `ch.off_setpoint_c` | liczba | wartość oznaczająca „wyłącz” przy `off_method: setpoint` |
-| `ch.falls_back_s` | liczba | urządzenie samo wraca do swojego sterowania w tym czasie. Tylko z tym polem i przy wygasającej nastawie „wyłącz” może być nastawą |
+| `ch.off_setpoint_c` | liczba | wartość oznaczająca „wyłącz” przy `off_method: setpoint`; poniżej 10 °C |
+| `ch.falls_back_s` | liczba | urządzenie samo wraca do swojego sterowania w tym czasie, najwyżej w `expires_after_s` nastawy. Tylko z tym polem i przy wygasającej nastawie „wyłącz” może być nastawą |
 | `hand_back.method` | `value`, `timeout`, `switch`, `gateway_release`, `relay_rest` | jak kocioł jest oddawany. Od tej metody zaczyna formularz zapisywalnej encji. `gateway_release` tylko z `zero_releases` |
 | `hand_back.timeout_s` | liczba | jak długo czeka metoda `timeout`, w granicach z kodu. Formularz zapisywalnej encji podsuwa go w pełnych minutach, zaokrąglony w dół. Pole wyczyszczone przez użytkownika liczy się jako najkrótszy czas z kodu, 1 minuta, cokolwiek mówi plik: nieudane oddanie kotła jest wtedy zgłaszane raczej za wcześnie niż za późno |
 | `hand_back.confirmed_by` | `separate_read_back`, `entity_read_back`, `relay_state`, `none` | co pokazuje, że kocioł został oddany: własny odczyt zwrotny bramki, przy którym liczy się też żądanie termostatu; odczyt zwrotny encji wskazanej przez użytkownika; własny stan przekaźnika; nic, tylko na drodze, która nie steruje |

@@ -48,7 +48,8 @@ These rules stay in the code and apply whatever a file says:
   written;
 - a timeout hand-back needs a setpoint that lapses;
 - "off" as a low setpoint only where the device falls back by itself (`falls_back_s`) and its
-  setpoint lapses;
+  setpoint lapses. It falls back no later than the setpoint lapses (`expires_after_s`), and that
+  "off" is below 10 °C, below any water control asks for heating;
 - each mechanism only with the writer that has it: a gateway stops heating with its flag, hands
   the boiler back with its release and is confirmed by its own read-back; an entity and a relay
   never use the gateway's mechanisms;
@@ -100,8 +101,8 @@ value after "left out:" in a table is the one a field takes when the file does n
 | `setpoint.min_c` | number | the lowest value the device takes as a lapsing one; 10 °C at most. A gateway never gets less than 8 °C, whatever the file says |
 | `setpoint.zero_releases` | `true`, `false`; left out: `false` | `true`: 0 releases the device's override. Only with a lapsing setpoint and `min_c` |
 | `ch.off_method` | `switch`, `gateway_flag`, `setpoint`, `relay` | how heating is stopped |
-| `ch.off_setpoint_c` | number | the value that means "off", with `off_method: setpoint` |
-| `ch.falls_back_s` | number | the device goes back to its own control by itself within this time. Only with it, and with a lapsing setpoint, may "off" be a setpoint |
+| `ch.off_setpoint_c` | number | the value that means "off", with `off_method: setpoint`; below 10 °C |
+| `ch.falls_back_s` | number | the device goes back to its own control by itself within this time, at most the setpoint's `expires_after_s`. Only with it, and with a lapsing setpoint, may "off" be a setpoint |
 | `hand_back.method` | `value`, `timeout`, `switch`, `gateway_release`, `relay_rest` | how the boiler is given back. The writable entity's form starts from it. `gateway_release` only with `zero_releases` |
 | `hand_back.timeout_s` | number | how long the `timeout` method waits, within the code's limits. The writable entity's form suggests it in whole minutes, rounded down. A field the user clears counts as the code's shortest, 1 minute, whatever the file says: a failed hand-back is then told rather too early than too late |
 | `hand_back.confirmed_by` | `separate_read_back`, `entity_read_back`, `relay_state`, `none` | what shows the boiler was given back: the gateway's own read-back, where the thermostat's request counts too; the read-back of the entity the user picked; the relay's own state; nothing, only on a route that does not control |

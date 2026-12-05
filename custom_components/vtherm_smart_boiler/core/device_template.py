@@ -119,6 +119,8 @@ RELEASE_NEEDS_ZERO = "gateway_release_needs_zero_release"
 TIMEOUT_NEEDS_EXPIRING = "timeout_needs_expiring_setpoint"
 TIMEOUT_OUT_OF_BOUNDS = "hand_back_timeout_out_of_bounds"
 OFF_SETPOINT_NEEDS_FALL_BACK = "off_setpoint_needs_fall_back"
+OFF_SETPOINT_TOO_HIGH = "off_setpoint_below_lowest_water"
+FALL_BACK_WITHIN_EXPIRY = "fall_back_within_expiry"
 GATEWAY_FLAG_NEEDS_RELEASE = "gateway_flag_needs_gateway_release"
 GATEWAY_FLAG_NEEDS_TERMINALS = "gateway_flag_needs_terminals_asked"
 DHW_WRITE_NOT_NONE = "dhw_write_not_none"
@@ -138,7 +140,8 @@ SUGGEST_INVALID = "suggest_invalid"
 RULES = (
     WRITE_TYPE_NOT_ALLOWED, EXPIRING_NEEDS_TIMING, REPEAT_TOO_SLOW, REPEAT_TOO_FAST,
     ZERO_RELEASE_NEEDS_MIN, MIN_ABOVE_LOWEST_WATER, RELEASE_NEEDS_ZERO, TIMEOUT_NEEDS_EXPIRING,
-    TIMEOUT_OUT_OF_BOUNDS, OFF_SETPOINT_NEEDS_FALL_BACK, GATEWAY_FLAG_NEEDS_RELEASE,
+    TIMEOUT_OUT_OF_BOUNDS, OFF_SETPOINT_NEEDS_FALL_BACK, OFF_SETPOINT_TOO_HIGH,
+    FALL_BACK_WITHIN_EXPIRY, GATEWAY_FLAG_NEEDS_RELEASE,
     GATEWAY_FLAG_NEEDS_TERMINALS, DHW_WRITE_NOT_NONE, HA_STOP_CONTRADICTS, ROUTE_IDS_NOT_UNIQUE,
     MONITOR_NOT_OFFERED, CLOUD_ROUTE_CONTROLS, MODES_NOT_FOR_TRANSPORT, CONTROL_NEEDS_BEHAVIOUR,
     MECHANISM_NOT_FOR_TRANSPORT, CONFIRMATION_NEEDS_READ_BACK, TOPOLOGY_NOT_FOR_TRANSPORT,
@@ -214,6 +217,15 @@ def _behaviour_problems(behaviour: Mapping[str, Any]) -> list[str]:
         # "Off" as a low setpoint only where the device falls back by itself, within a known
         # time, and its setpoint lapses (decision 11 of 0.2.2 and its one exception).
         found.append(f"{OFF_SETPOINT_NEEDS_FALL_BACK}: behaviour.ch")
+    off_c = _number(ch.get("off_setpoint_c"))
+    if off_c is not None and off_c >= LOWEST_WATER_FLOOR:
+        # "Off" always below any water control asks for heating, or it would keep heating.
+        found.append(f"{OFF_SETPOINT_TOO_HIGH}: behaviour.ch.off_setpoint_c")
+    expires = _number(setpoint.get("expires_after_s"))
+    if falls_back is not None and (expires is None or falls_back > expires):
+        # The fall-back is the lapse: a stopped Home Assistant leaves "off" no later than the
+        # setpoint lapses (decision 4 of I6: within about a minute).
+        found.append(f"{FALL_BACK_WITHIN_EXPIRY}: behaviour.ch.falls_back_s")
     if off_method == GATEWAY_FLAG:
         # CH=0 stays through CS=0 and the lapse: only the gateway's release (CH=1 first) undoes
         # it, and an on/off contact on the terminals must be asked so that control can refuse it.

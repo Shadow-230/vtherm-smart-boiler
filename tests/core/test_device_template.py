@@ -261,6 +261,13 @@ REFUSED: list[tuple[str, dict[str, Any], Callable[[dict[str, Any]], None]]] = [
     (dt.OFF_SETPOINT_NEEDS_FALL_BACK, ENTITY, _set(CH, {"write_type": "unknown", "off_method":
                                                         "setpoint", "off_setpoint_c": 0})),
     (dt.OFF_SETPOINT_NEEDS_FALL_BACK, ENTITY, _set(f"{CH}.falls_back_s", 60)),
+    # T6: "off" always below any water control asks for heating.
+    (dt.OFF_SETPOINT_TOO_HIGH, EXPIRING_ENTITY, _set(f"{CH}.off_setpoint_c", LOWEST_WATER_FLOOR)),
+    (dt.OFF_SETPOINT_TOO_HIGH, EXPIRING_ENTITY, _set(f"{CH}.off_setpoint_c", 60)),
+    # T6: the device leaves "off" by itself no later than its setpoint lapses.
+    (dt.FALL_BACK_WITHIN_EXPIRY, EXPIRING_ENTITY, _set(f"{CH}.falls_back_s", 61)),
+    (dt.FALL_BACK_WITHIN_EXPIRY, EXPIRING_ENTITY, _set(f"{CH}.falls_back_s", 86400)),
+    (dt.FALL_BACK_WITHIN_EXPIRY, EXPIRING_ENTITY, _set(f"{SETPOINT}.expires_after_s", None)),
     # A gateway flag as "off" needs the gateway's release and the thermostat terminals asked.
     (dt.GATEWAY_FLAG_NEEDS_RELEASE, GATEWAY, _set(f"{HAND_BACK}.method", "value")),
     (dt.GATEWAY_FLAG_NEEDS_TERMINALS, GATEWAY, _set(f"{BEHAVIOUR}.topologies", ["virtual"])),
@@ -396,6 +403,17 @@ def test_a_lowest_lapsing_setpoint_up_to_the_lowest_water_passes(min_c: float) -
     is the code's, ``transport.writers``)."""
     data = copy.deepcopy(GATEWAY)
     data["behaviour"]["setpoint"]["min_c"] = min_c
+    assert dt.problems(data) == []
+
+
+@pytest.mark.parametrize(("off_c", "falls_back_s"), [(0, 60), (5, 30), (9.5, 60)])
+def test_an_off_setpoint_below_the_lowest_water_falling_back_in_time_passes(
+    off_c: float, falls_back_s: float
+) -> None:
+    """T6: "off" as the device's own setpoint below 10 °C, left by itself no later than the
+    setpoint lapses."""
+    data = copy.deepcopy(EXPIRING_ENTITY)
+    data["behaviour"]["ch"].update(off_setpoint_c=off_c, falls_back_s=falls_back_s)
     assert dt.problems(data) == []
 
 

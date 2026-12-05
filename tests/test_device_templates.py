@@ -487,6 +487,12 @@ SAFETY_REFUSED: list[tuple[str, str, Any, str]] = [
     ("ems_esp.yaml", "behaviour.ch.falls_back_s", None, dt.OFF_SETPOINT_NEEDS_FALL_BACK),
     ("ems_esp.yaml", "behaviour.setpoint", {"write_type": "held", "fixed": True},
      dt.OFF_SETPOINT_NEEDS_FALL_BACK),
+    # That "off" stays below any water control asks for heating.
+    ("ems_esp.yaml", "behaviour.ch.off_setpoint_c", 10, dt.OFF_SETPOINT_TOO_HIGH),
+    ("ems_esp.yaml", "behaviour.ch.off_setpoint_c", 60, dt.OFF_SETPOINT_TOO_HIGH),
+    # The device leaves it by itself no later than its setpoint lapses.
+    ("ems_esp.yaml", "behaviour.ch.falls_back_s", 86400, dt.FALL_BACK_WITHIN_EXPIRY),
+    ("ems_esp.yaml", "behaviour.setpoint.expires_after_s", None, dt.FALL_BACK_WITHIN_EXPIRY),
     # The gateway's flag as "off" needs the gateway's release, and the thermostat terminals
     # asked so that an on/off contact, or "I don't know", blocks control.
     ("otgw.yaml", "behaviour.hand_back.method", "value", dt.GATEWAY_FLAG_NEEDS_RELEASE),
@@ -566,7 +572,7 @@ def test_another_device_stops_heating_by_its_own_setpoint_where_its_file_says(
     setpoint = {"write_type": "expiring", "fixed": True, "expires_after_s": 60,
                 "repeat_every_s": 30}  # fmt: skip
     ch = {"write_type": "unknown", "off_method": "setpoint", "off_setpoint_c": 3,
-          "falls_back_s": 120}  # fmt: skip
+          "falls_back_s": 60}  # fmt: skip
     use_changed_file(
         "other_entity.yaml",
         lambda data: data["behaviour"].update(setpoint=setpoint, ch=ch),
