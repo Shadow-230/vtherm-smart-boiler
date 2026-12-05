@@ -18,6 +18,12 @@ are GitHub pre-releases.
   device, in `device_templates/` — seven files for the eight connections, the OpenTherm Gateway's
   two routes in one. The plugin reads and checks them at start. A file that fails its check raises
   a repair issue that names it. The cards in the connections document are now these files.
+- **What to know about your device, on the Heating screen:** under the hint, a short list gives
+  the known limits its device file names — on the OpenTherm Gateway, the setpoint it reports is
+  the one it sends, not proof the boiler accepted it; on ESPHome OpenTherm, a low setpoint leaves
+  heating enabled and its heating switch turns heating off; on EMS-ESP, the boiler takes a
+  setpoint only below its own panel setting. Before, the files named these limits and nothing
+  showed them. A device file that names a limit with no text is refused.
 - **Time ranges on the Boiler page:** on the Overview under the installation and the heating curve,
   just above the **Burner modulation** card and the chart, and at the top of the Burner tab,
   buttons pick the time shown — **Last 24 h** (the default, as before), **Today**, **Yesterday**,

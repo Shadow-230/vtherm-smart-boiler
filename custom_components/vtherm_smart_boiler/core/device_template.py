@@ -91,6 +91,10 @@ MONITOR = "monitor"
 # The ticks a device may ask the user to confirm before control (T5): each is a field of the
 # writable entity's form, and control stays off until it is ticked.
 CONFIRMATIONS = frozenset({"esphome_safe_start"})
+# What the user should know about a device (``safety.known_limits``): each limit is a text under
+# this key, shown on the Heating panel; a file naming a limit with no text is refused (the
+# loader's check; the owner's choice of 2026-12-05).
+LIMIT_TEXTS = "selector.known_limit.options"
 # The interface form's fields a route may ask: each one needs its field in the code's form.
 SETUP_FIELDS = frozenset({"gateway_id", "mqtt_top", "mqtt_node", "ems_esp_base"})
 TRANSPORTS = frozenset({"service", "mqtt", "entity", "relay", "none"})
@@ -661,9 +665,15 @@ def is_route_id(value: object) -> TypeIs[str]:
 
 
 def text_keys(template: DeviceTemplate) -> tuple[str, ...]:
-    """Every translation key the template names: its name and each route's hint."""
+    """Every translation key the template names: its name, each route's hint and each known
+    limit's text."""
     hints = (_map(route.get("texts")).get("hint") for route in template.routes)
-    return (template.name_key, *(str(hint) for hint in hints if hint))
+    limits = _map(template.behaviour.get("safety")).get("known_limits") or ()
+    return (
+        template.name_key,
+        *(str(hint) for hint in hints if hint),
+        *(f"{LIMIT_TEXTS}.{limit}" for limit in limits),
+    )
 
 
 def stored_path_matches(route: Mapping[str, Any], write_path: object) -> bool:

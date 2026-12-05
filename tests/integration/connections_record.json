@@ -1883,6 +1883,7 @@
           ["max_ch_setpoint", "optional", null, null, "number 20.0..95.0 step 1.0 °C"]
         ],
         "hint": ["signal_hint.opentherm_gw"],
+        "known_limits": ["known_limit.read_back_is_gateway_echo"],
         "placeholders": {"circuit_1": "1", "circuit_2": "2", "circuit_3": "3", "circuit_4": "4"},
         "step": "heating"
       },
@@ -1935,6 +1936,7 @@
           ["max_ch_setpoint", "optional", null, null, "number 20.0..95.0 step 1.0 °C"]
         ],
         "hint": ["signal_hint.opentherm_gw"],
+        "known_limits": ["known_limit.read_back_is_gateway_echo"],
         "placeholders": {"circuit_1": "1", "circuit_2": "2", "circuit_3": "3", "circuit_4": "4"},
         "step": "heating"
       },
@@ -1980,6 +1982,7 @@
           ["max_ch_setpoint", "optional", null, null, "number 20.0..95.0 step 1.0 °C"]
         ],
         "hint": ["signal_hint.opentherm_gw"],
+        "known_limits": ["known_limit.read_back_is_gateway_echo"],
         "placeholders": {"circuit_1": "1", "circuit_2": "2", "circuit_3": "3", "circuit_4": "4"},
         "step": "heating"
       },
@@ -3391,6 +3394,7 @@
             ["max_ch_setpoint", "optional", null, null, "number 20.0..95.0 step 1.0 °C"]
           ],
           "hint": ["signal_hint.ems_esp"],
+          "known_limits": ["known_limit.setpoint_only_below_panel_setting"],
           "placeholders": {"circuit_1": "1", "circuit_2": "2", "circuit_3": "3", "circuit_4": "4"},
           "step": "heating"
         },
@@ -3636,6 +3640,7 @@
             ["max_ch_setpoint", "optional", null, null, "number 20.0..95.0 step 1.0 °C"]
           ],
           "hint": ["signal_hint.ems_esp"],
+          "known_limits": ["known_limit.setpoint_only_below_panel_setting"],
           "placeholders": {"circuit_1": "1", "circuit_2": "2", "circuit_3": "3", "circuit_4": "4"},
           "step": "heating"
         },
@@ -3853,6 +3858,7 @@
             ["max_ch_setpoint", "optional", null, null, "number 20.0..95.0 step 1.0 °C"]
           ],
           "hint": ["signal_hint.esphome"],
+          "known_limits": ["known_limit.low_setpoint_leaves_ch_enabled"],
           "placeholders": {"circuit_1": "1", "circuit_2": "2", "circuit_3": "3", "circuit_4": "4"},
           "step": "heating"
         },
@@ -4118,6 +4124,7 @@
             ["max_ch_setpoint", "optional", null, null, "number 20.0..95.0 step 1.0 °C"]
           ],
           "hint": ["signal_hint.esphome"],
+          "known_limits": ["known_limit.low_setpoint_leaves_ch_enabled"],
           "placeholders": {"circuit_1": "1", "circuit_2": "2", "circuit_3": "3", "circuit_4": "4"},
           "step": "heating"
         },
@@ -4348,6 +4355,7 @@
             ["max_ch_setpoint", "optional", null, null, "number 20.0..95.0 step 1.0 °C"]
           ],
           "hint": ["signal_hint.opentherm_gw"],
+          "known_limits": ["known_limit.read_back_is_gateway_echo"],
           "placeholders": {"circuit_1": "1", "circuit_2": "2", "circuit_3": "3", "circuit_4": "4"},
           "step": "heating"
         },
@@ -4385,6 +4393,7 @@
             ["bypass", "required", false, null, "boolean"]
           ],
           "hint": ["signal_hint.opentherm_gw"],
+          "known_limits": ["known_limit.read_back_is_gateway_echo"],
           "placeholders": {"circuit_1": "1", "circuit_2": "2", "circuit_3": "3", "circuit_4": "4"},
           "step": "heating"
         },
@@ -4815,6 +4824,7 @@
             ["max_ch_setpoint", "optional", null, null, "number 20.0..95.0 step 1.0 °C"]
           ],
           "hint": ["signal_hint.opentherm_gw"],
+          "known_limits": ["known_limit.read_back_is_gateway_echo"],
           "placeholders": {"circuit_1": "1", "circuit_2": "2", "circuit_3": "3", "circuit_4": "4"},
           "step": "heating"
         },
@@ -4852,6 +4862,7 @@
             ["bypass", "required", false, null, "boolean"]
           ],
           "hint": ["signal_hint.opentherm_gw"],
+          "known_limits": ["known_limit.read_back_is_gateway_echo"],
           "placeholders": {"circuit_1": "1", "circuit_2": "2", "circuit_3": "3", "circuit_4": "4"},
           "step": "heating"
         },
@@ -5187,6 +5198,7 @@
             ["max_ch_setpoint", "optional", null, null, "number 20.0..95.0 step 1.0 °C"]
           ],
           "hint": ["signal_hint.opentherm_gw"],
+          "known_limits": ["known_limit.read_back_is_gateway_echo"],
           "placeholders": {"circuit_1": "1", "circuit_2": "2", "circuit_3": "3", "circuit_4": "4"},
           "step": "heating"
         },
@@ -5216,6 +5228,7 @@
             ["bypass", "required", false, null, "boolean"]
           ],
           "hint": ["signal_hint.opentherm_gw"],
+          "known_limits": ["known_limit.read_back_is_gateway_echo"],
           "placeholders": {"circuit_1": "1", "circuit_2": "2", "circuit_3": "3", "circuit_4": "4"},
           "step": "heating"
         },
@@ -5528,6 +5541,7 @@
             ["max_ch_setpoint", "optional", null, null, "number 20.0..95.0 step 1.0 °C"]
           ],
           "hint": ["signal_hint.otgw_mqtt"],
+          "known_limits": ["known_limit.read_back_is_gateway_echo"],
           "placeholders": {"circuit_1": "1", "circuit_2": "2", "circuit_3": "3", "circuit_4": "4"},
           "step": "heating"
         },
@@ -5559,6 +5573,7 @@
             ["bypass", "required", false, null, "boolean"]
           ],
           "hint": ["signal_hint.otgw_mqtt"],
+          "known_limits": ["known_limit.read_back_is_gateway_echo"],
           "placeholders": {"circuit_1": "1", "circuit_2": "2", "circuit_3": "3", "circuit_4": "4"},
           "step": "heating"
         },
@@ -6014,6 +6029,7 @@
             ["max_ch_setpoint", "optional", null, null, "number 20.0..95.0 step 1.0 °C"]
           ],
           "hint": ["signal_hint.otgw_mqtt"],
+          "known_limits": ["known_limit.read_back_is_gateway_echo"],
           "placeholders": {"circuit_1": "1", "circuit_2": "2", "circuit_3": "3", "circuit_4": "4"},
           "step": "heating"
         },
@@ -6045,6 +6061,7 @@
             ["bypass", "required", false, null, "boolean"]
           ],
           "hint": ["signal_hint.otgw_mqtt"],
+          "known_limits": ["known_limit.read_back_is_gateway_echo"],
           "placeholders": {"circuit_1": "1", "circuit_2": "2", "circuit_3": "3", "circuit_4": "4"},
           "step": "heating"
         },
@@ -6403,6 +6420,7 @@
             ["max_ch_setpoint", "optional", null, null, "number 20.0..95.0 step 1.0 °C"]
           ],
           "hint": ["signal_hint.otgw_mqtt"],
+          "known_limits": ["known_limit.read_back_is_gateway_echo"],
           "placeholders": {"circuit_1": "1", "circuit_2": "2", "circuit_3": "3", "circuit_4": "4"},
           "step": "heating"
         },
@@ -6433,6 +6451,7 @@
             ["bypass", "required", false, null, "boolean"]
           ],
           "hint": ["signal_hint.otgw_mqtt"],
+          "known_limits": ["known_limit.read_back_is_gateway_echo"],
           "placeholders": {"circuit_1": "1", "circuit_2": "2", "circuit_3": "3", "circuit_4": "4"},
           "step": "heating"
         },

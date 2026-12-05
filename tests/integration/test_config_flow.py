@@ -5970,6 +5970,106 @@ async def test_an_entry_from_before_the_panels_has_no_signal_hint(
         "hint": "",
         "other_signal": "",
     }
+    assert placeholders["known_limits"] == ""  # no connection, no device file
+
+
+def _limit_texts(language: str = "en") -> dict[str, str]:
+    """The known limits' texts in ``language``, by name."""
+    import json
+
+    folder = Path(__file__).parents[2] / "custom_components/vtherm_smart_boiler/translations"
+    selectors = json.loads((folder / f"{language}.json").read_text(encoding="utf-8"))["selector"]
+    texts: dict[str, str] = selectors["known_limit"]["options"]
+    return texts
+
+
+def _limit_list(names: tuple[str, ...], language: str = "en") -> str:
+    """The list under Heating's hint: each limit's text a line, after an empty line."""
+    texts = _limit_texts(language)
+    return "\n\n" + "\n".join(f"- {texts[name]}" for name in names)
+
+
+@pytest.mark.parametrize(
+    ("connection", "mode", "limits"),
+    [
+        ("opentherm_gw", "monitor", ("read_back_is_gateway_echo",)),
+        ("otgw_mqtt", "full", ("read_back_is_gateway_echo",)),
+        ("esphome", "full", ("low_setpoint_leaves_ch_enabled",)),
+        ("ems_esp", "full", ("setpoint_only_below_panel_setting",)),
+        ("other_entity", "full", ()),
+        ("boiler_module", "monitor", ()),
+        ("relay", "monitor", ()),
+        ("read_only", "monitor", ()),
+    ],
+)
+async def test_heating_lists_the_devices_known_limits(
+    hass: HomeAssistant,
+    entities: dict[str, str],
+    connection: str,
+    mode: str,
+    limits: tuple[str, ...],
+) -> None:
+    """The owner's choice of 2026-12-05: under Heating's hint, the known limits the connection's
+    device file names, each a line of a list; nothing for a file that names none. The other
+    panels do not list them."""
+    entry_id = await create_entry(hass, entities, "simple", panels=True)
+    await answer_panels(hass, entry_id, connection, mode)
+    result = await open_item(hass, entry_id, "heating")
+    assert result["step_id"] == "heating"
+    shown = result["description_placeholders"]["known_limits"]
+    assert shown == (_limit_list(limits) if limits else "")
+    hass.config_entries.options.async_abort(result["flow_id"])
+    result = await open_item(hass, entry_id, "gas_power")
+    assert "known_limits" not in result["description_placeholders"]
+    hass.config_entries.options.async_abort(result["flow_id"])
+    await hass.async_block_till_done()
+
+
+@pytest.mark.parametrize(
+    ("change", "found"),
+    [
+        # Two limits: two lines, in the file's order.
+        (
+            {"known_limits": ("setpoint_only_below_panel_setting", "read_back_is_gateway_echo")},
+            ("setpoint_only_below_panel_setting", "read_back_is_gateway_echo"),
+        ),
+        # A limit without a text (the check refuses such a file): no line, no empty list.
+        ({"known_limits": ("no_such_limit",)}, ()),
+        ({"known_limits": ("no_such_limit", "read_back_is_gateway_echo")},
+         ("read_back_is_gateway_echo",)),
+        # No checked file gives the connection: nothing.
+        ({"gone": True}, ()),
+    ],
+)  # fmt: skip
+async def test_the_known_limits_follow_the_device_file(
+    hass: HomeAssistant,
+    entities: dict[str, str],
+    change: dict[str, Any],
+    found: tuple[str, ...],
+) -> None:
+    entry_id = await create_entry(hass, entities, "simple", panels=True)
+    await answer_panels(hass, entry_id, "other_entity", "monitor")
+    _form_changed("other_entity", **change)
+    result = await open_item(hass, entry_id, "heating")
+    shown = result["description_placeholders"]["known_limits"]
+    assert shown == (_limit_list(found) if found else "")
+    hass.config_entries.options.async_abort(result["flow_id"])
+    await hass.async_block_till_done()
+
+
+@pytest.mark.parametrize("language", ["en", "pl"])
+async def test_the_setups_heating_lists_them_in_home_assistants_language(
+    hass: HomeAssistant, language: str
+) -> None:
+    """At the setup, the panel the user confirms before the entry exists — and so before
+    control can be switched on — lists them, in Home Assistant's language."""
+    hass.config.language = language
+    result = await start_setup(hass, "esphome", "full")
+    result = await step(hass, result, {"name": "Boiler", "level": "simple"})
+    assert result["step_id"] == "heating"
+    shown = result["description_placeholders"]["known_limits"]
+    assert shown == _limit_list(("low_setpoint_leaves_ch_enabled",), language)
+    hass.config_entries.flow.async_abort(result["flow_id"])
 
 
 # --- I6.3: the heat source decides which fields apply (decision 7) -----------------------------

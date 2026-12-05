@@ -3017,8 +3017,9 @@ def test_a_saved_choice_that_does_not_fit_the_fixed_type_blocks_control() -> Non
 def test_the_forms_take_their_answers_from_the_device_files() -> None:
     """The interface's own fields, the writable entity's write types — which are fixed — and its
     hand-back, the ticks to confirm, the signals step's hint and how its panels suggest the
-    device's entities, as the shipped files give them. The write types and the hand-back are the
-    writable entity's form's: none for a connection that writes another way."""
+    device's entities, and the device's known limits, as the shipped files give them. The write
+    types and the hand-back are the writable entity's form's: none for a connection that writes
+    another way."""
     hint = "selector.signal_hint.options."
     forms = {connection: connection_form(connection) for connection in offered_connections()}
     # The suggestions' tables are test_device_templates.py's.
@@ -3029,9 +3030,14 @@ def test_the_forms_take_their_answers_from_the_device_files() -> None:
     assert {c: form and form.suggest.by for c, form in forms.items()} == {
         c: finders.get(c, "none") for c in offered_connections()
     }
+    echo = ("read_back_is_gateway_echo",)
     assert {c: form and replace(form, suggest=Suggestions()) for c, form in forms.items()} == {
-        Connection.OPENTHERM_GW: ConnectionForm(("gateway_id",), hint=f"{hint}opentherm_gw"),
-        Connection.OTGW_MQTT: ConnectionForm(("mqtt_top", "mqtt_node"), hint=f"{hint}otgw_mqtt"),
+        Connection.OPENTHERM_GW: ConnectionForm(
+            ("gateway_id",), hint=f"{hint}opentherm_gw", known_limits=echo
+        ),
+        Connection.OTGW_MQTT: ConnectionForm(
+            ("mqtt_top", "mqtt_node"), hint=f"{hint}otgw_mqtt", known_limits=echo
+        ),
         Connection.ESPHOME: ConnectionForm(
             write_type=WriteType.HELD,
             ch_write_type=WriteType.HELD,
@@ -3039,6 +3045,7 @@ def test_the_forms_take_their_answers_from_the_device_files() -> None:
             hand_back=HandBack.VALUE,
             must_confirm=(ESPHOME_SAFE_START,),
             hint=f"{hint}esphome",
+            known_limits=("low_setpoint_leaves_ch_enabled",),
         ),
         Connection.EMS_ESP: ConnectionForm(
             ("ems_esp_base",),
@@ -3047,6 +3054,7 @@ def test_the_forms_take_their_answers_from_the_device_files() -> None:
             hand_back=HandBack.TIMEOUT,
             hand_back_timeout_s=60.0,
             hint=f"{hint}ems_esp",
+            known_limits=("setpoint_only_below_panel_setting",),
         ),
         Connection.RELAY: ConnectionForm(hint=f"{hint}relay"),
         "boiler_module": ConnectionForm(hint=f"{hint}boiler_module"),

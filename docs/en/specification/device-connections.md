@@ -6,7 +6,8 @@ Status: current. **The plugin uses these files in part.** It reads and checks th
 them it takes which connections there are, and what each can do: its control modes, its boiler
 class, its topologies and its write path. The forms take from them what they ask and suggest: the
 interface's fields, the writable entity's write types and hand-back, the ticks to confirm, the
-signals step's hint and the entities the signals' panels suggest. Control takes its safety settings
+signals step's hint, the device's known limits listed under it, and the entities the signals'
+panels suggest. Control takes its safety settings
 from them too: how heating stops, the lowest setpoint that lapses, how the boiler is handed back and
 what confirms it. Control writes as they say too: a gateway's commands, topic and payloads, and how
 often each value is sent again. The readings follow them too: the topics the plugin listens to, to
@@ -146,10 +147,18 @@ value after "left out:" in a table is the one a field takes when the file does n
 | `dhw.setpoint_control_stored` | `gateway_eeprom`, `device`, `unknown`; left out: `unknown` | where the device keeps a hot-water setpoint written to it, as "heat now" does through the user's own entity. A gateway's EEPROM wears with writes; the limits of "heat now" stay in the code |
 | `fault_details.needs_indication` | `true`, `false` | a fault's details count only with the boiler's general fault indication on. `true` exactly where a route tells the gateway's own entities apart; it applies to theirs |
 | `safety.must_confirm` | `esphome_safe_start`; left out: none | what the user must confirm before control. The writable entity's form asks each as a tick, never ticked for the user, and control stays off until it is ticked. Only on a route that writes through an entity |
-| `safety.known_limits` | names; left out: none | what the user must be told |
+| `safety.known_limits` | names; left out: none | what the user should know about the device. Each name is a text under `selector.known_limit.options.<name>` in the translations; the Heating panel lists the picked connection's under its hint. A file that names a limit with no English text is refused |
 
 The boiler's type (combi, tank) and hot-water priority are not here: they belong to the
 installation, not to how it is connected.
+
+**The known limits shipped.** Each rests on the device's own documentation or source:
+
+| Name | Device | The text says | Source |
+|---|---|---|---|
+| `read_back_is_gateway_echo` | OpenTherm Gateway | the gateway reports the setpoint it sends to the boiler, not whether the boiler accepted it | the OTGW firmware's MQTT documentation: `TSet` carries the value sent to the boiler; the gateway's PIC firmware |
+| `low_setpoint_leaves_ch_enabled` | ESPHome OpenTherm | a low setpoint leaves heating enabled; its heating switch turns heating off | ESPHome's OpenTherm documentation |
+| `setpoint_only_below_panel_setting` | EMS-ESP | the boiler takes a setpoint from EMS-ESP only below the flow temperature set on its own panel, so the panel is set at least as high as the warmest water control may ask for | EMS-ESP's documentation ("tips and tricks") |
 
 **Each route in `access`**
 
@@ -561,7 +570,8 @@ A new device is a file and its name. No code changes.
 1. Write its file in `device_templates/`, like the cards above. The file's `id` is its file name.
    Its route's `id` is new: lower-case letters, digits and `_`, starting with a letter.
 2. Add the route's name to every translation file, under `selector.connection.options.<id>`. A new
-   hint goes under `selector.signal_hint.options`.
+   hint goes under `selector.signal_hint.options`, a new known limit under
+   `selector.known_limit.options`: a file that names a limit with no text is refused.
 3. It ships with a release, after review. At start the plugin checks it by the same rules as the
    others.
 

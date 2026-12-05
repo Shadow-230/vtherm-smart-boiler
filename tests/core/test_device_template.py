@@ -572,6 +572,18 @@ def test_the_texts_a_template_names() -> None:
     )
 
 
+def test_the_known_limits_are_texts_too() -> None:
+    """Each known limit is a text the forms show, in the file's order (the owner's choice of
+    2026-12-05)."""
+    data = copy.deepcopy(GATEWAY)
+    data["behaviour"]["safety"] = {"known_limits": ["read_back_is_echo", "slow_reset"]}
+    assert dt.text_keys(dt.template_from(data))[-2:] == (
+        f"{dt.LIMIT_TEXTS}.read_back_is_echo",
+        f"{dt.LIMIT_TEXTS}.slow_reset",
+    )
+    assert dt.LIMIT_TEXTS == "selector.known_limit.options"
+
+
 @pytest.mark.parametrize(
     ("stored", "is_route"),
     [

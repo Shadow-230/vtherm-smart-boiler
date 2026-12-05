@@ -171,7 +171,13 @@ from .core.alarms import (
     FLUE_GAS_CONDENSING_BAND,
 )
 from .core.curve import HeatingCurve, curve_of
-from .core.device_template import BY_TOPIC, BY_UNIQUE_ID, is_route_id, topic_fields
+from .core.device_template import (
+    BY_TOPIC,
+    BY_UNIQUE_ID,
+    LIMIT_TEXTS,
+    is_route_id,
+    topic_fields,
+)
 from .core.guards import WriteType
 from .core.installation import (
     BoilerClass,
@@ -1099,6 +1105,9 @@ def mqtt_entities(
 # The texts the heating panel reads into its description: one per connection (I6, decision 2),
 # the one its device file names (T5); and one per heat source that changes what to pick (I6).
 SOURCE_HINT = "source_hint"
+# Under the hint, the device's known limits its file names, as a list (the owner's choice of
+# 2026-12-05): the placeholder, empty where the file names none.
+KNOWN_LIMITS = "known_limits"
 
 
 def gateways_set_up(hass: HomeAssistant) -> tuple[list[str], set[str]]:
@@ -3840,7 +3849,7 @@ class _Steps:
             step_id=panel,
             data_schema=panel_schema(self.options, panel, suggested, answers),
             errors=errors,
-            description_placeholders=await self._async_panel_placeholders(),
+            description_placeholders=await self._async_panel_placeholders(panel),
         )
 
     async def _async_panel_errors(
@@ -3902,10 +3911,11 @@ class _Steps:
             found = mqtt_entities(hass, suggest, _stored_boiler(self.options))
         return {key: entity for key, entity in found.items() if SIGNAL_PANEL.get(key) == panel}
 
-    async def _async_panel_placeholders(self) -> dict[str, str]:
-        """A panel's description and its errors' words: Heating's hint, the other field of a
-        pair sharing an entity by its label (I14.6, N21) — in the panel that asks it — and each
-        circuit's name for its too-hot alarm."""
+    async def _async_panel_placeholders(self, panel: str) -> dict[str, str]:
+        """A panel's description and its errors' words: Heating's hint and the device's known
+        limits under it, the other field of a pair sharing an entity by its label (I14.6, N21) —
+        in the panel that asks it — and each circuit's name for its too-hot alarm."""
+        limits = {KNOWN_LIMITS: await self._async_known_limits()} if panel == HEATING else {}
         other = ""
         if self._shared_with is not None:
             hass: HomeAssistant = self.hass  # type: ignore[attr-defined]
@@ -3917,9 +3927,26 @@ class _Steps:
             other = labels.get(key, self._shared_with)
         return {
             "hint": await self._async_signal_hint(),
+            **limits,
             "other_signal": other,
             **circuit_placeholders(self.options),
         }
+
+    async def _async_known_limits(self) -> str:
+        """What the user should know about the connection's device — the known limits its
+        checked file names, each a line of a list under Heating's hint, in Home Assistant's
+        language (the owner's choice of 2026-12-05); nothing where it names none, or where no
+        checked file gives the connection."""
+        connection = stored_connection(self.options)
+        form = None if connection is None else connection_form(connection)
+        if form is None or not form.known_limits:
+            return ""
+        hass: HomeAssistant = self.hass  # type: ignore[attr-defined]
+        texts = await async_get_translations(hass, hass.config.language, "selector", [DOMAIN])
+        prefix = f"component.{DOMAIN}.{LIMIT_TEXTS}"
+        found = (texts.get(f"{prefix}.{name}", "") for name in form.known_limits)
+        lines = "\n".join(f"- {text}" for text in found if text)
+        return f"\n\n{lines}" if lines else ""
 
     async def _async_signal_hint(self) -> str:
         """What to pick for the connection — the hint its device file names (T5), none where no

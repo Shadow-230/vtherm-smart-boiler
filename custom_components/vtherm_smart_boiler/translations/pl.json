@@ -55,7 +55,7 @@
       },
       "heating": {
         "title": "Ogrzewanie",
-        "description": "Sygnały kotła dotyczące ogrzewania. Wybierz encje, które pokazuje Home Assistant, a resztę zostaw pustą; wtyczka tylko je odczytuje.\n\n{hint}",
+        "description": "Sygnały kotła dotyczące ogrzewania. Wybierz encje, które pokazuje Home Assistant, a resztę zostaw pustą; wtyczka tylko je odczytuje.\n\n{hint}{known_limits}",
         "data": {
           "relay_reads_boiler": "Czy odczytujesz kocioł także przez inną integrację?",
           "flame": "Płomień",
@@ -580,7 +580,7 @@
       },
       "heating": {
         "title": "Ogrzewanie",
-        "description": "{now}Sygnały kotła dotyczące ogrzewania. Wybierz encje, które pokazuje Home Assistant, a resztę zostaw pustą; wtyczka tylko je odczytuje.\n\n{hint}",
+        "description": "{now}Sygnały kotła dotyczące ogrzewania. Wybierz encje, które pokazuje Home Assistant, a resztę zostaw pustą; wtyczka tylko je odczytuje.\n\n{hint}{known_limits}",
         "data": {
           "relay_reads_boiler": "Czy odczytujesz kocioł także przez inną integrację?",
           "flame": "Płomień",
@@ -1174,6 +1174,13 @@
       "options": {
         "electric": "Kocioł elektryczny: wskaż włączenie grzałek jako płomień. Spaliny i licznik gazu nie mają sensu; licznik energii może zastąpić licznik gazu.",
         "oil": "Kocioł olejowy: nie ma licznika gazu, a wartości gazu nie dotyczą."
+      }
+    },
+    "known_limit": {
+      "options": {
+        "read_back_is_gateway_echo": "Bramka pokazuje nastawę, którą wysyła do kotła, a nie to, czy kocioł ją przyjął.",
+        "low_setpoint_leaves_ch_enabled": "Na ESP niska nastawa zostawia grzanie włączone: grzanie wyłącza jego przełącznik grzania.",
+        "setpoint_only_below_panel_setting": "Kocioł przyjmuje nastawę z EMS-ESP tylko poniżej temperatury zasilania ustawionej na jego własnym panelu. Ustaw ją na panelu co najmniej tak wysoko, jak najcieplejsza woda, o którą może prosić sterowanie."
       }
     },
     "menu_state": {
