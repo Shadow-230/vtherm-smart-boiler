@@ -74,17 +74,18 @@ def gateway_signals(
     read_back: str | None = None,
 ) -> frozenset[Signal]:
     """The mapped signals whose entity the OpenTherm Gateway reports (P-17, Q3.9): registered by
-    ``opentherm_gw``, or, on a gateway connected through its firmware's MQTT (``over_mqtt``, also
-    while only monitoring), by ``mqtt`` on the same Home Assistant device as the setpoint
-    read-back, else the first of ``MQTT_GATEWAY_SIGNALS``. No device on both counts as the same:
-    entities written by hand in YAML have none, and an entity on a device of its own, as
-    Zigbee2MQTT's, is never the gateway's. A sensor of something else written by hand reads as
-    the gateway's: the cautious side, as its 0 is unknown and its fault flag needs the fault
-    indication (provisional, K4). An entity not in the registry counts as none, and so does
-    every MQTT entity on another connection: its 0 bar is a reading. The gateway's fault flags
-    count only with the boiler's fault indication on — except ``opentherm_gw``'s boiler "Fault
-    indication" itself (OpenTherm ID 0, in every status report), which is that indication and
-    needs no gate. Read at setup, in the event loop."""
+    ``opentherm_gw`` — on every connection, whatever its device file says (T8) —, or, on a
+    gateway connected through its firmware's MQTT (``over_mqtt``: its readings tell the gateway's
+    entities by their device, also while only monitoring), by ``mqtt`` on the same Home Assistant
+    device as the setpoint read-back, else the first of ``MQTT_GATEWAY_SIGNALS``. No device on
+    both counts as the same: entities written by hand in YAML have none, and an entity on a
+    device of its own, as Zigbee2MQTT's, is never the gateway's. A sensor of something else
+    written by hand reads as the gateway's: the cautious side, as its 0 is unknown and its fault
+    flag needs the fault indication (provisional, K4). An entity not in the registry counts as
+    none, and so does every MQTT entity on another connection: its 0 bar is a reading. The
+    gateway's fault flags count only with the boiler's fault indication on — except
+    ``opentherm_gw``'s boiler "Fault indication" itself (OpenTherm ID 0, in every status
+    report), which is that indication and needs no gate. Read at setup, in the event loop."""
     from homeassistant.helpers import entity_registry as er
 
     registry = er.async_get(hass)
@@ -141,18 +142,22 @@ OTGW_FAULT_INDICATION = "-boiler-slave_fault_indication"
 class EntityTransport:
     """Reads the mapped boiler entities from Home Assistant's state machine. ``gateway``: the
     signals the OpenTherm Gateway reports (``gateway_signals``, read at setup): their 0 bar is
-    unknown, and their fault flags count only with the boiler's fault indication on."""
+    unknown, and their fault flags count only with the boiler's fault indication on. ``gated``:
+    where the connection's readings tell those flags apart (T8: its file's fault gate), the
+    signals whose fault flags wait for the indication; ``gateway``'s by default."""
 
     def __init__(
         self,
         hass: HomeAssistant,
         mapping: Mapping[Signal, str],
         gateway: frozenset[Signal] = frozenset(),
+        gated: frozenset[Signal] | None = None,
     ) -> None:
         self._hass = hass
         self._mapping = dict(mapping)
         self._by_entity = {entity: signal for signal, entity in self._mapping.items()}
         self.gateway = frozenset(gateway)
+        self.gated = self.gateway if gated is None else frozenset(gated)
         # The live outdoor readings' memory for the gateway's zero rule (PB-21, M1).
         self.outdoor = GatewayOutdoor()
         # When the boiler interface last sent each signal on its own MQTT topic, changed or not

@@ -55,6 +55,19 @@ are GitHub pre-releases.
   commands go to; a setpoint is written to a tenth of a degree, and "on" and "off" differ. With
   the files that come with the plugin nothing changes. Where no checked file describes the
   connection, a hand-back still owed goes out through the commands the boiler was taken with.
+- **The readings follow the device file too:** the MQTT topics the plugin listens to, to know when
+  the OTGW firmware or EMS-ESP last reported; how the gateway's own entities are told apart; their
+  0 read as "not known yet" and the outdoor 0 rule; their fault flags counting only with the fault
+  indication on; and the warning about ESPHome sensors that never repeat a value. An entity of the
+  OpenTherm Gateway integration still counts as the gateway's on every connection. The rules that
+  keep this safe stay in the plugin and refuse a file that would hide a reading: the gateway's
+  entities are told apart only on a gateway's route, the way its commands go, and only theirs
+  wait for these rules; the plugin listens only through MQTT, to one topic per signal, never a
+  wildcard, and to every signal the route suggests; a report rhythm is at most 15 minutes, which
+  the freshness check can judge; the ESPHome warning comes no sooner than its six hours. With the
+  files that come with the plugin nothing changes. Where no checked file describes the
+  connection, the readings stay as before the files, so the freshness check and the alarms keep
+  working.
 - **The rooms' wait for the boiler** leaves out VT's activation delay at the start of each wait:
   VT always waits that long before it starts the boiler, so that much is VT's, not the room's. The
   VT thresholds tile names the delay when it is above 0; the diagnostics show it.

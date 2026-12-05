@@ -2,8 +2,9 @@
 device's file must meet, and the checked file as a read-only object. What a connection can do
 (T4), what the forms ask and suggest (T5), the safety layer (T6) — how heating stops, the
 lowest lapsing setpoint, the hand-back and what confirms it — and the writing (T7) — a gateway's
-commands, topic and payloads, and how often each value goes out again — come from the checked
-files; the readings are still the code's own.
+commands, topic and payloads, and how often each value goes out again — and the readings (T8) —
+the topics heard for report times, how the gateway's own entities are told, their zero rule and
+fault gate, and the "never repeats" warning — come from the checked files.
 
 A file describes one device in three layers: its ``protocol``, its ``behaviour`` (how it keeps a
 setpoint, how it stops heating, how it gives the boiler back), and ``access``, the routes from Home
@@ -20,7 +21,12 @@ by its flag, hands back by its release — ``CH=1``, then ``CS=0``, in the code'
 confirmed by its own read-back; only a read-back confirms a hand-back. The writing only names what
 the code's writers send: a gateway's commands and how its payloads are written, never a data field
 or a step; its writes count only while its read-back is there; its own write types, ``CS`` lapsing
-and ``CH=`` held and repeated with it; and every repeat within the code's limits.
+and ``CH=`` held and repeated with it; and every repeat within the code's limits. The readings only
+choose among the code's readers, and never hide a reading: the gateway's own entities are told
+only on a gateway's route, each the way its writer reads them, with the gateway's zero rule and
+fault gate, and nobody else's are; a report time is heard only through Home Assistant's MQTT, one
+topic each, for every signal the route suggests; a rhythm is one freshness can judge; and the
+"never repeats" warning keeps to the text the plugin has for it.
 """
 
 from __future__ import annotations
@@ -31,6 +37,7 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Any
 
+from .freshness import PAUSE_FACTOR
 from .guards import HELD_REFRESH_S, MIN_WRITE_INTERVAL_S
 from .hand_back import DEVICE_TIMEOUT_BOUNDS_S
 from .limits import LOWEST_WATER_FLOOR
@@ -109,9 +116,35 @@ COMMAND_TOPIC_FIELDS = WRITER_SETUP_FIELDS["mqtt"]
 # The gateway writers send a setpoint to a tenth of a kelvin: a payload with fewer decimals would
 # write another value than the one the guard allowed and judges.
 SETPOINT_DECIMALS = 1
-GATEWAY_SOURCES = frozenset({"platform", "same_device", "none"})
-REPORT_MODES = frozenset({"periodic", "on_change", "unknown"})
-ZERO_RULES = frozenset({"gateway", "none"})
+# How the gateway's own entities are told (T8): by their integration (``platform``), or by the
+# Home Assistant device of the setpoint read-back (``same_device``) — each the way its writer reads
+# them: the integration's services its own entities, the firmware's MQTT commands its MQTT ones.
+BY_PLATFORM = "platform"
+SAME_DEVICE = "same_device"
+NO_GATEWAY_SOURCE = "none"
+GATEWAY_SOURCES = frozenset({BY_PLATFORM, SAME_DEVICE, NO_GATEWAY_SOURCE})
+TRANSPORT_GATEWAY_SOURCE: Mapping[str, str] = MappingProxyType(
+    {"service": BY_PLATFORM, "mqtt": SAME_DEVICE}
+)
+PERIODIC = "periodic"
+ON_CHANGE = "on_change"
+REPORT_MODES = frozenset({PERIODIC, ON_CHANGE, "unknown"})
+# T8: the longest report rhythm a file may give — half the boiler signals' freshness cap (30
+# minutes, ``coordinator.FRESHNESS_CAP_S``), so a source that keeps it earns a limit two of its
+# gaps long at least: one lost report is not stale.
+REPORT_GAP_MAX_S = 30 * 60.0 / PAUSE_FACTOR
+GATEWAY_ZERO_RULE = "gateway"  # the gateway's 0 is unknown, with its outdoor rule
+ZERO_RULES = frozenset({GATEWAY_ZERO_RULE, "none"})
+# T8: report times are heard through Home Assistant's MQTT, for its MQTT entities only; a topic
+# names one topic — a wildcard would take any message as the signal's report.
+LISTENS_THROUGH = "mqtt"
+MQTT_WILDCARDS = frozenset("+#")
+# The setup fields a listen prefix may name: the topics an entry stores, which the report times
+# fill in.
+LISTEN_PREFIX_FIELDS = frozenset({"mqtt_top", "mqtt_node", "ems_esp_base"})
+# T8: the "never repeats" warning — the platforms the plugin has its text for, each with the time
+# the text names ("in six hours" for ESPHome).
+REPEAT_WARNING_AFTER_S: Mapping[str, float] = MappingProxyType({"esphome": 6 * 3600.0})
 # How a route's forms find the device's own entities to suggest (``suggest.by``, T5): by the
 # unique IDs its integration gives them, by the MQTT topics they read, or not at all.
 BY_UNIQUE_ID = "registry_unique_id"
@@ -154,6 +187,14 @@ SUGGEST_INVALID = "suggest_invalid"
 GATEWAY_WRITE_TYPES = "gateway_write_types"
 WRITER_NEEDS_SETUP_FIELDS = "writer_needs_setup_fields"
 PAYLOADS_CANNOT_WRITE = "payloads_cannot_write"
+GATEWAY_SOURCE_NOT_FOR_TRANSPORT = "gateway_source_not_for_transport"
+ZERO_RULE_NOT_FOR_SOURCE = "zero_rule_not_for_gateway_source"
+FAULT_GATE_NOT_FOR_SOURCE = "fault_gate_not_for_gateway_source"
+LISTEN_NOT_MQTT = "listen_needs_mqtt"
+LISTEN_WILDCARD = "listen_wildcard"
+LISTEN_MISSES_SUGGESTED = "listen_misses_suggested_signal"
+REPORT_RHYTHM_INVALID = "report_rhythm_invalid"
+REPEAT_WARNING_INVALID = "repeat_warning_invalid"
 RULES = (
     WRITE_TYPE_NOT_ALLOWED, EXPIRING_NEEDS_TIMING, REPEAT_TOO_SLOW, REPEAT_TOO_FAST,
     ZERO_RELEASE_NEEDS_MIN, MIN_ABOVE_LOWEST_WATER, RELEASE_NEEDS_ZERO, TIMEOUT_NEEDS_EXPIRING,
@@ -164,6 +205,9 @@ RULES = (
     MECHANISM_NOT_FOR_TRANSPORT, CONFIRMATION_NEEDS_READ_BACK, TOPOLOGY_NOT_FOR_TRANSPORT,
     TRANSPORT_INCOMPLETE, TOPIC_FIELD_UNKNOWN, LISTEN_INVALID, SUGGEST_INVALID,
     GATEWAY_WRITE_TYPES, WRITER_NEEDS_SETUP_FIELDS, PAYLOADS_CANNOT_WRITE,
+    GATEWAY_SOURCE_NOT_FOR_TRANSPORT, ZERO_RULE_NOT_FOR_SOURCE, FAULT_GATE_NOT_FOR_SOURCE,
+    LISTEN_NOT_MQTT, LISTEN_WILDCARD, LISTEN_MISSES_SUGGESTED, REPORT_RHYTHM_INVALID,
+    REPEAT_WARNING_INVALID,
 )  # fmt: skip
 
 
@@ -188,6 +232,13 @@ def problems(data: Mapping[str, Any]) -> list[str]:
         found.append(f"{ROUTE_IDS_NOT_UNIQUE}: access")
     for index, route in enumerate(routes):
         found.extend(_route_problems(route, behaviour, f"access[{index}]"))
+    told = any(
+        route.get("gateway_source", NO_GATEWAY_SOURCE) != NO_GATEWAY_SOURCE for route in routes
+    )
+    if (_map(behaviour.get("fault_details")).get("needs_indication") is True) != told:
+        # T8: the gateway's fault flags may be stale — it reads them once per new fault —, so
+        # they count only with its fault indication on; nobody else's wait for it.
+        found.append(f"{FAULT_GATE_NOT_FOR_SOURCE}: behaviour.fault_details")
     return found
 
 
@@ -451,7 +502,7 @@ def _reading_problems(route: Mapping[str, Any], where: str) -> list[str]:
     listen = _map(readings.get("listen"))
     if prefix is not None:
         named = topic_fields(prefix)
-        if named is None or not named <= fields:
+        if named is None or not named <= fields & LISTEN_PREFIX_FIELDS:
             found.append(f"{TOPIC_FIELD_UNKNOWN}: {where}.readings.listen_prefix")
     if (listen and prefix is None) or (prefix is not None and not listen):
         found.append(f"{LISTEN_INVALID}: {where}.readings")
@@ -461,6 +512,15 @@ def _reading_problems(route: Mapping[str, Any], where: str) -> list[str]:
             not every and (key not in SIGNALS or not isinstance(topic, str))
         ):
             found.append(f"{LISTEN_INVALID}: {where}.readings.listen.{key}")
+    if (prefix is not None or listen) and route.get("integration") != LISTENS_THROUGH:
+        # T8: the report times are heard through Home Assistant's MQTT, for its entities only.
+        found.append(f"{LISTEN_NOT_MQTT}: {where}.readings")
+    topics = [prefix, *(topic for _key, topic in listen_pairs(listen))]
+    if any(isinstance(topic, str) and MQTT_WILDCARDS & set(topic) for topic in topics):
+        # T8: a wildcard would take any message on it as the signal's report.
+        found.append(f"{LISTEN_WILDCARD}: {where}.readings")
+    found.extend(_source_problems(route, readings, where))
+    found.extend(_rhythm_problems(route, readings, where))
     suggest = _map(route.get("suggest"))
     by = suggest.get("by", NO_SUGGESTION)
     keys = _map(suggest.get("keys"))
@@ -474,6 +534,59 @@ def _reading_problems(route: Mapping[str, Any], where: str) -> list[str]:
     }.get(str(by), False)
     if not valid:
         found.append(f"{SUGGEST_INVALID}: {where}.suggest")
+    suggested = {str(field) for field in keys if str(field) in SIGNALS}
+    if listen and EVERY_SIGNAL not in listen and not suggested <= set(listen):
+        # T8: a signal the route suggests is heard on its own topic, or its steady value would
+        # earn no limit.
+        found.append(f"{LISTEN_MISSES_SUGGESTED}: {where}.readings.listen")
+    return found
+
+
+def _source_problems(
+    route: Mapping[str, Any], readings: Mapping[str, Any], where: str
+) -> list[str]:
+    """T8: the gateway's own entities are told only on a gateway's route, each the way its writer
+    reads them; theirs, and only theirs, read 0 as unknown (the gateway shows 0 after a reset)."""
+    found: list[str] = []
+    source = route.get("gateway_source", NO_GATEWAY_SOURCE)
+    kind = str(_map(route.get("transport")).get("type"))
+    if source != TRANSPORT_GATEWAY_SOURCE.get(kind, NO_GATEWAY_SOURCE):
+        found.append(f"{GATEWAY_SOURCE_NOT_FOR_TRANSPORT}: {where}.gateway_source")
+    if (readings.get("zero_rule") == GATEWAY_ZERO_RULE) != (source != NO_GATEWAY_SOURCE):
+        found.append(f"{ZERO_RULE_NOT_FOR_SOURCE}: {where}.readings.zero_rule")
+    return found
+
+
+def _rhythm_problems(
+    route: Mapping[str, Any], readings: Mapping[str, Any], where: str
+) -> list[str]:
+    """T8: a rhythm freshness can judge — a period only where the device reports periodically, a
+    heartbeat only where it reports changes, each no longer than half the freshness cap; and the
+    "never repeats" warning only for its route's own platform, one the plugin has the text for,
+    and never sooner than that text says."""
+    found: list[str] = []
+    mode = readings.get("report_mode")
+    every = _number(readings.get("report_every_s"))
+    beat = _number(readings.get("heartbeat_s"))
+    if (
+        (every is not None and mode != PERIODIC)
+        or (beat is not None and mode != ON_CHANGE)
+        or any(gap > REPORT_GAP_MAX_S for gap in (every, beat) if gap is not None)
+    ):
+        found.append(f"{REPORT_RHYTHM_INVALID}: {where}.readings")
+    warning = readings.get("repeat_warning")
+    if warning is not None:
+        given = _map(warning)
+        platform = given.get("platform")
+        after = _number(given.get("after_s"))
+        text_after = REPEAT_WARNING_AFTER_S.get(str(platform))
+        if (
+            platform != route.get("integration")
+            or text_after is None
+            or after is None
+            or after < text_after
+        ):
+            found.append(f"{REPEAT_WARNING_INVALID}: {where}.readings.repeat_warning")
     return found
 
 
@@ -557,7 +670,32 @@ def listen_topics(
     reports: under the route's prefix, its setup fields filled in as given. None without a prefix
     or a field's value."""
     readings = _map(route.get("readings"))
-    prefix = readings.get("listen_prefix")
+    return heard_on(
+        readings.get("listen_prefix"), listen_pairs(readings.get("listen")), setup, signals
+    )
+
+
+def listen_pairs(listen: object) -> tuple[tuple[str, str], ...]:
+    """A route's ``readings.listen`` as pairs, in its order: each signal with its topic, and
+    ``"*"`` with each topic whose message reports every signal."""
+    pairs: list[tuple[str, str]] = []
+    for key, topic in _map(listen).items():
+        if isinstance(topic, str):
+            pairs.append((str(key), str(topic)))
+        elif isinstance(topic, list | tuple):
+            pairs.extend((str(key), str(each)) for each in topic)
+    return tuple(pairs)
+
+
+def heard_on(
+    prefix: object,
+    pairs: Iterable[tuple[str, str]],
+    setup: Mapping[str, str],
+    signals: Iterable[str],
+) -> dict[str, frozenset[str]]:
+    """Each topic heard for report times, with the mapped ``signals`` a message on it reports:
+    under ``prefix``, its setup fields filled in as given — each signal's own topic, every
+    signal on a ``"*"`` topic (``listen_pairs``). None without a prefix or a field's value."""
     if not isinstance(prefix, str):
         return {}
     try:
@@ -566,10 +704,10 @@ def listen_topics(
         return {}
     wanted = frozenset(signals)
     found: dict[str, frozenset[str]] = {}
-    for key, topic in _map(readings.get("listen")).items():
+    for key, topic in pairs:
         if key == EVERY_SIGNAL:
             if wanted:
-                found.update({f"{base}/{each}": wanted for each in topic})
+                found[f"{base}/{topic}"] = wanted
         elif key in wanted:
             found[f"{base}/{topic}"] = frozenset({key})
     return found

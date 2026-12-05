@@ -485,26 +485,34 @@ FIRMWARE_LABELS = {
 
 async def test_the_firmwares_labels_are_one_table(hass: HomeAssistant) -> None:
     """The OTGW firmware's value labels are the firmware's own, and the report times and the
-    signals form's suggestions read the same label for every signal — the suggestions the
-    device file's list (T5), the one the report times listen to (``mqtt_reports.OTGW_TOPICS``
-    until T8), the hot-water setpoint's control taking the setpoint's — and no other module of
-    the plugin spells a label, so a second table cannot come back and drift from the first."""
+    signals form's suggestions read the same label for every signal — both the device file's
+    list (T5, T8), the code's own list (``control_config.OTGW_TOPICS``) standing in for the
+    report times where no checked file gives the connection, the hot-water setpoint's control
+    taking the setpoint's — and no other module of the plugin spells a label, so a second table
+    cannot come back and drift from the first."""
     import ast
     from pathlib import Path
 
+    from custom_components.vtherm_smart_boiler import control_config
     from custom_components.vtherm_smart_boiler.const import DHW_SETPOINT_CONTROL
-    from custom_components.vtherm_smart_boiler.control_config import Connection, connection_form
-    from custom_components.vtherm_smart_boiler.transport import mqtt_reports
-    from custom_components.vtherm_smart_boiler.transport.mqtt_reports import (
+    from custom_components.vtherm_smart_boiler.control_config import (
+        CONNECTION_READINGS,
         OTGW_TOPICS,
-        otgw_topics,
+        Connection,
+        connection_abilities,
+        connection_form,
     )
+    from custom_components.vtherm_smart_boiler.transport.mqtt_reports import report_topics
 
     form = connection_form(Connection.OTGW_MQTT)
+    abilities = connection_abilities(Connection.OTGW_MQTT)
     assert form is not None
+    assert abilities is not None
     suggested = dict(form.suggest.labels)
     assert dict(OTGW_TOPICS) == FIRMWARE_LABELS
-    heard = otgw_topics("OTGW", "otgw-1", list(Signal))
+    setup = {"mqtt_top": "OTGW", "mqtt_node": "otgw-1"}
+    heard = report_topics(abilities.readings, setup, list(Signal))
+    assert heard == report_topics(CONNECTION_READINGS[Connection.OTGW_MQTT], setup, list(Signal))
     assert len(heard) == len(OTGW_TOPICS)  # one topic per signal: no label shared
     assert set(suggested) == {s.value for s in OTGW_TOPICS} | {DHW_SETPOINT_CONTROL}
     for signal, label in OTGW_TOPICS.items():
@@ -512,7 +520,7 @@ async def test_the_firmwares_labels_are_one_table(hass: HomeAssistant) -> None:
         assert suggested[signal.value] == label
     assert suggested[DHW_SETPOINT_CONTROL] == OTGW_TOPICS[Signal.DHW_SETPOINT]
     # No label spelled anywhere else in the plugin (the flame's is its signal's name as well).
-    package = Path(mqtt_reports.__file__).parents[1]
+    package = Path(control_config.__file__).parent
     labels = set(OTGW_TOPICS.values()) - {signal.value for signal in Signal}
     found = [
         (path.relative_to(package).as_posix(), node.value)
@@ -520,7 +528,7 @@ async def test_the_firmwares_labels_are_one_table(hass: HomeAssistant) -> None:
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
         if isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value in labels
     ]
-    assert sorted(found) == sorted(("transport/mqtt_reports.py", label) for label in labels)
+    assert sorted(found) == sorted(("control_config.py", label) for label in labels)
 
 
 async def test_a_hot_water_control_is_never_an_entity_control_sets_nor_vts(

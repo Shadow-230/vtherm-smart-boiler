@@ -10,77 +10,50 @@ default — or only on a change, where its publish time is 0. The plugin subscri
 itself and takes the time of the last message as the signal's report time, for the signals whose
 entity is an MQTT entity: one of another integration is not this device's.
 
-Topic names: the OTGW firmware 1.7.5 (``research/diy/otgw-firmware/v1.7.5/OTGW-Core.h`` and
-``OTGW-Core.ino``: the OpenTherm labels and the status bits); EMS-ESP's documentation
-("Configuring": the nested and single-topic formats). What the plugin does with the times —
-a limit only for a source seen repeating an unchanged value — is ``core.freshness``'s.
+The topics come from the connection's device file (T8 of the device templates:
+``readings.listen`` under ``readings.listen_prefix``), or, where no checked file gives the
+connection, from the code's own list (``control_config.CONNECTION_READINGS``). Topic names: the
+OTGW firmware 1.7.5 (``research/diy/otgw-firmware/v1.7.5/OTGW-Core.h`` and ``OTGW-Core.ino``: the
+OpenTherm labels and the status bits); EMS-ESP's documentation ("Configuring": the nested and
+single-topic formats). What the plugin does with the times — a limit only for a source seen
+repeating an unchanged value — is ``core.freshness``'s.
 """
 
 from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Iterable, Mapping
-from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
+from ..core.device_template import heard_on
 from ..core.signals import Signal
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
 
+    from ..control_config import ConnectionReadings
+
 _LOGGER = logging.getLogger(__name__)
 
-# The OTGW firmware's topic, under ``<top>/value/<node>/``, for each boiler signal it publishes:
-# an OpenTherm ID's label (``OTGW-Core.h``), or a status bit of ID 0 (``OTGW-Core.ino``). The report
-# times here (``otgw_topics``) read it; the signals form's suggestions read the OTGW device file's
-# ``readings.listen`` (T5), and a test keeps the two equal until the report times read the file's
-# list too (the plan's T8).
-OTGW_TOPICS: Mapping[Signal, str] = MappingProxyType(
-    {
-        Signal.FLAME: "flame",  # the boiler's status bit
-        Signal.FLOW: "Tboiler",  # ID 25
-        Signal.RETURN: "Tret",  # ID 28
-        Signal.MODULATION: "RelModLevel",  # ID 17
-        Signal.PRESSURE: "CHPressure",  # ID 18
-        Signal.DHW_ACTIVE: "domestichotwater",  # the boiler's status bit
-        Signal.CH_ACTIVE: "centralheating",  # the boiler's status bit
-        Signal.FAULT_INDICATION: "fault",  # the boiler's status bit
-        Signal.OUTDOOR: "Toutside",  # ID 27
-        Signal.FLUE_GAS: "Texhaust",  # ID 33
-        Signal.CH_SETPOINT: "TSet",  # ID 1: the setpoint the boiler is sent
-        # I14.14: the boiler's own counts (IDs 113 and 114).
-        Signal.FAILED_IGNITIONS: "BurnerUnsuccessfulStarts",
-        Signal.FLAME_LOSSES: "FlameSignalTooLow",
-        # I14.20: hot water — its temperature (ID 26), its setpoint (ID 56), and hot water
-        # enabled as the master (the thermostat or the gateway) sends it: its status bit of ID 0.
-        Signal.DHW_TEMPERATURE: "Tdhw",
-        Signal.DHW_SETPOINT: "TdhwSet",
-        Signal.DHW_ENABLED: "dhw_enable",
-    }
-)
-# EMS-ESP's boiler data, in its nested format and in its single-topic one.
-EMS_ESP_TOPICS = ("boiler_data", "boiler_data_dhw")
 
-
-def otgw_topics(top: str, node: str, signals: Iterable[Signal]) -> dict[str, frozenset[Signal]]:
-    """Each OTGW firmware topic to listen to, with the signal a message on it reports."""
-    return {
-        f"{top}/value/{node}/{OTGW_TOPICS[signal]}": frozenset({signal})
-        for signal in signals
-        if signal in OTGW_TOPICS
-    }
-
-
-def ems_esp_topics(base: str, signals: Iterable[Signal]) -> dict[str, frozenset[Signal]]:
-    """Each EMS-ESP topic to listen to: a message reports every boiler signal at once."""
-    found = frozenset(signals)
-    if not found:
-        return {}
-    return {f"{base}/{topic}": found for topic in EMS_ESP_TOPICS}
+def report_topics(
+    readings: ConnectionReadings,
+    setup: Mapping[str, str | None],
+    signals: Iterable[Signal],
+) -> dict[str, frozenset[Signal]]:
+    """Each topic to listen to, with the signals a message on it reports, as the connection's
+    readings give them (T8): the OTGW firmware's, one per signal; EMS-ESP's boiler data, every
+    signal at once. ``setup``: the topics the entry stores, a field without a value left out;
+    none where the prefix names one the entry lacks."""
+    given = {key: value for key, value in setup.items() if value}
+    heard = heard_on(
+        readings.listen_prefix, readings.listen, given, (signal.value for signal in signals)
+    )
+    return {topic: frozenset(Signal(s) for s in found) for topic, found in heard.items()}
 
 
 def mqtt_signals(hass: HomeAssistant, mapping: Mapping[Signal, str]) -> frozenset[Signal]:
