@@ -223,7 +223,10 @@ on as soon as the installation is set up; the boiler diagnosis comes after 7 day
 
 Other write paths: set `write_type: held` (or `persistent`) and `ch_write_type` in
 `configuration.yaml` and use the entity path with `number.boiler_sim_flow_setpoint` and
-`switch.boiler_sim_ch_enable`; the switch hand-back uses `switch.boiler_sim_external_control`. The
+`switch.boiler_sim_ch_enable`; the switch hand-back uses `switch.boiler_sim_external_control`.
+`device` in the same block makes that device follow one of the plugin's own device files instead
+(T9): `ems_esp` lapses at the file's time and takes its 0 as heating off; `esphome_opentherm` holds
+what it was given until it restarts, then starts from `initial_setpoint` (unknown without it). The
 relay (an on/off boiler): uncomment the relay block in `configuration.yaml` (and drop
 `wall_thermostat`), redeploy, set the boiler class to "On/off" and use the relay path with
 `switch.boiler_sim_relay`, declaring its settings as the block gives them and ticking "this is a
@@ -273,7 +276,9 @@ reach, its commands dropped — the lost link; `relay`: the relay's state unknow
 thermometer unavailable), `freeze_room_sensor` (a room's thermometer stuck on its value, still
 available — T3 brings VT's safety mode about with it), `set_window` (a room's window sensor `binary_sensor.boiler_sim_<zone>_window`
 open or closed; the room loses heat five times as fast while it is open), `reset_gateway` and
-`restart_device` (a lost command with a trace), `relay_restart` (seen, or with `reported: false`
+`restart_device` (a lost command with a trace), `set_device` (the writable setpoint's device as
+one of the plugin's device files describes it, in place, with its `initial_setpoint` after a
+restart; without a file, the configuration's own again), `relay_restart` (seen, or with `reported: false`
 unseen), `relay_wifi_loss`, `relay_switch` (an automation or its button), `set_wall_setpoint`
 (the wall thermostat's setting by hand until its program's next switch, or with `hold` through
 them; without a temperature, back on its program), `set_fault`; with the tank, `draw_hot_water` (a tap runs, and the tank cools), `set_tank` (the
@@ -307,6 +312,21 @@ Z7 checks the ignition counts: a true 0 reads as 0, more
 than 2 rises in a day raise the alarm, and a reset counts nothing; Z8, run a day after Z7, checks
 the week's warning. The runner reads the recorder's history with its end time given: without
 one, Home Assistant answers for one day from the start, and Z8's week came back empty (L31).
+N9 and N10 (T9 of the device templates' plan) run on the entity instance as modes of it, with
+nothing else to set up. Each makes the simulator's device follow one of the plugin's own device
+files (`set_device`), sets the entry up for that device through the options' forms — the
+connection, the interface, the control device —, and puts the instance's base back at its end,
+also when it stops half-way: the connection "Another writable entity" with its answers, the
+simulator's own device. N9 follows EMS-ESP's file: the setpoint lapses at the file's time and
+"off" is its setpoint 0, with no heating switch and the hand-back by timeout. It checks that
+control keeps the setpoint alive, writes "off" as 0 and repeats it while VT asks for no heat, and
+hands back by letting the setpoint lapse within the file's time. N10 follows ESPHome's file: the
+setpoint and the switch are held until the device restarts, then the setpoint starts from
+15 °C. It checks that control writes them again once the device is back, with no alarm, stops
+heating by the switch and never by 0, and hands back by value. Each has its in-process test
+(`tests/integration/test_j4_paths.py`). The runner's clean state puts the simulator's own device
+back before and after every scenario, and the base check reads the entry's connection too: on the
+entity instance it must be "Another writable entity".
 After the full J4 on `qas` 9924a54 (I17.5), each with its in-process test
 (`tests/integration/test_j4_drops.py`, `test_j4_paths.py`, `test_j4_units.py`): D1 and D2 set
 the wall thermostat 1.5 K above the living room it measures, held through its program's

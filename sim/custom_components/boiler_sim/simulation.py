@@ -8,7 +8,10 @@ It wraps the plant (``plant``) with what a real installation adds around it:
   the next exchange: a boiler that refuses ID 1 drops the override there (the PIC clears it
   without a message), so it reads "confirmed, then dropped" (Open after R6 #2); a writable
   setpoint of a given write type with an external-control switch; a heating switch with a write
-  type of its own, which never renews the setpoint's override (an EMS-ESP-like device); a relay
+  type of its own, which never renews the setpoint's override (an EMS-ESP-like device); the
+  writable setpoint's device as one of the plugin's device files describes it (``device``, T9):
+  a setpoint that lapses at the file's time, one held until the device restarts and then back at
+  its initial value, and "off" as the file's setpoint, which stops heating while repeated; a relay
   on an on/off boiler's room-thermostat terminals (``relay``);
 - zone valves: thermostatic heads, switches driven from outside (VT's thermostats in the test
   Home Assistant), or switches driven by a TPI stand-in for VT (``tpi``, P-114); a zone VT
@@ -126,6 +129,20 @@ class RelaySetup:
 
 
 @dataclass(frozen=True, slots=True)
+class DeviceBehaviour:
+    """What the writable setpoint's device does with a write, as one of the plugin's device files
+    says (``device.read_device``; T9 of the device templates' plan)."""
+
+    device: str  # the file's id
+    write_type: WriteType  # the setpoint's: expiring (EMS-ESP) or held (ESPHome)
+    expires_after_s: float | None = None  # an expiring setpoint lapses this long after a write
+    ch_write_type: WriteType | None = None  # the heating switch's, where the file gives one
+    # "Off" written as this setpoint (the file's ``off_method: setpoint``): heating stops while it
+    # is in force, and it lapses as any setpoint of its write type.
+    off_setpoint: float | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class SimConfig:
     boiler: str = "condensing_small"
     house: str = "average"
@@ -144,6 +161,28 @@ class SimConfig:
     restart_lockout_s: float | None = None  # the boiler profile's own, unless given
     tpi: TpiConfig = field(default_factory=TpiConfig)
     tank: TankSetup | None = None  # a hot-water tank the boiler charges (``tank``)
+    # T9: the writable setpoint's device as a device file describes it; its write types and lapse
+    # replace the ones above (``with_device``). None: those above, as before.
+    device: DeviceBehaviour | None = None
+    # What a restarted device starts from, as a write of its own; None: nothing — unknown, as an
+    # ESPHome number with neither an initial value nor a restored one.
+    initial_setpoint: float | None = None
+
+
+def with_device(config: SimConfig) -> SimConfig:
+    """The configuration with its device file's behaviour in force (T9): the setpoint's write type
+    and its lapse, and the heating switch's write type where the file gives one."""
+    device = config.device
+    if device is None:
+        return config
+    ch_write_type = config.ch_write_type if device.ch_write_type is None else device.ch_write_type
+    lapse = config.override_expires_s if device.expires_after_s is None else device.expires_after_s
+    return replace(
+        config,
+        write_type=device.write_type,
+        ch_write_type=ch_write_type,
+        override_expires_s=lapse,
+    )
 
 
 @dataclass
@@ -159,6 +198,8 @@ class Commands:
 
 class Simulation:
     def __init__(self, config: SimConfig, now: float) -> None:
+        self.configured = config  # as given; ``set_device`` starts from it again
+        config = with_device(config)
         self.config = config
         self.topology = config.topology  # switched by ``set_topology`` (PB-89)
         self.zones = ZONE_LAYOUTS[config.zones]()
@@ -220,6 +261,7 @@ class Simulation:
         self.counters = dict.fromkeys(COUNTERS, 0)  # the boiler's ignition counts (IDs 113, 114)
         self.commands = Commands()
         self.t = now
+        self._device_started(now)  # the device starts with the installation
         self.last: PlantOutput = self._run(0.0)
 
     # --- time -----------------------------------------------------------------------------
@@ -257,6 +299,7 @@ class Simulation:
             self.gateway_away_until = None
         if self.device_away_until is not None and t >= self.device_away_until:
             self.device_away_until = None
+            self._device_started(t)
         if self.forced is not None:
             self.plant.set_setpoint(t, self.forced)
         if self.relay is not None:
@@ -498,10 +541,19 @@ class Simulation:
             self.commands.persistent_writes += 1
         if self.ignore_writes or not self.external_control or not self.device_reachable():
             return
-        if value == self.config.hand_back_value:
+        self._take_setpoint(now, value)
+
+    def _take_setpoint(self, now: float, value: float) -> None:
+        """What the device does with a setpoint: its own "off" stops heating (T9: EMS-ESP's 0, at
+        or below the file's ``off_setpoint_c``), the hand-back value releases, any other is taken
+        — each of the setpoint's write type, so "off" lapses as any setpoint."""
+        holds = self.config.write_type is not WriteType.EXPIRING
+        device = self.config.device
+        if device is not None and device.off_setpoint is not None and value <= device.off_setpoint:
+            self.plant.set_setpoint(now, value, holds=holds, stops=True)
+        elif value == self.config.hand_back_value:
             self.plant.clear_override()
         else:
-            holds = self.config.write_type is not WriteType.EXPIRING
             self.plant.set_setpoint(now, self._clipped(value), holds=holds)
 
     def entity_heating(self, now: float, on: bool) -> None:
@@ -542,12 +594,29 @@ class Simulation:
     def restart_device(self, now: float, seconds: float = GATEWAY_RESET_S) -> None:
         """The writable setpoint's device restarts (an ESPHome-like master, S-13): out of reach
         for ``seconds``, then back with what it was given lost — the setpoint and its heating
-        switch at their own defaults."""
+        switch at their own defaults: the setpoint at its initial value, where the configuration
+        gives one (T9), as a write of the device's own."""
         self._catch_up(now)
         self.plant.clear_override()
         self.plant.heating = self.plant.heating_at = None
         self.device_away_until = now + seconds
         self.device_restarts += 1
+
+    def _device_started(self, now: float) -> None:
+        """The restarted device back: its setpoint at its initial value, where it has one."""
+        initial = self.config.initial_setpoint
+        if initial is not None and not self.ignore_writes and self.external_control:
+            self._take_setpoint(now, initial)
+
+    def set_device(self, device: DeviceBehaviour | None, initial_setpoint: float | None) -> None:
+        """The writable setpoint's device changed in place (J4: one instance for each, T9): as
+        ``device`` describes it on top of the configuration's own write types and lapse — those
+        alone where it is ``None`` — with ``initial_setpoint`` after a restart. A write type set
+        by ``set_write_type`` since goes back to the configuration's."""
+        self.config = with_device(
+            replace(self.configured, device=device, initial_setpoint=initial_setpoint)
+        )
+        self.plant.override_expires_s = self.config.override_expires_s
 
     def start_dhw(self, now: float, minutes: float) -> None:
         self.dhw_until = now + minutes * 60.0

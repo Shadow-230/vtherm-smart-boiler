@@ -398,6 +398,33 @@ set_write_type:
             - expiring
             - persistent
             - held
+set_device:
+  name: Follow a device file
+  description: >-
+    The writable setpoint's device as one of the plugin's device files describes it, in place:
+    "ems_esp" lapses at the file's time after the last write and takes its "off" setpoint (0) as
+    heating off; "esphome_opentherm" holds what it was given until it restarts, then starts from
+    its initial value. Without a device file, the configuration's own write types again (any
+    set by "Change the device's write types" go).
+  fields:
+    device:
+      name: Device file
+      description: The device file's name, without ".yaml"; left out, the configuration's own.
+      example: ems_esp
+      selector:
+        text:
+    initial_setpoint:
+      name: Initial setpoint
+      description: >-
+        What the device starts from after a restart, as a write of its own; left out, the
+        configuration's (none: unknown).
+      example: 15
+      selector:
+        number:
+          min: 0
+          max: 90
+          step: 0.5
+          unit_of_measurement: "°C"
 set_boiler:
   name: Fit another boiler
   description: >-
