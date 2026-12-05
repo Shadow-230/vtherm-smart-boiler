@@ -9,8 +9,10 @@ writable entity's write types and hand-back, the ticks to confirm, the signals s
 the entities the signals' panels suggest. Control takes its safety settings from them too: how
 heating stops, the lowest setpoint that lapses, how the boiler is handed back and what confirms it.
 Control writes as they say too: a gateway's commands, topic and payloads, and how often each value
-is sent again. The readings still take the same facts from its code, and a test keeps each file
-equal to them. This document shows the files device by device
+is sent again. The readings follow them too: the topics the plugin listens to, to know when the
+device last reported; how the gateway's own entities are told apart; their 0 as "not known yet";
+their fault flags waiting for the fault indication; and the warning about sensors that never
+repeat a value. This document shows the files device by device
 ([the plan](../development/plans/plan-device-templates-2.md)). Names and values are in English in
 every language.
 
@@ -73,6 +75,19 @@ These rules stay in the code and apply whatever a file says:
   names only these two and `{command}`. The release's `0` is the code's;
 - an MQTT payload writes a setpoint to a tenth of a degree at least (`setpoint_decimals` 1 or 2),
   and heating's "on" and "off" differ;
+- the gateway's own entities are told apart only on a gateway route, the way its writer reads
+  them: by their integration on the service route (`platform`), by the Home Assistant device of
+  the setpoint read-back on the MQTT route (`same_device`). Only theirs read 0 as "not known yet"
+  (`zero_rule: gateway`), and only their fault flags wait for the fault indication
+  (`needs_indication: true`). An entity of the OpenTherm Gateway integration counts as the
+  gateway's on every connection, whatever a file says;
+- the plugin listens for report times only through Home Assistant's MQTT (`integration: mqtt`),
+  one topic each, with no wildcard (`+`, `#`), and to every signal the route suggests. The
+  prefix names only the topics an installation stores;
+- a report rhythm is one the freshness check can judge: `report_every_s` only with `periodic`,
+  `heartbeat_s` only with `on_change`, each at most 15 minutes, half the 30-minute limit;
+- the warning about sensors that never repeat a value names only the route's own platform, one
+  the plugin has the text for (ESPHome), and never sooner than its text says (six hours);
 - the water temperature limits and the write guards are not parameters;
 - **nothing is written through a cloud service** ([section 6](#6-wi-fi-and-the-cloud));
 - the plugin never writes hot water through a connection (`dhw.write` is always `none`): its
@@ -84,7 +99,9 @@ Assistant names the file. So does a connection no file gives, or two files give,
 the files could not be read. Control is then not offered for that connection, and switching it on
 is refused with the reason. Where control ran, it hands the boiler back, through the way it took
 the boiler and with that way's own safety settings. The interface form asks
-none of the connection's own fields, and the topics stored before stay. This lasts until a plugin
+none of the connection's own fields, and the topics stored before stay. The readings stay as the
+plugin took them before the files: the same topics heard, the gateway's entities told the same way,
+the same warning. So the freshness check and the alarms keep working. This lasts until a plugin
 update brings a file that passes. An installation stored before the connection question has no
 connection, and works as before.
 
@@ -126,7 +143,7 @@ value after "left out:" in a table is the one a field takes when the file does n
 | `dhw.flow_during_draw` | `dhw_water`, `ch_water`, `unknown` | what the flow reading shows during a run; it depends on the boiler, so a template leaves it `unknown` |
 | `dhw.signals` | `active`, `enable`, `setpoint`, `setpoint_bounds`, `temperature`, `flow_rate`, `burner_starts`, `burner_hours`, `pump_starts`, `pump_hours`; left out: none | what the device can report |
 | `dhw.setpoint_control_stored` | `gateway_eeprom`, `device`, `unknown`; left out: `unknown` | where the device keeps a hot-water setpoint written to it, as "heat now" does through the user's own entity. A gateway's EEPROM wears with writes; the limits of "heat now" stay in the code |
-| `fault_details.needs_indication` | `true`, `false` | a fault's details count only with the boiler's general fault indication on |
+| `fault_details.needs_indication` | `true`, `false` | a fault's details count only with the boiler's general fault indication on. `true` exactly where a route tells the gateway's own entities apart; it applies to theirs |
 | `safety.must_confirm` | `esphome_safe_start`; left out: none | what the user must confirm before control. The writable entity's form asks each as a tick, never ticked for the user, and control stays off until it is ticked. Only on a route that writes through an entity |
 | `safety.known_limits` | names; left out: none | what the user must be told |
 
@@ -149,13 +166,13 @@ installation, not to how it is connected.
 | `transport.command_topic` | text with `{field}` | the MQTT command topic: `{mqtt_top}`, `{mqtt_node}`, and `{command}` for the command |
 | `transport.payloads` | `setpoint_decimals` (1 or 2; 0 is refused), `ch_on`, `ch_off` | how an MQTT command's payload is written; "on" and "off" differ. The release is always `0` |
 | `transport.reachable_by` | `read_back`, `none`; left out: `none` | `read_back`: a write counts as failed while the gateway's read-back is unavailable. Every gateway route has it, and no other route |
-| `gateway_source` | `platform`, `same_device`, `none`; left out: `none` | how the gateway's own entities are told: by their integration, or by the Home Assistant device of its setpoint read-back |
+| `gateway_source` | `platform`, `same_device`, `none`; left out: `none` | how the gateway's own entities are told: by their integration (the service route), or by the Home Assistant device of its setpoint read-back (the MQTT route); `none` on every other route |
 | `readings.report_mode` | `periodic`, `on_change`, `unknown` | how the device reports |
-| `readings.report_every_s`, `heartbeat_s` | numbers | its rhythm |
-| `readings.zero_rule` | `gateway`, `none`; left out: `none` | `gateway`: from the gateway, a 0 in the pressure or a measured temperature means "not known yet", as after a reset; an outdoor 0 counts only right after a reading near 0 |
-| `readings.listen_prefix` | text with `{field}` | the MQTT topic the device reports under |
-| `readings.listen` | signal: topic; or `"*"`: a list of topics | the topics under the prefix that the plugin listens to, to know when the device last reported; `"*"`: a message reports every signal |
-| `readings.repeat_warning` | `platform`, `after_s` | a sensor of that platform that does not repeat an unchanged value within `after_s` is named to the user |
+| `readings.report_every_s`, `heartbeat_s` | numbers | its rhythm: `report_every_s` with `periodic`, `heartbeat_s` with `on_change`, each at most 900 s. The plugin does not use it: the freshness check learns each source's rhythm from what it sees |
+| `readings.zero_rule` | `gateway`, `none`; left out: `none` | `gateway`: from the gateway, a 0 in the pressure or a measured temperature means "not known yet", as after a reset; an outdoor 0 counts only right after a reading near 0. Exactly where the route tells the gateway's entities apart |
+| `readings.listen_prefix` | text with `{field}` | the MQTT topic the device reports under; it names only `mqtt_top`, `mqtt_node` or `ems_esp_base` |
+| `readings.listen` | signal: topic; or `"*"`: a list of topics | the topics under the prefix that the plugin listens to, to know when the device last reported; `"*"`: a message reports every signal. Only with `integration: mqtt`, without wildcards, and with every signal the route suggests |
+| `readings.repeat_warning` | `platform`, `after_s` | a sensor of that platform that does not repeat an unchanged value within `after_s` is named to the user. Only the route's own integration, `esphome`, and at least 21600 (six hours, as its text says) |
 | `suggest.by` | `registry_unique_id`, `mqtt_topic`, `none`; left out: `none` | how the form suggests entities: by the unique IDs the OpenTherm Gateway integration gives the entities of its one gateway set up (`<gateway>-boiler-<key>`), or by MQTT topic. A field the signals' form does not have is not suggested |
 | `suggest.keys` | field: `{domain, key}`; or field: signal | with `registry_unique_id`: each field's entity domain and unique ID ending; with `mqtt_topic`: one more field, read from that signal's topic. Every signal in `listen` is suggested by its own topic |
 | `suggest.last_domains` | field: domains | entities of these domains are suggested only where no other entity reads that topic |

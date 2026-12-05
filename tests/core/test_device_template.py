@@ -2,7 +2,8 @@
 each with a file it refuses, and the checked file as a read-only object. T6: the rules that keep
 the safety layer to the code's mechanisms — each one's refused file too. T7: the rules that keep a
 writer's commands, payloads and repeats to what the code's writers can do — each one's refused
-file too."""
+file too. T8: the rules that keep the readings to the code's readers and never hide a reading —
+each one's refused file too."""
 
 from __future__ import annotations
 
@@ -37,6 +38,7 @@ GATEWAY: dict[str, Any] = {
         "on_ha_stop": {"effect": "setpoint_lapses", "within_s": 60},
         "dhw": {"write": "none", "active_source": "status_bit", "enable_kept_by": "unknown",
                 "flow_during_draw": "unknown"},
+        "fault_details": {"needs_indication": True},
     },
     "access": [
         {
@@ -52,6 +54,7 @@ GATEWAY: dict[str, Any] = {
                 "ch_command": "set_heating",
                 "reachable_by": "read_back",
             },
+            "gateway_source": "platform",
             "readings": {"report_mode": "periodic", "zero_rule": "gateway"},
             "suggest": {"by": "registry_unique_id",
                         "keys": {"flame": {"domain": "binary_sensor", "key": "flame_on"}}},
@@ -59,6 +62,7 @@ GATEWAY: dict[str, Any] = {
         },
         {
             "id": "by_mqtt",
+            "integration": "mqtt",
             "verified": "none",
             "boiler_class": "flow_setpoint",
             "control_modes": ["full", "monitor"],
@@ -71,8 +75,11 @@ GATEWAY: dict[str, Any] = {
                 "payloads": {"setpoint_decimals": 1, "ch_on": "1", "ch_off": "0"},
                 "reachable_by": "read_back",
             },
+            "gateway_source": "same_device",
             "readings": {
                 "report_mode": "on_change",
+                "heartbeat_s": 60,
+                "zero_rule": "gateway",
                 "listen_prefix": "{mqtt_top}/value/{mqtt_node}",
                 "listen": {"flow": "Tflow", "dhw_setpoint": "Tdhwset"},
             },
@@ -99,6 +106,7 @@ EXPIRING_ENTITY: dict[str, Any] = {
     "access": [
         {
             "id": "lapsing",
+            "integration": "mqtt",
             "verified": "documents",
             "boiler_class": "flow_setpoint",
             "control_modes": ["full", "monitor"],
@@ -106,6 +114,7 @@ EXPIRING_ENTITY: dict[str, Any] = {
             "transport": {"type": "entity"},
             "readings": {
                 "report_mode": "periodic",
+                "report_every_s": 10,
                 "listen_prefix": "{ems_esp_base}",
                 "listen": {"*": ["data", "data_dhw"]},
             },
@@ -377,6 +386,57 @@ REFUSED: list[tuple[str, dict[str, Any], Callable[[dict[str, Any]], None]]] = [
     (dt.SUGGEST_INVALID, EXPIRING_ENTITY, _set(f"{ROUTE}.suggest", {"by": "mqtt_topic"})),
     (dt.SUGGEST_INVALID, ENTITY, _set(f"{ROUTE}.suggest", {"keys": {"flame": "flame"}})),
     (dt.SUGGEST_INVALID, ENTITY, _set(f"{ROUTE}.suggest", {"by": "guess"})),
+    # T8: the gateway's own entities told only on a gateway's route, the way its writer reads
+    # them — the integration's by their platform, the firmware's MQTT ones by their device.
+    (dt.GATEWAY_SOURCE_NOT_FOR_TRANSPORT, GATEWAY, _set(f"{ROUTE}.gateway_source", "same_device")),
+    (dt.GATEWAY_SOURCE_NOT_FOR_TRANSPORT, GATEWAY, _set(f"{ROUTE}.gateway_source", None)),
+    (dt.GATEWAY_SOURCE_NOT_FOR_TRANSPORT, GATEWAY, _set(f"{MQTT}.gateway_source", "platform")),
+    (dt.GATEWAY_SOURCE_NOT_FOR_TRANSPORT, GATEWAY, _set(f"{MQTT}.gateway_source", "none")),
+    (dt.GATEWAY_SOURCE_NOT_FOR_TRANSPORT, ENTITY, _set(f"{ROUTE}.gateway_source", "same_device")),
+    (dt.GATEWAY_SOURCE_NOT_FOR_TRANSPORT, READ_ONLY, _set(f"{ROUTE}.gateway_source", "platform")),
+    # T8: theirs, and only theirs, read 0 as unknown — the gateway's after a reset.
+    (dt.ZERO_RULE_NOT_FOR_SOURCE, GATEWAY, _set(f"{MQTT}.readings.zero_rule", "none")),
+    (dt.ZERO_RULE_NOT_FOR_SOURCE, GATEWAY, _set(f"{ROUTE}.readings.zero_rule", None)),
+    (dt.ZERO_RULE_NOT_FOR_SOURCE, EXPIRING_ENTITY, _set(f"{ROUTE}.readings.zero_rule",
+                                                        "gateway")),
+    # T8: their fault flags count only with the fault indication on; nobody else's wait for it.
+    (dt.FAULT_GATE_NOT_FOR_SOURCE, GATEWAY, _set(f"{BEHAVIOUR}.fault_details",
+                                                 {"needs_indication": False})),
+    (dt.FAULT_GATE_NOT_FOR_SOURCE, GATEWAY, _set(f"{BEHAVIOUR}.fault_details", None)),
+    (dt.FAULT_GATE_NOT_FOR_SOURCE, ENTITY, _set(f"{BEHAVIOUR}.fault_details",
+                                                {"needs_indication": True})),
+    # T8: report times heard through Home Assistant's MQTT, one topic each, for every signal
+    # the route suggests.
+    (dt.LISTEN_NOT_MQTT, EXPIRING_ENTITY, _set(f"{ROUTE}.integration", "esphome")),
+    (dt.LISTEN_NOT_MQTT, EXPIRING_ENTITY, _set(f"{ROUTE}.integration", None)),
+    (dt.LISTEN_WILDCARD, GATEWAY, _set(f"{MQTT}.readings.listen.flow", "#")),
+    (dt.LISTEN_WILDCARD, GATEWAY, _set(f"{MQTT}.readings.listen_prefix",
+                                       "{mqtt_top}/+/{mqtt_node}")),
+    (dt.LISTEN_WILDCARD, EXPIRING_ENTITY, _set(f"{ROUTE}.readings.listen", {"*": ["data/#"]})),
+    (dt.LISTEN_MISSES_SUGGESTED, GATEWAY, _set(f"{MQTT}.suggest.keys", {"flame": "flow"})),
+    (dt.LISTEN_MISSES_SUGGESTED, GATEWAY, _set(f"{MQTT}.suggest", {
+        "by": "registry_unique_id",
+        "keys": {"flame": {"domain": "binary_sensor", "key": "flame_on"}}})),
+    # T8: a listen prefix names only the topics an entry stores.
+    (dt.TOPIC_FIELD_UNKNOWN, GATEWAY, _both(
+        _set(f"{MQTT}.setup_fields", ["mqtt_top", "mqtt_node", "gateway_id"]),
+        _set(f"{MQTT}.readings.listen_prefix", "{gateway_id}/value/{mqtt_node}"))),
+    # T8: a rhythm freshness can judge: a period where the device reports periodically, a
+    # heartbeat where it reports changes, each at most half the freshness cap.
+    (dt.REPORT_RHYTHM_INVALID, EXPIRING_ENTITY, _set(f"{ROUTE}.readings.report_every_s", 901)),
+    (dt.REPORT_RHYTHM_INVALID, GATEWAY, _set(f"{MQTT}.readings.heartbeat_s", 3600)),
+    (dt.REPORT_RHYTHM_INVALID, EXPIRING_ENTITY, _set(f"{ROUTE}.readings.heartbeat_s", 60)),
+    (dt.REPORT_RHYTHM_INVALID, GATEWAY, _set(f"{MQTT}.readings.report_every_s", 10)),
+    # T8: the "never repeats" warning for its route's own platform, one the plugin has the text
+    # for, and never sooner than that text says.
+    (dt.REPEAT_WARNING_INVALID, ENTITY, _set(f"{ROUTE}.readings.repeat_warning",
+                                             {"platform": "esphome", "after_s": 21600})),
+    (dt.REPEAT_WARNING_INVALID, ENTITY, _both(
+        _set(f"{ROUTE}.integration", "esphome"),
+        _set(f"{ROUTE}.readings.repeat_warning", {"platform": "esphome", "after_s": 3600}))),
+    (dt.REPEAT_WARNING_INVALID, ENTITY, _both(
+        _set(f"{ROUTE}.integration", "zha"),
+        _set(f"{ROUTE}.readings.repeat_warning", {"platform": "zha", "after_s": 21600}))),
 ]  # fmt: skip
 
 
@@ -545,6 +605,50 @@ def test_the_topics_a_route_listens_to() -> None:
     assert dt.listen_topics(every, {"ems_esp_base": "ems-esp"}, []) == {}
     assert dt.listen_topics(by_signal, {"mqtt_top": "OTGW"}, ["flow"]) == {}  # no node
     assert dt.listen_topics(GATEWAY["access"][0], setup, ["flow"]) == {}  # no prefix
+
+
+def test_the_topics_heard_from_pairs() -> None:
+    """T8: the readings keep the topics as pairs in the file's order; the same topics heard."""
+    pairs = dt.listen_pairs(EXPIRING_ENTITY["access"][0]["readings"]["listen"])
+    assert pairs == (("*", "data"), ("*", "data_dhw"))
+    assert dt.listen_pairs(GATEWAY["access"][1]["readings"]["listen"]) == (
+        ("flow", "Tflow"),
+        ("dhw_setpoint", "Tdhwset"),
+    )
+    assert dt.listen_pairs(None) == ()
+    assert dt.heard_on("{ems_esp_base}", pairs, {"ems_esp_base": "e"}, ["flow"]) == {
+        "e/data": frozenset({"flow"}),
+        "e/data_dhw": frozenset({"flow"}),
+    }
+    assert dt.heard_on(None, pairs, {"ems_esp_base": "e"}, ["flow"]) == {}
+    assert dt.heard_on("{x}", pairs, {}, ["flow"]) == {}
+    assert dt.heard_on("{x!r", pairs, {"x": "e"}, ["flow"]) == {}
+
+
+def test_readings_a_file_may_give() -> None:
+    """T8: a rhythm up to half the freshness cap; a route listening to every signal at once
+    with suggestions by unique ID; the "never repeats" warning later than its text says."""
+    assert dt.REPORT_GAP_MAX_S == 900.0
+    data = copy.deepcopy(EXPIRING_ENTITY)
+    data["access"][0]["readings"]["report_every_s"] = 900
+    data["access"][0]["suggest"] = {
+        "by": "registry_unique_id",
+        "keys": {"flow": {"domain": "sensor", "key": "flow"}},
+    }
+    assert dt.problems(data) == []
+    data = copy.deepcopy(GATEWAY)
+    data["access"][1]["readings"]["heartbeat_s"] = 900
+    data["access"][1]["readings"].pop("listen_prefix")
+    data["access"][1]["readings"].pop("listen")
+    data["access"][1]["suggest"] = {"by": "none"}
+    assert dt.problems(data) == []  # the firmware's route need not listen
+    data = copy.deepcopy(ENTITY)
+    data["access"][0]["integration"] = "esphome"
+    data["access"][0]["readings"]["repeat_warning"] = {"platform": "esphome", "after_s": 86400}
+    assert dt.problems(data) == []
+    assert dt.REPEAT_WARNING_AFTER_S == {"esphome": 6 * 3600.0}
+    assert dt.TRANSPORT_GATEWAY_SOURCE == {"service": "platform", "mqtt": "same_device"}
+    assert dt.GATEWAY_SOURCES == {dt.BY_PLATFORM, dt.SAME_DEVICE, dt.NO_GATEWAY_SOURCE}
 
 
 def test_the_labels_a_route_suggests_from() -> None:

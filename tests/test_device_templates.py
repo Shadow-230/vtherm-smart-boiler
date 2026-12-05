@@ -6,7 +6,8 @@ apart. A file the check refuses, or cannot read, is left out and told. The cards
 connection can do — its modes, class, topologies and write path — is the file's, as T2 recorded
 it. T5: what the forms ask and suggest is the file's. T6: the safety layer control runs with is
 the file's. T7: how control writes — a gateway's commands, topic and payloads, and each value's
-repeat — is the file's."""
+repeat — is the file's. T8: how the readings are taken — the topics heard, the gateway's own
+entities, their zero rule and fault gate, the "never repeats" warning — is the file's."""
 
 from __future__ import annotations
 
@@ -24,17 +25,22 @@ from custom_components.vtherm_smart_boiler import device_template_loader as load
 from custom_components.vtherm_smart_boiler.const import MQTT_DOMAIN, OPENTHERM_GW_DOMAIN
 from custom_components.vtherm_smart_boiler.control_config import (
     CONFIRMATION_BLOCKERS,
+    CONNECTION_READINGS,
     CONTROL_DEFAULTS,
+    EMS_ESP_TOPICS,
     ESPHOME_SAFE_START,
     KEEPALIVE_S,
     OFF_AS_LOW_SETPOINT_ALLOWED,
     OTGW_CH_REFRESH_S,
     OTGW_PATHS,
+    OTGW_TOPICS,
+    PATH_READINGS,
     PATH_SAFETY,
     PATH_TOPOLOGIES,
     PATH_WRITING,
     RELEASE_JUDGED_BY,
     Connection,
+    ConnectionReadings,
     ConnectionSafety,
     ConnectionWriting,
     ControlMode,
@@ -58,13 +64,15 @@ from custom_components.vtherm_smart_boiler.control_config import (
     heating_writes,
     off_as_low_setpoint_allowed,
     parse_control,
+    readings_for,
     safety_for,
     safety_from_file,
     use_device_files,
     writing_for,
 )
-from custom_components.vtherm_smart_boiler.coordinator import ESPHOME_REPEATS_AFTER_S
+from custom_components.vtherm_smart_boiler.coordinator import FRESHNESS_CAP_S
 from custom_components.vtherm_smart_boiler.core import device_template as dt
+from custom_components.vtherm_smart_boiler.core.freshness import PAUSE_FACTOR
 from custom_components.vtherm_smart_boiler.core.guards import HELD_REFRESH_S, WriteType
 from custom_components.vtherm_smart_boiler.core.hand_back import DEVICE_TIMEOUT_DEFAULT_S
 from custom_components.vtherm_smart_boiler.core.installation import (
@@ -74,12 +82,7 @@ from custom_components.vtherm_smart_boiler.core.installation import (
     Installation,
 )
 from custom_components.vtherm_smart_boiler.core.signals import Signal
-from custom_components.vtherm_smart_boiler.transport.mqtt_reports import (
-    EMS_ESP_TOPICS,
-    OTGW_TOPICS,
-    ems_esp_topics,
-    otgw_topics,
-)
+from custom_components.vtherm_smart_boiler.transport.mqtt_reports import report_topics
 from custom_components.vtherm_smart_boiler.transport.writers import (
     OTGW_MIN_SETPOINT,
     OTGW_SERVICES,
@@ -302,7 +305,8 @@ def test_the_otgw_firmware_suggestions_and_topics_are_one_list() -> None:
     """One topic list (decision 4 of 2026-11-30): the forms suggest by the topics the file
     listens to (T5) — every signal by its own, the hot-water setpoint's control by the
     setpoint's —, under the file's prefix, with the file's domains last; the report times
-    listen to the same topics (``OTGW_TOPICS`` until T8, ``test_the_topics_listened_to``)."""
+    listen to the same topics (T8, ``test_the_topics_listened_to``), and the code's own list
+    that stands in for them (``OTGW_TOPICS``) is the same."""
     _template, route = _route(Connection.OTGW_MQTT)
     form = connection_form(Connection.OTGW_MQTT)
     assert form is not None
@@ -884,21 +888,26 @@ def test_gateway_source_zero_rule_and_fault_gate(connection: Connection) -> None
 
 @pytest.mark.parametrize("connection", CONNECTIONS)
 def test_the_topics_listened_to(connection: Connection) -> None:
-    """``otgw_topics`` and ``ems_esp_topics``: the same topics, under the same prefix."""
+    """The OTGW firmware's topic per signal and EMS-ESP's boiler data for all, under the
+    topics the entry stores; nothing elsewhere."""
     _template, route = _route(connection)
-    signals = [signal.value for signal in Signal]
+    abilities = connection_abilities(connection)
+    assert abilities is not None
+    signals = list(Signal)
+    setup = {"mqtt_top": "my/OTGW", "mqtt_node": "otgw-1", "ems_esp_base": "ems-esp"}
+    expected: dict[str, frozenset[Signal]] = {}
     if connection is Connection.OTGW_MQTT:
-        setup = {"mqtt_top": "my/OTGW", "mqtt_node": "otgw-1"}
-        expected = otgw_topics("my/OTGW", "otgw-1", list(Signal))
+        expected = {f"my/OTGW/value/otgw-1/{t}": frozenset({s}) for s, t in OTGW_TOPICS.items()}
     elif connection is Connection.EMS_ESP:
-        setup = {"ems_esp_base": "ems-esp"}
-        expected = ems_esp_topics("ems-esp", list(Signal))
-        assert tuple(route["readings"]["listen"]["*"]) == EMS_ESP_TOPICS
+        expected = {f"ems-esp/{topic}": frozenset(signals) for topic in EMS_ESP_TOPICS}
     else:
         assert "listen" not in route["readings"]
-        return
-    found = dt.listen_topics(route, setup, signals)
+    assert report_topics(abilities.readings, setup, signals) == expected
+    found = dt.listen_topics(route, setup, [signal.value for signal in signals])
     assert found == {topic: frozenset(s.value for s in got) for topic, got in expected.items()}
+    assert report_topics(abilities.readings, {**setup, "mqtt_node": None}, signals) == (
+        {} if connection is Connection.OTGW_MQTT else expected
+    )
 
 
 @pytest.mark.parametrize("connection", CONNECTIONS)
@@ -906,10 +915,108 @@ def test_the_repeat_warning(connection: Connection) -> None:
     """``_check_repeats``: on ESPHome only, after six hours."""
     _template, route = _route(connection)
     warning = route["readings"].get("repeat_warning")
+    abilities = connection_abilities(connection)
+    assert abilities is not None
     if connection is Connection.ESPHOME:
-        assert dict(warning) == {"platform": "esphome", "after_s": ESPHOME_REPEATS_AFTER_S}
+        assert dict(warning) == {"platform": "esphome", "after_s": 6 * 3600}
+        assert abilities.readings.repeat_platform == "esphome"
+        assert abilities.readings.repeat_after_s == 6 * 3600.0
     else:
         assert warning is None
+        assert abilities.readings.repeat_platform is abilities.readings.repeat_after_s is None
+
+
+@pytest.mark.parametrize("connection", CONNECTIONS)
+def test_the_shipped_readings_are_the_codes_own(connection: Connection) -> None:
+    """T8: with the shipped files each connection's readings are those the code took before
+    the files (``CONNECTION_READINGS``, the stand-in): the same topics, gateway source, zero
+    rule, fault gate and warning."""
+    abilities = connection_abilities(connection)
+    assert abilities is not None
+    assert abilities.readings == CONNECTION_READINGS.get(connection, ConnectionReadings())
+    assert readings_for(connection, None) == abilities.readings
+
+
+def test_the_codes_own_readings_stand_in() -> None:
+    """T8: where no checked file gives the connection, the readings are the code's own, so a
+    file that fails takes no reading away; a stored write path through the OTGW firmware's MQTT
+    tells the gateway's entities by their device whatever connection is stored, as before the
+    files; nothing without a connection."""
+    assert readings_for(None, None) == ConnectionReadings()
+    assert readings_for(None, "entity") == ConnectionReadings()
+    assert readings_for(None, WritePath.OTGW_MQTT) == PATH_READINGS[WritePath.OTGW_MQTT]
+    taken = readings_for(Connection.OPENTHERM_GW, "otgw_mqtt")
+    assert (taken.gateway_source, taken.zero_rule, taken.fault_gate) == ("same_device", True, True)
+    esphome = readings_for(Connection.ESPHOME, "otgw_mqtt")
+    assert esphome.told_by_device
+    assert esphome.repeat_platform == "esphome"
+    assert readings_for(Connection.OTGW_MQTT, "opentherm_gw").told_by_device
+    use_device_files({})
+    for connection in CONNECTIONS:
+        expected = CONNECTION_READINGS.get(connection, ConnectionReadings())
+        assert readings_for(connection, None) == expected
+
+
+def test_the_rhythm_is_checked_only() -> None:
+    """T8: the code takes no report rhythm from a connection — freshness is earned from what
+    is seen, by the same floor and cap for every source —, so a file's rhythm changes no
+    reading; the check keeps it to one freshness can judge (half its cap at most)."""
+    assert dt.REPORT_GAP_MAX_S == FRESHNESS_CAP_S / PAUSE_FACTOR
+    before = connection_abilities(Connection.EMS_ESP)
+    assert before is not None
+    use_changed_file("ems_esp.yaml", _at_route(0, "readings.report_every_s", 900))
+    after = connection_abilities(Connection.EMS_ESP)
+    assert after is not None
+    assert after.readings == before.readings
+
+
+# Each readings rule (T8) with a shipped file that breaks it: the change, the rule.
+READINGS_REFUSED: list[tuple[str, Callable[[dict[str, Any]], None], str]] = [
+    # The gateway's own entities told only on its routes, each the way its writer reads them.
+    ("otgw.yaml", _at_route(0, "gateway_source", "same_device"),
+     dt.GATEWAY_SOURCE_NOT_FOR_TRANSPORT),
+    ("otgw.yaml", _at_route(1, "gateway_source", "none"), dt.GATEWAY_SOURCE_NOT_FOR_TRANSPORT),
+    ("esphome_opentherm.yaml", _at_route(0, "gateway_source", "platform"),
+     dt.GATEWAY_SOURCE_NOT_FOR_TRANSPORT),
+    # Theirs, and only theirs, read 0 as unknown.
+    ("otgw.yaml", _at_route(1, "readings.zero_rule", "none"), dt.ZERO_RULE_NOT_FOR_SOURCE),
+    ("ems_esp.yaml", _at_route(0, "readings.zero_rule", "gateway"), dt.ZERO_RULE_NOT_FOR_SOURCE),
+    # Their fault flags, and only theirs, wait for the fault indication.
+    ("otgw.yaml", set_at("behaviour.fault_details.needs_indication", False),
+     dt.FAULT_GATE_NOT_FOR_SOURCE),
+    ("other_entity.yaml", set_at("behaviour.fault_details.needs_indication", True),
+     dt.FAULT_GATE_NOT_FOR_SOURCE),
+    # Report times heard through MQTT only, on one topic each, for every signal suggested.
+    ("ems_esp.yaml", _at_route(0, "integration", "esphome"), dt.LISTEN_NOT_MQTT),
+    ("otgw.yaml", _at_route(1, "readings.listen.flame", "#"), dt.LISTEN_WILDCARD),
+    ("ems_esp.yaml", _at_route(0, "readings.listen_prefix", "{ems_esp_base}/+"),
+     dt.LISTEN_WILDCARD),
+    ("otgw.yaml", lambda data: (
+        _at_route(1, "readings.listen.pressure", None)(data),
+        _at_route(1, "suggest", {"by": "registry_unique_id", "keys": {
+            "pressure": {"domain": "sensor", "key": "ch_water_pressure"}}})(data),
+    ), dt.LISTEN_MISSES_SUGGESTED),
+    # A rhythm freshness can judge.
+    ("ems_esp.yaml", _at_route(0, "readings.report_every_s", 3600), dt.REPORT_RHYTHM_INVALID),
+    ("otgw.yaml", _at_route(1, "readings.heartbeat_s", 1200), dt.REPORT_RHYTHM_INVALID),
+    ("otgw.yaml", _at_route(1, "readings.report_every_s", 60), dt.REPORT_RHYTHM_INVALID),
+    # The warning keeps to its text: ESPHome's sensors, after six hours at the soonest.
+    ("esphome_opentherm.yaml", _at_route(0, "readings.repeat_warning.after_s", 3600),
+     dt.REPEAT_WARNING_INVALID),
+    ("ems_esp.yaml", _at_route(0, "readings.repeat_warning",
+                               {"platform": "esphome", "after_s": 21600}),
+     dt.REPEAT_WARNING_INVALID),
+]  # fmt: skip
+
+
+@pytest.mark.parametrize(("name", "change", "rule"), READINGS_REFUSED)
+def test_a_shipped_file_that_breaks_a_readings_rule_is_refused(
+    name: str, change: Callable[[dict[str, Any]], None], rule: str
+) -> None:
+    """T8: the readers' limits stay in the code, and refuse a file that would hide a reading —
+    the loader leaves it out, and its connection's readings are the code's own."""
+    with pytest.raises(loader.TemplateError, match=rule):
+        loader.check_template(_changed(name, change), name)
 
 
 # --- A file the check refuses -------------------------------------------------------------------

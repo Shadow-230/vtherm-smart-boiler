@@ -20,8 +20,12 @@ types, its hand-back default and its ticks, the signals step's hint, and the ent
 panels suggest — a route no checked file gives suggests none. So does the safety layer control
 runs with (T6): how heating stops, the lowest lapsing setpoint, the hand-back and what confirms
 it — a route no checked file gives runs with its write path's own, so a hand-back owed still goes
-out, and is judged, through the path the boiler was taken with. The writing and the readings are
-still the code's own (the plan's T7 and T8).
+out, and is judged, through the path the boiler was taken with. So does the writing (T7): a
+gateway's commands, topic and payloads, and each value's repeat — a route no checked file gives
+writes as its path's writer did before the files. And the readings (T8): the topics heard for
+report times, how the gateway's own entities are told, their zero rule and fault gate, and the
+"never repeats" warning — a connection no checked file gives keeps the code's own readings, so
+the monitor's freshness and alarms do not go blind.
 """
 
 from __future__ import annotations

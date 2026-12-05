@@ -9,8 +9,11 @@ zapisu i oddanie kotła dla zapisywalnej encji, pola do zaznaczenia, podpowiedź
 i encje podpowiadane w panelach sygnałów. Sterowanie bierze z nich też ustawienia
 bezpieczeństwa: jak wyłączane jest grzanie, najniższą nastawę, która wygasa, jak kocioł jest
 oddawany i co to potwierdza. Sterowanie także zapisuje tak, jak mówią pliki: polecenia, temat
-i treść poleceń bramki oraz to, jak często każda wartość jest wysyłana ponownie. Odczyty wciąż biorą
-te same fakty z jej kodu, a test pilnuje, by każdy plik był z nimi zgodny. Ten dokument pokazuje pliki urządzenie po urządzeniu
+i treść poleceń bramki oraz to, jak często każda wartość jest wysyłana ponownie. Odczyty też idą za
+plikami: tematy, których wtyczka słucha, by wiedzieć, kiedy urządzenie ostatnio raportowało; to, jak
+rozpoznać encje samej bramki; ich 0 jako „jeszcze nieznane”; ich flagi usterek czekające na
+wskaźnik usterki; i ostrzeżenie o czujnikach, które nigdy nie powtarzają wartości. Ten dokument
+pokazuje pliki urządzenie po urządzeniu
 ([plan](../../en/development/plans/plan-device-templates-2.md)). Nazwy i wartości są po angielsku
 w każdym języku.
 
@@ -77,6 +80,21 @@ Te zasady zostają w kodzie i obowiązują bez względu na treść pliku:
   poleceń zawiera tylko te dwa pola i `{command}`. `0` przy zwolnieniu jest w kodzie;
 - treść polecenia MQTT zapisuje nastawę co najmniej z dokładnością do dziesiątej części stopnia
   (`setpoint_decimals` 1 albo 2), a „włącz” i „wyłącz” grzania się różnią;
+- encje samej bramki są rozpoznawane tylko na drodze bramki, tak jak czyta je jej zapis: po ich
+  integracji na drodze przez usługę (`platform`), po urządzeniu Home Assistanta, do którego należy
+  odczyt zwrotny nastawy, na drodze przez MQTT (`same_device`). Tylko ich 0 znaczy „jeszcze
+  nieznane” (`zero_rule: gateway`) i tylko ich flagi usterek czekają na wskaźnik usterki
+  (`needs_indication: true`). Encja integracji OpenTherm Gateway liczy się jako encja bramki przy
+  każdym połączeniu, cokolwiek mówi plik;
+- wtyczka słucha czasów raportów tylko przez MQTT Home Assistanta (`integration: mqtt`), po
+  jednym temacie, bez symboli wieloznacznych (`+`, `#`), i każdego sygnału, który droga
+  podpowiada. Przedrostek zawiera tylko tematy, które zapisuje instalacja;
+- rytm raportów jest taki, jaki potrafi ocenić sprawdzanie świeżości: `report_every_s` tylko przy
+  `periodic`, `heartbeat_s` tylko przy `on_change`, każdy najwyżej 15 minut, połowa limitu 30
+  minut;
+- ostrzeżenie o czujnikach, które nigdy nie powtarzają wartości, wskazuje tylko własną platformę
+  drogi, taką, dla której wtyczka ma tekst (ESPHome), i nigdy wcześniej, niż mówi ten tekst
+  (sześć godzin);
 - limity temperatury wody i strażnicy zapisu nie są parametrami;
 - **nic nie jest zapisywane przez usługę w chmurze** ([rozdział 6](#6-wi-fi-i-chmura));
 - wtyczka nigdy nie zapisuje ciepłej wody przez połączenie (`dhw.write` to zawsze `none`): jej
@@ -89,7 +107,9 @@ plik albo dają je dwa pliki, i ze startem, przy którym nie dało się przeczyt
 nie jest wtedy dostępne dla tego połączenia, a włączenie go jest odrzucane z podaniem powodu. Tam,
 gdzie sterowanie działało, oddaje kocioł tą drogą, którą go przejęło, i z jej własnymi
 ustawieniami bezpieczeństwa. Formularz interfejsu nie pyta wtedy o żadne własne pole
-tego połączenia, a zapisane wcześniej tematy zostają. Trwa to, dopóki aktualizacja wtyczki nie
+tego połączenia, a zapisane wcześniej tematy zostają. Odczyty zostają takie, jak wtyczka brała je
+przed plikami: te same tematy, encje bramki rozpoznawane tak samo, to samo ostrzeżenie. Dzięki
+temu sprawdzanie świeżości i alarmy działają dalej. Trwa to, dopóki aktualizacja wtyczki nie
 przyniesie pliku, który przejdzie sprawdzenie. Instalacja zapisana przed pytaniem o połączenie nie
 ma połączenia i działa jak dotąd.
 
@@ -132,7 +152,7 @@ go nie podaje.
 | `dhw.flow_during_draw` | `dhw_water`, `ch_water`, `unknown` | co pokazuje temperatura zasilania podczas poboru; zależy to od kotła, więc szablon zostawia `unknown` |
 | `dhw.signals` | `active`, `enable`, `setpoint`, `setpoint_bounds`, `temperature`, `flow_rate`, `burner_starts`, `burner_hours`, `pump_starts`, `pump_hours`; pominięte: brak | co urządzenie może zgłaszać |
 | `dhw.setpoint_control_stored` | `gateway_eeprom`, `device`, `unknown`; pominięte: `unknown` | gdzie urządzenie trzyma zapisaną do niego zadaną ciepłej wody, tak jak zapisuje ją „grzej teraz” przez własną encję użytkownika. EEPROM bramki zużywa się od zapisów; limity „grzej teraz” zostają w kodzie |
-| `fault_details.needs_indication` | `true`, `false` | szczegóły usterki liczą się tylko przy włączonym ogólnym wskaźniku usterki kotła |
+| `fault_details.needs_indication` | `true`, `false` | szczegóły usterki liczą się tylko przy włączonym ogólnym wskaźniku usterki kotła. `true` dokładnie tam, gdzie droga rozpoznaje encje samej bramki; dotyczy ich encji |
 | `safety.must_confirm` | `esphome_safe_start`; pominięte: brak | co użytkownik musi potwierdzić przed sterowaniem. Formularz zapisywalnej encji pyta o każde jako pole do zaznaczenia, nigdy nie zaznaczone za użytkownika, a sterowanie zostaje wyłączone, dopóki nie zostanie zaznaczone. Tylko na drodze, która zapisuje przez encję |
 | `safety.known_limits` | nazwy; pominięte: brak | o czym trzeba powiedzieć użytkownikowi |
 
@@ -155,13 +175,13 @@ a nie do sposobu podłączenia.
 | `transport.command_topic` | tekst z `{pole}` | temat poleceń MQTT: `{mqtt_top}`, `{mqtt_node}` i `{command}` w miejscu polecenia |
 | `transport.payloads` | `setpoint_decimals` (1 albo 2; 0 jest odrzucane), `ch_on`, `ch_off` | jak zapisana jest treść polecenia MQTT; „włącz” i „wyłącz” się różnią. Zwolnienie to zawsze `0` |
 | `transport.reachable_by` | `read_back`, `none`; pominięte: `none` | `read_back`: zapis uznaje się za nieudany, gdy odczyt zwrotny bramki jest niedostępny. Ma to każda droga przez bramkę i żadna inna |
-| `gateway_source` | `platform`, `same_device`, `none`; pominięte: `none` | jak rozpoznać encje samej bramki: po ich integracji albo po urządzeniu Home Assistanta, do którego należy odczyt zwrotny jej nastawy |
+| `gateway_source` | `platform`, `same_device`, `none`; pominięte: `none` | jak rozpoznać encje samej bramki: po ich integracji (droga przez usługę) albo po urządzeniu Home Assistanta, do którego należy odczyt zwrotny jej nastawy (droga przez MQTT); `none` na każdej innej drodze |
 | `readings.report_mode` | `periodic`, `on_change`, `unknown` | jak urządzenie raportuje |
-| `readings.report_every_s`, `heartbeat_s` | liczby | jego rytm |
-| `readings.zero_rule` | `gateway`, `none`; pominięte: `none` | `gateway`: z bramki 0 w ciśnieniu albo w zmierzonej temperaturze znaczy „jeszcze nieznane”, jak po resecie; 0 na zewnątrz liczy się tylko zaraz po odczycie bliskim 0 |
-| `readings.listen_prefix` | tekst z `{pole}` | temat MQTT, pod którym urządzenie raportuje |
-| `readings.listen` | sygnał: temat; albo `"*"`: lista tematów | tematy pod tym przedrostkiem, których wtyczka słucha, by wiedzieć, kiedy urządzenie ostatnio raportowało; `"*"`: jedna wiadomość zgłasza wszystkie sygnały |
-| `readings.repeat_warning` | `platform`, `after_s` | czujnik tej platformy, który nie powtarza niezmienionej wartości w ciągu `after_s`, jest wskazywany użytkownikowi |
+| `readings.report_every_s`, `heartbeat_s` | liczby | jego rytm: `report_every_s` przy `periodic`, `heartbeat_s` przy `on_change`, każdy najwyżej 900 s. Wtyczka go nie używa: sprawdzanie świeżości uczy się rytmu każdego źródła z tego, co widzi |
+| `readings.zero_rule` | `gateway`, `none`; pominięte: `none` | `gateway`: z bramki 0 w ciśnieniu albo w zmierzonej temperaturze znaczy „jeszcze nieznane”, jak po resecie; 0 na zewnątrz liczy się tylko zaraz po odczycie bliskim 0. Dokładnie tam, gdzie droga rozpoznaje encje bramki |
+| `readings.listen_prefix` | tekst z `{pole}` | temat MQTT, pod którym urządzenie raportuje; zawiera tylko `mqtt_top`, `mqtt_node` albo `ems_esp_base` |
+| `readings.listen` | sygnał: temat; albo `"*"`: lista tematów | tematy pod tym przedrostkiem, których wtyczka słucha, by wiedzieć, kiedy urządzenie ostatnio raportowało; `"*"`: jedna wiadomość zgłasza wszystkie sygnały. Tylko przy `integration: mqtt`, bez symboli wieloznacznych i z każdym sygnałem, który droga podpowiada |
+| `readings.repeat_warning` | `platform`, `after_s` | czujnik tej platformy, który nie powtarza niezmienionej wartości w ciągu `after_s`, jest wskazywany użytkownikowi. Tylko własna integracja drogi, `esphome`, i co najmniej 21600 (sześć godzin, jak mówi jego tekst) |
 | `suggest.by` | `registry_unique_id`, `mqtt_topic`, `none`; pominięte: `none` | jak formularz podpowiada encje: po unikalnych ID, które integracja OpenTherm Gateway nadaje encjom swojej jednej ustawionej bramki (`<gateway>-boiler-<key>`), albo po temacie MQTT. Pole, którego formularz sygnałów nie ma, nie jest podpowiadane |
 | `suggest.keys` | pole: `{domain, key}`; albo pole: sygnał | przy `registry_unique_id`: domena encji i końcówka unikalnego ID dla każdego pola; przy `mqtt_topic`: jeszcze jedno pole, czytane z tematu tego sygnału. Każdy sygnał z `listen` jest podpowiadany po własnym temacie |
 | `suggest.last_domains` | pole: domeny | encje tych domen są podpowiadane tylko tam, gdzie żadna inna encja nie czyta tego tematu |

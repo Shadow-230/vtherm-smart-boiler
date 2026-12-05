@@ -60,20 +60,27 @@ from .core.curve import (
     outdoor_time_constant,
 )
 from .core.device_template import (
+    BY_PLATFORM,
     BY_TOPIC,
     BY_UNIQUE_ID,
     ENTITY_READ_BACK,
+    EVERY_SIGNAL,
     GATEWAY_FLAG,
     GATEWAY_RELEASE,
+    GATEWAY_ZERO_RULE,
+    NO_GATEWAY_SOURCE,
     NO_SUGGESTION,
     OFF_BY_SETPOINT,
     READ_BACK,
     RELAY_OFF,
     RELAY_REST,
     RELAY_STATE,
+    REPEAT_WARNING_AFTER_S,
+    SAME_DEVICE,
     SEPARATE_READ_BACK,
     SWITCH_OFF,
     TRANSPORT_PATHS,
+    listen_pairs,
     suggested_keys,
     suggested_labels,
 )
@@ -419,13 +426,103 @@ PATH_WRITING: Mapping[WritePath, ConnectionWriting] = MappingProxyType(
 
 
 @dataclass(frozen=True, slots=True)
+class ConnectionReadings:
+    """How a connection's readings are taken (T8), as the device's checked file gives it — the
+    rules in ``core.device_template`` keep it to the code's readers. The topics heard for report
+    times (``transport.mqtt_reports``): under ``listen_prefix``, its setup fields as ``{field}``,
+    each signal's own topic, or ``"*"`` with a topic whose message reports every signal
+    (``listen``, in the file's order). How the gateway's own entities are told
+    (``gateway_source``): the OpenTherm Gateway integration's by their platform — which the code
+    counts as the gateway's on every connection —, or the OTGW firmware's MQTT entities by the
+    Home Assistant device of the setpoint read-back. Whether those read 0 as unknown, with the
+    gateway's outdoor rule (``zero_rule``), and whether their fault flags count only with the
+    boiler's fault indication on (``fault_gate``). The "never repeats" warning: the platform
+    whose sensors it names, and after how long. The readers — how a topic is heard, which
+    entities a source finds, the zero and outdoor rules, the gate, the warning's check — stay in
+    the code. Nothing by default."""
+
+    listen_prefix: str | None = None
+    listen: tuple[tuple[str, str], ...] = ()  # (a signal, or "*"; its topic under the prefix)
+    gateway_source: str = NO_GATEWAY_SOURCE
+    zero_rule: bool = False
+    fault_gate: bool = False
+    repeat_platform: str | None = None
+    repeat_after_s: float | None = None
+
+    @property
+    def told_by_device(self) -> bool:
+        """The gateway's MQTT entities are told by the read-back's Home Assistant device."""
+        return self.gateway_source == SAME_DEVICE
+
+
+# The code's own readings (T8), as it took them before the device files: the readings stand in
+# with them where no checked file gives the connection, so a file that fails leaves the monitor's
+# freshness and alarms as they were. The OTGW firmware's topic, under ``<top>/value/<node>/``, for
+# each boiler signal it publishes: an OpenTherm ID's label (``OTGW-Core.h``), or a status bit of ID
+# 0 (``OTGW-Core.ino``) — the one list its file's ``readings.listen`` gives too (decision 4 of
+# 2026-11-30). EMS-ESP's boiler data, in its nested format and in its single-topic one.
+OTGW_TOPICS: Mapping[Signal, str] = MappingProxyType(
+    {
+        Signal.FLAME: "flame",  # the boiler's status bit
+        Signal.FLOW: "Tboiler",  # ID 25
+        Signal.RETURN: "Tret",  # ID 28
+        Signal.MODULATION: "RelModLevel",  # ID 17
+        Signal.PRESSURE: "CHPressure",  # ID 18
+        Signal.DHW_ACTIVE: "domestichotwater",  # the boiler's status bit
+        Signal.CH_ACTIVE: "centralheating",  # the boiler's status bit
+        Signal.FAULT_INDICATION: "fault",  # the boiler's status bit
+        Signal.OUTDOOR: "Toutside",  # ID 27
+        Signal.FLUE_GAS: "Texhaust",  # ID 33
+        Signal.CH_SETPOINT: "TSet",  # ID 1: the setpoint the boiler is sent
+        # I14.14: the boiler's own counts (IDs 113 and 114).
+        Signal.FAILED_IGNITIONS: "BurnerUnsuccessfulStarts",
+        Signal.FLAME_LOSSES: "FlameSignalTooLow",
+        # I14.20: hot water — its temperature (ID 26), its setpoint (ID 56), and hot water
+        # enabled as the master (the thermostat or the gateway) sends it: its status bit of ID 0.
+        Signal.DHW_TEMPERATURE: "Tdhw",
+        Signal.DHW_SETPOINT: "TdhwSet",
+        Signal.DHW_ENABLED: "dhw_enable",
+    }
+)
+EMS_ESP_TOPICS = ("boiler_data", "boiler_data_dhw")
+_GATEWAY_RULES = ConnectionReadings(zero_rule=True, fault_gate=True)
+_TOLD_BY_DEVICE = replace(_GATEWAY_RULES, gateway_source=SAME_DEVICE)
+CONNECTION_READINGS: Mapping[Connection, ConnectionReadings] = MappingProxyType(
+    {
+        Connection.OPENTHERM_GW: replace(_GATEWAY_RULES, gateway_source=BY_PLATFORM),
+        Connection.OTGW_MQTT: replace(
+            _TOLD_BY_DEVICE,
+            listen_prefix="{mqtt_top}/value/{mqtt_node}",
+            listen=tuple((signal.value, topic) for signal, topic in OTGW_TOPICS.items()),
+        ),
+        Connection.EMS_ESP: ConnectionReadings(
+            listen_prefix="{ems_esp_base}",
+            listen=tuple((EVERY_SIGNAL, topic) for topic in EMS_ESP_TOPICS),
+        ),
+        Connection.ESPHOME: ConnectionReadings(
+            repeat_platform="esphome", repeat_after_s=REPEAT_WARNING_AFTER_S["esphome"]
+        ),
+    }
+)
+# The write paths' own way of telling the gateway's entities (T8), as before the files: the OTGW
+# firmware's MQTT path tells them by the read-back's device whatever connection is stored — an
+# entry stored before the connection question, or a path left from another connection. The
+# OpenTherm Gateway integration's entities count by their platform on every connection
+# (``transport.entities.gateway_signals``): no path needs that.
+PATH_READINGS: Mapping[WritePath, ConnectionReadings] = MappingProxyType(
+    {WritePath.OTGW_MQTT: _TOLD_BY_DEVICE}
+)
+
+
+@dataclass(frozen=True, slots=True)
 class ConnectionAbilities:
     """What a connection can do, as its checked device file gives it (T4): the modes offered
     (decision 6: monitoring always), the boiler class (decision 2: what the connection can do,
     not what the user wants now), the write path (decision 2) and the topologies the form
     offers and the check accepts — none for the relay (X8), the virtual one alone for a
     controller on Home Assistant's side. And what the forms take from the file (T5), the
-    safety layer control runs with (T6), and how its writer writes (T7)."""
+    safety layer control runs with (T6), how its writer writes (T7), and how its readings are
+    taken (T8)."""
 
     modes: tuple[ControlMode, ...]
     boiler_class: str  # a ``BoilerClass`` value, or ``BY_MODE``
@@ -434,6 +531,7 @@ class ConnectionAbilities:
     form: ConnectionForm = ConnectionForm()
     safety: ConnectionSafety = ConnectionSafety()
     writing: ConnectionWriting = ConnectionWriting()
+    readings: ConnectionReadings = ConnectionReadings()
 
     def class_for(self, mode: ControlMode) -> BoilerClass:
         if self.boiler_class == BY_MODE:
@@ -446,7 +544,7 @@ def abilities_from_file(
 ) -> ConnectionAbilities:
     """A route's abilities, from its checked device file (``core.device_template``): the route's
     modes, class and transport — its write path —, the device's topologies; its forms, its
-    safety layer and its writing."""
+    safety layer, its writing and its readings."""
     path = TRANSPORT_PATHS[str(route["transport"]["type"])]
     return ConnectionAbilities(
         modes=tuple(ControlMode(mode) for mode in route["control_modes"]),
@@ -456,7 +554,53 @@ def abilities_from_file(
         form=form_from_file(behaviour, route),
         safety=safety_from_file(behaviour),
         writing=writing_from_file(behaviour, route),
+        readings=readings_from_file(behaviour, route),
     )
+
+
+def readings_from_file(
+    behaviour: Mapping[str, Any], route: Mapping[str, Any]
+) -> ConnectionReadings:
+    """How a route's readings are taken, from its checked device file (T8): the route's topics
+    heard, its gateway source, zero rule and "never repeats" warning; the device's fault gate."""
+    readings = route.get("readings") or {}
+    warning = readings.get("repeat_warning") or {}
+    return ConnectionReadings(
+        listen_prefix=_text(readings.get("listen_prefix")),
+        listen=listen_pairs(readings.get("listen")),
+        gateway_source=str(route.get("gateway_source", NO_GATEWAY_SOURCE)),
+        zero_rule=readings.get("zero_rule") == GATEWAY_ZERO_RULE,
+        fault_gate=(behaviour.get("fault_details") or {}).get("needs_indication") is True,
+        repeat_platform=_text(warning.get("platform")),
+        repeat_after_s=_given(warning.get("after_s")),
+    )
+
+
+def readings_for(connection: Connection | None, path: object) -> ConnectionReadings:
+    """How the readings are taken for an entry (T8): as the connection's checked device file
+    says, whatever write path is stored — the readings are the connection's, as before the
+    files; where no checked file gives the connection, as the code took them before the files
+    (``CONNECTION_READINGS``), so a file that fails leaves the monitor's freshness and alarms as
+    they were; nothing without a connection. A stored write path that tells the gateway's
+    entities its own way adds it (``PATH_READINGS``): an entry stored before the connection
+    question, or a path left from another connection."""
+    abilities = None if connection is None else connection_abilities(connection)
+    if abilities is not None:
+        found = abilities.readings
+    elif connection is not None:
+        found = CONNECTION_READINGS.get(connection, ConnectionReadings())
+    else:
+        found = ConnectionReadings()
+    write_path = _stored_path(path)
+    own = None if write_path is None else PATH_READINGS.get(write_path)
+    if own is not None and found.gateway_source != own.gateway_source:
+        found = replace(
+            found,
+            gateway_source=own.gateway_source,
+            zero_rule=own.zero_rule,
+            fault_gate=own.fault_gate,
+        )
+    return found
 
 
 def _given(value: Any) -> float | None:
