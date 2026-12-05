@@ -19,6 +19,9 @@ are GitHub pre-releases.
 
 ### Changed
 
+- **The rooms' wait for the boiler** leaves out VT's activation delay at the start of each wait:
+  VT always waits that long before it starts the boiler, so that much is VT's, not the room's. The
+  VT thresholds tile names the delay when it is above 0; the diagnostics show it.
 - **The VT thresholds tile:** of the rooms that cannot start the boiler alone, only those that
   waited at full heating in the last 7 days are listed, the longest wait first; the others are
   folded under **Show all**. A threshold of 0 shows as **off (0)**, as VT reads it, and the note

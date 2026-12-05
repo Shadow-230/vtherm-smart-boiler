@@ -15,6 +15,7 @@ import {
   roomsThatWaited,
   thresholdOff,
   thresholdRows,
+  waitDelay,
   unjudgedThreshold,
   valueToSet,
   type AloneRow,
@@ -139,6 +140,7 @@ export class SmartBoilerThresholds extends LitElement {
     const { waited, rest } = roomsThatWaited(rows);
     const shown = this.showAll ? [...waited, ...rest] : waited;
     const count = String(rest.length);
+    const delay = waitDelay(installation);
     return html`<div class="alone">
       <div class="label">${this.t("vt_thresholds.alone_title")}</div>
       ${shown.length
@@ -155,6 +157,7 @@ export class SmartBoilerThresholds extends LitElement {
           </p>`
         : nothing}
       <p class="muted small">${this.t("vt_thresholds.alone_hint")}</p>
+      ${delay != null ? html`<p class="muted small">${this.t("vt_thresholds.alone_delay", { delay: this.duration(delay) })}</p>` : nothing}
       ${unjudged ? html`<p class="muted small">${this.t(`vt_thresholds.alone_partial_${unjudged}`)}</p>` : nothing}
     </div>`;
   }

@@ -474,7 +474,9 @@ Przegląd strony Kocioł wymienia takie pokoje, z informacją:
 - **samodzielnie dopiero od X % grzania** albo **samodzielnie dopiero powyżej X % grzania** — może,
   przy takim udziale zapotrzebowania (od niego albo dopiero powyżej: VT rozkłada kilka przełączników
   pokoju w cyklu, więc poniżej pewnego udziału nigdy nie są włączone naraz);
-- jak długo czekał przy pełnym zapotrzebowaniu, gdy kocioł nie był wzywany, w ciągu 24 h i 7 dni.
+- jak długo czekał przy pełnym zapotrzebowaniu, gdy kocioł nie był wzywany, w ciągu 24 h i 7 dni —
+  bez opóźnienia aktywacji VT na początku każdego czekania, bo tyle VT zawsze odczekuje przed
+  włączeniem kotła; kafelek podaje to opóźnienie, gdy jest większe od 0.
 
 Widać pokoje, które czekały w ostatnich 7 dniach albo 24 h, najdłużej czekające na górze. Pozostałe
 — bez czekania albo z czasem jeszcze nieznanym — są zwinięte w jedną linię: **Pokaż wszystkie**

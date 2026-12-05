@@ -448,7 +448,9 @@ the Boiler page's Overview lists such rooms, with:
 - **alone only from X % heating** or **alone only above X % heating** — it can, at that share of
   its demand (from it, or only above it: VT staggers a room's several switches over its cycle, so
   they are never all on at once below a share);
-- how long it waited at full demand, with the boiler not called, over 24 h and over 7 days.
+- how long it waited at full demand, with the boiler not called, over 24 h and over 7 days —
+  less VT's activation delay at the start of each wait, since VT always waits that long before it
+  starts the boiler; the tile names the delay when it is above 0.
 
 The rooms that waited in the last 7 days or 24 h are listed, the longest wait first. The others —
 no wait, or none known yet — are folded into one line: **Show all** lists them too. The tile shows

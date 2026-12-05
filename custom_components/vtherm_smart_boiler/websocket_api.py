@@ -194,7 +194,8 @@ def zones_call_view(
 ) -> dict[str, Any]:
     """I16.3: VT's thresholds as read now — the device count, the power in watts; ``None`` where
     not known — and each room's answer, with its name (a thermostat under a parent by both,
-    I14.8), and its wait over the last day and week in seconds. Information only."""
+    I14.8), and its wait over the last day and week in seconds, VT's activation delay
+    (``activation_delay_s``; ``None`` where not known) left out of each wait. Information only."""
     now = dt_util.utcnow().timestamp()
     thresholds, views = coordinator.zones_call(picked, now)
     link = coordinator.link
@@ -216,7 +217,12 @@ def zones_call_view(
                 "week": None if view.week is None else asdict(view.week),
             }
         )
-    return {"devices": thresholds.devices, "power_w": thresholds.power_w, "zones": zones}
+    return {
+        "devices": thresholds.devices,
+        "power_w": thresholds.power_w,
+        "activation_delay_s": link.activation_delay(),
+        "zones": zones,
+    }
 
 
 def _page_bounds(options: Any, system: str) -> dict[str, dict[str, Any]]:

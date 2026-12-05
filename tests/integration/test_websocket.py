@@ -665,6 +665,16 @@ async def test_the_rooms_that_cannot_call_the_boiler_alone_and_their_wait(rig: R
         "power",
     )
     assert living["day"]["full_s"] == 0.0  # at 60 % all along
+    assert found["activation_delay_s"] == 0.0  # VT's default: nothing left out
+    # VT's activation delay, as VT's settings give it now, is left out of each wait (the owner,
+    # 2026-12-05): the floor loop's one wait loses its first ten minutes, its time at full demand
+    # none.
+    rig.zones.stand_in.entry_infos["central_boiler_activation_delay_sec"] = 600
+    delayed = installation_view(rig.hass, coordinator)["zones_call"]
+    assert delayed["activation_delay_s"] == 600.0
+    (floor_delayed,) = (z for z in delayed["zones"] if z["entity_id"] == zones.entities["floor"])
+    assert floor_delayed["day"]["waiting_s"] == pytest.approx(floor["day"]["waiting_s"] - 600)
+    assert floor_delayed["day"]["full_s"] == floor["day"]["full_s"]
     rig.hass.states.async_set("number.vt_devices", "1")  # changed on the page: read anew
     found = installation_view(rig.hass, coordinator)["zones_call"]
     assert {zone["answer"] for zone in found["zones"]} == {"yes"}
