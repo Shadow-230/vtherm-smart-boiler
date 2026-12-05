@@ -1049,10 +1049,12 @@ differs, **Analyses** says so.
 
 **Cards.** The overview's parts are also cards for your own dashboards: **Boiler: status**,
 **Boiler: schematic**, **Boiler: heating curve**, **Boiler: last 24 h** and **Boiler: burner
-modulation** (where to find them: the table at the start of this section). They have no
-settings: each finds the plugin by itself, and the same rules apply to changes. They are
-there while the plugin runs, whether the page is in the sidebar or not. After an update, reload
-the browser page if a card still shows the old version.
+modulation** (where to find them: the table at the start of this section). They have no settings:
+each finds the plugin by itself, and the same rules apply to changes. They are there while the
+plugin runs, whether the page is in the sidebar or not. After an update, reload the browser page if
+a card still shows the old version. A Boiler page left open over an update says so itself, once Home
+Assistant is back: **Smart Boiler has been updated: this page is still the old version.**, with
+**Reload**.
 
 ### 4.13 The modulation cap (removed)
 

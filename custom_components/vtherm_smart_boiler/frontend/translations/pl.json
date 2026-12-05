@@ -5,6 +5,8 @@
     "not_running": "Smart Boiler nie działa: sprawdź go w Ustawienia → Urządzenia oraz usługi.",
     "error": "Strona nie mogła odczytać danych Smart Boiler: {message}",
     "reconnecting": "Ponowne łączenie z Home Assistant…",
+    "stale": "Smart Boiler został zaktualizowany: ta strona to jeszcze stara wersja.",
+    "reload": "Odśwież",
     "connection_lost": "połączenie z Home Assistant zostało przerwane, spróbuj ponownie",
     "error_code": "błąd o kodzie {code}",
     "unknown_error": "brak szczegółów"

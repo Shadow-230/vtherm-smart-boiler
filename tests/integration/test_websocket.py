@@ -96,6 +96,7 @@ async def test_the_installation_of_a_monitor_only_entry(
     view = reply["result"]
     assert view["entry_id"] == entry.entry_id
     assert view["title"] == "Boiler"
+    assert view["page_version"] is None  # no frontend in this test: no page served
     assert view["signals"] == {
         Signal.FLAME.value: boiler.entity(Signal.FLAME),
         Signal.FLOW.value: boiler.entity(Signal.FLOW),
