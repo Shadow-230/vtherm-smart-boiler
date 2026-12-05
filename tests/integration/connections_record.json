@@ -2,7 +2,7 @@
   "about": {
     "covers": [
       "connections: for each connection, the modes offered, the boiler class by mode, the write path, the topologies its write path takes, what the interface form asks with each mode, and the write types the connection fixes.",
-      "walks: for each connection x topology x mode the code allows (a topology only where the interface asks it), the options flow walked from an entry with no answers yet: the connection, the mode, then every item the menu shows, then Save. Every form shown, in order, with its fields, errors, hint keys and the answer given; the menu; the boiler, control and signals sections saved; the blockers; control as the plugin reads the saved options; the signals the coordinator counts as the gateway's own and the MQTT topics it listens to for report times; and every call the writer makes.",
+      "walks: for each connection x topology x mode the code allows (a topology only where the interface asks it), the options flow walked from an entry with no answers yet: the connection, the mode, then every item the menu shows, then Save. Every form shown, in order, with its fields, errors, hint keys and the answer given; the menu; the boiler, control and signals sections saved; the blockers; control as the plugin reads the saved options; the signals the coordinator counts as the gateway's own and the MQTT topics it listens to for report times; and every call the writer makes. A route kept only as another name for one the form offers (T11: boiler_module) is walked from an entry that stored it: its first panel shows the route it is offered as, and is answered so.",
       "writer calls: write_setpoint(55), write_heating(on), write_heating(off), off as the loop writes it without a heating switch (off_as_setpoint), keep_alive at once, after 30 s and after 300 s, keep_alive(returned), renew_external, hand_back(release_from=55), a gateway's retry with its read-back left out, hand_back(once=True), and the release of a modulation cap an earlier version left: service and data (for MQTT the topic and payload, for an entity the entity and value), a refused write, and the checks each hand-back returns.",
       "suggestions: the OpenTherm Gateway integration's from a fake entity registry (every entity it names, under one gateway); the OTGW firmware's from fake MQTT debug data (every topic it names, its DHW Control climate beside the hot-water setpoint). gateway_interface: the gateway's interface form and Heating with no gateway set up, one and two.",
       "before_the_question: an entry stored before the connection question (a write path, no connection) for each write path: its menu and its connection, mode, interface and control forms.",
@@ -37,7 +37,7 @@
               "required",
               null,
               null,
-              "select connection: opentherm_gw|otgw_mqtt|esphome|ems_esp|relay|boiler_module|other_entity|read_only"
+              "select connection: opentherm_gw|otgw_mqtt|esphome|ems_esp|relay|other_entity|read_only"
             ],
             ["heat_source", "required", null, null, "select heat_source: gas|lpg|oil|electric|other"],
             ["type", "required", "combi", null, "select boiler_type: single|single_tank|combi|combi_tank"],
@@ -94,7 +94,7 @@
               "required",
               "opentherm_gw",
               null,
-              "select connection: opentherm_gw|otgw_mqtt|esphome|ems_esp|relay|boiler_module|other_entity|read_only"
+              "select connection: opentherm_gw|otgw_mqtt|esphome|ems_esp|relay|other_entity|read_only"
             ],
             ["heat_source", "required", null, null, "select heat_source: gas|lpg|oil|electric|other"],
             ["type", "required", "combi", null, "select boiler_type: single|single_tank|combi|combi_tank"],
@@ -148,7 +148,7 @@
               "required",
               "otgw_mqtt",
               null,
-              "select connection: opentherm_gw|otgw_mqtt|esphome|ems_esp|relay|boiler_module|other_entity|read_only"
+              "select connection: opentherm_gw|otgw_mqtt|esphome|ems_esp|relay|other_entity|read_only"
             ],
             ["heat_source", "required", null, null, "select heat_source: gas|lpg|oil|electric|other"],
             ["type", "required", "combi", null, "select boiler_type: single|single_tank|combi|combi_tank"],
@@ -204,7 +204,7 @@
               "required",
               "relay",
               null,
-              "select connection: opentherm_gw|otgw_mqtt|esphome|ems_esp|relay|boiler_module|other_entity|read_only"
+              "select connection: opentherm_gw|otgw_mqtt|esphome|ems_esp|relay|other_entity|read_only"
             ],
             ["heat_source", "required", null, null, "select heat_source: gas|lpg|oil|electric|other"],
             ["type", "required", "combi", null, "select boiler_type: single|single_tank|combi|combi_tank"],
@@ -2094,14 +2094,14 @@
       },
       "forms": [
         {
-          "answer": {"connection": "boiler_module", "heat_source": "gas", "technology": "condensing", "type": "combi"},
+          "answer": {"connection": "other_entity", "heat_source": "gas", "technology": "condensing", "type": "combi"},
           "fields": [
             [
               "connection",
               "required",
+              "other_entity",
               null,
-              null,
-              "select connection: opentherm_gw|otgw_mqtt|esphome|ems_esp|relay|boiler_module|other_entity|read_only"
+              "select connection: opentherm_gw|otgw_mqtt|esphome|ems_esp|relay|other_entity|read_only"
             ],
             ["heat_source", "required", null, null, "select heat_source: gas|lpg|oil|electric|other"],
             ["type", "required", null, null, "select boiler_type: single|single_tank|combi|combi_tank"],
@@ -2452,14 +2452,14 @@
       },
       "forms": [
         {
-          "answer": {"connection": "boiler_module", "heat_source": "gas", "technology": "condensing", "type": "combi"},
+          "answer": {"connection": "other_entity", "heat_source": "gas", "technology": "condensing", "type": "combi"},
           "fields": [
             [
               "connection",
               "required",
+              "other_entity",
               null,
-              null,
-              "select connection: opentherm_gw|otgw_mqtt|esphome|ems_esp|relay|boiler_module|other_entity|read_only"
+              "select connection: opentherm_gw|otgw_mqtt|esphome|ems_esp|relay|other_entity|read_only"
             ],
             ["heat_source", "required", null, null, "select heat_source: gas|lpg|oil|electric|other"],
             ["type", "required", null, null, "select boiler_type: single|single_tank|combi|combi_tank"],
@@ -2761,14 +2761,14 @@
       "blockers": null,
       "forms": [
         {
-          "answer": {"connection": "boiler_module", "heat_source": "gas", "technology": "condensing", "type": "combi"},
+          "answer": {"connection": "other_entity", "heat_source": "gas", "technology": "condensing", "type": "combi"},
           "fields": [
             [
               "connection",
               "required",
+              "other_entity",
               null,
-              null,
-              "select connection: opentherm_gw|otgw_mqtt|esphome|ems_esp|relay|boiler_module|other_entity|read_only"
+              "select connection: opentherm_gw|otgw_mqtt|esphome|ems_esp|relay|other_entity|read_only"
             ],
             ["heat_source", "required", null, null, "select heat_source: gas|lpg|oil|electric|other"],
             ["type", "required", null, null, "select boiler_type: single|single_tank|combi|combi_tank"],
@@ -2974,14 +2974,14 @@
       },
       "forms": [
         {
-          "answer": {"connection": "boiler_module", "heat_source": "gas", "technology": "condensing", "type": "combi"},
+          "answer": {"connection": "other_entity", "heat_source": "gas", "technology": "condensing", "type": "combi"},
           "fields": [
             [
               "connection",
               "required",
+              "other_entity",
               null,
-              null,
-              "select connection: opentherm_gw|otgw_mqtt|esphome|ems_esp|relay|boiler_module|other_entity|read_only"
+              "select connection: opentherm_gw|otgw_mqtt|esphome|ems_esp|relay|other_entity|read_only"
             ],
             ["heat_source", "required", null, null, "select heat_source: gas|lpg|oil|electric|other"],
             ["type", "required", null, null, "select boiler_type: single|single_tank|combi|combi_tank"],
@@ -3353,7 +3353,7 @@
               "required",
               null,
               null,
-              "select connection: opentherm_gw|otgw_mqtt|esphome|ems_esp|relay|boiler_module|other_entity|read_only"
+              "select connection: opentherm_gw|otgw_mqtt|esphome|ems_esp|relay|other_entity|read_only"
             ],
             ["heat_source", "required", null, null, "select heat_source: gas|lpg|oil|electric|other"],
             ["type", "required", null, null, "select boiler_type: single|single_tank|combi|combi_tank"],
@@ -3603,7 +3603,7 @@
               "required",
               null,
               null,
-              "select connection: opentherm_gw|otgw_mqtt|esphome|ems_esp|relay|boiler_module|other_entity|read_only"
+              "select connection: opentherm_gw|otgw_mqtt|esphome|ems_esp|relay|other_entity|read_only"
             ],
             ["heat_source", "required", null, null, "select heat_source: gas|lpg|oil|electric|other"],
             ["type", "required", null, null, "select boiler_type: single|single_tank|combi|combi_tank"],
@@ -3821,7 +3821,7 @@
               "required",
               null,
               null,
-              "select connection: opentherm_gw|otgw_mqtt|esphome|ems_esp|relay|boiler_module|other_entity|read_only"
+              "select connection: opentherm_gw|otgw_mqtt|esphome|ems_esp|relay|other_entity|read_only"
             ],
             ["heat_source", "required", null, null, "select heat_source: gas|lpg|oil|electric|other"],
             ["type", "required", null, null, "select boiler_type: single|single_tank|combi|combi_tank"],
@@ -4089,7 +4089,7 @@
               "required",
               null,
               null,
-              "select connection: opentherm_gw|otgw_mqtt|esphome|ems_esp|relay|boiler_module|other_entity|read_only"
+              "select connection: opentherm_gw|otgw_mqtt|esphome|ems_esp|relay|other_entity|read_only"
             ],
             ["heat_source", "required", null, null, "select heat_source: gas|lpg|oil|electric|other"],
             ["type", "required", null, null, "select boiler_type: single|single_tank|combi|combi_tank"],
@@ -4303,7 +4303,7 @@
               "required",
               null,
               null,
-              "select connection: opentherm_gw|otgw_mqtt|esphome|ems_esp|relay|boiler_module|other_entity|read_only"
+              "select connection: opentherm_gw|otgw_mqtt|esphome|ems_esp|relay|other_entity|read_only"
             ],
             ["heat_source", "required", null, null, "select heat_source: gas|lpg|oil|electric|other"],
             ["type", "required", null, null, "select boiler_type: single|single_tank|combi|combi_tank"],
@@ -4756,7 +4756,7 @@
               "required",
               null,
               null,
-              "select connection: opentherm_gw|otgw_mqtt|esphome|ems_esp|relay|boiler_module|other_entity|read_only"
+              "select connection: opentherm_gw|otgw_mqtt|esphome|ems_esp|relay|other_entity|read_only"
             ],
             ["heat_source", "required", null, null, "select heat_source: gas|lpg|oil|electric|other"],
             ["type", "required", null, null, "select boiler_type: single|single_tank|combi|combi_tank"],
@@ -5163,7 +5163,7 @@
               "required",
               null,
               null,
-              "select connection: opentherm_gw|otgw_mqtt|esphome|ems_esp|relay|boiler_module|other_entity|read_only"
+              "select connection: opentherm_gw|otgw_mqtt|esphome|ems_esp|relay|other_entity|read_only"
             ],
             ["heat_source", "required", null, null, "select heat_source: gas|lpg|oil|electric|other"],
             ["type", "required", null, null, "select boiler_type: single|single_tank|combi|combi_tank"],
@@ -5493,7 +5493,7 @@
               "required",
               null,
               null,
-              "select connection: opentherm_gw|otgw_mqtt|esphome|ems_esp|relay|boiler_module|other_entity|read_only"
+              "select connection: opentherm_gw|otgw_mqtt|esphome|ems_esp|relay|other_entity|read_only"
             ],
             ["heat_source", "required", null, null, "select heat_source: gas|lpg|oil|electric|other"],
             ["type", "required", null, null, "select boiler_type: single|single_tank|combi|combi_tank"],
@@ -5953,7 +5953,7 @@
               "required",
               null,
               null,
-              "select connection: opentherm_gw|otgw_mqtt|esphome|ems_esp|relay|boiler_module|other_entity|read_only"
+              "select connection: opentherm_gw|otgw_mqtt|esphome|ems_esp|relay|other_entity|read_only"
             ],
             ["heat_source", "required", null, null, "select heat_source: gas|lpg|oil|electric|other"],
             ["type", "required", null, null, "select boiler_type: single|single_tank|combi|combi_tank"],
@@ -6379,7 +6379,7 @@
               "required",
               null,
               null,
-              "select connection: opentherm_gw|otgw_mqtt|esphome|ems_esp|relay|boiler_module|other_entity|read_only"
+              "select connection: opentherm_gw|otgw_mqtt|esphome|ems_esp|relay|other_entity|read_only"
             ],
             ["heat_source", "required", null, null, "select heat_source: gas|lpg|oil|electric|other"],
             ["type", "required", null, null, "select boiler_type: single|single_tank|combi|combi_tank"],
@@ -6736,7 +6736,7 @@
               "required",
               null,
               null,
-              "select connection: opentherm_gw|otgw_mqtt|esphome|ems_esp|relay|boiler_module|other_entity|read_only"
+              "select connection: opentherm_gw|otgw_mqtt|esphome|ems_esp|relay|other_entity|read_only"
             ],
             ["heat_source", "required", null, null, "select heat_source: gas|lpg|oil|electric|other"],
             ["type", "required", null, null, "select boiler_type: single|single_tank|combi|combi_tank"],
@@ -7094,7 +7094,7 @@
               "required",
               null,
               null,
-              "select connection: opentherm_gw|otgw_mqtt|esphome|ems_esp|relay|boiler_module|other_entity|read_only"
+              "select connection: opentherm_gw|otgw_mqtt|esphome|ems_esp|relay|other_entity|read_only"
             ],
             ["heat_source", "required", null, null, "select heat_source: gas|lpg|oil|electric|other"],
             ["type", "required", null, null, "select boiler_type: single|single_tank|combi|combi_tank"],
@@ -7403,7 +7403,7 @@
               "required",
               null,
               null,
-              "select connection: opentherm_gw|otgw_mqtt|esphome|ems_esp|relay|boiler_module|other_entity|read_only"
+              "select connection: opentherm_gw|otgw_mqtt|esphome|ems_esp|relay|other_entity|read_only"
             ],
             ["heat_source", "required", null, null, "select heat_source: gas|lpg|oil|electric|other"],
             ["type", "required", null, null, "select boiler_type: single|single_tank|combi|combi_tank"],
@@ -7616,7 +7616,7 @@
               "required",
               null,
               null,
-              "select connection: opentherm_gw|otgw_mqtt|esphome|ems_esp|relay|boiler_module|other_entity|read_only"
+              "select connection: opentherm_gw|otgw_mqtt|esphome|ems_esp|relay|other_entity|read_only"
             ],
             ["heat_source", "required", null, null, "select heat_source: gas|lpg|oil|electric|other"],
             ["type", "required", null, null, "select boiler_type: single|single_tank|combi|combi_tank"],
@@ -7913,7 +7913,7 @@
               "required",
               null,
               null,
-              "select connection: opentherm_gw|otgw_mqtt|esphome|ems_esp|relay|boiler_module|other_entity|read_only"
+              "select connection: opentherm_gw|otgw_mqtt|esphome|ems_esp|relay|other_entity|read_only"
             ],
             ["heat_source", "required", null, null, "select heat_source: gas|lpg|oil|electric|other"],
             ["type", "required", null, null, "select boiler_type: single|single_tank|combi|combi_tank"],
@@ -8048,7 +8048,7 @@
               "required",
               null,
               null,
-              "select connection: opentherm_gw|otgw_mqtt|esphome|ems_esp|relay|boiler_module|other_entity|read_only"
+              "select connection: opentherm_gw|otgw_mqtt|esphome|ems_esp|relay|other_entity|read_only"
             ],
             ["heat_source", "required", null, null, "select heat_source: gas|lpg|oil|electric|other"],
             ["type", "required", null, null, "select boiler_type: single|single_tank|combi|combi_tank"],
@@ -8214,7 +8214,7 @@
               "required",
               null,
               null,
-              "select connection: opentherm_gw|otgw_mqtt|esphome|ems_esp|relay|boiler_module|other_entity|read_only"
+              "select connection: opentherm_gw|otgw_mqtt|esphome|ems_esp|relay|other_entity|read_only"
             ],
             ["heat_source", "required", null, null, "select heat_source: gas|lpg|oil|electric|other"],
             ["type", "required", null, null, "select boiler_type: single|single_tank|combi|combi_tank"],

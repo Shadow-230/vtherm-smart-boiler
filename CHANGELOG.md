@@ -92,6 +92,12 @@ are GitHub pre-releases.
   reason, and a hand-back still owed goes out the way the boiler was taken. Before, such a
   connection could not be read and control was left out. A DIYLess with ESPHome is the ESPHome
   OpenTherm connection.
+- **One choice for an entity you pick:** the setup's first panel no longer offers **The boiler's
+  Wi-Fi module or the manufacturer's integration**. Pick **Another writable entity**, whose name
+  now mentions the module and the manufacturer's integration. The two differed only in the
+  boiler class saved with monitoring only, which nothing acts on. An installation that chose the
+  module before works as before, with nothing to do: it keeps its choice and its class. Its first
+  panel shows **Another writable entity**; saved with that, it keeps its earlier choice.
 - **The rooms' wait for the boiler** leaves out VT's activation delay at the start of each wait:
   VT always waits that long before it starts the boiler, so that much is VT's, not the room's. The
   VT thresholds tile names the delay when it is above 0; the diagnostics show it.

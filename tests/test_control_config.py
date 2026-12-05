@@ -11,6 +11,7 @@ from custom_components.vtherm_smart_boiler.control_config import (
     CONFIRMATION_BLOCKERS,
     DEVICE_FILE_NOT_CHECKED,
     ESPHOME_SAFE_START,
+    ROUTE_ALIASES,
     AlarmReaction,
     Connection,
     ConnectionForm,
@@ -33,6 +34,7 @@ from custom_components.vtherm_smart_boiler.control_config import (
     heating_writes,
     offered_connections,
     parse_control,
+    shown_as,
     technology_missing,
     use_device_files,
     with_default_slope,
@@ -2664,7 +2666,6 @@ def test_each_connection_offers_the_modes_it_can_do() -> None:
         Connection.ESPHOME: water,
         Connection.EMS_ESP: water,
         Connection.RELAY: (ControlMode.ON_OFF, ControlMode.MONITOR),
-        "boiler_module": water,
         Connection.OTHER_ENTITY: water,
         Connection.READ_ONLY: (ControlMode.MONITOR,),
     }
@@ -2681,10 +2682,14 @@ def test_each_connection_offers_the_modes_it_can_do() -> None:
         (Connection.ESPHOME, ControlMode.FULL, BoilerClass.FLOW_SETPOINT),
         (Connection.EMS_ESP, ControlMode.MONITOR, BoilerClass.FLOW_SETPOINT),
         (Connection.OTHER_ENTITY, ControlMode.FULL, BoilerClass.FLOW_SETPOINT),
+        # T11: the one route for an entity the user picks keeps its own class; monitoring only
+        # is the mode's own rule (``config_blockers``), whatever the class.
+        (Connection.OTHER_ENTITY, ControlMode.MONITOR, BoilerClass.FLOW_SETPOINT),
         (Connection.RELAY, ControlMode.ON_OFF, BoilerClass.ON_OFF),
         (Connection.RELAY, ControlMode.MONITOR, BoilerClass.ON_OFF),
         (Connection.READ_ONLY, ControlMode.MONITOR, BoilerClass.READ_ONLY),
-        # Decision 5: the boiler's own module monitors by default; control only on purpose.
+        # Decision 5: the boiler's own module monitors by default; control only on purpose —
+        # kept for the entries that stored it, no longer offered (T11).
         ("boiler_module", ControlMode.FULL, BoilerClass.FLOW_SETPOINT),
         ("boiler_module", ControlMode.MONITOR, BoilerClass.READ_ONLY),
     ],
@@ -2730,7 +2735,6 @@ def test_each_connection_writes_through_its_path() -> None:
         Connection.ESPHOME: WritePath.ENTITY,
         Connection.EMS_ESP: WritePath.ENTITY,
         Connection.RELAY: WritePath.RELAY,
-        "boiler_module": WritePath.ENTITY,
         Connection.OTHER_ENTITY: WritePath.ENTITY,
         Connection.READ_ONLY: None,
     }
@@ -2751,10 +2755,56 @@ def test_the_connections_take_the_topologies_their_files_give() -> None:
         Connection.ESPHOME: {Topology.VIRTUAL},
         Connection.EMS_ESP: {Topology.VIRTUAL},
         Connection.RELAY: set(),
-        "boiler_module": set(Topology),
         Connection.OTHER_ENTITY: set(Topology),
         Connection.READ_ONLY: set(),
     }
+
+
+# --- T11: the boiler module's route kept as another name -----------------------------------
+
+
+def test_a_route_kept_as_another_name_is_not_offered() -> None:
+    """T11 (the owner's decision at S2): one route in the form for an entity the user picks —
+    the boiler module's is kept only for the entries that stored it, and the first panel shows
+    it as the route it names."""
+    assert dict(ROUTE_ALIASES) == {"boiler_module": Connection.OTHER_ENTITY}
+    assert "boiler_module" not in offered_connections()
+    assert Connection.OTHER_ENTITY in offered_connections()
+    assert shown_as("boiler_module") == Connection.OTHER_ENTITY
+    for connection in offered_connections():
+        assert shown_as(connection) == connection
+
+
+def test_a_route_kept_as_another_name_runs_from_its_own_file() -> None:
+    """T11: a stored boiler module does what it did, from its own checked file — the modes, the
+    write path, the topologies, the form and the class by mode (decision 5: monitoring by
+    default, the water set only where full control is chosen on purpose). It differs from the
+    route it names only in the class and the hint, as risk 7 of the plan says."""
+    route = "boiler_module"
+    assert connection_modes(route) == (ControlMode.FULL, ControlMode.MONITOR)
+    assert connection_write_path(route) is WritePath.ENTITY
+    assert connection_topologies(route) == set(Topology)
+    hint = "selector.signal_hint.options.boiler_module"
+    assert connection_form(route) == ConnectionForm(hint=hint)
+    assert boiler_class_for(route, ControlMode.FULL) is BoilerClass.FLOW_SETPOINT
+    assert boiler_class_for(route, ControlMode.MONITOR) is BoilerClass.READ_ONLY
+    for alias, named in ROUTE_ALIASES.items():
+        own, target = connection_abilities(alias), connection_abilities(named)
+        assert own is not None
+        assert target is not None
+        assert own.boiler_class != target.boiler_class
+        same = replace(own.form, hint=target.form.hint)
+        assert replace(own, boiler_class=target.boiler_class, form=same) == target
+
+
+def test_a_route_kept_as_another_name_without_its_file_is_chosen_again() -> None:
+    """T10 holds for it: where no checked file gives it, it monitors only and is not passed off
+    as the route it names — the first panel asks again."""
+    kept = {c: connection_abilities(c) for c in (*offered_connections(), *ROUTE_ALIASES)}
+    use_device_files({c: a for c, a in kept.items() if a is not None and c != "boiler_module"})
+    assert shown_as("boiler_module") == "boiler_module"
+    assert connection_modes("boiler_module") == (ControlMode.MONITOR,)
+    assert "boiler_module" not in offered_connections()
 
 
 @pytest.fixture
@@ -3057,7 +3107,6 @@ def test_the_forms_take_their_answers_from_the_device_files() -> None:
             known_limits=("setpoint_only_below_panel_setting",),
         ),
         Connection.RELAY: ConnectionForm(hint=f"{hint}relay"),
-        "boiler_module": ConnectionForm(hint=f"{hint}boiler_module"),
         Connection.OTHER_ENTITY: ConnectionForm(hint=f"{hint}other_entity"),
         Connection.READ_ONLY: ConnectionForm(hint=f"{hint}read_only"),
     }

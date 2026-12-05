@@ -160,6 +160,7 @@ from .control_config import (
     own_room_controller_offered,
     parse_thermostat_kind,
     safety_for,
+    shown_as,
     vt_helper_valid,
     with_boiler_inputs,
     write_ignored_offered,
@@ -563,8 +564,9 @@ def _known[E: StrEnum](kind: type[E], raw: object) -> E | None:
 def _offered_connection(stored: Any) -> Any:
     """A stored connection as the first panel's default, where the panel offers it (T10); one it
     does not — no checked file gives it — is chosen again (no default), never passed off as a
-    known one (P-70)."""
-    return stored if stored in offered_connections() else vol.UNDEFINED
+    known one (P-70). T11: a route kept as another name shows as the route it names."""
+    shown = shown_as(stored) if isinstance(stored, str) else stored
+    return shown if shown in offered_connections() else vol.UNDEFINED
 
 
 def _suggested_connection(options: Mapping[str, Any]) -> Any:
@@ -733,7 +735,8 @@ def apply_connection(options: dict[str, Any], user_input: dict[str, Any]) -> Non
     otherwise the mode, asked at once, sets it. I15.4: the technology is stored with
     "condensing" beside it, which the monitor and a version without the question read; a boiler
     that burns nothing does not condense and has none. One without hot water keeps no hot-water
-    priority."""
+    priority. T11: a route kept as another name stays stored where the panel's answer is the
+    route it is shown as."""
     boiler = dict(_stored_boiler(options))
     for key in CONNECTION_STEP_KEYS:
         boiler[key] = user_input[key]
@@ -748,6 +751,11 @@ def apply_connection(options: dict[str, Any], user_input: dict[str, Any]) -> Non
     if not kind.heats_hot_water:
         boiler.pop(DHW_PRIORITY, None)
     connection = str(user_input[CONNECTION])
+    stored = stored_connection(options)
+    if stored is not None and shown_as(stored) == connection:
+        # T11: a route kept as another name stays as stored where the route it names is chosen
+        # again — with its own class, as before.
+        connection = boiler[CONNECTION] = stored
     mode = _known(ControlMode, boiler.get(CONTROL_MODE))
     if mode is not None and mode in connection_modes(connection):
         _set_class(boiler, connection, mode)

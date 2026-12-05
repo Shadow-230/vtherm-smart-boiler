@@ -484,6 +484,13 @@ Nothing is known in advance, so nothing is written until the user declares how t
 value. It monitors, and sets the water temperature only where the user chooses full control on
 purpose (`by_mode`). Through a cloud it stays monitoring only.
 
+**The form no longer offers it** (T11, the owner's decision of 2026-12-05). It differed from
+"Another writable entity" only in the class's default, so that card is now the one route for an
+entity the user picks. The file stays for entries that chose this route before. Such an entry
+keeps its route and runs from this file as before, its class by mode included. The first panel
+shows it as "Another writable entity"; chosen again, the entry keeps this route. The code names it
+as another name for that route (`ROUTE_ALIASES` in `control_config.py`).
+
 ### Another writable entity
 
 ```yaml
@@ -510,7 +517,10 @@ access:
 ```
 
 The user fills in what this card leaves `unknown`; until then nothing is written. Through a cloud
-it stays monitoring only.
+it stays monitoring only. Since T11 it is also the route for the boiler's Wi-Fi module and the
+maker's integration, and its name in the form says so. Its class stays `flow_setpoint` with either
+mode. With monitoring only, the class acts on nothing: control is off because of the mode. The
+water is set only where the user chooses full control on purpose, as on every route.
 
 ### Another integration, read only
 
@@ -579,6 +589,12 @@ The first panel then offers the route, before "Another writable entity" and "Ano
 read only". All it does comes from its file: its modes, class, forms, safety, writing and
 readings. The code names a few routes itself, for entries made before the connection question and
 for its own readings; a new device needs none of that.
+
+A route can leave the form without leaving the entries that chose it. Its file stays, and the code
+names it as another name for a route the form offers (`ROUTE_ALIASES` in `control_config.py`). The
+form never offers it again. An entry that stored it keeps it and runs from its file; the first
+panel shows it as the route it names. Since T11 the boiler's Wi-Fi module is the one such route:
+"Another writable entity" took its place.
 
 If its file later fails its check, or a later version drops it, an entry that stored its route
 still starts. It monitors only, with the reason "No checked device file for the boiler's

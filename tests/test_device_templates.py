@@ -39,6 +39,7 @@ from custom_components.vtherm_smart_boiler.control_config import (
     PATH_TOPOLOGIES,
     PATH_WRITING,
     RELEASE_JUDGED_BY,
+    ROUTE_ALIASES,
     Connection,
     ConnectionReadings,
     ConnectionSafety,
@@ -136,12 +137,15 @@ def test_the_shipped_files_load_and_pass() -> None:
 
 def test_each_connection_is_one_route() -> None:
     """Every connection an entry stores is exactly one route's ``id``: no entry moves. T10: the
-    routes the code names are among them; the form offers every route the files give."""
+    routes the code names are among them; the form offers every route the files give. T11:
+    except a route kept as another name, whose file names the route it is another name for."""
     ids = [route for template in LOADED.templates for route in template.route_ids]
     assert len(ids) == len(set(ids))
     assert sorted(ids) == sorted(RECORD["connections"])
     assert {c.value for c in Connection} <= set(ids)
-    assert sorted(offered_connections()) == sorted(ids)
+    assert set(ROUTE_ALIASES) <= set(ids)
+    assert {route.value for route in ROUTE_ALIASES.values()} <= set(offered_connections())
+    assert sorted(offered_connections()) == sorted(set(ids) - set(ROUTE_ALIASES))
     assert LOADED.route("a_route_no_file_gives") is None
     assert LOADED.route("opentherm_gw")[0] is LOADED.route("otgw_mqtt")[0]  # type: ignore[index]
 

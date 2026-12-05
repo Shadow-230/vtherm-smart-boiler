@@ -44,6 +44,7 @@ from custom_components.vtherm_smart_boiler import config_flow
 from custom_components.vtherm_smart_boiler.config import EntryConfig, text_placeholders
 from custom_components.vtherm_smart_boiler.const import DOMAIN
 from custom_components.vtherm_smart_boiler.control_config import (
+    ROUTE_ALIASES,
     Connection,
     ControlMode,
     ControlOptions,
@@ -103,7 +104,10 @@ ABOUT = {
         "shown, in order, with its fields, errors, hint keys and the answer given; the menu; "
         "the boiler, control and signals sections saved; the blockers; control as the plugin "
         "reads the saved options; the signals the coordinator counts as the gateway's own and "
-        "the MQTT topics it listens to for report times; and every call the writer makes.",
+        "the MQTT topics it listens to for report times; and every call the writer makes. "
+        "A route kept only as another name for one the form offers (T11: boiler_module) is "
+        "walked from an entry that stored it: its first panel shows the route it is offered "
+        "as, and is answered so.",
         "writer calls: write_setpoint(55), write_heating(on), write_heating(off), off as the "
         "loop writes it without a heating switch (off_as_setpoint), keep_alive at once, after "
         "30 s and after 300 s, keep_alive(returned), renew_external, hand_back(release_from="
@@ -316,11 +320,17 @@ def _options(connection: str, mode: ControlMode | None = None) -> dict[str, Any]
     return {"level": "advanced", "boiler": boiler}
 
 
+def routes() -> tuple[str, ...]:
+    """Every route the shipped files give: those the form offers (T10), then those kept only as
+    another name for one of them, which entries stored before (T11)."""
+    return (*offered_connections(), *ROUTE_ALIASES)
+
+
 def connections() -> dict[str, Any]:
     """What each connection can do, from the code's own questions: every route the shipped
-    files give, as the form offers them (T10)."""
+    files give (``routes``)."""
     found: dict[str, Any] = {}
-    for connection in offered_connections():
+    for connection in routes():
         options = _options(connection)
         modes = config_flow.modes_offered(options)
         found[connection] = {
@@ -343,7 +353,7 @@ def combinations() -> list[tuple[str, str | None, ControlMode]]:
     """Each connection x topology x mode the code allows: a topology only where control is
     wanted and the interface asks it."""
     found: list[tuple[str, str | None, ControlMode]] = []
-    for connection in offered_connections():
+    for connection in routes():
         for mode in map(ControlMode, config_flow.modes_offered(_options(connection))):
             options = _options(connection, mode)
             if "topology" in config_flow.interface_fields(options):
@@ -477,7 +487,8 @@ def _picks(
     """The walk's answers beside what each form shows: choices that override a default, and
     entities that fill a field left empty."""
     choose: dict[str, Any] = {
-        "connection": connection,
+        # T11: a route kept as another name is answered as the route the panel shows it as.
+        "connection": ROUTE_ALIASES.get(connection, connection),
         "heat_source": "gas",
         "type": "combi",
         "technology": "condensing",
@@ -519,10 +530,12 @@ async def _walk(
     mode: ControlMode,
 ) -> dict[str, Any]:
     """The options flow walked from an entry with no answers yet: the connection and the mode,
-    then every item the menu shows, then "Save and finish"."""
-    entry = MockConfigEntry(
-        domain=DOMAIN, title="Boiler", data={}, options=copy.deepcopy(BASE_OPTIONS)
-    )
+    then every item the menu shows, then "Save and finish". A route kept as another name, which
+    the form no longer offers, from an entry that stored it and nothing else (T11)."""
+    options = copy.deepcopy(BASE_OPTIONS)
+    if connection in ROUTE_ALIASES:
+        options["boiler"] = {"connection": connection}
+    entry = MockConfigEntry(domain=DOMAIN, title="Boiler", data={}, options=options)
     entry.add_to_hass(hass)
     manager = hass.config_entries.options
     picks = _picks(connection, topology, mode)

@@ -228,8 +228,7 @@ What the plugin can do depends on what the integration can write:
   | ESPHome OpenTherm | entity, virtual | held, held (offered) | a value (offered) | required | flow setpoint |
   | EMS-ESP | entity, virtual | setpoint expiring (offered) | the device's timeout, 1 min (offered) | not needed: "off" is its setpoint 0 | flow setpoint |
   | Relay | relay | — | its rest state | — | on/off |
-  | The boiler's Wi-Fi module or the manufacturer's integration | entity | unknown, not written | — | required | read only (offered) |
-  | Another writable entity | entity | declared by the user | chosen by the user | required | flow setpoint |
+  | Another writable entity, such as the boiler's Wi-Fi module or the manufacturer's integration | entity | declared by the user | chosen by the user | required | flow setpoint |
   | Another integration, read only | none | — | — | — | read only |
 
   - ESPHome: the ESP keeps the last setpoint and CH enable until it restarts (its API
@@ -251,6 +250,11 @@ What the plugin can do depends on what the integration can write:
   - An entry made before I6 has none of these answers and works as before: no new blocker; the
     options offer the panels, pre-filled from the stored write path where it names the
     connection.
+  - The boiler's Wi-Fi module or the manufacturer's integration (T11 of the device templates, the
+    owner's decision of 2026-12-05) is no longer a choice of its own: it differed from another
+    writable entity only in the class's default. An entry that chose it keeps it and works as
+    before: read only unless full control is chosen; the first panel shows it as another
+    writable entity.
 - **The heat source and the boiler type** (I6, decisions 7 and 8): gas (natural or LPG), oil,
   electric or other — pellet and biomass later — decide which fields, signals and alarms apply
   (an electric boiler has no flame, flue gas, condensing or gas: its flame signal reads "heating

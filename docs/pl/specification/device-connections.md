@@ -493,6 +493,13 @@ Z góry nic nie wiadomo, więc nic nie jest zapisywane, dopóki użytkownik nie 
 trzyma wartość. Moduł monitoruje, a temperaturę wody ustawia tylko tam, gdzie użytkownik celowo
 wybierze pełne sterowanie (`by_mode`). Przez chmurę zostaje sam monitoring.
 
+**Formularz już jej nie proponuje** (T11, decyzja właściciela z 2026-12-05). Od „Innej zapisywalnej
+encji” różniła się tylko domyślną klasą, więc tamta karta jest teraz jedyną drogą dla encji, którą
+wybiera użytkownik. Plik zostaje dla instalacji, które wybrały tę drogę wcześniej. Taka instalacja
+zachowuje swoją drogę i działa z tego pliku jak dotąd, razem z klasą zależną od trybu. Pierwszy
+panel pokazuje ją jako „Inną zapisywalną encję”; wybrana ponownie, instalacja zachowuje tę drogę.
+Kod nazywa ją inną nazwą tamtej drogi (`ROUTE_ALIASES` w `control_config.py`).
+
 ### Inna zapisywalna encja
 
 ```yaml
@@ -519,7 +526,11 @@ access:
 ```
 
 Użytkownik uzupełnia to, co ta karta zostawia jako `unknown`; do tego czasu nic nie jest
-zapisywane. Przez chmurę zostaje sam monitoring.
+zapisywane. Przez chmurę zostaje sam monitoring. Od T11 to także droga dla modułu Wi-Fi kotła i
+integracji producenta, i jej nazwa w formularzu to mówi. Jej klasa zostaje `flow_setpoint` w obu
+trybach. Przy samym monitorowaniu klasa na nic nie wpływa: sterowanie jest wyłączone przez tryb.
+Temperaturę wody wtyczka ustawia tylko tam, gdzie użytkownik celowo wybierze pełne sterowanie, jak
+na każdej drodze.
 
 ### Inna integracja, tylko odczyt
 
@@ -588,6 +599,12 @@ Pierwszy panel proponuje wtedy tę drogę, przed „Inną zapisywalną encją”
 odczyt”. Wszystko, co robi, pochodzi z jej pliku: tryby, klasa, formularze, bezpieczeństwo, zapis
 i odczyty. Kod sam nazywa kilka dróg: dla instalacji sprzed pytania o połączenie i dla własnych
 odczytów; nowe urządzenie niczego z tego nie potrzebuje.
+
+Droga może zniknąć z formularza bez porzucania instalacji, które ją wybrały. Jej plik zostaje, a
+kod nazywa ją inną nazwą drogi, którą formularz proponuje (`ROUTE_ALIASES` w `control_config.py`).
+Formularz już nigdy jej nie proponuje. Instalacja, która ją zapisała, zachowuje ją i działa z jej
+pliku; pierwszy panel pokazuje ją jako drogę, którą nazywa. Od T11 jedyną taką drogą jest moduł
+Wi-Fi kotła: jego miejsce zajęła „Inna zapisywalna encja”.
 
 Jeśli jego plik później nie przejdzie sprawdzenia albo późniejsza wersja go usunie, instalacja,
 która zapisała jego drogę, nadal startuje. Tylko monitoruje, z powodem „Brak sprawdzonego pliku

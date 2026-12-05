@@ -2,8 +2,8 @@
 
 Status: planned 2026-11-30; T2 and T3 built, S1 passed (2026-12-04); T4, T5, T6, T7 and T8 built
 (2026-12-05), the J4 runs of T7 and T8 left to the user; S2 passed (2026-12-05); T9 built
-(2026-12-05), its J4 run left to the user; T10 built (2026-12-05); T11 next. History once built:
-only the ✅ of a finished step is added.
+(2026-12-05), its J4 run left to the user; T10 and T11 built (2026-12-05); T12 next: the whole J4,
+started by the user. History once built: only the ✅ of a finished step is added.
 
 This plan replaces [`plan-device-templates.md`](plan-device-templates.md) of 2026-11-22, which stays
 as history. It brings that plan up to the code on `dev` at `dab848d`. Its draft, with every line
@@ -258,7 +258,7 @@ J4 run is started only by the user.
 | **S2 🔒** ✅ | The owner decides T11 (risks 6 and 7), with T1's answers if it has run | — | — |
 | **T9** ✅ | The simulator takes a behaviour from a template for its entity instance: a setpoint that lapses after 60 s (like EMS-ESP), one held until a reboot (like ESPHome), off as setpoint 0. Built: the simulator reads the plugin's own file, checked by the plugin's rules (`device:` in its configuration, `set_device` in place); N9 (EMS-ESP) and N10 (ESPHome) are modes of the entity instance, each set up through the forms and putting the base back | the simulator's tests in `tests/sim/` | yes: new scenarios for the lapsing and held entities |
 | **T10** ✅ | The proof: DIYLess on ESPHome (its `t_set` number exposed, no PID on the ESP) added as a file and its translated name, with no Python change. Built: the routes are the checked files' ids — the form offers them, an entry stores any route's id, and one no checked file gives monitors only (T4's blocker, the hand-back through the path the boiler was taken with); `Connection` keeps only the ids the code names (entries before the question, the code's own readings, the relay's forms, read only), `boiler_module` is known by its file alone. The proof is a test-only device file (`tests/integration/test_device_file_alone.py`), not a shipped DIYLess file: a DIYLess on ESPHome is the `esphome` route already (the owner, 2026-12-05) | T2's record unchanged; the test's file offered, stored and run, then monitoring only without it | none: in-process; T9's held behaviour covers it |
-| **T11** | Only if S2 says so: the `opentherm_gw` entity route, or `boiler_module` and `other_entity` merged | its own record | yes, if the gateway route is added |
+| **T11** ✅ | Only if S2 says so: the `opentherm_gw` entity route, or `boiler_module` and `other_entity` merged. Built (S2: the merge only): the form offers `other_entity` alone, its file and class (`flow_setpoint`) unchanged — with monitoring only the class acts on nothing, and full control gives `flow_setpoint` on both; its name in the form names the Wi-Fi module and the maker's integration. `boiler_module.yaml` stays as the alias's own file: a stored `boiler_module` keeps its id and runs from it as before, its class `by_mode` included; the code names it as another name (`ROUTE_ALIASES`), the first panel shows it as `other_entity`, and chosen again it stays stored. No migration | T2's record: the connection selector no longer lists `boiler_module`; the `boiler_module` walks start from an entry that stored it, so only their first panel differs (shown and answered as `other_entity`); every other entry unchanged | none: no J4 scenario stores `boiler_module`; the in-process tests and T2's record cover it |
 | **T12 🔒** | The whole J4, started by the user, and the owner's decision before a release | — | full |
 
 ## 5. Risks and decisions
