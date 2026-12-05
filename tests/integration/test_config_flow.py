@@ -285,12 +285,15 @@ async def test_the_default_name_is_in_home_assistants_language(
     hass.config.language = language
     result = await start_setup(hass)
     assert form_default(result, "name") == name
+    # 2026-12-05: the Boiler page in the sidebar, beside the level of detail; on by default.
+    assert form_default(result, "sidebar_page") is True
 
 
 async def test_simple_flow_creates_an_entry(hass: HomeAssistant, entities: dict[str, str]) -> None:
     result = await start_setup(hass, kind="single_tank")
     assert result["type"] is FlowResultType.FORM
-    result = await step(hass, result, {"name": "My boiler", "level": "simple"})
+    answers = {"name": "My boiler", "level": "simple", "sidebar_page": False}
+    result = await step(hass, result, answers)
     assert result["step_id"] == "heating"  # I15.4: the first of the boiler's panels
     result = await step(
         hass,
@@ -328,6 +331,7 @@ async def test_simple_flow_creates_an_entry(hass: HomeAssistant, entities: dict[
     assert result["title"] == "My boiler"
     options = result["options"]
     assert options["level"] == "simple"
+    assert options["sidebar_page"] is False  # the Boiler page left out of the sidebar
     assert options["signals"] == {
         "flame": entities["flame"],
         "flow": entities["flow"],

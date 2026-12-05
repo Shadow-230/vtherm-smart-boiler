@@ -122,8 +122,8 @@ to 90 °C by itself.
 (Heating, Hot water, Faults and safety, Gas and power, the wired thermostat), the level of detail
 first; nothing you stored moves. The freshness limits' form and the Boiler page's sidebar
 settings are gone: the limits are the plugin's own, and the page keeps its default name and icon.
-The page stays in the sidebar: the switch **Page in the sidebar** on the plugin's device hides it,
-and the cards make a dashboard of your own ([4.12](#412-the-boiler-page-and-cards)). The control verdict is now the boiler diagnosis
+The page stays in the sidebar: the setting **Boiler page in the sidebar** in the plugin's
+**General** settings hides it, and the cards make a dashboard of your own ([4.12](#412-the-boiler-page-and-cards)). The control verdict is now the boiler diagnosis
 ("Diagnosis"; fine, worth a look, not enough data): an automation that read its old states needs
 its new ones. VT's "off" is followed after 2 minutes. The release's notes list the rest.
 
@@ -152,8 +152,9 @@ Only one entry of the integration can exist: it runs one boiler.
 2. **Create the entry.** Settings → Devices & services → Add integration → **Smart Boiler for
    Versatile Thermostat**. The first screens ask how the boiler is connected and what kind it is
    (heat source, type and, for a boiler that burns fuel, its technology), then the control mode
-   — full control, on/off or monitoring only — and then a name and the level of detail. Nothing
-   is chosen for you and nothing is switched on.
+   — full control, on/off or monitoring only — and then a name, the level of detail and whether
+   the Boiler page is in the sidebar (on by default). Nothing else is chosen for you and nothing
+   is switched on.
 3. **Go through the menu.** Each item is one screen; confirming it brings you back to the menu.
    Items that do not apply are not shown.
    - **Boiler interface** — only where your connection needs it: the MQTT topics, the gateway,
@@ -196,12 +197,12 @@ Only one entry of the integration can exist: it runs one boiler.
    switches nothing.
 
 **Changing settings later.** The integration's options open the same menu, with **General** (the
-level of detail) first and **Save and finish** last. Nothing is saved until you choose it: it
-checks everything, saves, and reloads the integration once — while control holds the boiler, it
-is handed back and taken again. Changing only the level reloads nothing. Each screen opens with
-what the plugin sees now. The menu names the screens you changed; closing the window discards
-them. A problem found at the save opens its screen with the reason. A change that would stop
-control asks first.
+level of detail and the Boiler page in the sidebar) first and **Save and finish** last. Nothing is
+saved until you choose it: it checks everything, saves, and reloads the integration once — while
+control holds the boiler, it is handed back and taken again. Changing only the level, or the
+Boiler page in the sidebar, reloads nothing. Each screen opens with what the plugin sees now. The
+menu names the screens you changed; closing the window discards them. A problem found at the save
+opens its screen with the reason. A change that would stop control asks first.
 
 ## 4. How it works
 
@@ -982,7 +983,7 @@ ones.
 | What | Where | Its name |
 |---|---|---|
 | The ready page | Home Assistant's sidebar | **Boiler** |
-| Show or hide the page, for every user | Settings → Devices & services → **Smart Boiler for Versatile Thermostat** → the plugin's device (the name you gave it at setup, **Boiler** by default) → the **Configuration** part of its page | the switch **Page in the sidebar** |
+| Show or hide the page, for every user | Settings → Devices & services → **Smart Boiler for Versatile Thermostat** → **Configure** → **General** | the setting **Boiler page in the sidebar** |
 | Reorder or hide items in your own sidebar | your profile (bottom of the sidebar) → **Change the order and hide items from the sidebar** → **Edit**; or press and hold the sidebar's header | Home Assistant's own, for each user |
 | The cards | your dashboard → edit → **Add card** → search for "Boiler" | **Boiler: status**, **Boiler: schematic**, **Boiler: heating curve**, **Boiler: last 24 h**, **Boiler: burner modulation** |
 | A dashboard of your own | Settings → Dashboards → **Add dashboard** | the name and icon you give it |
@@ -990,9 +991,10 @@ ones.
 Everyone sees the page. Only an administrator can change anything on it, and every change asks
 for confirmation first.
 
-**The page in the sidebar.** The page has a fixed name and icon. The switch **Page in the
-sidebar** shows it or hides it; off, the page is gone, and its address no longer opens it, but
-the cards stay. There is no setting for the name, the icon or the audience. The order of the
+**The page in the sidebar.** The page has a fixed name and icon. The setting **Boiler page in
+the sidebar** (the plugin's settings, **General**; on by default) shows it or hides it, at once
+and without reloading the plugin; off, the page is gone, and its address no longer opens it,
+but the cards stay. There is no setting for the name, the icon or the audience. The order of the
 sidebar and what each person sees in it are Home Assistant's own (the table above). Home
 Assistant's own **Dashboards** page (Settings → Dashboards) cannot list this page: it lists only the
 dashboards you made, never a page an integration adds.
@@ -1006,7 +1008,8 @@ dashboard from the plugin's cards:
 3. Add the cards you want, in the order you want, and save.
 
 From then on, that dashboard's name, icon, order and who sees it are Home Assistant's own, in
-Settings → Dashboards. You may switch the plugin's own page off with the switch above.
+Settings → Dashboards. You may take the plugin's own page out of the sidebar with the setting
+above.
 
 | Tab | What it shows |
 |---|---|
@@ -1849,12 +1852,6 @@ disabled by default.
 | Reset comfort correction | sets the comfort correction back to 0 |
 | Reset measured heat loss, Reset measured heating threshold | forget the measured building values |
 
-**The page**
-
-| Entity | What it does |
-|---|---|
-| Page in the sidebar | puts the page "Boiler" in Home Assistant's sidebar, for every user, and takes it away; on by default. The page's name and icon are fixed; the order and hiding are Home Assistant's own. What the page and its cards show: [The Boiler page and cards](#412-the-boiler-page-and-cards) |
-
 Problems that need you also show as repair issues under Settings → Repairs.
 
 ## 10. How often data updates
@@ -1896,6 +1893,11 @@ terminals hold nothing, the boiler's electric power only for a relay.
   What you said about the installation stays: the signals, the boiler, the circuits, the pressure
   limits. Unticked, the advanced values stay active, hidden; the menu then reads "General (some
   hidden advanced settings are active)".
+- **Boiler page in the sidebar** — on (default) or off, for every user. Off, the page leaves
+  Home Assistant's sidebar and its address no longer opens it; the cards stay. Saved alone, or
+  with the level, it reloads nothing: the page comes or goes at once. Its place in the sidebar,
+  and hiding it for yourself only, are Home Assistant's own
+  ([4.12](#412-the-boiler-page-and-cards)).
 
 ### 12.2 Connection and boiler type
 

@@ -58,14 +58,17 @@ def stand_in_lib() -> types.ModuleType:
 
 @pytest.fixture
 def runner(monkeypatch: pytest.MonkeyPatch) -> Iterator[Any]:
-    """A loader of the runner's modules from ``devenv/j4``, with the stand-in ``lib``;
-    sys.path and sys.modules as they were afterwards."""
+    """A loader of the runner's modules from ``devenv/j4``, with the stand-in ``lib``; sys.path
+    as it was afterwards, and the runner's modules gone from sys.modules. The plugin's modules
+    imported on the way stay: taken out, a later test would patch a copy Home Assistant no
+    longer runs (P3's negative test after its positive one, 2026-12-05)."""
     monkeypatch.syspath_prepend(str(J4))
     before = set(sys.modules)
     monkeypatch.setitem(sys.modules, "lib", stand_in_lib())
     yield importlib.import_module
     for name in set(sys.modules) - before:
-        del sys.modules[name]
+        if Path(getattr(sys.modules[name], "__file__", None) or "/").is_relative_to(J4):
+            del sys.modules[name]
 
 
 class Panels:

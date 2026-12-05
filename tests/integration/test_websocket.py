@@ -101,7 +101,8 @@ async def test_the_installation_of_a_monitor_only_entry(
         Signal.FLAME.value: boiler.entity(Signal.FLAME),
         Signal.FLOW.value: boiler.entity(Signal.FLOW),
     }
-    assert view["entities"]["sidebar_page"] == entity_id(hass, entry, "switch", "sidebar_page")
+    assert view["entities"]["connection"] == entity_id(hass, entry, "binary_sensor", "connection")
+    assert "sidebar_page" not in view["entities"]  # a setting since 2026-12-05, no switch
     assert set(view["boiler"]) == {"type", "dhw", "condensing", "dhw_priority"}
     assert view["hot_water_controls"] == {}  # I14.20: none picked
     assert view["curve"] is None  # monitoring only: control sets no water

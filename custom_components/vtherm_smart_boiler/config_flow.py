@@ -104,9 +104,11 @@ from .const import (
     RELAY_READS,
     RELAY_SIGNALS,
     SETUP_LEFT,
+    SIDEBAR_PAGE,
     SIGNALS,
     VT_DOMAIN,
     WEATHER,
+    sidebar_page_on,
 )
 from .control_config import (
     CONFIRMATION_BLOCKERS,
@@ -507,24 +509,34 @@ DEFAULT_NAME_KEY = "boiler"  # its translation key, under "device"
 
 
 def user_schema(current: dict[str, Any], name: str = DEFAULT_NAME) -> vol.Schema:
+    """The setup's "General": the name, the level of detail and the Boiler page in the sidebar
+    (the owner, 2026-12-05) — what only changes what is shown."""
     return vol.Schema(
         {
             vol.Required("name", default=current.get("name", name)): str,
             vol.Required(LEVEL, default=current.get(LEVEL, LEVEL_SIMPLE)): _select(
                 "level", [LEVEL_SIMPLE, LEVEL_ADVANCED]
             ),
+            vol.Required(
+                SIDEBAR_PAGE, default=sidebar_page_on(current)
+            ): selector.BooleanSelector(),
         }
     )
 
 
 def level_schema(options: dict[str, Any]) -> vol.Schema:
-    """The level of detail; switching to simple may restore the advanced defaults."""
+    """The options' "General": the level of detail — switching to simple may restore the
+    advanced defaults — and the Boiler page in the sidebar (the owner, 2026-12-05: its switch
+    before)."""
     return vol.Schema(
         {
             vol.Required(LEVEL, default=options.get(LEVEL, LEVEL_SIMPLE)): _select(
                 "level", [LEVEL_SIMPLE, LEVEL_ADVANCED]
             ),
             vol.Required("restore_defaults", default=False): selector.BooleanSelector(),
+            vol.Required(
+                SIDEBAR_PAGE, default=sidebar_page_on(options)
+            ): selector.BooleanSelector(),
         }
     )
 
@@ -4626,7 +4638,8 @@ class SmartBoilerConfigFlow(_ControlSteps, ConfigFlow, domain=DOMAIN):
     # 29: a control section that sets the water and holds no slope gets the default (I14.12).
     # 30: each default the evidence changed moves where the entry kept the old one.
     # 31: the freshness limits and the Boiler page's sidebar settings go (I15.4).
-    MINOR_VERSION = 31
+    # 32: the Boiler page's switch is the setting "Boiler page in the sidebar", its choice kept.
+    MINOR_VERSION = 32
 
     def __init__(self) -> None:
         self.options: dict[str, Any] = {}
@@ -4684,6 +4697,7 @@ class SmartBoilerConfigFlow(_ControlSteps, ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             self._title = user_input["name"]
             self.options[LEVEL] = user_input[LEVEL]
+            self.options[SIDEBAR_PAGE] = bool(user_input.get(SIDEBAR_PAGE, True))
             return await self._after("name")
         texts = await async_get_translations(
             self.hass, self.hass.config.language, "device", [DOMAIN]
@@ -4952,7 +4966,8 @@ class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
 
     async def async_step_level(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """ "General" (I15.4, the owner's decision 6): the level of detail, first on the menu;
-        switching to simple may restore the advanced defaults."""
+        switching to simple may restore the advanced defaults. And the Boiler page in the
+        sidebar (2026-12-05): a save of it alone shows or hides the page at once, no reload."""
         errors: dict[str, str] = {}
         if user_input is not None:
             candidate = copy.deepcopy(self.options)
@@ -4965,6 +4980,9 @@ class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
             else:
                 self._options = candidate
                 self.options[LEVEL] = user_input[LEVEL]
+                self.options[SIDEBAR_PAGE] = bool(
+                    user_input.get(SIDEBAR_PAGE, sidebar_page_on(candidate))
+                )
                 return await self._after("level")
         return await self._async_form(
             step_id="level", data_schema=level_schema(self.options), errors=errors

@@ -3350,20 +3350,20 @@ async def test_a_platform_that_fails_its_setup_keeps_its_registry_entries(
     """PB-07: one platform raising in its own setup — Home Assistant logs it and the entry stays
     loaded: that platform never said what is stale, so its registry entries stay; the others
     are set up as before."""
-    from custom_components.vtherm_smart_boiler import switch as switch_platform
+    from custom_components.vtherm_smart_boiler import button as button_platform
 
     await start(rig)
     assert rig.entry is not None
-    switch_id = rig.entity("switch", "sidebar_page")
+    button_id = rig.entity("button", "reset_loss_coefficient")
 
     async def fail(*_args: Any) -> None:
-        raise RuntimeError("the switch could not be set up")
+        raise RuntimeError("the buttons could not be set up")
 
-    monkeypatch.setattr(switch_platform, "async_setup_entry", fail)
+    monkeypatch.setattr(button_platform, "async_setup_entry", fail)
     assert await rig.hass.config_entries.async_reload(rig.entry.entry_id)
     await rig.hass.async_block_till_done()
     assert rig.entry.state is ConfigEntryState.LOADED
-    assert er.async_get(rig.hass).async_get(switch_id) is not None
+    assert er.async_get(rig.hass).async_get(button_id) is not None
     assert rig.state("sensor", "control_state") is not None
 
 
