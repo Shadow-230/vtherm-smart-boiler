@@ -5030,6 +5030,216 @@ async def test_a_connection_no_checked_file_gives_offers_monitoring_only(
     await hass.async_block_till_done()
 
 
+# --- T5: what the forms ask comes from the device files ------------------------------------
+
+
+async def _device_files(
+    hass: HomeAssistant, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, change: Any
+) -> None:
+    """The run's device files: the shipped ones, as YAML reads them, ``change`` editing them by
+    file name; each passes its check. The setup and the forms read them as a run does."""
+    import yaml
+
+    from custom_components.vtherm_smart_boiler import device_template_loader as loader
+
+    files = {
+        path.name: yaml.safe_load(path.read_text(encoding="utf-8"))
+        for path in loader.FOLDER.glob("*.yaml")
+    }
+    change(files)
+    folder = tmp_path / "device_templates"
+    folder.mkdir()
+    for name, data in files.items():
+        (folder / name).write_text(yaml.safe_dump(data), encoding="utf-8")
+    read = loader.load_templates
+    assert (await hass.async_add_executor_job(read, folder)).broken == ()
+    monkeypatch.setattr(loader, "load_templates", lambda: read(folder))
+
+
+def _other_entity_as_esphome(files: dict[str, Any]) -> None:
+    """Another writable entity's file given what the forms take from ESPHome's — a held
+    setpoint the device fixes, a hand-back value, the safe-start tick, ESPHome's hint — and
+    EMS-ESP's base topic as its setup field."""
+    other = files["other_entity.yaml"]
+    other["behaviour"]["setpoint"] = {"write_type": "held", "fixed": True}
+    other["behaviour"]["hand_back"] = {"method": "value", "confirmed_by": "entity_read_back"}
+    other["behaviour"]["safety"] = {"must_confirm": ["esphome_safe_start"]}
+    route = other["access"][0]
+    route["setup_fields"] = ["ems_esp_base"]
+    route["texts"] = {"hint": "selector.signal_hint.options.esphome"}
+
+
+async def test_the_forms_follow_the_device_file(
+    hass: HomeAssistant,
+    entities: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """T5: the interface's own fields, the writable entity's fixed write type, its hand-back
+    default and its ticks, and the signals step's hint are what the connection's device file
+    says — a file changed, the forms follow it."""
+    import json
+
+    from custom_components.vtherm_smart_boiler.config_flow import fixed_write_types
+
+    await _device_files(hass, tmp_path, monkeypatch, _other_entity_as_esphome)
+    hass.states.async_set("sensor.read_back", "40", {"unit_of_measurement": "°C"})
+    entry_id = await create_entry(hass, entities, "simple", ("living",), panels=True)
+    await answer_panels(hass, entry_id, "other_entity")
+    result = await open_item(hass, entry_id, "interface")
+    assert form_default(result, "ems_esp_base") == "ems-esp"
+    hass.config_entries.options.async_abort(result["flow_id"])
+    result = await open_control(hass, entry_id)
+    result = await options_step(
+        hass,
+        result,
+        {"write_path": "entity", "topology": "virtual", "confirmed_entity": "sensor.read_back"},
+    )
+    assert result["step_id"] == "control_entity"
+    fields = [str(marker) for marker in result["data_schema"].schema]
+    assert "write_type" not in fields  # the file fixes it
+    assert form_default(result, "hand_back") == "value"
+    assert fields[-1] == "esphome_safe_start"
+    assert form_default(result, "esphome_safe_start") is False  # never ticked for the user
+    hass.config_entries.options.async_abort(result["flow_id"])
+    entry = hass.config_entries.async_get_entry(entry_id)
+    assert entry is not None
+    assert entry.options["boiler"]["ems_esp_base"] == "ems-esp"
+    assert fixed_write_types(dict(entry.options)) == {"write_type": "held"}
+    menu = await hass.config_entries.options.async_init(entry_id)
+    result = await options_step(hass, menu, {"next_step_id": "heating"})
+    path = Path(__file__).parents[2] / "custom_components/vtherm_smart_boiler/translations/en.json"
+    texts = json.loads(path.read_text(encoding="utf-8"))
+    hint = texts["selector"]["signal_hint"]["options"]["esphome"]
+    assert result["description_placeholders"]["hint"] == hint
+    hass.config_entries.options.async_abort(result["flow_id"])
+    await hass.async_block_till_done()
+
+
+def _form_changed(connection: str, **changes: Any) -> None:
+    """The run's files, a connection's forms changed as its file would change them; ``None``:
+    no checked file gives the connection (each test starts again from the shipped files)."""
+    from dataclasses import replace
+
+    from custom_components.vtherm_smart_boiler.control_config import (
+        Connection,
+        connection_abilities,
+        use_device_files,
+    )
+
+    kept = {c: a for c in Connection if (a := connection_abilities(c)) is not None}
+    target = Connection(connection)
+    if changes.pop("gone", False):
+        del kept[target]
+    else:
+        kept[target] = replace(kept[target], form=replace(kept[target].form, **changes))
+    use_device_files(kept)
+
+
+_PANELS = {"heat_source": "gas", "type": "single", "technology": "standard"}
+
+
+@pytest.mark.parametrize(
+    ("change", "asked", "kept"),
+    [
+        # The file no longer names the base topic: not asked, and dropped as another's topic.
+        ({"setup_fields": ()}, [], []),
+        # No checked file gives the connection: nothing asked; its topics stay, unused, until a
+        # plugin update brings the file back.
+        ({"gone": True}, [], ["ems_esp_base", "mqtt_top"]),
+        # As shipped.
+        ({}, ["ems_esp_base"], ["ems_esp_base"]),
+    ],
+)
+def test_the_interface_asks_the_setup_fields_of_the_device_file(
+    change: dict[str, Any], asked: list[str], kept: list[str]
+) -> None:
+    """T5: EMS-ESP's base topic is asked where its file names it, with or without control."""
+    from custom_components.vtherm_smart_boiler.config_flow import (
+        apply_connection,
+        interface_fields,
+    )
+
+    _form_changed("ems_esp", **change)
+    ems = {"boiler": {"connection": "ems_esp", "control_mode": "monitor"}}
+    assert interface_fields(ems) == asked
+    options: dict[str, Any] = {"boiler": {"ems_esp_base": "ems-esp", "mqtt_top": "OTGW"}}
+    apply_connection(options, {"connection": "ems_esp", **_PANELS})
+    assert sorted(k for k in ("ems_esp_base", "mqtt_top") if k in options["boiler"]) == kept
+
+
+def test_an_entry_from_before_the_connection_question_asks_as_before() -> None:
+    """T5: no device file describes an entry made before the connection question: its write
+    path's own fields are asked, whatever the files — the gateway, the firmware's topics."""
+    from custom_components.vtherm_smart_boiler.config_flow import (
+        apply_interface,
+        interface_fields,
+        setup_fields,
+    )
+    from custom_components.vtherm_smart_boiler.control_config import use_device_files
+
+    use_device_files({})  # no file read at all
+    firmware = {"control": {"write_path": "otgw_mqtt"}}
+    assert setup_fields(firmware) == ("mqtt_top", "mqtt_node")
+    assert interface_fields(firmware)[:2] == ["mqtt_top", "mqtt_node"]
+    gateway: dict[str, Any] = {"control": {"write_path": "opentherm_gw"}}
+    assert "gateway_id" in interface_fields(gateway, gateways=2)
+    apply_interface(gateway, {"topology": "gateway_standalone"}, ["gw1"])
+    assert gateway["control"]["gateway_id"] == "gw1"  # the one set up, taken without asking
+    assert setup_fields({"control": {"write_path": "entity"}}) == ()
+
+
+@pytest.mark.parametrize(
+    ("connection", "change", "timeout", "tick"),
+    [
+        # The device's own timeout, in whole minutes rounded down: told rather too early.
+        ("ems_esp", {"hand_back_timeout_s": 150.0}, 2.0, False),
+        ("ems_esp", {}, 1.0, False),
+        # The safe-start tick only where the file asks it.
+        ("esphome", {"must_confirm": (), "hand_back": None}, None, False),
+        ("ems_esp", {"must_confirm": ("esphome_safe_start",)}, 1.0, True),
+        # No checked file: nothing known, the user declares it.
+        ("esphome", {"gone": True}, None, False),
+    ],
+)
+def test_the_writable_entity_form_starts_from_the_device_file(
+    connection: str, change: dict[str, Any], timeout: float | None, tick: bool
+) -> None:
+    """T5: the writable entity's form, as its connection's file gives it."""
+    from custom_components.vtherm_smart_boiler.config_flow import control_entity_schema
+
+    _form_changed(connection, **change)
+    options = {"boiler": {"connection": connection}, "control": {"write_path": "entity"}}
+    result = {"data_schema": control_entity_schema(options)}
+    fields = {str(marker) for marker in result["data_schema"].schema}
+    if timeout is None:
+        assert "hand_back_timeout_min" not in fields
+    else:
+        assert form_default(result, "hand_back_timeout_min") == timeout
+    assert ("esphome_safe_start" in fields) is tick
+    if "gone" in change:
+        assert {"write_type", "ch_write_type"} - fields == {"ch_write_type"}  # no switch yet
+        assert form_default(result, "write_type") == "unknown"
+        assert form_default(result, "hand_back") is None
+
+
+@pytest.mark.parametrize(("change", "found"), [({"hint": None}, False), ({}, True)])
+async def test_the_signals_hint_is_the_device_files(
+    hass: HomeAssistant, entities: dict[str, str], change: dict[str, Any], found: bool
+) -> None:
+    """T5: the connection's hint where its file names one; none otherwise."""
+    entry_id = await create_entry(hass, entities, "simple", panels=True)
+    await answer_panels(hass, entry_id, "other_entity", "monitor")
+    _form_changed("other_entity", **change)
+    menu = await hass.config_entries.options.async_init(entry_id)
+    result = await options_step(hass, menu, {"next_step_id": "heating"})
+    hint = result["description_placeholders"]["hint"]
+    assert hint.startswith("Pick what the device shows") is found
+    assert bool(hint) is found
+    hass.config_entries.options.async_abort(result["flow_id"])
+    await hass.async_block_till_done()
+
+
 @pytest.mark.parametrize(
     ("answers", "mode_asked", "expected_class"),
     [

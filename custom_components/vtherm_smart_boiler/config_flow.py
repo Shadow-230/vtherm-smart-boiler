@@ -29,6 +29,7 @@ shows VT's activation delay at every level; no signal is required for the entry.
 from __future__ import annotations
 
 import copy
+import math
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
@@ -108,11 +109,11 @@ from .const import (
     WEATHER,
 )
 from .control_config import (
+    CONFIRMATION_BLOCKERS,
     CONTROL_BOUNDS,
     CONTROL_DEFAULTS,
     CURVE_BOUNDS,
     CURVE_DEFAULTS,
-    ESPHOME_SAFE_START,
     GATEWAY_TOPOLOGIES,
     HAND_BACK_TIMEOUT_DEFAULT_MIN,
     HAND_BACK_TIMEOUT_MIN,
@@ -130,6 +131,7 @@ from .control_config import (
     VT_HELPER_DOMAIN,
     AlarmReaction,
     Connection,
+    ConnectionForm,
     ControlMode,
     ControlOptions,
     HandBack,
@@ -139,6 +141,7 @@ from .control_config import (
     WritePath,
     boiler_class_for,
     config_blockers,
+    connection_form,
     connection_modes,
     connection_suggested_by,
     connection_topologies,
@@ -728,23 +731,22 @@ def apply_connection(options: dict[str, Any], user_input: dict[str, Any]) -> Non
     mode = _known(ControlMode, boiler.get(CONTROL_MODE))
     if mode is not None and mode in connection_modes(connection):
         _set_class(boiler, connection, mode)
-    kept = TOPIC_KEYS.get(Connection(user_input[CONNECTION]), ())
-    for keys in TOPIC_KEYS.values():
-        for key in keys:
+    form = connection_form(connection)
+    if form is not None:  # T5: where no checked file gives the connection, its topics stay
+        kept = _topic_fields(form.setup_fields)
+        for key in ALL_TOPIC_KEYS:
             if key not in kept:
                 boiler.pop(key, None)
     options[BOILER] = boiler
 
 
-# The MQTT topics each MQTT connection publishes under (I6, decision 9): asked in the "Boiler
-# interface" item (I8, D2), so the plugin hears the repeats whether or not control is set up —
-# and the OTGW firmware's are the ones its writes go to (one copy, minor version 15).
+# The MQTT topics a connection over MQTT publishes under (I6, decision 9), each with its field in
+# the "Boiler interface" item (I8, D2): asked where the connection's device file names them in
+# its setup fields (T5), so the plugin hears the repeats whether or not control is set up — and
+# the OTGW firmware's are the ones its writes go to (one copy, minor version 15).
 EMS_ESP_BASE = "ems_esp_base"
-TOPIC_KEYS: Mapping[Connection, tuple[str, ...]] = {
-    Connection.OTGW_MQTT: ("mqtt_top", "mqtt_node"),
-    Connection.EMS_ESP: (EMS_ESP_BASE,),
-}
-ALL_TOPIC_KEYS = ("mqtt_top", "mqtt_node", EMS_ESP_BASE)
+ALL_TOPIC_KEYS = (*MQTT_TOPIC_KEYS, EMS_ESP_BASE)
+GATEWAY_ID = "gateway_id"  # the OpenTherm Gateway integration's gateway, a setup field too
 
 
 INTERFACE = "interface"
@@ -758,6 +760,13 @@ _INTERFACE_BY_PATH: Mapping[str, Connection] = {
     WritePath.ENTITY.value: Connection.OTHER_ENTITY,
     WritePath.RELAY.value: Connection.RELAY,
 }
+# T5: for an entry made before the connection question, which no device file describes, the
+# interface's own fields its write path's writer needs, as before — the gateway, the firmware's
+# topics.
+_PATH_SETUP_FIELDS: Mapping[str, tuple[str, ...]] = {
+    WritePath.OPENTHERM_GW.value: (GATEWAY_ID,),
+    WritePath.OTGW_MQTT.value: MQTT_TOPIC_KEYS,
+}
 
 
 def interface_connection(options: Mapping[str, Any]) -> Connection | None:
@@ -767,6 +776,22 @@ def interface_connection(options: Mapping[str, Any]) -> Connection | None:
     if connection is not None:
         return connection
     return _INTERFACE_BY_PATH.get(str(_mapping(options.get(CONTROL)).get("write_path")))
+
+
+def setup_fields(options: Mapping[str, Any]) -> tuple[str, ...]:
+    """The interface's own fields the connection needs (T5): the setup fields its device file
+    names; none where no checked file gives the connection — it monitors only, and nothing is
+    asked that it could not use; for an entry made before the question, its write path's."""
+    connection = stored_connection(options)
+    if connection is not None:
+        form = connection_form(connection)
+        return () if form is None else form.setup_fields
+    return _PATH_SETUP_FIELDS.get(str(_mapping(options.get(CONTROL)).get("write_path")), ())
+
+
+def _topic_fields(fields: Sequence[str]) -> tuple[str, ...]:
+    """The MQTT topics among a connection's setup fields: kept with the connection."""
+    return tuple(key for key in fields if key in ALL_TOPIC_KEYS)
 
 
 def control_wanted(options: Mapping[str, Any]) -> bool:
@@ -782,21 +807,23 @@ def interface_fields(
     options: Mapping[str, Any], answers: Mapping[str, Any] | None = None, *, gateways: int = 1
 ) -> list[str]:
     """What the "Boiler interface" item asks (I8, decision D2), its form following the
-    connection: the MQTT topics of a connection over MQTT always — the plugin hears the device's
-    repeats on them, with control or without; with control wanted, the gateway where not exactly
-    one is set up (the one is taken without asking), the topology where the connection does not
-    decide it (a controller on Home Assistant's side is virtual), what is wired to a gateway's
-    thermostat terminals and the thermostat's own request where its topology has them, and the
-    restart indicator. ``answers``: the form's answers so far, which may reveal fields."""
+    connection and its device file's setup fields (T5): the MQTT topics of a connection over
+    MQTT always — the plugin hears the device's repeats on them, with control or without; with
+    control wanted, the gateway where not exactly one is set up (the one is taken without
+    asking), the topology where the connection does not decide it (a controller on Home
+    Assistant's side is virtual), what is wired to a gateway's thermostat terminals and the
+    thermostat's own request where its topology has them, and the restart indicator.
+    ``answers``: the form's answers so far, which may reveal fields."""
     connection = interface_connection(options)
     if connection is None:
         return []
-    fields = list(TOPIC_KEYS.get(connection, ()))
+    own = setup_fields(options)
+    fields = list(_topic_fields(own))
     if not control_wanted(options) or connection is Connection.READ_ONLY:
         return fields
     control = {**_mapping(options.get(CONTROL)), **(answers or {})}
-    if connection is Connection.OPENTHERM_GW and gateways != 1:
-        fields.append("gateway_id")
+    if GATEWAY_ID in own and gateways != 1:
+        fields.append(GATEWAY_ID)
     if _topology_asked(options):
         fields.append("topology")
         # I14.5 (N3): the terminals asked beside the topology at once, and only where a
@@ -924,7 +951,7 @@ def interface_error(
         if picked not in loaded:
             return {"gateway_id": "gateway_not_set_up"}  # not running: nothing arrives
     elif (
-        interface_connection(options) is Connection.OPENTHERM_GW
+        GATEWAY_ID in setup_fields(options)
         and control_wanted(options)
         and len(gateways) == 1
         and gateways[0] not in loaded
@@ -950,15 +977,17 @@ def apply_interface(
     """The "Boiler interface" answers: the topics with the connection (one copy), the rest in
     the control section where they were stored before the item — each field shown set, or
     dropped where left empty; the one gateway set up taken, a controller on Home Assistant's
-    side virtual; no thermostat answers where the topology has no terminals, none for a relay."""
+    side virtual; no thermostat answers where the topology has no terminals, none for a relay.
+    The topics and the gateway are those the connection's setup fields name (T5)."""
     connection = interface_connection(options)
+    own = setup_fields(options)
     boiler = dict(_stored_boiler(options))
-    for key in TOPIC_KEYS.get(connection, ()) if connection is not None else ():
+    for key in _topic_fields(own):
         if key in user_input:
             boiler[key] = str(user_input[key]).strip()
     if boiler:
         options[BOILER] = boiler
-    if connection is Connection.OTGW_MQTT and isinstance(options.get(CONTROL), Mapping):
+    if any(key in own for key in MQTT_TOPIC_KEYS) and isinstance(options.get(CONTROL), Mapping):
         # One copy (minor version 15): a control section's own topics would be read first.
         options[CONTROL] = {k: v for k, v in options[CONTROL].items() if k not in MQTT_TOPIC_KEYS}
     if not control_wanted(options) or connection in (None, Connection.READ_ONLY):
@@ -966,8 +995,8 @@ def apply_interface(
     fields = interface_fields(options, user_input, gateways=len(gateways))
     control = dict(_mapping(options.get(CONTROL)))
     _set_or_drop(control, dict(user_input), tuple(k for k in fields if k in INTERFACE_CONTROL_KEYS))
-    if connection is Connection.OPENTHERM_GW and len(gateways) == 1:
-        control["gateway_id"] = gateways[0]
+    if GATEWAY_ID in own and len(gateways) == 1:
+        control[GATEWAY_ID] = gateways[0]
     if _own_topologies(options) == {Topology.VIRTUAL}:
         control["topology"] = Topology.VIRTUAL.value  # the connection decides it
     if control.get("topology") == Topology.GATEWAY_STANDALONE.value:
@@ -1077,9 +1106,9 @@ def mqtt_entities(hass: HomeAssistant, top: object, node: object) -> dict[str, s
     return found
 
 
-# The texts the heating panel reads into its description, one per connection (I6, decision 2).
-SIGNAL_HINT = "signal_hint"
-SOURCE_HINT = "source_hint"  # and one per heat source that changes what to pick (I6)
+# The texts the heating panel reads into its description: one per connection (I6, decision 2),
+# the one its device file names (T5); and one per heat source that changes what to pick (I6).
+SOURCE_HINT = "source_hint"
 
 
 def gateways_set_up(hass: HomeAssistant) -> tuple[list[str], set[str]]:
@@ -2221,14 +2250,29 @@ def connection_path(options: Mapping[str, Any]) -> str | None:
     return None if path is None else path.value
 
 
-# What a connection with writable entities offers where nothing is stored (I6, decision 2): the
-# setpoint's write type, the heating switch's, and the hand-back — ESPHome holds both and has no
-# own control to return to; EMS-ESP's setpoint lapses within about a minute.
-_ENTITY_DEFAULTS: Mapping[Connection, tuple[str, str, Any]] = {
-    Connection.ESPHOME: (WriteType.HELD.value, WriteType.HELD.value, HandBack.VALUE.value),
-    Connection.EMS_ESP: (WriteType.EXPIRING.value, WriteType.UNKNOWN.value, HandBack.TIMEOUT.value),
-}
-_NO_ENTITY_DEFAULTS = (WriteType.UNKNOWN.value, WriteType.UNKNOWN.value, vol.UNDEFINED)
+def _entity_form(options: Mapping[str, Any]) -> ConnectionForm:
+    """What the writable entity's form starts from where nothing is stored (I6, decision 2): the
+    stored connection's device file (T5) — ESPHome holds both write types and has no own control
+    to return to; EMS-ESP's setpoint lapses within about a minute. Nothing known for an entry
+    made before the connection question, or a connection no checked file gives: the user
+    declares it."""
+    connection = stored_connection(options)
+    form = None if connection is None else connection_form(connection)
+    return ConnectionForm() if form is None else form
+
+
+def _hand_back_default(form: ConnectionForm) -> Any:
+    return vol.UNDEFINED if form.hand_back is None else form.hand_back.value
+
+
+def _hand_back_timeout_default(form: ConnectionForm) -> float:
+    """The timeout method's device timeout the form suggests (decision 5 of 0.2.3): the device
+    file's, in whole minutes as the form asks, rounded down — a release missed is then told
+    rather too early than too late, as with the code's default; else that default."""
+    timeout = form.hand_back_timeout_s
+    if timeout is None:
+        return HAND_BACK_TIMEOUT_DEFAULT_MIN
+    return float(math.floor(timeout / 60))
 
 
 # The hand-back method's own fields (I8, decision H1): shown once the method is picked.
@@ -2240,18 +2284,12 @@ _HAND_BACK_FIELDS: Mapping[str, tuple[str, ...]] = {
 
 
 def fixed_write_types(options: Mapping[str, Any]) -> dict[str, str]:
-    """The write types the connection fixes (I8, decision H1; Claude's call: what it is known
-    for, `_ENTITY_DEFAULTS`): ESPHome holds the setpoint and the heating switch, EMS-ESP's
-    setpoint lapses. Not asked; a value stored earlier is kept."""
-    connection = stored_connection(options)
-    defaults = _ENTITY_DEFAULTS.get(connection) if connection is not None else None
-    if defaults is None:
-        return {}
-    return {
-        key: value
-        for key, value in zip(("write_type", "ch_write_type"), defaults[:2], strict=True)
-        if value != WriteType.UNKNOWN.value
-    }
+    """The write types the connection fixes (I8, decision H1), as its device file says (T5):
+    ESPHome holds the setpoint and the heating switch, EMS-ESP's setpoint lapses. Not asked; a
+    value stored earlier is kept."""
+    form = _entity_form(options)
+    types = {"write_type": form.write_type, "ch_write_type": form.ch_write_type}
+    return {key: types[key].value for key in form.fixed}
 
 
 def entity_form_fields(options: Mapping[str, Any], answers: Mapping[str, Any]) -> set[str]:
@@ -2265,28 +2303,22 @@ def entity_form_fields(options: Mapping[str, Any], answers: Mapping[str, Any]) -
         shown.add("write_type")
     if given.get("ch_entity") and "ch_write_type" not in fixed:
         shown.add("ch_write_type")
-    method = given.get("hand_back", _entity_hand_back_default(options))
+    method = given.get("hand_back", _hand_back_default(_entity_form(options)))
     shown |= set(_HAND_BACK_FIELDS.get(str(method), ()))
     return shown
-
-
-def _entity_hand_back_default(options: Mapping[str, Any]) -> Any:
-    connection = stored_connection(options)
-    defaults = _ENTITY_DEFAULTS.get(connection) if connection is not None else None
-    return (defaults or _NO_ENTITY_DEFAULTS)[2]
 
 
 def control_entity_schema(
     options: dict[str, Any], answers: Mapping[str, Any] | None = None
 ) -> vol.Schema:
     """The writable entity's form: the fields ``entity_form_fields`` shows for the answers so
-    far (A2), each with its stored value, else the connection's default."""
+    far (A2), each with its stored value, else the connection's default (its device file's,
+    T5); and each tick the file names."""
     control = options.get(CONTROL, {})
     given = {**control, **(answers or {})}
     shown = entity_form_fields(options, answers or {})
-    connection = stored_connection(options)
-    defaults = _ENTITY_DEFAULTS.get(connection) if connection is not None else None
-    write_type, ch_write_type, hand_back = defaults or _NO_ENTITY_DEFAULTS
+    form = _entity_form(options)
+    write_type, ch_write_type = form.write_type.value, form.ch_write_type.value
     every: dict[Any, Any] = {
         vol.Required(
             "setpoint_entity", default=given.get("setpoint_entity", vol.UNDEFINED)
@@ -2298,8 +2330,8 @@ def control_entity_schema(
         vol.Required("ch_write_type", default=given.get("ch_write_type", ch_write_type)): (
             _select("write_type", [t.value for t in WriteType])
         ),
-        vol.Required("hand_back", default=given.get("hand_back", hand_back)): _select(
-            "hand_back", [h.value for h in HandBack]
+        vol.Required("hand_back", default=given.get("hand_back", _hand_back_default(form))): (
+            _select("hand_back", [h.value for h in HandBack])
         ),
         _optional("hand_back_value", given): _number(*CONTROL_BOUNDS["hand_back_value"], 0.5, "°C"),
         _optional("hand_back_value_effect", given): _select(
@@ -2314,7 +2346,7 @@ def control_entity_schema(
         vol.Optional(
             HAND_BACK_TIMEOUT,
             description={
-                "suggested_value": given.get(HAND_BACK_TIMEOUT, HAND_BACK_TIMEOUT_DEFAULT_MIN)
+                "suggested_value": given.get(HAND_BACK_TIMEOUT, _hand_back_timeout_default(form))
             },
         ): _number(*HAND_BACK_TIMEOUT_MIN, 1, "min"),
     }
@@ -2324,11 +2356,10 @@ def control_entity_schema(
         fields[
             vol.Required(OWN_ROOM_CONTROLLER, default=given.get(OWN_ROOM_CONTROLLER) is True)
         ] = selector.BooleanSelector()
-    if connection is Connection.ESPHOME:
-        # Decision 3: never pre-filled, as the relay's separate-contact tick (answer G).
-        fields[vol.Required(ESPHOME_SAFE_START, default=given.get(ESPHOME_SAFE_START) is True)] = (
-            selector.BooleanSelector()
-        )
+    for tick in form.must_confirm:
+        # Decision 3 (ESPHome's safe start): never pre-filled, as the relay's separate-contact
+        # tick (answer G).
+        fields[vol.Required(tick, default=given.get(tick) is True)] = selector.BooleanSelector()
     return vol.Schema(fields)
 
 
@@ -2760,7 +2791,7 @@ def apply_control_details(options: dict[str, Any], user_input: dict[str, Any]) -
         control.setdefault(key, value)
     if control.get("hand_back") != HandBack.TIMEOUT:
         control.pop(HAND_BACK_TIMEOUT, None)
-    for tick in (OWN_ROOM_CONTROLLER, ESPHOME_SAFE_START):
+    for tick in (OWN_ROOM_CONTROLLER, *CONFIRMATION_BLOCKERS):
         if tick not in shown:
             control.pop(tick, None)  # a declaration only where it is asked (answers F, M)
     options[CONTROL] = control
@@ -3896,20 +3927,21 @@ class _Steps:
         }
 
     async def _async_signal_hint(self) -> str:
-        """What to pick for the connection, then for the heat source, in Home Assistant's
-        language; nothing for an entry made before the questions."""
+        """What to pick for the connection — the hint its device file names (T5), none where no
+        checked file gives it —, then for the heat source, in Home Assistant's language; nothing
+        for an entry made before the questions."""
         connection = stored_connection(self.options)
+        form = None if connection is None else connection_form(connection)
+        hint = None if form is None else form.hint  # a choice's text in the selectors (the check)
         source = stored_heat_source(self.options)
-        if connection is None and source is None:
+        if hint is None and source is None:
             return ""
         hass: HomeAssistant = self.hass  # type: ignore[attr-defined]
         texts = await async_get_translations(hass, hass.config.language, "selector", [DOMAIN])
-        prefix = f"component.{DOMAIN}.selector"
+        prefix = f"component.{DOMAIN}"
         found = [
-            texts.get(f"{prefix}.{SIGNAL_HINT}.options.{connection.value}", "")
-            if connection is not None
-            else "",
-            texts.get(f"{prefix}.{SOURCE_HINT}.options.{source.value}", "")
+            "" if hint is None else texts.get(f"{prefix}.{hint}", ""),
+            texts.get(f"{prefix}.selector.{SOURCE_HINT}.options.{source.value}", "")
             if source is not None
             else "",
         ]

@@ -4,10 +4,12 @@
 
 Status: current. **The plugin uses these files in part.** It reads and checks them at start. From
 them it takes what each connection can do: its control modes, its boiler class, its topologies and
-its write path. The forms, the safety settings, the writing and the readings still take the same
-facts from its code, and a test keeps each file equal to them. This document shows the files
-device by device ([the plan](../development/plans/plan-device-templates-2.md)). Names and values
-are in English in every language.
+its write path. The forms take from them what they ask: the interface's fields, the writable
+entity's write types and hand-back, the ticks to confirm and the signals step's hint. The forms'
+suggestions, the safety settings, the writing and the readings still take the same facts from its
+code, and a test keeps each file equal to them. This document shows the files device by device
+([the plan](../development/plans/plan-device-templates-2.md)). Names and values are in English in
+every language.
 
 ## 1. Three layers
 
@@ -53,7 +55,8 @@ These rules stay in the code and apply whatever a file says:
 A file that fails its check leaves that connection at monitoring only, and a repair issue in Home
 Assistant names the file. So does a connection no file gives, or two files give, and a start where
 the files could not be read. Control is then not offered for that connection, and switching it on
-is refused with the reason. Where control ran, it hands the boiler back. This lasts until a plugin
+is refused with the reason. Where control ran, it hands the boiler back. The interface form asks
+none of the connection's own fields, and the topics stored before stay. This lasts until a plugin
 update brings a file that passes. An installation stored before the connection question has no
 connection, and works as before.
 
@@ -76,7 +79,7 @@ value after "left out:" in a table is the one a field takes when the file does n
 | Field | Values | Meaning |
 |---|---|---|
 | `topologies` | `gateway_standalone`, `gateway_with_thermostat`, `virtual`; left out: none | how the device can sit between Home Assistant and the boiler |
-| `setpoint.write_type`, `ch.write_type` | `expiring`, `held`, `unknown` | how the device keeps a written value; `unknown`: the user declares it, and until then nothing is written. The check refuses `persistent` (kept in the boiler's memory) |
+| `setpoint.write_type`, `ch.write_type` | `expiring`, `held`, `unknown` | how the device keeps a written value; `unknown`: the user declares it, and until then nothing is written. The check refuses `persistent` (kept in the boiler's memory). The writable entity's form starts from it |
 | `setpoint.fixed`, `ch.fixed` | `true`, `false`; left out: `false` | `true`: the device fixes the write type, so the form does not ask it. Only with `expiring` or `held` |
 | `setpoint.expires_after_s`, `repeat_every_s` (also under `ch`) | numbers | when the value lapses, and how often it is repeated. A lapsing value is repeated at least twice before it lapses |
 | `setpoint.min_c` | number | the lowest value the device takes as a lapsing one |
@@ -84,8 +87,8 @@ value after "left out:" in a table is the one a field takes when the file does n
 | `ch.off_method` | `switch`, `gateway_flag`, `setpoint`, `relay` | how heating is stopped |
 | `ch.off_setpoint_c` | number | the value that means "off", with `off_method: setpoint` |
 | `ch.falls_back_s` | number | the device goes back to its own control by itself within this time. Only with it, and with a lapsing setpoint, may "off" be a setpoint |
-| `hand_back.method` | `value`, `timeout`, `switch`, `gateway_release`, `relay_rest` | how the boiler is given back |
-| `hand_back.timeout_s` | number | how long the `timeout` method waits, within the code's limits |
+| `hand_back.method` | `value`, `timeout`, `switch`, `gateway_release`, `relay_rest` | how the boiler is given back. The writable entity's form starts from it |
+| `hand_back.timeout_s` | number | how long the `timeout` method waits, within the code's limits. The writable entity's form suggests it in whole minutes, rounded down |
 | `hand_back.confirmed_by` | `separate_read_back`, `entity_read_back`, `relay_state`, `none` | what shows the boiler was given back: the gateway's own read-back, where the thermostat's request counts too; the read-back of the entity the user picked; the relay's own state; nothing |
 | `on_ha_stop.effect` | `setpoint_lapses`, `held_until_restart`, `stays`, `unknown` | what happens when Home Assistant stops |
 | `on_ha_stop.within_s` | number | how soon, by default |
@@ -96,7 +99,7 @@ value after "left out:" in a table is the one a field takes when the file does n
 | `dhw.signals` | `active`, `enable`, `setpoint`, `setpoint_bounds`, `temperature`, `flow_rate`, `burner_starts`, `burner_hours`, `pump_starts`, `pump_hours`; left out: none | what the device can report |
 | `dhw.setpoint_control_stored` | `gateway_eeprom`, `device`, `unknown`; left out: `unknown` | where the device keeps a hot-water setpoint written to it, as "heat now" does through the user's own entity. A gateway's EEPROM wears with writes; the limits of "heat now" stay in the code |
 | `fault_details.needs_indication` | `true`, `false` | a fault's details count only with the boiler's general fault indication on |
-| `safety.must_confirm` | setting names; left out: none | what the user must confirm before control |
+| `safety.must_confirm` | `esphome_safe_start`; left out: none | what the user must confirm before control. The writable entity's form asks each as a tick, never ticked for the user, and control stays off until it is ticked. Only on a route that writes through an entity |
 | `safety.known_limits` | names; left out: none | what the user must be told |
 
 The boiler's type (combi, tank) and hot-water priority are not here: they belong to the
@@ -128,7 +131,7 @@ installation, not to how it is connected.
 | `suggest.by` | `registry_unique_id`, `mqtt_topic`, `none`; left out: `none` | how the form suggests entities: by the integration's unique IDs, or by MQTT topic |
 | `suggest.keys` | field: `{domain, key}`; or field: signal | with `registry_unique_id`: each field's entity domain and unique ID ending; with `mqtt_topic`: one more field, read from that signal's topic. Every signal in `listen` is suggested by its own topic |
 | `suggest.last_domains` | field: domains | entities of these domains are suggested only where no other entity reads that topic |
-| `texts.hint` | a translation key | the hint on the signals step |
+| `texts.hint` | a translation key of a choice, `selector.<name>.options.<choice>` | the hint on the signals step |
 
 **What changed since the earlier cards.** The cards now follow the files:
 

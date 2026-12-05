@@ -28,6 +28,9 @@ are GitHub pre-releases.
   a plugin update fixes the file: control is not offered, switching it on is refused with the
   reason, and a control that held the boiler hands it back. The repair issue for a broken file now
   says so. An installation set up before the connection question works as before.
+- **What the setup forms ask for a connection now comes from its device file too:** the
+  interface's fields, the writable entity's write types and hand-back, ESPHome's safe-start tick
+  and the signals step's hint — the same as before with the files that come with the plugin.
 - **The rooms' wait for the boiler** leaves out VT's activation delay at the start of each wait:
   VT always waits that long before it starts the boiler, so that much is VT's, not the room's. The
   VT thresholds tile names the delay when it is above 0; the diagnostics show it.

@@ -1,6 +1,7 @@
 # ESPHome's OpenTherm master: a controller on Home Assistant's side.
 # The plugin takes from it what the connection can do: its modes, class, topologies and write
-# path. The rest describes what the code does today.
+# path; and what the forms ask: their fields, defaults, ticks and hint. The rest describes what
+# the code does today.
 # Format and rules: docs/en/specification/device-connections.md.
 schema_version: 1
 id: esphome_opentherm

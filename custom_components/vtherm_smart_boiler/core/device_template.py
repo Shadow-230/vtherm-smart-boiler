@@ -1,6 +1,6 @@
 """Device templates (T3 of ``docs/en/development/plans/plan-device-templates-2.md``): the rules a
-device's file must meet, and the checked file as a read-only object. Nothing uses them yet: the
-code's own tables still decide what each connection does.
+device's file must meet, and the checked file as a read-only object. What a connection can do
+(T4) and what the forms ask (T5) come from the checked files; the rest is still the code's own.
 
 A file describes one device in three layers: its ``protocol``, its ``behaviour`` (how it keeps a
 setpoint, how it stops heating, how it gives the boiler back), and ``access``, the routes from Home
@@ -58,6 +58,9 @@ VERIFIED = frozenset({"real_device", "simulator", "documents", "none"})
 BOILER_CLASSES = frozenset({"flow_setpoint", "on_off", "read_only", "by_mode"})
 CONTROL_MODES = frozenset({"full", "on_off", "monitor"})
 MONITOR = "monitor"
+# The ticks a device may ask the user to confirm before control (T5): each is a field of the
+# writable entity's form, and control stays off until it is ticked.
+CONFIRMATIONS = frozenset({"esphome_safe_start"})
 # The interface form's fields a route may ask: each one needs its field in the code's form.
 SETUP_FIELDS = frozenset({"gateway_id", "mqtt_top", "mqtt_node", "ems_esp_base"})
 TRANSPORTS = frozenset({"service", "mqtt", "entity", "relay", "none"})
@@ -285,6 +288,9 @@ def _control_problems(
     )
     if (gateway_only and kind not in GATEWAY_TRANSPORTS) or (relay_only and kind != "relay"):
         found.append(f"{MECHANISM_NOT_FOR_TRANSPORT}: {where}")
+    if _map(behaviour.get("safety")).get("must_confirm") and kind != "entity":
+        # The ticks are asked on the writable entity's form: elsewhere none could be ticked.
+        found.append(f"{MECHANISM_NOT_FOR_TRANSPORT}: behaviour.safety.must_confirm")
     topologies = set(behaviour.get("topologies") or ())
     if (
         (kind in GATEWAY_TRANSPORTS and not (topologies and topologies <= GATEWAY_TOPOLOGIES))

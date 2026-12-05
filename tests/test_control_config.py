@@ -8,9 +8,12 @@ from typing import Any
 import pytest
 
 from custom_components.vtherm_smart_boiler.control_config import (
+    CONFIRMATION_BLOCKERS,
     DEVICE_FILE_NOT_CHECKED,
+    ESPHOME_SAFE_START,
     AlarmReaction,
     Connection,
+    ConnectionForm,
     ControlMode,
     HandBack,
     Topology,
@@ -19,11 +22,13 @@ from custom_components.vtherm_smart_boiler.control_config import (
     cap_target,
     config_blockers,
     connection_abilities,
+    connection_form,
     connection_modes,
     connection_suggested_by,
     connection_topologies,
     connection_write_path,
     fixed_keys,
+    form_from_file,
     parse_control,
     technology_missing,
     use_device_files,
@@ -2909,6 +2914,89 @@ def test_ems_esp_with_a_heating_switch_uses_it() -> None:
     control = parse_control(data, RADIATORS, None, connection=Connection.EMS_ESP)
     assert control.loop.ch_writes
     assert control.loop.off_setpoint == 10.0  # the default, unused with a switch
+
+
+# --- T5: what the forms take from a connection's device file ------------------------------
+
+
+def test_the_forms_take_their_answers_from_the_device_files() -> None:
+    """The interface's own fields, the writable entity's write types — which are fixed — and its
+    hand-back, the ticks to confirm and the signals step's hint, as the shipped files give them.
+    The write types and the hand-back are the writable entity's form's: none for a connection
+    that writes another way."""
+    hint = "selector.signal_hint.options."
+    assert {connection: connection_form(connection) for connection in Connection} == {
+        Connection.OPENTHERM_GW: ConnectionForm(("gateway_id",), hint=f"{hint}opentherm_gw"),
+        Connection.OTGW_MQTT: ConnectionForm(("mqtt_top", "mqtt_node"), hint=f"{hint}otgw_mqtt"),
+        Connection.ESPHOME: ConnectionForm(
+            write_type=WriteType.HELD,
+            ch_write_type=WriteType.HELD,
+            fixed=("write_type", "ch_write_type"),
+            hand_back=HandBack.VALUE,
+            must_confirm=(ESPHOME_SAFE_START,),
+            hint=f"{hint}esphome",
+        ),
+        Connection.EMS_ESP: ConnectionForm(
+            ("ems_esp_base",),
+            write_type=WriteType.EXPIRING,
+            fixed=("write_type",),
+            hand_back=HandBack.TIMEOUT,
+            hand_back_timeout_s=60.0,
+            hint=f"{hint}ems_esp",
+        ),
+        Connection.RELAY: ConnectionForm(hint=f"{hint}relay"),
+        Connection.BOILER_MODULE: ConnectionForm(hint=f"{hint}boiler_module"),
+        Connection.OTHER_ENTITY: ConnectionForm(hint=f"{hint}other_entity"),
+        Connection.READ_ONLY: ConnectionForm(hint=f"{hint}read_only"),
+    }
+    assert ConnectionForm().write_type is ConnectionForm().ch_write_type is WriteType.UNKNOWN
+    assert set(CONFIRMATION_BLOCKERS) == {ESPHOME_SAFE_START}
+
+
+def test_the_writable_entity_form_starts_only_from_a_hand_back_it_offers() -> None:
+    """A route that only monitors may name a gateway's own hand-back (the check refuses it only
+    where the route controls): the form starts from none."""
+    behaviour = {"hand_back": {"method": "gateway_release", "confirmed_by": "entity_read_back"}}
+    route = {"control_modes": ["monitor"], "transport": {"type": "entity"}}
+    assert form_from_file(behaviour, route) == ConnectionForm()
+
+
+@pytest.mark.usefixtures("no_gateway_file")
+def test_the_forms_take_nothing_from_a_file_that_is_not_checked() -> None:
+    assert connection_form(Connection.OPENTHERM_GW) is None
+    assert connection_form(Connection.OTGW_MQTT) is not None
+
+
+def _with_form(connection: Connection, **changes: Any) -> None:
+    """The run's files, the connection's form changed as its file would change it (each test
+    starts again from the shipped files)."""
+    kept = {c: a for c in Connection if (a := connection_abilities(c)) is not None}
+    abilities = kept[connection]
+    kept[connection] = replace(abilities, form=replace(abilities.form, **changes))
+    use_device_files(kept)
+
+
+@pytest.mark.parametrize(
+    ("connection", "must_confirm", "found"),
+    [
+        # The file no longer asks ESPHome's tick: control does not wait for it.
+        (Connection.ESPHOME, (), False),
+        # Another device's file asks it: control waits for it there too.
+        (Connection.EMS_ESP, (ESPHOME_SAFE_START,), True),
+        (Connection.OTHER_ENTITY, (ESPHOME_SAFE_START,), True),
+    ],
+)
+def test_control_waits_for_the_ticks_the_device_file_names(
+    connection: Connection, must_confirm: tuple[str, ...], found: bool
+) -> None:
+    """Decision 3, from the file (T5): each tick it names keeps control off until ticked."""
+    _with_form(connection, must_confirm=must_confirm)
+    control = parse_control(EMS_ESP, RADIATORS, None, connection=connection)
+    assert ("esphome_start_not_confirmed" in config_blockers(control, RADIATORS)) is found
+    ticked = parse_control(
+        EMS_ESP | {ESPHOME_SAFE_START: True}, RADIATORS, None, connection=connection
+    )
+    assert "esphome_start_not_confirmed" not in config_blockers(ticked, RADIATORS)
 
 
 # --- I13.7: the modulation cap ------------------------------------------------------------------
