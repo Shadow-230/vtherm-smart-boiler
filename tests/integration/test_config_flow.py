@@ -980,14 +980,11 @@ async def interface_first(
     hass.config_entries.options.async_abort(result["flow_id"])
     entry = hass.config_entries.async_get_entry(entry_id)
     assert entry is not None
-    from custom_components.vtherm_smart_boiler.control_config import (
-        Connection,
-        connection_write_path,
-    )
+    from custom_components.vtherm_smart_boiler.control_config import connection_write_path
 
     path = data["write_path"]
     stored = entry.options.get("boiler", {}).get("connection")
-    if stored is None or connection_write_path(Connection(stored)) != path:
+    if stored is None or connection_write_path(stored) != path:
         # Made before the question, or another path picked: the connection that writes it.
         await answer_panels(
             hass,
@@ -5140,17 +5137,16 @@ def _form_changed(connection: str, **changes: Any) -> None:
     from dataclasses import replace
 
     from custom_components.vtherm_smart_boiler.control_config import (
-        Connection,
         connection_abilities,
+        offered_connections,
         use_device_files,
     )
 
-    kept = {c: a for c in Connection if (a := connection_abilities(c)) is not None}
-    target = Connection(connection)
+    kept = {c: a for c in offered_connections() if (a := connection_abilities(c)) is not None}
     if changes.pop("gone", False):
-        del kept[target]
+        del kept[connection]
     else:
-        kept[target] = replace(kept[target], form=replace(kept[target].form, **changes))
+        kept[connection] = replace(kept[connection], form=replace(kept[connection].form, **changes))
     use_device_files(kept)
 
 
@@ -5496,7 +5492,8 @@ async def test_an_answer_this_version_cannot_read_is_shown_on_the_first_panel(
     options = {
         "level": "simple",
         "signals": {"flame": entities["flame"], "flow": entities["flow"]},
-        "boiler": {"class": "read_only", "dhw": "none", "connection": "carrier_pigeon"},
+        # T10: no route can have it (a route's id no checked file gives reads, monitoring only).
+        "boiler": {"class": "read_only", "dhw": "none", "connection": "Carrier pigeon"},
     }
     entry = MockConfigEntry(domain=DOMAIN, title="Boiler", data={}, options=options)
     entry.add_to_hass(hass)
@@ -5560,9 +5557,11 @@ def test_a_stored_answer_this_version_cannot_read_offers_everything_and_blocks_n
         modes_offered,
     )
 
-    assert modes_offered({"boiler": {"connection": "carrier_pigeon"}}) == [
+    assert modes_offered({"boiler": {"connection": "Carrier pigeon"}}) == [
         "full", "on_off", "monitor",
     ]  # fmt: skip
+    # T10: a route's id no checked file gives is a route all the same — monitoring only.
+    assert modes_offered({"boiler": {"connection": "carrier_pigeon"}}) == ["monitor"]
     assert not control_mode_off({"boiler": {"control_mode": "telepathy"}})
     unknown = {"boiler": {"heat_source": "peat", "type": "triple"}}
     assert "technology" in {str(marker) for marker in connection_schema(unknown).schema}

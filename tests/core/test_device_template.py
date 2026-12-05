@@ -573,6 +573,33 @@ def test_the_texts_a_template_names() -> None:
 
 
 @pytest.mark.parametrize(
+    ("stored", "is_route"),
+    [
+        ("opentherm_gw", True),
+        ("esphome", True),
+        ("a_route_no_file_gives", True),  # a later version's, or one whose file went
+        ("route2", True),
+        ("", False),
+        ("Relay", False),
+        ("2nd_route", False),
+        ("_route", False),
+        ("other-entity", False),
+        ("a route", False),
+        ("relay\n", False),
+        (42, False),
+        (None, False),
+        (["relay"], False),
+    ],
+)
+def test_a_stored_connection_is_a_routes_id_where_it_could_be_one(
+    stored: object, is_route: bool
+) -> None:
+    """T10: what a stored connection can be — a route's id, as a file's must be, whether or not
+    a checked file gives it; anything else is no route at all."""
+    assert dt.is_route_id(stored) is is_route
+
+
+@pytest.mark.parametrize(
     ("kind", "stored", "matches"),
     [
         ("service", "opentherm_gw", True),

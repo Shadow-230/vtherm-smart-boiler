@@ -53,6 +53,7 @@ from custom_components.vtherm_smart_boiler.control_config import (
     connection_suggested_by,
     hand_back_effect,
     off_as_low_setpoint_allowed,
+    offered_connections,
     parse_control,
     working_thermostat,
 )
@@ -291,7 +292,7 @@ async def build_record(hass: HomeAssistant, freezer: Any) -> dict[str, Any]:
     _gateway(hass, GATEWAY)
     walks: dict[str, Any] = {}
     for connection, topology, mode in combinations():
-        name = "/".join(part for part in (connection.value, topology, mode.value) if part)
+        name = "/".join(part for part in (connection, topology, mode.value) if part)
         walks[name] = await _walk(hass, freezer, connection, topology, mode)
     gateways["one"] = await _gateway_interface(hass)
     before = await _before_the_question(hass)
@@ -308,20 +309,21 @@ async def build_record(hass: HomeAssistant, freezer: Any) -> dict[str, Any]:
     }
 
 
-def _options(connection: Connection, mode: ControlMode | None = None) -> dict[str, Any]:
-    boiler: dict[str, Any] = {"connection": connection.value}
+def _options(connection: str, mode: ControlMode | None = None) -> dict[str, Any]:
+    boiler: dict[str, Any] = {"connection": connection}
     if mode is not None:
         boiler["control_mode"] = mode.value
     return {"level": "advanced", "boiler": boiler}
 
 
 def connections() -> dict[str, Any]:
-    """What each connection can do, from the code's own questions."""
+    """What each connection can do, from the code's own questions: every route the shipped
+    files give, as the form offers them (T10)."""
     found: dict[str, Any] = {}
-    for connection in Connection:
+    for connection in offered_connections():
         options = _options(connection)
         modes = config_flow.modes_offered(options)
-        found[connection.value] = {
+        found[connection] = {
             "modes": modes,
             "class": {
                 mode: boiler_class_for(connection, ControlMode(mode)).value for mode in modes
@@ -337,11 +339,11 @@ def connections() -> dict[str, Any]:
     return found
 
 
-def combinations() -> list[tuple[Connection, str | None, ControlMode]]:
+def combinations() -> list[tuple[str, str | None, ControlMode]]:
     """Each connection x topology x mode the code allows: a topology only where control is
     wanted and the interface asks it."""
-    found: list[tuple[Connection, str | None, ControlMode]] = []
-    for connection in Connection:
+    found: list[tuple[str, str | None, ControlMode]] = []
+    for connection in offered_connections():
         for mode in map(ControlMode, config_flow.modes_offered(_options(connection))):
             options = _options(connection, mode)
             if "topology" in config_flow.interface_fields(options):
@@ -470,12 +472,12 @@ def _walked(item: str) -> bool:
 
 
 def _picks(
-    connection: Connection, topology: str | None, mode: ControlMode
+    connection: str, topology: str | None, mode: ControlMode
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """The walk's answers beside what each form shows: choices that override a default, and
     entities that fill a field left empty."""
     choose: dict[str, Any] = {
-        "connection": connection.value,
+        "connection": connection,
         "heat_source": "gas",
         "type": "combi",
         "technology": "condensing",
@@ -493,9 +495,9 @@ def _picks(
     choose |= {"write_type": "expiring", "ch_write_type": "expiring"}
     fill: dict[str, Any] = {"flame": FLAME, "flow": FLOW, "ch_setpoint": READ_BACK}
     fill["setpoint_entity"] = SETPOINT
-    if connection is not Connection.EMS_ESP:
+    if connection != Connection.EMS_ESP:
         fill["ch_entity"] = HEATING_SWITCH
-    if connection is Connection.ESPHOME:
+    if connection == Connection.ESPHOME:
         choose |= {
             "hand_back_value": 0,
             "hand_back_value_effect": "heating_stops",
@@ -512,7 +514,7 @@ def _picks(
 async def _walk(
     hass: HomeAssistant,
     freezer: Any,
-    connection: Connection,
+    connection: str,
     topology: str | None,
     mode: ControlMode,
 ) -> dict[str, Any]:

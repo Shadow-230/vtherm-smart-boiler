@@ -1201,6 +1201,8 @@ zapisywać, jak oddaje kocioł i co proponuje urządzenie sterujące:
 | Inna encja do zapisu (zaawansowane) | to, co wybierasz, z podanym typem zapisu | przełącznik grzania | twój wybór | zależy od urządzenia |
 | Inna integracja, tylko odczyt | nic | — | — | — |
 
+DIYLess z ESPHome: wybierz ESPHome OpenTherm.
+
 Wartości w tej tabeli są tymczasowe do przeglądu przed wydaniem (K4). Sterowanie ustawione dla
 innego połączenia jest zablokowane („Ustawione sterowanie nie pasuje do połączenia kotła”).
 ESPHome i EMS-ESP to sterowniki po stronie Home Assistant: ich topologia to „wirtualna”. Moduły

@@ -1150,6 +1150,8 @@ write, how it hands the boiler back, and what the control device offers:
 | Another writable entity (advanced) | what you pick, with the write type you declare | a heating switch | your choice | up to the device |
 | Another integration, read only | nothing | — | — | — |
 
+DIYLess with ESPHome: pick ESPHome OpenTherm.
+
 The values in this table are provisional until the user review before release (K4). A control
 set up for another connection is blocked ("The control set up does not fit the boiler's
 connection"). ESPHome and EMS-ESP are controllers on Home Assistant's side: their topology is

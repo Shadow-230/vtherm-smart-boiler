@@ -2,20 +2,19 @@
 
 # Połączenia kotła i szablon urządzenia
 
-Status: aktualny. **Wtyczka używa tych plików w części.** Czyta je i sprawdza przy starcie. Bierze
-z nich to, co potrafi każde połączenie: jego tryby sterowania, klasę kotła, topologie i ścieżkę
-zapisu. Formularze biorą z nich to, o co pytają, i to, co podpowiadają: pola interfejsu, typy
-zapisu i oddanie kotła dla zapisywalnej encji, pola do zaznaczenia, podpowiedź w kroku sygnałów
-i encje podpowiadane w panelach sygnałów. Sterowanie bierze z nich też ustawienia
+Status: aktualny. **Wtyczka używa tych plików w części.** Czyta je i sprawdza przy starcie. Bierze z
+nich to, jakie są połączenia, i to, co potrafi każde z nich: jego tryby sterowania, klasę kotła,
+topologie i ścieżkę zapisu. Formularze biorą z nich to, o co pytają, i to, co podpowiadają: pola
+interfejsu, typy zapisu i oddanie kotła dla zapisywalnej encji, pola do zaznaczenia, podpowiedź w
+kroku sygnałów i encje podpowiadane w panelach sygnałów. Sterowanie bierze z nich też ustawienia
 bezpieczeństwa: jak wyłączane jest grzanie, najniższą nastawę, która wygasa, jak kocioł jest
-oddawany i co to potwierdza. Sterowanie także zapisuje tak, jak mówią pliki: polecenia, temat
-i treść poleceń bramki oraz to, jak często każda wartość jest wysyłana ponownie. Odczyty też idą za
+oddawany i co to potwierdza. Sterowanie także zapisuje tak, jak mówią pliki: polecenia, temat i
+treść poleceń bramki oraz to, jak często każda wartość jest wysyłana ponownie. Odczyty też idą za
 plikami: tematy, których wtyczka słucha, by wiedzieć, kiedy urządzenie ostatnio raportowało; to, jak
-rozpoznać encje samej bramki; ich 0 jako „jeszcze nieznane”; ich flagi usterek czekające na
-wskaźnik usterki; i ostrzeżenie o czujnikach, które nigdy nie powtarzają wartości. Ten dokument
-pokazuje pliki urządzenie po urządzeniu
-([plan](../../en/development/plans/plan-device-templates-2.md)). Nazwy i wartości są po angielsku
-w każdym języku.
+rozpoznać encje samej bramki; ich 0 jako „jeszcze nieznane”; ich flagi usterek czekające na wskaźnik
+usterki; i ostrzeżenie o czujnikach, które nigdy nie powtarzają wartości. Ten dokument pokazuje
+pliki urządzenie po urządzeniu ([plan](../../en/development/plans/plan-device-templates-2.md)).
+Nazwy i wartości są po angielsku w każdym języku.
 
 ## 1. Trzy warstwy
 
@@ -34,7 +33,8 @@ ma trzy warstwy:
 więc przejście na szablony nie wymaga migracji.
 
 Pliki są w YAML, po jednym na urządzenie, i po przeglądzie trafiają do wydania. W pierwszej wersji
-użytkownicy nie mogą dodawać własnych, bo szablon decyduje o tym, co trafia do kotła.
+użytkownicy nie mogą dodawać własnych, bo szablon decyduje o tym, co trafia do kotła. Jak dodać
+urządzenie: [§8](#8-dodanie-urządzenia).
 
 ## 2. Czego szablon nie może
 
@@ -559,5 +559,31 @@ tam gdzie oferują zapisywalne encje:
 
 - ESPHome przez MQTT zamiast natywnego API, z własnym `reboot_timeout`;
 - interfejsy REST firmware OTGW, EMS-ESP i DIYLess;
-- DIYLess, na własnym firmware albo na ESPHome;
+- DIYLess na własnym firmware (na ESPHome to droga ESPHome OpenTherm, gdy liczba `t_set` jest
+  udostępniona);
 - inne magistrale i mosty kotłów, na przykład eBUS albo BSB-LAN.
+
+## 8. Dodanie urządzenia
+
+Nowe urządzenie to plik i jego nazwa. Kod się nie zmienia.
+
+1. Napisz jego plik w `device_templates/`, tak jak karty powyżej. `id` pliku to jego nazwa. `id`
+   drogi jest nowe: małe litery, cyfry i `_`, na początku litera.
+2. Dodaj nazwę drogi do każdego pliku tłumaczeń, pod `selector.connection.options.<id>`. Nowa
+   podpowiedź trafia pod `selector.signal_hint.options`.
+3. Plik trafia do wydania po przeglądzie. Przy starcie wtyczka sprawdza go tymi samymi regułami co
+   inne.
+
+Pierwszy panel proponuje wtedy tę drogę, przed „Inną zapisywalną encją” i „Inną integracją, tylko
+odczyt”. Wszystko, co robi, pochodzi z jej pliku: tryby, klasa, formularze, bezpieczeństwo, zapis
+i odczyty. Kod sam nazywa kilka dróg: dla instalacji sprzed pytania o połączenie i dla własnych
+odczytów; nowe urządzenie niczego z tego nie potrzebuje.
+
+Jeśli jego plik później nie przejdzie sprawdzenia albo późniejsza wersja go usunie, instalacja,
+która zapisała jego drogę, nadal startuje. Tylko monitoruje, z powodem „Brak sprawdzonego pliku
+urządzenia dla połączenia kotła”, a oddanie kotła, które wciąż jest winne, idzie ścieżką zapisu,
+którą kocioł został przejęty. Zapisane połączenie, którego nie może mieć żadna droga, pierwszy
+panel pokazuje do ponownego wyboru.
+
+Dowodem jest test, a nie dołączone urządzenie: `tests/integration/test_device_file_alone.py`
+dodaje plik urządzenia i jego nazwę, a wtyczka proponuje je, zapisuje i uruchamia.
