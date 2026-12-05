@@ -8,7 +8,8 @@ its write path. The forms take from them what they ask and suggest: the interfac
 writable entity's write types and hand-back, the ticks to confirm, the signals step's hint and
 the entities the signals' panels suggest. Control takes its safety settings from them too: how
 heating stops, the lowest setpoint that lapses, how the boiler is handed back and what confirms it.
-The writing and the readings still take the same facts from its code, and a test keeps each file
+Control writes as they say too: a gateway's commands, topic and payloads, and how often each value
+is sent again. The readings still take the same facts from its code, and a test keeps each file
 equal to them. This document shows the files device by device
 ([the plan](../development/plans/plan-device-templates-2.md)). Names and values are in English in
 every language.
@@ -61,6 +62,17 @@ These rules stay in the code and apply whatever a file says:
 - a gateway never gets an override between 0 and 8 °C, which would never lapse. A file may raise
   this lowest value (`min_c`) up to 10 °C, the lowest water temperature control can hold, and
   never lower it;
+- a value that lapses is sent again at least every half of its lapse: the gateway's `CS`, which
+  lapses in a minute, at least every 30 s. A held value is sent again at least every 5 minutes;
+- a gateway writes with its own types: its `CS` lapses, its `CH=` is held and is sent again at
+  least as often as `CS`. A gateway reset then loses "off" for one repeat at most;
+- a gateway's write counts only while its read-back is there (`reachable_by: read_back`), because
+  its commands return without proving anything;
+- a file names a gateway's commands, never the data a call carries or a step. A service route
+  asks the gateway's ID; an MQTT route asks the top topic and the node, and its command topic
+  names only these two and `{command}`. The release's `0` is the code's;
+- an MQTT payload writes a setpoint to a tenth of a degree at least (`setpoint_decimals` 1 or 2),
+  and heating's "on" and "off" differ;
 - the water temperature limits and the write guards are not parameters;
 - **nothing is written through a cloud service** ([section 6](#6-wi-fi-and-the-cloud));
 - the plugin never writes hot water through a connection (`dhw.write` is always `none`): its
@@ -97,7 +109,7 @@ value after "left out:" in a table is the one a field takes when the file does n
 | `topologies` | `gateway_standalone`, `gateway_with_thermostat`, `virtual`; left out: none | how the device can sit between Home Assistant and the boiler |
 | `setpoint.write_type`, `ch.write_type` | `expiring`, `held`, `unknown` | how the device keeps a written value; `unknown`: the user declares it, and until then nothing is written. The check refuses `persistent` (kept in the boiler's memory). The writable entity's form starts from it |
 | `setpoint.fixed`, `ch.fixed` | `true`, `false`; left out: `false` | `true`: the device fixes the write type, so the form does not ask it. Only with `expiring` or `held` |
-| `setpoint.expires_after_s`, `repeat_every_s` (also under `ch`) | numbers | when the value lapses, and how often it is repeated. A lapsing value is repeated at least twice before it lapses |
+| `setpoint.expires_after_s`, `repeat_every_s` (also under `ch`) | numbers | when the value lapses, and how often it is repeated. A lapsing value is repeated at least twice before it lapses; a held one at least every 5 minutes. Control repeats a value this often where it writes it as the type the file gives; otherwise every 30 s if it lapses, every 5 minutes if it is held |
 | `setpoint.min_c` | number | the lowest value the device takes as a lapsing one; 10 °C at most. A gateway never gets less than 8 °C, whatever the file says |
 | `setpoint.zero_releases` | `true`, `false`; left out: `false` | `true`: 0 releases the device's override. Only with a lapsing setpoint and `min_c` |
 | `ch.off_method` | `switch`, `gateway_flag`, `setpoint`, `relay` | how heating is stopped |
@@ -131,12 +143,12 @@ installation, not to how it is connected.
 | `verified` | see section 4 | how far this route was checked |
 | `boiler_class` | `flow_setpoint`, `on_off`, `read_only`, `by_mode` | what the plugin can do with the boiler; `by_mode`: read only, unless the user chooses full control on purpose |
 | `control_modes` | `full`, `on_off`, `monitor` | what the user can choose; `monitor` always |
-| `setup_fields` | `gateway_id`, `mqtt_top`, `mqtt_node`, `ems_esp_base`; left out: none | the fields of the interface form this route needs. The entities the user picks are not listed |
+| `setup_fields` | `gateway_id`, `mqtt_top`, `mqtt_node`, `ems_esp_base`; left out: none | the fields of the interface form this route needs: a service route `gateway_id`, an MQTT route `mqtt_top` and `mqtt_node`. The entities the user picks are not listed |
 | `transport.type` | `service`, `mqtt`, `entity`, `relay`, `none` | how commands go |
-| `transport.domain`, `setpoint_command`, `ch_command` | text | the service's domain and the commands |
-| `transport.command_topic` | text with `{field}` | the MQTT command topic: setup fields, and `{command}` for the command |
-| `transport.payloads` | `setpoint_decimals` (0 to 2), `ch_on`, `ch_off` | how an MQTT command's payload is written |
-| `transport.reachable_by` | `read_back`, `none`; left out: `none` | `read_back`: a write counts as failed while the gateway's read-back is unavailable |
+| `transport.domain`, `setpoint_command`, `ch_command` | text | the service's domain and the two commands the writer calls. The data each call carries is the code's |
+| `transport.command_topic` | text with `{field}` | the MQTT command topic: `{mqtt_top}`, `{mqtt_node}`, and `{command}` for the command |
+| `transport.payloads` | `setpoint_decimals` (1 or 2; 0 is refused), `ch_on`, `ch_off` | how an MQTT command's payload is written; "on" and "off" differ. The release is always `0` |
+| `transport.reachable_by` | `read_back`, `none`; left out: `none` | `read_back`: a write counts as failed while the gateway's read-back is unavailable. Every gateway route has it, and no other route |
 | `gateway_source` | `platform`, `same_device`, `none`; left out: `none` | how the gateway's own entities are told: by their integration, or by the Home Assistant device of its setpoint read-back |
 | `readings.report_mode` | `periodic`, `on_change`, `unknown` | how the device reports |
 | `readings.report_every_s`, `heartbeat_s` | numbers | its rhythm |

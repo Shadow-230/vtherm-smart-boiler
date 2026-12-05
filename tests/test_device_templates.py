@@ -5,7 +5,8 @@ apart. A file the check refuses, or cannot read, is left out and told. The cards
 ``device-connections.md``, in English and in Polish, show each file as it is. T4: what a
 connection can do — its modes, class, topologies and write path — is the file's, as T2 recorded
 it. T5: what the forms ask and suggest is the file's. T6: the safety layer control runs with is
-the file's."""
+the file's. T7: how control writes — a gateway's commands, topic and payloads, and each value's
+repeat — is the file's."""
 
 from __future__ import annotations
 
@@ -31,9 +32,11 @@ from custom_components.vtherm_smart_boiler.control_config import (
     OTGW_PATHS,
     PATH_SAFETY,
     PATH_TOPOLOGIES,
+    PATH_WRITING,
     RELEASE_JUDGED_BY,
     Connection,
     ConnectionSafety,
+    ConnectionWriting,
     ControlMode,
     ControlOptions,
     Suggestions,
@@ -43,10 +46,12 @@ from custom_components.vtherm_smart_boiler.control_config import (
     abilities_from_file,
     boiler_class_for,
     config_blockers,
+    connection_abilities,
     connection_form,
     connection_modes,
     connection_topologies,
     connection_write_path,
+    control_writing,
     fixed_keys,
     gateway_read_back_confirms,
     gateway_release_hands_back,
@@ -56,10 +61,11 @@ from custom_components.vtherm_smart_boiler.control_config import (
     safety_for,
     safety_from_file,
     use_device_files,
+    writing_for,
 )
 from custom_components.vtherm_smart_boiler.coordinator import ESPHOME_REPEATS_AFTER_S
 from custom_components.vtherm_smart_boiler.core import device_template as dt
-from custom_components.vtherm_smart_boiler.core.guards import WriteType
+from custom_components.vtherm_smart_boiler.core.guards import HELD_REFRESH_S, WriteType
 from custom_components.vtherm_smart_boiler.core.hand_back import DEVICE_TIMEOUT_DEFAULT_S
 from custom_components.vtherm_smart_boiler.core.installation import (
     Boiler,
@@ -255,11 +261,15 @@ def test_entity_defaults_and_fixed_write_types(connection: Connection) -> None:
 
 
 def test_the_gateways_write_types() -> None:
-    """``parse_control``'s gateway branch, as T2 recorded it: ``CS`` lapses, ``CH=`` is held."""
+    """``parse_control``'s gateway branch, as T2 recorded it: ``CS`` lapses, ``CH=`` is held —
+    from the file (T7), as the path's own (``PATH_WRITING``) where no checked file gives it."""
     for connection in (Connection.OPENTHERM_GW, Connection.OTGW_MQTT):
         control = RECORD["walks"][f"{connection.value}/gateway_standalone/full"]["control"]
         assert _behaviour(connection, "setpoint")["write_type"] == control["write_type"]
         assert _behaviour(connection, "ch")["write_type"] == control["ch_write_type"]
+        own = PATH_WRITING[WritePath(connection.value)]
+        assert (own.write_type, own.ch_write_type) == (WriteType.EXPIRING, WriteType.HELD)
+        assert (own.repeat_s, own.ch_repeat_s) == (KEEPALIVE_S, OTGW_CH_REFRESH_S)
 
 
 @pytest.mark.parametrize("connection", CONNECTIONS)
@@ -325,7 +335,7 @@ def test_no_other_connection_suggests(connection: Connection) -> None:
 def test_repeats(connection: Connection) -> None:
     """``KEEPALIVE_S`` for a lapsing value; ``OTGW_CH_REFRESH_S`` for the gateways' ``CH=``;
     a held one without its own repeat is refreshed by the code (``HELD_REFRESH_S``). The
-    repeats are still the code's own."""
+    shipped files give the code's own repeats (T7 takes them from the files)."""
     for name in ("setpoint", "ch"):
         section = _behaviour(connection, name)
         repeat = section.get("repeat_every_s")
@@ -698,6 +708,159 @@ def test_reachable_by_read_back(connection: Connection) -> None:
     _template, route = _route(connection)
     gateway = _path(connection) in OTGW_PATHS
     assert (route["transport"]["reachable_by"] == "read_back") is gateway
+    abilities = connection_abilities(connection)
+    assert abilities is not None
+    assert abilities.writing.reachable_by_read_back is gateway
+
+
+@pytest.mark.parametrize("connection", CONNECTIONS)
+def test_the_shipped_writing_is_the_paths_own(connection: Connection) -> None:
+    """T7: with the shipped files each gateway writes as its path's writer wrote before
+    (``PATH_WRITING``, the stand-in): the same commands, topic, payloads and repeats."""
+    abilities = connection_abilities(connection)
+    assert abilities is not None
+    path = _path(connection)
+    if path in OTGW_PATHS:
+        assert abilities.writing == PATH_WRITING[path]
+        assert writing_for(connection, path) == PATH_WRITING[path]
+    elif path is not None:
+        assert PATH_WRITING[path] == ConnectionWriting()
+        assert abilities.writing.domain is abilities.writing.command_topic is None
+
+
+def test_the_write_paths_own_writing_stands_in() -> None:
+    """T7: where no checked file gives the stored write path, control writes as the path's
+    writer did before the files — a hand-back owed goes out through the commands the boiler was
+    taken with. Nothing without a path."""
+    gateway = PATH_WRITING[WritePath.OPENTHERM_GW]
+    assert writing_for(None, WritePath.OPENTHERM_GW) == gateway
+    assert writing_for(Connection.EMS_ESP, "opentherm_gw") == gateway
+    assert writing_for(Connection.EMS_ESP, "bus") == ConnectionWriting()
+    assert writing_for(Connection.EMS_ESP, None) == ConnectionWriting()
+    use_changed_file(
+        "otgw.yaml", _at_route(0, "transport", {**_SERVICE, "domain": "other_gateway"})
+    )
+    assert writing_for(Connection.OPENTHERM_GW, "opentherm_gw").domain == "other_gateway"
+    use_device_files({})
+    assert writing_for(Connection.OPENTHERM_GW, "opentherm_gw") == gateway
+    stored = ControlOptions(connection=Connection.OTGW_MQTT, write_path=WritePath.OTGW_MQTT)
+    assert control_writing(stored) == PATH_WRITING[WritePath.OTGW_MQTT]
+
+
+_SERVICE = {
+    "type": "service",
+    "domain": "opentherm_gw",
+    "setpoint_command": "set_control_setpoint",
+    "ch_command": "set_central_heating_ovrd",
+    "reachable_by": "read_back",
+}
+
+
+def _at_route(index: int, where: str, value: Any) -> Callable[[dict[str, Any]], None]:
+    """A change to a route of a file: ``value`` at the dotted path ``where`` of route ``index``."""
+
+    def change(data: dict[str, Any]) -> None:
+        set_at(where, value)(data["access"][index])
+
+    return change
+
+
+def _gateway_guards(connection: Connection) -> tuple[float, float, float]:
+    control = parse_control(
+        {"write_path": connection.value, "gateway_id": "gw", "mqtt_top": "t", "mqtt_node": "n"},
+        _INSTALLATION,
+        None,
+        connection=connection,
+    )
+    loop = control.loop
+    return (
+        loop.setpoint_guard.keepalive_s,
+        loop.switch_guard.refresh_s or 0.0,
+        loop.switch_guard.keepalive_s,
+    )
+
+
+@pytest.mark.parametrize("connection", [Connection.OPENTHERM_GW, Connection.OTGW_MQTT])
+def test_the_gateways_repeat_as_their_file_says(connection: Connection) -> None:
+    """T7: ``CS`` every ``setpoint.repeat_every_s`` and ``CH=`` every ``ch.repeat_every_s`` —
+    the code's 30 s each with the shipped file."""
+    assert _gateway_guards(connection) == (KEEPALIVE_S, OTGW_CH_REFRESH_S, KEEPALIVE_S)
+    use_changed_file(
+        "otgw.yaml",
+        lambda data: (
+            set_at("behaviour.setpoint.repeat_every_s", 20)(data),
+            set_at("behaviour.ch.repeat_every_s", 15)(data),
+        ),
+    )
+    assert _gateway_guards(connection) == (20.0, 15.0, KEEPALIVE_S)
+
+
+def test_an_entitys_repeat_follows_its_file_only_for_the_type_it_gives() -> None:
+    """T7: EMS-ESP's lapsing setpoint repeats every ``repeat_every_s`` of its file; a value
+    written as another type than the file gives it — the user declared it — repeats as the code
+    says, and so does one the file gives no repeat (ESPHome's held values)."""
+    assert _control(Connection.EMS_ESP).loop.setpoint_guard.keepalive_s == KEEPALIVE_S
+    use_changed_file("ems_esp.yaml", set_at("behaviour.setpoint.repeat_every_s", 20))
+    lapsing = _control(Connection.EMS_ESP).loop.setpoint_guard
+    assert (lapsing.keepalive_s, lapsing.refresh_s) == (20.0, HELD_REFRESH_S)
+    held = _control(Connection.EMS_ESP, write_type="held").loop.setpoint_guard
+    assert (held.keepalive_s, held.refresh_s) == (KEEPALIVE_S, HELD_REFRESH_S)
+    esphome = _control(
+        Connection.ESPHOME, write_type="held", ch_entity="switch.ch", ch_write_type="held"
+    ).loop
+    assert esphome.setpoint_guard.refresh_s == esphome.switch_guard.refresh_s == HELD_REFRESH_S
+    use_changed_file(
+        "esphome_opentherm.yaml",
+        lambda data: (
+            set_at("behaviour.setpoint.repeat_every_s", 120)(data),
+            set_at("behaviour.ch.repeat_every_s", 60)(data),
+        ),
+    )
+    esphome = _control(
+        Connection.ESPHOME, write_type="held", ch_entity="switch.ch", ch_write_type="held"
+    ).loop
+    assert (esphome.setpoint_guard.refresh_s, esphome.switch_guard.refresh_s) == (120.0, 60.0)
+    assert esphome.setpoint_guard.keepalive_s == esphome.switch_guard.keepalive_s == KEEPALIVE_S
+
+
+# Each writing rule (T7) with a shipped file that breaks it: the change, the rule.
+WRITING_REFUSED: list[tuple[str, Callable[[dict[str, Any]], None], str]] = [
+    # A lapsing value repeated at least every half of its lapse: CS at least twice a minute.
+    ("otgw.yaml", set_at("behaviour.setpoint.repeat_every_s", 31), dt.REPEAT_TOO_SLOW),
+    ("ems_esp.yaml", set_at("behaviour.setpoint.expires_after_s", 59), dt.REPEAT_TOO_SLOW),
+    # A held value no less often than the code refreshes one.
+    ("otgw.yaml", set_at("behaviour.ch.repeat_every_s", 600), dt.REPEAT_TOO_SLOW),
+    # The gateway's own: CS lapses, CH= is held and goes out with every CS repeat.
+    ("otgw.yaml", set_at("behaviour.ch.repeat_every_s", 60), dt.GATEWAY_WRITE_TYPES),
+    ("otgw.yaml", set_at("behaviour.ch.write_type", "expiring"), dt.GATEWAY_WRITE_TYPES),
+    # A payload that cannot write a setpoint the guard allows, or tell on from off.
+    ("otgw.yaml", _at_route(1, "transport.payloads.setpoint_decimals", 0),
+     dt.PAYLOADS_CANNOT_WRITE),
+    ("otgw.yaml", _at_route(1, "transport.payloads.ch_on", "0"), dt.PAYLOADS_CANNOT_WRITE),
+    # A command topic without the command, or with a field the MQTT writer does not fill in.
+    ("otgw.yaml", _at_route(1, "transport.command_topic", "{mqtt_top}/set/{mqtt_node}/ctrlsetpt"),
+     dt.TOPIC_FIELD_UNKNOWN),
+    ("otgw.yaml", _at_route(1, "transport.command_topic", "{mqtt_top}/{command}/{gateway_id}"),
+     dt.TOPIC_FIELD_UNKNOWN),
+    # A service route without the gateway's ID among its interface fields; MQTT without topics.
+    ("otgw.yaml", _at_route(0, "setup_fields", []), dt.WRITER_NEEDS_SETUP_FIELDS),
+    ("otgw.yaml", _at_route(1, "setup_fields", ["mqtt_top"]), dt.WRITER_NEEDS_SETUP_FIELDS),
+    # A gateway's writes count only while its read-back is there.
+    ("otgw.yaml", _at_route(0, "transport.reachable_by", "none"), dt.MECHANISM_NOT_FOR_TRANSPORT),
+    # A file names commands, never a data field or a step.
+    ("otgw.yaml", _at_route(0, "transport.data", {"temperature": "value"}), "not a valid option"),
+]  # fmt: skip
+
+
+@pytest.mark.parametrize(("name", "change", "rule"), WRITING_REFUSED)
+def test_a_shipped_file_that_breaks_a_writing_rule_is_refused(
+    name: str, change: Callable[[dict[str, Any]], None], rule: str
+) -> None:
+    """T7: the writers' limits stay in the code, and refuse a file that breaks one — the loader
+    leaves it out, so its connection monitors only (T4), and a hand-back owed goes out as the
+    path's writer wrote before the files."""
+    with pytest.raises(loader.TemplateError, match=rule):
+        loader.check_template(_changed(name, change), name)
 
 
 # --- Readings (the plan's T8) -------------------------------------------------------------------

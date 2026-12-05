@@ -1,8 +1,9 @@
 """Device templates (T3 of ``docs/en/development/plans/plan-device-templates-2.md``): the rules a
 device's file must meet, and the checked file as a read-only object. What a connection can do
-(T4), what the forms ask and suggest (T5), and the safety layer (T6) — how heating stops, the
-lowest lapsing setpoint, the hand-back and what confirms it — come from the checked files; the
-writing and the readings are still the code's own.
+(T4), what the forms ask and suggest (T5), the safety layer (T6) — how heating stops, the
+lowest lapsing setpoint, the hand-back and what confirms it — and the writing (T7) — a gateway's
+commands, topic and payloads, and how often each value goes out again — come from the checked
+files; the readings are still the code's own.
 
 A file describes one device in three layers: its ``protocol``, its ``behaviour`` (how it keeps a
 setpoint, how it stops heating, how it gives the boiler back), and ``access``, the routes from Home
@@ -16,7 +17,10 @@ write guards are not fields, nothing is written to a boiler's memory, hot water 
 through a connection, and a route through a cloud monitors only. The safety layer only chooses
 among the code's mechanisms, each tied to the writer that has it: a gateway's writer stops heating
 by its flag, hands back by its release — ``CH=1``, then ``CS=0``, in the code's order — and is
-confirmed by its own read-back; only a read-back confirms a hand-back.
+confirmed by its own read-back; only a read-back confirms a hand-back. The writing only names what
+the code's writers send: a gateway's commands and how its payloads are written, never a data field
+or a step; its writes count only while its read-back is there; its own write types, ``CS`` lapsing
+and ``CH=`` held and repeated with it; and every repeat within the code's limits.
 """
 
 from __future__ import annotations
@@ -27,7 +31,7 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Any
 
-from .guards import MIN_WRITE_INTERVAL_S
+from .guards import HELD_REFRESH_S, MIN_WRITE_INTERVAL_S
 from .hand_back import DEVICE_TIMEOUT_BOUNDS_S
 from .limits import LOWEST_WATER_FLOOR
 from .signals import Signal
@@ -94,7 +98,17 @@ TRANSPORT_PATHS: Mapping[str, str | None] = MappingProxyType(
 )
 GATEWAY_TRANSPORTS = frozenset({"service", "mqtt"})
 WATER_TRANSPORTS = frozenset({"service", "mqtt", "entity"})
-REACHABLE_BY = frozenset({"read_back", "none"})
+READ_BACK = "read_back"  # a write counts as failed while the gateway's read-back is unavailable
+REACHABLE_BY = frozenset({READ_BACK, "none"})
+# T7: the setup fields each gateway writer writes with — the gateway's ID in every service call;
+# the top topic and the node in every MQTT command topic, the only fields that writer fills in.
+WRITER_SETUP_FIELDS: Mapping[str, frozenset[str]] = MappingProxyType(
+    {"service": frozenset({"gateway_id"}), "mqtt": frozenset({"mqtt_top", "mqtt_node"})}
+)
+COMMAND_TOPIC_FIELDS = WRITER_SETUP_FIELDS["mqtt"]
+# The gateway writers send a setpoint to a tenth of a kelvin: a payload with fewer decimals would
+# write another value than the one the guard allowed and judges.
+SETPOINT_DECIMALS = 1
 GATEWAY_SOURCES = frozenset({"platform", "same_device", "none"})
 REPORT_MODES = frozenset({"periodic", "on_change", "unknown"})
 ZERO_RULES = frozenset({"gateway", "none"})
@@ -137,6 +151,9 @@ TRANSPORT_INCOMPLETE = "transport_incomplete"
 TOPIC_FIELD_UNKNOWN = "topic_field_unknown"
 LISTEN_INVALID = "listen_invalid"
 SUGGEST_INVALID = "suggest_invalid"
+GATEWAY_WRITE_TYPES = "gateway_write_types"
+WRITER_NEEDS_SETUP_FIELDS = "writer_needs_setup_fields"
+PAYLOADS_CANNOT_WRITE = "payloads_cannot_write"
 RULES = (
     WRITE_TYPE_NOT_ALLOWED, EXPIRING_NEEDS_TIMING, REPEAT_TOO_SLOW, REPEAT_TOO_FAST,
     ZERO_RELEASE_NEEDS_MIN, MIN_ABOVE_LOWEST_WATER, RELEASE_NEEDS_ZERO, TIMEOUT_NEEDS_EXPIRING,
@@ -146,6 +163,7 @@ RULES = (
     MONITOR_NOT_OFFERED, CLOUD_ROUTE_CONTROLS, MODES_NOT_FOR_TRANSPORT, CONTROL_NEEDS_BEHAVIOUR,
     MECHANISM_NOT_FOR_TRANSPORT, CONFIRMATION_NEEDS_READ_BACK, TOPOLOGY_NOT_FOR_TRANSPORT,
     TRANSPORT_INCOMPLETE, TOPIC_FIELD_UNKNOWN, LISTEN_INVALID, SUGGEST_INVALID,
+    GATEWAY_WRITE_TYPES, WRITER_NEEDS_SETUP_FIELDS, PAYLOADS_CANNOT_WRITE,
 )  # fmt: skip
 
 
@@ -246,11 +264,14 @@ def _behaviour_problems(behaviour: Mapping[str, Any]) -> list[str]:
 
 def _timing_problems(section: Mapping[str, Any], where: str) -> list[str]:
     """A lapsing value is repeated at least twice within its lapse, so one lost repeat does not
-    let it lapse; no value is repeated faster than the guards allow a write."""
+    let it lapse; a held one no less often than the code refreshes one (T7: the file's repeat is
+    the one control runs with); no value is repeated faster than the guards allow a write."""
     found: list[str] = []
     repeat = _number(section.get("repeat_every_s"))
     if repeat is not None and repeat <= MIN_WRITE_INTERVAL_S:
         found.append(f"{REPEAT_TOO_FAST}: {where}.repeat_every_s")
+    if section.get("write_type") == "held" and repeat is not None and repeat > HELD_REFRESH_S:
+        found.append(f"{REPEAT_TOO_SLOW}: {where}.repeat_every_s")
     if section.get("write_type") != "expiring":
         return found
     expires = _number(section.get("expires_after_s"))
@@ -278,9 +299,29 @@ def _route_problems(
         found.append(f"{MODES_NOT_FOR_TRANSPORT}: {where}")
     if controls:
         found.extend(_control_problems(kind, modes, behaviour, where))
+    if kind in GATEWAY_TRANSPORTS and not _gateway_writes(behaviour):
+        found.append(f"{GATEWAY_WRITE_TYPES}: {where}")
     found.extend(_transport_problems(route, transport, where))
     found.extend(_reading_problems(route, where))
     return found
+
+
+def _gateway_writes(behaviour: Mapping[str, Any]) -> bool:
+    """T7: a gateway's writer writes with its own types — ``CS`` lapses unless repeated, ``CH=``
+    is held until ``CH=1`` or a reset — and sends ``CH=`` again with every ``CS`` repeat at
+    least, so a gateway reset nothing traces loses "off" for one repeat at most. Whatever the
+    route offers: a hand-back owed goes out through it too."""
+    setpoint = _map(behaviour.get("setpoint"))
+    ch = _map(behaviour.get("ch"))
+    repeat = _number(setpoint.get("repeat_every_s"))
+    ch_repeat = _number(ch.get("repeat_every_s"))
+    return (
+        setpoint.get("write_type") == "expiring"
+        and ch.get("write_type") == "held"
+        and repeat is not None
+        and ch_repeat is not None
+        and ch_repeat <= repeat
+    )
 
 
 def _modes_fit(kind: object, modes: set[str], boiler_class: object) -> bool:
@@ -371,14 +412,34 @@ def _transport_problems(
         key in transport for key in commands if key not in needed
     ):
         found.append(f"{TRANSPORT_INCOMPLETE}: {where}.transport")
-    if transport.get("reachable_by") == "read_back" and kind not in GATEWAY_TRANSPORTS:
+    if (transport.get("reachable_by") == READ_BACK) != (kind in GATEWAY_TRANSPORTS):
+        # A gateway's commands return proving nothing (T7): its writes count only while its
+        # read-back is there. Nothing else has that read-back.
         found.append(f"{MECHANISM_NOT_FOR_TRANSPORT}: {where}.transport.reachable_by")
     fields = set(route.get("setup_fields") or ())
+    if not WRITER_SETUP_FIELDS.get(str(kind), frozenset()) <= fields:
+        # T7: the gateway's ID in every service call; the topics in every MQTT command.
+        found.append(f"{WRITER_NEEDS_SETUP_FIELDS}: {where}.setup_fields")
     topic = transport.get("command_topic")
     if topic is not None:
         named = topic_fields(topic)
-        if named is None or COMMAND not in named or not named - {COMMAND} <= fields:
+        if (
+            named is None
+            or COMMAND not in named
+            or not named - {COMMAND} <= fields & COMMAND_TOPIC_FIELDS
+        ):
             found.append(f"{TOPIC_FIELD_UNKNOWN}: {where}.transport.command_topic")
+    payloads = _map(transport.get("payloads"))
+    decimals = payloads.get("setpoint_decimals")
+    if payloads and (
+        not isinstance(decimals, int)
+        or isinstance(decimals, bool)
+        or decimals < SETPOINT_DECIMALS
+        or payloads.get("ch_on") == payloads.get("ch_off")
+    ):
+        # T7: every setpoint the guard allows written as it is, to a tenth of a kelvin, and
+        # heating on told from off.
+        found.append(f"{PAYLOADS_CANNOT_WRITE}: {where}.transport.payloads")
     return found
 
 

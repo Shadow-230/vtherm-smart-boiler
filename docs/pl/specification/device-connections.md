@@ -8,8 +8,9 @@ zapisu. Formularze biorą z nich to, o co pytają, i to, co podpowiadają: pola 
 zapisu i oddanie kotła dla zapisywalnej encji, pola do zaznaczenia, podpowiedź w kroku sygnałów
 i encje podpowiadane w panelach sygnałów. Sterowanie bierze z nich też ustawienia
 bezpieczeństwa: jak wyłączane jest grzanie, najniższą nastawę, która wygasa, jak kocioł jest
-oddawany i co to potwierdza. Zapis i odczyty wciąż biorą te same fakty z jej kodu, a test pilnuje,
-by każdy plik był z nimi zgodny. Ten dokument pokazuje pliki urządzenie po urządzeniu
+oddawany i co to potwierdza. Sterowanie także zapisuje tak, jak mówią pliki: polecenia, temat
+i treść poleceń bramki oraz to, jak często każda wartość jest wysyłana ponownie. Odczyty wciąż biorą
+te same fakty z jej kodu, a test pilnuje, by każdy plik był z nimi zgodny. Ten dokument pokazuje pliki urządzenie po urządzeniu
 ([plan](../../en/development/plans/plan-device-templates-2.md)). Nazwy i wartości są po angielsku
 w każdym języku.
 
@@ -64,6 +65,18 @@ Te zasady zostają w kodzie i obowiązują bez względu na treść pliku:
 - bramka nigdy nie dostaje nadpisania między 0 a 8 °C, bo takie nigdy by nie wygasło. Plik może
   podnieść tę najniższą wartość (`min_c`) do 10 °C, najniższej temperatury wody, jaką sterowanie
   może utrzymać, ale nigdy jej nie obniży;
+- wartość, która wygasa, jest wysyłana ponownie co najmniej co połowę czasu do wygaśnięcia:
+  `CS` bramki, które wygasa po minucie, co najmniej co 30 s. Wartość trzymana jest wysyłana
+  ponownie co najmniej co 5 minut;
+- bramka zapisuje swoimi typami: jej `CS` wygasa, jej `CH=` jest trzymane i wysyłane ponownie co
+  najmniej tak często jak `CS`. Reset bramki gubi wtedy „wyłącz” najwyżej na jedno powtórzenie;
+- zapis do bramki liczy się tylko wtedy, gdy jest jej odczyt zwrotny (`reachable_by: read_back`),
+  bo jej polecenia wracają, niczego nie dowodząc;
+- plik podaje polecenia bramki, nigdy danych, które niesie wywołanie, ani kroków. Droga przez
+  usługę pyta o identyfikator bramki; droga przez MQTT pyta o temat główny i węzeł, a jej temat
+  poleceń zawiera tylko te dwa pola i `{command}`. `0` przy zwolnieniu jest w kodzie;
+- treść polecenia MQTT zapisuje nastawę co najmniej z dokładnością do dziesiątej części stopnia
+  (`setpoint_decimals` 1 albo 2), a „włącz” i „wyłącz” grzania się różnią;
 - limity temperatury wody i strażnicy zapisu nie są parametrami;
 - **nic nie jest zapisywane przez usługę w chmurze** ([rozdział 6](#6-wi-fi-i-chmura));
 - wtyczka nigdy nie zapisuje ciepłej wody przez połączenie (`dhw.write` to zawsze `none`): jej
@@ -102,7 +115,7 @@ go nie podaje.
 | `topologies` | `gateway_standalone`, `gateway_with_thermostat`, `virtual`; pominięte: brak | jak urządzenie może stać między Home Assistantem a kotłem |
 | `setpoint.write_type`, `ch.write_type` | `expiring`, `held`, `unknown` | jak urządzenie trzyma zapisaną wartość; `unknown`: deklaruje to użytkownik, a do tego czasu nic nie jest zapisywane. Sprawdzenie odrzuca `persistent` (trzymane w pamięci kotła). Od tej wartości zaczyna formularz zapisywalnej encji |
 | `setpoint.fixed`, `ch.fixed` | `true`, `false`; pominięte: `false` | `true`: typ zapisu ustala urządzenie, więc formularz o niego nie pyta. Tylko przy `expiring` albo `held` |
-| `setpoint.expires_after_s`, `repeat_every_s` (także w `ch`) | liczby | kiedy wartość wygasa i jak często jest powtarzana. Wygasająca wartość jest powtarzana co najmniej dwa razy, zanim wygaśnie |
+| `setpoint.expires_after_s`, `repeat_every_s` (także w `ch`) | liczby | kiedy wartość wygasa i jak często jest powtarzana. Wygasająca wartość jest powtarzana co najmniej dwa razy, zanim wygaśnie; trzymana co najmniej co 5 minut. Sterowanie powtarza wartość tak często tam, gdzie zapisuje ją jako typ podany w pliku; w innym razie co 30 s, gdy wygasa, i co 5 minut, gdy jest trzymana |
 | `setpoint.min_c` | liczba | najniższa wartość, którą urządzenie traktuje jako wygasającą; najwyżej 10 °C. Bramka nigdy nie dostaje mniej niż 8 °C, cokolwiek mówi plik |
 | `setpoint.zero_releases` | `true`, `false`; pominięte: `false` | `true`: 0 zwalnia nadpisanie w urządzeniu. Tylko przy wygasającej nastawie i z `min_c` |
 | `ch.off_method` | `switch`, `gateway_flag`, `setpoint`, `relay` | jak wyłączane jest grzanie |
@@ -136,12 +149,12 @@ a nie do sposobu podłączenia.
 | `verified` | zobacz rozdział 4 | na ile ta droga została sprawdzona |
 | `boiler_class` | `flow_setpoint`, `on_off`, `read_only`, `by_mode` | co wtyczka może zrobić z kotłem; `by_mode`: tylko odczyt, chyba że użytkownik celowo wybierze pełne sterowanie |
 | `control_modes` | `full`, `on_off`, `monitor` | co użytkownik może wybrać; `monitor` zawsze |
-| `setup_fields` | `gateway_id`, `mqtt_top`, `mqtt_node`, `ems_esp_base`; pominięte: brak | pola formularza interfejsu, których ta droga potrzebuje. Encji wskazywanych przez użytkownika tu nie ma |
+| `setup_fields` | `gateway_id`, `mqtt_top`, `mqtt_node`, `ems_esp_base`; pominięte: brak | pola formularza interfejsu, których ta droga potrzebuje: droga przez usługę `gateway_id`, droga przez MQTT `mqtt_top` i `mqtt_node`. Encji wskazywanych przez użytkownika tu nie ma |
 | `transport.type` | `service`, `mqtt`, `entity`, `relay`, `none` | którędy idą polecenia |
-| `transport.domain`, `setpoint_command`, `ch_command` | tekst | domena usługi i polecenia |
-| `transport.command_topic` | tekst z `{pole}` | temat poleceń MQTT: pola konfiguracji i `{command}` w miejscu polecenia |
-| `transport.payloads` | `setpoint_decimals` (od 0 do 2), `ch_on`, `ch_off` | jak zapisana jest treść polecenia MQTT |
-| `transport.reachable_by` | `read_back`, `none`; pominięte: `none` | `read_back`: zapis uznaje się za nieudany, gdy odczyt zwrotny bramki jest niedostępny |
+| `transport.domain`, `setpoint_command`, `ch_command` | tekst | domena usługi i dwa polecenia, które wywołuje zapis. Dane w każdym wywołaniu są w kodzie |
+| `transport.command_topic` | tekst z `{pole}` | temat poleceń MQTT: `{mqtt_top}`, `{mqtt_node}` i `{command}` w miejscu polecenia |
+| `transport.payloads` | `setpoint_decimals` (1 albo 2; 0 jest odrzucane), `ch_on`, `ch_off` | jak zapisana jest treść polecenia MQTT; „włącz” i „wyłącz” się różnią. Zwolnienie to zawsze `0` |
+| `transport.reachable_by` | `read_back`, `none`; pominięte: `none` | `read_back`: zapis uznaje się za nieudany, gdy odczyt zwrotny bramki jest niedostępny. Ma to każda droga przez bramkę i żadna inna |
 | `gateway_source` | `platform`, `same_device`, `none`; pominięte: `none` | jak rozpoznać encje samej bramki: po ich integracji albo po urządzeniu Home Assistanta, do którego należy odczyt zwrotny jej nastawy |
 | `readings.report_mode` | `periodic`, `on_change`, `unknown` | jak urządzenie raportuje |
 | `readings.report_every_s`, `heartbeat_s` | liczby | jego rytm |
