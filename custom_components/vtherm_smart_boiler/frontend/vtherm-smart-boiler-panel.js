@@ -6023,23 +6023,24 @@ var Xi = "vtherm-smart-boiler-modulation", Zi = 1e3, Qi = 140, $i = class extend
         <h3>${this.t("modulation.title")}</h3>
         <p class="muted">${this.t("modulation.not_mapped")}</p>
       </section>`;
-		let r = this.status === "ready" && this.to > this.from ? Vi(t, this.history ?? {}, this.from, this.to) : null, i = n.kind === "off" ? w`<span class="big off">${this.t("modulation.off")}</span>` : w`<span class="big">${this.percent(n.kind === "value" ? n.value : null)}</span>`;
+		let r = this.status === "ready" && this.to > this.from ? Vi(t, this.history ?? {}, this.from, this.to) : null, i = !this.live, a = i ? w`<span class="label">${this.t("modulation.mean")}</span>
+          <span class="big">${this.percent(r?.mean ?? null)}</span>` : n.kind === "off" ? w`<span class="big off">${this.t("modulation.off")}</span>` : w`<span class="big">${this.percent(n.kind === "value" ? n.value : null)}</span>`;
 		return w`<section class="card">
       <h3>${this.t("modulation.title")}</h3>
       <div class="muted small">
         ${this.t(r && !r.byFlame ? "modulation.hint_no_flame" : "modulation.hint", { range: this.range })}
       </div>
       <div class="figures">
-        <div class="now">${i}</div>
+        <div class="now ${i ? "past" : ""}">${a}</div>
         <dl>
           <div>
             <dt>${this.t("modulation.highest")}</dt>
             <dd>${this.percent(r?.highest?.value ?? null)}</dd>
           </div>
-          <div>
-            <dt>${this.t("modulation.mean")}</dt>
-            <dd>${this.percent(r?.mean ?? null)}</dd>
-          </div>
+          ${i ? E : w`<div>
+                <dt>${this.t("modulation.mean")}</dt>
+                <dd>${this.percent(r?.mean ?? null)}</dd>
+              </div>`}
         </dl>
       </div>
       ${this.status === "loading" ? w`<p class="muted">${this.t("modulation.loading")}</p>` : this.status === "reconnecting" ? w`<p class="muted">${this.t("panel.reconnecting")}</p>` : this.status === "ready" ? r && this.history?.[t.signals.modulation]?.length ? this.chart(r) : w`<p class="muted">${this.t("modulation.no_history")}</p>` : w`<p class="error" role="alert">${this.t("modulation.error", { message: this.status })}</p>`}
@@ -6132,6 +6133,16 @@ var Xi = "vtherm-smart-boiler-modulation", Zi = 1e3, Qi = 140, $i = class extend
       justify-content: space-between;
       gap: 8px 24px;
       margin: 10px 0 0;
+    }
+    /* A range in the past: its mean, named above the big number. */
+    .now.past {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .label {
+      font-size: 12px;
+      color: var(--secondary-text-color);
     }
     .big {
       font-size: 34px;
@@ -8018,34 +8029,33 @@ var ho = "vtherm-smart-boiler-overview", go = "/config/integrations/integration/
 	render() {
 		let e = this.view();
 		if (!e) return E;
-		let { status: t, control: n, tiles: r } = e, i = this.at != null, a = n !== null && this.isAdmin && !i, o = this.shown(), s = n ? i ? this.t("control.replay_hint") : n.available ? this.isAdmin ? this.t("control.hint_settings") : this.t("control.admin_only") : this.t("control.unavailable") : "", c = (e) => this.parts.includes(e), l = c("schematic"), u = c("modulation"), d = c("curve"), f = l || u, p = An(this.range, this.language, (e, t) => this.t(e, t));
+		let { status: t, control: n, tiles: r } = e, i = this.at != null, a = n !== null && this.isAdmin && !i, o = this.shown(), s = n ? i ? this.t("control.replay_hint") : n.available ? this.isAdmin ? this.t("control.hint_settings") : this.t("control.admin_only") : this.t("control.unavailable") : "", c = (e) => this.parts.includes(e), l = c("schematic"), u = c("curve"), d = An(this.range, this.language, (e, t) => this.t(e, t));
 		return w`
       ${c("status") ? this.statusPart(t, n, r, i, a, s) : E}
-      ${f || d ? w`<div class="row ${f && d ? "" : "single"}">
-            ${f ? w`<div class="wide column">
-                  ${l ? w`<vtherm-smart-boiler-schematic
-                        .hass=${o}
-                        .installation=${this.installation}
-                      ></vtherm-smart-boiler-schematic>` : E}
-                  ${u ? w`<vtherm-smart-boiler-modulation
-                        .hass=${o}
-                        .installation=${this.installation}
-                        .history=${this.history}
-                        .from=${this.window[0]}
-                        .to=${this.window[1]}
-                        .at=${this.at}
-                        .status=${this.historyStatus}
-                        .heading=${p}
-                        .live=${this.live}
-                      ></vtherm-smart-boiler-modulation>` : E}
-                </div>` : E}
-            ${d ? w`<vtherm-smart-boiler-curve
+      ${l || u ? w`<div class="row ${l && u ? "" : "single"}">
+            ${l ? w`<vtherm-smart-boiler-schematic
+                  class="wide"
+                  .hass=${o}
+                  .installation=${this.installation}
+                ></vtherm-smart-boiler-schematic>` : E}
+            ${u ? w`<vtherm-smart-boiler-curve
                   class="side"
                   .hass=${o}
                   .installation=${this.installation}
                 ></vtherm-smart-boiler-curve>` : E}
           </div>` : E}
-      ${this.picker && c("timeline") ? w`<vtherm-smart-boiler-range .hass=${this.hass} .range=${this.range}></vtherm-smart-boiler-range>` : E}
+      ${this.picker && vo.some(c) ? w`<vtherm-smart-boiler-range .hass=${this.hass} .range=${this.range}></vtherm-smart-boiler-range>` : E}
+      ${c("modulation") ? w`<vtherm-smart-boiler-modulation
+            .hass=${o}
+            .installation=${this.installation}
+            .history=${this.history}
+            .from=${this.window[0]}
+            .to=${this.window[1]}
+            .at=${this.at}
+            .status=${this.historyStatus}
+            .heading=${d}
+            .live=${this.live}
+          ></vtherm-smart-boiler-modulation>` : E}
       ${c("timeline") ? w`<vtherm-smart-boiler-timeline
             .hass=${this.hass}
             .installation=${this.installation}
@@ -8055,7 +8065,7 @@ var ho = "vtherm-smart-boiler-overview", go = "/config/integrations/integration/
             .at=${this.at}
             .status=${this.historyStatus}
             .alone=${this.parts.length === 1}
-            .heading=${p}
+            .heading=${d}
             .live=${this.live}
             @at-change=${(e) => this.moveTo(e.detail)}
           ></vtherm-smart-boiler-timeline>` : E}
@@ -8261,12 +8271,6 @@ var ho = "vtherm-smart-boiler-overview", go = "/config/integrations/integration/
     .wide {
       flex: 999 1 640px;
       min-width: 0;
-    }
-    /* The schematic with the modulation below it, beside the taller curve. */
-    .column {
-      display: flex;
-      flex-direction: column;
-      gap: 16px;
     }
     .row.single > * {
       flex: 1 1 100%;

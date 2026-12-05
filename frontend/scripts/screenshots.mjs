@@ -289,7 +289,8 @@ function whyProblems() {
 
 // I18.3–I18.4: the range's picker and the cards that follow it — no two of the picker's buttons, of
 // an axis's labels or of the days' buttons overlap, no word leaves its card, and the page is no
-// wider than the screen.
+// wider than the screen. On the Overview the picker lies below the schematic and the curve and
+// above the modulation and the chart it governs (the owner, 2026-12-05).
 function rangeProblems() {
   const all = (root, tag, found = []) => {
     for (const element of root.querySelectorAll("*")) {
@@ -321,6 +322,19 @@ function rangeProblems() {
   };
   const pickers = all(document, "vtherm-smart-boiler-range").filter(shown);
   if (!pickers.length) problems.push("no range picker shown");
+  for (const overview of all(document, "vtherm-smart-boiler-overview").filter(shown)) {
+    const picker = overview.shadowRoot.querySelector("vtherm-smart-boiler-range");
+    if (!picker || !shown(picker)) continue;
+    const p = picker.getBoundingClientRect();
+    for (const part of ["schematic", "curve", "modulation", "timeline"]) {
+      const host = overview.shadowRoot.querySelector(`vtherm-smart-boiler-${part}`);
+      if (!host || !shown(host)) continue;
+      const r = host.getBoundingClientRect();
+      const above = part === "schematic" || part === "curve";
+      if (above ? r.bottom > p.top + 0.5 : r.top < p.bottom - 0.5)
+        problems.push(`the picker is not ${above ? "below" : "above"} the ${part}`);
+    }
+  }
   for (const picker of pickers) {
     const box = picker.getBoundingClientRect();
     const parts = [...picker.shadowRoot.querySelectorAll("button, label, .note, .hint")].filter(shown);
@@ -410,6 +424,16 @@ for (const view of VIEWS) {
     await page.screenshot({ path: join(out, `${view.name}.png`), fullPage: true });
     console.log(`${view.name}: picked`, (await page.locator(`${tab} vtherm-smart-boiler-range button.preset.on`).textContent()).trim());
     if (tab === "vtherm-smart-boiler-overview") {
+      // The modulation's big number: the value now while the range ends now, the range's mean
+      // while burning, named so, for one in the past (yesterday).
+      const modulation = page.locator(`${tab} vtherm-smart-boiler-modulation`);
+      const big = (await modulation.locator(".now").textContent()).trim().replace(/\s+/g, " ");
+      console.log(`${view.name}: modulation's big number`, big);
+      const past = view.range === 2;
+      if ((await modulation.locator(".now .label").count()) !== (past ? 1 : 0))
+        errors.push(`modulation: ${past ? "no mean named for a range in the past" : "a mean named for a range that ends now"}`);
+      if ((await modulation.locator("dl > div").count()) !== (past ? 1 : 2))
+        errors.push(`modulation: ${past ? "the mean repeated beside it" : "the highest and the mean not both beside it"}`);
       // The two cards that follow the range, on their own.
       for (const [part, file] of [["timeline", "chart"], ["modulation", "modulation"]]) {
         const card = page.locator(`${tab} vtherm-smart-boiler-${part}`);

@@ -110,10 +110,23 @@ type OverviewUnderTest = {
 
 type PanelUnderTest = { range: Range; showMoment(at: number): Promise<void> };
 
+type ModulationUnderTest = {
+  hass?: HomeAssistant;
+  installation?: Installation;
+  history: Record<string, { t: number; state: string; attributes: Record<string, unknown> }[]> | null;
+  from: number;
+  to: number;
+  status: string;
+  heading: string;
+  live: boolean;
+  render(): unknown;
+};
+
 let Picker: new () => PickerUnderTest;
 let Burner: new () => BurnerUnderTest;
 let Overview: new () => OverviewUnderTest;
 let Panel: new () => PanelUnderTest;
+let Modulation: new () => ModulationUnderTest;
 let rangeHeading: typeof import("./range-picker").rangeHeading;
 let dateText: typeof import("./range-picker").dateText;
 
@@ -128,6 +141,7 @@ beforeAll(async () => {
   Burner = (await import("./burner-view")).SmartBoilerBurner as unknown as new () => BurnerUnderTest;
   Overview = (await import("./overview")).SmartBoilerOverview as unknown as new () => OverviewUnderTest;
   Panel = (await import("./panel")).SmartBoilerPanel as unknown as new () => PanelUnderTest;
+  Modulation = (await import("./modulation-card")).SmartBoilerModulation as unknown as new () => ModulationUnderTest;
 });
 
 afterAll(() => void vi.unstubAllGlobals());
@@ -426,12 +440,18 @@ describe("the Overview over a range", () => {
     expect(overview.history?.["sensor.flow"].map((sample) => sample.t)).toEqual([Date.parse("2026-12-05T08:00:00Z")]);
   });
 
-  it("puts the picker above the chart on the page, and the cards say the range they show", () => {
+  it("puts the picker under the schematic and the curve, above the modulation and the chart it governs", () => {
     const { overview } = overviewWith(YESTERDAY);
+    overview.parts = ["status", "schematic", "curve", "timeline", "modulation"];
     overview.picker = true;
     overview.willUpdate(new Map());
     const shown = overview.render();
-    expect(drawn(shown)).toContain("<vtherm-smart-boiler-range");
+    const page = drawn(shown);
+    const order = ["schematic", "curve", "range", "modulation", "timeline"].map((tag) =>
+      page.indexOf(`<vtherm-smart-boiler-${tag}`),
+    );
+    expect(order.every((at) => at >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(bindings(shown, ".range")).toEqual([YESTERDAY]);
     expect(bindings(shown, ".heading")).toEqual(["Yesterday", "Yesterday"]); // the modulation and the chart
     expect(bindings(shown, ".live")).toEqual([false, false]);
@@ -466,5 +486,60 @@ describe("the Overview over a range", () => {
     await panel.showMoment(NOW - 3600000);
     expect(panel.range).toEqual(LAST_24H);
     expect(asked).toEqual([NOW - 2 * 86400000, NOW - 3600000]);
+  });
+});
+
+describe("the burner modulation card over a range", () => {
+  const START = Date.parse("2026-12-04T00:00:00Z");
+  const at = (hour: number) => START + hour * 3600000;
+  const record = (...pairs: [number, string][]) => pairs.map(([t, state]) => ({ t, state, attributes: {} }));
+  /** Yesterday: the burner on 06:00–08:00, at 60 % then 20 % — highest 60 %, mean while burning
+   * 40 %; now it burns at 75 %. */
+  function cardFor(live: boolean) {
+    const card = new Modulation();
+    const stamp = new Date(NOW).toISOString();
+    const entity = (entity_id: string, state: string) => ({ entity_id, state, attributes: {}, last_changed: stamp, last_updated: stamp });
+    card.hass = hassWith(() => ({}), {
+      "binary_sensor.flame": entity("binary_sensor.flame", "on"),
+      "sensor.modulation": entity("sensor.modulation", "75"),
+    }).hass;
+    card.installation = {
+      ...OVERVIEW_INSTALLATION,
+      signals: { flame: "binary_sensor.flame", modulation: "sensor.modulation" },
+    } as unknown as Installation;
+    card.history = {
+      "binary_sensor.flame": record([at(0), "off"], [at(6), "on"], [at(8), "off"]),
+      "sensor.modulation": record([at(0), "0"], [at(6), "60"], [at(7), "20"], [at(8), "0"]),
+    };
+    card.from = at(0);
+    card.to = at(24);
+    card.status = "ready";
+    card.live = live;
+    const shown = drawn(card.render());
+    const big = shown.slice(shown.indexOf('class="now'), shown.indexOf("<dl>"));
+    const beside = shown.slice(shown.indexOf("<dl>"), shown.indexOf("</dl>"));
+    return { big, beside };
+  }
+
+  it("shows the modulation now while the range ends now, as a dashboard card always does", () => {
+    expect(new Modulation().live).toBe(true); // a card on a dashboard: the last 24 h
+    const { big, beside } = cardFor(true);
+    expect(big).toContain("75 %");
+    expect(big).not.toContain("Mean while burning");
+    expect(beside).toContain("Highest");
+    expect(beside).toContain("60 %");
+    expect(beside).toContain("Mean while burning");
+    expect(beside).toContain("40 %");
+  });
+
+  it("shows the window's mean while burning, named so, for a range in the past, and not again beside it", () => {
+    const { big, beside } = cardFor(false);
+    expect(big).toContain("Mean while burning");
+    expect(big).toContain("40 %");
+    expect(big).not.toContain("75 %");
+    expect(beside).toContain("Highest");
+    expect(beside).toContain("60 %");
+    expect(beside).not.toContain("Mean while burning");
+    expect(beside).not.toContain("40 %");
   });
 });
