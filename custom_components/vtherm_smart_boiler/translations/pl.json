@@ -1125,7 +1125,7 @@
         "ems_esp": "EMS-ESP",
         "relay": "Przekaźnik (kocioł wł./wył.)",
         "boiler_module": "Moduł Wi-Fi kotła lub integracja producenta",
-        "other_entity": "Inna encja do zapisu (zaawansowane)",
+        "other_entity": "Inna encja do zapisu, np. moduł Wi-Fi kotła lub integracja producenta (zaawansowane)",
         "read_only": "Inna integracja, tylko odczyt"
       }
     },

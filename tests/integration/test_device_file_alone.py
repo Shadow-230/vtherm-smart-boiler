@@ -103,14 +103,14 @@ access:
       repeat_warning: {{platform: esphome, after_s: 21600}}
     texts: {{hint: selector.signal_hint.options.esphome}}
 """
-# The shipped routes as the form offers them (T2's record), the new one before the catch-alls.
+# The shipped routes as the form offers them (T2's record), the new one before the catch-alls;
+# never the boiler module's, kept as another name (T11).
 OFFERED = [
     "opentherm_gw",
     "otgw_mqtt",
     "esphome",
     "ems_esp",
     "relay",
-    "boiler_module",
     ROUTE,
     "other_entity",
     "read_only",

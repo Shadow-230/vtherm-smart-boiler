@@ -1146,11 +1146,15 @@ write, how it hands the boiler back, and what the control device offers:
 | ESPHome OpenTherm | the setpoint number and the heating switch, both held by the ESP | the heating switch off | a value you declare (offered) | the ESP keeps the last setpoint and heating until it restarts, then takes its start values ([5.7](#57-esphome-opentherm)) |
 | EMS-ESP | its flow setpoint, which lapses, repeated every 30 s | setpoint 0 ([5.8](#58-ems-esp)) | the device's timeout, 1 minute (offered) | the setpoint lapses within about a minute: the boiler returns to its own setting |
 | Relay (on/off boiler) | the relay | relay off | its rest state | the relay stays as it was |
-| The boiler's Wi-Fi module or the manufacturer's integration | nothing by default: monitoring | — | — | — |
-| Another writable entity (advanced) | what you pick, with the write type you declare | a heating switch | your choice | up to the device |
+| Another writable entity, such as the boiler's Wi-Fi module or the manufacturer's integration (advanced) | what you pick, with the write type you declare | a heating switch | your choice | up to the device |
 | Another integration, read only | nothing | — | — | — |
 
 DIYLess with ESPHome: pick ESPHome OpenTherm.
+
+The boiler's Wi-Fi module and the manufacturer's integration have no choice of their own any more:
+pick "Another writable entity". An installation that chose "The boiler's Wi-Fi module or the
+manufacturer's integration" before keeps working as it did, with nothing to do. The first panel
+shows it as "Another writable entity"; saved with that choice, it keeps its earlier one.
 
 The values in this table are provisional until the user review before release (K4). A control
 set up for another connection is blocked ("The control set up does not fit the boiler's

@@ -233,8 +233,7 @@ To, co wtyczka może zrobić, zależy od tego, co integracja potrafi zapisać:
   | ESPHome OpenTherm | encja, wirtualna | trzymany, trzymany (oferowane) | wartość (oferowane) | wymagany | nastawa zasilania |
   | EMS-ESP | encja, wirtualna | nastawa wygasająca (oferowane) | limit czasu urządzenia, 1 min (oferowane) | niepotrzebny: „wyłączone” to jego nastawa 0 | nastawa zasilania |
   | Przekaźnik | przekaźnik | — | jego stan spoczynku | — | włącz/wyłącz |
-  | Moduł Wi-Fi kotła albo integracja producenta | encja | nieznane, nie jest zapisywana | — | wymagany | tylko odczyt (oferowane) |
-  | Inna zapisywalna encja | encja | deklaruje użytkownik | wybiera użytkownik | wymagany | nastawa zasilania |
+  | Inna zapisywalna encja, np. moduł Wi-Fi kotła albo integracja producenta | encja | deklaruje użytkownik | wybiera użytkownik | wymagany | nastawa zasilania |
   | Inna integracja, tylko odczyt | brak | — | — | — | tylko odczyt |
 
   - ESPHome: ESP zachowuje ostatnią nastawę i włączenie CH do swojego restartu (jego API
@@ -258,6 +257,10 @@ To, co wtyczka może zrobić, zależy od tego, co integracja potrafi zapisać:
   - Wpis utworzony przed I6 nie ma tych odpowiedzi i działa jak dawniej: bez nowej blokady; opcje
     pokazują panele, wstępnie wypełnione z zapisanej ścieżki zapisu tam, gdzie ta wskazuje
     połączenie.
+  - Moduł Wi-Fi kotła albo integracja producenta (T11 szablonów urządzeń, decyzja właściciela z
+    2026-12-05) nie jest już osobnym wyborem: od innej zapisywalnej encji różnił się tylko
+    domyślną klasą. Wpis, który go wybrał, zachowuje go i działa jak dawniej: tylko odczyt, chyba
+    że wybrano pełne sterowanie; pierwszy panel pokazuje go jako inną zapisywalną encję.
 - **Źródło ciepła i typ kotła** (I6, decyzje 7 i 8): gaz (ziemny lub LPG), olej, prąd albo inne —
   pellet i biomasa później — decydują o tym, które pola, sygnały i alarmy mają zastosowanie (kocioł
   elektryczny nie ma płomienia, spalin, kondensacji ani gazu: jego sygnał płomienia oznacza „grzanie

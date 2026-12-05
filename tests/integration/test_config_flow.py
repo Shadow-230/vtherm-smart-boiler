@@ -4876,9 +4876,9 @@ async def test_the_setup_opens_with_the_connection_and_asks_it_on_purpose(
     the boiler type — every answer offered, none chosen for the user."""
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
     assert result["step_id"] == "connection"
+    # T11: one route for an entity the user picks — the boiler module's is not offered.
     assert select_options(result, "connection") == [
-        "opentherm_gw", "otgw_mqtt", "esphome", "ems_esp", "relay", "boiler_module",
-        "other_entity", "read_only",
+        "opentherm_gw", "otgw_mqtt", "esphome", "ems_esp", "relay", "other_entity", "read_only",
     ]  # fmt: skip
     assert select_options(result, "heat_source") == ["gas", "lpg", "oil", "electric", "other"]
     assert select_options(result, "type") == ["single", "single_tank", "combi", "combi_tank"]
@@ -4967,8 +4967,10 @@ async def test_condensing_and_the_hot_water_priority_are_asked_where_they_apply(
 @pytest.mark.parametrize(
     ("connection", "mode", "expected"),
     [
-        ("boiler_module", "full", "flow_setpoint"),
-        ("boiler_module", "monitor", "read_only"),  # decision 5: monitoring by default
+        # T11: the one route for an entity the user picks keeps its class with either mode; a
+        # stored boiler module keeps its own (test_a_stored_boiler_module_*).
+        ("other_entity", "full", "flow_setpoint"),
+        ("other_entity", "monitor", "flow_setpoint"),
         ("relay", "on_off", "on_off"),
         ("opentherm_gw", "monitor", "flow_setpoint"),  # what it can do, not what is wanted
     ],
@@ -5348,15 +5350,13 @@ async def test_a_topic_suggestion_takes_only_the_forms_fields(hass: HomeAssistan
     [
         # The mode kept is one the connection can do: the menu; the class follows at once.
         ({"connection": "relay", "heat_source": "gas", "type": "single"}, False, "on_off"),
-        ({"connection": "boiler_module", "heat_source": "gas", "type": "single"}, False,
-         "read_only"),
         # I15.4: the heat source or the type changed — the mode panel asks neither by them.
         ({"connection": "other_entity", "heat_source": "electric", "type": "single"}, False,
          "flow_setpoint"),
         ({"connection": "other_entity", "heat_source": "gas", "type": "combi"}, False,
          "flow_setpoint"),
     ],
-    ids=["relay_keeps_monitor", "module_keeps_monitor", "heat_source", "boiler_type"],
+    ids=["relay_keeps_monitor", "heat_source", "boiler_type"],
 )  # fmt: skip
 async def test_the_mode_is_asked_at_once_only_where_it_must_be(
     hass: HomeAssistant,
@@ -5625,7 +5625,6 @@ async def answer_panels(
         ("otgw_mqtt", ["none", "otgw_mqtt"]),
         ("esphome", ["none", "entity"]),
         ("ems_esp", ["none", "entity"]),
-        ("boiler_module", ["none", "entity"]),
         ("other_entity", ["none", "entity"]),
     ],
 )
@@ -5997,7 +5996,7 @@ def _limit_list(names: tuple[str, ...], language: str = "en") -> str:
         ("esphome", "full", ("low_setpoint_leaves_ch_enabled",)),
         ("ems_esp", "full", ("setpoint_only_below_panel_setting",)),
         ("other_entity", "full", ()),
-        ("boiler_module", "monitor", ()),
+        ("other_entity", "monitor", ()),
         ("relay", "monitor", ()),
         ("read_only", "monitor", ()),
     ],
@@ -6023,6 +6022,109 @@ async def test_heating_lists_the_devices_known_limits(
     assert "known_limits" not in result["description_placeholders"]
     hass.config_entries.options.async_abort(result["flow_id"])
     await hass.async_block_till_done()
+
+
+# --- T11: the boiler module's route, kept for the entries that chose it --------------------
+
+# The class an entry that chose the boiler module stored with each mode, before T11.
+MODULE_CLASS = {"full": "flow_setpoint", "monitor": "read_only"}
+
+
+async def stored_boiler_module(hass: HomeAssistant, entities: dict[str, str], mode: str) -> str:
+    """An entry that chose the boiler's module before T11, with ``mode``: its panels as the
+    options stored them, the route and its class as it had them."""
+    entry_id = await create_entry(hass, entities, "simple", panels=True)
+    await answer_panels(hass, entry_id, "other_entity", mode)
+    entry = hass.config_entries.async_get_entry(entry_id)
+    assert entry is not None
+    boiler = {**entry.options["boiler"], "connection": "boiler_module", "class": MODULE_CLASS[mode]}
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "boiler": boiler})
+    await hass.async_block_till_done()
+    return entry_id
+
+
+async def _first_panel_again(hass: HomeAssistant, entry_id: str, connection: str) -> None:
+    """The first panel opened and answered with ``connection``, the rest as stored; saved — the
+    mode kept, one the route can do, asks nothing more."""
+    result = await open_item(hass, entry_id, "connection")
+    answers = {"connection": connection, "heat_source": "gas", "type": "single"}
+    result = await options_step(hass, result, answers)
+    assert result["type"] is FlowResultType.CREATE_ENTRY, result
+    await hass.async_block_till_done()
+
+
+@pytest.mark.parametrize("mode", ["full", "monitor"])
+async def test_a_stored_boiler_module_reopens_as_another_writable_entity(
+    hass: HomeAssistant, entities: dict[str, str], mode: str
+) -> None:
+    """T11: the form offers one route for an entity the user picks. An entry that chose the
+    boiler's module before is shown as that route, and chosen again it keeps its own: the same
+    stored options — its class by mode among them —, write path, hint and known limits."""
+    import json
+
+    from custom_components.vtherm_smart_boiler.config_flow import connection_path
+
+    entry_id = await stored_boiler_module(hass, entities, mode)
+    entry = hass.config_entries.async_get_entry(entry_id)
+    assert entry is not None
+    before = copy.deepcopy(dict(entry.options))
+    result = await open_item(hass, entry_id, "connection")
+    assert "boiler_module" not in select_options(result, "connection")
+    assert form_default(result, "connection") == "other_entity"
+    hass.config_entries.options.async_abort(result["flow_id"])
+    await _first_panel_again(hass, entry_id, "other_entity")
+    options = dict(entry.options)
+    assert options["boiler"] == before["boiler"]
+    assert options["boiler"]["class"] == MODULE_CLASS[mode]
+    assert connection_path(options) == "entity"
+    result = await open_item(hass, entry_id, "heating")
+    path = Path(__file__).parents[2] / "custom_components/vtherm_smart_boiler/translations/en.json"
+    texts = json.loads(path.read_text(encoding="utf-8"))["selector"]["signal_hint"]["options"]
+    assert result["description_placeholders"]["hint"] == texts["boiler_module"]
+    assert result["description_placeholders"]["known_limits"] == ""
+    hass.config_entries.options.async_abort(result["flow_id"])
+    result = await open_item(hass, entry_id, "mode")
+    assert select_options(result, "control_mode") == ["full", "monitor"]
+    assert form_default(result, "control_mode") == mode
+    hass.config_entries.options.async_abort(result["flow_id"])
+    await hass.async_block_till_done()
+
+
+async def test_a_stored_boiler_module_moves_to_the_route_chosen(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    """T11: another route chosen on the first panel is stored, with its own class."""
+    entry_id = await stored_boiler_module(hass, entities, "monitor")
+    await _first_panel_again(hass, entry_id, "esphome")
+    entry = hass.config_entries.async_get_entry(entry_id)
+    assert entry is not None
+    assert entry.options["boiler"]["connection"] == "esphome"
+    assert entry.options["boiler"]["class"] == "flow_setpoint"
+
+
+async def test_a_stored_boiler_module_without_its_file_is_chosen_again(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    """T10 holds for it: where no checked file gives it, the first panel does not pass it off
+    as another writable entity — it is chosen again; another writable entity chosen is stored
+    as itself, with its own class."""
+    from custom_components.vtherm_smart_boiler.control_config import (
+        connection_abilities,
+        offered_connections,
+        use_device_files,
+    )
+
+    entry_id = await stored_boiler_module(hass, entities, "monitor")
+    kept = {c: connection_abilities(c) for c in offered_connections()}
+    use_device_files({c: a for c, a in kept.items() if a is not None})  # the module's file gone
+    result = await open_item(hass, entry_id, "connection")
+    assert form_default(result, "connection") is None
+    hass.config_entries.options.async_abort(result["flow_id"])
+    await _first_panel_again(hass, entry_id, "other_entity")
+    entry = hass.config_entries.async_get_entry(entry_id)
+    assert entry is not None
+    assert entry.options["boiler"]["connection"] == "other_entity"
+    assert entry.options["boiler"]["class"] == "flow_setpoint"
 
 
 @pytest.mark.parametrize(

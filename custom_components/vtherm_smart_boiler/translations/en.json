@@ -1125,7 +1125,7 @@
         "ems_esp": "EMS-ESP",
         "relay": "Relay (on/off boiler)",
         "boiler_module": "The boiler's Wi-Fi module or the manufacturer's integration",
-        "other_entity": "Another writable entity (advanced)",
+        "other_entity": "Another writable entity, such as the boiler's Wi-Fi module or the manufacturer's integration (advanced)",
         "read_only": "Another integration, read only"
       }
     },

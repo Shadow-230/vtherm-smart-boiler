@@ -1197,11 +1197,15 @@ zapisywać, jak oddaje kocioł i co proponuje urządzenie sterujące:
 | ESPHome OpenTherm | liczbę nastawy i przełącznik grzania, oba trzymane przez ESP | wyłączony przełącznik grzania | wartość, którą podajesz (proponowane) | ESP trzyma ostatnią nastawę i grzanie do restartu, potem bierze swoje wartości startowe ([5.7](#57-esphome-opentherm)) |
 | EMS-ESP | swoją nastawę zasilania, która wygasa, powtarzaną co 30 s | nastawa 0 ([5.8](#58-ems-esp)) | limit czasu urządzenia, 1 minuta (proponowane) | nastawa wygasa w ciągu około minuty: kocioł wraca do własnego ustawienia |
 | Przekaźnik (kocioł wł./wył.) | przekaźnik | przekaźnik wyłączony | jego stan spoczynkowy | przekaźnik zostaje, jak był |
-| Moduł Wi-Fi kotła lub integracja producenta | domyślnie nic: monitorowanie | — | — | — |
-| Inna encja do zapisu (zaawansowane) | to, co wybierasz, z podanym typem zapisu | przełącznik grzania | twój wybór | zależy od urządzenia |
+| Inna encja do zapisu, np. moduł Wi-Fi kotła lub integracja producenta (zaawansowane) | to, co wybierasz, z podanym typem zapisu | przełącznik grzania | twój wybór | zależy od urządzenia |
 | Inna integracja, tylko odczyt | nic | — | — | — |
 
 DIYLess z ESPHome: wybierz ESPHome OpenTherm.
+
+Moduł Wi-Fi kotła i integracja producenta nie mają już osobnego wyboru: wybierz „Inną encję do
+zapisu”. Instalacja, która wcześniej wybrała „Moduł Wi-Fi kotła lub integracja producenta”, działa
+dalej jak dotąd i nie trzeba nic robić. Pierwszy ekran pokazuje ją jako „Inną encję do zapisu”;
+zapisana z tym wyborem, zachowuje swój wcześniejszy.
 
 Wartości w tej tabeli są tymczasowe do przeglądu przed wydaniem (K4). Sterowanie ustawione dla
 innego połączenia jest zablokowane („Ustawione sterowanie nie pasuje do połączenia kotła”).

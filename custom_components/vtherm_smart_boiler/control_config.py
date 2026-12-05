@@ -220,9 +220,10 @@ class Connection(StrEnum):
     write path (the two gateways, another writable entity, the relay); the code's own readings
     stand in where no checked file gives the route (the two gateways, ESPHome, EMS-ESP,
     ``CONNECTION_READINGS``); the relay has forms of its own, and read only asks nothing for
-    control. Every other route — the boiler module's, a new device's — is known by its file
-    alone. The form offers these in this order, each monitoring only while no checked file
-    gives it, and every other route its checked file gives before the last two."""
+    control. Every other route — a new device's — is known by its file alone, and the boiler
+    module's by its file and as another name (``ROUTE_ALIASES``, T11). The form offers these in
+    this order, each monitoring only while no checked file gives it, and every other route its
+    checked file gives before the last two, except another name."""
 
     OPENTHERM_GW = "opentherm_gw"  # Home Assistant's OpenTherm Gateway integration
     OTGW_MQTT = "otgw_mqtt"  # the OTGW firmware over MQTT
@@ -235,6 +236,14 @@ class Connection(StrEnum):
 
 # The catch-alls, last in the form: another writable entity, and read only.
 _LAST_OFFERED = (Connection.OTHER_ENTITY, Connection.READ_ONLY)
+# T11 of the device templates (the owner's decision at stop S2, 2026-12-05): a route the form no
+# longer offers, kept as another name for one it does. The boiler module's route and another
+# writable entity differed only in the class's default, so the form offers the second alone. An
+# entry that stored the first keeps it: its own checked file still gives what it can do — the
+# class by mode among it —, so it runs as before; the first panel shows it as the route it names.
+ROUTE_ALIASES: Mapping[str, Connection] = MappingProxyType(
+    {"boiler_module": Connection.OTHER_ENTITY}
+)
 
 
 class ControlMode(StrEnum):
@@ -722,11 +731,25 @@ def offered_connections() -> tuple[str, ...]:
     """The connections the setup's first panel offers (T10): the routes the code names
     (``Connection``), in its order — each monitoring only while no checked file gives it, as
     before —, and every route the run's checked device files give that the code does not name,
-    by its id, before the catch-alls: a new device is its file and its translated name."""
+    by its id, before the catch-alls: a new device is its file and its translated name. Never
+    a route kept as another name (T11)."""
     named = {connection.value for connection in Connection}
     first = [c.value for c in Connection if c not in _LAST_OFFERED]
-    by_file = sorted(route for route in _FROM_FILES if route not in named)
+    by_file = sorted(
+        route for route in _FROM_FILES if route not in named and route not in ROUTE_ALIASES
+    )
     return (*first, *by_file, *(c.value for c in _LAST_OFFERED))
+
+
+def shown_as(route: str) -> str:
+    """The route the first panel shows a stored one as (T11): a route kept as another name, as
+    the route it names while its own checked file gives it — chosen again, it stays as stored;
+    one no checked file gives is chosen again, as any other (T10). Every other route as
+    itself."""
+    target = ROUTE_ALIASES.get(route)
+    if target is None or connection_abilities(route) is None:
+        return route
+    return target.value
 
 
 def connection_abilities(connection: str) -> ConnectionAbilities | None:
