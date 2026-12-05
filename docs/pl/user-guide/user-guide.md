@@ -1257,7 +1257,8 @@ Wybierasz też **sposób oddania sterowania**:
 
 Formularz pokazuje pola danego sposobu dopiero po jego wybraniu, a typ zapisu przełącznika
 grzania dopiero po wybraniu przełącznika; typu zapisu, który ustala połączenie (ESPHome, nastawa
-EMS-ESP), nie pyta. Wartość, której pole zniknęło, zostaje taka, jak była.
+EMS-ESP), nie pyta: wtyczka używa typu urządzenia, cokolwiek zapisano wcześniej. Każda inna
+wartość, której pole zniknęło, zostaje taka, jak była.
 
 #### OpenTherm Gateway
 

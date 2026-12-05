@@ -96,6 +96,18 @@ are GitHub pre-releases.
 - The card **Boiler: status** in the card picker says "whether control is on", not "the Control
   switch": control is switched in the plugin's settings.
 
+### Fixed
+
+- **A write type the connection fixes now wins over one saved before.** Switched from "another
+  entity" to EMS-ESP, an installation kept the setpoint's write type saved earlier — for example
+  "held" — although EMS-ESP's setpoint lapses and the form no longer asks it. Control then sent
+  the setpoint only every 5 minutes while EMS-ESP drops it after about one, so the boiler went
+  back to its own setpoint in between, and the hand-back by timeout was refused. Control now uses
+  the type the device fixes (EMS-ESP's setpoint, ESPHome's setpoint and heating switch) at once,
+  without a save, and the next save stores it. A type the device does not fix stays as saved.
+  Where a saved choice no longer fits the device's type — a hand-back by timeout on ESPHome,
+  whose values are held — control is blocked and says why, as when the choice is made.
+
 ## [0.2.3-beta.4] — 2026-12-04 — beta
 
 The fourth beta: the settings and the Boiler page after the owner's look at the beta — plainer

@@ -581,10 +581,10 @@ def test_another_device_stops_heating_by_its_own_setpoint_where_its_file_says(
 ) -> None:
     """T6: a device whose file says its own low setpoint stops heating, and that it falls back
     by itself, controls without a heating switch — only with its setpoint declared expiring
-    (decision 11's rule, the code's). With the shipped file it needs a heating switch."""
+    (decision 11's rule, the code's). With the shipped file it needs a heating switch. The file
+    here does not fix the setpoint's type: one it fixes wins over the one declared (T5)."""
     assert "no_heating_switch" in config_blockers(_control(Connection.OTHER_ENTITY), _INSTALLATION)
-    setpoint = {"write_type": "expiring", "fixed": True, "expires_after_s": 60,
-                "repeat_every_s": 30}  # fmt: skip
+    setpoint = {"write_type": "expiring", "expires_after_s": 60, "repeat_every_s": 30}
     ch = {"write_type": "unknown", "off_method": "setpoint", "off_setpoint_c": 3,
           "falls_back_s": 60}  # fmt: skip
     use_changed_file(
@@ -800,13 +800,23 @@ def test_the_gateways_repeat_as_their_file_says(connection: Connection) -> None:
 
 
 def test_an_entitys_repeat_follows_its_file_only_for_the_type_it_gives() -> None:
-    """T7: EMS-ESP's lapsing setpoint repeats every ``repeat_every_s`` of its file; a value
-    written as another type than the file gives it — the user declared it — repeats as the code
-    says, and so does one the file gives no repeat (ESPHome's held values)."""
+    """T7: EMS-ESP's lapsing setpoint repeats every ``repeat_every_s`` of its file — a "held"
+    stored earlier too, as the file fixes the type (T5); a value written as another type than
+    the file gives it — the user declared it, where the file does not fix it — repeats as the
+    code says, and so does one the file gives no repeat (ESPHome's held values)."""
     assert _control(Connection.EMS_ESP).loop.setpoint_guard.keepalive_s == KEEPALIVE_S
     use_changed_file("ems_esp.yaml", set_at("behaviour.setpoint.repeat_every_s", 20))
     lapsing = _control(Connection.EMS_ESP).loop.setpoint_guard
     assert (lapsing.keepalive_s, lapsing.refresh_s) == (20.0, HELD_REFRESH_S)
+    stored = _control(Connection.EMS_ESP, write_type="held").loop.setpoint_guard
+    assert (stored.write_type, stored.keepalive_s) == (WriteType.EXPIRING, 20.0)
+    use_changed_file(
+        "ems_esp.yaml",
+        lambda data: (
+            set_at("behaviour.setpoint.repeat_every_s", 20)(data),
+            set_at("behaviour.setpoint.fixed", None)(data),
+        ),
+    )
     held = _control(Connection.EMS_ESP, write_type="held").loop.setpoint_guard
     assert (held.keepalive_s, held.refresh_s) == (KEEPALIVE_S, HELD_REFRESH_S)
     esphome = _control(

@@ -765,6 +765,19 @@ def connection_form(connection: Connection) -> ConnectionForm | None:
     return None if abilities is None else abilities.form
 
 
+def connection_fixed_write_types(connection: Connection | None) -> dict[str, WriteType]:
+    """The write types the connection's checked device file fixes (T5, ``ConnectionForm.fixed``):
+    ESPHome holds its setpoint and heating switch, EMS-ESP's setpoint lapses. The form never asks
+    them, so they win over any type stored — one kept from another connection, or saved before
+    the file fixed it —, in what control runs with and in what the next save stores. None where
+    the connection fixes none or no checked file gives it: a type stored stays as it is."""
+    form = None if connection is None else connection_form(connection)
+    if form is None:
+        return {}
+    types = {"write_type": form.write_type, "ch_write_type": form.ch_write_type}
+    return {key: types[key] for key in form.fixed}
+
+
 def safety_for(connection: Connection | None, path: object) -> ConnectionSafety:
     """The safety layer control runs with through the stored write path ``path`` (T6): the
     connection's checked device file's, where its route writes through that path; else the
@@ -1764,8 +1777,14 @@ def parse_control(
         write_type = writing.write_type
         ch_write_type = writing.ch_write_type
     else:
-        write_type = WriteType(data.get("write_type", WriteType.UNKNOWN))
-        ch_write_type = WriteType(data.get("ch_write_type", WriteType.UNKNOWN))
+        # A type the connection's device file fixes wins over the one stored (T5): the form never
+        # asks it, so one stored under another connection would run on (J4's N9: EMS-ESP's
+        # lapsing setpoint run as held).
+        fixed = connection_fixed_write_types(connection)
+        write_type, ch_write_type = (
+            fixed[key] if key in fixed else WriteType(data.get(key, WriteType.UNKNOWN))
+            for key in ("write_type", "ch_write_type")
+        )
     # How "off" is written (T6): with the gateway's flag, or a heating switch picked and declared
     # expiring or held — else as a low setpoint.
     switches = safety.off_method == GATEWAY_FLAG or (
@@ -2333,12 +2352,14 @@ def heating_writes(data: Mapping[str, Any], connection: Connection | None = None
     """Whether stored control options switch heating with a heating switch — a gateway always,
     with its flag (CH); the entity path with a heating switch declared expiring or held —
     rather than sending "off" as a low setpoint. A write type this version does not know counts
-    as none. The relay switches heating itself (X8). How "off" is written is the safety layer
-    of ``connection`` through the stored path (``safety_for``, T6)."""
+    as none; one the connection's file fixes wins over the one stored (T5). The relay switches
+    heating itself (X8). How "off" is written is the safety layer of ``connection`` through the
+    stored path (``safety_for``, T6)."""
     if safety_for(connection, data.get("write_path")).off_method in (GATEWAY_FLAG, RELAY_OFF):
         return True
+    fixed = connection_fixed_write_types(connection).get("ch_write_type")
     try:
-        ch_write_type = WriteType(data.get("ch_write_type") or WriteType.UNKNOWN)
+        ch_write_type = fixed or WriteType(data.get("ch_write_type") or WriteType.UNKNOWN)
     except ValueError:
         return False
     return bool(data.get("ch_entity")) and ch_write_type in WRITABLE_TYPES

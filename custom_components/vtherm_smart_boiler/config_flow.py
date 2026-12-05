@@ -142,6 +142,7 @@ from .control_config import (
     WritePath,
     boiler_class_for,
     config_blockers,
+    connection_fixed_write_types,
     connection_form,
     connection_modes,
     connection_suggested_by,
@@ -2267,11 +2268,11 @@ _HAND_BACK_FIELDS: Mapping[str, tuple[str, ...]] = {
 
 def fixed_write_types(options: Mapping[str, Any]) -> dict[str, str]:
     """The write types the connection fixes (I8, decision H1), as its device file says (T5):
-    ESPHome holds the setpoint and the heating switch, EMS-ESP's setpoint lapses. Not asked; a
-    value stored earlier is kept."""
-    form = _entity_form(options)
-    types = {"write_type": form.write_type, "ch_write_type": form.ch_write_type}
-    return {key: types[key].value for key in form.fixed}
+    ESPHome holds the setpoint and the heating switch, EMS-ESP's setpoint lapses. Not asked; the
+    device's type wins over a value stored earlier — one kept from another connection —, as
+    control runs with it."""
+    fixed = connection_fixed_write_types(stored_connection(options))
+    return {key: value.value for key, value in fixed.items()}
 
 
 def entity_form_fields(options: Mapping[str, Any], answers: Mapping[str, Any]) -> set[str]:
@@ -2764,13 +2765,12 @@ def _gateway_topology(raw: object) -> bool:
 
 def apply_control_details(options: dict[str, Any], user_input: dict[str, Any]) -> None:
     """The writable-entity step's answers: each field shown as answered, a hidden one as
-    stored (I8, decision A3) — a write type the connection fixes its value where none is
-    stored; the device's timeout only with the timeout method."""
+    stored (I8, decision A3) — but a write type the connection fixes, its value over any stored
+    (another connection's); the device's timeout only with the timeout method."""
     control = dict(options.get(CONTROL, {}))
     shown = {str(marker) for marker in control_entity_schema(options, user_input).schema}
     _set_or_drop(control, user_input, tuple(k for k in TARGET_KEYS if k in shown))
-    for key, value in fixed_write_types(options).items():
-        control.setdefault(key, value)
+    control |= fixed_write_types(options)
     if control.get("hand_back") != HandBack.TIMEOUT:
         control.pop(HAND_BACK_TIMEOUT, None)
     for tick in (OWN_ROOM_CONTROLLER, *CONFIRMATION_BLOCKERS):
@@ -4335,10 +4335,9 @@ class _ControlSteps(_Steps):
         if user_input is not None:
             shown = entity_form_fields(self.options, self._entity_draft or {})
             self._entity_draft = dict(user_input)
-            # A write type the connection fixes is judged as it stands: stored, else fixed.
-            stored = _mapping(self.options.get(CONTROL))
-            fixed = {k: stored.get(k, v) for k, v in fixed_write_types(self.options).items()}
-            user_input = {**fixed, **user_input}
+            # A write type the connection fixes is judged as the device fixes it, whatever is
+            # stored: it is not asked, and the save stores it.
+            user_input = {**user_input, **fixed_write_types(self.options)}
             grid = read_grid(self.hass, user_input["setpoint_entity"])
             found = (
                 entity_errors(self.hass, user_input, TARGET_ENTITY_FIELDS)

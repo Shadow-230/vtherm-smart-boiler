@@ -1205,7 +1205,8 @@ You also pick the **hand-back method**:
 
 The form shows a method's own fields once the method is picked, and the heating switch's write
 type once a heating switch is picked; a write type the connection fixes (ESPHome's, EMS-ESP's
-setpoint) is not asked. A value no longer shown is kept as it was.
+setpoint) is not asked: the plugin uses the device's, whatever was saved before. Any other value
+no longer shown is kept as it was.
 
 #### The OpenTherm Gateway
 
