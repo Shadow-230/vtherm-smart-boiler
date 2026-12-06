@@ -515,6 +515,21 @@ describe("the Overview over a range", () => {
     expect(bindings(shown, ".live")).toEqual([false, false]);
   });
 
+  it("gives the schematic and the curve a row each (the owner, 2026-12-06)", () => {
+    const { overview } = overviewWith(LAST_24H);
+    overview.parts = ["status", "schematic", "curve", "timeline", "modulation"];
+    overview.willUpdate(new Map());
+    const page = drawn(overview.render());
+    const schematic = page.indexOf("<vtherm-smart-boiler-schematic");
+    const curve = page.indexOf("<vtherm-smart-boiler-curve");
+    const row = (at: number) => page.lastIndexOf('<div class="row single">', at);
+    expect(schematic).toBeGreaterThan(0);
+    expect(curve).toBeGreaterThan(schematic);
+    // Each in a full-width row of its own: the curve's row starts after the schematic.
+    expect(row(schematic)).toBeGreaterThanOrEqual(0);
+    expect(row(curve)).toBeGreaterThan(schematic);
+  });
+
   it("gives a card on a dashboard no picker: it keeps the last 24 h", () => {
     const { overview } = overviewWith(LAST_24H);
     overview.parts = ["timeline"];

@@ -1,6 +1,6 @@
 // The overview (docs/en/development/plans/plan-0.2-i10.md, I10.3): the status with its reasons
-// and whether control is on, the tiles — VT's thresholds among them (I14.12) —, the schematic
-// beside the curve, the burner's modulation, and the last 24 h, whose scrubber shows any moment of
+// and whether control is on, the tiles — VT's thresholds among them (I14.12) —, the schematic,
+// then the curve in a row of its own (the owner, 2026-12-06), the burner's modulation, and the last 24 h, whose scrubber shows any moment of
 // the day in every part above. I18.3: on the page, the modulation and the chart follow the page's
 // time range, picked just above them — under the schematic and the curve, so it plainly governs
 // both (the owner, 2026-12-05); a card on a dashboard keeps the last 24 h.
@@ -273,22 +273,14 @@ export class SmartBoilerOverview extends LitElement {
     const heading = rangeHeading(this.range, this.language, (key, values) => this.t(key, values));
     return html`
       ${part("status") ? this.statusPart(status, control, tiles, replay, canChange, hint) : nothing}
-      ${schematic || curve
-        ? html`<div class="row ${schematic && curve ? "" : "single"}">
-            ${schematic
-              ? html`<vtherm-smart-boiler-schematic
-                  class="wide"
-                  .hass=${shown}
-                  .installation=${this.installation}
-                ></vtherm-smart-boiler-schematic>`
-              : nothing}
-            ${curve
-              ? html`<vtherm-smart-boiler-curve
-                  class="side"
-                  .hass=${shown}
-                  .installation=${this.installation}
-                ></vtherm-smart-boiler-curve>`
-              : nothing}
+      ${schematic
+        ? html`<div class="row single">
+            <vtherm-smart-boiler-schematic .hass=${shown} .installation=${this.installation}></vtherm-smart-boiler-schematic>
+          </div>`
+        : nothing}
+      ${curve
+        ? html`<div class="row single">
+            <vtherm-smart-boiler-curve .hass=${shown} .installation=${this.installation}></vtherm-smart-boiler-curve>
           </div>`
         : nothing}
       ${this.picker && HISTORY_PARTS.some(part)
@@ -544,15 +536,8 @@ export class SmartBoilerOverview extends LitElement {
       gap: 16px;
       align-items: flex-start;
     }
-    .wide {
-      flex: 999 1 640px;
-      min-width: 0;
-    }
     .row.single > * {
       flex: 1 1 100%;
-    }
-    .side {
-      flex: 1 1 360px;
       min-width: 0;
     }
     .tiles {

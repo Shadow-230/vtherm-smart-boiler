@@ -48,6 +48,9 @@ are GitHub pre-releases.
 
 ### Changed
 
+- **The heating curve has a row of its own on the Overview,** under the installation, which now
+  takes the whole width. On a wide screen the curve card shows the chart and its figures side by
+  side; on a narrow one, one under the other.
 - **"Suggested lowest water temperature" is now "Minimum flow temperature for mild weather"**,
   the makers' term. It is the flow temperature below which the radiators cannot take the boiler's
   minimum output, so on mild days the boiler keeps stopping and starting — a value to consider for
