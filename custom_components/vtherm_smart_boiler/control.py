@@ -2151,7 +2151,8 @@ class ControlUnit:
         zones = self._coordinator.link.zones()
         self._coordinator.record_rooms(zones, now)  # the rooms' history (I12.7b)
         snapshot = self._coordinator.transport.snapshot(now)
-        dhw = self._coordinator.dhw_now(snapshot)
+        # I19.3: hot water as control judges a draw — a run too long to be one is none.
+        dhw = self._coordinator.draw_now(snapshot)
         if dhw:
             self._dhw_seen_at = now  # a draw keeps a third value from being judged (W6)
         self._watch_external(now)  # another controller switching it off steps aside at once
@@ -3345,7 +3346,7 @@ class ControlUnit:
             target_ready=self._target_ready(),
             read_back_known=self._read_back_known(),
             flame=snapshot.flag(Signal.FLAME, coordinator.max_age(Signal.FLAME)),
-            dhw=coordinator.dhw_now(snapshot),
+            dhw=coordinator.draw_now(snapshot),  # I19.3
             outdoor_sensor=sensor,
             outdoor_weather=weather,
             outdoor_day_mean=day,
@@ -3873,8 +3874,9 @@ class ControlUnit:
                 self._taken_by_other(target)
 
     def _note_hot_water(self, now: float) -> bool | None:
-        """Hot water now (``None``: unknown), and when it last ran."""
-        dhw = self._coordinator.dhw_now(self._coordinator.transport.snapshot(now))
+        """Hot water now as control judges a draw (``None``: unknown; I19.3), and when it last
+        ran."""
+        dhw = self._coordinator.draw_now(self._coordinator.transport.snapshot(now))
         if dhw:
             self._dhw_seen_at = now
         return dhw

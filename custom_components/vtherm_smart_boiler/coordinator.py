@@ -244,6 +244,7 @@ from .core.starts import (
     starts_why,
 )
 from .core.stops import StopsLook, keep_calling_why, look_at_stops
+from .core.stuck_draw import STUCK_DRAW_S, DrawHistory, DrawSeen, judge_draw, still_warned
 from .core.supply import circuit_return, circuit_supply
 from .core.why import Why
 from .core.zone_call import VtThresholds, ZoneCallView, zone_call
@@ -311,6 +312,11 @@ REPEATABLE_SIGNALS = frozenset(
     }
 )
 LOWEST_WATER_ISSUE = "lowest_water_suggestion"
+# I19.3: a draw read for longer than ``STUCK_DRAW_S`` without a break — "hot water active" stuck
+# on, or the flame on while "heating active" reads off — is no draw for control; a warning, not
+# fixable, names the signal until it does the other thing once (``core.stuck_draw``).
+DHW_STUCK_ISSUE = "hot_water_signal_stuck"
+HEATING_STUCK_ISSUE = "heating_signal_stuck_off"
 # I13.5: the hot-water self-check's information issue, while the gas classed as hot water follows
 # the outdoor temperature (``core.dhw_check``).
 DHW_SPLIT_ISSUE = "dhw_split_suspect"
@@ -599,6 +605,8 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         self._fault_since: dict[Signal, float | None] = {}
         self._notices: dict[str, Notice] = {}
         self._notice_shown: dict[str, dict[str, str] | None] = {}
+        # I19.3: the stuck signals' warnings shown (live only: a restart judges afresh).
+        self._stuck_warned: dict[str, bool] = {}
         self._analysing = False
         # A lasting failure of a periodic job is logged once, with its trace, and its end once.
         self._failing: set[str] = set()
@@ -788,6 +796,8 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             ESPHOME_REPEATS_ISSUE,
             POWER_LIMIT_ISSUE,
             DHW_SPLIT_ISSUE,
+            DHW_STUCK_ISSUE,
+            HEATING_STUCK_ISSUE,
         ):
             ir.async_delete_issue(self.hass, DOMAIN, f"{key}_{self.config_entry.entry_id}")
         self._no_zone_issue = None
@@ -2179,6 +2189,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         config = self.config
         snapshot = self.transport.snapshot(now)
         self._observe_rhythms(snapshot)
+        self._warn_stuck_draws(snapshot)
         health = check_signals(snapshot, self.freshness_limits())
         mapped = frozenset(config.signals)
         has_rates = self._has_rates()
@@ -2542,17 +2553,54 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
     def dhw_now(self, snapshot: BoilerSnapshot) -> bool | None:
         """DHW running now: its own signal, else flame on without heating demand from the CH
         signal; otherwise unknown. Each flag is read by its own age limit, for the monitor and
-        control alike (one freshness rule, X2): a stale one is unknown."""
+        control alike (one freshness rule, X2): a stale one is unknown. Control judges a draw by
+        ``draw_now``."""
+        return self._draw(snapshot, judged=False).dhw
+
+    def draw_now(self, snapshot: BoilerSnapshot) -> bool | None:
+        """I19.3: hot water now as control judges a draw — the guards, the hand-back's watch, "no
+        sign the boiler heats" and the comfort correction: as ``dhw_now``, but a run read on for
+        longer than ``STUCK_DRAW_S`` without a break is no draw (``core.stuck_draw``)."""
+        return self._draw(snapshot, judged=True).dhw
+
+    def _draw(self, snapshot: BoilerSnapshot, *, judged: bool) -> DrawSeen:
+        """Hot water now (``core.stuck_draw.judge_draw``); ``judged``: with the history that
+        tells a run too long to be a draw."""
         if not self.config.monitor.monitor.has_dhw:
-            return False  # declared: the boiler heats no hot water
-        dhw = snapshot.flag(Signal.DHW_ACTIVE, self._max_age(Signal.DHW_ACTIVE))
-        if dhw is not None:
-            return dhw
-        flame = snapshot.flag(Signal.FLAME, self._max_age(Signal.FLAME))
-        ch = snapshot.flag(Signal.CH_ACTIVE, self._max_age(Signal.CH_ACTIVE))
-        if flame is True and ch is False:
-            return True
-        return None
+            return DrawSeen(False)  # declared: the boiler heats no hot water
+        history = self.history
+        return judge_draw(
+            snapshot.flag(Signal.DHW_ACTIVE, self._max_age(Signal.DHW_ACTIVE)),
+            snapshot.flag(Signal.FLAME, self._max_age(Signal.FLAME)),
+            snapshot.flag(Signal.CH_ACTIVE, self._max_age(Signal.CH_ACTIVE)),
+            snapshot.t,
+            DrawHistory(
+                history.signal(Signal.DHW_ACTIVE),
+                history.signal(Signal.FLAME),
+                history.signal(Signal.CH_ACTIVE),
+            )
+            if judged
+            else None,
+        )
+
+    def _warn_stuck_draws(self, snapshot: BoilerSnapshot) -> None:
+        """I19.3: a warning naming "hot water active" read on, or "heating active" read off
+        while the flame burns, for longer than ``STUCK_DRAW_S`` without a break — kept until
+        the signal does the other thing once (``core.stuck_draw.still_warned``)."""
+        seen = self._draw(snapshot, judged=True)
+        hours = f"{STUCK_DRAW_S / HOUR:g}"
+        for key, signal, stuck, clears_on in (
+            (DHW_STUCK_ISSUE, Signal.DHW_ACTIVE, seen.signal_stuck, False),
+            (HEATING_STUCK_ISSUE, Signal.CH_ACTIVE, seen.heating_stuck, True),
+        ):
+            entity = self.config.signals.get(signal)
+            reading = snapshot.flag(signal, self._max_age(signal))
+            warned = entity is not None and still_warned(
+                self._stuck_warned.get(key, False), stuck, reading, clears_on
+            )
+            self._stuck_warned[key] = warned
+            shown = {"entity": self._entity_name(entity), "hours": hours} if entity else None
+            self._show_notice(key, warned, shown)
 
     def _current_alarms(
         self, snapshot: BoilerSnapshot, now: float, zones: list[ZoneState]

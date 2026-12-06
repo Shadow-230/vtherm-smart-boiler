@@ -3479,6 +3479,14 @@
       "title": "ESPHome sensors do not repeat unchanged values",
       "description": "{entity} sent no unchanged value in six hours, so a steady value cannot be told from a frozen one, and these sensors are judged only by whether they are available. Add force_update: true to them in the ESP's configuration."
     },
+    "hot_water_signal_stuck": {
+      "title": "Hot water active has been on for hours",
+      "description": "{entity} has read on without a break for over {hours} hours. Real hot water runs much shorter: a full 200-litre tank charges in about half an hour. It is likely “Hot water enabled” picked as “Hot water (DHW) active”, or a stuck sensor. Until it reads off, control no longer takes it for hot water: it checks again what the boiler shows, and the comfort correction moves again. Pick the boiler's own “hot water active” under Hot water in the plugin's settings."
+    },
+    "heating_signal_stuck_off": {
+      "title": "Heating active stays off while the boiler burns",
+      "description": "The flame has burnt for over {hours} hours without a break while {entity} read off, with no hot-water signal to tell. Hot water does not run that long, so the boiler likely heats the rooms: the entity is likely not the boiler's “heating active” — a signal the boiler does not send — or a stuck sensor. Until it reads on, control no longer takes such a long burn for hot water. Check “Heating active” under Heating in the plugin's settings, or clear it."
+    },
     "curve_too_low": {
       "title": "The heating curve looks too low for {zones}",
       "description": "For three hours most rooms ({zones}) have stayed below their setpoints with valves fully open, and the comfort correction climbs no further (at most {limit}, and {correction_day} it may rise in a day). Raise the heating curve on the Boiler page first; then check for radiators too small and rooms that lose heat (a window, leaks)."

@@ -344,6 +344,14 @@ the controller asks for: nothing to the boiler's persistent memory, a write-rate
 where a value expires. They judge the read-back and sort a change the plugin did not make into a
 lost command, a value ignored from the start, a clipped value or another controller.
 
+**Hot water for control (`core/stuck_draw.py`, `judge_draw`).** While hot water runs, the guards,
+the hand-back's watch and "no sign the boiler heats" judge nothing, and the comfort correction
+waits. Control reads hot water through `draw_now`: as the monitor's `dhw_now` — "hot water
+active", else the flame on while "heating active" is off —, but a run read on for over 2 h without
+a break (`STUCK_DRAW_S`; an unknown stretch is no break, a reading off ends it), its start from the
+history, is no draw. A warning names the signal (`hot_water_signal_stuck`,
+`heating_signal_stuck_off`) until it does the other thing once.
+
 **Relay (`core/relay.py`).** An on/off boiler switched by a relay: what is written to it, what
 its reported state means, and whether the boiler shows that it heats.
 

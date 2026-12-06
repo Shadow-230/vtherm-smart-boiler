@@ -3479,6 +3479,14 @@
       "title": "Czujniki ESPHome nie powtarzają niezmienionych wartości",
       "description": "{entity} nie wysłał niezmienionej wartości przez sześć godzin, więc stałej wartości nie da się odróżnić od zamrożonej, a te czujniki są oceniane tylko po tym, czy są dostępne. Dodaj im force_update: true w konfiguracji ESP."
     },
+    "hot_water_signal_stuck": {
+      "title": "C.w.u. aktywna jest włączona od godzin",
+      "description": "{entity} pokazuje włączenie bez przerwy od ponad {hours} godzin. Prawdziwa ciepła woda trwa dużo krócej: pełny zasobnik 200 litrów nagrzewa się w około pół godziny. To pewnie „Ciepła woda włączona” wybrana jako „Ciepła woda użytkowa (c.w.u.) aktywna” albo zawieszony czujnik. Dopóki nie pokaże wyłączenia, sterowanie nie bierze tego za ciepłą wodę: znowu sprawdza, co pokazuje kocioł, a korekta komfortu znowu się zmienia. Wybierz własny sygnał kotła „c.w.u. aktywna” w ustawieniach wtyczki, w części Ciepła woda."
+    },
+    "heating_signal_stuck_off": {
+      "title": "C.o. aktywne pozostaje wyłączone, choć kocioł pali",
+      "description": "Płomień pali się bez przerwy od ponad {hours} godzin, a {entity} pokazuje wyłączenie i żaden sygnał ciepłej wody tego nie wyjaśnia. Ciepła woda nie trwa tak długo, więc kocioł pewnie grzeje pokoje: ta encja to pewnie nie „c.o. aktywne” kotła — sygnał, którego kocioł nie wysyła — albo zawieszony czujnik. Dopóki nie pokaże włączenia, sterowanie nie bierze tak długiego palenia za ciepłą wodę. Sprawdź „C.o. aktywne” w części Ogrzewanie w ustawieniach wtyczki albo je wyczyść."
+    },
     "curve_too_low": {
       "title": "Krzywa grzewcza wygląda na za niską dla: {zones}",
       "description": "Od trzech godzin większość pokoi ({zones}) zostaje poniżej nastaw przy w pełni otwartych zaworach, a korekta komfortu nie rośnie już dalej (najwyżej {limit}, a w ciągu doby może wzrosnąć o {correction_day}). Najpierw podnieś krzywą grzewczą na stronie Kocioł; potem sprawdź, czy grzejniki nie są za małe i czy pokoje nie tracą ciepła (okno, nieszczelności)."
