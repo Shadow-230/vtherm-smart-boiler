@@ -249,7 +249,8 @@ boilers use OpenTherm IDs 16 and 24 (the thermostat-like mode).
   2026-12-03); I15, I16 and I17 released as 0.2.3-beta.4
 - 0.2, step I18 — `docs/en/development/plans/plan-0.2-i18.md`: time ranges on the Burner tab and
   the Overview — the last 24 h, today, yesterday, 7 days and a range of one's own within 8 days,
-  bars day by day over several days (the owner's decisions of 2026-12-05)
+  bars day by day over several days (the owner's decisions of 2026-12-05); released as
+  0.2.3-beta.5 with the device templates T3–T11
 - Device templates, the first plan — `docs/en/development/plans/plan-device-templates.md`: one
   parameter file per boiler device, after the first release (the user's decisions of 2026-11-22);
   replaced by the plan below

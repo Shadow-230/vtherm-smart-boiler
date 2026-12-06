@@ -4,7 +4,7 @@
 
 Status: current.
 
-> **Beta, for testing.** 0.2.3-beta.4 is the fourth public beta. Its control has run only
+> **Beta, for testing.** 0.2.3-beta.5 is the fifth public beta. Its control has run only
 > against a simulated boiler, not yet on a real one. Control is experimental and stays off until
 > you switch it on. Use it only on a heating system you can watch, and report what you see.
 
@@ -70,7 +70,7 @@ while the boiler gives no heat, the plugin has one sensor, **Gives no heat** (se
 
 ## 2. Installation
 
-The versions so far are **betas**, pre-releases on GitHub; the newest is 0.2.3-beta.4. Home Assistant offers a
+The versions so far are **betas**, pre-releases on GitHub; the newest is 0.2.3-beta.5. Home Assistant offers a
 pre-release only once you switch pre-releases on for this repository. Later betas are `-beta.2`,
 `-beta.3` and so on, then the release candidates `-rc.1` and so on, then the release `0.2.3`.
 
@@ -83,7 +83,7 @@ pre-release only once you switch pre-releases on for this repository. Later beta
 3. Switch pre-releases on: Settings → Devices & services → **Marketplace** → this repository's
    device → **Pre-release**. The entity is disabled at first: enable it, then turn the switch on.
 4. On the repository's page, open the menu (three dots, upper right) → **Install another
-   version** and pick `v0.2.3-beta.4`.
+   version** and pick `v0.2.3-beta.5`.
 5. Restart Home Assistant.
 
 **Home Assistant 2026.10 and earlier (HACS)**
@@ -94,7 +94,7 @@ pre-release only once you switch pre-releases on for this repository. Later beta
 3. Switch pre-releases on: Settings → Devices & services → **HACS** → this repository's device →
    its pre-release switch. The entity is disabled at first: enable it, then turn the switch on.
 4. Open the repository again, select **Redownload**, and under **Need a different version?** pick
-   `v0.2.3-beta.4`.
+   `v0.2.3-beta.5`.
 5. Restart Home Assistant.
 
 Why install first and pick the version after: until there is a regular release, the first install
@@ -118,6 +118,13 @@ water-temperature control waits for your answer. A flue-gas warning you set your
 repair "Check your flue-gas warning: its default changed" once; one still at the old 85 °C moves
 to 90 °C by itself.
 
+**Updating from 0.2.3-beta.4:** reload the browser page after the update (a Boiler page left open
+says so itself). The Boiler page in the sidebar is a setting now — **General**, **Boiler page in the
+sidebar** —; your choice is kept. "The boiler's Wi-Fi module or the maker's integration" is merged
+into **Another writable entity**; a setup that chose it keeps working. A write type your device
+fixes wins over one saved before: an ESPHome setup with the hand-back by timeout is blocked with its
+reason, so pick the hand-back by value or by switch. The release's notes list the rest.
+
 **Updating from 0.2.3-beta.3:** the settings are regrouped — the boiler's signals in panels
 (Heating, Hot water, Faults and safety, Gas and power, the wired thermostat), the level of detail
 first; nothing you stored moves. The freshness limits' form and the Boiler page's sidebar
@@ -130,7 +137,7 @@ its new ones. VT's "off" is followed after 2 minutes. The release's notes list t
 **Restart after installing**, even where Home Assistant does not ask for it: VT finds the plugin
 only when its thermostats start.
 
-**Manual installation:** download `vtherm_smart_boiler.zip` from the release `v0.2.3-beta.4` on
+**Manual installation:** download `vtherm_smart_boiler.zip` from the release `v0.2.3-beta.5` on
 the [releases page](https://github.com/Shadow-230/vtherm-smart-boiler/releases) and unpack it into
 a new folder `custom_components/vtherm_smart_boiler/` in your Home Assistant configuration, then
 restart Home Assistant. Updates are then up to you.

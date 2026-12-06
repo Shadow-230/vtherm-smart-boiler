@@ -250,7 +250,8 @@ kotły używają identyfikatorów OpenTherm 16 i 24 (tryb „jak termostat”).
   właściciela z 2026-12-03); I15, I16 i I17 wydane jako 0.2.3-beta.4
 - 0.2, krok I18 — `docs/en/development/plans/plan-0.2-i18.md`: zakresy czasu w zakładce Palnik i
   w Przeglądzie — ostatnie 24 h, dziś, wczoraj, 7 dni i własny zakres w obrębie 8 dni, przy kilku
-  dniach słupki dzień po dniu (decyzje właściciela z 2026-12-05)
+  dniach słupki dzień po dniu (decyzje właściciela z 2026-12-05); wydane jako 0.2.3-beta.5 razem
+  z szablonami urządzeń T3–T11
 - Szablony urządzeń, pierwszy plan — `docs/en/development/plans/plan-device-templates.md`: jeden
   plik parametrów na urządzenie kotła, po pierwszym wydaniu (decyzje użytkownika z 2026-11-22);
   zastąpiony planem poniżej
