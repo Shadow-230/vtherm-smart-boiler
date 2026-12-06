@@ -40,6 +40,10 @@ from .test_setup import entry_for, setup
 
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
 
+# I19.7: a window's save after the options were saved elsewhere stores nothing of its copy; the
+# control switch it applied all the same is told.
+SWITCHED = "changed_meanwhile_switched"
+
 
 def shown(form: dict[str, Any]) -> dict[str, Any]:
     """The values a form shows: each field's default."""
@@ -464,9 +468,12 @@ def store_wish(rig: Rig) -> object:
     return rig.storage[f"vtherm_smart_boiler.{rig.entry.entry_id}.control"]["data"]["enabled"]
 
 
-async def switch_off_by(rig: Rig, by: str, form: dict[str, Any] | None = None) -> None:
+async def switch_off_by(
+    rig: Rig, by: str, form: dict[str, Any] | None = None, *, saved_since: bool = False
+) -> None:
     """Control switched off in the settings — through ``form``, the control mode's form shown
-    earlier — or by an automation."""
+    earlier — or by an automation. ``saved_since``: the options were saved since ``form``'s
+    window opened, so its save stores nothing of its copy (I19.7); off is still applied."""
     if by == "action":
         await set_control(rig, False)
         return
@@ -474,7 +481,10 @@ async def switch_off_by(rig: Rig, by: str, form: dict[str, Any] | None = None) -
     options = rig.hass.config_entries.options
     menu = await options.async_configure(form["flow_id"], {**shown(form), "control_on": False})
     done = await options.async_configure(menu["flow_id"], {"next_step_id": "save"})
-    assert done["type"] is FlowResultType.CREATE_ENTRY
+    if saved_since:
+        assert (done["type"], done["reason"]) == (FlowResultType.ABORT, SWITCHED)
+    else:
+        assert done["type"] is FlowResultType.CREATE_ENTRY
 
 
 @pytest.mark.parametrize("by", ["settings", "action"])
@@ -483,7 +493,8 @@ async def test_off_while_the_run_stops_is_kept_for_the_next_run(
 ) -> None:
     """Control holds the boiler; a save reloads the entry and the run's stop is handing back —
     the gateway slow — when control is switched off. Never refused, never lost: the stop hands
-    back, and the next run starts off and takes nothing."""
+    back, and the next run starts off and takes nothing. I19.7: in the settings, off is given in
+    a window opened before that save, which stores nothing of its copy — off still applies."""
     await started(rig)
     await set_control(rig, True)
     await rig.advance(60)
@@ -502,7 +513,7 @@ async def test_off_while_the_run_stops_is_kept_for_the_next_run(
     await turns(rig)
     assert unit.stopping
     assert rig.entry.runtime_data is running
-    switching = rig.hass.async_create_task(switch_off_by(rig, by, form))
+    switching = rig.hass.async_create_task(switch_off_by(rig, by, form, saved_since=True))
     await turns(rig)
     assert switching.done()  # never waits for the stop's hand-back
     await switching
@@ -514,6 +525,74 @@ async def test_off_while_the_run_stops_is_kept_for_the_next_run(
     await rig.advance(600)
     assert not control_on(rig)
     assert store_wish(rig) is False
+    assert rig.gateway.calls[after:] == []
+
+
+def another_save(rig: Rig) -> dict[str, Any]:
+    """The options saved elsewhere — the page, a repair, another window: one answer changed.
+    Returns what is stored."""
+    assert rig.entry is not None
+    boiler = {**rig.entry.options["boiler"], "dhw_priority": False}
+    stored = {**rig.entry.options, "boiler": boiler}
+    rig.hass.config_entries.async_update_entry(rig.entry, options=stored)
+    return stored
+
+
+async def test_on_in_a_window_opened_before_another_save_is_not_switched(rig: Rig) -> None:
+    """I19.7: "Control on" ticked in a window opened before the options were saved elsewhere:
+    the window stores nothing of its copy, and on is not switched either — it is judged against
+    the options a save stores, and none is. Control stays off, the other save stays."""
+    await started(rig)
+    assert rig.entry is not None
+    form = await mode_form(rig.hass, rig.entry.entry_id)
+    stored = another_save(rig)
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    options = rig.hass.config_entries.options
+    menu = await options.async_configure(form["flow_id"], {**shown(form), "control_on": True})
+    done = await options.async_configure(menu["flow_id"], {"next_step_id": "save"})
+    assert (done["type"], done["reason"]) == (FlowResultType.ABORT, "changed_meanwhile")
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    await rig.advance(600)
+    assert not control_on(rig)
+    assert store_wish(rig) is not True
+    assert dict(rig.entry.options) == stored
+    assert ("setpoint", EXPECTED) not in rig.gateway.calls
+
+
+async def test_a_save_elsewhere_while_off_hands_back_is_kept_and_off_too(
+    rig: Rig, gates: list[asyncio.Event]
+) -> None:
+    """I19.7: the options saved elsewhere while the window's save switches control off — its
+    hand-back under way, the gateway slow: off is applied, the window stores nothing of its copy,
+    and says so; the other save stays, and its reload's run starts off and takes nothing."""
+    await started(rig)
+    await set_control(rig, True)
+    await rig.advance(60)
+    assert rig.entry is not None
+    running = rig.entry.runtime_data
+    form = await mode_form(rig.hass, rig.entry.entry_id)
+    options = rig.hass.config_entries.options
+    menu = await options.async_configure(form["flow_id"], {**shown(form), "control_on": False})
+    gate = asyncio.Event()
+    gates.append(gate)
+    rig.gateway.block_hand_back = gate
+    saving = rig.hass.async_create_task(
+        options.async_configure(menu["flow_id"], {"next_step_id": "save"})
+    )
+    await turns(rig)
+    assert not saving.done()  # the off's hand-back held
+    stored = another_save(rig)
+    await turns(rig)
+    gate.set()
+    done = await saving
+    assert (done["type"], done["reason"]) == (FlowResultType.ABORT, SWITCHED)
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    assert rig.entry.runtime_data is not running
+    after = len(rig.gateway.calls)
+    await rig.advance(600)
+    assert not control_on(rig)
+    assert store_wish(rig) is False
+    assert dict(rig.entry.options) == stored
     assert rig.gateway.calls[after:] == []
 
 

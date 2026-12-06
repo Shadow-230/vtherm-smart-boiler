@@ -203,6 +203,15 @@ are GitHub pre-releases.
   settings needed you to finish the save — with nothing there to finish. Now the page says the
   value is outside what the settings accept, as it does for any other value out of bounds.
   Nothing was saved before either.
+- **A settings window no longer undoes a change made while it was open.** The window saved the
+  copy of the settings it took when it opened. So an entity's new ID the plugin had followed, a
+  repair's answer, a save on the Boiler page or another window's save, made meanwhile, was put
+  back as it was before — an entity ID that no longer exists, say. Now **Save and
+  finish** stops where the stored settings changed since the window opened, says so, and saves
+  nothing: open the settings again to make the change. **Control on** unticked in that window
+  still switches control off — switching off is never refused — while ticked it switches nothing.
+  A save on the Boiler page that meets such a change says so too and saves nothing. With no
+  change meanwhile, both save as before.
 
 ## [0.2.3-beta.4] — 2026-12-04 — beta
 

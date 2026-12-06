@@ -1005,7 +1005,12 @@
       "vt_helper_not_input_boolean": "Pick an on/off helper (input_boolean).",
       "vt_helper_missing": "This helper does not exist in Home Assistant.",
       "dhw_control_used_by_control": "One entity cannot be both a hot-water entity and one that control writes or reads: control would write heating water into hot water's setpoint, or switch hot water off. Pick a separate entity for each.",
-      "dhw_control_of_vt": "This entity belongs to Versatile Thermostat: pick the hot-water entity of your boiler or gateway, never a room's thermostat."
+      "dhw_control_of_vt": "This entity belongs to Versatile Thermostat: pick the hot-water entity of your boiler or gateway, never a room's thermostat.",
+      "changed_meanwhile": "The settings changed during this save — for example by a repair or a renamed entity. Save again."
+    },
+    "abort": {
+      "changed_meanwhile": "The settings changed while this window was open — for example from the Boiler page, a repair or a renamed entity. Nothing was saved: close this window and open the settings again.",
+      "changed_meanwhile_switched": "The settings changed while this window was open — for example from the Boiler page, a repair or a renamed entity. Control was switched as you chose here; nothing else was saved: close this window and open the settings again."
     }
   },
   "selector": {

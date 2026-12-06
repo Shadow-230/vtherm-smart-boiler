@@ -1995,6 +1995,13 @@ CURVE_KEYS = ("slope", "shift")
 # stored where they were, in the control section: no migration.
 PAGE_STEP = "page"
 PAGE_START = {"source": "boiler_page"}
+# I19.7: the options stored since the window opened differ from those it opened with — a rename
+# the plugin followed, a repair, the page's save or another window's — so its save, which stores
+# its copy whole, would undo them: it stops and saves nothing. Control switched in it is the one
+# thing still applied where it was off (I11.1: off is never refused nor lost), or where the save
+# had switched it already: told apart.
+CHANGED_MEANWHILE = "changed_meanwhile"
+CHANGED_MEANWHILE_SWITCHED = "changed_meanwhile_switched"
 PACE_KEYS = ("ramp_k_per_min", "decision_interval_min")
 PAGE_KEYS = (*CURVE_KEYS, *PACE_KEYS)
 OWN_ROOM_CONTROLLER = "own_room_controller"
@@ -4807,6 +4814,7 @@ class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
         self._at_menu = None
         self._options: dict[str, Any] | None = None
         self._first: dict[str, Any] = {}  # the options as this flow first made them
+        self._opened_with: dict[str, Any] = {}  # the stored options it made them from (I19.7)
         self._alarms_answer: dict[str, Any] | None = None  # awaiting the return's confirmation
         # Blockers the edit would add to control, awaiting confirmation; confirmed: saved anyway.
         self._blocking: list[str] = []
@@ -4824,7 +4832,8 @@ class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
     @property
     def options(self) -> dict[str, Any]:  # type: ignore[override]
         if self._options is None:
-            options = copy.deepcopy(dict(self.config_entry.options))
+            self._opened_with = copy.deepcopy(dict(self.config_entry.options))
+            options = copy.deepcopy(self._opened_with)
             # PB-06: a section of another shape (a hand edit, an import) is edited from empty, so
             # its step and the menu can show; the save first sends the user to that step, with
             # its reason — nothing of it is dropped unseen.
@@ -4841,6 +4850,24 @@ class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
             self._options = options
             self._first = copy.deepcopy(options)
         return self._options
+
+    def _changed_meanwhile(self) -> bool:
+        """I19.7: whether the stored options differ from those this window opened with. Its
+        save stores its copy whole, so it would undo what was stored meanwhile — a renamed
+        entity the plugin followed, a repair's answer, the Boiler page's save or another
+        window's. The same options written again, or a change undone, are no change."""
+        _ = self.options  # made at first use, keeping what they were made from
+        return dict(self.config_entry.options) != self._opened_with
+
+    async def _async_stop_changed_meanwhile(self) -> ConfigFlowResult:
+        """I19.7: nothing of this window's copy is saved. Control switched off in it is still
+        switched off — off is never refused nor lost (I11.1, O1); on is not switched: it is
+        judged against the options a save stores, and none is."""
+        if self._wish is not False:
+            self._wish = None
+            return self.async_abort(reason=CHANGED_MEANWHILE)
+        await self._async_apply_wish()  # off: never refused
+        return self.async_abort(reason=CHANGED_MEANWHILE_SWITCHED)
 
     def _next_unreadable(self) -> str | None:
         """The next stored section of another shape not shown yet (PB-06)."""
@@ -5015,6 +5042,9 @@ class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
         # A confirmation holds for the save right after it only: any way back to a step asks
         # again at the next save.
         confirmed, self._blocking_confirmed = self._blocking_confirmed, False
+        if self._changed_meanwhile():
+            # I19.7: first, before any check of this window's copy sends the user to a step.
+            return await self._async_stop_changed_meanwhile()
         if (key := self._next_unreadable()) is not None:
             # PB-06: a section stored in another shape is shown once, from empty, with its reason.
             return await self._back_to_problem(SECTION_CODES[key], key)
@@ -5050,8 +5080,12 @@ class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
             # Open after R6 #3: an edit that would keep control from running is confirmed first.
             self._blocking = blocking
             return await self.async_step_confirm_blocking()
+        switching = self._wish is not None
         if (refused := await self._async_apply_wish()) is not None:
             return refused
+        if self._changed_meanwhile():  # stored while the save waited on control's switch
+            reason = CHANGED_MEANWHILE_SWITCHED if switching else CHANGED_MEANWHILE
+            return self.async_abort(reason=reason)
         entry = self.config_entry
         if entry.state in (ConfigEntryState.SETUP_ERROR, ConfigEntryState.SETUP_RETRY):
             # The failed setup left no update listener to reload it (H9): the new options are
