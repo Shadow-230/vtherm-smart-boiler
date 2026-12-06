@@ -240,6 +240,13 @@ Each topic lives only in its file; do not copy it here.
 - Use the Explore subagent for repository searches.
 - Read large files in parts (offset and limit, `sed -n`): the harness saves oversized tool
   output outside the project.
+- **Negative tests at every input boundary** (the owner, 2026-12-05/06, `plan-0.2-i19.md`): every
+  place data enters the plugin — device files, the forms, stored options and stores, entity
+  readings and MQTT payloads, VT's data, the services, the page's commands and the page — has tests
+  for wrong (type, range, unit, NaN), missing (absent, unavailable, empty, stale) and mixed-up
+  (swapped, duplicated, contradictory) input. Where control is involved, each asserts the outcome
+  at control's level: nothing wrong written to the boiler, a blocker or a hand-back where needed, a
+  clear message, no crash. New code adds them with its change.
 - Once code exists: start changes in `core/` with a test; before a commit run through
   `scripts/env.sh`, as CI does: the core tests without Home Assistant
   (`python -m pytest -q -p no:homeassistant --disable-socket --allow-unix-socket tests/core`),

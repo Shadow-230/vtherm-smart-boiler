@@ -51,6 +51,14 @@ potem w testowym HA. Szczegóły: `docs/en/development/plans/plan-0.2.md`, faza 
 z ich tagów na serwerach GitHub, więc testy z prawdziwym VT działają przy każdej zmianie; nic nie jest pobierane
 lokalnie (`docs/en/development/plans/plan-0.2.2.md`, decyzja 14).
 
+Każde miejsce, którym dane wchodzą do wtyczki, ma testy negatywne (właściciel, 2026-12-05/06;
+`docs/en/development/plans/plan-0.2-i19.md`). Te miejsca to pliki urządzeń, formularze, zapisane
+ustawienia i magazyny danych, odczyty encji i wiadomości MQTT, dane VT, usługi oraz strona i jej
+polecenia. Każde ma testy dla danych błędnych (typ, zakres, jednostka, NaN), brakujących
+(nieobecne, niedostępne, puste, nieaktualne) i pomieszanych (zamienione, zdublowane, sprzeczne).
+Gdy w grę wchodzi sterowanie, test sprawdza wynik przy kotle: nic złego nie jest zapisane, przychodzi
+blokada albo oddanie kotła, gdy trzeba, komunikat jest jasny, nic się nie wysypuje.
+
 ## Wydania
 
 0.1 jest publikowane razem z 0.2 — to pierwsze wydanie, beta: 0.2.3-beta.1, wydanie wstępne
