@@ -4692,6 +4692,55 @@ async def test_control_data_that_cannot_be_read_hands_back(
     assert rig.gateway.calls == HAND_BACK  # made at setup
 
 
+async def test_impossible_stored_days_are_dropped_and_control_still_writes(
+    rig: Rig, hass_storage: dict[str, Any], caplog: pytest.LogCaptureFixture
+) -> None:
+    """I19.9: a main store mixing good day summaries with ones that cannot be true — dated a
+    month ahead, ending before they start, an hour long, a negative burn time, an endless time
+    known — and one that cannot be read: the good days are kept, the others dropped with one
+    warning naming each and why, and control takes the boiler and writes as usual."""
+    from dataclasses import replace
+
+    from custom_components.vtherm_smart_boiler.core.daily import DaySummary
+
+    day_s, endless = 86400.0, float("inf")
+    midnight = float(int(START.timestamp() // day_s * day_s))
+
+    def day(begin: float, **change: Any) -> DaySummary:
+        good = DaySummary(
+            begin, begin + day_s, day_s, 12, 10, 1, 7200.0, 36000.0, 3600.0, 7200.0,
+            8.5, None, 4.0, 60.0,
+        )  # fmt: skip
+        return replace(good, **change)
+
+    good = [day(midnight - k * day_s) for k in (1, 2, 3)]
+    bad = [
+        ("dated in the future", day(midnight + 30 * day_s)),
+        ("ends before it starts", day(midnight - 5 * day_s, end=midnight - 6 * day_s)),
+        ("not a day long", day(midnight - 6 * day_s, end=midnight - 6 * day_s + 3600.0)),
+        ("negative or not a number: burn_s", day(midnight - 7 * day_s, burn_s=-1.0)),
+        ("negative or not a number: observed_s", day(midnight - 8 * day_s, observed_s=endless)),
+    ]  # fmt: skip
+    days = {str(int(d.start)): d.to_dict() for d in [*good, *(d for _, d in bad)]}
+    days["unreadable"] = {"start": "x"}
+    entry = MockConfigEntry(domain=DOMAIN, title="Boiler", data={}, options=options(rig.zones))
+    entry.add_to_hass(rig.hass)
+    seed_stores(hass_storage, entry, {"enabled": True}, daily=days)
+    with caplog.at_level(logging.WARNING):
+        await set_up(rig, entry)
+    kept = entry.runtime_data.daily
+    assert all(kept.get(d.start) == d for d in good)
+    assert not any(d.start in kept for _, d in bad)
+    warned = [r.getMessage() for r in caplog.records if "cannot be true" in r.getMessage()]
+    assert len(warned) == 1
+    for why, d in bad:
+        assert f"{int(d.start)} ({why})" in warned[0]
+    assert _logged(caplog, logging.WARNING, "unreadable stored day summary") == 1
+    await rig.advance(20)
+    assert rig.gateway.setpoints()[-1] == EXPECTED
+    assert rig.state("sensor", "control_state").state == "heating"
+
+
 # --- V1: the control store (P-01, P-04, P-58) ---------------------------------------------------
 
 

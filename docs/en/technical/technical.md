@@ -523,6 +523,12 @@ store, which holds the monitor's small data and day summaries.
   damaged or of another shape) and the options hold a control section, a hand-back counts as
   owed and the boiler as held, so the plugin hands back to be safe.
 
+**The day summaries** in the main store are read one by one: a day that cannot be read is
+skipped, and a day that cannot be true is dropped (I19.9, `core.daily.impossible`) — its start
+or end not a number, ending before it starts, not 22 to 26 hours long, ending more than a day
+after now (up to a day ahead is a clock set back, and kept), or holding a negative or endless
+count, time or amount. One warning names the days dropped and why; the others are kept.
+
 **The journal** (`journal.py`, its rules in `core/journal.py`) has a store of its own too,
 `<domain>.<entry_id>.journal`, so the entry's main store and its version stay as they are. It
 keeps what the plugin decided and why, for the Boiler page: the plugin's starts and stops,
@@ -548,7 +554,10 @@ holds the start times of the runs of the last 24 hours — the limit of 5 counts
 when the last run ended (`ended_at`, for the 30 minutes between runs), and the hot-water setpoint
 a run must put back with its return's `tries`, written before the raise and before each try, and
 cleared once the value is seen back. A record from 0.2.3-beta.2 has no `tries` and counts none;
-the store's version stays 1. What cannot be read is nothing stored. It goes with the entry's
+the store's version stays 1. What cannot be read is nothing stored. A run's start or `ended_at`
+more than a day after now is dropped at load, with a warning (I19.9, `core.heat_now.far_ahead`):
+a clock that ran ahead and came back would refuse a run until then. Up to a day ahead is a clock
+set back: kept, and it counts. The setpoint to put back is kept as stored. It goes with the entry's
 other stores when the entry is removed, after one more try at a return still owed — none once
 its tries are spent: the removal's repair issue names the value instead.
 

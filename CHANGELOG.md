@@ -188,6 +188,16 @@ are GitHub pre-releases.
   hand the boiler back, even when it only monitors, because a hand-back still owed goes out
   through it. A gateway's route with another device's hand-back is now refused, and so is a
   relay's. The device files that come with the plugin all pass.
+- **A clock that jumped ahead no longer leaves "heat now" refused, nor false days in the
+  diagnosis.** A run stored while Home Assistant's clock was ahead — by a month, say — counted
+  until that date came: "heat now" was refused until then. The day summaries kept any number:
+  a day dated in the future, one ending before it starts, a negative or endless time or count.
+  At start, the plugin now drops a run's start or end more than a day after now, and a stored
+  day that cannot be true: dated more than a day ahead, ending before it starts, not about a day
+  long (22 to 26 hours, for clock changes), or holding a negative or endless count, time or
+  amount. A warning in the log names what was dropped and why; the rest is kept. Up to a day
+  ahead is kept, for a clock set back: those runs still count. The hot-water setpoint to put
+  back is kept as stored.
 
 ## [0.2.3-beta.4] — 2026-12-04 — beta
 

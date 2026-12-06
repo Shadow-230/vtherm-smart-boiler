@@ -154,6 +154,17 @@ def recent_runs(runs: Iterable[float], now: float) -> tuple[float, ...]:
     return tuple(sorted(t for t in runs if now - t < WINDOW_S))
 
 
+# I19.9: a run's start or end stored more than this after now is dropped at load — it comes from
+# a clock that ran ahead and came back, and would refuse a run until then. One within it is a
+# clock set back: kept, and it counts (``recent_runs``).
+AHEAD_S = WINDOW_S
+
+
+def far_ahead(at: float, now: float) -> bool:
+    """I19.9: whether a stored time lies more than ``AHEAD_S`` after ``now``."""
+    return at - now > AHEAD_S
+
+
 def runs_left(runs: Iterable[float], now: float) -> int:
     return max(0, RUNS_PER_DAY - len(recent_runs(runs, now)))
 

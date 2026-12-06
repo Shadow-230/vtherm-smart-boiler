@@ -161,6 +161,7 @@ from .core.daily import (
     RESUMMARISE_DAYS,
     DaySummary,
     days_to_summarise,
+    impossible,
     keep_known_control,
     settings_key,
     summarize_day,
@@ -882,14 +883,24 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 translation_key=UNREADABLE_ISSUE,
             )
         daily = stored.get("daily")
-        for data in daily.values() if isinstance(daily, dict) else ():
+        dropped: list[str] = []
+        for key, data in daily.items() if isinstance(daily, dict) else ():
             try:
                 day = DaySummary.from_dict(data)
             except KeyError, TypeError, ValueError:
                 _LOGGER.warning("Ignoring an unreadable stored day summary")
                 continue
-            if day.start >= now - KEEP_DAYS * DAY:
+            # I19.9: a day that cannot be true is dropped, named in one warning; the rest kept.
+            if (why := impossible(day, now)) is not None:
+                dropped.append(f"{key} ({why})")
+            elif day.start >= now - KEEP_DAYS * DAY:
                 self.daily[day.start] = day
+        if dropped:
+            _LOGGER.warning(
+                "Dropping %d stored day summaries that cannot be true, the others kept: %s",
+                len(dropped),
+                "; ".join(dropped),
+            )
         measured = stored.get("measured")
         for key, data in measured.items() if isinstance(measured, dict) else ():
             try:
