@@ -228,6 +228,21 @@ const WINDOW_ANSWER: BurnsAnswer = {
   },
 };
 
+/** The plugin's answer for the whole of several days: the burns and the tiles over them. */
+const RANGE_ANSWER: BurnsAnswer = {
+  at: NOW / 1000,
+  start: SECONDS("2026-11-29T00:00:00Z"),
+  end: NOW / 1000,
+  burns: [],
+  heating: { starts: 98, complete_burns: 96, short_burns: 7, very_short_burns: 0, burn_s: 96 * 1260 },
+  metrics: {
+    starts_per_hour: { value: 0.6, unit: "/h", attributes: { starts: 98, unknown_kind_starts: 0 } },
+    median_burn: { value: 21, unit: "min", attributes: {} },
+    short_burn_share: { value: 7, unit: "%", attributes: { under_3_min: 0 } },
+    burner_hours: { value: 33.6, unit: "h", attributes: {} },
+  },
+};
+
 describe("the Burner tab over a range", () => {
   function burnerWith(answer: (message: Record<string, unknown>) => unknown, range: Range) {
     const { hass, asked } = hassWith(answer, {
@@ -306,16 +321,18 @@ describe("the Burner tab over a range", () => {
       (message) =>
         message.type === "vtherm_smart_boiler/days"
           ? { days: [day("2026-12-02T00:00:00Z", 24, 6, 24 * 900), day("2026-12-04T00:00:00Z", 30, 3, 30 * 1200)] }
-          : { at: NOW / 1000, burns: [], heating: { starts: 5, complete_burns: 4, short_burns: 1, very_short_burns: 0, burn_s: 3000 } },
+          : message.start === SECONDS("2026-11-29T00:00:00Z")
+            ? RANGE_ANSWER
+            : { at: NOW / 1000, burns: [], heating: { starts: 5, complete_burns: 4, short_burns: 1, very_short_burns: 0, burn_s: 3000 } },
       DAYS_7,
     );
     await burner.fetchBurns();
     expect(asked).toEqual([
       { type: "vtherm_smart_boiler/days", since: SECONDS("2026-11-29T00:00:00Z") - 3600 },
       { type: "vtherm_smart_boiler/burns", start: SECONDS("2026-12-05T00:00:00Z"), end: NOW / 1000 },
+      { type: "vtherm_smart_boiler/burns", start: SECONDS("2026-11-29T00:00:00Z"), end: NOW / 1000 },
     ]);
     expect(burner.days).toHaveLength(7);
-    expect(burner.answer).toBeNull();
     const shown = drawn(burner.render());
     expect(shown).toContain("Day by day");
     expect(shown).toContain("The last 7 days");
@@ -323,13 +340,54 @@ describe("the Burner tab over a range", () => {
     expect(shown).toContain(": 5 starts, 1 short burns, mean burn 10 min. Show its burns."); // today so far
     expect(shown).toContain(": no summary kept. Show its burns.");
     expect(shown).toContain("A day without bars has no summary");
-    expect(shown).not.toContain("Typical burn"); // no tiles over several days
   });
 
-  it("reads only the summaries for days of one's own in the past", async () => {
-    const { burner, asked } = burnerWith(() => ({ days: [] }), { kind: "days", from: "2026-12-01", to: "2026-12-03" });
+  it("shows over several days the tiles the plugin worked out for the whole range, above the bars", async () => {
+    const { burner } = burnerWith(
+      (message) => (message.type === "vtherm_smart_boiler/days" ? { days: [] } : RANGE_ANSWER),
+      DAYS_7,
+    );
     await burner.fetchBurns();
-    expect(asked.map((message) => message.type)).toEqual(["vtherm_smart_boiler/days"]);
+    const shown = drawn(burner.render());
+    expect(shown).toContain("Typical burn");
+    expect(shown).toContain("21 min"); // the range's typical burn, not the sensor's 99
+    expect(shown).not.toContain("99 min");
+    expect(shown).toContain(">0.6<"); // the range's starts per hour, not the sensor's 2.5
+    expect(shown).not.toContain("2.5");
+    expect(shown).toContain("7 %");
+    expect(shown).toContain("heating, over the time shown");
+    // The tiles first, then the bars.
+    expect(shown.indexOf("Typical burn")).toBeLessThan(shown.indexOf("Day by day"));
+    // No tile for a metric whose sensor the installation does not have.
+    expect(shown).not.toContain("Burner hours");
+  });
+
+  it("keeps the bars over several days where the range's tiles cannot be read", async () => {
+    const { burner } = burnerWith((message) => {
+      if (message.type === "vtherm_smart_boiler/days") return { days: [] };
+      if (message.start === SECONDS("2026-11-29T00:00:00Z")) {
+        throw { code: "window_outside", message: "The window lies outside the last 8 days the plugin keeps" };
+      }
+      return { at: NOW / 1000, burns: [], heating: { starts: 0, complete_burns: 0, short_burns: 0, very_short_burns: 0, burn_s: 0 } };
+    }, DAYS_7);
+    await burner.fetchBurns();
+    expect(burner.error).toBe("");
+    expect(burner.days).toHaveLength(7);
+    const shown = drawn(burner.render());
+    expect(shown).toContain("Day by day");
+    expect(shown).not.toContain("Typical burn");
+  });
+
+  it("reads the summaries and the range's tiles for days of one's own in the past", async () => {
+    const { burner, asked } = burnerWith(
+      (message) => (message.type === "vtherm_smart_boiler/days" ? { days: [] } : RANGE_ANSWER),
+      { kind: "days", from: "2026-12-01", to: "2026-12-03" },
+    );
+    await burner.fetchBurns();
+    expect(asked).toEqual([
+      { type: "vtherm_smart_boiler/days", since: SECONDS("2026-12-01T00:00:00Z") - 3600 },
+      { type: "vtherm_smart_boiler/burns", start: SECONDS("2026-12-01T00:00:00Z"), end: SECONDS("2026-12-04T00:00:00Z") },
+    ]);
     expect(burner.days).toHaveLength(3);
   });
 
