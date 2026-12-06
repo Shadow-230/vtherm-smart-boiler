@@ -219,9 +219,12 @@ def test_a_json_topic_reports_only_the_signals_asked_that_have_a_field() -> None
     assert signals_reported(message, ["flame", "flow"], {}) == NOTHING
 
 
-def test_a_message_nested_deeper_than_the_parser_reads_reports_nothing() -> None:
+def test_a_message_nested_deeper_than_the_parser_reads_never_raises() -> None:
+    """How deep a JSON message Python reads depends on its build and its stack (CI's 3.14 read
+    100 000 levels that a local one refused): either way the message never raises, and where it
+    is read, its top-level field counts as any other."""
     deep = '{"curflowtemp":40,"x":' + "[" * 100_000 + "]" * 100_000 + "}"
-    assert signals_reported(deep, ["flow"], FIELDS) == NOTHING
+    assert signals_reported(deep, ["flow"], FIELDS) in (NOTHING, frozenset({"flow"}))
 
 
 def test_a_number_too_long_for_a_float_is_still_a_value_and_one_too_long_to_read_is_not() -> None:
