@@ -698,7 +698,8 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         ``async_load``)."""
         now = dt_util.utcnow().timestamp()
         self._started_at = now
-        if await self.reports.async_start(self.hass, self._report_topics()):
+        topics = self._report_topics()
+        if await self.reports.async_start(self.hass, topics, self.readings.message_fields):
             self._unsubs.append(self.reports.stop)
         await self.link.async_detect()
         # VT's safety and window events, and the start a room's measurement must be newer than

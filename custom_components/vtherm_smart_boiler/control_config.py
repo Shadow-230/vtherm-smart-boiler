@@ -80,6 +80,7 @@ from .core.device_template import (
     SEPARATE_READ_BACK,
     SWITCH_OFF,
     TRANSPORT_PATHS,
+    listen_fields,
     listen_pairs,
     suggested_keys,
     suggested_labels,
@@ -453,8 +454,9 @@ class ConnectionReadings:
     """How a connection's readings are taken (T8), as the device's checked file gives it — the
     rules in ``core.device_template`` keep it to the code's readers. The topics heard for report
     times (``transport.mqtt_reports``): under ``listen_prefix``, its setup fields as ``{field}``,
-    each signal's own topic, or ``"*"`` with a topic whose message reports every signal
-    (``listen``, in the file's order). How the gateway's own entities are told
+    each signal's own topic, or ``"*"`` with a JSON topic whose message carries many signals
+    (``listen``, in the file's order) — each signal there by its field (``fields``, I19.4; none,
+    none heard there). How the gateway's own entities are told
     (``gateway_source``): the OpenTherm Gateway integration's by their platform — which the code
     counts as the gateway's on every connection —, or the OTGW firmware's MQTT entities by the
     Home Assistant device of the setpoint read-back. Whether those read 0 as unknown, with the
@@ -471,11 +473,18 @@ class ConnectionReadings:
     fault_gate: bool = False
     repeat_platform: str | None = None
     repeat_after_s: float | None = None
+    fields: tuple[tuple[str, str], ...] = ()  # (a signal, its field on the JSON topics)
 
     @property
     def told_by_device(self) -> bool:
         """The gateway's MQTT entities are told by the read-back's Home Assistant device."""
         return self.gateway_source == SAME_DEVICE
+
+    @property
+    def message_fields(self) -> dict[str, str] | None:
+        """Each signal's field in a message on the JSON topics (I19.4); ``None`` where each
+        topic carries one value — a route with JSON topics listens on no other kind."""
+        return dict(self.fields) if any(key == EVERY_SIGNAL for key, _t in self.listen) else None
 
 
 # The code's own readings (T8), as it took them before the device files: the readings stand in
@@ -508,6 +517,27 @@ OTGW_TOPICS: Mapping[Signal, str] = MappingProxyType(
     }
 )
 EMS_ESP_TOPICS = ("boiler_data", "boiler_data_dhw")
+# I19.4: a message of EMS-ESP's boiler data reports a signal only where it holds the signal's
+# field, the one list its file's ``readings.fields`` gives too: the short name EMS-ESP gives the
+# boiler's own value (``locale_translations.h``), which it publishes at the top of its boiler
+# data (``boiler.cpp``: ``TAG_DEVICE_DATA``; its "tips and tricks": ``value_json.curflowtemp``
+# on ``boiler_data``). Its hot water's values sit nested under ``dhw``, whose place in the
+# single-topic format no document in ``research/`` gives: none of them has a field, so their
+# ages are Home Assistant's own.
+EMS_ESP_FIELDS: Mapping[Signal, str] = MappingProxyType(
+    {
+        Signal.FLAME: "burngas",  # "gas": the burner's flame
+        Signal.FLOW: "curflowtemp",  # "current flow temperature"
+        Signal.RETURN: "rettemp",  # "return temperature"
+        Signal.MODULATION: "curburnpow",  # "burner current power", in %
+        Signal.PRESSURE: "syspress",  # "system pressure"
+        Signal.OUTDOOR: "outdoortemp",  # "outside temperature"
+        Signal.FLUE_GAS: "exhausttemp",  # "exhaust temperature"
+        Signal.CH_ACTIVE: "heatingactive",  # "heating active"
+        Signal.DHW_ACTIVE: "tapwateractive",  # "tapwater active"
+        Signal.PUMP_RUNNING: "heatingpump",  # "heating pump", on or off
+    }
+)
 _GATEWAY_RULES = ConnectionReadings(zero_rule=True, fault_gate=True)
 _TOLD_BY_DEVICE = replace(_GATEWAY_RULES, gateway_source=SAME_DEVICE)
 CONNECTION_READINGS: Mapping[str, ConnectionReadings] = MappingProxyType(
@@ -521,6 +551,7 @@ CONNECTION_READINGS: Mapping[str, ConnectionReadings] = MappingProxyType(
         Connection.EMS_ESP: ConnectionReadings(
             listen_prefix="{ems_esp_base}",
             listen=tuple((EVERY_SIGNAL, topic) for topic in EMS_ESP_TOPICS),
+            fields=tuple((signal.value, name) for signal, name in EMS_ESP_FIELDS.items()),
         ),
         Connection.ESPHOME: ConnectionReadings(
             repeat_platform="esphome", repeat_after_s=REPEAT_WARNING_AFTER_S["esphome"]
@@ -585,7 +616,8 @@ def readings_from_file(
     behaviour: Mapping[str, Any], route: Mapping[str, Any]
 ) -> ConnectionReadings:
     """How a route's readings are taken, from its checked device file (T8): the route's topics
-    heard, its gateway source, zero rule and "never repeats" warning; the device's fault gate."""
+    heard and each signal's field on its JSON topics (I19.4), its gateway source, zero rule and
+    "never repeats" warning; the device's fault gate."""
     readings = route.get("readings") or {}
     warning = readings.get("repeat_warning") or {}
     return ConnectionReadings(
@@ -596,6 +628,7 @@ def readings_from_file(
         fault_gate=(behaviour.get("fault_details") or {}).get("needs_indication") is True,
         repeat_platform=_text(warning.get("platform")),
         repeat_after_s=_given(warning.get("after_s")),
+        fields=tuple(listen_fields(readings.get("fields")).items()),
     )
 
 

@@ -117,6 +117,7 @@ EXPIRING_ENTITY: dict[str, Any] = {
                 "report_every_s": 10,
                 "listen_prefix": "{ems_esp_base}",
                 "listen": {"*": ["data", "data_dhw"]},
+                "fields": {"flow": "flowtemp", "flame": "burner"},
             },
         }
     ],
@@ -417,6 +418,25 @@ REFUSED: list[tuple[str, dict[str, Any], Callable[[dict[str, Any]], None]]] = [
     (dt.LISTEN_MISSES_SUGGESTED, GATEWAY, _set(f"{MQTT}.suggest", {
         "by": "registry_unique_id",
         "keys": {"flame": {"domain": "binary_sensor", "key": "flame_on"}}})),
+    # I19.4: on a JSON topic, a signal suggested is heard only where its field is given.
+    (dt.LISTEN_MISSES_SUGGESTED, EXPIRING_ENTITY, _set(f"{ROUTE}.suggest", {
+        "by": "registry_unique_id",
+        "keys": {"pressure": {"domain": "sensor", "key": "pressure"}}})),
+    # I19.4: a JSON topic's signals each have their field in its messages: the fields given,
+    # each a signal's, each a name, one signal's each; and only JSON topics on that route.
+    (dt.LISTEN_FIELDS_INVALID, EXPIRING_ENTITY, _set(f"{ROUTE}.readings.fields", None)),
+    (dt.LISTEN_FIELDS_INVALID, EXPIRING_ENTITY, _set(f"{ROUTE}.readings.fields", {})),
+    (dt.LISTEN_FIELDS_INVALID, EXPIRING_ENTITY, _set(f"{ROUTE}.readings.fields", ["flowtemp"])),
+    (dt.LISTEN_FIELDS_INVALID, EXPIRING_ENTITY, _set(f"{ROUTE}.readings.fields.flowing",
+                                                     "flowtemp")),
+    (dt.LISTEN_FIELDS_INVALID, EXPIRING_ENTITY, _set(f"{ROUTE}.readings.fields.flow", "")),
+    (dt.LISTEN_FIELDS_INVALID, EXPIRING_ENTITY, _set(f"{ROUTE}.readings.fields.flow", "  ")),
+    (dt.LISTEN_FIELDS_INVALID, EXPIRING_ENTITY, _set(f"{ROUTE}.readings.fields.flow", 40)),
+    (dt.LISTEN_FIELDS_INVALID, EXPIRING_ENTITY, _set(f"{ROUTE}.readings.fields.flow", "burner")),
+    (dt.LISTEN_FIELDS_INVALID, EXPIRING_ENTITY, _set(f"{ROUTE}.readings.listen.flow", "flow")),
+    # I19.4: a topic with one value per signal reads no field — a plain-topic route gives none.
+    (dt.FIELDS_NEED_JSON_TOPIC, GATEWAY, _set(f"{MQTT}.readings.fields", {"flow": "Tflow"})),
+    (dt.FIELDS_NEED_JSON_TOPIC, GATEWAY, _set(f"{ROUTE}.readings.fields", {"flow": "flow"})),
     # T8: a listen prefix names only the topics an entry stores.
     (dt.TOPIC_FIELD_UNKNOWN, GATEWAY, _both(
         _set(f"{MQTT}.setup_fields", ["mqtt_top", "mqtt_node", "gateway_id"]),
@@ -637,10 +657,11 @@ def test_the_topics_a_route_listens_to() -> None:
         "OTGW/value/otgw-1/Tflow": frozenset({"flow"})
     }
     every = EXPIRING_ENTITY["access"][0]
-    assert dt.listen_topics(every, {"ems_esp_base": "ems-esp"}, ["flow", "flame"]) == {
+    assert dt.listen_topics(every, {"ems_esp_base": "ems-esp"}, ["flow", "flame", "return"]) == {
         "ems-esp/data": frozenset({"flow", "flame"}),
         "ems-esp/data_dhw": frozenset({"flow", "flame"}),
-    }
+    }  # I19.4: on a JSON topic, only the signals with a field — none for the return
+    assert dt.listen_topics(every, {"ems_esp_base": "ems-esp"}, ["return"]) == {}
     assert dt.listen_topics(every, {"ems_esp_base": "ems-esp"}, []) == {}
     assert dt.listen_topics(by_signal, {"mqtt_top": "OTGW"}, ["flow"]) == {}  # no node
     assert dt.listen_topics(GATEWAY["access"][0], setup, ["flow"]) == {}  # no prefix
@@ -655,10 +676,16 @@ def test_the_topics_heard_from_pairs() -> None:
         ("dhw_setpoint", "Tdhwset"),
     )
     assert dt.listen_pairs(None) == ()
-    assert dt.heard_on("{ems_esp_base}", pairs, {"ems_esp_base": "e"}, ["flow"]) == {
+    fields = {"flow": "flowtemp"}
+    assert dt.heard_on("{ems_esp_base}", pairs, {"ems_esp_base": "e"}, ["flow"], fields) == {
         "e/data": frozenset({"flow"}),
         "e/data_dhw": frozenset({"flow"}),
     }
+    # I19.4: a JSON topic without fields reports nothing — no message could show a signal's own.
+    assert dt.heard_on("{ems_esp_base}", pairs, {"ems_esp_base": "e"}, ["flow"]) == {}
+    assert dt.heard_on("{ems_esp_base}", pairs, {"ems_esp_base": "e"}, ["flow"], {}) == {}
+    assert dt.listen_fields(None) == {}
+    assert dt.listen_fields({"flow": "flowtemp", "flame": 1}) == {"flow": "flowtemp"}
     assert dt.heard_on(None, pairs, {"ems_esp_base": "e"}, ["flow"]) == {}
     assert dt.heard_on("{x}", pairs, {}, ["flow"]) == {}
     assert dt.heard_on("{x!r", pairs, {"x": "e"}, ["flow"]) == {}

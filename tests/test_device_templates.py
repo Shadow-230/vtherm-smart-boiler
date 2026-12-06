@@ -27,6 +27,7 @@ from custom_components.vtherm_smart_boiler.control_config import (
     CONFIRMATION_BLOCKERS,
     CONNECTION_READINGS,
     CONTROL_DEFAULTS,
+    EMS_ESP_FIELDS,
     EMS_ESP_TOPICS,
     ESPHOME_SAFE_START,
     KEEPALIVE_S,
@@ -976,8 +977,9 @@ def test_gateway_source_zero_rule_and_fault_gate(connection: str) -> None:
 
 @pytest.mark.parametrize("connection", CONNECTIONS)
 def test_the_topics_listened_to(connection: str) -> None:
-    """The OTGW firmware's topic per signal and EMS-ESP's boiler data for all, under the
-    topics the entry stores; nothing elsewhere."""
+    """The OTGW firmware's topic per signal and EMS-ESP's boiler data for each signal it holds
+    the field of (I19.4), under the topics the entry stores; nothing elsewhere. Only EMS-ESP's
+    file gives fields, and they are the code's own list."""
     _template, route = _route(connection)
     abilities = connection_abilities(connection)
     assert abilities is not None
@@ -987,9 +989,17 @@ def test_the_topics_listened_to(connection: str) -> None:
     if connection == Connection.OTGW_MQTT:
         expected = {f"my/OTGW/value/otgw-1/{t}": frozenset({s}) for s, t in OTGW_TOPICS.items()}
     elif connection == Connection.EMS_ESP:
-        expected = {f"ems-esp/{topic}": frozenset(signals) for topic in EMS_ESP_TOPICS}
+        fielded = frozenset(EMS_ESP_FIELDS)
+        expected = {f"ems-esp/{topic}": fielded for topic in EMS_ESP_TOPICS}
+        assert route["readings"]["fields"] == {s.value: f for s, f in EMS_ESP_FIELDS.items()}
+        assert abilities.readings.message_fields == route["readings"]["fields"]
+        # Hot water's values, nested under "dhw", and the setpoint have no field: never heard.
+        assert not fielded & {Signal.DHW_TEMPERATURE, Signal.DHW_SETPOINT, Signal.CH_SETPOINT}
     else:
         assert "listen" not in route["readings"]
+    if connection != Connection.EMS_ESP:
+        assert "fields" not in route["readings"]
+        assert abilities.readings.message_fields is None
     assert report_topics(abilities.readings, setup, signals) == expected
     found = dt.listen_topics(route, setup, [signal.value for signal in signals])
     assert found == {topic: frozenset(s.value for s in got) for topic, got in expected.items()}
@@ -1084,6 +1094,17 @@ READINGS_REFUSED: list[tuple[str, Callable[[dict[str, Any]], None], str]] = [
         _at_route(1, "suggest", {"by": "registry_unique_id", "keys": {
             "pressure": {"domain": "sensor", "key": "ch_water_pressure"}}})(data),
     ), dt.LISTEN_MISSES_SUGGESTED),
+    # I19.4: on EMS-ESP's JSON topics, each signal by its own field; none on the firmware's.
+    ("ems_esp.yaml", _at_route(0, "readings.fields", None), dt.LISTEN_FIELDS_INVALID),
+    ("ems_esp.yaml", _at_route(0, "readings.fields.flow", "burngas"), dt.LISTEN_FIELDS_INVALID),
+    ("ems_esp.yaml", _at_route(0, "readings.fields.boiler", "boiltemp"),
+     dt.LISTEN_FIELDS_INVALID),
+    ("ems_esp.yaml", _at_route(0, "readings.listen.flow", "curflowtemp"),
+     dt.LISTEN_FIELDS_INVALID),
+    ("otgw.yaml", _at_route(1, "readings.fields", {"flow": "Tboiler"}), dt.FIELDS_NEED_JSON_TOPIC),
+    ("ems_esp.yaml", _at_route(0, "suggest", {"by": "registry_unique_id", "keys": {
+        "dhw_temperature": {"domain": "sensor", "key": "dhw_curtemp"}}}),
+     dt.LISTEN_MISSES_SUGGESTED),
     # A rhythm freshness can judge.
     ("ems_esp.yaml", _at_route(0, "readings.report_every_s", 3600), dt.REPORT_RHYTHM_INVALID),
     ("otgw.yaml", _at_route(1, "readings.heartbeat_s", 1200), dt.REPORT_RHYTHM_INVALID),
@@ -1095,6 +1116,26 @@ READINGS_REFUSED: list[tuple[str, Callable[[dict[str, Any]], None], str]] = [
                                {"platform": "esphome", "after_s": 21600}),
      dt.REPEAT_WARNING_INVALID),
 ]  # fmt: skip
+
+
+@pytest.mark.parametrize(
+    ("change", "where"),
+    [
+        (_at_route(0, "readings.fields.flow", 40), "fields.flow"),
+        (_at_route(0, "readings.fields.flow", True), "fields.flow"),
+        (_at_route(0, "readings.fields.flow", ""), "fields.flow"),
+        (_at_route(0, "readings.fields.flow", ["curflowtemp"]), "fields.flow"),
+        (_at_route(0, "readings.fields.Flow", "curflowtemp"), "fields.Flow"),
+        (_at_route(0, "readings.fields", "curflowtemp"), "fields"),
+        (_at_route(0, "readings.fields", ["curflowtemp"]), "fields"),
+    ],
+)  # fmt: skip
+def test_a_field_of_the_wrong_kind_is_refused(
+    change: Callable[[dict[str, Any]], None], where: str
+) -> None:
+    """I19.4: each signal's field is a name, under a signal's key; the format takes no other."""
+    with pytest.raises(loader.TemplateError, match=re.escape(f"readings.{where}")):
+        loader.check_template(_changed("ems_esp.yaml", change), "ems_esp.yaml")
 
 
 @pytest.mark.parametrize(("name", "change", "rule"), READINGS_REFUSED)

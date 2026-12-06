@@ -174,6 +174,7 @@ _READINGS = {
     vol.Optional("zero_rule", default="none"): _words(dt.ZERO_RULES),
     vol.Optional("listen_prefix"): _TEXT,
     vol.Optional("listen"): {vol.Any(dt.EVERY_SIGNAL, _SLUG): vol.Any(_TEXT, [_TEXT])},
+    vol.Optional("fields"): {_SLUG: _TEXT},  # I19.4: each signal's field on a JSON topic
     vol.Optional("repeat_warning"): {
         vol.Required("platform"): _SLUG,
         vol.Required("after_s"): _SECONDS,

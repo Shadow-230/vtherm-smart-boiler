@@ -85,7 +85,9 @@ These rules stay in the code and apply whatever a file says:
   gateway's on every connection, whatever a file says;
 - the plugin listens for report times only through Home Assistant's MQTT (`integration: mqtt`),
   one topic each, with no wildcard (`+`, `#`), and to every signal the route suggests. The
-  prefix names only the topics an installation stores;
+  prefix names only the topics an installation stores. An empty message is no report. On a JSON
+  topic (`"*"`), each signal counts only by its own field (`fields`), one field per signal; a
+  route with JSON topics has no other kind, and a route without them names no field;
 - a report rhythm is one the freshness check can judge: `report_every_s` only with `periodic`,
   `heartbeat_s` only with `on_change`, each at most 15 minutes, half the 30-minute limit;
 - the warning about sensors that never repeat a value names only the route's own platform, one
@@ -181,7 +183,8 @@ installation, not to how it is connected.
 | `readings.report_every_s`, `heartbeat_s` | numbers | its rhythm: `report_every_s` with `periodic`, `heartbeat_s` with `on_change`, each at most 900 s. The plugin does not use it: the freshness check learns each source's rhythm from what it sees |
 | `readings.zero_rule` | `gateway`, `none`; left out: `none` | `gateway`: from the gateway, a 0 in the pressure or a measured temperature means "not known yet", as after a reset; an outdoor 0 counts only right after a reading near 0. Exactly where the route tells the gateway's entities apart |
 | `readings.listen_prefix` | text with `{field}` | the MQTT topic the device reports under; it names only `mqtt_top`, `mqtt_node` or `ems_esp_base` |
-| `readings.listen` | signal: topic; or `"*"`: a list of topics | the topics under the prefix that the plugin listens to, to know when the device last reported; `"*"`: a message reports every signal. Only with `integration: mqtt`, without wildcards, and with every signal the route suggests |
+| `readings.listen` | signal: topic; or `"*"`: a list of topics | the topics under the prefix that the plugin listens to, to know when the device last reported. A signal's own topic carries one value: a message counts when it is not empty or only spaces. `"*"`: JSON topics, each message carrying many values; a route with them has no topic of one value. Only with `integration: mqtt`, without wildcards, and with every signal the route suggests |
+| `readings.fields` | signal: field | only with `"*"` topics, and needed there: the field that holds each signal's value at the top of a JSON message. A message counts for a signal only when it is a JSON object that holds that field with a value: true or false, a finite number, or text that is not empty. A signal without a field is never heard there; its age comes from Home Assistant alone. Each field belongs to one signal. A route without `"*"` topics has none |
 | `readings.repeat_warning` | `platform`, `after_s` | a sensor of that platform that does not repeat an unchanged value within `after_s` is named to the user. Only the route's own integration, `esphome`, and at least 21600 (six hours, as its text says) |
 | `suggest.by` | `registry_unique_id`, `mqtt_topic`, `none`; left out: `none` | how the form suggests entities: by the unique IDs the OpenTherm Gateway integration gives the entities of its one gateway set up (`<gateway>-boiler-<key>`), or by MQTT topic. A field the signals' form does not have is not suggested |
 | `suggest.keys` | field: `{domain, key}`; or field: signal | with `registry_unique_id`: each field's entity domain and unique ID ending; with `mqtt_topic`: one more field, read from that signal's topic. Every signal in `listen` is suggested by its own topic |
@@ -420,14 +423,30 @@ access:
       report_every_s: 10
       listen_prefix: "{ems_esp_base}"
       listen: {"*": [boiler_data, boiler_data_dhw]}
+      fields:
+        flame: burngas
+        flow: curflowtemp
+        return: rettemp
+        modulation: curburnpow
+        pressure: syspress
+        outdoor: outdoortemp
+        flue_gas: exhausttemp
+        ch_active: heatingactive
+        dhw_active: tapwateractive
+        pump_running: heatingpump
     texts: {hint: selector.signal_hint.options.ems_esp}
 ```
 
 `selflowtemp` lapses within about a minute, and 0 repeated keeps heating off: EMS-ESP's own "Force
 Heating Off". It is the one place where "off" may be a setpoint, because the boiler goes back to its
 own control by itself. The boiler takes a setpoint from the bus only below its own panel setting.
-Each boiler-data message reports every signal at once, in the nested format and in the
-single-topic one.
+The boiler data is JSON, in the nested format and in the single-topic one. A message counts for a
+signal only when it holds that signal's field. Each field is the short name EMS-ESP gives the
+boiler's own value, which it publishes at the top of its boiler data (its source, `boiler.cpp` and
+`locale_translations.h`; its "tips and tricks" read `curflowtemp` there). The hot water's own
+values are nested under `dhw`, and the documents do not say where they sit in the single-topic
+format. So they have no field, and neither has the setpoint the boiler is sent (`selflowtemp` or
+`setflowtemp`, the documents do not say which). Their ages come from Home Assistant alone.
 
 ### Relay on an on/off boiler
 

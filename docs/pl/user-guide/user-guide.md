@@ -1661,6 +1661,11 @@ Home Assistant zapisuje wartość encji MQTT i ESPHome tylko wtedy, gdy się zmi
 czas zgłoszenia nic nie mówi o stałej wartości. Interfejsy same powtarzają swoje wartości —
 firmware OTGW co najmniej co 60 sekund, EMS-ESP domyślnie co 10 sekund — i przy tych dwóch
 wtyczka słucha wiadomości MQTT urządzenia (tylko czyta) i bierze je za zgłoszenia sygnałów.
+Wiadomość liczy się tylko wtedy, gdy niesie wartość: pusta nigdy, a przy EMS-ESP tylko taka, która
+ma własne pole tej wartości (na przykład `curflowtemp` dla zasilania). Dlatego gdy urządzenie
+wysyła wiadomości bez wartości, jej wiek rośnie, a wartość, która zamarzła, staje się nieświeża.
+Wartości ciepłej wody z EMS-ESP i nastawa, którą wysyła, nie mają pola: ocenia je tylko to, co
+zgłasza Home Assistant.
 O tematy pyta krok połączenia: główny temat i węzeł firmware'u OTGW albo temat bazowy EMS-ESP.
 Gdy czas publikacji danych kotła w EMS-ESP wynosi 0 (tylko zmiany), nic się nie powtarza.
 Przy ESPHome powtórzenia daje `force_update: true` na jego czujnikach
