@@ -57,8 +57,10 @@ Te zasady zostają w kodzie i obowiązują bez względu na treść pliku:
   (`expires_after_s`), a to „wyłącz” jest poniżej 10 °C, poniżej każdej wody, o którą sterowanie
   prosi przy grzaniu;
 - każdy mechanizm tylko z tym zapisem, który go ma: bramka wyłącza grzanie swoją flagą, oddaje
-  kocioł swoim zwolnieniem, a potwierdza to jej własny odczyt zwrotny; encja i przekaźnik nigdy
-  nie używają mechanizmów bramki;
+  kocioł swoim zwolnieniem, a potwierdza to jej własny odczyt zwrotny; przekaźnik wyłącza grzanie
+  przekaźnikiem, oddaje kocioł stanem spoczynkowym, a potwierdza to stan przekaźnika; encja nie
+  używa mechanizmów żadnego z nich. Dotyczy to każdej drogi, która zapisuje, także takiej, która
+  tylko monitoruje, bo przez nią wychodzi należne oddanie kotła;
 - flaga bramki jako „wyłącz” wymaga zwolnienia bramki i pytania o zaciski termostatu: styk
   włącz/wyłącz na nich albo „nie wiem” blokuje sterowanie;
 - zwolnienie bramki zawsze wysyła `CH=1` przed `CS=0`. Kolejność jest w kodzie: plik nie może
@@ -107,15 +109,17 @@ Te zasady zostają w kodzie i obowiązują bez względu na treść pliku:
 
 Plik, który nie przejdzie sprawdzenia, zostawia to połączenie w samym monitoringu, a zgłoszenie
 naprawy w Home Assistancie wskazuje ten plik. Tak samo jest z połączeniem, którego nie daje żaden
-plik albo dają je dwa pliki, i ze startem, przy którym nie dało się przeczytać plików. Sterowanie
-nie jest wtedy dostępne dla tego połączenia, a włączenie go jest odrzucane z podaniem powodu. Tam,
-gdzie sterowanie działało, oddaje kocioł tą drogą, którą go przejęło, i z jej własnymi
-ustawieniami bezpieczeństwa. Formularz interfejsu nie pyta wtedy o żadne własne pole
-tego połączenia, a zapisane wcześniej tematy zostają. Odczyty zostają takie, jak wtyczka brała je
-przed plikami: te same tematy, encje bramki rozpoznawane tak samo, to samo ostrzeżenie. Dzięki
-temu sprawdzanie świeżości i alarmy działają dalej. Trwa to, dopóki aktualizacja wtyczki nie
-przyniesie pliku, który przejdzie sprawdzenie. Instalacja zapisana przed pytaniem o połączenie nie
-ma połączenia i działa jak dotąd.
+plik albo dają je dwa pliki, i ze startem, przy którym nie dało się przeczytać plików. Nieudany
+odczyt zostaje do restartu Home Assistanta: formularz otwarty później ani ponowne wczytanie wpisu
+nie czytają plików od nowa, więc instalacja uruchomiona bez nich nie spotyka ich w trakcie
+działania. Sterowanie nie jest wtedy dostępne dla tego połączenia, a włączenie go jest odrzucane z
+podaniem powodu. Tam, gdzie sterowanie działało, oddaje kocioł tą drogą, którą go przejęło, i z jej
+własnymi ustawieniami bezpieczeństwa. Formularz interfejsu nie pyta wtedy o żadne własne pole tego
+połączenia, a zapisane wcześniej tematy zostają. Odczyty zostają takie, jak wtyczka brała je przed
+plikami: te same tematy, encje bramki rozpoznawane tak samo, to samo ostrzeżenie. Dzięki temu
+sprawdzanie świeżości i alarmy działają dalej. Trwa to, dopóki aktualizacja wtyczki nie przyniesie
+pliku, który przejdzie sprawdzenie. Instalacja zapisana przed pytaniem o połączenie nie ma
+połączenia i działa jak dotąd.
 
 ## 3. Pola
 

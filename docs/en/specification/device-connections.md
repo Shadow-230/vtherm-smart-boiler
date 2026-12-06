@@ -56,8 +56,10 @@ These rules stay in the code and apply whatever a file says:
   setpoint lapses. It falls back no later than the setpoint lapses (`expires_after_s`), and that
   "off" is below 10 °C, below any water control asks for heating;
 - each mechanism only with the writer that has it: a gateway stops heating with its flag, hands
-  the boiler back with its release and is confirmed by its own read-back; an entity and a relay
-  never use the gateway's mechanisms;
+  the boiler back with its release and is confirmed by its own read-back; a relay stops heating
+  with the relay, hands the boiler back with its rest state and is confirmed by the relay's state;
+  an entity uses neither one's mechanisms. This holds on every route that writes, also on one that
+  only monitors, since a hand-back owed goes out through it;
 - the gateway's flag as "off" needs the gateway's release, and the question about the thermostat
   terminals: an on/off contact there, or "I don't know", blocks control;
 - the gateway's release always sends `CH=1` before `CS=0`. The order is the code's: a file cannot
@@ -100,14 +102,16 @@ These rules stay in the code and apply whatever a file says:
 
 A file that fails its check leaves that connection at monitoring only, and a repair issue in Home
 Assistant names the file. So does a connection no file gives, or two files give, and a start where
-the files could not be read. Control is then not offered for that connection, and switching it on
-is refused with the reason. Where control ran, it hands the boiler back, through the way it took
-the boiler and with that way's own safety settings. The interface form asks
-none of the connection's own fields, and the topics stored before stay. The readings stay as the
-plugin took them before the files: the same topics heard, the gateway's entities told the same way,
-the same warning. So the freshness check and the alarms keep working. This lasts until a plugin
-update brings a file that passes. An installation stored before the connection question has no
-connection, and works as before.
+the files could not be read. A read that failed is kept until Home Assistant restarts: a form opened
+later, or an entry's reload, does not read the files again, so an installation set up without them
+never meets them in the middle of a run. Control is then not offered for that connection, and
+switching it on is refused with the reason. Where control ran, it hands the boiler back, through the
+way it took the boiler and with that way's own safety settings. The interface form asks none of the
+connection's own fields, and the topics stored before stay. The readings stay as the plugin took
+them before the files: the same topics heard, the gateway's entities told the same way, the same
+warning. So the freshness check and the alarms keep working. This lasts until a plugin update brings
+a file that passes. An installation stored before the connection question has no connection, and
+works as before.
 
 ## 3. The fields
 

@@ -176,6 +176,18 @@ are GitHub pre-releases.
   value. EMS-ESP's hot-water values and the setpoint it sends have no field, so Home Assistant's
   own reports alone judge them. A device file that listens on a JSON topic must name each
   signal's field, and one that listens on topics of one value names none.
+- **Device files that could not be read stay unread until Home Assistant restarts.** When the
+  plugin could not read its device files at start-up, every connection stayed at monitoring
+  only, with a repair issue. But a form opened later read the files again, and if that worked,
+  control could be switched on for an installation whose settings were taken without the files —
+  on EMS-ESP, "off" was then the saved value, not the file's 0 °C. Now a failed read holds for
+  the whole run: control stays off and the repair issue stays until Home Assistant restarts. A
+  failure just after the files are read now leaves the same state, never a half-set one.
+- **A device file's route that only monitors is checked like one that controls.** A route that
+  writes — through a gateway, a relay or an entity — must use its own way to stop heating and
+  hand the boiler back, even when it only monitors, because a hand-back still owed goes out
+  through it. A gateway's route with another device's hand-back is now refused, and so is a
+  relay's. The device files that come with the plugin all pass.
 
 ## [0.2.3-beta.4] — 2026-12-04 — beta
 

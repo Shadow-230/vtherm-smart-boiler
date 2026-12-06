@@ -16,9 +16,11 @@ Home Assistant's schemas; this module applies the rules that tie fields together
 breaks one is not used. The rules never loosen a safety rule of the code: the water limits and the
 write guards are not fields, nothing is written to a boiler's memory, hot water is never written
 through a connection, and a route through a cloud monitors only. The safety layer only chooses
-among the code's mechanisms, each tied to the writer that has it: a gateway's writer stops heating
-by its flag, hands back by its release — ``CH=1``, then ``CS=0``, in the code's order — and is
-confirmed by its own read-back; only a read-back confirms a hand-back. The writing only names what
+among the code's mechanisms, each tied to the writer that has it, on every route that writes — one
+that only monitors too, as a hand-back owed goes out through it (I19.8): a gateway's writer stops
+heating by its flag, hands back by its release — ``CH=1``, then ``CS=0``, in the code's order —
+and is confirmed by its own read-back; a relay's by the relay, at rest, judged by its state; only
+a read-back confirms a hand-back. The writing only names what
 the code's writers send: a gateway's commands and how its payloads are written, never a data field
 or a step; its writes count only while its read-back is there; its own write types, ``CS`` lapsing
 and ``CH=`` held and repeated with it; and every repeat within the code's limits. The readings only
@@ -360,6 +362,10 @@ def _route_problems(
         found.append(f"{MODES_NOT_FOR_TRANSPORT}: {where}")
     if controls:
         found.extend(_control_problems(kind, modes, behaviour, where))
+    if kind != "none":
+        # I19.8: on every route that writes, not only on one that controls — a hand-back owed
+        # goes out, and is judged, through its write path by the file's safety layer.
+        found.extend(_mechanism_problems(kind, behaviour, where))
     if kind in GATEWAY_TRANSPORTS and not _gateway_writes(behaviour):
         found.append(f"{GATEWAY_WRITE_TYPES}: {where}")
     found.extend(_transport_problems(route, transport, where))
@@ -397,6 +403,45 @@ def _modes_fit(kind: object, modes: set[str], boiler_class: object) -> bool:
     return boiler_class in ("flow_setpoint", "by_mode") and modes <= {"full", MONITOR}
 
 
+def _mechanism_problems(kind: object, behaviour: Mapping[str, Any], where: str) -> list[str]:
+    """T6: a gateway's or a relay's own mechanism only through its own writer; and a gateway's
+    writer only with its own — off by its flag, its release, its read-back —, a relay's only with
+    its own — off by the relay, back at rest, judged by its state (I19.8)."""
+    setpoint = _map(behaviour.get("setpoint"))
+    ch = _map(behaviour.get("ch"))
+    hand_back = _map(behaviour.get("hand_back"))
+    confirmed_by = hand_back.get("confirmed_by")
+    gateway_only = (
+        ch.get("off_method") == GATEWAY_FLAG
+        or hand_back.get("method") == GATEWAY_RELEASE
+        or confirmed_by == SEPARATE_READ_BACK
+        or bool(setpoint.get("zero_releases"))
+    )
+    relay_only = (
+        ch.get("off_method") == RELAY_OFF
+        or hand_back.get("method") == RELAY_REST
+        or confirmed_by == RELAY_STATE
+    )
+    gateway_all = (
+        ch.get("off_method") == GATEWAY_FLAG
+        and hand_back.get("method") == GATEWAY_RELEASE
+        and confirmed_by == SEPARATE_READ_BACK
+    )
+    relay_all = (
+        ch.get("off_method") == RELAY_OFF
+        and hand_back.get("method") == RELAY_REST
+        and confirmed_by == RELAY_STATE
+    )
+    if (
+        (gateway_only and kind not in GATEWAY_TRANSPORTS)
+        or (kind in GATEWAY_TRANSPORTS and not gateway_all)
+        or (relay_only and kind != "relay")
+        or (kind == "relay" and not relay_all)
+    ):
+        return [f"{MECHANISM_NOT_FOR_TRANSPORT}: {where}"]
+    return []
+
+
 def _control_problems(
     kind: object, modes: set[str], behaviour: Mapping[str, Any], where: str
 ) -> list[str]:
@@ -421,29 +466,6 @@ def _control_problems(
     if confirmed_by in (None, NOT_CONFIRMED):
         # T6: only a read-back confirms a hand-back — a command's return proves nothing.
         found.append(f"{CONFIRMATION_NEEDS_READ_BACK}: {where}")
-    gateway_only = (
-        ch.get("off_method") == GATEWAY_FLAG
-        or hand_back.get("method") == GATEWAY_RELEASE
-        or confirmed_by == SEPARATE_READ_BACK
-        or bool(setpoint.get("zero_releases"))
-    )
-    relay_only = (
-        ch.get("off_method") == RELAY_OFF
-        or hand_back.get("method") == RELAY_REST
-        or confirmed_by == RELAY_STATE
-    )
-    # T6: and a gateway's writer has only its own: off by its flag, its release, its read-back.
-    gateway_all = (
-        ch.get("off_method") == GATEWAY_FLAG
-        and hand_back.get("method") == GATEWAY_RELEASE
-        and confirmed_by == SEPARATE_READ_BACK
-    )
-    if (
-        (gateway_only and kind not in GATEWAY_TRANSPORTS)
-        or (kind in GATEWAY_TRANSPORTS and not gateway_all)
-        or (relay_only and kind != "relay")
-    ):
-        found.append(f"{MECHANISM_NOT_FOR_TRANSPORT}: {where}")
     if _map(behaviour.get("safety")).get("must_confirm") and kind != "entity":
         # The ticks are asked on the writable entity's form: elsewhere none could be ticked.
         found.append(f"{MECHANISM_NOT_FOR_TRANSPORT}: behaviour.safety.must_confirm")

@@ -6,6 +6,7 @@ only (control's side: ``test_control.py``)."""
 
 from __future__ import annotations
 
+import asyncio
 import json
 from pathlib import Path
 from types import SimpleNamespace
@@ -170,23 +171,100 @@ async def test_the_options_form_reads_the_files_first(hass: HomeAssistant) -> No
     assert loader.DATA_KEY in hass.data
 
 
+def _nothing_read(hass: HomeAssistant) -> None:
+    """The run's state after a read that failed: no connection controls, the run keeps
+    "nothing read", and the repair issue names the folder."""
+    assert all(connection_abilities(connection) is None for connection in offered_connections())
+    assert hass.data[loader.DATA_KEY] is loader.NOTHING_READ
+    assert list(_template_issues(hass)) == [f"{loader.ISSUE}_device_templates"]
+
+
 async def test_a_read_that_fails_leaves_every_connection_monitoring(
     hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """T4: whatever fails in the read, no connection controls without a checked file, and the
-    repair issue names the folder; a later use reads again."""
+    repair issue names the folder. I19.8: the failure is kept for the run — a later use reads
+    nothing again, even where the files could now be read, so an entry set up without the files
+    never meets them in this run; Home Assistant's restart reads them again."""
 
     async def fails(_hass: HomeAssistant) -> None:
         raise RuntimeError("no files")
 
     monkeypatch.setattr(loader, "async_device_templates", fails)
     assert await loader.async_read_device_files(hass) is loader.NOTHING_READ
-    assert all(connection_abilities(connection) is None for connection in offered_connections())
-    assert list(_template_issues(hass)) == [f"{loader.ISSUE}_device_templates"]
+    _nothing_read(hass)
     monkeypatch.undo()
+    assert await loader.async_read_device_files(hass) is loader.NOTHING_READ
+    assert await loader.async_device_templates(hass) is loader.NOTHING_READ
+    _nothing_read(hass)
+    hass.data.pop(loader.DATA_KEY)  # a new run
     loaded = await loader.async_read_device_files(hass)
     assert len(loaded.templates) == 7
     assert _all_read()
+
+
+@pytest.mark.parametrize("failing", ["abilities", "issue"])
+async def test_a_failure_after_the_read_leaves_nothing_half_set(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, failing: str
+) -> None:
+    """I19.8: the files are read, then putting what each connection can do in place, or raising
+    a broken file's repair issue, fails. The run is left as for a read that failed — every
+    connection monitoring only, "nothing read" kept, the folder's issue —, never with the files
+    kept while no connection has them, nor the other way round."""
+    folder = tmp_path / "device_templates"
+    folder.mkdir()
+    for path in loader.FOLDER.glob("*.yaml"):
+        text = path.read_text(encoding="utf-8")
+        if path.name == "otgw.yaml":
+            text = text.replace("min_c: 8", "max_c: 90")  # a broken file: its issue is raised
+        (folder / path.name).write_text(text, encoding="utf-8")
+    read = loader.load_templates
+    monkeypatch.setattr(loader, "load_templates", lambda: read(folder))
+    if failing == "abilities":
+        given = loader.use_device_files
+
+        def use(abilities: Any) -> None:
+            if abilities:
+                given(abilities)  # half done: some put in place, then it fails
+                raise RuntimeError("abilities")
+            given(abilities)
+
+        monkeypatch.setattr(loader, "use_device_files", use)
+    else:
+        raise_issue = loader._raise_issue
+
+        def issue(hass: HomeAssistant, item: loader.BrokenFile) -> None:
+            if item.name == "otgw.yaml":
+                raise RuntimeError("issue")
+            raise_issue(hass, item)
+
+        monkeypatch.setattr(loader, "_raise_issue", issue)
+    assert await loader.async_read_device_files(hass) is loader.NOTHING_READ
+    _nothing_read(hass)
+    assert await loader.async_read_device_files(hass) is loader.NOTHING_READ
+    _nothing_read(hass)
+
+
+async def test_uses_side_by_side_read_the_files_once(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """I19.8: two uses at once — two entries set up side by side, say — read the files once and
+    get the same result: one read failing while the other succeeds cannot leave the run with
+    both."""
+    reads: list[int] = []
+    read = loader.load_templates
+
+    def counted() -> loader.LoadedTemplates:
+        reads.append(1)
+        return read()
+
+    monkeypatch.setattr(loader, "load_templates", counted)
+    first, second = await asyncio.gather(
+        loader.async_read_device_files(hass), loader.async_read_device_files(hass)
+    )
+    assert reads == [1]
+    assert first is second is hass.data[loader.DATA_KEY]
+    assert len(first.templates) == 7
 
 
 @pytest.mark.parametrize("language", ["en", "pl"])

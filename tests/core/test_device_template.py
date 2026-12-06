@@ -538,7 +538,8 @@ def test_a_route_that_only_monitors_needs_no_confirmation() -> None:
 
 def test_a_writer_within_the_codes_limits_passes() -> None:
     """T7: a faster ``CH=`` than ``CS``, a held refresh up to the code's, two decimals in a
-    payload, any on and off words that differ, a gateway route that only monitors."""
+    payload, any on and off words that differ, a gateway route that only monitors — with the
+    gateway's own mechanisms (I19.8)."""
     data = copy.deepcopy(GATEWAY)
     data["behaviour"]["ch"]["repeat_every_s"] = 20
     data["access"][1]["transport"]["payloads"] = {
@@ -557,6 +558,86 @@ def test_a_writer_within_the_codes_limits_passes() -> None:
         "mqtt": {"mqtt_top", "mqtt_node"},
     }
     assert dt.COMMAND_TOPIC_FIELDS == dt.WRITER_SETUP_FIELDS["mqtt"]
+
+
+MONITORING_RELAY_ROUTE: dict[str, Any] = {
+    "id": "by_relay",
+    "verified": "none",
+    "boiler_class": "on_off",
+    "control_modes": ["monitor"],
+    "transport": {"type": "relay"},
+    "readings": {"report_mode": "unknown"},
+}
+ENTITY_HAND_BACK = {"method": "value", "confirmed_by": "entity_read_back"}
+RELAY_HAND_BACK = {"method": "relay_rest", "confirmed_by": "relay_state"}
+MONITOR_ONLY = ["monitor"]
+
+
+def _mixed(data: dict[str, Any]) -> None:
+    """The entity's route controls; a relay's route beside it only monitors."""
+    data["access"].append(copy.deepcopy(MONITORING_RELAY_ROUTE))
+
+
+@pytest.mark.parametrize(
+    ("base", "change", "where"),
+    [
+        # A gateway's routes that only monitor, with an entity's hand-back or its read-back.
+        (GATEWAY, _both(_set(f"{ROUTE}.control_modes", MONITOR_ONLY),
+                        _set(f"{MQTT}.control_modes", MONITOR_ONLY),
+                        _set(f"{CH}.off_method", "switch"),
+                        _set(HAND_BACK, ENTITY_HAND_BACK)), ["access[0]", "access[1]"]),
+        (GATEWAY, _both(_set(f"{ROUTE}.control_modes", MONITOR_ONLY),
+                        _set(f"{MQTT}.control_modes", MONITOR_ONLY),
+                        _set(f"{HAND_BACK}.confirmed_by", "entity_read_back")),
+         ["access[0]", "access[1]"]),
+        # A relay's route that only monitors, beside an entity's that controls.
+        (ENTITY, _mixed, ["access[1]"]),
+        # A relay's route that only monitors, with an entity's way to stop and hand back.
+        (RELAY, _both(_set(f"{ROUTE}.control_modes", MONITOR_ONLY),
+                      _set(f"{CH}.off_method", "switch"),
+                      _set(HAND_BACK, {"confirmed_by": "entity_read_back"})), ["access[0]"]),
+        # An entity's route that only monitors, with a relay's or a gateway's mechanisms.
+        (ENTITY, _both(_set(f"{ROUTE}.control_modes", MONITOR_ONLY),
+                       _set(f"{CH}.off_method", "relay"),
+                       _set(HAND_BACK, RELAY_HAND_BACK)), ["access[0]"]),
+        (ENTITY, _both(_set(f"{ROUTE}.control_modes", MONITOR_ONLY),
+                       _set(f"{HAND_BACK}.confirmed_by", "separate_read_back")), ["access[0]"]),
+    ],
+)  # fmt: skip
+def test_a_route_that_writes_keeps_to_its_writers_mechanisms_while_it_only_monitors(
+    base: dict[str, Any], change: Callable[[dict[str, Any]], None], where: list[str]
+) -> None:
+    """I19.8: a route whose transport writes is held to its writer's mechanisms even where it
+    only monitors — a hand-back owed goes out, and is judged, through its write path by the
+    file's safety layer (``control_config.safety_for``). A gateway's route only with the
+    gateway's flag, release and read-back, a relay's only with the relay's, an entity's with
+    neither: another device's hand-back is refused, and so is the file."""
+    data = copy.deepcopy(base)
+    change(data)
+    assert dt.problems(data) == [f"{dt.MECHANISM_NOT_FOR_TRANSPORT}: {each}" for each in where]
+
+
+@pytest.mark.parametrize(
+    ("base", "change"),
+    [
+        # A route that writes nothing hands nothing back: its mechanisms are not checked.
+        (READ_ONLY, _both(_set(f"{BEHAVIOUR}.ch", {"off_method": "relay"}),
+                          _set(HAND_BACK, RELAY_HAND_BACK))),
+        (READ_ONLY, _set(HAND_BACK, {"confirmed_by": "separate_read_back"})),
+        # Routes that only monitor, each with its own writer's mechanisms.
+        (GATEWAY, _both(_set(f"{ROUTE}.control_modes", MONITOR_ONLY),
+                        _set(f"{MQTT}.control_modes", MONITOR_ONLY))),
+        (RELAY, _set(f"{ROUTE}.control_modes", MONITOR_ONLY)),
+        (ENTITY, _set(f"{ROUTE}.control_modes", MONITOR_ONLY)),
+    ],
+)  # fmt: skip
+def test_a_route_that_only_monitors_with_its_own_mechanisms_passes(
+    base: dict[str, Any], change: Callable[[dict[str, Any]], None]
+) -> None:
+    """I19.8, the negative: the check reaches no further than the routes that write."""
+    data = copy.deepcopy(base)
+    change(data)
+    assert dt.problems(data) == []
 
 
 def test_the_mechanisms_the_code_has() -> None:
