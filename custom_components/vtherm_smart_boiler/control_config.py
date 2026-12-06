@@ -47,7 +47,14 @@ from enum import StrEnum
 from types import MappingProxyType
 from typing import Any
 
-from .const import CONTROL, OPENTHERM_GW_DOMAIN, READ_BACK_SIGNALS, has_control_section
+from .const import (
+    BOILER,
+    CONTROL,
+    OPENTHERM_GW_DOMAIN,
+    READ_BACK_SIGNALS,
+    SIGNALS,
+    has_control_section,
+)
 from .core.circuit_requests import OtherAutomation
 from .core.controller import OUTAGE_LOST_S, ControlConfig
 from .core.curve import (
@@ -914,6 +921,48 @@ def writing_for(connection: str | None, path: object) -> ConnectionWriting:
 def control_writing(control: ControlOptions) -> ConnectionWriting:
     """How the control options write (``writing_for``)."""
     return writing_for(control.connection, control.write_path)
+
+
+def options_taken_with(
+    section: object, installation: Installation, options: Mapping[str, Any]
+) -> ControlOptions | None:
+    """The control options a stored session took the boiler with (``taken_with``), for the
+    hand-back it owes: the write path and its targets as stored — the MQTT topics and the
+    read-backs from the entry ``options`` only where the section names none, as for the options'
+    own section (``with_boiler_inputs``) —, with the safety and the writing of the connection's
+    checked device file where its route writes through that path, else the path's own
+    (``PATH_SAFETY``, ``PATH_WRITING``) and the write types stored. ``None`` where they cannot be
+    read or control nothing."""
+    if not isinstance(section, Mapping):
+        return None
+    boiler = options.get(BOILER)
+    connection = boiler.get("connection") if isinstance(boiler, Mapping) else None
+    path = _stored_path(section.get("write_path"))
+    if not isinstance(connection, str) or path is None or _file_through(connection, path) is None:
+        connection = None
+    try:
+        stored: Mapping[str, Any] = with_boiler_inputs(section, boiler, options.get(SIGNALS))
+        control = parse_control(stored, installation, None, connection=connection)
+    except Exception:  # whatever cannot be read: nothing is handed back through it
+        return None
+    return control if control.configured else None
+
+
+def hand_back_route(control: ControlOptions) -> tuple[object, ...]:
+    """Where a hand-back through these options goes, and where its release is read: the write
+    path with the gateway, the firmware's topics, the entities written or the relay, and the
+    read-backs. A hand-back owed goes through the options the boiler was taken with wherever
+    their route is not the route of the options now."""
+    path = control.write_path
+    if path is WritePath.RELAY:
+        return (path, control.relay.entity)
+    if path is WritePath.OPENTHERM_GW:
+        where: tuple[object, ...] = (control.gateway_id,)
+    elif path is WritePath.OTGW_MQTT:
+        where = (control.mqtt_top, control.mqtt_node)
+    else:
+        where = (control.setpoint_entity, control.ch_entity, control.hand_back_entity)
+    return (path, *where, control.confirmed_entity, control.ch_confirmed_entity)
 
 
 def _repeat_s(

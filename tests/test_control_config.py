@@ -11,6 +11,8 @@ from custom_components.vtherm_smart_boiler.control_config import (
     CONFIRMATION_BLOCKERS,
     DEVICE_FILE_NOT_CHECKED,
     ESPHOME_SAFE_START,
+    PATH_SAFETY,
+    PATH_WRITING,
     ROUTE_ALIASES,
     AlarmReaction,
     Connection,
@@ -29,10 +31,14 @@ from custom_components.vtherm_smart_boiler.control_config import (
     connection_suggested_by,
     connection_topologies,
     connection_write_path,
+    control_safety,
+    control_writing,
     fixed_keys,
     form_from_file,
+    hand_back_route,
     heating_writes,
     offered_connections,
+    options_taken_with,
     parse_control,
     shown_as,
     technology_missing,
@@ -3486,3 +3492,56 @@ def test_the_read_back_blocker_comes_after_the_targets() -> None:
     assert config_blockers(monitor, RADIATORS, named=(SETPOINT_READ_BACK,)) == [
         "control_mode_monitor"
     ]
+
+
+def test_the_options_taken_with_hand_back_through_their_own_route() -> None:
+    """An owed hand-back goes through the options the boiler was taken with (``taken_with``):
+    their write path and targets as stored — the MQTT topics and the read-backs from the
+    options now only where the stored section names none —, with the connection's checked
+    device file only where its route writes through that path, else the path's own safety and
+    writing. What cannot be read, or controls nothing, gives nothing."""
+    gateway = {"boiler": {"connection": "opentherm_gw"}}
+    other = {"boiler": {"connection": "ems_esp"}, "signals": {"ch_setpoint": "sensor.now"}}
+    taken = options_taken_with(OTGW, RADIATORS, gateway)
+    assert taken is not None
+    assert taken.connection == "opentherm_gw"
+    abilities = connection_abilities("opentherm_gw")
+    assert abilities is not None
+    assert control_safety(taken) == abilities.safety
+    # Another connection now, whose file writes through another path: the gateway path's own.
+    taken = options_taken_with(OTGW, RADIATORS, other)
+    assert taken is not None
+    assert taken.connection is None
+    assert control_safety(taken) == PATH_SAFETY[WritePath.OPENTHERM_GW]
+    assert control_writing(taken) == PATH_WRITING[WritePath.OPENTHERM_GW]
+    route = (WritePath.OPENTHERM_GW, "otgw", OTGW["confirmed_entity"], None)
+    assert hand_back_route(taken) == route
+    # A read-back stored with the section is its own; none stored: the options' now.
+    bare = {key: value for key, value in OTGW.items() if key != "confirmed_entity"}
+    taken = options_taken_with(bare, RADIATORS, other)
+    assert taken is not None
+    assert taken.confirmed_entity == "sensor.now"
+    mqtt = {"write_path": "otgw_mqtt", "curve": CURVE}
+    topics = {"boiler": {"mqtt_top": "OTGW", "mqtt_node": "otgw-1"}}
+    taken = options_taken_with(mqtt, RADIATORS, topics)
+    assert taken is not None
+    assert hand_back_route(taken) == (WritePath.OTGW_MQTT, "OTGW", "otgw-1", None, None)
+    taken = options_taken_with(mqtt | {"mqtt_top": "old"}, RADIATORS, topics)
+    assert taken is not None
+    assert hand_back_route(taken)[1] == "old"
+    relay = options_taken_with(RELAY, ON_OFF, {})
+    assert relay is not None
+    assert hand_back_route(relay) == (WritePath.RELAY, "switch.boiler_relay")
+    entity = options_taken_with(ENTITY, RADIATORS, other)
+    assert entity is not None
+    assert hand_back_route(entity) == (
+        WritePath.ENTITY,
+        "number.boiler_flow",
+        None,
+        None,
+        ENTITY["confirmed_entity"],
+        None,
+    )
+    unreadable = ("not options", {}, {"write_path": "no such path"}, ENTITY | {"hard_min": ""})
+    for section in unreadable:
+        assert options_taken_with(section, RADIATORS, other) is None, section

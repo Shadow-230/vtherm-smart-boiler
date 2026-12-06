@@ -1407,23 +1407,20 @@ def _hand_back_unit(
     stored: Mapping[str, Any],
 ) -> ControlUnit | None:
     """Control is not in the options, but the last run left a hand-back owed (``stored``, the
-    control state read at setup): a unit built from the options that took the boiler makes it,
-    and does nothing else."""
+    control state read at setup): a unit built from the options that took the boiler makes it —
+    their write path and targets, with the device file's safety and writing for that path where
+    the connection's file writes through it (``options_taken_with``) — and does nothing else."""
     from homeassistant.helpers import issue_registry as ir
 
     from .control import ControlUnit
-    from .control_config import parse_control
+    from .control_config import options_taken_with
 
     if not owes_hand_back(stored):
         return None
     taken_with = stored.get("taken_with")
-    options = None
-    if isinstance(taken_with, Mapping):
-        try:
-            options = parse_control(taken_with, config.installation, None)
-        except Exception:  # whatever cannot be read: the user is asked to hand back by hand
-            options = None
-    if options is None or not options.configured:
+    # Whatever cannot be read: the user is asked to hand back by hand.
+    options = options_taken_with(taken_with, config.installation, coordinator.options)
+    if options is None:
         logging.getLogger(__name__).error(
             "A hand-back is owed, but the options that took the boiler are gone: return the "
             "boiler to its own control by hand"

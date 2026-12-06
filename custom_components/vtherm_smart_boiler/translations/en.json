@@ -1692,6 +1692,7 @@
               "control_error": "Stopped after an internal error: switch control off and on",
               "monitor_failed": "The plugin's monitor keeps failing",
               "control_state_not_saved": "The plugin cannot save its memory of the boiler",
+              "hand_back_on_earlier_route": "The boiler is first handed back through the connection it was taken with",
               "heating_off_ignored": "The boiler did not take “heating off”: switch control off and on",
               "heating_on_ignored": "The boiler did not take “heating on”: switch control off and on",
               "relay_off_not_taken": "The relay stopped taking “off”: switch control off and on",
@@ -2367,6 +2368,7 @@
               "control_error": "Stopped after an internal error: switch control off and on",
               "monitor_failed": "The plugin's monitor keeps failing",
               "control_state_not_saved": "The plugin cannot save its memory of the boiler",
+              "hand_back_on_earlier_route": "The boiler is first handed back through the connection it was taken with",
               "heating_off_ignored": "The boiler did not take “heating off”: switch control off and on",
               "heating_on_ignored": "The boiler did not take “heating on”: switch control off and on",
               "relay_off_not_taken": "The relay stopped taking “off”: switch control off and on",
@@ -2936,6 +2938,9 @@
     },
     "blocked_monitor_failed": {
       "message": "The plugin's monitor keeps failing (see the log), so control handed the boiler back; it resumes by itself once the monitor works. Other reasons: {count}; see Control state."
+    },
+    "blocked_hand_back_on_earlier_route": {
+      "message": "The boiler is first handed back through the connection it was taken with, which the settings no longer use (see the repair issue); control takes the boiler through the new one once that is done. Other reasons: {count}; see Control state."
     },
     "blocked_control_state_not_saved": {
       "message": "The plugin cannot save its memory of the boiler (see the repair issue), so control does not take the boiler; it resumes by itself once saving works again. Other reasons: {count}; see Control state."
