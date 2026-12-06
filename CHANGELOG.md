@@ -8,6 +8,36 @@ are GitHub pre-releases.
 
 ## [Unreleased]
 
+## [0.2.3-beta.5] — 2026-12-06 — beta
+
+The fifth beta: what differs between boiler connections now lives in one device file per device —
+the setup forms, the safety settings, what control writes and what it reads all come from it, the
+code's safety rules refusing any file that breaks them —; time ranges on the Boiler page (the last
+24 h, today, yesterday, 7 days, days of your own); the Boiler page in the sidebar a setting; and the
+page's and the guide's fixes after the owner's look at beta.4. Control is still experimental and
+stays off until an administrator switches it on in the plugin's settings.
+
+### Upgrading from 0.2.3-beta.4
+
+- **Reload the browser page** after the update; a Boiler page left open now says so itself.
+- **The Boiler page in the sidebar** is a setting now (**General**, **Boiler page in the
+  sidebar**), not a switch on the plugin's device: your choice is kept, and the switch goes.
+- **"The boiler's Wi-Fi module or the maker's integration"** is merged into **Another writable
+  entity**: a setup that chose it keeps working as it was; reopened, the settings show the merged
+  choice.
+- **A write type your device fixes now wins** over one saved before. An ESPHome setup saved with
+  the hand-back by timeout is now blocked with its reason: ESPHome holds its value, so pick the
+  hand-back by value or by switch.
+- **A repair "device file failed its check"** means a plugin file is broken: that connection
+  monitors only and hands the boiler back until an update brings a good file.
+
+### Requirements
+
+- Home Assistant 2026.10.4 or later; the suite ran on 2026.10.4 and 2026.11.3.
+- Versatile Thermostat 10.6.5 or later, with `vtherm_api` 0.9.0 or later; the early warnings ran
+  the whole suite with the newest Versatile Thermostat and SmartPI releases and `vtherm_api`
+  0.14.1 on 2026-12-05.
+
 ### Added
 
 - **A Boiler page left open over an update says to reload:** once Home Assistant is back, the
