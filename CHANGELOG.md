@@ -10,6 +10,9 @@ are GitHub pre-releases.
 
 ### Added
 
+- **The plugin appears in the VTherm Dashboard when it is installed:** a "Boiler" tab in the
+  dashboard's top bar shows the overview, as the Boiler page does. Nothing to set up; without the
+  dashboard nothing changes.
 - **Two sensors that cannot be what they were picked for are named.** A warning names the flow
   and return entities when, while the boiler heated, the return read more than 5 °C above the
   flow for over an hour of burning, with the flow never more than 5 °C above it in between: two

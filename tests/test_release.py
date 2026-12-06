@@ -883,7 +883,9 @@ def test_ci_builds_the_boiler_page_as_committed() -> None:
     """I10.1 (``docs/en/development/plans/plan-0.2-i10.md``): CI installs the page's packages
     from the lock file, runs its tests, builds it — its types checked first — and fails where
     the files committed beside the plugin differ from what the source builds; with the Node.js
-    version ``scripts/bootstrap_node.sh`` puts on the developer's machine."""
+    version ``scripts/bootstrap_node.sh`` puts on the developer's machine. The build makes both
+    modules — the page's and the VTherm Dashboard's (plan-vtherm-dashboard.md, VD2) — and the
+    licenses of what either bundles (``frontend/scripts/build.mjs``)."""
     import re
 
     workflow = _workflow("tests.yml")
@@ -900,4 +902,4 @@ def test_ci_builds_the_boiler_page_as_committed() -> None:
     assert runs[2:5] == ["npm ci", "npm test", "npm run build"]
     assert "git status --porcelain -- ../custom_components/vtherm_smart_boiler/frontend" in runs[5]
     package = json.loads((ROOT / "frontend" / "package.json").read_text(encoding="utf-8"))
-    assert package["scripts"]["build"] == "tsc --noEmit && vite build"
+    assert package["scripts"]["build"] == "tsc --noEmit && node scripts/build.mjs"

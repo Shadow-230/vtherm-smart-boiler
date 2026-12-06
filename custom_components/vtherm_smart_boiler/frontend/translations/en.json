@@ -783,5 +783,11 @@
     "modulation": "Modulation",
     "after": "After hot water by",
     "starts_cut": "{count} earlier starts not shown"
+  },
+  "dashboard": {
+    "tab": {
+      "title": "Boiler",
+      "overview": "Overview"
+    }
   }
 }
