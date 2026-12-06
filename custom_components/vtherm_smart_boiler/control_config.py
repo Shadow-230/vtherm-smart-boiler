@@ -714,7 +714,7 @@ def form_from_file(behaviour: Mapping[str, Any], route: Mapping[str, Any]) -> Co
     hint and suggestions, the device's ticks and known limits; and, for a route that writes
     through an entity, the device's write types — fixed where the file says so — and its
     hand-back, where the form offers it (the check refuses a gateway's or a relay's own
-    hand-back on a route that controls)."""
+    hand-back on a route that writes)."""
     texts = route.get("texts") or {}
     safety = behaviour.get("safety") or {}
     found = ConnectionForm(

@@ -14348,6 +14348,49 @@ async def test_the_shipped_files_let_control_start(rig: Rig) -> None:
     assert template_issues(rig) == set()
 
 
+async def test_a_read_that_failed_is_kept_for_the_run(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """I19.8: the device files could not be read at the setup, then could be — a form opened
+    later in the run. The run keeps "nothing read": the entry set up without the files stays at
+    monitoring only, its blocker stays, switching control on is refused, and nothing is written
+    while a zone calls and stops — never EMS-ESP's "off" as the stored option, taken without its
+    file's 0 °C. The folder's repair issue stays."""
+    from custom_components.vtherm_smart_boiler import device_template_loader as loader
+
+    gateway_file_fails(monkeypatch, tmp_path, "not_read")
+    number = FakeNumber(rig.hass)
+    number.register()
+    ems_esp = {
+        "write_path": "entity",
+        "setpoint_entity": number.entity_id,
+        "write_type": "expiring",
+        "hand_back": "timeout",
+        "confirmed_entity": number.entity_id,
+        "topology": "virtual",
+    }
+    entry_options = options(rig.zones, **ems_esp)
+    entry_options["boiler"] |= {"connection": "ems_esp", "control_mode": "full"}
+    await set_up(rig, add_entry(rig, entry_options))
+    await rig.advance(10)
+    assert blockers(rig) == [DEVICE_FILE_NOT_CHECKED]
+    monkeypatch.undo()  # the files can be read now
+    assert rig.entry is not None
+    result = await rig.hass.config_entries.options.async_init(rig.entry.entry_id)
+    rig.hass.config_entries.options.async_abort(result["flow_id"])
+    assert await loader.async_read_device_files(rig.hass) is loader.NOTHING_READ
+    with pytest.raises(ServiceValidationError) as err:
+        await rig.switch(True)
+    assert err.value.translation_key == f"blocked_{DEVICE_FILE_NOT_CHECKED}"
+    await rig.advance(60)
+    rig.zones.set("living", hvac_action="idle", valve_open_percent=0, on_percent=0.0)
+    await rig.advance(130)
+    assert number.writes == []
+    assert blockers(rig) == [DEVICE_FILE_NOT_CHECKED]
+    assert rig.state("binary_sensor", "control").state == "off"
+    assert template_issues(rig) == {"device_template_invalid_device_templates"}
+
+
 @pytest.mark.parametrize("case", GATEWAY_FILE_CASES)
 async def test_a_control_that_held_the_boiler_hands_it_back_when_no_checked_file_gives_it(
     rig: Rig,

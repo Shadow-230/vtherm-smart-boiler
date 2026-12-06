@@ -34,6 +34,7 @@ translations: a file that names a limit the English texts do not have is refused
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import math
@@ -67,6 +68,7 @@ TEXTS = Path(__file__).parent / "translations" / "en.json"
 SUFFIX = ".yaml"
 ISSUE = "device_template_invalid"
 DATA_KEY = f"{DOMAIN}_device_templates"
+LOCK_KEY = f"{DOMAIN}_device_templates_lock"
 PROBLEM_LENGTH = 300  # what the repair issue shows of a problem
 ID_NOT_FILE_NAME = "id_not_file_name"
 LIMIT_WITHOUT_TEXT = "known_limit_without_text"
@@ -358,23 +360,37 @@ async def _async_cloud_routes(
 
 async def async_read_device_files(hass: HomeAssistant) -> LoadedTemplates:
     """The device files for a use — the setup, the setup and options forms, an entry's
-    migration —, read once per run (``async_device_templates``). A read that fails leaves every
-    connection at monitoring only, told by the log and a repair issue; a later use reads
-    again."""
-    try:
-        return await async_device_templates(hass)
-    except Exception:  # whatever failed, no connection controls without a checked file
-        _LOGGER.exception("The device files could not be read: every connection monitors only")
-        use_device_files({})
-        for item in NOTHING_READ.broken:
-            _raise_issue(hass, item)
-        return NOTHING_READ
+    migration —, read once per run (``async_device_templates``), one use at a time: uses side
+    by side — two entries set up together — get the same result. A read that fails, or fails
+    once read, leaves every connection at monitoring only, told by the log and a repair issue,
+    and is kept for the run as well (I19.8): every later use gets "nothing read" until Home
+    Assistant restarts — an entry's reload reads nothing again. Read again in the run, the files
+    would lift a running entry's blocker while its options were taken without them; and every
+    entry sees the same files for the whole run, as with a read that succeeds."""
+    lock: asyncio.Lock = hass.data.setdefault(LOCK_KEY, asyncio.Lock())
+    async with lock:
+        try:
+            return await async_device_templates(hass)
+        except Exception:  # whatever failed, no connection controls without a checked file
+            _LOGGER.exception(
+                "The device files could not be read: every connection monitors only until Home "
+                "Assistant restarts"
+            )
+            use_device_files({})
+            # Kept before the issue is raised: "nothing read" holds for the run even where
+            # telling it fails.
+            hass.data[DATA_KEY] = NOTHING_READ
+            for item in NOTHING_READ.broken:
+                _raise_issue(hass, item)
+            return NOTHING_READ
 
 
 async def async_device_templates(hass: HomeAssistant) -> LoadedTemplates:
     """The device templates, read once per run (in an executor) and checked; what each
     connection can do put where the code looks it up; each file that fails raises a repair
-    issue for this run."""
+    issue for this run. The read is kept for the run only once all of that is done (I19.8): a
+    failure in between leaves nothing kept, for ``async_read_device_files`` to keep "nothing
+    read"."""
     loaded: LoadedTemplates | None = hass.data.get(DATA_KEY)
     if loaded is not None:
         return loaded
@@ -389,10 +405,10 @@ async def async_device_templates(hass: HomeAssistant) -> LoadedTemplates:
                 *(BrokenFile(f"{key}{SUFFIX}", problem) for key, problem in cloud.items()),
             ),
         )
-    hass.data[DATA_KEY] = loaded
     use_device_files(loaded.abilities())
     for item in loaded.broken:
         _raise_issue(hass, item)
+    hass.data[DATA_KEY] = loaded
     return loaded
 
 
