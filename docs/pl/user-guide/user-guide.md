@@ -347,11 +347,15 @@ Co znaczy każde sprawdzenie i wartości budynku (źródła są tutaj; ekran ich
   (kocioł za duży na łagodne dni: Bennett i Elwell 2020) albo gdy kocioł też często startuje lub
   traci 1 % na startach (HEM-VAL-05). Ekran mówi **łagodne dni** tylko wtedy, gdy pokazują to
   przerwy z ostatnich dni (niżej): większość z nich to kocioł gasnący przy wezwaniu powyżej tej
-  temperatury. W przeciwnym razie podaje, co przeważa: **sterowanie w pomieszczeniach** —
-  odpoczynki i krótkie przerwy wezwania, więc nie łagodne dni — albo **wodę za ciepłą dla
-  pomieszczeń** — kocioł gasnący przy wezwaniu w tej temperaturze lub niżej, gdzie mógłby
-  dopasować się do domu; to też problem, gdy często startuje lub traci 1 % na startach. Gdy nic
-  nie przeważa, mówi to. Od 10 % do 30 % to też informacja, a poniżej 10 % jest w porządku. Obok
+  temperatury, gdy pomieszczenia mają swoją nastawę. W przeciwnym razie podaje, co przeważa:
+  **sterowanie w pomieszczeniach** — odpoczynki i krótkie przerwy wezwania, więc nie łagodne dni
+  —, **wodę za ciepłą dla pomieszczeń** — kocioł gasnący przy wezwaniu w tej temperaturze lub
+  niżej, gdzie mógłby dopasować się do domu, gdy pomieszczenia mają swoją nastawę —, albo **wodę
+  za zimną** — kocioł gasnący przy wezwaniu, gdy któreś pomieszczenie jest niedogrzane, przy
+  każdej pogodzie: przy tej temperaturze wody grzejniki nie odbiorą najmniejszego płomienia
+  kotła, więc nie może on pracować bez przerw; zobacz **Minimalna temperatura zasilania na
+  łagodne dni**. Każdy z powodów dotyczących wody to też problem, gdy kocioł często startuje lub
+  traci 1 % na startach. Gdy nic nie przeważa, mówi to. Od 10 % do 30 % to też informacja, a poniżej 10 % jest w porządku. Obok
   powodów diagnoza pokazuje najniższą i najwyższą moc kotła, to, czego dom potrzebuje w
   najzimniejszy dzień, na który go zaprojektowano (straty ciepła przy projektowej temperaturze
   zewnętrznej), i najniższą moc jako część tego obciążenia — dobrze dobraną poniżej połowy, za
@@ -365,7 +369,13 @@ Co znaczy każde sprawdzenie i wartości budynku (źródła są tutaj; ekran ich
   - **zgasł przy wezwaniu**: ciepło wciąż było potrzebne, więc palenie zakończyło własne
     sterowanie kotła — taktowanie, które przychodzi, gdy dom potrzebuje mniej niż najmniejszy
     płomień kotła (DESNZ 2023), albo gdy woda dochodzi do swojej granicy, zanim pomieszczenia się
-    nagrzeją (Bennett, Elwell, Oreszczyn 2019);
+    nagrzeją (Bennett, Elwell, Oreszczyn 2019). Dwie kolumny, według pomieszczeń w chwili
+    zgaśnięcia płomienia: **pomieszczenia niedogrzane** — grzejące pomieszczenie 0,5 °C lub
+    więcej poniżej nastawy albo przy pełnym zapotrzebowaniu VT: woda za zimna, bo grzejnik oddaje
+    tym mniej, im chłodniejsza jest jego woda (EN 442); **pomieszczenia w nastawie** — każde
+    pomieszczenie znane i żadne niedogrzane: woda cieplejsza, niż pomieszczenia potrzebują. Gdy
+    żadne nie jest niedogrzane, ale któreś jest nieznane (jego tryb, temperatura lub nastawa),
+    albo nie zachowano żadnego pomieszczenia, przerwa liczy się jako nieustalona;
   - **krótka przerwa wezwania**: wezwanie skończyło się z płomieniem i wróciło w ciągu jednego
     okresu sterowania — sterowanie w pomieszczeniach działa cyklami (BRE 2017);
   - **ciepła woda**: palenie przed przerwą grzało ciepłą wodę; odpoczynek po nim liczy się jako

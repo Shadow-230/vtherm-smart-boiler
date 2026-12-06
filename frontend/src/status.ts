@@ -117,6 +117,7 @@ export const REASON_UNITS: Record<string, "days" | "count" | "per_hour" | "share
   load_below_min_large_boiler: "share",
   load_below_min_room_control: "share",
   load_below_min_warm_water: "share",
+  load_below_min_cold_water: "share",
   load_below_min_cause_unknown: "share",
   load_sometimes_below_min_power: "share",
   load_rarely_below_min_power: "share",
@@ -291,14 +292,16 @@ export function reasonCause(reason: ReasonInfo, f: ReasonFormat): string {
 // -------------------------------------------------------------------- the breaks by outdoor band
 
 /** I20.2: one outdoor band of the burner's breaks (`core/breaks.py`): its ends in the system's
- * unit (`null`: the row of no outdoor), the flame's hours on in it, its breaks by cause, and
- * whether it holds the crossover. */
+ * unit (`null`: the row of no outdoor), the flame's hours on in it, its breaks by cause — the
+ * boiler out under a call split by the rooms then: a room short, or the rooms at their setpoint —
+ * and whether it holds the crossover. */
 export interface BreakRow {
   low: number | null;
   high: number | null;
   burnHours: number;
   rest: number;
-  cycling: number;
+  cyclingRoomsShort: number;
+  cyclingAtSetpoint: number;
   shortGap: number;
   hotWater: number;
   restart: number;
@@ -316,7 +319,15 @@ export interface BreakTable {
   unknown: number;
 }
 
-const COUNTS = ["rest", "cycling", "short_gap", "hot_water", "restart", "unknown"] as const;
+const COUNTS = [
+  "rest",
+  "cycling_rooms_short",
+  "cycling_at_setpoint",
+  "short_gap",
+  "hot_water",
+  "restart",
+  "unknown",
+] as const;
 
 function breakRow(raw: unknown): BreakRow[] {
   if (typeof raw !== "object" || raw === null) return [];
@@ -329,7 +340,8 @@ function breakRow(raw: unknown): BreakRow[] {
       high: numberAttribute(r.high),
       burnHours: r.burn_h,
       rest: count("rest"),
-      cycling: count("cycling"),
+      cyclingRoomsShort: count("cycling_rooms_short"),
+      cyclingAtSetpoint: count("cycling_at_setpoint"),
       shortGap: count("short_gap"),
       hotWater: count("hot_water"),
       restart: count("restart"),
@@ -347,7 +359,14 @@ export function diagnosisBreaks(entity: HassEntity | undefined): BreakTable | nu
   const b = raw as Record<string, unknown>;
   const rows = Array.isArray(b.bands) ? b.bands.flatMap(breakRow) : [];
   const counted = (row: BreakRow) =>
-    row.burnHours + row.rest + row.cycling + row.shortGap + row.hotWater + row.restart + row.unknown;
+    row.burnHours +
+    row.rest +
+    row.cyclingRoomsShort +
+    row.cyclingAtSetpoint +
+    row.shortGap +
+    row.hotWater +
+    row.restart +
+    row.unknown;
   if (!rows.some((row) => counted(row) > 0)) return null;
   const span = numberAttribute(b.span_h);
   return {

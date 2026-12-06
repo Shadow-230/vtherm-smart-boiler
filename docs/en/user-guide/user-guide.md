@@ -325,11 +325,15 @@ What each check and the building values mean (the sources are here; the screen s
   **problem** only where the boiler's lowest output is half the house's design load or more (a
   boiler too big for mild days: Bennett and Elwell 2020), or where the boiler also starts often or
   loses 1 % to its starts (HEM-VAL-05). The screen says **mild days** only where the last days'
-  breaks (below) show it: most of them the boiler going out under a call above that temperature.
-  Otherwise it names what leads: **the rooms' control** — rests and short gaps in the call, so not
-  mild days — or **water warmer than the rooms take** — the boiler going out under a call at or
-  below that temperature, where it could match the house; a problem too where it starts often or
-  loses 1 % to its starts. Where no cause leads, it says so. Between 10 % and 30 % it is
+  breaks (below) show it: most of them the boiler going out under a call above that temperature,
+  the rooms at their setpoint. Otherwise it names what leads: **the rooms' control** — rests and
+  short gaps in the call, so not mild days —, **water warmer than the rooms take** — the boiler
+  going out under a call at or below that temperature, where it could match the house, the rooms
+  at their setpoint —, or **water too cold** — the boiler going out under a call while a room was
+  short, in any weather: at this water temperature the radiators cannot take the boiler's
+  smallest flame, so it cannot run without breaks; see **Minimum flow temperature for mild
+  weather**. Either water reason is a problem too where the boiler starts often or loses 1 % to
+  its starts. Where no cause leads, it says so. Between 10 % and 30 % it is
   information too, and below 10 % it is fine. Beside the reasons, the diagnosis shows the
   boiler's lowest and highest output, what the house needs on the coldest day it is designed for
   (the heat loss at the design outdoor temperature), and the lowest output as a share of it —
@@ -342,7 +346,11 @@ What each check and the building values mean (the sources are here; the screen s
   - **out under a call**: heat was still asked for, so the boiler's own control ended the burn —
     cycling, which comes when the house needs less than the boiler's smallest flame (DESNZ 2023),
     or when the water reaches its limit before the rooms are warm (Bennett, Elwell, Oreszczyn
-    2019);
+    2019). Two columns, by the rooms as the flame went out: **rooms short** — a heating room 0.5
+    °C or more below its setpoint, or at VT's full demand: the water too cold, as a radiator gives
+    less the cooler its water (EN 442); **rooms at setpoint** — every room known and none short:
+    the water warmer than the rooms need. Where no room is short but one is not known (its mode,
+    temperature or setpoint), or no room is kept, the break is counted as not told;
   - **short call gap**: the call ended with the flame and came back within one control period —
     the rooms' control working in cycles (BRE 2017);
   - **hot water**: the burn before heated hot water; a rest after it still counts as a rest;

@@ -360,6 +360,10 @@ z 2026-12-06: tak, jak mówią publikacje.
   między startami (s. 4). Czas blokady kotła w okresie postoju (I20.1).
 - Energy Saving Trust, GASTEC at CRE (2009), *In-situ monitoring*, faza 1, wyżej, s. 79: kocioł taktujący na własnym termostacie,
   gdy termostat pokojowy woła — taktowanie przy trwającym wołaniu (I20.2).
+- Gritzki i inni (2021), wyżej: wzór potęgowy z EN 442, moc grzejnika maleje wraz z nadwyżką
+  temperatury wody nad pomieszczeniem. Gdy pomieszczenie jest niedogrzane, a kocioł taktuje przy
+  wezwaniu, grzejniki przy tej temperaturze wody nie odbiorą mocy minimalnej kotła: woda za
+  zimna, obok DESNZ (2023, s. 4) wyżej (I20.2).
 - BRE (2017), wyżej, s. 15: TPI zmienia czasy włączenia i wyłączenia w stałym okresie cyklu; s. 34:
   6 cykli na godzinę. Honeywell (2008), *DT90*, wyżej, s. 6: 6 na godzinę dla gazu. Przerwa w
   wołaniu dłuższa niż jeden okres to postój; co najmniej 10 minut (I20.1, I20.2).

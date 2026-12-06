@@ -1339,6 +1339,7 @@
               "load_below_min_large_boiler": "Mild days: the boiler is too large",
               "load_below_min_room_control": "Breaks: mostly the rooms' control",
               "load_below_min_warm_water": "Breaks: water warmer than the rooms take",
+              "load_below_min_cold_water": "Breaks: water too cold while rooms were short",
               "load_below_min_cause_unknown": "Breaks: cause not known",
               "load_sometimes_below_min_power": "Mild days: sometimes in rounds",
               "load_rarely_below_min_power": "Mild days: rarely in rounds",

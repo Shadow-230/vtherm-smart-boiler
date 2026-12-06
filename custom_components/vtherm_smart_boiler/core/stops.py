@@ -253,6 +253,19 @@ def _calling(state: ZoneState) -> bool:
     return (deficit is not None and deficit >= BELOW_K - READING_TOLERANCE_K) or state.fully_open
 
 
+def room_short(state: ZoneState) -> bool | None:
+    """I20.2: whether a room is short, by ``_calling``'s test; ``None`` where its values cannot
+    tell — its mode unknown, or heating, not at full demand, with its temperature or target
+    unknown. A room not heating is never short."""
+    if _calling(state):
+        return True
+    if state.heating_enabled is None:
+        return None
+    if state.heating_enabled is True and state.deficit is None:
+        return None
+    return False
+
+
 def calling_throughout(zone: ZoneSeries, start: float, end: float) -> bool:
     """The room calling at every change of its values within ``[start, end)``."""
     times = sorted({start, *(t for s in zone.series() for t in s.times_between(start, end))})

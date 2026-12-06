@@ -80,10 +80,14 @@ are GitHub pre-releases.
   the whole season kept, so a frosty week read as an autumn one, and the mean burn beside it
   covered other days. Now the load reason says it covers the days kept, and the mean burn names
   its own days. A load often below the boiler's smallest flame says "mild days" only where most of
-  the last days' breaks were the boiler going out under a call above that temperature. Otherwise
-  it names what leads: the rooms' control (rests and short gaps in the call), or the water warmer
-  than the rooms take (the boiler going out under a call below that temperature) — or no cause.
-  A boiler too large for mild days is still named by its size.
+  the last days' breaks were the boiler going out under a call above that temperature, the rooms
+  at their setpoint. Otherwise it names what leads: the rooms' control (rests and short gaps in
+  the call), the water warmer than the rooms take (the boiler going out under a call below that
+  temperature, the rooms at their setpoint), or the water too cold (the boiler going out under a
+  call while a room was short: at this water temperature the radiators cannot take the boiler's
+  smallest flame — see Minimum flow temperature for mild weather) — or no cause. The diagnosis's
+  table of breaks counts the two apart. A boiler too large for mild days is still named by its
+  size.
 
 - **One reason per long burn.** As rooms reached their setpoints in turn, the reason of "Long burn
   without warming" switched back and forth within one burn — "water too cool", then "one room

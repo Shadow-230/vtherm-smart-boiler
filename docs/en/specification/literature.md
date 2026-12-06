@@ -345,6 +345,10 @@ as the publications say.
   the time between starts (p. 4). The boiler's anti-cycling time in the rest period (I20.1).
 - Energy Saving Trust, GASTEC at CRE (2009), *In-situ monitoring*, phase 1, above, p. 79: the boiler "cycling upon its boiler
   thermostat" while the room thermostat calls — the boiler cycling under a standing call (I20.2).
+- Gritzki et al. (2021), above: EN 442's power law, a radiator's output falling with the water's
+  excess temperature over the room. With a room short while the boiler cycles under a call, the
+  radiators cannot take the boiler's minimum output at this water temperature: the water too
+  cold, beside DESNZ (2023, p. 4) above (I20.2).
 - BRE (2017), above, p. 15: TPI "varies the on/off times within a constant cycle period"; p. 34:
   6 cycles an hour. Honeywell (2008), *DT90*, above, p. 6: 6 an hour for gas. A gap in the call
   longer than one period is a rest; 10 minutes at the least (I20.1, I20.2).

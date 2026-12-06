@@ -219,7 +219,8 @@ export class SmartBoilerStatus extends LitElement {
               <th scope="col">${this.t("checks.breaks_band")}</th>
               <th scope="col">${this.t("checks.breaks_burning")}</th>
               <th scope="col">${this.t("checks.breaks_rest")}</th>
-              <th scope="col">${this.t("checks.breaks_cycling")}</th>
+              <th scope="col">${this.t("checks.breaks_cycling_rooms_short")}</th>
+              <th scope="col">${this.t("checks.breaks_cycling_at_setpoint")}</th>
               <th scope="col">${this.t("checks.breaks_short_gap")}</th>
               <th scope="col">${this.t("checks.breaks_hot_water")}</th>
             </tr>
@@ -230,7 +231,8 @@ export class SmartBoilerStatus extends LitElement {
                 <th scope="row">${breakBand(row, format)}${row.crossover ? " ◆" : ""}</th>
                 <td>${this.t("checks.breaks_hours", { value: this.number(row.burnHours, 1) })}</td>
                 <td>${count(row.rest)}</td>
-                <td>${count(row.cycling)}</td>
+                <td>${count(row.cyclingRoomsShort)}</td>
+                <td>${count(row.cyclingAtSetpoint)}</td>
                 <td>${count(row.shortGap)}</td>
                 <td>${count(row.hotWater)}</td>
               </tr>`,

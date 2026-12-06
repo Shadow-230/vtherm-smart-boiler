@@ -195,8 +195,20 @@ describe("what each figure means (I15.3)", () => {
     );
     expect(reasonSentence(rooms, SIZING, EN)).not.toContain("mostly above that temperature");
     const water = { ...load, code: "load_below_min_warm_water", kind: "problem" as const };
+    expect(reasonSentence(water, SIZING, EN)).toContain("the rooms at their setpoint");
     expect(reasonSentence(water, SIZING, EN)).toContain("the water is warmer than the rooms take");
     expect(reasonSentence(water, SIZING, PL)).toContain("woda jest cieplejsza, niż pomieszczenia odbierają");
+    // The owner's decision of 2026-12-06: a room short while the boiler went out under a call is
+    // the water too cold — never "warmer than the rooms take"; it points to the I20.6 sensor.
+    const cold = { ...load, code: "load_below_min_cold_water", kind: "problem" as const };
+    const coldText = reasonSentence(cold, SIZING, EN);
+    expect(coldText).toContain("the water is too cold for the boiler to run without breaks");
+    expect(coldText).toContain("Minimum flow temperature for mild weather");
+    expect(coldText).not.toContain("warmer");
+    const coldPl = reasonSentence(cold, SIZING, PL);
+    expect(coldPl).toContain("woda jest za zimna");
+    expect(coldPl).toContain("Minimalna temperatura zasilania na łagodne dni");
+    expect(coldPl).not.toContain("cieplejsza");
     const unknown = { ...load, code: "load_below_min_cause_unknown" };
     expect(reasonSentence(unknown, SIZING, EN)).toContain("What ended the burns of the last days is not known");
     const bare: ReasonInfo = { code: "load_often_below_min_power", kind: "info", value: 0.4, limit: 0.3 };
@@ -298,6 +310,7 @@ describe("what each figure means (I15.3)", () => {
       "load_below_min_large_boiler",
       "load_below_min_room_control",
       "load_below_min_warm_water",
+      "load_below_min_cold_water",
       "load_below_min_cause_unknown",
       "load_sometimes_below_min_power",
       "load_rarely_below_min_power",
@@ -320,7 +333,8 @@ describe("the breaks by outdoor band (I20.2)", () => {
     high: low == null ? null : low + 5,
     burn_h: 0,
     rest: 0,
-    cycling: 0,
+    cycling_rooms_short: 0,
+    cycling_at_setpoint: 0,
     short_gap: 0,
     hot_water: 0,
     restart: 0,
@@ -338,8 +352,9 @@ describe("the breaks by outdoor band (I20.2)", () => {
         bands: [
           band(-10, { burn_h: 140, rest: 27, hot_water: 2 }),
           band(0, { crossover: true }),
-          band(null, { cycling: 1, unknown: 3, restart: 1 }),
+          band(null, { cycling_rooms_short: 1, cycling_at_setpoint: 2, unknown: 3, restart: 1 }),
           { low: 5, burn_h: "x" },
+          { low: 10, high: 15, burn_h: 1, rest: 0, cycling: 4, short_gap: 0, hot_water: 0, restart: 0, unknown: 0 },
         ],
       },
     });
@@ -351,6 +366,11 @@ describe("the breaks by outdoor band (I20.2)", () => {
       [-10, 140, 27, 2, false],
       [0, 0, 0, 0, true],
       [null, 0, 0, 0, false],
+    ]);
+    expect(table?.rows.map((row) => [row.cyclingRoomsShort, row.cyclingAtSetpoint])).toEqual([
+      [0, 0],
+      [0, 0],
+      [1, 2],
     ]);
     expect([table?.unknown, table?.restart]).toEqual([3, 1]);
     const rows = table?.rows ?? [];
@@ -369,7 +389,8 @@ describe("the breaks by outdoor band (I20.2)", () => {
 
   it("words the table in English and Polish", () => {
     for (const format of [EN, PL]) {
-      for (const key of ["title", "band", "burning", "rest", "cycling", "short_gap", "hot_water", "no_outdoor"]) {
+      const keys = ["title", "band", "burning", "rest", "cycling_rooms_short", "cycling_at_setpoint"];
+      for (const key of [...keys, "short_gap", "hot_water", "no_outdoor"]) {
         expect(format.t(`checks.breaks_${key}`), key).not.toContain("checks.");
       }
       const hint = format.t("checks.breaks_hint", { days: "8" });

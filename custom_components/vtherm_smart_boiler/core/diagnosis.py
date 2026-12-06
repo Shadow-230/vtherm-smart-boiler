@@ -33,9 +33,10 @@ I20.2 (the owner's decisions of 2026-12-06): the load share is taken over the se
 (``season_days``, ``window_days``). Where the breaks of the history kept are looked at
 (``core.breaks``), a load often below the boiler's lowest output says "mild days" only where the
 boiler's own breaks above the crossover lead; otherwise it names the cause that leads — the
-rooms' control (the rests and short gaps in the call), or the water warmer than the rooms take
-(the boiler cycling under a call at or below the crossover) — or none. A boiler too large for
-mild days is its size, whatever the week.
+rooms' control (the rests and short gaps in the call), the water warmer than the rooms need (the
+boiler cycling under a call at or below the crossover, the rooms at their setpoint), or the
+water too cold (the boiler cycling under a call with a room short) — or none. A boiler too large
+for mild days is its size, whatever the week.
 
 I16.4 (the owner's decision 5 of 2026-12-01): the starts row carries the window's starts split by
 their trigger (``core.starts``), over the days that kept it; where the starts are frequent or in
@@ -118,9 +119,10 @@ class ReasonCode(StrEnum):
     LOAD_BELOW_MIN_FAST_CYCLES = "load_below_min_fast_cycles"  # ... and the boiler cycles fast
     LOAD_BELOW_MIN_LARGE_BOILER = "load_below_min_large_boiler"  # ... its minimum half the load
     # I20.2: often below, but the last days' breaks lead elsewhere — the rooms' control, the
-    # water warmer than the rooms take — or nowhere.
+    # water warmer than the rooms need, the water too cold for the rooms short — or nowhere.
     LOAD_BELOW_MIN_ROOM_CONTROL = "load_below_min_room_control"
     LOAD_BELOW_MIN_WARM_WATER = "load_below_min_warm_water"
+    LOAD_BELOW_MIN_COLD_WATER = "load_below_min_cold_water"
     LOAD_BELOW_MIN_CAUSE_UNKNOWN = "load_below_min_cause_unknown"
     LOAD_SOMETIMES_BELOW_MIN_POWER = "load_sometimes_below_min_power"  # between rarely and often
     LOAD_RARELY_BELOW_MIN_POWER = "load_rarely_below_min_power"
@@ -594,8 +596,8 @@ def _load_check(
     the design load or more, or the boiler cycles fast; rarely is fine, in between information
     with both limits. The figures beside each. I20.2: often below, with ``breaks`` looked at,
     "mild days" only where the boiler cycling above the crossover leads; the rooms' control
-    leading is information; the water warmer than the rooms take, as fast cycles; none leading,
-    information."""
+    leading is information; the water warmer than the rooms need, or too cold, as fast cycles;
+    none leading, information."""
     if load_below_min is None or load_below_min.value is None:
         missing = Reason(
             ReasonCode.LOAD_UNKNOWN,
@@ -637,16 +639,18 @@ def _load_check(
 def _often(fast_cycles: bool, breaks: BreakBands | None) -> tuple[ReasonCode, ReasonKind]:
     """A load often below the lowest output, its boiler not too large: as the breaks lead
     (I20.2). Fast cycles are the load's problem where the boiler's own cycling leads — above the
-    crossover, mild days; at or below it, the water — never where the rooms' control does: the
-    starts say that themselves."""
+    crossover, mild days; at or below it, the water warmer than the rooms need; a room short,
+    the water too cold — never where the rooms' control does: the starts say that themselves."""
     lead = Lead.MILD_DAYS if breaks is None else breaks.lead
     problem = ReasonKind.PROBLEM if fast_cycles else ReasonKind.INFO
     if lead is Lead.MILD_DAYS:
         if fast_cycles:
             return ReasonCode.LOAD_BELOW_MIN_FAST_CYCLES, ReasonKind.PROBLEM
         return ReasonCode.LOAD_OFTEN_BELOW_MIN_POWER, ReasonKind.INFO
-    if lead is Lead.WATER:
+    if lead is Lead.WARM_WATER:
         return ReasonCode.LOAD_BELOW_MIN_WARM_WATER, problem
+    if lead is Lead.COLD_WATER:
+        return ReasonCode.LOAD_BELOW_MIN_COLD_WATER, problem
     if lead is Lead.ROOMS:
         return ReasonCode.LOAD_BELOW_MIN_ROOM_CONTROL, ReasonKind.INFO
     return ReasonCode.LOAD_BELOW_MIN_CAUSE_UNKNOWN, ReasonKind.INFO

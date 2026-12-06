@@ -14162,7 +14162,7 @@ async def test_the_diagnosis_reasons_come_with_their_text(
     )
     # I20.2: the breaks by cause and outdoor band, the crossover's band marked.
     breaks = BreakBands(
-        (BandBreaks(-5, 3600.0, rest=4), BandBreaks(0, cycling=2, crossover=True)),
+        (BandBreaks(-5, 3600.0, rest=4), BandBreaks(0, cycling_at_setpoint=2, crossover=True)),
         7 * 86400.0,
         4.04,
         rooms=4,
@@ -14208,6 +14208,8 @@ async def test_the_diagnosis_reasons_come_with_their_text(
     assert [band["low"] for band in attributes["breaks"]["bands"]] == [-5, 0]
     assert attributes["breaks"]["bands"][0]["burn_h"] == 1.0
     assert attributes["breaks"]["bands"][1]["crossover"] is True
+    shown = attributes["breaks"]["bands"][1]
+    assert (shown["cycling_rooms_short"], shown["cycling_at_setpoint"]) == (0, 2)
     assert (attributes["provisional"], attributes["heating_days"]) == (False, None)
     assert attributes["days_under_control"] == 2
 

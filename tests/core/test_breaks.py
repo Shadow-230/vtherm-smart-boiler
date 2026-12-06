@@ -1,7 +1,8 @@
 """Each burner break by its cause, counted by outdoor band (I20.2, the owner's decision 2 of
-2026-12-06): a rest (I20.1's stop), the boiler cycling under a standing call, a short gap in the
-call, hot water, a restart, or unknown — and "mild days" said only where the boiler's own breaks
-above the crossover lead."""
+2026-12-06): a rest (I20.1's stop), the boiler cycling under a standing call — split by the
+rooms at the flame-off: a room short, or the rooms at their setpoint —, a short gap in the call,
+hot water, a restart, or unknown — and "mild days" said only where the boiler's own breaks above
+the crossover lead."""
 
 from __future__ import annotations
 
@@ -30,11 +31,11 @@ from custom_components.vtherm_smart_boiler.core.diagnosis import (
     ReasonKind,
     assess,
 )
-from custom_components.vtherm_smart_boiler.core.history import History
+from custom_components.vtherm_smart_boiler.core.history import History, ZoneSeries
 from custom_components.vtherm_smart_boiler.core.metrics import CycleStats, Share
 from custom_components.vtherm_smart_boiler.core.series import Series
 from custom_components.vtherm_smart_boiler.core.signals import Signal
-from custom_components.vtherm_smart_boiler.core.stops import REST_MIN_S, HistoryCall
+from custom_components.vtherm_smart_boiler.core.stops import BELOW_K, REST_MIN_S, HistoryCall
 
 H = 3600.0
 MIN = 60.0
@@ -53,6 +54,31 @@ def burns_of(flame: Series[bool], hot: tuple[float, ...] = ()) -> list[Classifie
         ClassifiedBurn(b, BurnKind.DHW if b.start in hot else BurnKind.CH, 1.0)
         for b in find_burns(flame, START, END)
     ]
+
+
+def room(
+    zone_id: str,
+    temperature: float | None,
+    target: float = 21.0,
+    heating: bool | None = True,
+    valve: float | None = None,
+) -> ZoneSeries:
+    """A room as VT showed it all along: ``None`` — that value never read."""
+
+    def kept(value: object) -> Series:
+        return Series() if value is None else series((START, value))
+
+    return ZoneSeries(
+        zone_id,
+        temperature=kept(temperature),
+        target=kept(target),
+        heating_enabled=kept(heating),
+        valve_open=kept(valve),
+    )
+
+
+AT_SETPOINT = (room("a", 21.0), room("b", 20.8))  # b 0.2 K below: not short
+SHORT = (room("a", 21.0), room("b", 19.5))  # b 1.5 K below: short
 
 
 def asked(vt_called: Series[bool]) -> HistoryCall:
@@ -89,9 +115,12 @@ def autumn_week() -> tuple[Series[bool], Series[bool], Series[float]]:
     return Series(flame), series((START, True)), series((START, 10.0))
 
 
-def bands_of(week: tuple[Series[bool], Series[bool], Series[float]]) -> BreakBands:
+def bands_of(
+    week: tuple[Series[bool], Series[bool], Series[float]],
+    rooms: tuple[ZoneSeries, ...] = AT_SETPOINT,
+) -> BreakBands:
     flame, call, outdoor = week
-    found = classify_breaks(flame, burns_of(flame), asked(call), outdoor, START, END)
+    found = classify_breaks(flame, burns_of(flame), asked(call), outdoor, START, END, rooms=rooms)
     return break_bands(found, flame, outdoor, START, END, CROSSOVER)
 
 
@@ -114,7 +143,8 @@ def test_a_frosty_week_rests_in_the_cold_bands_and_gives_no_mild_days() -> None:
     does not say "mild days" but names the rooms' control."""
     bands = bands_of(frosty_week())
     cold = row(bands, -10)
-    assert (cold.rest, cold.cycling, cold.short_gap, cold.hot_water) == (27, 0, 0, 0)
+    assert (cold.rest, cold.cycling_at_setpoint, cold.short_gap, cold.hot_water) == (27, 0, 0, 0)
+    assert cold.cycling_rooms_short == 0
     assert cold.burn_s == pytest.approx(28 * 5 * H)
     assert bands.lead is Lead.ROOMS
     assert (row(bands, 0).crossover, cold.crossover) == (True, False)  # the crossover's, empty
@@ -130,11 +160,13 @@ def test_a_frosty_week_rests_in_the_cold_bands_and_gives_no_mild_days() -> None:
 
 
 def test_an_autumn_week_above_the_crossover_gives_mild_days() -> None:
-    """The boiler going out under a standing call at 10 °C, above the crossover: the mild days
-    lead — the load reason says so, information with long rounds, a problem with fast ones."""
+    """The boiler going out under a standing call at 10 °C, above the crossover, the rooms at
+    their setpoint: the mild days lead — the load reason says so, information with long rounds,
+    a problem with fast ones."""
     bands = bands_of(autumn_week())
     mild = row(bands, 10)
-    assert (mild.rest, mild.cycling, mild.short_gap) == (0, 7 * 48 - 1, 0)
+    assert (mild.rest, mild.cycling_at_setpoint, mild.short_gap) == (0, 7 * 48 - 1, 0)
+    assert (mild.cycling_rooms_short, bands.cycling_rooms_short) == (0, 0)
     assert (bands.cycling_above, bands.cycling_below, bands.lead) == (7 * 48 - 1, 0, Lead.MILD_DAYS)
     calm = assess(10 * DAY, CALM, Share(0.9, DAY), OFTEN, crossover=CROSSOVER, breaks=bands)
     assert load_reason(calm).code is ReasonCode.LOAD_OFTEN_BELOW_MIN_POWER
@@ -145,11 +177,12 @@ def test_an_autumn_week_above_the_crossover_gives_mild_days() -> None:
 
 def test_cycling_under_a_call_below_the_crossover_is_the_water() -> None:
     """The boiler going out under a call at 0 °C, below the crossover — it could come down to
-    the house's need: the water is warmer than the rooms take. Counted apart from the rests;
-    information with long rounds, a problem with fast ones."""
+    the house's need — the rooms at their setpoint: the water is warmer than the rooms need.
+    Counted apart from the rests; information with long rounds, a problem with fast ones."""
     flame, call, _ = autumn_week()
     bands = bands_of((flame, call, series((START, 0.0))))
-    assert (bands.cycling_above, bands.cycling_below, bands.lead) == (0, 7 * 48 - 1, Lead.WATER)
+    assert (bands.cycling_above, bands.cycling_below) == (0, 7 * 48 - 1)
+    assert (bands.cycling_rooms_short, bands.lead) == (0, Lead.WARM_WATER)
     assert row(bands, 0).rest == 0
     calm = assess(10 * DAY, CALM, Share(0.9, DAY), OFTEN, crossover=CROSSOVER, breaks=bands)
     assert (load_reason(calm).code, load_reason(calm).kind) == (
@@ -159,6 +192,93 @@ def test_cycling_under_a_call_below_the_crossover_is_the_water() -> None:
     fast = assess(10 * DAY, FAST, Share(0.9, DAY), OFTEN, crossover=CROSSOVER, breaks=bands)
     assert load_reason(fast).kind is ReasonKind.PROBLEM
     assert fast.diagnosis is Diagnosis.WORTH_A_LOOK
+
+
+def test_cycling_with_a_room_short_is_the_water_too_cold() -> None:
+    """The boiler going out under a standing call while a heating room is short: the water too
+    cold for the boiler to run without breaks — at this water temperature the radiators cannot
+    take its minimum output (DESNZ HEM-VAL-05 2023 p.4: cycling when the demand is below the
+    minimum output; EN 442's power law: the output falls with the water's excess temperature).
+    Below the crossover and above it: counted apart, the cold water leads, and the load reason
+    says so — never "water warmer than the rooms take", never "mild days". Information with long
+    rounds, a problem with fast ones."""
+    flame, call, _ = autumn_week()
+    for outdoor, band in ((0.0, 0), (10.0, 10)):
+        bands = bands_of((flame, call, series((START, outdoor))), SHORT)
+        counted = row(bands, band)
+        assert (counted.cycling_rooms_short, counted.cycling_at_setpoint) == (7 * 48 - 1, 0)
+        assert (bands.cycling_above, bands.cycling_below) == (0, 0)
+        assert (bands.cycling_rooms_short, bands.lead) == (7 * 48 - 1, Lead.COLD_WATER)
+        calm = assess(10 * DAY, CALM, Share(0.9, DAY), OFTEN, crossover=CROSSOVER, breaks=bands)
+        assert (load_reason(calm).code, load_reason(calm).kind) == (
+            ReasonCode.LOAD_BELOW_MIN_COLD_WATER,
+            ReasonKind.INFO,
+        )
+        codes = {r.code for r in calm.reasons}
+        assert ReasonCode.LOAD_BELOW_MIN_WARM_WATER not in codes
+        assert ReasonCode.LOAD_OFTEN_BELOW_MIN_POWER not in codes
+        fast = assess(10 * DAY, FAST, Share(0.9, DAY), OFTEN, crossover=CROSSOVER, breaks=bands)
+        assert (load_reason(fast).code, load_reason(fast).kind) == (
+            ReasonCode.LOAD_BELOW_MIN_COLD_WATER,
+            ReasonKind.PROBLEM,
+        )
+    # As the history keeps the rooms.
+    history = History(
+        signals={Signal.FLAME: flame, Signal.OUTDOOR: series((START, 0.0))},
+        zones={zone.zone_id: zone for zone in SHORT},
+        vt_called=call,
+    )
+    kept = look_at_breaks(history, burns_of(flame), START, END, REST_MIN_S, CROSSOVER)
+    assert kept is not None
+    assert (kept.cycling_rooms_short, kept.lead) == (7 * 48 - 1, Lead.COLD_WATER)
+
+
+def test_a_room_short_by_its_deficit_or_its_full_demand() -> None:
+    """The rooms at the flame-off, by ``core.stops``'s calling test: one heating room
+    ``BELOW_K`` or more below its target, or at VT's full demand, makes the break "rooms short",
+    whatever the others; a room not heating, however cold, is not short; every room known and
+    none short: "rooms at their setpoint"."""
+    flame = series((0, True), (H, False), (H + 10 * MIN, True))
+    call = asked(series((0, True)))
+
+    def one(*rooms: ZoneSeries) -> list[BreakCause]:
+        return causes(flame, call, rooms=rooms)
+
+    short, met = [BreakCause.CYCLING_ROOMS_SHORT], [BreakCause.CYCLING_AT_SETPOINT]
+    assert one(room("a", 21.0 - BELOW_K)) == short
+    assert one(room("a", 20.8, valve=1.0)) == short  # at full demand
+    assert one(room("a", 20.8, valve=0.5)) == met
+    assert one(room("a", 15.0, heating=False), room("b", 21.0)) == met
+    assert one(room("a", 19.0), room("b", None)) == short  # one short is enough
+
+
+def test_rooms_not_known_at_the_flame_off_are_not_judged() -> None:
+    """Negative: the boiler out under a call, no room short, but a room not known at the
+    flame-off — its mode unknown, its temperature unknown and not at full demand, its first
+    reading later — or no room kept at all: the rooms are unknown. The break is counted as not
+    told (``unknown``, the table's "not told"), never as the water too warm or too cold, and
+    takes no part in what leads."""
+    flame = series((0, True), (H, False), (H + 10 * MIN, True))
+    call = asked(series((0, True)))
+
+    def one(*rooms: ZoneSeries) -> list[BreakCause]:
+        return causes(flame, call, rooms=rooms)
+
+    unknown = [BreakCause.UNKNOWN]
+    assert one() == unknown  # no room kept
+    assert one(room("a", 21.0), room("b", 21.0, heating=None)) == unknown
+    assert one(room("a", 21.0), room("b", None)) == unknown
+    later = ZoneSeries(
+        "b",
+        temperature=series((2 * H, 19.0)),
+        target=series((2 * H, 21.0)),
+        heating_enabled=series((2 * H, True)),
+    )
+    assert one(room("a", 21.0), later) == unknown
+    week, call_week, _ = autumn_week()
+    bands = bands_of((week, call_week, series((START, 0.0))), (room("a", 21.0, heating=None),))
+    assert row(bands, 0).unknown == 7 * 48 - 1
+    assert (bands.cycling_below, bands.cycling_rooms_short, bands.lead) == (0, 0, None)
 
 
 def test_a_large_boiler_and_the_seasons_figures_do_not_wait_for_the_breaks() -> None:
@@ -186,8 +306,10 @@ def test_no_cause_leading_names_none() -> None:
     flame = series((0, True), (H, False), (2 * H, True), (3 * H, False), (3.2 * H, True))
     call = series((0, True), (H, False), (2 * H, True))
     outdoor = series((0, -8.0), (2 * H, 10.0))
-    found = classify_breaks(flame, burns_of(flame), asked(call), outdoor, START, END)
-    assert [b.cause for b in found] == [BreakCause.REST, BreakCause.CYCLING]
+    found = classify_breaks(
+        flame, burns_of(flame), asked(call), outdoor, START, END, rooms=AT_SETPOINT
+    )
+    assert [b.cause for b in found] == [BreakCause.REST, BreakCause.CYCLING_AT_SETPOINT]
     assert break_bands(found, flame, outdoor, START, END, CROSSOVER).lead is None
 
 
@@ -218,11 +340,12 @@ def test_hot_water_and_restarts_are_counted_apart() -> None:
     flame.append(6.1 * H, True)
     call = series((0, True), (4 * H, False), (5 * H, True))
     dhw = series((0, False), (1.9 * H, True), (2 * H, False))
-    found = causes(flame, asked(call), hot=(0.0, 3.1 * H), dhw=dhw, down=((6 * H, 6.05 * H),))
+    down = ((6 * H, 6.05 * H),)
+    found = causes(flame, asked(call), hot=(0.0, 3.1 * H), dhw=dhw, down=down, rooms=AT_SETPOINT)
     assert found == [
         BreakCause.HOT_WATER,  # the burn before heated hot water
         BreakCause.HOT_WATER,  # the hot-water signal on as the flame went out
-        BreakCause.CYCLING,  # a heating burn ending under the call
+        BreakCause.CYCLING_AT_SETPOINT,  # a heating burn ending under the call
         BreakCause.REST,  # hot water, then nothing asked for an hour
         BreakCause.RESTART,
     ]
@@ -254,11 +377,12 @@ def test_the_outdoor_reading_at_the_break_or_none() -> None:
     flame.append(4 * H, False)
     flame.append(4.1 * H, True)
     outdoor = series((0.5 * H, -3.0), (1.5 * H, math.nan), (2.5 * H, 100.0), (3.5 * H, 12.0))
-    found = classify_breaks(flame, burns_of(flame), asked(series((0, True))), outdoor, START, END)
+    always = asked(series((0, True)))
+    found = classify_breaks(flame, burns_of(flame), always, outdoor, START, END, rooms=AT_SETPOINT)
     assert [b.outdoor for b in found] == [-3.0, None, None, 12.0]
     bands = break_bands(found, flame, outdoor, START, END, CROSSOVER)
     assert [b.band for b in bands.bands] == [-5, 0, 10, None]
-    assert row(bands, None).cycling == 2
+    assert row(bands, None).cycling_at_setpoint == 2
     assert row(bands, None).burn_s == pytest.approx(0.5 * H + 0.9 * H + 0.9 * H)  # none, NaN, 100
     nothing = series()
     none = classify_breaks(flame, burns_of(flame), asked(series((0, True))), nothing, START, END)
@@ -312,6 +436,11 @@ def test_the_table_as_kept() -> None:
     burning hours and its counts, the crossover's band marked; the lead and the span."""
     shown = bands_of(frosty_week()).to_dict()
     assert shown["lead"] == "rooms"
+    assert (shown["cycling_above"], shown["cycling_below"], shown["cycling_rooms_short"]) == (
+        0,
+        0,
+        0,
+    )
     assert shown["span_h"] == pytest.approx(8 * 24.0)
     assert shown["crossover"] == CROSSOVER
     assert shown["bands"][0] == {
@@ -319,7 +448,8 @@ def test_the_table_as_kept() -> None:
         "high": -5,
         "burn_h": 140.0,
         "rest": 27,
-        "cycling": 0,
+        "cycling_rooms_short": 0,
+        "cycling_at_setpoint": 0,
         "short_gap": 0,
         "hot_water": 0,
         "restart": 0,
