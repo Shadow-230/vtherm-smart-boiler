@@ -1005,7 +1005,12 @@
       "vt_helper_not_input_boolean": "Wybierz pomocnika wł./wył. (input_boolean).",
       "vt_helper_missing": "Ten pomocnik nie istnieje w Home Assistant.",
       "dhw_control_used_by_control": "Jedna encja nie może być jednocześnie encją ciepłej wody i encją, którą sterowanie zapisuje lub czyta: sterowanie zapisałoby wodę grzewczą w zadanej ciepłej wody albo wyłączyło ciepłą wodę. Wybierz osobną encję dla każdej roli.",
-      "dhw_control_of_vt": "Ta encja należy do Versatile Thermostat: wybierz encję ciepłej wody swojego kotła lub bramki, nigdy termostat pokoju."
+      "dhw_control_of_vt": "Ta encja należy do Versatile Thermostat: wybierz encję ciepłej wody swojego kotła lub bramki, nigdy termostat pokoju.",
+      "changed_meanwhile": "Ustawienia zmieniły się w trakcie tego zapisu — na przykład przez naprawę albo encję o zmienionej nazwie. Zapisz jeszcze raz."
+    },
+    "abort": {
+      "changed_meanwhile": "Ustawienia zmieniły się, gdy to okno było otwarte — na przykład na stronie Kocioł, przez naprawę albo encję o zmienionej nazwie. Nic nie zostało zapisane: zamknij to okno i otwórz ustawienia ponownie.",
+      "changed_meanwhile_switched": "Ustawienia zmieniły się, gdy to okno było otwarte — na przykład na stronie Kocioł, przez naprawę albo encję o zmienionej nazwie. Sterowanie przełączono tak, jak wybrano tutaj; nic więcej nie zostało zapisane: zamknij to okno i otwórz ustawienia ponownie."
     }
   },
   "selector": {

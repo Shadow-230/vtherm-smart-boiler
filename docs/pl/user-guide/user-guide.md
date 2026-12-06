@@ -220,7 +220,13 @@ nie jest zapisywane, dopóki tego nie wybierzesz: sprawdza wszystko, zapisuje i 
 integrację — gdy sterowanie trzyma kocioł, oddaje go i przejmuje ponownie. Sama zmiana poziomu
 albo strony w menu bocznym niczego nie przeładowuje. Każdy ekran zaczyna się od tego, co wtyczka
 widzi teraz. Menu wymienia zmienione ekrany; zamknięcie okna je porzuca. Problem znaleziony przy
-zapisie otwiera swój ekran z powodem. Zmiana, która zatrzymałaby sterowanie, najpierw pyta.
+zapisie otwiera swój ekran z powodem. Zmiana, która zatrzymałaby sterowanie, najpierw pyta. Jeśli
+ustawienia zmieniły się, gdy okno było otwarte — zapis na stronie Kocioł, naprawa, inne okno
+ustawień albo nowy identyfikator encji, za którym wtyczka poszła — zapis się zatrzymuje i niczego
+nie zapisuje, więc nigdy nie cofa tej zmiany: zamknij okno i otwórz ustawienia ponownie. Tylko
+odznaczone tam **Sterowanie włączone** i tak wyłącza sterowanie, bo wyłączenie nigdy nie jest
+odrzucane; zaznaczone niczego nie przełącza. Zapis na stronie Kocioł, który trafi na taką zmianę,
+mówi o tym i niczego nie zapisuje: zapisz jeszcze raz.
 
 ## 4. Jak to działa
 

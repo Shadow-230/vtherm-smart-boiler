@@ -216,7 +216,13 @@ docs/                                     the documentation, one folder per lang
   values and the changes, then "Save and finish" — so every check and the save with its reload
   are the settings' own; a value the form does not take now is `not_available`, a refusal comes
   back by its field and translation key, and a save the settings would stop for (a confirmation,
-  another section) is not made. The installation view names what the page may change, with the
+  another section) is not made. Any options window's "Save and finish" saves nothing where the
+  stored options differ from those it opened with — a rename the plugin followed, a repair, the
+  page's save or another window's, stored meanwhile, is never undone (I19.7): the window aborts
+  with `changed_meanwhile`, and the page's save answers that key. Control switched off in that
+  window is still switched off (off is never refused nor lost, I11.1), and so is a switch the save
+  made before the change landed: the abort is then `changed_meanwhile_switched`; on is not
+  switched from a window that saves nothing. The installation view names what the page may change, with the
   form's bounds, and VT's two threshold entities for the page's tile. The curve always has a
   slope: a save that leaves a control section setting the water without one — the setup's
   "Create", the options' "Save and finish" — stores the default (`config.with_default_curve`:

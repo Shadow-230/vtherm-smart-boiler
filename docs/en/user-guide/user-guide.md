@@ -202,7 +202,12 @@ saved until you choose it: it checks everything, saves, and reloads the integrat
 control holds the boiler, it is handed back and taken again. Changing only the level, or the
 Boiler page in the sidebar, reloads nothing. Each screen opens with what the plugin sees now. The
 menu names the screens you changed; closing the window discards them. A problem found at the save
-opens its screen with the reason. A change that would stop control asks first.
+opens its screen with the reason. A change that would stop control asks first. If the settings
+changed while the window was open — a save on the Boiler page, a repair, another settings window,
+or an entity's new ID the plugin followed — the save stops and saves nothing, so it never undoes
+that change: close the window and open the settings again. Only **Control on** unticked there
+still switches control off, as switching off is never refused; ticked, it switches nothing. A
+save on the Boiler page that meets such a change says so and saves nothing: save it again.
 
 ## 4. How it works
 

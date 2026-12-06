@@ -39,6 +39,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
 from .config_flow import (
+    CHANGED_MEANWHILE,
     PAGE_KEYS,
     PAGE_START,
     PAGE_STEP,
@@ -701,8 +702,8 @@ async def ws_curve_save(
     reload. A value the form does not take now — the ramp at the simple level, say — cannot be
     changed; a form that refuses answers its errors by their translation keys; a save the
     settings would take the user through first (a confirmation, another section) is not made —
-    the answer names the step, for the user to finish in the settings. Nothing is changed
-    then."""
+    the answer names the step, for the user to finish in the settings; one stored while it ran
+    is not saved over (I19.7). Nothing is changed then."""
     coordinator = _coordinator(hass)
     if coordinator is None:
         _not_running(connection, msg)
@@ -743,6 +744,12 @@ async def ws_curve_save(
             return
         if journal is not None:
             journal.forget_page_save()
+        if saved.get("reason") == CHANGED_MEANWHILE:
+            # I19.7: stored while this save ran — a rename the plugin followed, say: not saved
+            # over; saved again, the page's flow starts from it.
+            refused = {"saved": False, "errors": {"base": CHANGED_MEANWHILE}}
+            connection.send_result(msg["id"], refused)
+            return
         connection.send_result(
             msg["id"],
             {"saved": False, "errors": {"base": "needs_settings"}, "step": saved.get("step_id")},

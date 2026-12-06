@@ -217,7 +217,14 @@ docs/                                     dokumentacja, osobny katalog na każdy
   zapisanymi wartościami i zmianami, potem „Zapisz i zakończ” — więc każde sprawdzenie i sam zapis
   z przeładowaniem są tych ustawień; wartość, której formularz teraz nie przyjmuje, daje
   `not_available`, odmowa wraca z polem i kluczem tłumaczenia, a zapisu, przy którym ustawienia
-  by się zatrzymały (potwierdzenie, inna sekcja), się nie robi. Widok instalacji podaje, co strona
+  by się zatrzymały (potwierdzenie, inna sekcja), się nie robi. „Zapisz i zakończ” każdego okna
+  opcji niczego nie zapisuje, gdy zapisane opcje różnią się od tych, z którymi okno się otworzyło
+  — zmiana nazwy, za którą wtyczka poszła, naprawa, zapis strony albo innego okna, zapisane w
+  międzyczasie, nigdy nie są cofane (I19.7): okno kończy się z `changed_meanwhile`, a zapis
+  strony odpowiada tym kluczem. Sterowanie wyłączone w tym oknie i tak zostaje wyłączone
+  (wyłączenie nigdy nie jest odrzucane ani gubione, I11.1), podobnie przełączenie, które zapis
+  zrobił, zanim zmiana nadeszła: okno kończy się wtedy z `changed_meanwhile_switched`; okno, które
+  niczego nie zapisuje, nie włącza sterowania. Widok instalacji podaje, co strona
   może zmienić, z granicami formularza, oraz dwie encje progów VT dla kafelka strony. Krzywa
   zawsze ma nachylenie: zapis, który zostawia sekcję sterowania ustawiającą wodę bez niego —
   „Utwórz” w konfiguracji, „Zapisz i zakończ” w opcjach — zapisuje wartość domyślną
