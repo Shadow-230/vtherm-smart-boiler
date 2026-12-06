@@ -2,7 +2,7 @@
 // the installation from the plugin once, then follows Home Assistant's states; the overview draws
 // what they say. The schematic, the curve and the last 24 h come in the next steps.
 import { LitElement, css, html, nothing } from "lit";
-import { errorInfo, errorText } from "./errors";
+import { errorInfo, errorText, installationOf } from "./errors";
 import { localize } from "./localize";
 import { Reconnect } from "./reconnect";
 import { askUntilRunning } from "./refetch";
@@ -147,9 +147,9 @@ export class SmartBoilerPanel extends LitElement {
     if (!this.hass) return;
     if (showLoading) this.load = { kind: "loading" };
     try {
-      const installation = await this.hass.callWS<Installation>({
-        type: "vtherm_smart_boiler/installation",
-      });
+      const installation = installationOf<Installation>(
+        await this.hass.callWS<Installation>({ type: "vtherm_smart_boiler/installation" }),
+      );
       this.retry.done("installation");
       this.load = { kind: "ready", installation };
     } catch (err) {
@@ -170,7 +170,8 @@ export class SmartBoilerPanel extends LitElement {
     const hass = this.hass;
     if (!hass) return;
     await askUntilRunning(
-      () => hass.callWS<Installation>({ type: "vtherm_smart_boiler/installation" }),
+      async () =>
+        installationOf<Installation>(await hass.callWS<Installation>({ type: "vtherm_smart_boiler/installation" })),
       { everyMs: 2000, withinMs: 30000, wait: (ms) => new Promise((done) => window.setTimeout(done, ms)) },
     ).then((asked) => {
       if (asked.kind === "ready") {

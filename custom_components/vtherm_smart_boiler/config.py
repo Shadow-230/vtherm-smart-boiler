@@ -262,6 +262,19 @@ def gas_use(options: Mapping[str, Any]) -> bool:
     return metered or rated
 
 
+def _weather(stored: object) -> str | None:
+    """The weather entity: none where nothing, or something empty, is stored. Anything else that
+    is no entity ID — a list, a mapping, a number from a hand edit — raises
+    ``ConfigError(invalid_signals, weather)``, the form it is picked in, as a section of another
+    shape does (PB-06): it once failed the setup before the stored control state was read
+    (I19.10)."""
+    if not stored:
+        return None
+    if not isinstance(stored, str):
+        raise ConfigError(SECTION_CODES[SIGNALS], WEATHER)
+    return stored
+
+
 def _section(options: Mapping[str, Any], key: str) -> Any:
     """A stored section; none stored, an empty one. One of another shape — a list where a mapping
     belongs, text where a section belongs — raises ``ConfigError(invalid_<section>, key)``
@@ -546,7 +559,7 @@ class EntryConfig:
         return cls(
             level=str(options.get(LEVEL, LEVEL_SIMPLE)),
             signals=signals,
-            weather=options.get(WEATHER) or None,
+            weather=_weather(options.get(WEATHER)),
             installation=installation,
             parameters=parameters,
             circuit_flow_entities=circuit_entities.flow,

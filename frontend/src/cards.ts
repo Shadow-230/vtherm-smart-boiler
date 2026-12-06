@@ -6,7 +6,7 @@
 // saves the curve, after confirming. The plugin loads this module on every page of Home
 // Assistant while it runs, so the cards are in the card picker.
 import { LitElement, css, html, nothing } from "lit";
-import { errorInfo, errorText } from "./errors";
+import { errorInfo, errorText, installationOf } from "./errors";
 import { localize } from "./localize";
 import "./overview";
 import type { Part } from "./overview";
@@ -76,7 +76,9 @@ export class SmartBoilerCard extends LitElement {
   private async fetchInstallation(): Promise<void> {
     if (!this.hass) return;
     try {
-      const installation = await this.hass.callWS<Installation>({ type: "vtherm_smart_boiler/installation" });
+      const installation = installationOf<Installation>(
+        await this.hass.callWS<Installation>({ type: "vtherm_smart_boiler/installation" }),
+      );
       this.retry.done("installation");
       this.load = { kind: "ready", installation };
     } catch (err) {

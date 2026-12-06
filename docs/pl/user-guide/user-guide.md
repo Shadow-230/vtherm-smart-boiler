@@ -1182,7 +1182,9 @@ wtyczkę, a zmiany podlegają tym samym zasadom. Są dostępne, póki wtyczka dz
 menu bocznym, czy nie. Po aktualizacji odśwież stronę przeglądarki, jeśli karta pokazuje jeszcze
 starą wersję. Strona Kocioł otwarta podczas aktualizacji mówi to sama, gdy Home Assistant wróci:
 **Smart Boiler został zaktualizowany: ta strona to jeszcze stara wersja.**, z przyciskiem
-**Odśwież**.
+**Odśwież**. Gdy odpowiedzi wtyczki brakuje części, której strona potrzebuje — na przykład strona i
+wtyczka są z różnych wersji — karta lub zakładka mówi **odpowiedź jest niepełna: strona i wtyczka
+mogą być z różnych wersji; odśwież stronę**, zamiast się nie wyświetlić.
 
 ### 4.13 Ograniczenie modulacji (usunięte)
 

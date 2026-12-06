@@ -18,7 +18,7 @@ import {
 } from "./analyses";
 import { formatDifference, formatNumber, formatTemperature } from "./format";
 import { dayLabel } from "./journal";
-import { errorText } from "./errors";
+import { errorText, listIn } from "./errors";
 import { localize } from "./localize";
 import { Reconnect } from "./reconnect";
 import { homeZone, zonesDiffer } from "./time";
@@ -95,7 +95,9 @@ export class SmartBoilerAnalyses extends LitElement {
   private async fetchDays(): Promise<void> {
     if (!this.hass) return;
     try {
-      this.answer = await this.hass.callWS<DaysAnswer>({ type: "vtherm_smart_boiler/days" });
+      const answer = await this.hass.callWS<DaysAnswer>({ type: "vtherm_smart_boiler/days" });
+      listIn(answer, "days"); // I19.10: drawn only whole
+      this.answer = answer;
       this.error = "";
       this.retry.done("days");
     } catch (err) {

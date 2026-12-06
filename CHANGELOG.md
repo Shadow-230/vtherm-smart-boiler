@@ -126,6 +126,16 @@ are GitHub pre-releases.
 
 ### Fixed
 
+- **A weather setting that is no entity stops the plugin with its reason.** A weather setting
+  edited by hand into a list, a mapping or a number failed the plugin's start with no reason given,
+  before it read what the last run left — a hand-back the boiler was still owed went untold. Now
+  the plugin stops with **These settings cannot be used (weather)**, as for any other setting it
+  cannot read, and the repair issue tells of a hand-back still owed.
+- **A Boiler page tab no longer fails to draw on an incomplete answer.** Where the plugin's answer
+  lacked a part a tab reads — a page and a plugin of different versions, say — the Burner and
+  Analyses tabs could not be drawn, the Journal showed an empty list, and the page or a card could
+  fail as a whole. Each now says **the answer is incomplete: the page and the plugin may be of
+  different versions; reload the page**.
 - **A hot-water entity can no longer be one that control uses, whichever form comes first.** The
   settings refused one of your hot-water entities only when **Hot water** was filled in after
   control. In the other order, the heating setpoint, the heating switch or the external-control
