@@ -303,10 +303,11 @@ class LongBurnSensor(SmartBoilerEntity, BinarySensorEntity):
 
 
 class RoomsKeepCallingSensor(SmartBoilerEntity, BinarySensorEntity):
-    """I14.15: on while the boiler has not stopped for 6 h and the same rooms stayed short all
-    that time — below their setpoints, or at full demand (``core.stops``). Information only: the
-    rooms do not get warm, so the boiler never stops; rooms taking turns name nothing. Unknown
-    with the flame unknown."""
+    """I14.15: on while the same rooms stayed short for 6 h — below their setpoints, or at full
+    demand — and the boiler never rested meanwhile (I20.1: nothing asking for heat for longer
+    than one room-control period, ``core.stops``). Information only: the rooms do not get warm,
+    so the boiler never rests; rooms taking turns name nothing. Unknown with the flame unknown,
+    or the call not known enough to judge."""
 
     _attr_device_class = BinarySensorDeviceClass.PROBLEM
 

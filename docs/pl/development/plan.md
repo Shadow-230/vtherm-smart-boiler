@@ -265,6 +265,11 @@ kotły używają identyfikatorów OpenTherm 16 i 24 (tryb „jak termostat”).
   przypadku (nastawa ogrzewania będąca nastawą ciepłej wody, zablokowany sygnał ciepłej wody,
   wiadomości MQTT, zamrożony pokój, ustawienia zapisane na zmianie z międzyczasu), testy, które
   pilnują reszty (właściciel, 2026-12-05/06)
+- 0.2, krok I20 — `docs/en/development/plans/plan-0.2-i20.md`: co mówi monitor, po prawdziwych
+  danych właściciela — zatrzymanie to odpoczynek kotła, przerwy według przyczyny i temperatury
+  zewnętrznej, jedna przyczyna na długie palenie, wilgotność jako podpowiedź, pełny dziennik, nowa
+  nazwa dolnej granicy krzywej, cichy termometr wskazany tam, gdzie ma znaczenie (decyzje
+  właściciela z 2026-12-06)
 - Szablony urządzeń, pierwszy plan — `docs/en/development/plans/plan-device-templates.md`: jeden
   plik parametrów na urządzenie kotła, po pierwszym wydaniu (decyzje użytkownika z 2026-11-22);
   zastąpiony planem poniżej

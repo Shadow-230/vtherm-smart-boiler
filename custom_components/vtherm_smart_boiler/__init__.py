@@ -25,6 +25,10 @@ PLATFORMS = ("sensor", "binary_sensor", "button")
 # Boiler page's, a setting since 2026-12-05. (Beta.2's hot-water number is left for the user to
 # delete, as its upgrade note says.)
 RETIRED_PLATFORMS = ("switch",)
+# The repair issues no version raises any more, each ``<key>_<entry>_<…>``: one an earlier version
+# left open goes as the entry starts. I20.7: a quiet thermometer is named where the plugin judges
+# its room, no longer an issue of its own (the owner's decision of 2026-12-06).
+RETIRED_ISSUES = ("thermometer_quiet",)
 # I11.2: the action an automation switches control with (the user's decisions of 2026-11-22).
 SET_CONTROL = "set_control"
 # The notice asking what is wired to the gateway's thermostat terminals (answer K, X6).
@@ -84,6 +88,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry) 
         async_setup_websocket(hass)  # the Boiler page's commands (I10.2), once per run
     except Exception:  # the page's matter: the monitor, control and a hand-back owed go on
         logging.getLogger(__name__).exception("The Boiler page's commands could not be registered")
+    _delete_retired_issues(hass, entry)
     # The device files read and checked once per run, a broken one told (T3), before the options
     # are read: what each connection can do comes from them (T4). A connection no checked file
     # gives monitors only; the monitor, and a hand-back owed, go on.
@@ -1128,7 +1133,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry)
         await coordinator.heat_now.async_stop()  # a setpoint still raised goes back; never raises
     if coordinator.journal is not None:
         try:
-            await coordinator.journal.async_stop()  # after the hand-back, which it journals
+            # After the hand-back, which it journals; the stop says why (I20.5).
+            await coordinator.journal.async_stop(disabled=entry.disabled_by is not None)
         except Exception:  # the unload goes on: the platforms, the timers, the listeners
             logging.getLogger(__name__).exception("The journal could not be written at the unload")
     feature_manager.async_detach(hass, coordinator)
@@ -1395,6 +1401,16 @@ def _report_not_heated(
         severity=ir.IssueSeverity.ERROR,
         translation_key=report.value,
     )
+
+
+def _delete_retired_issues(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """The repair issues of this entry that no version raises any more (``RETIRED_ISSUES``)."""
+    from homeassistant.helpers import issue_registry as ir
+
+    prefixes = tuple(f"{key}_{entry.entry_id}_" for key in RETIRED_ISSUES)
+    for domain, issue_id in list(ir.async_get(hass).issues):
+        if domain == DOMAIN and issue_id.startswith(prefixes):
+            ir.async_delete_issue(hass, DOMAIN, issue_id)
 
 
 def _forget_not_heated(hass: HomeAssistant, entry: ConfigEntry) -> None:

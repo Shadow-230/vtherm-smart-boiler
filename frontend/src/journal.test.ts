@@ -73,6 +73,49 @@ describe("the spans", () => {
       { subject: "alarm_write_failed", level: "alarm", span: { start: H(2), end: H(6), open: false } },
     ]);
   });
+
+  it("draw an alarm on across a restart: ended at the stop, opened again by its still-on start (I20.5)", () => {
+    const alarms = [
+      e(1, "alarm_on", { subject: "long_burn", level: "warning", reasons: ["water_too_cool"] }),
+      e(2, "alarm_changed", { subject: "long_burn", level: "warning", reasons: ["power_limit"] }),
+      e(3, "alarm_off", { subject: "long_burn", cause: "stopped", duration: 2 * 3600 }),
+      e(3, "stopped", { cause: "reload" }),
+      e(3, "started", { cause: "reload" }),
+      e(3, "alarm_on", { subject: "long_burn", level: "warning", cause: "still_on", since: at(1) }),
+      e(5, "alarm_off", { subject: "long_burn", cause: "cleared", duration: 4 * 3600 }),
+    ];
+    expect(alarmSpans(alarms, 0, H(8))).toEqual([
+      { subject: "long_burn", level: "warning", span: { start: H(1), end: H(3), open: false } },
+      { subject: "long_burn", level: "warning", span: { start: H(3), end: H(5), open: false } },
+    ]);
+  });
+
+  it("never drop an end whose start is not in view (I20.5)", () => {
+    // Before I20.5 an alarm on at a start was not journaled: its end comes alone. With its
+    // length, from when it came on; without, from the plugin's start before it.
+    const alarms = [
+      e(1, "started"),
+      e(4, "alarm_off", { subject: "alarm_pressure_low" }),
+      e(6, "alarm_off", { subject: "alarm_write_failed", cause: "cleared", duration: 3 * 3600 }),
+      e(7, "alarm_changed", { subject: "long_burn", level: "alarm" }),
+    ];
+    expect(alarmSpans(alarms, 0, H(8))).toEqual([
+      { subject: "alarm_pressure_low", level: "warning", span: { start: H(1), end: H(4), open: false } },
+      { subject: "alarm_write_failed", level: "warning", span: { start: H(3), end: H(6), open: false } },
+      { subject: "long_burn", level: "alarm", span: { start: H(7), end: H(8), open: true } },
+    ]);
+    // Nothing before it at all: from the window's start.
+    expect(alarmSpans([e(4, "alarm_off", { subject: "x" })], H(2), H(8))).toEqual([
+      { subject: "x", level: "warning", span: { start: H(2), end: H(4), open: false } },
+    ]);
+  });
+
+  it("end an alarm at a start that no stop came before: nothing is known of the time between", () => {
+    const alarms = [e(1, "alarm_on", { subject: "x", level: "alarm" }), e(4, "started")];
+    expect(alarmSpans(alarms, 0, H(8))).toEqual([
+      { subject: "x", level: "alarm", span: { start: H(1), end: H(4), open: false } },
+    ]);
+  });
 });
 
 describe("the water", () => {

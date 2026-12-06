@@ -238,6 +238,7 @@ def test_changing_attributes_stay_out_of_the_recorder() -> None:
         ControlSetpointSensor,
         ControlStateSensor,
         CriticalZoneSensor,
+        CurveWaterNowSensor,
     )
 
     for cls, changing in (
@@ -254,8 +255,9 @@ def test_changing_attributes_stay_out_of_the_recorder() -> None:
             },
         ),
         (ControlSetpointSensor, {"requested", "read_back", "last_change"}),
+        (CurveWaterNowSensor, {"outdoor", "comfort_correction"}),  # I20.9
         (CriticalZoneSensor, {"demand", "deficit"}),
-        (BoilerSensor, {"reasons", "temperature", "deficit", "contributions"}),
+        (BoilerSensor, {"reasons", "breaks", "temperature", "deficit", "contributions"}),
         (OutdoorSensorProblem, {"mean_difference"}),
     ):
         assert changing <= cls._unrecorded_attributes, cls.__name__

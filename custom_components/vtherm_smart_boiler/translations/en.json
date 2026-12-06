@@ -1317,6 +1317,9 @@
           "sizing": {
             "name": "Boiler output against the house's design load"
           },
+          "breaks": {
+            "name": "Burner breaks by outdoor temperature"
+          },
           "reasons": {
             "name": "Reasons",
             "state": {
@@ -1334,6 +1337,10 @@
               "load_often_below_min_power": "Mild days: the boiler heats in rounds",
               "load_below_min_fast_cycles": "Mild days: short rounds",
               "load_below_min_large_boiler": "Mild days: the boiler is too large",
+              "load_below_min_room_control": "Breaks: mostly the rooms' control",
+              "load_below_min_warm_water": "Breaks: water warmer than the rooms take",
+              "load_below_min_cold_water": "Breaks: water too cold while rooms were short",
+              "load_below_min_cause_unknown": "Breaks: cause not known",
               "load_sometimes_below_min_power": "Mild days: sometimes in rounds",
               "load_rarely_below_min_power": "Mild days: rarely in rounds",
               "load_unknown": "Mild days not checked",
@@ -1442,7 +1449,7 @@
         }
       },
       "lowest_water_suggestion": {
-        "name": "Suggested lowest water temperature",
+        "name": "Minimum flow temperature for mild weather",
         "state_attributes": {
           "state": {
             "name": "Evidence",
@@ -1852,6 +1859,45 @@
           }
         }
       },
+      "curve_water_now": {
+        "name": "Curve water now",
+        "state_attributes": {
+          "slope": {
+            "name": "Slope"
+          },
+          "shift": {
+            "name": "Shift"
+          },
+          "exponent": {
+            "name": "Bend (exponent)"
+          },
+          "lowest_water": {
+            "name": "Lowest water temperature"
+          },
+          "highest_water": {
+            "name": "Highest water temperature"
+          },
+          "outdoor": {
+            "name": "Outdoor temperature used"
+          },
+          "outdoor_source": {
+            "name": "Outdoor temperature from",
+            "state": {
+              "sensor": "Boiler's outdoor sensor",
+              "weather": "Weather",
+              "held": "Last reading held (no reading)",
+              "average_24h": "Last day's average (no reading)",
+              "cold_day": "Cold-day value (no reading)"
+            }
+          },
+          "drives_boiler": {
+            "name": "Drives the boiler (off: a preview only)"
+          },
+          "comfort_correction": {
+            "name": "Comfort correction (not in the value)"
+          }
+        }
+      },
       "features": {
         "name": "Features",
         "state_attributes": {
@@ -2122,7 +2168,7 @@
             "name": "Circuit too-hot alarm: what is missing"
           },
           "lowest_water_suggestion": {
-            "name": "Lowest water temperature suggestion",
+            "name": "Minimum flow temperature for mild weather",
             "state": {
               "available": "Available",
               "degraded": "Degraded: works from weaker inputs",
@@ -2130,10 +2176,10 @@
             }
           },
           "lowest_water_suggestion_missing": {
-            "name": "Lowest water temperature suggestion: missing"
+            "name": "Minimum flow temperature for mild weather: missing"
           },
           "lowest_water_suggestion_missing_text": {
-            "name": "Lowest water temperature suggestion: what is missing"
+            "name": "Minimum flow temperature for mild weather: what is missing"
           },
           "wall_thermostat_fallback": {
             "name": "Wall thermostat after a hand-back",
@@ -2237,7 +2283,7 @@
             "name": "Stopped now"
           },
           "at_least": {
-            "name": "No stop in the history kept (at least)"
+            "name": "No stop in the history kept, or the call not known (at least)"
           }
         }
       },
@@ -2861,7 +2907,7 @@
             "name": "Zones"
           },
           "burning_hours": {
-            "name": "Hours without a stop"
+            "name": "Hours without the boiler resting"
           }
         }
       }
@@ -3515,10 +3561,6 @@
     "heating_signal_stuck_off": {
       "title": "Heating active stays off while the boiler burns",
       "description": "The flame has burnt for over {hours} hours without a break while {entity} read off, with no hot-water signal to tell. Hot water does not run that long, so the boiler likely heats the rooms: the entity is likely not the boiler's “heating active” — a signal the boiler does not send — or a stuck sensor. Until it reads on, control no longer takes such a long burn for hot water. Check “Heating active” under Heating in the plugin's settings, or clear it."
-    },
-    "thermometer_quiet": {
-      "title": "The thermometer of {room} has sent no reading for a while",
-      "description": "The thermometer of {room} has sent no reading for over {minutes} min — longer than this thermostat's safety delay in Versatile Thermostat. It may be fine: many sensors send a value only when it changes, and a room at a steady temperature then stays quiet. It may also be frozen while it still looks available. The plugin changes nothing: it still counts the room as before. Check that the sensor works. If it only reports changes, set a longer safety delay for this thermostat in VT, or give VT the sensor's “last seen” sensor, if it has one. This warning goes once VT gets a new reading."
     },
     "circuit_request_stuck": {
       "title": "A circuit has asked for heat for a day without a break",

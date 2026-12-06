@@ -189,6 +189,14 @@ Przeczytane do decyzji właściciela z 2026-11-30: „aktualizujemy według publ
   Bookshelf NBK535294). W domu co najmniej 18 °C w sezonie grzewczym, silne zalecenie; cieplej
   dla starszych i chorych. *Czytane w sieci (wyciąg z wyszukiwania).* Ostrzeżenie o termostacie
   ściennym poniżej 18 °C.
+- ASHRAE Guideline 36, Addendum y (2021), §5.21.11: stan usterki musi trwać przez opóźnienie
+  alarmu, domyślnie 30 min, zanim pojawi się alarm, „by tłumić fałszywe alarmy”; wartości
+  domyślne sprzyjają mniejszej liczbie fałszywych alarmów. Jedna przyczyna na długie palenie:
+  inna zastępuje ją, gdy jest znajdowana bez przerwy przez 30 min.
+- Siemens (2021). White paper *Alarm management* o ISA-18.2, s. 8: alarm migający przechodzi tam
+  i z powrotem w krótkim czasie; opóźnienie wyłączenia, którego licznik rusza od nowa, gdy alarm
+  wraca, zamienia go w jeden. *Czytane w sieci.* Trzymanie przyczyny długiego palenia to takie
+  opóźnienie wyłączenia.
 
 ## Diagnoza kotła
 
@@ -338,3 +346,44 @@ i rokiem.
 - Umweltbundesamt. Właściwe wietrzenie w szkołach: zimą 3–5 minut co 20 minut.
   [umweltbundesamt.de/richtig-lueften-in-schulen](https://www.umweltbundesamt.de/richtig-lueften-in-schulen).
   Nie służy do żadnej wartości; pokazuje ten sam rząd wielkości.
+
+## Postoje, przerwy i dziennik
+
+Czytane dla kroku I20 ([plan](../../en/development/plans/plan-0.2-i20.md)), według zasady właściciela
+z 2026-12-06: tak, jak mówią publikacje.
+
+- Department for Energy Security and Net Zero (2023), *Lab testing – boiler cycling*, wyżej, s. 4:
+  kocioł zaczyna taktować, gdy zapotrzebowanie spada poniżej jego mocy minimalnej. Zgaśnięcie
+  płomienia, gdy ciepło jest nadal potrzebne, to taktowanie kotła, nigdy postój (I20.1, I20.2).
+- Bennett, Elwell, Oreszczyn (2019), wyżej: automatyka kotła kończy palenie, zanim zapotrzebowanie
+  zostanie zaspokojone, gdy woda dochodzi do maksimum (s. 15); blokada taktowania ogranicza czas
+  między startami (s. 4). Czas blokady kotła w okresie postoju (I20.1).
+- Energy Saving Trust, GASTEC at CRE (2009), *In-situ monitoring*, faza 1, wyżej, s. 79: kocioł taktujący na własnym termostacie,
+  gdy termostat pokojowy woła — taktowanie przy trwającym wołaniu (I20.2).
+- Gritzki i inni (2021), wyżej: wzór potęgowy z EN 442, moc grzejnika maleje wraz z nadwyżką
+  temperatury wody nad pomieszczeniem. Gdy pomieszczenie jest niedogrzane, a kocioł taktuje przy
+  wezwaniu, grzejniki przy tej temperaturze wody nie odbiorą mocy minimalnej kotła: woda za
+  zimna, obok DESNZ (2023, s. 4) wyżej (I20.2).
+- BRE (2017), wyżej, s. 15: TPI zmienia czasy włączenia i wyłączenia w stałym okresie cyklu; s. 34:
+  6 cykli na godzinę. Honeywell (2008), *DT90*, wyżej, s. 6: 6 na godzinę dla gazu. Przerwa w
+  wołaniu dłuższa niż jeden okres to postój; co najmniej 10 minut (I20.1, I20.2).
+- Liu, S. T. (2002), NISTIR 6913, wyżej, s. 19: temperatura punktu równowagi z ASHRAE 103, powyżej
+  której kocioł na mocy minimalnej pokrywa zapotrzebowanie — granica zaznaczona wśród przedziałów
+  temperatury zewnętrznej (I20.2).
+- Landry i in. (2016), wyżej, tabela 4: czas palenia i cykle na godzinę według przedziałów
+  temperatury zewnętrznej — przerwy liczone według przedziałów (I20.2).
+- Siemens (2021), white paper *Alarm management*, wyżej, s. 14: statystyki alarmów wymagają czasu
+  trwania alarmu i czasu między alarmami — początek i koniec każdego alarmu w dzienniku, z czasem
+  trwania (I20.5).
+- Sensirion. Strony produktów *SHT40* i *SHT30-DIS-B*: wilgotność względna ±1,8 % i ±2 % typowo
+  ([SHT40](https://sensirion.com/products/catalog/SHT40),
+  [SHT30-DIS-B](https://sensirion.com/products/catalog/SHT30-DIS-B)). Aqara. *Czujnik temperatury i
+  wilgotności WSDCGQ11LM*, dane techniczne: ±3 %
+  ([aqara.cn](https://aqara.cn/us/product/temperature-humidity-sensor/specs)). Wzrost o ponad
+  dwukrotność największej, 6 punktów w ciągu godziny, jest wskazany w uzasadnieniu długiego
+  palenia (I20.4).
+- Menon, R., Porteous, C. (2012). *Design Guide: Healthy Low Energy Home Laundering*. MEARU, The
+  Glasgow School of Art, s. 11: jedno pranie suszone w pokoju oddaje 2–2,5 l wody — suszenie wśród
+  ogólnych przyczyn, które wskazuje uzasadnienie (I20.4).
+- Vaillant. *VRC 470*, wyżej: „minimum flow temperature” (minimalna temperatura zasilania) — nazwa
+  czujnika, który proponuje najniższą wodę krzywej na łagodną pogodę (I20.6).

@@ -1317,6 +1317,9 @@
           "sizing": {
             "name": "Moc kotła wobec obciążenia projektowego domu"
           },
+          "breaks": {
+            "name": "Przerwy palnika według temperatury na zewnątrz"
+          },
           "reasons": {
             "name": "Powody",
             "state": {
@@ -1334,6 +1337,10 @@
               "load_often_below_min_power": "Łagodne dni: kocioł grzeje z przerwami",
               "load_below_min_fast_cycles": "Łagodne dni: krótkie palenia",
               "load_below_min_large_boiler": "Łagodne dni: kocioł za duży",
+              "load_below_min_room_control": "Przerwy: głównie sterowanie w pomieszczeniach",
+              "load_below_min_warm_water": "Przerwy: woda za ciepła dla pomieszczeń",
+              "load_below_min_cold_water": "Przerwy: woda za zimna dla niedogrzanych pomieszczeń",
+              "load_below_min_cause_unknown": "Przerwy: przyczyna nieznana",
               "load_sometimes_below_min_power": "Łagodne dni: czasem z przerwami",
               "load_rarely_below_min_power": "Łagodne dni: rzadko z przerwami",
               "load_unknown": "Łagodne dni niesprawdzone",
@@ -1442,7 +1449,7 @@
         }
       },
       "lowest_water_suggestion": {
-        "name": "Proponowana najniższa temperatura wody",
+        "name": "Minimalna temperatura zasilania na łagodne dni",
         "state_attributes": {
           "state": {
             "name": "Dowody",
@@ -1852,6 +1859,45 @@
           }
         }
       },
+      "curve_water_now": {
+        "name": "Woda z krzywej teraz",
+        "state_attributes": {
+          "slope": {
+            "name": "Nachylenie"
+          },
+          "shift": {
+            "name": "Przesunięcie"
+          },
+          "exponent": {
+            "name": "Wygięcie (wykładnik)"
+          },
+          "lowest_water": {
+            "name": "Najniższa temperatura wody"
+          },
+          "highest_water": {
+            "name": "Najwyższa temperatura wody"
+          },
+          "outdoor": {
+            "name": "Użyta temperatura zewnętrzna"
+          },
+          "outdoor_source": {
+            "name": "Temperatura zewnętrzna z",
+            "state": {
+              "sensor": "Czujnik zewnętrzny kotła",
+              "weather": "Pogoda",
+              "held": "Ostatni odczyt trzymany (brak odczytu)",
+              "average_24h": "Średnia z ostatniej doby (brak odczytu)",
+              "cold_day": "Wartość na mroźny dzień (brak odczytu)"
+            }
+          },
+          "drives_boiler": {
+            "name": "Steruje kotłem (wyłączone: tylko podgląd)"
+          },
+          "comfort_correction": {
+            "name": "Korekta komfortu (poza wartością)"
+          }
+        }
+      },
       "features": {
         "name": "Funkcje",
         "state_attributes": {
@@ -2122,7 +2168,7 @@
             "name": "Alarm za gorącej wody w obiegu: czego brakuje"
           },
           "lowest_water_suggestion": {
-            "name": "Propozycja najniższej temperatury wody",
+            "name": "Minimalna temperatura zasilania na łagodne dni",
             "state": {
               "available": "Dostępna",
               "degraded": "Ograniczona: działa ze słabszych danych",
@@ -2130,10 +2176,10 @@
             }
           },
           "lowest_water_suggestion_missing": {
-            "name": "Propozycja najniższej temperatury wody: brakuje"
+            "name": "Minimalna temperatura zasilania na łagodne dni: brakuje"
           },
           "lowest_water_suggestion_missing_text": {
-            "name": "Propozycja najniższej temperatury wody: czego brakuje"
+            "name": "Minimalna temperatura zasilania na łagodne dni: czego brakuje"
           },
           "wall_thermostat_fallback": {
             "name": "Termostat ścienny po oddaniu sterowania",
@@ -2237,7 +2283,7 @@
             "name": "Zatrzymany teraz"
           },
           "at_least": {
-            "name": "Brak zatrzymania w zachowanej historii (co najmniej)"
+            "name": "Brak zatrzymania w zachowanej historii albo wezwanie nieznane (co najmniej)"
           }
         }
       },
@@ -2861,7 +2907,7 @@
             "name": "Strefy"
           },
           "burning_hours": {
-            "name": "Godziny bez zatrzymania"
+            "name": "Godziny bez postoju kotła"
           }
         }
       }
@@ -3515,10 +3561,6 @@
     "heating_signal_stuck_off": {
       "title": "C.o. aktywne pozostaje wyłączone, choć kocioł pali",
       "description": "Płomień pali się bez przerwy od ponad {hours} godzin, a {entity} pokazuje wyłączenie i żaden sygnał ciepłej wody tego nie wyjaśnia. Ciepła woda nie trwa tak długo, więc kocioł pewnie grzeje pokoje: ta encja to pewnie nie „c.o. aktywne” kotła — sygnał, którego kocioł nie wysyła — albo zawieszony czujnik. Dopóki nie pokaże włączenia, sterowanie nie bierze tak długiego palenia za ciepłą wodę. Sprawdź „C.o. aktywne” w części Ogrzewanie w ustawieniach wtyczki albo je wyczyść."
-    },
-    "thermometer_quiet": {
-      "title": "Termometr pokoju {room} od dawna nie wysłał odczytu",
-      "description": "Termometr pokoju {room} nie wysłał odczytu od ponad {minutes} min — dłużej niż opóźnienie bezpieczeństwa tego termostatu w Versatile Thermostat. Może być w porządku: wiele czujników wysyła wartość tylko wtedy, gdy się zmienia, a pokój o stałej temperaturze milczy wtedy. Może też być zawieszony, choć nadal wygląda na dostępny. Wtyczka niczego nie zmienia: dalej liczy ten pokój jak dotąd. Sprawdź, czy czujnik działa. Jeśli wysyła tylko zmiany, ustaw temu termostatowi dłuższe opóźnienie bezpieczeństwa w VT albo wskaż VT czujnik „ostatnio widziany” (last seen) tego czujnika, jeśli go ma. To ostrzeżenie zniknie, gdy VT dostanie nowy odczyt."
     },
     "circuit_request_stuck": {
       "title": "Obieg prosi o ciepło od doby bez przerwy",

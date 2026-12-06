@@ -245,8 +245,9 @@ the boiler. Each value's source is in the specification's table of fixed values.
 Two facts about your boiler, both optional, at the advanced level in **Faults and safety**, make two of those
 judgements follow it. Its **anti-cycling time** — how long it waits after a heating burn before it
 may start again, set in its installer menu: with it, frequent starts alarm above 60 ÷ (that time +
-2 min) starts an hour, never above 12. Its **ignition tries before a lockout**, from its manual,
-asked where you map one of its ignition counters: with it, the counters alarm at that many rises
+2 min) starts an hour, never above 12. With it too, a stop needs a rest longer than that time
+([Since the boiler last stopped](#9-entities)). Its **ignition tries before a lockout**, from its
+manual, asked where you map one of its ignition counters: with it, the counters alarm at that many rises
 in a day. Where a boiler shortens its anti-cycling time as the water gets hotter, enter the
 shortest.
 
@@ -319,14 +320,45 @@ What each check and the building values mean (the sources are here; the screen s
   temperature, the share of heating time above it and how long a burn lasts on average. The
   diagnosis judges this over every day the plugin kept, the whole season so far, not only the last
   four weeks: one month can differ from the season twice over; and it weighs the time by band, like
-  the rest. From 30 % of heating time it is **information**: fine while the rounds are long. It
-  becomes a **problem** only where the boiler's lowest output is half the house's design load or
-  more (a boiler too big for mild days: Bennett and Elwell 2020), or where the boiler also starts
-  often or loses 1 % to its starts (HEM-VAL-05). Between 10 % and 30 % it is information too, and
-  below 10 % it is fine. Beside the reasons, the diagnosis shows the boiler's lowest and highest
-  output, what the house needs on the coldest day it is designed for (the heat loss at the design
-  outdoor temperature), and the lowest output as a share of it — well matched below half, too
-  large from half — each where it is known.
+  the rest. The screen says how many days the share covers, and how many the mean burn covers. From
+  30 % of heating time it is **information**: fine while the rounds are long. It becomes a
+  **problem** only where the boiler's lowest output is half the house's design load or more (a
+  boiler too big for mild days: Bennett and Elwell 2020), or where the boiler also starts often or
+  loses 1 % to its starts (HEM-VAL-05). The screen says **mild days** only where the last days'
+  breaks (below) show it: most of them the boiler going out under a call above that temperature,
+  the rooms at their setpoint. Otherwise it names what leads: **the rooms' control** — rests and
+  short gaps in the call, so not mild days —, **water warmer than the rooms take** — the boiler
+  going out under a call at or below that temperature, where it could match the house, the rooms
+  at their setpoint —, or **water too cold** — the boiler going out under a call while a room was
+  short, in any weather: at this water temperature the radiators cannot take the boiler's
+  smallest flame, so it cannot run without breaks; see **Minimum flow temperature for mild
+  weather**. Either water reason is a problem too where the boiler starts often or loses 1 % to
+  its starts. Where no cause leads, it says so. Between 10 % and 30 % it is
+  information too, and below 10 % it is fine. Beside the reasons, the diagnosis shows the
+  boiler's lowest and highest output, what the house needs on the coldest day it is designed for
+  (the heat loss at the design outdoor temperature), and the lowest output as a share of it —
+  well matched below half, too large from half — each where it is known.
+- **Breaks by outdoor temperature.** Each time the flame went out in the last 8 days is classed
+  by what ended the burn, and counted in the 5 °C band of the outdoor temperature then, beside the
+  hours the flame was on in that band — the form field studies use (Landry et al. 2016):
+  - **rest**: nothing asked for heat for longer than one room-control period — the boiler resting,
+    as "Since the boiler last stopped" counts it;
+  - **out under a call**: heat was still asked for, so the boiler's own control ended the burn —
+    cycling, which comes when the house needs less than the boiler's smallest flame (DESNZ 2023),
+    or when the water reaches its limit before the rooms are warm (Bennett, Elwell, Oreszczyn
+    2019). Two columns, by the rooms as the flame went out: **rooms short** — a heating room 0.5
+    °C or more below its setpoint, or at VT's full demand: the water too cold, as a radiator gives
+    less the cooler its water (EN 442); **rooms at setpoint** — every room known and none short:
+    the water warmer than the rooms need. Where no room is short but one is not known (its mode,
+    temperature or setpoint), or no room is kept, the break is counted as not told;
+  - **short call gap**: the call ended with the flame and came back within one control period —
+    the rooms' control working in cycles (BRE 2017);
+  - **hot water**: the burn before heated hot water; a rest after it still counts as a rest;
+  - after a **restart** of Home Assistant, or **not told**: the call or the flame not known.
+
+  The band holding the temperature above which the house needs less than the boiler's smallest
+  flame is marked: the balance point of the US boiler test (ASHRAE 103). The diagnosis card shows
+  the bands as a short table; the diagnostics download holds them too.
 - **Condensing** counts the heating burn time with the return below the fuel's line, which the
   screen names. Below half the time it is little (BEIS 2022). It is good from 90 % for natural
   gas, 85 % for LPG and 75 % for oil — a little under what outdoor-reset control reached in a
@@ -654,11 +686,14 @@ state** lists such rooms in its attribute `room_sensor_lost_zones`; no alarm ris
 **A thermometer that has gone quiet.** A thermometer can freeze and still look available. VT's
 safety mode catches that only for a zone that switches its heating on and off and wants at least
 its safety minimum. So once VT's last measurement of a room is older than that thermostat's
-safety delay in VT — your setting, 60 minutes if none is set — a repair issue names the room
-([7.3](#73-zones)). The room is not left out: many sensors send a value only when it changes, and
-a room flat below its setpoint with its valve fully open — the water too cold for it — reads just
-like a frozen one. That room is the one that must raise the water. The issue goes as soon as VT
-gets a new reading.
+safety delay in VT — your setting, 60 minutes if none is set — the plugin names the room where it
+judges it: in the long burn's **Why**, with how long ago VT measured it
+([7.1](#71-boiler-and-water)). No repair issue warns of it: a quiet thermometer matters only where
+the plugin judges its room. No publication says how long a healthy sensor in a steady room may
+stay silent, so the plugin takes your own VT setting. The room is not left out: many sensors send
+a value only when it changes, and a room flat below its setpoint with its valve fully open — the
+water too cold for it — reads just like a frozen one. That room is the one that must raise the
+water.
 
 ### 4.5 Frost protection
 
@@ -1007,10 +1042,10 @@ safety delay in that zone's advanced settings in VT, or give VT the sensor's `la
 attribute, if it has one. With a longer delay, a sensor that really failed is noticed later. The
 plugin does not change this setting. It keeps counting the zone's call for heat, does not rely on
 its temperature, and lists it in the attribute `room_sensor_lost_zones` of **Control state**. The
-plugin uses the same delay for every zone, safety mode or not, for a warning only: once VT's last
-measurement is older than it, a repair issue names the room
+plugin uses the same delay for every zone, safety mode or not, only to name a quiet thermometer:
+once VT's last measurement is older than it, the long burn's **Why** names the room with its age
 ([4.4](#44-the-water-temperature)), and the room still counts. A sensor that sends only changes,
-in a room at a steady temperature, raises it too; a longer delay, or `last_seen`, quiets it.
+in a room at a steady temperature, is named too; a longer delay, or `last_seen`, avoids it.
 
 ### 4.12 The Boiler page and cards
 
@@ -1063,8 +1098,8 @@ above.
 | Burner | For the time range shown (below), one day or less: the burner's metrics, the short burns with the share under 3 minutes beside them; the burns (heating, hot water, unknown); how long the heating burns lasted, the short ones marked. Over several days: the burner's metrics for the whole range, then bars day by day — the heating starts, the short burns and the mean burn — and a day picked shows its burns |
 | Use | Gas per degree-day and the degree-days — for each day, how many degrees colder than the heating threshold it was outside, added up over the last 7 days; the tile names the threshold now; the last 12 weeks' gas per degree-day — the weather evens out per degree of cold, so the weeks compare, and lower is better — each week from 14 degree-days and with its likely band from the house's own day-to-day scatter; the change against yesterday, cause by cause: **Weather**, **Hot water**, **Room targets** (the rooms' mean target temperature, set in VT, not the plugin's settings) and **The rest**. A value not known says why |
 | Analyses | The energy signature: each day's heating gas against its mean outdoor temperature — colder days take more, and the line says how much more per degree; where no gas meter is picked, the gas is estimated from the modulation, in the unit of the boiler's gas figures —, the days the plugin only watched and the days under control apart, each with its fitted line, and the two compared at the same temperature, each with its likely range; where the two ranges overlap, it says that no difference is shown. The burner's heating starts by hour over the last 4 weeks, darker for more, the bottom row each hour's mean: many hours in a row with starts mean the boiler cycles |
-| Journal | What the plugin decided and why, over the last 14 days. It shows its starts and stops, control taking the boiler and handing it back, the heat call, the water setpoint written (changes of 1 °C or more), a circuit's need, the alarms and the settings saved. You see it as lanes that zoom by dragging across them, and as a list you can filter. **Why:** an entry for a long burn, for rooms that keep calling or for frequent starts unfolds under **Why**: what the plugin saw at that moment — its figures, each room and how it stood (short and not warming, left out for a window, a target just raised and so on), the rule's values, and for starts each start with what started it. **Show on the chart** moves the Overview's chart to that moment, within the last 24 hours; where another time range is picked that does not hold it, the chart goes back to the last 24 h. The evidence is kept at the event only, on the newest 100 entries, and is in the diagnostics too |
-| Status and alarms | The boiler diagnosis, each reason in plain words with its figures, and the boiler's outputs against what the house needs; every alarm, the active ones first, each opening its history; the signals' health; the building values with where they come from — a value you entered always wins, a measured one is fitted from the monitored days; the suggested lowest water temperature with its evidence |
+| Journal | What the plugin decided and why, over the last 14 days. It shows its starts and stops, control taking the boiler and handing it back, the heat call, the water setpoint written (changes of 1 °C or more), a circuit's need, the alarms and the settings saved. Each start and stop says why: Home Assistant started or stopping, a reload, a settings save, the integration disabled or enabled again, or a new version; where the plugin cannot tell, it says so. Each alarm has an entry when it starts — with what it found, or else what the alarm watches — when its level or what it found changes while it stays on, and when it ends: cleared, the plugin stopped or the settings changed, with how long it lasted. At a stop each alarm still on ends; after the start, one still on opens again as "still on after the restart", counted from when it first came on. Entries an earlier version kept stay as they were. You see it as lanes that zoom by dragging across them, and as a list you can filter. **Why:** an entry for a long burn, for rooms that keep calling or for frequent starts unfolds under **Why**: what the plugin saw at that moment — its figures, each room and how it stood (short and not warming, left out for a window, a target just raised and so on; a thermometer gone quiet, with how long ago VT measured it), the rule's values, and for starts each start with what started it. **Show on the chart** moves the Overview's chart to that moment, within the last 24 hours; where another time range is picked that does not hold it, the chart goes back to the last 24 h. The evidence is kept at the event only, on the newest 100 entries, and is in the diagnostics too |
+| Status and alarms | The boiler diagnosis, each reason in plain words with its figures, and the boiler's outputs against what the house needs; every alarm, the active ones first, each opening its history; the signals' health; the building values with where they come from — a value you entered always wins, a measured one is fitted from the monitored days; the minimum flow temperature for mild weather with its evidence, or why it proposes nothing now |
 
 **The time range.** On the Overview, under the installation and the heating curve — just above
 the **Burner modulation** card and the chart, which both follow it — and at the top of the Burner
@@ -1666,8 +1701,8 @@ Alarms from the monitor. They inform; the plugin keeps heating.
 | Heating hysteresis drifting | the boiler's on/off band drifts over time: by more than 3 °C from the last day to days 4–8 before (a fault), or over weeks — the last week's daily medians against those of the 3 weeks ending 3 weeks before, by more than 3 °C or twice the usual day-to-day scatter (a slow drift, about 1 °C a week shows). Its attribute says which | have it checked |
 | Low flow: valves closed, pump running | all valves closed while the pump runs: no path for the water | check valves or bypass |
 | Circuit water too hot | flow above the circuit's alarm temperature for its time (a circuit fed straight from the boiler: not while hot water is heated) | check its maximum |
-| Long burn without warming | the burner on for 3 h — gaps of up to 30 min included, so a boiler that keeps stopping and starting counts too — and the rooms not warming. A run ends when the flame is off while nothing asks for heat, so one run is one request; the hours the tank charges do not count. A radiator room is judged over 3 h, an underfloor room over 6 h, as a floor answers slowly. A room whose target was just raised, or whose window is open or just closed, is left out until it is back (less than 0.3 °C under its earlier temperature, and not for more than 1 h, or 6 h for a floor). A window open more than 10 minutes in any room, longer than an ordinary airing (the Umweltbundesamt advises 5 to 10 minutes), pauses "water too cool" until it is closed and its room back; a room that fell short meanwhile is tagged "perhaps a neighbour's window". Its reason says: the water too cool for the rooms short — more than one room, or more than half of them; the flow reached its setpoint at least once in the last half hour, or stays above it with the boiler at its minimum —, one room not warming (alone in an otherwise satisfied house: check its radiator or floor loop, its valve and its window; not the curve), the boiler at its power limit (the flame on throughout, below its setpoint at high modulation), or the water too hot | water too cool: raise the curve (the correction, where on, raises it); one room: that room; too hot: lower it — the curve, or on an on/off boiler its own water setting |
-| Rooms keep calling | the boiler without a stop (a pause of 30 min or more) for 6 h, and the same rooms below their setpoints by 0.5 °C or more — more than a room controller's normal swing — or at VT's full demand, all that time — rooms taking turns do not count; its attributes name the rooms, and its journal entry shows each room and since when it called (**Why**) | the water too cool for them, or their own controllers; see the long burn's reason |
+| Long burn without warming | the burner on for 3 h — gaps of up to 30 min included, so a boiler that keeps stopping and starting counts too — and the rooms not warming. A run ends when the flame is off while nothing asks for heat, so one run is one request; the hours the tank charges do not count. A radiator room is judged over 3 h, an underfloor room over 6 h, as a floor answers slowly. A room whose target was just raised, or whose window is open or just closed, is left out until it is back (less than 0.3 °C under its earlier temperature, and not for more than 1 h, or 6 h for a floor). A window open more than 10 minutes in any room, longer than an ordinary airing (the Umweltbundesamt advises 5 to 10 minutes), pauses "water too cool" until it is closed and its room back; a room that fell short meanwhile is tagged "perhaps a neighbour's window". Its reason says: the water too cool for the rooms short — more than one room, or more than half of them; the flow reached its setpoint at least once in the last half hour, or stays above it with the boiler at its minimum —, one room not warming (alone in an otherwise satisfied house: check its radiator or floor loop, its valve and its window; not the curve), the boiler at its power limit (the flame on throughout, below its setpoint at high modulation), or the water too hot. One reason per run: the reason named stays until another has been found for 30 minutes without a break, so rooms recovering in turn do not switch it back and forth; when the first comes back within the 30 minutes, the count starts again (ASHRAE Guideline 36: a fault must last 30 minutes before it is reported, against false alarms). When the rule finds nothing, the alarm ends at once: no source gives a delay before an alarm clears. Its **Why** names a room whose thermometer has gone quiet ([4.4](#44-the-water-temperature)), with how long ago VT measured it. Where VT reads a room's humidity from a sensor picked in its thermostat's settings, a room the alarm names whose humidity rose by more than 6 points within an hour is noted in the why: cooking, a bath, drying or airing may be at play. That is twice the accuracy makers give for common room sensors (±3 %), as two readings may each be off that much; it changes nothing in the judgement | water too cool: raise the curve (the correction, where on, raises it); one room: that room; too hot: lower it — the curve, or on an on/off boiler its own water setting |
+| Rooms keep calling | a room calling for 6 h without the boiler resting — the same rooms below their setpoints by 0.5 °C or more — more than a room controller's normal swing — or at VT's full demand, all that time; rooms taking turns do not count. The boiler rests when nothing asks for heat for longer than one room-control period: the longest of VT's longest cycle, 10 minutes (one cycle at 6 an hour, BRE 2017) and your boiler's anti-cycling time where you give it. A pause while heat is still asked for is the boiler cycling, not a rest. Its attributes name the rooms, and its journal entry shows each room and since when it called, and a room whose thermometer is quiet — VT's last measurement older than its thermostat's safety delay — with how long (**Why**) | the water too cool for them, or their own controllers; see the long burn's reason |
 
 Repair issues:
 
@@ -1765,7 +1800,6 @@ until you pick a separate entity for each.
 | Versatile Thermostat is too old for the plugin | older than the oldest version the plugin supports, or it cannot load the plugin's feature manager: VT cannot hand its thermostats over. Update VT; control is blocked meanwhile |
 | Reload Versatile Thermostat once | at a first installation while VT runs: restart Home Assistant or reload VT's entries; until then the plugin knows no room. Its "Submit" checks again; the issue also goes by itself as soon as a thermostat comes |
 | Versatile Thermostat's central boiler leaves out some thermostats | they never make the boiler heat. Tick "Used by central boiler" in VT for each one whose room this boiler heats; one left out on purpose (a bypass) is marked with **Fix**, or in its circuit's form (§4.10): it gets its circuit's water, never asks for heat and is named no more, and the circuit's settings undo it. A parent over other VT thermostats is never named |
-| The thermometer of a room has sent no reading for a while | VT's last measurement of the room is older than that thermostat's safety delay in VT (60 minutes if none is set). It may be fine: a sensor that sends only changes stays quiet while the room's temperature is steady. It may also be frozen while it still looks available. The plugin changes nothing: the room still counts ([4.4](#44-the-water-temperature)). Check the sensor; if it only reports changes, set a longer safety delay for that thermostat in VT, or give VT the sensor's "last seen" sensor. The issue goes once VT gets a new reading |
 | A circuit has asked for heat for a day without a break | a circuit's **Circuit asks for heat** entity read on for over 24 hours without a break; a stretch unavailable is no break. The issue names each such circuit and its entity. The boiler still heats for it: the plugin changes nothing. Likely an automation that never turns the entity off, or an entity that means something else: check the automation, or pick another entity in the circuit's settings. The issue goes once the entity reads off |
 
 "3 variants": the boiler does not heat, or it is back on its own control (its thermostat or its
@@ -1905,15 +1939,15 @@ disabled by default.
 | Signal problems | how many mapped signals have a problem; each one's health in the attributes |
 | Features | how many features are inactive now, and why |
 | Building loss coefficient, Building heating threshold *hidden* | the building values in use — measured, or the default — with their source; a measured loss with its likely range |
-| Suggested lowest water temperature | a suggestion only, never applied |
+| Minimum flow temperature for mild weather | the flow temperature below which the radiators cannot take the boiler's minimum output, so on mild days the boiler keeps stopping and starting; a value to consider for the curve's lowest water temperature, never set by the plugin. Its card says why it proposes nothing now: too few complete heating burns counted, a signal missing, burns long enough, or nothing to suggest |
 | Forecast snapshots *disabled* | how many recorded forecasts are kept, for later releases |
 | Critical zone, circuit … | per circuit, the zone whose own controller works hardest now; never a room whose temperature is not trusted, nor one with its window open — by its sensor, VT's automatic detection or VT holding it off — nor one still warming back after the window closes, until it is less than 0.3 °C under its target (exactly 0.3 °C under is still short) or has risen less than 0.2 °C in 30 minutes |
 | Signals | on while flame and flow (and a relay) are known and fresh |
 | Outdoor sensor problem | the boiler's outdoor sensor is stuck or disagrees with the weather entity, or shows the weather entity's own value (a template falling back to the forecast, say) |
 | Long burn without warming | the burner on for 3 h (short gaps included) without the rooms warming, with the likely reason ([7.1](#71-boiler-and-water)) |
-| Since the boiler last stopped | hours since the boiler last stopped — a pause of 30 min or more; 0 while stopped, "at least" where the history kept holds no stop |
+| Since the boiler last stopped | hours since the boiler last rested: the flame off while nothing asked for heat (VT's call off, or the boiler's heating setpoint no warmer than the rooms' targets) for longer than one room-control period — the longest of VT's longest cycle, 10 minutes and your boiler's anti-cycling time where you give it. A flame-off while heat is still asked for is the boiler cycling, never a stop. 0 while stopped; "at least" where the history kept holds no stop, or where the call was not known through a pause that might have been one; unknown where the call is not known at all. A long flame-off while heat is still asked for is not judged apart: with water far too cold, the boiler waits for its water to cool before it lights again, so the pause is long while the rooms still take heat, slowly — its length alone cannot tell |
 | Rooms active (24 h) | how much of the last day at least one room was active as VT shows it (its heater or valve active), and how much VT called the boiler: VT counts a valve held part open as active, so this shows why the boiler may hardly stop |
-| Rooms keep calling | the same rooms short for 6 h while the boiler never stopped |
+| Rooms keep calling | the same rooms short for 6 h while the boiler never rested |
 | Alarms (binary sensors, on = problem) | one per check: water pressure, flue gas, starts, ignition, low flow, a circuit's water too hot and the others — the [alarm table](#7-alarms-and-repair-issues) |
 
 **Control**
@@ -1924,6 +1958,7 @@ disabled by default.
 | Control state | off, not allowed, handed back, waiting for data, heating, idle, fallback setpoint or boiler fault — with its reasons; the outdoor temperature the water was decided with; a modulation cap an earlier version left, while its release is not done ([4.13](#413-the-modulation-cap-removed)) |
 | Control flow setpoint | the setpoint as the boiler confirms it; unknown otherwise, never the value asked for. "Confirmed by the gateway" is what the gateway sends, not what the boiler accepted |
 | Curve outdoor temperature | the outdoor temperature the curve uses — the lower of now and the mean — with the mean, the last reading, its source and the hours the mean covers ([4.4](#44-the-water-temperature)); not with a relay |
+| Curve water now | the water the plugin's curve gives now, at the outdoor temperature the curve uses, held between the lowest and the highest water — with control off too, so you can put it on one chart beside the water your boiler runs on today. Its attributes give the slope, the shift, the bend, the lowest and highest water (no lowest where none is entered), the outdoor temperature used and its source, and the comfort correction beside it; the comfort correction, the ramp and a circuit's need are not in the value. **Drives the boiler** is off while control is off: the value is then a preview only. Unlike **Control flow setpoint**, it is never what the boiler got; not with a relay |
 | Heat call | on while the plugin calls the boiler for heat, off with the reason while it does not; an event fires when it changes |
 | Gives no heat | on while a room calls for heat and the boiler gives none, with the reason; unavailable while control is off — for zone algorithms ([Gives no heat](#gives-no-heat)) |
 | Calling for heat | the rooms calling now, which they are, and the circuits they are on |
@@ -2197,7 +2232,7 @@ low-temperature 40 °C, standard none —, the comfort correction's rules above 
 curve, its limit (default 3 °C, at most 10 °C) and what it costs are explained in
 [4.4](#44-the-water-temperature). The water is capped by the lower of the circuits' highest
 water temperature (70 °C where none is entered) and the boiler's maximum heating setpoint. The
-plugin may suggest a lowest water temperature; it never changes it itself. Two details of the
+plugin may suggest one, as the "Minimum flow temperature for mild weather"; it never changes it itself. Two details of the
 comfort correction: above the curve it falls twice as fast as it rises, and it does not rise
 while another zone is too warm.
 

@@ -48,10 +48,10 @@ zapisuje to do kotła i oddaje kocioł przy każdym wyjściu.
   temperatura pokoju i czas jej pomiaru przez VT, nastawa, tryb, czy strefa grzeje i czy jej
   urządzenie pracuje oraz powód, dla którego VT trzyma ją wyłączoną (tylko okno). Z jego
   `entry_infos`: typ, cykl i urządzenia, czy liczy go centralny kocioł VT, termometr i czujnik
-  okna pokoju, jego opóźnienie bezpieczeństwa (`safety_delay_min`; pomiar starszy od niego daje
-  ostrzeżenie z nazwą pokoju, `thermometer_quiet`, i nigdy nie pomija pokoju — płaski odczyt może
-  oznaczać pokój nasycony; I19.5, `core/quiet_thermometer.py`) oraz ustawienia centralnego kotła
-  VT. Z wywołań VT na module funkcji: strefa liczy
+  okna pokoju, jego opóźnienie bezpieczeństwa (`safety_delay_min`; pomiar starszy od niego
+  wskazuje pokój, z wiekiem pomiaru, w uzasadnieniu długiego palenia — bez zgłoszenia naprawy — i
+  nigdy nie pomija pokoju — płaski odczyt może oznaczać pokój nasycony; I19.5, I20.7,
+  `core/quiet_thermometer.py`) oraz ustawienia centralnego kotła VT. Z wywołań VT na module funkcji: strefa liczy
   się jako uruchomiona od pierwszego `refresh_state` od VT, a jej wypełnienie i otwarcie zaworu to
   to, co ostatnio podał hak mocy VT jako zastosowane. Strefa, której termostatu VT nie przekazał,
   jest nieznana; nic z encji klimatu VT jej nie zastępuje. Historia pokoi to to, co odczytał,

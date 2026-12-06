@@ -361,7 +361,13 @@ def test_x6_texts_are_translated() -> None:
     unknown = SOURCE["issues"]["wall_thermostat_fallback_unknown"]
     assert not PLACEHOLDER.findall(unknown["description"])
     sensor = SOURCE["entity"]["sensor"]["lowest_water_suggestion"]
-    assert sensor["name"]
+    # I20.6: named in the makers' term (Vaillant's "minimum flow temperature"); its key and
+    # entity ID stay.
+    assert sensor["name"] == "Minimum flow temperature for mild weather"
+    polish = _texts("pl.json")["entity"]["sensor"]["lowest_water_suggestion"]["name"]
+    assert polish == "Minimalna temperatura zasilania na łagodne dni"
+    feature = SOURCE["entity"]["sensor"]["features"]["state_attributes"]
+    assert feature["lowest_water_suggestion"]["name"] == sensor["name"]
     assert _values(sensor, "state") == {s.value for s in SuggestionState}
     assert _values(sensor, "source") == {s.value for s in SetpointSource}
     assert _values(sensor, "estimate_gap") == {g.value for g in EstimateGap}

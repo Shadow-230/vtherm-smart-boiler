@@ -151,3 +151,23 @@ def test_every_window_the_plugin_refuses_is_told_on_the_page(language: str) -> N
         assert found[f"range.refused.{code}"].strip(), code
     page = (ROOT / "frontend" / "src" / "range.ts").read_text(encoding="utf-8")
     assert all(f'"{code}"' in page for code in WINDOW_REFUSALS)
+
+
+@pytest.mark.parametrize("language", ["en", "pl"])
+def test_the_journal_tells_every_alarm_cause_and_end(language: str) -> None:
+    """I20.5: every alarm the journal can name has its own text for a start without a finding;
+    every start's and stop's cause and every end's reason has its words."""
+    from custom_components.vtherm_smart_boiler.control import ControlAlarm
+    from custom_components.vtherm_smart_boiler.core.alarms import AlarmKind
+    from custom_components.vtherm_smart_boiler.core.journal import Cause, Ended
+
+    found = texts(language)
+    subjects = [f"alarm_{kind.value}" for kind in (*AlarmKind, *ControlAlarm)]
+    for subject in (*subjects, "long_burn", "rooms_keep_calling", "outdoor_sensor_problem"):
+        assert found[f"journal.about_{subject}"].strip(), subject
+    for cause in Cause:
+        assert found[f"journal.started_{cause.value}"].strip(), cause
+    for cause in (Cause.HOME_ASSISTANT, Cause.RELOAD, Cause.SETTINGS, Cause.DISABLED):
+        assert found[f"journal.stopped_{cause.value}"].strip(), cause
+    for ended in Ended:
+        assert found[f"journal.ended_{ended.value}"].strip(), ended

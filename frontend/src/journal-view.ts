@@ -38,7 +38,9 @@ import {
   entryKey,
   factLabel,
   factValue,
+  formatDuration,
   leftOut,
+  momentLabel,
   onChart,
   rowFact,
   splitFacts,
@@ -147,6 +149,12 @@ export class SmartBoilerJournal extends LitElement {
     return localize(this.hass?.language, key, values);
   }
 
+  /** The text of a key the page has; `null` for one it has not. */
+  private known(key: string, values?: Record<string, string>): string | null {
+    const text = this.t(key, values);
+    return text === key ? null : text;
+  }
+
   private get language(): string {
     return this.hass?.locale?.language ?? this.hass?.language ?? "en";
   }
@@ -184,6 +192,21 @@ export class SmartBoilerJournal extends LitElement {
     return entityText(this.texts, "binary_sensor", key, "name", typeof friendly === "string" ? friendly : key);
   }
 
+  /** What an alarm found, in words: the page's text for it, else the alarm's own text for that
+   * state (the outdoor sensor's check); `null` without a finding. */
+  private finding(subject: string | undefined, code: string | undefined): string | null {
+    if (!code) return null;
+    return (
+      this.known(`why.finding_${code}`) ??
+      (entityText(this.texts, "binary_sensor", subject ?? "", `state_attributes.status.state.${code}`, "") || code)
+    );
+  }
+
+  /** I20.5: the alarm's own text — what it watches — for a start without a finding. */
+  private about(subject: string | undefined): string | null {
+    return subject ? this.known(`journal.about_${subject}`) : null;
+  }
+
   private water(value: number | undefined): string {
     return formatTemperature(value, this.language); // I14.13: in Home Assistant's unit
   }
@@ -209,17 +232,53 @@ export class SmartBoilerJournal extends LitElement {
       case "circuit_need":
         return { title: this.t("journal.circuit_need", { value: this.water(entry.value) }), detail: this.reasons(entry.reasons) };
       case "alarm_on": {
-        const raised = this.t(entry.level === "warning" ? "journal.raised_warning" : "journal.raised_alarm");
-        // I16.2: what the event found, as its first reason (the long burn's class).
-        const finding = entry.reasons?.[0];
-        const found = finding ? this.t(`why.finding_${finding}`) : "";
+        // I20.5: still on after the restart, since when it came on; else raised, at its level.
+        const since = entry.since != null ? momentLabel(entry.since * 1000, this.language, profileZone(this.hass)) : null;
+        const raised =
+          entry.cause === "still_on"
+            ? since
+              ? this.t("journal.still_on_since", { since })
+              : this.t("journal.still_on")
+            : this.t(entry.level === "warning" ? "journal.raised_warning" : "journal.raised_alarm");
+        // I16.2: what the event found, as its first reason (the long burn's class); I20.5: else
+        // the alarm's own text — never an empty description.
+        const about = this.finding(entry.subject, entry.reasons?.[0]) ?? this.about(entry.subject);
+        return { title: this.alarmName(entry.subject), detail: [raised, about].filter(Boolean).join(" · ") };
+      }
+      case "alarm_changed": {
+        // I20.5: what changed while it stayed on, old → new: its level, what it found.
+        const level = (code: string | undefined) => this.known(`journal.level_${code ?? "alarm"}`) ?? code ?? "";
+        const parts: string[] = [];
+        if (entry.was_level !== entry.level) {
+          parts.push(this.t("journal.changed", { from: level(entry.was_level), to: level(entry.level) }));
+        }
+        const before = entry.was_reason, after = entry.reasons?.[0];
+        if (before !== after) {
+          const text = (code: string | undefined) => this.finding(entry.subject, code) ?? this.t("journal.no_finding");
+          parts.push(this.t("journal.changed", { from: text(before), to: text(after) }));
+        }
+        return { title: this.alarmName(entry.subject), detail: parts.join(" · ") || this.t("journal.changed_plain") };
+      }
+      case "alarm_off": {
+        // I20.5: why it ended, how long it lasted, what it last found. An end kept before I20.5
+        // says only that it cleared.
+        const ended = entry.cause ? this.known(`journal.ended_${entry.cause}`) : null;
+        const lasted =
+          typeof entry.duration === "number" ? this.t("journal.lasted", { duration: formatDuration(entry.duration, this.words) }) : "";
+        const found = this.finding(entry.subject, entry.reasons?.[0]);
         return {
           title: this.alarmName(entry.subject),
-          detail: found && found !== `why.finding_${finding}` ? `${raised} · ${found}` : raised,
+          detail: [ended ?? this.t("journal.cleared"), lasted, found ? this.t("journal.last_found", { finding: found }) : ""]
+            .filter(Boolean)
+            .join(" · "),
         };
       }
-      case "alarm_off":
-        return { title: this.alarmName(entry.subject), detail: this.t("journal.cleared") };
+      case "started":
+      case "stopped": {
+        // I20.5: why the plugin started or stopped; an entry kept before I20.5 has no cause.
+        const cause = entry.cause ? (this.known(`journal.${entry.kind}_${entry.cause}`) ?? "") : "";
+        return { title: this.t(`journal.${entry.kind}`), detail: cause };
+      }
       case "settings": {
         const changed = (entry.reasons ?? []).map((key) => {
           const text = this.t(`journal.section_${key}`);
@@ -590,7 +649,8 @@ export class SmartBoilerJournal extends LitElement {
                 ${listed.slice(0, this.limit).map((entry, index) => {
                   const { title, detail } = this.entryText(entry);
                   const group = groupOf(entry);
-                  const level = entry.kind === "alarm_on" ? (entry.level === "warning" ? "warning" : "alarm") : "";
+                  const raised = entry.kind === "alarm_on" || entry.kind === "alarm_changed";
+                  const level = raised ? (entry.level === "warning" ? "warning" : "alarm") : "";
                   const why = entry.why;
                   const open = why != null && this.unfolded.has(entryKey(entry));
                   const id = `why-${index}`;

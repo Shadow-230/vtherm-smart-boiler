@@ -263,6 +263,10 @@ boilers use OpenTherm IDs 16 and 24 (the thermostat-like mode).
   everywhere — the rule for every input boundary, the plugin's fixes where it does not handle a case
   (a heating target that is the hot-water control, a stuck hot-water signal, MQTT payloads, a frozen
   room, the options saved over a change), the tests that pin the rest (the owner, 2026-12-05/06)
+- 0.2, step I20 — `docs/en/development/plans/plan-0.2-i20.md`: what the monitor says, after the
+  owner's real data — a stop is the boiler resting, breaks by cause and outdoor temperature, one
+  cause per long burn, humidity as a hint, a complete journal, the curve's lower limit renamed, the
+  quiet thermometer named where it matters (the owner's decisions of 2026-12-06)
 - Device templates, the first plan — `docs/en/development/plans/plan-device-templates.md`: one
   parameter file per boiler device, after the first release (the user's decisions of 2026-11-22);
   replaced by the plan below
