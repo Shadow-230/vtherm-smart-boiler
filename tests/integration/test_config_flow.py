@@ -1706,6 +1706,7 @@ async def test_control_with_an_entity_checks_the_hand_back(
     hass: HomeAssistant, entities: dict[str, str]
 ) -> None:
     hass.states.async_set("number.boiler_flow", "45", {"unit_of_measurement": "°C"})
+    hass.states.async_set("switch.heating", "on")  # I19.10: an entity Home Assistant has
     entry_id = await create_entry(hass, entities, "simple", ("living",))
     result = await open_control(hass, entry_id)
     result = await options_step(
@@ -3429,35 +3430,40 @@ async def test_a_write_target_through_a_cloud_is_refused_on_the_entity_path(
     assert result["step_id"] == "control_curve"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "I19.10 finding: the form judges a picked entity by its domain alone — one Home "
-        "Assistant does not have, with neither a state nor a registry entry, is taken; nor does "
-        "switching control on refuse it (test_control_negative.py)"
-    ),
-)
-async def test_a_setpoint_entity_home_assistant_does_not_have_is_refused_at_the_form(
-    hass: HomeAssistant, entities: dict[str, str]
+@pytest.mark.parametrize("field", ["setpoint_entity", "ch_entity", "hand_back_entity"])
+async def test_a_write_target_home_assistant_does_not_have_is_refused_at_the_form(
+    hass: HomeAssistant, entities: dict[str, str], field: str
 ) -> None:
-    """I19.10 (the testing session's list, §3 item 5): a setpoint entity typed in as an ID Home
-    Assistant does not have is refused on its field; nothing is saved. Negative: the entity the
-    form offers is taken."""
+    """I19.10 (the testing session's list, §3 item 5): a setpoint entity, heating switch or
+    external-control switch typed in as an ID Home Assistant has neither in its states nor in its
+    entity registry is refused on its field — its domain alone no longer passes it; nothing is
+    saved. Negative: one in the registry that has not loaded yet (Home Assistant starting, its
+    integration reloading) is taken."""
+    from homeassistant.helpers import entity_registry as er
+
+    domain = "number" if field == "setpoint_entity" else "switch"
+    hass.states.async_set("switch.external_control", "off")
     entry_id = await create_entry(hass, entities, "simple", ("living",))
     result = await to_control_entity(hass, entry_id)
+    stored = copy.deepcopy(dict(hass.config_entries.async_get_entry(entry_id).options))
     details = {
-        "setpoint_entity": "number.not_there",
+        "setpoint_entity": BOILER_FLOW,
         "write_type": "held",
         "ch_entity": CH_SWITCH,
         "ch_write_type": "held",
-        "hand_back": "value",
-        "hand_back_value": 50,
-        "hand_back_value_effect": "own_control",
+        "hand_back": "switch",
+        "hand_back_entity": "switch.external_control",
+        "hand_back_entity_write_type": "held",
     }
-    result = await options_step(hass, result, details)
-    assert result["step_id"] == "control_entity"
-    assert "setpoint_entity" in result["errors"]
-    result = await options_step(hass, result, details | {"setpoint_entity": BOILER_FLOW})
+    result = await options_step(hass, result, details | {field: f"{domain}.not_there"})
+    assert (result["step_id"], result["errors"]) == (
+        "control_entity",
+        {field: "entity_not_in_home_assistant"},
+    )
+    assert dict(hass.config_entries.async_get_entry(entry_id).options) == stored
+    loading = er.async_get(hass).async_get_or_create(domain, "maker", "loading").entity_id
+    assert hass.states.get(loading) is None  # in the registry, not loaded yet
+    result = await options_step(hass, result, details | {field: loading})
     assert result["step_id"] == "control_curve"
 
 

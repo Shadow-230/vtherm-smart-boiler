@@ -508,6 +508,27 @@ def entity_errors(
     return errors
 
 
+def entities_not_in_home_assistant(
+    hass: HomeAssistant, user_input: Mapping[str, Any], fields: Collection[str]
+) -> dict[str, str]:
+    """I19.10: ``entity_not_in_home_assistant`` on each field whose entity Home Assistant has
+    neither in its states nor in its entity registry — an ID typed in, or one removed since. One
+    in the registry that has not loaded yet (Home Assistant starting, its integration reloading)
+    is taken; a field left empty is no answer, never an error."""
+    registry = er.async_get(hass)
+    return {
+        key: "entity_not_in_home_assistant"
+        for key in fields
+        if any(
+            isinstance(entity, str)
+            and entity != ""
+            and hass.states.get(entity) is None
+            and registry.async_get(entity) is None
+            for entity in _listed(user_input.get(key))
+        )
+    }
+
+
 # --- schemas ----------------------------------------------------------------------------------
 
 
@@ -4545,7 +4566,8 @@ class _ControlSteps(_Steps):
             user_input = {**user_input, **fixed_write_types(self.options)}
             grid = read_grid(self.hass, user_input["setpoint_entity"])
             found = (
-                entity_errors(self.hass, user_input, TARGET_ENTITY_FIELDS)
+                entities_not_in_home_assistant(self.hass, user_input, TARGET_ENTITY_FIELDS)
+                or entity_errors(self.hass, user_input, TARGET_ENTITY_FIELDS)
                 or targets_used_by_zone(self.hass, user_input)  # PB-54
                 or targets_through_cloud(self.hass, user_input)
                 or control_entity_hot_water_error(self.options, user_input, TARGET_ENTITY_FIELDS)

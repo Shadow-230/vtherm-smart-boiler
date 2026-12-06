@@ -16,7 +16,6 @@ from typing import Any
 
 import pytest
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.exceptions import ServiceValidationError
 from pytest_homeassistant.common import MockConfigEntry
 
 from custom_components.vtherm_smart_boiler.const import DOMAIN
@@ -28,7 +27,6 @@ from .test_control import (  # the rig fixtures come with them
     LOWEST,
     MQTT_PATH,
     FakeNumber,
-    FakeSwitch,
     OtgwFirmware,
     Rig,
     add_entry,
@@ -43,87 +41,13 @@ from .test_control import (  # the rig fixtures come with them
     rig,  # noqa: F401
     seed_stores,
     set_up,
-    start,
     taken_with,
     unit_of,
 )
 
 pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
 
-# --- A setpoint target Home Assistant does not have ----------------------------------------------
-
-GHOST = "input_number.not_there"
-
-
-async def missing_target(rig: Rig, when: str) -> tuple[FakeNumber, FakeSwitch]:
-    """An entry on the entity path — a held setpoint, its own read-back, a held heating switch,
-    handed back to the device's own control at 50 °C — whose setpoint entity Home Assistant does
-    not have: picked as an ID it never had (``never_there``), or removed after the entry started
-    (``removed``). The fakes record every write their services get, whatever entity it names."""
-    number = FakeNumber(rig.hass)
-    number.register()
-    switch = FakeSwitch(rig.hass)
-    switch.register()
-    setpoint = GHOST if when == "never_there" else number.entity_id
-    control = held_entity(number) | {
-        "setpoint_entity": setpoint,
-        "confirmed_entity": setpoint,
-        "ch_entity": switch.entity_id,
-        "ch_write_type": "held",
-    }
-    await start(rig, **control)
-    if when == "removed":
-        rig.hass.states.async_remove(number.entity_id)
-    await rig.advance(10)
-    return number, switch
-
-
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "I19.10 finding: no blocker names a setpoint entity Home Assistant does not have — "
-        "switching control on is accepted, the heating switch is written on every 10 s while "
-        "every setpoint write fails, and control shows 'heating'"
-    ),
-)
-@pytest.mark.parametrize("when", ["never_there", "removed"])
-async def test_a_setpoint_entity_that_does_not_exist_blocks_control_on(rig: Rig, when: str) -> None:
-    """Switching control on is refused with a reason, and nothing is written — neither the
-    setpoint nor the heating switch."""
-    number, switch = await missing_target(rig, when)
-    assert blockers(rig)
-    with pytest.raises(ServiceValidationError):
-        await rig.switch(True)
-    await rig.advance(60)
-    assert number.writes == []
-    assert switch.writes == []
-
-
-@pytest.mark.parametrize("when", ["never_there", "removed"])
-async def test_a_setpoint_entity_that_does_not_exist_is_never_written_and_is_told(
-    rig: Rig, when: str
-) -> None:
-    """What the code holds to today: no setpoint goes anywhere — not to another entity of the
-    same service —, the write-failed alarm is on, and switching off leaves the hand-back owed
-    with its alarm, as it cannot get through; once the entity is back — at a value of its own —,
-    the owed hand-back goes out through it."""
-    number, _switch = await missing_target(rig, when)
-    await rig.switch(True)
-    await rig.advance(60)
-    assert number.writes == []
-    assert rig.state("binary_sensor", "alarm_write_failed").state == "on"
-    await rig.switch(False)
-    unit = unit_of(rig)
-    assert unit.hand_back_owed
-    assert rig.state("binary_sensor", "alarm_hand_back_failed").state == "on"
-    assert number.writes == []
-    if when == "removed":
-        number.value = 45.0  # not the hand-back value, which would show it made
-        number.publish(number.value)  # the entity is back
-        await rig.advance(130)
-        assert number.writes[:2] == [LOWEST, 50.0]
-        assert not unit.hand_back_owed
-
+# A setpoint target Home Assistant does not have: tests/integration/test_control_missing_target.py.
 
 # --- The connection changed while control holds the boiler --------------------------------------
 

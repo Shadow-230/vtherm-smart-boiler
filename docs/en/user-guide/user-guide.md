@@ -1581,10 +1581,18 @@ control off.
 | No zone answers | by itself, when a zone answers |
 | The plugin's own monitor failing | by itself, when it works again |
 | A blocker: a missing setting, Home Assistant starting | by itself, once it is gone |
+| The setpoint entity or heating switch missing from Home Assistant | by itself, once it is back |
 
 VT's central boiler not set up, or its commands switching anything but the helper, is a blocker
 too: control waits until you set it right in VT. After a start, control also waits until VT has
 handed its thermostats to the plugin.
+
+A setpoint entity or heating switch that Home Assistant no longer has — removed or disabled — is
+a blocker too. Switching control on is refused at once. If control holds the boiler, it waits one
+minute, as an integration that reloads brings its entities back within it. Then it stops writing
+and hands the boiler back as far as it can: what cannot go through stays owed, with its alarm.
+While Home Assistant starts, nothing is blocked for this: an integration may still be setting up.
+Control resumes by itself once the entity is back.
 
 A latch survives a restart and is named in one repair issue. An alarm with a hand-back reaction
 that is already active when you switch control on blocks control at once.
@@ -2141,6 +2149,10 @@ The writable entity ([5.1](#51-the-write-paths)):
 - **On the ESP: safe start values and a short API reboot_timeout** — the ESP keeps the last
   setpoint and heating until it restarts, by default 15 minutes after its last Home Assistant
   connection ([5.7](#57-esphome-opentherm)).
+
+The setpoint entity, the heating switch and the external-control switch must be entities Home
+Assistant has: an ID it has neither as an entity nor in its entity registry is refused. One in the
+registry that has not loaded yet — Home Assistant starting, its integration reloading — is taken.
 
 The relay ([5.4](#54-the-relay-onoff-boiler)):
 

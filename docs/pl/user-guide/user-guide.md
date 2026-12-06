@@ -1653,10 +1653,17 @@ Oba znikają przy pierwszej oznace ciepła albo gdy wyłączysz sterowanie.
 | Żadna strefa nie odpowiada | samo, gdy strefa odpowie |
 | Własny monitor wtyczki zawodzi | samo, gdy znów działa |
 | Blokada: brakujące ustawienie, start Home Assistant | samo, gdy zniknie |
+| Encji nastawy albo przełącznika grzania nie ma w Home Assistant | samo, gdy encja wróci |
 
 Kocioł centralny VT nieustawiony albo jego polecenia przełączające coś innego niż pomocnika też są
 blokadą: sterowanie czeka, aż poprawisz to w VT. Po starcie sterowanie czeka też, aż VT przekaże
 wtyczce swoje termostaty.
+
+Encja nastawy albo przełącznik grzania, których Home Assistant już nie ma — usunięte albo
+wyłączone — też są blokadą. Włączenie sterowania jest od razu odrzucane. Jeśli sterowanie trzyma
+kocioł, czeka minutę, bo integracja przeładowywana oddaje swoje encje w tym czasie. Potem przestaje zapisywać i oddaje kocioł, na ile się da: co nie może przejść, zostaje
+do oddania, z alarmem. Podczas startu Home Assistant nic nie jest z tego powodu blokowane:
+integracja może się jeszcze uruchamiać. Sterowanie wraca samo, gdy encja wróci.
 
 Zatrzask przetrwa ponowne uruchomienie i jest wymieniony w jednym zgłoszeniu w Naprawach. Alarm
 z reakcją „oddaj kocioł”, który jest już aktywny, gdy włączasz sterowanie, od razu blokuje
@@ -2230,6 +2237,11 @@ Encja do zapisu ([5.1](#51-ścieżki-zapisu)):
 - **W ESP: bezpieczne wartości startowe i krótki reboot_timeout API** — ESP trzyma ostatnią
   nastawę i grzanie do restartu, domyślnie 15 minut po ostatnim połączeniu z Home Assistant
   ([5.7](#57-esphome-opentherm)).
+
+Encja nastawy, przełącznik grzania i przełącznik sterowania zewnętrznego muszą być encjami, które
+Home Assistant ma: identyfikator, którego nie ma ani wśród encji, ani w rejestrze encji, jest
+odrzucany. Encja z rejestru, która jeszcze się nie wczytała — Home Assistant startuje, jej
+integracja się przeładowuje — jest przyjmowana.
 
 Przekaźnik ([5.4](#54-przekaźnik-kocioł-włwył)):
 
