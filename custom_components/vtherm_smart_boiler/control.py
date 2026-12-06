@@ -330,6 +330,16 @@ RELEASE_TOLERANCE_K = 0.5  # a target within this of what it was given shows it
 # logs at DEBUG only: a device may report again only once it has reconnected (P-50; provisional,
 # K4; Q3.5, ESPHome). A target still away meanwhile is tried again at every step.
 START_GRACE_S = 60.0
+# I19.10: a write target of the entity path — the setpoint entity, the heating switch control
+# writes — that Home Assistant has no state for (never there, removed, disabled) blocks control
+# with this reason once Home Assistant runs. While control holds the boiler, only once it has been
+# missing for ``TARGET_MISSING_S``: an integration reloading, or one still setting up after the
+# start, brings it back within it — the same minute a device is given to report again after its
+# own restart (``START_GRACE_S``). Where the boiler holds nothing of control's, at once — after
+# that first minute of Home Assistant running, so nothing is blocked early at a start; switching
+# control on is refused at once whenever it is missing.
+TARGET_MISSING = "control_target_missing"
+TARGET_MISSING_S = START_GRACE_S
 # The stop's hand-back — its writes and a short wait for a device that reports late — ends
 # within this: Home Assistant cancels every shutdown job at 20 s (provisional, K4;
 # Q3.3). Each write at a stop is capped at 3 s (pyotgw gives each command 3 s itself), and the
@@ -470,6 +480,7 @@ RUNTIME_BLOCKERS = (
     "setpoint_outside_entity_range",
     "setpoint_unit_not_supported",
     "setpoint_step_too_coarse",
+    TARGET_MISSING,  # I19.10: a setpoint entity or heating switch Home Assistant does not have
     "control_error",
     "monitor_failed",
     STORE_NOT_SAVED,  # PB-16: the control store cannot be written
@@ -540,6 +551,17 @@ def _level(raw: Any) -> float:
 
 def _last(times: Sequence[float]) -> float | None:
     return max(times) if times else None
+
+
+def _must_exist(options: ControlOptions) -> tuple[str, ...]:
+    """I19.10: the entity path's write targets control needs Home Assistant to have — the
+    setpoint entity, and the heating switch where control writes it."""
+    if options.write_path is not WritePath.ENTITY:
+        return ()
+    found = [options.setpoint_entity] if options.setpoint_entity else []
+    if options.ch_entity and options.loop.ch_writes:
+        found.append(options.ch_entity)
+    return tuple(found)
 
 
 def _entity_ids(raw: Any) -> set[str]:
@@ -943,6 +965,10 @@ class ControlUnit:
         self._attempt_whole = False  # the last attempt's every write went out
         self._hand_back_shown: str | None = None  # where the last hand-back stands, as shown
         self._outages: dict[str, float] = {}  # when each entity was last seen unavailable
+        # I19.10: when a step first saw each write target without a state, Home Assistant
+        # running; and when this unit first saw Home Assistant running.
+        self._missing_since: dict[str, float] = {}
+        self._running_seen: float | None = None
         self._dhw_seen_at: float | None = None  # when hot water last ran
         self._checks_unsub: CALLBACK_TYPE | None = None
         self._checks_seen: asyncio.Event | None = None  # a stop waits on it for a late report
@@ -1643,6 +1669,8 @@ class ControlUnit:
             found.append("entity_used_by_zone")
         found += self._vt_blockers(options, config)
         found += self._setpoint_entity_blockers(options)
+        if self._target_missing(options, now):
+            found.append(TARGET_MISSING)
         found += self._run_blockers(now)
         return tuple(found)
 
@@ -1809,6 +1837,29 @@ class ControlUnit:
                 found.append("setpoint_outside_entity_range")
         return found
 
+    def _target_missing(
+        self, options: ControlOptions, now: float, *, switching: bool = False
+    ) -> bool:
+        """I19.10: on the entity path, the setpoint entity or the heating switch control writes
+        has no state in Home Assistant — ``TARGET_MISSING``'s rule. Each target's absence counts
+        from the first check that saw it with Home Assistant running; one with a state again is
+        forgotten. While Home Assistant starts, nothing: "Home Assistant is starting" waits."""
+        if self._hass.state is not CoreState.running:
+            return False
+        self._running_seen = clock_start(self._running_seen, now)  # a clock set back (C9)
+        gone: list[float] = []
+        for entity in _must_exist(options):
+            if self._hass.states.get(entity) is not None:
+                self._missing_since.pop(entity, None)
+                continue
+            since = clock_start(self._missing_since.get(entity), now)
+            self._missing_since[entity] = since
+            gone.append(since)
+        if not gone:
+            return False
+        started = now - self._running_seen >= TARGET_MISSING_S
+        return switching or now - min(gone) >= TARGET_MISSING_S or (started and not self._holding)
+
     def _run_blockers(self, now: float) -> list[str]:
         """What this run has found: a control error, the monitor lost, the control store not
         saved, a latch."""
@@ -1927,7 +1978,16 @@ class ControlUnit:
         """The blockers that refuse switching control on — in the settings, by an automation,
         by the switch: those that pass on their own are waited for instead, the change itself
         clears an internal error, and with control off, on is the second half of "off and on"."""
-        return self._refusing(self.blockers(now))
+        return self._refusing(self._on_now(self.blockers(now), self.options, now))
+
+    def _on_now(
+        self, blockers: tuple[str, ...], options: ControlOptions, now: float
+    ) -> tuple[str, ...]:
+        """These blockers, judged for switching control on with these options: a write target
+        Home Assistant does not have now refuses it at once, before its grace is over (I19.10)."""
+        if TARGET_MISSING in blockers or not self._target_missing(options, now, switching=True):
+            return blockers
+        return (*blockers, TARGET_MISSING)
 
     def _refusing(self, blockers: Sequence[str]) -> list[str]:
         """Of these blockers, those that refuse switching on (``blockers_for_on``)."""
@@ -1962,7 +2022,8 @@ class ControlUnit:
         config = entry_config_of(options)
         if config is None:
             return ["no_write_path"]  # options that cannot be read control nothing
-        refused = self._refusing(self._blockers_with(config.control, config, now))
+        blockers = self._blockers_with(config.control, config, now)
+        refused = self._refusing(self._on_now(blockers, config.control, now))
         if refused:
             return refused
         if not await self.async_keep_wish(True):

@@ -256,6 +256,18 @@ are GitHub pre-releases.
   control off. Control stays off until the file passes its check again, then comes back as you
   left it. A connection whose file is checked still offers only its own modes, and choosing
   another connection that no checked file describes asks the mode again.
+- **Control no longer runs toward a setpoint entity or heating switch Home Assistant does not
+  have.** The **Control device** form took an entity ID by its domain alone, so an ID typed in that
+  Home Assistant never had was saved. With such an entity, or one removed or disabled later,
+  **Control on** was accepted: control showed "heating", turned the heating switch on again and
+  again while every setpoint write failed, and the boiler heated on its own setpoint. Now the form
+  refuses an ID Home Assistant has neither as an entity nor in its entity registry, for the
+  setpoint entity, the heating switch and the external-control switch; one in the registry that
+  has not loaded yet is taken. A setpoint entity or heating switch missing from Home Assistant
+  blocks control with its own reason: **Control on** is refused at once, and a control that holds
+  the boiler stops writing after a minute and hands the boiler back as far as it can. Control
+  resumes by itself once the entity is back. While Home Assistant starts, nothing is blocked for
+  this.
 
 ## [0.2.3-beta.4] — 2026-12-04 — beta
 

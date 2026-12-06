@@ -116,6 +116,7 @@ READS: dict[tuple[str, str], str] = {
     ("config_flow.py", "gateways_set_up"): "the OpenTherm Gateway integration's entries",
     ("config_flow.py", "gateway_entities"): "the OpenTherm Gateway integration's entries",
     ("config_flow.py", "vt_helper_error"): _HELPER + ", whether it exists",
+    ("config_flow.py", "entities_not_in_home_assistant"): _WRITE + ", whether it exists (I19.10)",
     ("config_flow.py", "mqtt_set_up"): "the MQTT integration's entries",
     ("config_flow.py", "_Steps._async_panel_errors"): "the modulation entity the user picks",
     ("config_flow.py", "unitless_temperature_errors"): (
@@ -132,6 +133,7 @@ READS: dict[tuple[str, str], str] = {
         "the OpenTherm Gateway and MQTT integrations' entries"
     ),
     ("control.py", "ControlUnit._target_ready"): _WRITE,
+    ("control.py", "ControlUnit._target_missing"): _WRITE + ", whether it exists (I19.10)",
     ("control.py", "ControlUnit._note_step_aside"): _RELAY,
     ("control.py", "ControlUnit._assumed"): _WRITE,
     ("control.py", "ControlUnit._watch_targets"): _WRITE,

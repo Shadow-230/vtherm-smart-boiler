@@ -424,6 +424,7 @@
       "temperature_without_unit": "Home Assistant działa w °F, a ten czujnik nie podaje jednostki, więc jego wartość może być w °C albo °F. Nadaj encji jednostkę albo wybierz taką, która ją ma.",
       "max_flow_alarm_not_above_max": "Alarm za gorącej wody obiegu, w „Usterki i bezpieczeństwo”, musi być wyższy niż maksimum obiegu.",
       "entity_not_suitable": "Ta encja nie jest rodzaju, który przyjmuje to pole.",
+      "entity_not_in_home_assistant": "Home Assistant nie ma encji o tym ID. Wybierz ją z listy.",
       "zone_not_room": "{zone}: to nie pokój. Pokoje to termostaty VT z zaznaczonym „Używane przez kocioł centralny”.",
       "entity_for_two_signals": "Ta encja zasila już „{other_signal}”: jedna encja może zasilać tylko jeden sygnał. Wybierz tu inną encję albo wyczyść „{other_signal}”.",
       "zone_on_boiler_thermostat": "Strefa Versatile Thermostat {zone} jest zbudowana na termostacie samego kotła albo bramki: prosiłaby o ciepło zawsze, gdy pali się płomień. Zbuduj ją na czujniku pokoju i jego zaworach.",
@@ -965,6 +966,7 @@
       "setpoint_step_too_coarse": "Ta encja przyjmuje wartości co ponad {step_limit}: zaokrąglona wartość wyglądałaby na zignorowaną. Wybierz encję o drobniejszym kroku.",
       "max_flow_alarm_not_above_max": "Alarm za gorącej wody obiegu, w „Usterki i bezpieczeństwo”, musi być wyższy niż maksimum obiegu.",
       "entity_not_suitable": "Ta encja nie jest rodzaju, który przyjmuje to pole.",
+      "entity_not_in_home_assistant": "Home Assistant nie ma encji o tym ID. Wybierz ją z listy.",
       "zone_not_room": "{zone}: to nie pokój. Pokoje to termostaty VT z zaznaczonym „Używane przez kocioł centralny”.",
       "entity_for_two_signals": "Ta encja zasila już „{other_signal}”: jedna encja może zasilać tylko jeden sygnał. Wybierz tu inną encję albo wyczyść „{other_signal}”.",
       "zone_on_boiler_thermostat": "Strefa Versatile Thermostat {zone} jest zbudowana na termostacie samego kotła albo bramki: prosiłaby o ciepło zawsze, gdy pali się płomień. Zbuduj ją na czujniku pokoju i jego zaworach.",
@@ -1686,6 +1688,7 @@
               "setpoint_outside_entity_range": "Encja nastawy nie przyjmuje każdej wartości możliwej do zapisania przez sterowanie",
               "setpoint_unit_not_supported": "Jednostka encji nastawy nie jest jednostką temperatury",
               "setpoint_step_too_coarse": "Krok encji nastawy jest za duży",
+              "control_target_missing": "Encji nastawy albo przełącznika grzania nie ma w Home Assistant",
               "control_error": "Zatrzymane po błędzie wewnętrznym: wyłącz i włącz sterowanie",
               "monitor_failed": "Monitor wtyczki stale zawodzi",
               "control_state_not_saved": "Wtyczka nie może zapisać swojej pamięci o kotle",
@@ -2360,6 +2363,7 @@
               "setpoint_outside_entity_range": "Encja nastawy nie przyjmuje każdej wartości możliwej do zapisania przez sterowanie",
               "setpoint_unit_not_supported": "Jednostka encji nastawy nie jest jednostką temperatury",
               "setpoint_step_too_coarse": "Krok encji nastawy jest za duży",
+              "control_target_missing": "Encji nastawy albo przełącznika grzania nie ma w Home Assistant",
               "control_error": "Zatrzymane po błędzie wewnętrznym: wyłącz i włącz sterowanie",
               "monitor_failed": "Monitor wtyczki stale zawodzi",
               "control_state_not_saved": "Wtyczka nie może zapisać swojej pamięci o kotle",
@@ -2959,6 +2963,9 @@
     },
     "monitor_refresh_failed": {
       "message": "Monitor wtyczki nie mógł policzyć swoich danych; szczegóły są w dzienniku."
+    },
+    "blocked_control_target_missing": {
+      "message": "Encji nastawy albo przełącznika grzania wybranych w „Urządzenie sterujące” nie ma w Home Assistant: usunięto ją albo wyłączono. Przywróć ją albo wybierz inną. Inne powody: {count}; zobacz Stan sterowania."
     },
     "blocked_setpoint_step_too_coarse": {
       "message": "Encja nastawy przyjmuje wartości w krokach większych niż {step_limit}, więc odczyt zwrotny nie potwierdzi wartości: wybierz inną encję. Inne powody: {count}; zobacz Stan sterowania."

@@ -424,6 +424,7 @@
       "temperature_without_unit": "Home Assistant runs in °F and this sensor states no unit, so its value could be °C or °F. Give the entity its unit, or pick one that has it.",
       "max_flow_alarm_not_above_max": "The circuit's too-hot alarm, in “Faults and safety”, must be above the circuit's maximum.",
       "entity_not_suitable": "This entity is not of a kind this field takes.",
+      "entity_not_in_home_assistant": "Home Assistant has no entity with this ID. Pick one from the list.",
       "zone_not_room": "{zone}: not a room. Rooms are VT's thermostats with “Used by central boiler” ticked.",
       "entity_for_two_signals": "This entity already feeds “{other_signal}”: one entity can feed only one signal. Pick another entity here, or clear “{other_signal}”.",
       "zone_on_boiler_thermostat": "The Versatile Thermostat zone {zone} is built on the boiler's or gateway's own thermostat: it would ask for heat whenever the flame burns. Build it on a room sensor and its valves instead.",
@@ -965,6 +966,7 @@
       "setpoint_step_too_coarse": "This entity takes values in steps above {step_limit}: a rounded value would read back as ignored. Pick an entity with a finer step.",
       "max_flow_alarm_not_above_max": "The circuit's too-hot alarm, in “Faults and safety”, must be above the circuit's maximum.",
       "entity_not_suitable": "This entity is not of a kind this field takes.",
+      "entity_not_in_home_assistant": "Home Assistant has no entity with this ID. Pick one from the list.",
       "zone_not_room": "{zone}: not a room. Rooms are VT's thermostats with “Used by central boiler” ticked.",
       "entity_for_two_signals": "This entity already feeds “{other_signal}”: one entity can feed only one signal. Pick another entity here, or clear “{other_signal}”.",
       "zone_on_boiler_thermostat": "The Versatile Thermostat zone {zone} is built on the boiler's or gateway's own thermostat: it would ask for heat whenever the flame burns. Build it on a room sensor and its valves instead.",
@@ -1686,6 +1688,7 @@
               "setpoint_outside_entity_range": "The setpoint entity does not take every value control may write",
               "setpoint_unit_not_supported": "The setpoint entity's unit is not a temperature unit",
               "setpoint_step_too_coarse": "The setpoint entity's step is too coarse",
+              "control_target_missing": "The setpoint entity or heating switch is not in Home Assistant",
               "control_error": "Stopped after an internal error: switch control off and on",
               "monitor_failed": "The plugin's monitor keeps failing",
               "control_state_not_saved": "The plugin cannot save its memory of the boiler",
@@ -2360,6 +2363,7 @@
               "setpoint_outside_entity_range": "The setpoint entity does not take every value control may write",
               "setpoint_unit_not_supported": "The setpoint entity's unit is not a temperature unit",
               "setpoint_step_too_coarse": "The setpoint entity's step is too coarse",
+              "control_target_missing": "The setpoint entity or heating switch is not in Home Assistant",
               "control_error": "Stopped after an internal error: switch control off and on",
               "monitor_failed": "The plugin's monitor keeps failing",
               "control_state_not_saved": "The plugin cannot save its memory of the boiler",
@@ -2959,6 +2963,9 @@
     },
     "monitor_refresh_failed": {
       "message": "The plugin's monitor could not compute its data; the log has the details."
+    },
+    "blocked_control_target_missing": {
+      "message": "The setpoint entity or the heating switch picked under “Control device” is not in Home Assistant: it was removed or disabled. Bring it back, or pick another. Other reasons: {count}; see Control state."
     },
     "blocked_setpoint_step_too_coarse": {
       "message": "The setpoint entity takes values in steps above {step_limit}, so its read-back cannot confirm a value: pick another entity. Other reasons: {count}; see Control state."
