@@ -157,7 +157,7 @@ def _cause(
     hot = before.kind in DHW_KINDS or (dhw is not None and dhw.value_before(off) is True)
     if call is None:
         return BreakCause.HOT_WATER if hot else BreakCause.UNKNOWN
-    pause = pause_in(flame, call, off, on, rest_s, None)
+    pause = pause_in(call, off, on, rest_s)
     if pause.rest:
         return BreakCause.REST
     if hot:

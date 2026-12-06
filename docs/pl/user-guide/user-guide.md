@@ -265,8 +265,7 @@ Dwa fakty o Twoim kotle, oba opcjonalne, na poziomie zaawansowanym w kroku **Ust
 że dwie z tych ocen idą za nim. Jego **czas blokady taktowania** — ile czeka po paleniu na
 ogrzewanie, zanim może znów wystartować, ustawiany w menu instalatora: z nim alarm częstych
 startów pojawia się powyżej 60 ÷ (ten czas + 2 min) startów na godzinę, nigdy powyżej 12. Z nim
-też zatrzymanie wymaga postoju dłuższego niż ten czas, a płomień zgaszony dłużej niż on, gdy
-ciepło jest nadal wołane, jest pokazany osobno jako ciepło nieodebrane
+też zatrzymanie wymaga postoju dłuższego niż ten czas
 ([Od ostatniego zatrzymania kotła](#9-encje)). Jego **próby zapłonu przed blokadą**, z
 instrukcji, o które pytamy, gdy wskażesz jeden z jego liczników zapłonu: z nimi liczniki dają
 alarm przy tylu wzrostach w ciągu doby. Jeśli kocioł
@@ -2024,7 +2023,7 @@ domyślnie wyłączone.
 | Sygnały | włączony, gdy płomień i zasilanie (oraz przekaźnik) są znane i świeże |
 | Problem z czujnikiem zewnętrznym | czujnik zewnętrzny kotła stoi albo nie zgadza się z encją pogody, albo pokazuje wartość samej encji pogody (na przykład szablon przechodzący na prognozę) |
 | Długie palenie bez nagrzewania | palnik pracuje 3 h (z krótkimi przerwami) bez nagrzewania pomieszczeń, z prawdopodobną przyczyną ([7.1](#71-kocioł-i-woda)) |
-| Od ostatniego zatrzymania kotła | godziny od ostatniego postoju kotła: płomień zgaszony, gdy nic nie prosiło o ciepło (wezwanie VT wyłączone albo nastawa grzania kotła nie cieplejsza niż nastawy pokoi) dłużej niż jeden okres regulacji pokoi — najdłuższy z najdłuższego cyklu VT, 10 minut i czasu blokady taktowania Twojego kotła, jeśli go podasz. Płomień zgaszony, gdy ciepło jest nadal wołane, to taktowanie kotła, nigdy zatrzymanie. 0, gdy stoi; „co najmniej”, gdy w zachowanej historii nie ma zatrzymania albo wezwanie było nieznane w przerwie, która mogła nim być; nieznane, gdy wezwanie w ogóle nie jest znane. Z podanym czasem blokady atrybuty liczą przerwy w tym przebiegu dłuższe niż ten czas przy nadal wołanym cieple — ciepło nieodebrane: kocioł zgasł na własnym limicie, woda cieplejsza, niż pokoje przyjmą — i podają najdłuższą |
+| Od ostatniego zatrzymania kotła | godziny od ostatniego postoju kotła: płomień zgaszony, gdy nic nie prosiło o ciepło (wezwanie VT wyłączone albo nastawa grzania kotła nie cieplejsza niż nastawy pokoi) dłużej niż jeden okres regulacji pokoi — najdłuższy z najdłuższego cyklu VT, 10 minut i czasu blokady taktowania Twojego kotła, jeśli go podasz. Płomień zgaszony, gdy ciepło jest nadal wołane, to taktowanie kotła, nigdy zatrzymanie. 0, gdy stoi; „co najmniej”, gdy w zachowanej historii nie ma zatrzymania albo wezwanie było nieznane w przerwie, która mogła nim być; nieznane, gdy wezwanie w ogóle nie jest znane. Długi postój płomienia, gdy ciepło jest nadal wołane, nie jest oceniany osobno: przy wodzie dużo za zimnej kocioł czeka, aż jego woda ostygnie, zanim zapali się znowu, więc przerwa jest długa, choć pokoje wciąż biorą ciepło, powoli — sama długość tego nie rozstrzyga |
 | Pokoje aktywne (24 h) | jaką część ostatniej doby co najmniej jeden pokój był aktywny tak, jak pokazuje VT (jego grzałka albo zawór aktywne), i jaką część VT wołał kocioł: VT liczy zawór trzymany częściowo otwarty jako aktywny, więc to pokazuje, czemu kocioł może prawie nie stawać |
 | Pokoje wciąż wołają | te same pokoje niedogrzane przez 6 h, a kocioł nie miał postoju |
 | Alarmy (czujniki binarne, włączony = problem) | po jednym na sprawdzenie: ciśnienie wody, spaliny, starty, zapłon, brak przepływu, za gorąca woda w obiegu i pozostałe — [tabela alarmów](#7-alarmy-i-zgłoszenia-w-naprawach) |

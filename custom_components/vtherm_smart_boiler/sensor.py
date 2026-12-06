@@ -409,17 +409,9 @@ def _since_stopped(data: MonitorData) -> Value:
 
 
 def _since_stopped_attributes(data: MonitorData) -> dict[str, Any]:
-    """I20.1: beside the stop, heat not drawn — the flame-offs under a standing call longer than
-    the boiler's anti-cycling time in this run, and the longest in minutes; ``None`` without the
-    time."""
+    """I20.1: whether the boiler is stopped now, and whether the run is "at least" that long."""
     stop = data.stops.stop
-    longest = stop.heat_not_drawn_s
-    return {
-        "stopped_now": stop.stopped_now,
-        "at_least": stop.at_least,
-        "heat_not_drawn": stop.heat_not_drawn,
-        "heat_not_drawn_longest_min": None if longest is None else round(longest / 60.0),
-    }
+    return {"stopped_now": stop.stopped_now, "at_least": stop.at_least}
 
 
 def _room_active_share(data: MonitorData) -> Value:

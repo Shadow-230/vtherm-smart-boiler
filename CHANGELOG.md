@@ -75,8 +75,7 @@ are GitHub pre-releases.
   unknown rather than guessed. "Rooms keep calling" and its journal entry follow: a room calling
   6 h without the boiler resting, the run counted from the last rest, and a room whose
   thermometer is quiet — VT's last measurement older than its thermostat's safety delay — named
-  with how long. With the anti-cycling time given, the sensor's attributes also count the
-  flame-offs longer than that time while heat is still asked for: heat not drawn.
+  with how long.
 - **"Mild days" is said only where the last days show it.** The diagnosis judged the load over
   the whole season kept, so a frosty week read as an autumn one, and the mean burn beside it
   covered other days. Now the load reason says it covers the days kept, and the mean burn names

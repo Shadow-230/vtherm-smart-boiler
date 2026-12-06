@@ -115,9 +115,9 @@ async def test_a_stop_is_a_rest_longer_than_the_rooms_cycle(
 ) -> None:
     """I20.1, as the coordinator wires it: the rest that makes a stop is the longest of VT's
     longest cycle (30 min here), 10 min and the boiler's anti-cycling time (15 min here). An
-    hour's flame-off while the call stands is no stop — the boiler cycling, named apart as heat
-    not drawn, longer than the anti-cycling time; a 25-min rest is no stop either, within one VT
-    cycle; a 35-min rest is."""
+    hour's flame-off while the call stands is no stop — the boiler cycling, nothing more: no
+    count of "heat not drawn", which its length cannot tell; a 25-min rest is no stop either,
+    within one VT cycle; a 35-min rest is."""
     zones.add("living")
     zones.add("bedroom")
     zones.configure("living", cycle_min=30)
@@ -140,8 +140,8 @@ async def test_a_stop_is_a_rest_longer_than_the_rooms_cycle(
     await look(hass, entry, freezer, boiler, zones, 1.0, True, 19.0)
     since = state(hass, "sensor", "since_the_boiler_last_stopped")
     assert float(since.state) == pytest.approx(4.0, abs=0.2)
-    assert since.attributes["heat_not_drawn"] == 1
-    assert since.attributes["heat_not_drawn_longest_min"] == pytest.approx(60, abs=5)
+    assert set(since.attributes) >= {"stopped_now", "at_least"}
+    assert not {"heat_not_drawn", "heat_not_drawn_longest_min"} & set(since.attributes)
     await look(hass, entry, freezer, boiler, zones, 25 / 60, False, 19.0, NOT_ASKING)
     await look(hass, entry, freezer, boiler, zones, 1.0, True, 19.0)
     assert float(state(hass, "sensor", "since_the_boiler_last_stopped").state) > 5.0
@@ -150,7 +150,6 @@ async def test_a_stop_is_a_rest_longer_than_the_rooms_cycle(
     since = state(hass, "sensor", "since_the_boiler_last_stopped")
     assert float(since.state) == pytest.approx(1.0, abs=0.1)
     assert since.attributes["at_least"] is False
-    assert since.attributes["heat_not_drawn"] == 0
 
 
 async def test_without_a_flame_the_figures_are_not_created(

@@ -17,12 +17,10 @@ stays VT's (principle 12).
   through a pause that could be a stop, the plugin does not judge: unknown now, "at least"
   before — never a stop guessed, never a long run guessed. Unknown flame counts as not on: a
   stretch nothing is known of never lengthens a run. The 30 min used before had no source and
-  is gone; the long burn keeps its own ``GAP_S``.
-- **Heat not drawn**: where the user gives the boiler's anti-cycling time, a flame-off under a
-  standing call longer than that time is named apart, never a stop: the boiler went out on its
-  own limit, the flow at its maximum, before the rooms were satisfied (Bennett et al., 2019,
-  p.15), "cycling upon its boiler thermostat" (EST/Gastec, 2009, p.79) — the water warmer than
-  the rooms take. Counted over the run since the last stop.
+  is gone; the long burn keeps its own ``GAP_S``. A long pause under a standing call is not
+  named apart: with the water far too cold the boiler waits for its water to cool before it
+  relights, so the pause is long while heat is still drawn, slowly — its length alone cannot
+  tell, and no publication gives a way (the owner, 2026-12-06).
 - **Rooms that keep calling**: the boiler has not rested for ``KEEP_CALLING_S``, and a room was
   "calling" throughout — below its setpoint by ``BELOW_K`` or more, or at VT's full demand — never
   "its valve open": a room a PI controller holds at its setpoint opens part of the time, and VT
@@ -83,15 +81,11 @@ class StopLook:
     """Since the boiler last stopped: ``since_s`` (0 while stopped; ``None`` with the flame
     unknown now, or the call not known enough to judge), whether it is stopped now, and
     ``at_least`` where the history kept holds no stop, or the call is unknown through a pause
-    before — the run is at least that long. ``heat_not_drawn``: the flame-offs under a standing
-    call longer than the boiler's anti-cycling time in that run, and ``heat_not_drawn_s`` the
-    longest of them; ``None`` without the time."""
+    before — the run is at least that long."""
 
     since_s: float | None = None
     stopped_now: bool | None = None
     at_least: bool = False
-    heat_not_drawn: int | None = None
-    heat_not_drawn_s: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -173,47 +167,25 @@ def history_call(history: History) -> HistoryCall | None:
 @dataclass(frozen=True, slots=True)
 class Pause:
     """One flame-off as the call stood through it: ``rest`` — nothing asked for longer than the
-    rest period, a stop; ``unsure`` — the call not known where it could have been one;
-    ``not_drawn_s`` — its longest stretch with the flame off under a standing call, where longer
-    than the anti-cycling time (``None`` otherwise, or without the time)."""
+    rest period, a stop; ``unsure`` — the call not known where it could have been one."""
 
     rest: bool
     unsure: bool
-    not_drawn_s: float | None
 
 
-def pause_in(
-    flame: Series[bool],
-    call: Call,
-    start: float,
-    end: float,
-    rest_s: float,
-    anti_cycling_s: float | None,
-) -> Pause:
+def pause_in(call: Call, start: float, end: float, rest_s: float) -> Pause:
     """How the call stood through the flame-off ``[start, end)`` (``end`` after ``start``): a
-    rest, unsure, heat not drawn — also for the breaks by cause (``core.breaks``, I20.2)."""
-    lit = list(flame.segments(start, end))
+    rest or unsure — also for the breaks by cause (``core.breaks``, I20.2)."""
     asked = list(call.segments(start, end))
-    cuts = sorted({start, *(s.start for s in lit), *(s.start for s in asked)})
-    resting = unsure = drawn = 0.0
-    longest_rest = longest_unsure = longest_drawn = 0.0
-    i = j = 0
-    for t0, t1 in pairwise([*cuts, end]):
-        while lit[i].end <= t0:
-            i += 1
-        while asked[j].end <= t0:
-            j += 1
-        span, on, wanted = t1 - t0, lit[i].value, asked[j].value
-        resting = resting + span if wanted is False else 0.0
-        unsure = unsure + span if wanted is not True else 0.0
-        drawn = drawn + span if wanted is True and on is False else 0.0
+    resting = unsure = 0.0
+    longest_rest = longest_unsure = 0.0
+    for segment in asked:
+        span = segment.end - segment.start
+        resting = resting + span if segment.value is False else 0.0
+        unsure = unsure + span if segment.value is not True else 0.0
         longest_rest = max(longest_rest, resting)
         longest_unsure = max(longest_unsure, unsure)
-        longest_drawn = max(longest_drawn, drawn)
-    not_drawn = anti_cycling_s is not None and longest_drawn > anti_cycling_s
-    return Pause(
-        longest_rest > rest_s, longest_unsure > rest_s, longest_drawn if not_drawn else None
-    )
+    return Pause(longest_rest > rest_s, longest_unsure > rest_s)
 
 
 def since_last_stop(
@@ -222,32 +194,27 @@ def since_last_stop(
     now: float,
     start: float,
     rest_s: float = REST_MIN_S,
-    anti_cycling_s: float | None = None,
 ) -> StopLook:
     """How long since the boiler last rested (I20.1), within ``[start, now)``: the flame not on
     while nothing asked for heat (``call`` false) for longer than ``rest_s``; the rest ends as the
     flame comes back on. A flame-off under a standing call is the boiler cycling, and one with
     the call unknown where it could be a rest is not judged: unknown now, "at least" before.
     Before the first reading nothing is known: a run that reaches back there, or to ``start``,
-    is "at least". ``call`` ``None``: nothing of it kept — unknown. ``anti_cycling_s``: the
-    boiler's anti-cycling time where given — heat not drawn is told with it."""
+    is "at least". ``call`` ``None``: nothing of it kept — unknown."""
     first = flame.first_time
     segments = list(flame.segments(start, now))
     if call is None or first is None or not segments or segments[-1].value is None:
         return StopLook()
-    not_drawn: list[float] | None = None if anti_cycling_s is None else []
     pause_start = now
     pause_end: float | None = None  # the pause walked back through: the flame not on
     for segment in reversed(segments):
         if segment.value is True:
             if pause_end is not None:
-                pause = pause_in(flame, call, pause_start, pause_end, rest_s, anti_cycling_s)
+                pause = pause_in(call, pause_start, pause_end, rest_s)
                 if pause.rest:
-                    return _run(now, pause_end, not_drawn)
+                    return _run(now, pause_end)
                 if pause.unsure:
-                    return _unsure(now, pause_end, not_drawn)
-                if not_drawn is not None and pause.not_drawn_s is not None:
-                    not_drawn.append(pause.not_drawn_s)
+                    return _unsure(now, pause_end)
             pause_end = None
             continue
         if segment.end <= first:  # before the first reading: nothing known
@@ -255,33 +222,27 @@ def since_last_stop(
         pause_start = segment.start
         pause_end = segment.end if pause_end is None else pause_end
     if pause_end is None:
-        return _run(now, max(start, first), not_drawn, at_least=True)
+        return _run(now, max(start, first), at_least=True)
     # A pause reaching back to the first reading or the history's start: a stop where its known
     # part holds a rest; otherwise how it began is not known.
-    if pause_in(flame, call, pause_start, pause_end, rest_s, anti_cycling_s).rest:
-        return _run(now, pause_end, not_drawn)
-    return _unsure(now, pause_end, not_drawn)
+    if pause_in(call, pause_start, pause_end, rest_s).rest:
+        return _run(now, pause_end)
+    return _unsure(now, pause_end)
 
 
-def _run(now: float, end: float, not_drawn: list[float] | None, at_least: bool = False) -> StopLook:
+def _run(now: float, end: float, at_least: bool = False) -> StopLook:
     """The run since ``end``: stopped now where it is now."""
     if end >= now:
-        return StopLook(0.0, True, heat_not_drawn=None if not_drawn is None else 0)
-    return StopLook(
-        now - end,
-        False,
-        at_least,
-        None if not_drawn is None else len(not_drawn),
-        max(not_drawn) if not_drawn else None,
-    )
+        return StopLook(0.0, True)
+    return StopLook(now - end, False, at_least)
 
 
-def _unsure(now: float, end: float, not_drawn: list[float] | None) -> StopLook:
+def _unsure(now: float, end: float) -> StopLook:
     """A pause that may have been a rest: unknown where it lasts now; otherwise the run since it
     is "at least"."""
     if end >= now:
         return StopLook()
-    return _run(now, end, not_drawn, at_least=True)
+    return _run(now, end, at_least=True)
 
 
 def _calling(state: ZoneState) -> bool:
@@ -320,13 +281,10 @@ def look_at_stops(
     now: float,
     start: float,
     rest_s: float = REST_MIN_S,
-    anti_cycling_s: float | None = None,
 ) -> StopsLook:
     """The three figures from the history kept since ``start``; a stop is a rest longer than
-    ``rest_s`` (``rest_period_s``), heat not drawn told with the boiler's ``anti_cycling_s``."""
-    stop = since_last_stop(
-        history.signal(Signal.FLAME), history_call(history), now, start, rest_s, anti_cycling_s
-    )
+    ``rest_s`` (``rest_period_s``)."""
+    stop = since_last_stop(history.signal(Signal.FLAME), history_call(history), now, start, rest_s)
     window = now - KEEP_CALLING_S
     rooms: tuple[str, ...] = ()
     if stop.stopped_now is False and stop.since_s is not None and stop.since_s >= KEEP_CALLING_S:

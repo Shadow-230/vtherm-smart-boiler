@@ -2244,12 +2244,6 @@
           },
           "at_least": {
             "name": "No stop in the history kept, or the call not known (at least)"
-          },
-          "heat_not_drawn": {
-            "name": "Heat not drawn: pauses under a call longer than the anti-cycling time"
-          },
-          "heat_not_drawn_longest_min": {
-            "name": "Heat not drawn: longest pause (min)"
           }
         }
       },

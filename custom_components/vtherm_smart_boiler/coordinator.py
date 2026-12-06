@@ -2396,7 +2396,6 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             now,
             start,
             rest_period_s((zone.cycle_s for zone in zone_states.values()), anti_cycling_s),
-            anti_cycling_s,
         )
         before = self.data.stops if self.data is not None else StopsLook()
         if bool(stops.rooms_keep_calling) is not bool(before.rooms_keep_calling):

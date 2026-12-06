@@ -342,8 +342,7 @@ as the publications say.
   flame-off while heat is still asked for is the boiler cycling, never a stop (I20.1, I20.2).
 - Bennett, Elwell, Oreszczyn (2019), above: the boiler's own functions end a burn "before the
   heating demand has been satisfied", the flow reaching its maximum (p. 15); anti-cycling limits
-  the time between starts (p. 4). The boiler's anti-cycling time in the rest period, and "heat
-  not drawn" (I20.1).
+  the time between starts (p. 4). The boiler's anti-cycling time in the rest period (I20.1).
 - Energy Saving Trust, GASTEC at CRE (2009), *In-situ monitoring*, phase 1, above, p. 79: the boiler "cycling upon its boiler
   thermostat" while the room thermostat calls — the boiler cycling under a standing call (I20.2).
 - BRE (2017), above, p. 15: TPI "varies the on/off times within a constant cycle period"; p. 34:

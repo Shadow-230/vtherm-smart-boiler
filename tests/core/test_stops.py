@@ -6,6 +6,9 @@ longer than one room-control period; a flame-off while the call stands is the bo
 
 from __future__ import annotations
 
+import inspect
+from dataclasses import fields
+
 import pytest
 
 from custom_components.vtherm_smart_boiler.core.history import History, ZoneSeries
@@ -17,10 +20,13 @@ from custom_components.vtherm_smart_boiler.core.stops import (
     KEEP_CALLING_S,
     REST_MIN_S,
     SHARE_S,
+    Pause,
+    StopLook,
     StopsLook,
     history_call,
     keep_calling_why,
     look_at_stops,
+    pause_in,
     rest_period_s,
     since_last_stop,
 )
@@ -178,31 +184,27 @@ def test_since_the_first_reading_is_at_least() -> None:
     assert look.at_least is True
 
 
-def test_heat_not_drawn() -> None:
-    """Where the user gives the boiler's anti-cycling time, a flame-off under a standing call
-    longer than it is named apart — heat not drawn (Bennett et al. 2019 p.15; EST/Gastec 2009
-    p.79) — counted over the run since the last stop, never a stop. Shorter: the boiler's lock
-    after a burn. Without the time: not judged."""
+def test_a_long_pause_under_the_call_is_not_named_apart() -> None:
+    """A flame-off under a standing call is the boiler cycling, never a stop — and nothing more:
+    with the water far too cold the boiler waits for its water to cool before it relights, so a
+    pause longer than its anti-cycling time can still be heat drawn, slowly. Its length alone
+    cannot tell, and no publication gives a way: no count of "heat not drawn" (the owner,
+    2026-12-06). The anti-cycling time stays in the rest period only."""
     burning = flame(
         (6 * H, True),
         (5 * H, False),
-        (5 * H - 30 * MIN, True),  # off 30 min under the call: heat not drawn
+        (5 * H - 30 * MIN, True),  # off 30 min under the call
         (4 * H, False),
         (4 * H - 10 * MIN, True),  # off 10 min: the lock
         (3 * H, False),
-        (3 * H - 45 * MIN, True),  # off 45 min: heat not drawn
+        (3 * H - 45 * MIN, True),  # off 45 min under the call
     )
-    look = since_last_stop(burning, ASKING, NOW, START, REST, 20 * MIN)
-    assert look.since_s == pytest.approx(6 * H)
-    assert look.heat_not_drawn == 2
-    assert look.heat_not_drawn_s == pytest.approx(45 * MIN)
-    assert since_last_stop(burning, ASKING, NOW, START, REST).heat_not_drawn is None
-    # Only the run since the last stop counts.
-    rested = call((10 * H, True), (2 * H, False), (H, True))
-    after = flame((6 * H, True), (5 * H, False), (4 * H, True), (2 * H, False), (H, True))
-    look = since_last_stop(after, rested, NOW, START, REST, 20 * MIN)
-    assert look.since_s == pytest.approx(H)
-    assert (look.heat_not_drawn, look.heat_not_drawn_s) == (0, None)
+    look = since_last_stop(burning, ASKING, NOW, START, 20 * MIN)
+    assert look == StopLook(6 * H, False, True)
+    assert {field.name for field in fields(StopLook)} == {"since_s", "stopped_now", "at_least"}
+    assert {field.name for field in fields(Pause)} == {"rest", "unsure"}
+    for judge in (pause_in, since_last_stop, look_at_stops):
+        assert "anti_cycling_s" not in inspect.signature(judge).parameters
 
 
 def test_the_call_from_the_history_kept() -> None:

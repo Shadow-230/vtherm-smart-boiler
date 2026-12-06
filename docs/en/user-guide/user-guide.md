@@ -245,8 +245,7 @@ the boiler. Each value's source is in the specification's table of fixed values.
 Two facts about your boiler, both optional, at the advanced level in **Faults and safety**, make two of those
 judgements follow it. Its **anti-cycling time** — how long it waits after a heating burn before it
 may start again, set in its installer menu: with it, frequent starts alarm above 60 ÷ (that time +
-2 min) starts an hour, never above 12. With it too, a stop needs a rest longer than that time,
-and a flame-off longer than it while heat is still asked for is shown apart as heat not drawn
+2 min) starts an hour, never above 12. With it too, a stop needs a rest longer than that time
 ([Since the boiler last stopped](#9-entities)). Its **ignition tries before a lockout**, from its
 manual, asked where you map one of its ignition counters: with it, the counters alarm at that many rises
 in a day. Where a boiler shortens its anti-cycling time as the water gets hotter, enter the
@@ -1938,7 +1937,7 @@ disabled by default.
 | Signals | on while flame and flow (and a relay) are known and fresh |
 | Outdoor sensor problem | the boiler's outdoor sensor is stuck or disagrees with the weather entity, or shows the weather entity's own value (a template falling back to the forecast, say) |
 | Long burn without warming | the burner on for 3 h (short gaps included) without the rooms warming, with the likely reason ([7.1](#71-boiler-and-water)) |
-| Since the boiler last stopped | hours since the boiler last rested: the flame off while nothing asked for heat (VT's call off, or the boiler's heating setpoint no warmer than the rooms' targets) for longer than one room-control period — the longest of VT's longest cycle, 10 minutes and your boiler's anti-cycling time where you give it. A flame-off while heat is still asked for is the boiler cycling, never a stop. 0 while stopped; "at least" where the history kept holds no stop, or where the call was not known through a pause that might have been one; unknown where the call is not known at all. With the anti-cycling time given, its attributes count the flame-offs in this run that lasted longer than that time while heat was still asked for — heat not drawn: the boiler went out on its own limit, the water warmer than the rooms take — and give the longest |
+| Since the boiler last stopped | hours since the boiler last rested: the flame off while nothing asked for heat (VT's call off, or the boiler's heating setpoint no warmer than the rooms' targets) for longer than one room-control period — the longest of VT's longest cycle, 10 minutes and your boiler's anti-cycling time where you give it. A flame-off while heat is still asked for is the boiler cycling, never a stop. 0 while stopped; "at least" where the history kept holds no stop, or where the call was not known through a pause that might have been one; unknown where the call is not known at all. A long flame-off while heat is still asked for is not judged apart: with water far too cold, the boiler waits for its water to cool before it lights again, so the pause is long while the rooms still take heat, slowly — its length alone cannot tell |
 | Rooms active (24 h) | how much of the last day at least one room was active as VT shows it (its heater or valve active), and how much VT called the boiler: VT counts a valve held part open as active, so this shows why the boiler may hardly stop |
 | Rooms keep calling | the same rooms short for 6 h while the boiler never rested |
 | Alarms (binary sensors, on = problem) | one per check: water pressure, flue gas, starts, ignition, low flow, a circuit's water too hot and the others — the [alarm table](#7-alarms-and-repair-issues) |

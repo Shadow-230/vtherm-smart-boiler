@@ -357,7 +357,7 @@ z 2026-12-06: tak, jak mówią publikacje.
   płomienia, gdy ciepło jest nadal potrzebne, to taktowanie kotła, nigdy postój (I20.1, I20.2).
 - Bennett, Elwell, Oreszczyn (2019), wyżej: automatyka kotła kończy palenie, zanim zapotrzebowanie
   zostanie zaspokojone, gdy woda dochodzi do maksimum (s. 15); blokada taktowania ogranicza czas
-  między startami (s. 4). Czas blokady kotła w okresie postoju i „ciepło nieodbierane” (I20.1).
+  między startami (s. 4). Czas blokady kotła w okresie postoju (I20.1).
 - Energy Saving Trust, GASTEC at CRE (2009), *In-situ monitoring*, faza 1, wyżej, s. 79: kocioł taktujący na własnym termostacie,
   gdy termostat pokojowy woła — taktowanie przy trwającym wołaniu (I20.2).
 - BRE (2017), wyżej, s. 15: TPI zmienia czasy włączenia i wyłączenia w stałym okresie cyklu; s. 34:
