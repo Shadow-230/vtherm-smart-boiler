@@ -1721,7 +1721,10 @@ control or a topology that does not fit the boiler's connection, and on ESPHome 
 not confirmed. It also names a boiler connection that no checked device file of the plugin
 describes: that connection stays at monitoring only until a plugin update (§7.5). It also names an
 entity that control writes or reads and that is also one of your hot-water entities
-([4.8](#48-hot-water)): control stays off until you pick a separate entity for each.
+([4.8](#48-hot-water)): control stays off until you pick a separate entity for each. It also
+names a read-back that has another role in the settings — a circuit's sensor, the weather, VT's
+helper or thresholds, another entity of control's ([12.4](#124-heating)): control stays off
+until you pick a separate entity for each.
 
 ### 7.3 Zones
 
@@ -2030,6 +2033,15 @@ terminals hold nothing, the boiler's electric power only for a relay.
 - **Heating on/off the boiler received** — e.g. the gateway's "Central heating 1" that reads
   On/Off, not the one that reads Running. With it, heating on/off is checked like the setpoint;
   without it, unverified. A slower entity delays noticing a change.
+- **Neither read-back may have another role in the settings** — another signal, a circuit's flow,
+  request or need entity, a room's device, the weather, the external-control switch, the restart
+  indicator, VT's helper or thresholds. Control would judge its writes, and a hand-back, by that
+  entity's value: a value far from the plugin's could pass for a hand-back that got through, a
+  close one for a setpoint the boiler took. The settings refuse such a pick, whichever you fill
+  in first. Options that hold one anyway — edited by hand, or saved before this check — block
+  control ([7.2](#72-control)). Each read-back may still be the entity control writes to: the
+  setpoint entity for the setpoint, the heating switch for heating on/off. It then shows the
+  value as unverified.
 - **Pump running** — OpenTherm has no standard pump bit, so many boilers do not report it.
 - **Outdoor temperature sensor** — a template that falls back to a forecast hides the sensor's
   failure, and the check then compares forecast with forecast. The forecast goes in the weather

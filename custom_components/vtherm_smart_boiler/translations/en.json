@@ -457,6 +457,7 @@
       "hand_back_value_above_max": "The hand-back value is above the highest water temperature or the circuit's maximum: the boiler would get hotter water than allowed.",
       "off_setpoint_near_hand_back_value": "“Off” is within {hand_back_gap} of the hand-back value, which returns the boiler to its own control: “off” would hand the boiler back instead of stopping heating. Pick another value.",
       "thermostat_setpoint_same_as_read_back": "The thermostat's own setpoint and the setpoint the boiler received are one entity: pick the thermostat's own in Boiler interface, or the boiler's in Heating.",
+      "read_back_in_another_role": "One entity cannot be both a read-back — the setpoint or heating on/off the boiler received, under Heating — and another entity of the settings: a circuit's, the weather, VT's helper or threshold, or one control writes. Control would judge its writes by the wrong value. Pick a separate entity for each.",
       "return_needs_confirmation": "Tick the box to switch this on, or go back.",
       "setpoint_step_too_coarse": "This entity takes values in steps above {step_limit}: a rounded value would read back as ignored. Pick an entity with a finer step.",
       "hand_back_switch_is_heating_switch": "The external control switch must not be the heating switch or the setpoint entity: handing back would switch it on and off for ever.",
@@ -959,6 +960,7 @@
       "hand_back_value_above_max": "The hand-back value is above the highest water temperature or the circuit's maximum: the boiler would get hotter water than allowed.",
       "off_setpoint_near_hand_back_value": "“Off” is within {hand_back_gap} of the hand-back value, which returns the boiler to its own control: “off” would hand the boiler back instead of stopping heating. Pick another value.",
       "thermostat_setpoint_same_as_read_back": "The thermostat's own setpoint and the setpoint the boiler received are one entity: pick the thermostat's own in Boiler interface, or the boiler's in Heating.",
+      "read_back_in_another_role": "One entity cannot be both a read-back — the setpoint or heating on/off the boiler received, under Heating — and another entity of the settings: a circuit's, the weather, VT's helper or threshold, or one control writes. Control would judge its writes by the wrong value. Pick a separate entity for each.",
       "return_needs_confirmation": "Tick the box to switch this on, or go back.",
       "setpoint_step_too_coarse": "This entity takes values in steps above {step_limit}: a rounded value would read back as ignored. Pick an entity with a finer step.",
       "max_flow_alarm_not_above_max": "The circuit's too-hot alarm, in “Faults and safety”, must be above the circuit's maximum.",
@@ -1642,6 +1644,7 @@
               "mqtt_topic_invalid": "An MQTT topic prefix or node name with a space or a wildcard (+ or #)",
               "no_confirmed_setpoint": "No setpoint read-back picked",
               "thermostat_setpoint_same_as_read_back": "The thermostat's own setpoint is the setpoint read-back",
+              "read_back_in_another_role": "A read-back is also another entity of the settings",
               "no_topology": "The gateway's connection is not declared",
               "one_direct_circuit_only": "At most one circuit straight from the boiler and none it mixes",
               "underfloor_without_max_flow": "Underfloor heating on an unmixed circuit without its maximum",
@@ -2315,6 +2318,7 @@
               "mqtt_topic_invalid": "An MQTT topic prefix or node name with a space or a wildcard (+ or #)",
               "no_confirmed_setpoint": "No setpoint read-back picked",
               "thermostat_setpoint_same_as_read_back": "The thermostat's own setpoint is the setpoint read-back",
+              "read_back_in_another_role": "A read-back is also another entity of the settings",
               "no_topology": "The gateway's connection is not declared",
               "one_direct_circuit_only": "At most one circuit straight from the boiler and none it mixes",
               "underfloor_without_max_flow": "Underfloor heating on an unmixed circuit without its maximum",
@@ -2968,6 +2972,9 @@
     },
     "blocked_entity_for_two_signals": {
       "message": "One entity is picked for two signals, so the second is not used: pick another for it. Other reasons: {count}; see Control state."
+    },
+    "blocked_read_back_in_another_role": {
+      "message": "A read-back — the setpoint or heating on/off the boiler received — is also another entity of the settings: a circuit's, the weather, VT's helper or threshold, or one control writes. Control would judge its writes, and a hand-back, by the wrong value. Pick a separate entity for each, under “Heating” or where the other one is picked. Other reasons: {count}; see Control state."
     },
     "blocked_control_entity_is_hot_water_control": {
       "message": "An entity control writes or reads is also one of your hot-water entities: control would write heating water into hot water's setpoint, or switch hot water off. Pick a separate entity for each, under “Control device” or “Hot water”. Other reasons: {count}; see Control state."

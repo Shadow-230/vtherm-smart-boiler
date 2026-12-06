@@ -184,6 +184,12 @@ HARD_MIN_FOR = "hard_min_for"
 # whether the boiler heats. An ``input_boolean`` the user creates; none by default.
 VT_HELPER = "vt_boiler_helper"
 VT_HELPER_DOMAIN = "input_boolean"
+# I14.12 (N30): VT's central boiler's two thresholds — the count of active heating devices and
+# their total power that start the boiler — as VT's own ``number`` entities the user picks under
+# "Link with Versatile Thermostat"; read for the Boiler page and the analyses, never for control.
+VT_DEVICE_THRESHOLD = "vt_device_threshold_entity"
+VT_POWER_THRESHOLD = "vt_power_threshold_entity"
+VT_THRESHOLD_KEYS = (VT_DEVICE_THRESHOLD, VT_POWER_THRESHOLD)
 # The plugin's own demand settings, gone with I12 (minor version 22): VT's central boiler has its
 # own thresholds and activation delay.
 VT_SETTINGS_MOVED = (
@@ -993,6 +999,9 @@ class AlarmReaction(StrEnum):
 DEVICE_FILE_NOT_CHECKED = "device_file_not_checked"
 # I19.2: control would write heating water into hot water's setpoint, or switch hot water off.
 HOT_WATER_CONTROL_CLASH = "control_entity_is_hot_water_control"
+# I19.6: a read-back that is also an entity the options name in another role — control would
+# judge its writes, and a hand-back's release, by another entity's value.
+READ_BACK_IN_ANOTHER_ROLE = "read_back_in_another_role"
 # Everything ``config_blockers`` may report (translation keys).
 CONFIG_BLOCKERS = (
     # I6 (decision 6): monitoring only — chosen on purpose.
@@ -1017,6 +1026,8 @@ CONFIG_BLOCKERS = (
     "mqtt_topic_invalid",  # a wildcard or a space in a topic level (PB-70)
     "no_confirmed_setpoint",
     "thermostat_setpoint_same_as_read_back",  # PB-70
+    # I19.6: a read-back that is an entity the options name in another role.
+    READ_BACK_IN_ANOTHER_ROLE,
     "no_topology",
     "one_direct_circuit_only",
     "underfloor_without_max_flow",
@@ -2547,6 +2558,7 @@ def config_blockers(
     signals: Collection[Signal] | Mapping[Signal, str] | None = None,
     others: Collection[str] = (),
     hot_water: Collection[str] = (),
+    named: Collection[str] = (),
 ) -> list[str]:
     """What the configuration still lacks for control (translation keys). ``shared_signals``:
     signals dropped because their entity feeds an earlier one (``EntryConfig.shared_signals``,
@@ -2554,7 +2566,9 @@ def config_blockers(
     needs flame and flow among them (X8); ``None``: not given here, not checked. ``others``:
     every other entity the options name (``EntryConfig.watched_entities``), none of which may
     be the relay (PB-70). ``hot_water``: the user's hot-water controls
-    (``EntryConfig.hot_water_controls``), none of which control may write or read (I19.2). The
+    (``EntryConfig.hot_water_controls``), none of which control may write or read (I19.2).
+    ``named``: every entity the options name outside the signals and the control section
+    (``EntryConfig.entities_beside_control``), none of which may be a read-back (I19.6). The
     order is the one the table in ``tests/test_control_config.py`` pins (P-115)."""
     if control.control_mode in NO_CONTROL_MODES:
         # Chosen on purpose (decision 6): the one reason, whatever a stored section lacks.
@@ -2583,6 +2597,7 @@ def config_blockers(
         *found,
         *_signal_blockers(signals),
         *_target_blockers(control),
+        *_read_back_blockers(control, signals, shared_signals, named),
         *_topology_blockers(control),
         *_curve_blockers(control),
         *_circuit_blockers(installation),
@@ -2681,6 +2696,60 @@ def _target_blockers(control: ControlOptions) -> list[str]:
         # The boiler's read-back shows the plugin's value, not the thermostat's request (PB-70).
         found.append("thermostat_setpoint_same_as_read_back")
     return found
+
+
+def _read_back_blockers(
+    control: ControlOptions,
+    signals: Collection[Signal] | Mapping[Signal, str] | None,
+    shared_signals: Mapping[Signal, Signal] | None,
+    named: Collection[str],
+) -> list[str]:
+    """I19.6: a read-back that is an entity the options name in another role."""
+    clash = read_backs_in_another_role(control, signals, shared_signals, named)
+    return [READ_BACK_IN_ANOTHER_ROLE] if clash else []
+
+
+def read_backs_in_another_role(
+    control: ControlOptions,
+    signals: Collection[Signal] | Mapping[Signal, str] | None = None,
+    shared_signals: Mapping[Signal, Signal] | None = None,
+    named: Collection[str] = (),
+) -> tuple[str, ...]:
+    """I19.6: control's read-backs (``confirmed_entity``, ``ch_confirmed_entity``) that are also
+    an entity the options name in another role — another signal (``signals`` as their
+    entities), another entity of control's, or one of ``named``
+    (``EntryConfig.entities_beside_control``: a circuit's, a room's, the weather, VT's
+    thresholds). Control would
+    judge its writes, and a hand-back's release, by that entity's value: a value away from the
+    plugin's read as a release, one near it as confirmed. A read-back may read its own
+    target back — the setpoint entity shows what it holds, the heating switch its own state
+    (both unverified, S-09). Where a more particular rule names the clash, it is left to it: the
+    thermostat's request as the setpoint's read-back (PB-70), the setpoint's read-back dropped
+    as a signal for an earlier one (one entity, two signals: X5.2), a hot-water control
+    (I19.2)."""
+    mapped = signals if isinstance(signals, Mapping) else {}
+    kept_instead = (shared_signals or {}).get(Signal.CH_SETPOINT)
+    beside = {*named, control.hand_back_entity, control.restart_entity}
+    beside |= {control.modulation_cap_entity, control.vt_boiler_helper}
+    setpoint_others = {
+        control.ch_entity,
+        control.ch_confirmed_entity,
+        *(e for s, e in mapped.items() if s not in (Signal.CH_SETPOINT, kept_instead)),
+    }
+    heating_others = {
+        control.setpoint_entity,
+        control.confirmed_entity,
+        control.thermostat_setpoint_entity,
+        *mapped.values(),
+    }
+    return tuple(
+        key
+        for key, read_back, others in (
+            ("confirmed_entity", control.confirmed_entity, setpoint_others),
+            ("ch_confirmed_entity", control.ch_confirmed_entity, heating_others),
+        )
+        if read_back and read_back in others | beside
+    )
 
 
 def mqtt_topic_valid(value: object) -> bool:

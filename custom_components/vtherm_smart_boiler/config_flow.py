@@ -124,13 +124,17 @@ from .control_config import (
     MODULATION_CAP_ENTITY,
     MQTT_TOPIC_KEYS,
     PATH_TOPOLOGIES,
+    READ_BACK_IN_ANOTHER_ROLE,
     READ_BACK_PATHS,
     RELAY_DEFAULTS,
     RELAY_DOMAINS,
     RELAY_KEYS,
     TARGET_KEYS,
+    VT_DEVICE_THRESHOLD,
     VT_HELPER,
     VT_HELPER_DOMAIN,
+    VT_POWER_THRESHOLD,
+    VT_THRESHOLD_KEYS,
     AlarmReaction,
     Connection,
     ConnectionForm,
@@ -161,6 +165,7 @@ from .control_config import (
     offered_connections,
     own_room_controller_offered,
     parse_thermostat_kind,
+    read_backs_in_another_role,
     safety_for,
     shown_as,
     vt_helper_valid,
@@ -2173,6 +2178,69 @@ def control_entity_hot_water_error(
     return {}
 
 
+# I19.6: the target each read-back, by its signal, may read back itself — the setpoint entity
+# shows what it holds, the heating switch its own state (both unverified, S-09).
+READ_BACK_TARGETS: Mapping[str, str] = MappingProxyType(
+    {"ch_setpoint": "setpoint_entity", CH_ENABLED: "ch_entity"}
+)
+
+
+def read_back_role_error(
+    options: Mapping[str, Any], user_input: Mapping[str, Any], panel: str
+) -> dict[str, str]:
+    """I19.6: with control reading its writes back, the read-backs Heating holds are no entity
+    the options name in another role — a circuit's flow, request or need entity, a room's
+    device, the weather, another entity of control's, VT's helper or thresholds: control would
+    judge its writes, and a hand-back's release, by that entity's value. The options with the
+    panel's answers are judged as control judges them (``read_backs_in_another_role``); the
+    error stands on the read-back's field, which Heating shows wherever control reads it
+    (``panel_shows``). Another signal is ``shared_signal_error``'s; options that cannot be read
+    are the other checks' to name."""
+    if panel != SIGNAL_PANEL["ch_setpoint"]:
+        return {}
+    candidate = copy.deepcopy(dict(options))
+    apply_panel(candidate, panel, user_input)
+    if not read_backs_asked(candidate):
+        return {}
+    try:
+        config = EntryConfig.from_options(candidate, strict_control=False)
+    except AttributeError, KeyError, TypeError, ValueError:
+        return {}
+    found = read_backs_in_another_role(
+        config.control, config.signals, config.shared_signals, config.entities_beside_control
+    )
+    if not found:
+        return {}
+    signal = {key: signal for signal, key in READ_BACK_SIGNALS.items()}[found[0]]
+    return {signal: READ_BACK_IN_ANOTHER_ROLE}
+
+
+def read_back_used_error(
+    options: Mapping[str, Any], user_input: Mapping[str, Any], fields: Collection[str]
+) -> dict[str, str]:
+    """I19.6, the other order: with control reading its writes back, an entity answered in
+    ``fields`` — a circuit's, its rooms' devices, an entity control writes, the interface's, VT's
+    helper or thresholds — is none of the read-backs the options hold (Heating's, or the control
+    section's own, a hand edit), unless it is that read-back's own target. The same error, on
+    the field."""
+    if not read_backs_asked(options):
+        return {}
+    control = _mapping(options.get(CONTROL))
+    signals = _stored_signals(options)
+    for key in fields:
+        picked = user_input.get(key)
+        values = picked if isinstance(picked, list) else [picked]
+        for signal, read_back in READ_BACK_SIGNALS.items():
+            if key == READ_BACK_TARGETS[signal]:
+                continue
+            stored = {
+                str(entity) for entity in (control.get(read_back), signals.get(signal)) if entity
+            }
+            if any(value and str(value) in stored for value in values):
+                return {key: READ_BACK_IN_ANOTHER_ROLE}
+    return {}
+
+
 # I14.6: a thermostat wired to the boiler or its interface — its setpoint and room temperature.
 WIRED_THERMOSTAT_SIGNALS = ("room_setpoint", "room_temperature")
 BOILER_POWER = "boiler_power"
@@ -2444,9 +2512,9 @@ def vt_helper_field(control: Mapping[str, Any]) -> dict[Any, Any]:
 # Boiler page, which shows them and lets an administrator change them through Home Assistant's
 # ``number.set_value``. The plugin reads their states for the analyses and the advice only — the
 # zones that cannot call the boiler by themselves (I16.3) —, never for control.
-VT_DEVICE_THRESHOLD = "vt_device_threshold_entity"
-VT_POWER_THRESHOLD = "vt_power_threshold_entity"
 VT_THRESHOLD_FIELDS = {VT_DEVICE_THRESHOLD: "devices", VT_POWER_THRESHOLD: "power"}
+# The "Link with Versatile Thermostat" item's entities: VT's helper and its two thresholds.
+BEHAVIOUR_ENTITY_FIELDS = (VT_HELPER, *VT_THRESHOLD_KEYS)
 _VT_NUMBER = {"domain": "number", "integration": VT_DOMAIN}
 
 
@@ -3163,6 +3231,7 @@ def options_blockers(options: Mapping[str, Any]) -> list[str] | None:
         signals=config.signals,
         others=config.watched_entities,
         hot_water=config.hot_water_controls_in_use,
+        named=config.entities_beside_control,
     )
 
 
@@ -3905,7 +3974,8 @@ class _Steps:
         """What a panel's answers need: each entity of the kind its field takes (P-79), the
         modulation in percent, the lowest output below the highest, a temperature with its unit
         in °F (I14.2), one entity for one signal (X5.2), the read-back not the thermostat's own
-        request (PB-70), a hot-water control no entity control uses nor VT's (I14.20), the
+        request (PB-70) nor an entity the options name in another role (I19.6), a hot-water
+        control no entity control uses nor VT's (I14.20), the
         limits in order, the gas meter in no other role (I14.7), a circuit's too-hot alarm above
         its maximum; and what judges a hand-back's release unchanged while one is owed or control
         holds the boiler (PB-09, I8.5b)."""
@@ -3924,6 +3994,7 @@ class _Steps:
             unitless_temperature_errors(hass, user_input)
             or shared_signal_error(self.options, user_input, panel)
             or read_back_error(self.options, user_input)
+            or read_back_role_error(self.options, user_input, panel)
             or hot_water_control_error(hass, self.options, user_input)
             or pressure_error(user_input)
             or gas_error(self.options, user_input)
@@ -4095,8 +4166,11 @@ class _Steps:
             elif not offered:  # no field for them: the devices stored are kept (I8, A3)
                 user_input = {**user_input, CIRCUIT_DEVICES: view[CIRCUIT_DEVICES]}
             # A sensor that is no temperature, a room the circuit cannot take, are refused
-            # before they reveal anything (P-79).
+            # before they reveal anything (P-79); so is one of control's read-backs, as is a room's
+            # device the form offers (I19.6).
             flow = entity_errors(self.hass, user_input, _CIRCUIT_ENTITY_FIELDS)  # type: ignore[attr-defined]
+            asked = (*_CIRCUIT_ENTITY_FIELDS, *([CIRCUIT_DEVICES] if offered else []))
+            flow = flow or read_back_used_error(self.options, user_input, asked)
             zones, zone_error, named = self._circuit_zones(
                 user_input,
                 circuits,
@@ -4306,6 +4380,7 @@ class _ControlSteps(_Steps):
                 interface_error(self.options, user_input, gateways, loaded)
                 or entity_errors(self.hass, user_input, INTERFACE_ENTITY_FIELDS)
                 or control_entity_hot_water_error(self.options, user_input, INTERFACE_ENTITY_FIELDS)
+                or read_back_used_error(self.options, user_input, INTERFACE_ENTITY_FIELDS)
             )
             blocker = await self._async_hand_back_blocker()
             if not errors and blocker and self._changes_hand_back(user_input, shown, blocker):
@@ -4431,6 +4506,7 @@ class _ControlSteps(_Steps):
                 or targets_used_by_zone(self.hass, user_input)  # PB-54
                 or targets_through_cloud(self.hass, user_input)
                 or control_entity_hot_water_error(self.options, user_input, TARGET_ENTITY_FIELDS)
+                or read_back_used_error(self.options, user_input, TARGET_ENTITY_FIELDS)
             )
             if found:
                 errors = found
@@ -4578,8 +4654,10 @@ class _ControlSteps(_Steps):
         if user_input is not None:
             if (helper := vt_helper_error(self.hass, user_input.get(VT_HELPER))) is not None:
                 errors[VT_HELPER] = helper
-            elif thresholds := vt_threshold_errors(self.hass, user_input):
-                errors = thresholds
+            elif found := vt_threshold_errors(self.hass, user_input) or read_back_used_error(
+                self.options, user_input, BEHAVIOUR_ENTITY_FIELDS
+            ):
+                errors = found
             else:
                 apply_control_behaviour(self.options, user_input)
                 return await self._after("control_behaviour")

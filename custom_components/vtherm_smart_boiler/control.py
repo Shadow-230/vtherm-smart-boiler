@@ -1632,6 +1632,7 @@ class ControlUnit:
             signals=config.signals,
             others=config.watched_entities,
             hot_water=config.hot_water_controls_in_use,
+            named=config.entities_beside_control,
         )
         if (missing := self._integration_missing(options)) is not None:
             found.append(missing)
