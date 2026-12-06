@@ -452,6 +452,22 @@ owed (a failure stays owed and is retried by the clock). Then the coordinator an
 unit start, the control unit registers its shutdown job, and the coordinator is attached to the
 feature manager.
 
+**The route an owed hand-back takes.** A hand-back the last run left owed — after a crash, one
+not yet confirmed, one carried over a reload — goes out through the options the boiler was taken
+with (`taken_with`, stored with the control state): their write path and targets, with the
+safety and writing of the connection's device file where that file's route writes through the
+path, else the path's own (`PATH_SAFETY`, `PATH_WRITING`; `options_taken_with`). Where that
+route is not the one the options give now — the connection, the write path or its targets
+changed since — the control unit builds a unit that only hands back through it (as one built
+when control left the options), steps it with its own clock and stops it with its own stop.
+Meanwhile control writes nothing through the new route: the blocker
+`hand_back_on_earlier_route` holds, and switching control on waits for it. Once that hand-back is
+confirmed, or the user confirms in its repair issue that the boiler runs on its own, control may
+take the boiler through the options now: a new session. Where the stored options cannot be read,
+the hand-back goes through the options now, as before, and the owed hand-back's repair issue is
+raised at once and stays — after the hand-back too, and over a restart — until the user
+confirms.
+
 **History at a start.** Once HA has started (at once on a reload), the coordinator reads the
 history's copy and then the recorder only since the copy's end (`_async_restore_history`). Where
 the copy cannot be used, it reads the recorder in full, gently (`_async_backfill`): the newest day

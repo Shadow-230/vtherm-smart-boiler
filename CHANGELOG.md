@@ -140,6 +140,17 @@ are GitHub pre-releases.
 
 ### Fixed
 
+- **A hand-back still owed goes back through the connection the boiler was taken with.** Where
+  the connection, the write path or the devices it writes to changed in the settings after the
+  plugin took the boiler — outside the settings form, or from a restored backup — a hand-back
+  still owed after a crash, or one not confirmed yet, went out through the new settings. The
+  device that held the boiler got nothing, and the boiler could stay held where it was taken.
+  Now the hand-back goes to that device, and control waits — **The boiler is first handed back
+  through the connection it was taken with** — until the device confirms it, or until you
+  confirm in the repair issue that the boiler runs on its own; only then does control take the
+  boiler through the new connection. Where the plugin cannot read how it took the boiler, it
+  hands back through the settings as they are now, as before, and the repair issue **The boiler
+  could not be handed back yet** stays until you confirm.
 - **A weather setting that is no entity stops the plugin with its reason.** A weather setting
   edited by hand into a list, a mapping or a number failed the plugin's start with no reason given,
   before it read what the last run left — a hand-back the boiler was still owed went untold. Now

@@ -1692,6 +1692,7 @@
               "control_error": "Zatrzymane po błędzie wewnętrznym: wyłącz i włącz sterowanie",
               "monitor_failed": "Monitor wtyczki stale zawodzi",
               "control_state_not_saved": "Wtyczka nie może zapisać swojej pamięci o kotle",
+              "hand_back_on_earlier_route": "Najpierw oddanie kotła przez połączenie użyte przy przejęciu",
               "heating_off_ignored": "Kocioł nie przyjął „wyłącz grzanie”: wyłącz i włącz sterowanie",
               "heating_on_ignored": "Kocioł nie przyjął „włącz grzanie”: wyłącz i włącz sterowanie",
               "relay_off_not_taken": "Przekaźnik przestał przyjmować „wyłącz”: wyłącz i włącz sterowanie",
@@ -2367,6 +2368,7 @@
               "control_error": "Zatrzymane po błędzie wewnętrznym: wyłącz i włącz sterowanie",
               "monitor_failed": "Monitor wtyczki stale zawodzi",
               "control_state_not_saved": "Wtyczka nie może zapisać swojej pamięci o kotle",
+              "hand_back_on_earlier_route": "Najpierw oddanie kotła przez połączenie użyte przy przejęciu",
               "heating_off_ignored": "Kocioł nie przyjął „wyłącz grzanie”: wyłącz i włącz sterowanie",
               "heating_on_ignored": "Kocioł nie przyjął „włącz grzanie”: wyłącz i włącz sterowanie",
               "relay_off_not_taken": "Przekaźnik przestał przyjmować „wyłącz”: wyłącz i włącz sterowanie",
@@ -2936,6 +2938,9 @@
     },
     "blocked_monitor_failed": {
       "message": "Monitor wtyczki stale zawodzi (zobacz dziennik), więc sterowanie oddało kocioł; wraca samo, gdy monitor zadziała. Inne powody: {count}; zobacz Stan sterowania."
+    },
+    "blocked_hand_back_on_earlier_route": {
+      "message": "Najpierw kocioł jest oddawany przez połączenie, przez które go przejęto, a którego ustawienia już nie używają (zobacz zgłoszenie); sterowanie przejmie kocioł przez nowe, gdy to się uda. Inne powody: {count}; zobacz Stan sterowania."
     },
     "blocked_control_state_not_saved": {
       "message": "Wtyczka nie może zapisać swojej pamięci o kotle (zobacz zgłoszenie), więc sterowanie nie przejmuje kotła; wraca samo, gdy zapis znów działa. Inne powody: {count}; zobacz Stan sterowania."

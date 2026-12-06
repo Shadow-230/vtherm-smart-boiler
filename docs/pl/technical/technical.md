@@ -469,6 +469,21 @@ jest ponawiane przez zegar). Potem startują koordynator i jednostka sterowania,
 sterowania rejestruje swoje zadanie zamknięcia, a koordynator zostaje dołączony do modułu
 funkcji.
 
+**Droga zaległego oddania kotła.** Oddanie kotła, które poprzednie uruchomienie zostawiło jako
+zaległe — po awarii, niepotwierdzone, przeniesione przez przeładowanie — idzie przez opcje, z
+którymi kocioł przejęto (`taken_with`, zapisane ze stanem sterowania): ich drogę zapisu i cele, z
+zabezpieczeniami i sposobem zapisu z pliku urządzenia połączenia tam, gdzie droga tego pliku
+prowadzi przez tę drogę zapisu, a inaczej z samej drogi (`PATH_SAFETY`, `PATH_WRITING`;
+`options_taken_with`). Gdy ta droga nie jest tą, którą dają opcje teraz — od przejęcia zmieniło
+się połączenie, droga zapisu albo jej cele — jednostka sterowania buduje jednostkę, która tylko
+oddaje kocioł tą drogą (jak ta budowana, gdy sterowanie zniknęło z opcji), prowadzi ją swoim
+zegarem i zatrzymuje swoim zatrzymaniem. W tym czasie sterowanie nic nie zapisuje nową drogą:
+trzyma blokada `hand_back_on_earlier_route`, a włączenie sterowania na nią czeka. Gdy to oddanie
+zostanie potwierdzone albo użytkownik potwierdzi w jego zgłoszeniu naprawy, że kocioł pracuje
+sam, sterowanie może przejąć kocioł przez obecne opcje: nowa sesja. Gdy zapisanych opcji nie da
+się odczytać, oddanie idzie jak dotąd przez obecne opcje, a zgłoszenie naprawy zaległego oddania
+pojawia się od razu i zostaje — także po oddaniu i po restarcie — aż użytkownik je potwierdzi.
+
 **Historia przy starcie.** Gdy HA już wystartował (przy przeładowaniu od razu), koordynator
 czyta kopię historii, a potem rejestrator tylko od końca kopii (`_async_restore_history`). Gdy
 kopii nie da się użyć, czyta cały rejestrator, łagodnie (`_async_backfill`): najpierw najnowszą
