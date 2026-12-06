@@ -8319,6 +8319,7 @@ var Eo = "vtherm-smart-boiler-overview", Do = "/config/integrations/integration/
       ${l ? C`<div class="row single">
             <vtherm-smart-boiler-schematic .hass=${o} .installation=${this.installation}></vtherm-smart-boiler-schematic>
           </div>` : T}
+      ${c("status") ? this.hotWaterPart(i) : T}
       ${u ? C`<div class="row single">
             <vtherm-smart-boiler-curve .hass=${o} .installation=${this.installation}></vtherm-smart-boiler-curve>
           </div>` : T}
@@ -8401,13 +8402,15 @@ var Eo = "vtherm-smart-boiler-overview", Do = "/config/integrations/integration/
               .installation=${this.installation}
             ></vtherm-smart-boiler-vt-thresholds>
           </section>` : T}
-      ${this.installation && yi(this.installation) ? C`<vtherm-smart-boiler-hot-water
-            .hass=${this.hass}
-            .states=${this.shown()?.states}
-            .installation=${this.installation}
-            .replay=${r}
-          ></vtherm-smart-boiler-hot-water>` : T}
     `;
+	}
+	hotWaterPart(e) {
+		return this.installation && yi(this.installation) ? C`<vtherm-smart-boiler-hot-water
+          .hass=${this.hass}
+          .states=${this.shown()?.states}
+          .installation=${this.installation}
+          .replay=${e}
+        ></vtherm-smart-boiler-hot-water>` : T;
 	}
 	static {
 		this.styles = o`

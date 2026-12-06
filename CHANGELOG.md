@@ -48,6 +48,10 @@ are GitHub pre-releases.
 
 ### Changed
 
+- **The installation comes right under the tiles on the Overview.** The order on the Boiler page
+  is now: the status, the tiles, the installation, hot water, the heating curve, then the time
+  range, the burner's modulation and the chart. The **Boiler: status** card still shows the
+  status, the tiles and hot water.
 - **The heating curve has a row of its own on the Overview,** under the installation, which now
   takes the whole width. On a wide screen the curve card shows the chart and its figures side by
   side; on a narrow one, one under the other.
