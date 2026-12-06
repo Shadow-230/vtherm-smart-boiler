@@ -468,6 +468,68 @@ async def test_a_save_the_settings_would_take_the_user_through_is_not_made(
     assert rig.hass.config_entries.options.async_progress() == []
 
 
+async def test_the_pages_save_is_not_refused_by_a_settings_window_left_open(
+    rig: Rig, hass_ws_client: Any
+) -> None:
+    """I19.7: the page's save opens its own settings window as it saves, so it is saved with no
+    window open and with one open beside it; the window left open, saved after, stops — it
+    would undo the page's curve — and the page's curve stays."""
+    from .test_options_meanwhile import assert_refused, edited_window, save
+
+    await start(rig)
+    hass, entry = rig.hass, rig.entry
+    client = await connect(hass, hass_ws_client)
+    assert hass.config_entries.options.async_progress() == []
+    reply = await client.ask("curve/save", slope=1.1)
+    assert reply["result"] == {"saved": True, "errors": {}}
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert stored_curve(entry) == (1.1, 0.0)
+    flow_id = await edited_window(hass, entry.entry_id)
+    reply = await client.ask("curve/save", slope=1.3)
+    assert reply["result"] == {"saved": True, "errors": {}}
+    await hass.async_block_till_done(wait_background_tasks=True)
+    page_saved = dict(entry.options)
+    assert stored_curve(entry) == (1.3, 0.0)
+    assert_refused(hass, await save(hass, flow_id))
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert dict(entry.options) == page_saved
+
+
+async def test_a_change_during_the_pages_save_is_not_saved_over(
+    rig: Rig, hass_ws_client: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """I19.7: a change stored while the page's own save runs — a rename the plugin follows, say
+    — is not saved over: the page says the settings changed meanwhile, nothing of its own is
+    saved, the journal names no page save, and no settings window stays open. Saved again, it
+    goes through."""
+    from custom_components.vtherm_smart_boiler import websocket_api
+
+    await start(rig)
+    hass, entry = rig.hass, rig.entry
+    client = await connect(hass, hass_ws_client)
+    meanwhile = {**entry.options, "level": "advanced"}
+    form_values = websocket_api._form_values
+
+    def values_then_a_change(schema: Any) -> dict[str, Any]:
+        hass.config_entries.async_update_entry(entry, options=meanwhile)
+        return form_values(schema)
+
+    monkeypatch.setattr(websocket_api, "_form_values", values_then_a_change)
+    reply = await client.ask("curve/save", slope=1.1)
+    assert reply["result"] == {"saved": False, "errors": {"base": "changed_meanwhile"}}
+    assert dict(entry.options) == meanwhile
+    assert hass.config_entries.options.async_progress() == []
+    journal = entry.runtime_data.journal
+    assert journal is None or journal._page_save is None
+    await hass.async_block_till_done(wait_background_tasks=True)
+    monkeypatch.setattr(websocket_api, "_form_values", form_values)
+    reply = await client.ask("curve/save", slope=1.1)
+    assert reply["result"] == {"saved": True, "errors": {}}
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert stored_curve(entry) == (1.1, 0.0)
+    assert entry.options["level"] == "advanced"
+
+
 async def test_only_an_administrator_saves_the_curve(
     rig: Rig, hass_ws_client: Any, hass_read_only_access_token: str
 ) -> None:
@@ -550,6 +612,27 @@ async def test_the_pace_is_saved_from_the_page_at_the_advanced_level(
     before = dict(rig.entry.options)
     reply = await client.ask("curve/save", ramp_k_per_min=0.8)
     assert reply["error"]["code"] == "not_available"
+    assert dict(rig.entry.options) == before
+    assert rig.hass.config_entries.options.async_progress() == []
+
+
+@pytest.mark.parametrize("key", ["slope", "shift", "ramp_k_per_min", "decision_interval_min"])
+@pytest.mark.parametrize("value", ["nan", "NaN", "inf", "-inf", "Infinity"])
+async def test_a_value_that_is_not_a_number_is_refused_by_its_field(
+    rig: Rig, hass_ws_client: Any, key: str, value: str
+) -> None:
+    """I19.10: the page sends "nan" or an infinite value for the slope, the shift, the ramp or
+    the decision interval: refused by that field as outside what the settings accept — never
+    "finish in the settings", where nothing would be left to finish. Nothing is saved and no
+    settings are left open."""
+    await start(rig)
+    client = await connect(rig.hass, hass_ws_client)
+    await _level(rig, "advanced")  # the ramp and the interval are the advanced level's
+    before = dict(rig.entry.options)
+    reply = await client.ask("curve/save", **{key: value})
+    assert reply["success"] is True
+    assert reply["result"] == {"saved": False, "errors": {key: "out_of_range"}}
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
     assert dict(rig.entry.options) == before
     assert rig.hass.config_entries.options.async_progress() == []
 

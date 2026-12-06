@@ -381,6 +381,29 @@ measured the criterion holding only with the comfort correction off
 (`research/2026-10-02-z3-starts-ratio.md`). The only addresses contacted are the instances'
 `TEST_HA_URL` and `TEST_HA_URL_N`.
 
+X1 (I19.12, `devenv/j4/device_files.py`) runs on instance 1: a negative scenario for the device
+files. While control holds the boiler, it puts a broken copy of the gateway's device file in
+place and restarts Home Assistant cleanly. A restart, not a reload: the plugin reads its device
+files once per run and keeps that read until Home Assistant restarts. X1 checks the repair issue
+naming `otgw.yaml`, the connection at monitoring only (the blocker `device_file_not_checked`), the
+boiler handed back at the stop and not taken again, and that "Control mode" keeps full control,
+waiting for the file — shown beside monitoring only, with its note on the device file — while a
+save keeps it and takes nothing. Then it puts the good file back, restarts again, and checks that
+the issue is gone and that control, back as it was left with full control, can be switched off
+and on again. What it needs on
+the test machine: SSH as the deploy uses it, and the instance's `TEST_HA_DIR` in
+`devenv/local.env` (without it X1 is not run). What it does there: in that directory, and only
+where the deploy's marker file is, it copies
+`custom_components/vtherm_smart_boiler/device_templates/otgw.yaml` to
+`custom_components/vtherm_smart_boiler/.j4-otgw.yaml.good`, outside the device files' folder, and
+writes the file again with one more line, `max_c: 90` under `min_c: 8` — a water limit the format
+does not have. At its end, also when it stops half-way, it puts the good copy back and, where the
+broken file was read, restarts Home Assistant on it. A good copy an earlier run left goes back
+first; a deploy removes it with the plugin's folder. Its tests
+(`tests/integration/test_j4_device_files.py`, `tests/test_j4_scenarios.py`) run X1 in-process and
+its commands in a local shell, on a copy of the files: X1 passes on the plugin, and fails where
+the check lets the broken file through.
+
 ### The starts criterion on four instances
 
 The criterion's four runs go side by side on instances 2 to 5, each deployed with

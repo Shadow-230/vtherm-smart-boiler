@@ -22,7 +22,15 @@ from custom_components.vtherm_smart_boiler.core.report import Cause
 from custom_components.vtherm_smart_boiler.core.series import Series
 from custom_components.vtherm_smart_boiler.core.signal_check import OutdoorStatus
 from custom_components.vtherm_smart_boiler.core.signals import Signal
-from sim.simulator import DAY, DhwSchedule, Scenario, daily_cycle, entered_parameters, simulate
+from sim.simulator import (
+    DAY,
+    HOUR,
+    DhwSchedule,
+    Scenario,
+    daily_cycle,
+    entered_parameters,
+    simulate,
+)
 
 MEANS = [8.0, 6.0, 4.0, 2.0, 5.0, 7.0, 3.0, 1.0, 0.0]
 # Pressure is compared only on cold water, which a cold day does not have: the trends are
@@ -134,3 +142,66 @@ def test_a_non_condensing_boiler_gets_no_flue_gas_trend() -> None:
     result = analyse(history, params, options, now, days)
     assert AlarmKind.FLUE_GAS_RISING not in result.trends
     assert AlarmKind.PRESSURE_FALLING in result.trends
+
+
+@pytest.mark.parametrize("means", [MEANS, MILD], ids=["cold", "mild"])
+def test_a_healthy_installation_never_raises_the_plausibility_warnings(
+    means: list[float],
+) -> None:
+    """I19.11: on every day of a simulated week, with the weather entity and without it, the
+    flow stays the right way round and the outdoor sensor reads like outdoors — each judged,
+    not passed for want of data."""
+    history, params, _now, _days = simulated_week(means)
+    for day in range(2, len(means) + 1):
+        result = analyse(history, params, MonitorOptions(), day * DAY)
+        assert result.swap is not None
+        assert result.swap.judged_s > HOUR, day
+        assert result.swap.swapped_s == 0.0, day  # the return never above the flow
+        assert result.indoor is not None
+        assert result.indoor.indoor is False, day
+    history.weather = Series()
+    result = analyse(history, params, MonitorOptions(), len(means) * DAY)
+    assert result.indoor is not None
+    assert result.indoor.indoor is False
+
+
+def test_swapped_flow_and_return_are_found() -> None:
+    """I19.11: the same week with the two entities swapped."""
+    history, params, now, _days = simulated_week()
+    flow, back = history.signal(Signal.FLOW), history.signal(Signal.RETURN)
+    history.signals[Signal.FLOW], history.signals[Signal.RETURN] = back, flow
+    result = analyse(history, params, MonitorOptions(), now)
+    assert result.swap is not None
+    assert result.swap.swapped
+    assert not result.swap.broken
+
+
+@pytest.mark.parametrize("weather", [True, False], ids=["weather", "no_weather"])
+def test_a_room_thermometer_picked_as_outdoor_is_found(weather: bool) -> None:
+    """I19.11: a room's own thermometer as the outdoor sensor — against the weather entity
+    where there is one, by the house's call for heat where there is none."""
+    history, params, now, _days = simulated_week()
+    room = next(iter(history.zones.values()))
+    history.signals[Signal.OUTDOOR] = room.temperature
+    if not weather:
+        history.weather = Series()
+    result = analyse(history, params, MonitorOptions(), now)
+    assert result.indoor is not None
+    assert result.indoor.indoor is True
+    assert result.indoor.by_weather is weather
+
+
+def test_without_their_signals_the_plausibility_checks_are_not_made() -> None:
+    boiler = BOILERS["condensing_small"]
+    scenario = Scenario(
+        boiler,
+        HOUSES["well_insulated"],
+        radiator_zones(),
+        daily_cycle([5.0, 5.0]),
+        days=2,
+        signals=frozenset({Signal.FLAME, Signal.FLOW}),
+    )
+    history = simulate(scenario).history
+    result = analyse(history, entered_parameters(boiler), MonitorOptions(), 2 * DAY)
+    assert result.swap is None
+    assert result.indoor is None

@@ -7,6 +7,7 @@ from __future__ import annotations
 import pytest
 
 from custom_components.vtherm_smart_boiler.core.heat_now import (
+    AHEAD_S,
     CONFIRM_WAIT_S,
     COOLDOWN_S,
     DEFAULT_DIFFERENCE_K,
@@ -28,6 +29,7 @@ from custom_components.vtherm_smart_boiler.core.heat_now import (
     Shown,
     back,
     cooldown_until,
+    far_ahead,
     grid_up,
     limit_until,
     next_look_in,
@@ -232,6 +234,19 @@ def test_runs_count_over_24_hours_through_a_clock_set_back() -> None:
     assert recent_runs(runs, T) == (T - 23 * H, T - 1 * H, T + 2 * H)
     assert runs_left(runs, T) == RUNS_PER_DAY - 3
     assert runs_left((T,) * 7, T) == 0
+
+
+def test_a_stored_time_more_than_a_day_ahead_is_impossible() -> None:
+    """I19.9: a run's start or end stored more than a day after now comes from a clock that ran
+    ahead and came back — it would refuse "heat now" until then; up to a day ahead is a clock
+    set back, kept and counted (above)."""
+    assert AHEAD_S == WINDOW_S
+    assert not far_ahead(T + 2 * H, T)
+    assert not far_ahead(T + AHEAD_S, T)  # exactly a day ahead: kept
+    assert far_ahead(T + AHEAD_S + 1, T)
+    assert far_ahead(T + 365 * 24 * H, T)
+    assert not far_ahead(T, T)
+    assert not far_ahead(T - 400 * 24 * H, T)  # long past: the window leaves it out itself
 
 
 def test_what_the_control_shows() -> None:

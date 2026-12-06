@@ -29,7 +29,9 @@ burn put right, its evidence, the starts and the zones that cannot call (the own
 the full J4 on `qas` 9924a54 (the owner's decision of 2026-12-03), in
 [`plan-0.2-i17.md`][plan-0.2-i17], listed there too; step I18, time ranges on the Burner tab
 and the Overview (the owner's decisions of 2026-12-05), in [`plan-0.2-i18.md`][plan-0.2-i18],
-listed there too, built beside the device templates; the device
+listed there too, built beside the device templates; step I19, wrong, missing and mixed-up input
+everywhere (the owner, 2026-12-05/06), in [`plan-0.2-i19.md`][plan-0.2-i19], listed there too;
+the device
 templates (the owner's decisions of 2026-11-22 and 2026-11-30), after the current changes that rest
 the plugin's values on published evidence and before 0.3, in
 [`plan-device-templates-2.md`][plan-device-templates-2] — it replaces
@@ -56,6 +58,7 @@ go; the first published version is a beta, 0.2.3-beta.1, a GitHub pre-release; l
 [plan-0.2-i16]: docs/en/development/plans/plan-0.2-i16.md
 [plan-0.2-i17]: docs/en/development/plans/plan-0.2-i17.md
 [plan-0.2-i18]: docs/en/development/plans/plan-0.2-i18.md
+[plan-0.2-i19]: docs/en/development/plans/plan-0.2-i19.md
 [plan-device-templates]: docs/en/development/plans/plan-device-templates.md
 [plan-device-templates-2]: docs/en/development/plans/plan-device-templates-2.md
 [plan-0.2.1]: docs/en/development/plans/plan-0.2.1.md
@@ -237,6 +240,13 @@ Each topic lives only in its file; do not copy it here.
 - Use the Explore subagent for repository searches.
 - Read large files in parts (offset and limit, `sed -n`): the harness saves oversized tool
   output outside the project.
+- **Negative tests at every input boundary** (the owner, 2026-12-05/06, `plan-0.2-i19.md`): every
+  place data enters the plugin — device files, the forms, stored options and stores, entity
+  readings and MQTT payloads, VT's data, the services, the page's commands and the page — has tests
+  for wrong (type, range, unit, NaN), missing (absent, unavailable, empty, stale) and mixed-up
+  (swapped, duplicated, contradictory) input. Where control is involved, each asserts the outcome
+  at control's level: nothing wrong written to the boiler, a blocker or a hand-back where needed, a
+  clear message, no crash. New code adds them with its change.
 - Once code exists: start changes in `core/` with a test; before a commit run through
   `scripts/env.sh`, as CI does: the core tests without Home Assistant
   (`python -m pytest -q -p no:homeassistant --disable-socket --allow-unix-socket tests/core`),

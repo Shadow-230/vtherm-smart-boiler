@@ -708,6 +708,81 @@ async def test_stale_data_stops_writes_and_hands_back_after_five_minutes(rig: Ri
     assert ("setpoint", EXPECTED) in rig.gateway.calls[resumed:]  # control resumes with data
 
 
+# I19.10: states that are no reading, each as an entity can show it — set once and left, as a
+# source that reports only on change leaves it. "unavailable" first: the others behave as it does.
+NO_READING = [
+    ("unavailable", "°C"),
+    ("unknown", "°C"),
+    ("abc", "°C"),
+    ("", "°C"),
+    ("35.0", "%"),  # a unit that is no temperature
+]
+
+
+async def _refresh_with(rig: Rig, signal: Signal, state: str, unit: str) -> None:
+    """``signal``'s entity shows ``state`` from now on, and the monitor refreshes in full."""
+    attributes = {"unit_of_measurement": unit} if signal is not Signal.FLAME else {}
+    rig.hass.states.async_set(rig.boiler.entity(signal), state, attributes)
+    assert rig.entry is not None
+    await rig.entry.runtime_data.async_refresh()
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+
+
+@pytest.mark.parametrize(
+    ("signal", "state", "unit"),
+    [
+        *[(Signal.FLOW, state, unit) for state, unit in NO_READING],
+        (Signal.FLOW, "150", "°C"),  # past the flow's plausible range
+        (Signal.FLOW, "-50", "°C"),
+        *[(Signal.FLAME, state, "") for state, _unit in NO_READING[:4]],
+    ],
+    ids=str,
+)
+async def test_a_boiler_link_signal_that_is_no_reading_is_as_unavailable(
+    rig: Rig, signal: Signal, state: str, unit: str
+) -> None:
+    """I19.10: the flow or the flame shows text, nothing, a value past its range or a unit that
+    is no temperature, through a full refresh and the control steps: nothing crashes, and it is
+    taken as unavailable — nothing written, after five minutes the hand-back and the alarm."""
+    await start(rig)
+    await rig.switch(True)
+    if signal is Signal.FLOW:
+        rig.flow_reported = False
+    else:
+        rig.flame_reported = False
+    await _refresh_with(rig, signal, state, unit)
+    count = len(rig.gateway.calls)
+    await rig.advance(240)
+    assert rig.gateway.calls[count:] == []  # no keep-alive: the gateway's override lapses
+    assert rig.state("sensor", "control_state").state == "waiting_data"
+    assert link_alarm(rig) == "off"
+    await rig.advance(70)
+    assert rig.gateway.calls[count:] == HAND_BACK
+    assert rig.state("sensor", "control_state").state == "handed_back"
+    assert link_alarm(rig) == "on"
+
+
+@pytest.mark.parametrize(("state", "unit"), NO_READING, ids=str)
+async def test_an_outdoor_state_that_is_no_reading_is_as_unavailable(
+    rig: Rig, state: str, unit: str
+) -> None:
+    """I19.10: the outdoor sensor shows text, nothing or a unit that is no temperature, through a
+    full refresh and the control steps: nothing crashes, and it is taken as unavailable — the
+    curve holds its last value, the water stays as it was, nothing is handed back."""
+    await start(rig)
+    await rig.switch(True)
+    await rig.advance(60)
+    rig.outdoor_reported = False
+    await _refresh_with(rig, Signal.OUTDOOR, state, unit)
+    await rig.advance(400)
+    control_state = rig.state("sensor", "control_state")
+    assert control_state.state == "heating"
+    assert "outdoor_held" in control_state.attributes["reasons"]
+    assert control_state.attributes["outdoor_source"] == "held"
+    assert set(rig.gateway.setpoints()) == {EXPECTED}
+    assert ("setpoint", 0.0) not in rig.gateway.calls
+
+
 async def test_vt_stopped_acts_through_the_zones(rig: Rig) -> None:
     """VT applies "Stopped" to its zones; the plugin only sees them stop calling: heating off,
     no hand-back; back to Auto, heating follows the zones again."""
@@ -2016,6 +2091,103 @@ async def test_without_ems_esp_a_setpoint_alone_stays_blocked(
         await rig.switch(True)
     assert err.value.translation_key == "blocked_no_heating_switch"
     assert number.writes == []
+
+
+@dataclass
+class FakeBroker:
+    """Home Assistant's MQTT subscription as the plugin's report times use it (I19.4): each
+    topic's callbacks, handed a message as MQTT hands one over — the payload in bytes, as asked
+    (``encoding=None``)."""
+
+    callbacks: dict[str, list[Callable[[Any], None]]] = field(default_factory=dict)
+
+    async def subscribe(
+        self,
+        _hass: HomeAssistant,
+        topic: str,
+        heard: Callable[[Any], None],
+        qos: int = 0,
+        encoding: str | None = "utf-8",
+    ) -> Callable[[], None]:
+        assert encoding is None  # the payload is judged whole, UTF-8 included
+        self.callbacks.setdefault(topic, []).append(heard)
+        return lambda: self.callbacks[topic].remove(heard)
+
+    def send(self, topic: str, payload: bytes) -> None:
+        from homeassistant.components.mqtt.models import ReceiveMessage
+
+        message = ReceiveMessage(topic, payload, 0, False, topic, 0.0)
+        for heard in list(self.callbacks.get(topic, ())):
+            heard(message)
+
+
+@pytest.mark.parametrize("with_field", [True, False])
+async def test_a_flow_frozen_in_ems_esp_messages_without_its_field_goes_stale_and_hands_back(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, with_field: bool
+) -> None:
+    """I19.4: EMS-ESP keeps sending its boiler data every 10 s, and Home Assistant writes its
+    MQTT flow entity only on a change. The flow earns its freshness limit from the messages that
+    hold ``curflowtemp``. When the messages go on without that field — the flow frozen in Home
+    Assistant — its age runs: it goes stale after its limit, control writes nothing more, and
+    after five more minutes it hands back. With the field still there, control goes on."""
+    from homeassistant.components import mqtt
+
+    broker = FakeBroker()
+    monkeypatch.setattr(mqtt, "async_subscribe", broker.subscribe)
+    hass = rig.hass
+    registry = er.async_get(hass)
+    flow = registry.async_get_or_create(
+        "sensor", "mqtt", "ems-esp-curflowtemp", suggested_object_id="ems_flow"
+    ).entity_id
+    hass.states.async_set(flow, "35.0", {"unit_of_measurement": "°C"})
+    number = FakeNumber(hass)
+    number.register()
+    ems_esp = {
+        "write_path": "entity",
+        "setpoint_entity": number.entity_id,
+        "write_type": "expiring",
+        "hand_back": "timeout",
+        "confirmed_entity": number.entity_id,
+        "topology": "virtual",
+    }
+    entry_options = options(rig.zones, **ems_esp)
+    entry_options["signals"]["flow"] = flow
+    entry_options["boiler"] |= {
+        "connection": "ems_esp",
+        "control_mode": "full",
+        "ems_esp_base": "ems-esp",
+    }
+    await set_up(rig, add_entry(rig, entry_options))
+    assert rig.entry is not None
+    coordinator = rig.entry.runtime_data
+
+    assert set(broker.callbacks) == {"ems-esp/boiler_data", "ems-esp/boiler_data_dhw"}
+
+    async def boiler_data(seconds: float, message: dict[str, Any]) -> None:
+        for _ in range(int(seconds // 10)):
+            broker.send("ems-esp/boiler_data", json.dumps(message).encode())
+            await rig.advance(10)
+
+    await boiler_data(120, {"burngas": "off", "curflowtemp": 35.0, "rettemp": 30.0})
+    assert coordinator.max_age(Signal.FLOW) == 600.0  # earned from EMS-ESP's own repeats
+    await rig.switch(True)
+    assert number.writes[-1] == EXPECTED
+    later = {"burngas": "off", "rettemp": 30.0} | ({"curflowtemp": 35.0} if with_field else {})
+    await boiler_data(540, later)
+    assert rig.state("sensor", "control_state").state == "heating"
+    await boiler_data(120, later)  # the flow's last report is now over 600 s old without it
+    stopped = len(number.writes)
+    await boiler_data(180, later)
+    if with_field:
+        assert len(number.writes) > stopped  # still kept alive
+        assert rig.state("sensor", "control_state").state == "heating"
+        await boiler_data(180, later)
+        assert rig.state("sensor", "control_state").state == "heating"
+    else:
+        assert len(number.writes) == stopped  # nothing written on stale data
+        assert rig.state("sensor", "control_state").state == "waiting_data"
+        await boiler_data(180, later)  # five minutes without a fresh flow: the hand-back
+        assert rig.state("sensor", "control_state").state == "handed_back"
 
 
 async def test_mqtt_path_calls_only_its_publish(mqtt_rig: Rig, mqtt_client_mock: Any) -> None:
@@ -3807,6 +3979,42 @@ async def test_a_failed_outdoor_sensor_is_not_a_lost_link(rig: Rig) -> None:
     assert rig.state("sensor", "control_state").attributes["outdoor_source"] == "sensor"
 
 
+@pytest.mark.parametrize("reading", [80.0, -80.0], ids=["80C", "minus_80C"])
+async def test_an_outdoor_reading_past_its_bounds_never_reaches_the_curve(
+    rig: Rig, reading: float
+) -> None:
+    """I19.10: a broken or sunlit outdoor sensor reads 80 °C (or −80 °C), past its plausible
+    range: it is taken as no reading, as if the sensor were unavailable. The curve holds the
+    last good value, then falls back to the cold day — never a warm curve (a cold house), never
+    the wild cold reading. Nothing is handed back, and the user is told."""
+    await start(rig)
+    await rig.switch(True)
+    await rig.advance(60)
+    assert set(rig.gateway.setpoints()) == {EXPECTED}  # with its keep-alive
+
+    def control_state() -> State:
+        return rig.state("sensor", "control_state")
+
+    rig.outdoor = reading
+    await rig.advance(400)
+    assert control_state().state == "heating"
+    assert "outdoor_held" in control_state().attributes["reasons"]
+    assert control_state().attributes["outdoor_source"] == "held"
+    assert control_state().attributes["curve_outdoor"] == OUTDOOR
+    assert set(rig.gateway.setpoints()) == {EXPECTED}  # the water neither cooler nor warmer
+    await rig.advance(3 * 3600, step=60.0)
+    assert control_state().state == "fallback"
+    assert control_state().attributes["outdoor_source"] == "cold_day"
+    # The curve's own cold-day value (−15 °C), not the reading.
+    assert control_state().attributes["curve_outdoor"] is None
+    assert min(rig.gateway.setpoints()) == EXPECTED  # never cooler water than before
+    assert rig.gateway.setpoints()[-1] > EXPECTED
+    assert ("setpoint", 0.0) not in rig.gateway.calls  # no hand-back
+    issue = outdoor_lost_issue(rig)
+    assert issue is not None
+    assert issue.translation_key == "outdoor_lost_cold_day"
+
+
 async def test_without_an_outdoor_reading_the_last_days_mean_sets_the_water(rig: Rig) -> None:
     """The owner's answer (I14.11): the readings lost after hours of them, the last value held
     an hour, then the curve takes the time-weighted mean of the plugin's recorded readings
@@ -4107,6 +4315,41 @@ async def test_a_room_in_vts_safety_mode_does_not_raise_the_correction(rig: Rig)
     assert correction(rig) == 0.0  # trusted again, short for less than an hour (I13.3)
     await rig.advance(30 * 60, step=60)
     assert correction(rig) > 0.0
+
+
+async def test_a_saturated_room_reading_flat_still_counts_past_its_safety_delay(rig: Rig) -> None:
+    """I19.5, the owner's choice of 2026-12-06: a room flat below its setpoint on a fully open
+    valve — the water too cold for it — reads just like a frozen thermometer: a sensor that sends
+    only changes, VT's clock of its last measurement standing still. Past the thermostat's own
+    safety delay in VT (30 min) it is still counted: the critical zone, saturated, and the
+    comfort correction rising — it is the room that must raise the water. Only a warning names
+    it; a new reading clears it."""
+    entry = add_entry(rig, options(rig.zones, comfort_correction=True))
+    await set_up(rig, entry)
+    await rig.switch(True)
+    short_room(rig)
+    rig.zones.configure("living", safety_delay_min=30)
+    await rig.advance(20)  # measured since the plugin's start
+    living = rig.zones.thermostats["living"]
+    room = rig.zones.entities["living"]
+    living.measured = dt_util.utcnow()  # its reading stays flat from now on
+    assert rig.entry is not None
+    issue_id = f"thermometer_quiet_{rig.entry.entry_id}_{room}"
+    registry = ir.async_get(rig.hass)
+    await rig.advance(29 * 60, step=60)
+    assert registry.async_get_issue(DOMAIN, issue_id) is None
+    await rig.advance(2 * 60, step=60)
+    found = registry.async_get_issue(DOMAIN, issue_id)
+    assert found is not None
+    assert found.translation_placeholders == {"room": "fake living", "minutes": "30"}
+    await rig.advance(2 * 3600, step=60)
+    assert left_out(rig) == []
+    assert critical(rig).attributes["zone"] == room
+    assert critical(rig).attributes["saturated"]
+    assert correction(rig) > 0.0
+    living.measured = None  # VT measures it again
+    await rig.advance(60)
+    assert registry.async_get_issue(DOMAIN, issue_id) is None
 
 
 def critical(rig: Rig) -> State:
@@ -4555,9 +4798,62 @@ async def test_unreadable_control_data_still_restores_what_matters(
 async def test_control_data_that_cannot_be_read_hands_back(
     rig: Rig, hass_storage: dict[str, Any]
 ) -> None:
-    """P66: when whether the plugin held the boiler cannot be read, it is taken that it did."""
+    """P66: when whether the plugin held the boiler cannot be read, it is taken that it did.
+    I19.10: switched on after it, control writes as on any day."""
     await start_with_stored(rig, hass_storage, {"controlling": "maybe"})
     assert rig.gateway.calls == HAND_BACK  # made at setup
+    await rig.switch(True)
+    await rig.advance(30)
+    assert ("setpoint", EXPECTED) in rig.gateway.calls[len(HAND_BACK) :]
+
+
+async def test_impossible_stored_days_are_dropped_and_control_still_writes(
+    rig: Rig, hass_storage: dict[str, Any], caplog: pytest.LogCaptureFixture
+) -> None:
+    """I19.9: a main store mixing good day summaries with ones that cannot be true — dated a
+    month ahead, ending before they start, an hour long, a negative burn time, an endless time
+    known — and one that cannot be read: the good days are kept, the others dropped with one
+    warning naming each and why, and control takes the boiler and writes as usual."""
+    from dataclasses import replace
+
+    from custom_components.vtherm_smart_boiler.core.daily import DaySummary
+
+    day_s, endless = 86400.0, float("inf")
+    midnight = float(int(START.timestamp() // day_s * day_s))
+
+    def day(begin: float, **change: Any) -> DaySummary:
+        good = DaySummary(
+            begin, begin + day_s, day_s, 12, 10, 1, 7200.0, 36000.0, 3600.0, 7200.0,
+            8.5, None, 4.0, 60.0,
+        )  # fmt: skip
+        return replace(good, **change)
+
+    good = [day(midnight - k * day_s) for k in (1, 2, 3)]
+    bad = [
+        ("dated in the future", day(midnight + 30 * day_s)),
+        ("ends before it starts", day(midnight - 5 * day_s, end=midnight - 6 * day_s)),
+        ("not a day long", day(midnight - 6 * day_s, end=midnight - 6 * day_s + 3600.0)),
+        ("negative or not a number: burn_s", day(midnight - 7 * day_s, burn_s=-1.0)),
+        ("negative or not a number: observed_s", day(midnight - 8 * day_s, observed_s=endless)),
+    ]  # fmt: skip
+    days = {str(int(d.start)): d.to_dict() for d in [*good, *(d for _, d in bad)]}
+    days["unreadable"] = {"start": "x"}
+    entry = MockConfigEntry(domain=DOMAIN, title="Boiler", data={}, options=options(rig.zones))
+    entry.add_to_hass(rig.hass)
+    seed_stores(hass_storage, entry, {"enabled": True}, daily=days)
+    with caplog.at_level(logging.WARNING):
+        await set_up(rig, entry)
+    kept = entry.runtime_data.daily
+    assert all(kept.get(d.start) == d for d in good)
+    assert not any(d.start in kept for _, d in bad)
+    warned = [r.getMessage() for r in caplog.records if "cannot be true" in r.getMessage()]
+    assert len(warned) == 1
+    for why, d in bad:
+        assert f"{int(d.start)} ({why})" in warned[0]
+    assert _logged(caplog, logging.WARNING, "unreadable stored day summary") == 1
+    await rig.advance(20)
+    assert rig.gateway.setpoints()[-1] == EXPECTED
+    assert rig.state("sensor", "control_state").state == "heating"
 
 
 # --- V1: the control store (P-01, P-04, P-58) ---------------------------------------------------
@@ -4669,6 +4965,115 @@ async def _corrupt_store_file_hands_back_first(rig: Rig, storage: Path) -> None:
     assert rig.gateway.calls == HAND_BACK
     assert issue(rig, "control_state_unreadable") is None  # SB-39: the hand-back confirmed
     assert entry.runtime_data.monitoring_since == entry.created_at.timestamp()
+    # I19.10: switched on again, control writes as on any day.
+    await rig.switch(True)
+    await rig.advance(30)
+    assert ("setpoint", EXPECTED) in rig.gateway.calls[len(HAND_BACK) :]
+
+
+def whole_days(first: float, count: int) -> dict[str, dict[str, Any]]:
+    """Day summaries as the entry store keeps them, one a day from ``first``."""
+    from custom_components.vtherm_smart_boiler.core.daily import DaySummary
+
+    days = {}
+    for d in range(count):
+        begin = first + d * 86400.0
+        day = DaySummary(
+            begin, begin + 86400.0, 86400.0, 12, 10, 1, 7200.0, 36000.0, 3600.0, 7200.0, 8.5, None
+        )
+        days[str(int(begin))] = day.to_dict()
+    return days
+
+
+@pytest.mark.parametrize(
+    "damage", ["broken_days", "daily_not_a_mapping", "broken_fields", "not_a_mapping"]
+)
+async def test_a_damaged_entry_store_keeps_what_it_can_and_control_still_writes(
+    rig: Rig, damage: str
+) -> None:
+    """I19.10: the entry store damaged — days that cannot be read among good ones, "daily" not a
+    mapping, other fields broken, or the whole store of another shape. The entry loads, every
+    good day is kept and none of the broken ones; switched on, control writes the curve's
+    setpoint as on any day."""
+    entry = add_entry(rig, options(rig.zones))
+    first = float(int(START.timestamp() - 5 * 86400))
+    good = whole_days(first, 3)
+    broken_start = first - 86400.0
+    unreadable_day = whole_days(broken_start, 1)[str(int(broken_start))] | {
+        "outdoor_s": [[1, 2, 3]]
+    }
+    data: Any = {"monitoring_since": 0.0, "control": {}, "control_store": 1}
+    if damage == "broken_days":
+        data["daily"] = good | {
+            "a": {"start": "yesterday"},
+            "b": "not a day",
+            "c": None,
+            "d": [1, 2],
+            "e": {key: value for key, value in unreadable_day.items() if key != "starts"},
+            "f": unreadable_day,
+        }
+    elif damage == "daily_not_a_mapping":
+        data["daily"] = ["not", "a", "mapping"]
+    elif damage == "broken_fields":
+        data |= {"monitoring_since": "long ago", "measured": ["not", "a", "mapping"], "daily": 3}
+    else:
+        data = ["not", "a", "mapping"]
+    key = main_key(entry)
+    rig.storage[key] = {"version": 1, "key": key, "data": data}
+    await set_up(rig, entry)
+    assert entry.state is ConfigEntryState.LOADED
+    kept = {float(start) for start in good} if damage == "broken_days" else set()
+    assert set(entry.runtime_data.daily) == kept
+    await rig.switch(True)
+    await rig.advance(30)
+    assert rig.state("sensor", "control_state").state == "heating"
+    assert ("setpoint", EXPECTED) in rig.gateway.calls
+    assert ("setpoint", 0.0) not in rig.gateway.calls  # nothing to hand back
+
+
+@pytest.mark.parametrize("store", ["alive", "journal", "rooms", "heat_now", "history"])
+async def test_a_store_beside_control_that_cannot_be_read_stops_no_control(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, store: str
+) -> None:
+    """I19.10: each of the plugin's other stores — the last run's record, the journal, the
+    rooms' series, "heat now"'s record, the history's copy — fails to load (a read error, an
+    unsupported version). The entry loads; switched on, control writes the curve's setpoint as
+    on any day, and nothing is handed back."""
+    from homeassistant.helpers.storage import Store
+
+    from custom_components.vtherm_smart_boiler import const
+
+    entry = add_entry(rig, options(rig.zones))
+    broken = getattr(const, f"{store}_store_key")(entry.entry_id)
+    original = Store.async_load
+    asked: list[str] = []
+
+    async def load(self: Store[Any]) -> Any:
+        asked.append(self.key)
+        if self.key == broken:
+            raise ValueError("damaged")
+        return await original(self)
+
+    monkeypatch.setattr(Store, "async_load", load)
+    if store == "history":  # the copy is read only where the recorder runs: its stand-in
+        from custom_components.vtherm_smart_boiler import coordinator as coordinator_module
+
+        from .test_history_copy import Recorder
+
+        recorder = Recorder(rig.hass, rig.boiler)
+        monkeypatch.setattr(coordinator_module, "_recorder", lambda _hass: recorder)
+        monkeypatch.setattr(
+            coordinator_module, "_significant_states", lambda: recorder.significant_states
+        )
+        rig.hass.config.components.add("recorder")
+    await set_up(rig, entry)
+    assert entry.state is ConfigEntryState.LOADED
+    await rig.switch(True)
+    await rig.advance(30)
+    assert broken in asked  # the store was read, and failed
+    assert rig.state("sensor", "control_state").state == "heating"
+    assert ("setpoint", EXPECTED) in rig.gateway.calls
+    assert ("setpoint", 0.0) not in rig.gateway.calls
 
 
 @pytest.mark.parametrize("main_left", [True, False], ids=["control_store_lost", "both_lost"])
@@ -11138,6 +11543,50 @@ async def test_a_circuit_run_by_other_automation_asks_through_its_entity(rig: Ri
     assert [call for call in rig.gateway.calls if call[0] == "ch"][-1] == ("ch", False)
 
 
+async def test_a_circuit_asking_for_over_a_day_is_warned_and_still_heated_for(rig: Rig) -> None:
+    """I19.5: a circuit's request entity on for over 24 h without a break — an automation that
+    never turns it off. A warning names the circuit and its entity; control does not change —
+    heating stays on for it, the water at its need. Off once, the warning goes and heating
+    stops."""
+    rig.zones.set("living", hvac_action="idle", valve_open_percent=0, on_percent=0.0)
+    rig.hass.states.async_set(FLOOR_ASKS, "on", {"friendly_name": "Floor asks"})
+    floor = {
+        "id": "floor",
+        "name": "Floor",
+        "control": "separate",
+        "max_flow": 45,
+        "request_entity": FLOOR_ASKS,
+        "needed_temperature": 60,
+    }
+    entry_options = with_circuit(rig, {}) | {
+        "zones": [{"entity_id": rig.zones.entities["living"], "circuit": "main"}]
+    }
+    entry_options["circuits"].append(floor)
+    await set_up(rig, add_entry(rig, entry_options))
+    assert rig.entry is not None
+    issue_id = f"circuit_request_stuck_{rig.entry.entry_id}"
+    registry = ir.async_get(rig.hass)
+    await rig.switch(True)
+    rig.flame, rig.flow = True, 60.0  # the boiler heats for it
+    await rig.advance(23 * 3600, step=600)
+    assert registry.async_get_issue(DOMAIN, issue_id) is None
+    await rig.advance(3600 + 600, step=600)  # 24 h 10 min
+    found = registry.async_get_issue(DOMAIN, issue_id)
+    assert found is not None
+    assert found.translation_placeholders == {
+        "circuits": f"Floor: Floor asks ({FLOOR_ASKS})",
+        "hours": "24",
+    }
+    state = rig.state("sensor", "control_state")
+    assert state.state == "heating"  # control unchanged: it still heats for the circuit
+    assert "circuit_asks" in state.attributes["reasons"]
+    assert rig.gateway.setpoints()[-1] == 60.0
+    rig.hass.states.async_set(FLOOR_ASKS, "off", {"friendly_name": "Floor asks"})
+    await rig.advance(60)
+    assert registry.async_get_issue(DOMAIN, issue_id) is None
+    assert rig.state("sensor", "control_state").state == "idle"
+
+
 async def test_a_circuit_asking_while_control_runs_rises_to_its_need_exactly(rig: Rig) -> None:
     """F14 (J4 of 2026-10-14, E7): control on and idle, then a circuit run by other automation
     asks — the water rises at the ramp's 1 K/min from the idle setpoint and ends on its need
@@ -11411,6 +11860,149 @@ async def test_an_entity_writer_refuses_one_switch_in_two_roles(
         "hand_back_switch_is_heating_switch"
         in (rig.state("binary_sensor", "control").attributes["blockers"])
     )
+
+
+HOT_WATER_CLASH = "control_entity_is_hot_water_control"
+
+
+@pytest.mark.usefixtures("low_setpoint_off")
+async def test_a_hot_water_control_in_control_blocks_it_and_writes_nothing(rig: Rig) -> None:
+    """I19.2 (mixed up): stored options where the heating target is also hot water's setpoint
+    entity — a hand edit, or saved before the form checked both ways. The blocker, "Control on"
+    refused with its own text, and nothing written to the hot-water entity. Negative: hot
+    water's own entity blocks nothing, and control writes the heating setpoint."""
+    number = FakeNumber(rig.hass)
+    number.register()
+    entry_options = options(rig.zones, **held_entity(number))
+    entry_options["signals"]["dhw_setpoint_control"] = number.entity_id
+    await set_up(rig, add_entry(rig, entry_options))
+    await rig.advance(10)
+    assert HOT_WATER_CLASH in blockers(rig)
+    with pytest.raises(ServiceValidationError) as err:
+        await rig.switch(True)
+    assert err.value.translation_key == f"blocked_{HOT_WATER_CLASH}"
+    await rig.advance(300)
+    assert number.writes == []
+    assert rig.entry is not None
+    signals = dict(rig.entry.options["signals"]) | {"dhw_setpoint_control": "number.dhw_own"}
+    rig.hass.config_entries.async_update_entry(
+        rig.entry, options=dict(rig.entry.options) | {"signals": signals}
+    )
+    await rig.hass.async_block_till_done()
+    await rig.advance(10)
+    assert HOT_WATER_CLASH not in blockers(rig)
+    await rig.switch(True)
+    assert number.writes == [EXPECTED]
+
+
+@pytest.mark.usefixtures("low_setpoint_off")
+async def test_a_hidden_hot_water_control_blocks_nothing_until_hot_water_returns(
+    rig: Rig,
+) -> None:
+    """I19.2: a boiler type without hot water — its hot-water panel hidden, a hot-water control
+    stored from before used by nothing. It is not compared: no blocker, control runs and writes
+    the heating setpoint. The type switched back to one with hot water: the blocker returns and
+    control hands back."""
+    number = FakeNumber(rig.hass)
+    number.register()
+    entry_options = options(rig.zones, **held_entity(number))
+    entry_options["boiler"] = {"class": "flow_setpoint", "dhw": "none", "type": "single"}
+    entry_options["signals"]["dhw_setpoint_control"] = number.entity_id
+    await set_up(rig, add_entry(rig, entry_options))
+    await rig.advance(10)
+    assert HOT_WATER_CLASH not in blockers(rig)
+    await rig.switch(True)
+    assert number.writes == [EXPECTED]
+    assert rig.entry is not None
+    boiler = dict(rig.entry.options["boiler"]) | {"type": "combi", "dhw": "combi"}
+    rig.hass.config_entries.async_update_entry(
+        rig.entry, options=dict(rig.entry.options) | {"boiler": boiler}
+    )
+    await rig.hass.async_block_till_done()
+    await rig.advance(20)
+    assert HOT_WATER_CLASH in blockers(rig)
+    assert number.writes[-1] == 50.0  # the hand-back value
+
+
+async def test_a_hot_water_control_named_while_control_runs_hands_back(rig: Rig) -> None:
+    """I19.2: the clash brought by an edit while control holds the boiler — the gateway's
+    read-back named as hot water's setpoint entity: the blocker stops control through the safe
+    hand-back, and nothing more is written while it stands."""
+    await start(rig)
+    await rig.switch(True)
+    await rig.advance(20)
+    assert rig.gateway.setpoints() == [EXPECTED]
+    assert rig.entry is not None
+    signals = dict(rig.entry.options["signals"]) | {"dhw_setpoint_control": CONFIRMED}
+    rig.hass.config_entries.async_update_entry(
+        rig.entry, options=dict(rig.entry.options) | {"signals": signals}
+    )
+    await rig.hass.async_block_till_done()
+    await rig.advance(20)
+    assert HOT_WATER_CLASH in blockers(rig)
+    assert rig.gateway.calls[-3:] == HAND_BACK
+    count = len(rig.gateway.calls)
+    await rig.advance(300)
+    assert len(rig.gateway.calls) == count
+
+
+READ_BACK_CLASH = "read_back_in_another_role"
+
+
+def read_back_named(entry_options: dict[str, Any], where: str) -> dict[str, Any]:
+    """The options with the gateway's read-back also named elsewhere: as the straight circuit's
+    flow sensor, or as one of VT's thresholds."""
+    if where == "circuit_flow":
+        return entry_options | {"circuits": [STRAIGHT_CIRCUIT | {"flow_entity": CONFIRMED}]}
+    control = entry_options["control"] | {"vt_power_threshold_entity": CONFIRMED}
+    return entry_options | {"control": control}
+
+
+@pytest.mark.parametrize("where", ["circuit_flow", "vt_threshold"])
+async def test_a_read_back_named_elsewhere_blocks_control_and_writes_nothing(
+    rig: Rig, where: str
+) -> None:
+    """I19.6 (mixed up): stored options where the gateway's read-back is also a circuit's flow
+    sensor, or one of VT's thresholds — a hand edit, or saved before the forms checked it. A
+    hand-back would read the circuit's water, or VT's number, as the boiler's setpoint. The
+    blocker; "Control on" refused with its own text; nothing written to the boiler. Negative:
+    with the read-back named only as itself, control writes."""
+    await set_up(rig, add_entry(rig, read_back_named(options(rig.zones), where)))
+    await rig.advance(10)
+    assert READ_BACK_CLASH in blockers(rig)
+    with pytest.raises(ServiceValidationError) as err:
+        await rig.switch(True)
+    assert err.value.translation_key == f"blocked_{READ_BACK_CLASH}"
+    await rig.advance(300)
+    assert rig.gateway.setpoints() == []
+    assert rig.entry is not None
+    rig.hass.config_entries.async_update_entry(rig.entry, options=options(rig.zones))
+    await rig.hass.async_block_till_done()
+    await rig.advance(10)
+    assert READ_BACK_CLASH not in blockers(rig)
+    await rig.switch(True)
+    await rig.advance(20)
+    assert rig.gateway.setpoints() == [EXPECTED]
+
+
+async def test_a_read_back_named_elsewhere_while_control_runs_hands_back(rig: Rig) -> None:
+    """I19.6: the clash brought by an edit while control holds the boiler — the gateway's
+    read-back named as the circuit's flow sensor: the blocker stops control through the safe
+    hand-back, and nothing more is written while it stands."""
+    await start(rig)
+    await rig.switch(True)
+    await rig.advance(20)
+    assert rig.gateway.setpoints() == [EXPECTED]
+    assert rig.entry is not None
+    clash = read_back_named(dict(rig.entry.options), "circuit_flow")
+    rig.hass.config_entries.async_update_entry(rig.entry, options=clash)
+    await rig.hass.async_block_till_done()
+    await rig.advance(20)
+    assert READ_BACK_CLASH in blockers(rig)
+    assert rig.gateway.calls[-3:] == HAND_BACK
+    count = len(rig.gateway.calls)
+    await rig.advance(300)
+    assert len(rig.gateway.calls) == count
 
 
 # --- X6: the thermostat terminals, the OTGW's CH= held, the wall thermostat, the lowest water
@@ -14000,13 +14592,13 @@ def test_an_outdoor_state_stored_before_i14_11_reads_as_the_cold_day() -> None:
 
 # --- T4 of the device templates: a connection no checked device file gives monitors only -------
 
-GATEWAY_FILE_CASES = ("broken", "missing", "given_twice", "not_read")
+GATEWAY_FILE_CASES = ("broken", "missing", "given_twice", "not_read", "empty")
 
 
 def gateway_file_fails(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, case: str) -> None:
     """The run reads device files of which no checked one gives the OpenTherm Gateway's route:
     its file fails its check, is missing, or a second file gives the same route — or the read
-    itself fails."""
+    itself fails, or the folder holds no file at all (an update stopped halfway, I19.10)."""
     from custom_components.vtherm_smart_boiler import device_template_loader as loader
 
     if case == "not_read":
@@ -14020,6 +14612,8 @@ def gateway_file_fails(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, case: st
     folder.mkdir()
     for path in loader.FOLDER.glob("*.yaml"):
         text = path.read_text(encoding="utf-8")
+        if case == "empty":
+            continue
         if path.name == "otgw.yaml":
             if case == "missing":
                 continue
@@ -14057,7 +14651,7 @@ async def test_a_connection_no_checked_file_gives_refuses_control_on(
     """T4: no checked device file gives the boiler's connection — control is blocked with its
     own reason, switching it on is refused with that reason's text, and nothing is written; the
     monitor runs. A file that failed its check, or a read that failed, raises the repair issue
-    naming it; a missing file has none."""
+    naming it; a missing file, or an empty folder, the one naming the folder (I19.10)."""
     gateway_file_fails(monkeypatch, tmp_path, case)
     await set_up(rig, add_entry(rig, gateway_entry_options(rig)))
     await rig.advance(10)
@@ -14074,8 +14668,14 @@ async def test_a_connection_no_checked_file_gives_refuses_control_on(
         "missing": set(),
         "given_twice": {"otgw", "otgw_copy"},
         "not_read": {"device_templates"},
+        "empty": set(),
     }[case]
     assert template_issues(rig) == {f"device_template_invalid_{name}" for name in expected}
+    missing = ir.async_get(rig.hass).async_get_issue(DOMAIN, "device_templates_missing")
+    assert (missing is not None) is (case in ("missing", "empty"))
+    if missing is not None:
+        assert missing.translation_placeholders is not None
+        assert "opentherm_gw" in missing.translation_placeholders["connections"].split(", ")
 
 
 async def test_the_shipped_files_let_control_start(rig: Rig) -> None:
@@ -14086,6 +14686,49 @@ async def test_the_shipped_files_let_control_start(rig: Rig) -> None:
     assert blockers(rig) == []
     assert rig.gateway.setpoints()[:1] == [EXPECTED]
     assert template_issues(rig) == set()
+
+
+async def test_a_read_that_failed_is_kept_for_the_run(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """I19.8: the device files could not be read at the setup, then could be — a form opened
+    later in the run. The run keeps "nothing read": the entry set up without the files stays at
+    monitoring only, its blocker stays, switching control on is refused, and nothing is written
+    while a zone calls and stops — never EMS-ESP's "off" as the stored option, taken without its
+    file's 0 °C. The folder's repair issue stays."""
+    from custom_components.vtherm_smart_boiler import device_template_loader as loader
+
+    gateway_file_fails(monkeypatch, tmp_path, "not_read")
+    number = FakeNumber(rig.hass)
+    number.register()
+    ems_esp = {
+        "write_path": "entity",
+        "setpoint_entity": number.entity_id,
+        "write_type": "expiring",
+        "hand_back": "timeout",
+        "confirmed_entity": number.entity_id,
+        "topology": "virtual",
+    }
+    entry_options = options(rig.zones, **ems_esp)
+    entry_options["boiler"] |= {"connection": "ems_esp", "control_mode": "full"}
+    await set_up(rig, add_entry(rig, entry_options))
+    await rig.advance(10)
+    assert blockers(rig) == [DEVICE_FILE_NOT_CHECKED]
+    monkeypatch.undo()  # the files can be read now
+    assert rig.entry is not None
+    result = await rig.hass.config_entries.options.async_init(rig.entry.entry_id)
+    rig.hass.config_entries.options.async_abort(result["flow_id"])
+    assert await loader.async_read_device_files(rig.hass) is loader.NOTHING_READ
+    with pytest.raises(ServiceValidationError) as err:
+        await rig.switch(True)
+    assert err.value.translation_key == f"blocked_{DEVICE_FILE_NOT_CHECKED}"
+    await rig.advance(60)
+    rig.zones.set("living", hvac_action="idle", valve_open_percent=0, on_percent=0.0)
+    await rig.advance(130)
+    assert number.writes == []
+    assert blockers(rig) == [DEVICE_FILE_NOT_CHECKED]
+    assert rig.state("binary_sensor", "control").state == "off"
+    assert template_issues(rig) == {"device_template_invalid_device_templates"}
 
 
 @pytest.mark.parametrize("case", GATEWAY_FILE_CASES)

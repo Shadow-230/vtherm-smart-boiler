@@ -2,8 +2,9 @@
 ``docs/en/development/plans/plan-device-templates-2.md``).
 
 The simulator reads the file the plugin ships — never a copy of its values — and the plugin's own
-rules check it first (``core.device_template.problems``): a file the plugin refuses is refused
-here too. What it takes is what the device does with a write (``simulation.DeviceBehaviour``):
+check comes first, its schema and its rules (``device_template_loader.check_template``): a file
+the plugin refuses is refused here too, with the reason, whatever its shape (I19.10). What it
+takes is what the device does with a write (``simulation.DeviceBehaviour``):
 
 - the setpoint's write type: ``expiring`` lapses ``expires_after_s`` after the last write, as
   EMS-ESP's ``selflowtemp``; ``held`` is kept until the device restarts, then back at its initial
@@ -21,6 +22,7 @@ a device of the entity path. On a test instance the plugin and the simulator are
 
 from __future__ import annotations
 
+import importlib
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -30,8 +32,7 @@ from homeassistant.util.yaml import load_yaml_dict
 
 from custom_components.vtherm_smart_boiler.core.device_template import (
     OFF_BY_SETPOINT,
-    problems,
-    template_from,
+    DeviceTemplate,
 )
 
 from .simulation import DeviceBehaviour, WriteType
@@ -40,6 +41,10 @@ PLUGIN = "vtherm_smart_boiler"
 FOLDER = "device_templates"
 SUFFIX = ".yaml"
 ENTITY_TRANSPORT = "entity"
+# The plugin's loader, whose check — its schema, then its rules — a file must pass. Reached by
+# name at run time, as the fault injector reaches the plugin: the simulator's modules import only
+# the plugin's core (P55).
+LOADER = f"custom_components.{PLUGIN}.device_template_loader"
 # The setpoint's write types a device of the simulator may have: what control writes with.
 TAKEN_TYPES = {WriteType.EXPIRING.value: WriteType.EXPIRING, WriteType.HELD.value: WriteType.HELD}
 
@@ -85,12 +90,22 @@ def _seconds(value: object) -> float | None:
     return float(value)
 
 
-def behaviour_of(data: Mapping[str, Any], name: str) -> DeviceBehaviour:
-    """What the device in a file's ``data`` does with a write; ``name`` says which file."""
-    found = problems(data)
-    if found:
-        raise DeviceFileError(f"{name}: the plugin's rules refuse it: {found}")
-    template = template_from(data)
+def _checked(data: object, name: str) -> DeviceTemplate:
+    """The file as the plugin's loader checks it; what it refuses raises ``DeviceFileError``."""
+    loader: Any = importlib.import_module(LOADER)
+    try:
+        template: DeviceTemplate = loader.check_template(data, name)
+    except loader.TemplateError as err:
+        raise DeviceFileError(f"{name}: the plugin's rules refuse it: {err}") from err
+    return template
+
+
+def behaviour_of(data: object, name: str) -> DeviceBehaviour:
+    """What the device in a file's ``data`` does with a write; ``name`` says which file. The file
+    is checked as the plugin's loader checks it — its schema (the shape, the words, the fields
+    the format has), its ``id`` against ``name``, then the rules —, so whatever the plugin
+    refuses is refused here with the reason, never a crash (I19.10)."""
+    template = _checked(data, name)
     if not any(
         _map(route.get("transport")).get("type") == ENTITY_TRANSPORT for route in template.routes
     ):

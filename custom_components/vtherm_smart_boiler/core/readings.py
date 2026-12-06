@@ -105,7 +105,9 @@ class ZoneState:
     ``window_since``: since when that sensor has read on — its state's last change (I16.1);
     ``None`` where it does not, or VT names none. ``cycle_s``: the zone's cycle in seconds, VT's
     ``cycle_min`` in its ``entry_infos``; ``None`` where not known — the comfort correction's
-    pace then takes a cautious default (I13.3).
+    pace then takes a cautious default (I13.3). ``safety_delay_s``: the thermostat's safety delay
+    in VT, in seconds — VT's own default where its ``entry_infos`` give none —, for the warning
+    on a quiet thermometer only (I19.5, ``core.quiet_thermometer``); ``None`` where not read.
     """
 
     zone_id: str
@@ -124,6 +126,7 @@ class ZoneState:
     window_open: bool = False
     cycle_s: float | None = None
     window_since: float | None = None
+    safety_delay_s: float | None = None
 
     @property
     def deficit(self) -> float | None:

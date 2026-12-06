@@ -3,8 +3,8 @@
 // the monitor's own (vtherm_smart_boiler/burns); nothing is judged here. I18.4: the page's time
 // range, picked at the top — for one day or less, the burns and the tiles of that window, worked
 // out by the plugin with the monitor's own rules (the sensors' last 24 h for the default); over
-// several days, bars day by day from the plugin's day summaries (vtherm_smart_boiler/days) and,
-// for today, from its burns so far. A day picked shows its burns.
+// several days, the tiles of the whole range, then bars day by day from the plugin's day summaries
+// (vtherm_smart_boiler/days) and, for today, from its burns so far. A day picked shows its burns.
 import { LitElement, css, html, nothing } from "lit";
 import type { DaysAnswer } from "./analyses";
 import {
@@ -18,7 +18,7 @@ import {
   type DayFigures,
 } from "./burner";
 import { formatNumber, formatTemperature, numberOf } from "./format";
-import { errorText } from "./errors";
+import { connectionDropped, errorText, listIn } from "./errors";
 import { localize } from "./localize";
 import {
   DEFAULT_RANGE,
@@ -74,7 +74,8 @@ export class SmartBoilerBurner extends LitElement {
   declare installation?: Installation;
   /** I18.2: the page's time range, from the panel; picked at the top of the tab. */
   declare range: Range;
-  /** The burns of one day or less: the monitor's last analysis, or the window's (I18.1). */
+  /** The burns of the range: the monitor's last analysis, or the window's (I18.1) — over several
+   * days only for its tiles, none where it could not be read. */
   declare answer: BurnsAnswer | null;
   /** I18.4: over several days, each day's figures. */
   declare days: DayFigures[] | null;
@@ -123,8 +124,8 @@ export class SmartBoilerBurner extends LitElement {
   }
 
   /** What the range shows: over several days, the day summaries the plugin kept and, for today,
-   * the burns so far; else the burns of the window — the monitor's own analysis for the last
-   * 24 h, as the sensors show it. */
+   * the burns so far, with the whole range's burns for its tiles; else the burns of the window —
+   * the monitor's own analysis for the last 24 h, as the sensors show it. */
   async fetchBurns(): Promise<void> {
     const hass = this.hass;
     if (!hass) return;
@@ -138,16 +139,23 @@ export class SmartBoilerBurner extends LitElement {
         const days = daysIn(window, zone);
         const today = dateKey(now, zone);
         const last = days[days.length - 1];
-        const [stored, todays] = await Promise.all([
+        const [stored, todays, whole] = await Promise.all([
           // An hour's margin before the first day's midnight; the days are matched by date.
           hass.callWS<DaysAnswer>({ type: "vtherm_smart_boiler/days", since: startOfDay(window.start, zone) / 1000 - 3600 }),
           last?.date === today
             ? hass.callWS<BurnsAnswer>({ type: "vtherm_smart_boiler/burns", start: last.start / 1000, end: last.end / 1000 })
             : Promise.resolve(null),
+          // The tiles of the whole range: the bars are shown without them where it cannot be read.
+          hass
+            .callWS<BurnsAnswer>({ type: "vtherm_smart_boiler/burns", start: window.start / 1000, end: window.end / 1000 })
+            .catch((err: unknown) => {
+              if (connectionDropped(err)) throw err;
+              return null;
+            }),
         ]);
         if (asked !== this.asking) return;
-        this.days = dayFigures(days, stored.days, todays, today, zone);
-        this.answer = null;
+        this.days = dayFigures(days, listIn(stored, "days"), todays, today, zone);
+        this.answer = whole;
       } else {
         const fields = burnsFields(range, window);
         // Today at its very first moment: an empty window holds no burns, and is not asked for.
@@ -156,6 +164,7 @@ export class SmartBoilerBurner extends LitElement {
             ? { at: now / 1000, start: window.start / 1000, end: window.end / 1000, burns: [] }
             : await hass.callWS<BurnsAnswer>({ type: "vtherm_smart_boiler/burns", ...fields });
         if (asked !== this.asking) return;
+        listIn(answer, "burns"); // I19.10: drawn only whole
         this.answer = answer;
         this.days = null;
       }
@@ -200,7 +209,7 @@ export class SmartBoilerBurner extends LitElement {
       }
       const metric = answer?.metrics?.[key];
       if (!metric || !installation.entities[key]) return [];
-      const share = metric.attributes.under_3_min;
+      const share = metric.attributes?.under_3_min;
       const under = key === "short_burn_share" && typeof share === "number" ? share : null;
       return [{ key, value: metric.value, unit: metric.unit, under }];
     });
@@ -372,11 +381,12 @@ export class SmartBoilerBurner extends LitElement {
     `;
   }
 
-  /** Several days: each day's starts, short burns and mean burn as bars; a day picked opens its
-   * burns. */
+  /** Several days: the tiles of the whole range, then each day's starts, short burns and mean burn
+   * as bars; a day picked opens its burns. */
   private daysPart(heading: string, current: boolean) {
     const figures = current && !this.error ? this.days : null;
-    return html`<section class="card">
+    const tiles = this.tiles(current && !this.error ? this.answer : null);
+    return html`${tiles.length ? html`<section class="tiles">${tiles}</section>` : nothing}<section class="card">
       <div class="head">
         <div>
           <h3>${this.t("burner.by_day")}</h3>

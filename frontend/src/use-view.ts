@@ -3,7 +3,7 @@
 // monitor's report of the change against yesterday, cause by cause. Nothing is computed here.
 import { LitElement, css, html, nothing } from "lit";
 import { formatNumber, numberOf } from "./format";
-import { errorText } from "./errors";
+import { errorText, listIn } from "./errors";
 import { localize } from "./localize";
 import { Reconnect } from "./reconnect";
 import { homeZone } from "./time";
@@ -65,7 +65,7 @@ export class SmartBoilerUse extends LitElement {
         type: "vtherm_smart_boiler/days",
         since: Date.now() / 1000,
       });
-      this.weeks = answer.weeks.map(shownWeek); // I14.13: as the sensors show theirs
+      this.weeks = listIn<WeekUse>(answer, "weeks").map(shownWeek); // I14.13: as the sensors show theirs
       this.error = "";
       this.retry.done("weeks");
     } catch (err) {

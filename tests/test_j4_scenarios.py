@@ -8,6 +8,8 @@ its place here, as in ``tests/test_j4_q5.py``: nothing connects anywhere."""
 from __future__ import annotations
 
 import importlib
+import shutil
+import subprocess
 import sys
 import types
 from collections.abc import Iterator
@@ -15,6 +17,9 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
+
+from custom_components.vtherm_smart_boiler import device_template_loader as loader
 
 J4 = Path(__file__).resolve().parents[1] / "devenv" / "j4"
 
@@ -160,6 +165,85 @@ def test_the_trim_scenario_is_registered(j4) -> None:
     corrections = importlib.import_module("corrections")
     assert run.SCENARIOS["Q6"] is corrections.Q6
     assert run.scenario_roles("Q6") == {"gateway"}
+
+
+# --- X1, the broken device file (I19.12): registered, and its commands on the test machine ----
+
+
+def test_the_broken_device_file_scenario_is_registered_for_the_gateway(j4) -> None:
+    run, _vt_boiler = j4
+    device_files = importlib.import_module("device_files")
+    assert run.SCENARIOS["X1"] is device_files.X1
+    assert run.scenario_roles("X1") == {"gateway"}
+
+
+def _instance(tmp_path: Path, marker: bool = True) -> Path:
+    """A test instance's directory as the deploy leaves it: the plugin's device files, and the
+    marker that says it is the test LXC's."""
+    directory = tmp_path / "instance"
+    shutil.copytree(
+        loader.FOLDER, directory / "custom_components/vtherm_smart_boiler/device_templates"
+    )
+    if marker:
+        (directory / ".vtherm-smart-boiler-test-ha").touch()
+    return directory
+
+
+def _on_host(command: str) -> str:
+    """The command as ``lib.ssh`` sends it, in a local shell: what it printed."""
+    done = subprocess.run(["bash", "-c", command], capture_output=True, text=True, check=False)
+    return done.stdout.strip()
+
+
+def _left_beside(directory: Path, device_files: Any) -> list[str]:
+    return sorted(path.name for path in (directory / device_files.PLUGIN_DIR).iterdir())
+
+
+def test_x1s_commands_break_the_gateway_file_and_put_it_back(j4, tmp_path: Path) -> None:
+    """The broken copy is the shipped file with one line more, which the plugin's check refuses;
+    broken again — an earlier run that stopped before its restore —, the good copy is kept; the
+    restore puts the shipped file back, and again changes nothing."""
+    device_files = importlib.import_module("device_files")
+    directory = _instance(tmp_path)
+    shipped = (loader.FOLDER / "otgw.yaml").read_text(encoding="utf-8")
+    target = directory / device_files.DEVICE_FILE
+    assert _on_host(device_files.break_command(str(directory))) == "broken"
+    broken = target.read_text(encoding="utf-8")
+    assert broken == shipped.replace("    min_c: 8\n", "    min_c: 8\n    max_c: 90\n")
+    with pytest.raises(loader.TemplateError, match="max_c"):
+        loader.check_template(yaml.safe_load(broken), "otgw.yaml")
+    assert _on_host(device_files.break_command(str(directory))) == "broken"
+    assert target.read_text(encoding="utf-8") == broken
+    assert (directory / device_files.GOOD_COPY).read_text(encoding="utf-8") == shipped
+    for _again in range(2):
+        assert _on_host(device_files.restore_command(str(directory))) == "good"
+        assert target.read_text(encoding="utf-8") == shipped
+    assert _left_beside(directory, device_files) == ["device_templates"]
+
+
+def test_x1s_commands_change_nothing_outside_the_test_lxc(j4, tmp_path: Path) -> None:
+    device_files = importlib.import_module("device_files")
+    directory = _instance(tmp_path, marker=False)
+    before = (directory / device_files.DEVICE_FILE).read_bytes()
+    for command in (device_files.break_command, device_files.restore_command):
+        assert "not the test LXC" in _on_host(command(str(directory)))
+    assert (directory / device_files.DEVICE_FILE).read_bytes() == before
+    assert _left_beside(directory, device_files) == ["device_templates"]
+
+
+def test_x1s_break_leaves_a_file_without_its_line_as_it_was(j4, tmp_path: Path) -> None:
+    """A gateway file that no longer holds ``min_c: 8`` once — a later version's — is not
+    broken some other way: nothing changes, and X1 says so."""
+    device_files = importlib.import_module("device_files")
+    directory = _instance(tmp_path)
+    target = directory / device_files.DEVICE_FILE
+    target.write_text(
+        target.read_text(encoding="utf-8").replace("min_c: 8", "min_c: 9"), encoding="utf-8"
+    )
+    before = target.read_bytes()
+    assert "nothing changed" in _on_host(device_files.break_command(str(directory)))
+    assert target.read_bytes() == before
+    assert _left_beside(directory, device_files) == ["device_templates"]
 
 
 class FakeZonesHA:

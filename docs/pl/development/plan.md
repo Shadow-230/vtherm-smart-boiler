@@ -51,6 +51,14 @@ potem w testowym HA. Szczegóły: `docs/en/development/plans/plan-0.2.md`, faza 
 z ich tagów na serwerach GitHub, więc testy z prawdziwym VT działają przy każdej zmianie; nic nie jest pobierane
 lokalnie (`docs/en/development/plans/plan-0.2.2.md`, decyzja 14).
 
+Każde miejsce, którym dane wchodzą do wtyczki, ma testy negatywne (właściciel, 2026-12-05/06;
+`docs/en/development/plans/plan-0.2-i19.md`). Te miejsca to pliki urządzeń, formularze, zapisane
+ustawienia i magazyny danych, odczyty encji i wiadomości MQTT, dane VT, usługi oraz strona i jej
+polecenia. Każde ma testy dla danych błędnych (typ, zakres, jednostka, NaN), brakujących
+(nieobecne, niedostępne, puste, nieaktualne) i pomieszanych (zamienione, zdublowane, sprzeczne).
+Gdy w grę wchodzi sterowanie, test sprawdza wynik przy kotle: nic złego nie jest zapisane, przychodzi
+blokada albo oddanie kotła, gdy trzeba, komunikat jest jasny, nic się nie wysypuje.
+
 ## Wydania
 
 0.1 jest publikowane razem z 0.2 — to pierwsze wydanie, beta: 0.2.3-beta.1, wydanie wstępne
@@ -252,6 +260,11 @@ kotły używają identyfikatorów OpenTherm 16 i 24 (tryb „jak termostat”).
   w Przeglądzie — ostatnie 24 h, dziś, wczoraj, 7 dni i własny zakres w obrębie 8 dni, przy kilku
   dniach słupki dzień po dniu (decyzje właściciela z 2026-12-05); wydane jako 0.2.3-beta.5 razem
   z szablonami urządzeń T3–T11
+- 0.2, krok I19 — `docs/en/development/plans/plan-0.2-i19.md`: dane błędne, brakujące i pomieszane,
+  wszędzie — zasada dla każdego wejścia do wtyczki, poprawki tam, gdzie wtyczka nie obsługuje
+  przypadku (nastawa ogrzewania będąca nastawą ciepłej wody, zablokowany sygnał ciepłej wody,
+  wiadomości MQTT, zamrożony pokój, ustawienia zapisane na zmianie z międzyczasu), testy, które
+  pilnują reszty (właściciel, 2026-12-05/06)
 - Szablony urządzeń, pierwszy plan — `docs/en/development/plans/plan-device-templates.md`: jeden
   plik parametrów na urządzenie kotła, po pierwszym wydaniu (decyzje użytkownika z 2026-11-22);
   zastąpiony planem poniżej

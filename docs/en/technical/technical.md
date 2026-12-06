@@ -47,7 +47,10 @@ is, writes that to the boiler and hands the boiler back on every exit.
   temperature and when VT measured it, the target, the mode, whether the zone heats and its
   device is on, and why VT keeps it off (the window only). From its `entry_infos`: its type,
   cycle and devices, whether VT's central boiler counts it, the room's thermometer and window
-  sensor, and VT's central boiler settings. From VT's calls on the manager: the zone counts as
+  sensor, its safety delay (`safety_delay_min`; a measurement older than that gives a warning
+  naming the room, `thermometer_quiet`, and never leaves the room out — a flat reading may be a
+  saturated room; I19.5, `core/quiet_thermometer.py`), and VT's central boiler settings. From
+  VT's calls on the manager: the zone counts as
   started from VT's first `refresh_state`, and its duty and valve opening are what VT's power
   hook last said VT applied. A zone whose thermostat VT has not handed over is not known; nothing
   of VT's climate entity stands in for it. The rooms' history is what it read, kept by the
@@ -213,7 +216,13 @@ docs/                                     the documentation, one folder per lang
   values and the changes, then "Save and finish" — so every check and the save with its reload
   are the settings' own; a value the form does not take now is `not_available`, a refusal comes
   back by its field and translation key, and a save the settings would stop for (a confirmation,
-  another section) is not made. The installation view names what the page may change, with the
+  another section) is not made. Any options window's "Save and finish" saves nothing where the
+  stored options differ from those it opened with — a rename the plugin followed, a repair, the
+  page's save or another window's, stored meanwhile, is never undone (I19.7): the window aborts
+  with `changed_meanwhile`, and the page's save answers that key. Control switched off in that
+  window is still switched off (off is never refused nor lost, I11.1), and so is a switch the save
+  made before the change landed: the abort is then `changed_meanwhile_switched`; on is not
+  switched from a window that saves nothing. The installation view names what the page may change, with the
   form's bounds, and VT's two threshold entities for the page's tile. The curve always has a
   slope: a save that leaves a control section setting the water without one — the setup's
   "Create", the options' "Save and finish" — stores the default (`config.with_default_curve`:
@@ -304,6 +313,14 @@ Ecodesign average season, or the house's own year once the kept days reach back 
 `core/dhw_check.py` fits the kept days' hot-water gas against their mean outdoor temperature
 and raises the information issue `dhw_split_suspect` while the slope is clear (28 days, an 8 K
 spread, at least 3 widened standard errors and 3 % of the mean per K).
+`core/plausibility.py` (I19.11) judges the analysis' last day for two warnings, control
+unchanged: `flow_return_swapped` — in the day's heating burns, past their first 10 min and not
+during hot water or 2 min after it, the return more than 5 K above the flow (two boiler sensors of
+±2 °C) for over 1 h, without the flow more than 5 K above the return in between; kept until it is
+— and `outdoor_sensor_indoor` (`_weather`) — the outdoor sensor within 3 K of the rooms' mean
+and at or above 15.5 °C for 95 % of a day known for 90 % of it, while the house called for heat
+6 h, or, with the weather entity known as long, its mean more than 6 K away; kept while the day
+cannot tell (no heat called).
 The hysteresis warning is either check's (`either_drift`): the last day against days 4–8
 before, or the last week's daily medians against those of days 21–42 before
 (`slow_hysteresis_drift`); its attribute `basis` says which.
@@ -334,7 +351,10 @@ whose mixer or pump something else drives asks for heat through its own entity o
 entity that cannot be read asks nothing and is named. While it asks, its need — an entity's
 reading first, else the value entered — is a lower bound of the water, nothing added
 (`core/limits.py`, `limit_flow`). A fixed valve sets none: the boiler follows its curve, the
-valve standing open while the water is at or below its setting.
+valve standing open while the water is at or below its setting. A request entity read on for
+over 24 h without a break (`core/stuck_request.py`, `STUCK_REQUEST_S`; an unknown stretch is no
+break, a reading off ends it, its start from the history) gives a warning naming the circuit and
+its entity (`circuit_request_stuck`) until it reads off once; control does not change.
 
 **Zone watch (`core/zone_watch.py`, `follow_zones`).** The recognition period after a start
 (at most 10 minutes), each zone's grace period, and the case where every zone is unknown.
@@ -343,6 +363,14 @@ valve standing open while the water is at or below its setting.
 the controller asks for: nothing to the boiler's persistent memory, a write-rate guard, repeats
 where a value expires. They judge the read-back and sort a change the plugin did not make into a
 lost command, a value ignored from the start, a clipped value or another controller.
+
+**Hot water for control (`core/stuck_draw.py`, `judge_draw`).** While hot water runs, the guards,
+the hand-back's watch and "no sign the boiler heats" judge nothing, and the comfort correction
+waits. Control reads hot water through `draw_now`: as the monitor's `dhw_now` — "hot water
+active", else the flame on while "heating active" is off —, but a run read on for over 2 h without
+a break (`STUCK_DRAW_S`; an unknown stretch is no break, a reading off ends it), its start from the
+history, is no draw. A warning names the signal (`hot_water_signal_stuck`,
+`heating_signal_stuck_off`) until it does the other thing once.
 
 **Relay (`core/relay.py`).** An on/off boiler switched by a relay: what is written to it, what
 its reported state means, and whether the boiler shows that it heats.
@@ -423,6 +451,22 @@ below) and, before anything else can fail, makes one attempt at a hand-back the 
 owed (a failure stays owed and is retried by the clock). Then the coordinator and the control
 unit start, the control unit registers its shutdown job, and the coordinator is attached to the
 feature manager.
+
+**The route an owed hand-back takes.** A hand-back the last run left owed — after a crash, one
+not yet confirmed, one carried over a reload — goes out through the options the boiler was taken
+with (`taken_with`, stored with the control state): their write path and targets, with the
+safety and writing of the connection's device file where that file's route writes through the
+path, else the path's own (`PATH_SAFETY`, `PATH_WRITING`; `options_taken_with`). Where that
+route is not the one the options give now — the connection, the write path or its targets
+changed since — the control unit builds a unit that only hands back through it (as one built
+when control left the options), steps it with its own clock and stops it with its own stop.
+Meanwhile control writes nothing through the new route: the blocker
+`hand_back_on_earlier_route` holds, and switching control on waits for it. Once that hand-back is
+confirmed, or the user confirms in its repair issue that the boiler runs on its own, control may
+take the boiler through the options now: a new session. Where the stored options cannot be read,
+the hand-back goes through the options now, as before, and the owed hand-back's repair issue is
+raised at once and stays — after the hand-back too, and over a restart — until the user
+confirms.
 
 **History at a start.** Once HA has started (at once on a reload), the coordinator reads the
 history's copy and then the recorder only since the copy's end (`_async_restore_history`). Where
@@ -509,6 +553,12 @@ store, which holds the monitor's small data and day summaries.
   damaged or of another shape) and the options hold a control section, a hand-back counts as
   owed and the boiler as held, so the plugin hands back to be safe.
 
+**The day summaries** in the main store are read one by one: a day that cannot be read is
+skipped, and a day that cannot be true is dropped (I19.9, `core.daily.impossible`) — its start
+or end not a number, ending before it starts, not 22 to 26 hours long, ending more than a day
+after now (up to a day ahead is a clock set back, and kept), or holding a negative or endless
+count, time or amount. One warning names the days dropped and why; the others are kept.
+
 **The journal** (`journal.py`, its rules in `core/journal.py`) has a store of its own too,
 `<domain>.<entry_id>.journal`, so the entry's main store and its version stay as they are. It
 keeps what the plugin decided and why, for the Boiler page: the plugin's starts and stops,
@@ -534,7 +584,10 @@ holds the start times of the runs of the last 24 hours — the limit of 5 counts
 when the last run ended (`ended_at`, for the 30 minutes between runs), and the hot-water setpoint
 a run must put back with its return's `tries`, written before the raise and before each try, and
 cleared once the value is seen back. A record from 0.2.3-beta.2 has no `tries` and counts none;
-the store's version stays 1. What cannot be read is nothing stored. It goes with the entry's
+the store's version stays 1. What cannot be read is nothing stored. A run's start or `ended_at`
+more than a day after now is dropped at load, with a warning (I19.9, `core.heat_now.far_ahead`):
+a clock that ran ahead and came back would refuse a run until then. Up to a day ahead is a clock
+set back: kept, and it counts. The setpoint to put back is kept as stored. It goes with the entry's
 other stores when the entry is removed, after one more try at a return still owed — none once
 its tries are spent: the removal's repair issue names the value instead.
 

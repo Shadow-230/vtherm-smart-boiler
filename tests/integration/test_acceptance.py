@@ -920,6 +920,9 @@ async def test_a_store_that_cannot_be_read_hands_back_first(
     assert "Could not read the stored data" in caplog.text
     assert [(k, v) for _t, k, v in rig.gateway()][:3] == SAFE_HAND_BACK
     assert rig.state("binary_sensor", "control").state == "off"
+    await rig.switch(True)  # I19.10: switched on, control writes as on any day
+    await rig.advance(60)
+    assert rig.sim.plant.override_active(rig.now())
 
 
 async def test_a_stored_latch_and_an_owed_hand_back_both_hold(rig: Rig) -> None:
@@ -2799,6 +2802,9 @@ async def test_a_lost_or_truncated_control_store_hands_back_first(rig: Rig, stor
     count = len(rig.gateway())
     await rig.advance(180)
     assert len(rig.gateway()) == count
+    await rig.switch(True)  # I19.10: switched on, control writes as on any day
+    await rig.advance(60)
+    assert rig.sim.plant.override_active(rig.now())
 
 
 async def test_after_another_controller_control_returns_by_itself_once_quiet(rig: Rig) -> None:

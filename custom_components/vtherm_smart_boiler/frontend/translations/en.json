@@ -9,7 +9,8 @@
     "reload": "Reload",
     "connection_lost": "the connection to Home Assistant dropped; try again",
     "error_code": "error code {code}",
-    "unknown_error": "no details given"
+    "unknown_error": "no details given",
+    "incomplete_answer": "the answer is incomplete: the page and the plugin may be of different versions; reload the page"
   },
   "status": {
     "monitoring": "Monitoring",

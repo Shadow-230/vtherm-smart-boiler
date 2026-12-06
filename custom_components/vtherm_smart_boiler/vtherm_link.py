@@ -69,6 +69,7 @@ from homeassistant.loader import async_get_loaded_integration
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, OPENTHERM_GW_DOMAIN, VT_DOMAIN
+from .core.quiet_thermometer import safety_delay_s
 from .core.readings import ZoneState
 from .core.zone_call import VtThresholds, ZoneLoad
 from .core.zones import room_trusted
@@ -132,6 +133,11 @@ OVER_SWITCH = "thermostat_over_switch"
 OVER_CLIMATE = "thermostat_over_climate"
 CYCLE_MIN = "cycle_min"
 USED_BY_CENTRAL_BOILER = "used_by_controls_central_boiler"
+# I19.5: the thermostat's safety delay in minutes (VT 10.6.5 ``const.py:108``), the user's own
+# setting — its own or VT's central entry's, merged into ``entry_infos`` — which VT's safety
+# manager reads from them (``feature_safety_manager.py:54``) and compares with the age of its
+# ``last_temperature_measure`` (117). For a warning only (``core.quiet_thermometer``).
+SAFETY_DELAY = "safety_delay_min"
 # The kinds of device VT's power hook names (``vtherm_api`` 0.9.0 ``underlying_hooks.py``
 # ``UnderlyingPowerCommand.underlying_type``: "switch", "valve" or "valve_regulation"): for a
 # valve, the applied value is its opening.
@@ -886,6 +892,9 @@ class VThermLink:
             cycle_s=None if cycle is None else cycle * 60.0,
             # I16.1: since when the window sensor has read on, for the long burn's window rule.
             window_since=self._on_since(infos.get(WINDOW_SENSOR)),
+            # I19.5: VT's own safety delay for this thermostat, for the quiet thermometer's
+            # warning only — it never leaves the room out.
+            safety_delay_s=safety_delay_s(infos.get(SAFETY_DELAY)),
         )
 
     def _on_since(self, entity_id: object) -> float | None:

@@ -9,6 +9,7 @@ Every number checked here is the file's, read from it: the simulator holds no co
 
 from __future__ import annotations
 
+import math
 from pathlib import Path
 from typing import Any
 
@@ -120,6 +121,72 @@ def test_a_file_the_plugins_rules_refuse_is_refused() -> None:
     data["behaviour"]["setpoint"]["write_type"] = "held"
     with pytest.raises(DeviceFileError, match="the plugin's rules refuse it"):
         behaviour_of(data, "ems_esp.yaml")
+
+
+def _changed(change: Any) -> Any:
+    """EMS-ESP's file with ``change`` made to its fields (a function of them, or the whole
+    content in their place)."""
+    data = the_file(EMS_ESP)
+    if callable(change):
+        change(data)
+        return data
+    return change
+
+
+def _set(where: tuple[Any, ...], value: Any) -> Any:
+    def change(data: dict[str, Any]) -> None:
+        node = data
+        for part in where[:-1]:
+            node = node[part]
+        if value is None:
+            del node[where[-1]]
+        else:
+            node[where[-1]] = value
+
+    return change
+
+
+# I19.10 (the testing session's list, §3 item 8): what the plugin's schema refuses — shapes
+# that crashed the simulator's reading before (a TypeError, a KeyError), and fields or words the
+# plugin's rules alone did not see.
+SCHEMA_REFUSED = [
+    pytest.param({}, id="empty"),
+    pytest.param([], id="a_list"),
+    pytest.param(_set(("id",), None), id="no_id"),
+    pytest.param(_set(("access",), None), id="no_access"),
+    pytest.param(_set(("access",), 5), id="access_a_number"),
+    pytest.param(_set(("access",), {"id": "ems_esp"}), id="access_a_mapping"),
+    pytest.param(_set(("access",), []), id="access_empty"),
+    pytest.param(_set(("access", 0), "ems_esp"), id="route_a_word"),
+    pytest.param(_set(("behaviour",), ["setpoint"]), id="behaviour_a_list"),
+    pytest.param(_set(("behaviour", "setpoint"), "expiring"), id="setpoint_a_word"),
+    pytest.param(_set(("behaviour", "setpoint", "max_c"), 90), id="a_water_limit"),
+    pytest.param(_set(("behaviour", "setpoint", "expires_after_s"), math.inf), id="seconds_inf"),
+    pytest.param(_set(("behaviour", "setpoint", "expires_after_s"), 0), id="seconds_zero"),
+    pytest.param(_set(("behaviour", "ch", "off_setpoint_c"), math.nan), id="celsius_nan"),
+    pytest.param(_set(("behaviour", "ch", "off_setpoint_c"), 120), id="celsius_over_100"),
+    pytest.param(_set(("behaviour", "setpoint", "write_type"), "eeprom"), id="an_unknown_word"),
+    pytest.param(_set(("id",), 5), id="id_a_number"),
+    pytest.param(_set(("id",), "ems_esp_copy"), id="id_not_the_file_name"),
+]
+
+
+@pytest.mark.parametrize("change", SCHEMA_REFUSED)
+def test_what_the_plugins_schema_refuses_the_simulator_refuses_with_a_clear_error(
+    change: Any,
+) -> None:
+    """I19.10: the simulator checks a file as the plugin's loader does — its schema first, then
+    its rules — so a file of the wrong shape is refused with the file's name and the reason,
+    never a crash."""
+    with pytest.raises(DeviceFileError, match=r"^ems_esp\.yaml: the plugin's rules refuse it"):
+        behaviour_of(_changed(change), "ems_esp.yaml")
+
+
+def test_a_file_the_simulator_reads_is_refused_with_its_name(tmp_path: Path) -> None:
+    """The same through the folder: a file of the wrong shape, read from the disk."""
+    (tmp_path / "ems_esp.yaml").write_text("schema_version: 1\nid: ems_esp\naccess: 5\n", "utf-8")
+    with pytest.raises(DeviceFileError, match="the plugin's rules refuse it"):
+        read_device(EMS_ESP, tmp_path)
 
 
 def test_without_a_file_the_simulator_is_as_before() -> None:

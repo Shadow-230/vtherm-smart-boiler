@@ -161,6 +161,7 @@ from .core.daily import (
     RESUMMARISE_DAYS,
     DaySummary,
     days_to_summarise,
+    impossible,
     keep_known_control,
     settings_key,
     summarize_day,
@@ -220,6 +221,18 @@ from .core.lowest_water import (
 from .core.metrics import CH_KINDS, cycle_advice_for
 from .core.monitor import MonitorOptions
 from .core.parameters import Estimate, ParameterKey, ParameterSet, Source
+from .core.plausibility import (
+    HEATING_BASE_C,
+    HEATING_CALL_S,
+    INDOOR_WINDOW_S,
+    ROOMS_BAND_K,
+    SWAP_MARGIN_K,
+    SWAP_STRETCH_S,
+    WEATHER_DEVIATION_K,
+    indoor_warned,
+    swap_warned,
+)
+from .core.quiet_thermometer import MINUTE, thermometer_quiet
 from .core.readings import BoilerSnapshot, ZoneState
 from .core.series import Series, known_duration
 from .core.signal_check import (
@@ -244,6 +257,8 @@ from .core.starts import (
     starts_why,
 )
 from .core.stops import StopsLook, keep_calling_why, look_at_stops
+from .core.stuck_draw import STUCK_DRAW_S, DrawHistory, DrawSeen, judge_draw, still_warned
+from .core.stuck_request import STUCK_REQUEST_S, request_stuck
 from .core.supply import circuit_return, circuit_supply
 from .core.why import Why
 from .core.zone_call import VtThresholds, ZoneCallView, zone_call
@@ -253,6 +268,7 @@ from .forecasts import ForecastRecorder
 from .transport.entities import (
     EntityTransport,
     gateway_signals,
+    read_on_off,
     read_temperature,
     read_weather_temperature,
     reading_from_state,
@@ -311,6 +327,27 @@ REPEATABLE_SIGNALS = frozenset(
     }
 )
 LOWEST_WATER_ISSUE = "lowest_water_suggestion"
+# I19.3: a draw read for longer than ``STUCK_DRAW_S`` without a break — "hot water active" stuck
+# on, or the flame on while "heating active" reads off — is no draw for control; a warning, not
+# fixable, names the signal until it does the other thing once (``core.stuck_draw``).
+DHW_STUCK_ISSUE = "hot_water_signal_stuck"
+HEATING_STUCK_ISSUE = "heating_signal_stuck_off"
+# I19.5: a circuit's request entity read on for longer than ``STUCK_REQUEST_S`` without a break; a
+# warning, not fixable, names the circuits and their entities until each reads off once; control
+# is not changed (``core.stuck_request``).
+REQUEST_STUCK_ISSUE = "circuit_request_stuck"
+# I19.5: one warning per room whose last measurement in VT is older than its thermostat's safety
+# delay, ``thermometer_quiet_<entry>_<room>``, until VT measures it again; never a change to
+# control: the room still counts everywhere (``core.quiet_thermometer``).
+QUIET_THERMOMETER_ISSUE = "thermometer_quiet"
+# I19.11: the plausibility warnings, from each analysis' last day (``core.plausibility``); not
+# fixable, never a change to control. Flow and return swapped: kept until the flow reads above
+# the return by the margin while the boiler heats. An indoor sensor picked as outdoor: worded
+# for the weather entity that decided, or for the house's call for heat; kept while it cannot
+# tell, gone once it does not hold.
+FLOW_RETURN_SWAPPED_ISSUE = "flow_return_swapped"
+OUTDOOR_INDOOR_ISSUE = "outdoor_sensor_indoor"
+OUTDOOR_INDOOR_WEATHER_ISSUE = "outdoor_sensor_indoor_weather"
 # I13.5: the hot-water self-check's information issue, while the gas classed as hot water follows
 # the outdoor temperature (``core.dhw_check``).
 DHW_SPLIT_ISSUE = "dhw_split_suspect"
@@ -350,6 +387,26 @@ _NOTICE_DEFAULTS: dict[str, dict[str, str]] = {
     PRESSURE_FALLING_ISSUE: {"change": "-"},
     BOILER_FAULT_ISSUE: {"entity": "-"},
     ESPHOME_REPEATS_ISSUE: {"entity": "-"},
+    FLOW_RETURN_SWAPPED_ISSUE: {"flow": "-", "return": "-", "margin": "-", "hours": "-"},
+    OUTDOOR_INDOOR_ISSUE: {
+        "entity": "-",
+        "hours": "-",
+        "band": "-",
+        "mean": "-",
+        "rooms": "-",
+        "called": "-",
+        "base": "-",
+    },
+    OUTDOOR_INDOOR_WEATHER_ISSUE: {
+        "entity": "-",
+        "hours": "-",
+        "band": "-",
+        "mean": "-",
+        "rooms": "-",
+        "weather": "-",
+        "weather_mean": "-",
+        "deviation": "-",
+    },
 }
 SAVE_DELAY_S = 120
 # P-94: the installation's warnings, each a warning repair issue ``installation_<code>_<entry>``
@@ -599,6 +656,14 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         self._fault_since: dict[Signal, float | None] = {}
         self._notices: dict[str, Notice] = {}
         self._notice_shown: dict[str, dict[str, str] | None] = {}
+        # I19.3 and I19.5: the stuck signals' and circuit requests' warnings shown (live only: a
+        # restart judges afresh, the runs' starts from the history).
+        self._stuck_warned: dict[str, bool] = {}
+        # I19.5: the quiet thermometers' warnings shown, by room, with what each shows.
+        self._quiet_shown: dict[str, dict[str, str]] = {}
+        # I19.11: the plausibility warnings shown (live only: the next analysis judges afresh).
+        self._swap_warned = False
+        self._indoor_issue: str | None = None
         self._analysing = False
         # A lasting failure of a periodic job is logged once, with its trace, and its end once.
         self._failing: set[str] = set()
@@ -690,7 +755,8 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         ``async_load``)."""
         now = dt_util.utcnow().timestamp()
         self._started_at = now
-        if await self.reports.async_start(self.hass, self._report_topics()):
+        topics = self._report_topics()
+        if await self.reports.async_start(self.hass, topics, self.readings.message_fields):
             self._unsubs.append(self.reports.stop)
         await self.link.async_detect()
         # VT's safety and window events, and the start a room's measurement must be newer than
@@ -788,8 +854,17 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             ESPHOME_REPEATS_ISSUE,
             POWER_LIMIT_ISSUE,
             DHW_SPLIT_ISSUE,
+            DHW_STUCK_ISSUE,
+            HEATING_STUCK_ISSUE,
+            REQUEST_STUCK_ISSUE,
+            FLOW_RETURN_SWAPPED_ISSUE,
+            OUTDOOR_INDOOR_ISSUE,
+            OUTDOOR_INDOOR_WEATHER_ISSUE,
         ):
             ir.async_delete_issue(self.hass, DOMAIN, f"{key}_{self.config_entry.entry_id}")
+        for room in self._quiet_shown:
+            ir.async_delete_issue(self.hass, DOMAIN, self._quiet_issue_id(room))
+        self._quiet_shown = {}
         self._no_zone_issue = None
         self._not_counted = None
         self._wall_issue = self._lowest_water_issue = None
@@ -853,14 +928,24 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 translation_key=UNREADABLE_ISSUE,
             )
         daily = stored.get("daily")
-        for data in daily.values() if isinstance(daily, dict) else ():
+        dropped: list[str] = []
+        for key, data in daily.items() if isinstance(daily, dict) else ():
             try:
                 day = DaySummary.from_dict(data)
             except KeyError, TypeError, ValueError:
                 _LOGGER.warning("Ignoring an unreadable stored day summary")
                 continue
-            if day.start >= now - KEEP_DAYS * DAY:
+            # I19.9: a day that cannot be true is dropped, named in one warning; the rest kept.
+            if (why := impossible(day, now)) is not None:
+                dropped.append(f"{key} ({why})")
+            elif day.start >= now - KEEP_DAYS * DAY:
                 self.daily[day.start] = day
+        if dropped:
+            _LOGGER.warning(
+                "Dropping %d stored day summaries that cannot be true, the others kept: %s",
+                len(dropped),
+                "; ".join(dropped),
+            )
         measured = stored.get("measured")
         for key, data in measured.items() if isinstance(measured, dict) else ():
             try:
@@ -959,6 +1044,17 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
     def hand_over_wish(self, wish: bool) -> None:
         """O1 (I17.3): the entry's next run starts with this wish (``hand_over_wish``)."""
         hand_over_wish(self.hass, self.config_entry.entry_id, wish)
+
+    def take_handed_wish(self) -> None:
+        """O1 (I17.3): a wish handed over after this run read its stores — given while it set
+        up, before the settings or the action could reach it — is this run's, not the next
+        one's: taken where the setup makes the run reachable, with no wait in between."""
+        handed = self.hass.data.get(WISH_HANDOVER_KEY, {}).pop(self.config_entry.entry_id, None)
+        if handed is None:
+            return
+        self.stored_control["enabled"] = handed
+        if self.control is not None:
+            self.control.take_handed_wish(handed)
 
     def provide_stored_control(self, provider: Callable[[], dict[str, Any]]) -> None:
         """What control keeps across restarts comes from the unit that runs it; kept after the
@@ -2179,6 +2275,8 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         config = self.config
         snapshot = self.transport.snapshot(now)
         self._observe_rhythms(snapshot)
+        self._warn_stuck_draws(snapshot)
+        self._warn_stuck_requests(now)
         health = check_signals(snapshot, self.freshness_limits())
         mapped = frozenset(config.signals)
         has_rates = self._has_rates()
@@ -2193,6 +2291,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         installation = config.installation.with_rooms(rooms)
         zone_states = {room: self.link.zone(room) for room in rooms}
         self.record_rooms(zone_states.values(), now)
+        self._warn_quiet_thermometers(zone_states, now)
         flame = snapshot.flag(Signal.FLAME, self._max_age(Signal.FLAME))
         self._follow_long_run(snapshot, zone_states, flame, now, installation)
         heats: dict[str, list[Heat]] = {room: [] for room in rooms}
@@ -2542,17 +2641,110 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
     def dhw_now(self, snapshot: BoilerSnapshot) -> bool | None:
         """DHW running now: its own signal, else flame on without heating demand from the CH
         signal; otherwise unknown. Each flag is read by its own age limit, for the monitor and
-        control alike (one freshness rule, X2): a stale one is unknown."""
+        control alike (one freshness rule, X2): a stale one is unknown. Control judges a draw by
+        ``draw_now``."""
+        return self._draw(snapshot, judged=False).dhw
+
+    def draw_now(self, snapshot: BoilerSnapshot) -> bool | None:
+        """I19.3: hot water now as control judges a draw — the guards, the hand-back's watch, "no
+        sign the boiler heats" and the comfort correction: as ``dhw_now``, but a run read on for
+        longer than ``STUCK_DRAW_S`` without a break is no draw (``core.stuck_draw``)."""
+        return self._draw(snapshot, judged=True).dhw
+
+    def _draw(self, snapshot: BoilerSnapshot, *, judged: bool) -> DrawSeen:
+        """Hot water now (``core.stuck_draw.judge_draw``); ``judged``: with the history that
+        tells a run too long to be a draw."""
         if not self.config.monitor.monitor.has_dhw:
-            return False  # declared: the boiler heats no hot water
-        dhw = snapshot.flag(Signal.DHW_ACTIVE, self._max_age(Signal.DHW_ACTIVE))
-        if dhw is not None:
-            return dhw
-        flame = snapshot.flag(Signal.FLAME, self._max_age(Signal.FLAME))
-        ch = snapshot.flag(Signal.CH_ACTIVE, self._max_age(Signal.CH_ACTIVE))
-        if flame is True and ch is False:
-            return True
-        return None
+            return DrawSeen(False)  # declared: the boiler heats no hot water
+        history = self.history
+        return judge_draw(
+            snapshot.flag(Signal.DHW_ACTIVE, self._max_age(Signal.DHW_ACTIVE)),
+            snapshot.flag(Signal.FLAME, self._max_age(Signal.FLAME)),
+            snapshot.flag(Signal.CH_ACTIVE, self._max_age(Signal.CH_ACTIVE)),
+            snapshot.t,
+            DrawHistory(
+                history.signal(Signal.DHW_ACTIVE),
+                history.signal(Signal.FLAME),
+                history.signal(Signal.CH_ACTIVE),
+            )
+            if judged
+            else None,
+        )
+
+    def _warn_stuck_draws(self, snapshot: BoilerSnapshot) -> None:
+        """I19.3: a warning naming "hot water active" read on, or "heating active" read off
+        while the flame burns, for longer than ``STUCK_DRAW_S`` without a break — kept until
+        the signal does the other thing once (``core.stuck_draw.still_warned``)."""
+        seen = self._draw(snapshot, judged=True)
+        hours = f"{STUCK_DRAW_S / HOUR:g}"
+        for key, signal, stuck, clears_on in (
+            (DHW_STUCK_ISSUE, Signal.DHW_ACTIVE, seen.signal_stuck, False),
+            (HEATING_STUCK_ISSUE, Signal.CH_ACTIVE, seen.heating_stuck, True),
+        ):
+            entity = self.config.signals.get(signal)
+            reading = snapshot.flag(signal, self._max_age(signal))
+            warned = entity is not None and still_warned(
+                self._stuck_warned.get(key, False), stuck, reading, clears_on
+            )
+            self._stuck_warned[key] = warned
+            shown = {"entity": self._entity_name(entity), "hours": hours} if entity else None
+            self._show_notice(key, warned, shown)
+
+    def _warn_stuck_requests(self, now: float) -> None:
+        """I19.5: one warning naming each circuit whose request entity has read on for longer
+        than ``STUCK_REQUEST_S`` without a break, with its entity — each kept until its entity
+        reads off once (``core.stuck_draw.still_warned``). The run's start comes from the
+        history; control does not change (``core.stuck_request``)."""
+        names = self.config.circuit_names
+        stuck: list[str] = []
+        for circuit, entity in self.config.circuit_request_entities.items():
+            key = f"{REQUEST_STUCK_ISSUE}.{circuit}"
+            reading = read_on_off(self.hass, entity)
+            history = self.history.circuits_asking.get(entity, Series())
+            warned = still_warned(
+                self._stuck_warned.get(key, False),
+                request_stuck(history, reading, now),
+                reading,
+                False,
+            )
+            self._stuck_warned[key] = warned
+            if warned:
+                stuck.append(f"{names.get(circuit, circuit)}: {self._entity_name(entity)}")
+        shown = {"circuits": "; ".join(stuck), "hours": f"{STUCK_REQUEST_S / HOUR:g}"}
+        self._show_notice(REQUEST_STUCK_ISSUE, bool(stuck), shown)
+
+    def _quiet_issue_id(self, room: str) -> str:
+        return f"{QUIET_THERMOMETER_ISSUE}_{self.config_entry.entry_id}_{room}"
+
+    def _warn_quiet_thermometers(self, zones: Mapping[str, ZoneState], now: float) -> None:
+        """I19.5: a warning per room whose last measurement in VT is older than its thermostat's
+        safety delay (``core.quiet_thermometer``), naming the room and the delay; gone once VT
+        measures it again or the room goes. It never changes control: a flat reading may be a
+        saturated room, the one that must raise the water, so the room still counts everywhere
+        (the owner's choice of 2026-12-06)."""
+        quiet: dict[str, dict[str, str]] = {}
+        for room, zone in zones.items():
+            delay = zone.safety_delay_s
+            if delay is not None and thermometer_quiet(
+                measured_at=zone.temperature_at, now=now, delay_s=delay
+            ):
+                quiet[room] = {"room": self.link.zone_name(room), "minutes": f"{delay / MINUTE:g}"}
+        for room in self._quiet_shown.keys() - quiet.keys():
+            ir.async_delete_issue(self.hass, DOMAIN, self._quiet_issue_id(room))
+        for room, shown in quiet.items():
+            if self._quiet_shown.get(room) == shown:
+                continue
+            ir.async_create_issue(
+                self.hass,
+                DOMAIN,
+                self._quiet_issue_id(room),
+                is_fixable=False,
+                is_persistent=False,
+                severity=ir.IssueSeverity.WARNING,
+                translation_key=QUIET_THERMOMETER_ISSUE,
+                translation_placeholders=shown,
+            )
+        self._quiet_shown = quiet
 
     def _current_alarms(
         self, snapshot: BoilerSnapshot, now: float, zones: list[ZoneState]
@@ -3199,6 +3391,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 if moved:  # a fit that has not moved is not written again every five minutes
                     self.schedule_save()
             self._check_dhw_split()
+            self._warn_plausibility(analysis)
             if back:
                 # Its evidence spans a week: a history still being read — a day of it, the
                 # older days unknown — would suggest from a part (the trends' own minimums keep
@@ -3238,6 +3431,57 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 "days": str(check.days),
             },
         )
+
+    def _warn_plausibility(self, analysis: Analysis) -> None:
+        """I19.11: the plausibility warnings from the analysis' last day — flow and return
+        swapped, an indoor sensor picked as outdoor — each naming its entities and what to
+        check. Warnings only: nothing changes in control (``core.plausibility``)."""
+        signals = self.config.signals
+
+        def named(signal: Signal) -> str:
+            entity = signals.get(signal)
+            return self._entity_name(entity) if entity else "-"
+
+        swap = analysis.swap
+        self._swap_warned = swap_warned(self._swap_warned, swap)
+        swap_shown = None
+        if swap is not None and swap.swapped:
+            swap_shown = {
+                "flow": named(Signal.FLOW),
+                "return": named(Signal.RETURN),
+                "margin": format_difference(SWAP_MARGIN_K, self.system, 0),
+                "hours": f"{SWAP_STRETCH_S / HOUR:g}",
+            }
+        self._show_notice(FLOW_RETURN_SWAPPED_ISSUE, self._swap_warned, swap_shown)
+        indoor = analysis.indoor
+        kept = indoor_warned(self._indoor_issue is not None, indoor)
+        key = self._indoor_issue if kept else None
+        indoor_shown: dict[str, str] | None = None
+        if indoor is not None and indoor.indoor is True:
+            indoor_shown = {
+                "entity": named(Signal.OUTDOOR),
+                "hours": f"{INDOOR_WINDOW_S / HOUR:g}",
+                "band": format_difference(ROOMS_BAND_K, self.system, 0),
+                "mean": self._degrees(indoor.sensor_mean),
+                "rooms": self._degrees(indoor.rooms_mean),
+            }
+            if indoor.by_weather:
+                key = OUTDOOR_INDOOR_WEATHER_ISSUE
+                weather = self.config.weather
+                indoor_shown |= {
+                    "weather": self._entity_name(weather) if weather else "-",
+                    "weather_mean": self._degrees(indoor.weather_mean),
+                    "deviation": format_difference(WEATHER_DEVIATION_K, self.system, 0),
+                }
+            else:
+                key = OUTDOOR_INDOOR_ISSUE
+                indoor_shown |= {
+                    "called": f"{HEATING_CALL_S / HOUR:g}",
+                    "base": format_temperature(HEATING_BASE_C, self.system),
+                }
+        self._indoor_issue = key
+        for issue in (OUTDOOR_INDOOR_ISSUE, OUTDOOR_INDOOR_WEATHER_ISSUE):
+            self._show_notice(issue, issue == key, indoor_shown if issue == key else None)
 
     async def _async_suggest_lowest_water(self, history: History, now: float) -> None:
         """X6 (decision 2): the lowest water temperature's evidence over the history, with the

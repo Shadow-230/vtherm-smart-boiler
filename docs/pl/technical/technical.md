@@ -48,7 +48,10 @@ zapisuje to do kotła i oddaje kocioł przy każdym wyjściu.
   temperatura pokoju i czas jej pomiaru przez VT, nastawa, tryb, czy strefa grzeje i czy jej
   urządzenie pracuje oraz powód, dla którego VT trzyma ją wyłączoną (tylko okno). Z jego
   `entry_infos`: typ, cykl i urządzenia, czy liczy go centralny kocioł VT, termometr i czujnik
-  okna pokoju oraz ustawienia centralnego kotła VT. Z wywołań VT na module funkcji: strefa liczy
+  okna pokoju, jego opóźnienie bezpieczeństwa (`safety_delay_min`; pomiar starszy od niego daje
+  ostrzeżenie z nazwą pokoju, `thermometer_quiet`, i nigdy nie pomija pokoju — płaski odczyt może
+  oznaczać pokój nasycony; I19.5, `core/quiet_thermometer.py`) oraz ustawienia centralnego kotła
+  VT. Z wywołań VT na module funkcji: strefa liczy
   się jako uruchomiona od pierwszego `refresh_state` od VT, a jej wypełnienie i otwarcie zaworu to
   to, co ostatnio podał hak mocy VT jako zastosowane. Strefa, której termostatu VT nie przekazał,
   jest nieznana; nic z encji klimatu VT jej nie zastępuje. Historia pokoi to to, co odczytał,
@@ -214,7 +217,14 @@ docs/                                     dokumentacja, osobny katalog na każdy
   zapisanymi wartościami i zmianami, potem „Zapisz i zakończ” — więc każde sprawdzenie i sam zapis
   z przeładowaniem są tych ustawień; wartość, której formularz teraz nie przyjmuje, daje
   `not_available`, odmowa wraca z polem i kluczem tłumaczenia, a zapisu, przy którym ustawienia
-  by się zatrzymały (potwierdzenie, inna sekcja), się nie robi. Widok instalacji podaje, co strona
+  by się zatrzymały (potwierdzenie, inna sekcja), się nie robi. „Zapisz i zakończ” każdego okna
+  opcji niczego nie zapisuje, gdy zapisane opcje różnią się od tych, z którymi okno się otworzyło
+  — zmiana nazwy, za którą wtyczka poszła, naprawa, zapis strony albo innego okna, zapisane w
+  międzyczasie, nigdy nie są cofane (I19.7): okno kończy się z `changed_meanwhile`, a zapis
+  strony odpowiada tym kluczem. Sterowanie wyłączone w tym oknie i tak zostaje wyłączone
+  (wyłączenie nigdy nie jest odrzucane ani gubione, I11.1), podobnie przełączenie, które zapis
+  zrobił, zanim zmiana nadeszła: okno kończy się wtedy z `changed_meanwhile_switched`; okno, które
+  niczego nie zapisuje, nie włącza sterowania. Widok instalacji podaje, co strona
   może zmienić, z granicami formularza, oraz dwie encje progów VT dla kafelka strony. Krzywa
   zawsze ma nachylenie: zapis, który zostawia sekcję sterowania ustawiającą wodę bez niego —
   „Utwórz” w konfiguracji, „Zapisz i zakończ” w opcjach — zapisuje wartość domyślną
@@ -307,6 +317,14 @@ swoje grzanie w pasmach temperatury zewnętrznej co 5 K (`bands`, `BandFigures` 
 dopasowuje gaz ciepłej wody z zapisanych dni do ich średniej temperatury zewnętrznej i zgłasza
 informacyjne `dhw_split_suspect`, gdy nachylenie jest wyraźne (28 dni, rozrzut 8 K, co najmniej
 3 poszerzone błędy standardowe i 3 % średniej na K).
+`core/plausibility.py` (I19.11) ocenia ostatnią dobę analizy pod kątem dwóch ostrzeżeń, bez
+zmiany sterowania: `flow_return_swapped` — w paleniach grzewczych tej doby, po ich pierwszych
+10 min i nie podczas ciepłej wody ani 2 min po niej, powrót o ponad 5 K wyższy od zasilania (dwa
+czujniki kotła po ±2 °C) przez ponad 1 h, bez zasilania o ponad 5 K wyższego od powrotu w tym
+czasie; zostaje, dopóki takie się nie pojawi — oraz `outdoor_sensor_indoor` (`_weather`) — czujnik
+zewnętrzny w granicach 3 K od średniej pokoi i nie niżej niż 15,5 °C przez 95 % doby znanej
+w 90 %, gdy dom prosił o ciepło 6 h, albo, przy encji pogody znanej równie długo, jej średnia
+o ponad 6 K inna; zostaje, gdy doba nie pozwala ocenić (bez prośby o ciepło).
 Ostrzeżenie o histerezie daje ta kontrola, która ostrzega (`either_drift`): ostatni dzień wobec
 dni 4–8 wcześniej albo mediany dzienne z ostatniego tygodnia wobec tych z dni 21–42 wcześniej
 (`slow_hysteresis_drift`); jego atrybut `basis` mówi, która.
@@ -340,6 +358,10 @@ przez swoje strefy; encja, której nie da się odczytać, o nic nie prosi i jest
 prosi, jego potrzeba — najpierw odczyt encji, inaczej wpisana wartość — jest dolną granicą wody,
 bez żadnego dodatku (`core/limits.py`, `limit_flow`). Stały zawór żadnej granicy nie wyznacza:
 kocioł idzie po krzywej, a zawór stoi otwarty, gdy woda jest na poziomie nastawy lub niżej.
+Encja prośby włączona bez przerwy dłużej niż 24 h (`core/stuck_request.py`, `STUCK_REQUEST_S`;
+czas nieznany nie jest przerwą, wyłączenie ją kończy, początek z historii) daje ostrzeżenie
+z obiegiem i encją (`circuit_request_stuck`), aż encja raz pokaże wyłączenie; sterowanie się nie
+zmienia.
 
 **Pilnowanie stref (`core/zone_watch.py`, `follow_zones`).** Okres rozpoznania po starcie
 (najwyżej 10 minut), okres przejściowy każdej strefy i przypadek, gdy wszystkie strefy są
@@ -350,6 +372,14 @@ zapisane, o cokolwiek prosi sterownik: nic do trwałej pamięci kotła, ogranicz
 zapisów, powtórzenia tam, gdzie wartość wygasa. Oceniają odczyt zwrotny i przypisują zmianę,
 której wtyczka nie zrobiła, do utraconego polecenia, wartości ignorowanej od początku, wartości
 przyciętej albo innego sterownika.
+
+**Ciepła woda dla sterowania (`core/stuck_draw.py`, `judge_draw`).** Gdy ciepła woda leci,
+zabezpieczenia, obserwacja oddania i „brak oznak, że kocioł grzeje” niczego nie oceniają, a
+korekta komfortu czeka. Sterowanie czyta ciepłą wodę przez `draw_now`: jak `dhw_now` monitora —
+„c.w.u. aktywna”, a bez niej płomień przy wyłączonym „c.o. aktywne” —, ale ciąg odczytany jako
+włączony bez przerwy przez ponad 2 h (`STUCK_DRAW_S`; odcinek nieznany nie przerywa, odczyt
+„wyłączone” kończy), z początkiem z historii, nie jest poborem. Ostrzeżenie wskazuje sygnał
+(`hot_water_signal_stuck`, `heating_signal_stuck_off`), dopóki raz nie zrobi odwrotnie.
 
 **Przekaźnik (`core/relay.py`).** Kocioł wł./wył. przełączany przekaźnikiem: co jest do niego
 zapisywane, co znaczy zgłaszany przez niego stan i czy kocioł pokazuje, że grzeje.
@@ -438,6 +468,21 @@ kocioł, jeśli poprzednie uruchomienie zostawiło to jako zaległe (niepowodzen
 jest ponawiane przez zegar). Potem startują koordynator i jednostka sterowania, jednostka
 sterowania rejestruje swoje zadanie zamknięcia, a koordynator zostaje dołączony do modułu
 funkcji.
+
+**Droga zaległego oddania kotła.** Oddanie kotła, które poprzednie uruchomienie zostawiło jako
+zaległe — po awarii, niepotwierdzone, przeniesione przez przeładowanie — idzie przez opcje, z
+którymi kocioł przejęto (`taken_with`, zapisane ze stanem sterowania): ich drogę zapisu i cele, z
+zabezpieczeniami i sposobem zapisu z pliku urządzenia połączenia tam, gdzie droga tego pliku
+prowadzi przez tę drogę zapisu, a inaczej z samej drogi (`PATH_SAFETY`, `PATH_WRITING`;
+`options_taken_with`). Gdy ta droga nie jest tą, którą dają opcje teraz — od przejęcia zmieniło
+się połączenie, droga zapisu albo jej cele — jednostka sterowania buduje jednostkę, która tylko
+oddaje kocioł tą drogą (jak ta budowana, gdy sterowanie zniknęło z opcji), prowadzi ją swoim
+zegarem i zatrzymuje swoim zatrzymaniem. W tym czasie sterowanie nic nie zapisuje nową drogą:
+trzyma blokada `hand_back_on_earlier_route`, a włączenie sterowania na nią czeka. Gdy to oddanie
+zostanie potwierdzone albo użytkownik potwierdzi w jego zgłoszeniu naprawy, że kocioł pracuje
+sam, sterowanie może przejąć kocioł przez obecne opcje: nowa sesja. Gdy zapisanych opcji nie da
+się odczytać, oddanie idzie jak dotąd przez obecne opcje, a zgłoszenie naprawy zaległego oddania
+pojawia się od razu i zostaje — także po oddaniu i po restarcie — aż użytkownik je potwierdzi.
 
 **Historia przy starcie.** Gdy HA już wystartował (przy przeładowaniu od razu), koordynator
 czyta kopię historii, a potem rejestrator tylko od końca kopii (`_async_restore_history`). Gdy
@@ -530,6 +575,13 @@ wpisu, który trzyma drobne dane monitora i podsumowania dni.
   jest uszkodzony albo ma inny kształt), a opcje zawierają część sterowania, oddanie kotła liczy
   się jako zaległe, a kocioł jako trzymany, więc wtyczka dla bezpieczeństwa oddaje kocioł.
 
+**Podsumowania dni** w głównym magazynie są czytane po jednym: dzień, którego nie da się
+odczytać, jest pomijany, a dzień, który nie może być prawdziwy, jest odrzucany (I19.9,
+`core.daily.impossible`) — jego początek albo koniec nie jest liczbą, kończy się przed
+początkiem, nie trwa od 22 do 26 godzin, kończy się ponad dzień po teraz (do dnia naprzód to
+cofnięty zegar i taki dzień zostaje) albo ma ujemną lub nieskończoną liczbę, czas albo ilość.
+Jedno ostrzeżenie podaje odrzucone dni i powód; pozostałe zostają.
+
 **Dziennik** (`journal.py`, jego zasady w `core/journal.py`) też ma własny magazyn,
 `<domain>.<entry_id>.journal`, więc główny magazyn wpisu i jego wersja zostają bez zmian. Trzyma
 to, co wtyczka zdecydowała i dlaczego, dla strony „Kocioł”: starty i zatrzymania wtyczki,
@@ -560,9 +612,13 @@ koniec ostatniego uruchomienia (`ended_at`, dla 30 minut między uruchomieniami)
 wody, którą uruchomienie musi przywrócić, z liczbą prób przywrócenia (`tries`), zapisaną przed
 podniesieniem i przed każdą próbą, a usuwaną, gdy wartość wróci. Zapis z 0.2.3-beta.2 nie ma
 `tries` i liczy zero prób; wersja magazynu zostaje 1. To, czego nie da się odczytać, nie jest
-niczym zapisanym. Znika razem z pozostałymi magazynami wpisu przy jego usunięciu, po jeszcze
-jednej próbie przywrócenia, jeśli jest zaległe — żadnej, gdy próby się skończyły: wtedy
-zgłoszenie usunięcia podaje wartość.
+niczym zapisanym. Czas startu uruchomienia albo `ended_at` ponad dzień po teraz jest przy
+wczytaniu odrzucany, z ostrzeżeniem (I19.9, `core.heat_now.far_ahead`): zegar, który
+przeskoczył naprzód i wrócił, blokowałby uruchomienie aż do tej chwili. Do dnia naprzód to
+cofnięty zegar: zostaje i się liczy. Zadana do przywrócenia zostaje taka, jak zapisana. Znika
+razem z pozostałymi magazynami wpisu przy jego usunięciu, po jeszcze jednej próbie
+przywrócenia, jeśli jest zaległe — żadnej, gdy próby się skończyły: wtedy zgłoszenie usunięcia
+podaje wartość.
 
 **Historia pokoi** (`rooms_store` w `coordinator.py`, jej format w `core/history.py`) też ma
 własny magazyn, `<domain>.<entry_id>.rooms`: temperatura, nastawa, tryb, wezwanie, wypełnienie i

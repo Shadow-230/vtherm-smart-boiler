@@ -8,6 +8,170 @@ are GitHub pre-releases.
 
 ## [Unreleased]
 
+### Added
+
+- **Two sensors that cannot be what they were picked for are named.** A warning names the flow
+  and return entities when, while the boiler heated, the return read more than 5 °C above the
+  flow for over an hour of burning, with the flow never more than 5 °C above it in between: two
+  sensors of a boiler may differ by up to 4 °C, and while it heats its flow is never below its
+  return. The first 10 minutes of each burn, and hot water and 2 minutes after it, are not
+  judged. Another names the outdoor sensor when, over a day, it stayed nearly all the time within
+  3 °C of the rooms' temperature and at or above 15.5 °C, while the house asked for heat at least
+  6 hours — or, with a weather entity, while that read more than 6 °C away on average: it is
+  likely an indoor sensor. Each goes once its readings show otherwise. Warnings only: control does
+  not change.
+- **Device files missing:** when the plugin's folder of device files holds none, or fewer than
+  come with the plugin — an update stopped halfway, say —, a repair issue names the folder and the
+  connections no file there describes. Those connections stay at monitoring only, as before;
+  before, nothing said why. A device file that gives the same key twice is now refused too.
+
+### Changed
+
+- **The Burner tab over several days shows the burner's tiles for the whole range.** Over 7 days
+  or days of your own, the starts per hour, the typical burn, the short burns, the burner hours and
+  the condensing share now come for all of the range, above the bars day by day, worked out with the
+  monitor's own rules as for one day. Before, only the bars were shown.
+
+### Fixed
+
+- **A hand-back still owed goes back through the connection the boiler was taken with.** Where
+  the connection, the write path or the devices it writes to changed in the settings after the
+  plugin took the boiler — outside the settings form, or from a restored backup — a hand-back
+  still owed after a crash, or one not confirmed yet, went out through the new settings. The
+  device that held the boiler got nothing, and the boiler could stay held where it was taken.
+  Now the hand-back goes to that device, and control waits — **The boiler is first handed back
+  through the connection it was taken with** — until the device confirms it, or until you
+  confirm in the repair issue that the boiler runs on its own; only then does control take the
+  boiler through the new connection. Where the plugin cannot read how it took the boiler, it
+  hands back through the settings as they are now, as before, and the repair issue **The boiler
+  could not be handed back yet** stays until you confirm.
+- **A weather setting that is no entity stops the plugin with its reason.** A weather setting
+  edited by hand into a list, a mapping or a number failed the plugin's start with no reason given,
+  before it read what the last run left — a hand-back the boiler was still owed went untold. Now
+  the plugin stops with **These settings cannot be used (weather)**, as for any other setting it
+  cannot read, and the repair issue tells of a hand-back still owed.
+- **A Boiler page tab no longer fails to draw on an incomplete answer.** Where the plugin's answer
+  lacked a part a tab reads — a page and a plugin of different versions, say — the Burner and
+  Analyses tabs could not be drawn, the Journal showed an empty list, and the page or a card could
+  fail as a whole. Each now says **the answer is incomplete: the page and the plugin may be of
+  different versions; reload the page**.
+- **"Control on" switched off during a restart of the plugin is no longer skipped.** Saved in the
+  settings while the plugin was starting again — its stored state already read, a slow gateway
+  still taking the hand-back owed — the "off" went to the start after it: the plugin came back
+  with control on and took the boiler until its next restart, which then started off. The same
+  happened to an "off" that waited for a slow write of the plugin's state while a restart began
+  and ended. Either way, the run that comes up now starts off, or switches off at once with its
+  hand-back.
+- **A hot-water entity can no longer be one that control uses, whichever form comes first.** The
+  settings refused one of your hot-water entities only when **Hot water** was filled in after
+  control. In the other order, the heating setpoint, the heating switch or the external-control
+  switch could be hot water's setpoint or its on/off, and control would have written heating
+  water into hot water's setpoint, or switched hot water off. **Control device** and **Boiler
+  interface** now refuse such a pick with the same message. Options that hold one anyway —
+  edited by hand, or saved before — block control with their own reason: "Control on" is
+  refused, nothing is written to the hot-water entity, and a running control hands the boiler
+  back. A boiler type without hot water keeps hot-water entities saved before hidden and unused:
+  nothing is checked against them.
+- **A read-back can no longer be an entity with another role in the settings.** The settings
+  refused the flow sensor as the setpoint the boiler received, but not a circuit's flow, request
+  or need entity, a room's device, the weather, the external-control switch, the restart
+  indicator or VT's helper and thresholds. Control then judged its writes by that entity's value:
+  after a hand-back, a value far from the plugin's could pass for a hand-back that got through,
+  and a close one for a setpoint the boiler took. **Heating** now refuses such a read-back, and
+  the circuit's form, **Control device**, **Boiler interface** and **Link with Versatile
+  Thermostat** refuse such an entity where it is a read-back already. Options that hold one anyway
+  — edited by hand, or saved before — block control with their own reason: "Control on" is
+  refused, nothing is written to the boiler, and a running control hands the boiler back. A
+  read-back may still be the entity control writes to, which it then shows as unverified.
+- **A hot-water signal stuck on no longer blinds control.** "Hot water (DHW) active" on all the
+  time — "Hot water enabled" picked for it, or a stuck sensor — read as an endless draw: control
+  judged nothing the boiler showed, so another controller was never caught, and the comfort
+  correction never moved. Hot water read on for over 2 hours without a break — a full 200-litre
+  tank charges in about half an hour — is no longer hot water for control until it reads off, and
+  a repair issue names the signal. Where hot water is told from the flame while "Heating active"
+  reads off, a burn read so for over 2 hours is no hot water for control either, and a repair
+  issue names "Heating active". A real draw under 2 hours is not touched.
+- **A room thermometer that has gone quiet is named.** Versatile Thermostat's safety mode catches
+  a quiet thermometer only in a zone that switches its heating on and off and wants at least its
+  safety minimum; a thermometer frozen elsewhere went unnoticed. Now a room whose last measurement
+  in VT is older than that thermostat's safety delay in VT — your setting, 60 minutes where none
+  is set — gets a repair issue naming it, until VT gets a new reading. The room still counts
+  everywhere: a sensor that sends only changes reads flat in a room stuck below its setpoint with
+  its valve fully open, and that room is the one that must raise the water.
+- **A circuit asking for heat for a day without a break is named.** A circuit's "Circuit asks
+  for heat" entity read on for over 24 hours without a break gives a repair issue naming the
+  circuit and the entity, until it reads off: an automation may never turn it off. Control does
+  not change: the boiler still heats for the circuit.
+- **A message from the boiler interface counts only when it holds the value.** On the OTGW
+  firmware over MQTT and on EMS-ESP, the plugin hears the device's own MQTT messages and takes them
+  as the values' reports. Any message counted before, empty or broken ones too, and on EMS-ESP
+  each boiler-data message counted for every value at once. So a value frozen in Home Assistant
+  stayed "fresh" while EMS-ESP kept sending, and control never stopped or handed back. Now an
+  empty, unreadable or non-JSON message is no report, and on EMS-ESP a message counts for a value
+  only when it holds that value's own field — `curflowtemp` for the flow, `burngas` for the
+  flame, and so on, listed in its device file. A value whose field stops coming goes stale after
+  its limit: control writes nothing more and hands back five minutes later, as for any stale
+  value. EMS-ESP's hot-water values and the setpoint it sends have no field, so Home Assistant's
+  own reports alone judge them. A device file that listens on a JSON topic must name each
+  signal's field, and one that listens on topics of one value names none.
+- **Device files that could not be read stay unread until Home Assistant restarts.** When the
+  plugin could not read its device files at start-up, every connection stayed at monitoring
+  only, with a repair issue. But a form opened later read the files again, and if that worked,
+  control could be switched on for an installation whose settings were taken without the files —
+  on EMS-ESP, "off" was then the saved value, not the file's 0 °C. Now a failed read holds for
+  the whole run: control stays off and the repair issue stays until Home Assistant restarts. A
+  failure just after the files are read now leaves the same state, never a half-set one.
+- **A device file's route that only monitors is checked like one that controls.** A route that
+  writes — through a gateway, a relay or an entity — must use its own way to stop heating and
+  hand the boiler back, even when it only monitors, because a hand-back still owed goes out
+  through it. A gateway's route with another device's hand-back is now refused, and so is a
+  relay's. The device files that come with the plugin all pass.
+- **A clock that jumped ahead no longer leaves "heat now" refused, nor false days in the
+  diagnosis.** A run stored while Home Assistant's clock was ahead — by a month, say — counted
+  until that date came: "heat now" was refused until then. The day summaries kept any number:
+  a day dated in the future, one ending before it starts, a negative or endless time or count.
+  At start, the plugin now drops a run's start or end more than a day after now, and a stored
+  day that cannot be true: dated more than a day ahead, ending before it starts, not about a day
+  long (22 to 26 hours, for clock changes), or holding a negative or endless count, time or
+  amount. A warning in the log names what was dropped and why; the rest is kept. Up to a day
+  ahead is kept, for a clock set back: those runs still count. The hot-water setpoint to put
+  back is kept as stored.
+- **"nan" saved from the Boiler page is refused by its field.** A slope, shift, ramp or decision
+  interval sent as "nan" was refused only by the save's last check, and the page then said the
+  settings needed you to finish the save — with nothing there to finish. Now the page says the
+  value is outside what the settings accept, as it does for any other value out of bounds.
+  Nothing was saved before either.
+- **A settings window no longer undoes a change made while it was open.** The window saved the
+  copy of the settings it took when it opened. So an entity's new ID the plugin had followed, a
+  repair's answer, a save on the Boiler page or another window's save, made meanwhile, was put
+  back as it was before — an entity ID that no longer exists, say. Now **Save and
+  finish** stops where the stored settings changed since the window opened, says so, and saves
+  nothing: open the settings again to make the change. **Control on** unticked in that window
+  still switches control off — switching off is never refused — while ticked it switches nothing.
+  A save on the Boiler page that meets such a change says so too and saves nothing. With no
+  change meanwhile, both save as before.
+- **A broken device file no longer costs you your control mode.** While no checked device file
+  described your connection, **Control mode** offered only "Monitoring only", with no default.
+  Opening the settings then — to switch control off, or to change anything else — meant saving
+  "Monitoring only", and it stayed after a plugin update fixed the file, so control did not come
+  back as you had it. Now **Control mode** keeps your saved mode as its default, with a note that
+  control waits for the device file, and a save keeps it. **Control on** unticked still switches
+  control off. Control stays off until the file passes its check again, then comes back as you
+  left it. A connection whose file is checked still offers only its own modes, and choosing
+  another connection that no checked file describes asks the mode again.
+- **Control no longer runs toward a setpoint entity or heating switch Home Assistant does not
+  have.** The **Control device** form took an entity ID by its domain alone, so an ID typed in that
+  Home Assistant never had was saved. With such an entity, or one removed or disabled later,
+  **Control on** was accepted: control showed "heating", turned the heating switch on again and
+  again while every setpoint write failed, and the boiler heated on its own setpoint. Now the form
+  refuses an ID Home Assistant has neither as an entity nor in its entity registry, for the
+  setpoint entity, the heating switch and the external-control switch; one in the registry that
+  has not loaded yet is taken. A setpoint entity or heating switch missing from Home Assistant
+  blocks control with its own reason: **Control on** is refused at once, and a control that holds
+  the boiler stops writing after a minute and hands the boiler back as far as it can. Control
+  resumes by itself once the entity is back. While Home Assistant starts, nothing is blocked for
+  this.
+
 ## [0.2.3-beta.5] — 2026-12-06 — beta
 
 The fifth beta: what differs between boiler connections now lives in one device file per device —

@@ -51,6 +51,14 @@ the test HA. Details: `docs/en/development/plans/plan-0.2.md`, phase J. CI fetch
 their tags on GitHub's servers, so the real-VT tests run on every change; nothing is downloaded
 locally (`docs/en/development/plans/plan-0.2.2.md`, decision 14).
 
+Every place data enters the plugin has negative tests (the owner, 2026-12-05/06;
+`docs/en/development/plans/plan-0.2-i19.md`). The places are the device files, the forms, the
+stored options and stores, the entity readings and MQTT payloads, VT's data, the services, and the
+page and its commands. Each gets tests for wrong input (type, range, unit, NaN), missing input
+(absent, unavailable, empty, stale) and mixed-up input (swapped, duplicated, contradictory). Where
+control is involved, the test checks the result at the boiler: nothing wrong is written, a blocker
+or a hand-back comes where needed, the message is clear, nothing crashes.
+
 ## Releases
 
 0.1 is published with 0.2 — the first release, a beta: 0.2.3-beta.1, a GitHub pre-release (the
@@ -251,6 +259,10 @@ boilers use OpenTherm IDs 16 and 24 (the thermostat-like mode).
   the Overview — the last 24 h, today, yesterday, 7 days and a range of one's own within 8 days,
   bars day by day over several days (the owner's decisions of 2026-12-05); released as
   0.2.3-beta.5 with the device templates T3–T11
+- 0.2, step I19 — `docs/en/development/plans/plan-0.2-i19.md`: wrong, missing and mixed-up input,
+  everywhere — the rule for every input boundary, the plugin's fixes where it does not handle a case
+  (a heating target that is the hot-water control, a stuck hot-water signal, MQTT payloads, a frozen
+  room, the options saved over a change), the tests that pin the rest (the owner, 2026-12-05/06)
 - Device templates, the first plan — `docs/en/development/plans/plan-device-templates.md`: one
   parameter file per boiler device, after the first release (the user's decisions of 2026-11-22);
   replaced by the plan below

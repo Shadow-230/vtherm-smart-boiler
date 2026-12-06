@@ -28,7 +28,7 @@ import hashlib
 import json
 import math
 from collections.abc import Mapping, Sequence
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, astuple, dataclass, fields, replace
 from itertools import chain
 from typing import Any
 
@@ -217,34 +217,100 @@ class DaySummary:
             raw = data.get("start_split")
             return None if raw is None else StartSplit.from_dict(raw)
 
-        return cls(
-            start=number("start"),
-            end=number("end"),
-            observed_s=number("observed_s"),
-            starts=int(data["starts"]),
-            complete_burns=int(data["complete_burns"]),
-            short_burns=int(data["short_burns"]),
-            burn_s=number("burn_s"),
-            heating_s=number("heating_s"),
-            condensing_s=number("condensing_s"),
-            condensing_basis_s=number("condensing_basis_s"),
-            degree_days=optional("degree_days"),
-            gas=optional("gas"),
-            outdoor_mean=optional("outdoor_mean"),
-            heat_kwh=optional("heat_kwh"),
-            settings=str(data.get("settings") or ""),
-            other_gas=optional("other_gas"),
-            controlled_s=optional("controlled_s"),
-            outdoor_s=outdoor(),
-            hourly_starts=hourly(),
-            very_short_burns=count("very_short_burns"),
-            dhw_gas=optional("dhw_gas"),
-            hysteresis_median=optional("hysteresis_median"),
-            full_rate_s=optional("full_rate_s"),
-            return_degree_s=optional("return_degree_s"),
-            bands=bands(),
-            start_split=split(),
-        )
+        try:
+            return cls(
+                start=number("start"),
+                end=number("end"),
+                observed_s=number("observed_s"),
+                starts=int(data["starts"]),
+                complete_burns=int(data["complete_burns"]),
+                short_burns=int(data["short_burns"]),
+                burn_s=number("burn_s"),
+                heating_s=number("heating_s"),
+                condensing_s=number("condensing_s"),
+                condensing_basis_s=number("condensing_basis_s"),
+                degree_days=optional("degree_days"),
+                gas=optional("gas"),
+                outdoor_mean=optional("outdoor_mean"),
+                heat_kwh=optional("heat_kwh"),
+                settings=str(data.get("settings") or ""),
+                other_gas=optional("other_gas"),
+                controlled_s=optional("controlled_s"),
+                outdoor_s=outdoor(),
+                hourly_starts=hourly(),
+                very_short_burns=count("very_short_burns"),
+                dhw_gas=optional("dhw_gas"),
+                hysteresis_median=optional("hysteresis_median"),
+                full_rate_s=optional("full_rate_s"),
+                return_degree_s=optional("return_degree_s"),
+                bands=bands(),
+                start_split=split(),
+            )
+        except OverflowError as err:  # a count of infinity, or a number beyond a float (I19.9)
+            raise ValueError(str(err)) from err
+
+
+# I19.9: what a stored day cannot be. A local day lasts 24 hours — 23 or 25 at a clock change,
+# 22 or 26 where the clock moves 2 hours (the IANA zone Antarctica/Troll) —, and is kept once it
+# has ended: one ending more than a day after now comes from a clock that ran ahead and came
+# back, while a clock set back by up to a day keeps the days it summarised.
+DAY_LENGTH_TOLERANCE_S = 2 * HOUR
+AHEAD_TOLERANCE_S = DAY
+# The figures that may be below zero: a temperature, a hysteresis, a return's integral. Every
+# other count, time and amount is zero or more; the times and the settings are judged apart.
+_SIGNED = frozenset({"outdoor_mean", "hysteresis_median", "return_degree_s"})
+_APART = frozenset(
+    {"start", "end", "settings", "outdoor_s", "hourly_starts", "bands", "start_split"}
+)
+
+
+def _wrong(value: float | None, signed: bool = False) -> bool:
+    """A figure that cannot be true: not a number, endless, or below zero where it may not."""
+    if value is None:
+        return False
+    if isinstance(value, int):  # a count: an int is always finite
+        return not signed and value < 0
+    return not math.isfinite(value) or (not signed and value < 0)
+
+
+def _wrong_band(figures: BandFigures) -> bool:
+    return any(
+        _wrong(getattr(figures, item.name), item.name == "return_degree_s")
+        for item in fields(figures)
+    )
+
+
+def _wrong_figures(day: DaySummary) -> list[str]:
+    """The names of a day's figures that cannot be true, in the summary's order."""
+    found = [
+        item.name
+        for item in fields(day)
+        if item.name not in _APART and _wrong(getattr(day, item.name), item.name in _SIGNED)
+    ]
+    if day.outdoor_s is not None and any(_wrong(seconds) for _, seconds in day.outdoor_s):
+        found.append("outdoor_s")
+    if day.hourly_starts is not None and any(_wrong(starts) for starts in day.hourly_starts):
+        found.append("hourly_starts")
+    if day.bands is not None and any(_wrong_band(figures) for _, figures in day.bands):
+        found.append("bands")
+    if day.start_split is not None and any(_wrong(n) for n in astuple(day.start_split)):
+        found.append("start_split")
+    return found
+
+
+def impossible(day: DaySummary, now: float) -> str | None:
+    """I19.9: why a stored day cannot be true, the first reason found; ``None``: it can. The
+    load drops such a day and keeps the rest (``docs/en/development/plans/plan-0.2-i19.md``)."""
+    if not (math.isfinite(day.start) and math.isfinite(day.end)):
+        return "its start or end is not a number"
+    if day.end < day.start:
+        return "ends before it starts"
+    if abs(day.end - day.start - DAY) > DAY_LENGTH_TOLERANCE_S:
+        return "not a day long"
+    if day.end - now > AHEAD_TOLERANCE_S:
+        return "dated in the future"
+    wrong = _wrong_figures(day)
+    return f"negative or not a number: {', '.join(wrong)}" if wrong else None
 
 
 def settings_key(settings: Mapping[str, Any]) -> str:

@@ -266,18 +266,33 @@ class Stored:
     ended_at: float | None
 
 
-def read_stored(data: object) -> Stored:
+def read_stored(data: object, now: float) -> Stored:
     """The store as written; what cannot be read is nothing stored — the runs then count from
-    now, which allows no more than the limit from here."""
+    now, which allows no more than the limit from here. I19.9: a run's start or the last run's
+    end more than a day after ``now`` is dropped, with a warning — a clock that ran ahead and
+    came back would refuse a run until then; the setpoint to put back is kept as stored."""
     if not isinstance(data, Mapping):
         return Stored([], None, None)
     raw = data.get("runs")
-    runs = [float(t) for t in raw if parse_number(t) is not None] if isinstance(raw, list) else []
+    stamps = [parse_number(t) for t in raw] if isinstance(raw, list) else []
+    runs = [t for t in stamps if t is not None and not law.far_ahead(t, now)]
+    dropped = [t for t in stamps if t is not None and law.far_ahead(t, now)]
+    ended_at = parse_number(data.get("ended_at"))
+    if ended_at is not None and law.far_ahead(ended_at, now):
+        dropped.append(ended_at)
+        ended_at = None
+    if dropped:
+        _LOGGER.warning(
+            "Dropping stored heat-now times more than a day after now (%s), from a clock that "
+            "ran ahead and came back: %s",
+            now,
+            ", ".join(str(t) for t in dropped),
+        )
     pending = data.get("pending")
     found = Pending.from_stored(pending)
     if pending is not None and found is None:
         _LOGGER.warning("The stored hot-water setpoint to put back cannot be read: %r", pending)
-    return Stored(runs, found, parse_number(data.get("ended_at")))
+    return Stored(runs, found, ended_at)
 
 
 class Phase(StrEnum):
@@ -380,7 +395,7 @@ class HeatNow:
         except Exception:
             _LOGGER.exception("The heat-now store cannot be read; no run is counted from it")
             data = None
-        found = read_stored(data)
+        found = read_stored(data, dt_util.utcnow().timestamp())
         self._runs, self._pending, self._ended_at = found.runs, found.pending, found.ended_at
 
     @callback
@@ -963,7 +978,7 @@ async def async_return_at_removal(hass: HomeAssistant, entry_id: str) -> None:
     except Exception:
         _LOGGER.exception("The heat-now store cannot be read at the removal")
         data = None
-    pending = read_stored(data).pending
+    pending = read_stored(data, dt_util.utcnow().timestamp()).pending
     ir.async_delete_issue(hass, DOMAIN, f"{ISSUE}_{entry_id}")
     if pending is not None:
         control = read_control(hass, pending.entity_id)
