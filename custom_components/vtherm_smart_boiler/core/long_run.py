@@ -65,7 +65,10 @@ counted once per run (``tally``).
 
 **The why** (I16.2): when a class comes on, ``long_run_why`` takes what the rule saw — its
 numbers, the water's means, each room and how it stood, the windows pausing — for the journal's
-entry; never at any other look. Every value provisional (K4); G11's in
+entry; never at any other look. I20.4: a room the class names whose humidity rose by more than
+``HUMIDITY_RISE_PCT`` within ``HUMIDITY_RISE_S`` is named in the why, as a hint only — cooking, a
+bath, drying or airing may be at play; nothing of the judgement reads it. Every value provisional
+(K4); G11's in
 ``docs/en/development/plans/plan-0.2-g11.md`` E, I16.1's beside them here.
 """
 
@@ -107,6 +110,14 @@ WINDOW_PAUSE_S = 10 * 60.0
 # back within the hour; an underfloor room took 5–13 h after long airings.
 WINDOW_HOLD_S = HOUR
 UNDERFLOOR_WINDOW_HOLD_S = 6 * HOUR
+# I20.4: a room's humidity rising by more than this, in points of relative humidity, within
+# ``HUMIDITY_RISE_S`` is named in the why. No source gives a threshold for a quick rise; this is
+# twice the widest accuracy the makers of common room sensors publish (±3 % RH, Aqara's
+# WSDCGQ11LM; Sensirion's SHT30 and SHT40, in many Zigbee sensors, ±2 and ±1.8 % RH typical):
+# two readings may each be off by that much (the owner's rule of 2026-12-06,
+# research/2026-12-06-i20-4-humidity-sensor-accuracy.md).
+HUMIDITY_RISE_PCT = 6.0
+HUMIDITY_RISE_S = HOUR
 
 type Samples = tuple[tuple[float, float], ...]  # (time, °C), oldest first
 type WaterSample = tuple[float, float | None, float | None, float | None, bool]
@@ -137,6 +148,7 @@ class RoomLook:
     underfloor: bool = False
     judged: bool = True
     demand: float | None = None  # how hard its own controller works, 0 to 1: for the why only
+    humidity: float | None = None  # I20.4: its relative humidity, %: for the why only
 
 
 @dataclass(frozen=True, slots=True)
@@ -188,7 +200,8 @@ class LongRun:
     ``SAMPLE_S`` over its window, the water's last ``AVERAGE_S`` — (time, flow, setpoint,
     modulation, counted: the flame on for the rooms) — since when every room has been too warm,
     the class found now with the rooms it names, the classes this run has counted, the rooms'
-    watch (kept across runs) and when the rule last looked."""
+    watch (kept across runs), when the rule last looked, and — I20.4, for the why only — each
+    judged room's humidity every ``SAMPLE_S`` over the last ``HUMIDITY_RISE_S``."""
 
     burning_since: float | None = None
     flame_since: float | None = None
@@ -201,6 +214,7 @@ class LongRun:
     counted: frozenset[LongRunClass] = frozenset()
     watch: tuple[tuple[str, RoomWatch], ...] = ()
     looked_at: float | None = None
+    humidity: tuple[tuple[str, Samples], ...] = ()
 
     @property
     def burning_s(self) -> float | None:
@@ -327,6 +341,7 @@ def follow_long_run(
         counted,
         watched,
         now,
+        humidity=_humidity_kept(state, now, rooms),
     )
 
 
@@ -454,6 +469,54 @@ def _not_rising(samples: Samples, now: float, room: RoomLook) -> bool | None:
     """Rose less than ``NOT_RISING_K`` since about its window ago; ``None``: not known."""
     rise = _rise(samples, now, room)
     return None if rise is None else rise < NOT_RISING_K - READING_TOLERANCE_K
+
+
+def _humidity_kept(
+    state: LongRun, now: float, rooms: Sequence[RoomLook]
+) -> tuple[tuple[str, Samples], ...]:
+    """I20.4: each judged room's humidity every ``SAMPLE_S`` over the last ``HUMIDITY_RISE_S``;
+    nothing for a room that gives none."""
+    before = dict(state.humidity)
+    kept = {
+        room.zone_id: _sampled(before.get(room.zone_id, ()), now, room.humidity, HUMIDITY_RISE_S)
+        for room in rooms
+        if room.judged
+    }
+    return tuple(sorted((zone, samples) for zone, samples in kept.items() if samples))
+
+
+def _humidity_rise(samples: Samples, now: float, current: float | None) -> float | None:
+    """I20.4: the largest rise of a room's humidity, in points, from one reading to a later one
+    within the last ``HUMIDITY_RISE_S`` — the reading now (``current``) last; ``None`` with
+    fewer than two readings. A rise that falls back (a bath, then airing) still counts."""
+    values = [value for t, value in samples if now - t <= HUMIDITY_RISE_S]
+    if current is not None:
+        values.append(current)
+    if len(values) < 2:
+        return None
+    lowest, largest = values[0], values[1] - values[0]
+    for value in values[1:]:
+        largest = max(largest, value - lowest)
+        lowest = min(lowest, value)
+    return largest
+
+
+def _humidity_facts(run: LongRun, now: float, rooms: Sequence[RoomLook]) -> list[Fact]:
+    """I20.4: the rooms the class names whose humidity rose by more than ``HUMIDITY_RISE_PCT``
+    within the hour, with the rule's figure; nothing where none did."""
+    kept, current = dict(run.humidity), {room.zone_id: room.humidity for room in rooms}
+    rose = tuple(
+        zone
+        for zone in run.rooms_named
+        if (rise := _humidity_rise(kept.get(zone, ()), now, current.get(zone))) is not None
+        and rise > HUMIDITY_RISE_PCT + READING_TOLERANCE_K  # as read
+    )
+    if not rose:
+        return []
+    return [
+        Fact("humidity_rose", rose, Unit.ROWS),
+        Fact("rule_humidity_rise", HUMIDITY_RISE_PCT, Unit.PERCENT),
+    ]
 
 
 @dataclass(frozen=True, slots=True)
@@ -633,6 +696,7 @@ def long_run_why(
             facts.append(Fact("rule_modulation", HIGH_MODULATION, Unit.PERCENT))
     if run.paused_by:
         facts.append(Fact("paused_by", run.paused_by, Unit.ROWS))
+    facts += _humidity_facts(run, now, rooms)
     return bounded(Why(tuple(facts), _room_rows(run, now, rooms, names, emitters)))
 
 

@@ -24,8 +24,20 @@ are GitHub pre-releases.
   come with the plugin — an update stopped halfway, say —, a repair issue names the folder and the
   connections no file there describes. Those connections stay at monitoring only, as before;
   before, nothing said why. A device file that gives the same key twice is now refused too.
+- **A quick humidity rise is noted in the long burn's why.** Where VT reads a room's humidity
+  from a sensor picked in its thermostat's settings, a room the alarm names whose humidity rose by
+  more than 6 points within an hour is noted: cooking, a bath, drying or airing may be at play.
+  6 points is twice the accuracy makers give for common room sensors (±3 %). A hint only: the
+  judgement does not change.
 
 ### Changed
+
+- **"Suggested lowest water temperature" is now "Minimum flow temperature for mild weather"**,
+  the makers' term. It is the flow temperature below which the radiators cannot take the boiler's
+  minimum output, so on mild days the boiler keeps stopping and starting — a value to consider for
+  the curve's lowest water temperature, never set by the plugin. Its card on the Boiler page now
+  says why it proposes nothing: too few complete heating burns counted, a signal missing, burns
+  long enough, or nothing to suggest. An existing sensor keeps its entity ID.
 
 - **The Burner tab over several days shows the burner's tiles for the whole range.** Over 7 days
   or days of your own, the starts per hour, the typical burn, the short burns, the burner hours and

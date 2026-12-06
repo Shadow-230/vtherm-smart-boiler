@@ -438,7 +438,13 @@
     "reset": "Zapomnij",
     "cancel": "Anuluj",
     "reset_failed": "Nie udało się zapomnieć wartości: {message}",
-    "lowest_water_hint": "Wartość do rozważenia jako najniższa temperatura wody w ustawieniach; wtyczka nigdy jej sama nie ustawia.",
+    "lowest_water_hint": "Temperatura zasilania, poniżej której grzejniki nie odbiorą minimalnej mocy kotła, więc w łagodne dni kocioł musi się raz za razem wyłączać i włączać. Wartość do rozważenia jako najniższa temperatura wody krzywej w ustawieniach; wtyczka nigdy jej sama nie ustawia.",
+    "lowest_water_why": {
+      "no_data": "Na razie bez propozycji: policzono za mało pełnych cykli grzania, by ocenić.",
+      "inactive": "Bez propozycji: brakuje potrzebnego sygnału.",
+      "good_enough": "Bez propozycji: większość cykli grzania trwa dość długo, więc kocioł nie wyłącza się raz za razem.",
+      "not_applicable": "Teraz bez propozycji: nic nie grzeje albo wyższa wartość nie mieści się pod maksimum wody."
+    },
     "by_trigger": "wezwał VT {call} · zapalił się ponownie {restart} · po ciepłej wodzie {hot_water} · nie wiadomo {unknown}",
     "cause": "Prawdopodobna przyczyna: {cause}. {advice}"
   },
@@ -611,6 +617,8 @@
     "flow": "Zasilanie",
     "setpoint": "Jego nastawa",
     "paused_by": "„Za chłodna woda” wstrzymana przez okno w",
+    "humidity_rose": "Wilgotność szybko wzrosła — może to gotowanie, kąpiel, suszenie lub wietrzenie — w",
+    "rule_humidity_rise": "Wilgotność wskazana, gdy w ciągu godziny wzrośnie o więcej niż",
     "rule_run": "Ocena po paleniu przez",
     "rule_rise": "Pokój, który się nagrzewa, zyskuje co najmniej",
     "rule_reached": "Woda osiągnęła nastawę: z dokładnością do",

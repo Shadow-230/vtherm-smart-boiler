@@ -438,7 +438,13 @@
     "reset": "Forget",
     "cancel": "Cancel",
     "reset_failed": "The value could not be forgotten: {message}",
-    "lowest_water_hint": "A value to consider for the lowest water temperature in the settings; the plugin never applies it.",
+    "lowest_water_hint": "The flow temperature below which the radiators cannot take the boiler's minimum output, so on mild days the boiler must keep stopping and starting. A value to consider for the curve's lowest water temperature in the settings; the plugin never sets it.",
+    "lowest_water_why": {
+      "no_data": "Nothing proposed yet: too few complete heating burns counted to judge.",
+      "inactive": "Nothing proposed: a signal it needs is missing.",
+      "good_enough": "Nothing proposed: most heating burns last long enough, so the boiler does not keep stopping.",
+      "not_applicable": "Nothing proposed now: nothing heats, or no higher value fits under the water's maximum."
+    },
     "by_trigger": "VT called {call} · lit again {restart} · after hot water {hot_water} · not told {unknown}",
     "cause": "Likely cause: {cause}. {advice}"
   },
@@ -611,6 +617,8 @@
     "flow": "Flow",
     "setpoint": "Its setpoint",
     "paused_by": "“Water too cool” paused by a window in",
+    "humidity_rose": "Humidity rose quickly — cooking, a bath, drying or airing may be at play — in",
+    "rule_humidity_rise": "Humidity named when it rises within an hour by more than",
     "rule_run": "Judged after burning for",
     "rule_rise": "A room warming rises at least",
     "rule_reached": "The water reached its setpoint: within",

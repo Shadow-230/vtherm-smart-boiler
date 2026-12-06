@@ -3,7 +3,10 @@ gateway (X6): evidence and a suggestion, an estimate beside it, a fallback shown
 nothing here changes a setting or writes anything.
 
 The lowest water temperature (decision 2, S-02, S-56) is one setting the user enters, like a
-point of the curve; 0.2.2 only suggests. The evidence, over the last ``WINDOW_DAYS`` of the
+point of the curve; 0.2.2 only suggests. The suggestion is shown as the "minimum flow temperature
+for mild weather" (I20.6, the makers' term: Vaillant's "minimum flow temperature"): the flow below
+which the radiators cannot take the boiler's minimum output, so in mild weather the boiler must
+cycle. The evidence, over the last ``WINDOW_DAYS`` of the
 history: a heating burn counts when it is complete, heat was called throughout it and at its end
 — VT's call where its helper's state is known, else the rooms (I12.7b); a moment not known does
 not count, a burn with it is left out —, no hot water ran

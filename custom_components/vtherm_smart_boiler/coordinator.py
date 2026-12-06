@@ -2055,6 +2055,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 underfloor=zone.zone_id in underfloor,
                 judged=zone.heating_enabled is True and not zone.room_sensor_lost,
                 demand=zone.demand,
+                humidity=zone.humidity,  # I20.4: for the why only
             )
             for zone in zones.values()
             if zone.is_known(now, ZONE_MAX_AGE_S)

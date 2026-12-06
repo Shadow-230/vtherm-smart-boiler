@@ -108,6 +108,9 @@ class ZoneState:
     pace then takes a cautious default (I13.3). ``safety_delay_s``: the thermostat's safety delay
     in VT, in seconds — VT's own default where its ``entry_infos`` give none —, for the warning
     on a quiet thermometer only (I19.5, ``core.quiet_thermometer``); ``None`` where not read.
+    ``humidity``: the room's relative humidity, %, from the humidity sensor VT names in its
+    ``entry_infos`` — for the long burn's why only (I20.4); ``None`` where VT names none, its
+    humidity feature is off there, or the sensor reads no number.
     """
 
     zone_id: str
@@ -127,6 +130,7 @@ class ZoneState:
     cycle_s: float | None = None
     window_since: float | None = None
     safety_delay_s: float | None = None
+    humidity: float | None = None
 
     @property
     def deficit(self) -> float | None:

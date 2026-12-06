@@ -1442,7 +1442,7 @@
         }
       },
       "lowest_water_suggestion": {
-        "name": "Proponowana najniższa temperatura wody",
+        "name": "Minimalna temperatura zasilania na łagodne dni",
         "state_attributes": {
           "state": {
             "name": "Dowody",
@@ -2122,7 +2122,7 @@
             "name": "Alarm za gorącej wody w obiegu: czego brakuje"
           },
           "lowest_water_suggestion": {
-            "name": "Propozycja najniższej temperatury wody",
+            "name": "Minimalna temperatura zasilania na łagodne dni",
             "state": {
               "available": "Dostępna",
               "degraded": "Ograniczona: działa ze słabszych danych",
@@ -2130,10 +2130,10 @@
             }
           },
           "lowest_water_suggestion_missing": {
-            "name": "Propozycja najniższej temperatury wody: brakuje"
+            "name": "Minimalna temperatura zasilania na łagodne dni: brakuje"
           },
           "lowest_water_suggestion_missing_text": {
-            "name": "Propozycja najniższej temperatury wody: czego brakuje"
+            "name": "Minimalna temperatura zasilania na łagodne dni: czego brakuje"
           },
           "wall_thermostat_fallback": {
             "name": "Termostat ścienny po oddaniu sterowania",

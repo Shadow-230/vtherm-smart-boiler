@@ -283,6 +283,24 @@ async def test_a_room_vt_holds_off_for_its_window_still_pauses(
     assert state.attributes["reason"] == "water_too_cool"
 
 
+async def test_a_quick_humidity_rise_is_named_in_the_why(
+    hass: HomeAssistant, zones: FakeZones, freezer: Any, rig: Any
+) -> None:
+    """I20.4: the living room's humidity, from the sensor VT names for it, up 10 points within
+    the half hour before the long burn comes on: its why names the room, as a hint; the finding
+    is the same. Without VT's humidity, nothing (the test above)."""
+    entry, boiler = rig
+    zones.configure("living", humidity_sensor_entity_id="sensor.living_humidity")
+    hass.states.async_set("sensor.living_humidity", "50")
+    await burn(hass, entry, freezer, boiler, zones, 2.5, HOLDING)
+    hass.states.async_set("sensor.living_humidity", "60")
+    await burn(hass, entry, freezer, boiler, zones, 0.75, HOLDING)
+    assert sensor(hass).attributes["reason"] == "room_not_warming"
+    found = {fact.key: fact.value for fact in entry.runtime_data.whys["long_burn"].facts}
+    assert found["humidity_rose"] == (zones.entities["living"],)
+    assert found["rule_humidity_rise"] == 6.0
+
+
 def facts(raw: list[list[Any]]) -> dict[str, Any]:
     return {key: value for key, value, _unit in raw}
 

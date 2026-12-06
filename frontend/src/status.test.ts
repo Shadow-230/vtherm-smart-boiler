@@ -7,6 +7,7 @@ import {
   diagnosisReasons,
   diagnosisSizing,
   entityText,
+  lowestWaterWhy,
   reasonCause,
   reasonFigures,
   reasonSentence,
@@ -452,5 +453,52 @@ describe("a building value", () => {
       mismatch: false,
     });
     expect(buildingValue(undefined)).toBeNull();
+  });
+});
+
+describe("the minimum flow temperature for mild weather (I20.6)", () => {
+  const sensor = (state: unknown) =>
+    entity("sensor.minimum_flow", "unknown", state === undefined ? {} : { state });
+
+  it("says why it proposes nothing now, for each state", () => {
+    for (const state of ["no_data", "inactive", "good_enough", "not_applicable"]) {
+      expect(lowestWaterWhy(sensor(state))).toBe(`checks.lowest_water_why.${state}`);
+    }
+  });
+
+  it("gives no reason while it proposes a value, or its state is not known", () => {
+    expect(lowestWaterWhy(sensor("suggestion"))).toBeNull();
+    expect(lowestWaterWhy(sensor("odd"))).toBeNull();
+    expect(lowestWaterWhy(sensor(undefined))).toBeNull();
+    expect(lowestWaterWhy(undefined)).toBeNull();
+  });
+
+  it("words each reason and what the value is, in English and Polish", () => {
+    expect(localize("en", "checks.lowest_water_why.no_data")).toBe(
+      "Nothing proposed yet: too few complete heating burns counted to judge.",
+    );
+    expect(localize("en", "checks.lowest_water_why.inactive")).toBe("Nothing proposed: a signal it needs is missing.");
+    expect(localize("en", "checks.lowest_water_why.good_enough")).toBe(
+      "Nothing proposed: most heating burns last long enough, so the boiler does not keep stopping.",
+    );
+    expect(localize("en", "checks.lowest_water_why.not_applicable")).toBe(
+      "Nothing proposed now: nothing heats, or no higher value fits under the water's maximum.",
+    );
+    expect(localize("pl", "checks.lowest_water_why.no_data")).toBe(
+      "Na razie bez propozycji: policzono za mało pełnych cykli grzania, by ocenić.",
+    );
+    expect(localize("pl", "checks.lowest_water_why.inactive")).toBe("Bez propozycji: brakuje potrzebnego sygnału.");
+    expect(localize("pl", "checks.lowest_water_why.good_enough")).toBe(
+      "Bez propozycji: większość cykli grzania trwa dość długo, więc kocioł nie wyłącza się raz za razem.",
+    );
+    expect(localize("pl", "checks.lowest_water_why.not_applicable")).toBe(
+      "Teraz bez propozycji: nic nie grzeje albo wyższa wartość nie mieści się pod maksimum wody.",
+    );
+    expect(localize("en", "checks.lowest_water_hint")).toBe(
+      "The flow temperature below which the radiators cannot take the boiler's minimum output, so on mild days the boiler must keep stopping and starting. A value to consider for the curve's lowest water temperature in the settings; the plugin never sets it.",
+    );
+    expect(localize("pl", "checks.lowest_water_hint")).toBe(
+      "Temperatura zasilania, poniżej której grzejniki nie odbiorą minimalnej mocy kotła, więc w łagodne dni kocioł musi się raz za razem wyłączać i włączać. Wartość do rozważenia jako najniższa temperatura wody krzywej w ustawieniach; wtyczka nigdy jej sama nie ustawia.",
+    );
   });
 });

@@ -81,6 +81,10 @@ READS: dict[tuple[str, str], str] = {
     ("vtherm_link.py", "VThermLink._on_since"): (
         "the window sensor VT names in entry_infos: since when it reads on (I16.1)"
     ),
+    ("vtherm_link.py", "VThermLink._humidity"): (
+        "the humidity sensor VT names in entry_infos, the user's device: vtherm_api 0.9.0 declares "
+        "no humidity; for the long burn's why only (I20.4)"
+    ),
     ("vtherm_link.py", "VThermLink.capabilities"): (
         "VT loaded: the state of VT's config entries, nothing in them (gap 19)"
     ),

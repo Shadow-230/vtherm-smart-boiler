@@ -470,6 +470,30 @@ async def test_a_rooms_window_is_open_by_vt_or_by_its_sensor(
     stop()
 
 
+async def test_a_rooms_humidity_from_the_sensor_vt_names(
+    hass: HomeAssistant, zones: FakeZones
+) -> None:
+    """I20.4: a room's relative humidity is the humidity sensor the thermostat's
+    ``entry_infos`` names (``humidity_sensor_entity_id``) — the user's device; ``vtherm_api``
+    declares no humidity. None where VT names none, its humidity feature is off there, or the
+    sensor reads no number."""
+    living = zones.add("living", hvac_action="idle")
+    link = VThermLink(hass)
+    stop = link.start(dt_util.utcnow().timestamp() - 60.0)
+    assert link.zone(living).humidity is None  # VT names none
+    zones.configure("living", humidity_sensor_entity_id="sensor.living_humidity")
+    assert link.zone(living).humidity is None  # no state yet
+    hass.states.async_set("sensor.living_humidity", "57.5")
+    assert link.zone(living).humidity == 57.5
+    for unreadable in ("unavailable", "unknown", "nan", "wet"):
+        hass.states.async_set("sensor.living_humidity", unreadable)
+        assert link.zone(living).humidity is None, unreadable
+    hass.states.async_set("sensor.living_humidity", "57.5")
+    zones.configure("living", use_humidity_feature=False)  # VT reads none there
+    assert link.zone(living).humidity is None
+    stop()
+
+
 async def test_a_zones_underlying_entities_are_read_from_its_entry_infos(
     hass: HomeAssistant, zones: FakeZones
 ) -> None:

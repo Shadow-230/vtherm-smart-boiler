@@ -11,6 +11,8 @@ from custom_components.vtherm_smart_boiler.core.long_run import (
     GAP_S,
     HIGH_MODULATION,
     HOLDING_K,
+    HUMIDITY_RISE_PCT,
+    HUMIDITY_RISE_S,
     LONG_RUN_S,
     NOT_RISING_K,
     SAMPLE_S,
@@ -986,3 +988,109 @@ def test_the_why_of_a_large_house_is_bounded() -> None:
     assert why.cut == 6
     assert [row.key for row in why.rows][:2] == ["a", "b"]
     assert why.rows[0].label == "a"  # no name known: its zone
+
+
+# I20.4: a quick rise of a room's humidity, named in the why — never in the judgement.
+
+
+def test_i20_humidity_values() -> None:
+    """A rise of more than twice the published accuracy of common room sensors (±3 % RH, the
+    widest of the makers' figures read) within an hour: two readings may each be off by that
+    much. No source gives a threshold for a quick rise."""
+    assert (HUMIDITY_RISE_PCT, HUMIDITY_RISE_S) == (6.0, HOUR)
+
+
+def humid(start: float, step: float, start_at: float, peak: float | None = None) -> Any:
+    """Two short rooms and one fine: room "a"'s humidity at ``start`` until ``start_at``, then
+    up by ``step`` points every 5 minutes, up to ``peak``; room "b" reports none."""
+
+    def rooms(now: float) -> list[RoomLook]:
+        value = start
+        if now > start_at:
+            value += step * ((now - start_at) // SAMPLE_S)
+        if peak is not None:
+            value = min(value, peak)
+        return [
+            look("a", 20.0, short=True, humidity=value),
+            look("b", 19.5, short=True),
+            look("c", 21.0, humidity=50.0),
+        ]
+
+    return rooms
+
+
+def test_a_quick_humidity_rise_in_a_room_on_the_alarm_is_named() -> None:
+    """Room "a", short and named, its humidity up 9 points within the last 45 minutes: the why
+    names it, with the rule's figure; the judgement is the same as without humidity."""
+    rooms = humid(50.0, 1.0, T - 45 * MIN, peak=59.0)
+    state = burn(3.1, rooms)
+    plain = burn(3.1, short_rooms)
+    assert (state.found, state.rooms_named) == (plain.found, plain.rooms_named)
+    assert (state.found, state.rooms_named) == (COOL, ("a", "b"))
+    why = long_run_why(state, rooms(T), NAMES, EMITTERS, None)
+    assert why is not None
+    told = facts(why)
+    assert told["humidity_rose"] == ("a",)
+    assert told["rule_humidity_rise"] == HUMIDITY_RISE_PCT
+
+
+def test_a_rise_that_falls_back_within_the_hour_is_named() -> None:
+    """A bath, then airing: up 10 points and back down within the hour — the rise counts."""
+
+    def rooms(now: float) -> list[RoomLook]:
+        bath = T - 50 * MIN <= now <= T - 20 * MIN
+        return [
+            look("a", 20.0, short=True, humidity=62.0 if bath else 52.0),
+            look("b", 19.5, short=True),
+            look("c", 21.0),
+        ]
+
+    state = burn(3.1, rooms)
+    why = long_run_why(state, rooms(T), NAMES, EMITTERS, None)
+    assert why is not None
+    assert facts(why)["humidity_rose"] == ("a",)
+
+
+@pytest.mark.parametrize(
+    ("start", "step", "before", "peak"),
+    [
+        (50.0, 1.0, 30 * MIN, 56.0),  # 6 points in half an hour: not more than twice ±3 %
+        (61.4, 1.0, 30 * MIN, 67.4),  # 6 points as read (6.000000000000007 as computed)
+        (50.0, 0.25, 3 * HOUR, None),  # 9 points over 3 h, 3 an hour: slow, not quick
+    ],
+    ids=["six_points", "six_points_as_read", "slow"],
+)
+def test_a_rise_of_six_points_or_a_slow_one_is_not_named(
+    start: float, step: float, before: float, peak: float | None
+) -> None:
+    rooms = humid(start, step, T - before, peak)
+    state = burn(3.1, rooms)
+    why = long_run_why(state, rooms(T), NAMES, EMITTERS, None)
+    assert why is not None
+    assert "humidity_rose" not in facts(why)
+    assert "rule_humidity_rise" not in facts(why)
+
+
+def test_a_rise_in_a_room_not_on_the_alarm_is_not_named() -> None:
+    """Room "c" is fine: its rise is no hint for the alarm."""
+
+    def rooms(now: float) -> list[RoomLook]:
+        return [
+            look("a", 20.0, short=True),
+            look("b", 19.5, short=True),
+            look("c", 21.0, humidity=50.0 if now < T - 30 * MIN else 65.0),
+        ]
+
+    state = burn(3.1, rooms)
+    why = long_run_why(state, rooms(T), NAMES, EMITTERS, None)
+    assert why is not None
+    assert "humidity_rose" not in facts(why)
+
+
+def test_humidity_is_kept_for_the_last_hour_only() -> None:
+    """Each room's humidity every 5 minutes, the last hour of it; nothing for a room without."""
+    state = burn(3.1, humid(50.0, 0.0, T))
+    kept = dict(state.humidity)
+    assert set(kept) == {"a", "c"}
+    assert all(T - t <= HUMIDITY_RISE_S for t, _value in kept["a"])
+    assert len(kept["a"]) == HUMIDITY_RISE_S // SAMPLE_S

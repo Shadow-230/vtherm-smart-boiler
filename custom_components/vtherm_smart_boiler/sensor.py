@@ -355,7 +355,8 @@ def _parameter_attributes(
 
 def _lowest_water(data: MonitorData) -> Value:
     """X6 (decision 2): the lowest water temperature suggested, °C — unknown without a
-    suggestion; never applied."""
+    suggestion; never applied. Named "Minimum flow temperature for mild weather" (I20.6); its
+    key, and so its entity ID, stay."""
     suggestion = data.lowest_water
     if suggestion is None or suggestion.state is not SuggestionState.SUGGESTION:
         return None

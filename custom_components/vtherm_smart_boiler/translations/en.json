@@ -1442,7 +1442,7 @@
         }
       },
       "lowest_water_suggestion": {
-        "name": "Suggested lowest water temperature",
+        "name": "Minimum flow temperature for mild weather",
         "state_attributes": {
           "state": {
             "name": "Evidence",
@@ -2122,7 +2122,7 @@
             "name": "Circuit too-hot alarm: what is missing"
           },
           "lowest_water_suggestion": {
-            "name": "Lowest water temperature suggestion",
+            "name": "Minimum flow temperature for mild weather",
             "state": {
               "available": "Available",
               "degraded": "Degraded: works from weaker inputs",
@@ -2130,10 +2130,10 @@
             }
           },
           "lowest_water_suggestion_missing": {
-            "name": "Lowest water temperature suggestion: missing"
+            "name": "Minimum flow temperature for mild weather: missing"
           },
           "lowest_water_suggestion_missing_text": {
-            "name": "Lowest water temperature suggestion: what is missing"
+            "name": "Minimum flow temperature for mild weather: what is missing"
           },
           "wall_thermostat_fallback": {
             "name": "Wall thermostat after a hand-back",

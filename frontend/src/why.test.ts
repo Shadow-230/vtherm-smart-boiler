@@ -85,6 +85,21 @@ describe("the evidence in words", () => {
     expect(factValue(["status", "no_such_code", "code"], pl)).toBe("no_such_code");
   });
 
+  it("names a quick humidity rise as a hint, with the rule's figure (I20.4)", () => {
+    const rose: Why["facts"][number] = ["humidity_rose", ["climate.living"], "rows"];
+    const rule: Why["facts"][number] = ["rule_humidity_rise", 6, "percent"];
+    expect(factLabel(rose, words("en"))).toBe(
+      "Humidity rose quickly — cooking, a bath, drying or airing may be at play — in",
+    );
+    expect(factLabel(rose, words("pl"))).toBe(
+      "Wilgotność szybko wzrosła — może to gotowanie, kąpiel, suszenie lub wietrzenie — w",
+    );
+    expect(factValue(rose, words("pl"), WHY.rows)).toBe("Living room");
+    expect(factLabel(rule, words("en"))).toBe("Humidity named when it rises within an hour by more than");
+    expect(factLabel(rule, words("pl"))).toBe("Wilgotność wskazana, gdy w ciągu godziny wzrośnie o więcej niż");
+    expect(factValue(rule, words("en"))).toBe("6 %");
+  });
+
   it("reads a difference under zero by its other wording", () => {
     const en = words("en");
     expect(factLabel(WHY.facts[5], en)).toBe("Flow over its setpoint, at its highest");

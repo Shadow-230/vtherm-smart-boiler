@@ -404,3 +404,16 @@ export function buildingValue(entity: HassEntity | undefined): BuildingValue | n
     mismatch: a.mismatch === true,
   };
 }
+
+// ------------------------------------------------- the minimum flow temperature for mild weather
+
+/** The evidence's states in which nothing is proposed (`core/lowest_water.py`, SuggestionState). */
+const NOTHING_PROPOSED = ["no_data", "inactive", "good_enough", "not_applicable"];
+
+/** I20.6: the page text that says why the minimum flow temperature for mild weather proposes
+ * nothing now, by its evidence's state; `null` while it proposes a value, or its state is not
+ * known. */
+export function lowestWaterWhy(entity: HassEntity | undefined): string | null {
+  const state = entity?.attributes.state;
+  return typeof state === "string" && NOTHING_PROPOSED.includes(state) ? `checks.lowest_water_why.${state}` : null;
+}
