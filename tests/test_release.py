@@ -139,6 +139,16 @@ def test_integrations_it_uses_are_set_up_before_it() -> None:
     assert "vtherm_smartpi" not in MANIFEST["after_dependencies"]
 
 
+def test_the_vtherm_dashboard_is_never_required() -> None:
+    """plan-vtherm-dashboard.md, Rules: set up first where it is installed, never needed; a
+    missing after-dependency of a custom integration stops nothing (Home Assistant's
+    ``requirements.py`` passes over its ``IntegrationNotFound``)."""
+    from custom_components.vtherm_smart_boiler.dashboard import DASHBOARD_DOMAIN
+
+    assert DASHBOARD_DOMAIN in MANIFEST["after_dependencies"]
+    assert DASHBOARD_DOMAIN not in MANIFEST["dependencies"]
+
+
 def test_gateway_integrations_stay_optional_after_dependencies() -> None:
     """PB-61: mqtt and opentherm_gw are after-dependencies, not dependencies: they start
     first where they are set up (the start order the write paths need), and the plugin sets up

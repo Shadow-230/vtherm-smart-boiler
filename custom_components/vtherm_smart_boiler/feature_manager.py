@@ -162,6 +162,21 @@ def _stored_api(hass: HomeAssistant) -> Any | None:
     return data.get(_api_name()) if isinstance(data, dict) else None
 
 
+def existing_api(hass: HomeAssistant) -> Any | None:
+    """VT's API once VT is loaded and has created it, else ``None``: ``get_vtherm_api`` is called
+    only then, as it would leave VT a bare one otherwise. Never raises. For what the plugin
+    declares to VT besides its feature manager (the dashboard's plugin, ``dashboard.py``)."""
+    if VT_DOMAIN not in hass.config.components or _stored_api(hass) is None:
+        return None
+    try:
+        from vtherm_api.vtherm_api import VThermAPI
+
+        return VThermAPI.get_vtherm_api(hass)
+    except Exception:
+        _LOGGER.debug("VT's API is not available", exc_info=True)
+        return None
+
+
 def _api(hass: HomeAssistant) -> tuple[Any | None, RegistrationState]:
     """VT's API once VT has created it, with what it allows. ``get_vtherm_api`` is called only
     when the instance exists, as it would create a bare one otherwise. A VT older than the oldest

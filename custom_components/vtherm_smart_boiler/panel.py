@@ -35,6 +35,9 @@ _LOGGER = logging.getLogger(__name__)
 FRONTEND_DIR = Path(__file__).parent / "frontend"
 TRANSLATIONS_DIR = FRONTEND_DIR / "translations"
 PANEL_MODULE = "vtherm-smart-boiler-panel.js"
+# The VTherm Dashboard's module (plan-vtherm-dashboard.md, VD2): served beside the page's, it
+# imports the page's module and declares the plugin's contributions to the dashboard.
+DASHBOARD_MODULE = "vtherm-smart-boiler-dashboard.js"
 PANEL_ELEMENT = "vtherm-smart-boiler-panel"  # the custom element the module defines
 PANEL_URL_PATH = "vtherm-smart-boiler"  # the page's address: /vtherm-smart-boiler
 PANEL_ICON = "mdi:water-boiler"
@@ -63,16 +66,17 @@ def sidebar_title(language: str) -> str:
     return FALLBACK_TITLE
 
 
-def module_version() -> str:
-    """A short digest of the built page: its address changes with its content, so a browser
-    never keeps an old copy after an update. Reads the file: run it in the executor."""
+def module_version(module: str = PANEL_MODULE) -> str:
+    """A short digest of a built module, the page's by default: its address changes with its
+    content, so a browser never keeps an old copy after an update. Reads the file: run it in the
+    executor."""
     try:
-        return hashlib.sha256((FRONTEND_DIR / PANEL_MODULE).read_bytes()).hexdigest()[:12]
+        return hashlib.sha256((FRONTEND_DIR / module).read_bytes()).hexdigest()[:12]
     except OSError:
         return "missing"
 
 
-async def _async_serve(hass: HomeAssistant) -> str:
+async def async_serve(hass: HomeAssistant) -> str:
     """Serve the built files, once per run of Home Assistant — it cannot be undone — and return
     the module's address, which changes with its content."""
     # Defined there; Home Assistant 2026.10 does not re-export it from the package yet.
@@ -107,7 +111,7 @@ async def async_show_panel(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         return False
     from homeassistant.components import frontend, panel_custom
 
-    module_url = await _async_serve(hass)
+    module_url = await async_serve(hass)
     title = await hass.async_add_executor_job(sidebar_title, hass.config.language)
     frontend.async_remove_panel(hass, PANEL_URL_PATH, warn_if_unknown=False)
     await panel_custom.async_register_panel(
@@ -165,7 +169,7 @@ async def async_add_cards(hass: HomeAssistant) -> bool:
         return False
     from homeassistant.components import frontend
 
-    url = await _async_serve(hass)
+    url = await async_serve(hass)
     data: dict[str, Any] = hass.data.setdefault(_DATA, {})
     old = data.get("cards")
     if old == url:
