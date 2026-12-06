@@ -1589,7 +1589,11 @@ Home Assistant writes an MQTT or ESPHome entity's value only when it changes, so
 time says nothing about a steady value. The interfaces repeat their values themselves — the OTGW
 firmware at least every 60 seconds, EMS-ESP every 10 seconds by default — and on these two the
 plugin listens to the device's MQTT messages (reading only) and takes them as the signals'
-reports. The topics are asked with the connection: the OTGW firmware's top topic and node, or
+reports. A message counts only when it holds the value: an empty one never, and on EMS-ESP only
+one that holds that value's own field (`curflowtemp` for the flow, for example). So a device that
+keeps sending messages without a value lets its age run, and a value that froze goes stale.
+EMS-ESP's hot-water values and the setpoint it sends have no field: Home Assistant's reports alone
+judge them. The topics are asked with the connection: the OTGW firmware's top topic and node, or
 EMS-ESP's base topic. With EMS-ESP's boiler publish time at 0 (changes only), nothing repeats.
 On ESPHome the repeats come from `force_update: true` on its sensors ([5.7](#57-esphome-opentherm)).
 The OpenTherm Gateway integration rewrites its entities on every report by itself.

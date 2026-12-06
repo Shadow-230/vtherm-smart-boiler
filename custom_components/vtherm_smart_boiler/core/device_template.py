@@ -25,8 +25,9 @@ and ``CH=`` held and repeated with it; and every repeat within the code's limits
 choose among the code's readers, and never hide a reading: the gateway's own entities are told
 only on a gateway's route, each the way its writer reads them, with the gateway's zero rule and
 fault gate, and nobody else's are; a report time is heard only through Home Assistant's MQTT, one
-topic each, for every signal the route suggests; a rhythm is one freshness can judge; and the
-"never repeats" warning keeps to the text the plugin has for it.
+topic each, for every signal the route suggests; on a JSON topic, only by each signal's own field
+(I19.4); a rhythm is one freshness can judge; and the "never repeats" warning keeps to the text the
+plugin has for it.
 """
 
 from __future__ import annotations
@@ -157,7 +158,9 @@ BY_TOPIC = "mqtt_topic"
 NO_SUGGESTION = "none"
 SUGGEST_BY = frozenset({BY_UNIQUE_ID, BY_TOPIC, NO_SUGGESTION})
 SIGNALS = frozenset(signal.value for signal in Signal)
-EVERY_SIGNAL = "*"  # a message on the topic reports every signal at once
+# A JSON topic: a message on it carries many signals at once, each by its field
+# (``readings.fields``, I19.4).
+EVERY_SIGNAL = "*"
 COMMAND = "command"  # the placeholder of a command's name in a command topic
 
 # Each rule's name, as a problem reports it.
@@ -200,6 +203,8 @@ LISTEN_WILDCARD = "listen_wildcard"
 LISTEN_MISSES_SUGGESTED = "listen_misses_suggested_signal"
 REPORT_RHYTHM_INVALID = "report_rhythm_invalid"
 REPEAT_WARNING_INVALID = "repeat_warning_invalid"
+LISTEN_FIELDS_INVALID = "listen_fields_invalid"
+FIELDS_NEED_JSON_TOPIC = "fields_need_json_topic"
 RULES = (
     WRITE_TYPE_NOT_ALLOWED, EXPIRING_NEEDS_TIMING, REPEAT_TOO_SLOW, REPEAT_TOO_FAST,
     ZERO_RELEASE_NEEDS_MIN, MIN_ABOVE_LOWEST_WATER, RELEASE_NEEDS_ZERO, TIMEOUT_NEEDS_EXPIRING,
@@ -212,7 +217,7 @@ RULES = (
     GATEWAY_WRITE_TYPES, WRITER_NEEDS_SETUP_FIELDS, PAYLOADS_CANNOT_WRITE,
     GATEWAY_SOURCE_NOT_FOR_TRANSPORT, ZERO_RULE_NOT_FOR_SOURCE, FAULT_GATE_NOT_FOR_SOURCE,
     LISTEN_NOT_MQTT, LISTEN_WILDCARD, LISTEN_MISSES_SUGGESTED, REPORT_RHYTHM_INVALID,
-    REPEAT_WARNING_INVALID,
+    REPEAT_WARNING_INVALID, LISTEN_FIELDS_INVALID, FIELDS_NEED_JSON_TOPIC,
 )  # fmt: skip
 
 
@@ -524,6 +529,7 @@ def _reading_problems(route: Mapping[str, Any], where: str) -> list[str]:
     if any(isinstance(topic, str) and MQTT_WILDCARDS & set(topic) for topic in topics):
         # T8: a wildcard would take any message on it as the signal's report.
         found.append(f"{LISTEN_WILDCARD}: {where}.readings")
+    found.extend(_field_problems(readings, listen, where))
     found.extend(_source_problems(route, readings, where))
     found.extend(_rhythm_problems(route, readings, where))
     suggest = _map(route.get("suggest"))
@@ -540,11 +546,37 @@ def _reading_problems(route: Mapping[str, Any], where: str) -> list[str]:
     if not valid:
         found.append(f"{SUGGEST_INVALID}: {where}.suggest")
     suggested = {str(field) for field in keys if str(field) in SIGNALS}
-    if listen and EVERY_SIGNAL not in listen and not suggested <= set(listen):
+    heard = {str(key) for key in listen if key != EVERY_SIGNAL}
+    if EVERY_SIGNAL in listen:
+        heard |= set(listen_fields(readings.get("fields")))  # I19.4: by its field only
+    if listen and not suggested <= heard:
         # T8: a signal the route suggests is heard on its own topic, or its steady value would
         # earn no limit.
         found.append(f"{LISTEN_MISSES_SUGGESTED}: {where}.readings.listen")
     return found
+
+
+def _field_problems(
+    readings: Mapping[str, Any], listen: Mapping[str, Any], where: str
+) -> list[str]:
+    """I19.4: a message on a JSON topic carries many values at once, so it reports a signal only
+    by that signal's own field. A route that listens on one names its fields — each a signal's,
+    each a name of its own — and listens on no topic of one value; a route that does not names
+    none."""
+    given = readings.get("fields")
+    if EVERY_SIGNAL not in listen:
+        return [] if given is None else [f"{FIELDS_NEED_JSON_TOPIC}: {where}.readings.fields"]
+    names = list(_map(given).values())
+    if (
+        not isinstance(given, Mapping)
+        or not given
+        or any(key not in SIGNALS for key in given)
+        or any(not isinstance(name, str) or not name.strip() for name in names)
+        or len(set(names)) != len(names)
+        or any(key != EVERY_SIGNAL for key in listen)
+    ):
+        return [f"{LISTEN_FIELDS_INVALID}: {where}.readings.fields"]
+    return []
 
 
 def _source_problems(
@@ -693,13 +725,17 @@ def listen_topics(
     or a field's value."""
     readings = _map(route.get("readings"))
     return heard_on(
-        readings.get("listen_prefix"), listen_pairs(readings.get("listen")), setup, signals
+        readings.get("listen_prefix"),
+        listen_pairs(readings.get("listen")),
+        setup,
+        signals,
+        listen_fields(readings.get("fields")),
     )
 
 
 def listen_pairs(listen: object) -> tuple[tuple[str, str], ...]:
     """A route's ``readings.listen`` as pairs, in its order: each signal with its topic, and
-    ``"*"`` with each topic whose message reports every signal."""
+    ``"*"`` with each JSON topic, whose message carries many signals at once."""
     pairs: list[tuple[str, str]] = []
     for key, topic in _map(listen).items():
         if isinstance(topic, str):
@@ -709,15 +745,23 @@ def listen_pairs(listen: object) -> tuple[tuple[str, str], ...]:
     return tuple(pairs)
 
 
+def listen_fields(fields: object) -> dict[str, str]:
+    """A route's ``readings.fields`` (I19.4), in its order: each signal's field in a message on
+    the route's JSON topics."""
+    return {str(key): name for key, name in _map(fields).items() if isinstance(name, str)}
+
+
 def heard_on(
     prefix: object,
     pairs: Iterable[tuple[str, str]],
     setup: Mapping[str, str],
     signals: Iterable[str],
+    fields: Mapping[str, str] | None = None,
 ) -> dict[str, frozenset[str]]:
-    """Each topic heard for report times, with the mapped ``signals`` a message on it reports:
-    under ``prefix``, its setup fields filled in as given — each signal's own topic, every
-    signal on a ``"*"`` topic (``listen_pairs``). None without a prefix or a field's value."""
+    """Each topic heard for report times, with the mapped ``signals`` a message on it may
+    report: under ``prefix``, its setup fields filled in as given — each signal's own topic; on
+    a ``"*"`` topic (``listen_pairs``), a JSON one, each signal that has a field there
+    (``fields``, I19.4), and none without one. None without a prefix or a field's value."""
     if not isinstance(prefix, str):
         return {}
     try:
@@ -725,11 +769,12 @@ def heard_on(
     except KeyError, ValueError:
         return {}
     wanted = frozenset(signals)
+    by_field = wanted & frozenset(fields or {})
     found: dict[str, frozenset[str]] = {}
     for key, topic in pairs:
         if key == EVERY_SIGNAL:
-            if wanted:
-                found[f"{base}/{topic}"] = wanted
+            if by_field:
+                found[f"{base}/{topic}"] = by_field
         elif key in wanted:
             found[f"{base}/{topic}"] = frozenset({key})
     return found

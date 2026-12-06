@@ -89,7 +89,10 @@ Te zasady zostają w kodzie i obowiązują bez względu na treść pliku:
   każdym połączeniu, cokolwiek mówi plik;
 - wtyczka słucha czasów raportów tylko przez MQTT Home Assistanta (`integration: mqtt`), po
   jednym temacie, bez symboli wieloznacznych (`+`, `#`), i każdego sygnału, który droga
-  podpowiada. Przedrostek zawiera tylko tematy, które zapisuje instalacja;
+  podpowiada. Przedrostek zawiera tylko tematy, które zapisuje instalacja. Pusta wiadomość nie
+  jest raportem. W temacie JSON (`"*"`) każdy sygnał liczy się tylko przez własne pole
+  (`fields`), jedno pole na sygnał; droga z tematami JSON nie ma innych tematów, a droga bez nich
+  nie podaje żadnego pola;
 - rytm raportów jest taki, jaki potrafi ocenić sprawdzanie świeżości: `report_every_s` tylko przy
   `periodic`, `heartbeat_s` tylko przy `on_change`, każdy najwyżej 15 minut, połowa limitu 30
   minut;
@@ -189,7 +192,8 @@ a nie do sposobu podłączenia.
 | `readings.report_every_s`, `heartbeat_s` | liczby | jego rytm: `report_every_s` przy `periodic`, `heartbeat_s` przy `on_change`, każdy najwyżej 900 s. Wtyczka go nie używa: sprawdzanie świeżości uczy się rytmu każdego źródła z tego, co widzi |
 | `readings.zero_rule` | `gateway`, `none`; pominięte: `none` | `gateway`: z bramki 0 w ciśnieniu albo w zmierzonej temperaturze znaczy „jeszcze nieznane”, jak po resecie; 0 na zewnątrz liczy się tylko zaraz po odczycie bliskim 0. Dokładnie tam, gdzie droga rozpoznaje encje bramki |
 | `readings.listen_prefix` | tekst z `{pole}` | temat MQTT, pod którym urządzenie raportuje; zawiera tylko `mqtt_top`, `mqtt_node` albo `ems_esp_base` |
-| `readings.listen` | sygnał: temat; albo `"*"`: lista tematów | tematy pod tym przedrostkiem, których wtyczka słucha, by wiedzieć, kiedy urządzenie ostatnio raportowało; `"*"`: jedna wiadomość zgłasza wszystkie sygnały. Tylko przy `integration: mqtt`, bez symboli wieloznacznych i z każdym sygnałem, który droga podpowiada |
+| `readings.listen` | sygnał: temat; albo `"*"`: lista tematów | tematy pod tym przedrostkiem, których wtyczka słucha, by wiedzieć, kiedy urządzenie ostatnio raportowało. Własny temat sygnału niesie jedną wartość: wiadomość liczy się, gdy nie jest pusta ani nie ma samych spacji. `"*"`: tematy JSON, każda wiadomość niesie wiele wartości; droga z nimi nie ma tematu z jedną wartością. Tylko przy `integration: mqtt`, bez symboli wieloznacznych i z każdym sygnałem, który droga podpowiada |
+| `readings.fields` | sygnał: pole | tylko przy tematach `"*"` i tam wymagane: pole, które trzyma wartość każdego sygnału na wierzchu wiadomości JSON. Wiadomość liczy się dla sygnału tylko wtedy, gdy jest obiektem JSON z tym polem i z wartością: prawda albo fałsz, skończona liczba albo niepusty tekst. Sygnał bez pola nie jest tam słyszany; jego wiek pochodzi tylko z Home Assistanta. Każde pole należy do jednego sygnału. Droga bez tematów `"*"` nie ma żadnego |
 | `readings.repeat_warning` | `platform`, `after_s` | czujnik tej platformy, który nie powtarza niezmienionej wartości w ciągu `after_s`, jest wskazywany użytkownikowi. Tylko własna integracja drogi, `esphome`, i co najmniej 21600 (sześć godzin, jak mówi jego tekst) |
 | `suggest.by` | `registry_unique_id`, `mqtt_topic`, `none`; pominięte: `none` | jak formularz podpowiada encje: po unikalnych ID, które integracja OpenTherm Gateway nadaje encjom swojej jednej ustawionej bramki (`<gateway>-boiler-<key>`), albo po temacie MQTT. Pole, którego formularz sygnałów nie ma, nie jest podpowiadane |
 | `suggest.keys` | pole: `{domain, key}`; albo pole: sygnał | przy `registry_unique_id`: domena encji i końcówka unikalnego ID dla każdego pola; przy `mqtt_topic`: jeszcze jedno pole, czytane z tematu tego sygnału. Każdy sygnał z `listen` jest podpowiadany po własnym temacie |
@@ -429,14 +433,30 @@ access:
       report_every_s: 10
       listen_prefix: "{ems_esp_base}"
       listen: {"*": [boiler_data, boiler_data_dhw]}
+      fields:
+        flame: burngas
+        flow: curflowtemp
+        return: rettemp
+        modulation: curburnpow
+        pressure: syspress
+        outdoor: outdoortemp
+        flue_gas: exhausttemp
+        ch_active: heatingactive
+        dhw_active: tapwateractive
+        pump_running: heatingpump
     texts: {hint: selector.signal_hint.options.ems_esp}
 ```
 
 `selflowtemp` wygasa w ciągu około minuty, a powtarzane 0 trzyma grzanie wyłączone: to własne
 „Force Heating Off” EMS-ESP. To jedyne miejsce, gdzie „wyłącz” może być nastawą, bo kocioł sam wraca
 do swojego sterowania. Kocioł przyjmuje nastawę z magistrali tylko poniżej ustawienia na własnym
-panelu. Każda wiadomość z danymi kotła zgłasza wszystkie sygnały naraz, w formacie zagnieżdżonym i w
-formacie jednego tematu.
+panelu. Dane kotła są w JSON, w formacie zagnieżdżonym i w formacie jednego tematu. Wiadomość liczy
+się dla sygnału tylko wtedy, gdy ma pole tego sygnału. Każde pole to krótka nazwa, którą EMS-ESP
+nadaje własnej wartości kotła i publikuje na wierzchu danych kotła (jego źródła, `boiler.cpp` i
+`locale_translations.h`; jego „tips and tricks” czytają tam `curflowtemp`). Własne wartości ciepłej
+wody są zagnieżdżone pod `dhw`, a dokumenty nie mówią, gdzie leżą w formacie jednego tematu. Dlatego
+nie mają pola, tak jak nastawa wysyłana do kotła (`selflowtemp` albo `setflowtemp`, dokumenty nie
+mówią która). Ich wiek pochodzi tylko z Home Assistanta.
 
 ### Przekaźnik przy kotle włącz/wyłącz
 

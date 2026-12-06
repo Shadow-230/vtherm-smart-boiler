@@ -153,6 +153,18 @@ are GitHub pre-releases.
   without a save, and the next save stores it. A type the device does not fix stays as saved.
   Where a saved choice no longer fits the device's type — a hand-back by timeout on ESPHome,
   whose values are held — control is blocked and says why, as when the choice is made.
+- **A message from the boiler interface counts only when it holds the value.** On the OTGW
+  firmware over MQTT and on EMS-ESP, the plugin hears the device's own MQTT messages and takes them
+  as the values' reports. Any message counted before, empty or broken ones too, and on EMS-ESP
+  each boiler-data message counted for every value at once. So a value frozen in Home Assistant
+  stayed "fresh" while EMS-ESP kept sending, and control never stopped or handed back. Now an
+  empty, unreadable or non-JSON message is no report, and on EMS-ESP a message counts for a value
+  only when it holds that value's own field — `curflowtemp` for the flow, `burngas` for the
+  flame, and so on, listed in its device file. A value whose field stops coming goes stale after
+  its limit: control writes nothing more and hands back five minutes later, as for any stale
+  value. EMS-ESP's hot-water values and the setpoint it sends have no field, so Home Assistant's
+  own reports alone judge them. A device file that listens on a JSON topic must name each
+  signal's field, and one that listens on topics of one value names none.
 
 ## [0.2.3-beta.4] — 2026-12-04 — beta
 

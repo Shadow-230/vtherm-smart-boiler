@@ -1,4 +1,5 @@
-"""Automatic freshness limits: earned only by a source seen to repeat an unchanged value."""
+"""Automatic freshness limits: earned only by a source seen to repeat an unchanged value. And
+what a message on the device's own MQTT topic reports (I19.4)."""
 
 from __future__ import annotations
 
@@ -10,6 +11,7 @@ from custom_components.vtherm_smart_boiler.core.freshness import (
     Rhythm,
     automatic_limit,
     observe,
+    signals_reported,
 )
 
 FLOOR, CAP = 300.0, 1800.0
@@ -124,3 +126,123 @@ def test_a_report_without_its_change_time_proves_nothing() -> None:
     for t in (0.0, 60.0, 120.0):
         rhythm = observe(rhythm, t, 40.0, None)
     assert rhythm.heartbeats == 0
+
+
+# I19.4: what one message on the device's own MQTT topic reports. A topic with one value (the
+# OTGW firmware's): its signal, where the payload holds anything. A JSON topic (EMS-ESP's boiler
+# data): each signal only where the message's object holds its field with a value.
+FIELDS = {"flame": "burngas", "flow": "curflowtemp"}
+BOTH = frozenset({"flame", "flow"})
+NOTHING: frozenset[str] = frozenset()
+
+
+@pytest.mark.parametrize(
+    ("payload", "reported"),
+    [
+        ("OFF", True),
+        (b"40.00", True),
+        (bytearray(b"1"), True),
+        (" ON\n", True),
+        ("0", True),
+        # Missing: an empty message, or whitespace only.
+        ("", False),
+        (b"", False),
+        ("   ", False),
+        (b"\n\t \r", False),
+        # Wrong: not UTF-8.
+        (b"\xff\xfe", False),
+        (b"4\xc3", False),
+    ],
+)
+def test_a_message_on_a_topic_with_one_value(payload: str | bytes, reported: bool) -> None:
+    assert signals_reported(payload, ["flow"]) == (frozenset({"flow"}) if reported else NOTHING)
+
+
+@pytest.mark.parametrize(
+    ("payload", "found"),
+    [
+        ('{"burngas":"off","curflowtemp":40.5}', BOTH),
+        (b'{"burngas": "on", "curflowtemp": 0, "rettemp": 30}', BOTH),
+        ('{"burngas":true,"curflowtemp":-1.5}', BOTH),
+        (' {"burngas":false}\n', frozenset({"flame"})),
+        # Missing: a field the message does not hold is no report for its signal.
+        ('{"burngas":"off"}', frozenset({"flame"})),
+        ('{"curflowtemp":41}', frozenset({"flow"})),
+        ('{"rettemp":30,"syspress":1.5}', NOTHING),
+        ("{}", NOTHING),
+        # Missing: a field present with no value.
+        ('{"burngas":null,"curflowtemp":40}', frozenset({"flow"})),
+        ('{"burngas":"","curflowtemp":40}', frozenset({"flow"})),
+        ('{"burngas":"  ","curflowtemp":40}', frozenset({"flow"})),
+        # Missing: an empty message, or whitespace only.
+        ("", NOTHING),
+        (b"", NOTHING),
+        (" \n ", NOTHING),
+        # Wrong: truncated, or not JSON at all.
+        ('{"burngas":"off","curflowtemp":4', NOTHING),
+        ('{"burngas":"off"', NOTHING),
+        ("off", NOTHING),
+        ("40.5", NOTHING),
+        # Wrong: JSON, but not an object.
+        ('[{"burngas":"off","curflowtemp":40}]', NOTHING),
+        ("40", NOTHING),
+        ('"curflowtemp"', NOTHING),
+        ("null", NOTHING),
+        ("true", NOTHING),
+        # Wrong: a value that is no reading — a list, an object, NaN or infinity.
+        ('{"burngas":"off","curflowtemp":[40]}', frozenset({"flame"})),
+        ('{"burngas":{"value":"off"},"curflowtemp":40}', frozenset({"flow"})),
+        ('{"burngas":"off","curflowtemp":NaN}', frozenset({"flame"})),
+        ('{"burngas":"off","curflowtemp":Infinity}', frozenset({"flame"})),
+        ('{"burngas":"off","curflowtemp":-Infinity}', frozenset({"flame"})),
+        # Wrong: not UTF-8.
+        (b'{"burngas":"\xff","curflowtemp":40}', NOTHING),
+        # Mixed up: a field held twice — the message contradicts itself, so it reports nothing.
+        ('{"burngas":"on","burngas":"off","curflowtemp":40}', NOTHING),
+        ('{"curflowtemp":40,"dhw":{"curtemp":50,"curtemp":51},"burngas":"on"}', NOTHING),
+        # Mixed up: a field only nested, or in another case, is not the signal's field.
+        ('{"dhw":{"curflowtemp":40,"burngas":"on"}}', NOTHING),
+        ('{"CurFlowTemp":40,"BURNGAS":"on"}', NOTHING),
+    ],
+)
+def test_a_message_on_a_json_topic(payload: str | bytes, found: frozenset[str]) -> None:
+    assert signals_reported(payload, ["flame", "flow"], FIELDS) == found
+
+
+def test_a_json_topic_reports_only_the_signals_asked_that_have_a_field() -> None:
+    """A signal without a field — EMS-ESP's ``dhw`` values, say — is never reported on a JSON
+    topic, whatever the message holds; a signal not asked for is never reported."""
+    message = '{"burngas":"on","curflowtemp":40,"rettemp":30,"return":30}'
+    assert signals_reported(message, ["flow", "return"], FIELDS) == frozenset({"flow"})
+    assert signals_reported(message, ["return"], FIELDS) == NOTHING
+    assert signals_reported(message, [], FIELDS) == NOTHING
+    assert signals_reported(message, ["flame", "flow"], {}) == NOTHING
+
+
+def test_a_message_nested_deeper_than_the_parser_reads_reports_nothing() -> None:
+    deep = '{"curflowtemp":40,"x":' + "[" * 100_000 + "]" * 100_000 + "}"
+    assert signals_reported(deep, ["flow"], FIELDS) == NOTHING
+
+
+def test_a_number_too_long_for_a_float_is_still_a_value_and_one_too_long_to_read_is_not() -> None:
+    """Wrong but harmless: a whole number too long for a float is a value (the plausibility
+    checks judge it); one longer than Python reads makes the message unreadable. Neither
+    raises."""
+    long = '{"curflowtemp":1' + "0" * 400 + "}"
+    assert signals_reported(long, ["flow"], FIELDS) == frozenset({"flow"})
+    too_long = '{"burngas":"on","curflowtemp":1' + "0" * 5000 + "}"
+    assert signals_reported(too_long, ["flame", "flow"], FIELDS) == NOTHING
+    assert signals_reported('{"curflowtemp":1e400}', ["flow"], FIELDS) == NOTHING  # infinity
+
+
+@pytest.mark.parametrize(
+    "payload",
+    ["", " ", "OFF", "{}", '{"burngas":"on","curflowtemp":40}', "[1]", b"\xff", "null"],
+)
+@pytest.mark.parametrize("fields", [None, FIELDS, {}])
+def test_a_message_never_reports_more_than_the_topic_was_heard_for(
+    payload: str | bytes, fields: dict[str, str] | None
+) -> None:
+    """No message makes a signal's age younger than its topic allowed before I19.4: what one
+    reports is always among the signals its topic is heard for."""
+    assert signals_reported(payload, ["flame"], fields) <= {"flame"}

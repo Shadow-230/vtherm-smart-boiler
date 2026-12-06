@@ -1083,7 +1083,10 @@ c.o., wartości trybu działającego jak termostat (0.3) i przekaźnik:
   nigdy takiego limitu nie zdobywa, więc źródło, które zawiesza się bez przejścia w stan
   „niedostępne”, nie zostanie wykryte, i opis opcji tak mówi. W firmware OTGW przez MQTT i w EMS-ESP
   wtyczka nasłuchuje własnych powtórzeń MQTT urządzenia (tylko odczyt) i uznaje je za raporty
-  sygnałów, bo Home Assistant zapisuje encję MQTT tylko przy zmianie. Łączność z bramką jest częścią
+  sygnałów, bo Home Assistant zapisuje encję MQTT tylko przy zmianie — wiadomość tylko wtedy, gdy
+  niesie wartość sygnału: nigdy pustą, a w danych kotła EMS-ESP w JSON tylko taką z własnym polem
+  sygnału (I19.4), więc wartość, która zamarzła w wiadomościach bez tego pola, staje się nieświeża.
+  Łączność z bramką jest częścią
   świeżości (jej encje stają się niedostępne); ciche zerwanie MQTT firmware OTGW jest widoczne przez
   jego temat dostępności w ciągu około 90 s, a zerwane połączenie między jego ESP a PIC nie jest w
   Home Assistant widoczne w ogóle — mówi o tym tekst opcji (Q3.6). Zero z wartości spoza regularnego

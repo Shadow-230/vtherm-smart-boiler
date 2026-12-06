@@ -2018,6 +2018,103 @@ async def test_without_ems_esp_a_setpoint_alone_stays_blocked(
     assert number.writes == []
 
 
+@dataclass
+class FakeBroker:
+    """Home Assistant's MQTT subscription as the plugin's report times use it (I19.4): each
+    topic's callbacks, handed a message as MQTT hands one over — the payload in bytes, as asked
+    (``encoding=None``)."""
+
+    callbacks: dict[str, list[Callable[[Any], None]]] = field(default_factory=dict)
+
+    async def subscribe(
+        self,
+        _hass: HomeAssistant,
+        topic: str,
+        heard: Callable[[Any], None],
+        qos: int = 0,
+        encoding: str | None = "utf-8",
+    ) -> Callable[[], None]:
+        assert encoding is None  # the payload is judged whole, UTF-8 included
+        self.callbacks.setdefault(topic, []).append(heard)
+        return lambda: self.callbacks[topic].remove(heard)
+
+    def send(self, topic: str, payload: bytes) -> None:
+        from homeassistant.components.mqtt.models import ReceiveMessage
+
+        message = ReceiveMessage(topic, payload, 0, False, topic, 0.0)
+        for heard in list(self.callbacks.get(topic, ())):
+            heard(message)
+
+
+@pytest.mark.parametrize("with_field", [True, False])
+async def test_a_flow_frozen_in_ems_esp_messages_without_its_field_goes_stale_and_hands_back(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, with_field: bool
+) -> None:
+    """I19.4: EMS-ESP keeps sending its boiler data every 10 s, and Home Assistant writes its
+    MQTT flow entity only on a change. The flow earns its freshness limit from the messages that
+    hold ``curflowtemp``. When the messages go on without that field — the flow frozen in Home
+    Assistant — its age runs: it goes stale after its limit, control writes nothing more, and
+    after five more minutes it hands back. With the field still there, control goes on."""
+    from homeassistant.components import mqtt
+
+    broker = FakeBroker()
+    monkeypatch.setattr(mqtt, "async_subscribe", broker.subscribe)
+    hass = rig.hass
+    registry = er.async_get(hass)
+    flow = registry.async_get_or_create(
+        "sensor", "mqtt", "ems-esp-curflowtemp", suggested_object_id="ems_flow"
+    ).entity_id
+    hass.states.async_set(flow, "35.0", {"unit_of_measurement": "°C"})
+    number = FakeNumber(hass)
+    number.register()
+    ems_esp = {
+        "write_path": "entity",
+        "setpoint_entity": number.entity_id,
+        "write_type": "expiring",
+        "hand_back": "timeout",
+        "confirmed_entity": number.entity_id,
+        "topology": "virtual",
+    }
+    entry_options = options(rig.zones, **ems_esp)
+    entry_options["signals"]["flow"] = flow
+    entry_options["boiler"] |= {
+        "connection": "ems_esp",
+        "control_mode": "full",
+        "ems_esp_base": "ems-esp",
+    }
+    await set_up(rig, add_entry(rig, entry_options))
+    assert rig.entry is not None
+    coordinator = rig.entry.runtime_data
+
+    assert set(broker.callbacks) == {"ems-esp/boiler_data", "ems-esp/boiler_data_dhw"}
+
+    async def boiler_data(seconds: float, message: dict[str, Any]) -> None:
+        for _ in range(int(seconds // 10)):
+            broker.send("ems-esp/boiler_data", json.dumps(message).encode())
+            await rig.advance(10)
+
+    await boiler_data(120, {"burngas": "off", "curflowtemp": 35.0, "rettemp": 30.0})
+    assert coordinator.max_age(Signal.FLOW) == 600.0  # earned from EMS-ESP's own repeats
+    await rig.switch(True)
+    assert number.writes[-1] == EXPECTED
+    later = {"burngas": "off", "rettemp": 30.0} | ({"curflowtemp": 35.0} if with_field else {})
+    await boiler_data(540, later)
+    assert rig.state("sensor", "control_state").state == "heating"
+    await boiler_data(120, later)  # the flow's last report is now over 600 s old without it
+    stopped = len(number.writes)
+    await boiler_data(180, later)
+    if with_field:
+        assert len(number.writes) > stopped  # still kept alive
+        assert rig.state("sensor", "control_state").state == "heating"
+        await boiler_data(180, later)
+        assert rig.state("sensor", "control_state").state == "heating"
+    else:
+        assert len(number.writes) == stopped  # nothing written on stale data
+        assert rig.state("sensor", "control_state").state == "waiting_data"
+        await boiler_data(180, later)  # five minutes without a fresh flow: the hand-back
+        assert rig.state("sensor", "control_state").state == "handed_back"
+
+
 async def test_mqtt_path_calls_only_its_publish(mqtt_rig: Rig, mqtt_client_mock: Any) -> None:
     """P-122: through Home Assistant's own MQTT integration, its client mocked — not a service
     registered in its place: the setpoint and heating on go out on the firmware's command topics

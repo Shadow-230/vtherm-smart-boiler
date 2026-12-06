@@ -1032,7 +1032,9 @@ the thermostat-like mode's values (0.3) and a relay:
   freezes without going unavailable is not caught, and the option's description says so. On the
   OTGW firmware over MQTT and EMS-ESP the plugin listens to the device's own MQTT repeats
   (reading only) and takes them as the signals' reports, as Home Assistant writes an MQTT entity
-  only on a change. Gateway connectivity is part of freshness (its entities go
+  only on a change — a message only where it holds the signal's value: never an empty one, and on
+  EMS-ESP's JSON boiler data only one with the signal's own field (I19.4), so a value that froze in
+  messages without it goes stale. Gateway connectivity is part of freshness (its entities go
   unavailable); a silent drop of the OTGW firmware's MQTT is seen through its availability topic
   within about 90 s, while a broken link between its ESP and its PIC is not seen through Home
   Assistant at all — the option's text says so (Q3.6). A 0 from a value outside the gateway's

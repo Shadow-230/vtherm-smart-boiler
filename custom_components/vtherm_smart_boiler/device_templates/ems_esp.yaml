@@ -39,8 +39,23 @@ access:
     readings:
       report_mode: periodic
       report_every_s: 10
-      # Its boiler data, in the nested format and in the single-topic one: each message
-      # reports every signal at once.
+      # Its boiler data, in the nested format and in the single-topic one: JSON, many values
+      # in each message.
       listen_prefix: "{ems_esp_base}"
       listen: {"*": [boiler_data, boiler_data_dhw]}
+      # A message reports a signal only where it holds the signal's field: the short name
+      # EMS-ESP gives the boiler's own value, at the top of its boiler data. Hot water's values
+      # sit nested under "dhw", and their place in the single-topic format is not documented:
+      # they have no field, so their ages are Home Assistant's own.
+      fields:
+        flame: burngas
+        flow: curflowtemp
+        return: rettemp
+        modulation: curburnpow
+        pressure: syspress
+        outdoor: outdoortemp
+        flue_gas: exhausttemp
+        ch_active: heatingactive
+        dhw_active: tapwateractive
+        pump_running: heatingpump
     texts: {hint: selector.signal_hint.options.ems_esp}
