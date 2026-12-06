@@ -3136,6 +3136,55 @@ async def test_everything_stored_survives_a_restart(
     assert "factors" not in saved
 
 
+async def test_a_day_that_cannot_be_true_is_not_stored_again(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    zones: FakeZones,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """I19.9: at load, a day ending more than a day after now is dropped — and not written back
+    at the next save —, while one ending less than a day ahead (a clock set back) is kept; a
+    count of infinity is a broken day, not a crash; two records of the same day are one; a day
+    over a year old goes without a word, as before."""
+    from custom_components.vtherm_smart_boiler.core.daily import DaySummary
+
+    boiler = FakeBoiler(hass, (Signal.FLAME, Signal.FLOW))
+    boiler.set_many({Signal.FLAME: False, Signal.FLOW: 30.0})
+    entry = entry_for(boiler, zones)
+    now = datetime.now(UTC).timestamp()
+    past = float(int(now - 3 * DAY))
+    behind = float(int(now - DAY + 3600))  # ends an hour ahead: a clock set back an hour
+    ahead = float(int(now + 3600))  # ends a day and an hour ahead
+    old = float(int(now - 400 * DAY))
+
+    def day(start: float) -> dict[str, Any]:
+        return DaySummary(
+            start, start + DAY, DAY, 12, 10, 1, 7200.0, 36000.0, 3600.0, 7200.0, 8.5, None
+        ).to_dict()
+
+    stored = {
+        str(int(past)): day(past),
+        f"{int(past)}.0": day(past),  # the same day twice
+        str(int(behind)): day(behind),
+        str(int(ahead)): day(ahead),
+        str(int(old)): day(old),
+        "endless": {**day(past - DAY), "starts": float("inf")},
+    }
+    key = f"{DOMAIN}.{entry.entry_id}"
+    hass_storage[key] = {"version": 1, "key": key, "data": {"daily": stored}}
+    with caplog.at_level("WARNING"):
+        await setup(hass, entry)
+    assert entry.state is ConfigEntryState.LOADED
+    assert set(entry.runtime_data.daily) == {past, behind}
+    assert f"{int(ahead)} (dated in the future)" in caplog.text
+    assert str(int(old)) not in caplog.text
+    assert "Ignoring an unreadable stored day summary" in caplog.text
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    saved = hass_storage[key]["data"]["daily"]
+    assert saved == {str(int(past)): day(past), str(int(behind)): day(behind)}
+
+
 async def test_a_new_entry_without_control_owes_nothing(
     hass: HomeAssistant,
     hass_storage: dict[str, Any],

@@ -545,6 +545,13 @@ wpisu, który trzyma drobne dane monitora i podsumowania dni.
   jest uszkodzony albo ma inny kształt), a opcje zawierają część sterowania, oddanie kotła liczy
   się jako zaległe, a kocioł jako trzymany, więc wtyczka dla bezpieczeństwa oddaje kocioł.
 
+**Podsumowania dni** w głównym magazynie są czytane po jednym: dzień, którego nie da się
+odczytać, jest pomijany, a dzień, który nie może być prawdziwy, jest odrzucany (I19.9,
+`core.daily.impossible`) — jego początek albo koniec nie jest liczbą, kończy się przed
+początkiem, nie trwa od 22 do 26 godzin, kończy się ponad dzień po teraz (do dnia naprzód to
+cofnięty zegar i taki dzień zostaje) albo ma ujemną lub nieskończoną liczbę, czas albo ilość.
+Jedno ostrzeżenie podaje odrzucone dni i powód; pozostałe zostają.
+
 **Dziennik** (`journal.py`, jego zasady w `core/journal.py`) też ma własny magazyn,
 `<domain>.<entry_id>.journal`, więc główny magazyn wpisu i jego wersja zostają bez zmian. Trzyma
 to, co wtyczka zdecydowała i dlaczego, dla strony „Kocioł”: starty i zatrzymania wtyczki,
@@ -575,9 +582,13 @@ koniec ostatniego uruchomienia (`ended_at`, dla 30 minut między uruchomieniami)
 wody, którą uruchomienie musi przywrócić, z liczbą prób przywrócenia (`tries`), zapisaną przed
 podniesieniem i przed każdą próbą, a usuwaną, gdy wartość wróci. Zapis z 0.2.3-beta.2 nie ma
 `tries` i liczy zero prób; wersja magazynu zostaje 1. To, czego nie da się odczytać, nie jest
-niczym zapisanym. Znika razem z pozostałymi magazynami wpisu przy jego usunięciu, po jeszcze
-jednej próbie przywrócenia, jeśli jest zaległe — żadnej, gdy próby się skończyły: wtedy
-zgłoszenie usunięcia podaje wartość.
+niczym zapisanym. Czas startu uruchomienia albo `ended_at` ponad dzień po teraz jest przy
+wczytaniu odrzucany, z ostrzeżeniem (I19.9, `core.heat_now.far_ahead`): zegar, który
+przeskoczył naprzód i wrócił, blokowałby uruchomienie aż do tej chwili. Do dnia naprzód to
+cofnięty zegar: zostaje i się liczy. Zadana do przywrócenia zostaje taka, jak zapisana. Znika
+razem z pozostałymi magazynami wpisu przy jego usunięciu, po jeszcze jednej próbie
+przywrócenia, jeśli jest zaległe — żadnej, gdy próby się skończyły: wtedy zgłoszenie usunięcia
+podaje wartość.
 
 **Historia pokoi** (`rooms_store` w `coordinator.py`, jej format w `core/history.py`) też ma
 własny magazyn, `<domain>.<entry_id>.rooms`: temperatura, nastawa, tryb, wezwanie, wypełnienie i
