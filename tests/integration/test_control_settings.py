@@ -718,7 +718,9 @@ async def test_off_saved_while_the_next_run_sets_up_is_that_runs(
     assert rig.gateway.block_hand_back is None  # the owed hand-back waits for the gateway
     assert getattr(entry, "runtime_data", None) is None
     done = await options.async_configure(menu["flow_id"], {"next_step_id": "save"})
-    assert done["type"] is FlowResultType.CREATE_ENTRY
+    # The slope stored meanwhile: the window saves nothing of its copy, but its "off" (I19.7).
+    assert done["type"] is FlowResultType.ABORT
+    assert done["reason"] == "changed_meanwhile_switched"
     gate.set()
     assert await setting_up
     await rig.hass.async_block_till_done(wait_background_tasks=True)
