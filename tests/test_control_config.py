@@ -335,6 +335,11 @@ def test_every_blocker_is_listed() -> None:
 
     shared = {Signal.RETURN: Signal.FLOW}
     found |= set(config_blockers(parse_control(OTGW, RADIATORS, None), RADIATORS, shared))
+    # I19.2: an entity control writes or reads is one of the user's hot-water controls.
+    hot_water = (OTGW["confirmed_entity"],)
+    found |= set(
+        config_blockers(parse_control(OTGW, RADIATORS, None), RADIATORS, hot_water=hot_water)
+    )
     # PB-26: the lowest water temperature above the boiler's maximum.
     found |= set(
         config_blockers(parse_control(OTGW | {"hard_min": 45}, RADIATORS, 40.0), RADIATORS)
@@ -3232,3 +3237,83 @@ def test_the_exponent_the_curve_ran_with_before(
     from custom_components.vtherm_smart_boiler.control_config import exponent_before
 
     assert exponent_before(circuits, zones) == expected
+
+
+# --- I19.2: an entity control writes or reads is none of the user's hot-water controls -------
+
+HOT_WATER_CLASH = "control_entity_is_hot_water_control"
+_HAND_BACK_SWITCH = {
+    "hand_back": "switch",
+    "hand_back_entity": "switch.external",
+    "hand_back_entity_write_type": "held",
+}
+
+
+@pytest.mark.parametrize(
+    ("data", "installation", "entity"),
+    [
+        (ENTITY, RADIATORS, "number.boiler_flow"),  # the heating target
+        (ENTITY | _HEATING_SWITCH, RADIATORS, "switch.heat"),  # the heating switch
+        (ENTITY | _HEATING_SWITCH | _HAND_BACK_SWITCH, RADIATORS, "switch.external"),
+        (ENTITY, RADIATORS, "sensor.boiler_flow_setpoint"),  # the setpoint's read-back
+        (OTGW | {"ch_confirmed_entity": "binary_sensor.ch"}, RADIATORS, "binary_sensor.ch"),
+        (
+            OTGW | WITH_THERMOSTAT | {"thermostat_setpoint_entity": "number.room"},
+            RADIATORS,
+            "number.room",
+        ),
+        (OTGW | {"restart_entity": "sensor.restarts"}, RADIATORS, "sensor.restarts"),
+        (ENTITY | {"modulation_cap_entity": "number.cap"}, RADIATORS, "number.cap"),
+        (RELAY, ON_OFF, "switch.boiler_relay"),
+    ],
+    ids=[
+        "heating_target",
+        "heating_switch",
+        "external_control_switch",
+        "read_back",
+        "heating_read_back",
+        "thermostat_setpoint",
+        "restart",
+        "modulation_cap",
+        "relay",
+    ],
+)
+def test_a_control_entity_that_is_a_hot_water_control_is_a_blocker(
+    data: dict, installation: Installation, entity: str
+) -> None:
+    """I19.2 (mixed up): stored options — a hand edit, or saved before the form checked both
+    ways — where an entity control writes or reads is one of the user's hot-water controls:
+    control would write heating water into hot water's setpoint, or switch hot water off. A
+    blocker of its own, whatever else the options lack, on every path. Negative: hot-water
+    controls of their own, or none, change nothing."""
+    control = parse_control(data, installation, None)
+    assert entity in control.entities
+    clean = config_blockers(control, installation)
+    assert HOT_WATER_CLASH not in clean
+    for hot_water in ((entity,), ("script.heat_now", entity), [entity, entity]):
+        found = config_blockers(control, installation, hot_water=hot_water)
+        assert found.count(HOT_WATER_CLASH) == 1
+        assert [blocker for blocker in found if blocker != HOT_WATER_CLASH] == clean
+    for hot_water in ((), ("number.dhw_setpoint", "switch.dhw", "script.heat_now"), ("",)):
+        assert config_blockers(control, installation, hot_water=hot_water) == clean
+
+
+def test_the_hot_water_blocker_comes_with_the_one_entity_rules() -> None:
+    """I19.2, P-115: the blocker stands beside "one entity, two signals" — after the class's
+    blockers, before what the path lacks. Monitoring only, or no control: the one reason, as
+    before."""
+    shared = {Signal.RETURN: Signal.FLOW}
+    control = parse_control(ENTITY, RADIATORS, None)
+    found = config_blockers(control, RADIATORS, shared, hot_water=("number.boiler_flow",))
+    assert found == ["entity_for_two_signals", HOT_WATER_CLASH, "no_heating_switch"]
+    relay = parse_control(RELAY | {"relay_is_separate_contact": False}, RADIATORS, None)
+    found = config_blockers(relay, RADIATORS, hot_water=("switch.boiler_relay",))
+    assert found == ["path_not_for_boiler_class", HOT_WATER_CLASH, "relay_contact_not_confirmed"]
+    monitor = parse_control(ENTITY, RADIATORS, None, control_mode=ControlMode.MONITOR)
+    assert config_blockers(monitor, RADIATORS, hot_water=("number.boiler_flow",)) == [
+        "control_mode_monitor"
+    ]
+    nothing = parse_control({}, RADIATORS, None)
+    assert config_blockers(nothing, RADIATORS, hot_water=("number.boiler_flow",)) == [
+        "no_write_path"
+    ]

@@ -958,6 +958,8 @@ class AlarmReaction(StrEnum):
 # T4: the connection's route is given by no checked device file — its file failed its check or
 # is missing, two files give it, or the files could not be read: monitoring only.
 DEVICE_FILE_NOT_CHECKED = "device_file_not_checked"
+# I19.2: control would write heating water into hot water's setpoint, or switch hot water off.
+HOT_WATER_CONTROL_CLASH = "control_entity_is_hot_water_control"
 # Everything ``config_blockers`` may report (translation keys).
 CONFIG_BLOCKERS = (
     # I6 (decision 6): monitoring only — chosen on purpose.
@@ -1001,6 +1003,8 @@ CONFIG_BLOCKERS = (
     # X5: what the form refuses, for options that reach the plugin without it.
     "hand_back_switch_is_heating_switch",
     "entity_for_two_signals",
+    # I19.2: an entity control writes or reads is one of the user's hot-water controls.
+    HOT_WATER_CONTROL_CLASH,
     "topology_not_for_path",
     "hard_min_not_below_design_flow",
     # PB-26: the lowest water temperature above a maximum — the hand-back's first part.
@@ -2509,14 +2513,16 @@ def config_blockers(
     *,
     signals: Collection[Signal] | Mapping[Signal, str] | None = None,
     others: Collection[str] = (),
+    hot_water: Collection[str] = (),
 ) -> list[str]:
     """What the configuration still lacks for control (translation keys). ``shared_signals``:
     signals dropped because their entity feeds an earlier one (``EntryConfig.shared_signals``,
     X5.2). ``signals``: the mapped signals (``EntryConfig.signals``) — water-temperature control
     needs flame and flow among them (X8); ``None``: not given here, not checked. ``others``:
     every other entity the options name (``EntryConfig.watched_entities``), none of which may
-    be the relay (PB-70). The order is the one the table in ``tests/test_control_config.py``
-    pins (P-115)."""
+    be the relay (PB-70). ``hot_water``: the user's hot-water controls
+    (``EntryConfig.hot_water_controls``), none of which control may write or read (I19.2). The
+    order is the one the table in ``tests/test_control_config.py`` pins (P-115)."""
     if control.control_mode in NO_CONTROL_MODES:
         # Chosen on purpose (decision 6): the one reason, whatever a stored section lacks.
         return [f"control_mode_{control.control_mode.value}"]
@@ -2530,6 +2536,7 @@ def config_blockers(
     found = [
         *_connection_blockers(control, abilities),
         *_class_blockers(control, installation, shared_signals),
+        *_hot_water_blockers(control, hot_water),
     ]
     if control.write_path is WritePath.RELAY:
         # The relay sets no water temperature: the setpoint, topology, read-back, curve and
@@ -2595,6 +2602,14 @@ def _class_blockers(
     if shared_signals:
         found.append("entity_for_two_signals")
     return found
+
+
+def _hot_water_blockers(control: ControlOptions, hot_water: Collection[str]) -> list[str]:
+    """I19.2: an entity control writes or reads — the heating target or switch, the
+    external-control switch, a read-back, the relay … — that is also one of the user's hot-water
+    controls (a hand edit, or options saved before the form checked both ways): control would
+    write heating water into hot water's setpoint, or switch hot water off."""
+    return [HOT_WATER_CONTROL_CLASH] if set(control.entities) & set(hot_water) else []
 
 
 def _signal_blockers(signals: Collection[Signal] | Mapping[Signal, str] | None) -> list[str]:
