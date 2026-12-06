@@ -221,6 +221,17 @@ from .core.lowest_water import (
 from .core.metrics import CH_KINDS, cycle_advice_for
 from .core.monitor import MonitorOptions
 from .core.parameters import Estimate, ParameterKey, ParameterSet, Source
+from .core.plausibility import (
+    HEATING_BASE_C,
+    HEATING_CALL_S,
+    INDOOR_WINDOW_S,
+    ROOMS_BAND_K,
+    SWAP_MARGIN_K,
+    SWAP_STRETCH_S,
+    WEATHER_DEVIATION_K,
+    indoor_warned,
+    swap_warned,
+)
 from .core.quiet_thermometer import MINUTE, thermometer_quiet
 from .core.readings import BoilerSnapshot, ZoneState
 from .core.series import Series, known_duration
@@ -329,6 +340,14 @@ REQUEST_STUCK_ISSUE = "circuit_request_stuck"
 # delay, ``thermometer_quiet_<entry>_<room>``, until VT measures it again; never a change to
 # control: the room still counts everywhere (``core.quiet_thermometer``).
 QUIET_THERMOMETER_ISSUE = "thermometer_quiet"
+# I19.11: the plausibility warnings, from each analysis' last day (``core.plausibility``); not
+# fixable, never a change to control. Flow and return swapped: kept until the flow reads above
+# the return by the margin while the boiler heats. An indoor sensor picked as outdoor: worded
+# for the weather entity that decided, or for the house's call for heat; kept while it cannot
+# tell, gone once it does not hold.
+FLOW_RETURN_SWAPPED_ISSUE = "flow_return_swapped"
+OUTDOOR_INDOOR_ISSUE = "outdoor_sensor_indoor"
+OUTDOOR_INDOOR_WEATHER_ISSUE = "outdoor_sensor_indoor_weather"
 # I13.5: the hot-water self-check's information issue, while the gas classed as hot water follows
 # the outdoor temperature (``core.dhw_check``).
 DHW_SPLIT_ISSUE = "dhw_split_suspect"
@@ -368,6 +387,26 @@ _NOTICE_DEFAULTS: dict[str, dict[str, str]] = {
     PRESSURE_FALLING_ISSUE: {"change": "-"},
     BOILER_FAULT_ISSUE: {"entity": "-"},
     ESPHOME_REPEATS_ISSUE: {"entity": "-"},
+    FLOW_RETURN_SWAPPED_ISSUE: {"flow": "-", "return": "-", "margin": "-", "hours": "-"},
+    OUTDOOR_INDOOR_ISSUE: {
+        "entity": "-",
+        "hours": "-",
+        "band": "-",
+        "mean": "-",
+        "rooms": "-",
+        "called": "-",
+        "base": "-",
+    },
+    OUTDOOR_INDOOR_WEATHER_ISSUE: {
+        "entity": "-",
+        "hours": "-",
+        "band": "-",
+        "mean": "-",
+        "rooms": "-",
+        "weather": "-",
+        "weather_mean": "-",
+        "deviation": "-",
+    },
 }
 SAVE_DELAY_S = 120
 # P-94: the installation's warnings, each a warning repair issue ``installation_<code>_<entry>``
@@ -622,6 +661,9 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         self._stuck_warned: dict[str, bool] = {}
         # I19.5: the quiet thermometers' warnings shown, by room, with what each shows.
         self._quiet_shown: dict[str, dict[str, str]] = {}
+        # I19.11: the plausibility warnings shown (live only: the next analysis judges afresh).
+        self._swap_warned = False
+        self._indoor_issue: str | None = None
         self._analysing = False
         # A lasting failure of a periodic job is logged once, with its trace, and its end once.
         self._failing: set[str] = set()
@@ -815,6 +857,9 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             DHW_STUCK_ISSUE,
             HEATING_STUCK_ISSUE,
             REQUEST_STUCK_ISSUE,
+            FLOW_RETURN_SWAPPED_ISSUE,
+            OUTDOOR_INDOOR_ISSUE,
+            OUTDOOR_INDOOR_WEATHER_ISSUE,
         ):
             ir.async_delete_issue(self.hass, DOMAIN, f"{key}_{self.config_entry.entry_id}")
         for room in self._quiet_shown:
@@ -3335,6 +3380,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 if moved:  # a fit that has not moved is not written again every five minutes
                     self.schedule_save()
             self._check_dhw_split()
+            self._warn_plausibility(analysis)
             if back:
                 # Its evidence spans a week: a history still being read — a day of it, the
                 # older days unknown — would suggest from a part (the trends' own minimums keep
@@ -3374,6 +3420,57 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 "days": str(check.days),
             },
         )
+
+    def _warn_plausibility(self, analysis: Analysis) -> None:
+        """I19.11: the plausibility warnings from the analysis' last day — flow and return
+        swapped, an indoor sensor picked as outdoor — each naming its entities and what to
+        check. Warnings only: nothing changes in control (``core.plausibility``)."""
+        signals = self.config.signals
+
+        def named(signal: Signal) -> str:
+            entity = signals.get(signal)
+            return self._entity_name(entity) if entity else "-"
+
+        swap = analysis.swap
+        self._swap_warned = swap_warned(self._swap_warned, swap)
+        swap_shown = None
+        if swap is not None and swap.swapped:
+            swap_shown = {
+                "flow": named(Signal.FLOW),
+                "return": named(Signal.RETURN),
+                "margin": format_difference(SWAP_MARGIN_K, self.system, 0),
+                "hours": f"{SWAP_STRETCH_S / HOUR:g}",
+            }
+        self._show_notice(FLOW_RETURN_SWAPPED_ISSUE, self._swap_warned, swap_shown)
+        indoor = analysis.indoor
+        kept = indoor_warned(self._indoor_issue is not None, indoor)
+        key = self._indoor_issue if kept else None
+        indoor_shown: dict[str, str] | None = None
+        if indoor is not None and indoor.indoor is True:
+            indoor_shown = {
+                "entity": named(Signal.OUTDOOR),
+                "hours": f"{INDOOR_WINDOW_S / HOUR:g}",
+                "band": format_difference(ROOMS_BAND_K, self.system, 0),
+                "mean": self._degrees(indoor.sensor_mean),
+                "rooms": self._degrees(indoor.rooms_mean),
+            }
+            if indoor.by_weather:
+                key = OUTDOOR_INDOOR_WEATHER_ISSUE
+                weather = self.config.weather
+                indoor_shown |= {
+                    "weather": self._entity_name(weather) if weather else "-",
+                    "weather_mean": self._degrees(indoor.weather_mean),
+                    "deviation": format_difference(WEATHER_DEVIATION_K, self.system, 0),
+                }
+            else:
+                key = OUTDOOR_INDOOR_ISSUE
+                indoor_shown |= {
+                    "called": f"{HEATING_CALL_S / HOUR:g}",
+                    "base": format_temperature(HEATING_BASE_C, self.system),
+                }
+        self._indoor_issue = key
+        for issue in (OUTDOOR_INDOOR_ISSUE, OUTDOOR_INDOOR_WEATHER_ISSUE):
+            self._show_notice(issue, issue == key, indoor_shown if issue == key else None)
 
     async def _async_suggest_lowest_water(self, history: History, now: float) -> None:
         """X6 (decision 2): the lowest water temperature's evidence over the history, with the

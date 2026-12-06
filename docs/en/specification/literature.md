@@ -77,6 +77,8 @@ repository. Each line says what the plugin takes from the source.
   the UK. *Building Services Engineering Research and Technology* 40(1), 75–92.
   [doi:10.1177/0143624418794552](https://doi.org/10.1177/0143624418794552). 221 boilers: half
   started more than 50 times a day; 70 % of the boilers averaged heating starts under 10 minutes.
+  The boilers' own temperature sensors are stated at ±2 °C by their maker: the margin by which a
+  return above the flow names flow and return swapped (I19.11).
 - Bennett, G., Elwell, C. (2020). Effect of boiler oversizing on efficiency: a dynamic simulation
   study. *Building Services Engineering Research and Technology* 41(6), 709–726.
   [doi:10.1177/0143624420927352](https://doi.org/10.1177/0143624420927352). Oversizing and
@@ -288,6 +290,14 @@ by author and year.
 - Stiebel Eltron (2020). *EAC 5 charge controller, operation and installation*, pp. 10, 60: with the
   sensor and the forecast lost, the effective outdoor value it stores every 24 hours. The last
   day's mean after the hold.
+- Carbon Trust (2010). *Degree days for energy management*, CTG004. UK degree days use a base of
+  15.5 °C for most buildings: above it no heating is needed. An outdoor reading at or above it
+  all day while the house asks for heat is not outdoors (I19.11).
+- IES. *Table 12: winter design temperatures and air changes*, VE 2024 help
+  ([help.iesve.com](https://help.iesve.com/ve2024/table_12_winter_design_temperatures_and_air_changes.htm)).
+  Flats and residences: living rooms 21 °C, bedrooms 18 °C, bathrooms 22 °C: 2 K either side of
+  the span's middle, so a room's thermometer reads within 3 K of the rooms' mean: the band
+  of an indoor sensor picked as outdoor (I19.11).
 
 ## The boiler and the rooms' controllers
 

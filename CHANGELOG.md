@@ -34,6 +34,16 @@ are GitHub pre-releases.
   day or less, the tiles and the burns are those of that time, worked out by the plugin with the
   monitor's own rules; over several days, bars day by day show the heating starts, the short burns
   and the mean burn, and a day picked shows its burns. Cards on a dashboard keep the last 24 h.
+- **Two sensors that cannot be what they were picked for are named.** A warning names the flow
+  and return entities when, while the boiler heated, the return read more than 5 °C above the
+  flow for over an hour of burning, with the flow never more than 5 °C above it in between: two
+  sensors of a boiler may differ by up to 4 °C, and while it heats its flow is never below its
+  return. The first 10 minutes of each burn, and hot water and 2 minutes after it, are not
+  judged. Another names the outdoor sensor when, over a day, it stayed nearly all the time within
+  3 °C of the rooms' temperature and at or above 15.5 °C, while the house asked for heat at least
+  6 hours — or, with a weather entity, while that read more than 6 °C away on average: it is
+  likely an indoor sensor. Each goes once its readings show otherwise. Warnings only: control does
+  not change.
 
 ### Changed
 

@@ -3507,6 +3507,18 @@
       "title": "Obieg prosi o ciepło od doby bez przerwy",
       "description": "„Obieg prosi o ciepło” pokazuje włączenie bez przerwy od ponad {hours} godzin — {circuits}. Dopóki jest włączone, kocioł grzeje dla tego obiegu bez względu na to, czego potrzebują pokoje. Obieg rzadko prosi tak długo, więc to może być automatyzacja, która nigdy nie wyłącza tej encji, albo encja, która znaczy coś innego. Wtyczka niczego nie zmienia: kocioł dalej grzeje dla tego obiegu. Sprawdź automatyzację albo wybierz inną encję w ustawieniach obiegu. To ostrzeżenie zniknie, gdy encja pokaże wyłączenie."
     },
+    "flow_return_swapped": {
+      "title": "Temperatury zasilania i powrotu wyglądają na zamienione",
+      "description": "Gdy kocioł grzał, encja {return} pokazywała o ponad {margin} więcej niż encja {flow} przez ponad {hours} h palenia, a nigdy odwrotnie. Gdy kocioł grzeje, woda wychodząca z niego nigdy nie jest chłodniejsza od wracającej: te dwie encje są pewnie zamienione albo encja powrotu mierzy coś innego. Sprawdź „Temperatura zasilania” i „Temperatura powrotu” w części Ogrzewanie w ustawieniach wtyczki oraz to, gdzie czujniki siedzą na rurach. Wtyczka niczego nie zmienia: dalej czyta każdą encję tak, jak ją wybrano. To ostrzeżenie zniknie, gdy zasilanie pokaże o ponad {margin} więcej niż powrót, kiedy kocioł grzeje."
+    },
+    "outdoor_sensor_indoor": {
+      "title": "Czujnik zewnętrzny pokazuje temperaturę jak w pokoju",
+      "description": "Przez ostatnie {hours} godziny encja {entity}, wybrana jako czujnik temperatury zewnętrznej, trzymała się w granicach {band} od temperatury pokoi: średnio {mean}, pokoje {rooms}. W tym czasie dom prosił o ciepło przez co najmniej {called} godzin. Na zewnątrz byłoby zimniej: powyżej około {base} na dworze dom nie potrzebuje ogrzewania. To pewnie czujnik wewnętrzny. Sprawdź „Czujnik temperatury zewnętrznej” w części Ogrzewanie w ustawieniach wtyczki oraz to, czy czujnik wisi na zewnątrz, w cieniu. Wtyczka niczego nie zmienia: krzywa grzania dalej go używa. To ostrzeżenie zniknie, gdy jego odczyty wyjdą poza zakres pokoi."
+    },
+    "outdoor_sensor_indoor_weather": {
+      "title": "Czujnik zewnętrzny pokazuje temperaturę jak w pokoju, daleko od pogody",
+      "description": "Przez ostatnie {hours} godziny encja {entity}, wybrana jako czujnik temperatury zewnętrznej, trzymała się w granicach {band} od temperatury pokoi: średnio {mean}, pokoje {rooms}. Encja pogody {weather} pokazywała średnio {weather_mean}, o ponad {deviation} inaczej. To pewnie czujnik wewnętrzny albo encja pogody jest dla innego miejsca. Sprawdź „Czujnik temperatury zewnętrznej” i „Encja pogody” w części Ogrzewanie w ustawieniach wtyczki oraz to, czy czujnik wisi na zewnątrz, w cieniu. Dopóki czujnik pokazuje dużo cieplej niż encja pogody, krzywa grzania już używa w jego miejsce encji pogody; to ostrzeżenie niczego nie zmienia. Zniknie, gdy odczyty czujnika wyjdą poza zakres pokoi albo zbliżą się do pogody na mniej niż {deviation}."
+    },
     "curve_too_low": {
       "title": "Krzywa grzewcza wygląda na za niską dla: {zones}",
       "description": "Od trzech godzin większość pokoi ({zones}) zostaje poniżej nastaw przy w pełni otwartych zaworach, a korekta komfortu nie rośnie już dalej (najwyżej {limit}, a w ciągu doby może wzrosnąć o {correction_day}). Najpierw podnieś krzywą grzewczą na stronie Kocioł; potem sprawdź, czy grzejniki nie są za małe i czy pokoje nie tracą ciepła (okno, nieszczelności)."

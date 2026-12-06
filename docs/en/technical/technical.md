@@ -313,6 +313,14 @@ Ecodesign average season, or the house's own year once the kept days reach back 
 `core/dhw_check.py` fits the kept days' hot-water gas against their mean outdoor temperature
 and raises the information issue `dhw_split_suspect` while the slope is clear (28 days, an 8 K
 spread, at least 3 widened standard errors and 3 % of the mean per K).
+`core/plausibility.py` (I19.11) judges the analysis' last day for two warnings, control
+unchanged: `flow_return_swapped` — in the day's heating burns, past their first 10 min and not
+during hot water or 2 min after it, the return more than 5 K above the flow (two boiler sensors of
+±2 °C) for over 1 h, without the flow more than 5 K above the return in between; kept until it is
+— and `outdoor_sensor_indoor` (`_weather`) — the outdoor sensor within 3 K of the rooms' mean
+and at or above 15.5 °C for 95 % of a day known for 90 % of it, while the house called for heat
+6 h, or, with the weather entity known as long, its mean more than 6 K away; kept while the day
+cannot tell (no heat called).
 The hysteresis warning is either check's (`either_drift`): the last day against days 4–8
 before, or the last week's daily medians against those of days 21–42 before
 (`slow_hysteresis_drift`); its attribute `basis` says which.

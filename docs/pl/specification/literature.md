@@ -80,7 +80,8 @@ pliki nie są trzymane w repozytorium. Przy każdej pozycji: co wtyczka z niej b
   the UK. *Building Services Engineering Research and Technology* 40(1), 75–92.
   [doi:10.1177/0143624418794552](https://doi.org/10.1177/0143624418794552). 221 kotłów: połowa
   startowała ponad 50 razy na dobę; u 70 % kotłów średni start na grzanie trwał krócej niż
-  10 minut.
+  10 minut. Własne czujniki temperatury kotłów mają według producenta dokładność ±2 °C: stąd
+  margines, o który powrót wyższy od zasilania wskazuje zamienione zasilanie i powrót (I19.11).
 - Bennett, G., Elwell, C. (2020). Effect of boiler oversizing on efficiency: a dynamic simulation
   study. *Building Services Engineering Research and Technology* 41(6), 709–726.
   [doi:10.1177/0143624420927352](https://doi.org/10.1177/0143624420927352). Przewymiarowanie i
@@ -302,6 +303,15 @@ i rokiem.
 - Stiebel Eltron (2020). *EAC 5 charge controller, operation and installation*, s. 10, 60: po utracie
   czujnika i prognozy efektywna temperatura zewnętrzna zapisywana co 24 godziny. Średnia z
   ostatniej doby po utrzymaniu.
+- Carbon Trust (2010). *Degree days for energy management*, CTG004. Brytyjskie stopniodni liczy
+  się od podstawy 15,5 °C dla większości budynków: powyżej niej ogrzewanie nie jest potrzebne.
+  Odczyt zewnętrzny na tym poziomie lub wyżej przez całą dobę, gdy dom prosi o ciepło, nie
+  pochodzi z zewnątrz (I19.11).
+- IES. *Table 12: winter design temperatures and air changes*, pomoc VE 2024
+  ([help.iesve.com](https://help.iesve.com/ve2024/table_12_winter_design_temperatures_and_air_changes.htm)).
+  Mieszkania: pokoje dzienne 21 °C, sypialnie 18 °C, łazienki 22 °C: po 2 K w obie strony od
+  środka zakresu, więc termometr pokoju pokazuje do 3 K od średniej pokoi: pasmo
+  czujnika wewnętrznego wybranego jako zewnętrzny (I19.11).
 
 ## Kocioł i regulatory pokoi
 
