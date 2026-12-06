@@ -1133,7 +1133,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry)
         await coordinator.heat_now.async_stop()  # a setpoint still raised goes back; never raises
     if coordinator.journal is not None:
         try:
-            await coordinator.journal.async_stop()  # after the hand-back, which it journals
+            # After the hand-back, which it journals; the stop says why (I20.5).
+            await coordinator.journal.async_stop(disabled=entry.disabled_by is not None)
         except Exception:  # the unload goes on: the platforms, the timers, the listeners
             logging.getLogger(__name__).exception("The journal could not be written at the unload")
     feature_manager.async_detach(hass, coordinator)

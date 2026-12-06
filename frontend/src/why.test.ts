@@ -178,6 +178,8 @@ function drawn(value: unknown): string {
 type JournalUnderTest = {
   hass?: HomeAssistant;
   installation?: Installation;
+  texts: ((key: string) => string) | null;
+  entryText(entry: JournalEntry): { title: string; detail: string };
   answer: JournalAnswer | null;
   days: number;
   render(): unknown;
@@ -303,6 +305,48 @@ describe("the Journal tab", () => {
     journal.days = 7;
     return journal;
   }
+
+  it("says each entry in full: why the plugin started and stopped, an alarm still on, changed and ended (I20.5)", () => {
+    const journal = tab();
+    const detail = (entry: Partial<JournalEntry>) => journal.entryText({ at: now, kind: "alarm_on", ...entry }).detail;
+    expect(journal.entryText({ at: now, kind: "started", cause: "update" })).toEqual({
+      title: "The plugin started",
+      detail: "A new version",
+    });
+    expect(detail({ kind: "stopped", cause: "home_assistant" })).toBe("Home Assistant stopping");
+    expect(detail({ kind: "stopped" })).toBe(""); // kept before I20.5: as it was
+    // A start without a finding: the alarm's own text — never an empty description.
+    expect(detail({ subject: "alarm_pressure_low", level: "warning" })).toBe(
+      'Warning raised · The water pressure is below the "add water" level you set.',
+    );
+    const since = Date.UTC(2026, 11, 4, 15, 10) / 1000;
+    expect(detail({ subject: "long_burn", level: "warning", cause: "still_on", since, reasons: ["water_too_cool"] })).toMatch(
+      /^Still on after the restart, on since .+ · Water too cool for the rooms$/,
+    );
+    expect(detail({ subject: "long_burn", cause: "still_on" })).toBe(
+      "Still on after the restart · The burner ran for hours and the rooms did not warm.",
+    );
+    const changed = { kind: "alarm_changed" as const, subject: "long_burn", level: "warning", was_level: "warning" };
+    expect(detail({ ...changed, reasons: ["water_too_cool"], was_reason: "room_not_warming" })).toBe(
+      "Changed: One room not warming → Water too cool for the rooms",
+    );
+    expect(detail({ kind: "alarm_changed", subject: "alarm_pressure_low", level: "alarm", was_level: "warning" })).toBe(
+      "Changed: warning → alarm",
+    );
+    const off = { kind: "alarm_off" as const, subject: "long_burn" };
+    expect(detail({ ...off, cause: "stopped", duration: 2 * 3600 + 600, reasons: ["water_too_cool"] })).toBe(
+      "Ended: the plugin stopped · after 2 h 10 min · last found: Water too cool for the rooms",
+    );
+    expect(detail({ ...off, cause: "settings", duration: 300 })).toBe("Ended: the settings changed · after 5 min");
+    expect(detail({ ...off, cause: "cleared", duration: 90 })).toBe("Cleared · after 2 min");
+    expect(detail(off)).toBe("Cleared"); // kept before I20.5: as it was
+    // The outdoor sensor's finding in the alarm's own words.
+    journal.texts = (key) =>
+      key.endsWith("outdoor_sensor_problem.state_attributes.status.state.stuck") ? "Does not move while the weather does" : "";
+    expect(detail({ subject: "outdoor_sensor_problem", level: "warning", reasons: ["stuck"] })).toBe(
+      "Warning raised · Does not move while the weather does",
+    );
+  });
 
   it("folds the why by default, behind a button that says so", () => {
     const shown = drawn(tab().render());

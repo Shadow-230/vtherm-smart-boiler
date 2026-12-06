@@ -156,7 +156,9 @@ def _whys(coordinator: SmartBoilerCoordinator) -> dict[str, Any]:
     found: dict[str, Any] = {}
     for entry in reversed(journal.entries if journal is not None else ()):
         subject = entry.subject
-        if entry.kind is not Kind.ALARM_ON or entry.why is None or subject is None:
+        # I20.5: a change of finding is an entry of its own, with its own evidence.
+        raised = entry.kind in (Kind.ALARM_ON, Kind.ALARM_CHANGED)
+        if not raised or entry.why is None or subject is None:
             continue
         found.setdefault(
             subject,

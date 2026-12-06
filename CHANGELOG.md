@@ -43,6 +43,16 @@ are GitHub pre-releases.
   or days of your own, the starts per hour, the typical burn, the short burns, the burner hours and
   the condensing share now come for all of the range, above the bars day by day, worked out with the
   monitor's own rules as for one day. Before, only the bars were shown.
+- **The journal tells each alarm from start to end.** An alarm's start says what it found, or
+  else what the alarm watches; a change of its level or of what it found while it stays on is an
+  entry of its own, old and new, not a new start; its end says how long it lasted and why it
+  ended — cleared, the plugin stopped, or the settings changed — and what it last found. At the
+  plugin's stop each alarm still on ends; after the start, one still on opens again as "still on
+  after the restart", counted from when it first came on, and the chart draws it across the
+  restart. Each start and stop says why: Home Assistant started or stopping, a reload, a settings
+  save, the integration disabled or enabled again, or a new version — "cause not known" where the
+  plugin cannot tell. An end whose start the journal does not hold is drawn, not dropped.
+  Entries an earlier version kept stay as they were.
 
 ### Fixed
 

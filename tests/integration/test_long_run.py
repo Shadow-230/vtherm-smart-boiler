@@ -332,9 +332,9 @@ async def test_the_why_of_a_long_burn_is_kept_with_its_journal_entry(
 ) -> None:
     """I16.2: as the long burn comes on, what the rule saw is kept with the journal's entry —
     its class, the water's means, each room — and read by the page; a new class while it stays
-    on — once it has held for half an hour (I20.3) — is an entry of its own, with its own. Both
-    kept through a reload; the diagnostics carry the last, without the rooms' names or their
-    IDs."""
+    on — once it has held for half an hour (I20.3) — is an entry of its own, with its own (I20.5:
+    a change, old and new). Both kept through a reload; the diagnostics carry the last, without
+    the rooms' names or their IDs."""
     entry, boiler = rig
     await burn(hass, entry, freezer, boiler, zones, 3.25, HOLDING)
     client = await page(hass, hass_ws_client, hass_admin_user, hass_admin_credential)
@@ -344,7 +344,7 @@ async def test_the_why_of_a_long_burn_is_kept_with_its_journal_entry(
         return [
             e
             for e in reply["result"]["entries"]
-            if e["kind"] == "alarm_on" and e["subject"] == "long_burn"
+            if e["kind"] in ("alarm_on", "alarm_changed") and e["subject"] == "long_burn"
         ]
 
     (on,) = await raised()
@@ -373,13 +373,17 @@ async def test_the_why_of_a_long_burn_is_kept_with_its_journal_entry(
     assert sensor(hass).attributes["reason"] == "water_too_cool"  # the other held 30 min
     client = await page(hass, hass_ws_client, hass_admin_user, hass_admin_credential)
     first, second = await raised()
-    assert second["reasons"] == ["water_too_cool"]
+    assert (second["kind"], second["reasons"]) == ("alarm_changed", ["water_too_cool"])
+    assert (second["was_reason"], second["was_level"]) == ("room_not_warming", "warning")
     assert facts(second["why"]["facts"])["finding"] == "water_too_cool"
     assert first == on
 
     assert await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
-    assert await raised() == [first, second]  # read back from the journal's store
+    kept = await raised()
+    assert kept[:2] == [first, second]  # read back from the journal's store
+    # I20.5: still on after the reload, where the run says so, since it first came on.
+    assert all(e["cause"] == "still_on" and e["since"] == first["at"] for e in kept[2:])
 
     result = await async_get_config_entry_diagnostics(hass, entry)
     why = result["why"]["long_burn"]
