@@ -39,6 +39,7 @@ from .diagnosis import DiagnosisResult, LoadBasis, Sizing
 from .history import History
 from .monitor import MonitorOptions, MonitorSummary, summarize
 from .parameters import ParameterKey, ParameterSet
+from .plausibility import IndoorCheck, SwapCheck, check_indoor, check_swap
 from .report import ChangeReport, PeriodSummary, explain_change
 from .series import Series, duration_where, time_weighted_mean
 from .signal_check import OutdoorCheck, OutdoorStatus, check_outdoor
@@ -69,6 +70,10 @@ class Analysis:
     # I16.4: the heating starts of the last day by their trigger, for the frequent-starts alarm
     # and its why — whose windows, up to 3 h, it judges up to a few analyses later.
     starts: tuple[Start, ...] = ()
+    # I19.11: the plausibility checks over the last day, for their warnings only — ``None``
+    # where their signals are not mapped (``core.plausibility``).
+    swap: SwapCheck | None = None
+    indoor: IndoorCheck | None = None
 
 
 def analyse(
@@ -159,6 +164,38 @@ def analyse(
             options.start_link_s,
             delay_s=options.vt_delay_s,
         ),
+        swap=_swap(history, day.burns, now),
+        indoor=_indoor(history, now),
+    )
+
+
+def _swap(history: History, burns: Sequence[ClassifiedBurn], now: float) -> SwapCheck | None:
+    """I19.11: the return against the flow in the last day's heating burns, with "hot water
+    active" or "heating active" where mapped; ``None`` without the flow, return and flame."""
+    if not all(history.is_mapped(s) for s in (Signal.FLOW, Signal.RETURN, Signal.FLAME)):
+        return None
+    return check_swap(
+        history.signal(Signal.FLOW),
+        history.signal(Signal.RETURN),
+        burns,
+        now,
+        dhw=history.signals.get(Signal.DHW_ACTIVE),
+        heating=history.signals.get(Signal.CH_ACTIVE),
+    )
+
+
+def _indoor(history: History, now: float) -> IndoorCheck | None:
+    """I19.11: the boiler's outdoor sensor against the rooms over the last day — against the
+    weather entity where it has data, else with the house's call for heat; ``None`` without the
+    sensor."""
+    if not history.is_mapped(Signal.OUTDOOR):
+        return None
+    return check_indoor(
+        history.signal(Signal.OUTDOOR),
+        [zone.temperature for zone in history.zones.values()],
+        now,
+        weather=history.weather if len(history.weather) else None,
+        demand=history.zone_demand(now - DAY, now),
     )
 
 

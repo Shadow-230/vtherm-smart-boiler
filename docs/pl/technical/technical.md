@@ -317,6 +317,14 @@ swoje grzanie w pasmach temperatury zewnętrznej co 5 K (`bands`, `BandFigures` 
 dopasowuje gaz ciepłej wody z zapisanych dni do ich średniej temperatury zewnętrznej i zgłasza
 informacyjne `dhw_split_suspect`, gdy nachylenie jest wyraźne (28 dni, rozrzut 8 K, co najmniej
 3 poszerzone błędy standardowe i 3 % średniej na K).
+`core/plausibility.py` (I19.11) ocenia ostatnią dobę analizy pod kątem dwóch ostrzeżeń, bez
+zmiany sterowania: `flow_return_swapped` — w paleniach grzewczych tej doby, po ich pierwszych
+10 min i nie podczas ciepłej wody ani 2 min po niej, powrót o ponad 5 K wyższy od zasilania (dwa
+czujniki kotła po ±2 °C) przez ponad 1 h, bez zasilania o ponad 5 K wyższego od powrotu w tym
+czasie; zostaje, dopóki takie się nie pojawi — oraz `outdoor_sensor_indoor` (`_weather`) — czujnik
+zewnętrzny w granicach 3 K od średniej pokoi i nie niżej niż 15,5 °C przez 95 % doby znanej
+w 90 %, gdy dom prosił o ciepło 6 h, albo, przy encji pogody znanej równie długo, jej średnia
+o ponad 6 K inna; zostaje, gdy doba nie pozwala ocenić (bez prośby o ciepło).
 Ostrzeżenie o histerezie daje ta kontrola, która ostrzega (`either_drift`): ostatni dzień wobec
 dni 4–8 wcześniej albo mediany dzienne z ostatniego tygodnia wobec tych z dni 21–42 wcześniej
 (`slow_hysteresis_drift`); jego atrybut `basis` mówi, która.

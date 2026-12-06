@@ -3507,6 +3507,18 @@
       "title": "A circuit has asked for heat for a day without a break",
       "description": "“Circuit asks for heat” has read on for over {hours} hours without a break — {circuits}. While it is on, the boiler heats for that circuit whatever the rooms need. A circuit rarely asks that long, so it may be an automation that never turns the entity off, or an entity that means something else. The plugin changes nothing: the boiler still heats for it. Check the automation, or pick another entity in the circuit's settings. This warning goes once the entity reads off."
     },
+    "flow_return_swapped": {
+      "title": "Flow and return temperatures look swapped",
+      "description": "While the boiler heated, the entity {return} read more than {margin} above the entity {flow} for over {hours} h of burning, and never the other way round. While a boiler heats, the water leaving it is never cooler than the water coming back: the two entities are likely swapped, or the return entity reads something else. Check “Flow temperature” and “Return temperature” under Heating in the plugin's settings, and where the sensors sit on the pipes. The plugin changes nothing: it still reads each entity as picked. This warning goes once the flow reads more than {margin} above the return while the boiler heats."
+    },
+    "outdoor_sensor_indoor": {
+      "title": "The outdoor sensor reads like a room",
+      "description": "Over the last {hours} hours, {entity}, picked as the outdoor temperature sensor, stayed within {band} of the rooms' temperature: {mean} on average, the rooms {rooms}. Meanwhile the house asked for heat for at least {called} hours. Outdoors it would have been colder: above about {base} outside a house needs no heating. It is likely an indoor sensor. Check “Outdoor temperature sensor” under Heating in the plugin's settings, and that the sensor hangs outdoors, out of the sun. The plugin changes nothing: the heating curve still uses it. This warning goes once its readings leave the rooms' range."
+    },
+    "outdoor_sensor_indoor_weather": {
+      "title": "The outdoor sensor reads like a room, far from the weather",
+      "description": "Over the last {hours} hours, {entity}, picked as the outdoor temperature sensor, stayed within {band} of the rooms' temperature: {mean} on average, the rooms {rooms}. The weather entity {weather} read {weather_mean} on average, more than {deviation} away. It is likely an indoor sensor, or the weather entity is for another place. Check “Outdoor temperature sensor” and “Weather entity” under Heating in the plugin's settings, and that the sensor hangs outdoors, out of the sun. While the sensor reads far warmer than the weather entity, the heating curve already uses the weather entity instead; this warning changes nothing. It goes once the sensor's readings leave the rooms' range, or come within {deviation} of the weather."
+    },
     "curve_too_low": {
       "title": "The heating curve looks too low for {zones}",
       "description": "For three hours most rooms ({zones}) have stayed below their setpoints with valves fully open, and the comfort correction climbs no further (at most {limit}, and {correction_day} it may rise in a day). Raise the heating curve on the Boiler page first; then check for radiators too small and rooms that lose heat (a window, leaks)."
