@@ -46,6 +46,19 @@ are GitHub pre-releases.
 
 ### Fixed
 
+- **"Since the boiler last stopped" counts only a real rest.** A stop was any flame-off of 30
+  minutes or more, whatever its cause — a value with no source. Now a stop is the boiler resting:
+  the flame off while nothing asks for heat (VT's call off, or the heating setpoint no warmer
+  than the rooms' targets) for longer than one room-control period — the longest of VT's longest
+  cycle, 10 minutes (one cycle at 6 an hour, BRE 2017) and the boiler's anti-cycling time where
+  you give it. A flame-off while heat is still asked for is the boiler cycling, never a stop
+  (DESNZ 2023; Bennett, Elwell, Oreszczyn 2019). Where the call is not known, the figure is
+  unknown rather than guessed. "Rooms keep calling" and its journal entry follow: a room calling
+  6 h without the boiler resting, the run counted from the last rest, and a room whose
+  thermometer is quiet — VT's last measurement older than its thermostat's safety delay — named
+  with how long. With the anti-cycling time given, the sensor's attributes also count the
+  flame-offs longer than that time while heat is still asked for: heat not drawn.
+
 - **A hand-back still owed goes back through the connection the boiler was taken with.** Where
   the connection, the write path or the devices it writes to changed in the settings after the
   plugin took the boiler — outside the settings form, or from a restored backup — a hand-back

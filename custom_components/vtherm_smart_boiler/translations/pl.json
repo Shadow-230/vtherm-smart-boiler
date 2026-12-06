@@ -2237,7 +2237,13 @@
             "name": "Zatrzymany teraz"
           },
           "at_least": {
-            "name": "Brak zatrzymania w zachowanej historii (co najmniej)"
+            "name": "Brak zatrzymania w zachowanej historii albo wezwanie nieznane (co najmniej)"
+          },
+          "heat_not_drawn": {
+            "name": "Ciepło nieodebrane: przerwy przy trwającym wezwaniu dłuższe niż czas blokady taktowania"
+          },
+          "heat_not_drawn_longest_min": {
+            "name": "Ciepło nieodebrane: najdłuższa przerwa (min)"
           }
         }
       },
@@ -2861,7 +2867,7 @@
             "name": "Strefy"
           },
           "burning_hours": {
-            "name": "Godziny bez zatrzymania"
+            "name": "Godziny bez postoju kotła"
           }
         }
       }

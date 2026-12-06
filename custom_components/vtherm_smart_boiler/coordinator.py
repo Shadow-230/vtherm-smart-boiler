@@ -256,7 +256,7 @@ from .core.starts import (
     look_at_starts,
     starts_why,
 )
-from .core.stops import StopsLook, keep_calling_why, look_at_stops
+from .core.stops import StopsLook, keep_calling_why, look_at_stops, rest_period_s
 from .core.stuck_draw import STUCK_DRAW_S, DrawHistory, DrawSeen, judge_draw, still_warned
 from .core.stuck_request import STUCK_REQUEST_S, request_stuck
 from .core.supply import circuit_return, circuit_supply
@@ -2389,7 +2389,17 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         self._follow_notices(snapshot, alarms, now)
         wall = self._follow_wall_thermostat(snapshot, now)
         start = now - HISTORY_DAYS * DAY
-        stops = look_at_stops(self.history, now, start)
+        # I20.1: a stop is a rest longer than one room-control period — VT's longest cycle, 10
+        # min, the boiler's anti-cycling time where the user gives it (``core.stops``).
+        anti_cycling = config.monitor.alarms.anti_cycling_min
+        anti_cycling_s = None if anti_cycling is None else max(0.0, anti_cycling) * MINUTE
+        stops = look_at_stops(
+            self.history,
+            now,
+            start,
+            rest_period_s((zone.cycle_s for zone in zone_states.values()), anti_cycling_s),
+            anti_cycling_s,
+        )
         before = self.data.stops if self.data is not None else StopsLook()
         if bool(stops.rooms_keep_calling) is not bool(before.rooms_keep_calling):
             self._keep_why(

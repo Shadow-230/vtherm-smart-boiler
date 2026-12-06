@@ -395,14 +395,24 @@ def _forecast_snapshots(data: MonitorData) -> Value:
 
 def _since_stopped(data: MonitorData) -> Value:
     """I14.15: hours since the boiler last stopped (0 while it is stopped); unknown with the
-    flame unknown."""
+    flame unknown. I20.1: a stop is the boiler resting — nothing asking for heat for longer than
+    one room-control period; unknown where the call is not known enough to judge."""
     since = data.stops.stop.since_s
     return None if since is None else round(since / 3600.0, 1)
 
 
 def _since_stopped_attributes(data: MonitorData) -> dict[str, Any]:
+    """I20.1: beside the stop, heat not drawn — the flame-offs under a standing call longer than
+    the boiler's anti-cycling time in this run, and the longest in minutes; ``None`` without the
+    time."""
     stop = data.stops.stop
-    return {"stopped_now": stop.stopped_now, "at_least": stop.at_least}
+    longest = stop.heat_not_drawn_s
+    return {
+        "stopped_now": stop.stopped_now,
+        "at_least": stop.at_least,
+        "heat_not_drawn": stop.heat_not_drawn,
+        "heat_not_drawn_longest_min": None if longest is None else round(longest / 60.0),
+    }
 
 
 def _room_active_share(data: MonitorData) -> Value:
