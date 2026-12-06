@@ -144,6 +144,17 @@ are GitHub pre-releases.
   a repair issue names the signal. Where hot water is told from the flame while "Heating active"
   reads off, a burn read so for over 2 hours is no hot water for control either, and a repair
   issue names "Heating active". A real draw under 2 hours is not touched.
+- **A room thermometer that has gone quiet is named.** Versatile Thermostat's safety mode catches
+  a quiet thermometer only in a zone that switches its heating on and off and wants at least its
+  safety minimum; a thermometer frozen elsewhere went unnoticed. Now a room whose last measurement
+  in VT is older than that thermostat's safety delay in VT — your setting, 60 minutes where none
+  is set — gets a repair issue naming it, until VT gets a new reading. The room still counts
+  everywhere: a sensor that sends only changes reads flat in a room stuck below its setpoint with
+  its valve fully open, and that room is the one that must raise the water.
+- **A circuit asking for heat for a day without a break is named.** A circuit's "Circuit asks
+  for heat" entity read on for over 24 hours without a break gives a repair issue naming the
+  circuit and the entity, until it reads off: an automation may never turn it off. Control does
+  not change: the boiler still heats for the circuit.
 - **A write type the connection fixes now wins over one saved before.** Switched from "another
   entity" to EMS-ESP, an installation kept the setpoint's write type saved earlier — for example
   "held" — although EMS-ESP's setpoint lapses and the form no longer asks it. Control then sent

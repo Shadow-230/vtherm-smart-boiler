@@ -48,7 +48,10 @@ zapisuje to do kotła i oddaje kocioł przy każdym wyjściu.
   temperatura pokoju i czas jej pomiaru przez VT, nastawa, tryb, czy strefa grzeje i czy jej
   urządzenie pracuje oraz powód, dla którego VT trzyma ją wyłączoną (tylko okno). Z jego
   `entry_infos`: typ, cykl i urządzenia, czy liczy go centralny kocioł VT, termometr i czujnik
-  okna pokoju oraz ustawienia centralnego kotła VT. Z wywołań VT na module funkcji: strefa liczy
+  okna pokoju, jego opóźnienie bezpieczeństwa (`safety_delay_min`; pomiar starszy od niego daje
+  ostrzeżenie z nazwą pokoju, `thermometer_quiet`, i nigdy nie pomija pokoju — płaski odczyt może
+  oznaczać pokój nasycony; I19.5, `core/quiet_thermometer.py`) oraz ustawienia centralnego kotła
+  VT. Z wywołań VT na module funkcji: strefa liczy
   się jako uruchomiona od pierwszego `refresh_state` od VT, a jej wypełnienie i otwarcie zaworu to
   to, co ostatnio podał hak mocy VT jako zastosowane. Strefa, której termostatu VT nie przekazał,
   jest nieznana; nic z encji klimatu VT jej nie zastępuje. Historia pokoi to to, co odczytał,
@@ -340,6 +343,10 @@ przez swoje strefy; encja, której nie da się odczytać, o nic nie prosi i jest
 prosi, jego potrzeba — najpierw odczyt encji, inaczej wpisana wartość — jest dolną granicą wody,
 bez żadnego dodatku (`core/limits.py`, `limit_flow`). Stały zawór żadnej granicy nie wyznacza:
 kocioł idzie po krzywej, a zawór stoi otwarty, gdy woda jest na poziomie nastawy lub niżej.
+Encja prośby włączona bez przerwy dłużej niż 24 h (`core/stuck_request.py`, `STUCK_REQUEST_S`;
+czas nieznany nie jest przerwą, wyłączenie ją kończy, początek z historii) daje ostrzeżenie
+z obiegiem i encją (`circuit_request_stuck`), aż encja raz pokaże wyłączenie; sterowanie się nie
+zmienia.
 
 **Pilnowanie stref (`core/zone_watch.py`, `follow_zones`).** Okres rozpoznania po starcie
 (najwyżej 10 minut), okres przejściowy każdej strefy i przypadek, gdy wszystkie strefy są

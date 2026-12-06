@@ -3487,6 +3487,14 @@
       "title": "C.o. aktywne pozostaje wyłączone, choć kocioł pali",
       "description": "Płomień pali się bez przerwy od ponad {hours} godzin, a {entity} pokazuje wyłączenie i żaden sygnał ciepłej wody tego nie wyjaśnia. Ciepła woda nie trwa tak długo, więc kocioł pewnie grzeje pokoje: ta encja to pewnie nie „c.o. aktywne” kotła — sygnał, którego kocioł nie wysyła — albo zawieszony czujnik. Dopóki nie pokaże włączenia, sterowanie nie bierze tak długiego palenia za ciepłą wodę. Sprawdź „C.o. aktywne” w części Ogrzewanie w ustawieniach wtyczki albo je wyczyść."
     },
+    "thermometer_quiet": {
+      "title": "Termometr pokoju {room} od dawna nie wysłał odczytu",
+      "description": "Termometr pokoju {room} nie wysłał odczytu od ponad {minutes} min — dłużej niż opóźnienie bezpieczeństwa tego termostatu w Versatile Thermostat. Może być w porządku: wiele czujników wysyła wartość tylko wtedy, gdy się zmienia, a pokój o stałej temperaturze milczy wtedy. Może też być zawieszony, choć nadal wygląda na dostępny. Wtyczka niczego nie zmienia: dalej liczy ten pokój jak dotąd. Sprawdź, czy czujnik działa. Jeśli wysyła tylko zmiany, ustaw temu termostatowi dłuższe opóźnienie bezpieczeństwa w VT albo wskaż VT czujnik „ostatnio widziany” (last seen) tego czujnika, jeśli go ma. To ostrzeżenie zniknie, gdy VT dostanie nowy odczyt."
+    },
+    "circuit_request_stuck": {
+      "title": "Obieg prosi o ciepło od doby bez przerwy",
+      "description": "„Obieg prosi o ciepło” pokazuje włączenie bez przerwy od ponad {hours} godzin — {circuits}. Dopóki jest włączone, kocioł grzeje dla tego obiegu bez względu na to, czego potrzebują pokoje. Obieg rzadko prosi tak długo, więc to może być automatyzacja, która nigdy nie wyłącza tej encji, albo encja, która znaczy coś innego. Wtyczka niczego nie zmienia: kocioł dalej grzeje dla tego obiegu. Sprawdź automatyzację albo wybierz inną encję w ustawieniach obiegu. To ostrzeżenie zniknie, gdy encja pokaże wyłączenie."
+    },
     "curve_too_low": {
       "title": "Krzywa grzewcza wygląda na za niską dla: {zones}",
       "description": "Od trzech godzin większość pokoi ({zones}) zostaje poniżej nastaw przy w pełni otwartych zaworach, a korekta komfortu nie rośnie już dalej (najwyżej {limit}, a w ciągu doby może wzrosnąć o {correction_day}). Najpierw podnieś krzywą grzewczą na stronie Kocioł; potem sprawdź, czy grzejniki nie są za małe i czy pokoje nie tracą ciepła (okno, nieszczelności)."

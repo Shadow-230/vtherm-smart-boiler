@@ -422,7 +422,9 @@ actuators take 2–4 minutes to close anyway (provisional).
   entity is on, or one of its zones calls: heating goes on for it, whatever VT's central boiler
   says — its mixer needs the water. If that entity is unavailable or unknown, the
   circuit asks nothing (its zones still can), and the
-  control state shows the reason `circuit_request_unknown`.
+  control state shows the reason `circuit_request_unknown`. If it reads on for over 24 hours
+  without a break, a repair issue names the circuit and the entity ([7.3](#73-zones)): an
+  automation may never turn it off. The plugin still heats for it.
 - **What the plugin shows** (with control set up):
   - **Heat call** — on while the plugin calls the boiler for heat (VT's frost protection
     included, as VT calls for it); off while it controls the boiler and does not call it, with the reason: nothing
@@ -636,6 +638,15 @@ plugin can trust it. It is left out while VT runs that thermostat in its safety 
 room's thermometer (the sensor set in VT) is unavailable or unknown, and after the plugin starts
 until VT has measured the room again. The room still counts when it calls for heat. **Control
 state** lists such rooms in its attribute `room_sensor_lost_zones`; no alarm rises for them.
+
+**A thermometer that has gone quiet.** A thermometer can freeze and still look available. VT's
+safety mode catches that only for a zone that switches its heating on and off and wants at least
+its safety minimum. So once VT's last measurement of a room is older than that thermostat's
+safety delay in VT — your setting, 60 minutes if none is set — a repair issue names the room
+([7.3](#73-zones)). The room is not left out: many sensors send a value only when it changes, and
+a room flat below its setpoint with its valve fully open — the water too cold for it — reads just
+like a frozen one. That room is the one that must raise the water. The issue goes as soon as VT
+gets a new reading.
 
 ### 4.5 Frost protection
 
@@ -983,7 +994,11 @@ the temperature is steady. If a zone keeps going into safety mode for this reaso
 safety delay in that zone's advanced settings in VT, or give VT the sensor's `last_seen`
 attribute, if it has one. With a longer delay, a sensor that really failed is noticed later. The
 plugin does not change this setting. It keeps counting the zone's call for heat, does not rely on
-its temperature, and lists it in the attribute `room_sensor_lost_zones` of **Control state**.
+its temperature, and lists it in the attribute `room_sensor_lost_zones` of **Control state**. The
+plugin uses the same delay for every zone, safety mode or not, for a warning only: once VT's last
+measurement is older than it, a repair issue names the room
+([4.4](#44-the-water-temperature)), and the room still counts. A sensor that sends only changes,
+in a room at a steady temperature, raises it too; a longer delay, or `last_seen`, quiets it.
 
 ### 4.12 The Boiler page and cards
 
@@ -1723,6 +1738,8 @@ entity that control writes or reads and that is also one of your hot-water entit
 | Versatile Thermostat is too old for the plugin | older than the oldest version the plugin supports, or it cannot load the plugin's feature manager: VT cannot hand its thermostats over. Update VT; control is blocked meanwhile |
 | Reload Versatile Thermostat once | at a first installation while VT runs: restart Home Assistant or reload VT's entries; until then the plugin knows no room. Its "Submit" checks again; the issue also goes by itself as soon as a thermostat comes |
 | Versatile Thermostat's central boiler leaves out some thermostats | they never make the boiler heat. Tick "Used by central boiler" in VT for each one whose room this boiler heats; one left out on purpose (a bypass) is marked with **Fix**, or in its circuit's form (§4.10): it gets its circuit's water, never asks for heat and is named no more, and the circuit's settings undo it. A parent over other VT thermostats is never named |
+| The thermometer of a room has sent no reading for a while | VT's last measurement of the room is older than that thermostat's safety delay in VT (60 minutes if none is set). It may be fine: a sensor that sends only changes stays quiet while the room's temperature is steady. It may also be frozen while it still looks available. The plugin changes nothing: the room still counts ([4.4](#44-the-water-temperature)). Check the sensor; if it only reports changes, set a longer safety delay for that thermostat in VT, or give VT the sensor's "last seen" sensor. The issue goes once VT gets a new reading |
+| A circuit has asked for heat for a day without a break | a circuit's **Circuit asks for heat** entity read on for over 24 hours without a break; a stretch unavailable is no break. The issue names each such circuit and its entity. The boiler still heats for it: the plugin changes nothing. Likely an automation that never turns the entity off, or an entity that means something else: check the automation, or pick another entity in the circuit's settings. The issue goes once the entity reads off |
 
 "3 variants": the boiler does not heat, or it is back on its own control (its thermostat or its
 own room controller), or the plugin only monitors.
