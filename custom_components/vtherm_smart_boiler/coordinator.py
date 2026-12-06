@@ -1045,6 +1045,17 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         """O1 (I17.3): the entry's next run starts with this wish (``hand_over_wish``)."""
         hand_over_wish(self.hass, self.config_entry.entry_id, wish)
 
+    def take_handed_wish(self) -> None:
+        """O1 (I17.3): a wish handed over after this run read its stores — given while it set
+        up, before the settings or the action could reach it — is this run's, not the next
+        one's: taken where the setup makes the run reachable, with no wait in between."""
+        handed = self.hass.data.get(WISH_HANDOVER_KEY, {}).pop(self.config_entry.entry_id, None)
+        if handed is None:
+            return
+        self.stored_control["enabled"] = handed
+        if self.control is not None:
+            self.control.take_handed_wish(handed)
+
     def provide_stored_control(self, provider: Callable[[], dict[str, Any]]) -> None:
         """What control keeps across restarts comes from the unit that runs it; kept after the
         unit stops, for the last save."""
