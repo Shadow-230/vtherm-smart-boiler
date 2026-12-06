@@ -82,6 +82,9 @@ are GitHub pre-releases.
   signal that is only shown — those two counts and a wired thermostat's room temperature — now
   gets up to 12 hours from its own rhythm, 5 hours for an hourly read. Nothing that controls the
   boiler or raises an alarm reads their age. Every other signal keeps 10 to 30 minutes.
+- **The Signals card names the two ignition counts in words.** It showed the raw keys
+  `failed_ignitions` and `flame_losses`; it now shows "Unsuccessful burner starts (count)" and
+  "Flame signal too low (count)", as the settings name them.
 - **"Since the boiler last stopped" counts only a real rest.** A stop was any flame-off of 30
   minutes or more, whatever its cause — a value with no source. Now a stop is the boiler resting:
   the flame off while nothing asks for heat (VT's call off, or the heating setpoint no warmer
