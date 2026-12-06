@@ -2,6 +2,8 @@
 
 Status: planned 2026-12-05. History once built: only the ✅ of a finished step is added.
 
+**Release (the owner, 2026-12-06).** 0.2.3-beta.5 is `qas` 69ece67: the device templates T3–T11, I18's time ranges, the sidebar setting and the page's fixes, with J4 on that very code (in progress at the release, no plugin finding). I19, on `dev` after it, is not in it.
+
 ## The owner's decisions (2026-12-05)
 
 The owner asked whether the Burner tab should offer ranges such as the last 24 h, yesterday, today
