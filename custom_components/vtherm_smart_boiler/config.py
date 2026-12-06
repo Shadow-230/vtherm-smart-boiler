@@ -448,6 +448,16 @@ class EntryConfig:
     hot_water_controls: Mapping[str, str] = field(default_factory=dict)
 
     @property
+    def hot_water_controls_in_use(self) -> tuple[str, ...]:
+        """I19.2: the user's hot-water controls where the boiler type has hot water — as the
+        hot-water panel shows them; a type that is not known keeps them. For a type without hot
+        water they stay stored, hidden and used by nothing: none."""
+        kind = self.panel.boiler_type
+        if kind is not None and not kind.heats_hot_water:
+            return ()
+        return tuple(self.hot_water_controls.values())
+
+    @property
     def setpoint_read_back(self) -> str | None:
         """The control's setpoint read-back, recorded into the history where the boiler's CH
         setpoint signal is not mapped: the lowest water temperature's evidence reads the setpoint

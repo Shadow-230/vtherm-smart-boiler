@@ -134,7 +134,8 @@ are GitHub pre-releases.
   interface** now refuse such a pick with the same message. Options that hold one anyway —
   edited by hand, or saved before — block control with their own reason: "Control on" is
   refused, nothing is written to the hot-water entity, and a running control hands the boiler
-  back.
+  back. A boiler type without hot water keeps hot-water entities saved before hidden and unused:
+  nothing is checked against them.
 - **A write type the connection fixes now wins over one saved before.** Switched from "another
   entity" to EMS-ESP, an installation kept the setpoint's write type saved earlier — for example
   "held" — although EMS-ESP's setpoint lapses and the form no longer asks it. Control then sent

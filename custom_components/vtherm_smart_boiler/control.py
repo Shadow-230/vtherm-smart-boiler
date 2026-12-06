@@ -1631,7 +1631,7 @@ class ControlUnit:
             config.shared_signals,
             signals=config.signals,
             others=config.watched_entities,
-            hot_water=tuple(config.hot_water_controls.values()),
+            hot_water=config.hot_water_controls_in_use,
         )
         if (missing := self._integration_missing(options)) is not None:
             found.append(missing)

@@ -2153,7 +2153,10 @@ def control_entity_hot_water_error(
     """I19.2: the other order of ``hot_water_control_error`` — an entity control writes or
     reads, answered in ``fields``, is none of the user's hot-water controls the options hold:
     control would write heating water into hot water's setpoint, or switch hot water off. The
-    same error, on the field."""
+    same error, on the field. Only where the boiler heats hot water: for a type without it the
+    panel is hidden, and its stored controls are used by nothing (``hot_water_controls_in_use``)."""
+    if not heats_hot_water(options):
+        return {}
     stored = _stored_signals(options)
     controls = {str(stored[key]) for key in HOT_WATER_CONTROLS if stored.get(key)}
     for key in fields:
@@ -3152,7 +3155,7 @@ def options_blockers(options: Mapping[str, Any]) -> list[str] | None:
         config.shared_signals,
         signals=config.signals,
         others=config.watched_entities,
-        hot_water=tuple(config.hot_water_controls.values()),
+        hot_water=config.hot_water_controls_in_use,
     )
 
 

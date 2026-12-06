@@ -735,7 +735,9 @@ None of your own hot-water entities can be one that control writes or reads — 
 entity, heating switch, external-control switch, read-backs or the wall thermostat's setpoint.
 Control would write heating water into hot water's setpoint, or switch hot water off. The settings
 refuse such a pick, whichever you fill in first. Options that hold one anyway — edited by hand, or
-saved before this check — block control ([7.2](#72-control)).
+saved before this check — block control ([7.2](#72-control)). With a boiler type without hot
+water, hot-water entities saved before stay hidden and unused, and nothing is checked against
+them.
 
 With Home Assistant's OpenTherm Gateway the temperature, the setpoint and "enabled" are suggested
 for a new mapping; over the OTGW firmware's MQTT likewise, with a writable entity of yours that

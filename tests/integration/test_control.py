@@ -11446,6 +11446,35 @@ async def test_a_hot_water_control_in_control_blocks_it_and_writes_nothing(rig: 
     assert number.writes == [EXPECTED]
 
 
+@pytest.mark.usefixtures("low_setpoint_off")
+async def test_a_hidden_hot_water_control_blocks_nothing_until_hot_water_returns(
+    rig: Rig,
+) -> None:
+    """I19.2: a boiler type without hot water — its hot-water panel hidden, a hot-water control
+    stored from before used by nothing. It is not compared: no blocker, control runs and writes
+    the heating setpoint. The type switched back to one with hot water: the blocker returns and
+    control hands back."""
+    number = FakeNumber(rig.hass)
+    number.register()
+    entry_options = options(rig.zones, **held_entity(number))
+    entry_options["boiler"] = {"class": "flow_setpoint", "dhw": "none", "type": "single"}
+    entry_options["signals"]["dhw_setpoint_control"] = number.entity_id
+    await set_up(rig, add_entry(rig, entry_options))
+    await rig.advance(10)
+    assert HOT_WATER_CLASH not in blockers(rig)
+    await rig.switch(True)
+    assert number.writes == [EXPECTED]
+    assert rig.entry is not None
+    boiler = dict(rig.entry.options["boiler"]) | {"type": "combi", "dhw": "combi"}
+    rig.hass.config_entries.async_update_entry(
+        rig.entry, options=dict(rig.entry.options) | {"boiler": boiler}
+    )
+    await rig.hass.async_block_till_done()
+    await rig.advance(20)
+    assert HOT_WATER_CLASH in blockers(rig)
+    assert number.writes[-1] == 50.0  # the hand-back value
+
+
 async def test_a_hot_water_control_named_while_control_runs_hands_back(rig: Rig) -> None:
     """I19.2: the clash brought by an edit while control holds the boiler — the gateway's
     read-back named as hot water's setpoint entity: the blocker stops control through the safe

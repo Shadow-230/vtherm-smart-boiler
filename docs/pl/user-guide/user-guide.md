@@ -779,7 +779,8 @@ encją nastawy, przełącznikiem grzania, przełącznikiem sterowania zewnętrzn
 ani nastawą termostatu ściennego. Sterowanie zapisałoby wodę grzewczą w zadanej ciepłej wody albo
 wyłączyło ciepłą wodę. Ustawienia odrzucają taki wybór, niezależnie od tego, co wypełnisz
 najpierw. Opcje, które mimo to go mają — edytowane ręcznie albo zapisane przed tym sprawdzeniem —
-blokują sterowanie ([7.2](#72-sterowanie)).
+blokują sterowanie ([7.2](#72-sterowanie)). Przy typie kotła bez ciepłej wody encje ciepłej wody
+zapisane wcześniej zostają ukryte i nieużywane, i nic nie jest z nimi porównywane.
 
 Z bramką OpenTherm w Home Assistancie temperatura, zadana i „włączona” są podpowiadane przy nowym
 wskazywaniu sygnałów; przez MQTT firmware OTGW podobnie, a jako encja zadanej — Twoja encja do

@@ -805,6 +805,41 @@ def test_stored_options_with_a_hot_water_control_in_control_block_it() -> None:
     for own in ({"dhw_setpoint_control": "number.dhw"}, {}):
         signals = {k: v for k, v in options["signals"].items() if k != "dhw_setpoint_control"}
         assert options_blockers(options | {"signals": signals | own}) == []
+    # A boiler type with hot water, or one not known: compared. Without hot water the panel is
+    # hidden and its stored controls are used by nothing: not compared.
+    for kind, blocked in (("combi", True), ("single_tank", True), ("single", False)):
+        typed = options | {"boiler": {"class": "flow_setpoint", "type": kind}}
+        assert (options_blockers(typed) == ["control_entity_is_hot_water_control"]) is blocked
+
+
+async def test_a_hidden_hot_water_control_refuses_nothing_until_hot_water_returns(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    """I19.2: a boiler type without hot water hides the hot-water panel, and a hot-water control
+    stored from before is used by nothing — no "heat now", no hot-water writes. It is not
+    compared: the same entity as the heating target passes, and blocks nothing — the user could
+    not clear it. The type switched back to one with hot water: the blocker returns."""
+    from custom_components.vtherm_smart_boiler.config_flow import options_blockers
+
+    both_kinds_of_entities(hass)
+    entry_id = await create_entry(hass, entities, "advanced", ("living",))
+    await answer_panels(hass, entry_id, "other_entity")  # a boiler for heating only
+    entry = hass.config_entries.async_get_entry(entry_id)
+    assert entry is not None
+    assert entry.options["boiler"]["type"] == "single"
+    signals = dict(entry.options["signals"]) | {"dhw_setpoint_control": DHW_NUMBER}
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "signals": signals})
+    await hass.async_block_till_done()
+    result = await to_entity_step(hass, entry_id)
+    result = await options_step(hass, result, ENTITY_DETAILS | {"setpoint_entity": DHW_NUMBER})
+    assert (result["step_id"], result["errors"]) == ("control_curve", {})
+    await control_saved(hass, result)
+    options = dict(hass.config_entries.async_get_entry(entry_id).options)
+    assert options["control"]["setpoint_entity"] == DHW_NUMBER
+    assert "control_entity_is_hot_water_control" not in (options_blockers(options) or [])
+    await as_combi(hass, entry_id)
+    options = dict(hass.config_entries.async_get_entry(entry_id).options)
+    assert "control_entity_is_hot_water_control" in (options_blockers(options) or [])
 
 
 async def test_an_entity_feeding_two_signals_names_the_other_field(
