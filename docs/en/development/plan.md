@@ -51,6 +51,14 @@ the test HA. Details: `docs/en/development/plans/plan-0.2.md`, phase J. CI fetch
 their tags on GitHub's servers, so the real-VT tests run on every change; nothing is downloaded
 locally (`docs/en/development/plans/plan-0.2.2.md`, decision 14).
 
+Every place data enters the plugin has negative tests (the owner, 2026-12-05/06;
+`docs/en/development/plans/plan-0.2-i19.md`). The places are the device files, the forms, the
+stored options and stores, the entity readings and MQTT payloads, VT's data, the services, and the
+page and its commands. Each gets tests for wrong input (type, range, unit, NaN), missing input
+(absent, unavailable, empty, stale) and mixed-up input (swapped, duplicated, contradictory). Where
+control is involved, the test checks the result at the boiler: nothing wrong is written, a blocker
+or a hand-back comes where needed, the message is clear, nothing crashes.
+
 ## Releases
 
 0.1 is published with 0.2 — the first release, a beta: 0.2.3-beta.1, a GitHub pre-release (the
