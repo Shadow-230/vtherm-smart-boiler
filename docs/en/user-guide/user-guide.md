@@ -731,6 +731,12 @@ each optional and only where the boiler heats hot water:
   difference** — a boiler setting OpenTherm does not carry (on EMS-ESP "hysteresis on
   temperature").
 
+None of your own hot-water entities can be one that control writes or reads — its setpoint
+entity, heating switch, external-control switch, read-backs or the wall thermostat's setpoint.
+Control would write heating water into hot water's setpoint, or switch hot water off. The settings
+refuse such a pick, whichever you fill in first. Options that hold one anyway — edited by hand, or
+saved before this check — block control ([7.2](#72-control)).
+
 With Home Assistant's OpenTherm Gateway the temperature, the setpoint and "enabled" are suggested
 for a new mapping; over the OTGW firmware's MQTT likewise, with a writable entity of yours that
 reads `TdhwSet` as the setpoint's entity, else the firmware's own "DHW Control" climate. The
@@ -1670,7 +1676,9 @@ Repair issues about control:
 **Control (experimental)** also names the setup answers that keep control off: monitoring only, a
 control or a topology that does not fit the boiler's connection, and on ESPHome the safe start
 not confirmed. It also names a boiler connection that no checked device file of the plugin
-describes: that connection stays at monitoring only until a plugin update (§7.5).
+describes: that connection stays at monitoring only until a plugin update (§7.5). It also names an
+entity that control writes or reads and that is also one of your hot-water entities
+([4.8](#48-hot-water)): control stays off until you pick a separate entity for each.
 
 ### 7.3 Zones
 
@@ -2050,7 +2058,9 @@ for underfloor rooms in [4.4](#44-the-water-temperature). Besides:
 The writable entity ([5.1](#51-the-write-paths)):
 
 - **Setpoint entity** — a number or input number. Another value — the boiler's maximum, a
-  hot-water setting — would be overwritten every 30 s or 5 min.
+  hot-water setting — would be overwritten every 30 s or 5 min. One of your hot-water entities
+  ([4.8](#48-hot-water)) is refused here, as for the heating switch and the external-control
+  switch.
 - **Write type** — unknown by default: not written. Expiring or held must be declared; a wrong
   declaration wears the boiler's memory or lets a value lapse. Held: "off" included, the value
   stays while Home Assistant is down.

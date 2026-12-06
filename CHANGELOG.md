@@ -126,6 +126,15 @@ are GitHub pre-releases.
 
 ### Fixed
 
+- **A hot-water entity can no longer be one that control uses, whichever form comes first.** The
+  settings refused one of your hot-water entities only when **Hot water** was filled in after
+  control. In the other order, the heating setpoint, the heating switch or the external-control
+  switch could be hot water's setpoint or its on/off, and control would have written heating
+  water into hot water's setpoint, or switched hot water off. **Control device** and **Boiler
+  interface** now refuse such a pick with the same message. Options that hold one anyway —
+  edited by hand, or saved before — block control with their own reason: "Control on" is
+  refused, nothing is written to the hot-water entity, and a running control hands the boiler
+  back.
 - **A write type the connection fixes now wins over one saved before.** Switched from "another
   entity" to EMS-ESP, an installation kept the setpoint's write type saved earlier — for example
   "held" — although EMS-ESP's setpoint lapses and the form no longer asks it. Control then sent

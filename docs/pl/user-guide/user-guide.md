@@ -774,6 +774,13 @@ opcjonalnie i tylko tam, gdzie kocioł grzeje ciepłą wodę:
   załączania ciepłej wody w kotle** — ustawienie kotła, którego OpenTherm nie przenosi (w EMS-ESP
   „histereza załączania”).
 
+Żadna z Twoich encji ciepłej wody nie może być encją, którą sterowanie zapisuje lub czyta — jego
+encją nastawy, przełącznikiem grzania, przełącznikiem sterowania zewnętrznego, odczytem zwrotnym
+ani nastawą termostatu ściennego. Sterowanie zapisałoby wodę grzewczą w zadanej ciepłej wody albo
+wyłączyło ciepłą wodę. Ustawienia odrzucają taki wybór, niezależnie od tego, co wypełnisz
+najpierw. Opcje, które mimo to go mają — edytowane ręcznie albo zapisane przed tym sprawdzeniem —
+blokują sterowanie ([7.2](#72-sterowanie)).
+
 Z bramką OpenTherm w Home Assistancie temperatura, zadana i „włączona” są podpowiadane przy nowym
 wskazywaniu sygnałów; przez MQTT firmware OTGW podobnie, a jako encja zadanej — Twoja encja do
 zapisu, która czyta `TdhwSet`, a bez niej termostat „DHW Control” z samego firmware. Integracja
@@ -1744,7 +1751,10 @@ Zgłoszenia w Naprawach dotyczące sterowania:
 tylko monitorowanie, sterowanie albo topologia
 niepasujące do połączenia kotła, a przy ESPHome niepotwierdzony bezpieczny start. Podaje też
 połączenie z kotłem, którego nie opisuje żaden sprawdzony plik urządzenia wtyczki: to połączenie
-zostaje przy samym monitorowaniu do aktualizacji wtyczki (§7.5).
+zostaje przy samym monitorowaniu do aktualizacji wtyczki (§7.5). Podaje też encję, którą
+sterowanie zapisuje lub czyta, a która jest też jedną z Twoich encji ciepłej wody
+([4.8](#48-ciepła-woda)): sterowanie zostaje wyłączone, dopóki nie wybierzesz osobnej encji dla
+każdej roli.
 
 ### 7.3 Strefy
 
@@ -2131,7 +2141,9 @@ temperatury zewnętrznej dla pokoi z podłogówką w [4.4](#44-temperatura-wody)
 Encja do zapisu ([5.1](#51-ścieżki-zapisu)):
 
 - **Encja nastawy** — liczba albo pole liczbowe. Inna wartość — maksimum kotła, nastawa ciepłej
-  wody — byłaby nadpisywana co 30 s albo co 5 min.
+  wody — byłaby nadpisywana co 30 s albo co 5 min. Jedna z Twoich encji ciepłej wody
+  ([4.8](#48-ciepła-woda)) jest tu odrzucana, tak jak dla przełącznika grzania i przełącznika
+  sterowania zewnętrznego.
 - **Typ zapisu** — domyślnie nieznany: bez zapisu. Trzeba zadeklarować „wygasający” albo
   „trzymany”; zła deklaracja zużywa pamięć kotła albo pozwala wartości wygasnąć. Trzymany: także
   „wyłączone” zostaje, gdy Home Assistant nie działa.

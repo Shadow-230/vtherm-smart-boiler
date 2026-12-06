@@ -490,7 +490,7 @@
       "emitter_twice": "A zone is underfloor or convectors, not both.",
       "vt_helper_not_input_boolean": "Pick an on/off helper (input_boolean).",
       "vt_helper_missing": "This helper does not exist in Home Assistant.",
-      "dhw_control_used_by_control": "Control writes or reads this entity: pick your own hot-water entity, one the plugin does not set.",
+      "dhw_control_used_by_control": "One entity cannot be both a hot-water entity and one that control writes or reads: control would write heating water into hot water's setpoint, or switch hot water off. Pick a separate entity for each.",
       "dhw_control_of_vt": "This entity belongs to Versatile Thermostat: pick the hot-water entity of your boiler or gateway, never a room's thermostat."
     },
     "create_entry": {
@@ -1004,7 +1004,7 @@
       "emitter_twice": "A zone is underfloor or convectors, not both.",
       "vt_helper_not_input_boolean": "Pick an on/off helper (input_boolean).",
       "vt_helper_missing": "This helper does not exist in Home Assistant.",
-      "dhw_control_used_by_control": "Control writes or reads this entity: pick your own hot-water entity, one the plugin does not set.",
+      "dhw_control_used_by_control": "One entity cannot be both a hot-water entity and one that control writes or reads: control would write heating water into hot water's setpoint, or switch hot water off. Pick a separate entity for each.",
       "dhw_control_of_vt": "This entity belongs to Versatile Thermostat: pick the hot-water entity of your boiler or gateway, never a room's thermostat."
     }
   },
@@ -1650,6 +1650,7 @@
               "off_setpoint_near_hand_back_value": "\"Off\" is too close to the hand-back value",
               "hand_back_switch_is_heating_switch": "The external control switch also serves another role",
               "entity_for_two_signals": "One entity feeds two signals",
+              "control_entity_is_hot_water_control": "A control entity is also a hot-water entity",
               "topology_not_for_path": "The gateway's connection does not suit the write path",
               "hard_min_not_below_design_flow": "The lowest water is not below the curve's water on the coldest day",
               "hard_min_above_max": "The lowest water temperature is above a maximum",
@@ -2322,6 +2323,7 @@
               "off_setpoint_near_hand_back_value": "\"Off\" is too close to the hand-back value",
               "hand_back_switch_is_heating_switch": "The external control switch also serves another role",
               "entity_for_two_signals": "One entity feeds two signals",
+              "control_entity_is_hot_water_control": "A control entity is also a hot-water entity",
               "topology_not_for_path": "The gateway's connection does not suit the write path",
               "hard_min_not_below_design_flow": "The lowest water is not below the curve's water on the coldest day",
               "hard_min_above_max": "The lowest water temperature is above a maximum",
@@ -2961,6 +2963,9 @@
     },
     "blocked_entity_for_two_signals": {
       "message": "One entity is picked for two signals, so the second is not used: pick another for it. Other reasons: {count}; see Control state."
+    },
+    "blocked_control_entity_is_hot_water_control": {
+      "message": "An entity control writes or reads is also one of your hot-water entities: control would write heating water into hot water's setpoint, or switch hot water off. Pick a separate entity for each, under “Control device” or “Hot water”. Other reasons: {count}; see Control state."
     },
     "blocked_topology_not_for_path": {
       "message": "The gateway connection does not suit the way control writes: choose another under “Boiler interface”. Other reasons: {count}; see Control state."

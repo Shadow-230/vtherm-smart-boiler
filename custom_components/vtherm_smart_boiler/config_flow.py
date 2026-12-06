@@ -2147,6 +2147,22 @@ def hot_water_control_error(
     return {}
 
 
+def control_entity_hot_water_error(
+    options: Mapping[str, Any], user_input: Mapping[str, Any], fields: Collection[str]
+) -> dict[str, str]:
+    """I19.2: the other order of ``hot_water_control_error`` — an entity control writes or
+    reads, answered in ``fields``, is none of the user's hot-water controls the options hold:
+    control would write heating water into hot water's setpoint, or switch hot water off. The
+    same error, on the field."""
+    stored = _stored_signals(options)
+    controls = {str(stored[key]) for key in HOT_WATER_CONTROLS if stored.get(key)}
+    for key in fields:
+        picked = user_input.get(key)
+        if picked and str(picked) in controls:
+            return {key: "dhw_control_used_by_control"}
+    return {}
+
+
 # I14.6: a thermostat wired to the boiler or its interface — its setpoint and room temperature.
 WIRED_THERMOSTAT_SIGNALS = ("room_setpoint", "room_temperature")
 BOILER_POWER = "boiler_power"
@@ -3136,6 +3152,7 @@ def options_blockers(options: Mapping[str, Any]) -> list[str] | None:
         config.shared_signals,
         signals=config.signals,
         others=config.watched_entities,
+        hot_water=tuple(config.hot_water_controls.values()),
     )
 
 
@@ -4275,8 +4292,10 @@ class _ControlSteps(_Steps):
                     step_id=INTERFACE,
                     data_schema=interface_schema(self.options, user_input, gateways),
                 )
-            errors = interface_error(self.options, user_input, gateways, loaded) or (
-                entity_errors(self.hass, user_input, INTERFACE_ENTITY_FIELDS)
+            errors = (
+                interface_error(self.options, user_input, gateways, loaded)
+                or entity_errors(self.hass, user_input, INTERFACE_ENTITY_FIELDS)
+                or control_entity_hot_water_error(self.options, user_input, INTERFACE_ENTITY_FIELDS)
             )
             blocker = await self._async_hand_back_blocker()
             if not errors and blocker and self._changes_hand_back(user_input, shown, blocker):
@@ -4401,6 +4420,7 @@ class _ControlSteps(_Steps):
                 entity_errors(self.hass, user_input, TARGET_ENTITY_FIELDS)
                 or targets_used_by_zone(self.hass, user_input)  # PB-54
                 or targets_through_cloud(self.hass, user_input)
+                or control_entity_hot_water_error(self.options, user_input, TARGET_ENTITY_FIELDS)
             )
             if found:
                 errors = found

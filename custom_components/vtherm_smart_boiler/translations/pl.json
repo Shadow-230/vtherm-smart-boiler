@@ -490,7 +490,7 @@
       "emitter_twice": "Strefa to podłogówka albo konwektory, nie jedno i drugie.",
       "vt_helper_not_input_boolean": "Wybierz pomocnika wł./wył. (input_boolean).",
       "vt_helper_missing": "Ten pomocnik nie istnieje w Home Assistant.",
-      "dhw_control_used_by_control": "Sterowanie zapisuje lub czyta tę encję: wybierz własną encję ciepłej wody, której wtyczka nie ustawia.",
+      "dhw_control_used_by_control": "Jedna encja nie może być jednocześnie encją ciepłej wody i encją, którą sterowanie zapisuje lub czyta: sterowanie zapisałoby wodę grzewczą w zadanej ciepłej wody albo wyłączyło ciepłą wodę. Wybierz osobną encję dla każdej roli.",
       "dhw_control_of_vt": "Ta encja należy do Versatile Thermostat: wybierz encję ciepłej wody swojego kotła lub bramki, nigdy termostat pokoju."
     },
     "create_entry": {
@@ -1004,7 +1004,7 @@
       "emitter_twice": "Strefa to podłogówka albo konwektory, nie jedno i drugie.",
       "vt_helper_not_input_boolean": "Wybierz pomocnika wł./wył. (input_boolean).",
       "vt_helper_missing": "Ten pomocnik nie istnieje w Home Assistant.",
-      "dhw_control_used_by_control": "Sterowanie zapisuje lub czyta tę encję: wybierz własną encję ciepłej wody, której wtyczka nie ustawia.",
+      "dhw_control_used_by_control": "Jedna encja nie może być jednocześnie encją ciepłej wody i encją, którą sterowanie zapisuje lub czyta: sterowanie zapisałoby wodę grzewczą w zadanej ciepłej wody albo wyłączyło ciepłą wodę. Wybierz osobną encję dla każdej roli.",
       "dhw_control_of_vt": "Ta encja należy do Versatile Thermostat: wybierz encję ciepłej wody swojego kotła lub bramki, nigdy termostat pokoju."
     }
   },
@@ -1650,6 +1650,7 @@
               "off_setpoint_near_hand_back_value": "„Wyłączone” jest za blisko wartości oddania",
               "hand_back_switch_is_heating_switch": "Przełącznik sterowania zewnętrznego pełni też inną rolę",
               "entity_for_two_signals": "Jedna encja zasila dwa sygnały",
+              "control_entity_is_hot_water_control": "Encja sterowania jest też encją ciepłej wody",
               "topology_not_for_path": "Podłączenie bramki nie pasuje do ścieżki zapisu",
               "hard_min_not_below_design_flow": "Najniższa woda nie jest niższa niż woda z krzywej w najzimniejszy dzień",
               "hard_min_above_max": "Najniższa temperatura wody jest wyższa od maksimum",
@@ -2322,6 +2323,7 @@
               "off_setpoint_near_hand_back_value": "„Wyłączone” jest za blisko wartości oddania",
               "hand_back_switch_is_heating_switch": "Przełącznik sterowania zewnętrznego pełni też inną rolę",
               "entity_for_two_signals": "Jedna encja zasila dwa sygnały",
+              "control_entity_is_hot_water_control": "Encja sterowania jest też encją ciepłej wody",
               "topology_not_for_path": "Podłączenie bramki nie pasuje do ścieżki zapisu",
               "hard_min_not_below_design_flow": "Najniższa woda nie jest niższa niż woda z krzywej w najzimniejszy dzień",
               "hard_min_above_max": "Najniższa temperatura wody jest wyższa od maksimum",
@@ -2961,6 +2963,9 @@
     },
     "blocked_entity_for_two_signals": {
       "message": "Jedna encja jest wybrana dla dwóch sygnałów, więc druga nie jest używana: wybierz dla niej inną. Inne powody: {count}; zobacz Stan sterowania."
+    },
+    "blocked_control_entity_is_hot_water_control": {
+      "message": "Encja, którą sterowanie zapisuje lub czyta, jest też jedną z Twoich encji ciepłej wody: sterowanie zapisałoby wodę grzewczą w zadanej ciepłej wody albo wyłączyło ciepłą wodę. Wybierz osobną encję dla każdej roli, w „Urządzenie sterujące” albo „Ciepła woda”. Inne powody: {count}; zobacz Stan sterowania."
     },
     "blocked_topology_not_for_path": {
       "message": "Podłączenie bramki nie pasuje do sposobu zapisu sterowania: wybierz inne w „Interfejs kotła”. Inne powody: {count}; zobacz Stan sterowania."
