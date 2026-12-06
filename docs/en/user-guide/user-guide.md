@@ -739,6 +739,17 @@ saved before this check — block control ([7.2](#72-control)). With a boiler ty
 water, hot-water entities saved before stay hidden and unused, and nothing is checked against
 them.
 
+**Hot water (DHW) active**, under **Hot water** too, is on only while the boiler heats hot water
+— not **Hot water enabled**, which stays on all day. While hot water runs, control judges nothing
+a draw can explain ([6.2](#62-changes-seen-from-outside)), and the comfort correction waits. A
+real draw or charge is much shorter than 2 hours: a full 200-litre tank charges in about half an
+hour at 20 kW. So once **Hot water (DHW) active** reads on for over 2 hours without a break,
+control no longer takes it for hot water until it reads off once, and a repair issue names it
+([7.4](#74-connection)). Without a hot-water signal, hot water is told by the flame burning while
+**Heating active** is off; such a burn lasting over 2 hours without a break is no hot water for
+control either, and a repair issue names **Heating active**. A signal unavailable for a while is
+no break. A real draw under 2 hours is not touched.
+
 With Home Assistant's OpenTherm Gateway the temperature, the setpoint and "enabled" are suggested
 for a new mapping; over the OTGW firmware's MQTT likewise, with a writable entity of yours that
 reads `TdhwSet` as the setpoint's entity, else the firmware's own "DHW Control" climate. The
@@ -1467,6 +1478,10 @@ into one of four kinds:
 - **Another controller** — a steady value the plugin did not write. The plugin writes its value
   back once; a second change within 24 hours makes it step aside.
 
+During hot water, and 2 minutes after it, nothing is sorted: the boiler serves the tap, and what it
+shows can change for that. Hot water read for over 2 hours without a break is not taken for hot
+water ([4.8](#48-hot-water)), so a stuck signal cannot hide another controller for good.
+
 **The plugin never fights another controller.** When it steps aside, it makes the full safe
 hand-back and stays off (a "latch") until you switch control off and on — in the options:
 untick **Control on** and save, then tick it and save again. An optional "return
@@ -1737,6 +1752,8 @@ When "Signals" is off, its attributes name the signal with the problem.
 | The wall thermostat reports no setpoint | check its setting and program, and that its setpoint, picked under **Wired thermostat**, reports |
 | An entity the plugin uses is gone | pick another one in the settings; until then the plugin works without it |
 | ESPHome sensors do not repeat unchanged values | Home Assistant writes an ESPHome sensor only on a change unless the ESP sends it with `force_update: true`; without it a steady value cannot be told from a frozen one, and those sensors are judged by availability alone. Add `force_update: true` to them on the ESP |
+| Hot water active has been on for hours | **Hot water (DHW) active** read on for over 2 hours without a break, longer than any real draw: likely **Hot water enabled** picked for it, or a stuck sensor. Until it reads off, control no longer takes it for hot water: it sorts the boiler's read-back again and moves the comfort correction ([4.8](#48-hot-water)). Pick the boiler's own "hot water active" |
+| Heating active stays off while the boiler burns | the flame burnt for over 2 hours without a break while **Heating active** read off, with no hot-water signal to tell: likely an entity the boiler never sets, or a stuck sensor. Control no longer takes such a burn for hot water; the issue goes once heating active reads on. Check it, or clear it |
 
 ### 7.5 Monitor and the plugin itself
 

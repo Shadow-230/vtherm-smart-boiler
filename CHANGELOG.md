@@ -136,6 +136,14 @@ are GitHub pre-releases.
   refused, nothing is written to the hot-water entity, and a running control hands the boiler
   back. A boiler type without hot water keeps hot-water entities saved before hidden and unused:
   nothing is checked against them.
+- **A hot-water signal stuck on no longer blinds control.** "Hot water (DHW) active" on all the
+  time — "Hot water enabled" picked for it, or a stuck sensor — read as an endless draw: control
+  judged nothing the boiler showed, so another controller was never caught, and the comfort
+  correction never moved. Hot water read on for over 2 hours without a break — a full 200-litre
+  tank charges in about half an hour — is no longer hot water for control until it reads off, and
+  a repair issue names the signal. Where hot water is told from the flame while "Heating active"
+  reads off, a burn read so for over 2 hours is no hot water for control either, and a repair
+  issue names "Heating active". A real draw under 2 hours is not touched.
 - **A write type the connection fixes now wins over one saved before.** Switched from "another
   entity" to EMS-ESP, an installation kept the setpoint's write type saved earlier — for example
   "held" — although EMS-ESP's setpoint lapses and the form no longer asks it. Control then sent

@@ -782,6 +782,19 @@ najpierw. Opcje, które mimo to go mają — edytowane ręcznie albo zapisane pr
 blokują sterowanie ([7.2](#72-sterowanie)). Przy typie kotła bez ciepłej wody encje ciepłej wody
 zapisane wcześniej zostają ukryte i nieużywane, i nic nie jest z nimi porównywane.
 
+**Ciepła woda użytkowa (c.w.u.) aktywna**, też w sekcji **Ciepła woda**, jest włączona tylko
+wtedy, gdy kocioł grzeje ciepłą wodę — to nie **Ciepła woda włączona**, która jest włączona cały
+dzień. Gdy ciepła woda leci, sterowanie nie ocenia niczego, co pobór może wyjaśnić
+([6.2](#62-zmiany-z-zewnątrz)), a korekta komfortu czeka. Prawdziwy pobór albo ładowanie trwa dużo
+krócej niż 2 godziny: pełny zasobnik 200 litrów nagrzewa się w około pół godziny przy 20 kW.
+Dlatego gdy **Ciepła woda użytkowa (c.w.u.) aktywna** pokazuje włączenie bez przerwy przez ponad
+2 godziny, sterowanie przestaje brać to za ciepłą wodę, dopóki raz nie pokaże wyłączenia, a
+zgłoszenie w Naprawach ją wskazuje ([7.4](#74-łączność)). Bez sygnału ciepłej wody ciepła woda jest
+rozpoznawana po płomieniu, który pali się, gdy **C.o. aktywne** jest wyłączone; takie palenie
+trwające ponad 2 godziny bez przerwy też nie jest dla sterowania ciepłą wodą, a zgłoszenie
+wskazuje **C.o. aktywne**. Sygnał niedostępny przez chwilę nie przerywa. Prawdziwego poboru
+krótszego niż 2 godziny to nie zmienia.
+
 Z bramką OpenTherm w Home Assistancie temperatura, zadana i „włączona” są podpowiadane przy nowym
 wskazywaniu sygnałów; przez MQTT firmware OTGW podobnie, a jako encja zadanej — Twoja encja do
 zapisu, która czyta `TdhwSet`, a bez niej termostat „DHW Control” z samego firmware. Integracja
@@ -1532,6 +1545,11 @@ zapisała, przypisuje to do jednego z czterech rodzajów:
 - **Inny sterownik** — stała wartość, której wtyczka nie zapisała. Wtyczka raz zapisuje swoją
   wartość z powrotem; druga zmiana w ciągu 24 godzin sprawia, że ustępuje.
 
+Podczas ciepłej wody i 2 minuty po niej nic nie jest przypisywane: kocioł obsługuje kran, a to, co
+pokazuje, może się przez to zmienić. Ciepła woda odczytywana bez przerwy przez ponad 2 godziny nie
+jest brana za ciepłą wodę ([4.8](#48-ciepła-woda)), więc zawieszony sygnał nie ukryje na zawsze
+innego sterownika.
+
 **Wtyczka nigdy nie walczy z innym sterownikiem.** Gdy ustępuje, wykonuje pełne bezpieczne
 oddanie sterowania i pozostaje wyłączona („zatrzask”), dopóki nie wyłączysz i nie włączysz
 sterowania — w opcjach: odznacz **Sterowanie włączone** i zapisz, potem zaznacz i zapisz znowu. Opcjonalny „samodzielny powrót” (domyślnie wyłączony, nie dla przekaźników) przejmuje
@@ -1812,6 +1830,8 @@ Gdy „Sygnały” są wyłączone, ich atrybuty wskazują sygnał, z którym je
 | Termostat ścienny nie podaje nastawy | sprawdź jego ustawienie i program oraz to, czy jego nastawa, wybrana w **Termostat przewodowy**, raportuje |
 | Encja używana przez wtyczkę zniknęła | wybierz inną w ustawieniach; do tego czasu wtyczka działa bez niej |
 | Czujniki ESPHome nie powtarzają niezmienionych wartości | Home Assistant zapisuje czujnik ESPHome tylko przy zmianie, chyba że ESP wysyła go z `force_update: true`; bez tego stałej wartości nie da się odróżnić od zamrożonej, a te czujniki są oceniane tylko po dostępności. Dodaj im `force_update: true` w ESP |
+| C.w.u. aktywna jest włączona od godzin | **Ciepła woda użytkowa (c.w.u.) aktywna** pokazuje włączenie bez przerwy przez ponad 2 godziny, dłużej niż jakikolwiek prawdziwy pobór: pewnie wybrano dla niej **Ciepłą wodę włączoną** albo czujnik się zawiesił. Dopóki nie pokaże wyłączenia, sterowanie nie bierze tego za ciepłą wodę: znowu ocenia odczyt zwrotny kotła i zmienia korektę komfortu ([4.8](#48-ciepła-woda)). Wybierz własny sygnał kotła „c.w.u. aktywna” |
+| C.o. aktywne pozostaje wyłączone, choć kocioł pali | płomień palił się bez przerwy przez ponad 2 godziny, gdy **C.o. aktywne** pokazywało wyłączenie, a żaden sygnał ciepłej wody tego nie wyjaśniał: pewnie encja, której kocioł nigdy nie ustawia, albo zawieszony czujnik. Sterowanie nie bierze takiego palenia za ciepłą wodę; zgłoszenie znika, gdy c.o. aktywne pokaże włączenie. Sprawdź je albo je wyczyść |
 
 ### 7.5 Monitor i sama wtyczka
 

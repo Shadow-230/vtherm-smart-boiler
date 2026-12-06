@@ -351,6 +351,14 @@ zapisów, powtórzenia tam, gdzie wartość wygasa. Oceniają odczyt zwrotny i p
 której wtyczka nie zrobiła, do utraconego polecenia, wartości ignorowanej od początku, wartości
 przyciętej albo innego sterownika.
 
+**Ciepła woda dla sterowania (`core/stuck_draw.py`, `judge_draw`).** Gdy ciepła woda leci,
+zabezpieczenia, obserwacja oddania i „brak oznak, że kocioł grzeje” niczego nie oceniają, a
+korekta komfortu czeka. Sterowanie czyta ciepłą wodę przez `draw_now`: jak `dhw_now` monitora —
+„c.w.u. aktywna”, a bez niej płomień przy wyłączonym „c.o. aktywne” —, ale ciąg odczytany jako
+włączony bez przerwy przez ponad 2 h (`STUCK_DRAW_S`; odcinek nieznany nie przerywa, odczyt
+„wyłączone” kończy), z początkiem z historii, nie jest poborem. Ostrzeżenie wskazuje sygnał
+(`hot_water_signal_stuck`, `heating_signal_stuck_off`), dopóki raz nie zrobi odwrotnie.
+
 **Przekaźnik (`core/relay.py`).** Kocioł wł./wył. przełączany przekaźnikiem: co jest do niego
 zapisywane, co znaczy zgłaszany przez niego stan i czy kocioł pokazuje, że grzeje.
 
