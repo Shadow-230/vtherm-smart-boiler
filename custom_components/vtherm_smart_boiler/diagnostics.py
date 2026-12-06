@@ -209,6 +209,10 @@ async def async_get_config_entry_diagnostics(
             "reasons": [asdict(reason) for reason in analysis.diagnosis.reasons],
             "days_under_control": analysis.diagnosis.days_under_control,
             "burn_split_guessed": analysis.diagnosis.burn_split_guessed,
+            # I20.2: the burner's breaks of the history kept by cause and outdoor band.
+            "breaks": None
+            if analysis.diagnosis.breaks is None
+            else analysis.diagnosis.breaks.to_dict(),
             "day": {
                 "heating": asdict(day.heating),
                 "dhw": asdict(day.dhw),

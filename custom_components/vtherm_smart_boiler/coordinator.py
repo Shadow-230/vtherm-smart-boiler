@@ -2139,8 +2139,14 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
     def monitor_options(self) -> MonitorOptions:
         """The monitor's options with VT's activation delay as VT's settings give it now: where
         the rooms' call stands in for VT's helper, a heating start's "shortly before" reaches that
-        much further (``core.starts``). Read on the event loop."""
-        return replace(self.config.monitor.monitor, vt_delay_s=self.link.activation_delay())
+        much further (``core.starts``); and the rest that makes a stop as the last refresh found
+        it (I20.2: the breaks' rests, as I20.1's stops). Read on the event loop."""
+        stops = self.data.stops if self.data is not None else StopsLook()
+        return replace(
+            self.config.monitor.monitor,
+            vt_delay_s=self.link.activation_delay(),
+            rest_s=stops.rest_s,
+        )
 
     def _boiler_load(self, snapshot: BoilerSnapshot) -> BoilerLoad:
         """The boiler's lowest output against the house's load now (``core.starts``): the
@@ -3341,6 +3347,8 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 # A trend that cannot be judged now keeps its last state for an hour (S-16).
                 None if self.analysis is None else dict(self.analysis.trends),
                 since,
+                # I20.2: the plugin's downtimes, the breaks' restarts.
+                tuple(self.down),
             )
             if self._stopped:
                 return  # a reload came meanwhile: the new installation analyses for itself

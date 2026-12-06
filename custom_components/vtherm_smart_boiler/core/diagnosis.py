@@ -28,6 +28,15 @@ a diagnosis on fewer than 21 heating days is provisional (the TEST trial of heat
 checks that depend on the weather are weighed to a reference season by outdoor band
 (``core.season``), and a diagnosis that has not seen enough of that season is provisional too.
 
+I20.2 (the owner's decisions of 2026-12-06): the load share is taken over the season kept
+(P-91), the mean burn beside it over the diagnosis's window — each reason says its own span
+(``season_days``, ``window_days``). Where the breaks of the history kept are looked at
+(``core.breaks``), a load often below the boiler's lowest output says "mild days" only where the
+boiler's own breaks above the crossover lead; otherwise it names the cause that leads — the
+rooms' control (the rests and short gaps in the call), or the water warmer than the rooms take
+(the boiler cycling under a call at or below the crossover) — or none. A boiler too large for
+mild days is its size, whatever the week.
+
 I16.4 (the owner's decision 5 of 2026-12-01): the starts row carries the window's starts split by
 their trigger (``core.starts``), over the days that kept it; where the starts are frequent or in
 between, their likely cause — the burner's own restarts read against the load share: often
@@ -40,6 +49,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from enum import StrEnum
 
+from .breaks import BreakBands, Lead
 from .building import LoadModel, trusted, trusted_load_model
 from .metrics import DEFAULT_CONDENSING_RETURN, CycleStats, Share
 from .parameters import ParameterKey, ParameterSet
@@ -107,6 +117,11 @@ class ReasonCode(StrEnum):
     LOAD_OFTEN_BELOW_MIN_POWER = "load_often_below_min_power"  # information
     LOAD_BELOW_MIN_FAST_CYCLES = "load_below_min_fast_cycles"  # ... and the boiler cycles fast
     LOAD_BELOW_MIN_LARGE_BOILER = "load_below_min_large_boiler"  # ... its minimum half the load
+    # I20.2: often below, but the last days' breaks lead elsewhere — the rooms' control, the
+    # water warmer than the rooms take — or nowhere.
+    LOAD_BELOW_MIN_ROOM_CONTROL = "load_below_min_room_control"
+    LOAD_BELOW_MIN_WARM_WATER = "load_below_min_warm_water"
+    LOAD_BELOW_MIN_CAUSE_UNKNOWN = "load_below_min_cause_unknown"
     LOAD_SOMETIMES_BELOW_MIN_POWER = "load_sometimes_below_min_power"  # between rarely and often
     LOAD_RARELY_BELOW_MIN_POWER = "load_rarely_below_min_power"
     LOAD_UNKNOWN = "load_unknown"
@@ -146,6 +161,10 @@ class Reason:
     crossover: float | None = None
     min_power_kw: float | None = None
     mean_burn_s: float | None = None
+    # I20.2: beside the load, the days its share is taken over (the season kept) and the days
+    # the mean burn covers (the diagnosis's window).
+    season_days: int | None = None
+    window_days: int | None = None
     # I16.4: beside the starts, the window's starts by trigger, where its days kept them; and
     # where they are frequent or in between, their likely cause.
     triggers: StartSplit | None = None
@@ -254,6 +273,8 @@ class DiagnosisResult:
     # Decision 13: only heating burns count; without a hot-water or heating signal, for a boiler
     # that heats hot water, which burns were hot water is a guess.
     burn_split_guessed: bool = False
+    # I20.2: the breaks of the history kept by cause and outdoor band, where looked at.
+    breaks: BreakBands | None = None
 
 
 def load_below_min_share(
@@ -325,6 +346,9 @@ def assess(
     crossover: float | None = None,
     min_power_kw: float | None = None,
     start_split: StartSplit | None = None,
+    breaks: BreakBands | None = None,
+    season_days: int | None = None,
+    window_days: int | None = None,
 ) -> DiagnosisResult:
     """The diagnosis from the monitoring period's metrics.
 
@@ -341,6 +365,9 @@ def assess(
     weighed to the reference season — the starts, the start loss, the condensing share and the
     mean return judged from it, the data's sufficiency still from ``heating``; a diagnosis
     without it, or that has seen less than ``FIRM_SEASON_SEEN`` of the season, is provisional.
+    ``breaks``: the breaks of the history kept by cause (I20.2) — a load often below the lowest
+    output names what leads; ``None``: not looked at, the load judged as before.
+    ``season_days`` and ``window_days``: the days the load share and the mean burn cover.
     """
     opts = options or DiagnosisOptions()
     unseen = None if season is None else season.unseen
@@ -395,10 +422,12 @@ def assess(
         crossover,
         min_power_kw,
         heating.burn_s / heating.starts if heating.starts > 0 else None,
+        season_days,
+        window_days,
     )
     for counted, found in (
         _condensing_check(condensing, opts, mean_return, condensing_return),
-        _load_check(load_below_min, opts, load_estimate_only, beside_load, fast),
+        _load_check(load_below_min, opts, load_estimate_only, beside_load, fast, breaks),
     ):
         made += counted
         reasons += found
@@ -547,6 +576,8 @@ class _LoadFigures:
     crossover: float | None
     min_power_kw: float | None
     mean_burn_s: float | None
+    season_days: int | None = None
+    window_days: int | None = None
 
 
 def _load_check(
@@ -555,12 +586,16 @@ def _load_check(
     estimate_only: bool,
     figures: _LoadFigures,
     fast_cycles: bool = False,
+    breaks: BreakBands | None = None,
 ) -> tuple[int, list[Reason]]:
     """The share of heating time with the load below the boiler's minimum power: unknown is
     named (a rule-of-thumb model saying so, S-17); often below is information — the boiler must
     then switch on and off — and a problem where the boiler's minimum is ``large_min_power`` of
     the design load or more, or the boiler cycles fast; rarely is fine, in between information
-    with both limits. The figures beside each."""
+    with both limits. The figures beside each. I20.2: often below, with ``breaks`` looked at,
+    "mild days" only where the boiler cycling above the crossover leads; the rooms' control
+    leading is information; the water warmer than the rooms take, as fast cycles; none leading,
+    information."""
     if load_below_min is None or load_below_min.value is None:
         missing = Reason(
             ReasonCode.LOAD_UNKNOWN,
@@ -575,10 +610,8 @@ def _load_check(
         ratio = figures.min_to_design
         if ratio is not None and ratio >= opts.large_min_power:
             code, kind = ReasonCode.LOAD_BELOW_MIN_LARGE_BOILER, ReasonKind.PROBLEM
-        elif fast_cycles:
-            code, kind = ReasonCode.LOAD_BELOW_MIN_FAST_CYCLES, ReasonKind.PROBLEM
         else:
-            code, kind = ReasonCode.LOAD_OFTEN_BELOW_MIN_POWER, ReasonKind.INFO
+            code, kind = _often(fast_cycles, breaks)
     elif value < opts.rarely_below_min_power_share:
         code, kind = ReasonCode.LOAD_RARELY_BELOW_MIN_POWER, ReasonKind.FINE
         limit = opts.rarely_below_min_power_share
@@ -595,5 +628,25 @@ def _load_check(
         crossover=figures.crossover,
         min_power_kw=figures.min_power_kw,
         mean_burn_s=figures.mean_burn_s,
+        season_days=figures.season_days,
+        window_days=figures.window_days,
     )
     return 1, [found]
+
+
+def _often(fast_cycles: bool, breaks: BreakBands | None) -> tuple[ReasonCode, ReasonKind]:
+    """A load often below the lowest output, its boiler not too large: as the breaks lead
+    (I20.2). Fast cycles are the load's problem where the boiler's own cycling leads — above the
+    crossover, mild days; at or below it, the water — never where the rooms' control does: the
+    starts say that themselves."""
+    lead = Lead.MILD_DAYS if breaks is None else breaks.lead
+    problem = ReasonKind.PROBLEM if fast_cycles else ReasonKind.INFO
+    if lead is Lead.MILD_DAYS:
+        if fast_cycles:
+            return ReasonCode.LOAD_BELOW_MIN_FAST_CYCLES, ReasonKind.PROBLEM
+        return ReasonCode.LOAD_OFTEN_BELOW_MIN_POWER, ReasonKind.INFO
+    if lead is Lead.WATER:
+        return ReasonCode.LOAD_BELOW_MIN_WARM_WATER, problem
+    if lead is Lead.ROOMS:
+        return ReasonCode.LOAD_BELOW_MIN_ROOM_CONTROL, ReasonKind.INFO
+    return ReasonCode.LOAD_BELOW_MIN_CAUSE_UNKNOWN, ReasonKind.INFO

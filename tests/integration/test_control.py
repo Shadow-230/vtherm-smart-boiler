@@ -14104,6 +14104,7 @@ async def test_the_diagnosis_reasons_come_with_their_text(
     (I15.3); the figures its text on the page needs, rounded, temperatures in °C here."""
     from dataclasses import replace
 
+    from custom_components.vtherm_smart_boiler.core.breaks import BandBreaks, BreakBands, Lead
     from custom_components.vtherm_smart_boiler.core.diagnosis import (
         ESTIMATE_ONLY,
         Diagnosis,
@@ -14154,10 +14155,20 @@ async def test_the_diagnosis_reasons_come_with_their_text(
             crossover=4.04,
             min_power_kw=3.0,
             mean_burn_s=1150.0,
+            season_days=29,
+            window_days=7,
         ),
         Reason(ReasonCode.LOAD_UNKNOWN, ReasonKind.MISSING, detail=ESTIMATE_ONLY),
     )
-    found = DiagnosisResult(Diagnosis.WORTH_A_LOOK, reasons, days_under_control=2)
+    # I20.2: the breaks by cause and outdoor band, the crossover's band marked.
+    breaks = BreakBands(
+        (BandBreaks(-5, 3600.0, rest=4), BandBreaks(0, cycling=2, crossover=True)),
+        7 * 86400.0,
+        4.04,
+        rooms=4,
+        lead=Lead.ROOMS,
+    )
+    found = DiagnosisResult(Diagnosis.WORTH_A_LOOK, reasons, days_under_control=2, breaks=breaks)
     coordinator.analysis = replace(analysis, diagnosis=found)
     await coordinator.async_refresh()
     await rig.hass.async_block_till_done()
@@ -14191,6 +14202,12 @@ async def test_the_diagnosis_reasons_come_with_their_text(
     shown = attributes["reasons"][2]
     assert (shown["min_to_design"], shown["crossover"], shown["min_power_kw"]) == (0.3, 4.0, 3.0)
     assert shown["mean_burn_min"] == pytest.approx(19.2)
+    assert (shown["season_days"], shown["window_days"]) == (29, 7)
+    assert attributes["breaks"]["lead"] == "rooms"
+    assert attributes["breaks"]["crossover"] == 4.0
+    assert [band["low"] for band in attributes["breaks"]["bands"]] == [-5, 0]
+    assert attributes["breaks"]["bands"][0]["burn_h"] == 1.0
+    assert attributes["breaks"]["bands"][1]["crossover"] is True
     assert (attributes["provisional"], attributes["heating_days"]) == (False, None)
     assert attributes["days_under_control"] == 2
 

@@ -321,14 +321,37 @@ What each check and the building values mean (the sources are here; the screen s
   temperature, the share of heating time above it and how long a burn lasts on average. The
   diagnosis judges this over every day the plugin kept, the whole season so far, not only the last
   four weeks: one month can differ from the season twice over; and it weighs the time by band, like
-  the rest. From 30 % of heating time it is **information**: fine while the rounds are long. It
-  becomes a **problem** only where the boiler's lowest output is half the house's design load or
-  more (a boiler too big for mild days: Bennett and Elwell 2020), or where the boiler also starts
-  often or loses 1 % to its starts (HEM-VAL-05). Between 10 % and 30 % it is information too, and
-  below 10 % it is fine. Beside the reasons, the diagnosis shows the boiler's lowest and highest
-  output, what the house needs on the coldest day it is designed for (the heat loss at the design
-  outdoor temperature), and the lowest output as a share of it — well matched below half, too
-  large from half — each where it is known.
+  the rest. The screen says how many days the share covers, and how many the mean burn covers. From
+  30 % of heating time it is **information**: fine while the rounds are long. It becomes a
+  **problem** only where the boiler's lowest output is half the house's design load or more (a
+  boiler too big for mild days: Bennett and Elwell 2020), or where the boiler also starts often or
+  loses 1 % to its starts (HEM-VAL-05). The screen says **mild days** only where the last days'
+  breaks (below) show it: most of them the boiler going out under a call above that temperature.
+  Otherwise it names what leads: **the rooms' control** — rests and short gaps in the call, so not
+  mild days — or **water warmer than the rooms take** — the boiler going out under a call at or
+  below that temperature, where it could match the house; a problem too where it starts often or
+  loses 1 % to its starts. Where no cause leads, it says so. Between 10 % and 30 % it is
+  information too, and below 10 % it is fine. Beside the reasons, the diagnosis shows the
+  boiler's lowest and highest output, what the house needs on the coldest day it is designed for
+  (the heat loss at the design outdoor temperature), and the lowest output as a share of it —
+  well matched below half, too large from half — each where it is known.
+- **Breaks by outdoor temperature.** Each time the flame went out in the last 8 days is classed
+  by what ended the burn, and counted in the 5 °C band of the outdoor temperature then, beside the
+  hours the flame was on in that band — the form field studies use (Landry et al. 2016):
+  - **rest**: nothing asked for heat for longer than one room-control period — the boiler resting,
+    as "Since the boiler last stopped" counts it;
+  - **out under a call**: heat was still asked for, so the boiler's own control ended the burn —
+    cycling, which comes when the house needs less than the boiler's smallest flame (DESNZ 2023),
+    or when the water reaches its limit before the rooms are warm (Bennett, Elwell, Oreszczyn
+    2019);
+  - **short call gap**: the call ended with the flame and came back within one control period —
+    the rooms' control working in cycles (BRE 2017);
+  - **hot water**: the burn before heated hot water; a rest after it still counts as a rest;
+  - after a **restart** of Home Assistant, or **not told**: the call or the flame not known.
+
+  The band holding the temperature above which the house needs less than the boiler's smallest
+  flame is marked: the balance point of the US boiler test (ASHRAE 103). The diagnosis card shows
+  the bands as a short table; the diagnostics download holds them too.
 - **Condensing** counts the heating burn time with the return below the fuel's line, which the
   screen names. Below half the time it is little (BEIS 2022). It is good from 90 % for natural
   gas, 85 % for LPG and 75 % for oil — a little under what outdoor-reset control reached in a

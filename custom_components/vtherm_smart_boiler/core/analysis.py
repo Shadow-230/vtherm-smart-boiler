@@ -25,6 +25,7 @@ from .alarms import (
     slow_hysteresis_drift,
     trend_warning,
 )
+from .breaks import look_at_breaks
 from .building import LoadFit
 from .cycles import ClassifiedBurn
 from .daily import (
@@ -86,6 +87,7 @@ def analyse(
     settings: str = "",
     previous: Mapping[AlarmKind, Alarm] | None = None,
     fit_since: Mapping[ParameterKey, float] | None = None,
+    down: Sequence[tuple[float, float]] = (),
 ) -> Analysis:
     """``days``: the complete local days of the history; ``kept``: the day summaries kept from
     earlier. The diagnosis covers the kept days, the history's days not kept yet and today. Only
@@ -97,7 +99,9 @@ def analyse(
     (S-16). The building fit gets the heating threshold in use with its source (P-32);
     ``fit_since``: a measured value the user reset is fitted from the days after the reset
     only (P-90). A sensor the outdoor check finds stuck is left out of every summary and
-    per-degree-day figure of the analysis, the weather alone in its place (PB-20)."""
+    per-degree-day figure of the analysis, the weather alone in its place (PB-20). I20.2: the
+    burner's breaks of the history kept by cause and outdoor band go with the diagnosis — their
+    rests as ``options.rest_s`` makes them, ``down`` the plugin's downtimes (the restarts)."""
     check = _outdoor(history, now)
     outdoor = _analysis_outdoor(history, check)
     full = summarize(history, parameters, now - HISTORY_DAYS * DAY, now, options, outdoor=outdoor)
@@ -126,6 +130,17 @@ def analyse(
     report, unit = _report(
         history, parameters, options, now, None if threshold is None else threshold.value, outdoor
     )
+    load = LoadBasis.from_parameters(parameters)
+    breaks = look_at_breaks(
+        history,
+        full.burns,
+        now - HISTORY_DAYS * DAY,
+        now,
+        options.rest_s,
+        load.crossover,
+        outdoor=outdoor,
+        down=down,
+    )
     return Analysis(
         at=now,
         day=day,
@@ -136,9 +151,10 @@ def analyse(
                 options.diagnosis,
                 options.diagnosis_window_days,
                 today,
-                load=LoadBasis.from_parameters(parameters),
+                load=load,
                 burner_signal=history.is_mapped(Signal.FLAME),
                 condensing_return=options.condensing_return,
+                breaks=breaks,
             ),
             sizing=Sizing.from_parameters(parameters, options.diagnosis.large_min_power),
             burn_split_guessed=burn_split_guessed(history, options),

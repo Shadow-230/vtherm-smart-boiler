@@ -54,6 +54,10 @@ export interface ReasonInfo {
   min_power_kw?: number;
   /** Beside the load, the heating burn time a start, on average (minutes). */
   mean_burn_min?: number;
+  /** I20.2: beside the load, the days its share is taken over (the season kept) and the days the
+   * mean burn covers (the diagnosis's window). */
+  season_days?: number;
+  window_days?: number;
   /** I16.4: beside the starts, the window's starts by trigger. */
   triggers?: StartSplit;
   /** ... and, where frequent or in between, their likely cause (`core/starts.py`'s `Cause`). */
@@ -89,6 +93,8 @@ const FIGURES = [
   "crossover",
   "min_power_kw",
   "mean_burn_min",
+  "season_days",
+  "window_days",
 ] as const;
 
 /** How a reason's value and limits read: days, a count, starts per hour, a share (0–1) shown as
@@ -109,6 +115,9 @@ export const REASON_UNITS: Record<string, "days" | "count" | "per_hour" | "share
   load_often_below_min_power: "share",
   load_below_min_fast_cycles: "share",
   load_below_min_large_boiler: "share",
+  load_below_min_room_control: "share",
+  load_below_min_warm_water: "share",
+  load_below_min_cause_unknown: "share",
   load_sometimes_below_min_power: "share",
   load_rarely_below_min_power: "share",
 };
@@ -213,8 +222,9 @@ const NONE = "—";
 
 /** I15.3: what a reason's figure means, in plain words, with its numbers filled in — the
  * page's `checks.why_<code>` text; a load reason first says above which outdoor temperature the
- * house needs less than the boiler's smallest flame, and for how much of the heating time. A
- * figure the sensor does not give reads "—". */
+ * house needs less than the boiler's smallest flame, and for how much of the heating time over
+ * the season kept — then, I20.2, what the last days' breaks say, the mean burn over its own
+ * days. A figure the sensor does not give reads "—". */
 export function reasonSentence(reason: ReasonInfo, sizing: Sizing | null, f: ReasonFormat): string {
   const unit = REASON_UNITS[reason.code];
   const percent = (v: number | null | undefined) => (v == null ? NONE : `${f.number(v * 100, 0)} %`);
@@ -233,6 +243,8 @@ export function reasonSentence(reason: ReasonInfo, sizing: Sizing | null, f: Rea
     crossover: reason.crossover == null ? NONE : f.temperature(reason.crossover),
     power: reason.min_power_kw == null ? NONE : `${f.number(reason.min_power_kw, 1)} kW`,
     burn: reason.mean_burn_min == null ? NONE : `${f.number(reason.mean_burn_min, 0)} min`,
+    season: reason.season_days == null ? NONE : f.number(reason.season_days, 0),
+    window: reason.window_days == null ? NONE : f.number(reason.window_days, 0),
     ratio: percent(reason.min_to_design),
     outdoor: sizing?.designOutdoor == null ? NONE : f.temperature(sizing.designOutdoor),
     large: percent(sizing?.largeFrom),
@@ -274,6 +286,83 @@ export function reasonCause(reason: ReasonInfo, f: ReasonFormat): string {
     cause: f.t(`why.finding_${reason.cause}`),
     advice: f.t(`why.advice_${reason.cause}`),
   });
+}
+
+// -------------------------------------------------------------------- the breaks by outdoor band
+
+/** I20.2: one outdoor band of the burner's breaks (`core/breaks.py`): its ends in the system's
+ * unit (`null`: the row of no outdoor), the flame's hours on in it, its breaks by cause, and
+ * whether it holds the crossover. */
+export interface BreakRow {
+  low: number | null;
+  high: number | null;
+  burnHours: number;
+  rest: number;
+  cycling: number;
+  shortGap: number;
+  hotWater: number;
+  restart: number;
+  unknown: number;
+  crossover: boolean;
+}
+
+/** The breaks of the history kept by outdoor band, over `days`, with the crossover (system's
+ * unit) and the restarts and breaks not told, all bands together. */
+export interface BreakTable {
+  days: number | null;
+  crossover: number | null;
+  rows: BreakRow[];
+  restart: number;
+  unknown: number;
+}
+
+const COUNTS = ["rest", "cycling", "short_gap", "hot_water", "restart", "unknown"] as const;
+
+function breakRow(raw: unknown): BreakRow[] {
+  if (typeof raw !== "object" || raw === null) return [];
+  const r = raw as Record<string, unknown>;
+  if (typeof r.burn_h !== "number" || !COUNTS.every((key) => typeof r[key] === "number")) return [];
+  const count = (key: (typeof COUNTS)[number]) => r[key] as number;
+  return [
+    {
+      low: numberAttribute(r.low),
+      high: numberAttribute(r.high),
+      burnHours: r.burn_h,
+      rest: count("rest"),
+      cycling: count("cycling"),
+      shortGap: count("short_gap"),
+      hotWater: count("hot_water"),
+      restart: count("restart"),
+      unknown: count("unknown"),
+      crossover: r.crossover === true,
+    },
+  ];
+}
+
+/** I20.2: the diagnosis's breaks by outdoor band, as its sensor gives them; `null` where it gives
+ * none, or where no band holds a break or an hour of burning. */
+export function diagnosisBreaks(entity: HassEntity | undefined): BreakTable | null {
+  const raw = entity?.attributes.breaks;
+  if (typeof raw !== "object" || raw === null) return null;
+  const b = raw as Record<string, unknown>;
+  const rows = Array.isArray(b.bands) ? b.bands.flatMap(breakRow) : [];
+  const counted = (row: BreakRow) =>
+    row.burnHours + row.rest + row.cycling + row.shortGap + row.hotWater + row.restart + row.unknown;
+  if (!rows.some((row) => counted(row) > 0)) return null;
+  const span = numberAttribute(b.span_h);
+  return {
+    days: span == null ? null : span / 24,
+    crossover: numberAttribute(b.crossover),
+    rows,
+    restart: rows.reduce((sum, row) => sum + row.restart, 0),
+    unknown: rows.reduce((sum, row) => sum + row.unknown, 0),
+  };
+}
+
+/** A band's name: "-5 °C to 0 °C", or "not known" for the row of no outdoor. */
+export function breakBand(row: BreakRow, f: ReasonFormat): string {
+  if (row.low == null || row.high == null) return f.t("checks.breaks_no_outdoor");
+  return f.t("checks.breaks_range", { low: f.temperature(row.low), high: f.temperature(row.high) });
 }
 
 // ----------------------------------------------------------------------------------- the alarms

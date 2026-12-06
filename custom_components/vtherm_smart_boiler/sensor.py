@@ -211,8 +211,9 @@ def _reason(reason: Reason) -> dict[str, Any]:
     10 and 3 minutes beside the start loss; the mean return and the return below which the
     boiler condenses beside the condensing share; beside the load the boiler's lowest output
     against the design load, the outdoor temperature above which the house needs less than that
-    output, the output, and the heating burn time a start on average, in minutes; beside the
-    starts their split by trigger and, where frequent or in between, their likely cause (I16.4)."""
+    output, the output, and the heating burn time a start on average, in minutes — I20.2: with
+    the days the load share and the mean burn cover; beside the starts their split by trigger
+    and, where frequent or in between, their likely cause (I16.4)."""
     shown: dict[str, Any] = {
         "code": reason.code.value,
         "kind": reason.kind.value,
@@ -229,6 +230,8 @@ def _reason(reason: Reason) -> dict[str, Any]:
         "crossover": (reason.crossover, 1),
         "min_power_kw": (reason.min_power_kw, 1),
         "mean_burn_min": (None if reason.mean_burn_s is None else reason.mean_burn_s / 60.0, 1),
+        "season_days": (reason.season_days, 0),  # I20.2: the load share's span
+        "window_days": (reason.window_days, 0),  # ... and the mean burn's
     }
     if reason.detail is not None:
         shown["detail"] = reason.detail
@@ -264,6 +267,10 @@ def _diagnosis_attributes(data: MonitorData) -> dict[str, Any]:
         # Decision 13 of I15: only heating burns count; without a hot-water or heating signal
         # which burns were hot water is a guess.
         "burn_split_guessed": None if diagnosis is None else diagnosis.burn_split_guessed,
+        # I20.2: the burner's breaks of the history kept by cause and outdoor band.
+        "breaks": None
+        if diagnosis is None or diagnosis.breaks is None
+        else diagnosis.breaks.to_dict(),
         # I13.4: the boiler's lowest and highest output against the house's design load.
         "sizing": None
         if sizing is None
@@ -605,6 +612,7 @@ class BoilerSensor(SmartBoilerEntity, SensorEntity):
             "reasons",
             "reasons_text",
             "sizing",
+            "breaks",  # I20.2: the breaks by band, recounted with every analysis
             "signals",
             "temperature",
             "setpoint",
@@ -676,6 +684,8 @@ class BoilerSensor(SmartBoilerEntity, SensorEntity):
                 ]
             if attributes["sizing"] is not None and units is not None:
                 attributes["sizing"] = in_system_units(attributes["sizing"], units, self.system)
+            if attributes["breaks"] is not None:
+                attributes["breaks"] = _breaks_in_system_units(attributes["breaks"], self.system)
         elif units is not None:
             attributes = in_system_units(attributes, units, self.system)
         if "missing" in attributes and self.entity_description.key == "lowest_water_suggestion":
@@ -688,6 +698,22 @@ class BoilerSensor(SmartBoilerEntity, SensorEntity):
                 attributes["missing"],
             )
         return attributes
+
+
+# I20.2: the breaks' temperatures — each band's ends and the crossover — in °C.
+BREAK_UNITS: dict[str, tuple[str, int]] = {
+    "low": ("°C", 1),
+    "high": ("°C", 1),
+    "crossover": ("°C", 1),
+}
+
+
+def _breaks_in_system_units(breaks: dict[str, Any], system: str) -> dict[str, Any]:
+    """The breaks with their temperatures in Home Assistant's unit system (I14.13)."""
+    return {
+        **in_system_units(breaks, BREAK_UNITS, system),
+        "bands": [in_system_units(band, BREAK_UNITS, system) for band in breaks["bands"]],
+    }
 
 
 def _gas_unit(coordinator: SmartBoilerCoordinator) -> str | None:

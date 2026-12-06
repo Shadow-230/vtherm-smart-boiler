@@ -70,6 +70,10 @@ async def test_diagnostics_are_redacted(
     assert result["analysis"]["diagnosis"] == "not_enough_data"  # I15.3: the verdict went
     assert result["analysis"]["days_under_control"] == 0
     assert isinstance(result["analysis"]["burn_split_guessed"], bool)
+    # I20.2: the burner's breaks by cause and outdoor band — the flame on all along, none.
+    breaks = result["analysis"]["breaks"]
+    assert (breaks["lead"], breaks["cycling_above"], breaks["rooms"]) == (None, 0, 0)
+    assert all(band["rest"] == band["cycling"] == 0 for band in breaks["bands"])
     assert len(result["zones"]) == 1
     assert result["forecasts"]["snapshots"] >= 1
     assert result["zones_call"] is None  # I16.3: monitoring only — no thresholds, no helper

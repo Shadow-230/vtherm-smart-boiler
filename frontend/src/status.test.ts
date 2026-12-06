@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import { localize } from "./localize";
 import {
   alarmList,
+  breakBand,
   buildingValue,
   diagnosisBasis,
+  diagnosisBreaks,
   diagnosisReasons,
   diagnosisSizing,
   entityText,
@@ -71,6 +73,8 @@ describe("the boiler diagnosis's reasons", () => {
           crossover: 4,
           min_power_kw: 3,
           mean_burn_min: 19.2,
+          season_days: 29,
+          window_days: "7",
         },
       ],
     });
@@ -84,6 +88,7 @@ describe("the boiler diagnosis's reasons", () => {
         crossover: 4,
         min_power_kw: 3,
         mean_burn_min: 19.2,
+        season_days: 29,
       },
       { code: "good_condensing", kind: "fine", value: 0.95, limit: 0.9, mean_return: 41.5, condensing_return: 55 },
     ]);
@@ -168,14 +173,34 @@ describe("what each figure means (I15.3)", () => {
     crossover: 4.2,
     min_power_kw: 3,
     mean_burn_min: 19.2,
+    season_days: 29,
+    window_days: 7,
   };
 
   it("says above which outdoor temperature the boiler heats in rounds, and why that is fine", () => {
     expect(reasonSentence(load, SIZING, EN)).toBe(
       "Above about 4 °C the house needs less than the boiler's smallest flame (3.0 kW), so the boiler heats " +
-        "in rounds: 54 % of the heating time. Fine while the rounds are long: here about 19 min each on average.",
+        "in rounds: 54 % of the heating time over the 29 days kept. In the last days the boiler went out under a " +
+        "call mostly above that temperature. Fine while the rounds are long: here about 19 min each on average " +
+        "over the last 7 days.",
     );
     expect(reasonSentence(load, SIZING, PL)).toContain("Powyżej około 4 °C dom potrzebuje mniej");
+    expect(reasonSentence(load, SIZING, PL)).toContain("w ciągu 29 zachowanych dni");
+  });
+
+  it("names the cause that leads the last days' breaks where it is not mild days (I20.2)", () => {
+    const rooms = { ...load, code: "load_below_min_room_control" };
+    expect(reasonSentence(rooms, SIZING, EN)).toContain(
+      "over the 29 days kept. But in the last days most breaks came from the rooms' control",
+    );
+    expect(reasonSentence(rooms, SIZING, EN)).not.toContain("mostly above that temperature");
+    const water = { ...load, code: "load_below_min_warm_water", kind: "problem" as const };
+    expect(reasonSentence(water, SIZING, EN)).toContain("the water is warmer than the rooms take");
+    expect(reasonSentence(water, SIZING, PL)).toContain("woda jest cieplejsza, niż pomieszczenia odbierają");
+    const unknown = { ...load, code: "load_below_min_cause_unknown" };
+    expect(reasonSentence(unknown, SIZING, EN)).toContain("What ended the burns of the last days is not known");
+    const bare: ReasonInfo = { code: "load_often_below_min_power", kind: "info", value: 0.4, limit: 0.3 };
+    expect(reasonSentence(bare, null, EN)).toContain("over the — days kept");
   });
 
   it("says a boiler too large with its share of the design load, from the sizing", () => {
@@ -271,6 +296,9 @@ describe("what each figure means (I15.3)", () => {
       "load_often_below_min_power",
       "load_below_min_fast_cycles",
       "load_below_min_large_boiler",
+      "load_below_min_room_control",
+      "load_below_min_warm_water",
+      "load_below_min_cause_unknown",
       "load_sometimes_below_min_power",
       "load_rarely_below_min_power",
       "load_unknown",
@@ -282,6 +310,71 @@ describe("what each figure means (I15.3)", () => {
         expect(text, code).not.toMatch(/HEM-VAL|GASTEC|Butcher|Bennett|\{\w+\}/);
         expect(text.toLowerCase(), code).not.toMatch(/enabl|włącz sterowani|verdict|werdykt/);
       }
+    }
+  });
+});
+
+describe("the breaks by outdoor band (I20.2)", () => {
+  const band = (low: number | null, counts: Record<string, unknown> = {}) => ({
+    low,
+    high: low == null ? null : low + 5,
+    burn_h: 0,
+    rest: 0,
+    cycling: 0,
+    short_gap: 0,
+    hot_water: 0,
+    restart: 0,
+    unknown: 0,
+    crossover: false,
+    ...counts,
+  });
+
+  it("reads each band with its hours and counts, the crossover's marked, the others summed", () => {
+    const diagnosis = entity("sensor.verdict", "fine", {
+      breaks: {
+        span_h: 192,
+        crossover: 4.2,
+        lead: "rooms",
+        bands: [
+          band(-10, { burn_h: 140, rest: 27, hot_water: 2 }),
+          band(0, { crossover: true }),
+          band(null, { cycling: 1, unknown: 3, restart: 1 }),
+          { low: 5, burn_h: "x" },
+        ],
+      },
+    });
+    const table = diagnosisBreaks(diagnosis);
+    expect(table).not.toBeNull();
+    expect(table?.days).toBe(8);
+    expect(table?.crossover).toBe(4.2);
+    expect(table?.rows.map((row) => [row.low, row.burnHours, row.rest, row.hotWater, row.crossover])).toEqual([
+      [-10, 140, 27, 2, false],
+      [0, 0, 0, 0, true],
+      [null, 0, 0, 0, false],
+    ]);
+    expect([table?.unknown, table?.restart]).toEqual([3, 1]);
+    const rows = table?.rows ?? [];
+    expect(breakBand(rows[0], EN)).toBe("-10 °C to -5 °C");
+    expect(breakBand(rows[0], PL)).toBe("od -10 °C do -5 °C");
+    expect(breakBand(rows[2], EN)).toBe("not known");
+  });
+
+  it("has none without the sensor, its breaks, or a band with anything in it", () => {
+    expect(diagnosisBreaks(undefined)).toBeNull();
+    expect(diagnosisBreaks(entity("sensor.verdict", "fine", { breaks: null }))).toBeNull();
+    const empty = entity("sensor.verdict", "fine", { breaks: { span_h: 1, bands: [band(0, { crossover: true })] } });
+    expect(diagnosisBreaks(empty)).toBeNull();
+    expect(diagnosisBreaks(entity("sensor.verdict", "fine", { breaks: { bands: "x" } }))).toBeNull();
+  });
+
+  it("words the table in English and Polish", () => {
+    for (const format of [EN, PL]) {
+      for (const key of ["title", "band", "burning", "rest", "cycling", "short_gap", "hot_water", "no_outdoor"]) {
+        expect(format.t(`checks.breaks_${key}`), key).not.toContain("checks.");
+      }
+      const hint = format.t("checks.breaks_hint", { days: "8" });
+      expect(hint).toContain("8");
+      expect(hint).not.toMatch(/\{\w+\}/);
     }
   });
 });

@@ -1317,6 +1317,9 @@
           "sizing": {
             "name": "Boiler output against the house's design load"
           },
+          "breaks": {
+            "name": "Burner breaks by outdoor temperature"
+          },
           "reasons": {
             "name": "Reasons",
             "state": {
@@ -1334,6 +1337,9 @@
               "load_often_below_min_power": "Mild days: the boiler heats in rounds",
               "load_below_min_fast_cycles": "Mild days: short rounds",
               "load_below_min_large_boiler": "Mild days: the boiler is too large",
+              "load_below_min_room_control": "Breaks: mostly the rooms' control",
+              "load_below_min_warm_water": "Breaks: water warmer than the rooms take",
+              "load_below_min_cause_unknown": "Breaks: cause not known",
               "load_sometimes_below_min_power": "Mild days: sometimes in rounds",
               "load_rarely_below_min_power": "Mild days: rarely in rounds",
               "load_unknown": "Mild days not checked",

@@ -29,6 +29,15 @@ are GitHub pre-releases.
   more than 6 points within an hour is noted: cooking, a bath, drying or airing may be at play.
   6 points is twice the accuracy makers give for common room sensors (±3 %). A hint only: the
   judgement does not change.
+- **The burner's breaks by cause and outdoor temperature.** Each time the flame went out in the
+  last 8 days is classed by what ended the burn: a rest (nothing asked for heat for longer than
+  one room-control period), the boiler going out on its own while heat was asked (DESNZ 2023;
+  Bennett, Elwell, Oreszczyn 2019), a short gap in the call within one control period (BRE 2017),
+  hot water, a restart of Home Assistant, or not known. They are counted in the 5 °C outdoor bands
+  the diagnosis already uses, with the hours the flame was on in each, as field studies show them
+  (Landry et al. 2016). The band holding the temperature above which the house needs less than
+  the boiler's smallest flame is marked (ASHRAE 103's balance point). The diagnosis card on the
+  Boiler page shows them as a short table; the diagnostics download holds them too.
 
 ### Changed
 
@@ -68,6 +77,14 @@ are GitHub pre-releases.
   thermometer is quiet — VT's last measurement older than its thermostat's safety delay — named
   with how long. With the anti-cycling time given, the sensor's attributes also count the
   flame-offs longer than that time while heat is still asked for: heat not drawn.
+- **"Mild days" is said only where the last days show it.** The diagnosis judged the load over
+  the whole season kept, so a frosty week read as an autumn one, and the mean burn beside it
+  covered other days. Now the load reason says it covers the days kept, and the mean burn names
+  its own days. A load often below the boiler's smallest flame says "mild days" only where most of
+  the last days' breaks were the boiler going out under a call above that temperature. Otherwise
+  it names what leads: the rooms' control (rests and short gaps in the call), or the water warmer
+  than the rooms take (the boiler going out under a call below that temperature) — or no cause.
+  A boiler too large for mild days is still named by its size.
 
 - **One reason per long burn.** As rooms reached their setpoints in turn, the reason of "Long burn
   without warming" switched back and forth within one burn — "water too cool", then "one room

@@ -171,7 +171,7 @@ def history_call(history: History) -> HistoryCall | None:
 
 
 @dataclass(frozen=True, slots=True)
-class _Pause:
+class Pause:
     """One flame-off as the call stood through it: ``rest`` — nothing asked for longer than the
     rest period, a stop; ``unsure`` — the call not known where it could have been one;
     ``not_drawn_s`` — its longest stretch with the flame off under a standing call, where longer
@@ -182,14 +182,16 @@ class _Pause:
     not_drawn_s: float | None
 
 
-def _pause(
+def pause_in(
     flame: Series[bool],
     call: Call,
     start: float,
     end: float,
     rest_s: float,
     anti_cycling_s: float | None,
-) -> _Pause:
+) -> Pause:
+    """How the call stood through the flame-off ``[start, end)`` (``end`` after ``start``): a
+    rest, unsure, heat not drawn — also for the breaks by cause (``core.breaks``, I20.2)."""
     lit = list(flame.segments(start, end))
     asked = list(call.segments(start, end))
     cuts = sorted({start, *(s.start for s in lit), *(s.start for s in asked)})
@@ -209,7 +211,7 @@ def _pause(
         longest_unsure = max(longest_unsure, unsure)
         longest_drawn = max(longest_drawn, drawn)
     not_drawn = anti_cycling_s is not None and longest_drawn > anti_cycling_s
-    return _Pause(
+    return Pause(
         longest_rest > rest_s, longest_unsure > rest_s, longest_drawn if not_drawn else None
     )
 
@@ -239,7 +241,7 @@ def since_last_stop(
     for segment in reversed(segments):
         if segment.value is True:
             if pause_end is not None:
-                pause = _pause(flame, call, pause_start, pause_end, rest_s, anti_cycling_s)
+                pause = pause_in(flame, call, pause_start, pause_end, rest_s, anti_cycling_s)
                 if pause.rest:
                     return _run(now, pause_end, not_drawn)
                 if pause.unsure:
@@ -256,7 +258,7 @@ def since_last_stop(
         return _run(now, max(start, first), not_drawn, at_least=True)
     # A pause reaching back to the first reading or the history's start: a stop where its known
     # part holds a rest; otherwise how it began is not known.
-    if _pause(flame, call, pause_start, pause_end, rest_s, anti_cycling_s).rest:
+    if pause_in(flame, call, pause_start, pause_end, rest_s, anti_cycling_s).rest:
         return _run(now, pause_end, not_drawn)
     return _unsure(now, pause_end, not_drawn)
 

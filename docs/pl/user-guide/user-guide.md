@@ -342,14 +342,40 @@ Co znaczy każde sprawdzenie i wartości budynku (źródła są tutaj; ekran ich
   temperaturę, część czasu grzania powyżej niej i to, ile średnio trwa palenie. Diagnoza ocenia to
   ze wszystkich dni, które wtyczka zachowała, z całego dotychczasowego sezonu, nie tylko z
   ostatnich czterech tygodni: jeden miesiąc może różnić się od sezonu dwukrotnie; i waży ten czas
-  w pasmach, jak resztę. Od 30 % czasu grzania to **informacja**: w porządku, dopóki palenia są
-  długie. **Problemem** staje się tylko wtedy, gdy najniższa moc kotła to połowa obciążenia
-  projektowego domu lub więcej (kocioł za duży na łagodne dni: Bennett i Elwell 2020) albo gdy
-  kocioł też często startuje lub traci 1 % na startach (HEM-VAL-05). Od 10 % do 30 % to też
-  informacja, a poniżej 10 % jest w porządku. Obok powodów diagnoza pokazuje najniższą i najwyższą
-  moc kotła, to, czego dom potrzebuje w najzimniejszy dzień, na który go zaprojektowano (straty
-  ciepła przy projektowej temperaturze zewnętrznej), i najniższą moc jako część tego obciążenia —
-  dobrze dobraną poniżej połowy, za dużą od połowy — każdą, jeśli jest znana.
+  w pasmach, jak resztę. Ekran podaje, z ilu dni jest ta część, i z ilu dni jest średnie palenie.
+  Od 30 % czasu grzania to **informacja**: w porządku, dopóki palenia są długie. **Problemem**
+  staje się tylko wtedy, gdy najniższa moc kotła to połowa obciążenia projektowego domu lub więcej
+  (kocioł za duży na łagodne dni: Bennett i Elwell 2020) albo gdy kocioł też często startuje lub
+  traci 1 % na startach (HEM-VAL-05). Ekran mówi **łagodne dni** tylko wtedy, gdy pokazują to
+  przerwy z ostatnich dni (niżej): większość z nich to kocioł gasnący przy wezwaniu powyżej tej
+  temperatury. W przeciwnym razie podaje, co przeważa: **sterowanie w pomieszczeniach** —
+  odpoczynki i krótkie przerwy wezwania, więc nie łagodne dni — albo **wodę za ciepłą dla
+  pomieszczeń** — kocioł gasnący przy wezwaniu w tej temperaturze lub niżej, gdzie mógłby
+  dopasować się do domu; to też problem, gdy często startuje lub traci 1 % na startach. Gdy nic
+  nie przeważa, mówi to. Od 10 % do 30 % to też informacja, a poniżej 10 % jest w porządku. Obok
+  powodów diagnoza pokazuje najniższą i najwyższą moc kotła, to, czego dom potrzebuje w
+  najzimniejszy dzień, na który go zaprojektowano (straty ciepła przy projektowej temperaturze
+  zewnętrznej), i najniższą moc jako część tego obciążenia — dobrze dobraną poniżej połowy, za
+  dużą od połowy — każdą, jeśli jest znana.
+- **Przerwy według temperatury na zewnątrz.** Każde zgaśnięcie płomienia w ostatnich 8 dniach
+  jest przypisane do tego, co zakończyło palenie, i liczone w paśmie 5 °C ówczesnej temperatury
+  na zewnątrz, obok godzin z płomieniem w tym paśmie — tak, jak pokazują to badania terenowe
+  (Landry i in. 2016):
+  - **odpoczynek**: nic nie prosiło o ciepło dłużej niż jeden okres sterowania w pomieszczeniach
+    — kocioł odpoczywa, tak jak liczy to „Od ostatniego zatrzymania kotła”;
+  - **zgasł przy wezwaniu**: ciepło wciąż było potrzebne, więc palenie zakończyło własne
+    sterowanie kotła — taktowanie, które przychodzi, gdy dom potrzebuje mniej niż najmniejszy
+    płomień kotła (DESNZ 2023), albo gdy woda dochodzi do swojej granicy, zanim pomieszczenia się
+    nagrzeją (Bennett, Elwell, Oreszczyn 2019);
+  - **krótka przerwa wezwania**: wezwanie skończyło się z płomieniem i wróciło w ciągu jednego
+    okresu sterowania — sterowanie w pomieszczeniach działa cyklami (BRE 2017);
+  - **ciepła woda**: palenie przed przerwą grzało ciepłą wodę; odpoczynek po nim liczy się jako
+    odpoczynek;
+  - po **restarcie** Home Assistanta albo **nieustalone**: wezwanie lub płomień nieznane.
+
+  Pasmo z temperaturą, powyżej której dom potrzebuje mniej niż najmniejszy płomień kotła, jest
+  zaznaczone: to punkt równowagi z amerykańskiej normy badania kotłów (ASHRAE 103). Karta diagnozy
+  pokazuje pasma w krótkiej tabeli; plik diagnostyczny też je zawiera.
 - **Kondensacja** liczy czas palenia na c.o. z powrotem poniżej progu dla paliwa, który ekran
   podaje. Poniżej połowy czasu jest jej mało (BEIS 2022). Dobra jest od 90 % dla gazu ziemnego, 85 % dla LPG i 75 % dla
   oleju — trochę poniżej tego, co w badaniu osiągnęła kompensacja pogodowa (Butcher 2004);

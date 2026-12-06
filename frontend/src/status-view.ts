@@ -10,8 +10,10 @@ import { formatNumber, formatTemperature } from "./format";
 import { localize } from "./localize";
 import {
   alarmList,
+  breakBand,
   buildingValue,
   diagnosisBasis,
+  diagnosisBreaks,
   diagnosisReasons,
   diagnosisSizing,
   entityText,
@@ -193,8 +195,60 @@ export class SmartBoilerStatus extends LitElement {
             })}
           </ul>`
         : nothing}
-      ${this.sizingLine(sizing)}
+      ${this.breaksTable(sensor)} ${this.sizingLine(sizing)}
     </section>`;
+  }
+
+  /** I20.2: the burner's breaks of the last days by outdoor band — the flame's hours on, the
+   * rests, the boiler going out under a call, the short gaps in the call and hot water — the
+   * band holding the crossover marked; the breaks not told and across a restart below. */
+  private breaksTable(sensor: HassEntity): TemplateResult | typeof nothing {
+    const table = diagnosisBreaks(sensor);
+    if (!table) return nothing;
+    const format = this.format;
+    const count = (value: number) => this.number(value, 0);
+    const days = table.days == null ? "—" : this.number(table.days, 0);
+    const marked = table.rows.some((row) => row.crossover) && table.crossover != null;
+    return html`<div class="breaks">
+      <h4>${this.t("checks.breaks_title")}</h4>
+      <p class="muted small">${this.t("checks.breaks_hint", { days })}</p>
+      <div class="scroll">
+        <table class="small value">
+          <thead>
+            <tr>
+              <th scope="col">${this.t("checks.breaks_band")}</th>
+              <th scope="col">${this.t("checks.breaks_burning")}</th>
+              <th scope="col">${this.t("checks.breaks_rest")}</th>
+              <th scope="col">${this.t("checks.breaks_cycling")}</th>
+              <th scope="col">${this.t("checks.breaks_short_gap")}</th>
+              <th scope="col">${this.t("checks.breaks_hot_water")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${table.rows.map(
+              (row) => html`<tr class=${row.crossover ? "crossover" : ""}>
+                <th scope="row">${breakBand(row, format)}${row.crossover ? " ◆" : ""}</th>
+                <td>${this.t("checks.breaks_hours", { value: this.number(row.burnHours, 1) })}</td>
+                <td>${count(row.rest)}</td>
+                <td>${count(row.cycling)}</td>
+                <td>${count(row.shortGap)}</td>
+                <td>${count(row.hotWater)}</td>
+              </tr>`,
+            )}
+          </tbody>
+        </table>
+      </div>
+      ${marked
+        ? html`<p class="muted small">
+            ${this.t("checks.breaks_crossover", { crossover: format.temperature(table.crossover as number) })}
+          </p>`
+        : nothing}
+      ${table.unknown || table.restart
+        ? html`<p class="muted small">
+            ${this.t("checks.breaks_other", { unknown: count(table.unknown), restart: count(table.restart) })}
+          </p>`
+        : nothing}
+    </div>`;
   }
 
   /** The days with heating the diagnosis rests on, the days under control among them and the
@@ -539,6 +593,37 @@ export class SmartBoilerStatus extends LitElement {
       font-weight: 600;
       line-height: 1.2;
       font-variant-numeric: tabular-nums;
+    }
+    .breaks h4 {
+      margin: 12px 0 0;
+      font-size: 14px;
+      font-weight: 600;
+    }
+    .breaks .scroll {
+      overflow-x: auto;
+    }
+    .breaks table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    .breaks th,
+    .breaks td {
+      padding: 4px 6px;
+      text-align: end;
+      border-top: 1px solid var(--divider-color, rgba(0, 0, 0, 0.12));
+    }
+    .breaks thead th {
+      font-weight: 500;
+      color: var(--secondary-text-color);
+      border-top: 0;
+      vertical-align: bottom;
+    }
+    .breaks th:first-child {
+      text-align: start;
+      white-space: nowrap;
+    }
+    .breaks tr.crossover {
+      background: var(--secondary-background-color, rgba(0, 0, 0, 0.04));
     }
     .rows {
       list-style: none;

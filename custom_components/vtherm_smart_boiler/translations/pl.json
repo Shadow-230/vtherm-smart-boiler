@@ -1317,6 +1317,9 @@
           "sizing": {
             "name": "Moc kotła wobec obciążenia projektowego domu"
           },
+          "breaks": {
+            "name": "Przerwy palnika według temperatury na zewnątrz"
+          },
           "reasons": {
             "name": "Powody",
             "state": {
@@ -1334,6 +1337,9 @@
               "load_often_below_min_power": "Łagodne dni: kocioł grzeje z przerwami",
               "load_below_min_fast_cycles": "Łagodne dni: krótkie palenia",
               "load_below_min_large_boiler": "Łagodne dni: kocioł za duży",
+              "load_below_min_room_control": "Przerwy: głównie sterowanie w pomieszczeniach",
+              "load_below_min_warm_water": "Przerwy: woda za ciepła dla pomieszczeń",
+              "load_below_min_cause_unknown": "Przerwy: przyczyna nieznana",
               "load_sometimes_below_min_power": "Łagodne dni: czasem z przerwami",
               "load_rarely_below_min_power": "Łagodne dni: rzadko z przerwami",
               "load_unknown": "Łagodne dni niesprawdzone",
