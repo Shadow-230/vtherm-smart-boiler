@@ -138,7 +138,11 @@ docs/                                     dokumentacja, osobny katalog na każdy
   udostępnia, do `custom_components/vtherm_smart_boiler/frontend/`, razem z licencjami pakietów w
   nim zawartych. Te pliki są w repozytorium, więc HACS je instaluje; CI buduje je ponownie i
   zgłasza błąd, gdy się różnią. Są tam też teksty strony (`frontend/translations/`, angielski to
-  źródło): czyta je strona, a `panel.py` bierze z nich nazwę w menu bocznym. To, co mówią już
+  źródło): czyta je strona, a `panel.py` bierze z nich nazwę w menu bocznym, w języku Home
+  Assistanta — frontend Home Assistanta pokazuje nazwę własnej strony integracji tak, jak ją
+  dostał, więc nie może ona iść za profilem każdego użytkownika; przy `core_config_updated` z
+  językiem, póki strona jest pokazana, `panel.py` rejestruje ją ponownie pod nową nazwą (słuchacz
+  znika przy wyładowaniu). To, co mówią już
   encje wtyczki — nazwy alarmów i sygnałów, powody diagnozy, skąd pochodzi wartość budynku —
   strona bierze z własnych tłumaczeń wtyczki (`translations/`), które Home Assistant podaje jej
   w języku użytkownika (`hass.loadBackendTranslation("entity", …)`), więc każde jest zapisane

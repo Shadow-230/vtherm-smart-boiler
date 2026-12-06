@@ -48,6 +48,10 @@ are GitHub pre-releases.
 
 ### Changed
 
+- **The installation comes right under the tiles on the Overview.** The order on the Boiler page
+  is now: the status, the tiles, the installation, hot water, the heating curve, then the time
+  range, the burner's modulation and the chart. The **Boiler: status** card still shows the
+  status, the tiles and hot water.
 - **The heating curve has a row of its own on the Overview,** under the installation, which now
   takes the whole width. On a wide screen the curve card shows the chart and its figures side by
   side; on a narrow one, one under the other.
@@ -75,6 +79,22 @@ are GitHub pre-releases.
 
 ### Fixed
 
+- **A count read once an hour is no longer a signal problem half of every hour.** The boiler's
+  failed-ignition and flame-loss counts, which an automation may read hourly, were judged stale
+  30 minutes after each read, so two signal problems showed from half past until the next read —
+  on the "Signal problems" sensor, the Signals card and the connection line in the settings. A
+  signal that is only shown — those two counts and a wired thermostat's room temperature — now
+  gets up to 12 hours from its own rhythm, 5 hours for an hourly read. Nothing that controls the
+  boiler or raises an alarm reads their age. Every other signal keeps 10 to 30 minutes.
+- **The Signals card names the two ignition counts in words.** It showed the raw keys
+  `failed_ignitions` and `flame_losses`; it now shows "Unsuccessful burner starts (count)" and
+  "Flame signal too low (count)", as the settings name them.
+- **The Boiler page's name in the sidebar follows Home Assistant's language at once.** It was
+  set only when the plugin started, so after a change of Home Assistant's language (Settings →
+  System → General) it kept the old one until a restart. It now changes at once, with no reload.
+  It follows Home Assistant's language, not each user's profile: Home Assistant shows the name an
+  integration gives its page as it is, the same for everyone. The page itself follows your
+  profile's language, as before.
 - **"Since the boiler last stopped" counts only a real rest.** A stop was any flame-off of 30
   minutes or more, whatever its cause — a value with no source. Now a stop is the boiler resting:
   the flame off while nothing asks for heat (VT's call off, or the heating setpoint no warmer

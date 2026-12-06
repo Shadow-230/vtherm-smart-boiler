@@ -168,7 +168,7 @@ from .core.daily import (
 )
 from .core.dhw_check import check_dhw_split
 from .core.diagnosis import LoadBasis
-from .core.freshness import Rhythm, automatic_limit, observe
+from .core.freshness import Rhythm, automatic_limit, observe, signal_limit
 from .core.heat import Heat, heat_available, heat_through_any
 from .core.history import (
     History,
@@ -482,10 +482,9 @@ def _degrees(value: float | None, system: str) -> str:
 # copy of the control state while the boiler's hold and an owed hand-back stay as they are
 # (PB-60).
 SLOW_SAVE_DELAY_S = 15 * 60
-# The automatic freshness limits (I6, decision 9): five times a source's own rhythm, within these
-# bounds — 10 to 30 min for the boiler's signals (a hiccup is not a frozen source), 3 to 12 h for
-# a weather entity that updates hourly or so (provisional, K4).
-FRESHNESS_FLOOR_S, FRESHNESS_CAP_S = 10 * 60.0, 30 * 60.0
+# The automatic freshness limits (I6, decision 9): five times a source's own rhythm, within
+# bounds — the boiler's signals by ``core.freshness.signal_limit`` (10 to 30 min, 12 h at most for
+# a diagnostic one), 3 to 12 h for a weather entity that updates hourly or so (provisional, K4).
 WEATHER_FLOOR_S, WEATHER_CAP_S = 3 * 3600.0, 12 * 3600.0
 WEATHER_RHYTHM = "weather"
 MONITOR_REFRESH = "The monitor refresh"  # the quick path, as its failure and recovery are logged
@@ -1969,10 +1968,10 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
     def max_age(self, signal: Signal) -> float | None:
         """The age limit a signal is judged by, for the monitor and control alike (one freshness
         rule, X2): the automatic one its source has earned by repeating an unchanged value (I6,
-        decision 9), else none — availability only. The user sets none (I15.4, the owner's
-        decision 4 of 2026-11-30)."""
-        rhythm = self._rhythms.get(signal.value, Rhythm())
-        return automatic_limit(rhythm, FRESHNESS_FLOOR_S, FRESHNESS_CAP_S)
+        decision 9), else none — availability only; up to 12 h for a diagnostic signal, which
+        nothing that acts or warns ages (the owner's decision of 2026-12-06). The user sets none
+        (I15.4, the owner's decision 4 of 2026-11-30)."""
+        return signal_limit(signal, self._rhythms.get(signal.value, Rhythm()))
 
     def weather_max_age(self) -> float | None:
         """The weather entity's own age limit, as ``max_age`` — never the outdoor sensor's."""

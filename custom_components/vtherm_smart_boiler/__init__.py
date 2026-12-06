@@ -81,7 +81,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry) 
     from .coordinator import SmartBoilerCoordinator
     from .heat_now import HeatNow
     from .journal import Journal
-    from .panel import async_add_cards, async_apply_setting, async_remove_cards
+    from .panel import (
+        async_add_cards,
+        async_apply_setting,
+        async_follow_language,
+        async_remove_cards,
+    )
     from .websocket_api import async_setup_websocket
 
     try:
@@ -184,6 +189,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry) 
             await async_apply_setting(hass, entry)
         except Exception:
             logging.getLogger(__name__).exception("The Boiler page could not be put in place")
+        # Its title follows Home Assistant's language while the entry runs (2026-12-06).
+        entry.async_on_unload(async_follow_language(hass, entry))
         try:
             cards = await async_add_cards(hass)
         except Exception:

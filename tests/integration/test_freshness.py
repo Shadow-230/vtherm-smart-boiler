@@ -13,6 +13,7 @@ from homeassistant.helpers import issue_registry as ir
 from pytest_homeassistant.common import MockConfigEntry, async_fire_mqtt_message
 
 from custom_components.vtherm_smart_boiler.const import DOMAIN
+from custom_components.vtherm_smart_boiler.core.signal_check import SignalStatus
 from custom_components.vtherm_smart_boiler.core.signals import Signal
 
 from .harness import FakeBoiler
@@ -92,6 +93,36 @@ async def test_the_weather_earns_its_own_longer_limit(hass: HomeAssistant, freez
         hass.states.async_set("weather.home", "cloudy", {"temperature": 5.0})
         await look(hass, entry, freezer, 600)
     assert entry.runtime_data.weather_max_age() == 3 * 3600.0
+
+
+async def test_a_count_polled_hourly_is_no_signal_problem_between_its_polls(
+    hass: HomeAssistant, freezer
+) -> None:
+    """The owner's decision of 2026-12-06: the boiler's failed-ignition count, which an
+    automation reads once an hour, earns five hours — at half past it is no signal problem, as it
+    was from hh:31 to hh:01 under the 30-min cap; past its five hours it is stale. The flame,
+    written as rarely, keeps the 30-min cap: control hands back on a stale flame."""
+    count = "sensor.boiler_failed_ignitions"
+    boiler = FakeBoiler(hass, SIGNALS)
+    boiler.set_many({Signal.FLAME: False, Signal.FLOW: 40.0})
+    hass.states.async_set(count, "3")
+    options = boiler_options(boiler)
+    options["signals"]["failed_ignitions"] = count
+    entry = await set_up(hass, options)
+    coordinator = entry.runtime_data
+    for _ in range(5):  # four heartbeats after the first look (I13.2)
+        await look(hass, entry, freezer, 3600)
+        boiler.set_many({Signal.FLAME: False, Signal.FLOW: 40.0})
+        hass.states.async_set(count, "3")  # the hourly read: written again, unchanged
+    await look(hass, entry, freezer, 1)
+    assert coordinator.max_age(Signal.FAILED_IGNITIONS) == 5 * 3600.0
+    assert coordinator.max_age(Signal.FLAME) == 30 * 60.0
+    await look(hass, entry, freezer, 31 * 60)
+    health = coordinator.data.health
+    assert health[Signal.FAILED_IGNITIONS].status is SignalStatus.OK
+    assert health[Signal.FLAME].status is SignalStatus.STALE
+    await look(hass, entry, freezer, 5 * 3600 - 31 * 60)
+    assert coordinator.data.health[Signal.FAILED_IGNITIONS].status is SignalStatus.STALE
 
 
 async def mqtt_flame(hass: HomeAssistant, topic: str, unique_id: str) -> str:
