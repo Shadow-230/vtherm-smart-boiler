@@ -27,7 +27,7 @@ from homeassistant.helpers import config_validation as cv
 ROOT = Path(__file__).resolve().parents[1]
 COMPONENT = ROOT / "custom_components/vtherm_smart_boiler"
 TRANSLATIONS = sorted((COMPONENT / "translations").glob("*.json"))
-RELEASE = "0.2.3-beta.4"  # the fourth beta (the owner, 2026-12-04); K7 moves it
+RELEASE = "0.2.3-beta.5"  # the fifth beta (the owner, 2026-12-06); K7 moves it
 # The newest VT (10.6.5) needs Home Assistant 2026.10.4 (its hacs.json): the plugin's minimum
 # follows it (the user, 2026-11-17; 2026.9.0 from 2026-09-25).
 MIN_HOME_ASSISTANT = "2026.10.4"

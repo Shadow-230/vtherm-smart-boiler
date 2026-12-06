@@ -5,6 +5,8 @@ Status: planned 2026-11-30; T2 and T3 built, S1 passed (2026-12-04); T4, T5, T6,
 (2026-12-05), its J4 run left to the user; T10 and T11 built (2026-12-05); T12 next: the whole J4,
 started by the user. History once built: only the ✅ of a finished step is added.
 
+**Release (the owner, 2026-12-06).** 0.2.3-beta.5 is `qas` 69ece67: the device templates T3–T11, I18's time ranges, the sidebar setting and the page's fixes, with J4 on that very code (in progress at the release, no plugin finding). I19, on `dev` after it, is not in it.
+
 This plan replaces [`plan-device-templates.md`](plan-device-templates.md) of 2026-11-22, which stays
 as history. It brings that plan up to the code on `dev` at `dab848d`. Its draft, with every line
 reference, is `research/2026-11-30-device-templates-plan-draft.md` (git-ignored).
