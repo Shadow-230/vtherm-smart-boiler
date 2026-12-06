@@ -25,6 +25,13 @@ are GitHub pre-releases.
   connections no file there describes. Those connections stay at monitoring only, as before;
   before, nothing said why. A device file that gives the same key twice is now refused too.
 
+### Changed
+
+- **The Burner tab over several days shows the burner's tiles for the whole range.** Over 7 days
+  or days of your own, the starts per hour, the typical burn, the short burns, the burner hours and
+  the condensing share now come for all of the range, above the bars day by day, worked out with the
+  monitor's own rules as for one day. Before, only the bars were shown.
+
 ### Fixed
 
 - **A hand-back still owed goes back through the connection the boiler was taken with.** Where

@@ -3416,16 +3416,27 @@ var Ln = "vtherm-smart-boiler-burner", Rn = 86400, zn = 3e5, Bn = [
 		let t = this.range, n = A(e), r = Date.now(), i = M(t, r, n), a = ++this.asking;
 		try {
 			if (dt(t, i, n)) {
-				let t = lt(i, n), o = Ye(r, n), s = t[t.length - 1], [c, l] = await Promise.all([e.callWS({
-					type: "vtherm_smart_boiler/days",
-					since: $e(i.start, n) / 1e3 - 3600
-				}), s?.date === o ? e.callWS({
-					type: "vtherm_smart_boiler/burns",
-					start: s.start / 1e3,
-					end: s.end / 1e3
-				}) : Promise.resolve(null)]);
+				let t = lt(i, n), o = Ye(r, n), s = t[t.length - 1], [c, l, u] = await Promise.all([
+					e.callWS({
+						type: "vtherm_smart_boiler/days",
+						since: $e(i.start, n) / 1e3 - 3600
+					}),
+					s?.date === o ? e.callWS({
+						type: "vtherm_smart_boiler/burns",
+						start: s.start / 1e3,
+						end: s.end / 1e3
+					}) : Promise.resolve(null),
+					e.callWS({
+						type: "vtherm_smart_boiler/burns",
+						start: i.start / 1e3,
+						end: i.end / 1e3
+					}).catch((e) => {
+						if (mt(e)) throw e;
+						return null;
+					})
+				]);
 				if (a !== this.asking) return;
-				this.days = jn(t, _t(c, "days"), l, o, n), this.answer = null;
+				this.days = jn(t, _t(c, "days"), l, o, n), this.answer = u;
 			} else {
 				let n = ct(t, i), o = n === null ? {
 					at: r / 1e3,
@@ -3592,8 +3603,8 @@ var Ln = "vtherm-smart-boiler-burner", Rn = 86400, zn = 3e5, Bn = [
     `;
 	}
 	daysPart(e, t) {
-		let n = t && !this.error ? this.days : null;
-		return w`<section class="card">
+		let n = t && !this.error ? this.days : null, r = this.tiles(t && !this.error ? this.answer : null);
+		return w`${r.length ? w`<section class="tiles">${r}</section>` : E}<section class="card">
       <div class="head">
         <div>
           <h3>${this.t("burner.by_day")}</h3>
