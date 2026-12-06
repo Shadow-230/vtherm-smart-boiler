@@ -267,6 +267,64 @@ async def test_uses_side_by_side_read_the_files_once(
     assert len(first.templates) == 7
 
 
+@pytest.mark.parametrize("left", [(), ("relay.yaml", "otgw.yaml")], ids=["empty", "half_emptied"])
+async def test_a_folder_without_the_files_it_ships_raises_a_repair_issue(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, left: tuple[str, ...]
+) -> None:
+    """I19.10: the device folder emptied, or half emptied — an update stopped halfway, say. Each
+    connection whose file is not there monitors only (T4, T10) — still offered, never with
+    control —, the files that are there are used, and one repair issue names the folder and the
+    connections no file there gives. No file is told broken: none failed its check."""
+    folder = tmp_path / "device_templates"
+    folder.mkdir()
+    for name in left:
+        (folder / name).write_text((loader.FOLDER / name).read_text(encoding="utf-8"), "utf-8")
+    read = loader.load_templates
+    monkeypatch.setattr(loader, "load_templates", lambda: read(folder))
+    loaded = await loader.async_device_templates(hass)
+    there = {"relay", "opentherm_gw", "otgw_mqtt"} if left else set()
+    every = set(offered_connections()) | {"boiler_module"}
+    gone = sorted(every - there)
+    assert sorted(loaded.abilities()) == sorted(there)
+    for connection in gone:
+        assert connection_abilities(connection) is None, connection
+        assert connection_modes(connection) == (ControlMode.MONITOR,), connection
+    assert {c.value for c in Connection} <= set(offered_connections())  # still offered
+    assert _template_issues(hass) == {}  # no file failed its check
+    issue = ir.async_get(hass).async_get_issue(DOMAIN, loader.MISSING_ISSUE)
+    assert issue is not None
+    assert issue.translation_key == loader.MISSING_ISSUE
+    assert issue.severity is ir.IssueSeverity.ERROR
+    assert not issue.is_persistent
+    assert issue.translation_placeholders == {
+        "folder": str(folder),
+        "connections": ", ".join(gone),
+    }
+
+
+async def test_the_shipped_folder_raises_no_missing_files_issue(hass: HomeAssistant) -> None:
+    """The negative: every file the plugin ships is there — nothing is told missing."""
+    loaded = await loader.async_device_templates(hass)
+    assert loaded.missing is None
+    assert ir.async_get(hass).async_get_issue(DOMAIN, loader.MISSING_ISSUE) is None
+
+
+@pytest.mark.parametrize("language", ["en", "pl"])
+def test_the_missing_files_issue_names_the_folder_and_the_connections(language: str) -> None:
+    """I19.10: it says where, which connections, that they stay at monitoring only, and what to
+    do — update or reinstall."""
+    path = loader.FOLDER.parent / "translations" / f"{language}.json"
+    issue = json.loads(path.read_text(encoding="utf-8"))["issues"][loader.MISSING_ISSUE]
+    words = {
+        "en": ("monitoring only", "reinstall", "handed the boiler back", "stopped halfway"),
+        "pl": ("monitorowaniu", "zainstaluj", "oddało kocioł", "przerwana"),
+    }[language]
+    assert all(word in issue["description"] for word in words)
+    assert "{folder}" in issue["description"]
+    assert "{connections}" in issue["description"]
+    assert issue["title"]
+
+
 @pytest.mark.parametrize("language", ["en", "pl"])
 def test_the_issue_says_the_connections_stay_at_monitoring(language: str) -> None:
     """T4: the repair issue no longer says that nothing changes — the file's connections stay

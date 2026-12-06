@@ -44,6 +44,10 @@ are GitHub pre-releases.
   6 hours — or, with a weather entity, while that read more than 6 °C away on average: it is
   likely an indoor sensor. Each goes once its readings show otherwise. Warnings only: control does
   not change.
+- **Device files missing:** when the plugin's folder of device files holds none, or fewer than
+  come with the plugin — an update stopped halfway, say —, a repair issue names the folder and the
+  connections no file there describes. Those connections stay at monitoring only, as before;
+  before, nothing said why. A device file that gives the same key twice is now refused too.
 
 ### Changed
 

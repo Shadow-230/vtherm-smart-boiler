@@ -3429,6 +3429,38 @@ async def test_a_write_target_through_a_cloud_is_refused_on_the_entity_path(
     assert result["step_id"] == "control_curve"
 
 
+@pytest.mark.xfail(
+    strict=True,
+    reason=(
+        "I19.10 finding: the form judges a picked entity by its domain alone — one Home "
+        "Assistant does not have, with neither a state nor a registry entry, is taken; nor does "
+        "switching control on refuse it (test_control_negative.py)"
+    ),
+)
+async def test_a_setpoint_entity_home_assistant_does_not_have_is_refused_at_the_form(
+    hass: HomeAssistant, entities: dict[str, str]
+) -> None:
+    """I19.10 (the testing session's list, §3 item 5): a setpoint entity typed in as an ID Home
+    Assistant does not have is refused on its field; nothing is saved. Negative: the entity the
+    form offers is taken."""
+    entry_id = await create_entry(hass, entities, "simple", ("living",))
+    result = await to_control_entity(hass, entry_id)
+    details = {
+        "setpoint_entity": "number.not_there",
+        "write_type": "held",
+        "ch_entity": CH_SWITCH,
+        "ch_write_type": "held",
+        "hand_back": "value",
+        "hand_back_value": 50,
+        "hand_back_value_effect": "own_control",
+    }
+    result = await options_step(hass, result, details)
+    assert result["step_id"] == "control_entity"
+    assert "setpoint_entity" in result["errors"]
+    result = await options_step(hass, result, details | {"setpoint_entity": BOILER_FLOW})
+    assert result["step_id"] == "control_curve"
+
+
 async def test_a_relay_through_a_cloud_is_refused(hass: HomeAssistant) -> None:
     from homeassistant.helpers import entity_registry as er
 

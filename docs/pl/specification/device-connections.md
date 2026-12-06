@@ -112,14 +112,18 @@ naprawy w Home Assistancie wskazuje ten plik. Tak samo jest z połączeniem, kt�
 plik albo dają je dwa pliki, i ze startem, przy którym nie dało się przeczytać plików. Nieudany
 odczyt zostaje do restartu Home Assistanta: formularz otwarty później ani ponowne wczytanie wpisu
 nie czytają plików od nowa, więc instalacja uruchomiona bez nich nie spotyka ich w trakcie
-działania. Sterowanie nie jest wtedy dostępne dla tego połączenia, a włączenie go jest odrzucane z
-podaniem powodu. Tam, gdzie sterowanie działało, oddaje kocioł tą drogą, którą go przejęło, i z jej
-własnymi ustawieniami bezpieczeństwa. Formularz interfejsu nie pyta wtedy o żadne własne pole tego
+działania. Plik, który podaje ten sam klucz dwa razy, nie przechodzi sprawdzenia. Gdy w folderze nie
+ma żadnego pliku albo jest ich mniej, niż dostarcza wtyczka — na przykład aktualizacja przerwała się
+w połowie — jedno zgłoszenie naprawy podaje folder i połączenia, których żaden plik tam nie daje.
+Sterowanie nie jest wtedy dostępne dla tego połączenia, a włączenie go jest odrzucane z podaniem
+powodu. Tam, gdzie sterowanie działało, oddaje kocioł tą drogą, którą go przejęło, i z jej własnymi
+ustawieniami bezpieczeństwa. Formularz interfejsu nie pyta wtedy o żadne własne pole tego
 połączenia, a zapisane wcześniej tematy zostają. Odczyty zostają takie, jak wtyczka brała je przed
 plikami: te same tematy, encje bramki rozpoznawane tak samo, to samo ostrzeżenie. Dzięki temu
 sprawdzanie świeżości i alarmy działają dalej. Trwa to, dopóki aktualizacja wtyczki nie przyniesie
 pliku, który przejdzie sprawdzenie. Instalacja zapisana przed pytaniem o połączenie nie ma
 połączenia i działa jak dotąd.
+
 
 ## 3. Pola
 
