@@ -33,6 +33,8 @@ listed there too, built beside the device templates; step I19, wrong, missing an
 everywhere (the owner, 2026-12-05/06), in [`plan-0.2-i19.md`][plan-0.2-i19], listed there too;
 step I20, what the monitor says after the owner's real data — stops, breaks by cause, the journal
 (the owner's decisions of 2026-12-06), in [`plan-0.2-i20.md`][plan-0.2-i20], listed there too;
+the plugin in the VTherm Dashboard (the owner's decisions of 2026-12-06), in
+[`plan-vtherm-dashboard.md`][plan-vtherm-dashboard], built now, before the rest, listed there too;
 the device
 templates (the owner's decisions of 2026-11-22 and 2026-11-30), after the current changes that rest
 the plugin's values on published evidence and before 0.3, in
@@ -64,6 +66,7 @@ go; the first published version is a beta, 0.2.3-beta.1, a GitHub pre-release; l
 [plan-0.2-i20]: docs/en/development/plans/plan-0.2-i20.md
 [plan-device-templates]: docs/en/development/plans/plan-device-templates.md
 [plan-device-templates-2]: docs/en/development/plans/plan-device-templates-2.md
+[plan-vtherm-dashboard]: docs/en/development/plans/plan-vtherm-dashboard.md
 [plan-0.2.1]: docs/en/development/plans/plan-0.2.1.md
 [plan-0.2.2]: docs/en/development/plans/plan-0.2.2.md
 [plan-0.2.2-details]: docs/en/development/plans/plan-0.2.2-details.md
@@ -122,7 +125,9 @@ Each topic lives only in its file; do not copy it here.
   for the page's screenshots, `playwright` likewise, its Chromium into `.tools/ms-playwright/`,
   and the system libraries Chromium needs as Debian packages fetched with `apt-get download`
   (no root) and unpacked into `.tools/chromium-libs/` (`scripts/bootstrap_browser.sh`); any
-  other package needs the user's consent first. Consented 2026-11-26: useful literature is kept
+  other package needs the user's consent first. Consented 2026-12-06 for the VTherm Dashboard
+  (`plan-vtherm-dashboard.md`, decision 5): the npm packages `@vtherm/dashboard-sdk` and
+  `happy-dom` with what they depend on into `frontend/node_modules/`. Consented 2026-11-26: useful literature is kept
   only in the git-ignored `research/literature/`, each file listed with its source and licence in
   its `INDEX.md` — never in the repository, whatever its licence; the repository holds only the
   references, in `docs/en/specification/literature.md` (the user, 2026-11-26); the SmartPI
