@@ -274,7 +274,9 @@ async def test_an_entry_of_minor_version_1_with_every_section_malformed(
     held: the migrations run to this version's minor version. Options it can read then run the
     entry; others stop it with the reason in the user's words, naming what to correct (PB-06).
     Either way nothing crashes, nothing is written to the boiler while no control section can
-    be read, and the hand-back owed is not forgotten: its repair issue."""
+    be read, and the hand-back owed is not forgotten: its repair issue. Stopped, the entry runs
+    no monitor either: the owner's decision of 2026-12-06 (the testing session's list, §3, 10)
+    — the plugin does not run on settings it cannot read."""
     from custom_components.vtherm_smart_boiler.config_flow import SmartBoilerConfigFlow
 
     entry = entry_of(rig, malformed(shape))
@@ -293,19 +295,6 @@ async def test_an_entry_of_minor_version_1_with_every_section_malformed(
     await rig.advance(60)
     assert rig.gateway.calls == []
     assert issue(rig, OWED) is not None
-
-
-@pytest.mark.xfail(
-    strict=True,
-    reason="PB-06: options of another shape stop the entry with their reason; the monitor does "
-    "not run over sections it cannot read — the owner's decision whether it should",
-)
-async def test_every_section_malformed_still_runs_the_monitor(rig: Rig) -> None:
-    """The testing session's list (§3, 10): with every section malformed the entry loads, the
-    monitor at least. Today it stops with its reason instead."""
-    entry = entry_of(rig, malformed("text"))
-    await set_up(rig, entry)
-    assert entry.state is ConfigEntryState.LOADED
 
 
 @pytest.mark.parametrize("weather", [["weather.home"], {"entity_id": "weather.home"}, 7])
