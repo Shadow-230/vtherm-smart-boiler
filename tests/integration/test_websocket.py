@@ -554,6 +554,27 @@ async def test_the_pace_is_saved_from_the_page_at_the_advanced_level(
     assert rig.hass.config_entries.options.async_progress() == []
 
 
+@pytest.mark.parametrize("key", ["slope", "shift", "ramp_k_per_min", "decision_interval_min"])
+@pytest.mark.parametrize("value", ["nan", "NaN", "inf", "-inf", "Infinity"])
+async def test_a_value_that_is_not_a_number_is_refused_by_its_field(
+    rig: Rig, hass_ws_client: Any, key: str, value: str
+) -> None:
+    """I19.10: the page sends "nan" or an infinite value for the slope, the shift, the ramp or
+    the decision interval: refused by that field as outside what the settings accept — never
+    "finish in the settings", where nothing would be left to finish. Nothing is saved and no
+    settings are left open."""
+    await start(rig)
+    client = await connect(rig.hass, hass_ws_client)
+    await _level(rig, "advanced")  # the ramp and the interval are the advanced level's
+    before = dict(rig.entry.options)
+    reply = await client.ask("curve/save", **{key: value})
+    assert reply["success"] is True
+    assert reply["result"] == {"saved": False, "errors": {key: "out_of_range"}}
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    assert dict(rig.entry.options) == before
+    assert rig.hass.config_entries.options.async_progress() == []
+
+
 async def test_a_curve_without_a_slope_shows_its_default(rig: Rig, hass_ws_client: Any) -> None:
     """I14.12 (the owner's decision of 2026-11-30): the curve has a default. A section without a
     slope (a hand edit — a save stores one) shows and runs on the default its rooms give,

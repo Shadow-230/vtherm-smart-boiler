@@ -273,3 +273,60 @@ def test_a_zone_reported_exactly_its_age_limit_ago_is_fresh() -> None:
     state = ZoneState("z", reported_at=100.0)
     assert state.is_fresh(160.0, 60.0)
     assert not state.is_fresh(161.0, 60.0)
+
+
+# --- I19.10: every signal's plausible range at both bounds -------------------------------------
+
+# Each measured signal's plausible range, pinned: a bound widened by mistake fails here. The
+# outdoor temperature first: it drives the curve, so a reading past its bounds must never reach
+# it (a sunlit or broken sensor at 80 °C would give a cold house).
+PLAUSIBLE_RANGES: dict[Signal, tuple[float, float | None]] = {
+    Signal.OUTDOOR: (-60.0, 60.0),
+    Signal.FLOW: (0.0, 110.0),
+    Signal.RETURN: (0.0, 110.0),
+    Signal.MODULATION: (0.0, 100.0),
+    Signal.CH_SETPOINT: (0.0, 100.0),
+    Signal.PRESSURE: (0.0, 6.0),
+    Signal.FLUE_GAS: (-20.0, 300.0),
+    Signal.ROOM_SETPOINT: (0.0, 40.0),
+    Signal.ROOM_TEMPERATURE: (-10.0, 50.0),
+    Signal.GAS_METER: (0.0, None),
+    Signal.BOILER_POWER: (0.0, 100000.0),
+    Signal.FAILED_IGNITIONS: (0.0, 65535.0),
+    Signal.FLAME_LOSSES: (0.0, 65535.0),
+    Signal.DHW_TEMPERATURE: (0.0, 100.0),
+    Signal.DHW_SETPOINT: (10.0, 95.0),
+    Signal.DHW_HYSTERESIS: (-30.0, 30.0),
+}
+
+
+def test_every_measured_signal_has_its_plausible_range_pinned() -> None:
+    """Every signal that is not a flag has a range here, and it is the one the code holds."""
+    from custom_components.vtherm_smart_boiler.core.signals import SignalKind
+
+    measured = {s for s, spec in SIGNAL_SPECS.items() if spec.kind is not SignalKind.BINARY}
+    assert set(PLAUSIBLE_RANGES) == measured
+    held = {s: (SIGNAL_SPECS[s].low, SIGNAL_SPECS[s].high) for s in measured}
+    assert held == PLAUSIBLE_RANGES
+
+
+@pytest.mark.parametrize("signal", list(PLAUSIBLE_RANGES), ids=str)
+def test_a_value_on_a_bound_is_plausible_and_one_just_past_it_is_not(signal: Signal) -> None:
+    """Both bounds count; a tenth past either does not."""
+    low, high = PLAUSIBLE_RANGES[signal]
+    spec = SIGNAL_SPECS[signal]
+    assert spec.plausible(low)
+    assert spec.plausible(low + 0.1)
+    assert not spec.plausible(low - 0.1)
+    if high is not None:
+        assert spec.plausible(high)
+        assert spec.plausible(high - 0.1)
+        assert not spec.plausible(high + 0.1)
+
+
+@pytest.mark.parametrize("signal", list(PLAUSIBLE_RANGES), ids=str)
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")], ids=str)
+def test_no_signal_takes_nan_or_infinity_as_plausible(signal: Signal, value: float) -> None:
+    """Not a number, or an infinite one, is never a reading — an open bound (the gas meter's
+    upper one) included."""
+    assert not SIGNAL_SPECS[signal].plausible(value)

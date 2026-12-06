@@ -198,6 +198,11 @@ are GitHub pre-releases.
   amount. A warning in the log names what was dropped and why; the rest is kept. Up to a day
   ahead is kept, for a clock set back: those runs still count. The hot-water setpoint to put
   back is kept as stored.
+- **"nan" saved from the Boiler page is refused by its field.** A slope, shift, ramp or decision
+  interval sent as "nan" was refused only by the save's last check, and the page then said the
+  settings needed you to finish the save — with nothing there to finish. Now the page says the
+  value is outside what the settings accept, as it does for any other value out of bounds.
+  Nothing was saved before either.
 
 ## [0.2.3-beta.4] — 2026-12-04 — beta
 

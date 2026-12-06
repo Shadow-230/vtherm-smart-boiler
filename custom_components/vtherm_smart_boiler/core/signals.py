@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
@@ -108,7 +109,10 @@ class SignalSpec:
     gateway_zero_unknown: bool = False
 
     def plausible(self, value: float) -> bool:
-        """Whether a numeric value lies inside the plausible range."""
+        """Whether a numeric value lies inside the plausible range. Not a number, or an
+        infinite one, never does — an open bound included (I19.10)."""
+        if not math.isfinite(value):
+            return False
         if self.low is not None and value < self.low:
             return False
         return self.high is None or value <= self.high
