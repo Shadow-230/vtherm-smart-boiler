@@ -136,7 +136,7 @@ USED_BY_CENTRAL_BOILER = "used_by_controls_central_boiler"
 # I19.5: the thermostat's safety delay in minutes (VT 10.6.5 ``const.py:108``), the user's own
 # setting — its own or VT's central entry's, merged into ``entry_infos`` — which VT's safety
 # manager reads from them (``feature_safety_manager.py:54``) and compares with the age of its
-# ``last_temperature_measure`` (117). For a warning only (``core.quiet_thermometer``).
+# ``last_temperature_measure`` (117). Only to name a quiet thermometer (``core.quiet_thermometer``).
 SAFETY_DELAY = "safety_delay_min"
 # I20.4: the room's humidity sensor, the user's device, and whether VT's humidity feature is on
 # for the thermostat (VT 10.6.5 ``const.py`` 66-67): VT reads none where it is off
@@ -899,8 +899,8 @@ class VThermLink:
             cycle_s=None if cycle is None else cycle * 60.0,
             # I16.1: since when the window sensor has read on, for the long burn's window rule.
             window_since=self._on_since(infos.get(WINDOW_SENSOR)),
-            # I19.5: VT's own safety delay for this thermostat, for the quiet thermometer's
-            # warning only — it never leaves the room out.
+            # I19.5, I20.7: VT's own safety delay for this thermostat, only to name a quiet
+            # thermometer where the plugin judges the room — it never leaves the room out.
             safety_delay_s=safety_delay_s(infos.get(SAFETY_DELAY)),
             # I20.4: the room's humidity, for the long burn's why only.
             humidity=None if infos.get(USE_HUMIDITY) is False else self._humidity(infos),

@@ -619,6 +619,8 @@
     "paused_by": "„Za chłodna woda” wstrzymana przez okno w",
     "humidity_rose": "Wilgotność szybko wzrosła — może to gotowanie, kąpiel, suszenie lub wietrzenie — w",
     "rule_humidity_rise": "Wilgotność wskazana, gdy w ciągu godziny wzrośnie o więcej niż",
+
+    "quiet_thermometers": "Termometr bez odczytu dłużej niż opóźnienie bezpieczeństwa VT w",
     "rule_run": "Ocena po paleniu przez",
     "rule_rise": "Pokój, który się nagrzewa, zyskuje co najmniej",
     "rule_reached": "Woda osiągnęła nastawę: z dokładnością do",
@@ -638,6 +640,8 @@
     "over": "W ciągu",
     "since": "Woła od",
     "quiet": "Termometr milczy już",
+
+    "last_measured": "Bez odczytu przez",
     "status": "Stan",
     "status_short_not_warming": "za zimno, nie nagrzewa się",
     "status_short_warming": "za zimno, nagrzewa się",

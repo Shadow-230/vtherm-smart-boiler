@@ -1,5 +1,6 @@
-"""I19.5: a room thermometer quiet for longer than VT's own safety delay — a warning only
-(``core.quiet_thermometer``); the room still counts everywhere (``core.zones.room_trusted``)."""
+"""I19.5: a room thermometer quiet for longer than VT's own safety delay — named where the
+plugin judges the room (I20.7, ``core.quiet_thermometer``); the room still counts everywhere
+(``core.zones.room_trusted``)."""
 
 from __future__ import annotations
 
@@ -7,9 +8,11 @@ import pytest
 
 from custom_components.vtherm_smart_boiler.core.quiet_thermometer import (
     VT_SAFETY_DELAY_MIN,
+    quiet_rooms,
     safety_delay_s,
     thermometer_quiet,
 )
+from custom_components.vtherm_smart_boiler.core.readings import ZoneState
 from custom_components.vtherm_smart_boiler.core.zones import room_trusted
 
 MEASURED = 10_000.0  # VT's last measurement of the room, epoch seconds
@@ -112,3 +115,20 @@ def test_a_quiet_room_is_still_trusted() -> None:
     assert room_trusted(
         safety=False, thermometer_lost=False, measured_at=a_day_ago, started_at=a_day_ago - 1.0
     )
+
+
+def test_the_quiet_rooms_with_how_long_ago_vt_measured_them() -> None:
+    """I20.7: the rooms whose thermometer is quiet, each by its own thermostat's delay, with how
+    long ago VT measured it. Not named: a fresh one, one never measured, and one whose delay is
+    not read (no thermostat settings handed over). A measurement too far ahead of the clock is
+    named without an age: that cannot be told."""
+    now = MEASURED + 2 * 3600.0
+    zones = [
+        ZoneState("quiet", temperature_at=MEASURED, safety_delay_s=30 * MINUTE),
+        ZoneState("own_delay", temperature_at=MEASURED, safety_delay_s=3 * 3600.0),
+        ZoneState("fresh", temperature_at=now - MINUTE, safety_delay_s=30 * MINUTE),
+        ZoneState("never", temperature_at=None, safety_delay_s=30 * MINUTE),
+        ZoneState("not_read", temperature_at=MEASURED, safety_delay_s=None),
+        ZoneState("ahead", temperature_at=now + 3600.0, safety_delay_s=30 * MINUTE),
+    ]
+    assert quiet_rooms(zones, now) == {"quiet": 2 * 3600.0, "ahead": None}

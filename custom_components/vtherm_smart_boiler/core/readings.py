@@ -106,8 +106,8 @@ class ZoneState:
     ``None`` where it does not, or VT names none. ``cycle_s``: the zone's cycle in seconds, VT's
     ``cycle_min`` in its ``entry_infos``; ``None`` where not known — the comfort correction's
     pace then takes a cautious default (I13.3). ``safety_delay_s``: the thermostat's safety delay
-    in VT, in seconds — VT's own default where its ``entry_infos`` give none —, for the warning
-    on a quiet thermometer only (I19.5, ``core.quiet_thermometer``); ``None`` where not read.
+    in VT, in seconds — VT's own default where its ``entry_infos`` give none —, only to name a
+    quiet thermometer (I19.5, I20.7, ``core.quiet_thermometer``); ``None`` where not read.
     ``humidity``: the room's relative humidity, %, from the humidity sensor VT names in its
     ``entry_infos`` — for the long burn's why only (I20.4); ``None`` where VT names none, its
     humidity feature is off there, or the sensor reads no number.

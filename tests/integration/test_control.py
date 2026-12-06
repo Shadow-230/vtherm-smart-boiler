@@ -4322,8 +4322,8 @@ async def test_a_saturated_room_reading_flat_still_counts_past_its_safety_delay(
     valve — the water too cold for it — reads just like a frozen thermometer: a sensor that sends
     only changes, VT's clock of its last measurement standing still. Past the thermostat's own
     safety delay in VT (30 min) it is still counted: the critical zone, saturated, and the
-    comfort correction rising — it is the room that must raise the water. Only a warning names
-    it; a new reading clears it."""
+    comfort correction rising — it is the room that must raise the water. No repair issue names
+    it (I20.7): only where the plugin judges the room."""
     entry = add_entry(rig, options(rig.zones, comfort_correction=True))
     await set_up(rig, entry)
     await rig.switch(True)
@@ -4333,23 +4333,13 @@ async def test_a_saturated_room_reading_flat_still_counts_past_its_safety_delay(
     living = rig.zones.thermostats["living"]
     room = rig.zones.entities["living"]
     living.measured = dt_util.utcnow()  # its reading stays flat from now on
-    assert rig.entry is not None
-    issue_id = f"thermometer_quiet_{rig.entry.entry_id}_{room}"
-    registry = ir.async_get(rig.hass)
-    await rig.advance(29 * 60, step=60)
-    assert registry.async_get_issue(DOMAIN, issue_id) is None
-    await rig.advance(2 * 60, step=60)
-    found = registry.async_get_issue(DOMAIN, issue_id)
-    assert found is not None
-    assert found.translation_placeholders == {"room": "fake living", "minutes": "30"}
-    await rig.advance(2 * 3600, step=60)
+    await rig.advance(2 * 3600 + 31 * 60, step=60)
     assert left_out(rig) == []
     assert critical(rig).attributes["zone"] == room
     assert critical(rig).attributes["saturated"]
     assert correction(rig) > 0.0
-    living.measured = None  # VT measures it again
-    await rig.advance(60)
-    assert registry.async_get_issue(DOMAIN, issue_id) is None
+    issues = ir.async_get(rig.hass).issues
+    assert not [i for d, i in issues if d == DOMAIN and i.startswith("thermometer_quiet")]
 
 
 def critical(rig: Rig) -> State:

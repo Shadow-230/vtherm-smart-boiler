@@ -9,9 +9,11 @@ import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.setup import async_setup_component
+from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import CLIENT_ID, MockConfigEntry
 
 from custom_components.vtherm_smart_boiler.const import DOMAIN
+from custom_components.vtherm_smart_boiler.core.long_run import GAP_S
 from custom_components.vtherm_smart_boiler.core.signals import Signal
 from custom_components.vtherm_smart_boiler.diagnostics import async_get_config_entry_diagnostics
 
@@ -198,7 +200,8 @@ async def test_the_boiler_at_its_power_limit_is_a_warning(
 ) -> None:
     """The room short, the flow 3 K below its setpoint at 95 % modulation: the boiler can give
     no more — the sensor says so, and a warning repair issue names the room; it goes with the
-    flame."""
+    run: a flame-off of up to 30 min keeps the run — a boiler cycling —, and the cause named
+    holds for the run (I20.3); longer, the run ends and both go."""
     entry, boiler = rig
     water = {Signal.FLOW: 42.0, Signal.CH_SETPOINT: 45.0, Signal.MODULATION: 95.0}
     await burn(hass, entry, freezer, boiler, zones, 3.25, water)
@@ -209,6 +212,10 @@ async def test_the_boiler_at_its_power_limit_is_a_warning(
     assert found.severity is ir.IssueSeverity.WARNING
     assert found.translation_placeholders["entities"] == zones.entities["living"]
     boiler.set(Signal.FLAME, False)
+    await entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+    assert sensor(hass).attributes["reason"] == "power_limit"
+    freezer.tick(GAP_S)
     await entry.runtime_data.async_refresh()
     await hass.async_block_till_done()
     assert sensor(hass).state == "off"
@@ -325,8 +332,9 @@ async def test_the_why_of_a_long_burn_is_kept_with_its_journal_entry(
 ) -> None:
     """I16.2: as the long burn comes on, what the rule saw is kept with the journal's entry —
     its class, the water's means, each room — and read by the page; a new class while it stays
-    on is an entry of its own, with its own. Both kept through a reload; the diagnostics carry
-    the last, without the rooms' names or their IDs."""
+    on — once it has held for half an hour (I20.3) — is an entry of its own, with its own. Both
+    kept through a reload; the diagnostics carry the last, without the rooms' names or their
+    IDs."""
     entry, boiler = rig
     await burn(hass, entry, freezer, boiler, zones, 3.25, HOLDING)
     client = await page(hass, hass_ws_client, hass_admin_user, hass_admin_credential)
@@ -359,7 +367,10 @@ async def test_the_why_of_a_long_burn_is_kept_with_its_journal_entry(
     assert facts(rows[zones.entities["bedroom"]]["facts"])["status"] == "fine"
     assert on["why"]["rows"][0]["key"] == zones.entities["living"]  # the room named first
 
+    await burn(hass, entry, freezer, boiler, zones, 0.4, HOLDING, bedroom=20.0, bedroom_valve=100)
+    assert sensor(hass).attributes["reason"] == "room_not_warming"  # one cause per run
     await burn(hass, entry, freezer, boiler, zones, 0.1, HOLDING, bedroom=20.0, bedroom_valve=100)
+    assert sensor(hass).attributes["reason"] == "water_too_cool"  # the other held 30 min
     client = await page(hass, hass_ws_client, hass_admin_user, hass_admin_credential)
     first, second = await raised()
     assert second["reasons"] == ["water_too_cool"]
@@ -378,3 +389,40 @@ async def test_the_why_of_a_long_burn_is_kept_with_its_journal_entry(
     text = json.dumps(result["why"])
     for gone in (*zones.entities.values(), "fake living", "fake bedroom"):
         assert gone not in text
+
+
+async def test_the_why_names_a_room_whose_thermometer_is_quiet(
+    hass: HomeAssistant,
+    zones: FakeZones,
+    freezer: Any,
+    rig: Any,
+    hass_ws_client: Any,
+    hass_admin_user: Any,
+    hass_admin_credential: Any,
+) -> None:
+    """I20.7: the living room's thermometer quiet — VT's last measurement older than that
+    thermostat's safety delay in VT, 30 min here — is named in the long burn's why, its row with
+    how long ago VT measured it; the bedroom, measured all the time, is not. No repair issue."""
+    entry, boiler = rig
+    zones.configure("living", safety_delay_min=30)
+    freezer.tick(1.0)
+    measured = dt_util.utcnow()
+    zones.thermostats["living"].measured = measured  # its reading flat from now on
+    await burn(hass, entry, freezer, boiler, zones, 3.25, HOLDING)
+    client = await page(hass, hass_ws_client, hass_admin_user, hass_admin_credential)
+    reply = await client.ask("journal")
+    (on,) = [
+        e
+        for e in reply["result"]["entries"]
+        if e["kind"] == "alarm_on" and e["subject"] == "long_burn"
+    ]
+    living, bedroom = zones.entities["living"], zones.entities["bedroom"]
+    assert facts(on["why"]["facts"])["quiet_thermometers"] == [living]
+    rows = {row["key"]: facts(row["facts"]) for row in on["why"]["rows"]}
+    assert rows[living]["last_measured"] >= 3 * 3600
+    assert "last_measured" not in rows[bedroom]
+    assert not [
+        issue_id
+        for domain, issue_id in ir.async_get(hass).issues
+        if domain == DOMAIN and issue_id.startswith("thermometer_quiet")
+    ]

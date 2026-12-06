@@ -189,6 +189,14 @@ Przeczytane do decyzji właściciela z 2026-11-30: „aktualizujemy według publ
   Bookshelf NBK535294). W domu co najmniej 18 °C w sezonie grzewczym, silne zalecenie; cieplej
   dla starszych i chorych. *Czytane w sieci (wyciąg z wyszukiwania).* Ostrzeżenie o termostacie
   ściennym poniżej 18 °C.
+- ASHRAE Guideline 36, Addendum y (2021), §5.21.11: stan usterki musi trwać przez opóźnienie
+  alarmu, domyślnie 30 min, zanim pojawi się alarm, „by tłumić fałszywe alarmy”; wartości
+  domyślne sprzyjają mniejszej liczbie fałszywych alarmów. Jedna przyczyna na długie palenie:
+  inna zastępuje ją, gdy jest znajdowana bez przerwy przez 30 min.
+- Siemens (2021). White paper *Alarm management* o ISA-18.2, s. 8: alarm migający przechodzi tam
+  i z powrotem w krótkim czasie; opóźnienie wyłączenia, którego licznik rusza od nowa, gdy alarm
+  wraca, zamienia go w jeden. *Czytane w sieci.* Trzymanie przyczyny długiego palenia to takie
+  opóźnienie wyłączenia.
 
 ## Diagnoza kotła
 

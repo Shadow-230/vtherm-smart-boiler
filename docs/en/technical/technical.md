@@ -47,9 +47,10 @@ is, writes that to the boiler and hands the boiler back on every exit.
   temperature and when VT measured it, the target, the mode, whether the zone heats and its
   device is on, and why VT keeps it off (the window only). From its `entry_infos`: its type,
   cycle and devices, whether VT's central boiler counts it, the room's thermometer and window
-  sensor, its safety delay (`safety_delay_min`; a measurement older than that gives a warning
-  naming the room, `thermometer_quiet`, and never leaves the room out — a flat reading may be a
-  saturated room; I19.5, `core/quiet_thermometer.py`), and VT's central boiler settings. From
+  sensor, its safety delay (`safety_delay_min`; a measurement older than that names the room,
+  with its age, in the long burn's why — no repair issue — and never leaves the room out — a flat
+  reading may be a saturated room; I19.5, I20.7, `core/quiet_thermometer.py`), and VT's central
+  boiler settings. From
   VT's calls on the manager: the zone counts as
   started from VT's first `refresh_state`, and its duty and valve opening are what VT's power
   hook last said VT applied. A zone whose thermostat VT has not handed over is not known; nothing

@@ -59,6 +59,13 @@ are GitHub pre-releases.
   with how long. With the anti-cycling time given, the sensor's attributes also count the
   flame-offs longer than that time while heat is still asked for: heat not drawn.
 
+- **One reason per long burn.** As rooms reached their setpoints in turn, the reason of "Long burn
+  without warming" switched back and forth within one burn — "water too cool", then "one room
+  not warming", and back —, each switch a new journal entry. Now the reason named stays for the
+  burn: another, or none, takes its place only once it has been found for 30 minutes without a
+  break, and the count starts again whenever the first comes back (ASHRAE Guideline 36: a fault
+  must last 30 minutes before it is reported, against false alarms). The burn's end still ends
+  it at once.
 - **A hand-back still owed goes back through the connection the boiler was taken with.** Where
   the connection, the write path or the devices it writes to changed in the settings after the
   plugin took the boiler — outside the settings form, or from a restored backup — a hand-back
@@ -116,13 +123,15 @@ are GitHub pre-releases.
   a repair issue names the signal. Where hot water is told from the flame while "Heating active"
   reads off, a burn read so for over 2 hours is no hot water for control either, and a repair
   issue names "Heating active". A real draw under 2 hours is not touched.
-- **A room thermometer that has gone quiet is named.** Versatile Thermostat's safety mode catches
-  a quiet thermometer only in a zone that switches its heating on and off and wants at least its
-  safety minimum; a thermometer frozen elsewhere went unnoticed. Now a room whose last measurement
-  in VT is older than that thermostat's safety delay in VT — your setting, 60 minutes where none
-  is set — gets a repair issue naming it, until VT gets a new reading. The room still counts
-  everywhere: a sensor that sends only changes reads flat in a room stuck below its setpoint with
-  its valve fully open, and that room is the one that must raise the water.
+- **A room thermometer that has gone quiet is named where it matters.** Versatile Thermostat's
+  safety mode catches a quiet thermometer only in a zone that switches its heating on and off and
+  wants at least its safety minimum; a thermometer frozen elsewhere went unnoticed. Now a room
+  whose last measurement in VT is older than that thermostat's safety delay in VT — your setting,
+  60 minutes where none is set — is named in the long burn's **Why**, with how long ago VT
+  measured it. No repair issue warns of it: a quiet thermometer matters only where the plugin
+  judges its room. The room still counts everywhere: a sensor that sends only changes reads flat
+  in a room stuck below its setpoint with its valve fully open, and that room is the one that
+  must raise the water.
 - **A circuit asking for heat for a day without a break is named.** A circuit's "Circuit asks
   for heat" entity read on for over 24 hours without a break gives a repair issue naming the
   circuit and the entity, until it reads off: an automation may never turn it off. Control does

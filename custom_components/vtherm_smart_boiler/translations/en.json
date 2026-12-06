@@ -3522,10 +3522,6 @@
       "title": "Heating active stays off while the boiler burns",
       "description": "The flame has burnt for over {hours} hours without a break while {entity} read off, with no hot-water signal to tell. Hot water does not run that long, so the boiler likely heats the rooms: the entity is likely not the boiler's “heating active” — a signal the boiler does not send — or a stuck sensor. Until it reads on, control no longer takes such a long burn for hot water. Check “Heating active” under Heating in the plugin's settings, or clear it."
     },
-    "thermometer_quiet": {
-      "title": "The thermometer of {room} has sent no reading for a while",
-      "description": "The thermometer of {room} has sent no reading for over {minutes} min — longer than this thermostat's safety delay in Versatile Thermostat. It may be fine: many sensors send a value only when it changes, and a room at a steady temperature then stays quiet. It may also be frozen while it still looks available. The plugin changes nothing: it still counts the room as before. Check that the sensor works. If it only reports changes, set a longer safety delay for this thermostat in VT, or give VT the sensor's “last seen” sensor, if it has one. This warning goes once VT gets a new reading."
-    },
     "circuit_request_stuck": {
       "title": "A circuit has asked for heat for a day without a break",
       "description": "“Circuit asks for heat” has read on for over {hours} hours without a break — {circuits}. While it is on, the boiler heats for that circuit whatever the rooms need. A circuit rarely asks that long, so it may be an automation that never turns the entity off, or an entity that means something else. The plugin changes nothing: the boiler still heats for it. Check the automation, or pick another entity in the circuit's settings. This warning goes once the entity reads off."

@@ -619,6 +619,8 @@
     "paused_by": "“Water too cool” paused by a window in",
     "humidity_rose": "Humidity rose quickly — cooking, a bath, drying or airing may be at play — in",
     "rule_humidity_rise": "Humidity named when it rises within an hour by more than",
+
+    "quiet_thermometers": "No reading for longer than the VT safety delay from the thermometer in",
     "rule_run": "Judged after burning for",
     "rule_rise": "A room warming rises at least",
     "rule_reached": "The water reached its setpoint: within",
@@ -638,6 +640,8 @@
     "over": "Over",
     "since": "Calling since",
     "quiet": "Thermometer quiet for",
+
+    "last_measured": "No reading for",
     "status": "How it stood",
     "status_short_not_warming": "short, not warming",
     "status_short_warming": "short, warming",

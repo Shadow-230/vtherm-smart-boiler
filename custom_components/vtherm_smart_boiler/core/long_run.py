@@ -52,6 +52,13 @@ thresholds as read (``READING_TOLERANCE_K``): a rise of 0.2 from 19.0 to 19.2 is
 4. otherwise nothing — rooms at their setpoints is the aim (scope §3, principle 14); whether the
    boiler then stops is VT's central boiler's decision, which ``core.stops`` shows (I14.15).
 
+**One cause per run** (I20.3): as rooms recover in turn, the rule's class can follow the count of
+rooms short — the water too cool, then one room not warming, and back. The class named holds for
+the run until the rule has found something else for ``CAUSE_HOLD_S`` without a break — an
+off-delay, its timer starting again whenever the class named comes back; then what the rule finds
+at that look replaces it, nothing found — a window's pause included — ending it. The first class
+of a run is named at once. The run's end ends it at once.
+
 **Windows pause "the water too cool"**: a window open longer than ``WINDOW_PAUSE_S`` in any room
 counted, and after it closes for its hold, as above. Which rooms affect which the plugin does not
 know, so the whole judgement pauses; a short airing does not. Only that information pauses:
@@ -118,6 +125,13 @@ UNDERFLOOR_WINDOW_HOLD_S = 6 * HOUR
 # research/2026-12-06-i20-4-humidity-sensor-accuracy.md).
 HUMIDITY_RISE_PCT = 6.0
 HUMIDITY_RISE_S = HOUR
+# I20.3: the cause named holds for the run until the rule has found something else for this long
+# without a break — an off-delay, its timer starting again whenever the cause named comes back.
+# ASHRAE Guideline 36-2018, addendum y (2021), §5.21.11: a fault condition must persist for its
+# AlarmDelay, 30 min by default, before it is reported — "to suppress false alarms"; Siemens,
+# "Alarm management" white paper on ISA-18.2 (2021), p. 8: an off-delay turns a chattering alarm
+# into one alarm.
+CAUSE_HOLD_S = 30 * 60.0
 
 type Samples = tuple[tuple[float, float], ...]  # (time, °C), oldest first
 type WaterSample = tuple[float, float | None, float | None, float | None, bool]
@@ -199,9 +213,10 @@ class LongRun:
     while it is off), when it was last seen on, each judged room's temperatures every
     ``SAMPLE_S`` over its window, the water's last ``AVERAGE_S`` — (time, flow, setpoint,
     modulation, counted: the flame on for the rooms) — since when every room has been too warm,
-    the class found now with the rooms it names, the classes this run has counted, the rooms'
-    watch (kept across runs), when the rule last looked, and — I20.4, for the why only — each
-    judged room's humidity every ``SAMPLE_S`` over the last ``HUMIDITY_RISE_S``."""
+    the class named now with the rooms it names, the classes this run has counted, the rooms'
+    watch (kept across runs), when the rule last looked, since when the rule has found
+    something other than the class named without a break (I20.3), and — I20.4, for the why
+    only — each judged room's humidity every ``SAMPLE_S`` over the last ``HUMIDITY_RISE_S``."""
 
     burning_since: float | None = None
     flame_since: float | None = None
@@ -215,6 +230,7 @@ class LongRun:
     watch: tuple[tuple[str, RoomWatch], ...] = ()
     looked_at: float | None = None
     humidity: tuple[tuple[str, Samples], ...] = ()
+    differs_since: float | None = None
 
     @property
     def burning_s(self) -> float | None:
@@ -325,9 +341,11 @@ def follow_long_run(
     hot_since = (now if state.hot_since is None else state.hot_since) if hot else None
     found: LongRunClass | None = None
     named: tuple[str, ...] = ()
+    differs_since: float | None = None
     if now - since >= LONG_RUN_S:
         unbroken = flame_since is not None and now - flame_since >= LONG_RUN_S
-        found, named = _classify(now, water, hot_since, judged, samples, unbroken, watch)
+        classed = _classify(now, water, hot_since, judged, samples, unbroken, watch)
+        found, named, differs_since = _held(state, now, *classed)
     counted = state.counted if found is None else state.counted | {found}
     return LongRun(
         since,
@@ -342,7 +360,25 @@ def follow_long_run(
         watched,
         now,
         humidity=_humidity_kept(state, now, rooms),
+        differs_since=differs_since,
     )
+
+
+def _held(
+    state: LongRun, now: float, found: LongRunClass | None, named: tuple[str, ...]
+) -> tuple[LongRunClass | None, tuple[str, ...], float | None]:
+    """I20.3: the class named, its rooms, and since when the rule has found something else.
+    Nothing named yet: what the rule finds is named at once. The class named found again: it
+    stays, with the rooms it names now. Something else found: the class named stays, with its
+    rooms, until the rule has found something other than it for ``CAUSE_HOLD_S`` without a
+    break; then what the rule finds at that look replaces it — nothing found ends it."""
+    shown = state.found
+    if shown is None or found is shown:
+        return found, named, None
+    since = now if state.differs_since is None else state.differs_since
+    if now - since >= CAUSE_HOLD_S:
+        return found, named, None
+    return shown, state.rooms_named, since
 
 
 def _raised(watch: RoomWatch | None, room: RoomLook) -> bool:
@@ -652,13 +688,16 @@ def long_run_why(
     names: Mapping[str, str],
     emitters: Mapping[str, str],
     outdoor: float | None,
+    quiet: Mapping[str, float | None] | None = None,
 ) -> Why | None:
     """The evidence of the class found at the run's last look (I16.2), taken when it comes on:
     the class and the rule's own numbers, the run's start and length, the outdoor, the 30-min
     means of the flow, its setpoint and the modulation the rule used, the windows that pause
     "the water too cool"; and each room of that look (``rooms``) — its name, emitter, deficit,
     demand, rise over its window and how it stood — the rooms the class names first, then those
-    counted, then those left out. ``None`` while nothing is found."""
+    counted, then those left out. I20.7: the rooms whose thermometer is quiet (``quiet``, by
+    zone: how long ago VT last measured it, ``None`` where that cannot be told —
+    ``core.quiet_thermometer``) named, each row with its age. ``None`` while nothing is found."""
     found, now = run.found, run.looked_at
     if found is None or now is None:
         return None
@@ -697,7 +736,12 @@ def long_run_why(
     if run.paused_by:
         facts.append(Fact("paused_by", run.paused_by, Unit.ROWS))
     facts += _humidity_facts(run, now, rooms)
-    return bounded(Why(tuple(facts), _room_rows(run, now, rooms, names, emitters)))
+    quiet = quiet or {}
+    rows = _room_rows(run, now, rooms, names, emitters, quiet)
+    quiet_rows = tuple(row.key for row in rows if row.key in quiet)
+    if quiet_rows:
+        facts.append(Fact("quiet_thermometers", quiet_rows, Unit.ROWS))
+    return bounded(Why(tuple(facts), rows))
 
 
 def _room_rows(
@@ -706,6 +750,7 @@ def _room_rows(
     rooms: Sequence[RoomLook],
     names: Mapping[str, str],
     emitters: Mapping[str, str],
+    quiet: Mapping[str, float | None],
 ) -> tuple[Row, ...]:
     samples, watch = dict(run.rooms), dict(run.watch)
     named = {zone: k for k, zone in enumerate(run.rooms_named)}
@@ -719,18 +764,17 @@ def _room_rows(
             if room.temperature is None or room.target is None
             else room.target - room.temperature
         )
-        row = Row(
-            room.zone_id,
-            label,
-            (
-                Fact("emitter", emitters.get(room.zone_id), Unit.CODE),
-                Fact("deficit", deficit, Unit.DIFFERENCE),
-                Fact("demand", None if room.demand is None else 100.0 * room.demand, Unit.PERCENT),
-                Fact("rise", rise, Unit.DIFFERENCE),
-                Fact("over", window_of(room), Unit.DURATION),
-                Fact("status", status.value, Unit.CODE),
-            ),
+        told: tuple[Fact, ...] = (
+            Fact("emitter", emitters.get(room.zone_id), Unit.CODE),
+            Fact("deficit", deficit, Unit.DIFFERENCE),
+            Fact("demand", None if room.demand is None else 100.0 * room.demand, Unit.PERCENT),
+            Fact("rise", rise, Unit.DIFFERENCE),
+            Fact("over", window_of(room), Unit.DURATION),
+            Fact("status", status.value, Unit.CODE),
         )
+        if room.zone_id in quiet:  # I20.7: its thermometer quiet, and since how long
+            told += (Fact("last_measured", quiet[room.zone_id], Unit.DURATION),)
+        row = Row(room.zone_id, label, told)
         group = 0 if room.zone_id in named else 2 if status in _LEFT_OUT else 1
         rows.append(((group, named.get(room.zone_id, 0), label), row))
     return tuple(row for _key, row in sorted(rows, key=lambda item: item[0]))

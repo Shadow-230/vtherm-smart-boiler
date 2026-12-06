@@ -181,6 +181,13 @@ Read for the owner's decision of 2026-11-30, "we update according to the publica
 - World Health Organization (2018). *WHO Housing and health guidelines*, chapter 4 (NCBI Bookshelf
   NBK535294). Indoors at least 18 °C in the cold season, a strong recommendation; warmer for the
   old and the ill. *Read online (search extract).* The wall-thermostat warning below 18 °C.
+- ASHRAE Guideline 36, Addendum y (2021), §5.21.11: a fault condition must persist for its alarm
+  delay, 30 min by default, before an alarm, "to suppress false alarms"; the defaults lean towards
+  fewer false alarms. One cause per long burn: another replaces it once found for 30 min without
+  a break.
+- Siemens (2021). *Alarm management* white paper on ISA-18.2, p. 8: a chattering alarm goes back
+  and forth in a short time; an off-delay, its timer starting again when the alarm returns,
+  turns it into one. *Read online.* The hold on the long burn's cause is such an off-delay.
 
 ## The boiler diagnosis
 
