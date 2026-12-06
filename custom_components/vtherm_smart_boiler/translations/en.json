@@ -1859,6 +1859,45 @@
           }
         }
       },
+      "curve_water_now": {
+        "name": "Curve water now",
+        "state_attributes": {
+          "slope": {
+            "name": "Slope"
+          },
+          "shift": {
+            "name": "Shift"
+          },
+          "exponent": {
+            "name": "Bend (exponent)"
+          },
+          "lowest_water": {
+            "name": "Lowest water temperature"
+          },
+          "highest_water": {
+            "name": "Highest water temperature"
+          },
+          "outdoor": {
+            "name": "Outdoor temperature used"
+          },
+          "outdoor_source": {
+            "name": "Outdoor temperature from",
+            "state": {
+              "sensor": "Boiler's outdoor sensor",
+              "weather": "Weather",
+              "held": "Last reading held (no reading)",
+              "average_24h": "Last day's average (no reading)",
+              "cold_day": "Cold-day value (no reading)"
+            }
+          },
+          "drives_boiler": {
+            "name": "Drives the boiler (off: a preview only)"
+          },
+          "comfort_correction": {
+            "name": "Comfort correction (not in the value)"
+          }
+        }
+      },
       "features": {
         "name": "Features",
         "state_attributes": {

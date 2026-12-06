@@ -48,6 +48,11 @@ weighed the rules.
 6. The suggested lowest water renamed for what it is, and its card says why it proposes nothing.
 7. No repair issue for a quiet thermometer; its age is named where the plugin judges that room.
 8. `CLAUDE.md` stays as it is; the OTGW facts stay in the notes.
+9. (Added the same day.) In monitoring mode "Control flow setpoint" stays unknown — it shows only
+   what the device confirmed — and Control state's `target` is never filled with a preview,
+   since automations read it. To set the plugin's curve beside the one that drives the boiler
+   today, on one chart and without reading the entry's stored options, a new sensor shows the
+   curve's water now; `control_setpoint` does not change.
 
 Then, for every open value, the owner's rule: **as the scientific publications say** — where none
 gives a value, the plugin takes the user's own setting or does not judge, never a number of its own.
@@ -96,9 +101,11 @@ impact" from the runner's code.
 | **I20.6** ✅ | **Minimum flow temperature for mild weather**: the sensor "Suggested lowest water temperature" renamed in the makers' term (EN "Minimum flow temperature for mild weather", PL "Minimalna temperatura zasilania na łagodne dni"), its description saying what it is — the water below which the radiators cannot take the boiler's minimum — and the card saying why it proposes nothing now (no complete burns counted, signals missing, good enough). Existing entity IDs stay | the texts (EN, PL); the card in each state |
 | **I20.7** ✅ | **The quiet thermometer named where it matters.** I19.5's repair issue goes (an open one is deleted at the start); where the plugin judges a room — the long burn, rooms keep calling — the why names a thermometer whose last measurement is older than its thermostat's safety delay (VT's default where it has none), with its age | the issue gone; the why with a quiet room named; none for a fresh one |
 | **I20.8** ✅ | The user guide (EN, PL), `docs/en/specification/literature.md` (EN, PL) for the sources above, and the changelog under `[Unreleased]`, along the way | — |
+| **I20.9** ✅ | **Curve water now** (the owner's request and decision of 2026-12-06, decision 9): a new sensor (EN "Curve water now", PL "Woda z krzywej teraz") shows the water the plugin's curve gives at the outdoor temperature control uses now (Control state's `curve_outdoor_now`, I15.2), held between the lowest and the highest water by the function the Boiler page's curve takes its points from (`core/curve_view.py` `curve_water`) — no second curve. Where no lowest water is entered, nothing holds it up and its attribute is empty, never the 20 °C stand-in. Attributes: the slope, the shift, the bend, the lowest and highest water, the outdoor temperature used and its source, `drives_boiler` (false while control is off: a preview only) and the comfort correction beside the value, never in it; the ramp and a circuit's need are not in it either. Temperatures in Home Assistant's unit. It feeds nothing: not control, not `target`, no write. `control_setpoint` does not change; not with a relay | the value at the outdoor temperature used, control off; held at both limits; no lower clamp without a lowest water; °F; `drives_boiler` off and on with control; the outdoor temperature unknown or not a number, a curve that cannot be read, the correction not known: unknown or empty, never a crash; `control_setpoint` still unknown with control off |
 
 ## Order
 
 I20.1, I20.5 and I20.7 first (a wrong figure, missing entries, an issue to remove), then I20.3,
-I20.4, I20.2 (on I20.1's stops) and I20.6. All on one local branch, each step committed after the
-full checks; one pull request to `dev` at the end (the owner, 2026-12-06).
+I20.4, I20.2 (on I20.1's stops) and I20.6; I20.9, added the same day, last. All on one local
+branch, each step committed after the full checks; one pull request to `dev` at the end (the
+owner, 2026-12-06).

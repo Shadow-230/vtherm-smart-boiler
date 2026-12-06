@@ -36,6 +36,7 @@ DEVICE_CLASSES = {
     "verdict": SensorDeviceClass.ENUM,
     "control_state": SensorDeviceClass.ENUM,
     "control_setpoint": SensorDeviceClass.TEMPERATURE,
+    "curve_water_now": SensorDeviceClass.TEMPERATURE,
     "median_burn": SensorDeviceClass.DURATION,
     "burner_hours": SensorDeviceClass.DURATION,
     "heating_threshold": SensorDeviceClass.TEMPERATURE,

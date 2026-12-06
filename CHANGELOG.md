@@ -38,6 +38,13 @@ are GitHub pre-releases.
   (Landry et al. 2016). The band holding the temperature above which the house needs less than
   the boiler's smallest flame is marked (ASHRAE 103's balance point). The diagnosis card on the
   Boiler page shows them as a short table; the diagnostics download holds them too.
+- **A sensor "Curve water now".** It shows the water the plugin's curve gives now, at the outdoor
+  temperature the curve uses, held between the lowest and the highest water — with control off
+  too, so it can go on one chart beside the water the boiler runs on today. Its attributes give
+  the curve, its limits, the outdoor temperature used and its source, and the comfort correction
+  beside it; the correction, the ramp and a circuit's need are not in the value. While control is
+  off, "Drives the boiler" is off: the value is a preview only. "Control flow setpoint" does not
+  change: it still shows only what the boiler confirmed. Not with a relay.
 
 ### Changed
 

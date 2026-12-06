@@ -1,6 +1,7 @@
 """Sensors: boiler metrics, the boiler diagnosis, critical zones, the
 building model's heat loss and heating threshold, the lowest water temperature's suggestion, the
-features and what each lacks (the missing-data rule), and the state and setpoint of control.
+features and what each lacks (the missing-data rule), the state and setpoint of control, and the
+water the curve gives now (I20.9).
 
 Coded attributes stay codes, for automations; each list of codes — control's reasons, blockers
 and latch, the diagnosis's reasons — has a sibling ``<name>_text`` in Home Assistant's language
@@ -8,6 +9,7 @@ and latch, the diagnosis's reasons — has a sibling ``<name>_text`` in Home Ass
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
@@ -28,10 +30,13 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
-from .control_config import WritePath
+from .control import ControlStatus
+from .control_config import ControlOptions, WritePath, highest_water_temperature
 from .coordinator import MonitorData, SmartBoilerConfigEntry, SmartBoilerCoordinator
 from .core.building import measured_range
 from .core.controller import ControlMode
+from .core.curve import slope_of
+from .core.curve_view import curve_water
 from .core.diagnosis import Diagnosis, Reason
 from .core.lowest_water import SuggestionState
 from .core.monitor import MonitorSummary
@@ -591,6 +596,7 @@ async def async_setup_entry(
             # A relay sets no water temperature (R15).
             entities.append(ControlSetpointSensor(coordinator))
             entities.append(CurveOutdoorSensor(coordinator))  # I12.22
+            entities.append(CurveWaterNowSensor(coordinator))  # I20.9
     coordinator.expect_entities("sensor", entities)
     async_add_entities(entities)
 
@@ -1017,3 +1023,97 @@ class CurveOutdoorSensor(ControlEntity, SensorEntity):
             "mean_hours": status.outdoor_mean_hours,
         }
         return in_system_units(attributes, {"mean": ("°C", 1), "now": ("°C", 1)}, self.system)
+
+
+def _finite(value: float | None) -> float | None:
+    """A number to show; ``None`` where it is not known or not a finite number."""
+    return value if value is not None and math.isfinite(value) else None
+
+
+def curve_water_now(options: ControlOptions, outdoor: float | None) -> float | None:
+    """I20.9: the water the curve gives at ``outdoor`` — the outdoor temperature control uses
+    now — between the lowest and the highest water, by ``core.curve_view.curve_water``, as the
+    Boiler page draws the curve. Without a lowest water entered, nothing holds it up (never the
+    stand-in control waits on). Unknown where control sets no water (not configured, a relay) or
+    the outdoor temperature is not known."""
+    loop = options.loop.control
+    outdoor = _finite(outdoor)
+    if not options.configured or loop.on_off or outdoor is None:
+        return None
+    return curve_water(
+        loop.curve,
+        loop.limits,
+        loop.circuit_max,
+        loop.boiler_max,
+        outdoor,
+        lowest=not options.lowest_water_stand_in,
+    )
+
+
+def curve_water_attributes(
+    options: ControlOptions, status: ControlStatus, *, drives_boiler: bool
+) -> dict[str, Any]:
+    """I20.9: what the value rests on — the curve (slope, shift, bend), its limits, the outdoor
+    temperature used and its source —, whether it drives the boiler now, and the comfort
+    correction beside it, never in it; in °C and K."""
+    loop = options.loop.control
+    curve = options.configured and not loop.on_off
+    return {
+        "slope": round(slope_of(loop.curve), 2) if curve else None,
+        "shift": round(loop.curve.offset, 1) if curve else None,
+        "exponent": loop.curve.exponent if curve else None,
+        "lowest_water": (
+            loop.limits.hard_min if curve and not options.lowest_water_stand_in else None
+        ),
+        "highest_water": highest_water_temperature(loop) if curve else None,
+        "outdoor": _round(_finite(status.outdoor_effective), 1),
+        "outdoor_source": status.outdoor_source,
+        "drives_boiler": drives_boiler,
+        "comfort_correction": _round(_finite(status.correction), 2),
+    }
+
+
+# I20.9: the attributes holding a temperature or a difference, by unit and decimals.
+_CURVE_WATER_UNITS = {
+    "shift": ("K", 1),
+    "lowest_water": ("°C", 1),
+    "highest_water": ("°C", 1),
+    "outdoor": ("°C", 1),
+    "comfort_correction": ("K", 2),
+}
+
+
+class CurveWaterNowSensor(ControlEntity, SensorEntity):
+    """I20.9: the water the plugin's curve gives now, control on or off — set beside the water
+    the boiler runs on today, on one chart. With control off it is a preview only
+    (``drives_boiler`` false). Never what the boiler got ("Control flow setpoint" shows that),
+    never the comfort correction, the ramp or a circuit's need; it feeds nothing — not control,
+    not Control state's ``target``, no write.
+
+    The outdoor temperature and the comfort correction change at nearly every step: shown, not
+    recorded (P33). The curve, its limits, the source and ``drives_boiler`` change only with the
+    settings or the switch: recorded, so the history says which curve gave a value."""
+
+    _unrecorded_attributes = frozenset({"outdoor", "comfort_correction"})
+
+    _attr_device_class = SensorDeviceClass.TEMPERATURE
+    _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    def __init__(self, coordinator: SmartBoilerCoordinator) -> None:
+        super().__init__(coordinator, "curve_water_now")
+
+    @property
+    def native_value(self) -> float | None:
+        return _round(
+            curve_water_now(self.control.options, self.control.status.outdoor_effective), 1
+        )
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        status = self.control.status
+        # The curve drives the boiler only while control is on and holds it — not while another
+        # controller has it.
+        drives = status.enabled and self.control.controlling and not status.writes_stopped
+        attributes = curve_water_attributes(self.control.options, status, drives_boiler=drives)
+        return in_system_units(attributes, _CURVE_WATER_UNITS, self.system)

@@ -1859,6 +1859,45 @@
           }
         }
       },
+      "curve_water_now": {
+        "name": "Woda z krzywej teraz",
+        "state_attributes": {
+          "slope": {
+            "name": "Nachylenie"
+          },
+          "shift": {
+            "name": "Przesunięcie"
+          },
+          "exponent": {
+            "name": "Wygięcie (wykładnik)"
+          },
+          "lowest_water": {
+            "name": "Najniższa temperatura wody"
+          },
+          "highest_water": {
+            "name": "Najwyższa temperatura wody"
+          },
+          "outdoor": {
+            "name": "Użyta temperatura zewnętrzna"
+          },
+          "outdoor_source": {
+            "name": "Temperatura zewnętrzna z",
+            "state": {
+              "sensor": "Czujnik zewnętrzny kotła",
+              "weather": "Pogoda",
+              "held": "Ostatni odczyt trzymany (brak odczytu)",
+              "average_24h": "Średnia z ostatniej doby (brak odczytu)",
+              "cold_day": "Wartość na mroźny dzień (brak odczytu)"
+            }
+          },
+          "drives_boiler": {
+            "name": "Steruje kotłem (wyłączone: tylko podgląd)"
+          },
+          "comfort_correction": {
+            "name": "Korekta komfortu (poza wartością)"
+          }
+        }
+      },
       "features": {
         "name": "Funkcje",
         "state_attributes": {
