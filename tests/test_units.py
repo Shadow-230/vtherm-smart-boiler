@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from custom_components.vtherm_smart_boiler.core.signals import Signal
+from custom_components.vtherm_smart_boiler.core.signals import SIGNAL_SPECS, Signal, SignalKind
 from custom_components.vtherm_smart_boiler.units import (
     celsius_to,
     parse_binary,
@@ -287,3 +287,55 @@ def test_a_degree_as_a_text() -> None:
     assert format_difference(3.0, "°F") == "5.4 °F"
     assert format_difference(0.15, "°C", 2) == "0.15 °C"
     assert number_text(-0.01) == "0"
+
+
+# --- I19.10: every signal's plausible range at both bounds, as an entity's state ---------------
+
+# A unit each kind of signal is read in; none changes the number.
+_KIND_UNIT: dict[SignalKind, str | None] = {
+    SignalKind.TEMPERATURE: "°C",
+    SignalKind.TEMPERATURE_DIFFERENCE: "K",
+    SignalKind.PERCENT: "%",
+    SignalKind.PRESSURE: "bar",
+    SignalKind.COUNTER: None,
+    SignalKind.POWER: "W",
+}
+_MEASURED = [s for s, spec in SIGNAL_SPECS.items() if spec.kind is not SignalKind.BINARY]
+
+
+@pytest.mark.parametrize("signal", _MEASURED, ids=str)
+def test_a_state_on_a_bound_is_read_and_one_just_past_it_is_unknown(signal: Signal) -> None:
+    """Each signal read from an entity's state, the outdoor temperature among them: a state on
+    either bound gives its value, a tenth past it gives nothing — taken as unknown, never
+    clamped to the bound. The gas meter's 0 is unknown for its own reason
+    (``test_a_gas_meter_at_zero_is_unknown``)."""
+    spec = SIGNAL_SPECS[signal]
+    unit = _KIND_UNIT[spec.kind]
+    assert spec.low is not None
+    for value in (spec.low, spec.high):
+        if value is None or (signal is Signal.GAS_METER and value == 0.0):
+            continue
+        assert signal_value(signal, str(value), unit) == pytest.approx(value)
+    assert signal_value(signal, str(spec.low - 0.1), unit) is None
+    if spec.high is not None:
+        assert signal_value(signal, str(spec.high + 0.1), unit) is None
+
+
+@pytest.mark.parametrize("signal", _MEASURED, ids=str)
+@pytest.mark.parametrize(
+    "state", ["nan", "NaN", "inf", "-inf", "Infinity", float("nan"), float("inf")], ids=str
+)
+def test_a_state_of_nan_or_infinity_is_unknown(signal: Signal, state: object) -> None:
+    assert signal_value(signal, state, _KIND_UNIT[SIGNAL_SPECS[signal].kind]) is None
+
+
+@pytest.mark.parametrize(
+    ("state", "unit"),
+    [("80", "°C"), ("-80", "°C"), ("60.1", "°C"), ("-60.1", "°C"), ("176", "°F"), ("353.15", "K")],
+)
+def test_an_outdoor_reading_past_its_bounds_is_unknown_in_any_unit(state: str, unit: str) -> None:
+    """80 °C outside, however it is written, is a broken or sunlit sensor: unknown, so the curve
+    never reads it; 60 °C and −60 °C, the bounds, are still readings."""
+    assert signal_value(Signal.OUTDOOR, state, unit) is None
+    assert signal_value(Signal.OUTDOOR, "60", "°C") == 60.0
+    assert signal_value(Signal.OUTDOOR, "-60", "°C") == -60.0

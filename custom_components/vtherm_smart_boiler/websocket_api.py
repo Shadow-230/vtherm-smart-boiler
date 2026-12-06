@@ -717,6 +717,12 @@ async def ws_curve_save(
         if form.get("step_id") != PAGE_STEP or schema is None or not set(changes) <= offered:
             connection.send_error(msg["id"], NOT_AVAILABLE, "this cannot be changed now")
             return
+        # I19.10: "nan" passes a number box's bounds, and only the save's last check would stop
+        # it, as "finish in the settings" with nothing there to finish: refused by its field, as
+        # an infinite value is by the box.
+        if bad := next((key for key, value in changes.items() if not math.isfinite(value)), None):
+            connection.send_result(msg["id"], {"saved": False, "errors": {bad: "out_of_range"}})
+            return
         try:
             answer = await options.async_configure(flow_id, {**_form_values(schema), **changes})
         except InvalidData as err:  # outside a field's bounds, as the form's own number box
