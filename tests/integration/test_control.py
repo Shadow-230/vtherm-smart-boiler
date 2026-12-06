@@ -4206,6 +4206,41 @@ async def test_a_room_in_vts_safety_mode_does_not_raise_the_correction(rig: Rig)
     assert correction(rig) > 0.0
 
 
+async def test_a_saturated_room_reading_flat_still_counts_past_its_safety_delay(rig: Rig) -> None:
+    """I19.5, the owner's choice of 2026-12-06: a room flat below its setpoint on a fully open
+    valve — the water too cold for it — reads just like a frozen thermometer: a sensor that sends
+    only changes, VT's clock of its last measurement standing still. Past the thermostat's own
+    safety delay in VT (30 min) it is still counted: the critical zone, saturated, and the
+    comfort correction rising — it is the room that must raise the water. Only a warning names
+    it; a new reading clears it."""
+    entry = add_entry(rig, options(rig.zones, comfort_correction=True))
+    await set_up(rig, entry)
+    await rig.switch(True)
+    short_room(rig)
+    rig.zones.configure("living", safety_delay_min=30)
+    await rig.advance(20)  # measured since the plugin's start
+    living = rig.zones.thermostats["living"]
+    room = rig.zones.entities["living"]
+    living.measured = dt_util.utcnow()  # its reading stays flat from now on
+    assert rig.entry is not None
+    issue_id = f"thermometer_quiet_{rig.entry.entry_id}_{room}"
+    registry = ir.async_get(rig.hass)
+    await rig.advance(29 * 60, step=60)
+    assert registry.async_get_issue(DOMAIN, issue_id) is None
+    await rig.advance(2 * 60, step=60)
+    found = registry.async_get_issue(DOMAIN, issue_id)
+    assert found is not None
+    assert found.translation_placeholders == {"room": "fake living", "minutes": "30"}
+    await rig.advance(2 * 3600, step=60)
+    assert left_out(rig) == []
+    assert critical(rig).attributes["zone"] == room
+    assert critical(rig).attributes["saturated"]
+    assert correction(rig) > 0.0
+    living.measured = None  # VT measures it again
+    await rig.advance(60)
+    assert registry.async_get_issue(DOMAIN, issue_id) is None
+
+
 def critical(rig: Rig) -> State:
     return rig.state("sensor", "critical_zone_main")
 
@@ -11233,6 +11268,50 @@ async def test_a_circuit_run_by_other_automation_asks_through_its_entity(rig: Ri
     assert unknown is not None
     assert unknown.value is None
     assert [call for call in rig.gateway.calls if call[0] == "ch"][-1] == ("ch", False)
+
+
+async def test_a_circuit_asking_for_over_a_day_is_warned_and_still_heated_for(rig: Rig) -> None:
+    """I19.5: a circuit's request entity on for over 24 h without a break — an automation that
+    never turns it off. A warning names the circuit and its entity; control does not change —
+    heating stays on for it, the water at its need. Off once, the warning goes and heating
+    stops."""
+    rig.zones.set("living", hvac_action="idle", valve_open_percent=0, on_percent=0.0)
+    rig.hass.states.async_set(FLOOR_ASKS, "on", {"friendly_name": "Floor asks"})
+    floor = {
+        "id": "floor",
+        "name": "Floor",
+        "control": "separate",
+        "max_flow": 45,
+        "request_entity": FLOOR_ASKS,
+        "needed_temperature": 60,
+    }
+    entry_options = with_circuit(rig, {}) | {
+        "zones": [{"entity_id": rig.zones.entities["living"], "circuit": "main"}]
+    }
+    entry_options["circuits"].append(floor)
+    await set_up(rig, add_entry(rig, entry_options))
+    assert rig.entry is not None
+    issue_id = f"circuit_request_stuck_{rig.entry.entry_id}"
+    registry = ir.async_get(rig.hass)
+    await rig.switch(True)
+    rig.flame, rig.flow = True, 60.0  # the boiler heats for it
+    await rig.advance(23 * 3600, step=600)
+    assert registry.async_get_issue(DOMAIN, issue_id) is None
+    await rig.advance(3600 + 600, step=600)  # 24 h 10 min
+    found = registry.async_get_issue(DOMAIN, issue_id)
+    assert found is not None
+    assert found.translation_placeholders == {
+        "circuits": f"Floor: Floor asks ({FLOOR_ASKS})",
+        "hours": "24",
+    }
+    state = rig.state("sensor", "control_state")
+    assert state.state == "heating"  # control unchanged: it still heats for the circuit
+    assert "circuit_asks" in state.attributes["reasons"]
+    assert rig.gateway.setpoints()[-1] == 60.0
+    rig.hass.states.async_set(FLOOR_ASKS, "off", {"friendly_name": "Floor asks"})
+    await rig.advance(60)
+    assert registry.async_get_issue(DOMAIN, issue_id) is None
+    assert rig.state("sensor", "control_state").state == "idle"
 
 
 async def test_a_circuit_asking_while_control_runs_rises_to_its_need_exactly(rig: Rig) -> None:

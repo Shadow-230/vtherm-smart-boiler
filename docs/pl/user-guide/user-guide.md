@@ -448,7 +448,9 @@ siłowniki zaworów w pokojach i tak zamykają się 2–4 minuty (wartość tymc
   niego, bez względu na kocioł centralny VT — jego mieszacz potrzebuje wody. Gdy tej
   encji nie da się odczytać (niedostępna, nieznana), obieg o nic nie prosi (jego strefy dalej
   mogą), a stan sterowania pokazuje powód
-  `circuit_request_unknown`.
+  `circuit_request_unknown`. Gdy pokazuje włączenie bez przerwy od ponad 24 godzin, zgłoszenie
+  naprawy wymienia obieg i encję ([7.3](#73-strefy)): jakaś automatyzacja może nigdy jej nie
+  wyłączać. Wtyczka dalej grzeje dla tego obiegu.
 - **Co pokazuje wtyczka** (gdy sterowanie jest ustawione):
   - **Wezwanie do grzania** — włączone, gdy wtyczka wzywa kocioł do grzania (także dla ochrony
     przed mrozem VT, gdy VT o nią woła); wyłączone, gdy steruje kotłem i go nie wzywa, z powodem:
@@ -674,6 +676,16 @@ bezpieczeństwa, gdy termometr pokoju (czujnik ustawiony w VT) jest niedostępny
 oraz po starcie wtyczki, dopóki VT znowu nie zmierzy pokoju. Pokój dalej się liczy, gdy woła o
 ciepło. **Stan sterowania** podaje takie pokoje w atrybucie `room_sensor_lost_zones`; nie ma dla
 nich alarmu.
+
+**Termometr, który zamilkł.** Termometr może się zawiesić i nadal wyglądać na dostępny. Tryb
+bezpieczeństwa VT łapie to tylko w strefie, która włącza i wyłącza grzanie i chce co najmniej
+swojego minimum bezpieczeństwa. Dlatego gdy ostatni pomiar pokoju w VT jest starszy niż
+opóźnienie bezpieczeństwa tego termostatu w VT — twoje ustawienie, 60 minut, jeśli nie jest
+ustawione — zgłoszenie naprawy wymienia ten pokój ([7.3](#73-strefy)). Pokój nie jest pomijany:
+wiele czujników wysyła wartość tylko wtedy, gdy się zmienia, a pokój, który stoi poniżej nastawy
+przy w pełni otwartym zaworze — woda jest dla niego za chłodna — wygląda tak samo jak
+zawieszony. To właśnie ten pokój musi podnieść temperaturę wody. Zgłoszenie znika, gdy tylko VT
+dostanie nowy odczyt.
 
 ### 4.5 Ochrona przed mrozem
 
@@ -1035,7 +1047,11 @@ często wchodzi w tryb bezpieczny, ustaw dłuższe opóźnienie bezpieczeństwa 
 zaawansowanych tej strefy w VT albo wskaż VT atrybut `last_seen` czujnika, jeśli go ma. Przy
 dłuższym opóźnieniu czujnik, który naprawdę się zepsuł, zostanie zauważony później. Wtyczka nie
 zmienia tego ustawienia. Nadal liczy wezwanie strefy na ciepło, nie opiera się na jej temperaturze
-i podaje ją w atrybucie `room_sensor_lost_zones` encji **Stan sterowania**.
+i podaje ją w atrybucie `room_sensor_lost_zones` encji **Stan sterowania**. Wtyczka używa tego
+samego opóźnienia dla każdej strefy, w trybie bezpiecznym czy nie, ale tylko do ostrzeżenia: gdy
+ostatni pomiar w VT jest starszy, zgłoszenie naprawy wymienia pokój
+([4.4](#44-temperatura-wody)), a pokój dalej się liczy. Czujnik, który wysyła tylko zmiany, przy
+stałej temperaturze też je wywołuje; dłuższe opóźnienie albo `last_seen` je wycisza.
 
 ### 4.12 Strona „Kocioł” i karty
 
@@ -1802,6 +1818,8 @@ każdej roli.
 | Versatile Thermostat jest za stary dla wtyczki | starszy niż najstarsza wersja obsługiwana przez wtyczkę albo nie może załadować jej menedżera funkcji: VT nie może przekazać swoich termostatów. Zaktualizuj VT; do tego czasu sterowanie jest zablokowane |
 | Przeładuj raz Versatile Thermostat | przy pierwszej instalacji, gdy VT działa: uruchom ponownie Home Assistant albo przeładuj wpisy VT; do tego czasu wtyczka nie zna żadnego pokoju. Jego „Zatwierdź” sprawdza ponownie; zgłoszenie znika też samo, gdy tylko przyjdzie pierwszy termostat |
 | Kocioł centralny Versatile Thermostat pomija część termostatów | nigdy nie włączą kotła. Zaznacz w VT „Używane przez kocioł centralny” dla każdego, którego pokój grzeje ten kocioł; pominięty celowo (obejście) oznacz przez **Napraw** albo w formularzu jego obiegu (§4.10): dostaje wodę swojego obiegu, nigdy nie prosi o ciepło i nie jest już wymieniany, a ustawienia obiegu pozwalają to cofnąć. Termostat nadrzędny nad innymi termostatami VT nigdy nie jest wymieniany |
+| Termometr pokoju od dawna nie wysłał odczytu | ostatni pomiar pokoju w VT jest starszy niż opóźnienie bezpieczeństwa tego termostatu w VT (60 minut, jeśli nie jest ustawione). Może być w porządku: czujnik, który wysyła tylko zmiany, milczy, gdy temperatura pokoju jest stała. Może też być zawieszony, choć nadal wygląda na dostępny. Wtyczka niczego nie zmienia: pokój dalej się liczy ([4.4](#44-temperatura-wody)). Sprawdź czujnik; jeśli wysyła tylko zmiany, ustaw temu termostatowi dłuższe opóźnienie bezpieczeństwa w VT albo wskaż VT czujnik „ostatnio widziany” (last seen) tego czujnika. Zgłoszenie znika, gdy VT dostanie nowy odczyt |
+| Obieg prosi o ciepło od doby bez przerwy | encja **Obieg prosi o ciepło** jakiegoś obiegu pokazuje włączenie bez przerwy od ponad 24 godzin; czas, gdy była niedostępna, nie jest przerwą. Zgłoszenie wymienia każdy taki obieg i jego encję. Kocioł dalej grzeje dla tego obiegu: wtyczka niczego nie zmienia. To pewnie automatyzacja, która nigdy nie wyłącza tej encji, albo encja, która znaczy coś innego: sprawdź automatyzację albo wybierz inną encję w ustawieniach obiegu. Zgłoszenie znika, gdy encja pokaże wyłączenie |
 
 „3 warianty”: kocioł nie grzeje albo wrócił do własnego sterowania (swojego termostatu lub
 własnego regulatora pokojowego), albo wtyczka tylko monitoruje.

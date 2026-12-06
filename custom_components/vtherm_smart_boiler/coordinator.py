@@ -220,6 +220,7 @@ from .core.lowest_water import (
 from .core.metrics import CH_KINDS, cycle_advice_for
 from .core.monitor import MonitorOptions
 from .core.parameters import Estimate, ParameterKey, ParameterSet, Source
+from .core.quiet_thermometer import MINUTE, thermometer_quiet
 from .core.readings import BoilerSnapshot, ZoneState
 from .core.series import Series, known_duration
 from .core.signal_check import (
@@ -245,6 +246,7 @@ from .core.starts import (
 )
 from .core.stops import StopsLook, keep_calling_why, look_at_stops
 from .core.stuck_draw import STUCK_DRAW_S, DrawHistory, DrawSeen, judge_draw, still_warned
+from .core.stuck_request import STUCK_REQUEST_S, request_stuck
 from .core.supply import circuit_return, circuit_supply
 from .core.why import Why
 from .core.zone_call import VtThresholds, ZoneCallView, zone_call
@@ -254,6 +256,7 @@ from .forecasts import ForecastRecorder
 from .transport.entities import (
     EntityTransport,
     gateway_signals,
+    read_on_off,
     read_temperature,
     read_weather_temperature,
     reading_from_state,
@@ -317,6 +320,14 @@ LOWEST_WATER_ISSUE = "lowest_water_suggestion"
 # fixable, names the signal until it does the other thing once (``core.stuck_draw``).
 DHW_STUCK_ISSUE = "hot_water_signal_stuck"
 HEATING_STUCK_ISSUE = "heating_signal_stuck_off"
+# I19.5: a circuit's request entity read on for longer than ``STUCK_REQUEST_S`` without a break; a
+# warning, not fixable, names the circuits and their entities until each reads off once; control
+# is not changed (``core.stuck_request``).
+REQUEST_STUCK_ISSUE = "circuit_request_stuck"
+# I19.5: one warning per room whose last measurement in VT is older than its thermostat's safety
+# delay, ``thermometer_quiet_<entry>_<room>``, until VT measures it again; never a change to
+# control: the room still counts everywhere (``core.quiet_thermometer``).
+QUIET_THERMOMETER_ISSUE = "thermometer_quiet"
 # I13.5: the hot-water self-check's information issue, while the gas classed as hot water follows
 # the outdoor temperature (``core.dhw_check``).
 DHW_SPLIT_ISSUE = "dhw_split_suspect"
@@ -605,8 +616,11 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         self._fault_since: dict[Signal, float | None] = {}
         self._notices: dict[str, Notice] = {}
         self._notice_shown: dict[str, dict[str, str] | None] = {}
-        # I19.3: the stuck signals' warnings shown (live only: a restart judges afresh).
+        # I19.3 and I19.5: the stuck signals' and circuit requests' warnings shown (live only: a
+        # restart judges afresh, the runs' starts from the history).
         self._stuck_warned: dict[str, bool] = {}
+        # I19.5: the quiet thermometers' warnings shown, by room, with what each shows.
+        self._quiet_shown: dict[str, dict[str, str]] = {}
         self._analysing = False
         # A lasting failure of a periodic job is logged once, with its trace, and its end once.
         self._failing: set[str] = set()
@@ -799,8 +813,12 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             DHW_SPLIT_ISSUE,
             DHW_STUCK_ISSUE,
             HEATING_STUCK_ISSUE,
+            REQUEST_STUCK_ISSUE,
         ):
             ir.async_delete_issue(self.hass, DOMAIN, f"{key}_{self.config_entry.entry_id}")
+        for room in self._quiet_shown:
+            ir.async_delete_issue(self.hass, DOMAIN, self._quiet_issue_id(room))
+        self._quiet_shown = {}
         self._no_zone_issue = None
         self._not_counted = None
         self._wall_issue = self._lowest_water_issue = None
@@ -2191,6 +2209,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         snapshot = self.transport.snapshot(now)
         self._observe_rhythms(snapshot)
         self._warn_stuck_draws(snapshot)
+        self._warn_stuck_requests(now)
         health = check_signals(snapshot, self.freshness_limits())
         mapped = frozenset(config.signals)
         has_rates = self._has_rates()
@@ -2205,6 +2224,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         installation = config.installation.with_rooms(rooms)
         zone_states = {room: self.link.zone(room) for room in rooms}
         self.record_rooms(zone_states.values(), now)
+        self._warn_quiet_thermometers(zone_states, now)
         flame = snapshot.flag(Signal.FLAME, self._max_age(Signal.FLAME))
         self._follow_long_run(snapshot, zone_states, flame, now, installation)
         heats: dict[str, list[Heat]] = {room: [] for room in rooms}
@@ -2602,6 +2622,62 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             self._stuck_warned[key] = warned
             shown = {"entity": self._entity_name(entity), "hours": hours} if entity else None
             self._show_notice(key, warned, shown)
+
+    def _warn_stuck_requests(self, now: float) -> None:
+        """I19.5: one warning naming each circuit whose request entity has read on for longer
+        than ``STUCK_REQUEST_S`` without a break, with its entity — each kept until its entity
+        reads off once (``core.stuck_draw.still_warned``). The run's start comes from the
+        history; control does not change (``core.stuck_request``)."""
+        names = self.config.circuit_names
+        stuck: list[str] = []
+        for circuit, entity in self.config.circuit_request_entities.items():
+            key = f"{REQUEST_STUCK_ISSUE}.{circuit}"
+            reading = read_on_off(self.hass, entity)
+            history = self.history.circuits_asking.get(entity, Series())
+            warned = still_warned(
+                self._stuck_warned.get(key, False),
+                request_stuck(history, reading, now),
+                reading,
+                False,
+            )
+            self._stuck_warned[key] = warned
+            if warned:
+                stuck.append(f"{names.get(circuit, circuit)}: {self._entity_name(entity)}")
+        shown = {"circuits": "; ".join(stuck), "hours": f"{STUCK_REQUEST_S / HOUR:g}"}
+        self._show_notice(REQUEST_STUCK_ISSUE, bool(stuck), shown)
+
+    def _quiet_issue_id(self, room: str) -> str:
+        return f"{QUIET_THERMOMETER_ISSUE}_{self.config_entry.entry_id}_{room}"
+
+    def _warn_quiet_thermometers(self, zones: Mapping[str, ZoneState], now: float) -> None:
+        """I19.5: a warning per room whose last measurement in VT is older than its thermostat's
+        safety delay (``core.quiet_thermometer``), naming the room and the delay; gone once VT
+        measures it again or the room goes. It never changes control: a flat reading may be a
+        saturated room, the one that must raise the water, so the room still counts everywhere
+        (the owner's choice of 2026-12-06)."""
+        quiet: dict[str, dict[str, str]] = {}
+        for room, zone in zones.items():
+            delay = zone.safety_delay_s
+            if delay is not None and thermometer_quiet(
+                measured_at=zone.temperature_at, now=now, delay_s=delay
+            ):
+                quiet[room] = {"room": self.link.zone_name(room), "minutes": f"{delay / MINUTE:g}"}
+        for room in self._quiet_shown.keys() - quiet.keys():
+            ir.async_delete_issue(self.hass, DOMAIN, self._quiet_issue_id(room))
+        for room, shown in quiet.items():
+            if self._quiet_shown.get(room) == shown:
+                continue
+            ir.async_create_issue(
+                self.hass,
+                DOMAIN,
+                self._quiet_issue_id(room),
+                is_fixable=False,
+                is_persistent=False,
+                severity=ir.IssueSeverity.WARNING,
+                translation_key=QUIET_THERMOMETER_ISSUE,
+                translation_placeholders=shown,
+            )
+        self._quiet_shown = quiet
 
     def _current_alarms(
         self, snapshot: BoilerSnapshot, now: float, zones: list[ZoneState]

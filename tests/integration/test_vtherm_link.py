@@ -407,6 +407,34 @@ async def test_a_room_counts_only_once_vt_measured_it_after_the_plugins_start(
     stop()
 
 
+async def test_a_rooms_safety_delay_comes_from_vt_and_its_age_never_leaves_it_out(
+    hass: HomeAssistant, zones: FakeZones
+) -> None:
+    """I19.5: each room carries its thermostat's safety delay in VT (``safety_delay_min`` in its
+    ``entry_infos``, in minutes: its own setting over the central entry's), for the quiet
+    thermometer's warning; without one VT's default of 60 minutes stands, and so for a delay of
+    another type, negative or not a number. However old VT's last measurement, the room stays
+    trusted (the owner's choice of 2026-12-06); a thermostat VT has not handed over has none."""
+    living = zones.add("living", hvac_action="idle")
+    away = zones.add("bedroom", handed_over=False, hvac_action="idle")
+    link = VThermLink(hass)
+    stop = link.start((dt_util.utcnow() - timedelta(days=2)).timestamp())
+    thermostat = zones.thermostats["living"]
+    assert "safety_delay_min" not in thermostat.entry_infos
+    assert link.zone(living).safety_delay_s == 3600.0  # VT's default
+    zones.stand_in.entry_infos["safety_delay_min"] = 20  # VT's central entry's
+    assert link.zone(living).safety_delay_s == 1200.0
+    zones.configure("living", safety_delay_min=30)  # the thermostat's own, over the central one
+    assert link.zone(living).safety_delay_s == 1800.0
+    for wrong in ("30", True, -1, float("nan"), [30]):
+        zones.configure("living", safety_delay_min=wrong)
+        assert link.zone(living).safety_delay_s == 3600.0, wrong
+    thermostat.measured = dt_util.utcnow() - timedelta(days=1)  # quiet for a day
+    assert link.zone(living).room_sensor_lost is False
+    assert link.zone(away).safety_delay_s is None
+    stop()
+
+
 @pytest.mark.parametrize("source", ["sensor", "vt_event", "vt_off_reason", "none"])
 async def test_a_rooms_window_is_open_by_vt_or_by_its_sensor(
     hass: HomeAssistant, zones: FakeZones, source: str

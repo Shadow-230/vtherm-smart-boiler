@@ -47,7 +47,10 @@ is, writes that to the boiler and hands the boiler back on every exit.
   temperature and when VT measured it, the target, the mode, whether the zone heats and its
   device is on, and why VT keeps it off (the window only). From its `entry_infos`: its type,
   cycle and devices, whether VT's central boiler counts it, the room's thermometer and window
-  sensor, and VT's central boiler settings. From VT's calls on the manager: the zone counts as
+  sensor, its safety delay (`safety_delay_min`; a measurement older than that gives a warning
+  naming the room, `thermometer_quiet`, and never leaves the room out — a flat reading may be a
+  saturated room; I19.5, `core/quiet_thermometer.py`), and VT's central boiler settings. From
+  VT's calls on the manager: the zone counts as
   started from VT's first `refresh_state`, and its duty and valve opening are what VT's power
   hook last said VT applied. A zone whose thermostat VT has not handed over is not known; nothing
   of VT's climate entity stands in for it. The rooms' history is what it read, kept by the
@@ -334,7 +337,10 @@ whose mixer or pump something else drives asks for heat through its own entity o
 entity that cannot be read asks nothing and is named. While it asks, its need — an entity's
 reading first, else the value entered — is a lower bound of the water, nothing added
 (`core/limits.py`, `limit_flow`). A fixed valve sets none: the boiler follows its curve, the
-valve standing open while the water is at or below its setting.
+valve standing open while the water is at or below its setting. A request entity read on for
+over 24 h without a break (`core/stuck_request.py`, `STUCK_REQUEST_S`; an unknown stretch is no
+break, a reading off ends it, its start from the history) gives a warning naming the circuit and
+its entity (`circuit_request_stuck`) until it reads off once; control does not change.
 
 **Zone watch (`core/zone_watch.py`, `follow_zones`).** The recognition period after a start
 (at most 10 minutes), each zone's grace period, and the case where every zone is unknown.
