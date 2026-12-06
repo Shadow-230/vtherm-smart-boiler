@@ -908,8 +908,8 @@ class VThermLink:
 
     def _humidity(self, infos: Mapping[str, Any]) -> float | None:
         """The relative humidity, %, of the humidity sensor VT names for a room — the user's
-        device —, read from Home Assistant; ``None`` where VT names none or it reads no finite
-        number."""
+        device —, read from Home Assistant; ``None`` where VT names none or it reads no number
+        from 0 to 100 (a relative humidity cannot lie outside)."""
         entity_id = infos.get(HUMIDITY_SENSOR)
         if not isinstance(entity_id, str) or not entity_id:
             return None
@@ -920,7 +920,7 @@ class VThermLink:
             value = float(state.state)
         except ValueError:
             return None
-        return value if math.isfinite(value) else None
+        return value if math.isfinite(value) and 0.0 <= value <= 100.0 else None
 
     def _on_since(self, entity_id: object) -> float | None:
         """Since when a device of the user's that VT names for a room — its window sensor —

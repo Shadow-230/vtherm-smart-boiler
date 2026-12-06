@@ -485,7 +485,7 @@ async def test_a_rooms_humidity_from_the_sensor_vt_names(
     assert link.zone(living).humidity is None  # no state yet
     hass.states.async_set("sensor.living_humidity", "57.5")
     assert link.zone(living).humidity == 57.5
-    for unreadable in ("unavailable", "unknown", "nan", "wet"):
+    for unreadable in ("unavailable", "unknown", "nan", "inf", "wet", "-5", "100.5", "150"):
         hass.states.async_set("sensor.living_humidity", unreadable)
         assert link.zone(living).humidity is None, unreadable
     hass.states.async_set("sensor.living_humidity", "57.5")
