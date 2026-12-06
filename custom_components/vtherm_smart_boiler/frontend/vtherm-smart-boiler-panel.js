@@ -899,7 +899,8 @@ var Ve = {
 			breaks_band: "Outdoor",
 			breaks_burning: "Burning",
 			breaks_rest: "Rests",
-			breaks_cycling: "Out under a call",
+			breaks_cycling_rooms_short: "Out under a call, rooms short",
+			breaks_cycling_at_setpoint: "Out under a call, rooms at setpoint",
 			breaks_short_gap: "Short call gaps",
 			breaks_hot_water: "Hot water",
 			breaks_hours: "{value} h",
@@ -929,7 +930,8 @@ var Ve = {
 			why_load_often_below_min_power: "In the last days the boiler went out under a call mostly above that temperature. Fine while the rounds are long: here about {burn} each on average over the last {window} days.",
 			why_load_below_min_fast_cycles: "In the last days the boiler went out under a call mostly above that temperature, and the rounds are short: about {burn} each on average over the last {window} days, with frequent starts or much fuel lost to starts.",
 			why_load_below_min_room_control: "But in the last days most breaks came from the rooms' control: the rooms were warm, or the call paused within a control period. Not mild days.",
-			why_load_below_min_warm_water: "But in the last days the boiler mostly went out on its own while heat was asked, at or below that temperature, where it could match the house: the water is warmer than the rooms take. The heating curve may be set too high.",
+			why_load_below_min_warm_water: "But in the last days the boiler mostly went out on its own while heat was asked, the rooms at their setpoint, at or below that temperature, where it could match the house: the water is warmer than the rooms take. The heating curve may be set too high.",
+			why_load_below_min_cold_water: "But in the last days the boiler mostly went out on its own while heat was asked and a room was still short: the water is too cold for the boiler to run without breaks. At this water temperature the radiators cannot take the boiler's smallest flame. See the sensor Minimum flow temperature for mild weather.",
 			why_load_below_min_cause_unknown: "What ended the burns of the last days is not known: the call for heat was not kept, or no cause leads.",
 			why_load_below_min_large_boiler: "Its smallest output is {ratio} of what the house needs at {outdoor}: too large for mild days (from {large}).",
 			why_load_sometimes_below_min_power: "Sometimes: rarely below {limit}, often from {upper}.",
@@ -1048,7 +1050,7 @@ var Ve = {
 			about_alarm_circuit_too_hot: "A circuit's water is above its alarm temperature for its time.",
 			about_alarm_write_failed: "A write to the boiler did not go through; it is sent again every step.",
 			about_alarm_write_ignored: "The boiler never took a value control sent.",
-			about_alarm_outside_change: "Something else wrote to the boiler.",
+			about_alarm_outside_change: "Another device or automation wrote to the boiler.",
 			about_alarm_hand_back_failed: "The hand-back to the boiler is not confirmed.",
 			about_alarm_control_error: "An error in the plugin stopped control.",
 			about_alarm_boiler_link_lost: "The boiler's data is lost while control is on.",
@@ -1063,7 +1065,7 @@ var Ve = {
 			about_alarm_relay_unreachable: "The relay is out of reach.",
 			about_alarm_boiler_not_responding: "Heating is on, with no sign that the boiler heats.",
 			about_long_burn: "The burner ran for hours and the rooms did not warm.",
-			about_rooms_keep_calling: "The boiler ran for hours without a stop and the same rooms stayed below their setpoints.",
+			about_rooms_keep_calling: "A room called for hours and the boiler never rested.",
 			about_outdoor_sensor_problem: "The outdoor sensor is stuck or disagrees with the weather entity.",
 			settings: "Settings saved",
 			settings_page: "Settings saved from this page",
@@ -1682,7 +1684,8 @@ var Ve = {
 			breaks_band: "Na zewnątrz",
 			breaks_burning: "Palenie",
 			breaks_rest: "Odpoczynki",
-			breaks_cycling: "Zgasł przy wezwaniu",
+			breaks_cycling_rooms_short: "Zgasł przy wezwaniu, pomieszczenia niedogrzane",
+			breaks_cycling_at_setpoint: "Zgasł przy wezwaniu, pomieszczenia w nastawie",
 			breaks_short_gap: "Krótkie przerwy wezwania",
 			breaks_hot_water: "Ciepła woda",
 			breaks_hours: "{value} h",
@@ -1712,7 +1715,8 @@ var Ve = {
 			why_load_often_below_min_power: "W ostatnich dniach kocioł gasł przy wezwaniu głównie powyżej tej temperatury. To w porządku, dopóki palenia są długie: tu średnio około {burn} każde w ciągu ostatnich {window} dni.",
 			why_load_below_min_fast_cycles: "W ostatnich dniach kocioł gasł przy wezwaniu głównie powyżej tej temperatury, a palenia są krótkie: średnio około {burn} każde w ciągu ostatnich {window} dni, przy częstych startach albo dużej stracie paliwa na starty.",
 			why_load_below_min_room_control: "Ale w ostatnich dniach większość przerw dało sterowanie w pomieszczeniach: pomieszczenia były ciepłe albo wezwanie przerwało się w jednym okresie sterowania. To nie łagodne dni.",
-			why_load_below_min_warm_water: "Ale w ostatnich dniach kocioł gasł głównie sam, gdy ciepło było potrzebne, w tej temperaturze lub niżej, gdzie mógłby dopasować się do domu: woda jest cieplejsza, niż pomieszczenia odbierają. Krzywa grzewcza może być ustawiona za wysoko.",
+			why_load_below_min_warm_water: "Ale w ostatnich dniach kocioł gasł głównie sam, gdy ciepło było potrzebne, a pomieszczenia miały swoją nastawę, w tej temperaturze lub niżej, gdzie mógłby dopasować się do domu: woda jest cieplejsza, niż pomieszczenia odbierają. Krzywa grzewcza może być ustawiona za wysoko.",
+			why_load_below_min_cold_water: "Ale w ostatnich dniach kocioł gasł głównie sam, gdy ciepło było potrzebne, a któreś pomieszczenie było niedogrzane: woda jest za zimna, by kocioł pracował bez przerw. Przy tej temperaturze wody grzejniki nie odbiorą najmniejszego płomienia kotła. Zobacz czujnik Minimalna temperatura zasilania na łagodne dni.",
 			why_load_below_min_cause_unknown: "Nie wiadomo, co kończyło palenia w ostatnich dniach: wezwanie ciepła nie było zapisane albo żadna przyczyna nie przeważa.",
 			why_load_below_min_large_boiler: "Jego najmniejsza moc to {ratio} tego, czego dom potrzebuje przy {outdoor}: za duży na łagodne dni (od {large}).",
 			why_load_sometimes_below_min_power: "Czasem: rzadko poniżej {limit}, często od {upper}.",
@@ -1824,29 +1828,29 @@ var Ve = {
 			about_alarm_pressure_falling: "Ciśnienie wody spada od kilku dni, z poprawką na jej temperaturę.",
 			about_alarm_flue_gas_high: "Spaliny są gorętsze niż ustawiona granica.",
 			about_alarm_flue_gas_rising: "Spaliny są cieplejsze od powrotu bardziej niż kilka dni temu, przy podobnej mocy.",
-			about_alarm_frequent_starts: "Palnik startuje częściej niż jego granica.",
+			about_alarm_frequent_starts: "Palnik startuje częściej, niż pozwala granica.",
 			about_alarm_unstable_ignition: "Płomień gaśnie zaraz po zapłonie albo kocioł liczy nieudane starty.",
-			about_alarm_hysteresis_drift: "Pasmo histerezy c.o. kotła przesuwa się z czasem.",
+			about_alarm_hysteresis_drift: "Próg włączania i wyłączania kotła przesuwa się z czasem.",
 			about_alarm_low_flow: "Wszystkie zawory są zamknięte, a pompa pracuje.",
 			about_alarm_circuit_too_hot: "Woda w obiegu jest powyżej jego temperatury alarmowej przez jego czas.",
 			about_alarm_write_failed: "Zapis do kotła nie przeszedł; jest ponawiany co krok.",
 			about_alarm_write_ignored: "Kocioł nie przyjął wartości wysłanej przez sterowanie.",
-			about_alarm_outside_change: "Coś innego zapisało do kotła.",
+			about_alarm_outside_change: "Inne urządzenie lub automatyka zapisała coś do kotła.",
 			about_alarm_hand_back_failed: "Oddanie kotła nie jest potwierdzone.",
 			about_alarm_control_error: "Błąd we wtyczce zatrzymał sterowanie.",
 			about_alarm_boiler_link_lost: "Dane kotła zniknęły, gdy sterowanie jest włączone.",
 			about_alarm_correction_at_limit: "Korekta komfortu od godzin stoi na swojej granicy.",
 			about_alarm_outdoor_sensor_suspect: "Sterowanie pomija czujnik zewnętrzny: stoi w miejscu albo odbiega od pogody.",
 			about_alarm_monitor_failed: "Monitor wtyczki stale zawodzi; sterowanie oddało kocioł.",
-			about_alarm_handed_back_in_frost: "Sterowanie nie trzyma kotła, a w pomieszczeniu jest blisko zera.",
+			about_alarm_handed_back_in_frost: "Sterowanie nie trzyma kotła, a w pomieszczeniu grozi zamarznięcie.",
 			about_alarm_commands_lost: "Polecenia do kotła zginęły kilka razy w ciągu doby.",
-			about_alarm_confirmation_missing: "Kocioł nie pokazuje z powrotem nastawy.",
+			about_alarm_confirmation_missing: "Kocioł nie odsyła nastawy.",
 			about_alarm_no_zone_known: "Żadna strefa nie odpowiada: nic nie może wezwać ciepła.",
 			about_alarm_vt_decision_unknown: "Decyzja VT o grzaniu jest nieznana: nic nie może wezwać ciepła.",
 			about_alarm_relay_unreachable: "Przekaźnik jest poza zasięgiem.",
 			about_alarm_boiler_not_responding: "Grzanie jest włączone, a nie widać, by kocioł grzał.",
 			about_long_burn: "Palnik pali się od godzin, a pomieszczenia się nie nagrzewają.",
-			about_rooms_keep_calling: "Kocioł pracował godzinami bez przerwy, a te same pomieszczenia zostały poniżej nastaw.",
+			about_rooms_keep_calling: "Pokój wołał godzinami, a kocioł ani razu nie odpoczął.",
 			about_outdoor_sensor_problem: "Czujnik zewnętrzny stoi w miejscu albo odbiega od encji pogody.",
 			settings: "Zapisano ustawienia",
 			settings_page: "Zapisano ustawienia z tej strony",
@@ -4296,6 +4300,7 @@ var sr = [
 	load_below_min_large_boiler: "share",
 	load_below_min_room_control: "share",
 	load_below_min_warm_water: "share",
+	load_below_min_cold_water: "share",
 	load_below_min_cause_unknown: "share",
 	load_sometimes_below_min_power: "share",
 	load_rarely_below_min_power: "share"
@@ -4389,7 +4394,8 @@ function hr(e, t) {
 }
 var gr = [
 	"rest",
-	"cycling",
+	"cycling_rooms_short",
+	"cycling_at_setpoint",
 	"short_gap",
 	"hot_water",
 	"restart",
@@ -4405,7 +4411,8 @@ function _r(e) {
 		high: X(t.high),
 		burnHours: t.burn_h,
 		rest: n("rest"),
-		cycling: n("cycling"),
+		cyclingRoomsShort: n("cycling_rooms_short"),
+		cyclingAtSetpoint: n("cycling_at_setpoint"),
 		shortGap: n("short_gap"),
 		hotWater: n("hot_water"),
 		restart: n("restart"),
@@ -4416,7 +4423,7 @@ function _r(e) {
 function vr(e) {
 	let t = e?.attributes.breaks;
 	if (typeof t != "object" || !t) return null;
-	let n = t, r = Array.isArray(n.bands) ? n.bands.flatMap(_r) : [], i = (e) => e.burnHours + e.rest + e.cycling + e.shortGap + e.hotWater + e.restart + e.unknown;
+	let n = t, r = Array.isArray(n.bands) ? n.bands.flatMap(_r) : [], i = (e) => e.burnHours + e.rest + e.cyclingRoomsShort + e.cyclingAtSetpoint + e.shortGap + e.hotWater + e.restart + e.unknown;
 	if (!r.some((e) => i(e) > 0)) return null;
 	let a = X(n.span_h);
 	return {
@@ -9880,7 +9887,8 @@ var ns = "vtherm-smart-boiler-status", rs = [[
               <th scope="col">${this.t("checks.breaks_band")}</th>
               <th scope="col">${this.t("checks.breaks_burning")}</th>
               <th scope="col">${this.t("checks.breaks_rest")}</th>
-              <th scope="col">${this.t("checks.breaks_cycling")}</th>
+              <th scope="col">${this.t("checks.breaks_cycling_rooms_short")}</th>
+              <th scope="col">${this.t("checks.breaks_cycling_at_setpoint")}</th>
               <th scope="col">${this.t("checks.breaks_short_gap")}</th>
               <th scope="col">${this.t("checks.breaks_hot_water")}</th>
             </tr>
@@ -9890,7 +9898,8 @@ var ns = "vtherm-smart-boiler-status", rs = [[
                 <th scope="row">${yr(e, n)}${e.crossover ? " ◆" : ""}</th>
                 <td>${this.t("checks.breaks_hours", { value: this.number(e.burnHours, 1) })}</td>
                 <td>${r(e.rest)}</td>
-                <td>${r(e.cycling)}</td>
+                <td>${r(e.cyclingRoomsShort)}</td>
+                <td>${r(e.cyclingAtSetpoint)}</td>
                 <td>${r(e.shortGap)}</td>
                 <td>${r(e.hotWater)}</td>
               </tr>`)}
