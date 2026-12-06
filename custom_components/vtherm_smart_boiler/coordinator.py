@@ -232,7 +232,7 @@ from .core.plausibility import (
     indoor_warned,
     swap_warned,
 )
-from .core.quiet_thermometer import quiet_rooms
+from .core.quiet_thermometer import MINUTE, quiet_rooms
 from .core.readings import BoilerSnapshot, ZoneState
 from .core.series import Series, known_duration
 from .core.signal_check import (
