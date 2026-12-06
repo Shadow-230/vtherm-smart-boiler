@@ -678,6 +678,99 @@ async def test_a_save_with_no_run_left(rig: Rig, wish: bool) -> None:
     assert rig.gateway.calls[after:] == []
 
 
+async def test_off_saved_while_the_next_run_sets_up_is_that_runs(
+    rig: Rig, gates: list[asyncio.Event]
+) -> None:
+    """O1 (I17.3): "off" answered while a run ran, saved while the next run sets up — its
+    stores read, the hand-back the last run left owed under way with a slow gateway, the run
+    not yet reachable by the settings. That run starts off and takes nothing: the "off" skips
+    no run, and is not left for the one after it."""
+    from homeassistant.config_entries import ConfigEntryState
+    from homeassistant.exceptions import HomeAssistantError
+
+    await started(rig)
+    await set_control(rig, True)
+    await rig.advance(60)
+    assert ("setpoint", EXPECTED) in rig.gateway.calls
+    assert rig.entry is not None
+    entry = rig.entry
+    form = await mode_form(rig.hass, entry.entry_id)
+    options = rig.hass.config_entries.options
+    menu = await options.async_configure(form["flow_id"], {**shown(form), "control_on": False})
+    # The stop's hand-back does not get through: the next run makes it first, at its setup.
+    rig.gateway.release_error = lambda: HomeAssistantError("timed out")
+    assert await rig.hass.config_entries.async_unload(entry.entry_id)
+    await rig.hass.async_block_till_done()
+    rig.gateway.release_error = None
+    # Set up again with another slope: the last command is not given again (decision 3).
+    control = entry.options["control"]
+    curve = {**control["curve"], "slope": control["curve"]["slope"] + 0.1}
+    rig.hass.config_entries.async_update_entry(
+        entry, options={**entry.options, "control": {**control, "curve": curve}}
+    )
+    unloaded = len(rig.gateway.calls)
+    gate = asyncio.Event()
+    gates.append(gate)
+    rig.gateway.block_hand_back = gate
+    setting_up = rig.hass.async_create_task(rig.hass.config_entries.async_setup(entry.entry_id))
+    await turns(rig)
+    assert entry.state is ConfigEntryState.SETUP_IN_PROGRESS
+    assert rig.gateway.block_hand_back is None  # the owed hand-back waits for the gateway
+    assert getattr(entry, "runtime_data", None) is None
+    done = await options.async_configure(menu["flow_id"], {"next_step_id": "save"})
+    assert done["type"] is FlowResultType.CREATE_ENTRY
+    gate.set()
+    assert await setting_up
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    await rig.advance(600)
+    assert not control_on(rig)
+    assert store_wish(rig) is False
+    assert ("setpoint", EXPECTED) not in rig.gateway.calls[unloaded:]
+
+
+async def test_off_that_waited_out_the_reload_is_the_running_runs(rig: Rig) -> None:
+    """O1 (I17.3): "off" waits while a write of the control store holds the run; a reload
+    begins, its stop gives up on the write after its budget, and the next run starts with the
+    stored "on". Once the write ends, the "off" reaches the run that ended: the run now running
+    takes it, with its hand-back — it is not left for the run after it."""
+    from datetime import timedelta
+
+    from homeassistant.util import dt as dt_util
+    from pytest_homeassistant.common import async_fire_time_changed
+
+    from custom_components.vtherm_smart_boiler.control import STOP_BUDGET_S
+
+    await started(rig)
+    await set_control(rig, True)
+    await rig.advance(60)
+    assert rig.entry is not None
+    entry = rig.entry
+    unit = entry.runtime_data.control
+    async with unit._lock:  # a slow write of the control store
+        switching = rig.hass.async_create_task(unit.async_set_enabled(False))
+        await asyncio.sleep(0)
+        reloading = rig.hass.async_create_task(rig.hass.config_entries.async_reload(entry.entry_id))
+        await turns(rig)
+        assert unit.stopping
+        later = dt_util.utcnow() + timedelta(seconds=STOP_BUDGET_S)
+        async_fire_time_changed(rig.hass, later, fire_all=True)  # the stop's budget runs out
+        assert await reloading
+        assert entry.runtime_data.control is not unit
+    assert await switching is True
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    after = len(rig.gateway.calls)
+    await rig.advance(600)
+    assert not control_on(rig)
+    assert store_wish(rig) is False
+    assert ("setpoint", EXPECTED) not in rig.gateway.calls[after:]
+    # Switched on again in this run, the reload's run takes it: no "off" was left for it.
+    await set_control(rig, True)
+    assert await rig.hass.config_entries.async_reload(entry.entry_id)
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    await rig.advance(60)
+    assert control_on(rig)
+
+
 @pytest.mark.parametrize("by", ["settings", "action"])
 async def test_off_takes_back_an_on_kept_for_the_reload(
     rig: Rig, monkeypatch: pytest.MonkeyPatch, gates: list[asyncio.Event], by: str

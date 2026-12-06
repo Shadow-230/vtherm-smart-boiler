@@ -2200,6 +2200,11 @@ class ControlUnit:
             await self._coordinator.async_save_control_now()
             return True
 
+    def take_handed_wish(self, wish: bool) -> None:
+        """O1 (I17.3): a wish handed over while the setup ran, after the store was read: the
+        wish the setup gives back, as if the last run had stored it."""
+        self._stored_enabled = wish
+
     @property
     def wish(self) -> bool:
         """The user's wish as it stands: one kept for the reload's run (I11.1), else whether
@@ -2210,10 +2215,17 @@ class ControlUnit:
         """O1 (I17.3): control switched off while this run is ending — a reload or a stop under
         way, whose stop hands back what control held. The next run starts off: the wish is
         handed to it in memory — the control store's last write may land after the next run
-        has read it — and written to the store while it still takes writes."""
+        has read it — and written to the store while it still takes writes. Where the entry's
+        next run already runs — this "off" waited for the lock while the stop gave up on it and
+        the reload ended — that run takes it, as it takes any "off": never the run after it."""
         self._next_wish = False
-        self._coordinator.hand_over_wish(False)
+        running = getattr(self._coordinator.config_entry, "runtime_data", None)
+        later = None if running is self._coordinator else getattr(running, "control", None)
+        if later is None:
+            self._coordinator.hand_over_wish(False)
         await self._coordinator.async_save_control_now()
+        if later is not None:
+            await later.async_set_enabled(False)
 
     async def async_set_enabled(self, enabled: bool, now: float | None = None) -> bool:
         """Switch control on or off; switching off hands back at once. ``False`` where switching

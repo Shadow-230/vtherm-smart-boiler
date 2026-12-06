@@ -5317,6 +5317,9 @@ class SmartBoilerOptionsFlow(_ControlSteps, OptionsFlow):
         await async_import_module(self.hass, f"{__package__}.coordinator")
         from .coordinator import hand_over_wish
 
+        if (unit := self._control_unit()) is not None:
+            await unit.async_set_enabled(False)  # a run became reachable while the import waited
+            return
         hand_over_wish(self.hass, self.config_entry.entry_id, False)
 
     async def async_step_control_blocked(

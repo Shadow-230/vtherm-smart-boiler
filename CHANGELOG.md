@@ -161,6 +161,13 @@ are GitHub pre-releases.
   Analyses tabs could not be drawn, the Journal showed an empty list, and the page or a card could
   fail as a whole. Each now says **the answer is incomplete: the page and the plugin may be of
   different versions; reload the page**.
+- **"Control on" switched off during a restart of the plugin is no longer skipped.** Saved in the
+  settings while the plugin was starting again — its stored state already read, a slow gateway
+  still taking the hand-back owed — the "off" went to the start after it: the plugin came back
+  with control on and took the boiler until its next restart, which then started off. The same
+  happened to an "off" that waited for a slow write of the plugin's state while a restart began
+  and ended. Either way, the run that comes up now starts off, or switches off at once with its
+  hand-back.
 - **A hot-water entity can no longer be one that control uses, whichever form comes first.** The
   settings refused one of your hot-water entities only when **Hot water** was filled in after
   control. In the other order, the heating setpoint, the heating switch or the external-control

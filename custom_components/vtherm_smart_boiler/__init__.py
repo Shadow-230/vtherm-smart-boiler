@@ -149,6 +149,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry) 
         for unit in _units(coordinator):
             await unit.async_start()
         entry.runtime_data = coordinator
+        # O1 (I17.3): from here an "off" reaches this run; one handed over since its stores were
+        # read is taken now, before anything can wait — never left for the run after it.
+        coordinator.take_handed_wish()
         await coordinator.async_load_texts()  # the coded lists' texts (P-39)
         forwarded = True  # before: a forward that fails part-way leaves platforms set up
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
