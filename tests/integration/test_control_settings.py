@@ -730,6 +730,46 @@ async def test_off_saved_while_the_next_run_sets_up_is_that_runs(
     assert ("setpoint", EXPECTED) not in rig.gateway.calls[unloaded:]
 
 
+async def test_off_handed_over_reaches_a_run_set_up_while_the_flow_imported(rig: Rig) -> None:
+    """O1 (I17.3): "off" saved with no run to take it — the entry between two runs. While the
+    settings import what hands it over, the next run comes up with the stored "on": the "off"
+    goes to that run, which switches off with its hand-back, not to the run after it."""
+    from homeassistant.helpers import importlib as ha_importlib
+
+    await started(rig)
+    await set_control(rig, True)
+    await rig.advance(60)
+    assert rig.entry is not None
+    entry = rig.entry
+    form = await mode_form(rig.hass, entry.entry_id)
+    options = rig.hass.config_entries.options
+    menu = await options.async_configure(form["flow_id"], {**shown(form), "control_on": False})
+    assert await rig.hass.config_entries.async_unload(entry.entry_id)
+    await rig.hass.async_block_till_done()
+    real = ha_importlib.async_import_module
+    set_up: list[bool] = []
+
+    async def importing(hass: HomeAssistant, name: str) -> Any:
+        if name.endswith(".coordinator") and not set_up:
+            set_up.append(False)  # the setup's own import of it passes
+            set_up[0] = await hass.config_entries.async_setup(entry.entry_id)
+            await hass.async_block_till_done()
+            assert entry.runtime_data.control.enabled  # the stored "on"
+        return await real(hass, name)
+
+    ha_importlib.async_import_module = importing  # type: ignore[assignment]
+    try:
+        done = await options.async_configure(menu["flow_id"], {"next_step_id": "save"})
+    finally:
+        ha_importlib.async_import_module = real  # type: ignore[assignment]
+    assert set_up == [True]
+    assert done["type"] is FlowResultType.CREATE_ENTRY
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    await rig.advance(600)
+    assert not control_on(rig)
+    assert store_wish(rig) is False
+
+
 async def test_off_that_waited_out_the_reload_is_the_running_runs(rig: Rig) -> None:
     """O1 (I17.3): "off" waits while a write of the control store holds the run; a reload
     begins, its stop gives up on the write after its budget, and the next run starts with the
