@@ -1080,6 +1080,11 @@ sidebar and what each person sees in it are Home Assistant's own (the table abov
 Assistant's own **Dashboards** page (Settings → Dashboards) cannot list this page: it lists only the
 dashboards you made, never a page an integration adds.
 
+**The page's name in the sidebar** follows Home Assistant's language (Settings → System → General
+→ Language), not your profile's. Home Assistant shows the name an integration gives its page as it
+is, the same for every user. When that language changes, the name changes at once, with no
+reload. The page itself follows your profile's language.
+
 **Your own dashboard from the cards.** If you want another name, icon or place, build a
 dashboard from the plugin's cards:
 
@@ -1159,8 +1164,9 @@ rooms, and no thermostat's temperature or target; those are on VT's own page —
 entity is not picked in the settings is not shown. An unknown value is a gap, never the last one
 carried on. The Overview's chart and modulation, over the time range picked, and the curve's
 last 7 days come from Home Assistant's recorder (10 days by default). The page follows your
-profile's language (English and Polish; other languages show English) and the light or dark
-theme, and it works on a phone. Times follow your profile's time zone setting. The days the plugin
+profile's language (English and Polish; other languages show English; its name in the sidebar
+follows Home Assistant's language, above) and the light or dark theme, and it works on a phone.
+Times follow your profile's time zone setting. The days the plugin
 counts, and the starts by hour, are days in Home Assistant's time zone; where your profile's zone
 differs, **Analyses** says so.
 

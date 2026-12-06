@@ -136,7 +136,10 @@ docs/                                     the documentation, one folder per lang
   `custom_components/vtherm_smart_boiler/frontend/`, with the licenses of the packages bundled
   into it. Those files are committed, so HACS installs them; CI builds them again and fails where
   they differ. The page's texts live there too (`frontend/translations/`, English the source):
-  the page reads them, and `panel.py` takes the sidebar title from them. What the plugin's
+  the page reads them, and `panel.py` takes the sidebar title from them, in Home Assistant's
+  language — Home Assistant's frontend shows a custom page's title as given, so it cannot follow
+  each user's profile; on `core_config_updated` naming the language, while the page is shown,
+  `panel.py` registers it again under the new title (the listener goes at the unload). What the plugin's
   entities already say — the alarms' and the signals' names, the diagnosis's reasons, where a
   building value comes from — the page takes from the plugin's own translations
   (`translations/`), which Home Assistant hands it in the user's language

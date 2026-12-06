@@ -85,6 +85,12 @@ are GitHub pre-releases.
 - **The Signals card names the two ignition counts in words.** It showed the raw keys
   `failed_ignitions` and `flame_losses`; it now shows "Unsuccessful burner starts (count)" and
   "Flame signal too low (count)", as the settings name them.
+- **The Boiler page's name in the sidebar follows Home Assistant's language at once.** It was
+  set only when the plugin started, so after a change of Home Assistant's language (Settings →
+  System → General) it kept the old one until a restart. It now changes at once, with no reload.
+  It follows Home Assistant's language, not each user's profile: Home Assistant shows the name an
+  integration gives its page as it is, the same for everyone. The page itself follows your
+  profile's language, as before.
 - **"Since the boiler last stopped" counts only a real rest.** A stop was any flame-off of 30
   minutes or more, whatever its cause — a value with no source. Now a stop is the boiler resting:
   the flame off while nothing asks for heat (VT's call off, or the heating setpoint no warmer

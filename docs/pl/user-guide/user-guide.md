@@ -1142,6 +1142,11 @@ bocznym i to, co każdy w nim widzi, należą do Home Assistanta (tabela wyżej)
 w ustawieniach Home Assistanta (Ustawienia → Pulpity) nie może pokazać tej strony: pokazuje tylko
 pulpity, które zrobisz, nigdy strony dodanej przez integrację.
 
+**Nazwa strony w menu bocznym** idzie za językiem Home Assistanta (Ustawienia → System → Ogólne
+→ Język), nie za językiem twojego profilu. Home Assistant pokazuje nazwę, którą integracja daje
+swojej stronie, tak jak jest, taką samą dla każdego. Gdy ten język się zmieni, nazwa zmienia się
+od razu, bez przeładowania. Sama strona używa języka twojego profilu.
+
 **Własny pulpit z kart.** Jeśli chcesz inną nazwę, ikonę albo miejsce, zbuduj pulpit z kart
 wtyczki:
 
@@ -1222,7 +1227,8 @@ termostatów; są na własnej stronie VT — nazwy wołających pokoi pochodzą 
 strona nie pokazuje. Nieznana wartość to luka, nigdy ostatnia znana przeniesiona dalej. Wykres i
 modulacja na karcie Przegląd, w wybranym zakresie czasu, oraz ostatnie 7 dni krzywej pochodzą z
 recordera Home Assistanta (domyślnie 10 dni). Strona używa języka twojego profilu
-(angielski i polski; inne języki widzą angielski) oraz jasnego albo ciemnego motywu i działa na
+(angielski i polski; inne języki widzą angielski; jej nazwa w menu bocznym idzie za językiem Home
+Assistanta, wyżej) oraz jasnego albo ciemnego motywu i działa na
 telefonie. Godziny idą za ustawieniem strefy czasowej w twoim profilu. Dni liczone przez wtyczkę
 i starty według godzin to dni w strefie czasowej Home Assistanta; gdy strefa profilu jest inna,
 zakładka **Analizy** o tym mówi.
