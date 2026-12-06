@@ -545,7 +545,7 @@
       },
       "mode": {
         "title": "Tryb sterowania",
-        "description": "{now}Co wtyczka robi z kotłem: pełne sterowanie, wł./wył. albo samo monitorowanie. Wybór trybu niczego nie włącza: robi to pole „Sterowanie włączone”, widoczne tu, gdy sterowanie jest ustawione.",
+        "description": "{now}Co wtyczka robi z kotłem: pełne sterowanie, wł./wył. albo samo monitorowanie. Wybór trybu niczego nie włącza: robi to pole „Sterowanie włączone”, widoczne tu, gdy sterowanie jest ustawione.{waits}",
         "data": {
           "control_on": "Sterowanie włączone",
           "control_mode": "Tryb sterowania",
@@ -1192,6 +1192,11 @@
         "read_back_is_gateway_echo": "Bramka pokazuje nastawę, którą wysyła do kotła, a nie to, czy kocioł ją przyjął.",
         "low_setpoint_leaves_ch_enabled": "Na ESP niska nastawa zostawia grzanie włączone: grzanie wyłącza jego przełącznik grzania.",
         "setpoint_only_below_panel_setting": "Kocioł przyjmuje nastawę z EMS-ESP tylko poniżej temperatury zasilania ustawionej na jego własnym panelu. Ustaw ją na panelu co najmniej tak wysoko, jak najcieplejsza woda, o którą może prosić sterowanie."
+      }
+    },
+    "mode_note": {
+      "options": {
+        "waits_for_device_file": "Sterowanie czeka na plik urządzenia: żaden sprawdzony plik urządzenia wtyczki nie opisuje Twojego połączenia, więc sterowanie nie działa. Twój tryb zostaje zapisany: gdy aktualizacja wtyczki naprawi plik, sterowanie wróci tak, jak je zostawiono."
       }
     },
     "menu_state": {

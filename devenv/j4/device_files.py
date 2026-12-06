@@ -27,15 +27,17 @@ import asyncio
 import shlex
 import sys
 import time
+from typing import NamedTuple
 
 sys.path.insert(0, __file__.rsplit("/", 1)[0])
 import lib
 from run import CONTROL_ON, SCENARIOS, NotRun, Run, in_order, main
 from tank import restart_clean
-from walk import FLOW, save_options
+from walk import FLOW, save_options, shown
 
 CONTROL_MODE = "control_mode"
 FULL, MONITOR = "full", "monitor"
+WAITS = "waits"  # "Control mode"'s note that control waits for the device file
 PLUGIN_DIR = "custom_components/vtherm_smart_boiler"
 FILE = "otgw.yaml"
 DEVICE_FILE = f"{PLUGIN_DIR}/device_templates/{FILE}"
@@ -118,7 +120,8 @@ def _after_last_start(kinds: list[str]) -> list[str]:
 
 async def _broken_read(r: Run, t: float, back: float) -> None:
     """After the restart on the broken file: the issue, monitoring only, the boiler given back
-    at the stop and not taken again, "Control on" refused."""
+    at the stop and not taken again; "Control mode" keeps full control, waiting for the file,
+    and a save keeps it while nothing is taken."""
 
     async def told() -> bool:
         return await _issue(r) is not None
@@ -126,12 +129,12 @@ async def _broken_read(r: Run, t: float, back: float) -> None:
     await r.ha.until(told, ISSUE_WITHIN_S, 5)
     await r.ha.wait(SETTLE_S)
     issue = await _issue(r)
-    shown = (issue or {}).get("translation_placeholders") or {}
+    named = (issue or {}).get("translation_placeholders") or {}
     r.check(
         issue is not None
-        and shown.get("file") == FILE
-        and ADDED_FIELD in str(shown.get("problem")),
-        f"the repair issue names the file and its problem: {shown or None}",
+        and named.get("file") == FILE
+        and ADDED_FIELD in str(named.get("problem")),
+        f"the repair issue names the file and its problem: {named or None}",
     )
     blockers = await _blockers(r)
     r.check(BLOCKER in blockers, f"the connection monitors only: blockers {blockers}")
@@ -146,9 +149,10 @@ async def _broken_read(r: Run, t: float, back: float) -> None:
     written = r.cmds(back)
     r.check(not written, f"nothing written to the gateway since the start: {written}")
     r.note(f"control {await r.s('control')}, control state {await r.s('control_state')}")
-    # "Control on" with full control, as a user answers "Control mode": the file's route gives
-    # no control, so the form offers monitoring only and refuses full control; nothing saved.
-    modes = await modes_offered(r)
+    # "Control mode" as a user finds it, then saved with "Control on" and full control: the
+    # stored mode waits for the file — shown beside monitoring only, with the note that control
+    # waits for the device file —, so the save keeps it; the blocker keeps control off.
+    form = await mode_shown(r)
     entry = await r.ha.entry("vtherm_smart_boiler")
     d = await save_options(
         r.ha.rest,
@@ -160,20 +164,25 @@ async def _broken_read(r: Run, t: float, back: float) -> None:
     )
     errors = d.get("errors") or {}
     r.check(
-        modes == [MONITOR] and CONTROL_MODE in errors,
-        f'"Control on" refused: "Control mode" offers {modes}; full control answered: {errors}',
+        form is not None
+        and form.modes == [FULL, MONITOR]
+        and form.shows == FULL
+        and bool(form.note)
+        and not errors,
+        f'"Control mode" keeps full control, waiting for the file: {_seen(form)}; saved with'
+        f' "Control on": {errors or "yes"}',
     )
     t_on = time.time()
     await r.ha.wait(HELD_S)
     r.check(
         not await r.override() and not r.cmds(t_on),
-        f"nothing taken after the refusal: {r.cmds(t_on)}",
+        f"nothing taken after the save: {r.cmds(t_on)}",
     )
 
 
 async def _good_read(r: Run) -> None:
-    """After the restart on the good file: the issue gone, control back as it was left — on —,
-    and switched off and on again, taken."""
+    """After the restart on the good file: the issue gone, control back as it was left — on,
+    with the full control the broken run's save kept —, and switched off and on again, taken."""
 
     async def gone() -> bool:
         return not await _file_issues(r)
@@ -188,8 +197,11 @@ async def _good_read(r: Run) -> None:
     r.check(BLOCKER not in blockers, f"no device-file blocker: {blockers}")
     await r.ha.until(held, ISSUE_WITHIN_S, 5)
     r.check(await r.override(), "control back as it was left: the boiler held")
-    modes = await modes_offered(r)
-    r.check(modes is not None and FULL in modes, f'"Control mode" offers full control: {modes}')
+    form = await mode_shown(r)
+    r.check(
+        form is not None and FULL in form.modes and form.shows == FULL and not form.note,
+        f'"Control mode" offers and shows full control, without the note: {_seen(form)}',
+    )
     await r.switch(False)
     await r.ha.wait(10)
     d = await r.switch(True, refusal_ok=True)
@@ -198,9 +210,18 @@ async def _good_read(r: Run) -> None:
     r.check(await r.override(), "control holds the boiler again")
 
 
-async def modes_offered(r: Run) -> list[str] | None:
-    """The control modes "Control mode" offers, as a user opens it: the options opened, the
-    item's form read, the flow closed — nothing saved. ``None`` where it shows no such form."""
+class ModeForm(NamedTuple):
+    """What "Control mode" shows a user: the modes it offers, the one it shows, and the note
+    that control waits for the device file (empty where it has none)."""
+
+    modes: list[str]
+    shows: str | None
+    note: str
+
+
+async def mode_shown(r: Run) -> ModeForm | None:
+    """What "Control mode" shows as a user opens it: the options opened, the item's form read,
+    the flow closed — nothing saved. ``None`` where it shows no such form."""
     entry = await r.ha.entry("vtherm_smart_boiler")
     _status, d = await r.ha.rest(
         "POST", FLOW, {"handler": entry["entry_id"], "show_advanced_options": True}
@@ -215,9 +236,18 @@ async def modes_offered(r: Run) -> list[str] | None:
         options = ((field.get("selector") or {}).get("select") or {}).get("options")
         if not isinstance(options, list):
             return None
-        return [str(o.get("value")) if isinstance(o, dict) else str(o) for o in options]
+        modes = [str(o.get("value")) if isinstance(o, dict) else str(o) for o in options]
+        shows = shown(d).get(CONTROL_MODE)
+        note = str((d.get("description_placeholders") or {}).get(WAITS) or "").strip()
+        return ModeForm(modes, None if shows is None else str(shows), note)
     finally:
         await r.ha.rest("DELETE", path, None)
+
+
+def _seen(form: ModeForm | None) -> str:
+    if form is None:
+        return "no such form"
+    return f"offers {form.modes}, shows {form.shows}, the note {'shown' if form.note else 'none'}"
 
 
 async def X1(r: Run):
@@ -225,7 +255,8 @@ async def X1(r: Run):
     while control holds the boiler, and Home Assistant restarted cleanly — the device files are
     read once per run (I19.8). The repair issue names the file; the connection monitors only
     (the blocker device_file_not_checked); the boiler handed back at the stop and not taken
-    again; "Control on" refused — "Control mode" offers monitoring only. The good file back and
+    again; "Control mode" keeps full control, waiting for the file — shown beside monitoring
+    only, with its note —, and a save keeps it while nothing is taken. The good file back and
     Home Assistant restarted again: the issue gone, control back as left, and switched off and
     on again it takes the boiler. The good file always back at the end, and a restart on it
     where the broken one was read"""

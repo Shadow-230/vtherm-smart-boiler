@@ -861,6 +861,8 @@ def _flow_fields() -> tuple[dict[str, set[str]], dict[str, set[str]]]:
     selectors.setdefault(flow.MENU_STATE, set()).update(
         ("left", "fix", "ready", "ready_later", "changed", "unchanged", "left_since_setup")
     )
+    # T4: "Control mode"'s note where the stored mode waits for the connection's device file.
+    selectors.setdefault(flow.MODE_NOTE, set()).add(flow.WAITS_FOR_DEVICE_FILE)
     return fields, selectors
 
 

@@ -123,6 +123,7 @@ from .control_config import (
     INTERFACE_CONTROL_KEYS,
     MODULATION_CAP_ENTITY,
     MQTT_TOPIC_KEYS,
+    NO_CONTROL_MODES,
     PATH_TOPOLOGIES,
     READ_BACK_IN_ANOTHER_ROLE,
     READ_BACK_PATHS,
@@ -148,6 +149,7 @@ from .control_config import (
     WritePath,
     boiler_class_for,
     config_blockers,
+    connection_abilities,
     connection_fixed_write_types,
     connection_form,
     connection_modes,
@@ -563,6 +565,11 @@ CONNECTION_STEP_KEYS = (CONNECTION, HEAT_SOURCE, BOILER_TYPE)
 PANEL_BOILER_KEYS = ("class", "dhw", "condensing", TECHNOLOGY)
 # What the mode panel asks (I8, decision D1): a stored value of it is fixed there.
 MODE_STEP_SUBJECTS = (CONTROL_MODE,)
+# T4: the mode panel's note where the stored mode waits for the connection's device file — its
+# placeholder, and its text in the translations' selectors.
+WAITS = "waits"
+MODE_NOTE = "mode_note"
+WAITS_FOR_DEVICE_FILE = "waits_for_device_file"
 OFF_SETPOINT = "off_setpoint"
 
 
@@ -647,19 +654,36 @@ def connection_schema(
     return vol.Schema(fields)
 
 
+def mode_waiting(options: Mapping[str, Any]) -> ControlMode | None:
+    """The stored mode that waits for the connection's device file (T4): no checked file gives
+    the stored connection — its file broken or missing until a plugin update — and the mode
+    stored with it controls. The mode panel keeps it, so a save that does not change it keeps
+    it; the blocker ``device_file_not_checked`` keeps control off until the file is checked
+    again, then control comes back as stored. ``None`` otherwise."""
+    connection = stored_connection(options)
+    if connection is None or connection_abilities(connection) is not None:
+        return None
+    mode = _known(ControlMode, _stored_boiler(options).get(CONTROL_MODE))
+    return None if mode is None or mode in NO_CONTROL_MODES else mode
+
+
 def modes_offered(options: Mapping[str, Any]) -> list[str]:
     """The control modes the stored connection can do (decision 6), as its device file says —
-    monitoring only where no checked file gives it (T4); every mode for an entry made before the
-    question."""
+    monitoring only where no checked file gives it (T4), beside the stored mode that waits for
+    the file (``mode_waiting``); every mode for an entry made before the question."""
     connection = stored_connection(options)
     modes = connection_modes(connection) if connection is not None else tuple(ControlMode)
+    waiting = mode_waiting(options)
+    if waiting is not None:
+        modes = (waiting, *modes)
     return [mode.value for mode in modes]
 
 
 def _suggested_mode(options: Mapping[str, Any], modes: list[str]) -> Any:
-    """The stored mode where the connection can do it; for an entry made before the question,
-    the one its stored control section shows — a relay switches on and off, any other path
-    sets the water; else none — chosen on purpose (decision 6)."""
+    """The stored mode where the connection can do it, or where it waits for the connection's
+    device file (T4); for an entry made before the question, the one its stored control section
+    shows — a relay switches on and off, any other path sets the water; else none — chosen on
+    purpose (decision 6)."""
     boiler = _stored_boiler(options)
     if CONTROL_MODE in boiler:
         stored = boiler[CONTROL_MODE]
@@ -674,9 +698,10 @@ def _suggested_mode(options: Mapping[str, Any], modes: list[str]) -> Any:
 
 def mode_due(options: Mapping[str, Any]) -> bool:
     """Whether the mode is asked at once after the connection (I8, decision D1): none stored,
-    or one the connection cannot do. The heat source and the boiler type no longer change what
-    the mode panel asks (I15.4: the technology is the connection's, the hot-water priority the
-    hot water's)."""
+    or one the connection cannot do — a mode that waits for the connection's device file is
+    kept (``mode_waiting``). The heat source and the boiler type no longer change what the mode
+    panel asks (I15.4: the technology is the connection's, the hot-water priority the hot
+    water's)."""
     return _stored_boiler(options).get(CONTROL_MODE) not in modes_offered(options)
 
 
@@ -749,11 +774,12 @@ def apply_connection(options: dict[str, Any], user_input: dict[str, Any]) -> Non
     """The first panel's answers; the hot-water kind follows the boiler type, so a version
     without the type reads the entry the same. Topics of a connection no longer chosen go. The
     class follows the connection where the stored mode stays one it can do (I8, decision D1);
-    otherwise the mode, asked at once, sets it. I15.4: the technology is stored with
-    "condensing" beside it, which the monitor and a version without the question read; a boiler
-    that burns nothing does not condense and has none. One without hot water keeps no hot-water
-    priority. T11: a route kept as another name stays stored where the panel's answer is the
-    route it is shown as."""
+    otherwise the mode, asked at once, sets it — a mode stored with another connection is
+    dropped first where no checked file gives the new one (T4). I15.4: the technology is stored
+    with "condensing" beside it, which the monitor and a version without the question read; a
+    boiler that burns nothing does not condense and has none. One without hot water keeps no
+    hot-water priority. T11: a route kept as another name stays stored where the panel's answer
+    is the route it is shown as."""
     boiler = dict(_stored_boiler(options))
     for key in CONNECTION_STEP_KEYS:
         boiler[key] = user_input[key]
@@ -776,6 +802,11 @@ def apply_connection(options: dict[str, Any], user_input: dict[str, Any]) -> Non
     mode = _known(ControlMode, boiler.get(CONTROL_MODE))
     if mode is not None and mode in connection_modes(connection):
         _set_class(boiler, connection, mode)
+    elif mode is not None and connection != stored and connection_abilities(connection) is None:
+        # T4: a mode waits for a device file only for the connection it was stored with
+        # (``mode_waiting``); with another connection no checked file gives, it is asked again
+        # at once, monitoring only offered — never kept for a connection it was not chosen for.
+        del boiler[CONTROL_MODE]
     form = connection_form(connection)
     if form is not None:  # T5: where no checked file gives the connection, its topics stay
         kept = _topic_fields(form.setup_fields)
@@ -3852,10 +3883,7 @@ class _Steps:
             draft, self._mode_draft = self._mode_draft, dict(user_input)
             before = _fields_of(mode_schema(self.options, None, draft))
             if _fields_of(mode_schema(self.options, None, user_input)) - before:
-                return await self._async_form(
-                    step_id="mode",
-                    data_schema=mode_schema(self.options, self._control_on_shown(), user_input),
-                )
+                return await self._async_mode_form(user_input)
             errors = self._off_setpoint_errors(user_input)
             if not errors:
                 if CONTROL_ON in user_input:
@@ -3864,10 +3892,25 @@ class _Steps:
                 self._mode_due = False
                 self._mode_draft = None
                 return await self._after("mode")
+        return await self._async_mode_form(self._mode_draft, errors)
+
+    async def _async_mode_form(
+        self, answers: Mapping[str, Any] | None, errors: dict[str, str] | None = None
+    ) -> ConfigFlowResult:
+        """The mode's form with ``answers`` so far; where the stored mode waits for the
+        connection's device file (``mode_waiting``, T4), a note under its description says that
+        control waits for the file, in Home Assistant's language."""
+        note = ""
+        if mode_waiting(self.options) is not None:
+            hass: HomeAssistant = self.hass  # type: ignore[attr-defined]
+            texts = await async_get_translations(hass, hass.config.language, "selector", [DOMAIN])
+            key = f"component.{DOMAIN}.selector.{MODE_NOTE}.options.{WAITS_FOR_DEVICE_FILE}"
+            note = f"\n\n{texts.get(key, '')}"
         return await self._async_form(
             step_id="mode",
-            data_schema=mode_schema(self.options, self._control_on_shown(), self._mode_draft),
+            data_schema=mode_schema(self.options, self._control_on_shown(), answers),
             errors=errors,
+            description_placeholders={WAITS: note},
         )
 
     def _off_setpoint_errors(self, user_input: Mapping[str, Any]) -> dict[str, str]:

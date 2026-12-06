@@ -188,7 +188,7 @@ async def test_x1_fails_where_the_check_lets_the_broken_file_through(
         "the connection monitors only",
         "the boiler handed back at the stop and not taken again",
         "the simulator's gateway shows no override",
-        '"Control on" refused',
+        '"Control mode" keeps full control, waiting for the file',
     ):
         assert check in found, (check, found)
     assert (folder / "otgw.yaml").read_bytes() == (loader.FOLDER / "otgw.yaml").read_bytes()

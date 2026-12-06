@@ -545,7 +545,7 @@
       },
       "mode": {
         "title": "Control mode",
-        "description": "{now}What the plugin does with the boiler: full control, on/off, or monitoring only. Choosing a mode switches nothing on: “Control on” does, shown here once control is set up.",
+        "description": "{now}What the plugin does with the boiler: full control, on/off, or monitoring only. Choosing a mode switches nothing on: “Control on” does, shown here once control is set up.{waits}",
         "data": {
           "control_on": "Control on",
           "control_mode": "Control mode",
@@ -1192,6 +1192,11 @@
         "read_back_is_gateway_echo": "The gateway reports the setpoint it sends to the boiler, not whether the boiler accepted it.",
         "low_setpoint_leaves_ch_enabled": "On the ESP, a low setpoint leaves heating enabled: heating is turned off by its heating switch.",
         "setpoint_only_below_panel_setting": "The boiler takes a setpoint from EMS-ESP only below the flow temperature set on its own panel. Set the panel at least as high as the warmest water control may ask for."
+      }
+    },
+    "mode_note": {
+      "options": {
+        "waits_for_device_file": "Control waits for the device file: no checked device file of the plugin describes your connection, so control does not run. Your mode stays saved: once a plugin update fixes the file, control comes back as you left it."
       }
     },
     "menu_state": {
