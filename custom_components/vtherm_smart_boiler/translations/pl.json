@@ -3582,6 +3582,10 @@
     "device_template_invalid": {
       "title": "Plik urządzenia wtyczki nie przeszedł sprawdzenia",
       "description": "Plik urządzenia {file}, dostarczony z wtyczką, nie przeszedł sprawdzenia: {problem}\n\nWtyczka nie używa tego pliku. Połączenia z kotłem, które opisuje, zostają przy samym monitorowaniu, dopóki aktualizacja wtyczki nie naprawi pliku: sterowanie nie jest dla nich dostępne, a tam, gdzie działało, oddało kocioł. Zaktualizuj wtyczkę albo zainstaluj ją ponownie. Jeśli ten komunikat zostanie, napisz do autora wtyczki."
+    },
+    "device_templates_missing": {
+      "title": "Brakuje plików urządzeń wtyczki",
+      "description": "W folderze wtyczki {folder} brakuje plików urządzeń, które są dostarczane z wtyczką: żaden plik nie opisuje tam połączeń z kotłem {connections}. Aktualizacja mogła zostać przerwana w połowie.\n\nTe połączenia zostają przy samym monitorowaniu, dopóki ich pliki nie wrócą: sterowanie nie jest dla nich dostępne, a tam, gdzie działało, oddało kocioł. Zaktualizuj wtyczkę albo zainstaluj ją ponownie. Jeśli ten komunikat zostanie, napisz do autora wtyczki."
     }
   },
   "services": {

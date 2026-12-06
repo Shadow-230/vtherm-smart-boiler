@@ -14592,13 +14592,13 @@ def test_an_outdoor_state_stored_before_i14_11_reads_as_the_cold_day() -> None:
 
 # --- T4 of the device templates: a connection no checked device file gives monitors only -------
 
-GATEWAY_FILE_CASES = ("broken", "missing", "given_twice", "not_read")
+GATEWAY_FILE_CASES = ("broken", "missing", "given_twice", "not_read", "empty")
 
 
 def gateway_file_fails(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, case: str) -> None:
     """The run reads device files of which no checked one gives the OpenTherm Gateway's route:
     its file fails its check, is missing, or a second file gives the same route — or the read
-    itself fails."""
+    itself fails, or the folder holds no file at all (an update stopped halfway, I19.10)."""
     from custom_components.vtherm_smart_boiler import device_template_loader as loader
 
     if case == "not_read":
@@ -14612,6 +14612,8 @@ def gateway_file_fails(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, case: st
     folder.mkdir()
     for path in loader.FOLDER.glob("*.yaml"):
         text = path.read_text(encoding="utf-8")
+        if case == "empty":
+            continue
         if path.name == "otgw.yaml":
             if case == "missing":
                 continue
@@ -14649,7 +14651,7 @@ async def test_a_connection_no_checked_file_gives_refuses_control_on(
     """T4: no checked device file gives the boiler's connection — control is blocked with its
     own reason, switching it on is refused with that reason's text, and nothing is written; the
     monitor runs. A file that failed its check, or a read that failed, raises the repair issue
-    naming it; a missing file has none."""
+    naming it; a missing file, or an empty folder, the one naming the folder (I19.10)."""
     gateway_file_fails(monkeypatch, tmp_path, case)
     await set_up(rig, add_entry(rig, gateway_entry_options(rig)))
     await rig.advance(10)
@@ -14666,8 +14668,14 @@ async def test_a_connection_no_checked_file_gives_refuses_control_on(
         "missing": set(),
         "given_twice": {"otgw", "otgw_copy"},
         "not_read": {"device_templates"},
+        "empty": set(),
     }[case]
     assert template_issues(rig) == {f"device_template_invalid_{name}" for name in expected}
+    missing = ir.async_get(rig.hass).async_get_issue(DOMAIN, "device_templates_missing")
+    assert (missing is not None) is (case in ("missing", "empty"))
+    if missing is not None:
+        assert missing.translation_placeholders is not None
+        assert "opentherm_gw" in missing.translation_placeholders["connections"].split(", ")
 
 
 async def test_the_shipped_files_let_control_start(rig: Rig) -> None:

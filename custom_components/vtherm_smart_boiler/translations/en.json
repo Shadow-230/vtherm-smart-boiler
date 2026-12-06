@@ -3582,6 +3582,10 @@
     "device_template_invalid": {
       "title": "A device file of the plugin failed its check",
       "description": "The device file {file} that came with the plugin failed its check: {problem}\n\nThe plugin does not use this file. The boiler connections it describes stay at monitoring only until the file is fixed by a plugin update: control is not offered for them, and where control ran, it handed the boiler back. Update or reinstall the plugin. If this notice stays, tell the plugin's author."
+    },
+    "device_templates_missing": {
+      "title": "Device files of the plugin are missing",
+      "description": "The plugin's folder {folder} lacks device files that come with the plugin: no file there describes the boiler connections {connections}. An update may have stopped halfway.\n\nThese connections stay at monitoring only until their files are back: control is not offered for them, and where control ran, it handed the boiler back. Update or reinstall the plugin. If this notice stays, tell the plugin's author."
     }
   },
   "services": {

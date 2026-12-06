@@ -104,14 +104,17 @@ A file that fails its check leaves that connection at monitoring only, and a rep
 Assistant names the file. So does a connection no file gives, or two files give, and a start where
 the files could not be read. A read that failed is kept until Home Assistant restarts: a form opened
 later, or an entry's reload, does not read the files again, so an installation set up without them
-never meets them in the middle of a run. Control is then not offered for that connection, and
-switching it on is refused with the reason. Where control ran, it hands the boiler back, through the
-way it took the boiler and with that way's own safety settings. The interface form asks none of the
-connection's own fields, and the topics stored before stay. The readings stay as the plugin took
-them before the files: the same topics heard, the gateway's entities told the same way, the same
-warning. So the freshness check and the alarms keep working. This lasts until a plugin update brings
-a file that passes. An installation stored before the connection question has no connection, and
-works as before.
+never meets them in the middle of a run. A file that gives the same key twice fails its check. When
+the folder holds no file, or fewer than come with the plugin — an update stopped halfway, say —, one
+repair issue names the folder and the connections no file there gives. Control is then not offered
+for that connection, and switching it on is refused with the reason. Where control ran, it hands the
+boiler back, through the way it took the boiler and with that way's own safety settings. The
+interface form asks none of the connection's own fields, and the topics stored before stay. The
+readings stay as the plugin took them before the files: the same topics heard, the gateway's
+entities told the same way, the same warning. So the freshness check and the alarms keep working.
+This lasts until a plugin update brings a file that passes. An installation stored before the
+connection question has no connection, and works as before.
+
 
 ## 3. The fields
 
