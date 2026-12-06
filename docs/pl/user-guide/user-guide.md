@@ -1734,9 +1734,13 @@ wskazanego sygnału i dla encji pogody, z tego, co wtyczka widzi u tego źródł
 - **Na początku: bez limitu.** Liczy się tylko, czy encja jest dostępna, dopóki źródło nie
   powtórzy niezmienionej wartości co najmniej cztery razy w tym uruchomieniu. Potem limit to
   pięciokrotność jego własnego rytmu i co najmniej dwukrotność jego drugiej najdłuższej przerwy,
-  od 10 do 30 minut dla sygnałów kotła i od 3 do 12 godzin dla encji pogody. Źródło, które
-  zgłasza tylko zmiany, nigdy go nie dostaje: stała wartość nie jest nieświeża, a limit
-  zatrzymałby sterowanie przy stałej pogodzie.
+  od 10 do 30 minut dla sygnałów kotła i od 3 do 12 godzin dla encji pogody. Sygnał kotła, który
+  jest tylko pokazywany — liczniki nieudanych zapłonów i zaników płomienia, temperatura w pokoju
+  z termostatu przewodowego — może dostać do 12 godzin: jego wieku nie czyta nic, co steruje
+  kotłem albo zgłasza alarm. Licznik, który automatyzacja czyta raz na godzinę, dostaje więc
+  5 godzin i między dwoma odczytami nie jest problemem sygnału. Źródło, które zgłasza tylko
+  zmiany, nigdy go nie dostaje: stała wartość nie jest nieświeża, a limit zatrzymałby sterowanie
+  przy stałej pogodzie.
 - **Po restarcie** źródło zdobywa limit od nowa.
 - **Limit zapisany przez wcześniejszą wersję** jest usuwany przy aktualizacji.
 

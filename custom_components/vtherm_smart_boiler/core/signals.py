@@ -90,8 +90,8 @@ class SignalSpec:
 
     ``low`` and ``high`` bound a plausible value; anything outside is treated as unknown. There is
     no age limit here: one freshness rule serves the monitor and control — a value is fresh while
-    its entity is available and, if the user set an age limit for it, reported within it. A
-    steady reading is not a stale one; many sources report only on change.
+    its entity is available and, where its source has earned an age limit (``core.freshness``),
+    reported within it. A steady reading is not a stale one; many sources report only on change.
 
     ``link``: the signal is part of the boiler link — the connection sensor, and the link of
     water-temperature control, which needs it mapped (X8: no signal is required for the entry;
@@ -100,6 +100,12 @@ class SignalSpec:
     ``gateway_zero_unknown``: from an OpenTherm Gateway a 0 is unknown — it shows 0 after a
     reset until a real reading, and for good where the boiler never answers the ID (P-17,
     PB-21). Measured values only; a setpoint's 0 is a value.
+
+    ``diagnostic``: nothing that acts or warns reads the signal by its age — not control, the
+    boiler's protection, heat now or an alarm; it is only shown and counted. Its automatic
+    freshness limit may then reach 12 h instead of 30 min (``core.freshness.signal_limit``, the
+    owner's decision of 2026-12-06), so a count an automation polls hourly is not stale between
+    its polls. A signal some such reader ages must not be one.
     """
 
     kind: SignalKind
@@ -107,6 +113,7 @@ class SignalSpec:
     low: float | None = None
     high: float | None = None
     gateway_zero_unknown: bool = False
+    diagnostic: bool = False
 
     def plausible(self, value: float) -> bool:
         """Whether a numeric value lies inside the plausible range. Not a number, or an
@@ -138,8 +145,9 @@ SIGNAL_SPECS: dict[Signal, SignalSpec] = {
         SignalKind.TEMPERATURE, low=-60.0, high=60.0, gateway_zero_unknown=True
     ),
     Signal.ROOM_SETPOINT: SignalSpec(SignalKind.TEMPERATURE, low=0.0, high=40.0),
+    # Only shown: a wired thermostat's room temperature.
     Signal.ROOM_TEMPERATURE: SignalSpec(
-        SignalKind.TEMPERATURE, low=-10.0, high=50.0, gateway_zero_unknown=True
+        SignalKind.TEMPERATURE, low=-10.0, high=50.0, gateway_zero_unknown=True, diagnostic=True
     ),
     Signal.CH_ACTIVE: SignalSpec(SignalKind.BINARY),
     Signal.PUMP_RUNNING: SignalSpec(SignalKind.BINARY),
@@ -153,8 +161,9 @@ SIGNAL_SPECS: dict[Signal, SignalSpec] = {
     # boiler's count is a true 0, which as unknown would leave the signal unavailable for good.
     # A gateway's 0 after its reset, then the count again, is told apart where it is judged
     # (``core.alarms.counter_rises``: only what lies above the count before the fall counts).
-    Signal.FAILED_IGNITIONS: SignalSpec(SignalKind.COUNTER, low=0.0, high=65535.0),
-    Signal.FLAME_LOSSES: SignalSpec(SignalKind.COUNTER, low=0.0, high=65535.0),
+    # Diagnostic: the alarm reads their rises from the history, never their age.
+    Signal.FAILED_IGNITIONS: SignalSpec(SignalKind.COUNTER, low=0.0, high=65535.0, diagnostic=True),
+    Signal.FLAME_LOSSES: SignalSpec(SignalKind.COUNTER, low=0.0, high=65535.0, diagnostic=True),
     # I14.20: measured, so a gateway's 0 is unknown; no hot-water setpoint lies below 10 °C (a
     # gateway shows 0 where the boiler was never asked). The switch-on difference may be given
     # below the setpoint as a negative number (EMS-ESP).

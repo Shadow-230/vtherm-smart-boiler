@@ -1030,7 +1030,10 @@ the thermostat-like mode's values (0.3) and a relay:
   repeating an unchanged value (a report with nothing changed since, by its own change time) at
   least four times in the run — five times its median heartbeat gap and at least twice its
   second-largest (I13.2), 10 to 30 min for the boiler's
-  signals, 3 to 12 h for the weather; a change-only source never earns one, so a source that
+  signals that control, the boiler's protection, heat now or an alarm reads by their age, 10 min
+  to 12 h for the others — only shown, such as the boiler's failed-ignition and flame-loss counts,
+  so a count an automation reads hourly is not stale between its reads (the owner's decision of
+  2026-12-06) —, 3 to 12 h for the weather; a change-only source never earns one, so a source that
   freezes without going unavailable is not caught, and the option's description says so. On the
   OTGW firmware over MQTT and EMS-ESP the plugin listens to the device's own MQTT repeats
   (reading only) and takes them as the signals' reports, as Home Assistant writes an MQTT entity
@@ -1389,7 +1392,7 @@ Defaults of the safety options and why (the user reviews them at K4):
 | Relay "separate contact" tick | not ticked — control does not start without it | a setting stored in the boiler's memory would be worn by every switching (answer G) |
 | Return by itself after another controller | off | the other controller may still be there; the user checks first |
 | Return by itself after an external-control switch's hand-back | off — its own option | the switch reads "off" also when a person turned external control off on purpose (decision 10 of `docs/en/development/plans/plan-0.2.3.md`) |
-| Freshness age limit | automatic: none until the source repeats an unchanged value four times, then 5 × its rhythm and at least 2 × its second-largest gap (I13.2), 10–30 min (weather 3–12 h) (provisional, K4) | many sources report only on change; an assumed limit on such a source would stop control in steady weather |
+| Freshness age limit | automatic: none until the source repeats an unchanged value four times, then 5 × its rhythm and at least 2 × its second-largest gap (I13.2), 10–30 min (a signal only shown, such as the boiler's ignition counts, 10 min–12 h; weather 3–12 h) (provisional, K4) | many sources report only on change; an assumed limit on such a source would stop control in steady weather |
 
 Fixed values (S-37) — not options. Each row is either decided (its decision or date named) or
 provisional, K4; a row that names no decision — "existing", "reason to confirm" or a reason alone

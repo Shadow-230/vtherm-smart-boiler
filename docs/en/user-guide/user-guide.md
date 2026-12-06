@@ -1653,9 +1653,12 @@ mapped signal and for the weather entity, from what the plugin sees of that sour
 - **At first: no limit.** Only whether the entity is available counts, until the source is seen
   repeating an unchanged value at least four times in the run. Then the limit is five times its
   own rhythm and at least twice its second-longest pause, from 10 to 30 minutes for the boiler's
-  signals and from 3 to 12 hours for the weather entity. A source that reports only changes
-  never gets one: a steady value is not a stale one, and a limit would stop control in steady
-  weather.
+  signals and from 3 to 12 hours for the weather entity. A boiler signal that is only shown —
+  the failed-ignition and flame-loss counts, a wired thermostat's room temperature — may get up
+  to 12 hours: nothing that controls the boiler or raises an alarm reads its age. So a count that
+  an automation reads once an hour gets 5 hours, and it is no signal problem between two reads.
+  A source that reports only changes never gets one: a steady value is not a stale one, and a
+  limit would stop control in steady weather.
 - **After a restart** a source earns its limit again.
 - **A limit stored by an earlier version** is dropped at the update.
 

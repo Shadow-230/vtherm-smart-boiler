@@ -1081,8 +1081,11 @@ c.o., wartości trybu działającego jak termostat (0.3) i przekaźnik:
   zobaczymy, że powtarza niezmienioną wartość (raport, w którym od poprzedniego nic się nie zmieniło,
   według jego własnego czasu zmiany) — pięciokrotność mediany jego odstępu między sygnałami życia i
   co najmniej dwukrotność drugiego największego odstępu (I13.2),
-  od 10 do 30 min dla sygnałów kotła, od 3 do 12 h dla pogody; źródło, które melduje tylko zmiany,
-  nigdy takiego limitu nie zdobywa, więc źródło, które zawiesza się bez przejścia w stan
+  od 10 do 30 min dla sygnałów kotła, których wiek czyta sterowanie, ochrona kotła, „grzej teraz”
+  albo alarm, od 10 min do 12 h dla pozostałych — tylko pokazywanych, jak liczniki nieudanych
+  zapłonów i zaników płomienia kotła, więc licznik, który automatyzacja czyta co godzinę, nie jest
+  nieświeży między odczytami (decyzja właściciela z 2026-12-06) —, od 3 do 12 h dla pogody; źródło,
+  które melduje tylko zmiany, nigdy takiego limitu nie zdobywa, więc źródło, które zawiesza się bez przejścia w stan
   „niedostępne”, nie zostanie wykryte, i opis opcji tak mówi. W firmware OTGW przez MQTT i w EMS-ESP
   wtyczka nasłuchuje własnych powtórzeń MQTT urządzenia (tylko odczyt) i uznaje je za raporty
   sygnałów, bo Home Assistant zapisuje encję MQTT tylko przy zmianie — wiadomość tylko wtedy, gdy
@@ -1473,7 +1476,7 @@ Wartości domyślne opcji bezpieczeństwa i dlaczego (użytkownik przegląda je 
 | Zaznaczenie „osobny styk” przekaźnika | nie zaznaczone — sterowanie nie startuje bez niego | ustawienie zapisane w pamięci kotła zużywałoby się przy każdym przełączeniu (odpowiedź G) |
 | Samoczynny powrót po innym sterowniku | wyłączony | inny sterownik może nadal działać; użytkownik najpierw sprawdza |
 | Samoczynny powrót po oddaniu sterowania przez włącznik sterowania zewnętrznego | wyłączony — własna opcja | włącznik pokazuje „wyłączony” także wtedy, gdy człowiek celowo wyłączył sterowanie zewnętrzne (decyzja 10 z `docs/en/development/plans/plan-0.2.3.md`) |
-| Limit wieku świeżości | automatyczny: brak, dopóki źródło cztery razy nie powtórzy niezmienionej wartości, potem 5 × jego rytm i co najmniej 2 × jego drugi największy odstęp (I13.2), 10–30 min (pogoda 3–12 h) (tymczasowe, K4) | wiele źródeł raportuje tylko przy zmianie; założony limit na takim źródle zatrzymałby sterowanie przy niezmiennej pogodzie |
+| Limit wieku świeżości | automatyczny: brak, dopóki źródło cztery razy nie powtórzy niezmienionej wartości, potem 5 × jego rytm i co najmniej 2 × jego drugi największy odstęp (I13.2), 10–30 min (sygnał tylko pokazywany, jak liczniki zapłonów kotła, 10 min–12 h; pogoda 3–12 h) (tymczasowe, K4) | wiele źródeł raportuje tylko przy zmianie; założony limit na takim źródle zatrzymałby sterowanie przy niezmiennej pogodzie |
 
 Stałe wartości (S-37) — nie są opcjami. Każdy wiersz jest albo postanowiony (podana jest jego
 decyzja lub data), albo tymczasowy, K4; wiersz, który nie podaje żadnej decyzji — „istniejące”,
