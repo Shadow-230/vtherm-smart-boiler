@@ -19,7 +19,7 @@ back safely.
 </b></p>
 
 > **Beta — for testing, not yet for a heating system you rely on.**
-> 0.2.3-beta.4 is the fourth public beta. Its control has run only against a simulated boiler on
+> 0.2.3-beta.5 is the fifth public beta. Its control has run only against a simulated boiler on
 > test Home Assistant instances, not yet on a real one. Monitoring only reads; control is experimental
 > and stays off until you switch it on in the plugin's settings. Please report what you see:
 > [issues][issues].
@@ -99,7 +99,7 @@ switch pre-releases on for this repository. In short:
 1. Add `Shadow-230/vtherm-smart-boiler` from its link: in the Marketplace (Home Assistant 2026.11
    and later) or as a custom repository in HACS (2026.10 and earlier).
 2. Install it, switch on the repository's pre-release switch, then pick the version
-   `v0.2.3-beta.4`.
+   `v0.2.3-beta.5`.
 3. Restart Home Assistant.
 
 Step by step, and by hand: [user guide, section 2][guide-install]. Then the
@@ -142,6 +142,7 @@ reaches `main` with the first release.
 | 0.2.3-beta.2: corrections after the owner's first configuration | a GitHub pre-release |
 | 0.2.3-beta.3: the curve, hot water, units, a lighter start, values on published evidence | a GitHub pre-release |
 | 0.2.3-beta.4: plainer settings, a boiler diagnosis, why the boiler did it, VT's off after 2 min | a GitHub pre-release |
+| 0.2.3-beta.5: device files for every connection, time ranges on the Boiler page, the page in the sidebar a setting | a GitHub pre-release |
 | On a real boiler | next, with the beta: the author's installation, then the testers' |
 
 # Roadmap

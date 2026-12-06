@@ -21,10 +21,23 @@ const FILES = {
   "/translations/pl.json": join(root, "custom_components/vtherm_smart_boiler/translations/pl.json"),
 };
 const VIEWS = [
-  { name: "desktop-pl", width: 1280, height: 720, query: "", scale: 2, settings: true, preview: true },
+  { name: "desktop-pl", width: 1280, height: 720, query: "", scale: 2, settings: true, preview: true, ranges: true },
   { name: "desktop-pl-day", width: 1280, height: 720, query: "", scale: 1, replay: 120 },
-  { name: "desktop-pl-burner", width: 1280, height: 720, query: "#burner", scale: 1 },
-  { name: "phone-en-burner-dark", width: 390, height: 844, query: "?lang=en&dark=1#burner", scale: 1 },
+  { name: "desktop-pl-burner", width: 1280, height: 720, query: "#burner", scale: 1, ranges: true },
+  { name: "phone-en-burner-dark", width: 390, height: 844, query: "?lang=en&dark=1#burner", scale: 1, ranges: true },
+  // I18.3–I18.4: the page's time range — yesterday and the last 7 days — on the Overview and the
+  // Burner tab (the last 24 h: the views above), on a desktop and on a phone in both themes; the
+  // range picked by its button (0 the last 24 h, 1 today, 2 yesterday, 3 the 7 days), the 7 days'
+  // chart played back to a moment, a day picked on the Burner tab's bars, days of one's own.
+  { name: "desktop-pl-range-yesterday", width: 1280, height: 900, query: "", scale: 1, range: 2 },
+  { name: "desktop-en-range-7-days", width: 1280, height: 900, query: "?lang=en", scale: 1, range: 3, replay: 300 },
+  { name: "phone-en-range-7-days-dark", width: 390, height: 844, query: "?lang=en&dark=1", scale: 1, range: 3 },
+  { name: "phone-pl-range-yesterday", width: 390, height: 844, query: "", scale: 1, range: 2 },
+  { name: "desktop-pl-burner-yesterday", width: 1280, height: 900, query: "#burner", scale: 1, range: 2 },
+  { name: "desktop-en-burner-7-days", width: 1280, height: 900, query: "?lang=en#burner", scale: 1, range: 3, pickDay: true },
+  { name: "phone-en-burner-7-days-dark", width: 390, height: 844, query: "?lang=en&dark=1#burner", scale: 1, range: 3 },
+  { name: "phone-pl-burner-yesterday", width: 390, height: 844, query: "#burner", scale: 1, range: 2 },
+  { name: "phone-pl-burner-own-days", width: 390, height: 844, query: "#burner", scale: 2, ownDays: true },
   { name: "desktop-pl-use", width: 1280, height: 720, query: "#use", scale: 1 },
   { name: "phone-pl-use-dark", width: 390, height: 844, query: "?dark=1#use", scale: 1 },
   { name: "desktop-pl-cards", width: 1280, height: 900, query: "?cards=1", scale: 1, cards: true },
@@ -211,7 +224,8 @@ function schematicProblems({ BOILER, TANK }) {
   return problems;
 }
 
-// I16.3: in the VT thresholds tile, each room that cannot start the boiler alone is listed, and
+// I16.3: in the VT thresholds tile, each room that waited for the boiler is listed (the others
+// folded, the owner of 2026-12-04), and
 // its name, answer and wait neither overlap one another nor leave the tile.
 function aloneProblems() {
   const find = (root, tag) => {
@@ -273,6 +287,82 @@ function whyProblems() {
   return problems;
 }
 
+// I18.3–I18.4: the range's picker and the cards that follow it — no two of the picker's buttons, of
+// an axis's labels or of the days' buttons overlap, no word leaves its card, and the page is no
+// wider than the screen. On the Overview the picker lies below the schematic and the curve and
+// above the modulation and the chart it governs (the owner, 2026-12-05).
+function rangeProblems() {
+  const all = (root, tag, found = []) => {
+    for (const element of root.querySelectorAll("*")) {
+      if (element.localName === tag) found.push(element);
+      if (element.shadowRoot) all(element.shadowRoot, tag, found);
+    }
+    return found;
+  };
+  const meets = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+  const shown = (element) => {
+    const r = element.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  };
+  // A word is measured by its text, anything holding more by its box.
+  const extent = (element) => {
+    if (element.children.length) return element.getBoundingClientRect();
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    return range.getBoundingClientRect();
+  };
+  const problems = [];
+  const apart = (elements, what) => {
+    const boxes = elements
+      .filter(shown)
+      .map((element) => ({ name: element.textContent.trim().replace(/\s+/g, " "), rect: extent(element) }));
+    boxes.forEach((a, i) => {
+      for (const b of boxes.slice(i + 1)) if (meets(a.rect, b.rect)) problems.push(`${what}: "${a.name}" overlaps "${b.name}"`);
+    });
+  };
+  const pickers = all(document, "vtherm-smart-boiler-range").filter(shown);
+  if (!pickers.length) problems.push("no range picker shown");
+  for (const overview of all(document, "vtherm-smart-boiler-overview").filter(shown)) {
+    const picker = overview.shadowRoot.querySelector("vtherm-smart-boiler-range");
+    if (!picker || !shown(picker)) continue;
+    const p = picker.getBoundingClientRect();
+    for (const part of ["schematic", "curve", "modulation", "timeline"]) {
+      const host = overview.shadowRoot.querySelector(`vtherm-smart-boiler-${part}`);
+      if (!host || !shown(host)) continue;
+      const r = host.getBoundingClientRect();
+      const above = part === "schematic" || part === "curve";
+      if (above ? r.bottom > p.top + 0.5 : r.top < p.bottom - 0.5)
+        problems.push(`the picker is not ${above ? "below" : "above"} the ${part}`);
+    }
+  }
+  for (const picker of pickers) {
+    const box = picker.getBoundingClientRect();
+    const parts = [...picker.shadowRoot.querySelectorAll("button, label, .note, .hint")].filter(shown);
+    apart(parts, "picker");
+    for (const part of parts) {
+      const r = part.getBoundingClientRect();
+      if (r.left < box.left - 0.5 || r.right > box.right + 0.5) problems.push(`picker: "${part.textContent.trim()}" sticks out`);
+    }
+  }
+  for (const tag of ["vtherm-smart-boiler-timeline", "vtherm-smart-boiler-modulation", "vtherm-smart-boiler-burner"]) {
+    for (const host of all(document, tag).filter(shown)) {
+      for (const card of host.shadowRoot.querySelectorAll("section.card")) {
+        const c = card.getBoundingClientRect();
+        for (const element of card.querySelectorAll("h3, p, span, button, dt, dd, .day-title, .muted")) {
+          if (!shown(element) || !element.textContent.trim()) continue;
+          const r = extent(element);
+          if (r.left < c.left - 0.5 || r.right > c.right + 0.5)
+            problems.push(`${tag}: "${element.textContent.trim().replace(/\s+/g, " ")}" leaves its card`);
+        }
+        for (const axis of card.querySelectorAll(".xaxis")) apart([...axis.children], `${tag}'s axis`);
+        for (const row of card.querySelectorAll(".day-picks")) apart([...row.children], `${tag}'s days`);
+      }
+    }
+  }
+  if (document.documentElement.scrollWidth > window.innerWidth) problems.push("the page is wider than the screen");
+  return problems;
+}
+
 mkdirSync(out, { recursive: true });
 const env = existsSync(libs)
   ? { ...process.env, LD_LIBRARY_PATH: [libs, process.env.LD_LIBRARY_PATH].filter(Boolean).join(":") }
@@ -325,6 +415,56 @@ for (const view of VIEWS) {
     .waitFor();
   await page.waitForTimeout(300);
   await page.screenshot({ path: join(out, `${view.name}.png`), fullPage: true });
+  // I18.3–I18.4: a range picked by its button, on the tab shown; its screenshot in place of the
+  // last 24 h's.
+  const tab = view.query.includes("#burner") ? "vtherm-smart-boiler-burner" : "vtherm-smart-boiler-overview";
+  if (view.range != null) {
+    await page.locator(`${tab} vtherm-smart-boiler-range button.preset`).nth(view.range).click();
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: join(out, `${view.name}.png`), fullPage: true });
+    console.log(`${view.name}: picked`, (await page.locator(`${tab} vtherm-smart-boiler-range button.preset.on`).textContent()).trim());
+    if (tab === "vtherm-smart-boiler-overview") {
+      // The modulation's big number: the value now while the range ends now, the range's mean
+      // while burning, named so, for one in the past (yesterday).
+      const modulation = page.locator(`${tab} vtherm-smart-boiler-modulation`);
+      const big = (await modulation.locator(".now").textContent()).trim().replace(/\s+/g, " ");
+      console.log(`${view.name}: modulation's big number`, big);
+      const past = view.range === 2;
+      if ((await modulation.locator(".now .label").count()) !== (past ? 1 : 0))
+        errors.push(`modulation: ${past ? "no mean named for a range in the past" : "a mean named for a range that ends now"}`);
+      if ((await modulation.locator("dl > div").count()) !== (past ? 1 : 2))
+        errors.push(`modulation: ${past ? "the mean repeated beside it" : "the highest and the mean not both beside it"}`);
+      // The two cards that follow the range, on their own.
+      for (const [part, file] of [["timeline", "chart"], ["modulation", "modulation"]]) {
+        const card = page.locator(`${tab} vtherm-smart-boiler-${part}`);
+        await card.scrollIntoViewIfNeeded();
+        await card.screenshot({ path: join(out, `${view.name}-${file}.png`) });
+      }
+    }
+  }
+  if (view.ownDays) {
+    // Days of one's own: the two lists open, the days picked, then shown.
+    const picker = page.locator(`${tab} vtherm-smart-boiler-range`);
+    await picker.locator("button.own").click();
+    await picker.locator("select").first().selectOption({ index: 3 });
+    await page.waitForTimeout(100);
+    await picker.screenshot({ path: join(out, `${view.name}-picker.png`) });
+    for (const problem of await page.evaluate(rangeProblems)) errors.push(`range: ${problem}`);
+    await picker.locator("button[type=submit]").click();
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: join(out, `${view.name}.png`), fullPage: true });
+  }
+  if (view.range != null || view.ranges || view.ownDays) {
+    for (const problem of await page.evaluate(rangeProblems)) errors.push(`range: ${problem}`);
+  }
+  if (view.pickDay) {
+    // A day picked on the bars opens its burns.
+    await page.locator("vtherm-smart-boiler-burner button.day").nth(1).click();
+    await page.locator("vtherm-smart-boiler-burner .strip").waitFor();
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: join(out, `${view.name}-day.png`), fullPage: true });
+    for (const problem of await page.evaluate(rangeProblems)) errors.push(`range: ${problem}`);
+  }
   if (view.column) {
     await page.locator("vtherm-smart-boiler-schematic-card").screenshot({ path: join(out, `${view.name}-schematic.png`) });
   }

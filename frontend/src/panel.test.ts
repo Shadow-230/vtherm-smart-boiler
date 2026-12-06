@@ -63,7 +63,12 @@ async function flush(): Promise<void> {
 type PanelUnderTest = {
   hass?: HomeAssistant;
   load: { kind: string };
+  range: unknown;
+  pickRange(range: unknown): void;
+  ownVersion: string | null;
   render(): unknown;
+  updated(): void;
+  disconnectedCallback(): void;
   fetchInstallation(showLoading?: boolean): Promise<void>;
 };
 
@@ -151,6 +156,70 @@ describe("the page when the connection drops", () => {
     panel.hass = hass;
     await panel.fetchInstallation();
     expect(panel.load.kind).toBe("not_running");
+  });
+});
+
+/** What a template binds, by the binding's name (".range", "@range-changed"), in every template
+ * inside it, in order. */
+function bindings(value: unknown, name: string): unknown[] {
+  if (Array.isArray(value)) return value.flatMap((item) => bindings(item, name));
+  const template = value as Template | null;
+  if (!template || !Array.isArray(template.strings) || !Array.isArray(template.values)) return [];
+  return template.values.flatMap((bound, i) => [
+    ...(template.strings[i].trimEnd().endsWith(`${name}=`) ? [bound] : []),
+    ...bindings(bound, name),
+  ]);
+}
+
+describe("the page's time range", () => {
+  it("is the last 24 h until another is picked, one for the overview and the burner tab", async () => {
+    const { hass } = hassWith([INSTALLATION]);
+    const panel = new Panel();
+    panel.hass = hass;
+    await panel.fetchInstallation();
+    expect(panel.range).toEqual({ kind: "preset", preset: "last_24h" });
+    expect(bindings(panel.render(), ".range")).toEqual([panel.range, panel.range]);
+    // The burner tab picks yesterday: both views follow.
+    const [, burnerPicks] = bindings(panel.render(), "@range-changed") as Array<(e: { detail: unknown }) => void>;
+    const yesterday = { kind: "preset", preset: "yesterday" };
+    burnerPicks({ detail: yesterday });
+    expect(panel.range).toEqual(yesterday);
+    expect(bindings(panel.render(), ".range")).toEqual([yesterday, yesterday]);
+    const days = { kind: "days", from: "2026-12-01", to: "2026-12-03" };
+    panel.pickRange(days as never);
+    expect(bindings(panel.render(), ".range")).toEqual([days, days]);
+  });
+});
+
+describe("the page left open over an update", () => {
+  it("reads the installation again when the connection is back, and says to reload a page the plugin no longer serves", async () => {
+    const served = { ...INSTALLATION, page_version: "new" } as Installation;
+    const { hass, asked, connection } = hassWith([{ ...INSTALLATION, page_version: "old" }, served]);
+    const panel = new Panel();
+    panel.ownVersion = "old";
+    panel.hass = hass;
+    await panel.fetchInstallation();
+    panel.updated(); // what Lit does after each render: it listens to the connection once
+    panel.updated();
+    expect(connection.listeners).toHaveLength(1);
+    expect(drawn(panel.render())).not.toContain("stara wersja");
+    connection.ready(); // Home Assistant restarted after the update, the connection back
+    await flush();
+    expect(asked).toEqual(["vtherm_smart_boiler/installation", "vtherm_smart_boiler/installation"]);
+    const shown = drawn(panel.render());
+    expect(shown).toContain("Smart Boiler został zaktualizowany: ta strona to jeszcze stara wersja.");
+    expect(shown).toContain("Odśwież");
+    panel.disconnectedCallback();
+    expect(connection.listeners).toHaveLength(0);
+  });
+
+  it("says nothing where the version is not known, as from an older plugin", async () => {
+    const { hass } = hassWith([INSTALLATION]);
+    const panel = new Panel();
+    panel.ownVersion = "old";
+    panel.hass = hass;
+    await panel.fetchInstallation();
+    expect(drawn(panel.render())).not.toContain("stara wersja");
   });
 });
 

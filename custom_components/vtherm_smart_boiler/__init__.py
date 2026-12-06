@@ -20,7 +20,11 @@ if TYPE_CHECKING:
     from .control import ControlUnit
     from .coordinator import SmartBoilerConfigEntry, SmartBoilerCoordinator
 
-PLATFORMS = ("sensor", "binary_sensor", "switch", "button")
+PLATFORMS = ("sensor", "binary_sensor", "button")
+# The platforms gone, whose entities the setup removes: the switch, with its last switch — the
+# Boiler page's, a setting since 2026-12-05. (Beta.2's hot-water number is left for the user to
+# delete, as its upgrade note says.)
+RETIRED_PLATFORMS = ("switch",)
 # I11.2: the action an automation switches control with (the user's decisions of 2026-11-22).
 SET_CONTROL = "set_control"
 # The notice asking what is wired to the gateway's thermostat terminals (answer K, X6).
@@ -48,6 +52,7 @@ _RUNTIME_MODULES = (
     "config",
     "coordinator",
     "control",
+    "device_template_loader",
     "feature_manager",
     "entity",
     "heat_now",
@@ -72,13 +77,19 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry) 
     from .coordinator import SmartBoilerCoordinator
     from .heat_now import HeatNow
     from .journal import Journal
-    from .panel import async_add_cards, async_remove_cards
+    from .panel import async_add_cards, async_apply_setting, async_remove_cards
     from .websocket_api import async_setup_websocket
 
     try:
         async_setup_websocket(hass)  # the Boiler page's commands (I10.2), once per run
     except Exception:  # the page's matter: the monitor, control and a hand-back owed go on
         logging.getLogger(__name__).exception("The Boiler page's commands could not be registered")
+    # The device files read and checked once per run, a broken one told (T3), before the options
+    # are read: what each connection can do comes from them (T4). A connection no checked file
+    # gives monitors only; the monitor, and a hand-back owed, go on.
+    from .device_template_loader import async_read_device_files
+
+    await async_read_device_files(hass)
     try:
         # A control section that cannot be used leaves control out, not the whole entry: the
         # monitor keeps running, and a hand-back still owed goes out.
@@ -158,8 +169,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry) 
         _forget_not_heated(hass, entry)  # the plugin runs: a failed setup's issue goes (SB-10)
         # Last, once nothing can fail: a failed setup removes nothing from the registry (PB-07).
         _remove_stale_entities(hass, entry, coordinator)
-        # The Boiler page's cards in the card picker while the entry runs (I10.8) — a display's
-        # matter: failing, they leave the entry running.
+        # The Boiler page in the sidebar as the setting says, and its cards in the card picker
+        # while the entry runs (I10.8) — a display's matter: failing, they leave the entry
+        # running.
+        try:
+            await async_apply_setting(hass, entry)
+        except Exception:
+            logging.getLogger(__name__).exception("The Boiler page could not be put in place")
         try:
             cards = await async_add_cards(hass)
         except Exception:
@@ -341,6 +357,14 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     if entry.version > 1:
         return False  # from a newer version: nothing here can read it
+    # T4: the device files read first, as the setup reads them — what a connection can do
+    # comes from them.
+    from homeassistant.helpers.importlib import async_import_module
+
+    await async_import_module(hass, f"{__package__}.device_template_loader")
+    from .device_template_loader import async_read_device_files
+
+    await async_read_device_files(hass)
     if entry.minor_version < 2:
         options = dict(entry.options)
         boiler = options.get("boiler")
@@ -422,7 +446,41 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         _migrate_changed_defaults(hass, entry)
     if entry.minor_version < 31:
         _migrate_settings_rework(hass, entry)
+    if entry.minor_version < 32:
+        _migrate_sidebar_switch(hass, entry)
     return True
+
+
+def _migrate_sidebar_switch(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Minor version 32 (the owner's request of 2026-12-05): the Boiler page's switch became the
+    setting "Boiler page in the sidebar", and the choice it held is kept — off where the switch
+    was last off or is disabled, on otherwise (a switch never created too). Its last state is
+    the one Home Assistant knows now, else the one it kept from the last run. The switch's
+    registry entry goes at the setup, with its platform (``RETIRED_PLATFORMS``)."""
+    from homeassistant.const import STATE_OFF, STATE_ON
+    from homeassistant.helpers import entity_registry as er
+    from homeassistant.helpers import restore_state
+
+    from .const import SIDEBAR_PAGE
+
+    registry = er.async_get(hass)
+    found = registry.async_get_entity_id("switch", DOMAIN, f"{entry.entry_id}_{SIDEBAR_PAGE}")
+    registered = registry.async_get(found) if found is not None else None
+    on = True
+    if registered is not None:
+        state = hass.states.get(registered.entity_id)
+        last = state.state if state is not None else None
+        if last not in (STATE_ON, STATE_OFF):
+            data = restore_state.async_get(hass)
+            # Home Assistant 2026.11 keeps it by the registry entry; 2026.10, by the entity ID.
+            if (stored_state := getattr(data, "async_get_stored_state", None)) is not None:
+                stored = stored_state(registered.entity_id)
+            else:
+                stored = getattr(data, "last_states", {}).get(registered.entity_id)
+            last = stored.state.state if stored is not None else None
+        on = not registered.disabled and last != STATE_OFF
+    options = {**entry.options, SIDEBAR_PAGE: on}
+    hass.config_entries.async_update_entry(entry, options=options, minor_version=32)
 
 
 def _migrate_settings_rework(hass: HomeAssistant, entry: ConfigEntry) -> None:
@@ -711,14 +769,11 @@ def _migrate_monitor_mode(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """I8.4c (minor version 16): a gateway that only listens ("monitor mode") was a topology;
     it is the control mode "monitoring only" now (`docs/en/development/plans/plan-0.2-i8.md` B7,
     Claude's call). The control section is kept, without the topology, which allowed no control; the
-    class follows the connection where one is stored."""
+    class follows the connection where one is stored, as its device file gives it — where no
+    checked file gives it, the class stored stays (T4)."""
     from .const import BOILER
-    from .control_config import (
-        MONITOR_MODE_FROM_BEFORE,
-        Connection,
-        ControlMode,
-        boiler_class_for,
-    )
+    from .control_config import MONITOR_MODE_FROM_BEFORE, ControlMode, boiler_class_for
+    from .core.device_template import is_route_id
 
     options = dict(entry.options)
     control = options.get(CONTROL)
@@ -727,12 +782,13 @@ def _migrate_monitor_mode(hass: HomeAssistant, entry: ConfigEntry) -> None:
         stored = options.get(BOILER)
         boiler = dict(stored) if isinstance(stored, Mapping) else {}
         boiler["control_mode"] = ControlMode.MONITOR.value
-        try:
-            connection = Connection(str(boiler.get("connection")))
-        except ValueError:
-            connection = None  # made before the question: its class stays
-        if connection is not None:
-            boiler["class"] = boiler_class_for(connection, ControlMode.MONITOR).value
+        connection = boiler.get("connection")
+        boiler_class = (
+            # Made before the question, or no route at all: its class stays (T10: any route's).
+            boiler_class_for(connection, ControlMode.MONITOR) if is_route_id(connection) else None
+        )
+        if boiler_class is not None:
+            boiler["class"] = boiler_class.value
         options[BOILER] = boiler
     hass.config_entries.async_update_entry(entry, options=options, minor_version=16)
 
@@ -1073,6 +1129,10 @@ async def async_unload_entry(hass: HomeAssistant, entry: SmartBoilerConfigEntry)
         except Exception:  # the unload goes on: the platforms, the timers, the listeners
             logging.getLogger(__name__).exception("The journal could not be written at the unload")
     feature_manager.async_detach(hass, coordinator)
+    if entry.disabled_by is not None:
+        from .panel import async_hide_panel
+
+        async_hide_panel(hass)  # the page goes with the entry disabled (a reload keeps it: F17)
     try:
         unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     finally:
@@ -1406,26 +1466,32 @@ def _forget_latch_issue(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
 async def _async_options_updated(hass: HomeAssistant, entry: ConfigEntry) -> None:
     """Reload for a change of the options only: a reload hands control back and starts a new
-    session, which a new title or preference — the options' level of detail too, which changes
-    only what they show — must not cause."""
+    session, which a new title or preference — the options' level of detail, which changes only
+    what they show, and the Boiler page in the sidebar, shown or hidden at once — must not
+    cause."""
     from .const import reloaded_options
 
     coordinator = getattr(entry, "runtime_data", None)
-    if coordinator is None or reloaded_options(entry.options) != reloaded_options(
+    if coordinator is not None and reloaded_options(entry.options) == reloaded_options(
         coordinator.options
     ):
-        if coordinator is not None and coordinator.journal is not None:
-            # The journal names the sections saved changed (I10.6), before the reload.
-            old, new = reloaded_options(coordinator.options), reloaded_options(entry.options)
-            changed = sorted(key for key in old.keys() | new.keys() if old.get(key) != new.get(key))
-            try:
-                coordinator.journal.settings_saved(changed)
-            except Exception:  # the save is made all the same
-                logging.getLogger(__name__).exception(
-                    "The journal could not note the settings save"
-                )
-        # Not running (its setup failed): whatever changed, it is set up again.
-        await hass.config_entries.async_reload(entry.entry_id)
+        from .panel import async_setting_saved
+
+        try:
+            await async_setting_saved(hass, entry)
+        except Exception:  # a display's matter: the save is made all the same
+            logging.getLogger(__name__).exception("The Boiler page could not be shown or hidden")
+        return
+    if coordinator is not None and coordinator.journal is not None:
+        # The journal names the sections saved changed (I10.6), before the reload.
+        old, new = reloaded_options(coordinator.options), reloaded_options(entry.options)
+        changed = sorted(key for key in old.keys() | new.keys() if old.get(key) != new.get(key))
+        try:
+            coordinator.journal.settings_saved(changed)
+        except Exception:  # the save is made all the same
+            logging.getLogger(__name__).exception("The journal could not note the settings save")
+    # Not running (its setup failed): whatever changed, it is set up again.
+    await hass.config_entries.async_reload(entry.entry_id)
 
 
 def _remove_stale_entities(
@@ -1434,14 +1500,16 @@ def _remove_stale_entities(
     """Entities the options no longer create — a circuit taken out, a signal unmapped,
     control removed — go from the registry. Disabled ones the platforms still create stay. Only
     a platform that set itself up in this setup says what is stale: one that failed or did not
-    run keeps its registry entries — names, areas, disabled flags (PB-07)."""
+    run keeps its registry entries — names, areas, disabled flags (PB-07). A retired platform
+    creates nothing: its entities go (``RETIRED_PLATFORMS``)."""
     from homeassistant.helpers import entity_registry as er
 
     registry = er.async_get(hass)
     expected = coordinator.expected_entities
     for registered in er.async_entries_for_config_entry(registry, entry.entry_id):
-        if registered.domain in coordinator.platforms_set_up and (
-            (registered.domain, registered.unique_id) not in expected
+        if registered.domain in RETIRED_PLATFORMS or (
+            registered.domain in coordinator.platforms_set_up
+            and (registered.domain, registered.unique_id) not in expected
         ):
             registry.async_remove(registered.entity_id)
 

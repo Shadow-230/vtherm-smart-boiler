@@ -1,0 +1,545 @@
+// I18.3–I18.4: the time range on the page, without a browser — the picker, the windows the
+// Overview and the Burner tab ask for, the days drawn as bars, and whether a window goes on with
+// the clock. Lit's server build stands in for the DOM; what a view would draw is read from its
+// templates.
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type { BurnsAnswer } from "./burner";
+import type { Range } from "./range";
+import type { HomeAssistant, Installation } from "./types";
+
+const NOW = Date.UTC(2026, 11, 5, 10); // Saturday 5 December, 10:00 in Home Assistant's zone (UTC)
+const SECONDS = (iso: string) => Date.parse(iso) / 1000;
+const LAST_24H: Range = { kind: "preset", preset: "last_24h" };
+const TODAY: Range = { kind: "preset", preset: "today" };
+const YESTERDAY: Range = { kind: "preset", preset: "yesterday" };
+const DAYS_7: Range = { kind: "preset", preset: "days_7" };
+
+interface Template {
+  strings: readonly string[];
+  values: readonly unknown[];
+}
+
+/** The text and markup a template would draw: its parts and the texts and templates in it. */
+function drawn(value: unknown): string {
+  if (Array.isArray(value)) return value.map(drawn).join("");
+  if (typeof value === "string" || typeof value === "number") return String(value);
+  const template = value as Template | null;
+  if (template && Array.isArray(template.strings) && Array.isArray(template.values)) {
+    return template.strings.map((part, i) => part + (i < template.values.length ? drawn(template.values[i]) : "")).join("");
+  }
+  return "";
+}
+
+/** What a template binds, by the binding's name (".heading", "aria-pressed"), in order. */
+function bindings(value: unknown, name: string): unknown[] {
+  if (Array.isArray(value)) return value.flatMap((item) => bindings(item, name));
+  const template = value as Template | null;
+  if (!template || !Array.isArray(template.strings) || !Array.isArray(template.values)) return [];
+  return template.values.flatMap((bound, i) => [
+    ...(template.strings[i].trimEnd().endsWith(`${name}=`) ? [bound] : []),
+    ...bindings(bound, name),
+  ]);
+}
+
+async function flush(): Promise<void> {
+  for (let i = 0; i < 20; i += 1) await Promise.resolve();
+}
+
+/** Home Assistant in English, its zone UTC; each command answered by `answer`, every message kept. */
+function hassWith(answer: (message: Record<string, unknown>) => unknown, states: Record<string, unknown> = {}) {
+  const asked: Record<string, unknown>[] = [];
+  const hass = {
+    language: "en",
+    locale: { language: "en-GB" },
+    config: { time_zone: "UTC" },
+    states,
+    callWS: async (message: Record<string, unknown>) => {
+      asked.push(message);
+      return answer(message);
+    },
+  } as unknown as HomeAssistant;
+  return { hass, asked };
+}
+
+/** Each pick a view tells the panel. */
+function picks(element: { addEventListener(type: string, listener: (event: Event) => void): void }): Range[] {
+  const out: Range[] = [];
+  element.addEventListener("range-changed", (event) => out.push((event as CustomEvent<Range>).detail));
+  return out;
+}
+
+type PickerUnderTest = {
+  hass?: HomeAssistant;
+  range: Range;
+  open: boolean;
+  from: string;
+  to: string;
+  render(): unknown;
+  pick(range: Range): void;
+  toggleOwn(): void;
+  showOwn(): void;
+  addEventListener(type: string, listener: (event: Event) => void): void;
+};
+
+type BurnerUnderTest = {
+  hass?: HomeAssistant;
+  installation?: Installation;
+  range: Range;
+  answer: BurnsAnswer | null;
+  days: unknown[] | null;
+  error: string;
+  render(): unknown;
+  updated(): void;
+  fetchBurns(): Promise<void>;
+  pickDay(date: string): void;
+  addEventListener(type: string, listener: (event: Event) => void): void;
+};
+
+type OverviewUnderTest = {
+  hass?: HomeAssistant;
+  installation?: Installation;
+  parts: readonly string[];
+  range: Range;
+  picker: boolean;
+  history: Record<string, { t: number }[]> | null;
+  historyStatus: string;
+  render(): unknown;
+  willUpdate(changed: Map<string, unknown>): void;
+  showMoment(at: number): boolean;
+};
+
+type PanelUnderTest = { range: Range; showMoment(at: number): Promise<void> };
+
+type ModulationUnderTest = {
+  hass?: HomeAssistant;
+  installation?: Installation;
+  history: Record<string, { t: number; state: string; attributes: Record<string, unknown> }[]> | null;
+  from: number;
+  to: number;
+  status: string;
+  heading: string;
+  live: boolean;
+  render(): unknown;
+};
+
+let Picker: new () => PickerUnderTest;
+let Burner: new () => BurnerUnderTest;
+let Overview: new () => OverviewUnderTest;
+let Panel: new () => PanelUnderTest;
+let Modulation: new () => ModulationUnderTest;
+let rangeHeading: typeof import("./range-picker").rangeHeading;
+let dateText: typeof import("./range-picker").dateText;
+
+beforeAll(async () => {
+  vi.stubGlobal("location", { hash: "", pathname: "/smart-boiler" });
+  vi.stubGlobal("window", globalThis);
+  vi.stubGlobal("history", { state: null, replaceState: () => undefined });
+  const picker = await import("./range-picker");
+  Picker = picker.SmartBoilerRange as unknown as new () => PickerUnderTest;
+  rangeHeading = picker.rangeHeading;
+  dateText = picker.dateText;
+  Burner = (await import("./burner-view")).SmartBoilerBurner as unknown as new () => BurnerUnderTest;
+  Overview = (await import("./overview")).SmartBoilerOverview as unknown as new () => OverviewUnderTest;
+  Panel = (await import("./panel")).SmartBoilerPanel as unknown as new () => PanelUnderTest;
+  Modulation = (await import("./modulation-card")).SmartBoilerModulation as unknown as new () => ModulationUnderTest;
+});
+
+afterAll(() => void vi.unstubAllGlobals());
+
+beforeEach(() => void vi.spyOn(Date, "now").mockReturnValue(NOW));
+afterEach(() => void vi.restoreAllMocks());
+
+describe("the range's picker", () => {
+  it("offers the four presets and days of one's own, the range shown pressed", () => {
+    const picker = new Picker();
+    picker.hass = hassWith(() => null).hass;
+    picker.range = YESTERDAY;
+    const shown = drawn(picker.render());
+    for (const text of ["Last 24 h", "Today", "Yesterday", "7 days", "Choose days"]) expect(shown).toContain(text);
+    expect(bindings(picker.render(), "aria-pressed")).toEqual(["false", "false", "true", "false", "false"]);
+    // Yesterday is over: it does not go on with the clock; the last 24 h do.
+    expect(shown).not.toContain("Updates as it goes");
+    picker.range = LAST_24H;
+    expect(drawn(picker.render())).toContain("Updates as it goes");
+  });
+
+  it("tells the panel a preset picked, and nothing for the range already shown", () => {
+    const picker = new Picker();
+    picker.hass = hassWith(() => null).hass;
+    picker.range = YESTERDAY;
+    const told = picks(picker);
+    picker.pick(TODAY);
+    picker.pick(YESTERDAY);
+    expect(told).toEqual([TODAY]);
+  });
+
+  it("offers only the days the plugin keeps, and shows days picked in either order", () => {
+    const picker = new Picker();
+    picker.hass = hassWith(() => null).hass;
+    const told = picks(picker);
+    picker.toggleOwn();
+    // Opened on the days the range covers now: the last 24 h reach into yesterday.
+    expect([picker.open, picker.from, picker.to]).toEqual([true, "2026-12-04", "2026-12-05"]);
+    const shown = drawn(picker.render());
+    expect(shown.match(/<option/g)).toHaveLength(16); // from and to: today and the 7 days before
+    expect(bindings(picker.render(), "value")).toContain("2026-11-28");
+    expect(bindings(picker.render(), "value")).not.toContain("2026-11-27");
+    expect(shown).toContain("Day by day, up to 8 days back.");
+    picker.from = "2026-12-03";
+    picker.to = "2026-12-01";
+    picker.showOwn();
+    expect(told).toEqual([{ kind: "days", from: "2026-12-01", to: "2026-12-03" }]);
+    expect(picker.open).toBe(false);
+  });
+
+  it("names the range: a preset, a day, or days from–to", () => {
+    const t = (key: string, values?: Record<string, string>) =>
+      key === "range.heading.days" ? `${values?.from} – ${values?.to}` : key;
+    expect(dateText("2026-12-03", "en-GB")).toBe("Thu 3 Dec");
+    expect(rangeHeading(YESTERDAY, "en-GB", t)).toBe("range.heading.yesterday");
+    expect(rangeHeading({ kind: "days", from: "2026-12-03", to: "2026-12-03" }, "en-GB", t)).toBe("Thu 3 Dec");
+    expect(rangeHeading({ kind: "days", from: "2026-12-01", to: "2026-12-03" }, "en-GB", t)).toBe("Tue 1 Dec – Thu 3 Dec");
+  });
+});
+
+const BURNER_INSTALLATION = {
+  entities: {
+    starts_per_hour: "sensor.starts_per_hour",
+    median_burn: "sensor.median_burn",
+    short_burn_share: "sensor.short_burn_share",
+  },
+  short_burn_min: 10,
+} as unknown as Installation;
+
+const WINDOW_ANSWER: BurnsAnswer = {
+  at: NOW / 1000,
+  start: SECONDS("2026-12-04T00:00:00Z"),
+  end: SECONDS("2026-12-05T00:00:00Z"),
+  burns: [
+    { start: SECONDS("2026-12-04T06:00:00Z"), end: SECONDS("2026-12-04T06:08:00Z"), kind: "ch", start_seen: true, end_seen: true },
+    { start: SECONDS("2026-12-04T07:00:00Z"), end: SECONDS("2026-12-04T07:20:00Z"), kind: "ch", start_seen: true, end_seen: true },
+  ],
+  heating: { starts: 2, complete_burns: 2, short_burns: 1, very_short_burns: 0, burn_s: 1680 },
+  metrics: {
+    starts_per_hour: { value: 0.08, unit: "/h", attributes: { starts: 2, unknown_kind_starts: 0 } },
+    median_burn: { value: 14, unit: "min", attributes: {} },
+    short_burn_share: { value: 50, unit: "%", attributes: { under_3_min: 0 } },
+    burner_hours: { value: 0.47, unit: "h", attributes: {} },
+  },
+};
+
+describe("the Burner tab over a range", () => {
+  function burnerWith(answer: (message: Record<string, unknown>) => unknown, range: Range) {
+    const { hass, asked } = hassWith(answer, {
+      "sensor.starts_per_hour": { state: "2.5", attributes: { unit_of_measurement: "/h" } },
+      "sensor.median_burn": { state: "99", attributes: { unit_of_measurement: "min" } },
+    });
+    const burner = new Burner();
+    burner.hass = hass;
+    burner.installation = BURNER_INSTALLATION;
+    burner.range = range;
+    return { burner, asked };
+  }
+
+  it("asks the monitor's own analysis for the last 24 h, and the window for another day", async () => {
+    const { burner, asked } = burnerWith(() => WINDOW_ANSWER, LAST_24H);
+    await burner.fetchBurns();
+    burner.range = YESTERDAY;
+    await burner.fetchBurns();
+    burner.range = TODAY;
+    await burner.fetchBurns();
+    expect(asked).toEqual([
+      { type: "vtherm_smart_boiler/burns" },
+      { type: "vtherm_smart_boiler/burns", start: SECONDS("2026-12-04T00:00:00Z"), end: SECONDS("2026-12-05T00:00:00Z") },
+      { type: "vtherm_smart_boiler/burns", start: SECONDS("2026-12-05T00:00:00Z"), end: NOW / 1000 },
+    ]);
+  });
+
+  it("reads a range once as it comes, and again only for another", () => {
+    const { burner, asked } = burnerWith(() => WINDOW_ANSWER, YESTERDAY);
+    burner.updated(); // what Lit does after each render
+    burner.updated();
+    burner.range = TODAY;
+    burner.updated();
+    expect(asked.map((message) => message.start)).toEqual([SECONDS("2026-12-04T00:00:00Z"), SECONDS("2026-12-05T00:00:00Z")]);
+  });
+
+  it("shows the window's burns and the tiles the plugin worked out for it, not the sensors' 24 h", async () => {
+    const { burner } = burnerWith(() => WINDOW_ANSWER, YESTERDAY);
+    await burner.fetchBurns();
+    const shown = drawn(burner.render());
+    expect(shown).toContain("14 min"); // the window's typical burn, not the sensor's 99
+    expect(shown).not.toContain("99 min");
+    expect(shown).toContain(">0.1<"); // the window's starts per hour, not the sensor's 2.5
+    expect(shown).not.toContain("2.5");
+    expect(shown).toContain("50 %");
+    expect(shown).toContain("heating, over the time shown");
+    expect(shown).toContain("Yesterday: 2 burns — 2 heating, 0 hot water, 0 of unknown kind.");
+    expect(shown).toContain("Worked out at 10:00");
+    // No tile for a metric whose sensor the installation does not have.
+    expect(shown).not.toContain("Burner hours");
+  });
+
+  it("keeps the sensors' tiles for the last 24 h", async () => {
+    const { burner } = burnerWith(() => ({ at: NOW / 1000 - 60, burns: [] }), LAST_24H);
+    await burner.fetchBurns();
+    const shown = drawn(burner.render());
+    expect(shown).toContain("99 min");
+    expect(shown).toContain("heating, the last 24 h");
+    expect(shown).toContain("No burns in the time shown.");
+  });
+
+  it("tells a range the plugin refuses in its own words", async () => {
+    const { burner } = burnerWith(() => {
+      throw { code: "window_outside", message: "The window lies outside the last 8 days the plugin keeps" };
+    }, YESTERDAY);
+    await burner.fetchBurns();
+    expect(burner.error).toBe("The burns could not be read: The range lies outside the last 8 days the plugin keeps.");
+    expect(drawn(burner.render())).toContain('role="alert"');
+  });
+
+  it("draws several days as bars, from the day summaries and today's burns so far", async () => {
+    const day = (iso: string, starts: number, short: number, burnS: number) => ({
+      start: SECONDS(iso), end: SECONDS(iso) + 86400, starts, short_burns: short, burn_s: burnS,
+    });
+    const { burner, asked } = burnerWith(
+      (message) =>
+        message.type === "vtherm_smart_boiler/days"
+          ? { days: [day("2026-12-02T00:00:00Z", 24, 6, 24 * 900), day("2026-12-04T00:00:00Z", 30, 3, 30 * 1200)] }
+          : { at: NOW / 1000, burns: [], heating: { starts: 5, complete_burns: 4, short_burns: 1, very_short_burns: 0, burn_s: 3000 } },
+      DAYS_7,
+    );
+    await burner.fetchBurns();
+    expect(asked).toEqual([
+      { type: "vtherm_smart_boiler/days", since: SECONDS("2026-11-29T00:00:00Z") - 3600 },
+      { type: "vtherm_smart_boiler/burns", start: SECONDS("2026-12-05T00:00:00Z"), end: NOW / 1000 },
+    ]);
+    expect(burner.days).toHaveLength(7);
+    expect(burner.answer).toBeNull();
+    const shown = drawn(burner.render());
+    expect(shown).toContain("Day by day");
+    expect(shown).toContain("The last 7 days");
+    expect(shown).toContain(": 24 starts, 6 short burns, mean burn 15 min. Show its burns.");
+    expect(shown).toContain(": 5 starts, 1 short burns, mean burn 10 min. Show its burns."); // today so far
+    expect(shown).toContain(": no summary kept. Show its burns.");
+    expect(shown).toContain("A day without bars has no summary");
+    expect(shown).not.toContain("Typical burn"); // no tiles over several days
+  });
+
+  it("reads only the summaries for days of one's own in the past", async () => {
+    const { burner, asked } = burnerWith(() => ({ days: [] }), { kind: "days", from: "2026-12-01", to: "2026-12-03" });
+    await burner.fetchBurns();
+    expect(asked.map((message) => message.type)).toEqual(["vtherm_smart_boiler/days"]);
+    expect(burner.days).toHaveLength(3);
+  });
+
+  it("opens a day picked on the bars as the range", () => {
+    const { burner } = burnerWith(() => null, DAYS_7);
+    const told = picks(burner);
+    burner.pickDay("2026-12-02");
+    expect(told).toEqual([{ kind: "days", from: "2026-12-02", to: "2026-12-02" }]);
+  });
+
+  it("drops the answer for a range no longer shown", async () => {
+    const waiting: Array<(answer: unknown) => void> = [];
+    const { burner } = burnerWith(() => new Promise((done) => waiting.push(done)), YESTERDAY);
+    const first = burner.fetchBurns();
+    burner.range = TODAY;
+    const second = burner.fetchBurns();
+    const todays = { ...WINDOW_ANSWER, start: SECONDS("2026-12-05T00:00:00Z"), end: NOW / 1000 };
+    waiting[1](todays);
+    await second;
+    waiting[0](WINDOW_ANSWER); // yesterday's, late
+    await first;
+    expect(burner.answer).toEqual(todays);
+  });
+});
+
+const OVERVIEW_INSTALLATION = {
+  entry_id: "e",
+  title: "Boiler",
+  boiler: { type: "combi", dhw: "none", condensing: true },
+  circuits: [],
+  signals: { flow: "sensor.flow" },
+  weather: null,
+  entities: {},
+  curve: null,
+  short_burn_min: 10,
+} as unknown as Installation;
+
+describe("the Overview over a range", () => {
+  function overviewWith(range: Range) {
+    const { hass, asked } = hassWith(() => ({ "sensor.flow": [{ s: "40", lu: SECONDS("2026-12-04T12:00:00Z") }] }));
+    const overview = new Overview();
+    overview.hass = hass;
+    overview.installation = OVERVIEW_INSTALLATION;
+    overview.parts = ["timeline", "modulation"];
+    overview.range = range;
+    return { overview, asked, hass };
+  }
+
+  /** Home Assistant a moment later, the flow just updated. */
+  function later(hass: HomeAssistant): HomeAssistant {
+    const stamp = new Date(NOW).toISOString();
+    return {
+      ...hass,
+      states: { "sensor.flow": { entity_id: "sensor.flow", state: "45", attributes: {}, last_changed: stamp, last_updated: stamp } },
+    };
+  }
+
+  it("reads the recorder for the range's window, and a window in the past stays as read", async () => {
+    const { overview, asked, hass } = overviewWith(YESTERDAY);
+    overview.willUpdate(new Map());
+    await flush();
+    expect(asked).toMatchObject([
+      {
+        type: "history/history_during_period",
+        start_time: "2026-12-04T00:00:00.000Z",
+        end_time: "2026-12-05T00:00:00.000Z",
+        entity_ids: ["sensor.flow"],
+      },
+    ]);
+    expect(overview.historyStatus).toBe("ready");
+    const read = overview.history;
+    overview.hass = later(hass);
+    overview.willUpdate(new Map([["hass", hass]]));
+    expect(overview.history).toBe(read);
+    expect(asked).toHaveLength(1);
+  });
+
+  it("reads another range anew, and follows Home Assistant while the window ends now", async () => {
+    const { overview, asked, hass } = overviewWith(YESTERDAY);
+    overview.willUpdate(new Map());
+    await flush();
+    overview.range = LAST_24H;
+    overview.willUpdate(new Map([["range", YESTERDAY]]));
+    expect([overview.history, overview.historyStatus]).toEqual([null, "loading"]);
+    await flush();
+    expect(asked[1]).toMatchObject({ start_time: new Date(NOW - 86400000).toISOString(), end_time: new Date(NOW).toISOString() });
+    overview.hass = later(hass);
+    overview.willUpdate(new Map([["hass", hass]]));
+    expect(overview.history?.["sensor.flow"].map((sample) => sample.t)).toEqual([Date.parse("2026-12-04T12:00:00Z"), NOW]);
+    expect(asked).toHaveLength(2);
+  });
+
+  it("drops the recorder's answer for a range no longer shown", async () => {
+    const waiting: Array<(answer: unknown) => void> = [];
+    const { hass } = hassWith(() => new Promise((done) => waiting.push(done)));
+    const overview = new Overview();
+    overview.hass = hass;
+    overview.installation = OVERVIEW_INSTALLATION;
+    overview.parts = ["timeline"];
+    overview.range = YESTERDAY;
+    overview.willUpdate(new Map());
+    overview.range = TODAY;
+    overview.willUpdate(new Map([["range", YESTERDAY]]));
+    waiting[1]({ "sensor.flow": [{ s: "41", lu: SECONDS("2026-12-05T08:00:00Z") }] });
+    await flush();
+    waiting[0]({ "sensor.flow": [{ s: "39", lu: SECONDS("2026-12-04T08:00:00Z") }] }); // yesterday's, late
+    await flush();
+    expect(overview.history?.["sensor.flow"].map((sample) => sample.t)).toEqual([Date.parse("2026-12-05T08:00:00Z")]);
+  });
+
+  it("puts the picker under the schematic and the curve, above the modulation and the chart it governs", () => {
+    const { overview } = overviewWith(YESTERDAY);
+    overview.parts = ["status", "schematic", "curve", "timeline", "modulation"];
+    overview.picker = true;
+    overview.willUpdate(new Map());
+    const shown = overview.render();
+    const page = drawn(shown);
+    const order = ["schematic", "curve", "range", "modulation", "timeline"].map((tag) =>
+      page.indexOf(`<vtherm-smart-boiler-${tag}`),
+    );
+    expect(order.every((at) => at >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(bindings(shown, ".range")).toEqual([YESTERDAY]);
+    expect(bindings(shown, ".heading")).toEqual(["Yesterday", "Yesterday"]); // the modulation and the chart
+    expect(bindings(shown, ".live")).toEqual([false, false]);
+  });
+
+  it("gives a card on a dashboard no picker: it keeps the last 24 h", () => {
+    const { overview } = overviewWith(LAST_24H);
+    overview.parts = ["timeline"];
+    overview.willUpdate(new Map());
+    const shown = overview.render();
+    expect(drawn(shown)).not.toContain("<vtherm-smart-boiler-range");
+    expect(bindings(shown, ".heading")).toEqual(["The last 24 h"]);
+    expect(bindings(shown, ".live")).toEqual([true]);
+  });
+
+  it("shows a journal's moment where the range shown holds it", () => {
+    const { overview } = overviewWith(DAYS_7);
+    expect(overview.showMoment(NOW - 3 * 86400000)).toBe(true);
+    overview.range = YESTERDAY;
+    expect(overview.showMoment(NOW - 3600000)).toBe(false);
+  });
+
+  it("goes back to the last 24 h for a journal's moment the range shown does not hold", async () => {
+    const panel = new Panel();
+    const asked: number[] = [];
+    Object.defineProperty(panel, "updateComplete", { value: Promise.resolve(true) });
+    Object.defineProperty(panel, "renderRoot", { value: { querySelector: () => ({ showMoment: (at: number) => asked.push(at) }) } });
+    panel.range = DAYS_7;
+    await panel.showMoment(NOW - 2 * 86400000);
+    expect(panel.range).toEqual(DAYS_7); // within the 7 days: kept
+    panel.range = YESTERDAY;
+    await panel.showMoment(NOW - 3600000);
+    expect(panel.range).toEqual(LAST_24H);
+    expect(asked).toEqual([NOW - 2 * 86400000, NOW - 3600000]);
+  });
+});
+
+describe("the burner modulation card over a range", () => {
+  const START = Date.parse("2026-12-04T00:00:00Z");
+  const at = (hour: number) => START + hour * 3600000;
+  const record = (...pairs: [number, string][]) => pairs.map(([t, state]) => ({ t, state, attributes: {} }));
+  /** Yesterday: the burner on 06:00–08:00, at 60 % then 20 % — highest 60 %, mean while burning
+   * 40 %; now it burns at 75 %. */
+  function cardFor(live: boolean) {
+    const card = new Modulation();
+    const stamp = new Date(NOW).toISOString();
+    const entity = (entity_id: string, state: string) => ({ entity_id, state, attributes: {}, last_changed: stamp, last_updated: stamp });
+    card.hass = hassWith(() => ({}), {
+      "binary_sensor.flame": entity("binary_sensor.flame", "on"),
+      "sensor.modulation": entity("sensor.modulation", "75"),
+    }).hass;
+    card.installation = {
+      ...OVERVIEW_INSTALLATION,
+      signals: { flame: "binary_sensor.flame", modulation: "sensor.modulation" },
+    } as unknown as Installation;
+    card.history = {
+      "binary_sensor.flame": record([at(0), "off"], [at(6), "on"], [at(8), "off"]),
+      "sensor.modulation": record([at(0), "0"], [at(6), "60"], [at(7), "20"], [at(8), "0"]),
+    };
+    card.from = at(0);
+    card.to = at(24);
+    card.status = "ready";
+    card.live = live;
+    const shown = drawn(card.render());
+    const big = shown.slice(shown.indexOf('class="now'), shown.indexOf("<dl>"));
+    const beside = shown.slice(shown.indexOf("<dl>"), shown.indexOf("</dl>"));
+    return { big, beside };
+  }
+
+  it("shows the modulation now while the range ends now, as a dashboard card always does", () => {
+    expect(new Modulation().live).toBe(true); // a card on a dashboard: the last 24 h
+    const { big, beside } = cardFor(true);
+    expect(big).toContain("75 %");
+    expect(big).not.toContain("Mean while burning");
+    expect(beside).toContain("Highest");
+    expect(beside).toContain("60 %");
+    expect(beside).toContain("Mean while burning");
+    expect(beside).toContain("40 %");
+  });
+
+  it("shows the window's mean while burning, named so, for a range in the past, and not again beside it", () => {
+    const { big, beside } = cardFor(false);
+    expect(big).toContain("Mean while burning");
+    expect(big).toContain("40 %");
+    expect(big).not.toContain("75 %");
+    expect(beside).toContain("Highest");
+    expect(beside).toContain("60 %");
+    expect(beside).not.toContain("Mean while burning");
+    expect(beside).not.toContain("40 %");
+  });
+});

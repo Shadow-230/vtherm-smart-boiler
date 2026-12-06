@@ -57,12 +57,18 @@ interface Wall {
 /** What a clock and a calendar on the wall show at `t` in `zone`. */
 function wall(t: number, zone: string | undefined): Wall {
   const parts = Object.fromEntries(formatter(zone).formatToParts(t).map((p) => [p.type, p.value]));
+  const two = (value: string) => value.padStart(2, "0");
   return {
-    date: `${parts.year}-${parts.month}-${parts.day}`,
+    date: `${parts.year}-${two(parts.month)}-${two(parts.day)}`,
     day: Number(parts.day),
     hour: Number(parts.hour),
     minute: Number(parts.minute),
   };
+}
+
+/** The calendar day holding `t`, "YYYY-MM-DD": such dates sort as the days do. */
+export function dateKey(t: number, zone?: string): string {
+  return wall(t, zone).date;
 }
 
 /** The clock hour, 0–23. */
@@ -93,4 +99,12 @@ export function nextMidnight(t: number, zone?: string): number {
   if (past !== 0) at += (past > DAY_MINUTES / 2 ? DAY_MINUTES - past : -past) * MINUTE_MS;
   if (wall(at, zone).date === now.date) at += 60 * MINUTE_MS;
   return at;
+}
+
+/** The first moment of the calendar day holding `t`: its midnight, or where the clocks skip
+ * midnight that night, the moment they land on. */
+export function startOfDay(t: number, zone?: string): number {
+  let start = nextMidnight(t - 26 * 60 * MINUTE_MS, zone);
+  for (let next = nextMidnight(start, zone); next <= t; next = nextMidnight(start, zone)) start = next;
+  return start;
 }

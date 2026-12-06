@@ -180,7 +180,7 @@ sterownikiem pompy ciepła (wykluczona) ani niczym, co wysyła dane na zewnątrz
 | Sterowanie | domyślnie wyłączone; po włączeniu sterowanie działa automatycznie w wybranym trybie; zmiany krzywej: podpowiedzi (domyślnie) albo automatycznie w ustawionym paśmie (Niskie / Średnie / Wysokie) | pasmo własne, nadpisania pojedynczych parametrów, ręczna edycja wyuczonych wartości, reset do profilu |
 | Alarmy | rozsądne reakcje domyślne | progi dla każdego alarmu; reakcja tylko tam, gdzie pozwala na nią decyzja 7 (§7) |
 | Diagnostyka | ukryta | parametry modelu, pewność, powody odrzucenia próbek |
-| Strona „Kocioł” i karty | strona w menu bocznym (domyślnie włączona, przełącznik ją ukrywa) i cztery karty — stan, schemat, krzywa, ostatnie 24 h; widzi je każdy, zmienia coś tylko administrator, po potwierdzeniu, przez sprawdzenia samych ustawień (I10, decyzje użytkownika z 2026-11-18) | to samo; rampę i odstęp decyzji zmienia się ze strony tylko na poziomie zaawansowanym (I14.12) |
+| Strona „Kocioł” i karty | strona w menu bocznym (domyślnie włączona, ukrywa ją ustawienie) i cztery karty — stan, schemat, krzywa, ostatnie 24 h; widzi je każdy, zmienia coś tylko administrator, po potwierdzeniu, przez sprawdzenia samych ustawień (I10, decyzje użytkownika z 2026-11-18) | to samo; rampę i odstęp decyzji zmienia się ze strony tylko na poziomie zaawansowanym (I14.12) |
 | Nauka | korekta komfortu, dotąd jedyna nauka przy sterowaniu, jest domyślnie wyłączona i pokazana na obu poziomach (K4, decyzja użytkownika z 2026-11-17, odwracająca decyzję z 2026-10-10 — wpis zachowuje to, co zapisał; `docs/en/development/plans/plan-0.2-g11.md`); jej limit ustawia użytkownik, na poziomie zaawansowanym; późniejsza nauka włączana w bezpiecznych granicach | wstrzymanie i wznowienie, korekta komfortu, pasmo strojenia (zasada 13), okna nauki |
 
 Przejście z zaawansowanego na proste oferuje „przywróć ustawienia zaawansowane do wartości domyślnych” (domyślnie
@@ -233,8 +233,7 @@ To, co wtyczka może zrobić, zależy od tego, co integracja potrafi zapisać:
   | ESPHome OpenTherm | encja, wirtualna | trzymany, trzymany (oferowane) | wartość (oferowane) | wymagany | nastawa zasilania |
   | EMS-ESP | encja, wirtualna | nastawa wygasająca (oferowane) | limit czasu urządzenia, 1 min (oferowane) | niepotrzebny: „wyłączone” to jego nastawa 0 | nastawa zasilania |
   | Przekaźnik | przekaźnik | — | jego stan spoczynku | — | włącz/wyłącz |
-  | Moduł Wi-Fi kotła albo integracja producenta | encja | nieznane, nie jest zapisywana | — | wymagany | tylko odczyt (oferowane) |
-  | Inna zapisywalna encja | encja | deklaruje użytkownik | wybiera użytkownik | wymagany | nastawa zasilania |
+  | Inna zapisywalna encja, np. moduł Wi-Fi kotła albo integracja producenta | encja | deklaruje użytkownik | wybiera użytkownik | wymagany | nastawa zasilania |
   | Inna integracja, tylko odczyt | brak | — | — | — | tylko odczyt |
 
   - ESPHome: ESP zachowuje ostatnią nastawę i włączenie CH do swojego restartu (jego API
@@ -258,6 +257,10 @@ To, co wtyczka może zrobić, zależy od tego, co integracja potrafi zapisać:
   - Wpis utworzony przed I6 nie ma tych odpowiedzi i działa jak dawniej: bez nowej blokady; opcje
     pokazują panele, wstępnie wypełnione z zapisanej ścieżki zapisu tam, gdzie ta wskazuje
     połączenie.
+  - Moduł Wi-Fi kotła albo integracja producenta (T11 szablonów urządzeń, decyzja właściciela z
+    2026-12-05) nie jest już osobnym wyborem: od innej zapisywalnej encji różnił się tylko
+    domyślną klasą. Wpis, który go wybrał, zachowuje go i działa jak dawniej: tylko odczyt, chyba
+    że wybrano pełne sterowanie; pierwszy panel pokazuje go jako inną zapisywalną encję.
 - **Źródło ciepła i typ kotła** (I6, decyzje 7 i 8): gaz (ziemny lub LPG), olej, prąd albo inne —
   pellet i biomasa później — decydują o tym, które pola, sygnały i alarmy mają zastosowanie (kocioł
   elektryczny nie ma płomienia, spalin, kondensacji ani gazu: jego sygnał płomienia oznacza „grzanie

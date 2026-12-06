@@ -2,17 +2,19 @@
 (``docs/en/development/plans/plan-0.2-i10.md``).
 
 The plugin serves its built page from ``frontend/`` and puts it in the sidebar for every user;
-the switch "Boiler page in the sidebar" takes it away and puts it back. While the entry runs, the
-same module is loaded on every page of Home Assistant, so its cards are in the card picker
-(I10.8); it goes when the entry unloads. The sidebar's title is a
-plain string, so it is read here from the page's own translations, in Home Assistant's language.
-Without Home Assistant's frontend running — a minimal setup, the tests — nothing is registered,
-and nothing else depends on it: the page only shows what the plugin already exposes.
+the setting "Boiler page in the sidebar", in the options' "General", takes it away and puts it
+back — at once, with no reload. While the entry runs, the same module is loaded on every page of
+Home Assistant, so its cards are in the card picker (I10.8), whatever the setting; it goes when
+the entry unloads. The sidebar's title is a plain string, so it is read here from the page's own
+translations, in Home Assistant's language. Without Home Assistant's frontend running — a
+minimal setup, the tests — nothing is registered, and nothing else depends on it: the page only
+shows what the plugin already exposes.
 
-I15.4 (the owner's decision 7 of 2026-11-30): the page is no setting — it keeps its translated
-name and its icon, for every user, shown or hidden by the switch alone. Whoever wants another
-name, icon or order builds a dashboard from the plugin's cards, where all of that is Home
-Assistant's own; the order and hiding in the sidebar are Home Assistant's anyway.
+I15.4 (the owner's decision 7 of 2026-11-30): the page keeps its translated name and its icon,
+for every user. Whoever wants another name, icon or order builds a dashboard from the plugin's
+cards, where all of that is Home Assistant's own; the order and hiding in the sidebar are Home
+Assistant's anyway. Whether it is in the sidebar was a switch on the plugin's device until the
+owner looked for it in the settings (2026-12-05): it is a setting of "General" now.
 """
 
 from __future__ import annotations
@@ -26,7 +28,7 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 
-from .const import DOMAIN
+from .const import DOMAIN, sidebar_page_on
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -83,7 +85,16 @@ async def _async_serve(hass: HomeAssistant) -> str:
         )
         data["served"] = True
     version = await hass.async_add_executor_job(module_version)
+    data["version"] = version
     return f"{STATIC_URL}/{PANEL_MODULE}?v={version}"
+
+
+def served_version(hass: HomeAssistant) -> str | None:
+    """The version of the page this run serves, as its address carries it; ``None`` before it is
+    served. A page still open from before an update runs an older one, and says so (the owner,
+    2026-12-05)."""
+    version = hass.data.get(_DATA, {}).get("version")
+    return version if isinstance(version, str) else None
 
 
 async def async_show_panel(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -110,6 +121,7 @@ async def async_show_panel(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         require_admin=False,
         config={"entry_id": entry.entry_id},
     )
+    hass.data.setdefault(_DATA, {})["shown"] = True
     return True
 
 
@@ -121,6 +133,28 @@ def async_hide_panel(hass: HomeAssistant) -> None:
     from homeassistant.components import frontend
 
     frontend.async_remove_panel(hass, PANEL_URL_PATH, warn_if_unknown=False)
+    hass.data.setdefault(_DATA, {})["shown"] = False
+
+
+def panel_shown(hass: HomeAssistant) -> bool:
+    """Whether this run put the page in the sidebar and has not taken it away since."""
+    return hass.data.get(_DATA, {}).get("shown") is True
+
+
+async def async_apply_setting(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """The page as the setting "Boiler page in the sidebar" says, at setup: put there — one a
+    reload kept replaced in one step (F17) — or taken away."""
+    if sidebar_page_on(entry.options):
+        await async_show_panel(hass, entry)
+    else:
+        async_hide_panel(hass)
+
+
+async def async_setting_saved(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """A save that reloads nothing: the page shown or hidden at once where the setting changed;
+    left as it is otherwise, so a user on it stays there."""
+    if sidebar_page_on(entry.options) != panel_shown(hass):
+        await async_apply_setting(hass, entry)
 
 
 async def async_add_cards(hass: HomeAssistant) -> bool:

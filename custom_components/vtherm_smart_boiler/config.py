@@ -39,14 +39,13 @@ from .const import (
     has_control_section,
 )
 from .control_config import (
-    CONNECTION_MODES,
     CONTROL_DEFAULTS,
     OFF_BELOW_LOWEST_K,
     OFF_NEAR_HAND_BACK_K,
-    Connection,
     ControlMode,
     ControlOptions,
     boiler_class_for,
+    connection_abilities,
     curve_emitters,
     exponent_before,
     map_control_entities,
@@ -70,6 +69,7 @@ from .core.alarms import (
 )
 from .core.controller import CORRECTION_DAY_K, CORRECTION_MAX_K
 from .core.curve import CURVE_REFERENCE_OUTDOOR_C
+from .core.device_template import is_route_id
 from .core.diagnosis import DiagnosisOptions, good_condensing_for
 from .core.heat_now import STEP_K as HEAT_NOW_STEP_K
 from .core.installation import (
@@ -313,7 +313,7 @@ class BoilerPanel:
     """The setup's first answers (I6, decisions 1, 6, 7, 8); ``None`` for an entry made before
     them, which works as before."""
 
-    connection: Connection | None = None
+    connection: str | None = None  # the route's id (T10)
     control_mode: ControlMode | None = None
     heat_source: HeatSource | None = None
     boiler_type: BoilerType | None = None
@@ -341,12 +341,27 @@ def _answer[E: StrEnum](kind: type[E], data: Mapping[str, Any], key: str) -> E |
         raise ConfigError(INVALID_CONNECTION, key) from err
 
 
+def _route(data: Mapping[str, Any]) -> str | None:
+    """The connection stored: a route's id, whether or not a checked device file gives it
+    (T10) — one none gives, from a later version or with its file gone, is read, and monitors
+    only (T4); none stored, ``None``; a value no route can have (a hand edit) raises
+    ``ConfigError(invalid_connection, "connection")`` (decision 12)."""
+    raw = data.get("connection")
+    if raw is None:
+        return None
+    if not is_route_id(raw):
+        raise ConfigError(INVALID_CONNECTION, "connection")
+    return str(raw)
+
+
 def _panel(data: Mapping[str, Any]) -> BoilerPanel:
-    """The setup's first answers from the boiler section. A mode the connection cannot do — a
-    hand edit — cannot be read either."""
-    connection = _answer(Connection, data, "connection")
+    """The setup's first answers from the boiler section. A mode the connection cannot do, as
+    its device file says — a hand edit — cannot be read either; where no checked file gives the
+    connection, the mode is read as stored: control is blocked for it, the monitor runs (T4)."""
+    connection = _route(data)
     mode = _answer(ControlMode, data, "control_mode")
-    if connection is not None and mode is not None and mode not in CONNECTION_MODES[connection]:
+    abilities = None if connection is None else connection_abilities(connection)
+    if abilities is not None and mode is not None and mode not in abilities.modes:
         raise ConfigError(INVALID_CONNECTION, "control_mode")
     return BoilerPanel(
         connection=connection,
@@ -392,10 +407,13 @@ def lowest_water_rule(options: Mapping[str, Any]) -> LowestWaterRule:
 
 def _resolved_boiler(data: Mapping[str, Any], panel: BoilerPanel) -> Mapping[str, Any]:
     """The boiler section as the analysis reads it: where the panel is answered, the class and
-    the hot-water kind follow from it, whatever a hand edit left beside them."""
+    the hot-water kind follow from it, whatever a hand edit left beside them — the class from
+    the connection's device file; where no checked file gives it, the class stored stays."""
     resolved = dict(data)
     if panel.connection is not None and panel.control_mode is not None:
-        resolved["class"] = boiler_class_for(panel.connection, panel.control_mode).value
+        boiler_class = boiler_class_for(panel.connection, panel.control_mode)
+        if boiler_class is not None:
+            resolved["class"] = boiler_class.value
     if panel.boiler_type is not None:
         resolved["dhw"] = panel.boiler_type.dhw.value
     return resolved

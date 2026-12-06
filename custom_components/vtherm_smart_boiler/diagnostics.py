@@ -124,6 +124,7 @@ def _zones_call(coordinator: SmartBoilerCoordinator, entry: ConfigEntry) -> dict
     thresholds, views = coordinator.zones_call(picked, dt_util.utcnow().timestamp())
     return {
         "thresholds": asdict(thresholds),
+        "activation_delay_s": coordinator.link.activation_delay(),  # left out of each wait
         "zones": {
             view.zone_id: {
                 "call": asdict(view.call),

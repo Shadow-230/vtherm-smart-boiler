@@ -8,6 +8,164 @@ are GitHub pre-releases.
 
 ## [Unreleased]
 
+## [0.2.3-beta.5] — 2026-12-06 — beta
+
+The fifth beta: what differs between boiler connections now lives in one device file per device —
+the setup forms, the safety settings, what control writes and what it reads all come from it, the
+code's safety rules refusing any file that breaks them —; time ranges on the Boiler page (the last
+24 h, today, yesterday, 7 days, days of your own); the Boiler page in the sidebar a setting; and the
+page's and the guide's fixes after the owner's look at beta.4. Control is still experimental and
+stays off until an administrator switches it on in the plugin's settings.
+
+### Upgrading from 0.2.3-beta.4
+
+- **Reload the browser page** after the update; a Boiler page left open now says so itself.
+- **The Boiler page in the sidebar** is a setting now (**General**, **Boiler page in the
+  sidebar**), not a switch on the plugin's device: your choice is kept, and the switch goes.
+- **"The boiler's Wi-Fi module or the maker's integration"** is merged into **Another writable
+  entity**: a setup that chose it keeps working as it was; reopened, the settings show the merged
+  choice.
+- **A write type your device fixes now wins** over one saved before. An ESPHome setup saved with
+  the hand-back by timeout is now blocked with its reason: ESPHome holds its value, so pick the
+  hand-back by value or by switch.
+- **A repair "device file failed its check"** means a plugin file is broken: that connection
+  monitors only and hands the boiler back until an update brings a good file.
+
+### Requirements
+
+- Home Assistant 2026.10.4 or later; the suite ran on 2026.10.4 and 2026.11.3.
+- Versatile Thermostat 10.6.5 or later, with `vtherm_api` 0.9.0 or later; the early warnings ran
+  the whole suite with the newest Versatile Thermostat and SmartPI releases and `vtherm_api`
+  0.14.1 on 2026-12-05.
+
+### Added
+
+- **A Boiler page left open over an update says to reload:** once Home Assistant is back, the
+  page reads its data again and, where the plugin now serves a newer page, shows **Smart Boiler
+  has been updated: this page is still the old version.** with **Reload**. Before, an old page
+  stayed as it was — its curve card and its schematic from the version before.
+- **Device files:** what differs between boiler connections is described in one YAML file per
+  device, in `device_templates/` — seven files for the eight connections, the OpenTherm Gateway's
+  two routes in one. The plugin reads and checks them at start. A file that fails its check raises
+  a repair issue that names it. The cards in the connections document are now these files.
+- **What to know about your device, on the Heating screen:** under the hint, a short list gives
+  the known limits its device file names — on the OpenTherm Gateway, the setpoint it reports is
+  the one it sends, not proof the boiler accepted it; on ESPHome OpenTherm, a low setpoint leaves
+  heating enabled and its heating switch turns heating off; on EMS-ESP, the boiler takes a
+  setpoint only below its own panel setting. Before, the files named these limits and nothing
+  showed them. A device file that names a limit with no text is refused.
+- **Time ranges on the Boiler page:** on the Overview under the installation and the heating curve,
+  just above the **Burner modulation** card and the chart, and at the top of the Burner tab,
+  buttons pick the time shown — **Last 24 h** (the default, as before), **Today**, **Yesterday**,
+  **7 days**, or **Choose days**, from–to within the last 8 days, the days the plugin keeps its
+  history for. Both tabs show the same range. On the Overview, the chart and the **Burner
+  modulation** card follow it, and their titles say it; for a range in the past, the modulation
+  card's big number is the range's mean while burning, not the value now. On the Burner tab, for a
+  day or less, the tiles and the burns are those of that time, worked out by the plugin with the
+  monitor's own rules; over several days, bars day by day show the heating starts, the short burns
+  and the mean burn, and a day picked shows its burns. Cards on a dashboard keep the last 24 h.
+
+### Changed
+
+- **The Boiler page in the sidebar is a setting now, not a switch:** **Boiler page in the
+  sidebar**, in the plugin's settings under **General** (Settings → Devices & services → **Smart
+  Boiler for Versatile Thermostat** → **Configure** → **General**), on by default; the setup asks
+  it beside the level of detail. Saved alone, it shows or hides the page at once and reloads
+  nothing: control keeps the boiler. The cards stay either way. The switch **Page in the sidebar**
+  on the plugin's device is gone. **Upgrading:** your choice is kept — a switch left off, or
+  disabled, keeps the page hidden; otherwise the page stays in the sidebar. An automation that
+  turned the switch has nothing to turn now: the page is changed in the settings only.
+- **What a boiler connection can do now comes from its device file:** its control modes, its
+  boiler class, its topologies and its write path. With the files that come with the plugin
+  nothing changes. Where no checked file describes your connection — its file failed its check
+  or is missing, or the files could not be read — that connection stays at monitoring only until
+  a plugin update fixes the file: control is not offered, switching it on is refused with the
+  reason, and a control that held the boiler hands it back. The repair issue for a broken file now
+  says so. An installation set up before the connection question works as before.
+- **What the setup forms ask and suggest for a connection now comes from its device file too:**
+  the interface's fields, the writable entity's write types and hand-back, ESPHome's safe-start
+  tick, the signals step's hint, and the entities the signals' panels suggest — the OpenTherm
+  Gateway's own, and the OTGW firmware's by the MQTT topics the plugin listens to. With the files
+  that come with the plugin nothing changes; where no checked file describes the connection,
+  nothing is suggested.
+- **Control takes its safety settings from the device file too:** how heating stops ("off" as
+  the device's own low setpoint, as EMS-ESP's 0, only where the file says the device falls back by
+  itself), the lowest override a gateway takes as one that lapses, how the boiler is handed back
+  and what confirms it. The rules that keep these safe stay in the plugin and refuse a file that
+  breaks them: each way of stopping heating and handing back works only with the connection that
+  has it; the gateway's release always sends heating on before it lets go; only a read-back
+  confirms a hand-back; a gateway never gets an override below 8 °C that would never lapse; a
+  device's own "off" setpoint is below 10 °C, and the device leaves it by itself no later than
+  its setpoint lapses. With
+  the files that come with the plugin nothing changes. Where no checked file describes the
+  connection, a hand-back still owed goes out, and is judged, the way the boiler was taken.
+- **Control writes as the device file says too:** the OpenTherm Gateway's service and commands,
+  the OTGW firmware's command topic and how its messages are written, whether a write to the
+  gateway counts only while its read-back is there, and how often each value is sent again. The
+  rules that keep this safe stay in the plugin and refuse a file that breaks them: a value that
+  lapses is sent again at least every half of its lapse, a held one at least every 5 minutes; a
+  gateway's heating command goes out at least as often as its setpoint; a gateway's writes count
+  only while its read-back is there; a gateway route asks the gateway's ID, or the MQTT topics its
+  commands go to; a setpoint is written to a tenth of a degree, and "on" and "off" differ. With
+  the files that come with the plugin nothing changes. Where no checked file describes the
+  connection, a hand-back still owed goes out through the commands the boiler was taken with.
+- **The readings follow the device file too:** the MQTT topics the plugin listens to, to know when
+  the OTGW firmware or EMS-ESP last reported; how the gateway's own entities are told apart; their
+  0 read as "not known yet" and the outdoor 0 rule; their fault flags counting only with the fault
+  indication on; and the warning about ESPHome sensors that never repeat a value. An entity of the
+  OpenTherm Gateway integration still counts as the gateway's on every connection. The rules that
+  keep this safe stay in the plugin and refuse a file that would hide a reading: the gateway's
+  entities are told apart only on a gateway's route, the way its commands go, and only theirs
+  wait for these rules; the plugin listens only through MQTT, to one topic per signal, never a
+  wildcard, and to every signal the route suggests; a report rhythm is at most 15 minutes, which
+  the freshness check can judge; the ESPHome warning comes no sooner than its six hours. With the
+  files that come with the plugin nothing changes. Where no checked file describes the
+  connection, the readings stay as before the files, so the freshness check and the alarms keep
+  working.
+- **The connections themselves come from the device files:** the setup's first panel offers every
+  connection a checked file describes, so a new device is a file and its translated name, with
+  no change to the plugin's code. With the files that come with the plugin the panel is as
+  before. An installation whose stored connection no checked file describes — its file failed its
+  check, or a later version's connection — still starts: it stays at monitoring only, with the
+  reason, and a hand-back still owed goes out the way the boiler was taken. Before, such a
+  connection could not be read and control was left out. A DIYLess with ESPHome is the ESPHome
+  OpenTherm connection.
+- **One choice for an entity you pick:** the setup's first panel no longer offers **The boiler's
+  Wi-Fi module or the manufacturer's integration**. Pick **Another writable entity**, whose name
+  now mentions the module and the manufacturer's integration. The two differed only in the
+  boiler class saved with monitoring only, which nothing acts on. An installation that chose the
+  module before works as before, with nothing to do: it keeps its choice and its class. Its first
+  panel shows **Another writable entity**; saved with that, it keeps its earlier choice.
+- **The rooms' wait for the boiler** leaves out VT's activation delay at the start of each wait:
+  VT always waits that long before it starts the boiler, so that much is VT's, not the room's. The
+  VT thresholds tile names the delay when it is above 0; the diagnostics show it.
+- **The VT thresholds tile:** of the rooms that cannot start the boiler alone, only those that
+  waited at full heating in the last 7 days are listed, the longest wait first; the others are
+  folded under **Show all**. A threshold of 0 shows as **off (0)**, as VT reads it, and the note
+  on a device threshold of 1 appears only when it is 1.
+- **The user guide on the Boiler page and the cards:** the section opens with the two ways to see
+  the plugin's data — the ready page in the sidebar or the cards on a dashboard of your own — and
+  a table of what is where and what it is called, the setting **Boiler page in the sidebar** with
+  its full path among them. The note on updating from 0.2.3-beta.3 says that the page stays in the
+  sidebar and how to hide it.
+- **The Use tab:** the degree-days tile says what degree-days are and names the heating threshold
+  they count from; the cause "Settings" of the change against yesterday is now **Room targets**:
+  it is the rooms' mean target temperature, set in VT, not the plugin's settings.
+- The card **Boiler: status** in the card picker says "whether control is on", not "the Control
+  switch": control is switched in the plugin's settings.
+
+### Fixed
+
+- **A write type the connection fixes now wins over one saved before.** Switched from "another
+  entity" to EMS-ESP, an installation kept the setpoint's write type saved earlier — for example
+  "held" — although EMS-ESP's setpoint lapses and the form no longer asks it. Control then sent
+  the setpoint only every 5 minutes while EMS-ESP drops it after about one, so the boiler went
+  back to its own setpoint in between, and the hand-back by timeout was refused. Control now uses
+  the type the device fixes (EMS-ESP's setpoint, ESPHome's setpoint and heating switch) at once,
+  without a save, and the next save stores it. A type the device does not fix stays as saved.
+  Where a saved choice no longer fits the device's type — a hand-back by timeout on ESPHome,
+  whose values are held — control is blocked and says why, as when the choice is made.
+
 ## [0.2.3-beta.4] — 2026-12-04 — beta
 
 The fourth beta: the settings and the Boiler page after the owner's look at the beta — plainer

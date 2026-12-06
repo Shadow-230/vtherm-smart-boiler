@@ -27,7 +27,9 @@ the Boiler page after the owner's look at the beta (the owner's decisions of 202
 burn put right, its evidence, the starts and the zones that cannot call (the owner's decisions of
 2026-12-01), in [`plan-0.2-i16.md`][plan-0.2-i16], listed there too; step I17, the fixes after
 the full J4 on `qas` 9924a54 (the owner's decision of 2026-12-03), in
-[`plan-0.2-i17.md`][plan-0.2-i17], listed there too; the device
+[`plan-0.2-i17.md`][plan-0.2-i17], listed there too; step I18, time ranges on the Burner tab
+and the Overview (the owner's decisions of 2026-12-05), in [`plan-0.2-i18.md`][plan-0.2-i18],
+listed there too, built beside the device templates; the device
 templates (the owner's decisions of 2026-11-22 and 2026-11-30), after the current changes that rest
 the plugin's values on published evidence and before 0.3, in
 [`plan-device-templates-2.md`][plan-device-templates-2] — it replaces
@@ -53,6 +55,7 @@ go; the first published version is a beta, 0.2.3-beta.1, a GitHub pre-release; l
 [plan-0.2-i15]: docs/en/development/plans/plan-0.2-i15.md
 [plan-0.2-i16]: docs/en/development/plans/plan-0.2-i16.md
 [plan-0.2-i17]: docs/en/development/plans/plan-0.2-i17.md
+[plan-0.2-i18]: docs/en/development/plans/plan-0.2-i18.md
 [plan-device-templates]: docs/en/development/plans/plan-device-templates.md
 [plan-device-templates-2]: docs/en/development/plans/plan-device-templates-2.md
 [plan-0.2.1]: docs/en/development/plans/plan-0.2.1.md

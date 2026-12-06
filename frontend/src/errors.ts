@@ -6,6 +6,7 @@
 // lib/connection.ts: `connectionLost`), and with the bare code 3 in older releases; an `Error` or
 // a text can come from elsewhere.
 import { localize } from "./localize";
+import { RANGE_DAYS, RANGE_REFUSALS } from "./range";
 
 /** The library's codes for a connection that is down (lib/errors.ts): it could not connect, or it
  * lost the connection. Home Assistant's frontend connects again by itself. */
@@ -45,11 +46,15 @@ export function connectionDropped(err: unknown): boolean {
   return typeof code === "number" && CONNECTION_CODES.has(code);
 }
 
-/** The text of a rejection, in the page's language: its message; for a dropped connection, or
- * where it has no message, the page's own words — never "[object Object]". */
+/** The text of a rejection, in the page's language: its message; for a dropped connection, a
+ * range the plugin refuses (I18.1), or where it has no message, the page's own words — never
+ * "[object Object]". */
 export function errorText(err: unknown, language: string | undefined): string {
   if (connectionDropped(err)) return localize(language, "panel.connection_lost");
   const { code, message } = errorInfo(err);
+  if (typeof code === "string" && (RANGE_REFUSALS as readonly string[]).includes(code)) {
+    return localize(language, `range.refused.${code}`, { days: String(RANGE_DAYS) });
+  }
   if (message) return message;
   if (code !== undefined) return localize(language, "panel.error_code", { code: String(code) });
   return localize(language, "panel.unknown_error");

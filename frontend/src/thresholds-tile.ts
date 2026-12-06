@@ -10,8 +10,12 @@ import { formatNumber } from "./format";
 import { minutes } from "./hot-water";
 import { localize } from "./localize";
 import {
+  deviceThresholdOne,
   roomsNotAlone,
+  roomsThatWaited,
+  thresholdOff,
   thresholdRows,
+  waitDelay,
   unjudgedThreshold,
   valueToSet,
   type AloneRow,
@@ -32,6 +36,7 @@ export class SmartBoilerThresholds extends LitElement {
     typed: { state: true },
     busy: { state: true },
     note: { state: true },
+    showAll: { state: true },
   };
 
   declare hass?: HomeAssistant;
@@ -40,12 +45,15 @@ export class SmartBoilerThresholds extends LitElement {
   declare typed: Partial<Record<ThresholdKey, string>>;
   declare busy: boolean;
   declare note: string;
+  /** Whether the rooms that did not wait are unfolded. */
+  declare showAll: boolean;
 
   constructor() {
     super();
     this.typed = {};
     this.busy = false;
     this.note = "";
+    this.showAll = false;
   }
 
   private t(key: string, values?: Record<string, string>): string {
@@ -62,6 +70,7 @@ export class SmartBoilerThresholds extends LitElement {
 
   private shownValue(row: ThresholdRow): string {
     if (!row.found) return this.t("vt_thresholds.missing");
+    if (thresholdOff(row)) return this.t("vt_thresholds.off");
     const digits = row.step != null && row.step < 1 ? 1 : 0;
     return `${formatNumber(row.value, this.language, digits)}${row.unit ? ` ${row.unit}` : ""}`;
   }
@@ -98,7 +107,9 @@ export class SmartBoilerThresholds extends LitElement {
       <div class="label" id="vt-title">${this.t("vt_thresholds.title")}</div>
       ${rows.length
         ? html`<div class="rows">${rows.map((row) => this.row(row))}</div>
-            <p class="muted small">${this.t("vt_thresholds.hint")}</p>`
+            <p class="muted small">
+              ${this.t("vt_thresholds.hint")}${deviceThresholdOne(rows) ? ` ${this.t("vt_thresholds.hint_one")}` : ""}
+            </p>`
         : html`<p class="muted small">${this.t("vt_thresholds.none")}</p>`}
       ${this.note ? html`<p class="problem small" role="alert">${this.note}</p>` : nothing}
       ${this.alone(installation)}
@@ -120,17 +131,33 @@ export class SmartBoilerThresholds extends LitElement {
     return text.replace(/ /g, " ");
   }
 
-  /** I16.3: the rooms that cannot start the boiler by themselves, one line each. */
+  /** I16.3: the rooms that cannot start the boiler by themselves, one line each — those that
+   * waited shown, the others folded (the owner, 2026-12-04). */
   private alone(installation: Installation) {
     const rows = roomsNotAlone(installation);
     if (!rows.length) return nothing;
     const unjudged = unjudgedThreshold(installation);
+    const { waited, rest } = roomsThatWaited(rows);
+    const shown = this.showAll ? [...waited, ...rest] : waited;
+    const count = String(rest.length);
+    const delay = waitDelay(installation);
     return html`<div class="alone">
       <div class="label">${this.t("vt_thresholds.alone_title")}</div>
-      <ul>
-        ${rows.map((row) => this.aloneRow(row))}
-      </ul>
+      ${shown.length
+        ? html`<ul>
+            ${shown.map((row) => this.aloneRow(row))}
+          </ul>`
+        : nothing}
+      ${rest.length
+        ? html`<p class="muted small">
+            ${this.t(waited.length ? "vt_thresholds.alone_rest" : "vt_thresholds.alone_none_waited", { count })}
+            <button class="more" aria-expanded=${this.showAll ? "true" : "false"} @click=${() => (this.showAll = !this.showAll)}>
+              ${this.t(this.showAll ? "vt_thresholds.alone_show_fewer" : "vt_thresholds.alone_show_all")}
+            </button>
+          </p>`
+        : nothing}
       <p class="muted small">${this.t("vt_thresholds.alone_hint")}</p>
+      ${delay != null ? html`<p class="muted small">${this.t("vt_thresholds.alone_delay", { delay: this.duration(delay) })}</p>` : nothing}
       ${unjudged ? html`<p class="muted small">${this.t(`vt_thresholds.alone_partial_${unjudged}`)}</p>` : nothing}
     </div>`;
   }
@@ -263,6 +290,19 @@ export class SmartBoilerThresholds extends LitElement {
       cursor: default;
     }
     button.set:focus-visible {
+      outline: 2px solid var(--primary-color);
+      outline-offset: 2px;
+    }
+    button.more {
+      appearance: none;
+      border: 0;
+      background: none;
+      padding: 0 2px;
+      font: inherit;
+      color: var(--primary-color);
+      cursor: pointer;
+    }
+    button.more:focus-visible {
       outline: 2px solid var(--primary-color);
       outline-offset: 2px;
     }

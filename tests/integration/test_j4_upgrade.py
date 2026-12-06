@@ -71,7 +71,8 @@ async def test_the_upgrade_scenarios_pass_on_the_plugin(
     )
     assert r.ok, r.notes
     passed = [n for n in r.notes if n.startswith("ok")]
-    assert any("migrated to minor 31" in n for n in passed)
+    current = sys.modules["upgrade_stores"].CURRENT_MINOR
+    assert any(f"migrated to minor {current}" in n for n in passed)
     assert any("never colder at the cold end" in n for n in passed)
     assert left == found  # the instance's own entry back
     (entry,) = rig.hass.config_entries.async_entries("vtherm_smart_boiler")
@@ -138,6 +139,7 @@ def test_the_migrated_options_check_finds_a_step_not_taken(runner: Any) -> None:
     assert any(p.startswith("the monitor keeps") for p in found)
     assert any(p.startswith("control keeps") for p in found)
     assert any(p.startswith("the flue-gas limits") for p in found)
+    assert "the Boiler page in the sidebar: None" in found  # 2026-12-05 (32)
     assert stores.migrated_problems({**stores.beta2_options(), "hot_water": {}}, beta=2)
 
 

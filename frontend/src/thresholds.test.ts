@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { localize } from "./localize";
-import { roomsNotAlone, thresholdRows, unjudgedThreshold, valueToSet } from "./thresholds";
+import {
+  deviceThresholdOne,
+  roomsNotAlone,
+  roomsThatWaited,
+  thresholdOff,
+  thresholdRows,
+  unjudgedThreshold,
+  valueToSet,
+  waitDelay,
+} from "./thresholds";
 import type { HassEntity, Installation, ZoneCallInfo, ZonesCall } from "./types";
 
 function entity(entity_id: string, state: string, attributes: Record<string, unknown> = {}): HassEntity {
@@ -35,6 +44,23 @@ describe("VT's thresholds", () => {
     ]);
     expect(thresholdRows(installation({ devices: "number.vt_gone", power: null }), STATES)[0].value).toBeNull();
   });
+  it("reads a threshold of 0 as off, as VT does, and names the device threshold of 1", () => {
+    const zero = { ...STATES, "number.vt_devices": entity("number.vt_devices", "0", { min: 0, max: 9, step: 1 }) };
+    const off = thresholdRows(installation({ devices: "number.vt_devices", power: "number.vt_power" }), zero);
+    expect(off.map(thresholdOff)).toEqual([true, false]);
+    expect(deviceThresholdOne(off)).toBe(false);
+    const one = thresholdRows(installation({ devices: "number.vt_devices", power: "number.vt_power" }), STATES);
+    expect(deviceThresholdOne(one)).toBe(true);
+    // Not found or unknown is not "off".
+    expect(thresholdOff(thresholdRows(installation({ devices: "number.nowhere", power: null }), STATES)[0])).toBe(false);
+    expect(thresholdOff(thresholdRows(installation({ devices: "number.vt_gone", power: null }), STATES)[0])).toBe(false);
+    for (const language of ["en", "pl"]) {
+      expect(localize(language, "vt_thresholds.off")).toContain("0");
+      expect(localize(language, "vt_thresholds.alone_rest", { count: "3" })).toContain("3");
+      expect(localize(language, "vt_thresholds.alone_none_waited", { count: "3" })).toContain("3");
+    }
+  });
+
   it("has nothing to show without control or from an older plugin", () => {
     expect(thresholdRows(installation(null), STATES)).toEqual([]);
     expect(thresholdRows(installation(undefined), STATES)).toEqual([]);
@@ -119,6 +145,32 @@ describe("the rooms that cannot start the boiler alone", () => {
       expect(above).not.toEqual(from);
     }
     expect(localize("en", "vt_thresholds.alone_above", { percent: "50" })).toContain("above 50 %");
+  });
+
+  it("shows the rooms that waited, the longest first, and folds the others", () => {
+    const { waited, rest } = roomsThatWaited(roomsNotAlone(judged({ devices: 2, power_w: 800, zones })));
+    expect(waited.map((row) => row.name)).toEqual(["Floor", "Bath"]);
+    // Its wait known as none, or not known at all: folded.
+    expect(rest.map((row) => row.name)).toEqual(["Attic"]);
+    const quiet = [zone("Hall", "never", { week: { known_s: 7 * 86400, full_s: 0, waiting_s: 0 } })];
+    expect(roomsThatWaited(roomsNotAlone(judged({ devices: 2, power_w: 800, zones: quiet })))).toEqual({
+      waited: [],
+      rest: [expect.objectContaining({ name: "Hall", weekSeconds: 0 })],
+    });
+    // A wait in the last 24 h alone counts too.
+    const today = [zone("Porch", "from", { from_percent: 40, day: wait })];
+    expect(roomsThatWaited(roomsNotAlone(judged({ devices: 2, power_w: 800, zones: today }))).waited).toHaveLength(1);
+  });
+
+  it("says how much of each wait VT's activation delay leaves out, only where it leaves some", () => {
+    expect(waitDelay(judged({ devices: 2, power_w: 800, activation_delay_s: 600, zones }))).toBe(600);
+    expect(waitDelay(judged({ devices: 2, power_w: 800, activation_delay_s: 0, zones }))).toBeNull();
+    expect(waitDelay(judged({ devices: 2, power_w: 800, activation_delay_s: null, zones }))).toBeNull();
+    expect(waitDelay(judged({ devices: 2, power_w: 800, zones }))).toBeNull(); // an older plugin
+    expect(waitDelay(judged(null))).toBeNull();
+    for (const language of ["en", "pl"]) {
+      expect(localize(language, "vt_thresholds.alone_delay", { delay: "10 min" })).toContain("10 min");
+    }
   });
 
   it("lists nothing without control or from an older plugin", () => {

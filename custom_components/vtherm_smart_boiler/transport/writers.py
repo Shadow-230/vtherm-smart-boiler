@@ -35,6 +35,12 @@ A gateway service's normal return proves nothing: pyotgw returns after a timeout
 an MQTT publish once it is written to the socket. So a gateway's hand-back counts only once its
 setpoint read-back shows the release.
 
+T7 of the device templates: a gateway writer takes from its device file the service domain and
+the two command names, or the MQTT command topic, the two commands and how a payload is written,
+and whether its writes need its read-back (``control_config.control_writing``); where no checked
+file gives the path, the path's own (``PATH_WRITING``). The writers, the data each call carries,
+the hand-back's steps and the release's ``0`` stay here; so does the cap's release.
+
 The modulation cap (I13.7) has writers of its own (``CapWriter``), apart from the hand-back's:
 the gateway's ``MM=`` — Home Assistant's ``set_max_modulation``, ``-1`` clearing it, or the
 firmware's ``maxmodulation``, a non-numeric value clearing it (``MM=-``, as ``opentherm_gw``
@@ -58,17 +64,22 @@ from homeassistant.util import dt as dt_util
 
 from ..control_config import (
     KEEPALIVE_S,
+    PATH_WRITING,
     RELAY_DOMAINS,
+    ConnectionWriting,
     ControlOptions,
     HandBack,
     HandBackEffect,
     WritePath,
     cap_target,
+    control_safety,
+    control_writing,
     hand_back_effect,
     hand_back_heating_on,
     highest_water_temperature,
     one_entity_in_two_roles,
 )
+from ..core.device_template import SETPOINT_DECIMALS
 from ..core.guards import HELD_REFRESH_S, WriteType
 from ..core.hand_back import (
     RELEASE_TOLERANCE_K,
@@ -88,13 +99,27 @@ if TYPE_CHECKING:
 
 _LOGGER = logging.getLogger(__name__)
 
-OTGW_MIN_SETPOINT = 8.0  # below this (and above 0) an OTGW override never lapses
+# Below this (and above 0) an OTGW override never lapses: the gateway writers' own floor, whatever
+# a device file's lowest lapsing setpoint says — a file may raise it, never lower it (T6).
+OTGW_MIN_SETPOINT = 8.0
 MAX_SETPOINT = 90.0
 WRITE_TIMEOUT_S = 10.0  # a service call that hangs longer counts as failed
 OPENTHERM_GW = "opentherm_gw"
-OTGW_SERVICES = frozenset(
-    {(OPENTHERM_GW, "set_control_setpoint"), (OPENTHERM_GW, "set_central_heating_ovrd")}
-)
+RELEASE_PAYLOAD = "0"  # the firmware's ``CS=0``: the release, the code's whatever the decimals
+
+
+def gateway_services(writing: ConnectionWriting) -> frozenset[tuple[str, str]]:
+    """The two services a gateway writer calls, as its device file names them (T7); none where
+    the names are not all given."""
+    domain, setpoint, ch = writing.domain, writing.setpoint_command, writing.ch_command
+    if not (domain and setpoint and ch):
+        return frozenset()
+    return frozenset({(domain, setpoint), (domain, ch)})
+
+
+# The opentherm_gw path's own services (``PATH_WRITING``), as its writer called them before the
+# device files.
+OTGW_SERVICES = gateway_services(PATH_WRITING[WritePath.OPENTHERM_GW])
 # I13.7: the gateway's maximum modulation (``MM=``), called only with the cap switched on.
 OTGW_CAP_SERVICES = frozenset({(OPENTHERM_GW, "set_max_modulation")})
 OTGW_CAP_CLEAR = -1  # Home Assistant's ``level`` that clears ``MM=``
@@ -203,10 +228,19 @@ class Writer(Protocol):
         ...
 
 
+def gateway_floor(options: ControlOptions) -> float:
+    """The lowest override a gateway writer sends, 0 aside (T6): the device file's lowest
+    lapsing setpoint (``setpoint.min_c``), never below ``OTGW_MIN_SETPOINT``."""
+    given = control_safety(options).min_c
+    return OTGW_MIN_SETPOINT if given is None else max(OTGW_MIN_SETPOINT, given)
+
+
 def _checked(value: float, low: float) -> float:
+    """A gateway's setpoint: within its floor and the plausible top, to a tenth of a kelvin — the
+    payloads' decimals are at least that (the device files' check)."""
     if not math.isfinite(value) or not low <= value <= MAX_SETPOINT:
         raise WriteError(f"setpoint {value} outside {low} to {MAX_SETPOINT}")
-    return round(value, 1)
+    return round(value, SETPOINT_DECIMALS)
 
 
 def _finite(value: float) -> float:
@@ -340,7 +374,7 @@ def _writer_services(options: ControlOptions) -> frozenset[tuple[str, str]]:
             return frozenset({("climate", "set_hvac_mode")})
         return frozenset()
     if path is WritePath.OPENTHERM_GW:
-        return OTGW_SERVICES
+        return gateway_services(control_writing(options))
     if path is WritePath.OTGW_MQTT:
         return frozenset({("mqtt", "publish")})
     if path is not WritePath.ENTITY or not options.setpoint_entity:
@@ -666,11 +700,17 @@ class _GatewayWriter(_ServiceWriter):
     return while the gateway is not connected (the command is dropped), and an MQTT publish
     succeeds once the broker has it, the firmware offline or not. Where the gateway's own
     read-back shows it unavailable, a write, and above all a hand-back, is taken as failed:
-    kept, shown and sent again once the gateway is back."""
+    kept, shown and sent again once the gateway is back — where its device file says so
+    (``reachable_by: read_back``, T7; the check asks it of every gateway route). The cap's
+    release always does (I14.3)."""
 
-    def __init__(self, hass: HomeAssistant, options: ControlOptions) -> None:
+    def __init__(
+        self, hass: HomeAssistant, options: ControlOptions, reachable_by_read_back: bool = True
+    ) -> None:
         super().__init__(hass)
-        self._reachable_by = options.confirmed_entity
+        self._read_back = options.confirmed_entity
+        self._reachable_by = options.confirmed_entity if reachable_by_read_back else None
+        self._floor = gateway_floor(options)
         # The hand-back's first part never above the highest water temperature (PB-26).
         control = options.loop.control
         self._lowest = min(control.limits.hard_min, highest_water_temperature(control))
@@ -695,22 +735,22 @@ class _GatewayWriter(_ServiceWriter):
 
     def _read_back_now(self) -> State | None:
         """The read-back as it stands before a hand-back's commands go out."""
-        return self._hass.states.get(self._reachable_by) if self._reachable_by else None
+        return self._hass.states.get(self._read_back) if self._read_back else None
 
     def _lowest_sent(self, skip: Collection[str]) -> bool:
         """The control leaves the gateway's read-back out once the hand-back's commands went
         through for this debt: a retry sends ``CH=1`` and ``CS=0`` again — neither overrides
         the thermostat — but never ``CS=<lowest>``, which would override it each minute
         (PB-10). The plugin's own ``CS`` lapses within a minute without its repeats."""
-        return bool(self._reachable_by) and self._reachable_by in skip
+        return bool(self._read_back) and self._read_back in skip
 
     def _release_check(self, before: State | None, release_from: float | None) -> HandBackCheck:
         """What shows the release: the read-back at 0 (``CS=0``), or away from both the plugin's
         last value and the lowest just written — the thermostat's own value."""
-        if not self._reachable_by:
+        if not self._read_back:
             raise WriteError("no gateway read-back: the release cannot be seen")
         return HandBackCheck(
-            self._reachable_by,
+            self._read_back,
             0.0,
             CheckKind.LEAVES_VALUE,
             CheckSource.SEPARATE,
@@ -722,32 +762,39 @@ class _GatewayWriter(_ServiceWriter):
 
 
 class OpenthermGwWriter(_GatewayWriter):
-    """Built-in OTGW through Home Assistant's opentherm_gw services."""
-
-    DOMAIN = OPENTHERM_GW
+    """Built-in OTGW through Home Assistant's opentherm_gw services: the domain and the two
+    commands from the device file (T7), the data each call carries the writer's own."""
 
     def __init__(self, hass: HomeAssistant, options: ControlOptions) -> None:
-        super().__init__(hass, options)
+        writing = control_writing(options)
+        super().__init__(hass, options, writing.reachable_by_read_back)
         if not options.gateway_id:
             raise ValueError("no gateway id")
+        domain, setpoint, ch = writing.domain, writing.setpoint_command, writing.ch_command
+        if not (domain and setpoint and ch):
+            raise ValueError("no gateway commands")
         self._gateway = options.gateway_id
+        self._domain = domain
+        self._setpoint_command = setpoint
+        self._ch_command = ch
+        self._services = gateway_services(writing)
 
     @property
     def services(self) -> frozenset[tuple[str, str]]:
-        return OTGW_SERVICES
+        return self._services
 
     async def write_setpoint(self, value: float) -> None:
         await self._call(
-            self.DOMAIN,
-            "set_control_setpoint",
-            {"gateway_id": self._gateway, "temperature": _checked(value, OTGW_MIN_SETPOINT)},
+            self._domain,
+            self._setpoint_command,
+            {"gateway_id": self._gateway, "temperature": _checked(value, self._floor)},
         )
         self._require_connected()
 
     async def write_heating(self, on: bool) -> None:
         await self._call(
-            self.DOMAIN,
-            "set_central_heating_ovrd",
+            self._domain,
+            self._ch_command,
             {"gateway_id": self._gateway, "ch_override": on},
         )
         self._require_connected()
@@ -771,8 +818,8 @@ class OpenthermGwWriter(_GatewayWriter):
         def setpoint(value: Callable[[], float]) -> Callable[[], Awaitable[None]]:
             # The value is checked inside its part: one refused fails alone (PB-27).
             return lambda: self._call(
-                self.DOMAIN,
-                "set_control_setpoint",
+                self._domain,
+                self._setpoint_command,
                 {"gateway_id": self._gateway, "temperature": value()},
                 timeout_s=write_timeout_s,
             )
@@ -780,13 +827,13 @@ class OpenthermGwWriter(_GatewayWriter):
         lowest = (
             ()
             if self._lowest_sent(skip)
-            else (setpoint(lambda: _checked(self._lowest, OTGW_MIN_SETPOINT)),)
+            else (setpoint(lambda: _checked(self._lowest, self._floor)),)
         )
         await _all_of(
             *lowest,
             lambda: self._call(
-                self.DOMAIN,
-                "set_central_heating_ovrd",
+                self._domain,
+                self._ch_command,
                 {"gateway_id": self._gateway, "ch_override": True},
                 timeout_s=write_timeout_s,
             ),
@@ -799,32 +846,54 @@ class OpenthermGwWriter(_GatewayWriter):
 
 
 class OtgwMqttWriter(_GatewayWriter):
-    """Built-in OTGW through its firmware's MQTT commands (``<top>/set/<node>/<command>``)."""
+    """Built-in OTGW through its firmware's MQTT commands: the command topic — the top topic and
+    the node filled in —, the two commands and how their payloads are written from the device
+    file (T7); the release's ``0`` the writer's own."""
 
     def __init__(self, hass: HomeAssistant, options: ControlOptions) -> None:
-        super().__init__(hass, options)
+        writing = control_writing(options)
+        super().__init__(hass, options, writing.reachable_by_read_back)
         if not (options.mqtt_top and options.mqtt_node):
             raise ValueError("no MQTT topic")
-        self._base = f"{options.mqtt_top.strip('/')}/set/{options.mqtt_node.strip('/')}"
+        topic, setpoint, ch = writing.command_topic, writing.setpoint_command, writing.ch_command
+        decimals, on, off = writing.setpoint_decimals, writing.ch_on, writing.ch_off
+        if not (topic and setpoint and ch and on and off) or decimals is None:
+            raise ValueError("no gateway commands")
+        fields = {
+            "mqtt_top": options.mqtt_top.strip("/"),
+            "mqtt_node": options.mqtt_node.strip("/"),
+        }
+        try:
+            self._setpoint_topic = topic.format_map({**fields, "command": setpoint})
+            self._ch_topic = topic.format_map({**fields, "command": ch})
+        except (AttributeError, KeyError, IndexError, ValueError) as err:
+            # The check lets a topic name only these fields: a file it did not check.
+            raise ValueError("a command topic the writer cannot fill in") from err
+        self._decimals = decimals
+        self._ch_on = on
+        self._ch_off = off
 
     @property
     def services(self) -> frozenset[tuple[str, str]]:
         return frozenset({("mqtt", "publish")})
 
-    async def _publish(self, command: str, payload: str, timeout_s: float | None = None) -> None:
+    async def _publish(self, topic: str, payload: str, timeout_s: float | None = None) -> None:
         await self._call(
             "mqtt",
             "publish",
-            {"topic": f"{self._base}/{command}", "payload": payload},
+            {"topic": topic, "payload": payload},
             timeout_s=timeout_s,
         )
 
+    def _setpoint(self, value: float) -> str:
+        return f"{_checked(value, self._floor):.{self._decimals}f}"
+
     async def write_setpoint(self, value: float) -> None:
-        await self._publish("ctrlsetpt", f"{_checked(value, OTGW_MIN_SETPOINT):.1f}")
+        await self._publish(self._setpoint_topic, self._setpoint(value))
         self._require_connected()
 
     async def write_heating(self, on: bool) -> None:
-        await self._publish("chenable", "1" if on else "0")
+        await self._publish(self._ch_topic, self._ch_on if on else self._ch_off)
         self._require_connected()
 
     async def hand_back(
@@ -843,16 +912,16 @@ class OtgwMqttWriter(_GatewayWriter):
         before = self._read_back_now()
 
         def lowest() -> str:  # checked inside its part: one refused fails alone (PB-27)
-            return f"{_checked(self._lowest, OTGW_MIN_SETPOINT):.1f}"
+            return self._setpoint(self._lowest)
 
         await _all_of(
             *(
                 ()
                 if self._lowest_sent(skip)
-                else (lambda: self._publish("ctrlsetpt", lowest(), write_timeout_s),)
+                else (lambda: self._publish(self._setpoint_topic, lowest(), write_timeout_s),)
             ),
-            lambda: self._publish("chenable", "1", write_timeout_s),
-            lambda: self._publish("ctrlsetpt", "0", write_timeout_s),
+            lambda: self._publish(self._ch_topic, self._ch_on, write_timeout_s),
+            lambda: self._publish(self._setpoint_topic, RELEASE_PAYLOAD, write_timeout_s),
         )
         self._require_connected()
         return (self._release_check(before, release_from),)

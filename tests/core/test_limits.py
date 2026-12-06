@@ -7,6 +7,7 @@ import pytest
 from custom_components.vtherm_smart_boiler.core.limits import (
     FROST_ALARM_LIMIT,
     FROST_ALARM_RELEASE,
+    LOWEST_WATER_FLOOR,
     FlowLimits,
     Grid,
     LimitCode,
@@ -129,6 +130,14 @@ def test_a_value_is_moved_inside_the_bounds_a_written_value_keeps(
 def test_invalid_limits(kwargs: dict) -> None:
     with pytest.raises(ValueError, match="must"):
         FlowLimits(**kwargs)
+
+
+def test_the_lowest_water_temperature_has_a_floor() -> None:
+    """``LOWEST_WATER_FLOOR``: no lowest water temperature below it — a device file's lowest
+    lapsing setpoint is held to it (T6 of the device templates)."""
+    assert FlowLimits(hard_min=LOWEST_WATER_FLOOR).hard_min == LOWEST_WATER_FLOOR == 10.0
+    with pytest.raises(ValueError, match="must"):
+        FlowLimits(hard_min=LOWEST_WATER_FLOOR - 0.1)
 
 
 def zone(temp: float | None, reported: float | None = 100.0, zid: str = "z") -> ZoneState:

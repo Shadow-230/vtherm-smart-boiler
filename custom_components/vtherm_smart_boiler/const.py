@@ -68,9 +68,12 @@ SETUP_LEFT = "setup_left"
 # I14.22's Boiler page sidebar settings, gone with I15.4 (the owner's decision 7): the migration
 # to minor version 31 drops what is stored.
 SIDEBAR = "sidebar"
+# The Boiler page in Home Assistant's sidebar, for every user: a setting of "General", on by
+# default (the owner, 2026-12-05; its switch before). Its cards stay whatever it says.
+SIDEBAR_PAGE = "sidebar_page"
 # What a save changes without reloading the entry: the level of detail, which changes only what
-# the settings show.
-NOT_RELOADED = frozenset({LEVEL})
+# the settings show, and the Boiler page in the sidebar, shown or hidden at once.
+NOT_RELOADED = frozenset({LEVEL, SIDEBAR_PAGE})
 # O1 (I17.3): switching control on refused because its run is ending — a reload or a stop under
 # way — and the wish could not reach the next run. Only a refusal, never a blocker.
 CONTROL_RESTARTING = "control_restarting"
@@ -160,6 +163,11 @@ def owes_hand_back(stored_control: object) -> bool:
         stored_flag(stored_control.get("hand_back_pending"))
         or stored_flag(stored_control.get("controlling"))
     )
+
+
+def sidebar_page_on(options: Mapping[str, object]) -> bool:
+    """Whether the options put the Boiler page in the sidebar: on unless set off."""
+    return options.get(SIDEBAR_PAGE, True) is not False
 
 
 def reloaded_options(options: Mapping[str, object]) -> dict[str, object]:

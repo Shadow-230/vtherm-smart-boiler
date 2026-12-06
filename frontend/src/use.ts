@@ -1,6 +1,7 @@
 // The Use tab's arithmetic (docs/en/development/plans/plan-0.2-i10.md, I10.5): the weeks come
 // reckoned by the plugin (vtherm_smart_boiler/days → weeks); the change against yesterday is the
 // monitor's own report (its sensor's attributes). This only lays them out. Pure.
+import { formatNumber, numberOf } from "./format";
 import { differenceFromShown, differenceToShown } from "./units";
 
 export interface WeekUse {
@@ -47,6 +48,15 @@ export function weekGap(week: WeekUse | undefined): WeekGap | null {
   if (week.days < DAYS_IN_WEEK) return "days";
   if (week.gas == null) return "gas";
   return week.degree_days == null ? "degree_days" : "mild";
+}
+
+/** The heating threshold the degree-days count from, as its sensor shows it now ("17,0 °C");
+ * `null` while it is not known. */
+export function thresholdText(state: string | undefined, unit: unknown, language: string): string | null {
+  const value = numberOf(state);
+  if (value == null) return null;
+  const shown = formatNumber(value, language, 1);
+  return typeof unit === "string" && unit ? `${shown} ${unit}` : shown;
 }
 
 /** What keeps `week` from its degree-days; `null` where it has them. */
