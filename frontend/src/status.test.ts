@@ -2,11 +2,14 @@ import { describe, expect, it } from "vitest";
 import { localize } from "./localize";
 import {
   alarmList,
+  breakBand,
   buildingValue,
   diagnosisBasis,
+  diagnosisBreaks,
   diagnosisReasons,
   diagnosisSizing,
   entityText,
+  lowestWaterWhy,
   reasonCause,
   reasonFigures,
   reasonSentence,
@@ -70,6 +73,8 @@ describe("the boiler diagnosis's reasons", () => {
           crossover: 4,
           min_power_kw: 3,
           mean_burn_min: 19.2,
+          season_days: 29,
+          window_days: "7",
         },
       ],
     });
@@ -83,6 +88,7 @@ describe("the boiler diagnosis's reasons", () => {
         crossover: 4,
         min_power_kw: 3,
         mean_burn_min: 19.2,
+        season_days: 29,
       },
       { code: "good_condensing", kind: "fine", value: 0.95, limit: 0.9, mean_return: 41.5, condensing_return: 55 },
     ]);
@@ -167,14 +173,46 @@ describe("what each figure means (I15.3)", () => {
     crossover: 4.2,
     min_power_kw: 3,
     mean_burn_min: 19.2,
+    season_days: 29,
+    window_days: 7,
   };
 
   it("says above which outdoor temperature the boiler heats in rounds, and why that is fine", () => {
     expect(reasonSentence(load, SIZING, EN)).toBe(
       "Above about 4 °C the house needs less than the boiler's smallest flame (3.0 kW), so the boiler heats " +
-        "in rounds: 54 % of the heating time. Fine while the rounds are long: here about 19 min each on average.",
+        "in rounds: 54 % of the heating time over the 29 days kept. In the last days the boiler went out under a " +
+        "call mostly above that temperature. Fine while the rounds are long: here about 19 min each on average " +
+        "over the last 7 days.",
     );
     expect(reasonSentence(load, SIZING, PL)).toContain("Powyżej około 4 °C dom potrzebuje mniej");
+    expect(reasonSentence(load, SIZING, PL)).toContain("w ciągu 29 zachowanych dni");
+  });
+
+  it("names the cause that leads the last days' breaks where it is not mild days (I20.2)", () => {
+    const rooms = { ...load, code: "load_below_min_room_control" };
+    expect(reasonSentence(rooms, SIZING, EN)).toContain(
+      "over the 29 days kept. But in the last days most breaks came from the rooms' control",
+    );
+    expect(reasonSentence(rooms, SIZING, EN)).not.toContain("mostly above that temperature");
+    const water = { ...load, code: "load_below_min_warm_water", kind: "problem" as const };
+    expect(reasonSentence(water, SIZING, EN)).toContain("the rooms at their setpoint");
+    expect(reasonSentence(water, SIZING, EN)).toContain("the water is warmer than the rooms take");
+    expect(reasonSentence(water, SIZING, PL)).toContain("woda jest cieplejsza, niż pomieszczenia odbierają");
+    // The owner's decision of 2026-12-06: a room short while the boiler went out under a call is
+    // the water too cold — never "warmer than the rooms take"; it points to the I20.6 sensor.
+    const cold = { ...load, code: "load_below_min_cold_water", kind: "problem" as const };
+    const coldText = reasonSentence(cold, SIZING, EN);
+    expect(coldText).toContain("the water is too cold for the boiler to run without breaks");
+    expect(coldText).toContain("Minimum flow temperature for mild weather");
+    expect(coldText).not.toContain("warmer");
+    const coldPl = reasonSentence(cold, SIZING, PL);
+    expect(coldPl).toContain("woda jest za zimna");
+    expect(coldPl).toContain("Minimalna temperatura zasilania na łagodne dni");
+    expect(coldPl).not.toContain("cieplejsza");
+    const unknown = { ...load, code: "load_below_min_cause_unknown" };
+    expect(reasonSentence(unknown, SIZING, EN)).toContain("What ended the burns of the last days is not known");
+    const bare: ReasonInfo = { code: "load_often_below_min_power", kind: "info", value: 0.4, limit: 0.3 };
+    expect(reasonSentence(bare, null, EN)).toContain("over the — days kept");
   });
 
   it("says a boiler too large with its share of the design load, from the sizing", () => {
@@ -270,6 +308,10 @@ describe("what each figure means (I15.3)", () => {
       "load_often_below_min_power",
       "load_below_min_fast_cycles",
       "load_below_min_large_boiler",
+      "load_below_min_room_control",
+      "load_below_min_warm_water",
+      "load_below_min_cold_water",
+      "load_below_min_cause_unknown",
       "load_sometimes_below_min_power",
       "load_rarely_below_min_power",
       "load_unknown",
@@ -281,6 +323,79 @@ describe("what each figure means (I15.3)", () => {
         expect(text, code).not.toMatch(/HEM-VAL|GASTEC|Butcher|Bennett|\{\w+\}/);
         expect(text.toLowerCase(), code).not.toMatch(/enabl|włącz sterowani|verdict|werdykt/);
       }
+    }
+  });
+});
+
+describe("the breaks by outdoor band (I20.2)", () => {
+  const band = (low: number | null, counts: Record<string, unknown> = {}) => ({
+    low,
+    high: low == null ? null : low + 5,
+    burn_h: 0,
+    rest: 0,
+    cycling_rooms_short: 0,
+    cycling_at_setpoint: 0,
+    short_gap: 0,
+    hot_water: 0,
+    restart: 0,
+    unknown: 0,
+    crossover: false,
+    ...counts,
+  });
+
+  it("reads each band with its hours and counts, the crossover's marked, the others summed", () => {
+    const diagnosis = entity("sensor.verdict", "fine", {
+      breaks: {
+        span_h: 192,
+        crossover: 4.2,
+        lead: "rooms",
+        bands: [
+          band(-10, { burn_h: 140, rest: 27, hot_water: 2 }),
+          band(0, { crossover: true }),
+          band(null, { cycling_rooms_short: 1, cycling_at_setpoint: 2, unknown: 3, restart: 1 }),
+          { low: 5, burn_h: "x" },
+          { low: 10, high: 15, burn_h: 1, rest: 0, cycling: 4, short_gap: 0, hot_water: 0, restart: 0, unknown: 0 },
+        ],
+      },
+    });
+    const table = diagnosisBreaks(diagnosis);
+    expect(table).not.toBeNull();
+    expect(table?.days).toBe(8);
+    expect(table?.crossover).toBe(4.2);
+    expect(table?.rows.map((row) => [row.low, row.burnHours, row.rest, row.hotWater, row.crossover])).toEqual([
+      [-10, 140, 27, 2, false],
+      [0, 0, 0, 0, true],
+      [null, 0, 0, 0, false],
+    ]);
+    expect(table?.rows.map((row) => [row.cyclingRoomsShort, row.cyclingAtSetpoint])).toEqual([
+      [0, 0],
+      [0, 0],
+      [1, 2],
+    ]);
+    expect([table?.unknown, table?.restart]).toEqual([3, 1]);
+    const rows = table?.rows ?? [];
+    expect(breakBand(rows[0], EN)).toBe("-10 °C to -5 °C");
+    expect(breakBand(rows[0], PL)).toBe("od -10 °C do -5 °C");
+    expect(breakBand(rows[2], EN)).toBe("not known");
+  });
+
+  it("has none without the sensor, its breaks, or a band with anything in it", () => {
+    expect(diagnosisBreaks(undefined)).toBeNull();
+    expect(diagnosisBreaks(entity("sensor.verdict", "fine", { breaks: null }))).toBeNull();
+    const empty = entity("sensor.verdict", "fine", { breaks: { span_h: 1, bands: [band(0, { crossover: true })] } });
+    expect(diagnosisBreaks(empty)).toBeNull();
+    expect(diagnosisBreaks(entity("sensor.verdict", "fine", { breaks: { bands: "x" } }))).toBeNull();
+  });
+
+  it("words the table in English and Polish", () => {
+    for (const format of [EN, PL]) {
+      const keys = ["title", "band", "burning", "rest", "cycling_rooms_short", "cycling_at_setpoint"];
+      for (const key of [...keys, "short_gap", "hot_water", "no_outdoor"]) {
+        expect(format.t(`checks.breaks_${key}`), key).not.toContain("checks.");
+      }
+      const hint = format.t("checks.breaks_hint", { days: "8" });
+      expect(hint).toContain("8");
+      expect(hint).not.toMatch(/\{\w+\}/);
     }
   });
 });
@@ -452,5 +567,52 @@ describe("a building value", () => {
       mismatch: false,
     });
     expect(buildingValue(undefined)).toBeNull();
+  });
+});
+
+describe("the minimum flow temperature for mild weather (I20.6)", () => {
+  const sensor = (state: unknown) =>
+    entity("sensor.minimum_flow", "unknown", state === undefined ? {} : { state });
+
+  it("says why it proposes nothing now, for each state", () => {
+    for (const state of ["no_data", "inactive", "good_enough", "not_applicable"]) {
+      expect(lowestWaterWhy(sensor(state))).toBe(`checks.lowest_water_why.${state}`);
+    }
+  });
+
+  it("gives no reason while it proposes a value, or its state is not known", () => {
+    expect(lowestWaterWhy(sensor("suggestion"))).toBeNull();
+    expect(lowestWaterWhy(sensor("odd"))).toBeNull();
+    expect(lowestWaterWhy(sensor(undefined))).toBeNull();
+    expect(lowestWaterWhy(undefined)).toBeNull();
+  });
+
+  it("words each reason and what the value is, in English and Polish", () => {
+    expect(localize("en", "checks.lowest_water_why.no_data")).toBe(
+      "Nothing proposed yet: too few complete heating burns counted to judge.",
+    );
+    expect(localize("en", "checks.lowest_water_why.inactive")).toBe("Nothing proposed: a signal it needs is missing.");
+    expect(localize("en", "checks.lowest_water_why.good_enough")).toBe(
+      "Nothing proposed: most heating burns last long enough, so the boiler does not keep stopping.",
+    );
+    expect(localize("en", "checks.lowest_water_why.not_applicable")).toBe(
+      "Nothing proposed now: nothing heats, or no higher value fits under the water's maximum.",
+    );
+    expect(localize("pl", "checks.lowest_water_why.no_data")).toBe(
+      "Na razie bez propozycji: policzono za mało pełnych cykli grzania, by ocenić.",
+    );
+    expect(localize("pl", "checks.lowest_water_why.inactive")).toBe("Bez propozycji: brakuje potrzebnego sygnału.");
+    expect(localize("pl", "checks.lowest_water_why.good_enough")).toBe(
+      "Bez propozycji: większość cykli grzania trwa dość długo, więc kocioł nie wyłącza się raz za razem.",
+    );
+    expect(localize("pl", "checks.lowest_water_why.not_applicable")).toBe(
+      "Teraz bez propozycji: nic nie grzeje albo wyższa wartość nie mieści się pod maksimum wody.",
+    );
+    expect(localize("en", "checks.lowest_water_hint")).toBe(
+      "The flow temperature below which the radiators cannot take the boiler's minimum output, so on mild days the boiler must keep stopping and starting. A value to consider for the curve's lowest water temperature in the settings; the plugin never sets it.",
+    );
+    expect(localize("pl", "checks.lowest_water_hint")).toBe(
+      "Temperatura zasilania, poniżej której grzejniki nie odbiorą minimalnej mocy kotła, więc w łagodne dni kocioł musi się raz za razem wyłączać i włączać. Wartość do rozważenia jako najniższa temperatura wody krzywej w ustawieniach; wtyczka nigdy jej sama nie ustawia.",
+    );
   });
 });

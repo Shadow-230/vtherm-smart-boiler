@@ -1057,6 +1057,34 @@ def test_the_load_share_is_judged_over_the_stored_season() -> None:
     assert share.value == pytest.approx(955 / (1553 + 955))  # today's hour at 10 °C in it
 
 
+def test_the_load_reason_says_its_span_and_the_breaks_name_the_lead() -> None:
+    """I20.2: the load share covers the season kept — 29 days with outdoor temperatures — while
+    the mean burn beside it covers the window, 7 days: each says its own. The breaks of the
+    history kept go with the result, and where the rooms' control leads them the load reason
+    does not say "mild days"."""
+    from custom_components.vtherm_smart_boiler.core.breaks import BreakBands, Lead
+    from custom_components.vtherm_smart_boiler.core.building import LoadModel
+
+    basis = LoadBasis(LoadModel(0.2, 15.0), 2.5)
+    mild = [replace(day, outdoor_s=((10, DAY),)) for day in days_of(cycling(21), 21)]
+    cold = [
+        replace(day, start=day.start + 21 * DAY, end=day.end + 21 * DAY, outdoor_s=((0, DAY),))
+        for day in days_of(cycling(8), 8)
+    ]
+    result = diagnosis_over_days([*mild, *cold], WEEK, window_days=7, load=basis)
+    load = next(r for r in result.reasons if r.code is ReasonCode.LOAD_OFTEN_BELOW_MIN_POWER)
+    assert (load.season_days, load.window_days) == (29, 7)
+    assert result.breaks is None
+    rests = BreakBands(rooms=40, lead=Lead.ROOMS)
+    told = diagnosis_over_days([*mild, *cold], WEEK, window_days=7, load=basis, breaks=rests)
+    assert told.breaks == rests
+    codes = {r.code for r in told.reasons}
+    assert ReasonCode.LOAD_BELOW_MIN_ROOM_CONTROL in codes
+    assert ReasonCode.LOAD_OFTEN_BELOW_MIN_POWER not in codes
+    short = diagnosis_over_days(cold[:2], WEEK, load=basis, breaks=rests)
+    assert short.breaks == rests  # not enough data: the breaks still go with it
+
+
 def test_the_diagnosis_is_provisional_until_21_days_with_heating_in_its_window() -> None:
     """The TEST trial (2022): 21 days of data, not 7, for a firm figure. A day without heating
     burns does not count. And 60 % of the season seen: days at 8 °C alone are the 5…9 °C band,

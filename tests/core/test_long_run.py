@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 import pytest
 
 from custom_components.vtherm_smart_boiler.core.long_run import (
     AVERAGE_S,
+    CAUSE_HOLD_S,
     GAP_S,
     HIGH_MODULATION,
     HOLDING_K,
+    HUMIDITY_RISE_PCT,
+    HUMIDITY_RISE_S,
     LONG_RUN_S,
     NOT_RISING_K,
     SAMPLE_S,
@@ -553,7 +557,8 @@ def test_a_room_falling_short_during_a_neighbours_short_airing_is_tagged() -> No
     window is open is tagged "perhaps a neighbour's window" and does not count towards "the
     water too cool" — until that room's hold ends: still short then, it is judged as any other.
     A 5-min airing pauses nothing: the room short all along still counts, but alone it is one
-    room's finding. Without the airing, both count: the water too cool."""
+    room's finding — and stays named until the water too cool has held ``CAUSE_HOLD_S``
+    (I20.3). Without the airing, both count: the water too cool."""
     opened = 2.9 * HOUR
     window = airing(opened, 5, back_after=20 * MIN)  # back near its temperature 25 min on
 
@@ -571,6 +576,8 @@ def test_a_room_falling_short_during_a_neighbours_short_airing_is_tagged() -> No
     assert state.neighbour_window == ("a",)  # its hold still runs
     state = burn(2 / 60, rooms, start=back - MIN, state=state)
     assert state.neighbour_window == ()
+    assert state.found is NOT_WARMING  # one cause per run: the other must hold first
+    state = burn(CAUSE_HOLD_S / HOUR, rooms, start=back + 2 * MIN, state=state)
     assert (state.found, state.rooms_named) == (COOL, ("a", "b"))
 
     def no_airing(now: float) -> list[RoomLook]:
@@ -685,7 +692,8 @@ def test_a_slow_underfloor_room_is_judged_over_six_hours() -> None:
     """The owner's underfloor bathroom: 0.3 K short, rising slowly but steadily — 0.1 K in three
     hours. A radiator room that slow is not warming at three hours; a floor's rise is not known
     then, and over its six hours it rose 0.2 K: warming, no case. A floor flat for six hours is
-    not warming."""
+    not warming. (Its rise steps at six hours: in the five minutes before, it reads 0.1 K over
+    its window and is named; nothing found then ends it at once, I20.3.)"""
 
     def rooms(underfloor: bool, per_3h: float):
         def at(now: float) -> list[RoomLook]:
@@ -698,8 +706,8 @@ def test_a_slow_underfloor_room_is_judged_over_six_hours() -> None:
 
     assert burn(3.1, rooms(False, 0.1)).found is COOL
     assert burn(3.1, rooms(True, 0.1)).found is None
-    assert burn(6.1, rooms(True, 0.1)).found is None
-    assert burn(6.1, rooms(True, 0.0)).found is COOL
+    assert burn(6.6, rooms(True, 0.1)).found is None
+    assert burn(6.6, rooms(True, 0.0)).found is COOL
 
 
 def test_request_cycles_are_separate_runs() -> None:
@@ -781,17 +789,18 @@ def test_a_tank_charge_inside_the_window_does_not_reach_the_setpoint_for_the_roo
 
 
 def test_a_class_that_flickers_within_a_run_counts_once() -> None:
-    """The owner's analysis counted one run twice: a class that goes for a look and comes back
-    within the same run of burning counts once; a new run counts again."""
+    """The owner's analysis counted one run twice: a class that goes and comes back within the
+    same run of burning counts once; a new run counts again. Here the rooms look fine for 35
+    minutes: nothing found ends the class at once (I20.3), and it comes back in the same run."""
 
     def rooms(now: float) -> list[RoomLook]:
-        gone = 3.2 * HOUR <= now < 3.2 * HOUR + MIN  # one look the rooms do not look short
+        gone = 3.2 * HOUR <= now < 3.2 * HOUR + CAUSE_HOLD_S + 5 * MIN
         return short_rooms(now) if not gone else satisfied("a", "b", "c")
 
     totals: dict[str, float] = {}
     state = LongRun()
     seen: list[LongRunClass | None] = []
-    for i in range(round(3.5 * HOUR / MIN) + 1):
+    for i in range(round(3.9 * HOUR / MIN) + 1):
         before = state
         state = follow_long_run(before, i * MIN, True, 45.0, 45.0, 60.0, rooms(i * MIN))
         totals = tally(totals, before, state, MIN)
@@ -802,6 +811,119 @@ def test_a_class_that_flickers_within_a_run_counts_once() -> None:
     again = burn(3.1, short_rooms, start=5 * HOUR, state=off)
     totals = tally(totals, off, again, MIN)
     assert totals["water_too_cool_runs"] == 2
+
+
+# --- I20.3: one cause per long burn -------------------------------------------------------------
+
+
+def test_the_cause_holds_as_guideline_36s_alarm_delay() -> None:
+    """ASHRAE Guideline 36, addendum y, §5.21.11: a fault condition must persist 30 min, by
+    default, before it is reported, "to suppress false alarms"."""
+    assert CAUSE_HOLD_S == 30 * MIN
+
+
+def in_turn(a_short: Callable[[float], bool]) -> Callable[[float], list[RoomLook]]:
+    """Room b short and not warming all along, room c at its setpoint; room a short and not
+    warming with b while ``a_short(now)`` — the water too cool for both —, else at its target:
+    b alone, one room not warming."""
+
+    def rooms(now: float) -> list[RoomLook]:
+        a = look("a", 20.0, short=True) if a_short(now) else look("a", 21.0)
+        return [a, look("b", 19.5, short=True), look("c", 21.0)]
+
+    return rooms
+
+
+def shown(rooms: Callable[[float], list[RoomLook]], hours: float) -> list[LongRun]:
+    """The run at each look of a burn of ``hours``, a look a minute."""
+    state, seen = LongRun(), []
+    for i in range(round(hours * HOUR / MIN) + 1):
+        state = follow_long_run(state, i * MIN, True, 45.0, 45.0, 60.0, rooms(i * MIN))
+        seen.append(state)
+    return seen
+
+
+def changes(seen: list[LongRun]) -> list[LongRunClass | None]:
+    """The classes shown, in turn: each change once."""
+    return [s.found for k, s in enumerate(seen) if k == 0 or s.found is not seen[k - 1].found]
+
+
+def at(seen: list[LongRun], moment: float) -> LongRun:
+    return seen[round(moment / MIN)]
+
+
+def test_rooms_recovering_in_turn_keep_one_cause() -> None:
+    """Room a reaches its target and falls short again every 20 minutes: the rule finds the water
+    too cool, then one room not warming, in turn. The cause named first holds for the run: the
+    other never holds for ``CAUSE_HOLD_S`` without a break."""
+    seen = shown(in_turn(lambda now: (now // (20 * MIN)) % 2 == 1), 6.0)
+    assert changes(seen) == [None, COOL]
+    assert at(seen, LONG_RUN_S).rooms_named == ("a", "b")
+
+
+def test_another_cause_held_for_the_hold_replaces_it_once() -> None:
+    """Room a reaches its target for good at 3.5 h: one room not warming from then. The water too
+    cool stays named, with its rooms, until the other has held ``CAUSE_HOLD_S``; then it
+    changes, once."""
+    recovered = 3.5 * HOUR
+    seen = shown(in_turn(lambda now: now < recovered), 5.0)
+    assert changes(seen) == [None, COOL, NOT_WARMING]
+    held = at(seen, recovered + CAUSE_HOLD_S - MIN)
+    assert (held.found, held.rooms_named) == (COOL, ("a", "b"))
+    changed = at(seen, recovered + CAUSE_HOLD_S)
+    assert (changed.found, changed.rooms_named) == (NOT_WARMING, ("b",))
+
+
+def test_the_hold_starts_again_when_the_cause_named_returns() -> None:
+    """The off-delay: room a at its target from 3.5 h, short again for one look 25 minutes on,
+    then at its target for good. The water too cool came back: the hold starts again from the
+    look after — the change comes ``CAUSE_HOLD_S`` after that, not after the first."""
+    recovered, back = 3.5 * HOUR, 3.5 * HOUR + 25 * MIN
+
+    def a_short(now: float) -> bool:
+        return now < recovered or now == back
+
+    seen = shown(in_turn(a_short), 5.0)
+    assert changes(seen) == [None, COOL, NOT_WARMING]
+    assert at(seen, recovered + CAUSE_HOLD_S).found is COOL
+    assert at(seen, back + CAUSE_HOLD_S).found is COOL
+    assert at(seen, back + MIN + CAUSE_HOLD_S).found is NOT_WARMING
+
+
+def test_nothing_found_ends_the_cause_at_once() -> None:
+    """Every room at its target from 3.5 h: the long burn goes at the first look that finds
+    nothing. The hold is only between two causes (Guideline 36: a fault must persist before it
+    is reported); no source gives a delay before an alarm clears. The run's end ends it at once
+    too (as ``test_the_flame_off_past_the_gap_or_unknown_ends_the_run``)."""
+    recovered = 3.5 * HOUR
+
+    def rooms(now: float) -> list[RoomLook]:
+        if now < recovered:
+            return short_rooms(now)
+        return satisfied("a", "b", "c")
+
+    seen = shown(rooms, 4.5)
+    assert changes(seen) == [None, COOL, None]
+    assert at(seen, recovered - MIN).found is COOL
+    gone = at(seen, recovered)
+    assert (gone.found, gone.rooms_named, gone.differs_since) == (None, (), None)
+
+
+def test_nothing_found_while_another_cause_is_held_ends_it_at_once() -> None:
+    """Room a at its target from 3.5 h — one room not warming, held — then every room at its
+    target 10 minutes on: the water too cool, still named, ends at that look; the cause found
+    next is named at once, as the first of a run."""
+    recovered, satisfied_at, short_again = 3.5 * HOUR, 3.5 * HOUR + 10 * MIN, 3.5 * HOUR + 20 * MIN
+
+    def rooms(now: float) -> list[RoomLook]:
+        if satisfied_at <= now < short_again:
+            return satisfied("a", "b", "c")
+        return in_turn(lambda moment: moment < recovered)(now)
+
+    seen = shown(rooms, 4.0)
+    assert at(seen, satisfied_at - MIN).found is COOL
+    assert at(seen, satisfied_at).found is None
+    assert at(seen, short_again).found is NOT_WARMING
 
 
 # I16.2: the why of a long burn — its evidence, taken when its class comes on.
@@ -986,3 +1108,130 @@ def test_the_why_of_a_large_house_is_bounded() -> None:
     assert why.cut == 6
     assert [row.key for row in why.rows][:2] == ["a", "b"]
     assert why.rows[0].label == "a"  # no name known: its zone
+
+
+# I20.4: a quick rise of a room's humidity, named in the why — never in the judgement.
+
+
+def test_i20_humidity_values() -> None:
+    """A rise of more than twice the published accuracy of common room sensors (±3 % RH, the
+    widest of the makers' figures read) within an hour: two readings may each be off by that
+    much. No source gives a threshold for a quick rise."""
+    assert (HUMIDITY_RISE_PCT, HUMIDITY_RISE_S) == (6.0, HOUR)
+
+
+def humid(start: float, step: float, start_at: float, peak: float | None = None) -> Any:
+    """Two short rooms and one fine: room "a"'s humidity at ``start`` until ``start_at``, then
+    up by ``step`` points every 5 minutes, up to ``peak``; room "b" reports none."""
+
+    def rooms(now: float) -> list[RoomLook]:
+        value = start
+        if now > start_at:
+            value += step * ((now - start_at) // SAMPLE_S)
+        if peak is not None:
+            value = min(value, peak)
+        return [
+            look("a", 20.0, short=True, humidity=value),
+            look("b", 19.5, short=True),
+            look("c", 21.0, humidity=50.0),
+        ]
+
+    return rooms
+
+
+def test_a_quick_humidity_rise_in_a_room_on_the_alarm_is_named() -> None:
+    """Room "a", short and named, its humidity up 9 points within the last 45 minutes: the why
+    names it, with the rule's figure; the judgement is the same as without humidity."""
+    rooms = humid(50.0, 1.0, T - 45 * MIN, peak=59.0)
+    state = burn(3.1, rooms)
+    plain = burn(3.1, short_rooms)
+    assert (state.found, state.rooms_named) == (plain.found, plain.rooms_named)
+    assert (state.found, state.rooms_named) == (COOL, ("a", "b"))
+    why = long_run_why(state, rooms(T), NAMES, EMITTERS, None)
+    assert why is not None
+    told = facts(why)
+    assert told["humidity_rose"] == ("a",)
+    assert told["rule_humidity_rise"] == HUMIDITY_RISE_PCT
+
+
+def test_a_rise_that_falls_back_within_the_hour_is_named() -> None:
+    """A bath, then airing: up 10 points and back down within the hour — the rise counts."""
+
+    def rooms(now: float) -> list[RoomLook]:
+        bath = T - 50 * MIN <= now <= T - 20 * MIN
+        return [
+            look("a", 20.0, short=True, humidity=62.0 if bath else 52.0),
+            look("b", 19.5, short=True),
+            look("c", 21.0),
+        ]
+
+    state = burn(3.1, rooms)
+    why = long_run_why(state, rooms(T), NAMES, EMITTERS, None)
+    assert why is not None
+    assert facts(why)["humidity_rose"] == ("a",)
+
+
+@pytest.mark.parametrize(
+    ("start", "step", "before", "peak"),
+    [
+        (50.0, 1.0, 30 * MIN, 56.0),  # 6 points in half an hour: not more than twice ±3 %
+        (61.4, 1.0, 30 * MIN, 67.4),  # 6 points as read (6.000000000000007 as computed)
+        (50.0, 0.25, 3 * HOUR, None),  # 9 points over 3 h, 3 an hour: slow, not quick
+    ],
+    ids=["six_points", "six_points_as_read", "slow"],
+)
+def test_a_rise_of_six_points_or_a_slow_one_is_not_named(
+    start: float, step: float, before: float, peak: float | None
+) -> None:
+    rooms = humid(start, step, T - before, peak)
+    state = burn(3.1, rooms)
+    why = long_run_why(state, rooms(T), NAMES, EMITTERS, None)
+    assert why is not None
+    assert "humidity_rose" not in facts(why)
+    assert "rule_humidity_rise" not in facts(why)
+
+
+def test_a_rise_in_a_room_not_on_the_alarm_is_not_named() -> None:
+    """Room "c" is fine: its rise is no hint for the alarm."""
+
+    def rooms(now: float) -> list[RoomLook]:
+        return [
+            look("a", 20.0, short=True),
+            look("b", 19.5, short=True),
+            look("c", 21.0, humidity=50.0 if now < T - 30 * MIN else 65.0),
+        ]
+
+    state = burn(3.1, rooms)
+    why = long_run_why(state, rooms(T), NAMES, EMITTERS, None)
+    assert why is not None
+    assert "humidity_rose" not in facts(why)
+
+
+def test_humidity_is_kept_for_the_last_hour_only() -> None:
+    """Each room's humidity every 5 minutes, the last hour of it; nothing for a room without."""
+    state = burn(3.1, humid(50.0, 0.0, T))
+    kept = dict(state.humidity)
+    assert set(kept) == {"a", "c"}
+    assert all(T - t <= HUMIDITY_RISE_S for t, _value in kept["a"])
+    assert len(kept["a"]) == HUMIDITY_RISE_S // SAMPLE_S
+
+
+def test_the_why_names_a_quiet_thermometer_with_its_age() -> None:
+    """I20.7: a room whose thermometer is quiet — VT's last measurement older than its
+    thermostat's safety delay, as the caller tells (``core.quiet_thermometer``) — is named, and
+    its row says how long ago VT measured it; where that cannot be told, the room is named
+    without it. A fresh thermometer is not named."""
+    state = burn(3.1, short_rooms)
+    why = long_run_why(
+        state, short_rooms(T), NAMES, EMITTERS, None, quiet={"b": 2 * HOUR, "c": None}
+    )
+    assert why is not None
+    assert facts(why)["quiet_thermometers"] == ("b", "c")
+    rows = {row.key: facts(row) for row in why.rows}
+    assert rows["b"]["last_measured"] == 2 * HOUR
+    assert rows["c"]["last_measured"] is None
+    assert "last_measured" not in rows["a"]
+    fresh = long_run_why(state, short_rooms(T), NAMES, EMITTERS, None, quiet={})
+    assert fresh is not None
+    assert "quiet_thermometers" not in facts(fresh)
+    assert all("last_measured" not in facts(row) for row in fresh.rows)

@@ -181,6 +181,13 @@ Read for the owner's decision of 2026-11-30, "we update according to the publica
 - World Health Organization (2018). *WHO Housing and health guidelines*, chapter 4 (NCBI Bookshelf
   NBK535294). Indoors at least 18 °C in the cold season, a strong recommendation; warmer for the
   old and the ill. *Read online (search extract).* The wall-thermostat warning below 18 °C.
+- ASHRAE Guideline 36, Addendum y (2021), §5.21.11: a fault condition must persist for its alarm
+  delay, 30 min by default, before an alarm, "to suppress false alarms"; the defaults lean towards
+  fewer false alarms. One cause per long burn: another replaces it once found for 30 min without
+  a break.
+- Siemens (2021). *Alarm management* white paper on ISA-18.2, p. 8: a chattering alarm goes back
+  and forth in a short time; an off-delay, its timer starting again when the alarm returns,
+  turns it into one. *Read online.* The hold on the long burn's cause is such an off-delay.
 
 ## The boiler diagnosis
 
@@ -324,3 +331,43 @@ by author and year.
 - Umweltbundesamt. Right airing in schools: in winter 3–5 minutes every 20 minutes.
   [umweltbundesamt.de/richtig-lueften-in-schulen](https://www.umweltbundesamt.de/richtig-lueften-in-schulen).
   Not used for a value; it shows the same order of length.
+
+## Stops, breaks and the journal
+
+Read for step I20 ([plan](../development/plans/plan-0.2-i20.md)), the owner's rule of 2026-12-06:
+as the publications say.
+
+- Department for Energy Security and Net Zero (2023), *Lab testing – boiler cycling*, above, p. 4:
+  "When the demand on the boiler falls below the minimum output, the boiler begins cycle." A
+  flame-off while heat is still asked for is the boiler cycling, never a stop (I20.1, I20.2).
+- Bennett, Elwell, Oreszczyn (2019), above: the boiler's own functions end a burn "before the
+  heating demand has been satisfied", the flow reaching its maximum (p. 15); anti-cycling limits
+  the time between starts (p. 4). The boiler's anti-cycling time in the rest period (I20.1).
+- Energy Saving Trust, GASTEC at CRE (2009), *In-situ monitoring*, phase 1, above, p. 79: the boiler "cycling upon its boiler
+  thermostat" while the room thermostat calls — the boiler cycling under a standing call (I20.2).
+- Gritzki et al. (2021), above: EN 442's power law, a radiator's output falling with the water's
+  excess temperature over the room. With a room short while the boiler cycles under a call, the
+  radiators cannot take the boiler's minimum output at this water temperature: the water too
+  cold, beside DESNZ (2023, p. 4) above (I20.2).
+- BRE (2017), above, p. 15: TPI "varies the on/off times within a constant cycle period"; p. 34:
+  6 cycles an hour. Honeywell (2008), *DT90*, above, p. 6: 6 an hour for gas. A gap in the call
+  longer than one period is a rest; 10 minutes at the least (I20.1, I20.2).
+- Liu, S. T. (2002), NISTIR 6913, above, p. 19: ASHRAE 103's balance point temperature, above which
+  the boiler at its minimum input covers the load — the crossover marked among the outdoor bands
+  (I20.2).
+- Landry et al. (2016), above, Table 4: burner on-time and cycles per hour by outdoor bin — the
+  breaks counted by outdoor band (I20.2).
+- Siemens (2021), *Alarm management* white paper, above, p. 14: alarm statistics need the time in
+  alarm and between alarms — each alarm's start and end in the journal, with how long it lasted
+  (I20.5).
+- Sensirion. *SHT40* and *SHT30-DIS-B* product pages: relative humidity ±1.8 % and ±2 % typical
+  ([SHT40](https://sensirion.com/products/catalog/SHT40),
+  [SHT30-DIS-B](https://sensirion.com/products/catalog/SHT30-DIS-B)). Aqara. *Temperature and
+  humidity sensor WSDCGQ11LM*, specifications: ±3 %
+  ([aqara.cn](https://aqara.cn/us/product/temperature-humidity-sensor/specs)). A rise of more than
+  twice the widest, 6 points within an hour, is named in the long burn's why (I20.4).
+- Menon, R., Porteous, C. (2012). *Design Guide: Healthy Low Energy Home Laundering*. MEARU, The
+  Glasgow School of Art, p. 11: one drying load gives 2–2.5 l of water to the room — drying among
+  the general causes the why names (I20.4).
+- Vaillant. *VRC 470*, above: "minimum flow temperature", the name of the sensor that proposes the
+  curve's lowest water for mild weather (I20.6).

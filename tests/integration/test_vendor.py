@@ -544,24 +544,29 @@ async def test_a_vt_safety_mode_zone_follows_vt_and_is_left_out_of_the_curve(
     assert not link.zone(LIVING).room_sensor_lost  # the sensor back: VT ends its safety mode
 
 
-async def test_a_quiet_room_vts_safety_misses_is_warned_after_vts_own_delay(
+async def test_a_quiet_room_vts_safety_misses_is_named_after_vts_own_delay(
     hass: HomeAssistant, freezer: Any
 ) -> None:
-    """I19.5 with VT itself: the room sensor goes quiet while the zone wants less than VT's
-    safety minimum (40 % here; TPI gives about 24 %: 0.3 * 0.3 K + 0.01 * 14.5 K), so VT never
-    enters its safety mode (VT 10.6.5 ``feature_safety_manager.py``: only a thermostat over
-    switches at that demand or above). Once VT's own ``last_temperature_measure`` is older than
-    the thermostat's ``safety_delay_min`` in its ``entry_infos`` (5 min here), a warning names
-    the room — and the room still counts (the owner's choice of 2026-12-06); a new reading
-    clears the warning."""
+    """I19.5, I20.7 with VT itself: the room sensor goes quiet while the zone wants less than
+    VT's safety minimum (40 % here; TPI gives about 24 %: 0.3 * 0.3 K + 0.01 * 14.5 K), so VT
+    never enters its safety mode (VT 10.6.5 ``feature_safety_manager.py``: only a thermostat
+    over switches at that demand or above). Once VT's own ``last_temperature_measure`` is older
+    than the thermostat's ``safety_delay_min`` in its ``entry_infos`` (5 min here), the room is
+    quiet, with its age — named where the plugin judges it, no repair issue — and the room still
+    counts (the owner's choices of 2026-12-06); a new reading ends it."""
     from homeassistant.helpers import issue_registry as ir
+    from homeassistant.util import dt as dt_util
+
+    from custom_components.vtherm_smart_boiler.core.quiet_thermometer import quiet_rooms
 
     celsius = {"unit_of_measurement": "°C", "device_class": "temperature"}
     entry = await started_with_the_plugin(hass, vt_thermostat())
     coordinator = entry.runtime_data
     link = coordinator.link
-    issue_id = f"thermometer_quiet_{entry.entry_id}_{LIVING}"
-    registry = ir.async_get(hass)
+
+    def quiet() -> dict[str, float | None]:
+        return quiet_rooms([link.zone(LIVING)], dt_util.utcnow().timestamp())
+
     await heat_to(hass, 19.5)
     await later(hass, freezer, 10.0)
     hass.states.async_set("sensor.living_temperature", "19.2", celsius)  # measured after the start
@@ -569,19 +574,21 @@ async def test_a_quiet_room_vts_safety_misses_is_warned_after_vts_own_delay(
     for _ in range(4):  # within VT's delay
         await later(hass, freezer, 60.0)
         await coordinator.async_refresh()
-        assert registry.async_get_issue(DOMAIN, issue_id) is None
+        assert quiet() == {}
     for _ in range(2):
         await later(hass, freezer, 60.0)
     await coordinator.async_refresh()
     assert hass.states.get(LIVING).attributes["safety_manager"]["safety_state"] == "off"
-    found = registry.async_get_issue(DOMAIN, issue_id)
-    assert found is not None
-    assert found.translation_placeholders == {"room": link.zone_name(LIVING), "minutes": "5"}
-    assert not link.zone(LIVING).room_sensor_lost  # still counted: a warning only
+    age = quiet()[LIVING]
+    assert age is not None
+    assert age > 5 * 60.0
+    issues = [i for d, i in ir.async_get(hass).issues if d == DOMAIN]
+    assert not [i for i in issues if i.startswith("thermometer_quiet")]  # no issue of its own
+    assert not link.zone(LIVING).room_sensor_lost  # still counted
     hass.states.async_set("sensor.living_temperature", "19.3", celsius)
     await hass.async_block_till_done()
     await coordinator.async_refresh()
-    assert registry.async_get_issue(DOMAIN, issue_id) is None  # measured again
+    assert quiet() == {}  # measured again
 
 
 async def test_vt_power_shedding_removes_demand(hass: HomeAssistant, freezer: Any) -> None:

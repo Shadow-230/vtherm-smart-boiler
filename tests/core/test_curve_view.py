@@ -1,13 +1,14 @@
 """The curve as the Boiler page draws it (``docs/en/development/plans/plan-0.2-i10.md``, I10.2):
 the water control asks for at each outdoor temperature — the curve at the room temperature in
-use, then the limits — before the comfort correction, a circuit's need and the ramp."""
+use, then the limits — before the comfort correction, a circuit's need and the ramp. The same
+water at one outdoor temperature is the sensor "Curve water now" (I20.9)."""
 
 from __future__ import annotations
 
 import pytest
 
-from custom_components.vtherm_smart_boiler.core.curve import HeatingCurve
-from custom_components.vtherm_smart_boiler.core.curve_view import curve_points
+from custom_components.vtherm_smart_boiler.core.curve import HeatingCurve, curve_of
+from custom_components.vtherm_smart_boiler.core.curve_view import curve_points, curve_water
 from custom_components.vtherm_smart_boiler.core.limits import FlowLimits, limit_flow
 
 CURVE = HeatingCurve(design_outdoor=-15.0, design_flow=55.0, room=21.0)
@@ -50,3 +51,39 @@ def test_steps_land_on_round_values() -> None:
 def test_a_range_that_makes_no_sense_is_refused(start: float, end: float, step: float) -> None:
     with pytest.raises(ValueError, match="range"):
         curve_points(CURVE, LIMITS, None, None, start, end, step=step)
+
+
+def test_the_water_now_is_the_pages_point() -> None:
+    """I20.9: one function for the page's points and the sensor's value."""
+    for outdoor, water in curve_points(CURVE, LIMITS, 50.0, 60.0, -25.0, 20.0, step=2.5):
+        assert curve_water(CURVE, LIMITS, 50.0, 60.0, outdoor) == water
+    assert curve_water(CURVE, LIMITS, None, None, 0.0) == pytest.approx(CURVE.flow(0.0))
+
+
+@pytest.mark.parametrize(
+    ("circuit_max", "boiler_max", "top"),
+    [(None, None, 70.0), (45.0, 60.0, 45.0), (None, 50.0, 50.0)],
+)
+def test_the_water_now_is_held_at_both_limits(
+    circuit_max: float | None, boiler_max: float | None, top: float
+) -> None:
+    """Mild weather: the lowest water; hard frost: the lowest of the caps."""
+    steep = curve_of(3.0, 0.0)
+    assert curve_water(steep, LIMITS, circuit_max, boiler_max, 19.5) == 25.0
+    assert curve_water(steep, LIMITS, circuit_max, boiler_max, -20.0) == top
+
+
+def test_without_a_lowest_water_nothing_holds_the_water_up() -> None:
+    """The owner's decision of 2026-11-30: where no lowest water is entered, the limits' lowest
+    only stands in while control waits — the curve itself, never that stand-in; the caps still
+    hold it down, a cap below the stand-in too."""
+    mild = curve_of(1.0, -5.0)
+    assert mild.flow(19.0) < 20.0
+    stand_in = FlowLimits(hard_min=20.0, hard_max=70.0)
+    assert curve_water(mild, stand_in, None, None, 19.0, lowest=False) == mild.flow(19.0)
+    assert curve_water(mild, stand_in, None, None, 19.0) == 20.0  # entered: it holds
+    frost = curve_of(3.0, 0.0)
+    assert curve_water(frost, stand_in, 45.0, None, -20.0, lowest=False) == 45.0
+    high = FlowLimits(hard_min=60.0, hard_max=70.0)  # a stand-in above a circuit's cap
+    assert curve_water(mild, high, 45.0, None, 19.0, lowest=False) == mild.flow(19.0)
+    assert curve_water(frost, high, 45.0, None, -20.0, lowest=False) == 45.0

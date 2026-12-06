@@ -4322,8 +4322,8 @@ async def test_a_saturated_room_reading_flat_still_counts_past_its_safety_delay(
     valve — the water too cold for it — reads just like a frozen thermometer: a sensor that sends
     only changes, VT's clock of its last measurement standing still. Past the thermostat's own
     safety delay in VT (30 min) it is still counted: the critical zone, saturated, and the
-    comfort correction rising — it is the room that must raise the water. Only a warning names
-    it; a new reading clears it."""
+    comfort correction rising — it is the room that must raise the water. No repair issue names
+    it (I20.7): only where the plugin judges the room."""
     entry = add_entry(rig, options(rig.zones, comfort_correction=True))
     await set_up(rig, entry)
     await rig.switch(True)
@@ -4333,23 +4333,13 @@ async def test_a_saturated_room_reading_flat_still_counts_past_its_safety_delay(
     living = rig.zones.thermostats["living"]
     room = rig.zones.entities["living"]
     living.measured = dt_util.utcnow()  # its reading stays flat from now on
-    assert rig.entry is not None
-    issue_id = f"thermometer_quiet_{rig.entry.entry_id}_{room}"
-    registry = ir.async_get(rig.hass)
-    await rig.advance(29 * 60, step=60)
-    assert registry.async_get_issue(DOMAIN, issue_id) is None
-    await rig.advance(2 * 60, step=60)
-    found = registry.async_get_issue(DOMAIN, issue_id)
-    assert found is not None
-    assert found.translation_placeholders == {"room": "fake living", "minutes": "30"}
-    await rig.advance(2 * 3600, step=60)
+    await rig.advance(2 * 3600 + 31 * 60, step=60)
     assert left_out(rig) == []
     assert critical(rig).attributes["zone"] == room
     assert critical(rig).attributes["saturated"]
     assert correction(rig) > 0.0
-    living.measured = None  # VT measures it again
-    await rig.advance(60)
-    assert registry.async_get_issue(DOMAIN, issue_id) is None
+    issues = ir.async_get(rig.hass).issues
+    assert not [i for d, i in issues if d == DOMAIN and i.startswith("thermometer_quiet")]
 
 
 def critical(rig: Rig) -> State:
@@ -14114,6 +14104,7 @@ async def test_the_diagnosis_reasons_come_with_their_text(
     (I15.3); the figures its text on the page needs, rounded, temperatures in °C here."""
     from dataclasses import replace
 
+    from custom_components.vtherm_smart_boiler.core.breaks import BandBreaks, BreakBands, Lead
     from custom_components.vtherm_smart_boiler.core.diagnosis import (
         ESTIMATE_ONLY,
         Diagnosis,
@@ -14164,10 +14155,20 @@ async def test_the_diagnosis_reasons_come_with_their_text(
             crossover=4.04,
             min_power_kw=3.0,
             mean_burn_s=1150.0,
+            season_days=29,
+            window_days=7,
         ),
         Reason(ReasonCode.LOAD_UNKNOWN, ReasonKind.MISSING, detail=ESTIMATE_ONLY),
     )
-    found = DiagnosisResult(Diagnosis.WORTH_A_LOOK, reasons, days_under_control=2)
+    # I20.2: the breaks by cause and outdoor band, the crossover's band marked.
+    breaks = BreakBands(
+        (BandBreaks(-5, 3600.0, rest=4), BandBreaks(0, cycling_at_setpoint=2, crossover=True)),
+        7 * 86400.0,
+        4.04,
+        rooms=4,
+        lead=Lead.ROOMS,
+    )
+    found = DiagnosisResult(Diagnosis.WORTH_A_LOOK, reasons, days_under_control=2, breaks=breaks)
     coordinator.analysis = replace(analysis, diagnosis=found)
     await coordinator.async_refresh()
     await rig.hass.async_block_till_done()
@@ -14201,6 +14202,14 @@ async def test_the_diagnosis_reasons_come_with_their_text(
     shown = attributes["reasons"][2]
     assert (shown["min_to_design"], shown["crossover"], shown["min_power_kw"]) == (0.3, 4.0, 3.0)
     assert shown["mean_burn_min"] == pytest.approx(19.2)
+    assert (shown["season_days"], shown["window_days"]) == (29, 7)
+    assert attributes["breaks"]["lead"] == "rooms"
+    assert attributes["breaks"]["crossover"] == 4.0
+    assert [band["low"] for band in attributes["breaks"]["bands"]] == [-5, 0]
+    assert attributes["breaks"]["bands"][0]["burn_h"] == 1.0
+    assert attributes["breaks"]["bands"][1]["crossover"] is True
+    shown = attributes["breaks"]["bands"][1]
+    assert (shown["cycling_rooms_short"], shown["cycling_at_setpoint"]) == (0, 2)
     assert (attributes["provisional"], attributes["heating_days"]) == (False, None)
     assert attributes["days_under_control"] == 2
 

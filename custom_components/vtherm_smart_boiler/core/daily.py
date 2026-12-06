@@ -33,6 +33,7 @@ from itertools import chain
 from typing import Any
 
 from .alarms import day_median, hysteresis_samples
+from .breaks import BreakBands
 from .building import DayPoint, LoadFit, fit_daily_load
 from .controller import ControlMode
 from .cycles import ClassifiedBurn, find_burns
@@ -597,6 +598,7 @@ def diagnosis_over_days(
     load: LoadBasis | None = None,
     burner_signal: bool = True,
     condensing_return: float = DEFAULT_CONDENSING_RETURN,
+    breaks: BreakBands | None = None,
 ) -> DiagnosisResult:
     """The diagnosis over the latest ``window_days`` complete days with data (all of them by
     default), and ``current``, the day under way, on top: its first hours must not take one of
@@ -614,7 +616,10 @@ def diagnosis_over_days(
     band to the reference season, and the load always (``core.season``). The diagnosis is
     provisional on fewer than 21 days with heating in the window, or on less than 60 % of the
     season seen, or without bands. ``burner_signal``: whether a flame signal is mapped
-    (S-43)."""
+    (S-43). I20.2: the load reason says the days its share is taken over — the kept days with
+    outdoor temperatures — and the days of the window its mean burn covers; ``breaks``, the
+    breaks of the history kept by cause (``core.breaks``), name what leads where the load is
+    often below the boiler's lowest output, and go with the result."""
     with_data = sorted((d for d in days if d.has_data), key=lambda d: d.start)
     chosen = with_data if window_days is None else with_data[-window_days:]
     kept = with_data
@@ -691,8 +696,13 @@ def diagnosis_over_days(
         min_power_kw=rests_on.min_power_kw,
         # I16.4: the starts by trigger, over the days that kept them.
         start_split=sum(splits, StartSplit()) if splits else None,
+        breaks=breaks,
+        season_days=sum(1 for seconds in distributions if seconds),
+        window_days=len(chosen),
     )
-    return replace(result, days_under_control=sum(1 for d in chosen if d.under_control))
+    return replace(
+        result, days_under_control=sum(1 for d in chosen if d.under_control), breaks=breaks
+    )
 
 
 __all__ = [

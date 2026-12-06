@@ -31,6 +31,8 @@ the full J4 on `qas` 9924a54 (the owner's decision of 2026-12-03), in
 and the Overview (the owner's decisions of 2026-12-05), in [`plan-0.2-i18.md`][plan-0.2-i18],
 listed there too, built beside the device templates; step I19, wrong, missing and mixed-up input
 everywhere (the owner, 2026-12-05/06), in [`plan-0.2-i19.md`][plan-0.2-i19], listed there too;
+step I20, what the monitor says after the owner's real data — stops, breaks by cause, the journal
+(the owner's decisions of 2026-12-06), in [`plan-0.2-i20.md`][plan-0.2-i20], listed there too;
 the device
 templates (the owner's decisions of 2026-11-22 and 2026-11-30), after the current changes that rest
 the plugin's values on published evidence and before 0.3, in
@@ -59,6 +61,7 @@ go; the first published version is a beta, 0.2.3-beta.1, a GitHub pre-release; l
 [plan-0.2-i17]: docs/en/development/plans/plan-0.2-i17.md
 [plan-0.2-i18]: docs/en/development/plans/plan-0.2-i18.md
 [plan-0.2-i19]: docs/en/development/plans/plan-0.2-i19.md
+[plan-0.2-i20]: docs/en/development/plans/plan-0.2-i20.md
 [plan-device-templates]: docs/en/development/plans/plan-device-templates.md
 [plan-device-templates-2]: docs/en/development/plans/plan-device-templates-2.md
 [plan-0.2.1]: docs/en/development/plans/plan-0.2.1.md

@@ -85,11 +85,14 @@ async def test_a_reload_under_control_journals_the_hand_back_and_the_takeover(
     ]  # fmt: skip
     assert "reasons" not in entries[stop - 1]  # the stop's own: the next entry says why
     assert "water" in kinds(entries)[stop + 3 :]
+    # I20.5: the stop and the start say why: a reload.
+    assert (entries[stop]["cause"], entries[stop + 1]["cause"]) == ("reload", "reload")
 
 
 async def test_home_assistant_stopping_under_control_journals_the_hand_back(rig: Rig) -> None:
-    """The hand-back runs as a shutdown job, before the stop event that journals the stop."""
-    from custom_components.vtherm_smart_boiler.core.journal import Kind
+    """The hand-back runs as a shutdown job, before the stop event that journals the stop —
+    I20.5: Home Assistant stopping, as its cause."""
+    from custom_components.vtherm_smart_boiler.core.journal import Cause, Kind
 
     await start(rig)
     await rig.switch(True)
@@ -98,6 +101,106 @@ async def test_home_assistant_stopping_under_control_journals_the_hand_back(rig:
     journal = rig.entry.runtime_data.journal
     await rig.hass.async_stop()
     assert [e.kind for e in journal.entries][-2:] == [Kind.HANDED_BACK, Kind.STOPPED]
+    assert journal.entries[-1].cause == Cause.HOME_ASSISTANT
+
+
+async def pressure_low(rig: Rig) -> None:
+    """The pressure below the "add water" level: its alarm on after five minutes."""
+    from custom_components.vtherm_smart_boiler.core.signals import Signal
+
+    from .harness import FakeBoiler
+    from .test_control import SIGNALS, add_entry, options
+
+    rig.boiler = FakeBoiler(rig.hass, (*SIGNALS, Signal.PRESSURE))
+    rig.boiler.set(Signal.PRESSURE, 1.5)
+    rig.live()
+    entry_options = options(rig.zones)
+    entry_options["signals"][Signal.PRESSURE.value] = rig.boiler.entity(Signal.PRESSURE)
+    entry_options["monitor"] = entry_options.get("monitor", {}) | {"add_water_below": 0.8}
+    entry = add_entry(rig, entry_options)
+    assert await rig.hass.config_entries.async_setup(entry.entry_id)
+    await rig.hass.async_block_till_done()
+    rig.entry = entry
+    rig.boiler.set(Signal.PRESSURE, 0.5)
+    await rig.advance(400)
+    assert rig.state("binary_sensor", "alarm_pressure_low").state == "on"
+
+
+PRESSURE = "alarm_pressure_low"
+
+
+async def test_a_reload_ends_the_alarms_on_and_opens_them_again_still_on(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """I20.5: the stop ends each alarm still on — "the plugin stopped", how long it lasted —
+    before the stop; after the start, an alarm still on is journaled again "still on after the
+    restart", with when it first came on, read back from the store; its end then counts from
+    there. The monitor judges anew after a reload (the pressure's alarm waits again), so the
+    alarm is held on here as the journal sees it."""
+    from dataclasses import replace
+
+    from custom_components.vtherm_smart_boiler import journal as journal_module
+    from custom_components.vtherm_smart_boiler.core.journal import STILL_ON, Ended, Kind
+
+    await pressure_low(rig)
+    assert rig.entry is not None
+    entries = rig.entry.runtime_data.journal.entries
+    raised = next(e for e in entries if e.kind is Kind.ALARM_ON and e.subject == PRESSURE)
+    assert raised.cause is None
+    real = journal_module.observed
+
+    def held_on(coordinator: Any) -> Any:
+        seen = real(coordinator)
+        return replace(seen, alarms={**seen.alarms, PRESSURE: "warning"})
+
+    monkeypatch.setattr(journal_module, "observed", held_on)
+    assert await rig.hass.config_entries.async_reload(rig.entry.entry_id)
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    entries = rig.entry.runtime_data.journal.entries
+    stop = [e.kind for e in entries].index(Kind.STOPPED)
+    end = entries[stop - 1]
+    assert (end.kind, end.subject, end.cause) == (Kind.ALARM_OFF, PRESSURE, Ended.STOPPED)
+    assert end.duration == pytest.approx(end.at - raised.at, abs=1)
+    assert (entries[stop + 1].kind, entries[stop + 1].cause) == (Kind.STARTED, "reload")
+    again = [e for e in entries[stop + 1 :] if e.subject == PRESSURE]
+    assert [(e.kind, e.cause, e.level) for e in again] == [(Kind.ALARM_ON, STILL_ON, "warning")]
+    assert again[0].since == pytest.approx(raised.at, abs=0.1)
+
+    monkeypatch.setattr(journal_module, "observed", real)  # the monitor's own: clear
+    await rig.advance(60)
+    ends = [e for e in rig.entry.runtime_data.journal.entries if e.kind is Kind.ALARM_OFF]
+    assert (ends[-1].subject, ends[-1].cause) == (PRESSURE, Ended.CLEARED)
+    assert ends[-1].duration == pytest.approx(ends[-1].at - raised.at, abs=1)
+
+
+async def test_home_assistant_stopping_ends_the_alarms_on(rig: Rig) -> None:
+    from custom_components.vtherm_smart_boiler.core.journal import Cause, Ended, Kind
+
+    await pressure_low(rig)
+    assert rig.entry is not None
+    journal = rig.entry.runtime_data.journal
+    await rig.hass.async_stop()
+    end, stop = journal.entries[-2:]
+    assert (end.kind, end.subject, end.cause) == (Kind.ALARM_OFF, PRESSURE, Ended.STOPPED)
+    assert (stop.kind, stop.cause) == (Kind.STOPPED, Cause.HOME_ASSISTANT)
+
+
+async def test_a_new_version_starts_as_an_update(rig: Rig) -> None:
+    """I20.5: the store keeps the plugin's version; a start under another one is an update."""
+    from custom_components.vtherm_smart_boiler.core.journal import Cause
+
+    await start(rig)
+    entry = rig.entry
+    assert entry is not None
+    key = f"{DOMAIN}.{entry.entry_id}.journal"
+    assert await rig.hass.config_entries.async_unload(entry.entry_id)
+    await rig.hass.async_block_till_done()
+    data = rig.storage[key]["data"]
+    assert isinstance(data["plugin"], str)
+    data["plugin"] = "0.0.1"
+    assert await rig.hass.config_entries.async_setup(entry.entry_id)
+    await rig.hass.async_block_till_done()
+    assert entry.runtime_data.journal.entries[-1].cause == Cause.UPDATE
 
 
 async def test_a_hand_back_still_owed_at_the_stop_is_not_journaled(rig: Rig) -> None:
@@ -193,6 +296,9 @@ async def test_the_settings_saved_from_the_page_then_from_the_settings(
     # Read back from the store by the entry set up again: the save, the stop, the new start.
     assert kinds(entries) == ["started", "settings", "stopped", "started"]
     assert (entries[1]["subject"], entries[1]["reasons"]) == ("page", ["curve"])
+    # I20.5: the first start cannot tell why (a journal of its own, Home Assistant running);
+    # the save's stop and the start after it say "the settings".
+    assert [e["cause"] for e in entries if "cause" in e] == ["unknown", "settings", "settings"]
 
     # A save the page refuses leaves nothing behind for the next save.
     reply = await client.ask("curve/save", slope=0.2, shift=-5)

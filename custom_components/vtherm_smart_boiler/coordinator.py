@@ -232,7 +232,7 @@ from .core.plausibility import (
     indoor_warned,
     swap_warned,
 )
-from .core.quiet_thermometer import MINUTE, thermometer_quiet
+from .core.quiet_thermometer import MINUTE, quiet_rooms
 from .core.readings import BoilerSnapshot, ZoneState
 from .core.series import Series, known_duration
 from .core.signal_check import (
@@ -256,7 +256,7 @@ from .core.starts import (
     look_at_starts,
     starts_why,
 )
-from .core.stops import StopsLook, keep_calling_why, look_at_stops
+from .core.stops import StopsLook, keep_calling_why, look_at_stops, rest_period_s
 from .core.stuck_draw import STUCK_DRAW_S, DrawHistory, DrawSeen, judge_draw, still_warned
 from .core.stuck_request import STUCK_REQUEST_S, request_stuck
 from .core.supply import circuit_return, circuit_supply
@@ -336,10 +336,6 @@ HEATING_STUCK_ISSUE = "heating_signal_stuck_off"
 # warning, not fixable, names the circuits and their entities until each reads off once; control
 # is not changed (``core.stuck_request``).
 REQUEST_STUCK_ISSUE = "circuit_request_stuck"
-# I19.5: one warning per room whose last measurement in VT is older than its thermostat's safety
-# delay, ``thermometer_quiet_<entry>_<room>``, until VT measures it again; never a change to
-# control: the room still counts everywhere (``core.quiet_thermometer``).
-QUIET_THERMOMETER_ISSUE = "thermometer_quiet"
 # I19.11: the plausibility warnings, from each analysis' last day (``core.plausibility``); not
 # fixable, never a change to control. Flow and return swapped: kept until the flow reads above
 # the return by the margin while the boiler heats. An indoor sensor picked as outdoor: worded
@@ -659,8 +655,6 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         # I19.3 and I19.5: the stuck signals' and circuit requests' warnings shown (live only: a
         # restart judges afresh, the runs' starts from the history).
         self._stuck_warned: dict[str, bool] = {}
-        # I19.5: the quiet thermometers' warnings shown, by room, with what each shows.
-        self._quiet_shown: dict[str, dict[str, str]] = {}
         # I19.11: the plausibility warnings shown (live only: the next analysis judges afresh).
         self._swap_warned = False
         self._indoor_issue: str | None = None
@@ -862,9 +856,6 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             OUTDOOR_INDOOR_WEATHER_ISSUE,
         ):
             ir.async_delete_issue(self.hass, DOMAIN, f"{key}_{self.config_entry.entry_id}")
-        for room in self._quiet_shown:
-            ir.async_delete_issue(self.hass, DOMAIN, self._quiet_issue_id(room))
-        self._quiet_shown = {}
         self._no_zone_issue = None
         self._not_counted = None
         self._wall_issue = self._lowest_water_issue = None
@@ -2040,7 +2031,8 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         for its window, say — is watched for its window only; an underfloor room as its circuit
         lists it; whether anything asks for heat — VT's call as its helper shows it, the setpoint —
         and whether the tank charges. I16.2: as a class comes on, its evidence is taken for the
-        journal."""
+        journal — I20.3: one class per run, changed only once another has held; I20.7: with the
+        rooms whose thermometer is quiet."""
         underfloor = {z.zone_id for z in installation.zones if z.emitter is EmitterType.UNDERFLOOR}
         # A room whose window hold runs is kept watched, though VT has not turned it back on yet.
         holding = {zone for zone, watch in self.long_run.watch if watch.window}
@@ -2055,6 +2047,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 underfloor=zone.zone_id in underfloor,
                 judged=zone.heating_enabled is True and not zone.room_sensor_lost,
                 demand=zone.demand,
+                humidity=zone.humidity,  # I20.4: for the why only
             )
             for zone in zones.values()
             if zone.is_known(now, ZONE_MAX_AGE_S)
@@ -2108,6 +2101,7 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                     {room.zone_id: self.link.zone_name(room.zone_id) for room in rooms},
                     _emitters(installation),
                     self._outdoor_now(snapshot),
+                    quiet_rooms(zones.values(), now),
                 ),
             )
         paused = self.long_run.paused_by
@@ -2145,8 +2139,14 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
     def monitor_options(self) -> MonitorOptions:
         """The monitor's options with VT's activation delay as VT's settings give it now: where
         the rooms' call stands in for VT's helper, a heating start's "shortly before" reaches that
-        much further (``core.starts``). Read on the event loop."""
-        return replace(self.config.monitor.monitor, vt_delay_s=self.link.activation_delay())
+        much further (``core.starts``); and the rest that makes a stop as the last refresh found
+        it (I20.2: the breaks' rests, as I20.1's stops). Read on the event loop."""
+        stops = self.data.stops if self.data is not None else StopsLook()
+        return replace(
+            self.config.monitor.monitor,
+            vt_delay_s=self.link.activation_delay(),
+            rest_s=stops.rest_s,
+        )
 
     def _boiler_load(self, snapshot: BoilerSnapshot) -> BoilerLoad:
         """The boiler's lowest output against the house's load now (``core.starts``): the
@@ -2291,7 +2291,6 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         installation = config.installation.with_rooms(rooms)
         zone_states = {room: self.link.zone(room) for room in rooms}
         self.record_rooms(zone_states.values(), now)
-        self._warn_quiet_thermometers(zone_states, now)
         flame = snapshot.flag(Signal.FLAME, self._max_age(Signal.FLAME))
         self._follow_long_run(snapshot, zone_states, flame, now, installation)
         heats: dict[str, list[Heat]] = {room: [] for room in rooms}
@@ -2388,7 +2387,16 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
         self._follow_notices(snapshot, alarms, now)
         wall = self._follow_wall_thermostat(snapshot, now)
         start = now - HISTORY_DAYS * DAY
-        stops = look_at_stops(self.history, now, start)
+        # I20.1: a stop is a rest longer than one room-control period — VT's longest cycle, 10
+        # min, the boiler's anti-cycling time where the user gives it (``core.stops``).
+        anti_cycling = config.monitor.alarms.anti_cycling_min
+        anti_cycling_s = None if anti_cycling is None else max(0.0, anti_cycling) * MINUTE
+        stops = look_at_stops(
+            self.history,
+            now,
+            start,
+            rest_period_s((zone.cycle_s for zone in zone_states.values()), anti_cycling_s),
+        )
         before = self.data.stops if self.data is not None else StopsLook()
         if bool(stops.rooms_keep_calling) is not bool(before.rooms_keep_calling):
             self._keep_why(
@@ -2712,39 +2720,6 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 stuck.append(f"{names.get(circuit, circuit)}: {self._entity_name(entity)}")
         shown = {"circuits": "; ".join(stuck), "hours": f"{STUCK_REQUEST_S / HOUR:g}"}
         self._show_notice(REQUEST_STUCK_ISSUE, bool(stuck), shown)
-
-    def _quiet_issue_id(self, room: str) -> str:
-        return f"{QUIET_THERMOMETER_ISSUE}_{self.config_entry.entry_id}_{room}"
-
-    def _warn_quiet_thermometers(self, zones: Mapping[str, ZoneState], now: float) -> None:
-        """I19.5: a warning per room whose last measurement in VT is older than its thermostat's
-        safety delay (``core.quiet_thermometer``), naming the room and the delay; gone once VT
-        measures it again or the room goes. It never changes control: a flat reading may be a
-        saturated room, the one that must raise the water, so the room still counts everywhere
-        (the owner's choice of 2026-12-06)."""
-        quiet: dict[str, dict[str, str]] = {}
-        for room, zone in zones.items():
-            delay = zone.safety_delay_s
-            if delay is not None and thermometer_quiet(
-                measured_at=zone.temperature_at, now=now, delay_s=delay
-            ):
-                quiet[room] = {"room": self.link.zone_name(room), "minutes": f"{delay / MINUTE:g}"}
-        for room in self._quiet_shown.keys() - quiet.keys():
-            ir.async_delete_issue(self.hass, DOMAIN, self._quiet_issue_id(room))
-        for room, shown in quiet.items():
-            if self._quiet_shown.get(room) == shown:
-                continue
-            ir.async_create_issue(
-                self.hass,
-                DOMAIN,
-                self._quiet_issue_id(room),
-                is_fixable=False,
-                is_persistent=False,
-                severity=ir.IssueSeverity.WARNING,
-                translation_key=QUIET_THERMOMETER_ISSUE,
-                translation_placeholders=shown,
-            )
-        self._quiet_shown = quiet
 
     def _current_alarms(
         self, snapshot: BoilerSnapshot, now: float, zones: list[ZoneState]
@@ -3371,6 +3346,8 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
                 # A trend that cannot be judged now keeps its last state for an hour (S-16).
                 None if self.analysis is None else dict(self.analysis.trends),
                 since,
+                # I20.2: the plugin's downtimes, the breaks' restarts.
+                tuple(self.down),
             )
             if self._stopped:
                 return  # a reload came meanwhile: the new installation analyses for itself

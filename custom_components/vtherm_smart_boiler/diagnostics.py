@@ -156,7 +156,9 @@ def _whys(coordinator: SmartBoilerCoordinator) -> dict[str, Any]:
     found: dict[str, Any] = {}
     for entry in reversed(journal.entries if journal is not None else ()):
         subject = entry.subject
-        if entry.kind is not Kind.ALARM_ON or entry.why is None or subject is None:
+        # I20.5: a change of finding is an entry of its own, with its own evidence.
+        raised = entry.kind in (Kind.ALARM_ON, Kind.ALARM_CHANGED)
+        if not raised or entry.why is None or subject is None:
             continue
         found.setdefault(
             subject,
@@ -207,6 +209,10 @@ async def async_get_config_entry_diagnostics(
             "reasons": [asdict(reason) for reason in analysis.diagnosis.reasons],
             "days_under_control": analysis.diagnosis.days_under_control,
             "burn_split_guessed": analysis.diagnosis.burn_split_guessed,
+            # I20.2: the burner's breaks of the history kept by cause and outdoor band.
+            "breaks": None
+            if analysis.diagnosis.breaks is None
+            else analysis.diagnosis.breaks.to_dict(),
             "day": {
                 "heating": asdict(day.heating),
                 "dhw": asdict(day.dhw),

@@ -136,8 +136,15 @@ USED_BY_CENTRAL_BOILER = "used_by_controls_central_boiler"
 # I19.5: the thermostat's safety delay in minutes (VT 10.6.5 ``const.py:108``), the user's own
 # setting — its own or VT's central entry's, merged into ``entry_infos`` — which VT's safety
 # manager reads from them (``feature_safety_manager.py:54``) and compares with the age of its
-# ``last_temperature_measure`` (117). For a warning only (``core.quiet_thermometer``).
+# ``last_temperature_measure`` (117). Only to name a quiet thermometer (``core.quiet_thermometer``).
 SAFETY_DELAY = "safety_delay_min"
+# I20.4: the room's humidity sensor, the user's device, and whether VT's humidity feature is on
+# for the thermostat (VT 10.6.5 ``const.py`` 66-67): VT reads none where it is off
+# (``feature_humidity_manager.py`` 66). ``vtherm_api`` 0.9.0 declares no humidity; VT's sensor
+# found by itself on the thermometer's device is not in ``entry_infos``, so the plugin does not
+# see it. For the long burn's why only.
+HUMIDITY_SENSOR = "humidity_sensor_entity_id"
+USE_HUMIDITY = "use_humidity_feature"
 # The kinds of device VT's power hook names (``vtherm_api`` 0.9.0 ``underlying_hooks.py``
 # ``UnderlyingPowerCommand.underlying_type``: "switch", "valve" or "valve_regulation"): for a
 # valve, the applied value is its opening.
@@ -892,10 +899,28 @@ class VThermLink:
             cycle_s=None if cycle is None else cycle * 60.0,
             # I16.1: since when the window sensor has read on, for the long burn's window rule.
             window_since=self._on_since(infos.get(WINDOW_SENSOR)),
-            # I19.5: VT's own safety delay for this thermostat, for the quiet thermometer's
-            # warning only — it never leaves the room out.
+            # I19.5, I20.7: VT's own safety delay for this thermostat, only to name a quiet
+            # thermometer where the plugin judges the room — it never leaves the room out.
             safety_delay_s=safety_delay_s(infos.get(SAFETY_DELAY)),
+            # I20.4: the room's humidity, for the long burn's why only.
+            humidity=None if infos.get(USE_HUMIDITY) is False else self._humidity(infos),
         )
+
+    def _humidity(self, infos: Mapping[str, Any]) -> float | None:
+        """The relative humidity, %, of the humidity sensor VT names for a room — the user's
+        device —, read from Home Assistant; ``None`` where VT names none or it reads no number
+        from 0 to 100 (a relative humidity cannot lie outside)."""
+        entity_id = infos.get(HUMIDITY_SENSOR)
+        if not isinstance(entity_id, str) or not entity_id:
+            return None
+        state = self._hass.states.get(entity_id)
+        if state is None:
+            return None
+        try:
+            value = float(state.state)
+        except ValueError:
+            return None
+        return value if math.isfinite(value) and 0.0 <= value <= 100.0 else None
 
     def _on_since(self, entity_id: object) -> float | None:
         """Since when a device of the user's that VT names for a room — its window sensor —

@@ -4,6 +4,15 @@ I10.6): each change of control's state or of the monitor's alarms is looked at a
 the settings. Kept in a store of its own beside the entry's, written a minute after a change and
 at once when the entry unloads; Home Assistant writes what is pending when it stops. The journal
 only watches: a failure in it is logged and changes nothing else.
+
+I20.5: the start and the stop carry their cause (``core.journal.Cause``). Home Assistant starting
+is its state not yet running as the journal starts following; Home Assistant stopping is its stop
+event, or its state at the unload; a settings save is the reload the plugin's options listener
+asks for right after noting the save here; the entry disabled is its ``disabled_by`` at the
+unload; any other unload while Home Assistant runs is a reload. An update is a start whose
+version — the manifest's — differs from the one the store kept at the last run (kept from I20.5
+on: the first start after it cannot tell). At the stop each alarm still on is ended; at the
+start, each still on is journaled again (``core.journal.on_at_stop``).
 """
 
 from __future__ import annotations
@@ -14,13 +23,14 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP
-from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
+from homeassistant.core import CALLBACK_TYPE, CoreState, Event, HomeAssistant, callback
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .const import JOURNAL_STORE_VERSION, journal_store_key
 from .core.controller import ControlMode
 from .core.journal import (
+    Cause,
     Entry,
     JournalState,
     Kind,
@@ -28,8 +38,11 @@ from .core.journal import (
     entry_from_stored,
     entry_to_stored,
     follow,
+    on_at_stop,
     prune,
     settings_saved,
+    start_cause,
+    stopped,
 )
 from .core.signal_check import OutdoorStatus
 from .core.why import Why
@@ -84,6 +97,8 @@ def observed(coordinator: SmartBoilerCoordinator) -> Observed:
             alarms["outdoor_sensor_problem"] = None
         elif check.status is not OutdoorStatus.OK:
             alarms["outdoor_sensor_problem"] = "warning"
+            # I20.5: what it found — stuck, off the weather, the weather's own value.
+            findings["outdoor_sensor_problem"] = check.status.value
     control = coordinator.control
     if control is None:
         return Observed(False, None, None, None, (), alarms, findings, whys)
@@ -115,6 +130,10 @@ class Journal:
         # The page's save waiting for the settings' report: when, and what it changed.
         self._page_save: tuple[float, tuple[str, ...]] | None = None
         self._coordinator: SmartBoilerCoordinator | None = None
+        # I20.5: the plugin's version the store kept at the last run, and this run's.
+        self._kept_version: str | None = None
+        self._version: str | None = None
+        self._settings_saved = False  # I20.5: a settings save reloads the plugin next
 
     @property
     def entries(self) -> tuple[Entry, ...]:
@@ -130,13 +149,27 @@ class Journal:
         stored = raw.get("entries") if isinstance(raw, dict) else None
         read = (entry_from_stored(item) for item in stored) if isinstance(stored, list) else ()
         self._entries = prune((entry for entry in read if entry is not None), self._now())
+        kept = raw.get("plugin") if isinstance(raw, dict) else None
+        self._kept_version = kept if isinstance(kept, str) else None
 
     @callback
     def async_follow(self, coordinator: SmartBoilerCoordinator) -> CALLBACK_TYPE:
-        """Journal the start, then every change of the monitor's data and control's state, and
-        the stop of Home Assistant; returns what stops following."""
+        """Journal the start with its cause, then every change of the monitor's data and
+        control's state, and the stop of Home Assistant; returns what stops following. I20.5:
+        the alarms on at the last run's stop are journaled "still on" as the first look finds
+        them on."""
+        from .coordinator import _plugin_version
+
         self._coordinator = coordinator
-        self._add([Entry(self._now(), Kind.STARTED)])
+        self._version = _plugin_version(self.hass)
+        cause = start_cause(
+            self._entries,
+            home_assistant_starting=self.hass.state is not CoreState.running,
+            kept_version=self._kept_version,
+            version=self._version,
+        )
+        self._state = JournalState(was_on=on_at_stop(self._entries))
+        self._add([Entry(self._now(), Kind.STARTED, cause=cause)])
 
         @callback
         def look() -> None:
@@ -152,7 +185,7 @@ class Journal:
 
         @callback
         def stopping(_event: Event) -> None:
-            self._add([*self._handed_back_at_stop(), Entry(self._now(), Kind.STOPPED)])
+            self._add([*self._handed_back_at_stop(), *self._stop(Cause.HOME_ASSISTANT)])
 
         unsubs = [
             coordinator.async_add_listener(look),
@@ -178,18 +211,34 @@ class Journal:
 
     def settings_saved(self, changed: Iterable[str]) -> None:
         """The settings were saved — from the page when it noted a save just before, naming
-        what it changed, else from the settings, naming the sections that changed."""
+        what it changed, else from the settings, naming the sections that changed. I20.5: the
+        reload that follows is the settings' — the stop says so."""
         now = self._now()
+        self._settings_saved = True
         page, self._page_save = self._page_save, None
         if page is not None and now - page[0] <= PAGE_SAVE_S:
             self._add([settings_saved(now, "page", page[1])])
         else:
             self._add([settings_saved(now, "settings", changed)])
 
-    async def async_stop(self) -> None:
-        """The entry unloads: the stop is journaled and everything written at once."""
-        self._add([*self._handed_back_at_stop(), Entry(self._now(), Kind.STOPPED)], save=False)
+    async def async_stop(self, *, disabled: bool = False) -> None:
+        """The entry unloads: the stop is journaled with its cause — Home Assistant stopping, the
+        entry ``disabled``, a settings save, else a reload — and everything written at once."""
+        if self.hass.is_stopping:
+            cause = Cause.HOME_ASSISTANT
+        elif disabled:
+            cause = Cause.DISABLED
+        elif self._settings_saved:
+            cause = Cause.SETTINGS
+        else:
+            cause = Cause.RELOAD
+        self._add([*self._handed_back_at_stop(), *self._stop(cause)], save=False)
         await self._store.async_save(self._stored())
+
+    def _stop(self, cause: Cause) -> tuple[Entry, ...]:
+        """I20.5: each alarm still on ended, then the stop with its cause — once."""
+        self._state, entries = stopped(self._state, self._now(), cause)
+        return entries
 
     def _handed_back_at_stop(self) -> list[Entry]:
         """The stop's own hand-back — an unload, a reload, Home Assistant stopping — which
@@ -201,7 +250,9 @@ class Journal:
         control = None if coordinator is None else coordinator.control
         if last is None or not last.controlling or control is None or control.hand_back_owed:
             return []
-        self._state = JournalState(replace(last, controlling=False), None)
+        if self._state.stopped:
+            return []
+        self._state = replace(self._state, last=replace(last, controlling=False), water=None)
         return [Entry(self._now(), Kind.HANDED_BACK)]
 
     def _add(self, entries: Iterable[Entry], *, save: bool = True) -> None:
@@ -213,7 +264,11 @@ class Journal:
             self._store.async_delay_save(self._stored, SAVE_DELAY_S)
 
     def _stored(self) -> dict[str, Any]:
-        return {"entries": [entry_to_stored(entry) for entry in self._entries]}
+        stored: dict[str, Any] = {"entries": [entry_to_stored(entry) for entry in self._entries]}
+        version = self._version or self._kept_version
+        if version is not None:  # I20.5: the next start tells an update by it
+            stored["plugin"] = version
+        return stored
 
     @staticmethod
     def _now() -> float:
