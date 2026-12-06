@@ -457,6 +457,7 @@
       "hand_back_value_above_max": "Wartość oddania jest wyższa niż najwyższa temperatura wody albo maksimum obiegu: kocioł dostałby wodę gorętszą, niż wolno.",
       "off_setpoint_near_hand_back_value": "„Wyłączone” różni się o mniej niż {hand_back_gap} od wartości oddania, która oddaje kocioł jego własnemu sterowaniu: „wyłączone” oddałoby kocioł zamiast zatrzymać grzanie. Wybierz inną wartość.",
       "thermostat_setpoint_same_as_read_back": "Nastawa termostatu i nastawa odebrana przez kocioł to jedna encja: wybierz nastawę termostatu w Interfejsie kotła albo nastawę kotła w sekcji Ogrzewanie.",
+      "read_back_in_another_role": "Jedna encja nie może być jednocześnie odczytem zwrotnym — nastawą albo włączeniem grzania odebranym przez kocioł, w sekcji Ogrzewanie — i inną encją ustawień: encją obiegu, pogody, pomocnikiem albo progiem VT, albo encją, którą sterowanie zapisuje. Sterowanie oceniałoby swoje zapisy po złej wartości. Wybierz osobną encję dla każdej roli.",
       "return_needs_confirmation": "Zaznacz pole, aby to włączyć, albo wróć.",
       "setpoint_step_too_coarse": "Ta encja przyjmuje wartości co ponad {step_limit}: zaokrąglona wartość wyglądałaby na zignorowaną. Wybierz encję o drobniejszym kroku.",
       "hand_back_switch_is_heating_switch": "Przełącznik sterowania zewnętrznego nie może być przełącznikiem ogrzewania ani encją nastawy: oddawanie sterowania przełączałoby go bez końca.",
@@ -959,6 +960,7 @@
       "hand_back_value_above_max": "Wartość oddania jest wyższa niż najwyższa temperatura wody albo maksimum obiegu: kocioł dostałby wodę gorętszą, niż wolno.",
       "off_setpoint_near_hand_back_value": "„Wyłączone” różni się o mniej niż {hand_back_gap} od wartości oddania, która oddaje kocioł jego własnemu sterowaniu: „wyłączone” oddałoby kocioł zamiast zatrzymać grzanie. Wybierz inną wartość.",
       "thermostat_setpoint_same_as_read_back": "Nastawa termostatu i nastawa odebrana przez kocioł to jedna encja: wybierz nastawę termostatu w Interfejsie kotła albo nastawę kotła w sekcji Ogrzewanie.",
+      "read_back_in_another_role": "Jedna encja nie może być jednocześnie odczytem zwrotnym — nastawą albo włączeniem grzania odebranym przez kocioł, w sekcji Ogrzewanie — i inną encją ustawień: encją obiegu, pogody, pomocnikiem albo progiem VT, albo encją, którą sterowanie zapisuje. Sterowanie oceniałoby swoje zapisy po złej wartości. Wybierz osobną encję dla każdej roli.",
       "return_needs_confirmation": "Zaznacz pole, aby to włączyć, albo wróć.",
       "setpoint_step_too_coarse": "Ta encja przyjmuje wartości co ponad {step_limit}: zaokrąglona wartość wyglądałaby na zignorowaną. Wybierz encję o drobniejszym kroku.",
       "max_flow_alarm_not_above_max": "Alarm za gorącej wody obiegu, w „Usterki i bezpieczeństwo”, musi być wyższy niż maksimum obiegu.",
@@ -1642,6 +1644,7 @@
               "mqtt_topic_invalid": "Prefiks tematu MQTT lub nazwa węzła ze spacją lub symbolem wieloznacznym (+ lub #)",
               "no_confirmed_setpoint": "Nie wybrano odczytu zwrotnego nastawy",
               "thermostat_setpoint_same_as_read_back": "Własna nastawa termostatu to odczyt zwrotny nastawy",
+              "read_back_in_another_role": "Odczyt zwrotny jest też inną encją ustawień",
               "no_topology": "Nie zadeklarowano podłączenia bramki",
               "one_direct_circuit_only": "Najwyżej jeden obieg wprost z kotła i żaden mieszany przez kocioł",
               "underfloor_without_max_flow": "Ogrzewanie podłogowe na obiegu bez mieszania nie ma ustawionego maksimum",
@@ -2315,6 +2318,7 @@
               "mqtt_topic_invalid": "Prefiks tematu MQTT lub nazwa węzła ze spacją lub symbolem wieloznacznym (+ lub #)",
               "no_confirmed_setpoint": "Nie wybrano odczytu zwrotnego nastawy",
               "thermostat_setpoint_same_as_read_back": "Własna nastawa termostatu to odczyt zwrotny nastawy",
+              "read_back_in_another_role": "Odczyt zwrotny jest też inną encją ustawień",
               "no_topology": "Nie zadeklarowano podłączenia bramki",
               "one_direct_circuit_only": "Najwyżej jeden obieg wprost z kotła i żaden mieszany przez kocioł",
               "underfloor_without_max_flow": "Ogrzewanie podłogowe na obiegu bez mieszania nie ma ustawionego maksimum",
@@ -2968,6 +2972,9 @@
     },
     "blocked_entity_for_two_signals": {
       "message": "Jedna encja jest wybrana dla dwóch sygnałów, więc druga nie jest używana: wybierz dla niej inną. Inne powody: {count}; zobacz Stan sterowania."
+    },
+    "blocked_read_back_in_another_role": {
+      "message": "Odczyt zwrotny — nastawa albo włączenie grzania odebrane przez kocioł — jest też inną encją ustawień: encją obiegu, pogody, pomocnikiem albo progiem VT, albo encją, którą sterowanie zapisuje. Sterowanie oceniałoby swoje zapisy i oddanie kotła po złej wartości. Wybierz osobną encję dla każdej roli, w „Ogrzewanie” albo tam, gdzie wybrano tę drugą. Inne powody: {count}; zobacz Stan sterowania."
     },
     "blocked_control_entity_is_hot_water_control": {
       "message": "Encja, którą sterowanie zapisuje lub czyta, jest też jedną z Twoich encji ciepłej wody: sterowanie zapisałoby wodę grzewczą w zadanej ciepłej wody albo wyłączyło ciepłą wodę. Wybierz osobną encję dla każdej roli, w „Urządzenie sterujące” albo „Ciepła woda”. Inne powody: {count}; zobacz Stan sterowania."

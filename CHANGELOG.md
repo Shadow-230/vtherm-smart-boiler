@@ -146,6 +146,17 @@ are GitHub pre-releases.
   refused, nothing is written to the hot-water entity, and a running control hands the boiler
   back. A boiler type without hot water keeps hot-water entities saved before hidden and unused:
   nothing is checked against them.
+- **A read-back can no longer be an entity with another role in the settings.** The settings
+  refused the flow sensor as the setpoint the boiler received, but not a circuit's flow, request
+  or need entity, a room's device, the weather, the external-control switch, the restart
+  indicator or VT's helper and thresholds. Control then judged its writes by that entity's value:
+  after a hand-back, a value far from the plugin's could pass for a hand-back that got through,
+  and a close one for a setpoint the boiler took. **Heating** now refuses such a read-back, and
+  the circuit's form, **Control device**, **Boiler interface** and **Link with Versatile
+  Thermostat** refuse such an entity where it is a read-back already. Options that hold one anyway
+  — edited by hand, or saved before — block control with their own reason: "Control on" is
+  refused, nothing is written to the boiler, and a running control hands the boiler back. A
+  read-back may still be the entity control writes to, which it then shows as unverified.
 - **A hot-water signal stuck on no longer blinds control.** "Hot water (DHW) active" on all the
   time — "Hot water enabled" picked for it, or a stuck sensor — read as an endless draw: control
   judged nothing the boiler showed, so another controller was never caught, and the comfort

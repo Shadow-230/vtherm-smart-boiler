@@ -42,6 +42,7 @@ from .control_config import (
     CONTROL_DEFAULTS,
     OFF_BELOW_LOWEST_K,
     OFF_NEAR_HAND_BACK_K,
+    VT_THRESHOLD_KEYS,
     ControlMode,
     ControlOptions,
     boiler_class_for,
@@ -459,6 +460,9 @@ class EntryConfig:
     # I14.20: the user's own hot-water controls by their field (``const.HOT_WATER_CONTROLS``):
     # the Boiler page's, which nothing of the plugin's reads or writes.
     hot_water_controls: Mapping[str, str] = field(default_factory=dict)
+    # I14.12: VT's threshold entities the user picked under "Link with Versatile Thermostat",
+    # read for the analyses only — kept here so that no read-back is one of them (I19.6).
+    vt_thresholds: tuple[str, ...] = ()
 
     @property
     def hot_water_controls_in_use(self) -> tuple[str, ...]:
@@ -500,6 +504,26 @@ class EntryConfig:
             entities.append(self.weather)
         if self.setpoint_read_back:
             entities.append(self.setpoint_read_back)
+        return tuple(dict.fromkeys(entities))
+
+    @property
+    def entities_beside_control(self) -> tuple[str, ...]:
+        """I19.6: every entity the options name beside the signals and what control writes and
+        reads — each circuit's flow, request and need entities as read, the rooms with their
+        devices and those left outside the boiler, the weather, VT's thresholds —, none of which
+        may be a read-back."""
+        entities = [
+            *self.circuit_flow_entities.values(),
+            *self.circuit_request_entities.values(),
+            *self.circuit_need_entities.values(),
+        ]
+        for zone in self.installation.zones:
+            entities += [zone.zone_id, *sorted(zone.devices)]
+        for circuit in self.installation.circuits:
+            entities += sorted(circuit.outside_zones)
+        if self.weather:
+            entities.append(self.weather)
+        entities += self.vt_thresholds
         return tuple(dict.fromkeys(entities))
 
     @classmethod
@@ -573,6 +597,7 @@ class EntryConfig:
             panel=panel,
             gas_use=gas,
             hot_water_controls=_hot_water_controls(_section(options, SIGNALS)),
+            vt_thresholds=_vt_thresholds(options.get(CONTROL)),
         )
 
 
@@ -717,6 +742,17 @@ def _hot_water_controls(data: Mapping[str, Any]) -> dict[str, str]:
     return {
         key: data[key] for key in HOT_WATER_CONTROLS if isinstance(data.get(key), str) and data[key]
     }
+
+
+def _vt_thresholds(data: Any) -> tuple[str, ...]:
+    """I14.12: VT's threshold entities the control section names; a section or a value of
+    another shape names none — read leniently, so a control section that cannot be used leaves
+    the monitor running (``strict_control=False``)."""
+    if not isinstance(data, Mapping):
+        return ()
+    return tuple(
+        str(data[key]) for key in VT_THRESHOLD_KEYS if isinstance(data.get(key), str) and data[key]
+    )
 
 
 def _read[T](code: str, key: str, read: Callable[[], T]) -> T:

@@ -1802,7 +1802,9 @@ połączenie z kotłem, którego nie opisuje żaden sprawdzony plik urządzenia 
 zostaje przy samym monitorowaniu do aktualizacji wtyczki (§7.5). Podaje też encję, którą
 sterowanie zapisuje lub czyta, a która jest też jedną z Twoich encji ciepłej wody
 ([4.8](#48-ciepła-woda)): sterowanie zostaje wyłączone, dopóki nie wybierzesz osobnej encji dla
-każdej roli.
+każdej roli. Podaje też odczyt zwrotny, który ma inną rolę w ustawieniach — czujnik obiegu,
+pogodę, pomocnika albo progi VT, inną encję sterowania ([12.4](#124-ogrzewanie)): sterowanie
+zostaje wyłączone, dopóki nie wybierzesz osobnej encji dla każdej roli.
 
 ### 7.3 Strefy
 
@@ -2115,6 +2117,15 @@ bramki nic nie ma, a moc elektryczna kotła tylko przy przekaźniku.
 - **Włączenie grzania odebrane przez kocioł** — np. „Central heating 1” bramki pokazujące
   Wł./Wył., nie to pokazujące „Pracuje”. Z nią włączanie grzania jest sprawdzane jak nastawa; bez
   niej — niepotwierdzone. Wolniejsza encja opóźnia zauważenie zmiany.
+- **Żaden odczyt zwrotny nie może mieć innej roli w ustawieniach** — innego sygnału, encji
+  temperatury, żądania albo potrzeby obiegu, urządzenia pomieszczenia, pogody, przełącznika
+  sterowania zewnętrznego, wskaźnika restartów, pomocnika albo progów VT. Sterowanie oceniałoby
+  swoje zapisy i oddanie kotła po wartości tej encji: wartość daleka od wtyczki mogłaby wyglądać
+  na udane oddanie, bliska — na nastawę przyjętą przez kocioł. Ustawienia odrzucają taki wybór,
+  niezależnie od tego, co wypełnisz najpierw. Opcje, które mimo to go zawierają — zmienione
+  ręcznie albo zapisane przed tym sprawdzeniem — blokują sterowanie ([7.2](#72-sterowanie)).
+  Odczyt zwrotny może nadal być encją, do której pisze sterowanie: encją nastawy dla nastawy,
+  przełącznikiem grzania dla włączenia grzania. Pokazuje wtedy wartość jako niepotwierdzoną.
 - **Pompa pracuje** — OpenTherm nie ma standardowego bitu pompy, więc wiele kotłów go nie podaje.
 - **Czujnik temperatury zewnętrznej** — szablon przechodzący na prognozę ukrywa awarię czujnika,
   a sprawdzenie porównuje wtedy prognozę z prognozą. Prognozę wskaż w encji pogody. Czujnik jest

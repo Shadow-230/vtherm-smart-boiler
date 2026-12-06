@@ -11946,6 +11946,65 @@ async def test_a_hot_water_control_named_while_control_runs_hands_back(rig: Rig)
     assert len(rig.gateway.calls) == count
 
 
+READ_BACK_CLASH = "read_back_in_another_role"
+
+
+def read_back_named(entry_options: dict[str, Any], where: str) -> dict[str, Any]:
+    """The options with the gateway's read-back also named elsewhere: as the straight circuit's
+    flow sensor, or as one of VT's thresholds."""
+    if where == "circuit_flow":
+        return entry_options | {"circuits": [STRAIGHT_CIRCUIT | {"flow_entity": CONFIRMED}]}
+    control = entry_options["control"] | {"vt_power_threshold_entity": CONFIRMED}
+    return entry_options | {"control": control}
+
+
+@pytest.mark.parametrize("where", ["circuit_flow", "vt_threshold"])
+async def test_a_read_back_named_elsewhere_blocks_control_and_writes_nothing(
+    rig: Rig, where: str
+) -> None:
+    """I19.6 (mixed up): stored options where the gateway's read-back is also a circuit's flow
+    sensor, or one of VT's thresholds — a hand edit, or saved before the forms checked it. A
+    hand-back would read the circuit's water, or VT's number, as the boiler's setpoint. The
+    blocker; "Control on" refused with its own text; nothing written to the boiler. Negative:
+    with the read-back named only as itself, control writes."""
+    await set_up(rig, add_entry(rig, read_back_named(options(rig.zones), where)))
+    await rig.advance(10)
+    assert READ_BACK_CLASH in blockers(rig)
+    with pytest.raises(ServiceValidationError) as err:
+        await rig.switch(True)
+    assert err.value.translation_key == f"blocked_{READ_BACK_CLASH}"
+    await rig.advance(300)
+    assert rig.gateway.setpoints() == []
+    assert rig.entry is not None
+    rig.hass.config_entries.async_update_entry(rig.entry, options=options(rig.zones))
+    await rig.hass.async_block_till_done()
+    await rig.advance(10)
+    assert READ_BACK_CLASH not in blockers(rig)
+    await rig.switch(True)
+    await rig.advance(20)
+    assert rig.gateway.setpoints() == [EXPECTED]
+
+
+async def test_a_read_back_named_elsewhere_while_control_runs_hands_back(rig: Rig) -> None:
+    """I19.6: the clash brought by an edit while control holds the boiler — the gateway's
+    read-back named as the circuit's flow sensor: the blocker stops control through the safe
+    hand-back, and nothing more is written while it stands."""
+    await start(rig)
+    await rig.switch(True)
+    await rig.advance(20)
+    assert rig.gateway.setpoints() == [EXPECTED]
+    assert rig.entry is not None
+    clash = read_back_named(dict(rig.entry.options), "circuit_flow")
+    rig.hass.config_entries.async_update_entry(rig.entry, options=clash)
+    await rig.hass.async_block_till_done()
+    await rig.advance(20)
+    assert READ_BACK_CLASH in blockers(rig)
+    assert rig.gateway.calls[-3:] == HAND_BACK
+    count = len(rig.gateway.calls)
+    await rig.advance(300)
+    assert len(rig.gateway.calls) == count
+
+
 # --- X6: the thermostat terminals, the OTGW's CH= held, the wall thermostat, the lowest water
 # temperature's suggestion ----------------------------------------------------------------------
 
