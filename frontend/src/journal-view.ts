@@ -27,7 +27,7 @@ import {
   type JournalEntry,
   type Span,
 } from "./journal";
-import { errorText } from "./errors";
+import { errorText, listIn } from "./errors";
 import { localize } from "./localize";
 import { Reconnect } from "./reconnect";
 import { entityText, type Localize } from "./status";
@@ -130,7 +130,9 @@ export class SmartBoilerJournal extends LitElement {
   private async fetchJournal(): Promise<void> {
     if (!this.hass) return;
     try {
-      this.answer = await this.hass.callWS<JournalAnswer>({ type: "vtherm_smart_boiler/journal" });
+      const answer = await this.hass.callWS<JournalAnswer>({ type: "vtherm_smart_boiler/journal" });
+      listIn(answer, "entries"); // I19.10: never an empty journal for an incomplete answer
+      this.answer = answer;
       this.now = Date.now();
       this.error = "";
       this.retry.done("journal");

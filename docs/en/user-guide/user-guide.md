@@ -1127,7 +1127,9 @@ each finds the plugin by itself, and the same rules apply to changes. They are t
 plugin runs, whether the page is in the sidebar or not. After an update, reload the browser page if
 a card still shows the old version. A Boiler page left open over an update says so itself, once Home
 Assistant is back: **Smart Boiler has been updated: this page is still the old version.**, with
-**Reload**.
+**Reload**. Where the plugin's answer lacks a part the page needs — a page and a plugin of
+different versions, say — the tab or card says **the answer is incomplete: the page and the plugin
+may be of different versions; reload the page** instead of failing to draw.
 
 ### 4.13 The modulation cap (removed)
 

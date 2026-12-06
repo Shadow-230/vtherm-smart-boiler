@@ -18,7 +18,7 @@ import {
   type DayFigures,
 } from "./burner";
 import { formatNumber, formatTemperature, numberOf } from "./format";
-import { errorText } from "./errors";
+import { errorText, listIn } from "./errors";
 import { localize } from "./localize";
 import {
   DEFAULT_RANGE,
@@ -146,7 +146,7 @@ export class SmartBoilerBurner extends LitElement {
             : Promise.resolve(null),
         ]);
         if (asked !== this.asking) return;
-        this.days = dayFigures(days, stored.days, todays, today, zone);
+        this.days = dayFigures(days, listIn(stored, "days"), todays, today, zone);
         this.answer = null;
       } else {
         const fields = burnsFields(range, window);
@@ -156,6 +156,7 @@ export class SmartBoilerBurner extends LitElement {
             ? { at: now / 1000, start: window.start / 1000, end: window.end / 1000, burns: [] }
             : await hass.callWS<BurnsAnswer>({ type: "vtherm_smart_boiler/burns", ...fields });
         if (asked !== this.asking) return;
+        listIn(answer, "burns"); // I19.10: drawn only whole
         this.answer = answer;
         this.days = null;
       }
@@ -200,7 +201,7 @@ export class SmartBoilerBurner extends LitElement {
       }
       const metric = answer?.metrics?.[key];
       if (!metric || !installation.entities[key]) return [];
-      const share = metric.attributes.under_3_min;
+      const share = metric.attributes?.under_3_min;
       const under = key === "short_burn_share" && typeof share === "number" ? share : null;
       return [{ key, value: metric.value, unit: metric.unit, under }];
     });

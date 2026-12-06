@@ -50,6 +50,7 @@ export function connectionDropped(err: unknown): boolean {
  * range the plugin refuses (I18.1), or where it has no message, the page's own words — never
  * "[object Object]". */
 export function errorText(err: unknown, language: string | undefined): string {
+  if (err instanceof IncompleteAnswer) return localize(language, "panel.incomplete_answer");
   if (connectionDropped(err)) return localize(language, "panel.connection_lost");
   const { code, message } = errorInfo(err);
   if (typeof code === "string" && (RANGE_REFUSALS as readonly string[]).includes(code)) {
@@ -58,4 +59,38 @@ export function errorText(err: unknown, language: string | undefined): string {
   if (message) return message;
   if (code !== undefined) return localize(language, "panel.error_code", { code: String(code) });
   return localize(language, "panel.unknown_error");
+}
+
+/** An answer of the plugin's without a part the page reads (I19.10): a page and a plugin of
+ * different versions, or an answer cut short. The read fails with it, so the tab tells it in its
+ * own words (`errorText`) instead of failing to draw. */
+export class IncompleteAnswer extends Error {
+  constructor(readonly part: string) {
+    super(`The answer has no ${part}`);
+    this.name = "IncompleteAnswer";
+  }
+}
+
+function isMapping(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** The list an answer holds under `part`; any other answer is incomplete. */
+export function listIn<T>(answer: unknown, part: string): T[] {
+  const value = isMapping(answer) ? answer[part] : undefined;
+  if (!Array.isArray(value)) throw new IncompleteAnswer(part);
+  return value as T[];
+}
+
+/** The installation as the plugin answers it, with the parts every view reads: its entities,
+ * signals and boiler, and its circuits; any other answer is incomplete. */
+export function installationOf<T>(answer: unknown): T {
+  const whole =
+    isMapping(answer) &&
+    isMapping(answer.entities) &&
+    isMapping(answer.signals) &&
+    isMapping(answer.boiler) &&
+    Array.isArray(answer.circuits);
+  if (!whole) throw new IncompleteAnswer("installation");
+  return answer as T;
 }

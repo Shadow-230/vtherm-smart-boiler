@@ -9,7 +9,8 @@
     "reload": "Odśwież",
     "connection_lost": "połączenie z Home Assistant zostało przerwane, spróbuj ponownie",
     "error_code": "błąd o kodzie {code}",
-    "unknown_error": "brak szczegółów"
+    "unknown_error": "brak szczegółów",
+    "incomplete_answer": "odpowiedź jest niepełna: strona i wtyczka mogą być z różnych wersji; odśwież stronę"
   },
   "status": {
     "monitoring": "Obserwacja",
