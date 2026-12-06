@@ -54,10 +54,11 @@ thresholds as read (``READING_TOLERANCE_K``): a rise of 0.2 from 19.0 to 19.2 is
 
 **One cause per run** (I20.3): as rooms recover in turn, the rule's class can follow the count of
 rooms short — the water too cool, then one room not warming, and back. The class named holds for
-the run until the rule has found something else for ``CAUSE_HOLD_S`` without a break — an
+the run until the rule has found another class for ``CAUSE_HOLD_S`` without a break — an
 off-delay, its timer starting again whenever the class named comes back; then what the rule finds
-at that look replaces it, nothing found — a window's pause included — ending it. The first class
-of a run is named at once. The run's end ends it at once.
+at that look replaces it. The hold is only between two classes: the rule finding nothing — a
+window's pause included — ends the class named at once, as no source gives a delay before an
+alarm clears. The first class of a run is named at once. The run's end ends it at once.
 
 **Windows pause "the water too cool"**: a window open longer than ``WINDOW_PAUSE_S`` in any room
 counted, and after it closes for its hold, as above. Which rooms affect which the plugin does not
@@ -125,8 +126,9 @@ UNDERFLOOR_WINDOW_HOLD_S = 6 * HOUR
 # research/2026-12-06-i20-4-humidity-sensor-accuracy.md).
 HUMIDITY_RISE_PCT = 6.0
 HUMIDITY_RISE_S = HOUR
-# I20.3: the cause named holds for the run until the rule has found something else for this long
+# I20.3: the cause named holds for the run until the rule has found another cause for this long
 # without a break — an off-delay, its timer starting again whenever the cause named comes back.
+# Nothing found ends it at once: no source gives a delay before an alarm clears.
 # ASHRAE Guideline 36-2018, addendum y (2021), §5.21.11: a fault condition must persist for its
 # AlarmDelay, 30 min by default, before it is reported — "to suppress false alarms"; Siemens,
 # "Alarm management" white paper on ISA-18.2 (2021), p. 8: an off-delay turns a chattering alarm
@@ -215,7 +217,7 @@ class LongRun:
     modulation, counted: the flame on for the rooms) — since when every room has been too warm,
     the class named now with the rooms it names, the classes this run has counted, the rooms'
     watch (kept across runs), when the rule last looked, since when the rule has found
-    something other than the class named without a break (I20.3), and — I20.4, for the why
+    another class than the one named without a break (I20.3), and — I20.4, for the why
     only — each judged room's humidity every ``SAMPLE_S`` over the last ``HUMIDITY_RISE_S``."""
 
     burning_since: float | None = None
@@ -367,13 +369,13 @@ def follow_long_run(
 def _held(
     state: LongRun, now: float, found: LongRunClass | None, named: tuple[str, ...]
 ) -> tuple[LongRunClass | None, tuple[str, ...], float | None]:
-    """I20.3: the class named, its rooms, and since when the rule has found something else.
+    """I20.3: the class named, its rooms, and since when the rule has found another class.
     Nothing named yet: what the rule finds is named at once. The class named found again: it
-    stays, with the rooms it names now. Something else found: the class named stays, with its
-    rooms, until the rule has found something other than it for ``CAUSE_HOLD_S`` without a
-    break; then what the rule finds at that look replaces it — nothing found ends it."""
+    stays, with the rooms it names now. Nothing found: it ends at once. Another class found: the
+    class named stays, with its rooms, until the rule has found a class other than it for
+    ``CAUSE_HOLD_S`` without a break; then what the rule finds at that look replaces it."""
     shown = state.found
-    if shown is None or found is shown:
+    if shown is None or found is None or found is shown:
         return found, named, None
     since = now if state.differs_since is None else state.differs_since
     if now - since >= CAUSE_HOLD_S:

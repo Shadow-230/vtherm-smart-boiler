@@ -693,7 +693,7 @@ def test_a_slow_underfloor_room_is_judged_over_six_hours() -> None:
     hours. A radiator room that slow is not warming at three hours; a floor's rise is not known
     then, and over its six hours it rose 0.2 K: warming, no case. A floor flat for six hours is
     not warming. (Its rise steps at six hours: in the five minutes before, it reads 0.1 K over
-    its window and is named; the cause then holds ``CAUSE_HOLD_S``, I20.3.)"""
+    its window and is named; nothing found then ends it at once, I20.3.)"""
 
     def rooms(underfloor: bool, per_3h: float):
         def at(now: float) -> list[RoomLook]:
@@ -790,8 +790,8 @@ def test_a_tank_charge_inside_the_window_does_not_reach_the_setpoint_for_the_roo
 
 def test_a_class_that_flickers_within_a_run_counts_once() -> None:
     """The owner's analysis counted one run twice: a class that goes and comes back within the
-    same run of burning counts once; a new run counts again. Since I20.3 it goes only once
-    nothing has been found for ``CAUSE_HOLD_S``: the rooms here look fine for 35 minutes."""
+    same run of burning counts once; a new run counts again. Here the rooms look fine for 35
+    minutes: nothing found ends the class at once (I20.3), and it comes back in the same run."""
 
     def rooms(now: float) -> list[RoomLook]:
         gone = 3.2 * HOUR <= now < 3.2 * HOUR + CAUSE_HOLD_S + 5 * MIN
@@ -890,10 +890,11 @@ def test_the_hold_starts_again_when_the_cause_named_returns() -> None:
     assert at(seen, back + MIN + CAUSE_HOLD_S).found is NOT_WARMING
 
 
-def test_nothing_found_ends_the_cause_once_it_held_for_the_hold() -> None:
-    """Every room at its target from 3.5 h: the long burn goes once nothing has been found for
-    ``CAUSE_HOLD_S``, not at the first look — an off-delay. The run's end ends it at once (as
-    ``test_the_flame_off_past_the_gap_or_unknown_ends_the_run``)."""
+def test_nothing_found_ends_the_cause_at_once() -> None:
+    """Every room at its target from 3.5 h: the long burn goes at the first look that finds
+    nothing. The hold is only between two causes (Guideline 36: a fault must persist before it
+    is reported); no source gives a delay before an alarm clears. The run's end ends it at once
+    too (as ``test_the_flame_off_past_the_gap_or_unknown_ends_the_run``)."""
     recovered = 3.5 * HOUR
 
     def rooms(now: float) -> list[RoomLook]:
@@ -903,8 +904,26 @@ def test_nothing_found_ends_the_cause_once_it_held_for_the_hold() -> None:
 
     seen = shown(rooms, 4.5)
     assert changes(seen) == [None, COOL, None]
-    assert at(seen, recovered + CAUSE_HOLD_S - MIN).found is COOL
-    assert at(seen, recovered + CAUSE_HOLD_S).found is None
+    assert at(seen, recovered - MIN).found is COOL
+    gone = at(seen, recovered)
+    assert (gone.found, gone.rooms_named, gone.differs_since) == (None, (), None)
+
+
+def test_nothing_found_while_another_cause_is_held_ends_it_at_once() -> None:
+    """Room a at its target from 3.5 h — one room not warming, held — then every room at its
+    target 10 minutes on: the water too cool, still named, ends at that look; the cause found
+    next is named at once, as the first of a run."""
+    recovered, satisfied_at, short_again = 3.5 * HOUR, 3.5 * HOUR + 10 * MIN, 3.5 * HOUR + 20 * MIN
+
+    def rooms(now: float) -> list[RoomLook]:
+        if satisfied_at <= now < short_again:
+            return satisfied("a", "b", "c")
+        return in_turn(lambda moment: moment < recovered)(now)
+
+    seen = shown(rooms, 4.0)
+    assert at(seen, satisfied_at - MIN).found is COOL
+    assert at(seen, satisfied_at).found is None
+    assert at(seen, short_again).found is NOT_WARMING
 
 
 # I16.2: the why of a long burn — its evidence, taken when its class comes on.

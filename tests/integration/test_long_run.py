@@ -13,7 +13,6 @@ from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import CLIENT_ID, MockConfigEntry
 
 from custom_components.vtherm_smart_boiler.const import DOMAIN
-from custom_components.vtherm_smart_boiler.core.long_run import GAP_S
 from custom_components.vtherm_smart_boiler.core.signals import Signal
 from custom_components.vtherm_smart_boiler.diagnostics import async_get_config_entry_diagnostics
 
@@ -200,8 +199,8 @@ async def test_the_boiler_at_its_power_limit_is_a_warning(
 ) -> None:
     """The room short, the flow 3 K below its setpoint at 95 % modulation: the boiler can give
     no more — the sensor says so, and a warning repair issue names the room; it goes with the
-    run: a flame-off of up to 30 min keeps the run — a boiler cycling —, and the cause named
-    holds for the run (I20.3); longer, the run ends and both go."""
+    flame: the power limit needs the flame on throughout, and nothing found ends the cause named
+    at once (I20.3 holds a cause only against another one)."""
     entry, boiler = rig
     water = {Signal.FLOW: 42.0, Signal.CH_SETPOINT: 45.0, Signal.MODULATION: 95.0}
     await burn(hass, entry, freezer, boiler, zones, 3.25, water)
@@ -212,10 +211,6 @@ async def test_the_boiler_at_its_power_limit_is_a_warning(
     assert found.severity is ir.IssueSeverity.WARNING
     assert found.translation_placeholders["entities"] == zones.entities["living"]
     boiler.set(Signal.FLAME, False)
-    await entry.runtime_data.async_refresh()
-    await hass.async_block_till_done()
-    assert sensor(hass).attributes["reason"] == "power_limit"
-    freezer.tick(GAP_S)
     await entry.runtime_data.async_refresh()
     await hass.async_block_till_done()
     assert sensor(hass).state == "off"

@@ -89,10 +89,10 @@ are GitHub pre-releases.
 - **One reason per long burn.** As rooms reached their setpoints in turn, the reason of "Long burn
   without warming" switched back and forth within one burn — "water too cool", then "one room
   not warming", and back —, each switch a new journal entry. Now the reason named stays for the
-  burn: another, or none, takes its place only once it has been found for 30 minutes without a
-  break, and the count starts again whenever the first comes back (ASHRAE Guideline 36: a fault
-  must last 30 minutes before it is reported, against false alarms). The burn's end still ends
-  it at once.
+  burn: another takes its place only once it has been found for 30 minutes without a break, and
+  the count starts again whenever the first comes back (ASHRAE Guideline 36: a fault must last
+  30 minutes before it is reported, against false alarms). When the rule finds nothing, or the
+  burn ends, the alarm ends at once: no source gives a delay before an alarm clears.
 - **A hand-back still owed goes back through the connection the boiler was taken with.** Where
   the connection, the write path or the devices it writes to changed in the settings after the
   plugin took the boiler — outside the settings form, or from a restored backup — a hand-back
