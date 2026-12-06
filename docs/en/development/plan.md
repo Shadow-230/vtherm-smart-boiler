@@ -250,6 +250,10 @@ boilers use OpenTherm IDs 16 and 24 (the thermostat-like mode).
 - 0.2, step I18 — `docs/en/development/plans/plan-0.2-i18.md`: time ranges on the Burner tab and
   the Overview — the last 24 h, today, yesterday, 7 days and a range of one's own within 8 days,
   bars day by day over several days (the owner's decisions of 2026-12-05)
+- 0.2, step I19 — `docs/en/development/plans/plan-0.2-i19.md`: wrong, missing and mixed-up input,
+  everywhere — the rule for every input boundary, the plugin's fixes where it does not handle a case
+  (a heating target that is the hot-water control, a stuck hot-water signal, MQTT payloads, a frozen
+  room, the options saved over a change), the tests that pin the rest (the owner, 2026-12-05/06)
 - Device templates, the first plan — `docs/en/development/plans/plan-device-templates.md`: one
   parameter file per boiler device, after the first release (the user's decisions of 2026-11-22);
   replaced by the plan below
