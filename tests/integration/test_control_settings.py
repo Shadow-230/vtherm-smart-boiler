@@ -10,7 +10,9 @@ remains, on saved with other changes taken by the reload's run."""
 from __future__ import annotations
 
 import asyncio
+import shutil
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -23,12 +25,16 @@ from custom_components.vtherm_smart_boiler.core.signals import Signal
 
 from .harness import FakeBoiler
 from .test_control import (  # the rig fixture comes with them
+    DEVICE_FILE_NOT_CHECKED,
     EXPECTED,
     HAND_BACK,
     FakeNumber,
     FakeSwitch,
     Rig,
     add_current_entry,
+    add_entry,
+    blockers,
+    gateway_entry_options,
     held_entity,
     options,
     ran_before,
@@ -828,3 +834,105 @@ async def test_on_refused_for_a_setpoint_entity_out_of_range_in_the_options_bein
         in (rig.state("binary_sensor", "control").attributes["blockers"])
     )
     assert (number.writes, narrow.writes, switch.writes) == ([], [], [])
+
+
+# --- T4: the stored mode waits for a broken device file (found building J4's X1) -------------
+
+
+def device_files_copied(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
+    """The run's device files read from a copy of the shipped ones, which the test changes as
+    an update would."""
+    from custom_components.vtherm_smart_boiler import device_template_loader as loader
+
+    folder = tmp_path / "device_templates"
+    shutil.copytree(loader.FOLDER, folder)
+    read = loader.load_templates
+    monkeypatch.setattr(loader, "load_templates", lambda: read(folder))
+    return folder
+
+
+async def restart(rig: Rig) -> None:
+    """Home Assistant restarted cleanly, as the plugin sees it: the entry stopped with its
+    hand-back, the run's device-file read gone, the entry started again — reading the files
+    again (I19.8)."""
+    from custom_components.vtherm_smart_boiler import device_template_loader as loader
+
+    assert rig.entry is not None
+    assert await rig.hass.config_entries.async_unload(rig.entry.entry_id)
+    await rig.hass.async_block_till_done()
+    rig.hass.data.pop(loader.DATA_KEY, None)
+    await set_up(rig, rig.entry)
+
+
+def modes_shown(form: dict[str, Any]) -> list[str]:
+    """The modes the form's "Control mode" offers."""
+    found = (v for m, v in form["data_schema"].schema.items() if str(m) == "control_mode")
+    return list(next(found).config["options"])
+
+
+def stored_mode(rig: Rig) -> str:
+    assert rig.entry is not None
+    return str(rig.entry.options["boiler"]["control_mode"])
+
+
+async def test_a_broken_device_file_keeps_the_stored_mode(
+    rig: Rig, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """T4: an update broke the gateway's device file while control held the boiler. "Control
+    mode" keeps the stored mode — its default, beside monitoring only, with a note that control
+    waits for the file — so "Control on" unticked switches control off and the mode stays
+    stored, and a save of the connection's screen keeps it too; the blocker keeps control off
+    meanwhile. The good file back and Home Assistant restarted: the mode as before, no note, and
+    "Control on" takes the boiler with full control."""
+    folder = device_files_copied(monkeypatch, tmp_path)
+    good = (folder / "otgw.yaml").read_text(encoding="utf-8")
+    await set_up(rig, add_entry(rig, gateway_entry_options(rig)))
+    assert (await save_with(rig))["type"] is FlowResultType.CREATE_ENTRY  # as ``started``
+    assert (await save_with(rig, control_on=True))["type"] is FlowResultType.CREATE_ENTRY
+    await rig.advance(30)
+    assert ("setpoint", EXPECTED) in rig.gateway.calls
+
+    (folder / "otgw.yaml").write_text(good.replace("min_c: 8", "max_c: 90"), encoding="utf-8")
+    await restart(rig)
+    assert rig.entry is not None
+    assert blockers(rig) == [DEVICE_FILE_NOT_CHECKED]
+    assert control_on(rig)  # on, waiting
+    form = await mode_form(rig.hass, rig.entry.entry_id)
+    assert modes_shown(form) == ["full", "monitor"]
+    assert shown(form) == {"control_on": True, "control_mode": "full"}
+    assert form["description_placeholders"]["waits"].startswith("\n\nControl waits for the")
+    options = rig.hass.config_entries.options
+    options.async_abort(form["flow_id"])
+    calls = len(rig.gateway.calls)
+    done = await save_with(rig, control_on=False)  # never refused
+    assert done["type"] is FlowResultType.CREATE_ENTRY
+    assert not control_on(rig)
+    assert stored_mode(rig) == "full"
+    # Another screen saved as it shows: the mode is not asked again, and stays.
+    menu = await options.async_init(rig.entry.entry_id)
+    form = await options.async_configure(menu["flow_id"], {"next_step_id": "connection"})
+    menu = await options.async_configure(form["flow_id"], {**shown(form), "heat_source": "gas"})
+    assert menu["type"] is FlowResultType.MENU
+    done = await options.async_configure(menu["flow_id"], {"next_step_id": "save"})
+    assert done["type"] is FlowResultType.CREATE_ENTRY
+    await rig.hass.async_block_till_done(wait_background_tasks=True)
+    assert stored_mode(rig) == "full"
+    await rig.advance(60)
+    assert blockers(rig) == [DEVICE_FILE_NOT_CHECKED]
+    assert rig.gateway.calls[calls:] == []  # nothing taken
+
+    (folder / "otgw.yaml").write_text(good, encoding="utf-8")
+    await restart(rig)
+    assert DEVICE_FILE_NOT_CHECKED not in blockers(rig)
+    assert not control_on(rig)  # off, as it was left
+    form = await mode_form(rig.hass, rig.entry.entry_id)
+    assert modes_shown(form) == ["full", "monitor"]
+    assert shown(form) == {"control_on": False, "control_mode": "full"}
+    assert form["description_placeholders"]["waits"] == ""
+    options.async_abort(form["flow_id"])
+    calls = len(rig.gateway.calls)
+    done = await save_with(rig, control_on=True)
+    assert done["type"] is FlowResultType.CREATE_ENTRY
+    assert control_on(rig)
+    await rig.advance(30)
+    assert ("setpoint", EXPECTED) in rig.gateway.calls[calls:]

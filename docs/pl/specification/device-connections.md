@@ -637,8 +637,10 @@ Wi-Fi kotła: jego miejsce zajęła „Inna zapisywalna encja”.
 Jeśli jego plik później nie przejdzie sprawdzenia albo późniejsza wersja go usunie, instalacja,
 która zapisała jego drogę, nadal startuje. Tylko monitoruje, z powodem „Brak sprawdzonego pliku
 urządzenia dla połączenia kotła”, a oddanie kotła, które wciąż jest winne, idzie ścieżką zapisu,
-którą kocioł został przejęty. Zapisane połączenie, którego nie może mieć żadna droga, pierwszy
-panel pokazuje do ponownego wyboru.
+którą kocioł został przejęty. Jej zapisany tryb sterowania czeka na plik: panel trybu pokazuje go
+obok samego monitorowania, z uwagą, więc zapis go zachowuje, a sterowanie wraca z nim, gdy plik
+znów przejdzie sprawdzenie. Inne połączenie wybrane w jej miejsce pyta o tryb od nowa. Zapisane
+połączenie, którego nie może mieć żadna droga, pierwszy panel pokazuje do ponownego wyboru.
 
 Dowodem jest test, a nie dołączone urządzenie: `tests/integration/test_device_file_alone.py`
 dodaje plik urządzenia i jego nazwę, a wtyczka proponuje je, zapisuje i uruchamia.

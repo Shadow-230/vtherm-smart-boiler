@@ -5622,8 +5622,10 @@ async def test_a_connection_no_checked_file_gives_offers_monitoring_only(
     assert boiler["class"] == "flow_setpoint"  # the class stored stays: no file says otherwise
     result = await open_item(hass, entry_id, "mode")
     assert select_options(result, "control_mode") == ["monitor"]
+    # A mode that controls, stored with the relay, waits for its file beside monitoring only
+    # (``test_a_mode_waits_for_the_device_file_of_its_connection``).
     relay = {"boiler": {"connection": "relay", "control_mode": "on_off"}}
-    assert modes_offered(relay) == ["monitor"]
+    assert modes_offered(relay) == ["on_off", "monitor"]
     assert connection_path(relay) is None
     assert paths_for_class(relay) == [NO_CONTROL]
     assert interface_topologies(relay) == offered_topologies(relay) == []
@@ -5632,6 +5634,103 @@ async def test_a_connection_no_checked_file_gives_offers_monitoring_only(
     assert modes_offered(gateway) == ["full", "monitor"]
     assert offered_topologies(gateway) == ["gateway_standalone", "gateway_with_thermostat"]
     await hass.async_block_till_done()
+
+
+@pytest.mark.parametrize(
+    ("stored", "offered", "waiting"),
+    [
+        # A mode that controls waits for the file, beside monitoring only, and is the default.
+        ("on_off", ["on_off", "monitor"], "on_off"),
+        ("full", ["full", "monitor"], "full"),
+        # Monitoring only, no mode, or one no version knows: monitoring only, as before.
+        ("monitor", ["monitor"], None),
+        (None, ["monitor"], None),
+        ("telepathy", ["monitor"], None),
+    ],
+)
+def test_a_mode_waits_for_the_device_file_of_its_connection(
+    stored: str | None, offered: list[str], waiting: str | None
+) -> None:
+    """T4 (found building J4's X1): no checked file gives the stored connection — its file broke
+    in an update. The mode stored with it is kept beside monitoring only: the mode panel shows
+    it as its default, so a save that does not change it keeps it, and the connection's panel
+    does not ask it again. The blocker keeps control off until the file is checked again."""
+    from custom_components.vtherm_smart_boiler.config_flow import (
+        mode_due,
+        mode_schema,
+        mode_waiting,
+        modes_offered,
+    )
+
+    _form_changed("relay", gone=True)
+    boiler = {"connection": "relay"} | ({} if stored is None else {"control_mode": stored})
+    options = {"boiler": boiler}
+    assert modes_offered(options) == offered
+    assert mode_waiting(options) == waiting
+    assert mode_due(options) is (stored not in offered)
+    shown = form_default({"data_schema": mode_schema(options)}, "control_mode")
+    assert shown == (stored if stored in offered else None)
+
+
+@pytest.mark.parametrize(
+    ("connection", "stored", "offered"),
+    [
+        ("relay", "full", ["on_off", "monitor"]),
+        ("opentherm_gw", "on_off", ["full", "monitor"]),
+    ],
+)
+def test_a_checked_connection_offers_only_its_own_modes(
+    connection: str, stored: str, offered: list[str]
+) -> None:
+    """The negative: a connection whose checked file cannot do the stored mode offers only its
+    own modes, with no default — the mode is asked again, as before."""
+    from custom_components.vtherm_smart_boiler.config_flow import (
+        mode_due,
+        mode_schema,
+        mode_waiting,
+        modes_offered,
+    )
+
+    options = {"boiler": {"connection": connection, "control_mode": stored}}
+    assert modes_offered(options) == offered
+    assert mode_waiting(options) is None
+    assert mode_due(options)
+    assert form_default({"data_schema": mode_schema(options)}, "control_mode") is None
+
+
+@pytest.mark.parametrize(
+    ("before", "mode", "chosen", "kept"),
+    [
+        # The same connection, its file broken: the mode stays — it waits for the file.
+        ("relay", "on_off", "relay", True),
+        # Another connection that no checked file gives: a mode that controls is asked again.
+        ("opentherm_gw", "full", "relay", False),
+        ("otgw_mqtt", "full", "relay", False),
+        # Monitoring only stays: the connection can do it.
+        ("opentherm_gw", "monitor", "relay", True),
+        # Another connection whose checked file can do the mode: kept, as before.
+        ("otgw_mqtt", "full", "opentherm_gw", True),
+    ],
+)
+def test_a_mode_waits_only_for_the_connection_it_was_stored_with(
+    before: str, mode: str, chosen: str, kept: bool
+) -> None:
+    """T4: a mode is never kept for a connection it was not chosen for. Changed to one that no
+    checked file gives, a mode that controls is dropped and asked again at once, monitoring
+    only offered."""
+    from custom_components.vtherm_smart_boiler.config_flow import (
+        apply_connection,
+        mode_due,
+        modes_offered,
+    )
+
+    _form_changed("relay", gone=True)
+    options: dict[str, Any] = {"boiler": {"connection": before, "control_mode": mode}}
+    apply_connection(options, {"connection": chosen, **_PANELS})
+    assert options["boiler"].get("control_mode") == (mode if kept else None)
+    assert mode_due(options) is not kept
+    if not kept:
+        assert modes_offered(options) == ["monitor"]
 
 
 # --- T5: what the forms ask comes from the device files ------------------------------------

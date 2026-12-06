@@ -625,7 +625,10 @@ panel shows it as the route it names. Since T11 the boiler's Wi-Fi module is the
 If its file later fails its check, or a later version drops it, an entry that stored its route
 still starts. It monitors only, with the reason "No checked device file for the boiler's
 connection", and a hand-back still owed goes out through the write path the boiler was taken with.
-A stored connection no route can have is shown on the first panel, to be chosen again.
+Its stored control mode waits for the file: the mode panel shows it beside monitoring only, with a
+note, so a save keeps it, and control comes back with it once the file passes its check again.
+Another connection chosen in its place asks the mode again. A stored connection no route can have
+is shown on the first panel, to be chosen again.
 
 The proof is a test, not a shipped device: `tests/integration/test_device_file_alone.py` adds a
 device file and its name, and the plugin offers, stores and runs it.

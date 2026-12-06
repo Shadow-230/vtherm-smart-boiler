@@ -386,9 +386,11 @@ files. While control holds the boiler, it puts a broken copy of the gateway's de
 place and restarts Home Assistant cleanly. A restart, not a reload: the plugin reads its device
 files once per run and keeps that read until Home Assistant restarts. X1 checks the repair issue
 naming `otgw.yaml`, the connection at monitoring only (the blocker `device_file_not_checked`), the
-boiler handed back at the stop and not taken again, and "Control on" refused — "Control mode"
-offers monitoring only. Then it puts the good file back, restarts again, and checks that the issue
-is gone and that control, back as it was left, can be switched off and on again. What it needs on
+boiler handed back at the stop and not taken again, and that "Control mode" keeps full control,
+waiting for the file — shown beside monitoring only, with its note on the device file — while a
+save keeps it and takes nothing. Then it puts the good file back, restarts again, and checks that
+the issue is gone and that control, back as it was left with full control, can be switched off
+and on again. What it needs on
 the test machine: SSH as the deploy uses it, and the instance's `TEST_HA_DIR` in
 `devenv/local.env` (without it X1 is not run). What it does there: in that directory, and only
 where the deploy's marker file is, it copies

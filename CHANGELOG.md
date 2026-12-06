@@ -247,6 +247,15 @@ are GitHub pre-releases.
   still switches control off — switching off is never refused — while ticked it switches nothing.
   A save on the Boiler page that meets such a change says so too and saves nothing. With no
   change meanwhile, both save as before.
+- **A broken device file no longer costs you your control mode.** While no checked device file
+  described your connection, **Control mode** offered only "Monitoring only", with no default.
+  Opening the settings then — to switch control off, or to change anything else — meant saving
+  "Monitoring only", and it stayed after a plugin update fixed the file, so control did not come
+  back as you had it. Now **Control mode** keeps your saved mode as its default, with a note that
+  control waits for the device file, and a save keeps it. **Control on** unticked still switches
+  control off. Control stays off until the file passes its check again, then comes back as you
+  left it. A connection whose file is checked still offers only its own modes, and choosing
+  another connection that no checked file describes asks the mode again.
 
 ## [0.2.3-beta.4] — 2026-12-04 — beta
 

@@ -394,10 +394,11 @@ plików urządzeń. Gdy sterowanie trzyma kocioł, wstawia zepsutą kopię pliku
 restartuje Home Assistanta w czysty sposób. Restart, a nie przeładowanie: wtyczka czyta swoje
 pliki urządzeń raz na uruchomienie i trzyma ten odczyt do restartu Home Assistanta. X1 sprawdza
 zgłoszenie w Naprawach, które wskazuje `otgw.yaml`, połączenie w trybie tylko monitorowania
-(blokada `device_file_not_checked`), kocioł oddany przy zatrzymaniu i nieprzejęty znowu oraz
-odmowę „Sterowanie włączone” — „Tryb sterowania” proponuje tylko monitorowanie. Potem przywraca
-dobry plik, znów restartuje i sprawdza, że zgłoszenia już nie ma, a sterowanie, które wróciło
-takie, jakie je zostawiono, da się wyłączyć i znów włączyć. Czego potrzebuje na maszynie
+(blokada `device_file_not_checked`), kocioł oddany przy zatrzymaniu i nieprzejęty znowu oraz to,
+że „Tryb sterowania” zachowuje pełne sterowanie, które czeka na plik — pokazane obok samego
+monitorowania, z uwagą o pliku urządzenia — a zapis go zachowuje i niczego nie przejmuje. Potem
+przywraca dobry plik, znów restartuje i sprawdza, że zgłoszenia już nie ma, a sterowanie, które
+wróciło takie, jakie je zostawiono, z pełnym sterowaniem, da się wyłączyć i znów włączyć. Czego potrzebuje na maszynie
 testowej: SSH tak, jak używa go wdrożenie, i `TEST_HA_DIR` instancji w `devenv/local.env` (bez
 niego X1 się nie uruchamia). Co tam robi: w tym katalogu, i tylko tam, gdzie jest plik znacznika
 wdrożenia, kopiuje `custom_components/vtherm_smart_boiler/device_templates/otgw.yaml` do
