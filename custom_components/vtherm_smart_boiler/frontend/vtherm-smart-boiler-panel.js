@@ -4964,7 +4964,7 @@ var pi = "vtherm-smart-boiler-curve", mi = 1e3, hi = 280, gi = 864e5, _i = {
 				top: `${(r.y * 100).toFixed(2)}%`
 			};
 		}, f = Pr(n.waterFrom + 5, n.waterTo, 10), p = f.map((e) => `M0 ${(jr(n, 0, e.at).y * hi).toFixed(1)}H${mi}`).join(""), m = jr(n, 0, n.waterFrom).x * mi, h = kr(e), g = [h.lowest, h.highest].filter((e) => e !== null).map((e) => `M0 ${(jr(n, 0, e).y * hi).toFixed(1)}H${mi}`).join(""), _ = a ? d(a.outdoor, a.water) : null, v = i?.outdoor != null && i.boiler != null ? d(i.outdoor, i.boiler) : null, y = t ? d(e.design_outdoor, ui(e, t)) : null, b = a?.outdoor ?? 0, x = a ? `${this.t("curve.where")}: ${l(a.outdoor)} → ${l(a.water)}${i ? `. ${this.offText(i)}` : ""}` : this.t("curve.title"), ee = this.saved ? fi(this.saved, b) : null, te = u ? fi(u, b) : null, ne = $r(e), re = ne.filter((e) => !Zr.includes(e)), ie = t ? ci(e, t) : {};
-		return this.frame(C`
+		return this.frame(C`<div class="cols"><div class="col">
       <div class="where">
         <div class="muted small">${this.t("curve.where")}</div>
         ${a ? C`<div class="big">${l(a.outdoor)} → ${l(a.water)}</div>` : T}
@@ -5026,6 +5026,7 @@ var pi = "vtherm-smart-boiler-curve", mi = 1e3, hi = 280, gi = 864e5, _i = {
         ${t ? C`<span><i class="dash"></i>${this.t("curve.legend_saved")}</span>
               <span><i class="solid"></i>${this.t("curve.legend_draft")}</span>` : T}
       </div>
+      </div><div class="col">
       ${t ? C`<div class="preview">
             <p class="muted small">${this.t("curve.preview_hint")}</p>
             ${ne.filter((e) => Zr.includes(e)).map((n) => this.control(e, t, n))}
@@ -5091,7 +5092,7 @@ var pi = "vtherm-smart-boiler-curve", mi = 1e3, hi = 280, gi = 864e5, _i = {
       ${this.retry.waiting ? C`<p class="muted small">${this.t("panel.reconnecting")}</p>` : T}
       ${this.error ? C`<p class="problem" role="alert">${this.error}</p>` : T}
       <a class="settings" href="/config/integrations/integration/vtherm_smart_boiler">${this.t("curve.open_settings")}</a>
-    `);
+    </div></div>`);
 	}
 	frame(e) {
 		let t = this.settings != null, n = this.draft ? this.t("curve.preview_close") : this.t("curve.preview");
@@ -5109,6 +5110,9 @@ var pi = "vtherm-smart-boiler-curve", mi = 1e3, hi = 280, gi = 864e5, _i = {
 		this.styles = o`
     :host {
       display: block;
+      /* A row of its own on the Overview (the owner, 2026-12-06): wide, the chart and its
+         figures side by side; narrow — a phone, a dashboard column — one under the other. */
+      container-type: inline-size;
       --sb-curve: #2a78d6;
       --sb-now: #eb6834;
       --sb-past: #9c9a93;
@@ -5163,6 +5167,18 @@ var pi = "vtherm-smart-boiler-curve", mi = 1e3, hi = 280, gi = 864e5, _i = {
     .chart {
       display: flex;
       gap: 6px;
+    }
+    @container (min-width: 820px) {
+      .cols {
+        display: grid;
+        grid-template-columns: minmax(0, 3fr) minmax(280px, 2fr);
+        gap: 24px;
+        align-items: start;
+      }
+      .yaxis,
+      .plot {
+        height: 340px;
+      }
     }
     .yaxis {
       position: relative;
@@ -8300,17 +8316,11 @@ var Eo = "vtherm-smart-boiler-overview", Do = "/config/integrations/integration/
 		let { status: t, control: n, tiles: r } = e, i = this.at != null, a = n !== null && this.isAdmin && !i, o = this.shown(), s = n ? i ? this.t("control.replay_hint") : n.available ? this.isAdmin ? this.t("control.hint_settings") : this.t("control.admin_only") : this.t("control.unavailable") : "", c = (e) => this.parts.includes(e), l = c("schematic"), u = c("curve"), d = In(this.range, this.language, (e, t) => this.t(e, t));
 		return C`
       ${c("status") ? this.statusPart(t, n, r, i, a, s) : T}
-      ${l || u ? C`<div class="row ${l && u ? "" : "single"}">
-            ${l ? C`<vtherm-smart-boiler-schematic
-                  class="wide"
-                  .hass=${o}
-                  .installation=${this.installation}
-                ></vtherm-smart-boiler-schematic>` : T}
-            ${u ? C`<vtherm-smart-boiler-curve
-                  class="side"
-                  .hass=${o}
-                  .installation=${this.installation}
-                ></vtherm-smart-boiler-curve>` : T}
+      ${l ? C`<div class="row single">
+            <vtherm-smart-boiler-schematic .hass=${o} .installation=${this.installation}></vtherm-smart-boiler-schematic>
+          </div>` : T}
+      ${u ? C`<div class="row single">
+            <vtherm-smart-boiler-curve .hass=${o} .installation=${this.installation}></vtherm-smart-boiler-curve>
           </div>` : T}
       ${this.picker && ko.some(c) ? C`<vtherm-smart-boiler-range .hass=${this.hass} .range=${this.range}></vtherm-smart-boiler-range>` : T}
       ${c("modulation") ? C`<vtherm-smart-boiler-modulation
@@ -8536,15 +8546,8 @@ var Eo = "vtherm-smart-boiler-overview", Do = "/config/integrations/integration/
       gap: 16px;
       align-items: flex-start;
     }
-    .wide {
-      flex: 999 1 640px;
-      min-width: 0;
-    }
     .row.single > * {
       flex: 1 1 100%;
-    }
-    .side {
-      flex: 1 1 360px;
       min-width: 0;
     }
     .tiles {
