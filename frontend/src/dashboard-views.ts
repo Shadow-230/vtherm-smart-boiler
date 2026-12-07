@@ -4,16 +4,31 @@
 // others. The dashboard hands an element `hass` and `narrow` only: a view reads the installation
 // itself, as the cards do (`cards.ts`), and draws no card or border of its own — the dashboard
 // draws them. A later step adds its view here as a subclass of `DashboardView`.
-import { LitElement, css, html, nothing, type TemplateResult } from "lit";
-import { OVERVIEW_PAGE_TAG } from "./dashboard/tags";
+import { LitElement, css, html, nothing, type PropertyValues, type TemplateResult } from "lit";
+import "./analyses-view";
+import "./burner-view";
+import {
+  ANALYSES_PAGE_TAG,
+  BURNER_PAGE_TAG,
+  JOURNAL_PAGE_TAG,
+  OVERVIEW_PAGE_TAG,
+  STATUS_PAGE_TAG,
+  USE_PAGE_TAG,
+} from "./dashboard/tags";
 import { errorInfo, errorText, installationOf } from "./errors";
+import "./journal-view";
 import { localize } from "./localize";
 import "./overview";
 import { PARTS } from "./overview";
+import { DEFAULT_RANGE, sameRange, type Range } from "./range";
 import { Reconnect } from "./reconnect";
 import { askUntilRunning } from "./refetch";
-import type { HomeAssistant, Installation } from "./types";
+import { DOMAIN, type Localize } from "./status";
+import "./status-view";
+import type { ConnectionEvents, HomeAssistant, Installation } from "./types";
 import { followUnit } from "./units";
+import "./use-view";
+import { isStale, versionOf } from "./version";
 
 type Load =
   | { kind: "loading" }
@@ -35,7 +50,7 @@ export class DashboardView extends LitElement {
   declare narrow: boolean;
   declare load: Load;
   private requested = false;
-  private readonly retry = new Reconnect(this, () => this.hass?.connection);
+  protected readonly retry = new Reconnect(this, () => this.hass?.connection);
 
   constructor() {
     super();
@@ -136,15 +151,237 @@ export class DashboardView extends LitElement {
   `;
 }
 
-/** The overview, every part of it, as a page of the plugin's own tab. A save of the curve from it
- * reloads the plugin, as from the page. */
-export class DashboardOverview extends DashboardView {
+/** The page's module's own version, from the address it was loaded from, as the page reads it
+ * (`panel.ts`): the dashboard's pages run in that module. */
+const OWN_VERSION = versionOf(import.meta.url);
+
+/** I18.2, as on the page: one time range for the tab's Overview and Burner pages — the last 24 h
+ * until another is picked. The dashboard may make a page anew each time it is opened, so the
+ * range is kept here, while Home Assistant's page stays open, and each page shown follows it. */
+class TabRange extends EventTarget {
+  range: Range = DEFAULT_RANGE;
+
+  pick(range: Range): void {
+    if (sameRange(range, this.range)) return;
+    this.range = range;
+    this.dispatchEvent(new Event("change"));
+  }
+}
+
+export const tabRange = new TabRange();
+
+/** A page of the plugin's own tab (VD4): a view of the Boiler page's, the page's content only, its
+ * cards drawn as on the page — the dashboard draws the header and the menu and owns the address,
+ * so a page never reads nor writes it. As on the page, it reads the installation again once the connection is back — a
+ * restart of Home Assistant, an update among them — and says when the plugin serves a newer page
+ * than the one running. */
+export class DashboardPage extends DashboardView {
+  /** This page's own version (a test sets another). */
+  ownVersion: string | null = OWN_VERSION;
+  /** "Reload" on that notice: the browser's page loaded again, as on the page (a test sets
+   * another). */
+  reload: () => void = () => window.location.reload();
+  private listening?: { connection: ConnectionEvents; listener: () => void };
+
+  protected updated(changed: PropertyValues<this>): void {
+    super.updated(changed);
+    const connection = this.hass?.connection;
+    if (!connection || typeof connection.addEventListener !== "function") return;
+    if (this.listening?.connection === connection) return;
+    this.stopListening();
+    // A read the drop caught is read again by `retry` itself.
+    const listener = (): void => {
+      if (!this.retry.waiting) void this.fetchInstallation();
+    };
+    connection.addEventListener("ready", listener);
+    this.listening = { connection, listener };
+  }
+
+  disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this.stopListening();
+  }
+
+  private stopListening(): void {
+    this.listening?.connection.removeEventListener?.("ready", this.listening.listener);
+    this.listening = undefined;
+  }
+
+  render() {
+    const stale = this.load.kind === "ready" && isStale(this.ownVersion, this.load.installation.page_version);
+    return html`${stale
+      ? html`<p class="stale" role="status">
+          ${this.t("panel.stale")}
+          <button class="reload" @click=${() => this.reload()}>${this.t("panel.reload")}</button>
+        </p>`
+      : nothing}${super.render()}`;
+  }
+
+  static styles = css`
+    ${DashboardView.styles}
+    .stale {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 12px;
+      margin: 0 0 12px;
+      padding: 10px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--warning-color, #ffa600);
+      font-size: 14px;
+    }
+    button.reload {
+      appearance: none;
+      border: 0;
+      border-radius: 10px;
+      min-height: 36px;
+      padding: 0 14px;
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+      color: var(--text-primary-color, #fff);
+      background: var(--primary-color, #03a9f4);
+    }
+    button.reload:focus-visible {
+      outline: 2px solid var(--primary-color);
+      outline-offset: 2px;
+    }
+  `;
+}
+
+/** A page that shows the tab's time range — the Overview and the Burner page —, picked on it. */
+class RangedPage extends DashboardPage {
+  static properties = { ...DashboardPage.properties, range: { state: true } };
+
+  declare range: Range;
+  private readonly follow = (): void => {
+    this.range = tabRange.range;
+  };
+
+  constructor() {
+    super();
+    this.range = tabRange.range;
+  }
+
+  connectedCallback(): void {
+    super.connectedCallback();
+    tabRange.addEventListener("change", this.follow);
+    this.follow();
+  }
+
+  disconnectedCallback(): void {
+    super.disconnectedCallback();
+    tabRange.removeEventListener("change", this.follow);
+  }
+
+  /** A range picked on the page (its view's `range-changed`): the tab's, for both pages. */
+  protected pick(range: Range): void {
+    tabRange.pick(range);
+  }
+}
+
+/** The Burner tab, its range picked at its top. */
+export class DashboardBurner extends RangedPage {
+  protected content(installation: Installation) {
+    return html`<vtherm-smart-boiler-burner
+      .hass=${this.hass}
+      .installation=${installation}
+      .range=${this.range}
+      @range-changed=${(e: CustomEvent<Range>) => this.pick(e.detail)}
+    ></vtherm-smart-boiler-burner>`;
+  }
+}
+
+/** The Use tab. */
+export class DashboardUse extends DashboardPage {
+  protected content(installation: Installation) {
+    return html`<vtherm-smart-boiler-use .hass=${this.hass} .installation=${installation}></vtherm-smart-boiler-use>`;
+  }
+}
+
+/** The Analyses tab. */
+export class DashboardAnalyses extends DashboardPage {
+  protected content(installation: Installation) {
+    return html`<vtherm-smart-boiler-analyses
+      .hass=${this.hass}
+      .installation=${installation}
+    ></vtherm-smart-boiler-analyses>`;
+  }
+}
+
+/** A page whose view tells what the plugin's entities say: the plugin's own texts in the user's
+ * language, as the page hands them over. */
+class TextsPage extends DashboardPage {
+  static properties = { ...DashboardPage.properties, texts: { state: true } };
+
+  declare texts: Localize | null;
+  private textsFor = "";
+
+  constructor() {
+    super();
+    this.texts = null;
+  }
+
+  protected willUpdate(): void {
+    super.willUpdate();
+    const hass = this.hass;
+    if (hass?.loadBackendTranslation && this.textsFor !== hass.language) {
+      this.textsFor = hass.language;
+      hass.loadBackendTranslation("entity", DOMAIN).then(
+        (texts) => (this.texts = texts),
+        () => (this.texts = null),
+      );
+    }
+  }
+}
+
+/** The Journal tab — without "Show on the chart", as the page alone can switch to its overview. */
+export class DashboardJournal extends TextsPage {
+  protected content(installation: Installation) {
+    return html`<vtherm-smart-boiler-journal
+      .hass=${this.hass}
+      .installation=${installation}
+      .texts=${this.texts}
+      .chart=${false}
+    ></vtherm-smart-boiler-journal>`;
+  }
+}
+
+/** The Status and alarms tab: an administrator forgets a building value there, after confirming,
+ * as on the page. */
+export class DashboardStatus extends TextsPage {
+  protected content(installation: Installation) {
+    return html`<vtherm-smart-boiler-status
+      .hass=${this.hass}
+      .installation=${installation}
+      .texts=${this.texts}
+    ></vtherm-smart-boiler-status>`;
+  }
+}
+
+for (const [tag, page] of [
+  [BURNER_PAGE_TAG, DashboardBurner],
+  [USE_PAGE_TAG, DashboardUse],
+  [ANALYSES_PAGE_TAG, DashboardAnalyses],
+  [JOURNAL_PAGE_TAG, DashboardJournal],
+  [STATUS_PAGE_TAG, DashboardStatus],
+] as const) {
+  if (!customElements.get(tag)) customElements.define(tag, page);
+}
+
+/** The overview, every part of it, as a page of the plugin's own tab: the page's time range
+ * picked just above its modulation and chart (I18.3). A save of the curve from it reloads the
+ * plugin, as from the page. */
+export class DashboardOverview extends RangedPage {
   protected content(installation: Installation) {
     return html`<vtherm-smart-boiler-overview
       .parts=${PARTS}
       .hass=${this.hass}
       .installation=${installation}
+      .range=${this.range}
+      .picker=${true}
       @installation-changed=${() => void this.refetchSoon()}
+      @range-changed=${(e: CustomEvent<Range>) => this.pick(e.detail)}
     ></vtherm-smart-boiler-overview>`;
   }
 }
