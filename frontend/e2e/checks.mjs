@@ -19,6 +19,10 @@
 //   dashboard's widget boxes too, in a row holding one of the plugin's;
 // - each installation schematic is no taller than its bound for its number of circuits, and its
 //   drawing no taller than the drawing's own bound;
+// - each of the plugin's pages in the dashboard — one it shows in its content area, beside its
+//   left menu — starts PAGE_GUTTER_PX from that menu (from the screen's edge on a phone, where
+//   the menu folds away) and ends as far from the right edge, as the dashboard's own pages, and
+//   nothing in it reaches into that gutter;
 // - the page itself is no wider than the screen.
 
 /** Below this screen width a box may scroll sideways inside its card (a table on a phone). */
@@ -28,6 +32,12 @@ export const SIDEWAYS_SCROLL_BELOW_PX = 600;
  * controls stand at least this far inside the card that holds them, on the left and the right,
  * as in the dashboard's own widgets (`vtherm-widget-card`, 16 px). */
 export const CARD_INSET_PX = 16;
+
+/** The gutter of the VTherm Dashboard's own pages (0.3.1, its Configuration pages: their own
+ * 16-px padding, measured at 1280 and 390 px), which a plugin's page draws itself — the dashboard
+ * gives it the bare content area. Its value is written again in `layoutProblems`, which the
+ * browser runs alone. */
+export const PAGE_GUTTER_PX = 16;
 
 /** U4: the schematic "sized to its content and growing with the circuits, not the width" — its
  * card's height at most, in px, by the number of circuits it draws, at any width: its drawing
@@ -232,6 +242,63 @@ export function layoutProblems(options) {
         }
       }
     }
+  }
+
+  // The pages' gutter: each page of the plugin's the dashboard shows in its content area (`main`
+  // in its panel: the nearest contribution around the page is its child; a widget's sits in the
+  // widget's box) laid out from PAGE_GUTTER_PX right of the left menu to as far from the right
+  // edge of that area (the screen's, less a scroll bar), and nothing shown in it closer to either.
+  const GUTTER = 16; // PAGE_GUTTER_PX
+  const panel = document.querySelector("vtherm-dashboard-panel");
+  const content = panel?.shadowRoot?.querySelector("main");
+  if (panel && !content) problems.push("the dashboard's content area (main) not found: the pages' gutter not checked");
+  const pages = content
+    ? ourElements.filter((el) => {
+        if (!isOurs(el) || (parentOf(el) && owner(parentOf(el)))) return false;
+        let e = parentOf(el);
+        while (e && e.localName !== "vtherm-contribution") e = parentOf(e);
+        return e !== null && parentOf(e) === content;
+      })
+    : [];
+  for (const page of pages.filter(shown)) {
+    const area = content.getBoundingClientRect();
+    const menu = panel.shadowRoot.querySelector("vtherm-side-menu");
+    const menuRight = menu && shown(menu) ? menu.getBoundingClientRect().right : null;
+    const besideMenu = menuRight !== null && menuRight <= area.left + content.clientLeft + TOLERANCE;
+    const start = besideMenu ? menuRight : area.left + content.clientLeft;
+    const end = area.left + content.clientLeft + content.clientWidth;
+    const from = besideMenu ? "the dashboard's menu" : "the left edge of the screen";
+    const boxes = children(page).filter(shown).map((child) => child.getBoundingClientRect());
+    if (!boxes.length) continue;
+    const left = Math.min(...boxes.map((r) => r.left)) - start;
+    const right = end - Math.max(...boxes.map((r) => r.right));
+    if (Math.abs(left - GUTTER) > TOLERANCE) {
+      problems.push(`${page.localName}: starts ${Math.round(left)} px from ${from}, not ${GUTTER} px as the dashboard's own pages`);
+    }
+    if (Math.abs(right - GUTTER) > TOLERANCE) {
+      problems.push(`${page.localName}: ends ${Math.round(right)} px from the right edge, not ${GUTTER} px as the dashboard's own pages`);
+    }
+    // A page laid out in its gutter: nothing inside closer to the edges (what a box cuts or
+    // scrolls sideways is that box's).
+    if (Math.abs(left - GUTTER) > TOLERANCE || Math.abs(right - GUTTER) > TOLERANCE) continue;
+    const inside = (el) => {
+      for (const child of children(el)) {
+        if (!shown(child)) continue;
+        const r = extent(child);
+        const near = [
+          ["left", r.left - start],
+          ["right", end - r.right],
+        ].find(([, gap]) => gap < GUTTER - TOLERANCE);
+        if (near) {
+          problems.push(`${owner(child)}: ${name(child)} ${Math.round(near[1])} px from the ${near[0]} edge, inside the page's ${GUTTER}-px gutter`);
+          continue;
+        }
+        const s = style(child);
+        if (child.localName === "svg" || clips(s.overflowX) || scrolls(s.overflowX)) continue;
+        inside(child);
+      }
+    };
+    inside(page);
   }
 
   // No raw placeholder: a text shown with "{name}" still in it.

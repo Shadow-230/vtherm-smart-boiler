@@ -4,11 +4,21 @@
 // `narrow` —, each reads the installation itself.
 import { createFakeHost } from "@vtherm/dashboard-sdk/testing";
 import { describe, expect, it, vi } from "vitest";
-import { DashboardOverview } from "./dashboard-views";
+import {
+  DashboardAnalyses,
+  DashboardBurner,
+  DashboardJournal,
+  DashboardOverview,
+  DashboardPage,
+  DashboardStatus,
+  DashboardUse,
+  DashboardView,
+} from "./dashboard-views";
 import { definition } from "./dashboard/definition";
 import { TAB_ID } from "./dashboard/tab";
 import { OVERVIEW_PAGE_TAG, PLUGIN_ID } from "./dashboard/tags";
 import { PARTS } from "./overview";
+import { SmartBoilerSettings } from "./settings-view";
 import type { Installation } from "./types";
 
 const INSTALLATION = {
@@ -122,5 +132,38 @@ describe("the overview as a page of the plugin's tab", () => {
     const { root } = await shown(() => ({ entry_id: "abc" }));
     expect(root.textContent).toContain("the answer is incomplete");
     expect(root.textContent).not.toContain("[object Object]");
+  });
+});
+
+/** The declarations of every `:host` rule of `styles`, in order: the last one wins. */
+function host(styles: unknown): Record<string, string> {
+  const css = String(styles).replace(/\/\*[\s\S]*?\*\//g, "");
+  const found: Record<string, string> = {};
+  for (const [, selectors, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (!selectors.split(",").some((one) => one.trim() === ":host")) continue;
+    for (const line of body.split(";")) {
+      const at = line.indexOf(":");
+      if (at > 0) found[line.slice(0, at).trim()] = line.slice(at + 1).trim();
+    }
+  }
+  return found;
+}
+
+describe("the tab's pages' gutter", () => {
+  // The dashboard gives a plugin's page the bare content area; its own pages pad themselves 16 px
+  // from its menu and the screen's edges. happy-dom lays nothing out: the browser tests
+  // (`npm run e2e`, checks.mjs) measure it.
+  const PAGES = { DashboardOverview, DashboardBurner, DashboardUse, DashboardAnalyses, DashboardJournal, DashboardStatus };
+
+  it("pads every page of the tab 16 px, as the settings, its last page", () => {
+    expect(host(SmartBoilerSettings.styles)).toMatchObject({ padding: "16px", "box-sizing": "border-box" });
+    for (const [name, page] of Object.entries(PAGES)) {
+      expect(page.prototype, name).toBeInstanceOf(DashboardPage);
+      expect(host(page.styles), name).toMatchObject({ display: "block", padding: "16px", "box-sizing": "border-box" });
+    }
+  });
+
+  it("leaves a widget's view without one: the dashboard draws its box", () => {
+    expect(Object.keys(host(DashboardView.styles)).filter((name) => name.startsWith("padding"))).toEqual([]);
   });
 });
