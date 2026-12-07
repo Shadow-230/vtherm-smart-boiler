@@ -770,7 +770,10 @@ def test_a_form_without_fields_and_an_older_home_assistant(monkeypatch: pytest.M
     assert serialized_fields(None) == []
     schema = vol.Schema({vol.Required("flag", default=False): selector.BooleanSelector()})
     now = serialized_fields(schema)
-    monkeypatch.delattr(data_entry_flow, "add_visible_conditions_to_serialized_schema")
+    # The oldest supported Home Assistant (2026.10) has no such function at all: nothing to take.
+    monkeypatch.delattr(
+        data_entry_flow, "add_visible_conditions_to_serialized_schema", raising=False
+    )
     assert (
         serialized_fields(schema)
         == now
