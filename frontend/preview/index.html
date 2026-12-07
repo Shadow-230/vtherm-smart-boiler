@@ -20,6 +20,8 @@
   ?alone=1|partial (I16.3: a device threshold of 2, and rooms that cannot start the boiler by
   themselves under VT's thresholds, with their waits; "partial": the power threshold not read).
   The journal holds a long burn and "rooms keep calling" with their evidence (I16.2).
+  ?dashboard=1 (plan-dashboard-ui.md, U6): the same sample handed to the VTherm Dashboard's own
+  frontend instead of the page — only where the browser tests' server serves it (frontend/e2e/).
 -->
 <html lang="en">
 <head>
@@ -711,7 +713,10 @@
     };
   }
   const panel = document.querySelector("vtherm-smart-boiler-panel");
-  if (query.get("cards")) {
+  if (query.get("dashboard")) {
+    panel.remove();
+    (await import("/e2e/dashboard-host.js")).mount(hass, { lang });
+  } else if (query.get("cards")) {
     // ?cards=1: the cards on a dashboard-like grid instead of the page.
     panel.remove();
     document.documentElement.lang = lang;
