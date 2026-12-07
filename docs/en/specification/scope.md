@@ -1533,7 +1533,7 @@ The checks that depend on the weather are weighed by outdoor band to a reference
 | The wish's restore waited for 60 s (given back by the setup since I11) | control (V3) | provisional, K4 (reason to confirm) |
 | A write's timeout 10 s; a control step counts 60 s at most | control | provisional, K4 (reason to confirm) |
 | The "add water" threshold accepted within 0.1–2.0 bar | options (Y1) | provisional, K4 (reason to confirm) |
-| The oldest VT 10.6.5, compared as 10.6.4 — what its manifest says (10.6.5 is tested) | `vtherm_link.py` | decided 2026-11-25 (I12.6); raised when a VT change is needed |
+| The oldest VT 10.6.5, compared as 10.6.4 — what its manifest says (the newest, 12.0.0, is tested) | `vtherm_link.py` | decided 2026-11-25 (I12.6); raised when a VT change is needed |
 | A started thermostat that VT has not handed over within 15 min: the "reload VT" repair issue | `feature_manager.py` | provisional, K4 (reason to confirm) |
 | A day counts when 90 % of it is known; its degree-days need 80 % | monitor (Y2) | provisional, K4 (reason to confirm) |
 | The lowest-water-temperature suggestion never above 50 °C | monitor (X6) | provisional, K4 (reason to confirm) |
@@ -1821,8 +1821,9 @@ Starts per hour count the hours with heating.
   12. A deviating outdoor sensor: the colder of the sensor and the weather entity.
   13. Class 3 comes into 0.2.2 without minimum times or a switching cap; anti-cycling in 0.3 is to
       be decided against principle 12.
-  14. CI fetches VT 10.6.5 (10.5.1 until 2026-11-25, 10.4.0 until 2026-10-13) and SmartPI 0.4.0
-      from their tags on GitHub's servers.
+  14. CI fetches the newest VT and SmartPI, 12.0.0 and 1.0.2 (the owner's rule of 2026-12-07:
+      always the newest; VT 10.6.5 until then, 10.5.1 until 2026-11-25, 10.4.0 until 2026-10-13;
+      SmartPI 0.4.0 until then), by their release commits on GitHub's servers.
   15. J4 provokes an unclean restart and a lost link in the test container only.
   16. The first published version after the independent check and at K4; the content at K5.
   Also: the missing-data rule, boiler protection by the boiler's own fault, the safe hand-back,
@@ -1888,7 +1889,7 @@ control is off by default — as pre-release 0.2.2b1, then as a release. Which v
 first is decided after the independent check of 0.2.2 and at K4; whether the repository carries
 `CLAUDE.md`, the plans and the reviews, and so whether it starts from a clean history, at K5. HACS installs only from public
 repositories, so the repository is public from the first pre-release. The plugin needs Home
-Assistant 2026.10.4 or later: the newest VT (10.6.5) needs it, and the plugin is tested on it (the
+Assistant 2026.10.4 or later: the newest VT (12.0.0, as 10.6.5 before) needs it, and the plugin is tested on it (the
 user, 2026-11-17). Submission to the HACS default list and
 the VT plugin list later (HACS review takes months). Creating the repository and every
 publication need the author's consent.

@@ -3254,7 +3254,7 @@
     },
     "vt_feature_manager_unsupported": {
       "title": "Versatile Thermostat is too old for the plugin",
-      "description": "The plugin cannot get the rooms from it, so control stays off. Update Versatile Thermostat to {version} or newer (the plugin is tested with VT 10.6.5)."
+      "description": "The plugin cannot get the rooms from it, so control stays off. Update Versatile Thermostat to {version} or newer (the plugin is tested with VT 12.0.0)."
     },
     "vt_reload_once": {
       "title": "Reload Versatile Thermostat once",
