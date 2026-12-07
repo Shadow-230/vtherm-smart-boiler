@@ -367,6 +367,9 @@ describe("the Burner tab over a range", () => {
     const shown = drawn(burner.render());
     expect(shown).toContain("a burn cut by the time shown has no true length");
     expect(shown).toContain("Heating starts: 2 · complete heating burns: 1 · burns shown: 4.");
+    // The lengths: the one complete heating burn (10 min), not the two cut ones — said apart.
+    expect(shown).toContain("Heating burns cut by the time shown, left out as their length is not known: 2.");
+    expect(shown).not.toContain("short (under");
     // A window the plugin worked out: its own counts.
     const { burner: window } = burnerWith(() => WINDOW_ANSWER, YESTERDAY);
     await window.fetchBurns();

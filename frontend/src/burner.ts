@@ -65,9 +65,22 @@ export function veryShortShare(entity: HassEntity | undefined): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
-/** How long the heating burns lasted, in buckets of minutes; the monitor's short-burn length
- * always an edge, so a bucket is short or not. Hot water and burns of unknown kind are left out,
- * as the monitor counts heating burns apart. */
+/** A burn with both its ends seen: the only kind with a true length. One running as the time
+ * shown began, or still running, is cut by it (the owner's decision 2 of 2026-12-07). */
+export function complete(burn: BurnInfo): boolean {
+  return burn.start_seen && burn.end_seen;
+}
+
+/** The heating burns cut by the time shown: drawn on the timeline, left out of the lengths. */
+export function cutHeating(burns: BurnInfo[]): number {
+  return burns.filter((burn) => burn.kind === "ch" && !complete(burn)).length;
+}
+
+/** How long the complete heating burns lasted, in buckets of minutes; the monitor's short-burn
+ * length always an edge, so a bucket is short or not. Hot water and burns of unknown kind are
+ * left out, as the monitor counts heating burns apart; so is a burn cut by the time shown, whose
+ * part in it would pass for a short burn — the tiles leave it out too, and the two must agree
+ * (the owner, 2026-12-07: "Short burns —" beside "3 short"). */
 export function histogram(burns: BurnInfo[], shortMin: number): Bucket[] {
   const edges = [...new Set([...EDGES, shortMin])].filter((e) => e >= 0).sort((a, b) => a - b);
   const buckets: Bucket[] = edges.map((from, i) => ({
@@ -77,7 +90,7 @@ export function histogram(burns: BurnInfo[], shortMin: number): Bucket[] {
     short: from < shortMin,
   }));
   for (const burn of burns) {
-    if (burn.kind !== "ch") continue;
+    if (burn.kind !== "ch" || !complete(burn)) continue;
     const minutes = (burn.end - burn.start) / 60;
     const bucket = buckets.find((b) => minutes >= b.from && minutes < b.to);
     if (bucket) bucket.count += 1;
@@ -102,7 +115,7 @@ export function tileBasis(answer: BurnsAnswer, shown: number): TileBasis {
   const heating = answer.burns.filter((burn) => burn.kind === "ch");
   return {
     starts: heating.filter((burn) => burn.start_seen).length,
-    complete: heating.filter((burn) => burn.start_seen && burn.end_seen).length,
+    complete: heating.filter(complete).length,
     shown,
   };
 }

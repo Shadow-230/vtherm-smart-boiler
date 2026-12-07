@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayFigures, histogram, minutesOf, recentBurns, tileBasis, veryShortShare, type BurnInfo } from "./burner";
+import { cutHeating, dayFigures, histogram, minutesOf, recentBurns, tileBasis, veryShortShare, type BurnInfo } from "./burner";
 import { daysIn } from "./range";
 
 const burn = (start: number, minutes: number, kind: BurnInfo["kind"] = "ch"): BurnInfo => ({
@@ -55,6 +55,22 @@ describe("what the tiles count (the owner's decision 2 of 2026-12-07)", () => {
 
   it("counts none without a burn", () => {
     expect(tileBasis({ at: 86400, burns: [] }, 0)).toEqual({ starts: 0, complete: 0, shown: 0 });
+  });
+
+  it("gives the lengths of complete heating burns only, as the tiles do, and counts the cut ones apart", () => {
+    // Three heating burns cut by the time shown — each under 3 min of it — and none complete: the
+    // tiles say "—", and the lengths must not say "3 short" beside them (the owner, 2026-12-07).
+    const cutOnly = [cut(0, 2, { start_seen: false }), cut(500, 1, { start_seen: false, end_seen: false }), cut(80000, 2, { end_seen: false })];
+    expect(histogram(cutOnly, 5).every((b) => b.count === 0)).toBe(true);
+    expect(cutHeating(cutOnly)).toBe(3);
+    expect(tileBasis({ at: 86400, burns: cutOnly }, 3).complete).toBe(0);
+    // Complete burns counted, cut ones and other kinds not; a cut hot-water burn is not a heating one.
+    const mixed = [...cutOnly, burn(1000, 2), burn(2000, 12), cut(3000, 1, { kind: "dhw", end_seen: false }), burn(4000, 1, "unknown")];
+    const buckets = histogram(mixed, 5);
+    expect(buckets.reduce((n, b) => n + b.count, 0)).toBe(2);
+    expect(buckets.filter((b) => b.short).reduce((n, b) => n + b.count, 0)).toBe(1);
+    expect(cutHeating(mixed)).toBe(3);
+    expect(cutHeating([])).toBe(0);
   });
 });
 

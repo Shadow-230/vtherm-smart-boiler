@@ -23,8 +23,8 @@ are GitHub pre-releases.
 - **The plugin in the VTherm Dashboard, where it is installed.** VT's own dashboard — since VT 11
   the place where VT is set up — now shows the plugin by itself; nothing to set up. On its
   Overview: first **Boiler: alarms and warnings** — a summary, the alarms above the warnings,
-  each with **Why?**, and six check points —, then **Boiler now** — the installation's drawing
-  beside what the boiler does now, its water, outdoors and the rooms calling, and each circuit
+  each with **Why?**, and six check points —, then **Boiler now** — the installation's drawing,
+  large enough for its words to read, beside what the boiler does now, its water, outdoors and the rooms calling, and each circuit
   with its rooms — and the last 24 h. A **Boiler** tab holds the Boiler page's views — Overview with its time range, Burner,
   Use, Analyses, Journal, Status and alarms — and the settings. Each VT thermostat gets **This
   room and the boiler**; a room VT's central boiler does not count gets one grey line saying how
@@ -129,6 +129,11 @@ are GitHub pre-releases.
 
 ### Fixed
 
+- **The Burner tab's lengths and its tiles agree on short burns.** The chart of how long the
+  heating burns lasted, and its "short" mark, counted a burn cut by the start or the end of the
+  time shown, whose part in it passes for a short burn — "3 short" beside a "Short burns —" tile
+  that counts complete burns only. The chart now counts complete burns only too, and says how
+  many cut burns it left out.
 - **The Journal's hours stay inside its lanes.** A label of the time axis whose hour fell near
   either end of the time shown — 18:00 a few minutes after 18:00, say — stuck out past the card.
   Each label now moves inward near the ends, so none leaves the lanes, whatever the hour.
