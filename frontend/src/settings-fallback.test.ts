@@ -29,7 +29,7 @@ const VIEW: SettingsView = {
           step_id: "gas_power",
           title: "Gas and power",
           description: "",
-          fields: [{ name: "boiler_min_power", label: "Lowest output", helper: "", selector: { number: {} } }],
+          fields: [{ name: "boiler_min_power", label: "Lowest output", helper: "Its smallest flame.", selector: { number: {} } }],
           values: { boiler_min_power: 3 },
           errors: {},
           error_texts: {},
@@ -67,5 +67,13 @@ describe("the settings without Home Assistant's fields", () => {
     expect(root.querySelector("ha-selector")).toBeNull();
     expect(root.querySelector('[data-action="save"]')).toBeNull();
     expect(root.querySelector('[data-field="boiler_min_power"]')?.textContent).toContain("3");
+    // The notice in a card of its own, as every block of the settings — never against the edge
+    // (the owner, 2026-12-07); each field's label, value and description together.
+    const notice = root.querySelector(".note.warning") as HTMLElement;
+    expect(notice.className).toBe("card banner note warning");
+    const blocks = [...root.children].filter((child) => child.localName !== "style");
+    expect(blocks.filter((block) => !block.classList.contains("card"))).toEqual([]);
+    const shown = root.querySelector('[data-field="boiler_min_power"] .readonly') as HTMLElement;
+    expect([...shown.children].map((part) => part.className)).toEqual(["label", "value", "helper"]);
   });
 });
