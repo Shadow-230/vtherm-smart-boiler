@@ -1617,7 +1617,7 @@ zewnętrznej do sezonu odniesienia.
 | Czekanie 60 s na odtworzenie życzenia (od I11 przywraca je start wtyczki) | sterowanie (V3) | tymczasowe, K4 (powód do potwierdzenia) |
 | Limit czasu zapisu 10 s; krok sterowania liczy najwyżej 60 s | sterowanie | tymczasowe, K4 (powód do potwierdzenia) |
 | Próg „dolej wody” przyjmowany w granicach 0.1–2.0 bar | opcje (Y1) | tymczasowe, K4 (powód do potwierdzenia) |
-| Najstarszy VT 10.6.5, porównywany jako 10.6.4 — tak podaje jego manifest (testowany jest 10.6.5) | `vtherm_link.py` | postanowione 2026-11-25 (I12.6); podnoszone, gdy potrzebna jest zmiana w VT |
+| Najstarszy VT 10.6.5, porównywany jako 10.6.4 — tak podaje jego manifest (testowany jest najnowszy, 12.0.0) | `vtherm_link.py` | postanowione 2026-11-25 (I12.6); podnoszone, gdy potrzebna jest zmiana w VT |
 | Uruchomiony termostat, którego VT nie przekazał w ciągu 15 min: zgłoszenie naprawy „przeładuj VT” | `feature_manager.py` | tymczasowe, K4 (powód do potwierdzenia) |
 | Dzień się liczy, gdy 90 % jest znane; jego stopniodni wymagają 80 % | monitor (Y2) | tymczasowe, K4 (powód do potwierdzenia) |
 | Sugestia najniższej temperatury wody nigdy powyżej 50 °C | monitor (X6) | tymczasowe, K4 (powód do potwierdzenia) |
@@ -1915,8 +1915,9 @@ było ogrzewanie.
       encji pogody.
   13. Klasa 3 wchodzi do 0.2.2 bez minimalnych czasów i bez limitu przełączeń; przeciwdziałanie
       cyklowaniu w 0.3 do rozstrzygnięcia wobec zasady 12.
-  14. CI pobiera VT 10.6.5 (10.5.1 do 2026-11-25, 10.4.0 do 2026-10-13) i SmartPI 0.4.0 z ich tagów
-      na serwerach GitHuba.
+  14. CI pobiera najnowsze VT i SmartPI, 12.0.0 i 1.0.2 (reguła właściciela z 2026-12-07: zawsze
+      najnowsze; VT 10.6.5 do tego dnia, 10.5.1 do 2026-11-25, 10.4.0 do 2026-10-13; SmartPI 0.4.0
+      do tego dnia), po commitach ich wydań na serwerach GitHuba.
   15. J4 wywołuje nagły restart i utratę łączności tylko w kontenerze testowym.
   16. Pierwsza opublikowana wersja po niezależnym sprawdzeniu i przy K4; zawartość przy K5.
   Do tego: reguła braku danych, ochrona kotła na podstawie jego własnej usterki, bezpieczne oddanie
@@ -1991,5 +1992,5 @@ wersja zostanie opublikowana pierwsza, rozstrzyga się po niezależnym sprawdzen
 czy repozytorium zawiera `CLAUDE.md`, plany i przeglądy, a więc czy startuje z czystą historią, przy
 K5. HACS instaluje tylko z publicznych repozytoriów, więc repozytorium jest publiczne od pierwszej
 wersji wstępnej. Wtyczka wymaga Home Assistanta 2026.10.4 lub nowszego: wymaga go najnowszy VT
-(10.6.5), a wtyczka jest na nim testowana (użytkownik, 2026-11-17). Zgłoszenie do domyślnej listy HACS i do listy wtyczek VT później (przegląd HACS trwa
+(12.0.0, wcześniej 10.6.5), a wtyczka jest na nim testowana (użytkownik, 2026-11-17). Zgłoszenie do domyślnej listy HACS i do listy wtyczek VT później (przegląd HACS trwa
 miesiące). Utworzenie repozytorium i każda publikacja wymagają zgody autora.

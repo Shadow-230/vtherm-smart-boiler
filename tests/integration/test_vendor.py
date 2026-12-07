@@ -25,10 +25,11 @@ from .harness import FakeBoiler
 pytestmark = [requires_vendor, pytest.mark.usefixtures("enable_custom_integrations")]
 
 
-# The pinned VT is 10.6.5 (I12.6), whose manifest says 10.6.4 (the tag's ``manifest.json``).
+# The pinned VT is the newest release, 12.0.0 (the owner's rule of 2026-12-07: always the newest;
+# 10.6.5 before, I12.6), whose manifest says 12.0.0.
 async def test_vendored_integration_loads(hass: HomeAssistant) -> None:
     integration = await async_get_integration(hass, "versatile_thermostat")
-    version = "10.6.4"
+    version = "12.0.0"
     # CI's early warning runs the newest releases instead of the pinned ones (VENDOR_VERSIONS_PINNED
     # "0"): there only the loading is checked.
     if os.environ.get("VENDOR_VERSIONS_PINNED", "1") != "0":
@@ -124,7 +125,8 @@ async def heat_to(hass: HomeAssistant, target: float, zone: str = LIVING) -> Non
 async def test_at_start_a_real_vt_thermostat_is_read_through_the_plugins_manager(
     hass: HomeAssistant,
 ) -> None:
-    """P59: VT itself (the pinned 10.6.5; 10.5.1 until 2026-11-25, 10.4.0 until 2026-10-13), not a
+    """P59: VT itself (the pinned 12.0.0; 10.6.5 until 2026-12-07, 10.5.1 until 2026-11-25,
+    10.4.0 until 2026-10-13), not a
     state standing in for it, through Home Assistant's start (VT starts its thermostats once Home
     Assistant has started): VT hands the thermostat to the plugin's feature manager, and the
     plugin reads the room temperature, target, heating mode and duty cycle of an over_switch
@@ -155,12 +157,14 @@ async def test_at_start_a_real_vt_thermostat_is_read_through_the_plugins_manager
     assert "smart_boiler" not in hass.states.get(LIVING).attributes
 
 
-async def test_a_vt_thermostat_already_running_is_handed_over_after_vt_reloads(
+async def test_a_vt_thermostat_already_running_is_handed_over_when_the_plugin_registers(
     hass: HomeAssistant,
 ) -> None:
-    """A thermostat that started before the plugin registered does not ask again: VT hands it
-    to the plugin's feature manager at its next reload — what the plugin's repair issue asks
-    for."""
+    """A thermostat that started before the plugin registered: VT 12.0.0 attaches the plugin's
+    feature manager to it at once (``VersatileThermostatAPI.register_feature_manager`` starts the
+    new managers of the thermostats already running), so no reload of VT is needed — before 12.0.0
+    VT handed it over only at its next reload, what the plugin's repair issue asks for. After a
+    reload of the thermostat it is handed over again."""
     from custom_components.vtherm_smart_boiler.vtherm_link import vt_thermostat as handed_over
 
     entry = await room_and_boiler(hass)
@@ -169,7 +173,8 @@ async def test_a_vt_thermostat_already_running_is_handed_over_after_vt_reloads(
     await setup(hass, entry)
     await heat_to(hass, 21.0)
     await entry.runtime_data.async_refresh()
-    assert handed_over(hass, LIVING) is None
+    assert handed_over(hass, LIVING) is not None
+    assert entry.runtime_data.link.rooms() == [LIVING]
     assert await hass.config_entries.async_reload(thermostat.entry_id)
     await hass.async_block_till_done()
     await heat_to(hass, 21.0)
@@ -269,7 +274,8 @@ class Shown:
 async def test_what_a_vt_zone_shows_before_its_start_during_a_reload_and_after(
     hass: HomeAssistant,
 ) -> None:
-    """Decision 3's rules are written against this (VT 10.4.0, 10.5.1 and the pinned 10.6.5 alike,
+    """Decision 3's rules are written against this (VT 10.4.0, 10.5.1, 10.6.5 and the pinned
+    12.0.0 alike,
     over_switch and over_climate), with the plugin's manager registered (I12.7: a zone is
     started from VT's first ``refresh_state`` on it, which VT calls only once the thermostat is
     ready):
@@ -364,7 +370,11 @@ async def test_what_a_vt_zone_shows_before_its_start_during_a_reload_and_after(
         assert all(s.state == "off" and not s.started for s in before)
         assert (before[0].is_ready, before[0].specific_states) == ("absent", False)
         assert all(s.is_ready is False and s.specific_states for s in before[1:])
-        assert len(before) > 1, entity_id  # an underlying device reported: not ready yet
+        if entity_id == LIVING:
+            # Its valve reported: not ready yet. VT 12.0.0 no longer follows an over_climate's
+            # underlying before its start (its "Follow underlying temp change" left the core), so
+            # the office shows its placeholder alone until it starts.
+            assert len(before) > 1, entity_id
         after = shown("after_start", entity_id)
         assert after
         assert all(s.is_ready is True and s.specific_states and s.started for s in after)
@@ -390,9 +400,10 @@ async def test_a_vt_thermostat_whose_devices_never_report_stays_unknown(
 ) -> None:
     """Check C's F1 (SB-02): the devices' integration never sets up after a restart — Home
     Assistant shows their entities restored "unavailable", and no state event ever comes. VT
-    (10.4.0 to the pinned 10.6.5) keeps its placeholder "off", with neither ``is_ready`` nor
+    (10.4.0 to the pinned 12.0.0) keeps its placeholder "off", with neither ``is_ready`` nor
     ``specific_states``, for good — through 30 minutes of its cycles and room readings; the
-    over_climate thermostat shows "off" with ``is_ready`` false. VT hands both to the plugin's
+    over_climate thermostat shows "off", with ``is_ready`` false before VT 12.0.0 and, since it
+    no longer follows an over_climate's underlying, without it. VT hands both to the plugin's
     manager but never calls its ``refresh_state`` (I12.7): the plugin reads each as unknown after
     the recognition period too, never as the user's "off": demand is unknown, not "no"."""
     from custom_components.vtherm_smart_boiler.core.demand import boiler_demand
@@ -423,7 +434,8 @@ async def test_a_vt_thermostat_whose_devices_never_report_stays_unknown(
     assert living.state == "off"
     assert "is_ready" not in living.attributes
     assert "specific_states" not in living.attributes
-    assert (office.state, office.attributes.get("is_ready")) == ("off", False)
+    assert office.state == "off"
+    assert office.attributes.get("is_ready") is not True  # VT 12.0.0: absent
     link = VThermLink(hass)
     for state in (living, office):
         assert handed_over(hass, state.entity_id) is not None
@@ -651,7 +663,8 @@ async def test_vt_power_shedding_removes_demand(hass: HomeAssistant, freezer: An
 async def test_vts_power_hook_gives_the_applied_duty_of_an_over_switch_zone(
     hass: HomeAssistant, freezer: Any
 ) -> None:
-    """I12.7 against the pinned VT (10.6.5): VT calls the plugin's manager's power hook
+    """I12.7 against the pinned VT (12.0.0; read in 10.6.5): VT calls the plugin's manager's
+    power hook
     ``async_on_underlying_power`` at each cycle start of an over_switch thermostat (its manager
     is configured), and the zone's duty is the share VT applied — not what TPI asked: a request
     shorter than VT's minimal activation delay is applied as 0. Never through VT's
@@ -676,7 +689,8 @@ async def test_vts_power_hook_gives_the_applied_duty_of_an_over_switch_zone(
 
 
 async def test_entry_infos_carry_a_thermostats_own_settings(hass: HomeAssistant) -> None:
-    """I12.7 against the pinned VT (10.6.5): the ``entry_infos`` of the thermostat VT hands the
+    """I12.7 against the pinned VT (12.0.0; read in 10.6.5): the ``entry_infos`` of the
+    thermostat VT hands the
     plugin's manager carry its type, cycle, devices and whether VT's central boiler counts it
     (VT 10.6.5 ``const.py``: ``thermostat_type``, ``cycle_min``, ``underlying_entity_ids``,
     ``used_by_controls_central_boiler``) — what the short-cycle notice and the relay and
@@ -729,7 +743,8 @@ def vt_central_with_boiler(helper: str = VT_HELPER) -> MockConfigEntry:
 async def test_a_real_vts_central_boiler_reaches_the_plugin_through_its_thermostats(
     hass: HomeAssistant, freezer: Any
 ) -> None:
-    """I12 against the pinned VT (10.6.5): VT's central boiler settings reach the plugin in the
+    """I12 against the pinned VT (12.0.0; read in 10.6.5): VT's central boiler settings reach
+    the plugin in the
     ``entry_infos`` of the thermostat VT hands its feature manager — its commands, which switch
     the helper; and VT's central boiler switches the helper on while the room calls, firing its
     event, which the plugin reads. Unticked in VT (VT reloads everything), the thermostat VT

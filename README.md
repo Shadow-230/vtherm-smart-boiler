@@ -81,8 +81,8 @@ valves or heat pumps, and it sends no data outside your Home Assistant.
 
 | Requirement | Version |
 |---|---|
-| Home Assistant | 2026.10.4 or later — the newest VT (10.6.5) needs it |
-| Versatile Thermostat | 10.6.5 or later (it shows itself as 10.6.4 in Home Assistant); with an older VT the plugin does not control the boiler. VT 10.6.5 needs Home Assistant 2026.10.4 and `vtherm_api` 0.9.0 |
+| Home Assistant | 2026.10.4 or later — the newest VT (12.0.0) needs it |
+| Versatile Thermostat | 10.6.5 or later (it shows itself as 10.6.4 in Home Assistant); with an older VT the plugin does not control the boiler. The plugin is tested on the newest VT, now 12.0.0, which needs Home Assistant 2026.10.4 and `vtherm_api` 0.14.1 |
 | `vtherm_api` | 0.9.0 or later, installed with VT and the plugin |
 | SmartPI, Auto-TPI | optional; any VT zone algorithm works |
 

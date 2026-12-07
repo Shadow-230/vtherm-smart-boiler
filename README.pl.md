@@ -84,8 +84,8 @@ steruje zaworami ani pompami ciepła i nie wysyła żadnych danych poza twój Ho
 
 | Wymaganie | Wersja |
 |---|---|
-| Home Assistant | 2026.10.4 lub nowszy — wymaga go najnowszy VT (10.6.5) |
-| Versatile Thermostat | 10.6.5 lub nowszy (w Home Assistancie przedstawia się jako 10.6.4); ze starszym VT wtyczka nie steruje kotłem. VT 10.6.5 wymaga Home Assistanta 2026.10.4 i `vtherm_api` 0.9.0 |
+| Home Assistant | 2026.10.4 lub nowszy — wymaga go najnowszy VT (12.0.0) |
+| Versatile Thermostat | 10.6.5 lub nowszy (w Home Assistancie przedstawia się jako 10.6.4); ze starszym VT wtyczka nie steruje kotłem. Wtyczka jest testowana na najnowszym VT, teraz 12.0.0, który wymaga Home Assistanta 2026.10.4 i `vtherm_api` 0.14.1 |
 | `vtherm_api` | 0.9.0 lub nowsza, instalowana z VT i wtyczką |
 | SmartPI, Auto-TPI | opcjonalne; działa każdy algorytm stref VT |
 

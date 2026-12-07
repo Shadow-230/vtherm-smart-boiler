@@ -120,7 +120,10 @@ HELPER_OFF = frozenset({("input_boolean", "turn_off"), ("homeassistant", "turn_o
 # up (``feature_manager``). Older VT: no registration, control blocked (``vt_too_old``).
 VT_OLDEST = "10.6.4"
 VT_OLDEST_SHOWN = "10.6.5"
-VT_TESTED = "10.6.5"  # the VT version the plugin is tested with (10.5.1 until 2026-11-25)
+# The VT version the plugin is tested with: the newest release (the owner's rule of 2026-12-07;
+# 10.6.5 until then, 10.5.1 until 2026-11-25). The oldest supported stays 10.6.5 (the owner, the
+# same day).
+VT_TESTED = "12.0.0"
 HVAC_OFF_REASON = "hvac_off_reason"  # a member ``vtherm_api`` declares (0.9.0 ``interfaces.py``)
 WINDOW_DETECTION = "hvac_off_window_detection"  # VT holds the zone off for a window (``const.py``)
 # VT holds the zone off by its central mode — "Stopped", or one it cannot follow — and clears the

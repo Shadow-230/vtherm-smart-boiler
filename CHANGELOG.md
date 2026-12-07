@@ -79,6 +79,10 @@ are GitHub pre-releases.
 
 ### Changed
 
+- **Tested on the newest Versatile Thermostat, 12.0.0.** The plugin's tests now run on the newest
+  releases of VT, SmartPI and `vtherm_api`, and move to each new one. On VT 12.0.0 a thermostat
+  already running joins the plugin at once, without the reload of VT the plugin used to ask for.
+  The plugin still runs with VT 10.6.5 or later.
 - **VT's "Stopped" ends heating at once.** Control follows VT's "off" after 2 minutes, to ride
   out the moment VT turns its central boiler off between two rooms' cycles. VT's central mode
   "Stopped" is no such moment: where VT holds every room off by its central mode, heating now

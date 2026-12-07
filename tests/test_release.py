@@ -28,8 +28,8 @@ ROOT = Path(__file__).resolve().parents[1]
 COMPONENT = ROOT / "custom_components/vtherm_smart_boiler"
 TRANSLATIONS = sorted((COMPONENT / "translations").glob("*.json"))
 RELEASE = "0.2.3-beta.5"  # the fifth beta (the owner, 2026-12-06); K7 moves it
-# The newest VT (10.6.5) needs Home Assistant 2026.10.4 (its hacs.json): the plugin's minimum
-# follows it (the user, 2026-11-17; 2026.9.0 from 2026-09-25).
+# The newest VT (12.0.0, as 10.6.5 before) needs Home Assistant 2026.10.4 (its hacs.json): the
+# plugin's minimum follows it (the user, 2026-11-17; 2026.9.0 from 2026-09-25).
 MIN_HOME_ASSISTANT = "2026.10.4"
 
 
@@ -118,7 +118,8 @@ def test_session_summaries_are_ignored() -> None:
 
 
 def test_requires_the_vtherm_api_its_contract_was_checked_on() -> None:
-    assert MANIFEST["requirements"] == ["vtherm_api>=0.9.0"]  # VT 10.6.5's own floor
+    # VT 10.6.5's own floor: the plugin still runs with it; the newest VT needs 0.14.1, above it.
+    assert MANIFEST["requirements"] == ["vtherm_api>=0.9.0"]
 
 
 def test_manifest_links_to_the_repository() -> None:
