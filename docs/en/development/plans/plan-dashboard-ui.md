@@ -42,14 +42,14 @@ The test session's notes (2026-12-07, the owner's screenshots):
 
 | Step | What | Proof |
 |---|---|---|
-| **U1** | **F33**: no read-only property any host may set — the widgets' getter renamed; every contribution's element accepts the host's whole props | the host-faithful mount test (T1) failed before, passes after |
-| **U2** | **Content**: the starts' empty text its own; the Burner tab's tiles say what they count (decision 2); a circuit shown by its name, or by what it is | each text in EN and PL; the tiles with complete and cut burns |
-| **U3** | **One range picker** (decision 1) on the Overview, the Burner tab and the Journal | the presets of each view; the Journal's 14 days |
-| **U4** | **The Boiler page's views** (shared with the dashboard): the schematic compact — sized to its content and growing with the circuits, not the width; a compact variant for the dashboard's widget; Status and alarms in a grid without gaps, its table within its card; the Overview's tiles filling their row; VT's thresholds tile aligned; Settings framed, descriptions wrapped; compact empty states for Analyses and Use | T3's layout checks at 1280 and 390 px |
-| **U5** | **In the dashboard**: each widget a card as the dashboard's own tiles are, its size fit to its content; the tab placed before "VT add-ons" (decision 3) | T2 in the real dashboard 0.3.1 |
-| **U6** | **The real dashboard, locally** (decision 4): `scripts/bootstrap_dashboard.sh` fetches the release zip, checks its SHA-256, unpacks it into `.tools/vtherm_dashboard/0.3.1/`; a harness page runs its frontend with a fake Home Assistant and the plugin's modules | the harness shows the dashboard's Overview with the plugin's widgets |
+| **U1** ✅ | **F33**: no read-only property any host may set — the widgets' getter renamed; every contribution's element accepts the host's whole props | the host-faithful mount test (T1) failed before, passes after |
+| **U2** ✅ | **Content**: the starts' empty text its own; the Burner tab's tiles say what they count (decision 2); a circuit shown by its name, or by what it is | each text in EN and PL; the tiles with complete and cut burns |
+| **U3** ✅ | **One range picker** (decision 1) on the Overview, the Burner tab and the Journal | the presets of each view; the Journal's 14 days |
+| **U4** ✅ | **The Boiler page's views** (shared with the dashboard): the schematic compact — sized to its content and growing with the circuits, not the width; a compact variant for the dashboard's widget; Status and alarms in a grid without gaps, its table within its card; the Overview's tiles filling their row; VT's thresholds tile aligned; Settings framed, descriptions wrapped; compact empty states for Analyses and Use | T3's layout checks at 1280 and 390 px |
+| **U5** ✅ | **In the dashboard**: each widget a card as the dashboard's own tiles are, its size fit to its content; the tab placed before "VT add-ons" (decision 3) | T2 in the real dashboard 0.3.1 |
+| **U6** ✅ | **The real dashboard, locally** (decision 4): `scripts/bootstrap_dashboard.sh` fetches the release zip, checks its SHA-256, unpacks it into `.tools/vtherm_dashboard/0.3.1/`; a harness page runs its frontend with a fake Home Assistant and the plugin's modules | the harness shows the dashboard's Overview with the plugin's widgets |
 | **U7** | **The tests** (below), in `npm` scripts and CI | each runs green; each fails on the defect it guards |
-| **U8** | The user guide (EN, PL) where it shows the page and the dashboard; the test layers in `docs/en/development/plan.md` (EN, PL); the changelog under `[Unreleased]` | — |
+| **U8** ✅ | The user guide (EN, PL) where it shows the page and the dashboard; the test layers in `docs/en/development/plan.md` (EN, PL); the changelog under `[Unreleased]` | — |
 
 ## The automated tests
 
@@ -61,8 +61,9 @@ The test session's notes (2026-12-07, the owner's screenshots):
 | **T4 — the bench** | the same views in the real Home Assistant with the real dashboard, at both widths, compared with the Boiler page, shown to the owner | the test session, for every version that touches the dashboard |
 
 T2 and T3 are browser tests: CI runs them with the Chromium Playwright pins (`frontend/package.json`).
-A fake Home Assistant cannot draw Home Assistant's own elements (`ha-card`, `ha-selector`); where
-the dashboard falls back to its own look, T2 checks that, and T4 the rest.
+A fake Home Assistant cannot draw Home Assistant's own elements (`ha-card`, `ha-selector`): T2
+defines plain stand-ins for them (`frontend/e2e/harness/ha-stand-ins.js`), so the dashboard and the
+plugin take the paths they take in Home Assistant; Home Assistant's own look is T4's.
 
 ## Order
 

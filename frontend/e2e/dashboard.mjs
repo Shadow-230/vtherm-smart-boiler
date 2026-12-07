@@ -6,9 +6,9 @@
 // (checks.mjs), and the plugin's tab before "VT add-ons" (U5); a screenshot of each into
 // .tmp/screenshots/dashboard/.
 //
-// What a fake Home Assistant cannot draw — Home Assistant's own elements (`ha-card`,
-// `ha-selector`, `ha-button` …) — the dashboard and the plugin draw with their fallbacks here:
-// those are checked; Home Assistant's own look is T4's, on the bench.
+// Home Assistant's own elements (`ha-card`, `ha-selector`, `ha-button` …) are stand-ins here
+// (harness/ha-stand-ins.js), so the dashboard and the plugin take the paths they take in Home
+// Assistant; Home Assistant's own look is T4's, on the bench.
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { checkLayout, fit, open, report, screenshot, WIDTHS } from "./browser.mjs";

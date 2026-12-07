@@ -59,6 +59,20 @@ page and its commands. Each gets tests for wrong input (type, range, unit, NaN),
 control is involved, the test checks the result at the boiler: nothing wrong is written, a blocker
 or a hand-back comes where needed, the message is clear, nothing crashes.
 
+The Boiler page and the plugin's parts in the VTherm Dashboard have tests of their own, in
+`frontend/` (`docs/en/development/plans/plan-dashboard-ui.md`, "The automated tests"):
+
+- unit tests (`npm test`, vitest), among them each part the dashboard shows, mounted the way the
+  dashboard 0.3.1 mounts it, with all it passes (T1);
+- browser tests (`npm run e2e`, Playwright, headless Chromium): the Boiler page's views (T3) and
+  the plugin in the real VTherm Dashboard 0.3.1 — its released frontend, fetched by
+  `scripts/bootstrap_dashboard.sh` and checked against its SHA-256 — with a stand-in Home
+  Assistant whose data come from the plugin's own commands (T2). Each view at 1280 and 390 px:
+  nothing the dashboard cannot show, no error, layout checks (cards of a row as tall as each other,
+  nothing wider than its card, no text cut, the margins, the schematic's size), a screenshot;
+- on the test HA, the same views in the real dashboard, shown to the owner (T4), for every
+  version that touches the dashboard.
+
 ## Releases
 
 0.1 is published with 0.2 — the first release, a beta: 0.2.3-beta.1, a GitHub pre-release (the
