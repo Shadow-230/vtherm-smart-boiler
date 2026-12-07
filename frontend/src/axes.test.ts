@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import burner from "./burner-view.ts?raw";
 import journal from "./journal-view.ts?raw";
 import modulation from "./modulation-card.ts?raw";
-import { tickStyle } from "./timeline";
+import { barStyle, MIN_BAR_PERCENT, tickStyle } from "./timeline";
 import timeline from "./timeline-card.ts?raw";
 
 const AXES = { burner, journal, modulation, timeline };
@@ -41,5 +41,42 @@ describe("the time axes' labels", () => {
         expect(start + label).toBeLessThanOrEqual(axis + 1e-9);
       }
     }
+  });
+});
+
+describe("the lanes' bars", () => {
+  /** A bar's start and end, % of the lane, from its style. */
+  function span(style: string): [number, number] {
+    const width = Number(/width: ([\d.]+)%/.exec(style)![1]);
+    const left = /left: ([\d.]+)%/.exec(style);
+    return left ? [Number(left[1]), Number(left[1]) + width] : [100 - width, 100];
+  }
+
+  it("are drawn by the one rule in every view with a lane", () => {
+    for (const [name, source] of Object.entries({ burner, journal, timeline })) {
+      expect(source, name).toContain("barStyle(");
+    }
+  });
+
+  it("stay within the lane: a burn begun just before its end, one running past either end, a tiny one", () => {
+    const [from, to] = [0, 86400];
+    for (const [a, b] of [
+      [86399, 86400], // begun a second before the end: at its least width, from the end back
+      [86000, 90000], // running past the end
+      [-600, 30], // running as the lane began
+      [43200, 43201], // a second long, in the middle
+      [-100, 90000], // over the whole lane
+      [86400, 86400], // at the very end
+    ]) {
+      const [start, end] = span(barStyle(a, b, from, to));
+      expect(start, `${a}-${b}`).toBeGreaterThanOrEqual(0);
+      expect(end, `${a}-${b}`).toBeLessThanOrEqual(100 + 1e-9);
+      expect(end - start).toBeGreaterThanOrEqual(MIN_BAR_PERCENT - 1e-9);
+    }
+    // At the end it is anchored there, so the style's least width in px grows inwards too.
+    expect(barStyle(86399, 86400, from, to)).toMatch(/^right: 0%/);
+    expect(barStyle(0, 60, from, to)).toMatch(/^left: 0\.000%/);
+    // A lane of no length draws nothing past its start.
+    expect(span(barStyle(5, 10, 10, 10))[0]).toBeGreaterThanOrEqual(0);
   });
 });

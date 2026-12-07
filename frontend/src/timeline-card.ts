@@ -20,6 +20,7 @@ import {
   temperatures,
   known,
   valueAt,
+  barStyle,
   tickStyle,
   type History,
   type Series,
@@ -213,7 +214,6 @@ export class SmartBoilerTimeline extends LitElement {
     const [low, high] = rangeOf([requested, flow, ret, dhw, dhwSetpoint].map(shownSeries));
     const path = (series: Series) => stepPath(shownSeries(series), from, to, low, high, W, H);
     const share = (t: number) => `${(((t - from) / (to - from)) * 100).toFixed(3)}%`;
-    const width = (a: number, b: number) => `${Math.max(0.25, ((b - a) / (to - from)) * 100).toFixed(3)}%`;
     const grid: string[] = [];
     for (let v = low; v <= high; v += 10) grid.push(`M0 ${(((high - v) / (high - low)) * H).toFixed(1)}H${W}`);
     const cursor = share(this.at ?? to);
@@ -259,7 +259,7 @@ export class SmartBoilerTimeline extends LitElement {
               </div>
               <div class="strip" role="img" aria-label=${`${name}: ${state}`}>
                 ${lane.stretches.map(
-                  ([a, b]) => html`<span class="burn" style="left: ${share(a)}; width: ${width(a, b)}"></span>`,
+                  ([a, b]) => html`<span class="burn" style=${barStyle(a, b, from, to)}></span>`,
                 )}
                 ${cursorShown ? html`<span class="cursor" style="left: ${cursor}"></span>` : nothing}
               </div>
