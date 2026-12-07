@@ -2618,6 +2618,11 @@ class SmartBoilerCoordinator(DataUpdateCoordinator[MonitorData]):
             return None
         return heating_starts(analysed.day.burns, now)
 
+    def window_hold(self, zone_id: str) -> WindowHold:
+        """VD5: a room's window as the critical zone's window rule saw it at the last look
+        (I12.10): open, closed while the room warms back, or neither."""
+        return self._windows.get(zone_id, WindowHold())
+
     def zones_call(
         self, picked: Mapping[str, str | None] | None, now: float
     ) -> tuple[VtThresholds, tuple[ZoneCallView, ...]]:

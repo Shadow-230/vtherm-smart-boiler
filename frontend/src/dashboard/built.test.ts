@@ -6,7 +6,7 @@ import built from "../../../custom_components/vtherm_smart_boiler/frontend/vther
 import page from "../../../custom_components/vtherm_smart_boiler/frontend/vtherm-smart-boiler-panel.js?raw";
 import { describe, expect, it } from "vitest";
 import { MAIN_MODULE } from "./start";
-import { OVERVIEW_PAGE_TAG, PLUGIN_ID } from "./tags";
+import { OVERVIEW_PAGE_TAG, PLUGIN_ID, ROOM_WIDGET_TAG } from "./tags";
 
 // What every copy of Lit sets on `globalThis` as it loads.
 const LIT_MARKS = ["litHtmlVersions", "reactiveElementVersions", "litElementVersions"];
@@ -28,8 +28,10 @@ describe("the dashboard's module", () => {
   it("names the page's module and the elements the page defines", () => {
     expect(built).toContain(MAIN_MODULE);
     expect(built).toContain(`"${PLUGIN_ID}"`);
-    expect(built).toContain(OVERVIEW_PAGE_TAG);
-    expect(page).toContain(OVERVIEW_PAGE_TAG);
+    for (const tag of [OVERVIEW_PAGE_TAG, ROOM_WIDGET_TAG]) {
+      expect(built).toContain(tag);
+      expect(page).toContain(tag);
+    }
   });
 
   it("stays small beside the page's", () => {

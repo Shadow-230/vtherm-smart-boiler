@@ -8,3 +8,7 @@ export const PLUGIN_ID = "vtherm_smart_boiler";
 
 /** The overview, as a page of the plugin's own tab (`dashboard-views.ts`). */
 export const OVERVIEW_PAGE_TAG = "vtherm-smart-boiler-dashboard-overview";
+
+/** The widget on each VT thermostat's overview, "This room and the boiler" (`dashboard-room.ts`,
+ * VD5). */
+export const ROOM_WIDGET_TAG = "vtherm-smart-boiler-dashboard-room";
