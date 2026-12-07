@@ -517,3 +517,13 @@ def test_l1_checks_the_cause_against_the_rooms_named(j4) -> None:
         (400, "water_too_cool", ()),
     ]
     assert run.cause_mismatches(right + wrong) == wrong
+
+
+def test_n11_runs_on_the_entity_instance(j4) -> None:
+    """L48: N11, EMS-ESP's boiler data over MQTT, is a mode of the entity instance, as N9."""
+    run, _vt_boiler = j4
+    module = importlib.import_module("ems_esp_mqtt")
+    assert run.SCENARIOS["N11"] is module.N11
+    assert run.scenario_roles("N11") == {"entity"}
+    with pytest.raises(RuntimeError, match="taken twice"):
+        module._register()

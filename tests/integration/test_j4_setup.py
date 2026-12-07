@@ -131,3 +131,32 @@ async def test_an_unknown_role_is_refused(setup_script: Any) -> None:
 
     with pytest.raises(ValueError, match="no role"):
         await setup_script.set_up(never, never, "boiler")
+
+
+async def test_the_setup_script_makes_the_mqtt_entry_on_the_bench_broker(
+    hass: HomeAssistant, hass_client: Any, setup_script: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """L48: Home Assistant's MQTT entry on the bench's broker (compose.yaml's ``mqtt``),
+    through MQTT's real config flow — only the connection to the broker, which runs on the test
+    LXC, stood in for. A second run makes nothing."""
+    from unittest.mock import AsyncMock
+
+    from homeassistant.components import mqtt
+    from homeassistant.components.mqtt import config_flow as mqtt_flow
+
+    tried: list[dict[str, Any]] = []
+
+    def connects(settings: dict[str, Any]) -> bool:
+        tried.append(dict(settings))
+        return True
+
+    monkeypatch.setattr(mqtt_flow, "try_connection", connects)
+    monkeypatch.setattr(mqtt, "async_setup_entry", AsyncMock(return_value=True))
+    rest = await _rest(hass, hass_client)
+    made = await setup_script.set_up_mqtt(rest)
+    assert made == ["MQTT: the broker mqtt:1883"]
+    (entry,) = hass.config_entries.async_entries("mqtt")
+    assert (entry.data["broker"], entry.data["port"]) == ("mqtt", 1883)
+    assert "username" not in entry.data
+    assert [(t["broker"], t["port"]) for t in tried] == [("mqtt", 1883)]
+    assert await setup_script.set_up_mqtt(rest) == []

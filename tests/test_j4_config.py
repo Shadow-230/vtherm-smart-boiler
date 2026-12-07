@@ -140,3 +140,71 @@ def test_the_starts_base_runs_the_boilers_own_water() -> None:
     before = _over_own(1.0, 5.0)
     assert min(before) > 1.0
     assert max(before) > 2.3
+
+
+# --- L48: EMS-ESP's boiler data on the bench's broker (N11) -------------------------------------
+
+
+def _n11():
+    """The runner's N11 module, read for its numbers only: its imports need the runner's
+    stand-in ``lib``, so the constants are taken from its source."""
+    import ast
+
+    tree = ast.parse((DEVENV / "j4" / "ems_esp_mqtt.py").read_text(encoding="utf-8"))
+    found: dict[str, object] = {}
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name):
+            try:
+                found[node.targets[0].id] = ast.literal_eval(node.value)
+            except ValueError:
+                continue
+    return found
+
+
+def test_only_the_entity_instance_reads_ems_esp_over_mqtt() -> None:
+    """The MQTT sensor N11 maps: on the entity instance alone, by the unique ID N11 finds it by,
+    on EMS-ESP's nested boiler data under the base the plugin's form suggests, reading the field
+    the plugin's device file names for the return — and nothing without it."""
+    from custom_components.vtherm_smart_boiler import device_template_loader as loader
+
+    assert [name for name in ROLES if "mqtt" in _load(name)] == ["entity"]
+    (sensor,) = _load("entity")["mqtt"]["sensor"]
+    n11 = _n11()
+    assert sensor["unique_id"] == n11["SENSOR_ID"]
+    assert sensor["state_topic"] == n11["TOPIC"] == "ems-esp/boiler_data"
+    template = yaml.safe_load((loader.FOLDER / "ems_esp.yaml").read_text(encoding="utf-8"))
+    (access,) = template["access"]
+    readings = access["readings"]
+    assert "boiler_data" in readings["listen"]["*"]
+    assert readings["fields"][n11["SIGNAL"]] == n11["FIELD"] == "rettemp"
+    assert "value_json.rettemp is defined else ''" in sensor["value_template"]
+    assert (sensor["device_class"], sensor["unit_of_measurement"]) == ("temperature", "°C")
+
+
+def test_the_runner_waits_as_the_plugin_earns_and_judges_a_limit() -> None:
+    from custom_components.vtherm_smart_boiler.const import TICK_SECONDS
+    from custom_components.vtherm_smart_boiler.core import freshness
+
+    n11 = _n11()
+    assert n11["HEARTBEATS_NEEDED"] == freshness.HEARTBEATS_NEEDED
+    assert n11["FRESHNESS_FLOOR_S"] == freshness.FRESHNESS_FLOOR_S
+    assert n11["LOOK_S"] == TICK_SECONDS
+
+
+def test_the_broker_runs_only_with_its_profile_and_inside_its_network() -> None:
+    """compose.yaml's broker: Eclipse Mosquitto 2.x pinned to its exact version, started only
+    with its profile — a deploy starts neither it nor its pull —, no port published, its name
+    the instance's, listening on 1883 for the instance's Home Assistant."""
+    import re
+
+    compose = yaml.safe_load((DEVENV / "compose.yaml").read_text(encoding="utf-8"))
+    mqtt = compose["services"]["mqtt"]
+    assert re.fullmatch(r"eclipse-mosquitto:2\.\d+\.\d+", mqtt["image"])
+    assert mqtt["profiles"] == ["mqtt"]
+    assert "ports" not in mqtt
+    assert mqtt["container_name"] == "${HA_CONTAINER:-ha-test}-mqtt"
+    script = mqtt["entrypoint"][-1]
+    assert "listener 1883" in script
+    assert "allow_anonymous true" in script
+    assert script.endswith("exec mosquitto -c /tmp/mosquitto.conf")
+    assert "profiles" not in compose["services"]["homeassistant"]
