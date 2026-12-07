@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { causeBars, degreeDaysGap, thresholdText, weekBand, weekGap, weekScale, type WeekUse } from "./use";
+import { causeBars, degreeDaysGap, thresholdText, weekBand, weekGap, weekLabelled, weekScale, type WeekUse } from "./use";
 
 describe("the change against yesterday", () => {
   it("lays the report's causes around zero, scaled to the largest", () => {
@@ -81,5 +81,14 @@ describe("the heating threshold on the degree-days tile", () => {
   it("has no text while the threshold is not known", () => {
     expect(thresholdText("unknown", "°C", "en")).toBeNull();
     expect(thresholdText(undefined, "°C", "en")).toBeNull();
+  });
+});
+
+describe("the weeks' dates under their bars", () => {
+  it("label every other week counting back from the newest, so two never stand side by side", () => {
+    const shown = (count: number) => Array.from({ length: count }, (_, i) => i).filter((i) => weekLabelled(i, count));
+    expect(shown(12)).toEqual([1, 3, 5, 7, 9, 11]);
+    expect(shown(5)).toEqual([0, 2, 4]);
+    expect(shown(1)).toEqual([0]);
   });
 });

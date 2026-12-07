@@ -147,7 +147,7 @@ export class DashboardView extends LitElement {
       color: var(--secondary-text-color);
     }
     .error {
-      color: var(--error-color);
+      color: var(--error-color, #db4437);
     }
   `;
 }

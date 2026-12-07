@@ -30,14 +30,14 @@ async function mounted<T extends HTMLElement & { updateComplete: Promise<boolean
 }
 
 describe("the installation's schematic, sized to what it holds", () => {
-  it("is at most 375 px high, 480 wide for one circuit and 750 for four; compact 275 high", () => {
-    expect(drawingSize(viewBoxOf(installation(1)))).toEqual({ width: 480, height: 375 });
-    expect(drawingSize(viewBoxOf(installation(4)))).toEqual({ width: 750, height: 375 });
+  it("is at most 300 px high, 384 wide for one circuit and 600 for four; compact 275 high", () => {
+    expect(drawingSize(viewBoxOf(installation(1)))).toEqual({ width: 384, height: 300 });
+    expect(drawingSize(viewBoxOf(installation(4)))).toEqual({ width: 600, height: 300 });
     expect(drawingSize(viewBoxOf(installation(1)), true)).toEqual({ width: 352, height: 275 });
     for (const n of [1, 2, 3, 4, 5]) {
       const page = drawingSize(viewBoxOf(installation(n)));
-      expect(page.height).toBeLessThanOrEqual(380);
-      expect(page.width).toBeLessThanOrEqual(n === 1 ? 500 : 760);
+      expect(page.height).toBeLessThanOrEqual(300);
+      expect(page.width).toBeLessThanOrEqual(n === 1 ? 400 : 600);
       expect(drawingSize(viewBoxOf(installation(n)), true).height).toBeLessThanOrEqual(280);
     }
     expect(COMPACT_SCALE).toBeLessThan(SCALE);
@@ -61,6 +61,10 @@ describe("the installation's schematic, sized to what it holds", () => {
     expect(css).toMatch(/\.drawing \{[^}]*container: sb-drawing \/ inline-size/);
     expect(css).toContain("calc(15.5 * var(--sb-u))");
     expect(css).not.toMatch(/\d(\.\d+)?cqw,/); // no word sized by the card's width any more
+    // The Boiler page's cards' inner spacing, on all four sides.
+    expect(css).toMatch(/\.card \{[^}]*padding: 16px;/);
+    // A narrow card's legend is compact, as the widget's is.
+    expect(css).toMatch(/@container sb-card \(max-width: 480px\) \{\s*\.legend \{[^}]*font-size: 11px/);
   });
 
   it("has a compact variant for the dashboard's Installation widget", async () => {
@@ -247,6 +251,27 @@ describe("Status and alarms", () => {
     expect(root.querySelector(".breaks tbody tr.crossover th")?.textContent).toBe("od\u00a00\u00a0°C do\u00a05\u00a0°C\u00a0◆");
     for (const th of root.querySelectorAll(".breaks thead th")) expect(th.textContent).not.toMatch(/\u00ad/);
     element.remove();
+  });
+});
+
+describe("Analyses", () => {
+  it("names each day of the starts by hour by its date alone where the card is narrow, never cut", async () => {
+    const { SmartBoilerAnalyses } = await import("./analyses-view");
+    const css = String(SmartBoilerAnalyses.styles);
+    expect(css).toMatch(/\.day \.short \{\s*display: none/);
+    expect(css).toMatch(/@container \(max-width: 600px\) \{[^@]*\.day \.long \{\s*display: none;\s*\}\s*\.day \.short \{\s*display: inline/);
+  });
+});
+
+describe("Use", () => {
+  it("lines up its weeks and its change against yesterday: side by side, equally tall", async () => {
+    const { SmartBoilerUse } = await import("./use-view");
+    const css = String(SmartBoilerUse.styles);
+    expect(css).toMatch(/\.row \{[^}]*flex-wrap: wrap/);
+    expect(css).toMatch(/\.row \{[^}]*align-items: stretch/);
+    // The newest week's value and date end at its bar's right side: never past the card's inset.
+    expect(css).toMatch(/\.bar-count \{[^}]*align-self: flex-end/);
+    expect(css).toMatch(/\.bar-labels span:last-child \{[^}]*justify-self: end/);
   });
 });
 

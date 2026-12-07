@@ -187,7 +187,7 @@ export function hotWaterOf(boiler: Installation["boiler"]): HotWater {
   return boiler.dhw === "storage" ? "tank" : boiler.dhw === "combi" ? "instant" : "none";
 }
 
-export function circuitKind(circuit: CircuitInfo): CircuitKind {
+export function circuitKind(circuit: Pick<CircuitInfo, "control">): CircuitKind {
   switch (circuit.control) {
     case "passive_fixed":
       return "fixed_valve";
@@ -198,6 +198,23 @@ export function circuitKind(circuit: CircuitInfo): CircuitKind {
     default:
       return "direct";
   }
+}
+
+/** A circuit as the user knows it (U2, the owner, 2026-12-07: "Circuit: 1"): its own name, else
+ * — named by its number in the settings ("1") — "Circuit 1" and how its water is made, in the
+ * settings' words for an unnamed circuit ("Circuit 1 · straight from the boiler"). Without its
+ * control (an older answer) "Circuit 1" alone. */
+export function circuitTitle(
+  name: string,
+  control: CircuitInfo["control"] | null | undefined,
+  t: (key: string, values?: Record<string, string>) => string,
+): string {
+  if (!/^\d+$/.test(name)) return name;
+  if (!control) return t("schematic.circuit_number", { number: name });
+  const kind = circuitKind({ control });
+  // A thermostatic valve's setting is the schematic's to show; here only what it is.
+  const fed = kind === "fixed_valve" ? t("schematic.fixed_valve", { value: "" }).trim() : t(`schematic.${kind}`);
+  return t("settings.circuit_unnamed", { number: name, kind: fed });
 }
 
 /** Whether a circuit has a pump of its own besides the boiler's (I15, decision 11; the owner,
