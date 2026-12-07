@@ -17,7 +17,7 @@
 <script type="module">
   const css = `
     :host { display: block; margin: 8px; }
-    section.card { box-sizing: border-box; width: 300px; padding: 8px; border: 1px solid #999; }
+    section.card { box-sizing: border-box; width: 300px; padding: 16px; border: 1px solid #999; }
     .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: start; width: 640px; }
     .grid section.card { width: auto; }
   `;
@@ -35,6 +35,13 @@
     scroll: `<section class="card"><div style="overflow-x: auto"><div style="width: 600px">a wide table</div></div></section>`,
     bottom: `<section class="card" style="height: 60px; overflow: hidden"><div style="height: 120px">taller than its card</div></section>`,
     schematic: `<section class="card" style="height: 600px">a drawing</section>`,
+    // Text and a framed control too close to the card's sides; a plain button measured by its
+    // words, which keep their distance.
+    margin: `<section class="card">
+        <p style="margin: 0 0 0 -12px">Too close on the left</p>
+        <div style="display: flex; justify-content: flex-end; margin-right: -10px"><button style="border: 1px solid #999">Too close on the right</button></div>
+        <div style="display: flex; justify-content: space-between"><button style="border: 0; background: none; padding: 0">fine</button><span>fine too</span></div>
+      </section>`,
   };
   for (const [name, html] of Object.entries(CASES)) {
     const tag = `vtherm-smart-boiler-${name}`;

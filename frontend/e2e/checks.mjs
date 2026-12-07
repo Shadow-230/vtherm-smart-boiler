@@ -8,6 +8,8 @@
 // - a card — one of the plugin's (`section.card`, `.card`, `ha-card`) or the dashboard's box
 //   around one of the plugin's widgets — holds everything inside it: nothing reaches past its
 //   sides, nothing is cut at its bottom;
+// - a card keeps its text and controls at least 16 px inside its left and right sides, as the
+//   Boiler page's own cards do;
 // - a box that cuts what does not fit cuts text only with an ellipsis, and no word is broken
 //   across two lines;
 // - a box scrolls sideways only on a narrow screen (a table on a phone);
@@ -133,6 +135,86 @@ export function layoutProblems(options) {
     holds(box, `the widget ${inside ? inside.el.localName : ""}`.trim());
   }
   for (const card of ourCards) holds(card, owner(card));
+
+  // A card keeps its text and controls at least INSIDE px within its sides, left and right — the
+  // inner spacing of the Boiler page's own cards (their padding), which the dashboard's own tiles
+  // keep too. Measured from the inner edge of the card's border; a text or a control shows where
+  // its box draws a background or a border, else where its words are; what a box cuts or scrolls
+  // away is not seen, so only its visible part counts.
+  const INSIDE = 16;
+  const FIELDS = ["input", "select", "textarea"];
+  const isControl = (el) =>
+    FIELDS.includes(el.localName) ||
+    el.localName === "button" ||
+    (el.localName === "a" && el.hasAttribute("href")) ||
+    ["button", "link", "switch", "slider", "checkbox", "radio", "tab", "combobox"].includes(el.getAttribute("role") ?? "");
+  // The text nodes drawn right inside an element: its shadow root's, else its own; a slot's,
+  // those assigned to it.
+  const ownTexts = (el) => {
+    const nodes =
+      el.localName === "slot" && el.assignedNodes().length
+        ? el.assignedNodes({ flatten: true })
+        : [...(el.shadowRoot ?? el).childNodes];
+    return nodes.filter((node) => node.nodeType === Node.TEXT_NODE && node.textContent.trim());
+  };
+  const tooClose = new Set();
+  const keepsInside = (card, label) => {
+    const c = card.getBoundingClientRect();
+    const cs = style(card);
+    const left = c.left + parseFloat(cs.borderLeftWidth);
+    const right = c.right - parseFloat(cs.borderRightWidth);
+    const measure = (el, rects, clip) => {
+      let worst = null;
+      for (const r of rects) {
+        const from = Math.max(r.left, clip.left);
+        const to = Math.min(r.right, clip.right);
+        if (r.width <= 0.5 || to - from <= 0.5) continue;
+        for (const [side, gap] of [["left", from - left], ["right", right - to]]) {
+          if (gap < INSIDE - TOLERANCE && (!worst || gap < worst.gap)) worst = { side, gap };
+        }
+      }
+      if (!worst || tooClose.has(el)) return;
+      tooClose.add(el);
+      problems.push(
+        `${owner(el) || label}: ${name(el)} only ${Math.max(0, Math.round(worst.gap))} px inside the ${worst.side} side of its card, under ${INSIDE} px`,
+      );
+    };
+    const visit = (el, clip) => {
+      const s = style(el);
+      let inner = clip;
+      if (el !== card && (clips(s.overflowX) || scrolls(s.overflowX))) {
+        const r = el.getBoundingClientRect();
+        inner = { left: Math.max(clip.left, r.left), right: Math.min(clip.right, r.right) };
+      }
+      const texts = ownTexts(el);
+      if (texts.length) {
+        measure(
+          el,
+          texts.flatMap((node) => {
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            return [...range.getClientRects()];
+          }),
+          inner,
+        );
+      }
+      for (const child of children(el)) {
+        if (!shown(child) || child.localName === "svg") continue;
+        if (isControl(child) && (FIELDS.includes(child.localName) || painted(style(child)))) {
+          measure(child, [child.getBoundingClientRect()], inner);
+          continue;
+        }
+        visit(child, inner);
+      }
+    };
+    visit(card, { left: -Infinity, right: Infinity });
+  };
+  for (const box of widgetBoxes) {
+    if (!shown(box)) continue;
+    const inside = all.find((found) => found.ours && box.contains(found.el.getRootNode().host ?? found.el) && isOurs(found.el));
+    keepsInside(box, `the widget ${inside ? inside.el.localName : ""}`.trim());
+  }
+  for (const card of ourCards.filter((el) => painted(style(el)))) keepsInside(card, owner(card));
 
   // Cut text: a box that cuts without an ellipsis, a word broken across two lines; sideways
   // scrolling on a wide screen.

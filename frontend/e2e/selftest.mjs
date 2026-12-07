@@ -13,6 +13,8 @@ const EXPECTED = [
   /^vtherm-smart-boiler-scroll: div "a wide table" scrolls sideways by \d+ px on a wide screen$/,
   /^vtherm-smart-boiler-bottom: \d+ px of it cut at the bottom of its card$/,
   /^schematic: 6\d\d px tall for 2 circuit\(s\), above its 400 px$/,
+  /^vtherm-smart-boiler-margin: p "Too close on the left" only 4 px inside the left side of its card, under 16 px$/,
+  /^vtherm-smart-boiler-margin: button "Too close on the right" only 6 px inside the right side of its card, under 16 px$/,
 ];
 
 /** Runs the self-test; resolves to 1 where the checks miss a defect or find one that is not. */
