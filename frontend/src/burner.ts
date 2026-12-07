@@ -71,9 +71,25 @@ export function complete(burn: BurnInfo): boolean {
   return burn.start_seen && burn.end_seen;
 }
 
-/** The heating burns cut by the time shown: drawn on the timeline, left out of the lengths. */
-export function cutHeating(burns: BurnInfo[]): number {
-  return burns.filter((burn) => burn.kind === "ch" && !complete(burn)).length;
+/** How near the time shown's start or end a burn's unseen edge is the time's own cut, s: the
+ * monitor cuts a burn at its window exactly (``core.cycles.find_burns``). */
+export const CUT_EDGE_S = 60;
+
+/** Why the heating burns without a true length have none — each drawn on the timeline and left out
+ * of the lengths: cut by the time shown (running as it began, or still running as it ended), or by
+ * a gap in the boiler's record in between, where the flame's state is not known — as while Home
+ * Assistant restarts (J4 on qas 26fea48, F34: 7 of 8 were, and the page said all 8 were cut by the
+ * time shown). ``from`` and ``to``: the window the burns were found in, s. */
+export function cutCauses(burns: BurnInfo[], from: number, to: number): { window: number; gap: number } {
+  let window = 0;
+  let gap = 0;
+  for (const burn of burns) {
+    if (burn.kind !== "ch" || complete(burn)) continue;
+    const byGap = (!burn.start_seen && burn.start > from + CUT_EDGE_S) || (!burn.end_seen && burn.end < to - CUT_EDGE_S);
+    if (byGap) gap += 1;
+    else window += 1;
+  }
+  return { window, gap };
 }
 
 /** How long the complete heating burns lasted, in buckets of minutes; the monitor's short-burn

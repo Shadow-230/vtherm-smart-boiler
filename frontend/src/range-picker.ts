@@ -20,7 +20,7 @@ import {
   type LocalDay,
   type Range,
 } from "./range";
-import { homeZone } from "./time";
+import { homeZone, userLocale } from "./time";
 import type { HomeAssistant } from "./types";
 
 export const RANGE_TAG = "vtherm-smart-boiler-range";
@@ -92,7 +92,7 @@ export class SmartBoilerRange extends LitElement {
   }
 
   private get language(): string {
-    return this.hass?.locale?.language ?? this.hass?.language ?? "en";
+    return userLocale(this.hass);
   }
 
   /** A preset or days picked: the panel hears it. */

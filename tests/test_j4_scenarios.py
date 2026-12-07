@@ -392,7 +392,8 @@ class StoppedHA:
     "Stopped", then idle with heating off — the gateway's CH command logged then —, on a clock
     only the runner's waits move (``time.time()`` at the start, plus them)."""
 
-    def __init__(self, off_after: float | None) -> None:
+    def __init__(self, off_after: float | None, heats: bool = True) -> None:
+        self.heats = heats  # L49: control heating before "Stopped"
         self.start = time.time()
         self.elapsed = 0.0
         self.stopped_at: float | None = None
@@ -412,8 +413,12 @@ class StoppedHA:
             self.stopped_at = self.elapsed
 
     async def state(self, entity_id: str) -> dict[str, Any] | None:
+        heating = self.heats and not self._off()
         if entity_id == "control_state":
-            return {"state": "idle" if self._off() else "heating", "attributes": {}}
+            reasons = ["demand"] if heating else []
+            return {"state": "heating" if heating else "idle", "attributes": {"reasons": reasons}}
+        if entity_id == "binary_sensor.otgw_sim_boiler_master_ch_enabled":
+            return {"state": "on" if heating else "off", "attributes": {}}
         return None
 
     def since(self, t: float, kind: str | None = None) -> list[tuple[float, str, object]]:
@@ -477,7 +482,28 @@ async def test_e5_fails_where_heating_waits_for_the_hold_or_never_stops(
     assert failed[0].startswith("FAIL heating off at once after Stopped"), failed
     assert ha.stopped_at is not None
     assert ha.elapsed - ha.stopped_at <= run.E5_STOP_S + 5.0
-    assert not any(call[1] == "set_room_temperature" for call in ha.calls)
+    assert not any(call[2] == {"zone": "zone_living", "temperature": 4.0} for call in ha.calls)
+
+
+async def test_e5_fails_where_heating_was_not_on_before_stopped(j4) -> None:
+    """L49 (J4 on qas 26fea48): E5 passed while the boiler had not heated before "Stopped" — it
+    proved nothing. Now heating on for the living room, put 2 K under its target, is checked
+    first: without it E5 fails on that, within ``E5_HEAT_S``, and sets VT's central mode not at
+    all."""
+    run, _vt_boiler = j4
+    ha = StoppedHA(off_after=10.0, heats=False)
+    r = _e5(run, ha)
+    await run.SCENARIOS["E5"](r)
+    failed = [n for n in r.notes if n.startswith("FAIL")]
+    assert len(failed) == 1, r.notes
+    assert failed[0].startswith("FAIL heating on before Stopped"), failed
+    assert ha.elapsed <= run.E5_HEAT_S + 5.0
+    assert (
+        "boiler_sim",
+        "set_room_temperature",
+        {"zone": "zone_living", "temperature": 18.5},
+    ) in ha.calls
+    assert not any(call[0] == "select" for call in ha.calls)
 
 
 # --- L40: L1's long-burn cause against the rooms it names ---------------------------------------

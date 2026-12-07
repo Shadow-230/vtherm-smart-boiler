@@ -6,7 +6,7 @@ import { formatNumber, numberOf } from "./format";
 import { errorText, listIn } from "./errors";
 import { localize } from "./localize";
 import { Reconnect } from "./reconnect";
-import { homeZone } from "./time";
+import { homeZone, userLocale } from "./time";
 import type { HomeAssistant, Installation } from "./types";
 import { causeBars, degreeDaysGap, shownWeek, thresholdText, weekBand, weekGap, weekLabelled, weekScale, type WeekGap, type WeekUse } from "./use";
 
@@ -80,7 +80,7 @@ export class SmartBoilerUse extends LitElement {
   }
 
   private get language(): string {
-    return this.hass?.locale?.language ?? this.hass?.language ?? "en";
+    return userLocale(this.hass);
   }
 
   private entity(key: string) {

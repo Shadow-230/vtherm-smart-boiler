@@ -9,6 +9,7 @@ import type { LiveInputs } from "./live";
 import { localize } from "./localize";
 import { schematicView, type ViewBox } from "./schematic";
 import type { HomeAssistant, Installation } from "./types";
+import { userLocale } from "./time";
 
 export const SCHEMATIC_TAG = "vtherm-smart-boiler-schematic";
 
@@ -66,7 +67,7 @@ export class SmartBoilerSchematic extends LitElement {
     return {
       installation: this.installation,
       states: hass.states,
-      language: hass.locale?.language ?? hass.language,
+      language: userLocale(hass),
       t: (key, values) => this.t(key, values),
       stateText: (entity) => hass.formatEntityState?.(entity) ?? entity.state,
     };

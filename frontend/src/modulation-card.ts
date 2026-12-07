@@ -16,8 +16,8 @@ import {
   modulationPaths,
   shareOf,
 } from "./modulation";
-import { profileZone } from "./time";
-import { axisTicks, momentLabel, type History } from "./timeline";
+import { profileZone, userLocale } from "./time";
+import { axisTicks, momentLabel, tickStyle, type History } from "./timeline";
 import type { HomeAssistant, Installation } from "./types";
 
 export const MODULATION_TAG = "vtherm-smart-boiler-modulation";
@@ -73,7 +73,7 @@ export class SmartBoilerModulation extends LitElement {
   }
 
   private get language(): string {
-    return this.hass?.locale?.language ?? this.hass?.language ?? "en";
+    return userLocale(this.hass);
   }
 
   private percent(value: number | null): string {
@@ -190,7 +190,7 @@ export class SmartBoilerModulation extends LitElement {
           </div>
           <div class="xaxis" aria-hidden="true">
             ${axisTicks(from, to, this.offsetWidth < 560, lang, zone).map(
-              (tick) => html`<span class=${side(tick.t)} style="left: ${share(tick.t)}">${tick.label}</span>`,
+              (tick) => html`<span style=${tickStyle(shareOf(tick.t, from, to))}>${tick.label}</span>`,
             )}
           </div>
         </div>
@@ -396,17 +396,9 @@ export class SmartBoilerModulation extends LitElement {
     }
     .xaxis span {
       position: absolute;
-      transform: translateX(-50%);
       font-size: 11px;
       color: var(--secondary-text-color);
       white-space: nowrap;
-    }
-    /* An hour at either edge stays inside the card. */
-    .xaxis span.start {
-      transform: none;
-    }
-    .xaxis span.end {
-      transform: translateX(-100%);
     }
   `;
 }
