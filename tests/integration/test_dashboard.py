@@ -140,11 +140,18 @@ async def test_nothing_and_no_log_without_the_dashboard(
 
 
 async def test_nothing_with_an_api_without_the_dashboards_plugins(
-    hass: HomeAssistant, frontend: MagicMock, caplog: pytest.LogCaptureFixture
+    hass: HomeAssistant,
+    frontend: MagicMock,
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """``vtherm_api`` older than 0.11.0 (the one the tests install): no method, nothing
-    declared, nothing raised, nothing above a debug line."""
+    """``vtherm_api`` older than 0.11.0: no method, nothing declared, nothing raised, nothing
+    above a debug line. The method is taken away here, so the test holds whatever version is
+    installed — the pinned 0.9.0 has none, the early warning's newest has it."""
     api = vt_api(hass, None)
+    for owner in type(api).__mro__:  # where the installed version defines it, if it does
+        if "register_ui_plugin" in vars(owner):
+            monkeypatch.delattr(owner, "register_ui_plugin")
     assert not hasattr(api, "register_ui_plugin")
     dashboard_loaded(hass)
     entry = await started(hass)
