@@ -4,7 +4,7 @@
 // "windows apart, without borders … far from our design"). happy-dom lays nothing out: these check
 // the structure, the sizes set and the classes; the screenshots (`npm run screenshots`) measure.
 import { describe, expect, it } from "vitest";
-import { COMPACT_SCALE, SCALE, SmartBoilerSchematic, drawingSize } from "./schematic-card";
+import { SCALE, SmartBoilerSchematic, WIDGET_SCALE, drawingSize } from "./schematic-card";
 import { viewBoxOf } from "./schematic";
 import type { CircuitInfo, HomeAssistant, Installation } from "./types";
 
@@ -30,17 +30,20 @@ async function mounted<T extends HTMLElement & { updateComplete: Promise<boolean
 }
 
 describe("the installation's schematic, sized to what it holds", () => {
-  it("is at most 300 px high, 384 wide for one circuit and 600 for four; compact 275 high", () => {
+  it("is at most 300 px high on the page, 384 wide for one circuit and 600 for four; 400 high in the dashboard", () => {
     expect(drawingSize(viewBoxOf(installation(1)))).toEqual({ width: 384, height: 300 });
     expect(drawingSize(viewBoxOf(installation(4)))).toEqual({ width: 600, height: 300 });
-    expect(drawingSize(viewBoxOf(installation(1)), true)).toEqual({ width: 352, height: 275 });
+    expect(drawingSize(viewBoxOf(installation(1)), WIDGET_SCALE)).toEqual({ width: 512, height: 400 });
     for (const n of [1, 2, 3, 4, 5]) {
       const page = drawingSize(viewBoxOf(installation(n)));
       expect(page.height).toBeLessThanOrEqual(300);
       expect(page.width).toBeLessThanOrEqual(n === 1 ? 400 : 600);
-      expect(drawingSize(viewBoxOf(installation(n)), true).height).toBeLessThanOrEqual(280);
+      expect(drawingSize(viewBoxOf(installation(n)), WIDGET_SCALE).height).toBeLessThanOrEqual(400);
     }
-    expect(COMPACT_SCALE).toBeLessThan(SCALE);
+    // In the dashboard its words reach their largest: 12 px, the values 13 (15.5 and 17 units).
+    expect(15.5 * WIDGET_SCALE).toBeGreaterThanOrEqual(12);
+    expect(17 * WIDGET_SCALE).toBeGreaterThanOrEqual(13);
+    expect(WIDGET_SCALE).toBeGreaterThan(SCALE);
   });
 
   it("draws its box, at most its size, centred, its words in its own units", async () => {
@@ -67,15 +70,16 @@ describe("the installation's schematic, sized to what it holds", () => {
     expect(css).toMatch(/@container sb-card \(max-width: 480px\) \{\s*\.legend \{[^}]*font-size: 11px/);
   });
 
-  it("has a compact variant for the dashboard's Installation widget", async () => {
+  it("is drawn at the scale it is given — the dashboard's Boiler now, larger —, its values' least size the card's", async () => {
     const element = new SmartBoilerSchematic();
     element.hass = hass();
     element.installation = installation(1);
-    element.compact = true;
+    expect(element.scale).toBe(SCALE);
+    element.scale = WIDGET_SCALE;
     await mounted(element);
-    expect(element.hasAttribute("compact")).toBe(true);
     const style = element.shadowRoot?.querySelector(".drawing")?.getAttribute("style") ?? "";
-    expect(style).toContain(`max-width: ${640 * COMPACT_SCALE}px`);
+    expect(style).toContain(`max-width: ${640 * WIDGET_SCALE}px`);
+    expect(String(SmartBoilerSchematic.styles)).toContain("clamp(var(--sb-value-min, 9px), calc(17 * var(--sb-u)), 13px)");
     element.remove();
   });
 

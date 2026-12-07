@@ -3,7 +3,7 @@
 // page (plan-0.2-i12.md, decision 6). It shows; it changes nothing. The drawing is sized to what
 // it holds (U4, the owner, 2026-12-07: about 1000 px high in a 2000-px window for one boiler and
 // one radiator): its box grows with the circuits (`viewBoxOf`), drawn at most SCALE px a unit —
-// COMPACT_SCALE in the dashboard's widget (`compact`) — and centred; narrower where the card is.
+// WIDGET_SCALE in the dashboard's Boiler now (`scale`) — and centred; narrower where the card is.
 import { LitElement, css, html, nothing, svg } from "lit";
 import type { LiveInputs } from "./live";
 import { localize } from "./localize";
@@ -13,15 +13,16 @@ import type { HomeAssistant, Installation } from "./types";
 export const SCHEMATIC_TAG = "vtherm-smart-boiler-schematic";
 
 /** Px a unit of the drawing at most: on the page 0.6 (300 px high: the card about 385 px on a
- * desktop, "a compact height, a few hundred px", the owner, 2026-12-07; at 0.75 it was 456 px),
- * compact 0.55 (275 px). Its words keep at least 8 px (their clamp), as on a phone. */
+ * desktop, "a compact height, a few hundred px", the owner, 2026-12-07; at 0.75 it was 456 px).
+ * In the dashboard's Boiler now, beside the boiler's values, 0.8 (400 px high): at 0.55 its words
+ * were 7–9 px, "very small" (the owner, 2026-12-07), at 0.8 they reach their largest, 12 px and
+ * the values 13 px. Its words keep at least 8 px (their clamp), as on a phone. */
 export const SCALE = 0.6;
-export const COMPACT_SCALE = 0.55;
+export const WIDGET_SCALE = 0.8;
 
 /** The largest the drawing is drawn, in px: its box at its scale. A narrower card draws it
  * narrower, keeping its proportions. */
-export function drawingSize(box: ViewBox, compact = false): { width: number; height: number } {
-  const scale = compact ? COMPACT_SCALE : SCALE;
+export function drawingSize(box: ViewBox, scale = SCALE): { width: number; height: number } {
   return { width: box.width * scale, height: box.height * scale };
 }
 
@@ -37,21 +38,21 @@ export class SmartBoilerSchematic extends LitElement {
   static properties = {
     hass: { attribute: false },
     installation: { attribute: false },
-    compact: { type: Boolean, reflect: true },
+    scale: { type: Number },
     bare: { type: Boolean, reflect: true },
   };
 
   declare hass?: HomeAssistant;
   declare installation?: Installation;
-  /** Smaller, for the dashboard's Boiler now widget. */
-  declare compact: boolean;
+  /** Px a unit at most: SCALE on the page, WIDGET_SCALE in the dashboard's Boiler now. */
+  declare scale: number;
   /** The drawing and its legend only — no heading, no list of the circuits —, where the card
    * around it names the circuits itself (the dashboard's Boiler now, the owner, 2026-12-07). */
   declare bare: boolean;
 
   constructor() {
     super();
-    this.compact = false;
+    this.scale = SCALE;
     this.bare = false;
   }
 
@@ -80,7 +81,7 @@ export class SmartBoilerSchematic extends LitElement {
     const status = view.labels[1]?.text ?? "";
     const { box: b } = view;
     const box = `${b.x} ${b.y} ${b.width} ${b.height}`;
-    const size = drawingSize(b, this.compact);
+    const size = drawingSize(b, this.scale);
     return html`
       <section class="card">
         ${this.bare ? nothing : html`<h3>${this.t("schematic.title")}</h3>`}
@@ -464,7 +465,8 @@ export class SmartBoilerSchematic extends LitElement {
       background: #1d1d1c;
       color: #fff;
       font-weight: 600;
-      font-size: clamp(9px, calc(17 * var(--sb-u)), 13px);
+      /* Its least size the card's to raise (--sb-value-min): the dashboard's, on a phone. */
+      font-size: clamp(var(--sb-value-min, 9px), calc(17 * var(--sb-u)), 13px);
       padding: 0.22em 0.6em;
       border-radius: 6px;
       box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.18);
@@ -521,12 +523,7 @@ export class SmartBoilerSchematic extends LitElement {
       color: var(--secondary-text-color);
       padding: 12px 2px 0;
     }
-    :host([compact]) .legend {
-      gap: 4px 12px;
-      font-size: 11px;
-      padding-top: 8px;
-    }
-    /* A narrow card's legend compact, as the widget's: its four colours on one line. */
+    /* A narrow card's legend compact: its four colours on one line. */
     @container sb-card (max-width: 480px) {
       .legend {
         gap: 2px 10px;

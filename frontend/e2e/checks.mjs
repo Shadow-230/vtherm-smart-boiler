@@ -52,10 +52,11 @@ export const SCHEMATIC_MAX_HEIGHT_PX = { 1: 400, 2: 440, 4: 560 };
  * hundred px on a desktop" (the owner, 2026-12-07; 375 px at 0.75 before). */
 export const SCHEMATIC_DRAWING_MAX_PX = 300;
 
-/** U4: "a compact variant for the dashboard's widget" — the installation widget's schematic, in
- * px at most, for the sample's two circuits, and its drawing at 0.55 px a unit (COMPACT_SCALE). */
-export const SCHEMATIC_WIDGET_MAX_HEIGHT_PX = 360;
-export const SCHEMATIC_WIDGET_DRAWING_MAX_PX = 275;
+/** The schematic in the dashboard's Boiler now (plan-dashboard-boiler-now.md), in px at most, for
+ * the sample's two circuits: its drawing at 0.8 px a unit (WIDGET_SCALE, its words at their
+ * largest — at 0.55 they were too small to read), 400 px, with its legend under it. */
+export const SCHEMATIC_WIDGET_MAX_HEIGHT_PX = 480;
+export const SCHEMATIC_WIDGET_DRAWING_MAX_PX = 400;
 
 /** The checks, run in the page. `options`: `{ circuits, schematicMax, drawingMax, inset,
  * sidewaysScroll }` — the schematic's number of circuits, its bound and its drawing's, the least

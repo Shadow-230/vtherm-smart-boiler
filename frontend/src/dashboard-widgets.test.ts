@@ -12,6 +12,8 @@ import { definition } from "./dashboard/definition";
 import { NATIVE_IDS, NATIVE_PLUGINS } from "./dashboard/fake-natives";
 import { ALARMS_WIDGET_TAG, BOILER_NOW_WIDGET_TAG, DAY_WIDGET_TAG, PLUGIN_ID } from "./dashboard/tags";
 import { localize } from "./localize";
+import { viewBoxOf } from "./schematic";
+import { drawingSize, WIDGET_SCALE } from "./schematic-card";
 import type { Installation } from "./types";
 
 const ENTITIES = {
@@ -319,14 +321,19 @@ describe("the Boiler now widget", () => {
       outside: [],
     });
     expect([...root.querySelectorAll(".group h4")].map((h) => h.textContent)).toEqual(["Boiler", "Water", "Outdoor"]);
-    expect(root.querySelector('[data-group="boiler"] .alarms-line')?.textContent).toContain("Alarms: 1 · Warnings: 1");
+    expect(root.querySelector('[data-group="boiler"] .alarms-line')?.textContent?.replace(/\s+/g, " ")).toContain("Alarms: 1 · Warnings: 1");
+    // Broken only between its parts, never inside one ("Warnings: / 1").
+    expect([...root.querySelectorAll(".alarms-line .nobreak")].map((s) => s.textContent)).toEqual(["Alarms: 1 ·", "Warnings: 1"]);
     // The page's own schematic, without its box, its heading or its list of circuits: the card
     // names the circuits itself.
     const schematic = root.querySelector(".now > .drawing > vtherm-smart-boiler-schematic") as HTMLElement & {
       installation: unknown;
     };
     expect(schematic.installation).toBe(INSTALLATION);
-    for (const attribute of ["plain", "compact", "bare"]) expect(schematic.hasAttribute(attribute)).toBe(true);
+    for (const attribute of ["plain", "bare"]) expect(schematic.hasAttribute(attribute)).toBe(true);
+    // Larger than on the page, so its words read; its values at least 10 px on a phone.
+    expect((schematic as unknown as { scale: number }).scale).toBe(WIDGET_SCALE);
+    expect(schematic.getAttribute("style")).toContain("--sb-value-min: 10px");
     // No circuits, no group for them; the instalation's own widget is gone.
     expect(root.querySelector('[data-group="circuits"]')).toBeNull();
     noBoxOfItsOwn(root);
@@ -335,13 +342,24 @@ describe("the Boiler now widget", () => {
   it("lays the drawing and the groups side by side on a wide card, one under the other on a phone", async () => {
     const { show } = overview(answering(ALL_WELL));
     const { root } = await show<DashboardBoilerNow>(BOILER_NOW_WIDGET_TAG, true);
-    // The drawing's column is wide enough for the schematic to name its circuits on the drawing
-    // (its narrow card is 480 px or less), at least 500 px.
+    // The drawing's column: the drawing's size in the widget, at least 500 px for the schematic to
+    // name its circuits on the drawing (no circuit: a narrow box), at most 720 px (five circuits),
+    // so the groups keep their room.
     expect((root.querySelector(".now") as HTMLElement).getAttribute("style")).toContain("--sb-drawing: 500px");
+    for (const [count, width] of [
+      [2, Math.ceil(drawingSize(viewBoxOf(WITH_CIRCUITS), WIDGET_SCALE).width)],
+      [5, 720],
+    ] as const) {
+      const circuits = Array.from({ length: count }, (_, i) => ({ ...WITH_CIRCUITS.circuits[0], id: `c${i}`, name: `C${i}` }));
+      const many = overview(answering(ALL_WELL, { ...WITH_CIRCUITS, circuits } as Installation));
+      const shown = await many.show<DashboardBoilerNow>(BOILER_NOW_WIDGET_TAG);
+      expect((shown.root.querySelector(".now") as HTMLElement).getAttribute("style")).toContain(`--sb-drawing: ${width}px`);
+    }
+    expect(drawingSize(viewBoxOf(WITH_CIRCUITS), WIDGET_SCALE).width).toBeGreaterThan(500);
     const css = String(DashboardBoilerNow.styles);
     expect(css).toMatch(/:host \{[^}]*container: sb-now \/ inline-size/);
     expect(css).toMatch(/\.now \{[^}]*grid-template-columns: minmax\(0, 1fr\)/);
-    expect(css).toMatch(/@container sb-now \(min-width: 960px\) \{\s*\.now \{[^}]*grid-template-columns: minmax\(0, var\(--sb-drawing, 500px\)\) minmax\(0, 1fr\)/);
+    expect(css).toMatch(/@container sb-now \(min-width: 1080px\) \{\s*\.now \{[^}]*grid-template-columns: minmax\(0, var\(--sb-drawing, 500px\)\) minmax\(0, 1fr\)/);
     // A value never breaks across lines, nor runs out of its card: it ends with an ellipsis.
     expect(css).toMatch(/dd \{[^}]*white-space: nowrap;[^}]*overflow: hidden;[^}]*text-overflow: ellipsis/);
     // The three groups in a grid of their own, none of its columns left empty; the circuits under it.

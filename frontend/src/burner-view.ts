@@ -8,6 +8,7 @@
 import { LitElement, css, html, nothing } from "lit";
 import type { DaysAnswer } from "./analyses";
 import {
+  cutHeating,
   dayFigures,
   histogram,
   minutesOf,
@@ -307,6 +308,7 @@ export class SmartBoilerBurner extends LitElement {
     const buckets = histogram(burns, installation.short_burn_min);
     const most = Math.max(4, ...buckets.map((b) => b.count));
     const shortCount = buckets.filter((b) => b.short).reduce((n, b) => n + b.count, 0);
+    const cut = cutHeating(burns);
     const share = (t: number) => `${(((Math.min(Math.max(t, from), to) - from) / span) * 100).toFixed(3)}%`;
     const width = (burn: BurnInfo) =>
       `${Math.max(0.25, ((Math.min(burn.end, to) - Math.max(burn.start, from)) / span) * 100).toFixed(3)}%`;
@@ -377,6 +379,7 @@ export class SmartBoilerBurner extends LitElement {
                 : nothing}
             </div>
             <p class="muted small">${this.t("burner.lengths_hint")}</p>
+            ${cut ? html`<p class="muted small" data-cut>${this.t("burner.cut_left_out", { count: String(cut) })}</p>` : nothing}
             <div class="bars" role="img" aria-label=${buckets.map((b) => this.t("burner.count", { label: label(b.from, b.to), count: String(b.count) })).join("; ")}>
               ${buckets.map(
                 (b) => html`<div class="bar-cell">

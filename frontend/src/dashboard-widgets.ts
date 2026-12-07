@@ -21,7 +21,7 @@ import { localize } from "./localize";
 import "./overview";
 import { Reconnect } from "./reconnect";
 import { circuitFed, schematicView, viewBoxOf } from "./schematic";
-import { drawingSize } from "./schematic-card";
+import { drawingSize, WIDGET_SCALE } from "./schematic-card";
 import { DOMAIN, entityText, type Localize } from "./status";
 import { profileZone } from "./time";
 import type { HassEntity, HomeAssistant, Installation } from "./types";
@@ -32,8 +32,10 @@ const FLAME_PATH =
   "M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2.2 1-3.6 2.2-4.8.3 1.6 1 2.6 2 3.1C11 9 11.3 6 12 3z";
 
 /** The schematic names its circuits on the drawing only in a card wider than 480 px
- * (`schematic-card.ts`): Boiler now's drawing column is at least this wide beside the groups. */
+ * (`schematic-card.ts`): Boiler now's drawing column is at least this wide beside the groups —
+ * and at most WIDEST_DRAWING_PX, so four or five circuits leave the groups their room. */
 const NAMED_DRAWING_PX = 500;
+const WIDEST_DRAWING_PX = 720;
 
 /** Asked again at least this often while the dashboard hands a new `hass`: the pressure and the
  * verdict change without an alarm's state changing. */
@@ -600,10 +602,11 @@ export function circuitsNow(inputs: LiveInputs): CircuitNow[] {
 }
 
 /** Boiler now, the whole width after VT's central-boiler power, as tall as what it shows: the
- * installation's drawing on the left (the page's own schematic, compact, without its heading),
- * and beside it what the boiler does now in four groups — the boiler (whether it heats, control's
- * state, the burner, the curve's water now, the alarms' count), the water (flow, return, pressure,
- * hot water), outdoors and the rooms calling, and the circuits with their rooms. One card for
+ * installation's drawing on the left — the page's own schematic without its heading, drawn larger
+ * than on the page so its words read (WIDGET_SCALE) —, and beside it what the boiler does now in
+ * four groups: the boiler (whether it heats, control's state, the burner, the curve's water now,
+ * the alarms' count), the water (flow, return, pressure, hot water), outdoors and the rooms
+ * calling, and the circuits with their rooms. One card for
  * both, so no value shows twice and a wide screen is not left empty (the owner, 2026-12-07,
  * option 1); on a phone the groups go under the drawing. The overview's own status and tiles
  * (`live.ts`), so the widget and the page say the same. */
@@ -688,8 +691,15 @@ export class DashboardBoilerNow extends WidgetView {
       ? this.t("dashboard.widget.alarms.summary_counts", { alarms: String(alarms), warnings: String(warnings) })
       : this.t("dashboard.widget.boiler_now.no_alarm");
     const markKind = any ? kind : "well";
+    // Broken only between its parts ("Alarms: 1 ·" | "Warnings: 0"), never inside one.
+    const parts = text.split(" · ");
     return html`<p class="alarms-line ${markKind}">
-      <span class="mark ${markKind}" aria-hidden="true">${any ? "!" : "✓"}</span><span>${text}</span>
+      <span class="mark ${markKind}" aria-hidden="true">${any ? "!" : "✓"}</span
+      ><span
+        >${parts.map(
+          (part, i) => html`<span class="nobreak">${part}${i < parts.length - 1 ? " ·" : ""}</span>${i < parts.length - 1 ? " " : ""}`,
+        )}</span
+      >
     </p>`;
   }
 
@@ -751,13 +761,21 @@ export class DashboardBoilerNow extends WidgetView {
     const { status, tiles } = liveView(inputs);
     const values = this.values(installation, tiles);
     // The drawing's column: at least as wide as the schematic needs to name its circuits on the
-    // drawing (above its 480-px narrow card), at most its compact size.
-    const column = Math.max(NAMED_DRAWING_PX, Math.ceil(drawingSize(viewBoxOf(installation), true).width));
+    // drawing (above its 480-px narrow card), else its size in the widget, at most the widest.
+    const drawn = Math.ceil(drawingSize(viewBoxOf(installation), WIDGET_SCALE).width);
+    const column = Math.min(WIDEST_DRAWING_PX, Math.max(NAMED_DRAWING_PX, drawn));
     return html`
       <h3>${this.t("dashboard.widget.boiler_now.title")}</h3>
       <div class="now" style=${`--sb-drawing: ${column}px`}>
         <div class="drawing">
-          <vtherm-smart-boiler-schematic plain compact bare .hass=${hass} .installation=${installation}></vtherm-smart-boiler-schematic>
+          <vtherm-smart-boiler-schematic
+            plain
+            bare
+            style="--sb-value-min: 10px"
+            .scale=${WIDGET_SCALE}
+            .hass=${hass}
+            .installation=${installation}
+          ></vtherm-smart-boiler-schematic>
         </div>
         <div class="facts">
           <div class="groups">
@@ -801,7 +819,7 @@ export class DashboardBoilerNow extends WidgetView {
       gap: 20px 32px;
       align-items: start;
     }
-    @container sb-now (min-width: 960px) {
+    @container sb-now (min-width: 1080px) {
       .now {
         grid-template-columns: minmax(0, var(--sb-drawing, 500px)) minmax(0, 1fr);
       }
@@ -901,6 +919,9 @@ export class DashboardBoilerNow extends WidgetView {
     }
     .alarms-line.warning {
       color: var(--warning-color, #ffa600);
+    }
+    .nobreak {
+      white-space: nowrap;
     }
     .circuit-list {
       list-style: none;
