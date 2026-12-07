@@ -10803,8 +10803,11 @@ var bc = class extends E {
 		}
 		return t.length ? t.join(" · ") : e.forms.length ? this.t("nothing_set") : this.t("asks_nothing");
 	}
-	text(e) {
-		return C`${e.split(/\n\s*\n/).filter((e) => e.trim()).map((e) => {
+	text(e, t) {
+		let n = e.split(/\n\s*\n/).filter((e) => e.trim());
+		return !t && !n.length ? T : C`<div class="texts">
+      ${t ? C`<h4>${t}</h4>` : T}
+      ${n.map((e) => {
 			let t = [], n = e;
 			for (let e = /\[([^\]]+)\]\(([^)\s]+)\)/.exec(n); e; e = /\[([^\]]+)\]\(([^)\s]+)\)/.exec(n)) {
 				t.push(n.slice(0, e.index));
@@ -10812,7 +10815,8 @@ var bc = class extends E {
 				t.push(r ? C`<a href=${e[2]} target="_blank" rel="noreferrer">${e[1]}</a>` : e[1]), n = n.slice(e.index + e[0].length);
 			}
 			return t.push(n), C`<p class="description">${t}</p>`;
-		})}`;
+		})}
+    </div>`;
 	}
 	field(e, t, n, r) {
 		let i = e.errors[t.name], a = i ? e.error_texts[t.name] ?? i : void 0, o = gc(t), s = this.controls === "loaded" && o !== void 0;
@@ -10839,8 +10843,7 @@ var bc = class extends E {
 	form(e, t) {
 		let n = this.drafts[e.item]?.[t.step_id] ?? {}, r = sc(e, t, this.query), i = new Set(t.fields.map((e) => e.name)), a = Object.entries(t.errors).filter(([e]) => !i.has(e)), o = t.title && t.title !== e.label && !/^circuit_\d+$/.test(e.item);
 		return C`<div class="form" data-step=${t.step_id}>
-      ${o ? C`<h4>${t.title}</h4>` : T}
-      ${this.query ? T : this.text(t.description)}
+      ${this.text(this.query ? "" : t.description, o ? t.title : void 0)}
       ${a.map(([e, n]) => C`<p class="error" role="alert">${t.error_texts[e] ?? n}</p>`)}
       ${r.map((r) => this.field(t, r, n, (n, r) => this.setValue(e.item, t.step_id, n, r)))}
     </div>`;
@@ -10854,8 +10857,7 @@ var bc = class extends E {
 	confirmation(e) {
 		let t = e.values;
 		return C`<div class="confirm" data-confirm role="alertdialog" aria-label=${e.form.title}>
-      <h4>${e.form.title}</h4>
-      ${this.text(e.form.description)}
+      ${this.text(e.form.description, e.form.title)}
       ${e.form.fields.map((n) => this.field(e.form, n, t, (n, r) => {
 			this.pending = {
 				...e,
@@ -10938,9 +10940,9 @@ var bc = class extends E {
 	}
 	render() {
 		switch (this.load.kind) {
-			case "loading": return C`<p class="note">${this.t("loading")}</p>`;
-			case "not_configured": return C`<p class="note">${this.t("not_configured")}</p>`;
-			case "error": return C`<p class="note error" role="alert">${this.t("error", { message: this.load.message })}</p>`;
+			case "loading": return C`<p class="card banner note">${this.t("loading")}</p>`;
+			case "not_configured": return C`<p class="card banner note">${this.t("not_configured")}</p>`;
+			case "error": return C`<p class="card banner note error" role="alert">${this.t("error", { message: this.load.message })}</p>`;
 		}
 		let e = this.changed(), t = new Set(e), n = this.query.trim(), r = ac(this.items.map((e) => ({
 			...e,
@@ -10951,9 +10953,9 @@ var bc = class extends E {
 		})).filter((e) => !n || e.shown.length > 0);
 		return C`
       ${this.toolbar()}
-      ${this.controls === "missing" ? C`<p class="note warning">${this.t("no_controls")}</p>` : T}
-      ${this.view?.hidden_advanced && this.levelShown() !== "advanced" ? C`<p class="note">${this.t("hidden_advanced")}</p>` : T}
-      ${n && r.length === 0 ? C`<p class="note">${this.t("no_match", { query: n })}</p>` : T}
+      ${this.controls === "missing" ? C`<p class="card banner note warning">${this.t("no_controls")}</p>` : T}
+      ${this.view?.hidden_advanced && this.levelShown() !== "advanced" ? C`<p class="card banner note">${this.t("hidden_advanced")}</p>` : T}
+      ${n && r.length === 0 ? C`<p class="card banner note">${this.t("no_match", { query: n })}</p>` : T}
       ${r.map((e) => C`<section class="group card" data-group=${e.id} data-state=${e.state}>
           <h3>
             <span>${this.t(`groups.${e.id}`)}</span>
@@ -10966,12 +10968,20 @@ var bc = class extends E {
 	}
 	static {
 		this.styles = o`
+    /* The dashboard gives a plugin's section and page the bare content area, while its own
+       sections and pages sit 16 px from its menu and the screen's edges: the same gutter here,
+       and 16 px between the cards, as on the Boiler page (overview.ts) — nothing against an edge
+       (the owner, 2026-12-07: "the settings still lack margins in places"). */
     :host {
-      display: block;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      padding: 16px;
+      box-sizing: border-box;
       color: var(--primary-text-color);
     }
-    /* U4 (the owner, 2026-12-07: "no frame"): the toolbar, each group and the save bar are cards,
-       as the Boiler page's. */
+    /* U4 (the owner, 2026-12-07: "no frame"): the toolbar, each group, the save bar and each
+       notice are cards, as the Boiler page's, padded 16 px on all four sides. */
     .card {
       background: var(--card-background-color, #fff);
       border-radius: var(--ha-card-border-radius, 12px);
@@ -10986,7 +10996,6 @@ var bc = class extends E {
       flex-wrap: wrap;
       gap: 12px 24px;
       align-items: center;
-      margin-bottom: 16px;
     }
     input[type="search"] {
       flex: 1 1 220px;
@@ -11016,10 +11025,6 @@ var bc = class extends E {
     .switch .helper {
       display: block;
     }
-    .group {
-      margin: 0 0 16px;
-      padding-bottom: 4px;
-    }
     .group h3 {
       display: flex;
       gap: 8px;
@@ -11028,6 +11033,8 @@ var bc = class extends E {
       margin: 0 0 8px;
       font-size: 1.05em;
     }
+    /* The sections of a group, one under the other with a line between, as the Boiler page's
+       lists: a section's head 12 px from its line, its fields ending 16 px above the next. */
     .item {
       border-top: 1px solid var(--divider-color);
       min-width: 0;
@@ -11038,7 +11045,7 @@ var bc = class extends E {
       gap: 4px 8px;
       align-items: baseline;
       width: 100%;
-      padding: 10px 0;
+      padding: 12px 0;
       text-align: start;
       font: inherit;
       color: inherit;
@@ -11056,19 +11063,42 @@ var bc = class extends E {
       min-width: 0;
       overflow-wrap: break-word;
     }
+    .item > .note {
+      margin: 0 0 12px;
+    }
     .body {
-      padding: 0 0 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      padding-bottom: 16px;
+    }
+    /* The group's last section ends at the card's own 16 px, as its other sides. */
+    .item:last-child > :last-child {
+      padding-bottom: 0;
+      margin-bottom: 0;
+    }
+    /* A form: its title, its texts together, then its fields — 16 px between one and the next,
+       each field's label, value and description together, 2 px apart, as a row of the Boiler
+       page's lists (status-view.ts). */
+    .form,
+    .confirm {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      min-width: 0;
     }
     .form h4,
     .confirm h4 {
-      margin: 8px 0;
+      margin: 0;
+    }
+    .texts {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
     }
     .description {
-      margin: 0 0 8px;
+      margin: 0;
       white-space: pre-line;
-    }
-    .field {
-      margin: 0 0 12px;
     }
     .readonly {
       display: flex;
@@ -11095,7 +11125,7 @@ var bc = class extends E {
       color: var(--primary-color);
     }
     .note {
-      margin: 8px 0;
+      margin: 0;
       color: var(--secondary-text-color);
       display: flex;
       flex-wrap: wrap;
@@ -11115,19 +11145,23 @@ var bc = class extends E {
     .error {
       margin: 4px 0 0;
     }
+    .form > .error {
+      margin: 0;
+    }
     .confirm {
-      margin: 12px 0;
-      padding: 12px;
+      padding: 16px;
       border: 1px solid var(--warning-color, var(--divider-color));
       border-radius: 8px;
     }
     .save-bar {
       position: sticky;
       bottom: 0;
-      padding: 12px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
     }
     .changes {
-      margin: 0 0 8px;
+      margin: 0;
     }
     .actions {
       display: flex;

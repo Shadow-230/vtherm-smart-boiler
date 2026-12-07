@@ -407,21 +407,26 @@ export class SmartBoilerSettings extends LitElement {
     return parts.length ? parts.join(" · ") : item.forms.length ? this.t("nothing_set") : this.t("asks_nothing");
   }
 
-  private text(text: string): TemplateResult {
+  /** A form's title and texts, together: closer to each other than to the fields. */
+  private text(text: string, title?: string): TemplateResult | typeof nothing {
     // The options flow's texts may hold Markdown links, "[words](address)"; the rest is text.
     const paragraphs = text.split(/\n\s*\n/).filter((part) => part.trim());
-    return html`${paragraphs.map((paragraph) => {
-      const pieces: (string | TemplateResult)[] = [];
-      let rest = paragraph;
-      for (let found = /\[([^\]]+)\]\(([^)\s]+)\)/.exec(rest); found; found = /\[([^\]]+)\]\(([^)\s]+)\)/.exec(rest)) {
-        pieces.push(rest.slice(0, found.index));
-        const safe = /^https?:\/\//.test(found[2]);
-        pieces.push(safe ? html`<a href=${found[2]} target="_blank" rel="noreferrer">${found[1]}</a>` : found[1]);
-        rest = rest.slice(found.index + found[0].length);
-      }
-      pieces.push(rest);
-      return html`<p class="description">${pieces}</p>`;
-    })}`;
+    if (!title && !paragraphs.length) return nothing; // no empty block, which would add a gap
+    return html`<div class="texts">
+      ${title ? html`<h4>${title}</h4>` : nothing}
+      ${paragraphs.map((paragraph) => {
+        const pieces: (string | TemplateResult)[] = [];
+        let rest = paragraph;
+        for (let found = /\[([^\]]+)\]\(([^)\s]+)\)/.exec(rest); found; found = /\[([^\]]+)\]\(([^)\s]+)\)/.exec(rest)) {
+          pieces.push(rest.slice(0, found.index));
+          const safe = /^https?:\/\//.test(found[2]);
+          pieces.push(safe ? html`<a href=${found[2]} target="_blank" rel="noreferrer">${found[1]}</a>` : found[1]);
+          rest = rest.slice(found.index + found[0].length);
+        }
+        pieces.push(rest);
+        return html`<p class="description">${pieces}</p>`;
+      })}
+    </div>`;
   }
 
   private field(
@@ -465,8 +470,7 @@ export class SmartBoilerSettings extends LitElement {
     // A circuit's form is titled by its circuit, which the item's head names already.
     const titled = form.title && form.title !== item.label && !/^circuit_\d+$/.test(item.item);
     return html`<div class="form" data-step=${form.step_id}>
-      ${titled ? html`<h4>${form.title}</h4>` : nothing}
-      ${this.query ? nothing : this.text(form.description)}
+      ${this.text(this.query ? "" : form.description, titled ? form.title : undefined)}
       ${general.map(([name, code]) => html`<p class="error" role="alert">${form.error_texts[name] ?? code}</p>`)}
       ${fields.map((field) =>
         this.field(form, field, values, (name, value) => this.setValue(item.item, form.step_id, name, value)),
@@ -486,8 +490,7 @@ export class SmartBoilerSettings extends LitElement {
   private confirmation(pending: Pending): TemplateResult {
     const values = pending.values;
     return html`<div class="confirm" data-confirm role="alertdialog" aria-label=${pending.form.title}>
-      <h4>${pending.form.title}</h4>
-      ${this.text(pending.form.description)}
+      ${this.text(pending.form.description, pending.form.title)}
       ${pending.form.fields.map((field) =>
         this.field(pending.form, field, values, (name, value) => {
           this.pending = { ...pending, values: { ...values, [name]: value } };
@@ -588,13 +591,14 @@ export class SmartBoilerSettings extends LitElement {
   }
 
   render() {
+    // Every block a card, a notice too: nothing against the edge (the owner, 2026-12-07).
     switch (this.load.kind) {
       case "loading":
-        return html`<p class="note">${this.t("loading")}</p>`;
+        return html`<p class="card banner note">${this.t("loading")}</p>`;
       case "not_configured":
-        return html`<p class="note">${this.t("not_configured")}</p>`;
+        return html`<p class="card banner note">${this.t("not_configured")}</p>`;
       case "error":
-        return html`<p class="note error" role="alert">${this.t("error", { message: this.load.message })}</p>`;
+        return html`<p class="card banner note error" role="alert">${this.t("error", { message: this.load.message })}</p>`;
     }
     const changed = this.changed();
     const changedSet = new Set(changed);
@@ -606,11 +610,11 @@ export class SmartBoilerSettings extends LitElement {
       .filter((group) => !query || group.shown.length > 0);
     return html`
       ${this.toolbar()}
-      ${this.controls === "missing" ? html`<p class="note warning">${this.t("no_controls")}</p>` : nothing}
+      ${this.controls === "missing" ? html`<p class="card banner note warning">${this.t("no_controls")}</p>` : nothing}
       ${this.view?.hidden_advanced && this.levelShown() !== ADVANCED
-        ? html`<p class="note">${this.t("hidden_advanced")}</p>`
+        ? html`<p class="card banner note">${this.t("hidden_advanced")}</p>`
         : nothing}
-      ${query && groups.length === 0 ? html`<p class="note">${this.t("no_match", { query })}</p>` : nothing}
+      ${query && groups.length === 0 ? html`<p class="card banner note">${this.t("no_match", { query })}</p>` : nothing}
       ${groups.map(
         (group) => html`<section class="group card" data-group=${group.id} data-state=${group.state}>
           <h3>
@@ -625,12 +629,20 @@ export class SmartBoilerSettings extends LitElement {
   }
 
   static styles = css`
+    /* The dashboard gives a plugin's section and page the bare content area, while its own
+       sections and pages sit 16 px from its menu and the screen's edges: the same gutter here,
+       and 16 px between the cards, as on the Boiler page (overview.ts) — nothing against an edge
+       (the owner, 2026-12-07: "the settings still lack margins in places"). */
     :host {
-      display: block;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      padding: 16px;
+      box-sizing: border-box;
       color: var(--primary-text-color);
     }
-    /* U4 (the owner, 2026-12-07: "no frame"): the toolbar, each group and the save bar are cards,
-       as the Boiler page's. */
+    /* U4 (the owner, 2026-12-07: "no frame"): the toolbar, each group, the save bar and each
+       notice are cards, as the Boiler page's, padded 16 px on all four sides. */
     .card {
       background: var(--card-background-color, #fff);
       border-radius: var(--ha-card-border-radius, 12px);
@@ -645,7 +657,6 @@ export class SmartBoilerSettings extends LitElement {
       flex-wrap: wrap;
       gap: 12px 24px;
       align-items: center;
-      margin-bottom: 16px;
     }
     input[type="search"] {
       flex: 1 1 220px;
@@ -675,10 +686,6 @@ export class SmartBoilerSettings extends LitElement {
     .switch .helper {
       display: block;
     }
-    .group {
-      margin: 0 0 16px;
-      padding-bottom: 4px;
-    }
     .group h3 {
       display: flex;
       gap: 8px;
@@ -687,6 +694,8 @@ export class SmartBoilerSettings extends LitElement {
       margin: 0 0 8px;
       font-size: 1.05em;
     }
+    /* The sections of a group, one under the other with a line between, as the Boiler page's
+       lists: a section's head 12 px from its line, its fields ending 16 px above the next. */
     .item {
       border-top: 1px solid var(--divider-color);
       min-width: 0;
@@ -697,7 +706,7 @@ export class SmartBoilerSettings extends LitElement {
       gap: 4px 8px;
       align-items: baseline;
       width: 100%;
-      padding: 10px 0;
+      padding: 12px 0;
       text-align: start;
       font: inherit;
       color: inherit;
@@ -715,19 +724,42 @@ export class SmartBoilerSettings extends LitElement {
       min-width: 0;
       overflow-wrap: break-word;
     }
+    .item > .note {
+      margin: 0 0 12px;
+    }
     .body {
-      padding: 0 0 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      padding-bottom: 16px;
+    }
+    /* The group's last section ends at the card's own 16 px, as its other sides. */
+    .item:last-child > :last-child {
+      padding-bottom: 0;
+      margin-bottom: 0;
+    }
+    /* A form: its title, its texts together, then its fields — 16 px between one and the next,
+       each field's label, value and description together, 2 px apart, as a row of the Boiler
+       page's lists (status-view.ts). */
+    .form,
+    .confirm {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      min-width: 0;
     }
     .form h4,
     .confirm h4 {
-      margin: 8px 0;
+      margin: 0;
+    }
+    .texts {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
     }
     .description {
-      margin: 0 0 8px;
+      margin: 0;
       white-space: pre-line;
-    }
-    .field {
-      margin: 0 0 12px;
     }
     .readonly {
       display: flex;
@@ -754,7 +786,7 @@ export class SmartBoilerSettings extends LitElement {
       color: var(--primary-color);
     }
     .note {
-      margin: 8px 0;
+      margin: 0;
       color: var(--secondary-text-color);
       display: flex;
       flex-wrap: wrap;
@@ -774,19 +806,23 @@ export class SmartBoilerSettings extends LitElement {
     .error {
       margin: 4px 0 0;
     }
+    .form > .error {
+      margin: 0;
+    }
     .confirm {
-      margin: 12px 0;
-      padding: 12px;
+      padding: 16px;
       border: 1px solid var(--warning-color, var(--divider-color));
       border-radius: 8px;
     }
     .save-bar {
       position: sticky;
       bottom: 0;
-      padding: 12px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
     }
     .changes {
-      margin: 0 0 8px;
+      margin: 0;
     }
     .actions {
       display: flex;
