@@ -152,6 +152,9 @@ async def test_the_setup_script_makes_the_mqtt_entry_on_the_bench_broker(
 
     monkeypatch.setattr(mqtt_flow, "try_connection", connects)
     monkeypatch.setattr(mqtt, "async_setup_entry", AsyncMock(return_value=True))
+    # MQTT's dependency ``file_upload`` registers a view: set up before the test client starts
+    # the web server, whose routes then freeze (Home Assistant 2026.10 refuses it after; ``_rest``).
+    assert await async_setup_component(hass, "file_upload", {})
     rest = await _rest(hass, hass_client)
     made = await setup_script.set_up_mqtt(rest)
     assert made == ["MQTT: the broker mqtt:1883"]
