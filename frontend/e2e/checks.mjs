@@ -11,6 +11,10 @@
 // - a box that cuts what does not fit cuts text only with an ellipsis, and no word is broken
 //   across two lines;
 // - a box scrolls sideways only on a narrow screen (a table on a phone);
+// - text and controls stand at least CARD_INSET_PX inside the card that holds them — one that
+//   draws a box (a border or a background), the dashboard's box around one of the plugin's
+//   widgets too —, on the left and on the right;
+// - no raw placeholder ("{now}") is shown: every text has its values filled in;
 // - the cards side by side in a row of a grid, or of a row that wraps, are equally tall — the
 //   dashboard's widget boxes too, in a row holding one of the plugin's;
 // - each installation schematic is no taller than its bound for its number of circuits, and its
@@ -19,6 +23,11 @@
 
 /** Below this screen width a box may scroll sideways inside its card (a table on a phone). */
 export const SIDEWAYS_SCROLL_BELOW_PX = 600;
+
+/** The Boiler page's cards' inner spacing (their padding, `.card` in each view): text and
+ * controls stand at least this far inside the card that holds them, on the left and the right,
+ * as in the dashboard's own widgets (`vtherm-widget-card`, 16 px). */
+export const CARD_INSET_PX = 16;
 
 /** U4: the schematic "sized to its content and growing with the circuits, not the width" — its
  * card's height at most, in px, by the number of circuits it draws, at any width: its drawing
@@ -38,9 +47,9 @@ export const SCHEMATIC_DRAWING_MAX_PX = 300;
 export const SCHEMATIC_WIDGET_MAX_HEIGHT_PX = 360;
 export const SCHEMATIC_WIDGET_DRAWING_MAX_PX = 275;
 
-/** The checks, run in the page. `options`: `{ circuits, schematicMax, drawingMax, sidewaysScroll }`
- * — the schematic's number of circuits, its bound and its drawing's, and whether a box may scroll
- * sideways. */
+/** The checks, run in the page. `options`: `{ circuits, schematicMax, drawingMax, inset,
+ * sidewaysScroll }` — the schematic's number of circuits, its bound and its drawing's, the least
+ * inset of text in a card, and whether a box may scroll sideways. */
 export function layoutProblems(options) {
   const problems = [];
   const TOLERANCE = 1;
@@ -171,6 +180,67 @@ export function layoutProblems(options) {
         range.setEnd(node, match.index + match[0].length);
         const tops = new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top)));
         if (tops.size > 1) problems.push(`${owner(el)}: the word "${match[0]}" broken across two lines in ${name(el)}`);
+      }
+    }
+  }
+
+  // Text and controls inside their card: at least `inset` from its sides, inside its border. The
+  // card is the nearest one that draws a box — a card drawn without one ("plain", inside the
+  // dashboard's widget) leaves it to the box around it. What a box cuts or scrolls sideways is
+  // checked by that box, as a whole.
+  const parentOf = (el) => el.assignedSlot ?? el.parentElement ?? el.getRootNode().host ?? null;
+  const boxed = (el) => (isCard(el) || widgetBoxes.includes(el)) && painted(style(el));
+  const textRect = (el) => {
+    const rects = [];
+    for (const node of el.childNodes) {
+      if (node.nodeType !== Node.TEXT_NODE || !node.textContent.trim()) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      rects.push(...[...range.getClientRects()].filter((r) => r.width > 0));
+    }
+    if (!rects.length) return null;
+    return { left: Math.min(...rects.map((r) => r.left)), right: Math.max(...rects.map((r) => r.right)) };
+  };
+  const CONTROLS = new Set(["button", "input", "select", "textarea"]);
+  if (options.inset) {
+    const seen = new Set();
+    for (const el of ourElements) {
+      if (!shown(el)) continue;
+      let card = null;
+      let within = false; // inside a box that cuts or scrolls sideways, below the card
+      for (let e = el; e; e = parentOf(e)) {
+        if (boxed(e)) {
+          card = e;
+          break;
+        }
+        const s = style(e);
+        if (e !== el && (clips(s.overflowX) || scrolls(s.overflowX))) within = true;
+      }
+      if (!card || within) continue;
+      const control = CONTROLS.has(el.localName) || el.getAttribute("role") === "button";
+      const r = control ? el.getBoundingClientRect() : textRect(el);
+      if (!r) continue;
+      const c = card.getBoundingClientRect();
+      const cs = style(card);
+      const left = r.left - (c.left + parseFloat(cs.borderLeftWidth));
+      const right = c.right - parseFloat(cs.borderRightWidth) - r.right;
+      for (const [side, gap] of [["left", left], ["right", right]]) {
+        // Past the side is "reaches past the side of its card", above.
+        if (gap < options.inset - TOLERANCE && gap >= -TOLERANCE && !seen.has(el)) {
+          seen.add(el);
+          problems.push(`${owner(el) || "the widget"}: ${name(el)} ${Math.round(gap)} px from the ${side} side of its card, under ${options.inset} px`);
+        }
+      }
+    }
+  }
+
+  // No raw placeholder: a text shown with "{name}" still in it.
+  for (const el of ourElements) {
+    if (!shown(el)) continue;
+    for (const node of el.childNodes) {
+      if (node.nodeType !== Node.TEXT_NODE) continue;
+      for (const match of node.textContent.matchAll(/\{[a-z_][a-z0-9_]*\}/g)) {
+        problems.push(`${owner(el)}: the raw placeholder ${match[0]} shown in ${name(el)}`);
       }
     }
   }

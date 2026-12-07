@@ -4,7 +4,7 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "playwright";
-import { layoutProblems, SIDEWAYS_SCROLL_BELOW_PX } from "./checks.mjs";
+import { CARD_INSET_PX, layoutProblems, SIDEWAYS_SCROLL_BELOW_PX } from "./checks.mjs";
 import { ROOT } from "./server.mjs";
 
 const LIBS = join(ROOT, ".tools/chromium-libs/usr/lib/x86_64-linux-gnu");
@@ -63,6 +63,7 @@ export function checkLayout(page, width, { circuits = 0, schematicMax = 0, drawi
     circuits,
     schematicMax,
     drawingMax,
+    inset: CARD_INSET_PX,
     sidewaysScroll: width < SIDEWAYS_SCROLL_BELOW_PX,
   });
 }

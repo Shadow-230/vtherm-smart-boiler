@@ -14,6 +14,9 @@ const EXPECTED = [
   /^vtherm-smart-boiler-bottom: \d+ px of it cut at the bottom of its card$/,
   /^schematic: 6\d\d px tall for 2 circuit\(s\), above its 400 px$/,
   /^schematic: its drawing 320 px tall, above its 300 px$/,
+  /^vtherm-smart-boiler-inset: p "Too close to its side" 4 px from the left side of its card, under 16 px$/,
+  /^vtherm-smart-boiler-inset: button "Set" 4 px from the right side of its card, under 16 px$/,
+  /^vtherm-smart-boiler-placeholder: the raw placeholder \{now\} shown in p "Since \{now\}"$/,
 ];
 
 /** Runs the self-test; resolves to 1 where the checks miss a defect or find one that is not. */

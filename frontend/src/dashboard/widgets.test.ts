@@ -48,10 +48,13 @@ describe("the Overview's widgets", () => {
     const ours = host.resolved("global_widget").filter((entry) => entry.pluginId === PLUGIN_ID);
     expect(ours.map((entry) => [entry.size, (entry.contribution as { component: string }).component])).toEqual([
       [{ columns: "full", rows: 1 }, ALARMS_WIDGET_TAG],
-      [{ columns: 2, rows: 2 }, BOILER_NOW_WIDGET_TAG],
-      [{ columns: "full", rows: 3 }, INSTALLATION_WIDGET_TAG],
-      [{ columns: "full", rows: 2 }, DAY_WIDGET_TAG],
+      [{ columns: "full", rows: 1 }, BOILER_NOW_WIDGET_TAG],
+      [{ columns: "full", rows: 1 }, INSTALLATION_WIDGET_TAG],
+      [{ columns: "full", rows: 1 }, DAY_WIDGET_TAG],
     ]);
+    // No least height: each as tall as what it holds, no blank space at its bottom, no half-empty
+    // row beside it (the dashboard's grid has four columns on a desktop, VT's power widget two).
+    for (const widget of WIDGETS) expect(widget.size).toEqual({ columns: "full" });
     expect(WIDGETS.map((widget) => widget.placement)).toEqual([
       { first: true },
       { after: BOILER_POWER },

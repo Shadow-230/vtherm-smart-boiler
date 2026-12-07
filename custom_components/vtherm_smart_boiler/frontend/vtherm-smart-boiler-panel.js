@@ -9366,7 +9366,7 @@ var gs = class extends E {
       color: var(--secondary-text-color);
     }
     .error {
-      color: var(--error-color);
+      color: var(--error-color, #db4437);
     }
   `;
 	}
@@ -11153,7 +11153,7 @@ var Sc = class extends E {
     }
     .note.error,
     .error {
-      color: var(--error-color);
+      color: var(--error-color, #db4437);
     }
     .note.success {
       color: var(--success-color, var(--primary-text-color));
@@ -12445,7 +12445,7 @@ var Uc = class extends E {
       color: var(--secondary-text-color);
     }
     .error {
-      color: var(--error-color);
+      color: var(--error-color, #db4437);
     }
   `;
 	}
@@ -12674,12 +12674,15 @@ var sl = class {
 }, cl = C`<ha-spinner size="small" aria-hidden="true"></ha-spinner>`, ll = o`
   :host {
     display: block;
+    box-sizing: border-box;
+    padding: 16px;
     color: var(--primary-text-color);
   }
   h3 {
     margin: 0 0 8px;
-    font-size: 16px;
+    font-size: 1rem;
     font-weight: 600;
+    line-height: 1.3;
   }
   .waiting {
     display: flex;
@@ -12711,19 +12714,19 @@ var sl = class {
     border-radius: 50%;
     font-size: 12px;
     font-weight: 700;
-    color: var(--text-primary-color);
+    color: var(--text-primary-color, #fff);
     background: var(--disabled-color, var(--secondary-text-color));
   }
   .mark.alarm {
-    background: var(--error-color);
+    background: var(--error-color, #db4437);
   }
   .mark.warning,
   .mark.problem {
-    background: var(--warning-color);
+    background: var(--warning-color, #ffa600);
   }
   .mark.ok,
   .mark.well {
-    background: var(--success-color);
+    background: var(--success-color, #43a047);
   }
 `, ul = {
 	ok: "✓",
@@ -12870,14 +12873,14 @@ var sl = class {
         font-weight: 600;
       }
       .summary.alarm {
-        color: var(--error-color);
+        color: var(--error-color, #db4437);
       }
       .summary.warning,
       .summary.attention {
-        color: var(--warning-color);
+        color: var(--warning-color, #ffa600);
       }
       .summary.well {
-        color: var(--success-color);
+        color: var(--success-color, #43a047);
       }
       ul {
         list-style: none;
@@ -12909,10 +12912,10 @@ var sl = class {
         white-space: nowrap;
       }
       .chip.alarm {
-        color: var(--error-color);
+        color: var(--error-color, #db4437);
       }
       .chip.warning {
-        color: var(--warning-color);
+        color: var(--warning-color, #ffa600);
       }
       button.why {
         appearance: none;
@@ -12981,7 +12984,7 @@ var sl = class {
         overflow-wrap: anywhere;
       }
       .error {
-        color: var(--error-color);
+        color: var(--error-color, #db4437);
       }
     `];
 	}
@@ -13083,32 +13086,49 @@ var sl = class {
 		});
 		return C`
       <h3>${this.t("dashboard.widget.boiler_now.title")}</h3>
-      <div class="status">
-        <span class="flame ${n.heat}" aria-hidden="true">
-          <svg viewBox="0 0 24 24"><path d=${il}></path></svg>
-        </span>
-        <span class="words">
-          <strong>${this.t(`status.heat_${n.heat}`)}</strong>
-          <span class="muted small">${this.t("dashboard.widget.boiler_now.control")}: ${n.title}</span>
-        </span>
+      <div class="now">
+        <div class="state">
+          <div class="status">
+            <span class="flame ${n.heat}" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d=${il}></path></svg>
+            </span>
+            <span class="words">
+              <strong>${this.t(`status.heat_${n.heat}`)}</strong>
+              <span class="muted small">${this.t("dashboard.widget.boiler_now.control")}: ${n.title}</span>
+            </span>
+          </div>
+          ${this.alarmsLine()}
+        </div>
+        <dl class="values">
+          ${this.values(e, r).map(([e, t, n]) => C`<div class="value-row" data-key=${e}>
+              <dt class="muted small">${t}</dt>
+              <dd>${n}</dd>
+            </div>`)}
+        </dl>
       </div>
-      <dl class="values">
-        ${this.values(e, r).map(([e, t, n]) => C`<div class="value-row" data-key=${e}>
-            <dt class="muted small">${t}</dt>
-            <dd>${n}</dd>
-          </div>`)}
-      </dl>
-      ${this.alarmsLine()}
     `;
 	}
 	static {
 		this.styles = o`
     ${fl.styles}
-    .status {
+    /* The state beside the values, in one line on a desktop; the values under it on a phone. */
+    .now {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 12px 32px;
+      }
+      .state {
+        flex: 0 1 280px;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .status {
         display: flex;
         align-items: center;
         gap: 12px;
-        margin-bottom: 10px;
       }
       .words {
         display: flex;
@@ -13126,7 +13146,7 @@ var sl = class {
       }
       .flame.called,
       .flame.burning {
-        color: var(--state-climate-heat-color);
+        color: var(--state-climate-heat-color, #ff8100);
       }
       .flame svg {
         width: 26px;
@@ -13140,8 +13160,10 @@ var sl = class {
         fill: currentColor;
       }
       .values {
+        flex: 1 1 420px;
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+        align-items: end; /* the values on one line, a label on two lines or one */
         gap: 8px 12px;
         margin: 0;
       }
@@ -13158,13 +13180,13 @@ var sl = class {
         display: flex;
         align-items: center;
         gap: 8px;
-        margin: 10px 0 0;
+        margin: 0;
       }
       .alarms-line.alarm {
-        color: var(--error-color);
+        color: var(--error-color, #db4437);
       }
       .alarms-line.warning {
-        color: var(--warning-color);
+        color: var(--warning-color, #ffa600);
       }
   `;
 	}
@@ -13176,7 +13198,7 @@ var sl = class {
 			return this.t("schematic.title");
 		}
 		content(e) {
-			return C`<vtherm-smart-boiler-schematic plain .hass=${this.hass} .installation=${e}></vtherm-smart-boiler-schematic>`;
+			return C`<vtherm-smart-boiler-schematic plain compact .hass=${this.hass} .installation=${e}></vtherm-smart-boiler-schematic>`;
 		}
 	}],
 	[Qo, class extends fl {
@@ -13383,7 +13405,7 @@ var yl = class extends E {
       padding: 0 16px;
       box-sizing: border-box;
       background: var(--app-header-background-color, var(--primary-color));
-      color: var(--app-header-text-color, var(--text-primary-color));
+      color: var(--app-header-text-color, var(--text-primary-color, #fff));
     }
     h1 {
       margin: 0;
@@ -13405,7 +13427,7 @@ var yl = class extends E {
       font-weight: 500;
       padding: 0 clamp(8px, 2.5vw, 16px);
       height: 44px;
-      color: var(--app-header-text-color, var(--text-primary-color));
+      color: var(--app-header-text-color, var(--text-primary-color, #fff));
       opacity: 0.75;
       border-bottom: 2px solid transparent;
       cursor: pointer;
@@ -13413,7 +13435,7 @@ var yl = class extends E {
     }
     .tab.on {
       opacity: 1;
-      border-bottom-color: var(--app-header-text-color, var(--text-primary-color));
+      border-bottom-color: var(--app-header-text-color, var(--text-primary-color, #fff));
     }
     .tab:focus-visible {
       outline: 2px solid var(--app-header-text-color, #fff);

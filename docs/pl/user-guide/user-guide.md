@@ -1271,10 +1271,10 @@ zmienia. Wtyczka jest zrobiona dla wersji panelu od 0.3.0 do 1.0 (bez 1.0).
   kotłem**, **Sygnały**, **Usterka kotła**, **Ciśnienie wody**, **Sterowanie** i **Diagnoza
   kotła**. Punkt, którego wtyczka nie umie ocenić, pokazuje **Nieznany**, nigdy „w porządku”.
   Widżet czyta własne alarmy wtyczki; nie dodaje żadnych.
-- **Kocioł teraz**, po widżecie kotła centralnego VT: czy kocioł grzeje, stan sterowania
-  oraz — każde tam, gdzie wtyczka je ma — modulacja palnika, woda na zasilaniu i powrocie,
-  woda z krzywej teraz, temperatura na zewnątrz, ciśnienie wody i ciepła woda; na dole wiersz z
-  alarmami i ostrzeżeniami.
+- **Kocioł teraz**, po widżecie kotła centralnego VT, na całą szerokość w jednym wierszu: czy
+  kocioł grzeje, stan sterowania i wiersz z alarmami i ostrzeżeniami; obok — każde tam, gdzie
+  wtyczka je ma — modulacja palnika, woda na zasilaniu i powrocie, woda z krzywej teraz,
+  temperatura na zewnątrz, ciśnienie wody i ciepła woda. Na telefonie wartości są pod spodem.
 - **Instalacja**, na całą szerokość: ten sam rysunek co na stronie Kocioł.
 - **Ostatnie 24 h**, na całą szerokość: ten sam wykres co na stronie Kocioł.
 
