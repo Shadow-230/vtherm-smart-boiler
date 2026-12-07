@@ -12,6 +12,7 @@ import {
   BURNER_PAGE_TAG,
   JOURNAL_PAGE_TAG,
   OVERVIEW_PAGE_TAG,
+  STATUS_PAGE_TAG,
   USE_PAGE_TAG,
 } from "./dashboard/tags";
 import { errorInfo, errorText, installationOf } from "./errors";
@@ -23,6 +24,7 @@ import { DEFAULT_RANGE, sameRange, type Range } from "./range";
 import { Reconnect } from "./reconnect";
 import { askUntilRunning } from "./refetch";
 import { DOMAIN, type Localize } from "./status";
+import "./status-view";
 import type { ConnectionEvents, HomeAssistant, Installation } from "./types";
 import { followUnit } from "./units";
 import "./use-view";
@@ -307,9 +309,9 @@ export class DashboardAnalyses extends DashboardPage {
   }
 }
 
-/** The Journal tab, with the plugin's own texts in the user's language, as the page hands them
- * over — without "Show on the chart", as the page alone can switch to its overview. */
-export class DashboardJournal extends DashboardPage {
+/** A page whose view tells what the plugin's entities say: the plugin's own texts in the user's
+ * language, as the page hands them over. */
+class TextsPage extends DashboardPage {
   static properties = { ...DashboardPage.properties, texts: { state: true } };
 
   declare texts: Localize | null;
@@ -331,7 +333,10 @@ export class DashboardJournal extends DashboardPage {
       );
     }
   }
+}
 
+/** The Journal tab — without "Show on the chart", as the page alone can switch to its overview. */
+export class DashboardJournal extends TextsPage {
   protected content(installation: Installation) {
     return html`<vtherm-smart-boiler-journal
       .hass=${this.hass}
@@ -342,11 +347,24 @@ export class DashboardJournal extends DashboardPage {
   }
 }
 
+/** The Status and alarms tab: an administrator forgets a building value there, after confirming,
+ * as on the page. */
+export class DashboardStatus extends TextsPage {
+  protected content(installation: Installation) {
+    return html`<vtherm-smart-boiler-status
+      .hass=${this.hass}
+      .installation=${installation}
+      .texts=${this.texts}
+    ></vtherm-smart-boiler-status>`;
+  }
+}
+
 for (const [tag, page] of [
   [BURNER_PAGE_TAG, DashboardBurner],
   [USE_PAGE_TAG, DashboardUse],
   [ANALYSES_PAGE_TAG, DashboardAnalyses],
   [JOURNAL_PAGE_TAG, DashboardJournal],
+  [STATUS_PAGE_TAG, DashboardStatus],
 ] as const) {
   if (!customElements.get(tag)) customElements.define(tag, page);
 }

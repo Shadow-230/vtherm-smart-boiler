@@ -791,7 +791,8 @@
       "burner": "Burner",
       "use": "Use",
       "analyses": "Analyses",
-      "journal": "Journal"
+      "journal": "Journal",
+      "status": "Status and alarms"
     }
   }
 }

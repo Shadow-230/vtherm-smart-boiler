@@ -791,7 +791,8 @@
       "burner": "Palnik",
       "use": "Zużycie",
       "analyses": "Analizy",
-      "journal": "Dziennik"
+      "journal": "Dziennik",
+      "status": "Stan i alarmy"
     }
   }
 }

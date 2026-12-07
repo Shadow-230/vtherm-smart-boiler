@@ -10,10 +10,18 @@ import { dashboard as enDashboard, tabs as enTabs } from "../../../custom_compon
 import { dashboard as plDashboard, tabs as plTabs } from "../../../custom_components/vtherm_smart_boiler/frontend/translations/pl.json";
 import { definition } from "./definition";
 import { PAGES, TAB_ID } from "./tab";
-import { ANALYSES_PAGE_TAG, BURNER_PAGE_TAG, JOURNAL_PAGE_TAG, OVERVIEW_PAGE_TAG, PLUGIN_ID, USE_PAGE_TAG } from "./tags";
+import {
+  ANALYSES_PAGE_TAG,
+  BURNER_PAGE_TAG,
+  JOURNAL_PAGE_TAG,
+  OVERVIEW_PAGE_TAG,
+  PLUGIN_ID,
+  STATUS_PAGE_TAG,
+  USE_PAGE_TAG,
+} from "./tags";
 import { translations } from "./translations";
 
-const ORDER = ["overview", "burner", "use", "analyses", "journal"];
+const ORDER = ["overview", "burner", "use", "analyses", "journal", "status"];
 
 function registered() {
   const host = createFakeHost({ dashboardVersion: "0.3.0", knownPlugins: [PLUGIN_ID] });
@@ -33,12 +41,13 @@ describe("the Boiler tab's pages", () => {
       USE_PAGE_TAG,
       ANALYSES_PAGE_TAG,
       JOURNAL_PAGE_TAG,
+      STATUS_PAGE_TAG,
     ]);
     expect(PAGES.map((page) => page.name)).toEqual(ORDER);
   });
 
   it("keeps the order wherever a later part puts its own page", () => {
-    // A page of another part, contributed before the tab's and placed last: the five stay together, first.
+    // A page of another part, contributed before the tab's and placed last: the six stay together, first.
     const host = createFakeHost({ knownPlugins: [PLUGIN_ID] });
     const later: TabPageContribution = {
       id: `${TAB_ID}.later`,
@@ -68,6 +77,8 @@ describe("the Boiler tab's pages", () => {
     }
     expect(translations.resolve("en", "tab.burner")).toBe("Burner");
     expect(translations.resolve("pl", "tab.journal")).toBe("Dziennik");
+    expect(translations.resolve("en", "tab.status")).toBe("Status and alarms");
+    expect(translations.resolve("pl", "tab.status")).toBe("Stan i alarmy");
   });
 });
 

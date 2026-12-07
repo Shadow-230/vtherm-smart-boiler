@@ -1,7 +1,8 @@
 // The plugin's own tab in the dashboard's top bar, "Boiler", and its pages (docs/en/development/
 // plans/plan-vtherm-dashboard.md, "Our own tab"): VD2 gave it its Overview, VD4 the page's other
-// views, in the page's order (`panel.ts`, `TABS`) — each page the very view the page shows under
-// that tab, so the two cannot drift apart.
+// views, Status and alarms among them (all the plugin's views, the owner's decision 8), in the
+// page's order (`panel.ts`, `TABS`) — each page the very view the page shows under that tab, so the
+// two cannot drift apart.
 import type { Contributions, TabPageContribution } from "@vtherm/dashboard-sdk";
 import {
   ANALYSES_PAGE_TAG,
@@ -9,6 +10,7 @@ import {
   JOURNAL_PAGE_TAG,
   OVERVIEW_PAGE_TAG,
   PLUGIN_ID,
+  STATUS_PAGE_TAG,
   USE_PAGE_TAG,
 } from "./tags";
 
@@ -23,6 +25,7 @@ export const PAGES = [
   { name: "use", icon: "mdi:chart-bar", component: USE_PAGE_TAG },
   { name: "analyses", icon: "mdi:chart-box-outline", component: ANALYSES_PAGE_TAG },
   { name: "journal", icon: "mdi:notebook-outline", component: JOURNAL_PAGE_TAG },
+  { name: "status", icon: "mdi:alert-circle-outline", component: STATUS_PAGE_TAG },
 ] as const;
 
 const pageId = (name: string): string => `${TAB_ID}.${name}`;

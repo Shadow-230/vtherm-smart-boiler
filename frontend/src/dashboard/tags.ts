@@ -14,3 +14,4 @@ export const BURNER_PAGE_TAG = "vtherm-smart-boiler-dashboard-burner";
 export const USE_PAGE_TAG = "vtherm-smart-boiler-dashboard-use";
 export const ANALYSES_PAGE_TAG = "vtherm-smart-boiler-dashboard-analyses";
 export const JOURNAL_PAGE_TAG = "vtherm-smart-boiler-dashboard-journal";
+export const STATUS_PAGE_TAG = "vtherm-smart-boiler-dashboard-status";

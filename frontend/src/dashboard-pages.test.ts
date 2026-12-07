@@ -16,6 +16,7 @@ import type { JournalEntry } from "./journal";
 import { OVERVIEW_TAG } from "./overview";
 import { DEFAULT_RANGE, type Range } from "./range";
 import { RANGE_TAG } from "./range-picker";
+import { STATUS_TAG } from "./status-view";
 import type { Installation } from "./types";
 import { USE_TAG } from "./use-view";
 
@@ -35,6 +36,7 @@ const VIEWS: [page: string, view: string][] = [
   ["use", USE_TAG],
   ["analyses", ANALYSES_TAG],
   ["journal", JOURNAL_TAG],
+  ["status", STATUS_TAG],
 ];
 
 type View = HTMLElement & { hass: unknown; installation: unknown; range?: Range; updateComplete: Promise<boolean> };
@@ -125,6 +127,27 @@ describe("the Boiler tab's pages", () => {
     // One view, the page's content only: no header, title, menu button nor tabs of the page's.
     expect(root.querySelectorAll(VIEWS.map(([, other]) => other).join(","))).toHaveLength(1);
     expect(root.querySelector("header, h1, nav, ha-menu-button")).toBeNull();
+  });
+
+  it.each([
+    ["journal", JOURNAL_TAG],
+    ["status", STATUS_TAG],
+  ])("%s: the plugin's own texts in the user's language, as the page hands them over", async (page, tag) => {
+    const { element, root } = await shown(page);
+    const texts = (key: string) => `text of ${key}`;
+    const asked: string[] = [];
+    element.hass = {
+      ...(element.hass as object),
+      loadBackendTranslation: async (category: string, integration?: string) => {
+        asked.push(`${category}/${integration}`);
+        return texts;
+      },
+    } as never;
+    await element.updateComplete;
+    await settle();
+    await element.updateComplete;
+    expect(asked).toEqual(["entity/vtherm_smart_boiler"]);
+    expect((root.querySelector(tag) as View & { texts: unknown }).texts).toBe(texts);
   });
 
   it("never reads nor writes the address, as it is drawn, a range picked or the screen narrowed", async () => {
