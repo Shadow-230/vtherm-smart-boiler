@@ -91,7 +91,15 @@ async def test_a_room_that_calls_and_lacks_most(rig: Rig, hass_ws_client: Any) -
         "role": ThermostatRole.ROOM.value,
         "entity_id": living,
         "calling": True,
-        "circuits": [{"id": "main", "name": view["circuits"][0]["name"], "critical": True}],
+        "circuits": [
+            {
+                "id": "main",
+                "name": view["circuits"][0]["name"],
+                # How its water is made, so a circuit without a name is told by what it is (U2).
+                "control": "unmixed_shared",
+                "critical": True,
+            }
+        ],
         "critical": True,
         "deficit": 1.0,
         "window": "closed",

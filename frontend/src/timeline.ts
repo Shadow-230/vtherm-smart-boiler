@@ -346,6 +346,16 @@ export function dayLabel(t: number, language: string, timeZone?: string): string
   }
 }
 
+/** A day by its day and month ("29.11", "11/29"): where a weekday does not fit — the starts by
+ * hour on a narrow screen (U4: never cut). */
+export function shortDayLabel(t: number, language: string, timeZone?: string): string {
+  try {
+    return new Intl.DateTimeFormat(language, { day: "numeric", month: "numeric", timeZone }).format(t);
+  } catch {
+    return String(dayOfMonth(t, timeZone));
+  }
+}
+
 /** The time axis of a window (I18.3): within a day and a half, the hours as the last 24 h always
  * had them; over more, each midnight within it, every other one on a narrow screen past 4 days —
  * none within 4 % of either end, where its label would leave the card (a day from midnight to

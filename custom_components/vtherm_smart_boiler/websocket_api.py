@@ -711,7 +711,8 @@ def zone_view(
     """VD5 (``plan-vtherm-dashboard.md``): one of VT's thermostats by its config entry, as the
     VTherm Dashboard names it, from what the plugin knows — its last look for a room's values.
     ``role``: what it is to the plugin (``vtherm_link.ThermostatRole``). For a room: whether it
-    calls for heat (``core.demand``), its circuits, each with whether the room lacks most there
+    calls for heat (``core.demand``), its circuits, each with how its water is made
+    (``CircuitControl``) and whether the room lacks most there
     (the critical zone, ``core.critical_zone``), ``critical`` for any of them, its shortfall in
     kelvin — its setpoint minus its temperature, below 0 above it; none while its temperature is
     not trusted — and its window (``WINDOW_STATES``). ``on_purpose``: one VT's central boiler does
@@ -747,6 +748,7 @@ def thermostat_view(coordinator: SmartBoilerCoordinator, entity_id: str | None) 
         return view
     data = coordinator.data
     installation = config.installation.with_rooms(link.rooms())
+    controls = {c.circuit_id: c.control.value for c in installation.circuits}
     circuits = []
     for circuit_id in dict.fromkeys(
         z.circuit_id for z in installation.zones if z.zone_id == entity_id
@@ -756,6 +758,8 @@ def thermostat_view(coordinator: SmartBoilerCoordinator, entity_id: str | None) 
             {
                 "id": circuit_id,
                 "name": config.circuit_names.get(circuit_id, circuit_id),
+                # How its water is made: a circuit without a name is told by what it is (U2).
+                "control": controls.get(circuit_id),
                 "critical": None
                 if critical is None or critical.status is not SelectionStatus.OK
                 else critical.zone_id == entity_id,

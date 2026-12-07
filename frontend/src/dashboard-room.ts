@@ -17,8 +17,9 @@ import { IncompleteAnswer, errorInfo, errorText } from "./errors";
 import { formatDifference } from "./format";
 import { localize } from "./localize";
 import { Reconnect } from "./reconnect";
+import { circuitTitle } from "./schematic";
 import { DOMAIN } from "./status";
-import type { HomeAssistant } from "./types";
+import type { CircuitInfo, HomeAssistant } from "./types";
 import { followUnit } from "./units";
 
 /** What a thermostat is to the plugin (`vtherm_link.ThermostatRole`). */
@@ -31,7 +32,10 @@ const ROLES: readonly Role[] = ["room", "outside", "parent", "unknown"];
 
 export interface ZoneCircuit {
   id: string;
+  /** Its name in the settings: its number ("1") where it has none. */
   name: string;
+  /** How its water is made (`CircuitInfo["control"]`); absent from an older plugin's answer. */
+  control?: CircuitInfo["control"] | null;
   /** The room needs heat most in this circuit; `null` where the plugin cannot tell. */
   critical: boolean | null;
 }
@@ -212,7 +216,8 @@ export class RoomWidget extends LitElement {
     const language = languageOf(this.current) ?? "en";
     const deficit = zone.deficit;
     const above = deficit !== null && deficit < 0;
-    const circuits = zone.circuits.map((circuit) => circuit.name).join(", ");
+    const t = (key: string, values?: Record<string, string>) => localize(language, key, values);
+    const circuits = zone.circuits.map((circuit) => circuitTitle(circuit.name, circuit.control, t)).join(", ");
     return html`<dl>
       ${this.line(this.t("calling"), this.yesNo(zone.calling))}
       ${this.line(this.t("counted"), this.t("yes"))}
@@ -271,6 +276,8 @@ export class RoomWidget extends LitElement {
       gap: 8px;
       margin: 0;
     }
+    /* A label and its value on one line: the label wraps, the value keeps its words whole — a
+       short one ("Yes") never breaks inside a word beside a long label (T2). */
     dl > div {
       display: flex;
       justify-content: space-between;
@@ -278,12 +285,17 @@ export class RoomWidget extends LitElement {
       gap: 12px;
     }
     dt {
+      flex: 1 1 auto;
+      min-width: 0;
       color: var(--secondary-text-color);
+      overflow-wrap: break-word;
     }
     dd {
+      flex: 0 1 auto;
+      max-width: 60%;
       margin: 0;
       text-align: end;
-      overflow-wrap: anywhere;
+      overflow-wrap: break-word;
     }
     .note {
       margin: 0;

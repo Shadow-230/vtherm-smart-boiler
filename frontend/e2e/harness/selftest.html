@@ -34,7 +34,7 @@
     rows: `<div class="grid"><section class="card" style="height: 100px">short</section><section class="card" style="height: 160px">tall</section></div>`,
     scroll: `<section class="card"><div style="overflow-x: auto"><div style="width: 600px">a wide table</div></div></section>`,
     bottom: `<section class="card" style="height: 60px; overflow: hidden"><div style="height: 120px">taller than its card</div></section>`,
-    schematic: `<section class="card" style="height: 600px">a drawing</section>`,
+    schematic: `<section class="card" style="height: 600px"><div class="drawing" style="height: 320px">a drawing</div></section>`,
   };
   for (const [name, html] of Object.entries(CASES)) {
     const tag = `vtherm-smart-boiler-${name}`;

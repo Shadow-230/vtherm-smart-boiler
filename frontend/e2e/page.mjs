@@ -4,7 +4,7 @@
 // (checks.mjs) and no error in the page; the overview with the sample's two circuits, one, and
 // four, each schematic within its bound. A screenshot of each into .tmp/screenshots/page/.
 import { checkLayout, fit, open, report, screenshot, WIDTHS } from "./browser.mjs";
-import { SCHEMATIC_MAX_HEIGHT_PX } from "./checks.mjs";
+import { SCHEMATIC_DRAWING_MAX_PX, SCHEMATIC_MAX_HEIGHT_PX } from "./checks.mjs";
 
 /** The page's views (src/panel.ts, `TABS`), each with what shows it has drawn its data, as
  * scripts/screenshots.mjs waits for them. */
@@ -37,8 +37,10 @@ export async function runPage(browser, origin) {
         await page.locator(TABS[view.tab]).waitFor({ timeout: 15000 });
         await page.waitForTimeout(600);
         await fit(page, width);
-        const schematicMax = view.tab === "overview" ? SCHEMATIC_MAX_HEIGHT_PX[view.circuits] : 0;
-        problems.push(...(await checkLayout(page, width, { circuits: view.circuits, schematicMax })));
+        const overview = view.tab === "overview";
+        const schematicMax = overview ? SCHEMATIC_MAX_HEIGHT_PX[view.circuits] : 0;
+        const drawingMax = overview ? SCHEMATIC_DRAWING_MAX_PX : 0;
+        problems.push(...(await checkLayout(page, width, { circuits: view.circuits, schematicMax, drawingMax })));
         const shot = await screenshot(page, "page", `${view.name}-${width}`);
         problems.push(...errors);
         report(label, problems, shot);

@@ -13,23 +13,34 @@
 // - a box scrolls sideways only on a narrow screen (a table on a phone);
 // - the cards side by side in a row of a grid, or of a row that wraps, are equally tall — the
 //   dashboard's widget boxes too, in a row holding one of the plugin's;
-// - each installation schematic is no taller than its bound for its number of circuits;
+// - each installation schematic is no taller than its bound for its number of circuits, and its
+//   drawing no taller than the drawing's own bound;
 // - the page itself is no wider than the screen.
 
 /** Below this screen width a box may scroll sideways inside its card (a table on a phone). */
 export const SIDEWAYS_SCROLL_BELOW_PX = 600;
 
 /** U4: the schematic "sized to its content and growing with the circuits, not the width" — its
- * card's height at most, in px, by the number of circuits it draws, at any width. Bounds for the
- * layout U4 builds: the schematic of today grows with the width and fails them. */
+ * card's height at most, in px, by the number of circuits it draws, at any width: its drawing
+ * (SCHEMATIC_DRAWING_MAX_PX) with its heading and its legend, and on a narrow screen the list of
+ * its circuits (about 30 px each), which there stands for the names the drawing leaves out.
+ * Measured with 0.6 px a unit: 385 px on a desktop whatever the circuits; at 390 px 392 for one
+ * circuit (the tallest drawing there: the narrowest box), 388 for four. */
 export const SCHEMATIC_MAX_HEIGHT_PX = { 1: 400, 2: 440, 4: 560 };
 
-/** U4: "a compact variant for the dashboard's widget" — the installation widget's schematic, in
- * px at most, for the sample's two circuits. */
-export const SCHEMATIC_WIDGET_MAX_HEIGHT_PX = 360;
+/** The schematic's drawing itself, in px at most, at any width: its box is 500 units high, drawn
+ * at most 0.6 px a unit on the page (`schematic-card.ts`, SCALE) — "a compact height, a few
+ * hundred px on a desktop" (the owner, 2026-12-07; 375 px at 0.75 before). */
+export const SCHEMATIC_DRAWING_MAX_PX = 300;
 
-/** The checks, run in the page. `options`: `{ circuits, schematicMax, sidewaysScroll }` — the
- * schematic's number of circuits and its bound, and whether a box may scroll sideways. */
+/** U4: "a compact variant for the dashboard's widget" — the installation widget's schematic, in
+ * px at most, for the sample's two circuits, and its drawing at 0.55 px a unit (COMPACT_SCALE). */
+export const SCHEMATIC_WIDGET_MAX_HEIGHT_PX = 360;
+export const SCHEMATIC_WIDGET_DRAWING_MAX_PX = 275;
+
+/** The checks, run in the page. `options`: `{ circuits, schematicMax, drawingMax, sidewaysScroll }`
+ * — the schematic's number of circuits, its bound and its drawing's, and whether a box may scroll
+ * sideways. */
 export function layoutProblems(options) {
   const problems = [];
   const TOLERANCE = 1;
@@ -208,11 +219,16 @@ export function layoutProblems(options) {
     }
   }
 
-  // The schematics' height.
+  // The schematics' height, and their drawings'.
   for (const schematic of ourElements.filter((el) => el.localName === `${OURS}schematic` && shown(el))) {
     const height = Math.round(schematic.getBoundingClientRect().height);
     if (options.schematicMax && height > options.schematicMax) {
       problems.push(`schematic: ${height} px tall for ${options.circuits} circuit(s), above its ${options.schematicMax} px`);
+    }
+    const drawing = schematic.shadowRoot?.querySelector(".drawing");
+    const drawn = drawing ? Math.round(drawing.getBoundingClientRect().height) : 0;
+    if (options.drawingMax && drawn > options.drawingMax + TOLERANCE) {
+      problems.push(`schematic: its drawing ${drawn} px tall, above its ${options.drawingMax} px`);
     }
   }
 
