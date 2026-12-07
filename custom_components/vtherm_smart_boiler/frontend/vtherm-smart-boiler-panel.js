@@ -12466,7 +12466,7 @@ var Jc = class {
 		let n = this.t(e, t);
 		return n === e ? null : n;
 	}
-	get language() {
+	get userLanguage() {
 		return this.hass?.locale?.language ?? this.hass?.language ?? "en";
 	}
 	alarmName(e, t) {
@@ -12531,9 +12531,9 @@ var Jc = class {
 			e.reason ? Y(this.texts, "binary_sensor", n, `state_attributes.reason.state.${e.reason}`, "") : "",
 			e.finding ? this.known(`why.finding_${e.finding}`) ?? Y(this.texts, "binary_sensor", n, `state_attributes.status.state.${e.finding}`, e.finding) : "",
 			this.limitLine(e),
-			e.since == null ? "" : this.t("dashboard.widget.alarms.since", { time: cs(e.since * 1e3, this.language, D(this.hass)) })
+			e.since == null ? "" : this.t("dashboard.widget.alarms.since", { time: cs(e.since * 1e3, this.userLanguage, D(this.hass)) })
 		].filter((e) => !!e), i = {
-			language: this.language,
+			language: this.userLanguage,
 			timeZone: D(this.hass),
 			t: (e, t) => this.t(e, t)
 		}, a = e.why ? ds(e.why).told : [];
@@ -12551,7 +12551,7 @@ var Jc = class {
 	limitLine(e) {
 		if (e.limit == null) return "";
 		let t = Y(this.texts, "binary_sensor", e.key, "state_attributes.limit.name", "");
-		return t ? `${t}: ${H(e.limit, this.language, e.limit % 1 == 0 ? 0 : 1)}` : "";
+		return t ? `${t}: ${H(e.limit, this.userLanguage, e.limit % 1 == 0 ? 0 : 1)}` : "";
 	}
 	checkRow(e) {
 		return S`<li class="check" data-key=${e.key}>
@@ -12566,7 +12566,7 @@ var Jc = class {
 	checkDetail(e) {
 		let t = (e) => e.map((e) => this.signalName(e)).join(", "), { key: n, state: r, codes: i } = e;
 		if (n === "pressure" && r !== "not_set_up") {
-			let t = e.value == null ? "—" : `${H(e.value, this.language, 1)} bar`, n = i.map((e) => this.alarmName(e)).join(", ");
+			let t = e.value == null ? "—" : `${H(e.value, this.userLanguage, 1)} bar`, n = i.map((e) => this.alarmName(e)).join(", ");
 			return n ? `${t} · ${n}` : t;
 		}
 		return n === "control" && i.length ? Y(this.texts, "sensor", "control_state", `state.${i[0]}`, i[0]) : n === "verdict" && i.length ? Y(this.texts, "sensor", "verdict", `state.${i[0]}`, i[0]) : r === "not_set_up" ? n === "control" ? this.t("status.monitoring") : this.t("dashboard.widget.alarms.not_set_up") : r === "unknown" ? this.t("checks.not_known") : n === "link" ? r === "ok" ? this.t("dashboard.widget.alarms.link_ok") : [this.t("dashboard.widget.alarms.link_lost"), t(i)].filter(Boolean).join(": ") : r === "problem" && i.length ? t(i) : n === "signals" && r === "ok" ? this.t("dashboard.widget.alarms.signals_ok") : n === "boiler_fault" && r === "ok" ? this.t("dashboard.widget.alarms.boiler_fault_ok") : this.t(`dashboard.widget.alarms.state_${r}`);
@@ -12719,14 +12719,14 @@ var Jc = class {
 	waitingHeading() {
 		return this.t("dashboard.widget.boiler_now.title");
 	}
-	get language() {
+	get userLanguage() {
 		return this.hass?.locale?.language ?? this.hass?.language ?? "en";
 	}
 	entity(e) {
 		return e ? this.hass?.states[e] : void 0;
 	}
 	values(e, t) {
-		let n = (e) => this.t(e), r = this.language, i = (e) => t.find((t) => t.key === e)?.value, a = e.signals, o = [];
+		let n = (e) => this.t(e), r = this.userLanguage, i = (e) => t.find((t) => t.key === e)?.value, a = e.signals, o = [];
 		if (a.modulation) {
 			let e = V(this.entity(a.modulation)?.state);
 			o.push([
@@ -12771,7 +12771,7 @@ var Jc = class {
 		let t = this.entity(e), n = V(t?.state);
 		if (!t || n == null) return "—";
 		let r = t.attributes.unit_of_measurement;
-		return this.hass?.formatEntityState?.(t) ?? `${H(n, this.language, 1)}${typeof r == "string" ? ` ${r}` : ""}`;
+		return this.hass?.formatEntityState?.(t) ?? `${H(n, this.userLanguage, 1)}${typeof r == "string" ? ` ${r}` : ""}`;
 	}
 	alarmsLine() {
 		let e = this.feed.state;
@@ -12788,7 +12788,7 @@ var Jc = class {
 		let t = this.hass, { status: n, tiles: r } = ir({
 			installation: e,
 			states: t.states,
-			language: this.language,
+			language: this.userLanguage,
 			t: (e, t) => this.t(e, t),
 			stateText: (e) => t.formatEntityState?.(e) ?? e.state
 		});
