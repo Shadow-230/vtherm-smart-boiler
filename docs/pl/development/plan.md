@@ -210,6 +210,10 @@ kotły używają identyfikatorów OpenTherm 16 i 24 (tryb „jak termostat”).
     pull requesta przed ich zgodą.
 - **MCP dla wtyczki** (właściciel, 2026-12-06): zaplanowane i zbudowane 2026-12-07 —
   [`plan-mcp.md`](../../en/development/plans/plan-mcp.md).
+- **Przejście VTherm Dashboard do VT** (jego autor, 2026-12-07, dyskusja #211): wersja 1.0 nie
+  jest planowana; panel może zostać wbudowany w Versatile Thermostat; jego SDK i hooki zostają
+  standardem. Gdy się przeniesie, sprawdzić, z jaką wersją porównywane są wtyczki, i poszerzyć
+  `DASHBOARD_VERSIONS` (`dashboard.py`, dziś `>=0.3.0-0,<1.0`), zanim nasze części znikną.
 
 ## Plany wydań
 
