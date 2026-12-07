@@ -12,7 +12,12 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { checkLayout, fit, open, report, screenshot, WIDTHS } from "./browser.mjs";
-import { SCHEMATIC_MAX_HEIGHT_PX, SCHEMATIC_WIDGET_MAX_HEIGHT_PX } from "./checks.mjs";
+import {
+  SCHEMATIC_DRAWING_MAX_PX,
+  SCHEMATIC_MAX_HEIGHT_PX,
+  SCHEMATIC_WIDGET_DRAWING_MAX_PX,
+  SCHEMATIC_WIDGET_MAX_HEIGHT_PX,
+} from "./checks.mjs";
 import { DASHBOARD_DIR, DASHBOARD_VERSION, pluginDeclaration } from "./server.mjs";
 
 /** The plugin's tab and its pages (src/dashboard/tab.ts, settings.ts), the dashboard's own tabs
@@ -24,11 +29,18 @@ const PAGES = ["overview", "burner", "use", "analyses", "journal", "status", "se
 const CIRCUITS = 2;
 
 const VIEWS = [
-  { name: "overview", path: "/vtherm", schematicMax: SCHEMATIC_WIDGET_MAX_HEIGHT_PX, tabs: true },
+  {
+    name: "overview",
+    path: "/vtherm",
+    schematicMax: SCHEMATIC_WIDGET_MAX_HEIGHT_PX,
+    drawingMax: SCHEMATIC_WIDGET_DRAWING_MAX_PX,
+    tabs: true,
+  },
   ...PAGES.map((page) => ({
     name: `boiler-${page}`,
     path: `/vtherm/${TAB}/${TAB}.${page}`,
     schematicMax: page === "overview" ? SCHEMATIC_MAX_HEIGHT_PX[CIRCUITS] : 0,
+    drawingMax: page === "overview" ? SCHEMATIC_DRAWING_MAX_PX : 0,
     openSettings: page === "settings",
   })),
   { name: "thermostat-overview", path: "/vtherm/core.top.thermostats/vt_living_room/core.page.thermostat_overview" },
@@ -101,7 +113,9 @@ export async function runDashboard(browser, origin) {
         }
         await fit(page, width);
         problems.push(...(await page.evaluate(dashboardProblems, id)));
-        problems.push(...(await checkLayout(page, width, { circuits: CIRCUITS, schematicMax: view.schematicMax })));
+        problems.push(
+          ...(await checkLayout(page, width, { circuits: CIRCUITS, schematicMax: view.schematicMax, drawingMax: view.drawingMax })),
+        );
         if (view.tabs) {
           const tabs = await page.evaluate(topTabs);
           const ours = tabs.indexOf(TAB);

@@ -795,7 +795,7 @@ export class SmartBoilerSettings extends LitElement {
     }
     .note.error,
     .error {
-      color: var(--error-color);
+      color: var(--error-color, #db4437);
     }
     .note.success {
       color: var(--success-color, var(--primary-text-color));
