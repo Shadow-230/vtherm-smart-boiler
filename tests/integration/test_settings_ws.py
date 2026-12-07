@@ -464,3 +464,315 @@ async def test_a_warning_is_kept_only_as_the_user_keeps_it(
     assert entry.options["circuits"][0]["control"] == "separate"
     assert entry.options["circuits"][0]["needed_temperature"] == 40
     assert nothing_open(hass)
+
+
+# --- where a save or a read stops: each in the options flow's own words ----------------------
+
+
+async def test_a_value_outside_a_fields_bounds_is_refused_at_its_field(
+    hass: HomeAssistant, hass_ws_client: Any, entities: dict[str, str]
+) -> None:
+    """Home Assistant's own form refuses a number outside its box's bounds: so does the save,
+    at that field, nothing saved."""
+    entry = controlled_entry(hass, entities)
+    before = copy.deepcopy(dict(entry.options))
+    client = await settings_client(hass, hass_ws_client)
+    gas = item_of(await read(client, language="en"), "gas_power")["forms"][0]
+
+    edit = {"gas_power": {"gas_power": answers(gas, boiler_min_power=1000.0)}}
+    stop = (await save(client, language="en", sections=edit))["stop"]
+    assert (stop["kind"], stop["item"]) == ("errors", "gas_power")
+    assert stop["form"]["errors"] == {"boiler_min_power": "invalid_value"}
+    assert stop["form"]["error_texts"]["boiler_min_power"]
+    assert stop["form"]["values"]["boiler_min_power"] == 1000.0
+    assert dict(entry.options) == before
+    assert nothing_open(hass)
+
+
+async def test_answers_of_another_shape_are_refused(
+    hass: HomeAssistant, hass_ws_client: Any, entities: dict[str, str]
+) -> None:
+    entry = controlled_entry(hass, entities)
+    before = copy.deepcopy(dict(entry.options))
+    client = await settings_client(hass, hass_ws_client)
+    for fields in (
+        {"sections": {"gas_power": "four"}},
+        {"sections": {}, "confirm": {"token": "yes"}},
+        {"sections": {}, "seen": {"gas_power": {"gas_power": "boiler_min_power"}}},
+    ):
+        reply = await client.ask("settings/save", **fields)
+        assert reply["success"] is False, fields
+        assert reply["error"]["code"] == "invalid_format"
+    assert dict(entry.options) == before
+    assert nothing_open(hass)
+
+
+async def test_a_change_stored_meanwhile_is_not_saved_over(
+    hass: HomeAssistant,
+    hass_ws_client: Any,
+    entities: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """I19.7: options stored while the save runs — a rename the plugin followed, say — are not
+    saved over: the options flow ends, and the page says why in its words."""
+    from custom_components.vtherm_smart_boiler import settings_ws
+
+    entry = controlled_entry(hass, entities)
+    client = await settings_client(hass, hass_ws_client)
+    gas = item_of(await read(client, language="en"), "gas_power")["forms"][0]
+    meanwhile = {**entry.options, "sidebar_page": False}
+    configure = settings_ws._Drive._configure
+
+    async def stored_before_the_save(self: Any, flow_id: str, data: dict[str, Any]) -> Any:
+        if data == {"next_step_id": "save"}:
+            hass.config_entries.async_update_entry(entry, options=meanwhile)
+        return await configure(self, flow_id, data)
+
+    monkeypatch.setattr(settings_ws._Drive, "_configure", stored_before_the_save)
+    edit = {"gas_power": {"gas_power": answers(gas, boiler_min_power=4.0)}}
+    stop = (await save(client, language="en", sections=edit))["stop"]
+    assert (stop["kind"], stop["item"], stop["form"]) == ("aborted", None, None)
+    assert "changed" in stop["text"].lower()  # the options flow's own reason
+    assert dict(entry.options) == meanwhile
+    assert nothing_open(hass)
+
+
+async def test_settings_that_cannot_be_opened_are_neither_read_nor_saved(
+    hass: HomeAssistant,
+    hass_ws_client: Any,
+    entities: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Where the options flow does not open on its menu, the settings say so; a save stores
+    nothing."""
+    from custom_components.vtherm_smart_boiler import config_flow
+
+    entry = controlled_entry(hass, entities)
+    before = copy.deepcopy(dict(entry.options))
+    client = await settings_client(hass, hass_ws_client)
+
+    async def closed(self: Any, user_input: Any = None) -> Any:
+        return self.async_abort(reason="changed_meanwhile")
+
+    monkeypatch.setattr(config_flow.SmartBoilerOptionsFlow, "async_step_init", closed)
+    reply = await client.ask("settings", language="en")
+    assert reply["success"] is False
+    assert reply["error"]["code"] == "not_available"
+    result = await save(client, language="en", sections={"level": {"level": {}}})
+    assert result["stop"]["kind"] == "aborted"
+    assert dict(entry.options) == before
+    assert nothing_open(hass)
+
+
+async def test_an_item_that_asks_nothing_shows_no_form(
+    hass: HomeAssistant,
+    hass_ws_client: Any,
+    entities: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from custom_components.vtherm_smart_boiler import config_flow
+
+    controlled_entry(hass, entities)
+    client = await settings_client(hass, hass_ws_client)
+
+    async def back_to_the_menu(self: Any, user_input: Any = None) -> Any:
+        return await self.async_step_init()
+
+    monkeypatch.setattr(config_flow.SmartBoilerOptionsFlow, "async_step_faults", back_to_the_menu)
+    faults = item_of(await read(client, language="en"), "faults")
+    assert (faults["forms"], faults["state"], faults["missing"]) == ([], "ok", 0)
+    assert nothing_open(hass)
+
+
+async def test_a_form_that_never_lets_go_stops_the_save(
+    hass: HomeAssistant,
+    hass_ws_client: Any,
+    entities: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A form that keeps showing itself again, whatever is answered, is answered a few times
+    at most: then it is shown to the user, nothing saved."""
+    from custom_components.vtherm_smart_boiler import config_flow, settings_ws
+
+    entry = controlled_entry(hass, entities)
+    before = copy.deepcopy(dict(entry.options))
+    client = await settings_client(hass, hass_ws_client)
+    gas = item_of(await read(client, language="en"), "gas_power")["forms"][0]
+    shown = config_flow.SmartBoilerOptionsFlow.async_step_gas_power
+    answered: list[Any] = []
+
+    async def again(self: Any, user_input: Any = None) -> Any:
+        if user_input is not None:
+            answered.append(user_input)
+        return await shown(self, None)
+
+    monkeypatch.setattr(config_flow.SmartBoilerOptionsFlow, "async_step_gas_power", again)
+    edit = {"gas_power": {"gas_power": answers(gas, boiler_min_power=4.0)}}
+    stop = (await save(client, language="en", sections=edit))["stop"]
+    assert (stop["kind"], stop["item"]) == ("more", "gas_power")
+    assert len(answered) == settings_ws.MAX_ROUNDS
+    assert dict(entry.options) == before
+    assert nothing_open(hass)
+
+
+async def test_a_confirmation_that_keeps_coming_back_stops_the_save(
+    hass: HomeAssistant,
+    hass_ws_client: Any,
+    entities: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A confirmation given is sent once per time it is asked; one that keeps coming back is
+    shown again, nothing saved."""
+    from custom_components.vtherm_smart_boiler import config_flow
+
+    entry = controlled_entry(hass, entities)
+    before = copy.deepcopy(dict(entry.options))
+    client = await settings_client(hass, hass_ws_client)
+    gas = item_of(await read(client, language="en"), "gas_power")["forms"][0]
+
+    async def always_asks(self: Any, user_input: Any = None) -> Any:
+        self._blocking = ["no_write_path"]
+        return await self.async_step_confirm_blocking()
+
+    monkeypatch.setattr(config_flow.SmartBoilerOptionsFlow, "async_step_save", always_asks)
+    edit = {"gas_power": {"gas_power": answers(gas, boiler_min_power=4.0)}}
+    stop = (await save(client, language="en", sections=edit))["stop"]
+    assert (stop["kind"], stop["form"]["step_id"]) == ("confirm", "confirm_blocking")
+    confirm = {stop["form"]["token"]: {"save_anyway": True}}
+    stop = (await save(client, language="en", sections=edit, confirm=confirm))["stop"]
+    assert (stop["kind"], stop["item"], stop["form"]["step_id"]) == (
+        "more",
+        None,
+        "confirm_blocking",
+    )
+    assert dict(entry.options) == before
+    assert nothing_open(hass)
+
+
+async def test_control_not_switched_on_refuses_the_save_with_its_reason(
+    hass: HomeAssistant,
+    hass_ws_client: Any,
+    entities: dict[str, str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """I11.1: control asked on while something blocks it — nothing is saved, and the reason
+    shows at "Control mode", where the wish is answered; never answered for the user."""
+    from custom_components.vtherm_smart_boiler import config_flow
+
+    entry = controlled_entry(hass, entities)
+    before = copy.deepcopy(dict(entry.options))
+    client = await settings_client(hass, hass_ws_client)
+    gas = item_of(await read(client, language="en"), "gas_power")["forms"][0]
+
+    async def refused(self: Any, user_input: Any = None) -> Any:
+        self._on_refused = ["no_write_path"]
+        return await self.async_step_control_blocked()
+
+    monkeypatch.setattr(config_flow.SmartBoilerOptionsFlow, "async_step_save", refused)
+    edit = {"gas_power": {"gas_power": answers(gas, boiler_min_power=4.0)}}
+    stop = (await save(client, language="en", sections=edit))["stop"]
+    assert (stop["kind"], stop["item"], stop["form"]["step_id"]) == (
+        "refused", "mode", "control_blocked",
+    )  # fmt: skip
+    assert stop["form"]["title"]
+    assert dict(entry.options) == before
+    assert nothing_open(hass)
+
+
+async def test_a_section_stored_in_another_shape_is_shown_at_the_save(
+    hass: HomeAssistant, hass_ws_client: Any, entities: dict[str, str]
+) -> None:
+    """PB-06: a section stored in another shape is missing in its item, and the save sends the
+    user to it with its reason — the circuits' to the first circuit —, nothing saved."""
+    options = {**controlled_options(entities), "circuits": {"main": "radiators"}}
+    entry = MockConfigEntry(domain=DOMAIN, title="Boiler", data={}, options=options)
+    entry.add_to_hass(hass)
+    before = copy.deepcopy(dict(entry.options))
+    client = await settings_client(hass, hass_ws_client)
+    view = await read(client, language="en")
+    assert item_of(view, "circuit_1")["state"] == "missing"
+    gas = item_of(view, "gas_power")["forms"][0]
+
+    edit = {"gas_power": {"gas_power": answers(gas, boiler_min_power=4.0)}}
+    stop = (await save(client, language="en", sections=edit))["stop"]
+    assert (stop["kind"], stop["item"], stop["form"]["step_id"]) == (
+        "errors",
+        "circuit_1",
+        "circuit",
+    )
+    assert stop["form"]["errors"] == {"base": "invalid_circuit"}
+    assert dict(entry.options) == before
+    assert nothing_open(hass)
+
+
+async def test_what_the_setup_left_and_what_the_check_refuses_are_missing(
+    hass: HomeAssistant, hass_ws_client: Any, entities: dict[str, str]
+) -> None:
+    """I14.4: a section left since the setup is missing; so is the one the settings' check sends
+    the user to."""
+    options = {
+        **controlled_options(entities),
+        "setup_left": ["hot_water"],
+        "parameters": {"boiler_min_power": -5.0},  # implausible: the check refuses it
+    }
+    entry = MockConfigEntry(domain=DOMAIN, title="Boiler", data={}, options=options)
+    entry.add_to_hass(hass)
+    client = await settings_client(hass, hass_ws_client)
+    view = await read(client, language="en")
+    assert item_of(view, "hot_water")["state"] == "missing"
+    assert item_of(view, "gas_power")["state"] == "missing"
+    assert item_of(view, "faults")["state"] == "ok"
+
+
+async def test_the_returns_confirmation_is_given_only_by_the_user(
+    hass: HomeAssistant, hass_ws_client: Any, entities: dict[str, str]
+) -> None:
+    """Decision 6: the return by itself after another controller is confirmed a second time,
+    with its own text — not ticked, refused at its field; ticked, saved."""
+    entry = controlled_entry(hass, entities)
+    client = await settings_client(hass, hass_ws_client)
+    view = await read(client, language="en", level="advanced")
+    alarms = item_of(view, "control_alarms")["forms"][0]
+    general = item_of(view, "level")["forms"][0]
+    sections = {
+        "level": {"level": answers(general, level="advanced")},
+        "control_alarms": {"control_alarms": answers(alarms, return_after_outside_change=True)},
+    }
+
+    stop = (await save(client, language="en", sections=sections))["stop"]
+    assert (stop["kind"], stop["item"], stop["form"]["step_id"]) == (
+        "confirm", "control_alarms", "control_return_confirm",
+    )  # fmt: skip
+    token = stop["form"]["token"]
+    stop = (
+        await save(client, language="en", sections=sections, confirm={token: {"understood": False}})
+    )["stop"]
+    assert stop["kind"] == "confirm"
+    assert stop["form"]["errors"] == {"understood": "return_needs_confirmation"}
+    result = await save(
+        client, language="en", sections=sections, confirm={token: {"understood": True}}
+    )
+    assert result == {"saved": True}
+    await hass.async_block_till_done()
+    assert entry.options["control"]["return_after_outside_change"] is True
+    assert nothing_open(hass)
+
+
+def test_a_form_without_fields_and_an_older_home_assistant(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A form may have no schema; Home Assistant 2026.10 serializes a form without the fields'
+    visibility conditions 2026.11 adds — the fields are the same."""
+    import probatio as vol
+    from homeassistant import data_entry_flow
+    from homeassistant.helpers import selector
+
+    from custom_components.vtherm_smart_boiler.settings_ws import serialized_fields
+
+    assert serialized_fields(None) == []
+    schema = vol.Schema({vol.Required("flag", default=False): selector.BooleanSelector()})
+    now = serialized_fields(schema)
+    monkeypatch.delattr(data_entry_flow, "add_visible_conditions_to_serialized_schema")
+    assert (
+        serialized_fields(schema)
+        == now
+        == [{"name": "flag", "required": True, "default": False, "selector": {"boolean": {}}}]
+    )

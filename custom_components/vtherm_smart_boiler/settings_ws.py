@@ -203,8 +203,6 @@ def _translation_keys(fields: list[dict[str, Any]]) -> set[str]:
             for config in selector.values():
                 if isinstance(config, Mapping) and config.get("translation_key"):
                     keys.add(str(config["translation_key"]))
-        if isinstance(item.get("schema"), list):
-            keys |= _translation_keys(item["schema"])
     return keys
 
 
@@ -219,18 +217,6 @@ def form_view(result: Mapping[str, Any], texts: Texts) -> dict[str, Any]:
         name = str(item.get("name"))
         item["label"] = _filled(texts.step(step, "data", name), placeholders) or name
         item["helper"] = _filled(texts.step(step, "data_description", name), placeholders)
-        if isinstance(item.get("schema"), list):  # an expandable section
-            section = f"sections.{name}"
-            item["label"] = _filled(texts.step(step, section, "name"), placeholders) or name
-            for inner in item["schema"]:
-                inner_name = str(inner.get("name"))
-                inner["label"] = (
-                    _filled(texts.step(step, f"{section}.data", inner_name), placeholders)
-                    or inner_name
-                )
-                inner["helper"] = _filled(
-                    texts.step(step, f"{section}.data_description", inner_name), placeholders
-                )
     errors = {str(key): str(code) for key, code in (result.get("errors") or {}).items()}
     view: dict[str, Any] = _plain(
         {
@@ -269,20 +255,16 @@ async def _async_open(hass: HomeAssistant, entry: ConfigEntry, level: str | None
     stored = entry.options.get(LEVEL, LEVEL_SIMPLE)
     if level is None or level == stored or menu.get("type") is not FlowResultType.MENU:
         return menu
-    general = next((option for option in _options_of(menu) if _item(option) == "level"), None)
-    if general is None:
-        return menu
+    # "General", first on every menu, under one of its two labels (``ALIASES``).
+    general = next(option for option in _options_of(menu) if _item(option) == "level")
     form = await manager.async_configure(menu["flow_id"], {"next_step_id": general})
-    if form.get("type") is not FlowResultType.FORM:
-        return form
     answer = {**form_values(form.get("data_schema")), LEVEL: level, "restore_defaults": False}
     return await manager.async_configure(menu["flow_id"], answer)
 
 
-def _close(hass: HomeAssistant, flow_id: str | None) -> None:
-    if flow_id is not None:
-        with suppress(UnknownFlow):  # a save finishes the flow itself
-            hass.config_entries.options.async_abort(flow_id)
+def _close(hass: HomeAssistant, flow_id: str) -> None:
+    with suppress(UnknownFlow):  # a save finishes the flow itself
+        hass.config_entries.options.async_abort(flow_id)
 
 
 def _item_states(entry: ConfigEntry, items: list[str]) -> dict[str, str]:
@@ -328,7 +310,7 @@ async def ws_settings(
     texts = await _texts(hass, msg.get("language") or hass.config.language)
     level = msg.get("level")
     menu = await _async_open(hass, entry, level)
-    _close(hass, menu.get("flow_id"))
+    _close(hass, menu["flow_id"])
     if menu.get("type") is not FlowResultType.MENU:
         connection.send_error(msg["id"], "not_available", "the settings cannot be opened now")
         return
@@ -339,7 +321,7 @@ async def ws_settings(
     keys: set[str] = set()
     for option in offered:
         opened = await _async_open(hass, entry, level)
-        flow_id = opened.get("flow_id")
+        flow_id = opened["flow_id"]
         try:
             result = await hass.config_entries.options.async_configure(
                 flow_id, {"next_step_id": option}
@@ -492,8 +474,6 @@ class _Drive:
             errors = dict(result.get("errors") or {})
             shown[step] = result
             seen[step] = seen.get(step, set()) | names
-            if step in REFUSALS:
-                return Stop(REFUSED, REFUSALS[step], self._view(result)), result
             answers = None if step in CONFIRMATIONS else given.get(step)
             if answers is None and step not in CONFIRMATIONS:
                 answers, shown_before[step] = self._answers(item, step)
@@ -519,8 +499,6 @@ class _Drive:
                     **{key: value for key, value in shows.items() if key in hidden},
                     **_given(answers, names),
                 }
-                if last.get(step) == values and not errors:
-                    return Stop(MORE, item, self._view(result, answers)), result
             rounds[step] = rounds.get(step, 0) + 1
             if rounds[step] > MAX_ROUNDS:
                 return Stop(MORE, item, self._view(result, answers)), result
@@ -536,9 +514,7 @@ class _Drive:
         for step, answers in given.items():
             if set(answers) - seen[step]:
                 return Stop(MORE, item, self._view(shown[step], answers)), result
-        if result.get("type") is FlowResultType.MENU:
-            return None, result
-        return self._end(result, item), result
+        return None, result
 
     async def _save(self, flow_id: str, result: Any) -> Stop | None:
         """The flow's own "Save and finish", with the confirmations the user gave."""
@@ -609,7 +585,7 @@ async def ws_settings_save(
     texts = await _texts(hass, msg.get("language") or hass.config.language)
     manager = hass.config_entries.options
     menu = await manager.async_init(entry.entry_id)
-    flow_id = menu.get("flow_id")
+    flow_id = menu["flow_id"]
     try:
         drive = _Drive(hass, texts, sections, confirm, seen)
         stop = await drive.run(str(flow_id), menu)
