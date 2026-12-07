@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayFigures, histogram, minutesOf, recentBurns, veryShortShare, type BurnInfo } from "./burner";
+import { dayFigures, histogram, minutesOf, recentBurns, tileBasis, veryShortShare, type BurnInfo } from "./burner";
 import { daysIn } from "./range";
 
 const burn = (start: number, minutes: number, kind: BurnInfo["kind"] = "ch"): BurnInfo => ({
@@ -31,6 +31,30 @@ describe("the burns", () => {
   it("gives a burn's minutes, at least one", () => {
     expect(minutesOf(burn(0, 0.2))).toBe(1);
     expect(minutesOf(burn(0, 22.4))).toBe(22);
+  });
+});
+
+describe("what the tiles count (the owner's decision 2 of 2026-12-07)", () => {
+  const cut = (start: number, minutes: number, seen: Partial<BurnInfo>): BurnInfo => ({ ...burn(start, minutes), ...seen });
+
+  it("counts the monitor's own burns as it does: heating starts seen, complete heating burns", () => {
+    const burns = [
+      burn(1000, 12), // complete
+      cut(0, 8, { start_seen: false }), // running as the time shown began: no start, no length
+      cut(80000, 9, { end_seen: false }), // still running: a start, no length
+      burn(5000, 4, "dhw"), // hot water: not a heating burn
+      burn(9000, 6, "unknown"),
+    ];
+    expect(tileBasis({ at: 86400, burns }, 5)).toEqual({ starts: 2, complete: 1, shown: 5 });
+  });
+
+  it("takes the plugin's own counts for a window it worked out", () => {
+    const heating = { starts: 3, complete_burns: 1, short_burns: 0, very_short_burns: 0, burn_s: 600 };
+    expect(tileBasis({ at: 86400, burns: [burn(0, 10)], heating }, 3)).toEqual({ starts: 3, complete: 1, shown: 3 });
+  });
+
+  it("counts none without a burn", () => {
+    expect(tileBasis({ at: 86400, burns: [] }, 0)).toEqual({ starts: 0, complete: 0, shown: 0 });
   });
 });
 

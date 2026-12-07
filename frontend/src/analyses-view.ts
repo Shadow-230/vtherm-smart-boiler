@@ -199,10 +199,17 @@ export class SmartBoilerAnalyses extends LitElement {
     </svg>`;
   }
 
+  /** A part with nothing to show yet: a short line under its title, not a card the whole width
+   * holding one line (plan-dashboard-ui.md, U2). */
+  private empty(title: string, text: string): TemplateResult {
+    return html`<p class="empty"><b>${title}</b> <span class="muted">${text}</span></p>`;
+  }
+
   private signatureCard(answer: DaysAnswer): TemplateResult {
     const signature = answer.signature;
     const unit = answer.gas_unit ?? "";
     const compared = signature?.comparison;
+    if (!signature || signature.days.length === 0) return this.empty(this.t("analyses.signature"), this.t("analyses.no_days"));
     return html`<section class="card">
       <div class="head">
         <h3>${this.t("analyses.signature")}</h3>
@@ -213,9 +220,7 @@ export class SmartBoilerAnalyses extends LitElement {
         </div>
       </div>
       <p class="muted small">${this.t("analyses.signature_hint")}</p>
-      ${!signature || signature.days.length === 0
-        ? html`<p class="muted">${this.t("analyses.no_days")}</p>`
-        : html`<div class="plot">${this.plot(signature, unit)}</div>
+      <div class="plot">${this.plot(signature, unit)}</div>
             <p class="muted small axis-note">
               ${unit ? this.t("analyses.y_unit", { unit }) : this.t("analyses.y_estimated")}
             </p>
@@ -224,7 +229,7 @@ export class SmartBoilerAnalyses extends LitElement {
               <p><i class="dot observing"></i><b>${this.t("analyses.observing")}:</b> ${this.fitText(signature.observing, unit)}</p>
               <p><i class="dot control"></i><b>${this.t("analyses.control")}:</b> ${this.fitText(signature.control, unit)}</p>
               ${compared ? html`<p class="compare">${this.compareText(compared, unit)}</p>` : nothing}
-            </div>`}
+            </div>
     </section>`;
   }
 
@@ -253,6 +258,8 @@ export class SmartBoilerAnalyses extends LitElement {
     const home = homeZone(this.hass);
     const rows = hourRows(answer.days, ROWS, home);
     const means = hourMeans(rows);
+    // The starts need no gas: a day shows here once its summary is kept (plan-dashboard-ui.md, U2).
+    if (rows.length === 0) return this.empty(this.t("analyses.starts"), this.t("analyses.no_starts"));
     const most = Math.max(1, ...rows.flatMap((r) => r.hours.map((h) => h ?? 0)));
     const lang = this.language;
     const hourLabel = (h: number) => String(h).padStart(2, "0");
@@ -266,9 +273,7 @@ export class SmartBoilerAnalyses extends LitElement {
       </div>
       <p class="muted small">${this.t("analyses.starts_hint")}</p>
       ${zonesDiffer(this.hass) && home ? html`<p class="muted small">${this.t("analyses.hours_zone", { zone: home })}</p>` : nothing}
-      ${rows.length === 0
-        ? html`<p class="muted">${this.t("analyses.no_days")}</p>`
-        : html`<div class="calendar" role="table" aria-label=${this.t("analyses.starts")}>
+      <div class="calendar" role="table" aria-label=${this.t("analyses.starts")}>
             <div class="row head-row" role="row">
               <span class="day" role="columnheader"></span>
               ${Array.from({ length: 24 }, (_, h) => html`<span class="hour" role="columnheader">${h % 3 === 0 ? hourLabel(h) : ""}</span>`)}
@@ -303,7 +308,7 @@ export class SmartBoilerAnalyses extends LitElement {
               })}
               <span class="sum"></span>
             </div>
-          </div>`}
+          </div>
     </section>`;
   }
 
@@ -332,6 +337,13 @@ export class SmartBoilerAnalyses extends LitElement {
       --sb-observing: #5b9cf0;
       --sb-control: #f08a5d;
       --sb-heat: 91, 156, 240;
+    }
+    .empty {
+      margin: 0;
+      font-size: 14px;
+    }
+    .empty + .empty {
+      margin-top: -10px; /* the parts with nothing yet, one under the other */
     }
     .card {
       background: var(--card-background-color, #fff);

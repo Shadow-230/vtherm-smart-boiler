@@ -1,8 +1,8 @@
 // The plugin's views inside the VTherm Dashboard (docs/en/development/plans/
 // plan-vtherm-dashboard.md, VD2). They live in the page's module, which the dashboard's module
 // imports, so each element is defined once in the browser, behind `customElements.get` as the
-// others. The dashboard hands an element `hass` and `narrow` only: a view reads the installation
-// itself, as the cards do (`cards.ts`), and draws no card or border of its own — the dashboard
+// others. The dashboard hands an element its props — `hass`, `narrow`, `language` …, each of which
+// it must accept (T1, `dashboard/mount.test.ts`) —; a view reads the installation itself, as the cards do (`cards.ts`), and draws no card or border of its own — the dashboard
 // draws them. A later step adds its view here as a subclass of `DashboardView`.
 import { LitElement, css, html, nothing, type PropertyValues, type TemplateResult } from "lit";
 import "./analyses-view";

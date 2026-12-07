@@ -2,7 +2,8 @@
 // plan-vtherm-dashboard.md, "The screens", VD3): the boiler's alarms and warnings, Boiler now,
 // the installation and the last 24 h. They live in the page's module, as the dashboard's views
 // do (`dashboard-views.ts`), each defined once behind `customElements.get`. The dashboard draws
-// the card around each and hands it `hass` and `narrow` only: a widget reads what it needs
+// the card around each and hands it its props — `hass`, `narrow`, `language` … (T1,
+// `dashboard/mount.test.ts`), each of which an element must accept: a widget reads what it needs
 // itself — the plugin's alarms (`vtherm_smart_boiler/alarms`) and its installation — and draws
 // no card or border of its own, "—" for a value it cannot read, and the theme's colours. Each
 // only shows; none changes anything.
@@ -227,7 +228,9 @@ export class DashboardAlarms extends LitElement {
     return text === key ? null : text;
   }
 
-  private get language(): string {
+  /** The user's language for numbers and dates. Not `language`: the dashboard sets a prop of
+   * that name on the element, which a getter alone would refuse (F33). */
+  private get userLanguage(): string {
     return this.hass?.locale?.language ?? this.hass?.language ?? "en";
   }
 
@@ -320,12 +323,12 @@ export class DashboardAlarms extends LitElement {
       this.limitLine(alarm),
       alarm.since != null
         ? this.t("dashboard.widget.alarms.since", {
-            time: momentLabel(alarm.since * 1000, this.language, profileZone(this.hass)),
+            time: momentLabel(alarm.since * 1000, this.userLanguage, profileZone(this.hass)),
           })
         : "",
     ].filter((line): line is string => Boolean(line));
     const words: WhyWords = {
-      language: this.language,
+      language: this.userLanguage,
       timeZone: profileZone(this.hass),
       t: (k, values) => this.t(k, values),
     };
@@ -349,7 +352,7 @@ export class DashboardAlarms extends LitElement {
   private limitLine(alarm: AlarmNow): string {
     if (alarm.limit == null) return "";
     const name = entityText(this.texts, "binary_sensor", alarm.key, "state_attributes.limit.name", "");
-    return name ? `${name}: ${formatNumber(alarm.limit, this.language, alarm.limit % 1 === 0 ? 0 : 1)}` : "";
+    return name ? `${name}: ${formatNumber(alarm.limit, this.userLanguage, alarm.limit % 1 === 0 ? 0 : 1)}` : "";
   }
 
   private checkRow(check: CheckPoint): TemplateResult {
@@ -368,7 +371,7 @@ export class DashboardAlarms extends LitElement {
     const names = (list: string[]) => list.map((code) => this.signalName(code)).join(", ");
     const { key, state, codes } = check;
     if (key === "pressure" && state !== "not_set_up") {
-      const value = check.value == null ? "—" : `${formatNumber(check.value, this.language, 1)} bar`;
+      const value = check.value == null ? "—" : `${formatNumber(check.value, this.userLanguage, 1)} bar`;
       const raised = codes.map((code) => this.alarmName(code)).join(", ");
       return raised ? `${value} · ${raised}` : value;
     }
@@ -555,7 +558,9 @@ export class DashboardBoilerNow extends WidgetView {
     return this.t("dashboard.widget.boiler_now.title");
   }
 
-  private get language(): string {
+  /** The user's language for numbers and dates. Not `language`: the dashboard sets a prop of
+   * that name on the element, which a getter alone would refuse (F33). */
+  private get userLanguage(): string {
     return this.hass?.locale?.language ?? this.hass?.language ?? "en";
   }
 
@@ -566,7 +571,7 @@ export class DashboardBoilerNow extends WidgetView {
   /** The values shown, each only where its entity is picked; "—" where it is not known. */
   private values(installation: Installation, tiles: ReturnType<typeof liveView>["tiles"]): [string, string, string][] {
     const t = (key: string) => this.t(key);
-    const lang = this.language;
+    const lang = this.userLanguage;
     const tile = (key: string) => tiles.find((found) => found.key === key)?.value;
     const signals = installation.signals;
     const rows: [string, string, string | undefined][] = [];
@@ -600,7 +605,7 @@ export class DashboardBoilerNow extends WidgetView {
     const value = numberOf(entity?.state);
     if (!entity || value == null) return "—";
     const unit = entity.attributes.unit_of_measurement;
-    return this.hass?.formatEntityState?.(entity) ?? `${formatNumber(value, this.language, 1)}${typeof unit === "string" ? ` ${unit}` : ""}`;
+    return this.hass?.formatEntityState?.(entity) ?? `${formatNumber(value, this.userLanguage, 1)}${typeof unit === "string" ? ` ${unit}` : ""}`;
   }
 
   private alarmsLine(): TemplateResult | typeof nothing {
@@ -623,7 +628,7 @@ export class DashboardBoilerNow extends WidgetView {
     const { status, tiles } = liveView({
       installation,
       states: hass.states,
-      language: this.language,
+      language: this.userLanguage,
       t: (key, values) => this.t(key, values),
       stateText: (entity) => hass.formatEntityState?.(entity) ?? entity.state,
     });
