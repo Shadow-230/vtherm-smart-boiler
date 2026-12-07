@@ -133,6 +133,10 @@ rozdziale 5 pokazuje pola i wartości swojego pliku takie, jakie są, bez koment
 (`tests/test_device_templates.py`) czyta karty w obu językach i nie przechodzi, gdy karta różni się
 od swojego pliku.
 
+Przykład do skopiowania: [szablon urządzenia z objaśnieniami](device-template.yaml), pełny plik dla
+wymyślonego urządzenia, z uwagą nad każdym polem o tym, co znaczy i jakie wartości przyjmuje. Test
+(`tests/test_device_template_example.py`) pilnuje, by był poprawny i miał każde pole.
+
 Najwyższy poziom: `schema_version` (`1`), `id` (nazwa pliku bez `.yaml`), `name_key`, `protocol`,
 `behaviour`, `access`. Jednostka jest na końcu nazwy: `_s` to sekundy (od 1 do 86400), `_c` to °C
 (od 0 do 100). Teksty to klucze tłumaczeń, nigdy sam tekst, więc pokazują się w języku Home
@@ -616,7 +620,9 @@ tam gdzie oferują zapisywalne encje:
 Nowe urządzenie to plik i jego nazwa. Kod się nie zmienia.
 
 1. Napisz jego plik w `device_templates/`, tak jak karty powyżej. `id` pliku to jego nazwa. `id`
-   drogi jest nowe: małe litery, cyfry i `_`, na początku litera.
+   drogi jest nowe: małe litery, cyfry i `_`, na początku litera. Zacznij od
+   [szablonu urządzenia z objaśnieniami](device-template.yaml): pokazuje każde pole z uwagą, a jego
+   nagłówek wymienia te kroki razem z kartą i testami.
 2. Dodaj nazwę drogi do każdego pliku tłumaczeń, pod `selector.connection.options.<id>`. Nowa
    podpowiedź trafia pod `selector.signal_hint.options`, nowe znane ograniczenie pod
    `selector.known_limit.options`: plik, który podaje ograniczenie bez tekstu, jest odrzucany.
