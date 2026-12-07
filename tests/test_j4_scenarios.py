@@ -159,6 +159,28 @@ def test_the_device_file_scenarios_run_on_the_entity_instance(j4) -> None:
     assert paths.BASE_ENTITY["connection"] == {"connection": "other_entity"}
 
 
+@pytest.mark.parametrize(
+    ("confirmation", "handed"),
+    [
+        ("confirmed", True),
+        ("unverified", True),  # one entity, written and read back: by design (L41)
+        ("waiting", False),
+        ("not_confirmed", False),
+        ("taken_by_other", False),
+        ("confirmed_by_gateway", False),  # no gateway on the entity path
+        (None, False),
+    ],
+)
+def test_n10_takes_the_hand_back_as_shown_on_one_entity(
+    j4, confirmation: str | None, handed: bool
+) -> None:
+    """L41 (J4 on qas 69ece67): N10 said "confirmed" but checked only the alarm; on one entity
+    the plugin shows the hand-back unverified (``core/hand_back.py``, ``CheckSource.SELF``). N10
+    now asks that it no longer waits, never that it is confirmed."""
+    paths = importlib.import_module("paths")
+    assert paths.hand_back_settled(confirmation) is handed
+
+
 def test_the_trim_scenario_is_registered(j4) -> None:
     """Q6, the comfort correction's trim (I13.3), beside the corrections' other scenarios."""
     run, _vt_boiler = j4
