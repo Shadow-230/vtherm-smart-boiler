@@ -36,6 +36,8 @@ from options import (
     VT_OFF_HOLD_S,
 )
 from page_checks import (
+    WINDOWS,
+    burn_windows,
     burns_problems,
     curve_problems,
     days_problems,
@@ -43,6 +45,9 @@ from page_checks import (
     heat_now_problems,
     hot_water_problems,
     installation_problems,
+    refusal_problems,
+    sum_problems,
+    window_problems,
 )
 from walk import CONTROL_BLOCKED, save_options
 
@@ -2439,11 +2444,65 @@ async def I2(r: Run):
 # --- the Boiler page's commands ---------------------------------------------------------------
 
 
+# L46 (J4 on qas 69ece67): P2's windows of the Burner tab (I18). Today shorter than this — just
+# past midnight — is waited out: the page asks nothing for an empty window. A refused window: one
+# that ends before it starts, and one in the future (``history_window``).
+TODAY_AT_LEAST_S = 60.0
+REFUSED_WINDOWS = {"window_reversed": (-3600.0, -7200.0), "window_outside": (3600.0, 7200.0)}
+
+
+async def _burn_windows(r: Run, ask) -> None:
+    """L46: the burns asked for the Burner tab's windows in Home Assistant's time zone, each as
+    the page needs it; today, yesterday and the days before adding up to the 7 days, as by hand
+    on qas 69ece67; a reversed and a future window refused with their codes."""
+
+    def told(what: str, problems: list[str]) -> None:
+        r.check(not problems, f"{what}: {problems or 'as the page needs it'}")
+
+    zone = (await r.ha.ws_cmd({"type": "get_config"}) or {}).get("time_zone") or "UTC"
+    now = time.time()
+    windows = burn_windows(now, zone)
+    if now - windows["today"][0] < TODAY_AT_LEAST_S:
+        await r.ha.wait(TODAY_AT_LEAST_S)
+        now = time.time()
+        windows = burn_windows(now, zone)
+    asked = time.time()
+    answers = {}
+    for name in WINDOWS:
+        start, end = windows[name]
+        answers[name] = await ask("burns", start=start, end=end)
+        told(f"the burns of {name} ({zone})", window_problems(answers[name], windows[name]))
+    slack = time.time() - asked + 1.0
+    told(
+        "today, yesterday and the days before as the 7 days",
+        sum_problems(
+            [answers[k] for k in ("today", "yesterday", "earlier")], answers["days_7"], slack
+        ),
+    )
+    r.note(
+        "heating starts and burning time: "
+        + ", ".join(
+            f"{name} {(answers[name].get('heating') or {}).get('starts')}, "
+            f"{(answers[name].get('heating') or {}).get('burn_s')} s"
+            for name in WINDOWS
+        )
+    )
+    for code, (start, end) in REFUSED_WINDOWS.items():
+        try:
+            await ask("burns", start=now + start, end=now + end)
+            refused = None
+        except RuntimeError as err:
+            refused = str(err)
+        told(f"a window refused ({code})", refusal_problems(refused, code))
+
+
 async def P2(r: Run):
     """what the Boiler page reads on a real Home Assistant: the installation, the curve and a
-    draft of it that saves nothing, the days, the burns, the hot-water charges and the built-in
-    "heat now", read only (J4 of 2026-11-18: the pack read only the journal; the checks are in
-    page_checks.py)"""
+    draft of it that saves nothing, the days, the burns — the last 24 h, and the Burner tab's
+    windows in Home Assistant's time zone, today, yesterday and the days before adding up to
+    the 7 days, a reversed and a future window refused (I18, L46) —, the hot-water charges and
+    the built-in "heat now", read only (J4 of 2026-11-18: the pack read only the journal; the
+    checks are in page_checks.py)"""
 
     async def ask(command: str, **fields) -> dict:
         return await r.ha.ws_cmd({"type": f"vtherm_smart_boiler/{command}", **fields})
@@ -2462,7 +2521,8 @@ async def P2(r: Run):
         after = await ask("installation")
         r.check(after.get("curve") == settings, "the draft saved nothing")
     told("the days", days_problems(await ask("days")))
-    told("the burns", burns_problems(await ask("burns")))
+    told("the burns of the last 24 h", burns_problems(await ask("burns")))
+    await _burn_windows(r, ask)
     told("the hot-water charges", hot_water_problems(await ask("hot_water")))  # I14.20
     told("heat now", heat_now_problems(await ask("heat_now")))  # I14.21: read, never started
 
