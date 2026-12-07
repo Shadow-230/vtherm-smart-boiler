@@ -1244,7 +1244,7 @@ modulacja na karcie Przegląd, w wybranym zakresie czasu, oraz ostatnie 7 dni kr
 recordera Home Assistanta (domyślnie 10 dni). Strona używa języka twojego profilu
 (angielski i polski; inne języki widzą angielski; jej nazwa w menu bocznym idzie za językiem Home
 Assistanta, wyżej) oraz jasnego albo ciemnego motywu i działa na
-telefonie. Godziny idą za ustawieniem strefy czasowej w twoim profilu. Dni liczone przez wtyczkę
+telefonie. Godziny idą za ustawieniem strefy czasowej i formatu czasu w twoim profilu — 12 godzin z AM/PM („8:00 PM”), 24 godziny („20:00”) albo tak jak w twoim języku lub przeglądarce — tak jak na stronach samego Home Assistanta. Dni liczone przez wtyczkę
 i starty według godzin to dni w strefie czasowej Home Assistanta; gdy strefa profilu jest inna,
 zakładka **Analizy** o tym mówi.
 

@@ -90,13 +90,23 @@ export async function screenshot(page, folder, name) {
  * longer words test the layout harder. */
 export const WIDTHS =
   process.env.E2E_ALL_LANGUAGES === "1"
-    ? // Each width in both languages: an hour in English is "08:00 PM", in Polish "20:00" — the
-      // widest label on the narrowest screen too (the owner, 2026-12-07). `npm run e2e:hours`.
-      [1280, 390].flatMap((width) => ["en", "pl"].map((lang) => ({ width, lang, tag: ` ${lang}` })))
+    ? // Each width in both languages, each in the profile's 12- and 24-hour time format: an
+      // hour is "8:00 PM" or "20:00" in English and in Polish — the widest label on the narrowest
+      // screen too (the owner, 2026-12-07: the tests cover the locales). `npm run e2e:hours`.
+      [1280, 390].flatMap((width) =>
+        ["en", "pl"].flatMap((lang) =>
+          ["12", "24"].map((time) => ({ width, lang, time, tag: ` ${lang} ${time}h` })),
+        ),
+      )
     : [
-        { width: 1280, lang: "en", tag: "" },
-        { width: 390, lang: "pl", tag: "" },
+        { width: 1280, lang: "en", time: "", tag: "" },
+        { width: 390, lang: "pl", time: "", tag: "" },
       ];
+
+/** The query that sets a view's language and the profile's time format. */
+export function localeQuery({ lang, time }) {
+  return `lang=${lang}${time ? `&time=${time}` : ""}`;
+}
 
 /** A view's outcome on the console: "ok", or "FAIL" with each problem; its screenshot. */
 export function report(label, problems, shot) {

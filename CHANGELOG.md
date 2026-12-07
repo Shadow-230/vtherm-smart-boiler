@@ -79,6 +79,11 @@ are GitHub pre-releases.
 
 ### Changed
 
+- **Times follow your profile's time format.** The Boiler page, its cards and the plugin's parts
+  in the VTherm Dashboard write the hours as your Home Assistant profile asks — 12 hours with
+  AM/PM ("8:00 PM"), 24 hours ("20:00"), or your language's or your browser's way — as Home
+  Assistant's own pages do; before, the language alone decided, and English always read
+  "08:00 PM". The hours of every time axis also stay inside their card at any hour.
 - **Tested on the newest Versatile Thermostat, 12.0.0.** The plugin's tests now run on the newest
   releases of VT, SmartPI and `vtherm_api`, and move to each new one. On VT 12.0.0 a thermostat
   already running joins the plugin at once, without the reload of VT the plugin used to ask for.

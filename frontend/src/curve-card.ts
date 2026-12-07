@@ -53,6 +53,7 @@ import { DOMAIN } from "./status";
 import { parseHistory, type RecordedState } from "./timeline";
 import type { CurveSettings, HomeAssistant, Installation } from "./types";
 import { temperatureUnit } from "./units";
+import { userLocale } from "./time";
 
 export const CURVE_TAG = "vtherm-smart-boiler-curve";
 
@@ -125,7 +126,7 @@ export class SmartBoilerCurve extends LitElement {
   }
 
   private get language(): string {
-    return this.hass?.locale?.language ?? this.hass?.language ?? "en";
+    return userLocale(this.hass);
   }
 
   private get settings(): CurveSettings | null {

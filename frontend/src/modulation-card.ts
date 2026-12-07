@@ -16,7 +16,7 @@ import {
   modulationPaths,
   shareOf,
 } from "./modulation";
-import { profileZone } from "./time";
+import { profileZone, userLocale } from "./time";
 import { axisTicks, momentLabel, tickStyle, type History } from "./timeline";
 import type { HomeAssistant, Installation } from "./types";
 
@@ -73,7 +73,7 @@ export class SmartBoilerModulation extends LitElement {
   }
 
   private get language(): string {
-    return this.hass?.locale?.language ?? this.hass?.language ?? "en";
+    return userLocale(this.hass);
   }
 
   private percent(value: number | null): string {

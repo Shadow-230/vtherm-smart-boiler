@@ -2,7 +2,7 @@
 <!--
   The Boiler page on sample data, for screenshots (frontend/scripts/screenshots.mjs): a stand-in
   for Home Assistant's `hass` object and theme. Sample values only — no real installation.
-  ?lang=en|pl, ?dark=1, ?user=1 (a user who is not an administrator), ?dhw=1 (hot water),
+  ?lang=en|pl, ?time=12|24|system|language (the profile's time format), ?dark=1, ?user=1 (a user who is not an administrator), ?dhw=1 (hot water),
   ?combi=1 (a combi boiler), ?flame=0 (called for heat, the burner between burns), ?one=1 (one
   circuit straight from the boiler feeding radiators and underfloor, the boiler's own maximum
   65 °C below the circuit's 70 °C), ?circuits=4|5 (that many circuits, two of them feeding
@@ -688,7 +688,9 @@
   };
   const stateText = { heating: { pl: "Grzanie", en: "Heating" }, idle: { pl: "Postój", en: "Idle" } };
   const hass = {
-    language: lang, locale: { language: lang }, user: { is_admin: query.get("user") !== "1" }, states,
+    // ?time=12|24|system|language: the profile's "Time format" (the page follows it as Home
+    // Assistant does); none, the language's own way.
+    language: lang, locale: { language: lang, ...(query.get("time") ? { time_format: query.get("time") } : {}) }, user: { is_admin: query.get("user") !== "1" }, states,
     config: { unit_system: { temperature: U } },
     themes: { darkMode: Boolean(query.get("dark")) },
     callWS: async (m) =>

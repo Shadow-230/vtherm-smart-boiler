@@ -1180,7 +1180,7 @@ carried on. The Overview's chart and modulation, over the time range picked, and
 last 7 days come from Home Assistant's recorder (10 days by default). The page follows your
 profile's language (English and Polish; other languages show English; its name in the sidebar
 follows Home Assistant's language, above) and the light or dark theme, and it works on a phone.
-Times follow your profile's time zone setting. The days the plugin
+Times follow your profile's time zone and its time format — 12 hours with AM/PM ("8:00 PM"), 24 hours ("20:00"), or your language's or your browser's way — as Home Assistant's own pages do. The days the plugin
 counts, and the starts by hour, are days in Home Assistant's time zone; where your profile's zone
 differs, **Analyses** says so.
 

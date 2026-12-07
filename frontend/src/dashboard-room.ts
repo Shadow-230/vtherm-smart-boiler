@@ -21,6 +21,7 @@ import { circuitTitle } from "./schematic";
 import { DOMAIN } from "./status";
 import type { CircuitInfo, HomeAssistant } from "./types";
 import { followUnit } from "./units";
+import { userLocale } from "./time";
 
 /** What a thermostat is to the plugin (`vtherm_link.ThermostatRole`). */
 export type Role = "room" | "outside" | "parent" | "unknown";
@@ -106,7 +107,7 @@ function shownOf(thermostatId: string): Shown {
 }
 
 function languageOf(hass: HomeAssistant | undefined): string | undefined {
-  return hass?.locale?.language ?? hass?.language;
+  return hass ? userLocale(hass) : undefined;
 }
 
 export class RoomWidget extends LitElement {

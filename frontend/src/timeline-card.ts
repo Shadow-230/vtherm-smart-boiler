@@ -7,7 +7,7 @@
 import { LitElement, css, html, nothing, svg } from "lit";
 import { formatTemperature } from "./format";
 import { localize } from "./localize";
-import { profileZone } from "./time";
+import { profileZone, userLocale } from "./time";
 import {
   axisTicks,
   hotWaterSeries,
@@ -92,7 +92,7 @@ export class SmartBoilerTimeline extends LitElement {
   }
 
   private get language(): string {
-    return this.hass?.locale?.language ?? this.hass?.language ?? "en";
+    return userLocale(this.hass);
   }
 
   private emit(at: number | null): void {

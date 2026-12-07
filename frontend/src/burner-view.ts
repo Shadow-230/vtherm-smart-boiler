@@ -35,7 +35,7 @@ import {
 import "./range-picker";
 import { dateText, rangeEvent, rangeHeading } from "./range-picker";
 import { Reconnect } from "./reconnect";
-import { dateKey, homeZone, profileZone, startOfDay } from "./time";
+import { dateKey, homeZone, profileZone, startOfDay, userLocale } from "./time";
 import { axisTicks, clock, tickStyle } from "./timeline";
 import type { HomeAssistant, Installation } from "./types";
 
@@ -193,7 +193,7 @@ export class SmartBoilerBurner extends LitElement {
   }
 
   private get language(): string {
-    return this.hass?.locale?.language ?? this.hass?.language ?? "en";
+    return userLocale(this.hass);
   }
 
   /** The tiles: for the last 24 h from the sensors; for another window from the plugin's

@@ -32,7 +32,7 @@ import {
   type SignalStatus,
   type Sizing,
 } from "./status";
-import { profileZone } from "./time";
+import { profileZone, userLocale } from "./time";
 import type { HassEntity, HomeAssistant, Installation } from "./types";
 import { attributeCelsius, entityCelsius } from "./units";
 
@@ -101,7 +101,7 @@ export class SmartBoilerStatus extends LitElement {
   }
 
   private get language(): string {
-    return this.hass?.locale?.language ?? this.hass?.language ?? "en";
+    return userLocale(this.hass);
   }
 
   private get isAdmin(): boolean {

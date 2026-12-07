@@ -22,7 +22,7 @@ import { shortDayLabel } from "./timeline";
 import { errorText, listIn } from "./errors";
 import { localize } from "./localize";
 import { Reconnect } from "./reconnect";
-import { homeZone, zonesDiffer } from "./time";
+import { homeZone, userLocale, zonesDiffer } from "./time";
 import type { HomeAssistant, Installation } from "./types";
 import { differenceFromShown, temperatureUnit, toShown } from "./units";
 
@@ -113,7 +113,7 @@ export class SmartBoilerAnalyses extends LitElement {
   }
 
   private get language(): string {
-    return this.hass?.locale?.language ?? this.hass?.language ?? "en";
+    return userLocale(this.hass);
   }
 
   // ---------------------------------------------------------------------- the energy signature

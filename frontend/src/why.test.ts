@@ -137,7 +137,7 @@ describe("the evidence in words", () => {
     const at = Date.UTC(2026, 11, 1, 4, 22);
     expect(momentLabel(at, "pl", "UTC")).toBe("1 gru, 04:22");
     expect(momentLabel(at, "en-GB", "UTC")).toBe("1 Dec, 04:22");
-    expect(momentLabel(at, "en", "UTC")).toMatch(/^Dec 1, 04:22/);
+    expect(momentLabel(at, "en", "UTC")).toBe("Dec 1, 4:22 AM"); // as Home Assistant writes it
     expect(factValue(["run_start", at / 1000, "moment"], words("pl"))).toBe("1 gru, 04:22");
   });
 
