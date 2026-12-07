@@ -178,9 +178,14 @@ def _imported_modules(tree: ast.AST) -> Iterator[str]:
 
 def test_imported_integrations_are_declared() -> None:
     """hassfest: code from another integration needs it among the (after) dependencies;
-    entity platforms excepted."""
+    entity platforms excepted, Home Assistant's core integrations, and an integration the plugin
+    has a platform for — its ``llm.py`` for ``llm`` (``plan-mcp.md``), which Home Assistant
+    gathers lazily, set-up order apart (hassfest's ``dependencies.py``, 2026.10.4 and
+    2026.11.3: ``CORE_INTEGRATIONS``, "These have a platform specified in this integration")."""
     allowed = (
         {platform.value for platform in Platform}
+        | {"homeassistant", "persistent_notification"}
+        | {path.stem for path in COMPONENT.glob("*.py")}
         | set(MANIFEST["dependencies"])
         | set(MANIFEST["after_dependencies"])
     )

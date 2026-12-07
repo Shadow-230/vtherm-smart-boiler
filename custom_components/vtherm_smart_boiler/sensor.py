@@ -30,7 +30,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
-from .control import ControlStatus
+from .control import ControlStatus, ControlUnit
 from .control_config import ControlOptions, WritePath, highest_water_temperature
 from .coordinator import MonitorData, SmartBoilerConfigEntry, SmartBoilerCoordinator
 from .core.building import measured_range
@@ -509,15 +509,9 @@ BOILER_SENSORS: tuple[BoilerSensorDescription, ...] = (
         device_class=SensorDeviceClass.ENUM,
         options=[d.value for d in Diagnosis],
         value_fn=_diagnosis,
-        attributes_fn=_diagnosis_attributes,
         # I15.3: the boiler diagnosis keeps the verdict's key — its unique ID, entity ID and
-        # history. Inside ``sizing``, and inside each reason.
-        attribute_units={
-            "design_outdoor": ("°C", 1),
-            "mean_return": ("°C", 1),
-            "condensing_return": ("°C", 1),
-            "crossover": ("°C", 1),
-        },
+        # history. Its attributes in Home Assistant's unit: ``verdict_attributes``.
+        attributes_fn=_diagnosis_attributes,
     ),
     BoilerSensorDescription(
         key="signal_problems",
@@ -672,19 +666,11 @@ class BoilerSensor(SmartBoilerEntity, SensorEntity):
         attributes_fn = self.entity_description.attributes_fn
         if attributes_fn is None:
             return None
+        if self.entity_description.key == "verdict":
+            return verdict_attributes(self.coordinator, self.coordinator.data, self.system)
         attributes = attributes_fn(self.coordinator.data)
         units = self.entity_description.attribute_units
-        if self.entity_description.key == "verdict":
-            attributes["reasons_text"] = _reasons_text(self.coordinator, attributes["reasons"])
-            if units is not None:
-                attributes["reasons"] = [
-                    in_system_units(reason, units, self.system) for reason in attributes["reasons"]
-                ]
-            if attributes["sizing"] is not None and units is not None:
-                attributes["sizing"] = in_system_units(attributes["sizing"], units, self.system)
-            if attributes["breaks"] is not None:
-                attributes["breaks"] = _breaks_in_system_units(attributes["breaks"], self.system)
-        elif units is not None:
+        if units is not None:
             attributes = in_system_units(attributes, units, self.system)
         if "missing" in attributes and self.entity_description.key == "lowest_water_suggestion":
             # PB-77: the missing inputs' texts, as the other coded lists have.
@@ -696,6 +682,34 @@ class BoilerSensor(SmartBoilerEntity, SensorEntity):
                 attributes["missing"],
             )
         return attributes
+
+
+# The boiler diagnosis's attributes holding a temperature, by unit and decimals — inside
+# ``sizing``, and inside each reason (I14.13).
+VERDICT_UNITS: dict[str, tuple[str, int]] = {
+    "design_outdoor": ("°C", 1),
+    "mean_return": ("°C", 1),
+    "condensing_return": ("°C", 1),
+    "crossover": ("°C", 1),
+}
+
+
+def verdict_attributes(
+    coordinator: SmartBoilerCoordinator, data: MonitorData, system: str
+) -> dict[str, Any]:
+    """The boiler diagnosis's attributes as its sensor shows them: its reasons, each in Home
+    Assistant's unit ``system``, with their text (P-39), and what the diagnosis rests on. The
+    AI assistants' burner tool tells the verdict from it too (``plan-mcp.md``)."""
+    attributes = _diagnosis_attributes(data)
+    attributes["reasons_text"] = _reasons_text(coordinator, attributes["reasons"])
+    attributes["reasons"] = [
+        in_system_units(reason, VERDICT_UNITS, system) for reason in attributes["reasons"]
+    ]
+    if attributes["sizing"] is not None:
+        attributes["sizing"] = in_system_units(attributes["sizing"], VERDICT_UNITS, system)
+    if attributes["breaks"] is not None:
+        attributes["breaks"] = _breaks_in_system_units(attributes["breaks"], system)
+    return attributes
 
 
 # I20.2: the breaks' temperatures — each band's ends and the crossover — in °C.
@@ -1074,7 +1088,7 @@ def curve_water_attributes(
 
 
 # I20.9: the attributes holding a temperature or a difference, by unit and decimals.
-_CURVE_WATER_UNITS = {
+CURVE_WATER_UNITS = {
     "shift": ("K", 1),
     "lowest_water": ("°C", 1),
     "highest_water": ("°C", 1),
@@ -1111,9 +1125,14 @@ class CurveWaterNowSensor(ControlEntity, SensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        status = self.control.status
-        # The curve drives the boiler only while control is on and holds it — not while another
-        # controller has it.
-        drives = status.enabled and self.control.controlling and not status.writes_stopped
-        attributes = curve_water_attributes(self.control.options, status, drives_boiler=drives)
-        return in_system_units(attributes, _CURVE_WATER_UNITS, self.system)
+        attributes = curve_water_attributes(
+            self.control.options, self.control.status, drives_boiler=curve_drives(self.control)
+        )
+        return in_system_units(attributes, CURVE_WATER_UNITS, self.system)
+
+
+def curve_drives(control: ControlUnit) -> bool:
+    """I20.9: whether the curve drives the boiler now — only while control is on and holds it,
+    not while another controller has it."""
+    status = control.status
+    return status.enabled and control.controlling and not status.writes_stopped

@@ -56,19 +56,38 @@ def frontend_running(hass: HomeAssistant) -> bool:
     return "frontend" in hass.config.components and getattr(hass, "http", None) is not None
 
 
-def sidebar_title(language: str) -> str:
-    """The page's name in the sidebar in ``language`` ("pt-BR" falls back to "pt"), else in
-    English. Reads files: run it in the executor."""
-    for code in dict.fromkeys((language, language.split("-")[0], "en")):
-        path = TRANSLATIONS_DIR / f"{code}.json"
+def page_texts(language: str) -> dict[str, str]:
+    """The page's texts in ``language`` ("pt-BR" falls back to "pt") by dotted key
+    ("panel.title"), as the page looks them up; English where the language has no text, or only
+    a blank one, or no file that can be read. The sidebar's title, and the AI assistants' tools
+    (``plan-mcp.md``), say the plugin's codes in them. Reads files: run it in the executor."""
+    found: dict[str, str] = {}
+    for code in reversed(dict.fromkeys((language, language.split("-")[0], "en"))):
         try:
-            texts: Any = json.loads(path.read_text(encoding="utf-8"))
+            texts: Any = json.loads((TRANSLATIONS_DIR / f"{code}.json").read_text("utf-8"))
         except OSError, ValueError:
             continue
-        title = texts.get("panel", {}).get("title") if isinstance(texts, dict) else None
-        if isinstance(title, str) and title.strip():
-            return title
-    return FALLBACK_TITLE
+        found.update(_flat(texts))
+    return found
+
+
+def _flat(texts: Any, prefix: str = "") -> dict[str, str]:
+    """A tree of texts by dotted key; what is not a text, or only a blank one, left out."""
+    if not isinstance(texts, dict):
+        return {}
+    found: dict[str, str] = {}
+    for key, value in texts.items():
+        if isinstance(value, dict):
+            found.update(_flat(value, f"{prefix}{key}."))
+        elif isinstance(value, str) and value.strip():
+            found[f"{prefix}{key}"] = value
+    return found
+
+
+def sidebar_title(language: str) -> str:
+    """The page's name in the sidebar in ``language`` ("pt-BR" falls back to "pt"), else in
+    English (``page_texts``). Reads files: run it in the executor."""
+    return page_texts(language).get("panel.title", FALLBACK_TITLE)
 
 
 def module_version(module: str = PANEL_MODULE) -> str:

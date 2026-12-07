@@ -224,7 +224,10 @@ READS: dict[tuple[str, str], str] = {
     ("transport/writers.py", "_GatewayWriter._require_connected"): "the gateway's entity",
     ("transport/writers.py", "_GatewayWriter._read_back_now"): "the gateway's read-back entity",
     ("transport/writers.py", "RelayWriter.hand_back"): _RELAY,
-    ("websocket_api.py", "_coordinator"): "the plugin's own config entries",
+    ("websocket_api.py", "running_coordinator"): "the plugin's own config entries",
+    # plan-mcp.md: the AI assistants' tools are offered while one of the plugin's own entities,
+    # found by its own config entries, is exposed.
+    ("llm.py", "_own_entity_exposed"): "the plugin's own config entries",
     # I14.21: the built-in "heat now" — the hot-water setpoint entity the user picks, which the
     # settings refuse where it is one of VT's (I14.20), and the hot-water signals.
     ("__init__.py", "_register_heat_now.heat_now"): _OWN_ENTRY,

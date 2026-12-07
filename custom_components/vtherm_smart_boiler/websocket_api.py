@@ -16,7 +16,8 @@ check and the save itself are theirs (I10.4); and a "heat now" run started, its 
 ``core.heat_now``'s (I14.21). Each answers from the running entry; with none
 running, the error ``not_running``. The page computes no law of its own: the curve comes from
 ``core.curve_view``, the checks from ``control_config`` and the settings. The commands are
-registered once per run of Home Assistant — one cannot be taken back.
+registered once per run of Home Assistant — one cannot be taken back. The AI assistants' tools
+(``llm.py``, ``plan-mcp.md``) answer from the same builders.
 """
 
 from __future__ import annotations
@@ -137,8 +138,9 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
     hass.data[_DATA] = True
 
 
-def _coordinator(hass: HomeAssistant) -> SmartBoilerCoordinator | None:
-    """The running entry's coordinator; there is at most one entry."""
+def running_coordinator(hass: HomeAssistant) -> SmartBoilerCoordinator | None:
+    """The running entry's coordinator; there is at most one entry. The AI assistants' tools
+    answer from it too (``plan-mcp.md``)."""
     for entry in hass.config_entries.async_entries(DOMAIN):
         if entry.state is ConfigEntryState.LOADED:
             coordinator: SmartBoilerCoordinator | None = getattr(entry, "runtime_data", None)
@@ -327,7 +329,7 @@ def _curve_settings(coordinator: SmartBoilerCoordinator) -> dict[str, Any] | Non
 @websocket_command({vol.Required("type"): f"{DOMAIN}/installation"})
 @callback
 def ws_installation(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    coordinator = _coordinator(hass)
+    coordinator = running_coordinator(hass)
     if coordinator is None:
         _not_running(connection, msg)
         return
@@ -351,7 +353,7 @@ def ws_curve(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, A
     """The curve's points for the settings in use, or for draft values given in the message —
     a preview only: nothing is saved. The problems are the settings' own checks, by their
     translation keys; ``invalid_curve`` where the values cannot make a curve at all."""
-    coordinator = _coordinator(hass)
+    coordinator = running_coordinator(hass)
     if coordinator is None:
         _not_running(connection, msg)
         return
@@ -398,7 +400,7 @@ def ws_days(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, An
     degree-day as ``core.weekly`` reckons it, each with its band from the signature's scatter,
     and the energy signature as ``core.signature``
     fits it through the heating threshold in use (I10.7), both over every day kept."""
-    coordinator = _coordinator(hass)
+    coordinator = running_coordinator(hass)
     if coordinator is None:
         _not_running(connection, msg)
         return
@@ -507,7 +509,7 @@ async def ws_burns(hass: HomeAssistant, connection: ActiveConnection, msg: dict[
     heating burns counted as a day's summary counts them and the Burner tab's tiles for it,
     each as its sensor computes it for the last 24 h (``sensor.burner_metrics``). A window the
     history cannot hold is refused with its own code (``history_window``)."""
-    coordinator = _coordinator(hass)
+    coordinator = running_coordinator(hass)
     if coordinator is None:
         _not_running(connection, msg)
         return
@@ -618,7 +620,7 @@ def hot_water_view(
 def ws_hot_water(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
     """I14.20: the boiler's hot-water charges (``hot_water_view``); ``since``: the start of the
     page's today, a Unix time."""
-    coordinator = _coordinator(hass)
+    coordinator = running_coordinator(hass)
     if coordinator is None:
         _not_running(connection, msg)
         return
@@ -632,7 +634,7 @@ def ws_hot_water(hass: HomeAssistant, connection: ActiveConnection, msg: dict[st
 def ws_heat_now(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
     """I14.21: the built-in "heat now" as the tile shows it — whether a run may start and why
     not, the raise it would make, the run under way, the last one's end and the runs left."""
-    coordinator = _coordinator(hass)
+    coordinator = running_coordinator(hass)
     runner = None if coordinator is None else coordinator.heat_now
     if runner is None:
         _not_running(connection, msg)
@@ -648,7 +650,7 @@ async def ws_heat_now_start(
 ) -> None:
     """I14.21: start a "heat now" run — an administrator only. ``refused``: why it did not
     start, ``None`` once it has; with the tile's view after it."""
-    coordinator = _coordinator(hass)
+    coordinator = running_coordinator(hass)
     runner = None if coordinator is None else coordinator.heat_now
     if runner is None:
         _not_running(connection, msg)
@@ -670,22 +672,30 @@ async def ws_heat_now_start(
 def ws_journal(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
     """The journal, oldest first — from ``since`` on where it is given — with how long and how
     many entries it keeps (I10.6)."""
-    coordinator = _coordinator(hass)
-    if coordinator is None or coordinator.journal is None:
+    coordinator = running_coordinator(hass)
+    found = None if coordinator is None else journal_view(coordinator, msg.get("since"))
+    if found is None:
         _not_running(connection, msg)
         return
-    since = msg.get("since")
-    entries = coordinator.journal.entries
-    connection.send_result(
-        msg["id"],
-        {
-            "entries": [
-                entry_to_stored(entry) for entry in entries if since is None or entry.at >= since
-            ],
-            "days": JOURNAL_DAYS,
-            "max": JOURNAL_MAX,
-        },
-    )
+    connection.send_result(msg["id"], found)
+
+
+def journal_view(coordinator: SmartBoilerCoordinator, since: float | None) -> dict[str, Any] | None:
+    """The journal's entries in their stored form, oldest first — from ``since`` on where it is
+    given —, with how long and how many entries it keeps; ``None`` before the journal is set
+    up. The page's command and the AI assistants' journal tool read it (``plan-mcp.md``)."""
+    journal = coordinator.journal
+    if journal is None:
+        return None
+    return {
+        "entries": [
+            entry_to_stored(entry)
+            for entry in journal.entries
+            if since is None or entry.at >= since
+        ],
+        "days": JOURNAL_DAYS,
+        "max": JOURNAL_MAX,
+    }
 
 
 # VD5: a room's window as the thermostat widget tells it.
@@ -707,8 +717,13 @@ def zone_view(
     not trusted — and its window (``WINDOW_STATES``). ``on_purpose``: one VT's central boiler does
     not count that the user left outside the boiler in the plugin's settings (I14.8); ``children``:
     a parent's thermostats, by name. ``None`` where not known; read only."""
+    return thermostat_view(coordinator, thermostat_of_entry(hass, vt_entry_id))
+
+
+def thermostat_view(coordinator: SmartBoilerCoordinator, entity_id: str | None) -> dict[str, Any]:
+    """One of VT's thermostats by its climate entity, as ``zone_view`` tells it — the AI
+    assistants' rooms tool tells each this way (``plan-mcp.md``)."""
     link = coordinator.link
-    entity_id = thermostat_of_entry(hass, vt_entry_id)
     role = ThermostatRole.UNKNOWN if entity_id is None else link.role(entity_id)
     view: dict[str, Any] = {
         "role": role.value,
@@ -774,7 +789,7 @@ def zone_view(
 def ws_zone(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
     """VD5: the thermostat widget's room — one of VT's thermostats by its config entry, the
     ``thermostatId`` the VTherm Dashboard gives (``zone_view``)."""
-    coordinator = _coordinator(hass)
+    coordinator = running_coordinator(hass)
     if coordinator is None:
         _not_running(connection, msg)
         return
@@ -823,7 +838,7 @@ async def ws_curve_save(
     settings would take the user through first (a confirmation, another section) is not made —
     the answer names the step, for the user to finish in the settings; one stored while it ran
     is not saved over (I19.7). Nothing is changed then."""
-    coordinator = _coordinator(hass)
+    coordinator = running_coordinator(hass)
     if coordinator is None:
         _not_running(connection, msg)
         return
@@ -1034,7 +1049,7 @@ def _checks(coordinator: SmartBoilerCoordinator, seen: Observed) -> list[dict[st
 def ws_alarms(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
     """VD3: the alarms and warnings active now and the check points, for the VTherm Dashboard's
     Overview — read only, for any signed-in user, as the plugin's entities are."""
-    coordinator = _coordinator(hass)
+    coordinator = running_coordinator(hass)
     if coordinator is None:
         _not_running(connection, msg)
         return

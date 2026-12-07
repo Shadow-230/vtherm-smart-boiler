@@ -1071,6 +1071,35 @@ async def test_a_zone_outside_the_boiler_on_purpose_is_not_listed_as_uncounted(
     assert stairs not in rooms(hass)
 
 
+async def test_every_thermostat_vt_holds_is_listed_with_the_rooms(
+    hass: HomeAssistant, zones: FakeZones
+) -> None:
+    """``plan-mcp.md``, M2: the AI assistants' rooms tool lists each of VT's thermostats as the
+    boiler sees it — the rooms (one the link knew while VT reloads it too), a parent over other
+    thermostats and one VT's central boiler does not count —, each once, sorted."""
+    living = zones.add("living")
+    floor = zones.add("floor")
+    parent = zones.add("parent")
+    zones.configure(
+        "parent",
+        used_by_controls_central_boiler=False,
+        thermostat_type="thermostat_over_climate",
+        underlying_entity_ids=[floor],
+    )
+    garage = zones.add("garage")
+    zones.configure("garage", used_by_controls_central_boiler=False)
+    link = VThermLink(hass)
+    er.async_get(hass).async_get_or_create(
+        "climate", VT_PLATFORM, "reloading", suggested_object_id="reloading"
+    )
+    link.expect(["climate.reloading"])  # VT reloads it: not handed over, known
+    expected = sorted(
+        {living, floor, parent, garage, zones.stand_in.entity_id, "climate.reloading"}
+    )
+    assert link.thermostats() == expected
+    assert set(link.rooms()) <= set(expected)
+
+
 async def test_what_vts_central_boiler_counts_of_each_zone(
     hass: HomeAssistant, zones: FakeZones
 ) -> None:

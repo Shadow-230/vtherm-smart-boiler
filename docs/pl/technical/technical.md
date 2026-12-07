@@ -304,6 +304,33 @@ docs/                                     dokumentacja, osobny katalog na każdy
   odpowiedział na ten właśnie formularz (jego token), nigdy za niego; zapis, który trafi na
   ustawienia zmienione w międzyczasie, kończy się tak jak każde okno opcji (I19.7). Bez wpisu
   wtyczki oba odpowiadają `not_configured`.
+- **Asystenci AI (MCP)** ([`plan-mcp.md`](../../en/development/plans/plan-mcp.md)): `llm.py` to
+  platforma narzędzi LLM Home Assistanta. Integracja `llm` Home Assistanta zbiera
+  `async_get_tools(hass, llm_context, api_id)` ze wszystkich wczytanych integracji, leniwie, za
+  każdym razem, gdy składa zestaw narzędzi AI — dla swojego serwera MCP (`mcp_server`) i dla
+  agenta rozmowy z modelem językowym — więc manifest nie potrzebuje do tego zależności. Wtyczka
+  odpowiada tylko dla zestawu Assist (`LLM_API_ASSIST`) i tylko wtedy, gdy jedna z jej własnych
+  encji — włączona, z jej wpisu, znaleziona w rejestrze encji — jest udostępniona asystentowi
+  wskazanemu w kontekście (`llm_context.assistant`), tak jak rozstrzyga to Home Assistant
+  (`exposed_entities.async_should_expose`). Zwraca `LLMTools`: siedem narzędzi (`Tool`) o nazwach
+  `vtherm_smart_boiler__…` (`boiler_status`, `alarms`, `journal`, `burner`, `heating_curve`,
+  `rooms`, `hot_water`), każde z ustawionym `integration` i oznaczone jako tylko do odczytu,
+  idempotentne, nieniszczące i bez świata zewnętrznego, oraz krótki angielski tekst dla modelu:
+  czym jest wtyczka i że jej narzędzia tylko czytają. Argumenty (`probatio`) przyjmuje tylko
+  dziennik: `hours`, od 1 do 168, domyślnie 24, i `limit`, od 1 do 200, domyślnie 50. Każde
+  wywołanie znajduje działający wpis od nowa; odpowiada `ToolResult(data=…)` z tych samych funkcji,
+  których używają polecenia strony — `alarms_view`, `journal_view`, `thermostat_view` i
+  `hot_water_view` z `websocket_api.py`, `burner_metrics`, `verdict_attributes`,
+  `curve_water_attributes` i `curve_water_now` z `sensor.py`, własnych funkcji czujników
+  monitora (`BOILER_SENSORS`), sygnałów kotła tak, jak odczytał je koordynator, według ich
+  limitów wieku — z tekstem każdego kodu w języku Home Assistanta (teksty encji i teksty strony
+  czytane przez `panel.page_texts`) i temperaturami w jednostce Home Assistanta. Narzędzie pokoi
+  czyta tylko te termostaty VT (`VThermLink.thermostats`), których klimat jest udostępniony
+  asystentowi; dowody zdarzenia nazywają tylko te pokoje, a pozostałe liczą. Złe argumenty,
+  wtyczka niedziałająca (`not_running`) albo błąd (zapisany w logu) dają `ToolResult(error=True)`,
+  nigdy wyjątek. Wykrywanie możliwości: bez `homeassistant.components.llm`, `ToolAnnotations` lub
+  `ToolResult`, bez sprawdzania udostępnienia albo bez skonfigurowanych encji udostępnionych Home
+  Assistanta nie ma narzędzi i nie ma błędu.
 
 ## 3. Zadania komponentów
 

@@ -1301,6 +1301,53 @@ misread for a while after its next start.
 
 The examples in this guide are in °C.
 
+### 4.15 AI assistants (MCP)
+
+An AI assistant can ask the plugin about your boiler: "Is the boiler heating?", "Why did it
+stop last night?", "Does it start too often?". The plugin adds seven tools for this to Home
+Assistant's set of AI tools called **Assist** (named "Device control" since Home Assistant
+2026.11). Two kinds of assistant use that set:
+
+- Home Assistant's own voice assistant, when it uses a language model (an AI conversation agent
+  with **Control Home Assistant** set to **Assist**, or **Device control**);
+- any AI app connected to Home Assistant's **Model Context Protocol server** (the integration
+  "Model Context Protocol Server").
+
+The plugin has no MCP code of its own: Home Assistant serves its tools.
+
+**What the tools answer:**
+
+| Tool | Answers |
+|---|---|
+| Boiler status | whether the burner is on and its modulation, flow and return water, the outdoor temperature, the water pressure, hot water, and the state of control with its reasons |
+| Alarms | the alarms and warnings on now, with their reasons, since when and their evidence, and the six check points |
+| Journal | what the plugin noted and why, newest first — the last 24 hours by default, at most 7 days |
+| Burner | starts per hour, the median burn, short burns, burner hours, and the boiler diagnosis with its reasons |
+| Heating curve | the curve's slope and shift, the water it gives now, the lowest and highest water, and the suggested minimum flow temperature for mild weather |
+| Rooms | each VT thermostat as the boiler sees it: calling now, its circuit, whether it needs heat most there, how far it is below its setpoint, its window |
+| Hot water | hot water now, the last charges, and a "heat now" run under way |
+
+The answers use your language and your unit (°C or °F) where the plugin has the words; each
+value comes with its code too.
+
+**The tools only read.** None of them changes the boiler, control, a setting or hot water. Even
+when you ask an assistant to "turn the heating up", these tools cannot do it.
+
+**How to turn them on.** The tools follow Home Assistant's own **Expose** screen (Settings →
+Voice assistants → **Expose**). They are offered while at least one of the plugin's entities is
+exposed there — for example **Control state** or **Diagnosis**. The **Rooms** tool tells only the
+rooms whose VT thermostat is exposed, and the evidence in the other tools names only those rooms
+too. Note that Home Assistant exposes some new entities by itself when **Expose new entities** is
+on, which is its default: some of the plugin's temperature sensors are then exposed, and the
+tools are on. To turn the tools off, un-expose all of the plugin's entities.
+
+**Privacy.** What a tool answers goes to the AI provider you chose for the assistant or the MCP
+app — a cloud service, unless you run the model yourself. It holds facts about your home: when
+it is heated, the temperatures, room names. Expose the plugin's entities only if you accept that.
+
+**VT's own assistant.** Versatile Thermostat's own AI assistant accepts a fixed list of VT's tool
+names, so it does not use the plugin's tools yet.
+
 ## 5. Connecting the boiler
 
 The plugin reads the boiler through entities you pick in its forms. To control the boiler it
@@ -2078,6 +2125,9 @@ copy of the boiler's last 8 days and recorded forecasts in Home Assistant's own 
 (`.storage`), and its sensors go to Home
 Assistant's recorder like any other. A diagnostics download (the integration's device → Download diagnostics) replaces
 entity IDs and the gateway's identifiers before you share it.
+
+One exception is yours to make: if you expose the plugin's entities to an AI assistant, what its
+tools answer goes to the AI provider you chose ([4.15](#415-ai-assistants-mcp)).
 
 ## 12. Options and risks
 
