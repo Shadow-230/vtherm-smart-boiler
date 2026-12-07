@@ -50,16 +50,11 @@ describe("the Overview's widgets", () => {
       [{ columns: "full", rows: 1 }, ALARMS_WIDGET_TAG],
       [{ columns: "full", rows: 1 }, BOILER_NOW_WIDGET_TAG],
       [{ columns: "full", rows: 1 }, INSTALLATION_WIDGET_TAG],
-      [{ columns: "full", rows: 2 }, DAY_WIDGET_TAG],
+      [{ columns: "full", rows: 1 }, DAY_WIDGET_TAG],
     ]);
-    // Boiler now the whole row, Boiler now and the installation as tall as what they show: no
-    // half-empty row beside VT's power, no blank space at their bottom.
-    expect(WIDGETS.map((widget) => widget.size)).toEqual([
-      { columns: "full" },
-      { columns: "full" },
-      { columns: "full" },
-      { columns: "full", rows: 2 },
-    ]);
+    // No least height: each as tall as what it holds, no blank space at its bottom, no half-empty
+    // row beside it (the dashboard's grid has four columns on a desktop, VT's power widget two).
+    for (const widget of WIDGETS) expect(widget.size).toEqual({ columns: "full" });
     expect(WIDGETS.map((widget) => widget.placement)).toEqual([
       { first: true },
       { after: BOILER_POWER },

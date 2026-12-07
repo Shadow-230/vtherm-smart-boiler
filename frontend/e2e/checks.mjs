@@ -8,30 +8,48 @@
 // - a card — one of the plugin's (`section.card`, `.card`, `ha-card`) or the dashboard's box
 //   around one of the plugin's widgets — holds everything inside it: nothing reaches past its
 //   sides, nothing is cut at its bottom;
-// - a card keeps its text and controls at least 16 px inside its left and right sides, as the
-//   Boiler page's own cards do;
 // - a box that cuts what does not fit cuts text only with an ellipsis, and no word is broken
 //   across two lines;
 // - a box scrolls sideways only on a narrow screen (a table on a phone);
+// - text and controls stand at least CARD_INSET_PX inside every card that holds them — one that
+//   draws a box (a border or a background), the dashboard's box around one of the plugin's
+//   widgets too —, on the left and on the right, where they show (not what a box cuts away);
+// - no raw placeholder ("{now}") is shown: every text has its values filled in;
 // - the cards side by side in a row of a grid, or of a row that wraps, are equally tall — the
 //   dashboard's widget boxes too, in a row holding one of the plugin's;
-// - each installation schematic is no taller than its bound for its number of circuits;
+// - each installation schematic is no taller than its bound for its number of circuits, and its
+//   drawing no taller than the drawing's own bound;
 // - the page itself is no wider than the screen.
 
 /** Below this screen width a box may scroll sideways inside its card (a table on a phone). */
 export const SIDEWAYS_SCROLL_BELOW_PX = 600;
 
+/** The Boiler page's cards' inner spacing (their padding, `.card` in each view): text and
+ * controls stand at least this far inside the card that holds them, on the left and the right,
+ * as in the dashboard's own widgets (`vtherm-widget-card`, 16 px). */
+export const CARD_INSET_PX = 16;
+
 /** U4: the schematic "sized to its content and growing with the circuits, not the width" — its
- * card's height at most, in px, by the number of circuits it draws, at any width. Bounds for the
- * layout U4 builds: the schematic of today grows with the width and fails them. */
+ * card's height at most, in px, by the number of circuits it draws, at any width: its drawing
+ * (SCHEMATIC_DRAWING_MAX_PX) with its heading and its legend, and on a narrow screen the list of
+ * its circuits (about 30 px each), which there stands for the names the drawing leaves out.
+ * Measured with 0.6 px a unit: 385 px on a desktop whatever the circuits; at 390 px 392 for one
+ * circuit (the tallest drawing there: the narrowest box), 388 for four. */
 export const SCHEMATIC_MAX_HEIGHT_PX = { 1: 400, 2: 440, 4: 560 };
 
-/** U4: "a compact variant for the dashboard's widget" — the installation widget's schematic, in
- * px at most, for the sample's two circuits. */
-export const SCHEMATIC_WIDGET_MAX_HEIGHT_PX = 360;
+/** The schematic's drawing itself, in px at most, at any width: its box is 500 units high, drawn
+ * at most 0.6 px a unit on the page (`schematic-card.ts`, SCALE) — "a compact height, a few
+ * hundred px on a desktop" (the owner, 2026-12-07; 375 px at 0.75 before). */
+export const SCHEMATIC_DRAWING_MAX_PX = 300;
 
-/** The checks, run in the page. `options`: `{ circuits, schematicMax, sidewaysScroll }` — the
- * schematic's number of circuits and its bound, and whether a box may scroll sideways. */
+/** U4: "a compact variant for the dashboard's widget" — the installation widget's schematic, in
+ * px at most, for the sample's two circuits, and its drawing at 0.55 px a unit (COMPACT_SCALE). */
+export const SCHEMATIC_WIDGET_MAX_HEIGHT_PX = 360;
+export const SCHEMATIC_WIDGET_DRAWING_MAX_PX = 275;
+
+/** The checks, run in the page. `options`: `{ circuits, schematicMax, drawingMax, inset,
+ * sidewaysScroll }` — the schematic's number of circuits, its bound and its drawing's, the least
+ * inset of text in a card, and whether a box may scroll sideways. */
 export function layoutProblems(options) {
   const problems = [];
   const TOLERANCE = 1;
@@ -136,86 +154,6 @@ export function layoutProblems(options) {
   }
   for (const card of ourCards) holds(card, owner(card));
 
-  // A card keeps its text and controls at least INSIDE px within its sides, left and right — the
-  // inner spacing of the Boiler page's own cards (their padding), which the dashboard's own tiles
-  // keep too. Measured from the inner edge of the card's border; a text or a control shows where
-  // its box draws a background or a border, else where its words are; what a box cuts or scrolls
-  // away is not seen, so only its visible part counts.
-  const INSIDE = 16;
-  const FIELDS = ["input", "select", "textarea"];
-  const isControl = (el) =>
-    FIELDS.includes(el.localName) ||
-    el.localName === "button" ||
-    (el.localName === "a" && el.hasAttribute("href")) ||
-    ["button", "link", "switch", "slider", "checkbox", "radio", "tab", "combobox"].includes(el.getAttribute("role") ?? "");
-  // The text nodes drawn right inside an element: its shadow root's, else its own; a slot's,
-  // those assigned to it.
-  const ownTexts = (el) => {
-    const nodes =
-      el.localName === "slot" && el.assignedNodes().length
-        ? el.assignedNodes({ flatten: true })
-        : [...(el.shadowRoot ?? el).childNodes];
-    return nodes.filter((node) => node.nodeType === Node.TEXT_NODE && node.textContent.trim());
-  };
-  const tooClose = new Set();
-  const keepsInside = (card, label) => {
-    const c = card.getBoundingClientRect();
-    const cs = style(card);
-    const left = c.left + parseFloat(cs.borderLeftWidth);
-    const right = c.right - parseFloat(cs.borderRightWidth);
-    const measure = (el, rects, clip) => {
-      let worst = null;
-      for (const r of rects) {
-        const from = Math.max(r.left, clip.left);
-        const to = Math.min(r.right, clip.right);
-        if (r.width <= 0.5 || to - from <= 0.5) continue;
-        for (const [side, gap] of [["left", from - left], ["right", right - to]]) {
-          if (gap < INSIDE - TOLERANCE && (!worst || gap < worst.gap)) worst = { side, gap };
-        }
-      }
-      if (!worst || tooClose.has(el)) return;
-      tooClose.add(el);
-      problems.push(
-        `${owner(el) || label}: ${name(el)} only ${Math.max(0, Math.round(worst.gap))} px inside the ${worst.side} side of its card, under ${INSIDE} px`,
-      );
-    };
-    const visit = (el, clip) => {
-      const s = style(el);
-      let inner = clip;
-      if (el !== card && (clips(s.overflowX) || scrolls(s.overflowX))) {
-        const r = el.getBoundingClientRect();
-        inner = { left: Math.max(clip.left, r.left), right: Math.min(clip.right, r.right) };
-      }
-      const texts = ownTexts(el);
-      if (texts.length) {
-        measure(
-          el,
-          texts.flatMap((node) => {
-            const range = document.createRange();
-            range.selectNodeContents(node);
-            return [...range.getClientRects()];
-          }),
-          inner,
-        );
-      }
-      for (const child of children(el)) {
-        if (!shown(child) || child.localName === "svg") continue;
-        if (isControl(child) && (FIELDS.includes(child.localName) || painted(style(child)))) {
-          measure(child, [child.getBoundingClientRect()], inner);
-          continue;
-        }
-        visit(child, inner);
-      }
-    };
-    visit(card, { left: -Infinity, right: Infinity });
-  };
-  for (const box of widgetBoxes) {
-    if (!shown(box)) continue;
-    const inside = all.find((found) => found.ours && box.contains(found.el.getRootNode().host ?? found.el) && isOurs(found.el));
-    keepsInside(box, `the widget ${inside ? inside.el.localName : ""}`.trim());
-  }
-  for (const card of ourCards.filter((el) => painted(style(el)))) keepsInside(card, owner(card));
-
   // Cut text: a box that cuts without an ellipsis, a word broken across two lines; sideways
   // scrolling on a wide screen.
   for (const el of ourElements) {
@@ -242,6 +180,96 @@ export function layoutProblems(options) {
         range.setEnd(node, match.index + match[0].length);
         const tops = new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top)));
         if (tops.size > 1) problems.push(`${owner(el)}: the word "${match[0]}" broken across two lines in ${name(el)}`);
+      }
+    }
+  }
+
+  // Text and controls inside their card: at least `inset` from its sides, inside its border — in
+  // every card holding them that draws a box (a border or a background), the dashboard's box
+  // around one of the plugin's widgets too; a card drawn without one ("plain", inside the
+  // dashboard's widget) leaves it to the box around it. A text counts where its words are; a
+  // control where its box draws a background or a border (a field always), else where its words
+  // are. What a box cuts or scrolls away is not seen: only what shows counts. Past the side is
+  // "reaches past the side of its card", above.
+  if (options.inset) {
+    const FIELDS = ["input", "select", "textarea"];
+    const ROLES = ["button", "link", "switch", "slider", "checkbox", "radio", "tab", "combobox"];
+    const isControl = (el) =>
+      FIELDS.includes(el.localName) ||
+      el.localName === "button" ||
+      (el.localName === "a" && el.hasAttribute("href")) ||
+      ROLES.includes(el.getAttribute("role") ?? "");
+    // The text nodes drawn right inside an element: its shadow root's, else its own; a slot's,
+    // those assigned to it.
+    const ownTexts = (el) => {
+      const nodes =
+        el.localName === "slot" && el.assignedNodes().length
+          ? el.assignedNodes({ flatten: true })
+          : [...(el.shadowRoot ?? el).childNodes];
+      return nodes.filter((node) => node.nodeType === Node.TEXT_NODE && node.textContent.trim());
+    };
+    const seen = new Set();
+    const keepsInset = (card, label) => {
+      const c = card.getBoundingClientRect();
+      const cs = style(card);
+      const left = c.left + parseFloat(cs.borderLeftWidth);
+      const right = c.right - parseFloat(cs.borderRightWidth);
+      const measure = (el, rects, clip) => {
+        let worst = null;
+        for (const r of rects) {
+          const from = Math.max(r.left, clip.left);
+          const to = Math.min(r.right, clip.right);
+          if (r.width <= 0.5 || to - from <= 0.5) continue;
+          for (const [side, gap] of [["left", from - left], ["right", right - to]]) {
+            if (gap >= -TOLERANCE && gap < options.inset - TOLERANCE && (!worst || gap < worst.gap)) worst = { side, gap };
+          }
+        }
+        if (!worst || seen.has(el)) return;
+        seen.add(el);
+        problems.push(`${owner(el) || label}: ${name(el)} ${Math.round(worst.gap)} px from the ${worst.side} side of its card, under ${options.inset} px`);
+      };
+      const visit = (el, clip) => {
+        const s = style(el);
+        let inner = clip;
+        if (el !== card && (clips(s.overflowX) || scrolls(s.overflowX))) {
+          const r = el.getBoundingClientRect();
+          inner = { left: Math.max(clip.left, r.left), right: Math.min(clip.right, r.right) };
+        }
+        const texts = ownTexts(el);
+        if (texts.length) {
+          const rects = texts.flatMap((node) => {
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            return [...range.getClientRects()];
+          });
+          measure(el, rects, inner);
+        }
+        for (const child of children(el)) {
+          if (!shown(child) || child.localName === "svg") continue;
+          if (isControl(child) && (FIELDS.includes(child.localName) || painted(style(child)))) {
+            measure(child, [child.getBoundingClientRect()], inner);
+            continue;
+          }
+          visit(child, inner);
+        }
+      };
+      visit(card, { left: -Infinity, right: Infinity });
+    };
+    for (const box of widgetBoxes) {
+      if (!shown(box)) continue;
+      const inside = all.find((found) => found.ours && box.contains(found.el.getRootNode().host ?? found.el) && isOurs(found.el));
+      keepsInset(box, `the widget ${inside ? inside.el.localName : ""}`.trim());
+    }
+    for (const card of ourCards) if (painted(style(card))) keepsInset(card, owner(card));
+  }
+
+  // No raw placeholder: a text shown with "{name}" still in it.
+  for (const el of ourElements) {
+    if (!shown(el)) continue;
+    for (const node of el.childNodes) {
+      if (node.nodeType !== Node.TEXT_NODE) continue;
+      for (const match of node.textContent.matchAll(/\{[a-z_][a-z0-9_]*\}/g)) {
+        problems.push(`${owner(el)}: the raw placeholder ${match[0]} shown in ${name(el)}`);
       }
     }
   }
@@ -290,11 +318,16 @@ export function layoutProblems(options) {
     }
   }
 
-  // The schematics' height.
+  // The schematics' height, and their drawings'.
   for (const schematic of ourElements.filter((el) => el.localName === `${OURS}schematic` && shown(el))) {
     const height = Math.round(schematic.getBoundingClientRect().height);
     if (options.schematicMax && height > options.schematicMax) {
       problems.push(`schematic: ${height} px tall for ${options.circuits} circuit(s), above its ${options.schematicMax} px`);
+    }
+    const drawing = schematic.shadowRoot?.querySelector(".drawing");
+    const drawn = drawing ? Math.round(drawing.getBoundingClientRect().height) : 0;
+    if (options.drawingMax && drawn > options.drawingMax + TOLERANCE) {
+      problems.push(`schematic: its drawing ${drawn} px tall, above its ${options.drawingMax} px`);
     }
   }
 

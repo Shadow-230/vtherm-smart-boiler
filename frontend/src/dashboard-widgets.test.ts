@@ -8,7 +8,6 @@ import { createFakeHost } from "@vtherm/dashboard-sdk/testing";
 import { describe, expect, it } from "vitest";
 import { alarmsOf, counts, summaryOf, type AlarmsView, type CheckPoint } from "./alarms";
 import { DashboardAlarms, DashboardBoilerNow, DashboardDay, DashboardInstallation } from "./dashboard-widgets";
-import { DashboardView } from "./dashboard-views";
 import { definition } from "./dashboard/definition";
 import { NATIVE_IDS, NATIVE_PLUGINS } from "./dashboard/fake-natives";
 import { ALARMS_WIDGET_TAG, BOILER_NOW_WIDGET_TAG, DAY_WIDGET_TAG, INSTALLATION_WIDGET_TAG, PLUGIN_ID } from "./dashboard/tags";
@@ -271,6 +270,14 @@ describe("the Boiler now widget", () => {
     });
     expect(root.querySelector(".alarms-line")?.textContent).toContain("Alarms: 1 · Warnings: 1");
     noBoxOfItsOwn(root);
+    // The whole width, in one line: the state and the alarms' line beside the values, which
+    // wrap under it only where the widget is narrow.
+    expect(root.querySelector(".now > .state > .status")).not.toBeNull();
+    expect(root.querySelector(".now > .state > .alarms-line")).not.toBeNull();
+    expect(root.querySelector(".now > dl.values")).not.toBeNull();
+    const css = String(DashboardBoilerNow.styles);
+    expect(css).toMatch(/\.now \{[^}]*display: flex;[^}]*flex-wrap: wrap/);
+    expect(css).toMatch(/\.values \{[^}]*flex: 1 1/);
   });
 
   it("shows — for a value it cannot read, never 0, and leaves out what is not set up", async () => {
@@ -321,22 +328,22 @@ describe("the installation and the last 24 h", () => {
   });
 });
 
-describe("the widgets' look", () => {
-  /** A widget's own styles, without the view's it builds on. */
-  const ownStyles = (element: { styles?: unknown }) => String(element.styles).replace(String(DashboardView.styles), "");
+describe("the widgets' look, as the dashboard's own tiles", () => {
+  const sheets = [DashboardAlarms, DashboardBoilerNow, DashboardInstallation, DashboardDay].map((element) =>
+    String((element as unknown as { styles: unknown }).styles),
+  );
 
-  it("keep the inner spacing and the title of the dashboard's own tiles", () => {
-    for (const element of [DashboardAlarms, DashboardBoilerNow, DashboardInstallation, DashboardDay]) {
-      const sheet = ownStyles(element).replace(/\s+/g, " ");
-      expect(sheet).toMatch(/:host \{[^}]*padding: 16px;[^}]*\}/);
-      expect(sheet).toMatch(/h3 \{[^}]*font-size: 1rem;[^}]*font-weight: 600;[^}]*line-height: 1\.3;[^}]*\}/);
+  it("draw their title and content 16 px inside the dashboard's box, which has no padding of its own", () => {
+    for (const css of sheets) {
+      expect(css).toMatch(/:host \{[^}]*padding: 16px/);
+      expect(css).toMatch(/:host \{[^}]*box-sizing: border-box/);
+      expect(css).toMatch(/h3 \{[^}]*margin: 0 0 8px;[^}]*font-size: 1rem;[^}]*font-weight: 600;[^}]*line-height: 1\.3/);
     }
   });
 
-  it("draw their marks without Home Assistant's theme too: each status colour falls back to Home Assistant's own", () => {
-    for (const element of [DashboardAlarms, DashboardBoilerNow]) {
-      const bare = ownStyles(element).match(/var\(--(error|warning|success|state-climate-heat|text-primary)-color\)/g);
-      expect(bare ?? []).toEqual([]);
+  it("colour their marks with Home Assistant's theme, and its default where a theme lacks one", () => {
+    for (const css of sheets) {
+      expect(css).not.toMatch(/var\(--(error|warning|success|text-primary|state-climate-heat)-color\)/);
     }
   });
 });

@@ -26,6 +26,7 @@
     fine: `<section class="card">
         <p style="width: 120px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis">An ellipsis ends this long sentence</p>
         <span style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">for screen readers only, longer than its box</span>
+        <div style="display: flex; justify-content: space-between"><button style="border: 0; background: none; padding: 0 12px; margin-left: -12px">plain</button><span>its words keep their inset</span></div>
       </section>
       <div class="grid"><section class="card" style="height: 80px">one</section><section class="card" style="height: 80px">two</section></div>`,
     wide: `<section class="card"><div style="width: 400px; background: #eee">too wide</div></section>`,
@@ -34,14 +35,11 @@
     rows: `<div class="grid"><section class="card" style="height: 100px">short</section><section class="card" style="height: 160px">tall</section></div>`,
     scroll: `<section class="card"><div style="overflow-x: auto"><div style="width: 600px">a wide table</div></div></section>`,
     bottom: `<section class="card" style="height: 60px; overflow: hidden"><div style="height: 120px">taller than its card</div></section>`,
-    schematic: `<section class="card" style="height: 600px">a drawing</section>`,
-    // Text and a framed control too close to the card's sides; a plain button measured by its
-    // words, which keep their distance.
-    margin: `<section class="card">
-        <p style="margin: 0 0 0 -12px">Too close on the left</p>
-        <div style="display: flex; justify-content: flex-end; margin-right: -10px"><button style="border: 1px solid #999">Too close on the right</button></div>
-        <div style="display: flex; justify-content: space-between"><button style="border: 0; background: none; padding: 0">fine</button><span>fine too</span></div>
-      </section>`,
+    schematic: `<section class="card" style="height: 600px"><div class="drawing" style="height: 320px">a drawing</div></section>`,
+    inset: `<section class="card" style="padding: 4px; display: flex; justify-content: space-between"><p style="margin: 0">Too close to its side</p><button>Set</button></section>`,
+    placeholder: `<section class="card"><p>Since {now}</p></section>`,
+    // A text inside a box that cuts what it holds, the box too close to the card's left side.
+    "inset-cut": `<section class="card"><div style="overflow: hidden; margin-left: -12px"><p style="margin: 0">Inside a box that cuts</p></div></section>`,
   };
   for (const [name, html] of Object.entries(CASES)) {
     const tag = `vtherm-smart-boiler-${name}`;

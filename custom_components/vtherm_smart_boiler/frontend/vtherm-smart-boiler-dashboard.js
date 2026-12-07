@@ -608,10 +608,7 @@ var de = [
 		{
 			id: `${Q}.last_24h`,
 			component: o,
-			size: {
-				columns: "full",
-				rows: 2
-			},
+			size: { columns: "full" },
 			placement: { after: `${Q}.installation` },
 			visible: $
 		}

@@ -12,8 +12,10 @@ import type { HomeAssistant, Installation } from "./types";
 
 export const SCHEMATIC_TAG = "vtherm-smart-boiler-schematic";
 
-/** Px a unit of the drawing at most: on the page 0.75 (375 px high), compact 0.55 (275 px). */
-export const SCALE = 0.75;
+/** Px a unit of the drawing at most: on the page 0.6 (300 px high: the card about 385 px on a
+ * desktop, "a compact height, a few hundred px", the owner, 2026-12-07; at 0.75 it was 456 px),
+ * compact 0.55 (275 px). Its words keep at least 8 px (their clamp), as on a phone. */
+export const SCALE = 0.6;
 export const COMPACT_SCALE = 0.55;
 
 /** The largest the drawing is drawn, in px: its box at its scale. A narrower card draws it
@@ -200,7 +202,7 @@ export class SmartBoilerSchematic extends LitElement {
       border-radius: var(--ha-card-border-radius, 12px);
       box-shadow: var(--ha-card-box-shadow, none);
       border: 1px solid var(--divider-color, rgba(0, 0, 0, 0.12));
-      padding: 14px;
+      padding: 16px;
       box-sizing: border-box;
       min-width: 0;
     }
@@ -518,6 +520,14 @@ export class SmartBoilerSchematic extends LitElement {
       gap: 4px 12px;
       font-size: 11px;
       padding-top: 8px;
+    }
+    /* A narrow card's legend compact, as the widget's: its four colours on one line. */
+    @container sb-card (max-width: 480px) {
+      .legend {
+        gap: 2px 10px;
+        font-size: 11px;
+        padding-top: 8px;
+      }
     }
     .legend span {
       display: inline-flex;

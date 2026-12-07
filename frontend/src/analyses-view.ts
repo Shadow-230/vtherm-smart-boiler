@@ -18,6 +18,7 @@ import {
 } from "./analyses";
 import { formatDifference, formatNumber, formatTemperature } from "./format";
 import { dayLabel } from "./journal";
+import { shortDayLabel } from "./timeline";
 import { errorText, listIn } from "./errors";
 import { localize } from "./localize";
 import { Reconnect } from "./reconnect";
@@ -281,7 +282,10 @@ export class SmartBoilerAnalyses extends LitElement {
             </div>
             ${rows.map(
               (row) => html`<div class="row" role="row">
-                <span class="day" role="rowheader">${dayLabel(row.start * 1000, lang, home)}</span>
+                <span class="day" role="rowheader"
+                  ><span class="long">${dayLabel(row.start * 1000, lang, home)}</span
+                  ><span class="short">${shortDayLabel(row.start * 1000, lang, home)}</span></span
+                >
                 ${row.hours.map((count, h) => {
                   const text =
                     count == null
@@ -494,17 +498,28 @@ export class SmartBoilerAnalyses extends LitElement {
       gap: 2px;
       align-items: center;
     }
-    @container (max-width: 600px) {
-      .row {
-        grid-template-columns: 48px repeat(24, minmax(0, 1fr)) 24px;
-        gap: 1px;
-      }
-    }
     .day {
       font-size: 11px;
       color: var(--secondary-text-color);
       white-space: nowrap;
       overflow: hidden;
+    }
+    .day .short {
+      display: none;
+    }
+    /* A narrow card: the day by its date alone ("29.11"), which fits its column — the weekday
+       would be cut (U4). */
+    @container (max-width: 600px) {
+      .row {
+        grid-template-columns: 48px repeat(24, minmax(0, 1fr)) 24px;
+        gap: 1px;
+      }
+      .day .long {
+        display: none;
+      }
+      .day .short {
+        display: inline;
+      }
     }
     .hour {
       font-size: 10px;
