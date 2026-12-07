@@ -527,3 +527,62 @@ def test_n11_runs_on_the_entity_instance(j4) -> None:
     assert run.scenario_roles("N11") == {"entity"}
     with pytest.raises(RuntimeError, match="taken twice"):
         module._register()
+
+
+async def test_a_start_that_does_not_settle_stops_the_batch(
+    j4, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """L43 (review): an instance that does not settle cost the clean state's wait twice for
+    every later scenario — at its start, then after it. At the first start that does not settle
+    the batch stops: no clean state after it, and the scenarios left read NOT RUN at once, with
+    what was left."""
+    run, _vt_boiler = j4
+    ran: list[str] = []
+    starts: list[str] = []
+    resets: list[str] = []
+    written: list[str] = []
+    left = [[], ["a hand-back owed (not_confirmed)"]]
+
+    async def start_clean(self: Any) -> None:
+        starts.append("start")
+        found = left.pop(0)
+        if found:
+            raise run.NotSettled(f"the instance did not settle (L43): {'; '.join(found)}")
+
+    async def reset(self: Any, options: bool = False) -> list[str]:
+        resets.append("reset")
+        return []
+
+    async def nothing(*_args: Any, **_kwargs: Any) -> None:
+        return None
+
+    def scenario(sid: str) -> Any:
+        async def fn(r: Any) -> None:
+            ran.append(sid)
+
+        fn.__doc__ = f"stand-in {sid}"
+        return fn
+
+    monkeypatch.setattr(run.Run, "start_clean", start_clean)
+    monkeypatch.setattr(run.Run, "reset", reset)
+    monkeypatch.setattr(run.Run, "zones_enabled", nothing)
+    monkeypatch.setattr(run, "base_problem", nothing)
+    monkeypatch.setattr(run, "append_result", written.append)
+    sids = ["A91", "A92", "A93", "A94"]
+    for sid in sids:
+        monkeypatch.setitem(run.SCENARIOS, sid, scenario(sid))
+
+    class Entities:
+        async def entities(self) -> dict[str, str]:
+            return {}
+
+    await run.run_batch(Entities(), sids)
+    assert ran == ["A91"]
+    assert len(starts) == 2  # A91's, A92's; none after
+    assert len(resets) == 1  # after A91 only
+    verdicts = [text.split("\n")[1].split(" — ")[1].split(" (")[0] for text in written]
+    assert verdicts == ["PASS", "NOT RUN", "NOT RUN", "NOT RUN"]
+    for text in written[1:]:
+        assert "did not settle (L43): a hand-back owed (not_confirmed)" in text
+    for text in written[2:]:
+        assert "at A92's start; the batch stopped there" in text

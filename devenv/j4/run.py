@@ -279,7 +279,7 @@ class Run:
         """The clean state a scenario starts from (``reset``); not run where it did not settle."""
         left = await self.reset()
         if left:
-            raise NotRun(f"the instance did not settle (L43): {'; '.join(left)}")
+            raise NotSettled(f"the instance did not settle (L43): {'; '.join(left)}")
 
     async def reset(self, options=False) -> list[str]:
         """Every signal and fault put back, the rooms and VT as the base has them, control off;
@@ -1432,6 +1432,11 @@ class NotRun(Exception):
     (J4 of 2026-11-18: Q5 ran with SmartPI still learning from scratch)."""
 
 
+class NotSettled(NotRun):
+    """L43: the clean state a scenario starts from did not settle within its bound — no later
+    scenario of the batch is run on that instance."""
+
+
 # I12.8: the plugin's own activation delay is gone — VT's central boiler waits its own, set in
 # VT; the scenarios that set the plugin's are to be redone at I12.15.
 _NO_PLUGIN_DELAY = "the plugin has no activation delay of its own since I12.8: VT's is set in VT"
@@ -1441,12 +1446,27 @@ _NO_WATER_INTERFACE = "the plugin shows no water data on VT's thermostats since 
 
 async def main(ids: list[str]) -> None:
     async with HA() as ha:
-        for sid in ids:
-            ent = await ha.entities()
-            r = Run(ha, ent)
-            fn = SCENARIOS[sid]
-            start = dt.datetime.now(dt.UTC)
-            print(f"--- {sid} {start:%H:%M:%S} {fn.__doc__.strip()}", flush=True)
+        await run_batch(ha, ids)
+
+
+async def run_batch(ha: HA, ids: list[str]) -> None:
+    """The scenarios ``ids`` one after another on one instance, each checked against its base,
+    from the clean state and back to it, its result printed and appended. L43 (review): at the
+    first start that does not settle the batch stops — no clean state after it, and every
+    scenario left reads NOT RUN at once with what was left, rather than waiting the clean
+    state's bound twice for each."""
+    unsettled: str | None = None
+    for sid in ids:
+        fn = SCENARIOS[sid]
+        start = dt.datetime.now(dt.UTC)
+        print(f"--- {sid} {start:%H:%M:%S} {fn.__doc__.strip()}", flush=True)
+        if unsettled is not None:
+            r = Run(ha, {})
+            r.ok = False
+            r.notes.append(f"NOT RUN — {unsettled}")
+            verdict = "NOT RUN"
+        else:
+            r = Run(ha, await ha.entities())
             # The instance as the scenario finds it: a scenario never runs on an instance an
             # earlier one left changed — its result would be another configuration's.
             problem = await base_problem(r, sid)
@@ -1459,6 +1479,10 @@ async def main(ids: list[str]) -> None:
                 try:
                     await r.start_clean()
                     await fn(r)
+                except NotSettled as reason:
+                    not_run = True
+                    unsettled = f"{reason} — at {sid}'s start; the batch stopped there"
+                    r.notes.append(f"NOT RUN — {reason}")
                 except NotRun as reason:
                     not_run = True
                     r.notes.append(f"NOT RUN — {reason}")
@@ -1468,22 +1492,21 @@ async def main(ids: list[str]) -> None:
                     r.notes.append(f"FAIL exception: {last}")
                     traceback.print_exc()
                 finally:
-                    try:
-                        await r.zones_enabled()
-                        await r.reset()
-                    except Exception:
-                        traceback.print_exc()
+                    if unsettled is None:  # nothing ran on an instance that did not settle
+                        try:
+                            await r.zones_enabled()
+                            await r.reset()
+                        except Exception:
+                            traceback.print_exc()
                 verdict = "NOT RUN" if not_run else "PASS" if r.ok else "FAIL"
                 if verdict == "FAIL":
                     r.notes += [f"diagnosis — {line}" for line in await diagnosis(r, start, sid)]
-            text = (
-                f"\n### {sid} — {verdict} ({start:%H:%M}–{dt.datetime.now(dt.UTC):%H:%M} UTC, "
-                f"code {CODE})\n{fn.__doc__.strip()}\n"
-                + "\n".join(f"- {n}" for n in r.notes)
-                + "\n"
-            )
-            await asyncio.to_thread(append_result, text)
-            print(text, flush=True)
+        text = (
+            f"\n### {sid} — {verdict} ({start:%H:%M}–{dt.datetime.now(dt.UTC):%H:%M} UTC, "
+            f"code {CODE})\n{fn.__doc__.strip()}\n" + "\n".join(f"- {n}" for n in r.notes) + "\n"
+        )
+        await asyncio.to_thread(append_result, text)
+        print(text, flush=True)
 
 
 # --- long scenarios -------------------------------------------------------------------------
