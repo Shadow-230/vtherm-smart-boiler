@@ -1963,6 +1963,38 @@ def on_throughout(states: list[tuple[float, str]], start: float, end: float) -> 
 GUARD_ALARMS = ("write_failed", "write_ignored", "outside_change", "commands_lost")
 
 
+# L40 (J4 on qas 5ae24ee and 69ece67): the long burn's two causes for rooms short, held to the
+# rooms the sensor names with them at the same read — one short room of the three is that room's
+# own, ``room_not_warming``; more are the water's, ``water_too_cool`` (``core/long_run.py``,
+# ``_classify``). L1 kept the first report only and took either cause, whatever the rooms.
+LONG_BURN_CAUSES = ("water_too_cool", "room_not_warming")
+
+
+def long_burn_report(burn: dict) -> tuple[str, tuple[str, ...]] | None:
+    """The long-burn sensor's cause and the rooms it names (its ``zones``), from one read of its
+    state; ``None`` while it tells no room short."""
+    attributes = burn.get("attributes") or {}
+    reason = attributes.get("reason")
+    if burn.get("state") != "on" or reason not in LONG_BURN_CAUSES:
+        return None
+    return reason, tuple(sorted(attributes.get("zones") or ()))
+
+
+def cause_mismatches(
+    reports: list[tuple[int, str, tuple[str, ...]]],
+) -> list[tuple[int, str, tuple[str, ...]]]:
+    """L40: the reports (minute, cause, rooms) whose cause does not match the rooms named with
+    it — one room for ``room_not_warming``, more for ``water_too_cool``."""
+    return [
+        (minute, reason, rooms)
+        for minute, reason, rooms in reports
+        if not (
+            (reason == "room_not_warming" and len(rooms) == 1)
+            or (reason == "water_too_cool" and len(rooms) > 1)
+        )
+    ]
+
+
 async def L1(r: Run):
     """hours of control (J4_HOURS, 12) at a steady outdoor temperature (J4_OUTDOOR, -2 °C) on
     the gateway, or on the entities with J4_WRITE_PATH=entity, VT's TPI zones pulsing: the
@@ -1970,7 +2002,8 @@ async def L1(r: Run):
     following VT's demand, no guard alarm, nothing latched, hot water never touched; a room left
     over 1 K short — the default curve too low, the comfort correction off (F11) — told by the
     long-burn sensor: water too cool where more than one room is short, that room not warming
-    where it is alone in an otherwise satisfied house (I16.1)"""
+    where it is alone in an otherwise satisfied house (I16.1) — each cause held to the rooms it
+    names at the same read (L40)"""
     hours = float(os.environ.get("J4_HOURS", "12"))
     outdoor = float(os.environ.get("J4_OUTDOOR", "-2"))
     zones = [f"climate.{zone}" for zone, _t in ZONES]
@@ -2007,6 +2040,8 @@ async def L1(r: Run):
     states: set[str] = set()
     told: float | None = None  # when the long-burn sensor first told a room short
     told_as: str | None = None  # what it said: water too cool, or one room not warming (I16.1)
+    # L40: each change of what it told — the minute, the cause and the rooms named with it.
+    reports: list[tuple[int, str, tuple[str, ...]]] = []
     while time.time() - t < hours * 3600:
         st = await r.ha.states()
         now = time.time()
@@ -2030,14 +2065,12 @@ async def L1(r: Run):
         cs = st.get(r.ent["control_state"], {})
         latched |= set(cs.get("attributes", {}).get("latched_by") or [])
         states.add(cs.get("state"))
-        burn = st.get(r.ent.get("long_burn", ""), {})
-        reason = burn.get("attributes", {}).get("reason")
-        if (
-            told is None
-            and burn.get("state") == "on"
-            and reason in ("water_too_cool", "room_not_warming")
-        ):
-            told, told_as = now, reason
+        report = long_burn_report(st.get(r.ent.get("long_burn", ""), {}))
+        if report is not None:
+            if told is None:
+                told, told_as = now, report[0]
+            if not reports or reports[-1][1:] != report:
+                reports.append((round((now - t) / 60), *report))
         await r.ha.wait(10)
     sp = writes(t, "setpoint")
     values = [float(v) for _t, _k, v in sp]
@@ -2097,6 +2130,13 @@ async def L1(r: Run):
         not short or told is not None,
         f"rooms short {short} told as {told_as}: "
         f"{'after ' + str(round((told - t) / 3600, 1)) + ' h' if told else 'never'}",
+    )
+    r.note(f"what the long burn told (minute, cause, rooms): {reports[:12]}")
+    wrong = cause_mismatches(reports)
+    r.check(
+        not wrong,
+        "each cause as the rooms named with it (L40) — one room not warming, more the water too "
+        f"cool: {wrong[:6] or 'all match'}",
     )
     t2 = time.time()
     await r.switch(False)

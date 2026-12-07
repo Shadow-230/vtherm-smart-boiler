@@ -472,3 +472,48 @@ async def test_e5_fails_where_heating_stays_on_past_the_hold(j4) -> None:
     assert ha.stopped_at is not None
     waited = ha.elapsed - ha.stopped_at
     assert run.VT_OFF_HOLD_S < waited <= run.VT_OFF_HOLD_S + run.E5_MARGIN_S + 5.0
+
+
+# --- L40: L1's long-burn cause against the rooms it names ---------------------------------------
+
+
+def _burn(state: str, reason: str | None, zones: list[str]) -> dict[str, Any]:
+    return {"state": state, "attributes": {"reason": reason, "zones": zones, "rooms": zones}}
+
+
+@pytest.mark.parametrize(
+    ("burn", "report"),
+    [
+        (
+            _burn("on", "room_not_warming", ["climate.zone_bath"]),
+            ("room_not_warming", ("climate.zone_bath",)),
+        ),
+        (
+            _burn("on", "water_too_cool", ["climate.zone_living", "climate.zone_bath"]),
+            ("water_too_cool", ("climate.zone_bath", "climate.zone_living")),
+        ),
+        (_burn("on", "power_limit", ["climate.zone_bath"]), None),  # another cause: not L1's
+        (_burn("off", None, []), None),
+        ({}, None),
+    ],
+)
+def test_l1_reads_the_cause_with_the_rooms_it_names(j4, burn: dict, report: tuple | None) -> None:
+    run, _vt_boiler = j4
+    assert run.long_burn_report(burn) == report
+
+
+def test_l1_checks_the_cause_against_the_rooms_named(j4) -> None:
+    """L40 (J4 on qas 5ae24ee and 69ece67): L1 kept the first report only and took either cause,
+    whatever the rooms. The plugin names one short room of the three as that room's own
+    (``room_not_warming``), more as the water's (``water_too_cool``; ``core/long_run.py``): each
+    report is now held to the rooms named with it at the same read."""
+    run, _vt_boiler = j4
+    one, two = ("climate.zone_bath",), ("climate.zone_bath", "climate.zone_living")
+    right = [(174, "room_not_warming", one), (302, "water_too_cool", two)]
+    assert run.cause_mismatches(right) == []
+    wrong = [
+        (174, "water_too_cool", one),
+        (302, "room_not_warming", two),
+        (400, "water_too_cool", ()),
+    ]
+    assert run.cause_mismatches(right + wrong) == wrong
