@@ -1,0 +1,223 @@
+// The layout checks both browser tests run in the page (docs/en/development/plans/
+// plan-dashboard-ui.md, "The automated tests", T2 and T3). `layoutProblems` is handed to the
+// browser whole (Playwright's `page.evaluate`), so it uses nothing from outside its body; it
+// returns the problems found, each a sentence.
+//
+// What is checked, in the plugin's own parts only (an element named `vtherm-smart-boiler-…` and
+// everything inside it) — the dashboard's own parts are its author's:
+// - a card — one of the plugin's (`section.card`, `.card`, `ha-card`) or the dashboard's box
+//   around one of the plugin's widgets — holds everything inside it: nothing reaches past its
+//   sides, nothing is cut at its bottom;
+// - a box that cuts what does not fit cuts text only with an ellipsis, and no word is broken
+//   across two lines;
+// - a box scrolls sideways only on a narrow screen (a table on a phone);
+// - the cards side by side in a row of a grid, or of a row that wraps, are equally tall — the
+//   dashboard's widget boxes too, in a row holding one of the plugin's;
+// - each installation schematic is no taller than its bound for its number of circuits;
+// - the page itself is no wider than the screen.
+
+/** Below this screen width a box may scroll sideways inside its card (a table on a phone). */
+export const SIDEWAYS_SCROLL_BELOW_PX = 600;
+
+/** U4: the schematic "sized to its content and growing with the circuits, not the width" — its
+ * card's height at most, in px, by the number of circuits it draws, at any width. Bounds for the
+ * layout U4 builds: the schematic of today grows with the width and fails them. */
+export const SCHEMATIC_MAX_HEIGHT_PX = { 1: 400, 2: 440, 4: 560 };
+
+/** U4: "a compact variant for the dashboard's widget" — the installation widget's schematic, in
+ * px at most, for the sample's two circuits. */
+export const SCHEMATIC_WIDGET_MAX_HEIGHT_PX = 360;
+
+/** The checks, run in the page. `options`: `{ circuits, schematicMax, sidewaysScroll }` — the
+ * schematic's number of circuits and its bound, and whether a box may scroll sideways. */
+export function layoutProblems(options) {
+  const problems = [];
+  const TOLERANCE = 1;
+  const OURS = "vtherm-smart-boiler-";
+  const isOurs = (el) => el.localName.startsWith(OURS);
+  const style = (el) => getComputedStyle(el);
+  // Drawn on the screen: not a text for screen readers only (a 1-px box, or clipped away), nor a
+  // dialog over the page.
+  const shown = (el) => {
+    const r = el.getBoundingClientRect();
+    if (r.width <= 1 || r.height <= 1) return false;
+    const s = style(el);
+    if (s.position === "absolute" && s.clip !== "auto" && s.clip !== "") return false;
+    return s.visibility !== "hidden" && Number(s.opacity) !== 0 && s.position !== "fixed";
+  };
+  // The elements drawn inside an element: its shadow root's, else its own; a slot's, those it
+  // shows — assigned to it, else its own.
+  const drawn = (el) => {
+    if (el.shadowRoot) return el.shadowRoot.children;
+    if (el.localName === "slot" && el.assignedNodes().length) return el.assignedElements({ flatten: true });
+    return el.children;
+  };
+  const children = (el) => [...drawn(el)].filter((child) => !["style", "script", "template", "link"].includes(child.localName));
+  const text = (el) => (el.textContent ?? "").replace(/\s+/g, " ").trim();
+  const name = (el) => {
+    const cls = typeof el.className === "string" && el.className.trim() ? `.${el.className.trim().split(/\s+/)[0]}` : "";
+    const words = text(el);
+    return `${el.localName}${cls}${words ? ` "${words.length > 50 ? `${words.slice(0, 50)}…` : words}"` : ""}`;
+  };
+  /** The plugin's element an element belongs to, for the report. */
+  const owner = (el) => {
+    for (let e = el; e; e = e.assignedSlot ?? e.parentElement ?? e.getRootNode().host) if (isOurs(e)) return e.localName;
+    return "";
+  };
+  // Where an element shows: its box where it holds elements or draws a background or a border,
+  // else its text.
+  const painted = (s) =>
+    s.backgroundImage !== "none" ||
+    !/^(transparent|rgba\(0, 0, 0, 0\))$/.test(s.backgroundColor) ||
+    ["Top", "Right", "Bottom", "Left"].some((side) => parseFloat(s[`border${side}Width`]) > 0);
+  const extent = (el) => {
+    if (el.children.length || !text(el) || painted(style(el))) return el.getBoundingClientRect();
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return range.getBoundingClientRect();
+  };
+  const scrolls = (s) => s === "auto" || s === "scroll";
+  const clips = (s) => s === "hidden" || s === "clip";
+  const isCard = (el) => el.localName === "ha-card" || el.classList.contains("card");
+
+  // Every element of the page, with whether it is the plugin's.
+  const all = [];
+  const walk = (el, ours) => {
+    if (el.localName === "svg") {
+      all.push({ el, ours });
+      return;
+    }
+    const mine = ours || isOurs(el);
+    all.push({ el, ours: mine });
+    for (const child of children(el)) walk(child, mine);
+  };
+  for (const child of document.body.children) walk(child, false);
+  const ourElements = all.filter((found) => found.ours && found.el.localName !== "svg").map((found) => found.el);
+
+  // The dashboard's boxes around the plugin's widgets: `div.widget` in its widget grid.
+  const widgetBoxes = all
+    .map((found) => found.el)
+    .filter((el) => el.localName === "div" && el.classList.contains("widget") && el.getRootNode().host?.localName === "vtherm-widgets")
+    .filter((box) => all.some((found) => found.ours && box.contains(found.el.getRootNode().host ?? found.el)));
+  const ourCards = ourElements.filter((el) => isCard(el) && shown(el));
+
+  // A card holds everything inside it: nothing past its sides; a box that cuts or scrolls is
+  // checked itself, not what it holds.
+  const reported = new Set();
+  const holds = (card, label) => {
+    const c = card.getBoundingClientRect();
+    const visit = (el) => {
+      for (const child of children(el)) {
+        if (!shown(child) || child.localName === "svg") continue;
+        const r = extent(child);
+        const out = Math.max(c.left - r.left, r.right - c.right);
+        if (out > TOLERANCE && !reported.has(child)) {
+          reported.add(child);
+          problems.push(`${owner(child) || label}: ${name(child)} reaches ${Math.round(out)} px past the side of its card`);
+          continue;
+        }
+        const s = style(child);
+        if (clips(s.overflowX) || scrolls(s.overflowX)) continue;
+        visit(child);
+      }
+    };
+    visit(card);
+    const s = style(card);
+    if ((clips(s.overflowY) || clips(s.overflow)) && card.scrollHeight > card.clientHeight + TOLERANCE) {
+      problems.push(`${label}: ${card.scrollHeight - card.clientHeight} px of it cut at the bottom of its card`);
+    }
+  };
+  for (const box of widgetBoxes) {
+    if (!shown(box)) continue;
+    const inside = all.find((found) => found.ours && box.contains(found.el.getRootNode().host ?? found.el) && isOurs(found.el));
+    holds(box, `the widget ${inside ? inside.el.localName : ""}`.trim());
+  }
+  for (const card of ourCards) holds(card, owner(card));
+
+  // Cut text: a box that cuts without an ellipsis, a word broken across two lines; sideways
+  // scrolling on a wide screen.
+  for (const el of ourElements) {
+    if (!shown(el)) continue;
+    const s = style(el);
+    const ownText = [...el.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent.trim());
+    if (clips(s.overflowX) && el.scrollWidth > el.clientWidth + TOLERANCE && !(ownText && s.textOverflow === "ellipsis")) {
+      problems.push(`${owner(el)}: ${name(el)} cut on the right by ${el.scrollWidth - el.clientWidth} px${ownText ? ", without an ellipsis" : ""}`);
+    }
+    if (ownText && clips(s.overflowY) && el.scrollHeight > el.clientHeight + TOLERANCE && s.webkitLineClamp === "none") {
+      problems.push(`${owner(el)}: ${name(el)} cut at the bottom by ${el.scrollHeight - el.clientHeight} px`);
+    }
+    if (!options.sidewaysScroll && scrolls(s.overflowX) && el.scrollWidth > el.clientWidth + TOLERANCE) {
+      problems.push(`${owner(el)}: ${name(el)} scrolls sideways by ${el.scrollWidth - el.clientWidth} px on a wide screen`);
+    }
+    for (const node of el.childNodes) {
+      if (node.nodeType !== Node.TEXT_NODE || !node.textContent.trim()) continue;
+      const whole = document.createRange();
+      whole.selectNodeContents(node);
+      if (whole.getClientRects().length < 2) continue;
+      for (const match of node.textContent.matchAll(/[^\s\-–—/]{2,}/g)) {
+        const range = document.createRange();
+        range.setStart(node, match.index);
+        range.setEnd(node, match.index + match[0].length);
+        const tops = new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top)));
+        if (tops.size > 1) problems.push(`${owner(el)}: the word "${match[0]}" broken across two lines in ${name(el)}`);
+      }
+    }
+  }
+
+  // Rows of cards: equally tall.
+  const cardOf = (item, depth = 0) => {
+    if (isCard(item)) return item;
+    if (depth > 4) return null;
+    const visible = children(item).filter(shown);
+    if (item.shadowRoot || visible.length === 1) {
+      for (const child of visible) {
+        const found = cardOf(child, depth + 1);
+        if (found) return found;
+      }
+    }
+    return null;
+  };
+  const rows = (items) => {
+    const byTop = new Map();
+    for (const item of items) {
+      const top = Math.round(item.getBoundingClientRect().top);
+      const key = [...byTop.keys()].find((t) => Math.abs(t - top) <= TOLERANCE) ?? top;
+      byTop.set(key, [...(byTop.get(key) ?? []), item]);
+    }
+    return [...byTop.values()].filter((row) => row.length > 1);
+  };
+  const unequal = (cards, label) => {
+    const heights = cards.map((card) => Math.round(card.getBoundingClientRect().height));
+    if (Math.max(...heights) - Math.min(...heights) > TOLERANCE) {
+      problems.push(`${label}: cards side by side of different heights (${heights.join(", ")} px): ${cards.map((card) => name(card).slice(0, 40)).join(" | ")}`);
+    }
+  };
+  for (const grid of all.map((found) => found.el).filter((el) => el.localName === "vtherm-widgets")) {
+    for (const row of rows(children(grid).filter(shown))) {
+      if (row.some((box) => widgetBoxes.includes(box))) unequal(row, "the dashboard's widgets");
+    }
+  }
+  for (const el of ourElements) {
+    const s = style(el);
+    const grid = s.display === "grid" || s.display === "inline-grid";
+    const wrapping = (s.display === "flex" || s.display === "inline-flex") && s.flexWrap === "wrap" && s.flexDirection.startsWith("row");
+    if (!grid && !wrapping) continue;
+    for (const row of rows(children(el).filter(shown))) {
+      const cards = row.map((item) => cardOf(item));
+      if (cards.every(Boolean)) unequal(cards, owner(el));
+    }
+  }
+
+  // The schematics' height.
+  for (const schematic of ourElements.filter((el) => el.localName === `${OURS}schematic` && shown(el))) {
+    const height = Math.round(schematic.getBoundingClientRect().height);
+    if (options.schematicMax && height > options.schematicMax) {
+      problems.push(`schematic: ${height} px tall for ${options.circuits} circuit(s), above its ${options.schematicMax} px`);
+    }
+  }
+
+  if (document.documentElement.scrollWidth > window.innerWidth) {
+    problems.push(`the page is ${document.documentElement.scrollWidth} px wide on a ${window.innerWidth} px screen`);
+  }
+  return problems;
+}
