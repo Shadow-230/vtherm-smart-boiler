@@ -97,6 +97,17 @@ describe("the settings' spacing", () => {
     }
   });
 
+  it("keeps a notice that warns readable in its card: its text in the page's colour, the warning's colour at its start", () => {
+    // Home Assistant's warning orange (#ffa600) as the text of a whole card is hard to read on
+    // white; its alerts colour a mark, not the text.
+    for (const [kind, colour] of [["warning", "var(--warning-color, #ffa600)"], ["error", "var(--error-color, #db4437)"]]) {
+      expect(declarations(`.banner.${kind}`)).toMatchObject({
+        color: "var(--primary-text-color)",
+        "border-inline-start": `4px solid ${colour}`,
+      });
+    }
+  });
+
   it("groups a field's label, value and description, 16 px from the next field", () => {
     expect(declarations(".form")).toMatchObject({ display: "flex", "flex-direction": "column", gap: "16px" });
     expect(declarations(".readonly")).toMatchObject({ display: "flex", "flex-direction": "column", gap: "2px" });

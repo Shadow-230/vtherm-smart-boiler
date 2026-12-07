@@ -803,6 +803,17 @@ export class SmartBoilerSettings extends LitElement {
     .note.warning {
       color: var(--warning-color, var(--primary-text-color));
     }
+    /* A notice card that warns, or tells an error: its text in the page's colour — Home
+       Assistant's warning orange is hard to read as a whole card's text on white —, the colour
+       a bar at its start, as Home Assistant's alerts mark theirs. */
+    .banner.warning {
+      color: var(--primary-text-color);
+      border-inline-start: 4px solid var(--warning-color, #ffa600);
+    }
+    .banner.error {
+      color: var(--primary-text-color);
+      border-inline-start: 4px solid var(--error-color, #db4437);
+    }
     .error {
       margin: 4px 0 0;
     }
