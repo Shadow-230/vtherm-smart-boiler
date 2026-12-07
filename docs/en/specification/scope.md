@@ -1533,7 +1533,7 @@ The checks that depend on the weather are weighed by outdoor band to a reference
 | The wish's restore waited for 60 s (given back by the setup since I11) | control (V3) | provisional, K4 (reason to confirm) |
 | A write's timeout 10 s; a control step counts 60 s at most | control | provisional, K4 (reason to confirm) |
 | The "add water" threshold accepted within 0.1–2.0 bar | options (Y1) | provisional, K4 (reason to confirm) |
-| The oldest VT 10.6.5, compared as 10.6.4 — what its manifest says (10.6.5 is tested) | `vtherm_link.py` | decided 2026-11-25 (I12.6); raised when a VT change is needed |
+| The oldest VT 10.6.5, compared as 10.6.4 — what its manifest says (the newest, 12.0.0, is tested) | `vtherm_link.py` | decided 2026-11-25 (I12.6); raised when a VT change is needed |
 | A started thermostat that VT has not handed over within 15 min: the "reload VT" repair issue | `feature_manager.py` | provisional, K4 (reason to confirm) |
 | A day counts when 90 % of it is known; its degree-days need 80 % | monitor (Y2) | provisional, K4 (reason to confirm) |
 | The lowest-water-temperature suggestion never above 50 °C | monitor (X6) | provisional, K4 (reason to confirm) |
