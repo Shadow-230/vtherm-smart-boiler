@@ -85,6 +85,28 @@ export function histogram(burns: BurnInfo[], shortMin: number): Bucket[] {
   return buckets;
 }
 
+/** What the Burner tab's tiles count (the owner's decision 2 of 2026-12-07): the heating starts
+ * seen and the complete heating burns — a burn cut by the time shown has no true length, so the
+ * typical and short burns leave it out —, beside the burns shown, of every kind. */
+export interface TileBasis {
+  starts: number;
+  complete: number;
+  shown: number;
+}
+
+/** The plugin's own counts for a window it worked out; for the monitor's last analysis, counted
+ * from its burns as the monitor counts them — each found within its window, so a burn running as
+ * the window began has no start seen. */
+export function tileBasis(answer: BurnsAnswer, shown: number): TileBasis {
+  if (answer.heating) return { starts: answer.heating.starts, complete: answer.heating.complete_burns, shown };
+  const heating = answer.burns.filter((burn) => burn.kind === "ch");
+  return {
+    starts: heating.filter((burn) => burn.start_seen).length,
+    complete: heating.filter((burn) => burn.start_seen && burn.end_seen).length,
+    shown,
+  };
+}
+
 /** Minutes, rounded, at least one. */
 export function minutesOf(burn: BurnInfo): number {
   return Math.max(1, Math.round((burn.end - burn.start) / 60));

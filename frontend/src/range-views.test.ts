@@ -304,6 +304,27 @@ describe("the Burner tab over a range", () => {
     expect(shown).toContain("No burns in the time shown.");
   });
 
+  it("says what the tiles count: heating starts and complete heating burns, beside the burns shown", async () => {
+    const at = NOW / 1000 - 60;
+    const burns: BurnsAnswer["burns"] = [
+      // Running as the last 24 h began: shown, but no start and no length of its own.
+      { start: at - 86400, end: at - 86400 + 600, kind: "ch", start_seen: false, end_seen: true },
+      { start: at - 7200, end: at - 6600, kind: "ch", start_seen: true, end_seen: true },
+      { start: at - 3600, end: at - 3300, kind: "dhw", start_seen: true, end_seen: true },
+      // Still running: a start, no length yet.
+      { start: at - 300, end: at, kind: "ch", start_seen: true, end_seen: false },
+    ];
+    const { burner } = burnerWith(() => ({ at, burns }), LAST_24H);
+    await burner.fetchBurns();
+    const shown = drawn(burner.render());
+    expect(shown).toContain("a burn cut by the time shown has no true length");
+    expect(shown).toContain("Heating starts: 2 · complete heating burns: 1 · burns shown: 4.");
+    // A window the plugin worked out: its own counts.
+    const { burner: window } = burnerWith(() => WINDOW_ANSWER, YESTERDAY);
+    await window.fetchBurns();
+    expect(drawn(window.render())).toContain("Heating starts: 2 · complete heating burns: 2 · burns shown: 2.");
+  });
+
   it("tells a range the plugin refuses in its own words", async () => {
     const { burner } = burnerWith(() => {
       throw { code: "window_outside", message: "The window lies outside the last 8 days the plugin keeps" };
@@ -356,6 +377,9 @@ describe("the Burner tab over a range", () => {
     expect(shown).not.toContain("2.5");
     expect(shown).toContain("7 %");
     expect(shown).toContain("heating, over the time shown");
+    // What they count, over the whole range: no burn is drawn to compare with.
+    expect(shown).toContain("Heating starts: 98 · complete heating burns: 96.");
+    expect(shown).not.toContain("burns shown");
     // The tiles first, then the bars.
     expect(shown.indexOf("Typical burn")).toBeLessThan(shown.indexOf("Day by day"));
     // No tile for a metric whose sensor the installation does not have.
