@@ -355,6 +355,12 @@ async def test_the_device_file_scenarios_pass_and_leave_the_base(
         modules=("run", "paths"),
     )
     passed(done, sid)
+    if sid == "N10":
+        # L41 (J4 on qas 69ece67): on one entity, written and read back, the plugin shows the
+        # hand-back unverified, by design — N10 says so, and asks only that it no longer waits.
+        (shown,) = [n for n in done[sid][1].notes if "hand-back no longer waiting" in n]
+        assert shown.startswith("ok   no hand-back alarm"), shown
+        assert "unverified" in shown, shown
     assert rig.entry is not None
     options = rig.entry.options
     assert options["boiler"]["connection"] == "other_entity"

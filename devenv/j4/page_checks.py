@@ -1,15 +1,17 @@
 """J4: what the Boiler page reads from the plugin, checked as the page depends on it — the
-installation, the curve with a draft, the days, the burns and the hot-water charges (scenario P2 in
-``run.py``). Pure, so
-that the in-process test (``tests/integration/test_j4_page.py``) holds these checks against the
-plugin's real commands. Each function returns what is wrong, in words; nothing means all is well.
+installation, the curve with a draft, the days, the burns — the last 24 h and the Burner tab's
+windows (I18, L46) — and the hot-water charges (scenario P2 in ``run.py``). Pure, so that the
+in-process test (``tests/integration/test_j4_page.py``) holds these checks against the plugin's
+real commands. Each function returns what is wrong, in words; nothing means all is well.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+import datetime as dt
+from collections.abc import Iterable, Mapping, Sequence
 from itertools import pairwise
 from typing import Any
+from zoneinfo import ZoneInfo
 
 BURN_KINDS = frozenset({"ch", "dhw", "unknown"})
 WEEKS_SHOWN = 12
@@ -202,3 +204,107 @@ def burns_problems(answer: Mapping[str, Any]) -> list[str]:
         ):
             problems.append(f"a burn's edges: {burn}")
     return problems
+
+
+# --- L46: the Burner tab's windows (I18) -------------------------------------------------------
+
+HEATING_COUNTS = ("starts", "complete_burns", "short_burns", "very_short_burns")
+# The windows P2 asks, in its order: the page's today, yesterday and 7 days, and the 7 days' part
+# before yesterday, which makes the three add up to the 7 days whatever the history holds.
+WINDOWS = ("today", "yesterday", "earlier", "days_7")
+
+
+def burn_windows(now: float, zone: str) -> dict[str, tuple[float, float]]:
+    """The Burner tab's windows at ``now`` as the page builds them (``frontend/src/range.ts``,
+    ``windowOf``), by Home Assistant's local days in ``zone``: today and the 7 days — today and
+    the six days before — up to now, yesterday the whole day before today (23 or 25 hours at a
+    change of the clocks), and ``earlier``, the 7 days' part before yesterday. The last 24 h are
+    the monitor's own analysis, asked with no window."""
+    tz = ZoneInfo(zone)
+    today = dt.datetime.fromtimestamp(now, tz).date()
+
+    def midnight(days_back: int) -> float:
+        day = today - dt.timedelta(days=days_back)
+        return dt.datetime.combine(day, dt.time(), tzinfo=tz).timestamp()
+
+    return {
+        "today": (midnight(0), now),
+        "yesterday": (midnight(1), midnight(0)),
+        "earlier": (midnight(6), midnight(1)),
+        "days_7": (midnight(6), now),
+    }
+
+
+def _heating(answer: Mapping[str, Any]) -> Mapping[str, Any] | None:
+    heating = answer.get("heating")
+    if not isinstance(heating, Mapping):
+        return None
+    if not all(isinstance(heating.get(key), int) for key in HEATING_COUNTS):
+        return None
+    return heating if _number(heating.get("burn_s")) else None
+
+
+def window_problems(answer: Mapping[str, Any], asked: tuple[float, float]) -> list[str]:
+    """A window's burns as the Burner tab reads them (I18.1): the burns, each with its times
+    and kind; the window used within the one asked — cut to the history, never past now —, each
+    burn reaching into it (one across an edge is listed whole); the heating counts and the
+    tiles."""
+    problems = burns_problems(answer)
+    start, end = answer.get("start"), answer.get("end")
+    if not (_number(start) and _number(end)):
+        problems.append(f"the window used: {start!r}, {end!r}")
+    elif not asked[0] <= start < end <= asked[1]:
+        problems.append(f"the window used {start}–{end} outside the one asked {asked}")
+    else:
+        problems += [
+            f"a burn outside the window: {burn}"
+            for burn in answer.get("burns") or []
+            if _number(burn.get("start"))
+            and _number(burn.get("end"))
+            and not (burn["end"] > start and burn["start"] < end)
+        ]
+    if _heating(answer) is None:
+        problems.append(f"the heating counts: {answer.get('heating')!r}")
+    if not isinstance(answer.get("metrics"), Mapping):
+        problems.append(f"the tiles: {answer.get('metrics')!r}")
+    return problems
+
+
+def _started(answer: Mapping[str, Any]) -> int:
+    """The burns that start in the window used: one across an edge counts where it starts."""
+    start, end = answer["start"], answer["end"]
+    return sum(1 for burn in answer["burns"] if start <= burn["start"] < end)
+
+
+def sum_problems(
+    parts: Sequence[Mapping[str, Any]], whole: Mapping[str, Any], slack_s: float
+) -> list[str]:
+    """Windows that cut ``whole`` into ``parts`` add up to it — as today's and yesterday's
+    burns, starts and burning time made the 7 days' by hand on qas 69ece67 (L46): the heating
+    starts and the burns counted where they start, exactly; the burning time within
+    ``slack_s``, the seconds between the asks, as a burn running then grows."""
+    answers = [*parts, whole]
+    if any(_heating(a) is None or window_problems(a, (a["start"], a["end"])) for a in answers):
+        return ["the windows cannot be added up: one of them is not as the page needs it"]
+    heating = [_heating(a) or {} for a in answers]
+    problems: list[str] = []
+    starts = [h["starts"] for h in heating]
+    if sum(starts[:-1]) != starts[-1]:
+        problems.append(f"heating starts {starts[:-1]} against {starts[-1]}")
+    burns = [_started(a) for a in answers]
+    if sum(burns[:-1]) != burns[-1]:
+        problems.append(f"burns {burns[:-1]} against {burns[-1]}")
+    burn_s = [float(h["burn_s"]) for h in heating]
+    if abs(sum(burn_s[:-1]) - burn_s[-1]) > slack_s:
+        problems.append(f"burning time {burn_s[:-1]} s against {burn_s[-1]} s")
+    return problems
+
+
+def refusal_problems(refused: str | None, code: str) -> list[str]:
+    """A window the history cannot hold, refused with its code (``history_window``):
+    ``refused`` is the command's error as the runner raised it, ``None`` where it answered."""
+    if refused is None:
+        return [f"not refused (expected {code})"]
+    if code not in refused:
+        return [f"refused otherwise: {refused}"]
+    return []

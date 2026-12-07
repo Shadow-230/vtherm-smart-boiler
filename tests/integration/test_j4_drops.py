@@ -345,9 +345,11 @@ async def _with_the_wall(
     monkeypatch: pytest.MonkeyPatch,
     clients: tuple[Any, Any],
     admin: tuple[Any, Any],
+    sids: tuple[str, ...] = ("D1", "D2"),
 ) -> Runs:
-    """D1 then D2 on instance 1's base with its OpenTherm wall thermostat (its program 21 °C by
-    day, 17 °C by night) and the gateway's read-back of heating enabled, starting at ``at``."""
+    """D1 then D2 (or ``sids``) on instance 1's base with its OpenTherm wall thermostat (its
+    program 21 °C by day, 17 °C by night) and the gateway's read-back of heating enabled,
+    starting at ``at``."""
     rig.freezer.move_to(at)
 
     async def started(rig: Rig) -> None:
@@ -359,9 +361,7 @@ async def _with_the_wall(
             alarm_reactions={"write_ignored": "info"},
         )
 
-    _ha, done = await in_sequence(
-        ("D1", "D2"), rig, runner, monkeypatch, clients, admin, started=started
-    )
+    _ha, done = await in_sequence(sids, rig, runner, monkeypatch, clients, admin, started=started)
     return done
 
 
@@ -424,3 +424,95 @@ async def test_d1_and_d2_by_night_on_the_program_hand_back(
     for sid in ("D1", "D2"):
         failed = [n for n in done[sid][1].notes if n.startswith("FAIL")]
         assert any(n.startswith("FAIL not handed back") for n in failed), (sid, failed)
+
+
+async def test_d7_by_night_with_the_wall_thermostat_calling(
+    rig: Rig,
+    runner: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    hass_client_no_auth: Any,
+    hass_ws_client: Any,
+    hass_admin_user: Any,
+    hass_admin_credential: Any,
+) -> None:
+    """L44 (J4 on qas 69ece67): D7 refuses ID 1, so the boiler heats only on the wall
+    thermostat's own call — which its night program does not make: the plugin handed back by
+    decision 4, as designed, and "not another controller" failed. D7 now holds the thermostat
+    calling, as D1 and D2 do (L34), and puts its program back after."""
+    done = await _with_the_wall(
+        NIGHT,
+        rig,
+        runner,
+        monkeypatch,
+        (hass_client_no_auth, hass_ws_client),
+        (hass_admin_user, hass_admin_credential),
+        sids=("D7",),
+    )
+    passed(done, "D7")
+    wall = rig.sim.wall
+    assert wall is not None
+    assert (wall.manual, wall.held) == (None, False)
+
+
+# --- L43: the clean state after C3 (J4 on qas 69ece67) -------------------------------------------
+
+
+def _bench_signals() -> tuple[str, ...]:
+    """The signals the runner's reset puts back on the bench (``lib.SIGNALS``): the stand-in
+    ``lib`` holds none, so a reset here would leave C3's lost link as it is."""
+    import ast
+    from pathlib import Path
+
+    tree = ast.parse((Path(__file__).resolve().parents[2] / "devenv/j4/lib.py").read_text())
+    (found,) = [
+        node.value
+        for node in tree.body
+        if isinstance(node, ast.Assign)
+        and any(isinstance(t, ast.Name) and t.id == "SIGNALS" for t in node.targets)
+    ]
+    signals = ast.literal_eval(found)
+    assert "gateway_all" in signals
+    return tuple(signals)
+
+
+async def test_d1_after_c1_and_c3_starts_clean(
+    rig: Rig,
+    runner: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    hass_client_no_auth: Any,
+    hass_ws_client: Any,
+    hass_admin_user: Any,
+    hass_admin_credential: Any,
+) -> None:
+    """L43 (J4 on qas 69ece67): C3 ends with the gateway's whole link lost and its hand-back
+    owed. The reset put the signals back and waited 20 s; D1 then met the owed release inside
+    its run, and control took the boiler only after the link had been fresh for 10 min (I13.2:
+    C1 and C3 within the hour), past D1's fixed look. The clean state now waits — read before
+    control is switched off, which hides the link — until the boiler's data have been fresh for
+    that long and no hand-back is owed: D1 passes after C1 and C3, by day as on the bench."""
+    rig.freezer.move_to(START.replace(hour=10))
+
+    async def started(rig: Rig) -> None:
+        await start(
+            rig,
+            sim={"wall_thermostat": "opentherm"},
+            entry_options={"level": "advanced"},
+            ch_confirmed_entity=CH_ENABLED,
+            alarm_reactions={"write_ignored": "info"},
+        )
+
+    run = runner("run")
+    monkeypatch.setattr(run, "SIGNALS", _bench_signals())
+    _ha, done = await in_sequence(
+        ("C1", "C3", "D1"),
+        rig,
+        runner,
+        monkeypatch,
+        (hass_client_no_auth, hass_ws_client),
+        (hass_admin_user, hass_admin_credential),
+        started=started,
+    )
+    for sid in ("C1", "C3", "D1"):
+        passed(done, sid)
+    (waited,) = [n for n in done["C3"][1].notes if "the clean state waited" in n]
+    assert "fresh" in waited, waited

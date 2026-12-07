@@ -327,6 +327,15 @@ heating by the switch and never by 0, and hands back by value. Each has its in-p
 (`tests/integration/test_j4_paths.py`). The runner's clean state puts the simulator's own device
 back before and after every scenario, and the base check reads the entry's connection too: on the
 entity instance it must be "Another writable entity".
+N11 (L48, #369's MQTT reports) runs on the entity instance too, with an MQTT broker beside it:
+the compose file's `mqtt` service, Eclipse Mosquitto 2.0.20, started only with its profile and
+reachable inside that instance's own network only; `setup_instance.py mqtt` adds Home Assistant's
+MQTT entry and a sensor reading the return temperature from `ems-esp/boiler_data`
+(`devenv/README.md` gives the steps). It sends valid reports for 5 min, then empty, cut-off and
+field-less messages until the return reads stale among the signal problems, then a valid one: only
+a message that holds the value counts as a report. It puts the mapping and the base back at its
+end. Its in-process test runs it against Home Assistant's MQTT test double
+(`tests/integration/test_j4_mqtt.py`; the scenario: `devenv/j4/ems_esp_mqtt.py`).
 After the full J4 on `qas` 9924a54 (I17.5), each with its in-process test
 (`tests/integration/test_j4_drops.py`, `test_j4_paths.py`, `test_j4_units.py`): D1 and D2 set
 the wall thermostat 1.5 K above the living room it measures, held through its program's
