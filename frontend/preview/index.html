@@ -768,7 +768,7 @@
     panel.remove();
     document.documentElement.lang = lang;
     const page = document.createElement("div");
-    page.style.cssText = "max-width: 960px; margin: 0 auto; padding: 16px;";
+    page.style.cssText = "max-width: 960px; margin: 0 auto;";
     const settings = document.createElement("vtherm-smart-boiler-dashboard-settings");
     states["sensor.flow"].attributes = { ...states["sensor.flow"].attributes, friendly_name: pl
       ? "Bramka OpenTherm, temperatura wody wypływającej z kotła do instalacji grzewczej"

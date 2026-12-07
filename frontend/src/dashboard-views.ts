@@ -220,6 +220,15 @@ export class DashboardPage extends DashboardView {
 
   static styles = css`
     ${DashboardView.styles}
+    /* The dashboard gives a plugin's page the bare content area, while its own pages pad
+       themselves 16 px from its menu and the screen's edges (its Configuration pages): the same
+       gutter on every page of the tab, as on its last, the settings (settings-view.ts), so the
+       content does not shift from one page to the next (the owner, 2026-12-07). A widget, which
+       the dashboard draws in a box of its own, has none (DashboardView). */
+    :host {
+      padding: 16px;
+      box-sizing: border-box;
+    }
     .stale {
       display: flex;
       flex-wrap: wrap;
