@@ -1862,11 +1862,13 @@ async def K5(r: Run):
     )
 
 
-# L45 (J4 on qas 69ece67): control follows VT's "off" — "Stopped" included, the owner's decision
-# of 2026-12-07 — only once it has held ``VT_OFF_HOLD_S`` (I17.1), so E5 judges after the hold and
-# up to one control step and this margin past it (by hand on qas 69ece67: 130 s).
-E5_MARGIN_S = 60.0
-E5_ROOM_AFTER_S = 20.0  # the room set to 4 °C this long after "Stopped"
+# VT's "Stopped" ends heating at once (the owner's decision of 2026-12-07, after J4 on qas e31cbda
+# asked; it replaces L45's of the same day, where "Stopped" waited ``VT_OFF_HOLD_S`` like any
+# "off"): VT holds every room off by its central mode, so the plugin skips the hold meant for its
+# cycles' boundaries (``core.controller.stopped_by_central_mode``). E5 allows a control step, VT's
+# own reaction and the runner's poll — well inside the 2-min hold.
+E5_STOP_S = 45.0
+E5_FROST_S = 30.0  # the room at 4 °C watched this long, heating still off
 
 
 async def _no_heat_since(r: Run, since: float) -> bool:
@@ -1876,10 +1878,11 @@ async def _no_heat_since(r: Run, since: float) -> bool:
 
 
 async def E5(r: Run):
-    """VT "Stopped" and a room at 4 °C behind the valve VT keeps closed: no heat once the
-    plugin's hold on VT's "off" has passed — "Stopped" is held like any "off", 2 min
-    (VT_OFF_HOLD_S, the owner's decision of 2026-12-07) —, no hand-back, no repair issue —
-    "Stopped" means nobody heats, and frost protection is VT's (I12.10)"""
+    """VT "Stopped": heating off at once — within E5_STOP_S, not after the 2-min hold on VT's
+    "off" (VT_OFF_HOLD_S), as every room is off by VT's central mode (the owner's decision of
+    2026-12-07) —; then a room at 4 °C behind the valve VT keeps closed gets no heat, no
+    hand-back, no repair issue — "Stopped" means nobody heats, and frost protection is VT's
+    (I12.10)"""
     await r.switch(True)
     await r.ha.wait(60)
     t = time.time()
@@ -1889,19 +1892,22 @@ async def E5(r: Run):
         entity_id="select.central_configuration_central_mode",
         option="Stopped",
     )
-    await r.ha.wait(E5_ROOM_AFTER_S)
-    await r.sim("set_room_temperature", zone="zone_living", temperature=4.0)
-    off = await r.ha.until(
-        lambda: _no_heat_since(r, t), VT_OFF_HOLD_S + E5_MARGIN_S - E5_ROOM_AFTER_S, 5
-    )
+    off = await r.ha.until(lambda: _no_heat_since(r, t), E5_STOP_S, 5)
     st = await r.st("control_state")
     ch = r.cmds(t, "ch")
-    after = "never" if off is None else f"{round(E5_ROOM_AFTER_S + off)} s"
+    after = "not within it" if off is None else f"{round(off)} s after"
     r.check(
         off is not None,
-        f"no heat against closed valves once the hold on VT's off ({VT_OFF_HOLD_S:g} s) has "
-        f"passed: {st['state']}, {ch[-1:] if ch else []}, {after} after Stopped",
+        f"heating off at once after Stopped, within {E5_STOP_S:g} s, not after the "
+        f"{VT_OFF_HOLD_S:g}-s hold on VT's off: {st['state']}, {ch[-1:] if ch else []}, {after}",
     )
+    if off is not None:
+        await r.sim("set_room_temperature", zone="zone_living", temperature=4.0)
+        await r.ha.wait(E5_FROST_S)
+        r.check(
+            await _no_heat_since(r, t),
+            "no heat for a room at 4 °C behind the valve VT keeps closed",
+        )
     r.check(0 not in [v for k, v in r.cmds(t, "setpoint")], "no hand-back")
     issues = await r.ha.issues()
     frost = [i["issue_id"] for i in issues if i["issue_id"].startswith("frost_zone_closed")]

@@ -470,6 +470,31 @@ async def test_a_rooms_window_is_open_by_vt_or_by_its_sensor(
     stop()
 
 
+@pytest.mark.parametrize(
+    ("reason", "central_off"),
+    [
+        ("hvac_off_central_mode", True),
+        ("hvac_off_manual", False),
+        ("hvac_off_window_detection", False),
+        (None, False),
+        (7, False),  # wrong type
+    ],
+)
+async def test_a_room_off_by_vts_central_mode(
+    hass: HomeAssistant, zones: FakeZones, reason: object, central_off: bool
+) -> None:
+    """The owner's decision of 2026-12-07: a room VT holds off by its central mode ("Stopped";
+    ``hvac_off_reason`` ``hvac_off_central_mode``, VT 10.4.0 to 10.6.5) is told apart from one off
+    for another reason, or for none, so VT's "off" is then followed at once."""
+    living = zones.add("living", hvac_action="idle")
+    link = VThermLink(hass)
+    stop = link.start(dt_util.utcnow().timestamp() - 60.0)
+    assert link.zone(living).central_off is False
+    zones.set("living", "off", hvac_action="off", specific_states={"hvac_off_reason": reason})
+    assert link.zone(living).central_off is central_off
+    stop()
+
+
 async def test_a_rooms_humidity_from_the_sensor_vt_names(
     hass: HomeAssistant, zones: FakeZones
 ) -> None:

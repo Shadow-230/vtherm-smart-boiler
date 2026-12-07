@@ -785,15 +785,22 @@ async def test_an_outdoor_state_that_is_no_reading_is_as_unavailable(
 
 async def test_vt_stopped_acts_through_the_zones(rig: Rig) -> None:
     """VT applies "Stopped" to its zones; the plugin only sees them stop calling: heating off,
-    no hand-back; back to Auto, heating follows the zones again."""
+    no hand-back; back to Auto, heating follows the zones again. VT holds each zone off with the
+    reason ``hvac_off_central_mode``, so its "off" is followed at once, not after the 2-minute
+    hold (the owner's decision of 2026-12-07)."""
     hass = rig.hass
     select = er.async_get(hass).async_get_or_create("select", VT_PLATFORM, "central_mode")
     hass.states.async_set(select.entity_id, "Auto")
     await start(rig)
     await rig.switch(True)
+    await rig.advance(30)
+    assert ("ch", True) in rig.gateway.calls
     hass.states.async_set(select.entity_id, "Stopped")
-    rig.zones.set("living", "off", hvac_action="off", valve_open_percent=0, on_percent=0.0)
-    await rig.advance(130)  # VT's "off" held 2 min (I12.23, I17.1)
+    rig.zones.set(
+        "living", "off", hvac_action="off", valve_open_percent=0, on_percent=0.0,
+        specific_states={"hvac_off_reason": "hvac_off_central_mode"},
+    )  # fmt: skip
+    await rig.advance(20)  # well inside the 2 minutes a TPI cycle's "off" is held
     assert rig.gateway.calls[-1] == ("ch", False)
     assert 0.0 not in rig.gateway.setpoints()
     hass.states.async_set(select.entity_id, "Auto")
