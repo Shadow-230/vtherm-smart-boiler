@@ -706,34 +706,43 @@ async def D6(r: Run):
 
 
 async def D7(r: Run):
-    """ID 1 refused: each send shown confirmed, then dropped; write ignored, not fought"""
-    await r.sim("refuse_id1", enabled=True)
-    t = time.time()
-    await r.switch(True)
-    seen = set()
-    for _ in range(78):
-        await r.ha.wait(10)
-        v = await r.s("sensor.otgw_sim_boiler_control_setpoint")
-        with contextlib.suppress(TypeError, ValueError):
-            seen.add(float(v))
-    sent = {float(v) for k, v in r.cmds(t, "setpoint")}
-    # The gateway's acknowledgement lasts less than one simulator step, so a real Home Assistant
-    # may never show it in the read-back's state (in-process the test steps both together).
-    r.note(
-        f"a send shown confirmed: sent {sorted(sent)}, seen {sorted(seen)} (the acknowledgement may last less than a step)"
-    )
-    r.check(not await r.override(), "dropped")
-    r.check(await r.s("alarm_write_ignored") == "on", "write ignored alarm")
-    st = await r.st("control_state")
-    r.check(
-        await r.s("alarm_outside_change") == "off"
-        and st["state"] != "handed_back"
-        and st["attributes"].get("latched_by") == [],
-        f"not another controller: {st['state']}",
-    )
-    n = len(r.cmds(t, "setpoint"))
-    await r.ha.wait(600)
-    r.check(len(r.cmds(t, "setpoint")) == n, "not sent again this session")
+    """ID 1 refused: each send shown confirmed, then dropped; write ignored, not fought — the
+    wall thermostat calling, by day and by night (L44)"""
+    # L44 (J4 on qas 69ece67): with ID 1 refused the boiler heats only on the wall thermostat's
+    # own call, which its night program does not make — decision 4 then hands back. Held calling,
+    # as D1 and D2 (L34), and back on its program after.
+    await wall_calling(r)
+    try:
+        await r.sim("refuse_id1", enabled=True)
+        t = time.time()
+        await r.switch(True)
+        seen = set()
+        for _ in range(78):
+            await r.ha.wait(10)
+            v = await r.s("sensor.otgw_sim_boiler_control_setpoint")
+            with contextlib.suppress(TypeError, ValueError):
+                seen.add(float(v))
+        sent = {float(v) for k, v in r.cmds(t, "setpoint")}
+        # The gateway's acknowledgement lasts less than one simulator step, so a real Home
+        # Assistant may never show it in the read-back's state (in-process the test steps both
+        # together).
+        r.note(
+            f"a send shown confirmed: sent {sorted(sent)}, seen {sorted(seen)} (the acknowledgement may last less than a step)"
+        )
+        r.check(not await r.override(), "dropped")
+        r.check(await r.s("alarm_write_ignored") == "on", "write ignored alarm")
+        st = await r.st("control_state")
+        r.check(
+            await r.s("alarm_outside_change") == "off"
+            and st["state"] != "handed_back"
+            and st["attributes"].get("latched_by") == [],
+            f"not another controller: {st['state']}",
+        )
+        n = len(r.cmds(t, "setpoint"))
+        await r.ha.wait(600)
+        r.check(len(r.cmds(t, "setpoint")) == n, "not sent again this session")
+    finally:
+        await wall_program(r)
 
 
 async def D8(r: Run):

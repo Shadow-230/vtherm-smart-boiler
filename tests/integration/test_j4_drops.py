@@ -345,9 +345,11 @@ async def _with_the_wall(
     monkeypatch: pytest.MonkeyPatch,
     clients: tuple[Any, Any],
     admin: tuple[Any, Any],
+    sids: tuple[str, ...] = ("D1", "D2"),
 ) -> Runs:
-    """D1 then D2 on instance 1's base with its OpenTherm wall thermostat (its program 21 °C by
-    day, 17 °C by night) and the gateway's read-back of heating enabled, starting at ``at``."""
+    """D1 then D2 (or ``sids``) on instance 1's base with its OpenTherm wall thermostat (its
+    program 21 °C by day, 17 °C by night) and the gateway's read-back of heating enabled,
+    starting at ``at``."""
     rig.freezer.move_to(at)
 
     async def started(rig: Rig) -> None:
@@ -359,9 +361,7 @@ async def _with_the_wall(
             alarm_reactions={"write_ignored": "info"},
         )
 
-    _ha, done = await in_sequence(
-        ("D1", "D2"), rig, runner, monkeypatch, clients, admin, started=started
-    )
+    _ha, done = await in_sequence(sids, rig, runner, monkeypatch, clients, admin, started=started)
     return done
 
 
@@ -424,6 +424,34 @@ async def test_d1_and_d2_by_night_on_the_program_hand_back(
     for sid in ("D1", "D2"):
         failed = [n for n in done[sid][1].notes if n.startswith("FAIL")]
         assert any(n.startswith("FAIL not handed back") for n in failed), (sid, failed)
+
+
+async def test_d7_by_night_with_the_wall_thermostat_calling(
+    rig: Rig,
+    runner: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    hass_client_no_auth: Any,
+    hass_ws_client: Any,
+    hass_admin_user: Any,
+    hass_admin_credential: Any,
+) -> None:
+    """L44 (J4 on qas 69ece67): D7 refuses ID 1, so the boiler heats only on the wall
+    thermostat's own call — which its night program does not make: the plugin handed back by
+    decision 4, as designed, and "not another controller" failed. D7 now holds the thermostat
+    calling, as D1 and D2 do (L34), and puts its program back after."""
+    done = await _with_the_wall(
+        NIGHT,
+        rig,
+        runner,
+        monkeypatch,
+        (hass_client_no_auth, hass_ws_client),
+        (hass_admin_user, hass_admin_credential),
+        sids=("D7",),
+    )
+    passed(done, "D7")
+    wall = rig.sim.wall
+    assert wall is not None
+    assert (wall.manual, wall.held) == (None, False)
 
 
 # --- L43: the clean state after C3 (J4 on qas 69ece67) -------------------------------------------
