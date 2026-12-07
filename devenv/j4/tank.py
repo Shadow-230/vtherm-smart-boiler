@@ -495,7 +495,12 @@ async def held_run(r: Run) -> int:
     asked = await ask_timed(r)
     r.check(asked.refused is None, f"the run started: {asked.refused}")
     raised = await r.ha.until(lambda: shows(r, NUMBER, RAISED), RAISE_WAIT_S, 1)
-    # L42 (J4 on qas 69ece67, Z6): the tile read once — the phase judged is the phase printed.
+    # L42 (J4 on qas 69ece67, Z6): the simulator shows the raise before it stores it, and the
+    # plugin turns to "waiting" only once its write has returned — the raise can show while the
+    # phase is still "raising". The charge held, "waiting" lasts: awaited a few seconds at most,
+    # then the tile read once — the phase judged is the phase printed.
+    if raised is not None:
+        await r.ha.until(lambda: phase_is(r, "waiting"), RAISE_WITHIN_S, 1)
     phase = (await heat_now(r)).get("phase")
     r.check(
         raised is not None and phase == "waiting",

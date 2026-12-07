@@ -544,29 +544,32 @@ async def test_z7_fails_where_a_gateways_true_0_is_unknown(
 
 
 class _Waits:
-    """The runner's ``HA`` for ``held_run`` alone: what it waits for holds at once."""
+    """The runner's ``HA`` for ``held_run`` alone, on a clock only its waits move."""
+
+    def __init__(self) -> None:
+        self.elapsed = 0.0
 
     async def call(self, *_args: Any, **_data: Any) -> None:
         return None
 
     async def until(self, predicate: Any, within: float, poll: float = 2.0) -> float | None:
-        return 0.0 if await predicate() else None
-
-    async def wait(self, seconds: float) -> None:
+        began = self.elapsed
+        while self.elapsed - began < within:
+            if await predicate():
+                return self.elapsed - began
+            self.elapsed += poll
         return None
 
+    async def wait(self, seconds: float) -> None:
+        self.elapsed += seconds
 
-async def test_held_run_judges_the_phase_it_prints(
-    j4: Any, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """L42 (J4 on qas 69ece67, Z6): ``held_run`` read the phase once for its check and again for
-    its message — the check saw another phase, the message "waiting" a moment later. The tile is
-    read once: the phase judged is the phase printed."""
-    run, tank, _setup = j4
-    phases = iter(["raising", "waiting", "waiting"])
+
+async def _held_run(tank: Any, run: Any, phases: list[str], monkeypatch: Any) -> Any:
+    """``held_run`` with the raise shown at once and the tile's phase read in turn from
+    ``phases`` (the last one kept)."""
 
     async def view(_r: Any) -> dict[str, Any]:
-        return {"phase": next(phases)}
+        return {"phase": phases.pop(0) if len(phases) > 1 else phases[0]}
 
     async def nothing(*_args: Any, **_data: Any) -> None:
         return None
@@ -591,9 +594,33 @@ async def test_held_run_judges_the_phase_it_prints(
         monkeypatch.setattr(tank, name, stand_in)
     r = run.Run(_Waits(), {})
     await tank.held_run(r)
+    return r
+
+
+async def test_held_run_waits_for_the_phase_the_raise_comes_before(
+    j4: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """L42 (J4 on qas 69ece67, Z6): the simulator shows the raised setpoint before it stores
+    it, and the plugin turns to "waiting" only once its write has returned
+    (``heat_now._async_run``), so the raise can show while the phase is still "raising". With
+    the charge held, "waiting" lasts: ``held_run`` waits for it, a few seconds at most, then
+    reads the tile once — the phase judged is the phase printed."""
+    run, tank, _setup = j4
+    r = await _held_run(tank, run, ["raising", "raising", "waiting"], monkeypatch)
+    (judged,) = [n for n in r.notes if "waiting for the charge" in n]
+    assert judged.startswith("ok   raised to 56.0 °C"), judged
+    assert judged.endswith("waiting for the charge: waiting"), judged
+
+
+async def test_held_run_fails_on_a_phase_that_never_waits(
+    j4: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    run, tank, _setup = j4
+    r = await _held_run(tank, run, ["raising"], monkeypatch)
     (judged,) = [n for n in r.notes if "waiting for the charge" in n]
     assert judged.startswith("FAIL raised to 56.0 °C"), judged
     assert judged.endswith("waiting for the charge: raising"), judged
+    assert r.ha.elapsed <= tank.RAISE_WITHIN_S + 5  # bounded, then the run's own 5 s
 
 
 def test_the_scenarios_run_on_the_tanks_instance(j4: Any) -> None:
