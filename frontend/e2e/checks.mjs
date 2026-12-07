@@ -234,12 +234,13 @@ export function layoutProblems(options) {
     }
   }
 
-  // No raw placeholder: a text shown with "{name}" still in it.
+  // No raw placeholder: a text shown with "{name}" still in it — a field's value or hint too.
   for (const el of ourElements) {
     if (!shown(el)) continue;
-    for (const node of el.childNodes) {
-      if (node.nodeType !== Node.TEXT_NODE) continue;
-      for (const match of node.textContent.matchAll(/\{[a-z_][a-z0-9_]*\}/g)) {
+    const texts = [...el.childNodes].filter((node) => node.nodeType === Node.TEXT_NODE).map((node) => node.textContent);
+    if (el.localName === "input" || el.localName === "textarea") texts.push(el.value, el.placeholder);
+    for (const text of texts) {
+      for (const match of text.matchAll(/\{[a-z_][a-z0-9_]*\}/g)) {
         problems.push(`${owner(el)}: the raw placeholder ${match[0]} shown in ${name(el)}`);
       }
     }

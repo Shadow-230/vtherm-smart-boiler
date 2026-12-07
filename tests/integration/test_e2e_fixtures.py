@@ -42,7 +42,10 @@ from .test_control import (  # the rig fixture comes with them
 )
 from .test_websocket import Client, connect
 
-pytestmark = pytest.mark.usefixtures("enable_custom_integrations")
+# The texts read afresh, not from the test session's shared cache of translations: a test before
+# this one may have added to it (a new device file's name), and the fixtures would hold that. First,
+# before Home Assistant starts and takes the shared cache.
+pytestmark = pytest.mark.usefixtures("disable_translations_once", "enable_custom_integrations")
 
 FIXTURES = Path(__file__).resolve().parents[2] / "frontend" / "e2e" / "fixtures"
 UPDATE = os.environ.get("UPDATE_E2E_FIXTURES") == "1"
@@ -62,6 +65,25 @@ def fixture_path(name: str) -> Path:
     return FIXTURES / f"{name}.json"
 
 
+def first_difference(kept: Any, now: Any, path: str = "") -> str | None:
+    """Where an answer first differs from its fixture, and how — for the failure's message."""
+    if isinstance(kept, dict) and isinstance(now, dict):
+        for key in dict.fromkeys([*kept, *now]):
+            if key not in kept or key not in now:
+                return f"{path}.{key}: only in the {'fixture' if key in kept else 'answer'}"
+            found = first_difference(kept[key], now[key], f"{path}.{key}")
+            if found:
+                return found
+        return None
+    if isinstance(kept, list) and isinstance(now, list):
+        for index, (one, other) in enumerate(zip(kept, now, strict=False)):
+            found = first_difference(one, other, f"{path}[{index}]")
+            if found:
+                return found
+        return None if len(kept) == len(now) else f"{path}: {len(kept)} kept, {len(now)} now"
+    return None if kept == now else f"{path}: {kept!r} kept, {now!r} now"
+
+
 def kept(name: str, command: dict[str, Any], answer: Any) -> None:
     """The fixture ``name``: the command asked, when (the rig's clock, in seconds — the harness
     moves the answer's times by as much as its own clock is past it) and its answer, as the
@@ -75,9 +97,10 @@ def kept(name: str, command: dict[str, Any], answer: Any) -> None:
         return
     assert path.is_file(), f"{path.name} is missing: run with UPDATE_E2E_FIXTURES=1"
     stored = json.loads(path.read_text(encoding="utf-8"))
-    assert stored == json.loads(json.dumps(content)), (
-        f"{path.name} drifted from the command's answer: run with UPDATE_E2E_FIXTURES=1 and look "
-        "at the browser tests' screenshots"
+    difference = first_difference(stored, json.loads(json.dumps(content)))
+    assert difference is None, (
+        f"{path.name} drifted from the command's answer ({difference}): run with "
+        "UPDATE_E2E_FIXTURES=1 and look at the browser tests' screenshots"
     )
 
 

@@ -324,9 +324,7 @@ const FIELD_STYLES = `
   .helper { margin: 4px 16px 0; font-size: 12px; line-height: 16px; color: var(--secondary-text-color); }
   .pickers { display: flex; flex-direction: column; gap: 8px; }
   .picker { cursor: pointer; }
-  .value, .id { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .value { font-size: 16px; line-height: 24px; color: var(--primary-text-color); }
-  .id { font-size: 12px; line-height: 16px; color: var(--secondary-text-color); }
+  .value { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 16px; line-height: 24px; color: var(--primary-text-color); }
   .toggle { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; }
   .toggle .text { flex: 1 1 auto; min-width: 0; }
   fieldset { border: 0; margin: 0; padding: 0; }
@@ -334,8 +332,7 @@ const FIELD_STYLES = `
 `;
 
 /** What a selector asks for: `picker` (an entity, an area, a device: each picked shown by its
- * name, its identifier under it, as Home Assistant's pickers show them), `number`, `select`,
- * `boolean`, else `text`. */
+ * name, as Home Assistant's pickers show them), `number`, `select`, `boolean`, else `text`. */
 const PICKERS = ["entity", "area", "device"];
 function kindOf(selector) {
   const name = Object.keys(selector ?? {})[0] ?? "text";
@@ -377,11 +374,13 @@ class Selector extends StandIn {
     });
   }
 
-  /** The name of an entity or an area Home Assistant knows, else nothing. */
+  /** How a picker names what it holds: an entity by its friendly name — without one, its
+   * object ID with spaces, as Home Assistant's frontend names it —, an area by its name. */
   nameOf(id) {
-    if (typeof id !== "string" || !id) return undefined;
+    if (typeof id !== "string" || !id) return "";
     const name = this.hass?.states?.[id]?.attributes?.friendly_name ?? this.hass?.areas?.[id]?.name;
-    return typeof name === "string" && name !== id ? name : undefined;
+    if (typeof name === "string" && name) return name;
+    return id.includes(".") ? id.slice(id.indexOf(".") + 1).replace(/_/g, " ") : id;
   }
 
   /** What a picker holds, one by one: none shows one empty picker. */
@@ -400,10 +399,9 @@ class Selector extends StandIn {
     if (kind === "picker") {
       const entries = this.picked(config);
       const boxes = (entries.length ? entries : [undefined]).map((id, index) => {
-        const name = this.nameOf(id);
         const head = index === 0 ? `<span class="label">${label}</span>` : "";
-        const under = name ? `<span class="id">${escape(id)}</span>` : "";
-        return `<div class="box picker" role="button" tabindex="0" data-index="${index}">${head}<span class="value">${escape(name ?? id ?? "")}</span>${under}</div>`;
+        const title = id ? ` title="${escape(id)}"` : "";
+        return `<div class="box picker" role="button" tabindex="0" data-index="${index}"${title}>${head}<span class="value">${escape(this.nameOf(id))}</span></div>`;
       });
       return `<div class="pickers">${boxes.join("")}</div>${helper}`;
     }
@@ -418,7 +416,14 @@ class Selector extends StandIn {
       return `<fieldset><legend class="label">${label}</legend>${options}</fieldset>${helper}`;
     }
     let control;
-    if (kind === "select") {
+    if (kind === "select" && config.custom_value) {
+      // A select that takes any value: a text field offering the options, as Home Assistant's
+      // combo box does.
+      const options = this.optionsOf(config)
+        .map((o) => `<option value="${escape(o.value)}">${escape(o.label)}</option>`)
+        .join("");
+      control = `<input type="text" list="choices"><datalist id="choices">${options}</datalist>`;
+    } else if (kind === "select") {
       const options = this.optionsOf(config)
         .map((o) => `<option value="${escape(o.value)}">${escape(o.label)}</option>`)
         .join("");

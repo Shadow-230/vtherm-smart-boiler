@@ -12,6 +12,7 @@
       {
         "id": "floor",
         "name": "Underfloor",
+        "control": "passive_fixed",
         "critical": true
       }
     ],

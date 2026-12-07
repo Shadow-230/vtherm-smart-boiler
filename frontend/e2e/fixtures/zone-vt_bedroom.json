@@ -12,6 +12,7 @@
       {
         "id": "radiators",
         "name": "Radiators",
+        "control": "unmixed_shared",
         "critical": true
       }
     ],
