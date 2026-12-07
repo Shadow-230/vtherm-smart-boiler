@@ -85,3 +85,97 @@ describe("the installation's schematic, sized to what it holds", () => {
     element.remove();
   });
 });
+
+describe("the Overview's tiles", () => {
+  const flame = {
+    entity_id: "binary_sensor.flame", state: "on", attributes: {},
+    last_changed: "2026-12-07T10:00:00Z", last_updated: "2026-12-07T10:00:00Z",
+  };
+  const shownWith = async (signals: Record<string, string>, states: Record<string, unknown>) => {
+    await import("./overview");
+    const element = document.createElement("vtherm-smart-boiler-overview") as HTMLElement & {
+      hass: unknown; installation: unknown; parts: string[]; updateComplete: Promise<boolean>;
+    };
+    element.parts = ["status"];
+    element.hass = { ...hass(), states, user: { is_admin: true } };
+    element.installation = { ...installation(0), signals };
+    await mounted(element);
+    return element;
+  };
+
+  it("fill their row at any width: as many columns as tiles, or half of them, or two", async () => {
+    const states = {
+      "binary_sensor.flame": flame,
+      "sensor.flow": { ...flame, entity_id: "sensor.flow", state: "41", attributes: { unit_of_measurement: "°C" } },
+      "sensor.return": { ...flame, entity_id: "sensor.return", state: "34", attributes: { unit_of_measurement: "°C" } },
+    };
+    const element = await shownWith({ flame: "binary_sensor.flame", flow: "sensor.flow", return: "sensor.return" }, states);
+    const root = element.shadowRoot as ShadowRoot;
+    const grid = root.querySelector(".tiles .tile-grid") as HTMLElement;
+    const tiles = grid.querySelectorAll(":scope > .tile");
+    expect(tiles.length).toBe(3);
+    // Three tiles: one row of three, two rows of two (the last one across both) on a phone.
+    const style = grid.getAttribute("style") ?? "";
+    expect(style).toContain("--tiles: 3");
+    expect(style).toContain("--half: 3");
+    expect(style).toContain("--last-half: 1");
+    expect(style).toContain("--last-two: 2");
+    // VT's thresholds below the tiles, a row of their own: never a grid item spanning the tiles'
+    // columns, which kept the empty columns of a wide screen open at the row's right.
+    expect(grid.querySelector("vtherm-smart-boiler-vt-thresholds")).toBeNull();
+    expect(root.querySelector(".tiles > vtherm-smart-boiler-vt-thresholds")).not.toBeNull();
+    const css = String((customElements.get("vtherm-smart-boiler-overview") as unknown as { styles: unknown }).styles);
+    expect(css).toMatch(/@container sb-tiles \(max-width: 959px\)/);
+    expect(css).toMatch(/@container sb-tiles \(max-width: 479px\)/);
+    const thresholds = String((customElements.get("vtherm-smart-boiler-vt-thresholds") as unknown as { styles: unknown }).styles);
+    expect(thresholds).not.toContain("grid-column");
+    element.remove();
+  });
+
+  it("span the last row's empty columns with its last tile, for five or six tiles", async () => {
+    const { tileColumns } = await import("./overview");
+    expect(tileColumns(6)).toEqual({ tiles: 6, half: 3, lastHalf: 1, lastTwo: 1 });
+    expect(tileColumns(5)).toEqual({ tiles: 5, half: 3, lastHalf: 2, lastTwo: 2 });
+    expect(tileColumns(4)).toEqual({ tiles: 4, half: 2, lastHalf: 1, lastTwo: 1 });
+    expect(tileColumns(1)).toEqual({ tiles: 1, half: 1, lastHalf: 1, lastTwo: 2 });
+  });
+});
+
+describe("VT's thresholds tile", () => {
+  it("puts each threshold's label above one line: its value, its box and Set, the value and the box one size", async () => {
+    await import("./thresholds-tile");
+    const number = (entity_id: string, state: string, attributes: Record<string, unknown>) => ({
+      entity_id, state, attributes, last_changed: "", last_updated: "",
+    });
+    const element = document.createElement("vtherm-smart-boiler-vt-thresholds") as HTMLElement & {
+      hass: unknown; installation: unknown; updateComplete: Promise<boolean>;
+    };
+    element.hass = {
+      ...hass(),
+      user: { is_admin: true },
+      states: {
+        "number.devices": number("number.devices", "1", { min: 0, max: 9, step: 1 }),
+        "number.power": number("number.power", "4.0", { min: 0, max: 100, step: 0.1, unit_of_measurement: "kW" }),
+      },
+    };
+    element.installation = { ...installation(0), vt_thresholds: { devices: "number.devices", power: "number.power" } };
+    await mounted(element);
+    const rows = [...(element.shadowRoot?.querySelectorAll(".rows > .row") ?? [])];
+    expect(rows).toHaveLength(2);
+    for (const row of rows) {
+      expect([...row.children].map((child) => child.className)).toEqual(["muted small", "line"]);
+      expect([...row.querySelectorAll(".line > *")].map((child) => child.localName + (child.className ? `.${child.className}` : ""))).toEqual([
+        "div.value", "input", "button.set",
+      ]);
+    }
+    const css = String((customElements.get("vtherm-smart-boiler-vt-thresholds") as unknown as { styles: unknown }).styles);
+    expect(css).toMatch(/\.line \{[^}]*align-items: center/);
+    // The value and its box: one height, one font size.
+    const rule = (selector: string) => new RegExp(`${selector} \\{[^}]*\\}`).exec(css)?.[0] ?? "";
+    for (const selector of ["\\.value", "input"]) {
+      expect(rule(selector)).toContain("height: var(--sb-field)");
+      expect(rule(selector)).toContain("font-size: var(--sb-field-font)");
+    }
+    element.remove();
+  });
+});
