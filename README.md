@@ -57,7 +57,9 @@ valves or heat pumps, and it sends no data outside your Home Assistant.
   where it is now, the last 24 h to replay — plus the burner, gas use, analyses, a journal of what
   the plugin decided and why, and the alarms. Nothing else to install; an administrator can change the
   curve there, after confirming. Control is switched in the plugin's settings, by an
-  administrator, and by automations.
+  administrator, and by automations. Where VT's own VTherm Dashboard is installed, the plugin
+  shows there too — its alarms, the boiler now, a Boiler tab, a widget on each thermostat and its
+  settings — with nothing to set up.
 - Every option has a cautious default and a text that says what it does and what it risks.
 
 # Use cases

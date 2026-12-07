@@ -60,6 +60,9 @@ steruje zaworami ani pompami ciepła i nie wysyła żadnych danych poza twój Ho
   teraz, ostatnie 24 h do odtworzenia — oraz palnik, zużycie gazu, analizy, dziennik tego, co
   wtyczka zdecydowała i dlaczego, i alarmy. Nic więcej do instalowania; administrator może tam zmienić krzywą, po
   potwierdzeniu. Sterowanie przełącza administrator w ustawieniach wtyczki, a także automatyzacje.
+  Tam, gdzie jest zainstalowany własny panel VT, VTherm Dashboard, wtyczka pokazuje się też w nim
+  — jej alarmy, kocioł teraz, zakładka Kocioł, widżet na każdym termostacie i jej ustawienia — i
+  niczego nie trzeba ustawiać.
 - Każda opcja ma ostrożną wartość domyślną i opis, który mówi, co robi i czym ryzykuje.
 
 # Do czego się przydaje

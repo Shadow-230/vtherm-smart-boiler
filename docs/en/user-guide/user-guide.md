@@ -62,9 +62,12 @@ the [technical documentation](../technical/technical.md).
   helper the plugin follows (see [When heating goes on and off](#43-when-heating-goes-on-and-off)).
 
 SmartPI and VT's Auto-TPI (VT's self-learning time-proportional algorithm) are optional; the
-plugin works with any VT zone algorithm.
+plugin works with any VT zone algorithm. VT's own VTherm Dashboard is optional too: where it is
+installed, the plugin shows there as well ([4.12](#412-the-boiler-page-and-cards)).
 
-**What VT's thermostats show.** Nothing from the plugin. To keep a zone algorithm from learning
+**What VT's thermostats show.** Nothing from the plugin; only in the VTherm Dashboard, each
+thermostat's overview gets the plugin's widget **This room and the boiler**, which only shows
+([4.12](#412-the-boiler-page-and-cards)). To keep a zone algorithm from learning
 while the boiler gives no heat, the plugin has one sensor, **Gives no heat** (see
 [Beside VT's zone algorithms](#411-beside-vts-zone-algorithms)).
 
@@ -1056,7 +1059,9 @@ You see the plugin's data in two ways. Both show the same data, with the same pa
 - **The plugin's cards** on a dashboard of your own: you pick the cards and their order, and give
   the dashboard its name and icon.
 
-Use both, or only one. Hiding the page leaves the cards.
+Use both, or only one. Hiding the page leaves the cards. Where VT's own VTherm Dashboard is
+installed, the plugin shows there too, with nothing to set up
+([In the VTherm Dashboard](#in-the-vtherm-dashboard)).
 
 **What is where.** The plugin's own names follow Home Assistant's language; these are the English
 ones.
@@ -1068,6 +1073,7 @@ ones.
 | Reorder or hide items in your own sidebar | your profile (bottom of the sidebar) → **Change the order and hide items from the sidebar** → **Edit**; or press and hold the sidebar's header | Home Assistant's own, for each user |
 | The cards | your dashboard → edit → **Add card** → search for "Boiler" | **Boiler: status**, **Boiler: schematic**, **Boiler: heating curve**, **Boiler: last 24 h**, **Boiler: burner modulation** |
 | A dashboard of your own | Settings → Dashboards → **Add dashboard** | the name and icon you give it |
+| The plugin in the VTherm Dashboard, where it is installed | the dashboard's Overview, its tab **Boiler**, each thermostat, and its **Configuration** | see [In the VTherm Dashboard](#in-the-vtherm-dashboard) |
 
 Everyone sees the page. Only an administrator can change anything on it, and every change asks
 for confirmation first.
@@ -1180,6 +1186,81 @@ Assistant is back: **Smart Boiler has been updated: this page is still the old v
 **Reload**. Where the plugin's answer lacks a part the page needs — a page and a plugin of
 different versions, say — the tab or card says **the answer is incomplete: the page and the plugin
 may be of different versions; reload the page** instead of failing to draw.
+
+#### In the VTherm Dashboard
+
+The **VTherm Dashboard** is Versatile Thermostat's own dashboard, an integration of its own.
+Since VT 11 it is the place where VT is set up and watched, plugins included. Where it is
+installed, the plugin shows there too. You set nothing: the plugin finds the dashboard by itself.
+If you install the dashboard later, the plugin joins it as soon as the dashboard is set up, with
+no reload of the plugin; if the dashboard was open in your browser, reload that browser page.
+Without the dashboard, nothing changes. The plugin is made for the dashboard's versions from
+0.3.0 up to 1.0 (not 1.0 itself).
+
+**On the dashboard's Overview**, in this order:
+
+- **Boiler: alarms and warnings**, first and the whole width. At the top, a summary: how many
+  alarms and warnings are on, or **Everything works as it should** in green when nothing is on,
+  needs a look or is unknown. Below it, the alarms on now, alarms above warnings. **Why?** beside
+  each unfolds what the alarm watches, why it is on, what it found, its limit, since when, and the
+  evidence the plugin kept. Alarms that cannot be judged now are named under them. Then six check
+  points: **Boiler link**, **Signals**, **Boiler fault**, **Water pressure**, **Control** and
+  **Boiler diagnosis**. A check point the plugin cannot judge shows **Not known**, never "fine".
+  The widget reads the plugin's own alarms; it adds none.
+- **Boiler now**, after VT's own central-boiler widget: whether the boiler heats, the state of
+  control, and — each where the plugin has it — the burner's modulation, the flow and return
+  water, the curve's water now, the outdoor temperature, the water pressure and hot water; at the
+  bottom, a line with the alarms and warnings.
+- **Installation**, the whole width: the same drawing as on the Boiler page.
+- **The last 24 h**, the whole width: the same chart as on the Boiler page.
+
+**The tab Boiler** in the dashboard's top bar has the Boiler page's tabs as its pages:
+**Overview** with its time range, **Burner**, **Use**, **Analyses**, **Journal**, **Status and
+alarms**, and **Settings** last. They are the page's own views, without the page's header. The
+Overview and the Burner page share one time range, as on the page. The Journal has no **Show on
+the chart** there. An administrator saves the heating curve and forgets a building value there
+as on the page, after confirming.
+
+**On each VT thermostat's overview**, the widget **This room and the boiler** shows whether the
+room calls for heat now, that VT's central boiler counts it, its circuit, whether it needs heat
+most in its circuit, how far it is below or above its setpoint, and its window: open, closed, or
+closed while the room warms back. It asks the plugin again every 30 seconds. For a room VT's
+central boiler does not count, it shows one grey line instead: the room does not call the
+boiler, and to change that, tick **Used by central boiler** in that thermostat's settings in VT.
+A room you left outside the boiler on purpose, in its circuit in the plugin's settings, says that
+instead; a parent thermostat names the thermostats it drives, which call for its room. The widget
+stays hidden for a thermostat the plugin does not know and while the plugin is not running.
+
+**The settings** are in the dashboard's **Configuration**, group **Plugins**, as **Boiler (Smart
+Boiler)**; the same opens from the tab's **Settings**. They are the plugin's own settings — the
+same fields, help and checks as in the settings window (Settings → Devices & services → **Smart
+Boiler for Versatile Thermostat** → **Configure**) — laid out to read more easily:
+
+- five groups: **Boiler and connection**, **Heating and circuits**, **Hot water**, **Safety and
+  use** and **Control**, each with its state: **OK**, **Something missing** or **Off**. In each
+  group the sections fold, each with a one-line summary;
+- a search over the settings' names and help;
+- the advanced settings behind the switch **Advanced settings**. It is the level of detail in
+  **General**: switched, it is saved with your other changes;
+- one **Save** for all your changes, which says how many sections changed, and **Discard**.
+
+The save goes through the same steps as **Save and finish** in the settings window
+([3](#3-quick-start)). Every check applies. A change that needs your confirmation asks first, and
+goes only once you confirm. A refused save saves nothing: your changes stay, and the reason shows
+at its field or section. A save reloads the plugin, as after any settings save. Control is
+switched there too, in **Control mode**, by the same rules. If the settings changed elsewhere
+meanwhile, nothing is saved: read the settings again. Where the dashboard cannot load Home
+Assistant's form fields, the settings are only shown, with where to change them.
+
+**Who sees what.** The dashboard is for administrators only. Its own frame — its menus and its
+own texts — is in English, French or German. The plugin's parts follow your profile's language
+(English and Polish; other languages show English). All the plugin's parts show whenever the
+plugin runs: the dashboard lets no one hide or reorder another integration's widgets, and the
+plugin has no setting for it.
+
+**Nothing changes in control.** The widgets and pages only show what the plugin knows. A change
+made there is the same as one made on the Boiler page or in the settings window, through the same
+checks. How the plugin controls the boiler does not change.
 
 ### 4.13 The modulation cap (removed)
 
