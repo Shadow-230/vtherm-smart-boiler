@@ -851,7 +851,16 @@
         "hot_water_on": "Heating hot water",
         "hot_water_off": "Not now",
         "control": "Control",
-        "no_alarm": "No alarm or warning"
+        "no_alarm": "No alarm or warning",
+        "group_boiler": "Boiler",
+        "group_water": "Water",
+        "group_outside": "Outdoor",
+        "group_outside_rooms": "Outdoor and rooms",
+        "group_circuits": "Circuits",
+        "rooms_calling": "Rooms calling",
+        "rooms_of": "{calling} of {total}",
+        "room_calls": "calls",
+        "no_rooms": "No room"
       }
     },
     "config": {

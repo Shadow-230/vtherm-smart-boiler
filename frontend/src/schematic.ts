@@ -550,6 +550,20 @@ export function drawSchematic(installation: Installation, mode: Mode, active: Se
   return { paths: p, circuits, hotWater };
 }
 
+/** How a circuit is fed, in words, as the drawing names it under the circuit: a thermostatic
+ * valve with its setting, another automation with what it needs, else what it is. */
+export function circuitFed(
+  c: Pick<CircuitDraw, "kind" | "setting" | "need">,
+  language: string,
+  t: (key: string, values?: Record<string, string>) => string,
+): string {
+  return c.kind === "fixed_valve" && c.setting != null
+    ? t("schematic.fixed_valve", { value: formatTemperature(c.setting, language, 0) })
+    : c.kind === "other" && c.need != null
+      ? t("schematic.other_need", { value: formatTemperature(c.need, language, 0) })
+      : t(`schematic.${c.kind}`);
+}
+
 /** The whole schematic now: the drawing, and its labels — the boiler's state, the measured
  * temperatures where their entities are picked, each circuit's name and how it is fed. The
  * circuits taking water are those the plugin names with the rooms calling ("Calling for heat",
@@ -628,12 +642,7 @@ export function schematicView(inputs: LiveInputs): Schematic {
   // five circuits (the owner, 2026-11-30: with four or five they ran into each other).
   const crowded = circuits.length >= 4;
   for (const c of circuits) {
-    const fed =
-      c.kind === "fixed_valve" && c.setting != null
-        ? t("schematic.fixed_valve", { value: formatTemperature(c.setting, language, 0) })
-        : c.kind === "other" && c.need != null
-          ? t("schematic.other_need", { value: formatTemperature(c.need, language, 0) })
-          : t(`schematic.${c.kind}`);
+    const fed = circuitFed(c, language, t);
     // Below the return pipe, where nothing is drawn: under the circuit, clear of its pipes.
     labels.push({
       kind: "text", x: c.cx, y: NAMES_Y, text: c.name, detail: fed, room: share - NAMES_GAP, minor: true,

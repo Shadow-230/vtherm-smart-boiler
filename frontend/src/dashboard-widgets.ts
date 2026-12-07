@@ -1,6 +1,6 @@
 // The plugin's widgets on the VTherm Dashboard's Overview (docs/en/development/plans/
-// plan-vtherm-dashboard.md, "The screens", VD3): the boiler's alarms and warnings, Boiler now,
-// the installation and the last 24 h. They live in the page's module, as the dashboard's views
+// plan-vtherm-dashboard.md, "The screens", VD3): the boiler's alarms and warnings, Boiler now
+// with the installation's drawing (plan-dashboard-boiler-now.md) and the last 24 h. They live in the page's module, as the dashboard's views
 // do (`dashboard-views.ts`), each defined once behind `customElements.get`. The dashboard draws
 // the card around each and hands it its props — `hass`, `narrow`, `language` … (T1,
 // `dashboard/mount.test.ts`), each of which an element must accept: a widget reads what it needs
@@ -12,15 +12,16 @@
 import { LitElement, css, html, nothing, type ReactiveController, type TemplateResult } from "lit";
 import { alarmsOf, counts, summaryOf, type AlarmNow, type AlarmsView, type CheckPoint } from "./alarms";
 import { DashboardView } from "./dashboard-views";
-import { ALARMS_WIDGET_TAG, BOILER_NOW_WIDGET_TAG, DAY_WIDGET_TAG, INSTALLATION_WIDGET_TAG, PLUGIN_ID } from "./dashboard/tags";
+import { ALARMS_WIDGET_TAG, BOILER_NOW_WIDGET_TAG, DAY_WIDGET_TAG, PLUGIN_ID } from "./dashboard/tags";
 import { errorInfo, errorText } from "./errors";
 import { formatNumber, formatTemperature, numberOf } from "./format";
 import { hotWaterShown } from "./hot-water";
-import { liveView } from "./live";
+import { liveView, type LiveInputs } from "./live";
 import { localize } from "./localize";
 import "./overview";
 import { Reconnect } from "./reconnect";
-import "./schematic-card";
+import { circuitFed, schematicView, viewBoxOf } from "./schematic";
+import { drawingSize } from "./schematic-card";
 import { DOMAIN, entityText, type Localize } from "./status";
 import { profileZone } from "./time";
 import type { HassEntity, HomeAssistant, Installation } from "./types";
@@ -29,6 +30,10 @@ import { factLabel, factValue, momentLabel, splitFacts, type WhyWords } from "./
 
 const FLAME_PATH =
   "M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2.2 1-3.6 2.2-4.8.3 1.6 1 2.6 2 3.1C11 9 11.3 6 12 3z";
+
+/** The schematic names its circuits on the drawing only in a card wider than 480 px
+ * (`schematic-card.ts`): Boiler now's drawing column is at least this wide beside the groups. */
+const NAMED_DRAWING_PX = 500;
 
 /** Asked again at least this often while the dashboard hands a new `hass`: the pressure and the
  * verdict change without an alarm's state changing. */
@@ -556,11 +561,52 @@ class WidgetView extends DashboardView {
   `;
 }
 
-/** Boiler now, the whole width after VT's central-boiler power and as tall as what it shows:
- * whether the boiler heats, control's state and the alarms' count on the left; the burner, the
- * water, the curve's water now, outdoors, the pressure and hot water in one line beside them —
- * under them on a phone. The overview's own status and tiles (`live.ts`), so the widget and the
- * page say the same. */
+/** A circuit as Boiler now names it: its name, how it is fed, whether it takes the heating water
+ * now, and its rooms, each once, with whether it calls (`null`: not known). */
+export interface CircuitNow {
+  id: string;
+  name: string;
+  fed: string;
+  active: boolean;
+  rooms: { name: string; calls: boolean | null }[];
+}
+
+/** The circuits now, in the settings' order: the drawing's own (`schematicView`) — its names,
+ * the circuits taking water —, each with its rooms by the names the plugin gives them (one a
+ * parent drives once, under the parent's name) and, where the plugin lists the thermostats
+ * calling, which call. */
+export function circuitsNow(inputs: LiveInputs): CircuitNow[] {
+  const { installation, states, language, t } = inputs;
+  const calling = states[installation.entities.demand_count ?? ""]?.attributes.calling_zones;
+  const callingZones = Array.isArray(calling) ? new Set(calling.filter((z): z is string => typeof z === "string")) : null;
+  const names = installation.room_names ?? {};
+  return schematicView(inputs).circuits.map((drawn) => {
+    const zones = installation.circuits.find((c) => c.id === drawn.id)?.zones ?? [];
+    const rooms = new Map<string, boolean | null>();
+    for (const zone of zones) {
+      const name = names[zone.entity_id] ?? zone.entity_id;
+      const calls = callingZones ? callingZones.has(zone.entity_id) : null;
+      const before = rooms.get(name);
+      rooms.set(name, before === true || calls === true ? true : (calls ?? before ?? null));
+    }
+    return {
+      id: drawn.id,
+      name: drawn.name,
+      fed: circuitFed(drawn, language, t),
+      active: drawn.active,
+      rooms: [...rooms].map(([name, calls]) => ({ name, calls })),
+    };
+  });
+}
+
+/** Boiler now, the whole width after VT's central-boiler power, as tall as what it shows: the
+ * installation's drawing on the left (the page's own schematic, compact, without its heading),
+ * and beside it what the boiler does now in four groups — the boiler (whether it heats, control's
+ * state, the burner, the curve's water now, the alarms' count), the water (flow, return, pressure,
+ * hot water), outdoors and the rooms calling, and the circuits with their rooms. One card for
+ * both, so no value shows twice and a wide screen is not left empty (the owner, 2026-12-07,
+ * option 1); on a phone the groups go under the drawing. The overview's own status and tiles
+ * (`live.ts`), so the widget and the page say the same. */
 export class DashboardBoilerNow extends WidgetView {
   private readonly feed = new AlarmsFeed(this);
 
@@ -578,9 +624,9 @@ export class DashboardBoilerNow extends WidgetView {
     return id ? this.hass?.states[id] : undefined;
   }
 
-  /** The values shown, each only where its entity is picked; "—" where it is not known. */
-  private values(installation: Installation, tiles: ReturnType<typeof liveView>["tiles"]): [string, string, string][] {
-    const t = (key: string) => this.t(key);
+  /** The values shown, by key, each only where its entity is picked; "—" where it is not known. */
+  private values(installation: Installation, tiles: ReturnType<typeof liveView>["tiles"]): Map<string, [string, string]> {
+    const t = (key: string, values?: Record<string, string>) => this.t(key, values);
     const lang = this.userLanguage;
     const tile = (key: string) => tiles.find((found) => found.key === key)?.value;
     const signals = installation.signals;
@@ -589,12 +635,11 @@ export class DashboardBoilerNow extends WidgetView {
       const value = numberOf(this.entity(signals.modulation)?.state);
       rows.push(["modulation", t("dashboard.widget.boiler_now.modulation"), value == null ? "—" : `${formatNumber(value, lang, 0)} %`]);
     }
-    rows.push(["flow", t("tiles.flow"), tile("flow")], ["return", t("tiles.return"), tile("return")]);
     const curve = installation.entities.curve_water_now;
     if (curve) {
       rows.push(["curve", t("dashboard.widget.boiler_now.curve"), formatTemperature(entityCelsius(this.entity(curve)), lang)]);
     }
-    rows.push(["outdoor", t("tiles.outdoor"), tile("outdoor")]);
+    rows.push(["flow", t("tiles.flow"), tile("flow")], ["return", t("tiles.return"), tile("return")]);
     if (signals.pressure) rows.push(["pressure", t("dashboard.widget.boiler_now.pressure"), this.pressure(signals.pressure)]);
     if (signals.dhw_active && hotWaterShown(installation)) {
       const state = this.entity(signals.dhw_active)?.state;
@@ -606,7 +651,22 @@ export class DashboardBoilerNow extends WidgetView {
             : "—";
       rows.push(["hot_water", t("dashboard.widget.boiler_now.hot_water"), text]);
     }
-    return rows.filter((row): row is [string, string, string] => row[2] !== undefined);
+    rows.push(["outdoor", t("tiles.outdoor"), tile("outdoor")]);
+    const rooms = tile("rooms");
+    if (rooms !== undefined) {
+      // How many call of how many the plugin counts — each room once, by its name.
+      const total = new Set(
+        installation.circuits.flatMap((c) => c.zones.map((z) => installation.room_names?.[z.entity_id] ?? z.entity_id)),
+      ).size;
+      const value =
+        rooms === "—" || !total
+          ? rooms
+          : t("dashboard.widget.boiler_now.rooms_of", { calling: rooms, total: formatNumber(total, lang, 0) });
+      rows.push(["rooms", t("dashboard.widget.boiler_now.rooms_calling"), value]);
+    }
+    const out = new Map<string, [string, string]>();
+    for (const [key, label, value] of rows) if (value !== undefined) out.set(key, [label, value]);
+    return out;
   }
 
   /** The pressure as Home Assistant shows the user's own entity, in its own unit. */
@@ -633,144 +693,269 @@ export class DashboardBoilerNow extends WidgetView {
     </p>`;
   }
 
+  /** Label-and-value pairs of the keys given, in that order, those shown only. */
+  private pairs(values: Map<string, [string, string]>, keys: string[]): TemplateResult | typeof nothing {
+    const shown = keys.filter((key) => values.has(key));
+    if (!shown.length) return nothing;
+    return html`<dl class="pairs">
+      ${shown.map((key) => {
+        const [label, value] = values.get(key) as [string, string];
+        return html`<div class="pair" data-key=${key}>
+          <dt class="muted small">${label}</dt>
+          <dd>${value}</dd>
+        </div>`;
+      })}
+    </dl>`;
+  }
+
+  private circuitsGroup(circuits: CircuitNow[]): TemplateResult | typeof nothing {
+    if (!circuits.length) return nothing;
+    return html`<section class="group circuits" data-group="circuits">
+      <h4>${this.t("dashboard.widget.boiler_now.group_circuits")}</h4>
+      <ul class="circuit-list">
+        ${circuits.map(
+          (circuit) => html`<li class="circuit ${circuit.active ? "on" : ""}" data-circuit=${circuit.id}>
+            <div class="circuit-head">
+              <strong>${circuit.name}</strong>
+              <span class="pill ${circuit.active ? "on" : ""}"
+                >${this.t(circuit.active ? "schematic.takes_heat" : "schematic.no_heat")}</span
+              >
+            </div>
+            <div class="muted small">${circuit.fed}</div>
+            <ul class="rooms">
+              ${circuit.rooms.length
+                ? circuit.rooms.map(
+                    (room) => html`<li class=${room.calls ? "calls" : ""}>
+                      ${room.calls ? html`<span class="dot" aria-hidden="true"></span>` : nothing}${room.name}${room.calls
+                        ? html`<span class="calls-word"> · ${this.t("dashboard.widget.boiler_now.room_calls")}</span>`
+                        : nothing}
+                    </li>`,
+                  )
+                : html`<li class="muted">${this.t("dashboard.widget.boiler_now.no_rooms")}</li>`}
+            </ul>
+          </li>`,
+        )}
+      </ul>
+    </section>`;
+  }
+
   protected content(installation: Installation) {
     const hass = this.hass as HomeAssistant;
-    const { status, tiles } = liveView({
+    const inputs: LiveInputs = {
       installation,
       states: hass.states,
       language: this.userLanguage,
       t: (key, values) => this.t(key, values),
       stateText: (entity) => hass.formatEntityState?.(entity) ?? entity.state,
-    });
+    };
+    const { status, tiles } = liveView(inputs);
+    const values = this.values(installation, tiles);
+    // The drawing's column: at least as wide as the schematic needs to name its circuits on the
+    // drawing (above its 480-px narrow card), at most its compact size.
+    const column = Math.max(NAMED_DRAWING_PX, Math.ceil(drawingSize(viewBoxOf(installation), true).width));
     return html`
       <h3>${this.t("dashboard.widget.boiler_now.title")}</h3>
-      <div class="now">
-        <div class="state">
-          <div class="status">
-            <span class="flame ${status.heat}" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><path d=${FLAME_PATH}></path></svg>
-            </span>
-            <span class="words">
-              <strong>${this.t(`status.heat_${status.heat}`)}</strong>
-              <span class="muted small">${this.t("dashboard.widget.boiler_now.control")}: ${status.title}</span>
-            </span>
-          </div>
-          ${this.alarmsLine()}
+      <div class="now" style=${`--sb-drawing: ${column}px`}>
+        <div class="drawing">
+          <vtherm-smart-boiler-schematic plain compact bare .hass=${hass} .installation=${installation}></vtherm-smart-boiler-schematic>
         </div>
-        <dl class="values">
-          ${this.values(installation, tiles).map(
-            ([key, label, value]) => html`<div class="value-row" data-key=${key}>
-              <dt class="muted small">${label}</dt>
-              <dd>${value}</dd>
-            </div>`,
-          )}
-        </dl>
+        <div class="facts">
+          <div class="groups">
+          <section class="group" data-group="boiler">
+            <h4>${this.t("dashboard.widget.boiler_now.group_boiler")}</h4>
+            <div class="status">
+              <span class="flame ${status.heat}" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d=${FLAME_PATH}></path></svg>
+              </span>
+              <span class="words">
+                <strong>${this.t(`status.heat_${status.heat}`)}</strong>
+                <span class="muted small">${this.t("dashboard.widget.boiler_now.control")}: ${status.title}</span>
+              </span>
+            </div>
+            ${this.pairs(values, ["modulation", "curve"])} ${this.alarmsLine()}
+          </section>
+          <section class="group" data-group="water">
+            <h4>${this.t("dashboard.widget.boiler_now.group_water")}</h4>
+            ${this.pairs(values, ["flow", "return", "pressure", "hot_water"])}
+          </section>
+          <section class="group" data-group="outside">
+            <h4>${this.t(values.has("rooms") ? "dashboard.widget.boiler_now.group_outside_rooms" : "dashboard.widget.boiler_now.group_outside")}</h4>
+            ${this.pairs(values, ["outdoor", "rooms"])}
+          </section>
+          </div>
+          ${this.circuitsGroup(circuitsNow(inputs))}
+        </div>
       </div>
     `;
   }
 
   static styles = css`
     ${WidgetView.styles}
-    /* The state and the values side by side; the values under the state where the two do not fit
-       (a phone). */
+    :host {
+      container: sb-now / inline-size;
+    }
+    /* The drawing above the groups; side by side where both fit (a desktop). */
+    .now {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 20px 32px;
+      align-items: start;
+    }
+    @container sb-now (min-width: 960px) {
       .now {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 12px 32px;
+        grid-template-columns: minmax(0, var(--sb-drawing, 500px)) minmax(0, 1fr);
       }
-      .state {
-        flex: 0 1 auto;
-        min-width: 0;
-      }
-      .status {
-        display: flex;
-        align-items: center;
-        gap: 12px;
-      }
-      .words {
-        display: flex;
-        flex-direction: column;
-        min-width: 0;
-      }
-      .flame {
-        flex: none;
-        display: grid;
-        place-items: center;
-        width: 40px;
-        height: 40px;
-        border-radius: 50%;
-        color: var(--disabled-color, var(--secondary-text-color, #727272));
-      }
-      .flame.called,
-      .flame.burning {
-        color: var(--state-climate-heat-color, #ff8100);
-      }
-      .flame svg {
-        width: 26px;
-        height: 26px;
-        fill: none;
-        stroke: currentColor;
-        stroke-width: 2;
-        stroke-linejoin: round;
-      }
-      .flame.burning svg {
-        fill: currentColor;
-      }
-      /* One line where there is room; a label on two lines keeps its value on the line of the
-         others. */
-      .values {
-        flex: 1 1 480px;
-        min-width: 0;
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
-        align-items: end;
-        gap: 8px 12px;
-        margin: 0;
-      }
-      .value-row {
-        min-width: 0;
-        overflow-wrap: anywhere;
-      }
-      dd {
-        margin: 0;
-        font-size: 18px;
-        font-weight: 600;
-        font-variant-numeric: tabular-nums;
-      }
-      /* Under the flame and the words: its mark centred under the flame, its words in line with
-         the state's. */
-      .alarms-line {
-        display: flex;
-        align-items: center;
-        gap: 22px;
-        margin: 8px 0 0;
-        padding-inline-start: 10px;
-      }
-      .alarms-line.alarm {
-        color: var(--error-color, #db4437);
-      }
-      .alarms-line.warning {
-        color: var(--warning-color, #ffa600);
-      }
+    }
+    .drawing {
+      min-width: 0;
+    }
+    /* The three groups share the width (as many a row as fit, none left empty), the circuits
+       under them. */
+    .facts {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      min-width: 0;
+    }
+    .groups {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+      gap: 20px 32px;
+    }
+    .group {
+      min-width: 0;
+    }
+    h4 {
+      margin: 0 0 10px;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--secondary-text-color);
+    }
+    .status {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 10px;
+    }
+    .words {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    .flame {
+      flex: none;
+      display: grid;
+      place-items: center;
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      color: var(--disabled-color, var(--secondary-text-color, #727272));
+    }
+    .flame.called,
+    .flame.burning {
+      color: var(--state-climate-heat-color, #ff8100);
+    }
+    .flame svg {
+      width: 26px;
+      height: 26px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2;
+      stroke-linejoin: round;
+    }
+    .flame.burning svg {
+      fill: currentColor;
+    }
+    /* Two pairs a row; a value keeps its unit on its line. */
+    .pairs {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px 16px;
+      margin: 0;
+    }
+    .pair {
+      min-width: 0;
+    }
+    dd {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    /* Under the flame and the words: its mark centred under the flame, its words in line with
+       the state's. */
+    .alarms-line {
+      display: flex;
+      align-items: center;
+      gap: 22px;
+      margin: 10px 0 0;
+      padding-inline-start: 10px;
+    }
+    .alarms-line.alarm {
+      color: var(--error-color, #db4437);
+    }
+    .alarms-line.warning {
+      color: var(--warning-color, #ffa600);
+    }
+    .circuit-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+      gap: 10px;
+    }
+    .circuit {
+      border: 1px solid var(--divider-color, rgba(0, 0, 0, 0.12));
+      border-radius: 10px;
+      padding: 10px 12px;
+      min-width: 0;
+      overflow-wrap: anywhere;
+    }
+    .circuit-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 4px 8px;
+    }
+    .pill {
+      font-size: 12px;
+      padding: 1px 8px;
+      border-radius: 10px;
+      background: color-mix(in srgb, var(--secondary-text-color, #727272) 16%, transparent);
+      color: var(--secondary-text-color);
+    }
+    .pill.on {
+      background: color-mix(in srgb, var(--state-climate-heat-color, #ff8100) 18%, transparent);
+      color: var(--state-climate-heat-color, #ff8100);
+    }
+    .rooms {
+      list-style: none;
+      margin: 6px 0 0;
+      padding: 0;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 2px 14px;
+      font-size: 14px;
+    }
+    .rooms li.calls {
+      color: var(--state-climate-heat-color, #ff8100);
+    }
+    .dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: currentColor;
+      margin-inline-end: 6px;
+      vertical-align: 1px;
+    }
   `;
-}
-
-/** The installation, the whole width: the page's own schematic, without its box, in its compact
- * variant for a widget (U4). */
-export class DashboardInstallation extends WidgetView {
-  protected waitingHeading(): string {
-    return this.t("schematic.title");
-  }
-
-  protected content(installation: Installation) {
-    return html`<vtherm-smart-boiler-schematic
-      plain
-      compact
-      .hass=${this.hass}
-      .installation=${installation}
-    ></vtherm-smart-boiler-schematic>`;
-  }
 }
 
 /** The last 24 h, the whole width: the page's own day, read from the recorder as the overview
@@ -793,7 +978,6 @@ export class DashboardDay extends WidgetView {
 const ELEMENTS: [string, CustomElementConstructor][] = [
   [ALARMS_WIDGET_TAG, DashboardAlarms],
   [BOILER_NOW_WIDGET_TAG, DashboardBoilerNow],
-  [INSTALLATION_WIDGET_TAG, DashboardInstallation],
   [DAY_WIDGET_TAG, DashboardDay],
 ];
 for (const [tag, element] of ELEMENTS) {
