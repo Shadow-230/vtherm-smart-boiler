@@ -7,7 +7,7 @@
 # downloaded on the developer's machine). SmartPI only for the test bench's deploy, whose zones run
 # it: the plugin reads nothing of SmartPI and no test loads it (I12.9). Coverage counts branches,
 # and every module keeps its own floor (P-35). The canaries (newest vtherm_api; newest VT and
-# SmartPI releases) are early warnings of a change upstream, not of ours: they run on demand and on
+# SmartPI releases; newest VTherm Dashboard SDK, VD7) are early warnings of a change upstream, not of ours: they run on demand and on
 # pull requests into qas and main, not on every pull request (PB-85). GitHub runs a schedule only
 # from the default branch, main, which holds no workflow until a release: so the canaries are
 # started by hand on dev, weekly and before every pull request into qas (the user's decision,
@@ -290,6 +290,37 @@ jobs:
           mkdir -p .tmp
           python -m pytest -q -n auto -p no:homeassistant --disable-socket --allow-unix-socket tests/core
           python -m pytest -q -n auto --ignore=tests/core
+
+  # VD7 (plan-vtherm-dashboard.md): the newest VTherm Dashboard SDK, beside the pinned one — a
+  # failure here is a finding: the dashboard's plugin API changed under the plugin. The build is
+  # not compared with the committed bundle, which the pinned SDK makes.
+  latest-dashboard-sdk:
+    name: Early warning – newest VTherm Dashboard SDK
+    if: >-
+      github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request' && (github.base_ref == 'qas' || github.base_ref == 'main'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.22.3
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Packages, as the lock file pins them
+        run: npm ci
+      - name: The newest VTherm Dashboard SDK
+        run: |
+          npm install --no-save @vtherm/dashboard-sdk@latest
+          npm ls @vtherm/dashboard-sdk
+      - name: Tests
+        run: npm test
+      - name: Build
+        run: npm run build
 
   # PB-85: the newest VT and SmartPI releases (and the newest vtherm_api VT runs with) — a
   # failure here is a finding: VT changed under the plugin, not a broken change of ours. SmartPI

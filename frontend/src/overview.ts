@@ -1,9 +1,11 @@
 // The overview (docs/en/development/plans/plan-0.2-i10.md, I10.3): the status with its reasons
-// and whether control is on, the tiles — VT's thresholds among them (I14.12) —, the schematic,
-// then the curve in a row of its own (the owner, 2026-12-06), the burner's modulation, and the last 24 h, whose scrubber shows any moment of
-// the day in every part above. I18.3: on the page, the modulation and the chart follow the page's
-// time range, picked just above them — under the schematic and the curve, so it plainly governs
-// both (the owner, 2026-12-05); a card on a dashboard keeps the last 24 h.
+// and whether control is on, the tiles — VT's thresholds among them (I14.12) —, the installation
+// right under them, hot water where shown, then the curve in a row of its own (the owner,
+// 2026-12-06), the burner's modulation, and the last 24 h, whose scrubber shows any moment of
+// the day in every part above. The status card keeps its own part: the status, the tiles and hot
+// water. I18.3: on the page, the modulation and the chart follow the page's time range, picked
+// just above them — under the installation and the curve, so it plainly governs both (the owner,
+// 2026-12-05); a card on a dashboard keeps the last 24 h.
 // Control is switched in the plugin's settings, by an administrator (plan-0.2-i11.md, the user's
 // decisions of 2026-11-22): the page shows its state and leads an administrator there. The rooms are VT's: the page counts them and leads an
 // administrator to VT's page (plan-0.2-i12.md, decision 6).
@@ -57,6 +59,7 @@ export class SmartBoilerOverview extends LitElement {
     parts: { attribute: false },
     range: { attribute: false },
     picker: { attribute: false },
+    plain: { type: Boolean },
     history: { state: true },
     historyStatus: { state: true },
     at: { state: true },
@@ -71,6 +74,9 @@ export class SmartBoilerOverview extends LitElement {
   declare range: Range;
   /** I18.3: the range's picker above the modulation and the chart — on the page, not on a card. */
   declare picker: boolean;
+  /** VD3: inside a widget of the VTherm Dashboard, which draws the card itself: the schematic
+   * and the day without their box. */
+  declare plain: boolean;
   declare history: History | null;
   declare historyStatus: string;
   /** The moment shown: `null` for now. */
@@ -98,6 +104,7 @@ export class SmartBoilerOverview extends LitElement {
     this.texts = null;
     this.range = DEFAULT_RANGE;
     this.picker = false;
+    this.plain = false;
   }
 
   protected willUpdate(changed: PropertyValues<this>): void {
@@ -275,9 +282,14 @@ export class SmartBoilerOverview extends LitElement {
       ${part("status") ? this.statusPart(status, control, tiles, replay, canChange, hint) : nothing}
       ${schematic
         ? html`<div class="row single">
-            <vtherm-smart-boiler-schematic .hass=${shown} .installation=${this.installation}></vtherm-smart-boiler-schematic>
+            <vtherm-smart-boiler-schematic
+              ?plain=${this.plain}
+              .hass=${shown}
+              .installation=${this.installation}
+            ></vtherm-smart-boiler-schematic>
           </div>`
         : nothing}
+      ${part("status") ? this.hotWaterPart(replay) : nothing}
       ${curve
         ? html`<div class="row single">
             <vtherm-smart-boiler-curve .hass=${shown} .installation=${this.installation}></vtherm-smart-boiler-curve>
@@ -301,6 +313,7 @@ export class SmartBoilerOverview extends LitElement {
         : nothing}
       ${part("timeline")
         ? html`<vtherm-smart-boiler-timeline
+            ?plain=${this.plain}
             .hass=${this.hass}
             .installation=${this.installation}
             .history=${this.history}
@@ -389,15 +402,20 @@ export class SmartBoilerOverview extends LitElement {
             ></vtherm-smart-boiler-vt-thresholds>
           </section>`
         : nothing}
-      ${this.installation && hotWaterShown(this.installation)
-        ? html`<vtherm-smart-boiler-hot-water
-            .hass=${this.hass}
-            .states=${this.shown()?.states}
-            .installation=${this.installation}
-            .replay=${replay}
-          ></vtherm-smart-boiler-hot-water>`
-        : nothing}
     `;
+  }
+
+  /** Hot water, where the boiler heats it and something of it is picked: part of the status
+   * card; on the page, under the installation (the owner, 2026-12-06). */
+  private hotWaterPart(replay: boolean) {
+    return this.installation && hotWaterShown(this.installation)
+      ? html`<vtherm-smart-boiler-hot-water
+          .hass=${this.hass}
+          .states=${this.shown()?.states}
+          .installation=${this.installation}
+          .replay=${replay}
+        ></vtherm-smart-boiler-hot-water>`
+      : nothing;
   }
 
   static styles = css`

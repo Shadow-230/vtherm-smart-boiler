@@ -25,7 +25,9 @@ is loaded (its integrations and config entries), and its entity registry — whe
 entities at all (the first installation's reload repair, ``vt_climates_registered``) and an
 entity's area (a circuit's area shortcut, ``rooms_in_area``) and the entities of VT's central
 boiler's two thresholds, suggested in the settings for the Boiler page (I14.12,
-``vt_threshold_entities``). Their states are read — the one exception to "VT's data only through
+``vt_threshold_entities``), and the climate entity of one of VT's config entries, by which the
+VTherm Dashboard names a thermostat (``plan-vtherm-dashboard.md`` VD5, ``thermostat_of_entry``).
+The thresholds' states are read — the one exception to "VT's data only through
 ``vtherm_api``" (the owner's, 2026-12-01, ``plan-0.2-i16.md`` decision 6: ``vtherm_api`` 0.13.1
 has neither) — for the analyses and the advice only, never for control: the zones that cannot
 call the boiler by themselves (I16.3, ``read_vt_thresholds``, ``VThermLink.zone_loads``).
@@ -357,6 +359,31 @@ def rooms_in_area(hass: HomeAssistant, area_id: str) -> list[str]:
         if area == area_id:
             found.append(room)
     return found
+
+
+class ThermostatRole(StrEnum):
+    """What one of VT's thermostats is to the plugin now (``plan-vtherm-dashboard.md``, VD5)."""
+
+    ROOM = "room"  # VT's central boiler counts it: one of the plugin's rooms (I12.11)
+    OUTSIDE = "outside"  # VT holds it, and its central boiler does not count it
+    PARENT = "parent"  # over other VT thermostats, which VT's central boiler counts (I14.8)
+    UNKNOWN = "unknown"  # VT holds no thermostat for it now, or it is none of VT's
+
+
+def thermostat_of_entry(hass: HomeAssistant, vt_entry_id: str) -> str | None:
+    """VD5: the climate entity of one of VT's config entries — a thermostat's; the VTherm
+    Dashboard names a thermostat by its entry — from Home Assistant's entity registry, Home
+    Assistant's own information (gap 19). ``None`` for VT's central configuration, which has no
+    climate, for another integration's entry, and for an entry Home Assistant does not know."""
+    registry = er.async_get(hass)
+    return next(
+        (
+            found.entity_id
+            for found in er.async_entries_for_config_entry(registry, vt_entry_id)
+            if found.domain == "climate" and found.platform == VT_DOMAIN
+        ),
+        None,
+    )
 
 
 def vt_climates_registered(hass: HomeAssistant) -> bool:
@@ -968,10 +995,33 @@ class VThermLink:
                 del self._known[entity_id]
         return sorted(self._known)
 
+    def thermostats(self) -> list[str]:
+        """``plan-mcp.md``, M2: each of VT's thermostats the plugin knows now — the rooms
+        (``rooms``) and every other VT holds: a parent over other thermostats, one its central
+        boiler does not count —, by entity, each once, sorted."""
+        return sorted(set(self.rooms()) | set(_marked(self._hass)))
+
     def not_counted(self, outside: Iterable[str] = ()) -> list[str]:
         """The thermostats VT holds now that its central boiler does not count, but parents
         and those ``outside`` the boiler on purpose (I14.8)."""
         return not_counted(self._hass, outside)
+
+    def role(self, entity_id: str) -> ThermostatRole:
+        """VD5: what one of VT's thermostats is to the plugin now — one of its rooms (``rooms``:
+        one it knew while VT reloads it too), a parent over other VT thermostats that VT's central
+        boiler does not count (I14.8: it counts the children), one VT holds whose central boiler
+        does not count it, or not known."""
+        if entity_id in self.rooms():
+            return ThermostatRole.ROOM
+        if entity_id in parents(self._hass):
+            return ThermostatRole.PARENT
+        if entity_id in _marked(self._hass):
+            return ThermostatRole.OUTSIDE
+        return ThermostatRole.UNKNOWN
+
+    def children(self, entity_id: str) -> list[str]:
+        """I14.8: the VT thermostats a parent drives, by entity; none for any other."""
+        return list(parents(self._hass).get(entity_id, ()))
 
     def zones(self) -> list[ZoneState]:
         """Each room as its thermostat gives it now."""

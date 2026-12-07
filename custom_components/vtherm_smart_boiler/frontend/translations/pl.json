@@ -688,7 +688,6 @@
     "paused_by": "„Za chłodna woda” wstrzymana przez okno w",
     "humidity_rose": "Wilgotność szybko wzrosła — może to gotowanie, kąpiel, suszenie lub wietrzenie — w",
     "rule_humidity_rise": "Wilgotność wskazana, gdy w ciągu godziny wzrośnie o więcej niż",
-
     "quiet_thermometers": "Termometr bez odczytu dłużej niż opóźnienie bezpieczeństwa VT w",
     "rule_run": "Ocena po paleniu przez",
     "rule_rise": "Pokój, który się nagrzewa, zyskuje co najmniej",
@@ -709,7 +708,6 @@
     "over": "W ciągu",
     "since": "Woła od",
     "quiet": "Termometr milczy już",
-
     "last_measured": "Bez odczytu przez",
     "status": "Stan",
     "status_short_not_warming": "za zimno, nie nagrzewa się",
@@ -783,5 +781,130 @@
     "modulation": "Modulacja",
     "after": "Po ciepłej wodzie o",
     "starts_cut": "Wcześniejsze starty, niepokazane: {count}"
+  },
+  "dashboard": {
+    "tab": {
+      "title": "Kocioł",
+      "overview": "Przegląd",
+      "burner": "Palnik",
+      "use": "Zużycie",
+      "analyses": "Analizy",
+      "journal": "Dziennik",
+      "status": "Stan i alarmy",
+      "settings": "Ustawienia"
+    },
+    "widget": {
+      "room": {
+        "title": "Ten pokój i kocioł",
+        "calling": "Woła o ciepło teraz",
+        "counted": "Liczony przez kocioł centralny VT",
+        "circuit": "Obieg",
+        "critical": "Najbardziej potrzebuje ciepła w obiegu",
+        "below": "Poniżej nastawy o",
+        "above": "Powyżej nastawy o",
+        "window": "Okno",
+        "window_open": "Otwarte",
+        "window_closed": "Zamknięte",
+        "window_warming_back": "Zamknięte, pokój się dogrzewa",
+        "yes": "Tak",
+        "no": "Nie",
+        "unavailable": "niedostępne",
+        "outside": "Ten pokój nie wzywa kotła: kocioł centralny VT go nie liczy. Aby to zmienić, zaznacz „Używane przez kocioł centralny” w ustawieniach tego termostatu w Versatile Thermostat (w panelu VTherm po angielsku: „Used by central boiler”).",
+        "outside_on_purpose": "Ten pokój nie wzywa kotła: celowo zostawiono go poza kotłem, w jego obiegu w ustawieniach Smart Boiler.",
+        "parent": "Ten termostat sam nie wzywa kotła: za ten pokój wołają termostaty, którymi steruje ({names})."
+      },
+      "alarms": {
+        "title": "Kocioł: alarmy i ostrzeżenia",
+        "summary_well": "Wszystko działa jak należy",
+        "summary_counts": "Alarmy: {alarms} · Ostrzeżenia: {warnings}",
+        "summary_attention": "Brak alarmów i ostrzeżeń — jeden z punktów kontrolnych wymaga uwagi",
+        "summary_unknown": "Brak alarmów i ostrzeżeń — części nie da się teraz sprawdzić",
+        "why": "Dlaczego?",
+        "why_none": "Wtyczka nie przechowuje dla niego więcej szczegółów.",
+        "since": "Trwa od {time}",
+        "unknown_alarms": "Nie da się teraz ocenić: {names}",
+        "checks": "Punkty kontrolne",
+        "check_link": "Łączność z kotłem",
+        "check_signals": "Sygnały",
+        "check_boiler_fault": "Usterka kotła",
+        "check_pressure": "Ciśnienie wody",
+        "check_control": "Sterowanie",
+        "check_verdict": "Diagnoza kotła",
+        "link_ok": "Jest",
+        "link_lost": "Utracona",
+        "signals_ok": "Wszystkie zgłaszane i aktualne",
+        "boiler_fault_ok": "Kocioł nie zgłasza usterki",
+        "not_set_up": "Nie skonfigurowano",
+        "state_ok": "w porządku",
+        "state_problem": "wymaga uwagi",
+        "state_unknown": "nieznane",
+        "state_off": "wyłączone",
+        "state_not_set_up": "nie skonfigurowano"
+      },
+      "boiler_now": {
+        "title": "Kocioł teraz",
+        "modulation": "Modulacja palnika",
+        "curve": "Woda z krzywej teraz",
+        "pressure": "Ciśnienie wody",
+        "hot_water": "Ciepła woda",
+        "hot_water_on": "Grzeje ciepłą wodę",
+        "hot_water_off": "Nie teraz",
+        "control": "Sterowanie",
+        "no_alarm": "Brak alarmów i ostrzeżeń"
+      }
+    },
+    "config": {
+      "title": "Kocioł (Smart Boiler)",
+      "group": "Wtyczki"
+    }
+  },
+  "settings": {
+    "loading": "Odczytuję ustawienia…",
+    "error": "Nie udało się odczytać ustawień: {message}",
+    "not_configured": "Smart Boiler nie jest skonfigurowany: dodaj go w Ustawienia → Urządzenia i usługi.",
+    "no_controls": "Nie udało się tu wczytać pól formularza Home Assistanta, więc ustawienia są tylko pokazane. Zmień je w Home Assistancie: Ustawienia → Urządzenia i usługi → Smart Boiler → Konfiguruj.",
+    "search": "Szukaj w ustawieniach",
+    "no_match": "Żadne ustawienie nie pasuje do „{query}”.",
+    "advanced": "Ustawienia zaawansowane",
+    "advanced_help": "Pokazuje wszystkie ustawienia, jak poziom szczegółów „Zaawansowany” w sekcji Ogólne. Zapisuje się razem z innymi zmianami.",
+    "hidden_advanced": "Część ukrytych ustawień zaawansowanych jest aktywna: nadal działają.",
+    "groups": {
+      "boiler": "Kocioł i połączenie",
+      "heating": "Ogrzewanie i obiegi",
+      "hot_water": "Ciepła woda",
+      "safety": "Bezpieczeństwo i zużycie",
+      "control": "Sterowanie",
+      "other": "Inne ustawienia"
+    },
+    "state": {
+      "ok": "W porządku",
+      "missing": "Czegoś brakuje",
+      "off": "Wyłączone"
+    },
+    "missing_count": "Brakuje: {count}",
+    "changed": "Zmienione",
+    "nothing_set": "Nic nie ustawiono",
+    "asks_nothing": "Tu nie ma czego ustawiać: decyduje połączenie.",
+    "on": "wł.",
+    "off": "wył.",
+    "changed_sections": "Zmienione sekcje: {count} ({names})",
+    "save": "Zapisz",
+    "discard": "Odrzuć",
+    "saved": "Zapisano. Smart Boiler uruchamia się ponownie z nowymi ustawieniami.",
+    "stop": {
+      "errors": "Nie zapisano: popraw to, co zaznaczono w „{item}”.",
+      "warning": "Jeszcze nie zapisano: „{item}” ostrzega przed Twoją odpowiedzią. Zostaw ją, by mimo to zapisać.",
+      "more": "Jeszcze nie zapisano: w „{item}” jest więcej do odpowiedzenia. Sprawdź i zapisz ponownie.",
+      "confirm": "Jeszcze nie zapisano: najpierw potwierdź poniżej.",
+      "refused": "Nie zapisano.",
+      "not_offered": "Nie zapisano: „{item}” po Twoich innych zmianach już nie obowiązuje. Odrzuć zmiany tej sekcji, by zapisać resztę.",
+      "aborted": "Nie zapisano: {text}",
+      "not_saved": "Niczego nie zapisano."
+    },
+    "keep": "Zostaw moją odpowiedź i zapisz",
+    "confirm": "Potwierdź i zapisz",
+    "cancel": "Anuluj",
+    "discard_item": "Odrzuć zmiany tej sekcji",
+    "reload": "Odczytaj ustawienia ponownie"
   }
 }

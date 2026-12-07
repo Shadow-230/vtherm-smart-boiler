@@ -74,9 +74,8 @@ from custom_components.vtherm_smart_boiler.control_config import (
     use_device_files,
     writing_for,
 )
-from custom_components.vtherm_smart_boiler.coordinator import FRESHNESS_CAP_S
 from custom_components.vtherm_smart_boiler.core import device_template as dt
-from custom_components.vtherm_smart_boiler.core.freshness import PAUSE_FACTOR
+from custom_components.vtherm_smart_boiler.core.freshness import FRESHNESS_CAP_S, PAUSE_FACTOR
 from custom_components.vtherm_smart_boiler.core.guards import HELD_REFRESH_S, WriteType
 from custom_components.vtherm_smart_boiler.core.hand_back import DEVICE_TIMEOUT_DEFAULT_S
 from custom_components.vtherm_smart_boiler.core.installation import (

@@ -1465,6 +1465,20 @@ def test_joined_list_texts_have_no_comma(language: str) -> None:
     assert found == [], language
 
 
+@pytest.mark.parametrize("language", ALL_LANGUAGES)
+def test_every_signal_has_its_label_among_the_signals_problems(language: str) -> None:
+    """The Boiler page's Signals card names each signal by the "Signals" sensor's problem labels:
+    every signal the plugin can map has one there, and the relay — no raw key such as
+    ``failed_ignitions`` can show (the owner's report of 2026-12-06)."""
+    from custom_components.vtherm_smart_boiler.core.signals import SIGNAL_PRECEDENCE, Signal
+
+    connection = _texts(language)["entity"]["binary_sensor"]["connection"]
+    labels = connection["state_attributes"]["problems"]["state"]
+    assert set(SIGNAL_PRECEDENCE) == set(Signal)
+    assert set(labels) == {signal.value for signal in Signal} | {"relay"}, language
+    assert all(text.strip() for text in labels.values()), language
+
+
 def test_i14_21_heat_now_texts_are_translated() -> None:
     """I14.21: every reason a "heat now" run is refused, the two issues naming the entity and
     the value to set by hand, and the action targeting the entry."""
