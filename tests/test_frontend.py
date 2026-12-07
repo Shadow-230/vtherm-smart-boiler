@@ -10,7 +10,9 @@ from pathlib import Path
 
 import pytest
 
+from custom_components.vtherm_smart_boiler.dashboard import PLUGIN_ID
 from custom_components.vtherm_smart_boiler.panel import (
+    DASHBOARD_MODULE,
     FALLBACK_TITLE,
     FRONTEND_DIR,
     PANEL_ELEMENT,
@@ -23,8 +25,19 @@ from custom_components.vtherm_smart_boiler.panel import (
 ROOT = Path(__file__).parent.parent
 PACKAGE = json.loads((ROOT / "frontend" / "package.json").read_text(encoding="utf-8"))
 # The user's consents of 2026-11-18: these packages and what they depend on, nothing else —
-# Playwright for the page's screenshots only.
-CONSENTED = {"lit", "typescript", "vite", "vitest", "playwright"}
+# Playwright for the page's screenshots only; and of 2026-12-06 (plan-vtherm-dashboard.md,
+# decision 5): the VTherm Dashboard's SDK, and happy-dom for the tests that draw through its
+# fake dashboard.
+CONSENTED = {
+    "lit",
+    "typescript",
+    "vite",
+    "vitest",
+    "playwright",
+    "@vtherm/dashboard-sdk",
+    "happy-dom",
+}
+DASHBOARD_SOURCE = ROOT / "frontend" / "src" / "dashboard"
 
 
 def flatten(texts: dict, prefix: str = "") -> dict[str, str]:
@@ -51,6 +64,31 @@ def test_the_bundled_packages_licenses_ship_with_it() -> None:
     licenses = (FRONTEND_DIR / "THIRD_PARTY_LICENSES.txt").read_text(encoding="utf-8")
     assert "lit 3.3.3 (BSD-3-Clause)" in licenses
     assert "Redistribution and use in source and binary forms" in licenses
+    # The dashboard's SDK, Apache-2.0: its license and the NOTICE it asks to keep (4(d)).
+    assert "@vtherm/dashboard-sdk 0.3.0 (Apache-2.0)" in licenses
+    assert "Apache License" in licenses
+    assert "Copyright 2026 Remi BONNET" in licenses
+
+
+def test_the_dashboard_module_ships_with_the_plugin() -> None:
+    """plan-vtherm-dashboard.md, VD2: the module the plugin declares to the VTherm Dashboard
+    (``dashboard.py``) ships beside the page's; it registers under the plugin's identifier, names
+    the page's module — the one the cards load — and the element the page's module defines for
+    it."""
+    module = (FRONTEND_DIR / DASHBOARD_MODULE).read_text(encoding="utf-8")
+    page = (FRONTEND_DIR / PANEL_MODULE).read_text(encoding="utf-8")
+    tags = (DASHBOARD_SOURCE / "tags.ts").read_text(encoding="utf-8")
+    start = (DASHBOARD_SOURCE / "start.ts").read_text(encoding="utf-8")
+    assert f'export const PLUGIN_ID = "{PLUGIN_ID}";' in tags
+    assert f'export const MAIN_MODULE = "{PANEL_MODULE}";' in start
+    assert f'"{PLUGIN_ID}"' in module
+    assert PANEL_MODULE in module
+    overview = "vtherm-smart-boiler-dashboard-overview"
+    assert overview in tags
+    assert overview in module
+    assert overview in page
+    assert len(module_version(DASHBOARD_MODULE)) == 12
+    assert module_version(DASHBOARD_MODULE) != module_version()
 
 
 def test_the_page_has_english_and_polish() -> None:

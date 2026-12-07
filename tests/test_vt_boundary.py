@@ -100,6 +100,11 @@ READS: dict[tuple[str, str], str] = {
         "Home Assistant's signal of a changed entry and its component-loaded event: VT's "
         "entries' domain and state only, to register with a new API"
     ),
+    # dashboard.py (plan-vtherm-dashboard.md, VD1)
+    ("dashboard.py", "DashboardPlugin.start"): (
+        "Home Assistant's component-loaded event: the VTherm Dashboard's domain only, to declare "
+        "the plugin as the dashboard loads"
+    ),
     # __init__.py
     ("__init__.py", "_follow_renames"): _OWN_ENTRY,
     ("__init__.py", "_follow_once_set_up"): "Home Assistant's component-loaded event",

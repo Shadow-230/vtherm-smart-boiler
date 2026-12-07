@@ -783,5 +783,11 @@
     "modulation": "Modulacja",
     "after": "Po ciepłej wodzie o",
     "starts_cut": "Wcześniejsze starty, niepokazane: {count}"
+  },
+  "dashboard": {
+    "tab": {
+      "title": "Kocioł",
+      "overview": "Przegląd"
+    }
   }
 }
