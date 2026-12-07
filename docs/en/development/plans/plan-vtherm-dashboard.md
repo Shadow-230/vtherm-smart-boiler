@@ -1,9 +1,9 @@
 # Plan — The plugin in the VTherm Dashboard
 
-Status: planned 2026-12-06 at the owner's request, after the dashboard's author wrote to us
-(discussion #211); the owner's decisions and the screens of the same day are below. Built now,
-before the other plans continue (decision 1). History once built: only the ✅ of a finished step is
-added.
+Status: built 2026-12-06/07 (VD1–VD8 ✅), on one branch with the page and monitor fixes of the
+same days. Planned 2026-12-06 at the owner's request, after the dashboard's author wrote to us
+(discussion #211); the owner's decisions and the screens of the same day are below. Built before
+the other plans continue (decision 1). History once built: only the ✅ of a finished step is added.
 
 ## Where this comes from
 
@@ -62,12 +62,14 @@ plugins, this plugin's page). Its main facts:
    plugin's existing alarm sensors; no new alarm logic.
 2. **Boiler now** — 2 columns × 2 rows, after VT's central-boiler widgets: whether the boiler
    heats, the burner, the flow and return water, the curve's water now, the outdoor temperature,
-   the pressure, hot water, the alarms' line, and a link to our tab.
+   the pressure, hot water, the alarms' line. (No link to our tab: the dashboard's navigation is
+   not in its SDK.)
 3. **Installation** — the plugin's schematic, the whole width, the same element as on our page.
-4. **The last 24 h** — the whole width, with a link to the whole day in our tab.
+4. **The last 24 h** — the whole width. (No link to our tab, as for Boiler now.)
 
 **Our own tab "Boiler"** (`top_tab` with `tab_page` entries): Overview, Burner, Use, Analyses,
-Journal, Settings — the same views as our sidebar page. Its Overview has the Installation right
+Journal, Status and alarms, Settings — the same views as our sidebar page (Status and alarms added
+while building, as everything is shown, decision 8). Its Overview has the Installation right
 under the tiles (as decided for our page the same day).
 
 **A VT thermostat's overview** (`thermostat_widget`), "This room and the boiler", 1 column × 2 rows:
@@ -119,14 +121,14 @@ the tests and screenshots that cover each step, and says that the test HA needs 
 
 | Step | What | Proof |
 |---|---|---|
-| **VD1** | **Registration in Python.** At setup, where `"vtherm_dashboard" in hass.config.components` and `register_ui_plugin` is callable: register `vtherm_smart_boiler` with the new module's URL on our static path (`/vtherm_smart_boiler_frontend/…?v=<hash>`) and decision 4's range; once per run; withdrawn at unload; a `ValueError` (the same id declared otherwise) logged once and not raised. `after_dependencies` gets `vtherm_dashboard`. Decision 5's consent written into `CLAUDE.md` | registered with the dashboard loaded; nothing and no log without it; nothing with a `vtherm_api` lacking the method; a setup retry and a reload; unload withdraws; the `ValueError` |
-| **VD2** | **The module.** A second Vite entry, `frontend/src/dashboard.ts` → `vtherm-smart-boiler-dashboard.js`, committed and checked by CI's `page` job like the first. It loads our main module from the same URL the page uses (taken from its own URL), so the elements are defined once, then calls `registerUiPlugin` with an English and a Polish catalog drawn from our translations. The SDK's NOTICE goes into `THIRD_PARTY_LICENSES.txt`. Our page and cards change in nothing | the module stays small (no second Lit); the contributions registered in the SDK's fake host; the catalogs complete; the main module loaded once |
-| **VD3** | **The Overview's widgets**: alarms and warnings (with its new command), Boiler now, Installation, the last 24 h, in that order, each without a box of its own | each from its data; "all is well"; an alarm above a warning; "—"; a failing element shows the host's error card; screenshots at 360 px and wide, light and dark |
-| **VD4** | **Our tab** with its six pages, the page's content without our header, the tabs kept inside the element (it does not read or write `location`), the curve saved as today | each page; narrow and wide; saving as today; a screenshot |
-| **VD5** | **The thermostat widget**, with the new zone command; the grey line for a thermostat outside VT's central boiler | a calling room, the room that lacks most, a window open, a room outside the boiler, an unknown entry |
-| **VD6** | **The settings**: the one Configuration entry and our tab's Settings, the five groups, search, advanced hidden, one Save through the options flow | each group's state; a search hit; advanced shown and hidden; a save of two sections; a refused save keeps the draft and says why |
-| **VD7** | **Early warning.** CI's early-warning job also runs the frontend tests with the newest SDK. Needs the `workflow` scope for that one push (the rule in `CLAUDE.md`) | the job green with the current SDK |
-| **VD8** | **Docs.** The user guide's §4.12 (EN, PL): "In the VTherm Dashboard" — what appears where, that it needs nothing, that the dashboard's frame is in English; README (EN, PL); the changelog under `[Unreleased]` | — |
+| **VD1** ✅ | **Registration in Python.** At setup, where `"vtherm_dashboard" in hass.config.components` and `register_ui_plugin` is callable: register `vtherm_smart_boiler` with the new module's URL on our static path (`/vtherm_smart_boiler_frontend/…?v=<hash>`) and decision 4's range; once per run; withdrawn at unload; a `ValueError` (the same id declared otherwise) logged once and not raised. `after_dependencies` gets `vtherm_dashboard`. Decision 5's consent written into `CLAUDE.md` | registered with the dashboard loaded; nothing and no log without it; nothing with a `vtherm_api` lacking the method; a setup retry and a reload; unload withdraws; the `ValueError` |
+| **VD2** ✅ | **The module.** A second Vite entry, `frontend/src/dashboard.ts` → `vtherm-smart-boiler-dashboard.js`, committed and checked by CI's `page` job like the first. It loads our main module from the same URL the page uses (taken from its own URL), so the elements are defined once, then calls `registerUiPlugin` with an English and a Polish catalog drawn from our translations. The SDK's NOTICE goes into `THIRD_PARTY_LICENSES.txt`. Our page and cards change in nothing | the module stays small (no second Lit); the contributions registered in the SDK's fake host; the catalogs complete; the main module loaded once |
+| **VD3** ✅ | **The Overview's widgets**: alarms and warnings (with its new command), Boiler now, Installation, the last 24 h, in that order, each without a box of its own | each from its data; "all is well"; an alarm above a warning; "—"; a failing element shows the host's error card; screenshots at 360 px and wide, light and dark |
+| **VD4** ✅ | **Our tab** with its six pages, the page's content without our header, the tabs kept inside the element (it does not read or write `location`), the curve saved as today | each page; narrow and wide; saving as today; a screenshot |
+| **VD5** ✅ | **The thermostat widget**, with the new zone command; the grey line for a thermostat outside VT's central boiler | a calling room, the room that lacks most, a window open, a room outside the boiler, an unknown entry |
+| **VD6** ✅ | **The settings**: the one Configuration entry and our tab's Settings, the five groups, search, advanced hidden, one Save through the options flow | each group's state; a search hit; advanced shown and hidden; a save of two sections; a refused save keeps the draft and says why |
+| **VD7** ✅ | **Early warning.** CI's early-warning job also runs the frontend tests with the newest SDK. Needs the `workflow` scope for that one push (the rule in `CLAUDE.md`) | the job green with the current SDK |
+| **VD8** ✅ | **Docs.** The user guide's §4.12 (EN, PL): "In the VTherm Dashboard" — what appears where, that it needs nothing, that the dashboard's frame is in English; README (EN, PL); the changelog under `[Unreleased]` | — |
 
 ## Order
 

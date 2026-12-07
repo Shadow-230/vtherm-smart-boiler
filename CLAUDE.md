@@ -34,7 +34,7 @@ everywhere (the owner, 2026-12-05/06), in [`plan-0.2-i19.md`][plan-0.2-i19], lis
 step I20, what the monitor says after the owner's real data — stops, breaks by cause, the journal
 (the owner's decisions of 2026-12-06), in [`plan-0.2-i20.md`][plan-0.2-i20], listed there too;
 the plugin in the VTherm Dashboard (the owner's decisions of 2026-12-06), in
-[`plan-vtherm-dashboard.md`][plan-vtherm-dashboard], built now, before the rest, listed there too;
+[`plan-vtherm-dashboard.md`][plan-vtherm-dashboard], built 2026-12-06/07, listed there too;
 the device
 templates (the owner's decisions of 2026-11-22 and 2026-11-30), after the current changes that rest
 the plugin's values on published evidence and before 0.3, in

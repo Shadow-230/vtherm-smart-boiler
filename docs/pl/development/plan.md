@@ -292,4 +292,4 @@ kotły używają identyfikatorów OpenTherm 16 i 24 (tryb „jak termostat”).
 - VTherm Dashboard — `docs/en/development/plans/plan-vtherm-dashboard.md`: wtyczka w panelu VT
   tam, gdzie jest zainstalowany — alarmy, kocioł teraz, instalacja i ostatnie 24 h na jego
   przeglądzie, własna zakładka, kafelek przy każdym termostacie, ustawienia — bez zmian tam, gdzie
-  go nie ma; budowany teraz (decyzje właściciela z 2026-12-06)
+  go nie ma; zbudowany 2026-12-06/07 (decyzje właściciela z 2026-12-06)
