@@ -141,7 +141,8 @@ are GitHub pre-releases.
   heating burns lasted, and its "short" mark, counted a burn cut by the start or the end of the
   time shown, whose part in it passes for a short burn — "3 short" beside a "Short burns —" tile
   that counts complete burns only. The chart now counts complete burns only too, and says how
-  many cut burns it left out.
+  many burns it left out and why: cut by the time shown, or by a gap in the boiler's record, as
+  when Home Assistant restarts.
 - **The Journal's hours stay inside its lanes.** A label of the time axis whose hour fell near
   either end of the time shown — 18:00 a few minutes after 18:00, say — stuck out past the card.
   Each label now moves inward near the ends, so none leaves the lanes, whatever the hour.

@@ -8,7 +8,7 @@
 import { LitElement, css, html, nothing } from "lit";
 import type { DaysAnswer } from "./analyses";
 import {
-  cutHeating,
+  cutCauses,
   dayFigures,
   histogram,
   minutesOf,
@@ -308,7 +308,14 @@ export class SmartBoilerBurner extends LitElement {
     const buckets = histogram(burns, installation.short_burn_min);
     const most = Math.max(4, ...buckets.map((b) => b.count));
     const shortCount = buckets.filter((b) => b.short).reduce((n, b) => n + b.count, 0);
-    const cut = cutHeating(burns);
+    // The window the burns were found in: the plugin's own for a window it worked out, else the
+    // monitor's last day, up to its analysis.
+    const found: [number, number] = own ? [from, to] : [(answer?.at ?? to) - DAY_S, answer?.at ?? to];
+    const cut = cutCauses(burns, ...found);
+    const cutParts = [
+      ...(cut.window ? [this.t("burner.cut_by_window", { count: String(cut.window) })] : []),
+      ...(cut.gap ? [this.t("burner.cut_by_gap", { count: String(cut.gap) })] : []),
+    ];
     const share = (t: number) => `${(((Math.min(Math.max(t, from), to) - from) / span) * 100).toFixed(3)}%`;
     const width = (burn: BurnInfo) =>
       `${Math.max(0.25, ((Math.min(burn.end, to) - Math.max(burn.start, from)) / span) * 100).toFixed(3)}%`;
@@ -379,7 +386,9 @@ export class SmartBoilerBurner extends LitElement {
                 : nothing}
             </div>
             <p class="muted small">${this.t("burner.lengths_hint")}</p>
-            ${cut ? html`<p class="muted small" data-cut>${this.t("burner.cut_left_out", { count: String(cut) })}</p>` : nothing}
+            ${cutParts.length
+              ? html`<p class="muted small" data-cut>${this.t("burner.cut_left_out", { parts: cutParts.join("; ") })}</p>`
+              : nothing}
             <div class="bars" role="img" aria-label=${buckets.map((b) => this.t("burner.count", { label: label(b.from, b.to), count: String(b.count) })).join("; ")}>
               ${buckets.map(
                 (b) => html`<div class="bar-cell">
