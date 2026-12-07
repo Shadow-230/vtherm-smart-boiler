@@ -145,6 +145,18 @@
         min_power_kw: 3.5, max_power_kw: 28, design_load_kw: 10, design_outdoor: f ? 5 : -15, min_to_design: 0.35,
         large_from: 0.5, too_large: false,
       },
+      // I20.2: the breaks of the last 14 days by outdoor band, the crossover's band marked.
+      breaks: {
+        span_h: 14 * 24, crossover: f ? 39 : 4,
+        bands: [
+          [-10, -5, 20.5, 3, 1, 0, 2, 4, 0, 1], [-5, 0, 31.2, 6, 4, 2, 7, 9, 1, 0],
+          [0, 5, 18.4, 9, 11, 6, 12, 8, 0, 2, true], [5, 10, 6.1, 12, 9, 14, 11, 8, 0, 2],
+          [null, null, 0.5, 0, 0, 0, 1, 0, 0, 0],
+        ].map(([low, high, burn_h, rest, cycling_rooms_short, cycling_at_setpoint, short_gap, hot_water, restart, unknown, crossover]) => ({
+          low: low == null ? null : T(low), high: high == null ? null : T(high), burn_h, rest, cycling_rooms_short,
+          cycling_at_setpoint, short_gap, hot_water, restart, unknown, crossover: crossover === true,
+        })),
+      },
     }),
     entity("sensor.signal_problems", "1", {
       signals: {

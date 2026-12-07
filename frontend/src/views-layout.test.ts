@@ -179,3 +179,73 @@ describe("VT's thresholds tile", () => {
     element.remove();
   });
 });
+
+describe("Status and alarms", () => {
+  const verdict = (language: string) => {
+    const band = (low: number | null, high: number | null, crossover = false) => ({
+      low, high, burn_h: 12.5, rest: 3, cycling_rooms_short: 1, cycling_at_setpoint: 2, short_gap: 4, hot_water: 5,
+      restart: 0, unknown: 1, crossover,
+    });
+    return {
+      ...hass(language),
+      user: { is_admin: true },
+      states: {
+        "sensor.verdict": {
+          entity_id: "sensor.verdict", state: "fine", last_changed: "", last_updated: "",
+          attributes: { breaks: { span_h: 192, crossover: 4, bands: [band(-10, -5), band(0, 5, true), band(null, null)] } },
+        },
+      },
+    };
+  };
+  const shown = async (language = "en") => {
+    await import("./status-view");
+    const element = document.createElement("vtherm-smart-boiler-status") as HTMLElement & {
+      hass: unknown; installation: unknown; updateComplete: Promise<boolean>;
+    };
+    element.hass = verdict(language);
+    element.installation = { ...installation(0), entities: { verdict: "sensor.verdict" } };
+    await mounted(element);
+    return element;
+  };
+
+  it("flows its cards in columns, each under the one before, so no card leaves a gap beside another", async () => {
+    const element = await shown();
+    const root = element.shadowRoot as ShadowRoot;
+    expect(root.querySelectorAll(".grid > section.card").length).toBeGreaterThanOrEqual(3);
+    const css = String((customElements.get("vtherm-smart-boiler-status") as unknown as { styles: unknown }).styles);
+    expect(css).toMatch(/\.grid \{[^}]*columns: 440px 3/);
+    expect(css).toMatch(/\.grid > \.card \{[^}]*break-inside: avoid/);
+    expect(css).not.toMatch(/\.grid \{[^}]*display: grid/);
+    element.remove();
+  });
+
+  it("fits the breaks table in its card: short headers, each value labelled where the card is narrow", async () => {
+    const element = await shown();
+    const breaks = element.shadowRoot?.querySelector(".breaks") as HTMLElement;
+    const headers = [...breaks.querySelectorAll("thead th")].map((th) => th.textContent?.trim());
+    expect(headers).toEqual(["Outdoor", "Burning", "Rests", "Out, rooms short", "Out, rooms at setpoint", "Short call gaps", "Hot water"]);
+    // A narrow card shows each band as a line of labelled values: the label is the column's header.
+    const cells = [...breaks.querySelectorAll("tbody tr:first-child td")];
+    expect(cells.map((td) => td.getAttribute("data-label"))).toEqual(headers.slice(1));
+    // Its roles kept, whatever the layout.
+    expect(breaks.querySelector("table")?.getAttribute("role")).toBe("table");
+    expect(breaks.querySelector("tbody tr")?.getAttribute("role")).toBe("row");
+    expect(breaks.querySelector("tbody th")?.getAttribute("role")).toBe("rowheader");
+    // A band's temperatures keep their unit on their line; the band itself may wrap.
+    expect(breaks.querySelector("tbody th")?.textContent).toContain("-10 °C");
+    const css = String((customElements.get("vtherm-smart-boiler-status") as unknown as { styles: unknown }).styles);
+    expect(css).toMatch(/\.breaks \{[^}]*container: sb-breaks \/ inline-size/);
+    expect(css).toMatch(/@container sb-breaks \(max-width: 539px\)/);
+    expect(css).not.toMatch(/\.breaks th:first-child \{[^}]*nowrap/);
+    element.remove();
+  });
+
+  it("breaks a band only before its upper end, and keeps the table's words whole", async () => {
+    const element = await shown("pl");
+    const root = element.shadowRoot as ShadowRoot;
+    expect(root.querySelector(".breaks tbody th")?.textContent).toBe("od\u00a0-10\u00a0°C do\u00a0-5\u00a0°C");
+    expect(root.querySelector(".breaks tbody tr.crossover th")?.textContent).toBe("od\u00a00\u00a0°C do\u00a05\u00a0°C\u00a0◆");
+    for (const th of root.querySelectorAll(".breaks thead th")) expect(th.textContent).not.toMatch(/\u00ad/);
+    element.remove();
+  });
+});

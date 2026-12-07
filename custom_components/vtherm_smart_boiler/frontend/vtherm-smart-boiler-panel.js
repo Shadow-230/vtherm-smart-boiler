@@ -896,12 +896,12 @@ var Be = {
 			sizing_fits: "The smallest output is {ratio} of what the house needs at {outdoor}: well matched (too large from {large}).",
 			sizing_too_large: "The smallest output is {ratio} of what the house needs at {outdoor}: too large for mild days (from {large}).",
 			breaks_title: "Breaks by outdoor temperature",
-			breaks_hint: "Each time the flame went out in the last {days} days, by what ended the burn, at the outdoor temperature then. Burning: the hours the flame was on in that weather.",
+			breaks_hint: "Each time the flame went out in the last {days} days, by what ended the burn, at the outdoor temperature then. Burning: the hours the flame was on in that weather. Out: the flame went out while heat was still asked for.",
 			breaks_band: "Outdoor",
 			breaks_burning: "Burning",
 			breaks_rest: "Rests",
-			breaks_cycling_rooms_short: "Out under a call, rooms short",
-			breaks_cycling_at_setpoint: "Out under a call, rooms at setpoint",
+			breaks_cycling_rooms_short: "Out, rooms short",
+			breaks_cycling_at_setpoint: "Out, rooms at setpoint",
 			breaks_short_gap: "Short call gaps",
 			breaks_hot_water: "Hot water",
 			breaks_hours: "{value} h",
@@ -1807,12 +1807,12 @@ var Be = {
 			sizing_fits: "Najmniejsza moc to {ratio} tego, czego dom potrzebuje przy {outdoor}: dobrze dobrana (za duża od {large}).",
 			sizing_too_large: "Najmniejsza moc to {ratio} tego, czego dom potrzebuje przy {outdoor}: za duża na łagodne dni (od {large}).",
 			breaks_title: "Przerwy według temperatury na zewnątrz",
-			breaks_hint: "Każde zgaśnięcie płomienia w ostatnich {days} dniach według tego, co zakończyło palenie, przy ówczesnej temperaturze na zewnątrz. Palenie: godziny z płomieniem przy takiej pogodzie.",
+			breaks_hint: "Każde zgaśnięcie płomienia w ostatnich {days} dniach według tego, co zakończyło palenie, przy ówczesnej temperaturze na zewnątrz. Palenie: godziny z płomieniem przy takiej pogodzie. Zgasł: płomień zgasł, choć ciepło było jeszcze wzywane.",
 			breaks_band: "Na zewnątrz",
 			breaks_burning: "Palenie",
 			breaks_rest: "Odpoczynki",
-			breaks_cycling_rooms_short: "Zgasł przy wezwaniu, pomieszczenia niedogrzane",
-			breaks_cycling_at_setpoint: "Zgasł przy wezwaniu, pomieszczenia w nastawie",
+			breaks_cycling_rooms_short: "Zgasł, pomieszczenia niedogrzane",
+			breaks_cycling_at_setpoint: "Zgasł, pomieszczenia w nastawie",
 			breaks_short_gap: "Krótkie przerwy wezwania",
 			breaks_hot_water: "Ciepła woda",
 			breaks_hours: "{value} h",
@@ -11192,32 +11192,38 @@ var bc = "vtherm-smart-boiler-status", xc = [[
 	breaksTable(e) {
 		let t = gr(e);
 		if (!t) return E;
-		let n = this.format, r = (e) => this.number(e, 0), i = t.days == null ? "—" : this.number(t.days, 0), a = t.rows.some((e) => e.crossover) && t.crossover != null;
+		let n = this.format, r = (e) => this.number(e, 0), i = t.days == null ? "—" : this.number(t.days, 0), a = t.rows.some((e) => e.crossover) && t.crossover != null, o = (e) => e.replace(/ /g, "\xA0"), s = (e) => {
+			if (e.low == null || e.high == null) return _r(e, n);
+			let t = o(n.temperature(e.low));
+			return o(this.t("checks.breaks_range", {
+				low: t,
+				high: o(n.temperature(e.high))
+			})).replace(`${t}\u00a0`, `${t} `);
+		}, c = [
+			"burning",
+			"rest",
+			"cycling_rooms_short",
+			"cycling_at_setpoint",
+			"short_gap",
+			"hot_water"
+		].map((e) => this.t(`checks.breaks_${e}`)), l = (e, t) => w`<td role="cell" data-label=${c[e]}>${t}</td>`;
 		return w`<div class="breaks">
       <h4>${this.t("checks.breaks_title")}</h4>
       <p class="muted small">${this.t("checks.breaks_hint", { days: i })}</p>
       <div class="scroll">
-        <table class="small value">
-          <thead>
-            <tr>
-              <th scope="col">${this.t("checks.breaks_band")}</th>
-              <th scope="col">${this.t("checks.breaks_burning")}</th>
-              <th scope="col">${this.t("checks.breaks_rest")}</th>
-              <th scope="col">${this.t("checks.breaks_cycling_rooms_short")}</th>
-              <th scope="col">${this.t("checks.breaks_cycling_at_setpoint")}</th>
-              <th scope="col">${this.t("checks.breaks_short_gap")}</th>
-              <th scope="col">${this.t("checks.breaks_hot_water")}</th>
+        <table class="small value" role="table">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th scope="col" role="columnheader">${this.t("checks.breaks_band")}</th>
+              ${c.map((e) => w`<th scope="col" role="columnheader">${e}</th>`)}
             </tr>
           </thead>
-          <tbody>
-            ${t.rows.map((e) => w`<tr class=${e.crossover ? "crossover" : ""}>
-                <th scope="row">${_r(e, n)}${e.crossover ? " ◆" : ""}</th>
-                <td>${this.t("checks.breaks_hours", { value: this.number(e.burnHours, 1) })}</td>
-                <td>${r(e.rest)}</td>
-                <td>${r(e.cyclingRoomsShort)}</td>
-                <td>${r(e.cyclingAtSetpoint)}</td>
-                <td>${r(e.shortGap)}</td>
-                <td>${r(e.hotWater)}</td>
+          <tbody role="rowgroup">
+            ${t.rows.map((e) => w`<tr role="row" class=${e.crossover ? "crossover" : ""}>
+                <th scope="row" role="rowheader">${s(e)}${e.crossover ? "\xA0◆" : ""}</th>
+                ${l(0, this.t("checks.breaks_hours", { value: this.number(e.burnHours, 1) }))}
+                ${l(1, r(e.rest))} ${l(2, r(e.cyclingRoomsShort))}
+                ${l(3, r(e.cyclingAtSetpoint))} ${l(4, r(e.shortGap))} ${l(5, r(e.hotWater))}
               </tr>`)}
           </tbody>
         </table>
@@ -11425,11 +11431,17 @@ var bc = "vtherm-smart-boiler-status", xc = [[
       --sb-bad: #ef6a5e;
       --sb-on-mark: #111;
     }
+    /* U4 (the owner, 2026-12-07: cards of very different heights side by side left big gaps):
+       the cards flow in columns, each under the one before 16 px apart, as in a masonry — their
+       heights follow their data, so rows could never align them —; at least 440 px wide, three at
+       most, one on a phone, the diagnosis first. */
     .grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
-      gap: 16px;
-      align-items: start;
+      columns: 440px 3;
+      column-gap: 16px;
+    }
+    .grid > .card {
+      break-inside: avoid;
+      margin: 0 0 16px;
     }
     .card {
       background: var(--card-background-color, #fff);
@@ -11479,6 +11491,9 @@ var bc = "vtherm-smart-boiler-status", xc = [[
       line-height: 1.2;
       font-variant-numeric: tabular-nums;
     }
+    .breaks {
+      container: sb-breaks / inline-size;
+    }
     .breaks h4 {
       margin: 12px 0 0;
       font-size: 14px;
@@ -11505,10 +11520,46 @@ var bc = "vtherm-smart-boiler-status", xc = [[
     }
     .breaks th:first-child {
       text-align: start;
-      white-space: nowrap;
     }
     .breaks tr.crossover {
       background: var(--secondary-background-color, rgba(0, 0, 0, 0.04));
+    }
+    /* A card too narrow for the table's words (540 px holds the Polish ones): each band a line —
+       its name, then each value after its column's header. */
+    @container sb-breaks (max-width: 539px) {
+      .breaks thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+      .breaks table,
+      .breaks tbody {
+        display: block;
+      }
+      .breaks tr {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 2px 12px;
+        padding: 6px 4px;
+        border-top: 1px solid var(--divider-color, rgba(0, 0, 0, 0.12));
+      }
+      .breaks th,
+      .breaks td {
+        display: inline;
+        padding: 0;
+        border: 0;
+        text-align: start;
+      }
+      .breaks th[scope="row"] {
+        flex-basis: 100%;
+      }
+      .breaks td::before {
+        content: attr(data-label) ": ";
+        color: var(--secondary-text-color);
+      }
     }
     .rows {
       list-style: none;

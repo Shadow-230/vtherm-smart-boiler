@@ -51,6 +51,10 @@ const VIEWS = [
   { name: "desktop-pl-status", width: 1280, height: 720, query: "#status", scale: 1, reset: true },
   { name: "phone-en-status-dark", width: 390, height: 844, query: "?lang=en&dark=1#status", scale: 1 },
   { name: "desktop-en-status-user", width: 1280, height: 720, query: "?lang=en&user=1#status", scale: 1 },
+  // U4: Status and alarms in columns — two on a 1000-px screen, the breaks as lines there; three
+  // on a wide one.
+  { name: "tablet-pl-status", width: 1000, height: 900, query: "#status", scale: 1 },
+  { name: "wide-en-status-dark", width: 1920, height: 1000, query: "?lang=en&dark=1#status", scale: 1 },
   { name: "desktop-pl-between-burns", width: 1280, height: 600, query: "?flame=0", scale: 1 },
   { name: "phone-pl-dark", width: 390, height: 844, query: "?dark=1", scale: 1 },
   { name: "desktop-en-user", width: 1280, height: 600, query: "?lang=en&user=1", scale: 1 },
@@ -225,6 +229,38 @@ function schematicProblems({ BOILER, TANK }) {
         problems.push(`"${a.text}" overlaps the boiler or the tank`);
       }
     });
+  }
+  return problems;
+}
+
+// U4: Status and alarms — the breaks table within its card, nothing hidden behind a scroll, and no
+// card more than 16 px below the one above it in its column (no gap beside a taller one).
+function statusProblems() {
+  const find = (root, tag) => {
+    for (const element of root.querySelectorAll("*")) {
+      if (element.localName === tag) return element;
+      const inner = element.shadowRoot && find(element.shadowRoot, tag);
+      if (inner) return inner;
+    }
+    return null;
+  };
+  const status = find(document, "vtherm-smart-boiler-status");
+  if (!status) return ["no status view"];
+  const root = status.shadowRoot;
+  const problems = [];
+  for (const scroll of root.querySelectorAll(".breaks .scroll")) {
+    if (scroll.scrollWidth > scroll.clientWidth + 1) problems.push(`the breaks table is ${scroll.scrollWidth} px in ${scroll.clientWidth}`);
+    const card = scroll.closest(".card").getBoundingClientRect();
+    for (const cell of scroll.querySelectorAll("th, td")) {
+      const r = cell.getBoundingClientRect();
+      if (r.width && (r.left < card.left - 0.5 || r.right > card.right + 0.5)) problems.push(`"${cell.textContent.trim()}" leaves its card`);
+    }
+  }
+  const cards = [...root.querySelectorAll(".grid > .card")].map((card) => card.getBoundingClientRect());
+  for (const card of cards) {
+    const above = cards.filter((other) => other !== card && Math.abs(other.left - card.left) < 1 && other.bottom <= card.top);
+    const gap = above.length ? card.top - Math.max(...above.map((other) => other.bottom)) : 0;
+    if (gap > 17) problems.push(`a card ${Math.round(gap)} px below the one above it`);
   }
   return problems;
 }
@@ -476,6 +512,9 @@ for (const view of VIEWS.filter((v) => !only.length || only.some((name) => v.nam
     await page.locator("vtherm-smart-boiler-schematic-card").screenshot({ path: join(out, `${view.name}-schematic.png`) });
   }
   for (const problem of await page.evaluate(schematicProblems, { BOILER, TANK })) errors.push(`schematic: ${problem}`);
+  if (view.query.includes("#status") && !view.drop) {
+    for (const problem of await page.evaluate(statusProblems)) errors.push(`status: ${problem}`);
+  }
   if (view.drop) {
     const shown = await page.evaluate(alertsShown);
     if (shown.alerts.length || shown.objectText) errors.push(`in red after reconnecting: ${JSON.stringify(shown)}`);
