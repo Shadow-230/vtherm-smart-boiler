@@ -10,7 +10,9 @@ monitors only. A file that fails is not used, and a repair issue names it; so is
 key twice, as which value it meant is not known. Two files that give the same route are both left
 out: which one is right is not known. A folder that holds no file, or fewer than the plugin ships —
 the routes its English texts name; an update stopped halfway, say — raises a repair issue that
-names the folder and the connections no file there gives (I19.10).
+names the folder and the connections no file there gives (I19.10). One file kept elsewhere — the
+documentation's annotated example, ``docs/en/specification/device-template.yaml`` — is read and
+checked the same way (``load_template_file``); it is never a device.
 
 Every route a checked file gives is a connection, whether or not the code names it (T10): the
 setup's first panel offers it, an entry stores its id, and all it does comes from its file — a new
@@ -399,15 +401,38 @@ def load_templates(folder: Path = FOLDER, texts: Path = TEXTS) -> LoadedTemplate
         try:
             data = load_yaml_dict(path)
             given |= _routes_in(data)
-            twice = keys_given_twice(path.read_text(encoding="utf-8"))
-            if twice:
-                raise TemplateError("; ".join(f"{KEY_TWICE}: {key}" for key in twice))
-            checked.append(check_template(data, path.name, limits))
+            checked.append(_checked_file(path, data, path.name, limits))
         except (HomeAssistantError, OSError, TemplateError) as err:
             broken.append(BrokenFile(path.name, str(err) or NOT_READ))
     loaded = _without_clashes(checked, broken)
     missing = tuple(sorted(shipped_routes(texts) - given))
     return replace(loaded, missing=MissingFiles(str(folder), missing)) if missing else loaded
+
+
+def load_template_file(
+    path: Path, name: str | None = None, texts: Path = TEXTS
+) -> dt.DeviceTemplate:
+    """One device file, read and checked as the folder's files are: Home Assistant's YAML
+    loader, no key given twice, its fields, then the rules — each known limit against the
+    English ``texts``. ``name`` is the file's name in the folder, which its ``id`` must match: by
+    default its own; a file kept elsewhere — the documentation's annotated example — names the
+    one it would have there. A file that fails raises ``TemplateError``; one that cannot be read,
+    Home Assistant's error or the system's. It reads the disk: for the executor."""
+    from homeassistant.util.yaml import load_yaml_dict
+
+    data = load_yaml_dict(path)
+    return _checked_file(path, data, path.name if name is None else name, limit_texts(texts))
+
+
+def _checked_file(
+    path: Path, data: object, name: str, limits: Collection[str]
+) -> dt.DeviceTemplate:
+    """A file read from ``path`` as ``data``, checked under ``name``: a key given twice
+    refuses it, then ``check_template``."""
+    twice = keys_given_twice(path.read_text(encoding="utf-8"))
+    if twice:
+        raise TemplateError("; ".join(f"{KEY_TWICE}: {key}" for key in twice))
+    return check_template(data, name, limits)
 
 
 def _without_clashes(

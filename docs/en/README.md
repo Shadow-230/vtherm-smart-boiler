@@ -25,6 +25,7 @@ the same place under `docs/pl/`.
 | [Technical documentation](technical/technical.md) | current | [yes](../pl/technical/technical.md) |
 | [Scope](specification/scope.md) | current | [yes](../pl/specification/scope.md) |
 | [Boiler connections and the device template](specification/device-connections.md) | current | [yes](../pl/specification/device-connections.md) |
+| [Annotated device template](specification/device-template.yaml) (YAML) | current | [yes](../pl/specification/device-template.yaml) |
 | [Reference codes](specification/references.md) | current | [yes](../pl/specification/references.md) |
 | [Literature](specification/literature.md) | current | [yes](../pl/specification/literature.md) |
 | [Development plan](development/plan.md) | current | [yes](../pl/development/plan.md) |

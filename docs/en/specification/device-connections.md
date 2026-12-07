@@ -124,6 +124,10 @@ shows its file's fields and values as they are, without the file's comments. A t
 (`tests/test_device_templates.py`) reads the cards in both languages and fails when a card and its
 file differ.
 
+For an example to copy, see [the annotated device template](device-template.yaml): a complete file
+for a made-up device, with a note above each field on what it means and which values it takes. A
+test (`tests/test_device_template_example.py`) keeps it valid and holding every field.
+
 Top level: `schema_version` (`1`), `id` (the file's name without `.yaml`), `name_key`, `protocol`,
 `behaviour`, `access`. Units end the name: `_s` is seconds (1 to 86400), `_c` is °C (0 to 100).
 Texts are translation keys, never text, so they show in Home Assistant's language. A field the
@@ -604,7 +608,9 @@ they offer writable entities:
 A new device is a file and its name. No code changes.
 
 1. Write its file in `device_templates/`, like the cards above. The file's `id` is its file name.
-   Its route's `id` is new: lower-case letters, digits and `_`, starting with a letter.
+   Its route's `id` is new: lower-case letters, digits and `_`, starting with a letter. Start from
+   [the annotated device template](device-template.yaml): it shows every field with a note, and
+   its header lists these steps with the card and the tests.
 2. Add the route's name to every translation file, under `selector.connection.options.<id>`. A new
    hint goes under `selector.signal_hint.options`, a new known limit under
    `selector.known_limit.options`: a file that names a limit with no text is refused.
