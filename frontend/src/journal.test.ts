@@ -7,6 +7,7 @@ import {
   controlSpans,
   groupOf,
   shownEntries,
+  tickStyle,
   timeTicks,
   waterRange,
   waterSteps,
@@ -171,5 +172,30 @@ describe("the time axis", () => {
     expect(days.map((d) => new Date(d.t).getDate())).toEqual([17, 18, 19, 20, 21, 22, 23]);
     expect(timeTicks(from, from + 14 * DAY_MS, "en")).toHaveLength(7);
     expect(timeTicks(from, from + 14 * DAY_MS, "en", true)).toHaveLength(4);
+  });
+
+  it("keeps every label within the axis, a tick at either end included", () => {
+    // The label's start is `share` % of the axis minus `share` % of its own width: never before
+    // the axis's start, its end never past the axis's end — for any label no wider than the axis.
+    const place = (share: number, axis: number, label: number) => {
+      const [, at, back] = /left: ([\d.]+)%; transform: translateX\(-([\d.]+)%\)/.exec(tickStyle(share))!;
+      const start = (Number(at) / 100) * axis - (Number(back) / 100) * label;
+      return [start, start + label];
+    };
+    for (const share of [0, 0.4, 3, 50, 97, 99.6, 100]) {
+      for (const [axis, label] of [
+        [250, 30],
+        [250, 52],
+        [1000, 52],
+      ]) {
+        const [start, end] = place(share, axis, label);
+        expect(start).toBeGreaterThanOrEqual(0);
+        expect(end).toBeLessThanOrEqual(axis + 1e-9);
+      }
+    }
+    expect(tickStyle(50)).toBe("left: 50.000%; transform: translateX(-50.000%)");
+    // A tick outside the window, as a rounding can give, is held at its end.
+    expect(tickStyle(100.2)).toBe("left: 100.000%; transform: translateX(-100.000%)");
+    expect(tickStyle(-0.1)).toBe("left: 0.000%; transform: translateX(-0.000%)");
   });
 });

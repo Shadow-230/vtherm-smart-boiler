@@ -128,6 +128,9 @@ are GitHub pre-releases.
 
 ### Fixed
 
+- **The Journal's hours stay inside its lanes.** A label of the time axis whose hour fell near
+  either end of the time shown — 18:00 a few minutes after 18:00, say — stuck out past the card.
+  Each label now moves inward near the ends, so none leaves the lanes, whatever the hour.
 - **The burner's starts by hour no longer show the energy signature's empty text.** Until a
   whole day is over and kept, the Analyses tab says that no day is there yet.
 - **A count read once an hour is no longer a signal problem half of every hour.** The boiler's
