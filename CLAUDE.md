@@ -34,7 +34,9 @@ everywhere (the owner, 2026-12-05/06), in [`plan-0.2-i19.md`][plan-0.2-i19], lis
 step I20, what the monitor says after the owner's real data — stops, breaks by cause, the journal
 (the owner's decisions of 2026-12-06), in [`plan-0.2-i20.md`][plan-0.2-i20], listed there too;
 the plugin in the VTherm Dashboard (the owner's decisions of 2026-12-06), in
-[`plan-vtherm-dashboard.md`][plan-vtherm-dashboard], built 2026-12-06/07, listed there too;
+[`plan-vtherm-dashboard.md`][plan-vtherm-dashboard], built 2026-12-06/07, listed there too; the
+boiler's data for AI assistants (MCP; the owner's decisions of 2026-12-07), in
+[`plan-mcp.md`][plan-mcp], built now, listed there too;
 the device
 templates (the owner's decisions of 2026-11-22 and 2026-11-30), after the current changes that rest
 the plugin's values on published evidence and before 0.3, in
@@ -67,6 +69,7 @@ go; the first published version is a beta, 0.2.3-beta.1, a GitHub pre-release; l
 [plan-device-templates]: docs/en/development/plans/plan-device-templates.md
 [plan-device-templates-2]: docs/en/development/plans/plan-device-templates-2.md
 [plan-vtherm-dashboard]: docs/en/development/plans/plan-vtherm-dashboard.md
+[plan-mcp]: docs/en/development/plans/plan-mcp.md
 [plan-0.2.1]: docs/en/development/plans/plan-0.2.1.md
 [plan-0.2.2]: docs/en/development/plans/plan-0.2.2.md
 [plan-0.2.2-details]: docs/en/development/plans/plan-0.2.2-details.md
