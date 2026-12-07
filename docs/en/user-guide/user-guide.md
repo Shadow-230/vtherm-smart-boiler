@@ -1214,11 +1214,18 @@ Without the dashboard, nothing changes. The plugin is made for the dashboard's v
   points: **Boiler link**, **Signals**, **Boiler fault**, **Water pressure**, **Control** and
   **Boiler diagnosis**. A check point the plugin cannot judge shows **Not known**, never "fine".
   The widget reads the plugin's own alarms; it adds none.
-- **Boiler now**, after VT's own central-boiler widget, the whole width in one line: whether the
-  boiler heats, the state of control and a line with the alarms and warnings; beside them — each
-  where the plugin has it — the burner's modulation, the flow and return water, the curve's water
-  now, the outdoor temperature, the water pressure and hot water. On a phone the values go under.
-- **Installation**, the whole width: the same drawing as on the Boiler page, drawn smaller.
+- **Boiler now**, after VT's own central-boiler widget, the whole width: on the left the same
+  drawing of the installation as on the Boiler page, drawn smaller, with its legend; beside it what
+  the boiler does now, in groups, each value only where the plugin has it:
+  - **Boiler**: whether it heats, the state of control, the burner's modulation, the curve's
+    water now, and a line with the alarms and warnings;
+  - **Water**: the flow and the return, the water pressure, hot water;
+  - **Outdoor and rooms**: the outdoor temperature, and how many rooms call of how many there are
+    (each room once);
+  - **Circuits**: each circuit by its name — one without a name by its number —, how it is fed,
+    whether it takes heat now, and its rooms, those calling marked.
+
+  On a phone the groups go under the drawing.
 - **The last 24 h**, the whole width: the same chart as on the Boiler page.
 
 **The tab Boiler** in the dashboard's top bar has the Boiler page's tabs as its pages:

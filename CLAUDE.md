@@ -38,7 +38,9 @@ the plugin in the VTherm Dashboard (the owner's decisions of 2026-12-06), in
 boiler's data for AI assistants (MCP; the owner's decisions of 2026-12-07), in
 [`plan-mcp.md`][plan-mcp], built 2026-12-07, listed there too; the plugin's look in the VTherm
 Dashboard and on the Boiler page, with its automated tests (the owner's decisions of 2026-12-07),
-in [`plan-dashboard-ui.md`][plan-dashboard-ui], built now, listed there too;
+in [`plan-dashboard-ui.md`][plan-dashboard-ui], built now, listed there too; Boiler now with the
+installation's drawing in the dashboard (the owner's decision of 2026-12-07), in
+[`plan-dashboard-boiler-now.md`][plan-dashboard-boiler-now], built now, listed there too;
 the device
 templates (the owner's decisions of 2026-11-22 and 2026-11-30), after the current changes that rest
 the plugin's values on published evidence and before 0.3, in
@@ -73,6 +75,7 @@ go; the first published version is a beta, 0.2.3-beta.1, a GitHub pre-release; l
 [plan-vtherm-dashboard]: docs/en/development/plans/plan-vtherm-dashboard.md
 [plan-mcp]: docs/en/development/plans/plan-mcp.md
 [plan-dashboard-ui]: docs/en/development/plans/plan-dashboard-ui.md
+[plan-dashboard-boiler-now]: docs/en/development/plans/plan-dashboard-boiler-now.md
 [plan-0.2.1]: docs/en/development/plans/plan-0.2.1.md
 [plan-0.2.2]: docs/en/development/plans/plan-0.2.2.md
 [plan-0.2.2-details]: docs/en/development/plans/plan-0.2.2-details.md

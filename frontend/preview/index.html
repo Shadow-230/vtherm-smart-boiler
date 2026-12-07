@@ -98,7 +98,7 @@
     entity("sensor.flow", "40.6", { unit_of_measurement: "°C" }),
     entity("sensor.return", "34.2", { unit_of_measurement: "°C" }),
     entity("sensor.outdoor", "3.8", { unit_of_measurement: "°C" }),
-    entity("sensor.pressure", "1.6"),
+    entity("sensor.pressure", "1.6", { unit_of_measurement: "bar", device_class: "pressure" }),
     entity("binary_sensor.flame", query.get("flame") === "0" ? "off" : "on"),
     entity("sensor.modulation", "34"),
     entity("binary_sensor.dhw", query.get("dhw") ? "on" : "off"),
@@ -294,6 +294,11 @@
     vt_thresholds: fresh ? { devices: null, power: null } : { devices: "number.vt_devices", power: "number.vt_power" },
     // I16.3: the rooms against VT's thresholds, as the plugin judged them — sample values.
     zones_call: fresh ? { devices: null, power_w: null, zones: [] } : sampleZonesCall(),
+    // I14.8: each room by the name the plugin gives it (sample names).
+    room_names: {
+      "climate.living_room": "Living room", "climate.bedroom": "Bedroom", "climate.kids_room": "Kids' room",
+      "climate.kitchen": "Kitchen", "climate.bathroom": "Bathroom",
+    },
   };
   function sampleZonesCall() {
     const H = 3600;
@@ -701,7 +706,14 @@
         ? (m.entity_ids.includes("sensor.flow") ? sampleDay(m) : sampleWeek(m))
       : installation,
     callService: async (domain, service, data) => { window.lastCall = [domain, service, data]; },
-    formatEntityState: (e) => stateText[e.state]?.[lang] ?? e.state,
+    // As Home Assistant shows a number with its unit, in the user's language ("1,6 bar").
+    formatEntityState: (e) => {
+      const unit = e.attributes?.unit_of_measurement;
+      const n = Number(e.state);
+      if (stateText[e.state]?.[lang]) return stateText[e.state][lang];
+      return e.state !== "" && Number.isFinite(n) && typeof unit === "string"
+        ? `${new Intl.NumberFormat(lang).format(n)} ${unit}` : e.state;
+    },
     // The plugin's own translations (translations/*.json), as Home Assistant hands them out.
     loadBackendTranslation: async (category, domain) => {
       const data = await (await fetch(`/translations/${lang}.json`)).json();

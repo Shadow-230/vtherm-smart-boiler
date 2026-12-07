@@ -7,10 +7,11 @@ import type { PlacedEntry } from "@vtherm/dashboard-sdk";
 import { createFakeHost } from "@vtherm/dashboard-sdk/testing";
 import { describe, expect, it } from "vitest";
 import { alarmsOf, counts, summaryOf, type AlarmsView, type CheckPoint } from "./alarms";
-import { DashboardAlarms, DashboardBoilerNow, DashboardDay, DashboardInstallation } from "./dashboard-widgets";
+import { circuitsNow, DashboardAlarms, DashboardBoilerNow, DashboardDay } from "./dashboard-widgets";
 import { definition } from "./dashboard/definition";
 import { NATIVE_IDS, NATIVE_PLUGINS } from "./dashboard/fake-natives";
-import { ALARMS_WIDGET_TAG, BOILER_NOW_WIDGET_TAG, DAY_WIDGET_TAG, INSTALLATION_WIDGET_TAG, PLUGIN_ID } from "./dashboard/tags";
+import { ALARMS_WIDGET_TAG, BOILER_NOW_WIDGET_TAG, DAY_WIDGET_TAG, PLUGIN_ID } from "./dashboard/tags";
+import { localize } from "./localize";
 import type { Installation } from "./types";
 
 const ENTITIES = {
@@ -110,10 +111,10 @@ function overview(answer: (message: Readonly<Record<string, unknown>>) => unknow
   return { host, asked, show };
 }
 
-function answering(view: AlarmsView | (() => never)) {
+function answering(view: AlarmsView | (() => never), installation: Installation = INSTALLATION) {
   return (message: Readonly<Record<string, unknown>>) => {
     if (message.type === "vtherm_smart_boiler/alarms") return typeof view === "function" ? view() : view;
-    if (message.type === "vtherm_smart_boiler/installation") return INSTALLATION;
+    if (message.type === "vtherm_smart_boiler/installation") return installation;
     throw { code: "unknown_command", message: String(message.type) };
   };
 }
@@ -243,8 +244,55 @@ describe("the alarms and warnings widget", () => {
   });
 });
 
+/** Two circuits: one without a name of its own, straight from the boiler, with a room a parent
+ * thermostat drives twice and another; the other a thermostatic valve's floor, with a room that
+ * is on both circuits. The plugin's "Calling for heat" names one of the parent's thermostats. */
+const DEMAND = "sensor.boiler_demand";
+const WITH_CIRCUITS = {
+  ...INSTALLATION,
+  entities: { ...ENTITIES, demand_count: DEMAND },
+  circuits: [
+    {
+      id: "1", name: "1", control: "unmixed_shared", fixed_temperature: null, max_flow: null, needed: null,
+      zones: [
+        { entity_id: "climate.living_a", emitter: "radiator" },
+        { entity_id: "climate.living_b", emitter: "radiator" },
+        { entity_id: "climate.bedroom", emitter: "radiator" },
+        { entity_id: "climate.bathroom", emitter: "radiator" },
+      ],
+    },
+    {
+      id: "2", name: "Floor", control: "passive_fixed", fixed_temperature: 35, max_flow: null, needed: null,
+      zones: [{ entity_id: "climate.bathroom", emitter: "underfloor" }],
+    },
+  ],
+  room_names: {
+    "climate.living_a": "Living room",
+    "climate.living_b": "Living room",
+    "climate.bedroom": "Bedroom",
+    "climate.bathroom": "Bathroom",
+  },
+} as unknown as Installation; // prettier-ignore
+
+/** The values shown, by key. */
+function valuesOf(root: ShadowRoot): Record<string, string | undefined> {
+  return Object.fromEntries(
+    [...root.querySelectorAll(".pair")].map((row) => [row.getAttribute("data-key"), row.querySelector("dd")?.textContent?.trim()]),
+  );
+}
+
+/** Each group's keys, by group. */
+function groupsOf(root: ShadowRoot): Record<string, (string | null)[]> {
+  return Object.fromEntries(
+    [...root.querySelectorAll(".group")].map((group) => [
+      group.getAttribute("data-group"),
+      [...group.querySelectorAll(".pair")].map((row) => row.getAttribute("data-key")),
+    ]),
+  );
+}
+
 describe("the Boiler now widget", () => {
-  it("shows the boiler from Home Assistant's states, with the alarms' line", async () => {
+  it("shows the installation's drawing beside the boiler's values, grouped, with the alarms' line", async () => {
     const { show, host } = overview(answering(ALARM_AND_WARNING));
     host.hass.setState("binary_sensor.otgw_flame", "on");
     host.hass.setState("sensor.otgw_flow", "45.0", { unit_of_measurement: "°C" });
@@ -257,27 +305,48 @@ describe("the Boiler now widget", () => {
     expect(element).toBeInstanceOf(DashboardBoilerNow);
     expect(root.querySelector("h3")?.textContent).toBe("Boiler now");
     expect(root.textContent).toContain("The burner is lit");
-    const values = Object.fromEntries(
-      [...root.querySelectorAll(".value-row")].map((row) => [row.getAttribute("data-key"), row.querySelector("dd")?.textContent?.trim()]),
-    );
-    expect(values).toEqual({
+    expect(valuesOf(root)).toEqual({
       modulation: "35 %",
+      curve: "41.0 °C",
       flow: "45.0 °C",
       return: "38.0 °C",
-      curve: "41.0 °C",
       pressure: "1.5 bar",
       hot_water: "Not now",
     });
-    expect(root.querySelector(".alarms-line")?.textContent).toContain("Alarms: 1 · Warnings: 1");
+    expect(groupsOf(root)).toEqual({
+      boiler: ["modulation", "curve"],
+      water: ["flow", "return", "pressure", "hot_water"],
+      outside: [],
+    });
+    expect([...root.querySelectorAll(".group h4")].map((h) => h.textContent)).toEqual(["Boiler", "Water", "Outdoor"]);
+    expect(root.querySelector('[data-group="boiler"] .alarms-line')?.textContent).toContain("Alarms: 1 · Warnings: 1");
+    // The page's own schematic, without its box, its heading or its list of circuits: the card
+    // names the circuits itself.
+    const schematic = root.querySelector(".now > .drawing > vtherm-smart-boiler-schematic") as HTMLElement & {
+      installation: unknown;
+    };
+    expect(schematic.installation).toBe(INSTALLATION);
+    for (const attribute of ["plain", "compact", "bare"]) expect(schematic.hasAttribute(attribute)).toBe(true);
+    // No circuits, no group for them; the instalation's own widget is gone.
+    expect(root.querySelector('[data-group="circuits"]')).toBeNull();
     noBoxOfItsOwn(root);
-    // The whole width, in one line: the state and the alarms' line beside the values, which
-    // wrap under it only where the widget is narrow.
-    expect(root.querySelector(".now > .state > .status")).not.toBeNull();
-    expect(root.querySelector(".now > .state > .alarms-line")).not.toBeNull();
-    expect(root.querySelector(".now > dl.values")).not.toBeNull();
+  });
+
+  it("lays the drawing and the groups side by side on a wide card, one under the other on a phone", async () => {
+    const { show } = overview(answering(ALL_WELL));
+    const { root } = await show<DashboardBoilerNow>(BOILER_NOW_WIDGET_TAG, true);
+    // The drawing's column is wide enough for the schematic to name its circuits on the drawing
+    // (its narrow card is 480 px or less), at least 500 px.
+    expect((root.querySelector(".now") as HTMLElement).getAttribute("style")).toContain("--sb-drawing: 500px");
     const css = String(DashboardBoilerNow.styles);
-    expect(css).toMatch(/\.now \{[^}]*display: flex;[^}]*flex-wrap: wrap/);
-    expect(css).toMatch(/\.values \{[^}]*flex: 1 1/);
+    expect(css).toMatch(/:host \{[^}]*container: sb-now \/ inline-size/);
+    expect(css).toMatch(/\.now \{[^}]*grid-template-columns: minmax\(0, 1fr\)/);
+    expect(css).toMatch(/@container sb-now \(min-width: 960px\) \{\s*\.now \{[^}]*grid-template-columns: minmax\(0, var\(--sb-drawing, 500px\)\) minmax\(0, 1fr\)/);
+    // A value never breaks across lines, nor runs out of its card: it ends with an ellipsis.
+    expect(css).toMatch(/dd \{[^}]*white-space: nowrap;[^}]*overflow: hidden;[^}]*text-overflow: ellipsis/);
+    // The three groups in a grid of their own, none of its columns left empty; the circuits under it.
+    expect(css).toMatch(/\.groups \{[^}]*grid-template-columns: repeat\(auto-fit, minmax\(min\(100%, 220px\), 1fr\)\)/);
+    expect(root.querySelector(".facts > .groups > [data-group=\"boiler\"]")).not.toBeNull();
   });
 
   it("shows — for a value it cannot read, never 0, and leaves out what is not set up", async () => {
@@ -285,37 +354,103 @@ describe("the Boiler now widget", () => {
     host.hass.setState("sensor.otgw_flow", "unavailable");
     host.hass.setState("sensor.otgw_pressure", "unknown");
     const { root } = await show<DashboardBoilerNow>(BOILER_NOW_WIDGET_TAG);
-    const values = Object.fromEntries(
-      [...root.querySelectorAll(".value-row")].map((row) => [row.getAttribute("data-key"), row.querySelector("dd")?.textContent?.trim()]),
-    );
+    const values = valuesOf(root);
     expect(values.flow).toBe("—");
     expect(values.pressure).toBe("—");
     expect(values.modulation).toBe("—");
     expect(values.hot_water).toBe("—");
     expect(Object.values(values)).not.toContain("0");
     expect("outdoor" in values).toBe(false); // no outdoor sensor or weather picked
+    expect("rooms" in values).toBe(false); // no "Calling for heat" sensor in the installation
     expect(root.querySelector(".alarms-line")?.textContent).toContain("No alarm or warning");
+  });
+
+  it("names each circuit, how it is fed, whether it takes heat, and its rooms, those calling marked", async () => {
+    const { show, host } = overview(answering(ALL_WELL, WITH_CIRCUITS), "pl");
+    // A circuit takes the heating water only while the boiler heats: the burner lit.
+    host.hass.setState("binary_sensor.otgw_flame", "on");
+    host.hass.setState(DEMAND, "1", { calling_zones: ["climate.living_b"], calling_circuits: ["1"] });
+    const { root } = await show<DashboardBoilerNow>(BOILER_NOW_WIDGET_TAG);
+    const circuits = [...root.querySelectorAll('[data-group="circuits"] li.circuit')];
+    expect(root.querySelector('[data-group="circuits"] h4')?.textContent).toBe("Obiegi");
+    expect(circuits.map((c) => c.querySelector("strong")?.textContent)).toEqual(["Obieg 1", "Floor"]);
+    expect(circuits.map((c) => c.querySelector(".muted.small")?.textContent)).toEqual(["prosto z kotła", "zawór termostatyczny 35 °C"]);
+    expect(circuits.map((c) => c.querySelector(".pill")?.textContent?.trim())).toEqual(["bierze ciepło", "nie bierze ciepła"]);
+    expect(circuits[0].classList.contains("on")).toBe(true);
+    // The parent's two thermostats are one room, calling since one of them calls.
+    const rooms = [...circuits[0].querySelectorAll(".rooms li")];
+    expect(rooms.map((r) => r.textContent?.replace(/\s+/g, " ").trim())).toEqual(["Living room · woła", "Bedroom", "Bathroom"]);
+    expect(rooms.map((r) => r.classList.contains("calls"))).toEqual([true, false, false]);
+    // How many call of how many rooms — each once, the bathroom on both circuits counted once.
+    expect(valuesOf(root).rooms).toBe("1 z 3");
+    expect(groupsOf(root).outside).toEqual(["rooms"]);
+    expect(root.querySelector('[data-group="outside"] h4')?.textContent).toBe("Na zewnątrz i pokoje");
+  });
+
+  it("keeps to what it knows: no list of thermostats calling, an unknown count, no rooms, an older plugin", async () => {
+    // The sensor without its list: the rooms shown, none marked; the count still from its state.
+    const unmarked = overview(answering(ALL_WELL, WITH_CIRCUITS));
+    unmarked.host.hass.setState(DEMAND, "2", { calling_zones: "climate.living_b" });
+    const a = await unmarked.show<DashboardBoilerNow>(BOILER_NOW_WIDGET_TAG);
+    expect(a.root.querySelectorAll(".rooms li.calls")).toHaveLength(0);
+    expect(a.root.querySelectorAll(".rooms li")).toHaveLength(4);
+    expect(valuesOf(a.root).rooms).toBe("2 of 3");
+
+    // The sensor unavailable: "—", never "0 of 3".
+    const unknown = overview(answering(ALL_WELL, WITH_CIRCUITS));
+    unknown.host.hass.setState(DEMAND, "unavailable");
+    const b = await unknown.show<DashboardBoilerNow>(BOILER_NOW_WIDGET_TAG);
+    expect(valuesOf(b.root).rooms).toBe("—");
+
+    // VT has handed no room over yet: "—", and a circuit without rooms says so.
+    const empty = {
+      ...WITH_CIRCUITS,
+      vt_reload_needed: true,
+      circuits: WITH_CIRCUITS.circuits.map((c) => ({ ...c, zones: [] })),
+    } as Installation;
+    const reload = overview(answering(ALL_WELL, empty));
+    reload.host.hass.setState(DEMAND, "0", { calling_zones: [] });
+    const c = await reload.show<DashboardBoilerNow>(BOILER_NOW_WIDGET_TAG);
+    expect(valuesOf(c.root).rooms).toBe("—");
+    expect([...c.root.querySelectorAll(".rooms li")].map((r) => r.textContent?.trim())).toEqual(["No room", "No room"]);
+
+    // An older plugin, without the rooms' names: the thermostats as they are, each once; a list
+    // with something that is not a thermostat in it keeps the thermostats only.
+    const older = { ...WITH_CIRCUITS, room_names: undefined } as Installation;
+    const old = overview(answering(ALL_WELL, older));
+    old.host.hass.setState(DEMAND, "1", { calling_zones: ["climate.bedroom", 7, null] });
+    const d = await old.show<DashboardBoilerNow>(BOILER_NOW_WIDGET_TAG);
+    const names = [...d.root.querySelectorAll('li.circuit[data-circuit="1"] .rooms li')].map((r) => r.textContent?.replace(/\s+/g, " ").trim());
+    expect(names).toEqual(["climate.living_a", "climate.living_b", "climate.bedroom · calls", "climate.bathroom"]);
+  });
+
+  it("works its circuits out from the plugin's data alone", () => {
+    const states = { [DEMAND]: { entity_id: DEMAND, state: "1", attributes: { calling_zones: ["climate.bathroom"] } } };
+    const now = circuitsNow({
+      installation: WITH_CIRCUITS,
+      states: states as never,
+      language: "en",
+      t: (key, values) => localize("en", key, values),
+      stateText: (entity) => entity.state,
+    });
+    expect(now.map((c) => [c.id, c.name, c.fed, c.active])).toEqual([
+      ["1", "Circuit 1", "straight from the boiler", false],
+      ["2", "Floor", "thermostatic valve 35 °C", false],
+    ]);
+    // A room on both circuits calls on both.
+    expect(now.map((c) => c.rooms.find((r) => r.name === "Bathroom")?.calls)).toEqual([true, true]);
   });
 });
 
-describe("the installation and the last 24 h", () => {
-  it("draw the page's own schematic and day, without their box", async () => {
+describe("the last 24 h", () => {
+  it("draws the page's own day, without its box", async () => {
     const { show, asked } = overview(answering(ALL_WELL));
-    const installation = await show<DashboardInstallation>(INSTALLATION_WIDGET_TAG);
-    const schematic = installation.root.querySelector("vtherm-smart-boiler-schematic") as HTMLElement & {
-      installation: unknown;
-    };
-    expect(schematic.installation).toBe(INSTALLATION);
-    expect(schematic.hasAttribute("plain")).toBe(true);
-    expect(schematic.hasAttribute("compact")).toBe(true); // the schematic's variant for a widget
-    noBoxOfItsOwn(installation.root);
-
     const day = await show<DashboardDay>(DAY_WIDGET_TAG, true);
     const overviewPart = day.root.querySelector("vtherm-smart-boiler-overview") as HTMLElement & { parts: unknown };
     expect(overviewPart.parts).toEqual(["timeline"]);
     expect(overviewPart.hasAttribute("plain")).toBe(true);
     noBoxOfItsOwn(day.root);
-    expect(asked.filter((type) => type === "vtherm_smart_boiler/installation")).toHaveLength(2);
+    expect(asked.filter((type) => type === "vtherm_smart_boiler/installation")).toHaveLength(1);
   });
 
   it("drop their box only where they are told to: the page and the cards keep theirs", async () => {
@@ -329,7 +464,7 @@ describe("the installation and the last 24 h", () => {
 });
 
 describe("the widgets' look, as the dashboard's own tiles", () => {
-  const sheets = [DashboardAlarms, DashboardBoilerNow, DashboardInstallation, DashboardDay].map((element) =>
+  const sheets = [DashboardAlarms, DashboardBoilerNow, DashboardDay].map((element) =>
     String((element as unknown as { styles: unknown }).styles),
   );
 

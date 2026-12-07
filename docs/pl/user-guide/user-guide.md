@@ -1278,11 +1278,17 @@ zmienia. Wtyczka jest zrobiona dla wersji panelu od 0.3.0 do 1.0 (bez 1.0).
   kotłem**, **Sygnały**, **Usterka kotła**, **Ciśnienie wody**, **Sterowanie** i **Diagnoza
   kotła**. Punkt, którego wtyczka nie umie ocenić, pokazuje **Nieznany**, nigdy „w porządku”.
   Widżet czyta własne alarmy wtyczki; nie dodaje żadnych.
-- **Kocioł teraz**, po widżecie kotła centralnego VT, na całą szerokość w jednym wierszu: czy
-  kocioł grzeje, stan sterowania i wiersz z alarmami i ostrzeżeniami; obok — każde tam, gdzie
-  wtyczka je ma — modulacja palnika, woda na zasilaniu i powrocie, woda z krzywej teraz,
-  temperatura na zewnątrz, ciśnienie wody i ciepła woda. Na telefonie wartości są pod spodem.
-- **Instalacja**, na całą szerokość: ten sam rysunek co na stronie Kocioł, mniejszy.
+- **Kocioł teraz**, po widżecie kotła centralnego VT, na całą szerokość: po lewej ten sam
+  rysunek instalacji co na stronie Kocioł, mniejszy, z legendą; obok to, co kocioł robi teraz, w
+  grupach, każda wartość tylko tam, gdzie wtyczka ją ma:
+  - **Kocioł**: czy grzeje, stan sterowania, modulacja palnika, woda z krzywej teraz i wiersz z
+    alarmami i ostrzeżeniami;
+  - **Woda**: zasilanie i powrót, ciśnienie wody, ciepła woda;
+  - **Na zewnątrz i pokoje**: temperatura na zewnątrz i ile pokoi woła z ilu (każdy pokój raz);
+  - **Obiegi**: każdy obieg po nazwie — bez nazwy po numerze —, skąd bierze wodę, czy bierze teraz
+    ciepło, i jego pokoje, z zaznaczeniem tych, które wołają.
+
+  Na telefonie grupy są pod rysunkiem.
 - **Ostatnie 24 h**, na całą szerokość: ten sam wykres co na stronie Kocioł.
 
 **Zakładka Kocioł** na górnym pasku panelu ma jako swoje strony karty strony Kocioł: **Przegląd**
