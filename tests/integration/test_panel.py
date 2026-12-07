@@ -17,6 +17,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from homeassistant.config_entries import ConfigEntryState
+from homeassistant.const import EVENT_CORE_CONFIG_UPDATE
 from homeassistant.core import HomeAssistant, State
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import entity_registry as er
@@ -162,6 +163,99 @@ async def test_an_unknown_language_gets_the_english_title(
     hass.config.language = "de"
     await started(hass)
     assert frontend.register.await_args.kwargs["sidebar_title"] == "Boiler"
+
+
+def language_listeners(hass: HomeAssistant) -> int:
+    return hass.bus.async_listeners().get(EVENT_CORE_CONFIG_UPDATE, 0)
+
+
+async def test_the_title_follows_home_assistants_language_at_once(
+    hass: HomeAssistant, frontend: Frontend
+) -> None:
+    """The owner's decision of 2026-12-06: Home Assistant's frontend shows a custom page's title
+    as given, so the title is in Home Assistant's own language (Settings → System → General), not
+    each user's — and follows a change of it at once, with no reload: the page is put again
+    under its new title in one step, a user on it staying there (F17). A change of anything else
+    registers nothing."""
+    hass.config.language = "en"
+    entry = await started(hass)
+    running = entry.runtime_data
+    assert registered(frontend)[0] == "Boiler"
+    frontend.register.reset_mock()
+    frontend.remove.reset_mock()
+    order = MagicMock()
+    order.attach_mock(frontend.remove, "remove")
+    order.attach_mock(frontend.register, "register")
+
+    await hass.config.async_update(language="pl")
+    await hass.async_block_till_done()
+    assert registered(frontend) == ("Kocioł", PANEL_ICON, False)
+    assert [call[0] for call in order.mock_calls] == ["remove", "register"]
+    assert frontend.register.await_args.kwargs["config"] == {"entry_id": entry.entry_id}
+    assert entry.runtime_data is running  # not reloaded
+
+    frontend.register.reset_mock()
+    await hass.config.async_update(location_name="Home", language="pl")  # the same language
+    await hass.async_block_till_done()
+    frontend.register.assert_not_awaited()
+    await hass.config.async_update(language="en")
+    await hass.async_block_till_done()
+    assert registered(frontend)[0] == "Boiler"
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_a_language_event_without_a_new_language_changes_nothing(
+    hass: HomeAssistant, frontend: Frontend
+) -> None:
+    """Wrong or missing data in the event: the title is read from Home Assistant's own language,
+    never from the event — an event naming no language, or a wrong one while the language stays,
+    registers nothing; a language the page has no texts for gets the English title."""
+    hass.config.language = "pl"
+    entry = await started(hass)
+    frontend.register.reset_mock()
+    for data in ({}, {"language": None}, {"language": 5}, {"language": "en"}, {"time_zone": "x"}):
+        hass.bus.async_fire(EVENT_CORE_CONFIG_UPDATE, data)
+        await hass.async_block_till_done()
+    frontend.register.assert_not_awaited()
+    await hass.config.async_update(language="xx")
+    await hass.async_block_till_done()
+    assert registered(frontend)[0] == "Boiler"
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_a_language_change_puts_no_page_set_off_in_the_sidebar(
+    hass: HomeAssistant, frontend: Frontend
+) -> None:
+    """With "Boiler page in the sidebar" off, a language change puts no page there; shown again,
+    the page takes the language then set."""
+    hass.config.language = "en"
+    entry = current_entry(hass, sidebar_page=False)
+    await setup(hass, entry)
+    await hass.config.async_update(language="pl")
+    await hass.async_block_till_done()
+    frontend.register.assert_not_awaited()
+    await save_general(hass, entry, sidebar_page=True)
+    assert registered(frontend)[0] == "Kocioł"
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_the_unload_stops_following_the_language(
+    hass: HomeAssistant, frontend: Frontend
+) -> None:
+    """The entry's listener goes with it: unloaded, a language change registers nothing; a
+    reload leaves one listener, not two."""
+    before = language_listeners(hass)
+    entry = await started(hass)
+    assert language_listeners(hass) == before + 1
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert language_listeners(hass) == before + 1
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert language_listeners(hass) == before
+    frontend.register.reset_mock()
+    await hass.config.async_update(language="pl")
+    await hass.async_block_till_done()
+    frontend.register.assert_not_awaited()
 
 
 async def test_the_setting_alone_hides_and_shows_the_page_at_once(

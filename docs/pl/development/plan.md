@@ -208,6 +208,8 @@ kotły używają identyfikatorów OpenTherm 16 i 24 (tryb „jak termostat”).
     zaproponował interfejs na tym poziomie 2026-11-22. Byłaby to mała, opcjonalna umowa w
     `vtherm_api`, najpierw omówiona z autorami VT i SmartPI, z działającą wtyczką jako dowodem i bez
     pull requesta przed ich zgodą.
+- **MCP dla wtyczki** (właściciel, 2026-12-06): temat na później — co wtyczka mogłaby udostępniać
+  przez Model Context Protocol i komu. Nic nie jest jeszcze postanowione ani zaplanowane.
 
 ## Plany wydań
 
@@ -287,3 +289,7 @@ kotły używają identyfikatorów OpenTherm 16 i 24 (tryb „jak termostat”).
   dopasowany do kodu — najpierw zapis dzisiejszego zachowania, potem pliki przejmują je krok po
   kroku, encje najpierw dla urządzeń nieznanych; ankieta wśród testerów czeka, aż będą testerzy
   (decyzje właściciela z 2026-11-30)
+- VTherm Dashboard — `docs/en/development/plans/plan-vtherm-dashboard.md`: wtyczka w panelu VT
+  tam, gdzie jest zainstalowany — alarmy, kocioł teraz, instalacja i ostatnie 24 h na jego
+  przeglądzie, własna zakładka, kafelek przy każdym termostacie, ustawienia — bez zmian tam, gdzie
+  go nie ma; zbudowany 2026-12-06/07 (decyzje właściciela z 2026-12-06)

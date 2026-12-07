@@ -62,9 +62,12 @@ the [technical documentation](../technical/technical.md).
   helper the plugin follows (see [When heating goes on and off](#43-when-heating-goes-on-and-off)).
 
 SmartPI and VT's Auto-TPI (VT's self-learning time-proportional algorithm) are optional; the
-plugin works with any VT zone algorithm.
+plugin works with any VT zone algorithm. VT's own VTherm Dashboard is optional too: where it is
+installed, the plugin shows there as well ([4.12](#412-the-boiler-page-and-cards)).
 
-**What VT's thermostats show.** Nothing from the plugin. To keep a zone algorithm from learning
+**What VT's thermostats show.** Nothing from the plugin; only in the VTherm Dashboard, each
+thermostat's overview gets the plugin's widget **This room and the boiler**, which only shows
+([4.12](#412-the-boiler-page-and-cards)). To keep a zone algorithm from learning
 while the boiler gives no heat, the plugin has one sensor, **Gives no heat** (see
 [Beside VT's zone algorithms](#411-beside-vts-zone-algorithms)).
 
@@ -1056,7 +1059,9 @@ You see the plugin's data in two ways. Both show the same data, with the same pa
 - **The plugin's cards** on a dashboard of your own: you pick the cards and their order, and give
   the dashboard its name and icon.
 
-Use both, or only one. Hiding the page leaves the cards.
+Use both, or only one. Hiding the page leaves the cards. Where VT's own VTherm Dashboard is
+installed, the plugin shows there too, with nothing to set up
+([In the VTherm Dashboard](#in-the-vtherm-dashboard)).
 
 **What is where.** The plugin's own names follow Home Assistant's language; these are the English
 ones.
@@ -1068,6 +1073,7 @@ ones.
 | Reorder or hide items in your own sidebar | your profile (bottom of the sidebar) → **Change the order and hide items from the sidebar** → **Edit**; or press and hold the sidebar's header | Home Assistant's own, for each user |
 | The cards | your dashboard → edit → **Add card** → search for "Boiler" | **Boiler: status**, **Boiler: schematic**, **Boiler: heating curve**, **Boiler: last 24 h**, **Boiler: burner modulation** |
 | A dashboard of your own | Settings → Dashboards → **Add dashboard** | the name and icon you give it |
+| The plugin in the VTherm Dashboard, where it is installed | the dashboard's Overview, its tab **Boiler**, each thermostat, and its **Configuration** | see [In the VTherm Dashboard](#in-the-vtherm-dashboard) |
 
 Everyone sees the page. Only an administrator can change anything on it, and every change asks
 for confirmation first.
@@ -1079,6 +1085,11 @@ but the cards stay. There is no setting for the name, the icon or the audience. 
 sidebar and what each person sees in it are Home Assistant's own (the table above). Home
 Assistant's own **Dashboards** page (Settings → Dashboards) cannot list this page: it lists only the
 dashboards you made, never a page an integration adds.
+
+**The page's name in the sidebar** follows Home Assistant's language (Settings → System → General
+→ Language), not your profile's. Home Assistant shows the name an integration gives its page as it
+is, the same for every user. When that language changes, the name changes at once, with no
+reload. The page itself follows your profile's language.
 
 **Your own dashboard from the cards.** If you want another name, icon or place, build a
 dashboard from the plugin's cards:
@@ -1094,7 +1105,7 @@ above.
 
 | Tab | What it shows |
 |---|---|
-| Overview | The status with its reasons and whether **Control** is on — an administrator gets **Change in settings**, which opens the plugin's page in Home Assistant's settings, where control is switched; its flame is filled while the burner burns, and outlined in the heating colour while the boiler is called for heat between burns. Tiles for the water the plugin asks, flow, return, outdoor, flame and how many rooms call, as the plugin counts them — each room once, named as the plugin names it: two thermostats a parent thermostat drives are one room, under the parent's name. While Versatile Thermostat has handed no room over, the tile says to reload it once. An administrator also gets a link to Versatile Thermostat's page, where the rooms are. The installation drawn from the settings, with the circuits taking water now: those with a room calling, while the plugin calls the boiler or the burner burns for heating — the only circuit whenever it does. A circuit that feeds both radiators and underfloor rooms splits below its pump into two branches, a radiator and a floor loop apart, each named under it in a wide card. In a narrow card the circuits are listed by name below the drawing. The burner's modulation: its value now — **Burner off** while the flame signal says the burner is off, not 0 % —, the highest and the mean while burning over the time range shown, the mean weighted by time and counting only the time the flame was on — for a time range in the past, the big number is that mean, named so, with only the highest beside it; below them that time range on a 0–100 % chart, its highest point marked. The line breaks while the burner is off, so a boiler that reports 0 % when off shows no dive to 0. Without a flame signal the line shows the values as reported, and the mean is not known. Without the modulation signal the card says where to map it: the plugin's settings, **Heating**, **Modulation**. The heating curve with "where we are", the last 7 days' decisions and a preview of changes to its slope and shift, drawn as boiler manuals draw it: warmer on the left, colder on the right; its lines mark the lowest water and the highest the installation lets through — the lowest of the circuit's maximum (70 °C where it has none), the boiler's own and control's. Where no lowest water is entered — a standard boiler, or one stored as not condensing before the question — the page shows "—" and asks for the value from the boiler's manual, never the 20 °C that only stands in while control waits. With control off, the curve card shows where the curve is now — at the outdoor temperature it would use now, a read-only value (the attribute `curve_outdoor_now` of **Control state**) — and, as its own mark, the boiler's own water now; the dots of the last 7 days are the boiler's own water against the outdoor temperature, by the hour. Below the chart, a panel changes what the page may change — the slope and the shift, and at the advanced level the ramp and the decision interval — one control each, with a short text on what it does and what it risks; the slope and the shift are drawn on the chart, before and after — dashed the saved curve, solid the new one — until you save; you can also drag the blue point at the hardest frost, or use the up and down arrow keys, to change the slope. The **VT thresholds** tile shows VT's two thresholds, if you picked them in **Link with Versatile Thermostat**, with their units; an administrator changes them there, through Home Assistant's own `number.set_value`; under them it lists the rooms that cannot start the boiler alone and waited for it, the others folded under **Show all** ([4.3](#43-when-heating-goes-on-and-off)); a threshold of 0 shows as off. With a device threshold of 1, a single valve held slightly open at its setpoint keeps the boiler running. Where the boiler heats hot water, the **Hot water** tile ([4.8](#48-hot-water)). The time range shown — the last 24 h unless you pick another (below) — from the recorder: the water, the hot water and its setpoint (dashed) where picked, and, one lane each, when VT asked for heat (the helper its central boiler switches), the flame, central heating and hot water — those whose entities are picked; pick or play any moment, and the tiles, the schematic, the curve and the modulation show it — the modulation with a mark at that time and the value then |
+| Overview | From the top: the status, the tiles, the installation, hot water, the heating curve, then the time range with the burner's modulation and the chart. The status with its reasons and whether **Control** is on — an administrator gets **Change in settings**, which opens the plugin's page in Home Assistant's settings, where control is switched; its flame is filled while the burner burns, and outlined in the heating colour while the boiler is called for heat between burns. Tiles for the water the plugin asks, flow, return, outdoor, flame and how many rooms call, as the plugin counts them — each room once, named as the plugin names it: two thermostats a parent thermostat drives are one room, under the parent's name. While Versatile Thermostat has handed no room over, the tile says to reload it once. An administrator also gets a link to Versatile Thermostat's page, where the rooms are. The installation drawn from the settings, with the circuits taking water now: those with a room calling, while the plugin calls the boiler or the burner burns for heating — the only circuit whenever it does. A circuit that feeds both radiators and underfloor rooms splits below its pump into two branches, a radiator and a floor loop apart, each named under it in a wide card. In a narrow card the circuits are listed by name below the drawing. Where the boiler heats hot water, the **Hot water** tile ([4.8](#48-hot-water)). The burner's modulation: its value now — **Burner off** while the flame signal says the burner is off, not 0 % —, the highest and the mean while burning over the time range shown, the mean weighted by time and counting only the time the flame was on — for a time range in the past, the big number is that mean, named so, with only the highest beside it; below them that time range on a 0–100 % chart, its highest point marked. The line breaks while the burner is off, so a boiler that reports 0 % when off shows no dive to 0. Without a flame signal the line shows the values as reported, and the mean is not known. Without the modulation signal the card says where to map it: the plugin's settings, **Heating**, **Modulation**. The heating curve with "where we are", the last 7 days' decisions and a preview of changes to its slope and shift, drawn as boiler manuals draw it: warmer on the left, colder on the right; its lines mark the lowest water and the highest the installation lets through — the lowest of the circuit's maximum (70 °C where it has none), the boiler's own and control's. Where no lowest water is entered — a standard boiler, or one stored as not condensing before the question — the page shows "—" and asks for the value from the boiler's manual, never the 20 °C that only stands in while control waits. With control off, the curve card shows where the curve is now — at the outdoor temperature it would use now, a read-only value (the attribute `curve_outdoor_now` of **Control state**) — and, as its own mark, the boiler's own water now; the dots of the last 7 days are the boiler's own water against the outdoor temperature, by the hour. Below the chart, a panel changes what the page may change — the slope and the shift, and at the advanced level the ramp and the decision interval — one control each, with a short text on what it does and what it risks; the slope and the shift are drawn on the chart, before and after — dashed the saved curve, solid the new one — until you save; you can also drag the blue point at the hardest frost, or use the up and down arrow keys, to change the slope. The **VT thresholds** tile shows VT's two thresholds, if you picked them in **Link with Versatile Thermostat**, with their units; an administrator changes them there, through Home Assistant's own `number.set_value`; under them it lists the rooms that cannot start the boiler alone and waited for it, the others folded under **Show all** ([4.3](#43-when-heating-goes-on-and-off)); a threshold of 0 shows as off. With a device threshold of 1, a single valve held slightly open at its setpoint keeps the boiler running. The time range shown — the last 24 h unless you pick another (below) — from the recorder: the water, the hot water and its setpoint (dashed) where picked, and, one lane each, when VT asked for heat (the helper its central boiler switches), the flame, central heating and hot water — those whose entities are picked; pick or play any moment, and the tiles, the schematic, the curve and the modulation show it — the modulation with a mark at that time and the value then |
 | Burner | For the time range shown (below), one day or less: the burner's metrics, the short burns with the share under 3 minutes beside them; the burns (heating, hot water, unknown); how long the heating burns lasted, the short ones marked. Over several days: the burner's metrics for the whole range, then bars day by day — the heating starts, the short burns and the mean burn — and a day picked shows its burns |
 | Use | Gas per degree-day and the degree-days — for each day, how many degrees colder than the heating threshold it was outside, added up over the last 7 days; the tile names the threshold now; the last 12 weeks' gas per degree-day — the weather evens out per degree of cold, so the weeks compare, and lower is better — each week from 14 degree-days and with its likely band from the house's own day-to-day scatter; the change against yesterday, cause by cause: **Weather**, **Hot water**, **Room targets** (the rooms' mean target temperature, set in VT, not the plugin's settings) and **The rest**. A value not known says why |
 | Analyses | The energy signature: each day's heating gas against its mean outdoor temperature — colder days take more, and the line says how much more per degree; where no gas meter is picked, the gas is estimated from the modulation, in the unit of the boiler's gas figures —, the days the plugin only watched and the days under control apart, each with its fitted line, and the two compared at the same temperature, each with its likely range; where the two ranges overlap, it says that no difference is shown. The burner's heating starts by hour over the last 4 weeks, darker for more, the bottom row each hour's mean: many hours in a row with starts mean the boiler cycles |
@@ -1159,8 +1170,9 @@ rooms, and no thermostat's temperature or target; those are on VT's own page —
 entity is not picked in the settings is not shown. An unknown value is a gap, never the last one
 carried on. The Overview's chart and modulation, over the time range picked, and the curve's
 last 7 days come from Home Assistant's recorder (10 days by default). The page follows your
-profile's language (English and Polish; other languages show English) and the light or dark
-theme, and it works on a phone. Times follow your profile's time zone setting. The days the plugin
+profile's language (English and Polish; other languages show English; its name in the sidebar
+follows Home Assistant's language, above) and the light or dark theme, and it works on a phone.
+Times follow your profile's time zone setting. The days the plugin
 counts, and the starts by hour, are days in Home Assistant's time zone; where your profile's zone
 differs, **Analyses** says so.
 
@@ -1174,6 +1186,81 @@ Assistant is back: **Smart Boiler has been updated: this page is still the old v
 **Reload**. Where the plugin's answer lacks a part the page needs — a page and a plugin of
 different versions, say — the tab or card says **the answer is incomplete: the page and the plugin
 may be of different versions; reload the page** instead of failing to draw.
+
+#### In the VTherm Dashboard
+
+The **VTherm Dashboard** is Versatile Thermostat's own dashboard, an integration of its own.
+Since VT 11 it is the place where VT is set up and watched, plugins included. Where it is
+installed, the plugin shows there too. You set nothing: the plugin finds the dashboard by itself.
+If you install the dashboard later, the plugin joins it as soon as the dashboard is set up, with
+no reload of the plugin; if the dashboard was open in your browser, reload that browser page.
+Without the dashboard, nothing changes. The plugin is made for the dashboard's versions from
+0.3.0 up to 1.0 (not 1.0 itself).
+
+**On the dashboard's Overview**, in this order:
+
+- **Boiler: alarms and warnings**, first and the whole width. At the top, a summary: how many
+  alarms and warnings are on, or **Everything works as it should** in green when nothing is on,
+  needs a look or is unknown. Below it, the alarms on now, alarms above warnings. **Why?** beside
+  each unfolds what the alarm watches, why it is on, what it found, its limit, since when, and the
+  evidence the plugin kept. Alarms that cannot be judged now are named under them. Then six check
+  points: **Boiler link**, **Signals**, **Boiler fault**, **Water pressure**, **Control** and
+  **Boiler diagnosis**. A check point the plugin cannot judge shows **Not known**, never "fine".
+  The widget reads the plugin's own alarms; it adds none.
+- **Boiler now**, after VT's own central-boiler widget: whether the boiler heats, the state of
+  control, and — each where the plugin has it — the burner's modulation, the flow and return
+  water, the curve's water now, the outdoor temperature, the water pressure and hot water; at the
+  bottom, a line with the alarms and warnings.
+- **Installation**, the whole width: the same drawing as on the Boiler page.
+- **The last 24 h**, the whole width: the same chart as on the Boiler page.
+
+**The tab Boiler** in the dashboard's top bar has the Boiler page's tabs as its pages:
+**Overview** with its time range, **Burner**, **Use**, **Analyses**, **Journal**, **Status and
+alarms**, and **Settings** last. They are the page's own views, without the page's header. The
+Overview and the Burner page share one time range, as on the page. The Journal has no **Show on
+the chart** there. An administrator saves the heating curve and forgets a building value there
+as on the page, after confirming.
+
+**On each VT thermostat's overview**, the widget **This room and the boiler** shows whether the
+room calls for heat now, that VT's central boiler counts it, its circuit, whether it needs heat
+most in its circuit, how far it is below or above its setpoint, and its window: open, closed, or
+closed while the room warms back. It asks the plugin again every 30 seconds. For a room VT's
+central boiler does not count, it shows one grey line instead: the room does not call the
+boiler, and to change that, tick **Used by central boiler** in that thermostat's settings in VT.
+A room you left outside the boiler on purpose, in its circuit in the plugin's settings, says that
+instead; a parent thermostat names the thermostats it drives, which call for its room. The widget
+stays hidden for a thermostat the plugin does not know and while the plugin is not running.
+
+**The settings** are in the dashboard's **Configuration**, group **Plugins**, as **Boiler (Smart
+Boiler)**; the same opens from the tab's **Settings**. They are the plugin's own settings — the
+same fields, help and checks as in the settings window (Settings → Devices & services → **Smart
+Boiler for Versatile Thermostat** → **Configure**) — laid out to read more easily:
+
+- five groups: **Boiler and connection**, **Heating and circuits**, **Hot water**, **Safety and
+  use** and **Control**, each with its state: **OK**, **Something missing** or **Off**. In each
+  group the sections fold, each with a one-line summary;
+- a search over the settings' names and help;
+- the advanced settings behind the switch **Advanced settings**. It is the level of detail in
+  **General**: switched, it is saved with your other changes;
+- one **Save** for all your changes, which says how many sections changed, and **Discard**.
+
+The save goes through the same steps as **Save and finish** in the settings window
+([3](#3-quick-start)). Every check applies. A change that needs your confirmation asks first, and
+goes only once you confirm. A refused save saves nothing: your changes stay, and the reason shows
+at its field or section. A save reloads the plugin, as after any settings save. Control is
+switched there too, in **Control mode**, by the same rules. If the settings changed elsewhere
+meanwhile, nothing is saved: read the settings again. Where the dashboard cannot load Home
+Assistant's form fields, the settings are only shown, with where to change them.
+
+**Who sees what.** The dashboard is for administrators only. Its own frame — its menus and its
+own texts — is in English, French or German. The plugin's parts follow your profile's language
+(English and Polish; other languages show English). All the plugin's parts show whenever the
+plugin runs: the dashboard lets no one hide or reorder another integration's widgets, and the
+plugin has no setting for it.
+
+**Nothing changes in control.** The widgets and pages only show what the plugin knows. A change
+made there is the same as one made on the Boiler page or in the settings window, through the same
+checks. How the plugin controls the boiler does not change.
 
 ### 4.13 The modulation cap (removed)
 
@@ -1653,9 +1740,12 @@ mapped signal and for the weather entity, from what the plugin sees of that sour
 - **At first: no limit.** Only whether the entity is available counts, until the source is seen
   repeating an unchanged value at least four times in the run. Then the limit is five times its
   own rhythm and at least twice its second-longest pause, from 10 to 30 minutes for the boiler's
-  signals and from 3 to 12 hours for the weather entity. A source that reports only changes
-  never gets one: a steady value is not a stale one, and a limit would stop control in steady
-  weather.
+  signals and from 3 to 12 hours for the weather entity. A boiler signal that is only shown —
+  the failed-ignition and flame-loss counts, a wired thermostat's room temperature — may get up
+  to 12 hours: nothing that controls the boiler or raises an alarm reads its age. So a count that
+  an automation reads once an hour gets 5 hours, and it is no signal problem between two reads.
+  A source that reports only changes never gets one: a steady value is not a stale one, and a
+  limit would stop control in steady weather.
 - **After a restart** a source earns its limit again.
 - **A limit stored by an earlier version** is dropped at the update.
 

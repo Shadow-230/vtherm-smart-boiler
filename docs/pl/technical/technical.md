@@ -110,8 +110,8 @@ custom_components/vtherm_smart_boiler/   integracja (strona HA)
 ├── core/                                 czysta logika, bez importów HA
 ├── transport/                            odczyt encji kotła i moduły zapisu
 ├── translations/                         en.json (źródło) i inne języki
-└── frontend/                             zbudowana strona „Kocioł” i karty, licencje, teksty
-frontend/                                 źródło strony „Kocioł” (TypeScript, Lit, Vite)
+└── frontend/                             zbudowane strona, karty, moduł panelu, licencje, teksty
+frontend/                                 ich źródło (TypeScript, Lit, Vite)
 tests/                                    testy: core/, integration/, sim/, tools/ i reszta
 sim/                                      symulator fizyki i jego komponenty HA tylko do testów
 tools/                                    import historii z recordera do analizy offline
@@ -135,10 +135,15 @@ docs/                                     dokumentacja, osobny katalog na każdy
   przełączanego przez kocioł centralny VT — nigdy encje klimatu VT.
 - Strona „Kocioł” ([`plan-0.2-i10.md`](../../en/development/plans/plan-0.2-i10.md)):
   `frontend/` to jej źródło; `npm run build` w tym katalogu zapisuje moduł, który wtyczka
-  udostępnia, do `custom_components/vtherm_smart_boiler/frontend/`, razem z licencjami pakietów w
-  nim zawartych. Te pliki są w repozytorium, więc HACS je instaluje; CI buduje je ponownie i
-  zgłasza błąd, gdy się różnią. Są tam też teksty strony (`frontend/translations/`, angielski to
-  źródło): czyta je strona, a `panel.py` bierze z nich nazwę w menu bocznym. To, co mówią już
+  udostępnia, do `custom_components/vtherm_smart_boiler/frontend/` — a obok niego moduł VTherm
+  Dashboard (niżej) —, razem z licencjami pakietów zawartych w każdym z nich. Te pliki są w
+  repozytorium, więc HACS je instaluje; CI buduje je ponownie i zgłasza błąd, gdy się różnią.
+  Są tam też teksty strony (`frontend/translations/`, angielski to źródło): czyta je strona, a
+  `panel.py` bierze z nich nazwę w menu bocznym, w języku Home
+  Assistanta — frontend Home Assistanta pokazuje nazwę własnej strony integracji tak, jak ją
+  dostał, więc nie może ona iść za profilem każdego użytkownika; przy `core_config_updated` z
+  językiem, póki strona jest pokazana, `panel.py` rejestruje ją ponownie pod nową nazwą (słuchacz
+  znika przy wyładowaniu). To, co mówią już
   encje wtyczki — nazwy alarmów i sygnałów, powody diagnozy, skąd pochodzi wartość budynku —
   strona bierze z własnych tłumaczeń wtyczki (`translations/`), które Home Assistant podaje jej
   w języku użytkownika (`hass.loadBackendTranslation("entity", …)`), więc każde jest zapisane
@@ -155,7 +160,8 @@ docs/                                     dokumentacja, osobny katalog na każdy
   `panel.py` każe
   też Home Assistantowi wczytywać ten sam moduł na każdej stronie (`frontend.add_extra_js_url`,
   zabierane przy wyładowaniu, starszy adres zastępowany po aktualizacji), więc części przeglądu
-  są w wyborze kart jako cztery karty — stan i kafelki, schemat, krzywa, ostatnie 24 h —
+  są w wyborze kart jako pięć kart — stan i kafelki, schemat, krzywa, ostatnie 24 h, modulacja
+  palnika —
   każda to własna część strony (`frontend/src/cards.ts`), bez ustawień: każda sama znajduje
   działający wpis przez `vtherm_smart_boiler/installation`. Gdy frontend Home Assistanta nie
   działa, nic nie jest rejestrowane. Strona nie czyta niczego z VT i nie pokazuje pokoi
@@ -166,9 +172,10 @@ docs/                                     dokumentacja, osobny katalog na każdy
   tego czujnika `calling_circuits` — obiegi wołających pokoi, zapisywane w recorderze, w
   przeciwieństwie do samych pokoi (`calling_zones`), więc ostatnie 24 h je odtwarzają. Ostatnie
   24 h czytają z recordera historię tylko sygnałów kotła, własnych encji wtyczki i pogody.
-  Node.js instaluje `scripts/bootstrap_node.sh` do `.tools/node/`. `websocket_api.py` to to, co strona czyta: sześć poleceń WebSocket tylko do
-  odczytu, dla każdego zalogowanego użytkownika, każde odpowiada z działającego wpisu (inaczej
-  błąd `not_running`): `vtherm_smart_boiler/installation` — kocioł, obiegi z ich pokojami i
+  Node.js instaluje `scripts/bootstrap_node.sh` do `.tools/node/`. `websocket_api.py` to to,
+  co czytają strona, karty i VTherm Dashboard: dziewięć poleceń WebSocket tylko do odczytu, dla
+  każdego zalogowanego użytkownika, każde odpowiada z działającego wpisu (inaczej błąd
+  `not_running`): `vtherm_smart_boiler/installation` — kocioł, obiegi z ich pokojami i
   grzejnikami (strona rysuje grzejniki; identyfikatory pokoi służą sprawdzeniu J4), encja wybrana dla każdego sygnału, własne elementy sterujące ciepłą wodą użytkownika
   (I14.20), encje wtyczki według klucza i ustawienia krzywej; `vtherm_smart_boiler/curve` — punkty krzywej dla ustawień w użyciu albo dla wartości
   roboczych, bez zapisu, z `core/curve_view.py` (krzywa przy temperaturze pokojowej w użyciu,
@@ -208,7 +215,23 @@ docs/                                     dokumentacja, osobny katalog na każdy
   `vtherm_smart_boiler/heat_now` (I14.21) — wbudowane „grzej teraz” tak, jak podaje je
   `heat_now.py`: czy uruchomienie może ruszyć i dlaczego nie, podniesienie, które by zrobiło,
   trwające uruchomienie z próbami przywrócenia, jak skończyło się ostatnie, ile uruchomień zostało
-  i kiedy uruchomienie znów będzie możliwe (`possible_at`); oraz dwa zapisy,
+  i kiedy uruchomienie znów będzie możliwe (`possible_at`); `vtherm_smart_boiler/alarms`
+  (Overview VTherm Dashboard, niżej) — alarmy włączone teraz tak, jak widzi je dziennik
+  (`journal.observed`), alarmy nad ostrzeżeniami, każdy ze swoją encją, powodem, dla którego jest
+  utrzymany, albo tym, co znalazł, swoim progiem w jednostce Home Assistanta, chwilą, w której się
+  włączył, i dowodami; alarmy, których nie da się teraz ocenić; oraz sześć punktów kontrolnych —
+  łączność z kotłem, sygnały, własna usterka kotła, ciśnienie wody, stan sterowania, diagnoza
+  kotła —, każdy `ok`, `problem`, `off`, `not_set_up` albo `unknown`, nigdy `ok`, gdy jakieś
+  wejście jest nieznane: nic nie jest tam oceniane, czego wtyczka już nie ocenia;
+  `vtherm_smart_boiler/zone` (widżet termostatu w panelu) — jeden z termostatów VT według jego
+  wpisu konfiguracji (`vt_entry_id`, `thermostatId` podawany przez panel), jego encja klimatu
+  znaleziona w rejestrze encji Home Assistanta (`vtherm_link.thermostat_of_entry`): jego rola dla
+  wtyczki (`room`, `outside`, `parent`, `unknown`); dla pokoju, z ostatniego spojrzenia wtyczki,
+  czy woła o ciepło, jego obiegi z tym, czy jest w nich strefą krytyczną, jego niedobór w
+  kelwinach (brak, gdy jego temperaturze się nie ufa) i jego okno (`open`, `closed` albo
+  `warming_back`, póki zasada okna go jeszcze trzyma); dla takiego, którego kocioł centralny VT
+  nie liczy, czy użytkownik celowo zostawił go poza kotłem (I14.8); dla nadrzędnego — termostaty,
+  którymi steruje; oraz dwa zapisy,
   tylko dla administratora: `vtherm_smart_boiler/heat_now/start` uruchamia je
   ([Cykl życia](#5-cykl-życia)), a
   `vtherm_smart_boiler/curve/save` zapisuje nachylenie i przesunięcie krzywej oraz, na poziomie
@@ -240,6 +263,47 @@ docs/                                     dokumentacja, osobny katalog na każdy
   według rejestru); `switch`/`input_boolean.turn_on`/`turn_off`
   albo `select.select_option`; `script.turn_on` albo `button.press`. Backend wtyczki zapisuje do
   ciepłej wody tylko we wbudowanym „grzej teraz”.
+- **VTherm Dashboard**
+  ([`plan-vtherm-dashboard.md`](../../en/development/plans/plan-vtherm-dashboard.md)): własny
+  panel VT, w którym od VT 11.0.0 konfiguruje się VT, przyjmuje widżety, strony i ustawienia
+  innych integracji. `dashboard.py` zgłasza wtyczkę na końcu konfiguracji wpisu przez
+  `register_ui_plugin` z `vtherm_api` (od 0.11.0): pod jej domeną, z adresem modułu panelu na
+  własnej ścieżce plików wtyczki i z wersjami panelu, dla których ją zbudowano, `>=0.3.0-0,<1.0`
+  (linia 0.x od 0.3.0, razem z jej wersjami wstępnymi) — tylko gdy `vtherm_dashboard` jest wśród
+  wczytanych komponentów Home Assistanta, API VT istnieje i ma tę metodę, a frontend Home
+  Assistanta działa. Panel uruchomiony, gdy wpis działa, dostaje zgłoszenie, gdy się wczytuje
+  (`EVENT_COMPONENT_LOADED`); wyładowanie wycofuje je z API, któremu je złożono
+  (`unregister_ui_plugin`, jeśli API ją ma). Odmowa — ten sam identyfikator zgłoszony inaczej,
+  `ValueError` — albo dowolny błąd API jest zapisywany w dzienniku raz na uruchomienie, nigdy nie
+  jest zgłaszany dalej, a wpis działa dalej; bez panelu nic się nie dzieje i nic nie jest
+  zapisywane. Panel jest tylko zależnością „po” (`after_dependencies`), nigdy wymaganą; wymaganiem
+  zostaje `vtherm_api>=0.9.0`. Jego moduł (`frontend/src/dashboard.ts` →
+  `vtherm-smart-boiler-dashboard.js`) zawiera SDK panelu (`@vtherm/dashboard-sdk`) i definicję
+  wtyczki (`frontend/src/dashboard/`), ale nie Lit ani nic ze strony: importuje moduł strony pod
+  adresem, z którego wczytują go karty, więc każdy element jest definiowany raz, potem wywołuje
+  `registerUiPlugin` z SDK. Jego wkład: cztery widżety na Overview panelu (`global_widget`: alarmy
+  i ostrzeżenia, Kocioł teraz, instalacja, ostatnie 24 h, każdy pokazany, gdy któraś z encji
+  wtyczki ma stan inny niż `unavailable`), zakładka „Kocioł” (`top_tab`) z sześcioma widokami
+  strony i ustawieniami jako jej stronami (`tab_page`), widżet na każdym termostacie VT
+  (`thermostat_widget`) i ustawienia jako jedna pozycja w Configuration panelu (`general_config`).
+  Każdy element jest własnym elementem strony (`dashboard-views.ts`, `dashboard-widgets.ts`,
+  `dashboard-room.ts`, `settings-view.ts`), bez własnej karty; ich nazwy pochodzą z sekcji
+  `dashboard` tekstów strony, po angielsku i po polsku. Dwa polecenia, tylko dla administratora,
+  dają panelowi ustawienia wtyczki (`settings_ws.py`); okno opcji wtyczki zostaje jedynym źródłem
+  ich pól, sprawdzeń i zapisu: `vtherm_smart_boiler/settings` czyta, dla każdej pozycji menu
+  opcji, formularz, który ona otwiera — jego pola tak, jak Home Assistant zapisuje formularz okna,
+  pokazane wartości, teksty opcji w żądanym języku — na żądanym poziomie szczegółowości, ze stanem
+  każdej pozycji (`ok`; `missing`: brakujące od konfiguracji, zapisane w innej postaci albo tam,
+  dokąd odsyła ostatnie sprawdzenie ustawień; `off`: tryb sterowania, gdy sterowanie jest
+  wyłączone), każdy w oknie od razu zamykanym, więc nic nie jest zapisywane;
+  `vtherm_smart_boiler/settings/save` prowadzi jedno okno opcji odpowiedziami panelu, pozycja po
+  pozycji w kolejności menu, a potem własnym „Zapisz i zakończ” tego okna, z jego jednym
+  przeładowaniem. Zatrzymuje się — nic nie zapisane, okno zamknięte — na pierwszym formularzu,
+  który potrzebuje użytkownika: odmowie z jej błędami, formularzu albo polach jeszcze nie
+  pokazanych, potwierdzeniu albo ostrzeżeniu, na które odpowiada tylko tak, jak użytkownik
+  odpowiedział na ten właśnie formularz (jego token), nigdy za niego; zapis, który trafi na
+  ustawienia zmienione w międzyczasie, kończy się tak jak każde okno opcji (I19.7). Bez wpisu
+  wtyczki oba odpowiadają `not_configured`.
 
 ## 3. Zadania komponentów
 

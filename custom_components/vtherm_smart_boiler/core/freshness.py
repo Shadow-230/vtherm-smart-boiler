@@ -16,6 +16,12 @@ below the floor nor above the cap the caller gives. A changed value is a report,
 rhythm: a flow that moves every few seconds while the burner runs may still stand still for hours
 in summer.
 
+Its bounds depend on what reads the signal's age (the owner's decision of 2026-12-06): a signal
+something acts or warns on by its age — control, the boiler's protection, heat now, an alarm —
+keeps the boiler's, 10 to 30 min, so a frozen flame is caught soon; a diagnostic one
+(``SignalSpec.diagnostic``: only shown) may earn up to 12 h, the weather's cap, so a count an
+automation polls hourly is not stale between its polls.
+
 What is seen is kept for the run only: after a restart a source earns its limit again.
 
 A report can also be a message the device sends on its own MQTT topic (``transport.mqtt_reports``),
@@ -35,10 +41,19 @@ from dataclasses import dataclass
 from statistics import median
 from typing import Any
 
+from .signals import SIGNAL_SPECS, Signal
+
 HEARTBEATS_NEEDED = 4  # I13.2: two may come from a burst (provisional, K4)
 RHYTHM_FACTOR = 5.0
 PAUSE_FACTOR = 2.0  # I13.2 (provisional, K4)
 KEPT_GAPS = 8  # the newest heartbeat gaps the median is taken over
+# The bounds of a boiler signal's limit (I6, decision 9; provisional, K4): a hiccup is not a
+# frozen source, so never under 10 min; at most 30 min where something acts or warns on the
+# signal's age; at most 12 h for a diagnostic one, as the weather's (the owner's decision of
+# 2026-12-06).
+FRESHNESS_FLOOR_S = 10 * 60.0
+FRESHNESS_CAP_S = 30 * 60.0
+DIAGNOSTIC_CAP_S = 12 * 3600.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,6 +99,13 @@ def automatic_limit(rhythm: Rhythm, floor_s: float, cap_s: float) -> float | Non
     second_largest = sorted(rhythm.gaps)[-2]
     limit = max(RHYTHM_FACTOR * median(rhythm.gaps), PAUSE_FACTOR * second_largest)
     return min(cap_s, max(floor_s, limit))
+
+
+def signal_limit(signal: Signal, rhythm: Rhythm) -> float | None:
+    """A boiler signal's limit (``automatic_limit``): from ``FRESHNESS_FLOOR_S`` to
+    ``FRESHNESS_CAP_S``, or to ``DIAGNOSTIC_CAP_S`` for a diagnostic signal."""
+    cap = DIAGNOSTIC_CAP_S if SIGNAL_SPECS[signal].diagnostic else FRESHNESS_CAP_S
+    return automatic_limit(rhythm, FRESHNESS_FLOOR_S, cap)
 
 
 class _Unreadable(ValueError):

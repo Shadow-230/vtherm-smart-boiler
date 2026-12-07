@@ -108,8 +108,8 @@ custom_components/vtherm_smart_boiler/   the integration (HA side)
 ├── core/                                 pure logic, no HA imports
 ├── transport/                            reading the boiler's entities, and the writers
 ├── translations/                         en.json (the source) and other languages
-└── frontend/                             the Boiler page and its cards as built, licenses, texts
-frontend/                                 the Boiler page's source (TypeScript, Lit, Vite)
+└── frontend/                             built page, cards, dashboard module, licenses, texts
+frontend/                                 their source (TypeScript, Lit, Vite)
 tests/                                    tests: core/, integration/, sim/, tools/, and the rest
 sim/                                      the physics simulator and its test-only HA components
 tools/                                    recorder history importer for offline analysis
@@ -133,10 +133,14 @@ docs/                                     the documentation, one folder per lang
   and the helper VT's central boiler switches — never VT's climates.
 - The Boiler page ([`plan-0.2-i10.md`](../development/plans/plan-0.2-i10.md)):
   `frontend/` is its source; `npm run build` there writes the module the plugin serves into
-  `custom_components/vtherm_smart_boiler/frontend/`, with the licenses of the packages bundled
-  into it. Those files are committed, so HACS installs them; CI builds them again and fails where
-  they differ. The page's texts live there too (`frontend/translations/`, English the source):
-  the page reads them, and `panel.py` takes the sidebar title from them. What the plugin's
+  `custom_components/vtherm_smart_boiler/frontend/` — and, beside it, the VTherm Dashboard's
+  module (below) —, with the licenses of the packages bundled into either. Those files are
+  committed, so HACS installs them; CI builds them again and fails where they differ. The
+  page's texts live there too (`frontend/translations/`, English the source): the page reads them,
+  and `panel.py` takes the sidebar title from them, in Home Assistant's
+  language — Home Assistant's frontend shows a custom page's title as given, so it cannot follow
+  each user's profile; on `core_config_updated` naming the language, while the page is shown,
+  `panel.py` registers it again under the new title (the listener goes at the unload). What the plugin's
   entities already say — the alarms' and the signals' names, the diagnosis's reasons, where a
   building value comes from — the page takes from the plugin's own translations
   (`translations/`), which Home Assistant hands it in the user's language
@@ -153,7 +157,8 @@ docs/                                     the documentation, one folder per lang
   entry runs, `panel.py` also
   has Home Assistant load the same module on every page (`frontend.add_extra_js_url`, taken
   back at unload, an older address replaced after an update), so the overview's parts are in the
-  card picker as four cards — status and tiles, the schematic, the curve, the last 24 h —
+  card picker as five cards — status and tiles, the schematic, the curve, the last 24 h, the
+  burner's modulation —
   each the page's own part (`frontend/src/cards.ts`), with no settings: each finds the running
   entry through `vtherm_smart_boiler/installation`. Without Home Assistant's frontend running
   nothing is registered. The page reads nothing of VT and shows no rooms
@@ -165,8 +170,9 @@ docs/                                     the documentation, one folder per lang
   rooms themselves (`calling_zones`), so the last 24 h replay them. The last 24 h read the
   recorder's history of the boiler's signals, the plugin's own entities and the weather only.
   Node.js comes from `scripts/bootstrap_node.sh` into `.tools/node/`.
-  `websocket_api.py` holds what the page reads, six read-only WebSocket commands for any
-  signed-in user, each answering from the running entry (else the error `not_running`):
+  `websocket_api.py` holds what the page, the cards and the VTherm Dashboard read, nine
+  read-only WebSocket commands for any signed-in user, each answering from the running entry
+  (else the error `not_running`):
   `vtherm_smart_boiler/installation` — the boiler, the circuits with their rooms and emitters
   (the page draws the emitters; the rooms' IDs serve J4's check),
   the picked entity of every signal, the user's own hot-water controls (I14.20), the plugin's
@@ -209,7 +215,22 @@ docs/                                     the documentation, one folder per lang
   from 3 on); `vtherm_smart_boiler/heat_now` (I14.21) — the built-in "heat now" as
   `heat_now.py` tells it: whether a run may start and why not, the raise it would make, the run
   under way with its return's tries, how the last one ended, the runs left and when a run is
-  possible again (`possible_at`); and two writes, for an administrator
+  possible again (`possible_at`); `vtherm_smart_boiler/alarms` (the VTherm Dashboard's
+  Overview, below) — the alarms on now as the journal sees them (`journal.observed`), alarms
+  above warnings, each with its entity, why it is held or what it found, its limit in Home
+  Assistant's unit, when it came on and its evidence; the alarms that cannot be judged now; and
+  six check points — the boiler link, the signals, the boiler's own fault, the water pressure,
+  control's state, the boiler diagnosis —, each `ok`, `problem`, `off`, `not_set_up` or
+  `unknown`, never `ok` where an input is not known: nothing is judged there that the plugin does
+  not judge already; `vtherm_smart_boiler/zone` (the dashboard's thermostat widget) — one of VT's
+  thermostats by its config entry (`vt_entry_id`, the `thermostatId` the dashboard gives), its
+  climate entity found in Home Assistant's entity registry (`vtherm_link.thermostat_of_entry`):
+  its role to the plugin (`room`, `outside`, `parent`, `unknown`); for a room, from the plugin's
+  last look, whether it calls for heat, its circuits with whether it is the critical zone there,
+  its shortfall in kelvin (none while its temperature is not trusted) and its window (`open`,
+  `closed`, or `warming_back` while the window rule still holds it); for one VT's central boiler
+  does not count, whether the user left it out on purpose (I14.8); for a parent, the thermostats
+  it drives; and two writes, for an administrator
   only: `vtherm_smart_boiler/heat_now/start` starts a run ([Lifecycle](#5-lifecycle)), and
   `vtherm_smart_boiler/curve/save` saves the curve's slope and shift and, at the advanced level,
   the ramp and the decision interval (I14.12) **through the plugin's own options flow** — started
@@ -239,6 +260,46 @@ docs/                                     the documentation, one folder per lang
   the entity's bounds (never an entity of VT's: the settings refuse it by the registry);
   `switch`/`input_boolean.turn_on`/`turn_off` or `select.select_option`; `script.turn_on` or
   `button.press`. The plugin's backend writes to hot water only in its built-in "heat now".
+- **The VTherm Dashboard**
+  ([`plan-vtherm-dashboard.md`](../development/plans/plan-vtherm-dashboard.md)): VT's own
+  dashboard, where VT is set up since VT 11.0.0, takes other integrations' widgets, pages and
+  settings. `dashboard.py` declares the plugin at the end of the entry's setup through
+  `vtherm_api`'s `register_ui_plugin` (0.11.0 on): under its domain, with the dashboard module's
+  address on the plugin's static path and the dashboard versions it was built for,
+  `>=0.3.0-0,<1.0` (the 0.x line from 0.3.0, its pre-releases included) — only where
+  `vtherm_dashboard` is among Home Assistant's loaded components, VT's API exists and has the
+  method, and Home Assistant's frontend runs. A dashboard set up while the entry runs gets it as
+  it loads (`EVENT_COMPONENT_LOADED`); the unload withdraws it from the API it was made to
+  (`unregister_ui_plugin`, where the API has it). A refusal — the same identifier declared
+  otherwise, a `ValueError` — or any error of the API is logged once in the run, never raised, and
+  the entry keeps running; without the dashboard nothing happens and nothing is logged. The
+  dashboard is an after-dependency only (`after_dependencies`), never required;
+  `vtherm_api>=0.9.0` stays the requirement. Its module (`frontend/src/dashboard.ts` →
+  `vtherm-smart-boiler-dashboard.js`) bundles the dashboard's SDK (`@vtherm/dashboard-sdk`) and
+  the plugin's definition (`frontend/src/dashboard/`), but no Lit and nothing of the page: it
+  imports the page's module by the address the cards load, so each element is defined once, then
+  calls the SDK's `registerUiPlugin`. Its contributions: four widgets on the dashboard's Overview
+  (`global_widget`: alarms and warnings, Boiler now, the installation, the last 24 h, each shown
+  while one of the plugin's entities has a state other than `unavailable`), the tab "Boiler"
+  (`top_tab`) with the page's six views and the settings as its pages (`tab_page`), a widget on
+  each VT thermostat (`thermostat_widget`) and the settings as one entry of the dashboard's
+  Configuration (`general_config`). Each element is the page's own (`dashboard-views.ts`,
+  `dashboard-widgets.ts`, `dashboard-room.ts`, `settings-view.ts`), with no card of its own; their
+  names come from the `dashboard` section of the page's texts, English and Polish. Two commands,
+  for an administrator only, give the dashboard the plugin's settings (`settings_ws.py`); the
+  options flow stays the only source of their fields, checks and save:
+  `vtherm_smart_boiler/settings` reads, for each item the options menu offers, the form it opens —
+  its fields as Home Assistant serializes a flow's form, the values it shows, the options flow's
+  texts in the language asked — at the level of detail asked, with each item's state (`ok`;
+  `missing`: left since the setup, stored in another shape, or where the settings' last check
+  sends the user; `off`: control's mode while control is off), each in a window closed at once, so
+  nothing is stored; `vtherm_smart_boiler/settings/save` drives one options flow with the
+  dashboard's answers, item by item in the menu's order, then the flow's own "Save and finish",
+  with its one reload. It stops — nothing saved, the window closed — at the first form that needs
+  the user: a refusal with its errors, a form or fields not yet shown, a confirmation or a
+  warning, answered only as the user answered that very form (its token), never for them; a save
+  that meets settings changed meanwhile aborts as any options window does (I19.7). Without the
+  plugin's entry both answer `not_configured`.
 
 ## 3. Component responsibilities
 

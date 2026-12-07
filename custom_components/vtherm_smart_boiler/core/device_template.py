@@ -41,7 +41,7 @@ from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Any, TypeIs
 
-from .freshness import PAUSE_FACTOR
+from .freshness import FRESHNESS_CAP_S, PAUSE_FACTOR
 from .guards import HELD_REFRESH_S, MIN_WRITE_INTERVAL_S
 from .hand_back import DEVICE_TIMEOUT_BOUNDS_S
 from .limits import LOWEST_WATER_FLOOR
@@ -137,10 +137,11 @@ TRANSPORT_GATEWAY_SOURCE: Mapping[str, str] = MappingProxyType(
 PERIODIC = "periodic"
 ON_CHANGE = "on_change"
 REPORT_MODES = frozenset({PERIODIC, ON_CHANGE, "unknown"})
-# T8: the longest report rhythm a file may give — half the boiler signals' freshness cap (30
-# minutes, ``coordinator.FRESHNESS_CAP_S``), so a source that keeps it earns a limit two of its
-# gaps long at least: one lost report is not stale.
-REPORT_GAP_MAX_S = 30 * 60.0 / PAUSE_FACTOR
+# T8: the longest report rhythm a file may give — half the freshness cap of the signals control
+# and the alarms age (30 minutes, ``core.freshness.FRESHNESS_CAP_S``; a file's rhythm is its
+# route's, for all its signals), so a source that keeps it earns a limit two of its gaps long at
+# least: one lost report is not stale.
+REPORT_GAP_MAX_S = FRESHNESS_CAP_S / PAUSE_FACTOR
 GATEWAY_ZERO_RULE = "gateway"  # the gateway's 0 is unknown, with its outdoor rule
 ZERO_RULES = frozenset({GATEWAY_ZERO_RULE, "none"})
 # T8: report times are heard through Home Assistant's MQTT, for its MQTT entities only; a topic

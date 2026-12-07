@@ -139,6 +139,16 @@ def test_integrations_it_uses_are_set_up_before_it() -> None:
     assert "vtherm_smartpi" not in MANIFEST["after_dependencies"]
 
 
+def test_the_vtherm_dashboard_is_never_required() -> None:
+    """plan-vtherm-dashboard.md, Rules: set up first where it is installed, never needed; a
+    missing after-dependency of a custom integration stops nothing (Home Assistant's
+    ``requirements.py`` passes over its ``IntegrationNotFound``)."""
+    from custom_components.vtherm_smart_boiler.dashboard import DASHBOARD_DOMAIN
+
+    assert DASHBOARD_DOMAIN in MANIFEST["after_dependencies"]
+    assert DASHBOARD_DOMAIN not in MANIFEST["dependencies"]
+
+
 def test_gateway_integrations_stay_optional_after_dependencies() -> None:
     """PB-61: mqtt and opentherm_gw are after-dependencies, not dependencies: they start
     first where they are set up (the start order the write paths need), and the plugin sets up
@@ -319,6 +329,25 @@ def test_ci_canaries_run_weekly_on_demand_and_check_types() -> None:
     assert "releases/latest" in newest
     assert "vtherm-api" in newest
     assert "workflow_dispatch" in _workflow("validate.yml")[True]
+
+
+def test_ci_canary_runs_the_page_with_the_newest_dashboard_sdk() -> None:
+    """VD7 (``plan-vtherm-dashboard.md``): the newest VTherm Dashboard SDK, beside the pinned one,
+    on the same triggers as the other canaries — a failure is a finding: the dashboard's plugin
+    API changed under the plugin. The page's packages come from the lock file first, then only
+    the SDK is raised; its tests and its build run; the build is not compared with the
+    committed bundle, which the pinned SDK makes."""
+    jobs = _workflow("tests.yml")["jobs"]
+    job = jobs["latest-dashboard-sdk"]
+    assert job["if"] == jobs["latest-vtherm-api"]["if"]
+    assert job["defaults"]["run"]["working-directory"] == "frontend"
+    runs = [step.get("run", "").strip() for step in job["steps"]]
+    assert runs.index("npm ci") < next(
+        i for i, run in enumerate(runs) if "@vtherm/dashboard-sdk@latest" in run
+    )
+    assert "npm test" in runs
+    assert "npm run build" in runs
+    assert not any("git status" in run for run in runs)
 
 
 def test_ci_fetches_upstream_by_full_commit_and_pins_actions() -> None:
@@ -873,7 +902,9 @@ def test_ci_builds_the_boiler_page_as_committed() -> None:
     """I10.1 (``docs/en/development/plans/plan-0.2-i10.md``): CI installs the page's packages
     from the lock file, runs its tests, builds it — its types checked first — and fails where
     the files committed beside the plugin differ from what the source builds; with the Node.js
-    version ``scripts/bootstrap_node.sh`` puts on the developer's machine."""
+    version ``scripts/bootstrap_node.sh`` puts on the developer's machine. The build makes both
+    modules — the page's and the VTherm Dashboard's (plan-vtherm-dashboard.md, VD2) — and the
+    licenses of what either bundles (``frontend/scripts/build.mjs``)."""
     import re
 
     workflow = _workflow("tests.yml")
@@ -890,4 +921,4 @@ def test_ci_builds_the_boiler_page_as_committed() -> None:
     assert runs[2:5] == ["npm ci", "npm test", "npm run build"]
     assert "git status --porcelain -- ../custom_components/vtherm_smart_boiler/frontend" in runs[5]
     package = json.loads((ROOT / "frontend" / "package.json").read_text(encoding="utf-8"))
-    assert package["scripts"]["build"] == "tsc --noEmit && vite build"
+    assert package["scripts"]["build"] == "tsc --noEmit && node scripts/build.mjs"

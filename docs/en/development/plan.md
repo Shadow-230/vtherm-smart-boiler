@@ -207,6 +207,8 @@ boilers use OpenTherm IDs 16 and 24 (the thermostat-like mode).
     an interface at this level on 2026-11-22. It would be a small optional contract in
     `vtherm_api`, talked over with VT's and SmartPI's authors first, with the working plugin as the
     evidence, and no pull request before they agree.
+- **MCP for the plugin** (the owner, 2026-12-06): a topic for later — what the plugin could offer
+  through the Model Context Protocol, and to whom. Nothing is decided or planned yet.
 
 ## Release plans
 
@@ -284,3 +286,7 @@ boilers use OpenTherm IDs 16 and 24 (the thermostat-like mode).
   brought up to the code — today's behaviour recorded first, then the files take over step by
   step, entities first for devices not known; the testers' survey waits until there are testers
   (the owner's decisions of 2026-11-30)
+- The VTherm Dashboard — `docs/en/development/plans/plan-vtherm-dashboard.md`: the plugin in VT's
+  dashboard where it is installed — alarms, the boiler now, the installation and the last 24 h on
+  its overview, a tab of our own, a widget on each thermostat, the settings — nothing changed where
+  it is not; built 2026-12-06/07 (the owner's decisions of 2026-12-06)

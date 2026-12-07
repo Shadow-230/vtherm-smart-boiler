@@ -10,6 +10,7 @@
     "recorder",
     "repairs",
     "versatile_thermostat",
+    "vtherm_dashboard",
     "weather",
     "websocket_api"
   ],

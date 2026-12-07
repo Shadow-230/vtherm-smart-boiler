@@ -2513,6 +2513,8 @@
               "low_pressure_fault": "Usterka niskiego ciśnienia wody (z kotła)",
               "boiler_lockout": "Blokada kotła (usterka zatrzymująca kocioł)",
               "fault_indication": "Sygnalizacja usterki kotła",
+              "failed_ignitions": "Nieudane starty palnika (licznik)",
+              "flame_losses": "Za słaby sygnał płomienia (licznik)",
               "relay": "Przekaźnik"
             }
           },

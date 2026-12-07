@@ -6,9 +6,13 @@ the setting "Boiler page in the sidebar", in the options' "General", takes it aw
 back — at once, with no reload. While the entry runs, the same module is loaded on every page of
 Home Assistant, so its cards are in the card picker (I10.8), whatever the setting; it goes when
 the entry unloads. The sidebar's title is a plain string, so it is read here from the page's own
-translations, in Home Assistant's language. Without Home Assistant's frontend running — a
-minimal setup, the tests — nothing is registered, and nothing else depends on it: the page only
-shows what the plugin already exposes.
+translations, in Home Assistant's language. Home Assistant's frontend shows a custom page's title
+as given — it translates only its own pages' titles —, so the title cannot follow each user's
+profile: it follows Home Assistant's own language (Settings → System → General), and changes at
+once when that language does (the owner's decision of 2026-12-06), while the page itself follows
+the user's profile. Without Home Assistant's frontend running — a minimal setup, the tests —
+nothing is registered, and nothing else depends on it: the page only shows what the plugin already
+exposes.
 
 I15.4 (the owner's decision 7 of 2026-11-30): the page keeps its translated name and its icon,
 for every user. Whoever wants another name, icon or order builds a dashboard from the plugin's
@@ -26,7 +30,8 @@ from pathlib import Path
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.const import EVENT_CORE_CONFIG_UPDATE
+from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
 
 from .const import DOMAIN, sidebar_page_on
 
@@ -35,6 +40,9 @@ _LOGGER = logging.getLogger(__name__)
 FRONTEND_DIR = Path(__file__).parent / "frontend"
 TRANSLATIONS_DIR = FRONTEND_DIR / "translations"
 PANEL_MODULE = "vtherm-smart-boiler-panel.js"
+# The VTherm Dashboard's module (plan-vtherm-dashboard.md, VD2): served beside the page's, it
+# imports the page's module and declares the plugin's contributions to the dashboard.
+DASHBOARD_MODULE = "vtherm-smart-boiler-dashboard.js"
 PANEL_ELEMENT = "vtherm-smart-boiler-panel"  # the custom element the module defines
 PANEL_URL_PATH = "vtherm-smart-boiler"  # the page's address: /vtherm-smart-boiler
 PANEL_ICON = "mdi:water-boiler"
@@ -63,16 +71,17 @@ def sidebar_title(language: str) -> str:
     return FALLBACK_TITLE
 
 
-def module_version() -> str:
-    """A short digest of the built page: its address changes with its content, so a browser
-    never keeps an old copy after an update. Reads the file: run it in the executor."""
+def module_version(module: str = PANEL_MODULE) -> str:
+    """A short digest of a built module, the page's by default: its address changes with its
+    content, so a browser never keeps an old copy after an update. Reads the file: run it in the
+    executor."""
     try:
-        return hashlib.sha256((FRONTEND_DIR / PANEL_MODULE).read_bytes()).hexdigest()[:12]
+        return hashlib.sha256((FRONTEND_DIR / module).read_bytes()).hexdigest()[:12]
     except OSError:
         return "missing"
 
 
-async def _async_serve(hass: HomeAssistant) -> str:
+async def async_serve(hass: HomeAssistant) -> str:
     """Serve the built files, once per run of Home Assistant — it cannot be undone — and return
     the module's address, which changes with its content."""
     # Defined there; Home Assistant 2026.10 does not re-export it from the package yet.
@@ -107,7 +116,7 @@ async def async_show_panel(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         return False
     from homeassistant.components import frontend, panel_custom
 
-    module_url = await _async_serve(hass)
+    module_url = await async_serve(hass)
     title = await hass.async_add_executor_job(sidebar_title, hass.config.language)
     frontend.async_remove_panel(hass, PANEL_URL_PATH, warn_if_unknown=False)
     await panel_custom.async_register_panel(
@@ -121,7 +130,9 @@ async def async_show_panel(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         require_admin=False,
         config={"entry_id": entry.entry_id},
     )
-    hass.data.setdefault(_DATA, {})["shown"] = True
+    data: dict[str, Any] = hass.data.setdefault(_DATA, {})
+    data["shown"] = True
+    data["title"] = title
     return True
 
 
@@ -157,6 +168,33 @@ async def async_setting_saved(hass: HomeAssistant, entry: ConfigEntry) -> None:
         await async_apply_setting(hass, entry)
 
 
+@callback
+def async_follow_language(hass: HomeAssistant, entry: ConfigEntry) -> CALLBACK_TYPE:
+    """The sidebar's title follows Home Assistant's language at once: a change of the core
+    configuration that names the language, while the page is shown, puts it again under its title
+    in that language — replaced in one step, so a user on it stays there (F17). Returns the
+    listener's removal, for the unload."""
+
+    @callback
+    def _changed(event: Event) -> None:
+        if "language" in event.data and panel_shown(hass) and sidebar_page_on(entry.options):
+            entry.async_create_task(hass, _async_retitle(hass, entry), "Boiler page title")
+
+    return hass.bus.async_listen(EVENT_CORE_CONFIG_UPDATE, _changed)
+
+
+async def _async_retitle(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """The page put again where its title in Home Assistant's language is not the one it has —
+    a display's matter: failing, it leaves the page as it was."""
+    try:
+        title = await hass.async_add_executor_job(sidebar_title, hass.config.language)
+        if not panel_shown(hass) or hass.data.get(_DATA, {}).get("title") == title:
+            return
+        await async_show_panel(hass, entry)
+    except Exception:
+        _LOGGER.exception("The Boiler page's title could not follow the language")
+
+
 async def async_add_cards(hass: HomeAssistant) -> bool:
     """Load the module on every page of Home Assistant, so the cards are in the card picker
     (I10.8); ``False`` where the frontend is not running. Its address follows its content: an
@@ -165,7 +203,7 @@ async def async_add_cards(hass: HomeAssistant) -> bool:
         return False
     from homeassistant.components import frontend
 
-    url = await _async_serve(hass)
+    url = await async_serve(hass)
     data: dict[str, Any] = hass.data.setdefault(_DATA, {})
     old = data.get("cards")
     if old == url:
