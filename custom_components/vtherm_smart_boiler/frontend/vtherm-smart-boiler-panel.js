@@ -12614,12 +12614,18 @@ var il = class {
 }, al = C`<ha-spinner size="small" aria-hidden="true"></ha-spinner>`, ol = o`
   :host {
     display: block;
+    box-sizing: border-box;
+    min-width: 0;
+    padding: 16px;
     color: var(--primary-text-color);
   }
   h3 {
     margin: 0 0 8px;
-    font-size: 16px;
+    font-size: 1rem;
     font-weight: 600;
+    line-height: 1.3;
+    color: var(--primary-text-color);
+    overflow-wrap: anywhere;
   }
   .waiting {
     display: flex;
@@ -12651,19 +12657,22 @@ var il = class {
     border-radius: 50%;
     font-size: 12px;
     font-weight: 700;
-    color: var(--text-primary-color);
-    background: var(--disabled-color, var(--secondary-text-color));
+    color: var(--text-primary-color, #fff);
+    background: var(--disabled-color, var(--secondary-text-color, #727272));
   }
   .mark.alarm {
-    background: var(--error-color);
+    background: var(--error-color, #db4437);
   }
   .mark.warning,
   .mark.problem {
-    background: var(--warning-color);
+    background: var(--warning-color, #ffa600);
   }
   .mark.ok,
   .mark.well {
-    background: var(--success-color);
+    background: var(--success-color, #43a047);
+  }
+  .error {
+    color: var(--error-color, #db4437);
   }
 `, sl = {
 	ok: "✓",
@@ -12810,14 +12819,14 @@ var il = class {
         font-weight: 600;
       }
       .summary.alarm {
-        color: var(--error-color);
+        color: var(--error-color, #db4437);
       }
       .summary.warning,
       .summary.attention {
-        color: var(--warning-color);
+        color: var(--warning-color, #ffa600);
       }
       .summary.well {
-        color: var(--success-color);
+        color: var(--success-color, #43a047);
       }
       ul {
         list-style: none;
@@ -12849,10 +12858,10 @@ var il = class {
         white-space: nowrap;
       }
       .chip.alarm {
-        color: var(--error-color);
+        color: var(--error-color, #db4437);
       }
       .chip.warning {
-        color: var(--warning-color);
+        color: var(--warning-color, #ffa600);
       }
       button.why {
         appearance: none;
@@ -12919,9 +12928,6 @@ var il = class {
         flex-direction: column;
         min-width: 0;
         overflow-wrap: anywhere;
-      }
-      .error {
-        color: var(--error-color);
       }
     `];
 	}
@@ -13023,32 +13029,47 @@ var il = class {
 		});
 		return C`
       <h3>${this.t("dashboard.widget.boiler_now.title")}</h3>
-      <div class="status">
-        <span class="flame ${n.heat}" aria-hidden="true">
-          <svg viewBox="0 0 24 24"><path d=${tl}></path></svg>
-        </span>
-        <span class="words">
-          <strong>${this.t(`status.heat_${n.heat}`)}</strong>
-          <span class="muted small">${this.t("dashboard.widget.boiler_now.control")}: ${n.title}</span>
-        </span>
+      <div class="now">
+        <div class="state">
+          <div class="status">
+            <span class="flame ${n.heat}" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d=${tl}></path></svg>
+            </span>
+            <span class="words">
+              <strong>${this.t(`status.heat_${n.heat}`)}</strong>
+              <span class="muted small">${this.t("dashboard.widget.boiler_now.control")}: ${n.title}</span>
+            </span>
+          </div>
+          ${this.alarmsLine()}
+        </div>
+        <dl class="values">
+          ${this.values(e, r).map(([e, t, n]) => C`<div class="value-row" data-key=${e}>
+              <dt class="muted small">${t}</dt>
+              <dd>${n}</dd>
+            </div>`)}
+        </dl>
       </div>
-      <dl class="values">
-        ${this.values(e, r).map(([e, t, n]) => C`<div class="value-row" data-key=${e}>
-            <dt class="muted small">${t}</dt>
-            <dd>${n}</dd>
-          </div>`)}
-      </dl>
-      ${this.alarmsLine()}
     `;
 	}
 	static {
 		this.styles = o`
     ${ll.styles}
-    .status {
+    /* The state and the values side by side; the values under the state where the two do not fit
+       (a phone). */
+      .now {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 12px 32px;
+      }
+      .state {
+        flex: 0 1 auto;
+        min-width: 0;
+      }
+      .status {
         display: flex;
         align-items: center;
         gap: 12px;
-        margin-bottom: 10px;
       }
       .words {
         display: flex;
@@ -13062,11 +13083,11 @@ var il = class {
         width: 40px;
         height: 40px;
         border-radius: 50%;
-        color: var(--disabled-color, var(--secondary-text-color));
+        color: var(--disabled-color, var(--secondary-text-color, #727272));
       }
       .flame.called,
       .flame.burning {
-        color: var(--state-climate-heat-color);
+        color: var(--state-climate-heat-color, #ff8100);
       }
       .flame svg {
         width: 26px;
@@ -13079,14 +13100,20 @@ var il = class {
       .flame.burning svg {
         fill: currentColor;
       }
+      /* One line where there is room; a label on two lines keeps its value on the line of the
+         others. */
       .values {
+        flex: 1 1 480px;
+        min-width: 0;
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+        align-items: end;
         gap: 8px 12px;
         margin: 0;
       }
       .value-row {
         min-width: 0;
+        overflow-wrap: anywhere;
       }
       dd {
         margin: 0;
@@ -13094,17 +13121,20 @@ var il = class {
         font-weight: 600;
         font-variant-numeric: tabular-nums;
       }
+      /* Under the flame and the words: its mark centred under the flame, its words in line with
+         the state's. */
       .alarms-line {
         display: flex;
         align-items: center;
-        gap: 8px;
-        margin: 10px 0 0;
+        gap: 22px;
+        margin: 8px 0 0;
+        padding-inline-start: 10px;
       }
       .alarms-line.alarm {
-        color: var(--error-color);
+        color: var(--error-color, #db4437);
       }
       .alarms-line.warning {
-        color: var(--warning-color);
+        color: var(--warning-color, #ffa600);
       }
   `;
 	}
@@ -13116,7 +13146,12 @@ var il = class {
 			return this.t("schematic.title");
 		}
 		content(e) {
-			return C`<vtherm-smart-boiler-schematic plain .hass=${this.hass} .installation=${e}></vtherm-smart-boiler-schematic>`;
+			return C`<vtherm-smart-boiler-schematic
+      plain
+      compact
+      .hass=${this.hass}
+      .installation=${e}
+    ></vtherm-smart-boiler-schematic>`;
 		}
 	}],
 	[Xo, class extends ll {

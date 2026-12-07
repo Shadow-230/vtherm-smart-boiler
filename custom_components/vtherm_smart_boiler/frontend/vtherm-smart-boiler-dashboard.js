@@ -594,20 +594,14 @@ var de = [
 		{
 			id: `${Q}.boiler_now`,
 			component: i,
-			size: {
-				columns: 2,
-				rows: 2
-			},
+			size: { columns: "full" },
 			placement: { after: ue },
 			visible: $
 		},
 		{
 			id: `${Q}.installation`,
 			component: a,
-			size: {
-				columns: "full",
-				rows: 3
-			},
+			size: { columns: "full" },
 			placement: { after: `${Q}.boiler_now` },
 			visible: $
 		},

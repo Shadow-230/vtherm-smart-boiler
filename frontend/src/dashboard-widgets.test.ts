@@ -8,6 +8,7 @@ import { createFakeHost } from "@vtherm/dashboard-sdk/testing";
 import { describe, expect, it } from "vitest";
 import { alarmsOf, counts, summaryOf, type AlarmsView, type CheckPoint } from "./alarms";
 import { DashboardAlarms, DashboardBoilerNow, DashboardDay, DashboardInstallation } from "./dashboard-widgets";
+import { DashboardView } from "./dashboard-views";
 import { definition } from "./dashboard/definition";
 import { NATIVE_IDS, NATIVE_PLUGINS } from "./dashboard/fake-natives";
 import { ALARMS_WIDGET_TAG, BOILER_NOW_WIDGET_TAG, DAY_WIDGET_TAG, INSTALLATION_WIDGET_TAG, PLUGIN_ID } from "./dashboard/tags";
@@ -299,6 +300,7 @@ describe("the installation and the last 24 h", () => {
     };
     expect(schematic.installation).toBe(INSTALLATION);
     expect(schematic.hasAttribute("plain")).toBe(true);
+    expect(schematic.hasAttribute("compact")).toBe(true); // the schematic's variant for a widget
     noBoxOfItsOwn(installation.root);
 
     const day = await show<DashboardDay>(DAY_WIDGET_TAG, true);
@@ -315,6 +317,26 @@ describe("the installation and the last 24 h", () => {
     for (const element of [SmartBoilerSchematic, SmartBoilerTimeline]) {
       expect(String(element.styles)).toContain(":host([plain]) .card");
       expect(new element().hasAttribute("plain")).toBe(false);
+    }
+  });
+});
+
+describe("the widgets' look", () => {
+  /** A widget's own styles, without the view's it builds on. */
+  const ownStyles = (element: { styles?: unknown }) => String(element.styles).replace(String(DashboardView.styles), "");
+
+  it("keep the inner spacing and the title of the dashboard's own tiles", () => {
+    for (const element of [DashboardAlarms, DashboardBoilerNow, DashboardInstallation, DashboardDay]) {
+      const sheet = ownStyles(element).replace(/\s+/g, " ");
+      expect(sheet).toMatch(/:host \{[^}]*padding: 16px;[^}]*\}/);
+      expect(sheet).toMatch(/h3 \{[^}]*font-size: 1rem;[^}]*font-weight: 600;[^}]*line-height: 1\.3;[^}]*\}/);
+    }
+  });
+
+  it("draw their marks without Home Assistant's theme too: each status colour falls back to Home Assistant's own", () => {
+    for (const element of [DashboardAlarms, DashboardBoilerNow]) {
+      const bare = ownStyles(element).match(/var\(--(error|warning|success|state-climate-heat|text-primary)-color\)/g);
+      expect(bare ?? []).toEqual([]);
     }
   });
 });

@@ -48,9 +48,17 @@ describe("the Overview's widgets", () => {
     const ours = host.resolved("global_widget").filter((entry) => entry.pluginId === PLUGIN_ID);
     expect(ours.map((entry) => [entry.size, (entry.contribution as { component: string }).component])).toEqual([
       [{ columns: "full", rows: 1 }, ALARMS_WIDGET_TAG],
-      [{ columns: 2, rows: 2 }, BOILER_NOW_WIDGET_TAG],
-      [{ columns: "full", rows: 3 }, INSTALLATION_WIDGET_TAG],
+      [{ columns: "full", rows: 1 }, BOILER_NOW_WIDGET_TAG],
+      [{ columns: "full", rows: 1 }, INSTALLATION_WIDGET_TAG],
       [{ columns: "full", rows: 2 }, DAY_WIDGET_TAG],
+    ]);
+    // Boiler now the whole row, Boiler now and the installation as tall as what they show: no
+    // half-empty row beside VT's power, no blank space at their bottom.
+    expect(WIDGETS.map((widget) => widget.size)).toEqual([
+      { columns: "full" },
+      { columns: "full" },
+      { columns: "full" },
+      { columns: "full", rows: 2 },
     ]);
     expect(WIDGETS.map((widget) => widget.placement)).toEqual([
       { first: true },
