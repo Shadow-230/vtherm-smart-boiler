@@ -1,7 +1,9 @@
 // The Journal tab (docs/en/development/plans/plan-0.2-i10.md, I10.6): what the plugin decided and
 // why, from its own journal (vtherm_smart_boiler/journal). The lanes show when control held the
-// boiler, the heat call, the water written, the alarms and the settings saved, over a day up to
-// the 14 days kept; a drag across them zooms in. The list below tells each entry with its reasons,
+// boiler, the heat call, the water written, the alarms and the settings saved, over the range
+// picked at its top — the picker of the Overview and the Burner tab, with 14 days besides, as only
+// the journal keeps that much (plan-dashboard-ui.md, the owner's decision 1) —; a drag across them
+// zooms in. The list below tells each entry with its reasons,
 // filtered by group. The reasons and names are the plugin's own texts. I16.2: an event the plugin
 // kept its evidence for unfolds, on a tap or a key, into a compact table of it, with "Show on the
 // chart" where its moment lies within the overview's last 24 h; I16.4: frequent starts with a
@@ -10,9 +12,7 @@ import { LitElement, css, html, nothing, svg, type TemplateResult } from "lit";
 import { formatNumber, formatTemperature } from "./format";
 import { toShown } from "./units";
 import {
-  DAY_MS,
   GROUPS,
-  WINDOWS,
   alarmSpans,
   callSpans,
   controlSpans,
@@ -29,9 +29,11 @@ import {
 } from "./journal";
 import { errorText, listIn } from "./errors";
 import { localize } from "./localize";
+import { DEFAULT_RANGE, JOURNAL_DAYS, JOURNAL_PRESETS, sameRange, windowOf, type Range } from "./range";
+import "./range-picker";
 import { Reconnect } from "./reconnect";
 import { entityText, type Localize } from "./status";
-import { profileZone } from "./time";
+import { homeZone, profileZone } from "./time";
 import { clock } from "./timeline";
 import type { HomeAssistant, Installation } from "./types";
 import {
@@ -67,7 +69,7 @@ export class SmartBoilerJournal extends LitElement {
     chart: { attribute: false },
     answer: { state: true },
     error: { state: true },
-    days: { state: true },
+    range: { state: true },
     zoom: { state: true },
     groups: { state: true },
     hovered: { state: true },
@@ -84,8 +86,8 @@ export class SmartBoilerJournal extends LitElement {
   declare chart: boolean;
   declare answer: JournalAnswer | null;
   declare error: string;
-  /** The window, in days back from now. */
-  declare days: number;
+  /** The range picked at the top: the Journal's own, the Overview and the Burner tab keep theirs. */
+  declare range: Range;
   /** A zoomed part of the window, in milliseconds; `null` for the whole window. */
   declare zoom: [number, number] | null;
   declare groups: Set<Group>;
@@ -107,7 +109,7 @@ export class SmartBoilerJournal extends LitElement {
     this.chart = true;
     this.answer = null;
     this.error = "";
-    this.days = 1;
+    this.range = DEFAULT_RANGE;
     this.zoom = null;
     this.groups = new Set(GROUPS);
     this.hovered = "";
@@ -164,12 +166,17 @@ export class SmartBoilerJournal extends LitElement {
     return this.hass?.locale?.language ?? this.hass?.language ?? "en";
   }
 
-  private get range(): [number, number] {
-    return this.zoom ?? [this.now - this.days * DAY_MS, this.now];
+  /** The time shown: the part zoomed into, else the range's window as of the last read. */
+  private shownWindow(): [number, number] {
+    if (this.zoom) return this.zoom;
+    const { start, end } = windowOf(this.range, this.now, homeZone(this.hass), JOURNAL_DAYS);
+    return [start, end];
   }
 
-  private choose(days: number): void {
-    this.days = days;
+  /** A range picked: the whole of it shown, from the top of the list. */
+  pickRange(range: Range): void {
+    if (sameRange(range, this.range) && !this.zoom) return;
+    this.range = range;
     this.zoom = null;
     this.limit = LIST_PAGE;
     this.now = Date.now();
@@ -587,7 +594,7 @@ export class SmartBoilerJournal extends LitElement {
     if (!this.hass || !this.installation) return nothing;
     const answer = this.answer;
     const entries = answer?.entries ?? [];
-    const range = this.range;
+    const range = this.shownWindow();
     const listed = shownEntries(entries, range[0], range[1], this.groups);
     const counts = new Map<Group, number>(GROUPS.map((g) => [g, 0]));
     for (const entry of entries) {
@@ -602,20 +609,19 @@ export class SmartBoilerJournal extends LitElement {
         })
       : "";
     return html`
+      <vtherm-smart-boiler-range
+        .hass=${this.hass}
+        .range=${this.range}
+        .presets=${JOURNAL_PRESETS}
+        .keep=${JOURNAL_DAYS}
+        @range-changed=${(e: CustomEvent<Range>) => {
+          e.stopPropagation(); // the Journal's own: the Overview and the Burner tab keep theirs
+          this.pickRange(e.detail);
+        }}
+      ></vtherm-smart-boiler-range>
       <section class="card">
         <div class="head">
           <h3>${this.t("journal.title")}</h3>
-          <div class="windows" role="group" aria-label=${this.t("journal.window")}>
-            ${WINDOWS.map(
-              (days) => html`<button
-                class="window ${this.days === days && !this.zoom ? "on" : ""}"
-                aria-pressed=${this.days === days && !this.zoom ? "true" : "false"}
-                @click=${() => this.choose(days)}
-              >
-                ${this.t(`journal.days_${days}`)}
-              </button>`,
-            )}
-          </div>
         </div>
         <p class="muted small">
           ${this.zoom
@@ -750,7 +756,6 @@ export class SmartBoilerJournal extends LitElement {
     .error {
       color: var(--sb-bad);
     }
-    .windows,
     .filters {
       display: flex;
       flex-wrap: wrap;
@@ -760,7 +765,6 @@ export class SmartBoilerJournal extends LitElement {
       font: inherit;
       cursor: pointer;
     }
-    .window,
     .chip {
       appearance: none;
       border: 1px solid var(--divider-color, rgba(0, 0, 0, 0.2));
@@ -773,11 +777,6 @@ export class SmartBoilerJournal extends LitElement {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-    }
-    .window.on {
-      background: var(--primary-color);
-      border-color: var(--primary-color);
-      color: var(--text-primary-color, #fff);
     }
     .chip:not(.on) {
       color: var(--secondary-text-color);
@@ -802,7 +801,6 @@ export class SmartBoilerJournal extends LitElement {
       font-weight: 600;
       margin-top: 10px;
     }
-    .window:focus-visible,
     .chip:focus-visible,
     .more:focus-visible,
     .link:focus-visible {

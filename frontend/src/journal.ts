@@ -10,8 +10,6 @@ export { dayLabel };
 
 export const HOUR_MS = 3600000;
 export const DAY_MS = 24 * HOUR_MS;
-/** The windows the tab offers, in days. */
-export const WINDOWS = [1, 3, 7, 14] as const;
 
 export type Kind =
   | "started"

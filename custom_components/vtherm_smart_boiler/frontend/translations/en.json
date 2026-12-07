@@ -310,6 +310,7 @@
     "today": "Today",
     "yesterday": "Yesterday",
     "days_7": "7 days",
+    "days_14": "14 days",
     "own": "Choose days",
     "from": "From",
     "to": "To",
@@ -321,6 +322,7 @@
       "today": "Today",
       "yesterday": "Yesterday",
       "days_7": "The last 7 days",
+      "days_14": "The last 14 days",
       "days": "{from} – {to}"
     },
     "refused": {
@@ -470,11 +472,6 @@
   },
   "journal": {
     "title": "Journal",
-    "window": "Time shown",
-    "days_1": "24 h",
-    "days_3": "3 days",
-    "days_7": "7 days",
-    "days_14": "14 days",
     "hint": "What the plugin decided and why, over {days} days ({max} entries at most); drag across the lanes to zoom in.",
     "zoomed": "From {from} to {to}.",
     "unzoom": "Show the whole window",

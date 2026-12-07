@@ -310,6 +310,7 @@
     "today": "Dziś",
     "yesterday": "Wczoraj",
     "days_7": "7 dni",
+    "days_14": "14 dni",
     "own": "Wybierz dni",
     "from": "Od",
     "to": "Do",
@@ -321,6 +322,7 @@
       "today": "Dziś",
       "yesterday": "Wczoraj",
       "days_7": "Ostatnie 7 dni",
+      "days_14": "Ostatnie 14 dni",
       "days": "{from} – {to}"
     },
     "refused": {
@@ -470,11 +472,6 @@
   },
   "journal": {
     "title": "Dziennik",
-    "window": "Pokazany czas",
-    "days_1": "24 h",
-    "days_3": "3 dni",
-    "days_7": "7 dni",
-    "days_14": "14 dni",
     "hint": "Co wtyczka zdecydowała i dlaczego, z {days} dni (najwyżej {max} wpisów); przeciągnij po pasach, by przybliżyć.",
     "zoomed": "Od {from} do {to}.",
     "unzoom": "Pokaż cały czas",

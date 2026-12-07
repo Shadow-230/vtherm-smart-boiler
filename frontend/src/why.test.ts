@@ -4,6 +4,7 @@
 // server build stands in for the DOM, and what it would draw is read from its templates.
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { JournalAnswer, JournalEntry } from "./journal";
+import type { Range } from "./range";
 import type { HomeAssistant, Installation } from "./types";
 import { followUnit } from "./units";
 import {
@@ -181,7 +182,7 @@ type JournalUnderTest = {
   texts: ((key: string) => string) | null;
   entryText(entry: JournalEntry): { title: string; detail: string };
   answer: JournalAnswer | null;
-  days: number;
+  range: Range;
   render(): unknown;
   toggleWhy(entry: JournalEntry): void;
   showOnChart(entry: JournalEntry): void;
@@ -302,7 +303,7 @@ describe("the Journal tab", () => {
     journal.hass = { language: "en", states: {} } as unknown as HomeAssistant;
     journal.installation = { entities: {} } as unknown as Installation;
     journal.answer = { entries: [old, raised, call], days: 14, max: 2000 };
-    journal.days = 7;
+    journal.range = { kind: "preset", preset: "days_7" };
     return journal;
   }
 
