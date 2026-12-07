@@ -24,3 +24,6 @@ export const USE_PAGE_TAG = "vtherm-smart-boiler-dashboard-use";
 export const ANALYSES_PAGE_TAG = "vtherm-smart-boiler-dashboard-analyses";
 export const JOURNAL_PAGE_TAG = "vtherm-smart-boiler-dashboard-journal";
 export const STATUS_PAGE_TAG = "vtherm-smart-boiler-dashboard-status";
+/** The plugin's settings, as the Configuration menu's entry and the tab's last page
+ * (`settings-view.ts`, VD6). */
+export const SETTINGS_TAG = "vtherm-smart-boiler-dashboard-settings";

@@ -45,6 +45,7 @@ describe("the plugin's definition for the dashboard", () => {
       .map((entry) => (entry as { title?: string }).title)
       .filter((title): title is string => title !== undefined);
     expect(titles.slice(0, 2)).toEqual(["tab.title", "tab.overview"]);
+    expect(titles).toEqual(expect.arrayContaining(["tab.settings", "config.title"]));
     for (const title of titles) expect(translations.english[title]).toBeTruthy();
     expect(translations.resolve("en", "tab.title")).toBe("Boiler");
     expect(translations.resolve("pl", "tab.title")).toBe("Kocioł");

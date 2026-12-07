@@ -63,7 +63,9 @@ describe("the Boiler tab's pages", () => {
     };
     const contributions = { ...definition.contributions, tab_page: [later, ...(definition.contributions.tab_page ?? [])] };
     expect(host.registerPlugin({ ...definition, contributions })).toEqual([]);
-    expect(host.menu(TAB_ID).map((entry) => entry.id)).toEqual([...ORDER.map((name) => `${TAB_ID}.${name}`), later.id]);
+    const ids = host.menu(TAB_ID).map((entry) => entry.id);
+    expect(ids.slice(0, ORDER.length)).toEqual(ORDER.map((name) => `${TAB_ID}.${name}`));
+    expect(ids.slice(ORDER.length)).toContain(later.id); // beside VD6's Settings, also placed last
   });
 
   it("shows every page to every user the dashboard shows the tab to", () => {

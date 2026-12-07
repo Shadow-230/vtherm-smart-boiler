@@ -790,7 +790,8 @@
       "use": "Zużycie",
       "analyses": "Analizy",
       "journal": "Dziennik",
-      "status": "Stan i alarmy"
+      "status": "Stan i alarmy",
+      "settings": "Ustawienia"
     },
     "widget": {
       "room": {
@@ -851,6 +852,59 @@
         "control": "Sterowanie",
         "no_alarm": "Brak alarmów i ostrzeżeń"
       }
+    },
+    "config": {
+      "title": "Kocioł (Smart Boiler)",
+      "group": "Wtyczki"
     }
+  },
+  "settings": {
+    "loading": "Odczytuję ustawienia…",
+    "error": "Nie udało się odczytać ustawień: {message}",
+    "not_configured": "Smart Boiler nie jest skonfigurowany: dodaj go w Ustawienia → Urządzenia i usługi.",
+    "no_controls": "Nie udało się tu wczytać pól formularza Home Assistanta, więc ustawienia są tylko pokazane. Zmień je w Home Assistancie: Ustawienia → Urządzenia i usługi → Smart Boiler → Konfiguruj.",
+    "search": "Szukaj w ustawieniach",
+    "no_match": "Żadne ustawienie nie pasuje do „{query}”.",
+    "advanced": "Ustawienia zaawansowane",
+    "advanced_help": "Pokazuje wszystkie ustawienia, jak poziom szczegółów „Zaawansowany” w sekcji Ogólne. Zapisuje się razem z innymi zmianami.",
+    "hidden_advanced": "Część ukrytych ustawień zaawansowanych jest aktywna: nadal działają.",
+    "groups": {
+      "boiler": "Kocioł i połączenie",
+      "heating": "Ogrzewanie i obiegi",
+      "hot_water": "Ciepła woda",
+      "safety": "Bezpieczeństwo i zużycie",
+      "control": "Sterowanie",
+      "other": "Inne ustawienia"
+    },
+    "state": {
+      "ok": "W porządku",
+      "missing": "Czegoś brakuje",
+      "off": "Wyłączone"
+    },
+    "missing_count": "Brakuje: {count}",
+    "changed": "Zmienione",
+    "nothing_set": "Nic nie ustawiono",
+    "asks_nothing": "Tu nie ma czego ustawiać: decyduje połączenie.",
+    "on": "wł.",
+    "off": "wył.",
+    "changed_sections": "Zmienione sekcje: {count} ({names})",
+    "save": "Zapisz",
+    "discard": "Odrzuć",
+    "saved": "Zapisano. Smart Boiler uruchamia się ponownie z nowymi ustawieniami.",
+    "stop": {
+      "errors": "Nie zapisano: popraw to, co zaznaczono w „{item}”.",
+      "warning": "Jeszcze nie zapisano: „{item}” ostrzega przed Twoją odpowiedzią. Zostaw ją, by mimo to zapisać.",
+      "more": "Jeszcze nie zapisano: w „{item}” jest więcej do odpowiedzenia. Sprawdź i zapisz ponownie.",
+      "confirm": "Jeszcze nie zapisano: najpierw potwierdź poniżej.",
+      "refused": "Nie zapisano.",
+      "not_offered": "Nie zapisano: „{item}” po Twoich innych zmianach już nie obowiązuje. Odrzuć zmiany tej sekcji, by zapisać resztę.",
+      "aborted": "Nie zapisano: {text}",
+      "not_saved": "Niczego nie zapisano."
+    },
+    "keep": "Zostaw moją odpowiedź i zapisz",
+    "confirm": "Potwierdź i zapisz",
+    "cancel": "Anuluj",
+    "discard_item": "Odrzuć zmiany tej sekcji",
+    "reload": "Odczytaj ustawienia ponownie"
   }
 }

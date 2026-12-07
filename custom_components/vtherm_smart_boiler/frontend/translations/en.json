@@ -790,7 +790,8 @@
       "use": "Use",
       "analyses": "Analyses",
       "journal": "Journal",
-      "status": "Status and alarms"
+      "status": "Status and alarms",
+      "settings": "Settings"
     },
     "widget": {
       "room": {
@@ -851,6 +852,59 @@
         "control": "Control",
         "no_alarm": "No alarm or warning"
       }
+    },
+    "config": {
+      "title": "Boiler (Smart Boiler)",
+      "group": "Plugins"
     }
+  },
+  "settings": {
+    "loading": "Reading the settings…",
+    "error": "The settings could not be read: {message}",
+    "not_configured": "Smart Boiler is not set up: add it under Settings → Devices & services.",
+    "no_controls": "Home Assistant's form fields could not be loaded here, so the settings are only shown. Change them in Home Assistant: Settings → Devices & services → Smart Boiler → Configure.",
+    "search": "Search the settings",
+    "no_match": "No setting matches “{query}”.",
+    "advanced": "Advanced settings",
+    "advanced_help": "Shows every setting, as the level of detail “Advanced” in General does. Saved with your other changes.",
+    "hidden_advanced": "Some hidden advanced settings are active: they still apply.",
+    "groups": {
+      "boiler": "Boiler and connection",
+      "heating": "Heating and circuits",
+      "hot_water": "Hot water",
+      "safety": "Safety and use",
+      "control": "Control",
+      "other": "Other settings"
+    },
+    "state": {
+      "ok": "OK",
+      "missing": "Something missing",
+      "off": "Off"
+    },
+    "missing_count": "Missing: {count}",
+    "changed": "Changed",
+    "nothing_set": "Nothing set",
+    "asks_nothing": "Nothing to set here: the connection decides it.",
+    "on": "on",
+    "off": "off",
+    "changed_sections": "Changed sections: {count} ({names})",
+    "save": "Save",
+    "discard": "Discard",
+    "saved": "Saved. Smart Boiler reloads with the new settings.",
+    "stop": {
+      "errors": "Not saved: correct what is marked in “{item}”.",
+      "warning": "Not saved yet: “{item}” warns about your answer. Keep it to save anyway.",
+      "more": "Not saved yet: “{item}” has more to answer. Check it, then save again.",
+      "confirm": "Not saved yet: confirm below first.",
+      "refused": "Not saved.",
+      "not_offered": "Not saved: “{item}” no longer applies after your other changes. Discard its changes to save the rest.",
+      "aborted": "Not saved: {text}",
+      "not_saved": "Nothing was saved."
+    },
+    "keep": "Keep my answer and save",
+    "confirm": "Confirm and save",
+    "cancel": "Cancel",
+    "discard_item": "Discard this section's changes",
+    "reload": "Read the settings again"
   }
 }

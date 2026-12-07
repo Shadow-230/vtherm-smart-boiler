@@ -21,6 +21,7 @@ import { localize } from "./localize";
 import "./overview";
 import { PARTS } from "./overview";
 import { DEFAULT_RANGE, sameRange, type Range } from "./range";
+import "./settings-view"; // the settings: the Configuration menu's entry and the tab's last page (VD6)
 import { Reconnect } from "./reconnect";
 import { askUntilRunning } from "./refetch";
 import { DOMAIN, type Localize } from "./status";
