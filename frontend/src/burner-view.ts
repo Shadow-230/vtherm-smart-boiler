@@ -36,7 +36,7 @@ import "./range-picker";
 import { dateText, rangeEvent, rangeHeading } from "./range-picker";
 import { Reconnect } from "./reconnect";
 import { dateKey, homeZone, profileZone, startOfDay } from "./time";
-import { axisTicks, clock } from "./timeline";
+import { axisTicks, clock, tickStyle } from "./timeline";
 import type { HomeAssistant, Installation } from "./types";
 
 export const BURNER_TAG = "vtherm-smart-boiler-burner";
@@ -316,7 +316,8 @@ export class SmartBoilerBurner extends LitElement {
       ...(cut.window ? [this.t("burner.cut_by_window", { count: String(cut.window) })] : []),
       ...(cut.gap ? [this.t("burner.cut_by_gap", { count: String(cut.gap) })] : []),
     ];
-    const share = (t: number) => `${(((Math.min(Math.max(t, from), to) - from) / span) * 100).toFixed(3)}%`;
+    const shareOf = (t: number) => ((Math.min(Math.max(t, from), to) - from) / span) * 100;
+    const share = (t: number) => `${shareOf(t).toFixed(3)}%`;
     const width = (burn: BurnInfo) =>
       `${Math.max(0.25, ((Math.min(burn.end, to) - Math.max(burn.start, from)) / span) * 100).toFixed(3)}%`;
     const count = (kind: string) => String(burns.filter((b) => b.kind === kind).length);
@@ -362,7 +363,7 @@ export class SmartBoilerBurner extends LitElement {
                   )}
                 </div>
                 <div class="xaxis" aria-hidden="true">
-                  ${ticks.map((tick) => html`<span style="left: ${share(tick.t / 1000)}">${tick.label}</span>`)}
+                  ${ticks.map((tick) => html`<span style=${tickStyle(shareOf(tick.t / 1000))}>${tick.label}</span>`)}
                 </div>
                 <p class="muted small hover" aria-live="polite">
                   ${this.hovered ||
@@ -603,7 +604,6 @@ export class SmartBoilerBurner extends LitElement {
     }
     .xaxis span {
       position: absolute;
-      transform: translateX(-50%);
       font-size: 11px;
       color: var(--secondary-text-color);
       white-space: nowrap;

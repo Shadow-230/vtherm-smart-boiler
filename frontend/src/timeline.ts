@@ -379,6 +379,16 @@ export function axisTicks(
   return out.filter(inside);
 }
 
+/** Where a time axis's label sits, at `share` % of the axis (0–100): at its tick, moved back by
+ * the same share of its own width — centred in the middle, its start at the left end, its end at
+ * the right end —, so no label leaves the axis, whatever the hour and the width. Every time axis
+ * of the page places its labels so: one simply centred left its card when an hour fell near an
+ * end — the Journal's just after 18:00, the Burner tab's "00:00" just after 23:00 (CI, 2026-12-07). */
+export function tickStyle(share: number): string {
+  const at = Math.min(100, Math.max(0, share)).toFixed(3);
+  return `left: ${at}%; transform: translateX(-${at}%)`;
+}
+
 /** A moment of a window, as the scrubber and the cards name it: its clock time, with its day
  * where the window is not the day up to now — over more than a day and a half, or in the past. */
 export function momentLabel(

@@ -3000,18 +3000,22 @@ function an(e, t, n, r, i) {
 	});
 	return c.filter(o);
 }
-function on(e, t, n, r) {
+function on(e) {
+	let t = Math.min(100, Math.max(0, e)).toFixed(3);
+	return `left: ${t}%; transform: translateX(-${t}%)`;
+}
+function sn(e, t, n, r) {
 	let i = K(e, n, r);
 	return t.live && t.to - t.from <= 1296e5 ? i : `${q(e, n, r)} ${i}`;
 }
 // src/journal.ts
-var sn = 36e5, cn = 24 * sn, ln = [
+var cn = 36e5, ln = 24 * cn, un = [
 	"control",
 	"call",
 	"water",
 	"alarm",
 	"settings"
-], un = {
+], dn = {
 	started: "control",
 	stopped: "control",
 	took_over: "control",
@@ -3026,14 +3030,14 @@ var sn = 36e5, cn = 24 * sn, ln = [
 	alarm_off: "alarm",
 	settings: "settings"
 };
-function dn(e) {
-	return un[e.kind] ?? "control";
+function fn(e) {
+	return dn[e.kind] ?? "control";
 }
-var fn = (e) => e.at * 1e3;
-function pn(e, t, n, r, i) {
+var pn = (e) => e.at * 1e3;
+function mn(e, t, n, r, i) {
 	let a = [], o = null;
 	for (let s of e) {
-		let e = fn(s);
+		let e = pn(s);
 		if (e > n) break;
 		o == null && r(s) ? o = e : o != null && (i(s) || s.kind === "stopped") && (e >= t && a.push({
 			start: Math.max(o, t),
@@ -3047,19 +3051,19 @@ function pn(e, t, n, r, i) {
 		open: !0
 	}), a;
 }
-function mn(e, t, n) {
-	return pn(e, t, n, (e) => e.kind === "call_on", (e) => e.kind === "call_off");
-}
 function hn(e, t, n) {
-	return pn(e, t, n, (e) => e.kind === "took_over", (e) => e.kind === "handed_back");
+	return mn(e, t, n, (e) => e.kind === "call_on", (e) => e.kind === "call_off");
 }
-var gn = /* @__PURE__ */ new Set([
+function gn(e, t, n) {
+	return mn(e, t, n, (e) => e.kind === "took_over", (e) => e.kind === "handed_back");
+}
+var _n = /* @__PURE__ */ new Set([
 	"alarm_on",
 	"alarm_changed",
 	"alarm_off"
 ]);
-function _n(e, t, n) {
-	return [...new Set(e.filter((e) => gn.has(e.kind) && e.subject != null).map((e) => e.subject ?? ""))].flatMap((r) => {
+function vn(e, t, n) {
+	return [...new Set(e.filter((e) => _n.has(e.kind) && e.subject != null).map((e) => e.subject ?? ""))].flatMap((r) => {
 		let i = [], a = null, o = "warning", s = null, c = (e) => {
 			a != null && e >= t && i.push({
 				subject: r,
@@ -3072,7 +3076,7 @@ function _n(e, t, n) {
 			}), a = null;
 		};
 		for (let i of e) {
-			let e = fn(i);
+			let e = pn(i);
 			if (e > n) break;
 			let l = i.subject === r;
 			i.kind === "stopped" || i.kind === "started" ? (c(e), i.kind === "started" && (s = e)) : l && (i.kind === "alarm_on" || i.kind === "alarm_changed") ? a == null ? (a = e, o = i.level ?? "alarm") : i.level !== "warning" && (o = "alarm") : l && i.kind === "alarm_off" && (a ?? (a = typeof i.duration == "number" ? e - i.duration * 1e3 : s ?? t, o = i.level ?? "warning"), c(e));
@@ -3088,10 +3092,10 @@ function _n(e, t, n) {
 		}), i;
 	});
 }
-function vn(e, t, n) {
+function yn(e, t, n) {
 	let r = [], i = null;
 	for (let a of e) {
-		let e = fn(a);
+		let e = pn(a);
 		if (e > n) break;
 		let o = i;
 		if (a.kind === "water" && typeof a.value == "number") o = a.value;
@@ -3101,29 +3105,25 @@ function vn(e, t, n) {
 	}
 	return r.length || r.push([t, i]), r.push([n, i]), r;
 }
-function yn(e, t, n, r) {
-	return e.filter((e) => fn(e) >= t && fn(e) <= n && r.has(dn(e))).reverse();
+function bn(e, t, n, r) {
+	return e.filter((e) => pn(e) >= t && pn(e) <= n && r.has(fn(e))).reverse();
 }
-function bn(e, t, n, r = !1, i) {
+function xn(e, t, n, r = !1, i) {
 	let a = t - e;
 	if (a <= 1296e5) {
-		let o = (a <= 432e5 ? 2 : r ? 6 : 3) * sn, s = [];
+		let o = (a <= 432e5 ? 2 : r ? 6 : 3) * cn, s = [];
 		for (let r = Math.ceil(e / o) * o; r <= t; r += o) s.push({
 			t: r,
 			label: K(r, n, i)
 		});
 		return s;
 	}
-	let o = a / cn, s = o > 8 ? r ? 4 : 2 : r && o > 4 ? 2 : 1, c = [], l = 0;
+	let o = a / ln, s = o > 8 ? r ? 4 : 2 : r && o > 4 ? 2 : 1, c = [], l = 0;
 	for (let r = A(e, i); r <= t; r = A(r, i), l++) l % s || c.push({
 		t: r,
 		label: q(r, n, i)
 	});
 	return c;
-}
-function xn(e) {
-	let t = Math.min(100, Math.max(0, e)).toFixed(3);
-	return `left: ${t}%; transform: translateX(-${t}%)`;
 }
 function Sn(e) {
 	let t = e.flatMap(([, e]) => e == null ? [] : [e]);
@@ -4063,9 +4063,9 @@ var Hn = "vtherm-smart-boiler-burner", Un = 86400, Wn = 3e5, Gn = [
     ${this.error && e ? C`<p class="error" role="alert">${this.error}</p>` : e ? T : C`<p class="muted">${this.t("burner.loading")}</p>`}`;
 	}
 	burnsPart(e, t) {
-		let n = this.installation, r = this.language, i = t && !this.error ? this.answer : null, a = i?.start != null && i.end != null, o = a ? i.end : Date.now() / 1e3, s = a ? i.start : o - Un, c = Math.max(1, o - s), l = i ? kn(i.burns, o, o - s) : [], u = Nn(l, n.short_burn_min), d = Math.max(4, ...u.map((e) => e.count)), f = u.filter((e) => e.short).reduce((e, t) => e + t.count, 0), p = Mn(l, ...a ? [s, o] : [(i?.at ?? o) - Un, i?.at ?? o]), m = [...p.window ? [this.t("burner.cut_by_window", { count: String(p.window) })] : [], ...p.gap ? [this.t("burner.cut_by_gap", { count: String(p.gap) })] : []], h = (e) => `${((Math.min(Math.max(e, s), o) - s) / c * 100).toFixed(3)}%`, g = (e) => `${Math.max(.25, (Math.min(e.end, o) - Math.max(e.start, s)) / c * 100).toFixed(3)}%`, _ = (e) => String(l.filter((t) => t.kind === e).length), v = (e, t) => t === Infinity ? `${U(e, r, 0)}+` : `${U(e, r, 0)}–${U(t, r, 0)}`, y = an(s * 1e3, o * 1e3, this.offsetWidth < 560, r, O(this.hass)), b = this.tiles(i);
+		let n = this.installation, r = this.language, i = t && !this.error ? this.answer : null, a = i?.start != null && i.end != null, o = a ? i.end : Date.now() / 1e3, s = a ? i.start : o - Un, c = Math.max(1, o - s), l = i ? kn(i.burns, o, o - s) : [], u = Nn(l, n.short_burn_min), d = Math.max(4, ...u.map((e) => e.count)), f = u.filter((e) => e.short).reduce((e, t) => e + t.count, 0), p = Mn(l, ...a ? [s, o] : [(i?.at ?? o) - Un, i?.at ?? o]), m = [...p.window ? [this.t("burner.cut_by_window", { count: String(p.window) })] : [], ...p.gap ? [this.t("burner.cut_by_gap", { count: String(p.gap) })] : []], h = (e) => (Math.min(Math.max(e, s), o) - s) / c * 100, g = (e) => `${h(e).toFixed(3)}%`, _ = (e) => `${Math.max(.25, (Math.min(e.end, o) - Math.max(e.start, s)) / c * 100).toFixed(3)}%`, v = (e) => String(l.filter((t) => t.kind === e).length), y = (e, t) => t === Infinity ? `${U(e, r, 0)}+` : `${U(e, r, 0)}–${U(t, r, 0)}`, b = an(s * 1e3, o * 1e3, this.offsetWidth < 560, r, O(this.hass)), x = this.tiles(i);
 		return C`
-      ${b.length ? C`<section class="tiles">${b}</section>${this.counted(i, l.length)}` : T}
+      ${x.length ? C`<section class="tiles">${x}</section>${this.counted(i, l.length)}` : T}
       <section class="card">
         <div class="head">
           <div>
@@ -4086,21 +4086,21 @@ var Hn = "vtherm-smart-boiler-burner", Un = 86400, Wn = 3e5, Gn = [
                   aria-label=${this.t("burner.summary", {
 			range: e,
 			count: String(l.length),
-			heat: _("ch"),
-			dhw: _("dhw"),
-			unknown: _("unknown")
+			heat: v("ch"),
+			dhw: v("dhw"),
+			unknown: v("unknown")
 		})}
                 >
-                  ${y.map((e) => C`<span class="hour" style="left: ${h(e.t / 1e3)}"></span>`)}
+                  ${b.map((e) => C`<span class="hour" style="left: ${g(e.t / 1e3)}"></span>`)}
                   ${l.map((e) => C`<span
                       class="burn ${e.kind}"
-                      style="left: ${h(e.start)}; width: ${g(e)}"
+                      style="left: ${g(e.start)}; width: ${_(e)}"
                       @mouseenter=${() => this.hovered = this.burnText(e, r)}
                       @mouseleave=${() => this.hovered = ""}
                     ></span>`)}
                 </div>
                 <div class="xaxis" aria-hidden="true">
-                  ${y.map((e) => C`<span style="left: ${h(e.t / 1e3)}">${e.label}</span>`)}
+                  ${b.map((e) => C`<span style=${on(h(e.t / 1e3))}>${e.label}</span>`)}
                 </div>
                 <p class="muted small hover" aria-live="polite">
                   ${this.hovered || (l.length ? i.metrics ? this.t("burner.worked_out", { time: K(i.at * 1e3, r, O(this.hass)) }) : this.t("burner.as_of", { time: K(i.at * 1e3, r, O(this.hass)) }) : this.t("burner.none"))}
@@ -4118,7 +4118,7 @@ var Hn = "vtherm-smart-boiler-burner", Un = 86400, Wn = 3e5, Gn = [
             <p class="muted small">${this.t("burner.lengths_hint")}</p>
             ${m.length ? C`<p class="muted small" data-cut>${this.t("burner.cut_left_out", { parts: m.join("; ") })}</p>` : T}
             <div class="bars" role="img" aria-label=${u.map((e) => this.t("burner.count", {
-			label: v(e.from, e.to),
+			label: y(e.from, e.to),
 			count: String(e.count)
 		})).join("; ")}>
               ${u.map((e) => C`<div class="bar-cell">
@@ -4127,7 +4127,7 @@ var Hn = "vtherm-smart-boiler-burner", Un = 86400, Wn = 3e5, Gn = [
                 </div>`)}
             </div>
             <div class="bar-labels" aria-hidden="true">
-              ${u.map((e) => C`<span>${v(e.from, e.to)}</span>`)}
+              ${u.map((e) => C`<span>${y(e.from, e.to)}</span>`)}
             </div>
             <div class="muted small center">${this.t("burner.minutes")}</div>
           </section>`}
@@ -4332,7 +4332,6 @@ var Hn = "vtherm-smart-boiler-burner", Un = 86400, Wn = 3e5, Gn = [
     }
     .xaxis span {
       position: absolute;
-      transform: translateX(-50%);
       font-size: 11px;
       color: var(--secondary-text-color);
       white-space: nowrap;
@@ -6730,7 +6729,7 @@ var da = "vtherm-smart-boiler-modulation", fa = 1e3, pa = 140, ma = class extend
             ${this.at != null && f ? C`<span class="cursor" style="left: ${c(this.at)}"></span>
                   ${f.value == null ? T : C`<span class="dot now" style="left: ${c(this.at)}; top: ${l(f.value)}"></span>`}
                   <span class="moment ${u(this.at)}" style="left: ${c(this.at)}"
-                    >${on(this.at, {
+                    >${sn(this.at, {
 			from: t,
 			to: n,
 			live: this.live
@@ -6739,7 +6738,7 @@ var da = "vtherm-smart-boiler-modulation", fa = 1e3, pa = 140, ma = class extend
                   >` : T}
           </div>
           <div class="xaxis" aria-hidden="true">
-            ${an(t, n, this.offsetWidth < 560, r, i).map((e) => C`<span class=${u(e.t)} style="left: ${c(e.t)}">${e.label}</span>`)}
+            ${an(t, n, this.offsetWidth < 560, r, i).map((e) => C`<span style=${on(ua(e.t, t, n))}>${e.label}</span>`)}
           </div>
         </div>
       </div>
@@ -6944,17 +6943,9 @@ var da = "vtherm-smart-boiler-modulation", fa = 1e3, pa = 140, ma = class extend
     }
     .xaxis span {
       position: absolute;
-      transform: translateX(-50%);
       font-size: 11px;
       color: var(--secondary-text-color);
       white-space: nowrap;
-    }
-    /* An hour at either edge stays inside the card. */
-    .xaxis span.start {
-      transform: none;
-    }
-    .xaxis span.end {
-      transform: translateX(-100%);
     }
   `;
 	}
@@ -8258,7 +8249,7 @@ var Fo = "vtherm-smart-boiler-timeline", Io = 1e3, Lo = 170, Ro = 720, zo = 100,
 		return e >= Ro ? this.live ? null : this.to : this.from + (this.to - this.from) * e / Ro;
 	}
 	moment(e, t) {
-		return on(e, {
+		return sn(e, {
 			from: this.from,
 			to: this.to,
 			live: this.live
@@ -8380,7 +8371,7 @@ var Fo = "vtherm-smart-boiler-timeline", Io = 1e3, Lo = 170, Ro = 720, zo = 100,
 		}}
           />
           <div class="xaxis" aria-hidden="true">
-            ${an(r, i, this.offsetWidth < 560, e, O(this.hass)).map((e) => C`<span style="left: ${h(e.t)}">${e.label}</span>`)}
+            ${an(r, i, this.offsetWidth < 560, e, O(this.hass)).map((e) => C`<span style=${on((e.t - r) / (i - r) * 100)}>${e.label}</span>`)}
           </div>
         </div>
       </div>
@@ -8648,7 +8639,6 @@ var Fo = "vtherm-smart-boiler-timeline", Io = 1e3, Lo = 170, Ro = 720, zo = 100,
     }
     .xaxis span {
       position: absolute;
-      transform: translateX(-50%);
       font-size: 11px;
       color: var(--secondary-text-color);
       white-space: nowrap;
@@ -8837,7 +8827,7 @@ var qo = class extends E {
             <div class="title-row">
               <h2>${e.title}</h2>
               ${r ? C`<span class="chip"
-                    >${this.t("control.replay", { time: on(this.at, {
+                    >${this.t("control.replay", { time: sn(this.at, {
 			from: this.window[0],
 			to: this.window[1],
 			live: this.live
@@ -9539,7 +9529,7 @@ var Fs = "vtherm-smart-boiler-journal", Is = 6e4, Ls = 100, Rs = 1e3, zs = 64, B
 		};
 	}
 	constructor() {
-		super(), this.retry = new L(this, () => this.hass?.connection), this.now = Date.now(), this.texts = null, this.chart = !0, this.answer = null, this.error = "", this.range = j, this.zoom = null, this.groups = new Set(ln), this.hovered = "", this.selection = null, this.limit = Ls, this.unfolded = /* @__PURE__ */ new Set();
+		super(), this.retry = new L(this, () => this.hass?.connection), this.now = Date.now(), this.texts = null, this.chart = !0, this.answer = null, this.error = "", this.range = j, this.zoom = null, this.groups = new Set(un), this.hovered = "", this.selection = null, this.limit = Ls, this.unfolded = /* @__PURE__ */ new Set();
 	}
 	connectedCallback() {
 		super.connectedCallback(), this.timer = window.setInterval(() => void this.fetchJournal(), Is);
@@ -9816,9 +9806,9 @@ var Fs = "vtherm-smart-boiler-journal", Is = 6e4, Ls = 100, Rs = 1e3, zs = 64, B
 		r - n >= .02 && a - i >= 6e5 && (this.zoom = [i, a], this.limit = Ls);
 	}
 	lanes(e, t) {
-		let [n, r] = t, i = e.filter((e) => e.at * 1e3 >= n && e.at * 1e3 <= r), a = hn(e, n, r), o = mn(e, n, r), s = _n(e, n, r), c = [...new Set(s.map((e) => e.subject))].sort(), l = Math.max(1, Math.min(4, c.length)), u = vn(e, n, r), [d, f] = Sn(u), p = (e) => (e - n) / (r - n) * Rs, m = (e) => 60 - (e - d) / (f - d) * 56, h = "", g = null;
+		let [n, r] = t, i = e.filter((e) => e.at * 1e3 >= n && e.at * 1e3 <= r), a = gn(e, n, r), o = hn(e, n, r), s = vn(e, n, r), c = [...new Set(s.map((e) => e.subject))].sort(), l = Math.max(1, Math.min(4, c.length)), u = yn(e, n, r), [d, f] = Sn(u), p = (e) => (e - n) / (r - n) * Rs, m = (e) => 60 - (e - d) / (f - d) * 56, h = "", g = null;
 		for (let [e, t] of u) t == null ? g = null : (h += g == null ? `M${p(e).toFixed(1)},${m(t).toFixed(1)}` : `H${p(e).toFixed(1)}V${m(t).toFixed(1)}`, g = t);
-		let _ = this.offsetWidth > 0 && this.offsetWidth < 600, v = bn(n, r, this.language, _, O(this.hass)), y = this.selection, b = i.filter((e) => this.groups.has(dn(e)));
+		let _ = this.offsetWidth > 0 && this.offsetWidth < 600, v = xn(n, r, this.language, _, O(this.hass)), y = this.selection, b = i.filter((e) => this.groups.has(fn(e)));
 		return C`<div class="chart">
       <div class="labels" aria-hidden="true">
         <div class="label lane-control">${this.t("journal.lane_control")}</div>
@@ -9849,7 +9839,7 @@ var Fs = "vtherm-smart-boiler-journal", Is = 6e4, Ls = 100, Rs = 1e3, zs = 64, B
         ${v.map((e) => C`<span class="grid" style="left: ${this.share(e.t, t).toFixed(3)}%"></span>`)}
         <div class="track lane-control">
           ${a.map((e) => C`<span class="span control ${e.open ? "open" : ""}" style=${this.spanStyle(e, t)}></span>`)}
-          ${this.groups.has("control") ? i.filter((e) => dn(e) === "control").map((e) => this.marker(e, t, e.kind)) : T}
+          ${this.groups.has("control") ? i.filter((e) => fn(e) === "control").map((e) => this.marker(e, t, e.kind)) : T}
         </div>
         <div class="track lane-call">
           ${o.map((e) => C`<span class="span call" style=${this.spanStyle(e, t)}></span>`)}
@@ -9880,16 +9870,16 @@ var Fs = "vtherm-smart-boiler-journal", Is = 6e4, Ls = 100, Rs = 1e3, zs = 64, B
       </div>
       <div></div>
       <div class="xaxis" aria-hidden="true">
-        ${v.map((e) => C`<span class="tick" style=${xn(this.share(e.t, t))}>${e.label}</span>`)}
+        ${v.map((e) => C`<span class="tick" style=${on(this.share(e.t, t))}>${e.label}</span>`)}
       </div>
     </div>`;
 	}
 	render() {
 		if (!this.hass || !this.installation) return T;
-		let e = this.answer, t = e?.entries ?? [], n = this.shownWindow(), r = yn(t, n[0], n[1], this.groups), i = new Map(ln.map((e) => [e, 0]));
+		let e = this.answer, t = e?.entries ?? [], n = this.shownWindow(), r = bn(t, n[0], n[1], this.groups), i = new Map(un.map((e) => [e, 0]));
 		for (let e of t) {
 			let t = e.at * 1e3;
-			t >= n[0] && t <= n[1] && i.set(dn(e), (i.get(dn(e)) ?? 0) + 1);
+			t >= n[0] && t <= n[1] && i.set(fn(e), (i.get(fn(e)) ?? 0) + 1);
 		}
 		let a = this.language, o = this.zoom ? this.t("journal.zoomed", {
 			from: `${q(n[0], a, O(this.hass))} ${K(n[0], a, O(this.hass))}`,
@@ -9923,7 +9913,7 @@ var Fs = "vtherm-smart-boiler-journal", Is = 6e4, Ls = 100, Rs = 1e3, zs = 64, B
         <div class="head">
           <h3>${this.t("journal.list")}</h3>
           <div class="filters" role="group" aria-label=${this.t("journal.filter")}>
-            ${ln.map((e) => C`<button
+            ${un.map((e) => C`<button
                 class="chip ${e} ${this.groups.has(e) ? "on" : ""}"
                 aria-pressed=${this.groups.has(e) ? "true" : "false"}
                 @click=${() => this.toggle(e)}
@@ -9935,7 +9925,7 @@ var Fs = "vtherm-smart-boiler-journal", Is = 6e4, Ls = 100, Rs = 1e3, zs = 64, B
         </div>
         ${e ? r.length === 0 ? C`<p class="muted">${this.t("journal.empty")}</p>` : C`<ol class="list">
                 ${r.slice(0, this.limit).map((e, t) => {
-			let { title: n, detail: r } = this.entryText(e), i = dn(e), a = e.kind === "alarm_on" || e.kind === "alarm_changed" ? e.level === "warning" ? "warning" : "alarm" : "", o = e.why, s = o != null && this.unfolded.has(Ps(e)), c = `why-${t}`, l = C`<span>${n}</span>
+			let { title: n, detail: r } = this.entryText(e), i = fn(e), a = e.kind === "alarm_on" || e.kind === "alarm_changed" ? e.level === "warning" ? "warning" : "alarm" : "", o = e.why, s = o != null && this.unfolded.has(Ps(e)), c = `why-${t}`, l = C`<span>${n}</span>
                     ${r ? C`<span class="muted small">${r}</span>` : T}`;
 			return C`<li class="item">
                     <time class="muted small" datetime=${(/* @__PURE__ */ new Date(e.at * 1e3)).toISOString()}>${this.when(e)}</time>

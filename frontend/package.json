@@ -15,7 +15,8 @@
     "screenshots": "node scripts/screenshots.mjs",
     "e2e": "node e2e/run.mjs",
     "e2e:dashboard": "node e2e/run.mjs dashboard",
-    "e2e:page": "node e2e/run.mjs page"
+    "e2e:page": "node e2e/run.mjs page",
+    "e2e:hours": "node e2e/hours.mjs"
   },
   "dependencies": {
     "@vtherm/dashboard-sdk": "0.3.1",

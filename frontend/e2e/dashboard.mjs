@@ -97,9 +97,9 @@ function topTabs() {
 export async function runDashboard(browser, origin) {
   const { id } = pluginDeclaration();
   let failed = 0;
-  for (const { width, lang } of WIDTHS) {
+  for (const { width, lang, tag } of WIDTHS) {
     for (const view of VIEWS) {
-      const label = `T2 ${view.name} at ${width} px`;
+      const label = `T2 ${view.name} at ${width} px${tag}`;
       const { page, errors } = await open(browser, width);
       const problems = [];
       try {
@@ -123,7 +123,7 @@ export async function runDashboard(browser, origin) {
           if (ours < 0) problems.push(`the plugin's tab is not in the top bar (${tabs.join(", ")})`);
           else if (addOns >= 0 && ours !== addOns - 1) problems.push(`the plugin's tab is not right before "VT add-ons": ${tabs.join(", ")}`);
         }
-        const shot = await screenshot(page, "dashboard", `${view.name}-${width}`);
+        const shot = await screenshot(page, "dashboard", `${view.name}-${width}${tag.replace(" ", "-")}`);
         problems.push(...errors);
         report(label, problems, shot);
       } catch (error) {

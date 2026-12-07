@@ -21,9 +21,16 @@ export async function launch() {
   }
 }
 
+/** The page's clock where E2E_CLOCK names a moment (an ISO time): every view as at that moment,
+ * its sample's history and its time axes with it — `npm run e2e:hours` runs the views at each
+ * full hour of a day so (the owner, 2026-12-07: a label at an hour near either end of a time axis
+ * left its card, found only by a run at that hour). Unset: the machine's own time. */
+const CLOCK = process.env.E2E_CLOCK;
+
 /** A page at `width`, its errors gathered: what the page throws and what it logs as an error. */
 export async function open(browser, width) {
   const page = await browser.newPage({ viewport: { width, height: 900 } });
+  if (CLOCK) await page.clock.install({ time: new Date(CLOCK) });
   const errors = [];
   page.on("pageerror", (error) => errors.push(`page error: ${error.message}`));
   page.on("console", (message) => {
@@ -68,9 +75,11 @@ export function checkLayout(page, width, { circuits = 0, schematicMax = 0, drawi
   });
 }
 
-/** The screenshot of the whole view, into `.tmp/screenshots/<folder>/<name>.png`. */
+/** The screenshot of the whole view, into `.tmp/screenshots/<folder>/<name>.png` — under the
+ * moment's own folder where E2E_CLOCK sets one, so the hours' runs side by side keep apart. */
 export async function screenshot(page, folder, name) {
-  const dir = join(ROOT, ".tmp/screenshots", folder);
+  const at = CLOCK ? `at-${CLOCK.replace(/[^0-9TZ]/g, "")}` : "";
+  const dir = join(ROOT, ".tmp/screenshots", at, folder);
   mkdirSync(dir, { recursive: true });
   const path = join(dir, `${name}.png`);
   await page.screenshot({ path, fullPage: true });
@@ -79,10 +88,15 @@ export async function screenshot(page, folder, name) {
 
 /** The two widths, each in its language: the desktop in English, the phone in Polish, whose
  * longer words test the layout harder. */
-export const WIDTHS = [
-  { width: 1280, lang: "en" },
-  { width: 390, lang: "pl" },
-];
+export const WIDTHS =
+  process.env.E2E_ALL_LANGUAGES === "1"
+    ? // Each width in both languages: an hour in English is "08:00 PM", in Polish "20:00" — the
+      // widest label on the narrowest screen too (the owner, 2026-12-07). `npm run e2e:hours`.
+      [1280, 390].flatMap((width) => ["en", "pl"].map((lang) => ({ width, lang, tag: ` ${lang}` })))
+    : [
+        { width: 1280, lang: "en", tag: "" },
+        { width: 390, lang: "pl", tag: "" },
+      ];
 
 /** A view's outcome on the console: "ok", or "FAIL" with each problem; its screenshot. */
 export function report(label, problems, shot) {

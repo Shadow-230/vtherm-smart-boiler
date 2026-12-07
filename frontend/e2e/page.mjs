@@ -27,9 +27,9 @@ const VIEWS = [
 /** Runs T3; resolves to the number of views with problems. */
 export async function runPage(browser, origin) {
   let failed = 0;
-  for (const { width, lang } of WIDTHS) {
+  for (const { width, lang, tag } of WIDTHS) {
     for (const view of VIEWS) {
-      const label = `T3 ${view.name} at ${width} px`;
+      const label = `T3 ${view.name} at ${width} px${tag}`;
       const { page, errors } = await open(browser, width);
       const problems = [];
       try {
@@ -41,7 +41,7 @@ export async function runPage(browser, origin) {
         const schematicMax = overview ? SCHEMATIC_MAX_HEIGHT_PX[view.circuits] : 0;
         const drawingMax = overview ? SCHEMATIC_DRAWING_MAX_PX : 0;
         problems.push(...(await checkLayout(page, width, { circuits: view.circuits, schematicMax, drawingMax })));
-        const shot = await screenshot(page, "page", `${view.name}-${width}`);
+        const shot = await screenshot(page, "page", `${view.name}-${width}${tag.replace(" ", "-")}`);
         problems.push(...errors);
         report(label, problems, shot);
       } catch (error) {
