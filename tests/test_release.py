@@ -296,7 +296,8 @@ def test_ci_runs_the_core_tests_on_their_own_then_the_rest_in_parts() -> None:
         assert '"${coverage[@]}"' in part(name), name
         assert "-p no:homeassistant" not in part(name) or name == "core"
     required = workflow["jobs"]["tests"]
-    assert required["needs"] == ["changes", "parts", "page"]  # the Boiler page's job too (I10.1)
+    # The Boiler page's job too (I10.1), and its browser tests (plan-dashboard-ui.md, U7).
+    assert required["needs"] == ["changes", "parts", "page", "browser"]
     labels = [entry["label"] for entry in required["strategy"]["matrix"]["include"]]
     assert labels == [
         "Tests – supported Home Assistant version",
@@ -305,8 +306,36 @@ def test_ci_runs_the_core_tests_on_their_own_then_the_rest_in_parts() -> None:
     checks = "\n".join(step.get("run", "") for step in required["steps"])
     assert "for part in core acceptance control rest" in checks
     assert '"$PAGE" != success' in checks
+    assert '"$BROWSER" != success' in checks
     assert "coverage combine" in checks
     assert "floors = {" in checks
+
+
+def test_ci_runs_the_browser_tests_in_the_real_dashboard() -> None:
+    """U7 (``plan-dashboard-ui.md``): T2 and T3 in CI — the page's packages from the lock file,
+    then the browser of the Playwright it pins, the VTherm Dashboard's release through the script
+    that checks its SHA-256, the page built, and the browser tests with every suite required, so
+    a missing dashboard or browser fails the job instead of skipping; the screenshots are kept
+    even when a view fails. Skipped, as the page's job, for a documentation-only change."""
+    jobs = _workflow("tests.yml")["jobs"]
+    job = jobs["browser"]
+    assert job["needs"] == "changes"
+    assert job["if"] == jobs["page"]["if"]
+    assert job["defaults"]["run"]["working-directory"] == "frontend"
+    runs = [step.get("run", "").strip() for step in job["steps"]]
+
+    def at(text: str) -> int:
+        return next(i for i, run in enumerate(runs) if text in run)
+
+    assert runs.index("npm ci") < at("playwright install")
+    assert "--only-shell chromium" in runs[at("playwright install")]
+    assert at("scripts/bootstrap_dashboard.sh") < at("npm run e2e")
+    assert at("npm run build") < at("npm run e2e")
+    assert runs[at("npm run e2e")] == "E2E_REQUIRED=1 npm run e2e"
+    upload = next(s for s in job["steps"] if "upload-artifact" in s.get("uses", ""))
+    assert upload["if"] == "always()"
+    assert upload["with"]["path"] == ".tmp/screenshots/"
+    assert upload["with"]["include-hidden-files"] is True
 
 
 def _workflow(name: str) -> dict[Any, Any]:
