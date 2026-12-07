@@ -180,7 +180,7 @@ a heat pump controller (excluded), or anything that sends data outside.
 | Control | off by default; once enabled, control runs automatically in the chosen mode; curve changes: suggestions (default) or automatic within a preset band (Low / Medium / High) | Custom band, per-parameter overrides, manual edits of learned values, reset to profile |
 | Alarms | sensible default reactions | thresholds per alarm; a reaction only where decision 7 allows one (§7) |
 | Diagnostics | hidden | model parameters, confidence, sample rejection reasons |
-| The Boiler page and cards | the page in the sidebar (on by default, a setting hides it) and four cards — status, schematic, curve, the last 24 h; everyone sees them, only an administrator changes anything there, after confirming, through the settings' own checks (I10, the user's decisions of 2026-11-18) | the same; the ramp and the decision interval are changed from the page at the advanced level only (I14.12) |
+| The Boiler page and cards | the page in the sidebar (on by default, a setting hides it) and five cards — status, schematic, curve, the last 24 h, the burner's modulation; everyone sees them, only an administrator changes anything there, after confirming, through the settings' own checks (I10, the user's decisions of 2026-11-18) | the same; the ramp and the decision interval are changed from the page at the advanced level only (I14.12) |
 | Learning | the comfort correction, so far the only learning under control, is off by default and shown at both levels (K4, the user's decision of 2026-11-17, reversing that of 2026-10-10 — an entry keeps what it stored; `docs/en/development/plans/plan-0.2-g11.md`); its limit the user's, at the advanced level; later learning on within safe bounds | pause and resume, the comfort correction, the tuning band (principle 13), learning windows |
 
 Switching advanced → simple offers "restore advanced settings to defaults" (unchecked by
@@ -661,7 +661,12 @@ entry that chose "room temperature only" before reads as monitoring only (I8.4a,
   are drawn on the curve before saving. The settings keep the installation's facts and the
   limits that protect it. VT's two thresholds, picked in the settings, are shown on a tile and
   changed there through Home Assistant's own `number.set_value`; the plugin never reads them.
-  Control is switched in the settings, where the page leads an administrator (I11).
+  Control is switched in the settings, where the page leads an administrator (I11). Where VT's
+  own VTherm Dashboard is installed, the plugin shows there too, with nothing to set up
+  (`docs/en/development/plans/plan-vtherm-dashboard.md`): the alarms and warnings, the boiler
+  now, the installation and the last 24 h on its Overview, the page's views and the settings in
+  a tab of its own, and a widget on each VT thermostat. The widgets only show; the pages and
+  the settings save as the page and the settings window do, through the same checks.
 - **Hot water** is the boiler's own (I14.20, the owner's decision of 2026-11-30): the boiler
   heats it by its own setpoint and switch-on difference. The plugin writes to hot water only in
   its built-in "heat now" (below), through the user's own setpoint entity, and puts the value

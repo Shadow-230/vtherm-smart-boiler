@@ -10,9 +10,19 @@ are GitHub pre-releases.
 
 ### Added
 
-- **The plugin appears in the VTherm Dashboard when it is installed:** a "Boiler" tab in the
-  dashboard's top bar shows the overview, as the Boiler page does. Nothing to set up; without the
-  dashboard nothing changes.
+- **The plugin in the VTherm Dashboard, where it is installed.** VT's own dashboard — since VT 11
+  the place where VT is set up — now shows the plugin by itself; nothing to set up. On its
+  Overview: first **Boiler: alarms and warnings** — a summary, the alarms above the warnings,
+  each with **Why?**, and six check points —, then **Boiler now**, the installation and the last
+  24 h. A **Boiler** tab holds the Boiler page's views — Overview with its time range, Burner,
+  Use, Analyses, Journal, Status and alarms — and the settings. Each VT thermostat gets **This
+  room and the boiler**; a room VT's central boiler does not count gets one grey line saying how
+  to change that in VT. The settings, also in the dashboard's Configuration as **Boiler (Smart
+  Boiler)**, come in five groups with a search, the advanced ones behind a switch, and one Save
+  that goes through the same checks and confirmations as the settings window and reloads the
+  plugin. The dashboard is for administrators; its own frame is in English, French or German,
+  the plugin's parts follow your language (English or Polish). Without the dashboard nothing
+  changes, and how the boiler is controlled does not change.
 - **Two sensors that cannot be what they were picked for are named.** A warning names the flow
   and return entities when, while the boiler heated, the return read more than 5 °C above the
   flow for over an hour of burning, with the flow never more than 5 °C above it in between: two

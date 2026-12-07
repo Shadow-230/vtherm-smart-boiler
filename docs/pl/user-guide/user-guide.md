@@ -68,9 +68,13 @@ opisuje [dokumentacja techniczna](../technical/technical.md).
   [Kiedy grzanie się włącza i wyłącza](#43-kiedy-grzanie-się-włącza-i-wyłącza)).
 
 SmartPI i Auto-TPI z VT (samouczący się algorytm VT, sterujący proporcjonalnie do czasu) są
-opcjonalne; wtyczka działa z każdym algorytmem stref VT.
+opcjonalne; wtyczka działa z każdym algorytmem stref VT. Własny panel VT, VTherm Dashboard, też
+jest opcjonalny: tam, gdzie jest zainstalowany, wtyczka pokazuje się także w nim
+([4.12](#412-strona-kocioł-i-karty)).
 
-**Co pokazują termostaty VT.** Nic od wtyczki. Żeby algorytm strefy nie uczył się, gdy kocioł
+**Co pokazują termostaty VT.** Nic od wtyczki; tylko w VTherm Dashboard przegląd każdego
+termostatu dostaje widżet wtyczki **Ten pokój i kocioł**, który tylko pokazuje
+([4.12](#412-strona-kocioł-i-karty)). Żeby algorytm strefy nie uczył się, gdy kocioł
 nie daje ciepła, wtyczka ma jeden czujnik, **Nie daje ciepła** (zobacz
 [Obok algorytmów stref VT](#411-obok-algorytmów-stref-vt)).
 
@@ -1118,7 +1122,9 @@ Dane wtyczki widzisz na dwa sposoby. Oba pokazują te same dane, z tych samych c
 - **Karty wtyczki** na twoim własnym pulpicie: wybierasz karty i ich kolejność, a pulpitowi
   nadajesz nazwę i ikonę.
 
-Używaj obu albo tylko jednego. Ukrycie strony zostawia karty.
+Używaj obu albo tylko jednego. Ukrycie strony zostawia karty. Tam, gdzie jest zainstalowany
+własny panel VT, VTherm Dashboard, wtyczka pokazuje się też w nim, bez żadnych ustawień
+([W VTherm Dashboard](#w-vtherm-dashboard)).
 
 **Co, gdzie i jak się nazywa.** Nazwy samej wtyczki idą za językiem Home Assistanta; tu są
 polskie. Nazwy Home Assistanta w polskim interfejsie mogą brzmieć trochę inaczej.
@@ -1130,6 +1136,7 @@ polskie. Nazwy Home Assistanta w polskim interfejsie mogą brzmieć trochę inac
 | Kolejność i ukrycie pozycji we własnym menu bocznym | twój profil (na dole menu bocznego) → zmiana kolejności i ukrywanie pozycji menu bocznego → **Edytuj**; albo przytrzymaj nagłówek menu bocznego | ustawienie Home Assistanta, osobne dla każdego użytkownika |
 | Karty | twój pulpit → edycja → **Dodaj kartę** → wyszukaj „Kocioł” | **Kocioł: stan**, **Kocioł: schemat**, **Kocioł: krzywa grzewcza**, **Kocioł: ostatnie 24 h**, **Kocioł: modulacja palnika** |
 | Własny pulpit | Ustawienia → Pulpity → **Dodaj pulpit** | nazwa i ikona, które mu nadasz |
+| Wtyczka w VTherm Dashboard, tam, gdzie jest zainstalowany | **Overview** panelu, jego zakładka **Kocioł**, każdy termostat i jego **Configuration** | zobacz [W VTherm Dashboard](#w-vtherm-dashboard) |
 
 Stronę widzi każdy. Zmienić coś na niej może tylko administrator, a każda zmiana najpierw prosi
 o potwierdzenie.
@@ -1243,6 +1250,82 @@ starą wersję. Strona Kocioł otwarta podczas aktualizacji mówi to sama, gdy H
 **Odśwież**. Gdy odpowiedzi wtyczki brakuje części, której strona potrzebuje — na przykład strona i
 wtyczka są z różnych wersji — karta lub zakładka mówi **odpowiedź jest niepełna: strona i wtyczka
 mogą być z różnych wersji; odśwież stronę**, zamiast się nie wyświetlić.
+
+#### W VTherm Dashboard
+
+**VTherm Dashboard** to własny panel Versatile Thermostat, osobna integracja. Od VT 11 to w nim
+VT się konfiguruje i obserwuje, razem z wtyczkami. Tam, gdzie jest zainstalowany, wtyczka
+pokazuje się też w nim. Niczego nie ustawiasz: wtyczka sama znajduje panel. Jeśli zainstalujesz
+panel później, wtyczka dołącza do niego, gdy tylko panel się uruchomi, bez przeładowania wtyczki;
+jeśli panel był otwarty w przeglądarce, odśwież tę stronę przeglądarki. Bez panelu nic się nie
+zmienia. Wtyczka jest zrobiona dla wersji panelu od 0.3.0 do 1.0 (bez 1.0).
+
+**Na Overview panelu**, w tej kolejności:
+
+- **Kocioł: alarmy i ostrzeżenia**, pierwszy i na całą szerokość. Na górze podsumowanie: ile
+  alarmów i ostrzeżeń jest włączonych albo, na zielono, **Wszystko działa jak należy**, gdy nic
+  nie jest włączone, nie wymaga uwagi ani nie jest nieznane. Pod nim alarmy włączone teraz,
+  alarmy nad ostrzeżeniami. **Dlaczego?** obok każdego rozwija to, czego alarm pilnuje, dlaczego jest
+  włączony, co znalazł, jego próg, od kiedy trwa i dowody, które wtyczka zachowała. Alarmy, których
+  nie da się teraz ocenić, są wymienione pod nimi. Potem sześć punktów kontrolnych: **Łączność z
+  kotłem**, **Sygnały**, **Usterka kotła**, **Ciśnienie wody**, **Sterowanie** i **Diagnoza
+  kotła**. Punkt, którego wtyczka nie umie ocenić, pokazuje **Nieznany**, nigdy „w porządku”.
+  Widżet czyta własne alarmy wtyczki; nie dodaje żadnych.
+- **Kocioł teraz**, po widżecie kotła centralnego VT: czy kocioł grzeje, stan sterowania
+  oraz — każde tam, gdzie wtyczka je ma — modulacja palnika, woda na zasilaniu i powrocie,
+  woda z krzywej teraz, temperatura na zewnątrz, ciśnienie wody i ciepła woda; na dole wiersz z
+  alarmami i ostrzeżeniami.
+- **Instalacja**, na całą szerokość: ten sam rysunek co na stronie Kocioł.
+- **Ostatnie 24 h**, na całą szerokość: ten sam wykres co na stronie Kocioł.
+
+**Zakładka Kocioł** na górnym pasku panelu ma jako swoje strony karty strony Kocioł: **Przegląd**
+z zakresem czasu, **Palnik**, **Zużycie**, **Analizy**, **Dziennik**, **Stan i alarmy** i na końcu
+**Ustawienia**. To własne widoki strony, bez jej nagłówka. Przegląd i strona Palnik mają jeden
+wspólny zakres czasu, jak na stronie. Dziennik nie ma tam **Pokaż na wykresie**. Administrator
+zapisuje tam krzywą grzewczą i zapomina wartość budynku tak jak na stronie, po potwierdzeniu.
+
+**Na przeglądzie każdego termostatu VT** widżet **Ten pokój i kocioł** pokazuje, czy pokój woła
+teraz o ciepło, że kocioł centralny VT go liczy, jego obieg, czy najbardziej potrzebuje ciepła w
+swoim obiegu, o ile jest poniżej albo powyżej nastawy, i jego okno: otwarte, zamknięte albo
+zamknięte, gdy pokój się dogrzewa. Pyta wtyczkę ponownie co 30 sekund. Dla pokoju, którego kocioł
+centralny VT nie liczy, pokazuje zamiast tego jeden szary wiersz: pokój nie wzywa kotła, a żeby to
+zmienić, zaznacz „Używane przez kocioł centralny” w ustawieniach tego termostatu w VT. Pokój celowo
+zostawiony poza kotłem, w jego obiegu w ustawieniach wtyczki, mówi o tym; termostat
+nadrzędny wymienia termostaty, którymi steruje i które wołają za jego pokój. Widżet jest ukryty
+dla termostatu, którego wtyczka nie zna, i gdy wtyczka nie działa.
+
+**Ustawienia** są w **Configuration** panelu, w grupie **Wtyczki**, jako **Kocioł (Smart
+Boiler)**; to samo otwiera się ze strony **Ustawienia** w zakładce. To własne ustawienia wtyczki —
+te same pola, opisy i sprawdzenia co w oknie ustawień (Ustawienia → Urządzenia oraz usługi →
+**Smart Boiler for Versatile Thermostat** → **Konfiguruj**) — ułożone tak, żeby łatwiej je czytać:
+
+- pięć grup: **Kocioł i połączenie**, **Ogrzewanie i obiegi**, **Ciepła woda**, **Bezpieczeństwo
+  i zużycie** oraz **Sterowanie**, każda ze swoim stanem: **W porządku**, **Czegoś brakuje** albo
+  **Wyłączone**. W każdej grupie sekcje się zwijają, każda z podsumowaniem w jednym wierszu;
+- wyszukiwanie w nazwach i opisach ustawień;
+- ustawienia zaawansowane za przełącznikiem **Ustawienia zaawansowane**. To poziom szczegółowości
+  z **Ogólne**: przełączony, zapisuje się razem z innymi zmianami;
+- jeden przycisk **Zapisz** dla wszystkich zmian, który mówi, ile sekcji się zmieniło, oraz
+  **Odrzuć**.
+
+Zapis przechodzi te same kroki co **Zapisz i zakończ** w oknie ustawień
+([3](#3-szybki-start)). Obowiązuje każde sprawdzenie. Zmiana, która wymaga twojego potwierdzenia,
+najpierw pyta i idzie dopiero, gdy potwierdzisz. Odrzucony zapis niczego nie zapisuje: twoje
+zmiany zostają, a powód pokazuje się przy jego polu albo sekcji. Zapis przeładowuje wtyczkę, jak
+po każdym zapisie ustawień. Sterowanie przełącza się tam też, w pozycji **Tryb sterowania**, według
+tych samych zasad. Jeśli ustawienia zmieniły się w międzyczasie gdzie indziej, nic nie jest
+zapisywane: wczytaj ustawienia ponownie. Gdy panel nie może wczytać pól formularza Home
+Assistanta, ustawienia są tylko pokazane, z tym, gdzie je zmienić.
+
+**Kto co widzi.** Panel jest tylko dla administratorów. Jego własna rama — menu i jego własne
+napisy — jest po angielsku, francusku albo niemiecku. Części wtyczki idą za językiem twojego
+profilu (angielski i polski; inne języki widzą angielski). Wszystkie części wtyczki są pokazane,
+gdy tylko wtyczka działa: panel nikomu nie pozwala ukryć ani przestawić widżetów innej integracji,
+a wtyczka nie ma do tego ustawienia.
+
+**W sterowaniu nic się nie zmienia.** Widżety i strony tylko pokazują to, co wtyczka wie. Zmiana
+zrobiona tam jest taka sama jak na stronie Kocioł albo w oknie ustawień, przez te same
+sprawdzenia. Sposób, w jaki wtyczka steruje kotłem, się nie zmienia.
 
 ### 4.13 Ograniczenie modulacji (usunięte)
 
