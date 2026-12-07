@@ -297,3 +297,7 @@ boilers use OpenTherm IDs 16 and 24 (the thermostat-like mode).
 - The boiler's data for AI assistants — `docs/en/development/plans/plan-mcp.md`: seven read-only
   tools in Home Assistant's "Assist" set, as VT does it, offered while one of the plugin's entities
   is exposed to voice assistants (the owner's decisions of 2026-12-07)
+- The look in the VTherm Dashboard and on the Boiler page — `docs/en/development/plans/plan-dashboard-ui.md`:
+  two widgets that never showed in the real dashboard (F33), the views' layout, one range picker,
+  and the automated tests that render the plugin in the real dashboard 0.3.1 (the owner's
+  decisions of 2026-12-07)

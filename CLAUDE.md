@@ -36,7 +36,9 @@ step I20, what the monitor says after the owner's real data — stops, breaks by
 the plugin in the VTherm Dashboard (the owner's decisions of 2026-12-06), in
 [`plan-vtherm-dashboard.md`][plan-vtherm-dashboard], built 2026-12-06/07, listed there too; the
 boiler's data for AI assistants (MCP; the owner's decisions of 2026-12-07), in
-[`plan-mcp.md`][plan-mcp], built 2026-12-07, listed there too;
+[`plan-mcp.md`][plan-mcp], built 2026-12-07, listed there too; the plugin's look in the VTherm
+Dashboard and on the Boiler page, with its automated tests (the owner's decisions of 2026-12-07),
+in [`plan-dashboard-ui.md`][plan-dashboard-ui], built now, listed there too;
 the device
 templates (the owner's decisions of 2026-11-22 and 2026-11-30), after the current changes that rest
 the plugin's values on published evidence and before 0.3, in
@@ -70,6 +72,7 @@ go; the first published version is a beta, 0.2.3-beta.1, a GitHub pre-release; l
 [plan-device-templates-2]: docs/en/development/plans/plan-device-templates-2.md
 [plan-vtherm-dashboard]: docs/en/development/plans/plan-vtherm-dashboard.md
 [plan-mcp]: docs/en/development/plans/plan-mcp.md
+[plan-dashboard-ui]: docs/en/development/plans/plan-dashboard-ui.md
 [plan-0.2.1]: docs/en/development/plans/plan-0.2.1.md
 [plan-0.2.2]: docs/en/development/plans/plan-0.2.2.md
 [plan-0.2.2-details]: docs/en/development/plans/plan-0.2.2-details.md
@@ -130,7 +133,11 @@ Each topic lives only in its file; do not copy it here.
   (no root) and unpacked into `.tools/chromium-libs/` (`scripts/bootstrap_browser.sh`); any
   other package needs the user's consent first. Consented 2026-12-06 for the VTherm Dashboard
   (`plan-vtherm-dashboard.md`, decision 5): the npm packages `@vtherm/dashboard-sdk` and
-  `happy-dom` with what they depend on into `frontend/node_modules/`. Consented 2026-11-26: useful literature is kept
+  `happy-dom` with what they depend on into `frontend/node_modules/`. Consented 2026-12-07 for the
+  dashboard's look (`plan-dashboard-ui.md`, decision 4): the VTherm Dashboard's release zip (0.3.1,
+  Apache-2.0) from its GitHub release into `.tools/vtherm_dashboard/<version>/`, checked against its
+  published SHA-256 (`scripts/bootstrap_dashboard.sh`), to render the plugin in it locally and in
+  CI. Consented 2026-11-26: useful literature is kept
   only in the git-ignored `research/literature/`, each file listed with its source and licence in
   its `INDEX.md` — never in the repository, whatever its licence; the repository holds only the
   references, in `docs/en/specification/literature.md` (the user, 2026-11-26); the SmartPI

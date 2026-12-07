@@ -300,3 +300,7 @@ kotły używają identyfikatorów OpenTherm 16 i 24 (tryb „jak termostat”).
 - Dane kotła dla asystentów AI — `docs/en/development/plans/plan-mcp.md`: siedem narzędzi tylko do
   odczytu w zestawie „Assist” Home Assistanta, tak jak robi to VT, dostępnych, gdy któraś encja
   wtyczki jest udostępniona asystentom głosowym (decyzje właściciela z 2026-12-07)
+- Wygląd w VTherm Dashboard i na stronie „Kocioł” — `docs/en/development/plans/plan-dashboard-ui.md`:
+  dwa kafelki, które nie pokazywały się w prawdziwym panelu (F33), układ widoków, jeden wybierak
+  zakresu czasu i testy automatyczne, które renderują wtyczkę w prawdziwym panelu 0.3.1 (decyzje
+  właściciela z 2026-12-07)
