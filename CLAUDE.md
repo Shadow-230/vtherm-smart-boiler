@@ -36,7 +36,7 @@ step I20, what the monitor says after the owner's real data — stops, breaks by
 the plugin in the VTherm Dashboard (the owner's decisions of 2026-12-06), in
 [`plan-vtherm-dashboard.md`][plan-vtherm-dashboard], built 2026-12-06/07, listed there too; the
 boiler's data for AI assistants (MCP; the owner's decisions of 2026-12-07), in
-[`plan-mcp.md`][plan-mcp], built now, listed there too;
+[`plan-mcp.md`][plan-mcp], built 2026-12-07, listed there too;
 the device
 templates (the owner's decisions of 2026-11-22 and 2026-11-30), after the current changes that rest
 the plugin's values on published evidence and before 0.3, in

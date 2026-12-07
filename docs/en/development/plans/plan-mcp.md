@@ -1,8 +1,8 @@
 # Plan — The boiler's data for AI assistants (MCP)
 
-Status: planned 2026-12-07 at the owner's request; the owner's decisions of the same day are below.
-Built now, on one branch, one pull request to `dev` at the end. History once built: only the ✅ of
-a finished step is added.
+Status: built 2026-12-07 (M1–M3 ✅; M4 waits for the first stable release). Planned the same day at
+the owner's request; the owner's decisions are below. One branch, one pull request to `dev`.
+History once built: only the ✅ of a finished step is added.
 
 ## Where this comes from
 
@@ -25,9 +25,11 @@ changes.
 ## The owner's decisions (2026-12-07)
 
 1. **As VT:** the tools go into "Assist", through an `llm.py` platform, and are offered only while
-   at least one of the plugin's own entities is exposed to voice assistants — the user turns them
-   on in Home Assistant's own "Expose" screen. The rooms' tool covers only the rooms whose VT
-   thermostat is exposed.
+   at least one of the plugin's own entities is exposed to voice assistants. Home Assistant
+   exposes temperature sensors by itself, so with its defaults the tools are on — as VT's are —
+   until the user withdraws the plugin's entities in the "Expose" screen; the owner kept it so,
+   the tools only reading (2026-12-07, after the build showed it). The rooms' tool covers only the
+   rooms whose VT thermostat is exposed.
 2. **Seven tools, all at once** (below).
 3. **Read only:** no tool changes anything — not control, not a setting, not hot water.
 4. **Privacy, said in the user guide:** what a tool returns goes to the AI provider the user chose.
@@ -63,9 +65,9 @@ read.
 
 | Step | What | Proof |
 |---|---|---|
-| **M1** | **The platform.** `llm.py` with `async_get_tools(hass, llm_context, api_id)`: `None` unless `api_id` is Assist's and one of the plugin's entities is exposed to the assistant in `llm_context` (as VT checks it); capability detection — nothing where Home Assistant lacks the `llm` platform | tools for Assist only; none for another set; none when nothing is exposed; Home Assistant's own platform gathering finds them |
-| **M2** | **The seven tools**, their data shared with the commands that already build it (one builder each, used by both) | each tool's answer from a running entry; the plugin not running; the rooms' exposure; the journal's window and limit; every name prefixed and every tool read-only |
-| **M3** | **Docs**: the user guide (EN, PL) — how to turn the tools on, what they answer, that they only read, privacy; the technical docs (EN, PL); the changelog under `[Unreleased]` | — |
+| **M1** ✅ | **The platform.** `llm.py` with `async_get_tools(hass, llm_context, api_id)`: `None` unless `api_id` is Assist's and one of the plugin's entities is exposed to the assistant in `llm_context` (as VT checks it); capability detection — nothing where Home Assistant lacks the `llm` platform | tools for Assist only; none for another set; none when nothing is exposed; Home Assistant's own platform gathering finds them |
+| **M2** ✅ | **The seven tools**, their data shared with the commands that already build it (one builder each, used by both) | each tool's answer from a running entry; the plugin not running; the rooms' exposure; the journal's window and limit; every name prefixed and every tool read-only |
+| **M3** ✅ | **Docs**: the user guide (EN, PL) — how to turn the tools on, what they answer, that they only read, privacy; the technical docs (EN, PL); the changelog under `[Unreleased]` | — |
 | M4 | *After the first stable release*: decision 5 | — |
 
 ## Order
