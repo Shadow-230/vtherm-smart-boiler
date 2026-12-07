@@ -3758,6 +3758,44 @@ async def test_a_value_of_another_shape_inside_a_section_is_a_form_error(
     assert result["errors"] == {"base": "unreadable_options"}
 
 
+@pytest.mark.parametrize("code", ["duplicate_circuit", "duplicate_device"])
+async def test_stored_circuits_the_forms_cannot_make_are_a_form_error(
+    hass: HomeAssistant, entities: dict[str, str], code: str
+) -> None:
+    """P-70: stored circuits the forms never make — two of one internal ID, one device in two
+    circuits (a hand edit of the store) — are named on the circuit step at the save, and
+    nothing is saved; removing the circuit shown lets the next save through. The forms keep
+    them apart themselves: a circuit added takes a free ID, one edited keeps its own, and a
+    device another circuit lists is refused (``device_in_another_circuit``)."""
+    living, bedroom = entities["living"], entities["bedroom"]
+    radiator = {living: ["switch.living_radiator"]}
+    circuits = {
+        "duplicate_circuit": [
+            {"id": "main", "zones": [living]},
+            {"id": "main", "zones": [bedroom]},
+        ],
+        "duplicate_device": [
+            {"id": "main", "zones": [bedroom, living], "devices": radiator},
+            {"id": "circuit_2", "zones": [living], "devices": radiator},
+        ],
+    }[code]
+    signals = {"flame": entities["flame"], "flow": entities["flow"]}
+    options = {"level": "advanced", "signals": signals, "circuits": circuits}
+    stored = copy.deepcopy(options)
+    entry = MockConfigEntry(domain=DOMAIN, title="Boiler", data={}, options=options)
+    entry.add_to_hass(hass)
+    menu = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await options_step(hass, menu, {"next_step_id": "level"})
+    result = await options_step(hass, result, {})
+    assert result["step_id"] == "circuit"
+    assert result["errors"] == {"base": code}
+    assert dict(entry.options) == stored  # nothing saved
+    answer = {"control": "unmixed_shared", "remove_circuit": True}
+    result = await options_step(hass, result, answer)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert len(entry.options["circuits"]) == 1
+
+
 async def test_entities_are_checked_on_the_server(
     hass: HomeAssistant, entities: dict[str, str]
 ) -> None:

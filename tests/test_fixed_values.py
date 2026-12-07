@@ -71,6 +71,7 @@ ROWS: list[tuple[str, Any, Any]] = [
     ("outdoor time constant 12 h with underfloor", curve.UNDERFLOOR_TIME_CONSTANT_S, 12 * H),
     ("stuck sensor: one value held 12 h", signal_check.STUCK_WINDOW_S, 12 * H),
     ("stuck sensor: the weather moves 3 K", signal_check.STUCK_WEATHER_RANGE_K, 3.0),
+    ("stuck sensor: a weather value under 1 min left out", signal_check.STUCK_SAME_MOMENT_S, 60.0),
     ("stuck sensor: deviation 6 K", signal_check.DEFAULT_MAX_DEVIATION_K, 6.0),
     ("stuck sensor: 2 h of overlap", signal_check.MIN_OVERLAP_S, 2 * H),
     ("comfort correction +3 K", controller.CORRECTION_MAX_K, 3.0),
