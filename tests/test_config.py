@@ -288,6 +288,41 @@ def test_every_zone_is_on_a_circuit_that_is_there(circuits: list) -> None:
     assert installation.is_valid
 
 
+_UNSTORED = object()
+
+
+@pytest.mark.parametrize(
+    ("circuits", "expected"),
+    [
+        (_UNSTORED, ["main"]),
+        (None, ["main"]),
+        ([], ["main"]),
+        ((), ["main"]),
+        ([{"id": "floor"}], ["floor"]),
+        ([{"id": "a"}, {"id": "b"}], ["a", "b"]),
+        ({}, "invalid_circuit"),
+        ("main", "invalid_circuit"),
+        ([None], "invalid_circuit"),
+        ([{}], "invalid_circuit"),
+    ],
+    ids=["unstored", "none", "empty", "tuple", "one", "two", "mapping", "text", "item", "no_id"],
+)
+def test_no_stored_shape_gives_zero_circuits(circuits: object, expected: list[str] | str) -> None:
+    """The owner's decision of 2026-12-07: the check's ``no_circuit`` never reaches a form. With
+    no circuit stored the options imply one, ``main`` (``config._circuits``); circuits stored in
+    another shape are ``invalid_circuit``. No stored shape gives zero circuits, so no step and no
+    text are kept for it."""
+    options = MINIMAL if circuits is _UNSTORED else MINIMAL | {"circuits": circuits}
+    if isinstance(expected, str):
+        with pytest.raises(ConfigError) as err:
+            EntryConfig.from_options(options)
+        assert err.value.code == expected
+        return
+    installation = EntryConfig.from_options(options).installation
+    assert [c.circuit_id for c in installation.circuits] == expected
+    assert installation.is_valid
+
+
 def test_unknown_keys_from_a_later_version_are_ignored_and_logged(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
